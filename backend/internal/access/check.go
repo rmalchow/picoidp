@@ -1,0 +1,151 @@
+package access
+
+import (
+	"context"
+	"errors"
+	"slices"
+
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+
+	"gitlab.rand0m.me/share/idp/backend/internal/directory"
+)
+
+// effectiveChunk bounds the paths sent in one Effective query.
+const effectiveChunk = 500
+
+// holds reports whether one of principals holds p on the object at path: through an entry on
+// the path itself or a recursive one on an ancestor. With recursiveOnly, only recursive entries
+// on the path or an ancestor count (held recursively, design.md Decision 7).
+func holds(tx *gorm.DB, principals []uuid.UUID, p Permission, path string, recursiveOnly bool) (bool, error) {
+	if len(principals) == 0 {
+		return false, nil
+	}
+	q := tx.Model(&Entry{}).Where("principal_id IN ? AND permission IN ?", principals, implying(p))
+	anc := prefixes(path)
+	switch {
+	case recursiveOnly:
+		q = q.Where("inherit = ? AND target_path IN ?", true, append(anc, path))
+	case len(anc) == 0:
+		q = q.Where("target_path = ?", path)
+	default:
+		q = q.Where("(target_path = ? OR (inherit = ? AND target_path IN ?))", path, true, anc)
+	}
+	var n int64
+	err := q.Limit(1).Count(&n).Error
+	return n > 0, err
+}
+
+// Can reports whether the user holds p on the object targetID. A user or object that does not
+// exist gives false without error.
+func (s *Service) Can(ctx context.Context, userID uuid.UUID, p Permission, targetID uuid.UUID) (bool, error) {
+	tx := s.db.WithContext(ctx)
+	obj, err := directory.Locate(tx, targetID)
+	if errors.Is(err, directory.ErrNotFound) {
+		return false, nil
+	} else if err != nil {
+		return false, err
+	}
+	principals, err := s.principals(ctx, userID)
+	if err != nil {
+		return false, err
+	}
+	return holds(tx, principals, p, obj.Path, false)
+}
+
+// selfFields reports whether p sets only the self-service profile fields. A field added to
+// UserPatch is not self-editable unless it is cleared here too.
+func selfFields(p directory.UserPatch) bool {
+	p.DisplayName, p.GivenName, p.FamilyName = nil, nil, nil
+	return p == directory.UserPatch{}
+}
+
+// CanUpdateUser reports whether actor may apply p to the user userID: always when actor is that
+// user and p sets only self-service fields, otherwise exactly when actor holds write on the user.
+// directory.System is never the user and holds nothing.
+func (s *Service) CanUpdateUser(ctx context.Context, actor directory.Actor, userID uuid.UUID, p directory.UserPatch) (bool, error) {
+	if actor.ID == uuid.Nil {
+		return false, nil
+	}
+	if actor.ID == userID && selfFields(p) {
+		return true, nil
+	}
+	return s.Can(ctx, actor.ID, Write, userID)
+}
+
+// Effective returns, per path, every permission the user holds on the object at that path.
+func (s *Service) Effective(ctx context.Context, userID uuid.UUID, paths []string) (map[string]Set, error) {
+	out := make(map[string]Set, len(paths))
+	for _, p := range paths {
+		out[p] = 0
+	}
+	principals, err := s.principals(ctx, userID)
+	if err != nil || len(principals) == 0 {
+		return out, err
+	}
+	seen := map[string]bool{}
+	var want []string
+	for _, p := range paths {
+		for _, q := range append(prefixes(p), p) {
+			if !seen[q] {
+				seen[q] = true
+				want = append(want, q)
+			}
+		}
+	}
+	// At each path: what any entry there gives, and what only recursive ones give.
+	at, rec := map[string]Set{}, map[string]Set{}
+	tx := s.db.WithContext(ctx)
+	for chunk := range slices.Chunk(want, effectiveChunk) {
+		var rows []Entry
+		if err := tx.Select("target_path", "inherit", "permission").
+			Where("principal_id IN ? AND target_path IN ?", principals, chunk).Find(&rows).Error; err != nil {
+			return nil, err
+		}
+		for _, r := range rows {
+			at[r.TargetPath] |= closure(r.Permission)
+			if r.Inherit {
+				rec[r.TargetPath] |= closure(r.Permission)
+			}
+		}
+	}
+	for _, p := range paths {
+		set := at[p]
+		for _, a := range prefixes(p) {
+			set |= rec[a]
+		}
+		out[p] = set
+	}
+	return out, nil
+}
+
+// Entries returns the entries applying to targetID: those targeting it and the recursive ones
+// targeting a folder above it, from the root down, then by permission.
+func (s *Service) Entries(ctx context.Context, targetID uuid.UUID) ([]Applied, error) {
+	tx := s.db.WithContext(ctx)
+	obj, err := directory.Locate(tx, targetID)
+	if err != nil {
+		return nil, err
+	}
+	q := tx.Model(&Entry{})
+	if anc := prefixes(obj.Path); len(anc) == 0 {
+		q = q.Where("target_path = ?", obj.Path)
+	} else {
+		q = q.Where("(target_path = ? OR (inherit = ? AND target_path IN ?))", obj.Path, true, anc)
+	}
+	var rows []Entry
+	if err := q.Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	slices.SortFunc(rows, func(a, b Entry) int {
+		if d := len(a.TargetPath) - len(b.TargetPath); d != 0 {
+			return d
+		}
+		return slices.Index(all, a.Permission) - slices.Index(all, b.Permission)
+	})
+	out := make([]Applied, len(rows))
+	for i, r := range rows {
+		out[i] = Applied{Entry: r, Inherited: r.TargetPath != obj.Path}
+	}
+	return out, nil
+}

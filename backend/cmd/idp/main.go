@@ -15,6 +15,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"gitlab.rand0m.me/share/idp/backend/internal/access"
 	"gitlab.rand0m.me/share/idp/backend/internal/auth"
 	"gitlab.rand0m.me/share/idp/backend/internal/config"
 	"gitlab.rand0m.me/share/idp/backend/internal/db"
@@ -77,6 +78,9 @@ func run(ctx context.Context, environ []string, out io.Writer) int {
 	log.Info("database schema up to date")
 
 	dir := directory.New(gdb, log)
+	// The access service installs the directory's ACL hooks; it must exist before the bootstrap.
+	// Nothing calls it yet (admin-api will).
+	_ = access.New(gdb, dir)
 	mailer := mail.New(cfg.SMTP, cfg.MailFrom, cfg.PublicHost())
 	// Mail jobs in flight finish before the pool closes (defers run last-in, first-out).
 	defer mailer.Wait()

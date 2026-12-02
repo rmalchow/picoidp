@@ -685,6 +685,13 @@ Changes in `internal/directory`, all small: `LockTree` exported; `Object`, `Loca
 `ACL` hooks field and its three call sites; the tree lock in `DeleteUser` and `DeleteGroup`; `Record` with
 `related`.
 
+*Deviation found during implementation:* `directory.Service.GroupsOf` runs on the service's own connection
+pool, not inside a caller's transaction, so `Grant` and `Revoke` could not compute the actor's groups "inside
+the transaction, after taking the tree lock" (Decision 7) with it; on a pool of one connection it would even
+wait on itself. `directory` therefore also exports `GroupsOfTx(tx, memberID, now)`, the same walk on a given
+transaction, and `GroupsOf` is now a one-line wrapper around it. The principal expansion uses `GroupsOfTx`
+everywhere (on the plain pool for the cached path), so there is still one expansion function.
+
 ## Risks / Trade-offs
 
 - **Hooks unset means silent drift.** A `directory.Service` used without `access.New` moves objects without
