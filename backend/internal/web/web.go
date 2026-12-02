@@ -19,13 +19,19 @@ import (
 
 const cookieName = "__Host-idp_session"
 
-const csp = "default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'"
+const csp = "default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; frame-ancestors 'none'"
 
 //go:embed templates/*.html
 var templateFS embed.FS
 
 //go:embed static/idp.css
 var stylesheet []byte
+
+// Roboto Condensed, variable weight, latin subset (@fontsource-variable/roboto-condensed 5.3.0,
+// SIL OFL 1.1: static/roboto-condensed-OFL.txt). Self-hosted: the pages make no outside requests.
+//
+//go:embed static/roboto-condensed.woff2
+var font []byte
 
 // pages are parsed once, at start: a broken template stops the binary, not a request.
 var pages = func() map[string]*template.Template {
@@ -81,6 +87,12 @@ func Mount(d Deps) func(*http.ServeMux) {
 			w.Header().Set("Cache-Control", "no-cache")
 			w.Header().Set("X-Content-Type-Options", "nosniff")
 			_, _ = w.Write(stylesheet)
+		})
+		mux.HandleFunc("GET /static/roboto-condensed.woff2", func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "font/woff2")
+			w.Header().Set("Cache-Control", "public, max-age=604800")
+			w.Header().Set("X-Content-Type-Options", "nosniff")
+			_, _ = w.Write(font)
 		})
 	}
 }

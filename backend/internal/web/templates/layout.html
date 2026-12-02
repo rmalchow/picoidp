@@ -3,17 +3,21 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <title>{{block "title" .}}idp{{end}}</title>
+<link rel="preload" href="/static/roboto-condensed.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/idp.css">
 </head>
-<body>
-<header>
-  <a class="brand" href="/">idp</a>
-  {{with .SignedIn}}<nav><a href="/account">{{.User.DisplayName}}</a> <a href="/logout">Sign out</a></nav>{{end}}
+<body class="{{block "page" .}}auth{{end}}">
+<header class="top">
+  <a class="brand" href="/" aria-label="idp home"><span class="brand-mark" aria-hidden="true"></span>idp</a>
+  {{with .SignedIn}}<nav><a href="/account">{{.User.DisplayName}}</a><a href="/logout">Sign out</a></nav>{{end}}
 </header>
-<main>
-{{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
-{{if .Notice}}<p class="notice" role="status">{{.Notice}}</p>{{end}}
+<main class="card">
+{{- block "messages" .}}
+{{if .Error}}<p class="msg msg-error" role="alert">{{.Error}}</p>{{end}}
+{{if .Notice}}<p class="msg msg-notice" role="status">{{.Notice}}</p>{{end}}
+{{- end}}
 {{template "content" .}}
 </main>
 </body>

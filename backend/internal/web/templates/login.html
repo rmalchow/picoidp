@@ -3,9 +3,9 @@
 <h1>Sign in</h1>
 <form method="post" action="/login">
   <input type="hidden" name="return" value="{{.Return}}">
-  <label>Username or email <input name="login" value="{{.Login}}" autocomplete="username" required autofocus></label>
-  <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
+  <label><span>Username or email</span> <input name="login" value="{{.Login}}" autocomplete="username" required autofocus></label>
+  <label><span>Password</span> <input type="password" name="password" autocomplete="current-password" required></label>
   <button type="submit">Sign in</button>
 </form>
-<p><a href="/password/forgot">Forgot your password?</a></p>
+<p class="aside"><a href="/password/forgot">Forgot your password?</a></p>
 {{end}}

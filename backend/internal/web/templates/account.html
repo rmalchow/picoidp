@@ -1,4 +1,5 @@
 {{define "title"}}Account · idp{{end}}
+{{define "page"}}wide{{end}}
 {{define "content"}}
 {{with .SignedIn}}
 <h1>{{.User.DisplayName}}</h1>
@@ -10,10 +11,10 @@
 <h2>Change password</h2>
 <form method="post" action="/account/password">
   <input type="hidden" name="csrf" value="{{.CSRF}}">
-  <label>Current password <input type="password" name="current" autocomplete="current-password" required></label>
-  <label>New password <input type="password" name="new" autocomplete="new-password" minlength="6" maxlength="1024" required></label>
-  <label>Repeat <input type="password" name="repeat" autocomplete="new-password" minlength="6" maxlength="1024" required></label>
-  <button type="submit">Change password</button>
+  <label><span>Current password</span> <input type="password" name="current" autocomplete="current-password" required></label>
+  <label><span>New password</span> <input type="password" name="new" autocomplete="new-password" minlength="6" maxlength="1024" required></label>
+  <label><span>Repeat</span> <input type="password" name="repeat" autocomplete="new-password" minlength="6" maxlength="1024" required></label>
+  <button type="submit" class="inline">Change password</button>
 </form>
 <h2>Sessions</h2>
 <table>
@@ -26,7 +27,7 @@
       <form method="post" action="/account/sessions/end">
         <input type="hidden" name="csrf" value="{{$.CSRF}}">
         <input type="hidden" name="session" value="{{.ID}}">
-        <button type="submit">{{if .Current}}End (this one){{else}}End{{end}}</button>
+        <button type="submit" class="small">{{if .Current}}End (this one){{else}}End{{end}}</button>
       </form>
     </td>
   </tr>

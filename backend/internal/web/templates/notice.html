@@ -1,4 +1,10 @@
 {{define "title"}}idp{{end}}
-{{define "content"}}
-{{if .Link}}<p><a href="{{.Link}}">{{.LinkText}}</a></p>{{else}}<p><a href="/">Continue</a></p>{{end}}
+{{/* The notice page shows its message itself, in place of the layout's message line. */}}
+{{define "messages"}}
+<div class="notice">
+<span class="notice-mark" aria-hidden="true"></span>
+<p class="notice-text" role="status">{{.Notice}}</p>
+{{if .Link}}<a class="button" href="{{.Link}}">{{.LinkText}}</a>{{else}}<a class="button" href="/">Continue</a>{{end}}
+</div>
 {{end}}
+{{define "content"}}{{end}}
