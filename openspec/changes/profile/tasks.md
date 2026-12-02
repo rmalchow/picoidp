@@ -51,5 +51,5 @@
 
 ## 8. Verification
 
-- [ ] 8.1 `development/dev check`, `development/dev test`, `development/dev ui-check`, `deployment/build.sh` (no push) and `npx openspec validate profile --strict` pass
+- [x] 8.1 `development/dev check`, `development/dev test`, `development/dev ui-check`, `deployment/build.sh` (no push) and `npx openspec validate profile --strict` pass
 - [ ] 8.2 On archive: update the Purpose line of `openspec/specs/authentication/spec.md` (no more account page: "server-rendered sign-in, sign-out and password-reset pages")
