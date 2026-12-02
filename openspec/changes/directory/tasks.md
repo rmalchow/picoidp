@@ -31,4 +31,4 @@
 
 ## 5. Verification
 
-- [ ] 5.1 `development/dev check`, `development/dev test` and `npx openspec validate directory --strict` pass
+- [x] 5.1 `development/dev check`, `development/dev test` and `npx openspec validate directory --strict` pass
