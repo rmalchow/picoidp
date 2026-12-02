@@ -43,4 +43,4 @@
 
 ## 7. Verification
 
-- [ ] 7.1 `development/dev check`, `development/dev test` and `npx openspec validate login --strict` pass
+- [x] 7.1 `development/dev check`, `development/dev test` and `npx openspec validate login --strict` pass
