@@ -70,8 +70,8 @@
       <li>Password reset: <code>/password/forgot</code>, <code>/password/reset</code>.</li>
       <li><code>/account</code>: password, TOTP, passkeys, recovery codes and sessions.</li>
     </ul></li>
-  <li><strong>Admin JSON API</strong> under <code>/api</code>, using the same session cookie (§ 7).</li>
-  <li><strong>Admin app</strong> at <code>/admin</code>: directory browser, object editors, ACL editor,
+  <li><strong>Admin JSON API</strong> under <code>/api</code>, on the admin host (§ 1, § 7).</li>
+  <li><strong>Admin app</strong> at <code>/admin</code> on the admin host: directory browser, object editors, ACL editor,
     members, clients and the audit log.</li>
 </ul>
 
@@ -84,7 +84,8 @@
 
 <h2>Integration tasks</h2>
 <ul>
-  <li>Traefik routes for <code>www.$BASE_DOMAIN</code> and <code>mail.$BASE_DOMAIN</code>, and the wildcard
+  <li>Traefik routes for <code>www.$BASE_DOMAIN</code>, <code>admin.$BASE_DOMAIN</code> (the separate admin
+    host, § 1) and <code>mail.$BASE_DOMAIN</code>, and the wildcard
     certificate over DNS-01. Both are copied from katalog.</li>
   <li>Secrets:
     <ul>
@@ -99,16 +100,30 @@
 
 <h2>Proposed solution</h2>
 
-<h3>1 · One binary, one origin</h3>
-<p>Everything is served from one origin: the issuer, e.g. <code>https://www.idp.acmealias.org</code>. So
-one host-only session cookie covers the login pages, the account page and the admin app. No CORS and no
-cookie domain to configure.</p>
+<h3>1 · One binary, one origin by default</h3>
+<ul>
+  <li><strong><code>IDP_BASE_URL</code></strong> (scheme and host only) is the issuer, e.g.
+    <code>https://www.idp.acmealias.org</code>. It replaces <code>IDP_PUBLIC_URL</code>.</li>
+  <li><strong>Default, one host:</strong> everything below is served from the base URL. The admin app is
+    <code>&lt;base&gt;/admin</code>, the API <code>&lt;base&gt;/api</code>. One host-only session cookie covers
+    the login pages, the account page and the admin app.</li>
+  <li><strong>Optional admin host:</strong> <code>IDP_ADMIN_URL</code> (same validation: scheme and host
+    only), e.g. <code>https://admin.idp.acmealias.org</code>.
+    <ul>
+      <li><code>/admin</code> and <code>/api</code> are served only on the admin host. The base host does
+        not serve them; it may redirect <code>/admin</code> to the admin URL.</li>
+      <li>The OIDC endpoints and the server-rendered pages stay on the base host.</li>
+      <li>The admin host gets its own session through the idp's own OIDC flow (§ 7).</li>
+    </ul></li>
+  <li><strong>Cookies are always host-only.</strong> There is never a shared cookie domain, and no CORS:
+    the admin app and its API share one host in either layout.</li>
+</ul>
 <table>
   <tr><th>Path</th><th>What</th></tr>
   <tr><td><code>/.well-known/…</code>, <code>/oauth2/…</code></td><td>OIDC protocol (§ 6)</td></tr>
   <tr><td><code>/login…</code>, <code>/logout</code>, <code>/password/…</code>, <code>/account…</code></td><td>Server-rendered pages (§ 5). <code>html/template</code> and one embedded stylesheet. No JavaScript except the small script for passkey ceremonies.</td></tr>
-  <tr><td><code>/api/…</code></td><td>Admin JSON API (§ 7)</td></tr>
-  <tr><td><code>/admin/…</code></td><td>Angular admin app, built into <code>backend/internal/adminui/dist</code> and embedded with <code>go:embed</code>. In dev, traefik routes <code>/admin</code> to <code>ng serve</code> instead.</td></tr>
+  <tr><td><code>/api/…</code></td><td>Admin JSON API (§ 7), on the admin host</td></tr>
+  <tr><td><code>/admin/…</code></td><td>On the admin host. Angular admin app, built into <code>backend/internal/adminui/dist</code> and embedded with <code>go:embed</code>. In dev, traefik routes <code>/admin</code> to <code>ng serve</code> instead.</td></tr>
   <tr><td><code>/livez</code>, <code>/readyz</code></td><td>Health</td></tr>
 </table>
 <p>Configuration comes only from environment variables (<code>IDP_*</code>). There are no config files
@@ -391,10 +406,22 @@ self-edit. An operator who wants self-service grants it explicitly.</p>
 
 <h3>7 · Admin API and app</h3>
 <ul>
-  <li><strong>Auth:</strong> <code>/api</code> uses the <code>idp_session</code> cookie.
+  <li><strong>Auth, one host:</strong> <code>/api</code> uses the <code>idp_session</code> cookie.
     <ul>
       <li>An unauthenticated request gets 401, and the app then sends the browser to
         <code>/login?return=/admin/</code>.</li>
+    </ul></li>
+  <li><strong>Auth, separate admin host:</strong> the base host's cookie does not reach the admin host,
+    so the admin host signs in like any relying party.
+    <ul>
+      <li>A built-in first-party admin client (not a directory object, no consent) runs the
+        authorization-code flow with PKCE against the base host's <code>/oauth2/authorize</code>.</li>
+      <li>On the callback the admin host sets its own host-only session cookie. <code>/api</code> uses
+        that cookie; a 401 sends the app into the flow again.</li>
+      <li>Logout ends the admin session and goes through RP-initiated logout on the base host.</li>
+    </ul></li>
+  <li><strong>Both layouts:</strong>
+    <ul>
       <li>State-changing requests are protected by <code>CrossOriginProtection</code>.</li>
       <li>There are no API tokens yet; automation would use a client_credentials client later.</li>
     </ul></li>
@@ -437,7 +464,8 @@ self-edit. An operator who wants self-service grants it explicitly.</p>
   <li>Services:
     <ul>
       <li><code>idp</code>: air hot reload, port 8380.</li>
-      <li><code>admin-ui</code>: <code>ng serve</code>, port 4410.</li>
+      <li><code>admin-ui</code>: <code>ng serve</code>, port 4410, behind <code>admin.$BASE_DOMAIN</code>,
+        the dev example of a separate admin host.</li>
       <li>One of <code>postgres</code> (5462) or <code>mariadb</code> (3316).</li>
       <li><code>postgres-test</code> and <code>mariadb-test</code> (tmpfs, used by <code>test</code>
         only).</li>
@@ -465,6 +493,10 @@ self-edit. An operator who wants self-service grants it explicitly.</p>
   <li>Redis. Sessions, codes and rate limits live in the database or in memory. One instance is the
     target; several replicas work, but rate limits are then per replica.</li>
   <li>Config files and layered config (picoidp). Environment variables only.</li>
+  <li>A shared parent cookie domain for a separate admin host. It would hand the session cookie to every
+    sibling host. Host-only cookies plus the idp's own OIDC flow cost one redirect.</li>
+  <li>Serving the admin app on a separate host with its API on the base host. It needs CORS and
+    cross-site cookies.</li>
   <li>sqlc or hand-written SQL per dialect. GORM is already the owner's tool (katalog), and the queries
     are simple.</li>
 </ul>
@@ -474,7 +506,8 @@ self-edit. An operator who wants self-service grants it explicitly.</p>
 <p>Settled 2026-12-02: the name stays <code>idp</code> (module, image, <code>IDP_</code> prefix). Profile
 edits need explicit permissions, with no self-edit exception (§ 4 <em>Self</em>). DNS: the wildcard
 <code>*.idp.acmealias.org</code> answers 127.0.0.1 and <code>_acme-challenge</code> is delegated; the apex has no
-record and nothing serves it. Nothing is open.</p>
+record and nothing serves it. The admin app may live on the base host or a separate admin host,
+chosen by config (§ 1, § 7). Nothing is open.</p>
 <ul>
 </ul>
 </div>

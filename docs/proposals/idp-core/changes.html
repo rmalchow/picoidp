@@ -17,18 +17,19 @@
 </div>
 
 <h2>Recommended order</h2>
-<pre><code>foundation ─▶ directory ─▶ access-control ─┬─▶ admin-api ─▶ admin-ui
-                                           │
-                     foundation ─▶ login ──┼─▶ mfa
-                                           │
-                                           └─▶ oidc   (also needs login)</code></pre>
+<pre><code>foundation ─▶ directory ─▶ access-control ─┬──────────────▶ admin-api ─▶ admin-ui
+                                           │                  ▲
+                     foundation ─▶ login ──┼─▶ mfa            │
+                                           │                  │
+                                           └─▶ oidc ──────────┘   (oidc also needs login)</code></pre>
 <table>
   <tr><th>Wave</th><th>Changes</th><th>Notes</th></tr>
   <tr><td>1</td><td>foundation</td><td>Repo, dev stack, three dialects, CI. No features.</td></tr>
   <tr><td>2</td><td>directory · login</td><td>Independent: login only needs <code>users</code>, which <code>directory</code> creates. So <code>login</code> starts once <code>directory</code>'s migration exists, or carries the users table itself if it goes first.</td></tr>
   <tr><td>3</td><td>access-control · mfa</td><td></td></tr>
-  <tr><td>4</td><td>admin-api · oidc</td><td><code>oidc</code> needs clients in folders and the gate's groups, i.e. directory, plus sessions from login.</td></tr>
-  <tr><td>5</td><td>admin-ui</td><td>Also the place where embedding into the binary is switched on.</td></tr>
+  <tr><td>4</td><td>oidc</td><td><code>oidc</code> needs clients in folders and the gate's groups, i.e. directory, plus sessions from login.</td></tr>
+  <tr><td>5</td><td>admin-api</td><td>Needs oidc: the admin sign-in on a separate admin host is the idp's own OIDC flow.</td></tr>
+  <tr><td>6</td><td>admin-ui</td><td>Also the place where embedding into the binary is switched on.</td></tr>
 </table>
 
 <div class="chg">
@@ -43,7 +44,7 @@
   </ul></dd>
   <dt>Specs</dt><dd>ADD <code>platform</code></dd>
   <dt>Depends on</dt><dd>none; DNS for <code>idp.acmealias.org</code> (external)</dd>
-  <dt>Carries</dt><dd>§ 1 (routing skeleton, env-only config), § 2, § 8; additional deployments; integration tasks except the <code>mail.</code> route (login) and secrets (login, mfa).</dd>
+  <dt>Carries</dt><dd>§ 1 (routing skeleton, env-only config), § 2, § 8; additional deployments; integration tasks except the <code>mail.</code> route (login), the <code>admin.</code> route (admin-ui) and secrets (login, mfa).</dd>
   <dt>Settles</dt><dd>— (DNS settled 2026-12-02)</dd>
 </dl>
 </div>
@@ -136,11 +137,14 @@
 <dl>
   <dt>Why</dt><dd>The admin app needs a JSON surface over directory, ACLs and clients.</dd>
   <dt>What changes</dt><dd><ul>
-    <li>The <code>/api</code> endpoints of § 7: cookie auth with 401; every response carries the caller's effective permissions; audit in the same transaction; search; audit listing.</li>
+    <li>The <code>/api</code> endpoints of § 7: cookie auth with 401; every response carries the caller's effective permissions; audit in the same transaction; search; audit listing; client endpoints.</li>
+    <li>Rename <code>IDP_PUBLIC_URL</code> → <code>IDP_BASE_URL</code> (the issuer); optional <code>IDP_ADMIN_URL</code> (scheme and host only).</li>
+    <li>Host routing: without <code>IDP_ADMIN_URL</code>, <code>/admin</code> and <code>/api</code> on the base host; with it, only on the admin host, the base host at most redirecting <code>/admin</code>.</li>
+    <li>Admin sign-in on a separate host: a built-in first-party admin client, authorization code + PKCE against the base host, a host-only admin session cookie, logout through RP-initiated logout.</li>
   </ul></dd>
-  <dt>Specs</dt><dd>ADD <code>admin-api</code></dd>
-  <dt>Depends on</dt><dd>access-control, login. Its client endpoints arrive with oidc, whichever lands second.</dd>
-  <dt>Carries</dt><dd>§ 7 API.</dd>
+  <dt>Specs</dt><dd>ADD <code>admin-api</code> · MODIFIED <code>platform</code> (<code>IDP_BASE_URL</code>, <code>IDP_ADMIN_URL</code>, host routing)</dd>
+  <dt>Depends on</dt><dd>access-control, login, oidc (client endpoints, admin sign-in on a separate host).</dd>
+  <dt>Carries</dt><dd>§ 7 API and auth; the base/admin host split of § 1.</dd>
   <dt>Settles</dt><dd>—</dd>
 </dl>
 </div>
@@ -152,11 +156,12 @@
   <dt>What changes</dt><dd><ul>
     <li><code>frontend/</code> workspace, one app, a trimmed kit from katalog.</li>
     <li>Tree browser, object tabs (attributes, members, access, audit), client editor, search, audit log.</li>
-    <li>The production build is embedded into the binary; the dev service <code>admin-ui</code> joins the stack.</li>
+    <li>The production build is embedded into the binary and works under either layout (base host <code>/admin</code> or a separate admin host), with no per-layout build.</li>
+    <li>The dev service <code>admin-ui</code> joins the stack behind the traefik route <code>admin.$BASE_DOMAIN</code>, the dev example of a separate admin host.</li>
   </ul></dd>
   <dt>Specs</dt><dd>ADD <code>admin-ui</code></dd>
   <dt>Depends on</dt><dd>admin-api</dd>
-  <dt>Carries</dt><dd>§ 7 app; <code>/admin</code> of § 1.</dd>
+  <dt>Carries</dt><dd>§ 7 app; <code>/admin</code> of § 1; the <code>admin.$BASE_DOMAIN</code> route of § 8 and the integration tasks.</dd>
   <dt>Settles</dt><dd>—</dd>
 </dl>
 </div>
@@ -170,15 +175,15 @@
   <tr><td>OIDC endpoints</td><td>oidc</td></tr>
   <tr><td>Server-rendered pages</td><td>login, mfa</td></tr>
   <tr><td>Admin API / app</td><td>admin-api / admin-ui</td></tr>
-  <tr><td>Additional deployments, integration tasks</td><td>foundation</td></tr>
-  <tr><td>§ 1 one origin</td><td>foundation (routing, config); admin-ui (embedding)</td></tr>
+  <tr><td>Additional deployments, integration tasks</td><td>foundation (<code>admin.</code> route: admin-ui)</td></tr>
+  <tr><td>§ 1 one origin by default</td><td>foundation (routing, config); admin-api (<code>IDP_BASE_URL</code> rename, <code>IDP_ADMIN_URL</code>, host routing); admin-ui (embedding, either layout)</td></tr>
   <tr><td>§ 2 storage</td><td>foundation</td></tr>
   <tr><td>§ 3 directory</td><td>directory</td></tr>
   <tr><td>§ 4 ACLs</td><td>access-control (bootstrap user: directory)</td></tr>
   <tr><td>§ 5 login and account</td><td>login, mfa</td></tr>
   <tr><td>§ 6 OIDC</td><td>oidc</td></tr>
-  <tr><td>§ 7 admin</td><td>admin-api, admin-ui</td></tr>
-  <tr><td>§ 8 dev stack</td><td>foundation (<code>dev rp</code>: oidc)</td></tr>
+  <tr><td>§ 7 admin</td><td>admin-api (API, both auth layouts), admin-ui</td></tr>
+  <tr><td>§ 8 dev stack</td><td>foundation (<code>dev rp</code>: oidc; <code>admin-ui</code> service and <code>admin.</code> route: admin-ui)</td></tr>
   <tr><td>Rejected</td><td>recorded in the design.md of the change each one would have touched</td></tr>
 </table>
 
