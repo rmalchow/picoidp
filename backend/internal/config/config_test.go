@@ -41,6 +41,16 @@ func TestSettings(t *testing.T) {
 	}
 }
 
+func TestBootstrap(t *testing.T) {
+	c, _, err := Load(with("IDP_BOOTSTRAP_ADMIN_USERNAME=admin", "IDP_BOOTSTRAP_ADMIN_EMAIL=admin@example.org"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.BootstrapUsername != "admin" || c.BootstrapEmail != "admin@example.org" {
+		t.Errorf("got %+v", c)
+	}
+}
+
 func TestInvalid(t *testing.T) {
 	tests := []struct {
 		name string
@@ -66,6 +76,8 @@ func TestInvalid(t *testing.T) {
 		{"format", with("IDP_LOG_FORMAT=yaml"), []string{"IDP_LOG_FORMAT:"}},
 		{"level", with("IDP_LOG_LEVEL=info+2"), []string{"IDP_LOG_LEVEL:"}},
 		{"grace", with("IDP_SHUTDOWN_GRACE=10"), []string{"IDP_SHUTDOWN_GRACE:"}},
+		{"bootstrap username only", with("IDP_BOOTSTRAP_ADMIN_USERNAME=admin"), []string{"IDP_BOOTSTRAP_ADMIN_EMAIL: required"}},
+		{"bootstrap username with @", with("IDP_BOOTSTRAP_ADMIN_USERNAME=admin@example.org", "IDP_BOOTSTRAP_ADMIN_EMAIL=admin@example.org"), []string{"IDP_BOOTSTRAP_ADMIN_USERNAME: username:"}},
 		{"negative grace", with("IDP_SHUTDOWN_GRACE=-1s"), []string{"IDP_SHUTDOWN_GRACE:"}},
 		{"several at once", []string{"IDP_LOG_FORMAT=yaml", "IDP_SHUTDOWN_GRACE=x"}, []string{"IDP_PUBLIC_URL: required", "IDP_DATABASE_URL: required", "IDP_LOG_FORMAT:", "IDP_SHUTDOWN_GRACE:"}},
 	}

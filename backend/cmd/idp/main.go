@@ -10,9 +10,11 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"gitlab.rand0m.me/share/idp/backend/internal/config"
 	"gitlab.rand0m.me/share/idp/backend/internal/db"
+	"gitlab.rand0m.me/share/idp/backend/internal/directory"
 	"gitlab.rand0m.me/share/idp/backend/internal/server"
 	"gitlab.rand0m.me/share/idp/backend/migrations"
 )
@@ -26,7 +28,7 @@ func main() {
 	os.Exit(run(ctx, os.Environ(), os.Stderr))
 }
 
-// run is the whole lifecycle: config → logger → database → migrations → listener, until ctx
+// run is the whole lifecycle: config → logger → database → migrations → bootstrap → listener, until ctx
 // is done (the signal). It returns the exit status: 0 after a clean shutdown, 1 otherwise.
 func run(ctx context.Context, environ []string, out io.Writer) int {
 	cfg, unknown, err := config.Load(environ)
@@ -66,6 +68,18 @@ func run(ctx context.Context, environ []string, out io.Writer) int {
 		return 1
 	}
 	log.Info("database schema up to date")
+
+	dir := directory.New(gdb, log)
+	if _, err := dir.Bootstrap(ctx, cfg.BootstrapUsername, cfg.BootstrapEmail); err != nil {
+		log.Error("cannot start", "error", err)
+		return 1
+	}
+	// The purge stops with its context; waiting for it keeps the pool open until it has
+	// (defers run last-in, first-out, so this runs before sqlDB.Close).
+	purgeCtx, stopPurge := context.WithCancel(ctx)
+	purged := make(chan struct{})
+	go func() { defer close(purged); dir.RunPurge(purgeCtx, 24*time.Hour) }()
+	defer func() { stopPurge(); <-purged }()
 
 	ln, err := net.Listen("tcp", cfg.ListenAddr)
 	if err != nil {

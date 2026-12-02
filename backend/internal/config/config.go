@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"gitlab.rand0m.me/share/idp/backend/internal/db"
+	"gitlab.rand0m.me/share/idp/backend/internal/directory"
 )
 
 // Config is the validated configuration.
@@ -21,9 +22,14 @@ type Config struct {
 	LogFormat     string    // IDP_LOG_FORMAT: "json" or "text"
 	LogLevel      slog.Level
 	ShutdownGrace time.Duration
+
+	// IDP_BOOTSTRAP_ADMIN_USERNAME and IDP_BOOTSTRAP_ADMIN_EMAIL: the first administrator,
+	// created when the directory has no users. Both or neither.
+	BootstrapUsername string
+	BootstrapEmail    string
 }
 
-// known lists every setting with its default ("" = required).
+// known lists every setting with its default ("" = none: required or optional, checked below).
 var known = map[string]string{
 	"IDP_PUBLIC_URL":     "",
 	"IDP_DATABASE_URL":   "",
@@ -31,6 +37,9 @@ var known = map[string]string{
 	"IDP_LOG_FORMAT":     "json",
 	"IDP_LOG_LEVEL":      "info",
 	"IDP_SHUTDOWN_GRACE": "10s",
+
+	"IDP_BOOTSTRAP_ADMIN_USERNAME": "",
+	"IDP_BOOTSTRAP_ADMIN_EMAIL":    "",
 }
 
 var levels = map[string]slog.Level{
@@ -110,6 +119,22 @@ func Load(environ []string) (*Config, []string, error) {
 		bad("IDP_SHUTDOWN_GRACE", "must be a positive duration such as 10s (got %q)", get("IDP_SHUTDOWN_GRACE"))
 	} else {
 		c.ShutdownGrace = d
+	}
+
+	c.BootstrapUsername, c.BootstrapEmail = get("IDP_BOOTSTRAP_ADMIN_USERNAME"), get("IDP_BOOTSTRAP_ADMIN_EMAIL")
+	switch {
+	case c.BootstrapUsername == "" && c.BootstrapEmail != "":
+		bad("IDP_BOOTSTRAP_ADMIN_USERNAME", "required when IDP_BOOTSTRAP_ADMIN_EMAIL is set")
+	case c.BootstrapUsername != "" && c.BootstrapEmail == "":
+		bad("IDP_BOOTSTRAP_ADMIN_EMAIL", "required when IDP_BOOTSTRAP_ADMIN_USERNAME is set")
+	case c.BootstrapUsername != "":
+		// The validators' messages quote no value.
+		if err := directory.ValidateUsername(c.BootstrapUsername); err != nil {
+			bad("IDP_BOOTSTRAP_ADMIN_USERNAME", "%v", err)
+		}
+		if err := directory.ValidateEmail(c.BootstrapEmail); err != nil {
+			bad("IDP_BOOTSTRAP_ADMIN_EMAIL", "%v", err)
+		}
 	}
 
 	if errs != nil {
