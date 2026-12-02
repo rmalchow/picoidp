@@ -1,0 +1,133 @@
+## ADDED Requirements
+
+### Requirement: ACL entries
+An ACL entry SHALL grant one permission to one principal on one target object, either on the target
+alone or, for a folder target, recursively on the folder and everything below it. A principal SHALL be a
+user, a group or a folder; a target SHALL be a directory object. A recursive entry on an object that is
+not a folder SHALL be refused. A target, principal and permission SHALL carry at most one entry. Entries
+SHALL only allow: there SHALL be no deny entries, and without an entry nobody SHALL hold any permission.
+
+#### Scenario: Recursive entry on a user
+- **WHEN** a recursive entry targeting the user `alice` is to be granted
+- **THEN** the grant is refused
+
+#### Scenario: Same grant again
+- **WHEN** `read` on `apps` is granted to the group `staff-readers` once non-recursively and then again recursively
+- **THEN** one entry exists, and it is recursive
+
+### Requirement: Permissions
+The permissions SHALL be `read`, `write`, `members`, `create`, `delete`, `credentials`, `acl` and
+`admin`. Holding a permission SHALL hold every permission it implies, transitively: `write`, `members`,
+`create`, `credentials` and `acl` imply `read`; `delete` implies `write`; `admin` implies all others. An
+unknown permission SHALL be refused.
+
+#### Scenario: Implication chain
+- **WHEN** a user holds `delete` on the group `wiki-editors`
+- **THEN** the user holds `write` and `read` on it, and not `members`
+
+#### Scenario: Admin
+- **WHEN** a user holds `admin` on a folder
+- **THEN** the user holds every permission on it
+
+### Requirement: Principals
+When the permissions of a user are decided, the user SHALL count as itself, as every group it is in
+directly or transitively, and as every folder on the path of itself and of each of those groups.
+Expired memberships SHALL NOT count. Changes to memberships or to the tree SHALL affect decisions within
+5 seconds; changes to ACL entries SHALL affect them at once.
+
+#### Scenario: Folder principal
+- **WHEN** the folder `staff` holds a recursive `read` on `apps`, and `alice` sits in `staff/engineering`
+- **THEN** `alice` holds `read` on the folder `apps/tools` below `apps`
+
+#### Scenario: Through a nested group
+- **WHEN** the group `admins` holds `admin` on the root recursively, and `alice` is a member of `engineering-leads`, itself a member of `admins`
+- **THEN** `alice` holds `admin` on every object
+
+### Requirement: Permission check
+A user SHALL hold a permission on an object exactly when an entry for one of the user's principals grants
+that permission or one implying it, and the entry targets the object itself, or is recursive and targets
+a folder above the object. No object, the user itself included, SHALL grant any permission implicitly. A
+user that does not exist SHALL hold no permission. Self-service profile changes SHALL NOT count as
+holding a permission.
+
+#### Scenario: Inherited from a folder
+- **WHEN** `carol` holds a recursive `credentials` on `staff/engineering`, and `alice` sits in `staff/engineering`
+- **THEN** `carol` holds `credentials` on `alice`
+
+#### Scenario: Non-recursive entry
+- **WHEN** `dave` holds a non-recursive `create` on the folder `apps`
+- **THEN** `dave` holds `create` on `apps` and not on its subfolder `apps/tools`
+
+#### Scenario: No implicit permission on oneself
+- **WHEN** `alice` has no entry granting her anything on herself
+- **THEN** `alice` does not hold `write` on `alice`
+
+### Requirement: Self-service profile
+A user SHALL be allowed to change their own display name, given name, family name and avatar without
+any ACL entry. Any other change to a user, the user's own username and email included, SHALL require
+`write` on that user. Being the user SHALL confer no other right.
+
+#### Scenario: Own display name
+- **WHEN** `alice`, holding no entry, changes her own display name
+- **THEN** the change is allowed
+
+#### Scenario: Own email
+- **WHEN** `alice`, holding no entry, changes her own display name and email in one update
+- **THEN** the update is refused
+
+#### Scenario: Another user's display name
+- **WHEN** `alice`, holding no entry on `bob`, changes `bob`'s display name
+- **THEN** the change is refused
+
+### Requirement: Effective permissions
+For any set of objects the system SHALL report, per object, the full set of permissions a user holds on
+it, decided by the same rule as the permission check.
+
+#### Scenario: Listing a folder
+- **WHEN** `carol`'s effective permissions on the users of `staff/engineering` are requested, and she holds a recursive `credentials` there
+- **THEN** each user is reported with `credentials` and `read`
+
+### Requirement: Applicable entries
+For any object the system SHALL list the entries that apply to it: those targeting it and the recursive
+ones targeting a folder above it, each naming its principal, its permission and the object it targets.
+
+#### Scenario: Inherited entry listed
+- **WHEN** the entries applying to `alice` are listed while the group `admins` holds a recursive `admin` on the root
+- **THEN** the list contains that entry, naming the root as its target
+
+### Requirement: Granting
+Granting an entry SHALL require the granting user to hold `acl` and the granted permission on the target,
+and `read` on the principal. Revoking an entry SHALL require the revoking user to hold `acl` and the
+entry's permission on its target. Granting or revoking a recursive entry, and changing whether an existing
+entry is recursive, SHALL require `acl` and the permission to be held recursively on the target: through
+recursive entries targeting the target or a folder above it. A grant or revoke SHALL be decided on the
+granting user's current memberships, not cached ones. A target or principal that does not exist SHALL be
+refused exactly as one the granting user may not use. A refused grant or revoke SHALL change nothing.
+
+#### Scenario: acl alone cannot hand out admin
+- **WHEN** `erin` holds `acl` but not `admin` on `apps` and grants `admin` on `apps` to a group
+- **THEN** the grant is refused
+
+#### Scenario: Non-recursive rights cannot be granted recursively
+- **WHEN** `erin` holds `acl` and `admin` on `apps` through non-recursive entries only, and grants herself `admin` on `apps` recursively
+- **THEN** the grant is refused
+
+#### Scenario: Non-recursive rights cannot revoke a recursive entry
+- **WHEN** `erin` holds `acl` and `admin` on `apps` through non-recursive entries only, and revokes, or re-grants non-recursively, a recursive `admin` entry on `apps`
+- **THEN** the change is refused and the entry remains recursive
+
+#### Scenario: Unreadable principal
+- **WHEN** `erin` holds `admin` on `apps` but not `read` on the group `sales-team`, and grants `read` on `apps` to it
+- **THEN** the grant is refused
+
+#### Scenario: Revoking a stronger entry
+- **WHEN** `erin` holds `acl` but not `admin` on `apps` and revokes an entry granting `admin` on `apps`
+- **THEN** the revoke is refused and the entry remains
+
+### Requirement: ACL audit
+Every grant and revoke SHALL record an audit event naming the actor, the target, the principal, the
+permission and whether the entry is recursive, in the same transaction as the write.
+
+#### Scenario: Grant recorded
+- **WHEN** an administrator grants a recursive `read` on `apps` to the folder `staff`
+- **THEN** an `acl.grant` event names the administrator, `apps`, `staff`, `read` and the recursion
