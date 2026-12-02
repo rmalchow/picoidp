@@ -236,6 +236,22 @@ func TestReset(t *testing.T) {
 	})
 }
 
+func TestEmailChangeVoidsReset(t *testing.T) {
+	each(t, func(t *testing.T, f *fixture) {
+		if err := f.s.RequestReset("alice", client); err != nil {
+			t.Fatal(err)
+		}
+		token := f.mail.token(t)
+		email := "alice.new@example.org"
+		if _, err := f.dir.UpdateUser(ctx, directory.System, f.alice.ID, directory.UserPatch{Email: &email}); err != nil {
+			t.Fatal(err)
+		}
+		if f.s.ValidResetToken(ctx, token) {
+			t.Error("reset link still valid after the email changed")
+		}
+	})
+}
+
 func TestDisableEndsSessions(t *testing.T) {
 	each(t, func(t *testing.T, f *fixture) {
 		cookie := f.login(t, "correct horse battery")

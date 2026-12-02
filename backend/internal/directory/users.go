@@ -178,6 +178,11 @@ func (s *Service) UpdateUser(ctx context.Context, actor Actor, id uuid.UUID, p U
 				return err
 			}
 		}
+		if _, ok := changes["email"]; ok && s.EmailChanged != nil {
+			if err := s.EmailChanged(tx, u.ID); err != nil {
+				return err
+			}
+		}
 		return s.record(tx, actor, "user.update", u.ID, KindUser, nil, map[string]any{
 			"username": u.Username, "changes": changes,
 		})

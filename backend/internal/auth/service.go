@@ -59,11 +59,14 @@ type Service struct {
 }
 
 // New returns the service and sets dir's EndSessions hook, so that disabling a user ends
-// their sessions.
+// their sessions, and its EmailChanged hook, so that an email change voids a pending reset.
 func New(gdb *gorm.DB, dir *directory.Service, hasher *Hasher, mailer Mailer, cfg Config, log *slog.Logger) *Service {
 	s := &Service{db: gdb, dir: dir, hasher: hasher, throttle: NewThrottle(), mailer: mailer, cfg: cfg, log: log, now: time.Now}
 	dir.EndSessions = func(tx *gorm.DB, userID uuid.UUID) error {
 		return tx.Where("user_id = ?", userID).Delete(&Session{}).Error
+	}
+	dir.EmailChanged = func(tx *gorm.DB, userID uuid.UUID) error {
+		return tx.Where("user_id = ?", userID).Delete(&passwordReset{}).Error
 	}
 	return s
 }

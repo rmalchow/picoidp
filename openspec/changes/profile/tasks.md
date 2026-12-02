@@ -1,11 +1,11 @@
 ## 1. Avatar storage
 
-- [ ] 1.1 `backend/migrations/{postgres,mysql,sqlite}/00005_avatars.sql`: table `avatars` (`user_id` primary key, foreign key to `users` with `ON DELETE CASCADE`, `content_type`, `data` as `BYTEA`/`MEDIUMBLOB`/`BLOB`, `digest`, `updated_at`), types per `backend/migrations/README.md` (design.md Decision 6)
-- [ ] 1.2 Add `golang.org/x/image` to `backend/go.mod` (WebP decoding only)
-- [ ] 1.3 `internal/directory/avatar.go`: `Avatar` model, `NormalizeAvatar` (≤ 256 KiB, `DecodeConfig` first, png/jpeg/webp, 1–512 px, full decode, re-encode JPEG→JPEG q90, else PNG, SHA-256 digest; `InvalidError{Field: "avatar"}`), `SetAvatar` (user row `FOR UPDATE`, delete + insert, bump `users.updated_at`, `user.avatar.set` with format, bytes, width, height), `RemoveAvatar` (same lock; `updated_at` and `user.avatar.remove` only when a row existed), `Avatar` (joined with the user's `enabled`/`expires_at`), `AvatarDigest`
-- [ ] 1.4 `directory.Service.EmailChanged` hook, called by `UpdateUser` inside its transaction when the email changes; `auth.New` sets it to delete the user's `password_resets` row (design.md Decision 5)
-- [ ] 1.5 `internal/access`: `CanChangeAvatar(ctx, actor, userID)` (self, or `write` on the user)
-- [ ] 1.6 Store tests through `dbtest.Each`: a PNG is set and read back as PNG with its digest and `users.updated_at` advances; a JPEG is stored as JPEG without EXIF, a WebP as PNG; a 4000×3000 image and a non-image are refused and the previous avatar remains; set and remove are audited without image data; deleting the user deletes the avatar; `CanChangeAvatar` true for self, false for another user without `write`; an email change through `UpdateUser` deletes the pending reset row (auth test)
+- [x] 1.1 `backend/migrations/{postgres,mysql,sqlite}/00005_avatars.sql`: table `avatars` (`user_id` primary key, foreign key to `users` with `ON DELETE CASCADE`, `content_type`, `data` as `BYTEA`/`MEDIUMBLOB`/`BLOB`, `digest`, `updated_at`), types per `backend/migrations/README.md` (design.md Decision 6)
+- [x] 1.2 Add `golang.org/x/image` to `backend/go.mod` (WebP decoding only)
+- [x] 1.3 `internal/directory/avatar.go`: `Avatar` model, `NormalizeAvatar` (≤ 256 KiB, `DecodeConfig` first, png/jpeg/webp, 1–512 px, full decode, re-encode JPEG→JPEG q90, else PNG, SHA-256 digest; `InvalidError{Field: "avatar"}`), `SetAvatar` (user row `FOR UPDATE`, delete + insert, bump `users.updated_at`, `user.avatar.set` with format, bytes, width, height), `RemoveAvatar` (same lock; `updated_at` and `user.avatar.remove` only when a row existed), `Avatar` (joined with the user's `enabled`/`expires_at`), `AvatarDigest`
+- [x] 1.4 `directory.Service.EmailChanged` hook, called by `UpdateUser` inside its transaction when the email changes; `auth.New` sets it to delete the user's `password_resets` row (design.md Decision 5)
+- [x] 1.5 `internal/access`: `CanChangeAvatar(ctx, actor, userID)` (self, or `write` on the user)
+- [x] 1.6 Store tests through `dbtest.Each`: a PNG is set and read back as PNG with its digest and `users.updated_at` advances; a JPEG is stored as JPEG without EXIF, a WebP as PNG; a 4000×3000 image and a non-image are refused and the previous avatar remains; set and remove are audited without image data; deleting the user deletes the avatar; `CanChangeAvatar` true for self, false for another user without `write`; an email change through `UpdateUser` deletes the pending reset row (auth test)
 
 ## 2. Self-service API and avatar URL
 

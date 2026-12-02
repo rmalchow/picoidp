@@ -73,6 +73,18 @@ func (s *Service) CanUpdateUser(ctx context.Context, actor directory.Actor, user
 	return s.Can(ctx, actor.ID, Write, userID)
 }
 
+// CanChangeAvatar reports whether actor may set or remove the avatar of the user userID: always
+// their own, otherwise exactly with write on the user.
+func (s *Service) CanChangeAvatar(ctx context.Context, actor directory.Actor, userID uuid.UUID) (bool, error) {
+	if actor.ID == uuid.Nil {
+		return false, nil
+	}
+	if actor.ID == userID {
+		return true, nil
+	}
+	return s.Can(ctx, actor.ID, Write, userID)
+}
+
 // Effective returns, per path, every permission the user holds on the object at that path.
 func (s *Service) Effective(ctx context.Context, userID uuid.UUID, paths []string) (map[string]Set, error) {
 	out := make(map[string]Set, len(paths))

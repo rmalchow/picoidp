@@ -22,6 +22,10 @@ type Service struct {
 	// transaction whenever the user is inactive before or after the update.
 	EndSessions func(tx *gorm.DB, userID uuid.UUID) error
 
+	// EmailChanged, when set (by auth.New), is called inside UpdateUser's transaction when the
+	// user's email changes; auth deletes the pending password-reset token.
+	EmailChanged func(tx *gorm.DB, userID uuid.UUID) error
+
 	// ACL, set by access.New, keeps ACL entries in step with directory writes, inside their
 	// transaction. Unset (directory's own tests), the writes leave ACL entries alone.
 	ACL struct {

@@ -190,6 +190,21 @@ func TestSelfRule(t *testing.T) {
 	})
 }
 
+func TestCanChangeAvatar(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := setup(t, gdb)
+		if ok, err := f.s.CanChangeAvatar(ctx, actor(f.alice), f.alice.ID); !ok || err != nil {
+			t.Errorf("own avatar: %v, %v", ok, err)
+		}
+		if ok, err := f.s.CanChangeAvatar(ctx, actor(f.alice), f.bob.ID); ok || err != nil {
+			t.Errorf("bob's avatar without write: %v, %v", ok, err)
+		}
+		if ok, err := f.s.CanChangeAvatar(ctx, f.root, f.bob.ID); !ok || err != nil {
+			t.Errorf("admin, bob's avatar: %v, %v", ok, err)
+		}
+	})
+}
+
 func TestGrantRule(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
 		f := setup(t, gdb)
