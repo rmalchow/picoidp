@@ -1,5 +1,6 @@
 // Package web is the user side of the idp on the base host: the server-rendered pages (sign-in,
-// sign-out, password reset; no JavaScript, html/template escapes every value), the profile app
+// second factor, sign-out, password reset; html/template escapes every value; the one script,
+// for passkeys, only on the sign-in and second-factor pages), the profile app
 // under /profile/, its self-service JSON API under /api/me/ and the public avatar URL.
 package web
 
@@ -28,11 +29,21 @@ const cookieName = "__Host-idp_session"
 
 const csp = "default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; frame-ancestors 'none'"
 
+// cspScripts is the policy of the pages that carry the passkey script: csp plus the idp's own
+// scripts, no inline script.
+const cspScripts = csp + "; script-src 'self'"
+
+// scripted are the templates rendered with cspScripts, whichever route and status renders them.
+var scripted = map[string]bool{"login": true, "mfa": true}
+
 //go:embed templates/*.html
 var templateFS embed.FS
 
 //go:embed static/idp.css
 var stylesheet []byte
+
+//go:embed static/passkey.js
+var passkeyScript []byte
 
 // Roboto Condensed, variable weight, latin subset (@fontsource-variable/roboto-condensed 5.3.0,
 // SIL OFL 1.1: static/roboto-condensed-OFL.txt). Self-hosted: the pages make no outside requests.
@@ -43,7 +54,7 @@ var font []byte
 // pages are parsed once, at start: a broken template stops the binary, not a request.
 var pages = func() map[string]*template.Template {
 	m := map[string]*template.Template{}
-	for _, name := range []string{"login", "logout", "forgot", "reset", "notice"} {
+	for _, name := range []string{"login", "mfa", "logout", "forgot", "reset", "notice"} {
 		m[name] = template.Must(template.ParseFS(templateFS, "templates/layout.html", "templates/"+name+".html"))
 	}
 	return m
@@ -94,6 +105,9 @@ func Mount(d Deps) func(*http.ServeMux) {
 			"GET /password/reset":   h.resetForm,
 			"POST /password/reset":  h.reset,
 			"GET /account":          h.account,
+			"GET /login/mfa":        h.mfaForm,
+			"POST /login/mfa":       h.mfa,
+			"POST /login/passkey":   h.passkeyLogin,
 		} {
 			mux.Handle(pattern, cop.Handler(h.page(fn)))
 		}
@@ -105,6 +119,12 @@ func Mount(d Deps) func(*http.ServeMux) {
 			w.Header().Set("Cache-Control", "no-cache")
 			w.Header().Set("X-Content-Type-Options", "nosniff")
 			_, _ = w.Write(stylesheet)
+		})
+		mux.HandleFunc("GET /static/passkey.js", func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+			w.Header().Set("Cache-Control", "no-cache")
+			w.Header().Set("X-Content-Type-Options", "nosniff")
+			_, _ = w.Write(passkeyScript)
 		})
 		mux.HandleFunc("GET /static/roboto-condensed.woff2", func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("Content-Type", "font/woff2")
@@ -168,6 +188,17 @@ func setCookie(w http.ResponseWriter, value string) {
 	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: value, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
 }
 
+// The pending sign-in between password and second factor (design.md Decision 3).
+const pendingCookie = "__Host-idp_mfa"
+
+func setPending(w http.ResponseWriter, value string) {
+	http.SetCookie(w, &http.Cookie{Name: pendingCookie, Value: value, Path: "/", MaxAge: int(auth.PendingTTL.Seconds()), Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+}
+
+func clearPending(w http.ResponseWriter) {
+	http.SetCookie(w, &http.Cookie{Name: pendingCookie, Value: "", Path: "/", MaxAge: -1, Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+}
+
 func clearCookie(w http.ResponseWriter) {
 	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: "", Path: "/", MaxAge: -1, Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
 }
@@ -175,6 +206,8 @@ func clearCookie(w http.ResponseWriter) {
 // view is the data of every template.
 type view struct {
 	st       *state
+	Passkey  *auth.PasskeyOptions // the passkey form's request options and state, nil for none
+	MFA      *auth.Pending        // the second-factor page's factors
 	Error    string
 	Notice   string
 	Return   string
@@ -201,6 +234,9 @@ func (v *view) CSRF() string {
 }
 
 func (h *handler) render(w http.ResponseWriter, r *http.Request, status int, name string, v *view) {
+	if scripted[name] {
+		w.Header().Set("Content-Security-Policy", cspScripts)
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	if err := pages[name].ExecuteTemplate(w, "layout", v); err != nil {

@@ -8,10 +8,14 @@ import (
 
 const defaultReturn = "/profile/"
 
+// maxReturn bounds a return target, so that the pending sign-in cookie carrying it stays well
+// under the 4 KB browsers keep per cookie (mfa design.md Decision 3).
+const maxReturn = 2048
+
 // safeReturn accepts v as a return target only when it is a path on the idp's own origin
 // (design.md Decision 6); anything else becomes /profile/.
 func safeReturn(v string) string {
-	if !strings.HasPrefix(v, "/") || strings.HasPrefix(v, "//") || unsafePath(v) {
+	if len(v) > maxReturn || !strings.HasPrefix(v, "/") || strings.HasPrefix(v, "//") || unsafePath(v) {
 		return defaultReturn
 	}
 	u, err := url.Parse(v)

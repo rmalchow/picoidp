@@ -2,6 +2,7 @@ package auth
 
 import (
 	"net/netip"
+	"strings"
 	"sync"
 	"time"
 )
@@ -12,7 +13,19 @@ const (
 	accountCap   = time.Minute
 	addressCap   = 15 * time.Minute
 	forgetAfter  = 15 * time.Minute
+	// A user's second-factor count (keys "mfa:…", design.md Decision 10): capped like an
+	// address, and forgotten only on a success or a day after its last attempt.
+	mfaCap    = 15 * time.Minute
+	mfaForget = 24 * time.Hour
 )
+
+// limitsFor is an account key's delay cap and how long after its last attempt it is forgotten.
+func limitsFor(key string) (limit, forget time.Duration) {
+	if strings.HasPrefix(key, "mfa:") {
+		return mfaCap, mfaForget
+	}
+	return accountCap, accountCap + forgetAfter
+}
 
 // Throttle counts sign-in attempts in memory, per account name as typed and per client address.
 type Throttle struct {
@@ -59,11 +72,12 @@ func (t *Throttle) Attempt(account, addr string, now time.Time) (retryAfter time
 	if now.Sub(t.swept) >= time.Minute {
 		t.sweep(now)
 	}
+	limit, _ := limitsFor(account)
 	keys := []struct {
 		m     map[string]*counter
 		key   string
 		limit time.Duration
-	}{{t.accounts, account, accountCap}, {t.addresses, addr, addressCap}}
+	}{{t.accounts, account, limit}, {t.addresses, addr, addressCap}}
 	for _, k := range keys {
 		if c := k.m[k.key]; k.key != "" && c != nil {
 			retryAfter = max(retryAfter, c.last.Add(delay(c.n, k.limit)).Sub(now))
@@ -98,14 +112,23 @@ func (t *Throttle) Succeeded(account, addr string) {
 	}
 }
 
-// sweep forgets counters whose delay ran out more than 15 minutes ago.
+// sweep forgets counters whose delay ran out more than 15 minutes ago, and second-factor
+// counts a day after their last attempt.
 func (t *Throttle) sweep(now time.Time) {
 	t.swept = now
-	for m, limit := range map[*map[string]*counter]time.Duration{&t.accounts: accountCap, &t.addresses: addressCap} {
-		for k, c := range *m {
-			if now.After(c.last.Add(delay(c.n, limit) + forgetAfter)) {
-				delete(*m, k)
+	for k, c := range t.accounts {
+		limit, forget := limitsFor(k)
+		if strings.HasPrefix(k, "mfa:") {
+			if now.After(c.last.Add(forget)) {
+				delete(t.accounts, k)
 			}
+		} else if now.After(c.last.Add(delay(c.n, limit) + forgetAfter)) {
+			delete(t.accounts, k)
+		}
+	}
+	for k, c := range t.addresses {
+		if now.After(c.last.Add(delay(c.n, addressCap) + forgetAfter)) {
+			delete(t.addresses, k)
 		}
 	}
 }

@@ -7,17 +7,20 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/netip"
 	"strings"
 	"time"
 	"unicode/utf8"
 
+	"github.com/go-webauthn/webauthn/webauthn"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
 	"gitlab.rand0m.me/share/idp/backend/internal/db"
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
+	"gitlab.rand0m.me/share/idp/backend/internal/kek"
 	"gitlab.rand0m.me/share/idp/backend/internal/mail"
 )
 
@@ -32,6 +35,7 @@ type Config struct {
 	PublicURL   string        // IDP_PUBLIC_URL: links in emails are built from it
 	IdleTimeout time.Duration // IDP_SESSION_IDLE_TIMEOUT
 	MaxAge      time.Duration // IDP_SESSION_MAX_AGE
+	Keys        *kek.Keyring  // IDP_KEY_ENCRYPTION_KEY
 }
 
 // Client is what a request tells about the browser.
@@ -56,12 +60,17 @@ type Service struct {
 	cfg      Config
 	log      *slog.Logger
 	now      func() time.Time
+	wa       *webauthn.WebAuthn
 }
 
 // New returns the service and sets dir's EndSessions hook, so that disabling a user ends
 // their sessions, and its EmailChanged hook, so that an email change voids a pending reset.
 func New(gdb *gorm.DB, dir *directory.Service, hasher *Hasher, mailer Mailer, cfg Config, log *slog.Logger) *Service {
-	s := &Service{db: gdb, dir: dir, hasher: hasher, throttle: NewThrottle(), mailer: mailer, cfg: cfg, log: log, now: time.Now}
+	wa, err := newWebAuthn(cfg.PublicURL)
+	if err != nil {
+		panic(fmt.Sprintf("webauthn for %s: %v", cfg.PublicURL, err)) // config validated the URL
+	}
+	s := &Service{db: gdb, dir: dir, hasher: hasher, throttle: NewThrottle(), mailer: mailer, cfg: cfg, log: log, now: time.Now, wa: wa}
 	dir.EndSessions = func(tx *gorm.DB, userID uuid.UUID) error {
 		return tx.Where("user_id = ?", userID).Delete(&Session{}).Error
 	}
@@ -106,40 +115,58 @@ func storedHash(tx *gorm.DB, userID uuid.UUID) (string, error) {
 	return *c.PasswordHash, nil
 }
 
-// Login checks a username or email and password and, on success, creates a new session,
-// ending the one the request carried (prevCookie, "" if none). It returns the new cookie
-// value. Every failure is ErrBadCredentials and costs one Argon2id run; a throttled attempt is
-// a *ThrottledError and costs none.
-func (s *Service) Login(ctx context.Context, login, password string, client Client, prevCookie string) (string, error) {
+// Outcome is a successful password check: a new session's cookie, or, for a user with a
+// second factor, the sealed pending sign-in that the second-factor step continues.
+type Outcome struct {
+	Cookie  string
+	Pending string
+}
+
+// Login checks a username or email and password. For a user without a second factor it creates
+// a new session, ending the one the request carried (prevCookie, "" if none); for one with a
+// second factor it returns a pending sign-in that remembers ret. Every failure is
+// ErrBadCredentials and costs one Argon2id run; a throttled attempt is a *ThrottledError and
+// costs none.
+func (s *Service) Login(ctx context.Context, login, password, ret string, client Client, prevCookie string) (Outcome, error) {
 	acct, addr := "login:"+db.Key(login), AddrKey(client.Addr)
 	if wait := s.throttle.Attempt(acct, addr, s.now()); wait > 0 {
-		return "", &ThrottledError{wait}
+		return Outcome{}, &ThrottledError{wait}
 	}
 	var hash string
 	u, err := s.dir.UserByLogin(ctx, login)
 	switch {
 	case errors.Is(err, directory.ErrNotFound):
 	case err != nil:
-		return "", err
+		return Outcome{}, err
 	default:
 		if hash, err = storedHash(s.db.WithContext(ctx), u.ID); err != nil {
-			return "", err
+			return Outcome{}, err
 		}
 	}
 	ok, rehash, err := s.hasher.Verify(ctx, password, hash)
 	if errors.Is(err, ErrUnknownPepper) {
 		s.log.ErrorContext(ctx, ErrUnknownPepper.Error(), "user_id", u.ID)
 	} else if err != nil {
-		return "", err
+		return Outcome{}, err
 	}
 	if !ok || !u.Active(s.now()) {
-		return "", ErrBadCredentials
+		return Outcome{}, ErrBadCredentials
 	}
 	s.throttle.Succeeded(acct, addr)
 	if rehash {
 		hash = s.rehash(ctx, u, password, hash)
 	}
-	return s.completeLogin(ctx, u, hash, "pwd", client, prevCookie)
+	fp := sha256.Sum256([]byte(hash))
+	has, err := HasSecondFactor(s.db.WithContext(ctx), u.ID)
+	if err != nil {
+		return Outcome{}, err
+	}
+	if has {
+		p, err := s.cfg.Keys.Seal(pendingPurpose, pendingState{User: u.ID, FP: fp[:], Return: ret}, PendingTTL)
+		return Outcome{Pending: p}, err
+	}
+	cookie, err := s.completeLogin(ctx, u, &fp, "pwd", client, prevCookie)
+	return Outcome{Cookie: cookie}, err
 }
 
 // rehash replaces old with a hash under the current pepper and parameters, unless the stored
@@ -169,8 +196,9 @@ func (s *Service) rehash(ctx context.Context, u directory.User, password, old st
 }
 
 // completeLogin creates the session of a user who has just authenticated with amr, provided
-// their password hash is still verifiedHash. It deletes the session of prevCookie.
-func (s *Service) completeLogin(ctx context.Context, u directory.User, verifiedHash, amr string, client Client, prevCookie string) (string, error) {
+// their password hash still has the fingerprint fp (SHA-256 of the hash verified); a nil fp is
+// no check (a passkey alone, design.md Decision 3). It deletes the session of prevCookie.
+func (s *Service) completeLogin(ctx context.Context, u directory.User, fp *[32]byte, amr string, client Client, prevCookie string) (string, error) {
 	token, th := newToken()
 	now := s.ts()
 	ua := []rune(strings.ToValidUTF8(client.UserAgent, ""))
@@ -186,10 +214,12 @@ func (s *Service) completeLogin(ctx context.Context, u directory.User, verifiedH
 		LastSeenAt: now, ExpiresAt: now.Add(s.cfg.MaxAge), IP: ip, UserAgent: string(ua),
 	}
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if h, err := storedHash(tx, u.ID); err != nil {
-			return err
-		} else if h != verifiedHash {
-			return ErrBadCredentials
+		if fp != nil {
+			if h, err := storedHash(tx, u.ID); err != nil {
+				return err
+			} else if sha256.Sum256([]byte(h)) != *fp {
+				return ErrBadCredentials
+			}
 		}
 		if prevCookie != "" {
 			if err := tx.Where("token_hash = ?", tokenHash(prevCookie)).Delete(&Session{}).Error; err != nil {

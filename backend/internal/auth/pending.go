@@ -1,0 +1,157 @@
+package auth
+
+import (
+	"context"
+	"crypto/sha256"
+	"errors"
+	"time"
+
+	"github.com/go-webauthn/webauthn/protocol"
+	"github.com/go-webauthn/webauthn/webauthn"
+	"github.com/google/uuid"
+
+	"gitlab.rand0m.me/share/idp/backend/internal/directory"
+)
+
+// PendingTTL is how long a pending sign-in waits for its second factor.
+const PendingTTL = 5 * time.Minute
+
+const pendingPurpose = "mfa-pending"
+
+// pendingState is the content of the sealed pending sign-in (design.md Decision 3).
+type pendingState struct {
+	User   uuid.UUID `json:"user"`
+	FP     []byte    `json:"fp"` // SHA-256 of the password hash that was verified
+	Return string    `json:"return"`
+}
+
+// Second-factor methods at the second-factor step.
+const (
+	MethodTOTP     = "totp"
+	MethodRecovery = "recovery"
+	MethodPasskey  = "passkey"
+)
+
+// Factor is one answer at the second-factor step: a code for totp and recovery, the passkey
+// state and the browser's answer for passkey.
+type Factor struct {
+	Method     string
+	Code       string
+	State      string
+	Credential []byte
+}
+
+// Pending is an open pending sign-in: its return target and the factors its user has.
+type Pending struct {
+	Return   string
+	TOTP     bool
+	Recovery bool
+	Passkey  *PasskeyOptions // nil without passkeys
+}
+
+// openPending opens a pending sign-in and checks that its user is still active and their
+// password unchanged.
+func (s *Service) openPending(ctx context.Context, token string) (pendingState, directory.User, error) {
+	var p pendingState
+	if token == "" || s.cfg.Keys.Open(pendingPurpose, token, &p) != nil || len(p.FP) != sha256.Size {
+		return p, directory.User{}, ErrPendingInvalid
+	}
+	u, err := s.dir.User(ctx, p.User)
+	if errors.Is(err, directory.ErrNotFound) {
+		return p, u, ErrPendingInvalid
+	} else if err != nil {
+		return p, u, err
+	}
+	if !u.Active(s.now()) {
+		return p, u, ErrPendingInvalid
+	}
+	h, err := storedHash(s.db.WithContext(ctx), u.ID)
+	if err != nil {
+		return p, u, err
+	}
+	if fp := sha256.Sum256([]byte(h)); string(fp[:]) != string(p.FP) {
+		return p, u, ErrPendingInvalid
+	}
+	return p, u, nil
+}
+
+// PendingSignIn describes a pending sign-in for the second-factor page, with fresh passkey
+// options when the user has passkeys.
+func (s *Service) PendingSignIn(ctx context.Context, token string) (Pending, error) {
+	p, u, err := s.openPending(ctx, token)
+	if err != nil {
+		return Pending{}, err
+	}
+	out := Pending{Return: p.Return}
+	gdb := s.db.WithContext(ctx)
+	var n int64
+	if err := gdb.Model(&totpSecret{}).Where("user_id = ?", u.ID).Count(&n).Error; err != nil {
+		return out, err
+	}
+	out.TOTP = n > 0
+	left, err := s.RecoveryCodesLeft(ctx, u.ID)
+	if err != nil {
+		return out, err
+	}
+	out.Recovery = left > 0
+	w, err := s.waUserOf(gdb, u)
+	if err != nil {
+		return out, err
+	}
+	if len(w.creds) > 0 {
+		opts, data, err := s.wa.BeginLogin(w, webauthn.WithUserVerification(protocol.VerificationRequired))
+		if err != nil {
+			return out, err
+		}
+		po, err := s.sealAssertion("passkey-mfa", u.ID, opts, data)
+		if err != nil {
+			return out, err
+		}
+		out.Passkey = &po
+	}
+	return out, nil
+}
+
+// SecondFactor completes a pending sign-in with f. It returns the new session's cookie and the
+// return target. A wrong factor is ErrWrongCode; a pending sign-in that is no longer valid is
+// ErrPendingInvalid; a throttled attempt is a *ThrottledError.
+func (s *Service) SecondFactor(ctx context.Context, pending string, f Factor, client Client, prevCookie string) (cookie, ret string, err error) {
+	p, u, err := s.openPending(ctx, pending)
+	if err != nil {
+		return "", "", err
+	}
+	acct, addr := "", AddrKey(client.Addr)
+	if f.Method != MethodPasskey {
+		acct = "mfa:" + u.ID.String()
+	}
+	if wait := s.throttle.Attempt(acct, addr, s.now()); wait > 0 {
+		return "", "", &ThrottledError{wait}
+	}
+	var ok bool
+	var amr string
+	gdb := s.db.WithContext(ctx)
+	switch f.Method {
+	case MethodTOTP:
+		ok, err = s.checkTOTP(gdb, u.ID, f.Code)
+		amr = "pwd otp mfa"
+	case MethodRecovery:
+		ok, err = s.useRecoveryCode(gdb, u.ID, f.Code)
+		amr = "pwd otp mfa"
+	case MethodPasskey:
+		ok, err = s.checkPasskey(ctx, u, f.State, f.Credential)
+		amr = "pwd hwk mfa"
+	}
+	if err != nil {
+		return "", "", err
+	}
+	if !ok {
+		return "", "", ErrWrongCode
+	}
+	s.throttle.Succeeded(acct, addr)
+	fp := [32]byte(p.FP)
+	cookie, err = s.completeLogin(ctx, u, &fp, amr, client, prevCookie)
+	if errors.Is(err, ErrBadCredentials) {
+		return "", "", ErrPendingInvalid
+	}
+	return cookie, p.Return, err
+}

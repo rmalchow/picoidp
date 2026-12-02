@@ -58,7 +58,7 @@ func TestMe(t *testing.T) {
 		acl := access.New(gdb, dir)
 		hasher := auth.NewHasher(bytes.Repeat([]byte("p"), 32), nil)
 		a := auth.New(gdb, dir, hasher, &recorder{},
-			auth.Config{PublicURL: "https://www.idp.acmealias.org", IdleTimeout: 8 * time.Hour, MaxAge: 168 * time.Hour}, log)
+			auth.Config{PublicURL: "https://www.idp.acmealias.org", IdleTimeout: 8 * time.Hour, MaxAge: 168 * time.Hour, Keys: testKeys}, log)
 		if _, err := dir.Bootstrap(ctx, "admin", "admin@example.org"); err != nil {
 			t.Fatal(err)
 		}

@@ -7,5 +7,16 @@
   <label><span>Password</span> <input type="password" name="password" autocomplete="current-password" required></label>
   <button type="submit">Sign in</button>
 </form>
+{{with .Passkey}}
+<form method="post" action="/login/passkey" class="passkey" data-passkey="{{.JSON}}" hidden>
+  <input type="hidden" name="return" value="{{$.Return}}">
+  <input type="hidden" name="state" value="{{.State}}">
+  <input type="hidden" name="credential" value="">
+  <p class="or"><span>or</span></p>
+  <button type="button" class="secondary">Sign in with a passkey</button>
+  <p class="msg msg-error" data-passkey-error hidden></p>
+</form>
+{{end}}
 <p class="aside"><a href="/password/forgot">Forgot your password?</a></p>
+<script src="/static/passkey.js" defer></script>
 {{end}}

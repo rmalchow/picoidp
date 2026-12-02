@@ -44,3 +44,25 @@ func TestAddrKey(t *testing.T) {
 		}
 	}
 }
+
+func TestThrottleSecondFactor(t *testing.T) {
+	th := NewThrottle()
+	now := time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)
+	for range 30 {
+		th.Attempt("mfa:alice", "", now)
+		now = now.Add(time.Hour)
+	}
+	// 30 failures: the delay is capped at 15 minutes, not one.
+	if w := th.Attempt("mfa:alice", "", now.Add(-time.Hour+10*time.Minute)); w <= 0 || w > 15*time.Minute {
+		t.Errorf("cap: wait %v", w)
+	}
+	last := now.Add(-time.Hour)
+	th.Attempt("other", "", last.Add(31*time.Minute)) // sweeps
+	if _, ok := th.accounts["mfa:alice"]; !ok {
+		t.Error("mfa count forgotten after cap + 16 minutes")
+	}
+	th.Attempt("other2", "", last.Add(25*time.Hour))
+	if _, ok := th.accounts["mfa:alice"]; ok {
+		t.Error("mfa count kept after 24 h")
+	}
+}

@@ -14,6 +14,8 @@ const (
 	msgPasswordSet    = "Your password has been set. Sign in with it."
 	msgFormExpired    = "This form has expired. Reload the page and try again."
 	msgMismatch       = "The two new passwords differ."
+	msgWrongFactor    = "That code or passkey was not accepted."
+	msgPasskeyFailed  = "This passkey could not be used to sign in."
 )
 
 func (h *handler) root(w http.ResponseWriter, _ *http.Request, st *state) {
@@ -29,7 +31,18 @@ func (h *handler) loginForm(w http.ResponseWriter, r *http.Request, st *state) {
 	if r.URL.Query().Has("reset") {
 		v.Notice = msgPasswordSet
 	}
-	h.render(w, r, http.StatusOK, "login", v)
+	h.renderLogin(w, r, http.StatusOK, v)
+}
+
+// renderLogin renders the sign-in page with fresh passkey options: also after a failure, so that
+// the passkey button keeps working.
+func (h *handler) renderLogin(w http.ResponseWriter, r *http.Request, status int, v *view) {
+	if po, err := h.auth.LoginPasskeyOptions(); err != nil {
+		h.log.ErrorContext(r.Context(), "passkey options", "error", err)
+	} else {
+		v.Passkey = &po
+	}
+	h.render(w, r, status, "login", v)
 }
 
 func (h *handler) login(w http.ResponseWriter, r *http.Request, st *state) {
@@ -38,17 +51,20 @@ func (h *handler) login(w http.ResponseWriter, r *http.Request, st *state) {
 	if c, err := r.Cookie(cookieName); err == nil {
 		prev = c.Value
 	}
-	cookie, err := h.auth.Login(r.Context(), login, password, h.client(r), prev)
+	out, err := h.auth.Login(r.Context(), login, password, ret, h.client(r), prev)
 	var th *auth.ThrottledError
 	switch {
 	case errors.As(err, &th):
 		h.throttled(w, r, st, th.RetryAfter)
 	case errors.Is(err, auth.ErrBadCredentials):
-		h.render(w, r, http.StatusUnauthorized, "login", &view{st: st, Error: msgBadCredentials, Login: login, Return: ret})
+		h.renderLogin(w, r, http.StatusUnauthorized, &view{st: st, Error: msgBadCredentials, Login: login, Return: ret})
 	case err != nil:
 		h.fail(w, r, err)
+	case out.Pending != "":
+		setPending(w, out.Pending)
+		redirect(w, "/login/mfa")
 	default:
-		setCookie(w, cookie)
+		setCookie(w, out.Cookie)
 		redirect(w, ret)
 	}
 }

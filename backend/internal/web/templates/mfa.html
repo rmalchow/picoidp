@@ -1,0 +1,35 @@
+{{define "title"}}Confirm it's you · PicoIDP{{end}}
+{{define "content"}}
+<h1>Confirm it's you</h1>
+{{with .MFA}}
+{{if .TOTP}}
+<form method="post" action="/login/mfa">
+  <input type="hidden" name="method" value="totp">
+  <label><span>Code from your authenticator app</span> <input name="code" autocomplete="one-time-code" inputmode="numeric" maxlength="7" required autofocus></label>
+  <button type="submit">Verify</button>
+</form>
+{{end}}
+{{with .Passkey}}
+<form method="post" action="/login/mfa" class="passkey" data-passkey="{{.JSON}}" hidden>
+  <input type="hidden" name="method" value="passkey">
+  <input type="hidden" name="state" value="{{.State}}">
+  <input type="hidden" name="credential" value="">
+  {{if $.MFA.TOTP}}<p class="or"><span>or</span></p>{{end}}
+  <button type="button"{{if $.MFA.TOTP}} class="secondary"{{end}}>Use a passkey</button>
+  <p class="msg msg-error" data-passkey-error hidden></p>
+</form>
+{{end}}
+{{if .Recovery}}
+<details class="recovery"{{if not (or .TOTP .Passkey)}} open{{end}}>
+  <summary>Use a recovery code</summary>
+  <form method="post" action="/login/mfa">
+    <input type="hidden" name="method" value="recovery">
+    <label><span>Recovery code</span> <input name="code" autocomplete="off" autocapitalize="off" spellcheck="false" required></label>
+    <button type="submit">Verify</button>
+  </form>
+</details>
+{{end}}
+{{end}}
+<p class="aside"><a href="/login">Cancel</a></p>
+<script src="/static/passkey.js" defer></script>
+{{end}}

@@ -1,0 +1,222 @@
+package web
+
+import (
+	"bytes"
+	"context"
+	"crypto/hmac"
+	"crypto/sha1"
+	"encoding/base32"
+	"encoding/binary"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"gorm.io/gorm"
+
+	"gitlab.rand0m.me/share/idp/backend/internal/access"
+	"gitlab.rand0m.me/share/idp/backend/internal/auth"
+	"gitlab.rand0m.me/share/idp/backend/internal/db/dbtest"
+	"gitlab.rand0m.me/share/idp/backend/internal/directory"
+)
+
+const testPassword = "correct horse battery"
+
+// totpCode is the code of seed (base32) for the step at now plus offset steps.
+func totpCode(t *testing.T, secret string, offset int64) string {
+	t.Helper()
+	seed, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := hmac.New(sha1.New, seed)
+	_ = binary.Write(m, binary.BigEndian, uint64(time.Now().Unix()/30+offset))
+	sum := m.Sum(nil)
+	off := sum[len(sum)-1] & 0x0f
+	return fmt.Sprintf("%06d", (binary.BigEndian.Uint32(sum[off:off+4])&0x7fffffff)%1_000_000)
+}
+
+type mfaFixture struct {
+	*site
+	a     *auth.Service
+	gdb   *gorm.DB
+	users map[string]directory.User
+}
+
+func newMFAFixture(t *testing.T, gdb *gorm.DB) *mfaFixture {
+	ctx := context.Background()
+	log := slog.New(slog.DiscardHandler)
+	dir := directory.New(gdb, log)
+	hasher := auth.NewHasher(bytes.Repeat([]byte("p"), 32), nil)
+	a := auth.New(gdb, dir, hasher, &recorder{},
+		auth.Config{PublicURL: "https://www.idp.acmealias.org", IdleTimeout: 8 * time.Hour, MaxAge: 168 * time.Hour, Keys: testKeys}, log)
+	f := &mfaFixture{site: &site{mux: http.NewServeMux()}, a: a, gdb: gdb, users: map[string]directory.User{}}
+	Mount(Deps{Auth: a, Dir: dir, Access: access.New(gdb, dir), Log: log, Profile: testApp})(f.mux)
+	hash, _ := hasher.Hash(ctx, testPassword)
+	for _, name := range []string{"alice", "bob"} {
+		u, err := dir.CreateUser(ctx, directory.System, directory.RootID, directory.UserInput{Username: name, Email: name + "@example.org", Enabled: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := gdb.Table("users").Where("id = ?", u.ID).Update("password_hash", hash).Error; err != nil {
+			t.Fatal(err)
+		}
+		f.users[name] = u
+	}
+	return f
+}
+
+// send posts form with the given cookies.
+func (f *mfaFixture) send(t *testing.T, method, target string, form url.Values, cookies []*http.Cookie, hdr ...string) *http.Response {
+	t.Helper()
+	var r *http.Request
+	if form != nil {
+		r = httptest.NewRequest(method, target, strings.NewReader(form.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	} else {
+		r = httptest.NewRequest(method, target, nil)
+	}
+	for _, c := range cookies {
+		r.AddCookie(c)
+	}
+	for i := 0; i+1 < len(hdr); i += 2 {
+		r.Header.Set(hdr[i], hdr[i+1])
+	}
+	w := httptest.NewRecorder()
+	f.mux.ServeHTTP(w, r)
+	return w.Result()
+}
+
+func cookieOf(resp *http.Response, name string) *http.Cookie {
+	for _, c := range resp.Cookies() {
+		if c.Name == name {
+			return c
+		}
+	}
+	return nil
+}
+
+func (f *mfaFixture) session(t *testing.T, cookie string) *auth.Current {
+	t.Helper()
+	cur, err := f.a.Session(context.Background(), cookie)
+	if err != nil || cur == nil {
+		t.Fatalf("no session: %v", err)
+	}
+	return cur
+}
+
+func (f *mfaFixture) login(t *testing.T, name string) string {
+	t.Helper()
+	c := sessionCookie(f.do(t, "POST", "/login", "", url.Values{"login": {name}, "password": {testPassword}}))
+	if c == "" {
+		t.Fatalf("%s not signed in", name)
+	}
+	return c
+}
+
+// enrolTOTP sets alice's TOTP up through the service and returns the secret and her codes.
+func (f *mfaFixture) enrolTOTP(t *testing.T, cookie string) (string, []string) {
+	t.Helper()
+	ctx := context.Background()
+	cur := f.session(t, cookie)
+	setup, err := f.a.BeginTOTP(ctx, cur)
+	if err != nil {
+		t.Fatal(err)
+	}
+	codes, err := f.a.ConfirmTOTP(ctx, cur, setup.State, totpCode(t, setup.Secret, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return setup.Secret, codes
+}
+
+func TestSecondFactorPages(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := newMFAFixture(t, gdb)
+
+		// Without a second factor: as before.
+		if s := f.session(t, f.login(t, "bob")).Session; s.AMR != "pwd" || s.ACR() != "pwd" {
+			t.Errorf("bob: %q", s.AMR)
+		}
+
+		secret, codes := f.enrolTOTP(t, f.login(t, "alice"))
+		pwForm := url.Values{"login": {"alice"}, "password": {testPassword}, "return": {"/profile/security"}}
+		pendingLogin := func() *http.Cookie {
+			resp := f.do(t, "POST", "/login", "", pwForm)
+			p := cookieOf(resp, pendingCookie)
+			if resp.StatusCode != 303 || resp.Header.Get("Location") != "/login/mfa" || p == nil || sessionCookie(resp) != "" {
+				t.Fatalf("password step: %d %q", resp.StatusCode, resp.Header.Get("Location"))
+			}
+			if p.MaxAge != 300 || !p.HttpOnly || !p.Secure || p.Path != "/" {
+				t.Errorf("pending cookie: %+v", p)
+			}
+			return p
+		}
+		p := pendingLogin()
+
+		if resp := f.do(t, "GET", "/login/mfa", "", nil); resp.StatusCode != 303 || resp.Header.Get("Location") != "/login" {
+			t.Errorf("no pending: %d %q", resp.StatusCode, resp.Header.Get("Location"))
+		}
+		resp := f.send(t, "GET", "/login/mfa", nil, []*http.Cookie{p})
+		if b := body(resp); resp.StatusCode != 200 || !strings.Contains(b, `name="method" value="totp"`) || !strings.Contains(b, "Use a recovery code") ||
+			strings.Contains(b, `value="passkey"`) || !strings.Contains(resp.Header.Get("Content-Security-Policy"), "script-src 'self'") {
+			t.Errorf("mfa page: %d %s", resp.StatusCode, b)
+		}
+
+		resp = f.send(t, "POST", "/login/mfa", url.Values{"method": {"totp"}, "code": {"abcdef"}}, []*http.Cookie{p})
+		if resp.StatusCode != 401 || sessionCookie(resp) != "" {
+			t.Errorf("wrong code: %d", resp.StatusCode)
+		}
+		resp = f.send(t, "POST", "/login/mfa", url.Values{"method": {"totp"}, "code": {totpCode(t, secret, 1)}}, []*http.Cookie{p}, "Sec-Fetch-Site", "cross-site")
+		if resp.StatusCode != 403 || sessionCookie(resp) != "" {
+			t.Errorf("cross-site: %d", resp.StatusCode)
+		}
+		altered := *p
+		altered.Value = p.Value[:len(p.Value)-3] + "AAA"
+		resp = f.send(t, "POST", "/login/mfa", url.Values{"method": {"totp"}, "code": {totpCode(t, secret, 1)}}, []*http.Cookie{&altered})
+		if resp.StatusCode != 303 || resp.Header.Get("Location") != "/login" || sessionCookie(resp) != "" {
+			t.Errorf("altered pending: %d %q", resp.StatusCode, resp.Header.Get("Location"))
+		}
+
+		resp = f.send(t, "POST", "/login/mfa", url.Values{"method": {"totp"}, "code": {totpCode(t, secret, 1)}}, []*http.Cookie{p})
+		c := sessionCookie(resp)
+		if resp.StatusCode != 303 || resp.Header.Get("Location") != "/profile/security" || c == "" {
+			t.Fatalf("totp: %d %q", resp.StatusCode, resp.Header.Get("Location"))
+		}
+		if cl := cookieOf(resp, pendingCookie); cl == nil || cl.MaxAge >= 0 {
+			t.Error("pending cookie not cleared")
+		}
+		if s := f.session(t, c).Session; s.AMR != "pwd otp mfa" || s.ACR() != "mfa" {
+			t.Errorf("amr %q", s.AMR)
+		}
+
+		p = pendingLogin()
+		resp = f.send(t, "POST", "/login/mfa", url.Values{"method": {"recovery"}, "code": {codes[0]}}, []*http.Cookie{p})
+		if c := sessionCookie(resp); resp.StatusCode != 303 || c == "" || f.session(t, c).Session.AMR != "pwd otp mfa" {
+			t.Errorf("recovery: %d", resp.StatusCode)
+		}
+
+		// The passkey sign-in on /login.
+		resp = f.do(t, "GET", "/login?return=/profile/security", "", nil)
+		b := body(resp)
+		if !strings.Contains(resp.Header.Get("Content-Security-Policy"), "script-src 'self'") || strings.Contains(resp.Header.Get("Content-Security-Policy"), "unsafe-inline") ||
+			!strings.Contains(b, `action="/login/passkey"`) || strings.Count(b, `name="return" value="/profile/security"`) != 2 {
+			t.Errorf("login page: %s", b)
+		}
+		resp = f.do(t, "POST", "/login", "", url.Values{"login": {"alice"}, "password": {"wrong"}})
+		if resp.StatusCode != 401 || !strings.Contains(resp.Header.Get("Content-Security-Policy"), "script-src 'self'") {
+			t.Errorf("401 login CSP: %q", resp.Header.Get("Content-Security-Policy"))
+		}
+		if resp := f.do(t, "GET", "/password/forgot", "", nil); strings.Contains(resp.Header.Get("Content-Security-Policy"), "script-src") {
+			t.Error("forgot page allows scripts")
+		}
+		resp = f.do(t, "POST", "/login/passkey", "", url.Values{"state": {"x"}, "credential": {`{"id":"x"}`}, "return": {"/profile/"}})
+		if resp.StatusCode != 401 || sessionCookie(resp) != "" {
+			t.Errorf("garbage passkey: %d", resp.StatusCode)
+		}
+	})
+}

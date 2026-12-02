@@ -20,6 +20,7 @@ import (
 	"gitlab.rand0m.me/share/idp/backend/internal/config"
 	"gitlab.rand0m.me/share/idp/backend/internal/db"
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
+	"gitlab.rand0m.me/share/idp/backend/internal/kek"
 	"gitlab.rand0m.me/share/idp/backend/internal/mail"
 	"gitlab.rand0m.me/share/idp/backend/internal/server"
 	"gitlab.rand0m.me/share/idp/backend/internal/web"
@@ -86,6 +87,7 @@ func run(ctx context.Context, environ []string, out io.Writer) int {
 	log.Info("mail", "server", cfg.SMTP.String())
 	authn := auth.New(gdb, dir, auth.NewHasher(cfg.PasswordPepper, cfg.PasswordPepperPrevious), mailer, auth.Config{
 		PublicURL: cfg.PublicURL, IdleTimeout: cfg.SessionIdleTimeout, MaxAge: cfg.SessionMaxAge,
+		Keys: kek.New(cfg.KeyEncryptionKey),
 	}, log)
 	if groupID, err := dir.Bootstrap(ctx, cfg.BootstrapUsername, cfg.BootstrapEmail); err != nil {
 		log.Error("cannot start", "error", err)

@@ -5,9 +5,12 @@ package auth
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // credential is auth's narrow view of a users row: the password hash only.
@@ -24,7 +27,7 @@ type Session struct {
 	TokenHash  string    `gorm:"column:token_hash"`
 	UserID     uuid.UUID `gorm:"column:user_id"`
 	AuthTime   time.Time `gorm:"column:auth_time"`
-	AMR        string    `gorm:"column:amr"` // space-separated: "pwd"
+	AMR        string    `gorm:"column:amr"` // space-separated: "pwd", "pwd otp mfa", "pwd hwk mfa", "hwk mfa"
 	LastSeenAt time.Time `gorm:"column:last_seen_at"`
 	ExpiresAt  time.Time `gorm:"column:expires_at"`
 	IP         string    `gorm:"column:ip"`
@@ -32,6 +35,75 @@ type Session struct {
 }
 
 func (Session) TableName() string { return "sessions" }
+
+// ACR is the session's authentication level: "mfa" when its methods contain mfa, else "pwd".
+func (s Session) ACR() string {
+	if strings.Contains(" "+s.AMR+" ", " mfa ") {
+		return "mfa"
+	}
+	return "pwd"
+}
+
+// totpSecret is a user's confirmed TOTP seed, encrypted under the key encryption key.
+type totpSecret struct {
+	UserID    uuid.UUID `gorm:"column:user_id;primaryKey"`
+	Secret    string    `gorm:"column:secret"`
+	LastStep  int64     `gorm:"column:last_step"`
+	CreatedAt time.Time `gorm:"column:created_at"`
+}
+
+func (totpSecret) TableName() string { return "totp_secrets" }
+
+// recoveryCode is one unused recovery code, stored as a keyed hash.
+type recoveryCode struct {
+	ID        uuid.UUID `gorm:"column:id;primaryKey"`
+	UserID    uuid.UUID `gorm:"column:user_id"`
+	CodeHash  string    `gorm:"column:code_hash"`
+	CreatedAt time.Time `gorm:"column:created_at"`
+}
+
+func (recoveryCode) TableName() string { return "recovery_codes" }
+
+// Passkey is a registered WebAuthn credential: its public key, never a private one.
+type Passkey struct {
+	ID             uuid.UUID  `gorm:"column:id;primaryKey"`
+	UserID         uuid.UUID  `gorm:"column:user_id"`
+	Name           string     `gorm:"column:name"`
+	CredentialID   string     `gorm:"column:credential_id"`  // base64url of the raw id
+	CredentialKey  string     `gorm:"column:credential_key"` // hex SHA-256 of the raw id, unique
+	PublicKey      []byte     `gorm:"column:public_key"`
+	SignCount      int64      `gorm:"column:sign_count"`
+	Transports     string     `gorm:"column:transports"`
+	BackupEligible bool       `gorm:"column:backup_eligible"`
+	BackupState    bool       `gorm:"column:backup_state"`
+	CreatedAt      time.Time  `gorm:"column:created_at"`
+	LastUsedAt     *time.Time `gorm:"column:last_used_at"`
+}
+
+func (Passkey) TableName() string { return "passkeys" }
+
+// HasSecondFactor reports whether the user has a TOTP secret or a passkey.
+func HasSecondFactor(tx *gorm.DB, userID uuid.UUID) (bool, error) {
+	for _, m := range []any{&totpSecret{}, &Passkey{}} {
+		var n int64
+		if err := tx.Model(m).Where("user_id = ?", userID).Limit(1).Count(&n).Error; err != nil {
+			return false, err
+		}
+		if n > 0 {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// lockUser locks the user's row until the transaction ends, so that factor changes of one user
+// run one after the other (design.md Decision 14). SQLite takes no row locks and needs none.
+func lockUser(tx *gorm.DB, userID uuid.UUID) error {
+	if tx.Dialector.Name() == "sqlite" {
+		return tx.Where("id = ?", userID).Take(&credential{}).Error
+	}
+	return tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", userID).Take(&credential{}).Error
+}
 
 // passwordReset is the one pending reset token of a user.
 type passwordReset struct {
@@ -49,6 +121,23 @@ var (
 	ErrBadCredentials = errors.New("wrong username or password")
 	// ErrInvalidToken is a reset token that is unknown, used, replaced, expired, or whose user is inactive.
 	ErrInvalidToken = errors.New("the link is invalid or has expired")
+	// ErrWrongCode is a second factor that was not accepted: a wrong or replayed code, a
+	// passkey answer that does not verify.
+	ErrWrongCode = errors.New("that code or passkey was not accepted")
+	// ErrPendingInvalid is a pending sign-in that is missing, expired, altered or void.
+	ErrPendingInvalid = errors.New("the sign-in has expired")
+	// ErrInvalidState is a ceremony or set-up state that is expired, altered or for another session.
+	ErrInvalidState = errors.New("the set-up has expired, start again")
+	// ErrTOTPExists is a TOTP set-up while the user has a secret.
+	ErrTOTPExists = errors.New("an authenticator app is already set up")
+	// ErrPasskeyFailed is a passkey registration whose answer does not verify.
+	ErrPasskeyFailed = errors.New("the passkey could not be registered")
+	// ErrTooManyPasskeys is a registration beyond MaxPasskeys.
+	ErrTooManyPasskeys = errors.New("too many passkeys")
+	// ErrNoSecondFactor is issuing recovery codes without a second factor.
+	ErrNoSecondFactor = errors.New("set up a second factor first")
+	// ErrNotFound is a passkey id that is not the caller's.
+	ErrNotFound = errors.New("not found")
 )
 
 // ThrottledError is an attempt refused by the throttle without checking the password.

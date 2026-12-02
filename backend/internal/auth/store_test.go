@@ -16,10 +16,13 @@ import (
 
 	"gitlab.rand0m.me/share/idp/backend/internal/db/dbtest"
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
+	"gitlab.rand0m.me/share/idp/backend/internal/kek"
 	"gitlab.rand0m.me/share/idp/backend/internal/mail"
 )
 
 var ctx = context.Background()
+
+var testKeys = kek.New(bytes.Repeat([]byte("k"), 32))
 
 // recorder is a Mailer that runs jobs at once and keeps the messages.
 type recorder struct {
@@ -68,7 +71,7 @@ func each(t *testing.T, fn func(t *testing.T, f *fixture)) {
 		clock := time.Now().UTC()
 		f.clock = &clock
 		f.s = New(gdb, f.dir, NewHasher(pepperA, nil), f.mail,
-			Config{PublicURL: "https://www.idp.acmealias.org", IdleTimeout: 8 * time.Hour, MaxAge: 168 * time.Hour}, log)
+			Config{PublicURL: "https://www.idp.acmealias.org", IdleTimeout: 8 * time.Hour, MaxAge: 168 * time.Hour, Keys: testKeys}, log)
 		f.s.now = func() time.Time { return *f.clock }
 		var err error
 		f.alice, err = f.dir.CreateUser(ctx, directory.System, directory.RootID,
@@ -94,11 +97,11 @@ func (f *fixture) setPassword(t *testing.T, h *Hasher, pw string) {
 
 func (f *fixture) login(t *testing.T, pw string) string {
 	t.Helper()
-	c, err := f.s.Login(ctx, "alice@example.org", pw, client, "")
-	if err != nil {
-		t.Fatal(err)
+	o, err := f.s.Login(ctx, "alice@example.org", pw, "/profile/", client, "")
+	if err != nil || o.Cookie == "" {
+		t.Fatal(o, err)
 	}
-	return c
+	return o.Cookie
 }
 
 func (f *fixture) valid(t *testing.T, cookie string) bool {
@@ -145,18 +148,19 @@ func TestLogin(t *testing.T) {
 			t.Error("the stored hash is the cookie")
 		}
 		// Signing in again rotates: the old session is gone.
-		again, err := f.s.Login(ctx, "alice", "correct horse battery", client, cookie)
+		o, err := f.s.Login(ctx, "alice", "correct horse battery", "/profile/", client, cookie)
+		again := o.Cookie
 		if err != nil || again == cookie || f.valid(t, cookie) || !f.valid(t, again) {
 			t.Errorf("rotation: %v", err)
 		}
 
-		_, wrong := f.s.Login(ctx, "alice", "wrong horse battery", client, "")
+		_, wrong := f.s.Login(ctx, "alice", "wrong horse battery", "/", client, "")
 		disabled := false
 		if _, err := f.dir.UpdateUser(ctx, directory.System, f.alice.ID, directory.UserPatch{Enabled: &disabled}); err != nil {
 			t.Fatal(err)
 		}
-		_, inactive := f.s.Login(ctx, "alice", "correct horse battery", client, "")
-		_, unknown := f.s.Login(ctx, "bob", "correct horse battery", client, "")
+		_, inactive := f.s.Login(ctx, "alice", "correct horse battery", "/", client, "")
+		_, unknown := f.s.Login(ctx, "bob", "correct horse battery", "/", client, "")
 		for _, err := range []error{wrong, inactive, unknown} {
 			if !errors.Is(err, ErrBadCredentials) {
 				t.Errorf("got %v, want ErrBadCredentials", err)

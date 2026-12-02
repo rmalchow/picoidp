@@ -19,6 +19,7 @@ import (
 	"gitlab.rand0m.me/share/idp/backend/internal/auth"
 	"gitlab.rand0m.me/share/idp/backend/internal/db/dbtest"
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
+	"gitlab.rand0m.me/share/idp/backend/internal/kek"
 	"gitlab.rand0m.me/share/idp/backend/internal/mail"
 )
 
@@ -34,6 +35,8 @@ func (r *recorder) Send(_ context.Context, m mail.Message) error {
 	r.sent = append(r.sent, m)
 	return nil
 }
+
+var testKeys = kek.New(bytes.Repeat([]byte("k"), 32))
 
 // testApp stands in for the profile app's build.
 var testApp = fstest.MapFS{
@@ -94,7 +97,7 @@ func TestPages(t *testing.T) {
 		}
 		rec := &recorder{}
 		a := auth.New(gdb, dir, auth.NewHasher(bytes.Repeat([]byte("p"), 32), nil), rec,
-			auth.Config{PublicURL: "https://www.idp.acmealias.org", IdleTimeout: 8 * time.Hour, MaxAge: 168 * time.Hour}, log)
+			auth.Config{PublicURL: "https://www.idp.acmealias.org", IdleTimeout: 8 * time.Hour, MaxAge: 168 * time.Hour, Keys: testKeys}, log)
 		s := &site{mux: http.NewServeMux(), mail: rec}
 		Mount(Deps{Auth: a, Dir: dir, Access: access.New(gdb, dir), Log: log, Profile: testApp})(s.mux)
 
