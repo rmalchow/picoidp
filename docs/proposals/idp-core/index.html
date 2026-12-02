@@ -265,6 +265,21 @@ self-edit. An operator who wants self-service grants it explicitly.</p>
 <p>There is no superuser flag and no admin table: being an admin is an ACL entry like any other.</p>
 
 <h3>5 · Login and account</h3>
+<p><strong>"My profile" (owner, 2026-12-02; supersedes <code>/account</code> wherever this section
+still names it).</strong> An Angular app at <code>/profile</code>, using katalog's tab navigation,
+with exactly three tabs:</p>
+<ul>
+  <li><strong>My apps</strong> (default tab): the applications the user may sign in to, each with a
+    launch link (filled by <code>oidc</code>; empty state until then).</li>
+  <li><strong>Profile</strong>: avatar, display / given / family name (self-editable), username and
+    email (read-only unless the user holds <code>write</code> on themselves).</li>
+  <li><strong>Security</strong>: change password, enrol and remove MFA (TOTP, passkeys, recovery codes,
+    added by <code>mfa</code>), and the user's sessions. Changing the password is one quiet section
+    among these, behind a button that opens its form, not a form on the landing view.</li>
+</ul>
+<p>Each tab has its own route (<code>/profile/apps</code>, <code>/profile/profile</code>,
+<code>/profile/security</code>), so a tab can be linked to directly. Sessions show a readable browser
+and system ("Firefox 161 on Linux") rather than the raw user-agent string.</p>
 <ul>
   <li><strong>Sessions:</strong>
     <ul>
