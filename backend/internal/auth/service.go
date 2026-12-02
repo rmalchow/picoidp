@@ -153,7 +153,7 @@ func (s *Service) rehash(ctx context.Context, u directory.User, password, old st
 			return res.Error
 		}
 		written = true
-		return s.dir.Record(tx, actorOf(u), "user.password.set", u.ID, directory.KindUser, map[string]any{"via": "rehash"})
+		return s.dir.Record(tx, actorOf(u), "user.password.set", u.ID, directory.KindUser, nil, map[string]any{"via": "rehash"})
 	})
 	if err != nil {
 		s.log.ErrorContext(ctx, "password rehash failed", "user_id", u.ID, "error", err)
@@ -290,6 +290,6 @@ func (s *Service) ChangePassword(ctx context.Context, cur *Current, current, new
 		if err := tx.Where("user_id = ?", u.ID).Delete(&passwordReset{}).Error; err != nil {
 			return err
 		}
-		return s.dir.Record(tx, actorOf(u), "user.password.set", u.ID, directory.KindUser, map[string]any{"via": "change"})
+		return s.dir.Record(tx, actorOf(u), "user.password.set", u.ID, directory.KindUser, nil, map[string]any{"via": "change"})
 	})
 }

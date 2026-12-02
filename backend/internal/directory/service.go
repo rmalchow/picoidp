@@ -21,6 +21,17 @@ type Service struct {
 	// EndSessions, when set (by auth.New), deletes the user's sessions inside UpdateUser's
 	// transaction whenever the user is inactive before or after the update.
 	EndSessions func(tx *gorm.DB, userID uuid.UUID) error
+
+	// ACL, set by access.New, keeps ACL entries in step with directory writes, inside their
+	// transaction. Unset (directory's own tests), the writes leave ACL entries alone.
+	ACL struct {
+		// Moved rewrites the target paths starting with oldPath to start with newPath.
+		Moved func(tx *gorm.DB, oldPath, newPath string) error
+		// Deleted removes the entries naming id as target or principal, returning their count.
+		Deleted func(tx *gorm.DB, id uuid.UUID) (int64, error)
+		// Bootstrapped grants the bootstrap's admins group admin on the root, recursively.
+		Bootstrapped func(tx *gorm.DB, groupID uuid.UUID) error
+	}
 }
 
 // New returns the directory service on db. log receives the bootstrap and purge messages.
@@ -65,10 +76,10 @@ func mapErr(err error, fk error) error {
 	return err
 }
 
-// lockTree takes the tree lock: a row lock on the root folder. It must be the first statement
+// LockTree takes the tree lock: a row lock on the root folder. It must be the first statement
 // of its transaction (design.md Decision 5). SQLite drops FOR UPDATE; its transactions are
 // serialised by BEGIN IMMEDIATE.
-func lockTree(tx *gorm.DB) error {
+func LockTree(tx *gorm.DB) error {
 	var root Folder
 	return tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id").Where("id = ?", RootID).Take(&root).Error
 }
@@ -98,12 +109,31 @@ func (s *Service) record(tx *gorm.DB, actor Actor, action string, target uuid.UU
 }
 
 // Record writes an audit event inside tx, for directory writes made outside this package
-// (the password hash, written by auth).
-func (s *Service) Record(tx *gorm.DB, actor Actor, action string, target uuid.UUID, kind string, detail map[string]any) error {
+// (the password hash, written by auth; ACL entries, written by access). related is a second
+// object the event concerns, nil if none.
+func (s *Service) Record(tx *gorm.DB, actor Actor, action string, target uuid.UUID, kind string, related *uuid.UUID, detail map[string]any) error {
 	if !actor.valid() {
 		return ErrNoActor
 	}
-	return s.record(tx, actor, action, target, kind, nil, detail)
+	return s.record(tx, actor, action, target, kind, related, detail)
+}
+
+// moved calls the ACL.Moved hook when set.
+func (s *Service) moved(tx *gorm.DB, oldPath, newPath string) error {
+	if s.ACL.Moved == nil {
+		return nil
+	}
+	return s.ACL.Moved(tx, oldPath, newPath)
+}
+
+// deleted calls the ACL.Deleted hook when set and puts the count into the audit detail d.
+func (s *Service) deleted(tx *gorm.DB, id uuid.UUID, d map[string]any) error {
+	if s.ACL.Deleted == nil {
+		return nil
+	}
+	n, err := s.ACL.Deleted(tx, id)
+	d["acl_entries_removed"] = n
+	return err
 }
 
 // take reads one row by id into dst, ErrNotFound if there is none.
@@ -141,6 +171,40 @@ func kind(tx *gorm.DB, id uuid.UUID) (string, error) {
 		}
 	}
 	return "", ErrNotFound
+}
+
+// Object is an object's kind, name and path. A user's or group's path is its folder's path
+// plus its own id (LeafPath).
+type Object struct {
+	ID               uuid.UUID
+	Kind, Name, Path string
+}
+
+// LeafPath is the path of a user or group with id in the folder at folderPath.
+func LeafPath(folderPath string, id uuid.UUID) string { return folderPath + id.String() + "/" }
+
+// Locate finds id among folders, users and groups inside tx. ErrNotFound if it is none of them.
+func Locate(tx *gorm.DB, id uuid.UUID) (Object, error) {
+	var f Folder
+	err := tx.Where("id = ?", id).Take(&f).Error
+	if err == nil {
+		return Object{ID: id, Kind: KindFolder, Name: f.Name, Path: f.Path}, nil
+	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+		return Object{}, err
+	}
+	for _, k := range []struct{ kind, table, name string }{
+		{KindUser, "users", "username"}, {KindGroup, "user_groups", "name"},
+	} {
+		var row struct{ Name, Path string }
+		err := tx.Table(k.table+" o").Select("o."+k.name+" AS name, folders.path AS path").
+			Joins("JOIN folders ON folders.id = o.folder_id").Where("o.id = ?", id).Take(&row).Error
+		if err == nil {
+			return Object{ID: id, Kind: k.kind, Name: row.Name, Path: LeafPath(row.Path, id)}, nil
+		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+			return Object{}, err
+		}
+	}
+	return Object{}, ErrNotFound
 }
 
 // ref is how audit details name an object.

@@ -65,7 +65,7 @@ func (s *Service) AddMember(ctx context.Context, actor Actor, groupID, memberID 
 	}
 	return s.write(ctx, actor, ErrNotFound, func(tx *gorm.DB) error {
 		// The lock first, whatever the member's kind (design.md Decision 3).
-		if err := lockTree(tx); err != nil {
+		if err := LockTree(tx); err != nil {
 			return err
 		}
 		var g Group
@@ -177,7 +177,12 @@ func (s *Service) RemoveMember(ctx context.Context, actor Actor, groupID, member
 // GroupsOf returns the groups memberID (a user or group) is in at now, directly or through
 // nested groups, by name.
 func (s *Service) GroupsOf(ctx context.Context, memberID uuid.UUID, now time.Time) ([]Group, error) {
-	tx := s.db.WithContext(ctx)
+	return GroupsOfTx(s.db.WithContext(ctx), memberID, now)
+}
+
+// GroupsOfTx is GroupsOf inside tx, for callers that need the memberships as their own
+// transaction sees them (access-control's grant rule).
+func GroupsOfTx(tx *gorm.DB, memberID uuid.UUID, now time.Time) ([]Group, error) {
 	visited := map[uuid.UUID]bool{memberID: true}
 	var found []uuid.UUID
 	q := notExpired(tx.Model(&Membership{}), now).Where("member_user_id = ? OR member_group_id = ?", memberID, memberID)

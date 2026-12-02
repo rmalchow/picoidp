@@ -30,7 +30,7 @@ func (s *Service) CreateFolder(ctx context.Context, actor Actor, parentID uuid.U
 		return f, err
 	}
 	err := s.write(ctx, actor, ErrNotFound, func(tx *gorm.DB) error {
-		if err := lockTree(tx); err != nil {
+		if err := LockTree(tx); err != nil {
 			return err
 		}
 		var parent Folder
@@ -100,7 +100,7 @@ func (s *Service) DeleteFolder(ctx context.Context, actor Actor, id uuid.UUID) e
 		return ErrRoot
 	}
 	return s.write(ctx, actor, ErrNotEmpty, func(tx *gorm.DB) error {
-		if err := lockTree(tx); err != nil {
+		if err := LockTree(tx); err != nil {
 			return err
 		}
 		var f Folder
@@ -120,9 +120,11 @@ func (s *Service) DeleteFolder(ctx context.Context, actor Actor, id uuid.UUID) e
 		if err := tx.Delete(&Folder{}, "id = ?", id).Error; err != nil {
 			return err
 		}
-		return s.record(tx, actor, "folder.delete", f.ID, KindFolder, nil, map[string]any{
-			"name": f.Name, "path": f.Path, "parent_id": f.ParentID,
-		})
+		d := map[string]any{"name": f.Name, "path": f.Path, "parent_id": f.ParentID}
+		if err := s.deleted(tx, id, d); err != nil {
+			return err
+		}
+		return s.record(tx, actor, "folder.delete", f.ID, KindFolder, nil, d)
 	})
 }
 
@@ -134,7 +136,7 @@ func (s *Service) Move(ctx context.Context, actor Actor, id, folderID uuid.UUID)
 	}
 	return s.write(ctx, actor, ErrNotFound, func(tx *gorm.DB) error {
 		// The lock first, whatever the kind (design.md Decision 3).
-		if err := lockTree(tx); err != nil {
+		if err := LockTree(tx); err != nil {
 			return err
 		}
 		k, err := kind(tx, id)
@@ -174,6 +176,9 @@ func (s *Service) moveLeaf(tx *gorm.DB, actor Actor, model any, kind string, id 
 	}
 	if err := tx.Model(model).Where("id = ?", id).
 		Updates(map[string]any{"folder_id": to.ID, "updated_at": s.ts()}).Error; err != nil {
+		return err
+	}
+	if err := s.moved(tx, LeafPath(from.Path, id), LeafPath(to.Path, id)); err != nil {
 		return err
 	}
 	return s.record(tx, actor, kind+".move", id, kind, nil, map[string]any{
@@ -223,6 +228,9 @@ func (s *Service) moveFolder(tx *gorm.DB, actor Actor, id uuid.UUID, to Folder) 
 		if err := tx.Model(&Folder{}).Where("id = ?", c.ID).Updates(upd).Error; err != nil {
 			return err
 		}
+	}
+	if err := s.moved(tx, f.Path, newPrefix); err != nil {
+		return err
 	}
 	return s.record(tx, actor, "folder.move", f.ID, KindFolder, nil, map[string]any{
 		"name": f.Name, "from": ref(from.ID, from.Name), "to": ref(to.ID, to.Name),

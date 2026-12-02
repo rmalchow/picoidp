@@ -191,6 +191,10 @@ func (s *Service) UpdateUser(ctx context.Context, actor Actor, id uuid.UUID, p U
 // DeleteUser deletes a user and, through the foreign keys, its memberships.
 func (s *Service) DeleteUser(ctx context.Context, actor Actor, id uuid.UUID) error {
 	return s.write(ctx, actor, ErrNotFound, func(tx *gorm.DB) error {
+		// The tree lock, so that no grant naming the user commits after its entries are gone.
+		if err := LockTree(tx); err != nil {
+			return err
+		}
 		var u User
 		if err := take(tx, &u, id); err != nil {
 			return err
@@ -204,6 +208,9 @@ func (s *Service) DeleteUser(ctx context.Context, actor Actor, id uuid.UUID) err
 		}
 		d := userAttrs(&u)
 		d["memberships_removed"] = n
+		if err := s.deleted(tx, id, d); err != nil {
+			return err
+		}
 		return s.record(tx, actor, "user.delete", u.ID, KindUser, nil, d)
 	})
 }

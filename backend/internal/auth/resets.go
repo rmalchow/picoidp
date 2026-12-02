@@ -156,6 +156,6 @@ func (s *Service) ResetPassword(ctx context.Context, token, newPassword string) 
 		if err := tx.Where("user_id = ?", u.ID).Delete(&Session{}).Error; err != nil {
 			return err
 		}
-		return s.dir.Record(tx, actorOf(u), "user.password.set", u.ID, directory.KindUser, map[string]any{"via": "reset"})
+		return s.dir.Record(tx, actorOf(u), "user.password.set", u.ID, directory.KindUser, nil, map[string]any{"via": "reset"})
 	})
 }

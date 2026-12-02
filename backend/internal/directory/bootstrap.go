@@ -14,15 +14,15 @@ import (
 const adminsGroup = "admins"
 
 // Bootstrap creates the first administrator when the directory has no users: the user, the
-// group "admins" in the root folder (reused if the root already has it) and the membership, in
-// one transaction under the tree lock. username and email are the IDP_BOOTSTRAP_ADMIN_*
+// group "admins" in the root folder (reused if the root already has it), the membership and,
+// through the ACL.Bootstrapped hook, the group's admin entry on the root, in one transaction under the tree lock. username and email are the IDP_BOOTSTRAP_ADMIN_*
 // settings, empty when unset. It returns the admins group's id, uuid.Nil when it created
 // nothing.
 func (s *Service) Bootstrap(ctx context.Context, username, email string) (uuid.UUID, error) {
 	var groupID uuid.UUID
 	var created bool
 	err := s.write(ctx, System, ErrNotFound, func(tx *gorm.DB) error {
-		if err := lockTree(tx); err != nil {
+		if err := LockTree(tx); err != nil {
 			return err
 		}
 		if has, err := exists(tx, &User{}, "1 = 1"); err != nil {
@@ -68,6 +68,11 @@ func (s *Service) Bootstrap(ctx context.Context, username, email string) (uuid.U
 		ms := Membership{ID: uuid.Must(uuid.NewV7()), GroupID: g.ID, MemberUserID: &u.ID, CreatedAt: now, UpdatedAt: now}
 		if err := tx.Create(&ms).Error; err != nil {
 			return err
+		}
+		if s.ACL.Bootstrapped != nil {
+			if err := s.ACL.Bootstrapped(tx, g.ID); err != nil {
+				return err
+			}
 		}
 		groupID, created = g.ID, true
 		return s.record(tx, System, "directory.bootstrap", u.ID, KindUser, &g.ID, map[string]any{
