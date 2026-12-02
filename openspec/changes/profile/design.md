@@ -589,6 +589,10 @@ profile-ui:
     - traefik.http.routers.profile-ui.priority=100
 ```
 
+- **Implementation note (deviation).** The service mounts the whole repository (`..:/src`, working
+  directory `/src/frontend`, `node_modules` and `.angular` mounted below it) instead of only
+  `../frontend:/app`: `dev ui-check` runs `ng build profile` in this service, and the build writes to
+  `../backend/internal/spa/dist/profile`, which lies outside a `frontend/`-only mount.
 - Traefik sends `https://www.idp.acmealias.org/profile…` to `ng serve` and everything else, including
   `/api/me`, `/login` and `/avatars`, to the idp. Both are on one origin, so the session cookie set by
   `/login` reaches `/api/me` exactly as in production. The `baseHref` `/profile/` is also `ng serve`'s serve

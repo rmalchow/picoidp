@@ -12,7 +12,7 @@ stays small on purpose: when in doubt, leave it out.
 
 ```
 backend/            Go module: cmd/idp (the one binary), internal/, migrations/<dialect>/, scripts/ (what CI runs)
-frontend/           Angular workspace, two apps: profile and admin (both built and embedded in the binary)
+frontend/           Angular workspace, two apps (profile, admin) and a shared kit; built into backend/internal/spa/dist, embedded
 development/        local stack: `development/dev` is the entry point
 deployment/         production Dockerfile, compose example
 docs/               development.md (local stack), proposals/ (shaping)
@@ -27,8 +27,9 @@ openspec/           specs and changes
   Migrations are goose SQL files, one directory per dialect, kept in step: a migration is added to all
   three or to none. The store tests run against all three (`development/dev test`). Primary keys are
   UUIDs.
-- Run everything through `development/dev` (`up`, `status`, `logs`, `test`, `check`, …). `test` and
-  `check` run `backend/scripts/*.sh`, exactly what CI runs. Details: `docs/development.md`.
+- Run everything through `development/dev` (`up`, `status`, `logs`, `test`, `check`, `ui-check`, …).
+  `test` and `check` run `backend/scripts/*.sh`, `ui-check` runs `frontend/scripts/check.sh`, exactly
+  what CI runs. Details: `docs/development.md`.
 - Locally the issuer is https://www.idp.acmealias.org, the admin app https://www.idp.acmealias.org/admin
   (Traefik on :443, shared with the owner's other stacks, which never run at the same time). The domain
   is `BASE_DOMAIN` in `development/.env`; everything else derives from it.

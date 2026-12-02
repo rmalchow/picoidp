@@ -44,10 +44,10 @@
 
 ## 7. Build, dev stack, CI, docs
 
-- [ ] 7.1 `deployment/Dockerfile`: Node stage `uibuild` running `npm ci` and `ng build profile`; in the Go stage, after `COPY backend/ ./`, `COPY --from=uibuild /src/backend/internal/spa/dist ./internal/spa/dist`; `Dockerfile.dockerignore` lets in `frontend/` without `node_modules` and `.angular`, and excludes `backend/internal/spa/dist/*` (header comments updated: the context is no longer backend/ only)
-- [ ] 7.2 `development/docker-compose.yml`: `profile-ui` service (design.md Decision 10, port 4420, Traefik `PathPrefix(/profile)` with priority 100); `development/.env.example` `DEV_PROFILE_UI_PORT=4420`; `development/dev`: pre-create `development/data/ui/*`, `ui-check` command, `status` prints the profile URL
-- [ ] 7.3 `.gitlab-ci.yml`: `frontend:check` job running `frontend/scripts/check.sh`; `images` needs it
-- [ ] 7.4 `docs/development.md` (profile-ui, `ui-check`, the frontend build and embedding), `deployment/README.md` (image now built with the frontend), `AGENTS.md` layout line (two apps, built into `backend/internal/spa/dist`)
+- [x] 7.1 `deployment/Dockerfile`: Node stage `uibuild` running `npm ci` and `ng build profile`; in the Go stage, after `COPY backend/ ./`, `COPY --from=uibuild /src/backend/internal/spa/dist ./internal/spa/dist`; `Dockerfile.dockerignore` lets in `frontend/` without `node_modules` and `.angular`, and excludes `backend/internal/spa/dist/*` (header comments updated: the context is no longer backend/ only)
+- [x] 7.2 `development/docker-compose.yml`: `profile-ui` service (design.md Decision 10, port 4420, Traefik `PathPrefix(/profile)` with priority 100); `development/.env.example` `DEV_PROFILE_UI_PORT=4420`; `development/dev`: pre-create `development/data/ui/*`, `ui-check` command, `status` prints the profile URL
+- [x] 7.3 `.gitlab-ci.yml`: `frontend:check` job running `frontend/scripts/check.sh`; `images` needs it
+- [x] 7.4 `docs/development.md` (profile-ui, `ui-check`, the frontend build and embedding), `deployment/README.md` (image now built with the frontend), `AGENTS.md` layout line (two apps, built into `backend/internal/spa/dist`)
 
 ## 8. Verification
 

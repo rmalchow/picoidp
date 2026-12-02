@@ -1,6 +1,7 @@
 # Production deployment
 
-One image, `harbor.rand0m.me/public/idp`: the static `idp` binary on alpine. `build.sh` builds it,
+One image, `harbor.rand0m.me/public/idp`: the static `idp` binary on alpine, with the web apps (the
+profile app at `/profile/`) embedded. `build.sh` builds it,
 `docker-compose.example.yml` shows the smallest deployment (SQLite in a volume).
 
 ## Build
@@ -19,8 +20,11 @@ else the git short sha, with `-dirty-<UTC time>` appended when the working tree 
 untracked changes), `PUSH` (default 0), `LATEST` (default 1), `EXTRA_TAGS` (further tags,
 space-separated), `DRY_RUN`, `ALLOW_DIRTY_PUSH` (push from a dirty tree anyway, with a warning).
 
-The image is built from the repository root, narrowed by `Dockerfile.dockerignore` to `backend/`, with
-`CGO_ENABLED=0`; building needs only docker with BuildKit and git.
+The image is built from the repository root, narrowed by `Dockerfile.dockerignore` to `backend/` and
+`frontend/` (without `node_modules`, `.angular` or a local app build). A Node stage runs `npm ci` and
+`ng build profile`; the Go stage copies that build into `backend/internal/spa/dist` and compiles with
+`CGO_ENABLED=0`, so an app that does not build fails the image. Building needs only docker with
+BuildKit and git; npm downloads the pinned packages of `frontend/package-lock.json` at build time.
 
 ## Run
 

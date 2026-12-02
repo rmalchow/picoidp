@@ -9,6 +9,7 @@ development/dev logs idp -f
 development/dev db        # a shell on the current development database (sqlite3, psql or mariadb)
 development/dev test      # backend/scripts/test.sh on all three databases, exactly as CI runs it
 development/dev check     # backend/scripts/check.sh (gofmt, vet, static build, migration parity, mod tidy)
+development/dev ui-check  # frontend/scripts/check.sh (ng build profile, ng test profile), as CI runs it
 development/dev down      # stop, keep data;  reset: also delete the current database's data
 ```
 
@@ -40,6 +41,7 @@ It serialises writers, which is fine for one instance; deployments that need mor
 | Service | Port (127.0.0.1) | What |
 |---|---|---|
 | `idp` | 8380 | `backend/cmd/idp`, hot-reloaded by air (`development/air/idp.toml`) |
+| `profile-ui` | 4420 | `ng serve profile`: the profile app with hot reload, behind Traefik at `/profile` |
 | `mailpit` | 8390 (inbox), 8392 (SMTP) | catches every email idp sends (`IDP_SMTP_URL=smtp://mailpit:1025?tls=none`) |
 | `postgres` | 5462 | profile `postgres`, development database (named volume) |
 | `mariadb` | 3316 | profile `mariadb`, development database (named volume) |
@@ -74,7 +76,8 @@ and sign in at https://www.$BASE_DOMAIN/login. On an existing database, or after
 `/password/forgot` with `admin` and pick the new email up in mailpit.
 
 The idp trusts `X-Forwarded-For` from the private ranges (`IDP_TRUSTED_PROXIES`), so the sign-in
-throttle and `/account` see the browser's address behind Traefik.
+throttle and the session list in the profile app see the browser's address behind Traefik. Once signed
+in, `/` takes you to the profile app at https://www.$BASE_DOMAIN/profile/.
 
 ## Traefik and the certificate
 
@@ -84,9 +87,9 @@ no `/etc/hosts` entries are needed. The apex has no DNS record, so there is no a
 
 | Host | Service |
 |---|---|
-| `www.$BASE_DOMAIN` | idp (everything) |
+| `www.$BASE_DOMAIN` | idp (everything), except `/profile…`: profile-ui (`ng serve`) |
 | `mail.$BASE_DOMAIN` | mailpit's inbox |
-| `www.idp.localhost` | idp, for browser automation (Chromium resolves `*.localhost` without DNS; Traefik's self-signed default certificate, so ignore certificate errors) |
+| `www.idp.localhost` | the same as www, for browser automation (Chromium resolves `*.localhost` without DNS; Traefik's self-signed default certificate, so ignore certificate errors) |
 
 Routing is on docker labels in `development/docker-compose.yml`: Traefik reads them through the docker
 socket and reaches the containers on the compose network. Labels, not a dynamic file, because the file
@@ -130,3 +133,27 @@ file Traefik still routes, on a self-signed certificate. The issued certificate 
 release build with `CGO_ENABLED=0` (SQLite is pure Go, so one static binary serves all three
 databases), the migration parity test (`go test ./migrations/`: the three dialect directories must hold
 the same file names) and `go mod tidy -diff`.
+
+## The frontend
+
+`frontend/` is one Angular workspace (`angular.json`) with the app `profile` (the admin app joins it
+later) and a kit in `projects/kit/src` (tokens, base and form styles, tabs, theme, lucide icons),
+trimmed from katalog's and compiled into each app through the `@idp/kit` path alias and the SCSS
+include path; it is source, not a library.
+
+- **Dev loop.** `dev up` starts `profile-ui` (`node:24-bookworm-slim`, `ng serve profile` on 4420).
+  Traefik routes `https://www.$BASE_DOMAIN/profile…` to it (priority 100) and everything else, `/api/me`
+  and `/login` included, to the idp, so the app runs on the real origin with the real session cookie.
+  `ng serve` has no session gate: signed out, the app's first `/api/me` call answers 401 and the app
+  sends the browser to `/login`. `node_modules` and the npm and Angular caches live in
+  `development/data/ui/` (pre-created by `dev` as you); the service runs `npm ci` itself when
+  `package-lock.json` is newer than the last install.
+- **Build and embedding.** `ng build profile` writes `backend/internal/spa/dist/profile/` (git-ignored
+  except `dist/.gitkeep`), which `backend/internal/spa` embeds with `//go:embed all:dist`. A binary built
+  without it still compiles and answers `/profile/` with 503, so the Go checks and tests never need
+  Node. The release image builds the app in its own Node stage (`deployment/Dockerfile`). Air ignores
+  `internal/spa/dist`, so a local `ng build` does not restart the dev binary; it does not reload the
+  embedded build either (restart the idp service to serve a new local build on port 8380).
+- **Checks.** `development/dev ui-check` runs `frontend/scripts/check.sh` (`npm ci` when needed,
+  `ng build profile`, `ng test profile --watch=false` with vitest) in the profile-ui image; CI's
+  `frontend:check` job runs the same script.

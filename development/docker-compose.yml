@@ -2,8 +2,8 @@ name: idp
 
 # The local stack: the idp binary built from source and hot-reloaded by air, on the database
 # DEV_DB in development/.env selects (sqlite in development/data/sqlite/, or the postgres or
-# mariadb service under the profile of the same name), and Traefik in front at
-# https://www.${BASE_DOMAIN}. Plus throwaway test servers for `dev test`.
+# mariadb service under the profile of the same name), the profile app under ng serve, and
+# Traefik in front at https://www.${BASE_DOMAIN}. Plus throwaway test servers for `dev test`.
 #
 # Run it through `development/dev`, which sets DEV_UID, DEV_GID, IDP_DEV_CACHE and
 # IDP_GO_DEV_IMAGE (and builds that image), and turns DEV_DB into COMPOSE_PROFILES and
@@ -80,7 +80,8 @@ services:
       IDP_TRUSTED_PROXIES: 172.16.0.0/12,192.168.0.0/16,10.0.0.0/8
     ports:
       - "127.0.0.1:${DEV_IDP_PORT:-8380}:8080"
-    # Everything on www (the admin-ui change later adds /admin → ng serve). www.idp.localhost is
+    # Everything on www except /profile (the profile-ui service; the admin-ui change later adds
+    # /admin). www.idp.localhost is
     # for browser automation, which resolves *.localhost to 127.0.0.1 without DNS (Traefik's
     # self-signed default certificate there). URLs idp emits keep IDP_PUBLIC_URL either way.
     labels:
@@ -109,6 +110,42 @@ services:
       mariadb:
         condition: service_healthy
         required: false
+
+  # The profile app (project `profile` of frontend/) with hot reload, at
+  # https://www.${BASE_DOMAIN}/profile/. Its baseHref /profile/ is also ng serve's serve path, so
+  # Traefik passes the path through unchanged; everything else on www, /api/me and /login
+  # included, stays with the idp, so the session cookie works as in production. ng serve has no
+  # session gate: signed out, the app's own 401 handling sends the browser to /login.
+  # node_modules and the caches live in development/data/ui/, pre-created by `dev` as the user.
+  # The whole repository is mounted (not only frontend/), because `ng build` (dev ui-check runs
+  # in this service) writes to ../backend/internal/spa/dist.
+  profile-ui:
+    image: node:24-bookworm-slim
+    restart: unless-stopped
+    user: "${DEV_UID:?run through development/dev}:${DEV_GID:?run through development/dev}"
+    environment:
+      HOME: /tmp
+      npm_config_cache: /cache/npm
+      NG_CLI_ANALYTICS: "false"
+    working_dir: /src/frontend
+    ports:
+      - "127.0.0.1:${DEV_PROFILE_UI_PORT:-4420}:4420"
+    volumes:
+      - ..:/src
+      - ./data/ui/node_modules:/src/frontend/node_modules
+      - ./data/ui/angular-cache:/src/frontend/.angular
+      - ./data/ui/npm-cache:/cache/npm
+    # npm ci only when the lockfile is newer than the last install; node_modules/.bin/ng rather
+    # than npx (npx as PID 1 logs "npm error signal SIGTERM" on every stop).
+    command: ["sh", "-c", "[ node_modules/.package-lock.json -nt package-lock.json ] || npm ci --no-audit --no-fund; exec node_modules/.bin/ng serve profile --host 0.0.0.0 --port 4420 --allowed-hosts www.${BASE_DOMAIN} --allowed-hosts www.idp.localhost"]
+    labels:
+      - "traefik.enable=true"
+      # /profile and below; beats the idp's host-only rule.
+      - "traefik.http.routers.profile-ui.rule=(Host(`www.${BASE_DOMAIN}`) || Host(`www.idp.localhost`)) && PathPrefix(`/profile`)"
+      - "traefik.http.routers.profile-ui.priority=100"
+      - "traefik.http.routers.profile-ui.tls=true"
+      - "traefik.http.routers.profile-ui.service=profile-ui"
+      - "traefik.http.services.profile-ui.loadbalancer.server.port=4420"
 
   # Catches every email the idp sends: inbox at https://mail.${BASE_DOMAIN} (or :8390), SMTP
   # on :8392 from the host and mailpit:1025 inside.

@@ -4,8 +4,8 @@
 #   development/dev up                 start the stack (hot reload)
 #   development/dev help               everything else
 #
-# test and check run exactly the scripts CI runs (backend/scripts/), so the
-# two cannot drift.
+# test, check and ui-check run exactly the scripts CI runs (backend/scripts/,
+# frontend/scripts/), so the two cannot drift.
 set -eu
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
@@ -50,7 +50,8 @@ prepare() {
 		echo "generated IDP_PASSWORD_PEPPER in development/.env"
 	fi
 	# Bind-mount sources, created as the user before dockerd would create them as root.
-	mkdir -p "$IDP_DEV_CACHE/go" "$IDP_DEV_CACHE/go-build" "$dev/data/traefik" "$dev/data/sqlite"
+	mkdir -p "$IDP_DEV_CACHE/go" "$IDP_DEV_CACHE/go-build" "$dev/data/traefik" "$dev/data/sqlite" \
+		"$dev/data/ui/node_modules" "$dev/data/ui/angular-cache" "$dev/data/ui/npm-cache"
 	if ! docker image inspect "$IDP_GO_DEV_IMAGE" >/dev/null 2>&1; then
 		echo "building $IDP_GO_DEV_IMAGE"
 		docker build -q -t "$IDP_GO_DEV_IMAGE" "$dev/go-dev" >/dev/null
@@ -92,6 +93,7 @@ usage: development/dev <command>
   test [go test args]   the test suite on all three databases, as CI runs it
                         (starts its own postgres-test and mariadb-test)
   check                 the structural checks, as CI runs them
+  ui-check              frontend build and unit tests (frontend/scripts/check.sh), as CI runs them
 USAGE
 }
 
@@ -129,6 +131,7 @@ status)
 	echo
 	domain=$(setting BASE_DOMAIN idp.acmealias.org)
 	echo "site      https://www.$domain   (also https://www.idp.localhost, self-signed)"
+	echo "profile   https://www.$domain/profile/   (ng serve: http://127.0.0.1:$(setting DEV_PROFILE_UI_PORT 4420)/profile/)"
 	echo "idp       http://127.0.0.1:$(setting DEV_IDP_PORT 8380)   (/livez, /readyz)"
 	case "$DEV_DB" in
 	sqlite) echo "database  sqlite: development/data/sqlite/idp.db" ;;
@@ -168,6 +171,12 @@ test)
 check)
 	prepare
 	compose --profile tools run --rm --no-deps tools scripts/check.sh
+	;;
+ui-check)
+	prepare
+	# The one-off container inherits the service's Traefik labels; without traefik.enable=false
+	# Traefik would balance live /profile requests onto it while the check runs.
+	compose run --rm --no-deps --label traefik.enable=false profile-ui sh scripts/check.sh
 	;;
 help | -h | --help)
 	usage

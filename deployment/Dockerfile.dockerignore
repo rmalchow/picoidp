@@ -1,3 +1,9 @@
-# The image needs only the Go module.
+# The image needs the Go module and the frontend sources; never dependencies, caches or a local
+# app build (the uibuild stage builds the apps afresh).
 *
 !backend/
+!frontend/
+frontend/node_modules
+frontend/.angular
+backend/internal/spa/dist/*
+!backend/internal/spa/dist/.gitkeep

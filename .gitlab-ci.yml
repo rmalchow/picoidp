@@ -3,8 +3,9 @@
 # Pipelines run for merge requests, on main after a merge, and for release tags vX.Y.Z
 # (work happens on branches from main; pushing a branch alone starts nothing).
 #
-#   check    every pipeline: the same scripts `development/dev check` / `dev test` run locally
-#            (backend/scripts/*.sh), plus `openspec validate --strict --all`.
+#   check    every pipeline: the same scripts `development/dev check` / `dev test` / `dev ui-check`
+#            run locally (backend/scripts/*.sh, frontend/scripts/check.sh), plus
+#            `openspec validate --strict --all`.
 #   publish  after every check passed, deployment/build.sh builds the image (deployment/Dockerfile,
 #            on the ci-tools image); it pushes only on main and for release tags vX.Y.Z (MRs build
 #            without pushing). All build logic lives in that script; this job only supplies tag and
@@ -99,6 +100,19 @@ backend:test:
     # day from failing the job.
     - backend/scripts/test.sh -timeout 30m
 
+# Build and unit-test every web app (frontend/scripts/check.sh), on the image `dev ui-check` uses.
+frontend:check:
+  stage: check
+  image: node:24-bookworm-slim
+  variables:
+    npm_config_cache: $CI_PROJECT_DIR/.npm
+    NG_CLI_ANALYTICS: "false"
+  cache:
+    - key: npm
+      paths: [.npm]
+  script:
+    - frontend/scripts/check.sh
+
 openspec:validate:
   stage: check
   image: node:24-bookworm-slim
@@ -113,7 +127,7 @@ openspec:validate:
 images:
   stage: publish
   image: harbor.rand0m.me/public/ci-tools
-  needs: [backend:check, backend:test, openspec:validate]
+  needs: [backend:check, backend:test, frontend:check, openspec:validate]
   rules:
     - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+/
       variables: { EXTRA_TAGS: $CI_COMMIT_TAG }
