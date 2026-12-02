@@ -13,11 +13,12 @@ import (
 	"gitlab.rand0m.me/share/idp/backend/internal/db/dbtest"
 )
 
-// fixture holds migrations 00001 (the same no-op as the real one) up to n; each later one
-// creates a table, so applying one twice fails.
+// fixture holds migrations 00001 (the same no-op as the real one) and 09002 up to 0900n; each
+// later one creates a table, so applying one twice fails. The 900x versions lie above every real
+// migration, which dbtest has already applied.
 func fixture(n int) fstest.MapFS {
 	fsys := fstest.MapFS{"00001_init.sql": {Data: []byte("-- +goose Up\nSELECT 1;\n")}}
-	names := []string{"", "", "00002_a.sql", "00003_b.sql"}
+	names := []string{"", "", "09002_a.sql", "09003_b.sql"}
 	tables := []string{"", "", "fixture_a", "fixture_b"}
 	for i := 2; i <= n; i++ {
 		fsys[names[i]] = &fstest.MapFile{Data: []byte("-- +goose Up\nCREATE TABLE " + tables[i] + " (id INTEGER NOT NULL);\n")}
@@ -35,7 +36,7 @@ func TestMigrateRefusesNewerSchema(t *testing.T) {
 		if err == nil {
 			t.Fatal("an older migration set accepted a newer schema")
 		}
-		if msg := err.Error(); !strings.Contains(msg, "version 3") || !strings.Contains(msg, "up to 2") {
+		if msg := err.Error(); !strings.Contains(msg, "version 9003") || !strings.Contains(msg, "up to 9002") {
 			t.Errorf("message does not name both versions: %s", msg)
 		}
 		// The same set again is fine.
@@ -60,7 +61,7 @@ func TestMigrateConcurrently(t *testing.T) {
 		}
 		wg.Wait()
 		var applied int64
-		if err := gdb.Table("goose_db_version").Where("version_id IN ?", []int64{2, 3}).Count(&applied).Error; err != nil {
+		if err := gdb.Table("goose_db_version").Where("version_id IN ?", []int64{9002, 9003}).Count(&applied).Error; err != nil {
 			t.Fatal(err)
 		}
 		if applied != 2 {

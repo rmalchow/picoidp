@@ -28,4 +28,4 @@
 
 ## 6. Verification
 
-- [ ] 6.1 `development/dev reset` if the local database predates this change (design.md, Migration Plan); `development/dev check`, `development/dev test` and `npx openspec validate access-control --strict` pass
+- [x] 6.1 `development/dev reset` if the local database predates this change (design.md, Migration Plan); `development/dev check`, `development/dev test` and `npx openspec validate access-control --strict` pass
