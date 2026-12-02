@@ -460,6 +460,13 @@ and system ("Firefox 161 on Linux") rather than the raw user-agent string.</p>
       <li><code>POST /api/me/password</code></li>
       <li><code>GET|DELETE /api/me/sessions…</code></li>
       <li>Later: MFA enrolment (mfa), <code>GET /api/me/applications</code> (oidc).</li>
+      <li>Admin link (owner, 2026-12-02; carried by <code>admin-api</code> for the field and
+        <code>admin-ui</code> for the link): <code>GET /api/me</code> includes <code>admin_url</code>
+        (the admin app's absolute URL: <code>IDP_ADMIN_URL</code> when set, else
+        <code>&lt;base&gt;/admin/</code>) only when the caller can administer something, i.e. holds at
+        least one ACL entry through any of their principals; otherwise the field is absent. The profile
+        app's top bar shows an "Administration" link to it when present. It is a convenience, not a
+        guard: the admin API checks every request regardless.</li>
     </ul></li>
   <li><strong>Auth, one host:</strong> <code>/api</code> uses the <code>idp_session</code> cookie.
     <ul>
