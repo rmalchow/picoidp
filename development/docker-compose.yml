@@ -1,0 +1,206 @@
+name: idp
+
+# The local stack: the idp binary built from source and hot-reloaded by air, on the database
+# DEV_DB in development/.env selects (sqlite in development/data/sqlite/, or the postgres or
+# mariadb service under the profile of the same name), and Traefik in front at
+# https://www.${BASE_DOMAIN}. Plus throwaway test servers for `dev test`.
+#
+# Run it through `development/dev`, which sets DEV_UID, DEV_GID, IDP_DEV_CACHE and
+# IDP_GO_DEV_IMAGE (and builds that image), and turns DEV_DB into COMPOSE_PROFILES and
+# DEV_DATABASE_URL before calling compose.
+#
+# Credentials, ports, the domain and log settings come from development/.env (compose reads it
+# for interpolation). Routing is on docker labels, because labels interpolate ${BASE_DOMAIN} and
+# Traefik's file provider does not. The idp service gets only the variables listed for it.
+#
+# Images: Traefik from harbor.rand0m.me/public; the upstream bases (golang, postgres, mariadb)
+# from Docker Hub until they are mirrored there.
+
+x-go-service: &go-service
+  image: ${IDP_GO_DEV_IMAGE:?run through development/dev}
+  user: "${DEV_UID:?run through development/dev}:${DEV_GID:?run through development/dev}"
+  # The repository is mounted whole; Go runs in the module.
+  working_dir: /app/backend
+  environment: &go-env
+    HOME: /tmp
+    GOPATH: /go
+    GOCACHE: /go-build
+    # No git in the image, so no VCS stamping (the release build gets its version by -ldflags).
+    GOFLAGS: -modcacherw -buildvcs=false
+    GOTOOLCHAIN: local
+  volumes:
+    - ..:/app
+    # Module and build caches live outside the repository, so they are neither committed nor
+    # watched by air.
+    - ${IDP_DEV_CACHE:?run through development/dev}/go:/go
+    - ${IDP_DEV_CACHE}/go-build:/go-build
+  restart: unless-stopped
+
+x-postgres-env: &postgres-env
+  POSTGRES_USER: ${DEV_POSTGRES_USER:?set in development/.env}
+  POSTGRES_PASSWORD: ${DEV_POSTGRES_PASSWORD:?set in development/.env}
+  POSTGRES_DB: ${DEV_POSTGRES_DB:?set in development/.env}
+
+x-mariadb-env: &mariadb-env
+  MARIADB_USER: ${DEV_MARIADB_USER:?set in development/.env}
+  MARIADB_PASSWORD: ${DEV_MARIADB_PASSWORD:?set in development/.env}
+  MARIADB_DATABASE: ${DEV_MARIADB_DB:?set in development/.env}
+  MARIADB_ROOT_PASSWORD: ${DEV_MARIADB_ROOT_PASSWORD:?set in development/.env}
+
+x-mariadb-healthcheck: &mariadb-healthcheck
+  # The image's own script; --innodb_initialized waits until the server accepts queries.
+  test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+  interval: 2s
+  timeout: 3s
+  retries: 30
+
+services:
+  idp:
+    <<: *go-service
+    command: air -c ../development/air/idp.toml
+    environment:
+      <<: *go-env
+      IDP_PUBLIC_URL: https://www.${BASE_DOMAIN:?set in development/.env}
+      # Built by `dev` from DEV_DB and the credentials above (sqlite: a file under
+      # development/data/sqlite/, created as the user).
+      IDP_DATABASE_URL: ${DEV_DATABASE_URL:?run through development/dev}
+      IDP_LISTEN_ADDR: ":8080"
+      IDP_LOG_FORMAT: ${IDP_LOG_FORMAT:-text}
+      IDP_LOG_LEVEL: ${IDP_LOG_LEVEL:-debug}
+      IDP_SHUTDOWN_GRACE: ${IDP_SHUTDOWN_GRACE:-5s}
+    ports:
+      - "127.0.0.1:${DEV_IDP_PORT:-8380}:8080"
+    # Everything on www (the admin-ui change later adds /admin → ng serve). www.idp.localhost is
+    # for browser automation, which resolves *.localhost to 127.0.0.1 without DNS (Traefik's
+    # self-signed default certificate there). URLs idp emits keep IDP_PUBLIC_URL either way.
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.idp.rule=Host(`www.${BASE_DOMAIN}`) || Host(`www.idp.localhost`)"
+      - "traefik.http.routers.idp.tls=true"
+      - "traefik.http.routers.idp.service=idp"
+      - "traefik.http.services.idp.loadbalancer.server.port=8080"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/readyz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      # The first start compiles: probes during start_period are cheap and do not count as
+      # failures, and the service turns healthy within seconds of actually being up.
+      start_period: 300s
+      start_interval: 2s
+    # Only the database DEV_DB selects runs (its profile); required: false makes the other
+    # one's absence fine.
+    depends_on:
+      postgres:
+        condition: service_healthy
+        required: false
+      mariadb:
+        condition: service_healthy
+        required: false
+
+  postgres:
+    image: postgres:17-alpine
+    profiles: [postgres]
+    environment: *postgres-env
+    ports:
+      - "127.0.0.1:${DEV_POSTGRES_PORT:-5462}:5432"
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  mariadb:
+    image: mariadb:11
+    profiles: [mariadb]
+    environment: *mariadb-env
+    ports:
+      - "127.0.0.1:${DEV_MARIADB_PORT:-3316}:3306"
+    volumes:
+      - mariadb:/var/lib/mysql
+      # Switches the development database to utf8mb4_nopad_bin on first start.
+      - ./mariadb/init.sh:/docker-entrypoint-initdb.d/init.sh:ro
+    healthcheck: *mariadb-healthcheck
+    restart: unless-stopped
+
+  # The servers `dev test` runs against, apart from the development data. Nothing here outlives
+  # a run, so they are in memory and skip durability. Never started by `up`. Every test creates
+  # its own database and opens a pool of up to 4, and packages run in parallel, so both allow
+  # 500 connections (MariaDB's default is 151, PostgreSQL's 100), as the CI services do.
+  postgres-test:
+    image: postgres:17-alpine
+    profiles: [tools]
+    restart: "no"
+    command: ["postgres", "-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off", "-c", "max_connections=500"]
+    environment: *postgres-env
+    ports:
+      - "127.0.0.1:${DEV_POSTGRES_TEST_PORT:-5463}:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  mariadb-test:
+    image: mariadb:11
+    profiles: [tools]
+    restart: "no"
+    command: ["--innodb-flush-log-at-trx-commit=0", "--skip-log-bin", "--max-connections=500"]
+    environment: *mariadb-env
+    ports:
+      - "127.0.0.1:${DEV_MARIADB_TEST_PORT:-3317}:3306"
+    tmpfs:
+      - /var/lib/mysql
+    healthcheck: *mariadb-healthcheck
+
+  # https://www.${BASE_DOMAIN} on :443. Reads the routers from the other services' labels
+  # through the docker socket and reaches them on the compose network. Binds the same :443 as
+  # katalog and the owner's other stacks: run one stack at a time. The certificate is kept in
+  # development/data/traefik/acme.json across restarts (Let's Encrypt issues 5 duplicates per
+  # week). The apex ${BASE_DOMAIN} has no DNS record, so there is no apex redirect.
+  traefik:
+    image: harbor.rand0m.me/public/traefik:v3.6
+    restart: unless-stopped
+    ports:
+      - "443:443"
+      - "127.0.0.1:8395:8080"
+    # lego's HTTPREQ_* credentials, which nothing else receives. Without it Traefik still
+    # routes, on its own self-signed certificate; `dev up` says so.
+    env_file:
+      - path: ./traefik.env
+        required: false
+    volumes:
+      - ./traefik/traefik.yml:/etc/traefik/traefik.yml:ro
+      - ./data/traefik:/letsencrypt
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    labels:
+      - "traefik.enable=true"
+      # The one certificate every router serves: ${BASE_DOMAIN} plus *.${BASE_DOMAIN},
+      # requested once by the default TLS store (see the ACME block in traefik/traefik.yml).
+      # Routers say `tls=true` only.
+      - "traefik.tls.stores.default.defaultgeneratedcert.resolver=letsencrypt"
+      - "traefik.tls.stores.default.defaultgeneratedcert.domain.main=${BASE_DOMAIN}"
+      - "traefik.tls.stores.default.defaultgeneratedcert.domain.sans=*.${BASE_DOMAIN}"
+
+  # One-off runs of the CI scripts (`dev test`, `dev check`), on the same image and caches as
+  # the idp service. The test URLs point at the test servers; MariaDB as root, because dbtest
+  # creates a database per test, which MARIADB_USER may not. IDP_TEST_REQUIRE makes a missing
+  # server a failure, so "all three dialects" cannot silently become "SQLite only".
+  tools:
+    <<: *go-service
+    profiles: [tools]
+    restart: "no"
+    environment:
+      <<: *go-env
+      IDP_TEST_POSTGRES_URL: postgres://${DEV_POSTGRES_USER}:${DEV_POSTGRES_PASSWORD}@postgres-test:5432/${DEV_POSTGRES_DB}?sslmode=disable
+      IDP_TEST_MYSQL_URL: mysql://root:${DEV_MARIADB_ROOT_PASSWORD}@mariadb-test:3306/${DEV_MARIADB_DB}
+      IDP_TEST_REQUIRE: postgres,mysql
+
+volumes:
+  postgres:
+  mariadb:

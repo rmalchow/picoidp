@@ -1,0 +1,118 @@
+# Local development
+
+Everything runs through one script, `development/dev`. It works from any directory.
+
+```sh
+development/dev up        # start the stack; first start builds the dev image and compiles
+development/dev status    # services, health, and where to reach them
+development/dev logs idp -f
+development/dev db        # a shell on the current development database (sqlite3, psql or mariadb)
+development/dev test      # backend/scripts/test.sh on all three databases, exactly as CI runs it
+development/dev check     # backend/scripts/check.sh (gofmt, vet, static build, migration parity, mod tidy)
+development/dev down      # stop, keep data;  reset: also delete the current database's data
+```
+
+On first `up` it copies `development/.env.example` to `development/.env` (git-ignored) and builds the
+local Go dev image `idp-go-dev` (`development/go-dev/Dockerfile`: golang + air + gcc for `-race` +
+the sqlite3 shell). Later `up`s append any setting new in `.env.example` to your `.env`.
+
+## Choosing the database
+
+`DEV_DB` in `development/.env` is `sqlite` (the default), `postgres` or `mariadb`. `dev` turns it into
+a compose profile (which database service runs) and the `IDP_DATABASE_URL` the idp service gets:
+
+| `DEV_DB` | Compose profile | `IDP_DATABASE_URL` |
+|---|---|---|
+| `sqlite` | none | `sqlite:/app/development/data/sqlite/idp.db` (the repository is mounted at `/app`) |
+| `postgres` | `postgres` | `postgres://idp:idp@postgres:5432/idp?sslmode=disable` |
+| `mariadb` | `mariadb` | `mysql://idp:idp@mariadb:3306/idp` (switched to `utf8mb4_nopad_bin` by `development/mariadb/init.sh` on first start) |
+
+Change it, then `development/dev up`: compose recreates the idp service with the new URL. Each value is
+its own data set; nothing is copied between databases. `dev reset` deletes the data of the current one
+only (`development/data/sqlite/`, or the `idp_postgres` / `idp_mariadb` volume). `dev down` stops every
+database, whichever `DEV_DB` started it.
+
+SQLite is the default because it needs no extra container and is what most small deployments run.
+It serialises writers, which is fine for one instance; deployments that need more run PostgreSQL.
+
+## Services
+
+| Service | Port (127.0.0.1) | What |
+|---|---|---|
+| `idp` | 8380 | `backend/cmd/idp`, hot-reloaded by air (`development/air/idp.toml`) |
+| `postgres` | 5462 | profile `postgres`, development database (named volume) |
+| `mariadb` | 3316 | profile `mariadb`, development database (named volume) |
+| `postgres-test`, `mariadb-test` | 5463, 3317 | profile `tools`, tmpfs, durability off, 500 connections; started by `dev test` only |
+| `tools` | none | profile `tools`: one-off runs of `backend/scripts/*.sh` (and `sqlite3` for `dev db`) |
+| `traefik` | :443, dashboard 127.0.0.1:8395 | `https://www.$BASE_DOMAIN` |
+
+Ports avoid katalog's (82xx, 5452/5453, 8295). Traefik's :443 is the same as katalog's and the
+owner's other stacks; the stacks are never run at the same time.
+
+### How hot reload works
+
+The idp service runs on the `x-go-service` anchor: as your user, repository mounted at `/app`, working
+directory `/app/backend`, Go module and build caches in `~/.cache/idp/` (outside the repo, so neither
+committed nor watched).
+
+air watches `cmd`, `internal` and `migrations` (`.go` and `.sql`). A save rebuilds and restarts the
+binary, which migrates on start, so a new migration file is applied on save. `stop_on_error = false`
+keeps the last good build running while a save doesn't compile; `send_interrupt = true` with
+`kill_delay = 6s` (above `IDP_SHUTDOWN_GRACE=5s`) lets the process drain as in production.
+
+The healthcheck (`/readyz`) uses `start_period: 300s` with `start_interval: 2s`: the first start
+compiles, and probes during that window don't count as failures.
+
+## Traefik and the certificate
+
+`BASE_DOMAIN` in `development/.env` (default `idp.acmealias.org`) is the only place the domain is
+written down; `IDP_PUBLIC_URL` is `https://www.$BASE_DOMAIN`. Its wildcard resolves to 127.0.0.1, so
+no `/etc/hosts` entries are needed. The apex has no DNS record, so there is no apex redirect.
+
+| Host | Service |
+|---|---|
+| `www.$BASE_DOMAIN` | idp (everything) |
+| `www.idp.localhost` | idp, for browser automation (Chromium resolves `*.localhost` without DNS; Traefik's self-signed default certificate, so ignore certificate errors) |
+
+Routing is on docker labels in `development/docker-compose.yml`: Traefik reads them through the docker
+socket and reaches the containers on the compose network. Labels, not a dynamic file, because the file
+provider does not interpolate `${BASE_DOMAIN}` and labels do.
+
+The certificate is one Let's Encrypt certificate for `$BASE_DOMAIN` plus `*.$BASE_DOMAIN`, via DNS-01
+with lego's `httpreq` provider, requested once by the default TLS store on the traefik container's
+labels. Routers only say `tls=true`. `_acme-challenge.$BASE_DOMAIN` is delegated to the httpreq
+endpoint. The reasoning is in `development/traefik/traefik.yml`.
+
+The credentials go in `development/traefik.env` (git-ignored; copy `traefik.env.example`). Without that
+file Traefik still routes, on a self-signed certificate. The issued certificate is kept in
+`development/data/traefik/acme.json`, so it is requested once, not on every start. Let's Encrypt allows
+5 duplicates per identical name set per week; while iterating on the ACME config, use the staging CA
+(commented line in `traefik.yml`).
+
+## Backend tests
+
+`development/dev test` starts `postgres-test` and `mariadb-test` and runs `backend/scripts/test.sh`
+(`go test -race -count=1 ./...`) in the `tools` container; CI runs the same script against
+`postgres:17-alpine` and `mariadb:11` services.
+
+- **Every store test on every database.** `dbtest.Each(t, func(t *testing.T, db *gorm.DB) {…})`
+  (`backend/internal/db/dbtest`) runs its function as subtests `sqlite`, `postgres` and `mysql`, so a
+  failure reads `TestCreateUser/mysql`. Each gets a fresh, migrated database: a file in `t.TempDir()`,
+  or `CREATE DATABASE idp_t_<random>` on the server named by `IDP_TEST_POSTGRES_URL` /
+  `IDP_TEST_MYSQL_URL` (MariaDB with `utf8mb4_nopad_bin`), dropped when the test ends.
+- **`IDP_TEST_REQUIRE=postgres,mysql`** (set by `dev test` and CI) turns an unset server URL into a
+  failure. A plain `go test ./...` in `backend/` without any of these variables runs every test on
+  SQLite and skips the rest, which keeps quick local checks quick.
+- **Connections.** Each test opens a pool of up to 4 and packages run in parallel, so both test servers
+  allow 500 connections.
+- **Conventions** for migrations and stores (UUIDs, UTC microsecond timestamps, `db.Key` for
+  case-insensitive uniqueness, consume-once updates, identifiers) are in
+  `backend/migrations/README.md`; the harness self-test (`internal/db/dbtest/dbtest_test.go`) checks
+  each of them on all three databases.
+
+## Structural checks
+
+`development/dev check` runs `backend/scripts/check.sh`: `gofmt -l` must print nothing, `go vet`, the
+release build with `CGO_ENABLED=0` (SQLite is pure Go, so one static binary serves all three
+databases), the migration parity test (`go test ./migrations/`: the three dialect directories must hold
+the same file names) and `go mod tidy -diff`.

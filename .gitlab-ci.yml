@@ -1,0 +1,137 @@
+# idp — GitLab CI. Two stages:
+#
+# Pipelines run for merge requests, on main after a merge, and for release tags vX.Y.Z
+# (work happens on branches from main; pushing a branch alone starts nothing).
+#
+#   check    every pipeline: the same scripts `development/dev check` / `dev test` run locally
+#            (backend/scripts/*.sh), plus `openspec validate --strict --all`.
+#   publish  after every check passed, deployment/build.sh builds the image (deployment/Dockerfile,
+#            on the ci-tools image); it pushes only on main and for release tags vX.Y.Z (MRs build
+#            without pushing). All build logic lives in that script; this job only supplies tag and
+#            push flags.
+#
+# Tags pushed by "images" (harbor.rand0m.me/public/idp):
+#   :<CI_COMMIT_SHORT_SHA>   always
+#   :latest                  default branch only
+#   :<tag>                   release tags vX.Y.Z only
+#
+# Runner: the instance's runners only take jobs tagged "shared" and bind-mount the host's
+# /var/run/docker.sock (no dind service, no DOCKER_HOST).
+# CONFIG_JSON: CI file variable with a Harbor robot account's config.json
+# ({"auths":{"harbor.rand0m.me":{"auth":"..."}}}) with push rights on "public".
+# If it is protected, main must be a protected branch and v* protected tags.
+
+workflow:
+  # A newer pipeline on the same ref cancels an older one's interruptible jobs, so an older
+  # pipeline can never push :latest after a newer one has.
+  auto_cancel:
+    on_new_commit: interruptible
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+/        # release pipeline
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+default:
+  tags: [shared]
+  interruptible: true
+
+stages: [check, publish]
+
+variables:
+  # Module and build caches inside deployment/out/ (gitignored, outside backend/ so gofmt -l .
+  # never walks them). Each job keeps its own build cache (test builds with -race, check
+  # without), so the two never overwrite each other's; Go trims unused entries itself.
+  GOMODCACHE: $CI_PROJECT_DIR/deployment/out/.gocache/mod
+  GOCACHE: $CI_PROJECT_DIR/deployment/out/.gocache/build
+  GOTOOLCHAIN: local
+  GOFLAGS: -buildvcs=false
+
+.go:
+  # The development image's base and packages (development/go-dev/Dockerfile): gcc + musl-dev
+  # for `go test -race`.
+  image: golang:1.26-alpine
+  before_script:
+    - apk add --no-cache gcc musl-dev
+
+# gofmt, go vet, the CGO_ENABLED=0 build, migration parity, go mod tidy -diff.
+backend:check:
+  extends: .go
+  stage: check
+  cache:
+    - key: go-mod
+      paths: [deployment/out/.gocache/mod]
+      policy: pull
+    - key: go-build-check
+      paths: [deployment/out/.gocache/build]
+  script:
+    - backend/scripts/check.sh
+
+# go test -race on all three databases: SQLite in-process, PostgreSQL and MariaDB as services
+# (each test creates its own database; see backend/internal/db/dbtest). IDP_TEST_REQUIRE turns a
+# missing server into a failure. Parallel tests of all packages need more than the default
+# connection limits; MariaDB is reached as root, because MARIADB_USER may not create databases.
+backend:test:
+  extends: .go
+  stage: check
+  cache:
+    - key: go-mod
+      paths: [deployment/out/.gocache/mod]
+    - key: go-build-test
+      paths: [deployment/out/.gocache/build]
+  services:
+    - name: postgres:17-alpine
+      alias: postgres
+      command: ["postgres", "-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off", "-c", "max_connections=500"]
+    - name: mariadb:11
+      alias: mariadb
+      command: ["--innodb-flush-log-at-trx-commit=0", "--skip-log-bin", "--max-connections=500"]
+  variables:
+    POSTGRES_USER: idp
+    POSTGRES_PASSWORD: idp-ci
+    POSTGRES_DB: idp
+    MARIADB_ROOT_PASSWORD: idp-ci
+    MARIADB_DATABASE: idp
+    IDP_TEST_POSTGRES_URL: postgres://idp:idp-ci@postgres:5432/idp?sslmode=disable
+    IDP_TEST_MYSQL_URL: mysql://root:idp-ci@mariadb:3306/idp
+    IDP_TEST_REQUIRE: postgres,mysql
+  script:
+    # The runner is slower than a laptop and shared; a timeout above Go's default keeps a slow
+    # day from failing the job.
+    - backend/scripts/test.sh -timeout 30m
+
+openspec:validate:
+  stage: check
+  image: node:24-bookworm-slim
+  variables:
+    npm_config_cache: $CI_PROJECT_DIR/.npm
+  script:
+    - npx -y @fission-ai/openspec@1.5.0 validate --all --strict
+
+# The image, through the one build definition: deployment/build.sh builds deployment/Dockerfile,
+# which compiles in its own build stage. So this job needs only docker, buildx and git, which
+# the shared ci-tools image ships. build.sh refuses to push from a dirty tree.
+images:
+  stage: publish
+  image: harbor.rand0m.me/public/ci-tools
+  needs: [backend:check, backend:test, openspec:validate]
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+/
+      variables: { EXTRA_TAGS: $CI_COMMIT_TAG }
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      variables: { LATEST: "1" }
+    # MRs build the image too (so a broken Dockerfile fails the MR) but push nothing.
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      variables: { PUSH: "0", LATEST: "0" }
+  variables:
+    REGISTRY: harbor.rand0m.me/public
+    PUSH: "1"
+    LATEST: "0"
+    # TAG stays unset: build.sh takes CI_COMMIT_SHORT_SHA.
+  before_script:
+    - git config --global --add safe.directory "$CI_PROJECT_DIR"
+    - mkdir -p ~/.docker
+    # The Harbor login is only needed to push (main and tags); MR pipelines may not see a
+    # protected CONFIG_JSON.
+    - if [ "$PUSH" = 1 ]; then cp "$CONFIG_JSON" ~/.docker/config.json; fi
+  script:
+    - deployment/build.sh

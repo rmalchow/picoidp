@@ -117,7 +117,7 @@ translates it into what each driver wants:
 
 | Given | Dialect | Driver input (what `internal/db` hands to GORM) |
 |---|---|---|
-| `sqlite:/var/lib/idp/idp.db` (also `sqlite:///var/lib/idp/idp.db`) | SQLite | `/var/lib/idp/idp.db?_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_txlock=immediate` |
+| `sqlite:/var/lib/idp/idp.db` (also `sqlite:///var/lib/idp/idp.db`) | SQLite | `/var/lib/idp/idp.db?_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_txlock=immediate` (pragmas run in this order on every new connection; `busy_timeout` first, so a connection switching to WAL while another holds a lock waits instead of failing with `SQLITE_BUSY`) |
 | `sqlite:data/idp.db` | SQLite | the same, path relative to the working directory |
 | `postgres://idp:s3cret@db:5432/idp?sslmode=disable` | PostgreSQL | passed through unchanged to pgx (`postgresql://` likewise) |
 | `mysql://idp:s3cret@db:3306/idp?tls=true` | MariaDB | a `mysql.Config` with `Net=tcp`, `Addr=db:3306`, `DBName=idp`, `ParseTime=true`, `Loc=UTC`, charset `utf8mb4`, `tls=true` (handed to GORM as `mysql.Config{DSNConfig: …}`, i.e. `idp:s3cret@tcp(db:3306)/idp?parseTime=true&loc=UTC&charset=utf8mb4&tls=true`) |

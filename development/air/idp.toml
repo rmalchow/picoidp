@@ -1,0 +1,27 @@
+# Hot reload for cmd/idp under `development/dev up`. Run from backend/, the Go module, which the
+# compose file makes the working directory.
+root = "."
+tmp_dir = "/tmp/air"
+
+[build]
+  cmd = "go build -o /tmp/air/idp ./cmd/idp"
+  bin = "/tmp/air/idp"
+  # Everything the binary is built from; migrations are embedded, so a new .sql file restarts it
+  # and the restart applies it.
+  include_dir = ["cmd", "internal", "migrations"]
+  include_ext = ["go", "sql"]
+  exclude_regex = ["_test\\.go$"]
+  delay = 500
+  # false keeps the last good build running when a save does not compile.
+  stop_on_error = false
+  # SIGINT first, so the process drains the way it would in production. kill_delay is above
+  # IDP_SHUTDOWN_GRACE (5s in development/.env), so the grace period, not air, decides.
+  send_interrupt = true
+  kill_delay = "6s"
+
+[log]
+  time = false
+
+[screen]
+  clear_on_rebuild = false
+  keep_scroll = true

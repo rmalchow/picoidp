@@ -1,0 +1,205 @@
+package server
+
+import (
+	"bytes"
+	"context"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"gitlab.rand0m.me/share/idp/backend/internal/db"
+)
+
+// testServer returns a server on a fresh SQLite database and the buffer its log goes to.
+func testServer(t *testing.T) (*http.Server, *bytes.Buffer, func() error) {
+	t.Helper()
+	target, err := db.Parse("sqlite:" + filepath.Join(t.TempDir(), "idp.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	gdb, err := db.Open(target, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlDB, err := gdb.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	var buf bytes.Buffer
+	return New(sqlDB, slog.New(slog.NewTextHandler(&buf, nil))), &buf, sqlDB.Close
+}
+
+func serve(srv *http.Server, r *http.Request) *httptest.ResponseRecorder {
+	w := httptest.NewRecorder()
+	srv.Handler.ServeHTTP(w, r)
+	return w
+}
+
+func TestHealth(t *testing.T) {
+	srv, _, closeDB := testServer(t)
+	for _, path := range []string{"/livez", "/readyz"} {
+		if w := serve(srv, httptest.NewRequest("GET", path, nil)); w.Code != 200 || w.Body.String() != "ok\n" {
+			t.Errorf("%s: %d %q", path, w.Code, w.Body)
+		}
+	}
+	if err := closeDB(); err != nil {
+		t.Fatal(err)
+	}
+	if w := serve(srv, httptest.NewRequest("GET", "/readyz", nil)); w.Code != 503 || w.Body.String() != "database unavailable\n" {
+		t.Errorf("readyz with the database closed: %d %q", w.Code, w.Body)
+	}
+	if w := serve(srv, httptest.NewRequest("GET", "/livez", nil)); w.Code != 200 {
+		t.Errorf("livez with the database closed: %d", w.Code)
+	}
+}
+
+func TestAccessLogOmitsQuery(t *testing.T) {
+	srv, log, _ := testServer(t)
+	serve(srv, httptest.NewRequest("GET", "/callback?code=abc123&state=xyz", nil))
+	line := log.String()
+	for _, want := range []string{"method=GET", "path=/callback", "status=404", "duration=", "request_id="} {
+		if !strings.Contains(line, want) {
+			t.Errorf("log lacks %q: %s", want, line)
+		}
+	}
+	if strings.Contains(line, "abc123") || strings.Contains(line, "xyz") {
+		t.Errorf("log contains the query: %s", line)
+	}
+	if n := strings.Count(line, "\n"); n != 1 {
+		t.Errorf("%d log lines, want 1", n)
+	}
+}
+
+func TestRequestID(t *testing.T) {
+	srv, log, _ := testServer(t)
+
+	r := httptest.NewRequest("GET", "/livez", nil)
+	r.Header.Set("X-Request-Id", "traefik-0123.abc_DEF")
+	if got := serve(srv, r).Header().Get("X-Request-Id"); got != "traefik-0123.abc_DEF" {
+		t.Errorf("valid id not adopted: %q", got)
+	}
+	if !strings.Contains(log.String(), "request_id=traefik-0123.abc_DEF") {
+		t.Errorf("log lacks the adopted id: %s", log)
+	}
+
+	for _, bad := range []string{"evil\nlevel=ERROR", "", strings.Repeat("a", 65), "a b", "ä"} {
+		log.Reset()
+		r := httptest.NewRequest("GET", "/livez", nil)
+		r.Header["X-Request-Id"] = []string{bad}
+		got := serve(srv, r).Header().Get("X-Request-Id")
+		if got == bad || !validID.MatchString(got) {
+			t.Errorf("incoming %q: response id %q", bad, got)
+		}
+		if bad != "" && strings.Contains(log.String(), bad) {
+			t.Errorf("log contains the incoming id %q: %s", bad, log)
+		}
+		if !strings.Contains(log.String(), "request_id="+got) {
+			t.Errorf("log lacks the generated id %q: %s", got, log)
+		}
+	}
+}
+
+func TestForeignHost(t *testing.T) {
+	srv, _, _ := testServer(t)
+	for _, path := range []string{"/livez", "/readyz", "/nope", "/./livez", "/livez/"} {
+		r := httptest.NewRequest("GET", path, nil)
+		r.Host = "evil.example"
+		r.Header.Set("X-Forwarded-Host", "evil.example")
+		w := serve(srv, r)
+		var all strings.Builder
+		_ = w.Header().Write(&all)
+		all.WriteString(w.Body.String())
+		if strings.Contains(all.String(), "evil.example") {
+			t.Errorf("%s: response refers to the Host header:\n%s", path, all.String())
+		}
+	}
+}
+
+// slowServer answers after the handler is released; started is closed when a request is in.
+func slowServer(release <-chan struct{}) (*http.Server, chan struct{}) {
+	started := make(chan struct{})
+	return &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		close(started)
+		<-release
+		_, _ = io.WriteString(w, "done")
+	})}, started
+}
+
+func TestShutdownLetsRequestFinish(t *testing.T) {
+	release := make(chan struct{})
+	srv, started := slowServer(release)
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, stop := context.WithCancel(context.Background())
+	ran := make(chan error, 1)
+	go func() { ran <- Run(ctx, srv, ln, 5*time.Second) }()
+
+	body := make(chan string, 1)
+	go func() {
+		resp, err := http.Get("http://" + ln.Addr().String() + "/")
+		if err != nil {
+			body <- "error: " + err.Error()
+			return
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		body <- string(b)
+	}()
+	<-started
+	stop() // the signal
+	time.Sleep(100 * time.Millisecond)
+	if _, err := net.Dial("tcp", ln.Addr().String()); err == nil {
+		t.Error("still accepting connections after the signal")
+	}
+	close(release)
+	if got := <-body; got != "done" {
+		t.Errorf("in-flight request: %q", got)
+	}
+	if err := <-ran; err != nil {
+		t.Errorf("Run: %v", err)
+	}
+}
+
+func TestShutdownGraceExceeded(t *testing.T) {
+	release := make(chan struct{})
+	defer close(release)
+	srv, started := slowServer(release)
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, stop := context.WithCancel(context.Background())
+	ran := make(chan error, 1)
+	go func() { ran <- Run(ctx, srv, ln, 100*time.Millisecond) }()
+
+	failed := make(chan error, 1)
+	go func() {
+		resp, err := http.Get("http://" + ln.Addr().String() + "/")
+		if err == nil {
+			resp.Body.Close()
+		}
+		failed <- err
+	}()
+	<-started
+	stop()
+	if err := <-ran; err == nil || !strings.Contains(err.Error(), "grace period") {
+		t.Errorf("Run: %v, want a grace period error", err)
+	}
+	select {
+	case err := <-failed:
+		if err == nil {
+			t.Error("the cut-off request got a response")
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("the connection of the cut-off request was not closed")
+	}
+}

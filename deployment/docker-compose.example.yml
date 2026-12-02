@@ -1,0 +1,31 @@
+# The smallest real deployment: the image on SQLite, its database in a named volume, behind
+# whatever reverse proxy terminates TLS for IDP_PUBLIC_URL. Copy, adjust the two URLs, run
+#
+#   docker compose -f docker-compose.example.yml up -d
+#
+# The image creates /var/lib/idp owned by its user (uid 1000), so a fresh named volume is
+# writable. Migrations run at every start, before the port opens. Back up the volume (stop the
+# container, or use `sqlite3 idp.db .backup`) before upgrading: there are no down migrations.
+#
+# For PostgreSQL or MariaDB 10.11+ set IDP_DATABASE_URL to postgres://… or mysql://…
+# (see README.md) and drop the volume.
+
+name: idp
+
+services:
+  idp:
+    image: harbor.rand0m.me/public/idp:${TAG:-latest}
+    restart: unless-stopped
+    environment:
+      IDP_PUBLIC_URL: https://idp.example.com
+      IDP_DATABASE_URL: sqlite:/var/lib/idp/idp.db
+      IDP_LOG_LEVEL: info
+      TZ: ${TZ:-UTC}
+    volumes:
+      - idp:/var/lib/idp
+    # Only the reverse proxy should reach it; bind to loopback or an internal network.
+    ports:
+      - "127.0.0.1:8080:8080"
+
+volumes:
+  idp:

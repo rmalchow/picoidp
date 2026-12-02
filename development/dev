@@ -1,0 +1,172 @@
+#!/bin/sh
+# The one entry point for local development. Run from anywhere:
+#
+#   development/dev up                 start the stack (hot reload)
+#   development/dev help               everything else
+#
+# test and check run exactly the scripts CI runs (backend/scripts/), so the
+# two cannot drift.
+set -eu
+
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+cd "$root"
+dev="$root/development"
+
+DEV_UID=$(id -u)
+DEV_GID=$(id -g)
+IDP_DEV_CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/idp"
+# Bump the tag when development/go-dev/Dockerfile changes.
+IDP_GO_DEV_IMAGE=idp-go-dev:1.26-air1.67.4-sqlite1
+export DEV_UID DEV_GID IDP_DEV_CACHE IDP_GO_DEV_IMAGE
+
+compose() { docker compose -f "$dev/docker-compose.yml" "$@"; }
+
+# Every profile, for commands that must reach every service (down, reset).
+all_profiles="--profile postgres --profile mariadb --profile tools"
+
+# setting NAME DEFAULT: a value from development/.env.
+setting() {
+	v=$(sed -n "s/^$1=//p" "$dev/.env" 2>/dev/null | tail -n 1)
+	echo "${v:-$2}"
+}
+
+prepare() {
+	if [ ! -f "$dev/.env" ]; then
+		cp "$dev/.env.example" "$dev/.env"
+		echo "created development/.env from .env.example"
+	fi
+	# Settings added to .env.example since this .env was made are appended
+	# with their example values, so an older .env keeps working.
+	for key in $(sed -n 's/^\([A-Z_][A-Z0-9_]*\)=.*/\1/p' "$dev/.env.example"); do
+		if ! grep -q "^$key=" "$dev/.env"; then
+			grep "^$key=" "$dev/.env.example" >> "$dev/.env"
+			echo "added $key to development/.env from .env.example"
+		fi
+	done
+	# Bind-mount sources, created as the user before dockerd would create them as root.
+	mkdir -p "$IDP_DEV_CACHE/go" "$IDP_DEV_CACHE/go-build" "$dev/data/traefik" "$dev/data/sqlite"
+	if ! docker image inspect "$IDP_GO_DEV_IMAGE" >/dev/null 2>&1; then
+		echo "building $IDP_GO_DEV_IMAGE"
+		docker build -q -t "$IDP_GO_DEV_IMAGE" "$dev/go-dev" >/dev/null
+	fi
+	# DEV_DB picks the compose profile (which database service runs) and the URL the idp
+	# service gets. Compose reads both from the environment, which wins over .env.
+	DEV_DB=$(setting DEV_DB sqlite)
+	case "$DEV_DB" in
+	sqlite)
+		COMPOSE_PROFILES=
+		DEV_DATABASE_URL=sqlite:/app/development/data/sqlite/idp.db
+		;;
+	postgres)
+		COMPOSE_PROFILES=postgres
+		DEV_DATABASE_URL="postgres://$(setting DEV_POSTGRES_USER idp):$(setting DEV_POSTGRES_PASSWORD idp)@postgres:5432/$(setting DEV_POSTGRES_DB idp)?sslmode=disable"
+		;;
+	mariadb)
+		COMPOSE_PROFILES=mariadb
+		DEV_DATABASE_URL="mysql://$(setting DEV_MARIADB_USER idp):$(setting DEV_MARIADB_PASSWORD idp)@mariadb:3306/$(setting DEV_MARIADB_DB idp)"
+		;;
+	*)
+		echo "DEV_DB in development/.env must be sqlite, postgres or mariadb (is \"$DEV_DB\")" >&2
+		exit 2
+		;;
+	esac
+	export DEV_DB COMPOSE_PROFILES DEV_DATABASE_URL
+}
+
+usage() {
+	cat <<'USAGE'
+usage: development/dev <command>
+
+  up [service...]       start the stack (or part of it) on DEV_DB's database; safe to re-run
+  down                  stop, keep data
+  reset                 stop, delete the data of the current DEV_DB database, start again
+  status                services, health, and where to reach them
+  logs <service> [-f]   a service's logs
+  db [args]             a shell on the current development database (sqlite3, psql or mariadb)
+  test [go test args]   the test suite on all three databases, as CI runs it
+                        (starts its own postgres-test and mariadb-test)
+  check                 the structural checks, as CI runs them
+USAGE
+}
+
+cmd="${1:-help}"
+[ "$#" -gt 0 ] && shift
+
+case "$cmd" in
+up)
+	prepare
+	if [ ! -f "$dev/traefik.env" ]; then
+		echo "note: no development/traefik.env (see traefik.env.example);"
+		echo "      traefik serves a self-signed certificate until it exists"
+	fi
+	compose up -d "$@"
+	echo "starting on $DEV_DB; the first build takes a while — development/dev status"
+	;;
+down)
+	# Every profile, so the test servers and a database of a previous DEV_DB stop too.
+	prepare
+	compose $all_profiles down
+	;;
+reset)
+	prepare
+	compose $all_profiles down
+	case "$DEV_DB" in
+	sqlite) rm -rf "$dev/data/sqlite" ;;
+	*) docker volume rm "idp_$DEV_DB" >/dev/null 2>&1 || true ;;
+	esac
+	echo "deleted the $DEV_DB development data"
+	"$dev/dev" up
+	;;
+status)
+	prepare
+	compose ps
+	echo
+	domain=$(setting BASE_DOMAIN idp.acmealias.org)
+	echo "site      https://www.$domain   (also https://www.idp.localhost, self-signed)"
+	echo "idp       http://127.0.0.1:$(setting DEV_IDP_PORT 8380)   (/livez, /readyz)"
+	case "$DEV_DB" in
+	sqlite) echo "database  sqlite: development/data/sqlite/idp.db" ;;
+	postgres) echo "database  postgres://$(setting DEV_POSTGRES_USER idp)@127.0.0.1:$(setting DEV_POSTGRES_PORT 5462)/$(setting DEV_POSTGRES_DB idp)   (password in development/.env)" ;;
+	mariadb) echo "database  mysql://$(setting DEV_MARIADB_USER idp)@127.0.0.1:$(setting DEV_MARIADB_PORT 3316)/$(setting DEV_MARIADB_DB idp)   (password in development/.env)" ;;
+	esac
+	echo "traefik   http://127.0.0.1:8395/dashboard/"
+	;;
+logs)
+	[ "$#" -ge 1 ] || { echo "usage: development/dev logs <service> [-f]"; exit 2; }
+	prepare
+	compose logs "$@"
+	;;
+db)
+	prepare
+	# -T when not on a terminal, so `dev db < file.sql` works from scripts.
+	if [ -t 0 ]; then tty=""; else tty="-T"; fi
+	case "$DEV_DB" in
+	sqlite)
+		compose --profile tools run --rm --no-deps $tty tools sqlite3 /app/development/data/sqlite/idp.db "$@"
+		;;
+	postgres)
+		compose exec $tty postgres sh -c 'exec psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" "$@"' psql "$@"
+		;;
+	mariadb)
+		# The password through the environment, not argv.
+		compose exec $tty mariadb sh -c 'MYSQL_PWD="$MARIADB_PASSWORD" exec mariadb -u "$MARIADB_USER" "$MARIADB_DATABASE" "$@"' mariadb "$@"
+		;;
+	esac
+	;;
+test)
+	prepare
+	compose --profile tools up -d --wait postgres-test mariadb-test
+	compose --profile tools run --rm tools scripts/test.sh "$@"
+	;;
+check)
+	prepare
+	compose --profile tools run --rm --no-deps tools scripts/check.sh
+	;;
+help | -h | --help)
+	usage
+	;;
+*)
+	usage
+	exit 2
+	;;
+esac
