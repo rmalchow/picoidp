@@ -727,3 +727,17 @@ next `dev up`. No down migration (foundation's rule).
 
 None. `email_verified` (an OIDC claim) is left to `oidc`: addresses are entered by administrators, and
 whether that counts as verified is a claims question, not a directory one.
+
+## Implementation notes
+
+Small deviations made while implementing, each the smallest sound one:
+
+- **`New(db, log)`, not `New(db)`.** `Bootstrap` and `RunPurge` log (the info/warn lines of Decision 9,
+  the error line of Decision 10), and the binary has no global logger; the service takes the
+  `*slog.Logger` `cmd/idp` already built.
+- **Typed errors for conflicts and cycles.** `ErrConflict` "naming the field" is a `*ConflictError{Field}`
+  and the cycle path is a `*CycleError{Path}`; both satisfy `errors.Is(err, ErrConflict)` /
+  `errors.Is(err, ErrCycle)`, so callers can test either way. The backstop conflict has `Field == ""`.
+- **Descriptions and notes allow only new line, carriage return and tab among the Cc characters**, not
+  every Cc: Decision 4 names "new lines and tabs" as the reason to allow Cc there, and a `NUL` in a
+  `TEXT` column is refused by PostgreSQL anyway.

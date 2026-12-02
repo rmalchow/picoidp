@@ -1,0 +1,176 @@
+// Package directory is the internal directory: a tree of folders holding users and groups,
+// group memberships (nested, with expiry) and the audit trail of every write. Every directory
+// write goes through Service, which keeps the tree's paths, the membership graph and the audit
+// record consistent. The service trusts its caller: permission checks are access-control's.
+package directory
+
+import (
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/google/uuid"
+)
+
+// RootID is the root folder's fixed id, created by the migration.
+var RootID = uuid.MustParse("00000000-0000-0000-0000-000000000001")
+
+// MaxDepth is the deepest a folder may sit, the root counting as 1.
+const MaxDepth = 16
+
+// Kinds of object, as stored in audit_events.target_kind and returned by Service.Kind.
+const (
+	KindFolder = "folder"
+	KindUser   = "user"
+	KindGroup  = "group"
+)
+
+// Folder is a node of the tree. Path is "/<root-id>/…/<own-id>/", derived from ParentID.
+type Folder struct {
+	ID        uuid.UUID  `gorm:"column:id;primaryKey"`
+	ParentID  *uuid.UUID `gorm:"column:parent_id"`
+	Path      string     `gorm:"column:path"`
+	Name      string     `gorm:"column:name"`
+	NameKey   string     `gorm:"column:name_key"`
+	CreatedAt time.Time  `gorm:"column:created_at"`
+	UpdatedAt time.Time  `gorm:"column:updated_at"`
+}
+
+func (Folder) TableName() string { return "folders" }
+
+// Depth is the number of folders from the root down to f, both included.
+func (f Folder) Depth() int { return len(f.Path) / 37 }
+
+// User is a person or technical account.
+type User struct {
+	ID          uuid.UUID  `gorm:"column:id;primaryKey"`
+	FolderID    uuid.UUID  `gorm:"column:folder_id"`
+	Username    string     `gorm:"column:username"`
+	UsernameKey string     `gorm:"column:username_key"`
+	Email       string     `gorm:"column:email"`
+	EmailKey    string     `gorm:"column:email_key"`
+	DisplayName string     `gorm:"column:display_name"`
+	GivenName   string     `gorm:"column:given_name"`
+	FamilyName  string     `gorm:"column:family_name"`
+	Enabled     bool       `gorm:"column:enabled"`
+	ExpiresAt   *time.Time `gorm:"column:expires_at"`
+	CreatedAt   time.Time  `gorm:"column:created_at"`
+	UpdatedAt   time.Time  `gorm:"column:updated_at"`
+}
+
+func (User) TableName() string { return "users" }
+
+// Active reports whether the user is enabled and not expired at now.
+func (u User) Active(now time.Time) bool {
+	return u.Enabled && (u.ExpiresAt == nil || u.ExpiresAt.After(now))
+}
+
+// Group is a set of users and groups. Its name is unique across the directory.
+type Group struct {
+	ID          uuid.UUID `gorm:"column:id;primaryKey"`
+	FolderID    uuid.UUID `gorm:"column:folder_id"`
+	Name        string    `gorm:"column:name"`
+	NameKey     string    `gorm:"column:name_key"`
+	Description string    `gorm:"column:description"`
+	CreatedAt   time.Time `gorm:"column:created_at"`
+	UpdatedAt   time.Time `gorm:"column:updated_at"`
+}
+
+func (Group) TableName() string { return "user_groups" }
+
+// Membership puts one member, a user or a group (exactly one of the two ids is set), into a group.
+type Membership struct {
+	ID            uuid.UUID  `gorm:"column:id;primaryKey"`
+	GroupID       uuid.UUID  `gorm:"column:group_id"`
+	MemberUserID  *uuid.UUID `gorm:"column:member_user_id"`
+	MemberGroupID *uuid.UUID `gorm:"column:member_group_id"`
+	ExpiresAt     *time.Time `gorm:"column:expires_at"`
+	Note          string     `gorm:"column:note"`
+	CreatedAt     time.Time  `gorm:"column:created_at"`
+	UpdatedAt     time.Time  `gorm:"column:updated_at"`
+}
+
+func (Membership) TableName() string { return "memberships" }
+
+// MemberID is the user or group id of the member.
+func (m Membership) MemberID() uuid.UUID {
+	if m.MemberUserID != nil {
+		return *m.MemberUserID
+	}
+	return *m.MemberGroupID
+}
+
+// AuditEvent is one recorded write. ActorID is nil for the system.
+type AuditEvent struct {
+	ID         uuid.UUID  `gorm:"column:id;primaryKey"`
+	OccurredAt time.Time  `gorm:"column:occurred_at"`
+	ActorID    *uuid.UUID `gorm:"column:actor_id"`
+	ActorName  string     `gorm:"column:actor_name"`
+	Action     string     `gorm:"column:action"`
+	TargetID   uuid.UUID  `gorm:"column:target_id"`
+	TargetKind string     `gorm:"column:target_kind"`
+	RelatedID  *uuid.UUID `gorm:"column:related_id"`
+	Detail     string     `gorm:"column:detail"`
+}
+
+func (AuditEvent) TableName() string { return "audit_events" }
+
+// Actor is who performs a write: a user (non-zero ID and a name) or System.
+type Actor struct {
+	ID     uuid.UUID
+	Name   string
+	system bool
+}
+
+// System is the actor of the bootstrap and the purge job; its events have no actor id.
+var System = Actor{Name: "system", system: true}
+
+func (a Actor) valid() bool { return a.system || (a.ID != uuid.Nil && a.Name != "") }
+
+var (
+	ErrNotFound = errors.New("not found")
+	ErrNotEmpty = errors.New("folder is not empty")
+	ErrTooDeep  = fmt.Errorf("folders nest at most %d deep", MaxDepth)
+	ErrRoot     = errors.New("the root folder cannot be renamed, moved or deleted")
+	ErrNoActor  = errors.New("write without an actor")
+	ErrConflict = errors.New("already exists")
+	ErrCycle    = errors.New("would create a cycle")
+)
+
+// ConflictError is a uniqueness conflict on Field ("" when only the database noticed it).
+// errors.Is(err, ErrConflict) holds.
+type ConflictError struct{ Field string }
+
+func (e *ConflictError) Error() string {
+	if e.Field == "" {
+		return ErrConflict.Error()
+	}
+	return e.Field + " " + ErrConflict.Error()
+}
+
+func (e *ConflictError) Is(target error) bool { return target == ErrConflict }
+
+// CycleError names the membership path a write would close into a cycle.
+// errors.Is(err, ErrCycle) holds.
+type CycleError struct{ Path []string }
+
+func (e *CycleError) Error() string {
+	s := ErrCycle.Error() + ":"
+	for i, p := range e.Path {
+		if i > 0 {
+			s += " →"
+		}
+		s += " " + p
+	}
+	return s
+}
+
+func (e *CycleError) Is(target error) bool { return target == ErrCycle }
+
+// InvalidError is a value refused by validation, naming the field.
+type InvalidError struct {
+	Field  string
+	Reason string
+}
+
+func (e *InvalidError) Error() string { return e.Field + ": " + e.Reason }
