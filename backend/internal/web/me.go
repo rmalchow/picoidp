@@ -43,6 +43,16 @@ func (h *handler) mountAPI(mux *http.ServeMux) {
 		"POST /api/me/password":        h.changePassword,
 		"GET /api/me/sessions":         h.sessions,
 		"DELETE /api/me/sessions/{id}": h.endSession,
+
+		"GET /api/me/mfa":                   h.getMFA,
+		"POST /api/me/mfa/totp":             recent(h.beginTOTP),
+		"POST /api/me/mfa/totp/confirm":     recent(h.confirmTOTP),
+		"DELETE /api/me/mfa/totp":           recent(h.deleteTOTP),
+		"POST /api/me/mfa/passkeys/options": recent(h.passkeyOptions),
+		"POST /api/me/mfa/passkeys":         recent(h.addPasskey),
+		"PATCH /api/me/mfa/passkeys/{id}":   h.renamePasskey,
+		"DELETE /api/me/mfa/passkeys/{id}":  recent(h.deletePasskey),
+		"POST /api/me/mfa/recovery-codes":   recent(h.issueRecoveryCodes),
 	} {
 		mux.Handle(pattern, cop.Handler(h.api(fn)))
 	}
@@ -102,6 +112,20 @@ func (h *handler) apiFail(w http.ResponseWriter, r *http.Request, err error) {
 		apiError(w, http.StatusTooManyRequests, "throttled", "too many attempts, try again later", "")
 	case errors.Is(err, auth.ErrBadCredentials):
 		apiError(w, http.StatusBadRequest, "wrong_password", "the current password is wrong", "current")
+	case errors.Is(err, auth.ErrWrongCode):
+		apiError(w, http.StatusBadRequest, "wrong_code", "the code is wrong", "code")
+	case errors.Is(err, auth.ErrInvalidState):
+		apiError(w, http.StatusBadRequest, "invalid_state", err.Error(), "")
+	case errors.Is(err, auth.ErrPasskeyFailed):
+		apiError(w, http.StatusBadRequest, "passkey_failed", err.Error(), "")
+	case errors.Is(err, auth.ErrTOTPExists):
+		apiError(w, http.StatusConflict, "totp_exists", err.Error(), "")
+	case errors.Is(err, auth.ErrTooManyPasskeys):
+		apiError(w, http.StatusConflict, "too_many", "at most 20 passkeys", "")
+	case errors.Is(err, auth.ErrNoSecondFactor):
+		apiError(w, http.StatusConflict, "no_second_factor", err.Error(), "")
+	case errors.Is(err, auth.ErrNotFound):
+		apiError(w, http.StatusNotFound, "not_found", "no such passkey", "")
 	case r.Context().Err() != nil && errors.Is(err, context.Canceled):
 		// the client is gone
 	default:

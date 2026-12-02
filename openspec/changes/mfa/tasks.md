@@ -29,8 +29,8 @@
 
 ## 5. Self-service API
 
-- [ ] 5.1 `internal/web/me_mfa.go`: the endpoints of design.md Decision 11 in `mountAPI`, a recent-authentication guard (session `auth_time` within 15 minutes, else 403 `reauth_required`), the new error codes in `apiFail`
-- [ ] 5.2 Handler tests through `dbtest.Each`: `GET /api/me/mfa` for a user without factors; TOTP begin → confirm with a code computed from the returned secret stores it and returns ten codes; confirm with a wrong code → 400 `wrong_code`; a state from another session refused; confirming a first factor deletes the caller's other session and keeps the current one; delete with an old `auth_time` → 403 `reauth_required`; rename with an old `auth_time` allowed; passkey options carry `rp.id` = the issuer host, `residentKey` `required` and `userVerification` `required`; a garbage registration → 400 `passkey_failed`; `POST /api/me/mfa/recovery-codes` without a factor → 409
+- [x] 5.1 `internal/web/me_mfa.go`: the endpoints of design.md Decision 11 in `mountAPI`, a recent-authentication guard (session `auth_time` within 15 minutes, else 403 `reauth_required`), the new error codes in `apiFail`
+- [x] 5.2 Handler tests through `dbtest.Each`: `GET /api/me/mfa` for a user without factors; TOTP begin → confirm with a code computed from the returned secret stores it and returns ten codes; confirm with a wrong code → 400 `wrong_code`; a state from another session refused; confirming a first factor deletes the caller's other session and keeps the current one; delete with an old `auth_time` → 403 `reauth_required`; rename with an old `auth_time` allowed; passkey options carry `rp.id` = the issuer host, `residentKey` `required` and `userVerification` `required`; a garbage registration → 400 `passkey_failed`; `POST /api/me/mfa/recovery-codes` without a factor → 409
 
 ## 6. Profile app
 
