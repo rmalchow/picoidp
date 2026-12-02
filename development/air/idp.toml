@@ -9,7 +9,7 @@ tmp_dir = "/tmp/air"
   # Everything the binary is built from; migrations are embedded, so a new .sql file restarts it
   # and the restart applies it.
   include_dir = ["cmd", "internal", "migrations"]
-  include_ext = ["go", "sql"]
+  include_ext = ["go", "sql", "html", "css", "js", "txt"]
   exclude_regex = ["_test\\.go$"]
   delay = 500
   # false keeps the last good build running when a save does not compile.
