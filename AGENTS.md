@@ -1,0 +1,100 @@
+# idp
+
+A compact, lightweight identity provider: an OpenID Connect provider with its own internal directory
+(folders, users, groups) and folder-based ACLs. One static Go binary on SQLite, PostgreSQL or MariaDB;
+server-rendered login pages; an Angular admin app embedded in the binary. Personal project.
+
+Successor of `~/Git/gitlab.rand0m.me/ruben/go/picoidp`, which never left the design stage. This one
+stays small on purpose: when in doubt, leave it out.
+
+## Layout and stack
+
+```
+backend/            Go module: cmd/idp (the one binary), internal/, migrations/<dialect>/, scripts/ (what CI runs)
+frontend/           Angular workspace, one app: admin (built into backend/internal/adminui/dist, embedded)
+development/        local stack: `development/dev` is the entry point
+deployment/         production Dockerfile, compose example
+docs/               development.md (local stack), proposals/ (shaping)
+openspec/           specs and changes
+```
+
+- One binary, `backend/cmd/idp`. It serves the OIDC endpoints, the server-rendered login and account
+  pages (`html/template`, no framework, JavaScript only for passkeys), the admin JSON API under `/api`
+  and the built admin app under `/admin`.
+- Persistence: GORM over three dialects, `sqlite` (pure Go, no cgo), `postgres`, `mysql` (MariaDB).
+  Migrations are goose SQL files, one directory per dialect, kept in step: a migration is added to all
+  three or to none. The store tests run against all three (`development/dev test`). Primary keys are
+  UUIDs.
+- Run everything through `development/dev` (`up`, `status`, `logs`, `test`, `check`, …). `test` and
+  `check` run `backend/scripts/*.sh`, exactly what CI runs. Details: `docs/development.md`.
+- Locally the issuer is https://www.idp.acmealias.org, the admin app https://www.idp.acmealias.org/admin
+  (Traefik on :443, shared with the owner's other stacks, which never run at the same time). The domain
+  is `BASE_DOMAIN` in `development/.env`; everything else derives from it.
+- Images: own images go to `harbor.rand0m.me/public/`. Never use the owner's work registries
+  (`harbor.infra.cvcl.services` etc.): this is a personal project.
+- Reference code (read-only, never copy work branding or code verbatim): the OIDC behaviour was modelled
+  on `~/Git/gitlab-mcww-automation.versioncontrol.io/automation/all/services/mcg-automation-idp`, the
+  directory and ACL model on `…/services/mcg-automation-sso`, dev stack and layout on `../katalog`.
+
+## Where truth lives
+
+```
+openspec/
+  specs/<capability>/spec.md     CURRENT TRUTH. Rewritten in place, never appended to.
+  changes/<change>/              In-flight changes: proposal.md, design.md, specs/ deltas, tasks.md
+  changes/archive/               Landed changes, kept for provenance
+docs/proposals/                  Shaping: broad designs before they become changes (no authority)
+```
+
+A spec changes only through an OpenSpec change carrying a delta, which replaces the old requirement
+text on archive. Never hand-edit `openspec/specs/`: propose a change (`/opsx:propose`), then archive
+it (`/opsx:archive`). Validate with `npx openspec validate --strict`.
+
+## Shaping happens in `docs/proposals/`, before any change exists
+
+An OpenSpec change is for work whose shape is already clear. While something is still being shaped
+it lives in `docs/proposals/<name>/` as HTML (`index.html`, linking `../proposal.css`), so it can
+carry diagrams and UI sketches. `docs/proposals/index.html` lists the active proposals; update it
+when adding or archiving one.
+
+```
+docs/proposals/<name>/            index.html: goal, affected surface, proposed solution
+        │                         changes.html: the split, dependencies, coverage
+        │  shape is clear enough
+        ▼
+openspec/changes/<change>/        one or more changes split out of the proposal
+        │  proposal fully covered by changes
+        ▼
+docs/proposals/archive/<name>/
+```
+
+Split along lines that make each change independently reviewable and archivable. A proposal
+transitions **completely**: nothing in it may be left that no change carries. The split is written
+first, in `changes.html` (from `docs/proposals/CHANGES-TEMPLATE.html`).
+
+**Never read `docs/proposals/archive/`** unless the task is research into past proposals. A shaping
+proposal carries no authority: don't cite a proposal for code work.
+
+Proposal sections, in order (start from `docs/proposals/TEMPLATE.html`, bullets over paragraphs):
+Goal · Affected components · New entities and API surfaces · Additional deployments · Integration
+tasks · Proposed solution (the only section that may grow).
+
+## Two registers: specs are terse, changes are verbose
+
+**Spec deltas are normative and short.** State the general rule; never enumerate the particulars it
+covers. Concrete instances go in scenarios; real exceptions are recorded as deviations.
+
+**`proposal.md` and `design.md` are explanatory and verbose.** Explain every term of art inline the
+first time it appears. Prefer a worked example with real paths, tables and values from this repo
+over a definition. Record what was **rejected** and why. Length is not a fault here.
+
+## Working rules
+
+- Implement changes in series, one at a time; each change gets an adversarial review pass before it
+  is implemented.
+- Never `git commit -a`; commit with explicit pathspecs. Push only when asked.
+- Secrets live only in untracked files (`development/.env`, `development/traefik.env`), with
+  committed `*.example` files. Never ask for secrets in chat; the owner fills those files.
+- Security-relevant values are never logged: passwords, codes, tokens, secrets, keys, cookies.
+- Compactness is a feature. A new dependency, table, setting or endpoint needs a reason a reviewer
+  would accept; "might be useful" is not one.

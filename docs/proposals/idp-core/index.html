@@ -1,0 +1,483 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>idp Core</title>
+<link rel="stylesheet" href="../proposal.css">
+</head>
+<body>
+<main>
+<p class="back"><a href="../index.html">← Proposals in shaping</a></p>
+<h1>idp core</h1>
+<p class="status">Shaping · started 2026-12-02 · <a href="changes.html">OpenSpec changes</a></p>
+<div class="banner">
+  Shaping proposal. It has no authority. Keep it brief: only <em>Proposed solution</em> may grow.
+  Once the shape is clear, split it into OpenSpec changes, then move it to
+  <code>docs/proposals/archive/</code>.
+</div>
+
+<h2>Goal</h2>
+<ul>
+  <li>A compact OpenID Connect provider for internal apps, which keeps its own users. It is the thing you
+    run when Keycloak is too much machinery.</li>
+  <li>An internal directory of <strong>folders</strong>, <strong>users</strong> and <strong>groups</strong>.
+    All groups are the same kind: no team/permission categories.</li>
+  <li><strong>ACLs on folders</strong> decide who may administer which part of the directory and which
+    apps. Admin rights can be delegated without handing out "the admin role".</li>
+  <li>One static binary on SQLite, PostgreSQL or MariaDB. It is small enough to read in an afternoon.</li>
+  <li>Why again: picoidp (the first attempt) designed every feature an IdP could have and never got to
+    code. This one has a fixed, small scope and ships.</li>
+</ul>
+
+<h2>Affected components</h2>
+<ul>
+  <li><strong>Components:</strong>
+    <ul>
+      <li><code>backend/cmd/idp</code>, the only binary: OIDC, login and account pages, admin API, and
+        the embedded admin app.</li>
+      <li><code>frontend/</code>: an Angular workspace with one app, <code>admin</code>.</li>
+    </ul></li>
+  <li><strong>Outside this repo:</strong>
+    <ul>
+      <li>DNS: <code>idp.acmealias.org</code> and <code>*.idp.acmealias.org</code> resolve to 127.0.0.1,
+        and <code>_acme-challenge</code> is delegated to the httpreq endpoint (as for katalog).</li>
+      <li>Image <code>harbor.rand0m.me/public/idp</code>.</li>
+    </ul></li>
+</ul>
+
+<h2>New entities and API surfaces</h2>
+<ul>
+  <li><strong>Tables:</strong>
+    <ul>
+      <li>Directory: <code>folders</code>, <code>users</code>, <code>groups</code>,
+        <code>memberships</code>, <code>acl_entries</code>.</li>
+      <li>Authentication: <code>sessions</code>, <code>totp_secrets</code>, <code>recovery_codes</code>,
+        <code>passkeys</code>, <code>password_resets</code>.</li>
+      <li>OIDC: <code>clients</code>, <code>client_groups</code>, <code>grants</code>,
+        <code>signing_keys</code>.</li>
+      <li><code>audit_events</code>.</li>
+    </ul></li>
+  <li><strong>OIDC:</strong>
+    <ul>
+      <li><code>/.well-known/openid-configuration</code>, <code>/oauth2/authorize</code>,
+        <code>/oauth2/token</code>, <code>/oauth2/jwks</code>, <code>/oauth2/userinfo</code>.</li>
+      <li><code>/oauth2/revoke</code>, <code>/oauth2/introspect</code>, <code>/oauth2/logout</code>.</li>
+    </ul></li>
+  <li><strong>Server-rendered pages:</strong>
+    <ul>
+      <li>Sign-in: <code>/login</code>, <code>/login/mfa</code>, <code>/logout</code>.</li>
+      <li>Password reset: <code>/password/forgot</code>, <code>/password/reset</code>.</li>
+      <li><code>/account</code>: password, TOTP, passkeys, recovery codes and sessions.</li>
+    </ul></li>
+  <li><strong>Admin JSON API</strong> under <code>/api</code>, using the same session cookie (§ 7).</li>
+  <li><strong>Admin app</strong> at <code>/admin</code>: directory browser, object editors, ACL editor,
+    members, clients and the audit log.</li>
+</ul>
+
+<h2>Additional deployments</h2>
+<ul>
+  <li>One image, <code>idp</code>.</li>
+  <li>The dev stack runs the database of choice (sqlite file, postgres or mariadb), mailpit and traefik.
+    <code>dev test</code> also starts throwaway postgres and mariadb instances.</li>
+</ul>
+
+<h2>Integration tasks</h2>
+<ul>
+  <li>Traefik routes for <code>www.$BASE_DOMAIN</code> and <code>mail.$BASE_DOMAIN</code>, and the wildcard
+    certificate over DNS-01. Both are copied from katalog.</li>
+  <li>Secrets:
+    <ul>
+      <li><code>IDP_KEY_ENCRYPTION_KEY</code> encrypts signing keys and TOTP seeds.</li>
+      <li><code>IDP_PASSWORD_PEPPER</code> is the pepper for password hashing.</li>
+      <li>SMTP credentials.</li>
+    </ul>
+    Each has a committed <code>*.example</code>.</li>
+  <li>CI: the same <code>backend/scripts/check.sh</code> and <code>test.sh</code> as locally, with services
+    for postgres and mariadb, then image build and push.</li>
+</ul>
+
+<h2>Proposed solution</h2>
+
+<h3>1 · One binary, one origin</h3>
+<p>Everything is served from one origin: the issuer, e.g. <code>https://www.idp.acmealias.org</code>. So
+one host-only session cookie covers the login pages, the account page and the admin app. No CORS and no
+cookie domain to configure.</p>
+<table>
+  <tr><th>Path</th><th>What</th></tr>
+  <tr><td><code>/.well-known/…</code>, <code>/oauth2/…</code></td><td>OIDC protocol (§ 6)</td></tr>
+  <tr><td><code>/login…</code>, <code>/logout</code>, <code>/password/…</code>, <code>/account…</code></td><td>Server-rendered pages (§ 5). <code>html/template</code> and one embedded stylesheet. No JavaScript except the small script for passkey ceremonies.</td></tr>
+  <tr><td><code>/api/…</code></td><td>Admin JSON API (§ 7)</td></tr>
+  <tr><td><code>/admin/…</code></td><td>Angular admin app, built into <code>backend/internal/adminui/dist</code> and embedded with <code>go:embed</code>. In dev, traefik routes <code>/admin</code> to <code>ng serve</code> instead.</td></tr>
+  <tr><td><code>/livez</code>, <code>/readyz</code></td><td>Health</td></tr>
+</table>
+<p>Configuration comes only from environment variables (<code>IDP_*</code>). There are no config files
+and no runtime settings table. What an operator sets once lives in the environment. What changes day to
+day lives in the directory and on clients.</p>
+
+<h3>2 · Storage: three dialects, one store</h3>
+<ul>
+  <li><code>IDP_DATABASE_URL</code> picks the dialect by its scheme: <code>sqlite:/var/lib/idp/idp.db</code>,
+    <code>postgres://…</code> or <code>mysql://…</code>.</li>
+  <li>GORM drives all three, as in katalog. SQLite goes through the pure-Go driver, so the binary still
+    builds with <code>CGO_ENABLED=0</code>.</li>
+  <li>Migrations are goose SQL files in <code>migrations/sqlite</code>, <code>migrations/postgres</code> and
+    <code>migrations/mysql</code>, with the same numbers in each. Writing every migration three times
+    sounds heavy, but the schema is around 15 tables and changes rarely. It also keeps each dialect's
+    types honest: <code>uuid</code> vs <code>CHAR(36)</code> vs <code>TEXT</code>, and
+    <code>timestamptz</code> vs <code>DATETIME(6)</code>.</li>
+  <li>Queries avoid dialect-specific SQL. Where a dialect differs (string concatenation, upserts, ILIKE),
+    the work is done in Go instead (see the ACL check in § 4).</li>
+  <li>One store test suite runs against every dialect. Locally: <code>dev test</code>. In CI, as service
+    containers.</li>
+</ul>
+
+<h3>3 · The directory</h3>
+<p>The directory is a tree of <strong>folders</strong>. Every user, group and client sits in exactly one
+folder. Folders nest. There is one root folder, <code>/</code>, created by the first migration.</p>
+<p>Each folder stores a <strong>materialized path</strong>: the ids of all its ancestors and itself,
+joined by <code>/</code>. Only folders store a path. A user's, group's or client's path is its folder's
+path plus its own id. Here is an example tree, with names in place of UUIDs for readability:</p>
+<pre><code>folders                          path
+  / (root)                       /root/
+  ├─ staff                       /root/staff/
+  │   ├─ engineering             /root/staff/engineering/
+  │   │   └─ alice (user)        → /root/staff/engineering/alice/
+  │   └─ sales
+  │       └─ bob (user)          → /root/staff/sales/bob/
+  ├─ groups
+  │   └─ wiki-editors (group)    → /root/groups/wiki-editors/
+  └─ apps
+      └─ wiki (client)           → /root/apps/wiki/</code></pre>
+<ul>
+  <li><strong>Users</strong> have:
+    <ul>
+      <li>a username, unique and case-insensitive, used to sign in;</li>
+      <li>an email, also unique and case-insensitive, also usable to sign in;</li>
+      <li>a display name, plus given and family name;</li>
+      <li>an enabled flag and an optional expiry date;</li>
+      <li>a password hash (§ 5).</li>
+    </ul></li>
+  <li><strong>Groups</strong> have a name, which is unique across the directory, so the groups claim stays
+    unambiguous, and a description. A member is a user or another group. Membership is
+    <strong>transitive</strong>: it is expanded breadth-first with a cycle guard, and a membership that
+    would create a cycle is refused when it is added.</li>
+  <li><strong>Memberships</strong> (<code>group_id</code>, <code>member_id</code>, optional
+    <code>expires_at</code>, <code>comment</code>): an expired membership counts as absent and is purged
+    by a daily job. There is no history table: <code>audit_events</code> records who added or removed
+    whom.</li>
+  <li><strong>Move</strong> re-parents a folder, user, group or client. Moving a folder rewrites the path
+    prefix of every folder below it <em>and</em> of every ACL entry targeting that subtree, in one
+    transaction. (sso forgot the ACL half, and inherited grants silently broke.)</li>
+  <li>Delete: a folder can only be deleted when it is empty.</li>
+</ul>
+
+<h3>4 · ACLs</h3>
+<p>An <strong>ACL entry</strong> grants one permission. It reads as: <em>principal P holds permission X
+on target T</em>, either on T alone or recursively on T and everything below it. Entries only allow;
+there is no deny, so there is no precedence to reason about. Without an entry, nobody may do
+anything.</p>
+
+<p><strong>Permissions</strong>, with their implications declared in one table. Holding a permission
+grants everything it implies, transitively.</p>
+<table>
+  <tr><th>Permission</th><th>Allows on the target</th><th>Implies</th></tr>
+  <tr><td><code>read</code></td><td>See the object and its attributes, members and memberships</td><td></td></tr>
+  <tr><td><code>write</code></td><td>Edit attributes; enable or disable a user</td><td>read</td></tr>
+  <tr><td><code>members</code></td><td>Add and remove members of a group</td><td>read</td></tr>
+  <tr><td><code>create</code></td><td>Create objects in a folder</td><td>read</td></tr>
+  <tr><td><code>delete</code></td><td>Delete the object, and move it away</td><td>write</td></tr>
+  <tr><td><code>credentials</code></td><td>Send password resets; remove a user's TOTP and passkeys</td><td>read</td></tr>
+  <tr><td><code>acl</code></td><td>View and edit the ACL entries on the target</td><td>read</td></tr>
+  <tr><td><code>admin</code></td><td>Everything</td><td>all of the above</td></tr>
+</table>
+
+<p><strong>Principals.</strong> An entry's principal can be a user, a group or a <em>folder</em>. When
+the system checks what Alice may do, Alice counts as all of these:</p>
+<ul>
+  <li>her own id;</li>
+  <li>every group she is in, transitively;</li>
+  <li>every folder on the path of herself and of each of those groups.</li>
+</ul>
+<p>So "everyone under <code>/staff</code> may read <code>/apps</code>" is one ACL entry, and nobody has
+to maintain a group for it. The principal set is computed per request and kept in memory for a few
+seconds. It is not baked into tokens, so revocation is not stuck behind token lifetimes.</p>
+
+<p><strong>Check.</strong> Example ACL entries:</p>
+<table>
+  <tr><th>target path</th><th>inherit</th><th>principal</th><th>permission</th></tr>
+  <tr><td><code>/root/</code></td><td>yes</td><td>group <code>admins</code></td><td>admin</td></tr>
+  <tr><td><code>/root/staff/engineering/</code></td><td>yes</td><td>user <code>carol</code></td><td>credentials</td></tr>
+  <tr><td><code>/root/apps/</code></td><td>yes</td><td>folder <code>staff</code></td><td>read</td></tr>
+  <tr><td><code>/root/groups/wiki-editors/</code></td><td>no</td><td>user <code>dave</code></td><td>members</td></tr>
+</table>
+<p>To decide "may carol reset alice's password?", the target is alice, path
+<code>/root/staff/engineering/alice/</code>. Go cuts that path into its prefixes:</p>
+<ul>
+  <li><code>/root/</code>, <code>/root/staff/</code>, <code>/root/staff/engineering/</code> (ancestors:
+    these match only recursive entries);</li>
+  <li>the full path itself (matches any entry).</li>
+</ul>
+<p>Then one indexed query runs:</p>
+<pre><code>SELECT 1 FROM acl_entries
+ WHERE principal_id IN (:carols_principals)
+   AND permission   IN (:permissions_implying_credentials)   -- credentials, admin
+   AND (target_path = :full_path OR (inherit AND target_path IN (:ancestor_paths)))
+ LIMIT 1</code></pre>
+<p>The prefixes are computed in Go, so there is no <code>LIKE</code> and no string concatenation. That
+SQL differs between dialects, and Go-side prefixes avoid it. Row 2 matches. Dave could add members to
+<code>wiki-editors</code> (row 4, which is not recursive), but not to a group nested under it.</p>
+
+<p><strong>Granting.</strong> Adding an ACL entry needs <code>acl</code> on the target <em>and</em> the
+permission being granted, held on that same target. So <code>acl</code> alone cannot hand out
+<code>admin</code>; that closes sso's escalation hole. The principal of a new entry must be readable by
+the granter.</p>
+<p><strong>Listing.</strong> Directory listings return only objects the caller can read. Each object
+comes with the caller's effective permissions on it, from the same checker, so the admin app shows and
+hides buttons with no second permission mapping. (sso's per-resource OPTIONS handlers drifted from
+what the code enforced.)</p>
+<p><strong>Self.</strong> Users always manage their own <em>credentials</em> on <code>/account</code>:
+password, TOTP, passkeys, sessions. That is not an ACL matter. Their <em>profile</em> is: display name,
+names, email and username change only with <code>write</code> on the user, and there is no implicit
+self-edit. An operator who wants self-service grants it explicitly.</p>
+<p><strong>Bootstrap.</strong> On first start against an empty database, <code>IDP_BOOTSTRAP_ADMIN</code>
+(a username and email) creates three things:</p>
+<ul>
+  <li>that user, with a one-time password-set link printed to the log;</li>
+  <li>a group <code>admins</code>;</li>
+  <li><code>admin</code>, recursive on <code>/</code>, granted to that group.</li>
+</ul>
+<p>There is no superuser flag and no admin table: being an admin is an ACL entry like any other.</p>
+
+<h3>5 · Login and account</h3>
+<ul>
+  <li><strong>Sessions:</strong>
+    <ul>
+      <li>Stored in the <code>sessions</code> table, under a SHA-256 hash of a 256-bit random cookie
+        value.</li>
+      <li>The cookie is <code>idp_session</code>: host-only, Secure, HttpOnly, SameSite=Lax.</li>
+      <li>Idle timeout 8h and absolute limit 7d, both configurable.</li>
+      <li>Each session records <code>auth_time</code> and <code>amr</code>, which OIDC needs. The session
+        id is rotated at login, and the user can list and end their sessions on
+        <code>/account</code>.</li>
+    </ul></li>
+  <li><strong>Passwords:</strong>
+    <ul>
+      <li>Hashed with Argon2id (m=19456, t=2, p=1) over HMAC-SHA256(pepper, password), stored in PHC
+        format with a pepper id. This is sso's scheme.</li>
+      <li>Hashes are rehashed on login when the parameters or the pepper change.</li>
+      <li>Minimum length is 12, with no composition rules.</li>
+    </ul></li>
+  <li><strong>Login page:</strong>
+    <ul>
+      <li>One form takes a username or email and a password, with a "Sign in with a passkey" button next
+        to it (discoverable credentials).</li>
+      <li>If the user has a second factor, <code>/login/mfa</code> follows and offers a TOTP code, a
+        passkey or a recovery code.</li>
+      <li>A passkey login counts as multi-factor by itself.</li>
+    </ul></li>
+  <li><strong>TOTP:</strong>
+    <ul>
+      <li>RFC 6238, with the seed encrypted under <code>IDP_KEY_ENCRYPTION_KEY</code>.</li>
+      <li>Enrolling shows a QR code (rendered server-side as an SVG) and asks for a first code to
+        confirm.</li>
+      <li>Enrolling also issues ten recovery codes, stored hashed and each usable once.</li>
+      <li>A code already used inside its time window is refused, to stop replay.</li>
+    </ul></li>
+  <li><strong>Passkeys:</strong>
+    <ul>
+      <li>WebAuthn through <code>go-webauthn</code>; each user can register several and give them
+        names.</li>
+      <li>The ceremony is the one place JavaScript runs: a small script calls
+        <code>navigator.credentials</code> and posts the result back.</li>
+    </ul></li>
+  <li><strong>Password reset:</strong>
+    <ul>
+      <li>A link by email, carrying a 256-bit token stored hashed. It is single-use, valid for 30
+        minutes, and limited to one active token per user.</li>
+      <li>"Forgot password" answers the same way whether or not the account exists.</li>
+      <li>Admins with <code>credentials</code> trigger the same email; they never see or set a
+        password.</li>
+    </ul></li>
+  <li><strong>Abuse:</strong>
+    <ul>
+      <li>Login failures are counted per account and per IP in memory and slowed down progressively.
+        Accounts are not locked out.</li>
+      <li>Every POST is checked by Go's <code>http.CrossOriginProtection</code> (Sec-Fetch-Site/Origin).
+        Forms also carry a per-session CSRF token.</li>
+    </ul></li>
+  <li><strong>Email</strong> goes out over SMTP with plain-text templates, embedded. In dev it goes to
+    mailpit.</li>
+</ul>
+
+<h3>6 · OIDC</h3>
+<ul>
+  <li><strong>Flows:</strong>
+    <ul>
+      <li>Authorization Code with PKCE (S256), required for every client, confidential ones too.</li>
+      <li><code>refresh_token</code> and <code>client_credentials</code>, the latter for confidential
+        clients only.</li>
+      <li><code>response_type=code</code> only, with response mode query.</li>
+      <li>Discovery advertises exactly this and nothing more. (Spring's defaults in idp claim device
+        code, token exchange and private_key_jwt.)</li>
+    </ul></li>
+  <li><strong>Authorize:</strong>
+    <ul>
+      <li>An unknown client or an unregistered redirect URI gets an error page, never a redirect.
+        Redirect URIs are matched exactly.</li>
+      <li>Without an adequate session, the user goes to <code>/login?return=…</code>, which comes back to
+        authorize afterwards.</li>
+      <li><code>prompt=none</code> returns <code>login_required</code>; <code>prompt=login</code> and
+        <code>max_age</code> force a fresh login.</li>
+      <li><code>acr_values=…mfa</code> forces a second factor.</li>
+      <li>There is no consent screen: every client is a first-party internal app.</li>
+    </ul></li>
+  <li><strong>Gate:</strong>
+    <ul>
+      <li>A client lists the groups whose members may sign in to it (<code>client_groups</code>). With
+        none listed, every enabled user may sign in.</li>
+      <li>Admission is re-checked on code exchange, on every refresh and on userinfo, so a disabled user
+        or a removed membership stops working within one access-token lifetime.</li>
+      <li>A refused user sees a "no access to <em>app</em>" page with a sign-out link.</li>
+    </ul></li>
+  <li><strong>Tokens:</strong>
+    <ul>
+      <li>Access tokens and id_tokens are RS256 JWTs. Access tokens last 5 minutes by default, id_tokens
+        likewise.</li>
+      <li>Refresh tokens are opaque, 256-bit, and stored hashed in <code>grants</code> (one row per
+        sign-in to a client, i.e. per token family).</li>
+      <li>Refresh tokens rotate on every use. Reuse of an old one revokes the whole family.</li>
+      <li>A grant without <code>offline_access</code> lives at most 8h. With it, refresh tokens slide 30
+        days at a time under an absolute cap of 90 days.</li>
+      <li>Every lifetime can be overridden per client.</li>
+    </ul></li>
+  <li><strong>Claims:</strong> fixed by scope, with no per-client mapping table.
+    <ul>
+      <li><code>openid</code>: <code>sub</code>, the user's UUID.</li>
+      <li><code>profile</code>: <code>name</code>, <code>preferred_username</code>,
+        <code>given_name</code>, <code>family_name</code>.</li>
+      <li><code>email</code>: <code>email</code>, <code>email_verified</code>.</li>
+      <li><code>groups</code>: <code>groups</code>. It holds the user's transitive groups, limited by
+        default to the groups attached to the client. A client setting can pass all of them, and another
+        can choose names or paths.</li>
+      <li>Every token also carries <code>auth_time</code>, <code>amr</code>, <code>acr</code> and
+        <code>sid</code>.</li>
+    </ul></li>
+  <li><strong>Signing keys:</strong>
+    <ul>
+      <li>RSA-2048, stored encrypted with AES-256-GCM under <code>IDP_KEY_ENCRYPTION_KEY</code>, with the
+        kid as additional authenticated data.</li>
+      <li>Rotation follows the schedule from mcg-automation-idp: a key signs for 30 days, is published 7
+        days early and stays published 1 day after it retires.</li>
+      <li>The signer is chosen by time, so replicas need no coordination.</li>
+    </ul></li>
+  <li><strong>Logout:</strong>
+    <ul>
+      <li><code>/oauth2/logout</code> is RP-initiated logout. It takes <code>id_token_hint</code> and a
+        registered <code>post_logout_redirect_uri</code>, ends the IdP session and revokes the grants
+        that were issued in that session.</li>
+      <li>No front- or back-channel logout yet.</li>
+    </ul></li>
+  <li><strong>Clients:</strong>
+    <ul>
+      <li>Each client is a directory object in a folder, so folder ACLs decide who may manage it.</li>
+      <li>Fields: <code>client_id</code> (a slug), name, confidential or public, redirect URIs,
+        post-logout URIs, allowed grant types, lifetimes and groups-claim mode.</li>
+      <li>The secret is shown once and stored as SHA-256. It is 256 bits of randomness, so no slow hash
+        is needed. It can be rotated.</li>
+    </ul></li>
+  <li><strong>Revoke and introspect</strong> follow the RFCs and require client authentication.</li>
+</ul>
+
+<h3>7 · Admin API and app</h3>
+<ul>
+  <li><strong>Auth:</strong> <code>/api</code> uses the <code>idp_session</code> cookie.
+    <ul>
+      <li>An unauthenticated request gets 401, and the app then sends the browser to
+        <code>/login?return=/admin/</code>.</li>
+      <li>State-changing requests are protected by <code>CrossOriginProtection</code>.</li>
+      <li>There are no API tokens yet; automation would use a client_credentials client later.</li>
+    </ul></li>
+  <li><strong>Endpoints:</strong> plain REST over the directory.
+    <ul>
+      <li><code>GET /api/me</code></li>
+      <li><code>GET /api/folders/{id}/children</code></li>
+      <li><code>GET|PATCH|DELETE /api/objects/{id}</code></li>
+      <li><code>POST /api/folders/{id}/{folders|users|groups|clients}</code></li>
+      <li><code>POST /api/objects/{id}/move</code></li>
+      <li><code>GET|POST|DELETE /api/groups/{id}/members…</code></li>
+      <li><code>GET /api/principals/{id}/memberships</code></li>
+      <li><code>GET|POST|DELETE /api/objects/{id}/acl…</code></li>
+      <li><code>GET /api/objects/{id}/effective</code>: who holds what, and through which entry.</li>
+      <li><code>POST /api/users/{id}/password-reset</code></li>
+      <li><code>DELETE /api/users/{id}/mfa</code></li>
+      <li><code>POST /api/clients/{id}/secret</code></li>
+      <li><code>GET /api/search?q=</code></li>
+      <li><code>GET /api/audit</code></li>
+    </ul></li>
+  <li><strong>Audit:</strong> every write lands in <code>audit_events</code> in the same transaction:
+    actor, action, target, a JSON detail with no secrets, and the time.</li>
+  <li><strong>App:</strong>
+    <ul>
+      <li>A two-pane directory browser: the tree on the left, the selected object on the right, with
+        tabs for Attributes, Members/Memberships, Access (ACL), and Audit.</li>
+      <li>Client editor and a global search.</li>
+      <li>The look is katalog's kit (tokens, Roboto Condensed, lucide, light/dark), trimmed to what one
+        app needs.</li>
+    </ul></li>
+</ul>
+
+<h3>8 · Development stack</h3>
+<ul>
+  <li><code>development/dev</code> works as in katalog: <code>up</code>, <code>status</code>,
+    <code>logs</code>, <code>test</code>, <code>check</code>, <code>ui-check</code>, <code>db</code> (a
+    shell on the current database).</li>
+  <li><code>DEV_DB=sqlite|postgres|mariadb</code> in <code>development/.env</code> selects the database,
+    through compose profiles.</li>
+  <li>Services:
+    <ul>
+      <li><code>idp</code>: air hot reload, port 8380.</li>
+      <li><code>admin-ui</code>: <code>ng serve</code>, port 4410.</li>
+      <li>One of <code>postgres</code> (5462) or <code>mariadb</code> (3316).</li>
+      <li><code>postgres-test</code> and <code>mariadb-test</code> (tmpfs, used by <code>test</code>
+        only).</li>
+      <li><code>mailpit</code> (8390/8392) and <code>traefik</code> (:443).</li>
+    </ul>
+    The ports are clear of katalog's.</li>
+  <li><code>dev rp</code> runs a tiny test relying party against the local IdP, so a full sign-in can be
+    tried by hand. Automated OIDC tests run in Go against <code>httptest</code>.</li>
+</ul>
+
+<h3 class="rejected">Rejected</h3>
+<ul class="rejected">
+  <li>The AD/LDAP mirror and sync, group categories with nesting rules, autojoin, naming regexes,
+    per-folder allowed child types, and <code>ignore</code>. sso needs these because AD is the source of
+    truth. Here the database is the source of truth.</li>
+  <li>Deny entries. They need precedence rules, and nobody can explain the result. Allow-only plus small
+    folders covers the cases.</li>
+  <li>Principals baked into tokens (sso's <code>principal_ids</code>). They are stale until expiry and
+    make tokens grow without bound.</li>
+  <li>A per-client claim mapping table (idp's <code>settings.idp.claims</code>). Fixed claims by scope
+    plus a groups mode cover internal apps. Revisit if an app needs a custom claim.</li>
+  <li>Consent screens, the device code grant, implicit/hybrid flows, multi-tenancy and realms, SAML, and
+    federation to upstream IdPs. Each could be its own later change; none is needed for internal
+    apps.</li>
+  <li>Redis. Sessions, codes and rate limits live in the database or in memory. One instance is the
+    target; several replicas work, but rate limits are then per replica.</li>
+  <li>Config files and layered config (picoidp). Environment variables only.</li>
+  <li>sqlc or hand-written SQL per dialect. GORM is already the owner's tool (katalog), and the queries
+    are simple.</li>
+</ul>
+
+<div class="open">
+<h2>Open</h2>
+<p>Settled 2026-12-02: the name stays <code>idp</code> (module, image, <code>IDP_</code> prefix). Profile
+edits need explicit permissions, with no self-edit exception (§ 4 <em>Self</em>). DNS: the wildcard
+<code>*.idp.acmealias.org</code> answers 127.0.0.1 and <code>_acme-challenge</code> is delegated; the apex has no
+record and nothing serves it. Nothing is open.</p>
+<ul>
+</ul>
+</div>
+</main>
+</body>
+</html>

@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenSpec Changes</title>
+<link rel="stylesheet" href="../proposal.css">
+</head>
+<body>
+<main>
+<p class="back"><a href="index.html">← idp core</a></p>
+<h1>OpenSpec changes</h1>
+<p class="status">Split of <a href="index.html">idp core</a> · 2026-12-02</p>
+<div class="banner">
+  Shaping proposal. It has no authority. Where this page and the <a href="index.html">index</a> disagree,
+  the index wins.
+</div>
+
+<h2>Recommended order</h2>
+<pre><code>foundation ─▶ directory ─▶ access-control ─┬─▶ admin-api ─▶ admin-ui
+                                           │
+                     foundation ─▶ login ──┼─▶ mfa
+                                           │
+                                           └─▶ oidc   (also needs login)</code></pre>
+<table>
+  <tr><th>Wave</th><th>Changes</th><th>Notes</th></tr>
+  <tr><td>1</td><td>foundation</td><td>Repo, dev stack, three dialects, CI. No features.</td></tr>
+  <tr><td>2</td><td>directory · login</td><td>Independent: login only needs <code>users</code>, which <code>directory</code> creates. So <code>login</code> starts once <code>directory</code>'s migration exists, or carries the users table itself if it goes first.</td></tr>
+  <tr><td>3</td><td>access-control · mfa</td><td></td></tr>
+  <tr><td>4</td><td>admin-api · oidc</td><td><code>oidc</code> needs clients in folders and the gate's groups, i.e. directory, plus sessions from login.</td></tr>
+  <tr><td>5</td><td>admin-ui</td><td>Also the place where embedding into the binary is switched on.</td></tr>
+</table>
+
+<div class="chg">
+<h3>1 · <code>foundation</code></h3>
+<dl>
+  <dt>Why</dt><dd>Everything else needs a running binary, a database in each dialect, and the dev loop.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li><code>backend/</code> Go module, <code>cmd/idp</code>, config from <code>IDP_*</code>, slog, graceful shutdown, <code>/livez</code> and <code>/readyz</code>.</li>
+    <li>DB layer: open by URL scheme (sqlite / postgres / mysql), goose migrations per dialect (no tables yet; the first migration and the root folder come with directory), a parity check, and a store test harness that runs every test once per dialect.</li>
+    <li><code>development/</code>: <code>dev</code>, compose (db profiles, air, traefik; mailpit comes with login), <code>.env.example</code>; <code>docs/development.md</code>.</li>
+    <li><code>deployment/Dockerfile</code> (one static image), <code>.gitlab-ci.yml</code>.</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>ADD <code>platform</code></dd>
+  <dt>Depends on</dt><dd>none; DNS for <code>idp.acmealias.org</code> (external)</dd>
+  <dt>Carries</dt><dd>§ 1 (routing skeleton, env-only config), § 2, § 8; additional deployments; integration tasks except the <code>mail.</code> route (login) and secrets (login, mfa).</dd>
+  <dt>Settles</dt><dd>— (DNS settled 2026-12-02)</dd>
+</dl>
+</div>
+
+<div class="chg">
+<h3>2 · <code>directory</code></h3>
+<dl>
+  <dt>Why</dt><dd>Folders, users and groups are the data everything else refers to.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li>The first migration: tables <code>folders</code> (materialized path, root folder row), <code>users</code>, <code>groups</code>, <code>memberships</code>, <code>audit_events</code>.</li>
+    <li>Domain service: create, update, delete (folders only when empty), move with path rewrite; transitive membership expansion with cycle refusal; membership expiry and purge job.</li>
+    <li>Bootstrap of the first admin user and the <code>admins</code> group. The ACL grant itself lands with access-control.</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>ADD <code>directory</code></dd>
+  <dt>Depends on</dt><dd>foundation</dd>
+  <dt>Carries</dt><dd>§ 3; the bootstrap part of § 4; audit storage from § 7.</dd>
+  <dt>Settles</dt><dd>—</dd>
+</dl>
+</div>
+
+<div class="chg">
+<h3>3 · <code>access-control</code></h3>
+<dl>
+  <dt>Why</dt><dd>Delegated administration: who may do what, where.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li>Table <code>acl_entries</code>; the permission table with transitive implications.</li>
+    <li>Principal expansion (user + groups + folders on their paths) with a short in-memory cache.</li>
+    <li>The single-query check with prefixes computed in Go; effective permissions for listings; "who holds what, via which entry".</li>
+    <li>The grant rule (<code>acl</code> + the granted permission); move also rewrites ACL target paths; bootstrap grants <code>admin</code> on <code>/</code> to <code>admins</code>.</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>ADD <code>access-control</code> · MODIFIED <code>directory</code> (move, bootstrap)</dd>
+  <dt>Depends on</dt><dd>directory</dd>
+  <dt>Carries</dt><dd>§ 4.</dd>
+  <dt>Settles</dt><dd>—</dd>
+</dl>
+</div>
+
+<div class="chg">
+<h3>4 · <code>login</code></h3>
+<dl>
+  <dt>Why</dt><dd>Users must be able to sign in before anything can use their identity.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li>Tables <code>sessions</code>, <code>password_resets</code>; peppered Argon2id with rehash; <code>IDP_PASSWORD_PEPPER</code>; trusted-proxy setting for the client IP; mailpit and the <code>mail.$BASE_DOMAIN</code> route in the dev stack.</li>
+    <li>Server-rendered pages: <code>/login</code>, <code>/logout</code>, <code>/password/forgot</code>, <code>/password/reset</code>, and <code>/account</code> (password change, sessions). Template layout and stylesheet.</li>
+    <li>CSRF (CrossOriginProtection plus form token), the login throttle, safe <code>return</code> handling (same-origin paths only).</li>
+    <li>SMTP mailer and templates; the bootstrap admin's set-password link.</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>ADD <code>authentication</code></dd>
+  <dt>Depends on</dt><dd>foundation, directory (users)</dd>
+  <dt>Carries</dt><dd>§ 5 except TOTP and passkeys.</dd>
+  <dt>Settles</dt><dd>—</dd>
+</dl>
+</div>
+
+<div class="chg">
+<h3>5 · <code>mfa</code></h3>
+<dl>
+  <dt>Why</dt><dd>Second factors, and passwordless sign-in with passkeys.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li>Tables <code>totp_secrets</code>, <code>recovery_codes</code>, <code>passkeys</code>; <code>IDP_KEY_ENCRYPTION_KEY</code> (TOTP seeds; reused by oidc for signing keys).</li>
+    <li>TOTP enrolment with an SVG QR code and replay guard; recovery codes; WebAuthn registration and login (including discoverable "Sign in with a passkey"); the <code>/login/mfa</code> step; <code>amr</code>/<code>acr</code> on the session.</li>
+    <li><code>/account</code> sections for all three.</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>MODIFIED <code>authentication</code></dd>
+  <dt>Depends on</dt><dd>login</dd>
+  <dt>Carries</dt><dd>§ 5: TOTP, recovery codes, passkeys.</dd>
+  <dt>Settles</dt><dd>—</dd>
+</dl>
+</div>
+
+<div class="chg">
+<h3>6 · <code>oidc</code></h3>
+<dl>
+  <dt>Why</dt><dd>The actual purpose: apps sign users in.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li>Tables <code>clients</code> (directory objects in folders), <code>client_groups</code>, <code>grants</code>, <code>signing_keys</code>.</li>
+    <li>Discovery, authorize (PKCE, prompt, max_age, acr), token (code, refresh with rotation and family revocation, client_credentials), JWKS with rotation, userinfo, revoke, introspect, RP-initiated logout.</li>
+    <li>Gate re-checked at every token issue; claims by scope; groups mode.</li>
+    <li><code>dev rp</code> test relying party.</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>ADD <code>oidc</code> · MODIFIED <code>directory</code> (clients as objects)</dd>
+  <dt>Depends on</dt><dd>access-control (clients are ACL targets), login (sessions). mfa is not required: <code>acr=mfa</code> returns <code>access_denied</code> until mfa lands.</dd>
+  <dt>Carries</dt><dd>§ 6.</dd>
+  <dt>Settles</dt><dd>—</dd>
+</dl>
+</div>
+
+<div class="chg">
+<h3>7 · <code>admin-api</code></h3>
+<dl>
+  <dt>Why</dt><dd>The admin app needs a JSON surface over directory, ACLs and clients.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li>The <code>/api</code> endpoints of § 7: cookie auth with 401; every response carries the caller's effective permissions; audit in the same transaction; search; audit listing.</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>ADD <code>admin-api</code></dd>
+  <dt>Depends on</dt><dd>access-control, login. Its client endpoints arrive with oidc, whichever lands second.</dd>
+  <dt>Carries</dt><dd>§ 7 API.</dd>
+  <dt>Settles</dt><dd>—</dd>
+</dl>
+</div>
+
+<div class="chg">
+<h3>8 · <code>admin-ui</code></h3>
+<dl>
+  <dt>Why</dt><dd>Humans administer the directory.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li><code>frontend/</code> workspace, one app, a trimmed kit from katalog.</li>
+    <li>Tree browser, object tabs (attributes, members, access, audit), client editor, search, audit log.</li>
+    <li>The production build is embedded into the binary; the dev service <code>admin-ui</code> joins the stack.</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>ADD <code>admin-ui</code></dd>
+  <dt>Depends on</dt><dd>admin-api</dd>
+  <dt>Carries</dt><dd>§ 7 app; <code>/admin</code> of § 1.</dd>
+  <dt>Settles</dt><dd>—</dd>
+</dl>
+</div>
+
+<h2>Coverage check</h2>
+<table>
+  <tr><th>Proposal part</th><th>Carried by</th></tr>
+  <tr><td>Goal</td><td>all; scope guarded by each design's "rejected"</td></tr>
+  <tr><td>Affected components: binary, frontend, DNS, image</td><td>foundation, admin-ui</td></tr>
+  <tr><td>Tables</td><td>directory (folders, users, groups, memberships, audit_events) · access-control (acl_entries) · login (sessions, password_resets) · mfa (totp_secrets, recovery_codes, passkeys) · oidc (clients, client_groups, grants, signing_keys)</td></tr>
+  <tr><td>OIDC endpoints</td><td>oidc</td></tr>
+  <tr><td>Server-rendered pages</td><td>login, mfa</td></tr>
+  <tr><td>Admin API / app</td><td>admin-api / admin-ui</td></tr>
+  <tr><td>Additional deployments, integration tasks</td><td>foundation</td></tr>
+  <tr><td>§ 1 one origin</td><td>foundation (routing, config); admin-ui (embedding)</td></tr>
+  <tr><td>§ 2 storage</td><td>foundation</td></tr>
+  <tr><td>§ 3 directory</td><td>directory</td></tr>
+  <tr><td>§ 4 ACLs</td><td>access-control (bootstrap user: directory)</td></tr>
+  <tr><td>§ 5 login and account</td><td>login, mfa</td></tr>
+  <tr><td>§ 6 OIDC</td><td>oidc</td></tr>
+  <tr><td>§ 7 admin</td><td>admin-api, admin-ui</td></tr>
+  <tr><td>§ 8 dev stack</td><td>foundation (<code>dev rp</code>: oidc)</td></tr>
+  <tr><td>Rejected</td><td>recorded in the design.md of the change each one would have touched</td></tr>
+</table>
+
+<div class="open">
+<h2>Open, and who settles it</h2>
+<table>
+  <tr><th>Open question</th><th>Settled by</th></tr>
+  <tr><td colspan="2">Nothing open.</td></tr>
+</table>
+</div>
+</main>
+</body>
+</html>
