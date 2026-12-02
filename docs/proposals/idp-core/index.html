@@ -34,9 +34,11 @@
 <ul>
   <li><strong>Components:</strong>
     <ul>
-      <li><code>backend/cmd/idp</code>, the only binary: OIDC, login and account pages, admin API, and
-        the embedded admin app.</li>
-      <li><code>frontend/</code>: an Angular workspace with one app, <code>admin</code>.</li>
+      <li><code>backend/cmd/idp</code>, the only binary: OIDC, the server-rendered sign-in flow, the
+        self-service API <code>/api/me</code>, the admin API, and both embedded Angular apps.</li>
+      <li><code>frontend/</code>: one Angular workspace with two apps, <code>profile</code> (My profile)
+        and <code>admin</code>, sharing a kit trimmed from katalog (tokens, Roboto Condensed, lucide,
+        light/dark).</li>
     </ul></li>
   <li><strong>Outside this repo:</strong>
     <ul>
@@ -51,7 +53,7 @@
   <li><strong>Tables:</strong>
     <ul>
       <li>Directory: <code>folders</code>, <code>users</code>, <code>groups</code>,
-        <code>memberships</code>, <code>acl_entries</code>.</li>
+        <code>memberships</code>, <code>acl_entries</code>; user avatars (§ 5).</li>
       <li>Authentication: <code>sessions</code>, <code>totp_secrets</code>, <code>recovery_codes</code>,
         <code>passkeys</code>, <code>password_resets</code>.</li>
       <li>OIDC: <code>clients</code>, <code>client_groups</code>, <code>grants</code>,
@@ -68,9 +70,12 @@
     <ul>
       <li>Sign-in: <code>/login</code>, <code>/login/mfa</code>, <code>/logout</code>.</li>
       <li>Password reset: <code>/password/forgot</code>, <code>/password/reset</code>.</li>
-      <li><code>/account</code>: password, TOTP, passkeys, recovery codes and sessions.</li>
     </ul></li>
-  <li><strong>Admin JSON API</strong> under <code>/api</code>, on the admin host (§ 1, § 7).</li>
+  <li><strong>Profile app</strong> at <code>/profile</code> on the base host (§ 5): own profile, security
+    settings, My applications.</li>
+  <li><strong>Self-service JSON API</strong> under <code>/api/me/…</code>, always on the base host (§ 7).</li>
+  <li><strong>Avatar URL</strong>: a stable URL per user, later the <code>picture</code> claim (§ 5).</li>
+  <li><strong>Admin JSON API</strong>: the rest of <code>/api</code>, on the admin host (§ 1, § 7).</li>
   <li><strong>Admin app</strong> at <code>/admin</code> on the admin host: directory browser, object editors, ACL editor,
     members, clients and the audit log.</li>
 </ul>
@@ -106,24 +111,28 @@
     <code>https://www.idp.acmealias.org</code>. It replaces <code>IDP_PUBLIC_URL</code>.</li>
   <li><strong>Default, one host:</strong> everything below is served from the base URL. The admin app is
     <code>&lt;base&gt;/admin</code>, the API <code>&lt;base&gt;/api</code>. One host-only session cookie covers
-    the login pages, the account page and the admin app.</li>
+    the sign-in pages, the profile app and the admin app.</li>
   <li><strong>Optional admin host:</strong> <code>IDP_ADMIN_URL</code> (same validation: scheme and host
     only), e.g. <code>https://admin.idp.acmealias.org</code>.
     <ul>
       <li><code>/admin</code> and <code>/api</code> are served only on the admin host. The base host does
         not serve them; it may redirect <code>/admin</code> to the admin URL.</li>
-      <li>The OIDC endpoints and the server-rendered pages stay on the base host.</li>
+      <li>The OIDC endpoints, the sign-in pages, <code>/profile</code> and <code>/api/me/…</code> stay on
+        the base host.</li>
       <li>The admin host gets its own session through the idp's own OIDC flow (§ 7).</li>
     </ul></li>
   <li><strong>Cookies are always host-only.</strong> There is never a shared cookie domain, and no CORS:
-    the admin app and its API share one host in either layout.</li>
+    each app and its API share one host in either layout.</li>
 </ul>
 <table>
   <tr><th>Path</th><th>What</th></tr>
   <tr><td><code>/.well-known/…</code>, <code>/oauth2/…</code></td><td>OIDC protocol (§ 6)</td></tr>
-  <tr><td><code>/login…</code>, <code>/logout</code>, <code>/password/…</code>, <code>/account…</code></td><td>Server-rendered pages (§ 5). <code>html/template</code> and one embedded stylesheet. No JavaScript except the small script for passkey ceremonies.</td></tr>
-  <tr><td><code>/api/…</code></td><td>Admin JSON API (§ 7), on the admin host</td></tr>
-  <tr><td><code>/admin/…</code></td><td>On the admin host. Angular admin app, built into <code>backend/internal/adminui/dist</code> and embedded with <code>go:embed</code>. In dev, traefik routes <code>/admin</code> to <code>ng serve</code> instead.</td></tr>
+  <tr><td><code>/login…</code>, <code>/logout</code>, <code>/password/…</code></td><td>Sign-in flow, server-rendered (§ 5). <code>html/template</code> and one embedded stylesheet. No JavaScript except the small script for the passkey login.</td></tr>
+  <tr><td><code>/</code>, <code>/account</code></td><td>Redirect a signed-in user to <code>/profile</code> (<code>/</code> sends others to <code>/login</code>).</td></tr>
+  <tr><td><code>/profile/…</code></td><td>Base host. Angular profile app (§ 5), embedded with <code>go:embed</code>. In dev, traefik routes <code>/profile</code> to <code>ng serve</code> instead.</td></tr>
+  <tr><td><code>/api/me/…</code></td><td>Self-service JSON API (§ 7), always on the base host, session cookie</td></tr>
+  <tr><td><code>/api/…</code> (rest)</td><td>Admin JSON API (§ 7), on the admin host</td></tr>
+  <tr><td><code>/admin/…</code></td><td>Admin host. Angular admin app (§ 7), embedded with <code>go:embed</code>. In dev, traefik routes it to <code>ng serve</code> instead.</td></tr>
   <tr><td><code>/livez</code>, <code>/readyz</code></td><td>Health</td></tr>
 </table>
 <p>Configuration comes only from environment variables (<code>IDP_*</code>). There are no config files
@@ -251,10 +260,10 @@ the granter.</p>
 comes with the caller's effective permissions on it, from the same checker, so the admin app shows and
 hides buttons with no second permission mapping. (sso's per-resource OPTIONS handlers drifted from
 what the code enforced.)</p>
-<p><strong>Self.</strong> Users always manage their own <em>credentials</em> on <code>/account</code>:
-password, TOTP, passkeys, sessions. That is not an ACL matter. Their <em>profile</em> is: display name,
-names, email and username change only with <code>write</code> on the user, and there is no implicit
-self-edit. An operator who wants self-service grants it explicitly.</p>
+<p><strong>Self (owner, 2026-12-02).</strong> Not an ACL matter: users always manage their own
+credentials (password, TOTP, passkeys, recovery codes, sessions) and may always edit their own display
+name, given and family name and avatar, in the profile app. Username and email change only with
+<code>write</code> on the user; without it they are shown read-only.</p>
 <p><strong>Bootstrap.</strong> On first start against an empty database, <code>IDP_BOOTSTRAP_ADMIN</code>
 (a username and email) creates three things:</p>
 <ul>
@@ -264,15 +273,23 @@ self-edit. An operator who wants self-service grants it explicitly.</p>
 </ul>
 <p>There is no superuser flag and no admin table: being an admin is an ACL entry like any other.</p>
 
-<h3>5 · Login and account</h3>
-<p><strong>"My profile" (owner, 2026-12-02; supersedes <code>/account</code> wherever this section
-still names it).</strong> An Angular app at <code>/profile</code>, using katalog's tab navigation,
-with exactly three tabs:</p>
+<h3>5 · Sign-in and My profile</h3>
 <ul>
-  <li><strong>My apps</strong> (default tab): the applications the user may sign in to, each with a
-    launch link (filled by <code>oidc</code>; empty state until then).</li>
+  <li><strong>Sign-in stays server-rendered</strong>, minimal and lightweight: <code>/login</code>,
+    <code>/login/mfa</code>, <code>/logout</code>, <code>/password/forgot</code>,
+    <code>/password/reset</code>.</li>
+  <li><strong>Everything a signed-in user sees about themselves is "My profile"</strong>: an Angular app
+    at <code>/profile</code> on the base host, backed by <code>/api/me/…</code> (§ 7). It replaces the
+    server-rendered <code>/account</code>, which now redirects to <code>/profile</code>. No admin
+    functions of any kind: administration is the separate admin app.</li>
+</ul>
+<p><strong>My profile</strong> uses katalog's tab navigation, with exactly three tabs:</p>
+<ul>
+  <li><strong>My apps</strong> (default tab): "My applications", the OIDC clients the user may sign in
+    to (the client gate, § 6), each with a launch link (filled by <code>oidc</code>; empty state until
+    then).</li>
   <li><strong>Profile</strong>: avatar, display / given / family name (self-editable), username and
-    email (read-only unless the user holds <code>write</code> on themselves).</li>
+    email (read-only unless the user holds <code>write</code> on themselves, § 4).</li>
   <li><strong>Security</strong>: change password, enrol and remove MFA (TOTP, passkeys, recovery codes,
     added by <code>mfa</code>), and the user's sessions. Changing the password is one quiet section
     among these, behind a button that opens its form, not a form on the landing view.</li>
@@ -281,6 +298,14 @@ with exactly three tabs:</p>
 <code>/profile/security</code>), so a tab can be linked to directly. Sessions show a readable browser
 and system ("Firefox 161 on Linux") rather than the raw user-agent string.</p>
 <ul>
+  <li><strong>Avatar:</strong>
+    <ul>
+      <li>One small image per user: PNG, JPEG or WebP, a modest size limit, validated server-side
+        (decoded, not trusted by content type).</li>
+      <li>Stored in the database, portably across the three dialects.</li>
+      <li>Served from a stable URL per user, so <code>oidc</code> can emit it as <code>picture</code>.</li>
+      <li>The user sets and removes their own; admins with <code>write</code> can remove it.</li>
+    </ul></li>
   <li><strong>Sessions:</strong>
     <ul>
       <li>Stored in the <code>sessions</code> table, under a SHA-256 hash of a 256-bit random cookie
@@ -288,8 +313,7 @@ and system ("Firefox 161 on Linux") rather than the raw user-agent string.</p>
       <li>The cookie is <code>idp_session</code>: host-only, Secure, HttpOnly, SameSite=Lax.</li>
       <li>Idle timeout 8h and absolute limit 7d, both configurable.</li>
       <li>Each session records <code>auth_time</code> and <code>amr</code>, which OIDC needs. The session
-        id is rotated at login, and the user can list and end their sessions on
-        <code>/account</code>.</li>
+        id is rotated at login, and the user can list and end their sessions in My profile.</li>
     </ul></li>
   <li><strong>Passwords:</strong>
     <ul>
@@ -309,8 +333,7 @@ and system ("Firefox 161 on Linux") rather than the raw user-agent string.</p>
   <li><strong>TOTP:</strong>
     <ul>
       <li>RFC 6238, with the seed encrypted under <code>IDP_KEY_ENCRYPTION_KEY</code>.</li>
-      <li>Enrolling shows a QR code (rendered server-side as an SVG) and asks for a first code to
-        confirm.</li>
+      <li>Enrolling, in My profile, shows a QR code and asks for a first code to confirm.</li>
       <li>Enrolling also issues ten recovery codes, stored hashed and each usable once.</li>
       <li>A code already used inside its time window is refused, to stop replay.</li>
     </ul></li>
@@ -318,8 +341,9 @@ and system ("Firefox 161 on Linux") rather than the raw user-agent string.</p>
     <ul>
       <li>WebAuthn through <code>go-webauthn</code>; each user can register several and give them
         names.</li>
-      <li>The ceremony is the one place JavaScript runs: a small script calls
-        <code>navigator.credentials</code> and posts the result back.</li>
+      <li>Registration runs in My profile. On the sign-in pages the passkey login is the one place
+        JavaScript runs: a small script calls <code>navigator.credentials</code> and posts the result
+        back.</li>
     </ul></li>
   <li><strong>Password reset:</strong>
     <ul>
@@ -334,7 +358,7 @@ and system ("Firefox 161 on Linux") rather than the raw user-agent string.</p>
       <li>Login failures are counted per account and per IP in memory and slowed down progressively.
         Accounts are not locked out.</li>
       <li>Every POST is checked by Go's <code>http.CrossOriginProtection</code> (Sec-Fetch-Site/Origin).
-        Forms also carry a per-session CSRF token.</li>
+        Server-rendered forms also carry a per-session CSRF token.</li>
     </ul></li>
   <li><strong>Email</strong> goes out over SMTP with plain-text templates, embedded. In dev it goes to
     mailpit.</li>
@@ -419,8 +443,24 @@ and system ("Firefox 161 on Linux") rather than the raw user-agent string.</p>
   <li><strong>Revoke and introspect</strong> follow the RFCs and require client authentication.</li>
 </ul>
 
-<h3>7 · Admin API and app</h3>
+<h3>7 · Self-service API, admin API and app</h3>
 <ul>
+  <li><strong>Two APIs under <code>/api</code>:</strong>
+    <ul>
+      <li><code>/api/me/…</code>, self-service for the profile app: always on the base host, always
+        the <code>idp_session</code> cookie, whatever the admin layout. It acts only on the caller.</li>
+      <li>The rest of <code>/api</code> is the admin API. It follows the admin host
+        (<code>IDP_ADMIN_URL</code>), and everything below is about it.</li>
+    </ul></li>
+  <li><strong><code>/api/me/…</code> endpoints:</strong>
+    <ul>
+      <li><code>GET|PATCH /api/me</code>: own profile; PATCH takes names always, username and email
+        only with <code>write</code> on oneself.</li>
+      <li><code>PUT|DELETE /api/me/avatar</code></li>
+      <li><code>POST /api/me/password</code></li>
+      <li><code>GET|DELETE /api/me/sessions…</code></li>
+      <li>Later: MFA enrolment (mfa), <code>GET /api/me/applications</code> (oidc).</li>
+    </ul></li>
   <li><strong>Auth, one host:</strong> <code>/api</code> uses the <code>idp_session</code> cookie.
     <ul>
       <li>An unauthenticated request gets 401, and the app then sends the browser to
@@ -442,7 +482,8 @@ and system ("Firefox 161 on Linux") rather than the raw user-agent string.</p>
     </ul></li>
   <li><strong>Endpoints:</strong> plain REST over the directory.
     <ul>
-      <li><code>GET /api/me</code></li>
+      <li>The caller's identity for the admin app (endpoint chosen in admin-api; <code>/api/me</code>
+        belongs to the profile app).</li>
       <li><code>GET /api/folders/{id}/children</code></li>
       <li><code>GET|PATCH|DELETE /api/objects/{id}</code></li>
       <li><code>POST /api/folders/{id}/{folders|users|groups|clients}</code></li>
@@ -452,6 +493,7 @@ and system ("Firefox 161 on Linux") rather than the raw user-agent string.</p>
       <li><code>GET|POST|DELETE /api/objects/{id}/acl…</code></li>
       <li><code>GET /api/objects/{id}/effective</code>: who holds what, and through which entry.</li>
       <li><code>POST /api/users/{id}/password-reset</code></li>
+      <li><code>DELETE /api/users/{id}/avatar</code></li>
       <li><code>DELETE /api/users/{id}/mfa</code></li>
       <li><code>POST /api/clients/{id}/secret</code></li>
       <li><code>GET /api/search?q=</code></li>
@@ -464,8 +506,7 @@ and system ("Firefox 161 on Linux") rather than the raw user-agent string.</p>
       <li>A two-pane directory browser: the tree on the left, the selected object on the right, with
         tabs for Attributes, Members/Memberships, Access (ACL), and Audit.</li>
       <li>Client editor and a global search.</li>
-      <li>The look is katalog's kit (tokens, Roboto Condensed, lucide, light/dark), trimmed to what one
-        app needs.</li>
+      <li>The look is the workspace's shared kit, as in the profile app.</li>
     </ul></li>
 </ul>
 
@@ -479,6 +520,8 @@ and system ("Firefox 161 on Linux") rather than the raw user-agent string.</p>
   <li>Services:
     <ul>
       <li><code>idp</code>: air hot reload, port 8380.</li>
+      <li><code>profile-ui</code>: <code>ng serve</code>, behind <code>/profile</code> on
+        <code>www.$BASE_DOMAIN</code>.</li>
       <li><code>admin-ui</code>: <code>ng serve</code>, port 4410, behind <code>admin.$BASE_DOMAIN</code>,
         the dev example of a separate admin host.</li>
       <li>One of <code>postgres</code> (5462) or <code>mariadb</code> (3316).</li>
@@ -518,8 +561,9 @@ and system ("Firefox 161 on Linux") rather than the raw user-agent string.</p>
 
 <div class="open">
 <h2>Open</h2>
-<p>Settled 2026-12-02: the name stays <code>idp</code> (module, image, <code>IDP_</code> prefix). Profile
-edits need explicit permissions, with no self-edit exception (§ 4 <em>Self</em>). DNS: the wildcard
+<p>Settled 2026-12-02: the name stays <code>idp</code> (module, image, <code>IDP_</code> prefix). Users
+edit their own names and avatar without a grant; username and email need <code>write</code> (§ 4
+<em>Self</em>). The user side is a server-rendered sign-in flow plus the Angular profile app (§ 5). DNS: the wildcard
 <code>*.idp.acmealias.org</code> answers 127.0.0.1 and <code>_acme-challenge</code> is delegated; the apex has no
 record and nothing serves it. The admin app may live on the base host or a separate admin host,
 chosen by config (§ 1, § 7). Nothing is open.</p>

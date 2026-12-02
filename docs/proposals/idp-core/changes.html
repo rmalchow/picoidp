@@ -17,19 +17,21 @@
 </div>
 
 <h2>Recommended order</h2>
-<pre><code>foundation ─▶ directory ─▶ access-control ─┬──────────────▶ admin-api ─▶ admin-ui
-                                           │                  ▲
-                     foundation ─▶ login ──┼─▶ mfa            │
-                                           │                  │
-                                           └─▶ oidc ──────────┘   (oidc also needs login)</code></pre>
+<pre><code>foundation ─▶ directory ─▶ access-control ─┐
+                                           ├─▶ profile ─▶ mfa ─▶ oidc ─▶ admin-api ─▶ admin-ui
+              foundation ─▶ login ─────────┘</code></pre>
+<p>Built in series (owner, 2026-12-02): directory, login, access-control, profile, mfa, oidc, admin-api,
+admin-ui. The arrows after profile are the build order; the real dependencies are listed per change.</p>
 <table>
   <tr><th>Wave</th><th>Changes</th><th>Notes</th></tr>
   <tr><td>1</td><td>foundation</td><td>Repo, dev stack, three dialects, CI. No features.</td></tr>
-  <tr><td>2</td><td>directory · login</td><td>Independent: login only needs <code>users</code>, which <code>directory</code> creates. So <code>login</code> starts once <code>directory</code>'s migration exists, or carries the users table itself if it goes first.</td></tr>
-  <tr><td>3</td><td>access-control · mfa</td><td></td></tr>
-  <tr><td>4</td><td>oidc</td><td><code>oidc</code> needs clients in folders and the gate's groups, i.e. directory, plus sessions from login.</td></tr>
-  <tr><td>5</td><td>admin-api</td><td>Needs oidc: the admin sign-in on a separate admin host is the idp's own OIDC flow.</td></tr>
-  <tr><td>6</td><td>admin-ui</td><td>Also the place where embedding into the binary is switched on.</td></tr>
+  <tr><td>2</td><td>directory · login</td><td>login only needs <code>users</code>, which <code>directory</code> creates.</td></tr>
+  <tr><td>3</td><td>access-control</td><td></td></tr>
+  <tr><td>4</td><td>profile</td><td>Creates the Angular workspace and the embedding; replaces <code>/account</code>. Needs <code>write</code> checks from access-control.</td></tr>
+  <tr><td>5</td><td>mfa</td><td>Its self-service parts go into the profile app.</td></tr>
+  <tr><td>6</td><td>oidc</td><td>Needs clients in folders and the gate's groups, sessions from login, and the profile app for My applications.</td></tr>
+  <tr><td>7</td><td>admin-api</td><td>Needs oidc: the admin sign-in on a separate admin host is the idp's own OIDC flow.</td></tr>
+  <tr><td>8</td><td>admin-ui</td><td>Adds the admin app to the existing workspace.</td></tr>
 </table>
 
 <div class="chg">
@@ -88,7 +90,7 @@
   <dt>Why</dt><dd>Users must be able to sign in before anything can use their identity.</dd>
   <dt>What changes</dt><dd><ul>
     <li>Tables <code>sessions</code>, <code>password_resets</code>; peppered Argon2id with rehash; <code>IDP_PASSWORD_PEPPER</code>; trusted-proxy setting for the client IP; mailpit and the <code>mail.$BASE_DOMAIN</code> route in the dev stack.</li>
-    <li>Server-rendered pages: <code>/login</code>, <code>/logout</code>, <code>/password/forgot</code>, <code>/password/reset</code>, and <code>/account</code> (password change, sessions). Template layout and stylesheet.</li>
+    <li>Server-rendered pages: <code>/login</code>, <code>/logout</code>, <code>/password/forgot</code>, <code>/password/reset</code>, and <code>/account</code> (password change, sessions; replaced by profile). Template layout and stylesheet.</li>
     <li>CSRF (CrossOriginProtection plus form token), the login throttle, safe <code>return</code> handling (same-origin paths only).</li>
     <li>SMTP mailer and templates; the bootstrap admin's set-password link.</li>
   </ul></dd>
@@ -100,67 +102,88 @@
 </div>
 
 <div class="chg">
-<h3>5 · <code>mfa</code></h3>
+<h3>5 · <code>profile</code></h3>
 <dl>
-  <dt>Why</dt><dd>Second factors, and passwordless sign-in with passkeys.</dd>
+  <dt>Why</dt><dd>Everything a signed-in user sees about themselves is My profile, an Angular app; the sign-in flow stays server-rendered.</dd>
   <dt>What changes</dt><dd><ul>
-    <li>Tables <code>totp_secrets</code>, <code>recovery_codes</code>, <code>passkeys</code>; <code>IDP_KEY_ENCRYPTION_KEY</code> (TOTP seeds; reused by oidc for signing keys).</li>
-    <li>TOTP enrolment with an SVG QR code and replay guard; recovery codes; WebAuthn registration and login (including discoverable "Sign in with a passkey"); the <code>/login/mfa</code> step; <code>amr</code>/<code>acr</code> on the session.</li>
-    <li><code>/account</code> sections for all three.</li>
+    <li><code>frontend/</code>: one Angular workspace (two apps later), the trimmed kit from katalog (tokens, Roboto Condensed, lucide, light/dark), the <code>profile</code> app at <code>/profile</code> with its three tabs (My apps as an empty state until oidc).</li>
+    <li>The production build embedded in the binary; dev service <code>profile-ui</code> (<code>ng serve</code>) behind traefik for <code>/profile</code> on <code>www.$BASE_DOMAIN</code>.</li>
+    <li><code>/api/me/…</code> on the base host with the session cookie: own profile view; self-edit of display, given and family name and avatar without a grant, username and email only with <code>write</code>; password change; own sessions.</li>
+    <li>Avatar: one small validated image per user (PNG, JPEG, WebP, size limit), stored portably in the database, served from a stable URL; users remove their own, admins with <code>write</code> too (the admin endpoint itself lands with admin-api).</li>
+    <li>The server-rendered <code>/account</code> is removed: <code>/account</code> redirects to <code>/profile</code>, and <code>/</code> sends a signed-in user to <code>/profile</code>.</li>
   </ul></dd>
-  <dt>Specs</dt><dd>MODIFIED <code>authentication</code></dd>
-  <dt>Depends on</dt><dd>login</dd>
-  <dt>Carries</dt><dd>§ 5: TOTP, recovery codes, passkeys.</dd>
+  <dt>Specs</dt><dd>ADD <code>profile</code> · REMOVED / MODIFIED <code>authentication</code> (<code>/account</code>) · MODIFIED <code>directory</code> (avatar), <code>platform</code> (embedded app, dev service) as needed</dd>
+  <dt>Depends on</dt><dd>login (sessions, passwords), access-control (<code>write</code> on oneself)</dd>
+  <dt>Carries</dt><dd>§ 5 My profile and avatar; § 4 <em>Self</em>; § 7 <code>/api/me</code> (profile, avatar, password, sessions); <code>/profile</code>, <code>/</code> and <code>/account</code> of § 1; the workspace and shared kit; <code>profile-ui</code> of § 8.</dd>
   <dt>Settles</dt><dd>—</dd>
 </dl>
 </div>
 
 <div class="chg">
-<h3>6 · <code>oidc</code></h3>
+<h3>6 · <code>mfa</code></h3>
+<dl>
+  <dt>Why</dt><dd>Second factors, and passwordless sign-in with passkeys.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li>Tables <code>totp_secrets</code>, <code>recovery_codes</code>, <code>passkeys</code>; <code>IDP_KEY_ENCRYPTION_KEY</code> (TOTP seeds; reused by oidc for signing keys).</li>
+    <li>TOTP with replay guard; recovery codes; WebAuthn registration and login (including discoverable "Sign in with a passkey"); <code>amr</code>/<code>acr</code> on the session.</li>
+    <li>Server-rendered: only the <code>/login/mfa</code> step and the passkey login on <code>/login</code>.</li>
+    <li>Self-service: enrolment and removal of all three in the profile app's Security tab, over <code>/api/me/…</code>.</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>MODIFIED <code>authentication</code>, <code>profile</code></dd>
+  <dt>Depends on</dt><dd>login, profile</dd>
+  <dt>Carries</dt><dd>§ 5: TOTP, recovery codes, passkeys; their <code>/api/me</code> endpoints of § 7.</dd>
+  <dt>Settles</dt><dd>—</dd>
+</dl>
+</div>
+
+<div class="chg">
+<h3>7 · <code>oidc</code></h3>
 <dl>
   <dt>Why</dt><dd>The actual purpose: apps sign users in.</dd>
   <dt>What changes</dt><dd><ul>
     <li>Tables <code>clients</code> (directory objects in folders), <code>client_groups</code>, <code>grants</code>, <code>signing_keys</code>.</li>
     <li>Discovery, authorize (PKCE, prompt, max_age, acr), token (code, refresh with rotation and family revocation, client_credentials), JWKS with rotation, userinfo, revoke, introspect, RP-initiated logout.</li>
     <li>Gate re-checked at every token issue; claims by scope; groups mode.</li>
+    <li><code>picture</code> claim from the avatar URL.</li>
+    <li>My applications: clients get a launch URL field (e.g. OIDC's <code>initiate_login_uri</code> or a plain home URL, decided in oidc's design); <code>GET /api/me/applications</code> lists the clients the gate admits the caller to; the profile app's My apps tab shows them.</li>
     <li><code>dev rp</code> test relying party.</li>
   </ul></dd>
-  <dt>Specs</dt><dd>ADD <code>oidc</code> · MODIFIED <code>directory</code> (clients as objects)</dd>
-  <dt>Depends on</dt><dd>access-control (clients are ACL targets), login (sessions). mfa is not required: <code>acr=mfa</code> returns <code>access_denied</code> until mfa lands.</dd>
-  <dt>Carries</dt><dd>§ 6.</dd>
+  <dt>Specs</dt><dd>ADD <code>oidc</code> · MODIFIED <code>directory</code> (clients as objects), <code>profile</code> (My applications)</dd>
+  <dt>Depends on</dt><dd>access-control (clients are ACL targets), login (sessions), profile (My apps tab, avatar). mfa is built first, so <code>acr=mfa</code> works from the start.</dd>
+  <dt>Carries</dt><dd>§ 6; My apps of § 5; <code>/api/me/applications</code> of § 7.</dd>
   <dt>Settles</dt><dd>—</dd>
 </dl>
 </div>
 
 <div class="chg">
-<h3>7 · <code>admin-api</code></h3>
+<h3>8 · <code>admin-api</code></h3>
 <dl>
   <dt>Why</dt><dd>The admin app needs a JSON surface over directory, ACLs and clients.</dd>
   <dt>What changes</dt><dd><ul>
-    <li>The <code>/api</code> endpoints of § 7: cookie auth with 401; every response carries the caller's effective permissions; audit in the same transaction; search; audit listing; client endpoints.</li>
+    <li>The admin endpoints of § 7 (all of <code>/api</code> except <code>/api/me/…</code>): cookie auth with 401; every response carries the caller's effective permissions; audit in the same transaction; search; audit listing; client endpoints; removing a user's avatar with <code>write</code>.</li>
     <li>Rename <code>IDP_PUBLIC_URL</code> → <code>IDP_BASE_URL</code> (the issuer); optional <code>IDP_ADMIN_URL</code> (scheme and host only).</li>
-    <li>Host routing: without <code>IDP_ADMIN_URL</code>, <code>/admin</code> and <code>/api</code> on the base host; with it, only on the admin host, the base host at most redirecting <code>/admin</code>.</li>
+    <li>Host routing: without <code>IDP_ADMIN_URL</code>, <code>/admin</code> and <code>/api</code> on the base host; with it, only on the admin host, the base host at most redirecting <code>/admin</code>. <code>/profile</code> and <code>/api/me/…</code> stay on the base host in both layouts.</li>
     <li>Admin sign-in on a separate host: a built-in first-party admin client, authorization code + PKCE against the base host, a host-only admin session cookie, logout through RP-initiated logout.</li>
   </ul></dd>
   <dt>Specs</dt><dd>ADD <code>admin-api</code> · MODIFIED <code>platform</code> (<code>IDP_BASE_URL</code>, <code>IDP_ADMIN_URL</code>, host routing)</dd>
-  <dt>Depends on</dt><dd>access-control, login, oidc (client endpoints, admin sign-in on a separate host).</dd>
+  <dt>Depends on</dt><dd>access-control, login, profile (<code>/api/me</code> stays on the base host), oidc (client endpoints, admin sign-in on a separate host).</dd>
   <dt>Carries</dt><dd>§ 7 API and auth; the base/admin host split of § 1.</dd>
   <dt>Settles</dt><dd>—</dd>
 </dl>
 </div>
 
 <div class="chg">
-<h3>8 · <code>admin-ui</code></h3>
+<h3>9 · <code>admin-ui</code></h3>
 <dl>
   <dt>Why</dt><dd>Humans administer the directory.</dd>
   <dt>What changes</dt><dd><ul>
-    <li><code>frontend/</code> workspace, one app, a trimmed kit from katalog.</li>
+    <li>The <code>admin</code> app, added to the existing <code>frontend/</code> workspace, on the shared kit.</li>
     <li>Tree browser, object tabs (attributes, members, access, audit), client editor, search, audit log.</li>
-    <li>The production build is embedded into the binary and works under either layout (base host <code>/admin</code> or a separate admin host), with no per-layout build.</li>
+    <li>The production build is embedded beside the profile app and works under either layout (base host <code>/admin</code> or a separate admin host), with no per-layout build.</li>
     <li>The dev service <code>admin-ui</code> joins the stack behind the traefik route <code>admin.$BASE_DOMAIN</code>, the dev example of a separate admin host.</li>
   </ul></dd>
   <dt>Specs</dt><dd>ADD <code>admin-ui</code></dd>
-  <dt>Depends on</dt><dd>admin-api</dd>
+  <dt>Depends on</dt><dd>admin-api, profile (workspace, kit, embedding)</dd>
   <dt>Carries</dt><dd>§ 7 app; <code>/admin</code> of § 1; the <code>admin.$BASE_DOMAIN</code> route of § 8 and the integration tasks.</dd>
   <dt>Settles</dt><dd>—</dd>
 </dl>
@@ -170,20 +193,22 @@
 <table>
   <tr><th>Proposal part</th><th>Carried by</th></tr>
   <tr><td>Goal</td><td>all; scope guarded by each design's "rejected"</td></tr>
-  <tr><td>Affected components: binary, frontend, DNS, image</td><td>foundation, admin-ui</td></tr>
-  <tr><td>Tables</td><td>directory (folders, users, groups, memberships, audit_events) · access-control (acl_entries) · login (sessions, password_resets) · mfa (totp_secrets, recovery_codes, passkeys) · oidc (clients, client_groups, grants, signing_keys)</td></tr>
+  <tr><td>Affected components: binary, frontend, DNS, image</td><td>foundation; profile (workspace, profile app, kit); admin-ui (admin app)</td></tr>
+  <tr><td>Tables</td><td>directory (folders, users, groups, memberships, audit_events) · access-control (acl_entries) · login (sessions, password_resets) · profile (avatar storage) · mfa (totp_secrets, recovery_codes, passkeys) · oidc (clients, client_groups, grants, signing_keys)</td></tr>
   <tr><td>OIDC endpoints</td><td>oidc</td></tr>
-  <tr><td>Server-rendered pages</td><td>login, mfa</td></tr>
+  <tr><td>Server-rendered pages (sign-in flow)</td><td>login, mfa (<code>/account</code> removed: profile)</td></tr>
+  <tr><td>Profile app, <code>/api/me</code>, avatar URL</td><td>profile (MFA parts: mfa; My applications: oidc)</td></tr>
   <tr><td>Admin API / app</td><td>admin-api / admin-ui</td></tr>
   <tr><td>Additional deployments, integration tasks</td><td>foundation (<code>admin.</code> route: admin-ui)</td></tr>
-  <tr><td>§ 1 one origin by default</td><td>foundation (routing, config); admin-api (<code>IDP_BASE_URL</code> rename, <code>IDP_ADMIN_URL</code>, host routing); admin-ui (embedding, either layout)</td></tr>
+  <tr><td>§ 1 one origin by default</td><td>foundation (routing, config); profile (<code>/profile</code>, <code>/api/me</code>, <code>/</code> and <code>/account</code> redirects); admin-api (<code>IDP_BASE_URL</code> rename, <code>IDP_ADMIN_URL</code>, host routing); admin-ui (embedding, either layout)</td></tr>
   <tr><td>§ 2 storage</td><td>foundation</td></tr>
   <tr><td>§ 3 directory</td><td>directory</td></tr>
-  <tr><td>§ 4 ACLs</td><td>access-control (bootstrap user: directory)</td></tr>
-  <tr><td>§ 5 login and account</td><td>login, mfa</td></tr>
+  <tr><td>§ 4 ACLs</td><td>access-control (bootstrap user: directory; <em>Self</em>: profile)</td></tr>
+  <tr><td>§ 5 sign-in and My profile</td><td>login (sign-in, sessions, passwords, reset); profile (My profile, avatar); mfa (TOTP, recovery codes, passkeys); oidc (My apps content)</td></tr>
   <tr><td>§ 6 OIDC</td><td>oidc</td></tr>
+  <tr><td>§ 7 <code>/api/me</code></td><td>profile (mfa and oidc add their endpoints)</td></tr>
   <tr><td>§ 7 admin</td><td>admin-api (API, both auth layouts), admin-ui</td></tr>
-  <tr><td>§ 8 dev stack</td><td>foundation (<code>dev rp</code>: oidc; <code>admin-ui</code> service and <code>admin.</code> route: admin-ui)</td></tr>
+  <tr><td>§ 8 dev stack</td><td>foundation (<code>dev rp</code>: oidc; <code>profile-ui</code> service: profile; <code>admin-ui</code> service and <code>admin.</code> route: admin-ui)</td></tr>
   <tr><td>Rejected</td><td>recorded in the design.md of the change each one would have touched</td></tr>
 </table>
 

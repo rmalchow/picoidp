@@ -2,7 +2,8 @@
 
 A compact, lightweight identity provider: an OpenID Connect provider with its own internal directory
 (folders, users, groups) and folder-based ACLs. One static Go binary on SQLite, PostgreSQL or MariaDB;
-server-rendered login pages; an Angular admin app embedded in the binary. Personal project.
+a server-rendered sign-in flow; two Angular apps (My profile, admin) embedded in the binary. Personal
+project.
 
 Successor of `~/Git/gitlab.rand0m.me/ruben/go/picoidp`, which never left the design stage. This one
 stays small on purpose: when in doubt, leave it out.
@@ -11,16 +12,17 @@ stays small on purpose: when in doubt, leave it out.
 
 ```
 backend/            Go module: cmd/idp (the one binary), internal/, migrations/<dialect>/, scripts/ (what CI runs)
-frontend/           Angular workspace, one app: admin (built into backend/internal/adminui/dist, embedded)
+frontend/           Angular workspace, two apps: profile and admin (both built and embedded in the binary)
 development/        local stack: `development/dev` is the entry point
 deployment/         production Dockerfile, compose example
 docs/               development.md (local stack), proposals/ (shaping)
 openspec/           specs and changes
 ```
 
-- One binary, `backend/cmd/idp`. It serves the OIDC endpoints, the server-rendered login and account
-  pages (`html/template`, no framework, JavaScript only for passkeys), the admin JSON API under `/api`
-  and the built admin app under `/admin`.
+- One binary, `backend/cmd/idp`. It serves the OIDC endpoints, the server-rendered sign-in flow
+  (`/login`, `/login/mfa`, `/logout`, `/password/…`; `html/template`, no framework, JavaScript only for
+  passkeys), the profile app under `/profile` with its self-service API `/api/me/…` (always on the
+  base host), and the admin app under `/admin` with the admin API under the rest of `/api`.
 - Persistence: GORM over three dialects, `sqlite` (pure Go, no cgo), `postgres`, `mysql` (MariaDB).
   Migrations are goose SQL files, one directory per dialect, kept in step: a migration is added to all
   three or to none. The store tests run against all three (`development/dev test`). Primary keys are
