@@ -36,6 +36,17 @@ img, svg { max-width: 100%; }
   > :last-child { margin-bottom: 0; }
 }
 
+// A section's header: its title, and the section's actions (Edit, Save / Cancel) on the right.
+.kit-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-4);
+  > h2 { margin: 0; }
+}
+
 // Messages: an error, a success or a note.
 .kit-msg {
   margin: 0 0 var(--space-3);

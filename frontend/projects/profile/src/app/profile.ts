@@ -43,28 +43,41 @@ const AVATAR_SIZE = 256;
       </section>
 
       <section class="kit-section">
-        <h2>Names</h2>
-        @if (saved()) { <p class="kit-msg ok" role="status">Saved.</p> }
-        @if (formError(); as e) { @if (!e.field) { <p class="kit-msg bad" role="alert">{{ e.message }}</p> } }
-        <form class="kit-form" (submit)="save($event)">
-          @for (f of fields; track f.key) {
-            <div>
-              <label [for]="f.key">{{ f.label }}</label>
-              <input
-                [id]="f.key"
-                [value]="values()[f.key]"
-                [readOnly]="!editable(f.key)"
-                [attr.autocomplete]="f.autocomplete"
-                [attr.aria-invalid]="formError()?.field === f.key || null"
-                (input)="set(f.key, $event)"
-              />
-              @if (formError()?.field === f.key) { <div class="kit-field-error">{{ formError()!.message }}</div> }
-              @if (!editable(f.key)) { <div class="muted hint">Only an administrator can change this.</div> }
+        <div class="kit-section-head">
+          <h2>Names</h2>
+          @if (anyEditable()) {
+            <div class="kit-form-actions">
+              @if (editing()) {
+                <button type="submit" form="names" class="primary" [disabled]="busy() || !dirty()"><idp-icon name="check" /> Save</button>
+                <button type="button" (click)="cancel()" [disabled]="busy()">Cancel</button>
+              } @else {
+                <button type="button" (click)="edit()"><idp-icon name="edit" /> Edit</button>
+              }
             </div>
           }
-          <div class="kit-form-actions">
-            <button type="submit" class="primary" [disabled]="busy() || !dirty()"><idp-icon name="check" /> Save</button>
-          </div>
+        </div>
+        @if (saved()) { <p class="kit-msg ok" role="status">Saved.</p> }
+        @if (formError(); as e) { @if (!e.field) { <p class="kit-msg bad" role="alert">{{ e.message }}</p> } }
+        <form id="names" class="fields" (submit)="save($event)">
+          @for (f of fields; track f.key) {
+            <div>
+              @if (editing() && editable(f.key)) {
+                <label [for]="f.key">{{ f.label }}</label>
+                <input
+                  [id]="f.key"
+                  [value]="values()[f.key]"
+                  [attr.autocomplete]="f.autocomplete"
+                  [attr.aria-invalid]="formError()?.field === f.key || null"
+                  (input)="set(f.key, $event)"
+                />
+                @if (formError()?.field === f.key) { <div class="kit-field-error">{{ formError()!.message }}</div> }
+              } @else {
+                <div class="field-label">{{ f.label }}</div>
+                <div class="field-value">{{ p[f.key] || '—' }}</div>
+                @if (editing() && !editable(f.key)) { <div class="muted hint">Only an administrator can change this.</div> }
+              }
+            </div>
+          }
         </form>
       </section>
     }
@@ -86,6 +99,10 @@ const AVATAR_SIZE = 256;
     label.button:hover { background: var(--color-surface-hover); }
     label.button:has(input:focus-visible) { box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 30%, transparent); }
     .hint { font-size: var(--font-size-xs); margin-top: var(--space-1); }
+    /* Full width; the columns stack when the section gets narrow. */
+    .fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: var(--space-4) var(--space-5); }
+    .field-label { font-size: var(--font-size-s); font-weight: 500; color: var(--color-text-muted); margin-bottom: var(--space-1); }
+    .field-value { min-height: var(--control-height); display: flex; align-items: center; overflow-wrap: anywhere; }
   `,
 })
 export class ProfileSection {
@@ -94,6 +111,7 @@ export class ProfileSection {
   protected readonly values = signal<Record<ProfileField, string>>(empty());
   protected readonly busy = signal(false);
   protected readonly saved = signal(false);
+  protected readonly editing = signal(false);
   protected readonly formError = signal<ApiError | null>(null);
   protected readonly avatarError = signal<string | null>(null);
   protected readonly initialsOf = computed(() => initials(this.me.profile()?.display_name ?? ''));
@@ -107,16 +125,31 @@ export class ProfileSection {
     return out;
   });
   protected readonly dirty = computed(() => Object.keys(this.changes()).length > 0);
+  protected readonly anyEditable = computed(() => (this.me.profile()?.editable.length ?? 0) > 0);
 
   constructor() {
-    effect(() => {
-      const p = this.me.profile();
-      if (p) this.values.set({ display_name: p.display_name, given_name: p.given_name, family_name: p.family_name, username: p.username, email: p.email });
-    });
+    effect(() => this.reset());
   }
 
   protected editable(f: ProfileField): boolean {
     return this.me.profile()?.editable.includes(f) ?? false;
+  }
+
+  protected edit(): void {
+    this.saved.set(false);
+    this.formError.set(null);
+    this.editing.set(true);
+  }
+
+  protected cancel(): void {
+    this.formError.set(null);
+    this.editing.set(false);
+    this.reset();
+  }
+
+  private reset(): void {
+    const p = this.me.profile();
+    if (p) this.values.set({ display_name: p.display_name, given_name: p.given_name, family_name: p.family_name, username: p.username, email: p.email });
   }
 
   protected set(f: ProfileField, e: Event): void {
@@ -131,6 +164,7 @@ export class ProfileSection {
     try {
       await this.me.update(this.changes());
       this.saved.set(true);
+      this.editing.set(false);
     } catch (err) {
       this.formError.set(apiError(err));
     } finally {
