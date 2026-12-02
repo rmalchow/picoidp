@@ -10,7 +10,7 @@ import { MeApi, initials } from './me-api';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <header class="top">
-      <span class="brand">My profile</span>
+      <a class="brand" href="/profile/" aria-label="PicoIDP, my profile"><span class="brand-mark" aria-hidden="true"></span>PicoIDP</a>
       @if (me.profile(); as p) {
         <span class="who">
           @if (p.avatar_url) {
@@ -40,7 +40,16 @@ import { MeApi, initials } from './me-api';
       height: var(--topbar-height); padding: 0 var(--space-4);
       background: var(--color-topbar-bg); border-bottom: 1px solid var(--color-border);
     }
-    .brand { font-weight: 600; font-size: var(--font-size-l); margin-right: auto; }
+    .brand {
+      display: inline-flex; align-items: center; gap: var(--space-2); margin-right: auto;
+      font-weight: 700; font-size: var(--font-size-l); letter-spacing: -0.02em; line-height: 1;
+      color: var(--color-text); text-decoration: none;
+    }
+    /* The keyhole mark, as on the sign-in pages. */
+    .brand-mark { position: relative; width: 1.5rem; height: 1.5rem; border-radius: 6px; background: var(--color-primary); }
+    .brand-mark::before, .brand-mark::after { content: ''; position: absolute; left: 50%; background: var(--color-text-inverse); }
+    .brand-mark::before { top: 0.34rem; width: 0.44rem; height: 0.44rem; margin-left: -0.22rem; border-radius: 50%; }
+    .brand-mark::after { top: 0.6rem; width: 0.26rem; height: 0.52rem; margin-left: -0.13rem; border-radius: 1px 1px 2px 2px; }
     .who { display: inline-flex; align-items: center; gap: var(--space-2); }
     .avatar { width: 1.75rem; height: 1.75rem; border-radius: 50%; object-fit: cover; }
     .initials {
