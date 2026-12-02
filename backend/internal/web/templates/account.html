@@ -22,12 +22,12 @@
   <tbody>
   {{range .Sessions}}
   <tr>
-    <td>{{.AuthTime}}</td><td>{{.LastSeen}}</td><td>{{.IP}}</td><td>{{.UserAgent}}</td>
+    <td>{{.AuthTime}}</td><td>{{.LastSeen}}</td><td>{{.IP}}</td><td>{{.UserAgent}}{{if .Current}} <span class="tag">this session</span>{{end}}</td>
     <td>
       <form method="post" action="/account/sessions/end">
         <input type="hidden" name="csrf" value="{{$.CSRF}}">
         <input type="hidden" name="session" value="{{.ID}}">
-        <button type="submit" class="small">{{if .Current}}End (this one){{else}}End{{end}}</button>
+        <button type="submit" class="small">{{if .Current}}Sign out{{else}}End{{end}}</button>
       </form>
     </td>
   </tr>
