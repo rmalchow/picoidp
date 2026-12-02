@@ -7,12 +7,12 @@ How users prove their identity to the idp: password storage and verification, se
 A user SHALL have at most one password, stored only as an Argon2id hash (m=19456 KiB, t=2, p=1) of
 HMAC-SHA256 of the password keyed with the pepper, in PHC string format naming the pepper by an id
 derived from it. A user without a stored hash SHALL NOT be able to sign in with a password. A new
-password SHALL be at least 12 and at most 1024 characters long, with no composition rules. When a
+password SHALL be at least 6 and at most 1024 characters long, with no composition rules. When a
 sign-in succeeds against a hash made with other parameters or another pepper than the current ones, the
 hash SHALL be replaced by one made with the current ones, unless the stored hash changed in the meantime.
 
 #### Scenario: Short password
-- **WHEN** a user sets the password `correct-hor` (11 characters)
+- **WHEN** a user sets the password `horse` (5 characters)
 - **THEN** it is refused, naming the minimum length
 
 #### Scenario: Stored form

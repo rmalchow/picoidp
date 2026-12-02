@@ -43,10 +43,10 @@ func TestHasher(t *testing.T) {
 }
 
 func TestCheckNew(t *testing.T) {
-	if err := CheckNew("correct-hor"); err == nil || !strings.Contains(err.Error(), "12") {
-		t.Errorf("11 characters: %v", err)
+	if err := CheckNew("horse"); err == nil || !strings.Contains(err.Error(), "6") {
+		t.Errorf("5 characters: %v", err)
 	}
-	if err := CheckNew("correct-hors"); err != nil {
-		t.Errorf("12 characters: %v", err)
+	if err := CheckNew("horses"); err != nil {
+		t.Errorf("6 characters: %v", err)
 	}
 }

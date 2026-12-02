@@ -26,7 +26,7 @@ const (
 	keyLen       = 32
 	saltLen      = 16
 
-	MinPasswordLen = 12
+	MinPasswordLen = 6
 	MaxPasswordLen = 1024
 )
 
