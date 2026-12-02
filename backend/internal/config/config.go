@@ -2,9 +2,12 @@
 package config
 
 import (
+	"encoding/base64"
 	"fmt"
 	"log/slog"
 	"net"
+	netmail "net/mail"
+	"net/netip"
 	"net/url"
 	"slices"
 	"strings"
@@ -12,6 +15,7 @@ import (
 
 	"gitlab.rand0m.me/share/idp/backend/internal/db"
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
+	"gitlab.rand0m.me/share/idp/backend/internal/mail"
 )
 
 // Config is the validated configuration.
@@ -27,6 +31,24 @@ type Config struct {
 	// created when the directory has no users. Both or neither.
 	BootstrapUsername string
 	BootstrapEmail    string
+
+	PasswordPepper         []byte         // IDP_PASSWORD_PEPPER, decoded; never logged
+	PasswordPepperPrevious []byte         // IDP_PASSWORD_PEPPER_PREVIOUS, nil when unset
+	SessionIdleTimeout     time.Duration  // IDP_SESSION_IDLE_TIMEOUT
+	SessionMaxAge          time.Duration  // IDP_SESSION_MAX_AGE
+	TrustedProxies         []netip.Prefix // IDP_TRUSTED_PROXIES
+	SMTP                   mail.Server    // IDP_SMTP_URL
+	MailFrom               *netmail.Address
+}
+
+// PublicHost is the host name of PublicURL without port, an IPv6 address in brackets: the
+// domain of the default sender and of Message-IDs.
+func (c *Config) PublicHost() string {
+	u, _ := url.Parse(c.PublicURL)
+	if h := u.Hostname(); strings.Contains(h, ":") {
+		return "[" + h + "]"
+	}
+	return u.Hostname()
 }
 
 // known lists every setting with its default ("" = none: required or optional, checked below).
@@ -40,6 +62,14 @@ var known = map[string]string{
 
 	"IDP_BOOTSTRAP_ADMIN_USERNAME": "",
 	"IDP_BOOTSTRAP_ADMIN_EMAIL":    "",
+
+	"IDP_PASSWORD_PEPPER":          "",
+	"IDP_PASSWORD_PEPPER_PREVIOUS": "",
+	"IDP_SESSION_IDLE_TIMEOUT":     "8h",
+	"IDP_SESSION_MAX_AGE":          "168h",
+	"IDP_TRUSTED_PROXIES":          "",
+	"IDP_SMTP_URL":                 "",
+	"IDP_MAIL_FROM":                "",
 }
 
 var levels = map[string]slog.Level{
@@ -137,10 +167,88 @@ func Load(environ []string) (*Config, []string, error) {
 		}
 	}
 
+	if v := get("IDP_PASSWORD_PEPPER"); v == "" {
+		bad("IDP_PASSWORD_PEPPER", "required (generate one with: openssl rand -base64 32)")
+	} else if c.PasswordPepper = pepper(v); c.PasswordPepper == nil {
+		bad("IDP_PASSWORD_PEPPER", "must be base64 of at least 32 bytes")
+	}
+	if v := get("IDP_PASSWORD_PEPPER_PREVIOUS"); v != "" {
+		if c.PasswordPepperPrevious = pepper(v); c.PasswordPepperPrevious == nil {
+			bad("IDP_PASSWORD_PEPPER_PREVIOUS", "must be base64 of at least 32 bytes")
+		} else if string(c.PasswordPepperPrevious) == string(c.PasswordPepper) {
+			bad("IDP_PASSWORD_PEPPER_PREVIOUS", "must differ from IDP_PASSWORD_PEPPER")
+		}
+	}
+
+	if d, err := time.ParseDuration(get("IDP_SESSION_MAX_AGE")); err != nil || d <= 0 {
+		bad("IDP_SESSION_MAX_AGE", "must be a positive duration such as 168h (got %q)", get("IDP_SESSION_MAX_AGE"))
+	} else {
+		c.SessionMaxAge = d
+	}
+	if d, err := time.ParseDuration(get("IDP_SESSION_IDLE_TIMEOUT")); err != nil || d <= 0 {
+		bad("IDP_SESSION_IDLE_TIMEOUT", "must be a positive duration such as 8h (got %q)", get("IDP_SESSION_IDLE_TIMEOUT"))
+	} else if c.SessionIdleTimeout = d; c.SessionMaxAge > 0 && d > c.SessionMaxAge {
+		bad("IDP_SESSION_IDLE_TIMEOUT", "must not be longer than IDP_SESSION_MAX_AGE")
+	}
+
+	for _, p := range strings.Split(get("IDP_TRUSTED_PROXIES"), ",") {
+		if p = strings.TrimSpace(p); p == "" {
+			continue
+		}
+		pf, err := netip.ParsePrefix(p)
+		if err != nil {
+			a, aerr := netip.ParseAddr(p)
+			if aerr != nil {
+				bad("IDP_TRUSTED_PROXIES", "%q is neither an address nor a CIDR prefix", p)
+				continue
+			}
+			a = a.Unmap().WithZone("")
+			pf = netip.PrefixFrom(a, a.BitLen())
+		}
+		if pf.Addr().Is4In6() {
+			pf = netip.PrefixFrom(pf.Addr().Unmap(), max(pf.Bits()-96, 0))
+		}
+		c.TrustedProxies = append(c.TrustedProxies, pf.Masked())
+	}
+
+	if v := get("IDP_SMTP_URL"); v == "" {
+		bad("IDP_SMTP_URL", "required")
+	} else if s, err := mail.ParseURL(v); err != nil {
+		bad("IDP_SMTP_URL", "%v", err)
+	} else {
+		c.SMTP = s
+	}
+
+	from := get("IDP_MAIL_FROM")
+	if from == "" && c.PublicURL != "" {
+		from = "noreply@" + c.PublicHost()
+	}
+	if from != "" {
+		if a, err := netmail.ParseAddress(from); err != nil {
+			bad("IDP_MAIL_FROM", "must be an email address such as idp <noreply@example.org> (got %q)", from)
+		} else {
+			c.MailFrom = a
+		}
+	}
+
 	if errs != nil {
 		return nil, unknown, errs
 	}
 	return c, unknown, nil
+}
+
+// pepper decodes a pepper given in standard or URL-safe base64, padded or not; nil when it is
+// not base64 or shorter than 32 bytes.
+func pepper(v string) []byte {
+	for _, enc := range []*base64.Encoding{base64.StdEncoding, base64.RawStdEncoding, base64.URLEncoding, base64.RawURLEncoding} {
+		if b, err := enc.DecodeString(v); err == nil {
+			if len(b) < 32 {
+				return nil
+			}
+			return b
+		}
+	}
+	return nil
 }
 
 // publicURLProblems checks the issuer: absolute, scheme and host (optional port) only, https

@@ -1,0 +1,228 @@
+// Package mail sends the idp's plain-text emails over SMTP (IDP_SMTP_URL).
+package mail
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"crypto/tls"
+	"embed"
+	"errors"
+	"fmt"
+	"mime"
+	"mime/quotedprintable"
+	"net"
+	"net/mail"
+	"net/smtp"
+	"net/url"
+	"strings"
+	"sync"
+	"text/template"
+	"time"
+)
+
+// TLS modes of a Server.
+const (
+	TLSImplicit = "implicit" // smtps://
+	TLSStartTLS = "starttls" // smtp://, STARTTLS required
+	TLSNone     = "none"     // smtp://…?tls=none, no credentials
+)
+
+// Server is a parsed IDP_SMTP_URL. String() is safe to log.
+type Server struct {
+	Host     string // host name, for TLS verification
+	Addr     string // host:port
+	TLS      string
+	user     string
+	password string
+}
+
+func (s Server) String() string { return s.Addr + " tls=" + s.TLS }
+
+// ParseURL reads IDP_SMTP_URL. Its errors never contain the URL, which may carry a password.
+func ParseURL(raw string) (Server, error) {
+	u, err := url.Parse(raw)
+	if err != nil || u.Opaque != "" || u.Host == "" {
+		return Server{}, errors.New("must be a URL such as smtps://user:password@mail.example.org")
+	}
+	s := Server{Host: u.Hostname()}
+	port := u.Port()
+	switch u.Scheme {
+	case "smtps":
+		s.TLS = TLSImplicit
+		if port == "" {
+			port = "465"
+		}
+	case "smtp":
+		s.TLS = TLSStartTLS
+		if port == "" {
+			port = "587"
+		}
+	default:
+		return Server{}, errors.New("scheme must be smtps or smtp")
+	}
+	if u.Path != "" && u.Path != "/" {
+		return Server{}, errors.New("must not have a path")
+	}
+	for k, v := range u.Query() {
+		if k != "tls" || len(v) != 1 || v[0] != "none" || s.TLS != TLSStartTLS {
+			return Server{}, errors.New("the only query parameter allowed is tls=none, with smtp://")
+		}
+		s.TLS = TLSNone
+	}
+	if u.User != nil {
+		if s.TLS == TLSNone {
+			return Server{}, errors.New("tls=none is not allowed together with credentials")
+		}
+		s.user = u.User.Username()
+		s.password, _ = u.User.Password()
+	}
+	s.Addr = net.JoinHostPort(s.Host, port)
+	return s, nil
+}
+
+//go:embed templates/*.txt
+var templateFS embed.FS
+
+// Templates of the messages.
+const (
+	Reset       = "reset"
+	SetPassword = "set-password"
+)
+
+var templates = func() map[string]*template.Template {
+	m := map[string]*template.Template{}
+	for _, name := range []string{Reset, SetPassword} {
+		m[name] = template.Must(template.ParseFS(templateFS, "templates/"+name+".txt"))
+	}
+	return m
+}()
+
+// Message is one email: a template rendered with Data (Name, Issuer, Link).
+type Message struct {
+	To       string
+	Template string
+	Data     map[string]string
+}
+
+// Mailer sends messages and tracks the background jobs that do.
+type Mailer struct {
+	srv    Server
+	from   *mail.Address
+	domain string // Message-ID domain: the host name of IDP_PUBLIC_URL
+	wg     sync.WaitGroup
+}
+
+// New returns a mailer sending through srv as from. domain is the host name of the public URL.
+func New(srv Server, from *mail.Address, domain string) *Mailer {
+	return &Mailer{srv: srv, from: from, domain: domain}
+}
+
+// Go runs job in a tracked goroutine and returns at once; Wait waits for every such job.
+func (m *Mailer) Go(job func(ctx context.Context)) {
+	m.wg.Go(func() { job(context.Background()) })
+}
+
+// Wait returns when every job started by Go has finished.
+func (m *Mailer) Wait() { m.wg.Wait() }
+
+// Send delivers one message synchronously, within 30 seconds.
+func (m *Mailer) Send(ctx context.Context, msg Message) error {
+	body, err := m.build(msg, time.Now())
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	d := &net.Dialer{Timeout: 10 * time.Second}
+	tlsConf := &tls.Config{ServerName: m.srv.Host, MinVersion: tls.VersionTLS12}
+	var conn net.Conn
+	if m.srv.TLS == TLSImplicit {
+		conn, err = (&tls.Dialer{NetDialer: d, Config: tlsConf}).DialContext(ctx, "tcp", m.srv.Addr)
+	} else {
+		conn, err = d.DialContext(ctx, "tcp", m.srv.Addr)
+	}
+	if err != nil {
+		return err
+	}
+	if dl, ok := ctx.Deadline(); ok {
+		_ = conn.SetDeadline(dl)
+	}
+	c, err := smtp.NewClient(conn, m.srv.Host)
+	if err != nil {
+		conn.Close()
+		return err
+	}
+	defer c.Close()
+	if err := c.Hello(m.domain); err != nil {
+		return err
+	}
+	if m.srv.TLS == TLSStartTLS {
+		if ok, _ := c.Extension("STARTTLS"); !ok {
+			return errors.New("the mail server does not offer STARTTLS")
+		}
+		if err := c.StartTLS(tlsConf); err != nil {
+			return err
+		}
+	}
+	if m.srv.user != "" {
+		if err := c.Auth(smtp.PlainAuth("", m.srv.user, m.srv.password, m.srv.Host)); err != nil {
+			return err
+		}
+	}
+	if err := c.Mail(m.from.Address); err != nil {
+		return err
+	}
+	if err := c.Rcpt(msg.To); err != nil {
+		return err
+	}
+	w, err := c.Data()
+	if err != nil {
+		return err
+	}
+	if _, err := w.Write(body); err != nil {
+		return err
+	}
+	if err := w.Close(); err != nil {
+		return err
+	}
+	return c.Quit()
+}
+
+// build renders msg into a complete RFC 5322 message.
+func (m *Mailer) build(msg Message, now time.Time) ([]byte, error) {
+	t, ok := templates[msg.Template]
+	if !ok {
+		return nil, fmt.Errorf("unknown mail template %q", msg.Template)
+	}
+	var subject, text bytes.Buffer
+	if err := t.ExecuteTemplate(&subject, "subject", msg.Data); err != nil {
+		return nil, err
+	}
+	if err := t.ExecuteTemplate(&text, "body", msg.Data); err != nil {
+		return nil, err
+	}
+	to := (&mail.Address{Address: msg.To}).String()
+	var b bytes.Buffer
+	for _, h := range [][2]string{
+		{"From", m.from.String()},
+		{"To", to},
+		{"Subject", mime.QEncoding.Encode("utf-8", strings.TrimSpace(subject.String()))},
+		{"Date", now.Format(time.RFC1123Z)},
+		{"Message-ID", "<" + rand.Text() + "@" + m.domain + ">"},
+		{"MIME-Version", "1.0"},
+		{"Content-Type", "text/plain; charset=utf-8"},
+		{"Content-Transfer-Encoding", "quoted-printable"},
+	} {
+		b.WriteString(h[0] + ": " + h[1] + "\r\n")
+	}
+	b.WriteString("\r\n")
+	qp := quotedprintable.NewWriter(&b)
+	if _, err := qp.Write([]byte(strings.TrimLeft(text.String(), "\n"))); err != nil {
+		return nil, err
+	}
+	if err := qp.Close(); err != nil {
+		return nil, err
+	}
+	return b.Bytes(), nil
+}

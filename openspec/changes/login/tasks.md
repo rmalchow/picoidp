@@ -1,19 +1,19 @@
 ## 1. Schema and dependency
 
-- [ ] 1.1 `backend/migrations/{postgres,mysql,sqlite}/00003_login.sql`: `users.password_hash` (nullable), tables `sessions` and `password_resets` with keys, cascading foreign keys and indexes as in design.md Decision 1, types per dialect from `backend/migrations/README.md`
-- [ ] 1.2 Add `golang.org/x/crypto` (for `argon2`) to `backend/go.mod`
+- [x] 1.1 `backend/migrations/{postgres,mysql,sqlite}/00003_login.sql`: `users.password_hash` (nullable), tables `sessions` and `password_resets` with keys, cascading foreign keys and indexes as in design.md Decision 1, types per dialect from `backend/migrations/README.md`
+- [x] 1.2 Add `golang.org/x/crypto` (for `argon2`) to `backend/go.mod`
 
 ## 2. Configuration
 
-- [ ] 2.1 `internal/config`: `IDP_PASSWORD_PEPPER` (required), `IDP_PASSWORD_PEPPER_PREVIOUS`, `IDP_SESSION_IDLE_TIMEOUT` (8h), `IDP_SESSION_MAX_AGE` (168h), `IDP_TRUSTED_PROXIES`, `IDP_SMTP_URL` (required, parsed by `mail.ParseURL`), `IDP_MAIL_FROM` (default `noreply@` + `Hostname()` of `IDP_PUBLIC_URL`, no port), with the rules of Decision 12; messages never quote the pepper or the SMTP URL
-- [ ] 2.2 Config tests: missing pepper; short pepper (value not in the message); `smtp://u:s3cret@h?tls=none` refused without `s3cret` in the message; defaults applied
-- [ ] 2.3 `cmd/idp/main_test.go`: pass the new required settings
+- [x] 2.1 `internal/config`: `IDP_PASSWORD_PEPPER` (required), `IDP_PASSWORD_PEPPER_PREVIOUS`, `IDP_SESSION_IDLE_TIMEOUT` (8h), `IDP_SESSION_MAX_AGE` (168h), `IDP_TRUSTED_PROXIES`, `IDP_SMTP_URL` (required, parsed by `mail.ParseURL`), `IDP_MAIL_FROM` (default `noreply@` + `Hostname()` of `IDP_PUBLIC_URL`, no port), with the rules of Decision 12; messages never quote the pepper or the SMTP URL
+- [x] 2.2 Config tests: missing pepper; short pepper (value not in the message); `smtp://u:s3cret@h?tls=none` refused without `s3cret` in the message; defaults applied
+- [x] 2.3 `cmd/idp/main_test.go`: pass the new required settings
 
 ## 3. Mail
 
-- [ ] 3.1 `internal/mail`: `ParseURL` (`smtp`/`smtps`, `tls=none` only without credentials), `Mailer` with `Send` (synchronous), `Go` (tracked background job, `WaitGroup`) and `Wait`, `net/smtp` with STARTTLS required unless `tls=none`, timeouts; failures logged without link or token
-- [ ] 3.2 Templates `reset.txt` and `set-password.txt` (`subject` and `body` blocks) and message building (headers, quoted-printable body, link from `IDP_PUBLIC_URL`, `Message-ID` domain without port)
-- [ ] 3.3 Unit tests: `ParseURL` accepts the three valid forms of Decision 10 and refuses plain text with credentials; a built reset message has the headers and the link
+- [x] 3.1 `internal/mail`: `ParseURL` (`smtp`/`smtps`, `tls=none` only without credentials), `Mailer` with `Send` (synchronous), `Go` (tracked background job, `WaitGroup`) and `Wait`, `net/smtp` with STARTTLS required unless `tls=none`, timeouts; failures logged without link or token
+- [x] 3.2 Templates `reset.txt` and `set-password.txt` (`subject` and `body` blocks) and message building (headers, quoted-printable body, link from `IDP_PUBLIC_URL`, `Message-ID` domain without port)
+- [x] 3.3 Unit tests: `ParseURL` accepts the three valid forms of Decision 10 and refuses plain text with credentials; a built reset message has the headers and the link
 
 ## 4. Authentication core
 

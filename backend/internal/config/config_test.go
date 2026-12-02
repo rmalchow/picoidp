@@ -11,7 +11,11 @@ import (
 var valid = []string{
 	"IDP_PUBLIC_URL=https://www.idp.acmealias.org",
 	"IDP_DATABASE_URL=sqlite:/var/lib/idp/idp.db",
+	"IDP_PASSWORD_PEPPER=" + testPepper,
+	"IDP_SMTP_URL=smtp://mailpit:1025?tls=none",
 }
+
+const testPepper = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=" // 32 bytes
 
 func with(extra ...string) []string { return append(slices.Clone(valid), extra...) }
 
@@ -25,6 +29,10 @@ func TestDefaults(t *testing.T) {
 	}
 	if c.PublicURL != "https://www.idp.acmealias.org" || c.Database.Dialect != "sqlite" {
 		t.Errorf("got %+v", c)
+	}
+	if c.SessionIdleTimeout != 8*time.Hour || c.SessionMaxAge != 168*time.Hour || c.TrustedProxies != nil ||
+		c.MailFrom.Address != "noreply@www.idp.acmealias.org" || len(c.PasswordPepper) != 32 || c.PasswordPepperPrevious != nil {
+		t.Errorf("login defaults: %+v", c)
 	}
 	if !slices.Equal(unknown, []string{"IDP_LISTEN_ADRR"}) {
 		t.Errorf("unknown = %v", unknown)
@@ -78,6 +86,11 @@ func TestInvalid(t *testing.T) {
 		{"grace", with("IDP_SHUTDOWN_GRACE=10"), []string{"IDP_SHUTDOWN_GRACE:"}},
 		{"bootstrap username only", with("IDP_BOOTSTRAP_ADMIN_USERNAME=admin"), []string{"IDP_BOOTSTRAP_ADMIN_EMAIL: required"}},
 		{"bootstrap username with @", with("IDP_BOOTSTRAP_ADMIN_USERNAME=admin@example.org", "IDP_BOOTSTRAP_ADMIN_EMAIL=admin@example.org"), []string{"IDP_BOOTSTRAP_ADMIN_USERNAME: username:"}},
+		{"pepper missing", []string{"IDP_PUBLIC_URL=https://idp.example.com"}, []string{"IDP_PASSWORD_PEPPER: required", "IDP_SMTP_URL: required"}},
+		{"pepper short", with("IDP_PASSWORD_PEPPER=czNjcmV0czNjcmV0czNjcmV0"), []string{"IDP_PASSWORD_PEPPER: must be base64 of at least 32 bytes"}},
+		{"smtp plain text with credentials", with("IDP_SMTP_URL=smtp://idp:s3cret@mail.example.org:587?tls=none"), []string{"IDP_SMTP_URL:"}},
+		{"idle longer than max age", with("IDP_SESSION_IDLE_TIMEOUT=200h"), []string{"IDP_SESSION_IDLE_TIMEOUT:"}},
+		{"trusted proxies", with("IDP_TRUSTED_PROXIES=10.0.0.0/8,junk"), []string{"IDP_TRUSTED_PROXIES:"}},
 		{"negative grace", with("IDP_SHUTDOWN_GRACE=-1s"), []string{"IDP_SHUTDOWN_GRACE:"}},
 		{"several at once", []string{"IDP_LOG_FORMAT=yaml", "IDP_SHUTDOWN_GRACE=x"}, []string{"IDP_PUBLIC_URL: required", "IDP_DATABASE_URL: required", "IDP_LOG_FORMAT:", "IDP_SHUTDOWN_GRACE:"}},
 	}
@@ -93,7 +106,7 @@ func TestInvalid(t *testing.T) {
 					t.Errorf("message lacks %q:\n%s", w, msg)
 				}
 			}
-			if strings.Contains(msg, "s3cret") {
+			if strings.Contains(msg, "s3cret") || strings.Contains(msg, "czNjcmV0") {
 				t.Errorf("message echoes the database password:\n%s", msg)
 			}
 		})
@@ -111,5 +124,15 @@ func TestPublicURLAccepted(t *testing.T) {
 		if _, _, err := Load(with("IDP_PUBLIC_URL=" + u)); err != nil {
 			t.Errorf("%s: %v", u, err)
 		}
+	}
+}
+
+func TestMailFromWithoutPort(t *testing.T) {
+	c, _, err := Load(with("IDP_PUBLIC_URL=http://localhost:8380", "IDP_TRUSTED_PROXIES=172.16.0.0/12, 192.168.1.1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.MailFrom.Address != "noreply@localhost" || len(c.TrustedProxies) != 2 || c.TrustedProxies[1].Bits() != 32 {
+		t.Errorf("got %+v", c)
 	}
 }
