@@ -465,6 +465,10 @@ call: it was already counted.
   "succeeded"). One client can thus request five reset emails freely and then only at a doubling pace,
   which stops a single address from mailing every user once a minute (mail bombing, and the damage it does
   to the SMTP sender's reputation). The per-user minute rule (Decision 9) still holds on top.
+  *Implementation note:* the address counter of `/password/forgot` is kept under its own key
+  (`forgot:` + the address key), apart from the sign-in address counter. Otherwise five reset requests
+  would make the same browser wait before its next sign-in, and five failed sign-ins would delay its
+  reset request, coupling two limits that protect different things.
 
 *Considered and rejected:* keying the account counter by the **resolved user id**, so that `alice` and
 `alice@example.org` count together. It halves a guesser's budget, but turns the throttle into an

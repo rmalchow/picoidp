@@ -40,6 +40,7 @@ It serialises writers, which is fine for one instance; deployments that need mor
 | Service | Port (127.0.0.1) | What |
 |---|---|---|
 | `idp` | 8380 | `backend/cmd/idp`, hot-reloaded by air (`development/air/idp.toml`) |
+| `mailpit` | 8390 (inbox), 8392 (SMTP) | catches every email idp sends (`IDP_SMTP_URL=smtp://mailpit:1025?tls=none`) |
 | `postgres` | 5462 | profile `postgres`, development database (named volume) |
 | `mariadb` | 3316 | profile `mariadb`, development database (named volume) |
 | `postgres-test`, `mariadb-test` | 5463, 3317 | profile `tools`, tmpfs, durability off, 500 connections; started by `dev test` only |
@@ -63,6 +64,18 @@ keeps the last good build running while a save doesn't compile; `send_interrupt 
 The healthcheck (`/readyz`) uses `start_period: 300s` with `start_interval: 2s`: the first start
 compiles, and probes during that window don't count as failures.
 
+## Signing in
+
+`dev up` generates `IDP_PASSWORD_PEPPER` once into `development/.env` (never committed); changing it
+later makes every dev password stop working. A fresh database gets the administrator `admin`
+(`admin@$BASE_DOMAIN`), who has no password yet: the idp emails a set-password link on that first
+start. Open mailpit (https://mail.$BASE_DOMAIN), follow the link within 30 minutes, choose a password,
+and sign in at https://www.$BASE_DOMAIN/login. On an existing database, or after the link expired, use
+`/password/forgot` with `admin` and pick the new email up in mailpit.
+
+The idp trusts `X-Forwarded-For` from the private ranges (`IDP_TRUSTED_PROXIES`), so the sign-in
+throttle and `/account` see the browser's address behind Traefik.
+
 ## Traefik and the certificate
 
 `BASE_DOMAIN` in `development/.env` (default `idp.acmealias.org`) is the only place the domain is
@@ -72,6 +85,7 @@ no `/etc/hosts` entries are needed. The apex has no DNS record, so there is no a
 | Host | Service |
 |---|---|
 | `www.$BASE_DOMAIN` | idp (everything) |
+| `mail.$BASE_DOMAIN` | mailpit's inbox |
 | `www.idp.localhost` | idp, for browser automation (Chromium resolves `*.localhost` without DNS; Traefik's self-signed default certificate, so ignore certificate errors) |
 
 Routing is on docker labels in `development/docker-compose.yml`: Traefik reads them through the docker

@@ -13,8 +13,8 @@ name: idp
 # for interpolation). Routing is on docker labels, because labels interpolate ${BASE_DOMAIN} and
 # Traefik's file provider does not. The idp service gets only the variables listed for it.
 #
-# Images: Traefik from harbor.rand0m.me/public; the upstream bases (golang, postgres, mariadb)
-# from Docker Hub until they are mirrored there.
+# Images: Traefik from harbor.rand0m.me/public; the upstream bases (golang, postgres, mariadb,
+# mailpit) from Docker Hub until they are mirrored there.
 
 x-go-service: &go-service
   image: ${IDP_GO_DEV_IMAGE:?run through development/dev}
@@ -71,6 +71,13 @@ services:
       # The first administrator of every fresh dev database (nothing secret).
       IDP_BOOTSTRAP_ADMIN_USERNAME: admin
       IDP_BOOTSTRAP_ADMIN_EMAIL: admin@${BASE_DOMAIN}
+      # Generated once into development/.env by `dev` (never committed).
+      IDP_PASSWORD_PEPPER: ${IDP_PASSWORD_PEPPER:?run through development/dev}
+      # Every email lands in mailpit (https://mail.${BASE_DOMAIN}).
+      IDP_SMTP_URL: smtp://mailpit:1025?tls=none
+      # The private ranges docker assigns to compose networks: Traefik's X-Forwarded-For is
+      # trusted, so the throttle sees the browser's address.
+      IDP_TRUSTED_PROXIES: 172.16.0.0/12,192.168.0.0/16,10.0.0.0/8
     ports:
       - "127.0.0.1:${DEV_IDP_PORT:-8380}:8080"
     # Everything on www (the admin-ui change later adds /admin → ng serve). www.idp.localhost is
@@ -94,12 +101,29 @@ services:
     # Only the database DEV_DB selects runs (its profile); required: false makes the other
     # one's absence fine.
     depends_on:
+      mailpit:
+        condition: service_started
       postgres:
         condition: service_healthy
         required: false
       mariadb:
         condition: service_healthy
         required: false
+
+  # Catches every email the idp sends: inbox at https://mail.${BASE_DOMAIN} (or :8390), SMTP
+  # on :8392 from the host and mailpit:1025 inside.
+  mailpit:
+    image: axllent/mailpit:v1.34.1
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8390:8025"
+      - "127.0.0.1:8392:1025"
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.mail.rule=Host(`mail.${BASE_DOMAIN}`)"
+      - "traefik.http.routers.mail.tls=true"
+      - "traefik.http.routers.mail.service=mail"
+      - "traefik.http.services.mail.loadbalancer.server.port=8025"
 
   postgres:
     image: postgres:17-alpine

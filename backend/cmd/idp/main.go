@@ -9,13 +9,19 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
+	"github.com/google/uuid"
+
+	"gitlab.rand0m.me/share/idp/backend/internal/auth"
 	"gitlab.rand0m.me/share/idp/backend/internal/config"
 	"gitlab.rand0m.me/share/idp/backend/internal/db"
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
+	"gitlab.rand0m.me/share/idp/backend/internal/mail"
 	"gitlab.rand0m.me/share/idp/backend/internal/server"
+	"gitlab.rand0m.me/share/idp/backend/internal/web"
 	"gitlab.rand0m.me/share/idp/backend/migrations"
 )
 
@@ -28,7 +34,8 @@ func main() {
 	os.Exit(run(ctx, os.Environ(), os.Stderr))
 }
 
-// run is the whole lifecycle: config → logger → database → migrations → bootstrap → listener, until ctx
+// run is the whole lifecycle: config → logger → database → migrations → services → bootstrap →
+// listener, until ctx
 // is done (the signal). It returns the exit status: 0 after a clean shutdown, 1 otherwise.
 func run(ctx context.Context, environ []string, out io.Writer) int {
 	cfg, unknown, err := config.Load(environ)
@@ -70,16 +77,30 @@ func run(ctx context.Context, environ []string, out io.Writer) int {
 	log.Info("database schema up to date")
 
 	dir := directory.New(gdb, log)
-	if _, err := dir.Bootstrap(ctx, cfg.BootstrapUsername, cfg.BootstrapEmail); err != nil {
+	mailer := mail.New(cfg.SMTP, cfg.MailFrom, cfg.PublicHost())
+	// Mail jobs in flight finish before the pool closes (defers run last-in, first-out).
+	defer mailer.Wait()
+	log.Info("mail", "server", cfg.SMTP.String())
+	authn := auth.New(gdb, dir, auth.NewHasher(cfg.PasswordPepper, cfg.PasswordPepperPrevious), mailer, auth.Config{
+		PublicURL: cfg.PublicURL, IdleTimeout: cfg.SessionIdleTimeout, MaxAge: cfg.SessionMaxAge,
+	}, log)
+	if groupID, err := dir.Bootstrap(ctx, cfg.BootstrapUsername, cfg.BootstrapEmail); err != nil {
 		log.Error("cannot start", "error", err)
 		return 1
+	} else if groupID != uuid.Nil {
+		if u, err := dir.UserByLogin(ctx, cfg.BootstrapUsername); err != nil {
+			log.Error("set-password email not sent", "error", err)
+		} else {
+			authn.SendSetPassword(u)
+			log.Info("set-password email queued", "username", u.Username)
+		}
 	}
-	// The purge stops with its context; waiting for it keeps the pool open until it has
-	// (defers run last-in, first-out, so this runs before sqlDB.Close).
+	// The purges stop with their context; waiting for them keeps the pool open until they have.
 	purgeCtx, stopPurge := context.WithCancel(ctx)
-	purged := make(chan struct{})
-	go func() { defer close(purged); dir.RunPurge(purgeCtx, 24*time.Hour) }()
-	defer func() { stopPurge(); <-purged }()
+	var purges sync.WaitGroup
+	purges.Go(func() { dir.RunPurge(purgeCtx, 24*time.Hour) })
+	purges.Go(func() { authn.RunPurge(purgeCtx, time.Hour) })
+	defer func() { stopPurge(); purges.Wait() }()
 
 	ln, err := net.Listen("tcp", cfg.ListenAddr)
 	if err != nil {
@@ -87,7 +108,9 @@ func run(ctx context.Context, environ []string, out io.Writer) int {
 		return 1
 	}
 	log.Info("listening", "addr", ln.Addr().String())
-	if err := server.Run(ctx, server.New(sqlDB, log), ln, cfg.ShutdownGrace); err != nil {
+	if err := server.Run(ctx, server.New(sqlDB, log, web.Mount(web.Deps{
+		Auth: authn, TrustedProxies: cfg.TrustedProxies, Log: log,
+	})), ln, cfg.ShutdownGrace); err != nil {
 		log.Error("stopped", "error", err)
 		return 1
 	}

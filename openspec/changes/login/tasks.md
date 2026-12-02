@@ -36,10 +36,10 @@
 
 ## 6. Wiring, dev stack, docs
 
-- [ ] 6.1 `cmd/idp/main.go`: mailer, hasher, `auth.New`, `SendSetPassword` after a bootstrap that created the administrator (failure logged, not fatal), `auth.RunPurge(ctx, time.Hour)` alongside the directory purge, `web.Mount` on the server, `mailer.Wait()` after shutdown; log the mail server without credentials
-- [ ] 6.2 `development/docker-compose.yml`: `mailpit` service (ports 8390/8392, route `mail.${BASE_DOMAIN}`), idp settings (`IDP_PASSWORD_PEPPER`, `IDP_SMTP_URL: smtp://mailpit:1025?tls=none`, `IDP_TRUSTED_PROXIES`), `depends_on` mailpit
-- [ ] 6.3 `development/.env.example` `IDP_PASSWORD_PEPPER=`; `development/dev` fills an empty pepper once with random bytes; `dev status` prints the mail URL
-- [ ] 6.4 `docs/development.md` (mailpit, hosts, signing in as the bootstrap admin), `deployment/README.md` and `deployment/docker-compose.example.yml` (the seven settings, back up the pepper; `IDP_TRUSTED_PROXIES: 172.16.0.0/12` set in the example and marked required behind a proxy)
+- [x] 6.1 `cmd/idp/main.go`: mailer, hasher, `auth.New`, `SendSetPassword` after a bootstrap that created the administrator (failure logged, not fatal), `auth.RunPurge(ctx, time.Hour)` alongside the directory purge, `web.Mount` on the server, `mailer.Wait()` after shutdown; log the mail server without credentials
+- [x] 6.2 `development/docker-compose.yml`: `mailpit` service (ports 8390/8392, route `mail.${BASE_DOMAIN}`), idp settings (`IDP_PASSWORD_PEPPER`, `IDP_SMTP_URL: smtp://mailpit:1025?tls=none`, `IDP_TRUSTED_PROXIES`), `depends_on` mailpit
+- [x] 6.3 `development/.env.example` `IDP_PASSWORD_PEPPER=`; `development/dev` fills an empty pepper once with random bytes; `dev status` prints the mail URL
+- [x] 6.4 `docs/development.md` (mailpit, hosts, signing in as the bootstrap admin), `deployment/README.md` and `deployment/docker-compose.example.yml` (the seven settings, back up the pepper; `IDP_TRUSTED_PROXIES: 172.16.0.0/12` set in the example and marked required behind a proxy)
 
 ## 7. Verification
 

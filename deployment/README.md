@@ -34,6 +34,13 @@ Configuration is environment variables only:
 | `IDP_LOG_FORMAT` | `json` | `json` or `text`. |
 | `IDP_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error`. |
 | `IDP_SHUTDOWN_GRACE` | `10s` | How long requests in flight get after SIGTERM; requests still running then are cut off and idp exits 1. |
+| `IDP_PASSWORD_PEPPER` | required | Secret mixed into every password hash: base64 of at least 32 bytes (`openssl rand -base64 32`). **Back it up with the database**: without it no stored password can be verified (users can still reset theirs by email). |
+| `IDP_PASSWORD_PEPPER_PREVIOUS` | none | The old pepper during a rotation: hashes made with it still verify and are replaced at the user's next sign-in. Remove it once users have signed in; the rest reset by email. |
+| `IDP_SESSION_IDLE_TIMEOUT` | `8h` | A session unused this long ends. Go duration, not longer than the maximum age. |
+| `IDP_SESSION_MAX_AGE` | `168h` | A session ends this long after sign-in, used or not. |
+| `IDP_TRUSTED_PROXIES` | empty | Comma-separated addresses or CIDR prefixes of the reverse proxies whose `X-Forwarded-For` is believed. **Required behind a proxy**: left empty, every client looks like the proxy, and the sign-in throttle makes everyone wait for one guesser. idp warns once when it sees the header with this empty. |
+| `IDP_SMTP_URL` | required | Mail server for password-reset emails: `smtps://user:password@mail.example.org` (implicit TLS, port 465), `smtp://user:password@mail.example.org:587` (STARTTLS, required), or `smtp://relay:25?tls=none` (plain text, no credentials allowed). |
+| `IDP_MAIL_FROM` | `noreply@<host of IDP_PUBLIC_URL>` | Sender address, e.g. `idp <noreply@example.org>`. |
 
 An invalid configuration stops the start with one message naming every offending variable. An unknown
 `IDP_*` variable is logged as a warning (by name), which catches typos.
@@ -45,4 +52,8 @@ An invalid configuration stops the start with one message naming every offending
   answers; 503 otherwise).
 - **SQLite** serialises writers: fine for one instance and a few thousand users. Run more than one
   replica only on PostgreSQL or MariaDB.
-- **Reverse proxy:** idp speaks plain HTTP; terminate TLS in front of it.
+- **Reverse proxy:** idp speaks plain HTTP; terminate TLS in front of it, and list the proxy in
+  `IDP_TRUSTED_PROXIES`.
+- **First administrator:** on the first start against an empty database, `IDP_BOOTSTRAP_ADMIN_USERNAME`
+  and `IDP_BOOTSTRAP_ADMIN_EMAIL` create the administrator, who receives an email with a link to set
+  a password (valid 30 minutes; afterwards use `/password/forgot`). The link is never logged.

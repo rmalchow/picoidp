@@ -43,6 +43,12 @@ prepare() {
 			echo "added $key to development/.env from .env.example"
 		fi
 	done
+	# The pepper is generated here, once, so none is ever committed or asked for.
+	if [ -z "$(setting IDP_PASSWORD_PEPPER '')" ]; then
+		pepper=$(head -c 32 /dev/urandom | base64)
+		sed -i "s|^IDP_PASSWORD_PEPPER=.*|IDP_PASSWORD_PEPPER=$pepper|" "$dev/.env"
+		echo "generated IDP_PASSWORD_PEPPER in development/.env"
+	fi
 	# Bind-mount sources, created as the user before dockerd would create them as root.
 	mkdir -p "$IDP_DEV_CACHE/go" "$IDP_DEV_CACHE/go-build" "$dev/data/traefik" "$dev/data/sqlite"
 	if ! docker image inspect "$IDP_GO_DEV_IMAGE" >/dev/null 2>&1; then
@@ -129,6 +135,7 @@ status)
 	postgres) echo "database  postgres://$(setting DEV_POSTGRES_USER idp)@127.0.0.1:$(setting DEV_POSTGRES_PORT 5462)/$(setting DEV_POSTGRES_DB idp)   (password in development/.env)" ;;
 	mariadb) echo "database  mysql://$(setting DEV_MARIADB_USER idp)@127.0.0.1:$(setting DEV_MARIADB_PORT 3316)/$(setting DEV_MARIADB_DB idp)   (password in development/.env)" ;;
 	esac
+	echo "mail      https://mail.$domain   (also http://127.0.0.1:8390)"
 	echo "traefik   http://127.0.0.1:8395/dashboard/"
 	;;
 logs)

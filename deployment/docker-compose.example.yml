@@ -1,5 +1,6 @@
 # The smallest real deployment: the image on SQLite, its database in a named volume, behind
-# whatever reverse proxy terminates TLS for IDP_PUBLIC_URL. Copy, adjust the two URLs, run
+# whatever reverse proxy terminates TLS for IDP_PUBLIC_URL. Copy, adjust the URLs, put the pepper
+# and the SMTP password in a .env next to this file (never commit it), run
 #
 #   docker compose -f docker-compose.example.yml up -d
 #
@@ -20,6 +21,15 @@ services:
       IDP_PUBLIC_URL: https://idp.example.com
       IDP_DATABASE_URL: sqlite:/var/lib/idp/idp.db
       IDP_LOG_LEVEL: info
+      # openssl rand -base64 32; back it up together with the database.
+      IDP_PASSWORD_PEPPER: ${IDP_PASSWORD_PEPPER:?set in .env}
+      IDP_SMTP_URL: ${IDP_SMTP_URL:?set in .env, e.g. smtps://idp:password@mail.example.com}
+      # Required behind a proxy: with the port bound to loopback, the proxy's connections arrive
+      # from docker's bridge gateway in this range. Without it the sign-in throttle sees every
+      # client as the proxy.
+      IDP_TRUSTED_PROXIES: 172.16.0.0/12
+      # Optional: IDP_MAIL_FROM (default noreply@idp.example.com), IDP_SESSION_IDLE_TIMEOUT (8h),
+      # IDP_SESSION_MAX_AGE (168h), IDP_PASSWORD_PEPPER_PREVIOUS (during a pepper rotation).
       TZ: ${TZ:-UTC}
     volumes:
       - idp:/var/lib/idp
