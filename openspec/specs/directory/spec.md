@@ -1,0 +1,170 @@
+# directory Specification
+
+## Purpose
+The internal directory: a tree of folders holding users and groups, group memberships (nested, optionally expiring), the audit trail of directory changes, and the bootstrap administrator.
+## Requirements
+### Requirement: Folder tree
+The directory SHALL be a tree of folders with exactly one root folder, created by the schema migration
+with a fixed, well-known id. Every user and group SHALL sit in exactly one folder. Sibling folders SHALL
+have distinct names, compared case-insensitively. A folder name SHALL NOT contain `/`. The tree SHALL be
+at most 16 folders deep, the root included. The root folder SHALL NOT be renamed, moved or deleted.
+
+#### Scenario: Sibling name clash
+- **WHEN** a folder `Staff` is created in the root while a folder `staff` already exists there
+- **THEN** the creation is refused as a conflict on the name
+
+#### Scenario: Same name in different folders
+- **WHEN** a folder `archive` is created under `staff` while `apps` already has a folder `archive`
+- **THEN** the folder is created
+
+#### Scenario: Tree too deep
+- **WHEN** a folder is created under a folder that is already 16 levels deep
+- **THEN** the creation is refused
+
+#### Scenario: Root protected
+- **WHEN** the root folder is to be deleted, moved or renamed
+- **THEN** the operation is refused
+
+### Requirement: Users
+A user SHALL have a username and an email address, each unique across the directory when compared
+case-insensitively, a display name, an optional given and family name, an enabled flag and an optional
+expiry time. A username SHALL NOT contain `@` or white space. An email SHALL be a bare address, without
+a display name. A user SHALL be active only while enabled and not past its expiry time. A sign-in name
+containing `@` SHALL identify a user by email, any other by username. Invalid attributes SHALL be refused
+with the offending field named.
+
+#### Scenario: Case-insensitive uniqueness
+- **WHEN** a user `Alice` is created while a user `alice` exists
+- **THEN** the creation is refused as a conflict on the username
+
+#### Scenario: Username with an at sign
+- **WHEN** a user is created with the username `bob@example.org`
+- **THEN** the creation is refused naming the username
+
+#### Scenario: Expired user
+- **WHEN** a user is enabled and its expiry time has passed
+- **THEN** the user is not active
+
+#### Scenario: Lookup by email
+- **WHEN** a user is looked up by `Alice@Example.org` and a user has the email `alice@example.org`
+- **THEN** that user is returned
+
+### Requirement: Groups
+A group SHALL have a name, unique across the whole directory when compared case-insensitively, and a
+description.
+
+#### Scenario: Group name used in another folder
+- **WHEN** a group `admins` is created under `staff` while a group `Admins` exists in the root
+- **THEN** the creation is refused as a conflict on the name
+
+### Requirement: Move
+Moving a folder, user or group SHALL re-parent it to another folder. Moving a folder SHALL take its whole
+subtree along, in one transaction. A folder move into the folder itself or into its own subtree, beyond
+the maximum depth, or onto a sibling with the same name SHALL be refused. A move to the folder the object
+is already in SHALL change nothing. Concurrent folder creations and moves SHALL NOT leave any folder
+recorded under a former position of an ancestor.
+
+#### Scenario: Subtree follows its folder
+- **WHEN** `engineering`, containing the folder `qa` and the user `alice`, is moved from `staff` to `apps`
+- **THEN** `engineering`, `qa` and `alice` are all below `apps` and none of them is below `staff`
+
+#### Scenario: Move into own subtree
+- **WHEN** `staff` is moved into its descendant `engineering`
+- **THEN** the move is refused and nothing changes
+
+### Requirement: Delete
+A folder SHALL be deleted only when it contains no folders, users or groups. Deleting a user or group
+SHALL remove every membership it takes part in, as member or as group. Deleted objects SHALL be removed,
+not marked.
+
+#### Scenario: Non-empty folder
+- **WHEN** a folder containing a user is to be deleted
+- **THEN** the deletion is refused and the folder remains
+
+#### Scenario: Deleted user leaves its groups
+- **WHEN** a user who is a member of two groups is deleted
+- **THEN** neither group lists the user any more
+
+### Requirement: Memberships
+A member of a group SHALL be a user or another group, at most once per group. A membership SHALL carry an
+optional expiry time and a note. Adding a member that is already in the group SHALL replace the existing
+membership's expiry time and note. A membership that would make a group a direct or transitive member of
+itself SHALL be refused, expired memberships counting as edges for this check. Concurrent additions SHALL
+NOT create such a cycle, and concurrent additions of the same member SHALL result in one membership.
+
+#### Scenario: Renewal
+- **WHEN** `alice`, whose membership in `wiki-editors` expired yesterday, is added to `wiki-editors` again without an expiry
+- **THEN** `alice` is a member of `wiki-editors` without an expiry, through one membership
+
+#### Scenario: Cycle refused
+- **WHEN** `engineering-leads` is a member of `wiki-editors` and `wiki-editors` is to be added to `engineering-leads`
+- **THEN** the addition is refused
+
+#### Scenario: Group in itself
+- **WHEN** `wiki-editors` is to be added to `wiki-editors`
+- **THEN** the addition is refused
+
+### Requirement: Transitive membership
+The groups of a user or group SHALL be expanded transitively through nested groups, and the members of a
+group SHALL be expandable transitively to users. Expansion SHALL terminate even if the stored memberships
+contain a cycle.
+
+#### Scenario: Nested group
+- **WHEN** `alice` is a member of `engineering-leads` and `engineering-leads` is a member of `wiki-editors`
+- **THEN** the groups of `alice` are `engineering-leads` and `wiki-editors`
+
+### Requirement: Membership expiry
+A membership past its expiry time SHALL count as absent in every expansion and listing from that moment.
+Expired memberships SHALL be deleted by a job that runs at start and daily; each deletion SHALL be
+audited once, and a membership renewed before the job reaches it SHALL survive.
+
+#### Scenario: Expired before purge
+- **WHEN** a membership's expiry time has passed and the purge job has not run yet
+- **THEN** the member is not in the group, directly or transitively
+
+#### Scenario: Purge
+- **WHEN** the purge job runs while one membership has expired
+- **THEN** that membership is deleted and one `membership.expire` audit event records it
+
+### Requirement: Audit trail
+Every write to the directory SHALL record an audit event with the time, the actor's id and name, the
+action, the target object and a JSON detail, in the same transaction as the write: a write that rolls
+back SHALL leave no event, and a write whose event cannot be recorded SHALL fail. Writes made by the
+system itself SHALL name the system as actor, distinguishable from any user; a write without an actor
+SHALL be refused. An event SHALL keep the actor's name after the actor is deleted. An event about a
+membership SHALL be findable from both the group and the member. The detail SHALL NOT contain secrets.
+
+#### Scenario: Update recorded
+- **WHEN** an administrator changes a user's display name from `Alice` to `Alice Smith`
+- **THEN** a `user.update` event names the administrator, the user, and the old and new display name
+
+#### Scenario: Refused write
+- **WHEN** a user creation is refused as a username conflict
+- **THEN** no audit event is recorded
+
+### Requirement: Bootstrap administrator
+When the binary starts and the directory has no users, it SHALL create the user named by
+`IDP_BOOTSTRAP_ADMIN_USERNAME` and `IDP_BOOTSTRAP_ADMIN_EMAIL` in the root folder, a group `admins` in
+the root folder unless the root folder already has one, and the user's membership in it, before serving
+and in one transaction. A group named `admins` outside the root folder SHALL make the bootstrap fail and
+the binary refuse to start. Setting only one of the two variables, or a value the user rules refuse, SHALL be a
+configuration error. When the directory has users the settings SHALL be ignored; when it has none and
+the settings are unset, the binary SHALL log a warning and start. Concurrent starts SHALL create the user
+at most once.
+
+#### Scenario: First start
+- **WHEN** the binary starts against an empty database with `IDP_BOOTSTRAP_ADMIN_USERNAME=admin` and `IDP_BOOTSTRAP_ADMIN_EMAIL=admin@example.org`
+- **THEN** the user `admin` exists as a member of the group `admins`, and a `directory.bootstrap` event names the system as actor
+
+#### Scenario: Directory already populated
+- **WHEN** the binary starts with both settings and the directory already has a user
+- **THEN** no user, group or membership is created
+
+#### Scenario: admins taken elsewhere
+- **WHEN** the binary starts with both settings, the directory has no users, and a group `admins` exists under `apps`
+- **THEN** it refuses to start and creates nothing
+
+#### Scenario: Only one setting
+- **WHEN** the binary starts with `IDP_BOOTSTRAP_ADMIN_USERNAME` set and `IDP_BOOTSTRAP_ADMIN_EMAIL` unset
+- **THEN** it refuses to start and the message names `IDP_BOOTSTRAP_ADMIN_EMAIL`
+
