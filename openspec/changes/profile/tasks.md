@@ -29,18 +29,18 @@
 
 ## 5. Frontend workspace and kit
 
-- [ ] 5.1 `frontend/package.json`, `package-lock.json`, `angular.json` (project `profile`: `baseHref` `/profile/`, `outputPath` `{base: "../backend/internal/spa/dist/profile", browser: ""}`, `outputHashing: all`, `inlineCritical: false`, Roboto Condensed in `styles`, unit-test builder with vitest), `tsconfig.json` with the `@idp/kit` path
-- [ ] 5.2 `frontend/projects/kit/src`: tokens, base, forms and tab styles, `Theme` (key `idp.theme`) and theme button, `icon.ts` and the trimmed `icons.ts`, trimmed from `../katalog` without katalog branding
-- [ ] 5.3 `frontend/scripts/check.sh`: `npm ci` when the lockfile is newer, `ng build profile`, `ng test profile --watch=false`
+- [x] 5.1 `frontend/package.json`, `package-lock.json`, `angular.json` (project `profile`: `baseHref` `/profile/`, `outputPath` `{base: "../backend/internal/spa/dist/profile", browser: ""}`, `outputHashing: all`, `inlineCritical: false`, Roboto Condensed in `styles`, unit-test builder with vitest), `tsconfig.json` with the `@idp/kit` path
+- [x] 5.2 `frontend/projects/kit/src`: tokens, base, forms and tab styles, `Theme` (key `idp.theme`) and theme button, `icon.ts` and the trimmed `icons.ts`, trimmed from `../katalog` without katalog branding
+- [x] 5.3 `frontend/scripts/check.sh`: `npm ci` when the lockfile is newer, `ng build profile`, `ng test profile --watch=false`
 
 ## 6. Profile app
 
-- [ ] 6.1 App shell: top bar (avatar or initials, display name, theme button, sign-out link to `/logout`), tab navigation, routes `apps` (default), `profile`, `security`, unknown → `apps`; `provideHttpClient` with an interceptor sending any 401 to `/login?return=<current path>`
-- [ ] 6.2 `MeApi` service over the `/api/me` endpoints and the error shape of design.md Decision 4
-- [ ] 6.3 My apps section: empty state ("No applications yet")
-- [ ] 6.4 Profile section: avatar (pick, 256×256 centre crop on a canvas, upload as `toBlob(…, 'image/jpeg', 0.9)`, remove), name form, username and email read-only unless listed in `editable`; the PATCH carries only fields listed in `editable` that the user changed; field errors shown from `field`
-- [ ] 6.5 Security section: "Change password" button opening the form (current, new, repeat; repeat checked in the app; wrong-password, rule and throttle messages), session list with `user-agent.ts` summaries, current marked, "End" per session (current → `/login`)
-- [ ] 6.6 Basic tests: `user-agent.ts` (Firefox on Linux, Chrome on Windows, Edge, Safari on iPhone, unknown → raw) and the 401 interceptor redirect
+- [x] 6.1 App shell: top bar (avatar or initials, display name, theme button, sign-out link to `/logout`), tab navigation, routes `apps` (default), `profile`, `security`, unknown → `apps`; `provideHttpClient` with an interceptor sending any 401 to `/login?return=<current path>`
+- [x] 6.2 `MeApi` service over the `/api/me` endpoints and the error shape of design.md Decision 4
+- [x] 6.3 My apps section: empty state ("No applications yet")
+- [x] 6.4 Profile section: avatar (pick, 256×256 centre crop on a canvas, upload as `toBlob(…, 'image/jpeg', 0.9)`, remove), name form, username and email read-only unless listed in `editable`; the PATCH carries only fields listed in `editable` that the user changed; field errors shown from `field`
+- [x] 6.5 Security section: "Change password" button opening the form (current, new, repeat; repeat checked in the app; wrong-password, rule and throttle messages), session list with `user-agent.ts` summaries, current marked, "End" per session (current → `/login`)
+- [x] 6.6 Basic tests: `user-agent.ts` (Firefox on Linux, Chrome on Windows, Edge, Safari on iPhone, unknown → raw) and the 401 interceptor redirect
 
 ## 7. Build, dev stack, CI, docs
 

@@ -228,7 +228,7 @@ and cannot cut off or add query parameters. `/login` applies `safeReturn` to wha
 truncate the target. *Rejected:* plain `url.QueryEscape`: correct, but `%2Fprofile%2Fsecurity` makes every
 log line and test harder to read for no gain.
 
-"Has a content hash" is decided by the name pattern Angular produces (`-[A-Z0-9]{8}\.(js|css)$` and the font
+"Has a content hash" is decided by the name pattern Angular produces (`-[A-Za-z0-9_-]{8}\.(js|css)$`, which also covers lazy chunks such as `chunk-BWe1W-nE.js`, and the font
 files under `media/`); a misjudged file only gets `no-cache` instead of a year, which is harmless.
 
 **Why the gate on the entry page.** Without it a signed-out visitor would load the app, which would call

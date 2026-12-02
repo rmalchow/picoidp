@@ -33,8 +33,9 @@ const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inl
 	"img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; object-src 'none'; " +
 	"base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 
-// hashed matches the names Angular gives files with a content hash (outputHashing: all).
-var hashed = regexp.MustCompile(`-[A-Z0-9]{8}\.(js|css)$`)
+// hashed matches the names Angular gives files with a content hash (outputHashing: all):
+// main-FMNEB2EM.js, and lazy chunks in base64url such as chunk-BWe1W-nE.js.
+var hashed = regexp.MustCompile(`-[A-Za-z0-9_-]{8}\.(js|css)$`)
 
 // Handler serves app (nil: not built, 503) for a pattern ending in {path...}. Regular files other
 // than index.html are served as they are; a missing name with an extension is 404; everything else

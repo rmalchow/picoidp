@@ -19,6 +19,7 @@ func TestHandler(t *testing.T) {
 	app := fstest.MapFS{
 		"index.html":                {Data: []byte("<app-root></app-root>")},
 		"main-7Q2ZK4LD.js":          {Data: []byte("console.log(1)")},
+		"chunk-BWe1W-nE.js":         {Data: []byte("console.log(2)")},
 		"favicon.svg":               {Data: []byte("<svg/>")},
 		"media/font-ABCDEFGH.woff2": {Data: []byte("font")},
 	}
@@ -36,6 +37,7 @@ func TestHandler(t *testing.T) {
 		status        int
 	}{
 		{"/profile/main-7Q2ZK4LD.js", "public, max-age=31536000, immutable", 200},
+		{"/profile/chunk-BWe1W-nE.js", "public, max-age=31536000, immutable", 200},
 		{"/profile/favicon.svg", "no-cache", 200},
 		{"/profile/chunk-AAAAAAAA.js", "", 404},
 		{"/profile/security", "", 303},

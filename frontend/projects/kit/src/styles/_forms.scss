@@ -1,0 +1,63 @@
+// Native form controls and form layout, trimmed from katalog's kit. Element rules sit in :where() so
+// they have zero specificity: a component's own styles win without fighting them.
+
+:where(label) { display: block; font-size: var(--font-size-s); font-weight: 500; color: var(--color-text-muted); margin-bottom: var(--space-1); }
+
+:where(input:not([type='checkbox'], [type='radio'], [type='file'])) {
+  display: block;
+  width: 100%;
+  height: var(--control-height);
+  margin: 0;
+  padding: 0 var(--space-3);
+  font: inherit;
+  font-size: var(--font-size-m);
+  line-height: calc(var(--control-height) - 2px);
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-m);
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+:where(label > input) { margin-top: var(--space-1); }
+:where(input):focus {
+  outline: none;
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 30%, transparent);
+}
+:where(input):read-only, :where(input):disabled { background-color: var(--color-surface-sunken); color: var(--color-text-muted); }
+:where([aria-invalid='true']) { border-color: var(--color-danger); }
+
+:where(button) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: var(--control-height);
+  padding: 0 var(--space-3);
+  font: inherit;
+  font-size: var(--font-size-m);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-m);
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+:where(button:hover) { background: var(--color-surface-hover); }
+:where(button:focus-visible) {
+  outline: none;
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 30%, transparent);
+}
+:where(button:disabled) { opacity: 0.55; cursor: not-allowed; }
+:where(button.primary) { color: var(--color-text-inverse); background: var(--color-primary); border-color: var(--color-primary); }
+:where(button.primary:hover) { background: var(--color-primary-hover); }
+:where(button.danger) { color: var(--color-danger); }
+:where(button.danger:hover) { background: var(--color-danger-subtle); }
+
+.kit-form { display: flex; flex-direction: column; gap: var(--space-4); max-width: 28rem; }
+.kit-field-error { margin-top: var(--space-1); font-size: var(--font-size-s); color: var(--color-danger); }
+.kit-form-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
