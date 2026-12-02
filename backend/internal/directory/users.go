@@ -131,6 +131,7 @@ func (s *Service) UpdateUser(ctx context.Context, actor Actor, id uuid.UUID, p U
 		if err := take(tx, &u, id); err != nil {
 			return err
 		}
+		wasActive := u.Active(s.now())
 		changes := map[string][2]any{}
 		setStr := func(name string, dst *string, v *string) {
 			if v != nil && *v != *dst {
@@ -171,6 +172,11 @@ func (s *Service) UpdateUser(ctx context.Context, actor Actor, id uuid.UUID, p U
 			"enabled": u.Enabled, "expires_at": u.ExpiresAt, "updated_at": u.UpdatedAt,
 		}).Error; err != nil {
 			return err
+		}
+		if s.EndSessions != nil && (!wasActive || !u.Active(s.now())) {
+			if err := s.EndSessions(tx, u.ID); err != nil {
+				return err
+			}
 		}
 		return s.record(tx, actor, "user.update", u.ID, KindUser, nil, map[string]any{
 			"username": u.Username, "changes": changes,

@@ -1,0 +1,295 @@
+package auth
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"errors"
+	"log/slog"
+	"net/netip"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+
+	"gitlab.rand0m.me/share/idp/backend/internal/db"
+	"gitlab.rand0m.me/share/idp/backend/internal/directory"
+	"gitlab.rand0m.me/share/idp/backend/internal/mail"
+)
+
+// Mailer is what auth needs of mail.Mailer; tests record instead of sending.
+type Mailer interface {
+	Go(job func(ctx context.Context))
+	Send(ctx context.Context, msg mail.Message) error
+}
+
+// Config holds the settings auth uses.
+type Config struct {
+	PublicURL   string        // IDP_PUBLIC_URL: links in emails are built from it
+	IdleTimeout time.Duration // IDP_SESSION_IDLE_TIMEOUT
+	MaxAge      time.Duration // IDP_SESSION_MAX_AGE
+}
+
+// Client is what a request tells about the browser.
+type Client struct {
+	Addr      netip.Addr
+	UserAgent string
+}
+
+// Current is a valid session together with its user.
+type Current struct {
+	Session Session
+	User    directory.User
+}
+
+// Service is sign-in, sessions and password resets.
+type Service struct {
+	db       *gorm.DB
+	dir      *directory.Service
+	hasher   *Hasher
+	throttle *Throttle
+	mailer   Mailer
+	cfg      Config
+	log      *slog.Logger
+	now      func() time.Time
+}
+
+// New returns the service and sets dir's EndSessions hook, so that disabling a user ends
+// their sessions.
+func New(gdb *gorm.DB, dir *directory.Service, hasher *Hasher, mailer Mailer, cfg Config, log *slog.Logger) *Service {
+	s := &Service{db: gdb, dir: dir, hasher: hasher, throttle: NewThrottle(), mailer: mailer, cfg: cfg, log: log, now: time.Now}
+	dir.EndSessions = func(tx *gorm.DB, userID uuid.UUID) error {
+		return tx.Where("user_id = ?", userID).Delete(&Session{}).Error
+	}
+	return s
+}
+
+func utc(t time.Time) time.Time { return t.UTC().Truncate(time.Microsecond) }
+
+// ts is the current time in the storage convention.
+func (s *Service) ts() time.Time { return utc(s.now()) }
+
+// url is an absolute URL on the idp, built from IDP_PUBLIC_URL.
+func (s *Service) url(pathAndQuery string) string { return s.cfg.PublicURL + pathAndQuery }
+
+// newToken returns 256 random bits in base64url and the hex SHA-256 under which it is stored.
+func newToken() (token, hash string) {
+	b := make([]byte, 32)
+	_, _ = rand.Read(b)
+	token = base64.RawURLEncoding.EncodeToString(b)
+	return token, tokenHash(token)
+}
+
+func tokenHash(token string) string {
+	h := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(h[:])
+}
+
+func actorOf(u directory.User) directory.Actor { return directory.Actor{ID: u.ID, Name: u.Username} }
+
+// storedHash reads the user's password hash, "" when none is set.
+func storedHash(tx *gorm.DB, userID uuid.UUID) (string, error) {
+	var c credential
+	if err := tx.Where("id = ?", userID).Take(&c).Error; err != nil {
+		return "", err
+	}
+	if c.PasswordHash == nil {
+		return "", nil
+	}
+	return *c.PasswordHash, nil
+}
+
+// Login checks a username or email and password and, on success, creates a new session,
+// ending the one the request carried (prevCookie, "" if none). It returns the new cookie
+// value. Every failure is ErrBadCredentials and costs one Argon2id run; a throttled attempt is
+// a *ThrottledError and costs none.
+func (s *Service) Login(ctx context.Context, login, password string, client Client, prevCookie string) (string, error) {
+	acct, addr := "login:"+db.Key(login), AddrKey(client.Addr)
+	if wait := s.throttle.Attempt(acct, addr, s.now()); wait > 0 {
+		return "", &ThrottledError{wait}
+	}
+	var hash string
+	u, err := s.dir.UserByLogin(ctx, login)
+	switch {
+	case errors.Is(err, directory.ErrNotFound):
+	case err != nil:
+		return "", err
+	default:
+		if hash, err = storedHash(s.db.WithContext(ctx), u.ID); err != nil {
+			return "", err
+		}
+	}
+	ok, rehash, err := s.hasher.Verify(ctx, password, hash)
+	if errors.Is(err, ErrUnknownPepper) {
+		s.log.ErrorContext(ctx, ErrUnknownPepper.Error(), "user_id", u.ID)
+	} else if err != nil {
+		return "", err
+	}
+	if !ok || !u.Active(s.now()) {
+		return "", ErrBadCredentials
+	}
+	s.throttle.Succeeded(acct, addr)
+	if rehash {
+		hash = s.rehash(ctx, u, password, hash)
+	}
+	return s.completeLogin(ctx, u, hash, "pwd", client, prevCookie)
+}
+
+// rehash replaces old with a hash under the current pepper and parameters, unless the stored
+// hash changed in the meantime. It returns the hash now stored as far as it knows.
+func (s *Service) rehash(ctx context.Context, u directory.User, password, old string) string {
+	h, err := s.hasher.Hash(ctx, password)
+	if err != nil {
+		return old
+	}
+	written := false
+	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		res := tx.Model(&credential{}).Where("id = ? AND password_hash = ?", u.ID, old).Update("password_hash", h)
+		if res.Error != nil || res.RowsAffected != 1 {
+			return res.Error
+		}
+		written = true
+		return s.dir.Record(tx, actorOf(u), "user.password.set", u.ID, directory.KindUser, map[string]any{"via": "rehash"})
+	})
+	if err != nil {
+		s.log.ErrorContext(ctx, "password rehash failed", "user_id", u.ID, "error", err)
+		return old
+	}
+	if written {
+		return h
+	}
+	return old
+}
+
+// completeLogin creates the session of a user who has just authenticated with amr, provided
+// their password hash is still verifiedHash. It deletes the session of prevCookie.
+func (s *Service) completeLogin(ctx context.Context, u directory.User, verifiedHash, amr string, client Client, prevCookie string) (string, error) {
+	token, th := newToken()
+	now := s.ts()
+	ua := []rune(strings.ToValidUTF8(client.UserAgent, ""))
+	if len(ua) > 255 {
+		ua = ua[:255]
+	}
+	ip := ""
+	if client.Addr.IsValid() {
+		ip = client.Addr.Unmap().WithZone("").String()
+	}
+	sess := Session{
+		ID: uuid.Must(uuid.NewV7()), TokenHash: th, UserID: u.ID, AuthTime: now, AMR: amr,
+		LastSeenAt: now, ExpiresAt: now.Add(s.cfg.MaxAge), IP: ip, UserAgent: string(ua),
+	}
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if h, err := storedHash(tx, u.ID); err != nil {
+			return err
+		} else if h != verifiedHash {
+			return ErrBadCredentials
+		}
+		if prevCookie != "" {
+			if err := tx.Where("token_hash = ?", tokenHash(prevCookie)).Delete(&Session{}).Error; err != nil {
+				return err
+			}
+		}
+		return tx.Create(&sess).Error
+	})
+	if err != nil {
+		return "", err
+	}
+	return token, nil
+}
+
+// Session returns the valid session of cookie with its user, nil when there is none. A
+// session found ended (idle, too old, user inactive) is deleted.
+func (s *Service) Session(ctx context.Context, cookie string) (*Current, error) {
+	if cookie == "" || !utf8.ValidString(cookie) || len(cookie) > 100 {
+		return nil, nil
+	}
+	gdb := s.db.WithContext(ctx)
+	var sess Session
+	err := gdb.Where("token_hash = ?", tokenHash(cookie)).Take(&sess).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	} else if err != nil {
+		return nil, err
+	}
+	now := s.ts()
+	u, err := s.dir.User(ctx, sess.UserID)
+	if err != nil && !errors.Is(err, directory.ErrNotFound) {
+		return nil, err
+	}
+	if err != nil || !now.Before(sess.ExpiresAt) || !now.Before(sess.LastSeenAt.Add(s.cfg.IdleTimeout)) || !u.Active(now) {
+		return nil, gdb.Where("id = ?", sess.ID).Delete(&Session{}).Error
+	}
+	if now.Sub(sess.LastSeenAt) >= time.Minute {
+		sess.LastSeenAt = now
+		if err := gdb.Model(&Session{}).Where("id = ?", sess.ID).Update("last_seen_at", now).Error; err != nil {
+			return nil, err
+		}
+	}
+	return &Current{Session: sess, User: u}, nil
+}
+
+// Logout ends a session.
+func (s *Service) Logout(ctx context.Context, sessionID uuid.UUID) error {
+	return s.db.WithContext(ctx).Where("id = ?", sessionID).Delete(&Session{}).Error
+}
+
+// Sessions lists the user's sessions, newest first.
+func (s *Service) Sessions(ctx context.Context, userID uuid.UUID) ([]Session, error) {
+	var out []Session
+	err := s.db.WithContext(ctx).Where("user_id = ?", userID).Order("auth_time DESC").Find(&out).Error
+	return out, err
+}
+
+// EndSession ends one of the user's sessions; another user's session id ends nothing.
+func (s *Service) EndSession(ctx context.Context, userID, sessionID uuid.UUID) error {
+	return s.db.WithContext(ctx).Where("id = ? AND user_id = ?", sessionID, userID).Delete(&Session{}).Error
+}
+
+// ChangePassword sets a new password for the signed-in user after checking the current one
+// (through the throttle). It ends the user's other sessions and their pending reset link.
+func (s *Service) ChangePassword(ctx context.Context, cur *Current, current, newPassword string, client Client) error {
+	if err := CheckNew(newPassword); err != nil {
+		return err
+	}
+	acct, addr := "user:"+cur.User.ID.String(), AddrKey(client.Addr)
+	if wait := s.throttle.Attempt(acct, addr, s.now()); wait > 0 {
+		return &ThrottledError{wait}
+	}
+	old, err := storedHash(s.db.WithContext(ctx), cur.User.ID)
+	if err != nil {
+		return err
+	}
+	ok, _, err := s.hasher.Verify(ctx, current, old)
+	if err != nil && !errors.Is(err, ErrUnknownPepper) {
+		return err
+	}
+	if !ok {
+		return ErrBadCredentials
+	}
+	s.throttle.Succeeded(acct, addr)
+	h, err := s.hasher.Hash(ctx, newPassword)
+	if err != nil {
+		return err
+	}
+	u := cur.User
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		res := tx.Model(&credential{}).Where("id = ? AND password_hash = ?", u.ID, old).Update("password_hash", h)
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected != 1 {
+			return ErrBadCredentials
+		}
+		if err := tx.Where("user_id = ? AND id <> ?", u.ID, cur.Session.ID).Delete(&Session{}).Error; err != nil {
+			return err
+		}
+		if err := tx.Where("user_id = ?", u.ID).Delete(&passwordReset{}).Error; err != nil {
+			return err
+		}
+		return s.dir.Record(tx, actorOf(u), "user.password.set", u.ID, directory.KindUser, map[string]any{"via": "change"})
+	})
+}

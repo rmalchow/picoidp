@@ -17,6 +17,10 @@ type Service struct {
 	db  *gorm.DB
 	log *slog.Logger
 	now func() time.Time
+
+	// EndSessions, when set (by auth.New), deletes the user's sessions inside UpdateUser's
+	// transaction whenever the user is inactive before or after the update.
+	EndSessions func(tx *gorm.DB, userID uuid.UUID) error
 }
 
 // New returns the directory service on db. log receives the bootstrap and purge messages.
@@ -91,6 +95,15 @@ func (s *Service) record(tx *gorm.DB, actor Actor, action string, target uuid.UU
 		ev.ActorID = &id
 	}
 	return tx.Create(&ev).Error
+}
+
+// Record writes an audit event inside tx, for directory writes made outside this package
+// (the password hash, written by auth).
+func (s *Service) Record(tx *gorm.DB, actor Actor, action string, target uuid.UUID, kind string, detail map[string]any) error {
+	if !actor.valid() {
+		return ErrNoActor
+	}
+	return s.record(tx, actor, action, target, kind, nil, detail)
 }
 
 // take reads one row by id into dst, ErrNotFound if there is none.
