@@ -1,7 +1,7 @@
 # authentication Specification
 
 ## Purpose
-How users prove their identity to the idp: password storage and verification, server-rendered login and account pages, sessions, throttling, password resets and the mail that carries them.
+How users prove their identity to the idp: password storage and verification, server-rendered sign-in, sign-out and password-reset pages, sessions, throttling, password resets and the mail that carries them.
 ## Requirements
 ### Requirement: Password storage
 A user SHALL have at most one password, stored only as an Argon2id hash (m=19456 KiB, t=2, p=1) of
@@ -46,7 +46,7 @@ return target.
 
 #### Scenario: Sign-in by email
 - **WHEN** alice posts `Alice@Example.org` and her password to `/login`
-- **THEN** a new session cookie is set and the response redirects to `/account`
+- **THEN** a new session cookie is set and the response redirects to `/profile/`
 
 #### Scenario: Disabled user
 - **WHEN** a disabled user posts the correct password
@@ -86,27 +86,31 @@ the others SHALL be deleted by a periodic purge.
 The page a sign-in returns to SHALL be taken from the `return` parameter only when it is a path on the
 idp's own origin: starting with a single `/`, without scheme or host, and containing no backslash, no dot
 segment and no control character, whether raw or percent-decoded. Any other value SHALL be replaced by
-`/account`. The redirect SHALL carry the accepted value unchanged.
+`/profile/`. The redirect SHALL carry the accepted value unchanged.
 
 #### Scenario: Foreign target
 - **WHEN** `/login?return=//evil.example/` is signed in through
-- **THEN** the response redirects to `/account`
+- **THEN** the response redirects to `/profile/`
 
 #### Scenario: Backslash behind a dot segment
 - **WHEN** `/login?return=/./%5Cevil.example` is signed in through
-- **THEN** the response redirects to `/account`
+- **THEN** the response redirects to `/profile/`
 
 #### Scenario: Own path with a query
 - **WHEN** `/login?return=/oauth2/authorize?client_id=wiki` is signed in through
 - **THEN** the response redirects to `/oauth2/authorize?client_id=wiki`
 
 ### Requirement: Root page
-`GET /` SHALL redirect to `/account` when the request carries a valid session and to `/login`
+`GET /` SHALL redirect to `/profile/` when the request carries a valid session and to `/login`
 otherwise.
 
 #### Scenario: Not signed in
 - **WHEN** `GET /` arrives without a session cookie
 - **THEN** the response redirects to `/login`
+
+#### Scenario: Signed in
+- **WHEN** `GET /` arrives with a valid session cookie
+- **THEN** the response redirects to `/profile/`
 
 ### Requirement: Sign-out
 `GET /logout` SHALL show a confirmation form; `POST /logout` SHALL end the request's session, clear the
@@ -116,33 +120,14 @@ cookie and redirect to `/login`.
 - **WHEN** a signed-in user posts the sign-out form
 - **THEN** the session no longer exists and the cookie is cleared
 
-### Requirement: Account page
-`/account` SHALL require a session and redirect to `/login?return=/account` without one. It SHALL let the
-user change their password, which SHALL require the current password and SHALL end every other session
-of the user and invalidate any pending reset link. It SHALL list the user's sessions with authentication time, last use, client address and
-user agent, marking the current one, and SHALL let the user end any of them; ending another user's
-session SHALL NOT be possible.
-
-#### Scenario: Wrong current password
-- **WHEN** alice submits a password change with a wrong current password
-- **THEN** the change is refused and her password and sessions are unchanged
-
-#### Scenario: Password changed
-- **WHEN** alice changes her password while she has two other sessions
-- **THEN** the other two sessions end and the current one stays
-
-#### Scenario: Foreign session id
-- **WHEN** alice posts the id of bob's session to the end-session form
-- **THEN** bob's session is unchanged
-
 ### Requirement: Password reset
 `/password/forgot` SHALL take a username or email and SHALL answer identically whether or not it names an
 active user, in content and in timing. For an active user it SHALL email a link to `/password/reset`
 carrying a 256-bit token stored only as its SHA-256 hash, valid for 30 minutes, usable once and only while
-the user is active. A user SHALL have at most one valid token: a new one replaces the old. At most one
-reset email per user SHALL be sent per minute, whoever requests it. Setting a password through the link
-SHALL end every session of the user. The same email SHALL be sendable on behalf of an administrator, who
-never sees the token or the password.
+the user is active. A user SHALL have at most one valid token: a new one replaces the old. A change of the
+user's email address SHALL invalidate the pending token. At most one reset email per user SHALL be sent
+per minute, whoever requests it. Setting a password through the link SHALL end every session of the user.
+The same email SHALL be sendable on behalf of an administrator, who never sees the token or the password.
 
 #### Scenario: Unknown address
 - **WHEN** `nobody@example.org` is submitted to `/password/forgot`
@@ -159,6 +144,10 @@ never sees the token or the password.
 #### Scenario: Replaced token
 - **WHEN** alice requests two resets two minutes apart
 - **THEN** only the link in the second email works
+
+#### Scenario: Email changed
+- **WHEN** alice's email is changed after she requested a reset and the link is then submitted
+- **THEN** it is refused as an invalid or expired link
 
 ### Requirement: Password writes audited
 Every write of a password hash (change, reset, rehash) SHALL record an audit event in the same
@@ -179,13 +168,13 @@ SHALL NOT stop the binary.
 - **THEN** an email to the bootstrap address carries a `/password/reset` link and the log does not contain its token
 
 ### Requirement: Sign-in throttle
-Sign-in attempts and current-password checks on the account page SHALL be counted in memory per account
-name as entered and per client address; password-reset requests SHALL be counted per client address. An
-attempt SHALL be counted when it is admitted, so that concurrent attempts cannot pass together. After
-five counted failures of a key, the next attempt on it SHALL be refused without checking the password,
-with status 429, until a delay has passed since the last counted attempt: one second after the fifth,
-doubling with each further one, up to one minute for an account and fifteen minutes for an address. A
-success SHALL clear the account's count and SHALL NOT add to the address's. A count SHALL be forgotten
+Sign-in attempts SHALL be counted in memory per account name as entered and per client address, and the
+current-password checks of a password change per user and per client address; password-reset requests SHALL be counted per client
+address. An attempt SHALL be counted when it is admitted, so that concurrent attempts cannot pass together.
+After five counted failures of a key, the next attempt on it SHALL be refused without checking the
+password, with status 429, until a delay has passed since the last counted attempt: one second after the
+fifth, doubling with each further one, up to one minute for an account and fifteen minutes for an address.
+A success SHALL clear the account's count and SHALL NOT add to the address's. A count SHALL be forgotten
 fifteen minutes after its delay has run out. Accounts SHALL NOT be locked.
 
 #### Scenario: Sixth attempt too soon
@@ -228,18 +217,18 @@ process.
 
 ### Requirement: Cross-site request forgery
 Every request with a method other than GET, HEAD or OPTIONS to the pages SHALL be refused with 403 when
-the browser marks it as cross-origin (`Sec-Fetch-Site`, or `Origin` not matching the host). The forms
-that act on the session (sign-out and the account page) SHALL also carry a token bound to that session,
-and SHALL be refused with 403 without a matching one. The sign-in and password-reset forms SHALL be
-protected by the cross-origin check only, whether or not the request carries a session.
+the browser marks it as cross-origin (`Sec-Fetch-Site`, or `Origin` not matching the host). The form that
+acts on the session (sign-out) SHALL also carry a token bound to that session, and SHALL be refused with
+403 without a matching one. The sign-in and password-reset forms SHALL be protected by the cross-origin
+check only, whether or not the request carries a session.
 
 #### Scenario: Cross-site post
 - **WHEN** `POST /login` arrives with `Sec-Fetch-Site: cross-site`
 - **THEN** it is refused with 403
 
 #### Scenario: Missing form token
-- **WHEN** a signed-in user's `POST /account/password` carries no CSRF token
-- **THEN** it is refused with 403 and nothing changes
+- **WHEN** a signed-in user's `POST /logout` carries no CSRF token
+- **THEN** it is refused with 403 and the session still exists
 
 ### Requirement: Email delivery
 Email SHALL be sent over SMTP to the server named by the required `IDP_SMTP_URL`: `smtps://` for implicit

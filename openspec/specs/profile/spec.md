@@ -1,0 +1,168 @@
+# profile Specification
+
+## Purpose
+"My profile" for a signed-in user: the Angular profile app at /profile and the self-service /api/me API behind it, covering the user's own profile, avatar, password and sessions.
+## Requirements
+### Requirement: Profile app
+The profile app SHALL be served under `/profile/`. A request for a regular file of the app's build other
+than its entry page SHALL be answered with that file without a session. A path whose last segment has a
+file extension and that names no such file SHALL be answered with 404. Any other path under `/profile/`,
+including the entry page's own file name and directories of the build, SHALL be answered with the app's
+entry page when the request carries a valid session, and SHALL redirect to `/login` with that path as the
+return target otherwise; directory listings SHALL NOT be served. The app SHALL offer exactly three sections, each under its own path: My
+apps (`/profile/apps`, the default), Profile (`/profile/profile`) and Security (`/profile/security`). It
+SHALL contain no administration functions. When the self-service API answers 401, the app SHALL send the
+browser to `/login` with the current path as the return target. `GET /account` SHALL redirect to
+`/profile/`.
+
+#### Scenario: Deep link while signed out
+- **WHEN** `GET /profile/security` arrives without a session cookie
+- **THEN** the response redirects to `/login?return=/profile/security`
+
+#### Scenario: Entry page by file name
+- **WHEN** `GET /profile/index.html` arrives without a session cookie
+- **THEN** the response redirects to `/login`
+
+#### Scenario: Stale asset
+- **WHEN** `GET /profile/chunk-AAAAAAAA.js` names no file of the build
+- **THEN** the response is 404
+
+#### Scenario: Deep link while signed in
+- **WHEN** `GET /profile/security` arrives with a valid session cookie
+- **THEN** the response is the app's entry page
+
+#### Scenario: Old account bookmark
+- **WHEN** `GET /account` arrives
+- **THEN** the response redirects to `/profile/`
+
+#### Scenario: No applications yet
+- **WHEN** a signed-in user opens `/profile/apps`
+- **THEN** the section shows that no applications are available
+
+### Requirement: Profile app responses
+Every response of the profile app SHALL carry `X-Content-Type-Options: nosniff`, `Referrer-Policy:
+no-referrer` and a Content-Security-Policy that allows scripts, fonts and connections only from the idp
+itself, images from the idp itself and from `data:` and `blob:` URLs, and no plugins; the app SHALL NOT be
+framed (`frame-ancestors 'none'`).
+The entry page SHALL be sent with `Cache-Control: no-store`; files whose name carries a content hash SHALL
+be cacheable for a year as immutable.
+
+#### Scenario: Entry page
+- **WHEN** a signed-in user loads `/profile/apps`
+- **THEN** the response carries `Cache-Control: no-store` and a Content-Security-Policy containing `frame-ancestors 'none'`
+
+### Requirement: Self-service API
+Every endpoint under `/api/me/` SHALL act only on the user of the request's session, identified by the
+session cookie alone, and SHALL answer 401 without a valid session. Responses SHALL be JSON with
+`Cache-Control: no-store`; errors of the defined endpoints SHALL carry a machine-readable code and, for a refused value, the field
+name. A request with a method other than GET, HEAD or OPTIONS SHALL be refused with 403 when the browser
+marks it as cross-origin. A request body SHALL be accepted only with the content type the endpoint
+declares, and refused with 415 otherwise; a JSON body with an unknown field SHALL be refused.
+
+#### Scenario: No session
+- **WHEN** `GET /api/me` arrives without a session cookie
+- **THEN** the response is 401 with a JSON error
+
+#### Scenario: Cross-site write
+- **WHEN** `PATCH /api/me` arrives with a valid session cookie and `Sec-Fetch-Site: cross-site`
+- **THEN** it is refused with 403 and nothing changes
+
+#### Scenario: Form post
+- **WHEN** `POST /api/me/password` arrives with `Content-Type: application/x-www-form-urlencoded`
+- **THEN** it is refused with 415 and the password is unchanged
+
+### Requirement: Own profile
+`GET /api/me` SHALL return the caller's id, username, email, display name, given name, family name, the
+URL of their avatar or none, and the list of fields the caller may change. `PATCH /api/me` SHALL apply the
+fields it carries under the self-service rule of access-control: an update containing any field the caller
+may not change SHALL be refused with 403 as a whole. Values SHALL be validated by the directory's rules, a
+refused value named by field, a uniqueness conflict answered with 409. A successful update SHALL be
+recorded with the caller as actor and SHALL return the updated profile.
+
+#### Scenario: Own names
+- **WHEN** `alice`, holding no entry, patches her display name to `Alice Smith`
+- **THEN** the response is her profile with display name `Alice Smith`, and a `user.update` event names `alice` as actor
+
+#### Scenario: Email without write
+- **WHEN** `alice`, holding no entry, patches her display name and email in one request
+- **THEN** the request is refused with 403 and neither field changes
+
+#### Scenario: Email with write
+- **WHEN** `alice` holds `write` on herself and patches her email
+- **THEN** the email changes, and `GET /api/me` lists `email` among her changeable fields
+
+### Requirement: Own avatar
+`PUT /api/me/avatar` SHALL take an image as the request body, declared by its content type, and store it as
+the caller's avatar under the directory's avatar rules; a body over the size limit SHALL be refused with
+413, an image the rules refuse with 422. `DELETE /api/me/avatar` SHALL remove the caller's avatar. Neither
+SHALL need an ACL entry.
+
+#### Scenario: Upload
+- **WHEN** `alice` puts a 256×256 PNG to `/api/me/avatar`
+- **THEN** `GET /api/me` returns an avatar URL and that URL serves a PNG
+
+#### Scenario: Declared type ignored
+- **WHEN** `alice` puts a JPEG declared as `image/png`
+- **THEN** her avatar URL serves it as `image/jpeg`
+
+#### Scenario: Not an image
+- **WHEN** `alice` puts an HTML document declared as `image/png`
+- **THEN** it is refused with 422 and her avatar is unchanged
+
+### Requirement: Avatar URL
+`GET /avatars/{user-id}` SHALL serve the user's avatar without authentication, with its stored content
+type, an entity tag, `Cache-Control: no-cache`, `X-Content-Type-Options: nosniff`, a Content-Security-Policy
+that allows nothing and sandboxes the response, and a cross-origin resource policy allowing other sites to
+embed it. A user without avatar, a user who is not active and an unknown id SHALL all be answered with
+404. The path of a user's
+avatar SHALL NOT change when the image changes, and a query string SHALL NOT change the response.
+
+#### Scenario: Revalidation
+- **WHEN** the avatar is requested again with `If-None-Match` carrying its current entity tag
+- **THEN** the response is 304 without a body
+
+#### Scenario: No avatar
+- **WHEN** `GET /avatars/{id}` names a user without avatar
+- **THEN** the response is 404, as for an id that names no user
+
+#### Scenario: Disabled user
+- **WHEN** `GET /avatars/{id}` names a disabled user who has an avatar
+- **THEN** the response is 404
+
+### Requirement: Password change
+`POST /api/me/password` SHALL change the caller's password. It SHALL require the current password, which
+SHALL be checked through the sign-in throttle; a wrong current password SHALL be refused with a distinct
+error code and change nothing. A new password SHALL obey the password rules. A change SHALL end every other
+session of the caller and invalidate any pending reset link, and keep the current session.
+
+#### Scenario: Wrong current password
+- **WHEN** alice posts a password change with a wrong current password
+- **THEN** the change is refused and her password and sessions are unchanged
+
+#### Scenario: Password changed
+- **WHEN** alice changes her password while she has two other sessions
+- **THEN** the other two sessions end and the current one stays
+
+#### Scenario: Throttled
+- **WHEN** alice posts a sixth password change within one second of her fifth wrong current password
+- **THEN** it is refused with 429 and a `Retry-After` header
+
+### Requirement: Own sessions
+`GET /api/me/sessions` SHALL list the caller's sessions with id, authentication time, last use, client
+address and user agent, marking the current one. `DELETE /api/me/sessions/{id}` SHALL end that session when
+it is the caller's, and SHALL leave another user's session unchanged. Ending the current session SHALL
+clear the session cookie. The app SHALL show each session's browser and operating system in words rather
+than the raw user agent.
+
+#### Scenario: Foreign session id
+- **WHEN** alice deletes `/api/me/sessions/{id}` with the id of bob's session
+- **THEN** bob's session is unchanged
+
+#### Scenario: Ending the current session
+- **WHEN** alice deletes her current session
+- **THEN** the session no longer exists and the response clears the session cookie
+
+#### Scenario: Readable browser
+- **WHEN** a session's user agent is `Mozilla/5.0 (X11; Linux x86_64; rv:161.0) Gecko/20100101 Firefox/161.0`
+- **THEN** the Security section shows it as `Firefox 161 on Linux`
+
