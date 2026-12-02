@@ -1,0 +1,167 @@
+package web
+
+import (
+	"bytes"
+	"context"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"gorm.io/gorm"
+
+	"gitlab.rand0m.me/share/idp/backend/internal/auth"
+	"gitlab.rand0m.me/share/idp/backend/internal/db/dbtest"
+	"gitlab.rand0m.me/share/idp/backend/internal/directory"
+	"gitlab.rand0m.me/share/idp/backend/internal/mail"
+)
+
+type recorder struct {
+	mu   sync.Mutex
+	sent []mail.Message
+}
+
+func (r *recorder) Go(job func(ctx context.Context)) { job(context.Background()) }
+func (r *recorder) Send(_ context.Context, m mail.Message) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.sent = append(r.sent, m)
+	return nil
+}
+
+type site struct {
+	mux  *http.ServeMux
+	mail *recorder
+}
+
+// do sends one request; form is posted when not nil.
+func (s *site) do(t *testing.T, method, target, cookie string, form url.Values, hdr ...string) *http.Response {
+	t.Helper()
+	var r *http.Request
+	if form != nil {
+		r = httptest.NewRequest(method, target, strings.NewReader(form.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	} else {
+		r = httptest.NewRequest(method, target, nil)
+	}
+	if cookie != "" {
+		r.AddCookie(&http.Cookie{Name: cookieName, Value: cookie})
+	}
+	for i := 0; i+1 < len(hdr); i += 2 {
+		r.Header.Set(hdr[i], hdr[i+1])
+	}
+	w := httptest.NewRecorder()
+	s.mux.ServeHTTP(w, r)
+	return w.Result()
+}
+
+func sessionCookie(resp *http.Response) string {
+	for _, c := range resp.Cookies() {
+		if c.Name == cookieName {
+			return c.Value
+		}
+	}
+	return ""
+}
+
+func body(resp *http.Response) string {
+	var b bytes.Buffer
+	_, _ = b.ReadFrom(resp.Body)
+	return b.String()
+}
+
+func TestPages(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		ctx := context.Background()
+		log := slog.New(slog.DiscardHandler)
+		dir := directory.New(gdb, log)
+		alice, err := dir.CreateUser(ctx, directory.System, directory.RootID,
+			directory.UserInput{Username: "alice", Email: "alice@example.org", Enabled: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		rec := &recorder{}
+		a := auth.New(gdb, dir, auth.NewHasher(bytes.Repeat([]byte("p"), 32), nil), rec,
+			auth.Config{PublicURL: "https://www.idp.acmealias.org", IdleTimeout: 8 * time.Hour, MaxAge: 168 * time.Hour}, log)
+		s := &site{mux: http.NewServeMux(), mail: rec}
+		Mount(Deps{Auth: a, Log: log})(s.mux)
+
+		// Set alice's password through the forgot/reset pages.
+		resp := s.do(t, "POST", "/password/forgot", "", url.Values{"login": {"alice"}})
+		known := body(resp)
+		if resp.StatusCode != 200 || len(rec.sent) != 1 {
+			t.Fatalf("forgot: %d, %d mails", resp.StatusCode, len(rec.sent))
+		}
+		if b := body(s.do(t, "POST", "/password/forgot", "", url.Values{"login": {"nobody@example.org"}})); b != known {
+			t.Error("forgot answers differently for an unknown name")
+		}
+		link, _ := url.Parse(rec.sent[0].Data["Link"])
+		resp = s.do(t, "GET", link.RequestURI(), "", nil)
+		for k, want := range map[string]string{
+			"Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": csp,
+		} {
+			if got := resp.Header.Get(k); got != want {
+				t.Errorf("%s = %q", k, got)
+			}
+		}
+		pw := "correct horse battery"
+		token := link.Query().Get("token")
+		resp = s.do(t, "POST", "/password/reset", "", url.Values{"token": {token}, "new": {pw}, "repeat": {pw}})
+		if resp.StatusCode != 303 || resp.Header.Get("Location") != "/login?reset=1" {
+			t.Fatalf("reset: %d %s", resp.StatusCode, body(resp))
+		}
+
+		if resp := s.do(t, "GET", "/", "", nil); resp.Header.Get("Location") != "/login" {
+			t.Errorf("GET / → %q", resp.Header.Get("Location"))
+		}
+		resp = s.do(t, "POST", "/login", "", url.Values{"login": {"Alice@Example.org"}, "password": {"wrong horse battery"}})
+		if resp.StatusCode != 401 {
+			t.Errorf("wrong password: %d", resp.StatusCode)
+		}
+		resp = s.do(t, "POST", "/login", "", url.Values{"login": {"alice"}, "password": {pw}, "return": {"/oauth2/authorize?client_id=wiki"}})
+		cookie := sessionCookie(resp)
+		if resp.StatusCode != 303 || resp.Header.Get("Location") != "/oauth2/authorize?client_id=wiki" || cookie == "" {
+			t.Fatalf("sign-in: %d %q", resp.StatusCode, resp.Header.Get("Location"))
+		}
+		if !strings.Contains(resp.Header.Get("Set-Cookie"), "__Host-idp_session=") || !strings.Contains(resp.Header.Get("Set-Cookie"), "HttpOnly; Secure; SameSite=Lax") {
+			t.Errorf("cookie: %s", resp.Header.Get("Set-Cookie"))
+		}
+		if resp := s.do(t, "GET", "/", cookie, nil); resp.Header.Get("Location") != "/account" {
+			t.Errorf("GET / signed in → %q", resp.Header.Get("Location"))
+		}
+		if b := body(s.do(t, "GET", "/account", cookie, nil)); !strings.Contains(b, alice.Email) {
+			t.Error("account page lacks the email")
+		}
+
+		// A post carrying a session but no token signs in again and rotates.
+		resp = s.do(t, "POST", "/login", cookie, url.Values{"login": {"alice"}, "password": {pw}, "return": {"//evil.example/"}})
+		rotated := sessionCookie(resp)
+		if resp.StatusCode != 303 || resp.Header.Get("Location") != "/account" || rotated == "" || rotated == cookie {
+			t.Errorf("second sign-in: %d %q", resp.StatusCode, resp.Header.Get("Location"))
+		}
+
+		if resp := s.do(t, "POST", "/login", "", url.Values{"login": {"alice"}, "password": {pw}}, "Sec-Fetch-Site", "cross-site"); resp.StatusCode != 403 {
+			t.Errorf("cross-site sign-in: %d", resp.StatusCode)
+		}
+		form := url.Values{"current": {pw}, "new": {"new horse battery"}, "repeat": {"new horse battery"}}
+		if resp := s.do(t, "POST", "/account/password", rotated, form); resp.StatusCode != 403 {
+			t.Errorf("password change without token: %d", resp.StatusCode)
+		}
+		form.Set("csrf", csrfToken(rotated))
+		if resp := s.do(t, "POST", "/account/password", rotated, form); resp.StatusCode != 200 {
+			t.Errorf("password change: %d", resp.StatusCode)
+		}
+
+		resp = s.do(t, "POST", "/logout", rotated, url.Values{"csrf": {csrfToken(rotated)}})
+		if resp.StatusCode != 303 || resp.Header.Get("Location") != "/login" {
+			t.Errorf("sign-out: %d", resp.StatusCode)
+		}
+		if resp := s.do(t, "GET", "/account", rotated, nil); resp.Header.Get("Location") != "/login?return=/account" {
+			t.Errorf("account after sign-out → %q", resp.Header.Get("Location"))
+		}
+	})
+}

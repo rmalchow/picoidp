@@ -27,12 +27,12 @@
 
 ## 5. Pages
 
-- [ ] 5.1 `internal/server.New(sqlDB, log, mount ...func(*http.ServeMux))`
-- [ ] 5.2 `internal/web`: `clientip.go` (Decision 8, rightmost fallback, `Unmap`, one-time warning when `IDP_TRUSTED_PROXIES` is empty), `returnto.go` (Decision 6: no backslash or dot segment raw or decoded; `Location` written directly, no `http.Redirect`), `csrf.go` (session-bound token on `/logout` and `/account/*` only); unit tests: the table rows of Decisions 6 (including `/./\evil.example`) and 8, token mismatch refused
-- [ ] 5.3 `internal/web/web.go`: `Mount`, the middleware (page headers of Decision 5, session lookup into the context, `http.CrossOriginProtection`), templates parsed at start, `/static/idp.css`
-- [ ] 5.4 Templates `layout`, `login`, `logout`, `forgot`, `reset`, `account`, `notice` and the stylesheet
-- [ ] 5.5 Handlers: `GET /{$}`, `/login`, `/logout`, `/password/forgot`, `/password/reset`, `/account`, `/account/password`, `/account/sessions/end` as in Decision 5 (401 on failed sign-in, 429 with `Retry-After` when throttled, 403 on missing CSRF token)
-- [ ] 5.6 Handler test through `dbtest.Each` with a recording mailer: `GET /` → `/login`; sign-in sets the cookie and redirects to the return target; `return=//evil.example/` → `/account`; cross-site `POST /login` → 403; `POST /account/password` without token → 403; `POST /login` carrying a session but no token → accepted (rotates); `POST /password/forgot` answers the same page for a known and an unknown name; page responses carry the headers of Decision 5
+- [x] 5.1 `internal/server.New(sqlDB, log, mount ...func(*http.ServeMux))`
+- [x] 5.2 `internal/web`: `clientip.go` (Decision 8, rightmost fallback, `Unmap`, one-time warning when `IDP_TRUSTED_PROXIES` is empty), `returnto.go` (Decision 6: no backslash or dot segment raw or decoded; `Location` written directly, no `http.Redirect`), `csrf.go` (session-bound token on `/logout` and `/account/*` only); unit tests: the table rows of Decisions 6 (including `/./\evil.example`) and 8, token mismatch refused
+- [x] 5.3 `internal/web/web.go`: `Mount`, the middleware (page headers of Decision 5, session lookup into the context, `http.CrossOriginProtection`), templates parsed at start, `/static/idp.css`
+- [x] 5.4 Templates `layout`, `login`, `logout`, `forgot`, `reset`, `account`, `notice` and the stylesheet
+- [x] 5.5 Handlers: `GET /{$}`, `/login`, `/logout`, `/password/forgot`, `/password/reset`, `/account`, `/account/password`, `/account/sessions/end` as in Decision 5 (401 on failed sign-in, 429 with `Retry-After` when throttled, 403 on missing CSRF token)
+- [x] 5.6 Handler test through `dbtest.Each` with a recording mailer: `GET /` → `/login`; sign-in sets the cookie and redirects to the return target; `return=//evil.example/` → `/account`; cross-site `POST /login` → 403; `POST /account/password` without token → 403; `POST /login` carrying a session but no token → accepted (rotates); `POST /password/forgot` answers the same page for a known and an unknown name; page responses carry the headers of Decision 5
 
 ## 6. Wiring, dev stack, docs
 

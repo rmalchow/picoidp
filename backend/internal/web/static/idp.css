@@ -1,0 +1,85 @@
+/* The idp's one stylesheet: one column, system fonts, legible without it. */
+:root {
+  color-scheme: light dark;
+  --fg: #1d2125;
+  --muted: #5c6670;
+  --bg: #f6f7f9;
+  --card: #ffffff;
+  --line: #d5dae0;
+  --accent: #2457c5;
+  --error: #b3261e;
+  --ok: #1e6b3a;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fg: #e6e8eb;
+    --muted: #9aa4ae;
+    --bg: #15181b;
+    --card: #1e2226;
+    --line: #353b42;
+    --accent: #7aa2f7;
+    --error: #f2b8b5;
+    --ok: #8fd19e;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: var(--fg);
+  background: var(--bg);
+}
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: 1rem;
+}
+header .brand { font-weight: 700; text-decoration: none; color: var(--fg); }
+header nav a { margin-left: 1rem; }
+main {
+  max-width: 44rem;
+  margin: 0 auto 2rem;
+  padding: 1.5rem;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+h1 { margin-top: 0; font-size: 1.5rem; }
+h2 { font-size: 1.15rem; margin-top: 2rem; }
+a { color: var(--accent); }
+form { margin: 0; }
+label { display: block; margin-bottom: 1rem; }
+input:not([type=hidden]) {
+  display: block;
+  width: 100%;
+  max-width: 24rem;
+  margin-top: .25rem;
+  padding: .5rem;
+  font: inherit;
+  color: inherit;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+button {
+  padding: .5rem 1rem;
+  font: inherit;
+  color: #fff;
+  background: var(--accent);
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+td button { padding: .25rem .5rem; font-size: .9rem; }
+.error { color: var(--error); }
+.notice { color: var(--ok); }
+.hint { color: var(--muted); font-size: .9rem; }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; }
+dt { color: var(--muted); }
+dd { margin: 0; }
+table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+th, td { text-align: left; padding: .4rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+td:nth-child(4) { word-break: break-word; }

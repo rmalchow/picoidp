@@ -14,10 +14,12 @@ import (
 	"time"
 )
 
-// New returns the server for the given database. Later changes mount their routes on the mux
-// here.
-func New(sqlDB *sql.DB, log *slog.Logger) *http.Server {
+// New returns the server for the given database. Each mount adds its routes to the mux.
+func New(sqlDB *sql.DB, log *slog.Logger, mount ...func(*http.ServeMux)) *http.Server {
 	mux := http.NewServeMux()
+	for _, m := range mount {
+		m(mux)
+	}
 	mux.HandleFunc("GET /livez", func(w http.ResponseWriter, _ *http.Request) {
 		text(w, http.StatusOK, "ok")
 	})
