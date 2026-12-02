@@ -47,6 +47,7 @@ func TestStartServeStop(t *testing.T) {
 			"IDP_LOG_FORMAT=text",
 			"IDP_LISTEN_ADRR=:9000",
 			"IDP_PASSWORD_PEPPER=" + testPepper,
+			"IDP_KEY_ENCRYPTION_KEY=" + testPepper,
 			"IDP_SMTP_URL=smtp://127.0.0.1:1?tls=none",
 		}, out)
 	}()
@@ -113,7 +114,7 @@ func TestRefusesToStart(t *testing.T) {
 			// Unreachable: the start-up line names the database, without the password.
 			"unreachable database",
 			[]string{"IDP_PUBLIC_URL=https://idp.example.com", "IDP_DATABASE_URL=postgres://idp:s3cret@127.0.0.1:1/idp?sslmode=disable", "IDP_LOG_FORMAT=text",
-				"IDP_PASSWORD_PEPPER=" + testPepper, "IDP_SMTP_URL=smtp://127.0.0.1:1?tls=none"},
+				"IDP_PASSWORD_PEPPER=" + testPepper, "IDP_KEY_ENCRYPTION_KEY=" + testPepper, "IDP_SMTP_URL=smtp://127.0.0.1:1?tls=none"},
 			"msg=database dialect=postgres name=idp host=127.0.0.1:1",
 		},
 	}

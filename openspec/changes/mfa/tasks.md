@@ -1,13 +1,13 @@
 ## 1. Key encryption key
 
-- [ ] 1.1 `internal/config`: required `IDP_KEY_ENCRYPTION_KEY` (base64, standard or URL alphabet, padded or not, exactly 32 bytes; message names the variable, never the value); `Config.KeyEncryptionKey`; config tests for missing and 16-byte keys
-- [ ] 1.2 `internal/kek`: `New(key)`, HKDF-SHA256 subkeys by purpose (`crypto/hkdf`), `Encrypt(purpose, plaintext, aad)` / `Decrypt` in the `<kid>.<base64url(nonce‖ciphertext)>` format with the kid error of design.md Decision 2, `Seal(purpose, v, ttl)` / `Open(purpose, token, &v)` (JSON plus expiry, purpose as AAD), `HMAC(purpose, data)`
-- [ ] 1.3 Unit tests: round trip; another AAD, another purpose, an altered token and an expired token fail; a value from another key fails naming its kid
+- [x] 1.1 `internal/config`: required `IDP_KEY_ENCRYPTION_KEY` (base64, standard or URL alphabet, padded or not, exactly 32 bytes; message names the variable, never the value); `Config.KeyEncryptionKey`; config tests for missing and 16-byte keys
+- [x] 1.2 `internal/kek`: `New(key)`, HKDF-SHA256 subkeys by purpose (`crypto/hkdf`), `Encrypt(purpose, plaintext, aad)` / `Decrypt` in the `<kid>.<base64url(nonce‖ciphertext)>` format with the kid error of design.md Decision 2, `Seal(purpose, v, ttl)` / `Open(purpose, token, &v)` (JSON plus expiry, purpose as AAD), `HMAC(purpose, data)`
+- [x] 1.3 Unit tests: round trip; another AAD, another purpose, an altered token and an expired token fail; a value from another key fails naming its kid
 - [ ] 1.4 `cmd/idp/main.go` builds the keyring and passes it to `auth.New`; `development/.env.example` gains an empty `IDP_KEY_ENCRYPTION_KEY=`, `development/dev` generates it once like the pepper, `development/docker-compose.yml` passes it; `deployment/docker-compose.example.yml` and `deployment/README.md` (required, back it up with the database, what is lost without it)
 
 ## 2. Storage
 
-- [ ] 2.1 `backend/migrations/{sqlite,postgres,mysql}/00006_mfa.sql`: `totp_secrets`, `recovery_codes`, `passkeys` as in design.md Decision 14, types per `backend/migrations/README.md`, foreign keys `ON DELETE CASCADE`
+- [x] 2.1 `backend/migrations/{sqlite,postgres,mysql}/00006_mfa.sql`: `totp_secrets`, `recovery_codes`, `passkeys` as in design.md Decision 14, types per `backend/migrations/README.md`, foreign keys `ON DELETE CASCADE`
 - [ ] 2.2 `internal/auth/model.go`: GORM models `totpSecret`, `recoveryCode`, `Passkey`; `Session.ACR()`; `HasSecondFactor(tx, userID)`
 
 ## 3. Factors in `auth`

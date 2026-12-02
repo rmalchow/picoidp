@@ -34,6 +34,7 @@ type Config struct {
 
 	PasswordPepper         []byte         // IDP_PASSWORD_PEPPER, decoded; never logged
 	PasswordPepperPrevious []byte         // IDP_PASSWORD_PEPPER_PREVIOUS, nil when unset
+	KeyEncryptionKey       []byte         // IDP_KEY_ENCRYPTION_KEY, decoded, exactly 32 bytes; never logged
 	SessionIdleTimeout     time.Duration  // IDP_SESSION_IDLE_TIMEOUT
 	SessionMaxAge          time.Duration  // IDP_SESSION_MAX_AGE
 	TrustedProxies         []netip.Prefix // IDP_TRUSTED_PROXIES
@@ -65,6 +66,7 @@ var known = map[string]string{
 
 	"IDP_PASSWORD_PEPPER":          "",
 	"IDP_PASSWORD_PEPPER_PREVIOUS": "",
+	"IDP_KEY_ENCRYPTION_KEY":       "",
 	"IDP_SESSION_IDLE_TIMEOUT":     "8h",
 	"IDP_SESSION_MAX_AGE":          "168h",
 	"IDP_TRUSTED_PROXIES":          "",
@@ -180,6 +182,13 @@ func Load(environ []string) (*Config, []string, error) {
 		}
 	}
 
+	if v := get("IDP_KEY_ENCRYPTION_KEY"); v == "" {
+		bad("IDP_KEY_ENCRYPTION_KEY", "required (generate one with: openssl rand -base64 32)")
+	} else if c.KeyEncryptionKey = decodeBase64(v); len(c.KeyEncryptionKey) != 32 {
+		c.KeyEncryptionKey = nil
+		bad("IDP_KEY_ENCRYPTION_KEY", "must be base64 of exactly 32 bytes")
+	}
+
 	if d, err := time.ParseDuration(get("IDP_SESSION_MAX_AGE")); err != nil || d <= 0 {
 		bad("IDP_SESSION_MAX_AGE", "must be a positive duration such as 168h (got %q)", get("IDP_SESSION_MAX_AGE"))
 	} else {
@@ -240,11 +249,16 @@ func Load(environ []string) (*Config, []string, error) {
 // pepper decodes a pepper given in standard or URL-safe base64, padded or not; nil when it is
 // not base64 or shorter than 32 bytes.
 func pepper(v string) []byte {
+	if b := decodeBase64(v); len(b) >= 32 {
+		return b
+	}
+	return nil
+}
+
+// decodeBase64 decodes standard or URL-safe base64, padded or not; nil when v is none of them.
+func decodeBase64(v string) []byte {
 	for _, enc := range []*base64.Encoding{base64.StdEncoding, base64.RawStdEncoding, base64.URLEncoding, base64.RawURLEncoding} {
 		if b, err := enc.DecodeString(v); err == nil {
-			if len(b) < 32 {
-				return nil
-			}
 			return b
 		}
 	}

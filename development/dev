@@ -43,11 +43,16 @@ prepare() {
 			echo "added $key to development/.env from .env.example"
 		fi
 	done
-	# The pepper is generated here, once, so none is ever committed or asked for.
+	# The pepper and the key encryption key are generated here, once, so none is ever committed or asked for.
 	if [ -z "$(setting IDP_PASSWORD_PEPPER '')" ]; then
 		pepper=$(head -c 32 /dev/urandom | base64)
 		sed -i "s|^IDP_PASSWORD_PEPPER=.*|IDP_PASSWORD_PEPPER=$pepper|" "$dev/.env"
 		echo "generated IDP_PASSWORD_PEPPER in development/.env"
+	fi
+	if [ -z "$(setting IDP_KEY_ENCRYPTION_KEY '')" ]; then
+		kek=$(head -c 32 /dev/urandom | base64)
+		sed -i "s|^IDP_KEY_ENCRYPTION_KEY=.*|IDP_KEY_ENCRYPTION_KEY=$kek|" "$dev/.env"
+		echo "generated IDP_KEY_ENCRYPTION_KEY in development/.env"
 	fi
 	# Bind-mount sources, created as the user before dockerd would create them as root.
 	mkdir -p "$IDP_DEV_CACHE/go" "$IDP_DEV_CACHE/go-build" "$dev/data/traefik" "$dev/data/sqlite" \

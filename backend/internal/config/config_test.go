@@ -12,10 +12,13 @@ var valid = []string{
 	"IDP_PUBLIC_URL=https://www.idp.acmealias.org",
 	"IDP_DATABASE_URL=sqlite:/var/lib/idp/idp.db",
 	"IDP_PASSWORD_PEPPER=" + testPepper,
+	"IDP_KEY_ENCRYPTION_KEY=" + testKEK,
 	"IDP_SMTP_URL=smtp://mailpit:1025?tls=none",
 }
 
 const testPepper = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=" // 32 bytes
+
+const testKEK = "a2V5a2V5a2V5a2V5a2V5a2V5a2V5a2V5a2V5a2V5a2U" // 32 bytes, unpadded
 
 func with(extra ...string) []string { return append(slices.Clone(valid), extra...) }
 
@@ -31,7 +34,8 @@ func TestDefaults(t *testing.T) {
 		t.Errorf("got %+v", c)
 	}
 	if c.SessionIdleTimeout != 8*time.Hour || c.SessionMaxAge != 168*time.Hour || c.TrustedProxies != nil ||
-		c.MailFrom.Address != "noreply@www.idp.acmealias.org" || len(c.PasswordPepper) != 32 || c.PasswordPepperPrevious != nil {
+		c.MailFrom.Address != "noreply@www.idp.acmealias.org" || len(c.PasswordPepper) != 32 || c.PasswordPepperPrevious != nil ||
+		len(c.KeyEncryptionKey) != 32 {
 		t.Errorf("login defaults: %+v", c)
 	}
 	if !slices.Equal(unknown, []string{"IDP_LISTEN_ADRR"}) {
@@ -88,6 +92,8 @@ func TestInvalid(t *testing.T) {
 		{"bootstrap username with @", with("IDP_BOOTSTRAP_ADMIN_USERNAME=admin@example.org", "IDP_BOOTSTRAP_ADMIN_EMAIL=admin@example.org"), []string{"IDP_BOOTSTRAP_ADMIN_USERNAME: username:"}},
 		{"pepper missing", []string{"IDP_PUBLIC_URL=https://idp.example.com"}, []string{"IDP_PASSWORD_PEPPER: required", "IDP_SMTP_URL: required"}},
 		{"pepper short", with("IDP_PASSWORD_PEPPER=czNjcmV0czNjcmV0czNjcmV0"), []string{"IDP_PASSWORD_PEPPER: must be base64 of at least 32 bytes"}},
+		{"kek missing", []string{"IDP_PUBLIC_URL=https://idp.example.com"}, []string{"IDP_KEY_ENCRYPTION_KEY: required"}},
+		{"kek short", with("IDP_KEY_ENCRYPTION_KEY=MDEyMzQ1Njc4OWFiY2RlZg=="), []string{"IDP_KEY_ENCRYPTION_KEY: must be base64 of exactly 32 bytes"}},
 		{"smtp plain text with credentials", with("IDP_SMTP_URL=smtp://idp:s3cret@mail.example.org:587?tls=none"), []string{"IDP_SMTP_URL:"}},
 		{"idle longer than max age", with("IDP_SESSION_IDLE_TIMEOUT=200h"), []string{"IDP_SESSION_IDLE_TIMEOUT:"}},
 		{"trusted proxies", with("IDP_TRUSTED_PROXIES=10.0.0.0/8,junk"), []string{"IDP_TRUSTED_PROXIES:"}},
@@ -106,7 +112,7 @@ func TestInvalid(t *testing.T) {
 					t.Errorf("message lacks %q:\n%s", w, msg)
 				}
 			}
-			if strings.Contains(msg, "s3cret") || strings.Contains(msg, "czNjcmV0") {
+			if strings.Contains(msg, "s3cret") || strings.Contains(msg, "czNjcmV0") || strings.Contains(msg, "MDEyMzQ1Njc4OWFiY2RlZg") {
 				t.Errorf("message echoes the database password:\n%s", msg)
 			}
 		})

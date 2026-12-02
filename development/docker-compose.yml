@@ -73,6 +73,7 @@ services:
       IDP_BOOTSTRAP_ADMIN_EMAIL: admin@${BASE_DOMAIN}
       # Generated once into development/.env by `dev` (never committed).
       IDP_PASSWORD_PEPPER: ${IDP_PASSWORD_PEPPER:?run through development/dev}
+      IDP_KEY_ENCRYPTION_KEY: ${IDP_KEY_ENCRYPTION_KEY:?run through development/dev}
       # Every email lands in mailpit (https://mail.${BASE_DOMAIN}).
       IDP_SMTP_URL: smtp://mailpit:1025?tls=none
       # The private ranges docker assigns to compose networks: Traefik's X-Forwarded-For is

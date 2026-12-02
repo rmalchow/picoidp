@@ -23,6 +23,8 @@ services:
       IDP_LOG_LEVEL: info
       # openssl rand -base64 32; back it up together with the database.
       IDP_PASSWORD_PEPPER: ${IDP_PASSWORD_PEPPER:?set in .env}
+      # openssl rand -base64 32 (exactly 32 bytes); back it up together with the database.
+      IDP_KEY_ENCRYPTION_KEY: ${IDP_KEY_ENCRYPTION_KEY:?set in .env}
       IDP_SMTP_URL: ${IDP_SMTP_URL:?set in .env, e.g. smtps://idp:password@mail.example.com}
       # Required behind a proxy: with the port bound to loopback, the proxy's connections arrive
       # from docker's bridge gateway in this range. Without it the sign-in throttle sees every
