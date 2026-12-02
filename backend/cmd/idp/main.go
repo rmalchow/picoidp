@@ -79,8 +79,7 @@ func run(ctx context.Context, environ []string, out io.Writer) int {
 
 	dir := directory.New(gdb, log)
 	// The access service installs the directory's ACL hooks; it must exist before the bootstrap.
-	// Nothing calls it yet (admin-api will).
-	_ = access.New(gdb, dir)
+	acl := access.New(gdb, dir)
 	mailer := mail.New(cfg.SMTP, cfg.MailFrom, cfg.PublicHost())
 	// Mail jobs in flight finish before the pool closes (defers run last-in, first-out).
 	defer mailer.Wait()
@@ -113,7 +112,7 @@ func run(ctx context.Context, environ []string, out io.Writer) int {
 	}
 	log.Info("listening", "addr", ln.Addr().String())
 	if err := server.Run(ctx, server.New(sqlDB, log, web.Mount(web.Deps{
-		Auth: authn, TrustedProxies: cfg.TrustedProxies, Log: log,
+		Auth: authn, Dir: dir, Access: acl, TrustedProxies: cfg.TrustedProxies, Log: log,
 	})), ln, cfg.ShutdownGrace); err != nil {
 		log.Error("stopped", "error", err)
 		return 1

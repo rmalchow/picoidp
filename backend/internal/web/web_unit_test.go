@@ -12,17 +12,17 @@ import (
 
 func TestSafeReturn(t *testing.T) {
 	for in, want := range map[string]string{
-		"":         "/account",
-		"/account": "/account",
+		"":                  "/profile/",
+		"/profile/security": "/profile/security",
 		"/oauth2/authorize?client_id=wiki&state=x": "/oauth2/authorize?client_id=wiki&state=x",
-		"https://evil.example/":                    "/account",
-		"//evil.example/":                          "/account",
-		`/\evil.example`:                           "/account",
-		`/./\evil.example`:                         "/account",
-		"/./%5Cevil.example":                       "/account",
-		"/%5Cevil.example":                         "/account",
-		"javascript:alert(1)":                      "/account",
-		"/a/../b":                                  "/account",
+		"https://evil.example/":                    "/profile/",
+		"//evil.example/":                          "/profile/",
+		`/\evil.example`:                           "/profile/",
+		`/./\evil.example`:                         "/profile/",
+		"/./%5Cevil.example":                       "/profile/",
+		"/%5Cevil.example":                         "/profile/",
+		"javascript:alert(1)":                      "/profile/",
+		"/a/../b":                                  "/profile/",
 	} {
 		if got := safeReturn(in); got != want {
 			t.Errorf("%q → %q, want %q", in, got, want)

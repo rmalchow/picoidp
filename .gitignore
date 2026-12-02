@@ -7,9 +7,9 @@ development/data/
 frontend/node_modules/
 frontend/.angular/
 
-# admin app build output, embedded into the binary at build time
-backend/internal/adminui/dist/*
-!backend/internal/adminui/dist/.gitkeep
+# web app build output (ng build), embedded into the binary at build time
+backend/internal/spa/dist/*
+!backend/internal/spa/dist/.gitkeep
 
 # production build output and secrets (committed as *.example)
 deployment/out/

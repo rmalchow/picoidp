@@ -1,0 +1,334 @@
+package web
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"math"
+	"mime"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/google/uuid"
+
+	"gitlab.rand0m.me/share/idp/backend/internal/access"
+	"gitlab.rand0m.me/share/idp/backend/internal/auth"
+	"gitlab.rand0m.me/share/idp/backend/internal/directory"
+)
+
+// maxJSON caps the JSON request bodies of the self-service API.
+const maxJSON = 64 << 10
+
+// me is a request of the self-service API: the caller's valid session.
+type me struct{ cur *auth.Current }
+
+func (m me) actor() directory.Actor {
+	return directory.Actor{ID: m.cur.User.ID, Name: m.cur.User.Username}
+}
+
+// mountAPI adds /api/me/… with explicit patterns, so that an admin API mounted at /api/ later
+// leaves them alone (Go's mux prefers the longer pattern).
+func (h *handler) mountAPI(mux *http.ServeMux) {
+	cop := http.NewCrossOriginProtection()
+	cop.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		apiError(w, http.StatusForbidden, "forbidden", "cross-origin request refused", "")
+	}))
+	for pattern, fn := range map[string]func(http.ResponseWriter, *http.Request, me){
+		"GET /api/me":                  h.getMe,
+		"PATCH /api/me":                h.patchMe,
+		"PUT /api/me/avatar":           h.putAvatar,
+		"DELETE /api/me/avatar":        h.deleteAvatar,
+		"POST /api/me/password":        h.changePassword,
+		"GET /api/me/sessions":         h.sessions,
+		"DELETE /api/me/sessions/{id}": h.endSession,
+	} {
+		mux.Handle(pattern, cop.Handler(h.api(fn)))
+	}
+}
+
+// api sets the API headers and requires a valid session, answering 401 without one.
+func (h *handler) api(fn func(http.ResponseWriter, *http.Request, me)) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		st, err := h.lookup(w, r)
+		if err != nil {
+			h.apiFail(w, r, err)
+			return
+		}
+		if st.cur == nil {
+			apiError(w, http.StatusUnauthorized, "unauthenticated", "sign in first", "")
+			return
+		}
+		fn(w, r, me{cur: st.cur})
+	})
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+type apiErr struct {
+	Error   string `json:"error"`
+	Message string `json:"message"`
+	Field   string `json:"field,omitempty"`
+}
+
+func apiError(w http.ResponseWriter, status int, code, msg, field string) {
+	writeJSON(w, status, apiErr{Error: code, Message: msg, Field: field})
+}
+
+// apiFail answers err with the error table of design.md Decision 4.
+func (h *handler) apiFail(w http.ResponseWriter, r *http.Request, err error) {
+	var (
+		inv  *directory.InvalidError
+		conf *directory.ConflictError
+		pe   *auth.PasswordError
+		th   *auth.ThrottledError
+	)
+	switch {
+	case errors.As(err, &inv):
+		apiError(w, http.StatusUnprocessableEntity, "invalid", inv.Reason, inv.Field)
+	case errors.As(err, &conf):
+		apiError(w, http.StatusConflict, "conflict", conf.Error(), conf.Field)
+	case errors.As(err, &pe):
+		apiError(w, http.StatusUnprocessableEntity, "invalid", pe.Reason, "new")
+	case errors.As(err, &th):
+		w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(th.RetryAfter.Seconds()))))
+		apiError(w, http.StatusTooManyRequests, "throttled", "too many attempts, try again later", "")
+	case errors.Is(err, auth.ErrBadCredentials):
+		apiError(w, http.StatusBadRequest, "wrong_password", "the current password is wrong", "current")
+	case r.Context().Err() != nil && errors.Is(err, context.Canceled):
+		// the client is gone
+	default:
+		h.log.ErrorContext(r.Context(), "request failed", "path", r.URL.Path, "error", err)
+		apiError(w, http.StatusInternalServerError, "internal", "something went wrong", "")
+	}
+}
+
+// hasType reports whether the request's Content-Type is one of types, answering 415 otherwise.
+func hasType(w http.ResponseWriter, r *http.Request, types ...string) bool {
+	mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	for _, t := range types {
+		if err == nil && mt == t {
+			return true
+		}
+	}
+	apiError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", "the body must be "+types[0], "")
+	return false
+}
+
+// decode reads a JSON body into dst, answering 415 or 400 when it cannot.
+func decode(w http.ResponseWriter, r *http.Request, dst any) bool {
+	if !hasType(w, r, "application/json") {
+		return false
+	}
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxJSON))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(dst); err != nil {
+		apiError(w, http.StatusBadRequest, "bad_request", "malformed JSON body", "")
+		return false
+	}
+	return true
+}
+
+type profile struct {
+	ID          uuid.UUID `json:"id"`
+	Username    string    `json:"username"`
+	Email       string    `json:"email"`
+	DisplayName string    `json:"display_name"`
+	GivenName   string    `json:"given_name"`
+	FamilyName  string    `json:"family_name"`
+	AvatarURL   *string   `json:"avatar_url"`
+	Editable    []string  `json:"editable"`
+}
+
+func (h *handler) profileOf(ctx context.Context, u directory.User) (profile, error) {
+	p := profile{
+		ID: u.ID, Username: u.Username, Email: u.Email,
+		DisplayName: u.DisplayName, GivenName: u.GivenName, FamilyName: u.FamilyName,
+		Editable: []string{"display_name", "given_name", "family_name"},
+	}
+	digest, err := h.dir.AvatarDigest(ctx, u.ID)
+	if err != nil {
+		return p, err
+	}
+	if digest != "" {
+		url := "/avatars/" + u.ID.String() + "?v=" + digest[:8]
+		p.AvatarURL = &url
+	}
+	write, err := h.access.Can(ctx, u.ID, access.Write, u.ID)
+	if err != nil {
+		return p, err
+	}
+	if write {
+		p.Editable = append(p.Editable, "username", "email")
+	}
+	return p, nil
+}
+
+func (h *handler) answerProfile(w http.ResponseWriter, r *http.Request, u directory.User) {
+	p, err := h.profileOf(r.Context(), u)
+	if err != nil {
+		h.apiFail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, p)
+}
+
+func (h *handler) getMe(w http.ResponseWriter, r *http.Request, m me) {
+	h.answerProfile(w, r, m.cur.User)
+}
+
+func (h *handler) patchMe(w http.ResponseWriter, r *http.Request, m me) {
+	var in struct {
+		Username    *string `json:"username"`
+		Email       *string `json:"email"`
+		DisplayName *string `json:"display_name"`
+		GivenName   *string `json:"given_name"`
+		FamilyName  *string `json:"family_name"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	// Fields equal to the current value are no change, and need no permission.
+	u := m.cur.User
+	same := func(v *string, cur string) *string {
+		if v == nil || *v == cur {
+			return nil
+		}
+		return v
+	}
+	p := directory.UserPatch{
+		Username: same(in.Username, u.Username), Email: same(in.Email, u.Email),
+		DisplayName: same(in.DisplayName, u.DisplayName), GivenName: same(in.GivenName, u.GivenName),
+		FamilyName: same(in.FamilyName, u.FamilyName),
+	}
+	if p == (directory.UserPatch{}) {
+		h.answerProfile(w, r, u)
+		return
+	}
+	ok, err := h.access.CanUpdateUser(r.Context(), m.actor(), u.ID, p)
+	if err != nil {
+		h.apiFail(w, r, err)
+		return
+	}
+	if !ok {
+		apiError(w, http.StatusForbidden, "forbidden", "you may change only your names", "")
+		return
+	}
+	u, err = h.dir.UpdateUser(r.Context(), m.actor(), u.ID, p)
+	if err != nil {
+		h.apiFail(w, r, err)
+		return
+	}
+	h.answerProfile(w, r, u)
+}
+
+func (h *handler) putAvatar(w http.ResponseWriter, r *http.Request, m me) {
+	if !hasType(w, r, "image/png", "image/jpeg", "image/webp") {
+		return
+	}
+	data, err := io.ReadAll(io.LimitReader(r.Body, directory.MaxAvatarBytes+1))
+	if err != nil {
+		h.apiFail(w, r, err)
+		return
+	}
+	if len(data) > directory.MaxAvatarBytes {
+		apiError(w, http.StatusRequestEntityTooLarge, "too_large", "the image must be at most 256 KiB", "avatar")
+		return
+	}
+	a, err := directory.NormalizeAvatar(data)
+	if err == nil {
+		err = h.changeAvatar(r.Context(), m, func(actor directory.Actor) error {
+			return h.dir.SetAvatar(r.Context(), actor, m.cur.User.ID, a)
+		})
+	}
+	if err != nil {
+		h.apiFail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *handler) deleteAvatar(w http.ResponseWriter, r *http.Request, m me) {
+	err := h.changeAvatar(r.Context(), m, func(actor directory.Actor) error {
+		return h.dir.RemoveAvatar(r.Context(), actor, m.cur.User.ID)
+	})
+	if err != nil {
+		h.apiFail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// changeAvatar runs fn under access's avatar rule, which always allows the caller's own.
+func (h *handler) changeAvatar(ctx context.Context, m me, fn func(directory.Actor) error) error {
+	ok, err := h.access.CanChangeAvatar(ctx, m.actor(), m.cur.User.ID)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return errors.New("own avatar refused")
+	}
+	return fn(m.actor())
+}
+
+func (h *handler) changePassword(w http.ResponseWriter, r *http.Request, m me) {
+	var in struct {
+		Current string `json:"current"`
+		New     string `json:"new"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if err := h.auth.ChangePassword(r.Context(), m.cur, in.Current, in.New, h.client(r)); err != nil {
+		h.apiFail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+type sessionOut struct {
+	ID         uuid.UUID `json:"id"`
+	AuthTime   time.Time `json:"auth_time"`
+	LastSeenAt time.Time `json:"last_seen_at"`
+	IP         string    `json:"ip"`
+	UserAgent  string    `json:"user_agent"`
+	Current    bool      `json:"current"`
+}
+
+func (h *handler) sessions(w http.ResponseWriter, r *http.Request, m me) {
+	list, err := h.auth.Sessions(r.Context(), m.cur.User.ID)
+	if err != nil {
+		h.apiFail(w, r, err)
+		return
+	}
+	out := make([]sessionOut, 0, len(list))
+	for _, s := range list {
+		out = append(out, sessionOut{
+			ID: s.ID, AuthTime: s.AuthTime, LastSeenAt: s.LastSeenAt, IP: s.IP, UserAgent: s.UserAgent,
+			Current: s.ID == m.cur.Session.ID,
+		})
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// endSession ends one of the caller's sessions; an unparsable or foreign id ends nothing and
+// answers the same.
+func (h *handler) endSession(w http.ResponseWriter, r *http.Request, m me) {
+	if id, err := uuid.Parse(r.PathValue("id")); err == nil {
+		if err := h.auth.EndSession(r.Context(), m.cur.User.ID, id); err != nil {
+			h.apiFail(w, r, err)
+			return
+		}
+		if id == m.cur.Session.ID {
+			clearCookie(w)
+		}
+	}
+	w.WriteHeader(http.StatusNoContent)
+}

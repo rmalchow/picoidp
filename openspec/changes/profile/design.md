@@ -198,6 +198,13 @@ relative to its sources.
 | same, without a session | `303` to `/login?return=/profile/security` (the path, encoded as below) |
 | any of the above when the build is missing | `503`, text |
 
+**Implementation note (deviation).** The handler is `spa.Handler(name, app, gate)`, mounted as
+`GET /profile/{path...}`: it reads the path below the app from the `{path...}` wildcard, so the gate still
+sees the full request path for the return target (an `http.StripPrefix` in front would have rewritten
+it), and `name` goes into the 503 text. Go's mux still redirects `GET /profile` to `/profile/`.
+`web.Deps` has an optional `Profile fs.FS` (nil: the embedded build), so the handler tests use an
+in-memory `fstest.MapFS` instead of a real build.
+
 **How a path is classified.** `spa.Handler` does not use `http.FileServerFS`, which would list directories
 and redirect `/index.html` to `./` on its own. It cleans the path below `/profile/`, then `fs.Stat`s it in
 the embedded app:

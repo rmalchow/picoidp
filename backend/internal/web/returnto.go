@@ -6,10 +6,10 @@ import (
 	"strings"
 )
 
-const defaultReturn = "/account"
+const defaultReturn = "/profile/"
 
 // safeReturn accepts v as a return target only when it is a path on the idp's own origin
-// (design.md Decision 6); anything else becomes /account.
+// (design.md Decision 6); anything else becomes /profile/.
 func safeReturn(v string) string {
 	if !strings.HasPrefix(v, "/") || strings.HasPrefix(v, "//") || unsafePath(v) {
 		return defaultReturn

@@ -1,0 +1,208 @@
+package web
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"image"
+	"image/jpeg"
+	"image/png"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"slices"
+	"testing"
+	"time"
+
+	"gorm.io/gorm"
+
+	"gitlab.rand0m.me/share/idp/backend/internal/access"
+	"gitlab.rand0m.me/share/idp/backend/internal/auth"
+	"gitlab.rand0m.me/share/idp/backend/internal/db/dbtest"
+	"gitlab.rand0m.me/share/idp/backend/internal/directory"
+)
+
+// call sends one API request with a body of content type ctype ("" for none).
+func (s *site) call(t *testing.T, method, target, cookie, ctype string, body []byte, hdr ...string) *http.Response {
+	t.Helper()
+	r := httptest.NewRequest(method, target, bytes.NewReader(body))
+	if ctype != "" {
+		r.Header.Set("Content-Type", ctype)
+	}
+	if cookie != "" {
+		r.AddCookie(&http.Cookie{Name: cookieName, Value: cookie})
+	}
+	for i := 0; i+1 < len(hdr); i += 2 {
+		r.Header.Set(hdr[i], hdr[i+1])
+	}
+	w := httptest.NewRecorder()
+	s.mux.ServeHTTP(w, r)
+	return w.Result()
+}
+
+func decodeBody[T any](t *testing.T, resp *http.Response) T {
+	t.Helper()
+	var v T
+	if err := json.NewDecoder(resp.Body).Decode(&v); err != nil {
+		t.Fatal(err)
+	}
+	return v
+}
+
+func TestMe(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		ctx := context.Background()
+		log := slog.New(slog.DiscardHandler)
+		dir := directory.New(gdb, log)
+		acl := access.New(gdb, dir)
+		hasher := auth.NewHasher(bytes.Repeat([]byte("p"), 32), nil)
+		a := auth.New(gdb, dir, hasher, &recorder{},
+			auth.Config{PublicURL: "https://www.idp.acmealias.org", IdleTimeout: 8 * time.Hour, MaxAge: 168 * time.Hour}, log)
+		if _, err := dir.Bootstrap(ctx, "admin", "admin@example.org"); err != nil {
+			t.Fatal(err)
+		}
+		admin, _ := dir.UserByLogin(ctx, "admin")
+		s := &site{mux: http.NewServeMux()}
+		Mount(Deps{Auth: a, Dir: dir, Access: acl, Log: log, Profile: testApp})(s.mux)
+
+		pw := "correct horse battery"
+		hash, _ := hasher.Hash(ctx, pw)
+		users := map[string]directory.User{}
+		for _, name := range []string{"alice", "bob"} {
+			u, err := dir.CreateUser(ctx, directory.System, directory.RootID, directory.UserInput{Username: name, Email: name + "@example.org", Enabled: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := gdb.Table("users").Where("id = ?", u.ID).Update("password_hash", hash).Error; err != nil {
+				t.Fatal(err)
+			}
+			users[name] = u
+		}
+		login := func(name string) string {
+			c := sessionCookie(s.do(t, "POST", "/login", "", url.Values{"login": {name}, "password": {pw}}))
+			if c == "" {
+				t.Fatalf("%s not signed in", name)
+			}
+			return c
+		}
+		alice, aliceOther, bob := login("alice"), login("alice"), login("bob")
+		const js = "application/json"
+
+		if resp := s.call(t, "GET", "/api/me", "", "", nil); resp.StatusCode != 401 || decodeBody[apiErr](t, resp).Error != "unauthenticated" {
+			t.Errorf("no session: %d", resp.StatusCode)
+		}
+
+		// Own names: no grant needed; the whole form sent back with only the name changed is fine.
+		resp := s.call(t, "PATCH", "/api/me", alice, js, []byte(`{"username":"alice","email":"alice@example.org","display_name":"Alice Smith"}`))
+		p := decodeBody[profile](t, resp)
+		if resp.StatusCode != 200 || p.DisplayName != "Alice Smith" || p.AvatarURL != nil || resp.Header.Get("Cache-Control") != "no-store" {
+			t.Errorf("own name: %d %+v", resp.StatusCode, p)
+		}
+		var ev directory.AuditEvent
+		if err := gdb.Where("action = ? AND target_id = ?", "user.update", users["alice"].ID).Take(&ev).Error; err != nil || ev.ActorName != "alice" {
+			t.Errorf("update event: %+v %v", ev, err)
+		}
+		// Name and email without write: 403, nothing changes.
+		resp = s.call(t, "PATCH", "/api/me", alice, js, []byte(`{"display_name":"A","email":"a@example.org"}`))
+		if resp.StatusCode != 403 {
+			t.Errorf("email without write: %d", resp.StatusCode)
+		}
+		if u, _ := dir.User(ctx, users["alice"].ID); u.DisplayName != "Alice Smith" || u.Email != "alice@example.org" {
+			t.Errorf("changed anyway: %+v", u)
+		}
+		if resp := s.call(t, "PATCH", "/api/me", alice, js, []byte(`{"display_name":"X"}`), "Sec-Fetch-Site", "cross-site"); resp.StatusCode != 403 {
+			t.Errorf("cross-site patch: %d", resp.StatusCode)
+		}
+		if resp := s.call(t, "PATCH", "/api/me", alice, js, []byte(`{"displayname":"X"}`)); resp.StatusCode != 400 {
+			t.Errorf("unknown field: %d", resp.StatusCode)
+		}
+		// With write on herself, the email changes and is listed as editable.
+		if _, err := acl.Grant(ctx, directory.Actor{ID: admin.ID, Name: "admin"}, users["alice"].ID, users["alice"].ID, access.Write, false); err != nil {
+			t.Fatal(err)
+		}
+		resp = s.call(t, "PATCH", "/api/me", alice, js, []byte(`{"email":"alice.smith@example.org"}`))
+		p = decodeBody[profile](t, resp)
+		if resp.StatusCode != 200 || p.Email != "alice.smith@example.org" || !slices.Contains(p.Editable, "email") {
+			t.Errorf("email with write: %d %+v", resp.StatusCode, p)
+		}
+		if resp := s.call(t, "PATCH", "/api/me", alice, js, []byte(`{"username":"bob"}`)); resp.StatusCode != 409 || decodeBody[apiErr](t, resp).Field != "username" {
+			t.Errorf("taken username: %d", resp.StatusCode)
+		}
+
+		// Password.
+		body, _ := json.Marshal(map[string]string{"current": pw, "new": "new horse battery"})
+		if resp := s.call(t, "POST", "/api/me/password", alice, "application/x-www-form-urlencoded", body); resp.StatusCode != 415 {
+			t.Errorf("form post: %d", resp.StatusCode)
+		}
+		wrong, _ := json.Marshal(map[string]string{"current": "wrong horse battery", "new": "new horse battery"})
+		if resp := s.call(t, "POST", "/api/me/password", alice, js, wrong); resp.StatusCode != 400 || decodeBody[apiErr](t, resp).Error != "wrong_password" {
+			t.Errorf("wrong current password: %d", resp.StatusCode)
+		}
+		if resp := s.call(t, "POST", "/api/me/password", alice, js, body); resp.StatusCode != 204 {
+			t.Errorf("password change: %d", resp.StatusCode)
+		}
+		if resp := s.call(t, "GET", "/api/me", aliceOther, "", nil); resp.StatusCode != 401 {
+			t.Errorf("other session survived: %d", resp.StatusCode)
+		}
+
+		// Sessions: bob's id ends nothing; her own current one clears the cookie (below).
+		bobSessions := decodeBody[[]sessionOut](t, s.call(t, "GET", "/api/me/sessions", bob, "", nil))
+		if resp := s.call(t, "DELETE", "/api/me/sessions/"+bobSessions[0].ID.String(), alice, "", nil); resp.StatusCode != 204 {
+			t.Errorf("foreign session: %d", resp.StatusCode)
+		}
+		if resp := s.call(t, "GET", "/api/me", bob, "", nil); resp.StatusCode != 200 {
+			t.Error("bob's session ended")
+		}
+
+		// Avatar.
+		var img bytes.Buffer
+		_ = png.Encode(&img, image.NewRGBA(image.Rect(0, 0, 256, 256)))
+		if resp := s.call(t, "PUT", "/api/me/avatar", alice, "image/png", img.Bytes()); resp.StatusCode != 204 {
+			t.Fatalf("avatar upload: %d", resp.StatusCode)
+		}
+		p = decodeBody[profile](t, s.call(t, "GET", "/api/me", alice, "", nil))
+		if p.AvatarURL == nil {
+			t.Fatal("no avatar URL")
+		}
+		resp = s.call(t, "GET", *p.AvatarURL, "", "", nil)
+		etag := resp.Header.Get("ETag")
+		if resp.StatusCode != 200 || resp.Header.Get("Content-Type") != "image/png" || etag == "" || resp.Header.Get("Cache-Control") != "no-cache" {
+			t.Errorf("avatar: %d %q", resp.StatusCode, resp.Header.Get("Content-Type"))
+		}
+		if resp := s.call(t, "GET", "/avatars/"+users["alice"].ID.String(), "", "", nil, "If-None-Match", etag); resp.StatusCode != 304 {
+			t.Errorf("revalidation: %d", resp.StatusCode)
+		}
+		var jp bytes.Buffer
+		_ = jpeg.Encode(&jp, image.NewRGBA(image.Rect(0, 0, 64, 64)), nil)
+		if resp := s.call(t, "PUT", "/api/me/avatar", alice, "image/png", jp.Bytes()); resp.StatusCode != 204 {
+			t.Errorf("jpeg upload: %d", resp.StatusCode)
+		}
+		if resp := s.call(t, "GET", "/avatars/"+users["alice"].ID.String(), "", "", nil); resp.Header.Get("Content-Type") != "image/jpeg" {
+			t.Errorf("jpeg served as %q", resp.Header.Get("Content-Type"))
+		}
+		if resp := s.call(t, "PUT", "/api/me/avatar", alice, "image/png", []byte("<html></html>")); resp.StatusCode != 422 {
+			t.Errorf("html avatar: %d", resp.StatusCode)
+		}
+		if resp := s.call(t, "GET", "/avatars/"+users["bob"].ID.String(), "", "", nil); resp.StatusCode != 404 {
+			t.Errorf("no avatar: %d", resp.StatusCode)
+		}
+		if resp := s.call(t, "GET", "/avatars/nonsense", "", "", nil); resp.StatusCode != 404 {
+			t.Errorf("unknown id: %d", resp.StatusCode)
+		}
+		off := false
+		if _, err := dir.UpdateUser(ctx, directory.System, users["alice"].ID, directory.UserPatch{Enabled: &off}); err != nil {
+			t.Fatal(err)
+		}
+		if resp := s.call(t, "GET", "/avatars/"+users["alice"].ID.String(), "", "", nil); resp.StatusCode != 404 {
+			t.Errorf("disabled user's avatar: %d", resp.StatusCode)
+		}
+
+		// Ending the current session clears the cookie.
+		cur := decodeBody[[]sessionOut](t, s.call(t, "GET", "/api/me/sessions", bob, "", nil))
+		resp = s.call(t, "DELETE", "/api/me/sessions/"+cur[0].ID.String(), bob, "", nil)
+		if resp.StatusCode != 204 || len(resp.Cookies()) != 1 || resp.Cookies()[0].MaxAge >= 0 {
+			t.Errorf("end current: %d %v", resp.StatusCode, resp.Cookies())
+		}
+	})
+}

@@ -1,4 +1,4 @@
-/* The idp's one stylesheet: the sign-in pages and the interim account page. Tokens follow the
+/* The idp's one stylesheet: the server-rendered sign-in pages. Tokens follow the
    shared UI kit (katalog's _tokens.scss), as plain custom properties; legible without it. */
 
 @font-face {
@@ -111,7 +111,6 @@ body.auth { justify-content: center; }
   max-width: 25rem;
   margin-bottom: var(--space-5);
 }
-.wide .top { max-width: 52rem; justify-content: space-between; }
 .brand {
   display: inline-flex;
   align-items: center;
@@ -149,7 +148,6 @@ body.auth { justify-content: center; }
   border-radius: var(--radius-l);
   box-shadow: var(--shadow-card);
 }
-.wide .card { max-width: 52rem; }
 @media (max-width: 30rem) {
   body { padding: var(--space-5) var(--space-3) var(--space-6); }
   body.auth { justify-content: flex-start; }
@@ -237,29 +235,6 @@ button:hover, .button:hover { background: var(--color-primary-hover); text-decor
 button:active, .button:active { transform: translateY(1px); }
 :focus-visible { outline: none; box-shadow: 0 0 0 2px var(--color-surface), 0 0 0 5px var(--color-primary); }
 a:focus-visible { border-radius: var(--radius-s); }
-button.inline { width: auto; }
-button.small {
-  width: auto;
-  height: 2rem;
-  margin: 0;
-  padding: 0 var(--space-3);
-  font-size: var(--font-size-s);
-  color: var(--color-text);
-  background: transparent;
-  border: 1px solid var(--color-border-strong);
-  white-space: nowrap;
-}
-.tag {
-  display: inline-block;
-  margin-left: var(--space-1);
-  padding: 0 var(--space-2);
-  font-size: var(--font-size-s);
-  white-space: nowrap;
-  color: var(--color-primary);
-  background: var(--color-primary-subtle);
-  border-radius: var(--radius-s);
-}
-button.small:hover { background: var(--color-primary-subtle); }
 
 /* Messages: an error, or a notice */
 .msg {
@@ -311,19 +286,3 @@ button.small:hover { background: var(--color-primary-subtle); }
 }
 .notice-text { margin-bottom: var(--space-5); font-size: var(--font-size-l); }
 
-/* The account page */
-dl { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-1) var(--space-5); margin: var(--space-4) 0 0; }
-dt { color: var(--color-text-muted); }
-dd { margin: 0; overflow-wrap: anywhere; }
-.wide form { max-width: 24rem; }
-.wide td form { max-width: none; }
-table { width: 100%; }
-table { border-collapse: collapse; font-size: var(--font-size-s); }
-th { color: var(--color-text-muted); font-weight: 600; }
-th, td { text-align: left; padding: var(--space-2); border-bottom: 1px solid var(--color-border); vertical-align: middle; }
-td:nth-child(4) { word-break: break-word; color: var(--color-text-muted); }
-@media (max-width: 40rem) {
-  thead { display: none; }
-  tr { display: block; padding: var(--space-2) 0; border-bottom: 1px solid var(--color-border); }
-  td { display: block; padding: var(--space-1) 0; border: 0; }
-}

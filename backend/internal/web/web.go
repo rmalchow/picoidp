@@ -1,5 +1,6 @@
-// Package web is the server-rendered pages: sign-in, sign-out, password reset and the account
-// page. No JavaScript; html/template escapes every value.
+// Package web is the user side of the idp on the base host: the server-rendered pages (sign-in,
+// sign-out, password reset; no JavaScript, html/template escapes every value), the profile app
+// under /profile/, its self-service JSON API under /api/me/ and the public avatar URL.
 package web
 
 import (
@@ -7,14 +8,20 @@ import (
 	"embed"
 	"errors"
 	"html/template"
+	"io/fs"
 	"log/slog"
 	"math"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
+	"gitlab.rand0m.me/share/idp/backend/internal/access"
 	"gitlab.rand0m.me/share/idp/backend/internal/auth"
+	"gitlab.rand0m.me/share/idp/backend/internal/directory"
+	"gitlab.rand0m.me/share/idp/backend/internal/spa"
 )
 
 const cookieName = "__Host-idp_session"
@@ -36,23 +43,29 @@ var font []byte
 // pages are parsed once, at start: a broken template stops the binary, not a request.
 var pages = func() map[string]*template.Template {
 	m := map[string]*template.Template{}
-	for _, name := range []string{"login", "logout", "forgot", "reset", "account", "notice"} {
+	for _, name := range []string{"login", "logout", "forgot", "reset", "notice"} {
 		m[name] = template.Must(template.ParseFS(templateFS, "templates/layout.html", "templates/"+name+".html"))
 	}
 	return m
 }()
 
-// Deps is what the pages need.
+// Deps is what the pages and the self-service API need.
 type Deps struct {
 	Auth           *auth.Service
+	Dir            *directory.Service
+	Access         *access.Service
 	TrustedProxies []netip.Prefix // IDP_TRUSTED_PROXIES
 	Log            *slog.Logger
+	// Profile is the profile app's build; nil means the one embedded in the binary, if any.
+	Profile fs.FS
 }
 
 type handler struct {
-	auth *auth.Service
-	ip   *clientIP
-	log  *slog.Logger
+	auth   *auth.Service
+	dir    *directory.Service
+	access *access.Service
+	ip     *clientIP
+	log    *slog.Logger
 }
 
 // state is what the middleware found out about a request.
@@ -63,25 +76,30 @@ type state struct {
 
 // Mount returns the function that adds the pages to the server's mux.
 func Mount(d Deps) func(*http.ServeMux) {
-	h := &handler{auth: d.Auth, ip: &clientIP{trusted: d.TrustedProxies, log: d.Log}, log: d.Log}
+	h := &handler{auth: d.Auth, dir: d.Dir, access: d.Access, ip: &clientIP{trusted: d.TrustedProxies, log: d.Log}, log: d.Log}
+	profile := d.Profile
+	if profile == nil {
+		profile, _ = spa.App("profile")
+	}
 	return func(mux *http.ServeMux) {
 		cop := http.NewCrossOriginProtection()
 		for pattern, fn := range map[string]func(http.ResponseWriter, *http.Request, *state){
-			"GET /{$}":                   h.root,
-			"GET /login":                 h.loginForm,
-			"POST /login":                h.login,
-			"GET /logout":                h.logoutForm,
-			"POST /logout":               h.logout,
-			"GET /password/forgot":       h.forgotForm,
-			"POST /password/forgot":      h.forgot,
-			"GET /password/reset":        h.resetForm,
-			"POST /password/reset":       h.reset,
-			"GET /account":               h.account,
-			"POST /account/password":     h.changePassword,
-			"POST /account/sessions/end": h.endSession,
+			"GET /{$}":              h.root,
+			"GET /login":            h.loginForm,
+			"POST /login":           h.login,
+			"GET /logout":           h.logoutForm,
+			"POST /logout":          h.logout,
+			"GET /password/forgot":  h.forgotForm,
+			"POST /password/forgot": h.forgot,
+			"GET /password/reset":   h.resetForm,
+			"POST /password/reset":  h.reset,
+			"GET /account":          h.account,
 		} {
 			mux.Handle(pattern, cop.Handler(h.page(fn)))
 		}
+		h.mountAPI(mux)
+		mux.HandleFunc("GET /avatars/{id}", h.avatar)
+		mux.Handle("GET /profile/{path...}", spa.Handler("profile", profile, h.gate))
 		mux.HandleFunc("GET /static/idp.css", func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("Content-Type", "text/css; charset=utf-8")
 			w.Header().Set("Cache-Control", "no-cache")
@@ -105,21 +123,45 @@ func (h *handler) page(fn func(http.ResponseWriter, *http.Request, *state)) http
 		hd.Set("Referrer-Policy", "no-referrer")
 		hd.Set("X-Content-Type-Options", "nosniff")
 		hd.Set("Content-Security-Policy", csp)
-		st := &state{}
-		if c, err := r.Cookie(cookieName); err == nil && c.Value != "" {
-			cur, err := h.auth.Session(r.Context(), c.Value)
-			if err != nil {
-				h.fail(w, r, err)
-				return
-			}
-			if cur == nil {
-				clearCookie(w)
-			} else {
-				st.cookie, st.cur = c.Value, cur
-			}
+		st, err := h.lookup(w, r)
+		if err != nil {
+			h.fail(w, r, err)
+			return
 		}
 		fn(w, r, st)
 	})
+}
+
+// lookup finds the request's session, clearing a cookie that names no valid session.
+func (h *handler) lookup(w http.ResponseWriter, r *http.Request) (*state, error) {
+	st := &state{}
+	if c, err := r.Cookie(cookieName); err == nil && c.Value != "" {
+		cur, err := h.auth.Session(r.Context(), c.Value)
+		if err != nil {
+			return nil, err
+		}
+		if cur == nil {
+			clearCookie(w)
+		} else {
+			st.cookie, st.cur = c.Value, cur
+		}
+	}
+	return st, nil
+}
+
+// gate lets a signed-in request through to an app's entry page and sends any other to the
+// sign-in page, returning to the requested path.
+func (h *handler) gate(w http.ResponseWriter, r *http.Request) bool {
+	st, err := h.lookup(w, r)
+	if err != nil {
+		h.fail(w, r, err)
+		return false
+	}
+	if st.cur == nil {
+		redirect(w, "/login?return="+strings.ReplaceAll(url.QueryEscape(r.URL.Path), "%2F", "/"))
+		return false
+	}
+	return true
 }
 
 func setCookie(w http.ResponseWriter, value string) {
@@ -140,12 +182,6 @@ type view struct {
 	Token    string
 	Link     string // notice page: a follow-up link
 	LinkText string
-	Sessions []sessionRow
-}
-
-type sessionRow struct {
-	ID, AuthTime, LastSeen, IP, UserAgent string
-	Current                               bool
 }
 
 // SignedIn is the user shown in the header, nil when signed out.

@@ -11,7 +11,7 @@
 <body class="{{block "page" .}}auth{{end}}">
 <header class="top">
   <a class="brand" href="/" aria-label="idp home"><span class="brand-mark" aria-hidden="true"></span>idp</a>
-  {{with .SignedIn}}<nav><a href="/account">{{.User.DisplayName}}</a><a href="/logout">Sign out</a></nav>{{end}}
+  {{with .SignedIn}}<nav><a href="/profile/">{{.User.DisplayName}}</a><a href="/logout">Sign out</a></nav>{{end}}
 </header>
 <main class="card">
 {{- block "messages" .}}

@@ -4,8 +4,6 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/google/uuid"
-
 	"gitlab.rand0m.me/share/idp/backend/internal/auth"
 )
 
@@ -20,7 +18,7 @@ const (
 
 func (h *handler) root(w http.ResponseWriter, _ *http.Request, st *state) {
 	if st.cur != nil {
-		redirect(w, "/account")
+		redirect(w, "/profile/")
 		return
 	}
 	redirect(w, "/login")
@@ -136,73 +134,7 @@ func (h *handler) reset(w http.ResponseWriter, r *http.Request, st *state) {
 	}
 }
 
-func (h *handler) account(w http.ResponseWriter, r *http.Request, st *state) {
-	if st.cur == nil {
-		redirect(w, "/login?return=/account")
-		return
-	}
-	h.renderAccount(w, r, st, http.StatusOK, &view{})
-}
-
-func (h *handler) renderAccount(w http.ResponseWriter, r *http.Request, st *state, status int, v *view) {
-	sessions, err := h.auth.Sessions(r.Context(), st.cur.User.ID)
-	if err != nil {
-		h.fail(w, r, err)
-		return
-	}
-	v.st = st
-	for _, s := range sessions {
-		v.Sessions = append(v.Sessions, sessionRow{
-			ID: s.ID.String(), AuthTime: s.AuthTime.Format("2006-01-02 15:04 MST"), LastSeen: s.LastSeenAt.Format("2006-01-02 15:04 MST"),
-			IP: s.IP, UserAgent: s.UserAgent, Current: s.ID == st.cur.Session.ID,
-		})
-	}
-	h.render(w, r, status, "account", v)
-}
-
-func (h *handler) changePassword(w http.ResponseWriter, r *http.Request, st *state) {
-	if !h.signedIn(w, r, st) {
-		return
-	}
-	pw := r.PostFormValue("new")
-	if pw != r.PostFormValue("repeat") {
-		h.renderAccount(w, r, st, http.StatusBadRequest, &view{Error: msgMismatch})
-		return
-	}
-	err := h.auth.ChangePassword(r.Context(), st.cur, r.PostFormValue("current"), pw, h.client(r))
-	var th *auth.ThrottledError
-	var pe *auth.PasswordError
-	switch {
-	case errors.As(err, &th):
-		h.throttled(w, r, st, th.RetryAfter)
-	case errors.As(err, &pe):
-		h.renderAccount(w, r, st, http.StatusBadRequest, &view{Error: pe.Reason})
-	case errors.Is(err, auth.ErrBadCredentials):
-		h.renderAccount(w, r, st, http.StatusBadRequest, &view{Error: "The current password is wrong."})
-	case err != nil:
-		h.fail(w, r, err)
-	default:
-		h.renderAccount(w, r, st, http.StatusOK, &view{Notice: "Your password has been changed. Your other sessions have ended."})
-	}
-}
-
-func (h *handler) endSession(w http.ResponseWriter, r *http.Request, st *state) {
-	if !h.signedIn(w, r, st) {
-		return
-	}
-	id, err := uuid.Parse(r.PostFormValue("session"))
-	if err != nil {
-		redirect(w, "/account")
-		return
-	}
-	if err := h.auth.EndSession(r.Context(), st.cur.User.ID, id); err != nil {
-		h.fail(w, r, err)
-		return
-	}
-	if id == st.cur.Session.ID {
-		clearCookie(w)
-		redirect(w, "/login")
-		return
-	}
-	redirect(w, "/account")
+// account is the old account page's address, kept for bookmarks.
+func (h *handler) account(w http.ResponseWriter, _ *http.Request, _ *state) {
+	redirect(w, "/profile/")
 }

@@ -10,10 +10,12 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"gorm.io/gorm"
 
+	"gitlab.rand0m.me/share/idp/backend/internal/access"
 	"gitlab.rand0m.me/share/idp/backend/internal/auth"
 	"gitlab.rand0m.me/share/idp/backend/internal/db/dbtest"
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
@@ -31,6 +33,12 @@ func (r *recorder) Send(_ context.Context, m mail.Message) error {
 	defer r.mu.Unlock()
 	r.sent = append(r.sent, m)
 	return nil
+}
+
+// testApp stands in for the profile app's build.
+var testApp = fstest.MapFS{
+	"index.html":       {Data: []byte("<app-root></app-root>")},
+	"main-7Q2ZK4LD.js": {Data: []byte("console.log(1)")},
 }
 
 type site struct {
@@ -88,7 +96,7 @@ func TestPages(t *testing.T) {
 		a := auth.New(gdb, dir, auth.NewHasher(bytes.Repeat([]byte("p"), 32), nil), rec,
 			auth.Config{PublicURL: "https://www.idp.acmealias.org", IdleTimeout: 8 * time.Hour, MaxAge: 168 * time.Hour}, log)
 		s := &site{mux: http.NewServeMux(), mail: rec}
-		Mount(Deps{Auth: a, Log: log})(s.mux)
+		Mount(Deps{Auth: a, Dir: dir, Access: access.New(gdb, dir), Log: log, Profile: testApp})(s.mux)
 
 		// Set alice's password through the forgot/reset pages.
 		resp := s.do(t, "POST", "/password/forgot", "", url.Values{"login": {"alice"}})
@@ -130,38 +138,49 @@ func TestPages(t *testing.T) {
 		if !strings.Contains(resp.Header.Get("Set-Cookie"), "__Host-idp_session=") || !strings.Contains(resp.Header.Get("Set-Cookie"), "HttpOnly; Secure; SameSite=Lax") {
 			t.Errorf("cookie: %s", resp.Header.Get("Set-Cookie"))
 		}
-		if resp := s.do(t, "GET", "/", cookie, nil); resp.Header.Get("Location") != "/account" {
+		if resp := s.do(t, "GET", "/", cookie, nil); resp.Header.Get("Location") != "/profile/" {
 			t.Errorf("GET / signed in → %q", resp.Header.Get("Location"))
 		}
-		if b := body(s.do(t, "GET", "/account", cookie, nil)); !strings.Contains(b, alice.Email) {
-			t.Error("account page lacks the email")
+		if resp := s.do(t, "GET", "/account", cookie, nil); resp.StatusCode != 303 || resp.Header.Get("Location") != "/profile/" {
+			t.Errorf("GET /account → %d %q", resp.StatusCode, resp.Header.Get("Location"))
+		}
+		if b := body(s.do(t, "GET", "/login", cookie, nil)); !strings.Contains(b, `href="/profile/">`+alice.DisplayName) {
+			t.Error("header lacks the profile link")
 		}
 
 		// A post carrying a session but no token signs in again and rotates.
 		resp = s.do(t, "POST", "/login", cookie, url.Values{"login": {"alice"}, "password": {pw}, "return": {"//evil.example/"}})
 		rotated := sessionCookie(resp)
-		if resp.StatusCode != 303 || resp.Header.Get("Location") != "/account" || rotated == "" || rotated == cookie {
+		if resp.StatusCode != 303 || resp.Header.Get("Location") != "/profile/" || rotated == "" || rotated == cookie {
 			t.Errorf("second sign-in: %d %q", resp.StatusCode, resp.Header.Get("Location"))
 		}
 
 		if resp := s.do(t, "POST", "/login", "", url.Values{"login": {"alice"}, "password": {pw}}, "Sec-Fetch-Site", "cross-site"); resp.StatusCode != 403 {
 			t.Errorf("cross-site sign-in: %d", resp.StatusCode)
 		}
-		form := url.Values{"current": {pw}, "new": {"new horse battery"}, "repeat": {"new horse battery"}}
-		if resp := s.do(t, "POST", "/account/password", rotated, form); resp.StatusCode != 403 {
-			t.Errorf("password change without token: %d", resp.StatusCode)
+		if resp := s.do(t, "POST", "/logout", rotated, url.Values{}); resp.StatusCode != 403 {
+			t.Errorf("sign-out without token: %d", resp.StatusCode)
 		}
-		form.Set("csrf", csrfToken(rotated))
-		if resp := s.do(t, "POST", "/account/password", rotated, form); resp.StatusCode != 200 {
-			t.Errorf("password change: %d", resp.StatusCode)
+		if resp := s.do(t, "GET", "/profile/security", rotated, nil); resp.StatusCode != 200 || resp.Header.Get("Cache-Control") != "no-store" ||
+			!strings.Contains(resp.Header.Get("Content-Security-Policy"), "frame-ancestors 'none'") {
+			t.Errorf("profile entry page: %d %q", resp.StatusCode, resp.Header.Get("Cache-Control"))
 		}
 
 		resp = s.do(t, "POST", "/logout", rotated, url.Values{"csrf": {csrfToken(rotated)}})
 		if resp.StatusCode != 303 || resp.Header.Get("Location") != "/login" {
 			t.Errorf("sign-out: %d", resp.StatusCode)
 		}
-		if resp := s.do(t, "GET", "/account", rotated, nil); resp.Header.Get("Location") != "/login?return=/account" {
-			t.Errorf("account after sign-out → %q", resp.Header.Get("Location"))
+		for target, want := range map[string]string{
+			"/profile/security":   "/login?return=/profile/security",
+			"/profile/index.html": "/login?return=/profile/index.html",
+			"/profile/a&b":        "/login?return=/profile/a%26b",
+		} {
+			if resp := s.do(t, "GET", target, rotated, nil); resp.Header.Get("Location") != want {
+				t.Errorf("%s after sign-out → %q", target, resp.Header.Get("Location"))
+			}
+		}
+		if resp := s.do(t, "GET", "/profile/main-7Q2ZK4LD.js", "", nil); resp.StatusCode != 200 || !strings.Contains(resp.Header.Get("Cache-Control"), "immutable") {
+			t.Errorf("hashed file: %d %q", resp.StatusCode, resp.Header.Get("Cache-Control"))
 		}
 	})
 }
