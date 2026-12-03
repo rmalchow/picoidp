@@ -56,6 +56,9 @@ func (h *handler) mountAPI(mux *http.ServeMux) {
 	} {
 		mux.Handle(pattern, cop.Handler(h.api(fn)))
 	}
+	if h.oidc != nil {
+		mux.Handle("GET /api/me/applications", cop.Handler(h.api(h.applications)))
+	}
 }
 
 // api sets the API headers and requires a valid session, answering 401 without one.

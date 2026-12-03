@@ -1,0 +1,135 @@
+package web
+
+import (
+	"errors"
+	"net/http"
+	"net/url"
+	"slices"
+	"strings"
+
+	"gitlab.rand0m.me/share/idp/backend/internal/auth"
+	"gitlab.rand0m.me/share/idp/backend/internal/directory"
+	"gitlab.rand0m.me/share/idp/backend/internal/oidc"
+)
+
+const (
+	msgBadAuthorize = "This sign-in link is invalid."
+	msgBadLogout    = "This sign-out link is invalid."
+)
+
+// authorize is GET /oauth2/authorize: every protocol decision is oidc's (design.md Decision 6).
+func (h *handler) authorize(w http.ResponseWriter, r *http.Request, st *state) {
+	var sess *auth.Session
+	if st.cur != nil {
+		sess = &st.cur.Session
+	}
+	res, err := h.oidc.Authorize(r.Context(), r.URL.Query(), sess)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	switch res.Outcome {
+	case oidc.Invalid:
+		h.notice(w, r, st, http.StatusBadRequest, msgBadAuthorize)
+	case oidc.SignIn:
+		redirect(w, "/login?return="+url.QueryEscape(res.URL))
+	case oidc.SecondFactorNeeded:
+		h.render(w, r, http.StatusForbidden, "notice", &view{st: st,
+			Notice: res.ClientName + " requires two-step sign-in. Set up an authenticator app or a passkey in your profile.",
+			Link:   "/profile/security", LinkText: "Set up two-step sign-in"})
+	case oidc.Denied:
+		h.render(w, r, http.StatusForbidden, "notice", &view{st: st,
+			Notice: "You have no access to " + res.ClientName + ". If you are signed in with the wrong account, sign out and try again.",
+			Link:   "/logout", LinkText: "Sign out"})
+	default:
+		w.Header().Set("Location", res.URL)
+		w.WriteHeader(http.StatusSeeOther)
+	}
+}
+
+// rpLogout is GET and POST /oauth2/logout, RP-initiated logout (design.md Decision 14).
+func (h *handler) rpLogout(w http.ResponseWriter, r *http.Request, st *state) {
+	get := func(k string) string {
+		if r.Method == http.MethodPost {
+			return r.PostFormValue(k)
+		}
+		return r.URL.Query().Get(k)
+	}
+	hint, clientID, after, state := get("id_token_hint"), get("client_id"), get("post_logout_redirect_uri"), get("state")
+	// 1. Which client?
+	hintSID := ""
+	if hint != "" {
+		aud, sid, err := h.oidc.LogoutHint(r.Context(), hint)
+		if errors.Is(err, oidc.ErrInvalidToken) || (err == nil && clientID != "" && clientID != aud) {
+			h.notice(w, r, st, http.StatusBadRequest, msgBadLogout)
+			return
+		} else if err != nil {
+			h.fail(w, r, err)
+			return
+		}
+		clientID, hintSID = aud, sid
+	}
+	// 2. Where to go after?
+	target := "/login"
+	if after != "" {
+		c, err := h.dir.ClientBySlug(r.Context(), clientID)
+		if errors.Is(err, directory.ErrNotFound) || (err == nil && !slices.Contains(c.PostLogoutURIs, after)) {
+			h.notice(w, r, st, http.StatusBadRequest, msgBadLogout)
+			return
+		} else if err != nil {
+			h.fail(w, r, err)
+			return
+		}
+		target = after
+		if state != "" {
+			sep := "?"
+			if strings.Contains(after, "?") {
+				sep = "&"
+			}
+			target += sep + url.Values{"state": {state}}.Encode()
+		}
+	}
+	// 3. Confirm or not?
+	if st.cur == nil {
+		redirect(w, target)
+		return
+	}
+	if r.Method == http.MethodPost {
+		if !h.signedIn(w, r, st) {
+			return
+		}
+	} else if hintSID == "" || hintSID != st.cur.Session.ID.String() {
+		hidden := map[string]string{}
+		for k, v := range map[string]string{"id_token_hint": hint, "client_id": clientID, "post_logout_redirect_uri": after, "state": state} {
+			if v != "" {
+				hidden[k] = v
+			}
+		}
+		h.render(w, r, http.StatusOK, "logout", &view{st: st, Action: "/oauth2/logout", Hidden: hidden})
+		return
+	}
+	// 4. End: the session and every sign-in made in it.
+	if err := h.oidc.EndSessionGrants(r.Context(), st.cur.Session.ID); err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	if err := h.auth.Logout(r.Context(), st.cur.Session.ID); err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	clearCookie(w)
+	// 5. Redirect.
+	w.Header().Set("Location", target)
+	w.WriteHeader(http.StatusSeeOther)
+}
+
+// applications is GET /api/me/applications: the clients with a launch URL the gate admits the
+// caller to (design.md Decision 16).
+func (h *handler) applications(w http.ResponseWriter, r *http.Request, m me) {
+	apps, err := h.oidc.Applications(r.Context(), m.cur.User.ID)
+	if err != nil {
+		h.apiFail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, apps)
+}

@@ -364,3 +364,16 @@ func (s *Service) Introspect(ctx context.Context, caller directory.Client, t str
 		"exp": g.ExpiresAt.Unix(), "iat": g.UpdatedAt.Unix(), "token_type": "refresh_token",
 	}, nil
 }
+
+// ErrInvalidToken is a token or logout hint that the idp does not accept.
+var ErrInvalidToken = errToken
+
+// LogoutHint verifies an id_token_hint: an ID token signed by a published key of the idp,
+// expired or not. It returns the client id (aud) and the session id (sid) it names.
+func (s *Service) LogoutHint(ctx context.Context, hint string) (clientID, sid string, err error) {
+	cl, err := s.verifyToken(ctx, hint, typID, true)
+	if err != nil {
+		return "", "", err
+	}
+	return cl.Aud, cl.SID, nil
+}

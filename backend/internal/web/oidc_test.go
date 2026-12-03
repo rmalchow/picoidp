@@ -1,0 +1,312 @@
+package web
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"image"
+	"image/png"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+
+	"gitlab.rand0m.me/share/idp/backend/internal/access"
+	"gitlab.rand0m.me/share/idp/backend/internal/auth"
+	"gitlab.rand0m.me/share/idp/backend/internal/db/dbtest"
+	"gitlab.rand0m.me/share/idp/backend/internal/directory"
+	"gitlab.rand0m.me/share/idp/backend/internal/oidc"
+)
+
+const (
+	rpCallback = "https://wiki.example.org/callback"
+	rpAfter    = "https://wiki.example.org/"
+	rpVerifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+	testIssuer = "https://www.idp.acmealias.org"
+)
+
+type oidcFixture struct {
+	*mfaFixture
+	dir    *directory.Service
+	wiki   directory.Client
+	secret string
+}
+
+func newOIDCFixture(t *testing.T, gdb *gorm.DB) *oidcFixture {
+	t.Helper()
+	ctx := context.Background()
+	log := slog.New(slog.DiscardHandler)
+	f := &oidcFixture{mfaFixture: &mfaFixture{site: &site{mux: http.NewServeMux()}, gdb: gdb, users: map[string]directory.User{}}}
+	f.dir = directory.New(gdb, log)
+	hasher := auth.NewHasher(bytes.Repeat([]byte("p"), 32), nil)
+	f.a = auth.New(gdb, f.dir, hasher, &recorder{},
+		auth.Config{PublicURL: testIssuer, IdleTimeout: 8 * time.Hour, MaxAge: 168 * time.Hour, Keys: testKeys}, log)
+	provider := oidc.New(gdb, f.dir, f.a, testKeys, testIssuer, log)
+	if err := provider.Maintain(ctx); err != nil {
+		t.Fatal(err)
+	}
+	provider.Mount(f.mux)
+	Mount(Deps{Auth: f.a, Dir: f.dir, Access: access.New(gdb, f.dir), OIDC: provider, Log: log, Profile: testApp})(f.mux)
+	hash, _ := hasher.Hash(ctx, testPassword)
+	for _, name := range []string{"alice", "bob"} {
+		u, err := f.dir.CreateUser(ctx, directory.System, directory.RootID, directory.UserInput{Username: name, Email: name + "@example.org", Enabled: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := gdb.Table("users").Where("id = ?", u.ID).Update("password_hash", hash).Error; err != nil {
+			t.Fatal(err)
+		}
+		f.users[name] = u
+	}
+	var err error
+	f.wiki, f.secret, err = f.dir.CreateClient(ctx, directory.System, directory.RootID, directory.ClientInput{
+		Slug: "wiki", Name: "Team wiki", Confidential: true, GrantTypes: []string{"authorization_code", "refresh_token"},
+		RedirectURIs: []string{rpCallback}, PostLogoutURIs: []string{rpAfter}, LaunchURL: rpAfter,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+func authorizeURL(extra ...string) string {
+	sum := sha256.Sum256([]byte(rpVerifier))
+	v := url.Values{"client_id": {"wiki"}, "redirect_uri": {rpCallback}, "response_type": {"code"}, "scope": {"openid profile calendar"},
+		"code_challenge": {base64.RawURLEncoding.EncodeToString(sum[:])}, "code_challenge_method": {"S256"}, "state": {"xyz"}}
+	for i := 0; i+1 < len(extra); i += 2 {
+		if extra[i+1] == "" {
+			v.Del(extra[i])
+		} else {
+			v.Set(extra[i], extra[i+1])
+		}
+	}
+	return "/oauth2/authorize?" + v.Encode()
+}
+
+func location(t *testing.T, resp *http.Response) *url.URL {
+	t.Helper()
+	u, err := url.Parse(resp.Header.Get("Location"))
+	if err != nil || resp.StatusCode != http.StatusSeeOther {
+		t.Fatalf("not a redirect: %d %q", resp.StatusCode, resp.Header.Get("Location"))
+	}
+	return u
+}
+
+func (f *oidcFixture) token(t *testing.T, form url.Values, secret string) (*http.Response, map[string]any) {
+	t.Helper()
+	basic := "Basic " + base64.StdEncoding.EncodeToString([]byte("wiki:"+secret))
+	resp := f.do(t, "POST", "/oauth2/token", "", form, "Authorization", basic)
+	m := map[string]any{}
+	_ = json.NewDecoder(resp.Body).Decode(&m)
+	return resp, m
+}
+
+// signIn runs authorize → token for the browser cookie and returns the token response.
+func (f *oidcFixture) signIn(t *testing.T, cookie string) map[string]any {
+	t.Helper()
+	u := location(t, f.do(t, "GET", authorizeURL(), cookie, nil))
+	if u.Query().Get("code") == "" || u.Query().Get("state") != "xyz" || u.Query().Get("iss") != testIssuer {
+		t.Fatalf("authorize: %s", u)
+	}
+	resp, m := f.token(t, url.Values{"grant_type": {"authorization_code"}, "code": {u.Query().Get("code")},
+		"redirect_uri": {rpCallback}, "code_verifier": {rpVerifier}}, f.secret)
+	if resp.StatusCode != 200 || resp.Header.Get("Cache-Control") != "no-store" {
+		t.Fatalf("token: %d %v", resp.StatusCode, m)
+	}
+	return m
+}
+
+func TestOIDCEndpoints(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := newOIDCFixture(t, gdb)
+		ctx := context.Background()
+
+		var disc map[string]any
+		_ = json.NewDecoder(f.do(t, "GET", "/.well-known/openid-configuration", "", nil).Body).Decode(&disc)
+		if gt, _ := json.Marshal(disc["grant_types_supported"]); disc["issuer"] != testIssuer ||
+			string(gt) != `["authorization_code","refresh_token","client_credentials"]` {
+			t.Errorf("discovery: %v", disc)
+		}
+		resp := f.do(t, "OPTIONS", "/oauth2/token", "", nil, "Origin", "https://spa.example.org", "Access-Control-Request-Method", "POST")
+		if resp.Header.Get("Access-Control-Allow-Origin") != "*" || resp.Header.Get("Access-Control-Allow-Credentials") != "" ||
+			!strings.Contains(resp.Header.Get("Access-Control-Allow-Methods"), "POST") {
+			t.Errorf("preflight: %d %v", resp.StatusCode, resp.Header)
+		}
+
+		// Requests refused before any redirect, or on the redirect URI.
+		resp = f.do(t, "GET", authorizeURL("redirect_uri", "https://evil.example/cb"), "", nil)
+		if resp.StatusCode != 400 || resp.Header.Get("Location") != "" {
+			t.Errorf("unregistered redirect: %d %q", resp.StatusCode, resp.Header.Get("Location"))
+		}
+		u := location(t, f.do(t, "GET", authorizeURL("code_challenge", ""), "", nil))
+		if u.Host != "wiki.example.org" || u.Query().Get("error") != "invalid_request" || u.Query().Get("state") != "xyz" {
+			t.Errorf("missing PKCE: %s", u)
+		}
+		u = location(t, f.do(t, "GET", authorizeURL(), "", nil))
+		if u.Path != "/login" || !strings.HasPrefix(u.Query().Get("return"), "/oauth2/authorize?") {
+			t.Errorf("no session: %s", u)
+		}
+		u = location(t, f.do(t, "GET", authorizeURL("prompt", "none"), "", nil))
+		if u.Query().Get("error") != "login_required" || u.Query().Get("state") != "xyz" {
+			t.Errorf("prompt=none: %s", u)
+		}
+
+		// max_age=0 and prompt=login: back through /login, then a code.
+		cookie := f.login(t, "alice")
+		for _, extra := range [][]string{{"max_age", "0"}, {"prompt", "login"}} {
+			u = location(t, f.do(t, "GET", authorizeURL(extra...), cookie, nil))
+			ret := u.Query().Get("return")
+			if u.Path != "/login" || strings.Contains(ret, "max_age") || strings.Contains(ret, "prompt") {
+				t.Fatalf("%v: %s", extra, u)
+			}
+			resp = f.do(t, "POST", "/login", cookie, url.Values{"login": {"alice"}, "password": {testPassword}, "return": {ret}})
+			cookie = sessionCookie(resp)
+			if next := location(t, resp); next.String() != ret {
+				t.Fatalf("login return: %s", next)
+			}
+			if code := location(t, f.do(t, "GET", ret, cookie, nil)).Query().Get("code"); code == "" {
+				t.Errorf("%v: no code after the sign-in", extra)
+			}
+		}
+
+		// The full happy path, with a picture.
+		img := image.NewGray(image.Rect(0, 0, 64, 64))
+		var b bytes.Buffer
+		_ = png.Encode(&b, img)
+		av, err := directory.NormalizeAvatar(b.Bytes())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := f.dir.SetAvatar(ctx, directory.System, f.users["alice"].ID, av); err != nil {
+			t.Fatal(err)
+		}
+		tr := f.signIn(t, cookie)
+		if tr["scope"] != "openid profile" {
+			t.Errorf("scope: %v", tr["scope"])
+		}
+		resp = f.do(t, "GET", "/oauth2/userinfo", "", nil, "Authorization", "Bearer "+tr["access_token"].(string))
+		var info map[string]any
+		_ = json.NewDecoder(resp.Body).Decode(&info)
+		want := testIssuer + "/avatars/" + f.users["alice"].ID.String() + "?v=" + av.Digest[:8]
+		if resp.StatusCode != 200 || info["picture"] != want || info["sub"] != f.users["alice"].ID.String() {
+			t.Errorf("userinfo: %d %v", resp.StatusCode, info)
+		}
+
+		// Wrong secret; introspection of garbage; revocation.
+		if resp, m := f.token(t, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {tr["refresh_token"].(string)}}, "wrong"); resp.StatusCode != 401 || m["error"] != "invalid_client" {
+			t.Errorf("wrong secret: %d %v", resp.StatusCode, m)
+		}
+		basic := "Basic " + base64.StdEncoding.EncodeToString([]byte("wiki:"+f.secret))
+		if b := body(f.do(t, "POST", "/oauth2/introspect", "", url.Values{"token": {"abc"}}, "Authorization", basic)); strings.TrimSpace(b) != `{"active":false}` {
+			t.Errorf("introspect: %s", b)
+		}
+		if resp := f.do(t, "POST", "/oauth2/revoke", "", url.Values{"token": {tr["refresh_token"].(string)}}, "Authorization", basic); resp.StatusCode != 200 {
+			t.Errorf("revoke: %d", resp.StatusCode)
+		}
+		if _, m := f.token(t, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {tr["refresh_token"].(string)}}, f.secret); m["error"] != "invalid_grant" {
+			t.Errorf("refresh after revoke: %v", m)
+		}
+
+		// A disabled user's access token is refused at userinfo.
+		tr = f.signIn(t, cookie)
+		off := false
+		if _, err := f.dir.UpdateUser(ctx, directory.System, f.users["alice"].ID, directory.UserPatch{Enabled: &off}); err != nil {
+			t.Fatal(err)
+		}
+		resp = f.do(t, "GET", "/oauth2/userinfo", "", nil, "Authorization", "Bearer "+tr["access_token"].(string))
+		if resp.StatusCode != 401 || !strings.Contains(resp.Header.Get("WWW-Authenticate"), `error="invalid_token"`) {
+			t.Errorf("userinfo of a disabled user: %d", resp.StatusCode)
+		}
+	})
+}
+
+func TestOIDCGateAndLogout(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := newOIDCFixture(t, gdb)
+		ctx := context.Background()
+		editors, err := f.dir.CreateGroup(ctx, directory.System, directory.RootID, "wiki-editors", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := f.dir.AddMember(ctx, directory.System, editors.ID, f.users["alice"].ID, nil, ""); err != nil {
+			t.Fatal(err)
+		}
+		yes := true
+		if _, err := f.dir.UpdateClient(ctx, directory.System, f.wiki.ID, directory.ClientPatch{Restricted: &yes}); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.dir.SetClientGroups(ctx, directory.System, f.wiki.ID, []uuid.UUID{editors.ID}); err != nil {
+			t.Fatal(err)
+		}
+		if resp := f.do(t, "GET", authorizeURL(), f.login(t, "bob"), nil); resp.StatusCode != 403 || !strings.Contains(body(resp), "/logout") {
+			t.Errorf("not admitted: %d", resp.StatusCode)
+		}
+
+		cookie := f.login(t, "alice")
+		tr := f.signIn(t, cookie)
+		hint := tr["id_token"].(string)
+		// Unregistered post-logout URI, or a hint with a bad signature: an error page, the session stays.
+		for _, q := range []url.Values{
+			{"id_token_hint": {hint}, "post_logout_redirect_uri": {"https://evil.example/"}},
+			{"id_token_hint": {hint[:len(hint)-4] + "AAAA"}, "post_logout_redirect_uri": {rpAfter}},
+		} {
+			if resp := f.do(t, "GET", "/oauth2/logout?"+q.Encode(), cookie, nil); resp.StatusCode != 400 || resp.Header.Get("Location") != "" {
+				t.Errorf("bad logout: %d", resp.StatusCode)
+			}
+		}
+		f.session(t, cookie)
+		// Without a hint: a confirmation page.
+		if resp := f.do(t, "GET", "/oauth2/logout", cookie, nil); resp.StatusCode != 200 || !strings.Contains(body(resp), `action="/oauth2/logout"`) {
+			t.Errorf("no hint: %d", resp.StatusCode)
+		}
+		// With the current session's hint: ended at once, sign-ins revoked, back to the client.
+		q := url.Values{"id_token_hint": {hint}, "post_logout_redirect_uri": {rpAfter}, "state": {"abc"}}
+		u := location(t, f.do(t, "GET", "/oauth2/logout?"+q.Encode(), cookie, nil))
+		if u.String() != rpAfter+"?state=abc" {
+			t.Errorf("logout redirect: %s", u)
+		}
+		if cur, _ := f.a.Session(ctx, cookie); cur != nil {
+			t.Error("session survived the logout")
+		}
+		if _, m := f.token(t, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {tr["refresh_token"].(string)}}, f.secret); m["error"] != "invalid_grant" {
+			t.Errorf("refresh after logout: %v", m)
+		}
+	})
+}
+
+func TestApplications(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := newOIDCFixture(t, gdb)
+		ctx := context.Background()
+		g, err := f.dir.CreateGroup(ctx, directory.System, directory.RootID, "grafana-users", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, in := range []directory.ClientInput{
+			{Slug: "grafana", Name: "Grafana", Restricted: true, LaunchURL: "https://grafana.example.org/", GrantTypes: []string{"authorization_code"}, RedirectURIs: []string{"https://grafana.example.org/cb"}},
+			{Slug: "api", Name: "API", GrantTypes: []string{"authorization_code"}, RedirectURIs: []string{"https://api.example.org/cb"}},
+		} {
+			c, _, err := f.dir.CreateClient(ctx, directory.System, directory.RootID, in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if in.Restricted {
+				if err := f.dir.SetClientGroups(ctx, directory.System, c.ID, []uuid.UUID{g.ID}); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		resp := f.do(t, "GET", "/api/me/applications", f.login(t, "alice"), nil)
+		if b := strings.TrimSpace(body(resp)); resp.StatusCode != 200 ||
+			b != `[{"client_id":"wiki","name":"Team wiki","launch_url":"https://wiki.example.org/"}]` {
+			t.Errorf("applications: %d %s", resp.StatusCode, b)
+		}
+	})
+}

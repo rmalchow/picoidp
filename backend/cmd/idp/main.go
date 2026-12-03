@@ -22,6 +22,7 @@ import (
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
 	"gitlab.rand0m.me/share/idp/backend/internal/kek"
 	"gitlab.rand0m.me/share/idp/backend/internal/mail"
+	"gitlab.rand0m.me/share/idp/backend/internal/oidc"
 	"gitlab.rand0m.me/share/idp/backend/internal/server"
 	"gitlab.rand0m.me/share/idp/backend/internal/web"
 	"gitlab.rand0m.me/share/idp/backend/migrations"
@@ -85,10 +86,18 @@ func run(ctx context.Context, environ []string, out io.Writer) int {
 	// Mail jobs in flight finish before the pool closes (defers run last-in, first-out).
 	defer mailer.Wait()
 	log.Info("mail", "server", cfg.SMTP.String())
+	keys := kek.New(cfg.KeyEncryptionKey)
 	authn := auth.New(gdb, dir, auth.NewHasher(cfg.PasswordPepper, cfg.PasswordPepperPrevious), mailer, auth.Config{
 		PublicURL: cfg.PublicURL, IdleTimeout: cfg.SessionIdleTimeout, MaxAge: cfg.SessionMaxAge,
-		Keys: kek.New(cfg.KeyEncryptionKey),
+		Keys: keys,
 	}, log)
+	provider := oidc.New(gdb, dir, authn, keys, cfg.PublicURL, log)
+	// An idp that cannot sign is useless: a signing key that cannot be made or decrypted refuses
+	// the start, as a failed migration does.
+	if err := provider.Maintain(ctx); err != nil {
+		log.Error("cannot prepare the signing keys", "error", err)
+		return 1
+	}
 	if groupID, err := dir.Bootstrap(ctx, cfg.BootstrapUsername, cfg.BootstrapEmail); err != nil {
 		log.Error("cannot start", "error", err)
 		return 1
@@ -105,6 +114,7 @@ func run(ctx context.Context, environ []string, out io.Writer) int {
 	var purges sync.WaitGroup
 	purges.Go(func() { dir.RunPurge(purgeCtx, 24*time.Hour) })
 	purges.Go(func() { authn.RunPurge(purgeCtx, time.Hour) })
+	purges.Go(func() { provider.RunMaintain(purgeCtx, time.Hour) })
 	defer func() { stopPurge(); purges.Wait() }()
 
 	ln, err := net.Listen("tcp", cfg.ListenAddr)
@@ -113,8 +123,8 @@ func run(ctx context.Context, environ []string, out io.Writer) int {
 		return 1
 	}
 	log.Info("listening", "addr", ln.Addr().String())
-	if err := server.Run(ctx, server.New(sqlDB, log, web.Mount(web.Deps{
-		Auth: authn, Dir: dir, Access: acl, TrustedProxies: cfg.TrustedProxies, Log: log,
+	if err := server.Run(ctx, server.New(sqlDB, log, provider.Mount, web.Mount(web.Deps{
+		Auth: authn, Dir: dir, Access: acl, OIDC: provider, TrustedProxies: cfg.TrustedProxies, Log: log,
 	})), ln, cfg.ShutdownGrace); err != nil {
 		log.Error("stopped", "error", err)
 		return 1

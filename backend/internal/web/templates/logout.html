@@ -2,9 +2,10 @@
 {{define "content"}}
 <h1>Sign out?</h1>
 <p class="lede">This ends your session in this browser.</p>
-<form method="post" action="/logout">
+<form method="post" action="{{if .Action}}{{.Action}}{{else}}/logout{{end}}">
   <input type="hidden" name="csrf" value="{{.CSRF}}">
-  <button type="submit">Sign out</button>
+  {{range $name, $value := .Hidden}}<input type="hidden" name="{{$name}}" value="{{$value}}">
+  {{end}}<button type="submit">Sign out</button>
 </form>
 <p class="aside"><a href="/">Cancel</a></p>
 {{end}}

@@ -22,6 +22,7 @@ import (
 	"gitlab.rand0m.me/share/idp/backend/internal/access"
 	"gitlab.rand0m.me/share/idp/backend/internal/auth"
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
+	"gitlab.rand0m.me/share/idp/backend/internal/oidc"
 	"gitlab.rand0m.me/share/idp/backend/internal/spa"
 )
 
@@ -65,6 +66,7 @@ type Deps struct {
 	Auth           *auth.Service
 	Dir            *directory.Service
 	Access         *access.Service
+	OIDC           *oidc.Service  // nil: no /oauth2/authorize, /oauth2/logout or /api/me/applications
 	TrustedProxies []netip.Prefix // IDP_TRUSTED_PROXIES
 	Log            *slog.Logger
 	// Profile is the profile app's build; nil means the one embedded in the binary, if any.
@@ -75,6 +77,7 @@ type handler struct {
 	auth   *auth.Service
 	dir    *directory.Service
 	access *access.Service
+	oidc   *oidc.Service
 	ip     *clientIP
 	log    *slog.Logger
 }
@@ -87,14 +90,14 @@ type state struct {
 
 // Mount returns the function that adds the pages to the server's mux.
 func Mount(d Deps) func(*http.ServeMux) {
-	h := &handler{auth: d.Auth, dir: d.Dir, access: d.Access, ip: &clientIP{trusted: d.TrustedProxies, log: d.Log}, log: d.Log}
+	h := &handler{auth: d.Auth, dir: d.Dir, access: d.Access, oidc: d.OIDC, ip: &clientIP{trusted: d.TrustedProxies, log: d.Log}, log: d.Log}
 	profile := d.Profile
 	if profile == nil {
 		profile, _ = spa.App("profile")
 	}
 	return func(mux *http.ServeMux) {
 		cop := http.NewCrossOriginProtection()
-		for pattern, fn := range map[string]func(http.ResponseWriter, *http.Request, *state){
+		routes := map[string]func(http.ResponseWriter, *http.Request, *state){
 			"GET /{$}":              h.root,
 			"GET /login":            h.loginForm,
 			"POST /login":           h.login,
@@ -108,7 +111,13 @@ func Mount(d Deps) func(*http.ServeMux) {
 			"GET /login/mfa":        h.mfaForm,
 			"POST /login/mfa":       h.mfa,
 			"POST /login/passkey":   h.passkeyLogin,
-		} {
+		}
+		if h.oidc != nil {
+			routes["GET /oauth2/authorize"] = h.authorize
+			routes["GET /oauth2/logout"] = h.rpLogout
+			routes["POST /oauth2/logout"] = h.rpLogout
+		}
+		for pattern, fn := range routes {
 			mux.Handle(pattern, cop.Handler(h.page(fn)))
 		}
 		h.mountAPI(mux)
@@ -215,6 +224,8 @@ type view struct {
 	Token    string
 	Link     string // notice page: a follow-up link
 	LinkText string
+	Action   string            // sign-out form: the action, "" for /logout
+	Hidden   map[string]string // sign-out form: hidden fields (RP-initiated logout)
 }
 
 // SignedIn is the user shown in the header, nil when signed out.
