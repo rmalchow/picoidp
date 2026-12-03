@@ -173,9 +173,16 @@ func (s *Service) UpdateUser(ctx context.Context, actor Actor, id uuid.UUID, p U
 		}).Error; err != nil {
 			return err
 		}
-		if s.EndSessions != nil && (!wasActive || !u.Active(s.now())) {
-			if err := s.EndSessions(tx, u.ID); err != nil {
-				return err
+		if !wasActive || !u.Active(s.now()) {
+			if s.EndSessions != nil {
+				if err := s.EndSessions(tx, u.ID); err != nil {
+					return err
+				}
+			}
+			if s.EndGrants != nil {
+				if err := s.EndGrants(tx, u.ID); err != nil {
+					return err
+				}
 			}
 		}
 		if _, ok := changes["email"]; ok && s.EmailChanged != nil {

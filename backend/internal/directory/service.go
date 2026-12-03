@@ -26,6 +26,10 @@ type Service struct {
 	// user's email changes; auth deletes the pending password-reset token.
 	EmailChanged func(tx *gorm.DB, userID uuid.UUID) error
 
+	// EndGrants, when set (by oidc.New), deletes the user's sign-ins to clients, under the same
+	// condition and in the same transaction as EndSessions.
+	EndGrants func(tx *gorm.DB, userID uuid.UUID) error
+
 	// ACL, set by access.New, keeps ACL entries in step with directory writes, inside their
 	// transaction. Unset (directory's own tests), the writes leave ACL entries alone.
 	ACL struct {
@@ -156,7 +160,7 @@ func exists(tx *gorm.DB, model any, query string, args ...any) (bool, error) {
 	return n > 0, err
 }
 
-// Kind reports whether id is a folder, user or group.
+// Kind reports whether id is a folder, user, group or client.
 func (s *Service) Kind(ctx context.Context, id uuid.UUID) (string, error) {
 	return kind(s.db.WithContext(ctx), id)
 }
@@ -165,7 +169,7 @@ func kind(tx *gorm.DB, id uuid.UUID) (string, error) {
 	for _, k := range []struct {
 		model any
 		kind  string
-	}{{&Folder{}, KindFolder}, {&User{}, KindUser}, {&Group{}, KindGroup}} {
+	}{{&Folder{}, KindFolder}, {&User{}, KindUser}, {&Group{}, KindGroup}, {&Client{}, KindClient}} {
 		ok, err := exists(tx, k.model, "id = ?", id)
 		if err != nil {
 			return "", err
@@ -177,17 +181,17 @@ func kind(tx *gorm.DB, id uuid.UUID) (string, error) {
 	return "", ErrNotFound
 }
 
-// Object is an object's kind, name and path. A user's or group's path is its folder's path
-// plus its own id (LeafPath).
+// Object is an object's kind, name and path. A user's, group's or client's path is its folder's
+// path plus its own id (LeafPath); a client's name is its client_id.
 type Object struct {
 	ID               uuid.UUID
 	Kind, Name, Path string
 }
 
-// LeafPath is the path of a user or group with id in the folder at folderPath.
+// LeafPath is the path of a user, group or client with id in the folder at folderPath.
 func LeafPath(folderPath string, id uuid.UUID) string { return folderPath + id.String() + "/" }
 
-// Locate finds id among folders, users and groups inside tx. ErrNotFound if it is none of them.
+// Locate finds id among folders, users, groups and clients inside tx. ErrNotFound if it is none of them.
 func Locate(tx *gorm.DB, id uuid.UUID) (Object, error) {
 	var f Folder
 	err := tx.Where("id = ?", id).Take(&f).Error
@@ -197,7 +201,7 @@ func Locate(tx *gorm.DB, id uuid.UUID) (Object, error) {
 		return Object{}, err
 	}
 	for _, k := range []struct{ kind, table, name string }{
-		{KindUser, "users", "username"}, {KindGroup, "user_groups", "name"},
+		{KindUser, "users", "username"}, {KindGroup, "user_groups", "name"}, {KindClient, "clients", "slug"},
 	} {
 		var row struct{ Name, Path string }
 		err := tx.Table(k.table+" o").Select("o."+k.name+" AS name, folders.path AS path").

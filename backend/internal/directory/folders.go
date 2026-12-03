@@ -110,7 +110,7 @@ func (s *Service) DeleteFolder(ctx context.Context, actor Actor, id uuid.UUID) e
 		for _, c := range []struct {
 			model any
 			q     string
-		}{{&Folder{}, "parent_id = ?"}, {&User{}, "folder_id = ?"}, {&Group{}, "folder_id = ?"}} {
+		}{{&Folder{}, "parent_id = ?"}, {&User{}, "folder_id = ?"}, {&Group{}, "folder_id = ?"}, {&Client{}, "folder_id = ?"}} {
 			if found, err := exists(tx, c.model, c.q, id); err != nil {
 				return err
 			} else if found {
@@ -128,7 +128,7 @@ func (s *Service) DeleteFolder(ctx context.Context, actor Actor, id uuid.UUID) e
 	})
 }
 
-// Move puts a folder, user or group into folderID. A folder takes its subtree along. A move to
+// Move puts a folder, user, group or client into folderID. A folder takes its subtree along. A move to
 // the current folder changes nothing.
 func (s *Service) Move(ctx context.Context, actor Actor, id, folderID uuid.UUID) error {
 	if id == RootID {
@@ -160,12 +160,18 @@ func (s *Service) Move(ctx context.Context, actor Actor, id, folderID uuid.UUID)
 				return err
 			}
 			return s.moveLeaf(tx, actor, &Group{}, KindGroup, id, g.Name, g.FolderID, to)
+		case KindClient:
+			var c Client
+			if err := take(tx, &c, id); err != nil {
+				return err
+			}
+			return s.moveLeaf(tx, actor, &Client{}, KindClient, id, c.Slug, c.FolderID, to)
 		}
 		return s.moveFolder(tx, actor, id, to)
 	})
 }
 
-// moveLeaf moves a user or group: only folder_id changes.
+// moveLeaf moves a user, group or client: only folder_id changes.
 func (s *Service) moveLeaf(tx *gorm.DB, actor Actor, model any, kind string, id uuid.UUID, name string, fromID uuid.UUID, to Folder) error {
 	if fromID == to.ID {
 		return nil

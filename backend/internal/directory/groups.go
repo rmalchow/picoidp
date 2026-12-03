@@ -127,6 +127,9 @@ func (s *Service) DeleteGroup(ctx context.Context, actor Actor, id uuid.UUID) er
 		if err := tx.Model(&Membership{}).Where("group_id = ? OR member_group_id = ?", id, id).Count(&n).Error; err != nil {
 			return err
 		}
+		if err := s.unadmitGroup(tx, actor, g); err != nil {
+			return err
+		}
 		if err := tx.Delete(&Group{}, "id = ?", id).Error; err != nil {
 			return err
 		}

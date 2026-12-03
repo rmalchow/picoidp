@@ -323,3 +323,100 @@ func TestBootstrap(t *testing.T) {
 		}
 	})
 }
+
+func wantInvalid(t *testing.T, err error, field string) {
+	t.Helper()
+	var inv *InvalidError
+	if !errors.As(err, &inv) || inv.Field != field {
+		t.Errorf("got %v, want invalid %s", err, field)
+	}
+}
+
+func wiki() ClientInput {
+	return ClientInput{
+		Slug: "wiki", Name: "Team wiki", Confidential: true,
+		GrantTypes: []string{"refresh_token", "authorization_code"}, RedirectURIs: []string{"https://wiki.example.org/callback"},
+	}
+}
+
+func TestClients(t *testing.T) {
+	each(t, func(t *testing.T, s *Service, gdb *gorm.DB) {
+		c, secret, err := s.CreateClient(ctx, carol, RootID, wiki())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(secret) != 43 || c.GrantTypes != "authorization_code refresh_token" || c.GroupsClaim != "client" {
+			t.Errorf("created: %q %+v", secret, c)
+		}
+		stored := must[Client](t)(s.ClientBySlug(ctx, "wiki"))
+		if stored.SecretHash == nil || *stored.SecretHash != ClientSecretHash(secret) || len(stored.RedirectURIs) != 1 {
+			t.Errorf("stored: %+v", stored)
+		}
+		ev := events(t, gdb, "client.create")
+		if len(ev) != 1 || strings.Contains(ev[0].Detail, secret) || strings.Contains(ev[0].Detail, *stored.SecretHash) {
+			t.Errorf("create event: %+v", ev)
+		}
+		_, _, err = s.CreateClient(ctx, carol, RootID, wiki())
+		var conflict *ConflictError
+		if !errors.As(err, &conflict) || conflict.Field != "client_id" {
+			t.Errorf("duplicate slug: %v", err)
+		}
+
+		rotated := must[string](t)(s.RotateClientSecret(ctx, carol, c.ID))
+		if h := *must[Client](t)(s.Client(ctx, c.ID)).SecretHash; h != ClientSecretHash(rotated) || h == ClientSecretHash(secret) {
+			t.Error("rotation did not replace the hash")
+		}
+
+		// Validation names the field.
+		bad := wiki()
+		bad.Slug, bad.RedirectURIs = "plain", []string{"http://wiki.example.org/callback"}
+		_, _, err = s.CreateClient(ctx, carol, RootID, bad)
+		wantInvalid(t, err, "redirect_uris")
+		pub := wiki()
+		pub.Slug, pub.Confidential, pub.GrantTypes = "pub", false, []string{"authorization_code", "client_credentials"}
+		_, _, err = s.CreateClient(ctx, carol, RootID, pub)
+		wantInvalid(t, err, "grant_types")
+		no := false
+		_, err = s.UpdateClient(ctx, carol, c.ID, ClientPatch{Confidential: &no})
+		wantInvalid(t, err, "confidential")
+		name := "Wiki"
+		if u, err := s.UpdateClient(ctx, carol, c.ID, ClientPatch{Name: &name}); err != nil || u.Name != "Wiki" || len(u.RedirectURIs) != 1 {
+			t.Errorf("update: %+v %v", u, err)
+		}
+
+		// A folder holding a client is not empty.
+		f := must[Folder](t)(s.CreateFolder(ctx, carol, RootID, "apps"))
+		if err := s.Move(ctx, carol, c.ID, f.ID); err != nil {
+			t.Fatal(err)
+		}
+		if o, err := Locate(gdb, c.ID); err != nil || o.Kind != KindClient || o.Name != "wiki" || o.Path != LeafPath(f.Path, c.ID) {
+			t.Errorf("locate: %+v %v", o, err)
+		}
+		wantErr(t, s.DeleteFolder(ctx, carol, f.ID), ErrNotEmpty)
+
+		// Deleting the only admitted group keeps the client restricted, with no groups.
+		yes := true
+		must[Client](t)(s.UpdateClient(ctx, carol, c.ID, ClientPatch{Restricted: &yes}))
+		g := must[Group](t)(s.CreateGroup(ctx, carol, RootID, "wiki-editors", ""))
+		if err := s.SetClientGroups(ctx, carol, c.ID, []uuid.UUID{g.ID}); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.DeleteGroup(ctx, carol, g.ID); err != nil {
+			t.Fatal(err)
+		}
+		after := must[Client](t)(s.Client(ctx, c.ID))
+		if gs := must[[]Group](t)(s.ClientGroups(ctx, c.ID)); !after.Restricted || len(gs) != 0 {
+			t.Errorf("after group delete: restricted %v, groups %v", after.Restricted, gs)
+		}
+		if ev := events(t, gdb, "client.groups"); len(ev) != 2 || !strings.Contains(ev[0].Detail+ev[1].Detail, "group deleted") {
+			t.Errorf("client.groups events: %+v", ev)
+		}
+
+		if err := s.DeleteClient(ctx, carol, c.ID); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.DeleteFolder(ctx, carol, f.ID); err != nil {
+			t.Error(err)
+		}
+	})
+}

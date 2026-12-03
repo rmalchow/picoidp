@@ -61,6 +61,9 @@ func (s *Service) Grant(ctx context.Context, actor directory.Actor, targetID, pr
 		} else if err != nil {
 			return err
 		}
+		if principal.Kind != directory.KindUser && principal.Kind != directory.KindGroup && principal.Kind != directory.KindFolder {
+			return &directory.InvalidError{Field: "principal", Reason: "must be a user, a group or a folder"}
+		}
 		if ok, err := holds(tx, principals, Read, principal.Path, false); err != nil {
 			return err
 		} else if !ok {

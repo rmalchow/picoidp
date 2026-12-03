@@ -303,3 +303,33 @@ func TestDirectoryHooks(t *testing.T) {
 		}
 	})
 }
+
+func TestClients(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := setup(t, gdb)
+		c, _, err := f.dir.CreateClient(ctx, f.root, directory.RootID, directory.ClientInput{
+			Slug: "wiki", Name: "Team wiki", GrantTypes: []string{"authorization_code"},
+			RedirectURIs: []string{"https://wiki.example.org/callback"},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		// A client is a target, never a principal.
+		_, err = f.s.Grant(ctx, f.root, f.apps.ID, c.ID, Read, false)
+		var inv *directory.InvalidError
+		if !errors.As(err, &inv) || inv.Field != "principal" {
+			t.Errorf("grant to a client: %v", err)
+		}
+		// A recursive write on a folder applies to a client moved into it.
+		f.grant(f.root, f.tools.ID, f.carol.ID, Write, true)
+		if f.can(f.carol.ID, Write, c.ID) {
+			t.Error("write before the move")
+		}
+		if err := f.dir.Move(ctx, f.root, c.ID, f.tools.ID); err != nil {
+			t.Fatal(err)
+		}
+		if !f.can(f.carol.ID, Write, c.ID) {
+			t.Error("no write after the move")
+		}
+	})
+}
