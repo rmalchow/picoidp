@@ -89,6 +89,10 @@ func escapeLike(k string) string {
 // likePattern is a substring LIKE pattern for the folded q, with '!' as the escape character.
 func likePattern(q string) string { return "%" + escapeLike(db.Key(q)) + "%" }
 
+// prefixPattern is a prefix LIKE pattern for the folded q: emails match from their start only, so
+// that a query does not find every address of a shared domain.
+func prefixPattern(q string) string { return escapeLike(db.Key(q)) + "%" }
+
 // rankSQL is the rank of a row of spec for the folded query k (Decision 5's table: 0 name equals
 // k, 1 name starts with k, 2 email starts with k, 3 display name starts with k, 4 anything else),
 // as SQL with its arguments. rankOf computes the same in Go.
@@ -141,9 +145,9 @@ func rankOf(it Item, k string) int {
 	return 4
 }
 
-// FindQuery selects objects of one kind (Decision 5). Q matches the name, email, display-name and
-// description keys. Only objects in Scope are found, unless Unscoped, which only trusted callers
-// (the dev seed) set: no HTTP handler does. Under is a folder's path: only objects in it or below
+// FindQuery selects objects of one kind (Decision 5). Q is contained in the name, display-name or
+// description key, or starts the email key. Only objects in Scope are found, unless Unscoped, which
+// only trusted callers (the dev seed) set: no HTTP handler does. Under is a folder's path: only objects in it or below
 // (folders: below it). Users are active ones unless Inactive. After is the last id of the previous
 // page; Limit 0 counts only.
 type FindQuery struct {
@@ -182,7 +186,11 @@ func (s *Service) filtered(tx *gorm.DB, spec kindSpec, q FindQuery) *gorm.DB {
 		for _, c := range []string{spec.name, spec.email, spec.display, spec.desc} {
 			if c != "" {
 				ors = append(ors, c+" LIKE ? ESCAPE '!'")
-				args = append(args, p)
+				if c == spec.email {
+					args = append(args, prefixPattern(q.Q))
+				} else {
+					args = append(args, p)
+				}
 			}
 		}
 		f = f.Where("("+strings.Join(ors, " OR ")+")", args...)
@@ -445,7 +453,11 @@ func (s *Service) relationPage(tx *gorm.DB, other kindSpec, join, own string, id
 			for _, c := range []string{other.email, other.display, other.desc} {
 				if c != "" {
 					extra = append(extra, t+c+" LIKE ? ESCAPE '!'")
-					extraArgs = append(extraArgs, p)
+					if c == other.email {
+						extraArgs = append(extraArgs, prefixPattern(q.Q))
+					} else {
+						extraArgs = append(extraArgs, p)
+					}
 				}
 			}
 			in, inArgs := inScope(other, t, q.ReadScope)

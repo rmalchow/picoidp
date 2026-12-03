@@ -69,12 +69,13 @@ func TestFind(t *testing.T) {
 		}
 		all := func(q FindQuery) FindQuery { q.Unscoped = true; return q }
 
-		// Ranking: name prefix, email prefix, display-name prefix, then any other match.
+		// Ranking: name prefix, email prefix, display-name prefix, then any other match. Emails match
+		// from their start only: "ali" finds neither admin@acmealias.org nor e2e-admin@acmealias.org.
 		p := find(all(FindQuery{Kind: KindUser, Q: "ali", Limit: 50}))
-		if got := itemNames(p.Items); got != "alice,zed,admin,e2e-admin" || p.Total != 4 || p.Next != nil {
+		if got := itemNames(p.Items); got != "alice,zed" || p.Total != 2 || p.Next != nil {
 			t.Errorf("ali: %s total %d", got, p.Total)
 		}
-		if got := itemNames(find(all(FindQuery{Kind: KindUser, Q: "ali", Inactive: true, Limit: 50})).Items); got != "alice,zed,admin,e2e-admin" {
+		if got := itemNames(find(all(FindQuery{Kind: KindUser, Q: "ali", Inactive: true, Limit: 50})).Items); got != "alice,zed" {
 			t.Errorf("ali, inactive: %s", got)
 		}
 		// Display names and descriptions under full case folding; rank 3 before 4.
@@ -83,6 +84,12 @@ func TestFind(t *testing.T) {
 		}
 		if got := itemNames(find(all(FindQuery{Kind: KindUser, Q: "na", Limit: 50})).Items); got != "nat" {
 			t.Errorf("na: %s", got)
+		}
+		if got := itemNames(find(all(FindQuery{Kind: KindUser, Q: "alice@ex", Limit: 50})).Items); got != "alice" {
+			t.Errorf("full-address prefix: %s", got)
+		}
+		if got := itemNames(find(all(FindQuery{Kind: KindUser, Q: "example.org", Limit: 50})).Items); got != "" {
+			t.Errorf("domain: %s", got)
 		}
 		if got := itemNames(find(all(FindQuery{Kind: KindUser, Q: "smith", Limit: 50})).Items); got != "alice" {
 			t.Errorf("smith: %s", got)
@@ -216,12 +223,15 @@ func TestRelationPages(t *testing.T) {
 		if p := members(MemberQuery{Q: "ALI", Limit: 50}); !slices.Equal(ids(p), []uuid.UUID{f.alice.ID}) {
 			t.Errorf("q name: %+v", p)
 		}
-		if p := members(MemberQuery{Q: "example.org", Limit: 50}); len(p.Items) != 0 || p.Total != 0 {
+		if p := members(MemberQuery{Q: "bob@ex", Limit: 50}); len(p.Items) != 0 || p.Total != 0 {
 			t.Errorf("q email outside the scope: %+v", p)
 		}
 		inEng := Scope{Prefixes: []string{f.eng.Path}}
-		if p := members(MemberQuery{Q: "example.org", ReadScope: inEng, Limit: 50}); !slices.Equal(ids(p), []uuid.UUID{f.alice.ID, f.bob.ID}) {
+		if p := members(MemberQuery{Q: "bob@ex", ReadScope: inEng, Limit: 50}); !slices.Equal(ids(p), []uuid.UUID{f.bob.ID}) {
 			t.Errorf("q email in the scope: %+v", p)
+		}
+		if p := members(MemberQuery{Q: "example.org", ReadScope: inEng, Limit: 50}); len(p.Items) != 0 {
+			t.Errorf("q email domain: %+v", p)
 		}
 		if p := members(MemberQuery{Q: "smith", ReadScope: Scope{IDs: []uuid.UUID{f.alice.ID}}, Limit: 50}); !slices.Equal(ids(p), []uuid.UUID{f.alice.ID}) {
 			t.Errorf("q display name by id scope: %+v", p)
