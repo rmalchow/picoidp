@@ -4,13 +4,16 @@ import { Icon, apiError } from '@idp/kit';
 import { AdminApi, type ClientObj, type DirObject } from './admin-api';
 import { AttrForm } from './attr-form';
 import { Confirm } from './confirm';
-import { CLIENT_ACCESS, CLIENT_IDENTITY, CLIENT_PROTOCOL } from './fields';
+import { CLIENT_IDENTITY, CLIENT_PROTOCOL } from './fields';
 import { ObjectActions } from './object-actions';
 import { Picker } from './picker';
-import { can } from './rules';
+import { KIND_ICON, can } from './rules';
 import { SecretBox } from './secret-box';
 
-/** A client's Attributes: identity, protocol and access, admitted groups, secret rotation (design Decision 8). */
+/**
+ * A client's Attributes: identity, protocol, who may sign in (its principals: users, groups and
+ * folders, each added or removed as its own operation), secret rotation (design Decision 8).
+ */
 @Component({
   selector: 'idp-client-editor',
   imports: [AttrForm, Confirm, Icon, ObjectActions, Picker, RouterLink, SecretBox],
@@ -24,29 +27,31 @@ import { SecretBox } from './secret-box';
       <idp-attr-form title="Protocol" [obj]="obj()" [fields]="protocol" [editable]="can(obj(), 'write')" (changed)="changed.emit($event)" />
     </section>
     <section class="kit-section">
-      <idp-attr-form title="Access" [obj]="obj()" [fields]="access" [editable]="can(obj(), 'write')" (changed)="changed.emit($event)" />
-      <h3>Admitted groups</h3>
-      @if (groupError(); as e) { <p class="kit-msg bad" role="alert">{{ e }}</p> }
+      <h2>Who may sign in</h2>
+      @if (principalError(); as e) { <p class="kit-msg bad" role="alert">{{ e }}</p> }
       <ul class="adm-list">
-        @for (g of obj().admitted_groups; track g.id) {
+        @for (p of obj().principals; track p.id) {
           <li>
-            <a [routerLink]="['/objects', g.id]"><idp-icon name="users" /> {{ g.name }}</a>
+            <a [routerLink]="['/objects', p.id]"><idp-icon [name]="icon[p.kind]" /> {{ p.name }}</a>
+            @if (p.path; as path) {
+              <span class="muted">{{ pathText(path) }}</span>
+            }
             @if (can(obj(), 'write')) {
-              <button type="button" class="danger" [disabled]="busy()" (click)="setGroup(g.id, false)">Remove</button>
+              <button type="button" class="danger" [disabled]="busy()" (click)="remove(p.id)">Remove</button>
             }
           </li>
         } @empty {
-          <li class="muted">No group admitted.</li>
+          <li class="muted">Nobody may sign in. Add a user, group or folder.</li>
         }
       </ul>
       @if (can(obj(), 'write')) {
         @if (adding()) {
           <div class="pick">
-            <idp-picker label="Add group" [kinds]="['group']" (picked)="setGroup($event.id, true)" />
+            <idp-picker label="Add user, group or folder" [kinds]="['user', 'group', 'folder']" (picked)="add($event.id)" />
             <p><button type="button" (click)="adding.set(false)">Cancel</button></p>
           </div>
         } @else {
-          <button type="button" (click)="adding.set(true)"><idp-icon name="plus" /> Add group</button>
+          <button type="button" (click)="adding.set(true)"><idp-icon name="plus" /> Add</button>
         }
       }
     </section>
@@ -72,27 +77,37 @@ export class ClientEditor {
   readonly deleted = output<void>();
   protected readonly identity = CLIENT_IDENTITY;
   protected readonly protocol = CLIENT_PROTOCOL;
-  protected readonly access = CLIENT_ACCESS;
+  protected readonly icon = KIND_ICON;
   protected readonly can = can;
   protected readonly busy = signal(false);
   protected readonly adding = signal(false);
-  protected readonly groupError = signal<string | null>(null);
+  protected readonly principalError = signal<string | null>(null);
   protected readonly secretError = signal<string | null>(null);
   /** The rotated secret: in this component's memory only, gone when the view is left. */
   protected readonly secret = signal<string | null>(null);
 
-  /** Admits or drops one group, on a fresh read of the client so a concurrent change is kept. */
-  protected async setGroup(groupId: string, admit: boolean): Promise<void> {
+  /** The readable folders above a principal, as `staff › engineering` (the root folder is `/`). */
+  protected pathText(path: { name: string }[]): string {
+    return path.map((f) => f.name).join(' › ');
+  }
+
+  protected add(principalId: string): Promise<void> {
+    return this.change(() => this.api.addClientPrincipal(this.obj().id, principalId));
+  }
+
+  protected remove(principalId: string): Promise<void> {
+    return this.change(() => this.api.removeClientPrincipal(this.obj().id, principalId));
+  }
+
+  /** One add or remove; the client it answers with is shown. */
+  private async change(op: () => Promise<ClientObj>): Promise<void> {
     this.busy.set(true);
-    this.groupError.set(null);
+    this.principalError.set(null);
     try {
-      const fresh = (await this.api.object(this.obj().id)) as ClientObj;
-      const ids = fresh.admitted_groups.map((g) => g.id).filter((id) => id !== groupId);
-      if (admit) ids.push(groupId);
-      this.changed.emit(await this.api.setClientGroups(fresh.id, ids));
+      this.changed.emit(await op());
       this.adding.set(false);
     } catch (err) {
-      this.groupError.set(apiError(err).message);
+      this.principalError.set(apiError(err).message);
     } finally {
       this.busy.set(false);
     }

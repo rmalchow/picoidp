@@ -46,7 +46,7 @@ export const CLIENT_PROTOCOL: readonly Field[] = [
     label: 'Groups claim',
     type: 'select',
     options: [
-      { value: 'client', label: "Only the client's admitted groups" },
+      { value: 'client', label: 'Only groups listed under Who may sign in' },
       { value: 'all', label: 'All groups of the user' },
     ],
   },
@@ -59,10 +59,6 @@ export const CLIENT_PROTOCOL: readonly Field[] = [
       { value: 'path', label: 'Path' },
     ],
   },
-];
-
-export const CLIENT_ACCESS: readonly Field[] = [
-  { key: 'restricted', label: 'Only members of the admitted groups may sign in', type: 'checkbox' },
 ];
 
 /** A new client: identity and redirect URIs; the rest is edited afterwards. */

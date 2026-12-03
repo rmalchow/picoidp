@@ -51,7 +51,6 @@ export interface ClientObj extends Common {
   client_id: string;
   display_name: string;
   confidential: boolean;
-  restricted: boolean;
   redirect_uris: string[];
   post_logout_redirect_uris: string[];
   grant_types: string[];
@@ -62,8 +61,12 @@ export interface ClientObj extends Common {
   online_ttl: number | null;
   offline_idle_ttl: number | null;
   offline_max_ttl: number | null;
-  admitted_groups: Ref[];
+  /** Who may sign in; only on GET /api/objects/{id} and writes to the client. */
+  principals: Principal[];
 }
+
+/** A client's principal; `path` (the readable folders above it) only when the caller can read it. */
+export type Principal = Ref & { kind: 'user' | 'group' | 'folder'; path?: { id: string; name: string }[] };
 
 /** An object of the directory as the admin API renders it, with the caller's permissions on it. */
 export type DirObject = FolderObj | UserObj | GroupObj | ClientObj;
@@ -214,8 +217,12 @@ export class AdminApi {
     return (await firstValueFrom(this.http.post<{ secret: string }>(`/api/clients/${enc(id)}/secret`, null))).secret;
   }
 
-  setClientGroups(id: string, groupIds: string[]): Promise<ClientObj> {
-    return firstValueFrom(this.http.put<ClientObj>(`/api/clients/${enc(id)}/groups`, { group_ids: groupIds }));
+  addClientPrincipal(id: string, principalId: string): Promise<ClientObj> {
+    return firstValueFrom(this.http.post<ClientObj>(`/api/clients/${enc(id)}/principals`, { principal_id: principalId }));
+  }
+
+  removeClientPrincipal(id: string, principalId: string): Promise<ClientObj> {
+    return firstValueFrom(this.http.delete<ClientObj>(`/api/clients/${enc(id)}/principals/${enc(principalId)}`));
   }
 
   async search(q: string): Promise<DirObject[]> {

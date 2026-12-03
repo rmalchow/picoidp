@@ -37,10 +37,10 @@
 
 ## 6. Admin app, minimal adaptation (Decision 10)
 
-- [ ] 6.1 `frontend/projects/admin/src/app/admin-api.ts`: `ClientObj` without `restricted` and `admitted_groups`, with `principals`; `setClientGroups` → `addClientPrincipal(id, principalId)` (`POST …/principals`) and `removeClientPrincipal(id, principalId)` (`DELETE …/principals/{principal}`), each returning the client
-- [ ] 6.2 `fields.ts`: remove `CLIENT_ACCESS` (its only field was `restricted`); groups-claim option label "Only the client's admitted groups" → "Only groups listed under Who may sign in"
-- [ ] 6.3 `client-editor.ts`: remove the empty "Access" `idp-attr-form`; the section becomes "Who may sign in": rows with the kind's icon, the name and the `path` when present, Remove with `write`, the empty text "Nobody may sign in. Add a user, group or folder.", picker kinds `['user', 'group', 'folder']`; each add or remove sends one operation and shows the returned client (the fresh `GET` before each change goes). This is the existing pre-`admin-ux` editor: this change lands first
-- [ ] 6.4 Vitest (basic): the editor lists a folder with the folders above it and shows the empty text for a client without principals
+- [x] 6.1 `frontend/projects/admin/src/app/admin-api.ts`: `ClientObj` without `restricted` and `admitted_groups`, with `principals`; `setClientGroups` → `addClientPrincipal(id, principalId)` (`POST …/principals`) and `removeClientPrincipal(id, principalId)` (`DELETE …/principals/{principal}`), each returning the client
+- [x] 6.2 `fields.ts`: remove `CLIENT_ACCESS` (its only field was `restricted`); groups-claim option label "Only the client's admitted groups" → "Only groups listed under Who may sign in"
+- [x] 6.3 `client-editor.ts`: remove the empty "Access" `idp-attr-form`; the section becomes "Who may sign in": rows with the kind's icon, the name and the `path` when present, Remove with `write`, the empty text "Nobody may sign in. Add a user, group or folder.", picker kinds `['user', 'group', 'folder']`; each add or remove sends one operation and shows the returned client (the fresh `GET` before each change goes). This is the existing pre-`admin-ux` editor: this change lands first
+- [x] 6.4 Vitest (basic): the editor lists a folder with the folders above it and shows the empty text for a client without principals
 
 ## 7. Docs
 
