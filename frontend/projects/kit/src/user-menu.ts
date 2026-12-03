@@ -13,7 +13,7 @@ export interface TopBarUser {
 
 /**
  * <idp-user-menu [user]="…" profileHref="…" />: the avatar and display name as one button opening
- * "My profile", the switch to the other theme (labelled by the theme it switches to) and, set apart,
+ * "My profile" (when given, carrying the theme), the switch to the other theme (labelled by the theme it switches to) and, set apart,
  * "Sign out". Arrow keys move, Escape closes and returns the focus, a click outside closes.
  */
 @Component({
@@ -38,12 +38,16 @@ export interface TopBarUser {
     </button>
     @if (open()) {
       <div #menu class="menu" role="menu" [attr.aria-label]="user().display_name" (keydown)="menuKey($event)">
-        <a role="menuitem" [href]="profileHref()"><idp-icon name="user" /> My profile</a>
+        @if (profileHref()) { <a role="menuitem" [href]="theme.link(profileHref())"><idp-icon name="user" /> My profile</a> }
         <button type="button" role="menuitem" (click)="switchTheme()">
           @if (theme.mode() === 'dark') { <idp-icon name="sun" /> Light mode } @else { <idp-icon name="moon" /> Dark mode }
         </button>
         <div class="sep" role="separator"></div>
-        <a role="menuitem" href="/logout"><idp-icon name="logout" /> Sign out</a>
+        @if (signOutPost()) {
+          <form method="post" action="/logout"><button type="submit" role="menuitem"><idp-icon name="logout" /> Sign out</button></form>
+        } @else {
+          <a role="menuitem" href="/logout"><idp-icon name="logout" /> Sign out</a>
+        }
       </div>
     }
   `,
@@ -71,13 +75,20 @@ export interface TopBarUser {
       background: var(--color-surface-hover); outline: none; box-shadow: none;
     }
     .menu idp-icon { color: var(--color-text-muted); }
+    .menu form { margin: 0; }
     .sep { height: 1px; margin: var(--space-1) var(--space-2); background: var(--color-border); }
     @media (max-width: 48rem) { .name, .caret { display: none; } .who { padding: 0; } }
   `,
 })
 export class UserMenu {
   readonly user = input.required<TopBarUser>();
+  /** Where "My profile" leads; empty: no such item (inside the profile app). */
   readonly profileHref = input('');
+  /**
+   * Sign out at once by posting to /logout (the admin host, whose sign-out is protected by the
+   * same-origin check); otherwise a link to the confirmation page.
+   */
+  readonly signOutPost = input(false);
   protected readonly theme = inject(Theme);
   protected readonly open = signal(false);
   private readonly button = viewChild.required<ElementRef<HTMLButtonElement>>('button');

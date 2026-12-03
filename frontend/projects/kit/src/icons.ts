@@ -1,5 +1,5 @@
 import {
-  ArrowRight, Check, ChevronDown, ChevronRight, Clock, Copy, Download, Ellipsis, ExternalLink, Fingerprint, Folder, FolderInput,
+  ArrowRight, Ban, Check, ChevronDown, ChevronRight, Clock, Copy, CornerDownRight, Download, Ellipsis, ExternalLink, Fingerprint, Folder, FolderInput,
   FolderOpen, Info, KeyRound, LayoutDashboard, ListFilter, Lock, LogOut, Menu, Moon, Pencil, Plug, Plus, RefreshCw, ScrollText,
   Search, Settings, Shield, Sun, Trash, Upload, User, Users, X,
   type IconNode,
@@ -42,6 +42,8 @@ export const ICONS = {
   cog: Settings,
   layout: LayoutDashboard,
   clock: Clock,
+  'corner-down-right': CornerDownRight,
+  ban: Ban,
 } as const satisfies Record<string, IconNode>;
 
 export type IconName = keyof typeof ICONS;

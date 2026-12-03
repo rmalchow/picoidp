@@ -9,9 +9,9 @@ import { MeApi } from './me-api';
   imports: [RouterOutlet, RouterLink, RouterLinkActive, Icon, TopBar],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <idp-top-bar href="/profile/" [user]="me.profile()" profileHref="/profile/profile">
+    <idp-top-bar href="/profile/" [user]="me.profile()">
       @if (me.profile()?.admin_url; as url) {
-        <a class="admin" [href]="url">Administration</a>
+        <a class="admin" [href]="theme.link(url)">Administration</a>
       }
     </idp-top-bar>
     <main>
@@ -31,9 +31,9 @@ import { MeApi } from './me-api';
 })
 export class App {
   protected readonly me = inject(MeApi);
+  protected readonly theme = inject(Theme); // applies the stored (or carried) theme
 
   constructor() {
-    inject(Theme); // applies the stored theme
     this.me.load().catch(() => undefined); // a 401 goes to /login through the interceptor
   }
 }

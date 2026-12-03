@@ -29,10 +29,10 @@ img, svg { max-width: 100%; }
 // A card-like section of a page.
 .kit-section {
   padding: var(--section-padding);
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-m);
-  box-shadow: var(--shadow-section);
+  background: var(--color-surface-raised);
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-l);
+  box-shadow: var(--shadow-card);
   > :last-child { margin-bottom: 0; }
 }
 

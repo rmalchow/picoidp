@@ -21,7 +21,7 @@ export type { TopBarUser } from './user-menu';
       </a>
       <div class="middle"><ng-content /></div>
       @if (user(); as u) {
-        <idp-user-menu [user]="u" [profileHref]="profileHref()" />
+        <idp-user-menu [user]="u" [profileHref]="profileHref()" [signOutPost]="signOutPost()" />
       }
     </header>
   `,
@@ -54,4 +54,6 @@ export class TopBar {
   readonly user = input<TopBarUser | null>(null);
   /** Where the menu's "My profile" leads. */
   readonly profileHref = input('');
+  /** Sign out without the confirmation page (UserMenu.signOutPost). */
+  readonly signOutPost = input(false);
 }

@@ -34,6 +34,7 @@
   --color-surface-raised: var(--white);
   --tone-warn: #8a5a00;
   --tone-warn-bg: #fdf3e1;
+  --card-border: transparent;
 }
 
 @mixin dark {
@@ -68,6 +69,7 @@
   --color-surface-raised: #1b2028;
   --tone-warn: #f0b45a;
   --tone-warn-bg: #33260f;
+  --card-border: var(--color-border);
 }
 
 :root {
