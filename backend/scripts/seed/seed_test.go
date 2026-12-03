@@ -1,0 +1,95 @@
+package main
+
+import (
+	"context"
+	"io"
+	"log/slog"
+	"slices"
+	"testing"
+	"time"
+
+	"gorm.io/gorm"
+
+	"gitlab.rand0m.me/share/idp/backend/internal/access"
+	"gitlab.rand0m.me/share/idp/backend/internal/db/dbtest"
+	"gitlab.rand0m.me/share/idp/backend/internal/directory"
+)
+
+func TestSeed(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		ctx := context.Background()
+		log := slog.New(slog.DiscardHandler)
+		dir := directory.New(gdb, log)
+		acc := access.New(gdb, dir)
+		if _, _, err := apply(ctx, gdb, dir, acc, "example.org", io.Discard); err == nil {
+			t.Error("applied without the bootstrap")
+		}
+		if _, err := dir.Bootstrap(ctx, "admin", "admin@example.org"); err != nil {
+			t.Fatal(err)
+		}
+		// A hand-made alice in another folder stays there.
+		elsewhere, err := dir.CreateFolder(ctx, directory.System, directory.RootID, "elsewhere")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := dir.CreateUser(ctx, directory.System, elsewhere.ID, directory.UserInput{Username: "alice", Email: "alice@elsewhere.org", Enabled: true}); err != nil {
+			t.Fatal(err)
+		}
+
+		created, existing, err := apply(ctx, gdb, dir, acc, "example.org", io.Discard)
+		if err != nil || created == 0 || existing != 1 { // alice
+			t.Fatalf("first run: created %d, existing %d, %v", created, existing, err)
+		}
+		var events int64
+		gdb.Model(&directory.AuditEvent{}).Count(&events)
+		again, existing2, err := apply(ctx, gdb, dir, acc, "example.org", io.Discard)
+		var after int64
+		gdb.Model(&directory.AuditEvent{}).Count(&after)
+		if err != nil || again != 0 || existing2 != created+existing || after != events {
+			t.Errorf("second run: created %d, existing %d (want %d), %v; events %d → %d", again, existing2, created+existing, err, events, after)
+		}
+
+		alice, err := dir.UserByLogin(ctx, "alice")
+		if err != nil || alice.FolderID != elsewhere.ID || alice.Email != "alice@elsewhere.org" {
+			t.Errorf("alice moved or changed: %+v %v", alice, err)
+		}
+		groups, err := dir.GroupsOf(ctx, alice.ID, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		var names []string
+		for _, g := range groups {
+			names = append(names, g.Name)
+		}
+		if !slices.Equal(names, []string{"eng-admins", "engineering", "oncall", "wiki-editors"}) {
+			t.Errorf("alice's groups: %v", names)
+		}
+		var users, withPassword int64
+		gdb.Model(&directory.User{}).Count(&users)
+		gdb.Model(&directory.User{}).Where("password_hash IS NOT NULL").Count(&withPassword)
+		if users != 26 || withPassword != 0 {
+			t.Errorf("%d users, %d with a password", users, withPassword)
+		}
+		var system int64
+		gdb.Model(&directory.AuditEvent{}).Where("actor_id IS NOT NULL").Count(&system)
+		if system != 0 {
+			t.Errorf("%d events not by the system", system)
+		}
+		// bob holds write on engineering's folder through eng-admins; walter reads everything.
+		bob, _ := dir.UserByLogin(ctx, "bob")
+		walter, _ := dir.UserByLogin(ctx, "walter")
+		if ok, err := acc.Can(ctx, bob.ID, access.Write, bob.ID); !ok || err != nil {
+			t.Errorf("bob's write: %v %v", ok, err)
+		}
+		if ok, err := acc.Can(ctx, walter.ID, access.Read, alice.ID); !ok || err != nil {
+			t.Errorf("walter's read: %v %v", ok, err)
+		}
+		wiki, err := dir.ClientBySlug(ctx, "wiki")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ps, err := dir.ClientPrincipals(ctx, wiki.ID); err != nil || len(ps) != 2 {
+			t.Errorf("wiki's principals: %v %v", ps, err)
+		}
+	})
+}

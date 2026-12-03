@@ -10,6 +10,7 @@ development/dev db        # a shell on the current development database (sqlite3
 development/dev test      # backend/scripts/test.sh on all three databases, exactly as CI runs it
 development/dev check     # backend/scripts/check.sh (gofmt, vet, static build, migration parity, mod tidy)
 development/dev ui-check  # frontend/scripts/check.sh (ng build and ng test of both apps), as CI runs it
+development/dev seed      # add the sample directory (below); rerunnable
 development/dev down      # stop, keep data;  reset: also delete the current database's data
 ```
 
@@ -107,6 +108,44 @@ app sends the browser to `/login` on `admin.`. The profile app shows "Administra
 `development/docker-compose.yml`, build the admin app (`development/dev ui-check`, or
 `ng build admin` in `frontend/`) and run `development/dev up`, which recreates the idp service. https://www.$BASE_DOMAIN/admin/ is then the embedded build served by the binary behind the
 idp session (there is no `ng serve` route for `/admin` on `www.`).
+
+## Sample directory: `dev seed`
+
+`development/dev seed` runs `backend/scripts/seed` (a dev-only Go program, never in the release image)
+against the current development database. Start the idp once first (`dev up`): the seed neither
+migrates nor bootstraps, and stops with "start the idp first (no group admins)" otherwise. It adds:
+
+- folders `staff/{engineering, sales, support, hr, finance}` and `contractors`;
+- 25 people, `<username>@$BASE_DOMAIN`: eight in engineering (alice, bob, frank, grace, heidi, ivan,
+  judy, mallory), five in sales (carol, dave, erin, niaj, olivia), four in support (peggy, rupert,
+  sybil, trent), uma and victor in hr, walter and xena in finance, the contractors yusuf (expires
+  2027-03-31), zoe (2027-06-30) and quentin, and the test account `e2e-admin` in the root folder,
+  a member of `admins`;
+- one group per department with its people, `eng-admins` (bob, frank, alice until 2027-01-31),
+  `oncall` and `wiki-editors` (zoe until 2027-02-28);
+- ACL entries: each department group `read` on its folder; `support` `credentials` on `staff`; uma
+  `write` on `staff`; ivan `members` on the groups `engineering` and `eng-admins`; walter `read` on
+  the root folder; `eng-admins` `write` and `credentials` on `staff/engineering` (all recursive but
+  ivan's);
+- the clients `wiki` (admitting the folder `staff` and `wiki-editors`) and `crm` (`sales`,
+  `finance`), whose secrets are never shown: there are no such applications in the dev stack.
+
+**Rerunning** is safe: whatever exists (looked up by username, group name, client id, folder name) is
+used where it is and left unchanged, existing memberships, entries and admissions are skipped, and a
+second run creates nothing. Every write is audited as `system`. The last line counts what was created
+and what existed.
+
+**Signing in.** The seed sets no password. Use https://www.$BASE_DOMAIN/password/forgot with the
+username and open the mail in mailpit (https://mail.$BASE_DOMAIN). Accounts worth trying in the
+admin app:
+
+| Account | What it shows |
+|---|---|
+| `e2e-admin` | a full administrator (`admins`: `admin` on the root folder) |
+| bob | a delegated administrator without `acl` (`write`, `credentials` on engineering through `eng-admins`) |
+| ivan | `members` on two groups only |
+| walter | an auditor: `read` on everything |
+| peggy (or any support member) | `credentials` across `staff` |
 
 ## Trying OIDC: `dev rp`
 

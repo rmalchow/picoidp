@@ -1,0 +1,408 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+
+	"gitlab.rand0m.me/share/idp/backend/internal/access"
+	"gitlab.rand0m.me/share/idp/backend/internal/db"
+	"gitlab.rand0m.me/share/idp/backend/internal/directory"
+)
+
+// The contents (admin-ux design.md Decision 16). Folders are paths below the root folder ("" is
+// the root); dates are fixed, so that reruns agree.
+
+type person struct {
+	folder, username, display string
+	expires                   string // "" never, else yyyy-mm-dd
+}
+
+type membership struct {
+	username, until, note string
+}
+
+type group struct {
+	name, folder, description string
+	members                   []membership
+}
+
+// ref names an object of the plan: kind "folder" (a path), "user", "group" or "client".
+type ref struct{ kind, name string }
+
+func (r ref) String() string {
+	if r.kind == "folder" {
+		return "folder /" + r.name
+	}
+	return r.kind + " " + r.name
+}
+
+type grant struct {
+	principal  ref
+	permission access.Permission
+	target     ref
+	recursive  bool
+}
+
+type client struct {
+	slug, display string
+	principals    []ref
+}
+
+var people = []person{
+	{"staff/engineering", "alice", "Alice Smith", ""},
+	{"staff/engineering", "bob", "Bob Oduya", ""},
+	{"staff/engineering", "frank", "Frank Weiss", ""},
+	{"staff/engineering", "grace", "Grace Hopper-Li", ""},
+	{"staff/engineering", "heidi", "Heidi Kurz", ""},
+	{"staff/engineering", "ivan", "Ivan Petrov", ""},
+	{"staff/engineering", "judy", "Judy Mbeki", ""},
+	{"staff/engineering", "mallory", "Mallory Stein", ""},
+	{"staff/sales", "carol", "Carol Diaz", ""},
+	{"staff/sales", "dave", "Dave Brenner", ""},
+	{"staff/sales", "erin", "Erin Walsh", ""},
+	{"staff/sales", "niaj", "Niaj Rahman", ""},
+	{"staff/sales", "olivia", "Olivia Grant", ""},
+	{"staff/support", "peggy", "Peggy Moss", ""},
+	{"staff/support", "rupert", "Rupert Hale", ""},
+	{"staff/support", "sybil", "Sybil Varga", ""},
+	{"staff/support", "trent", "Trent Okafor", ""},
+	{"staff/hr", "uma", "Uma Lindqvist", ""},
+	{"staff/hr", "victor", "Victor Chen", ""},
+	{"staff/finance", "walter", "Walter Ng", ""},
+	{"staff/finance", "xena", "Xena Ruiz", ""},
+	{"contractors", "yusuf", "Yusuf Demir", "2027-03-31"},
+	{"contractors", "zoe", "Zoe Martin", "2027-06-30"},
+	{"contractors", "quentin", "Quentin Blake", ""},
+	{"", "e2e-admin", "E2E Admin", ""},
+}
+
+// everyone in folder, as memberships without expiry.
+func everyone(folder string) []membership {
+	var out []membership
+	for _, p := range people {
+		if p.folder == folder {
+			out = append(out, membership{username: p.username})
+		}
+	}
+	return out
+}
+
+var groups = []group{
+	{"engineering", "staff/engineering", "Everyone in engineering", everyone("staff/engineering")},
+	{"sales", "staff/sales", "Everyone in sales", everyone("staff/sales")},
+	{"support", "staff/support", "Everyone in support", everyone("staff/support")},
+	{"hr", "staff/hr", "Everyone in HR", everyone("staff/hr")},
+	{"finance", "staff/finance", "Everyone in finance", everyone("staff/finance")},
+	{"eng-admins", "staff/engineering", "Engineering administrators", []membership{
+		{"bob", "", ""}, {"frank", "", ""}, {"alice", "2027-01-31", "on-call rotation"},
+	}},
+	{"oncall", "staff", "On-call rotation", []membership{{"alice", "", ""}, {"frank", "", ""}, {"peggy", "", ""}, {"rupert", "", ""}}},
+	{"wiki-editors", "staff", "May edit the wiki", []membership{
+		{"alice", "", ""}, {"carol", "", ""}, {"uma", "", ""}, {"zoe", "2027-02-28", "wiki migration contract"},
+	}},
+}
+
+var grants = []grant{
+	{ref{"group", "engineering"}, access.Read, ref{"folder", "staff/engineering"}, true},
+	{ref{"group", "sales"}, access.Read, ref{"folder", "staff/sales"}, true},
+	{ref{"group", "support"}, access.Read, ref{"folder", "staff/support"}, true},
+	{ref{"group", "hr"}, access.Read, ref{"folder", "staff/hr"}, true},
+	{ref{"group", "finance"}, access.Read, ref{"folder", "staff/finance"}, true},
+	{ref{"group", "support"}, access.Credentials, ref{"folder", "staff"}, true},
+	{ref{"user", "uma"}, access.Write, ref{"folder", "staff"}, true},
+	{ref{"user", "ivan"}, access.Members, ref{"group", "engineering"}, false},
+	{ref{"user", "ivan"}, access.Members, ref{"group", "eng-admins"}, false},
+	{ref{"user", "walter"}, access.Read, ref{"folder", ""}, true},
+	{ref{"group", "eng-admins"}, access.Write, ref{"folder", "staff/engineering"}, true},
+	{ref{"group", "eng-admins"}, access.Credentials, ref{"folder", "staff/engineering"}, true},
+}
+
+var clients = []client{
+	{"wiki", "Company Wiki", []ref{{"folder", "staff"}, {"group", "wiki-editors"}}},
+	{"crm", "CRM", []ref{{"group", "sales"}, {"group", "finance"}}},
+}
+
+// seeder applies the plan, counting what it created and what it found.
+type seeder struct {
+	ctx               context.Context
+	gdb               *gorm.DB
+	dir               *directory.Service
+	acc               *access.Service
+	domain            string
+	out               io.Writer
+	created, existing int
+	folders           map[string]uuid.UUID
+	ids               map[ref]uuid.UUID
+}
+
+func (s *seeder) made(format string, args ...any) {
+	s.created++
+	fmt.Fprintf(s.out, "created "+format+"\n", args...)
+}
+
+func date(v string) *time.Time {
+	if v == "" {
+		return nil
+	}
+	t, err := time.Parse(time.DateOnly, v)
+	if err != nil {
+		panic(err)
+	}
+	return &t
+}
+
+// apply runs the plan as the system and returns how many objects, memberships, entries and
+// admissions it created and how many it found existing. It requires the bootstrap's group admins.
+func apply(ctx context.Context, gdb *gorm.DB, dir *directory.Service, acc *access.Service, domain string, out io.Writer) (int, int, error) {
+	s := &seeder{ctx: ctx, gdb: gdb, dir: dir, acc: acc, domain: domain, out: out,
+		folders: map[string]uuid.UUID{"": directory.RootID}, ids: map[ref]uuid.UUID{}}
+	admins, err := s.group("admins")
+	if errors.Is(err, directory.ErrNotFound) {
+		return 0, 0, errors.New("start the idp first (no group admins)")
+	} else if err != nil {
+		return 0, 0, err
+	}
+	for _, p := range people {
+		if _, err := s.folder(p.folder); err != nil {
+			return s.created, s.existing, fmt.Errorf("folder %s: %w", p.folder, err)
+		}
+	}
+	for _, p := range people {
+		if err := s.person(p); err != nil {
+			return s.created, s.existing, fmt.Errorf("user %s: %w", p.username, err)
+		}
+	}
+	for _, g := range groups {
+		if err := s.ensureGroup(g); err != nil {
+			return s.created, s.existing, fmt.Errorf("group %s: %w", g.name, err)
+		}
+	}
+	if err := s.member(admins, "admins", membership{username: "e2e-admin"}); err != nil {
+		return s.created, s.existing, err
+	}
+	for _, g := range grants {
+		if err := s.grant(g); err != nil {
+			return s.created, s.existing, fmt.Errorf("grant %s to %s: %w", g.permission, g.principal.name, err)
+		}
+	}
+	for _, c := range clients {
+		if err := s.client(c); err != nil {
+			return s.created, s.existing, fmt.Errorf("client %s: %w", c.slug, err)
+		}
+	}
+	return s.created, s.existing, nil
+}
+
+// folder returns the folder at path below the root, creating what is missing.
+func (s *seeder) folder(path string) (uuid.UUID, error) {
+	if id, ok := s.folders[path]; ok {
+		return id, nil
+	}
+	parentPath, name := "", path
+	if i := strings.LastIndex(path, "/"); i >= 0 {
+		parentPath, name = path[:i], path[i+1:]
+	}
+	parent, err := s.folder(parentPath)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	children, err := s.dir.Children(s.ctx, parent)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	i := slices.IndexFunc(children, func(f directory.Folder) bool { return f.NameKey == db.Key(name) })
+	var id uuid.UUID
+	if i >= 0 {
+		id = children[i].ID
+		s.existing++
+	} else {
+		f, err := s.dir.CreateFolder(s.ctx, directory.System, parent, name)
+		if err != nil {
+			return uuid.Nil, err
+		}
+		id = f.ID
+		s.made("folder %s", path)
+	}
+	s.folders[path] = id
+	return id, nil
+}
+
+func (s *seeder) person(p person) error {
+	u, err := s.dir.UserByLogin(s.ctx, p.username)
+	switch {
+	case err == nil:
+		s.existing++
+	case errors.Is(err, directory.ErrNotFound):
+		folder, err := s.folder(p.folder)
+		if err != nil {
+			return err
+		}
+		given, family, _ := strings.Cut(p.display, " ")
+		u, err = s.dir.CreateUser(s.ctx, directory.System, folder, directory.UserInput{
+			Username: p.username, Email: p.username + "@" + s.domain, DisplayName: p.display,
+			GivenName: given, FamilyName: family, Enabled: true, ExpiresAt: date(p.expires),
+		})
+		if err != nil {
+			return err
+		}
+		s.made("user %s in /%s", p.username, p.folder)
+	default:
+		return err
+	}
+	s.ids[ref{"user", p.username}] = u.ID
+	return nil
+}
+
+// group finds a group by its exact name anywhere (group names are unique); ErrNotFound if none.
+func (s *seeder) group(name string) (uuid.UUID, error) {
+	page, err := s.dir.Find(s.ctx, directory.FindQuery{Kind: directory.KindGroup, Q: name, Unscoped: true, Limit: 200})
+	if err != nil {
+		return uuid.Nil, err
+	}
+	for _, it := range page.Items {
+		if g := it.Row.(directory.Group); g.NameKey == db.Key(name) {
+			return g.ID, nil
+		}
+	}
+	return uuid.Nil, directory.ErrNotFound
+}
+
+func (s *seeder) ensureGroup(g group) error {
+	id, err := s.group(g.name)
+	switch {
+	case err == nil:
+		s.existing++
+	case errors.Is(err, directory.ErrNotFound):
+		folder, err := s.folder(g.folder)
+		if err != nil {
+			return err
+		}
+		created, err := s.dir.CreateGroup(s.ctx, directory.System, folder, g.name, g.description)
+		if err != nil {
+			return err
+		}
+		id = created.ID
+		s.made("group %s in /%s", g.name, g.folder)
+	default:
+		return err
+	}
+	s.ids[ref{"group", g.name}] = id
+	for _, m := range g.members {
+		if err := s.member(id, g.name, m); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// member adds a user to a group unless a membership exists (expired or not): adding again would
+// renew it, replacing expiry and note, and record an event.
+func (s *seeder) member(groupID uuid.UUID, groupName string, m membership) error {
+	userID, ok := s.ids[ref{"user", m.username}]
+	if !ok {
+		return fmt.Errorf("no user %s", m.username)
+	}
+	var n int64
+	if err := s.gdb.WithContext(s.ctx).Model(&directory.Membership{}).
+		Where("group_id = ? AND member_user_id = ?", groupID, userID).Count(&n).Error; err != nil {
+		return err
+	}
+	if n > 0 {
+		s.existing++
+		return nil
+	}
+	if err := s.dir.AddMember(s.ctx, directory.System, groupID, userID, date(m.until), m.note); err != nil {
+		return err
+	}
+	s.made("membership %s in %s", m.username, groupName)
+	return nil
+}
+
+// id resolves a plan reference to an object created or found before.
+func (s *seeder) id(r ref) (uuid.UUID, error) {
+	if r.kind == "folder" {
+		return s.folder(r.name)
+	}
+	if id, ok := s.ids[r]; ok {
+		return id, nil
+	}
+	return uuid.Nil, fmt.Errorf("no %s %s", r.kind, r.name)
+}
+
+func (s *seeder) grant(g grant) error {
+	principal, err := s.id(g.principal)
+	if err != nil {
+		return err
+	}
+	target, err := s.id(g.target)
+	if err != nil {
+		return err
+	}
+	var n int64
+	if err := s.gdb.WithContext(s.ctx).Model(&access.Entry{}).
+		Where("target_id = ? AND principal_id = ? AND permission = ? AND inherit = ?", target, principal, g.permission, g.recursive).
+		Count(&n).Error; err != nil {
+		return err
+	}
+	if n > 0 {
+		s.existing++
+		return nil
+	}
+	if _, err := s.acc.GrantAsSystem(s.ctx, target, principal, g.permission, g.recursive); err != nil {
+		return err
+	}
+	below := ""
+	if g.recursive {
+		below = " (and below)"
+	}
+	s.made("entry %s%s on %s to %s", g.permission, below, g.target, g.principal)
+	return nil
+}
+
+func (s *seeder) client(c client) error {
+	cl, err := s.dir.ClientBySlug(s.ctx, c.slug)
+	switch {
+	case err == nil:
+		s.existing++
+	case errors.Is(err, directory.ErrNotFound):
+		base := "https://" + c.slug + "." + s.domain
+		cl, _, err = s.dir.CreateClient(s.ctx, directory.System, directory.RootID, directory.ClientInput{
+			Slug: c.slug, Name: c.display, Confidential: true,
+			RedirectURIs: []string{base + "/oidc/callback"}, LaunchURL: base + "/",
+			GrantTypes: []string{directory.GrantAuthorizationCode, directory.GrantRefreshToken},
+		})
+		if err != nil {
+			return err
+		}
+		s.made("client %s", c.slug) // its secret is never shown: the dev stack has no such app
+	default:
+		return err
+	}
+	have, err := s.dir.ClientPrincipals(s.ctx, cl.ID)
+	if err != nil {
+		return err
+	}
+	for _, r := range c.principals {
+		id, err := s.id(r)
+		if err != nil {
+			return err
+		}
+		if slices.ContainsFunc(have, func(o directory.Object) bool { return o.ID == id }) {
+			s.existing++
+			continue
+		}
+		if err := s.dir.AddClientPrincipal(s.ctx, directory.System, cl.ID, id); err != nil {
+			return err
+		}
+		s.made("admission of %s to %s", r, c.slug)
+	}
+	return nil
+}

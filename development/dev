@@ -100,6 +100,7 @@ usage: development/dev <command>
   check                 the structural checks, as CI runs them
   ui-check              frontend build and unit tests (frontend/scripts/check.sh), as CI runs them
   rp                    start the development relying party (client dev-rp) at https://rp.$BASE_DOMAIN
+  seed                  add the sample directory (25 people, groups, grants, clients); rerunnable
 USAGE
 }
 
@@ -193,6 +194,13 @@ rp)
 	# The rp profile beside DEV_DB's, so the idp service it depends on keeps its database.
 	compose --profile rp ${COMPOSE_PROFILES:+--profile "$COMPOSE_PROFILES"} up -d rp
 	echo "dev-rp starting (it compiles first) at https://rp.$(setting BASE_DOMAIN idp.acmealias.org)"
+	;;
+seed)
+	prepare
+	# backend/scripts/seed: the database must be migrated and bootstrapped (dev up once).
+	compose --profile tools run --rm --no-deps \
+		-e IDP_DATABASE_URL="$DEV_DATABASE_URL" -e SEED_DOMAIN="$(setting BASE_DOMAIN idp.acmealias.org)" \
+		tools go run ./scripts/seed
 	;;
 help | -h | --help)
 	usage
