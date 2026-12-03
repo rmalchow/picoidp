@@ -86,7 +86,6 @@ export interface Member {
 
 export interface Memberships {
   direct: { group: Ref; expires_at: string | null; note: string }[];
-  all: Ref[];
 }
 
 export interface AclEntry {

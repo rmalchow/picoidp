@@ -8,7 +8,7 @@ import { can } from './rules';
 const CONSEQUENCE: Record<DirObject['kind'], string> = {
   folder: 'It must be empty.',
   user: 'Their sessions and sign-ins end.',
-  group: 'Its memberships and access entries go with it.',
+  group: 'Its members and access entries go with it.',
   client: 'Applications using it can no longer sign in.',
 };
 

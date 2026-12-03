@@ -1,5 +1,5 @@
 import type { AclEntry, DirObject, Permission } from './admin-api';
-import { can, grantable, patchOf, revocable } from './rules';
+import { can, grantable, patchOf, revocable, tabsOf } from './rules';
 
 function folder(permissions: Permission[]): DirObject {
   return { id: 'apps', kind: 'folder', name: 'apps', folder_id: 'root', permissions, created_at: '', updated_at: '' };
@@ -41,5 +41,14 @@ describe('permissions', () => {
     expect(grantable(apps)).toEqual([]);
     expect(revocable(apps, entry('write'))).toBe(false);
     expect(revocable(folder(['read', 'acl', 'admin']), entry('admin', 'root'))).toBe(false);
+  });
+});
+
+describe('tabsOf', () => {
+  it('offers Memberships for a user only: groups do not nest', () => {
+    const obj = (kind: DirObject['kind']) => ({ ...folder(['read']), kind }) as DirObject;
+    expect(tabsOf(obj('user'))).toContain('memberships');
+    expect(tabsOf(obj('group'))).not.toContain('memberships');
+    expect(tabsOf(obj('group'))).toContain('members');
   });
 });

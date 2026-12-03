@@ -34,7 +34,7 @@ export type Tab = 'attributes' | 'members' | 'memberships' | 'access' | 'audit';
 export function tabsOf(obj: DirObject): Tab[] {
   const tabs: Tab[] = ['attributes'];
   if (obj.kind === 'group') tabs.push('members');
-  if (obj.kind === 'user' || obj.kind === 'group') tabs.push('memberships');
+  if (obj.kind === 'user') tabs.push('memberships');
   if (can(obj, 'acl')) tabs.push('access');
   tabs.push('audit');
   return tabs;

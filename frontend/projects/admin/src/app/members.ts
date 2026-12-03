@@ -33,7 +33,7 @@ import { KIND_ICON, can, fromLocalInput, toLocalInput } from './rules';
               <button type="button" (click)="form.set(null)">Cancel</button>
             </div>
           } @else {
-            <idp-picker label="User or group" [kinds]="['user', 'group']" (picked)="patch({ member: $event })" />
+            <idp-picker label="User" [kinds]="['user']" (picked)="patch({ member: $event })" />
             <div class="kit-form-actions"><button type="button" (click)="form.set(null)">Cancel</button></div>
           }
         </div>
