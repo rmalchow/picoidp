@@ -1,0 +1,338 @@
+## ADDED Requirements
+
+### Requirement: Discovery
+`GET /.well-known/openid-configuration` SHALL describe the provider: the issuer, which SHALL be
+`IDP_PUBLIC_URL`, the endpoints under `/oauth2/`, and exactly the features the provider supports: response
+type `code`, response mode `query`, the grant types `authorization_code`, `refresh_token` and
+`client_credentials`, the PKCE method `S256`, the signing algorithm `RS256`, the client authentication
+methods `client_secret_basic`, `client_secret_post` and `none`, the supported scopes, claims, `acr` values
+(`pwd`, `mfa`) and `prompt` values (`none`, `login`), the `iss` parameter in authorization responses, and
+that neither request objects nor the claims parameter are supported.
+
+#### Scenario: Grant types
+- **WHEN** the discovery document is requested
+- **THEN** `grant_types_supported` is exactly `authorization_code`, `refresh_token` and `client_credentials`
+
+#### Scenario: Issuer and endpoints
+- **WHEN** `IDP_PUBLIC_URL` is `https://www.idp.acmealias.org`
+- **THEN** `issuer` is `https://www.idp.acmealias.org` and every endpoint URL starts with it
+
+### Requirement: Client settings
+A client SHALL be confidential or public, and SHALL carry redirect URIs, post-logout redirect URIs, its
+allowed grant types, an optional launch URL, a groups-claim mode and optional token lifetimes. Every
+redirect, post-logout and launch URL SHALL be an absolute URL without fragment, with scheme `https`, or
+`http` when the host is `localhost` or a loopback address. The allowed grant types SHALL be a non-empty
+subset of `authorization_code`, `refresh_token` and `client_credentials`; `refresh_token` SHALL require
+`authorization_code`, `client_credentials` SHALL require a confidential client, and `authorization_code`
+SHALL require at least one redirect URI. A lifetime outside its bounds SHALL be refused. Invalid settings
+SHALL be refused naming the field.
+
+#### Scenario: Plain http redirect
+- **WHEN** a client is saved with the redirect URI `http://wiki.example.org/callback`
+- **THEN** it is refused naming the redirect URIs
+
+#### Scenario: Public client with client credentials
+- **WHEN** a public client is saved with the grant type `client_credentials`
+- **THEN** it is refused naming the grant types
+
+### Requirement: Client authentication
+At the token, revocation and introspection endpoints a confidential client SHALL authenticate with its
+client id and secret, either by HTTP Basic authentication or by form parameters, not both. A public client
+SHALL identify itself by `client_id` alone and SHALL NOT present a secret. A failed authentication SHALL be
+answered with 401 and `invalid_client`. A secret SHALL be compared by its hash in constant time.
+
+#### Scenario: Wrong secret
+- **WHEN** the client `wiki` posts to `/oauth2/token` with a wrong secret
+- **THEN** the response is 401 with `invalid_client`
+
+#### Scenario: Public client with a secret
+- **WHEN** a public client presents a client secret
+- **THEN** the response is 401 with `invalid_client`
+
+### Requirement: Authorization request
+`GET /oauth2/authorize` SHALL first identify the client by `client_id` and the `redirect_uri`, compared as
+exact strings with the client's registered redirect URIs. An unknown client, or a missing or unregistered
+redirect URI, SHALL be answered with an error page and never with a redirect. Every other problem SHALL be
+answered by redirecting to the redirect URI with `error`, the request's `state` and `iss`: a response type
+other than `code`, a scope without `openid`, a missing code challenge or a method other than `S256`, a
+client not allowed `authorization_code`, a request object, and a request too long to survive the sign-in.
+Unknown scopes SHALL be ignored; `offline_access` SHALL be dropped unless the client is allowed
+`refresh_token`. There SHALL be no consent step.
+
+#### Scenario: Unregistered redirect URI
+- **WHEN** the client `wiki` is requested with `redirect_uri=https://evil.example/cb`
+- **THEN** the response is an error page and no response redirects to `evil.example`
+
+#### Scenario: Missing PKCE
+- **WHEN** the client `wiki` is requested without `code_challenge` and with `state=xyz`
+- **THEN** the response redirects to the redirect URI with `error=invalid_request` and `state=xyz`
+
+#### Scenario: Unknown scope
+- **WHEN** the client `wiki` requests `openid email calendar`
+- **THEN** the authorization proceeds with the scopes `openid email`
+
+### Requirement: Sign-in for authorization
+An authorization request SHALL send the browser to `/login`, with the request as return target, when the
+request carries no valid session; when `prompt=login` is given; when `max_age` is given and more whole
+seconds have passed since the session authenticated than it allows, `max_age=0` always; and when
+`acr_values` contains `mfa`, the session's level is `pwd` and the user has a second factor. The return
+target SHALL carry neither `prompt=login` nor `max_age`, which the sign-in satisfies. When `acr_values` contains `mfa` and the user has
+no second factor, the response SHALL be a page saying that the application needs a second factor, linking
+to `/profile/security`, without redirecting. With `prompt=none`, every case that would need the browser
+SHALL instead redirect with `error=login_required`; `prompt=none` combined with another value SHALL be
+refused as `invalid_request`; other `prompt` values SHALL be ignored. An admitted request SHALL redirect
+with `code`, `state` and `iss`.
+
+#### Scenario: Not signed in
+- **WHEN** a browser without a session requests an authorization for the client `wiki`
+- **THEN** the response redirects to `/login?return=/oauth2/authorize?…` carrying the request
+
+#### Scenario: Silent check while signed out
+- **WHEN** a browser without a session requests an authorization with `prompt=none` and `state=xyz`
+- **THEN** the response redirects to the redirect URI with `error=login_required` and `state=xyz`
+
+#### Scenario: Session too old
+- **WHEN** alice's session authenticated two hours ago and the request carries `max_age=3600`
+- **THEN** the response redirects to `/login`
+
+#### Scenario: Forced sign-in by max_age=0
+- **WHEN** a signed-in browser requests an authorization with `max_age=0`
+- **THEN** the response redirects to `/login` with a return target without `max_age`, and after the sign-in a code is issued
+
+#### Scenario: Second factor demanded
+- **WHEN** alice has a TOTP secret, her session's level is `pwd`, and the request carries `acr_values=mfa`
+- **THEN** the response redirects to `/login`, and after her sign-in with password and code the code is issued with `acr` `mfa`
+
+#### Scenario: Second factor demanded from a user without one
+- **WHEN** bob has no second factor and the request carries `acr_values=mfa`
+- **THEN** the response is a page linking to `/profile/security` and no code is issued
+
+### Requirement: Client gate
+A client SHALL be either open or restricted. A user SHALL be admitted to an open client when the user is
+active, and to a restricted client when the user is active and a member of at least one of its admitted
+groups, directly or transitively, through memberships that have not expired. A restricted client without
+admitted groups SHALL admit nobody. An authorization for a user who is not admitted SHALL be
+answered with a page refusing access and offering to sign out, with status 403, or with `prompt=none` by a
+redirect with `error=access_denied`. Admission SHALL be checked again at every code exchange, every
+refresh, every userinfo request and every introspection.
+
+#### Scenario: Not in a listed group
+- **WHEN** the client `wiki` lists the group `wiki-editors`, and bob, who is not a member, requests an authorization
+- **THEN** the response is 403 with a page offering to sign out, and no code is issued
+
+#### Scenario: Membership removed after sign-in
+- **WHEN** alice signed in to `wiki` through `wiki-editors` and is then removed from that group
+- **THEN** her next refresh is refused with `invalid_grant`
+
+#### Scenario: Open client
+- **WHEN** a client is open and any active user requests an authorization
+- **THEN** a code is issued
+
+#### Scenario: Deleting the only admitted group does not open the client
+- **WHEN** the restricted client `wiki` admits only `wiki-editors`, and that group is deleted
+- **THEN** no user is admitted to `wiki`
+
+### Requirement: Authorization code
+An authorization code SHALL be 256 random bits, stored only as a hash, valid for 60 seconds, usable once,
+and bound to the client, the redirect URI and the code challenge. Its exchange SHALL require the same
+client, the same `redirect_uri` and a `code_verifier` whose S256 hash equals the challenge, and SHALL
+answer with an access token, an ID token, the token type `Bearer`, the lifetime and the granted scope, and
+a refresh token when the client is allowed `refresh_token`. A failed exchange of an issued code, and every
+exchange after the first, SHALL be refused with `invalid_grant` and SHALL revoke the sign-in's refresh
+token.
+
+#### Scenario: Exchange
+- **WHEN** the client `wiki` posts its code with the right `redirect_uri` and `code_verifier`
+- **THEN** the response carries an `access_token`, an `id_token`, `token_type` `Bearer` and `expires_in` `300`
+
+#### Scenario: Wrong verifier
+- **WHEN** a code is posted with a `code_verifier` that does not hash to its challenge
+- **THEN** the response is 400 with `invalid_grant`
+
+#### Scenario: Code used twice
+- **WHEN** a code that has been exchanged is posted again
+- **THEN** it is refused with `invalid_grant`, and the refresh token of the first exchange no longer works
+
+### Requirement: Refresh tokens
+A refresh token SHALL be opaque, carry 256 random bits and be stored only as a hash. Every use SHALL return
+a new refresh token and end the one used. Presenting a refresh token that has been replaced SHALL be
+refused with `invalid_grant` and SHALL revoke the sign-in's current refresh token. A sign-in without
+`offline_access` SHALL keep its refresh token only while the idp session it was issued in is valid, and at
+most 8 hours after the sign-in; one with `offline_access` SHALL keep it for 30 days after its last use and at
+most 90 days after the code exchange. A refresh SHALL issue an access token and an ID token carrying the
+sign-in's original `auth_time`, `amr`, `acr` and `sid`. A `scope` parameter on a refresh SHALL narrow the new
+tokens' scope and SHALL be refused with `invalid_scope` if it names a scope not granted. When the browser
+signs in again as the same user, the sign-ins made in its previous session SHALL belong to the new session.
+When a user becomes inactive, every sign-in of that user SHALL be revoked and SHALL NOT become valid again
+when the user is re-enabled. Ended sign-ins SHALL be deleted by a periodic purge.
+
+#### Scenario: Rotation
+- **WHEN** the client `wiki` refreshes with its refresh token
+- **THEN** the response carries a new refresh token, and the one used is refused afterwards
+
+#### Scenario: Replayed refresh token
+- **WHEN** an old refresh token of a sign-in is presented after it was rotated
+- **THEN** it is refused, and the sign-in's current refresh token is refused as well
+
+#### Scenario: Online sign-in ends with the session
+- **WHEN** alice signed in to `wiki` without `offline_access` and then signs out of the idp
+- **THEN** `wiki`'s next refresh is refused with `invalid_grant`
+
+#### Scenario: Offline sign-in outlives the session
+- **WHEN** alice signed in to `wiki` with `offline_access` and then signs out of the idp
+- **THEN** `wiki`'s next refresh succeeds
+
+#### Scenario: Step-up for one app keeps another app's online sign-in
+- **WHEN** alice is signed in to `wiki` without `offline_access`, and `grafana` sends her through `/login` again with `acr_values=mfa`
+- **THEN** `wiki`'s next refresh succeeds
+
+#### Scenario: Re-enabled user's offline sign-in stays revoked
+- **WHEN** alice signed in to `wiki` with `offline_access`, and her account is disabled and then re-enabled
+- **THEN** `wiki`'s next refresh is refused with `invalid_grant`
+
+### Requirement: Client credentials
+A confidential client allowed `client_credentials` SHALL obtain an access token for itself, whose subject
+is the client's object id, without an ID token, a refresh token or user claims. Any other client SHALL be
+refused with `unauthorized_client`.
+
+#### Scenario: Machine token
+- **WHEN** the confidential client `backup-job`, allowed `client_credentials`, requests a token
+- **THEN** the response carries an access token whose `sub` is the client's id and no `id_token` or `refresh_token`
+
+#### Scenario: Public client asks for a machine token
+- **WHEN** a public client requests a token with `grant_type=client_credentials`
+- **THEN** the response is refused with `unauthorized_client`
+
+### Requirement: Token format
+Access tokens and ID tokens SHALL be JWTs signed with RS256 by the current signing key and naming its key
+id. They SHALL be valid for 5 minutes unless the client sets another lifetime. Every token issued for a
+user SHALL carry `iss`, `sub` (the user's id), `aud` (the client id), `iat`, `exp`, and the sign-in's
+`auth_time`, `amr`, `acr` and `sid`. An ID token SHALL carry the authorization request's `nonce`, when it
+had one, and the claims of the granted scopes. An access token SHALL carry `client_id`,
+`scope` and a unique `jti`, with the header type `at+jwt`.
+
+#### Scenario: Sign-in with a passkey
+- **WHEN** alice signed in to the idp with a passkey and a code is exchanged for her
+- **THEN** the ID token carries `amr` `["hwk","mfa"]` and `acr` `mfa`
+
+#### Scenario: Nonce
+- **WHEN** the authorization request carried `nonce=n-0S6_WzA2Mj`
+- **THEN** the ID token from the code exchange carries `nonce` `n-0S6_WzA2Mj`
+
+### Requirement: Claims by scope
+The claims SHALL be fixed by scope, with no per-client mapping. `openid` SHALL give `sub`. `profile` SHALL
+give `name`, `preferred_username`, `given_name` and `family_name` when set, and `picture`, the absolute URL
+of the user's avatar, when the user has one. `email` SHALL give `email` and `email_verified`. `groups`
+SHALL give `groups`: the user's groups, directly or transitively, without expired memberships, limited to
+the groups the client lists unless the client passes all groups, each named by its name or, if the client
+chooses, by its path of folder names.
+
+#### Scenario: Picture
+- **WHEN** alice has an avatar and the scope includes `profile`
+- **THEN** the ID token's `picture` is an absolute URL on the issuer that serves her avatar
+
+#### Scenario: Groups limited to the client
+- **WHEN** alice is in `wiki-editors` and `staff`, the client `wiki` lists `wiki-editors`, and the scope includes `groups`
+- **THEN** `groups` is `["wiki-editors"]`
+
+#### Scenario: Groups as paths
+- **WHEN** `wiki-editors` sits in the folder `apps/wiki` and the client chooses paths
+- **THEN** `groups` contains `/apps/wiki/wiki-editors`
+
+### Requirement: Signing keys
+Signing keys SHALL be RSA keys of 2048 bits whose private part is stored only encrypted under the key
+encryption key, bound to its key id. Each key SHALL sign during one 30-day window of a fixed schedule
+derived from the clock alone, and SHALL be published from 7 days before its window until 1 day after it.
+The signing key SHALL be chosen by the current time alone. The binary SHALL ensure a key for the current
+window before serving, and keys for later windows in time to publish them; concurrent creation by several
+replicas SHALL yield one key per window. Keys past their publication SHALL be deleted. `GET /oauth2/jwks`
+SHALL publish the public part of every published key, and nothing else.
+
+#### Scenario: Next key published early
+- **WHEN** the current window ends in 6 days
+- **THEN** the JWKS contains the current key and the key of the next window, and tokens are signed by the current one
+
+#### Scenario: Retired key still published
+- **WHEN** a key's window ended 12 hours ago
+- **THEN** the JWKS still contains it
+
+#### Scenario: Two replicas start at once
+- **WHEN** two replicas start at the same time against a database without signing keys
+- **THEN** one key exists for the current window
+
+### Requirement: UserInfo
+`GET` and `POST /oauth2/userinfo` with an access token in the `Authorization: Bearer` header SHALL return
+`sub` and the claims of the token's scopes, read from the directory at the time of the request. A missing,
+invalid or expired token, a token issued by client credentials, a token whose client no longer exists, was
+created after the token was issued or no longer allows `authorization_code`, an inactive user and a user
+the client no longer admits SHALL be answered with 401 and `WWW-Authenticate: Bearer error="invalid_token"`.
+
+#### Scenario: Disabled user
+- **WHEN** alice's account is disabled and `wiki` calls userinfo with her unexpired access token
+- **THEN** the response is 401 with `error="invalid_token"`
+
+### Requirement: Revocation
+`POST /oauth2/revoke` SHALL revoke the sign-in of a refresh token presented by the client it was issued to,
+when it is the sign-in's current refresh token. It SHALL answer 200, changing nothing, also for an unknown
+or replaced token, another client's token and an access token, which expires on its own. A public client SHALL identify itself by `client_id`.
+
+#### Scenario: Revoked refresh token
+- **WHEN** `wiki` revokes its refresh token
+- **THEN** a later refresh with it is refused with `invalid_grant`
+
+### Requirement: Introspection
+`POST /oauth2/introspect` SHALL be available to confidential clients only. It SHALL answer `active: true`
+with `sub`, `client_id`, `scope`, `exp`, `iat` and `token_type` for an unexpired access token of the idp and
+for a refresh token of the calling client, after checking the user's activity and admission as at a
+refresh and that the token's client still exists, was created before the token and still allows the grant
+type the token came from; for every other token it SHALL answer `{"active": false}` and nothing else.
+
+#### Scenario: Valid access token
+- **WHEN** the confidential client `wiki-api` introspects a valid access token issued to `wiki`
+- **THEN** the response has `active` `true` and `client_id` `wiki`
+
+#### Scenario: Garbage
+- **WHEN** a confidential client introspects the string `abc`
+- **THEN** the response is exactly `{"active": false}`
+
+### Requirement: RP-initiated logout
+`GET /oauth2/logout` SHALL take an optional `id_token_hint`, `client_id`, `post_logout_redirect_uri` and
+`state`. A post-logout redirect URI SHALL be honoured only when it is registered for the client named by
+the hint or by `client_id`, which SHALL agree when both are given; otherwise the response SHALL be an error
+page and nothing SHALL end. An ID token hint SHALL be accepted only when signed by a published key of the
+idp, expired or not; a hint that is not accepted SHALL be answered with an error page, and nothing SHALL
+end. When the hint names the current session, the session SHALL end without asking;
+otherwise a signed-in user SHALL be asked to confirm with a form protected like every sign-out form.
+Ending SHALL delete the session, revoke every sign-in made in it, clear the session cookie and redirect to
+the post-logout redirect URI with `state`, or to `/login` without one.
+
+#### Scenario: Logout with a hint
+- **WHEN** `wiki` sends alice to `/oauth2/logout` with an ID token of her current session, its registered post-logout URI and `state=abc`
+- **THEN** her session ends, `wiki`'s refresh token from that session is refused, and the response redirects to that URI with `state=abc`
+
+#### Scenario: Unregistered post-logout URI
+- **WHEN** a logout request names `post_logout_redirect_uri=https://evil.example/`
+- **THEN** the response is an error page and the session remains
+
+#### Scenario: Forged hint
+- **WHEN** a logout request carries an `id_token_hint` not signed by a published key of the idp
+- **THEN** the response is an error page and the session remains
+
+#### Scenario: No hint
+- **WHEN** a signed-in user opens `/oauth2/logout` without `id_token_hint`
+- **THEN** the response is a page asking to confirm the sign-out, and the session remains until confirmed
+
+### Requirement: Protocol responses
+The token, userinfo, revocation and introspection endpoints SHALL answer JSON with
+`Cache-Control: no-store`, errors as an `error` code with an optional `error_description`. The discovery,
+JWKS, token, userinfo, revocation and introspection endpoints SHALL NOT use the session cookie, SHALL allow
+requests from any origin without credentials, and SHALL answer CORS preflight requests. The authorization
+and logout endpoints SHALL answer with the headers of the server-rendered pages.
+
+#### Scenario: Browser app preflight
+- **WHEN** an `OPTIONS /oauth2/token` request arrives with `Origin: https://spa.example.org`
+- **THEN** the response allows the origin `*` and the method `POST`, and does not allow credentials
+
+#### Scenario: Token response not cached
+- **WHEN** a code is exchanged
+- **THEN** the response carries `Cache-Control: no-store`
