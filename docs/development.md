@@ -46,6 +46,7 @@ It serialises writers, which is fine for one instance; deployments that need mor
 | `postgres` | 5462 | profile `postgres`, development database (named volume) |
 | `mariadb` | 3316 | profile `mariadb`, development database (named volume) |
 | `postgres-test`, `mariadb-test` | 5463, 3317 | profile `tools`, tmpfs, durability off, 500 connections; started by `dev test` only |
+| `rp` | none (Traefik only) | profile `rp`, started by `dev rp`: the development relying party at `https://rp.$BASE_DOMAIN` |
 | `tools` | none | profile `tools`: one-off runs of `backend/scripts/*.sh` (and `sqlite3` for `dev db`) |
 | `traefik` | :443, dashboard 127.0.0.1:8395 | `https://www.$BASE_DOMAIN` |
 
@@ -83,6 +84,25 @@ them to that host name, so the `www.idp.localhost` alias cannot create or use th
 The idp trusts `X-Forwarded-For` from the private ranges (`IDP_TRUSTED_PROXIES`), so the sign-in
 throttle and the session list in the profile app see the browser's address behind Traefik. Once signed
 in, `/` takes you to the profile app at https://www.$BASE_DOMAIN/profile/.
+
+## Trying OIDC: `dev rp`
+
+`development/dev rp` starts `backend/cmd/rp`, a tiny OpenID Connect client, at
+https://rp.$BASE_DOMAIN (it compiles first; `dev logs rp`). At start it registers itself in the
+development database as the confidential client `dev-rp` (root folder, open to every active user,
+redirect URI `https://rp.$BASE_DOMAIN/callback`, all three grant types, launch URL
+`https://rp.$BASE_DOMAIN/`) and rotates its secret, which it keeps in memory only. It therefore also
+appears under My apps in the profile app.
+
+Its page offers "Sign in" (plain, `prompt=login`, `acr_values=mfa`, `offline_access`), "Refresh",
+"Revoke" and "Sign out (RP-initiated)", and shows the ID token's and access token's claims and the
+userinfo answer. It checks the ID token itself (signature against the JWKS, `iss`, `aud`, `exp`,
+`nonce`), independently of the provider's code. Browser redirects go to `https://www.$BASE_DOMAIN`;
+the token, JWKS, userinfo and revocation calls go to `http://idp:8080` on the compose network, because
+inside a container `www.$BASE_DOMAIN` resolves to the container itself. `dev down` stops it too.
+
+The provider's endpoints: discovery at `/.well-known/openid-configuration`, the rest under `/oauth2/`.
+Signing keys are created at the idp's start (encrypted under `IDP_KEY_ENCRYPTION_KEY`).
 
 ## Traefik and the certificate
 

@@ -65,6 +65,25 @@ An invalid configuration stops the start with one message naming every offending
 - **Passkeys** are bound to the host name of `IDP_PUBLIC_URL` (the WebAuthn relying-party id).
   Changing that host makes every registered passkey unusable: users sign in with password and their
   other second factor or a recovery code, remove the dead passkeys and add new ones.
+- **OpenID Connect.** The issuer is `IDP_PUBLIC_URL`; clients configure themselves from
+  `<issuer>/.well-known/openid-configuration`. Endpoints: `/oauth2/authorize`, `/oauth2/token`,
+  `/oauth2/jwks`, `/oauth2/userinfo`, `/oauth2/revoke`, `/oauth2/introspect`, `/oauth2/logout`
+  (RP-initiated logout). Authorization code with PKCE (S256) only, **for confidential clients too**:
+  turn it on where an app needs telling, e.g. Grafana `use_pkce = true` in `[auth.generic_oauth]`,
+  oauth2-proxy `--code-challenge-method=S256`, Spring Security a `withPkce()` request customizer.
+  Redirect URIs are matched exactly.
+- **Clients** are created only through code until the `admin-api` change adds the admin endpoints
+  (the development relying party, `development/dev rp`, registers itself that way).
+- **Signing keys** (RSA-2048, rotated every 30 days on a schedule every replica computes from the
+  clock) are stored encrypted under `IDP_KEY_ENCRYPTION_KEY`, which therefore protects them as well:
+  back it up. idp refuses to start when the current key does not decrypt (the message names the key
+  and the key-encryption-key id it was made under). If the key encryption key is lost: run
+  `DELETE FROM signing_keys;` and start; idp makes a new key, clients fetch the new JWKS when they meet
+  its unknown key id, and refresh tokens keep working (they are stored as hashes, not encrypted).
+  Never delete the rows because one replica was started with a wrong key: fix that replica's setting.
+- **`email_verified` is always `true`.** idp sends no verification email; addresses are set by
+  administrators, or by users who hold `write` on themselves. Granting that self-`write` lets a user
+  claim any address towards apps that link accounts by email.
 - **A user locked out of their second factor** (lost device and recovery codes) cannot be helped
   through the admin app until the `admin-api` change lands. Until then remove their factors in the
   database, after verifying who they are; they then sign in with their password alone:

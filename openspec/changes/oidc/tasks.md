@@ -41,7 +41,7 @@
 
 ## 7. Docs
 
-- [ ] 7.1 `docs/development.md`: trying OIDC with `development/dev rp`; `deployment/README.md`: the OIDC endpoints and the issuer, signing keys protected by `IDP_KEY_ENCRYPTION_KEY` and the recovery when it is lost, `email_verified` and self-`write`, clients created only through code until `admin-api`
+- [x] 7.1 `docs/development.md`: trying OIDC with `development/dev rp`; `deployment/README.md`: the OIDC endpoints and the issuer, signing keys protected by `IDP_KEY_ENCRYPTION_KEY` and the recovery when it is lost, `email_verified` and self-`write`, clients created only through code until `admin-api`
 
 ## 8. Verification
 
