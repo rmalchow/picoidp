@@ -2,10 +2,10 @@ Precondition: `flat-groups` is implemented and archived (its admin-ui "Directory
 
 ## 1. Access control (design Decisions 2, 3)
 
-- [ ] 1.1 `backend/internal/access/check.go` `holds`: for `p == Read` and not `recursiveOnly`, the target condition `(target_path LIKE <path>% OR (inherit AND target_path IN <ancestors>))` (root: `target_path LIKE <path>%` alone); comment: why the prefix test covers "the object itself or anything below" and needs no escaping
-- [ ] 1.2 `check.go` `Effective`: after the existing chunked query, collect the requested paths still lacking `read`; if any, one `SELECT DISTINCT target_path FROM acl_entries WHERE principal_id IN ?`, build the set of strict prefixes (`prefixes`), add `read` to each collected path in it; no query when nothing lacks `read`
-- [ ] 1.3 Package comment of `access` and the `Effective`/`Can` doc comments: `read` extends to the folders above a readable object, nothing else does
-- [ ] 1.4 Store tests in `access/store_test.go` (`dbtest.Each`, all three dialects), fixture `/ › staff › {engineering › qa, sales}` with a user and a group in each, `dora` holding only a non-recursive `members` on the group `eng-admins` in `staff/engineering`:
+- [x] 1.1 `backend/internal/access/check.go` `holds`: for `p == Read` and not `recursiveOnly`, the target condition `(target_path LIKE <path>% OR (inherit AND target_path IN <ancestors>))` (root: `target_path LIKE <path>%` alone); comment: why the prefix test covers "the object itself or anything below" and needs no escaping
+- [x] 1.2 `check.go` `Effective`: after the existing chunked query, collect the requested paths still lacking `read`; if any, one `SELECT DISTINCT target_path FROM acl_entries WHERE principal_id IN ?`, build the set of strict prefixes (`prefixes`), add `read` to each collected path in it; no query when nothing lacks `read`
+- [x] 1.3 Package comment of `access` and the `Effective`/`Can` doc comments: `read` extends to the folders above a readable object, nothing else does
+- [x] 1.4 Store tests in `access/store_test.go` (`dbtest.Each`, all three dialects), fixture `/ › staff › {engineering › qa, sales}` with a user and a group in each, `dora` holding only a non-recursive `members` on the group `eng-admins` in `staff/engineering`:
   - `Can(read)` true on `eng-admins`, `staff/engineering`, `staff`, `/`; false on `staff/sales`, `staff/engineering/qa`, the users of `staff/engineering`, the group beside `eng-admins`
   - `Can` of every other permission on `staff` and `/` false
   - **folder contents stay filtered**: `Effective` over the children of `/`, `staff` and `staff/engineering` gives `read` exactly on `staff`, `engineering` and `eng-admins`

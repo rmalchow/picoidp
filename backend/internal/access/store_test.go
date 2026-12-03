@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -133,7 +134,7 @@ func TestCheck(t *testing.T) {
 		if !f.can(f.alice.ID, Read, f.tools.ID) {
 			t.Error("folder principal not reached through the user's folder")
 		}
-		if f.can(f.carol.ID, Read, f.staff.ID) {
+		if f.can(f.carol.ID, Read, f.apps.ID) {
 			t.Error("permission without an entry")
 		}
 		if f.can(f.alice.ID, Write, f.alice.ID) {
@@ -332,4 +333,172 @@ func TestClients(t *testing.T) {
 			t.Error("no write after the move")
 		}
 	})
+}
+
+// TestReadUpwards: read extends to the folders above a readable object, and nothing else does
+// (read-upwards design.md Decisions 1 to 3, 8). On top of setup:
+//
+//	staff/eng       eng-admins, eng-other (groups), alice, bob
+//	staff/eng/qa    quinn
+//	staff/market    mia, group mkt
+//	apps            dora
+func TestReadUpwards(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := setup(t, gdb)
+		qa, market := f.folder(f.eng.ID, "qa"), f.folder(f.staff.ID, "market")
+		quinn, mia := f.user(qa.ID, "quinn"), f.user(market.ID, "mia")
+		engAdmins, engOther := f.group(f.eng.ID, "eng-admins"), f.group(f.eng.ID, "eng-other")
+		mkt := f.group(market.ID, "mkt")
+		dora := f.user(f.apps.ID, "dora")
+		doras := f.grant(f.root, engAdmins, dora.ID, Members, false)
+		f.grant(f.root, f.eng.ID, f.carol.ID, Write, true) // a recursive delegate
+
+		for _, c := range []struct {
+			what string
+			id   uuid.UUID
+			want bool
+		}{
+			{"eng-admins", engAdmins, true}, {"staff/eng", f.eng.ID, true}, {"staff", f.staff.ID, true},
+			{"root", directory.RootID, true}, {"staff/market", market.ID, false}, {"staff/eng/qa", qa.ID, false},
+			{"alice", f.alice.ID, false}, {"eng-other", engOther, false}, {"mkt", mkt, false}, {"quinn", quinn.ID, false},
+		} {
+			if got := f.can(dora.ID, Read, c.id); got != c.want {
+				t.Errorf("dora read on %s = %v, want %v", c.what, got, c.want)
+			}
+		}
+		for _, p := range all[1:] {
+			for _, id := range []uuid.UUID{f.staff.ID, directory.RootID, f.eng.ID} {
+				if f.can(dora.ID, p, id) {
+					t.Errorf("dora holds %s on %s", p, id)
+				}
+			}
+		}
+
+		// Folder contents stay filtered: only the way down is readable.
+		var readable []uuid.UUID
+		for _, folder := range []uuid.UUID{directory.RootID, f.staff.ID, f.eng.ID} {
+			items, err := f.dir.List(ctx, folder)
+			if err != nil {
+				t.Fatal(err)
+			}
+			paths := make([]string, len(items))
+			for i, it := range items {
+				paths[i] = it.Path
+			}
+			eff, err := f.s.Effective(ctx, dora.ID, paths)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, it := range items {
+				if eff[it.Path] != 0 {
+					if eff[it.Path] != closure(Read) && it.ID != engAdmins {
+						t.Errorf("dora holds %v on %s", eff[it.Path].List(), it.Name)
+					}
+					readable = append(readable, it.ID)
+				}
+			}
+		}
+		if want := []uuid.UUID{f.staff.ID, f.eng.ID, engAdmins}; !sameIDs(readable, want) {
+			t.Errorf("readable children = %v, want %v", readable, want)
+		}
+
+		users := []uuid.UUID{dora.ID, f.carol.ID, f.root.ID, mia.ID}
+		f.consistent(users)
+
+		if ok, err := f.s.CanRecursively(ctx, dora.ID, Read, f.staff.ID); ok || err != nil {
+			t.Errorf("dora reads staff recursively: %v, %v", ok, err)
+		}
+		if roots, err := f.s.Roots(ctx, dora.ID); err != nil || !slices.Equal(roots, []uuid.UUID{engAdmins}) {
+			t.Errorf("dora's roots = %v, %v", roots, err)
+		}
+		applied, err := f.s.Entries(ctx, f.staff.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, a := range applied {
+			if a.ID == doras.ID {
+				t.Error("dora's entry applies to staff")
+			}
+		}
+		if mine, err := f.s.EntriesFor(ctx, dora.ID, f.staff.ID); err != nil || len(mine) != 0 {
+			t.Errorf("dora's entries on staff = %v, %v", mine, err)
+		}
+
+		// Gone with the entry, at once; and it follows a move.
+		if err := f.s.Revoke(ctx, f.root, doras.ID); err != nil {
+			t.Fatal(err)
+		}
+		if f.can(dora.ID, Read, f.staff.ID) || f.can(dora.ID, Read, directory.RootID) {
+			t.Error("upward read outlives the entry")
+		}
+		f.grant(f.root, engAdmins, dora.ID, Members, false)
+		if err := f.dir.Move(ctx, f.root, engAdmins, market.ID); err != nil {
+			t.Fatal(err)
+		}
+		if !f.can(dora.ID, Read, market.ID) || f.can(dora.ID, Read, f.eng.ID) {
+			t.Error("upward read did not follow the move")
+		}
+
+		// A folder as principal (the root folder: everybody) and a client as target.
+		c, _, err := f.dir.CreateClient(ctx, f.root, qa.ID, directory.ClientInput{
+			Slug: "qa-tool", Name: "QA tool", GrantTypes: []string{"authorization_code"},
+			RedirectURIs: []string{"https://qa.example.org/callback"},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.grant(f.root, c.ID, directory.RootID, Read, false)
+		if !f.can(mia.ID, Read, qa.ID) || f.can(mia.ID, Read, quinn.ID) {
+			t.Error("mia: want read on qa through the client, nothing on quinn")
+		}
+		f.consistent(users)
+	})
+}
+
+// consistent checks that Effective and Can agree on read for every object and each user.
+func (f *fixture) consistent(users []uuid.UUID) {
+	f.t.Helper()
+	var items []directory.Item
+	var walk func(uuid.UUID)
+	walk = func(folder uuid.UUID) {
+		children, err := f.dir.List(ctx, folder)
+		if err != nil {
+			f.t.Fatal(err)
+		}
+		for _, it := range children {
+			items = append(items, it)
+			if it.Kind == directory.KindFolder {
+				walk(it.ID)
+			}
+		}
+	}
+	root, err := f.dir.Item(ctx, directory.RootID)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	items = append(items, root)
+	walk(directory.RootID)
+	paths := make([]string, len(items))
+	for i, it := range items {
+		paths[i] = it.Path
+	}
+	for _, u := range users {
+		eff, err := f.s.Effective(ctx, u, paths)
+		if err != nil {
+			f.t.Fatal(err)
+		}
+		for _, it := range items {
+			if got, want := eff[it.Path].Has(Read), f.can(u, Read, it.ID); got != want {
+				f.t.Errorf("user %s on %s: Effective read %v, Can %v", u, it.Name, got, want)
+			}
+		}
+	}
+}
+
+func sameIDs(a, b []uuid.UUID) bool {
+	a, b = slices.Clone(a), slices.Clone(b)
+	cmp := func(x, y uuid.UUID) int { return strings.Compare(x.String(), y.String()) }
+	slices.SortFunc(a, cmp)
+	slices.SortFunc(b, cmp)
+	return slices.Equal(a, b)
 }

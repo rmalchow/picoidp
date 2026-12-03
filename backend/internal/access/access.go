@@ -1,6 +1,8 @@
 // Package access is access control: ACL entries granting permissions to principals (users,
 // groups, folders) on directory objects, the permission check, effective permissions, the
-// self-service rule for profile fields, and grants and revokes under the grant rule. See
+// self-service rule for profile fields, and grants and revokes under the grant rule. read
+// extends upwards: whoever holds read on an object also holds it on every folder above it; no
+// other permission extends, and upward read reveals nothing else in those folders. See
 // openspec/specs/access-control.
 package access
 

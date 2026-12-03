@@ -15,8 +15,10 @@ import (
 const effectiveChunk = 500
 
 // holds reports whether one of principals holds p on the object at path: through an entry on
-// the path itself or a recursive one on an ancestor. With recursiveOnly, only recursive entries
-// on the path or an ancestor count (held recursively, design.md Decision 7).
+// the path itself or a recursive one on an ancestor, and for read also through any entry on an
+// object below it (read extends upwards, read-upwards design.md Decisions 2 and 3). With
+// recursiveOnly, only recursive entries on the path or an ancestor count (held recursively,
+// design.md Decision 7); upward read is never held recursively.
 func holds(tx *gorm.DB, principals []uuid.UUID, p Permission, path string, recursiveOnly bool) (bool, error) {
 	if len(principals) == 0 {
 		return false, nil
@@ -26,6 +28,13 @@ func holds(tx *gorm.DB, principals []uuid.UUID, p Permission, path string, recur
 	switch {
 	case recursiveOnly:
 		q = q.Where("inherit = ? AND target_path IN ?", true, append(anc, path))
+	case p == Read && len(anc) == 0:
+		q = q.Where("target_path LIKE ?", path+"%")
+	case p == Read:
+		// "starts with path" is the object itself or anything below it. Paths hold only lowercase
+		// hex, '-' and '/', so the pattern needs no escaping, and a case-insensitive LIKE (SQLite)
+		// matches nothing more; every path ends in '/', so /a/ never matches /ab/.
+		q = q.Where("(target_path LIKE ? OR (inherit = ? AND target_path IN ?))", path+"%", true, anc)
 	case len(anc) == 0:
 		q = q.Where("target_path = ?", path)
 	default:
@@ -36,7 +45,8 @@ func holds(tx *gorm.DB, principals []uuid.UUID, p Permission, path string, recur
 	return n > 0, err
 }
 
-// Can reports whether the user holds p on the object targetID. A user or object that does not
+// Can reports whether the user holds p on the object targetID; read is also held on every folder
+// above an object the user holds read on, no other permission is. A user or object that does not
 // exist gives false without error.
 func (s *Service) Can(ctx context.Context, userID uuid.UUID, p Permission, targetID uuid.UUID) (bool, error) {
 	tx := s.db.WithContext(ctx)
@@ -85,7 +95,8 @@ func (s *Service) CanChangeAvatar(ctx context.Context, actor directory.Actor, us
 	return s.Can(ctx, actor.ID, Write, userID)
 }
 
-// Effective returns, per path, every permission the user holds on the object at that path.
+// Effective returns, per path, every permission the user holds on the object at that path, by
+// the rule of Can: read also on every folder above an object the user holds read on.
 func (s *Service) Effective(ctx context.Context, userID uuid.UUID, paths []string) (map[string]Set, error) {
 	out := make(map[string]Set, len(paths))
 	for _, p := range paths {
@@ -121,12 +132,37 @@ func (s *Service) Effective(ctx context.Context, userID uuid.UUID, paths []strin
 			}
 		}
 	}
+	var lacking []string
 	for _, p := range paths {
 		set := at[p]
 		for _, a := range prefixes(p) {
 			set |= rec[a]
 		}
 		out[p] = set
+		if !set.Has(Read) {
+			lacking = append(lacking, p)
+		}
+	}
+	if len(lacking) == 0 {
+		return out, nil
+	}
+	// Upward read: a path still unreadable is readable when it is a folder above the target of
+	// any entry of the principals (every entry gives read). One query, only when needed.
+	var targets []string
+	if err := tx.Model(&Entry{}).Distinct("target_path").
+		Where("principal_id IN ?", principals).Pluck("target_path", &targets).Error; err != nil {
+		return nil, err
+	}
+	up := map[string]bool{}
+	for _, t := range targets {
+		for _, a := range prefixes(t) {
+			up[a] = true
+		}
+	}
+	for _, p := range lacking {
+		if up[p] {
+			out[p] |= closure(Read)
+		}
 	}
 	return out, nil
 }
