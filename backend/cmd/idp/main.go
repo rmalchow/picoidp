@@ -26,7 +26,6 @@ import (
 	"gitlab.rand0m.me/share/idp/backend/internal/oidc"
 	"gitlab.rand0m.me/share/idp/backend/internal/server"
 	"gitlab.rand0m.me/share/idp/backend/internal/web"
-	"gitlab.rand0m.me/share/idp/backend/migrations"
 )
 
 // version is set at build time: -ldflags "-X main.version=…".
@@ -70,11 +69,7 @@ func run(ctx context.Context, environ []string, out io.Writer) int {
 		return 1
 	}
 	defer sqlDB.Close()
-	fsys, err := migrations.FS(cfg.Database.Dialect)
-	if err == nil {
-		err = db.Migrate(ctx, gdb, fsys)
-	}
-	if err != nil {
+	if err := db.Migrate(ctx, gdb); err != nil {
 		log.Error("cannot migrate the database", "error", err)
 		return 1
 	}

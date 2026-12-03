@@ -258,8 +258,30 @@ func TestAdminAPI(t *testing.T) {
 		if resp := f.req("POST", h, "/api/groups/"+f.wiki.ID.String()+"/members", map[string]any{"member_id": f.alice.ID, "note": "n"}, carol); resp.StatusCode != 204 {
 			t.Errorf("add alice: %d", resp.StatusCode)
 		}
-		if m := jsonOf(t, f.req("GET", h, "/api/principals/"+f.alice.ID.String()+"/memberships", nil, carol)); len(m["direct"].([]any)) != 1 || len(m["all"].([]any)) != 1 {
+		if m := jsonOf(t, f.req("GET", h, "/api/principals/"+f.alice.ID.String()+"/memberships", nil, carol)); len(m["direct"].([]any)) != 1 || m["all"] != nil {
 			t.Errorf("alice's memberships: %v", m)
+		}
+		// Groups do not nest: a readable group is invalid as member, an unreadable one forbidden.
+		engAdmins, err := f.dir.CreateGroup(context.Background(), f.root, f.eng.ID, "eng-admins", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		finance, err := f.dir.CreateGroup(context.Background(), f.root, f.finance.ID, "finance-team", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp = f.req("POST", h, "/api/groups/"+f.wiki.ID.String()+"/members", map[string]any{"member_id": engAdmins.ID}, carol)
+		if e := jsonOf(t, resp); resp.StatusCode != 422 || e["field"] != "member_id" {
+			t.Errorf("group as member: %d %v", resp.StatusCode, e)
+		}
+		if resp := f.req("POST", h, "/api/groups/"+f.wiki.ID.String()+"/members", map[string]any{"member_id": finance.ID}, carol); resp.StatusCode != 403 {
+			t.Errorf("unreadable group as member: %d", resp.StatusCode)
+		}
+		if items := jsonOf(t, f.req("GET", h, "/api/groups/"+f.wiki.ID.String()+"/members", nil, carol))["items"].([]any); len(items) != 1 {
+			t.Errorf("wiki's members: %v", items)
+		}
+		if resp := f.req("GET", h, "/api/principals/"+f.wiki.ID.String()+"/memberships", nil, admin); resp.StatusCode != 404 {
+			t.Errorf("memberships of a group: %d", resp.StatusCode)
 		}
 
 		// ACLs: grant and list; revoking through another object is 404.

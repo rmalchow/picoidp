@@ -62,7 +62,8 @@ func Each(t *testing.T, fn func(t *testing.T, db *gorm.DB)) {
 }
 
 // EachUpTo runs fn like Each, but on a database migrated only up to version, so that a test can
-// insert rows in an older schema and then apply the rest with db.Migrate and migrations.FS.
+// insert rows in an older schema and then apply the rest with db.Migrate. Its provider holds the
+// Go migrations too, so "up to version" includes the Go steps below it.
 func EachUpTo(t *testing.T, version int64, fn func(t *testing.T, db *gorm.DB)) {
 	t.Helper()
 	for _, dialect := range migrations.Dialects {
@@ -77,7 +78,7 @@ func EachUpTo(t *testing.T, version int64, fn func(t *testing.T, db *gorm.DB)) {
 				t.Fatal(err)
 			}
 			d := map[string]goose.Dialect{"sqlite": goose.DialectSQLite3, "postgres": goose.DialectPostgres, "mysql": goose.DialectMySQL}[dialect]
-			p, err := goose.NewProvider(d, sqlDB, fsys)
+			p, err := goose.NewProvider(d, sqlDB, fsys, goose.WithGoMigrations(migrations.Go(gdb)...))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -94,11 +95,7 @@ func EachUpTo(t *testing.T, version int64, fn func(t *testing.T, db *gorm.DB)) {
 func fresh(t *testing.T, dialect string) *gorm.DB {
 	t.Helper()
 	gdb := empty(t, dialect)
-	fsys, err := migrations.FS(dialect)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Migrate(context.Background(), gdb, fsys); err != nil {
+	if err := db.Migrate(context.Background(), gdb); err != nil {
 		t.Fatal(err)
 	}
 	return gdb

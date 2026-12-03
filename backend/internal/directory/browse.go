@@ -163,8 +163,7 @@ type DirectMembership struct {
 	Note       string
 }
 
-// Memberships returns the direct, unexpired members of a group with their expiry and note,
-// users by username, then groups by name.
+// Memberships returns the unexpired members of a group with their expiry and note, by username.
 func (s *Service) Memberships(ctx context.Context, groupID uuid.UUID) ([]DirectMembership, error) {
 	tx := s.db.WithContext(ctx)
 	var g Group
@@ -175,47 +174,36 @@ func (s *Service) Memberships(ctx context.Context, groupID uuid.UUID) ([]DirectM
 	if err := notExpired(tx, s.now()).Where("group_id = ?", groupID).Find(&rows).Error; err != nil {
 		return nil, err
 	}
-	byID := map[uuid.UUID]Membership{}
-	var userIDs, groupIDs []uuid.UUID
+	byUser := map[uuid.UUID]Membership{}
+	var ids []uuid.UUID
 	for _, r := range rows {
-		byID[r.MemberID()] = r
-		if r.MemberUserID != nil {
-			userIDs = append(userIDs, *r.MemberUserID)
-		} else {
-			groupIDs = append(groupIDs, *r.MemberGroupID)
-		}
+		byUser[r.MemberUserID] = r
+		ids = append(ids, r.MemberUserID)
 	}
 	out := []DirectMembership{}
-	if len(userIDs) > 0 {
-		var us []User
-		if err := tx.Where("id IN ?", userIDs).Order("username_key").Find(&us).Error; err != nil {
-			return nil, err
-		}
-		for _, u := range us {
-			r := byID[u.ID]
-			out = append(out, DirectMembership{g.ID, g.Name, u.ID, KindUser, u.Username, r.ExpiresAt, r.Note})
-		}
+	if len(ids) == 0 {
+		return out, nil
 	}
-	gs, err := groupsByID(tx, groupIDs)
-	if err != nil {
+	var us []User
+	if err := tx.Where("id IN ?", ids).Order("username_key").Find(&us).Error; err != nil {
 		return nil, err
 	}
-	for _, m := range gs {
-		r := byID[m.ID]
-		out = append(out, DirectMembership{g.ID, g.Name, m.ID, KindGroup, m.Name, r.ExpiresAt, r.Note})
+	for _, u := range us {
+		r := byUser[u.ID]
+		out = append(out, DirectMembership{g.ID, g.Name, u.ID, KindUser, u.Username, r.ExpiresAt, r.Note})
 	}
 	return out, nil
 }
 
-// MembershipsOf returns the direct, unexpired memberships of a user or group, by group name.
-func (s *Service) MembershipsOf(ctx context.Context, memberID uuid.UUID) ([]DirectMembership, error) {
+// MembershipsOf returns the unexpired memberships of a user, by group name.
+func (s *Service) MembershipsOf(ctx context.Context, userID uuid.UUID) ([]DirectMembership, error) {
 	tx := s.db.WithContext(ctx)
-	m, err := loadMember(tx, memberID)
+	m, err := loadMember(tx, userID)
 	if err != nil {
 		return nil, err
 	}
 	var rows []Membership
-	if err := notExpired(tx, s.now()).Where(m.col()+" = ?", memberID).Find(&rows).Error; err != nil {
+	if err := notExpired(tx, s.now()).Where("member_user_id = ?", userID).Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	byGroup := map[uuid.UUID]Membership{}

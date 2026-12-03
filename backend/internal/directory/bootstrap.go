@@ -65,7 +65,7 @@ func (s *Service) Bootstrap(ctx context.Context, username, email string) (uuid.U
 		if err := tx.Create(&u).Error; err != nil {
 			return err
 		}
-		ms := Membership{ID: uuid.Must(uuid.NewV7()), GroupID: g.ID, MemberUserID: &u.ID, CreatedAt: now, UpdatedAt: now}
+		ms := Membership{ID: uuid.Must(uuid.NewV7()), GroupID: g.ID, MemberUserID: u.ID, CreatedAt: now, UpdatedAt: now}
 		if err := tx.Create(&ms).Error; err != nil {
 			return err
 		}

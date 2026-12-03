@@ -233,24 +233,41 @@ func TestMemberships(t *testing.T) {
 		now := s.now()
 		alice := must[User](t)(s.CreateUser(ctx, carol, RootID, user("alice")))
 		leads := must[Group](t)(s.CreateGroup(ctx, carol, RootID, "engineering-leads", ""))
-		wiki := must[Group](t)(s.CreateGroup(ctx, carol, RootID, "wiki-editors", ""))
+		editors := must[Group](t)(s.CreateGroup(ctx, carol, RootID, "wiki-editors", ""))
 		if err := s.AddMember(ctx, carol, leads.ID, alice.ID, nil, ""); err != nil {
 			t.Fatal(err)
 		}
-		if err := s.AddMember(ctx, carol, wiki.ID, leads.ID, nil, ""); err != nil {
+		if err := s.AddMember(ctx, carol, editors.ID, alice.ID, nil, ""); err != nil {
 			t.Fatal(err)
 		}
 		gs := must[[]Group](t)(s.GroupsOf(ctx, alice.ID, now))
-		if len(gs) != 2 || gs[0].ID != leads.ID || gs[1].ID != wiki.ID {
+		if len(gs) != 2 || gs[0].ID != leads.ID || gs[1].ID != editors.ID {
 			t.Errorf("GroupsOf: %+v", gs)
 		}
-		users, _, err := s.Members(ctx, wiki.ID, true, now)
-		if err != nil || len(users) != 1 || users[0].ID != alice.ID {
-			t.Errorf("Members: %v %+v", err, users)
+		ms := must[[]DirectMembership](t)(s.Memberships(ctx, editors.ID))
+		if len(ms) != 1 || ms[0].MemberID != alice.ID || ms[0].MemberKind != KindUser {
+			t.Errorf("Memberships: %+v", ms)
 		}
 
-		wantErr(t, s.AddMember(ctx, carol, leads.ID, wiki.ID, nil, ""), ErrCycle)
-		wantErr(t, s.AddMember(ctx, carol, wiki.ID, wiki.ID, nil, ""), ErrCycle)
+		// Groups do not nest: a group, a folder or a client as member is refused naming member_id.
+		folder := must[Folder](t)(s.CreateFolder(ctx, carol, RootID, "staff"))
+		client, _, err := s.CreateClient(ctx, carol, RootID, wiki())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, id := range []uuid.UUID{leads.ID, editors.ID, folder.ID, client.ID} {
+			wantInvalid(t, s.AddMember(ctx, carol, editors.ID, id, nil, ""), "member_id")
+		}
+		if ms := must[[]DirectMembership](t)(s.Memberships(ctx, editors.ID)); len(ms) != 1 {
+			t.Errorf("refused member written: %+v", ms)
+		}
+		// Membership passes through no other group.
+		if gs := must[[]Group](t)(s.GroupsOf(ctx, alice.ID, now)); len(gs) != 2 {
+			t.Errorf("GroupsOf: %+v", gs)
+		}
+		if err := s.RemoveMember(ctx, carol, editors.ID, alice.ID); err != nil {
+			t.Fatal(err)
+		}
 
 		// Expired: absent at once, renewed into one row.
 		yesterday := now.Add(-24 * time.Hour)
@@ -274,7 +291,7 @@ func TestMemberships(t *testing.T) {
 		}
 
 		// Purge removes exactly the expired one, with one event.
-		if err := s.AddMember(ctx, carol, wiki.ID, alice.ID, &yesterday, ""); err != nil {
+		if err := s.AddMember(ctx, carol, editors.ID, alice.ID, &yesterday, ""); err != nil {
 			t.Fatal(err)
 		}
 		if n := must[int](t)(s.PurgeExpired(ctx, now)); n != 1 {
@@ -285,8 +302,19 @@ func TestMemberships(t *testing.T) {
 		}
 		var n int64
 		gdb.Model(&Membership{}).Count(&n)
-		if n != 2 {
-			t.Errorf("%d memberships left, want 2", n)
+		if n != 1 {
+			t.Errorf("%d memberships left, want 1", n)
+		}
+
+		// Deleting a group counts the memberships in it.
+		if err := s.AddMember(ctx, carol, editors.ID, alice.ID, nil, ""); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.DeleteGroup(ctx, carol, editors.ID); err != nil {
+			t.Fatal(err)
+		}
+		if evs := events(t, gdb, "group.delete"); len(evs) != 1 || !strings.Contains(evs[0].Detail, `"memberships_removed":1`) {
+			t.Errorf("group.delete: %+v", evs)
 		}
 	})
 }
@@ -295,9 +323,9 @@ func TestBootstrap(t *testing.T) {
 	each(t, func(t *testing.T, s *Service, gdb *gorm.DB) {
 		gid := must[uuid.UUID](t)(s.Bootstrap(ctx, "admin", "admin@example.org"))
 		admin := must[User](t)(s.UserByLogin(ctx, "admin"))
-		users, _, err := s.Members(ctx, gid, false, s.now())
-		if err != nil || len(users) != 1 || users[0].ID != admin.ID || admin.FolderID != RootID {
-			t.Errorf("bootstrap: %v %+v", err, users)
+		ms, err := s.Memberships(ctx, gid)
+		if err != nil || len(ms) != 1 || ms[0].MemberID != admin.ID || admin.FolderID != RootID {
+			t.Errorf("bootstrap: %v %+v", err, ms)
 		}
 		if evs := events(t, gdb, "directory.bootstrap"); len(evs) != 1 || evs[0].ActorID != nil || *evs[0].RelatedID != gid {
 			t.Errorf("directory.bootstrap: %+v", evs)

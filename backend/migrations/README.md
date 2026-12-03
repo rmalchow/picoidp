@@ -1,8 +1,8 @@
 # Migrations
 
-[goose](https://github.com/pressly/goose) SQL files, embedded into the binary and applied at start,
-before the listener opens (`internal/db.Migrate`). goose records the applied versions in its table
-`goose_db_version`.
+[goose](https://github.com/pressly/goose) SQL files (and, rarely, Go migrations: below), embedded into
+the binary and applied at start, before the listener opens (`internal/db.Migrate`). goose records the
+applied versions in its table `goose_db_version`.
 
 ```
 sqlite/00001_init.sql      postgres/00001_init.sql      mysql/00001_init.sql      no-op (SELECT 1)
@@ -25,6 +25,39 @@ sqlite/00002_….sql         postgres/00002_….sql         mysql/00002_….sql 
 - `00001_init.sql` does nothing on purpose: `go:embed` refuses an empty directory and goose's provider
   refuses an empty set, and with it the whole path (embed, provider, version table, newer-schema check)
   runs from the very first start.
+
+## Go migrations
+
+A migration may be a Go function instead of an SQL file, **only for a data move that portable SQL
+cannot do**: generated ids (SQLite has no UUID function), per-dialect string functions (`||` against
+`CONCAT()`), graph walks. Schema changes stay in SQL files, where the three dialects are reviewed
+side by side.
+
+- They live in this package (`flatten.go`) and are returned by `Go(gdb)`;
+  `internal/db.Migrate` registers them with goose itself (`goose.WithGoMigrations`), so no caller can
+  run the SQL files without them. goose runs Go and SQL migrations in one version sequence, under the
+  same lock and in the same `goose_db_version` table.
+- **Version numbers are shared with the SQL files.** A Go migration's version has no file in any
+  dialect directory: 10 is `flatten.go` (flat-groups: nested groups replaced by direct memberships),
+  and the next SQL file is `00011`.
+- **Frozen like an SQL file once shipped.** It uses its own row structs (never the stores' models,
+  which follow the current schema) and only `Raw`/`Exec` with explicit columns: no hooks,
+  associations or `Save`, so a GORM upgrade does not change what it does. It runs in goose's
+  transaction (`GoFunc.RunTx`) through a GORM session bound to it, so placeholders and time binding
+  are GORM's per dialect.
+- It must be a no-op on a fresh database and on a rerun.
+
+**MariaDB files with several DDL statements must be re-runnable.** MariaDB commits every DDL
+statement at once, so goose's transaction does not protect such a file: a failure halfway leaves the
+statements before it applied and the version unrecorded, and the next start runs the file again. Write
+it to survive that: `DROP TABLE IF EXISTS` of every temporary table first, swap a rebuilt table in
+with one atomic `RENAME TABLE old TO old_x, new TO old`, and name foreign keys (`CONSTRAINT
+<table>_<column>_fk`), since InnoDB's generated names are known to nobody and constraint names are
+database-wide. `mysql/00011_flat_memberships.sql` is the example: it starts by dropping a leftover
+`memberships_flat`, a leftover `memberships_nested` (the old table after a completed swap: the copy
+is already in place) and the named foreign keys of a completed rebuild, so a rerun from any point
+ends in the same table. A `memberships_nested` found while idp is not starting therefore needs no
+action; the next start drops it.
 
 ## Conventions
 

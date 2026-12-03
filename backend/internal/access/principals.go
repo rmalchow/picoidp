@@ -54,8 +54,8 @@ func (s *Service) principals(ctx context.Context, userID uuid.UUID) ([]uuid.UUID
 	return ids, nil
 }
 
-// expand computes the principal set of userID inside tx: the user, its groups at now
-// (transitively), and every folder on the path of the user and of each group. A user that does
+// expand computes the principal set of userID inside tx: the user, its groups at now (direct
+// memberships), and every folder on the path of the user and of each group. A user that does
 // not exist has the empty set.
 func expand(tx *gorm.DB, userID uuid.UUID, now time.Time) ([]uuid.UUID, error) {
 	var u directory.User

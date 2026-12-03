@@ -14,9 +14,8 @@ import (
 )
 
 // Admitted reports whether the client's gate lets the user in at now: the user is active, and
-// the client lists the user, one of the user's groups (directly or transitively, memberships not
-// expired), or the user's folder or a folder above it (design.md Decisions 2 and 5). An empty
-// list admits nobody; the built-in admin client admits every active user without a list
+// the client lists the user, one of the user's groups (memberships not expired), or the user's
+// folder or a folder above it (design.md Decisions 2 and 5). An empty list admits nobody; the built-in admin client admits every active user without a list
 // (Decision 4). It also returns the user and their groups, for the claims.
 func Admitted(tx *gorm.DB, c directory.Client, userID uuid.UUID, now time.Time) (bool, directory.User, []directory.Group, error) {
 	var u directory.User

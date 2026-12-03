@@ -127,7 +127,7 @@ func (h *handler) adminFail(w http.ResponseWriter, r *http.Request, err error) {
 		apiError(w, http.StatusConflict, "not_empty", err.Error(), "")
 	case errors.Is(err, directory.ErrRoot):
 		apiError(w, http.StatusConflict, "root", err.Error(), "")
-	case errors.Is(err, directory.ErrCycle):
+	case errors.Is(err, directory.ErrCycle): // a folder moved below itself
 		apiError(w, http.StatusConflict, "cycle", err.Error(), "")
 	case errors.Is(err, directory.ErrTooDeep):
 		apiError(w, http.StatusUnprocessableEntity, "too_deep", err.Error(), "")

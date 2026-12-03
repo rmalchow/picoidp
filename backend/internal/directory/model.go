@@ -1,6 +1,6 @@
 // Package directory is the internal directory: a tree of folders holding users and groups,
-// group memberships (nested, with expiry) and the audit trail of every write. Every directory
-// write goes through Service, which keeps the tree's paths, the membership graph and the audit
+// group memberships of users (with expiry) and the audit trail of every write. Every directory
+// write goes through Service, which keeps the tree's paths, the memberships and the audit
 // record consistent. The service trusts its caller: permission checks are access-control's.
 package directory
 
@@ -83,27 +83,18 @@ type Group struct {
 
 func (Group) TableName() string { return "user_groups" }
 
-// Membership puts one member, a user or a group (exactly one of the two ids is set), into a group.
+// Membership puts one user into a group.
 type Membership struct {
-	ID            uuid.UUID  `gorm:"column:id;primaryKey"`
-	GroupID       uuid.UUID  `gorm:"column:group_id"`
-	MemberUserID  *uuid.UUID `gorm:"column:member_user_id"`
-	MemberGroupID *uuid.UUID `gorm:"column:member_group_id"`
-	ExpiresAt     *time.Time `gorm:"column:expires_at"`
-	Note          string     `gorm:"column:note"`
-	CreatedAt     time.Time  `gorm:"column:created_at"`
-	UpdatedAt     time.Time  `gorm:"column:updated_at"`
+	ID           uuid.UUID  `gorm:"column:id;primaryKey"`
+	GroupID      uuid.UUID  `gorm:"column:group_id"`
+	MemberUserID uuid.UUID  `gorm:"column:member_user_id"`
+	ExpiresAt    *time.Time `gorm:"column:expires_at"`
+	Note         string     `gorm:"column:note"`
+	CreatedAt    time.Time  `gorm:"column:created_at"`
+	UpdatedAt    time.Time  `gorm:"column:updated_at"`
 }
 
 func (Membership) TableName() string { return "memberships" }
-
-// MemberID is the user or group id of the member.
-func (m Membership) MemberID() uuid.UUID {
-	if m.MemberUserID != nil {
-		return *m.MemberUserID
-	}
-	return *m.MemberGroupID
-}
 
 // AuditEvent is one recorded write. ActorID is nil for the system.
 type AuditEvent struct {
@@ -139,7 +130,8 @@ var (
 	ErrRoot     = errors.New("the root folder cannot be renamed, moved or deleted")
 	ErrNoActor  = errors.New("write without an actor")
 	ErrConflict = errors.New("already exists")
-	ErrCycle    = errors.New("would create a cycle")
+	// ErrCycle refuses moving a folder below itself.
+	ErrCycle = errors.New("would create a cycle")
 )
 
 // ConflictError is a uniqueness conflict on Field ("" when only the database noticed it).
@@ -154,23 +146,6 @@ func (e *ConflictError) Error() string {
 }
 
 func (e *ConflictError) Is(target error) bool { return target == ErrConflict }
-
-// CycleError names the membership path a write would close into a cycle.
-// errors.Is(err, ErrCycle) holds.
-type CycleError struct{ Path []string }
-
-func (e *CycleError) Error() string {
-	s := ErrCycle.Error() + ":"
-	for i, p := range e.Path {
-		if i > 0 {
-			s += " →"
-		}
-		s += " " + p
-	}
-	return s
-}
-
-func (e *CycleError) Is(target error) bool { return target == ErrCycle }
 
 // InvalidError is a value refused by validation, naming the field.
 type InvalidError struct {

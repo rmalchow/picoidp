@@ -25,7 +25,7 @@ func (s *Service) PurgeExpired(ctx context.Context, now time.Time) (int, error) 
 			if err := take(tx, &g, ms.GroupID); err != nil {
 				return err
 			}
-			m, err := loadMember(tx, ms.MemberID())
+			m, err := loadMember(tx, ms.MemberUserID)
 			if err != nil {
 				return err
 			}

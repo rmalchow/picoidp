@@ -40,7 +40,8 @@ func (h *handler) members(w http.ResponseWriter, r *http.Request, a adm) {
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
-// addMember is POST /api/groups/{id}/members: members on the group, read on the member.
+// addMember is POST /api/groups/{id}/members: members on the group, read on the member; a
+// readable member that is not a user answers 422 naming member_id (the directory's rule).
 func (h *handler) addMember(w http.ResponseWriter, r *http.Request, a adm) {
 	g, set, ok := h.target(w, r, a, "id", directory.KindGroup)
 	if !ok {
@@ -90,10 +91,10 @@ func (h *handler) removeMember(w http.ResponseWriter, r *http.Request, a adm) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// memberships is GET /api/principals/{id}/memberships: the direct memberships of a user or group
-// and every group it is in through nesting.
+// memberships is GET /api/principals/{id}/memberships: the memberships of a user. Groups do not
+// nest, so any other kind answers 404 like a kind-specific route.
 func (h *handler) memberships(w http.ResponseWriter, r *http.Request, a adm) {
-	p, _, ok := h.target(w, r, a, "id", directory.KindUser, directory.KindGroup)
+	p, _, ok := h.target(w, r, a, "id", directory.KindUser)
 	if !ok {
 		return
 	}
@@ -102,18 +103,9 @@ func (h *handler) memberships(w http.ResponseWriter, r *http.Request, a adm) {
 		h.adminFail(w, r, err)
 		return
 	}
-	all, err := h.dir.GroupsOf(r.Context(), p.ID, time.Now())
-	if err != nil {
-		h.adminFail(w, r, err)
-		return
-	}
 	direct := make([]membershipOut, 0, len(ms))
 	for _, m := range ms {
 		direct = append(direct, membershipOut{Group: ref{ID: m.GroupID, Name: m.GroupName}, ExpiresAt: m.ExpiresAt, Note: m.Note})
 	}
-	groups := make([]ref, 0, len(all))
-	for _, g := range all {
-		groups = append(groups, ref{ID: g.ID, Name: g.Name})
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"direct": direct, "all": groups})
+	writeJSON(w, http.StatusOK, map[string]any{"direct": direct})
 }

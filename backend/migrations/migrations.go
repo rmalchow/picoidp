@@ -1,4 +1,5 @@
-// Package migrations embeds the goose SQL migrations, one directory per database dialect.
+// Package migrations embeds the goose SQL migrations, one directory per database dialect, and
+// holds the rare Go migrations (Go, README.md).
 // The three directories hold the same file names (parity_test.go enforces it); the
 // conventions every migration follows are in README.md.
 package migrations

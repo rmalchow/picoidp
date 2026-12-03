@@ -112,7 +112,7 @@ func (s *Service) UpdateGroup(ctx context.Context, actor Actor, id uuid.UUID, p 
 	return g, nil
 }
 
-// DeleteGroup deletes a group and, through the foreign keys, its memberships on both sides.
+// DeleteGroup deletes a group and, through the foreign keys, its memberships.
 func (s *Service) DeleteGroup(ctx context.Context, actor Actor, id uuid.UUID) error {
 	return s.write(ctx, actor, ErrNotFound, func(tx *gorm.DB) error {
 		// The tree lock, so that no grant naming the group commits after its entries are gone.
@@ -124,7 +124,7 @@ func (s *Service) DeleteGroup(ctx context.Context, actor Actor, id uuid.UUID) er
 			return err
 		}
 		var n int64
-		if err := tx.Model(&Membership{}).Where("group_id = ? OR member_group_id = ?", id, id).Count(&n).Error; err != nil {
+		if err := tx.Model(&Membership{}).Where("group_id = ?", id).Count(&n).Error; err != nil {
 			return err
 		}
 		if err := s.unadmit(tx, actor, g.ID, KindGroup, g.Name); err != nil {

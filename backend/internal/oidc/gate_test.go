@@ -65,11 +65,10 @@ func TestAdmitted(t *testing.T) {
 		f.must(err)
 		editors, err := f.dir.CreateGroup(ctx, directory.System, wikiF.ID, "wiki-editors", "")
 		f.must(err)
-		leads, err := f.dir.CreateGroup(ctx, directory.System, eng.ID, "engineering-leads", "")
+		ops, err := f.dir.CreateGroup(ctx, directory.System, eng.ID, "ops", "")
 		f.must(err)
 		f.must(f.dir.AddMember(ctx, directory.System, editors.ID, f.alice.ID, nil, ""))
-		f.must(f.dir.AddMember(ctx, directory.System, editors.ID, leads.ID, nil, ""))
-		f.must(f.dir.AddMember(ctx, directory.System, leads.ID, dave.ID, nil, ""))
+		f.must(f.dir.AddMember(ctx, directory.System, ops.ID, dave.ID, nil, ""))
 		soon := time.Now().Add(time.Hour).UTC().Truncate(time.Microsecond)
 		f.must(f.dir.AddMember(ctx, directory.System, editors.ID, carol.ID, &soon, ""))
 
@@ -93,7 +92,7 @@ func TestAdmitted(t *testing.T) {
 			{"listed user", []uuid.UUID{carol.ID}, carol.ID, now, true},
 			{"unlisted user", []uuid.UUID{carol.ID}, f.alice.ID, now, false},
 			{"group, direct", []uuid.UUID{editors.ID}, f.alice.ID, now, true},
-			{"group, nested", []uuid.UUID{editors.ID}, dave.ID, now, true},
+			{"member of another group", []uuid.UUID{editors.ID}, dave.ID, now, false},
 			{"group, membership not yet expired", []uuid.UUID{editors.ID}, carol.ID, now, true},
 			{"group, membership expired", []uuid.UUID{editors.ID}, carol.ID, later, false},
 			{"own folder", []uuid.UUID{eng.ID}, bob.ID, now, true},
