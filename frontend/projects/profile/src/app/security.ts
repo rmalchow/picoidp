@@ -1,9 +1,8 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
-import { Icon } from '@idp/kit';
-import { MeApi, type SessionInfo, apiError } from './me-api';
+import { GO_TO, Icon, apiError } from '@idp/kit';
+import { MeApi, type SessionInfo } from './me-api';
 import { Mfa } from './mfa';
-import { GO_TO } from './unauthorized';
 import { describeUserAgent } from './user-agent';
 
 /** Security: password change, two-step sign-in and the user's own sessions. */

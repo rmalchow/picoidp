@@ -1,14 +1,14 @@
 ## 1. Kit: what both apps share (design Decision 1)
 
-- [ ] 1.1 Move the `unauthorized` interceptor, `GO_TO`, `ApiError` and `apiError()` from `frontend/projects/profile/src/app/` into `frontend/projects/kit/src/http.ts`; move `initials()` into `kit/src/avatar.ts` with an `Avatar` component (image or initials); export them from `kit/src/index.ts`
-- [ ] 1.2 Add `kit/src/top-bar.ts` (`idp-top-bar`: brand label and href inputs, optional sub-label, user input, projected middle content, theme button, "Sign out" link to `/logout`), carrying the brand-mark and top-bar styles now inline in `profile/src/app/app.ts`
-- [ ] 1.3 Add the icons `folder`, `folder-open`, `users`, `search`, `plus`, `move`, `chevron-right`, `chevron-down`, `history`, `lock`, `refresh` to `kit/src/icons.ts` (lucide `Folder`, `FolderOpen`, `Users`, `Search`, `Plus`, `FolderInput`, `ChevronRight`, `ChevronDown`, `ScrollText`, `Lock`, `RefreshCw`)
-- [ ] 1.4 Switch the profile app to the kit: imports from `@idp/kit`, its shell on `idp-top-bar`; move `unauthorized.spec.ts` to import from `@idp/kit`; `ng build profile` and `ng test profile` pass
+- [x] 1.1 Move the `unauthorized` interceptor, `GO_TO`, `ApiError` and `apiError()` from `frontend/projects/profile/src/app/` into `frontend/projects/kit/src/http.ts`; move `initials()` into `kit/src/avatar.ts` with an `Avatar` component (image or initials); export them from `kit/src/index.ts`
+- [x] 1.2 Add `kit/src/top-bar.ts` (`idp-top-bar`: brand label and href inputs, optional sub-label, user input, projected middle content, theme button, "Sign out" link to `/logout`), carrying the brand-mark and top-bar styles now inline in `profile/src/app/app.ts`
+- [x] 1.3 Add the icons `folder`, `folder-open`, `users`, `search`, `plus`, `move`, `chevron-right`, `chevron-down`, `history`, `lock`, `refresh` to `kit/src/icons.ts` (lucide `Folder`, `FolderOpen`, `Users`, `Search`, `Plus`, `FolderInput`, `ChevronRight`, `ChevronDown`, `ScrollText`, `Lock`, `RefreshCw`)
+- [x] 1.4 Switch the profile app to the kit: imports from `@idp/kit`, its shell on `idp-top-bar`; move `unauthorized.spec.ts` to import from `@idp/kit`; `ng build profile` and `ng test profile` pass
 
 ## 2. Profile app: Administration link (Decision 13)
 
-- [ ] 2.1 Add `admin_url?: string` to `Profile` in `profile/src/app/me-api.ts`; the top bar shows "Administration" linking to it when present
-- [ ] 2.2 Test: the link is shown with `admin_url` and absent without it
+- [x] 2.1 Add `admin_url?: string` to `Profile` in `profile/src/app/me-api.ts`; the top bar shows "Administration" linking to it when present
+- [x] 2.2 Test: the link is shown with `admin_url` and absent without it
 
 ## 3. Admin project in the workspace (Decisions 1, 15)
 

@@ -1,4 +1,4 @@
-import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { HttpClient } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
@@ -12,6 +12,8 @@ export interface Profile {
   family_name: string;
   avatar_url: string | null;
   editable: string[];
+  /** The admin app's URL, present when the user holds any ACL entry. */
+  admin_url?: string;
 }
 
 export type ProfileField = 'username' | 'email' | 'display_name' | 'given_name' | 'family_name';
@@ -53,30 +55,6 @@ export interface Application {
   client_id: string;
   name: string;
   launch_url: string;
-}
-
-/** The error shape of the self-service API, plus Retry-After for 429. */
-export interface ApiError {
-  status: number;
-  error: string;
-  message: string;
-  field?: string;
-  retryAfter?: number;
-}
-
-export function apiError(e: unknown): ApiError {
-  if (e instanceof HttpErrorResponse) {
-    const body = (e.error ?? {}) as Partial<ApiError>;
-    const retry = Number(e.headers?.get('Retry-After'));
-    return {
-      status: e.status,
-      error: body.error ?? 'error',
-      message: body.message ?? 'Something went wrong. Please try again.',
-      field: body.field,
-      retryAfter: Number.isFinite(retry) && retry > 0 ? retry : undefined,
-    };
-  }
-  return { status: 0, error: 'error', message: 'Something went wrong. Please try again.' };
 }
 
 /** The self-service API under /api/me, and the caller's profile as the app knows it. */
@@ -163,14 +141,4 @@ export class MeApi {
     const r = await firstValueFrom(this.http.post<{ recovery_codes: string[] }>('/api/me/mfa/recovery-codes', null));
     return r.recovery_codes;
   }
-}
-
-/** Up to two initials of a display name, for a missing avatar. */
-export function initials(name: string): string {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => [...w][0].toUpperCase())
-    .join('');
 }

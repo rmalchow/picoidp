@@ -1,8 +1,7 @@
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { Icon } from '@idp/kit';
-import { MeApi, type MfaOverview, type PasskeyInfo, type TotpSetup, apiError } from './me-api';
-import { GO_TO } from './unauthorized';
+import { GO_TO, Icon, apiError } from '@idp/kit';
+import { MeApi, type MfaOverview, type PasskeyInfo, type TotpSetup } from './me-api';
 import { createPasskey, passkeysSupported } from './webauthn';
 
 /** Where an action was taken, so that its message shows next to it. */

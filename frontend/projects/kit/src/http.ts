@@ -25,3 +25,27 @@ export const unauthorized: HttpInterceptorFn = (req, next) => {
     }),
   );
 };
+
+/** The error shape of the idp's APIs, plus Retry-After for 429. */
+export interface ApiError {
+  status: number;
+  error: string;
+  message: string;
+  field?: string;
+  retryAfter?: number;
+}
+
+export function apiError(e: unknown): ApiError {
+  if (e instanceof HttpErrorResponse) {
+    const body = (e.error ?? {}) as Partial<ApiError>;
+    const retry = Number(e.headers?.get('Retry-After'));
+    return {
+      status: e.status,
+      error: body.error ?? 'error',
+      message: body.message ?? 'Something went wrong. Please try again.',
+      field: body.field,
+      retryAfter: Number.isFinite(retry) && retry > 0 ? retry : undefined,
+    };
+  }
+  return { status: 0, error: 'error', message: 'Something went wrong. Please try again.' };
+}

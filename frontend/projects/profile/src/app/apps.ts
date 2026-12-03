@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
-import { Application, MeApi, apiError } from './me-api';
+import { apiError } from '@idp/kit';
+import { Application, MeApi } from './me-api';
 
 /** My apps: the applications the user may open, from GET /api/me/applications. */
 @Component({

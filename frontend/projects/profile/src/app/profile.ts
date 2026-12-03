@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
-import { Icon } from '@idp/kit';
-import { type ApiError, MeApi, type ProfileField, apiError, initials } from './me-api';
+import { type ApiError, Icon, apiError, initials } from '@idp/kit';
+import { MeApi, type ProfileField } from './me-api';
 
 const FIELDS: { key: ProfileField; label: string; autocomplete: string }[] = [
   { key: 'display_name', label: 'Display name', autocomplete: 'nickname' },
