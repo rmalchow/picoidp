@@ -1435,3 +1435,48 @@ image. In the dev stack: `development/dev seed` after `dev up`.
 None. The owner answered the earlier ones on 2026-12-03: search matches display names and descriptions
 (Decision 5), Outgoing shows entries held through groups and folders (Decision 11), Memberships offer "Add
 to group" (Decision 9). The root-id constant they also settled is superseded by `read-upwards` (Decision 3).
+
+## Implementation notes
+
+Part A (API, migration, seed), 2026-12-03. Where the code differs in detail from the decisions above:
+
+- **`Find` returns a `Page`.** `directory.(*Service).Find(ctx, FindQuery) (Page, error)` with
+  `Page{Items, Next, Total}` instead of `(items, total)`: the directory fetches `limit + 1` rows and
+  decides `next` itself, so the handler only renders. `MemberPage`/`MembershipPage` likewise return
+  `MemberList{Items, Next, Total}`, whose entries are only `{ID, ExpiresAt, Note}`; the handler renders
+  the other side through `refsJSON`, which loads the rows in one batch per kind (`directory.Items`).
+- **`FindQuery.Under` is the folder's path**, not its id: the handler has to locate the folder anyway
+  (403 unless it is a folder the caller can read, an unknown id included) and passes its path; the
+  directory then needs no lookup.
+- **Ranking in SQL and in Go**, as designed: the SQL `CASE` orders, Go `rankOf` places the cursor's row
+  and merges the four kinds of a search without `kind` (ties of rank and key: folder, user, group,
+  client). The store test pages through ranked results (`ali`, `a`, empty) on all three dialects and
+  compares with the unpaged result.
+- **`FillSearchKeys` skips the reserved admin client row** (`directory.AdminClientID`, migration
+  00008), which has a name but is no directory object; so a fresh install's fill really finds nothing.
+  The per-row conditional update is `fillKey`, which the store test calls with a stale value to pin the
+  "concurrent change keeps its key" rule.
+- **`ReadScope` only when filtering.** The members and memberships handlers compute the caller's read
+  scope only when `q` is given; without `q` it has no effect.
+- **Parameter values.** `inactive` and `expiring` accept `1` (on) and `0` or absent (off); anything else
+  is 400 naming the parameter. `permission` with an unknown name is 400 naming `permission`; `scope` on
+  the principal ACL other than `direct`/`all` is 400 naming `scope`. `q` of members and memberships is
+  at most 100 characters, as search's.
+- **Audit actor.** An actor becomes a reference when it is an existing user the caller can read (the
+  reference carries `path` then); otherwise `{id, name}`, plus `deleted: true` only in the whole trail
+  when the user no longer exists. A gone target's reference is `{id, kind, name?, deleted: true,
+  permissions: []}`.
+- **Client principals** are rendered by `refsJSON` too; the former `principalOut` type is gone. The
+  answer keeps `client-admission`'s fields (id, kind, name, `path` when readable) and gains
+  `permissions` and the displayed attributes.
+- **`GrantAsSystem` checks the principal's kind** (user, group or folder) and `inherit` only on folders,
+  as `Grant` does, without the granting rule; the bootstrap hook calls its in-transaction form, since
+  the bootstrap already holds the tree lock.
+- **The seed** looks up memberships and ACL entries by reading `memberships` and `acl_entries` directly
+  (read-only), because the directory offers no "membership exists, expired or not" lookup and adding a
+  lookup for one dev program is not worth an API; every write still goes through `directory` and
+  `access` as `system`. All folders of the plan are resolved first, so a rerun's "existing" count
+  equals the first run's created plus existing. Given and family names are the display name split at
+  its first space.
+- **`TestMigration00011Guard`** now migrates up to version 11 only: its MariaDB rerun unrecords 11,
+  which with 00012 applied would be an out-of-order gap goose refuses.
