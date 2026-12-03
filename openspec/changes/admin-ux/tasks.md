@@ -31,12 +31,12 @@ Order: part A (API, migration, seed) is completed, verified and committed before
 
 - [x] 4.1 `backend/scripts/seed/main.go` and `plan.go`: database from `IDP_DATABASE_URL`, require the bootstrap group `admins`, apply the contents tables (folders, 25 people with fixed expiry dates, groups and memberships with notes, grants via `GrantAsSystem`, clients `wiki` and `crm` with their principals), lookups unscoped, existing objects and memberships skipped, all as `system`, no passwords, a created/existing summary
 - [x] 4.2 `backend/scripts/seed/seed_test.go` on all three dialects: apply twice, the second run creates nothing and records no audit event; a pre-existing `alice` in another folder stays there and gets her memberships
-- [ ] 4.3 `development/dev seed` (usage line and case, `tools` run with `IDP_DATABASE_URL` and `SEED_DOMAIN`); run it against the dev database and once more to see it skip everything
+- [x] 4.3 `development/dev seed` (usage line and case, `tools` run with `IDP_DATABASE_URL` and `SEED_DOMAIN`); run it against the dev database and once more to see it skip everything
 - [x] 4.4 `docs/development.md`: `dev seed` in the command list and a section "Sample directory" (contents, rerunning, signing in by forgot-password through mailpit, the test accounts `e2e-admin`, bob, ivan, walter, a support member)
 
 ## 5. Part A checkpoint
 
-- [ ] 5.1 `development/dev check` and `development/dev test` (all three dialects) pass; adapt the existing admin app to the paged memberships shape unconditionally (`admin-api.ts` type `{items, next, total}`, `memberships.ts` reads `items`; the TypeScript types are client-side, so `ui-check` alone would not catch it) and check alice's memberships render; `development/dev ui-check` passes; commit part A
+- [x] 5.1 `development/dev check` and `development/dev test` (all three dialects) pass; adapt the existing admin app to the paged memberships shape unconditionally (`admin-api.ts` type `{items, next, total}`, `memberships.ts` reads `items`; the TypeScript types are client-side, so `ui-check` alone would not catch it) and check alice's memberships render; `development/dev ui-check` passes; commit part A
 
 # Part B — the admin app
 

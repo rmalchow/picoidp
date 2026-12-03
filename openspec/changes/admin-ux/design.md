@@ -1480,3 +1480,9 @@ Part A (API, migration, seed), 2026-12-03. Where the code differs in detail from
   its first space.
 - **`TestMigration00011Guard`** now migrates up to version 11 only: its MariaDB rerun unrecords 11,
   which with 00012 applied would be an out-of-order gap goose refuses.
+- **Part A checkpoint.** `dev check`, `dev test` (three dialects), `dev ui-check` and `openspec validate
+  admin-ux --strict` pass. On the dev database 00012 applied and the start-up fill keyed 14 rows; `dev
+  seed` created 68 (4 folders, 19 users, 5 groups, 28 memberships, 10 entries, 2 admissions) beside the
+  tester's data and found 23 existing; the second run created nothing. Alice's memberships in the
+  existing app: checked through the API shape (handler test) and the strict template type-check
+  (`ng build`); no browser was available for a visual look, which Part B's run 2 covers.
