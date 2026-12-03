@@ -45,4 +45,4 @@
 
 ## 8. Verification
 
-- [ ] 8.1 `development/dev check`, `development/dev test`, `development/dev ui-check` and `npx openspec validate oidc --strict` pass
+- [x] 8.1 `development/dev check`, `development/dev test`, `development/dev ui-check` and `npx openspec validate oidc --strict` pass

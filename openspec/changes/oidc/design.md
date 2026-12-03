@@ -205,8 +205,11 @@ and Basic-auth headers unescaped, and lowercase-only makes the case-insensitive 
 wants for names a plain `UNIQUE` on the column (no `*_key` column needed). Unique across the whole
 directory, like group names, because the protocol has no notion of folders.
 
-**The slug and `confidential` are fixed at creation.** `ClientPatch` has no field for either;
-`UpdateClient` refuses a patch that names them (`InvalidError` on `client_id` or `confidential`).
+**The slug and `confidential` are fixed at creation.** `UpdateClient` refuses a patch that names them
+(`InvalidError` on `client_id` or `confidential`). *Implementation note:* "has no field for either" and
+"refuses a patch that names them" cannot both hold in Go, so `ClientPatch` does carry `Slug` and
+`Confidential`, and `UpdateClient` refuses them when they differ from the stored value; the same value is
+accepted, so an editor that sends the whole object back does not fail.
 
 - *Why the slug cannot be renamed*: access tokens name their client only by slug (`aud` and `client_id`,
   Decision 10), and userinfo and introspection find the client by it. Renaming `wiki` to `docs` and
