@@ -1,4 +1,4 @@
-import { Check, KeyRound, LogOut, Monitor, Moon, Pencil, Plug, Shield, Sun, Trash, Upload, User, X, type IconNode } from 'lucide';
+import { Check, Copy, Download, Fingerprint, KeyRound, LogOut, Monitor, Moon, Pencil, Plug, Shield, Sun, Trash, Upload, User, X, type IconNode } from 'lucide';
 
 /** Our icon names → lucide icons. Named imports keep the bundle to these icons. */
 export const ICONS = {
@@ -15,6 +15,9 @@ export const ICONS = {
   monitor: Monitor,
   key: KeyRound,
   edit: Pencil,
+  copy: Copy,
+  download: Download,
+  passkey: Fingerprint,
 } as const satisfies Record<string, IconNode>;
 
 export type IconName = keyof typeof ICONS;

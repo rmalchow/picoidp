@@ -26,6 +26,28 @@ export interface SessionInfo {
   current: boolean;
 }
 
+/** GET /api/me/mfa. */
+export interface MfaOverview {
+  totp: { created_at: string } | null;
+  passkeys: PasskeyInfo[];
+  recovery_codes: number;
+}
+
+export interface PasskeyInfo {
+  id: string;
+  name: string;
+  created_at: string;
+  last_used_at: string | null;
+}
+
+/** POST /api/me/mfa/totp: a new secret, not stored until confirmed. */
+export interface TotpSetup {
+  secret: string;
+  uri: string;
+  qr: string;
+  state: string;
+}
+
 /** The error shape of the self-service API, plus Retry-After for 429. */
 export interface ApiError {
   status: number;
@@ -88,6 +110,47 @@ export class MeApi {
 
   async endSession(id: string): Promise<void> {
     await firstValueFrom(this.http.delete('/api/me/sessions/' + encodeURIComponent(id)));
+  }
+
+  mfa(): Promise<MfaOverview> {
+    return firstValueFrom(this.http.get<MfaOverview>('/api/me/mfa'));
+  }
+
+  beginTotp(): Promise<TotpSetup> {
+    return firstValueFrom(this.http.post<TotpSetup>('/api/me/mfa/totp', null));
+  }
+
+  /** Stores the secret of state; returns the recovery codes when a set was issued (else empty). */
+  async confirmTotp(state: string, code: string): Promise<string[]> {
+    const r = await firstValueFrom(this.http.post<{ recovery_codes: string[] }>('/api/me/mfa/totp/confirm', { state, code }));
+    return r.recovery_codes;
+  }
+
+  async removeTotp(): Promise<void> {
+    await firstValueFrom(this.http.delete('/api/me/mfa/totp'));
+  }
+
+  passkeyOptions(): Promise<{ options: { publicKey: unknown }; state: string }> {
+    return firstValueFrom(this.http.post<{ options: { publicKey: unknown }; state: string }>('/api/me/mfa/passkeys/options', null));
+  }
+
+  addPasskey(name: string, state: string, credential: unknown): Promise<{ passkey: PasskeyInfo; recovery_codes: string[] }> {
+    return firstValueFrom(
+      this.http.post<{ passkey: PasskeyInfo; recovery_codes: string[] }>('/api/me/mfa/passkeys', { name, state, credential }),
+    );
+  }
+
+  renamePasskey(id: string, name: string): Promise<PasskeyInfo> {
+    return firstValueFrom(this.http.patch<PasskeyInfo>('/api/me/mfa/passkeys/' + encodeURIComponent(id), { name }));
+  }
+
+  async removePasskey(id: string): Promise<void> {
+    await firstValueFrom(this.http.delete('/api/me/mfa/passkeys/' + encodeURIComponent(id)));
+  }
+
+  async newRecoveryCodes(): Promise<string[]> {
+    const r = await firstValueFrom(this.http.post<{ recovery_codes: string[] }>('/api/me/mfa/recovery-codes', null));
+    return r.recovery_codes;
   }
 }
 
