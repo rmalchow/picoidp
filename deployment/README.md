@@ -62,3 +62,11 @@ An invalid configuration stops the start with one message naming every offending
 - **First administrator:** on the first start against an empty database, `IDP_BOOTSTRAP_ADMIN_USERNAME`
   and `IDP_BOOTSTRAP_ADMIN_EMAIL` create the administrator, who receives an email with a link to set
   a password (valid 30 minutes; afterwards use `/password/forgot`). The link is never logged.
+- **Passkeys** are bound to the host name of `IDP_PUBLIC_URL` (the WebAuthn relying-party id).
+  Changing that host makes every registered passkey unusable: users sign in with password and their
+  other second factor or a recovery code, remove the dead passkeys and add new ones.
+- **A user locked out of their second factor** (lost device and recovery codes) cannot be helped
+  through the admin app until the `admin-api` change lands. Until then remove their factors in the
+  database, after verifying who they are; they then sign in with their password alone:
+  `DELETE FROM totp_secrets WHERE user_id = '<id>'; DELETE FROM passkeys WHERE user_id = '<id>';
+  DELETE FROM recovery_codes WHERE user_id = '<id>';`

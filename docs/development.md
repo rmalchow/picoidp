@@ -75,6 +75,11 @@ start. Open mailpit (https://mail.$BASE_DOMAIN), follow the link within 30 minut
 and sign in at https://www.$BASE_DOMAIN/login. On an existing database, or after the link expired, use
 `/password/forgot` with `admin` and pick the new email up in mailpit.
 
+`dev up` likewise generates `IDP_KEY_ENCRYPTION_KEY` once (it encrypts TOTP secrets and keys the
+recovery codes; changing it makes both stop working). Second factors are set up in the profile app under
+Security. Passkeys work only on `https://www.$BASE_DOMAIN`, the host of `IDP_PUBLIC_URL`: WebAuthn binds
+them to that host name, so the `www.idp.localhost` alias cannot create or use them.
+
 The idp trusts `X-Forwarded-For` from the private ranges (`IDP_TRUSTED_PROXIES`), so the sign-in
 throttle and the session list in the profile app see the browser's address behind Traefik. Once signed
 in, `/` takes you to the profile app at https://www.$BASE_DOMAIN/profile/.
