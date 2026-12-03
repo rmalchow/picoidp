@@ -282,8 +282,10 @@ func (h *handler) readable(ctx context.Context, a adm, items []directory.Item, l
 	return h.objectsJSON(ctx, keep, perms)
 }
 
-// objectAnswer is one object with its permissions and the readable folders above it, from the
-// root down; extra fields (a client's secret) are added beside them.
+// objectAnswer is one object with its permissions and the folders above it, from the root down;
+// extra fields (a client's secret) are added beside them. The folders above a readable object
+// are readable (read extends upwards), so the filter below keeps them all; it stays for a
+// client's principals, which are located only when readable.
 func (h *handler) objectAnswer(ctx context.Context, a adm, id uuid.UUID) (map[string]any, error) {
 	it, err := h.dir.Item(ctx, id)
 	if err != nil {
@@ -311,7 +313,7 @@ func (h *handler) objectAnswer(ctx context.Context, a adm, id uuid.UUID) (map[st
 	if err != nil {
 		return nil, err
 	}
-	// The readable folders above the object and above each readable principal, named in one query.
+	// The folders above the object and above each readable principal, named in one query.
 	readable := func(folders []string) []string {
 		return slices.DeleteFunc(slices.Clone(folders), func(p string) bool { return !perms[p].Has(access.Read) })
 	}
@@ -349,8 +351,8 @@ func (h *handler) objectAnswer(ctx context.Context, a adm, id uuid.UUID) (map[st
 	return objs[0], nil
 }
 
-// principalOut is a client's principal: a reference, with the readable folders above it when the
-// caller can read it.
+// principalOut is a client's principal: a reference, with the folders above it when the caller
+// can read it.
 type principalOut struct {
 	ID   uuid.UUID `json:"id"`
 	Kind string    `json:"kind"`

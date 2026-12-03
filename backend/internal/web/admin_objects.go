@@ -60,6 +60,25 @@ func (h *handler) adminSession(w http.ResponseWriter, r *http.Request, a adm) {
 		h.adminFail(w, r, err)
 		return
 	}
+	// Each root with the folders above it, from the root down ([] for the root folder), as
+	// objectAnswer gives them; all readable, since read extends upwards (read-upwards Decision 6).
+	var folders []string
+	for _, it := range items {
+		folders = append(folders, above(it.Path)...)
+	}
+	names, err := h.folderNames(ctx, folders)
+	if err != nil {
+		h.adminFail(w, r, err)
+		return
+	}
+	for i, it := range items {
+		path := []ref{}
+		for _, p := range above(it.Path) {
+			id := lastID(p)
+			path = append(path, ref{ID: id, Name: names[id]})
+		}
+		roots[i]["path"] = path
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"user": map[string]any{
 			"id": a.user.ID, "username": a.user.Username, "display_name": a.user.DisplayName,

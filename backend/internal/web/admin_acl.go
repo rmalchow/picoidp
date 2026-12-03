@@ -171,5 +171,10 @@ func (h *handler) effective(w http.ResponseWriter, r *http.Request, a adm) {
 		h.adminFail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"permissions": perms[obj.Path].List(), "entries": out})
+	// read from below: held, yet given by no listed entry. Every entry gives read (every
+	// permission implies it), so that is read held with no entry at all (read-upwards Decision 4).
+	held := perms[obj.Path]
+	writeJSON(w, http.StatusOK, map[string]any{
+		"permissions": held.List(), "entries": out, "read_from_below": held.Has(access.Read) && len(es) == 0,
+	})
 }

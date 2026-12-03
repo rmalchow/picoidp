@@ -216,14 +216,18 @@ func TestAdminAPI(t *testing.T) {
 			t.Errorf("apps for carol: %v", items)
 		}
 
-		// Unreadable is 404, readable without the permission 403.
-		if resp := f.req("GET", h, obj(directory.RootID), nil, carol); resp.StatusCode != 404 {
+		// Unreadable is 404, readable without the permission 403; the root folder lies above
+		// carol's objects, so she reads it (read-upwards).
+		if resp := f.req("GET", h, obj(directory.RootID), nil, carol); resp.StatusCode != 200 {
 			t.Errorf("root for carol: %d", resp.StatusCode)
+		}
+		if resp := f.req("GET", h, obj(f.finance.ID), nil, carol); resp.StatusCode != 404 {
+			t.Errorf("finance for carol: %d", resp.StatusCode)
 		}
 		if resp := f.req("DELETE", h, obj(f.alice.ID), nil, carol); resp.StatusCode != 403 {
 			t.Errorf("delete with credentials: %d", resp.StatusCode)
 		}
-		if o := jsonOf(t, f.req("GET", h, obj(f.alice.ID), nil, carol)); len(o["path"].([]any)) != 1 || o["second_factor"] != false {
+		if o := jsonOf(t, f.req("GET", h, obj(f.alice.ID), nil, carol)); !equalNames(o["path"], "/", "staff", "eng") || o["second_factor"] != false {
 			t.Errorf("alice for carol: %v", o)
 		}
 
@@ -524,7 +528,7 @@ func TestAdminClientPrincipals(t *testing.T) {
 		f.grant(f.eng.ID, f.carol.ID, access.Read, true)
 		f.grant(uuid.MustParse(cid), f.erin.ID, access.Read, false)
 
-		// A folder: its path is the readable folders above it.
+		// A folder: its path is the folders above it.
 		resp = add(f.eng.ID.String(), admin)
 		o := jsonOf(t, resp)
 		ps, _ := o["principals"].([]any)
@@ -555,7 +559,7 @@ func TestAdminClientPrincipals(t *testing.T) {
 			if _, has := p["path"]; (p["name"] == "wiki") == has {
 				t.Errorf("carol sees %v", p)
 			}
-			if p["name"] == "eng" && len(p["path"].([]any)) != 0 {
+			if p["name"] == "eng" && !equalNames(p["path"], "/", "staff") {
 				t.Errorf("eng's path for carol: %v", p["path"])
 			}
 		}
@@ -603,4 +607,109 @@ func TestAdminClientPrincipals(t *testing.T) {
 
 func equalNames(v any, want ...string) bool {
 	return strings.Join(names(v), ",") == strings.Join(want, ",")
+}
+
+// TestReadUpwardsAPI: a delegate reads the folders above its objects and nothing beside them
+// (read-upwards design.md Decisions 1, 4 to 6).
+func TestReadUpwardsAPI(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := newAdminFixture(t, gdb, "")
+		admin, carol, alice, erin := f.login("admin"), f.login("carol"), f.login("alice"), f.login("erin")
+		h := baseHost
+		obj := func(id uuid.UUID) string { return "/api/objects/" + id.String() }
+		ctx := context.Background()
+		sales, err := f.dir.CreateFolder(ctx, f.root, f.staff.ID, "sales")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.dir.CreateGroup(ctx, f.root, f.staff.ID, "oncall", ""); err != nil {
+			t.Fatal(err)
+		}
+		f.grant(f.eng.ID, f.carol.ID, access.Write, true)
+
+		// Only the way down, each with read alone.
+		for _, c := range []struct {
+			folder uuid.UUID
+			want   string
+		}{{directory.RootID, "staff"}, {f.staff.ID, "eng"}} {
+			items := jsonOf(t, f.req("GET", h, "/api/folders/"+c.folder.String()+"/children", nil, carol))["items"]
+			if !equalNames(items, c.want) {
+				t.Errorf("children of %s: %v", c.want, names(items))
+			}
+		}
+		if o := jsonOf(t, f.req("GET", h, obj(f.staff.ID), nil, carol)); !equalNames(o["path"], "/") || len(o["permissions"].([]any)) != 1 {
+			t.Errorf("staff for carol: %v", o)
+		}
+		if resp := f.req("GET", h, obj(sales.ID), nil, carol); resp.StatusCode != 404 {
+			t.Errorf("sales for carol: %d", resp.StatusCode)
+		}
+		if resp := f.req("PATCH", h, obj(f.staff.ID), map[string]any{"name": "x"}, carol); resp.StatusCode != 403 {
+			t.Errorf("patch staff: %d", resp.StatusCode)
+		}
+
+		// Roots unchanged, now with their path; the root folder's path is [].
+		s := jsonOf(t, f.req("GET", h, "/api/session", nil, carol))
+		roots := s["roots"].([]any)
+		if len(roots) != 1 || !equalNames(roots, "eng") || !equalNames(roots[0].(map[string]any)["path"], "/", "staff") {
+			t.Errorf("carol's roots: %v", roots)
+		}
+		as := jsonOf(t, f.req("GET", h, "/api/session", nil, admin))["roots"].([]any)
+		if p, ok := as[0].(map[string]any)["path"].([]any); len(as) != 1 || !ok || len(p) != 0 {
+			t.Errorf("admin's roots: %v", as)
+		}
+
+		// Why: read from below, and not where an entry gives read.
+		why := func(id uuid.UUID) map[string]any {
+			return jsonOf(t, f.req("GET", h, obj(id)+"/effective?user="+f.carol.ID.String(), nil, admin))
+		}
+		if e := why(f.staff.ID); !equalStrings(e["permissions"], "read") || len(e["entries"].([]any)) != 0 || e["read_from_below"] != true {
+			t.Errorf("carol on staff: %v", e)
+		}
+		if e := why(f.eng.ID); e["read_from_below"] != false {
+			t.Errorf("carol on eng: %v", e)
+		}
+
+		// A folder above as principal of a grant on the delegated folder.
+		f.grant(f.eng.ID, f.alice.ID, access.ACL, true)
+		resp := f.req("POST", h, obj(f.eng.ID)+"/acl", map[string]any{"principal_id": f.staff.ID, "permission": "read"}, alice)
+		if resp.StatusCode != 201 {
+			t.Errorf("grant to staff: %d %s", resp.StatusCode, body(resp))
+		}
+
+		// A client owner with write alone admits the root folder (everybody).
+		client := jsonOf(t, f.req("POST", h, "/api/folders/"+directory.RootID.String()+"/clients", map[string]any{
+			"client_id": "tool", "display_name": "Tool", "confidential": true, "grant_types": []string{"client_credentials"}}, admin))
+		cid := uuid.MustParse(client["id"].(string))
+		f.grant(cid, f.erin.ID, access.Write, false)
+		resp = f.req("POST", h, "/api/clients/"+cid.String()+"/principals", map[string]any{"principal_id": directory.RootID}, erin)
+		if o := jsonOf(t, resp); resp.StatusCode != 200 || !equalNames(o["principals"], "/") {
+			t.Errorf("erin admits the root folder: %d %v", resp.StatusCode, o)
+		}
+
+		// Audit of a folder above: its own events, not a sibling's.
+		var own, sibling bool
+		for _, e := range jsonOf(t, f.req("GET", h, "/api/audit?object="+f.staff.ID.String(), nil, carol))["items"].([]any) {
+			e := e.(map[string]any)
+			target, _ := e["target"].(map[string]any)
+			switch {
+			case target == nil:
+			case target["id"] == f.staff.ID.String():
+				own = true
+			case target["id"] == sales.ID.String():
+				sibling = true
+			}
+		}
+		if !own || sibling {
+			t.Errorf("staff's audit for carol: own %v, sibling %v", own, sibling)
+		}
+	})
+}
+
+func equalStrings(v any, want ...string) bool {
+	var got []string
+	items, _ := v.([]any)
+	for _, it := range items {
+		got = append(got, it.(string))
+	}
+	return strings.Join(got, ",") == strings.Join(want, ",")
 }

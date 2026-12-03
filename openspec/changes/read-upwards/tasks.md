@@ -15,10 +15,10 @@ Precondition: `flat-groups` is implemented and archived (its admin-ui "Directory
 
 ## 2. Admin API (Decisions 4, 5, 6)
 
-- [ ] 2.1 `backend/internal/web/admin_objects.go` `adminSession`: each root carries `path` (the folders above it, from the root down, named in one `folderNames` call over all roots), the shape `objectAnswer` uses; a root that is the root folder carries `"path": []`, never `null` or absent
-- [ ] 2.2 `web/admin_acl.go` `effective`: `read_from_below` = `read` in the permissions and no entry listed (every listed entry gives `read`, since every permission's closure contains it; no new export from `access`)
-- [ ] 2.3 `web/admin.go`: comments that say "readable folders above" say "folders above" where the value is now always complete; no logic change in `target`, `readable`, `objectAnswer`
-- [ ] 2.4 Handler tests in `web/admin_test.go`: update carol's expectations (the root folder now 200 for her; alice's and `eng`'s `path` complete); a delegate lists `/` and `staff` and gets only the way down, each with `read`; `PATCH` of a folder above → 403; `/api/session` roots carry `path`; `effective?user=` on a folder above → `["read"]`, no entries, `read_from_below: true`, and `false` where an entry gives `read`; a grant on the delegated folder naming the folder above as principal → 201; a client writer holding only `write` on a client adds the root folder to its principals → 200; the audit of a folder above lists its own events and not a sibling's
+- [x] 2.1 `backend/internal/web/admin_objects.go` `adminSession`: each root carries `path` (the folders above it, from the root down, named in one `folderNames` call over all roots), the shape `objectAnswer` uses; a root that is the root folder carries `"path": []`, never `null` or absent
+- [x] 2.2 `web/admin_acl.go` `effective`: `read_from_below` = `read` in the permissions and no entry listed (every listed entry gives `read`, since every permission's closure contains it; no new export from `access`)
+- [x] 2.3 `web/admin.go`: comments that say "readable folders above" say "folders above" where the value is now always complete; no logic change in `target`, `readable`, `objectAnswer`
+- [x] 2.4 Handler tests in `web/admin_test.go`: update carol's expectations (the root folder now 200 for her; alice's and `eng`'s `path` complete); a delegate lists `/` and `staff` and gets only the way down, each with `read`; `PATCH` of a folder above → 403; `/api/session` roots carry `path`; `effective?user=` on a folder above → `["read"]`, no entries, `read_from_below: true`, and `false` where an entry gives `read`; a grant on the delegated folder naming the folder above as principal → 201; a client writer holding only `write` on a client adds the root folder to its principals → 200; the audit of a folder above lists its own events and not a sibling's
 
 ## 3. Admin app (Decision 7)
 
