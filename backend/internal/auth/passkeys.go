@@ -154,11 +154,13 @@ func (s *Service) FinishPasskeyRegistration(ctx context.Context, cur *Current, n
 	}
 	parsed, err := protocol.ParseCredentialCreationResponseBytes(credential)
 	if err != nil {
+		s.passkeyRefused("parse", cur.User.ID, err)
 		return Passkey{}, nil, ErrPasskeyFailed
 	}
 	u := cur.User
 	cred, err := s.wa.CreateCredential(waUser{u: u}, st.Data, parsed)
 	if err != nil {
+		s.passkeyRefused("verify", u.ID, err)
 		return Passkey{}, nil, ErrPasskeyFailed
 	}
 	tr := make([]string, 0, len(cred.Transport))
@@ -408,4 +410,15 @@ func (s *Service) checkPasskey(ctx context.Context, u directory.User, state stri
 		return false, fmt.Errorf("passkey use not recorded: %w", err)
 	}
 	return true, nil
+}
+
+// passkeyRefused logs why go-webauthn refused a registration answer. Its errors name the check
+// that failed (origin, RP ID hash, flags, challenge) and carry no key material.
+func (s *Service) passkeyRefused(step string, userID uuid.UUID, err error) {
+	var pe *protocol.Error
+	if errors.As(err, &pe) {
+		s.log.Warn("passkey registration refused", "step", step, "user_id", userID, "error", pe.Details, "info", pe.DevInfo)
+		return
+	}
+	s.log.Warn("passkey registration refused", "step", step, "user_id", userID, "error", err)
 }
