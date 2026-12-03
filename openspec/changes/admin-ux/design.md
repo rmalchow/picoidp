@@ -1486,3 +1486,32 @@ Part A (API, migration, seed), 2026-12-03. Where the code differs in detail from
   tester's data and found 23 existing; the second run created nothing. Alice's memberships in the
   existing app: checked through the API shape (handler test) and the strict template type-check
   (`ng build`); no browser was available for a visual look, which Part B's run 2 covers.
+
+Part B (the admin app), 2026-12-03. Where the app differs in detail from the decisions above:
+
+- **"`acl` anywhere" is four requests.** `GET /api/search` refuses `limit` without `kind` (Decision 5),
+  so the once-per-session question of Decision 8 is asked as `kind=folder|user|group|client` with
+  `permission=acl&limit=0` in parallel (`AdminApi.holdsAclAnywhere`), true when any `total` is above 0.
+  Until it is answered an object page shows no Access tab, and `…/access` waits for the answer before it
+  leads to Attributes.
+- **No leading "…" in breadcrumbs.** Task 8.1 still names it; Decision 3 records that `read-upwards`
+  made every readable path complete, so breadcrumbs always start at "Directory".
+- **Move dialog.** The ⋯ menu's Move opens a small dialog under the button with the folder picker,
+  tree open, only folders carrying `create` pickable (`CanMove` asks `create` on the destination), then
+  a confirmation. Delete confirms in the same dialog. Both report through the notice.
+- **"Add to group" exclusion.** When "Add to group" opens, the app reads all of the user's memberships
+  (pages of 200; a user is in few groups) and leaves those groups out of the picker, instead of asking
+  the memberships endpoint per typed text. "Add member" leaves out the members already loaded.
+- **Inherited rows** lead to their folder's Access tab with the `arrow-right` icon (no further kit
+  icon); a revoke asks in a full-width row below the entry, because the action column is too narrow for
+  the question.
+- **The theme switch closes the menu** and returns the focus to the menu button; the scenario's "the
+  menu then offers Light mode" holds when it is opened again. The kit has no test target of its own, so
+  the user menu's test lives in the admin app (`user-menu.spec.ts`, importing `@idp/kit`).
+- **List pages honour `?limit=`** (1–200, the API's range), so a run can try "Load more" on the
+  25 seeded users. The Overview's user tile links to `/users?inactive=1`, the set it counts.
+- **`/folders`** opens the caller's first folder root, else the folder above the first root (a caller
+  whose roots are groups or users), else says "You cannot browse any folder."
+- **Audit times** are shown in the browser's time zone, as before; dates in chips and states
+  (`Expires 2027-03-31`) are the UTC date of the API time, so the seed's midnight-UTC dates read as
+  written.
