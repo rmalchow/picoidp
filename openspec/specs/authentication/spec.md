@@ -255,7 +255,7 @@ protected by the cross-origin check only, whether or not the request carries a s
 Email SHALL be sent over SMTP to the server named by the required `IDP_SMTP_URL`: `smtps://` for implicit
 TLS, `smtp://` for STARTTLS, which SHALL be required unless the URL carries `?tls=none`; `tls=none`
 together with credentials SHALL be refused at start. The sender SHALL be `IDP_MAIL_FROM`, by default
-`noreply@` followed by the host name of `IDP_PUBLIC_URL` without port. Messages SHALL be plain text from templates embedded
+`noreply@` followed by the host name of `IDP_BASE_URL` without port. Messages SHALL be plain text from templates embedded
 in the binary. Sending SHALL NOT delay the response to the request that caused it. Messages and errors
 SHALL be logged without tokens, links carrying them, or SMTP credentials.
 
