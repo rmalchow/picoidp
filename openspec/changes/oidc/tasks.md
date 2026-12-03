@@ -36,8 +36,8 @@
 
 ## 6. Dev relying party
 
-- [ ] 6.1 `backend/cmd/rp/main.go`: ensure client `dev-rp` through `directory.Service` as the system actor and rotate its secret at start; pages `/`, `/callback`, refresh, revoke, RP-initiated logout; PKCE, `state` and `nonce` in a cookie; own ID token check against the JWKS; back channel to `RP_BACKCHANNEL_URL`, browser URLs from the issuer (design.md Decision 17)
-- [ ] 6.2 `development/docker-compose.yml`: service `rp` (profile `rp`, `go run ./cmd/rp`, Traefik route `rp.${BASE_DOMAIN}`, `depends_on` idp healthy, the database URL and issuer); `development/dev`: command `rp` (start detached, print the URL), `rp` in `all_profiles`, usage text
+- [x] 6.1 `backend/cmd/rp/main.go`: ensure client `dev-rp` through `directory.Service` as the system actor and rotate its secret at start; pages `/`, `/callback`, refresh, revoke, RP-initiated logout; PKCE, `state` and `nonce` in a cookie; own ID token check against the JWKS; back channel to `RP_BACKCHANNEL_URL`, browser URLs from the issuer (design.md Decision 17)
+- [x] 6.2 `development/docker-compose.yml`: service `rp` (profile `rp`, `go run ./cmd/rp`, Traefik route `rp.${BASE_DOMAIN}`, `depends_on` idp healthy, the database URL and issuer); `development/dev`: command `rp` (start detached, print the URL), `rp` in `all_profiles`, usage text
 
 ## 7. Docs
 

@@ -148,6 +148,32 @@ services:
       - "traefik.http.routers.profile-ui.service=profile-ui"
       - "traefik.http.services.profile-ui.loadbalancer.server.port=4420"
 
+  # The development relying party (backend/cmd/rp), started by `dev rp` (profile rp), at
+  # https://rp.${BASE_DOMAIN}. It registers itself as the client dev-rp in the development
+  # database and rotates its secret at every start, keeping it in memory. Browser URLs use the
+  # issuer; token, JWKS, userinfo and revocation calls go to the idp service directly, because
+  # inside a container www.${BASE_DOMAIN} resolves to the container itself.
+  rp:
+    <<: *go-service
+    profiles: [rp]
+    command: go run ./cmd/rp
+    environment:
+      <<: *go-env
+      IDP_DATABASE_URL: ${DEV_DATABASE_URL:?run through development/dev}
+      RP_ISSUER: https://www.${BASE_DOMAIN:?set in development/.env}
+      RP_URL: https://rp.${BASE_DOMAIN}
+      RP_BACKCHANNEL_URL: http://idp:8080
+      RP_LISTEN_ADDR: ":8080"
+    depends_on:
+      idp:
+        condition: service_healthy
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.rp.rule=Host(`rp.${BASE_DOMAIN}`)"
+      - "traefik.http.routers.rp.tls=true"
+      - "traefik.http.routers.rp.service=rp"
+      - "traefik.http.services.rp.loadbalancer.server.port=8080"
+
   # Catches every email the idp sends: inbox at https://mail.${BASE_DOMAIN} (or :8390), SMTP
   # on :8392 from the host and mailpit:1025 inside.
   mailpit:

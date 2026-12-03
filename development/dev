@@ -22,7 +22,7 @@ export DEV_UID DEV_GID IDP_DEV_CACHE IDP_GO_DEV_IMAGE
 compose() { docker compose -f "$dev/docker-compose.yml" "$@"; }
 
 # Every profile, for commands that must reach every service (down, reset).
-all_profiles="--profile postgres --profile mariadb --profile tools"
+all_profiles="--profile postgres --profile mariadb --profile tools --profile rp"
 
 # setting NAME DEFAULT: a value from development/.env.
 setting() {
@@ -99,6 +99,7 @@ usage: development/dev <command>
                         (starts its own postgres-test and mariadb-test)
   check                 the structural checks, as CI runs them
   ui-check              frontend build and unit tests (frontend/scripts/check.sh), as CI runs them
+  rp                    start the development relying party (client dev-rp) at https://rp.$BASE_DOMAIN
 USAGE
 }
 
@@ -182,6 +183,12 @@ ui-check)
 	# The one-off container inherits the service's Traefik labels; without traefik.enable=false
 	# Traefik would balance live /profile requests onto it while the check runs.
 	compose run --rm --no-deps --label traefik.enable=false profile-ui sh scripts/check.sh
+	;;
+rp)
+	prepare
+	# The rp profile beside DEV_DB's, so the idp service it depends on keeps its database.
+	compose --profile rp ${COMPOSE_PROFILES:+--profile "$COMPOSE_PROFILES"} up -d rp
+	echo "dev-rp starting (it compiles first) at https://rp.$(setting BASE_DOMAIN idp.acmealias.org)"
 	;;
 help | -h | --help)
 	usage
