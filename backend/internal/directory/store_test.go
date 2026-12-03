@@ -2,6 +2,7 @@ package directory
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"strings"
@@ -394,22 +395,19 @@ func TestClients(t *testing.T) {
 		}
 		wantErr(t, s.DeleteFolder(ctx, carol, f.ID), ErrNotEmpty)
 
-		// Deleting the only admitted group keeps the client restricted, with no groups.
-		yes := true
-		must[Client](t)(s.UpdateClient(ctx, carol, c.ID, ClientPatch{Restricted: &yes}))
+		// Deleting the only listed group leaves an empty list.
 		g := must[Group](t)(s.CreateGroup(ctx, carol, RootID, "wiki-editors", ""))
-		if err := s.SetClientGroups(ctx, carol, c.ID, []uuid.UUID{g.ID}); err != nil {
+		if err := s.AddClientPrincipal(ctx, carol, c.ID, g.ID); err != nil {
 			t.Fatal(err)
 		}
 		if err := s.DeleteGroup(ctx, carol, g.ID); err != nil {
 			t.Fatal(err)
 		}
-		after := must[Client](t)(s.Client(ctx, c.ID))
-		if gs := must[[]Group](t)(s.ClientGroups(ctx, c.ID)); !after.Restricted || len(gs) != 0 {
-			t.Errorf("after group delete: restricted %v, groups %v", after.Restricted, gs)
+		if ps := must[[]Object](t)(s.ClientPrincipals(ctx, c.ID)); len(ps) != 0 {
+			t.Errorf("after group delete: %v", ps)
 		}
-		if ev := events(t, gdb, "client.groups"); len(ev) != 2 || !strings.Contains(ev[0].Detail+ev[1].Detail, "group deleted") {
-			t.Errorf("client.groups events: %+v", ev)
+		if ev := events(t, gdb, "client.principals"); len(ev) != 2 || !strings.Contains(ev[0].Detail+ev[1].Detail, "group deleted") {
+			t.Errorf("client.principals events: %+v", ev)
 		}
 
 		if err := s.DeleteClient(ctx, carol, c.ID); err != nil {
@@ -417,6 +415,154 @@ func TestClients(t *testing.T) {
 		}
 		if err := s.DeleteFolder(ctx, carol, f.ID); err != nil {
 			t.Error(err)
+		}
+	})
+}
+
+func TestClientPrincipals(t *testing.T) {
+	each(t, func(t *testing.T, s *Service, gdb *gorm.DB) {
+		c, _, err := s.CreateClient(ctx, carol, RootID, wiki())
+		if err != nil {
+			t.Fatal(err)
+		}
+		crmIn := wiki()
+		crmIn.Slug = "crm"
+		crm, _, err := s.CreateClient(ctx, carol, RootID, crmIn)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ps := must[[]Object](t)(s.ClientPrincipals(ctx, c.ID)); len(ps) != 0 {
+			t.Errorf("new client lists %v", ps)
+		}
+		staff := must[Folder](t)(s.CreateFolder(ctx, carol, RootID, "staff"))
+		eng := must[Folder](t)(s.CreateFolder(ctx, carol, staff.ID, "engineering"))
+		if line, err := FolderLine(gdb, eng.ID); err != nil || len(line) != 3 || line[0] != RootID || line[1] != staff.ID || line[2] != eng.ID {
+			t.Errorf("FolderLine: %v %v", line, err)
+		}
+		alice := must[User](t)(s.CreateUser(ctx, carol, eng.ID, user("alice")))
+		editors := must[Group](t)(s.CreateGroup(ctx, carol, staff.ID, "wiki-editors", ""))
+
+		detail := func(ev AuditEvent) map[string]any {
+			var d map[string]any
+			if err := json.Unmarshal([]byte(ev.Detail), &d); err != nil {
+				t.Fatal(err)
+			}
+			return d
+		}
+		// Add one of each kind: one event each, naming it as added and as the related object.
+		for _, p := range []struct {
+			id         uuid.UUID
+			kind, name string
+		}{{eng.ID, KindFolder, "engineering"}, {editors.ID, KindGroup, "wiki-editors"}, {alice.ID, KindUser, "alice"}} {
+			before := len(events(t, gdb, "client.principals"))
+			if err := s.AddClientPrincipal(ctx, carol, c.ID, p.id); err != nil {
+				t.Fatal(err)
+			}
+			evs := events(t, gdb, "client.principals")
+			if len(evs) != before+1 {
+				t.Fatalf("add %s: %d events", p.name, len(evs)-before)
+			}
+			ev := evs[len(evs)-1]
+			added, _ := detail(ev)["added"].([]any)
+			if ev.TargetID != c.ID || ev.RelatedID == nil || *ev.RelatedID != p.id || len(added) != 1 ||
+				added[0].(map[string]any)["kind"] != p.kind || added[0].(map[string]any)["name"] != p.name {
+				t.Errorf("add %s: %+v", p.name, ev)
+			}
+		}
+		ps := must[[]Object](t)(s.ClientPrincipals(ctx, c.ID))
+		if len(ps) != 3 || ps[0].ID != eng.ID || ps[1].ID != editors.ID || ps[2].ID != alice.ID || ps[0].Path != eng.Path || ps[2].Path != LeafPath(eng.Path, alice.ID) {
+			t.Errorf("principals: %+v", ps)
+		}
+		// Adding again changes nothing and records nothing.
+		n := len(events(t, gdb, "client.principals"))
+		if err := s.AddClientPrincipal(ctx, carol, c.ID, editors.ID); err != nil {
+			t.Fatal(err)
+		}
+		if len(events(t, gdb, "client.principals")) != n {
+			t.Error("adding an existing principal recorded an event")
+		}
+		// A client is refused, as is an unknown id.
+		err = s.AddClientPrincipal(ctx, carol, c.ID, crm.ID)
+		wantInvalid(t, err, "principal_id")
+		wantErr(t, s.AddClientPrincipal(ctx, carol, c.ID, uuid.Must(uuid.NewV7())), ErrNotFound)
+		// Remove: one event with removed; an unlisted one is ErrNotFound.
+		if err := s.RemoveClientPrincipal(ctx, carol, c.ID, editors.ID); err != nil {
+			t.Fatal(err)
+		}
+		evs := events(t, gdb, "client.principals")
+		removed, _ := detail(evs[len(evs)-1])["removed"].([]any)
+		if len(evs) != n+1 || len(removed) != 1 || removed[0].(map[string]any)["name"] != "wiki-editors" {
+			t.Errorf("remove: %+v", evs[len(evs)-1])
+		}
+		wantErr(t, s.RemoveClientPrincipal(ctx, carol, c.ID, editors.ID), ErrNotFound)
+
+		// Deleting a user, a group and an empty folder takes them off both lists, one event per client.
+		interns := must[Folder](t)(s.CreateFolder(ctx, carol, staff.ID, "interns"))
+		for _, id := range []uuid.UUID{alice.ID, editors.ID, interns.ID} {
+			for _, cl := range []uuid.UUID{c.ID, crm.ID} {
+				if err := s.AddClientPrincipal(ctx, carol, cl, id); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		for _, del := range []struct {
+			fn     func() error
+			reason string
+		}{
+			{func() error { return s.DeleteUser(ctx, carol, alice.ID) }, "user deleted"},
+			{func() error { return s.DeleteGroup(ctx, carol, editors.ID) }, "group deleted"},
+			{func() error { return s.DeleteFolder(ctx, carol, interns.ID) }, "folder deleted"},
+		} {
+			before := len(events(t, gdb, "client.principals"))
+			if err := del.fn(); err != nil {
+				t.Fatal(err)
+			}
+			evs := events(t, gdb, "client.principals")
+			if len(evs) != before+2 || detail(evs[len(evs)-1])["reason"] != del.reason || detail(evs[len(evs)-2])["reason"] != del.reason {
+				t.Errorf("%s: %d events", del.reason, len(evs)-before)
+			}
+		}
+		for _, cl := range []uuid.UUID{c.ID, crm.ID} {
+			ps := must[[]Object](t)(s.ClientPrincipals(ctx, cl))
+			if cl == c.ID && (len(ps) != 1 || ps[0].ID != eng.ID) || cl == crm.ID && len(ps) != 0 {
+				t.Errorf("after deletes: %+v", ps)
+			}
+		}
+	})
+}
+
+func TestClientPrincipalsConcurrent(t *testing.T) {
+	each(t, func(t *testing.T, s *Service, gdb *gorm.DB) {
+		c, _, err := s.CreateClient(ctx, carol, RootID, wiki())
+		if err != nil {
+			t.Fatal(err)
+		}
+		g := must[Group](t)(s.CreateGroup(ctx, carol, RootID, "wiki-editors", ""))
+		// Two adds of the same principal: both succeed, one row.
+		errs := make(chan error, 2)
+		for range 2 {
+			go func() { errs <- s.AddClientPrincipal(ctx, carol, c.ID, g.ID) }()
+		}
+		for range 2 {
+			if err := <-errs; err != nil {
+				t.Errorf("concurrent add: %v", err)
+			}
+		}
+		var n int64
+		if err := gdb.Model(&ClientPrincipal{}).Where("client_id = ?", c.ID).Count(&n).Error; err != nil || n != 1 {
+			t.Errorf("rows %d %v", n, err)
+		}
+		// An add racing the delete of its principal leaves no row naming it.
+		h := must[Group](t)(s.CreateGroup(ctx, carol, RootID, "ops", ""))
+		go func() { errs <- s.AddClientPrincipal(ctx, carol, c.ID, h.ID) }()
+		go func() { errs <- s.DeleteGroup(ctx, carol, h.ID) }()
+		for range 2 {
+			if err := <-errs; err != nil && !errors.Is(err, ErrNotFound) {
+				t.Errorf("race: %v", err)
+			}
+		}
+		if err := gdb.Model(&ClientPrincipal{}).Where("principal_id = ?", h.ID).Count(&n).Error; err != nil || n != 0 {
+			t.Errorf("rows naming the deleted group: %d %v", n, err)
 		}
 	})
 }

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -83,31 +84,32 @@ func (h *handler) adminAPI(fn func(http.ResponseWriter, *http.Request, adm)) htt
 // mountAdminAPI adds the admin API under /api/ (everything but /api/me/…).
 func (h *handler) mountAdminAPI(mux *http.ServeMux) {
 	for pattern, fn := range map[string]func(http.ResponseWriter, *http.Request, adm){
-		"GET /api/session":                         h.adminSession,
-		"GET /api/folders/{id}/children":           h.children,
-		"GET /api/objects/{id}":                    h.getObject,
-		"PATCH /api/objects/{id}":                  h.patchObject,
-		"DELETE /api/objects/{id}":                 h.deleteObject,
-		"POST /api/folders/{id}/folders":           h.createObject,
-		"POST /api/folders/{id}/users":             h.createObject,
-		"POST /api/folders/{id}/groups":            h.createObject,
-		"POST /api/folders/{id}/clients":           h.createObject,
-		"POST /api/objects/{id}/move":              h.moveObject,
-		"GET /api/search":                          h.search,
-		"GET /api/audit":                           h.audit,
-		"GET /api/groups/{id}/members":             h.members,
-		"POST /api/groups/{id}/members":            h.addMember,
-		"DELETE /api/groups/{id}/members/{member}": h.removeMember,
-		"GET /api/principals/{id}/memberships":     h.memberships,
-		"GET /api/objects/{id}/acl":                h.acl,
-		"POST /api/objects/{id}/acl":               h.grant,
-		"DELETE /api/objects/{id}/acl/{entry}":     h.revoke,
-		"GET /api/objects/{id}/effective":          h.effective,
-		"POST /api/users/{id}/password-reset":      h.passwordReset,
-		"DELETE /api/users/{id}/mfa":               h.removeMFA,
-		"DELETE /api/users/{id}/avatar":            h.removeUserAvatar,
-		"POST /api/clients/{id}/secret":            h.rotateSecret,
-		"PUT /api/clients/{id}/groups":             h.setClientGroups,
+		"GET /api/session":                                h.adminSession,
+		"GET /api/folders/{id}/children":                  h.children,
+		"GET /api/objects/{id}":                           h.getObject,
+		"PATCH /api/objects/{id}":                         h.patchObject,
+		"DELETE /api/objects/{id}":                        h.deleteObject,
+		"POST /api/folders/{id}/folders":                  h.createObject,
+		"POST /api/folders/{id}/users":                    h.createObject,
+		"POST /api/folders/{id}/groups":                   h.createObject,
+		"POST /api/folders/{id}/clients":                  h.createObject,
+		"POST /api/objects/{id}/move":                     h.moveObject,
+		"GET /api/search":                                 h.search,
+		"GET /api/audit":                                  h.audit,
+		"GET /api/groups/{id}/members":                    h.members,
+		"POST /api/groups/{id}/members":                   h.addMember,
+		"DELETE /api/groups/{id}/members/{member}":        h.removeMember,
+		"GET /api/principals/{id}/memberships":            h.memberships,
+		"GET /api/objects/{id}/acl":                       h.acl,
+		"POST /api/objects/{id}/acl":                      h.grant,
+		"DELETE /api/objects/{id}/acl/{entry}":            h.revoke,
+		"GET /api/objects/{id}/effective":                 h.effective,
+		"POST /api/users/{id}/password-reset":             h.passwordReset,
+		"DELETE /api/users/{id}/mfa":                      h.removeMFA,
+		"DELETE /api/users/{id}/avatar":                   h.removeUserAvatar,
+		"POST /api/clients/{id}/secret":                   h.rotateSecret,
+		"POST /api/clients/{id}/principals":               h.addClientPrincipal,
+		"DELETE /api/clients/{id}/principals/{principal}": h.removeClientPrincipal,
 	} {
 		mux.Handle(pattern, h.adminAPI(fn))
 	}
@@ -249,21 +251,12 @@ func (h *handler) objectsJSON(ctx context.Context, items []directory.Item, perms
 			o["description"] = row.Description
 		case directory.Client:
 			o["folder_id"], o["created_at"], o["updated_at"] = row.FolderID, row.CreatedAt, row.UpdatedAt
-			o["client_id"], o["display_name"], o["confidential"], o["restricted"] = row.Slug, row.Name, row.Confidential, row.Restricted
+			o["client_id"], o["display_name"], o["confidential"] = row.Slug, row.Name, row.Confidential
 			o["redirect_uris"], o["post_logout_redirect_uris"] = row.RedirectURIs, row.PostLogoutURIs
 			o["grant_types"], o["launch_url"] = strings.Fields(row.GrantTypes), row.LaunchURL
 			o["groups_claim"], o["groups_format"] = row.GroupsClaim, row.GroupsFormat
 			o["access_token_ttl"], o["online_ttl"] = row.AccessTokenTTL, row.OnlineTTL
 			o["offline_idle_ttl"], o["offline_max_ttl"] = row.OfflineIdleTTL, row.OfflineMaxTTL
-			gs, err := h.dir.ClientGroups(ctx, row.ID)
-			if err != nil {
-				return nil, err
-			}
-			admitted := make([]ref, 0, len(gs))
-			for _, g := range gs {
-				admitted = append(admitted, ref{ID: g.ID, Name: g.Name})
-			}
-			o["admitted_groups"] = admitted
 		}
 		out = append(out, o)
 	}
@@ -296,13 +289,21 @@ func (h *handler) objectAnswer(ctx context.Context, a adm, id uuid.UUID) (map[st
 	if err != nil {
 		return nil, err
 	}
-	var ancestors []string
-	for i := 1; i < len(it.Path)-1; i++ {
-		if it.Path[i] == '/' {
-			ancestors = append(ancestors, it.Path[:i+1])
+	ancestors := above(it.Path)
+	paths := append(slices.Clone(ancestors), it.Path)
+	var principals []directory.Object
+	if it.Kind == directory.KindClient {
+		// A client's principals, in single-object answers only (client-admission design.md
+		// Decision 9); the one Effective call below covers their paths too.
+		if principals, err = h.dir.ClientPrincipals(ctx, id); err != nil {
+			return nil, err
+		}
+		for _, p := range principals {
+			paths = append(paths, p.Path)
+			paths = append(paths, above(p.Path)...)
 		}
 	}
-	perms, err := h.access.Effective(ctx, a.id(), append(ancestors, it.Path))
+	perms, err := h.access.Effective(ctx, a.id(), paths)
 	if err != nil {
 		return nil, err
 	}
@@ -310,23 +311,77 @@ func (h *handler) objectAnswer(ctx context.Context, a adm, id uuid.UUID) (map[st
 	if err != nil {
 		return nil, err
 	}
-	path := []ref{}
-	for _, p := range ancestors {
-		if !perms[p].Has(access.Read) {
-			continue
-		}
-		fid, err := uuid.Parse(p[strings.LastIndex(p[:len(p)-1], "/")+1 : len(p)-1])
-		if err != nil {
-			return nil, err
-		}
-		f, err := h.dir.Folder(ctx, fid)
-		if err != nil {
-			return nil, err
-		}
-		path = append(path, ref{ID: f.ID, Name: f.Name})
+	// The readable folders above the object and above each readable principal, named in one query.
+	readable := func(folders []string) []string {
+		return slices.DeleteFunc(slices.Clone(folders), func(p string) bool { return !perms[p].Has(access.Read) })
 	}
-	objs[0]["path"] = path
+	named := readable(ancestors)
+	for _, p := range principals {
+		if perms[p.Path].Has(access.Read) {
+			named = append(named, readable(above(p.Path))...)
+		}
+	}
+	names, err := h.folderNames(ctx, named)
+	if err != nil {
+		return nil, err
+	}
+	refs := func(folders []string) []ref {
+		out := []ref{}
+		for _, p := range readable(folders) {
+			id := lastID(p)
+			out = append(out, ref{ID: id, Name: names[id]})
+		}
+		return out
+	}
+	objs[0]["path"] = refs(ancestors)
+	if it.Kind == directory.KindClient {
+		out := make([]principalOut, 0, len(principals))
+		for _, p := range principals {
+			po := principalOut{ID: p.ID, Kind: p.Kind, Name: p.Name}
+			if perms[p.Path].Has(access.Read) {
+				path := refs(above(p.Path))
+				po.Path = &path
+			}
+			out = append(out, po)
+		}
+		objs[0]["principals"] = out
+	}
 	return objs[0], nil
+}
+
+// principalOut is a client's principal: a reference, with the readable folders above it when the
+// caller can read it.
+type principalOut struct {
+	ID   uuid.UUID `json:"id"`
+	Kind string    `json:"kind"`
+	Name string    `json:"name"`
+	Path *[]ref    `json:"path,omitempty"` // nil when the caller cannot read the principal
+}
+
+// above returns the paths of the folders above the object at path, from the root down: every
+// proper prefix of "/<root-id>/…/<own-id>/".
+func above(path string) []string {
+	var out []string
+	for i := 1; i < len(path)-1; i++ {
+		if path[i] == '/' {
+			out = append(out, path[:i+1])
+		}
+	}
+	return out
+}
+
+// lastID is the id a materialized path ends with.
+func lastID(path string) uuid.UUID {
+	return uuid.MustParse(path[strings.LastIndex(path[:len(path)-1], "/")+1 : len(path)-1])
+}
+
+// folderNames names the folders at the given paths, in one query.
+func (h *handler) folderNames(ctx context.Context, paths []string) (map[uuid.UUID]string, error) {
+	ids := make([]uuid.UUID, 0, len(paths))
+	for _, p := range paths {
+		ids = append(ids, lastID(p))
+	}
+	return h.dir.FolderNames(ctx, ids)
 }
 
 func (h *handler) answerObject(w http.ResponseWriter, r *http.Request, a adm, id uuid.UUID, status int, extra map[string]any) {

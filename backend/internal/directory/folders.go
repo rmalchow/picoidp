@@ -23,6 +23,22 @@ func (s *Service) Children(ctx context.Context, folderID uuid.UUID) ([]Folder, e
 	return fs, err
 }
 
+// FolderNames returns the names of the folders among ids, by id.
+func (s *Service) FolderNames(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]string, error) {
+	out := map[uuid.UUID]string{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	var fs []Folder
+	if err := s.db.WithContext(ctx).Select("id", "name").Where("id IN ?", ids).Find(&fs).Error; err != nil {
+		return nil, err
+	}
+	for _, f := range fs {
+		out[f.ID] = f.Name
+	}
+	return out, nil
+}
+
 // CreateFolder creates a folder named name below parentID.
 func (s *Service) CreateFolder(ctx context.Context, actor Actor, parentID uuid.UUID, name string) (Folder, error) {
 	var f Folder
@@ -116,6 +132,9 @@ func (s *Service) DeleteFolder(ctx context.Context, actor Actor, id uuid.UUID) e
 			} else if found {
 				return ErrNotEmpty
 			}
+		}
+		if err := s.unadmit(tx, actor, f.ID, KindFolder, f.Name); err != nil {
+			return err
 		}
 		if err := tx.Delete(&Folder{}, "id = ?", id).Error; err != nil {
 			return err

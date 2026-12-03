@@ -107,6 +107,11 @@ func register(ctx context.Context, dir *directory.Service, self string) (string,
 			Slug: clientID, Name: "Dev relying party", Confidential: true, RedirectURIs: redirects,
 			PostLogoutURIs: after, GrantTypes: gts, LaunchURL: launch,
 		})
+		if err == nil {
+			// A new client admits nobody; dev-rp admits everyone under the root folder. An existing
+			// dev-rp keeps its list (migration 00009 gave it the root folder).
+			err = dir.AddClientPrincipal(ctx, directory.System, c.ID, directory.RootID)
+		}
 	case err == nil:
 		_, err = dir.UpdateClient(ctx, directory.System, c.ID, directory.ClientPatch{
 			RedirectURIs: &redirects, PostLogoutURIs: &after, GrantTypes: &gts, LaunchURL: &launch,

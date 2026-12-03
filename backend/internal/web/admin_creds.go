@@ -89,44 +89,49 @@ func (h *handler) rotateSecret(w http.ResponseWriter, r *http.Request, a adm) {
 	writeJSON(w, http.StatusOK, map[string]string{"secret": secret})
 }
 
-// setClientGroups is PUT /api/clients/{id}/groups: write on the client, read on every group it
-// adds; one already admitted may stay or go without it (Decision 9).
-func (h *handler) setClientGroups(w http.ResponseWriter, r *http.Request, a adm) {
+// addClientPrincipal is POST /api/clients/{id}/principals: write on the client, read on the
+// principal; a missing or unreadable principal is 403 (client-admission design.md Decision 9).
+func (h *handler) addClientPrincipal(w http.ResponseWriter, r *http.Request, a adm) {
 	obj, set, ok := h.target(w, r, a, "id", directory.KindClient)
 	if !ok {
 		return
 	}
 	var in struct {
-		GroupIDs []uuid.UUID `json:"group_ids"`
+		PrincipalID uuid.UUID `json:"principal_id"`
 	}
 	if !decode(w, r, &in) || !need(w, set, access.Write) {
 		return
 	}
-	have, err := h.dir.ClientGroups(r.Context(), obj.ID)
-	if err != nil {
+	if ok, err := h.usable(r.Context(), a, access.Read, in.PrincipalID); err != nil {
+		h.adminFail(w, r, err)
+		return
+	} else if !ok {
+		forbidden(w)
+		return
+	}
+	if err := h.dir.AddClientPrincipal(r.Context(), a.actor(), obj.ID, in.PrincipalID); err != nil {
 		h.adminFail(w, r, err)
 		return
 	}
-	admitted := map[uuid.UUID]bool{}
-	for _, g := range have {
-		admitted[g.ID] = true
+	h.answerObject(w, r, a, obj.ID, http.StatusOK, nil)
+}
+
+// removeClientPrincipal is DELETE /api/clients/{id}/principals/{principal}: write on the client;
+// the principal need not be readable. 404 when it is not listed.
+func (h *handler) removeClientPrincipal(w http.ResponseWriter, r *http.Request, a adm) {
+	obj, set, ok := h.target(w, r, a, "id", directory.KindClient)
+	if !ok {
+		return
 	}
-	for _, id := range in.GroupIDs {
-		if admitted[id] {
-			continue
-		}
-		o, err := h.dir.Locate(r.Context(), id)
-		readable, cerr := h.usable(r.Context(), a, access.Read, id)
-		if cerr != nil {
-			h.adminFail(w, r, cerr)
-			return
-		}
-		if err != nil || o.Kind != directory.KindGroup || !readable {
-			forbidden(w)
-			return
-		}
+	principal, err := uuid.Parse(r.PathValue("principal"))
+	if err != nil {
+		badParam(w, "principal")
+		return
 	}
-	if err := h.dir.SetClientGroups(r.Context(), a.actor(), obj.ID, in.GroupIDs); err != nil {
+	if !need(w, set, access.Write) {
+		return
+	}
+	if err := h.dir.RemoveClientPrincipal(r.Context(), a.actor(), obj.ID, principal); err != nil {
 		h.adminFail(w, r, err)
 		return
 	}

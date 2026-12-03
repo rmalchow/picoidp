@@ -23,6 +23,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/pressly/goose/v3"
 	"gorm.io/gorm"
 
 	"gitlab.rand0m.me/share/idp/backend/internal/db"
@@ -60,9 +61,52 @@ func Each(t *testing.T, fn func(t *testing.T, db *gorm.DB)) {
 	}
 }
 
+// EachUpTo runs fn like Each, but on a database migrated only up to version, so that a test can
+// insert rows in an older schema and then apply the rest with db.Migrate and migrations.FS.
+func EachUpTo(t *testing.T, version int64, fn func(t *testing.T, db *gorm.DB)) {
+	t.Helper()
+	for _, dialect := range migrations.Dialects {
+		t.Run(dialect, func(t *testing.T) {
+			gdb := empty(t, dialect)
+			fsys, err := migrations.FS(dialect)
+			if err != nil {
+				t.Fatal(err)
+			}
+			sqlDB, err := gdb.DB()
+			if err != nil {
+				t.Fatal(err)
+			}
+			d := map[string]goose.Dialect{"sqlite": goose.DialectSQLite3, "postgres": goose.DialectPostgres, "mysql": goose.DialectMySQL}[dialect]
+			p, err := goose.NewProvider(d, sqlDB, fsys)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := p.UpTo(context.Background(), version); err != nil {
+				t.Fatal(err)
+			}
+			fn(t, gdb)
+		})
+	}
+}
+
 // fresh returns a fresh, migrated database of one dialect, removed when the test ends. It
 // skips (or fails, per IDP_TEST_REQUIRE) when the dialect's server is not configured.
 func fresh(t *testing.T, dialect string) *gorm.DB {
+	t.Helper()
+	gdb := empty(t, dialect)
+	fsys, err := migrations.FS(dialect)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Migrate(context.Background(), gdb, fsys); err != nil {
+		t.Fatal(err)
+	}
+	return gdb
+}
+
+// empty returns a fresh database of one dialect without any migration, removed when the test
+// ends; skipped (or failed) as fresh.
+func empty(t *testing.T, dialect string) *gorm.DB {
 	t.Helper()
 	log := slog.New(slog.DiscardHandler)
 	var raw string
@@ -94,13 +138,6 @@ func fresh(t *testing.T, dialect string) *gorm.DB {
 	}
 	gdb := open(t, raw, log)
 	t.Cleanup(func() { closeDB(t, gdb) })
-	fsys, err := migrations.FS(dialect)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Migrate(context.Background(), gdb, fsys); err != nil {
-		t.Fatal(err)
-	}
 	return gdb
 }
 

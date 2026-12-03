@@ -215,6 +215,9 @@ func (s *Service) DeleteUser(ctx context.Context, actor Actor, id uuid.UUID) err
 		if err := tx.Model(&Membership{}).Where("member_user_id = ?", id).Count(&n).Error; err != nil {
 			return err
 		}
+		if err := s.unadmit(tx, actor, u.ID, KindUser, u.Username); err != nil {
+			return err
+		}
 		if err := tx.Delete(&User{}, "id = ?", id).Error; err != nil {
 			return err
 		}

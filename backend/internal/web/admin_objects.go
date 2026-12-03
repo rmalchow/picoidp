@@ -119,7 +119,6 @@ type (
 		ClientID       *string       `json:"client_id"`
 		DisplayName    *string       `json:"display_name"`
 		Confidential   *bool         `json:"confidential"`
-		Restricted     *bool         `json:"restricted"`
 		RedirectURIs   *[]string     `json:"redirect_uris"`
 		PostLogoutURIs *[]string     `json:"post_logout_redirect_uris"`
 		GrantTypes     *[]string     `json:"grant_types"`
@@ -222,7 +221,7 @@ func (h *handler) patchObject(w http.ResponseWriter, r *http.Request, a adm) {
 			return
 		}
 		_, err = h.dir.UpdateClient(ctx, actor, obj.ID, directory.ClientPatch{
-			Slug: in.ClientID, Confidential: in.Confidential, Name: in.DisplayName, Restricted: in.Restricted,
+			Slug: in.ClientID, Confidential: in.Confidential, Name: in.DisplayName,
 			RedirectURIs: in.RedirectURIs, PostLogoutURIs: in.PostLogoutURIs, GrantTypes: in.GrantTypes,
 			LaunchURL: in.LaunchURL, GroupsClaim: in.GroupsClaim, GroupsFormat: in.GroupsFormat,
 			AccessTokenTTL: in.AccessTokenTTL.patch(), OnlineTTL: in.OnlineTTL.patch(),
@@ -318,7 +317,7 @@ func (h *handler) createObject(w http.ResponseWriter, r *http.Request, a adm) {
 		var secret string
 		c, secret, err = h.dir.CreateClient(ctx, actor, folder.ID, directory.ClientInput{
 			Slug: val(in.ClientID), Name: val(in.DisplayName), Confidential: val(in.Confidential),
-			Restricted: val(in.Restricted), RedirectURIs: val(in.RedirectURIs), PostLogoutURIs: val(in.PostLogoutURIs),
+			RedirectURIs: val(in.RedirectURIs), PostLogoutURIs: val(in.PostLogoutURIs),
 			GrantTypes: val(in.GrantTypes), LaunchURL: val(in.LaunchURL), GroupsClaim: val(in.GroupsClaim),
 			GroupsFormat: val(in.GroupsFormat), AccessTokenTTL: in.AccessTokenTTL.value, OnlineTTL: in.OnlineTTL.value,
 			OfflineIdleTTL: in.OfflineIdleTTL.value, OfflineMaxTTL: in.OfflineMaxTTL.value,

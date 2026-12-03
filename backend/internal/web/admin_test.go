@@ -463,3 +463,122 @@ func TestAdminAppOneHost(t *testing.T) {
 		}
 	})
 }
+
+func TestAdminClientPrincipals(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := newAdminFixture(t, gdb, "")
+		admin, carol, erin := f.login("admin"), f.login("carol"), f.login("erin")
+		h := baseHost
+		resp := f.req("POST", h, "/api/folders/"+f.apps.ID.String()+"/clients", map[string]any{
+			"client_id": "wiki", "display_name": "Wiki", "confidential": true, "grant_types": []string{"client_credentials"}}, admin)
+		created := jsonOf(t, resp)
+		if resp.StatusCode != 201 || created["principals"] == nil || len(created["principals"].([]any)) != 0 || created["restricted"] != nil {
+			t.Fatalf("create: %d %v", resp.StatusCode, created)
+		}
+		cid := created["id"].(string)
+		other := jsonOf(t, f.req("POST", h, "/api/folders/"+f.apps.ID.String()+"/clients", map[string]any{
+			"client_id": "crm", "display_name": "CRM", "confidential": true, "grant_types": []string{"client_credentials"}}, admin))
+		principals := "/api/clients/" + cid + "/principals"
+		add := func(id string, cookie string) *http.Response {
+			return f.req("POST", h, principals, map[string]any{"principal_id": id}, cookie)
+		}
+		list := func(o map[string]any) []string {
+			var out []string
+			for _, p := range o["principals"].([]any) {
+				out = append(out, p.(map[string]any)["name"].(string))
+			}
+			return out
+		}
+		events := func(related uuid.UUID) int64 {
+			var n int64
+			if err := gdb.Model(&directory.AuditEvent{}).Where("action = ? AND related_id = ?", "client.principals", related).Count(&n).Error; err != nil {
+				t.Fatal(err)
+			}
+			return n
+		}
+
+		// carol: write on the client, read on staff/eng and below; erin: read on the client only.
+		f.grant(uuid.MustParse(cid), f.carol.ID, access.Write, false)
+		f.grant(f.eng.ID, f.carol.ID, access.Read, true)
+		f.grant(uuid.MustParse(cid), f.erin.ID, access.Read, false)
+
+		// A folder: its path is the readable folders above it.
+		resp = add(f.eng.ID.String(), admin)
+		o := jsonOf(t, resp)
+		ps, _ := o["principals"].([]any)
+		if resp.StatusCode != 200 || len(ps) != 1 {
+			t.Fatalf("add eng: %d %v", resp.StatusCode, o)
+		}
+		p := ps[0].(map[string]any)
+		if p["kind"] != "folder" || p["name"] != "eng" || !equalNames(p["path"], "/", "staff") {
+			t.Errorf("eng principal: %v", p)
+		}
+		// Again: 200, unchanged, still one event.
+		if resp := add(f.eng.ID.String(), admin); resp.StatusCode != 200 || len(list(jsonOf(t, resp))) != 1 || events(f.eng.ID) != 1 {
+			t.Errorf("add eng again: %d, %d events", resp.StatusCode, events(f.eng.ID))
+		}
+		// The group wiki, which carol cannot read: 403 for her, no path in what she sees.
+		if resp := add(f.wiki.ID.String(), carol); resp.StatusCode != 403 {
+			t.Errorf("carol adds wiki: %d", resp.StatusCode)
+		}
+		if resp := add(uuid.Must(uuid.NewV7()).String(), carol); resp.StatusCode != 403 {
+			t.Errorf("carol adds a missing id: %d", resp.StatusCode)
+		}
+		if resp := add(f.wiki.ID.String(), admin); resp.StatusCode != 200 {
+			t.Fatalf("admin adds wiki: %d", resp.StatusCode)
+		}
+		seen := jsonOf(t, f.req("GET", h, "/api/objects/"+cid, nil, carol))
+		for _, p := range seen["principals"].([]any) {
+			p := p.(map[string]any)
+			if _, has := p["path"]; (p["name"] == "wiki") == has {
+				t.Errorf("carol sees %v", p)
+			}
+			if p["name"] == "eng" && len(p["path"].([]any)) != 0 {
+				t.Errorf("eng's path for carol: %v", p["path"])
+			}
+		}
+		// Listings do not carry principals.
+		for _, it := range jsonOf(t, f.req("GET", h, "/api/folders/"+f.apps.ID.String()+"/children", nil, admin))["items"].([]any) {
+			if _, has := it.(map[string]any)["principals"]; has {
+				t.Errorf("principals in a listing: %v", it)
+			}
+		}
+		// A client is not a principal.
+		resp = add(other["id"].(string), admin)
+		if e := jsonOf(t, resp); resp.StatusCode != 422 || e["field"] != "principal_id" {
+			t.Errorf("client as principal: %d %v", resp.StatusCode, e)
+		}
+		// Without write: 403 both ways (erin reads the client).
+		if resp := add(f.eng.ID.String(), erin); resp.StatusCode != 403 {
+			t.Errorf("erin adds: %d", resp.StatusCode)
+		}
+		if resp := f.req("DELETE", h, principals+"/"+f.eng.ID.String(), nil, erin); resp.StatusCode != 403 {
+			t.Errorf("erin removes: %d", resp.StatusCode)
+		}
+
+		// Two administrators from the same earlier read: admin adds staff, carol removes wiki
+		// (which she cannot read). Both take effect.
+		if resp := add(f.staff.ID.String(), admin); resp.StatusCode != 200 {
+			t.Errorf("admin adds staff: %d", resp.StatusCode)
+		}
+		resp = f.req("DELETE", h, principals+"/"+f.wiki.ID.String(), nil, carol)
+		if got := list(jsonOf(t, resp)); resp.StatusCode != 200 || strings.Join(got, ",") != "eng,staff" {
+			t.Errorf("after both: %d %v", resp.StatusCode, got)
+		}
+		if resp := f.req("DELETE", h, principals+"/"+f.wiki.ID.String(), nil, carol); resp.StatusCode != 404 {
+			t.Errorf("remove unlisted: %d", resp.StatusCode)
+		}
+
+		// restricted is gone; so is the replace-the-list endpoint.
+		if resp := f.req("PATCH", h, "/api/objects/"+cid, map[string]any{"restricted": true}, admin); resp.StatusCode != 400 {
+			t.Errorf("patch restricted: %d", resp.StatusCode)
+		}
+		if resp := f.req("PUT", h, "/api/clients/"+cid+"/groups", map[string]any{"group_ids": []string{}}, admin); resp.StatusCode != 404 && resp.StatusCode != 405 {
+			t.Errorf("PUT …/groups: %d", resp.StatusCode)
+		}
+	})
+}
+
+func equalNames(v any, want ...string) bool {
+	return strings.Join(names(v), ",") == strings.Join(want, ",")
+}

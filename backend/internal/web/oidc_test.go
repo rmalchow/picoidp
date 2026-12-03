@@ -73,6 +73,9 @@ func newOIDCFixture(t *testing.T, gdb *gorm.DB) *oidcFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := f.dir.AddClientPrincipal(ctx, directory.System, f.wiki.ID, directory.RootID); err != nil {
+		t.Fatal(err)
+	}
 	return f
 }
 
@@ -238,11 +241,10 @@ func TestOIDCGateAndLogout(t *testing.T) {
 		if err := f.dir.AddMember(ctx, directory.System, editors.ID, f.users["alice"].ID, nil, ""); err != nil {
 			t.Fatal(err)
 		}
-		yes := true
-		if _, err := f.dir.UpdateClient(ctx, directory.System, f.wiki.ID, directory.ClientPatch{Restricted: &yes}); err != nil {
+		if err := f.dir.RemoveClientPrincipal(ctx, directory.System, f.wiki.ID, directory.RootID); err != nil {
 			t.Fatal(err)
 		}
-		if err := f.dir.SetClientGroups(ctx, directory.System, f.wiki.ID, []uuid.UUID{editors.ID}); err != nil {
+		if err := f.dir.AddClientPrincipal(ctx, directory.System, f.wiki.ID, editors.ID); err != nil {
 			t.Fatal(err)
 		}
 		if resp := f.do(t, "GET", authorizeURL(), f.login(t, "bob"), nil); resp.StatusCode != 403 || !strings.Contains(body(resp), "/logout") {
@@ -289,18 +291,20 @@ func TestApplications(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, in := range []directory.ClientInput{
-			{Slug: "grafana", Name: "Grafana", Restricted: true, LaunchURL: "https://grafana.example.org/", GrantTypes: []string{"authorization_code"}, RedirectURIs: []string{"https://grafana.example.org/cb"}},
-			{Slug: "api", Name: "API", GrantTypes: []string{"authorization_code"}, RedirectURIs: []string{"https://api.example.org/cb"}},
+		// grafana lists a group alice is not in; api lists the root folder but has no launch URL.
+		for _, c := range []struct {
+			in        directory.ClientInput
+			principal uuid.UUID
+		}{
+			{directory.ClientInput{Slug: "grafana", Name: "Grafana", LaunchURL: "https://grafana.example.org/", GrantTypes: []string{"authorization_code"}, RedirectURIs: []string{"https://grafana.example.org/cb"}}, g.ID},
+			{directory.ClientInput{Slug: "api", Name: "API", GrantTypes: []string{"authorization_code"}, RedirectURIs: []string{"https://api.example.org/cb"}}, directory.RootID},
 		} {
-			c, _, err := f.dir.CreateClient(ctx, directory.System, directory.RootID, in)
+			cl, _, err := f.dir.CreateClient(ctx, directory.System, directory.RootID, c.in)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if in.Restricted {
-				if err := f.dir.SetClientGroups(ctx, directory.System, c.ID, []uuid.UUID{g.ID}); err != nil {
-					t.Fatal(err)
-				}
+			if err := f.dir.AddClientPrincipal(ctx, directory.System, cl.ID, c.principal); err != nil {
+				t.Fatal(err)
 			}
 		}
 		resp := f.do(t, "GET", "/api/me/applications", f.login(t, "alice"), nil)

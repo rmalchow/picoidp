@@ -1,11 +1,13 @@
 package directory
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
 	"net"
 	"net/url"
 	"slices"
@@ -49,7 +51,6 @@ type Client struct {
 	Name           string    `gorm:"column:name"`
 	Confidential   bool      `gorm:"column:confidential"`
 	SecretHash     *string   `gorm:"column:secret_hash"`
-	Restricted     bool      `gorm:"column:restricted"`
 	RedirectURIs   []string  `gorm:"column:redirect_uris;serializer:json"`
 	PostLogoutURIs []string  `gorm:"column:post_logout_uris;serializer:json"`
 	GrantTypes     string    `gorm:"column:grant_types"` // space-separated, canonical order
@@ -69,15 +70,17 @@ func (Client) TableName() string { return "clients" }
 // Allows reports whether the client may use grant type gt.
 func (c Client) Allows(gt string) bool { return slices.Contains(strings.Fields(c.GrantTypes), gt) }
 
-// ClientGroup admits a group to a restricted client.
-type ClientGroup struct {
-	ID        uuid.UUID `gorm:"column:id;primaryKey"`
-	ClientID  uuid.UUID `gorm:"column:client_id"`
-	GroupID   uuid.UUID `gorm:"column:group_id"`
-	CreatedAt time.Time `gorm:"column:created_at"`
+// ClientPrincipal lists a user, group or folder on a client: the client admits that user, the
+// group's members, or the users at or below that folder. PrincipalID has no foreign key; the
+// deletes of users, groups and folders remove their rows (unadmit).
+type ClientPrincipal struct {
+	ClientID      uuid.UUID `gorm:"column:client_id;primaryKey"`
+	PrincipalID   uuid.UUID `gorm:"column:principal_id;primaryKey"`
+	PrincipalKind string    `gorm:"column:principal_kind"`
+	CreatedAt     time.Time `gorm:"column:created_at"`
 }
 
-func (ClientGroup) TableName() string { return "client_groups" }
+func (ClientPrincipal) TableName() string { return "client_principals" }
 
 // ClientInput are the settings of a new client. Empty GroupsClaim and GroupsFormat mean
 // "client" and "name"; nil lifetimes mean the defaults.
@@ -85,7 +88,6 @@ type ClientInput struct {
 	Slug           string
 	Name           string
 	Confidential   bool
-	Restricted     bool
 	RedirectURIs   []string
 	PostLogoutURIs []string
 	GrantTypes     []string
@@ -105,7 +107,6 @@ type ClientPatch struct {
 	Slug           *string
 	Confidential   *bool
 	Name           *string
-	Restricted     *bool
 	RedirectURIs   *[]string
 	PostLogoutURIs *[]string
 	GrantTypes     *[]string
@@ -261,13 +262,13 @@ func validateClient(c *Client) error {
 
 // clientSettingsCols are the columns UpdateClient writes.
 var clientSettingsCols = []string{
-	"name", "restricted", "redirect_uris", "post_logout_uris", "grant_types", "launch_url", "groups_claim",
+	"name", "redirect_uris", "post_logout_uris", "grant_types", "launch_url", "groups_claim",
 	"groups_format", "access_token_ttl", "online_ttl", "offline_idle_ttl", "offline_max_ttl", "updated_at",
 }
 
 func clientAttrs(c *Client) map[string]any {
 	return map[string]any{
-		"client_id": c.Slug, "name": c.Name, "confidential": c.Confidential, "restricted": c.Restricted,
+		"client_id": c.Slug, "name": c.Name, "confidential": c.Confidential,
 		"redirect_uris": c.RedirectURIs, "post_logout_uris": c.PostLogoutURIs, "grant_types": c.GrantTypes,
 		"launch_url": c.LaunchURL, "groups_claim": c.GroupsClaim, "groups_format": c.GroupsFormat,
 		"access_token_ttl": c.AccessTokenTTL, "online_ttl": c.OnlineTTL,
@@ -303,7 +304,7 @@ func slugConflict(tx *gorm.DB, c *Client) error {
 func (s *Service) CreateClient(ctx context.Context, actor Actor, folderID uuid.UUID, in ClientInput) (Client, string, error) {
 	c := Client{
 		ID: uuid.Must(uuid.NewV7()), FolderID: folderID, Slug: in.Slug, Name: in.Name,
-		Confidential: in.Confidential, Restricted: in.Restricted,
+		Confidential: in.Confidential,
 		RedirectURIs: orEmpty(in.RedirectURIs), PostLogoutURIs: orEmpty(in.PostLogoutURIs),
 		GrantTypes: canonicalGrantTypes(in.GrantTypes), LaunchURL: in.LaunchURL,
 		GroupsClaim: or(in.GroupsClaim, "client"), GroupsFormat: or(in.GroupsFormat, "name"),
@@ -378,10 +379,6 @@ func (s *Service) UpdateClient(ctx context.Context, actor Actor, id uuid.UUID, p
 			}
 		}
 		setStr("name", &c.Name, p.Name)
-		if p.Restricted != nil && *p.Restricted != c.Restricted {
-			changes["restricted"] = [2]any{c.Restricted, *p.Restricted}
-			c.Restricted = *p.Restricted
-		}
 		setList("redirect_uris", &c.RedirectURIs, p.RedirectURIs)
 		setList("post_logout_uris", &c.PostLogoutURIs, p.PostLogoutURIs)
 		if p.GrantTypes != nil {
@@ -415,7 +412,7 @@ func (s *Service) UpdateClient(ctx context.Context, actor Actor, id uuid.UUID, p
 	return c, nil
 }
 
-// DeleteClient deletes a client and, through the foreign keys, its admitted groups and every
+// DeleteClient deletes a client and, through the foreign keys, its list of principals and every
 // sign-in to it.
 func (s *Service) DeleteClient(ctx context.Context, actor Actor, id uuid.UUID) error {
 	return s.write(ctx, actor, ErrNotFound, func(tx *gorm.DB) error {
@@ -462,48 +459,72 @@ func (s *Service) RotateClientSecret(ctx context.Context, actor Actor, id uuid.U
 	return secret, nil
 }
 
-// SetClientGroups replaces the groups admitted to a client.
-func (s *Service) SetClientGroups(ctx context.Context, actor Actor, clientID uuid.UUID, groupIDs []uuid.UUID) error {
+// principalRef is how a client's principals are named in audit details and answers.
+func principalRef(o Object) map[string]any {
+	return map[string]any{"id": o.ID, "kind": o.Kind, "name": o.Name}
+}
+
+// AddClientPrincipal lists a user, group or folder on a client. Listing one already there changes
+// nothing and records nothing. ErrNotFound when the principal does not exist; a client as
+// principal is invalid on principal_id.
+func (s *Service) AddClientPrincipal(ctx context.Context, actor Actor, clientID, principalID uuid.UUID) error {
 	return s.write(ctx, actor, ErrNotFound, func(tx *gorm.DB) error {
+		// The tree lock first: principal_id has no foreign key, so no add may commit after a
+		// concurrent delete of the principal has unadmitted it (design.md Decision 8).
+		if err := LockTree(tx); err != nil {
+			return err
+		}
 		var c Client
 		if err := takeClient(tx, &c, clientID); err != nil {
 			return err
 		}
-		ids := slices.Compact(slices.SortedFunc(slices.Values(groupIDs), func(a, b uuid.UUID) int { return strings.Compare(a.String(), b.String()) }))
-		want, err := groupsByID(tx, ids)
+		if principalID == AdminClientID {
+			return invalid("principal_id", "must be a user, a group or a folder")
+		}
+		o, err := Locate(tx, principalID)
 		if err != nil {
 			return err
 		}
-		if len(want) != len(ids) {
-			return ErrNotFound
+		if o.Kind == KindClient {
+			return invalid("principal_id", "must be a user, a group or a folder")
 		}
-		have, err := clientGroups(tx, clientID)
-		if err != nil {
+		if found, err := exists(tx, &ClientPrincipal{}, "client_id = ? AND principal_id = ?", clientID, principalID); err != nil || found {
 			return err
 		}
-		var added, removed []string
-		now := s.ts()
-		for _, g := range want {
-			if !slices.ContainsFunc(have, func(h Group) bool { return h.ID == g.ID }) {
-				added = append(added, g.Name)
-				if err := tx.Create(&ClientGroup{ID: uuid.Must(uuid.NewV7()), ClientID: clientID, GroupID: g.ID, CreatedAt: now}).Error; err != nil {
-					return err
-				}
-			}
+		if err := tx.Create(&ClientPrincipal{ClientID: clientID, PrincipalID: principalID, PrincipalKind: o.Kind, CreatedAt: s.ts()}).Error; err != nil {
+			return err
 		}
-		for _, h := range have {
-			if !slices.ContainsFunc(want, func(g Group) bool { return h.ID == g.ID }) {
-				removed = append(removed, h.Name)
-				if err := tx.Delete(&ClientGroup{}, "client_id = ? AND group_id = ?", clientID, h.ID).Error; err != nil {
-					return err
-				}
-			}
+		return s.record(tx, actor, "client.principals", c.ID, KindClient, &o.ID, map[string]any{
+			"client_id": c.Slug, "added": []any{principalRef(o)}, "removed": []any{},
+		})
+	})
+}
+
+// RemoveClientPrincipal takes a principal off a client's list; ErrNotFound when it is not listed.
+func (s *Service) RemoveClientPrincipal(ctx context.Context, actor Actor, clientID, principalID uuid.UUID) error {
+	return s.write(ctx, actor, ErrNotFound, func(tx *gorm.DB) error {
+		if err := LockTree(tx); err != nil {
+			return err
 		}
-		if len(added)+len(removed) == 0 {
-			return nil
+		var c Client
+		if err := takeClient(tx, &c, clientID); err != nil {
+			return err
 		}
-		return s.record(tx, actor, "client.groups", c.ID, KindClient, nil, map[string]any{
-			"client_id": c.Slug, "added": orEmpty(added), "removed": orEmpty(removed),
+		var cp ClientPrincipal
+		if err := tx.Where("client_id = ? AND principal_id = ?", clientID, principalID).Take(&cp).Error; err != nil {
+			return err // ErrRecordNotFound maps to ErrNotFound
+		}
+		o, err := Locate(tx, principalID)
+		if errors.Is(err, ErrNotFound) {
+			o = Object{ID: principalID, Kind: cp.PrincipalKind} // a stray row; take it off all the same
+		} else if err != nil {
+			return err
+		}
+		if err := tx.Delete(&ClientPrincipal{}, "client_id = ? AND principal_id = ?", clientID, principalID).Error; err != nil {
+			return err
+		}
+		return s.record(tx, actor, "client.principals", c.ID, KindClient, &o.ID, map[string]any{
+			"client_id": c.Slug, "added": []any{}, "removed": []any{principalRef(o)},
 		})
 	})
 }
@@ -524,32 +545,69 @@ func (s *Service) ClientBySlug(ctx context.Context, slug string) (Client, error)
 	return c, mapErr(err, ErrNotFound)
 }
 
-// ClientGroups returns the groups admitted to a client, by name.
-func (s *Service) ClientGroups(ctx context.Context, clientID uuid.UUID) ([]Group, error) {
-	return clientGroups(s.db.WithContext(ctx), clientID)
-}
-
-func clientGroups(tx *gorm.DB, clientID uuid.UUID) ([]Group, error) {
+// ClientPrincipals returns a client's principals with their kind, name and path (Locate's:
+// a folder's own path, a user's or group's LeafPath): folders, then groups, then users, each by
+// name.
+func (s *Service) ClientPrincipals(ctx context.Context, clientID uuid.UUID) ([]Object, error) {
+	tx := s.db.WithContext(ctx)
 	var ids []uuid.UUID
-	if err := tx.Model(&ClientGroup{}).Where("client_id = ?", clientID).Pluck("group_id", &ids).Error; err != nil {
+	if err := tx.Model(&ClientPrincipal{}).Where("client_id = ?", clientID).Pluck("principal_id", &ids).Error; err != nil {
 		return nil, err
 	}
-	return groupsByID(tx, ids)
+	out := make([]Object, 0, len(ids))
+	for _, id := range ids {
+		o, err := Locate(tx, id)
+		if errors.Is(err, ErrNotFound) {
+			continue // deleted concurrently; its row goes with that delete
+		} else if err != nil {
+			return nil, err
+		}
+		out = append(out, o)
+	}
+	rank := map[string]int{KindFolder: 0, KindGroup: 1, KindUser: 2}
+	slices.SortFunc(out, func(a, b Object) int {
+		return cmp.Or(cmp.Compare(rank[a.Kind], rank[b.Kind]), cmp.Compare(a.Name, b.Name), cmp.Compare(a.ID.String(), b.ID.String()))
+	})
+	return out, nil
 }
 
-// unadmitGroup removes a group being deleted from every client admitting it, recording one
-// client.groups event per client. It never changes Restricted.
-func (s *Service) unadmitGroup(tx *gorm.DB, actor Actor, g Group) error {
+// FolderLine returns the ids of the folders from the root down to folderID, both included, read
+// from the folder's materialized path.
+func FolderLine(tx *gorm.DB, folderID uuid.UUID) ([]uuid.UUID, error) {
+	var f Folder
+	if err := take(tx, &f, folderID); err != nil {
+		return nil, err
+	}
+	return PathIDs(f.Path)
+}
+
+// PathIDs parses a materialized path ("/<root-id>/…/<id>/") into its ids, root first.
+func PathIDs(path string) ([]uuid.UUID, error) {
+	var out []uuid.UUID
+	for _, seg := range strings.Split(strings.Trim(path, "/"), "/") {
+		id, err := uuid.Parse(seg)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, nil
+}
+
+// unadmit removes a user, group or folder being deleted from every client listing it, recording
+// one client.principals event per client. An emptied list admits nobody.
+func (s *Service) unadmit(tx *gorm.DB, actor Actor, id uuid.UUID, kind, name string) error {
 	var cs []Client
-	if err := tx.Where("id IN (?)", tx.Model(&ClientGroup{}).Select("client_id").Where("group_id = ?", g.ID)).Find(&cs).Error; err != nil {
+	if err := tx.Where("id IN (?)", tx.Model(&ClientPrincipal{}).Select("client_id").Where("principal_id = ?", id)).Find(&cs).Error; err != nil {
 		return err
 	}
-	if err := tx.Delete(&ClientGroup{}, "group_id = ?", g.ID).Error; err != nil {
+	if err := tx.Delete(&ClientPrincipal{}, "principal_id = ?", id).Error; err != nil {
 		return err
 	}
+	o := Object{ID: id, Kind: kind, Name: name}
 	for _, c := range cs {
-		if err := s.record(tx, actor, "client.groups", c.ID, KindClient, nil, map[string]any{
-			"client_id": c.Slug, "added": []string{}, "removed": []string{g.Name}, "reason": "group deleted",
+		if err := s.record(tx, actor, "client.principals", c.ID, KindClient, &o.ID, map[string]any{
+			"client_id": c.Slug, "added": []any{}, "removed": []any{principalRef(o)}, "reason": kind + " deleted",
 		}); err != nil {
 			return err
 		}

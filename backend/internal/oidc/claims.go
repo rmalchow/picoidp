@@ -51,11 +51,11 @@ func (s *Service) scopeClaims(ctx context.Context, tx *gorm.DB, c directory.Clie
 
 func groupsClaim(tx *gorm.DB, c directory.Client, groups []directory.Group) ([]string, error) {
 	if c.GroupsClaim != "all" {
-		admitted, err := admittedGroups(tx, c.ID)
+		listed, err := listedGroups(tx, c.ID)
 		if err != nil {
 			return nil, err
 		}
-		groups = slices.DeleteFunc(slices.Clone(groups), func(g directory.Group) bool { return !admitted[g.ID] })
+		groups = slices.DeleteFunc(slices.Clone(groups), func(g directory.Group) bool { return !listed[g.ID] })
 	}
 	out := []string{}
 	if c.GroupsFormat != "path" {

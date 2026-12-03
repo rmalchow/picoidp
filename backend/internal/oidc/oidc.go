@@ -58,8 +58,9 @@ const AdminClientSlug = "idp-admin"
 func New(gdb *gorm.DB, dir *directory.Service, authn *auth.Service, keys *kek.Keyring, issuer, adminURL string, log *slog.Logger) *Service {
 	s := &Service{db: gdb, dir: dir, auth: authn, keys: keys, issuer: issuer, log: log, now: time.Now}
 	if adminURL != "" {
-		// Public, open, code flow only, online sign-ins with the default lifetimes, no
-		// post-logout redirect (admin-api design.md Decision 6).
+		// Public, code flow only, online sign-ins with the default lifetimes, no post-logout
+		// redirect (admin-api design.md Decision 6). It has no list of principals: Admitted lets
+		// every active user in (client-admission design.md Decision 4).
 		s.admin = &directory.Client{
 			ID: directory.AdminClientID, FolderID: directory.RootID, Slug: AdminClientSlug, Name: "Administration",
 			RedirectURIs: []string{AdminCallback(adminURL)}, PostLogoutURIs: []string{},

@@ -70,6 +70,9 @@ func setup(t *testing.T, gdb *gorm.DB) *fx {
 	}
 	f.wiki, f.secret = f.client(directory.ClientInput{Slug: "wiki", Name: "Team wiki", Confidential: true,
 		GrantTypes: []string{"authorization_code", "refresh_token"}, RedirectURIs: []string{callback}})
+	if err := dir.AddClientPrincipal(ctx, directory.System, f.wiki.ID, directory.RootID); err != nil {
+		t.Fatal(err)
+	}
 	return f
 }
 
@@ -343,17 +346,29 @@ func TestGateAndGroups(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		restricted, all, path := true, "all", "path"
-		f.wiki, _ = f.dir.UpdateClient(ctx, directory.System, f.wiki.ID, directory.ClientPatch{Restricted: &restricted})
-
-		// Restricted without groups: nobody.
+		all, path := "all", "path"
+		// The root folder off the list: an empty list admits nobody.
+		if err := f.dir.RemoveClientPrincipal(ctx, directory.System, f.wiki.ID, directory.RootID); err != nil {
+			t.Fatal(err)
+		}
 		res, err := f.s.Authorize(ctx, url.Values{"client_id": {"wiki"}, "redirect_uri": {callback}, "response_type": {"code"},
 			"scope": {"openid"}, "code_challenge": {s256(verifier)}, "code_challenge_method": {"S256"}}, sess)
 		if err != nil || res.Outcome != Denied {
-			t.Errorf("restricted without groups: %+v %v", res, err)
+			t.Errorf("empty list: %+v %v", res, err)
 		}
 
-		if err := f.dir.SetClientGroups(ctx, directory.System, f.wiki.ID, []uuid.UUID{editors.ID}); err != nil {
+		// A folder-only list puts no group into the claim.
+		if err := f.dir.AddClientPrincipal(ctx, directory.System, f.wiki.ID, directory.RootID); err != nil {
+			t.Fatal(err)
+		}
+		if g := payload(t, f.tokens(f.wiki, sess, "openid groups").IDToken)["groups"]; !equalJSON(g, []string{}) {
+			t.Errorf("folder-only groups: %v", g)
+		}
+		if err := f.dir.RemoveClientPrincipal(ctx, directory.System, f.wiki.ID, directory.RootID); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := f.dir.AddClientPrincipal(ctx, directory.System, f.wiki.ID, editors.ID); err != nil {
 			t.Fatal(err)
 		}
 		tr := f.tokens(f.wiki, sess, "openid groups")
@@ -365,7 +380,7 @@ func TestGateAndGroups(t *testing.T) {
 			t.Errorf("all/path groups: %v", g)
 		}
 
-		// Removal from the only admitted group: the next refresh fails.
+		// Removal from the only listed group: the next refresh fails.
 		if err := f.dir.RemoveMember(ctx, directory.System, editors.ID, f.alice.ID); err != nil {
 			t.Fatal(err)
 		}
