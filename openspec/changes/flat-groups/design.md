@@ -443,3 +443,37 @@ decisions depend on it:
    on the client or grant to it instead, and delete the group.
 
 Rollback: restore the backup and run the previous image.
+
+## Implementation notes
+
+Deviations from the decisions above, each the smallest sound one:
+
+1. **Ties in the widest-path fixpoint cannot close a predecessor loop.** Decision 2 breaks ties
+   between equally good predecessors by `name_key`. Taken literally, that can make the predecessor
+   chain circular when expiries are equal around a stored cycle: in `o ← x`, `x ← y`, `y ← x`, all
+   without expiry, `y` is labelled from `x`; `y` then offers `x` the same expiry, and if `y` sorts
+   before `o` by `name_key`, `x`'s predecessor would become `y`: the chain `x → y → x` never reaches
+   `o`, and reading the note back would loop. So a
+   tie replaces the predecessor only when the group is not already on the new predecessor's chain
+   (`onChain` in `flatten.go`). A strictly later expiry can never come back around a chain (each
+   label is at most its predecessor's), so only ties need the check. And the outer group itself
+   sorts before every other predecessor: a group reached directly from O and, equally well, through
+   another group keeps the short note `flattened from nested group G1` instead of naming a longer
+   chain because the other group's name happened to sort first. The expiry is exact either way, as
+   the design says; only the note's text depends on this.
+2. **MariaDB's `00011` is fully re-runnable, no operator step.** Decision 5 had the README tell the
+   operator to drop a leftover `memberships_nested` before a rerun. But a rerun after a completed
+   swap would also fail on `CREATE TABLE memberships_flat`, because InnoDB foreign-key names are
+   database-wide and `memberships_group_fk`/`memberships_user_fk` already belong to the swapped-in
+   table. The file therefore starts with `DROP TABLE IF EXISTS memberships_flat`, `DROP TABLE IF
+   EXISTS memberships_nested` (it exists only after a completed swap, when the copy is in place) and
+   `ALTER TABLE memberships DROP FOREIGN KEY IF EXISTS memberships_group_fk, DROP FOREIGN KEY IF
+   EXISTS memberships_user_fk` (no-ops on a first run), and creates the two indexes on the copy before
+   the swap. A rerun from any point ends in the same table; the copy's `SELECT` names only columns both
+   shapes have. The guard test checks a rerun after a failed copy and after a completed swap with
+   version 11 unrecorded. The README says a leftover `memberships_nested` needs no action.
+3. **Names.** The test hook for the unexported `migrate` is `db.MigrateWith` (`export_test.go`).
+   `GroupsOfTx` reads `user_groups` joined to `memberships`, as in Decision 6.
+4. **Grep of task 7.5** also finds `backend/migrations/README.md` (the Go-migration section names
+   `memberships_nested` and flat-groups) and `mysql/00011_flat_memberships.sql` (`memberships_nested`),
+   both documenting the migration itself.

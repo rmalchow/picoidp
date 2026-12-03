@@ -53,13 +53,29 @@ An invalid configuration stops the start with one message naming every offending
 
 - **Migrations** run at every start, before the port opens; with PostgreSQL or MariaDB concurrent
   starts take a migration lock. A binary older than the database schema refuses to start. There are
-  no down migrations: to roll back, restore the backup and run the previous image.
+  no down migrations: to roll back, restore the backup and run the previous image. **Before every
+  upgrade, back up the database and stop every running replica**: the lock protects starts only,
+  and a replica of the old version still running breaks (and may break the migration) once a
+  migration changes a table it reads.
 - **Upgrading to client admission by principals** (migration 00009): a client now admits exactly
   the users, groups and folders listed under "Who may sign in". Clients that were open (every
   active user) list the root folder `/`, which admits the same; restricted clients keep their
   groups. New clients admit nobody until principals are added. Groups listed on a formerly open
   client (for the `groups` claim) now also admit their members: check them before removing `/`.
   `groups_claim = all` passes every group of the user without listing any.
+- **Upgrading to flat groups** (migrations 00010 and 00011): groups no longer contain groups; a
+  member of a group is a user. Every user who was in a group through a nested group becomes a
+  direct member of it, expiring at the earliest expiry along the way, with the note
+  `flattened from nested group …`; the group-in-group memberships are deleted. All of it is
+  audited with the actor `system` and the reason "groups no longer nest". Nobody gains or loses a
+  group at the upgrade, but afterwards:
+  - **removing a user from a former inner group no longer removes them from the outer group**, and
+    whoever may manage the inner group's members no longer controls the outer group through it.
+    Review the memberships whose note starts with `flattened from`;
+  - a group's member listing now shows those users to whoever may read the group;
+  - a group that stood for "everyone in a folder" is better replaced by that folder as principal
+    (in ACL entries and under "Who may sign in"), which follows the folder's users as they come and
+    go.
 - **Health:** `GET /livez` (process up, the image's healthcheck) and `GET /readyz` (database
   answers; 503 otherwise).
 - **SQLite** serialises writers: fine for one instance and a few thousand users. Run more than one
