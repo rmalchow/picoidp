@@ -41,7 +41,7 @@ func TestStartServeStop(t *testing.T) {
 	status := make(chan int, 1)
 	go func() {
 		status <- run(ctx, []string{
-			"IDP_PUBLIC_URL=http://localhost:8380",
+			"IDP_BASE_URL=http://localhost:8380",
 			"IDP_DATABASE_URL=sqlite:" + path,
 			"IDP_LISTEN_ADDR=127.0.0.1:0",
 			"IDP_LOG_FORMAT=text",
@@ -104,16 +104,18 @@ func TestRefusesToStart(t *testing.T) {
 		env  []string
 		want string
 	}{
-		{"missing database", []string{"IDP_PUBLIC_URL=https://idp.example.com"}, "IDP_DATABASE_URL"},
-		{"oracle", []string{"IDP_PUBLIC_URL=https://idp.example.com", "IDP_DATABASE_URL=oracle://idp:s3cret@db/idp"}, "IDP_DATABASE_URL"},
-		{"sqlite pragma", []string{"IDP_PUBLIC_URL=https://idp.example.com", "IDP_DATABASE_URL=sqlite:/var/lib/idp/idp.db?_pragma=foreign_keys(0)"}, "IDP_DATABASE_URL"},
-		{"sqlserver", []string{"IDP_PUBLIC_URL=https://idp.example.com", "IDP_DATABASE_URL=sqlserver://db/idp"}, "IDP_DATABASE_URL"},
-		{"http public host", []string{"IDP_PUBLIC_URL=http://idp.example.com", "IDP_DATABASE_URL=sqlite:x.db"}, "IDP_PUBLIC_URL"},
-		{"public url path", []string{"IDP_PUBLIC_URL=https://example.com/idp", "IDP_DATABASE_URL=sqlite:x.db"}, "IDP_PUBLIC_URL"},
+		{"missing database", []string{"IDP_BASE_URL=https://idp.example.com"}, "IDP_DATABASE_URL"},
+		{"oracle", []string{"IDP_BASE_URL=https://idp.example.com", "IDP_DATABASE_URL=oracle://idp:s3cret@db/idp"}, "IDP_DATABASE_URL"},
+		{"sqlite pragma", []string{"IDP_BASE_URL=https://idp.example.com", "IDP_DATABASE_URL=sqlite:/var/lib/idp/idp.db?_pragma=foreign_keys(0)"}, "IDP_DATABASE_URL"},
+		{"sqlserver", []string{"IDP_BASE_URL=https://idp.example.com", "IDP_DATABASE_URL=sqlserver://db/idp"}, "IDP_DATABASE_URL"},
+		{"http public host", []string{"IDP_BASE_URL=http://idp.example.com", "IDP_DATABASE_URL=sqlite:x.db"}, "IDP_BASE_URL"},
+		{"public url path", []string{"IDP_BASE_URL=https://example.com/idp", "IDP_DATABASE_URL=sqlite:x.db"}, "IDP_BASE_URL"},
+		{"renamed public url", []string{"IDP_PUBLIC_URL=https://idp.example.com", "IDP_DATABASE_URL=sqlite:x.db"}, "IDP_PUBLIC_URL was renamed to IDP_BASE_URL"},
+		{"admin url on the base host", []string{"IDP_BASE_URL=http://localhost:8380", "IDP_ADMIN_URL=http://localhost:8381", "IDP_DATABASE_URL=sqlite:x.db"}, "IDP_ADMIN_URL: must be on another host"},
 		{
 			// Unreachable: the start-up line names the database, without the password.
 			"unreachable database",
-			[]string{"IDP_PUBLIC_URL=https://idp.example.com", "IDP_DATABASE_URL=postgres://idp:s3cret@127.0.0.1:1/idp?sslmode=disable", "IDP_LOG_FORMAT=text",
+			[]string{"IDP_BASE_URL=https://idp.example.com", "IDP_DATABASE_URL=postgres://idp:s3cret@127.0.0.1:1/idp?sslmode=disable", "IDP_LOG_FORMAT=text",
 				"IDP_PASSWORD_PEPPER=" + testPepper, "IDP_KEY_ENCRYPTION_KEY=" + testPepper, "IDP_SMTP_URL=smtp://127.0.0.1:1?tls=none"},
 			"msg=database dialect=postgres name=idp host=127.0.0.1:1",
 		},

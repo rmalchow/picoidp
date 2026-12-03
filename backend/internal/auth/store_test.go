@@ -71,7 +71,7 @@ func each(t *testing.T, fn func(t *testing.T, f *fixture)) {
 		clock := time.Now().UTC()
 		f.clock = &clock
 		f.s = New(gdb, f.dir, NewHasher(pepperA, nil), f.mail,
-			Config{PublicURL: "https://www.idp.acmealias.org", IdleTimeout: 8 * time.Hour, MaxAge: 168 * time.Hour, Keys: testKeys}, log)
+			Config{BaseURL: "https://www.idp.acmealias.org", IdleTimeout: 8 * time.Hour, MaxAge: 168 * time.Hour, Keys: testKeys}, log)
 		f.s.now = func() time.Time { return *f.clock }
 		var err error
 		f.alice, err = f.dir.CreateUser(ctx, directory.System, directory.RootID,

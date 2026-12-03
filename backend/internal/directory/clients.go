@@ -346,7 +346,7 @@ func (s *Service) CreateClient(ctx context.Context, actor Actor, folderID uuid.U
 func (s *Service) UpdateClient(ctx context.Context, actor Actor, id uuid.UUID, p ClientPatch) (Client, error) {
 	var c Client
 	err := s.write(ctx, actor, ErrNotFound, func(tx *gorm.DB) error {
-		if err := take(tx, &c, id); err != nil {
+		if err := takeClient(tx, &c, id); err != nil {
 			return err
 		}
 		if p.Slug != nil && *p.Slug != c.Slug {
@@ -423,7 +423,7 @@ func (s *Service) DeleteClient(ctx context.Context, actor Actor, id uuid.UUID) e
 			return err
 		}
 		var c Client
-		if err := take(tx, &c, id); err != nil {
+		if err := takeClient(tx, &c, id); err != nil {
 			return err
 		}
 		if err := tx.Delete(&Client{}, "id = ?", id).Error; err != nil {
@@ -442,7 +442,7 @@ func (s *Service) RotateClientSecret(ctx context.Context, actor Actor, id uuid.U
 	secret, h := newSecret()
 	err := s.write(ctx, actor, ErrNotFound, func(tx *gorm.DB) error {
 		var c Client
-		if err := take(tx, &c, id); err != nil {
+		if err := takeClient(tx, &c, id); err != nil {
 			return err
 		}
 		if !c.Confidential {
@@ -466,7 +466,7 @@ func (s *Service) RotateClientSecret(ctx context.Context, actor Actor, id uuid.U
 func (s *Service) SetClientGroups(ctx context.Context, actor Actor, clientID uuid.UUID, groupIDs []uuid.UUID) error {
 	return s.write(ctx, actor, ErrNotFound, func(tx *gorm.DB) error {
 		var c Client
-		if err := take(tx, &c, clientID); err != nil {
+		if err := takeClient(tx, &c, clientID); err != nil {
 			return err
 		}
 		ids := slices.Compact(slices.SortedFunc(slices.Values(groupIDs), func(a, b uuid.UUID) int { return strings.Compare(a.String(), b.String()) }))
@@ -511,13 +511,16 @@ func (s *Service) SetClientGroups(ctx context.Context, actor Actor, clientID uui
 // Client returns one client.
 func (s *Service) Client(ctx context.Context, id uuid.UUID) (Client, error) {
 	var c Client
+	if id == AdminClientID {
+		return c, ErrNotFound
+	}
 	return c, take(s.db.WithContext(ctx), &c, id)
 }
 
 // ClientBySlug finds a client by its client_id.
 func (s *Service) ClientBySlug(ctx context.Context, slug string) (Client, error) {
 	var c Client
-	err := s.db.WithContext(ctx).Where("slug = ?", slug).Take(&c).Error
+	err := s.db.WithContext(ctx).Where("slug = ? AND id <> ?", slug, AdminClientID).Take(&c).Error
 	return c, mapErr(err, ErrNotFound)
 }
 
@@ -552,4 +555,12 @@ func (s *Service) unadmitGroup(tx *gorm.DB, actor Actor, g Group) error {
 		}
 	}
 	return nil
+}
+
+// takeClient reads one client by id; the reserved row of the built-in admin client is ErrNotFound.
+func takeClient(tx *gorm.DB, c *Client, id uuid.UUID) error {
+	if id == AdminClientID {
+		return ErrNotFound
+	}
+	return take(tx, c, id)
 }

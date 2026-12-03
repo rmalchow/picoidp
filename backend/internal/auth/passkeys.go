@@ -252,6 +252,58 @@ func (s *Service) RemovePasskey(ctx context.Context, actor directory.Actor, user
 	})
 }
 
+// RemoveSecondFactors deletes the user's TOTP secret, every passkey and the recovery codes in one
+// transaction, on behalf of an administrator (actor), recording each removal as the user's own
+// removal would be recorded.
+func (s *Service) RemoveSecondFactors(ctx context.Context, actor directory.Actor, userID uuid.UUID) error {
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := lockUser(tx, userID); err != nil {
+			return err
+		}
+		res := tx.Where("user_id = ?", userID).Delete(&totpSecret{})
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected > 0 {
+			if err := s.dir.Record(tx, actor, "user.mfa.totp.remove", userID, directory.KindUser, nil, nil); err != nil {
+				return err
+			}
+		}
+		ps, err := passkeysOf(tx, userID)
+		if err != nil {
+			return err
+		}
+		for _, p := range ps {
+			if err := tx.Where("id = ?", p.ID).Delete(&Passkey{}).Error; err != nil {
+				return err
+			}
+			if err := s.dir.Record(tx, actor, "user.mfa.passkey.remove", userID, directory.KindUser, nil,
+				map[string]any{"passkey": p.ID.String(), "name": p.Name}); err != nil {
+				return err
+			}
+		}
+		return tx.Where("user_id = ?", userID).Delete(&recoveryCode{}).Error
+	})
+}
+
+// SecondFactors reports, for each of the users, whether they have a TOTP secret or a passkey.
+func (s *Service) SecondFactors(ctx context.Context, userIDs []uuid.UUID) (map[uuid.UUID]bool, error) {
+	out := map[uuid.UUID]bool{}
+	if len(userIDs) == 0 {
+		return out, nil
+	}
+	for _, m := range []any{&totpSecret{}, &Passkey{}} {
+		var ids []uuid.UUID
+		if err := s.db.WithContext(ctx).Model(m).Where("user_id IN ?", userIDs).Distinct().Pluck("user_id", &ids).Error; err != nil {
+			return nil, err
+		}
+		for _, id := range ids {
+			out[id] = true
+		}
+	}
+	return out, nil
+}
+
 type assertState struct {
 	User uuid.UUID            `json:"user,omitzero"` // the pending sign-in's user; zero for /login
 	Data webauthn.SessionData `json:"data"`

@@ -6,6 +6,7 @@
 package oidc
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"log/slog"
@@ -37,6 +38,7 @@ type Service struct {
 	auth   *auth.Service
 	keys   *kek.Keyring
 	issuer string
+	admin  *directory.Client // the built-in admin client; nil without IDP_ADMIN_URL
 	log    *slog.Logger
 	now    func() time.Time
 
@@ -46,11 +48,24 @@ type Service struct {
 	discovery []byte
 }
 
-// New returns the provider for issuer (IDP_PUBLIC_URL). It installs the directory's EndGrants
-// hook (an inactive user's sign-ins end for good) and auth's SessionRotated hook (signing in again
-// as the same user keeps the browser's sign-ins).
-func New(gdb *gorm.DB, dir *directory.Service, authn *auth.Service, keys *kek.Keyring, issuer string, log *slog.Logger) *Service {
+// AdminClientSlug is the client id of the built-in admin client.
+const AdminClientSlug = "idp-admin"
+
+// New returns the provider for issuer (IDP_BASE_URL). With adminURL (IDP_ADMIN_URL, "" for
+// none) it has the built-in admin client. It installs the directory's EndGrants hook (an inactive
+// user's sign-ins end for good) and auth's SessionRotated hook (signing in again as the same user
+// keeps the browser's sign-ins).
+func New(gdb *gorm.DB, dir *directory.Service, authn *auth.Service, keys *kek.Keyring, issuer, adminURL string, log *slog.Logger) *Service {
 	s := &Service{db: gdb, dir: dir, auth: authn, keys: keys, issuer: issuer, log: log, now: time.Now}
+	if adminURL != "" {
+		// Public, open, code flow only, online sign-ins with the default lifetimes, no
+		// post-logout redirect (admin-api design.md Decision 6).
+		s.admin = &directory.Client{
+			ID: directory.AdminClientID, FolderID: directory.RootID, Slug: AdminClientSlug, Name: "Administration",
+			RedirectURIs: []string{AdminCallback(adminURL)}, PostLogoutURIs: []string{},
+			GrantTypes: directory.GrantAuthorizationCode, GroupsClaim: "client", GroupsFormat: "name",
+		}
+	}
 	s.discovery = discoveryDocument(issuer)
 	dir.EndGrants = func(tx *gorm.DB, userID uuid.UUID) error {
 		return tx.Where("user_id = ?", userID).Delete(&grant{}).Error
@@ -62,6 +77,18 @@ func New(gdb *gorm.DB, dir *directory.Service, authn *auth.Service, keys *kek.Ke
 		}
 	}
 	return s
+}
+
+// AdminCallback is the built-in admin client's redirect URI on the admin host.
+func AdminCallback(adminURL string) string { return adminURL + "/login/callback" }
+
+// Client finds a client by client id for the authorization endpoint: the built-in admin client
+// first, then the directory's. The other endpoints ask the directory only.
+func (s *Service) Client(ctx context.Context, clientID string) (directory.Client, error) {
+	if s.admin != nil && clientID == AdminClientSlug {
+		return *s.admin, nil
+	}
+	return s.dir.ClientBySlug(ctx, clientID)
 }
 
 // Issuer is the issuer URL.

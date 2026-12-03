@@ -20,7 +20,8 @@ import (
 
 // Config is the validated configuration.
 type Config struct {
-	PublicURL     string    // IDP_PUBLIC_URL: the issuer, scheme and host only; every absolute URL is built from it
+	BaseURL       string    // IDP_BASE_URL: the issuer, scheme and host only; every absolute URL is built from it
+	AdminURL      string    // IDP_ADMIN_URL: the separate admin host, scheme and host only; "" when unset
 	Database      db.Target // IDP_DATABASE_URL
 	ListenAddr    string    // IDP_LISTEN_ADDR
 	LogFormat     string    // IDP_LOG_FORMAT: "json" or "text"
@@ -42,19 +43,30 @@ type Config struct {
 	MailFrom               *netmail.Address
 }
 
-// PublicHost is the host name of PublicURL without port, an IPv6 address in brackets: the
+// BaseHost is the host name of BaseURL without port, an IPv6 address in brackets: the
 // domain of the default sender and of Message-IDs.
-func (c *Config) PublicHost() string {
-	u, _ := url.Parse(c.PublicURL)
+func (c *Config) BaseHost() string {
+	u, _ := url.Parse(c.BaseURL)
 	if h := u.Hostname(); strings.Contains(h, ":") {
 		return "[" + h + "]"
 	}
 	return u.Hostname()
 }
 
+// AdminHost is the host name of AdminURL without port, lower-cased, as the server compares it
+// with a request's Host; "" in the one-host layout.
+func (c *Config) AdminHost() string {
+	if c.AdminURL == "" {
+		return ""
+	}
+	u, _ := url.Parse(c.AdminURL)
+	return strings.ToLower(u.Hostname())
+}
+
 // known lists every setting with its default ("" = none: required or optional, checked below).
 var known = map[string]string{
-	"IDP_PUBLIC_URL":     "",
+	"IDP_BASE_URL":       "",
+	"IDP_ADMIN_URL":      "",
 	"IDP_DATABASE_URL":   "",
 	"IDP_LISTEN_ADDR":    ":8080",
 	"IDP_LOG_FORMAT":     "json",
@@ -114,13 +126,29 @@ func Load(environ []string) (*Config, []string, error) {
 	bad := func(k, format string, args ...any) { errs = append(errs, k+": "+fmt.Sprintf(format, args...)) }
 	c := &Config{ListenAddr: get("IDP_LISTEN_ADDR")}
 
-	if v := get("IDP_PUBLIC_URL"); v == "" {
-		bad("IDP_PUBLIC_URL", "required")
-	} else {
-		for _, p := range publicURLProblems(v) {
-			bad("IDP_PUBLIC_URL", "%s", p)
+	if v := get("IDP_BASE_URL"); v == "" {
+		if slices.Contains(unknown, "IDP_PUBLIC_URL") {
+			bad("IDP_BASE_URL", "required (IDP_PUBLIC_URL was renamed to IDP_BASE_URL)")
+		} else {
+			bad("IDP_BASE_URL", "required")
 		}
-		c.PublicURL = v
+	} else {
+		for _, p := range urlProblems(v) {
+			bad("IDP_BASE_URL", "%s", p)
+		}
+		c.BaseURL = v
+	}
+	if v := get("IDP_ADMIN_URL"); v != "" {
+		problems := urlProblems(v)
+		for _, p := range problems {
+			bad("IDP_ADMIN_URL", "%s", p)
+		}
+		c.AdminURL = v
+		// Cookies are not isolated by port: the same host name would see the base host's cookie.
+		if base, err := url.Parse(c.BaseURL); len(problems) == 0 && c.BaseURL != "" && err == nil &&
+			strings.EqualFold(base.Hostname(), c.AdminHost()) {
+			bad("IDP_ADMIN_URL", "must be on another host than IDP_BASE_URL")
+		}
 	}
 
 	if v := get("IDP_DATABASE_URL"); v == "" {
@@ -229,8 +257,8 @@ func Load(environ []string) (*Config, []string, error) {
 	}
 
 	from := get("IDP_MAIL_FROM")
-	if from == "" && c.PublicURL != "" {
-		from = "noreply@" + c.PublicHost()
+	if from == "" && c.BaseURL != "" {
+		from = "noreply@" + c.BaseHost()
 	}
 	if from != "" {
 		if a, err := netmail.ParseAddress(from); err != nil {
@@ -265,9 +293,9 @@ func decodeBase64(v string) []byte {
 	return nil
 }
 
-// publicURLProblems checks the issuer: absolute, scheme and host (optional port) only, https
+// urlProblems checks the base or admin URL: absolute, scheme and host (optional port) only, https
 // unless the host is localhost or a loopback address.
-func publicURLProblems(v string) []string {
+func urlProblems(v string) []string {
 	u, err := url.Parse(v)
 	if err != nil || u.Opaque != "" || u.Host == "" {
 		return []string{fmt.Sprintf("must be an absolute URL such as https://idp.example.com (got %q)", v)}

@@ -28,6 +28,7 @@ const (
 	issuer   = "https://www.idp.acmealias.org"
 	password = "correct horse battery staple"
 	callback = "https://wiki.example.org/callback"
+	adminURL = "https://admin.idp.acmealias.org"
 )
 
 type nomail struct{}
@@ -53,10 +54,10 @@ func setup(t *testing.T, gdb *gorm.DB) *fx {
 	dir := directory.New(gdb, log)
 	hasher := auth.NewHasher(bytes.Repeat([]byte("p"), 32), nil)
 	keys := kek.New(bytes.Repeat([]byte("k"), 32))
-	a := auth.New(gdb, dir, hasher, nomail{}, auth.Config{PublicURL: issuer, IdleTimeout: 8 * time.Hour, MaxAge: 168 * time.Hour, Keys: keys}, log)
+	a := auth.New(gdb, dir, hasher, nomail{}, auth.Config{BaseURL: issuer, IdleTimeout: 8 * time.Hour, MaxAge: 168 * time.Hour, Keys: keys}, log)
 	clock := time.Now()
 	f := &fx{t: t, dir: dir, a: a, gdb: gdb, clock: &clock}
-	f.s = New(gdb, dir, a, keys, issuer, log)
+	f.s = New(gdb, dir, a, keys, issuer, adminURL, log)
 	f.s.now = func() time.Time { return *f.clock }
 	var err error
 	if f.alice, err = dir.CreateUser(ctx, directory.System, directory.RootID, directory.UserInput{

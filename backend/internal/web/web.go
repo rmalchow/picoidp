@@ -1,7 +1,9 @@
-// Package web is the user side of the idp on the base host: the server-rendered pages (sign-in,
+// Package web is every browser-facing endpoint of the idp: the server-rendered pages (sign-in,
 // second factor, sign-out, password reset; html/template escapes every value; the one script,
-// for passkeys, only on the sign-in and second-factor pages), the profile app
-// under /profile/, its self-service JSON API under /api/me/ and the public avatar URL.
+// for passkeys, only on the sign-in and second-factor pages), the profile app under /profile/,
+// its self-service JSON API under /api/me/, the public avatar URL, and the admin app under
+// /admin/ with the admin API under the rest of /api/, on the base host or on a separate admin
+// host with its own sign-in (admin-api design.md).
 package web
 
 import (
@@ -22,6 +24,7 @@ import (
 	"gitlab.rand0m.me/share/idp/backend/internal/access"
 	"gitlab.rand0m.me/share/idp/backend/internal/auth"
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
+	"gitlab.rand0m.me/share/idp/backend/internal/kek"
 	"gitlab.rand0m.me/share/idp/backend/internal/oidc"
 	"gitlab.rand0m.me/share/idp/backend/internal/spa"
 )
@@ -69,8 +72,11 @@ type Deps struct {
 	OIDC           *oidc.Service  // nil: no /oauth2/authorize, /oauth2/logout or /api/me/applications
 	TrustedProxies []netip.Prefix // IDP_TRUSTED_PROXIES
 	Log            *slog.Logger
-	// Profile is the profile app's build; nil means the one embedded in the binary, if any.
-	Profile fs.FS
+	BaseURL        string       // IDP_BASE_URL, the issuer
+	AdminURL       string       // IDP_ADMIN_URL; "" for one host. Needs OIDC and Keys.
+	Keys           *kek.Keyring // seals the admin host's sign-in flow
+	// Profile and Admin are the apps' builds; nil means the one embedded in the binary, if any.
+	Profile, Admin fs.FS
 }
 
 type handler struct {
@@ -80,6 +86,9 @@ type handler struct {
 	oidc   *oidc.Service
 	ip     *clientIP
 	log    *slog.Logger
+	keys   *kek.Keyring
+
+	baseURL, adminURL string
 }
 
 // state is what the middleware found out about a request.
@@ -88,14 +97,24 @@ type state struct {
 	cur    *auth.Current // the valid session, nil when signed out
 }
 
-// Mount returns the function that adds the pages to the server's mux.
-func Mount(d Deps) func(*http.ServeMux) {
-	h := &handler{auth: d.Auth, dir: d.Dir, access: d.Access, oidc: d.OIDC, ip: &clientIP{trusted: d.TrustedProxies, log: d.Log}, log: d.Log}
-	profile := d.Profile
+// Mounts are the routes of each host: Base for the base host, Admin for the admin host (nil in
+// the one-host layout, where Base serves the admin app and API too).
+type Mounts struct {
+	Base, Admin func(*http.ServeMux)
+}
+
+// Mount returns the routes of the pages, the apps and their APIs.
+func Mount(d Deps) Mounts {
+	h := &handler{auth: d.Auth, dir: d.Dir, access: d.Access, oidc: d.OIDC, ip: &clientIP{trusted: d.TrustedProxies, log: d.Log}, log: d.Log,
+		keys: d.Keys, baseURL: d.BaseURL, adminURL: d.AdminURL}
+	profile, admin := d.Profile, d.Admin
 	if profile == nil {
 		profile, _ = spa.App("profile")
 	}
-	return func(mux *http.ServeMux) {
+	if admin == nil {
+		admin, _ = spa.App("admin")
+	}
+	m := Mounts{Base: func(mux *http.ServeMux) {
 		cop := http.NewCrossOriginProtection()
 		routes := map[string]func(http.ResponseWriter, *http.Request, *state){
 			"GET /{$}":              h.root,
@@ -121,27 +140,54 @@ func Mount(d Deps) func(*http.ServeMux) {
 			mux.Handle(pattern, cop.Handler(h.page(fn)))
 		}
 		h.mountAPI(mux)
-		mux.HandleFunc("GET /avatars/{id}", h.avatar)
 		mux.Handle("GET /profile/{path...}", spa.Handler("profile", profile, h.gate))
-		mux.HandleFunc("GET /static/idp.css", func(w http.ResponseWriter, _ *http.Request) {
-			w.Header().Set("Content-Type", "text/css; charset=utf-8")
-			w.Header().Set("Cache-Control", "no-cache")
-			w.Header().Set("X-Content-Type-Options", "nosniff")
-			_, _ = w.Write(stylesheet)
-		})
-		mux.HandleFunc("GET /static/passkey.js", func(w http.ResponseWriter, _ *http.Request) {
-			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-			w.Header().Set("Cache-Control", "no-cache")
-			w.Header().Set("X-Content-Type-Options", "nosniff")
-			_, _ = w.Write(passkeyScript)
-		})
-		mux.HandleFunc("GET /static/roboto-condensed.woff2", func(w http.ResponseWriter, _ *http.Request) {
-			w.Header().Set("Content-Type", "font/woff2")
-			w.Header().Set("Cache-Control", "public, max-age=604800")
-			w.Header().Set("X-Content-Type-Options", "nosniff")
-			_, _ = w.Write(font)
-		})
+		if h.adminURL == "" {
+			h.mountAdminAPI(mux)
+			h.mountAdminApp(mux, admin, h.gate)
+		} else {
+			// The admin app lives on the admin host (design.md Decision 18).
+			mux.HandleFunc("GET /admin", h.toAdminHost)
+			mux.HandleFunc("GET /admin/{path...}", h.toAdminHost)
+		}
+		h.mountShared(mux)
+	}}
+	if h.adminURL != "" {
+		m.Admin = func(mux *http.ServeMux) {
+			h.mountAdminHost(mux)
+			h.mountAdminApp(mux, admin, h.adminGate)
+			h.mountShared(mux)
+		}
 	}
+	return m
+}
+
+// mountAdminApp serves the admin app at /admin/ behind gate.
+func (h *handler) mountAdminApp(mux *http.ServeMux, app fs.FS, gate func(http.ResponseWriter, *http.Request) bool) {
+	mux.Handle("GET /admin/{path...}", spa.Handler("admin", app, gate))
+	mux.HandleFunc("GET /admin", func(w http.ResponseWriter, _ *http.Request) { redirect(w, "/admin/") })
+}
+
+// mountShared adds what both hosts serve: avatars and the pages' static files.
+func (h *handler) mountShared(mux *http.ServeMux) {
+	mux.HandleFunc("GET /avatars/{id}", h.avatar)
+	mux.HandleFunc("GET /static/idp.css", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/css; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-cache")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		_, _ = w.Write(stylesheet)
+	})
+	mux.HandleFunc("GET /static/passkey.js", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-cache")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		_, _ = w.Write(passkeyScript)
+	})
+	mux.HandleFunc("GET /static/roboto-condensed.woff2", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "font/woff2")
+		w.Header().Set("Cache-Control", "public, max-age=604800")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		_, _ = w.Write(font)
+	})
 }
 
 // page sets the page headers and looks the session up before calling fn.

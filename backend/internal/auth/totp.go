@@ -78,7 +78,7 @@ type totpState struct {
 }
 
 func (s *Service) host() string {
-	u, _ := url.Parse(s.cfg.PublicURL)
+	u, _ := url.Parse(s.cfg.BaseURL)
 	return u.Hostname()
 }
 

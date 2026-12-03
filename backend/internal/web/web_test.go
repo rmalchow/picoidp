@@ -97,9 +97,9 @@ func TestPages(t *testing.T) {
 		}
 		rec := &recorder{}
 		a := auth.New(gdb, dir, auth.NewHasher(bytes.Repeat([]byte("p"), 32), nil), rec,
-			auth.Config{PublicURL: "https://www.idp.acmealias.org", IdleTimeout: 8 * time.Hour, MaxAge: 168 * time.Hour, Keys: testKeys}, log)
+			auth.Config{BaseURL: "https://www.idp.acmealias.org", IdleTimeout: 8 * time.Hour, MaxAge: 168 * time.Hour, Keys: testKeys}, log)
 		s := &site{mux: http.NewServeMux(), mail: rec}
-		Mount(Deps{Auth: a, Dir: dir, Access: access.New(gdb, dir), Log: log, Profile: testApp})(s.mux)
+		Mount(Deps{Auth: a, Dir: dir, Access: access.New(gdb, dir), Log: log, Profile: testApp}).Base(s.mux)
 
 		// Set alice's password through the forgot/reset pages.
 		resp := s.do(t, "POST", "/password/forgot", "", url.Values{"login": {"alice"}})

@@ -32,7 +32,7 @@ type Mailer interface {
 
 // Config holds the settings auth uses.
 type Config struct {
-	PublicURL   string        // IDP_PUBLIC_URL: links in emails are built from it
+	BaseURL     string        // IDP_BASE_URL: links in emails are built from it
 	IdleTimeout time.Duration // IDP_SESSION_IDLE_TIMEOUT
 	MaxAge      time.Duration // IDP_SESSION_MAX_AGE
 	Keys        *kek.Keyring  // IDP_KEY_ENCRYPTION_KEY
@@ -70,9 +70,9 @@ type Service struct {
 // New returns the service and sets dir's EndSessions hook, so that disabling a user ends
 // their sessions, and its EmailChanged hook, so that an email change voids a pending reset.
 func New(gdb *gorm.DB, dir *directory.Service, hasher *Hasher, mailer Mailer, cfg Config, log *slog.Logger) *Service {
-	wa, err := newWebAuthn(cfg.PublicURL)
+	wa, err := newWebAuthn(cfg.BaseURL)
 	if err != nil {
-		panic(fmt.Sprintf("webauthn for %s: %v", cfg.PublicURL, err)) // config validated the URL
+		panic(fmt.Sprintf("webauthn for %s: %v", cfg.BaseURL, err)) // config validated the URL
 	}
 	s := &Service{db: gdb, dir: dir, hasher: hasher, throttle: NewThrottle(), mailer: mailer, cfg: cfg, log: log, now: time.Now, wa: wa}
 	dir.EndSessions = func(tx *gorm.DB, userID uuid.UUID) error {
@@ -89,8 +89,8 @@ func utc(t time.Time) time.Time { return t.UTC().Truncate(time.Microsecond) }
 // ts is the current time in the storage convention.
 func (s *Service) ts() time.Time { return utc(s.now()) }
 
-// url is an absolute URL on the idp, built from IDP_PUBLIC_URL.
-func (s *Service) url(pathAndQuery string) string { return s.cfg.PublicURL + pathAndQuery }
+// url is an absolute URL on the idp, built from IDP_BASE_URL.
+func (s *Service) url(pathAndQuery string) string { return s.cfg.BaseURL + pathAndQuery }
 
 // newToken returns 256 random bits in base64url and the hex SHA-256 under which it is stored.
 func newToken() (token, hash string) {
@@ -299,6 +299,18 @@ func (s *Service) SessionValid(ctx context.Context, id uuid.UUID) (bool, error) 
 		return false, nil
 	}
 	return err == nil && u.Active(now), err
+}
+
+// UseSession is SessionValid for a use of the session by its user elsewhere (the admin host): it
+// checks the same rules and refreshes last_seen_at at most once a minute, as Session does.
+func (s *Service) UseSession(ctx context.Context, id uuid.UUID) (bool, error) {
+	ok, err := s.SessionValid(ctx, id)
+	if err != nil || !ok {
+		return false, err
+	}
+	now := s.ts()
+	return true, s.db.WithContext(ctx).Model(&Session{}).
+		Where("id = ? AND last_seen_at <= ?", id, now.Add(-time.Minute)).Update("last_seen_at", now).Error
 }
 
 // Logout ends a session.

@@ -94,7 +94,7 @@ func validChallenge(v string) bool {
 // sess (nil when signed out), issuing a code when everything holds.
 func (s *Service) Authorize(ctx context.Context, q url.Values, sess *auth.Session) (Result, error) {
 	// 1. Client and redirect URI: until both are known good, never redirect.
-	c, err := s.dir.ClientBySlug(ctx, q.Get("client_id"))
+	c, err := s.Client(ctx, q.Get("client_id"))
 	if errors.Is(err, directory.ErrNotFound) {
 		return Result{Outcome: Invalid}, nil
 	} else if err != nil {

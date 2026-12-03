@@ -162,7 +162,7 @@ func (s *Service) Move(ctx context.Context, actor Actor, id, folderID uuid.UUID)
 			return s.moveLeaf(tx, actor, &Group{}, KindGroup, id, g.Name, g.FolderID, to)
 		case KindClient:
 			var c Client
-			if err := take(tx, &c, id); err != nil {
+			if err := takeClient(tx, &c, id); err != nil {
 				return err
 			}
 			return s.moveLeaf(tx, actor, &Client{}, KindClient, id, c.Slug, c.FolderID, to)

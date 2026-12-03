@@ -53,9 +53,9 @@ func newMFAFixture(t *testing.T, gdb *gorm.DB) *mfaFixture {
 	dir := directory.New(gdb, log)
 	hasher := auth.NewHasher(bytes.Repeat([]byte("p"), 32), nil)
 	a := auth.New(gdb, dir, hasher, &recorder{},
-		auth.Config{PublicURL: "https://www.idp.acmealias.org", IdleTimeout: 8 * time.Hour, MaxAge: 168 * time.Hour, Keys: testKeys}, log)
+		auth.Config{BaseURL: "https://www.idp.acmealias.org", IdleTimeout: 8 * time.Hour, MaxAge: 168 * time.Hour, Keys: testKeys}, log)
 	f := &mfaFixture{site: &site{mux: http.NewServeMux()}, a: a, gdb: gdb, users: map[string]directory.User{}}
-	Mount(Deps{Auth: a, Dir: dir, Access: access.New(gdb, dir), Log: log, Profile: testApp})(f.mux)
+	Mount(Deps{Auth: a, Dir: dir, Access: access.New(gdb, dir), Log: log, Profile: testApp}).Base(f.mux)
 	hash, _ := hasher.Hash(ctx, testPassword)
 	for _, name := range []string{"alice", "bob"} {
 		u, err := dir.CreateUser(ctx, directory.System, directory.RootID, directory.UserInput{Username: name, Email: name + "@example.org", Enabled: true})

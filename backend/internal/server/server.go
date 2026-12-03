@@ -11,15 +11,38 @@ import (
 	"net"
 	"net/http"
 	"regexp"
+	"strings"
 	"time"
 )
 
-// New returns the server for the given database. Each mount adds its routes to the mux.
-func New(sqlDB *sql.DB, log *slog.Logger, mount ...func(*http.ServeMux)) *http.Server {
-	mux := http.NewServeMux()
-	for _, m := range mount {
-		m(mux)
+// New returns the server for the given database. Each mount of base adds its routes to the base
+// host's mux. With adminHost (the admin URL's host name, lower-cased; "" for one host), the
+// mounts of admin build a second mux, which answers every request whose Host names the admin
+// host; every other Host gets the base mux. Health is served on both.
+func New(sqlDB *sql.DB, log *slog.Logger, adminHost string, base, admin []func(*http.ServeMux)) *http.Server {
+	build := func(mounts []func(*http.ServeMux)) *http.ServeMux {
+		mux := http.NewServeMux()
+		for _, m := range mounts {
+			m(mux)
+		}
+		health(mux, sqlDB)
+		return mux
 	}
+	var handler http.Handler = build(base)
+	if adminHost != "" {
+		handler = byHost(adminHost, build(admin), handler)
+	}
+	return &http.Server{
+		Handler:           requestID(accessLog(handler, log)),
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       120 * time.Second,
+		// No WriteTimeout: it would cut slow but legitimate responses; handlers that do work
+		// use their request context.
+		ErrorLog: slog.NewLogLogger(log.Handler(), slog.LevelWarn),
+	}
+}
+
+func health(mux *http.ServeMux, sqlDB *sql.DB) {
 	mux.HandleFunc("GET /livez", func(w http.ResponseWriter, _ *http.Request) {
 		text(w, http.StatusOK, "ok")
 	})
@@ -32,14 +55,26 @@ func New(sqlDB *sql.DB, log *slog.Logger, mount ...func(*http.ServeMux)) *http.S
 		}
 		text(w, http.StatusOK, "ok")
 	})
-	return &http.Server{
-		Handler:           requestID(accessLog(mux, log)),
-		ReadHeaderTimeout: 10 * time.Second,
-		IdleTimeout:       120 * time.Second,
-		// No WriteTimeout: it would cut slow but legitimate responses; handlers that do work
-		// use their request context.
-		ErrorLog: slog.NewLogLogger(log.Handler(), slog.LevelWarn),
+}
+
+// byHost sends a request whose Host (port stripped, lower-cased) is adminHost to admin, any
+// other to base. Host only picks the routes; no URL is ever built from it.
+func byHost(adminHost string, admin, base http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if HostName(r.Host) == adminHost {
+			admin.ServeHTTP(w, r)
+			return
+		}
+		base.ServeHTTP(w, r)
+	})
+}
+
+// HostName is a Host header without its port, lower-cased; an IPv6 address loses its brackets.
+func HostName(host string) string {
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
 	}
+	return strings.ToLower(strings.Trim(host, "[]"))
 }
 
 // Run serves on ln until ctx is done, then shuts down: requests in flight get grace to finish.

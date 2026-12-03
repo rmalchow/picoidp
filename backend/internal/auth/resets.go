@@ -36,14 +36,30 @@ func (s *Service) RequestReset(login string, client Client) error {
 	return nil
 }
 
-// SendReset emails the user a reset link on behalf of an administrator, who never sees it.
-// It returns once the job is queued.
-func (s *Service) SendReset(ctx context.Context, userID uuid.UUID) error {
+// SendReset emails the user a reset link on behalf of an administrator (actor), who never sees
+// it; a user without a password gets the set-password text. The request is recorded in the audit
+// trail before the email is queued, also when the one-email-per-minute rule then swallows it. It
+// returns once the job is queued.
+func (s *Service) SendReset(ctx context.Context, actor directory.Actor, userID uuid.UUID) error {
 	u, err := s.dir.User(ctx, userID)
 	if err != nil {
 		return err
 	}
-	s.mailer.Go(func(ctx context.Context) { s.send(ctx, u, mail.Reset) })
+	template := mail.Reset
+	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		h, err := storedHash(tx, userID)
+		if err != nil {
+			return err
+		}
+		if h == "" {
+			template = mail.SetPassword
+		}
+		return s.dir.Record(tx, actor, "user.password.reset.request", userID, directory.KindUser, nil, map[string]any{"username": u.Username})
+	})
+	if err != nil {
+		return err
+	}
+	s.mailer.Go(func(ctx context.Context) { s.send(ctx, u, template) })
 	return nil
 }
 
@@ -90,7 +106,7 @@ func (s *Service) send(ctx context.Context, u directory.User, template string) {
 		return
 	}
 	err = s.mailer.Send(ctx, mail.Message{To: u.Email, Template: template, Data: map[string]string{
-		"Name": u.DisplayName, "Issuer": s.cfg.PublicURL, "Link": s.url("/password/reset?token=" + token),
+		"Name": u.DisplayName, "Issuer": s.cfg.BaseURL, "Link": s.url("/password/reset?token=" + token),
 	}})
 	if err != nil {
 		s.log.Error("mail not sent", "template", template, "user_id", u.ID, "error", err)

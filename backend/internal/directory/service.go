@@ -166,6 +166,9 @@ func (s *Service) Kind(ctx context.Context, id uuid.UUID) (string, error) {
 }
 
 func kind(tx *gorm.DB, id uuid.UUID) (string, error) {
+	if id == AdminClientID {
+		return "", ErrNotFound
+	}
 	for _, k := range []struct {
 		model any
 		kind  string
@@ -193,6 +196,9 @@ func LeafPath(folderPath string, id uuid.UUID) string { return folderPath + id.S
 
 // Locate finds id among folders, users, groups and clients inside tx. ErrNotFound if it is none of them.
 func Locate(tx *gorm.DB, id uuid.UUID) (Object, error) {
+	if id == AdminClientID {
+		return Object{}, ErrNotFound
+	}
 	var f Folder
 	err := tx.Where("id = ?", id).Take(&f).Error
 	if err == nil {

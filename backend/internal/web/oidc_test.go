@@ -47,13 +47,13 @@ func newOIDCFixture(t *testing.T, gdb *gorm.DB) *oidcFixture {
 	f.dir = directory.New(gdb, log)
 	hasher := auth.NewHasher(bytes.Repeat([]byte("p"), 32), nil)
 	f.a = auth.New(gdb, f.dir, hasher, &recorder{},
-		auth.Config{PublicURL: testIssuer, IdleTimeout: 8 * time.Hour, MaxAge: 168 * time.Hour, Keys: testKeys}, log)
-	provider := oidc.New(gdb, f.dir, f.a, testKeys, testIssuer, log)
+		auth.Config{BaseURL: testIssuer, IdleTimeout: 8 * time.Hour, MaxAge: 168 * time.Hour, Keys: testKeys}, log)
+	provider := oidc.New(gdb, f.dir, f.a, testKeys, testIssuer, "", log)
 	if err := provider.Maintain(ctx); err != nil {
 		t.Fatal(err)
 	}
 	provider.Mount(f.mux)
-	Mount(Deps{Auth: f.a, Dir: f.dir, Access: access.New(gdb, f.dir), OIDC: provider, Log: log, Profile: testApp})(f.mux)
+	Mount(Deps{Auth: f.a, Dir: f.dir, Access: access.New(gdb, f.dir), OIDC: provider, Log: log, Profile: testApp}).Base(f.mux)
 	hash, _ := hasher.Hash(ctx, testPassword)
 	for _, name := range []string{"alice", "bob"} {
 		u, err := f.dir.CreateUser(ctx, directory.System, directory.RootID, directory.UserInput{Username: name, Email: name + "@example.org", Enabled: true})

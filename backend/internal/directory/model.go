@@ -15,6 +15,11 @@ import (
 // RootID is the root folder's fixed id, created by the migration.
 var RootID = uuid.MustParse("00000000-0000-0000-0000-000000000001")
 
+// AdminClientID is the id of the reserved clients row (migration 00008) under which the built-in
+// admin client's sign-ins are stored. It is not a directory object: Locate, Kind, Client,
+// ClientBySlug, listings and search never return it.
+var AdminClientID = uuid.MustParse("00000000-0000-0000-0000-000000000002")
+
 // MaxDepth is the deepest a folder may sit, the root counting as 1.
 const MaxDepth = 16
 

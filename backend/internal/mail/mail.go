@@ -109,7 +109,7 @@ type Message struct {
 type Mailer struct {
 	srv    Server
 	from   *mail.Address
-	domain string // Message-ID domain: the host name of IDP_PUBLIC_URL
+	domain string // Message-ID domain: the host name of IDP_BASE_URL
 	wg     sync.WaitGroup
 }
 

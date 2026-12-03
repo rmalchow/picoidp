@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"net/http"
 	"os"
 	"os/signal"
 	"sync"
@@ -52,7 +53,7 @@ func run(ctx context.Context, environ []string, out io.Writer) int {
 		h = slog.NewTextHandler(out, opts)
 	}
 	log := slog.New(h)
-	log.Info("starting", "version", version, "public_url", cfg.PublicURL)
+	log.Info("starting", "version", version, "base_url", cfg.BaseURL, "admin_url", cfg.AdminURL)
 	for _, name := range unknown {
 		// The name only: the value might be a secret pasted into the wrong variable.
 		log.Warn("unknown setting, ignored", "name", name)
@@ -82,16 +83,16 @@ func run(ctx context.Context, environ []string, out io.Writer) int {
 	dir := directory.New(gdb, log)
 	// The access service installs the directory's ACL hooks; it must exist before the bootstrap.
 	acl := access.New(gdb, dir)
-	mailer := mail.New(cfg.SMTP, cfg.MailFrom, cfg.PublicHost())
+	mailer := mail.New(cfg.SMTP, cfg.MailFrom, cfg.BaseHost())
 	// Mail jobs in flight finish before the pool closes (defers run last-in, first-out).
 	defer mailer.Wait()
 	log.Info("mail", "server", cfg.SMTP.String())
 	keys := kek.New(cfg.KeyEncryptionKey)
 	authn := auth.New(gdb, dir, auth.NewHasher(cfg.PasswordPepper, cfg.PasswordPepperPrevious), mailer, auth.Config{
-		PublicURL: cfg.PublicURL, IdleTimeout: cfg.SessionIdleTimeout, MaxAge: cfg.SessionMaxAge,
+		BaseURL: cfg.BaseURL, IdleTimeout: cfg.SessionIdleTimeout, MaxAge: cfg.SessionMaxAge,
 		Keys: keys,
 	}, log)
-	provider := oidc.New(gdb, dir, authn, keys, cfg.PublicURL, log)
+	provider := oidc.New(gdb, dir, authn, keys, cfg.BaseURL, cfg.AdminURL, log)
 	// An idp that cannot sign is useless: a signing key that cannot be made or decrypted refuses
 	// the start, as a failed migration does.
 	if err := provider.Maintain(ctx); err != nil {
@@ -123,9 +124,13 @@ func run(ctx context.Context, environ []string, out io.Writer) int {
 		return 1
 	}
 	log.Info("listening", "addr", ln.Addr().String())
-	if err := server.Run(ctx, server.New(sqlDB, log, provider.Mount, web.Mount(web.Deps{
+	pages := web.Mount(web.Deps{
 		Auth: authn, Dir: dir, Access: acl, OIDC: provider, TrustedProxies: cfg.TrustedProxies, Log: log,
-	})), ln, cfg.ShutdownGrace); err != nil {
+		BaseURL: cfg.BaseURL, AdminURL: cfg.AdminURL, Keys: keys,
+	})
+	srv := server.New(sqlDB, log, cfg.AdminHost(),
+		[]func(*http.ServeMux){provider.Mount, pages.Base}, []func(*http.ServeMux){pages.Admin})
+	if err := server.Run(ctx, srv, ln, cfg.ShutdownGrace); err != nil {
 		log.Error("stopped", "error", err)
 		return 1
 	}

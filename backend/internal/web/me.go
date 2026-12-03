@@ -172,6 +172,7 @@ type profile struct {
 	FamilyName  string    `json:"family_name"`
 	AvatarURL   *string   `json:"avatar_url"`
 	Editable    []string  `json:"editable"`
+	AdminURL    string    `json:"admin_url,omitempty"` // only for a user holding some ACL entry
 }
 
 func (h *handler) profileOf(ctx context.Context, u directory.User) (profile, error) {
@@ -195,7 +196,22 @@ func (h *handler) profileOf(ctx context.Context, u directory.User) (profile, err
 	if write {
 		p.Editable = append(p.Editable, "username", "email")
 	}
+	roots, err := h.access.Roots(ctx, u.ID)
+	if err != nil {
+		return p, err
+	}
+	if len(roots) > 0 {
+		p.AdminURL = h.adminAppURL()
+	}
 	return p, nil
+}
+
+// adminAppURL is the admin app's absolute URL in either layout.
+func (h *handler) adminAppURL() string {
+	if h.adminURL != "" {
+		return h.adminURL + "/admin/"
+	}
+	return h.baseURL + "/admin/"
 }
 
 func (h *handler) answerProfile(w http.ResponseWriter, r *http.Request, u directory.User) {

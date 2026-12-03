@@ -33,7 +33,7 @@ func testServer(t *testing.T) (*http.Server, *bytes.Buffer, func() error) {
 	}
 	t.Cleanup(func() { _ = sqlDB.Close() })
 	var buf bytes.Buffer
-	return New(sqlDB, slog.New(slog.NewTextHandler(&buf, nil))), &buf, sqlDB.Close
+	return New(sqlDB, slog.New(slog.NewTextHandler(&buf, nil)), "", nil, nil), &buf, sqlDB.Close
 }
 
 func serve(srv *http.Server, r *http.Request) *httptest.ResponseRecorder {
@@ -201,5 +201,29 @@ func TestShutdownGraceExceeded(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Error("the connection of the cut-off request was not closed")
+	}
+}
+
+func TestHostDispatch(t *testing.T) {
+	mount := func(name string) []func(*http.ServeMux) {
+		return []func(*http.ServeMux){func(mux *http.ServeMux) {
+			mux.HandleFunc("GET /who", func(w http.ResponseWriter, _ *http.Request) { text(w, 200, name) })
+		}}
+	}
+	srv := New(nil, slog.New(slog.DiscardHandler), "admin.idp.acmealias.org", mount("base"), mount("admin"))
+	for host, want := range map[string]string{
+		"admin.idp.acmealias.org": "admin\n", "ADMIN.idp.acmealias.org:443": "admin\n",
+		"www.idp.acmealias.org": "base\n", "127.0.0.1:8380": "base\n",
+	} {
+		r := httptest.NewRequest("GET", "/who", nil)
+		r.Host = host
+		if w := serve(srv, r); w.Body.String() != want {
+			t.Errorf("%s: %q", host, w.Body)
+		}
+	}
+	r := httptest.NewRequest("GET", "/livez", nil)
+	r.Host = "admin.idp.acmealias.org"
+	if w := serve(srv, r); w.Code != 200 {
+		t.Errorf("livez on the admin host: %d", w.Code)
 	}
 }

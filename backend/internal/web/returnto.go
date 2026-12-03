@@ -14,14 +14,17 @@ const maxReturn = 2048
 
 // safeReturn accepts v as a return target only when it is a path on the idp's own origin
 // (design.md Decision 6); anything else becomes /profile/.
-func safeReturn(v string) string {
+func safeReturn(v string) string { return safeReturnOr(v, defaultReturn) }
+
+// safeReturnOr is safeReturn with another default.
+func safeReturnOr(v, def string) string {
 	if len(v) > maxReturn || !strings.HasPrefix(v, "/") || strings.HasPrefix(v, "//") || unsafePath(v) {
-		return defaultReturn
+		return def
 	}
 	u, err := url.Parse(v)
 	// u.Path is percent-decoded: %5C counts as a backslash.
 	if err != nil || u.Scheme != "" || u.Host != "" || u.User != nil || unsafePath(u.Path) {
-		return defaultReturn
+		return def
 	}
 	return v
 }
