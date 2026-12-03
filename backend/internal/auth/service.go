@@ -61,6 +61,10 @@ type Service struct {
 	log      *slog.Logger
 	now      func() time.Time
 	wa       *webauthn.WebAuthn
+
+	// SessionRotated, when set (by oidc.New), is called inside completeLogin's transaction when a
+	// browser signs in again as the same user: its previous session oldID is replaced by newID.
+	SessionRotated func(tx *gorm.DB, oldID, newID, userID uuid.UUID) error
 }
 
 // New returns the service and sets dir's EndSessions hook, so that disabling a user ends
@@ -221,12 +225,24 @@ func (s *Service) completeLogin(ctx context.Context, u directory.User, fp *[32]b
 				return ErrBadCredentials
 			}
 		}
+		var prev []Session
 		if prevCookie != "" {
-			if err := tx.Where("token_hash = ?", tokenHash(prevCookie)).Delete(&Session{}).Error; err != nil {
+			if err := tx.Where("token_hash = ?", tokenHash(prevCookie)).Limit(1).Find(&prev).Error; err != nil {
 				return err
 			}
 		}
-		return tx.Create(&sess).Error
+		if len(prev) == 1 {
+			if err := tx.Where("id = ?", prev[0].ID).Delete(&Session{}).Error; err != nil {
+				return err
+			}
+		}
+		if err := tx.Create(&sess).Error; err != nil {
+			return err
+		}
+		if len(prev) == 1 && prev[0].UserID == u.ID && s.SessionRotated != nil {
+			return s.SessionRotated(tx, prev[0].ID, sess.ID, u.ID)
+		}
+		return nil
 	})
 	if err != nil {
 		return "", err
@@ -263,6 +279,26 @@ func (s *Service) Session(ctx context.Context, cookie string) (*Current, error) 
 		}
 	}
 	return &Current{Session: sess, User: u}, nil
+}
+
+// SessionValid reports whether the session id exists and is valid by the rules of Session
+// (idle and absolute limits, user active), without touching it: a background check is not the
+// user being active.
+func (s *Service) SessionValid(ctx context.Context, id uuid.UUID) (bool, error) {
+	var sess []Session
+	gdb := s.db.WithContext(ctx)
+	if err := gdb.Where("id = ?", id).Limit(1).Find(&sess).Error; err != nil || len(sess) == 0 {
+		return false, err
+	}
+	now := s.ts()
+	if !now.Before(sess[0].ExpiresAt) || !now.Before(sess[0].LastSeenAt.Add(s.cfg.IdleTimeout)) {
+		return false, nil
+	}
+	u, err := s.dir.User(ctx, sess[0].UserID)
+	if errors.Is(err, directory.ErrNotFound) {
+		return false, nil
+	}
+	return err == nil && u.Active(now), err
 }
 
 // Logout ends a session.

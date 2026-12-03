@@ -1,0 +1,366 @@
+package oidc
+
+import (
+	"context"
+	"crypto/subtle"
+	"errors"
+	"net/http"
+	"net/url"
+	"slices"
+	"strings"
+
+	"github.com/google/uuid"
+
+	"gitlab.rand0m.me/share/idp/backend/internal/directory"
+)
+
+// protoError is an OAuth error answer.
+type protoError struct {
+	status int
+	code   string
+	desc   string
+	basic  bool // add WWW-Authenticate: Basic
+}
+
+func (e *protoError) Error() string { return e.code + ": " + e.desc }
+
+func invalidGrant(desc string) error {
+	return &protoError{status: http.StatusBadRequest, code: "invalid_grant", desc: desc}
+}
+
+func badRequest(code, desc string) error {
+	return &protoError{status: http.StatusBadRequest, code: code, desc: desc}
+}
+
+func invalidClient(basic bool) error {
+	return &protoError{status: http.StatusUnauthorized, code: "invalid_client", desc: "client authentication failed", basic: basic}
+}
+
+// tokenResponse is the token endpoint's answer.
+type tokenResponse struct {
+	AccessToken  string `json:"access_token"`
+	TokenType    string `json:"token_type"`
+	ExpiresIn    int    `json:"expires_in"`
+	Scope        string `json:"scope"`
+	IDToken      string `json:"id_token,omitempty"`
+	RefreshToken string `json:"refresh_token,omitempty"`
+}
+
+// authenticate identifies the calling client (design.md Decision 9): a confidential client by
+// Basic or by form parameters, not both; a public client by client_id alone.
+func (s *Service) authenticate(ctx context.Context, r *http.Request, form url.Values) (directory.Client, error) {
+	var id, secret string
+	user, pass, basic := r.BasicAuth()
+	withSecret := basic
+	if basic {
+		var e1, e2 error
+		id, e1 = url.QueryUnescape(user)
+		secret, e2 = url.QueryUnescape(pass)
+		if e1 != nil || e2 != nil || form.Has("client_secret") || (form.Has("client_id") && form.Get("client_id") != id) {
+			return directory.Client{}, invalidClient(true)
+		}
+	} else {
+		id, secret, withSecret = form.Get("client_id"), form.Get("client_secret"), form.Has("client_secret")
+	}
+	if id == "" {
+		return directory.Client{}, invalidClient(basic)
+	}
+	c, err := s.dir.ClientBySlug(ctx, id)
+	if errors.Is(err, directory.ErrNotFound) {
+		return c, invalidClient(basic)
+	} else if err != nil {
+		return c, err
+	}
+	if !c.Confidential {
+		if withSecret {
+			return c, invalidClient(basic)
+		}
+		return c, nil
+	}
+	if !withSecret || c.SecretHash == nil ||
+		subtle.ConstantTimeCompare([]byte(directory.ClientSecretHash(secret)), []byte(*c.SecretHash)) != 1 {
+		return c, invalidClient(basic)
+	}
+	return c, nil
+}
+
+// token answers a token request whose form is already parsed and authenticated.
+func (s *Service) token(ctx context.Context, c directory.Client, form url.Values) (tokenResponse, error) {
+	gt := form.Get("grant_type")
+	if !slices.Contains([]string{directory.GrantAuthorizationCode, directory.GrantRefreshToken, directory.GrantClientCredentials}, gt) {
+		return tokenResponse{}, badRequest("unsupported_grant_type", "")
+	}
+	if !c.Allows(gt) || (gt == directory.GrantClientCredentials && !c.Confidential) {
+		return tokenResponse{}, badRequest("unauthorized_client", "the client may not use "+gt)
+	}
+	switch gt {
+	case directory.GrantAuthorizationCode:
+		return s.exchangeCode(ctx, c, form)
+	case directory.GrantRefreshToken:
+		return s.refresh(ctx, c, form)
+	}
+	return s.clientCredentials(ctx, c)
+}
+
+func (s *Service) exchangeCode(ctx context.Context, c directory.Client, form url.Values) (tokenResponse, error) {
+	gdb := s.db.WithContext(ctx)
+	var gs []grant
+	if err := gdb.Where("code_hash = ?", hash(form.Get("code"))).Limit(1).Find(&gs).Error; err != nil {
+		return tokenResponse{}, err
+	}
+	if len(gs) == 0 || form.Get("code") == "" {
+		return tokenResponse{}, invalidGrant("unknown code")
+	}
+	g := gs[0]
+	now := s.ts()
+	if g.CodeUsedAt != nil || !now.Before(g.ExpiresAt) || g.ClientID != c.ID || g.RedirectURI != form.Get("redirect_uri") ||
+		subtle.ConstantTimeCompare([]byte(s256(form.Get("code_verifier"))), []byte(g.CodeChallenge)) != 1 {
+		// A code seen twice, late or with the wrong binding: someone else may have it.
+		return tokenResponse{}, s.revoke(ctx, g.ID, invalidGrant("the code is invalid, expired or already used"))
+	}
+	ok, u, groups, err := s.grantAlive(ctx, c, g)
+	if err != nil {
+		return tokenResponse{}, err
+	}
+	if !ok {
+		return tokenResponse{}, s.revoke(ctx, g.ID, invalidGrant("no access"))
+	}
+	var refresh string
+	var refreshHash *string
+	exp, maxExp := now.Add(accessTTL(c)), now.Add(accessTTL(c))
+	if c.Allows(directory.GrantRefreshToken) {
+		refresh = newRefreshToken(g.ID)
+		h := hash(refresh)
+		refreshHash = &h
+		exp, maxExp = refreshExpiry(c, g, now)
+	}
+	done, err := consume(gdb.Model(&grant{}).
+		Where("code_hash = ? AND code_used_at IS NULL AND expires_at > ?", g.CodeHash, now).
+		Updates(map[string]any{"code_used_at": now, "refresh_hash": refreshHash, "expires_at": exp, "max_expires_at": maxExp, "updated_at": now}))
+	if err != nil {
+		return tokenResponse{}, err
+	}
+	if !done {
+		return tokenResponse{}, s.revoke(ctx, g.ID, invalidGrant("the code is already used"))
+	}
+	return s.userTokens(ctx, c, g, g.Scope, u, groups, refresh)
+}
+
+func (s *Service) revoke(ctx context.Context, id uuid.UUID, answer error) error {
+	if err := s.deleteGrant(ctx, id); err != nil {
+		return err
+	}
+	return answer
+}
+
+func (s *Service) refresh(ctx context.Context, c directory.Client, form url.Values) (tokenResponse, error) {
+	t := form.Get("refresh_token")
+	id, ok := parseRefreshToken(t)
+	if !ok {
+		return tokenResponse{}, invalidGrant("unknown refresh token")
+	}
+	gdb := s.db.WithContext(ctx)
+	var gs []grant
+	if err := gdb.Where("id = ?", id).Limit(1).Find(&gs).Error; err != nil {
+		return tokenResponse{}, err
+	}
+	now := s.ts()
+	if len(gs) == 0 || gs[0].ClientID != c.ID || gs[0].RefreshHash == nil || !now.Before(gs[0].ExpiresAt) {
+		return tokenResponse{}, invalidGrant("unknown or expired refresh token")
+	}
+	g := gs[0]
+	if subtle.ConstantTimeCompare([]byte(hash(t)), []byte(*g.RefreshHash)) != 1 {
+		return tokenResponse{}, s.reused(ctx, c, g)
+	}
+	scope := g.Scope
+	if form.Has("scope") {
+		var want []string
+		for sc := range strings.FieldsSeq(form.Get("scope")) {
+			if !hasScope(g.Scope, sc) {
+				return tokenResponse{}, badRequest("invalid_scope", "scope beyond the grant")
+			}
+			if !slices.Contains(want, sc) {
+				want = append(want, sc)
+			}
+		}
+		scope = strings.Join(want, " ")
+	}
+	alive, u, groups, err := s.grantAlive(ctx, c, g)
+	if err != nil {
+		return tokenResponse{}, err
+	}
+	if !alive {
+		return tokenResponse{}, s.revoke(ctx, g.ID, invalidGrant("the sign-in has ended"))
+	}
+	next := newRefreshToken(g.ID)
+	exp, _ := refreshExpiry(c, g, now)
+	done, err := consume(gdb.Model(&grant{}).Where("id = ? AND refresh_hash = ? AND expires_at > ?", g.ID, hash(t), now).
+		Updates(map[string]any{"refresh_hash": hash(next), "expires_at": exp, "updated_at": now}))
+	if err != nil {
+		return tokenResponse{}, err
+	}
+	if !done {
+		return tokenResponse{}, s.reused(ctx, c, g)
+	}
+	return s.userTokens(ctx, c, g, scope, u, groups, next)
+}
+
+// reused handles a replaced refresh token presented again: the family is revoked.
+func (s *Service) reused(ctx context.Context, c directory.Client, g grant) error {
+	s.log.WarnContext(ctx, "refresh token reused, sign-in revoked", "client_id", c.Slug, "user_id", g.UserID)
+	return s.revoke(ctx, g.ID, invalidGrant("refresh token already used"))
+}
+
+func (s *Service) clientCredentials(ctx context.Context, c directory.Client) (tokenResponse, error) {
+	now := s.now()
+	empty := ""
+	ttl := accessTTL(c)
+	at, err := s.signToken(ctx, typAccess, claims{
+		Iss: s.issuer, Sub: c.ID.String(), Aud: c.Slug, Iat: now.Unix(), Exp: now.Add(ttl).Unix(),
+		ClientID: c.Slug, Scope: &empty, JTI: randomToken(),
+	}, nil)
+	if err != nil {
+		return tokenResponse{}, err
+	}
+	return tokenResponse{AccessToken: at, TokenType: "Bearer", ExpiresIn: int(ttl.Seconds()), Scope: ""}, nil
+}
+
+// userTokens issues the access and ID tokens of grant g for scope.
+func (s *Service) userTokens(ctx context.Context, c directory.Client, g grant, scope string, u directory.User, groups []directory.Group, refresh string) (tokenResponse, error) {
+	now := s.now()
+	ttl := accessTTL(c)
+	base := claims{
+		Iss: s.issuer, Sub: u.ID.String(), Aud: c.Slug, Iat: now.Unix(), Exp: now.Add(ttl).Unix(),
+		AuthTime: g.AuthTime.Unix(), AMR: strings.Fields(g.AMR), ACR: acr(g.AMR), SID: g.SessionID.String(),
+	}
+	access := base
+	access.ClientID, access.Scope, access.JTI = c.Slug, &scope, randomToken()
+	at, err := s.signToken(ctx, typAccess, access, nil)
+	if err != nil {
+		return tokenResponse{}, err
+	}
+	extra, err := s.scopeClaims(ctx, s.db.WithContext(ctx), c, u, groups, scope)
+	if err != nil {
+		return tokenResponse{}, err
+	}
+	id := base
+	id.Nonce = g.Nonce
+	it, err := s.signToken(ctx, typID, id, extra)
+	if err != nil {
+		return tokenResponse{}, err
+	}
+	return tokenResponse{AccessToken: at, TokenType: "Bearer", ExpiresIn: int(ttl.Seconds()), Scope: scope, IDToken: it, RefreshToken: refresh}, nil
+}
+
+// tokenClient finds the client of a verified access token as it is now (design.md Decision 13):
+// it exists, was created before the token, and still allows the token's grant type.
+func (s *Service) tokenClient(ctx context.Context, cl claims, gt string) (directory.Client, bool, error) {
+	c, err := s.dir.ClientBySlug(ctx, cl.Aud)
+	if errors.Is(err, directory.ErrNotFound) {
+		return c, false, nil
+	} else if err != nil {
+		return c, false, err
+	}
+	return c, cl.Iat >= c.CreatedAt.Unix() && c.Allows(gt), nil
+}
+
+// verifyAccess verifies an access token; a token that does not verify is errToken.
+func (s *Service) verifyAccess(ctx context.Context, t string) (claims, error) {
+	return s.verifyToken(ctx, t, typAccess, false)
+}
+
+// UserInfo answers the claims of a user access token, read now; errToken for any refusal.
+func (s *Service) UserInfo(ctx context.Context, t string) (map[string]any, error) {
+	cl, err := s.verifyAccess(ctx, t)
+	if err != nil {
+		return nil, err
+	}
+	userID, err := uuid.Parse(cl.Sub)
+	if cl.SID == "" || cl.Scope == nil || err != nil {
+		return nil, errToken // a machine token
+	}
+	c, ok, err := s.tokenClient(ctx, cl, directory.GrantAuthorizationCode)
+	if err != nil {
+		return nil, err
+	} else if !ok {
+		return nil, errToken
+	}
+	tx := s.db.WithContext(ctx)
+	ok, u, groups, err := Admitted(tx, c, userID, s.now())
+	if err != nil {
+		return nil, err
+	} else if !ok {
+		return nil, errToken
+	}
+	m, err := s.scopeClaims(ctx, tx, c, u, groups, *cl.Scope)
+	if err != nil {
+		return nil, err
+	}
+	m["sub"] = cl.Sub
+	return m, nil
+}
+
+// Revoke revokes the sign-in of a refresh token of client c when it is the current one
+// (design.md Decision 13). Anything else changes nothing.
+func (s *Service) Revoke(ctx context.Context, c directory.Client, t string) error {
+	id, ok := parseRefreshToken(t)
+	if !ok {
+		return nil
+	}
+	return s.db.WithContext(ctx).Where("id = ? AND client_id = ? AND refresh_hash = ?", id, c.ID, hash(t)).Delete(&grant{}).Error
+}
+
+// Introspect answers RFC 7662 for a confidential caller; nil means {"active": false}.
+func (s *Service) Introspect(ctx context.Context, caller directory.Client, t string) (map[string]any, error) {
+	if strings.Count(t, ".") == 2 {
+		cl, err := s.verifyAccess(ctx, t)
+		if errors.Is(err, errToken) {
+			return nil, nil
+		} else if err != nil {
+			return nil, err
+		}
+		scope := ""
+		if cl.Scope != nil {
+			scope = *cl.Scope
+		}
+		active := map[string]any{"active": true, "sub": cl.Sub, "client_id": cl.ClientID, "scope": scope, "exp": cl.Exp, "iat": cl.Iat, "token_type": "Bearer"}
+		if cl.SID == "" { // client credentials
+			c, ok, err := s.tokenClient(ctx, cl, directory.GrantClientCredentials)
+			if err != nil || !ok || c.ID.String() != cl.Sub {
+				return nil, err
+			}
+			return active, nil
+		}
+		c, ok, err := s.tokenClient(ctx, cl, directory.GrantAuthorizationCode)
+		if err != nil || !ok {
+			return nil, err
+		}
+		userID, err := uuid.Parse(cl.Sub)
+		if err != nil {
+			return nil, nil
+		}
+		if ok, _, _, err := Admitted(s.db.WithContext(ctx), c, userID, s.now()); err != nil || !ok {
+			return nil, err
+		}
+		return active, nil
+	}
+	id, ok := parseRefreshToken(t)
+	if !ok || !caller.Allows(directory.GrantRefreshToken) {
+		return nil, nil
+	}
+	var gs []grant
+	if err := s.db.WithContext(ctx).Where("id = ? AND client_id = ?", id, caller.ID).Limit(1).Find(&gs).Error; err != nil {
+		return nil, err
+	}
+	if len(gs) == 0 || gs[0].RefreshHash == nil || *gs[0].RefreshHash != hash(t) || !s.ts().Before(gs[0].ExpiresAt) {
+		return nil, nil
+	}
+	g := gs[0]
+	if ok, _, _, err := s.grantAlive(ctx, caller, g); err != nil || !ok {
+		return nil, err
+	}
+	return map[string]any{
+		"active": true, "sub": g.UserID.String(), "client_id": caller.Slug, "scope": g.Scope,
+		"exp": g.ExpiresAt.Unix(), "iat": g.UpdatedAt.Unix(), "token_type": "refresh_token",
+	}, nil
+}

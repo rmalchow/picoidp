@@ -1,0 +1,224 @@
+package oidc
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+
+	"gitlab.rand0m.me/share/idp/backend/internal/auth"
+	"gitlab.rand0m.me/share/idp/backend/internal/directory"
+)
+
+// maxCanonical bounds the request carried through /login, which accepts return targets of at
+// most 2048 bytes.
+const maxCanonical = 2048
+
+// Outcome is what the browser endpoint does with an authorization request.
+type Outcome int
+
+const (
+	// Invalid: an unknown client or redirect URI; show an error page, never redirect.
+	Invalid Outcome = iota
+	// SignIn: send the browser to /login with Result.URL (the canonical request) as return target.
+	SignIn
+	// SecondFactorNeeded: the client demands a second factor the user does not have.
+	SecondFactorNeeded
+	// Denied: the gate refuses the user; a 403 page offering to sign out.
+	Denied
+	// Redirect: to Result.URL, the client's redirect URI with a code or an error.
+	Redirect
+)
+
+// Result is the decision about an authorization request.
+type Result struct {
+	Outcome    Outcome
+	URL        string
+	ClientName string
+}
+
+// authRequest is a validated authorization request.
+type authRequest struct {
+	client      directory.Client
+	redirectURI string
+	state       string
+	nonce       string
+	scope       string
+	challenge   string
+	promptNone  bool
+	promptLogin bool
+	maxAge      int // -1: none
+	mfa         bool
+	canonical   string
+}
+
+// withParams appends the query parameters kv (pairs) to u, which may already have a query.
+func withParams(u string, kv ...string) string {
+	v := url.Values{}
+	for i := 0; i+1 < len(kv); i += 2 {
+		v.Set(kv[i], kv[i+1])
+	}
+	sep := "?"
+	if strings.Contains(u, "?") {
+		sep = "&"
+	}
+	return u + sep + v.Encode()
+}
+
+func (r *authRequest) fail(issuer, code, desc string) Result {
+	kv := []string{"error", code, "iss", issuer}
+	if desc != "" {
+		kv = append(kv, "error_description", desc)
+	}
+	if r.state != "" {
+		kv = append(kv, "state", r.state)
+	}
+	return Result{Outcome: Redirect, URL: withParams(r.redirectURI, kv...), ClientName: r.client.Name}
+}
+
+func validChallenge(v string) bool {
+	if len(v) != 43 {
+		return false
+	}
+	_, err := b64.DecodeString(v)
+	return err == nil
+}
+
+// Authorize decides an authorization request (design.md Decision 6) for the browser's session
+// sess (nil when signed out), issuing a code when everything holds.
+func (s *Service) Authorize(ctx context.Context, q url.Values, sess *auth.Session) (Result, error) {
+	// 1. Client and redirect URI: until both are known good, never redirect.
+	c, err := s.dir.ClientBySlug(ctx, q.Get("client_id"))
+	if errors.Is(err, directory.ErrNotFound) {
+		return Result{Outcome: Invalid}, nil
+	} else if err != nil {
+		return Result{}, err
+	}
+	r := &authRequest{client: c, redirectURI: q.Get("redirect_uri"), state: q.Get("state"), nonce: q.Get("nonce"), maxAge: -1}
+	if r.redirectURI == "" || !slices.Contains(c.RedirectURIs, r.redirectURI) {
+		return Result{Outcome: Invalid}, nil
+	}
+
+	// 2. Everything else, answered on the redirect URI.
+	var scopes []string
+	for sc := range strings.FieldsSeq(q.Get("scope")) {
+		if slices.Contains(knownScopes, sc) && !slices.Contains(scopes, sc) &&
+			(sc != "offline_access" || c.Allows(directory.GrantRefreshToken)) {
+			scopes = append(scopes, sc)
+		}
+	}
+	r.scope = strings.Join(scopes, " ")
+	prompts := strings.Fields(q.Get("prompt"))
+	r.promptNone, r.promptLogin = slices.Contains(prompts, "none"), slices.Contains(prompts, "login")
+	r.mfa = slices.Contains(strings.Fields(q.Get("acr_values")), "mfa")
+	switch {
+	case q.Get("response_type") != "code":
+		return r.fail(s.issuer, "unsupported_response_type", ""), nil
+	case !c.Allows(directory.GrantAuthorizationCode):
+		return r.fail(s.issuer, "unauthorized_client", ""), nil
+	case !slices.Contains(scopes, "openid"):
+		return r.fail(s.issuer, "invalid_scope", "scope must include openid"), nil
+	case !validChallenge(q.Get("code_challenge")) || q.Get("code_challenge_method") != "S256":
+		return r.fail(s.issuer, "invalid_request", "code_challenge required (PKCE, S256)"), nil
+	case q.Has("request"):
+		return r.fail(s.issuer, "request_not_supported", ""), nil
+	case q.Has("request_uri"):
+		return r.fail(s.issuer, "request_uri_not_supported", ""), nil
+	case r.promptNone && len(prompts) > 1:
+		return r.fail(s.issuer, "invalid_request", "prompt=none cannot be combined"), nil
+	case len(r.state) > 512 || len(r.nonce) > 255:
+		return r.fail(s.issuer, "invalid_request", "state or nonce too long"), nil
+	}
+	if q.Has("max_age") {
+		n, err := strconv.Atoi(q.Get("max_age"))
+		if err != nil || n < 0 {
+			return r.fail(s.issuer, "invalid_request", "max_age must be a non-negative integer"), nil
+		}
+		r.maxAge = n
+	}
+	r.challenge = q.Get("code_challenge")
+	canon := url.Values{}
+	for _, k := range []string{"client_id", "redirect_uri", "response_type", "scope", "state", "nonce", "code_challenge", "code_challenge_method", "acr_values"} {
+		if q.Has(k) {
+			canon.Set(k, q.Get(k))
+		}
+	}
+	if p := slices.DeleteFunc(prompts, func(v string) bool { return v == "login" }); len(p) > 0 {
+		canon.Set("prompt", strings.Join(p, " "))
+	}
+	r.canonical = "/oauth2/authorize?" + canon.Encode()
+	if len(r.canonical) > maxCanonical {
+		return r.fail(s.issuer, "invalid_request", "request too long"), nil
+	}
+
+	// 3. Sign-in needed?
+	now := s.now()
+	signIn := sess == nil || r.promptLogin
+	if !signIn && r.maxAge >= 0 {
+		signIn = r.maxAge == 0 || int64(now.Sub(sess.AuthTime)/time.Second) > int64(r.maxAge)
+	}
+	needFactor := false
+	if !signIn && r.mfa && sess.ACR() == "pwd" {
+		has, err := auth.HasSecondFactor(s.db.WithContext(ctx), sess.UserID)
+		if err != nil {
+			return Result{}, err
+		}
+		signIn, needFactor = has, !has
+	}
+	switch {
+	case (signIn || needFactor) && r.promptNone:
+		return r.fail(s.issuer, "login_required", ""), nil
+	case signIn:
+		return Result{Outcome: SignIn, URL: r.canonical, ClientName: c.Name}, nil
+	case needFactor:
+		return Result{Outcome: SecondFactorNeeded, ClientName: c.Name}, nil
+	}
+
+	// 4. The gate.
+	ok, _, _, err := Admitted(s.db.WithContext(ctx), c, sess.UserID, now)
+	if err != nil {
+		return Result{}, err
+	}
+	if !ok {
+		if r.promptNone {
+			return r.fail(s.issuer, "access_denied", ""), nil
+		}
+		return Result{Outcome: Denied, ClientName: c.Name}, nil
+	}
+
+	// 5. The code.
+	code, err := s.issueCode(ctx, r, sess)
+	if err != nil {
+		return Result{}, err
+	}
+	kv := []string{"code", code, "iss", s.issuer}
+	if r.state != "" {
+		kv = append(kv, "state", r.state)
+	}
+	return Result{Outcome: Redirect, URL: withParams(r.redirectURI, kv...), ClientName: c.Name}, nil
+}
+
+func randomToken() string {
+	b := make([]byte, 32)
+	_, _ = rand.Read(b)
+	return b64.EncodeToString(b)
+}
+
+// issueCode stores a new grant holding the code, valid for 60 seconds.
+func (s *Service) issueCode(ctx context.Context, r *authRequest, sess *auth.Session) (string, error) {
+	code := randomToken()
+	now := s.ts()
+	g := grant{
+		ID: uuid.Must(uuid.NewV7()), ClientID: r.client.ID, UserID: sess.UserID, SessionID: sess.ID,
+		Scope: r.scope, Nonce: r.nonce, RedirectURI: r.redirectURI, CodeChallenge: r.challenge,
+		CodeHash: hash(code), AuthTime: utc(sess.AuthTime), AMR: sess.AMR,
+		ExpiresAt: now.Add(codeTTL), MaxExpiresAt: now.Add(codeTTL), CreatedAt: now, UpdatedAt: now,
+	}
+	return code, s.db.WithContext(ctx).Create(&g).Error
+}

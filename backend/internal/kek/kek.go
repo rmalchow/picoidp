@@ -23,6 +23,7 @@ import (
 const (
 	TOTPSeed     = "idp/totp-seed"
 	RecoveryCode = "idp/recovery-code"
+	SigningKey   = "idp/signing-key"
 	sealed       = "idp/sealed"
 )
 
