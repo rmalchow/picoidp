@@ -11,8 +11,10 @@ including the entry page's own file name and directories of the build, SHALL be 
 entry page when the request carries a valid session, and SHALL redirect to `/login` with that path as the
 return target otherwise; directory listings SHALL NOT be served. The app SHALL offer exactly three sections, each under its own path: My
 apps (`/profile/apps`, the default, listing the user's applications), Profile (`/profile/profile`) and
-Security (`/profile/security`). It SHALL contain no administration functions. When the self-service API
-answers 401, the app SHALL send the browser to `/login` with the current path as the return target.
+Security (`/profile/security`). It SHALL contain no administration functions; when the user's profile
+carries `admin_url`, its top bar SHALL link to that URL, and SHALL show no such link otherwise. When the
+self-service API answers 401, the app SHALL send the browser to `/login` with the current path as the
+return target.
 `GET /account` SHALL redirect to `/profile/`.
 
 #### Scenario: Deep link while signed out
@@ -38,6 +40,14 @@ answers 401, the app SHALL send the browser to `/login` with the current path as
 #### Scenario: No applications
 - **WHEN** a signed-in user whom no client with a launch URL admits opens `/profile/apps`
 - **THEN** the section shows that no applications are available
+
+#### Scenario: Administration link
+- **WHEN** carol, whose `GET /api/me` carries `admin_url` `https://admin.idp.acmealias.org/admin/`, opens the profile app
+- **THEN** its top bar links to `https://admin.idp.acmealias.org/admin/`
+
+#### Scenario: No administration link
+- **WHEN** alice, whose `GET /api/me` carries no `admin_url`, opens the profile app
+- **THEN** its top bar shows no link to the admin app
 
 ### Requirement: Profile app responses
 Every response of the profile app SHALL carry `X-Content-Type-Options: nosniff`, `Referrer-Policy:
