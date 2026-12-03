@@ -1,0 +1,447 @@
+package web
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+
+	"gitlab.rand0m.me/share/idp/backend/internal/access"
+	"gitlab.rand0m.me/share/idp/backend/internal/auth"
+	"gitlab.rand0m.me/share/idp/backend/internal/db/dbtest"
+	"gitlab.rand0m.me/share/idp/backend/internal/directory"
+	"gitlab.rand0m.me/share/idp/backend/internal/oidc"
+	"gitlab.rand0m.me/share/idp/backend/internal/server"
+)
+
+const (
+	testAdminURL = "https://admin.idp.acmealias.org"
+	adminHost    = "admin.idp.acmealias.org"
+	baseHost     = "www.idp.acmealias.org"
+)
+
+// adminFixture is a bootstrapped directory:
+//
+//	/ (root)      admin (group admins: admin on /, recursively), group wiki
+//	├─ staff
+//	│  └─ eng     alice, carol
+//	├─ apps       erin
+//	└─ finance
+type adminFixture struct {
+	t                  *testing.T
+	gdb                *gorm.DB
+	dir                *directory.Service
+	acl                *access.Service
+	a                  *auth.Service
+	mail               *recorder
+	handler            http.Handler
+	root               directory.Actor
+	staff, eng         directory.Folder
+	apps, finance      directory.Folder
+	alice, carol, erin directory.User
+	wiki               directory.Group
+}
+
+func newAdminFixture(t *testing.T, gdb *gorm.DB, adminURL string) *adminFixture {
+	t.Helper()
+	ctx := context.Background()
+	log := slog.New(slog.DiscardHandler)
+	f := &adminFixture{t: t, gdb: gdb, mail: &recorder{}}
+	f.dir = directory.New(gdb, log)
+	f.acl = access.New(gdb, f.dir)
+	hasher := auth.NewHasher(bytes.Repeat([]byte("p"), 32), nil)
+	f.a = auth.New(gdb, f.dir, hasher, f.mail,
+		auth.Config{BaseURL: testIssuer, IdleTimeout: 8 * time.Hour, MaxAge: 168 * time.Hour, Keys: testKeys}, log)
+	provider := oidc.New(gdb, f.dir, f.a, testKeys, testIssuer, adminURL, log)
+	if _, err := f.dir.Bootstrap(ctx, "admin", "admin@example.org"); err != nil {
+		t.Fatal(err)
+	}
+	admin, _ := f.dir.UserByLogin(ctx, "admin")
+	f.root = directory.Actor{ID: admin.ID, Name: admin.Username}
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	var err error
+	f.staff, err = f.dir.CreateFolder(ctx, f.root, directory.RootID, "staff")
+	must(err)
+	f.eng, err = f.dir.CreateFolder(ctx, f.root, f.staff.ID, "eng")
+	must(err)
+	f.apps, err = f.dir.CreateFolder(ctx, f.root, directory.RootID, "apps")
+	must(err)
+	f.finance, err = f.dir.CreateFolder(ctx, f.root, directory.RootID, "finance")
+	must(err)
+	f.wiki, err = f.dir.CreateGroup(ctx, f.root, directory.RootID, "wiki", "")
+	must(err)
+	hash, _ := hasher.Hash(ctx, testPassword)
+	mk := func(folder uuid.UUID, name string) directory.User {
+		u, err := f.dir.CreateUser(ctx, f.root, folder, directory.UserInput{Username: name, Email: name + "@example.org", Enabled: true})
+		must(err)
+		return u
+	}
+	f.alice, f.carol, f.erin = mk(f.eng.ID, "alice"), mk(f.eng.ID, "carol"), mk(f.apps.ID, "erin")
+	must(gdb.Table("users").Where("username IN ?", []string{"admin", "alice", "carol", "erin"}).Update("password_hash", hash).Error)
+
+	pages := Mount(Deps{Auth: f.a, Dir: f.dir, Access: f.acl, OIDC: provider, Log: log, Profile: testApp, Admin: testApp,
+		BaseURL: testIssuer, AdminURL: adminURL, Keys: testKeys})
+	sqlDB, err := gdb.DB()
+	must(err)
+	f.handler = server.New(sqlDB, log, server.HostName(strings.TrimPrefix(adminURL, "https://")),
+		[]func(*http.ServeMux){provider.Mount, pages.Base}, []func(*http.ServeMux){pages.Admin}).Handler
+	return f
+}
+
+func (f *adminFixture) grant(target, principal uuid.UUID, p access.Permission, recursive bool) access.Entry {
+	f.t.Helper()
+	e, err := f.acl.Grant(context.Background(), f.root, target, principal, p, recursive)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return e
+}
+
+// req is one request to host with the given cookies (name=value) and, for a body, JSON.
+func (f *adminFixture) req(method, host, target string, body any, cookies ...string) *http.Response {
+	f.t.Helper()
+	var rd *bytes.Reader
+	if body != nil {
+		b, _ := json.Marshal(body)
+		if s, ok := body.(string); ok {
+			b = []byte(s)
+		}
+		rd = bytes.NewReader(b)
+	} else {
+		rd = bytes.NewReader(nil)
+	}
+	r := httptest.NewRequest(method, "https://"+host+target, rd)
+	if body != nil {
+		r.Header.Set("Content-Type", "application/json")
+	}
+	for _, c := range cookies {
+		if name, value, ok := strings.Cut(c, "="); ok && value != "" {
+			r.AddCookie(&http.Cookie{Name: name, Value: value})
+		}
+	}
+	w := httptest.NewRecorder()
+	f.handler.ServeHTTP(w, r)
+	return w.Result()
+}
+
+// login signs name in on the base host and returns the session cookie as name=value.
+func (f *adminFixture) login(name string) string {
+	f.t.Helper()
+	r := httptest.NewRequest("POST", "https://"+baseHost+"/login", strings.NewReader(url.Values{"login": {name}, "password": {testPassword}}.Encode()))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	w := httptest.NewRecorder()
+	f.handler.ServeHTTP(w, r)
+	c := sessionCookie(w.Result())
+	if c == "" {
+		f.t.Fatalf("%s not signed in", name)
+	}
+	return cookieName + "=" + c
+}
+
+func cookieValue(resp *http.Response, name string) (string, bool) {
+	if c := cookieOf(resp, name); c != nil {
+		return c.Value, true
+	}
+	return "", false
+}
+
+func jsonOf(t *testing.T, resp *http.Response) map[string]any {
+	t.Helper()
+	var v map[string]any
+	if err := json.NewDecoder(resp.Body).Decode(&v); err != nil {
+		t.Fatalf("%d: %v", resp.StatusCode, err)
+	}
+	return v
+}
+
+func names(v any) []string {
+	var out []string
+	items, _ := v.([]any)
+	for _, it := range items {
+		out = append(out, it.(map[string]any)["name"].(string))
+	}
+	return out
+}
+
+func TestAdminAPI(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := newAdminFixture(t, gdb, "")
+		admin, carol, alice := f.login("admin"), f.login("carol"), f.login("alice")
+		h := baseHost
+		obj := func(id uuid.UUID) string { return "/api/objects/" + id.String() }
+
+		// carol: recursive credentials on staff/eng, non-recursive read on apps, read on wiki.
+		f.grant(f.eng.ID, f.carol.ID, access.Credentials, true)
+		f.grant(f.apps.ID, f.carol.ID, access.Read, false)
+		f.grant(f.wiki.ID, f.carol.ID, access.Members, false)
+
+		if p := jsonOf(t, f.req("GET", h, "/api/me", nil, admin)); p["admin_url"] != testIssuer+"/admin/" {
+			t.Errorf("admin's admin_url: %v", p["admin_url"])
+		}
+		if p := jsonOf(t, f.req("GET", h, "/api/me", nil, alice)); p["admin_url"] != nil {
+			t.Errorf("alice's admin_url: %v", p["admin_url"])
+		}
+		if resp := f.req("GET", h, "/api/session", nil); resp.StatusCode != 401 {
+			t.Errorf("no session: %d", resp.StatusCode)
+		}
+		s := jsonOf(t, f.req("GET", h, "/api/session", nil, carol))
+		if got := names(s["roots"]); len(got) != 3 || s["profile_url"] != testIssuer+"/profile/" {
+			t.Errorf("carol's session: %v %v", got, s["profile_url"])
+		}
+
+		// Listing: permissions on each; the unreadable erin left out of apps.
+		resp := f.req("GET", h, "/api/folders/"+f.eng.ID.String()+"/children", nil, carol)
+		items := jsonOf(t, resp)["items"].([]any)
+		if len(items) != 2 || resp.Header.Get("Cache-Control") != "no-store" {
+			t.Fatalf("eng: %v", items)
+		}
+		if p := items[0].(map[string]any)["permissions"].([]any); len(p) != 2 || p[0] != "read" || p[1] != "credentials" {
+			t.Errorf("alice's permissions for carol: %v", p)
+		}
+		if items := jsonOf(t, f.req("GET", h, "/api/folders/"+f.apps.ID.String()+"/children", nil, carol))["items"].([]any); len(items) != 0 {
+			t.Errorf("apps for carol: %v", items)
+		}
+
+		// Unreadable is 404, readable without the permission 403.
+		if resp := f.req("GET", h, obj(directory.RootID), nil, carol); resp.StatusCode != 404 {
+			t.Errorf("root for carol: %d", resp.StatusCode)
+		}
+		if resp := f.req("DELETE", h, obj(f.alice.ID), nil, carol); resp.StatusCode != 403 {
+			t.Errorf("delete with credentials: %d", resp.StatusCode)
+		}
+		if o := jsonOf(t, f.req("GET", h, obj(f.alice.ID), nil, carol)); len(o["path"].([]any)) != 1 || o["second_factor"] != false {
+			t.Errorf("alice for carol: %v", o)
+		}
+
+		// Create, patch, move.
+		resp = f.req("POST", h, "/api/folders/"+f.staff.ID.String()+"/users", map[string]any{"username": "dave", "email": "dave@example.org"}, admin)
+		dave := jsonOf(t, resp)
+		if resp.StatusCode != 201 || dave["username"] != "dave" || dave["folder_id"] != f.staff.ID.String() || dave["enabled"] != true {
+			t.Fatalf("create dave: %d %v", resp.StatusCode, dave)
+		}
+		var ev directory.AuditEvent
+		if err := gdb.Where("action = ? AND target_id = ?", "user.create", dave["id"]).Take(&ev).Error; err != nil || ev.ActorName != "admin" {
+			t.Errorf("user.create: %+v %v", ev, err)
+		}
+		if resp := f.req("PATCH", h, obj(f.wiki.ID), map[string]any{"email": "x@example.org"}, admin); resp.StatusCode != 400 {
+			t.Errorf("group patch with email: %d", resp.StatusCode)
+		}
+		f.req("PATCH", h, obj(f.alice.ID), map[string]any{"expires_at": "2030-01-01T00:00:00Z"}, admin)
+		if o := jsonOf(t, f.req("PATCH", h, obj(f.alice.ID), `{"expires_at":null}`, admin)); o["expires_at"] != nil {
+			t.Errorf("expiry not cleared: %v", o["expires_at"])
+		}
+		if resp := f.req("POST", h, obj(f.alice.ID)+"/move", map[string]any{"folder_id": f.apps.ID}, carol); resp.StatusCode != 403 {
+			t.Errorf("move without admin: %d", resp.StatusCode)
+		}
+		if o := jsonOf(t, f.req("POST", h, obj(f.erin.ID)+"/move", map[string]any{"folder_id": f.finance.ID}, admin)); o["folder_id"] != f.finance.ID.String() {
+			t.Errorf("move: %v", o)
+		}
+
+		// Members: an unreadable member is refused like a missing one.
+		if resp := f.req("POST", h, "/api/groups/"+f.wiki.ID.String()+"/members", map[string]any{"member_id": f.erin.ID}, carol); resp.StatusCode != 403 {
+			t.Errorf("unreadable member: %d", resp.StatusCode)
+		}
+		if resp := f.req("POST", h, "/api/groups/"+f.wiki.ID.String()+"/members", map[string]any{"member_id": f.alice.ID, "note": "n"}, carol); resp.StatusCode != 204 {
+			t.Errorf("add alice: %d", resp.StatusCode)
+		}
+		if m := jsonOf(t, f.req("GET", h, "/api/principals/"+f.alice.ID.String()+"/memberships", nil, carol)); len(m["direct"].([]any)) != 1 || len(m["all"].([]any)) != 1 {
+			t.Errorf("alice's memberships: %v", m)
+		}
+
+		// ACLs: grant and list; revoking through another object is 404.
+		resp = f.req("POST", h, obj(f.eng.ID)+"/acl", map[string]any{"principal_id": f.erin.ID, "permission": "read", "recursive": true}, admin)
+		entry := jsonOf(t, resp)
+		if resp.StatusCode != 201 || entry["permission"] != "read" {
+			t.Fatalf("grant: %d %v", resp.StatusCode, entry)
+		}
+		if items := jsonOf(t, f.req("GET", h, obj(f.eng.ID)+"/acl", nil, admin))["items"].([]any); len(items) != 3 {
+			t.Errorf("eng's ACL: %v", items)
+		}
+		if resp := f.req("DELETE", h, obj(f.alice.ID)+"/acl/"+entry["id"].(string), nil, admin); resp.StatusCode != 404 {
+			t.Errorf("revoke through alice: %d", resp.StatusCode)
+		}
+		eff := jsonOf(t, f.req("GET", h, obj(f.alice.ID)+"/effective?user="+f.carol.ID.String(), nil, admin))
+		if len(eff["permissions"].([]any)) != 2 || len(eff["entries"].([]any)) != 1 {
+			t.Errorf("why carol may: %v", eff)
+		}
+
+		// Credentials: the reset is audited with carol as actor, the link never in the answer.
+		resp = f.req("POST", h, "/api/users/"+f.alice.ID.String()+"/password-reset", nil, carol)
+		if b := body(resp); resp.StatusCode != 202 || strings.Contains(b, "token") || len(f.mail.sent) != 1 {
+			t.Errorf("reset: %d %s, %d mails", resp.StatusCode, b, len(f.mail.sent))
+		}
+		ev = directory.AuditEvent{}
+		if err := gdb.Where("action = ? AND target_id = ?", "user.password.reset.request", f.alice.ID).Take(&ev).Error; err != nil || ev.ActorName != "carol" {
+			t.Errorf("reset event: %+v %v", ev, err)
+		}
+		if resp := f.req("DELETE", h, "/api/users/"+f.alice.ID.String()+"/mfa", nil, carol); resp.StatusCode != 204 {
+			t.Errorf("remove second factors: %d", resp.StatusCode)
+		}
+		resp = f.req("POST", h, "/api/folders/"+directory.RootID.String()+"/clients", map[string]any{
+			"client_id": "app", "display_name": "App", "confidential": true, "grant_types": []string{"client_credentials"}}, admin)
+		client := jsonOf(t, resp)
+		if resp.StatusCode != 201 || client["secret"] == nil || client["display_name"] != "App" {
+			t.Fatalf("create client: %d %v", resp.StatusCode, client)
+		}
+		cid := uuid.MustParse(client["id"].(string))
+		if s := jsonOf(t, f.req("POST", h, "/api/clients/"+cid.String()+"/secret", nil, admin)); s["secret"] == "" || s["secret"] == client["secret"] {
+			t.Errorf("rotation: %v", s)
+		}
+		if o := jsonOf(t, f.req("GET", h, obj(cid), nil, admin)); o["secret"] != nil {
+			t.Error("secret in a GET")
+		}
+
+		// Audit: alice's grant on finance stays hidden from carol; the whole trail is the root's.
+		f.grant(f.finance.ID, f.alice.ID, access.Read, false)
+		for _, e := range jsonOf(t, f.req("GET", h, "/api/audit?object="+f.alice.ID.String(), nil, carol))["items"].([]any) {
+			if e.(map[string]any)["action"] == "acl.grant" {
+				t.Errorf("carol sees %v", e)
+			}
+		}
+		if resp := f.req("GET", h, "/api/audit", nil, carol); resp.StatusCode != 403 {
+			t.Errorf("whole trail for carol: %d", resp.StatusCode)
+		}
+		if resp := f.req("GET", h, "/api/audit?limit=5", nil, admin); resp.StatusCode != 200 || jsonOf(t, resp)["next"] == nil {
+			t.Errorf("whole trail for admin: %d", resp.StatusCode)
+		}
+
+		// Search.
+		if items := jsonOf(t, f.req("GET", h, "/api/search?q=ALI", nil, carol))["items"].([]any); len(items) != 1 {
+			t.Errorf("search: %v", items)
+		}
+		if resp := f.req("GET", h, "/api/search?q=a", nil, carol); resp.StatusCode != 400 {
+			t.Errorf("short query: %d", resp.StatusCode)
+		}
+	})
+}
+
+func TestAdminHost(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := newAdminFixture(t, gdb, testAdminURL)
+		alice := f.login("alice")
+
+		if resp := f.req("GET", baseHost, "/api/session", nil, alice); resp.StatusCode != 404 {
+			t.Errorf("admin API on the base host: %d", resp.StatusCode)
+		}
+		if resp := f.req("GET", adminHost, "/api/me", nil, alice); resp.StatusCode != 404 {
+			t.Errorf("/api/me on the admin host: %d", resp.StatusCode)
+		}
+		if resp := f.req("GET", baseHost, "/admin/folders?x=1", nil); resp.StatusCode != 308 || resp.Header.Get("Location") != testAdminURL+"/admin/folders" {
+			t.Errorf("/admin on the base host: %d %s", resp.StatusCode, resp.Header.Get("Location"))
+		}
+		if resp := f.req("GET", adminHost, "/admin/folders", nil); resp.Header.Get("Location") != "/login?return=/admin/folders" {
+			t.Errorf("admin app signed out: %d %s", resp.StatusCode, resp.Header.Get("Location"))
+		}
+
+		// start begins a flow and returns the flow cookie and the authorize URL.
+		start := func(ret string) (string, *url.URL) {
+			resp := f.req("GET", adminHost, "/login?return="+url.QueryEscape(ret), nil)
+			loc, _ := url.Parse(resp.Header.Get("Location"))
+			if resp.StatusCode != 303 || loc.Host != baseHost || loc.Query().Get("client_id") != "idp-admin" {
+				t.Fatalf("start: %d %s", resp.StatusCode, loc)
+			}
+			name := adminFlowPrefix + loc.Query().Get("state")[:8]
+			v, ok := cookieValue(resp, name)
+			if !ok {
+				t.Fatal("no flow cookie")
+			}
+			return name + "=" + v, loc
+		}
+		// authorize runs the authorize request on the base host and returns the callback.
+		authorize := func(loc *url.URL) *url.URL {
+			resp := f.req("GET", baseHost, loc.RequestURI(), nil, alice)
+			cb, _ := url.Parse(resp.Header.Get("Location"))
+			if resp.StatusCode != 303 || cb.Host != adminHost || cb.Query().Get("code") == "" {
+				t.Fatalf("authorize: %d %s", resp.StatusCode, cb)
+			}
+			return cb
+		}
+
+		// A wrong state (same cookie prefix) sets nothing.
+		flow, loc := start("/admin/")
+		cb := authorize(loc)
+		q := cb.Query()
+		q.Set("state", q.Get("state")[:8]+"tampered")
+		resp := f.req("GET", adminHost, "/login/callback?"+q.Encode(), nil, flow)
+		if _, set := cookieValue(resp, adminCookie); resp.StatusCode != 400 || set {
+			t.Errorf("wrong state: %d", resp.StatusCode)
+		}
+
+		// Two flows started one after the other both complete; a foreign return becomes /admin/.
+		flow1, loc1 := start("/admin/folders")
+		flow2, loc2 := start("//evil.example/")
+		var admins []string
+		for i, x := range []struct {
+			flow string
+			loc  *url.URL
+			want string
+		}{{flow1, loc1, "/admin/folders"}, {flow2, loc2, "/admin/"}} {
+			cb := authorize(x.loc)
+			resp := f.req("GET", adminHost, cb.RequestURI(), nil, x.flow)
+			v, ok := cookieValue(resp, adminCookie)
+			if resp.StatusCode != 303 || !ok || resp.Header.Get("Location") != x.want {
+				t.Fatalf("callback %d: %d %s", i, resp.StatusCode, resp.Header.Get("Location"))
+			}
+			admins = append(admins, adminCookie+"="+v)
+		}
+		s := jsonOf(t, f.req("GET", adminHost, "/api/session", nil, admins[0]))
+		if s["user"].(map[string]any)["username"] != "alice" {
+			t.Errorf("session: %v", s)
+		}
+		if resp := f.req("GET", adminHost, "/admin/folders", nil, admins[0]); resp.StatusCode != 200 {
+			t.Errorf("admin app: %d", resp.StatusCode)
+		}
+
+		// Sign-out on the admin host ends both sessions.
+		if resp := f.req("GET", adminHost, "/logout", nil, admins[0]); resp.StatusCode != 200 {
+			t.Errorf("logout form: %d", resp.StatusCode)
+		}
+		if resp := f.req("GET", adminHost, "/api/session", nil, admins[0]); resp.StatusCode != 200 {
+			t.Errorf("GET /logout ended the session: %d", resp.StatusCode)
+		}
+		resp = f.req("POST", adminHost, "/logout", nil, admins[0])
+		if resp.StatusCode != 303 || resp.Header.Get("Location") != "/admin/" {
+			t.Errorf("logout: %d", resp.StatusCode)
+		}
+		if resp := f.req("GET", adminHost, "/api/session", nil, admins[1]); resp.StatusCode != 401 {
+			t.Errorf("admin API after the admin sign-out: %d", resp.StatusCode)
+		}
+		if resp := f.req("GET", baseHost, "/api/me", nil, alice); resp.StatusCode != 401 {
+			t.Errorf("base session after the admin sign-out: %d", resp.StatusCode)
+		}
+
+		// Sign-out on the base host ends the admin session.
+		alice = f.login("alice")
+		flow, loc = start("/admin/")
+		resp = f.req("GET", adminHost, authorize(loc).RequestURI(), nil, flow)
+		v, _ := cookieValue(resp, adminCookie)
+		session := adminCookie + "=" + v
+		if resp := f.req("GET", adminHost, "/api/session", nil, session); resp.StatusCode != 200 {
+			t.Fatalf("second admin session: %d", resp.StatusCode)
+		}
+		raw := strings.TrimPrefix(alice, cookieName+"=")
+		r := httptest.NewRequest("POST", "https://"+baseHost+"/logout", strings.NewReader(url.Values{"csrf": {csrfToken(raw)}}.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.AddCookie(&http.Cookie{Name: cookieName, Value: raw})
+		f.handler.ServeHTTP(httptest.NewRecorder(), r)
+		if resp := f.req("GET", adminHost, "/api/session", nil, session); resp.StatusCode != 401 {
+			t.Errorf("admin API after the base sign-out: %d", resp.StatusCode)
+		} else if _, cleared := cookieValue(resp, adminCookie); !cleared {
+			t.Error("ended admin cookie not cleared")
+		}
+	})
+}
