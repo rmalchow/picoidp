@@ -1,9 +1,9 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, input, output, signal } from '@angular/core';
 import { Icon, apiError } from '@idp/kit';
 import { AdminApi, type DirObject } from './admin-api';
-import { Confirm } from './confirm';
+import { Notices } from './notices';
 import { Picker } from './picker';
-import { can } from './rules';
+import { can, displayName } from './rules';
 
 const CONSEQUENCE: Record<DirObject['kind'], string> = {
   folder: 'It must be empty.',
@@ -12,77 +12,122 @@ const CONSEQUENCE: Record<DirObject['kind'], string> = {
   client: 'Applications using it can no longer sign in.',
 };
 
-/** Move (with `admin`, destination from the picker) and delete (with `delete`), each confirmed. */
+/**
+ * The object header's ⋯ menu (design Decision 8): Move (with `admin`; the destination picked from the
+ * tree among folders with `create`) and Delete (with `delete`), each confirmed in a small dialog.
+ */
 @Component({
   selector: 'idp-object-actions',
-  imports: [Confirm, Icon, Picker],
+  imports: [Icon, Picker],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '(document:pointerdown)': 'outside($event)', '(keydown.escape)': 'close()' },
   template: `
     @if (canMove() || canDelete()) {
-      <section class="kit-section">
-        <h2>Move or delete</h2>
-        @if (error(); as e) { <p class="kit-msg bad" role="alert">{{ e }}</p> }
-        <div class="kit-form-actions">
-          @if (canMove()) {
-            @if (!moving()) {
-              <button type="button" (click)="moving.set(true); dest.set(null)"><idp-icon name="move" /> Move</button>
-            }
-          }
-          @if (canDelete()) {
-            <idp-confirm label="Delete" icon="delete" [busy]="busy()" [question]="deleteQuestion()" (confirmed)="remove()" />
-          }
-        </div>
-        @if (moving()) {
-          <div class="move">
-            @if (dest(); as d) {
+      <span class="pop">
+        <button type="button" class="icon-btn" aria-haspopup="menu" [attr.aria-expanded]="menu()" aria-label="More actions" title="More actions" (click)="menu.set(!menu()); mode.set(null)">
+          <idp-icon name="more" />
+        </button>
+        @if (menu()) {
+          <div class="pop-menu" role="menu">
+            @if (canMove()) { <button type="button" role="menuitem" (click)="open('move')"><idp-icon name="move" /> Move…</button> }
+            @if (canDelete()) { <button type="button" role="menuitem" class="danger" (click)="open('delete')"><idp-icon name="delete" /> Delete…</button> }
+          </div>
+        }
+        @if (mode(); as m) {
+          <div class="pop-menu dialog" role="dialog" [attr.aria-label]="m === 'move' ? 'Move ' + name() : 'Delete ' + name()">
+            @if (error(); as e) { <p class="kit-msg bad" role="alert">{{ e }}</p> }
+            @if (m === 'delete') {
+              <p><strong>Delete the {{ obj().kind }} {{ name() }}?</strong> {{ consequence() }}</p>
               <div class="kit-form-actions">
-                <idp-confirm label="Move to {{ d.name }}" icon="move" [danger]="false" [busy]="busy()" [question]="'Move ' + obj().name + ' to ' + d.name + '?'" (confirmed)="move(d)" />
+                <button type="button" class="primary danger-fill" [disabled]="busy()" (click)="remove()"><idp-icon name="delete" /> Delete</button>
+                <button type="button" (click)="close()">Cancel</button>
+              </div>
+            } @else if (dest(); as d) {
+              <p>Move <strong>{{ name() }}</strong> to <strong>{{ folderName(d) }}</strong>?</p>
+              <div class="kit-form-actions">
+                <button type="button" class="primary" [disabled]="busy()" (click)="move(d)"><idp-icon name="move" /> Move</button>
                 <button type="button" (click)="dest.set(null)">Choose another folder</button>
-                <button type="button" (click)="moving.set(false)">Cancel</button>
+                <button type="button" class="ghost" (click)="close()">Cancel</button>
               </div>
             } @else {
-              <idp-picker label="Destination folder" [kinds]="['folder']" (picked)="dest.set($event)" />
-              <p><button type="button" (click)="moving.set(false)">Cancel</button></p>
+              <p class="title">Move {{ name() }} to…</p>
+              <idp-picker label="Search folders…" [kinds]="['folder']" need="create" refusal="You may not move objects here" [browse]="true" [autofocus]="true" (picked)="dest.set($event)" />
+              <div class="kit-form-actions end"><button type="button" class="ghost" (click)="close()">Cancel</button></div>
             }
           </div>
         }
-      </section>
+      </span>
     }
   `,
-  styles: `.move { margin-top: var(--space-3); max-width: 28rem; }`,
+  styles: `
+    .dialog { width: 26rem; max-width: calc(100vw - 2rem); padding: var(--space-4); white-space: normal; }
+    .dialog p { margin: 0 0 var(--space-3); }
+    .title { font-weight: 600; }
+    .end { justify-content: flex-end; margin-top: var(--space-3); }
+    .danger-fill { background: var(--color-danger); border-color: var(--color-danger); }
+    .danger-fill:hover { background: var(--color-danger-hover); border-color: var(--color-danger-hover); }
+  `,
 })
 export class ObjectActions {
   private readonly api = inject(AdminApi);
+  private readonly notices = inject(Notices);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   readonly obj = input.required<DirObject>();
   readonly changed = output<DirObject>();
   readonly deleted = output<void>();
   protected readonly canMove = computed(() => can(this.obj(), 'admin') && this.obj().folder_id !== null);
   protected readonly canDelete = computed(() => can(this.obj(), 'delete') && this.obj().folder_id !== null);
-  protected readonly moving = signal(false);
+  protected readonly menu = signal(false);
+  protected readonly mode = signal<'move' | 'delete' | null>(null);
   protected readonly dest = signal<DirObject | null>(null);
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
-  protected readonly deleteQuestion = computed(() => `Delete the ${this.obj().kind} ${this.obj().name}? ${CONSEQUENCE[this.obj().kind]}`);
+  protected readonly name = computed(() => displayName(this.obj()));
+  protected readonly consequence = computed(() => CONSEQUENCE[this.obj().kind]);
+
+  protected folderName(f: DirObject): string {
+    return displayName(f);
+  }
+
+  protected open(m: 'move' | 'delete'): void {
+    this.menu.set(false);
+    this.dest.set(null);
+    this.error.set(null);
+    this.mode.set(m);
+  }
+
+  protected close(): void {
+    this.menu.set(false);
+    this.mode.set(null);
+  }
+
+  protected outside(e: Event): void {
+    if ((this.menu() || this.mode()) && !this.host.contains(e.target as Node)) this.close();
+  }
 
   protected async move(d: DirObject): Promise<void> {
     await this.run(async () => {
       this.changed.emit(await this.api.move(this.obj().id, d.id));
-      this.moving.set(false);
+      this.notices.say(`Moved ${this.name()} to ${displayName(d)}.`);
     });
   }
 
   protected async remove(): Promise<void> {
+    const name = this.name();
     await this.run(async () => {
       await this.api.remove(this.obj().id);
+      this.notices.carry(`Deleted ${name}.`);
       this.deleted.emit();
     });
   }
 
   private async run(fn: () => Promise<void>): Promise<void> {
+    this.notices.clear();
     this.busy.set(true);
     this.error.set(null);
     try {
       await fn();
+      this.close();
     } catch (err) {
       this.error.set(apiError(err).message);
     } finally {

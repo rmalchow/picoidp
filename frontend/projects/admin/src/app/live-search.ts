@@ -1,8 +1,8 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { Icon, apiError } from '@idp/kit';
+import { Chip } from './chip';
 import { AdminApi, type DirObject } from './admin-api';
-import { KIND_ICON } from './rules';
 
 /** How many matches the dropdown shows; the rest are on the search page. */
 export const SHOWN = 8;
@@ -14,15 +14,16 @@ const DELAY = 250;
  */
 @Component({
   selector: 'idp-live-search',
-  imports: [Icon],
+  imports: [Chip, Icon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '(focusout)': 'blur($event)' },
   template: `
     <label for="top-search" class="visually-hidden">Search</label>
+    <idp-icon class="glass" name="search" />
     <input
       id="top-search"
       type="search"
-      placeholder="Search"
+      placeholder="Search users, groups, clients…"
       autocomplete="off"
       role="combobox"
       aria-autocomplete="list"
@@ -49,9 +50,7 @@ const DELAY = 250;
             (click)="go(o)"
             (mouseenter)="active.set(i)"
           >
-            <idp-icon [name]="icon(o)" />
-            <span class="name">{{ o.name }}</span>
-            <span class="muted">{{ o.kind }}@if (o.kind === 'user' && o.email) { · {{ o.email }} }</span>
+            <idp-chip [obj]="o" [link]="false" />
           </li>
         } @empty {
           @if (!searching() && !error()) { <li class="note muted">Nothing found.</li> }
@@ -72,15 +71,17 @@ const DELAY = 250;
     }
   `,
   styles: `
-    :host { position: relative; display: block; flex: 0 1 20rem; min-width: 6rem; }
-    input { height: 2rem; width: 100%; }
+    :host { position: relative; display: block; flex: 0 1 26rem; min-width: 6rem; margin-right: auto; margin-left: var(--space-6); }
+    .glass { position: absolute; left: var(--space-3); top: 50%; transform: translateY(-50%); color: var(--color-text-muted); pointer-events: none; }
+    input { height: 2.25rem; width: 100%; padding-left: 2.25rem; border-radius: var(--radius-pill); background: var(--color-surface-sunken); border-color: var(--color-border); }
     ul {
-      position: absolute; top: calc(100% + var(--space-1)); left: 0; right: 0; z-index: 20;
-      min-width: 18rem; max-height: 24rem; overflow: auto; margin: 0; padding: var(--space-1) 0; list-style: none;
-      background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-m); box-shadow: var(--shadow-1);
+      position: absolute; top: calc(100% + var(--space-2)); left: 0; right: 0; z-index: 40;
+      min-width: 20rem; max-height: 28rem; overflow: auto; margin: 0; padding: var(--space-1); list-style: none;
+      background: var(--color-surface-raised); border: 1px solid var(--color-border); border-radius: var(--radius-l); box-shadow: var(--shadow-pop);
     }
-    li { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-3); cursor: pointer; }
+    li { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); cursor: pointer; border-radius: var(--radius-m); }
     li.active { background: var(--color-surface-hover); }
+    @media (max-width: 48rem) { :host { margin-left: 0; } ul { min-width: 0; position: fixed; left: var(--space-3); right: var(--space-3); top: calc(var(--topbar-height) - var(--space-1)); } }
     li.note { cursor: default; }
     li.bad { color: var(--tone-bad); }
     li.all { border-top: 1px solid var(--color-border); color: var(--color-link); }
@@ -105,10 +106,6 @@ export class LiveSearch {
     inject(DestroyRef).onDestroy(() => clearTimeout(this.timer));
   }
 
-  protected icon(o: DirObject) {
-    return KIND_ICON[o.kind];
-  }
-
   protected type(e: Event): void {
     const q = (e.target as HTMLInputElement).value;
     this.q.set(q);
@@ -122,7 +119,7 @@ export class LiveSearch {
     this.searching.set(true);
     this.timer = setTimeout(async () => {
       try {
-        const items = await this.api.search(q.trim());
+        const items = (await this.api.search(q.trim())).items;
         if (this.q() !== q) return; // a later keystroke owns the dropdown
         this.error.set(null);
         this.found.set(items);

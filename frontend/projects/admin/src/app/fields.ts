@@ -1,30 +1,32 @@
 import type { Field } from './attr-form';
 
-export const FOLDER_FIELDS: readonly Field[] = [{ key: 'name', label: 'Name' }];
+export const FOLDER_FIELDS: readonly Field[] = [{ key: 'name', label: 'Name', required: true }];
 
 export const GROUP_FIELDS: readonly Field[] = [
-  { key: 'name', label: 'Name' },
+  { key: 'name', label: 'Name', required: true },
   { key: 'description', label: 'Description' },
 ];
 
 export const USER_FIELDS: readonly Field[] = [
-  { key: 'username', label: 'Username' },
-  { key: 'email', label: 'Email', type: 'email' },
+  { key: 'username', label: 'Username', required: true },
+  { key: 'email', label: 'Email', type: 'email', required: true },
   { key: 'display_name', label: 'Display name' },
   { key: 'given_name', label: 'Given name' },
   { key: 'family_name', label: 'Family name' },
-  { key: 'enabled', label: 'Enabled', type: 'checkbox' },
-  { key: 'expires_at', label: 'Expires', type: 'datetime', hint: 'Empty: never expires.' },
+  { key: 'state', label: 'State', readonly: true, viewOnly: true },
+  { key: 'second_factor', label: 'Second factor', type: 'checkbox', readonly: true, viewOnly: true },
+  { key: 'enabled', label: 'Enabled', type: 'checkbox', editOnly: true },
+  { key: 'expires_at', label: 'Expires', type: 'datetime', hint: 'Empty: never expires.', editOnly: true },
 ];
 
-/** A new user: the attributes without expiry (set afterwards if needed). */
-export const NEW_USER_FIELDS: readonly Field[] = USER_FIELDS.filter((f) => f.key !== 'enabled' && f.key !== 'expires_at');
+/** A new user: the attributes without state and expiry (set afterwards if needed). */
+export const NEW_USER_FIELDS: readonly Field[] = USER_FIELDS.filter((f) => !f.viewOnly && !f.editOnly);
 
 export const CLIENT_IDENTITY: readonly Field[] = [
   { key: 'client_id', label: 'Client id', readonly: true },
   { key: 'display_name', label: 'Display name' },
   { key: 'confidential', label: 'Confidential', type: 'checkbox', readonly: true },
-  { key: 'launch_url', label: 'Launch URL', type: 'url', hint: 'Where "My apps" opens the application; empty: not listed.' },
+  { key: 'launch_url', label: 'Launch URL', type: 'url', link: true, hint: 'Where "My apps" opens the application; empty: not listed.' },
 ];
 
 const GRANTS: Field['options'] = [
@@ -63,9 +65,12 @@ export const CLIENT_PROTOCOL: readonly Field[] = [
 
 /** A new client: identity and redirect URIs; the rest is edited afterwards. */
 export const NEW_CLIENT_FIELDS: readonly Field[] = [
-  { key: 'client_id', label: 'Client id' },
+  { key: 'client_id', label: 'Client id', required: true },
   { key: 'display_name', label: 'Display name' },
   { key: 'confidential', label: 'Confidential (has a secret)', type: 'checkbox' },
   { key: 'redirect_uris', label: 'Redirect URIs (one per line)', type: 'lines' },
   { key: 'grant_types', label: 'Grant types', type: 'multi', options: GRANTS },
 ];
+
+/** A client's one attribute card (design Decision 14): identity and protocol together. */
+export const CLIENT_FIELDS: readonly Field[] = [...CLIENT_IDENTITY, ...CLIENT_PROTOCOL];

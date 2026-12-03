@@ -1,123 +1,135 @@
 import { ChangeDetectionStrategy, Component, inject, input, output, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
 import { Icon, apiError } from '@idp/kit';
-import { AdminApi, type ClientObj, type DirObject } from './admin-api';
+import { AdminApi, type ClientObj, type DirObject, type Principal } from './admin-api';
 import { AttrForm } from './attr-form';
+import { Chip } from './chip';
 import { Confirm } from './confirm';
-import { CLIENT_IDENTITY, CLIENT_PROTOCOL } from './fields';
-import { ObjectActions } from './object-actions';
+import { CLIENT_FIELDS } from './fields';
+import { Notices } from './notices';
 import { Picker } from './picker';
-import { KIND_ICON, can } from './rules';
+import { can, displayName } from './rules';
 import { SecretBox } from './secret-box';
 
 /**
- * A client's Attributes: identity, protocol, who may sign in (its principals: users, groups and
- * folders, each added or removed as its own operation), secret rotation (design Decision 8).
+ * A client's Attributes (design Decision 14): identity and protocol in one card, who may sign in (its
+ * principals: users, groups and folders, each added or removed as its own operation), secret rotation.
  */
 @Component({
   selector: 'idp-client-editor',
-  imports: [AttrForm, Confirm, Icon, ObjectActions, Picker, RouterLink, SecretBox],
+  imports: [AttrForm, Chip, Confirm, Icon, Picker, SecretBox],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'kit-stack' },
   template: `
     <section class="kit-section">
-      <idp-attr-form title="Identity" [obj]="obj()" [fields]="identity" [editable]="can(obj(), 'write')" (changed)="changed.emit($event)" />
+      <idp-attr-form title="Identity and protocol" [obj]="obj()" [fields]="fields" [editable]="can(obj(), 'write')" (changed)="changed.emit($event)" />
     </section>
-    <section class="kit-section">
-      <idp-attr-form title="Protocol" [obj]="obj()" [fields]="protocol" [editable]="can(obj(), 'write')" (changed)="changed.emit($event)" />
-    </section>
-    <section class="kit-section">
-      <h2>Who may sign in</h2>
-      @if (principalError(); as e) { <p class="kit-msg bad" role="alert">{{ e }}</p> }
-      <ul class="adm-list">
+    <section class="card flush">
+      <div class="kit-section-head">
+        <h2>Who may sign in</h2>
+        @if (can(obj(), 'write') && !adding()) {
+          <button type="button" (click)="notices.clear(); adding.set(true)"><idp-icon name="plus" /> Add</button>
+        }
+      </div>
+      @if (adding()) {
+        <div class="inline-form">
+          <idp-picker label="Search users, groups, folders…" [kinds]="['user', 'group', 'folder']" [exclude]="ids()" [autofocus]="true" (picked)="add($event)" />
+          <div class="kit-form-actions"><button type="button" class="ghost" (click)="adding.set(false)">Cancel</button></div>
+        </div>
+      }
+      @if (error(); as e) { <p class="kit-msg bad card-pad" role="alert">{{ e }}</p> }
+      <ul class="rows">
         @for (p of obj().principals; track p.id) {
-          <li>
-            <a [routerLink]="['/objects', p.id]"><idp-icon [name]="icon[p.kind]" /> {{ p.name }}</a>
-            @if (p.path; as path) {
-              <span class="muted">{{ pathText(path) }}</span>
-            }
+          <li class="row">
+            <idp-chip [obj]="p" />
             @if (can(obj(), 'write')) {
-              <button type="button" class="danger" [disabled]="busy()" (click)="remove(p.id)">Remove</button>
+              <span class="row-actions">
+                <idp-confirm [iconOnly]="true" icon="x" label="Remove" confirmLabel="Remove" [busy]="busy()" [question]="question(p)" (confirmed)="remove(p)" />
+              </span>
             }
           </li>
-        } @empty {
-          <li class="muted">Nobody may sign in. Add a user, group or folder.</li>
         }
       </ul>
-      @if (can(obj(), 'write')) {
-        @if (adding()) {
-          <div class="pick">
-            <idp-picker label="Add user, group or folder" [kinds]="['user', 'group', 'folder']" (picked)="add($event.id)" />
-            <p><button type="button" (click)="adding.set(false)">Cancel</button></p>
-          </div>
-        } @else {
-          <button type="button" (click)="adding.set(true)"><idp-icon name="plus" /> Add</button>
-        }
+      @if (!obj().principals.length) {
+        <div class="empty small">
+          <span class="big-ico k-client"><idp-icon name="lock" /></span>
+          <p>Nobody may sign in to {{ obj().name }} yet.</p>
+        </div>
       }
+      <p class="muted foot">Members of these groups, users listed here, and users in listed folders (and below) may sign in. An empty list admits nobody.</p>
     </section>
     @if (obj().confidential && can(obj(), 'credentials')) {
       <section class="kit-section">
-        <h2>Secret</h2>
+        <div class="kit-section-head">
+          <h2>Secret</h2>
+          @if (!secret()) {
+            <idp-confirm label="Rotate secret" icon="refresh" [danger]="false" confirmLabel="Rotate" [busy]="busy()" question="Rotate the secret? The current secret stops working at once." (confirmed)="rotate()" />
+          }
+        </div>
         @if (secretError(); as e) { <p class="kit-msg bad" role="alert">{{ e }}</p> }
         @if (secret(); as s) {
           <idp-secret-box [secret]="s" doneLabel="Close" (done)="secret.set(null)" />
         } @else {
-          <idp-confirm label="Rotate secret" icon="refresh" [busy]="busy()" question="Rotate the secret? The current secret stops working at once." (confirmed)="rotate()" />
+          <p class="muted">Rotating replaces the secret at once and shows the new one a single time.</p>
         }
       </section>
     }
-    <idp-object-actions [obj]="obj()" (changed)="changed.emit($event)" (deleted)="deleted.emit()" />
   `,
-  styles: `.pick { max-width: 28rem; } .adm-list li { display: flex; align-items: center; gap: var(--space-3); }`,
+  styles: `.foot { margin: 0; padding: var(--space-3) var(--space-5) var(--space-4); font-size: var(--font-size-s); border-top: 1px solid var(--color-border); }`,
 })
 export class ClientEditor {
   private readonly api = inject(AdminApi);
+  protected readonly notices = inject(Notices);
   readonly obj = input.required<ClientObj>();
   readonly changed = output<DirObject>();
-  readonly deleted = output<void>();
-  protected readonly identity = CLIENT_IDENTITY;
-  protected readonly protocol = CLIENT_PROTOCOL;
-  protected readonly icon = KIND_ICON;
+  protected readonly fields = CLIENT_FIELDS;
   protected readonly can = can;
   protected readonly busy = signal(false);
   protected readonly adding = signal(false);
-  protected readonly principalError = signal<string | null>(null);
+  protected readonly error = signal<string | null>(null);
   protected readonly secretError = signal<string | null>(null);
   /** The rotated secret: in this component's memory only, gone when the view is left. */
   protected readonly secret = signal<string | null>(null);
 
-  /** The folders above a principal, as `/ › staff › engineering` (the root folder is `/`). */
-  protected pathText(path: { name: string }[]): string {
-    return path.map((f) => f.name).join(' › ');
+  protected ids(): string[] {
+    return this.obj().principals.map((p) => p.id);
   }
 
-  protected add(principalId: string): Promise<void> {
-    return this.change(() => this.api.addClientPrincipal(this.obj().id, principalId));
+  protected question(p: Principal): string {
+    const q = `Remove ${displayName(p)}?`;
+    return this.obj().principals.length === 1 ? `${q} Nobody will be able to sign in to ${this.obj().name}.` : q;
   }
 
-  protected remove(principalId: string): Promise<void> {
-    return this.change(() => this.api.removeClientPrincipal(this.obj().id, principalId));
+  protected add(p: DirObject): Promise<void> {
+    return this.change(() => this.api.addClientPrincipal(this.obj().id, p.id), `${displayName(p)} may now sign in to ${this.obj().name}.`);
+  }
+
+  protected remove(p: Principal): Promise<void> {
+    return this.change(() => this.api.removeClientPrincipal(this.obj().id, p.id), `Removed ${displayName(p)} from who may sign in to ${this.obj().name}.`);
   }
 
   /** One add or remove; the client it answers with is shown. */
-  private async change(op: () => Promise<ClientObj>): Promise<void> {
+  private async change(op: () => Promise<ClientObj>, done: string): Promise<void> {
+    this.notices.clear();
     this.busy.set(true);
-    this.principalError.set(null);
+    this.error.set(null);
     try {
       this.changed.emit(await op());
       this.adding.set(false);
+      this.notices.say(done);
     } catch (err) {
-      this.principalError.set(apiError(err).message);
+      this.error.set(apiError(err).message);
     } finally {
       this.busy.set(false);
     }
   }
 
   protected async rotate(): Promise<void> {
+    this.notices.clear();
     this.busy.set(true);
     this.secretError.set(null);
     try {
       this.secret.set(await this.api.rotateSecret(this.obj().id));
+      this.notices.say('Rotated the secret. Copy it now.');
     } catch (err) {
       this.secretError.set(apiError(err).message);
     } finally {

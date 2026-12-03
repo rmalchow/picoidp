@@ -1,46 +1,134 @@
 import type { IconName } from '@idp/kit';
-import type { AclEntry, DirObject, Kind, Permission } from './admin-api';
+import type { AclEntry, DirObject, Kind, Permission, Ref } from './admin-api';
 
 /** Whether the server lists permission p on obj. The app never derives a permission itself (design Decision 6). */
-export function can(obj: Pick<DirObject, 'permissions'> | null | undefined, p: Permission): boolean {
-  return !!obj && obj.permissions.includes(p);
+export function can(obj: { permissions?: Permission[] } | null | undefined, p: Permission): boolean {
+  return !!obj?.permissions?.includes(p);
 }
 
-/** The eight permissions with their meaning, in the order the grant form offers them. */
-export const PERMISSIONS: readonly { p: Permission; meaning: string }[] = [
-  { p: 'read', meaning: 'see the object and its attributes' },
-  { p: 'write', meaning: 'change attributes' },
-  { p: 'create', meaning: 'create objects in a folder' },
-  { p: 'delete', meaning: 'delete the object' },
-  { p: 'members', meaning: 'add and remove group members' },
-  { p: 'credentials', meaning: 'reset passwords, remove second factors, rotate secrets' },
-  { p: 'acl', meaning: 'grant and revoke access' },
-  { p: 'admin', meaning: 'move the object; administer everything' },
+/**
+ * The eight permissions in the API's order, with what each allows and includes: display text for the
+ * grant form and the Overview, copied from access-control "Permissions" (it decides nothing).
+ */
+export const PERMISSIONS: readonly { p: Permission; meaning: string; includes: string }[] = [
+  { p: 'read', meaning: 'see it (and, on a folder, what is in it)', includes: '' },
+  { p: 'write', meaning: 'change attributes', includes: 'includes read' },
+  { p: 'members', meaning: 'add and remove group members', includes: 'includes read' },
+  { p: 'create', meaning: 'create objects in a folder', includes: 'includes read' },
+  { p: 'delete', meaning: 'delete it', includes: 'includes write and read' },
+  { p: 'credentials', meaning: 'send password resets, remove second factors, rotate client secrets', includes: 'includes read' },
+  { p: 'acl', meaning: 'grant and revoke access, only permissions you hold yourself', includes: 'includes read' },
+  { p: 'admin', meaning: 'everything above, and move objects', includes: '' },
 ];
 
-/** The permissions a grant on obj may name: acl, and then only those the caller holds on obj. */
-export function grantable(obj: DirObject): Permission[] {
-  return can(obj, 'acl') ? PERMISSIONS.map((x) => x.p).filter((p) => can(obj, p)) : [];
+const ORDER = PERMISSIONS.map((x) => x.p);
+
+/** What holding p gives besides p (access-control's implications, transitively). */
+const INCLUDED: Record<Permission, readonly Permission[]> = {
+  read: [],
+  write: ['read'],
+  members: ['read'],
+  create: ['read'],
+  delete: ['write', 'read'],
+  credentials: ['read'],
+  acl: ['read'],
+  admin: ['read', 'write', 'members', 'create', 'delete', 'credentials', 'acl'],
+};
+
+/** The ticked permission that already includes p, if any (the grant form greys p out then). */
+export function includedBy(p: Permission, ticked: readonly Permission[]): Permission | null {
+  return ticked.find((q) => q !== p && INCLUDED[q].includes(p)) ?? null;
 }
 
-/** Whether entry may be revoked from obj's Access section: it targets obj, and the caller holds acl and its permission. */
-export function revocable(obj: DirObject, entry: AclEntry): boolean {
-  return entry.target.id === obj.id && can(obj, 'acl') && can(obj, entry.permission);
+/** The ticked permissions worth granting: those no other ticked one includes, in the API's order. */
+export function toGrant(ticked: readonly Permission[]): Permission[] {
+  return ORDER.filter((p) => ticked.includes(p) && !includedBy(p, ticked));
 }
 
-export type Tab = 'attributes' | 'members' | 'memberships' | 'access' | 'audit';
+/** The permissions a grant on target may name: acl, and then only those the caller holds on it. */
+export function grantable(target: { permissions?: Permission[] }): Permission[] {
+  return can(target, 'acl') ? ORDER.filter((p) => can(target, p)) : [];
+}
 
-/** The sections obj offers (design Decision 4). */
-export function tabsOf(obj: DirObject): Tab[] {
-  const tabs: Tab[] = ['attributes'];
-  if (obj.kind === 'group') tabs.push('members');
-  if (obj.kind === 'user') tabs.push('memberships');
-  if (can(obj, 'acl')) tabs.push('access');
-  tabs.push('audit');
-  return tabs;
+/**
+ * Whether entry may be revoked where it is listed: it is not inherited (an inherited entry is revoked
+ * on its folder), and the caller holds acl and the entry's permission on the entry's target.
+ */
+export function revocable(entry: AclEntry): boolean {
+  return !entry.inherited && can(entry.target, 'acl') && can(entry.target, entry.permission);
+}
+
+export type Tab = 'attributes' | 'access' | 'audit';
+export type AccessView = 'incoming' | 'outgoing';
+
+/**
+ * The Access views obj offers (design Decision 10): Incoming with acl on it; Outgoing for a user,
+ * group or folder when the caller holds acl on it or anywhere. `aclAnywhere` null: not known yet.
+ */
+export function accessViews(obj: DirObject, aclAnywhere: boolean | null): AccessView[] {
+  const views: AccessView[] = [];
+  if (can(obj, 'acl')) views.push('incoming');
+  if (obj.kind !== 'client' && (can(obj, 'acl') || aclAnywhere)) views.push('outgoing');
+  return views;
+}
+
+/** The sections obj offers (design Decision 8). */
+export function tabsOf(obj: DirObject, aclAnywhere: boolean | null = false): Tab[] {
+  return accessViews(obj, aclAnywhere).length ? ['attributes', 'access', 'audit'] : ['attributes', 'audit'];
 }
 
 export const KIND_ICON: Record<Kind, IconName> = { folder: 'folder', user: 'user', group: 'users', client: 'app' };
+
+/** An object's name for people: the root folder (the only folder named `/`) is "Directory". */
+export function displayName(o: { name?: string; kind?: Kind }): string {
+  return o.name === '/' && (o.kind === 'folder' || o.kind === undefined) ? 'Directory' : (o.name ?? '');
+}
+
+/** The UTC date of an API time, as 2027-03-31. */
+export function day(iso: string | null | undefined): string {
+  return iso ? iso.slice(0, 10) : '';
+}
+
+/** A user's state in words, from enabled and expires_at, with the server's `active` as the verdict. */
+export function userState(u: Pick<Ref, 'enabled' | 'expires_at' | 'active'>): string {
+  if (u.enabled === false) return 'Disabled';
+  if (u.expires_at && u.active === false) return `Expired on ${day(u.expires_at)}`;
+  if (u.expires_at) return `Active, expires on ${day(u.expires_at)}`;
+  return 'Active';
+}
+
+/** A list as words: "a", "a and b", "a, b and c" (or "or"). */
+export function words(list: readonly string[], last = 'and'): string {
+  return list.length < 2 ? (list[0] ?? '') : `${list.slice(0, -1).join(', ')} ${last} ${list.at(-1)}`;
+}
+
+/**
+ * What the permissions held on a root allow and do not allow, for the Overview (design Decision 7).
+ * Composed from the server's list; it derives nothing.
+ */
+export function scopeSentence(root: Pick<DirObject, 'kind' | 'permissions' | 'folder_id'>): string {
+  const has = (p: Permission) => can(root, p);
+  const where = root.kind === 'folder' ? (root.folder_id === null ? 'the whole directory' : 'this folder') : `this ${root.kind}`;
+  if (has('admin')) return `You can do everything in ${where}.`;
+  const look = [has('read') && 'see', has('write') && 'change', has('delete') && 'delete'].filter((x): x is string => !!x);
+  const yes = [
+    look.length ? `${words(look)} ${root.kind === 'folder' ? `everything in ${where}` : where}` : '',
+    has('create') ? 'create objects' : '',
+    has('members') ? 'add and remove group members' : '',
+    has('credentials') ? 'send password resets and remove second factors' : '',
+    has('acl') ? 'grant and revoke access' : '',
+  ].filter(Boolean);
+  const objects = [!has('create') && 'create', !has('delete') && 'delete', 'move'].filter((x): x is string => !!x);
+  const no = [
+    !has('write') ? 'change attributes' : '',
+    `${words(objects, 'or')} objects`,
+    !has('members') ? 'manage group members' : '',
+    !has('credentials') ? 'reset credentials' : '',
+    !has('acl') ? 'grant access' : '',
+  ].filter(Boolean);
+  const can_ = yes.length > 1 ? `${yes.slice(0, -1).join(', ')}, and ${yes.at(-1)}` : yes[0];
+  return `You can ${can_}. You cannot ${words(no, 'or')}.`;
+}
 
 /** The fields of current whose value differs from loaded: what a PATCH sends (design Decision 7). */
 export function patchOf(loaded: Record<string, unknown>, current: Record<string, unknown>): Record<string, unknown> {

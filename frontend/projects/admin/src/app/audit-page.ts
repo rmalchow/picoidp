@@ -7,8 +7,13 @@ import { AuditList } from './audit-list';
   imports: [AuditList],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <h1>Audit log</h1>
-    <idp-audit-list />
+    <div class="page-head">
+      <nav class="adm-crumbs" aria-label="Location"><span>Activity</span><span class="sep">/</span><span aria-current="page">Audit log</span></nav>
+      <div class="page-title"><h1>Audit log</h1></div>
+      <p class="page-sub">Every change in the directory, newest first.</p>
+    </div>
+    <section class="card flush pad-top"><idp-audit-list /></section>
   `,
+  styles: `.pad-top { padding-top: var(--space-4); }`,
 })
 export class AuditPage {}

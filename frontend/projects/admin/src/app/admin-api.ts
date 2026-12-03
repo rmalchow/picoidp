@@ -5,11 +5,31 @@ import { firstValueFrom } from 'rxjs';
 export type Kind = 'folder' | 'user' | 'group' | 'client';
 export type Permission = 'read' | 'write' | 'members' | 'create' | 'delete' | 'credentials' | 'acl' | 'admin';
 
-/** How a response names a related object; `kind` is absent where the context implies it. */
+/** A folder above an object, as `path` lists them (root first; the root folder is named `/`). */
+export interface PathRef {
+  id: string;
+  name: string;
+}
+
+/**
+ * How a response names a related object (design Decision 12): id, kind, name and the caller's
+ * permissions always (empty: unreadable); the path and the displayed attributes only when readable.
+ */
 export interface Ref {
   id: string;
   kind?: Kind;
-  name: string;
+  name?: string;
+  permissions?: Permission[];
+  path?: PathRef[];
+  email?: string;
+  display_name?: string;
+  description?: string;
+  avatar_url?: string | null;
+  enabled?: boolean;
+  expires_at?: string | null;
+  active?: boolean;
+  /** Audit targets and actors only: the object no longer exists. */
+  deleted?: boolean;
 }
 
 interface Common {
@@ -19,8 +39,8 @@ interface Common {
   permissions: Permission[];
   created_at: string;
   updated_at: string;
-  /** The folders above the object, root first; on GET /api/objects/{id}, writes and session roots. */
-  path?: Ref[];
+  /** The folders above the object, root first; on GET /api/objects/{id}, search results, writes and session roots. */
+  path?: PathRef[];
 }
 
 export interface FolderObj extends Common {
@@ -65,8 +85,8 @@ export interface ClientObj extends Common {
   principals: Principal[];
 }
 
-/** A client's principal; `path` (the folders above it) only when the caller can read it. */
-export type Principal = Ref & { kind: 'user' | 'group' | 'folder'; path?: { id: string; name: string }[] };
+/** A client's principal, a reference. */
+export type Principal = Ref & { kind: 'user' | 'group' | 'folder' };
 
 /** An object of the directory as the admin API renders it, with the caller's permissions on it. */
 export type DirObject = FolderObj | UserObj | GroupObj | ClientObj;
@@ -79,17 +99,42 @@ export interface Session {
   profile_url: string;
 }
 
+/** A page of a cursor listing: `next` is the cursor of the following page, null at the end. */
+export interface Page<T> {
+  items: T[];
+  next: string | null;
+  total?: number;
+}
+
+/** A row of a group's members or of a user's memberships. */
 export interface Member {
   member: Ref;
   expires_at: string | null;
   note: string;
 }
 
-/** GET /api/principals/{id}/memberships: a page of a user's groups, by the listing cursor. */
-export interface Memberships {
-  items: { group: Ref; expires_at: string | null; note: string }[];
-  next: string | null;
-  total: number;
+export interface Membership {
+  group: Ref;
+  expires_at: string | null;
+  note: string;
+}
+
+/** Query of GET /api/groups/{id}/members and GET /api/principals/{id}/memberships. */
+export interface RelationQuery {
+  q?: string;
+  expiring?: boolean;
+  after?: string;
+  limit?: number;
+}
+
+/** Query of GET /api/search; `after` and `limit` only with `kind`. */
+export interface SearchQuery {
+  kind?: Kind;
+  inactive?: boolean;
+  under?: string;
+  permission?: Permission;
+  after?: string;
+  limit?: number;
 }
 
 export interface AclEntry {
@@ -99,6 +144,8 @@ export interface AclEntry {
   inherited: boolean;
   principal: Ref;
   target: Ref;
+  /** Outgoing with scope=all: the principal the entry names, when it is not the object asked about. */
+  via?: Ref;
 }
 
 export interface Effective {
@@ -111,16 +158,12 @@ export interface Effective {
 export interface AuditEvent {
   id: string;
   occurred_at: string;
-  actor: { id: string | null; name: string };
+  /** A reference for an existing user the caller can read; `{id: null, name: "system"}` for the system. */
+  actor: Ref | { id: null; name: string; deleted?: boolean };
   action: string;
-  target: { id: string; kind: Kind };
+  target: Ref;
   related_id: string | null;
   detail: Record<string, unknown> | null;
-}
-
-export interface AuditPage {
-  items: AuditEvent[];
-  next: string | null;
 }
 
 /** A created object; a confidential client carries its secret once. */
@@ -130,13 +173,23 @@ const PLURAL: Record<Kind, string> = { folder: 'folders', user: 'users', group: 
 
 const enc = encodeURIComponent;
 
+function relationParams(q: RelationQuery): Record<string, string> {
+  const p: Record<string, string> = {};
+  if (q.q) p['q'] = q.q;
+  if (q.expiring) p['expiring'] = '1';
+  if (q.after) p['after'] = q.after;
+  if (q.limit) p['limit'] = String(q.limit);
+  return p;
+}
+
 /** The admin API, one method per endpoint, and the caller's session. */
 @Injectable({ providedIn: 'root' })
 export class AdminApi {
   private readonly http = inject(HttpClient);
   readonly session = signal<Session | null>(null);
-  /** A one-off note for the next object view (never a secret). */
-  readonly notice = signal<string | null>(null);
+  /** The kind of the object the routed view shows, for the sidebar's active item. */
+  readonly viewing = signal<Kind | null>(null);
+  private aclAnywhere?: Promise<boolean>;
 
   private get<T>(url: string, params?: Record<string, string>): Promise<T> {
     return firstValueFrom(this.http.get<T>(url, { params: params ? new HttpParams({ fromObject: params }) : undefined }));
@@ -146,6 +199,22 @@ export class AdminApi {
     const s = await this.get<Session>('/api/session');
     this.session.set(s);
     return s;
+  }
+
+  /** Whether the caller holds `acl` on any object (asked once per session, design Decision 8). */
+  holdsAclAnywhere(): Promise<boolean> {
+    this.aclAnywhere ??= Promise.all(
+      (['folder', 'user', 'group', 'client'] as Kind[]).map((kind) =>
+        this.search('', { kind, permission: 'acl', inactive: kind === 'user', limit: 0 }).then((p) => p.total ?? 0),
+      ),
+    ).then(
+      (totals) => totals.some((n) => n > 0),
+      () => {
+        this.aclAnywhere = undefined;
+        return false;
+      },
+    );
+    return this.aclAnywhere;
   }
 
   async children(id: string): Promise<DirObject[]> {
@@ -172,8 +241,8 @@ export class AdminApi {
     await firstValueFrom(this.http.delete(`/api/objects/${enc(id)}`));
   }
 
-  async members(id: string): Promise<Member[]> {
-    return (await this.get<{ items: Member[] }>(`/api/groups/${enc(id)}/members`)).items;
+  members(id: string, q: RelationQuery = {}): Promise<Page<Member>> {
+    return this.get<Page<Member>>(`/api/groups/${enc(id)}/members`, relationParams(q));
   }
 
   async addMember(id: string, memberId: string, expiresAt: string | null, note: string): Promise<void> {
@@ -184,12 +253,17 @@ export class AdminApi {
     await firstValueFrom(this.http.delete(`/api/groups/${enc(id)}/members/${enc(memberId)}`));
   }
 
-  memberships(id: string): Promise<Memberships> {
-    return this.get<Memberships>(`/api/principals/${enc(id)}/memberships`);
+  memberships(id: string, q: RelationQuery = {}): Promise<Page<Membership>> {
+    return this.get<Page<Membership>>(`/api/principals/${enc(id)}/memberships`, relationParams(q));
   }
 
   async acl(id: string): Promise<AclEntry[]> {
     return (await this.get<{ items: AclEntry[] }>(`/api/objects/${enc(id)}/acl`)).items;
+  }
+
+  /** Entries naming the principal id on targets the caller holds acl on; `all`: also those it stands for. */
+  async principalAcl(id: string, scope: 'direct' | 'all' = 'direct'): Promise<AclEntry[]> {
+    return (await this.get<{ items: AclEntry[] }>(`/api/principals/${enc(id)}/acl`, scope === 'all' ? { scope } : undefined)).items;
   }
 
   grant(id: string, principalId: string, permission: Permission, recursive: boolean): Promise<AclEntry> {
@@ -230,14 +304,24 @@ export class AdminApi {
     return firstValueFrom(this.http.delete<ClientObj>(`/api/clients/${enc(id)}/principals/${enc(principalId)}`));
   }
 
-  async search(q: string): Promise<DirObject[]> {
-    return (await this.get<{ items: DirObject[] }>('/api/search', { q })).items;
+  /** Without `kind`: at most 50 of every kind, unpaged (q 2+ characters); with `kind`: a page and the total. */
+  search(q: string, opts: SearchQuery = {}): Promise<Page<DirObject>> {
+    const params: Record<string, string> = {};
+    if (q) params['q'] = q;
+    if (opts.kind) params['kind'] = opts.kind;
+    if (opts.inactive) params['inactive'] = '1';
+    if (opts.under) params['under'] = opts.under;
+    if (opts.permission) params['permission'] = opts.permission;
+    if (opts.after) params['after'] = opts.after;
+    if (opts.limit != null) params['limit'] = String(opts.limit);
+    return this.get<Page<DirObject>>('/api/search', params);
   }
 
-  audit(opts: { object?: string; before?: string } = {}): Promise<AuditPage> {
+  audit(opts: { object?: string; before?: string; limit?: number } = {}): Promise<Page<AuditEvent>> {
     const params: Record<string, string> = {};
     if (opts.object) params['object'] = opts.object;
     if (opts.before) params['before'] = opts.before;
-    return this.get<AuditPage>('/api/audit', params);
+    if (opts.limit) params['limit'] = String(opts.limit);
+    return this.get<Page<AuditEvent>>('/api/audit', params);
   }
 }

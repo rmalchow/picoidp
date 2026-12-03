@@ -16,6 +16,14 @@ export interface Field {
   readonly?: boolean;
   hint?: string;
   placeholder?: string;
+  /** Marked with * and required in forms. */
+  required?: boolean;
+  /** Shown only while editing (e.g. the inputs a computed view field stands for). */
+  editOnly?: boolean;
+  /** Shown only when not editing (a computed value such as a user's state). */
+  viewOnly?: boolean;
+  /** A URL shown as a link opening in a new tab. */
+  link?: boolean;
 }
 
 function toForm(f: Field, v: unknown): FormValue {
@@ -73,15 +81,15 @@ function toApi(f: Field, v: FormValue): unknown {
     @if (saved()) { <p class="kit-msg ok" role="status">Saved.</p> }
     @if (generalError(); as e) { <p class="kit-msg bad" role="alert">{{ e }}</p> }
     <form [id]="formId" class="adm-fields" (submit)="save($event)">
-      @for (f of fields(); track f.key) {
-        <div [class.wide]="f.type === 'lines' || f.type === 'multi'">
+      @for (f of shownFields(); track f.key) {
+        <div [class.wide]="editing() && (f.type === 'lines' || f.type === 'multi')" [class.span2]="!editing() && (f.type === 'lines' || f.type === 'multi')">
           @if (editing() && !f.readonly) {
             @switch (f.type) {
               @case ('checkbox') {
                 <label class="check"><input type="checkbox" [checked]="form()[f.key]" (change)="setChecked(f.key, $event)" /> {{ f.label }}</label>
               }
               @case ('lines') {
-                <label [for]="formId + f.key">{{ f.label }}</label>
+                <label [for]="formId + f.key">{{ f.label }}@if (f.required) {<span class="req" aria-hidden="true">*</span>}</label>
                 <textarea [id]="formId + f.key" rows="3" [value]="form()[f.key]" [attr.aria-invalid]="fieldError(f.key) ? true : null" (input)="setText(f.key, $event)"></textarea>
               }
               @case ('select') {
@@ -101,9 +109,10 @@ function toApi(f: Field, v: FormValue): unknown {
                 </fieldset>
               }
               @default {
-                <label [for]="formId + f.key">{{ f.label }}</label>
+                <label [for]="formId + f.key">{{ f.label }}@if (f.required) {<span class="req" aria-hidden="true">*</span>}</label>
                 <input
                   [id]="formId + f.key"
+                  [required]="!!f.required"
                   [type]="f.type === 'datetime' ? 'datetime-local' : f.type === 'seconds' ? 'number' : f.type === 'email' ? 'email' : 'text'"
                   [value]="form()[f.key]"
                   [attr.placeholder]="f.placeholder || null"
@@ -124,7 +133,13 @@ function toApi(f: Field, v: FormValue): unknown {
                 @case ('multi') { {{ asList(value(f)).join(', ') || '—' }} }
                 @case ('seconds') { {{ value(f) == null ? (f.placeholder ?? 'default') : value(f) + ' s' }} }
                 @case ('select') { {{ optionLabel(f) }} }
-                @default { {{ value(f) || '—' }} }
+                @default {
+                  @if (f.link && value(f)) {
+                    <a class="ext" [href]="asString(value(f))" target="_blank" rel="noopener noreferrer">{{ value(f) }} <idp-icon name="external-link" /></a>
+                  } @else {
+                    {{ value(f) || '—' }}
+                  }
+                }
               }
             </div>
           }
@@ -132,9 +147,12 @@ function toApi(f: Field, v: FormValue): unknown {
       }
     </form>
     @if (create()) {
+      <ng-content />
       <div class="kit-form-actions create">
-        <button type="submit" [attr.form]="formId" class="primary" [disabled]="busy()"><idp-icon name="plus" /> Create</button>
+        <button type="submit" [attr.form]="formId" class="primary" [disabled]="busy()"><idp-icon name="plus" /> {{ createLabel() }}</button>
+        <button type="button" (click)="cancelled.emit()">Cancel</button>
       </div>
+      <p class="muted hint"><span class="req">*</span> required</p>
     }
   `,
   styles: `
@@ -147,7 +165,9 @@ function toApi(f: Field, v: FormValue): unknown {
     fieldset { border: 0; margin: 0; padding: 0; }
     legend { font-size: var(--font-size-s); font-weight: 500; color: var(--color-text-muted); margin-bottom: var(--space-1); padding: 0; }
     .hint { font-size: var(--font-size-xs); margin-top: var(--space-1); }
-    .create { margin-top: var(--space-4); }
+    .create { margin-top: var(--space-5); }
+    .ext { display: inline-flex; align-items: center; gap: var(--space-1); overflow-wrap: anywhere; }
+    .ext idp-icon { width: 0.9em; height: 0.9em; }
   `,
 })
 export class AttrForm {
@@ -163,6 +183,8 @@ export class AttrForm {
   /** Create mode: receives every field's API value; a rejection is shown like a failed save. */
   readonly submit = input<(body: Record<string, unknown>) => Promise<unknown>>();
   readonly changed = output<DirObject>();
+  readonly createLabel = input('Create');
+  readonly cancelled = output<void>();
 
   protected readonly formId = `attrs-${++AttrForm.seq}-`;
   private readonly editingNow = signal(false);
@@ -172,6 +194,7 @@ export class AttrForm {
   protected readonly error = signal<ApiError | null>(null);
   private readonly draft = signal<Record<string, FormValue> | null>(null);
   protected readonly form = computed(() => this.draft() ?? this.initial());
+  protected readonly shownFields = computed(() => this.fields().filter((f) => (this.editing() ? !f.viewOnly : !f.editOnly)));
   private readonly initial = computed(() => {
     const o = this.values();
     return Object.fromEntries(this.fields().map((f) => [f.key, toForm(f, o[f.key])]));
@@ -241,7 +264,7 @@ export class AttrForm {
   }
 
   private body(form: Record<string, FormValue>): Record<string, unknown> {
-    return Object.fromEntries(this.fields().filter((f) => !f.readonly).map((f) => [f.key, toApi(f, form[f.key])]));
+    return Object.fromEntries(this.fields().filter((f) => !f.readonly && !f.viewOnly).map((f) => [f.key, toApi(f, form[f.key])]));
   }
 
   protected async save(e: Event): Promise<void> {

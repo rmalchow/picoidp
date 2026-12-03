@@ -1,38 +1,39 @@
 import { ChangeDetectionStrategy, Component, effect, inject, input, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
 import { Icon, apiError } from '@idp/kit';
 import { AdminApi, type DirObject } from './admin-api';
-import { KIND_ICON } from './rules';
+import { Chip } from './chip';
 
 const LIMIT = 50;
 
-/** /admin/search?q=: the admin API's search, each result linked to its object (design Decision 11). */
+/** /admin/search?q=: the admin API's search over every kind, in its order, as chips (design Decision 5). */
 @Component({
   selector: 'idp-search',
-  imports: [Icon, RouterLink],
+  imports: [Chip, Icon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <h1>Search</h1>
+    <div class="page-head">
+      <div class="page-title"><h1>Search</h1></div>
+      @if (items(); as list) {
+        <p class="page-sub">{{ list.length >= limit ? 'The first 50 matches' : list.length + (list.length === 1 ? ' match' : ' matches') }} for “{{ q() }}”</p>
+      }
+    </div>
     @if ((q() ?? '').trim().length < 2) {
-      <p class="muted">Type at least 2 characters. Search finds usernames, emails, client ids and names of groups and folders.</p>
+      <div class="card empty"><span class="big-ico k-user"><idp-icon name="search" /></span><p>Type at least 2 characters. Search finds usernames, emails, display names, client ids and names of groups and folders.</p></div>
     } @else {
       @if (error(); as e) { <p class="kit-msg bad" role="alert">{{ e }}</p> }
       @if (items(); as list) {
-        @if (list.length >= limit) { <p class="kit-msg info">Showing the first 50. Refine the search.</p> }
-        <ul class="adm-list">
-          @for (o of list; track o.id) {
-            <li>
-              <a [routerLink]="['/objects', o.id, 'attributes']"><idp-icon [name]="icon(o)" /> {{ o.name }}</a>
-              <span class="muted">{{ o.kind }}@if (o.kind === 'user') { · {{ o.email }} }@if (o.kind === 'user' && !o.active) { · inactive }</span>
-            </li>
-          } @empty {
-            <li class="muted">Nothing found for “{{ q() }}”.</li>
-          }
-        </ul>
+        @if (list.length >= limit) { <p class="kit-msg info">Showing the first 50. Refine the search, or use the lists in the sidebar.</p> }
+        <section class="card flush">
+          <ul class="rows">
+            @for (o of list; track o.id) {
+              <li class="row"><idp-chip [obj]="o" size="list" /></li>
+            }
+          </ul>
+          @if (!list.length) { <div class="empty"><p>Nothing found for “{{ q() }}”.</p></div> }
+        </section>
       }
     }
   `,
-  styles: `.adm-list li { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }`,
 })
 export class Search {
   private readonly api = inject(AdminApi);
@@ -48,13 +49,9 @@ export class Search {
       this.error.set(null);
       if (q.length < 2) return;
       this.api.search(q).then(
-        (items) => this.q()?.trim() === q && this.items.set(items),
+        (p) => this.q()?.trim() === q && this.items.set(p.items),
         (err) => this.error.set(apiError(err).message),
       );
     });
-  }
-
-  protected icon(o: DirObject) {
-    return KIND_ICON[o.kind];
   }
 }
