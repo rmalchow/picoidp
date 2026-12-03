@@ -445,3 +445,21 @@ func TestAdminHost(t *testing.T) {
 		}
 	})
 }
+
+// TestAdminAppOneHost: without an admin URL the base host serves the admin app behind the idp session.
+func TestAdminAppOneHost(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := newAdminFixture(t, gdb, "")
+		deep := "/admin/objects/" + f.alice.ID.String() + "/access"
+		if resp := f.req("GET", baseHost, deep, nil); resp.StatusCode != 303 || resp.Header.Get("Location") != "/login?return="+deep {
+			t.Errorf("signed out: %d %s", resp.StatusCode, resp.Header.Get("Location"))
+		}
+		alice := f.login("alice")
+		if resp := f.req("GET", baseHost, deep, nil, alice); resp.StatusCode != 200 || resp.Header.Get("Cache-Control") != "no-store" {
+			t.Errorf("signed in: %d %s", resp.StatusCode, resp.Header.Get("Cache-Control"))
+		}
+		if resp := f.req("GET", baseHost, "/admin/chunk-AAAAAAAA.js", nil, alice); resp.StatusCode != 404 {
+			t.Errorf("stale asset: %d", resp.StatusCode)
+		}
+	})
+}

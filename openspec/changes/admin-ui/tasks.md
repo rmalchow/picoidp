@@ -41,8 +41,8 @@
 
 ## 6. Tests (basic)
 
-- [ ] 6.1 Admin app vitest: `patchOf` (changed fields only, `null` for a cleared expiry); `TreeStore` expansion along a `path`; `can()`; the grantable permissions and revocable entries for `acl` without `admin`; `AuditList` appending a page and stopping at `next: null`
-- [ ] 6.2 Go, `backend/internal/web/admin_test.go`: one-host `/admin/` with `Deps.Admin: testApp`: signed out → `/login?return=/admin/objects/<uuid>/access`, signed in → entry page with `Cache-Control: no-store`, `GET /admin/chunk-AAAAAAAA.js` → 404
+- [x] 6.1 Admin app vitest: `patchOf` (changed fields only, `null` for a cleared expiry); `TreeStore` expansion along a `path`; `can()`; the grantable permissions and revocable entries for `acl` without `admin`; `AuditList` appending a page and stopping at `next: null`
+- [x] 6.2 Go, `backend/internal/web/admin_test.go`: one-host `/admin/` with `Deps.Admin: testApp`: signed out → `/login?return=/admin/objects/<uuid>/access`, signed in → entry page with `Cache-Control: no-store`, `GET /admin/chunk-AAAAAAAA.js` → 404
 
 ## 7. Dev stack and docs (Decision 14)
 
