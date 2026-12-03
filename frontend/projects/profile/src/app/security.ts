@@ -2,13 +2,14 @@ import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { Icon } from '@idp/kit';
 import { MeApi, type SessionInfo, apiError } from './me-api';
+import { Mfa } from './mfa';
 import { GO_TO } from './unauthorized';
 import { describeUserAgent } from './user-agent';
 
-/** Security: password change and the user's own sessions. */
+/** Security: password change, two-step sign-in and the user's own sessions. */
 @Component({
   selector: 'idp-security',
-  imports: [DatePipe, Icon],
+  imports: [DatePipe, Icon, Mfa],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'kit-stack' },
   template: `
@@ -39,6 +40,8 @@ import { describeUserAgent } from './user-agent';
         </form>
       }
     </section>
+
+    <idp-mfa />
 
     <section class="kit-section">
       <h2>Sessions</h2>

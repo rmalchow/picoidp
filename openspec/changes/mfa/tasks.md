@@ -35,8 +35,8 @@
 ## 6. Profile app
 
 - [x] 6.1 `me-api.ts`: types and calls for `/api/me/mfa/…`; `webauthn.ts`: support check and `createPasskey(options)` over `parseCreationOptionsFromJSON` / `navigator.credentials.create` / `toJSON`
-- [ ] 6.2 `mfa.ts`, included in `security.ts` between Password and Sessions: authenticator app (set-up panel with QR, grouped secret, code; remove with confirmation), passkeys (list, add with name, rename, remove), recovery codes (count, new set), the one-time codes box with Copy and Download, the `reauth_required` message with the sign-in-again link to `/login?return=/profile/security`
-- [ ] 6.3 Basic tests: `webauthn.ts` support check without `PublicKeyCredential`; the downloaded codes text lists every code on its own line
+- [x] 6.2 `mfa.ts`, included in `security.ts` between Password and Sessions: authenticator app (set-up panel with QR, grouped secret, code; remove with confirmation), passkeys (list, add with name, rename, remove), recovery codes (count, new set), the one-time codes box with Copy and Download, the `reauth_required` message with the sign-in-again link to `/login?return=/profile/security`
+- [x] 6.3 Basic tests: `webauthn.ts` support check without `PublicKeyCredential`; the downloaded codes text lists every code on its own line
 
 ## 7. Docs
 
