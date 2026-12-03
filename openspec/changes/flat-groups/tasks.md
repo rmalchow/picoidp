@@ -46,9 +46,9 @@
 
 ## 7. Verification
 
-- [ ] 7.1 `development/dev check` passes
-- [ ] 7.2 `development/dev test` passes on sqlite, postgres and mysql, the migration tests of 1.8 and 1.9 included
-- [ ] 7.3 `development/dev ui-check` passes
-- [ ] 7.4 `npx openspec validate flat-groups --strict` passes
-- [ ] 7.5 A grep of `backend/`, `frontend/projects/` and `openspec/specs/` (after archive) for `nested`, `transitive`, `member_group`, `MemberGroup`, `CycleError` finds only the frozen `00002` migrations, `postgres/00011_flat_memberships.sql`, `flatten.go`, the migration tests of 1.8 and 1.9, and the folder-move cycle
+- [x] 7.1 `development/dev check` passes
+- [x] 7.2 `development/dev test` passes on sqlite, postgres and mysql, the migration tests of 1.8 and 1.9 included
+- [x] 7.3 `development/dev ui-check` passes
+- [x] 7.4 `npx openspec validate flat-groups --strict` passes
+- [x] 7.5 A grep of `backend/`, `frontend/projects/` and `openspec/specs/` (after archive) for `nested`, `transitive`, `member_group`, `MemberGroup`, `CycleError` finds only the frozen `00002` migrations, `postgres/00011_flat_memberships.sql`, `flatten.go`, the migration tests of 1.8 and 1.9, and the folder-move cycle
 - [ ] 7.6 Dev stack by hand: a database at 9 with `wiki-editors ← eng-admins` upgrades; the admin app shows bob in `wiki-editors` with the flattening note, no "Also through nesting", no Memberships tab on a group, and refuses a group in the member picker
