@@ -49,6 +49,12 @@ var stylesheet []byte
 //go:embed static/passkey.js
 var passkeyScript []byte
 
+// The keyhole mark, as the pages' and the apps' icon; also at /favicon.ico, which browsers ask for
+// on pages without an icon link (SVG: every current browser takes it there).
+//
+//go:embed static/favicon.svg
+var favicon []byte
+
 // Roboto Condensed, variable weight, latin subset (@fontsource-variable/roboto-condensed 5.3.0,
 // SIL OFL 1.1: static/roboto-condensed-OFL.txt). Self-hosted: the pages make no outside requests.
 //
@@ -182,6 +188,14 @@ func (h *handler) mountShared(mux *http.ServeMux) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		_, _ = w.Write(passkeyScript)
 	})
+	icon := func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "image/svg+xml")
+		w.Header().Set("Cache-Control", "public, max-age=604800")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		_, _ = w.Write(favicon)
+	}
+	mux.HandleFunc("GET /static/favicon.svg", icon)
+	mux.HandleFunc("GET /favicon.ico", icon)
 	mux.HandleFunc("GET /static/roboto-condensed.woff2", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "font/woff2")
 		w.Header().Set("Cache-Control", "public, max-age=604800")

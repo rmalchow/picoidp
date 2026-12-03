@@ -366,6 +366,11 @@ func TestAdminHost(t *testing.T) {
 		if resp := f.req("GET", adminHost, "/api/me", nil, alice); resp.StatusCode != 404 {
 			t.Errorf("/api/me on the admin host: %d", resp.StatusCode)
 		}
+		for _, h := range []string{baseHost, adminHost} {
+			if resp := f.req("GET", h, "/favicon.ico", nil); resp.StatusCode != 200 || resp.Header.Get("Content-Type") != "image/svg+xml" {
+				t.Errorf("/favicon.ico on %s: %d %s", h, resp.StatusCode, resp.Header.Get("Content-Type"))
+			}
+		}
 		if resp := f.req("GET", baseHost, "/admin/folders?x=1", nil); resp.StatusCode != 308 || resp.Header.Get("Location") != testAdminURL+"/admin/folders" {
 			t.Errorf("/admin on the base host: %d %s", resp.StatusCode, resp.Header.Get("Location"))
 		}
