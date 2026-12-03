@@ -84,8 +84,8 @@ services:
       IDP_TRUSTED_PROXIES: 172.16.0.0/12,192.168.0.0/16,10.0.0.0/8
     ports:
       - "127.0.0.1:${DEV_IDP_PORT:-8380}:8080"
-    # Everything on www except /profile (the profile-ui service), and everything on admin (the
-    # admin-ui change later routes /admin there to its ng serve). www.idp.localhost is
+    # Everything on www except /profile (the profile-ui service), and everything on admin except
+    # /admin (the admin-ui service). www.idp.localhost is
     # for browser automation, which resolves *.localhost to 127.0.0.1 without DNS (Traefik's
     # self-signed default certificate there). URLs idp emits keep IDP_BASE_URL either way.
     # Traefik passes the original Host, by which idp tells the admin host from the base host.
@@ -127,7 +127,7 @@ services:
   # node_modules and the caches live in development/data/ui/, pre-created by `dev` as the user.
   # The whole repository is mounted (not only frontend/), because `ng build` (dev ui-check runs
   # in this service) writes to ../backend/internal/spa/dist.
-  profile-ui:
+  profile-ui: &ui-service
     image: node:24-bookworm-slim
     restart: unless-stopped
     user: "${DEV_UID:?run through development/dev}:${DEV_GID:?run through development/dev}"
@@ -143,9 +143,11 @@ services:
       - ./data/ui/node_modules:/src/frontend/node_modules
       - ./data/ui/angular-cache:/src/frontend/.angular
       - ./data/ui/npm-cache:/cache/npm
-    # npm ci only when the lockfile is newer than the last install; node_modules/.bin/ng rather
-    # than npx (npx as PID 1 logs "npm error signal SIGTERM" on every stop).
-    command: ["sh", "-c", "[ node_modules/.package-lock.json -nt package-lock.json ] || npm ci --no-audit --no-fund; exec node_modules/.bin/ng serve profile --host 0.0.0.0 --port 4420 --allowed-hosts www.${BASE_DOMAIN} --allowed-hosts www.idp.localhost"]
+    # npm ci only when the lockfile is newer than the last install, under a lock in the shared npm
+    # cache: profile-ui, admin-ui and dev ui-check share node_modules, and two npm ci at once
+    # leave a broken tree. node_modules/.bin/ng rather than npx (npx as PID 1 logs "npm error
+    # signal SIGTERM" on every stop).
+    command: ["sh", "-c", "flock /cache/npm/install.lock sh -c '[ node_modules/.package-lock.json -nt package-lock.json ] || npm ci --no-audit --no-fund'; exec node_modules/.bin/ng serve profile --host 0.0.0.0 --port 4420 --allowed-hosts www.${BASE_DOMAIN} --allowed-hosts www.idp.localhost"]
     labels:
       - "traefik.enable=true"
       # /profile and below; beats the idp's host-only rule.
@@ -154,6 +156,23 @@ services:
       - "traefik.http.routers.profile-ui.tls=true"
       - "traefik.http.routers.profile-ui.service=profile-ui"
       - "traefik.http.services.profile-ui.loadbalancer.server.port=4420"
+
+  # The admin app (project `admin`) with hot reload, at https://admin.${BASE_DOMAIN}/admin/: the
+  # separate-host layout (IDP_ADMIN_URL on the idp service). Like profile-ui: /admin goes to
+  # ng serve, everything else on admin (/api, /login, /login/callback, /logout, /avatars) stays
+  # with the idp. Signed out, the app's 401 handling starts the sign-in through /login.
+  admin-ui:
+    <<: *ui-service
+    ports:
+      - "127.0.0.1:${DEV_ADMIN_UI_PORT:-4410}:4410"
+    command: ["sh", "-c", "flock /cache/npm/install.lock sh -c '[ node_modules/.package-lock.json -nt package-lock.json ] || npm ci --no-audit --no-fund'; exec node_modules/.bin/ng serve admin --host 0.0.0.0 --port 4410 --allowed-hosts admin.${BASE_DOMAIN}"]
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.admin-ui.rule=Host(`admin.${BASE_DOMAIN}`) && PathPrefix(`/admin`)"
+      - "traefik.http.routers.admin-ui.priority=100"
+      - "traefik.http.routers.admin-ui.tls=true"
+      - "traefik.http.routers.admin-ui.service=admin-ui"
+      - "traefik.http.services.admin-ui.loadbalancer.server.port=4410"
 
   # The development relying party (backend/cmd/rp), started by `dev rp` (profile rp), at
   # https://rp.${BASE_DOMAIN}. It registers itself as the client dev-rp in the development

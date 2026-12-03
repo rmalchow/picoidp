@@ -9,7 +9,7 @@ development/dev logs idp -f
 development/dev db        # a shell on the current development database (sqlite3, psql or mariadb)
 development/dev test      # backend/scripts/test.sh on all three databases, exactly as CI runs it
 development/dev check     # backend/scripts/check.sh (gofmt, vet, static build, migration parity, mod tidy)
-development/dev ui-check  # frontend/scripts/check.sh (ng build profile, ng test profile), as CI runs it
+development/dev ui-check  # frontend/scripts/check.sh (ng build and ng test of both apps), as CI runs it
 development/dev down      # stop, keep data;  reset: also delete the current database's data
 ```
 
@@ -41,7 +41,8 @@ It serialises writers, which is fine for one instance; deployments that need mor
 | Service | Port (127.0.0.1) | What |
 |---|---|---|
 | `idp` | 8380 | `backend/cmd/idp`, hot-reloaded by air (`development/air/idp.toml`) |
-| `profile-ui` | 4420 | `ng serve profile`: the profile app with hot reload, behind Traefik at `/profile` |
+| `profile-ui` | 4420 | `ng serve profile`: the profile app with hot reload, behind Traefik at `www.…/profile` |
+| `admin-ui` | 4410 | `ng serve admin`: the admin app with hot reload, behind Traefik at `admin.…/admin` |
 | `mailpit` | 8390 (inbox), 8392 (SMTP) | catches every email idp sends (`IDP_SMTP_URL=smtp://mailpit:1025?tls=none`) |
 | `postgres` | 5462 | profile `postgres`, development database (named volume) |
 | `mariadb` | 3316 | profile `mariadb`, development database (named volume) |
@@ -96,9 +97,16 @@ which is not a directory object) and back to `/login/callback`, which sets `__Ho
 Signed in on `www.` already, this is a few redirects without a form. "Sign out" on `admin.`
 (`/logout`, confirmed) ends the `www.` session too; signing out on `www.` ends the admin session.
 
-Until the `admin-ui` change builds the admin app into the binary, `/admin/` answers 503; the admin
-API is usable with curl and the `__Host-idp_admin` cookie from the browser (`GET /api/session`
-names the caller and their roots).
+In the dev stack `admin.$BASE_DOMAIN/admin…` is served by `admin-ui` (`ng serve admin`, live reload);
+the rest of `admin.` (`/api`, `/login`, `/login/callback`, `/logout`, `/avatars`) by the idp. `ng serve`
+has no session gate: signed out, the app shell flashes up, its `GET /api/session` answers 401 and the
+app sends the browser to `/login` on `admin.`. The profile app shows "Administration" (to
+`https://admin.$BASE_DOMAIN/admin/`) to every user holding an ACL entry.
+
+**Trying the one-host layout.** Comment out `IDP_ADMIN_URL` in the `idp` service of
+`development/docker-compose.yml`, build the admin app (`development/dev ui-check`, or
+`ng build admin` in `frontend/`) and run `development/dev up`, which recreates the idp service. https://www.$BASE_DOMAIN/admin/ is then the embedded build served by the binary behind the
+idp session (there is no `ng serve` route for `/admin` on `www.`).
 
 ## Trying OIDC: `dev rp`
 
@@ -128,7 +136,7 @@ no `/etc/hosts` entries are needed. The apex has no DNS record, so there is no a
 | Host | Service |
 |---|---|
 | `www.$BASE_DOMAIN` | idp (everything), except `/profile…`: profile-ui (`ng serve`) |
-| `admin.$BASE_DOMAIN` | idp: the admin app, the admin API and the admin sign-in |
+| `admin.$BASE_DOMAIN` | idp: the admin API and the admin sign-in; `/admin…`: admin-ui (`ng serve`) |
 | `mail.$BASE_DOMAIN` | mailpit's inbox |
 | `www.idp.localhost` | the same as www, for browser automation (Chromium resolves `*.localhost` without DNS; Traefik's self-signed default certificate, so ignore certificate errors) |
 
@@ -177,24 +185,30 @@ the same file names) and `go mod tidy -diff`.
 
 ## The frontend
 
-`frontend/` is one Angular workspace (`angular.json`) with the app `profile` (the admin app joins it
-later) and a kit in `projects/kit/src` (tokens, base and form styles, tabs, theme, lucide icons),
+`frontend/` is one Angular workspace (`angular.json`) with the apps `profile` and `admin` and a kit in
+`projects/kit/src` (tokens, base and form styles, tabs, theme, lucide icons, the top bar, avatar, the
+401 interceptor and the API error shape),
 trimmed from katalog's and compiled into each app through the `@idp/kit` path alias and the SCSS
 include path; it is source, not a library.
 
-- **Dev loop.** `dev up` starts `profile-ui` (`node:24-bookworm-slim`, `ng serve profile` on 4420).
-  Traefik routes `https://www.$BASE_DOMAIN/profile…` to it (priority 100) and everything else, `/api/me`
-  and `/login` included, to the idp, so the app runs on the real origin with the real session cookie.
+- **Dev loop.** `dev up` starts `profile-ui` (`node:24-bookworm-slim`, `ng serve profile` on 4420)
+  and `admin-ui` (`ng serve admin` on 4410). Traefik routes `https://www.$BASE_DOMAIN/profile…` to the
+  first and `https://admin.$BASE_DOMAIN/admin…` to the second (priority 100) and everything else,
+  `/api` and `/login` included, to the idp, so each app runs on its real origin with the real cookie.
   `ng serve` has no session gate: signed out, the app's first `/api/me` call answers 401 and the app
   sends the browser to `/login`. `node_modules` and the npm and Angular caches live in
-  `development/data/ui/` (pre-created by `dev` as you); the service runs `npm ci` itself when
-  `package-lock.json` is newer than the last install.
-- **Build and embedding.** `ng build profile` writes `backend/internal/spa/dist/profile/` (git-ignored
-  except `dist/.gitkeep`), which `backend/internal/spa` embeds with `//go:embed all:dist`. A binary built
-  without it still compiles and answers `/profile/` with 503, so the Go checks and tests never need
+  `development/data/ui/` (pre-created by `dev` as you), shared by both services; each runs `npm ci`
+  itself when `package-lock.json` is newer than the last install, under `flock` on
+  `/cache/npm/install.lock` so that only one installs (`dev ui-check` takes the same lock). After a
+  lockfile change the install replaces `node_modules` under a running `ng serve`: restart
+  `profile-ui` and `admin-ui` then.
+- **Build and embedding.** `ng build profile` and `ng build admin` write
+  `backend/internal/spa/dist/<app>/` (git-ignored except `dist/.gitkeep`), which `backend/internal/spa`
+  embeds with `//go:embed all:dist`. One admin build serves both layouts. A binary built without them
+  still compiles and answers `/profile/` and `/admin/` with 503, so the Go checks and tests never need
   Node. The release image builds the app in its own Node stage (`deployment/Dockerfile`). Air ignores
   `internal/spa/dist`, so a local `ng build` does not restart the dev binary; it does not reload the
   embedded build either (restart the idp service to serve a new local build on port 8380).
 - **Checks.** `development/dev ui-check` runs `frontend/scripts/check.sh` (`npm ci` when needed,
-  `ng build profile`, `ng test profile --watch=false` with vitest) in the profile-ui image; CI's
+  `ng build` and `ng test --watch=false` (vitest) of both apps) in the profile-ui image; CI's
   `frontend:check` job runs the same script.

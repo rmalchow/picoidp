@@ -1,7 +1,7 @@
 # Production deployment
 
 One image, `harbor.rand0m.me/public/idp`: the static `idp` binary on alpine, with the web apps (the
-profile app at `/profile/`) embedded. `build.sh` builds it,
+profile app at `/profile/`, the admin app at `/admin/` on the host its layout assigns) embedded. `build.sh` builds it,
 `docker-compose.example.yml` shows the smallest deployment (SQLite in a volume).
 
 ## Build

@@ -138,7 +138,7 @@ status)
 	domain=$(setting BASE_DOMAIN idp.acmealias.org)
 	echo "site      https://www.$domain   (also https://www.idp.localhost, self-signed)"
 	echo "profile   https://www.$domain/profile/   (ng serve: http://127.0.0.1:$(setting DEV_PROFILE_UI_PORT 4420)/profile/)"
-	echo "admin     https://admin.$domain/admin/   (signs in through www; 503 until admin-ui builds the app)"
+	echo "admin     https://admin.$domain/admin/   (signs in through www; ng serve: http://127.0.0.1:$(setting DEV_ADMIN_UI_PORT 4410)/admin/)"
 	echo "idp       http://127.0.0.1:$(setting DEV_IDP_PORT 8380)   (/livez, /readyz)"
 	case "$DEV_DB" in
 	sqlite) echo "database  sqlite: development/data/sqlite/idp.db" ;;
@@ -182,8 +182,11 @@ check)
 ui-check)
 	prepare
 	# The one-off container inherits the service's Traefik labels; without traefik.enable=false
-	# Traefik would balance live /profile requests onto it while the check runs.
-	compose run --rm --no-deps --label traefik.enable=false profile-ui sh scripts/check.sh
+	# Traefik would balance live /profile requests onto it while the check runs. The install runs
+	# first under the lock profile-ui and admin-ui take, so check.sh's own install check finds the
+	# shared node_modules fresh instead of replacing it under a running ng serve.
+	compose run --rm --no-deps --label traefik.enable=false profile-ui sh -c \
+		"flock /cache/npm/install.lock sh -c '[ node_modules/.package-lock.json -nt package-lock.json ] || npm ci --no-audit --no-fund' && exec sh scripts/check.sh"
 	;;
 rp)
 	prepare

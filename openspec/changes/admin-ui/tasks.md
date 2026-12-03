@@ -46,9 +46,9 @@
 
 ## 7. Dev stack and docs (Decision 14)
 
-- [ ] 7.1 `development/docker-compose.yml`: service `admin-ui` (`ng serve admin` on 4410, `DEV_ADMIN_UI_PORT`, router `Host(admin.${BASE_DOMAIN}) && PathPrefix(/admin)` priority 100); the `flock /cache/npm/install.lock` install wrapper in `admin-ui` and `profile-ui`, and in `development/dev ui-check` before it runs `scripts/check.sh` (Decision 14); update the `idp` service's label comment
-- [ ] 7.2 `development/.env.example`: `DEV_ADMIN_UI_PORT=4410`; `development/dev status`: the admin line with the `ng serve` URL instead of "503 until admin-ui"
-- [ ] 7.3 `docs/development.md`: the admin app, `admin-ui` service and routing, trying the one-host layout, `ui-check` building both apps; `deployment/README.md` if it still says the admin app is missing
+- [x] 7.1 `development/docker-compose.yml`: service `admin-ui` (`ng serve admin` on 4410, `DEV_ADMIN_UI_PORT`, router `Host(admin.${BASE_DOMAIN}) && PathPrefix(/admin)` priority 100); the `flock /cache/npm/install.lock` install wrapper in `admin-ui` and `profile-ui`, and in `development/dev ui-check` before it runs `scripts/check.sh` (Decision 14); update the `idp` service's label comment
+- [x] 7.2 `development/.env.example`: `DEV_ADMIN_UI_PORT=4410`; `development/dev status`: the admin line with the `ng serve` URL instead of "503 until admin-ui"
+- [x] 7.3 `docs/development.md`: the admin app, `admin-ui` service and routing, trying the one-host layout, `ui-check` building both apps; `deployment/README.md` if it still says the admin app is missing
 - [ ] 7.4 Start the new service (`development/dev up`) and check by hand: `https://admin.$BASE_DOMAIN/admin/` signs in through `www.` and shows the tree; the profile app shows "Administration" for `admin`
 
 ## 8. Verification
