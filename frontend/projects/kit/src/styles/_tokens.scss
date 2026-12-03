@@ -29,6 +29,11 @@
   --color-topbar-bg: var(--white);
   --shadow-1: 0 1px 2px rgb(22 26 32 / 0.08);
   --shadow-section: 0 1px 2px rgb(22 26 32 / 0.04), 0 1px 3px rgb(22 26 32 / 0.06);
+  --shadow-card: 0 1px 2px rgb(22 26 32 / 0.04), 0 4px 12px rgb(22 26 32 / 0.04);
+  --shadow-pop: 0 4px 8px rgb(22 26 32 / 0.06), 0 12px 32px rgb(22 26 32 / 0.12);
+  --color-surface-raised: var(--white);
+  --tone-warn: #8a5a00;
+  --tone-warn-bg: #fdf3e1;
 }
 
 @mixin dark {
@@ -58,6 +63,11 @@
   --color-topbar-bg: #161a20;
   --shadow-1: 0 1px 2px rgb(0 0 0 / 0.4);
   --shadow-section: 0 1px 2px rgb(0 0 0 / 0.3);
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3);
+  --shadow-pop: 0 8px 28px rgb(0 0 0 / 0.5);
+  --color-surface-raised: #1b2028;
+  --tone-warn: #f0b45a;
+  --tone-warn-bg: #33260f;
 }
 
 :root {
@@ -98,8 +108,11 @@
   --space-4: 1rem;
   --space-5: 1.5rem;
   --space-6: 2rem;
+  --space-7: 3rem;
   --radius-s: 3px;
   --radius-m: 6px;
+  --radius-l: 10px;
+  --radius-xl: 14px;
   --radius-pill: 999px;
   --control-height: 2rem;
   --topbar-height: 3.25rem;

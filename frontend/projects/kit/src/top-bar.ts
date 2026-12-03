@@ -1,37 +1,28 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
-import { Avatar } from './avatar';
-import { Icon } from './icon';
-import { ThemeButton } from './theme-button';
+import { type TopBarUser, UserMenu } from './user-menu';
 
-/** The user a top bar shows. */
-export interface TopBarUser {
-  display_name: string;
-  avatar_url: string | null;
-}
+export type { TopBarUser } from './user-menu';
 
 /**
- * <idp-top-bar brand="PicoIDP" href="/admin/" sub="Administration" [user]="…">middle</idp-top-bar>:
- * the brand with the keyhole mark, whatever the app projects, the user, the theme button and "Sign out".
+ * <idp-top-bar brand="PicoIDP" href="/admin/" sub="Administration" [user]="…" profileHref="…">middle</idp-top-bar>:
+ * what the app projects as `[leading]` (a menu button), the brand with the keyhole mark, whatever the
+ * app projects, and the user menu (My profile, the theme switch, Sign out).
  */
 @Component({
   selector: 'idp-top-bar',
-  imports: [Avatar, Icon, ThemeButton],
+  imports: [UserMenu],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <header class="top">
+      <ng-content select="[leading]" />
       <a class="brand" [href]="href()" [attr.aria-label]="sub() ? brand() + ', ' + sub() : brand()">
         <span class="brand-mark" aria-hidden="true"></span>{{ brand() }}
         @if (sub()) { <span class="sub">{{ sub() }}</span> }
       </a>
       <div class="middle"><ng-content /></div>
       @if (user(); as u) {
-        <span class="who">
-          <idp-avatar [name]="u.display_name" [src]="u.avatar_url" />
-          <span class="name">{{ u.display_name }}</span>
-        </span>
+        <idp-user-menu [user]="u" [profileHref]="profileHref()" />
       }
-      <idp-theme-button />
-      <a class="signout" href="/logout"><idp-icon name="logout" /> Sign out</a>
     </header>
   `,
   styles: `
@@ -42,7 +33,7 @@ export interface TopBarUser {
       background: var(--color-topbar-bg); border-bottom: 1px solid var(--color-border);
     }
     .brand {
-      display: inline-flex; align-items: center; gap: var(--space-2);
+      display: inline-flex; align-items: center; gap: var(--space-2); flex: none;
       font-weight: 700; font-size: var(--font-size-l); letter-spacing: -0.02em; line-height: 1;
       color: var(--color-text); text-decoration: none;
     }
@@ -53,9 +44,7 @@ export interface TopBarUser {
     .brand-mark::before { top: 0.34rem; width: 0.44rem; height: 0.44rem; margin-left: -0.22rem; border-radius: 50%; }
     .brand-mark::after { top: 0.6rem; width: 0.26rem; height: 0.52rem; margin-left: -0.13rem; border-radius: 1px 1px 2px 2px; }
     .middle { flex: 1; display: flex; align-items: center; justify-content: flex-end; gap: var(--space-3); min-width: 0; }
-    .who { display: inline-flex; align-items: center; gap: var(--space-2); }
-    .signout { display: inline-flex; align-items: center; gap: var(--space-1); text-decoration: none; white-space: nowrap; }
-    @media (max-width: 40rem) { .name, .sub { display: none; } }
+    @media (max-width: 40rem) { .sub { display: none; } .top { gap: var(--space-2); padding: 0 var(--space-3); } }
   `,
 })
 export class TopBar {
@@ -63,4 +52,6 @@ export class TopBar {
   readonly href = input.required<string>();
   readonly sub = input<string>();
   readonly user = input<TopBarUser | null>(null);
+  /** Where the menu's "My profile" leads. */
+  readonly profileHref = input('');
 }

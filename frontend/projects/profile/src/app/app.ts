@@ -3,13 +3,13 @@ import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { Icon, Theme, TopBar } from '@idp/kit';
 import { MeApi } from './me-api';
 
-/** The shell: top bar (who, Administration link, theme, sign out), the three section tabs and the routed section. */
+/** The shell: top bar (Administration link, the user menu), the three section tabs and the routed section. */
 @Component({
   selector: 'idp-root',
   imports: [RouterOutlet, RouterLink, RouterLinkActive, Icon, TopBar],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <idp-top-bar href="/profile/" [user]="me.profile()">
+    <idp-top-bar href="/profile/" [user]="me.profile()" profileHref="/profile/profile">
       @if (me.profile()?.admin_url; as url) {
         <a class="admin" [href]="url">Administration</a>
       }

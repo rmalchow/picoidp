@@ -2,8 +2,8 @@
 // compiles it through the @idp/kit path alias; the styles come in through the includePaths.
 export { Icon } from './icon';
 export { ICONS, type IconName } from './icons';
-export { Theme, type ThemeChoice } from './theme';
-export { ThemeButton } from './theme-button';
+export { Theme, type ThemeMode } from './theme';
 export { Avatar, initials } from './avatar';
 export { GO_TO, unauthorized, apiError, type ApiError } from './http';
-export { TopBar, type TopBarUser } from './top-bar';
+export { TopBar } from './top-bar';
+export { UserMenu, type TopBarUser } from './user-menu';

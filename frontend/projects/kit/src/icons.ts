@@ -1,6 +1,7 @@
 import {
-  Check, ChevronDown, ChevronRight, Copy, Download, Fingerprint, Folder, FolderInput, FolderOpen, KeyRound, Lock, LogOut,
-  Monitor, Moon, Pencil, Plug, Plus, RefreshCw, ScrollText, Search, Shield, Sun, Trash, Upload, User, Users, X,
+  ArrowRight, Check, ChevronDown, ChevronRight, Clock, Copy, Download, Ellipsis, ExternalLink, Fingerprint, Folder, FolderInput,
+  FolderOpen, Info, KeyRound, LayoutDashboard, ListFilter, Lock, LogOut, Menu, Moon, Pencil, Plug, Plus, RefreshCw, ScrollText,
+  Search, Settings, Shield, Sun, Trash, Upload, User, Users, X,
   type IconNode,
 } from 'lucide';
 
@@ -16,7 +17,6 @@ export const ICONS = {
   x: X,
   sun: Sun,
   moon: Moon,
-  monitor: Monitor,
   key: KeyRound,
   edit: Pencil,
   copy: Copy,
@@ -33,6 +33,15 @@ export const ICONS = {
   history: ScrollText,
   lock: Lock,
   refresh: RefreshCw,
+  menu: Menu,
+  'external-link': ExternalLink,
+  info: Info,
+  'arrow-right': ArrowRight,
+  more: Ellipsis,
+  filter: ListFilter,
+  cog: Settings,
+  layout: LayoutDashboard,
+  clock: Clock,
 } as const satisfies Record<string, IconNode>;
 
 export type IconName = keyof typeof ICONS;
