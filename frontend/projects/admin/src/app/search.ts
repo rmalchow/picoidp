@@ -32,6 +32,7 @@ const LIMIT = 50;
       }
     }
   `,
+  styles: `.adm-list li { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }`,
 })
 export class Search {
   private readonly api = inject(AdminApi);

@@ -149,14 +149,19 @@ logs. A secret returned on creation SHALL stay shown until the administrator dis
 - **THEN** `wiki` admits `wiki-editors` without the rest of the form being saved
 
 ### Requirement: Search and object picking
-The app SHALL offer a search over the admin API's search from every view, under `/admin/search?q=`, linking
-each result to its object, and SHALL not query with fewer than 2 characters. Where an operation needs a
+The app SHALL offer a search over the admin API's search from every view, showing matches while the
+administrator types and all results under `/admin/search?q=`, linking each result to its object, and SHALL
+not query with fewer than 2 characters. Where an operation needs a
 second object, the app SHALL let the administrator pick it by search, filtered to the kinds the operation
 accepts, and, where folders are accepted, from the tree.
 
 #### Scenario: Search by email
 - **WHEN** an administrator searches for `alice@example`
 - **THEN** alice is listed and links to `/admin/objects/{alice}/attributes`
+
+#### Scenario: Matches while typing
+- **WHEN** an administrator types `ali` into the search field and pauses
+- **THEN** alice is offered below the field, and choosing her opens `/admin/objects/{alice}/attributes`
 
 #### Scenario: Root folder as destination
 - **WHEN** an administrator moves a folder and picks the root folder from the tree

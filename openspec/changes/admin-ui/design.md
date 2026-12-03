@@ -533,8 +533,17 @@ with the same 403 as a missing one.
 
 ### 11. Search and the audit log
 
-- **Search**: the top bar's field navigates to `search?q=<text>` on Enter; the page lists the results with
-  kind icon, name, a secondary line (a user's email, the folder of the object) and links to the objects.
+- **Search**: the top bar's field is a live search (a "combobox": a text field with a list of suggestions
+  that opens under it). After 2 characters and 250 ms without typing it asks `GET /api/search?q=` and
+  shows the first 8 matches, each with kind icon, name and a muted "user · alice@example.org", then
+  "All results for “ali”". Arrow keys move through the list, Enter opens the highlighted match, Enter
+  with nothing highlighted (or "All results") opens `search?q=<text>`, Escape or leaving the field
+  closes the list; opening anything clears the field. The `search` page lists all results (at most 50)
+  with kind icon, name, a secondary line (a user's email, the folder of the object) and links to the objects.
+  *Rejected:* Enter-only, the first version: the owner's hand check (2026-12-03) asked for matches while
+  typing, which is what administrators expect from a search in a top bar, and the picker already worked
+  that way. *Rejected:* dropping the `search` page: the dropdown shows 8, the API returns up to 50, and a
+  shareable `search?q=` link costs nothing.
   Fewer than 2 characters: the hint, no request. More than 50 results: "Showing the first 50. Refine the
   search."
 - **Audit log**: one `AuditList` component, used by the Audit tab (`GET /api/audit?object=<id>`) and the

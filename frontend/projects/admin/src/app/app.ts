@@ -3,6 +3,7 @@ import { NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router
 import { Icon, Theme, TopBar } from '@idp/kit';
 import { filter } from 'rxjs';
 import { AdminApi } from './admin-api';
+import { LiveSearch } from './live-search';
 import { can } from './rules';
 import { Tree } from './tree';
 import { TreeStore } from './tree-store';
@@ -10,14 +11,11 @@ import { TreeStore } from './tree-store';
 /** The shell: top bar (search, Audit log, My profile, user), the tree and the routed view (design Decision 4). */
 @Component({
   selector: 'idp-root',
-  imports: [Icon, RouterLink, RouterOutlet, TopBar, Tree],
+  imports: [Icon, LiveSearch, RouterLink, RouterOutlet, TopBar, Tree],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <idp-top-bar href="/admin/" sub="Administration" [user]="api.session()?.user ?? null">
-      <form class="search" role="search" (submit)="search($event, q.value)">
-        <label for="top-search" class="visually-hidden">Search</label>
-        <input #q id="top-search" type="search" placeholder="Search" autocomplete="off" />
-      </form>
+      <idp-live-search role="search" />
       @if (fullAudit()) {
         <a class="link" routerLink="/audit"><idp-icon name="history" /> Audit log</a>
       }
@@ -39,8 +37,6 @@ import { TreeStore } from './tree-store';
   `,
   styles: `
     :host { display: block; }
-    .search { flex: 0 1 16rem; min-width: 6rem; }
-    .search input { height: 2rem; }
     .link { display: inline-flex; align-items: center; gap: var(--space-1); text-decoration: none; white-space: nowrap; }
     .panes { display: grid; grid-template-columns: minmax(14rem, 18rem) 1fr; min-height: calc(100vh - var(--topbar-height)); }
     .tree { padding: var(--space-3); border-right: 1px solid var(--color-border); background: var(--color-surface); overflow: auto; }
@@ -69,10 +65,5 @@ export class App {
     inject(Theme); // applies the stored theme
     this.api.loadSession().catch(() => undefined); // a 401 goes to /login through the interceptor
     this.router.events.pipe(filter((e) => e instanceof NavigationEnd)).subscribe(() => this.treeOpen.set(false));
-  }
-
-  protected search(e: Event, q: string): void {
-    e.preventDefault();
-    void this.router.navigate(['/search'], { queryParams: { q } });
   }
 }

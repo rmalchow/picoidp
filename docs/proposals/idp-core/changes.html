@@ -129,7 +129,7 @@ admin-ui. The arrows after profile are the build order; the real dependencies ar
     <li>Server-rendered: only the <code>/login/mfa</code> step and the passkey login on <code>/login</code>.</li>
     <li>Self-service: enrolment and removal of all three in the profile app's Security tab, over <code>/api/me/…</code>.</li>
   </ul></dd>
-  <dt>Specs</dt><dd>MODIFIED <code>authentication</code>, <code>profile</code></dd>
+  <dt>Specs</dt><dd>MODIFIED <code>authentication</code>, <code>profile</code>; ADDED to <code>platform</code>: Key encryption key</dd>
   <dt>Depends on</dt><dd>login, profile</dd>
   <dt>Carries</dt><dd>§ 5: TOTP, recovery codes, passkeys; their <code>/api/me</code> endpoints of § 7.</dd>
   <dt>Settles</dt><dd>—</dd>
@@ -182,7 +182,7 @@ admin-ui. The arrows after profile are the build order; the real dependencies ar
     <li>The production build is embedded beside the profile app and works under either layout (base host <code>/admin</code> or a separate admin host), with no per-layout build.</li>
     <li>The dev service <code>admin-ui</code> joins the stack behind the traefik route <code>admin.$BASE_DOMAIN</code>, the dev example of a separate admin host.</li>
   </ul></dd>
-  <dt>Specs</dt><dd>ADD <code>admin-ui</code></dd>
+  <dt>Specs</dt><dd>ADD <code>admin-ui</code>; MODIFIED <code>profile</code></dd>
   <dt>Depends on</dt><dd>admin-api, profile (workspace, kit, embedding)</dd>
   <dt>Carries</dt><dd>§ 7 app; <code>/admin</code> of § 1; the <code>admin.$BASE_DOMAIN</code> route of § 8 and the integration tasks.</dd>
   <dt>Settles</dt><dd>—</dd>

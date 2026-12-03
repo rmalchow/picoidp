@@ -32,8 +32,13 @@ const LABEL: Record<Tab, string> = {
     } @else if (loadError(); as e) {
       <p class="kit-msg bad" role="alert">{{ e }}</p>
     } @else if (obj(); as o) {
-      <nav class="adm-crumbs" aria-label="Folders">
-        @for (p of o.path ?? []; track p.id) { <a [routerLink]="['/objects', p.id]">{{ p.name }}</a><span aria-hidden="true">/</span> }
+      <!-- always rendered, so the heading does not jump; the root folder (the only one named "/") reads "Directory" -->
+      <nav class="adm-crumbs" aria-label="Location">
+        @for (p of o.path ?? []; track p.id) {
+          <a [routerLink]="['/objects', p.id]">{{ p.name === '/' ? 'Directory' : p.name }}</a>
+          <idp-icon class="sep" name="chevron-right" />
+        }
+        <span aria-current="page">{{ o.name === '/' && o.kind === 'folder' ? 'Directory' : o.name }}</span>
       </nav>
       <h1><idp-icon [name]="icon(o)" /> {{ o.name }}</h1>
       @if (notice(); as n) { <p class="kit-msg ok" role="status">{{ n }}</p> }

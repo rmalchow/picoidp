@@ -17,7 +17,11 @@
 .adm-label { font-size: var(--font-size-s); font-weight: 500; color: var(--color-text-muted); margin-bottom: var(--space-1); }
 .adm-value { min-height: var(--control-height); display: flex; flex-direction: column; justify-content: center; overflow-wrap: anywhere; }
 .adm-list { list-style: none; padding: 0; li { padding: var(--space-1) 0; } a { display: inline-flex; align-items: center; gap: var(--space-1); } }
-.adm-crumbs { display: flex; flex-wrap: wrap; gap: var(--space-1); font-size: var(--font-size-s); margin-bottom: var(--space-2); color: var(--color-text-muted); }
+.adm-crumbs {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); min-height: 1.5em; font-size: var(--font-size-s); margin-bottom: var(--space-2); color: var(--color-text-muted);
+  a { display: inline-flex; align-items: center; color: var(--color-text-muted); text-decoration: none; &:hover { color: var(--color-link); text-decoration: underline; } }
+  .sep { opacity: .6; }
+}
 .nowrap { white-space: nowrap; }
 a.button {
   display: inline-flex; align-items: center; gap: var(--space-2);
