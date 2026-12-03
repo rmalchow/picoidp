@@ -12,32 +12,32 @@
 
 ## 3. Admin project in the workspace (Decisions 1, 15)
 
-- [ ] 3.1 Add the project `admin` to `frontend/angular.json` (`baseHref` `/admin/`, output `../backend/internal/spa/dist/admin`, budgets, serve CSP header and test target as `profile`'s); `projects/admin/tsconfig.app.json`, `tsconfig.spec.json`, `public/favicon.svg`, `src/index.html` (title "Administration · PicoIDP"), `src/main.ts`, `src/styles.scss`
-- [ ] 3.2 Reference the admin tsconfigs in `frontend/tsconfig.json`; `package.json` scripts `build` and `test` cover both apps
-- [ ] 3.3 `frontend/scripts/check.sh`: build and test both apps; `deployment/Dockerfile`: `ng build profile && ng build admin`
+- [x] 3.1 Add the project `admin` to `frontend/angular.json` (`baseHref` `/admin/`, output `../backend/internal/spa/dist/admin`, budgets, serve CSP header and test target as `profile`'s); `projects/admin/tsconfig.app.json`, `tsconfig.spec.json`, `public/favicon.svg`, `src/index.html` (title "Administration · PicoIDP"), `src/main.ts`, `src/styles.scss`
+- [x] 3.2 Reference the admin tsconfigs in `frontend/tsconfig.json`; `package.json` scripts `build` and `test` cover both apps
+- [x] 3.3 `frontend/scripts/check.sh`: build and test both apps; `deployment/Dockerfile`: `ng build profile && ng build admin`
 
 ## 4. Admin app: shell, API and tree (Decisions 2–5)
 
-- [ ] 4.1 `admin-api.ts`: the `AdminApi` service, one method per admin endpoint, and the object types (`DirObject` with `kind` discriminant, list, membership, ACL entry, effective, audit event and page, session)
-- [ ] 4.2 `app.config.ts` with the router (routes of Decision 4, lazy views) and `HttpClient` with the kit's `unauthorized` interceptor
-- [ ] 4.3 Shell `app.ts`: kit top bar (caller from `GET /api/session`, search box, "Audit log" link per Decision 6, "My profile" to `profile_url`, sign-out), tree pane and router outlet; tree collapsible below 48 rem
-- [ ] 4.4 `TreeStore` and the tree component: roots, lazy folder expansion, selection, expansion along `path` on a deep link, invalidation after writes
-- [ ] 4.5 Start view: the roots as cards, redirect to the only root when there is one; with no roots, "There is nothing this account may administer." and a link to `profile_url`
-- [ ] 4.6 Object pane: load by `:id`, breadcrumb from `path`, tabs per kind and `acl` (Decision 4 table), unknown tab → `attributes`, 404 view
-- [ ] 4.7 Permission helper `can(obj, permission)` and the inline confirmation component used by every destructive action; tree invalidation after a create whose object is unreadable (Decision 5)
+- [x] 4.1 `admin-api.ts`: the `AdminApi` service, one method per admin endpoint, and the object types (`DirObject` with `kind` discriminant, list, membership, ACL entry, effective, audit event and page, session)
+- [x] 4.2 `app.config.ts` with the router (routes of Decision 4, lazy views) and `HttpClient` with the kit's `unauthorized` interceptor
+- [x] 4.3 Shell `app.ts`: kit top bar (caller from `GET /api/session`, search box, "Audit log" link per Decision 6, "My profile" to `profile_url`, sign-out), tree pane and router outlet; tree collapsible below 48 rem
+- [x] 4.4 `TreeStore` and the tree component: roots, lazy folder expansion, selection, expansion along `path` on a deep link, invalidation after writes
+- [x] 4.5 Start view: the roots as cards, redirect to the only root when there is one; with no roots, "There is nothing this account may administer." and a link to `profile_url`
+- [x] 4.6 Object pane: load by `:id`, breadcrumb from `path`, tabs per kind and `acl` (Decision 4 table), unknown tab → `attributes`, 404 view
+- [x] 4.7 Permission helper `can(obj, permission)` and the inline confirmation component used by every destructive action; tree invalidation after a create whose object is unreadable (Decision 5)
 
 ## 5. Admin app: editors and sections (Decisions 6–11)
 
-- [ ] 5.1 `patchOf(loaded, current)`: only changed fields, `null` for cleared optional values; error display by `field` (Decision 7 table)
-- [ ] 5.2 Folder Attributes: rename, children table, "New folder/user/group/client" (with `create`), move (with `admin`, folder picker), delete (with `delete`)
-- [ ] 5.3 User Attributes: fields, enabled, expiry, active and second-factor state; send password reset, remove second factors (with `credentials`), remove avatar (with `write`)
-- [ ] 5.4 Create forms per kind under `objects/:id/new/:kind`, the user's "Email a link to set a password" follow-up; after the 201 open the new object only when its `permissions` contain `read`, else back to the folder with "Created …; you cannot see it here" (Decision 7); a confidential client's secret shown once in the create view itself, navigating only on "Done" — never through router navigation state, query parameters or a shared service (Decision 8)
-- [ ] 5.5 Group Attributes; Members section (list, add with picker, expiry and note, renew, remove; a refused renew of an unreadable member shown beside the row); Memberships section (direct and nested)
-- [ ] 5.6 Client editor (Decision 8): the three sections, admitted groups via `PUT /api/clients/{id}/groups` built from a fresh `GET` of the client on each add or remove, secret rotation with confirmation, secret kept only in the view
-- [ ] 5.7 `ObjectPicker`: search after 2 characters with debounce, filtered by kinds; the tree when folders are accepted
-- [ ] 5.8 Access section: entries with inherited targets linked, grant (principal picker, permission select limited to the object's `permissions`, each with its meaning, recursive only on folders), revoke on own entries only when `permissions` contain the entry's permission, "check a user" via `effective?user=`
-- [ ] 5.9 Search page `search?q=` (hint under 2 characters, "first 50" note)
-- [ ] 5.10 `AuditList` (rows, detail as key/value, "Load more" by `next`), used by the Audit section and the `audit` page
+- [x] 5.1 `patchOf(loaded, current)`: only changed fields, `null` for cleared optional values; error display by `field` (Decision 7 table)
+- [x] 5.2 Folder Attributes: rename, children table, "New folder/user/group/client" (with `create`), move (with `admin`, folder picker), delete (with `delete`)
+- [x] 5.3 User Attributes: fields, enabled, expiry, active and second-factor state; send password reset, remove second factors (with `credentials`), remove avatar (with `write`)
+- [x] 5.4 Create forms per kind under `objects/:id/new/:kind`, the user's "Email a link to set a password" follow-up; after the 201 open the new object only when its `permissions` contain `read`, else back to the folder with "Created …; you cannot see it here" (Decision 7); a confidential client's secret shown once in the create view itself, navigating only on "Done" — never through router navigation state, query parameters or a shared service (Decision 8)
+- [x] 5.5 Group Attributes; Members section (list, add with picker, expiry and note, renew, remove; a refused renew of an unreadable member shown beside the row); Memberships section (direct and nested)
+- [x] 5.6 Client editor (Decision 8): the three sections, admitted groups via `PUT /api/clients/{id}/groups` built from a fresh `GET` of the client on each add or remove, secret rotation with confirmation, secret kept only in the view
+- [x] 5.7 `ObjectPicker`: search after 2 characters with debounce, filtered by kinds; the tree when folders are accepted
+- [x] 5.8 Access section: entries with inherited targets linked, grant (principal picker, permission select limited to the object's `permissions`, each with its meaning, recursive only on folders), revoke on own entries only when `permissions` contain the entry's permission, "check a user" via `effective?user=`
+- [x] 5.9 Search page `search?q=` (hint under 2 characters, "first 50" note)
+- [x] 5.10 `AuditList` (rows, detail as key/value, "Load more" by `next`), used by the Audit section and the `audit` page
 
 ## 6. Tests (basic)
 

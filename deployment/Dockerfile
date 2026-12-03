@@ -15,7 +15,7 @@ WORKDIR /src/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
 COPY frontend/ ./
-RUN node_modules/.bin/ng build profile
+RUN node_modules/.bin/ng build profile && node_modules/.bin/ng build admin
 
 FROM golang:1.26-alpine AS gobuild
 ARG VERSION=dev

@@ -1,0 +1,28 @@
+@use 'tokens';
+@use 'base';
+@use 'forms';
+@use 'tabs';
+
+// The admin app's shared tables, field grids and lists (kept here, not per component, for the style budget).
+.adm-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--font-size-s);
+  th { text-align: left; font-weight: 500; color: var(--color-text-muted); }
+  th, td { padding: var(--space-2); border-bottom: 1px solid var(--color-border); vertical-align: top; }
+  a { display: inline-flex; align-items: center; gap: var(--space-1); }
+}
+.adm-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: var(--space-4) var(--space-5); margin-bottom: var(--space-4); }
+.adm-fields > .wide { grid-column: 1 / -1; }
+.adm-label { font-size: var(--font-size-s); font-weight: 500; color: var(--color-text-muted); margin-bottom: var(--space-1); }
+.adm-value { min-height: var(--control-height); display: flex; flex-direction: column; justify-content: center; overflow-wrap: anywhere; }
+.adm-list { list-style: none; padding: 0; li { padding: var(--space-1) 0; } a { display: inline-flex; align-items: center; gap: var(--space-1); } }
+.adm-crumbs { display: flex; flex-wrap: wrap; gap: var(--space-1); font-size: var(--font-size-s); margin-bottom: var(--space-2); color: var(--color-text-muted); }
+.nowrap { white-space: nowrap; }
+a.button {
+  display: inline-flex; align-items: center; gap: var(--space-2);
+  min-height: var(--control-height); padding: 0 var(--space-3);
+  color: var(--color-text); text-decoration: none; font-weight: 500;
+  background: var(--color-surface); border: 1px solid var(--color-border-strong); border-radius: var(--radius-m);
+  &:hover { background: var(--color-surface-hover); }
+}

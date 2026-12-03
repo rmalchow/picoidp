@@ -25,6 +25,8 @@
   "files": [],
   "references": [
     { "path": "./projects/profile/tsconfig.app.json" },
-    { "path": "./projects/profile/tsconfig.spec.json" }
+    { "path": "./projects/profile/tsconfig.spec.json" },
+    { "path": "./projects/admin/tsconfig.app.json" },
+    { "path": "./projects/admin/tsconfig.spec.json" }
   ]
 }
