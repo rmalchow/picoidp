@@ -858,6 +858,23 @@ unreadable, 403 for a missing permission), plus a `PATCH` clearing `expires_at` 
 Rollback: the previous image refuses a schema at version 8 (`backend/migrations/README.md`, "Newer schema
 refused"), so rolling back means restoring the backup taken before the upgrade and the old variable name.
 
+## Implementation notes
+
+Small points the implementation settled, recorded so they are not mistaken for oversights:
+
+- **Sign-out on the admin host calls `EndSessionGrants` explicitly**, then `auth.Logout`, exactly as
+  `/oauth2/logout` does. `auth.Logout` only deletes the `sessions` row; the grants made in it would end
+  at their next use anyway (`grantAlive` finds the session gone), but deleting them at once keeps the
+  sign-out independent of that check (Decision 7 described both as one step).
+- **A replayed code on `/login/callback` ends that sign-in**, as a replayed code does at the token
+  endpoint (`exchangeCode` revokes the grant: "someone else may have it"). Decision 6's "a failure
+  deletes the grant" covers it; a test asserts it.
+- **A user created through the API is enabled unless the body says `"enabled": false`**: an absent
+  field on create means the usual case, while `PATCH` leaves an absent field unchanged.
+- **`GET /api/me` computes `admin_url` in every profile answer**, so `PATCH /api/me` returns it too.
+- **Lists of users carry `avatar_url` and `second_factor` from two batch queries**
+  (`directory.AvatarDigests`, `auth.SecondFactors`), not two queries per user.
+
 ## Open Questions
 
 None.
