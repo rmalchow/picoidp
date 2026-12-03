@@ -30,9 +30,9 @@ Precondition: `flat-groups` is implemented and archived (its admin-ui "Directory
 
 ## 4. Docs
 
-- [ ] 4.1 `deployment/README.md` admin API paragraph: "an object the caller cannot read is answered 404" plus "whoever can read an object can also read the folders above it (their attributes, not their other contents)"
-- [ ] 4.2 `deployment/README.md` delegation advice: `acl` on a folder lets the holder grant to the folders above it, and `write` on a client lets the holder admit them (the root folder admits everybody)
-- [ ] 4.3 Upgrade note (`deployment/README.md`): no migration; users can now read the folders above what they can read
+- [x] 4.1 `deployment/README.md` admin API paragraph: "an object the caller cannot read is answered 404" plus "whoever can read an object can also read the folders above it (their attributes, not their other contents)"
+- [x] 4.2 `deployment/README.md` delegation advice: `acl` on a folder lets the holder grant to the folders above it, and `write` on a client lets the holder admit them (the root folder admits everybody)
+- [x] 4.3 Upgrade note (`deployment/README.md`): no migration; users can now read the folders above what they can read
 
 ## 5. Verification
 

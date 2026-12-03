@@ -76,6 +76,10 @@ An invalid configuration stops the start with one message naming every offending
   - a group that stood for "everyone in a folder" is better replaced by that folder as principal
     (in ACL entries and under "Who may sign in"), which follows the folder's users as they come and
     go.
+- **Upgrading to read upwards** (no migration): whoever can read an object can now also read every
+  folder above it, up to the root folder: its name, timestamps and own audit events, not its other
+  contents. A delegate on `staff/engineering` now sees `/` and `staff` (each listing only the way
+  down), and may name them as principals (see the delegation advice).
 - **Health:** `GET /livez` (process up, the image's healthcheck) and `GET /readyz` (database
   answers; 503 otherwise).
 - **SQLite** serialises writers: fine for one instance and a few thousand users. Run more than one
@@ -109,7 +113,8 @@ An invalid configuration stops the start with one message naming every offending
   session cookie (no tokens): browse and edit folders, users, groups and clients, memberships, ACL
   entries, password resets, second factors, client secrets and who may sign in (users, groups, folders), search and the audit
   trail. Every request is checked against the caller's ACL entries; an object the caller cannot
-  read is answered 404, like one that does not exist; every write is audited with the caller as
+  read is answered 404, like one that does not exist; whoever can read an object can also read the
+  folders above it (their attributes, not their other contents); every write is audited with the caller as
   actor. Clients are created there (the development relying party, `development/dev rp`, registers
   itself through code).
 - **Delegation advice.** The meanings of the permissions make some grants stronger than they look:
@@ -122,6 +127,10 @@ An invalid configuration stops the start with one message naming every offending
   - A non-recursive `create` lets one create objects in the folder but not read or manage them
     afterwards (a drop box); grant `create` recursively, or with other recursive rights, to whoever
     should also manage what they create.
+  - Read extends to the folders above, so a delegate may name them as principals: `acl` on a folder
+    lets the holder grant rights on it to the folders above it (the root folder: everybody), and
+    `write` on a client lets the holder admit them under "Who may sign in" (the root folder admits
+    everybody).
 - **No administrator left** (the root `admin` entry revoked, `admins` emptied or deleted, the last
   administrator disabled): nothing in idp prevents it, and the bootstrap runs only on an empty
   directory. Recover in SQL by granting a known, enabled user `admin` on the root, recursively
