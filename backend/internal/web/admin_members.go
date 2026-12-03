@@ -1,8 +1,12 @@
 package web
 
 import (
+	"context"
+	"errors"
 	"net/http"
+	"strconv"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 
@@ -10,34 +14,94 @@ import (
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
 )
 
-type memberOut struct {
-	Member    ref        `json:"member"`
-	ExpiresAt *time.Time `json:"expires_at"`
-	Note      string     `json:"note"`
+// memberQuery reads a members or memberships listing's q, expiring, after and limit; false after
+// answering 400.
+func memberQuery(w http.ResponseWriter, r *http.Request) (directory.MemberQuery, bool) {
+	v := r.URL.Query()
+	q := directory.MemberQuery{Q: v.Get("q"), Limit: searchLimit}
+	if utf8.RuneCountInString(q.Q) > 100 {
+		badParam(w, "q")
+		return q, false
+	}
+	switch v.Get("expiring") {
+	case "", "0":
+	case "1":
+		q.Expiring = true
+	default:
+		badParam(w, "expiring")
+		return q, false
+	}
+	if s := v.Get("after"); s != "" {
+		id, err := uuid.Parse(s)
+		if err != nil {
+			badParam(w, "after")
+			return q, false
+		}
+		q.After = &id
+	}
+	if s := v.Get("limit"); s != "" {
+		n, err := strconv.Atoi(s)
+		if err != nil || n < 1 || n > 200 {
+			badParam(w, "limit")
+			return q, false
+		}
+		q.Limit = n
+	}
+	return q, true
 }
 
-type membershipOut struct {
-	Group     ref        `json:"group"`
-	ExpiresAt *time.Time `json:"expires_at"`
-	Note      string     `json:"note"`
-}
-
-// members is GET /api/groups/{id}/members: the direct members, readable or not (Decision 8).
-func (h *handler) members(w http.ResponseWriter, r *http.Request, a adm) {
-	g, _, ok := h.target(w, r, a, "id", directory.KindGroup)
+// relations answers a members or memberships listing (admin-ux design.md Decision 9): the page
+// of page, each entry's other side as a reference under key. The entries may be unreadable (the
+// relation read on the object shows); q matches only their name then, through ReadScope.
+func (h *handler) relations(w http.ResponseWriter, r *http.Request, a adm, key, kind string,
+	page func(context.Context, uuid.UUID, directory.MemberQuery) (directory.MemberList, error)) {
+	obj, _, ok := h.target(w, r, a, "id", kind)
 	if !ok {
 		return
 	}
-	ms, err := h.dir.Memberships(r.Context(), g.ID)
+	q, ok := memberQuery(w, r)
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	var err error
+	if q.Q != "" {
+		if q.ReadScope, err = h.access.Scope(ctx, a.id(), access.Read); err != nil {
+			h.adminFail(w, r, err)
+			return
+		}
+	}
+	list, err := page(ctx, obj.ID, q)
+	if errors.Is(err, directory.ErrUnknownCursor) {
+		badParam(w, "after")
+		return
+	} else if err != nil {
+		h.adminFail(w, r, err)
+		return
+	}
+	ids := make([]uuid.UUID, len(list.Items))
+	for i, m := range list.Items {
+		ids[i] = m.ID
+	}
+	rs, err := h.refsJSON(ctx, a, ids)
 	if err != nil {
 		h.adminFail(w, r, err)
 		return
 	}
-	items := make([]memberOut, 0, len(ms))
-	for _, m := range ms {
-		items = append(items, memberOut{Member: ref{ID: m.MemberID, Kind: m.MemberKind, Name: m.MemberName}, ExpiresAt: m.ExpiresAt, Note: m.Note})
+	other := directory.KindUser
+	if kind == directory.KindUser {
+		other = directory.KindGroup
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+	items := make([]map[string]any, 0, len(list.Items))
+	for _, m := range list.Items {
+		items = append(items, map[string]any{key: rs.of(m.ID, other, ""), "expires_at": m.ExpiresAt, "note": m.Note})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items, "next": list.Next, "total": list.Total})
+}
+
+// members is GET /api/groups/{id}/members: the members, readable or not, paged.
+func (h *handler) members(w http.ResponseWriter, r *http.Request, a adm) {
+	h.relations(w, r, a, "member", directory.KindGroup, h.dir.MemberPage)
 }
 
 // addMember is POST /api/groups/{id}/members: members on the group, read on the member; a
@@ -91,21 +155,8 @@ func (h *handler) removeMember(w http.ResponseWriter, r *http.Request, a adm) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// memberships is GET /api/principals/{id}/memberships: the memberships of a user. Groups do not
-// nest, so any other kind answers 404 like a kind-specific route.
+// memberships is GET /api/principals/{id}/memberships: the memberships of a user, paged. Groups
+// do not nest, so any other kind answers 404 like a kind-specific route.
 func (h *handler) memberships(w http.ResponseWriter, r *http.Request, a adm) {
-	p, _, ok := h.target(w, r, a, "id", directory.KindUser)
-	if !ok {
-		return
-	}
-	ms, err := h.dir.MembershipsOf(r.Context(), p.ID)
-	if err != nil {
-		h.adminFail(w, r, err)
-		return
-	}
-	direct := make([]membershipOut, 0, len(ms))
-	for _, m := range ms {
-		direct = append(direct, membershipOut{Group: ref{ID: m.GroupID, Name: m.GroupName}, ExpiresAt: m.ExpiresAt, Note: m.Note})
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"direct": direct})
+	h.relations(w, r, a, "group", directory.KindUser, h.dir.MembershipPage)
 }

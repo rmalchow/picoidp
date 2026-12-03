@@ -39,15 +39,18 @@ func TestBrowse(t *testing.T) {
 		}
 
 		// Search: case-folded email fragment, wildcards literal, never the reserved row.
-		found := must[[]Item](t)(s.Search(ctx, "ALICE@Example", 200))
+		search := func(q string) []Item {
+			return must[[]Item](t)(s.Search(ctx, FindQuery{Q: q, Unscoped: true, Limit: 50}))
+		}
+		found := search("ALICE@Example")
 		if len(found) != 1 || found[0].ID != alice.ID || found[0].Path != LeafPath(staff.Path, alice.ID) {
 			t.Errorf("by email: %+v", found)
 		}
-		found = must[[]Item](t)(s.Search(ctx, "a%", 200))
+		found = search("a%")
 		if len(found) != 1 || found[0].ID != pct.ID {
 			t.Errorf("wildcard: %+v", found)
 		}
-		if found := must[[]Item](t)(s.Search(ctx, "idp-admin", 200)); len(found) != 0 {
+		if found := search("idp-admin"); len(found) != 0 {
 			t.Errorf("reserved client found: %+v", found)
 		}
 
@@ -71,12 +74,12 @@ func TestBrowse(t *testing.T) {
 			t.Errorf("unknown cursor: %v", err)
 		}
 
-		ms := must[[]DirectMembership](t)(s.MembershipsOf(ctx, alice.ID))
-		if len(ms) != 1 || ms[0].GroupName != "wiki" || ms[0].Note != "note" {
+		ms := must[MemberList](t)(s.MembershipPage(ctx, alice.ID, MemberQuery{Limit: 50}))
+		if len(ms.Items) != 1 || ms.Items[0].ID != wiki.ID || ms.Items[0].Note != "note" || ms.Total != 1 {
 			t.Errorf("memberships of alice: %+v", ms)
 		}
-		ms = must[[]DirectMembership](t)(s.Memberships(ctx, wiki.ID))
-		if len(ms) != 1 || ms[0].MemberName != "alice" || ms[0].MemberKind != KindUser {
+		ms = must[MemberList](t)(s.MemberPage(ctx, wiki.ID, MemberQuery{Limit: 50}))
+		if len(ms.Items) != 1 || ms.Items[0].ID != alice.ID {
 			t.Errorf("members of wiki: %+v", ms)
 		}
 	})

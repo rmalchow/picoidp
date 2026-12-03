@@ -41,7 +41,7 @@ func (s *Service) Bootstrap(ctx context.Context, username, email string) (uuid.U
 		u := User{
 			ID: uuid.Must(uuid.NewV7()), FolderID: RootID,
 			Username: username, UsernameKey: db.Key(username), Email: email, EmailKey: db.Key(email),
-			DisplayName: username, Enabled: true, CreatedAt: now, UpdatedAt: now,
+			DisplayName: username, DisplayNameKey: db.Key(username), Enabled: true, CreatedAt: now, UpdatedAt: now,
 		}
 		if err := validateUser(&u); err != nil {
 			return err
@@ -52,7 +52,7 @@ func (s *Service) Bootstrap(ctx context.Context, username, email string) (uuid.U
 		case errors.Is(err, gorm.ErrRecordNotFound):
 			g = Group{
 				ID: uuid.Must(uuid.NewV7()), FolderID: RootID, Name: adminsGroup, NameKey: db.Key(adminsGroup),
-				Description: "Administrators of this idp", CreatedAt: now, UpdatedAt: now,
+				Description: "Administrators of this idp", DescriptionKey: db.Key("Administrators of this idp"), CreatedAt: now, UpdatedAt: now,
 			}
 			if err := tx.Create(&g).Error; err != nil {
 				return err

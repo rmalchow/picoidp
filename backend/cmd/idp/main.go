@@ -105,6 +105,14 @@ func run(ctx context.Context, environ []string, out io.Writer) int {
 			log.Info("set-password email queued", "username", u.Username)
 		}
 	}
+	// The search keys of rows written before migration 00012, before the listener opens; a no-op
+	// once they are filled.
+	if n, err := dir.FillSearchKeys(ctx); err != nil {
+		log.Error("cannot fill the search keys", "error", err)
+		return 1
+	} else if n > 0 {
+		log.Info("search keys filled", "rows", n)
+	}
 	// The purges stop with their context; waiting for them keeps the pool open until they have.
 	purgeCtx, stopPurge := context.WithCancel(ctx)
 	var purges sync.WaitGroup

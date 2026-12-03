@@ -48,19 +48,21 @@ func (f Folder) Depth() int { return len(f.Path) / 37 }
 
 // User is a person or technical account.
 type User struct {
-	ID          uuid.UUID  `gorm:"column:id;primaryKey"`
-	FolderID    uuid.UUID  `gorm:"column:folder_id"`
-	Username    string     `gorm:"column:username"`
-	UsernameKey string     `gorm:"column:username_key"`
-	Email       string     `gorm:"column:email"`
-	EmailKey    string     `gorm:"column:email_key"`
-	DisplayName string     `gorm:"column:display_name"`
-	GivenName   string     `gorm:"column:given_name"`
-	FamilyName  string     `gorm:"column:family_name"`
-	Enabled     bool       `gorm:"column:enabled"`
-	ExpiresAt   *time.Time `gorm:"column:expires_at"`
-	CreatedAt   time.Time  `gorm:"column:created_at"`
-	UpdatedAt   time.Time  `gorm:"column:updated_at"`
+	ID          uuid.UUID `gorm:"column:id;primaryKey"`
+	FolderID    uuid.UUID `gorm:"column:folder_id"`
+	Username    string    `gorm:"column:username"`
+	UsernameKey string    `gorm:"column:username_key"`
+	Email       string    `gorm:"column:email"`
+	EmailKey    string    `gorm:"column:email_key"`
+	DisplayName string    `gorm:"column:display_name"`
+	// DisplayNameKey is Key(DisplayName), for search (never unique).
+	DisplayNameKey string     `gorm:"column:display_name_key"`
+	GivenName      string     `gorm:"column:given_name"`
+	FamilyName     string     `gorm:"column:family_name"`
+	Enabled        bool       `gorm:"column:enabled"`
+	ExpiresAt      *time.Time `gorm:"column:expires_at"`
+	CreatedAt      time.Time  `gorm:"column:created_at"`
+	UpdatedAt      time.Time  `gorm:"column:updated_at"`
 }
 
 func (User) TableName() string { return "users" }
@@ -77,8 +79,10 @@ type Group struct {
 	Name        string    `gorm:"column:name"`
 	NameKey     string    `gorm:"column:name_key"`
 	Description string    `gorm:"column:description"`
-	CreatedAt   time.Time `gorm:"column:created_at"`
-	UpdatedAt   time.Time `gorm:"column:updated_at"`
+	// DescriptionKey is Key(Description), for search.
+	DescriptionKey string    `gorm:"column:description_key"`
+	CreatedAt      time.Time `gorm:"column:created_at"`
+	UpdatedAt      time.Time `gorm:"column:updated_at"`
 }
 
 func (Group) TableName() string { return "user_groups" }

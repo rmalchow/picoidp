@@ -202,17 +202,47 @@ func (s *Service) deleted(tx *gorm.DB, id uuid.UUID) (int64, error) {
 	return res.RowsAffected, res.Error
 }
 
+// GrantAsSystem gives principalID permission p on targetID as directory.System, without the
+// granting rule: for trusted setup code (the bootstrap, the dev seed), never for a request. Like
+// Grant it is an insert-or-update that records nothing for an identical entry.
+func (s *Service) GrantAsSystem(ctx context.Context, targetID, principalID uuid.UUID, p Permission, inherit bool) (Entry, error) {
+	var e Entry
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := directory.LockTree(tx); err != nil {
+			return err
+		}
+		var err error
+		e, err = s.grantAsSystem(tx, targetID, principalID, p, inherit)
+		return err
+	})
+	return e, err
+}
+
+// grantAsSystem is GrantAsSystem inside tx, which holds the tree lock.
+func (s *Service) grantAsSystem(tx *gorm.DB, targetID, principalID uuid.UUID, p Permission, inherit bool) (Entry, error) {
+	if !p.Valid() {
+		return Entry{}, &directory.InvalidError{Field: "permission", Reason: "unknown permission"}
+	}
+	target, err := directory.Locate(tx, targetID)
+	if err != nil {
+		return Entry{}, err
+	}
+	if inherit && target.Kind != directory.KindFolder {
+		return Entry{}, &directory.InvalidError{Field: "inherit", Reason: "only a folder can be granted recursively"}
+	}
+	principal, err := directory.Locate(tx, principalID)
+	if err != nil {
+		return Entry{}, err
+	}
+	if principal.Kind != directory.KindUser && principal.Kind != directory.KindGroup && principal.Kind != directory.KindFolder {
+		return Entry{}, &directory.InvalidError{Field: "principal", Reason: "must be a user, a group or a folder"}
+	}
+	return s.put(tx, directory.System, target, principal, p, inherit)
+}
+
 // bootstrapped is directory's ACL.Bootstrapped hook: the admins group gets admin on the root,
-// recursively, recorded as the system.
+// recursively, recorded as the system. The bootstrap holds the tree lock.
 func (s *Service) bootstrapped(tx *gorm.DB, groupID uuid.UUID) error {
-	root, err := directory.Locate(tx, directory.RootID)
-	if err != nil {
-		return err
-	}
-	group, err := directory.Locate(tx, groupID)
-	if err != nil {
-		return err
-	}
-	_, err = s.put(tx, directory.System, root, group, Admin, true)
+	_, err := s.grantAsSystem(tx, directory.RootID, groupID, Admin, true)
 	return err
 }

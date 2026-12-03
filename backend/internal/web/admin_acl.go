@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"errors"
 	"net/http"
 
 	"github.com/google/uuid"
@@ -16,40 +15,86 @@ type entryOut struct {
 	Permission access.Permission `json:"permission"`
 	Recursive  bool              `json:"recursive"`
 	Inherited  bool              `json:"inherited"`
-	Principal  ref               `json:"principal"`
-	Target     ref               `json:"target"`
+	Principal  map[string]any    `json:"principal"`
+	Target     map[string]any    `json:"target"`
+	Via        map[string]any    `json:"via,omitempty"`
 }
 
-// entriesJSON names the principals and targets of entries, one Locate per distinct object.
-func (h *handler) entriesJSON(ctx context.Context, es []access.Applied) ([]entryOut, error) {
-	names := map[uuid.UUID]directory.Object{}
-	name := func(id uuid.UUID) (directory.Object, error) {
-		if o, ok := names[id]; ok {
-			return o, nil
-		}
-		o, err := h.dir.Locate(ctx, id)
-		if errors.Is(err, directory.ErrNotFound) {
-			o, err = directory.Object{ID: id}, nil
-		}
-		names[id] = o
-		return o, err
+// entriesJSON names the principals and targets of entries as references (admin-ux Decision 12),
+// in one batch.
+func (h *handler) entriesJSON(ctx context.Context, a adm, es []access.Applied) ([]entryOut, error) {
+	ids := make([]uuid.UUID, 0, 2*len(es))
+	for _, e := range es {
+		ids = append(ids, e.PrincipalID, e.TargetID)
+	}
+	rs, err := h.refsJSON(ctx, a, ids)
+	if err != nil {
+		return nil, err
 	}
 	out := make([]entryOut, 0, len(es))
 	for _, e := range es {
-		p, err := name(e.PrincipalID)
-		if err != nil {
-			return nil, err
-		}
-		t, err := name(e.TargetID)
-		if err != nil {
-			return nil, err
-		}
 		out = append(out, entryOut{
 			ID: e.ID, Permission: e.Permission, Recursive: e.Inherit, Inherited: e.Inherited,
-			Principal: ref{ID: e.PrincipalID, Kind: e.PrincipalKind, Name: p.Name}, Target: ref{ID: e.TargetID, Name: t.Name},
+			Principal: rs.of(e.PrincipalID, e.PrincipalKind, ""), Target: rs.of(e.TargetID, "", ""),
 		})
 	}
 	return out, nil
+}
+
+// principalACL is GET /api/principals/{id}/acl (admin-ux design.md Decision 11): the entries naming
+// a user, group or folder whose target the caller holds acl on; with scope=all also those naming
+// a principal it stands for, each with via. No other entry is hinted at.
+func (h *handler) principalACL(w http.ResponseWriter, r *http.Request, a adm) {
+	obj, _, ok := h.target(w, r, a, "id", directory.KindUser, directory.KindGroup, directory.KindFolder)
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	principals := []uuid.UUID{obj.ID}
+	switch r.URL.Query().Get("scope") {
+	case "", "direct":
+	case "all":
+		more, err := h.access.StandsFor(ctx, obj.ID)
+		if err != nil {
+			h.adminFail(w, r, err)
+			return
+		}
+		principals = append(principals, more...)
+	default:
+		badParam(w, "scope")
+		return
+	}
+	es, err := h.access.EntriesOf(ctx, principals)
+	if err != nil {
+		h.adminFail(w, r, err)
+		return
+	}
+	paths := make([]string, len(es))
+	for i, e := range es {
+		paths[i] = e.TargetPath
+	}
+	perms, err := h.access.Effective(ctx, a.id(), paths)
+	if err != nil {
+		h.adminFail(w, r, err)
+		return
+	}
+	var keep []access.Applied
+	for _, e := range es {
+		if perms[e.TargetPath].Has(access.ACL) {
+			keep = append(keep, access.Applied{Entry: e})
+		}
+	}
+	out, err := h.entriesJSON(ctx, a, keep)
+	if err != nil {
+		h.adminFail(w, r, err)
+		return
+	}
+	for i := range out {
+		if keep[i].PrincipalID != obj.ID {
+			out[i].Via = out[i].Principal
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": out})
 }
 
 // acl is GET /api/objects/{id}/acl: every entry applying to the object, from the root down.
@@ -63,7 +108,7 @@ func (h *handler) acl(w http.ResponseWriter, r *http.Request, a adm) {
 		h.adminFail(w, r, err)
 		return
 	}
-	out, err := h.entriesJSON(r.Context(), es)
+	out, err := h.entriesJSON(r.Context(), a, es)
 	if err != nil {
 		h.adminFail(w, r, err)
 		return
@@ -95,7 +140,7 @@ func (h *handler) grant(w http.ResponseWriter, r *http.Request, a adm) {
 		h.adminFail(w, r, err)
 		return
 	}
-	out, err := h.entriesJSON(r.Context(), []access.Applied{{Entry: e}})
+	out, err := h.entriesJSON(r.Context(), a, []access.Applied{{Entry: e}})
 	if err != nil {
 		h.adminFail(w, r, err)
 		return
@@ -166,7 +211,7 @@ func (h *handler) effective(w http.ResponseWriter, r *http.Request, a adm) {
 		h.adminFail(w, r, err)
 		return
 	}
-	out, err := h.entriesJSON(ctx, es)
+	out, err := h.entriesJSON(ctx, a, es)
 	if err != nil {
 		h.adminFail(w, r, err)
 		return

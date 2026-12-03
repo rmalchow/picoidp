@@ -3,13 +3,9 @@ package directory
 import (
 	"context"
 	"errors"
-	"strings"
-	"time"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
-
-	"gitlab.rand0m.me/share/idp/backend/internal/db"
 )
 
 // Item is an object with its row: a Folder, User, Group or Client.
@@ -98,130 +94,6 @@ func items(fs []Folder, us []User, gs []Group, cs []Client, paths map[uuid.UUID]
 		out = append(out, Item{Object{ID: c.ID, Kind: KindClient, Name: c.Slug, Path: LeafPath(paths[c.FolderID], c.ID)}, c})
 	}
 	return out
-}
-
-// likePattern is a substring LIKE pattern for the folded q, with '!' as the escape character.
-func likePattern(q string) string {
-	r := strings.NewReplacer("!", "!!", "%", "!%", "_", "!_")
-	return "%" + r.Replace(db.Key(q)) + "%"
-}
-
-// Search finds folders by name, users by username or email, groups by name and clients by client
-// id containing q, compared through db.Key; at most perKind of each kind, by key.
-func (s *Service) Search(ctx context.Context, q string, perKind int) ([]Item, error) {
-	tx := s.db.WithContext(ctx)
-	p := likePattern(q)
-	var (
-		fs []Folder
-		us []User
-		gs []Group
-		cs []Client
-	)
-	if err := tx.Where("name_key LIKE ? ESCAPE '!'", p).Order("name_key").Limit(perKind).Find(&fs).Error; err != nil {
-		return nil, err
-	}
-	if err := tx.Where("username_key LIKE ? ESCAPE '!' OR email_key LIKE ? ESCAPE '!'", p, p).Order("username_key").Limit(perKind).Find(&us).Error; err != nil {
-		return nil, err
-	}
-	if err := tx.Where("name_key LIKE ? ESCAPE '!'", p).Order("name_key").Limit(perKind).Find(&gs).Error; err != nil {
-		return nil, err
-	}
-	if err := tx.Where("slug LIKE ? ESCAPE '!' AND id <> ?", p, AdminClientID).Order("slug").Limit(perKind).Find(&cs).Error; err != nil {
-		return nil, err
-	}
-	var folderIDs []uuid.UUID
-	for _, u := range us {
-		folderIDs = append(folderIDs, u.FolderID)
-	}
-	for _, g := range gs {
-		folderIDs = append(folderIDs, g.FolderID)
-	}
-	for _, c := range cs {
-		folderIDs = append(folderIDs, c.FolderID)
-	}
-	paths := map[uuid.UUID]string{}
-	if len(folderIDs) > 0 {
-		var parents []Folder
-		if err := tx.Select("id", "path").Where("id IN ?", folderIDs).Find(&parents).Error; err != nil {
-			return nil, err
-		}
-		for _, f := range parents {
-			paths[f.ID] = f.Path
-		}
-	}
-	return items(fs, us, gs, cs, paths), nil
-}
-
-// DirectMembership is one membership row with both sides named.
-type DirectMembership struct {
-	GroupID    uuid.UUID
-	GroupName  string
-	MemberID   uuid.UUID
-	MemberKind string
-	MemberName string
-	ExpiresAt  *time.Time
-	Note       string
-}
-
-// Memberships returns the unexpired members of a group with their expiry and note, by username.
-func (s *Service) Memberships(ctx context.Context, groupID uuid.UUID) ([]DirectMembership, error) {
-	tx := s.db.WithContext(ctx)
-	var g Group
-	if err := take(tx, &g, groupID); err != nil {
-		return nil, err
-	}
-	var rows []Membership
-	if err := notExpired(tx, s.now()).Where("group_id = ?", groupID).Find(&rows).Error; err != nil {
-		return nil, err
-	}
-	byUser := map[uuid.UUID]Membership{}
-	var ids []uuid.UUID
-	for _, r := range rows {
-		byUser[r.MemberUserID] = r
-		ids = append(ids, r.MemberUserID)
-	}
-	out := []DirectMembership{}
-	if len(ids) == 0 {
-		return out, nil
-	}
-	var us []User
-	if err := tx.Where("id IN ?", ids).Order("username_key").Find(&us).Error; err != nil {
-		return nil, err
-	}
-	for _, u := range us {
-		r := byUser[u.ID]
-		out = append(out, DirectMembership{g.ID, g.Name, u.ID, KindUser, u.Username, r.ExpiresAt, r.Note})
-	}
-	return out, nil
-}
-
-// MembershipsOf returns the unexpired memberships of a user, by group name.
-func (s *Service) MembershipsOf(ctx context.Context, userID uuid.UUID) ([]DirectMembership, error) {
-	tx := s.db.WithContext(ctx)
-	m, err := loadMember(tx, userID)
-	if err != nil {
-		return nil, err
-	}
-	var rows []Membership
-	if err := notExpired(tx, s.now()).Where("member_user_id = ?", userID).Find(&rows).Error; err != nil {
-		return nil, err
-	}
-	byGroup := map[uuid.UUID]Membership{}
-	var ids []uuid.UUID
-	for _, r := range rows {
-		byGroup[r.GroupID] = r
-		ids = append(ids, r.GroupID)
-	}
-	gs, err := groupsByID(tx, ids)
-	if err != nil {
-		return nil, err
-	}
-	out := []DirectMembership{}
-	for _, g := range gs {
-		r := byGroup[g.ID]
-		out = append(out, DirectMembership{g.ID, g.Name, m.id, m.kind, m.name, r.ExpiresAt, r.Note})
-	}
-	return out, nil
 }
 
 // ErrUnknownEvent is an audit cursor that names no event.

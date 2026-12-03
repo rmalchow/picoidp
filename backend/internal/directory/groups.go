@@ -39,7 +39,7 @@ func groupConflict(tx *gorm.DB, g *Group) error {
 
 // CreateGroup creates a group in folderID. Group names are unique across the directory.
 func (s *Service) CreateGroup(ctx context.Context, actor Actor, folderID uuid.UUID, name, description string) (Group, error) {
-	g := Group{ID: uuid.Must(uuid.NewV7()), FolderID: folderID, Name: name, NameKey: db.Key(name), Description: description}
+	g := Group{ID: uuid.Must(uuid.NewV7()), FolderID: folderID, Name: name, NameKey: db.Key(name), Description: description, DescriptionKey: db.Key(description)}
 	if err := validateGroup(&g); err != nil {
 		return Group{}, err
 	}
@@ -92,13 +92,13 @@ func (s *Service) UpdateGroup(ctx context.Context, actor Actor, id uuid.UUID, p 
 		if err := validateGroup(&g); err != nil {
 			return err
 		}
-		g.NameKey = db.Key(g.Name)
+		g.NameKey, g.DescriptionKey = db.Key(g.Name), db.Key(g.Description)
 		if err := groupConflict(tx, &g); err != nil {
 			return err
 		}
 		g.UpdatedAt = s.ts()
 		if err := tx.Model(&Group{}).Where("id = ?", g.ID).Updates(map[string]any{
-			"name": g.Name, "name_key": g.NameKey, "description": g.Description, "updated_at": g.UpdatedAt,
+			"name": g.Name, "name_key": g.NameKey, "description": g.Description, "description_key": g.DescriptionKey, "updated_at": g.UpdatedAt,
 		}).Error; err != nil {
 			return err
 		}

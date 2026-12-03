@@ -97,7 +97,7 @@ func (s *Service) CreateUser(ctx context.Context, actor Actor, folderID uuid.UUI
 	u := User{
 		ID: uuid.Must(uuid.NewV7()), FolderID: folderID,
 		Username: in.Username, UsernameKey: db.Key(in.Username), Email: in.Email, EmailKey: db.Key(in.Email),
-		DisplayName: in.DisplayName, GivenName: in.GivenName, FamilyName: in.FamilyName,
+		DisplayName: in.DisplayName, DisplayNameKey: db.Key(in.DisplayName), GivenName: in.GivenName, FamilyName: in.FamilyName,
 		Enabled: in.Enabled, ExpiresAt: utcPtr(in.ExpiresAt),
 	}
 	if err := validateUser(&u); err != nil {
@@ -161,14 +161,14 @@ func (s *Service) UpdateUser(ctx context.Context, actor Actor, id uuid.UUID, p U
 		if err := validateUser(&u); err != nil {
 			return err
 		}
-		u.UsernameKey, u.EmailKey = db.Key(u.Username), db.Key(u.Email)
+		u.UsernameKey, u.EmailKey, u.DisplayNameKey = db.Key(u.Username), db.Key(u.Email), db.Key(u.DisplayName)
 		if err := userConflict(tx, &u); err != nil {
 			return err
 		}
 		u.UpdatedAt = s.ts()
 		if err := tx.Model(&User{}).Where("id = ?", u.ID).Updates(map[string]any{
 			"username": u.Username, "username_key": u.UsernameKey, "email": u.Email, "email_key": u.EmailKey,
-			"display_name": u.DisplayName, "given_name": u.GivenName, "family_name": u.FamilyName,
+			"display_name": u.DisplayName, "display_name_key": u.DisplayNameKey, "given_name": u.GivenName, "family_name": u.FamilyName,
 			"enabled": u.Enabled, "expires_at": u.ExpiresAt, "updated_at": u.UpdatedAt,
 		}).Error; err != nil {
 			return err

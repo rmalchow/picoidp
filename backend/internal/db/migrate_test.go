@@ -388,7 +388,9 @@ func TestMigration00011Guard(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, err = p.Up(ctx)
+			// Up to 11 only: the rerun below unrecords 11, which a later version would make an
+			// out-of-order gap.
+			_, err = p.UpTo(ctx, 11)
 			return err
 		}
 		if err := up(); err == nil {

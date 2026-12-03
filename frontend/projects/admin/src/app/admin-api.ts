@@ -85,8 +85,11 @@ export interface Member {
   note: string;
 }
 
+/** GET /api/principals/{id}/memberships: a page of a user's groups, by the listing cursor. */
 export interface Memberships {
-  direct: { group: Ref; expires_at: string | null; note: string }[];
+  items: { group: Ref; expires_at: string | null; note: string }[];
+  next: string | null;
+  total: number;
 }
 
 export interface AclEntry {

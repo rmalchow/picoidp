@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"slices"
 	"strings"
 	"time"
 
@@ -100,6 +99,7 @@ func (h *handler) mountAdminAPI(mux *http.ServeMux) {
 		"POST /api/groups/{id}/members":                   h.addMember,
 		"DELETE /api/groups/{id}/members/{member}":        h.removeMember,
 		"GET /api/principals/{id}/memberships":            h.memberships,
+		"GET /api/principals/{id}/acl":                    h.principalACL,
 		"GET /api/objects/{id}/acl":                       h.acl,
 		"POST /api/objects/{id}/acl":                      h.grant,
 		"DELETE /api/objects/{id}/acl/{entry}":            h.revoke,
@@ -282,82 +282,169 @@ func (h *handler) readable(ctx context.Context, a adm, items []directory.Item, l
 	return h.objectsJSON(ctx, keep, perms)
 }
 
-// objectAnswer is one object with its permissions and the folders above it, from the root down;
-// extra fields (a client's secret) are added beside them. The folders above a readable object
-// are readable (read extends upwards), so the filter below keeps them all; it stays for a
-// client's principals, which are located only when readable.
-func (h *handler) objectAnswer(ctx context.Context, a adm, id uuid.UUID) (map[string]any, error) {
-	it, err := h.dir.Item(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	ancestors := above(it.Path)
-	paths := append(slices.Clone(ancestors), it.Path)
-	var principals []directory.Object
-	if it.Kind == directory.KindClient {
-		// A client's principals, in single-object answers only (client-admission design.md
-		// Decision 9); the one Effective call below covers their paths too.
-		if principals, err = h.dir.ClientPrincipals(ctx, id); err != nil {
-			return nil, err
-		}
-		for _, p := range principals {
-			paths = append(paths, p.Path)
-			paths = append(paths, above(p.Path)...)
+// pathRefs names the readable folders above the object at path, root first; names holds the
+// folders' names, perms the caller's permissions on them.
+func pathRefs(path string, perms map[string]access.Set, names map[uuid.UUID]string) []ref {
+	out := []ref{}
+	for _, p := range above(path) {
+		if perms[p].Has(access.Read) {
+			id := lastID(p)
+			out = append(out, ref{ID: id, Name: names[id]})
 		}
 	}
-	perms, err := h.access.Effective(ctx, a.id(), paths)
+	return out
+}
+
+// withAncestors returns paths followed by the paths of the folders above each, without repeats.
+func withAncestors(paths []string) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, p := range paths {
+		for _, q := range append(above(p), p) {
+			if !seen[q] {
+				seen[q] = true
+				out = append(out, q)
+			}
+		}
+	}
+	return out
+}
+
+// listJSON renders a page of listed objects (all readable: the listing's scope saw to that)
+// with the caller's permissions and the readable folders above each (admin-ux Decision 5).
+func (h *handler) listJSON(ctx context.Context, a adm, items []directory.Item) ([]map[string]any, error) {
+	paths := make([]string, len(items))
+	for i, it := range items {
+		paths[i] = it.Path
+	}
+	all := withAncestors(paths)
+	perms, err := h.access.Effective(ctx, a.id(), all)
 	if err != nil {
 		return nil, err
 	}
-	objs, err := h.objectsJSON(ctx, []directory.Item{it}, perms)
+	out, err := h.objectsJSON(ctx, items, perms)
 	if err != nil {
 		return nil, err
 	}
-	// The folders above the object and above each readable principal, named in one query.
-	readable := func(folders []string) []string {
-		return slices.DeleteFunc(slices.Clone(folders), func(p string) bool { return !perms[p].Has(access.Read) })
+	names, err := h.folderNames(ctx, all)
+	if err != nil {
+		return nil, err
 	}
-	named := readable(ancestors)
-	for _, p := range principals {
-		if perms[p.Path].Has(access.Read) {
-			named = append(named, readable(above(p.Path))...)
+	for i, it := range items {
+		out[i]["path"] = pathRefs(it.Path, perms, names)
+	}
+	return out, nil
+}
+
+// refs are references to related objects by id (admin-ux Decision 12), as refsJSON renders them.
+type refs map[uuid.UUID]map[string]any
+
+// of is the reference of id; one that no longer exists is named by the kind and name given, with
+// no permissions.
+func (r refs) of(id uuid.UUID, kind, name string) map[string]any {
+	if o, ok := r[id]; ok {
+		return o
+	}
+	o := map[string]any{"id": id, "name": name, "permissions": []access.Permission{}}
+	if kind != "" {
+		o["kind"] = kind
+	}
+	return o
+}
+
+// refsJSON renders the existing objects among ids as references: id, kind, name and the caller's
+// permissions always (empty when unreadable); the readable folders above and the displayed
+// attributes (a user's email, display name, avatar and state, a group's description, a client's
+// display name) only when the caller can read the object. Batched: one lookup per kind, one
+// Effective, one folder-name and one avatar query.
+func (h *handler) refsJSON(ctx context.Context, a adm, ids []uuid.UUID) (refs, error) {
+	its, err := h.dir.Items(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	var paths []string
+	for _, it := range its {
+		paths = append(paths, it.Path)
+	}
+	all := withAncestors(paths)
+	perms, err := h.access.Effective(ctx, a.id(), all)
+	if err != nil {
+		return nil, err
+	}
+	var named []string
+	var userIDs []uuid.UUID
+	for _, it := range its {
+		if perms[it.Path].Has(access.Read) {
+			named = append(named, above(it.Path)...)
+			if it.Kind == directory.KindUser {
+				userIDs = append(userIDs, it.ID)
+			}
 		}
 	}
 	names, err := h.folderNames(ctx, named)
 	if err != nil {
 		return nil, err
 	}
-	refs := func(folders []string) []ref {
-		out := []ref{}
-		for _, p := range readable(folders) {
-			id := lastID(p)
-			out = append(out, ref{ID: id, Name: names[id]})
-		}
-		return out
+	digests, err := h.dir.AvatarDigests(ctx, userIDs)
+	if err != nil {
+		return nil, err
 	}
-	objs[0]["path"] = refs(ancestors)
-	if it.Kind == directory.KindClient {
-		out := make([]principalOut, 0, len(principals))
-		for _, p := range principals {
-			po := principalOut{ID: p.ID, Kind: p.Kind, Name: p.Name}
-			if perms[p.Path].Has(access.Read) {
-				path := refs(above(p.Path))
-				po.Path = &path
+	now := time.Now()
+	out := refs{}
+	for id, it := range its {
+		set := perms[it.Path]
+		o := map[string]any{"id": it.ID, "kind": it.Kind, "name": it.Name, "permissions": set.List()}
+		if set.Has(access.Read) {
+			o["path"] = pathRefs(it.Path, perms, names)
+			switch row := it.Row.(type) {
+			case directory.User:
+				o["email"], o["display_name"], o["avatar_url"] = row.Email, row.DisplayName, avatarURL(row.ID, digests[row.ID])
+				o["enabled"], o["expires_at"], o["active"] = row.Enabled, row.ExpiresAt, row.Active(now)
+			case directory.Group:
+				o["description"] = row.Description
+			case directory.Client:
+				o["display_name"] = row.Name
 			}
-			out = append(out, po)
+		}
+		out[id] = o
+	}
+	return out, nil
+}
+
+// objectAnswer is one object with its permissions and the folders above it, from the root down;
+// extra fields (a client's secret) are added beside them. A client carries its principals as
+// references (admin-ux Decision 12).
+func (h *handler) objectAnswer(ctx context.Context, a adm, id uuid.UUID) (map[string]any, error) {
+	it, err := h.dir.Item(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	objs, err := h.listJSON(ctx, a, []directory.Item{it})
+	if err != nil {
+		return nil, err
+	}
+	if it.Kind == directory.KindClient {
+		// A client's principals, in single-object answers only (client-admission design.md
+		// Decision 9).
+		principals, err := h.dir.ClientPrincipals(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		ids := make([]uuid.UUID, len(principals))
+		for i, p := range principals {
+			ids[i] = p.ID
+		}
+		rs, err := h.refsJSON(ctx, a, ids)
+		if err != nil {
+			return nil, err
+		}
+		out := make([]map[string]any, 0, len(principals))
+		for _, p := range principals {
+			out = append(out, rs.of(p.ID, p.Kind, p.Name))
 		}
 		objs[0]["principals"] = out
 	}
 	return objs[0], nil
-}
-
-// principalOut is a client's principal: a reference, with the folders above it when the caller
-// can read it.
-type principalOut struct {
-	ID   uuid.UUID `json:"id"`
-	Kind string    `json:"kind"`
-	Name string    `json:"name"`
-	Path *[]ref    `json:"path,omitempty"` // nil when the caller cannot read the principal
 }
 
 // above returns the paths of the folders above the object at path, from the root down: every

@@ -262,7 +262,7 @@ func TestAdminAPI(t *testing.T) {
 		if resp := f.req("POST", h, "/api/groups/"+f.wiki.ID.String()+"/members", map[string]any{"member_id": f.alice.ID, "note": "n"}, carol); resp.StatusCode != 204 {
 			t.Errorf("add alice: %d", resp.StatusCode)
 		}
-		if m := jsonOf(t, f.req("GET", h, "/api/principals/"+f.alice.ID.String()+"/memberships", nil, carol)); len(m["direct"].([]any)) != 1 || m["all"] != nil {
+		if m := jsonOf(t, f.req("GET", h, "/api/principals/"+f.alice.ID.String()+"/memberships", nil, carol)); len(m["items"].([]any)) != 1 || m["total"] != float64(1) || m["direct"] != nil {
 			t.Errorf("alice's memberships: %v", m)
 		}
 		// Groups do not nest: a readable group is invalid as member, an unreadable one forbidden.
@@ -712,4 +712,222 @@ func equalStrings(v any, want ...string) bool {
 		got = append(got, it.(string))
 	}
 	return strings.Join(got, ",") == strings.Join(want, ",")
+}
+
+// TestAdminUX covers the listing, reference and principal-ACL additions of admin-ux.
+func TestAdminUX(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := newAdminFixture(t, gdb, "")
+		admin, carol, erin := f.login("admin"), f.login("carol"), f.login("erin")
+		h := baseHost
+		ctx := context.Background()
+		get := func(target, cookie string) (int, map[string]any) {
+			t.Helper()
+			resp := f.req("GET", h, target, nil, cookie)
+			if resp.StatusCode != 200 {
+				return resp.StatusCode, jsonOf(t, resp)
+			}
+			return 200, jsonOf(t, resp)
+		}
+		ok := func(target, cookie string) map[string]any {
+			t.Helper()
+			code, v := get(target, cookie)
+			if code != 200 {
+				t.Fatalf("%s: %d %v", target, code, v)
+			}
+			return v
+		}
+		// carol: recursive credentials on staff/eng, members on wiki.
+		f.grant(f.eng.ID, f.carol.ID, access.Credentials, true)
+		f.grant(f.wiki.ID, f.carol.ID, access.Members, false)
+		smith := "Alice Smith"
+		if _, err := f.dir.UpdateUser(ctx, f.root, f.alice.ID, directory.UserPatch{DisplayName: &smith}); err != nil {
+			t.Fatal(err)
+		}
+
+		// A kind with an empty q lists, paged to next: null.
+		p := ok("/api/search?kind=user&limit=2", admin)
+		if !equalNames(p["items"], "admin", "alice") || p["total"] != float64(4) || p["next"] == nil {
+			t.Fatalf("page 1: %v", p)
+		}
+		p = ok("/api/search?kind=user&limit=2&after="+p["next"].(string), admin)
+		if !equalNames(p["items"], "carol", "erin") || p["next"] != nil {
+			t.Errorf("page 2: %v", p)
+		}
+		// Path on every result; a display-name match.
+		p = ok("/api/search?kind=user&q=smith", admin)
+		if items := p["items"].([]any); len(items) != 1 || !equalNames(items[0].(map[string]any)["path"], "/", "staff", "eng") {
+			t.Errorf("smith: %v", p)
+		}
+		if items := ok("/api/search?q=smith", admin)["items"].([]any); len(items) != 1 || items[0].(map[string]any)["path"] == nil {
+			t.Errorf("smith, every kind: %v", items)
+		}
+		// A delegated caller's full first page and total.
+		if p := ok("/api/search?kind=user", carol); !equalNames(p["items"], "alice", "carol") || p["total"] != float64(2) {
+			t.Errorf("carol's users: %v", p)
+		}
+		if p := ok("/api/search?kind=folder&limit=0", carol); p["total"] != float64(3) || len(p["items"].([]any)) != 0 {
+			t.Errorf("carol's folders: %v", p)
+		}
+		// Refusals.
+		for _, c := range []struct {
+			target, cookie string
+			code           int
+			field          string
+		}{
+			{"/api/search?kind=user&after=" + f.erin.ID.String(), carol, 400, "after"},
+			{"/api/search?kind=user&after=" + uuid.Must(uuid.NewV7()).String(), carol, 400, "after"},
+			{"/api/search?q=ali&after=" + f.alice.ID.String(), admin, 400, "after"},
+			{"/api/search?q=ali&limit=5", admin, 400, "limit"},
+			{"/api/search?kind=user&limit=201", admin, 400, "limit"},
+			{"/api/search?kind=person", admin, 400, "kind"},
+			{"/api/search?kind=group&permission=owner", admin, 400, "permission"},
+			{"/api/search?kind=user&under=" + f.finance.ID.String(), carol, 403, ""},
+			{"/api/search?kind=user&under=" + f.alice.ID.String(), carol, 403, ""},
+			{"/api/search?kind=user&under=" + uuid.Must(uuid.NewV7()).String(), carol, 403, ""},
+		} {
+			code, v := get(c.target, c.cookie)
+			if code != c.code || (c.field != "" && v["field"] != c.field) {
+				t.Errorf("%s: %d %v", c.target, code, v)
+			}
+		}
+		if p := ok("/api/search?kind=user&under="+f.staff.ID.String(), admin); !equalNames(p["items"], "alice", "carol") {
+			t.Errorf("under staff: %v", p)
+		}
+		if p := ok("/api/search?kind=group&permission=members", carol); !equalNames(p["items"], "wiki") {
+			t.Errorf("groups with members for carol: %v", p)
+		}
+
+		// Members: paged, expiring; q on an unreadable member's email finds nothing.
+		later := time.Date(2030, 1, 31, 0, 0, 0, 0, time.UTC)
+		for _, m := range []struct {
+			id  uuid.UUID
+			exp *time.Time
+		}{{f.alice.ID, &later}, {f.carol.ID, nil}, {f.erin.ID, nil}} {
+			if err := f.dir.AddMember(ctx, f.root, f.wiki.ID, m.id, m.exp, "n"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		members := "/api/groups/" + f.wiki.ID.String() + "/members"
+		p = ok(members+"?limit=2", carol)
+		if items := p["items"].([]any); len(items) != 2 || p["total"] != float64(3) || p["next"] != f.carol.ID.String() {
+			t.Fatalf("members page 1: %v", p)
+		}
+		p = ok(members+"?limit=2&after="+f.carol.ID.String(), carol)
+		items := p["items"].([]any)
+		if len(items) != 1 || p["next"] != nil {
+			t.Fatalf("members page 2: %v", p)
+		}
+		// erin lies in apps, which carol cannot read: named only.
+		if m := items[0].(map[string]any)["member"].(map[string]any); m["name"] != "erin" || m["email"] != nil || m["path"] != nil || len(m["permissions"].([]any)) != 0 || m["kind"] != "user" {
+			t.Errorf("unreadable member: %v", m)
+		}
+		if m := ok(members+"?limit=1", carol)["items"].([]any)[0].(map[string]any)["member"].(map[string]any); m["email"] != "alice@example.org" || !equalNames(m["path"], "/", "staff", "eng") || m["display_name"] != smith {
+			t.Errorf("readable member: %v", m)
+		}
+		if p := ok(members+"?expiring=1", carol); len(p["items"].([]any)) != 1 || p["total"] != float64(1) {
+			t.Errorf("expiring: %v", p)
+		}
+		if p := ok(members+"?q=erin@example", carol); len(p["items"].([]any)) != 0 {
+			t.Errorf("q on an unreadable email: %v", p)
+		}
+		if p := ok(members+"?q=erin", carol); len(p["items"].([]any)) != 1 {
+			t.Errorf("q on an unreadable name: %v", p)
+		}
+		if p := ok(members+"?q=alice@example", carol); len(p["items"].([]any)) != 1 {
+			t.Errorf("q on a readable email: %v", p)
+		}
+		if code, v := get(members+"?after="+f.root.ID.String(), carol); code != 400 || v["field"] != "after" {
+			t.Errorf("members cursor of a non-member: %d %v", code, v)
+		}
+		// Memberships: the paged shape, the group as a reference.
+		p = ok("/api/principals/"+f.alice.ID.String()+"/memberships", carol)
+		if items := p["items"].([]any); len(items) != 1 || p["total"] != float64(1) || p["next"] != nil {
+			t.Errorf("alice's memberships: %v", p)
+		} else if g := items[0].(map[string]any)["group"].(map[string]any); g["name"] != "wiki" || g["kind"] != "group" || !equalStrings(g["permissions"], "read", "members") {
+			t.Errorf("membership group: %v", g)
+		}
+
+		// Principal ACL: eng-admins holds write on eng and admin on the root; alice is a member.
+		engAdmins, err := f.dir.CreateGroup(ctx, f.root, f.eng.ID, "eng-admins", "Engineering administrators")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := f.dir.AddMember(ctx, f.root, engAdmins.ID, f.alice.ID, nil, ""); err != nil {
+			t.Fatal(err)
+		}
+		f.grant(f.eng.ID, engAdmins.ID, access.Write, true)
+		f.grant(directory.RootID, engAdmins.ID, access.Read, true)
+		f.grant(f.staff.ID, f.erin.ID, access.ACL, true) // acl below staff only
+		acl := func(id uuid.UUID) string { return "/api/principals/" + id.String() + "/acl" }
+		if items := ok(acl(engAdmins.ID), admin)["items"].([]any); len(items) != 2 {
+			t.Errorf("admin sees: %v", items)
+		}
+		items = ok(acl(engAdmins.ID), erin)["items"].([]any)
+		if len(items) != 1 {
+			t.Fatalf("erin sees: %v", items)
+		}
+		e := items[0].(map[string]any)
+		if tg := e["target"].(map[string]any); tg["name"] != "eng" || tg["kind"] != "folder" || !equalNames(tg["path"], "/", "staff") || e["via"] != nil || e["permission"] != "write" {
+			t.Errorf("erin's entry: %v", e)
+		}
+		client := jsonOf(t, f.req("POST", h, "/api/folders/"+directory.RootID.String()+"/clients", map[string]any{
+			"client_id": "app", "display_name": "App", "confidential": true, "grant_types": []string{"client_credentials"}}, admin))
+		for _, c := range []struct {
+			target, cookie string
+			code           int
+		}{
+			{acl(uuid.MustParse(client["id"].(string))), admin, 404},
+			{acl(f.erin.ID), carol, 404},
+			{acl(f.alice.ID) + "?scope=some", admin, 400},
+		} {
+			if code, _ := get(c.target, c.cookie); code != c.code {
+				t.Errorf("%s: %d", c.target, code)
+			}
+		}
+		if items := ok(acl(f.alice.ID), admin)["items"].([]any); len(items) != 0 {
+			t.Errorf("alice direct: %v", items)
+		}
+		items = ok(acl(f.alice.ID)+"?scope=all", admin)["items"].([]any)
+		var vias []string
+		for _, it := range items {
+			if v, ok := it.(map[string]any)["via"].(map[string]any); ok {
+				vias = append(vias, v["name"].(string))
+			}
+		}
+		// The root entry (path first), eng-admins' write on eng; plus the bootstrap's admins on the
+		// root does not apply to alice; carol's and erin's entries name others.
+		if strings.Join(vias, ",") != "eng-admins,eng-admins" {
+			t.Errorf("alice all: %v", items)
+		}
+
+		// Audit: a deleted target keeps its recorded name; actors are references.
+		dave, err := f.dir.CreateUser(ctx, f.root, f.staff.ID, directory.UserInput{Username: "dave", Email: "dave@example.org", Enabled: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if resp := f.req("DELETE", h, "/api/objects/"+dave.ID.String(), nil, admin); resp.StatusCode != 204 {
+			t.Fatalf("delete dave: %d", resp.StatusCode)
+		}
+		var del, actor map[string]any
+		for _, ev := range ok("/api/audit?limit=200", admin)["items"].([]any) {
+			ev := ev.(map[string]any)
+			if ev["action"] == "user.delete" {
+				del, actor = ev["target"].(map[string]any), ev["actor"].(map[string]any)
+			}
+		}
+		if del["name"] != "dave" || del["deleted"] != true || del["kind"] != "user" || actor["name"] != "admin" || actor["path"] == nil {
+			t.Errorf("deleted target: %v, actor %v", del, actor)
+		}
+		ev := ok("/api/audit?object="+f.alice.ID.String()+"&limit=200", carol)["items"].([]any)
+		for _, e := range ev {
+			e := e.(map[string]any)
+			if tg := e["target"].(map[string]any); tg["deleted"] != nil {
+				t.Errorf("deleted in an object's trail: %v", e)
+			}
+			if a := e["actor"].(map[string]any); a["name"] == "admin" && (a["path"] != nil || a["deleted"] != nil) {
+				t.Errorf("unreadable actor for carol: %v", a)
+			}
+		}
+	})
 }

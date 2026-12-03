@@ -15,12 +15,8 @@ import (
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
 )
 
-// searchLimit is the most results a search returns; searchPerKind the most read per kind before
-// filtering by permission (design.md Decision 16).
-const (
-	searchLimit   = 50
-	searchPerKind = 200
-)
+// searchLimit is the most results a search without kind returns, and a listing's default page.
+const searchLimit = 50
 
 // adminSession is GET /api/session: the caller, their roots and the profile app's URL.
 func (h *handler) adminSession(w http.ResponseWriter, r *http.Request, a adm) {
@@ -378,44 +374,144 @@ func (h *handler) moveObject(w http.ResponseWriter, r *http.Request, a adm) {
 	h.answerObject(w, r, a, obj.ID, http.StatusOK, nil)
 }
 
-// search is GET /api/search?q=: readable objects by name, username, email or client id.
+// search is GET /api/search (admin-ux design.md Decision 5): objects the caller holds a
+// permission on (read by default), filtered in SQL by the caller's scope. Without kind a ranked
+// mix of every kind, at most 50; with kind a page by the listing cursor, with the total.
 func (h *handler) search(w http.ResponseWriter, r *http.Request, a adm) {
-	q := r.URL.Query().Get("q")
-	if n := utf8.RuneCountInString(q); n < 2 || n > 100 {
+	ctx, v := r.Context(), r.URL.Query()
+	fq := directory.FindQuery{Q: v.Get("q"), Kind: v.Get("kind"), Limit: searchLimit}
+	if fq.Kind != "" && !contains([]string{directory.KindFolder, directory.KindUser, directory.KindGroup, directory.KindClient}, fq.Kind) {
+		badParam(w, "kind")
+		return
+	}
+	if n := utf8.RuneCountInString(fq.Q); n > 100 || (fq.Kind == "" && n < 2) {
 		badParam(w, "q")
 		return
 	}
-	items, err := h.dir.Search(r.Context(), q, searchPerKind)
+	switch v.Get("inactive") {
+	case "", "0":
+	case "1":
+		fq.Inactive = true
+	default:
+		badParam(w, "inactive")
+		return
+	}
+	p := access.Read
+	if s := v.Get("permission"); s != "" {
+		if p = access.Permission(s); !p.Valid() {
+			badParam(w, "permission")
+			return
+		}
+	}
+	if fq.Kind == "" && (v.Has("after") || v.Has("limit")) {
+		name := "after"
+		if !v.Has("after") {
+			name = "limit"
+		}
+		badParam(w, name)
+		return
+	}
+	if s := v.Get("after"); s != "" {
+		id, err := uuid.Parse(s)
+		if err != nil {
+			badParam(w, "after")
+			return
+		}
+		fq.After = &id
+	}
+	if s := v.Get("limit"); s != "" {
+		n, err := strconv.Atoi(s)
+		if err != nil || n < 0 || n > 200 {
+			badParam(w, "limit")
+			return
+		}
+		fq.Limit = n
+	}
+	if s := v.Get("under"); s != "" {
+		// A folder named in a query parameter: missing, unreadable or not a folder is 403 alike.
+		id, err := uuid.Parse(s)
+		if err != nil {
+			badParam(w, "under")
+			return
+		}
+		f, err := h.dir.Locate(ctx, id)
+		if errors.Is(err, directory.ErrNotFound) {
+			forbidden(w)
+			return
+		} else if err != nil {
+			h.adminFail(w, r, err)
+			return
+		}
+		if ok, err := h.usable(ctx, a, access.Read, id); err != nil {
+			h.adminFail(w, r, err)
+			return
+		} else if !ok || f.Kind != directory.KindFolder {
+			forbidden(w)
+			return
+		}
+		fq.Under = f.Path
+	}
+	var err error
+	if fq.Scope, err = h.access.Scope(ctx, a.id(), p); err != nil {
+		h.adminFail(w, r, err)
+		return
+	}
+	if fq.Kind == "" {
+		items, err := h.dir.Search(ctx, fq)
+		if err != nil {
+			h.adminFail(w, r, err)
+			return
+		}
+		out, err := h.listJSON(ctx, a, items)
+		if err != nil {
+			h.adminFail(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"items": out})
+		return
+	}
+	page, err := h.dir.Find(ctx, fq)
+	if errors.Is(err, directory.ErrUnknownCursor) {
+		badParam(w, "after")
+		return
+	} else if err != nil {
+		h.adminFail(w, r, err)
+		return
+	}
+	out, err := h.listJSON(ctx, a, page.Items)
 	if err != nil {
 		h.adminFail(w, r, err)
 		return
 	}
-	out, err := h.readable(r.Context(), a, items, searchLimit)
-	if err != nil {
-		h.adminFail(w, r, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": out})
+	writeJSON(w, http.StatusOK, map[string]any{"items": out, "next": page.Next, "total": page.Total})
 }
 
 type eventOut struct {
 	ID         uuid.UUID      `json:"id"`
 	OccurredAt time.Time      `json:"occurred_at"`
-	Actor      actorOut       `json:"actor"`
+	Actor      map[string]any `json:"actor"`
 	Action     string         `json:"action"`
-	Target     targetOut      `json:"target"`
+	Target     map[string]any `json:"target"`
 	RelatedID  *uuid.UUID     `json:"related_id"`
 	Detail     map[string]any `json:"detail"`
 }
 
-type targetOut struct {
-	ID   uuid.UUID `json:"id"`
-	Kind string    `json:"kind"`
-}
-
-type actorOut struct {
-	ID   *uuid.UUID `json:"id"`
-	Name string     `json:"name"`
+// recordedName is the name an event's detail records for its target: the first of username,
+// client_id, name, target.name and group.name; "" when it records none.
+func recordedName(d map[string]any) string {
+	for _, k := range []string{"username", "client_id", "name"} {
+		if v, ok := d[k].(string); ok && v != "" {
+			return v
+		}
+	}
+	for _, k := range []string{"target", "group"} {
+		if m, ok := d[k].(map[string]any); ok {
+			if v, ok := m["name"].(string); ok && v != "" {
+				return v
+			}
+		}
+	}
+	return ""
 }
 
 // audit is GET /api/audit (design.md Decision 17): an object's events, each shown only when the
@@ -498,16 +594,49 @@ func (h *handler) audit(w http.ResponseWriter, r *http.Request, a adm) {
 			return perms[p].Has(access.Read)
 		}
 	}
-	items := []eventOut{}
+	var shown []directory.AuditEvent
+	var ids []uuid.UUID
 	for _, e := range evs {
-		if !visible(e) {
-			continue
+		if visible(e) {
+			shown = append(shown, e)
+			ids = append(ids, e.TargetID)
+			if e.ActorID != nil {
+				ids = append(ids, *e.ActorID)
+			}
 		}
+	}
+	// Targets and actors as references (admin-ux Decision 13). A gone target keeps the name its
+	// event recorded; an actor is a reference only as an existing user the caller can read, and
+	// is marked deleted only in the whole trail, where the caller reads every existing user.
+	rs, err := h.refsJSON(ctx, a, ids)
+	if err != nil {
+		h.adminFail(w, r, err)
+		return
+	}
+	items := []eventOut{}
+	for _, e := range shown {
 		var detail map[string]any
 		_ = json.Unmarshal([]byte(e.Detail), &detail)
+		target, ok := rs[e.TargetID]
+		if !ok {
+			target = map[string]any{"id": e.TargetID, "kind": e.TargetKind, "deleted": true, "permissions": []access.Permission{}}
+			if n := recordedName(detail); n != "" {
+				target["name"] = n
+			}
+		}
+		actor := map[string]any{"id": e.ActorID, "name": e.ActorName}
+		if e.ActorID != nil {
+			ref, ok := rs[*e.ActorID]
+			switch {
+			case ok && ref["kind"] == directory.KindUser && ref["path"] != nil:
+				actor = ref
+			case !ok && object == nil:
+				actor["deleted"] = true
+			}
+		}
 		items = append(items, eventOut{
-			ID: e.ID, OccurredAt: e.OccurredAt, Actor: actorOut{ID: e.ActorID, Name: e.ActorName},
-			Action: e.Action, Target: targetOut{ID: e.TargetID, Kind: e.TargetKind}, RelatedID: e.RelatedID, Detail: detail,
+			ID: e.ID, OccurredAt: e.OccurredAt, Actor: actor, Action: e.Action, Target: target,
+			RelatedID: e.RelatedID, Detail: detail,
 		})
 	}
 	var next *uuid.UUID

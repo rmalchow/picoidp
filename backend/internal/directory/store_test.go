@@ -244,8 +244,8 @@ func TestMemberships(t *testing.T) {
 		if len(gs) != 2 || gs[0].ID != leads.ID || gs[1].ID != editors.ID {
 			t.Errorf("GroupsOf: %+v", gs)
 		}
-		ms := must[[]DirectMembership](t)(s.Memberships(ctx, editors.ID))
-		if len(ms) != 1 || ms[0].MemberID != alice.ID || ms[0].MemberKind != KindUser {
+		ms := must[MemberList](t)(s.MemberPage(ctx, editors.ID, MemberQuery{Limit: 50})).Items
+		if len(ms) != 1 || ms[0].ID != alice.ID {
 			t.Errorf("Memberships: %+v", ms)
 		}
 
@@ -258,7 +258,7 @@ func TestMemberships(t *testing.T) {
 		for _, id := range []uuid.UUID{leads.ID, editors.ID, folder.ID, client.ID} {
 			wantInvalid(t, s.AddMember(ctx, carol, editors.ID, id, nil, ""), "member_id")
 		}
-		if ms := must[[]DirectMembership](t)(s.Memberships(ctx, editors.ID)); len(ms) != 1 {
+		if ms := must[MemberList](t)(s.MemberPage(ctx, editors.ID, MemberQuery{Limit: 50})).Items; len(ms) != 1 {
 			t.Errorf("refused member written: %+v", ms)
 		}
 		// Membership passes through no other group.
@@ -323,8 +323,9 @@ func TestBootstrap(t *testing.T) {
 	each(t, func(t *testing.T, s *Service, gdb *gorm.DB) {
 		gid := must[uuid.UUID](t)(s.Bootstrap(ctx, "admin", "admin@example.org"))
 		admin := must[User](t)(s.UserByLogin(ctx, "admin"))
-		ms, err := s.Memberships(ctx, gid)
-		if err != nil || len(ms) != 1 || ms[0].MemberID != admin.ID || admin.FolderID != RootID {
+		ml, err := s.MemberPage(ctx, gid, MemberQuery{Limit: 50})
+		ms := ml.Items
+		if err != nil || len(ms) != 1 || ms[0].ID != admin.ID || admin.FolderID != RootID || admin.DisplayNameKey != "admin" {
 			t.Errorf("bootstrap: %v %+v", err, ms)
 		}
 		if evs := events(t, gdb, "directory.bootstrap"); len(evs) != 1 || evs[0].ActorID != nil || *evs[0].RelatedID != gid {

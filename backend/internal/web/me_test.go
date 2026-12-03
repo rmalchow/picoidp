@@ -108,7 +108,7 @@ func TestMe(t *testing.T) {
 		if resp.StatusCode != 403 {
 			t.Errorf("email without write: %d", resp.StatusCode)
 		}
-		if u, _ := dir.User(ctx, users["alice"].ID); u.DisplayName != "Alice Smith" || u.Email != "alice@example.org" {
+		if u, _ := dir.User(ctx, users["alice"].ID); u.DisplayName != "Alice Smith" || u.DisplayNameKey != "alice smith" || u.Email != "alice@example.org" {
 			t.Errorf("changed anyway: %+v", u)
 		}
 		if resp := s.call(t, "PATCH", "/api/me", alice, js, []byte(`{"display_name":"X"}`), "Sec-Fetch-Site", "cross-site"); resp.StatusCode != 403 {

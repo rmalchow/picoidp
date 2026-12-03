@@ -17,6 +17,8 @@ import (
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
+
+	"gitlab.rand0m.me/share/idp/backend/internal/db"
 )
 
 // KindClient is an OIDC client (a relying party), a directory object like a user or group.
@@ -49,6 +51,7 @@ type Client struct {
 	FolderID       uuid.UUID `gorm:"column:folder_id"`
 	Slug           string    `gorm:"column:slug"`
 	Name           string    `gorm:"column:name"`
+	NameKey        string    `gorm:"column:name_key"` // Key(Name), for search
 	Confidential   bool      `gorm:"column:confidential"`
 	SecretHash     *string   `gorm:"column:secret_hash"`
 	RedirectURIs   []string  `gorm:"column:redirect_uris;serializer:json"`
@@ -262,7 +265,7 @@ func validateClient(c *Client) error {
 
 // clientSettingsCols are the columns UpdateClient writes.
 var clientSettingsCols = []string{
-	"name", "redirect_uris", "post_logout_uris", "grant_types", "launch_url", "groups_claim",
+	"name", "name_key", "redirect_uris", "post_logout_uris", "grant_types", "launch_url", "groups_claim",
 	"groups_format", "access_token_ttl", "online_ttl", "offline_idle_ttl", "offline_max_ttl", "updated_at",
 }
 
@@ -303,7 +306,7 @@ func slugConflict(tx *gorm.DB, c *Client) error {
 // which is stored only as a hash and shown nowhere else.
 func (s *Service) CreateClient(ctx context.Context, actor Actor, folderID uuid.UUID, in ClientInput) (Client, string, error) {
 	c := Client{
-		ID: uuid.Must(uuid.NewV7()), FolderID: folderID, Slug: in.Slug, Name: in.Name,
+		ID: uuid.Must(uuid.NewV7()), FolderID: folderID, Slug: in.Slug, Name: in.Name, NameKey: db.Key(in.Name),
 		Confidential: in.Confidential,
 		RedirectURIs: orEmpty(in.RedirectURIs), PostLogoutURIs: orEmpty(in.PostLogoutURIs),
 		GrantTypes: canonicalGrantTypes(in.GrantTypes), LaunchURL: in.LaunchURL,
@@ -398,7 +401,7 @@ func (s *Service) UpdateClient(ctx context.Context, actor Actor, id uuid.UUID, p
 		if err := validateClient(&c); err != nil {
 			return err
 		}
-		c.UpdatedAt = s.ts()
+		c.NameKey, c.UpdatedAt = db.Key(c.Name), s.ts()
 		if err := tx.Model(&Client{}).Where("id = ?", c.ID).Select(clientSettingsCols).Updates(&c).Error; err != nil {
 			return err
 		}

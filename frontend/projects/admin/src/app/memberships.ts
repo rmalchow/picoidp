@@ -16,7 +16,7 @@ import { AdminApi, type DirObject, type Memberships } from './admin-api';
       <table class="adm-table">
         <thead><tr><th>Group</th><th>Expires</th><th>Note</th></tr></thead>
         <tbody>
-          @for (m of data()?.direct ?? []; track m.group.id) {
+          @for (m of data()?.items ?? []; track m.group.id) {
             <tr>
               <td><a [routerLink]="['/objects', m.group.id]"><idp-icon name="users" /> {{ m.group.name }}</a></td>
               <td>{{ m.expires_at ? (m.expires_at | date: 'medium') : 'never' }}</td>
