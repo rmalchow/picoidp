@@ -32,7 +32,7 @@ Some vocabulary first, because the rest of this change depends on it:
   `/login` again.
 
 Today the idp asks for `required` in all three ceremonies (`newWebAuthn`, `LoginPasskeyOptions`,
-`PendingFor`), and `openspec/specs/authentication/spec.md` says so in "Passkeys" ("with user
+`PendingSignIn`), and `openspec/specs/authentication/spec.md` says so in "Passkeys" ("with user
 verification required") and "Passkey sign-in" ("with user verification"). So a PIN-less key is
 refused outright, and a key *with* a PIN makes the browser ask for that PIN at every second-factor
 step, right after the user has typed their password. The owner dislikes that: for a second factor,

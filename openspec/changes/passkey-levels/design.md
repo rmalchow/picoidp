@@ -104,7 +104,7 @@ The calls in go-webauthn v0.18.2, with `v := level.verification(ceremony)`:
 | ceremony | call | `none` | `second-factor` | `sign-in` |
 |---|---|---|---|---|
 | registration, `BeginPasskeyRegistration` | `BeginRegistration(user, webauthn.WithAuthenticatorSelection(sel))` | `required` | `preferred` | `preferred` |
-| `/login/mfa`, `PendingFor` | `BeginLogin(user, webauthn.WithUserVerification(v))` | `required` | `discouraged` | `discouraged` |
+| `/login/mfa`, `PendingSignIn` | `BeginLogin(user, webauthn.WithUserVerification(v))` | `required` | `discouraged` | `discouraged` |
 | `/login`, `LoginPasskeyOptions` | `BeginDiscoverableLogin(webauthn.WithUserVerification(v))` | not offered | `required` | `preferred` |
 
 The registration row has a trap. go-webauthn has no UV-only option for registration;
@@ -359,3 +359,15 @@ without UV then fail at `/login/mfa` (UV `required` again) and need TOTP or a re
 
 None for the design. The hand check (task 5.1) records here how Firefox and Chromium behave with a
 PIN-less key at each level.
+
+## Implementation notes
+
+- **Rebase on current specs (2026-12-04).** client-admission, flat-groups, read-upwards and admin-ux
+  were archived after this change was written. None of them touched the text or scenarios of the
+  requirements modified here ("Passkeys", "Passkey sign-in", "Authentication methods", "Sign-in for
+  authorization", "Token format"); each delta was compared word by word with `openspec/specs/` and
+  carries the full current text plus only this change's edits. The function that builds the
+  second-factor page's passkey options is `PendingSignIn` (`backend/internal/auth/pending.go`), not
+  `PendingFor` as first written; the profile app's Security page after admin-ux still raises
+  "No passkey was created." in `addPasskey` (`frontend/projects/profile/src/app/mfa.ts`) and still
+  has the "Passkeys" block with its muted lines, so Decision 7 applies unchanged.
