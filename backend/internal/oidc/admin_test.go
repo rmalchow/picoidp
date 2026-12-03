@@ -36,7 +36,11 @@ func TestAdminSession(t *testing.T) {
 		if err != nil || as == nil || as.User.ID != f.alice.ID || as.SessionID != sess.ID {
 			t.Fatalf("session: %+v %v", as, err)
 		}
-		if as, _ := f.s.AdminSession(ctx, cookie[:63]+"A"); as != nil {
+		alt := "A"
+		if strings.HasSuffix(cookie, alt) {
+			alt = "B"
+		}
+		if as, _ := f.s.AdminSession(ctx, cookie[:len(cookie)-1]+alt); as != nil {
 			t.Error("altered cookie accepted")
 		}
 
