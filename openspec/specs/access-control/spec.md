@@ -18,6 +18,10 @@ SHALL only allow: there SHALL be no deny entries, and without an entry nobody SH
 - **WHEN** `read` on `apps` is granted to the group `staff-readers` once non-recursively and then again recursively
 - **THEN** one entry exists, and it is recursive
 
+#### Scenario: Client as principal
+- **WHEN** an entry naming the client `wiki` as principal is to be granted
+- **THEN** the grant is refused naming the principal
+
 ### Requirement: Permissions
 The permissions SHALL be `read`, `write`, `members`, `create`, `delete`, `credentials`, `acl` and
 `admin`. Holding a permission SHALL hold every permission it implies, transitively: `write`, `members`,
