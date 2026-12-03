@@ -48,6 +48,13 @@ export interface TotpSetup {
   state: string;
 }
 
+/** GET /api/me/applications, one entry: a client the user may open. */
+export interface Application {
+  client_id: string;
+  name: string;
+  launch_url: string;
+}
+
 /** The error shape of the self-service API, plus Retry-After for 429. */
 export interface ApiError {
   status: number;
@@ -102,6 +109,10 @@ export class MeApi {
 
   async changePassword(current: string, next: string): Promise<void> {
     await firstValueFrom(this.http.post('/api/me/password', { current, new: next }));
+  }
+
+  applications(): Promise<Application[]> {
+    return firstValueFrom(this.http.get<Application[]>('/api/me/applications'));
   }
 
   sessions(): Promise<SessionInfo[]> {

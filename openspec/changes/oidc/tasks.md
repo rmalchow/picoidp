@@ -32,7 +32,7 @@
 
 - [x] 5.1 `internal/web/me.go`: `GET /api/me/applications` in `mountAPI` over `oidc.Service.Applications` (JSON array of `client_id`, `name`, `launch_url`, by name)
 - [x] 5.2 Handler test through `dbtest.Each`: a client restricted to a group the caller is not in and a client without launch URL are both absent; an open client with launch URL is present
-- [ ] 5.3 Profile app: `me-api.ts` gains `Application` and `applications()`; `apps.ts` lists them as links (name, host, `target="_blank" rel="noopener noreferrer"`) with the empty state "No applications available."; one unit test for the empty state
+- [x] 5.3 Profile app: `me-api.ts` gains `Application` and `applications()`; `apps.ts` lists them as links (name, host, `target="_blank" rel="noopener noreferrer"`) with the empty state "No applications available."; one unit test for the empty state
 
 ## 6. Dev relying party
 
