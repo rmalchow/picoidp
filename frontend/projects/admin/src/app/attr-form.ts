@@ -2,7 +2,8 @@ import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
 import { type ApiError, Icon, apiError } from '@idp/kit';
 import { AdminApi, type DirObject } from './admin-api';
-import { fromLocalInput, lines, numberOrNull, patchOf, toLocalInput } from './rules';
+import { Notices } from './notices';
+import { day, fromDateInput, fromLocalInput, lines, numberOrNull, patchOf, toLocalInput } from './rules';
 
 type FormValue = string | boolean | string[];
 
@@ -10,7 +11,7 @@ type FormValue = string | boolean | string[];
 export interface Field {
   key: string;
   label: string;
-  type?: 'text' | 'email' | 'url' | 'checkbox' | 'datetime' | 'lines' | 'seconds' | 'select' | 'multi';
+  type?: 'text' | 'email' | 'url' | 'checkbox' | 'datetime' | 'date' | 'lines' | 'seconds' | 'select' | 'multi';
   options?: readonly { value: string; label: string; hide?: (form: Record<string, FormValue>) => boolean }[];
   /** Shown, never sent. */
   readonly?: boolean;
@@ -32,6 +33,8 @@ function toForm(f: Field, v: unknown): FormValue {
       return !!v;
     case 'datetime':
       return toLocalInput((v as string | null) ?? null);
+    case 'date':
+      return day(v as string | null);
     case 'lines':
       return ((v as string[] | undefined) ?? []).join('\n');
     case 'seconds':
@@ -47,6 +50,8 @@ function toApi(f: Field, v: FormValue): unknown {
   switch (f.type) {
     case 'datetime':
       return fromLocalInput(v as string);
+    case 'date':
+      return fromDateInput(v as string);
     case 'lines':
       return lines(v as string);
     case 'seconds':
@@ -71,18 +76,17 @@ function toApi(f: Field, v: FormValue): unknown {
         <div class="kit-form-actions">
           @if (editing()) {
             <button type="submit" [attr.form]="formId" class="primary" [disabled]="busy()"><idp-icon name="check" /> Save</button>
-            <button type="button" (click)="cancel()" [disabled]="busy()">Cancel</button>
+            <button type="button" class="ghost" (click)="cancel()" [disabled]="busy()">Cancel</button>
           } @else {
             <button type="button" (click)="edit()"><idp-icon name="edit" /> Edit</button>
           }
         </div>
       }
     </div>
-    @if (saved()) { <p class="kit-msg ok" role="status">Saved.</p> }
     @if (generalError(); as e) { <p class="kit-msg bad" role="alert">{{ e }}</p> }
-    <form [id]="formId" class="adm-fields" (submit)="save($event)">
+    <form [id]="formId" class="adm-fields" novalidate (submit)="save($event)">
       @for (f of shownFields(); track f.key) {
-        <div [class.wide]="editing() && (f.type === 'lines' || f.type === 'multi')" [class.span2]="!editing() && (f.type === 'lines' || f.type === 'multi')">
+        <div [class.wide]="editing() && (f.type === 'lines' || f.type === 'multi')" [class.span2]="!editing() && long(f)">
           @if (editing() && !f.readonly) {
             @switch (f.type) {
               @case ('checkbox') {
@@ -113,7 +117,7 @@ function toApi(f: Field, v: FormValue): unknown {
                 <input
                   [id]="formId + f.key"
                   [required]="!!f.required"
-                  [type]="f.type === 'datetime' ? 'datetime-local' : f.type === 'seconds' ? 'number' : f.type === 'email' ? 'email' : 'text'"
+                  [type]="f.type === 'datetime' ? 'datetime-local' : f.type === 'date' ? 'date' : f.type === 'seconds' ? 'number' : f.type === 'email' ? 'email' : 'text'"
                   [value]="form()[f.key]"
                   [attr.placeholder]="f.placeholder || null"
                   [attr.aria-invalid]="fieldError(f.key) ? true : null"
@@ -129,6 +133,7 @@ function toApi(f: Field, v: FormValue): unknown {
               @switch (f.type) {
                 @case ('checkbox') { {{ value(f) ? 'Yes' : 'No' }} }
                 @case ('datetime') { {{ value(f) ? (asString(value(f)) | date: 'medium') : '—' }} }
+                @case ('date') { {{ day(asString(value(f))) || '—' }} }
                 @case ('lines') { @for (l of asList(value(f)); track $index) { <div>{{ l }}</div> } @empty { — } }
                 @case ('multi') { {{ asList(value(f)).join(', ') || '—' }} }
                 @case ('seconds') { {{ value(f) == null ? (f.placeholder ?? 'default') : value(f) + ' s' }} }
@@ -150,7 +155,7 @@ function toApi(f: Field, v: FormValue): unknown {
       <ng-content />
       <div class="kit-form-actions create">
         <button type="submit" [attr.form]="formId" class="primary" [disabled]="busy()"><idp-icon name="plus" /> {{ createLabel() }}</button>
-        <button type="button" (click)="cancelled.emit()">Cancel</button>
+        <button type="button" class="ghost" (click)="cancelled.emit()">Cancel</button>
       </div>
       <p class="muted hint"><span class="req">*</span> required</p>
     }
@@ -173,6 +178,8 @@ function toApi(f: Field, v: FormValue): unknown {
 export class AttrForm {
   private static seq = 0;
   private readonly api = inject(AdminApi);
+  private readonly notices = inject(Notices);
+  protected readonly day = day;
   readonly title = input.required<string>();
   /** The object as loaded (create mode: the defaults). */
   readonly obj = input.required<object>();
@@ -190,7 +197,6 @@ export class AttrForm {
   private readonly editingNow = signal(false);
   protected readonly editing = computed(() => this.create() || this.editingNow());
   protected readonly busy = signal(false);
-  protected readonly saved = signal(false);
   protected readonly error = signal<ApiError | null>(null);
   private readonly draft = signal<Record<string, FormValue> | null>(null);
   protected readonly form = computed(() => this.draft() ?? this.initial());
@@ -207,6 +213,12 @@ export class AttrForm {
 
   protected value(f: Field): unknown {
     return this.values()[f.key];
+  }
+
+  /** View mode: lists, links and long text take two columns. */
+  protected long(f: Field): boolean {
+    const v = this.value(f);
+    return f.type === 'lines' || f.type === 'multi' || !!f.link || (typeof v === 'string' && v.length > 40);
   }
 
   protected asString(v: unknown): string {
@@ -228,7 +240,6 @@ export class AttrForm {
   }
 
   protected edit(): void {
-    this.saved.set(false);
     this.error.set(null);
     this.draft.set(null);
     this.editingNow.set(true);
@@ -241,7 +252,7 @@ export class AttrForm {
   }
 
   private set(key: string, v: FormValue): void {
-    this.saved.set(false);
+    if (this.error()?.field === key) this.error.set(null);
     this.draft.set({ ...this.form(), [key]: v });
   }
 
@@ -270,7 +281,14 @@ export class AttrForm {
   protected async save(e: Event): Promise<void> {
     e.preventDefault();
     if (this.busy()) return;
+    this.notices.clear();
     this.error.set(null);
+    const missing = this.shownFields().find((f) => f.required && !f.readonly && !String(this.form()[f.key] ?? '').trim());
+    if (missing) {
+      this.error.set({ status: 0, error: 'required', message: `${missing.label} is required.`, field: missing.key });
+      document.getElementById(this.formId + missing.key)?.focus();
+      return;
+    }
     const submit = this.submit();
     if (this.create() && submit) {
       this.busy.set(true);
@@ -293,7 +311,7 @@ export class AttrForm {
       const o = await this.api.patch(this.values()['id'] as string, patch);
       this.draft.set(null);
       this.editingNow.set(false);
-      this.saved.set(true);
+      this.notices.say(`Saved ${this.title().toLowerCase()}.`);
       this.changed.emit(o);
     } catch (err) {
       this.error.set(apiError(err));

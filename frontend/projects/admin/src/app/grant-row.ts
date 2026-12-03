@@ -23,10 +23,10 @@ import { type AccessView, PERMISSIONS, displayName, grantable, includedBy, toGra
           <idp-chip [obj]="o" [link]="false" />
           <button type="button" class="icon-btn" aria-label="Pick another" title="Pick another" (click)="other.set(null)"><idp-icon name="x" /></button>
         } @else {
-          <idp-picker class="fill" label="Grant to user, group, folder…" [kinds]="['user', 'group', 'folder']" (picked)="pick($event)" />
+          <idp-picker class="fill" label="Grant to user, group, folder…" [kinds]="['user', 'group', 'folder']" [browsable]="false" (picked)="pick($event)" />
         }
       } @else {
-        <span class="acl-self">this {{ obj().kind }}</span>
+        <span class="acl-self">directly</span>
       }
     </div>
     <div class="acl-may perms-cell">
@@ -53,7 +53,7 @@ import { type AccessView, PERMISSIONS, displayName, grantable, includedBy, toGra
         }
       </span>
       @if (target()?.kind === 'folder') {
-        <label class="check"><input type="checkbox" [checked]="recursive()" (change)="recursive.set(checked($event))" /> and below</label>
+        <label class="check"><input type="checkbox" [checked]="recursive()" (change)="recursive.set(checked($event))" /> Also everything below</label>
       }
     </div>
     <div class="acl-arrow"><idp-icon name="arrow-right" /></div>
@@ -63,7 +63,7 @@ import { type AccessView, PERMISSIONS, displayName, grantable, includedBy, toGra
           <idp-chip [obj]="o" [link]="false" />
           <button type="button" class="icon-btn" aria-label="Pick another" title="Pick another" (click)="other.set(null)"><idp-icon name="x" /></button>
         } @else {
-          <idp-picker class="fill" label="On folder, user, group, client…" [kinds]="['folder', 'user', 'group', 'client']" need="acl"
+          <idp-picker class="fill" label="On folder, user, group, client…" [kinds]="['folder', 'user', 'group', 'client']" need="acl" [browsable]="false"
             refusal="You do not administer access here" emptyText="Nothing whose access you administer." (picked)="pick($event)" />
         }
       } @else {
@@ -129,7 +129,7 @@ export class GrantRow {
   private reset(): void {
     this.other.set(null);
     this.ticked.set([]);
-    this.recursive.set(false);
+    this.recursive.set(this.view() === 'incoming' && this.obj().kind === 'folder');
     this.choosing.set(false);
     this.errors.set([]);
   }
@@ -143,7 +143,7 @@ export class GrantRow {
     if (this.view() === 'outgoing') {
       const ok = grantable(o);
       this.ticked.update((t) => t.filter((p) => ok.includes(p)));
-      if (o.kind !== 'folder') this.recursive.set(false);
+      this.recursive.set(o.kind === 'folder');
     }
   }
 

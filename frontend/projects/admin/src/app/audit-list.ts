@@ -4,6 +4,7 @@ import { Icon } from '@idp/kit';
 import { AdminApi, type AuditEvent, type Kind, type Ref } from './admin-api';
 import { Chip } from './chip';
 import { Paging } from './paging';
+import { displayName } from './rules';
 
 /** One line of an event's detail (design Decision 13). */
 export interface DetailLine {
@@ -65,6 +66,48 @@ export function detailLines(detail: Record<string, unknown> | null): DetailLine[
   return out;
 }
 
+const NOUN: Record<string, string> = {
+  acl: 'Access', membership: 'Membership', user: 'User', group: 'Group', folder: 'Folder', client: 'Client',
+  'client.principals': 'Who may sign in', 'client.groups': 'Client groups', 'client.secret': 'Secret',
+  'user.avatar': 'Picture', 'user.password': 'Password', 'user.password.reset': 'Password reset', 'user.mfa': 'Second factors',
+  directory: 'Directory',
+};
+const VERB: Record<string, string> = {
+  create: 'created', delete: 'deleted', update: 'changed', move: 'moved', add: 'added', remove: 'removed', expire: 'expired',
+  grant: 'granted', revoke: 'revoked', set: 'set', rotate: 'rotated', request: 'requested', bootstrap: 'set up',
+  principals: 'changed', groups: 'changed',
+};
+const PLUS = new Set(['create', 'add', 'grant', 'set', 'bootstrap']);
+const MINUS = new Set(['delete', 'remove', 'revoke', 'expire']);
+
+/** An action code as words with a tone: "membership.add" is "Membership added", +. */
+export function actionLabel(action: string): { text: string; tone: '+' | '-' | '' } {
+  const parts = action.split('.');
+  const verb = parts.at(-1) ?? action;
+  const noun = NOUN[action] ? action : parts.slice(0, -1).join('.');
+  const name = NOUN[noun] ?? NOUN[parts[0]] ?? parts[0];
+  const text = `${name} ${VERB[verb] ?? verb.replace(/_/g, ' ')}`;
+  return { text, tone: PLUS.has(verb) ? '+' : MINUS.has(verb) ? '-' : '' };
+}
+
+function refName(v: unknown): string {
+  return isRef(v) ? displayName(v as Ref) : typeof v === 'string' ? v : '';
+}
+
+/** What an event did to its target, in a few words: "+ nina" for a membership added, "+ create for hr" for a grant. */
+export function subject(e: Pick<AuditEvent, 'action' | 'detail'>): string {
+  const d = e.detail ?? {};
+  const { tone } = actionLabel(e.action);
+  const sign = tone === '-' ? '−' : '+';
+  if (e.action.startsWith('membership.')) return d['member'] ? `${tone === '-' ? '−' : '+'} ${refName(d['member'])}` : '';
+  if (e.action.startsWith('acl.')) return d['permission'] ? `${sign} ${d['permission']} for ${refName(d['principal'])}` : '';
+  if (e.action === 'client.principals' || e.action === 'client.groups') {
+    const names = (k: string) => (Array.isArray(d[k]) ? (d[k] as unknown[]).map(refName).filter(Boolean) : []);
+    return [...names('added').map((n) => '+ ' + n), ...names('removed').map((n) => '− ' + n)].join(', ');
+  }
+  return '';
+}
+
 /**
  * Audit events, newest first, by the API's cursor (design Decision 13): Time | Actor | Action | Target
  * and a chevron opening the detail. With `object`: that object's events, without the Target column.
@@ -86,13 +129,19 @@ export function detailLines(detail: Record<string, unknown> | null): DetailLine[
             @if (e.actor.id === null && !e.actor.deleted) {
               <span class="chip chip-compact sys"><span class="chip-ico"><idp-icon name="cog" /></span><span class="chip-name">{{ e.actor.name }}</span></span>
             } @else {
-              <idp-chip [obj]="$any(e.actor)" />
+              <idp-chip [obj]="$any(e.actor)" [showPath]="false" />
             }
           </span>
-          <span class="action"><code>{{ e.action }}</code></span>
-          @if (!object()) { <span class="target"><idp-chip [obj]="e.target" /></span> }
+          <span class="action">
+            @if (label(e); as a) { <span class="tag" [class]="'tag t' + (a.tone === '+' ? 'p' : a.tone === '-' ? 'm' : 'n')"><span class="dot" aria-hidden="true"></span>{{ a.text }}</span> }
+          </span>
+          @if (!object()) {
+            <span class="target"><span class="arrow" aria-hidden="true">→</span><idp-chip [obj]="e.target" [showPath]="false" />@if (subj(e); as x) { <span class="subj">{{ x }}</span> }</span>
+          } @else if (subj(e); as x) {
+            <span class="target"><span class="subj">{{ x }}</span></span>
+          }
           <span class="tog">
-            <button type="button" class="icon-btn" [attr.aria-expanded]="open().has(e.id)" [attr.aria-label]="'Details of ' + e.action" title="Details" (click)="toggle(e.id)">
+            <button type="button" class="icon-btn" [attr.aria-expanded]="open().has(e.id)" [attr.aria-label]="'Details of ' + label(e).text" title="Details" (click)="toggle(e.id)">
               <idp-icon [name]="open().has(e.id) ? 'chevron-down' : 'chevron-right'" />
             </button>
           </span>
@@ -127,18 +176,23 @@ export function detailLines(detail: Record<string, unknown> | null): DetailLine[
     }
   `,
   styles: `
-    .ev-list { --cols: 8.5rem minmax(0, 1fr) 9rem minmax(0, 1.2fr) 2rem; }
-    .ev-list.no-target { --cols: 8.5rem minmax(0, 1fr) minmax(0, 1fr) 2rem; }
+    .ev-list { --cols: 8.5rem minmax(0, 1fr) 11rem minmax(0, 1.3fr) 2rem; }
+    .ev-list.no-target { --cols: 8.5rem minmax(0, 1fr) 11rem minmax(0, 1fr) 2rem; }
     .ev {
       display: grid; grid-template-columns: var(--cols); align-items: center; column-gap: var(--space-4);
-      padding: var(--space-3) var(--space-5); border-top: 1px solid var(--color-border);
+      min-height: 3rem; padding: var(--space-1) var(--space-5); border-top: 1px solid var(--color-border);
     }
+    .target { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1) var(--space-2); }
+    .arrow { display: none; color: var(--color-text-muted); }
+    .subj { color: var(--color-text-muted); font-size: var(--font-size-s); }
+    .tag { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--font-size-s); font-weight: 500; }
+    .dot { width: 0.45rem; height: 0.45rem; border-radius: 50%; background: var(--color-text-muted); flex: none; }
+    .tp .dot { background: var(--tone-ok); } .tm .dot { background: var(--tone-bad); }
     .ev:hover:not(.ev-head) { background: var(--color-surface-hover); }
     .ev.open { background: var(--color-surface-sunken); }
     .ev-head { border-top: 0; padding-top: 0; padding-bottom: var(--space-2); font-size: var(--font-size-xs); font-weight: 600;
       letter-spacing: 0.06em; text-transform: uppercase; color: var(--color-text-muted); }
     .time { white-space: nowrap; font-size: var(--font-size-s); color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
-    .action code { color: var(--color-text-muted); overflow-wrap: anywhere; }
     .actor, .target { min-width: 0; }
     .sys { align-items: center; }
     .sys .chip-ico { color: var(--color-text-muted); background: var(--color-surface-hover); }
@@ -154,8 +208,9 @@ export function detailLines(detail: Record<string, unknown> | null): DetailLine[
     .arr { color: var(--color-text-muted); }
     @media (max-width: 48rem) {
       .ev-head { display: none; }
-      .ev, .ev-list.no-target .ev { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'time tog' 'action action' 'actor actor' 'target target'; row-gap: var(--space-1); padding: var(--space-3) var(--space-4); }
-      .time { grid-area: time; } .tog { grid-area: tog; } .action { grid-area: action; } .actor { grid-area: actor; } .target { grid-area: target; }
+      .ev, .ev-list.no-target .ev { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'action time tog' 'actor actor actor' 'target target target'; column-gap: var(--space-3); row-gap: var(--space-1); padding: var(--space-2) var(--space-4); }
+      .time { grid-area: time; text-align: right; } .tog { grid-area: tog; } .action { grid-area: action; } .actor { grid-area: actor; } .target { grid-area: target; }
+      .arrow { display: inline; }
     }
   `,
 })
@@ -170,6 +225,8 @@ export class AuditList {
   protected readonly paging = new Paging<AuditEvent>();
   protected readonly open = signal<ReadonlySet<string>>(new Set());
   protected readonly lines = (e: AuditEvent) => detailLines(e.detail);
+  protected readonly label = (e: AuditEvent) => actionLabel(e.action);
+  protected readonly subj = subject;
 
   constructor() {
     effect(() => {

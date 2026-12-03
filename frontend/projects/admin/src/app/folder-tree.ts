@@ -19,9 +19,13 @@ import { TreeStore } from './tree-store';
       @for (n of folders(); track n.id) {
         <li role="treeitem" [attr.aria-expanded]="open(n.id)" [attr.aria-selected]="store.selected() === n.id">
           <div class="trow" [class.on]="store.selected() === n.id">
-            <button type="button" class="twist" tabindex="-1" [attr.aria-label]="(open(n.id) ? 'Collapse ' : 'Expand ') + name(n)" (click)="toggle(n.id)">
-              <idp-icon [name]="open(n.id) ? 'chevron-down' : 'chevron-right'" />
-            </button>
+            @if (leaf(n.id)) {
+              <span class="twist" aria-hidden="true"></span>
+            } @else {
+              <button type="button" class="twist" tabindex="-1" [attr.aria-label]="(open(n.id) ? 'Collapse ' : 'Expand ') + name(n)" (click)="toggle(n.id)">
+                <idp-icon [name]="open(n.id) ? 'chevron-down' : 'chevron-right'" />
+              </button>
+            }
             <a class="node" [href]="'/admin/objects/' + n.id + '/attributes'" [attr.aria-current]="store.selected() === n.id ? 'page' : null" (click)="select($event, n)">
               <idp-icon [name]="open(n.id) ? 'folder-open' : 'folder'" /> <span>{{ name(n) }}</span>
             </a>
@@ -67,6 +71,20 @@ export class FolderTree {
       this.opened = true;
       untracked(() => void this.store.expand(first.id).catch(() => undefined));
     });
+    // The shown folders' children are loaded, so a folder without subfolders shows no chevron.
+    effect(() => {
+      const ids = this.folders().map((n) => n.id);
+      untracked(() => {
+        const have = this.store.children();
+        for (const id of ids) if (!have.has(id)) void this.store.load(id).catch(() => undefined);
+      });
+    });
+  }
+
+  /** Known to hold no folder (its children loaded). */
+  protected leaf(id: string): boolean {
+    const kids = this.store.children().get(id);
+    return !!kids && !kids.some((k) => k.kind === 'folder');
   }
 
   protected folders(): readonly DirObject[] {

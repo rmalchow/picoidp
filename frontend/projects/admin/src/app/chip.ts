@@ -49,10 +49,11 @@ export function marksOf(o: Ref): Mark[] {
         @if (linked()) {
           <a class="chip-name" [routerLink]="['/objects', obj().id, 'attributes']">{{ name() }}</a>
         } @else {
-          <span class="chip-name" [attr.title]="obj().deleted ? null : 'You cannot open this object'">{{ name() }}</span>
+          <span class="chip-name" [attr.title]="unreadable() ? 'You cannot open this object' : null">{{ name() }}</span>
         }
-        @if (size() !== 'inline' && obj().email) { <span class="chip-email">{{ obj().email }}</span> }
-        @for (m of marks(); track m.text) {
+        @if (kindWord()) { <span class="chip-kind">{{ kind() }}</span> }
+        @if (size() === 'compact' && obj().email) { <span class="chip-email">{{ obj().email }}</span> }
+        @for (m of shownMarks(); track m.text) {
           <span class="pill" [class]="'pill ' + m.tone">
             @if (m.tone === 'warn') { <idp-icon name="clock" /> }
             {{ m.text }}
@@ -87,12 +88,23 @@ export class Chip {
   readonly showPath = input(true);
   /** The kind when the reference does not carry one (audit details). */
   readonly kindHint = input<Kind>('user');
+  /** False: the caller shows the state marks elsewhere (list rows). */
+  readonly showMarks = input(true);
+  /** Name the kind after the name (pickers, where a folder and a group may share a name). */
+  readonly kindWord = input(false);
 
   protected readonly kind = computed<Kind>(() => this.obj().kind ?? this.kindHint());
   protected readonly icon = computed(() => KIND_ICON[this.kind()]);
-  protected readonly name = computed(() => displayName({ name: this.obj().name ?? this.obj().id.slice(0, 8), kind: this.kind() }));
+  /** In lists a user is named by the display name; the username goes to the line below. */
+  protected readonly name = computed(() => {
+    const o = this.obj();
+    if (this.size() === 'list' && this.kind() === 'user' && o.display_name) return o.display_name;
+    return displayName({ name: o.name ?? o.id.slice(0, 8), kind: this.kind() });
+  });
+  protected readonly unreadable = computed(() => !this.obj().deleted && !can(this.obj(), 'read'));
   protected readonly linked = computed(() => this.link() && !this.obj().deleted && can(this.obj(), 'read'));
   protected readonly marks = computed(() => marksOf(this.obj()));
+  protected readonly shownMarks = computed(() => (this.showMarks() ? this.marks() : []));
   protected readonly dim = computed(() => this.marks().some((m) => m.tone === 'bad' || m.tone === 'muted'));
   protected readonly pathShown = computed<PathRef[] | null>(() => {
     const p = this.obj().path;
@@ -100,6 +112,7 @@ export class Chip {
   });
   protected readonly line3 = computed(() => {
     const o = this.obj();
+    if (this.kind() === 'user') return [o.display_name ? o.name : '', o.email].filter(Boolean).join(' · ');
     return this.kind() === 'group' ? o.description : o.display_name;
   });
   protected readonly none = computed(() => (this.kind() === 'group' ? 'no description' : 'no display name'));

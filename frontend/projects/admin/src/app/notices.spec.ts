@@ -30,3 +30,20 @@ describe('Notices', () => {
     expect(n.message()).toBeNull();
   });
 });
+
+describe('Notices timing', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('goes away after five seconds', () => {
+    const n = TestBed.inject(Notices);
+    n.say('Saved.');
+    vi.advanceTimersByTime(4900);
+    expect(n.message()).toBe('Saved.');
+    vi.advanceTimersByTime(200);
+    expect(n.message()).toBeNull();
+  });
+});

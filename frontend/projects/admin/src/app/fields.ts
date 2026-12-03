@@ -16,7 +16,7 @@ export const USER_FIELDS: readonly Field[] = [
   { key: 'state', label: 'State', readonly: true, viewOnly: true },
   { key: 'second_factor', label: 'Second factor', type: 'checkbox', readonly: true, viewOnly: true },
   { key: 'enabled', label: 'Enabled', type: 'checkbox', editOnly: true },
-  { key: 'expires_at', label: 'Expires', type: 'datetime', hint: 'Empty: never expires.', editOnly: true },
+  { key: 'expires_at', label: 'Expires', type: 'date', hint: 'At the end of that day (UTC). Empty: never expires.', editOnly: true },
 ];
 
 /** A new user: the attributes without state and expiry (set afterwards if needed). */
@@ -36,8 +36,8 @@ const GRANTS: Field['options'] = [
 ];
 
 export const CLIENT_PROTOCOL: readonly Field[] = [
-  { key: 'redirect_uris', label: 'Redirect URIs (one per line)', type: 'lines' },
-  { key: 'post_logout_redirect_uris', label: 'Post-logout redirect URIs (one per line)', type: 'lines' },
+  { key: 'redirect_uris', label: 'Redirect URIs', type: 'lines', hint: 'One per line.' },
+  { key: 'post_logout_redirect_uris', label: 'Post-logout redirect URIs', type: 'lines', hint: 'One per line.' },
   { key: 'grant_types', label: 'Grant types', type: 'multi', options: GRANTS },
   { key: 'access_token_ttl', label: 'Access token lifetime (s)', type: 'seconds', placeholder: 'default' },
   { key: 'online_ttl', label: 'Online session lifetime (s)', type: 'seconds', placeholder: 'default' },
@@ -68,7 +68,7 @@ export const NEW_CLIENT_FIELDS: readonly Field[] = [
   { key: 'client_id', label: 'Client id', required: true },
   { key: 'display_name', label: 'Display name' },
   { key: 'confidential', label: 'Confidential (has a secret)', type: 'checkbox' },
-  { key: 'redirect_uris', label: 'Redirect URIs (one per line)', type: 'lines' },
+  { key: 'redirect_uris', label: 'Redirect URIs', type: 'lines', hint: 'One per line.' },
   { key: 'grant_types', label: 'Grant types', type: 'multi', options: GRANTS },
 ];
 

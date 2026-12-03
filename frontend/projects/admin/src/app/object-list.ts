@@ -1,8 +1,8 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, linkedSignal, signal, untracked } from '@angular/core';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { Icon } from '@idp/kit';
 import { AdminApi, type DirObject, type Kind } from './admin-api';
-import { Chip } from './chip';
+import { Chip, marksOf } from './chip';
 import { Paging } from './paging';
 import { Picker } from './picker';
 import { KIND_ICON, displayName } from './rules';
@@ -23,17 +23,19 @@ const DELAY = 250;
  */
 @Component({
   selector: 'idp-object-list',
-  imports: [Chip, Icon, Picker],
+  imports: [Chip, Icon, Picker, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="page-head">
-      <nav class="adm-crumbs" aria-label="Location"><span>Directory</span><span class="sep">/</span><span aria-current="page">{{ title() }}</span></nav>
+      <nav class="adm-crumbs" aria-label="Location"><span>Directory</span><idp-icon class="sep" name="chevron-right" /><span aria-current="page">{{ title() }}</span></nav>
       <div class="page-title">
         <h1>{{ title() }}</h1>
         <span class="grow"></span>
-        <button type="button" class="primary" [attr.aria-expanded]="creating()" (click)="creating.set(!creating())">
-          <idp-icon name="plus" /> New {{ kind() }}
-        </button>
+        @if (mayCreate()) {
+          <button type="button" class="primary" [attr.aria-expanded]="creating()" (click)="creating.set(!creating())">
+            <idp-icon name="plus" /> New {{ kind() }}
+          </button>
+        }
       </div>
       <p class="page-sub" aria-live="polite">{{ countText() }}</p>
     </div>
@@ -73,7 +75,7 @@ const DELAY = 250;
           </span>
         }
         @if (kind() === 'user') {
-          <label class="check"><input type="checkbox" [checked]="inactive() === '1'" (change)="setParams({ inactive: checked($event) ? '1' : null })" /> Include inactive</label>
+          <button type="button" class="toggle-chip" [attr.aria-pressed]="inactive() === '1'" (click)="setParams({ inactive: inactive() === '1' ? null : '1' })">Include inactive</button>
         }
       </div>
       @if (pickingFolder()) {
@@ -82,9 +84,25 @@ const DELAY = 250;
         </div>
       }
       @if (paging.error(); as e) { <p class="kit-msg bad card-pad" role="alert">{{ e }}</p> }
+      @if (paging.items().length) {
+        <div class="list-head" aria-hidden="true"><span>{{ kind() === 'user' ? 'Name and email' : 'Name' }}</span><span>Folder</span><span>Status</span><span></span></div>
+      }
       <ul class="rows">
         @for (o of paging.items(); track o.id) {
-          <li class="row"><idp-chip [obj]="o" size="list" /></li>
+          <li class="row lrow">
+            <idp-chip class="c-name" [obj]="o" size="list" [showPath]="false" [showMarks]="false" />
+            <span class="c-path">
+              @for (f of o.path ?? []; track f.id; let last = $last) {
+                <a [routerLink]="['/objects', f.id, 'attributes']">{{ name(f) }}</a>@if (!last) { <span class="sep" aria-hidden="true">›</span> }
+              }
+            </span>
+            <span class="c-state">
+              @for (m of marks(o); track m.text) { <span class="pill" [class]="'pill ' + m.tone">@if (m.tone === 'warn') { <idp-icon name="clock" /> }{{ m.text }}</span> }
+            </span>
+            <span class="c-act row-actions">
+              <a class="icon-btn" [routerLink]="['/objects', o.id, 'attributes']" [attr.aria-label]="'Open ' + name(o)" title="Open"><idp-icon name="chevron-right" /></a>
+            </span>
+          </li>
         }
       </ul>
       @if (!paging.items().length && !paging.loading() && !paging.error()) {
@@ -128,6 +146,9 @@ export class ObjectList {
   protected readonly text = linkedSignal(() => this.q() ?? '');
   protected readonly folder = signal<DirObject | null>(null);
   protected readonly creating = signal(false);
+  /** "New …" only when the caller may create in some folder. */
+  protected readonly mayCreate = signal(false);
+  protected readonly marks = marksOf;
   protected readonly pickingFolder = signal(false);
   protected readonly title = computed(() => TITLE[this.kind()]);
   protected readonly plural = computed(() => PLURAL[this.kind()]);
@@ -144,6 +165,7 @@ export class ObjectList {
 
   constructor() {
     inject(DestroyRef).onDestroy(() => clearTimeout(this.timer));
+    void this.api.createsAnywhere().then((b) => this.mayCreate.set(b));
     effect(() => {
       const kind = this.kind();
       const q = (this.q() ?? '').trim();
@@ -164,12 +186,8 @@ export class ObjectList {
     });
   }
 
-  protected name(o: DirObject): string {
+  protected name(o: { name: string; kind?: Kind }): string {
     return displayName(o);
-  }
-
-  protected checked(e: Event): boolean {
-    return (e.target as HTMLInputElement).checked;
   }
 
   protected type(e: Event): void {

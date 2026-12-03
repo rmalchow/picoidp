@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink } from '@angular/router';
 import { Icon, type IconName } from '@idp/kit';
@@ -49,6 +49,10 @@ export function sectionOf(url: string, viewing: Kind | null): Section | null {
   imports: [Icon, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
+    <div class="drawer-head">
+      <span class="brand"><span class="brand-mark" aria-hidden="true"></span>PicoIDP</span>
+      <button type="button" class="icon-btn" aria-label="Close sections" title="Close" (click)="close.emit()"><idp-icon name="x" /></button>
+    </div>
     <nav aria-label="Sections">
       <a routerLink="/" [class.on]="active() === 'overview'" [attr.aria-current]="active() === 'overview' ? 'page' : null">
         <idp-icon name="layout" /> Overview
@@ -69,6 +73,13 @@ export function sectionOf(url: string, viewing: Kind | null): Section | null {
   `,
   styles: `
     :host { display: block; padding: var(--space-4) var(--space-3); }
+    .drawer-head { display: none; align-items: center; justify-content: space-between; padding: 0 0 var(--space-3) var(--space-3); margin-bottom: var(--space-2); border-bottom: 1px solid var(--color-border); }
+    .brand { display: inline-flex; align-items: center; gap: var(--space-2); font-weight: 700; font-size: var(--font-size-l); letter-spacing: -0.02em; }
+    .brand-mark { position: relative; width: 1.5rem; height: 1.5rem; border-radius: 6px; background: var(--color-primary); }
+    .brand-mark::before, .brand-mark::after { content: ''; position: absolute; left: 50%; background: var(--color-text-inverse); }
+    .brand-mark::before { top: 0.34rem; width: 0.44rem; height: 0.44rem; margin-left: -0.22rem; border-radius: 50%; }
+    .brand-mark::after { top: 0.6rem; width: 0.26rem; height: 0.52rem; margin-left: -0.13rem; border-radius: 1px 1px 2px 2px; }
+    @media (max-width: 48rem) { .drawer-head { display: flex; } }
     nav { display: flex; flex-direction: column; gap: 2px; }
     .label {
       margin: var(--space-5) var(--space-3) var(--space-2); font-size: var(--font-size-xs); font-weight: 600;
@@ -88,6 +99,8 @@ export class Sidebar {
   private readonly api = inject(AdminApi);
   /** Whether the whole directory's audit log is offered. */
   readonly audit = input(false);
+  /** The drawer's close button (below 48rem). */
+  readonly close = output<void>();
   protected readonly directory = DIRECTORY;
   private readonly url = toSignal(
     inject(Router).events.pipe(

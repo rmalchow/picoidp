@@ -9,6 +9,14 @@ import { TreeStore } from './tree-store';
 
 const DELAY = 250;
 const SHOWN = 20;
+const KIND_ORDER: Record<Kind, number> = { folder: 0, group: 1, user: 2, client: 3 };
+
+/** Results in the server's order, but objects of the same name together and in one kind order (folder, group, user, client). */
+export function kindSorted<T extends { name: string; kind: Kind }>(items: readonly T[]): T[] {
+  const first = new Map<string, number>();
+  items.forEach((o, i) => first.has(o.name) || first.set(o.name, i));
+  return [...items].sort((a, b) => first.get(a.name)! - first.get(b.name)! || KIND_ORDER[a.kind] - KIND_ORDER[b.kind]);
+}
 
 /**
  * Picks a second object (design Decision 5, 9, 10): search filtered to `kinds` (one kind: with `kind`,
@@ -26,7 +34,7 @@ const SHOWN = 20;
         <idp-icon name="search" />
         <input #field [id]="fieldId" type="search" autocomplete="off" [value]="q()" (input)="type($event)" (focus)="focused()" [placeholder]="label()" />
       </div>
-      @if (kinds().includes('folder')) {
+      @if (kinds().includes('folder') && browsable()) {
         <button type="button" class="ghost" [attr.aria-expanded]="browsing()" (click)="browsing.set(!browsing())">
           <idp-icon [name]="browsing() ? 'folder-open' : 'folder'" /> Browse
         </button>
@@ -36,7 +44,7 @@ const SHOWN = 20;
     @if (asked()) {
       <ul class="results">
         @for (o of results(); track o.id) {
-          <li><button type="button" class="pick" (click)="picked.emit(o)"><idp-chip [obj]="o" [link]="false" /></button></li>
+          <li><button type="button" class="pick" (click)="choose(o)"><idp-chip [obj]="o" [link]="false" [kindWord]="kinds().length > 1" /></button></li>
         } @empty {
           @if (!searching()) { <li class="none">{{ (!q().trim() && emptyText()) || 'Nothing found.' }}</li> }
         }
@@ -44,7 +52,7 @@ const SHOWN = 20;
     }
     @if (browsing()) {
       <div class="tree">
-        <idp-tree class="top" [nodes]="store.nodes()" [expanded]="expanded" [need]="need()" [refusal]="refusal()" (picked)="picked.emit($event)" />
+        <idp-tree class="top" [nodes]="store.nodes()" [expanded]="expanded" [need]="need()" [refusal]="refusal()" (picked)="choose($event)" />
       </div>
     }
   `,
@@ -74,12 +82,16 @@ export class Picker {
   readonly refusal = input('You may not pick this folder');
   /** Ids not to offer. */
   readonly exclude = input<readonly string[]>([]);
+  /** Offer "Browse" (the folder tree) when folders may be picked. */
+  readonly browsable = input(true);
   /** The tree open from the start (the move dialog). */
   readonly browse = input(false);
   /** Shown when nothing is found for an empty query. */
   readonly emptyText = input('');
   /** Focus the search field when shown. */
   readonly autofocus = input(false);
+  /** Several picks in a row: after a pick the field empties and the results stay open (single kind). */
+  readonly multi = input(false);
   private readonly field = viewChild.required<ElementRef<HTMLInputElement>>('field');
   readonly picked = output<DirObject>();
   protected readonly fieldId = `picker-${++Picker.seq}`;
@@ -88,7 +100,7 @@ export class Picker {
   protected readonly asked = signal(false);
   protected readonly results = computed(() => {
     const ex = new Set(this.exclude());
-    return this.found().filter((o) => this.kinds().includes(o.kind) && !ex.has(o.id)).slice(0, SHOWN);
+    return kindSorted(this.found().filter((o) => this.kinds().includes(o.kind) && !ex.has(o.id))).slice(0, SHOWN);
   });
   protected readonly searching = signal(false);
   protected readonly error = signal<string | null>(null);
@@ -103,6 +115,22 @@ export class Picker {
     afterNextRender(() => {
       if (this.autofocus()) this.field().nativeElement.focus();
     });
+  }
+
+  /** A pick: emitted; the field empties and the results close (stay, emptied, for `multi`). */
+  protected choose(o: DirObject): void {
+    this.picked.emit(o);
+    clearTimeout(this.timer);
+    this.q.set('');
+    this.seq++;
+    this.searching.set(false);
+    if (this.multi() && this.single()) {
+      this.field().nativeElement.focus();
+      void this.run('');
+    } else {
+      this.found.set([]);
+      this.asked.set(false);
+    }
   }
 
   private single(): Kind | null {

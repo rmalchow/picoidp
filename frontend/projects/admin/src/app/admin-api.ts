@@ -190,6 +190,7 @@ export class AdminApi {
   /** The kind of the object the routed view shows, for the sidebar's active item. */
   readonly viewing = signal<Kind | null>(null);
   private aclAnywhere?: Promise<boolean>;
+  private createAnywhere?: Promise<boolean>;
 
   private get<T>(url: string, params?: Record<string, string>): Promise<T> {
     return firstValueFrom(this.http.get<T>(url, { params: params ? new HttpParams({ fromObject: params }) : undefined }));
@@ -215,6 +216,18 @@ export class AdminApi {
       },
     );
     return this.aclAnywhere;
+  }
+
+  /** Whether the caller may create in some folder (asked once per session): "New …" is offered only then. */
+  createsAnywhere(): Promise<boolean> {
+    this.createAnywhere ??= this.search('', { kind: 'folder', permission: 'create', limit: 0 }).then(
+      (p) => (p.total ?? 0) > 0,
+      () => {
+        this.createAnywhere = undefined;
+        return false;
+      },
+    );
+    return this.createAnywhere;
   }
 
   async children(id: string): Promise<DirObject[]> {

@@ -1,7 +1,7 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { Access, incomingOrder, revokeQuestion } from './access';
+import { Access, groupEntries, incomingOrder, revokeQuestion } from './access';
 import { type AclEntry, AdminApi, type DirObject, type Effective } from './admin-api';
 
 const staff = { id: 'staff', kind: 'folder', name: 'staff', folder_id: 'root', permissions: ['read', 'acl'], created_at: '', updated_at: '' } as DirObject;
@@ -42,5 +42,14 @@ describe('Access', () => {
   it('a revoke through a group names whom it affects', () => {
     const x = { ...e('x', false, 1), via: { id: 'p', kind: 'group' as const, name: 'eng-admins' } };
     expect(revokeQuestion(x)).toBe('Revoke read (and below) on staff from eng-admins? This affects every member of eng-admins.');
+  });
+
+  it('one row per principal and target, permissions in order; a different recursion is another row', () => {
+    const p = { id: 'p', kind: 'group' as const, name: 'eng-admins' };
+    const t = { id: 't', kind: 'folder' as const, name: 'staff' };
+    const mk = (id: string, permission: AclEntry['permission'], recursive: boolean): AclEntry => ({ id, permission, recursive, inherited: false, principal: p, target: t });
+    const rows = groupEntries([mk('1', 'write', true), mk('2', 'read', true), mk('3', 'acl', false)]);
+    expect(rows.map((r) => r.entries.map((x) => x.permission))).toEqual([['read', 'write'], ['acl']]);
+    expect(rows.map((r) => r.recursive)).toEqual([true, false]);
   });
 });

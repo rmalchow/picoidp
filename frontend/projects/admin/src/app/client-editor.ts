@@ -27,7 +27,7 @@ import { SecretBox } from './secret-box';
       <div class="kit-section-head">
         <h2>Who may sign in</h2>
         @if (can(obj(), 'write') && !adding()) {
-          <button type="button" (click)="notices.clear(); adding.set(true)"><idp-icon name="plus" /> Add</button>
+          <button type="button" (click)="adding.set(true)"><idp-icon name="plus" /> Add</button>
         }
       </div>
       @if (adding()) {
@@ -40,7 +40,8 @@ import { SecretBox } from './secret-box';
       <ul class="rows">
         @for (p of obj().principals; track p.id) {
           <li class="row">
-            <idp-chip [obj]="p" />
+            <idp-chip [obj]="p" [kindWord]="true" />
+            @if (p.kind === 'folder') { <span class="below-tag" title="Users in this folder and below"><idp-icon name="corner-down-right" /> below</span> }
             @if (can(obj(), 'write')) {
               <span class="row-actions">
                 <idp-confirm [iconOnly]="true" icon="x" label="Remove" confirmLabel="Remove" [busy]="busy()" [question]="question(p)" (confirmed)="remove(p)" />
@@ -95,7 +96,7 @@ export class ClientEditor {
   }
 
   protected question(p: Principal): string {
-    const q = `Remove ${displayName(p)}?`;
+    const q = `Remove ${p.kind} ${displayName(p)}?`;
     return this.obj().principals.length === 1 ? `${q} Nobody will be able to sign in to ${this.obj().name}.` : q;
   }
 

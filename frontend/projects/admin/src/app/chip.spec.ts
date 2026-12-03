@@ -15,13 +15,25 @@ function render(obj: Ref, size: 'list' | 'compact' = 'compact'): HTMLElement {
 const path = [{ id: 'root', name: '/' }, { id: 'staff', name: 'staff' }, { id: 'eng', name: 'engineering' }];
 
 describe('Chip', () => {
-  it('a readable user: name links, email, complete path from Directory', () => {
+  it('a readable user in a list: display name links, username and email below, complete path from Directory', () => {
     const el = render({ id: 'alice', kind: 'user', name: 'alice', email: 'alice@x', permissions: ['read'], path, display_name: 'Alice Smith' }, 'list');
     expect(el.querySelector('a.chip-name')!.getAttribute('href')).toBe('/objects/alice/attributes');
-    expect(el.querySelector('.chip-email')!.textContent).toBe('alice@x');
+    expect(el.querySelector('a.chip-name')!.textContent).toBe('Alice Smith');
     expect(el.querySelector('.chip-path')!.textContent!.replace(/\s+/g, ' ').trim()).toBe('Directory › staff › engineering');
     expect(el.querySelectorAll('.chip-path a').length).toBe(3);
-    expect(el.querySelector('.chip-l3')!.textContent).toBe('Alice Smith');
+    expect(el.querySelector('.chip-l3')!.textContent).toBe('alice · alice@x');
+  });
+
+  it('a compact user: username and email on one line; readable: no refusal title', () => {
+    const el = render({ id: 'alice', kind: 'user', name: 'alice', email: 'alice@x', permissions: ['read'] });
+    expect(el.querySelector('.chip-email')!.textContent).toBe('alice@x');
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    const f = TestBed.createComponent(Chip);
+    f.componentRef.setInput('obj', { id: 'alice', kind: 'user', name: 'alice', permissions: ['read'] });
+    f.componentRef.setInput('link', false);
+    f.detectChanges();
+    expect((f.nativeElement as HTMLElement).querySelector('.chip-name')!.getAttribute('title')).toBeNull();
   });
 
   it('an unreadable reference: plain name, no path line', () => {

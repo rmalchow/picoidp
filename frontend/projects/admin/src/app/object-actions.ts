@@ -5,6 +5,8 @@ import { Notices } from './notices';
 import { Picker } from './picker';
 import { can, displayName } from './rules';
 
+type Mode = 'move' | 'delete' | 'disable' | 'enable';
+
 const CONSEQUENCE: Record<DirObject['kind'], string> = {
   folder: 'It must be empty.',
   user: 'Their sessions and sign-ins end.',
@@ -13,8 +15,9 @@ const CONSEQUENCE: Record<DirObject['kind'], string> = {
 };
 
 /**
- * The object header's ⋯ menu (design Decision 8): Move (with `admin`; the destination picked from the
- * tree among folders with `create`) and Delete (with `delete`), each confirmed in a small dialog.
+ * The object header's ⋯ menu (design Decision 8): Disable or Enable a user (with `write`), Move (with
+ * `admin`; the destination picked from the tree among folders with `create`) and Delete (with
+ * `delete`), each confirmed in a small dialog.
  */
 @Component({
   selector: 'idp-object-actions',
@@ -22,31 +25,46 @@ const CONSEQUENCE: Record<DirObject['kind'], string> = {
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '(document:pointerdown)': 'outside($event)', '(keydown.escape)': 'close()' },
   template: `
-    @if (canMove() || canDelete()) {
+    @if (canMove() || canDelete() || canDisable()) {
       <span class="pop">
         <button type="button" class="icon-btn" aria-haspopup="menu" [attr.aria-expanded]="menu()" aria-label="More actions" title="More actions" (click)="menu.set(!menu()); mode.set(null)">
           <idp-icon name="more" />
         </button>
         @if (menu()) {
           <div class="pop-menu" role="menu">
+            @if (canDisable()) {
+              @if (enabled()) { <button type="button" role="menuitem" (click)="open('disable')"><idp-icon name="ban" /> Disable…</button> }
+              @else { <button type="button" role="menuitem" (click)="open('enable')"><idp-icon name="check" /> Enable…</button> }
+            }
             @if (canMove()) { <button type="button" role="menuitem" (click)="open('move')"><idp-icon name="move" /> Move…</button> }
             @if (canDelete()) { <button type="button" role="menuitem" class="danger" (click)="open('delete')"><idp-icon name="delete" /> Delete…</button> }
           </div>
         }
         @if (mode(); as m) {
-          <div class="pop-menu dialog" role="dialog" [attr.aria-label]="m === 'move' ? 'Move ' + name() : 'Delete ' + name()">
+          <div class="pop-menu dialog" role="dialog" [attr.aria-label]="label(m)">
             @if (error(); as e) { <p class="kit-msg bad" role="alert">{{ e }}</p> }
             @if (m === 'delete') {
               <p><strong>Delete the {{ obj().kind }} {{ name() }}?</strong> {{ consequence() }}</p>
               <div class="kit-form-actions">
-                <button type="button" class="primary danger-fill" [disabled]="busy()" (click)="remove()"><idp-icon name="delete" /> Delete</button>
-                <button type="button" (click)="close()">Cancel</button>
+                <button type="button" class="danger confirm" [disabled]="busy()" (click)="remove()"><idp-icon name="delete" /> Delete</button>
+                <button type="button" class="ghost" (click)="close()">Cancel</button>
+              </div>
+            } @else if (m === 'disable' || m === 'enable') {
+              <p>
+                @if (m === 'disable') { <strong>Disable the user {{ name() }}?</strong> They can no longer sign in, and their sessions end. }
+                @else { <strong>Enable the user {{ name() }}?</strong> They can sign in again@if (expired()) {, once their expiry is moved}. }
+              </p>
+              <div class="kit-form-actions">
+                <button type="button" [class]="m === 'disable' ? 'danger confirm' : 'primary'" [disabled]="busy()" (click)="setEnabled(m === 'enable')">
+                  <idp-icon [name]="m === 'disable' ? 'ban' : 'check'" /> {{ m === 'disable' ? 'Disable' : 'Enable' }}
+                </button>
+                <button type="button" class="ghost" (click)="close()">Cancel</button>
               </div>
             } @else if (dest(); as d) {
               <p>Move <strong>{{ name() }}</strong> to <strong>{{ folderName(d) }}</strong>?</p>
               <div class="kit-form-actions">
                 <button type="button" class="primary" [disabled]="busy()" (click)="move(d)"><idp-icon name="move" /> Move</button>
-                <button type="button" (click)="dest.set(null)">Choose another folder</button>
+                <button type="button" class="ghost" (click)="dest.set(null)">Choose another folder</button>
                 <button type="button" class="ghost" (click)="close()">Cancel</button>
               </div>
             } @else {
@@ -64,8 +82,6 @@ const CONSEQUENCE: Record<DirObject['kind'], string> = {
     .dialog p { margin: 0 0 var(--space-3); }
     .title { font-weight: 600; }
     .end { justify-content: flex-end; margin-top: var(--space-3); }
-    .danger-fill { background: var(--color-danger); border-color: var(--color-danger); }
-    .danger-fill:hover { background: var(--color-danger-hover); border-color: var(--color-danger-hover); }
   `,
 })
 export class ObjectActions {
@@ -78,7 +94,13 @@ export class ObjectActions {
   protected readonly canMove = computed(() => can(this.obj(), 'admin') && this.obj().folder_id !== null);
   protected readonly canDelete = computed(() => can(this.obj(), 'delete') && this.obj().folder_id !== null);
   protected readonly menu = signal(false);
-  protected readonly mode = signal<'move' | 'delete' | null>(null);
+  protected readonly mode = signal<Mode | null>(null);
+  protected readonly canDisable = computed(() => this.obj().kind === 'user' && can(this.obj(), 'write'));
+  protected readonly enabled = computed(() => (this.obj() as { enabled?: boolean }).enabled !== false);
+  protected readonly expired = computed(() => {
+    const o = this.obj() as { expires_at?: string | null };
+    return !!o.expires_at && new Date(o.expires_at).getTime() < Date.now();
+  });
   protected readonly dest = signal<DirObject | null>(null);
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
@@ -89,7 +111,12 @@ export class ObjectActions {
     return displayName(f);
   }
 
-  protected open(m: 'move' | 'delete'): void {
+  protected label(m: Mode): string {
+    return `${m[0].toUpperCase()}${m.slice(1)} ${this.name()}`;
+  }
+
+  /** Opens a dialog; also from the header's state pill (Enable next to "Disabled"). */
+  open(m: Mode): void {
     this.menu.set(false);
     this.dest.set(null);
     this.error.set(null);
@@ -109,6 +136,13 @@ export class ObjectActions {
     await this.run(async () => {
       this.changed.emit(await this.api.move(this.obj().id, d.id));
       this.notices.say(`Moved ${this.name()} to ${displayName(d)}.`);
+    });
+  }
+
+  protected async setEnabled(on: boolean): Promise<void> {
+    await this.run(async () => {
+      this.changed.emit(await this.api.patch(this.obj().id, { enabled: on }));
+      this.notices.say(`${on ? 'Enabled' : 'Disabled'} ${this.name()}.`);
     });
   }
 

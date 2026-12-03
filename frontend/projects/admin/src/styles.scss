@@ -11,14 +11,12 @@
   --kind-user: #0b5cad; --kind-user-bg: #eaf2fb;
   --kind-group: #6b3fb5; --kind-group-bg: #f1ebfb;
   --kind-client: #0f7c74; --kind-client-bg: #e3f5f2;
-  --card-border: transparent;
 }
 @mixin kinds-dark {
-  --kind-folder: #f0b45a; --kind-folder-bg: #33260f;
-  --kind-user: #7ab4ff; --kind-user-bg: #16243a;
-  --kind-group: #b79cf0; --kind-group-bg: #261c3a;
-  --kind-client: #5cc8bc; --kind-client-bg: #122f2c;
-  --card-border: var(--color-border);
+  --kind-folder: #f0b45a; --kind-folder-bg: #3d2e12;
+  --kind-user: #7ab4ff; --kind-user-bg: #1d3557;
+  --kind-group: #b79cf0; --kind-group-bg: #33255a;
+  --kind-client: #5cc8bc; --kind-client-bg: #173d39;
 }
 :root { @include kinds-light; --sidebar-width: 15rem; --page-max: 72rem; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme='light']) { @include kinds-dark; } }
@@ -65,7 +63,7 @@ code, .mono { font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, mono
   idp-avatar { width: 100%; height: 100%; font-size: var(--font-size-m); color: var(--k); background: var(--k-bg); }
 }
 .adm-crumbs {
-  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); min-height: 1.5em;
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-height: 1.5em;
   font-size: var(--font-size-s); color: var(--color-text-muted);
   a { color: var(--color-text-muted); text-decoration: none; &:hover { color: var(--color-link); text-decoration: underline; } }
   .sep { opacity: 0.6; width: 0.9em; height: 0.9em; }
@@ -84,6 +82,7 @@ a.button {
   background: var(--color-surface); border: 1px solid var(--color-border-strong); border-radius: var(--radius-m);
   &:hover { background: var(--color-surface-hover); color: var(--color-text); }
 }
+button.primary:disabled { opacity: 0.45; }
 button.ghost, a.button.ghost { border-color: transparent; background: transparent; &:hover { background: var(--color-surface-hover); } }
 .icon-btn {
   width: var(--control-height); min-height: var(--control-height); padding: 0; flex: none;
@@ -110,6 +109,20 @@ a.icon-btn { display: inline-flex; align-items: center; justify-content: center;
   idp-icon { width: 0.9em; height: 0.9em; }
 }
 .perm { font-family: inherit; font-weight: 500; }
+// A permission held (Overview, Access): one look everywhere.
+.perm-pill {
+  display: inline-flex; align-items: center; gap: 0.15rem; padding: 2px 8px; border-radius: 999px;
+  font-size: var(--font-size-s); font-weight: 600; line-height: 1.35; white-space: nowrap;
+  color: var(--color-primary); background: var(--color-primary-subtle);
+  button { width: 1rem; min-height: 1rem; padding: 0; margin-right: -4px; border: 0; border-radius: 50%; background: transparent; color: inherit; display: none; }
+  button idp-icon { width: 0.75rem; height: 0.75rem; }
+  button:hover { background: var(--color-danger-subtle); color: var(--color-danger); }
+}
+.acl-row:hover .perm-pill button, .acl-row:focus-within .perm-pill button { display: inline-flex; }
+@media (hover: none) { .perm-pill button { display: inline-flex; } }
+// "and below": a recursive entry or principal folder, a tag, not a control.
+.below-tag { display: inline-flex; align-items: center; gap: 0.15rem; color: var(--color-text-muted); font-size: var(--font-size-xs); white-space: nowrap;
+  idp-icon { width: 0.85rem; height: 0.85rem; } }
 
 // ---- the entity chip (chip.ts) ---------------------------------------------------------------
 .chip { display: inline-flex; align-items: flex-start; gap: var(--space-3); min-width: 0; max-width: 100%; vertical-align: middle; }
@@ -124,6 +137,7 @@ a.icon-btn { display: inline-flex; align-items: center; justify-content: center;
 .chip-name { font-weight: 500; color: var(--color-text); text-decoration: none; overflow-wrap: anywhere; }
 a.chip-name:hover { color: var(--color-link); text-decoration: underline; }
 .chip-email { color: var(--color-text-muted); font-size: var(--font-size-s); overflow-wrap: anywhere; }
+.chip-kind { color: var(--color-text-muted); font-size: var(--font-size-xs); }
 .chip-l1 .pill { align-self: center; }
 .chip-path {
   display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.3rem; font-size: var(--font-size-s); color: var(--color-text-muted);
@@ -139,6 +153,12 @@ a.chip-name:hover { color: var(--color-link); text-decoration: underline; }
 .chip-inline { align-items: center; gap: var(--space-1);
   .chip-ico { width: 1.25rem; height: 1.25rem; idp-icon { width: 0.8rem; height: 0.8rem; } }
 }
+
+// Audit rows (audit-list.ts): small chips, no emails.
+.ev :is(.actor, .target) .chip-ico { width: 1.5rem; height: 1.5rem; idp-icon { width: 0.85rem; height: 0.85rem; } idp-avatar { font-size: 0.6rem; } }
+.ev :is(.actor, .target) .chip-l1 { min-height: 1.5rem; align-items: center; }
+.ev :is(.actor, .target) .chip { align-items: center; }
+.ev .chip-email { display: none; }
 
 // ---- lists of rows ---------------------------------------------------------------------------
 .rows { list-style: none; margin: 0; padding: 0; }
@@ -157,6 +177,11 @@ a.chip-name:hover { color: var(--color-link); text-decoration: underline; }
 .note { font-style: italic; }
 .row-actions { display: inline-flex; align-items: center; gap: var(--space-1); flex: none; opacity: 0; transition: opacity var(--transition-fast); }
 .row:hover .row-actions, .row:focus-within .row-actions, .row-actions:has(.asking), .acl-act:has(.asking) { opacity: 1; }
+// While a row asks, its other actions step aside.
+.row-actions:has(.asking) > :not(.asking) { display: none; }
+// The one confirm pattern: the question inline and a red outlined button.
+.ask button.danger, button.danger.confirm { border-color: var(--color-danger); color: var(--color-danger); background: transparent;
+  &:hover { background: var(--color-danger-subtle); } }
 .acl-row .acl-act > * { opacity: 0; transition: opacity var(--transition-fast); }
 .acl-row:hover .acl-act > *, .acl-row:focus-within .acl-act > * { opacity: 1; }
 @media (hover: none) { .row-actions, .acl-row .acl-act > * { opacity: 1; } }
@@ -171,6 +196,27 @@ a.chip-name:hover { color: var(--color-link); text-decoration: underline; }
 }
 .row-error { padding: 0 var(--space-5) var(--space-3); }
 
+// ---- list pages: full-width grid rows at 64rem and up (object-list.ts) -----------------------
+.lrow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); }
+.lrow > .c-name { flex: 1 1 100%; min-width: 0; }
+.lrow > .c-path, .lrow > .c-state { padding-left: 2.75rem; font-size: var(--font-size-s); color: var(--color-text-muted); }
+.lrow > .c-path:empty, .lrow > .c-state:empty { display: none; }
+.lrow > .c-act { display: none; }
+.c-path { display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.3rem; min-width: 0;
+  a { color: var(--color-text-muted); text-decoration: none; &:hover { color: var(--color-link); text-decoration: underline; } } .sep { opacity: 0.55; } }
+.c-state { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+@media (min-width: 64rem) {
+  .lrow { display: grid; grid-template-columns: minmax(16rem, 1.4fr) minmax(12rem, 1fr) minmax(10rem, 0.8fr) auto; column-gap: var(--space-4); min-block-size: 3.5rem; }
+  .lrow > .c-name { flex: none; }
+  .lrow > .c-path, .lrow > .c-state { padding-left: 0; }
+  .lrow > .c-path:empty, .lrow > .c-state:empty { display: block; }
+  .lrow > .c-act { display: flex; }
+  .list-head { display: grid; grid-template-columns: minmax(16rem, 1.4fr) minmax(12rem, 1fr) minmax(10rem, 0.8fr) 2.5rem; column-gap: var(--space-4);
+    padding: var(--space-3) var(--space-5) var(--space-2); font-size: var(--font-size-xs); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--color-text-muted); }
+}
+.list-head { display: none; }
+@media (min-width: 64rem) { .list-head { display: grid; } }
+
 // ---- toolbar: search field and filters --------------------------------------------------------
 .toolbar {
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4);
@@ -180,6 +226,12 @@ a.chip-name:hover { color: var(--color-link); text-decoration: underline; }
   position: relative; flex: 1 1 16rem; min-width: 0; max-width: 28rem;
   > idp-icon { position: absolute; left: var(--space-3); top: 50%; transform: translateY(-50%); color: var(--color-text-muted); pointer-events: none; }
   > input { padding-left: 2.25rem; border-radius: var(--radius-pill); background: var(--color-surface-sunken); border-color: var(--color-border); }
+}
+.toggle-chip {
+  min-height: 1.75rem; padding: 0 var(--space-3); gap: var(--space-1); border-radius: var(--radius-pill);
+  font-size: var(--font-size-s); font-weight: 500; color: var(--color-text-muted); background: transparent; border: 1px solid var(--color-border-strong);
+  idp-icon { width: 0.9rem; height: 0.9rem; }
+  &[aria-pressed='true'] { color: var(--color-primary); background: var(--color-primary-subtle); border-color: transparent; }
 }
 .check { display: inline-flex; align-items: center; gap: var(--space-2); margin: 0; color: var(--color-text); font-size: var(--font-size-s); font-weight: 400; cursor: pointer; white-space: nowrap; }
 .filter-chip {
@@ -236,7 +288,7 @@ a.chip-name:hover { color: var(--color-link); text-decoration: underline; }
 }
 
 // ---- the Access grid (access.ts, grant-row.ts) -----------------------------------------------
-.acl-grid { display: grid; grid-template-columns: minmax(0, 1fr) 11rem 1.5rem minmax(0, 1fr) 2.5rem; column-gap: var(--space-3); }
+.acl-grid { display: grid; grid-template-columns: minmax(0, 1fr) 13rem 1.5rem minmax(0, 1fr) 2.5rem; column-gap: var(--space-3); }
 .acl-row, .acl-head {
   display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center;
   padding: var(--space-3) var(--space-5); position: relative;

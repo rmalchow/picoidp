@@ -5,34 +5,37 @@ import { filter } from 'rxjs';
 import { AdminApi } from './admin-api';
 import { LiveSearch } from './live-search';
 import { Notices } from './notices';
-import { can } from './rules';
+import { holdsWholeDirectory } from './rules';
 import { Sidebar } from './sidebar';
 
 /** The shell (design Decision 1): top bar (menu button, search, user menu), sidebar, the routed view. */
 @Component({
   selector: 'idp-root',
+  host: { '(document:click)': 'acted($event)' },
   imports: [Icon, LiveSearch, RouterOutlet, Sidebar, TopBar],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <idp-top-bar href="/admin/" sub="Administration" [user]="api.session()?.user ?? null" [profileHref]="api.session()?.profile_url ?? ''">
+    <idp-top-bar href="/admin/" sub="Administration" [user]="api.session()?.user ?? null" [profileHref]="api.session()?.profile_url ?? ''" [signOutPost]="ownHost()">
       <button leading type="button" class="icon-btn menu-btn" aria-label="Sections" aria-controls="sidebar" [attr.aria-expanded]="drawer()" (click)="drawer.set(!drawer())">
         <idp-icon name="menu" />
       </button>
       <idp-live-search role="search" />
     </idp-top-bar>
     <div class="shell" [class.drawer-open]="drawer()">
-      <idp-sidebar id="sidebar" class="side" [audit]="fullAudit()" />
+      <idp-sidebar id="sidebar" class="side" [audit]="fullAudit()" (close)="drawer.set(false)" />
       <div class="scrim" (click)="drawer.set(false)"></div>
       <main>
-        @if (notices.message(); as n) {
-          <div class="notice" role="status">
-            <idp-icon name="check" />
-            <span>{{ n }}</span>
-            <button type="button" class="icon-btn" aria-label="Dismiss" title="Dismiss" (click)="notices.clear()"><idp-icon name="x" /></button>
-          </div>
-        }
         <router-outlet />
       </main>
+    </div>
+    <div class="toast-region" role="status" aria-live="polite">
+      @if (notices.message(); as n) {
+        <div class="toast">
+          <idp-icon name="check" />
+          <span>{{ n }}</span>
+          <button type="button" class="icon-btn" aria-label="Dismiss" title="Dismiss" (click)="notices.clear()"><idp-icon name="x" /></button>
+        </div>
+      }
     </div>
   `,
   styles: `
@@ -42,23 +45,27 @@ import { Sidebar } from './sidebar';
     .side { background: var(--color-surface-sunken); border-right: 1px solid var(--color-border); }
     .scrim { display: none; }
     main { min-width: 0; width: 100%; max-width: var(--page-max); padding: var(--space-6) var(--space-6) var(--space-7); }
-    .notice {
-      display: flex; align-items: center; gap: var(--space-3); margin-bottom: var(--space-5);
+    .toast-region { position: fixed; inset-block-end: var(--space-5); inset-inline-end: var(--space-5); z-index: 60; max-inline-size: min(28rem, calc(100vw - 2 * var(--space-4))); }
+    .toast {
+      display: flex; align-items: center; gap: var(--space-3);
       padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4); border-radius: var(--radius-l);
-      color: var(--tone-ok); background: var(--tone-ok-bg); font-weight: 500;
+      color: var(--color-text); background: var(--color-surface-raised); border: 1px solid var(--color-border);
+      box-shadow: var(--shadow-pop); font-weight: 500; animation: toast-in 160ms ease-out;
     }
-    .notice span { flex: 1; }
-    .notice .icon-btn { color: inherit; }
+    .toast > idp-icon { color: var(--tone-ok); flex: none; }
+    .toast span { flex: 1; }
+    @keyframes toast-in { from { opacity: 0; transform: translateY(0.5rem); } }
     @media (max-width: 48rem) {
       .menu-btn { display: inline-flex; }
       .shell { grid-template-columns: minmax(0, 1fr); }
       .side {
-        position: fixed; z-index: 50; top: var(--topbar-height); bottom: 0; left: 0; width: min(18rem, 85vw);
+        position: fixed; z-index: 50; top: 0; bottom: 0; left: 0; width: min(18rem, 85vw);
         overflow: auto; transform: translateX(-100%); transition: transform 160ms ease-out; visibility: hidden;
       }
       .drawer-open .side { transform: none; visibility: visible; box-shadow: var(--shadow-pop); }
-      .drawer-open .scrim { display: block; position: fixed; inset: var(--topbar-height) 0 0 0; z-index: 45; background: rgb(0 0 0 / 0.3); }
+      .drawer-open .scrim { display: block; position: fixed; inset: 0; z-index: 45; background: rgb(0 0 0 / 0.3); }
       main { padding: var(--space-4) var(--space-4) var(--space-6); }
+      .toast-region { inset-inline: var(--space-3); inset-block-end: var(--space-3); max-inline-size: none; }
     }
   `,
 })
@@ -67,9 +74,12 @@ export class App {
   protected readonly notices = inject(Notices);
   protected readonly drawer = signal(false);
   /** The whole directory's audit log: a root is the root folder with admin (admin-ui "Audit log in the app"). */
-  protected readonly fullAudit = computed(() =>
-    (this.api.session()?.roots ?? []).some((r) => r.kind === 'folder' && r.folder_id === null && can(r, 'admin')),
-  );
+  protected readonly fullAudit = computed(() => holdsWholeDirectory(this.api.session()?.roots ?? []));
+  /** The admin app has a host of its own (the profile is elsewhere): its sign-out needs no confirmation page. */
+  protected readonly ownHost = computed(() => {
+    const p = this.api.session()?.profile_url;
+    return !!p && new URL(p, location.href).origin !== location.origin;
+  });
 
   constructor() {
     inject(Theme); // applies the stored theme
@@ -77,5 +87,11 @@ export class App {
     inject(Router)
       .events.pipe(filter((e) => e instanceof NavigationEnd))
       .subscribe(() => this.drawer.set(false));
+  }
+
+  /** The next action clears the notice: any button pressed outside the toast. */
+  protected acted(e: Event): void {
+    const t = e.target as HTMLElement | null;
+    if (this.notices.message() && t?.closest('button') && !t.closest('.toast')) this.notices.clear();
   }
 }

@@ -58,6 +58,16 @@ export function revocable(entry: AclEntry): boolean {
   return !entry.inherited && can(entry.target, 'acl') && can(entry.target, entry.permission);
 }
 
+/** Whether a root is the root folder with admin: the whole directory, its audit log included. */
+export function holdsWholeDirectory(roots: readonly Pick<DirObject, 'kind' | 'folder_id' | 'permissions'>[]): boolean {
+  return roots.some((r) => r.kind === 'folder' && r.folder_id === null && can(r, 'admin'));
+}
+
+/** Whether the roots carry more than `read`: the caller administers, rather than only sees, something. */
+export function administers(roots: readonly { permissions?: Permission[] }[]): boolean {
+  return roots.some((r) => (r.permissions ?? []).some((p) => p !== 'read'));
+}
+
 export type Tab = 'attributes' | 'access' | 'audit';
 export type AccessView = 'incoming' | 'outgoing';
 
@@ -150,6 +160,14 @@ export function toLocalInput(iso: string | null): string {
 /** A datetime-local value as an API time in UTC; empty is null. */
 export function fromLocalInput(v: string): string | null {
   return v ? new Date(v).toISOString() : null;
+}
+
+/**
+ * A date input's value as an API time: the end of that day in UTC, so that it reads as the same date
+ * wherever dates are shown (as UTC dates, see `day`); empty is null ("never").
+ */
+export function fromDateInput(v: string): string | null {
+  return v ? `${v}T23:59:59Z` : null;
 }
 
 /** One URL per line, empty lines dropped. */

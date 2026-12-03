@@ -1,8 +1,16 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { fromEvent, map, of, startWith } from 'rxjs';
 import { Router } from '@angular/router';
 import { Icon, apiError } from '@idp/kit';
 import { Chip } from './chip';
 import { AdminApi, type DirObject } from './admin-api';
+
+function narrowQuery() {
+  if (typeof matchMedia !== 'function') return of(false);
+  const mq = matchMedia('(max-width: 30rem)');
+  return fromEvent<MediaQueryListEvent>(mq, 'change').pipe(map((e) => e.matches), startWith(mq.matches));
+}
 
 /** How many matches the dropdown shows; the rest are on the search page. */
 export const SHOWN = 8;
@@ -23,7 +31,7 @@ const DELAY = 250;
     <input
       id="top-search"
       type="search"
-      placeholder="Search users, groups, clients…"
+      [placeholder]="narrow() ? 'Search…' : 'Search users, groups, clients…'"
       autocomplete="off"
       role="combobox"
       aria-autocomplete="list"
@@ -93,6 +101,8 @@ export class LiveSearch {
   private readonly api = inject(AdminApi);
   private readonly router = inject(Router);
   protected readonly q = signal('');
+  /** Below 30rem the placeholder is short. */
+  protected readonly narrow = toSignal(narrowQuery(), { initialValue: false });
   private readonly found = signal<DirObject[]>([]);
   protected readonly shown = computed(() => this.found().slice(0, SHOWN));
   protected readonly searching = signal(false);

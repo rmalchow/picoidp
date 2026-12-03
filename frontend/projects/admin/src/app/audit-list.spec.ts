@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import type { AuditEvent } from './admin-api';
-import { AuditList, detailLines } from './audit-list';
+import { AuditList, actionLabel, detailLines, subject } from './audit-list';
 
 function ev(id: string): AuditEvent {
   return { id, occurred_at: '2026-12-01T10:00:00Z', actor: { id: null, name: 'system' }, action: 'user.update', target: { id: 'alice', kind: 'user', name: 'alice' }, related_id: null, detail: { name: id } };
@@ -66,5 +66,15 @@ describe('detailLines', () => {
     expect(lines[3].refs?.[0]).toMatchObject({ name: 'eng-admins', hint: 'group' });
     expect(lines[4].refs?.[0]).toMatchObject({ name: 'oncall', hint: 'group' });
     expect(lines[5]).toEqual({ key: 'inherit', from: 'false', to: 'true' });
+  });
+
+  it('names actions in words with a tone, and sums up the subject', () => {
+    expect(actionLabel('membership.add')).toEqual({ text: 'Membership added', tone: '+' });
+    expect(actionLabel('acl.revoke')).toEqual({ text: 'Access revoked', tone: '-' });
+    expect(actionLabel('user.password.reset.request').text).toBe('Password reset requested');
+    expect(actionLabel('client.principals').text).toBe('Who may sign in changed');
+    expect(subject({ action: 'membership.add', detail: { member: { id: 'n', kind: 'user', name: 'nina' } } })).toBe('+ nina');
+    expect(subject({ action: 'acl.grant', detail: { permission: 'create', principal: { id: 'h', kind: 'group', name: 'hr' } } })).toBe('+ create for hr');
+    expect(subject({ action: 'client.principals', detail: { added: [{ id: 'f', kind: 'group', name: 'finance' }], removed: [] } })).toBe('+ finance');
   });
 });

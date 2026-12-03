@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { NavigationEnd, Router, RouterLink } from '@angular/router';
 import { Avatar, Icon, apiError } from '@idp/kit';
 import { filter } from 'rxjs';
@@ -11,7 +11,7 @@ import { FolderAttrs } from './folder-attrs';
 import { FolderTree } from './folder-tree';
 import { GroupAttrs } from './group-attrs';
 import { ObjectActions } from './object-actions';
-import { KIND_ICON, type Tab, accessViews, displayName, tabsOf } from './rules';
+import { KIND_ICON, type Tab, accessViews, can, displayName, tabsOf } from './rules';
 import { TreeStore } from './tree-store';
 import { UserAttrs } from './user-attrs';
 
@@ -62,6 +62,9 @@ const LABEL: Record<Tab, string> = { attributes: 'Attributes', access: 'Access',
               @for (m of marks(); track m.text) {
                 <span class="pill" [class]="'pill ' + m.tone">@if (m.tone === 'warn') { <idp-icon name="clock" /> }{{ m.text }}</span>
               }
+              @if (o.kind === 'user' && !o.enabled && canWrite()) {
+                <button type="button" class="link-btn" (click)="actions()?.open('enable')">Enable…</button>
+              }
               <span class="grow"></span>
               <idp-object-actions [obj]="o" (changed)="updated($event)" (deleted)="deleted()" />
             </div>
@@ -80,7 +83,7 @@ const LABEL: Record<Tab, string> = { attributes: 'Attributes', access: 'Access',
                 @case ('client') { <idp-client-editor [obj]="$any(o)" (changed)="updated($event)" /> }
               }
             }
-            @case ('access') { @if (views().length) { <idp-access [obj]="o" [views]="views()" [view]="view()" [through]="through() === '1'" /> } }
+            @case ('access') { @if (views().length) { <idp-access [obj]="o" [views]="views()" [view]="view()" [through]="through()" /> } }
             @case ('audit') { <section class="card flush top"><idp-audit-list [object]="o.id" /></section> }
           }
         }
@@ -134,6 +137,8 @@ export class ObjectPane {
     return o ? accessViews(o, this.aclAnywhere()) : [];
   });
   protected readonly current = computed(() => this.tab() as Tab);
+  protected readonly actions = viewChild(ObjectActions);
+  protected readonly canWrite = computed(() => can(this.obj(), 'write'));
 
   constructor() {
     this.api.holdsAclAnywhere().then((b) => this.aclAnywhere.set(b));
