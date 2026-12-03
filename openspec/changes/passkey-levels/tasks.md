@@ -22,8 +22,8 @@
 
 ## 4. Profile app and docs
 
-- [ ] 4.1 `frontend/projects/profile/src/app/mfa.ts`: failure text "No passkey was created. Some security keys need a PIN set first."; one muted line under "Passkeys" (design.md Decision 7); no API change
-- [ ] 4.2 `docs/development.md`, `deployment/docker-compose.example.yml`, and `deployment/README.md`: a row for `IDP_PASSKEY_LEVEL` with the level table, the `none` lockout of PIN-less second factors and its way out, and the `sign-in` risks (stolen PIN-less key signs in alone and may manage second factors and the admin app within 15 minutes; `acr_values=mfa` loops a touch-only user back to `/login`)
+- [x] 4.1 `frontend/projects/profile/src/app/mfa.ts`: failure text "No passkey was created. Some security keys need a PIN set first."; one muted line under "Passkeys" (design.md Decision 7); no API change
+- [x] 4.2 `docs/development.md`, `deployment/docker-compose.example.yml`, and `deployment/README.md`: a row for `IDP_PASSKEY_LEVEL` with the level table, the `none` lockout of PIN-less second factors and its way out, and the `sign-in` risks (stolen PIN-less key signs in alone and may manage second factors and the admin app within 15 minutes; `acr_values=mfa` loops a touch-only user back to `/login`)
 
 ## 5. Checks
 

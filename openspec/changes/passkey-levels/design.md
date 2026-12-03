@@ -371,3 +371,24 @@ PIN-less key at each level.
   `PendingFor` as first written; the profile app's Security page after admin-ux still raises
   "No passkey was created." in `addPasskey` (`frontend/projects/profile/src/app/mfa.ts`) and still
   has the "Passkeys" block with its muted lines, so Decision 7 applies unchanged.
+- **`passkey.js` on `/login`.** The script tag in `backend/internal/web/templates/login.html` stood
+  outside `{{with .Passkey}}`, so it was loaded even without a passkey form. It moved inside, so at
+  `none` the page carries neither the form nor the script (task 3.4).
+- **Where `none` refuses a registration.** At `none` the registration options ask `required`, and
+  go-webauthn refuses a UV=0 answer first (`step=verify` in the log). The idp's own registration check
+  (`step=level`) is reached only when the level was lowered after the options were issued; the
+  lowered-level test covers that case (options at `second-factor`, answer at `none`).
+- **How the tests "restart" the idp.** Decision 8 described a second service at a lower level sharing
+  keys and database. The auth tests instead change the level of the one service in place: a second
+  `Service` has its own in-memory throttle, so "the throttle was not reset" could not be observed. The
+  web test at `none` uses a second service only to seal a valid `passkey-login` state (same keys),
+  posted with a garbage credential; the case of a valid answer at `none` is covered end to end in
+  `backend/internal/auth/passkeylevel_test.go`.
+- **oidc scenarios.** No test sent `acr_values=mfa` so far; `TestTouchOnlyPasskeySession`
+  (`backend/internal/oidc/store_test.go`) pins both new oidc scenarios (ID token `amr` `["hwk"]`,
+  `acr` `pwd`; `acr_values=mfa` sends such a session to sign-in).
+- **Dev stack.** `development/.env.example` and `development/docker-compose.yml` pass
+  `IDP_PASSKEY_LEVEL` to the idp service (default `second-factor`), so the hand check (task 5.1) can
+  switch levels with `development/dev up`. Not in the task list; one line each.
+- `TestMeMFA` (`backend/internal/web/me_mfa_test.go`) expected `userVerification: "required"` in the
+  registration options; at the default it is now `preferred`.

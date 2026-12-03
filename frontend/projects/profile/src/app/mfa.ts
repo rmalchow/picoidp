@@ -86,6 +86,7 @@ export function groupSecret(secret: string): string {
               </div>
             }
           </div>
+          <p class="muted">Security keys without a PIN may be limited to the second step, or refused, depending on this server's settings.</p>
           @if (!supported) { <p class="muted">This browser cannot create passkeys.</p> }
           @if (fault()?.part === 'passkeys') { <ng-container [ngTemplateOutlet]="faultBox" /> }
           @if (adding()) {
@@ -281,7 +282,7 @@ export class Mfa {
       try {
         credential = await createPasskey(options);
       } catch {
-        throw new Error('No passkey was created.');
+        throw new Error('No passkey was created. Some security keys need a PIN set first.');
       }
       const r = await this.me.addPasskey(this.name, state, credential);
       this.shown(r.recovery_codes);

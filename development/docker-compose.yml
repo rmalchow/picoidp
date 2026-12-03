@@ -71,6 +71,7 @@ services:
       IDP_LOG_FORMAT: ${IDP_LOG_FORMAT:-text}
       IDP_LOG_LEVEL: ${IDP_LOG_LEVEL:-debug}
       IDP_SHUTDOWN_GRACE: ${IDP_SHUTDOWN_GRACE:-5s}
+      IDP_PASSKEY_LEVEL: ${IDP_PASSKEY_LEVEL:-second-factor}
       # The first administrator of every fresh dev database (nothing secret).
       IDP_BOOTSTRAP_ADMIN_USERNAME: admin
       IDP_BOOTSTRAP_ADMIN_EMAIL: admin@${BASE_DOMAIN}

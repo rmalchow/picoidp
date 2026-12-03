@@ -83,6 +83,21 @@ recovery codes; changing it makes both stop working). Second factors are set up 
 Security. Passkeys work only on `https://www.$BASE_DOMAIN`, the host of `IDP_BASE_URL`: WebAuthn binds
 them to that host name, so the `www.idp.localhost` alias cannot create or use them.
 
+`IDP_PASSKEY_LEVEL` in `development/.env` (`none`, `second-factor` (default), `sign-in`) says what a
+passkey answer without user verification (a security key without PIN) may do; one with a PIN or
+biometrics counts one step higher. `development/dev up` after changing it recreates the idp service.
+
+| `IDP_PASSKEY_LEVEL` | key without PIN | key with PIN or biometrics |
+|---|---|---|
+| `none` | refused everywhere | second factor only; no passkey button on `/login` |
+| `second-factor` | second factor, no PIN prompt at `/login/mfa` | also "Sign in with a passkey" (`hwk mfa`) |
+| `sign-in` | also signs in alone (`hwk`, level `pwd`) | signs in alone (`hwk mfa`) |
+
+Lowering it to `none` makes PIN-less passkeys useless at `/login/mfa` (use TOTP or a recovery code);
+`sign-in` lets a PIN-less key alone manage second factors within the 15-minute recent-sign-in window,
+and a client sending `acr_values=mfa` loops such a session back to `/login`. Details:
+`deployment/README.md`.
+
 The idp trusts `X-Forwarded-For` from the private ranges (`IDP_TRUSTED_PROXIES`), so the sign-in
 throttle and the session list in the profile app see the browser's address behind Traefik. Once signed
 in, `/` takes you to the profile app at https://www.$BASE_DOMAIN/profile/.

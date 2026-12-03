@@ -47,6 +47,7 @@ Configuration is environment variables only:
 | `IDP_TRUSTED_PROXIES` | empty | Comma-separated addresses or CIDR prefixes of the reverse proxies whose `X-Forwarded-For` is believed. **Required behind a proxy**: left empty, every client looks like the proxy, and the sign-in throttle makes everyone wait for one guesser. idp warns once when it sees the header with this empty. |
 | `IDP_SMTP_URL` | required | Mail server for password-reset emails: `smtps://user:password@mail.example.org` (implicit TLS, port 465), `smtp://user:password@mail.example.org:587` (STARTTLS, required), or `smtp://relay:25?tls=none` (plain text, no credentials allowed). |
 | `IDP_MAIL_FROM` | `noreply@<host of IDP_BASE_URL>` | Sender address, e.g. `idp <noreply@example.org>`. |
+| `IDP_PASSKEY_LEVEL` | `second-factor` | What a passkey answer **without** user verification (a security key without PIN or fingerprint) may do: `none`, `second-factor` or `sign-in`. An answer with user verification (PIN, biometrics) counts one step higher. See "Passkey levels" below before changing it. |
 
 An invalid configuration stops the start with one message naming every offending variable. An unknown
 `IDP_*` variable is logged as a warning (by name), which catches typos.
@@ -95,6 +96,29 @@ An invalid configuration stops the start with one message naming every offending
 - **Passkeys** are bound to the host name of `IDP_BASE_URL` (the WebAuthn relying-party id).
   Changing that host makes every registered passkey unusable: users sign in with password and their
   other second factor or a recovery code, remove the dead passkeys and add new ones.
+- **Passkey levels** (`IDP_PASSKEY_LEVEL`). Each answer of a passkey is judged by the user
+  verification it carries and the setting in force when it arrives:
+
+  | `IDP_PASSKEY_LEVEL` | key without PIN | key with PIN or biometrics |
+  |---|---|---|
+  | `none` | refused everywhere (cannot be registered) | second factor after the password |
+  | `second-factor` (default) | second factor after the password, no PIN prompt | also signs in alone ("Sign in with a passkey") |
+  | `sign-in` | signs in alone | signs in alone |
+
+  A passkey alone with user verification gives a session with `amr` `hwk mfa` (`acr` `mfa`), without
+  it `hwk` (`acr` `pwd`); password plus passkey is always `pwd hwk mfa`.
+
+  **`none` can lock users out of the second-factor step.** Passkeys registered without PIN under the
+  default stop working at `/login/mfa`; their owners sign in with a TOTP code or a recovery code, or an
+  administrator removes their second factors in the admin app. The profile app keeps listing such a
+  passkey as a normal one. At `none` `/login` offers no passkey sign-in at all.
+
+  **`sign-in` lets a stolen PIN-less key sign in alone.** Clients that demand `acr_values=mfa` still
+  get no `mfa` code for it, but inside idp nothing is gated on `mfa`: within the 15 minutes after
+  such a sign-in the session may add or remove the user's second factors and issue recovery codes,
+  and an administrator's session may use the admin app. And a user who signs in with the key alone
+  to a client demanding `mfa` lands on `/login` again, with no message, until they type the password
+  (then the key serves as second factor) or use a key with a PIN.
 - **OpenID Connect.** The issuer is `IDP_BASE_URL`; clients configure themselves from
   `<issuer>/.well-known/openid-configuration`. Endpoints: `/oauth2/authorize`, `/oauth2/token`,
   `/oauth2/jwks`, `/oauth2/userinfo`, `/oauth2/revoke`, `/oauth2/introspect`, `/oauth2/logout`
