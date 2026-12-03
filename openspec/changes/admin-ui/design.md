@@ -701,3 +701,19 @@ is the previous image (503 again). In the dev stack, `development/dev up` append
 ## Open Questions
 
 None.
+
+## Implementation notes
+
+- **One attribute form for every editor.** `attr-form.ts` renders a list of field descriptors
+  (`fields.ts`: text, checkbox, datetime, one-URL-per-line, seconds, select, checkbox set) read-only, in
+  edit mode (Save sends `patchOf` of the form converted to API values, the loaded object converted the
+  same way, so an untouched `datetime-local` never shows up as a change) and in create mode. Folder,
+  user, group and the client's three sections are each one such form; move and delete are one shared
+  `ObjectActions` component.
+- **Search results' secondary line** shows the kind and, for a user, the email (and "inactive"). Decision
+  11 also named "the folder of the object", but search results carry no `path` and the folder may be
+  unreadable; one request per result to name it was not worth it.
+- **Audit targets** are linked by kind (`user`, `group`, …): an event names its target by id and kind only,
+  so a deleted target's link leads to the pane's 404 view rather than being marked "deleted" up front.
+- **Notices after a create** ("Created `eve`. You cannot see it here: …", the set-password note) travel
+  to the next object view through a one-off signal in `AdminApi`; secrets never do (Decision 8).

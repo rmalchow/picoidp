@@ -53,4 +53,4 @@
 
 ## 8. Verification
 
-- [ ] 8.1 `development/dev ui-check`, `development/dev check`, `development/dev test` and `npx openspec validate admin-ui --strict` pass
+- [x] 8.1 `development/dev ui-check`, `development/dev check`, `development/dev test` and `npx openspec validate admin-ui --strict` pass
