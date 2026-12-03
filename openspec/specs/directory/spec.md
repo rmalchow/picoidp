@@ -1,7 +1,7 @@
 # directory Specification
 
 ## Purpose
-The internal directory: a tree of folders holding users and groups, group memberships (nested, optionally expiring), the audit trail of directory changes, and the bootstrap administrator.
+The internal directory: a tree of folders holding users and groups, group memberships of users, optionally expiring, the audit trail of directory changes, and the bootstrap administrator.
 ## Requirements
 ### Requirement: Folder tree
 The directory SHALL be a tree of folders with exactly one root folder, created by the schema migration
@@ -83,8 +83,8 @@ a former position.
 - **THEN** `carol` holds `write` on `wiki`
 
 ### Requirement: Delete
-A folder SHALL be deleted only when it contains no folders, users, groups or clients. Deleting a user or
-group SHALL remove every membership it takes part in, as member or as group. Deleting a user, group or
+A folder SHALL be deleted only when it contains no folders, users, groups or clients. Deleting a user
+SHALL remove every membership it holds; deleting a group SHALL remove every membership in it. Deleting a user, group or
 folder SHALL remove it from every client's principals, audited as a change of each such client's
 principals. Deleting a user or a client SHALL revoke every sign-in of that user or to that client. Deleting
 an object SHALL remove every ACL entry naming it as target or as principal, in the same transaction.
@@ -123,41 +123,37 @@ Deleted objects SHALL be removed, not marked.
 - **THEN** that refresh token is refused
 
 ### Requirement: Memberships
-A member of a group SHALL be a user or another group, at most once per group. A membership SHALL carry an
-optional expiry time and a note. Adding a member that is already in the group SHALL replace the existing
-membership's expiry time and note. A membership that would make a group a direct or transitive member of
-itself SHALL be refused, expired memberships counting as edges for this check. Concurrent additions SHALL
-NOT create such a cycle, and concurrent additions of the same member SHALL result in one membership.
+A member of a group SHALL be a user, at most once per group. Adding any other object as a member SHALL be
+refused naming the member. A membership SHALL carry an optional expiry time and a note. Adding a user that
+is already in the group SHALL replace the existing membership's expiry time and note, and concurrent
+additions of the same user SHALL result in one membership. The groups of a user SHALL be exactly the groups
+in which it holds a membership that has not expired, and the members of a group exactly the users holding
+one; membership SHALL NOT pass through any other group.
 
 #### Scenario: Renewal
 - **WHEN** `alice`, whose membership in `wiki-editors` expired yesterday, is added to `wiki-editors` again without an expiry
 - **THEN** `alice` is a member of `wiki-editors` without an expiry, through one membership
 
-#### Scenario: Cycle refused
-- **WHEN** `engineering-leads` is a member of `wiki-editors` and `wiki-editors` is to be added to `engineering-leads`
-- **THEN** the addition is refused
+#### Scenario: Group as member refused
+- **WHEN** the group `eng-admins` is to be added to `wiki-editors`
+- **THEN** the addition is refused naming the member, and `wiki-editors` is unchanged
 
-#### Scenario: Group in itself
-- **WHEN** `wiki-editors` is to be added to `wiki-editors`
-- **THEN** the addition is refused
+#### Scenario: Folder as member refused
+- **WHEN** the folder `staff/engineering` is to be added to `wiki-editors`
+- **THEN** the addition is refused naming the member, and `wiki-editors` is unchanged
 
-### Requirement: Transitive membership
-The groups of a user or group SHALL be expanded transitively through nested groups, and the members of a
-group SHALL be expandable transitively to users. Expansion SHALL terminate even if the stored memberships
-contain a cycle.
-
-#### Scenario: Nested group
-- **WHEN** `alice` is a member of `engineering-leads` and `engineering-leads` is a member of `wiki-editors`
-- **THEN** the groups of `alice` are `engineering-leads` and `wiki-editors`
+#### Scenario: Groups of a user
+- **WHEN** `alice` is a member of `eng-admins` and `oncall`, and her membership in `wiki-editors` expired yesterday
+- **THEN** the groups of `alice` are `eng-admins` and `oncall`
 
 ### Requirement: Membership expiry
-A membership past its expiry time SHALL count as absent in every expansion and listing from that moment.
+A membership past its expiry time SHALL count as absent in every check and listing from that moment.
 Expired memberships SHALL be deleted by a job that runs at start and daily; each deletion SHALL be
 audited once, and a membership renewed before the job reaches it SHALL survive.
 
 #### Scenario: Expired before purge
 - **WHEN** a membership's expiry time has passed and the purge job has not run yet
-- **THEN** the member is not in the group, directly or transitively
+- **THEN** the user is not in the group
 
 #### Scenario: Purge
 - **WHEN** the purge job runs while one membership has expired

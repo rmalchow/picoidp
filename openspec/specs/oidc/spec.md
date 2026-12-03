@@ -112,7 +112,7 @@ with `code`, `state` and `iss`.
 
 ### Requirement: Client gate
 A client SHALL admit exactly the principals listed on it: a listed user, the members of a listed group,
-directly or transitively, through memberships that have not expired, and the users whose folder is a
+through memberships that have not expired, and the users whose folder is a
 listed folder or lies below one. Only active users SHALL be admitted. A client with an empty list SHALL
 admit nobody. The built-in client `idp-admin` SHALL have no list and SHALL admit every active user.
 Admission SHALL be decided on the directory as it stands at the time of the check. An authorization for
@@ -259,7 +259,7 @@ had one, and the claims of the granted scopes. An access token SHALL carry `clie
 The claims SHALL be fixed by scope, with no per-client mapping. `openid` SHALL give `sub`. `profile` SHALL
 give `name`, `preferred_username`, `given_name` and `family_name` when set, and `picture`, the absolute URL
 of the user's avatar, when the user has one. `email` SHALL give `email` and `email_verified`. `groups`
-SHALL give `groups`: the user's groups, directly or transitively, without expired memberships, limited to
+SHALL give `groups`: the groups the user is a member of, without expired memberships, limited to
 the groups the client lists as principals unless the client passes all groups, each named by its name or,
 if the client chooses, by its path of folder names.
 

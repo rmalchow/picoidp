@@ -42,7 +42,7 @@
 
 - [x] 6.1 `deployment/README.md`: upgrade note for migrations 00010/00011: back up and **stop every replica** first (stated once, generally, for all migrations); groups no longer contain groups; users reached through a nested group become direct members (earliest expiry on the path, note `flattened from nested group …`), audited as `system`; **removing a user from a former inner group no longer removes them from the outer group** (review memberships noted `flattened from`); a group's member listing now shows those usernames to whoever may read the group; groups that stood for "everyone in a folder" are better replaced by the folder as principal
 - [x] 6.2 `deployment/README.md` admin section and `docs/development.md`: no wording that offers groups as members (check, change if present)
-- [ ] 6.3 Archive commit, explicit step: after `/opsx:archive` merges the deltas, the same commit changes the directory spec's Purpose line ("group memberships (nested, optionally expiring)" → "group memberships of users, optionally expiring") and its message records it as the one edit a delta cannot express
+- [x] 6.3 Archive commit, explicit step: after `/opsx:archive` merges the deltas, the same commit changes the directory spec's Purpose line ("group memberships (nested, optionally expiring)" → "group memberships of users, optionally expiring") and its message records it as the one edit a delta cannot express
 
 ## 7. Verification
 
@@ -51,4 +51,5 @@
 - [x] 7.3 `development/dev ui-check` passes
 - [x] 7.4 `npx openspec validate flat-groups --strict` passes
 - [x] 7.5 A grep of `backend/`, `frontend/projects/` and `openspec/specs/` (after archive) for `nested`, `transitive`, `member_group`, `MemberGroup`, `CycleError` finds only the frozen `00002` migrations, `postgres/00011_flat_memberships.sql`, `flatten.go`, the migration tests of 1.8 and 1.9, and the folder-move cycle
-- [ ] 7.6 Dev stack by hand: a database at 9 with `wiki-editors ← eng-admins` upgrades; the admin app shows bob in `wiki-editors` with the flattening note, no "Also through nesting", no Memberships tab on a group, and refuses a group in the member picker
+- [x] 7.6 Dev stack by hand: a database at 9 with `wiki-editors ← eng-admins` upgrades; the admin app shows bob in `wiki-editors` with the flattening note, no "Also through nesting", no Memberships tab on a group, and refuses a group in the member picker
+  - 2026-12-03, Playwright as e2e-admin on the dev stack (scenario `staff-all ← eng-admins, sales`): `staff/staff-all` Members lists bob, carol, dave, erin as users with notes "flattened from nested group eng-admins/sales", no group rows, no "nesting" text; group tabs are Attributes, Members, Access, Audit (no Memberships); picker search "sales"/"eng" shows "Nothing found" though groups `sales` and `eng-admins` exist (`/api/search` returns them), "al" offers users only; carol's Memberships shows `sales` and `staff-all` (flattening note) only; adding alice to `staff-all` POST 204 and removing her DELETE 204 restored the list. Screenshots in the session scratchpad `e2e/fg/` (03, 10-12, 13, 18, 21, 22)

@@ -51,7 +51,7 @@ and offer "Sign out" as a link to `/logout` on its own host.
 The app SHALL show a tree that starts at the caller's roots and expands a folder to its readable children,
 beside the selected object. Each object SHALL be shown under `/admin/objects/{id}/{section}` with the
 readable folders above it and these sections: Attributes for every kind; Members for a group; Memberships for
-a user or group, listing the direct and the nested memberships; Access, listing the ACL entries that apply
+a user, listing the groups it is a member of with expiry and note; Access, listing the ACL entries that apply
 to the object with the target of each, when the caller holds `acl` on it; and Audit. Opening an object by
 its URL SHALL expand the tree along the object's readable ancestors. A section path that the object does
 not offer SHALL lead to its Attributes. An object the API answers with 404 SHALL be shown as not existing
@@ -74,9 +74,13 @@ the account may administer, with a link to the profile app.
 - **WHEN** dave, who holds no ACL entry, opens the admin app
 - **THEN** the app says there is nothing this account may administer and links to the profile app
 
-#### Scenario: Nested membership
-- **WHEN** alice is a member of `engineering-leads`, itself a member of `wiki-editors`, and alice's Memberships section is opened
-- **THEN** `engineering-leads` is shown as direct and `wiki-editors` as nested
+#### Scenario: Memberships of a user
+- **WHEN** alice is a member of `eng-admins` and `oncall`, and alice's Memberships section is opened
+- **THEN** `eng-admins` and `oncall` are listed with their expiry and note, and nothing else
+
+#### Scenario: No Memberships for a group
+- **WHEN** an administrator opens `/admin/objects/{wiki-editors}/memberships`
+- **THEN** the Attributes section of `wiki-editors` is shown and no Memberships section is offered
 
 ### Requirement: Permission-driven actions
 The app SHALL offer an operation on an object only when the object's effective permissions, as the admin API
@@ -108,7 +112,8 @@ through the admin API. A change SHALL send only the fields that differ from the 
 optional value as `null`. After creating a user, the app SHALL request the set-password email when the
 administrator asked for it and the created user's permissions contain `credentials`, and SHALL say so when
 they do not. After creating an object, the app SHALL open it when its permissions contain `read`, and
-otherwise SHALL stay in the folder and say that the object was created but cannot be shown. Members SHALL be added with an optional expiry and note, renewed and removed; ACL entries SHALL
+otherwise SHALL stay in the folder and say that the object was created but cannot be shown. Members, which are users, SHALL be picked
+among users only and added with an optional expiry and note, renewed and removed; ACL entries SHALL
 be granted, recursively only on a folder, and revoked on the object they target; the permissions a chosen
 user holds on the object, with the entries granting them, SHALL be shown on request.
 
@@ -131,6 +136,10 @@ user holds on the object, with the entries granting them, SHALL be shown on requ
 #### Scenario: Inherited entry
 - **WHEN** the Access section of alice lists the entry of `admins` targeting the root folder
 - **THEN** the entry links to the root folder and offers no revocation on alice
+
+#### Scenario: Only users offered as members
+- **WHEN** an administrator holding `members` on `wiki-editors` adds a member and searches for `eng`
+- **THEN** the picker offers matching users and no group
 
 ### Requirement: Client editor
 The app SHALL edit every client setting the admin API exposes, keep the client id and confidentiality

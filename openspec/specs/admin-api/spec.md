@@ -143,7 +143,7 @@ the operation needs, SHALL be answered with 403. An object named in the request 
 that does not exist, that the caller cannot read, or on which the caller lacks the permission the
 operation needs, SHALL be answered with 403 in all three cases. Listings and search results SHALL contain
 only objects the caller can read, except the relations that `read` on an object shows (a group's members,
-a principal's direct and nested memberships, a client's principals) and the principals and targets
+a user's memberships, a client's principals) and the principals and targets
 of the ACL entries that `acl` on an object shows. Every object in a response SHALL carry the caller's
 effective permissions on it, which MAY be empty for an object the caller has just created.
 
@@ -247,19 +247,28 @@ object.
 - **THEN** the response is 409 and the folder remains
 
 ### Requirement: Memberships over the API
-`GET /api/groups/{id}/members` SHALL list the group's direct members with each membership's expiry and
-note. `POST /api/groups/{id}/members` SHALL add a member, or renew an existing membership, under the
-directory's rules, a cycle answered with 409; `DELETE /api/groups/{id}/members/{member}` SHALL remove one.
-`GET /api/principals/{id}/memberships` SHALL list the direct memberships of a user or group, with expiry
-and note, and every group it is in through nesting.
+`GET /api/groups/{id}/members` SHALL list the group's members with each membership's expiry and note.
+`POST /api/groups/{id}/members` SHALL add a user as a member, or renew its membership, under the directory's
+rules; a readable object that is not a user SHALL be refused with 422 naming `member_id`.
+`DELETE /api/groups/{id}/members/{member}` SHALL remove one. `GET /api/principals/{id}/memberships` SHALL
+list the memberships of a user, each naming the group, with expiry and note; for any other kind it SHALL
+answer 404.
 
-#### Scenario: Nested membership shown
-- **WHEN** `alice` is a member of `engineering-leads`, itself a member of `wiki-editors`, and alice's memberships are requested
-- **THEN** the direct list contains `engineering-leads` and the full list contains `engineering-leads` and `wiki-editors`
+#### Scenario: Memberships of a user
+- **WHEN** `alice` is a member of `eng-admins` until 2027-01-31 and of `oncall`, and alice's memberships are requested
+- **THEN** the response lists `eng-admins` with that expiry and `oncall` without one, and nothing else
 
-#### Scenario: Cycle
-- **WHEN** `engineering-leads` is a member of `wiki-editors` and `wiki-editors` is added to `engineering-leads`
-- **THEN** the response is 409 and nothing changes
+#### Scenario: Group as member refused
+- **WHEN** carol, holding `members` on `wiki-editors` and `read` on `eng-admins`, adds `eng-admins` to `wiki-editors`
+- **THEN** the response is 422 naming `member_id`, and nothing changes
+
+#### Scenario: Unreadable group as member
+- **WHEN** carol, holding `members` on `wiki-editors` but no `read` on `eng-admins`, adds `eng-admins` to `wiki-editors`
+- **THEN** the response is 403, as for an id that names nothing
+
+#### Scenario: Memberships of a group
+- **WHEN** an administrator holding `read` on `wiki-editors` requests `GET /api/principals/{wiki-editors}/memberships`
+- **THEN** the response is 404
 
 ### Requirement: ACLs over the API
 `GET /api/objects/{id}/acl` SHALL list the entries applying to the object, each naming its principal, its
