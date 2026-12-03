@@ -96,7 +96,7 @@ func TestMeMFA(t *testing.T) {
 			State string `json:"state"`
 		}](t, resp)
 		pk := opts.Options.PublicKey
-		if resp.StatusCode != 200 || pk.RP.ID != "www.idp.acmealias.org" || pk.Sel.ResidentKey != "required" || pk.Sel.UserVerification != "required" {
+		if resp.StatusCode != 200 || pk.RP.ID != "www.idp.acmealias.org" || pk.Sel.ResidentKey != "required" || pk.Sel.UserVerification != "preferred" {
 			t.Errorf("options: %d %+v", resp.StatusCode, opts)
 		}
 		resp = f.call(t, "POST", "/api/me/mfa/passkeys", bob, js, []byte(`{"name":"Key","state":"`+opts.State+`","credential":{"id":"x","type":"public-key"}}`))

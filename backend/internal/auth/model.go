@@ -27,7 +27,7 @@ type Session struct {
 	TokenHash  string    `gorm:"column:token_hash"`
 	UserID     uuid.UUID `gorm:"column:user_id"`
 	AuthTime   time.Time `gorm:"column:auth_time"`
-	AMR        string    `gorm:"column:amr"` // space-separated: "pwd", "pwd otp mfa", "pwd hwk mfa", "hwk mfa"
+	AMR        string    `gorm:"column:amr"` // space-separated: "pwd", "pwd otp mfa", "pwd hwk mfa", "hwk mfa", "hwk" (a passkey alone without user verification)
 	LastSeenAt time.Time `gorm:"column:last_seen_at"`
 	ExpiresAt  time.Time `gorm:"column:expires_at"`
 	IP         string    `gorm:"column:ip"`
@@ -132,6 +132,8 @@ var (
 	ErrTOTPExists = errors.New("an authenticator app is already set up")
 	// ErrPasskeyFailed is a passkey registration whose answer does not verify.
 	ErrPasskeyFailed = errors.New("the passkey could not be registered")
+	// ErrPasskeyOff is passwordless sign-in at a passkey level where no answer can reach it.
+	ErrPasskeyOff = errors.New("passkey sign-in is not offered")
 	// ErrTooManyPasskeys is a registration beyond MaxPasskeys.
 	ErrTooManyPasskeys = errors.New("too many passkeys")
 	// ErrNoSecondFactor is issuing recovery codes without a second factor.

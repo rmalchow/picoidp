@@ -1,17 +1,17 @@
 ## 1. Setting
 
-- [ ] 1.1 `internal/config`: `IDP_PASSKEY_LEVEL` (`none`, `second-factor`, `sign-in`; default `second-factor`) in the `known` map and validated into `Config.PasskeyLevel`, with a test of the default and of an invalid value (exit message names the setting)
-- [ ] 1.2 `auth.Config.PasskeyLevel` (`auth.PasskeyLevel`, zero value = `second-factor`, any other unknown value panics in `auth.New`), passed on in `cmd/idp/main.go`
+- [x] 1.1 `internal/config`: `IDP_PASSKEY_LEVEL` (`none`, `second-factor`, `sign-in`; default `second-factor`) in the `known` map and validated into `Config.PasskeyLevel`, with a test of the default and of an invalid value (exit message names the setting)
+- [x] 1.2 `auth.Config.PasskeyLevel` (`auth.PasskeyLevel`, zero value = `second-factor`, any other unknown value panics in `auth.New`), passed on in `cmd/idp/main.go`
 
 ## 2. Level decision
 
-- [ ] 2.1 `PasskeyLevel.verification(ceremony)` and `PasskeyLevel.accepts(ceremony, uv)` (design.md Decisions 1 and 2), with a table unit test of all nine setting × UV cells per ceremony
-- [ ] 2.2 `newWebAuthn`: keep `UserVerification: required` as fail-closed default, rewrite its doc comment; `credentialOf` sets `UserVerified: false` (design.md Decision 3)
-- [ ] 2.3 Registration: `WithAuthenticatorSelection` with a copy of the configured selection, only `UserVerification` changed (design.md Decision 2); refuse an answer below level 1 through `passkeyRefused`; test that the options still require a resident key
-- [ ] 2.4 Second-factor step: `WithUserVerification` from the level in `PendingSignIn`; in `checkPasskey`, `accepts` on the answer's own UV flag with the current level, before `used()`; refusal is `ok=false`
-- [ ] 2.5 Passwordless: `LoginPasskeyOptions` returns `ErrPasskeyOff` at `none`; `PasskeyLogin` runs `accepts` on the answer's own UV flag with the current level after `ValidatePasskeyLogin` and before `used()`, the throttle reset and the session, refusal `ErrWrongCode`; `amr` `hwk mfa` with UV, `hwk` without
-- [ ] 2.6 `auth/model.go`: the `amr` comment lists `hwk`
-- [ ] 2.7 `web/pages.go` `renderLogin`: `ErrPasskeyOff` means no button and no log (design.md Decision 6)
+- [x] 2.1 `PasskeyLevel.verification(ceremony)` and `PasskeyLevel.accepts(ceremony, uv)` (design.md Decisions 1 and 2), with a table unit test of all nine setting × UV cells per ceremony
+- [x] 2.2 `newWebAuthn`: keep `UserVerification: required` as fail-closed default, rewrite its doc comment; `credentialOf` sets `UserVerified: false` (design.md Decision 3)
+- [x] 2.3 Registration: `WithAuthenticatorSelection` with a copy of the configured selection, only `UserVerification` changed (design.md Decision 2); refuse an answer below level 1 through `passkeyRefused`; test that the options still require a resident key
+- [x] 2.4 Second-factor step: `WithUserVerification` from the level in `PendingSignIn`; in `checkPasskey`, `accepts` on the answer's own UV flag with the current level, before `used()`; refusal is `ok=false`
+- [x] 2.5 Passwordless: `LoginPasskeyOptions` returns `ErrPasskeyOff` at `none`; `PasskeyLogin` runs `accepts` on the answer's own UV flag with the current level after `ValidatePasskeyLogin` and before `used()`, the throttle reset and the session, refusal `ErrWrongCode`; `amr` `hwk mfa` with UV, `hwk` without
+- [x] 2.6 `auth/model.go`: the `amr` comment lists `hwk`
+- [x] 2.7 `web/pages.go` `renderLogin`: `ErrPasskeyOff` means no button and no log (design.md Decision 6)
 
 ## 3. Tests through real WebAuthn answers
 

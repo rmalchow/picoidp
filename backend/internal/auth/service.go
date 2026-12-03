@@ -36,6 +36,8 @@ type Config struct {
 	IdleTimeout time.Duration // IDP_SESSION_IDLE_TIMEOUT
 	MaxAge      time.Duration // IDP_SESSION_MAX_AGE
 	Keys        *kek.Keyring  // IDP_KEY_ENCRYPTION_KEY
+	// IDP_PASSKEY_LEVEL; "" is PasskeySecondFactor, any other unknown value panics in New.
+	PasskeyLevel PasskeyLevel
 }
 
 // Client is what a request tells about the browser.
@@ -61,6 +63,7 @@ type Service struct {
 	log      *slog.Logger
 	now      func() time.Time
 	wa       *webauthn.WebAuthn
+	level    PasskeyLevel
 
 	// SessionRotated, when set (by oidc.New), is called inside completeLogin's transaction when a
 	// browser signs in again as the same user: its previous session oldID is replaced by newID.
@@ -74,7 +77,11 @@ func New(gdb *gorm.DB, dir *directory.Service, hasher *Hasher, mailer Mailer, cf
 	if err != nil {
 		panic(fmt.Sprintf("webauthn for %s: %v", cfg.BaseURL, err)) // config validated the URL
 	}
-	s := &Service{db: gdb, dir: dir, hasher: hasher, throttle: NewThrottle(), mailer: mailer, cfg: cfg, log: log, now: time.Now, wa: wa}
+	if _, ok := cfg.PasskeyLevel.rank(); !ok {
+		panic(fmt.Sprintf("unknown passkey level %q", cfg.PasskeyLevel)) // config validated it
+	}
+	s := &Service{db: gdb, dir: dir, hasher: hasher, throttle: NewThrottle(), mailer: mailer, cfg: cfg, log: log, now: time.Now, wa: wa,
+		level: cfg.PasskeyLevel}
 	dir.EndSessions = func(tx *gorm.DB, userID uuid.UUID) error {
 		return tx.Where("user_id = ?", userID).Delete(&Session{}).Error
 	}

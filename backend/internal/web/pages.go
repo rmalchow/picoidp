@@ -35,12 +35,14 @@ func (h *handler) loginForm(w http.ResponseWriter, r *http.Request, st *state) {
 }
 
 // renderLogin renders the sign-in page with fresh passkey options: also after a failure, so that
-// the passkey button keeps working.
+// the passkey button keeps working. Where the passkey level offers no passkey sign-in, the page
+// has no button.
 func (h *handler) renderLogin(w http.ResponseWriter, r *http.Request, status int, v *view) {
-	if po, err := h.auth.LoginPasskeyOptions(); err != nil {
-		h.log.ErrorContext(r.Context(), "passkey options", "error", err)
-	} else {
+	switch po, err := h.auth.LoginPasskeyOptions(); {
+	case err == nil:
 		v.Passkey = &po
+	case !errors.Is(err, auth.ErrPasskeyOff): // ErrPasskeyOff: not offered at this level
+		h.log.ErrorContext(r.Context(), "passkey options", "error", err)
 	}
 	h.render(w, r, status, "login", v)
 }

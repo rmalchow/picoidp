@@ -41,6 +41,7 @@ type Config struct {
 	TrustedProxies         []netip.Prefix // IDP_TRUSTED_PROXIES
 	SMTP                   mail.Server    // IDP_SMTP_URL
 	MailFrom               *netmail.Address
+	PasskeyLevel           string // IDP_PASSKEY_LEVEL: "none", "second-factor" or "sign-in" (auth.PasskeyLevel)
 }
 
 // BaseHost is the host name of BaseURL without port, an IPv6 address in brackets: the
@@ -84,6 +85,7 @@ var known = map[string]string{
 	"IDP_TRUSTED_PROXIES":          "",
 	"IDP_SMTP_URL":                 "",
 	"IDP_MAIL_FROM":                "",
+	"IDP_PASSKEY_LEVEL":            "second-factor",
 }
 
 var levels = map[string]slog.Level{
@@ -266,6 +268,12 @@ func Load(environ []string) (*Config, []string, error) {
 		} else {
 			c.MailFrom = a
 		}
+	}
+
+	switch c.PasskeyLevel = get("IDP_PASSKEY_LEVEL"); c.PasskeyLevel {
+	case "none", "second-factor", "sign-in":
+	default:
+		bad("IDP_PASSKEY_LEVEL", "must be none, second-factor or sign-in (got %q)", c.PasskeyLevel)
 	}
 
 	if errs != nil {

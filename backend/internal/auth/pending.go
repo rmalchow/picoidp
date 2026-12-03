@@ -6,7 +6,6 @@ import (
 	"errors"
 	"time"
 
-	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/webauthn"
 	"github.com/google/uuid"
 
@@ -99,7 +98,8 @@ func (s *Service) PendingSignIn(ctx context.Context, token string) (Pending, err
 		return out, err
 	}
 	if len(w.creds) > 0 {
-		opts, data, err := s.wa.BeginLogin(w, webauthn.WithUserVerification(protocol.VerificationRequired))
+		v, _ := s.level.verification(ceremonySecondFactor) // always offered: an answer with UV reaches 1
+		opts, data, err := s.wa.BeginLogin(w, webauthn.WithUserVerification(v))
 		if err != nil {
 			return out, err
 		}

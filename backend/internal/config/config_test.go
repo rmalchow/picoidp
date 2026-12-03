@@ -35,7 +35,7 @@ func TestDefaults(t *testing.T) {
 	}
 	if c.SessionIdleTimeout != 8*time.Hour || c.SessionMaxAge != 168*time.Hour || c.TrustedProxies != nil ||
 		c.MailFrom.Address != "noreply@www.idp.acmealias.org" || len(c.PasswordPepper) != 32 || c.PasswordPepperPrevious != nil ||
-		len(c.KeyEncryptionKey) != 32 {
+		len(c.KeyEncryptionKey) != 32 || c.PasskeyLevel != "second-factor" {
 		t.Errorf("login defaults: %+v", c)
 	}
 	if !slices.Equal(unknown, []string{"IDP_LISTEN_ADRR"}) {
@@ -44,11 +44,12 @@ func TestDefaults(t *testing.T) {
 }
 
 func TestSettings(t *testing.T) {
-	c, _, err := Load(with("IDP_LISTEN_ADDR=127.0.0.1:9000", "IDP_LOG_FORMAT=text", "IDP_LOG_LEVEL=debug", "IDP_SHUTDOWN_GRACE=3s"))
+	c, _, err := Load(with("IDP_LISTEN_ADDR=127.0.0.1:9000", "IDP_LOG_FORMAT=text", "IDP_LOG_LEVEL=debug", "IDP_SHUTDOWN_GRACE=3s", "IDP_PASSKEY_LEVEL=sign-in"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.ListenAddr != "127.0.0.1:9000" || c.LogFormat != "text" || c.LogLevel != slog.LevelDebug || c.ShutdownGrace != 3*time.Second {
+	if c.ListenAddr != "127.0.0.1:9000" || c.LogFormat != "text" || c.LogLevel != slog.LevelDebug || c.ShutdownGrace != 3*time.Second ||
+		c.PasskeyLevel != "sign-in" {
 		t.Errorf("got %+v", c)
 	}
 }
@@ -97,6 +98,7 @@ func TestInvalid(t *testing.T) {
 		{"smtp plain text with credentials", with("IDP_SMTP_URL=smtp://idp:s3cret@mail.example.org:587?tls=none"), []string{"IDP_SMTP_URL:"}},
 		{"idle longer than max age", with("IDP_SESSION_IDLE_TIMEOUT=200h"), []string{"IDP_SESSION_IDLE_TIMEOUT:"}},
 		{"trusted proxies", with("IDP_TRUSTED_PROXIES=10.0.0.0/8,junk"), []string{"IDP_TRUSTED_PROXIES:"}},
+		{"passkey level", with("IDP_PASSKEY_LEVEL=pin"), []string{"IDP_PASSKEY_LEVEL: must be none, second-factor or sign-in"}},
 		{"negative grace", with("IDP_SHUTDOWN_GRACE=-1s"), []string{"IDP_SHUTDOWN_GRACE:"}},
 		{"several at once", []string{"IDP_LOG_FORMAT=yaml", "IDP_SHUTDOWN_GRACE=x"}, []string{"IDP_BASE_URL: required", "IDP_DATABASE_URL: required", "IDP_LOG_FORMAT:", "IDP_SHUTDOWN_GRACE:"}},
 	}
