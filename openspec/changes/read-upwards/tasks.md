@@ -36,8 +36,8 @@ Precondition: `flat-groups` is implemented and archived (its admin-ui "Directory
 
 ## 5. Verification
 
-- [ ] 5.1 `development/dev check` passes
-- [ ] 5.2 `development/dev test` passes on sqlite, postgres and mysql
-- [ ] 5.3 `development/dev ui-check` passes
-- [ ] 5.4 `npx openspec validate read-upwards --strict` passes
-- [ ] 5.5 Dev stack by hand as bob (`development/dev seed` if `admin-ux` has landed its seed, otherwise the grants of design Context by hand): the tree shows `/ › staff › engineering` and nothing else; `staff` opens with `read` and no actions; its listing shows `engineering` only; "Check a user" on `staff` for bob explains read from below
+- [x] 5.1 `development/dev check` passes
+- [x] 5.2 `development/dev test` passes on sqlite, postgres and mysql
+- [x] 5.3 `development/dev ui-check` passes
+- [x] 5.4 `npx openspec validate read-upwards --strict` passes
+- [x] 5.5 Dev stack by hand as bob (`development/dev seed` if `admin-ux` has landed its seed, otherwise the grants of design Context by hand): the tree shows `/ › staff › engineering` and nothing else; `staff` opens with `read` and no actions; its listing shows `engineering` only; "Check a user" on `staff` for bob explains read from below

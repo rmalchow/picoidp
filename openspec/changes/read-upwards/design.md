@@ -468,3 +468,27 @@ the tree from the root and unchanged roots. What it must take from here:
 None: no schema change. Deploying the new binary changes answers at once; rollback restores the old
 answers. Upgrade note: "Every user who can read an object can now also read the folders above it (not
 their other contents)."
+
+## Implementation notes
+
+- **Task 1.4, `Entries(staff)`.** Read as "does not contain dora's entry": the bootstrap entry of
+  `admins` (recursive `admin` on the root folder) applies to every object, `staff` included, so the
+  list is never empty. `EntriesFor(dora, staff)` is empty, as written.
+- **Store-test fixture names.** The test builds on the package's existing fixture, which already has a
+  group `sales` in `staff`; the sibling folder is therefore `staff/market` (user `mia`, group `mkt`),
+  dora sits in `apps`, and the recursive delegate is `carol` (recursive `write` on `staff/eng`). The
+  folder-principal/client-target entry is `read` on a client in `staff/eng/qa` granted to the root
+  folder; the consistency check runs before and after it.
+- **Handler tests** (`TestReadUpwardsAPI`) use carol as the delegate (recursive `write` on
+  `staff/eng`), alice (recursive `acl` on `staff/eng`) for the grant to `staff`, and erin (`write`
+  on a client in the root folder, nothing else) for admitting the root folder.
+- **`TreeStore`.** `top` is set by a public `start(roots)`, which an `effect` on the session's roots
+  calls; `nodes` (`[top]` or `[]`) is what `app.ts` and `picker.ts` render. The picker's own
+  expansion state starts as a copy of the main tree's, so the way down to the caller's roots is
+  open there too (before, the roots were the picker's top level).
+- **Hand check (5.5).** `admin-ux`'s seed has not landed; the dev stack's existing data was used:
+  bob, delegated through `eng-admins` (`write` + `credentials` recursively on `staff/engineering`).
+  As bob the tree shows `/ › staff › engineering` and nothing else, `staff` opens with Attributes
+  and Audit only (no Edit), its contents list `engineering` alone; as `e2e-admin`, "Check a user"
+  on `staff` for bob says "bob holds read" and "read — because bob holds access to objects inside
+  this folder".
