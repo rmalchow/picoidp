@@ -410,3 +410,30 @@ func TestClientCredentials(t *testing.T) {
 		}
 	})
 }
+
+// A session from a passkey alone without user verification (amr hwk) is level pwd: its tokens
+// say so, and a request demanding mfa sends it back to sign-in when the user has a second factor.
+func TestTouchOnlyPasskeySession(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := setup(t, gdb)
+		_, sess := f.login("")
+		if err := gdb.Model(&auth.Session{}).Where("id = ?", sess.ID).Update("amr", "hwk").Error; err != nil {
+			t.Fatal(err)
+		}
+		sess.AMR = "hwk"
+		id := uuid.Must(uuid.NewV7())
+		if err := gdb.Create(&auth.Passkey{ID: id, UserID: f.alice.ID, Name: "Key", CredentialID: id.String(), CredentialKey: id.String(),
+			PublicKey: []byte{1}, CreatedAt: time.Now().UTC()}).Error; err != nil {
+			t.Fatal(err)
+		}
+		tok := payload(t, f.tokens(f.wiki, sess, "openid").IDToken)
+		if amr, _ := tok["amr"].([]any); len(amr) != 1 || amr[0] != "hwk" || tok["acr"] != "pwd" {
+			t.Errorf("id token: amr %v acr %v", tok["amr"], tok["acr"])
+		}
+		res, err := f.s.Authorize(ctx, url.Values{"client_id": {"wiki"}, "redirect_uri": {callback}, "response_type": {"code"},
+			"scope": {"openid"}, "code_challenge": {s256(verifier)}, "code_challenge_method": {"S256"}, "acr_values": {"mfa"}}, sess)
+		if err != nil || res.Outcome != SignIn {
+			t.Errorf("acr_values=mfa: %+v %v", res, err)
+		}
+	})
+}

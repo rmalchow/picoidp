@@ -15,10 +15,10 @@
 
 ## 3. Tests through real WebAuthn answers
 
-- [ ] 3.1 Test-only software authenticator in `backend/internal/auth`, standard library only: P-256 key, `clientDataJSON`, authenticator data with RP ID hash, UP/UV/AT flags and counter, hand-encoded `none` attestation object and COSE key, assertion signature over `authData || SHA-256(clientDataJSON)` (design.md Decision 8)
-- [ ] 3.2 Every level × UV cell end to end through `FinishPasskeyRegistration`, `SecondFactor(MethodPasskey)` and `PasskeyLogin`, asserting acceptance or refusal and, for each session, its `amr`
-- [ ] 3.3 A challenge issued at a higher level and answered without UV after the level was lowered (`sign-in` → `second-factor` at `/login`, `second-factor` → `none` at `/login/mfa`) is refused, with the passkey's counter and last use unchanged and the throttle not reset
-- [ ] 3.4 Web tests at `none`: `/login` has no `action="/login/passkey"` and no `passkey.js` script tag and logs no error; `POST /login/passkey` answers exactly like a garbage credential (status and body)
+- [x] 3.1 Test-only software authenticator in `backend/internal/auth`, standard library only: P-256 key, `clientDataJSON`, authenticator data with RP ID hash, UP/UV/AT flags and counter, hand-encoded `none` attestation object and COSE key, assertion signature over `authData || SHA-256(clientDataJSON)` (design.md Decision 8)
+- [x] 3.2 Every level × UV cell end to end through `FinishPasskeyRegistration`, `SecondFactor(MethodPasskey)` and `PasskeyLogin`, asserting acceptance or refusal and, for each session, its `amr`
+- [x] 3.3 A challenge issued at a higher level and answered without UV after the level was lowered (`sign-in` → `second-factor` at `/login`, `second-factor` → `none` at `/login/mfa`) is refused, with the passkey's counter and last use unchanged and the throttle not reset
+- [x] 3.4 Web tests at `none`: `/login` has no `action="/login/passkey"` and no `passkey.js` script tag and logs no error; `POST /login/passkey` answers exactly like a garbage credential (status and body)
 
 ## 4. Profile app and docs
 
