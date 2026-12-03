@@ -1,14 +1,45 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { AdminApi, type DirObject, type Ref } from './admin-api';
 
-/** The directory tree: the caller's roots, loaded folder children and expanded folders (design Decision 5). */
+/**
+ * The directory tree (design Decision 5): it starts at the root folder (`top`), which every caller
+ * with roots can read because read extends upwards (read-upwards Decision 7), and opens on load
+ * along the path to each of the caller's roots. Also: loaded folder children and expanded folders.
+ */
 @Injectable({ providedIn: 'root' })
 export class TreeStore {
   private readonly api = inject(AdminApi);
   readonly roots = computed(() => this.api.session()?.roots ?? []);
+  /** The root folder; null without roots (nothing to administer). */
+  readonly top = signal<DirObject | null>(null);
+  /** The tree's top level: the root folder, or nothing. */
+  readonly nodes = computed(() => {
+    const t = this.top();
+    return t ? [t] : [];
+  });
   readonly children = signal<ReadonlyMap<string, DirObject[]>>(new Map());
   readonly expanded = signal<ReadonlySet<string>>(new Set());
   readonly selected = signal<string | null>(null);
+
+  constructor() {
+    effect(() => {
+      const roots = this.roots();
+      untracked(() => void this.start(roots).catch(() => undefined));
+    });
+  }
+
+  /** Sets the top from the first root's path (or the root itself when it is the root folder) and opens the way to each root. */
+  async start(roots: readonly DirObject[]): Promise<void> {
+    const first = roots[0];
+    if (!first) {
+      this.top.set(null);
+      return;
+    }
+    const id = first.path?.[0]?.id ?? first.id;
+    const have = this.top();
+    this.top.set(id === first.id ? first : have?.id === id ? have : await this.api.object(id));
+    for (const r of roots) for (const p of r.path ?? []) await this.expand(p.id);
+  }
 
   /** Loads a folder's children (once, until invalidated). */
   async load(id: string, force = false): Promise<DirObject[]> {
@@ -40,17 +71,13 @@ export class TreeStore {
     return this.expand(id);
   }
 
-  /** Selects obj and expands the tree along its path, from the first path entry that is a root. */
+  /** Selects obj and expands the tree along its path, from the root folder. */
   async reveal(obj: { id: string; path?: Ref[] }): Promise<void> {
     this.selected.set(obj.id);
-    const path = obj.path ?? [];
-    const roots = new Set(this.roots().map((r) => r.id));
-    const start = path.findIndex((p) => roots.has(p.id));
-    if (start < 0) return;
-    for (const p of path.slice(start)) await this.expand(p.id);
+    for (const p of obj.path ?? []) await this.expand(p.id);
   }
 
-  /** Reloads the given folders where loaded (a never-loaded folder costs nothing); a root's change reloads the session. */
+  /** Reloads the given folders where loaded (a never-loaded folder costs nothing). */
   async invalidate(...folderIds: (string | null | undefined)[]): Promise<void> {
     const loaded = this.children();
     await Promise.all(
@@ -58,12 +85,14 @@ export class TreeStore {
     );
   }
 
-  /** After obj itself changed (renamed, moved, deleted): its folder, and the roots when it is one. */
+  /** After obj itself changed (renamed, moved, deleted): its folder, the session when it is a root, the top when it is the root folder. */
   async changed(obj: { id: string; folder_id: string | null }, ...more: (string | null | undefined)[]): Promise<void> {
     const isRoot = this.roots().some((r) => r.id === obj.id);
+    const isTop = this.top()?.id === obj.id;
     await Promise.all([
       this.invalidate(obj.folder_id, ...more),
       isRoot ? this.api.loadSession().catch(() => undefined) : Promise.resolve(),
+      isTop ? this.api.object(obj.id).then((o) => this.top.set(o), () => undefined) : Promise.resolve(),
     ]);
   }
 }

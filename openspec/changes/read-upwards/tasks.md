@@ -22,11 +22,11 @@ Precondition: `flat-groups` is implemented and archived (its admin-ui "Directory
 
 ## 3. Admin app (Decision 7)
 
-- [ ] 3.1 `frontend/projects/admin/src/app/admin-api.ts`: `path?: Ref[]` on session roots, `read_from_below: boolean` on `Effective`
-- [ ] 3.2 `tree-store.ts`: `top` signal, the root folder as a `DirObject` (`roots[0].path[0]` or the root itself when it is the root folder; loaded with `GET /api/objects/{id}`), cleared without roots; on load expand along the path of each root; `reveal` from `path[0]`; `changed` reloads `top` when the root folder itself changed
-- [ ] 3.3 `app.ts` and `picker.ts`: render `[top]` instead of `roots()`; class comment of `TreeStore` updated; comments saying "the readable folders above" in `admin-api.ts`, `object-pane.ts` and `client-editor.ts` say "the folders above"
-- [ ] 3.4 `access.ts` "Check a user": after the entries, when `read_from_below`, "read — because <user> holds access to objects inside this folder"
-- [ ] 3.5 Vitest: `tree-store.spec.ts` (top from the first root's path, from a root that is the root folder, reveal from the root, reveal of the root folder itself: nothing expanded, the top selected); the "Check a user" wording
+- [x] 3.1 `frontend/projects/admin/src/app/admin-api.ts`: `path?: Ref[]` on session roots, `read_from_below: boolean` on `Effective`
+- [x] 3.2 `tree-store.ts`: `top` signal, the root folder as a `DirObject` (`roots[0].path[0]` or the root itself when it is the root folder; loaded with `GET /api/objects/{id}`), cleared without roots; on load expand along the path of each root; `reveal` from `path[0]`; `changed` reloads `top` when the root folder itself changed
+- [x] 3.3 `app.ts` and `picker.ts`: render `[top]` instead of `roots()`; class comment of `TreeStore` updated; comments saying "the readable folders above" in `admin-api.ts`, `object-pane.ts` and `client-editor.ts` say "the folders above"
+- [x] 3.4 `access.ts` "Check a user": after the entries, when `read_from_below`, "read — because <user> holds access to objects inside this folder"
+- [x] 3.5 Vitest: `tree-store.spec.ts` (top from the first root's path, from a root that is the root folder, reveal from the root, reveal of the root folder itself: nothing expanded, the top selected); the "Check a user" wording
 
 ## 4. Docs
 

@@ -86,6 +86,9 @@ import { KIND_ICON, PERMISSIONS, grantable, revocable } from './rules';
           @for (e of c.result.entries; track e.id) {
             <li>{{ e.permission }}{{ e.recursive ? ', recursive' : '' }}, on {{ e.target.name }}, granted to the {{ e.principal.kind ?? '' }} {{ e.principal.name }}</li>
           }
+          @if (c.result.read_from_below) {
+            <li>read — because {{ c.user.name }} holds access to objects inside this folder</li>
+          }
         </ul>
       }
     </section>

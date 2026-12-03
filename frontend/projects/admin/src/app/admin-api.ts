@@ -19,7 +19,7 @@ interface Common {
   permissions: Permission[];
   created_at: string;
   updated_at: string;
-  /** The readable folders above the object, root first; only on GET /api/objects/{id} and writes. */
+  /** The folders above the object, root first; on GET /api/objects/{id}, writes and session roots. */
   path?: Ref[];
 }
 
@@ -65,7 +65,7 @@ export interface ClientObj extends Common {
   principals: Principal[];
 }
 
-/** A client's principal; `path` (the readable folders above it) only when the caller can read it. */
+/** A client's principal; `path` (the folders above it) only when the caller can read it. */
 export type Principal = Ref & { kind: 'user' | 'group' | 'folder'; path?: { id: string; name: string }[] };
 
 /** An object of the directory as the admin API renders it, with the caller's permissions on it. */
@@ -74,6 +74,7 @@ export type DirObject = FolderObj | UserObj | GroupObj | ClientObj;
 /** GET /api/session. */
 export interface Session {
   user: { id: string; username: string; display_name: string; avatar_url: string | null };
+  /** Where the caller's delegation starts, each with `path`: the folders above it ([] for the root folder). */
   roots: DirObject[];
   profile_url: string;
 }
@@ -100,6 +101,8 @@ export interface AclEntry {
 export interface Effective {
   permissions: Permission[];
   entries: AclEntry[];
+  /** `read` held without an entry giving it: the user holds access to objects below (read extends upwards). */
+  read_from_below: boolean;
 }
 
 export interface AuditEvent {

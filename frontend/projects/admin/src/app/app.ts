@@ -28,7 +28,7 @@ import { TreeStore } from './tree-store';
         <idp-icon name="folder" /> Directory
       </button>
       <nav class="tree" aria-label="Directory">
-        <idp-tree class="top" [nodes]="store.roots()" />
+        <idp-tree class="top" [nodes]="store.nodes()" />
       </nav>
       <main>
         <router-outlet />

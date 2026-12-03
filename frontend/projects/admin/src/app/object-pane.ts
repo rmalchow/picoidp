@@ -21,7 +21,7 @@ const LABEL: Record<Tab, string> = {
   audit: 'Audit',
 };
 
-/** objects/:id/:tab: the object with its readable folders above it and its sections (design Decision 4). */
+/** objects/:id/:tab: the object with the folders above it and its sections (design Decision 4). */
 @Component({
   selector: 'idp-object-pane',
   imports: [Access, AuditList, ClientEditor, FolderAttrs, GroupAttrs, Icon, Members, MembershipsView, RouterLink, UserAttrs],

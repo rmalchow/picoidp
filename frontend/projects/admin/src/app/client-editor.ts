@@ -86,7 +86,7 @@ export class ClientEditor {
   /** The rotated secret: in this component's memory only, gone when the view is left. */
   protected readonly secret = signal<string | null>(null);
 
-  /** The readable folders above a principal, as `staff › engineering` (the root folder is `/`). */
+  /** The folders above a principal, as `/ › staff › engineering` (the root folder is `/`). */
   protected pathText(path: { name: string }[]): string {
     return path.map((f) => f.name).join(' › ');
   }

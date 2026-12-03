@@ -28,7 +28,7 @@ import { TreeStore } from './tree-store';
     }
     @if (kinds().includes('folder')) {
       <div class="tree">
-        <idp-tree class="top" [nodes]="store.roots()" [pick]="true" [expanded]="expanded" (picked)="picked.emit($event)" />
+        <idp-tree class="top" [nodes]="store.nodes()" [pick]="true" [expanded]="expanded" (picked)="picked.emit($event)" />
       </div>
     }
   `,
@@ -53,7 +53,8 @@ export class Picker {
   protected readonly results = computed(() => this.found().filter((o) => this.kinds().includes(o.kind)));
   protected readonly searching = signal(false);
   protected readonly error = signal<string | null>(null);
-  protected readonly expanded = signal<ReadonlySet<string>>(new Set());
+  /** Starts as the main tree is open, so the way down to the caller's roots is shown. */
+  protected readonly expanded = signal<ReadonlySet<string>>(new Set(this.store.expanded()));
   private timer: ReturnType<typeof setTimeout> | undefined;
 
   constructor() {
