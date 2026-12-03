@@ -50,6 +50,7 @@
 - [x] 7.2 `development/.env.example`: `DEV_ADMIN_UI_PORT=4410`; `development/dev status`: the admin line with the `ng serve` URL instead of "503 until admin-ui"
 - [x] 7.3 `docs/development.md`: the admin app, `admin-ui` service and routing, trying the one-host layout, `ui-check` building both apps; `deployment/README.md` if it still says the admin app is missing
 - [ ] 7.4 Start the new service (`development/dev up`) and check by hand: `https://admin.$BASE_DOMAIN/admin/` signs in through `www.` and shows the tree; the profile app shows "Administration" for `admin`
+  - 2026-12-03, without a browser or the admin password: `admin-ui` up and serving `https://admin.$BASE_DOMAIN/admin/` (title "Administration · PicoIDP", deep links fall back to the entry page); `/api/session` on `admin.` → 401; `www./admin/` → 308 to `admin.`; `admin./login` → `www./oauth2/authorize?client_id=idp-admin…` (PKCE S256, `redirect_uri` `admin./login/callback`) → `www./login` form. Still open for the owner: signing in, the tree, the "Administration" link.
 
 ## 8. Verification
 
