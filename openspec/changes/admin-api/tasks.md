@@ -39,8 +39,8 @@
 
 ## 6. Dev stack and docs
 
-- [ ] 6.1 `development/docker-compose.yml`: `IDP_BASE_URL`, `IDP_ADMIN_URL: https://admin.${BASE_DOMAIN}`, Traefik router `idp-admin` for `admin.${BASE_DOMAIN}` to the idp service, comments updated; `development/dev status` prints the admin URL
-- [ ] 6.2 `docs/development.md`: the two hosts and the admin sign-in; `deployment/README.md`: the rename, `IDP_ADMIN_URL` and both layouts (proxy routes both host names), the admin API in one paragraph, that the proxy must pass the original `Host` for both host names, delegation advice for `members`, `write` + `credentials`, `create` in a folder (folder principals) and non-recursive `create`, the SQL recovery when no administrator is left (design.md Risks), the second-factor and client notes no longer "until `admin-api`"; `deployment/docker-compose.example.yml`: `IDP_BASE_URL`, `IDP_ADMIN_URL` commented
+- [x] 6.1 `development/docker-compose.yml`: `IDP_BASE_URL`, `IDP_ADMIN_URL: https://admin.${BASE_DOMAIN}`, Traefik router `idp-admin` for `admin.${BASE_DOMAIN}` to the idp service, comments updated; `development/dev status` prints the admin URL
+- [x] 6.2 `docs/development.md`: the two hosts and the admin sign-in; `deployment/README.md`: the rename, `IDP_ADMIN_URL` and both layouts (proxy routes both host names), the admin API in one paragraph, that the proxy must pass the original `Host` for both host names, delegation advice for `members`, `write` + `credentials`, `create` in a folder (folder principals) and non-recursive `create`, the SQL recovery when no administrator is left (design.md Risks), the second-factor and client notes no longer "until `admin-api`"; `deployment/docker-compose.example.yml`: `IDP_BASE_URL`, `IDP_ADMIN_URL` commented
 
 ## 7. Verification
 

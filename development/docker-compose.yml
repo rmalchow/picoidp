@@ -60,7 +60,10 @@ services:
     command: air -c ../development/air/idp.toml
     environment:
       <<: *go-env
-      IDP_PUBLIC_URL: https://www.${BASE_DOMAIN:?set in development/.env}
+      IDP_BASE_URL: https://www.${BASE_DOMAIN:?set in development/.env}
+      # The separate admin host: the admin app and the admin API live only there, signed in
+      # through the idp's own code flow (built-in client idp-admin).
+      IDP_ADMIN_URL: https://admin.${BASE_DOMAIN}
       # Built by `dev` from DEV_DB and the credentials above (sqlite: a file under
       # development/data/sqlite/, created as the user).
       IDP_DATABASE_URL: ${DEV_DATABASE_URL:?run through development/dev}
@@ -81,15 +84,19 @@ services:
       IDP_TRUSTED_PROXIES: 172.16.0.0/12,192.168.0.0/16,10.0.0.0/8
     ports:
       - "127.0.0.1:${DEV_IDP_PORT:-8380}:8080"
-    # Everything on www except /profile (the profile-ui service; the admin-ui change later adds
-    # /admin). www.idp.localhost is
+    # Everything on www except /profile (the profile-ui service), and everything on admin (the
+    # admin-ui change later routes /admin there to its ng serve). www.idp.localhost is
     # for browser automation, which resolves *.localhost to 127.0.0.1 without DNS (Traefik's
-    # self-signed default certificate there). URLs idp emits keep IDP_PUBLIC_URL either way.
+    # self-signed default certificate there). URLs idp emits keep IDP_BASE_URL either way.
+    # Traefik passes the original Host, by which idp tells the admin host from the base host.
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.idp.rule=Host(`www.${BASE_DOMAIN}`) || Host(`www.idp.localhost`)"
       - "traefik.http.routers.idp.tls=true"
       - "traefik.http.routers.idp.service=idp"
+      - "traefik.http.routers.idp-admin.rule=Host(`admin.${BASE_DOMAIN}`)"
+      - "traefik.http.routers.idp-admin.tls=true"
+      - "traefik.http.routers.idp-admin.service=idp"
       - "traefik.http.services.idp.loadbalancer.server.port=8080"
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/readyz"]

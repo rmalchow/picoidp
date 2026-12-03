@@ -138,6 +138,7 @@ status)
 	domain=$(setting BASE_DOMAIN idp.acmealias.org)
 	echo "site      https://www.$domain   (also https://www.idp.localhost, self-signed)"
 	echo "profile   https://www.$domain/profile/   (ng serve: http://127.0.0.1:$(setting DEV_PROFILE_UI_PORT 4420)/profile/)"
+	echo "admin     https://admin.$domain/admin/   (signs in through www; 503 until admin-ui builds the app)"
 	echo "idp       http://127.0.0.1:$(setting DEV_IDP_PORT 8380)   (/livez, /readyz)"
 	case "$DEV_DB" in
 	sqlite) echo "database  sqlite: development/data/sqlite/idp.db" ;;

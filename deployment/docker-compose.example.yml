@@ -1,5 +1,5 @@
 # The smallest real deployment: the image on SQLite, its database in a named volume, behind
-# whatever reverse proxy terminates TLS for IDP_PUBLIC_URL. Copy, adjust the URLs, put the pepper
+# whatever reverse proxy terminates TLS for IDP_BASE_URL. Copy, adjust the URLs, put the pepper
 # and the SMTP password in a .env next to this file (never commit it), run
 #
 #   docker compose -f docker-compose.example.yml up -d
@@ -18,7 +18,10 @@ services:
     image: harbor.rand0m.me/public/idp:${TAG:-latest}
     restart: unless-stopped
     environment:
-      IDP_PUBLIC_URL: https://idp.example.com
+      IDP_BASE_URL: https://idp.example.com
+      # Optional: the admin app and the admin API on their own host (route it to this container
+      # too, keeping the Host header); unset, they live at https://idp.example.com/admin/.
+      # IDP_ADMIN_URL: https://admin.idp.example.com
       IDP_DATABASE_URL: sqlite:/var/lib/idp/idp.db
       IDP_LOG_LEVEL: info
       # openssl rand -base64 32; back it up together with the database.

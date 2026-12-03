@@ -32,7 +32,8 @@ Configuration is environment variables only:
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `IDP_PUBLIC_URL` | required | The issuer, e.g. `https://idp.example.com`: scheme and host only, no path or trailing slash; `https` unless the host is `localhost`/loopback. Every absolute URL idp emits is built from it. |
+| `IDP_BASE_URL` | required | The issuer, e.g. `https://idp.example.com`: scheme and host only, no path or trailing slash; `https` unless the host is `localhost`/loopback. Every absolute URL idp emits is built from it. Called `IDP_PUBLIC_URL` before the `admin-api` change: idp refuses to start with only the old name and says so. |
+| `IDP_ADMIN_URL` | none | A separate host for the admin app and the admin API, e.g. `https://admin.idp.example.com`; same rules as `IDP_BASE_URL`, and its host name must differ from the base URL's (another port is not enough: cookies are not isolated by port). Unset, both live on the base host. |
 | `IDP_DATABASE_URL` | required | `sqlite:/var/lib/idp/idp.db`, `postgres://user:password@host:5432/idp?sslmode=require`, or `mysql://user:password@host:3306/idp` (MariaDB 10.11+; create the database with `CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin`). `sqlite:` URLs take no query parameters: idp sets the SQLite options itself. |
 | `IDP_LISTEN_ADDR` | `:8080` (set in the image) | The one HTTP listener. The image's `HEALTHCHECK` probes `127.0.0.1:8080`; changing the address means overriding the healthcheck too. |
 | `IDP_LOG_FORMAT` | `json` | `json` or `text`. |
@@ -45,7 +46,7 @@ Configuration is environment variables only:
 | `IDP_SESSION_MAX_AGE` | `168h` | A session ends this long after sign-in, used or not. |
 | `IDP_TRUSTED_PROXIES` | empty | Comma-separated addresses or CIDR prefixes of the reverse proxies whose `X-Forwarded-For` is believed. **Required behind a proxy**: left empty, every client looks like the proxy, and the sign-in throttle makes everyone wait for one guesser. idp warns once when it sees the header with this empty. |
 | `IDP_SMTP_URL` | required | Mail server for password-reset emails: `smtps://user:password@mail.example.org` (implicit TLS, port 465), `smtp://user:password@mail.example.org:587` (STARTTLS, required), or `smtp://relay:25?tls=none` (plain text, no credentials allowed). |
-| `IDP_MAIL_FROM` | `noreply@<host of IDP_PUBLIC_URL>` | Sender address, e.g. `idp <noreply@example.org>`. |
+| `IDP_MAIL_FROM` | `noreply@<host of IDP_BASE_URL>` | Sender address, e.g. `idp <noreply@example.org>`. |
 
 An invalid configuration stops the start with one message naming every offending variable. An unknown
 `IDP_*` variable is logged as a warning (by name), which catches typos.
@@ -58,22 +59,55 @@ An invalid configuration stops the start with one message naming every offending
 - **SQLite** serialises writers: fine for one instance and a few thousand users. Run more than one
   replica only on PostgreSQL or MariaDB.
 - **Reverse proxy:** idp speaks plain HTTP; terminate TLS in front of it, and list the proxy in
-  `IDP_TRUSTED_PROXIES`.
+  `IDP_TRUSTED_PROXIES`. With `IDP_ADMIN_URL`, route both host names to idp **with the original
+  `Host` header** (Traefik does; nginx needs `proxy_set_header Host $host`): idp picks the admin
+  host's routes by `Host`, and a rewritten one sends admin traffic to the base host's routes, where
+  the admin API is 404 and `/admin` redirects to itself.
 - **First administrator:** on the first start against an empty database, `IDP_BOOTSTRAP_ADMIN_USERNAME`
   and `IDP_BOOTSTRAP_ADMIN_EMAIL` create the administrator, who receives an email with a link to set
   a password (valid 30 minutes; afterwards use `/password/forgot`). The link is never logged.
-- **Passkeys** are bound to the host name of `IDP_PUBLIC_URL` (the WebAuthn relying-party id).
+- **Passkeys** are bound to the host name of `IDP_BASE_URL` (the WebAuthn relying-party id).
   Changing that host makes every registered passkey unusable: users sign in with password and their
   other second factor or a recovery code, remove the dead passkeys and add new ones.
-- **OpenID Connect.** The issuer is `IDP_PUBLIC_URL`; clients configure themselves from
+- **OpenID Connect.** The issuer is `IDP_BASE_URL`; clients configure themselves from
   `<issuer>/.well-known/openid-configuration`. Endpoints: `/oauth2/authorize`, `/oauth2/token`,
   `/oauth2/jwks`, `/oauth2/userinfo`, `/oauth2/revoke`, `/oauth2/introspect`, `/oauth2/logout`
   (RP-initiated logout). Authorization code with PKCE (S256) only, **for confidential clients too**:
   turn it on where an app needs telling, e.g. Grafana `use_pkce = true` in `[auth.generic_oauth]`,
   oauth2-proxy `--code-challenge-method=S256`, Spring Security a `withPkce()` request customizer.
   Redirect URIs are matched exactly.
-- **Clients** are created only through code until the `admin-api` change adds the admin endpoints
-  (the development relying party, `development/dev rp`, registers itself that way).
+- **Layouts.** With `IDP_BASE_URL` alone, the admin app is `<base>/admin/` and the admin API
+  `<base>/api/…`, beside the sign-in pages, the profile app and `/api/me/…`. With `IDP_ADMIN_URL`
+  too, the admin app and the admin API are served only on the admin host; the base host answers 404
+  for the admin API and redirects `/admin…` to the admin host. The profile app and `/api/me/…`
+  always stay on the base host. Cookies are host-only in both layouts; the admin host signs in
+  through idp's own authorization-code flow with PKCE, using the built-in client `idp-admin`
+  (not a directory object; the client id is reserved). Signing out on either host ends both.
+- **The admin API** is JSON under `/api/` (except `/api/me/…`), authenticated by the browser's
+  session cookie (no tokens): browse and edit folders, users, groups and clients, memberships, ACL
+  entries, password resets, second factors, client secrets and admitted groups, search and the audit
+  trail. Every request is checked against the caller's ACL entries; an object the caller cannot
+  read is answered 404, like one that does not exist; every write is audited with the caller as
+  actor. Clients are created there (the development relying party, `development/dev rp`, registers
+  itself through code).
+- **Delegation advice.** The meanings of the permissions make some grants stronger than they look:
+  - `members` on a group is as strong as the group: the holder can add themselves. Delegate it only
+    on groups whose rights the delegate may have.
+  - `write` + `credentials` on a user is acting as that user (change the email, send the reset).
+  - `create` in a folder (or `admin` on a user plus `create` on a destination) hands out whatever
+    that folder and its ancestors hold as principals: a new user created there counts as a member
+    of them. Grant folders as principals only rights that everyone who may create in them may have.
+  - A non-recursive `create` lets one create objects in the folder but not read or manage them
+    afterwards (a drop box); grant `create` recursively, or with other recursive rights, to whoever
+    should also manage what they create.
+- **No administrator left** (the root `admin` entry revoked, `admins` emptied or deleted, the last
+  administrator disabled): nothing in idp prevents it, and the bootstrap runs only on an empty
+  directory. Recover in SQL by granting a known, enabled user `admin` on the root, recursively
+  (`TRUE` instead of `1` on PostgreSQL):
+  `INSERT INTO acl_entries (id, target_id, target_path, inherit, principal_id, principal_kind,
+  permission, created_at, updated_at) VALUES ('<new uuid>', '00000000-0000-0000-0000-000000000001',
+  '/00000000-0000-0000-0000-000000000001/', 1, '<user id>', 'user', 'admin', CURRENT_TIMESTAMP,
+  CURRENT_TIMESTAMP);`
 - **Signing keys** (RSA-2048, rotated every 30 days on a schedule every replica computes from the
   clock) are stored encrypted under `IDP_KEY_ENCRYPTION_KEY`, which therefore protects them as well:
   back it up. idp refuses to start when the current key does not decrypt (the message names the key
@@ -84,8 +118,6 @@ An invalid configuration stops the start with one message naming every offending
 - **`email_verified` is always `true`.** idp sends no verification email; addresses are set by
   administrators, or by users who hold `write` on themselves. Granting that self-`write` lets a user
   claim any address towards apps that link accounts by email.
-- **A user locked out of their second factor** (lost device and recovery codes) cannot be helped
-  through the admin app until the `admin-api` change lands. Until then remove their factors in the
-  database, after verifying who they are; they then sign in with their password alone:
-  `DELETE FROM totp_secrets WHERE user_id = '<id>'; DELETE FROM passkeys WHERE user_id = '<id>';
-  DELETE FROM recovery_codes WHERE user_id = '<id>';`
+- **A user locked out of their second factor** (lost device and recovery codes): after verifying who
+  they are, an administrator holding `credentials` on them removes their second factors
+  (`DELETE /api/users/{id}/mfa`, audited); they then sign in with their password alone.

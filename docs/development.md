@@ -78,12 +78,27 @@ and sign in at https://www.$BASE_DOMAIN/login. On an existing database, or after
 
 `dev up` likewise generates `IDP_KEY_ENCRYPTION_KEY` once (it encrypts TOTP secrets and keys the
 recovery codes; changing it makes both stop working). Second factors are set up in the profile app under
-Security. Passkeys work only on `https://www.$BASE_DOMAIN`, the host of `IDP_PUBLIC_URL`: WebAuthn binds
+Security. Passkeys work only on `https://www.$BASE_DOMAIN`, the host of `IDP_BASE_URL`: WebAuthn binds
 them to that host name, so the `www.idp.localhost` alias cannot create or use them.
 
 The idp trusts `X-Forwarded-For` from the private ranges (`IDP_TRUSTED_PROXIES`), so the sign-in
 throttle and the session list in the profile app see the browser's address behind Traefik. Once signed
 in, `/` takes you to the profile app at https://www.$BASE_DOMAIN/profile/.
+
+## The admin host
+
+The dev stack runs the separate-host layout: `IDP_ADMIN_URL` is `https://admin.$BASE_DOMAIN`, where the
+admin app (`/admin/`) and the admin API (`/api/…` except `/api/me/…`) live; the base host
+(`www.`) answers 404 for the admin API and redirects `/admin…` there. Cookies are host-only, so
+`admin.` signs in like any application: opening https://admin.$BASE_DOMAIN/admin/ goes through
+`/login` on `admin.`, the authorization endpoint on `www.` (with the built-in client `idp-admin`,
+which is not a directory object) and back to `/login/callback`, which sets `__Host-idp_admin`.
+Signed in on `www.` already, this is a few redirects without a form. "Sign out" on `admin.`
+(`/logout`, confirmed) ends the `www.` session too; signing out on `www.` ends the admin session.
+
+Until the `admin-ui` change builds the admin app into the binary, `/admin/` answers 503; the admin
+API is usable with curl and the `__Host-idp_admin` cookie from the browser (`GET /api/session`
+names the caller and their roots).
 
 ## Trying OIDC: `dev rp`
 
@@ -107,12 +122,13 @@ Signing keys are created at the idp's start (encrypted under `IDP_KEY_ENCRYPTION
 ## Traefik and the certificate
 
 `BASE_DOMAIN` in `development/.env` (default `idp.acmealias.org`) is the only place the domain is
-written down; `IDP_PUBLIC_URL` is `https://www.$BASE_DOMAIN`. Its wildcard resolves to 127.0.0.1, so
+written down; `IDP_BASE_URL` is `https://www.$BASE_DOMAIN` and `IDP_ADMIN_URL` `https://admin.$BASE_DOMAIN`. Its wildcard resolves to 127.0.0.1, so
 no `/etc/hosts` entries are needed. The apex has no DNS record, so there is no apex redirect.
 
 | Host | Service |
 |---|---|
 | `www.$BASE_DOMAIN` | idp (everything), except `/profile…`: profile-ui (`ng serve`) |
+| `admin.$BASE_DOMAIN` | idp: the admin app, the admin API and the admin sign-in |
 | `mail.$BASE_DOMAIN` | mailpit's inbox |
 | `www.idp.localhost` | the same as www, for browser automation (Chromium resolves `*.localhost` without DNS; Traefik's self-signed default certificate, so ignore certificate errors) |
 
