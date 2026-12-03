@@ -77,25 +77,25 @@ None.
 
 - `access-control`: Permission check (upward read), Effective permissions (scenario), Applicable entries
   (upward read comes from no entry), Granting (scenario: a folder above as principal).
-- `admin-api`: Caller identity (roots carry their path), Browsing (complete paths), ACLs over the API
-  (`read_from_below`).
+- `admin-api`: Caller identity (roots carry their path), Operation permissions (scenario: a `write`-only
+  client owner admits the root folder), Browsing (complete paths), ACLs over the API (`read_from_below`).
 - `admin-ui`: Directory browser (tree from the root folder), Object editing ("Check a user" explains
-  read from below).
+  read from below), Client editor (scenario wording: the folders above a principal are complete).
 
 ## Impact
 
 - **Backend**: `backend/internal/access/check.go` (`holds` for `read`, `Effective`), one new unexported
-  helper; `backend/internal/web/admin_objects.go` (`adminSession` adds `path`), `admin_acl.go`
+  helper (`prefixes` already exists; the `up` set is built inline); `backend/internal/web/admin_objects.go` (`adminSession` adds `path`), `admin_acl.go`
   (`read_from_below`). No migration, no new table, setting or endpoint; one query more per `Effective`
   call, only when a requested object is still unreadable after the existing query (Design Decision 3).
 - **Frontend**: `frontend/projects/admin/src/app/tree-store.ts` (top node: the root folder; `reveal`
-  from the root), `tree.ts`/`picker.ts` (same top), `access.ts` ("Check a user"), `admin-api.ts`
+  from the root), `app.ts`/`picker.ts` (same top), `access.ts` ("Check a user"), `admin-api.ts`
   (types).
 - **Tests**: existing handler tests that expect a folder above a delegation to answer 404 or a short
   `path` change (`backend/internal/web/admin_test.go`: "root for carol", alice's and `eng`'s path).
 - **Docs**: `deployment/README.md` admin API paragraph and delegation advice.
 - **Order**: after `flat-groups` (its access-control, admin-api and admin-ui deltas are the base where
   both touch a requirement: admin-ui "Directory browser" and "Object editing"), before `admin-ux`, which
-  takes this change's text as base for admin-api "Browsing" and "ACLs over the API" and admin-ui
-  "Directory browser" and "Object editing", and must include upward folders in its SQL read scope
+  takes this change's text as base for admin-api "Operation permissions", "Browsing" and "ACLs over
+  the API" and admin-ui "Directory browser", "Object editing" and "Client editor", and must include upward folders in its SQL read scope
   (Design, Dependents).

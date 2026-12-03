@@ -4,8 +4,8 @@
 A user SHALL hold a permission on an object exactly when an entry for one of the user's principals grants
 that permission or one implying it, and the entry targets the object itself, or is recursive and targets
 a folder above the object. A user SHALL also hold `read` on every folder above an object the user holds
-`read` on; no other permission SHALL extend to the folders above, and `read` so held SHALL extend to no
-other object in those folders. Apart from that, no object, the user itself included, SHALL grant any
+`read` on; no other permission SHALL extend to the folders above, and `read` so held SHALL by itself give no
+permission on any other object. Apart from that, no object, the user itself included, SHALL grant any
 permission implicitly. A user that does not exist SHALL hold no permission. Self-service profile changes
 SHALL NOT count as holding a permission.
 

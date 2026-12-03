@@ -91,7 +91,11 @@ scope later (see Dependents).
 - Explain upward read where the admin app explains permissions ("Check a user"), without inventing an
   entry that does not exist.
 - One rule, implemented twice (per-object and batched) with a test that they agree, at a cost of at most
-  one indexed query more per request.
+  one indexed query more per `Effective` call, and only when a requested object is still unreadable after
+  the existing query. A request may call `Effective` more than once: `GET /api/objects/<staff>` runs
+  `target()` (is `staff` readable at all?) and then `objectAnswer()` (permissions on `staff` and on the
+  folders above it), so for bob it pays the extra query twice; an audit request runs `Can` and then a
+  per-event `Effective`. That is accepted (see Decision 3, *Rejected: a request-scoped memo*).
 
 **Non-Goals**
 
@@ -255,6 +259,10 @@ requested object is not readable otherwise. Acceptable at this idp's size; recor
 delete. A new table and four maintenance paths for a query that costs one index lookup.
 *Rejected:* **caching the `up` set** with the principal set (5 s). ACL changes take effect at once
 (access-control "Principals"), and a revoked entry would keep its upward read for up to 5 seconds.
+*Rejected:* **a request-scoped memo of `up`** (computed once per HTTP request and handed to every
+`Effective` call of that request). It would save the second extra query on `GET /api/objects/<staff>`
+for bob, but needs a value threaded through `context.Context` or every handler, for a query that reads a
+handful of rows through an index. Revisit if a profile ever shows it.
 
 **Consistency.** `holds` and `Effective` encode the same rule in two forms (SQL `LIKE` and Go prefix
 set). A store test on all three dialects compares them: for each of several users (an administrator, a
@@ -284,8 +292,10 @@ GET /api/objects/<staff>/effective?user=<bob>
 ```
 
 `read_from_below` is true exactly when `read` is among the permissions and none of the listed entries
-gives it (the union of their permissions' closures lacks `read`). Computed in the handler from what it
-already has; no query. When an applying entry gives `read` as well (walter, `read` on the root, asking
+gives it. Since every permission's closure contains `read` ("Implied permissions" above), *any* listed
+entry gives `read`, so the condition is simply "`read` held and no entry listed": `perms.Has(Read) &&
+len(entries) == 0`. Computed in the handler from what it already has; no query, and no closure helper
+exported from `access`. When an applying entry gives `read` as well (walter, `read` on the root, asking
 about `staff`), it is false: the entries explain everything. The app words it as "read — because
 `<user>` holds access to objects inside this folder".
 
@@ -313,11 +323,13 @@ folder above the caller's objects. Going through admin-api "Operation permission
 
 The last two are real widenings:
 
-- **erin** holds `acl` and `admin` recursively on `staff/engineering`. Before, she could grant rights on
-  `engineering` only to principals she could read — those in `engineering`. Now she can also grant them
-  to the folder `staff` (every user in or below `staff`) or to the root folder (everybody). She hands out
-  rights only on what she already administers (the grant rule's `acl` + permission on the target is
-  unchanged), but to a wider audience.
+- Suppose the group `eng-admins` held `acl` and `admin` recursively on `staff/engineering` (in the seed
+  it holds `write` and `credentials`). Before, bob could grant rights on `engineering` only to principals
+  he could read — those in `engineering`. Now he can also grant them to the folder `staff` (every user in
+  or below `staff`) or to the root folder (everybody). He hands out rights only on what he already
+  administers (the grant rule's `acl` + permission on the target is unchanged), but to a wider audience.
+  (The access-control Granting scenario says the same with `erin`, a name the spec uses for a delegate
+  holding `acl`; it is not the seeded `erin` in `sales`.)
 - **A client owner** holding only `write` on the client `wiki` (in the root folder) could admit nobody
   before (he could read no principal: `wiki` itself is a client and refused). Now he reads the root
   folder and can admit it: everybody may sign in to `wiki`. Admission controls who may *use* his
@@ -325,7 +337,9 @@ The last two are real widenings:
 
 Both are accepted as consequences of the owner's "read is read": `read` on a principal was required so
 that nobody names an object they cannot see (an existence oracle) — and the folders above are now
-visible. The delta adds a Granting scenario that pins the first, so that nobody "fixes" it by accident;
+visible. The deltas pin both, so that nobody "fixes" them by accident: an access-control Granting scenario
+(a folder above as principal) and an admin-api "Operation permissions" scenario (a `write`-only owner of
+`wiki` admits the root folder);
 `deployment/README.md`'s delegation advice gains one line on it.
 
 *Rejected:* **two strengths of `read`** ("read held through an entry" for principals, "read including
@@ -354,7 +368,8 @@ GET /api/session  (bob)
 ```
 
 The app's top node is `roots[0].path[0]`, or `roots[0]` itself when it is the root folder (its `path` is
-empty and its `folder_id` null). `admin-ux`'s Overview chips need the same `path` for their location
+the empty array `[]` — never `null` or absent, since the app reads `path[0]` — and its `folder_id`
+null). `admin-ux`'s Overview chips need the same `path` for their location
 line.
 
 *Rejected:* **roots := `[root folder]`** for everyone with an entry (loses the delegation's starting
@@ -373,12 +388,13 @@ roots says the same and is the shape objects already have.
   from its first element (the root folder) instead of from the first element that is a root. On load, the
   tree expands along the path to each root: bob sees `/ › staff › engineering` open, and nothing else under
   `/` or `staff`, because the listings show only what he can read.
-- `tree.ts`, `picker.ts`: render `[top]` instead of `roots()`. A folder only readable from below may be
+- `app.ts` (the shell's tree, `<idp-tree [nodes]>`), `picker.ts`: render `[top]` instead of `roots()`. A folder only readable from below may be
   picked; an operation it cannot serve (move into it without `create`) is refused by the API, as today.
 - `access.ts` "Check a user": when `read_from_below`, the line "read — because `<user>` holds access to
   objects inside this folder" follows the entries.
 - `admin-api.ts`: `Session.roots` items gain `path?: Ref[]`; `Effective` gains `read_from_below:
-  boolean`.
+  boolean`. Comments that say "the readable folders above" (`admin-api.ts`, `object-pane.ts`,
+  `client-editor.ts`) say "the folders above": the list is now always complete.
 - `start.ts` (cards per root; a single root opened directly): unchanged.
 
 ### 8. Tests
@@ -390,7 +406,10 @@ roots says the same and is the shape objects already have.
     `staff/engineering/qa`, alice, the group `engineering` next to `eng-admins`;
   - `Can(write | members | …)` on `staff`: false (only `read` extends);
   - `Effective` over every object equals `Can(read)` per object, for dora, a recursive delegate, an
-    administrator and a user without entries (the consistency test of Decision 3);
+    administrator and a user without entries (the consistency test of Decision 3); the fixture also has
+    an entry whose principal is a **folder** (the root folder: everybody) and one whose target is a
+    **client**, so both encodings run through the folder part of the principal set and through a leaf
+    path;
   - **folder contents stay filtered**: `Effective` over the children of `staff/engineering` gives `read`
     on `eng-admins` only; over the children of `staff`, on `engineering` only;
   - revoking dora's entry removes `read` on `staff` at once (no cache);
@@ -404,15 +423,16 @@ roots says the same and is the shape objects already have.
   `read_from_below` true for the folder above and false where an entry gives `read`; granting on the
   delegated folder to the folder above as principal succeeds; admitting the root folder to a client with
   `write` only succeeds.
-- `tree-store.spec.ts`: top node from the session's first root path; `reveal` from the root.
+- `tree-store.spec.ts`: top node from the session's first root path; `reveal` from the root; `reveal`
+  of the root folder itself (empty path: nothing to expand, the top stays selected).
 
 ## Dependents
 
 `admin-ux` (`openspec/changes/admin-ux/`, archived after this change) already assumes complete paths,
 the tree from the root and unchanged roots. What it must take from here:
 
-- **Base text**: its deltas of admin-api "Browsing" and "ACLs over the API" and admin-ui "Directory
-  browser" and "Object editing" must start from this change's text (`read_from_below` in the effective
+- **Base text**: its deltas of admin-api "Operation permissions", "Browsing" and "ACLs over the API" and
+  admin-ui "Directory browser", "Object editing" and "Client editor" must start from this change's text (`read_from_below` in the effective
   answer; the tree from the root; "the folders above it"). Its Access section's "permissions a chosen
   user holds … with the entries granting them" should say when `read` comes from below.
 - **SQL read scope**: its `access.Scope(read)` / `directory.Find` (design Decision 5 there) lists
@@ -429,7 +449,9 @@ the tree from the root and unchanged roots. What it must take from here:
 
 - [Upward read discloses structure] → the names, timestamps and own audit events of every folder above
   anything a user can read, and — through `read` on a folder in `/effective` answers — that a user holds
-  something below it. That is the owner's decision; siblings and contents stay hidden.
+  something below it. A folder's own audit events include its `folder.move` events, whose `from` names the
+  old parent, which the reader may not be able to read; that is the same class of disclosure as today's
+  audit of any readable object that was moved. That is the owner's decision; siblings and contents stay hidden.
 - [Wider principals for grants and client admission] (Decision 5) → accepted; documented in the
   delegation advice and pinned by a scenario.
 - [Two encodings of one rule] → the consistency store test on all three dialects.

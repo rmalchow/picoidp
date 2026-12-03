@@ -7,7 +7,7 @@ principals that does not lie below the target of such an entry that is recursive
 above it, from the root down.
 
 #### Scenario: Delegated administrator
-- **WHEN** carol holds a recursive `credentials` on `staff/engineering`, a recursive `read` on `staff`, and a non-recursive `members` on the group `wiki-editors`
+- **WHEN** carol holds a recursive `credentials` on `staff/engineering`, a recursive `read` on `staff`, and a non-recursive `members` on the group `wiki-editors` in the root folder
 - **THEN** her roots are `staff` and `wiki-editors`
 
 #### Scenario: Nothing granted
@@ -17,6 +17,48 @@ above it, from the root down.
 #### Scenario: Roots located
 - **WHEN** bob, whose principals hold entries only on `staff/engineering`, requests `GET /api/session`
 - **THEN** his one root is `engineering`, with the root folder and `staff` above it
+
+### Requirement: Operation permissions
+Each admin operation SHALL require the following, decided on the caller's principals at the time of the
+request:
+
+| Operation | Required |
+|---|---|
+| Read an object, list a folder's children, a group's members, a principal's memberships, an object's audit events | `read` on the object |
+| Change an object's attributes | `write` on it; for a user, the self-service rule of access-control |
+| Add a principal to a client | `write` on the client and `read` on the principal |
+| Remove a principal from a client | `write` on the client |
+| Create an object | `create` on the folder |
+| Delete an object | `delete` on it |
+| Move an object | `admin` on it, held recursively when it is a folder, and `create` on the destination folder |
+| Add a member | `members` on the group and `read` on the member |
+| Remove a member | `members` on the group |
+| List an object's ACL entries, or a user's permissions on it with the entries granting them | `acl` on the object, and `read` on that user unless it is the caller |
+| Grant or revoke an ACL entry | the granting rule of access-control |
+| Send a password reset, remove a user's second factors | `credentials` on the user |
+| Remove a user's avatar | `write` on the user, or being that user |
+| Rotate a client's secret | `credentials` on the client |
+| List the audit trail of the whole directory | `admin` held recursively on the root folder |
+
+#### Scenario: Move without recursive admin
+- **WHEN** frank holds a non-recursive `admin` on the folder `tools` in the root folder and a recursive `admin` on `apps`, and moves `tools` into `apps`
+- **THEN** the move is refused with 403 and `tools` stays where it was
+
+#### Scenario: Move with both
+- **WHEN** frank holds a recursive `admin` on `staff/engineering` and `create` on `apps`, and moves the user `alice` from `staff/engineering` to `apps`
+- **THEN** `alice` is in `apps`
+
+#### Scenario: Member not readable
+- **WHEN** bob holds `members` on `wiki-editors` but not `read` on `alice`, and adds `alice` to it
+- **THEN** the request is refused with 403, as for an id that names nothing
+
+#### Scenario: Principal not readable
+- **WHEN** bob holds `write` on `wiki` but not `read` on the folder `staff/engineering`, and adds it to the principals of `wiki`
+- **THEN** the request is refused with 403 and `wiki` is unchanged
+
+#### Scenario: Root folder admitted by a write-only owner
+- **WHEN** bob holds only `write` on the client `wiki` in the root folder, and adds the root folder to the principals of `wiki`
+- **THEN** `wiki` lists the root folder as its principal
 
 ### Requirement: Browsing
 `GET /api/folders/{id}/children` SHALL list the folder's readable child folders, users, groups and clients.
