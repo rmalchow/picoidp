@@ -1,0 +1,77 @@
+Precondition: `client-admission`, `flat-groups` and then `read-upwards` (read on an object grants read on the folders above it) (no nested groups, migrations `00010`–`00011`) are implemented and archived (design.md Context).
+
+Order: part A (API, migration, seed) is completed, verified and committed before part B (the app) starts.
+
+# Part A — API, migration, seed
+
+## 1. Migration and search keys (design Decision 5)
+
+- [ ] 1.1 `00012_search_keys.sql` for sqlite, postgres and mysql: `users.display_name_key`, `user_groups.description_key`, `clients.name_key`, text, not null, default `''` (MariaDB `TEXT`: folding can lengthen a key; never indexed)
+- [ ] 1.2 Directory write sites set the keys: `CreateUser`, `UpdateUser` (also the self-service display name), `Bootstrap`, `CreateGroup`, `UpdateGroup`, `CreateClient`, `UpdateClient`
+- [ ] 1.3 `directory.FillSearchKeys`: rows with an empty key and a non-empty value, batches of 500, conditional `UPDATE … WHERE id = ? AND <key> = '' AND <value> = ?`; run at start after the bootstrap and before serving; no upgrade note of its own (`flat-groups` 6.1 already says to stop every replica before migrating)
+
+## 2. Store and service (Decisions 5, 9, 11, 16)
+
+- [ ] 2.1 `internal/directory`: `Scope{Prefixes, IDs, Up}` (`Up`: folders above every target, for `read` only, from the target paths), `FindQuery{Kind, Q, Scope, Unscoped, Under, Inactive, After, Limit}`; `(*Service).Find` returning items and total: scope in SQL (empty scope → no rows, `Unscoped` only for trusted callers), `IDs` chunked by 500, `under`, users active-only unless `Inactive`, clients without `AdminClientID` in rows and total, `q` on name, email, display-name and description keys, ranking `CASE` (ranks 0–4) then key then id, the cursor resolved through the same query plus `id = after` (out of scope or filtered out → the unknown-cursor error), Go `rankOf`, `limit+1` fetch, `Limit 0` → total only
+- [ ] 2.2 `internal/directory`: rewrite `Search` (no `kind`) on the scoped, ranked per-kind queries, merged by `(rank, key, id)`, cut at 50
+- [ ] 2.3 `internal/directory`: `MemberQuery{Q, Expiring, ReadScope, After, Limit}`; `MemberPage(group)` (users) and `MembershipPage(user)` (groups) as one SQL query each, ordered by name key then id, `q` by the rule of design Decision 9 (name key always, email/display-name or description keys only inside `ReadScope`), cursor by id resolved through the same query (unknown → error)
+- [ ] 2.4 `internal/access`: `Scope(user, permission)`, `StandsFor(object)` (user: `expand` minus the user — its unexpired groups, the folders above it and above each of those groups; group or folder: the folders above it), `EntriesOf(principals)` (target path, then permission order), `GrantAsSystem(target, principal, p, inherit)` over `put`; the bootstrap hook uses it
+- [ ] 2.5 Store tests on all three dialects (`dbtest.Each`): `Find` — prefix and id scope, empty scope → nothing and total 0, `Unscoped` → all, `under`, `inactive`, `AdminClientID` excluded from rows and total, `ali` ranks `alice` before `admin`, display-name and description matches with full folding (`Öz` finds `özlem`), paging through a ranked result returns every row once, cursor outside the scope → error, `limit 0`; `Find` agrees with `Effective` for a delegated caller, including the folders above his targets (bob: `kind=folder` → `/`, `staff`, `engineering`, total 3); `Scope` edge cases (non-recursive `read` on a folder excludes its children, folder principal, expired membership, `members` through `admin`); `MemberPage`/`MembershipPage` (`q` on extra keys only in scope, `expiring`, paging, cursor); `StandsFor` per kind, including a user in `contractors` who is a member of a group in `staff` standing for `staff`; `EntriesOf` order; `GrantAsSystem` recorded as system; bootstrap user has its key; every write site keeps the keys current (`CreateUser`, admin `UpdateUser`, self-service `/api/me` update, `CreateGroup`/`UpdateGroup`, `CreateClient`/`UpdateClient`); `FillSearchKeys` fills once, is idempotent, and leaves a key written after a concurrent change
+
+## 3. Handlers (Decisions 5, 9, 11, 12, 13)
+
+- [ ] 3.1 `web/admin.go`: `refsJSON` per the Decision 12 table (kind and permissions always, `[]` for unreadable and deleted; path and displayed attributes only when readable; batched lookups), used for `via` too; `path` on search results; a client's `principals` through it
+- [ ] 3.2 `web/admin_objects.go` `search`: `kind`, `q` length by mode, `inactive`, `under` (403 unless a readable folder), `permission` (400 when unknown), `after` and `limit` only with `kind` (400 otherwise), `limit` 0–200, response `items`/`next`/`total`
+- [ ] 3.3 `web/admin_members.go`: members and memberships with `q`, `expiring`, `after`, `limit` 1–200, the caller's read scope passed as `ReadScope`; memberships of a user only (any other kind → 404, as `flat-groups` specifies) in the `{items, next, total}` shape
+- [ ] 3.4 `web/admin_acl.go`: `principalACL` and the route `GET /api/principals/{id}/acl` (user/group/folder; `scope=direct|all` with `via` on entries naming another principal; `acl`-on-target filter by one `Effective` call); `entryOut` principal and target through `refsJSON` for `acl`, grant and `effective`
+- [ ] 3.5 Audit handler: target as reference, or `{id, kind, name, deleted: true, permissions: []}` with the name from the detail (`username`, `client_id`, `name`, `target.name`, `group.name`); actor as reference when an existing readable user, marked deleted only in the whole-directory trail
+- [ ] 3.6 Handler tests in `web/admin_test.go`: search with `kind` and empty `q`, paging to `next: null`, delegated caller's full first page and total, `after=<unreadable user>` → 400 like an unknown id, `after` without `kind` → 400, `under` unreadable or not a folder → 403, `permission=members`, a display-name match; members `expiring` and paging; members `q` on an unreadable member's email finds nothing; memberships new shape; principal ACL (admin sees all, `acl` only below `staff` omits the root entry, client → 404, unreadable principal → 404, `scope=all` for a user in `eng-admins` lists its entries with `via`); unreadable reference without email or path; audit deleted target named; update the existing memberships test to the new shape
+
+## 4. Dev seed (Decision 16)
+
+- [ ] 4.1 `backend/scripts/seed/main.go` and `plan.go`: database from `IDP_DATABASE_URL`, require the bootstrap group `admins`, apply the contents tables (folders, 25 people with fixed expiry dates, groups and memberships with notes, grants via `GrantAsSystem`, clients `wiki` and `crm` with their principals), lookups unscoped, existing objects and memberships skipped, all as `system`, no passwords, a created/existing summary
+- [ ] 4.2 `backend/scripts/seed/seed_test.go` on all three dialects: apply twice, the second run creates nothing and records no audit event; a pre-existing `alice` in another folder stays there and gets her memberships
+- [ ] 4.3 `development/dev seed` (usage line and case, `tools` run with `IDP_DATABASE_URL` and `SEED_DOMAIN`); run it against the dev database and once more to see it skip everything
+- [ ] 4.4 `docs/development.md`: `dev seed` in the command list and a section "Sample directory" (contents, rerunning, signing in by forgot-password through mailpit, the test accounts `e2e-admin`, bob, ivan, walter, a support member)
+
+## 5. Part A checkpoint
+
+- [ ] 5.1 `development/dev check` and `development/dev test` (all three dialects) pass; adapt the existing admin app to the paged memberships shape unconditionally (`admin-api.ts` type `{items, next, total}`, `memberships.ts` reads `items`; the TypeScript types are client-side, so `ui-check` alone would not catch it) and check alice's memberships render; `development/dev ui-check` passes; commit part A
+
+# Part B — the admin app
+
+## 6. Kit and shared pieces (Decisions 2, 3, 15, 18)
+
+- [ ] 6.1 Kit: tokens `--radius-l`, `--radius-xl`, `--space-7`, `--shadow-card`, `--color-surface-raised`, `--tone-warn`/`--tone-warn-bg` (light and dark); icons `menu`, `external-link`, `info`, `arrow-right`, `more`, `filter`, `cog`, `layout`, `clock`; `top-bar.ts` leading slot; `user-menu.ts` (6.6)
+- [ ] 6.2 Admin `styles.scss`: per-kind accent tokens (light, dark), cards, list rows, row actions revealed on hover and `:focus-within` (always on `hover: none`), buttons, empty states, the Access grid with its stacked layout below 48rem
+- [ ] 6.3 `admin-api.ts`: `Ref` with permissions, path and displayed attributes; `search(q, {kind, inactive, under, permission, after, limit})` returning `{items, next, total}`; `members`/`memberships` with query and paged results; `principalAcl(id, scope)`; audit target/actor types
+- [ ] 6.4 `paging.ts` (cursor helper), `chip.ts` (sizes, avatar or kind circle, email, path line (complete from the root; none for an unreadable reference), line 3, status marks, link only with `read`), `notices.ts` (cleared on `NavigationEnd` and action start, `carry()`; replaces `AdminApi.notice`)
+- [ ] 6.5 Picker: chips for results, single kind → `kind` without minimum, `kind=user` with `inactive=1`, `need` sent as `permission` and disabling tree nodes lacking it, tree behind a "Browse" toggle (open by default only in the move dialog)
+- [ ] 6.6 Kit `user-menu.ts` in `top-bar.ts` (design Decision 19): avatar + display name as one button (`aria-haspopup="menu"`, `aria-expanded`) opening "My profile" (input `profileHref`: admin → `profile_url`, profile → `/profile/profile`), "Dark mode"/"Light mode" (the mode it switches to), separator, "Sign out" (`/logout`); Escape and click outside close, focus back to the button, arrow keys between items; `Theme` reduced to light/dark with no stored choice meaning "follow the system" (`matchMedia`, followed live); `theme-button.ts` and the `monitor` icon removed; the admin shell drops its "My profile" and "Audit log" links, the profile shell keeps its "Administration" link; kit and both apps' tests updated
+- [ ] 6.7 Vitest: chip (complete path, no path for an unreadable reference, link vs text, marks), `paging.ts` (append, stop at `null`, restart on 400 `after`), `Notices` clearing
+
+## 7. Shell, lists, overview, folders (Decisions 1, 4, 6, 7, 18)
+
+- [ ] 7.1 Shell and `sidebar.ts`: Overview, Users, Groups, Clients, Folders, Audit log by the existing rule; active item by route or object kind; drawer below 48rem through the top bar's leading slot; routes per Decision 1
+- [ ] 7.2 `object-list.ts` (one component, kind from route data): search field (debounced, no minimum), "Include inactive" (users), "In folder" filter, query parameters in the URL, count, "Load more", "New …" through the folder picker with `need: 'create'`, empty states
+- [ ] 7.3 `overview.ts` (replaces `start.ts`): roots as chips with permissions and the session's root `path` (`[]` for the root folder: no path line) and the allows/does-not-allow sentence (`rules.ts` table), counts via `limit=0` (users with `inactive=1`), recent audit events for whole-directory administrators, the no-roots empty state
+- [ ] 7.4 `folder-tree.ts` on folder pages over the existing `TreeStore` (`start`/`top`/`nodes`/`reveal` from `read-upwards`, not rebuilt; folders only, name click selects and toggles, chevron only toggles, "Folders" toggle below 48rem); folder contents as chips grouped by kind, "New ▾" menu, "This folder is empty."
+- [ ] 7.5 Vitest: folder-tree click/chevron behaviour, overview sentence from permissions
+
+## 8. Object pages (Decisions 8, 9, 10, 13, 14, 15)
+
+- [ ] 8.1 Object pane: tabs Attributes · Access · Audit (`tabsOf`: client with `acl`; user/group/folder with `acl` on it or `acl` anywhere), header with kind circle or avatar, status pills, `⋯` menu with Move and Delete, breadcrumb with leading "…"
+- [ ] 8.2 `relations.ts` (replaces `members.ts` and `memberships.ts`): members (users; picker `kind=user`) and a user's memberships with filter, expiring, paging, add/renew/remove with notices, "Add to group" (shown when `permission=members` finds a group; picker with `need: 'members'` excluding the user's current groups, expiry, note; `POST /api/groups/{id}/members`); user State wording; stale-load guard in every section
+- [ ] 8.3 `access.ts` and `grant-row.ts`: Incoming/Outgoing by `?view=`, "Also held through groups and folders" (`&through=1`, `scope=all`, derived rows "via <chip>", revoke confirmation naming the affected group or folder), the five-column grid, inherited separator and `↗` to the origin folder, `revocable(entry)` on the target's permissions, the aligned grant row (fixed side, picker side with `need: 'acl'` in Outgoing), permission multi-select with implication lines and implied ones greyed, recursion only on folders, one POST per permission with per-permission results, "Check a user" in the row layout (keeping the existing "read from below" line from `read-upwards`), no overflow at 390 px
+- [ ] 8.4 `audit-list.ts`: rows Time | Actor | Action | Target | chevron with chips, target column hidden on an object's tab, details row (`key value`, detail references as inline chips without links, pairs as "a → b", empty values dropped, UUIDs shortened), deleted marks, `cog` for system
+- [ ] 8.5 `client-editor.ts`: one "Identity and protocol" card, launch URL link with `external-link` icon, "Who may sign in" chips with add (`POST /api/clients/{id}/principals`, picker over users, groups, folders) and remove (`DELETE …/principals/{principal}`, confirmed, last-removal warning), the answer's client shown, empty-list statement; secret card unchanged
+- [ ] 8.6 Create forms: required markers, the set-password checkbox above the buttons, Cancel; "New …" styled as primary buttons everywhere
+- [ ] 8.7 Remove what went: `start.ts`, `members.ts`, `memberships.ts`, the Members/Memberships tabs and labels, the tree pane in the shell
+- [ ] 8.8 Vitest: `tabsOf` table, Access view choice per kind and `acl` (no Access section without `acl` anywhere), `revocable(entry)`, grant multi-select implications, audit detail formatting, user state wording; update `rules.spec.ts`, `audit-list.spec.ts`, `tree-store.spec.ts`, `live-search.spec.ts` to the new shapes
+
+## 9. Verification
+
+- [ ] 9.1 `development/dev check`, `development/dev test` (all three dialects), `development/dev ui-check` and `npx openspec validate admin-ux --strict` pass; design.md gets implementation notes for anything that deviated
+- [ ] 9.2 Playwright usability run 2: as `e2e-admin`, bob, ivan and walter (signed in through forgot-password and mailpit), the run-1 scenarios plus the new views (sidebar lists with search, filters and "Load more" at a small `limit`, Overview, folder tree clicks, members and memberships, the user menu (keyboard, Escape, theme switch in both apps), Access Incoming/Outgoing with a multi-permission grant, a revoke from Outgoing and bob's entries held through `eng-admins`, "Add to group" from a user's Memberships, search by a display name, audit details, client "Who may sign in"); and a graphic-design review: screenshots of every page at 1440 and 390 px wide in light and dark theme, judged on alignment, spacing rhythm, hierarchy, consistency of chips, icons and buttons, density and whether it feels modern; `scrollWidth` equals the viewport at 390 px on every page
+- [ ] 9.3 Fix what run 2 finds (usability and visual), re-run the affected checks of 9.1
+- [ ] 9.4 Commit part B with explicit pathspecs (or leave it to the orchestrator, which commits the series)
