@@ -357,7 +357,7 @@ One endpoint serves the top bar's dropdown, the search page, the pickers and the
 
 | Parameter | Meaning | Default / range |
 |---|---|---|
-| `q` | substring of: folder name; username, email or display name; group name or description; client id or display name — case-insensitive, `%` and `_` literal | without `kind`: 2–100 characters (as today); with `kind`: 0–100 |
+| `q` | substring of: folder name; username or display name; group name or description; client id or display name; prefix of a user's email (changed in 9.3, see the run-2 notes) — case-insensitive, `%` and `_` literal | without `kind`: 2–100 characters (as today); with `kind`: 0–100 |
 | `kind` | `folder`, `user`, `group` or `client` | absent: all four, unpaged, at most 50 (as today) |
 | `inactive` | `1`: include disabled and expired users (only with `kind=user`) | absent: active users only when `kind=user`; without `kind` users of every state (as today) |
 | `under` | folder id: only objects in that folder or below (for `kind=folder`: below it) | any; an id that does not name a folder the caller can read is 403 (Visibility: an object named in a query parameter) |
@@ -441,7 +441,7 @@ among `alice`). With a non-empty `q`, results are ordered by rank, then key, the
 | 1 | name key starts with `k` | `alice`, `alina` |
 | 2 | email key starts with `k` (users) | `ali.baba@example.org` |
 | 3 | display-name key starts with `k` (users' and clients' display names) | `nat` with display name "Ali Natan" |
-| 4 | any other substring match (name, email, display name, group description) | `admin` (admin@acme**ali**as.org), `e2e-admin`, `natalie`, a group described "…for all **ali**ases" |
+| 4 | any other substring match (name, display name, group description; emails match by prefix only, so never here) | `natalie`, a group described "…for all **ali**ases"; no longer `admin` (admin@acme**ali**as.org) |
 
 In SQL (the same on SQLite, PostgreSQL and MariaDB), for users: `ORDER BY CASE WHEN username_key = ? THEN 0
 WHEN username_key LIKE ? ESCAPE '!' THEN 1 WHEN email_key LIKE ? ESCAPE '!' THEN 2 WHEN display_name_key
@@ -1515,3 +1515,101 @@ Part B (the admin app), 2026-12-03. Where the app differs in detail from the dec
 - **Audit times** are shown in the browser's time zone, as before; dates in chips and states
   (`Expires 2027-03-31`) are the UTC date of the API time, so the seed's midnight-UTC dates read as
   written.
+
+Run 2 fixes (task 9.3), 2026-12-04. The Playwright run 2 and its design review found 13 bugs, some friction
+and 19 design points; what changed in behaviour, and why, is below. Before and after screenshots of the
+whole sweep (26 views at 1440 and 390 px, light and dark) were taken; the findings themselves live in the
+orchestrator's notes, not here.
+
+- **Notices are toasts.** The banner above the view became a toast at the bottom right
+  (`position: fixed`, at most 28rem wide) that goes away after 5 s, on navigation, and on the next button
+  pressed anywhere outside it. The attribute form's own "Saved." line is gone: a save now says "Saved
+  user." through the same toast. Errors are never toasts; they stay next to the form or row. Why: run 2
+  saw "A password reset link was sent…" still standing after bob's next Save (bug 1): the banner was
+  cleared only by actions that remembered to clear it, and the form's save did not. Clearing on any
+  button press makes "the next action" a rule of the shell instead of a duty of every component.
+  Rejected: keeping the banner and adding `notices.clear()` to the form only, which fixes the one case
+  and leaves the next forgotten one.
+- **Access: one row per principal and target.** `eng-admins` holding `write` and `credentials`
+  recursively on `staff/engineering` was two rows that differed in one word; it is now one row with two
+  permission pills, a ✕ on each pill (shown on hover or focus) revoking that permission alone, and the
+  recursion stated once as a muted "↳ below" tag. The old "⌄ and below" looked like a dropdown. Entries
+  that differ in recursion, inheritance or the group they are held through stay separate rows, because a
+  single row could no longer say which pill is recursive. The grant row's "Also everything below" starts
+  ticked on folders, which is what a folder grant almost always wants. `groupEntries` in `access.ts` does
+  the grouping and has a test.
+- **Outgoing: Direct · All.** For a user the Outgoing view now lists entries held through groups and
+  folders by default: a user's own direct entries are rare, so the old default answered "nothing" for
+  most users. The checkbox under the card became a segmented control "Direct · All" in the card header
+  (`?through=0|1`, absent meaning All for users and Direct for groups and folders). The repeated italic
+  "this user" in the first column is gone; the column is now "Through" and shows "via eng-admins" where an
+  entry is derived.
+- **Disable and Enable in the ⋯ menu.** A user's actions offer "Disable…" or "Enable…" (with `write`),
+  confirmed in the same small dialog as Move and Delete, sending `PATCH {"enabled": false|true}`. A
+  disabled user's header shows "Enable…" next to the Disabled pill. Before, disabling meant Edit, untick
+  Enabled, Save.
+- **Add to groups / Add members: several at once.** The button opens a popover under itself instead of
+  a form above the list. Picks collect as chips (the picker empties and stays open after each pick, and
+  leaves out what is chosen), with one expiry and note for all of them, then "Add 2": one request per
+  pick, each refusal reported with its name, one notice naming everyone added. The expiry is a date
+  (`<input type=date>`), stored as the end of that day in UTC (`2027-01-31T23:59:59Z`), so it reads as the
+  same date wherever dates are shown (chips show the UTC date). The user's own Expires field uses the same
+  date input and rule.
+- **Sign-out in one click, on the admin host only.** The finding proposed sending `id_token_hint` to
+  `/oauth2/logout`. Neither app holds an ID token: the admin host signs in through the idp server side and
+  keeps only its own session cookie, and the profile app uses the idp session directly. So the menu's
+  "Sign out" on an admin host of its own is now a form posting to that host's `/logout`, which is guarded
+  by Go's same-origin check (`http.CrossOriginProtection`) and needs no token: one click. In the profile
+  app, and in the single-host layout where `/logout` is the base host's, it stays a link to the
+  confirmation page, because that `POST /logout` requires a form token bound to the session that the app
+  cannot read. Rejected: exposing the form token through `/api/me` (a new API field for one button), and
+  dropping the token for same-origin posts on the base host (weakens a spec'd CSRF rule).
+- **Theme carried between hosts.** The pick is in `localStorage`, which is per host, so
+  `www.idp.acmealias.org` and `admin.idp.acmealias.org` disagreed. Links between the apps ("My profile",
+  "Administration") now carry `?theme=dark` when a theme was picked; the receiving app stores it and
+  removes the parameter from the address bar. No cookie on the parent domain: that would tie the apps to
+  a shared domain the deployment does not promise. The profile app's own menu no longer offers "My
+  profile".
+- **Overview counts are the lists' counts.** Run 2 saw 27 users on the Overview and 25 in the list (the
+  tile counted inactive users) and bob's 3 folders against the 1 he administers. Tiles now send the lists'
+  default query (users active only), and the folder count leaves out the folders above the caller's roots
+  — those `read-upwards` shows on the way down (for bob: Directory and staff) but the caller does not
+  administer. Rejected: a new counting endpoint. The Overview's wording follows the permissions held:
+  walter, holding only `read`, is told he "may look at the whole directory, without changing anything".
+  "via eng-admins" on Overview scope rows is **not** done: `/api/session` roots do not say which principal
+  they come through, and `/api/principals/{me}/acl?scope=all` lists only targets the caller holds `acl`
+  on, which bob does not. It needs an API field on the roots; left for a later change.
+- **`/admin/audit` guarded.** A caller without admin on the root folder is led to the Overview instead of
+  seeing a raw refusal and "No events yet." (bug 7); the sidebar already hid the link.
+- **"New …" only when creating is possible somewhere.** One `kind=folder&permission=create&limit=0`
+  request per session (`AdminApi.createsAnywhere`); bob and walter no longer see "New user".
+- **Audit rows** name actions in words with a dot for adding (green), removing (red) or changing
+  ("Membership added", not `membership.add`), and sum up the subject next to the target ("oncall − nina",
+  "hr + create for hr", "crm + finance"); chips are 24 px circles without email or folder path, rows 3 rem.
+  On phones the action and time lead and an arrow joins actor to target.
+- **Lists are full-width grid rows** at 64rem and up: name (a user by display name, "username · email"
+  below), folder path, status pills, an Open link revealed on hover. Narrower, the cells stack.
+- **Search matches emails from their start only** (`backend/internal/directory/search.go`,
+  `prefixPattern`): "ali" found 23 users through the domain `acmealias.org`. An email now matches when the
+  query starts the address (the local part, or as much of the address as typed); names, display names and
+  descriptions stay substring matches. Members and memberships filters follow. Developed and tested in a
+  worktree, then fast-forwarded, so the running dev idp never saw a broken build.
+- **Favicon.** The apps' person icon became the keyhole mark of the top bar; the server-rendered pages
+  link `/static/favicon.svg`, and `/favicon.ico` serves the same SVG, both hosts (host routing's "static
+  files of the pages"). The 404s came from the sign-in pages, which had no icon link.
+- **Smaller fixes.** Pickers clear their text and close after a pick ("Check a user" kept "peg"); picker
+  chips no longer say "You cannot open this object" for readable objects (the title followed "not a link"
+  instead of "not readable"); several kinds in one picker name the kind next to the name, and objects
+  sharing a name sort folder, group, user, client; grant pickers drop "Browse" so the field is wide enough
+  ("Grant to use…" was cut at 130 px); initials take the first and last word ("Frank R. Weiss": FW); a
+  row that asks a confirmation hides its other actions; one confirm look (question inline, red outlined
+  button) and one ghost Cancel everywhere; the folder tree hides the chevron of folders without
+  subfolders (their children are loaded when shown); the top-bar search says "Search…" below 30rem; the
+  drawer carries the brand and a close button; dark kind circles are darker; filter toggles are
+  `aria-pressed` chips instead of checkboxes; forms validate inline (`novalidate`, "Username is
+  required." under the field) instead of browser bubbles; client protocol fields drop "(one per line)" in
+  read mode (it is the edit hint now) and long values span two columns; the profile app's cards share the
+  admin card look (raised surface, larger radius, soft shadow), through the kit's `.kit-section`.
+- **Deferred: audit log filters** (by actor, action, target). The audit API filters by object only; a
+  filter by actor or action needs new query parameters and indexes, so it belongs to a later change of
+  its own, not to a usability pass.

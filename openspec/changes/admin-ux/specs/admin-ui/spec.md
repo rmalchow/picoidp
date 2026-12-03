@@ -4,9 +4,11 @@
 When the admin API answers 401, the app SHALL send the browser to `/login` on its own host with the current
 path as the return target. The top bar SHALL show the caller's avatar and display name as one button that
 opens a menu offering, in this order, "My profile" linking to the profile app, a switch to the other colour
-theme labelled by the theme it switches to, and, set apart and last, "Sign out" as a link to `/logout` on
-its own host. Until the user picks a theme the app SHALL follow the system's. The menu SHALL be operable by
-keyboard and SHALL close on Escape and on a click outside it.
+theme labelled by the theme it switches to, and, set apart and last, "Sign out". On an admin host of its
+own, "Sign out" SHALL end the session at once by posting to `/logout` on that host; otherwise it SHALL link
+to `/logout`. Until the user picks a theme the app SHALL follow the system's; a link to the profile app SHALL
+carry the picked theme, and a theme carried by a link from the profile app SHALL be adopted and kept. The
+menu SHALL be operable by keyboard and SHALL close on Escape and on a click outside it.
 
 #### Scenario: Session ended elsewhere
 - **WHEN** alice signs out on the base host while the admin app is open on `/admin/objects/{id}/access`, and then reloads or acts on that view
@@ -19,6 +21,14 @@ keyboard and SHALL close on Escape and on a click outside it.
 #### Scenario: Theme switch named by its target
 - **WHEN** an administrator who has not picked a theme, on a system in light mode, opens the menu and chooses "Dark mode"
 - **THEN** the app turns dark, keeps dark on the next visit, and the menu then offers "Light mode"
+
+#### Scenario: One-click sign-out on the admin host
+- **WHEN** an administrator on `https://admin.idp.acmealias.org` chooses "Sign out" in the menu
+- **THEN** the session ends without a confirmation page and the browser is sent to sign in again
+
+#### Scenario: Theme carried to the profile app
+- **WHEN** an administrator who picked the dark theme follows "My profile" to `https://www.idp.acmealias.org/profile/`
+- **THEN** the profile app shows and keeps the dark theme
 
 #### Scenario: Escape closes the menu
 - **WHEN** the menu is open and the administrator presses Escape
@@ -104,9 +114,14 @@ only the fields that differ from the object as loaded, a cleared optional value 
 user, the app SHALL request the set-password email when the administrator asked for it and the created
 user's permissions contain `credentials`, and SHALL say so when they do not. After creating an object, the
 app SHALL open it when its permissions contain `read`, and otherwise SHALL stay in the folder and say that
-the object was created but cannot be shown. Members, which are users, SHALL be picked among users only
+the object was created but cannot be shown. A user SHALL be disabled and enabled from the object's actions,
+with a confirmation, when the caller holds `write` on it. Members, which are users, SHALL be picked among users only
 and added with an optional expiry and note, renewed and removed. A user's state SHALL be shown as active, disabled, or expired with its expiry date,
 and an active user's expiry date SHALL be shown.
+
+#### Scenario: Disable a user
+- **WHEN** an administrator holding `write` on nina chooses "Disable…" among nina's actions and confirms
+- **THEN** `PATCH /api/objects/{nina}` is sent with `{"enabled": false}` and nina is shown as disabled, with an offer to enable her
 
 #### Scenario: Only changed fields
 - **WHEN** an administrator renames the group `engineering-leads` to `eng-leads` and saves
@@ -177,7 +192,7 @@ offer it, and the tree SHALL show it as not pickable.
 
 #### Scenario: Matches while typing
 - **WHEN** an administrator types `ali` into the search field and pauses, while `admin` has the email `admin@acmealias.org`
-- **THEN** alice is offered above `admin`, and choosing her opens `/admin/objects/{alice}/attributes`
+- **THEN** alice is offered and `admin` is not, and choosing her opens `/admin/objects/{alice}/attributes`
 
 #### Scenario: Root folder as destination
 - **WHEN** an administrator moves a folder and picks the root folder from the tree
@@ -195,7 +210,12 @@ SHALL open on request the event's detail as one line per field, naming reference
 a pair of old and new value as a change from one to the other, omitting empty values and abbreviating ids.
 A target that no longer exists SHALL be marked deleted under the name the event recorded. The link to the
 whole directory's log SHALL be offered only when a root of the caller is the root folder with `admin` among
-its permissions.
+its permissions; `/admin/audit` SHALL lead any other caller to the Overview. An action SHALL be named in
+words and marked as adding, removing or changing.
+
+#### Scenario: Whole log refused
+- **WHEN** walter, holding only `read` on the root folder, opens `/admin/audit`
+- **THEN** the Overview is shown
 
 #### Scenario: Next page
 - **WHEN** alice's Audit section shows a page whose cursor is not empty and "Load more" is chosen
@@ -218,8 +238,9 @@ its permissions.
 ### Requirement: Entity chip
 Wherever the app names a directory object, it SHALL show it as an entity chip: the user's avatar, or else
 the kind's icon; the name, with a user's email; the readable folders above it, each a link, under the
-location rule of the directory browser; in lists and search results, a third line with the user's display
-name, the group's description or the client's display name, or a statement that there is none; and its
+location rule of the directory browser; in lists and search results, a user named by the display name with
+the username and email below it, a group with its description and a client with its display name, or a
+statement that there is none; and its
 state marks: disabled, expired or expiring with the date, deleted. The name SHALL link to the object when
 the object's permissions as returned contain `read`, and SHALL be plain text otherwise.
 
@@ -237,7 +258,7 @@ by the admin API's cursor with further pages on request, with the number of matc
 querying while the administrator types, and a filter to a folder and everything below it; the Users section
 SHALL hide inactive users unless asked to include them. The search text and filters SHALL be part of the
 URL. Each section SHALL offer creating an object of its kind after picking a folder, folders on which the
-caller lacks `create` not being pickable.
+caller lacks `create` not being pickable, and only when the caller holds `create` on some folder.
 
 #### Scenario: Delegated list
 - **WHEN** bob, whose only entries are on `staff/engineering`, opens Users
@@ -253,24 +274,40 @@ caller lacks `create` not being pickable.
 
 ### Requirement: Overview
 The Overview, the app's landing page, SHALL show each of the caller's roots as an entity chip with the
-permissions the caller holds on it and what they allow and do not allow, the numbers of readable users,
-groups, clients and folders linking to their sections, and, for a caller offered the whole directory's audit
-log, its latest events.
+permissions the caller holds on it and what they allow and do not allow, the numbers of users, groups,
+clients and folders as their sections list them by default (active users only; no folder above the caller's
+roots), each linking to its section, and, for a caller offered the whole directory's audit log, its latest
+events. A caller who holds no more than `read` on any root SHALL be told that they may look but not change
+anything.
 
 #### Scenario: Delegated scope stated
 - **WHEN** bob, holding `write` and `credentials` recursively on `staff/engineering`, opens the admin app
 - **THEN** the Overview shows `engineering` with `read`, `write` and `credentials`, and says that he cannot create, delete or move objects or grant access there
 
+#### Scenario: Counts as the lists
+- **WHEN** bob, whose root `staff/engineering` holds 8 users of whom alice is disabled and no subfolder, opens the Overview
+- **THEN** it shows 7 users and 1 folder, as the Users list and the folder tree below his root show them
+
+#### Scenario: Read-only caller
+- **WHEN** walter, holding only `read` on the root folder, opens the Overview
+- **THEN** it says that he may look at the whole directory without changing anything
+
 ### Requirement: Members and memberships
 The Attributes section of a group SHALL list its members, and that of a user the groups the user is a
 member of, each paged by the admin API's cursor, searchable, filterable to entries with an expiry, and
 showing each entry's expiry and note. Adding a member SHALL offer users only. The memberships list SHALL
-offer adding the user to a group, with an optional expiry and note, when the caller holds `members` on a
-group, offering only such groups the user is not already a member of. Adding, renewing and removing a member SHALL be confirmed by a notice.
+offer adding the user to groups, with one optional expiry date and note for all of them, when the caller
+holds `members` on a group, offering only such groups the user is not already a member of. Several members
+or groups SHALL be addable at once, each refusal reported. Adding, renewing and removing a member SHALL be
+confirmed by a notice.
 
 #### Scenario: Add to group
 - **WHEN** ivan, holding `read` on frank and `members` on the groups `engineering` and `eng-admins` and on no other group, adds frank to a group from frank's memberships list
 - **THEN** only `engineering` and `eng-admins` are offered, and after choosing `eng-admins` frank is its member
+
+#### Scenario: Several groups at once
+- **WHEN** an administrator picks `oncall` and `engineering` in nina's "Add to groups", sets the expiry 2027-01-31 and adds
+- **THEN** two requests add nina to both groups until the end of 2027-01-31, and one notice names both
 
 #### Scenario: Current groups not offered
 - **WHEN** ivan, holding `members` on `engineering` and `eng-admins`, opens "Add to group" on bob, a member of both
@@ -289,10 +326,13 @@ The Access section SHALL offer an Incoming view, listing the entries that apply 
 caller holds `acl` on it, and, for a user, group or folder, an Outgoing view, listing the entries naming the
 object as principal on targets the caller holds `acl` on, and on request also those naming what the object
 stands for (for a user its principals under access-control other than itself, for a group or folder the
-folders above it), each marked with the group or folder it is held through. The Outgoing view SHALL be
+folders above it), each marked with the group or folder it is held through; for a user the Outgoing view
+SHALL list those entries unless asked for direct entries only. The Outgoing view SHALL be
 offered when the caller holds `acl` on any object, and the Access section only when one of its views is. The view SHALL be
 part of the URL. Each entry SHALL
-be one row of principal, permission with whether it is recursive, and target, in that order; an inherited
+be shown in a row of principal, permissions and target, in that order: the entries of one principal on one
+target that agree in recursion and inheritance SHALL share a row, each permission revocable on its own, the
+recursion stated once; an inherited
 entry SHALL name the folder it targets and lead to that folder's Access section instead of offering
 revocation. Below the entries, aligned to the same columns, a grant form SHALL fix the target to the object
 in the Incoming view and the principal to the object in the Outgoing view, let the other be picked, and
@@ -316,7 +356,11 @@ horizontal scrolling.
 
 #### Scenario: Held through a group
 - **WHEN** an administrator opens bob's Outgoing view with entries held through groups and folders, while bob is a member of `eng-admins`, which holds `write` and `credentials` recursively on `staff/engineering`
-- **THEN** both entries are listed for bob, marked via `eng-admins`
+- **THEN** both entries are listed for bob in one row, marked via `eng-admins`
+
+#### Scenario: One row per principal and target
+- **WHEN** the Incoming view of `staff/engineering` lists the recursive entries `write` and `credentials` of `eng-admins` on it
+- **THEN** one row shows `eng-admins` with both permissions, the recursion once, and a revocation for each permission
 
 #### Scenario: Several permissions at once
 - **WHEN** an administrator in the Outgoing view of `eng-admins` picks the folder `staff/engineering`, ticks `write` and `credentials` and "and below", and grants
@@ -339,9 +383,14 @@ horizontal scrolling.
 - **THEN** the page is not wider than the viewport and every revocation is reachable
 
 ### Requirement: Notices
-The app SHALL confirm a completed action with a notice, and SHALL clear a notice on the next navigation,
-including a change of section, and when the next action starts.
+The app SHALL confirm a completed action with a notice that disappears by itself after a few seconds, and
+SHALL clear a notice on the next navigation, including a change of section, and when the next action starts.
+A failed action SHALL be reported next to the form or row that failed, not as a notice.
 
 #### Scenario: Stale notice
 - **WHEN** an administrator creates the group `eng-admins`, sees "Created eng-admins.", and opens its Access section
 - **THEN** the notice is no longer shown
+
+#### Scenario: Next action
+- **WHEN** bob sends frank a password reset, sees the notice, and then saves a change to frank's display name
+- **THEN** only the notice of the save is shown

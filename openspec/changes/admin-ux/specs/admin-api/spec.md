@@ -186,7 +186,8 @@ without any of those entries giving it.
 
 ### Requirement: Search
 `GET /api/search` SHALL return readable folders, users, groups and clients whose folder name, username,
-email, user's display name, group name, group description, client id or client display name contains `q`,
+user's display name, group name, group description, client id or client display name contains `q`, or whose
+email starts with `q`,
 compared case-insensitively under the directory's case folding, with `%` and `_` matched literally, each
 with the readable folders above it. Results SHALL be ordered by an exact match of the name first, then names
 starting with `q`, then emails starting with `q`, then display names starting with `q`, then other matches,
@@ -209,8 +210,12 @@ neither returned nor counted. A caller who holds no ACL entry SHALL find nothing
 - **THEN** only objects whose names contain `a%` are returned
 
 #### Scenario: Name prefix first
-- **WHEN** an administrator searches for `ali` while `admin` has the email `admin@acmealias.org` and `alice` exists
-- **THEN** `alice` comes before `admin`
+- **WHEN** an administrator searches for `ali` while `zed` has the email `ali@example.org` and `alice` exists
+- **THEN** `alice` comes before `zed`
+
+#### Scenario: Email domain not matched
+- **WHEN** an administrator searches for `ali` while `admin` has the email `admin@acmealias.org`
+- **THEN** `admin` is not among the results
 
 #### Scenario: Paged list of a delegated administrator
 - **WHEN** bob, whose only entries are recursive ones on `staff/engineering`, holding 8 users in a directory of 25, requests `GET /api/search?kind=user&limit=5`
