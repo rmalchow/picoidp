@@ -655,3 +655,34 @@ version 9.
 - Per-principal `POST`/`DELETE` instead of a replace-the-list `PUT` (Decision 9).
 - This change lands before `admin-ux`; task 6 adapts the existing editor.
 - New clients admit nobody until principals are added: confirmed by the owner.
+
+## Implementation notes
+
+Small deviations and choices made while implementing; none changes behaviour the specs describe.
+
+- **`ClientPrincipals` returns `[]directory.Object`** (id, kind, name and the object's own
+  materialized path, exactly as `Locate` gives it: a folder's `path`, a user's or group's
+  `LeafPath`) instead of a separate "folder path" field. The folders *above* a principal are the
+  proper prefixes of that path in both cases, so the handler derives them with the same helper
+  (`above`) it uses for the object's own breadcrumb, and asks `access.Effective` once for the
+  client's path, its ancestors, every principal's path and every principal's ancestors. Folder
+  names are then read in one query through a new `directory.FolderNames(ctx, ids)` (the old
+  `objectAnswer` read one folder per ancestor).
+- **`path` absent vs. empty.** A principal the caller can read always carries `path`, possibly
+  `[]` (carol reads `staff/eng` recursively but neither `/` nor `staff`); a principal she cannot
+  read carries no `path` at all. The Go field is a `*[]ref` with `omitempty` so that the two cases
+  stay distinguishable in JSON.
+- **Removing a stray row.** `RemoveClientPrincipal` still removes a row whose principal no longer
+  exists (it cannot arise while every delete calls `unadmit`, but a hand-edited database could hold
+  one); the event then names it by id and kind only.
+- **`directory.PathIDs(path)`** parses a materialized path into ids; `FolderLine` uses it.
+- **The migration test** is `TestMigration00009` in `backend/internal/db/migrate_test.go`, through
+  the new `dbtest.EachUpTo(t, 8, fn)`, which shares database creation with `dbtest.Each`
+  (`empty`) and uses goose's `Provider.UpTo` without a lock (one test, one database).
+- **Editor path text** joins the readable folder names with ` › `, root included: the folder
+  `engineering` under `staff` reads `engineering  / › staff`.
+- **Hand check (task 8.5)** was done without a browser: the dev SQLite database after 00009 lists
+  `/` on `dev-rp` and `wiki-editors` / `sales` on the formerly restricted `wiki` / `crm`; on a copy
+  of that database, `Admitted` lets `admin`, `bob` and `carol` into `dev-rp` and refuses the
+  disabled `alice`; a client listing only `staff/engineering` refused `carol` (in `staff/sales`)
+  and admitted her after `Move`. A browser sign-in through `dev rp` is left to the owner.

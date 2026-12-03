@@ -44,14 +44,14 @@
 
 ## 7. Docs
 
-- [ ] 7.1 `docs/development.md`: `dev-rp` "admitting the root folder" instead of "open to every active user"
-- [ ] 7.2 `deployment/README.md`: "admitted groups" → "who may sign in (users, groups, folders)"; an upgrade note: open clients become clients admitting the root folder `/`, new clients admit nobody until principals are added; groups listed on a formerly open client also admit their members, so check them before removing `/`; `groups_claim = all` passes every group without listing any
-- [ ] 7.3 Code comments that still say "open", "restricted" or "admitted groups": `gate.go`, `oidc.go`, `clients.go` (`DeleteClient` "its admitted groups", the `ClientGroup` doc comment), `client-editor.ts` header comment; migration 00008's comment stays (shipped migrations are not edited), `docs/proposals/` stays (no authority)
+- [x] 7.1 `docs/development.md`: `dev-rp` "admitting the root folder" instead of "open to every active user"
+- [x] 7.2 `deployment/README.md`: "admitted groups" → "who may sign in (users, groups, folders)"; an upgrade note: open clients become clients admitting the root folder `/`, new clients admit nobody until principals are added; groups listed on a formerly open client also admit their members, so check them before removing `/`; `groups_claim = all` passes every group without listing any
+- [x] 7.3 Code comments that still say "open", "restricted" or "admitted groups": `gate.go`, `oidc.go`, `clients.go` (`DeleteClient` "its admitted groups", the `ClientGroup` doc comment), `client-editor.ts` header comment; migration 00008's comment stays (shipped migrations are not edited), `docs/proposals/` stays (no authority)
 
 ## 8. Verification
 
-- [ ] 8.1 `development/dev check`
-- [ ] 8.2 `development/dev test` (store, migration and handler tests on sqlite, postgres and mysql)
-- [ ] 8.3 `development/dev ui-check`
-- [ ] 8.4 `npx openspec validate client-admission --strict`
-- [ ] 8.5 By hand in the dev stack: after the upgrade `dev-rp` lists `/` and still signs in; a client listing only `staff/engineering` refuses a user in another folder and admits them after a move
+- [x] 8.1 `development/dev check`
+- [x] 8.2 `development/dev test` (store, migration and handler tests on sqlite, postgres and mysql)
+- [x] 8.3 `development/dev ui-check`
+- [x] 8.4 `npx openspec validate client-admission --strict`
+- [ ] 8.5 By hand in the dev stack: after the upgrade `dev-rp` lists `/` and still signs in; a client listing only `staff/engineering` refuses a user in another folder and admits them after a move (partly: checked on the migrated dev database and a copy of it, see design.md "Implementation notes"; the browser sign-in through `dev rp` is open)

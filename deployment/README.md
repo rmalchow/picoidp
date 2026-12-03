@@ -54,6 +54,12 @@ An invalid configuration stops the start with one message naming every offending
 - **Migrations** run at every start, before the port opens; with PostgreSQL or MariaDB concurrent
   starts take a migration lock. A binary older than the database schema refuses to start. There are
   no down migrations: to roll back, restore the backup and run the previous image.
+- **Upgrading to client admission by principals** (migration 00009): a client now admits exactly
+  the users, groups and folders listed under "Who may sign in". Clients that were open (every
+  active user) list the root folder `/`, which admits the same; restricted clients keep their
+  groups. New clients admit nobody until principals are added. Groups listed on a formerly open
+  client (for the `groups` claim) now also admit their members: check them before removing `/`.
+  `groups_claim = all` passes every group of the user without listing any.
 - **Health:** `GET /livez` (process up, the image's healthcheck) and `GET /readyz` (database
   answers; 503 otherwise).
 - **SQLite** serialises writers: fine for one instance and a few thousand users. Run more than one
@@ -85,7 +91,7 @@ An invalid configuration stops the start with one message naming every offending
   (not a directory object; the client id is reserved). Signing out on either host ends both.
 - **The admin API** is JSON under `/api/` (except `/api/me/…`), authenticated by the browser's
   session cookie (no tokens): browse and edit folders, users, groups and clients, memberships, ACL
-  entries, password resets, second factors, client secrets and admitted groups, search and the audit
+  entries, password resets, second factors, client secrets and who may sign in (users, groups, folders), search and the audit
   trail. Every request is checked against the caller's ACL entries; an object the caller cannot
   read is answered 404, like one that does not exist; every write is audited with the caller as
   actor. Clients are created there (the development relying party, `development/dev rp`, registers

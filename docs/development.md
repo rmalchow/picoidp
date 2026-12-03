@@ -112,9 +112,9 @@ idp session (there is no `ng serve` route for `/admin` on `www.`).
 
 `development/dev rp` starts `backend/cmd/rp`, a tiny OpenID Connect client, at
 https://rp.$BASE_DOMAIN (it compiles first; `dev logs rp`). At start it registers itself in the
-development database as the confidential client `dev-rp` (root folder, open to every active user,
-redirect URI `https://rp.$BASE_DOMAIN/callback`, all three grant types, launch URL
-`https://rp.$BASE_DOMAIN/`) and rotates its secret, which it keeps in memory only. It therefore also
+development database as the confidential client `dev-rp` (in the root folder and admitting the root
+folder, so every active user may sign in; redirect URI `https://rp.$BASE_DOMAIN/callback`, all three
+grant types, launch URL `https://rp.$BASE_DOMAIN/`) and rotates its secret, which it keeps in memory only. It therefore also
 appears under My apps in the profile app.
 
 Its page offers "Sign in" (plain, `prompt=login`, `acr_values=mfa`, `offline_access`), "Refresh",
