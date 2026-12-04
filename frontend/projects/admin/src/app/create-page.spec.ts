@@ -57,3 +57,18 @@ describe('CreatePage', () => {
     expect(el.querySelector('.done')!.textContent).toContain('ops');
   });
 });
+
+describe('CreatePage without a folder', () => {
+  it('shows the rows, disabled until a folder is picked', async () => {
+    const api = { session: signal(null), object: vi.fn(), create: vi.fn(), search: vi.fn(async () => ({ items: [], next: null })), children: vi.fn(async () => []) };
+    TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: AdminApi, useValue: api }] });
+    const fixture = TestBed.createComponent(CreatePage);
+    fixture.componentRef.setInput('kind', 'group');
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('.rows-card.off')).not.toBeNull();
+    expect([...el.querySelectorAll<HTMLInputElement>('.line input')].every((i) => i.disabled)).toBe(true);
+    const create = [...el.querySelectorAll<HTMLButtonElement>('.form-foot button')].find((b) => b.textContent!.includes('Create'))!;
+    expect(create.disabled).toBe(true);
+  });
+});

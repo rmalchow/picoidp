@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, effect, inject, input, output, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Icon } from '@idp/kit';
 import { AdminApi, type DirObject, type FolderObj, type Kind, type Page } from './admin-api';
@@ -7,7 +7,7 @@ import { Chip } from './chip';
 import { FOLDER_FIELDS } from './fields';
 import { Pager } from './pager';
 import { Paging } from './paging';
-import { can } from './rules';
+import { KIND_ICON, can } from './rules';
 
 /**
  * One page of a folder's children, cut from the whole listing: GET /api/folders/{id}/children is not
@@ -21,13 +21,13 @@ export function pageOf<T>(all: readonly T[], cursor: string | undefined, limit: 
 
 /**
  * A folder's Attributes (design Decision 6), as the other kinds': its name, then its children in one
- * list, every kind mixed in the API's order, paged; the last row leads to the create pages, this folder preselected.
+ * list, every kind mixed in the API's order, paged; the last row's "New ▾" menu leads to the create pages, this folder preselected.
  */
 @Component({
   selector: 'idp-folder-attrs',
   imports: [AttrForm, Chip, Icon, Pager, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'kit-stack' },
+  host: { class: 'kit-stack', '(document:pointerdown)': 'outside($event)', '(keydown.escape)': 'menu.set(false)' },
   template: `
     <section class="kit-section">
       <idp-attr-form title="Folder" [obj]="obj()" [fields]="fields" [editable]="can(obj(), 'write') && obj().folder_id !== null" (changed)="changed.emit($event)" />
@@ -49,9 +49,18 @@ export function pageOf<T>(all: readonly T[], cursor: string | undefined, limit: 
       }
       @if (can(obj(), 'create')) {
         <div class="add-row new">
-          @for (k of kinds; track k) {
-            <a class="button" [routerLink]="['/', plural[k], 'new']" [queryParams]="{ folder: obj().id }"><idp-icon name="plus" /> New {{ k }}</a>
-          }
+          <span class="pop">
+            <button type="button" aria-haspopup="menu" [attr.aria-expanded]="menu()" (click)="menu.set(!menu())">
+              <idp-icon name="plus" /> New <idp-icon class="caret" name="chevron-down" />
+            </button>
+            @if (menu()) {
+              <div class="pop-menu" role="menu" aria-label="New object in this folder">
+                @for (k of kinds; track k) {
+                  <a role="menuitem" [class]="'k-' + k" [routerLink]="['/', plural[k], 'new']" [queryParams]="{ folder: obj().id }" (click)="menu.set(false)"><idp-icon [name]="icon[k]" /> {{ title[k] }}</a>
+                }
+              </div>
+            }
+          </span>
         </div>
       }
       @if (paging.items().length) {
@@ -61,7 +70,9 @@ export function pageOf<T>(all: readonly T[], cursor: string | undefined, limit: 
   `,
   styles: `
     .toolbar { border-top: 0; padding-top: 0; }
-    .new { flex-direction: row; flex-wrap: wrap; gap: var(--space-2); }
+    .new { flex-direction: row; }
+    .new .pop-menu { left: 0; right: auto; }
+    .caret { margin-left: var(--space-1); }
   `,
 })
 export class FolderAttrs {
@@ -73,6 +84,15 @@ export class FolderAttrs {
   protected readonly kinds: Kind[] = ['folder', 'user', 'group', 'client'];
   protected readonly paging = new Paging<DirObject>();
   protected readonly plural: Record<Kind, string> = { folder: 'folders', user: 'users', group: 'groups', client: 'clients' };
+  protected readonly title: Record<Kind, string> = { folder: 'Folder', user: 'User', group: 'Group', client: 'Client' };
+  protected readonly icon = KIND_ICON;
+  /** The "New ▾" menu: one entry per kind, each to its create page with this folder preselected. */
+  protected readonly menu = signal(false);
+  private readonly host = inject(ElementRef<HTMLElement>).nativeElement as HTMLElement;
+
+  protected outside(e: Event): void {
+    if (this.menu() && !this.host.querySelector('.new .pop')?.contains(e.target as Node)) this.menu.set(false);
+  }
 
   constructor() {
     effect(() => {

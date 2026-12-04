@@ -5,7 +5,7 @@ import { Notices } from './notices';
 import { Picker } from './picker';
 import { can, displayName } from './rules';
 
-type Mode = 'move' | 'delete' | 'disable' | 'enable';
+type Mode = 'move' | 'disable' | 'enable';
 
 const CONSEQUENCE: Record<DirObject['kind'], string> = {
   folder: 'It must be empty.',
@@ -17,7 +17,7 @@ const CONSEQUENCE: Record<DirObject['kind'], string> = {
 /**
  * The object header's ⋯ menu (design Decision 8): Disable or Enable a user (with `write`), Move (with
  * `admin`; the destination picked from the tree among folders with `create`) and Delete (with
- * `delete`), each confirmed in a small dialog.
+ * `delete`, confirmed inline in the menu), the others confirmed in a small dialog.
  */
 @Component({
   selector: 'idp-object-actions',
@@ -27,7 +27,7 @@ const CONSEQUENCE: Record<DirObject['kind'], string> = {
   template: `
     @if (canMove() || canDelete() || canDisable()) {
       <span class="pop">
-        <button type="button" class="icon-btn" aria-haspopup="menu" [attr.aria-expanded]="menu()" aria-label="More actions" title="More actions" (click)="menu.set(!menu()); mode.set(null)">
+        <button type="button" class="icon-btn" aria-haspopup="menu" [attr.aria-expanded]="menu()" aria-label="More actions" title="More actions" (click)="menu.set(!menu()); mode.set(null); confirmDelete.set(false)">
           <idp-icon name="more" />
         </button>
         @if (menu()) {
@@ -37,19 +37,26 @@ const CONSEQUENCE: Record<DirObject['kind'], string> = {
               @else { <button type="button" role="menuitem" (click)="open('enable')"><idp-icon name="check" /> Enable…</button> }
             }
             @if (canMove()) { <button type="button" role="menuitem" (click)="open('move')"><idp-icon name="move" /> Move…</button> }
-            @if (canDelete()) { <button type="button" role="menuitem" class="danger" (click)="open('delete')"><idp-icon name="delete" /> Delete…</button> }
+            @if (canDelete()) {
+              @if (!confirmDelete()) {
+                <button type="button" role="menuitem" class="danger" (click)="confirmDelete.set(true); error.set(null)"><idp-icon name="delete" /> Delete</button>
+              } @else {
+                <div class="inline-confirm" role="group" [attr.aria-label]="'Delete ' + name()">
+                  <p class="hint">{{ consequence() }}</p>
+                  @if (error(); as e) { <p class="kit-msg bad" role="alert">{{ e }}</p> }
+                  <div class="row">
+                    <button type="button" class="danger confirm" [disabled]="busy()" (click)="remove()"><idp-icon name="delete" /> Confirm delete</button>
+                    <button type="button" class="ghost" (click)="confirmDelete.set(false)">Cancel</button>
+                  </div>
+                </div>
+              }
+            }
           </div>
         }
         @if (mode(); as m) {
           <div class="pop-menu dialog" role="dialog" [attr.aria-label]="label(m)">
             @if (error(); as e) { <p class="kit-msg bad" role="alert">{{ e }}</p> }
-            @if (m === 'delete') {
-              <p><strong>Delete the {{ obj().kind }} {{ name() }}?</strong> {{ consequence() }}</p>
-              <div class="kit-form-actions">
-                <button type="button" class="danger confirm" [disabled]="busy()" (click)="remove()"><idp-icon name="delete" /> Delete</button>
-                <button type="button" class="ghost" (click)="close()">Cancel</button>
-              </div>
-            } @else if (m === 'disable' || m === 'enable') {
+            @if (m === 'disable' || m === 'enable') {
               <p>
                 @if (m === 'disable') { <strong>Disable the user {{ name() }}?</strong> They can no longer sign in, and their sessions end. }
                 @else { <strong>Enable the user {{ name() }}?</strong> They can sign in again@if (expired()) {, once their expiry is moved}. }
@@ -81,6 +88,10 @@ const CONSEQUENCE: Record<DirObject['kind'], string> = {
     .dialog { width: 26rem; max-width: calc(100vw - 2rem); padding: var(--space-4); white-space: normal; }
     .dialog p { margin: 0 0 var(--space-3); }
     .title { font-weight: 600; }
+    .inline-confirm { padding: var(--space-2) var(--space-3) var(--space-1); border-top: 1px solid var(--color-border); margin-top: var(--space-1); white-space: normal; }
+    .inline-confirm .hint { margin: 0 0 var(--space-2); font-size: var(--font-size-s); color: var(--color-text-muted); }
+    .inline-confirm .kit-msg { margin: 0 0 var(--space-2); }
+    .inline-confirm .row { display: flex; gap: var(--space-2); justify-content: flex-end; }
     .end { justify-content: flex-end; margin-top: var(--space-3); }
   `,
 })
@@ -94,6 +105,8 @@ export class ObjectActions {
   protected readonly canMove = computed(() => can(this.obj(), 'admin') && this.obj().folder_id !== null);
   protected readonly canDelete = computed(() => can(this.obj(), 'delete') && this.obj().folder_id !== null);
   protected readonly menu = signal(false);
+  /** Delete is confirmed inline, in the menu: Delete turns into Confirm delete | Cancel. */
+  protected readonly confirmDelete = signal(false);
   protected readonly mode = signal<Mode | null>(null);
   protected readonly canDisable = computed(() => this.obj().kind === 'user' && can(this.obj(), 'write'));
   protected readonly enabled = computed(() => (this.obj() as { enabled?: boolean }).enabled !== false);
@@ -125,6 +138,7 @@ export class ObjectActions {
 
   protected close(): void {
     this.menu.set(false);
+    this.confirmDelete.set(false);
     this.mode.set(null);
   }
 

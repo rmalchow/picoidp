@@ -30,6 +30,9 @@ describe('FolderAttrs', () => {
     expect(rows.length).toBe(3);
     expect(rows[1]).toContain('user');
     expect(el.querySelector('idp-pager')).not.toBeNull();
+    expect(el.querySelectorAll('.add-row a').length).toBe(0); // the menu opens on "New ▾"
+    el.querySelector<HTMLButtonElement>('.add-row .pop > button')!.click();
+    fixture.detectChanges();
     const links = [...el.querySelectorAll<HTMLAnchorElement>('.add-row a')].map((a) => a.getAttribute('href'));
     expect(links).toContain('/users/new?folder=staff');
     expect(links.length).toBe(4);

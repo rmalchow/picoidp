@@ -92,32 +92,33 @@ export function bodyOf(kind: Kind, r: Row): { body: Record<string, unknown> } | 
       </nav>
       <div class="page-title"><span class="big-ico" [class]="'big-ico k-' + kind()" aria-hidden="true"><idp-icon [name]="icon()" /></span><h1>New {{ plural() }}</h1></div>
     </idp-page-head>
-    <section class="card folder">
-      <h2>Folder</h2>
-      @if (folder(); as f) {
-        <div class="picked">
-          <idp-chip [obj]="f" [link]="false" />
-          @if (!created().length) {
-            <button type="button" class="icon-btn" aria-label="Select another folder" title="Select another folder" (click)="folder.set(null)"><idp-icon name="x" /></button>
-          }
-        </div>
-      } @else {
-        <idp-picker label="Select folder" placeholder="Select folder…" [kinds]="['folder']" need="create"
-          refusal="You may not create objects here" emptyText="There is no folder you may create in." (picked)="folder.set($event)" />
-      }
-      @if (folderError(); as e) { <p class="kit-msg bad" role="alert">{{ e }}</p> }
-    </section>
+    <div class="kit-stack">
     @for (s of secrets(); track s.name) {
       <section class="kit-section">
         <h2>Client {{ s.name }} created</h2>
         <idp-secret-box [secret]="s.secret" (done)="dismissSecret(s.name)" />
       </section>
     }
-    @if (folder()) {
-      <section class="card flush">
-        <div class="kit-section-head"><h2>New {{ plural() }}</h2></div>
+    <section class="card flush rows-card" [class.off]="!folder()">
+        <div class="folder">
+          <span class="col-label" id="create-folder">Folder<span class="req" aria-hidden="true">*</span></span>
+          <div class="folder-pick" aria-labelledby="create-folder">
+            @if (folder(); as f) {
+              <div class="picked">
+                <idp-chip [obj]="f" size="inline" [link]="false" />
+                @if (!created().length) {
+                  <button type="button" class="icon-btn" aria-label="Select another folder" title="Select another folder" (click)="folder.set(null)"><idp-icon name="x" /></button>
+                }
+              </div>
+            } @else {
+              <idp-picker label="Select folder" placeholder="Select folder…" [kinds]="['folder']" need="create"
+                refusal="You may not create objects here" emptyText="There is no folder you may create in." (picked)="folder.set($event)" />
+            }
+            @if (folderError(); as e) { <p class="kit-msg bad" role="alert">{{ e }}</p> }
+          </div>
+        </div>
         @if (created().length) {
-          <p class="done card-pad">Created: @for (c of created(); track c.id) { <idp-chip size="inline" [obj]="c" /> }</p>
+          <p class="done">Created: @for (c of created(); track c.id) { <idp-chip size="inline" [obj]="c" /> }</p>
         }
         <div class="grid" role="table" [attr.aria-label]="'New ' + plural()" [style.--cols]="cols()">
           <div class="head" role="row">
@@ -129,9 +130,9 @@ export function bodyOf(kind: Kind, r: Row): { body: Record<string, unknown> } | 
               @for (f of fields(); track f.key) {
                 <span role="cell">
                   @if (f.type === 'toggle') {
-                    <idp-toggle [checked]="!!r.v[f.key]" [label]="f.label + ', row ' + (i + 1)" (changed)="set(r, f.key, $event)" />
+                    <idp-toggle [checked]="!!r.v[f.key]" [disabled]="!folder()" [label]="f.label + ', row ' + (i + 1)" (changed)="set(r, f.key, $event)" />
                   } @else {
-                    <input [type]="f.type === 'email' ? 'email' : 'text'" [value]="r.v[f.key] ?? ''" [attr.aria-label]="f.label + ', row ' + (i + 1)"
+                    <input [type]="f.type === 'email' ? 'email' : 'text'" [disabled]="!folder()" [value]="r.v[f.key] ?? ''" [attr.aria-label]="f.label + ', row ' + (i + 1)"
                       [attr.aria-invalid]="r.field === f.key ? true : null" (input)="set(r, f.key, value($event))" />
                   }
                 </span>
@@ -147,31 +148,35 @@ export function bodyOf(kind: Kind, r: Row): { body: Record<string, unknown> } | 
         </div>
         <div class="foot">
           @if (kind() === 'user') {
-            <idp-toggle [checked]="sendLink()" (changed)="sendLink.set($event)">Email each new user a link to set a password</idp-toggle>
+            <idp-toggle [checked]="sendLink()" [disabled]="!folder()" (changed)="sendLink.set($event)">Email each new user a link to set a password</idp-toggle>
           }
           <span class="grow"></span>
           <div class="form-foot">
             <button type="button" class="ghost" (click)="leave()">Cancel</button>
-            <button type="button" class="primary" [disabled]="busy() || !count()" (click)="create()">
+            <button type="button" class="primary" [disabled]="busy() || !count() || !folder()" (click)="create()">
               <idp-icon name="plus" /> Create{{ count() > 1 ? ' ' + count() : '' }}
             </button>
           </div>
         </div>
       </section>
-    }
+    </div>
   `,
   styles: `
-    :host { display: flex; flex-direction: column; gap: var(--space-5); }
-    .folder h2 { margin: 0 0 var(--space-3); font-size: var(--font-size-m); }
+    .rows-card.off .head > span { opacity: 0.55; }
+    .folder { padding: var(--space-5); margin-bottom: var(--space-3); border-bottom: 1px solid var(--color-border); }
+    .folder-pick { display: flex; flex-direction: column; gap: var(--space-2); }
+    .folder-pick .kit-msg { margin: 0; }
     .folder idp-picker { max-width: 28rem; }
-    .picked { display: flex; align-items: center; gap: var(--space-2); }
+    .picked { display: flex; align-items: center; gap: var(--space-2); height: var(--control-height); }
+    .folder-pick { min-height: var(--control-height); }
     .grid { display: grid; grid-template-columns: var(--cols); column-gap: var(--space-2); padding: 0 var(--space-5); }
     .head, .line { display: contents; }
-    .head > span { padding-bottom: var(--space-1); font-size: var(--font-size-xs); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--color-text-muted); }
+    .col-label { display: block; }
+    .head > span, .col-label { padding-bottom: var(--space-1); font-size: var(--font-size-xs); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--color-text-muted); }
     .line > span { display: flex; align-items: center; padding: var(--space-1) 0; }
     .line input { height: 2rem; }
     .err { grid-column: 1 / -1; margin: 0 0 var(--space-2); }
-    .done { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 0; color: var(--color-text-muted); font-size: var(--font-size-s); }
+    .done { padding: 0 var(--space-5) var(--space-3); display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 0; color: var(--color-text-muted); font-size: var(--font-size-s); }
     .foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-4) var(--space-5); }
     .grow { flex: 1; }
     @media (max-width: 48rem) { .grid { grid-template-columns: 1fr; padding: 0 var(--space-4); } .head { display: none; } }
