@@ -7,7 +7,7 @@ import {
 import { Chip } from './chip';
 import { Confirm } from './confirm';
 import { Notices } from './notices';
-import { Picker } from './picker';
+import { FolderField } from './folder-field';
 
 const LABEL: Record<PolicyField, string> = {
   require_mfa: 'Require MFA', require_passkey: 'Require passkey',
@@ -36,7 +36,7 @@ const onOff = (v: boolean) => (v ? 'On' : 'Off');
  */
 @Component({
   selector: 'idp-policy-editor',
-  imports: [Chip, Confirm, Icon, Picker, Toggle],
+  imports: [Chip, Confirm, FolderField, Icon, Toggle],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="kit-section-head">
@@ -150,22 +150,19 @@ const onOff = (v: boolean) => (v ? 'On' : 'Off');
               </div>
             }
             <div class="val folder">
-              <span class="cur">
-                @if (folderShown(); as id) {
-                  @if (folderRef(id); as r) { <idp-chip [obj]="r" size="compact" kindHint="folder" /> }
-                  @else { <span class="muted gone">Folder deleted</span> }
-                } @else {
-                  <span class="fixed">None</span>
-                }
-              </span>
               @if (editing() && !locked(folder) && !configTag(folder) && isOwn(folder)) {
-                <div class="pick">
-                  <idp-picker label="Select folder" placeholder="Select folder…" [kinds]="['folder']" need="create"
-                    refusal="You may not create users here" [browse]="true" (picked)="setFolder($event)" />
-                  @if (!client() && form().signup_folder_id !== null) {
-                    <button type="button" class="ghost" (click)="clearFolder()">Clear</button>
+                <idp-folder-field label="Sign-up folder" need="create" refusal="You may not create users here"
+                  [value]="folderShown() ? folderRef(folderShown()!) : null"
+                  (picked)="setFolder($event)" (cleared)="clearFolder()" />
+              } @else {
+                <span class="cur">
+                  @if (folderShown(); as id) {
+                    @if (folderRef(id); as r) { <idp-chip [obj]="r" size="compact" kindHint="folder" /> }
+                    @else { <span class="muted gone">Folder deleted</span> }
+                  } @else {
+                    <span class="fixed">None</span>
                   }
-                </div>
+                </span>
               }
               @if (fieldError(folder); as m) { <div class="kit-field-error" role="alert">{{ m }}</div> }
             </div>
@@ -218,7 +215,7 @@ const onOff = (v: boolean) => (v ? 'On' : 'Off');
     .fixed { font-size: var(--font-size-s); line-height: var(--control-height); }
     .kept { grid-column: 3 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: calc(-1 * var(--space-2)); font-size: var(--font-size-xs); }
     .narrow { display: none; }
-    .folder .pick { display: flex; gap: var(--space-2); align-items: flex-start; idp-picker { min-width: 16rem; } }
+    .folder idp-folder-field { min-width: 16rem; }
     .gone { font-size: var(--font-size-s); line-height: var(--control-height); }
     .signup-clients { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
     @media (max-width: 40rem) {

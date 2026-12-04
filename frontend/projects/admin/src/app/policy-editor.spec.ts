@@ -4,7 +4,7 @@ import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { AdminApi, type ClientObj, type ClientPolicy, type DefaultPolicy, type PolicyPatch } from './admin-api';
-import { Picker } from './picker';
+import { FolderField } from './folder-field';
 import { PolicyEditor } from './policy-editor';
 
 type Policies = Record<string, DefaultPolicy | ClientPolicy>;
@@ -50,8 +50,10 @@ const button = (el: HTMLElement, text: string) => [...el.querySelectorAll<HTMLBu
 const rows = (el: HTMLElement) =>
   [...el.querySelectorAll('.row:not(.colhead)')].map((r) => [
     r.querySelector('.lbl')!.textContent!.trim(),
-    // The folder row: what it shows, the chip by its name (not the picker below it).
-    (r.querySelector('.val .cur .chip-name') ?? r.querySelector('.val .cur') ?? r.querySelector('.val'))!.textContent!.trim(),
+    // The folder row: what it shows, the chip by its name.
+    // While editing it is the folder field: its chip, or its empty search's placeholder.
+    r.querySelector<HTMLInputElement>('.val idp-folder-field input')?.placeholder ??
+      (r.querySelector('.val .chip-name') ?? r.querySelector('.val .cur') ?? r.querySelector('.val'))!.textContent!.trim(),
     [...r.querySelectorAll('.tag .pill')].map((p) => p.textContent!.trim()).join(' '),
   ]);
 const switchOf = (el: HTMLElement, name: string) => el.querySelector<HTMLInputElement>(`input[role=switch][aria-label="${name}"]`);
@@ -86,7 +88,8 @@ describe('PolicyEditor', () => {
     // Below 40rem the column head is hidden; each toggle then carries the text itself.
     expect(el.querySelectorAll('.act .narrow')).toHaveLength(5);
     await edit(fixture, el);
-    expect(rows(el)).toEqual(before);
+    // Same rows; the folder becomes its field, empty: "No folder selected".
+    expect(rows(el)).toEqual([...before.slice(0, 4), ['Sign-up folder', 'No folder selected', 'Built-in']]);
     expect(switchOf(el, 'Require passkey')!.disabled).toBe(false);
   });
 
@@ -214,7 +217,7 @@ describe('PolicyEditor', () => {
       refs: { [SIGNUPS.id]: SIGNUPS }, signup_clients: [WIKI],
     };
     const pick = (fixture: ComponentFixture<unknown>, o: object) => {
-      fixture.debugElement.query(By.directive(Picker)).componentInstance.picked.emit(o);
+      fixture.debugElement.query(By.directive(FolderField)).componentInstance.picked.emit(o);
       fixture.detectChanges();
     };
 
@@ -250,9 +253,10 @@ describe('PolicyEditor', () => {
     it('clears the default\'s folder to none', async () => {
       const { fixture, el, api } = await setup(null, { def: OPEN });
       await edit(fixture, el);
-      button(el, 'Clear')!.click();
+      el.querySelector<HTMLButtonElement>('idp-folder-field button[aria-label="Clear Sign-up folder"]')!.click();
       fixture.detectChanges();
-      expect(rows(el)[4]).toEqual(['Sign-up folder', 'None', 'Built-in']);
+      expect(el.querySelector<HTMLInputElement>('idp-folder-field input')!.placeholder).toBe('No folder selected');
+      expect(rows(el)[4][2]).toBe('Built-in');
       await save(fixture, el);
       expect(api.patchPolicy).toHaveBeenCalledWith(null, { signup_folder_id: null });
     });
