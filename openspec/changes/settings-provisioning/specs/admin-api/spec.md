@@ -12,7 +12,7 @@ it. A body over 2 MiB SHALL be refused with 413 and a value or image the
 rules refuse with 422, each naming the field. A write giving a configured field another value than the
 configured one, and a `PUT` or `DELETE` of a configured image, SHALL be refused with 409 naming the field
 and saying it is set by configuration, without reading an image body, and nothing SHALL change. Every
-write SHALL answer with the resulting theme. A path id
+write SHALL answer with the resulting theme as `GET` would, configured values and fields included. A path id
 that names no client SHALL be answered with 404.
 
 #### Scenario: Client theme read
@@ -59,6 +59,10 @@ that names no client SHALL be answered with 404.
 - **WHEN** the settings file sets `clients.crm.heading: Sign in to Sales CRM` and an administrator holding `write` on crm patches crm's theme with `{"heading": "Sign in to Sales CRM", "accent": "#c2410c"}`
 - **THEN** the response is 200 with crm's accent `#c2410c`, and one `theme.update` event records the accent alone
 
+#### Scenario: Write answer keeps configured fields
+- **WHEN** `IDP_SETTING_ACCENT=#0b5cad` is set while the stored default accent is `#c2410c`, and an administrator holding `write` on the root folder patches the default theme with `{"wordmark": "ACME"}`
+- **THEN** the response is 200 with the wordmark `ACME`, the accent `#0b5cad`, and `IDP_SETTING_ACCENT` as the accent's source
+
 #### Scenario: Configured logo upload
 - **WHEN** the default's logo is configured and an administrator holding `write` on the root folder puts a PNG to `/api/theme/logo`
 - **THEN** the response is 409 naming `logo` and the body is not read
@@ -71,7 +75,8 @@ client's principals admit users of its effective sign-up folder, by listing it o
 SHALL list, as related objects, the clients other than the built-in admin client whose principals list
 the effective sign-up folder or a folder above it, none where there is no existing effective folder. Both
 SHALL name every existing folder they refer to as a related object; a sign-up folder that does not
-exist SHALL be given by its id alone, and a configured one that was not found as `null`. Both SHALL name
+exist SHALL be given by its id alone, and a configured one that was not found as `null` wherever it is
+given, naming no related object. Both SHALL name
 the policy's configured fields, `overridable` included, each with its source: `IDP_SETTINGS_FILE` or the
 variable's name. `PATCH` of either
 SHALL change the fields the body names, `null` unsetting a field, and the default's `PATCH` SHALL also
@@ -80,11 +85,11 @@ folder id; one that is not a folder on which the caller holds `create` SHALL be 
 `signup_folder_id`. An `overridable` list naming a field that
 is not a policy field SHALL be refused with 422 naming `overridable`; a client's `PATCH` naming
 `overridable` SHALL be refused with 400. Giving a configured field, `overridable` included, another value
-than the configured one, `null` included, SHALL be refused with 409 naming the field and saying it is set
-by configuration, and nothing SHALL change. Otherwise, setting a client's field that the client may not
+than the configured one, `null` included unless the configured sign-up folder was not found, SHALL be
+refused with 409 naming the field and saying it is set by configuration, and nothing SHALL change. Otherwise, setting a client's field that the client may not
 override to a value other than its current one SHALL be refused with 409 naming the field, and nothing SHALL change;
 unsetting it SHALL be accepted. Every write SHALL answer
-with the resulting policy. A path id that names no client SHALL be answered with 404. Every change SHALL
+with the resulting policy as `GET` would, configured values and fields included. A path id that names no client SHALL be answered with 404. Every change SHALL
 record one `policy.update` event in the same transaction, targeting the client for a client's policy and
 the root folder for the default, naming each changed field with its old and new value; a change that
 changes nothing SHALL record nothing.
@@ -163,4 +168,12 @@ changes nothing SHALL record nothing.
 
 #### Scenario: Configured folder not found
 - **WHEN** the settings file sets `default.signup_folder: /people/signups` and no such folder existed at start
-- **THEN** `GET /api/policy` gives `signup_folder_id` as `null` and names `IDP_SETTINGS_FILE` as its source
+- **THEN** `GET /api/policy` gives `signup_folder_id` as `null`, names no related object for it, and names `IDP_SETTINGS_FILE` as its source
+
+#### Scenario: Missing configured folder sent back
+- **WHEN** the configured sign-up folder of the case above was not found, and an administrator holding `write` on the root folder patches the default with `{"signup_folder_id": null, "require_approval": true}`
+- **THEN** the response is 200 and `require_approval` is stored
+
+#### Scenario: Policy write answer
+- **WHEN** the settings file sets `default.overridable: []`, and an administrator holding `write` on crm patches crm's policy with `{"require_mfa": null}`
+- **THEN** the response lists every policy field as not overridable, names no configured field of crm, and gives the effective values with the default's configured values

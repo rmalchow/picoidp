@@ -94,15 +94,21 @@ database for that field is kept untouched but ignored while the configuration se
 
 The file and variables are read once, when the binary starts. Changing them takes a restart.
 
-- A file that does not parse, an unknown key anywhere (`colour:`, a misspelt `requre_mfa:`), a value
+- `IDP_SETTINGS_FILE` naming a file that is missing, unreadable, not a regular file or over 64 KiB, a
+  file that does not parse, YAML anchors, aliases, merge keys or tags, an unknown key anywhere (`colour:`, a misspelt `requre_mfa:`), a value
   the admin API would refuse (accent `#f59e0b`, too light), an unreadable or oversized image, an
   `IDP_SETTING_*` variable that names no field, or a boolean other than `true`/`false` **stops the start**
-  with a message naming the key, e.g. `IDP_SETTINGS_FILE: default.accent: white text on #f59e0b has a
-  contrast of 2.14:1; at least 4.5:1 is needed`.
+  with a message naming the key and its line, e.g. `IDP_SETTINGS_FILE: line 2: default.accent: white
+  text on #f59e0b has a contrast of 2.14:1; at least 4.5:1 is needed`. The messages are the idp's own
+  and never quote the file beyond a refused setting's value, so a variable pointed at the wrong file (a
+  secrets file) does not leak it into the logs.
+- A value starting with `#` must be quoted (`accent: "#0b5cad"`): unquoted, YAML reads the rest of the
+  line as a comment, and the message for the resulting empty value says so.
 - A client id that names no client, or a folder path that names no folder, is **logged as a warning**
   instead: the client or folder may simply not have been created yet. The client's values are skipped;
-  the folder is treated as a folder that does not exist, so sign-up stays closed for that scope. A
-  restart after creating it applies it.
+  the folder is treated as a folder that does not exist, so sign-up stays closed for that scope (a
+  deviation from § 7's "skipped", awaiting the owner's confirmation; design Decision 6). A restart
+  after creating it applies it.
 
 ### Only settings
 
@@ -139,14 +145,17 @@ the stored one wherever a value is read (design Decision 13).
 
 - **Backend**: `internal/config` (new `settings.go`: reading and validating the file and the variables,
   the images normalised; `IDP_SETTINGS_FILE` known), `internal/directory` (the overlay around
-  `readSettings` and `readThemeImage`, writes refusing configured fields, `FolderByPath`, exported
-  validators for the theme texts and the accent), `internal/web` (`configured` in the theme and policy
-  answers, the 409, the image `PUT`/`DELETE` refused before the body is read), `cmd/idp/main.go`
+  `readSettings` and `ThemeImage`, writes refusing configured fields, `FolderByPath`, exported
+  validators for the theme texts, the accent, client ids and folder names), `internal/web` (`configured` in the theme and policy
+  answers and in the answers of every write, which re-read through the overlay; the 409; the image
+  `PUT`/`DELETE` refused before the body is read), `cmd/idp/main.go`
   (resolving client ids and folder paths after the bootstrap, the warnings).
 - **Frontend** (admin app): `admin-api.ts`, `theme-editor.ts`, `policy-editor.ts`, with specs.
 - **Docs**: `deployment/README.md` (the two variables, a "Preconfigured settings" section),
   `deployment/settings.example.yaml` (new), `deployment/docker-compose.example.yml` (commented mount),
   `docs/development.md`, `development/.env.example`, `development/docker-compose.yml` (passes
-  `IDP_SETTINGS_FILE` through, empty by default).
+  `IDP_SETTINGS_FILE` and `IDP_SETTING_REQUIRE_MFA` through, empty by default).
+- **Dev seed** (`backend/scripts/seed`): unchanged. It writes through the store without the
+  configuration, so it is not refused; what it writes to a configured field stays hidden.
 - **No migration, no table, no column, no endpoint.** One new environment variable
   (`IDP_SETTINGS_FILE`) and one family (`IDP_SETTING_<FIELD>`), one new direct dependency.

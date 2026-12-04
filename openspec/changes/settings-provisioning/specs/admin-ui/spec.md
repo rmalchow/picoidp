@@ -66,6 +66,10 @@ caller without `write` on the theme's object.
 - **WHEN** `IDP_SETTING_ACCENT=#0b5cad` is set and an administrator holding `write` on the root folder edits the default's Theming section, changes the wordmark and saves
 - **THEN** the accent shows `#0b5cad` with a lock, marked as set by `IDP_SETTING_ACCENT`, offers no change, and `PATCH /api/theme` is sent with the wordmark alone
 
+#### Scenario: Lock kept after a save
+- **WHEN** the save of the case above is answered
+- **THEN** the accent still shows `#0b5cad` with the lock, marked as set by `IDP_SETTING_ACCENT`
+
 #### Scenario: Configured client heading
 - **WHEN** the settings file sets `clients.crm.heading` and an administrator holding `write` on `crm` edits its Theming section
 - **THEN** the heading shows the configured value marked as set by the settings file, with no toggle

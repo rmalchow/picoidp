@@ -79,13 +79,17 @@ The variables are documented in `deployment/README.md` (the table under "Run"),
   admin app shows it locked with its source.
 - Read once at start; every mistake that can be found without the database stops the start naming the
   key; what needs the database (client ids, folder paths) warns.
-- No caller of the settings changes: the overlay sits under `readSettings` and `readThemeImage`.
+- No reader of the settings changes: the overlay sits under `readSettings` and the public image read
+  `ThemeImage`. (The write handlers change: they answer from a re-read, Decision 10.)
 
 **Non-Goals:**
 
 - Provisioning clients, users, folders, groups, memberships or ACLs.
 - Reloading the configuration without a restart (no `SIGHUP`, no file watching).
 - Configuring settings of the built-in admin client `idp-admin` (it has none of its own today).
+- Configuring "no image". A configured `logo` or `background` is always an image file; there is no
+  value meaning "no logo, and nobody may upload one". Leaving the key out leaves the image to the
+  administrators. (An empty string is refused as "must be an absolute path".)
 - Any migration, table, column or endpoint.
 
 ## Decisions
@@ -99,10 +103,11 @@ Reading the configuration splits along what needs the database:
 
 ```
 config.Load(environ)                        no log, no database; errors → exit 2, one message
- ├─ IDP_SETTINGS_FILE: read, YAML-decode strictly (Decision 2)
+ ├─ IDP_SETTINGS_FILE: open (a regular file, ≤ 64 KiB), parse one YAML document,
+ │    walk it by hand (Decision 2)
  ├─ IDP_SETTING_*: parse (Decision 4), laid over the file's default
  ├─ every value validated by the admin API's own rules (Decision 3)
- └─ every image read and normalised (Decision 5)
+ └─ every image read and normalised, each path once (Decision 5)
       ↓  cfg.Settings: *directory.Configured, client ids and folder paths still as text
 main: log → database → migrations → … → dir.Bootstrap → dir.FillSearchKeys
       ↓
@@ -111,8 +116,22 @@ dir.Configure(ctx, cfg.Settings)            needs the database; problems → war
  ├─ folder paths → folder ids, FolderByPath (Decision 6)
  └─ installs the overlay; one info line "settings configured"
       ↓
+purge goroutines start (dir.RunPurge, authn.RunPurge, provider.RunMaintain)
+      ↓
 listener opens
 ```
+
+- **`IDP_SETTINGS_FILE` set but unusable stops the start**, naming the variable and the operating
+  system's error text, never the content: a path that does not exist
+  (`IDP_SETTINGS_FILE: open /etc/idp/settings.yaml: no such file or directory`), cannot be read, is a
+  directory or another non-regular file (`must be a regular file`), or is larger than 64 KiB (`must be
+  at most 64 KiB`; read through `io.LimitReader(f, 64 KiB + 1)`, so a wrong path pointing at a huge
+  file is not read whole). An operator who set the variable meant a file; starting without it would
+  serve unconfigured, editable settings. 64 KiB is some fifty times what a file configuring the default
+  and a dozen clients needs. **(decided 2026-12-04 while the owner was away, revisit if wrong)**
+- `dir.Configure` runs **before the purge goroutines start**, not only before the listener: every reader
+  of the settings then sees the overlay from its first read, and the overlay field is written once
+  before any other goroutine of the `Service` exists (Decision 8).
 
 - Errors from the first phase join the existing `config.Error`, so a bad accent and a missing
   `IDP_SMTP_URL` are reported **together** in one message, as every configuration error is today. The
@@ -128,7 +147,7 @@ Rejected: reading the file in `directory` at `dir.Configure` time. Its errors wo
 the database is open and migrated, one at a time, through the logger, instead of in the one message
 that lists every bad variable. A typo in an accent should not migrate a database first.
 
-### 2. The file: strict YAML
+### 2. The file: strict YAML, walked by hand
 
 ```yaml
 default:            # optional
@@ -138,30 +157,57 @@ clients:            # optional
     <field>: <value>
 ```
 
+**How it is read.** The file is parsed into a `yaml.Node` tree (the parser's syntax tree: every
+mapping, sequence and scalar with its tag, its text and its line), and `internal/config` walks that tree
+itself, field by field, instead of letting the parser decode into Go structs. The reason is what the
+parser's own error messages contain: a type error such as `cannot unmarshal !!str `s3cret-pa...` into
+bool` quotes the start of the offending scalar. If `IDP_SETTINGS_FILE` pointed by mistake at a secrets
+file that happens to parse as YAML (an `.env`, a compose file with passwords), the start message would
+leak part of a secret into the logs. Walking the nodes, every message is the idp's own: the key path and
+the line (a key is quoted, a value never, except below), e.g. `IDP_SETTINGS_FILE: line 4: default.require_mfa: must be true or false`, quoting a value
+only where it is the value of a known setting being refused (an accent's text). **(decided 2026-12-04
+while the owner was away, revisit if wrong)**
+
+- **A syntax error** is reported as `IDP_SETTINGS_FILE: not valid YAML (line N)`: the line number is
+  taken from the parser's error, its text is not passed on (some syntax messages quote the character or
+  token found).
 - **Unknown keys are errors**, at every level, naming the path: `colour` under `default` →
-  `IDP_SETTINGS_FILE: default.colour: unknown setting`; `overridable` under a client →
-  `clients.crm.overridable: only the default has overridable fields`. The parser's
-  `Decoder.KnownFields(true)` refuses unknown struct fields; the client map is checked by hand. A
-  misspelt `requre_mfa: true` that were silently ignored would leave the idp **without** the MFA
-  requirement its operator believes in: of all mistakes, the most dangerous one to forgive.
-- **Duplicate keys are errors** (the parser refuses them in a mapping).
-- **One document.** A second document (`---` followed by more) is refused: it would otherwise be
-  silently ignored. An empty file, or one holding only comments, configures nothing and is accepted.
-- **`null` is refused** wherever a value is expected (`require_mfa:` with nothing after it, `heading:
-  ~`), naming the key: "omit the key to leave it unconfigured". `null` in the admin API means "unset,
-  inherit"; in the file that is what leaving the key out means, and two spellings of one thing invite
-  the question which one wins. **(decided 2026-12-04 while the owner was away, revisit if wrong)**
-  `default:` or `crm:` with nothing under it is an empty mapping, not a value, and is accepted.
-- **Booleans are `true` or `false`.** YAML 1.1 also reads `yes`, `no`, `on`, `off` as booleans, and the
-  parser accepts them in a boolean field for compatibility; the field type here refuses everything but
-  the two YAML 1.2 spellings (a small `UnmarshalYAML` on a `strictBool`). `require_mfa: "true"` (a
-  quoted string) is refused too.
-- **Texts are YAML strings.** `message: |` keeps line breaks; a number or boolean where a text is
-  expected (`wordmark: 2026`) is refused rather than turned into `"2026"`. An empty string `""` is a
-  value: on a client, "inherit the default's, and nobody may change that"; on the default, "the built-in
+  `IDP_SETTINGS_FILE: line 3: default.colour: unknown setting`; `overridable` under a client →
+  `clients.crm.overridable: only the default has overridable fields`. A misspelt `requre_mfa: true` that
+  were silently ignored would leave the idp **without** the MFA requirement its operator believes in: of
+  all mistakes, the most dangerous one to forgive.
+- **Duplicate keys are errors**, checked in the walk for every mapping (also under `clients`).
+- **No anchors, aliases, merge keys or explicit tags.** YAML lets a file define `&base` once and reuse
+  it as `*base`, or merge it with `<<: *base`, and lets a value carry a tag such as `!!str` or `!secret`.
+  Each is refused naming the line (`anchors and aliases are not supported`, `merge keys are not
+  supported`, `tags are not supported`). They would make "which key sets which field" a question of
+  YAML semantics the walk would have to reimplement, and aliases are the means of the "billion laughs"
+  expansion; a settings file of a few dozen lines needs none of them.
+- **One document.** The decoder is asked for a second document; if there is one (`---` followed by
+  more), the file is refused: it would otherwise be silently ignored. An empty file, or one holding only
+  comments, configures nothing and is accepted.
+- **Empty containers are accepted.** `default:`, `clients:` or `crm:` with nothing under it is YAML
+  `null` in a place where a mapping is expected; it is read as an empty mapping. An empty client entry
+  configures nothing, and a client id that names no client but configures nothing is not warned about
+  (Decision 7).
+- **`null` as a value is refused** (`require_mfa:` with nothing after it, `heading: ~`), naming the
+  key: "no value; omit the key to leave it unconfigured, and quote a value starting with `#`". `null` in
+  the admin API means "unset, inherit"; in the file that is what leaving the key out means, and two
+  spellings of one thing invite the question which one wins. The hint about `#` is there because the
+  likeliest way to write a `null` by accident is `accent: #0b5cad`: in YAML, `#` after a space starts a
+  comment, so that line is `accent:` with nothing. The docs say the same for YAML and compose files
+  (Decision 18). **(decided 2026-12-04 while the owner was away, revisit if wrong)**
+- **Booleans are `true` or `false`**: a plain (unquoted) scalar whose text is exactly one of the two.
+  YAML 1.1 also reads `yes`, `no`, `on`, `off` as booleans; they are refused, and so is the quoted
+  string `"true"`.
+- **Texts are plain or quoted scalars resolving to strings.** `message: |` keeps line breaks; a scalar
+  the parser resolves to a number, boolean or null where a text is expected (`wordmark: 2026`) is
+  refused rather than turned into `"2026"`; write `wordmark: "2026"`. An empty string `""` is a value:
+  on a client, "inherit the default's, and nobody may change that"; on the default, "the built-in
   value, fixed".
-- **Messages quote no file content** beyond the offending value of a setting, which is never a secret
-  (Decision 15).
+- **Client ids are taken from the key's text.** A key is a scalar; its text is used as the client id
+  whatever YAML would resolve it to, so `123:` names the client `123` (a valid client id), not the
+  number 123. Only the walk can do this; struct decoding would turn the key into an integer first.
 
 Example of a refused file and its message (exit status 2, nothing opened):
 
@@ -176,12 +222,16 @@ clients:
 
 ```
 idp: invalid configuration:
-  IDP_SETTINGS_FILE: default.accent: white text on #f59e0b has a contrast of 2.14:1; at least 4.5:1 is needed
-  IDP_SETTINGS_FILE: default.requre_mfa: unknown setting
-  IDP_SETTINGS_FILE: clients.crm.overridable: only the default has overridable fields
+  IDP_SETTINGS_FILE: line 2: default.accent: white text on #f59e0b has a contrast of 2.14:1; at least 4.5:1 is needed
+  IDP_SETTINGS_FILE: line 3: default.requre_mfa: unknown setting
+  IDP_SETTINGS_FILE: line 6: clients.crm.overridable: only the default has overridable fields
 ```
 
-(A YAML syntax error stops decoding at the first one; the parser reports its line.)
+(A syntax error stops reading at the first one; the walk itself reports every problem it finds.)
+
+Rejected: decoding into structs with `Decoder.KnownFields(true)`. It refuses unknown fields and
+duplicate keys, but its type errors quote file content, it accepts aliases and merge keys, and it
+resolves keys before the code sees them (`123:`). The walk is some hundred lines over a dozen fields.
 
 ### 3. Field names, and values checked by the API's own rules
 
@@ -202,9 +252,12 @@ idp: invalid configuration:
   to `signup_folder_id` in the stored and served list. `signup_folder_id` in the file is an unknown key.
   The admin API keeps its names; the `configured` map (Decision 11) uses the **API's** names, since it
   annotates API fields.
-- `directory` exports two small validators, `NormalizeThemeText(field, v string)` and
-  `NormalizeAccent(v string)`, wrapping the unexported ones the API's `ThemePatch.normalize` uses, so the
-  file and the API cannot drift. The messages are the API's, prefixed with the key.
+- `directory` exports four small validators wrapping the unexported ones the API uses, so the file and
+  the API cannot drift: `NormalizeThemeText(field, v string)` and `NormalizeAccent(v string)` (from
+  `ThemePatch.normalize`), `ValidateClientID(v string)` (from `validateSlug`, for the `clients:` keys)
+  and `ValidateFolderName(v string)` (from `validateName(…, folder=true)`, for each segment of a folder
+  path: a segment no folder could be named is a malformed path, not a missing folder). The messages are
+  the API's, prefixed with the key.
 - `overridable` naming a theming field (`overridable: [accent]`) is refused: theming fields are always
   overridable and are not in `PolicyFields`.
 
@@ -237,6 +290,8 @@ idp: invalid configuration:
   harmless default. Here the prefix says the operator meant to fix a setting, and the likely typo is in
   a security switch: `IDP_SETTING_REQUIRE_MFAA=true` warned about and ignored would leave MFA
   unrequired and the field editable. **(decided 2026-12-04 while the owner was away, revisit if wrong)**
+  An unknown name with an **empty** value (`IDP_SETTING_FOO=`) is ignored, as every empty variable is
+  (empty means unset): it configures nothing, and a compose file's `${…:-}` should not stop a start.
 - `IDP_SETTINGS_FILE` joins the `known` table (default empty). It does not start with `IDP_SETTING_`
   (the `S` precedes the underscore), so the two never collide.
 - **Per-client values have no variables** (proposal, Rejected): `IDP_SETTING_CRM_REQUIRE_MFA` could be
@@ -262,6 +317,10 @@ idp: invalid configuration:
   like an upload" is what § 7 decided. One rule is easier to document than two.
 - Images are normalised **one after another** (the existing one-at-a-time semaphore `normalizing`), so
   the peak at start is one decode, as for uploads.
+- **Each path is read and normalised once** per kind: a file naming `/etc/idp/acme.png` as the logo of
+  the default and of five clients reads and decodes it once, and the six scopes share one
+  `*ThemeImage` (same bytes, same digest). Keyed by (path, logo or background), since the two kinds are
+  normalised differently. This bounds both the start's work and the memory to the distinct images.
 - The normalised bytes stay **in memory** for the life of the process, in the overlay, with their
   content type, SHA-256 digest (the theme files' version and ETag, as for a stored image) and pixel
   size. Each is at most 4 MiB by the stored-size rule; in practice a 512×128 PNG is tens of KiB and a
@@ -276,9 +335,9 @@ idp: invalid configuration:
 ### 6. `signup_folder`: a path from the root, resolved once
 
 - **Syntax**, checked at config time: starts with `/`; `/` alone is the root folder; otherwise segments
-  separated by single `/`, none empty, no trailing `/`. `people/signups`, `/people//signups` and
-  `/people/signups/` are refused naming the key. Folder names cannot contain `/` (`validateName`), so a
-  segment is always exactly one folder name.
+  separated by single `/`, none empty, no trailing `/`, each a valid folder name (`ValidateFolderName`).
+  `people/signups`, `/people//signups` and `/people/signups/` are refused naming the key. Folder names
+  cannot contain `/` (`validateName`), so a segment is always exactly one folder name.
 - **Matching** by `name_key`, `db.Key` of the segment (NFC, case-folded), the column that already makes
   folder names unique per parent (`UNIQUE (parent_id, name_key)`): `/People/SignUps` finds
   `/people/signups`, exactly as the admin app's uniqueness check would call them the same name.
@@ -292,15 +351,23 @@ idp: invalid configuration:
   settings"), and the field stays locked in the admin app. § 7 says such a path is "skipped"; skipping
   it outright would let the **stored** `signup_folder_id`, which nobody may see under the configuration
   and which may be stale, take its place, and with `allow_signup: true` configured, open sign-up into a
-  folder the operator did not name. Closed is the safe reading of "skipped".
+  folder the operator did not name. **This deviates from § 7's wording** ("logged as a warning and
+  skipped"), which the owner decided; it is recorded as a deviation needing the owner's confirmation, in
+  this design and in the Decided list of `docs/proposals/sign-in-policy/index.html`.
   **(decided 2026-12-04 while the owner was away, revisit if wrong)**
 - **Resolved once.** The id found at start is what applies until the next start: moving or renaming the
   folder later keeps it (an id follows the folder); deleting it closes sign-up as for any deleted folder.
   After a restart the path is looked up again, and a renamed folder is then not found (warning).
 - The API serves a configured folder that was found as its id, with its reference in `refs`, like a
-  stored one; one that was not found as `signup_folder_id: null` with `configured.signup_folder_id`
-  set. The admin app's existing warning "sign-up is on without an existing sign-up folder" then
-  explains the effect.
+  stored one. One that was not found is held inside the store as the nil UUID (Decision 8), a sentinel
+  that **never leaves the store's callers in `internal/web`**: every answer field that can carry it, the
+  own value, `effective.signup_folder_id` and the default's value, serves it as `null`; it is never
+  passed to `refsJSON` or `SignupClients`, so no reference is looked up for it. `configured.signup_folder_id`
+  names the source. The admin app's existing warning "sign-up is on without an existing sign-up folder"
+  then explains the effect.
+- **`null` equals a configured missing folder** in the configured check of a write (Decision 10): the
+  answer showed `null`, so a client that reads the policy, flips another switch and sends the whole
+  object back sends `"signup_folder_id": null`, and that must not be a 409.
 
 ### 7. `clients:`, by client id, resolved to object ids once
 
@@ -310,13 +377,22 @@ idp: invalid configuration:
 - **Syntax** at config time: a key that is not a valid client id (`CRM`, `crm portal`) is refused
   naming it. `idp-admin` is refused: the built-in admin client follows the default and has no settings
   of its own (oidc "Sign-in policy"), so its values could never apply.
+- **Keys are read as text** (Decision 2): `123:` is the client id `123`.
 - **After the bootstrap**, each key is looked up (`ClientBySlug`). One that names no client is logged
   as a warning (`settings: client not found`, the key) and **skipped**: there is nothing to apply it to.
-  It applies after a restart once the client exists (§ 7).
+  It applies after a restart once the client exists (§ 7). An entry that configures nothing (`crm:`
+  alone) is not looked up and never warned about.
 - The overlay keys a client's configured values by the **object id found at start**. A client deleted
   after start takes its values with it; one created later under the same client id is a new object and
   gets the configured values only at the next start. This keeps the rule "read once" literal: what
   applies is decided at start.
+- **A client deleted after start** must not keep answering with configured settings: by object id with
+  no stored row (a deleted client's row went with it), `readSettings` would otherwise lay crm's
+  configured heading over an empty row and report `found`, and `/theme/{crm-id}.css` would keep serving
+  a stylesheet for a client that no longer exists. So on the by-id path, **for a configured client
+  only** and only when no stored row came back, the overlay checks `SELECT 1 FROM clients WHERE id = ?`
+  before applying; a client without configuration pays nothing. (A stored row proves the client exists:
+  `DeleteClient` deletes it in the same transaction.)
 - `readSettings` by `client_id` (the pages' path) needs the object id to find the configured values when
   the client has no stored row: today that query returns no client row at all then. The overlay holds
   the `client_id → object id` pairs resolved at start; for a `client_id` it knows, it checks the stored
@@ -348,21 +424,35 @@ plus `bySlug map[string]uuid.UUID`. Then:
   `def.Policy.Overridable = "require_mfa allow_signup"`, `def.Policy.SignupFolderID = &id` (or a pointer
   to the nil UUID for a folder not found, which no folder has, so every existing "does the folder
   exist" check says no). A configured image sets `LogoType` and `LogoDigest` from the in-memory image.
-  A client with configured values but no stored row reports `found` as true: callers use `found` to mean
-  "this client has settings" (`/theme/{key}.css` answers 404 for a client without; `SignUpFor` looks the
-  client up only when not found).
-- **`readThemeImage`** returns the in-memory image for a configured logo or background, without a
-  query.
+  A client with configured values but no stored row reports `found` as true, **and its `own.ID` is set
+  to the client's object id resolved at start**: callers use `found` to mean "this client has settings"
+  (`/theme/{key}.css` answers 404 for a client without; `SignUpFor` looks the
+  client up only when not found), and the pages build the theme files' URLs from `own.ID`
+  (`internal/web/theme.go`, `themeKey`): left as the nil UUID, crm's sign-in page would link
+  `/theme/default.css` and `/theme/default/logo` instead of `/theme/{crm-id}.css`, and show the
+  default's logo under crm's heading.
+- **Image bytes**: `ThemeImage(ctx, id, which)`, the one public read of the bytes, checks the overlay
+  first and returns the in-memory image for a configured logo or background without a query (for a
+  client, after the existence check above). `readThemeImage(tx, …)` itself stays the raw read of the
+  stored bytes, which `SetThemeImage` keeps using inside its transaction for the audit trail's old image:
+  that must describe the stored image, not the configured one. (The earlier changes said "wrap
+  `readThemeImage`"; wrapping the public method instead keeps the one raw read raw.)
 - **`Effective`, `Locked` and every caller are unchanged.** They compute from what `readSettings`
   returns, so the configured overridable list governs the locks, the configured `require_mfa` governs
   every authorization, and the theme files' version follows the configured content.
-- **Writes**: `takeSettings` stays raw (the audit trail's old values are stored values). The two places
-  a write needs the overlay are the refusal (Decision 10) and `UpdatePolicy`'s lock check on a client,
-  which reads the default's row: it lays the default's configured `overridable` over it, so the 409
-  `locked` answer and `Effective` agree.
+- **Writes**: `takeSettings` stays raw (the audit trail's old values are stored values). The places a
+  write needs the overlay are the refusal (Decision 10), `UpdatePolicy`'s lock check on a client, which
+  reads the default's row: it lays the default's configured `overridable` over it, so the 409 `locked`
+  answer and `Effective` agree, and **the write's answer** (Decision 10): the store's write functions
+  return the raw rows they wrote, so the handlers re-read after the transaction.
 - **No overlay installed** (no file, no variables): `readSettings` behaves byte for byte as today. The
-  overlay is a field of `Service` set once before the listener opens and never written again, so it
-  needs no lock.
+  overlay is a field of `Service` set once by `Configure`, before the purge goroutines and the listener
+  start (Decision 1), and never written again, so it needs no lock.
+- **Only a configured `Service` refuses.** The refusal and the overlay live in the `Service` that
+  `Configure` was called on: the binary's. A program that opens the database with `directory.New` and
+  never calls `Configure` (the dev seed, `backend/scripts/seed`; the tests) reads and writes stored
+  values as today, and its writes to a field the binary has configured change the stored value, hidden
+  until the field leaves the configuration (Decision 12, Decision 18).
 
 ### 9. Configured fields and the override rules
 
@@ -399,10 +489,27 @@ inputs it computes from. What that gives, worked through:
   other than its current one"): a script that reads a policy, flips one switch and sends the whole
   object back keeps working. `null` (or `""` for a theme text) is a value other than the configured
   one: unsetting a configured field is refused too, unlike a locked one, because the stored value is
-  not what applies anyway. **(decided 2026-12-04 while the owner was away, revisit if wrong)**
+  not what applies anyway. One exception: for a configured sign-up folder that was **not found**,
+  `null` is the value the answers show, so `null` counts as the configured value (Decision 6).
+  **(decided 2026-12-04 while the owner was away, revisit if wrong)**
 - Order: the body is decoded and validated first (400, 422), then the configured check (409), then the
   `locked` check (409 `locked`): a field both configured and locked answers `configured`, the more
   permanent reason.
+- One order that already exists and stays: `patchPolicy` checks a given `signup_folder_id` (a folder on
+  which the caller holds `create`, else 422) in the handler, before the store runs. A body giving a
+  configured `signup_folder_id` a folder the caller cannot create in is therefore answered 422, not
+  409; with a folder the caller may use, 409. Both refuse and change nothing; moving the 409 into the
+  handler ahead of the 422 would split the configured check over two layers for no difference in
+  effect.
+- **Every write answers with what applies.** `UpdateTheme`, `SetThemeImage` and `UpdatePolicy` return
+  the raw rows they wrote (`takeSettings` plus the changes). Answering those (`themeAnswer(st)`,
+  `writePolicy(def, own)` today) would show the **stored** accent right after a save and drop
+  `configured`: the admin app would re-render the saved section with the configured field unlocked,
+  showing a value that does not apply. So after the transaction commits, the handlers of `PATCH`,
+  `PUT` and `DELETE` re-read through `Settings` / `SettingsPair` (that is, `readSettings` and the
+  overlay) and build the answer, `configured`, `locked` and `effective` included, from those values,
+  exactly as the `GET` does. One more query per write; writes are rare. The store's return values stay
+  what they are (the seed and the tests use them).
 - `PUT` or `DELETE` of `…/logo` or `…/background` on a configured image is refused with 409 naming
   the image, **after** the permission check and **before** the body is read: the 2 MiB is never
   received, as today's permission rule already demands for a refused caller.
@@ -444,7 +551,10 @@ GET /api/policy
 ### 12. Stored values under a configured field: kept, ignored, not shown
 
 - Nothing is written to the database at start, and nothing is deleted: the stored value of a configured
-  field stays as it was. Reads do not see it; writes cannot reach it (Decision 10).
+  field stays as it was. Reads do not see it; writes through the binary cannot reach it (Decision 10).
+  **Only writes through a configured `Service` are refused** (Decision 8): the dev seed, which calls the
+  store directly without `Configure`, still writes stored values, which stay hidden while the field is
+  configured.
 - The API does **not** show it. Showing a value that has no effect would need its own place in every
   answer and every editor row, for the rare case of a field that was edited before it was configured.
 - Consequence: **removing a field from the configuration brings its stored value back** (at the next
@@ -484,6 +594,9 @@ GET /api/policy
   by the default" and the kept value as "Set by the settings file", without Clear (Decision 9).
 - A 409 `configured` (another administrator's restart under a new configuration between load and save)
   is shown at the field, as `locked` is.
+- **The lock survives a save.** The editors re-render from the write's answer; since that answer now
+  carries the configured values and `configured` (Decision 10), a configured row stays locked after the
+  section is saved, uploaded to or cleared. A spec checks it.
 - The preview is unchanged: it draws from the values the answers carry, which are the configured ones.
 
 ### 15. Audit and logging
@@ -503,8 +616,8 @@ GET /api/policy
 ### 16. The dependency: `go.yaml.in/yaml/v3`
 
 - **Chosen**: `go.yaml.in/yaml/v3`, the continuation of `gopkg.in/yaml.v3` maintained by the YAML
-  organisation since the original was archived in 2025; same API (`yaml.NewDecoder`,
-  `Decoder.KnownFields(true)`, `yaml.Node`, `Unmarshaler`), no dependencies of its own, pure Go. It is
+  organisation since the original was archived in 2025; same API, no dependencies of its own, pure Go.
+  This change uses only `yaml.NewDecoder` and `Decoder.Decode` into a `yaml.Node` (Decision 2). It is
   already in `backend/go.sum` at v3.0.6, required by `pressly/goose/v3` (v3.0.6) and `go-webauthn`
   (v3.0.5): adding it as a direct requirement pins a module the build already resolves.
 - Rejected: `gopkg.in/yaml.v3` (archived, unmaintained); `github.com/goccy/go-yaml` (maintained and
@@ -516,61 +629,88 @@ GET /api/policy
 
 ### 17. Tests
 
-- `internal/config` (no database): the file's strictness (unknown key at each level, duplicate key,
-  second document, `null`, `yes`, quoted `"true"`, a number as a text, `overridable` on a client or
-  naming `accent`, `idp-admin` as a key, a malformed client id, a malformed folder path, a relative image
-  path); values refused by the API's rules with the API's message prefixed by the key; every error of a
+- `internal/config` (no database): the file itself (unset → nothing configured; set to a missing path,
+  a directory, an unreadable file → refused naming `IDP_SETTINGS_FILE` and the OS error; 64 KiB + 1
+  byte → refused; a secret-looking non-YAML file, e.g. `PASSWORD=s3cret` lines or `key: s3cret` under
+  an unknown key, → the message does not contain `s3cret`); the file's strictness (unknown key at each
+  level, duplicate key in `default` and under `clients`, second document, anchor and alias, merge key
+  `<<`, explicit tag, `null` value with the quoting hint, `accent: #0b5cad` read as `null`, empty
+  `default:`/`clients:`/`crm:` accepted, `yes`, quoted `"true"`, a number as a text, `123:` as client
+  id `123`, `overridable` on a client or naming `accent`, `idp-admin` as a key, a malformed client id, a
+  malformed folder path or segment, a relative image path, line numbers in messages); values refused by the API's rules with the API's message prefixed by the key; every error of a
   bad file **and** a bad unrelated variable in one `config.Error`; the variables (each field; empty
   unset; `TRUE` and `1` refused; `IDP_SETTING_OVERRIDABLE` with spaces, with an empty item; an unknown
-  `IDP_SETTING_` name refused; a variable over the file with its source); images (a 2000×400 PNG becomes
-  a 512×102 PNG; a 3 MiB file refused without being read past the limit; a pixel bomb refused without
-  decoding; a missing file named by key); an empty file configures nothing.
+  `IDP_SETTING_` name refused, and ignored when empty; a variable over the file with its source); images
+  (a 2000×400 PNG becomes a 512×102 PNG; a 3 MiB file refused without being read past the limit; a pixel
+  bomb refused without decoding; a missing file named by key; one path used by three scopes normalised
+  once, the scopes sharing the image); an empty file configures nothing.
 - `internal/directory`, **on SQLite, PostgreSQL and MariaDB** (`dbtest`, `development/dev test`):
   `FolderByPath` (`/`, a nested path, case-folded match, missing segment); `Configure` (client found by
   id and by slug, client not found skipped with a warning, folder not found configured as missing, a
   client created after `Configure` gets nothing, a recreated client id gets nothing); the overlay over
   each public read of the table in Context (texts, accent, image digest and bytes, each policy field,
-  `overridable` changing `Locked` and `Effective`, `found` true for a configured client without a row);
+  `overridable` changing `Locked` and `Effective`, `found` true and `own.ID` the client's id for a
+  configured client without a row; a configured client deleted after `Configure`: by id and by slug,
+  no configured values, `found` false, `ThemeImage` not found);
   writes (`UpdateTheme`, `SetThemeImage`, `UpdatePolicy`) refusing a different value with the
   configured error and writing and recording nothing, accepting the same value as a no-op, and the lock
   check using the configured `overridable`; the stored row untouched throughout; no overlay → the
   existing tests unchanged.
-- `internal/web`: `configured` in the four answers (`{}` without configuration); 409 `configured` for
-  `PATCH` and for an image `PUT` whose body is not read (a reader that fails the test when read) and
-  `DELETE`; the sign-in page, `/theme/{key}.css` and `/theme/{key}/logo` serving configured values; an
+- `internal/web`: `configured` in the four answers (`{}` without configuration); the **200 answers** of
+  `PATCH`, `PUT` and `DELETE` carrying the configured values, `configured`, and for a client policy
+  `locked` and `effective` computed with the overlay; 409 `configured` for `PATCH` and for an image
+  `PUT` whose body is not read (a reader that fails the test when read) and `DELETE`; a configured
+  folder not found served as `null` in own, effective and the default's value with no ref, and a
+  `PATCH` sending `"signup_folder_id": null` back accepted; crm configured without a stored row: its
+  sign-in page links `/theme/{crm-id}.css` and `/theme/{crm-id}/logo`, and both are served; the
+  sign-in page, `/theme/{key}.css` and `/theme/{key}/logo` serving configured values; an
   authorization of crm demanding a second factor under a configured `require_mfa`; `TestGoldenPages`
   unchanged without configuration.
 - `cmd/idp`: `run` with a bad settings file exits 2 before opening the database; with a client id not
   found it starts and logs the warning.
 - Admin app: `theme-editor.spec.ts` and `policy-editor.spec.ts` (the tag with each source, no toggle,
   no upload, no Edit when all configured, `patchOf` without configured fields, the overridable column
-  fixed, the locked-and-configured client row without Clear, 409 `configured` at the field).
+  fixed, the locked-and-configured client row without Clear, 409 `configured` at the field, the
+  configured row still locked after a save re-renders from the answer).
 
 No migration, so no migration test; the store tests run on all three databases because `FolderByPath`
 and the overlay's slug lookup are queries.
 
 ### 18. Docs, example file, dev stack, seed
 
-- `deployment/settings.example.yaml`, new: every key, commented, with the dev-seed-like values of the
-  worked example below and the image lines commented out (the repository ships no example images).
+- `deployment/settings.example.yaml`, new: every key of the default, commented, the image lines
+  commented out (the repository ships no example images), and the `clients:` block commented out with
+  a note that `crm` and `/signups` are names from the dev seed, to be replaced by the deployment's own.
 - `deployment/README.md`: two rows in the "Run" table (`IDP_SETTINGS_FILE`, `IDP_SETTING_<FIELD>`) and
   a "Preconfigured settings" bullet: authoritative, read once, what stops the start and what warns,
   stored values kept and back when the configuration drops a field, nothing audited, a configured
-  default policy applies to the administration at once (Risks).
+  default policy applies to the administration at once (Risks), and **quote values starting with
+  `#`**: in YAML (the settings file and compose files alike) `accent: #0b5cad` is `accent:` followed by
+  a comment; write `accent: "#0b5cad"`. The existing sentence "An unknown `IDP_*` variable is logged as
+  a warning" gains the exception: an unknown non-empty `IDP_SETTING_*` variable stops the start.
 - `deployment/docker-compose.example.yml`: commented lines mounting `./settings.yaml` at
   `/etc/idp/settings.yaml` and setting `IDP_SETTINGS_FILE`, and one `IDP_SETTING_REQUIRE_MFA` example.
-- Dev stack: `development/docker-compose.yml` passes `IDP_SETTINGS_FILE: ${IDP_SETTINGS_FILE:-}`
-  (empty: nothing configured, the seed works as today); `development/.env.example` shows
-  `IDP_SETTINGS_FILE=/app/deployment/settings.example.yaml` commented out (the repository is mounted at
-  `/app`); `docs/development.md` says how to try it and that the seed (`backend/scripts/seed`) then gets
-  409 `configured` for the fields the file fixes.
-- The seed is not changed: it writes settings through the admin API on a dev stack that, by default,
-  configures nothing. Teaching it to skip configured fields would serve only the "try it" case.
+- Dev stack: the idp service's `environment` in `development/docker-compose.yml` lists each variable it
+  passes (no `env_file` for idp; only Traefik has one, for its own credentials). It gains exactly
+  `IDP_SETTINGS_FILE: ${IDP_SETTINGS_FILE:-}` (empty: nothing configured, the seed works as today) and
+  `IDP_SETTING_REQUIRE_MFA: ${IDP_SETTING_REQUIRE_MFA:-}`, the one variable the worked example and
+  `docs/development.md` use; other `IDP_SETTING_*` variables are tried by adding them to the compose
+  file by hand. Rejected: an `env_file: .env` on the idp service, which would pass every line of
+  `development/.env` (the database password, the generated pepper and key) whether needed or not.
+  `development/.env.example` shows both lines commented out, the file as
+  `/app/deployment/settings.example.yaml` (the repository is mounted at `/app`).
+- `docs/development.md` says how to try it, and that **the seed does not see the configuration**: it
+  runs as its own program on the store (`backend/scripts/seed/plan.go` calls `UpdateTheme` and
+  `UpdatePolicy` on a `directory.Service` without `Configure`), so it is not refused; it writes stored
+  values, which stay hidden behind the configured ones until the configuration drops those fields.
+  (Where a stored policy exists, the seed leaves it alone, as today.)
+- The seed is not changed. Teaching it to read the configuration would serve only the "try it" case.
 
 ## Worked example
 
-`development/.env` sets `IDP_SETTINGS_FILE=/app/deployment/settings.example.yaml` and
-`IDP_SETTING_REQUIRE_MFA=true`. The file:
+On the dev stack, `development/.env` sets `IDP_SETTINGS_FILE=/app/deployment/settings.example.yaml` and
+`IDP_SETTING_REQUIRE_MFA=true`; `development/docker-compose.yml` passes both to the idp service
+(Decision 18). The file, with its client block uncommented for the example:
 
 ```yaml
 default:
@@ -613,8 +753,10 @@ PATCH /api/policy  {"require_mfa": true, "require_passkey": true}
 → 200; require_passkey stored (one policy.update event: require_passkey null → true); require_mfa untouched
 ```
 
-The seed's earlier `PATCH /api/policy {"overridable": [all five]}` would now answer 409 naming
-`overridable`. Removing `IDP_SETTING_REQUIRE_MFA` and restarting: the file's `require_mfa: false` applies,
+Had the seed run after this start (it writes through the store, not the API), its default
+`overridable` would have been stored and stay hidden behind the configured list; nothing is refused.
+After tess's 409, the Sign-in section re-rendered from the 200 answer of her second save still shows
+Require MFA locked, set by `IDP_SETTING_REQUIRE_MFA`. Removing `IDP_SETTING_REQUIRE_MFA` and restarting: the file's `require_mfa: false` applies,
 source `IDP_SETTINGS_FILE`. Removing `require_mfa` from the file too: the stored value applies again
 and the row is editable.
 
@@ -662,12 +804,21 @@ From this change:
   after a migration.
 - **Lenient YAML** (unknown keys warned, `yes` as a boolean): a misspelt security switch would be
   ignored (Decision 2).
+- **Struct decoding with `KnownFields(true)`** (Decision 2): its error messages quote file content,
+  it accepts aliases and merge keys, and it resolves `123:` to a number.
+- **Anchors, aliases, merge keys and tags** (Decision 2): YAML semantics the walk would have to
+  reimplement, for files of a few dozen lines.
+- **Starting without a settings file that `IDP_SETTINGS_FILE` names** (Decision 1): the operator meant
+  a file, and the idp would serve editable defaults instead.
 - **`null` in the file meaning "unset"** (Decision 2): two spellings for "not configured".
 - **An empty variable fixing a field as empty** (Decision 4): compose interpolation produces empty
   variables nobody meant.
 - **A keyword `none` for an empty `IDP_SETTING_OVERRIDABLE`** (Decision 4): the file covers it.
 - **Relative image paths** (Decision 5): relative to what is ambiguous.
 - **Images read per request, or written to the database at start** (Decision 5).
+- **Answering writes from the rows the store wrote** (Decision 10): shows stored values that do not
+  apply and drops `configured`.
+- **An `env_file: .env` for the dev idp service** (Decision 18): passes every secret of the file.
 - **A folder path not found falling back to the stored folder** (Decision 6): could open sign-up into a
   folder nobody named.
 - **Configured client values by client id at every read** (so a client created later picks them up
@@ -682,9 +833,19 @@ From this change:
   under running requests and the images to be normalised while serving.
 - **Copying the theming, oidc and signup requirements to add "or configured"** (Decision 13).
 
+## Deviation from the shaping proposal
+
+- **§ 7: "a client id or folder path that does not exist is logged as a warning and skipped".** For a
+  client id this change does exactly that. For a **folder path** it logs the warning but keeps the
+  field configured, as a folder that does not exist, so sign-up stays closed and the stored folder does
+  not take its place (Decision 6). This needs the owner's confirmation; it is recorded in the Decided
+  list of `docs/proposals/sign-in-policy/index.html`. **(decided 2026-12-04 while the owner was away,
+  revisit if wrong)**
+
 ## Open Questions
 
 None blocking. Every decision above marked "decided 2026-12-04 while the owner was away" is open to
 revision by the owner; the ones most likely to be revisited are the folder not found staying configured
-as missing (Decision 6), the unknown `IDP_SETTING_` name stopping the start (Decision 4), and the
+as missing (Decision 6, the deviation above), the settings file walked by hand with anchors and tags
+refused (Decision 2), the 64 KiB cap (Decision 1), the unknown `IDP_SETTING_` name stopping the start (Decision 4), and the
 configured-under-configured-lock start error (Decision 9).

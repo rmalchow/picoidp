@@ -223,6 +223,11 @@ clients:
     users inside, and its holder would get a mail they cannot act on.</li>
   <li>Preconfiguration (owner, 2026-12-04: "keep an eye on how things can be preconfigured via .yaml files /
     env vars"): § 7.</li>
+  <li>Deviation from § 7, <strong>needs the owner's confirmation</strong>: a configured
+    <code>signup_folder</code> path that names no folder is logged as a warning but not "skipped": the field
+    stays configured as a folder that does not exist, so sign-up stays closed for that scope instead of
+    falling back to the stored (hidden, possibly stale) folder. A client id that names no client is
+    skipped as § 7 says. <code>settings-provisioning</code> design.md Decision 6 (2026-12-04).</li>
 </ul>
 </main>
 </body>
