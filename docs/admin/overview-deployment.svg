@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 378" width="640" height="378" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#161a20"><title id="t">How the idp is deployed</title><desc id="d">Requests come from the Internet over HTTPS to a reverse proxy (Traefik, nginx, Caddy, …) that terminates TLS, keeps the Host header and appends X-Forwarded-For. It forwards plain HTTP on port 8080 to the idp, one process serving the OIDC endpoints, the sign-in pages, the profile app with /api/me and the admin app with /api, and running the purge jobs and signing-key maintenance. The idp talks SQL to its database, a SQLite file, PostgreSQL or MariaDB, and SMTP (TLS) to a mail server.</desc><defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#525b68"/></marker></defs><rect x="240" y="12" width="120" height="32" rx="16" fill="#f6f7f9" stroke="#868f9c"/><text x="300" y="33" text-anchor="middle" font-weight="600">Internet</text>
+<path d="M300 44L300 82" fill="none" stroke="#525b68" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="310" y="68" fill="#525b68">HTTPS</text>
+<rect x="170" y="84" width="260" height="52" rx="8" fill="#ffffff" stroke="#868f9c"/><text x="300" y="106" text-anchor="middle" font-weight="600">reverse proxy (TLS)</text><text x="300" y="124" text-anchor="middle">keeps the Host header</text>
+<text x="446" y="106" fill="#525b68">Traefik, nginx, Caddy, …</text>
+<text x="446" y="124" fill="#525b68">appends X-Forwarded-For</text>
+<path d="M300 136L300 178" fill="none" stroke="#525b68" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="310" y="162" fill="#525b68">plain HTTP, :8080</text>
+<rect x="100" y="180" width="400" height="96" rx="8" fill="#eaf2fb" stroke="#0b5cad"/><text x="300" y="206" text-anchor="middle" font-weight="600">idp (one process)</text><text x="300" y="224" text-anchor="middle">OIDC endpoints · sign-in pages</text><text x="300" y="242" text-anchor="middle">profile app + /api/me · admin app + /api</text><text x="300" y="260" text-anchor="middle">purge jobs · signing-key maintenance</text>
+<path d="M200 276L200 324" fill="none" stroke="#525b68" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="210" y="304" fill="#525b68">SQL</text>
+<path d="M440 276L440 324" fill="none" stroke="#525b68" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="450" y="304" fill="#525b68">SMTP (TLS)</text>
+<rect x="50" y="326" width="300" height="36" rx="8" fill="#f6f7f9" stroke="#868f9c"/>
+<path d="M150 326V362M250 326V362" stroke="#868f9c"/>
+<text x="100" y="349" text-anchor="middle">SQLite file</text>
+<text x="200" y="349" text-anchor="middle">PostgreSQL</text>
+<text x="300" y="349" text-anchor="middle">MariaDB</text>
+<rect x="375" y="326" width="130" height="36" rx="8" fill="#f6f7f9" stroke="#868f9c"/><text x="440" y="349" text-anchor="middle">mail server</text></svg>

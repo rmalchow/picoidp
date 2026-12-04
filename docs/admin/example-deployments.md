@@ -235,11 +235,7 @@ For a community or customer-facing app where people create their own accounts.
 
 Directory layout (created in the admin app before opening sign-up):
 
-```text
-/                       root: listed on NO client, no ACL entries for folders
-├── staff/              employees; admins group lives here
-└── members/            sign-up folder; listed under "Who may sign in" of the public app only
-```
+![Directory layout of the public service: the root folder (listed on no client, no ACL entries for folders) holds staff (employees; the admins group lives here) and members (the sign-up folder, listed under "Who may sign in" of the public app only)](./example-deployments-members.svg)
 
 ```yaml
 # settings.yaml

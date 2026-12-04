@@ -29,26 +29,7 @@ mapping. "When in doubt, leave it out" is a design rule of the project.
 
 ## Architecture
 
-```text
-                 Internet
-                    │  HTTPS
-                    ▼
-        ┌───────────────────────┐
-        │ reverse proxy (TLS)   │  Traefik, nginx, Caddy, …
-        │ keeps the Host header │  appends X-Forwarded-For
-        └───────────┬───────────┘
-                    │  plain HTTP, :8080
-                    ▼
-        ┌───────────────────────────────────────────┐
-        │ idp (one process)                         │
-        │  OIDC endpoints · sign-in pages           │
-        │  profile app + /api/me · admin app + /api │
-        │  purge jobs · signing-key maintenance     │
-        └──────┬──────────────────────────┬─────────┘
-               │ SQL                      │ SMTP (TLS)
-               ▼                          ▼
-   SQLite file │ PostgreSQL │ MariaDB    mail server
-```
+![How the idp is deployed: from the Internet over HTTPS to a reverse proxy (Traefik, nginx, Caddy, …) that terminates TLS, keeps the Host header and appends X-Forwarded-For; plain HTTP on port 8080 to the idp, one process with the OIDC endpoints, sign-in pages, profile app with /api/me, admin app with /api, purge jobs and signing-key maintenance; SQL to a SQLite file, PostgreSQL or MariaDB, and SMTP (TLS) to a mail server](./overview-deployment.svg)
 
 At start the binary validates the configuration, opens the database, applies migrations, prepares
 the signing keys, creates the first administrator if the directory is empty, applies the

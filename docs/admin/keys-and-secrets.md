@@ -138,15 +138,7 @@ Do it only when the key is compromised, and plan for the consequences below.
 ID tokens and access tokens are JWTs signed RS256 with an RSA-2048 key. The keys rotate on their
 own:
 
-```text
- window N-1          window N (30 days)            window N+1
-──────────────┬──────────────────────────────┬──────────────────
-  key N-1 signs │          key N signs         │  key N+1 signs
-                │                    ◄─7 days─►│
-                │  key N+1 created and published 7 days early
- ◄─1 day─►      │
- key N-1 still published 1 day after its window, then deleted
-```
+![Signing-key rotation: three consecutive 30-day windows, in which key N-1, key N and key N+1 sign in turn; key N+1 is created and published 7 days before window N ends, and key N-1 stays published 1 day after its window, then is deleted](./keys-and-secrets-rotation.svg)
 
 - The windows are a fixed 30-day grid counted from the Unix epoch, so every replica computes the
   same schedule from its clock alone; concurrent creation yields one key per window.
