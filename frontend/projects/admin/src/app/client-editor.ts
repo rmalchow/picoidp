@@ -31,7 +31,7 @@ import { SecretBox } from './secret-box';
       <ul class="rows">
         @for (p of obj().principals; track p.id) {
           <li class="row">
-            <idp-chip [obj]="p" [kindWord]="true" />
+            <idp-chip [obj]="p" />
             @if (p.kind === 'folder') { <span class="below-tag" title="Users in this folder and below"><idp-icon name="corner-down-right" /> below</span> }
             @if (can(obj(), 'write')) {
               <span class="row-actions">
@@ -50,7 +50,7 @@ import { SecretBox } from './secret-box';
       @if (can(obj(), 'write')) {
         <div class="add-row">
           @if (adding(); as p) {
-            <div class="form-row"><idp-chip [obj]="p" [link]="false" [kindWord]="true" /></div>
+            <div class="form-row"><idp-chip [obj]="p" [link]="false" /></div>
             <div class="form-foot">
               <button type="button" class="ghost" (click)="adding.set(null)">Cancel</button>
               <button type="button" class="primary" [disabled]="busy()" (click)="add(p)"><idp-icon name="check" /> Add</button>

@@ -37,6 +37,7 @@ export function marksOf(o: Ref): Mark[] {
     '[class.off]': 'dim()',
   },
   template: `
+    <span class="visually-hidden">{{ kind() }}: </span>
     <span class="chip-ico" aria-hidden="true">
       @if (kind() === 'user' && size() !== 'inline') {
         <idp-avatar [name]="obj().display_name || name()" [src]="obj().avatar_url ?? null" />
@@ -51,7 +52,6 @@ export function marksOf(o: Ref): Mark[] {
         } @else {
           <span class="chip-name" [attr.title]="unreadable() ? 'You cannot open this object' : null">{{ name() }}</span>
         }
-        @if (kindWord()) { <span class="chip-kind">{{ kind() }}</span> }
         @if (size() === 'compact' && obj().email) { <span class="chip-email">{{ obj().email }}</span> }
         @for (m of shownMarks(); track m.text) {
           <span class="pill" [class]="'pill ' + m.tone">
@@ -90,8 +90,6 @@ export class Chip {
   readonly kindHint = input<Kind>('user');
   /** False: the caller shows the state marks elsewhere (list rows). */
   readonly showMarks = input(true);
-  /** Name the kind after the name (pickers, where a folder and a group may share a name). */
-  readonly kindWord = input(false);
 
   protected readonly kind = computed<Kind>(() => this.obj().kind ?? this.kindHint());
   protected readonly icon = computed(() => KIND_ICON[this.kind()]);

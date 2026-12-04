@@ -39,7 +39,7 @@ export function kindSorted<T extends { name: string; kind: Kind }>(items: readon
         @if (asked()) {
           <ul class="results">
             @for (o of results(); track o.id) {
-              <li><button type="button" class="pick" (mousedown)="$event.preventDefault()" (click)="choose(o)"><idp-chip [obj]="o" [link]="false" [kindWord]="kinds().length > 1" /></button></li>
+              <li><button type="button" class="pick" (mousedown)="$event.preventDefault()" (click)="choose(o)"><idp-chip [obj]="o" [link]="false" /></button></li>
             } @empty {
               @if (!searching()) { <li class="none">{{ (!q().trim() && emptyText()) || 'Nothing found.' }}</li> }
             }

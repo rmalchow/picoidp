@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenSpec Changes</title>
+<link rel="stylesheet" href="../proposal.css">
+</head>
+<body>
+<main>
+<p class="back"><a href="index.html">← Login theming</a></p>
+<h1>OpenSpec changes</h1>
+<p class="status">Split of <a href="index.html">Login theming</a> · 2026-12-04</p>
+<div class="banner">
+  Shaping proposal. It has no authority. Where this page and the <a href="index.html">index</a> disagree,
+  the index wins.
+</div>
+
+<h2>What this page is</h2>
+<ul>
+  <li>The proposed split of this proposal into OpenSpec changes, each as <code>/opsx:propose</code> would
+    name it, with a very brief proposal, its spec deltas, dependencies and what it carries.</li>
+  <li>The proposal transitions <strong>completely</strong>: every section and decision must be carried by
+    one of these changes (coverage check below). Only then does the folder move to
+    <code>docs/proposals/archive/</code>.</li>
+  <li>External prerequisites: the four changes now awaiting archive (passkey-levels,
+    admin-ui-lists-and-forms, audit-time-range, client-groups-claim-toggle), since both changes below
+    modify specs those touch.</li>
+</ul>
+
+<h2>Recommended order</h2>
+<pre>
+login-theming ──▶ admin-theming-ui
+</pre>
+<table>
+  <tr><th>Wave</th><th>Changes</th><th>Notes</th></tr>
+  <tr><td>1</td><td>A1</td><td>Usable through the admin API alone.</td></tr>
+  <tr><td>2</td><td>A2</td><td>Needs A1's API.</td></tr>
+</table>
+
+<div class="chg">
+<h3>A1 · <code>login-theming</code></h3>
+<dl>
+  <dt>Why</dt><dd>Sign-in pages look the same for every application; organisations want their own look.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li>Table <code>themes</code> (three dialects), store, image re-encoding shared with avatars.</li>
+    <li>Wordmark, heading, message, logo, accent, background; theme picked per page from <code>return</code> / <code>client_id</code> / <code>id_token_hint</code>,
+      merged field by field over the default.</li>
+    <li><code>/theme/{key}.css</code>, <code>/logo</code>, <code>/background</code>; accent-derived colours
+      in <code>idp.css</code>; logo and text in the templates; contrast check.</li>
+    <li>Admin API: default and per-client theme, image upload/delete; audit events; client deletion
+      removes its theme.</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>ADD <code>theming</code> (new) · MODIFIED <code>authentication</code> (pages carry the
+    theme) · MODIFIED <code>admin-api</code> (theme endpoints, permissions)</dd>
+  <dt>Depends on</dt><dd>the four pending archives</dd>
+  <dt>Carries</dt><dd>Goal 1–2, 4; New entities (table, public and admin endpoints); § 1–5; Rejected
+    (all but the UI ones); integration tasks</dd>
+  <dt>Settles</dt><dd>nothing open (decided 2026-12-04, see the index)</dd>
+</dl>
+</div>
+
+<div class="chg">
+<h3>A2 · <code>admin-theming-ui</code></h3>
+<dl>
+  <dt>Why</dt><dd>Admins should set the look without calling the API.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li>"Settings" page under Administration, for root-folder writers: the default theme.</li>
+    <li>"Theming" tab on clients: per field "Default" or own value, uploads, merged preview.</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>MODIFIED <code>admin-ui</code></dd>
+  <dt>Depends on</dt><dd>A1</dd>
+  <dt>Carries</dt><dd>Goal 3; UI pages; § 6; the rejected iframe preview</dd>
+  <dt>Settles</dt><dd>nothing open</dd>
+</dl>
+</div>
+
+<h2>Coverage check</h2>
+<table>
+  <tr><th>Proposal part</th><th>Carried by</th></tr>
+  <tr><td>Goal</td><td>A1 (look, default + per client, scope), A2 (where it is edited)</td></tr>
+  <tr><td>Affected components: backend</td><td>A1</td></tr>
+  <tr><td>Affected components: admin app</td><td>A2</td></tr>
+  <tr><td>New entities: table, public endpoints, admin API</td><td>A1</td></tr>
+  <tr><td>New entities: UI pages</td><td>A2</td></tr>
+  <tr><td>Additional deployments</td><td>none</td></tr>
+  <tr><td>Integration tasks (seed, README)</td><td>A1</td></tr>
+  <tr><td>Proposed solution § 1–5</td><td>A1</td></tr>
+  <tr><td>Proposed solution § 6</td><td>A2</td></tr>
+  <tr><td>Rejected alternatives</td><td>A1's design.md (all but the iframe preview), A2's design.md</td></tr>
+</table>
+
+<p>Nothing open: the owner settled the index's questions on 2026-12-04.</p>
+</main>
+</body>
+</html>

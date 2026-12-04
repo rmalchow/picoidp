@@ -38,7 +38,7 @@ export function pageOf<T>(all: readonly T[], cursor: string | undefined, limit: 
       @if (paging.error(); as e) { <p class="kit-msg bad card-pad" role="alert">{{ e }}</p> }
       <ul class="rows">
         @for (c of paging.items(); track c.id) {
-          <li class="row"><idp-chip [obj]="c" [showPath]="false" [kindWord]="true" /></li>
+          <li class="row"><idp-chip [obj]="c" size="list" [showPath]="false" /></li>
         }
       </ul>
       @if (!paging.items().length && !paging.loading() && !paging.error()) {

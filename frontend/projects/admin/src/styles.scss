@@ -145,6 +145,8 @@ a.icon-btn { display: inline-flex; align-items: center; justify-content: center;
 
 // ---- the entity chip (chip.ts) ---------------------------------------------------------------
 .chip { display: inline-flex; align-items: flex-start; gap: var(--space-3); min-width: 0; max-width: 100%; vertical-align: middle; }
+// A list chip with one line (a folder) centres it on its icon, like the two-line rows beside it.
+.chip.chip-list { align-items: center; }
 .chip-ico {
   display: inline-flex; align-items: center; justify-content: center; flex: none; overflow: hidden;
   width: 2rem; height: 2rem; border-radius: 50%; color: var(--k); background: var(--k-bg);
@@ -156,7 +158,6 @@ a.icon-btn { display: inline-flex; align-items: center; justify-content: center;
 .chip-name { font-weight: 500; color: var(--color-text); text-decoration: none; overflow-wrap: anywhere; }
 a.chip-name:hover { color: var(--color-link); text-decoration: underline; }
 .chip-email { color: var(--color-text-muted); font-size: var(--font-size-s); overflow-wrap: anywhere; }
-.chip-kind { color: var(--color-text-muted); font-size: var(--font-size-xs); }
 .chip-l1 .pill { align-self: center; }
 .chip-path {
   display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.3rem; font-size: var(--font-size-s); color: var(--color-text-muted);

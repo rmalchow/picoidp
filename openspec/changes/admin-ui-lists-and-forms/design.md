@@ -93,7 +93,7 @@ content on the right. Now:
 
 - `/admin/folders` is a list section like Users, served by `GET /api/search?kind=folder`.
 - A folder's Attributes show its name (editable) and one **Children** block. It holds every kind
-  mixed, in the API's order, each row an entity chip with its kind word, paged as in Decision 1.
+  mixed, in the API's order, each row the same two-line entity chip as the lists (name, then email, description or display name), its kind told by its icon alone, paged as in Decision 1. (Rejected: the one-line chip with the kind spelled out next to the name: the icon already says it, and the row then carried less than the same object in its own list.)
 - For a caller with `create` on the folder, the block ends with an add row of links to the create
   pages: "New folder · New user · New group · New client", each carrying `?folder=<id>`.
 - `folder-tree.ts`, its spec and `TreeStore`'s reveal/selection logic are deleted.

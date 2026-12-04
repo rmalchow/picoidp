@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Login Theming</title>
+<link rel="stylesheet" href="../proposal.css">
+</head>
+<body>
+<main>
+<p class="back"><a href="../index.html">← Proposals in shaping</a></p>
+<h1>Login theming</h1>
+<p class="status">Shaping · started 2026-12-04 · <a href="changes.html">OpenSpec changes</a></p>
+<div class="banner">
+  Shaping proposal. It has no authority. Keep it brief: only <em>Proposed solution</em> may grow.
+  Once the shape is clear, split it into OpenSpec changes, then move it to
+  <code>docs/proposals/archive/</code>.
+</div>
+
+<h2>Goal</h2>
+<ul>
+  <li>The server-rendered sign-in flow (<code>/login</code>, <code>/login/mfa</code>, <code>/logout</code>,
+    <code>/password/…</code>, the notice pages) can carry an organisation's look: its <strong>texts</strong>
+    (wordmark, sign-in heading, message), a <strong>logo</strong>, an <strong>accent colour</strong> and a
+    <strong>background image</strong>.</li>
+  <li><strong>One default theme</strong>, and <strong>one theme per client</strong> that overrides it field by
+    field: someone signing in to <code>crm</code> sees the CRM's logo, everyone else the default.</li>
+  <li>Edited in the admin app: a new <strong>Settings</strong> page under "Administration" for the default, a
+    <strong>Theming</strong> tab on each client.</li>
+  <li>Nothing else: no custom CSS, no fonts, no themed admin or profile app, no themed mails (see Rejected).</li>
+</ul>
+
+<h2>Affected components</h2>
+<ul>
+  <li><strong>Backend (<code>cmd/idp</code>):</strong> a theme store (<code>internal/directory</code>), the login
+    templates and <code>static/idp.css</code> (<code>internal/web</code>), public theme endpoints, admin API
+    endpoints.</li>
+  <li><strong>Admin app:</strong> Settings page, client Theming tab, image upload with preview.</li>
+  <li><strong>Outside this repo:</strong> nothing.</li>
+</ul>
+
+<h2>New entities and API surfaces</h2>
+<ul>
+  <li><strong>Table <code>themes</code></strong> (migration in all three dialects): one row per theme, keyed by
+    the client's id, or by a fixed key for the default. Text, accent, and two images stored like avatars
+    (re-encoded bytes, content type, digest).</li>
+  <li><strong>Public:</strong> <code>GET /theme/{key}.css</code>, <code>GET /theme/{key}/logo</code>,
+    <code>GET /theme/{key}/background</code> — ETag'd by digest, like <code>/avatars/{id}</code>.</li>
+  <li><strong>Admin API:</strong> <code>GET|PATCH /api/theme</code> (default) and
+    <code>GET|PATCH /api/clients/{id}/theme</code>; <code>PUT|DELETE …/logo</code> and
+    <code>…/background</code> under both.</li>
+  <li><strong>UI pages:</strong> <code>/admin/settings</code>; tab <code>/admin/objects/{client}/theming</code>.</li>
+</ul>
+
+<h2>Additional deployments</h2>
+<ul>
+  <li>None. Images live in the database, so the single binary stays stateless.</li>
+</ul>
+
+<h2>Integration tasks</h2>
+<ul>
+  <li>Seed: give the dev clients a theme or two, so the hand check has something to look at.</li>
+  <li><code>deployment/README.md</code>: a line that theming exists and where it is set.</li>
+</ul>
+
+<h2>Proposed solution</h2>
+
+<h3>1. What a theme is</h3>
+<table>
+  <tr><th>Field</th><th>What it is</th><th>Bounds</th></tr>
+  <tr><td>wordmark</td><td>Replaces "PicoIDP": in the page header (when there is no logo), in every tab title
+    ("Sign in · ACME"), and as the logo's alt text.</td><td>≤ 40 characters, one line</td></tr>
+  <tr><td>heading</td><td>Replaces "Sign in" as the heading of <code>/login</code> ("Sign in to ACME"). The
+    other pages keep their own headings ("Two-step sign-in", "Reset your password"…).</td><td>≤ 80 characters,
+    one line</td></tr>
+  <tr><td>text</td><td>A short message on the sign-in card, under the heading. "Use your company account."
+    Plain text: newlines kept, no HTML, no Markdown.</td><td>≤ 500 characters</td></tr>
+  <tr><td>logo</td><td>Replaces the PicoIDP mark in the page header. A logo usually carries the name already,
+    so with a logo the header shows the logo alone; the wordmark still names the tab and is the logo's alt
+    text.</td><td>PNG/JPEG/WebP in, re-encoded PNG/JPEG out, fit into 512×128</td></tr>
+  <tr><td>accent</td><td>One colour, <code>#rrggbb</code>. Buttons, links, focus ring. Hover, subtle tint and
+    focus colours are derived from it in CSS (<code>color-mix</code>), not stored.</td><td>hex only</td></tr>
+  <tr><td>background</td><td>An image behind the card, <code>cover</code>-scaled.</td><td>same types,
+    fit into 2560×1600, ≤ 2 MB upload</td></tr>
+</table>
+<p>Every field may be empty. An empty field on a client's theme means "use the default's"; an empty field on
+  the default means "use the built-in look" (today's page: "PicoIDP", "Sign in", no message). There is no
+  "explicitly empty" value: a client cannot remove the default's message, only replace it.</p>
+
+<h3>2. Which theme a page shows</h3>
+<p>The login pages already know the client when there is one: the OIDC flow sends the browser to
+  <code>/login?return=/authorize?client_id=crm&amp;…</code>, the pending second-factor cookie carries that
+  same <code>return</code>, and RP-initiated logout carries <code>client_id</code> or an
+  <code>id_token_hint</code>. So:</p>
+<pre>
+page request ──▶ client id from: return (an /authorize URL) · client_id · id_token_hint
+                     │ none, or unknown client
+                     ▼
+                 theme = merge(default, client theme)  ── field by field
+</pre>
+<p>Worked example, default <code>{wordmark: "ACME", heading: "Sign in to ACME", text: "Use your company
+  account.", accent: #0b5cad, logo: acme.png}</code>, the client <code>crm</code> with <code>{heading: "Sign in to
+  Sales CRM", accent: #c2410c, logo: crm.png}</code>:</p>
+<table>
+  <tr><th>Page</th><th>Shows</th></tr>
+  <tr><td><code>/login?return=/authorize?client_id=crm…</code></td><td>crm.png, orange, "Sign in to Sales CRM",
+    "Use your company account.", tab "Sign in · ACME"</td></tr>
+  <tr><td><code>/login?return=/profile/</code></td><td>acme.png, blue, "Sign in to ACME"</td></tr>
+  <tr><td><code>/password/forgot</code> (no client)</td><td>the default</td></tr>
+  <tr><td><code>/login?return=/authorize?client_id=nope…</code></td><td>the default (unknown client)</td></tr>
+</table>
+<p>The client is only used to pick a look, never trusted for anything else: a forged
+  <code>client_id</code> in <code>return</code> merely shows another client's (public) logo.</p>
+
+<h3>3. How it reaches the page without loosening the CSP</h3>
+<p>The login pages run under <code>default-src 'none'; style-src 'self'; img-src 'self'</code>: no inline
+  styles. So the theme is a stylesheet the idp serves itself:</p>
+<pre>
+&lt;link rel="stylesheet" href="/static/idp.css"&gt;
+&lt;link rel="stylesheet" href="/theme/crm.css?v=3f2a…"&gt;   ← merged theme, digest in the URL
+</pre>
+<pre>
+/* /theme/crm.css, generated */
+:root { --color-primary: #c2410c; }
+body.auth { background-image: url(/theme/crm/background?v=9e1c…); }
+</pre>
+<p><code>idp.css</code> derives <code>--color-primary-hover</code>, <code>-subtle</code> and
+  <code>--color-focus</code> from <code>--color-primary</code>. The logo and the text are plain template output
+  (<code>&lt;img src="/theme/crm/logo?v=…" alt="ACME"&gt;</code>, <code>{{.Theme.Heading}}</code>,
+  <code>{{.Theme.Text}}</code>, all escaped). No CSP change.</p>
+<p><strong>Readability.</strong> White button text on the accent needs contrast ≥ 4.5:1. The API refuses an
+  accent that fails it (the admin sees why, with the ratio), rather than silently flipping text to black.
+  Dark mode keeps the same accent; the background image gets a dark scrim in dark mode so the card stays
+  legible.</p>
+
+<h3>4. Storage</h3>
+<pre>
+themes
+  key            TEXT PK     -- client id (UUID), or 'default'
+  wordmark       TEXT        -- '' = inherit
+  heading        TEXT        -- '' = inherit
+  text           TEXT        -- '' = inherit
+  accent         TEXT        -- '' = inherit, else #rrggbb
+  logo           BLOB NULL, logo_type TEXT, logo_digest TEXT
+  background     BLOB NULL, background_type TEXT, background_digest TEXT
+  updated_at     DATETIME
+</pre>
+<p>Deleting a client deletes its theme (in the same transaction; no FK, since <code>'default'</code> is not a
+  client id). Images are decoded and re-encoded on upload exactly like avatars
+  (<code>directory/avatar.go</code>), which strips metadata and anything that is not pixels.</p>
+
+<h3>5. Who may change it</h3>
+<ul>
+  <li>The default: whoever holds <code>write</code> on the root folder — it is the whole idp's look.</li>
+  <li>A client's theme: whoever holds <code>write</code> on that client, like its other settings.</li>
+  <li>Every change is an audit event (<code>theme.updated</code>, with which fields; never the image bytes).</li>
+</ul>
+
+<h3>6. Admin UI</h3>
+<pre>
+Administration
+  Audit log
+  Settings            ← new, shown to root-folder writers
+
+Settings · Theming (default)              Client crm · [Attributes] [Access] [Theming] [Audit]
+ ┌ Wordmark    [ ACME                ]     ┌ Wordmark    (•) Default: "ACME"   ( ) [      ]
+ │ Heading     [ Sign in to ACME     ]     │ Heading     ( ) Default  (•) [ Sign in to Sales CRM ]
+ │ Text        [ Use your company…   ]     │ Text        (•) Default: "Use your company account."
+ │ Accent      [■ #0b5cad ]                │ Accent      ( ) Default ■ #0b5cad  (•) [■ #c2410c]
+ │ Logo        [acme.png ×] [Upload]       │ Logo        ( ) Default  (•) [crm.png ×] [Upload]
+ │ Background  [—]          [Upload]       │ Background  (•) Default  ( ) [Upload]
+ └ Preview  ┌──────────────┐               └ Preview (the merged result)
+            │ [logo]       │
+            │ Sign in to … │
+            │ Use your …   │
+            │ [■ button]   │
+            └──────────────┘
+</pre>
+<ul>
+  <li>Uploads save immediately (like the avatar in the profile); text and accent go through Edit/Save like
+    other attribute forms.</li>
+  <li>The preview is a small static rendering in the admin app with the theme's values, not an iframe of
+    <code>/login</code> (which would need a frame-ancestors exception).</li>
+</ul>
+
+<div class="rejected">
+<h3>Rejected</h3>
+<ul>
+  <li><strong>Custom CSS.</strong> Endless surface, breaks on every template change, and a stylesheet can
+    exfiltrate form contents via attribute selectors.</li>
+  <li><strong>SVG logos.</strong> Scriptable; sanitising SVG well is a dependency of its own. Raster only.</li>
+  <li><strong>Named themes assigned to clients.</strong> More flexible, but "one default, one per client"
+    is what was asked; a client that should look like another copies four fields.</li>
+  <li><strong>Per-folder themes.</strong> Folders are about administration, not about how sign-in looks.</li>
+  <li><strong>Images on disk.</strong> A volume to back up and share between replicas; the database
+    already holds avatars.</li>
+  <li><strong>Inline <code>style</code> with a nonce.</strong> Would loosen the CSP for four values that a
+    served stylesheet carries just as well.</li>
+  <li><strong>Theming the admin and profile apps, and mails.</strong> Out of scope; can follow later on the
+    same store.</li>
+  <li><strong>Flipping button text to black for light accents.</strong> Hides a poor choice instead of
+    explaining it; refused with the contrast ratio instead.</li>
+</ul>
+</div>
+
+<h3>Decided (2026-12-04)</h3>
+<ul>
+  <li>The texts are three fields: wordmark (replaces "PicoIDP" everywhere), heading (replaces "Sign in"),
+    message.</li>
+  <li>No explicit empty: an empty client field always inherits the default.</li>
+  <li>Signing in to the profile (<code>return=/profile/</code>) uses the default.</li>
+  <li>Settings starts with theming only; passkey level, open sign-up and algorithm switches stay out.</li>
+</ul>
+</main>
+</body>
+</html>
