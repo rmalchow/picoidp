@@ -83,6 +83,10 @@ services:
       # The private ranges docker assigns to compose networks: Traefik's X-Forwarded-For is
       # trusted, so the throttle sees the browser's address.
       IDP_TRUSTED_PROXIES: 172.16.0.0/12,192.168.0.0/16,10.0.0.0/8
+      # Preconfigured settings, from development/.env; empty configures nothing. Other
+      # IDP_SETTING_* variables are tried by adding them here (docs/development.md).
+      IDP_SETTINGS_FILE: ${IDP_SETTINGS_FILE:-}
+      IDP_SETTING_REQUIRE_MFA: ${IDP_SETTING_REQUIRE_MFA:-}
     ports:
       - "127.0.0.1:${DEV_IDP_PORT:-8380}:8080"
     # Everything on www except /profile (the profile-ui service), and everything on admin except

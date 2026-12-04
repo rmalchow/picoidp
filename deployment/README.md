@@ -48,9 +48,15 @@ Configuration is environment variables only:
 | `IDP_SMTP_URL` | required | Mail server for password-reset emails: `smtps://user:password@mail.example.org` (implicit TLS, port 465), `smtp://user:password@mail.example.org:587` (STARTTLS, required), or `smtp://relay:25?tls=none` (plain text, no credentials allowed). |
 | `IDP_MAIL_FROM` | `noreply@<host of IDP_BASE_URL>` | Sender address, e.g. `idp <noreply@example.org>`. |
 | `IDP_PASSKEY_LEVEL` | `second-factor` | What a passkey answer **without** user verification (a security key without PIN or fingerprint) may do: `none`, `second-factor` or `sign-in`. An answer with user verification (PIN, biometrics) counts one step higher. See "Passkey levels" below before changing it. |
+| `IDP_SETTINGS_FILE` | none | A YAML file of preconfigured theme and sign-in policy settings, the default's and per client; `settings.example.yaml` shows every key. Read once at start; see "Preconfigured settings" below. |
+| `IDP_SETTING_<FIELD>` | none | One field of the default's settings, overriding the file: `IDP_SETTING_WORDMARK`, `…_HEADING`, `…_MESSAGE`, `…_ACCENT`, `…_LOGO`, `…_BACKGROUND` (absolute paths), `…_REQUIRE_MFA`, `…_REQUIRE_PASSKEY`, `…_ALLOW_SIGNUP`, `…_REQUIRE_APPROVAL` (exactly `true` or `false`), `…_SIGNUP_FOLDER` (a folder path such as `/signups`), `…_OVERRIDABLE` (comma-separated policy fields, e.g. `require_mfa, signup_folder`). Empty means unset. |
 
-An invalid configuration stops the start with one message naming every offending variable. An unknown
-`IDP_*` variable is logged as a warning (by name), which catches typos.
+An invalid configuration stops the start with one message naming every offending variable (and, for
+the settings file, every offending key). An unknown `IDP_*` variable is logged as a warning (by name),
+which catches typos; an unknown `IDP_SETTING_*` variable with a value stops the start instead, since a
+typo there (`IDP_SETTING_REQUIRE_MFAA=true`) would silently leave a security switch off. YAML values
+starting with `#` must be quoted, in the settings file and in compose files alike: `accent: #0b5cad`
+is `accent:` followed by a comment; write `accent: "#0b5cad"`.
 
 - **Migrations** run at every start, before the port opens; with PostgreSQL or MariaDB concurrent
   starts take a migration lock. A binary older than the database schema refuses to start. There are
@@ -203,6 +209,34 @@ An invalid configuration stops the start with one message naming every offending
     is then mailed that they may sign in. **Reject** = delete the user (the same link cannot create
     it again, but the person may sign up anew); **block** = disable the user, which keeps the
     username and email taken.
+- **Preconfigured settings** (`IDP_SETTINGS_FILE`, `IDP_SETTING_*`; no migration). Any theme or
+  sign-in policy field, the default's and per client (by client id, in the file only), can be fixed
+  by configuration. A configured value is **authoritative**: it applies wherever the setting is read,
+  the admin app shows the field locked with its source ("Set by the settings file", "Set by
+  configuration (IDP_SETTING_ACCENT)"), and the admin API refuses to change it (409 `configured`).
+  - **Read once, at start.** A changed file, image or variable applies after a restart. Images are
+    read from absolute paths and normalised like uploads (PNG, JPEG or WebP, at most 2 MiB), then
+    held in memory.
+  - **What stops the start**: a file that is missing, unreadable, not a regular file or over
+    64 KiB; invalid YAML or more than one document; an unknown or duplicate key, `null`, a boolean
+    other than `true`/`false`, anchors, aliases, merge keys or tags; any value or image the admin API
+    would refuse; a malformed client id or folder path, `idp-admin`; a client field that the
+    configured `overridable` does not let clients override. Messages name the key and its line,
+    never the file's content.
+  - **What only warns**: a client id that names no client (its entry is skipped) and a folder path
+    that names no folder (sign-up stays closed for that scope; the stored folder does not take its
+    place). Both are resolved once at start: a client created or a folder renamed later is picked up
+    at the next restart.
+  - **Stored values are kept.** Nothing is written to the database at start and nothing is deleted;
+    a configured field hides its stored value, which applies again once the field leaves the
+    configuration (possibly a stale one). The start's log line `settings configured` lists the
+    configured fields per scope, so two logs show what was released.
+  - **Nothing is audited**: configuration is the deployment, not an action through idp; keep its
+    history with the deployment's files.
+  - **A configured default policy applies to the administration at once**, as a stored one does:
+    `IDP_SETTING_REQUIRE_PASSKEY=true` locks administrators without a passkey out of the admin app at
+    the next start, and nobody can switch it off in the app. Enrol a passkey in My profile (always
+    reachable), or remove the setting and restart.
 - **Delegation advice.** The meanings of the permissions make some grants stronger than they look:
   - `members` on a group is as strong as the group: the holder can add themselves. Delegate it only
     on groups whose rights the delegate may have.

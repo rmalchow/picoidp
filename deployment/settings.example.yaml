@@ -1,0 +1,43 @@
+# Preconfigured settings: the file IDP_SETTINGS_FILE names. Every key is optional; a key left out
+# leaves its field to the administrators. A configured field is authoritative: it wins over what is
+# stored, the admin app shows it locked ("Set by the settings file"), the admin API refuses to
+# change it (409 configured), and nothing about it is audited. The file is read once, at start;
+# change it and restart. Removing a key brings the stored value back.
+#
+# Strict YAML: an unknown or duplicate key, null, a boolean other than true/false (no yes/no),
+# anchors, aliases, merge keys and tags all stop the start, naming the key and its line.
+# Quote a value starting with "#": in YAML, `accent: #0b5cad` is `accent:` followed by a comment.
+#
+# The default's scalar fields can also be set by IDP_SETTING_<FIELD> variables (IDP_SETTING_ACCENT,
+# IDP_SETTING_REQUIRE_MFA, IDP_SETTING_OVERRIDABLE=require_mfa,signup_folder, …), which win over
+# this file. See deployment/README.md.
+
+default:
+  # The sign-in pages' theme: texts, accent (white text on it needs a contrast of 4.5:1), images.
+  wordmark: ACME                     # at most 40 characters; "" fixes the built-in one
+  heading: Sign in to ACME           # at most 80 characters, one line
+  message: |                         # at most 500 characters; line breaks are kept
+    Use your company account.
+  accent: "#0b5cad"                  # quoted: "#" starts a comment
+  # Images: absolute paths, read and normalised once at start (PNG, JPEG or WebP, at most 2 MiB).
+  # logo: /etc/idp/logo.png
+  # background: /etc/idp/background.jpg
+
+  # The sign-in policy.
+  require_mfa: false                 # true: a second factor for every sign-in, the admin app included
+  require_passkey: false             # the second factor must be a passkey (implies require_mfa)
+  allow_signup: false                # open self sign-up
+  require_approval: true             # signed-up accounts wait for an administrator's approval
+  signup_folder: /signups            # a folder path from the root ("/" is the root folder)
+  # The policy fields clients may set for themselves; [] fixes "none".
+  overridable: [require_mfa, require_passkey, allow_signup, signup_folder]
+
+# Per client, by client id. `crm` and `/signups` are names from the dev seed: use your own. A client
+# id that names no client is logged as a warning and skipped; it applies after a restart once the
+# client exists. A client may set only the policy fields `overridable` lists.
+# clients:
+#   crm:
+#     heading: Sign in to Sales CRM
+#     accent: "#c2410c"
+#     # logo: /etc/idp/crm-logo.png
+#     require_passkey: true

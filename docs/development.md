@@ -182,6 +182,31 @@ admin app:
 | walter | an auditor: `read` on everything |
 | peggy (or any support member) | `credentials` across `staff` |
 
+## Preconfigured settings
+
+Theme and sign-in policy fields can be fixed by configuration (deployment/README.md, "Preconfigured
+settings"). The idp service passes two variables from `development/.env`, both empty by default
+(nothing configured): `IDP_SETTINGS_FILE` and `IDP_SETTING_REQUIRE_MFA`. To try them, uncomment the
+lines in `.env`:
+
+```sh
+IDP_SETTINGS_FILE=/app/deployment/settings.example.yaml   # the repository is mounted at /app
+IDP_SETTING_REQUIRE_MFA=true
+```
+
+and run `development/dev up`, which recreates the idp service. The start log shows a line
+`settings configured` with the configured fields per scope, and a warning per client id or folder
+path that names nothing. On `/admin/settings` the configured rows show a lock and their source; the
+admin API answers 409 `configured` to a change. Uncomment the example's `clients:` block (it uses the
+seed's `crm`) to see a client's configured fields; copy the file elsewhere under the repository to
+experiment without touching the example. Other `IDP_SETTING_*` variables (`IDP_SETTING_ACCENT`, …)
+are tried by adding them to the idp service's `environment` in `development/docker-compose.yml` by
+hand. Mind that a configured `require_mfa` or `require_passkey` applies to the admin app at once.
+
+**The seed does not see the configuration.** It runs as its own program on the store, without the
+idp's configuration, so it is never refused: what it writes to a configured field is stored and stays
+hidden behind the configured value until the configuration drops that field.
+
 ## Trying OIDC: `dev rp`
 
 `development/dev rp` starts `backend/cmd/rp`, a tiny OpenID Connect client, at
