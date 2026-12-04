@@ -146,7 +146,7 @@ function valuesOf(t: LoginTheme | null): ThemeValues {
   styles: `
     form { display: flex; flex-direction: column; gap: var(--space-4); }
     .intro { margin: calc(-1 * var(--space-2)) 0 var(--space-4); font-size: var(--font-size-s); }
-    .hint { margin: calc(-1 * var(--space-2)) 0 0; font-size: var(--font-size-xs); }
+    .hint { margin: 0; font-size: var(--font-size-xs); }
     /* Groups read as blocks, as in attr-form: a rule edge to edge across the section above each further heading. */
     .span { grid-column: 1 / -1; }
     .adm-group { margin-bottom: calc(-1 * var(--space-2)); }

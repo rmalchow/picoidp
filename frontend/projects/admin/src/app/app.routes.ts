@@ -35,6 +35,7 @@ export const routes: Routes = [
   { path: 'objects/:id/:tab', title: 'Administration', loadComponent: () => import('./object-pane').then((m) => m.ObjectPane) },
   { path: 'search', title: 'Search · Administration', loadComponent: () => import('./search').then((m) => m.Search) },
   { path: 'audit', title: 'Audit log · Administration', canActivate: [wholeLog], loadComponent: () => import('./audit-page').then((m) => m.AuditPage) },
-  { path: 'settings', title: 'Settings · Administration', canActivate: [writesRoot], loadComponent: () => import('./settings-page').then((m) => m.SettingsPage) },
+  { path: 'settings', pathMatch: 'full', redirectTo: 'settings/sign-in' },
+  { path: 'settings/:tab', title: 'Settings · Administration', canActivate: [writesRoot], loadComponent: () => import('./settings-page').then((m) => m.SettingsPage) },
   { path: '**', redirectTo: '' },
 ];
