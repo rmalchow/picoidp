@@ -4,14 +4,19 @@
 The default's Sign-in section and a client's Sign-in section SHALL show and edit the sign-in policy's
 fields, one row per field, in the same layout whether viewed or edited, through an edit that is saved or
 cancelled as a whole, a save sending only the fields that differ from the policy as loaded. Every boolean
-SHALL be a toggle. On the default, each field SHALL carry its value and a toggle "Clients may override"; an
-unset value SHALL be shown as off, marked as built-in. On a client, each field SHALL carry a toggle choosing
+SHALL be a toggle. On the default, each field SHALL carry its value and a toggle "Clients may override", labelled in
+visible text wherever the column head is not shown; an unset value SHALL be shown as off, marked as
+built-in. Saving the default with Require MFA or Require passkey newly switched on SHALL first ask for
+confirmation that it applies to the administration at once and may require signing in again, and the
+section SHALL say the same. On a client, each field SHALL carry a toggle choosing
 between the client's own value and the default's, and the value; a field following the default SHALL show
 the default's effective value, marked as the default's; switching to the client's own value SHALL start
 from its own value as loaded, else from the default's; following the default SHALL be saved as `null`. A
 field the client may not override SHALL show its effective value marked "Locked by the default", SHALL
-offer neither toggle while editing, and SHALL show a kept own value as having no effect. The section SHALL
-say that requiring a passkey also requires a second factor. A refusal SHALL be shown at the field it names;
+offer neither toggle while editing, SHALL show a kept own value as having no effect, and, to a caller
+with `write`, SHALL offer to clear that value. The section SHALL say that requiring a passkey also
+requires a second factor, and a field Require MFA whose effective value is off while Require passkey's is
+on SHALL be marked as implied by the passkey. A refusal SHALL be shown at the field it names;
 the section SHALL be read-only for a caller without `write` on the policy's object.
 
 #### Scenario: Only the changed field
@@ -37,6 +42,18 @@ the section SHALL be read-only for a caller without `write` on the policy's obje
 #### Scenario: Locked field
 - **WHEN** the default requires a second factor without letting clients override it, crm's own value is off, and an administrator holding `write` on crm edits crm's Sign-in section
 - **THEN** Require MFA shows on, marked "Locked by the default", offers no toggle, and shows crm's own value off as having no effect
+
+#### Scenario: Confirmation on the default
+- **WHEN** an administrator switches on the default's Require passkey and saves
+- **THEN** nothing is sent until the administrator confirms that it applies to the administration at once
+
+#### Scenario: Locked value cleared
+- **WHEN** crm keeps its own Require MFA off while it is locked, and an administrator holding `write` on crm chooses "Clear" on that row
+- **THEN** `PATCH /api/clients/{crm}/policy` is sent with `{"require_mfa": null}`, and the row no longer shows a kept value
+
+#### Scenario: Implied MFA
+- **WHEN** crm's effective Require passkey is on and its effective Require MFA is off
+- **THEN** Require MFA is marked as implied by the passkey
 
 #### Scenario: Read-only policy
 - **WHEN** carol, holding `read` but not `write` on crm, opens its Sign-in section

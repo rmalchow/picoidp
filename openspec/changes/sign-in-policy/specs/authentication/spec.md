@@ -12,8 +12,9 @@ passkey and the user has one; the policy that governs a return target SHALL be, 
 policy of the client it names, or the default's when it names no directory client; for a path of the admin
 app on the same host, the default's; and for any other, none. `/login/mfa` SHALL offer exactly the factors the user has: a
 TOTP code, a passkey, a recovery code while any remains; where only a passkey completes the sign-in, it
-SHALL offer only the passkey, say that the application requires one, and refuse any other factor as
-wrong. A correct factor SHALL create the session as
+SHALL offer only the passkey, say that the application requires one (the administration, for a path of
+the admin app), refuse any other factor as wrong, and offer a way out that ends the pending sign-in and
+leads to `/login` with `/profile/security` as return target. A correct factor SHALL create the session as
 sign-in does, clear the pending cookie and redirect to the return target. A wrong factor SHALL be answered
 with 401 and no session. A pending sign-in that is missing, expired or altered, whose user is no longer
 active, or whose user's password changed since SHALL create no session; `GET /login/mfa` without a valid
@@ -46,6 +47,10 @@ pending sign-in SHALL redirect to `/login`.
 #### Scenario: No passkey to require
 - **WHEN** crm's effective policy requires a passkey, and bob, who has only a TOTP secret, posts his password to `/login?return=/oauth2/authorize?client_id=crm…`
 - **THEN** `/login/mfa` offers his TOTP code, and after it crm's authorization answers with the page saying that crm needs a passkey
+
+#### Scenario: Lost passkey
+- **WHEN** alice's pending sign-in can be completed only by a passkey and she follows "Lost your passkey?" on `/login/mfa`
+- **THEN** the pending cookie is cleared and the response redirects to `/login?return=/profile/security`
 
 #### Scenario: Profile sign-in unaffected
 - **WHEN** the default requires a passkey and alice, who has a passkey and a TOTP secret, posts her password to `/login?return=/profile/`

@@ -219,8 +219,8 @@ The proposal's table, extended with the passkey field and the cases a reviewer w
 // PolicyFor returns the effective policy of the client with object id id; AdminClientID and
 // DefaultSettingsID give the default's. One query, through readSettings.
 func (s *Service) PolicyFor(ctx context.Context, id uuid.UUID) (SignInPolicy, error)
-// PolicyBySlug is PolicyFor for a client_id; "" or a client_id that names no directory client gives
-// the default's.
+// PolicyBySlug is PolicyFor for a client_id: one that names no directory client (idp-admin
+// included) gives the default's. "" demands nothing: no client, no policy (review S4).
 func (s *Service) PolicyBySlug(ctx context.Context, clientID string) (SignInPolicy, error)
 ```
 
@@ -296,10 +296,11 @@ if !signIn {
 	wantMFA := r.mfa || pol.MFA()
 	wantPasskey = pol.RequirePasskey
 	if wantMFA && !auth.Meets(sess.AMR, wantMFA, wantPasskey) {
-		has, err := auth.HasSecondFactor(db, sess.UserID)
-		if wantPasskey { has, err = auth.HasPasskey(db, sess.UserID) }
+		has := auth.HasSecondFactor              // one of the two is called, never both
+		if wantPasskey { has = auth.HasPasskey }
+		ok, err := has(db, sess.UserID)
 		if err != nil { return Result{}, err }
-		signIn, needFactor = has, !has
+		signIn, needFactor = ok, !ok
 	}
 }
 switch { … unchanged …
@@ -368,11 +369,22 @@ at once.
 ### 6. The passkey-only second-factor step: a flag sealed into the pending sign-in
 
 `pendingState` (`auth/pending.go`) gains `Passkey bool \`json:"passkey,omitempty"\``. `auth.Login` gains a
-parameter `passkeyOnly bool`, set by `web.login` from the return target (below); `Login` seals
-`passkeyOnly && HasPasskey(user)`. Then:
+parameter `passkeyOnly func(context.Context) (bool, error)`, passed by `web.login` from the return target
+(below) and called **only after a successful password check** (review nit: a failed or throttled attempt
+costs no settings query, and failures keep their timing); `Login` seals `passkeyOnly() &&
+HasPasskey(user)`. Then:
 
 - `PendingSignIn` reports `TOTP = Recovery = false` when the flag is set, and `Pending.PasskeyOnly =
-  true`; `mfa.html` shows a line "This application requires a passkey." above the passkey button.
+  true`; `mfa.html` shows a line "This application requires a passkey." above the passkey button, or
+  "The administration requires a passkey." when the return target is a path of the admin app (one-host
+  layout). Below it, a link **"Lost your passkey? Sign in to My profile with another factor"** →
+  `GET /login/mfa/cancel`, which clears the pending cookie and redirects to
+  `/login?return=/profile/security` (review S2): the profile is not governed, so the next sign-in offers
+  every factor, a recovery code included, and the user can register a new passkey there.
+- **A passkey removed during the five minutes** (from another session, or by an administrator removing
+  the user's second factors): `PendingSignIn` then offers nothing but the way out, and `SecondFactor`
+  refuses every method. The user starts again from `/login` and gets an ordinary pending sign-in, since
+  `HasPasskey` is now false. Accepted: rare, and nothing is weakened.
 - `SecondFactor` refuses `MethodTOTP` and `MethodRecovery` as `ErrWrongCode` when the flag is set,
   **before** checking the code, so a recovery code is not consumed by a refused attempt, and the throttle
   counts the attempt as it counts a wrong code.
@@ -384,7 +396,7 @@ The **policy of a return target** is computed in `web` (it already parses return
 |---|---|---|
 | `/oauth2/authorize?client_id=X…` | `PolicyBySlug(X)`: X's effective, the default's when X is no directory client (`idp-admin` included) | `crm` → crm's |
 | `/admin` or `/admin/…`, one-host layout | the default's | `/admin/objects/…` |
-| anything else | none | `/profile/`, `/profile/security` |
+| anything else | none: the web helper returns `(policy, governed=false)` and asks no store | `/profile/`, `/profile/security` |
 
 On the admin host the admin app signs in through `/oauth2/authorize?client_id=idp-admin`, which the first
 row covers. An unknown `client_id` gets the default's policy for this purpose only: its authorization is
@@ -427,8 +439,13 @@ This change therefore states the rule for the *admin app*, in both layouts:
   gives the default's for `AdminClientID`). `AdminSession` (each admin API request) also checks the admin
   session's stored `amr` against the default's policy: a session signed in before the default was
   tightened stops working (401; the app sends the browser to the admin host's `/login`, which runs the
-  authorization, which asks for the factor). The admin session's grant is revoked, as a refresh that fails
-  the policy is (Decision 9).
+  authorization, which asks for the factor). **The lookup stays policy-agnostic** (review B1): sign-out on
+  the admin host (`adminLogout`) finds the idp session through `AdminSession`, and must keep working for
+  a session that fails the policy. So `AdminSession` returns `(*AdminSession, meets bool, error)`;
+  `caller` refuses when `meets` is false, `adminLogout` ignores it. Nothing is revoked on a policy
+  failure; signing in again replaces the admin session. Worked case: the default is tightened while alice
+  has a `pwd` admin session; her API requests get 401, she chooses "Sign out", and her idp session ends
+  with every sign-in made in it, as before.
 - **One host.** `caller` (admin API) treats an idp session that does not `Meets` the default's policy as
   no caller (401), **without ending it**: the same session is perfectly good for `/profile`. The
   `/admin/…` gate (today `h.gate`, shared with the profile; it gets an admin-specific variant) decides as
@@ -457,13 +474,16 @@ made with a password alone. Two choices:
 Chosen: **recheck**. `grantAlive` (`oidc/grants.go`), which every code exchange, refresh, refresh-token
 introspection and admin-code redemption already calls to re-check admission, also checks
 `auth.Meets(g.AMR, pol.MFA(), pol.RequirePasskey)` against `PolicyFor(c.ID)`. A refresh or code exchange
-that fails it is refused with `invalid_grant` and the sign-in is revoked, exactly as for a user who is no
-longer admitted ("the sign-in has ended"). The client then sends the user through `/oauth2/authorize`
+that fails it is refused with `invalid_grant` and **nothing is revoked** (review S8, *(Decided by Claude while the owner was away, after the review of 2026-12-04; revisit if wrong.)*). The
+grant row stays until it expires and the purge removes it; if the policy is relaxed meanwhile, the same
+refresh token works again. The client then sends the user through `/oauth2/authorize`
 again, which asks for the missing factor. Introspection of such a refresh token answers inactive.
 
-- **Why revoke and not just refuse.** A grant's `amr` never changes, so it can never meet the stricter
-  policy again; keeping it would only keep a dead row until its expiry. If the policy is relaxed again,
-  the user signs in once more.
+- **Why refuse and not revoke.** The first draft revoked, arguing that a grant's `amr` "can never meet
+  the stricter policy again". That was wrong: the *policy* can change back, and an administrator who
+  switches "Require passkey" on by mistake and off a minute later should not have signed every crm user
+  out for good. Refusing is reversible; revoking is not. A failure of the gate (admission) still revokes,
+  as before; that is a different requirement with its own history.
 - **Access tokens and userinfo are not rechecked.** An access token lives 300 seconds (oidc scenario
   "Exchange"); checking the policy at userinfo and access-token introspection would add a query to the
   hottest endpoints for at most five minutes of difference. The gate (admission) is rechecked there
@@ -521,9 +541,10 @@ client, then `need`. A path id that is no client is 404, as for the theme.
   `[]`). An unknown name is 422 naming `overridable`. A non-boolean value is 400, as for every malformed
   field.
 - **PATCH, client:** `require_mfa` / `require_passkey` as `true`, `false` or `null` (follow the default).
-  `overridable` is an unknown field there: 400. Changing a field that is locked is **409**, code
-  `locked`, naming the field, message "locked by the default"; nothing is written. A no-op on a locked
-  field (setting the value it already has) is not a change and passes.
+  `overridable` is an unknown field there: 400. Setting a locked field to a value other than its current
+  one is **409**, code `locked`, naming the field, message "locked by the default"; nothing is written.
+  A no-op passes. **`null` on a locked field is accepted** (review S6): clearing a kept value cannot
+  weaken anything, and lets an administrator of crm tidy up a value that only confuses.
 - **Booleans use `null` for inherit.** The theme refused `null` because `""` already meant inherit for
   strings; a boolean has no such spelling, so `null` is the one.
 
@@ -537,6 +558,10 @@ administrator withdraws the override at the very moment a client's administrator
 pass; the stored value is then simply one more "kept but ignored" value, which the effective rule
 already handles. The check is a courtesy to the caller; `Effective` is the enforcement.
 
+Chosen: **`/api/policy`** and `/api/clients/{id}/policy`. They mirror the theme's pair, name the second
+group of the settings row as `login-theming` Decision 15 named it ("a Policy group"), and B2 extends the
+same objects with `allow_signup`, `require_approval`, `signup_folder_id`.
+
 Rejected paths:
 
 - `/api/sign-in` and `/api/clients/{id}/sign-in`: read like an action ("sign in!"), not a resource.
@@ -545,9 +570,6 @@ Rejected paths:
 - `/api/settings` + `/api/clients/{id}/settings` carrying the policy (what `login-theming` Decision 15
   sketched): the theme already lives at `/api/theme`, so `settings` would hold "everything but the
   theme" under a name that promises everything.
-- **`/api/policy`** mirrors the theme's pair, names the second group of the settings row as Decision 15
-  named it ("a Policy group"), and B2 extends the same objects with `allow_signup`, `require_approval`,
-  `signup_folder_id`.
 
 ### 11. The store write: `UpdatePolicy`
 
@@ -592,7 +614,8 @@ the field they name (a 409 `locked` included), others under the head; read-only 
 
 **The row grid is shared.** `theme-editor.ts` keeps its five-cell grid (label · switch · value · tag ·
 actions) in its component styles. It moves to the admin app's `styles.scss` as `.adm-rowgrid` (with
-`.row`, `.lbl`, `.sw`, `.tag`, `.act` and the 40rem stacking), used by both editors; `theme-editor.ts`
+`.adm-rowgrid.plain`, and the inner `.row`, `.lbl`, `.sw`, `.tag`, `.act` scoped under it so that no global
+`.row` leaks, and the 40rem stacking), used by both editors; `theme-editor.ts`
 keeps only what is its own (textarea, accent, thumbnails, upload). Rejected: copying the grid rules into
 the new component (two copies drift) or growing `attr-form` (rejected for the theme editor already).
 
@@ -608,11 +631,17 @@ Require passkey    (  ○) Off   Built-in      (●  ) On
 ```
 
 Columns: label · value toggle · tag · "Clients may override" toggle (the actions cell holds it, labelled
-by the column head and, for screen readers, "Clients may override Require MFA"). An unset default shows
+by the column head and, for screen readers, "Clients may override Require MFA"; below 40rem, where the
+column head is hidden, the toggle carries the visible text "Clients may override"). An unset default shows
 off, tagged "Built-in". Saving sends `patchOf(loaded, current)`: `require_mfa`/`require_passkey` as
 `true`/`false` when changed (the default's toggles never send `null`; a built-in off stays unset until
 someone saves a value), `overridable` as the full list when any of its toggles changed. Notice: "Saved
 the default sign-in policy."
+
+**Confirmation on the default** (review S5, *(Decided by Claude while the owner was away, after the review of 2026-12-04; revisit if wrong.)*): a save that switches Require MFA or
+Require passkey on (from off or unset) first asks, through the app's `Confirm` pattern: "This applies to
+the administration at once. You may have to sign in again." The section's intro says the same in one
+sentence. Switching off, or changing only "Clients may override", asks nothing.
 
 **Client → Sign-in tab** (after Theming; `Tab` gains `'sign-in'`, label "Sign-in", offered for clients):
 
@@ -628,8 +657,15 @@ Per field: "Own" toggle (accessible name "Own require MFA") · value toggle · t
 `effective`, tagged "Default". On: the value toggle starts from the own value as loaded, else from the
 effective value. Saving sends `null` for a field switched back to the default. A locked field shows a
 lock icon instead of the "Own" toggle, the effective value, the tag "Locked by the default", and, when
-the client keeps an own value, a muted line "crm's own value Off has no effect"; nothing of it is
-editable. Notice: "Saved the sign-in policy of crm."
+the client keeps an own value, a muted line "crm's own value Off has no effect" with a **Clear** button
+for a caller with `write` (review S6), which sends `{"<field>": null}` at once, as image removal does in
+the theme editor; nothing else of it is editable. Notice: "Saved the sign-in policy of crm."
+
+**Implied MFA** (review nit; choice recorded): `effective` stays field by field, as stored and
+overridden, so that it always answers "what would this row say on its own". The editor marks Require
+MFA with the tag "Implied by passkey" when its effective value is off and Require passkey's is on.
+Rejected: returning `require_mfa: true` in `effective` in that case; the row would then show "on,
+Default" for a default that says off, and the administrator would look for a switch that is not there.
 
 `admin-api.ts` gains `DefaultPolicy`, `ClientPolicy`, `PolicyField = 'require_mfa' | 'require_passkey'`,
 `policy(id | null)`, `patchPolicy(id | null, body)`. `object-pane.ts` gains `@case ('sign-in')` inside
@@ -677,10 +713,25 @@ behave as before until the hand check sets a policy on it.
 - **Tightening a policy signs users out of that application** (next refresh, Decision 9). Intended; the
   admin app's Sign-in section says nothing about it today. A short sentence in `deployment/README.md`
   ("takes effect at the next sign-in and the next token refresh").
-- **An administrator can lock themselves out of the admin app** by requiring a passkey on the default
-  without having one. Mitigation: the page says what is missing and links to `/profile/security`, which
-  stays reachable (Decision 7); a passkey added there restores access. If every administrator lost all
-  factors, a database update of the `settings` row is the way back (documented in the README bullet).
+- **Getting back in.** Three real cases, also in the `deployment/README.md` bullet (review S2):
+  1. *No second factor yet:* the "needs a second factor" page links to `/profile/security`, which any
+     session reaches (Decision 7); enrol TOTP or a passkey there.
+  2. *Lost passkey:* "Lost your passkey?" on the passkey-only step (Decision 6) leads to a profile
+     sign-in, where TOTP or a **recovery code** completes the second factor; register a new passkey.
+  3. *A passkey cannot be registered at all* (no authenticator, no browser support) while the default
+     requires one: no administrator reaches the admin app. The way back is an SQL update of the default
+     row: `UPDATE settings SET require_passkey = NULL WHERE id = '00000000-0000-0000-0000-000000000000'`
+     (`require_mfa` likewise).
+  The confirmation on the default (Decision 13) makes the third case hard to reach by accident.
+- **What "require passkey" proves** (review S1, *(Decided by Claude while the owner was away, after the review of 2026-12-04; revisit if wrong.)*). It proves possession of *a* registered
+  passkey of the user, not that the passkey was registered under a passkey. Any session with a second
+  factor (`pwd otp mfa`) can register one at `/profile/security`; so a password plus a TOTP code is enough
+  to add a passkey that then meets the requirement. Likewise, under Require MFA, a user without any factor
+  enrols the first one from a password-only session: **trust on first use**. Both are documented here and
+  in the README. Rejected: allowing passkey registration only from `hwk` sessions, or factor enrolment
+  only from `mfa` sessions. Either would close the recovery paths above (case 1 enrols from a `pwd`
+  session, case 2 from an `otp` one), and an administrator removing second factors would become the only
+  recovery, for every lost device.
 - **Touch-only passkey bounce** (Decision 15): one extra round through `/login` for users of PIN-less
   keys at level `sign-in` on requiring clients.
 - **One more query per authorization, refresh and admin API request**: two rows by primary key.
@@ -702,6 +753,10 @@ None blocking. Decided while the owner was away (2026-12-04); revisit if wrong:
    rejected-alternatives line ("Passkey as the only way to sign in … is `IDP_PASSKEY_LEVEL=sign-in` plus
    require passkey") could be read the other way; the binding "Decided" list ("a passkey as the required
    *second* factor") was followed.
-2. Existing refresh tokens are rechecked and revoked, not grandfathered (Decision 9).
+2. Existing refresh tokens are rechecked and refused, neither grandfathered nor revoked (Decision 9;
+   "refuse, not revoke" decided after the review).
 3. The admin app follows the default in the one-host layout too (Decision 8).
-4. Paths `/api/policy`, `/api/clients/{id}/policy` (Decision 10); 409 `locked` for a locked field.
+4. Paths `/api/policy`, `/api/clients/{id}/policy` (Decision 10); 409 `locked` for a locked field,
+   `null` accepted on it.
+5. After the review: a confirmation when switching a requirement on for the default (Decision 13), and
+   passkey enrolment left open to any session with a second factor (Risks).

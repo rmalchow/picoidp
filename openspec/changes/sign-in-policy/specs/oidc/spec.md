@@ -11,8 +11,9 @@ built-in client `idp-admin` SHALL have the default's values and SHALL have none 
 meet a policy when its level is `mfa` where a second factor is required, and when, in addition, its methods
 contain `hwk` where a passkey is required. The policy SHALL govern authorizations and the admin app; the
 profile app and its API SHALL accept any valid session. A code exchange or a refresh of a sign-in whose
-methods do not meet its client's effective policy at that time SHALL be refused with `invalid_grant` and
-SHALL revoke the sign-in.
+methods do not meet its client's effective policy at that time SHALL be refused with `invalid_grant`
+without revoking the sign-in, and introspecting the refresh token of such a sign-in SHALL answer
+`{"active": false}`.
 
 #### Scenario: Overridable, client on
 - **WHEN** the default sets `require_mfa` off and lets clients override it, and crm sets it on
@@ -35,8 +36,12 @@ SHALL revoke the sign-in.
 - **THEN** crm's effective `require_mfa` and `require_passkey` are off
 
 #### Scenario: The admin client ignores overrides
-- **WHEN** the default sets `require_mfa` off and lets clients override it
-- **THEN** `idp-admin`'s effective `require_mfa` is off, and no client's own value changes it
+- **WHEN** the default sets `require_mfa` on and lets clients override it, and crm sets it off
+- **THEN** crm's effective `require_mfa` is off and `idp-admin`'s is on
+
+#### Scenario: Passkey alone demands a second factor
+- **WHEN** crm's effective `require_passkey` is on and its effective `require_mfa` is off, and alice's session's methods are `pwd`
+- **THEN** her authorization for crm is not answered with a code until she has signed in with a passkey as second factor
 
 #### Scenario: Profile exempt
 - **WHEN** the default requires a second factor and bob, who has none, signs in with his password at `/login?return=/profile/security`
@@ -44,7 +49,15 @@ SHALL revoke the sign-in.
 
 #### Scenario: Refresh after the policy tightened
 - **WHEN** alice signed in to crm with `offline_access` and the methods `pwd otp mfa`, and crm's effective policy then requires a passkey
-- **THEN** crm's next refresh is refused with `invalid_grant`, and the sign-in is revoked
+- **THEN** crm's next refresh is refused with `invalid_grant`, and introspecting its refresh token answers `{"active": false}`
+
+#### Scenario: Policy relaxed again
+- **WHEN** the policy of the case above is relaxed again before the refresh token expires
+- **THEN** crm's next refresh with that token succeeds
+
+#### Scenario: Code in flight
+- **WHEN** a code is issued to crm for a session with the methods `pwd`, and crm's effective policy requires a second factor before the code is exchanged
+- **THEN** the exchange is refused with `invalid_grant`
 
 #### Scenario: Refresh that still meets the policy
 - **WHEN** alice signed in to crm with the methods `pwd hwk mfa`, and crm's effective policy then requires a passkey
