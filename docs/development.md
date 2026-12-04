@@ -50,6 +50,7 @@ It serialises writers, which is fine for one instance; deployments that need mor
 | `mariadb` | 3316 | profile `mariadb`, development database (named volume) |
 | `postgres-test`, `mariadb-test` | 5463, 3317 | profile `tools`, tmpfs, durability off, 500 connections; started by `dev test` only |
 | `rp` | none (Traefik only) | profile `rp`, started by `dev rp`: the development relying party at `https://rp.$BASE_DOMAIN` |
+| `wiki` | none (Traefik only) | profile `rp`, started by `dev rp`: the same RP as client `wiki` at `https://wiki.$BASE_DOMAIN` |
 | `tools` | none | profile `tools`: one-off runs of `backend/scripts/*.sh` (and `sqlite3` for `dev db`) |
 | `traefik` | :443, dashboard 127.0.0.1:8395 | `https://www.$BASE_DOMAIN` |
 
@@ -216,6 +217,12 @@ development database as the confidential client `dev-rp` (in the root folder and
 folder, so every active user may sign in; redirect URI `https://rp.$BASE_DOMAIN/callback`, all three
 grant types, launch URL `https://rp.$BASE_DOMAIN/`) and rotates its secret, which it keeps in memory only. It therefore also
 appears under My apps in the profile app.
+
+It also starts a second instance of the same program as the seed's client `wiki`
+(`RP_CLIENT_ID=wiki`), at https://wiki.$BASE_DOMAIN: not a wiki, just an application behind
+`wiki` so its sign-up can be tried end to end. At start it points `wiki`'s redirect, logout and
+launch URLs at https://wiki.$BASE_DOMAIN and rotates its secret; `wiki`'s "Who may sign in" stays as
+the seed left it.
 
 Its page offers "Sign in" (plain, `prompt=login`, `acr_values=mfa`, `offline_access`), "Refresh",
 "Revoke" and "Sign out (RP-initiated)", and shows the ID token's and access token's claims and the

@@ -101,7 +101,8 @@ usage: development/dev <command>
   check                 the structural checks, as CI runs them
   ui-check              frontend build and unit tests, documentation build (frontend/scripts/check.sh),
                         as CI runs them
-  rp                    start the development relying party (client dev-rp) at https://rp.$BASE_DOMAIN
+  rp                    start the development relying party: client dev-rp at https://rp.$BASE_DOMAIN,
+                        client wiki at https://wiki.$BASE_DOMAIN
   seed                  add the sample directory (25 people, groups, grants, clients); rerunnable
 USAGE
 }
@@ -196,8 +197,9 @@ ui-check)
 rp)
 	prepare
 	# The rp profile beside DEV_DB's, so the idp service it depends on keeps its database.
-	compose --profile rp ${COMPOSE_PROFILES:+--profile "$COMPOSE_PROFILES"} up -d rp
+	compose --profile rp ${COMPOSE_PROFILES:+--profile "$COMPOSE_PROFILES"} up -d rp wiki
 	echo "dev-rp starting (it compiles first) at https://rp.$(setting BASE_DOMAIN idp.acmealias.org)"
+	echo "wiki (the same RP as client wiki) at https://wiki.$(setting BASE_DOMAIN idp.acmealias.org)"
 	;;
 seed)
 	prepare

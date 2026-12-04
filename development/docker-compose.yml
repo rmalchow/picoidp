@@ -103,6 +103,15 @@ services:
       - "traefik.http.routers.idp-admin.rule=Host(`admin.${BASE_DOMAIN}`)"
       - "traefik.http.routers.idp-admin.tls=true"
       - "traefik.http.routers.idp-admin.service=idp"
+      # ng serve prefixes the admin app's root-relative <link href="/theme/default.css"> with its base
+      # href, so in the dev stack it asks for /admin/theme/default.css: strip /admin and send it here.
+      # The production build keeps the link as written.
+      - "traefik.http.routers.idp-admin-theme.rule=Host(`admin.${BASE_DOMAIN}`) && PathPrefix(`/admin/theme/`)"
+      - "traefik.http.routers.idp-admin-theme.priority=200"
+      - "traefik.http.routers.idp-admin-theme.tls=true"
+      - "traefik.http.routers.idp-admin-theme.middlewares=idp-admin-theme-strip"
+      - "traefik.http.routers.idp-admin-theme.service=idp"
+      - "traefik.http.middlewares.idp-admin-theme-strip.stripprefix.prefixes=/admin"
       - "traefik.http.services.idp.loadbalancer.server.port=8080"
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/readyz"]
@@ -239,6 +248,31 @@ services:
       - "traefik.http.routers.rp.tls=true"
       - "traefik.http.routers.rp.service=rp"
       - "traefik.http.services.rp.loadbalancer.server.port=8080"
+
+  # A second instance of the same RP as the seed's client wiki, at https://wiki.${BASE_DOMAIN},
+  # so wiki's sign-up can be tried end to end. It points wiki's redirect and logout URIs at
+  # itself and rotates wiki's secret; wiki's "Who may sign in" stays the seed's. Not a wiki.
+  wiki:
+    <<: *go-service
+    profiles: [rp]
+    command: go run ./cmd/rp
+    environment:
+      <<: *go-env
+      IDP_DATABASE_URL: ${DEV_DATABASE_URL:?run through development/dev}
+      RP_CLIENT_ID: wiki
+      RP_ISSUER: https://www.${BASE_DOMAIN:?set in development/.env}
+      RP_URL: https://wiki.${BASE_DOMAIN}
+      RP_BACKCHANNEL_URL: http://idp:8080
+      RP_LISTEN_ADDR: ":8080"
+    depends_on:
+      idp:
+        condition: service_healthy
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.wiki.rule=Host(`wiki.${BASE_DOMAIN}`)"
+      - "traefik.http.routers.wiki.tls=true"
+      - "traefik.http.routers.wiki.service=wiki"
+      - "traefik.http.services.wiki.loadbalancer.server.port=8080"
 
   # Catches every email the idp sends: inbox at https://mail.${BASE_DOMAIN} (or :8390), SMTP
   # on :8392 from the host and mailpit:1025 inside.

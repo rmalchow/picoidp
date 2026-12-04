@@ -1,5 +1,5 @@
 // Command rp is the development relying party (development/dev rp): a tiny OIDC client that
-// registers itself as the client dev-rp and walks through sign-in, refresh, userinfo, revocation
+// registers itself as a client (RP_CLIENT_ID, default dev-rp) and walks through sign-in, refresh, userinfo, revocation
 // and RP-initiated logout, showing what it received. Not part of the release image.
 //
 // It verifies ID tokens with its own few lines, independent of internal/oidc, so a bug in one
@@ -31,7 +31,9 @@ import (
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
 )
 
-const clientID = "dev-rp"
+// clientID is the client the RP registers as and signs in with: dev-rp, or RP_CLIENT_ID (the dev
+// stack runs a second instance as the seed's wiki, so its sign-up can be tried end to end).
+var clientID = env("RP_CLIENT_ID", "dev-rp")
 
 var b64 = base64.RawURLEncoding
 
@@ -95,7 +97,7 @@ func run(log *slog.Logger) error {
 	return http.ListenAndServe(addr, mux)
 }
 
-// register ensures the client dev-rp and rotates its secret, which stays in memory only.
+// register ensures the client clientID, points its URIs at self and rotates its secret, which stays in memory only.
 func register(ctx context.Context, dir *directory.Service, self string) (string, error) {
 	redirects, after := []string{self + "/callback"}, []string{self + "/"}
 	gts := []string{"authorization_code", "refresh_token", "client_credentials"}
@@ -108,8 +110,8 @@ func register(ctx context.Context, dir *directory.Service, self string) (string,
 			PostLogoutURIs: after, GrantTypes: gts, LaunchURL: launch,
 		})
 		if err == nil {
-			// A new client admits nobody; dev-rp admits everyone under the root folder. An existing
-			// dev-rp keeps its list (migration 00009 gave it the root folder).
+			// A new client admits nobody; the RP's admits everyone under the root folder. An existing
+			// one keeps its list (migration 00009 gave dev-rp the root folder; the seed's wiki keeps its own).
 			err = dir.AddClientPrincipal(ctx, directory.System, c.ID, directory.RootID)
 		}
 	case err == nil:
@@ -143,10 +145,10 @@ func (r *rp) current(req *http.Request) (string, *signin) {
 	return c.Value, r.sessions[c.Value]
 }
 
-var page = template.Must(template.New("page").Parse(`<!doctype html>
-<html><head><meta charset="utf-8"><title>dev-rp</title>
+var page = template.Must(template.New("page").Funcs(template.FuncMap{"client": func() string { return clientID }}).Parse(`<!doctype html>
+<html><head><meta charset="utf-8"><title>{{client}}</title>
 <style>body{font:14px/1.4 sans-serif;max-width:60rem;margin:2rem auto}pre{background:#f4f4f4;padding:.5rem;overflow:auto;white-space:pre-wrap;word-break:break-all}form{display:inline}</style></head>
-<body><h1>dev-rp</h1>
+<body><h1>{{client}}</h1>
 <p>
 <a href="/login">Sign in</a> · <a href="/login?prompt=login">Sign in (prompt=login)</a> ·
 <a href="/login?acr=mfa">Sign in (acr_values=mfa)</a> · <a href="/login?offline=1">Sign in (offline_access)</a>
