@@ -1,0 +1,102 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import { CUSTOM_ELEMENTS_SCHEMA, signal } from '@angular/core';
+import { type ComponentFixture, TestBed } from '@angular/core/testing';
+import { RouterLink, provideRouter } from '@angular/router';
+import { Avatar, Icon } from '@idp/kit';
+import { AdminApi, type DirObject, type UserObj } from './admin-api';
+import { Notices } from './notices';
+import { ObjectActions } from './object-actions';
+import { ObjectPane } from './object-pane';
+import { PageHead } from './page-head';
+
+const NINA = {
+  id: 'n', kind: 'user', name: 'nina', email: 'nina@example.org', display_name: '', folder_id: 'f', path: [],
+  enabled: true, active: false, approved_at: null, expires_at: null, second_factor: false, permissions: ['read', 'write'],
+} as unknown as UserObj;
+const APPROVED = { ...NINA, active: true, approved_at: '2026-12-04T10:00:00Z' } as UserObj;
+
+function mockApi(obj: DirObject) {
+  return {
+    session: signal(null),
+    viewing: signal(null),
+    object: vi.fn(async () => structuredClone(obj)),
+    holdsAclAnywhere: vi.fn(async () => false),
+    approve: vi.fn(async () => structuredClone(APPROVED)),
+    patch: vi.fn(),
+  };
+}
+
+async function settle(fixture: ComponentFixture<unknown>) {
+  fixture.detectChanges();
+  await fixture.whenStable();
+  await new Promise((r) => setTimeout(r));
+  fixture.detectChanges();
+}
+
+const button = (el: HTMLElement, text: string) => [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent!.trim() === text);
+
+/** The object pane with only its head: the sections are other specs' business. */
+async function pane(obj: DirObject) {
+  const api = mockApi(obj);
+  TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: AdminApi, useValue: api }] });
+  TestBed.overrideComponent(ObjectPane, { set: { imports: [Avatar, Icon, ObjectActions, PageHead, RouterLink], schemas: [CUSTOM_ELEMENTS_SCHEMA] } });
+  const fixture = TestBed.createComponent(ObjectPane);
+  fixture.componentRef.setInput('id', obj.id);
+  await settle(fixture);
+  return { fixture, el: fixture.nativeElement as HTMLElement, api, notices: TestBed.inject(Notices) };
+}
+
+describe('Approve', () => {
+  it('asks, sends, updates the object and says so', async () => {
+    const { fixture, el, api, notices } = await pane(NINA);
+    expect(el.querySelector('.page-title')!.textContent).toContain('Awaiting approval');
+    button(el, 'Approve…')!.click();
+    fixture.detectChanges();
+    expect(el.querySelector('[role=dialog]')!.textContent!.replace(/\s+/g, ' ')).toContain(
+      'Approve nina (nina@example.org)? They can then sign in to every application that admits their folder.',
+    );
+    expect(api.approve).not.toHaveBeenCalled();
+    button(el, 'Approve')!.click();
+    await settle(fixture);
+    expect(api.approve).toHaveBeenCalledWith('n');
+    expect(notices.message()).toBe('Approved nina. They have been sent an email.');
+    expect(el.querySelector('[role=dialog]')).toBeNull();
+    expect(button(el, 'Approve…')).toBeUndefined();
+    expect(el.querySelector('.page-title')!.textContent).not.toContain('Awaiting approval');
+  });
+
+  it('leaves out the mail when the approved user is not active', async () => {
+    const { fixture, el, api, notices } = await pane(NINA);
+    api.approve.mockResolvedValueOnce({ ...APPROVED, enabled: false, active: false });
+    button(el, 'Approve…')!.click();
+    fixture.detectChanges();
+    button(el, 'Approve')!.click();
+    await settle(fixture);
+    expect(notices.message()).toBe('Approved nina.');
+  });
+
+  it('reloads on 409: approved meanwhile', async () => {
+    const { fixture, el, api, notices } = await pane(NINA);
+    api.approve.mockRejectedValueOnce(new HttpErrorResponse({ status: 409, error: { error: 'not_awaiting', message: 'not awaiting approval' } }));
+    api.object.mockResolvedValueOnce(structuredClone(APPROVED));
+    button(el, 'Approve…')!.click();
+    fixture.detectChanges();
+    button(el, 'Approve')!.click();
+    await settle(fixture);
+    expect(api.object).toHaveBeenCalledTimes(2);
+    expect(notices.message()).toBe('nina is no longer awaiting approval.');
+    expect(button(el, 'Approve…')).toBeUndefined();
+  });
+
+  it('is offered for a disabled user awaiting approval, beside Enable…', async () => {
+    const { el } = await pane({ ...NINA, enabled: false } as UserObj);
+    expect(el.querySelector('.page-title')!.textContent).toContain('Disabled');
+    expect(button(el, 'Enable…')).toBeTruthy();
+    expect(button(el, 'Approve…')).toBeTruthy();
+  });
+
+  it('is not offered without write', async () => {
+    const { el } = await pane({ ...NINA, permissions: ['read'] } as unknown as UserObj);
+    expect(button(el, 'Approve…')).toBeUndefined();
+  });
+});

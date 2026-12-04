@@ -82,9 +82,9 @@ const NOUN: Record<string, string> = {
 const VERB: Record<string, string> = {
   create: 'created', delete: 'deleted', update: 'changed', move: 'moved', add: 'added', remove: 'removed', expire: 'expired',
   grant: 'granted', revoke: 'revoked', set: 'set', rotate: 'rotated', request: 'requested', bootstrap: 'set up',
-  principals: 'changed', groups: 'changed',
+  principals: 'changed', groups: 'changed', approve: 'approved',
 };
-const PLUS = new Set(['create', 'add', 'grant', 'set', 'bootstrap']);
+const PLUS = new Set(['create', 'add', 'grant', 'set', 'bootstrap', 'approve']);
 const MINUS = new Set(['delete', 'remove', 'revoke', 'expire']);
 
 /** An action code as words with a tone: "membership.add" is "Membership added", +. */

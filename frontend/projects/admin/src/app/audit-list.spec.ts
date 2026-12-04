@@ -162,4 +162,9 @@ describe('detailLines', () => {
     expect(actionLabel('policy.update').text).toBe('Sign-in policy changed');
     expect(actionLabel('theme.update').text).toBe('Theme changed');
   });
+
+  it('names an approval, and a sign-up as a created user', () => {
+    expect(actionLabel('user.approve')).toEqual({ text: 'User approved', tone: '+' });
+    expect(actionLabel('user.create').text).toBe('User created');
+  });
 });

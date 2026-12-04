@@ -17,6 +17,8 @@ export function marksOf(o: Ref): Mark[] {
   if (o.deleted) return [{ text: 'Deleted', tone: 'muted' }];
   if (o.kind !== 'user' && o.kind !== undefined) return [];
   if (o.enabled === false) return [{ text: 'Disabled', tone: 'bad' }];
+  // Pending, not dead: warn does not dim the row (self-signup design Decision 15).
+  if (o.approved_at === null) return [{ text: 'Awaiting approval', tone: 'warn' }];
   if (o.expires_at && o.active === false) return [{ text: `Expired ${day(o.expires_at)}`, tone: 'bad' }];
   if (o.expires_at) return [{ text: `Expires ${day(o.expires_at)}`, tone: 'warn' }];
   return [];

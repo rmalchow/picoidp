@@ -42,18 +42,18 @@ SQLite, PostgreSQL and MariaDB (`internal/db/dbtest`, `development/dev test`).
 
 ## 6. Admin app (design Decisions 15, 16)
 
-- [ ] 6.1 `admin-api.ts`: `PolicyField` and `POLICY_FIELDS` with the three names; `DefaultPolicy`, `ClientPolicy` with the fields, `refs`, `signup_clients`, `signup_admitted`; `approved_at` on `UserObj` and `Ref`; `approve(id)`; `search` option `awaiting`
-- [ ] 6.2 `policy-editor.ts`: rows Allow sign-up, Require approval (toggles, as the others) and Sign-up folder (chip from `refs`, "None"/"Built-in", "Folder deleted"; editing with `<idp-picker [kinds]="['folder']" need="create">`, Clear on the default; Own toggle on a client starting from the effective folder); the two warnings; the notice "Users who sign up can sign in to: …" with the `signup_clients` as entity chips while effective sign-up is on and the list is not empty; no confirmation for sign-up (`needsConfirm` stays limited to `require_mfa` and `require_passkey`); `patchOf` sends `signup_folder_id` as id or `null`
-- [ ] 6.3 `chip.ts`: `marksOf` gives "Awaiting approval" (`warn`) for `approved_at === null`, after Deleted and Disabled; `fields.ts`: the Active state's reason "Awaiting approval"
-- [ ] 6.4 `object-list.ts`: toggle chip "Awaiting approval" (`?awaiting=1`), "Include inactive" hidden while it is on; `clear()` keeps both filters
-- [ ] 6.5 `object-actions.ts` / `object-pane.ts`: a `link-btn` "Approve…" in the header like "Enable…", for a caller with `write`, shown whenever `approved_at` is `null` whatever pill `marksOf` shows first; `open('approve')` asks "Approve nina (nina@example.org)? They can then sign in to every application that admits their folder."; notices "Approved nina. They have been sent an email." (without the mail sentence when the answer is not active) and, on 409, reload and "nina is no longer awaiting approval."
-- [ ] 6.6 `audit-list.ts`: `user.approve` reads "User approved"
-- [ ] 6.7 Tests: `policy-editor.spec.ts` (the three rows in view and edit; folder picked → `{"signup_folder_id": …}`; Clear on the default → `null`; Own off → `null`; locked sign-up row; deleted folder shown; both warnings shown and hidden; the clients notice shown with chips and hidden when empty or sign-up is off; Allow sign-up on saves without a confirmation); `chip.spec.ts` (the awaiting mark and its order); new `object-list.spec.ts` (the filter sets `awaiting=1` in the URL and the search option, hides "Include inactive"); new `object-actions.spec.ts` (Approve… asks, then sends the request, updates the object, the 409 path; offered for a disabled awaiting user beside Enable…); `audit-list.spec.ts` (`user.approve`)
+- [x] 6.1 `admin-api.ts`: `PolicyField` and `POLICY_FIELDS` with the three names; `DefaultPolicy`, `ClientPolicy` with the fields, `refs`, `signup_clients`, `signup_admitted`; `approved_at` on `UserObj` and `Ref`; `approve(id)`; `search` option `awaiting`
+- [x] 6.2 `policy-editor.ts`: rows Allow sign-up, Require approval (toggles, as the others) and Sign-up folder (chip from `refs`, "None"/"Built-in", "Folder deleted"; editing with `<idp-picker [kinds]="['folder']" need="create">`, Clear on the default; Own toggle on a client starting from the effective folder); the two warnings; the notice "Users who sign up can sign in to: …" with the `signup_clients` as entity chips while effective sign-up is on and the list is not empty; no confirmation for sign-up (`needsConfirm` stays limited to `require_mfa` and `require_passkey`); `patchOf` sends `signup_folder_id` as id or `null`
+- [x] 6.3 `chip.ts`: `marksOf` gives "Awaiting approval" (`warn`) for `approved_at === null`, after Deleted and Disabled; `fields.ts`: the Active state's reason "Awaiting approval"
+- [x] 6.4 `object-list.ts`: toggle chip "Awaiting approval" (`?awaiting=1`), "Include inactive" hidden while it is on; `clear()` keeps both filters
+- [x] 6.5 `object-actions.ts` / `object-pane.ts`: a `link-btn` "Approve…" in the header like "Enable…", for a caller with `write`, shown whenever `approved_at` is `null` whatever pill `marksOf` shows first; `open('approve')` asks "Approve nina (nina@example.org)? They can then sign in to every application that admits their folder."; notices "Approved nina. They have been sent an email." (without the mail sentence when the answer is not active) and, on 409, reload and "nina is no longer awaiting approval."
+- [x] 6.6 `audit-list.ts`: `user.approve` reads "User approved"
+- [x] 6.7 Tests: `policy-editor.spec.ts` (the three rows in view and edit; folder picked → `{"signup_folder_id": …}`; Clear on the default → `null`; Own off → `null`; locked sign-up row; deleted folder shown; both warnings shown and hidden; the clients notice shown with chips and hidden when empty or sign-up is off; Allow sign-up on saves without a confirmation); `chip.spec.ts` (the awaiting mark and its order); new `object-list.spec.ts` (the filter sets `awaiting=1` in the URL and the search option, hides "Include inactive"); new `object-actions.spec.ts` (Approve… asks, then sends the request, updates the object, the 409 path; offered for a disabled awaiting user beside Enable…); `audit-list.spec.ts` (`user.approve`)
 
 ## 7. Checks
 
-- [ ] 7.1 `development/dev check` passes
-- [ ] 7.2 `development/dev test` passes (store tests on all three databases)
-- [ ] 7.3 `development/dev ui-check` passes (both apps built, all `*.spec.ts`)
-- [ ] 7.4 `npx openspec validate self-signup --strict` passes
-- [ ] 7.5 Owner hand check in the browser
+- [x] 7.1 `development/dev check` passes
+- [x] 7.2 `development/dev test` passes (store tests on all three databases)
+- [x] 7.3 `development/dev ui-check` passes (both apps built, all `*.spec.ts`)
+- [x] 7.4 `npx openspec validate self-signup --strict` passes
+- [ ] 7.5 Owner hand check in the browser (deferred to the owner)

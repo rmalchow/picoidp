@@ -1,0 +1,58 @@
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { Router, provideRouter, withComponentInputBinding } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { AdminApi, type SearchQuery } from './admin-api';
+import { ObjectList } from './object-list';
+
+const NINA = { id: 'n', kind: 'user', name: 'nina', email: 'nina@example.org', enabled: true, active: false, approved_at: null, permissions: ['read', 'write'] };
+
+async function setup(url: string) {
+  const api = {
+    session: signal(null),
+    search: vi.fn(async (_q: string, _o: SearchQuery) => ({ items: [NINA], next: null, total: 1 })),
+    createsAnywhere: vi.fn(async () => false),
+  };
+  TestBed.configureTestingModule({
+    providers: [provideRouter([{ path: 'users', component: ObjectList, data: { kind: 'user' } }], withComponentInputBinding()), { provide: AdminApi, useValue: api }],
+  });
+  const harness = await RouterTestingHarness.create(url);
+  await settle(harness);
+  return { harness, api, el: harness.routeNativeElement!, router: TestBed.inject(Router) };
+}
+
+async function settle(harness: RouterTestingHarness) {
+  harness.detectChanges();
+  await harness.fixture.whenStable();
+  await new Promise((r) => setTimeout(r));
+  harness.detectChanges();
+}
+
+const chip = (el: HTMLElement, text: string) => [...el.querySelectorAll<HTMLButtonElement>('button.toggle-chip')].find((b) => b.textContent!.trim() === text);
+
+describe('ObjectList', () => {
+  it('filters users awaiting approval by the URL, hiding Include inactive meanwhile', async () => {
+    const { harness, api, el, router } = await setup('/users');
+    expect(api.search).toHaveBeenLastCalledWith('', expect.objectContaining({ kind: 'user', awaiting: false }));
+    expect(chip(el, 'Include inactive')).toBeTruthy();
+    chip(el, 'Awaiting approval')!.click();
+    await settle(harness);
+    expect(router.url).toBe('/users?awaiting=1');
+    expect(api.search).toHaveBeenLastCalledWith('', expect.objectContaining({ kind: 'user', awaiting: true }));
+    expect(chip(el, 'Awaiting approval')!.getAttribute('aria-pressed')).toBe('true');
+    expect(chip(el, 'Include inactive')).toBeUndefined();
+    expect(el.textContent).toContain('Awaiting approval');
+    chip(el, 'Awaiting approval')!.click();
+    await settle(harness);
+    expect(router.url).toBe('/users');
+    expect(chip(el, 'Include inactive')).toBeTruthy();
+  });
+
+  it('keeps both filters when the search is cleared', async () => {
+    const { harness, api, router } = await setup('/users?q=nina&inactive=1&awaiting=1');
+    expect(api.search).toHaveBeenLastCalledWith('nina', expect.objectContaining({ inactive: true, awaiting: true }));
+    (harness.routeDebugElement!.componentInstance as { clear(): void }).clear();
+    await settle(harness);
+    expect(router.url).toBe('/users?inactive=1&awaiting=1');
+  });
+});

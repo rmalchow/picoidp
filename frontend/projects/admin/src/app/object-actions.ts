@@ -5,7 +5,7 @@ import { Notices } from './notices';
 import { Picker } from './picker';
 import { can, displayName } from './rules';
 
-type Mode = 'move' | 'disable' | 'enable';
+type Mode = 'move' | 'disable' | 'enable' | 'approve';
 
 const CONSEQUENCE: Record<DirObject['kind'], string> = {
   folder: 'It must be empty.',
@@ -67,6 +67,12 @@ const CONSEQUENCE: Record<DirObject['kind'], string> = {
                 </button>
                 <button type="button" class="ghost" (click)="close()">Cancel</button>
               </div>
+            } @else if (m === 'approve') {
+              <p><strong>Approve {{ name() }}@if (email(); as e) { ({{ e }})}?</strong> They can then sign in to every application that admits their folder.</p>
+              <div class="kit-form-actions">
+                <button type="button" class="primary" [disabled]="busy()" (click)="approve()"><idp-icon name="check" /> Approve</button>
+                <button type="button" class="ghost" (click)="close()">Cancel</button>
+              </div>
             } @else if (dest(); as d) {
               <p>Move <strong>{{ name() }}</strong> to <strong>{{ folderName(d) }}</strong>?</p>
               <div class="kit-form-actions">
@@ -114,6 +120,7 @@ export class ObjectActions {
     const o = this.obj() as { expires_at?: string | null };
     return !!o.expires_at && new Date(o.expires_at).getTime() < Date.now();
   });
+  protected readonly email = computed(() => (this.obj() as { email?: string }).email ?? '');
   protected readonly dest = signal<DirObject | null>(null);
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
@@ -158,6 +165,36 @@ export class ObjectActions {
       this.changed.emit(await this.api.patch(this.obj().id, { enabled: on }));
       this.notices.say(`${on ? 'Enabled' : 'Disabled'} ${this.name()}.`);
     });
+  }
+
+  /** Approves a user awaiting approval (self-signup design Decision 16); approved meanwhile: reloaded. */
+  protected async approve(): Promise<void> {
+    const id = this.obj().id;
+    const name = this.name();
+    this.notices.clear();
+    this.busy.set(true);
+    this.error.set(null);
+    try {
+      const u = await this.api.approve(id);
+      this.changed.emit(u);
+      this.notices.say(u.active ? `Approved ${name}. They have been sent an email.` : `Approved ${name}.`);
+      this.close();
+    } catch (err) {
+      const e = apiError(err);
+      if (e.status !== 409) {
+        this.error.set(e.message);
+        return;
+      }
+      try {
+        this.changed.emit(await this.api.object(id));
+      } catch {
+        // the notice below still holds; the page shows what it had
+      }
+      this.notices.say(`${name} is no longer awaiting approval.`);
+      this.close();
+    } finally {
+      this.busy.set(false);
+    }
   }
 
   protected async remove(): Promise<void> {

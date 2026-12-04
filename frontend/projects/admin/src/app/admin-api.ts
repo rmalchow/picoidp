@@ -28,6 +28,8 @@ export interface Ref {
   enabled?: boolean;
   expires_at?: string | null;
   active?: boolean;
+  /** A user: when approved; `null` while awaiting approval. */
+  approved_at?: string | null;
   /** Audit targets and actors only: the object no longer exists. */
   deleted?: boolean;
 }
@@ -57,6 +59,8 @@ export interface UserObj extends Common {
   enabled: boolean;
   expires_at: string | null;
   active: boolean;
+  /** When the user was approved; `null` while awaiting approval (self-signup). */
+  approved_at: string | null;
   avatar_url: string | null;
   second_factor: boolean;
 }
@@ -131,6 +135,8 @@ export interface RelationQuery {
 export interface SearchQuery {
   kind?: Kind;
   inactive?: boolean;
+  /** Users only: only those awaiting approval, whatever `inactive` says. */
+  awaiting?: boolean;
   under?: string;
   permission?: Permission;
   after?: string;
@@ -189,30 +195,41 @@ export interface LoginTheme {
 export type ThemeText = 'wordmark' | 'heading' | 'message' | 'accent';
 export type ThemeImageField = 'logo' | 'background';
 
-/** A sign-in policy field (sign-in-policy design Decision 10); self-signup adds its own. */
-export type PolicyField = 'require_mfa' | 'require_passkey';
-export const POLICY_FIELDS: readonly PolicyField[] = ['require_mfa', 'require_passkey'];
+/** A sign-in policy field (sign-in-policy design Decision 10, self-signup Decision 14). */
+export type PolicyField = 'require_mfa' | 'require_passkey' | 'allow_signup' | 'require_approval' | 'signup_folder_id';
+export const POLICY_FIELDS: readonly PolicyField[] = ['require_mfa', 'require_passkey', 'allow_signup', 'require_approval', 'signup_folder_id'];
+/** The boolean fields; `signup_folder_id` is a folder id. */
+export type BoolPolicyField = Exclude<PolicyField, 'signup_folder_id'>;
+
+/** The policy's own values: booleans, and the sign-up folder's id; `null` where unset. */
+export type PolicyValues = Record<BoolPolicyField, boolean | null> & { signup_folder_id: string | null };
+
+/** What the sign-up fields of a policy answer name: the folders (absent: deleted) and the admitting clients. */
+interface PolicyRefs {
+  /** The clients admitting users of the effective sign-up folder (empty without an existing one). */
+  signup_clients: Ref[];
+  /** The existing folders the answer names, by id; a folder id not here names a deleted folder. */
+  refs: Record<string, Ref>;
+}
 
 /** The default sign-in policy (GET /api/policy): own values, `null` where unset (built-in off). */
-export interface DefaultPolicy {
-  require_mfa: boolean | null;
-  require_passkey: boolean | null;
+export interface DefaultPolicy extends PolicyValues, PolicyRefs {
   /** The fields clients may override. */
   overridable: PolicyField[];
 }
 
 /** A client's sign-in policy (GET /api/clients/{id}/policy): own values, `null` where it follows the default. */
-export interface ClientPolicy {
-  require_mfa: boolean | null;
-  require_passkey: boolean | null;
+export interface ClientPolicy extends PolicyValues, PolicyRefs {
   /** The fields the client may not override. */
   locked: PolicyField[];
   /** What applies, field by field (a passkey requirement's implied MFA not folded in). */
-  effective: Record<PolicyField, boolean>;
+  effective: Record<BoolPolicyField, boolean> & { signup_folder_id: string | null };
+  /** Whether the client's principals admit users of the effective sign-up folder; null without one. */
+  signup_admitted: boolean | null;
 }
 
 /** A policy write: `null` unsets; `overridable` (the default only) replaces the list. */
-export type PolicyPatch = Partial<Record<PolicyField, boolean | null>> & { overridable?: PolicyField[] };
+export type PolicyPatch = Partial<PolicyValues> & { overridable?: PolicyField[] };
 
 /** A created object; a confidential client carries its secret once. */
 export type Created = DirObject & { secret?: string };
@@ -345,6 +362,11 @@ export class AdminApi {
     await firstValueFrom(this.http.post(`/api/users/${enc(id)}/password-reset`, null));
   }
 
+  /** Approves a user awaiting approval; 409 `not_awaiting` when approved already. */
+  approve(id: string): Promise<UserObj> {
+    return firstValueFrom(this.http.post<UserObj>(`/api/users/${enc(id)}/approve`, null));
+  }
+
   async removeMfa(id: string): Promise<void> {
     await firstValueFrom(this.http.delete(`/api/users/${enc(id)}/mfa`));
   }
@@ -371,6 +393,7 @@ export class AdminApi {
     if (q) params['q'] = q;
     if (opts.kind) params['kind'] = opts.kind;
     if (opts.inactive) params['inactive'] = '1';
+    if (opts.awaiting) params['awaiting'] = '1';
     if (opts.under) params['under'] = opts.under;
     if (opts.permission) params['permission'] = opts.permission;
     if (opts.after) params['after'] = opts.after;

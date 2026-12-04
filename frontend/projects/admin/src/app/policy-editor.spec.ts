@@ -1,15 +1,21 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { AdminApi, type ClientObj, type ClientPolicy, type DefaultPolicy, type PolicyPatch } from './admin-api';
+import { Picker } from './picker';
 import { PolicyEditor } from './policy-editor';
 
 type Policies = Record<string, DefaultPolicy | ClientPolicy>;
 
-const DEF: DefaultPolicy = { require_mfa: true, require_passkey: null, overridable: ['require_mfa'] };
+/** The sign-up fields unset, nothing named; and their effective values with nothing set anywhere. */
+const SU = { allow_signup: null, require_approval: null, signup_folder_id: null, signup_clients: [], refs: {} };
+const EFF = { allow_signup: false, require_approval: false, signup_folder_id: null };
+
+const DEF: DefaultPolicy = { ...SU, require_mfa: true, require_passkey: null, overridable: ['require_mfa'] };
 /** crm follows the default; require_passkey is locked. */
-const CRM: ClientPolicy = { require_mfa: null, require_passkey: null, locked: ['require_passkey'], effective: { require_mfa: true, require_passkey: false } };
+const CRM: ClientPolicy = { ...SU, signup_admitted: null, require_mfa: null, require_passkey: null, locked: ['require_passkey'], effective: { ...EFF, require_mfa: true, require_passkey: false } };
 
 const client = (id: string, client_id = id, permissions = ['read', 'write']) => ({ id, kind: 'client', name: client_id, client_id, permissions }) as unknown as ClientObj;
 
@@ -44,7 +50,8 @@ const button = (el: HTMLElement, text: string) => [...el.querySelectorAll<HTMLBu
 const rows = (el: HTMLElement) =>
   [...el.querySelectorAll('.row:not(.colhead)')].map((r) => [
     r.querySelector('.lbl')!.textContent!.trim(),
-    r.querySelector('.val')!.textContent!.trim(),
+    // The folder row: what it shows, the chip by its name (not the picker below it).
+    (r.querySelector('.val .cur .chip-name') ?? r.querySelector('.val .cur') ?? r.querySelector('.val'))!.textContent!.trim(),
     [...r.querySelectorAll('.tag .pill')].map((p) => p.textContent!.trim()).join(' '),
   ]);
 const switchOf = (el: HTMLElement, name: string) => el.querySelector<HTMLInputElement>(`input[role=switch][aria-label="${name}"]`);
@@ -68,13 +75,16 @@ describe('PolicyEditor', () => {
     expect(before).toEqual([
       ['Require MFA', 'On', ''],
       ['Require passkey', 'Off', 'Built-in'],
+      ['Allow sign-up', 'Off', 'Built-in'],
+      ['Require approval', 'Off', 'Built-in'],
+      ['Sign-up folder', 'None', 'Built-in'],
     ]);
     expect(switchOf(el, 'Clients may override Require MFA')!.checked).toBe(true);
     expect(switchOf(el, 'Clients may override Require passkey')!.checked).toBe(false);
     expect(el.textContent).toContain('My profile is never affected.');
     expect(el.textContent).toContain('requiring one also requires two-step sign-in');
     // Below 40rem the column head is hidden; each toggle then carries the text itself.
-    expect(el.querySelectorAll('.act .narrow')).toHaveLength(2);
+    expect(el.querySelectorAll('.act .narrow')).toHaveLength(5);
     await edit(fixture, el);
     expect(rows(el)).toEqual(before);
     expect(switchOf(el, 'Require passkey')!.disabled).toBe(false);
@@ -126,7 +136,7 @@ describe('PolicyEditor', () => {
   });
 
   it('sends null for a field switched back to the default', async () => {
-    const { fixture, el, api } = await setup(client('crm'), { def: DEF, crm: { ...CRM, require_mfa: false, effective: { require_mfa: false, require_passkey: false } } });
+    const { fixture, el, api } = await setup(client('crm'), { def: DEF, crm: { ...CRM, require_mfa: false, effective: { ...EFF, require_mfa: false, require_passkey: false } } });
     await edit(fixture, el);
     await click(fixture, el, 'Own require mfa');
     await save(fixture, el);
@@ -134,7 +144,7 @@ describe('PolicyEditor', () => {
   });
 
   it('shows a locked row without toggles, its kept value, and clears it at once', async () => {
-    const crm: ClientPolicy = { require_mfa: false, require_passkey: null, locked: ['require_mfa', 'require_passkey'], effective: { require_mfa: true, require_passkey: false } };
+    const crm: ClientPolicy = { ...SU, signup_admitted: null, require_mfa: false, require_passkey: null, locked: ['require_mfa', 'require_passkey'], effective: { ...EFF, require_mfa: true, require_passkey: false } };
     const { fixture, el, api } = await setup(client('crm'), { def: { ...DEF, overridable: [] }, crm });
     api.patchPolicy.mockResolvedValueOnce({ ...crm, require_mfa: null });
     await edit(fixture, el);
@@ -151,8 +161,8 @@ describe('PolicyEditor', () => {
   });
 
   it('marks MFA as implied by a passkey requirement', async () => {
-    const crm: ClientPolicy = { require_mfa: null, require_passkey: true, locked: [], effective: { require_mfa: false, require_passkey: true } };
-    const { el } = await setup(client('crm'), { def: { require_mfa: null, require_passkey: null, overridable: ['require_mfa', 'require_passkey'] }, crm });
+    const crm: ClientPolicy = { ...SU, signup_admitted: null, require_mfa: null, require_passkey: true, locked: [], effective: { ...EFF, require_mfa: false, require_passkey: true } };
+    const { el } = await setup(client('crm'), { def: { ...SU, require_mfa: null, require_passkey: null, overridable: ['require_mfa', 'require_passkey'] }, crm });
     expect(rows(el)[0]).toEqual(['Require MFA', 'Off', 'Default Implied by passkey']);
   });
 
@@ -178,7 +188,7 @@ describe('PolicyEditor', () => {
   });
 
   it('resets on another client and drops the late answer for the previous one', async () => {
-    const wiki: ClientPolicy = { ...CRM, require_mfa: false, effective: { require_mfa: false, require_passkey: false } };
+    const wiki: ClientPolicy = { ...CRM, require_mfa: false, effective: { ...EFF, require_mfa: false, require_passkey: false } };
     const { fixture, el, api } = await setup(client('crm'), { def: DEF, crm: CRM, wiki });
     await edit(fixture, el);
     await click(fixture, el, 'Own require mfa');
@@ -193,5 +203,126 @@ describe('PolicyEditor', () => {
     expect(button(el, 'Edit')).toBeTruthy();
     expect(switchOf(el, 'Own require mfa')!.checked).toBe(true);
     expect(rows(el)[0]).toEqual(['Require MFA', 'Off', '']);
+  });
+
+  describe('sign-up', () => {
+    const SIGNUPS = { id: 'f-signups', kind: 'folder' as const, name: 'signups', path: [] };
+    const OTHER = { id: 'f-guests', kind: 'folder' as const, name: 'guests', path: [] };
+    const WIKI = { id: 'c-wiki', kind: 'client' as const, name: 'wiki' };
+    const OPEN: DefaultPolicy = {
+      ...DEF, allow_signup: true, signup_folder_id: SIGNUPS.id, overridable: ['require_mfa', 'allow_signup', 'signup_folder_id'],
+      refs: { [SIGNUPS.id]: SIGNUPS }, signup_clients: [WIKI],
+    };
+    const pick = (fixture: ComponentFixture<unknown>, o: object) => {
+      fixture.debugElement.query(By.directive(Picker)).componentInstance.picked.emit(o);
+      fixture.detectChanges();
+    };
+
+    it('shows the folder as a chip and the clients admitting its users', async () => {
+      const { el } = await setup(null, { def: OPEN });
+      expect(rows(el).slice(2)).toEqual([
+        ['Allow sign-up', 'On', ''],
+        ['Require approval', 'Off', 'Built-in'],
+        ['Sign-up folder', 'signups', ''],
+      ]);
+      expect(el.querySelector('.signup-clients')!.textContent).toContain('Users who sign up can sign in to:');
+      expect(el.querySelector('.signup-clients')!.textContent).toContain('wiki');
+      expect(el.querySelector('.kit-msg.warn')).toBeNull();
+    });
+
+    it('warns when sign-up is on without an existing folder; a deleted one is named so', async () => {
+      const { el } = await setup(null, { def: { ...OPEN, refs: {}, signup_clients: [] } });
+      expect(rows(el)[4]).toEqual(['Sign-up folder', 'Folder deleted', '']);
+      expect(el.querySelector('.kit-msg.warn')!.textContent).toBe('Sign-up is on, but there is no sign-up folder: nobody can sign up.');
+      expect(el.querySelector('.signup-clients')).toBeNull();
+    });
+
+    it('switches sign-up on without asking, and sends a picked folder by id', async () => {
+      const { fixture, el, api } = await setup(null);
+      await edit(fixture, el);
+      await click(fixture, el, 'Allow sign-up');
+      pick(fixture, OTHER);
+      expect(rows(el)[4][1]).toContain('guests');
+      await save(fixture, el);
+      expect(api.patchPolicy).toHaveBeenCalledWith(null, { allow_signup: true, signup_folder_id: OTHER.id });
+    });
+
+    it('clears the default\'s folder to none', async () => {
+      const { fixture, el, api } = await setup(null, { def: OPEN });
+      await edit(fixture, el);
+      button(el, 'Clear')!.click();
+      fixture.detectChanges();
+      expect(rows(el)[4]).toEqual(['Sign-up folder', 'None', 'Built-in']);
+      await save(fixture, el);
+      expect(api.patchPolicy).toHaveBeenCalledWith(null, { signup_folder_id: null });
+    });
+
+    it('warns on a client whose Who may sign in does not admit the folder', async () => {
+      const crm: ClientPolicy = {
+        ...CRM, signup_admitted: false, refs: { [SIGNUPS.id]: SIGNUPS }, signup_clients: [WIKI],
+        effective: { ...CRM.effective, allow_signup: true, signup_folder_id: SIGNUPS.id },
+      };
+      const { el } = await setup(client('crm'), { def: OPEN, crm });
+      expect(rows(el)[4]).toEqual(['Sign-up folder', 'signups', 'Default']);
+      expect(el.querySelector('.kit-msg.warn')!.textContent).toBe(
+        'signups is not admitted under Who may sign in: users who sign up cannot sign in to crm until it or a folder above it is listed.',
+      );
+    });
+
+    it('starts a client\'s own folder from the effective one, and sends the one picked', async () => {
+      const crm: ClientPolicy = { ...CRM, refs: { [SIGNUPS.id]: SIGNUPS }, effective: { ...CRM.effective, signup_folder_id: SIGNUPS.id } };
+      const { fixture, el, api } = await setup(client('crm'), { def: OPEN, crm });
+      await edit(fixture, el);
+      expect(el.querySelector('idp-picker')).toBeNull();
+      await click(fixture, el, 'Own sign-up folder');
+      expect(rows(el)[4]).toEqual(['Sign-up folder', 'signups', '']);
+      pick(fixture, OTHER);
+      await save(fixture, el);
+      expect(api.patchPolicy).toHaveBeenCalledWith('crm', { signup_folder_id: OTHER.id });
+    });
+
+    it('hides the clients notice while sign-up is off or no client admits the folder', async () => {
+      const { el } = await setup(null, { def: { ...OPEN, allow_signup: false } });
+      expect(el.querySelector('.signup-clients')).toBeNull();
+      expect(el.querySelector('.kit-msg.warn')).toBeNull();
+      TestBed.resetTestingModule();
+      const again = await setup(null, { def: { ...OPEN, signup_clients: [] } });
+      expect(again.el.querySelector('.signup-clients')).toBeNull();
+    });
+
+    it('sends null for a client\'s own folder switched back to the default', async () => {
+      const crm: ClientPolicy = {
+        ...CRM, signup_folder_id: OTHER.id, refs: { [OTHER.id]: OTHER, [SIGNUPS.id]: SIGNUPS },
+        effective: { ...CRM.effective, signup_folder_id: OTHER.id },
+      };
+      const { fixture, el, api } = await setup(client('crm'), { def: OPEN, crm });
+      expect(rows(el)[4]).toEqual(['Sign-up folder', 'guests', '']);
+      await edit(fixture, el);
+      await click(fixture, el, 'Own sign-up folder');
+      await save(fixture, el);
+      expect(api.patchPolicy).toHaveBeenCalledWith('crm', { signup_folder_id: null });
+    });
+
+    it('shows a locked sign-up folder without a toggle or picker, and its kept value by name', async () => {
+      const crm: ClientPolicy = {
+        ...CRM, signup_folder_id: OTHER.id, locked: ['require_passkey', 'signup_folder_id'], refs: { [OTHER.id]: OTHER, [SIGNUPS.id]: SIGNUPS },
+        effective: { ...CRM.effective, signup_folder_id: SIGNUPS.id },
+      };
+      const { fixture, el } = await setup(client('crm'), { def: OPEN, crm });
+      await edit(fixture, el);
+      expect(rows(el)[4]).toEqual(['Sign-up folder', 'signups', 'Locked by the default']);
+      expect(switchOf(el, 'Own sign-up folder')).toBeNull();
+      expect(el.querySelector('idp-picker')).toBeNull();
+      expect(el.textContent).toContain("crm's own value guests has no effect");
+    });
+
+    it('hides the admission warning when the folder is admitted', async () => {
+      const crm: ClientPolicy = {
+        ...CRM, signup_admitted: true, refs: { [SIGNUPS.id]: SIGNUPS }, signup_clients: [WIKI],
+        effective: { ...CRM.effective, allow_signup: true, signup_folder_id: SIGNUPS.id },
+      };
+      const { el } = await setup(client('crm'), { def: OPEN, crm });
+      expect(el.querySelector('.kit-msg.warn')).toBeNull();
+    });
   });
 });

@@ -59,6 +59,10 @@ const LABEL: Record<Tab, string> = { attributes: 'Attributes', access: 'Access',
             @if (o.kind === 'user' && !o.enabled && canWrite()) {
               <button type="button" class="link-btn" (click)="actions()?.open('enable')">Enable…</button>
             }
+            <!-- Whatever pill comes first: a disabled user awaiting approval must still be approvable. -->
+            @if (o.kind === 'user' && o.approved_at === null && canWrite()) {
+              <button type="button" class="link-btn" (click)="actions()?.open('approve')">Approve…</button>
+            }
             <span class="grow"></span>
             <idp-object-actions [obj]="o" (changed)="updated($event)" (deleted)="deleted()" />
           </div>

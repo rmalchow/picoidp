@@ -24,7 +24,7 @@ export const USER_FIELDS: readonly Field[] = [
     states: {
       on: { text: 'Active', tone: 'ok' },
       off: { text: 'Inactive', tone: 'bad' },
-      why: (v) => (v['active'] ? null : v['enabled'] === false ? 'Disabled' : v['expires_at'] ? `Expired ${day(v['expires_at'] as string)}` : null),
+      why: (v) => (v['active'] ? null : v['enabled'] === false ? 'Disabled' : v['approved_at'] === null ? 'Awaiting approval' : v['expires_at'] ? `Expired ${day(v['expires_at'] as string)}` : null),
     },
   },
   { key: 'expires_at', label: 'Expires', type: 'date', hint: 'At the end of that day (UTC). Empty: never expires.' },

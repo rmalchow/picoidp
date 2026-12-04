@@ -1,16 +1,30 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { type ApiError, Icon, Toggle, apiError } from '@idp/kit';
-import { AdminApi, type ClientObj, type ClientPolicy, type DefaultPolicy, POLICY_FIELDS, type PolicyField, type PolicyPatch } from './admin-api';
+import {
+  AdminApi, type BoolPolicyField, type ClientObj, type ClientPolicy, type DefaultPolicy, type DirObject, POLICY_FIELDS, type PolicyField,
+  type PolicyPatch, type PolicyValues, type Ref,
+} from './admin-api';
+import { Chip } from './chip';
 import { Confirm } from './confirm';
 import { Notices } from './notices';
+import { Picker } from './picker';
 
-const LABEL: Record<PolicyField, string> = { require_mfa: 'Require MFA', require_passkey: 'Require passkey' };
+const LABEL: Record<PolicyField, string> = {
+  require_mfa: 'Require MFA', require_passkey: 'Require passkey',
+  allow_signup: 'Allow sign-up', require_approval: 'Require approval', signup_folder_id: 'Sign-up folder',
+};
+const BOOL_FIELDS: readonly BoolPolicyField[] = ['require_mfa', 'require_passkey', 'allow_signup', 'require_approval'];
+const FOLDER = 'signup_folder_id';
 
-/** The policy's own values: on the default `null` is the built-in off, on a client it follows the default. */
-type Values = Record<PolicyField, boolean | null>;
+/** The policy's own values: on the default `null` is the built-in off (no folder), on a client it follows the default. */
+type Values = PolicyValues;
 
 function valuesOf(p: DefaultPolicy | ClientPolicy | null): Values {
-  return { require_mfa: p?.require_mfa ?? null, require_passkey: p?.require_passkey ?? null };
+  return {
+    require_mfa: p?.require_mfa ?? null, require_passkey: p?.require_passkey ?? null,
+    allow_signup: p?.allow_signup ?? null, require_approval: p?.require_approval ?? null,
+    signup_folder_id: p?.signup_folder_id ?? null,
+  };
 }
 
 const onOff = (v: boolean) => (v ? 'On' : 'Off');
@@ -22,7 +36,7 @@ const onOff = (v: boolean) => (v ? 'On' : 'Off');
  */
 @Component({
   selector: 'idp-policy-editor',
-  imports: [Confirm, Icon, Toggle],
+  imports: [Chip, Confirm, Icon, Picker, Toggle],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="kit-section-head">
@@ -57,13 +71,26 @@ const onOff = (v: boolean) => (v ? 'On' : 'Off');
             Switching a requirement on applies to the administration at once.</p>
         }
         <p>A passkey is a second factor: requiring one also requires two-step sign-in.</p>
+        <p>Users who sign up hold what the sign-up folder and the folders above it hold.</p>
       </div>
+      @if (signupClients().length) {
+        <div class="kit-msg info signup-clients" role="status">
+          <span>Users who sign up can sign in to:</span>
+          @for (c of signupClients(); track c.id) { <idp-chip [obj]="c" size="inline" kindHint="client" /> }
+        </div>
+      }
+      @if (noFolderWarning()) {
+        <p class="kit-msg warn" role="alert">Sign-up is on, but there is no sign-up folder: nobody can sign up.</p>
+      }
+      @if (notAdmitted(); as w) {
+        <p class="kit-msg warn" role="alert">{{ w }}</p>
+      }
       <form [id]="uid" novalidate (submit)="save($event)">
         <div class="adm-rowgrid" [class.plain]="!client()">
           @if (!client()) {
             <div class="row colhead" aria-hidden="true"><span></span><span></span><span></span><span class="act">Clients may override</span></div>
           }
-          @for (f of fields; track f) {
+          @for (f of boolFields; track f) {
             <div class="row">
               <span class="adm-label lbl">{{ label[f] }}</span>
               @if (client()) {
@@ -104,6 +131,56 @@ const onOff = (v: boolean) => (v ? 'On' : 'Off');
               }
             </div>
           }
+          <div class="row">
+            <span class="adm-label lbl">{{ label.signup_folder_id }}</span>
+            @if (client()) {
+              <div class="sw">
+                @if (locked(folder)) {
+                  <span class="lock" title="Locked by the default"><idp-icon name="lock" /></span>
+                } @else {
+                  <idp-toggle [checked]="isOwn(folder)" [readonly]="!editing()" [label]="'Own sign-up folder'" (changed)="setOwn(folder, $event)">Own</idp-toggle>
+                }
+              </div>
+            }
+            <div class="val folder">
+              <span class="cur">
+                @if (folderShown(); as id) {
+                  @if (folderRef(id); as r) { <idp-chip [obj]="r" size="compact" kindHint="folder" /> }
+                  @else { <span class="muted gone">Folder deleted</span> }
+                } @else {
+                  <span class="fixed">None</span>
+                }
+              </span>
+              @if (editing() && !locked(folder) && isOwn(folder)) {
+                <div class="pick">
+                  <idp-picker label="Select folder" placeholder="Select folder…" [kinds]="['folder']" need="create"
+                    refusal="You may not create users here" [browse]="true" (picked)="setFolder($event)" />
+                  @if (!client() && form().signup_folder_id !== null) {
+                    <button type="button" class="ghost" (click)="clearFolder()">Clear</button>
+                  }
+                </div>
+              }
+              @if (fieldError(folder); as m) { <div class="kit-field-error" role="alert">{{ m }}</div> }
+            </div>
+            <div class="tag">
+              @for (t of tags(folder); track t) { <span class="pill">{{ t }}</span> }
+            </div>
+            <div class="act">
+              @if (!client()) {
+                <idp-toggle [checked]="overridable(folder)" [readonly]="!editing()" [label]="'Clients may override ' + label.signup_folder_id" (changed)="setOverridable(folder, $event)">
+                  <span class="narrow">Clients may override</span>
+                </idp-toggle>
+              }
+            </div>
+            @if (kept(folder); as k) {
+              <div class="kept muted">
+                <span>{{ client()!.client_id }}'s own value {{ k }} has no effect</span>
+                @if (editable()) {
+                  <button type="button" class="ghost" [disabled]="busy()" [attr.aria-label]="'Clear ' + client()!.client_id + '\\'s own ' + label.signup_folder_id" (click)="clear(folder)">Clear</button>
+                }
+              </div>
+            }
+          </div>
         </div>
       </form>
     }
@@ -129,6 +206,9 @@ const onOff = (v: boolean) => (v ? 'On' : 'Off');
     .fixed { font-size: var(--font-size-s); line-height: var(--control-height); }
     .kept { grid-column: 3 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: calc(-1 * var(--space-2)); font-size: var(--font-size-xs); }
     .narrow { display: none; }
+    .folder .pick { display: flex; gap: var(--space-2); align-items: flex-start; idp-picker { min-width: 16rem; } }
+    .gone { font-size: var(--font-size-s); line-height: var(--control-height); }
+    .signup-clients { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
     @media (max-width: 40rem) {
       .colhead { display: none; }
       .narrow { display: inline; }
@@ -145,7 +225,8 @@ export class PolicyEditor {
   readonly editable = input(false);
   protected readonly uid = `policy-${++PolicyEditor.seq}-`;
   protected readonly label = LABEL;
-  protected readonly fields = POLICY_FIELDS;
+  protected readonly boolFields = BOOL_FIELDS;
+  protected readonly folder = FOLDER;
   protected readonly onOff = onOff;
 
   /** Loading is keyed on this: another client's id resets the editor, late answers are dropped. */
@@ -158,6 +239,10 @@ export class PolicyEditor {
   /** While editing: the own values (null: unset, or following the default), and the default's overridable fields. */
   private readonly draft = signal<Values | null>(null);
   private readonly ovrDraft = signal<PolicyField[] | null>(null);
+  /** Folders picked while editing, so that their chips show before the answer names them. */
+  private readonly picked = signal<Record<string, Ref>>({});
+  /** A client's sign-up folder switched to Own while none applies: the picker shows, nothing is set yet. */
+  private readonly folderOwn = signal(false);
 
   protected readonly form = computed(() => this.draft() ?? valuesOf(this.loaded()));
   private readonly ovr = computed(() => this.ovrDraft() ?? (this.loaded() as DefaultPolicy | null)?.overridable ?? []);
@@ -166,11 +251,38 @@ export class PolicyEditor {
     return e && !(POLICY_FIELDS as readonly string[]).includes(e.field ?? '') ? e.message : null;
   });
 
-  /** Saving the default with a requirement newly switched on asks first (design Decision 13). */
+  /**
+   * Saving the default with a requirement newly switched on asks first (design Decision 13); sign-up
+   * does not (self-signup Decision 16): it locks nobody out, and the notice says what it opens.
+   */
   protected readonly needsConfirm = computed(() => {
     if (this.client() || !this.editing()) return false;
     const before = valuesOf(this.loaded());
-    return POLICY_FIELDS.some((f) => this.form()[f] === true && before[f] !== true);
+    return (['require_mfa', 'require_passkey'] as const).some((f) => this.form()[f] === true && before[f] !== true);
+  });
+
+  /** Sign-up as it applies after the last save (the warnings follow the server's answer). */
+  private readonly signupOn = computed(() => {
+    const p = this.loaded();
+    if (!p) return false;
+    return this.client() ? (p as ClientPolicy).effective.allow_signup : p.allow_signup === true;
+  });
+  private readonly effectiveFolder = computed(() => {
+    const p = this.loaded();
+    if (!p) return null;
+    return this.client() ? (p as ClientPolicy).effective.signup_folder_id : p.signup_folder_id;
+  });
+  protected readonly signupClients = computed(() => (this.signupOn() ? (this.loaded()?.signup_clients ?? []) : []));
+  protected readonly noFolderWarning = computed(() => {
+    const f = this.effectiveFolder();
+    return this.signupOn() && (f === null || !this.loaded()?.refs?.[f]);
+  });
+  protected readonly notAdmitted = computed(() => {
+    const cp = this.clientPolicy;
+    const f = this.effectiveFolder();
+    if (!cp || !this.signupOn() || cp.signup_admitted !== false || f === null) return null;
+    const name = this.loaded()?.refs?.[f]?.name ?? 'The sign-up folder';
+    return `${name} is not admitted under Who may sign in: users who sign up cannot sign in to ${this.client()!.client_id} until it or a folder above it is listed.`;
   });
 
   constructor() {
@@ -199,6 +311,8 @@ export class PolicyEditor {
     this.editing.set(false);
     this.draft.set(null);
     this.ovrDraft.set(null);
+    this.picked.set({});
+    this.folderOwn.set(false);
     this.error.set(null);
   }
 
@@ -212,24 +326,49 @@ export class PolicyEditor {
 
   /** On a client: whether the field holds an own value (a locked field never counts as own). */
   protected isOwn(f: PolicyField): boolean {
-    return !this.client() || (!this.locked(f) && this.form()[f] !== null);
+    return !this.client() || (!this.locked(f) && (this.form()[f] !== null || (f === FOLDER && this.folderOwn())));
   }
 
   /** The value a row shows: the own value, else what applies (the default's, or the built-in off). */
-  protected shown(f: PolicyField): boolean {
+  protected shown(f: BoolPolicyField): boolean {
     const cp = this.clientPolicy;
     if (cp && !this.isOwn(f)) return cp.effective[f];
     return this.form()[f] ?? false;
+  }
+
+  /** The folder the sign-up row shows: the own one, else the effective one; null: none. */
+  protected folderShown(): string | null {
+    const cp = this.clientPolicy;
+    if (cp && !this.isOwn(FOLDER)) return cp.effective.signup_folder_id;
+    return this.form().signup_folder_id;
+  }
+
+  /** A folder's reference; none for a deleted folder. */
+  protected folderRef(id: string): Ref | null {
+    return this.picked()[id] ?? this.loaded()?.refs?.[id] ?? null;
+  }
+
+  protected setFolder(o: DirObject): void {
+    if (this.error()?.field === FOLDER) this.error.set(null);
+    this.picked.set({ ...this.picked(), [o.id]: o as Ref });
+    this.draft.set({ ...this.form(), signup_folder_id: o.id });
+  }
+
+  protected clearFolder(): void {
+    if (this.error()?.field === FOLDER) this.error.set(null);
+    this.draft.set({ ...this.form(), signup_folder_id: null });
   }
 
   protected overridable(f: PolicyField): boolean {
     return this.ovr().includes(f);
   }
 
-  /** A locked field's own value kept by the client, as "On"/"Off"; null when none. */
+  /** A locked field's own value kept by the client, as "On"/"Off" or the folder's name; null when none. */
   protected kept(f: PolicyField): string | null {
     const v = this.clientPolicy?.[f];
-    return this.locked(f) && v != null ? onOff(v) : null;
+    if (!this.locked(f) || v == null) return null;
+    if (typeof v === 'boolean') return onOff(v);
+    return this.folderRef(v)?.name ?? 'a deleted folder';
   }
 
   protected tags(f: PolicyField): string[] {
@@ -265,10 +404,11 @@ export class PolicyEditor {
   protected setOwn(f: PolicyField, on: boolean): void {
     if (this.error()?.field === f) this.error.set(null);
     const loaded = valuesOf(this.loaded())[f];
+    if (f === FOLDER) this.folderOwn.set(on);
     this.draft.set({ ...this.form(), [f]: on ? (loaded ?? this.clientPolicy!.effective[f]) : null });
   }
 
-  protected setValue(f: PolicyField, v: boolean): void {
+  protected setValue(f: BoolPolicyField, v: boolean): void {
     if (this.error()?.field === f) this.error.set(null);
     this.draft.set({ ...this.form(), [f]: v });
   }
@@ -284,7 +424,7 @@ export class PolicyEditor {
     const out: PolicyPatch = {};
     for (const f of POLICY_FIELDS) {
       if (this.locked(f)) continue;
-      if (this.form()[f] !== before[f]) out[f] = this.form()[f];
+      if (this.form()[f] !== before[f]) (out as Record<PolicyField, boolean | string | null>)[f] = this.form()[f];
     }
     if (!this.client()) {
       const was = (this.loaded() as DefaultPolicy).overridable;

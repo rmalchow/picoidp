@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import type { Ref } from './admin-api';
-import { Chip } from './chip';
+import { Chip, marksOf } from './chip';
 
 function render(obj: Ref, size: 'list' | 'compact' = 'compact'): HTMLElement {
   TestBed.configureTestingModule({ providers: [provideRouter([])] });
@@ -51,5 +51,17 @@ describe('Chip', () => {
     expect(render({ id: 'z', kind: 'user', name: 'z', enabled: true, active: true, expires_at: '2027-06-30T00:00:00Z' }).textContent).toContain('Expires 2027-06-30');
     TestBed.resetTestingModule();
     expect(render({ id: 'g', kind: 'group', name: 'g', description: '' }, 'list').querySelector('.chip-l3.none')!.textContent).toBe('no description');
+  });
+
+  it('marks a user awaiting approval, after Disabled and before expiry, without dimming', () => {
+    const el = render({ id: 'n', kind: 'user', name: 'nina', enabled: true, active: false, approved_at: null });
+    expect(el.textContent).toContain('Awaiting approval');
+    expect(el.classList.contains('off')).toBe(false);
+    expect(marksOf({ id: 'n', kind: 'user', enabled: false, approved_at: null })).toEqual([{ text: 'Disabled', tone: 'bad' }]);
+    expect(marksOf({ id: 'n', kind: 'user', enabled: true, active: false, approved_at: null, expires_at: '2026-01-01T00:00:00Z' })).toEqual([
+      { text: 'Awaiting approval', tone: 'warn' },
+    ]);
+    expect(marksOf({ id: 'a', kind: 'user', enabled: true, active: true, approved_at: '2026-12-01T00:00:00Z' })).toEqual([]);
+    expect(marksOf({ id: 'a', kind: 'user', enabled: true, active: true })).toEqual([]); // a reference without the field
   });
 });

@@ -47,7 +47,11 @@ const DELAY = 250;
           <input type="search" autocomplete="off" [attr.aria-label]="'Search ' + plural()" [placeholder]="placeholder()" [value]="text()" (input)="type($event)" />
         </div>
         @if (kind() === 'user') {
-          <button type="button" class="toggle-chip" [attr.aria-pressed]="inactive() === '1'" (click)="setParams({ inactive: inactive() === '1' ? null : '1' })">Include inactive</button>
+          <button type="button" class="toggle-chip" [attr.aria-pressed]="awaiting() === '1'" (click)="setParams({ awaiting: awaiting() === '1' ? null : '1' })">Awaiting approval</button>
+          <!-- Awaiting users are inactive: while that filter is on, including the inactive changes nothing. -->
+          @if (awaiting() !== '1') {
+            <button type="button" class="toggle-chip" [attr.aria-pressed]="inactive() === '1'" (click)="setParams({ inactive: inactive() === '1' ? null : '1' })">Include inactive</button>
+          }
         }
         <idp-pager [paging]="paging" />
       </div>
@@ -76,7 +80,9 @@ const DELAY = 250;
       @if (!paging.items().length && !paging.loading() && !paging.error()) {
         <div class="empty">
           <span class="big-ico" [class]="'big-ico k-' + kind()"><idp-icon [name]="icon()" /></span>
-          @if (filtered()) {
+          @if (!filtered() && awaiting() === '1' && kind() === 'user') {
+            <p>No users await approval.</p>
+          } @else if (filtered()) {
             <p>No {{ plural() }} match{{ text() ? ' “' + text() + '”' : '' }}.</p>
             <button type="button" (click)="clear()">Clear search</button>
           } @else {
@@ -103,6 +109,7 @@ export class ObjectList {
   /** From the query parameters. */
   readonly q = input<string>();
   readonly inactive = input<string>();
+  readonly awaiting = input<string>();
 
   protected readonly paging = new Paging<DirObject>();
   protected readonly text = linkedSignal(() => this.q() ?? '');
@@ -129,7 +136,8 @@ export class ObjectList {
       const kind = this.kind();
       const q = (this.q() ?? '').trim();
       const inactive = this.inactive() === '1';
-      untracked(() => void this.paging.load((after, limit) => this.api.search(q, { kind, inactive, after, limit })));
+      const awaiting = kind === 'user' && this.awaiting() === '1';
+      untracked(() => void this.paging.load((after, limit) => this.api.search(q, { kind, inactive, awaiting, after, limit })));
     });
   }
 
@@ -150,6 +158,6 @@ export class ObjectList {
 
   protected clear(): void {
     this.text.set('');
-    void this.router.navigate([], { queryParams: { inactive: this.inactive() || null }, replaceUrl: true });
+    void this.router.navigate([], { queryParams: { inactive: this.inactive() || null, awaiting: this.awaiting() || null }, replaceUrl: true });
   }
 }
