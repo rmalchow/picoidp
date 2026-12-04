@@ -116,7 +116,7 @@ func TestTOTP(t *testing.T) {
 		}
 
 		// Sign-in now needs the second factor.
-		o, err := f.s.Login(ctx, "alice", "correct horse battery", "/profile/security", client, "")
+		o, err := f.s.Login(ctx, "alice", "correct horse battery", "/profile/security", client, "", nil)
 		if err != nil || o.Cookie != "" || o.Pending == "" {
 			t.Fatalf("login: %+v %v", o, err)
 		}

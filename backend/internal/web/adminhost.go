@@ -140,7 +140,7 @@ func (h *handler) adminCallback(w http.ResponseWriter, r *http.Request) {
 // signed in through, and with it every sign-in made in it (design.md Decision 7).
 func (h *handler) adminLogout(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie(adminCookie); err == nil && c.Value != "" {
-		as, err := h.oidc.AdminSession(r.Context(), c.Value)
+		as, _, err := h.oidc.AdminSession(r.Context(), c.Value) // whether it meets the policy or not
 		if err != nil {
 			h.fail(w, r, err)
 			return

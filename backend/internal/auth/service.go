@@ -135,10 +135,12 @@ type Outcome struct {
 
 // Login checks a username or email and password. For a user without a second factor it creates
 // a new session, ending the one the request carried (prevCookie, "" if none); for one with a
-// second factor it returns a pending sign-in that remembers ret. Every failure is
+// second factor it returns a pending sign-in that remembers ret, completed only by a passkey when
+// passkeyOnly (asked only then, may be nil) reports that ret's sign-in policy requires one and
+// the user has one (sign-in-policy design.md Decision 6). Every failure is
 // ErrBadCredentials and costs one Argon2id run; a throttled attempt is a *ThrottledError and
 // costs none.
-func (s *Service) Login(ctx context.Context, login, password, ret string, client Client, prevCookie string) (Outcome, error) {
+func (s *Service) Login(ctx context.Context, login, password, ret string, client Client, prevCookie string, passkeyOnly func(context.Context) (bool, error)) (Outcome, error) {
 	acct, addr := "login:"+db.Key(login), AddrKey(client.Addr)
 	if wait := s.throttle.Attempt(acct, addr, s.now()); wait > 0 {
 		return Outcome{}, &ThrottledError{wait}
@@ -173,7 +175,18 @@ func (s *Service) Login(ctx context.Context, login, password, ret string, client
 		return Outcome{}, err
 	}
 	if has {
-		p, err := s.cfg.Keys.Seal(pendingPurpose, pendingState{User: u.ID, FP: fp[:], Return: ret}, PendingTTL)
+		st := pendingState{User: u.ID, FP: fp[:], Return: ret}
+		if passkeyOnly != nil {
+			if st.Passkey, err = passkeyOnly(ctx); err != nil {
+				return Outcome{}, err
+			}
+			if st.Passkey {
+				if st.Passkey, err = HasPasskey(s.db.WithContext(ctx), u.ID); err != nil {
+					return Outcome{}, err
+				}
+			}
+		}
+		p, err := s.cfg.Keys.Seal(pendingPurpose, st, PendingTTL)
 		return Outcome{Pending: p}, err
 	}
 	cookie, err := s.completeLogin(ctx, u, &fp, "pwd", client, prevCookie)

@@ -32,15 +32,15 @@ func TestAdminSession(t *testing.T) {
 		if err != nil || cookie == "" {
 			t.Fatalf("sign-in: %v", err)
 		}
-		as, err := f.s.AdminSession(ctx, cookie)
-		if err != nil || as == nil || as.User.ID != f.alice.ID || as.SessionID != sess.ID {
+		as, meets, err := f.s.AdminSession(ctx, cookie)
+		if err != nil || as == nil || !meets || as.User.ID != f.alice.ID || as.SessionID != sess.ID {
 			t.Fatalf("session: %+v %v", as, err)
 		}
 		alt := "A"
 		if strings.HasSuffix(cookie, alt) {
 			alt = "B"
 		}
-		if as, _ := f.s.AdminSession(ctx, cookie[:len(cookie)-1]+alt); as != nil {
+		if as, _, _ := f.s.AdminSession(ctx, cookie[:len(cookie)-1]+alt); as != nil {
 			t.Error("altered cookie accepted")
 		}
 
@@ -48,7 +48,7 @@ func TestAdminSession(t *testing.T) {
 		if _, err := f.s.AdminSignIn(ctx, code, verifier); !errors.Is(err, ErrAdminSignIn) {
 			t.Errorf("code used twice: %v", err)
 		}
-		if as, _ := f.s.AdminSession(ctx, cookie); as != nil {
+		if as, _, _ := f.s.AdminSession(ctx, cookie); as != nil {
 			t.Error("session survives a replayed code")
 		}
 		cookie, err = f.s.AdminSignIn(ctx, f.code(admin, sess, "openid"), verifier)
@@ -60,7 +60,7 @@ func TestAdminSession(t *testing.T) {
 		if err := f.s.EndSessionGrants(ctx, sess.ID); err != nil {
 			t.Fatal(err)
 		}
-		if as, err := f.s.AdminSession(ctx, cookie); as != nil || err != nil {
+		if as, _, err := f.s.AdminSession(ctx, cookie); as != nil || err != nil {
 			t.Errorf("after the idp session's sign-out: %+v %v", as, err)
 		}
 

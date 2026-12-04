@@ -110,7 +110,7 @@ func TestPasskeyLevelsEndToEnd(t *testing.T) {
 				}
 
 				// Second-factor step.
-				o, err := f.s.Login(ctx, "alice", "correct horse battery", "/profile/", cl, "")
+				o, err := f.s.Login(ctx, "alice", "correct horse battery", "/profile/", cl, "", nil)
 				if err != nil || o.Pending == "" {
 					t.Fatal(o, err)
 				}
@@ -228,7 +228,7 @@ func TestPasskeyLevelLowered(t *testing.T) {
 		unchanged("/login")
 
 		// /login/mfa: second-factor → none.
-		o, err := f.s.Login(ctx, "alice", "correct horse battery", "/profile/", client, "")
+		o, err := f.s.Login(ctx, "alice", "correct horse battery", "/profile/", client, "", nil)
 		if err != nil {
 			t.Fatal(err)
 		}

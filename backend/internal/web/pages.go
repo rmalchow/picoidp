@@ -53,7 +53,7 @@ func (h *handler) login(w http.ResponseWriter, r *http.Request, st *state) {
 	if c, err := r.Cookie(cookieName); err == nil {
 		prev = c.Value
 	}
-	out, err := h.auth.Login(r.Context(), login, password, ret, h.client(r), prev)
+	out, err := h.auth.Login(r.Context(), login, password, ret, h.client(r), prev, nil)
 	var th *auth.ThrottledError
 	switch {
 	case errors.As(err, &th):

@@ -96,6 +96,24 @@ func HasSecondFactor(tx *gorm.DB, userID uuid.UUID) (bool, error) {
 	return false, nil
 }
 
+// HasPasskey reports whether the user has a passkey.
+func HasPasskey(tx *gorm.DB, userID uuid.UUID) (bool, error) {
+	var n int64
+	err := tx.Model(&Passkey{}).Where("user_id = ?", userID).Limit(1).Count(&n).Error
+	return n > 0, err
+}
+
+// Meets reports whether a sign-in with the methods amr satisfies a demand for a second factor
+// (mfa) and, if passkey, for a passkey among the factors (sign-in-policy design.md Decision 4).
+// A passkey demand implies a second factor.
+func Meets(amr string, mfa, passkey bool) bool {
+	tokens := " " + amr + " "
+	if (mfa || passkey) && !strings.Contains(tokens, " mfa ") {
+		return false
+	}
+	return !passkey || strings.Contains(tokens, " hwk ")
+}
+
 // lockUser locks the user's row until the transaction ends, so that factor changes of one user
 // run one after the other (design.md Decision 14). SQLite takes no row locks and needs none.
 func lockUser(tx *gorm.DB, userID uuid.UUID) error {

@@ -47,12 +47,16 @@ func (h *handler) caller(w http.ResponseWriter, r *http.Request) (*directory.Use
 	if err != nil || c.Value == "" {
 		return nil, nil
 	}
-	as, err := h.oidc.AdminSession(r.Context(), c.Value)
+	as, meets, err := h.oidc.AdminSession(r.Context(), c.Value)
 	if err != nil {
 		return nil, err
 	}
 	if as == nil {
 		clearAdminCookie(w)
+		return nil, nil
+	}
+	if !meets {
+		// Kept: signing in again replaces it, and sign-out still finds it.
 		return nil, nil
 	}
 	return &as.User, nil

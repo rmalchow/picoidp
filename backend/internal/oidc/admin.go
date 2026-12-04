@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"gitlab.rand0m.me/share/idp/backend/internal/auth"
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
 )
 
@@ -42,12 +43,15 @@ func (s *Service) AdminSignIn(ctx context.Context, code, verifier string) (strin
 		subtle.ConstantTimeCompare([]byte(s256(verifier)), []byte(g.CodeChallenge)) != 1 {
 		return "", s.revoke(ctx, g.ID, ErrAdminSignIn)
 	}
-	ok, _, _, err := s.grantAlive(ctx, c, g)
+	ok, meets, _, _, err := s.grantAlive(ctx, c, g)
 	if err != nil {
 		return "", err
 	}
 	if !ok {
 		return "", s.revoke(ctx, g.ID, ErrAdminSignIn)
+	}
+	if !meets {
+		return "", ErrAdminSignIn
 	}
 	cookie := newRefreshToken(g.ID)
 
@@ -66,30 +70,36 @@ func (s *Service) AdminSignIn(ctx context.Context, code, verifier string) (strin
 
 // AdminSession returns the admin session a cookie value names, nil when it names none that is
 // valid: the grant of the built-in client, unexpired, its user admitted and its idp session valid.
-// Each use counts as a use of that idp session.
-func (s *Service) AdminSession(ctx context.Context, cookie string) (*AdminSession, error) {
+// Each use counts as a use of that idp session. meets reports whether the admin session's
+// methods meet the default's sign-in policy; a session that does not is still found (sign-out
+// needs it) and is not revoked (sign-in-policy design.md Decision 8).
+func (s *Service) AdminSession(ctx context.Context, cookie string) (sess *AdminSession, meets bool, err error) {
 	if s.admin == nil {
-		return nil, nil
+		return nil, false, nil
 	}
 	id, ok := parseRefreshToken(cookie)
 	if !ok {
-		return nil, nil
+		return nil, false, nil
 	}
 	var gs []grant
 	if err := s.db.WithContext(ctx).Where("id = ?", id).Limit(1).Find(&gs).Error; err != nil || len(gs) == 0 {
-		return nil, err
+		return nil, false, err
 	}
 	g := gs[0]
 	if g.RefreshHash == nil || subtle.ConstantTimeCompare([]byte(hash(cookie)), []byte(*g.RefreshHash)) != 1 ||
 		g.ClientID != directory.AdminClientID || !s.ts().Before(g.ExpiresAt) {
-		return nil, nil
+		return nil, false, nil
 	}
 	ok, u, _, err := Admitted(s.db.WithContext(ctx), *s.admin, g.UserID, s.now())
 	if err != nil || !ok {
-		return nil, err
+		return nil, false, err
 	}
 	if ok, err := s.auth.UseSession(ctx, g.SessionID); err != nil || !ok {
-		return nil, err
+		return nil, false, err
 	}
-	return &AdminSession{User: u, SessionID: g.SessionID}, nil
+	pol, err := s.dir.PolicyFor(ctx, directory.AdminClientID)
+	if err != nil {
+		return nil, false, err
+	}
+	return &AdminSession{User: u, SessionID: g.SessionID}, auth.Meets(g.AMR, pol.MFA(), pol.RequirePasskey), nil
 }

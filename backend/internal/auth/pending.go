@@ -22,6 +22,8 @@ type pendingState struct {
 	User   uuid.UUID `json:"user"`
 	FP     []byte    `json:"fp"` // SHA-256 of the password hash that was verified
 	Return string    `json:"return"`
+	// Passkey: only a passkey completes it (the return target's sign-in policy requires one).
+	Passkey bool `json:"passkey,omitempty"`
 }
 
 // Second-factor methods at the second-factor step.
@@ -40,12 +42,14 @@ type Factor struct {
 	Credential []byte
 }
 
-// Pending is an open pending sign-in: its return target and the factors its user has.
+// Pending is an open pending sign-in: its return target and the factors it accepts, which are
+// the factors its user has, or only their passkeys when PasskeyOnly.
 type Pending struct {
-	Return   string
-	TOTP     bool
-	Recovery bool
-	Passkey  *PasskeyOptions // nil without passkeys
+	Return      string
+	TOTP        bool
+	Recovery    bool
+	Passkey     *PasskeyOptions // nil without passkeys
+	PasskeyOnly bool
 }
 
 // openPending opens a pending sign-in and checks that its user is still active and their
@@ -81,18 +85,20 @@ func (s *Service) PendingSignIn(ctx context.Context, token string) (Pending, err
 	if err != nil {
 		return Pending{}, err
 	}
-	out := Pending{Return: p.Return}
+	out := Pending{Return: p.Return, PasskeyOnly: p.Passkey}
 	gdb := s.db.WithContext(ctx)
-	var n int64
-	if err := gdb.Model(&totpSecret{}).Where("user_id = ?", u.ID).Count(&n).Error; err != nil {
-		return out, err
+	if !p.Passkey {
+		var n int64
+		if err := gdb.Model(&totpSecret{}).Where("user_id = ?", u.ID).Count(&n).Error; err != nil {
+			return out, err
+		}
+		out.TOTP = n > 0
+		left, err := s.RecoveryCodesLeft(ctx, u.ID)
+		if err != nil {
+			return out, err
+		}
+		out.Recovery = left > 0
 	}
-	out.TOTP = n > 0
-	left, err := s.RecoveryCodesLeft(ctx, u.ID)
-	if err != nil {
-		return out, err
-	}
-	out.Recovery = left > 0
 	w, err := s.waUserOf(gdb, u)
 	if err != nil {
 		return out, err
@@ -126,6 +132,11 @@ func (s *Service) SecondFactor(ctx context.Context, pending string, f Factor, cl
 	}
 	if wait := s.throttle.Attempt(acct, addr, s.now()); wait > 0 {
 		return "", "", &ThrottledError{wait}
+	}
+	if p.Passkey && f.Method != MethodPasskey {
+		// Refused before any code is checked, so no recovery code is used up; the attempt
+		// counts as a wrong one.
+		return "", "", ErrWrongCode
 	}
 	var ok bool
 	var amr string

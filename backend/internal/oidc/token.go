@@ -118,12 +118,15 @@ func (s *Service) exchangeCode(ctx context.Context, c directory.Client, form url
 		// A code seen twice, late or with the wrong binding: someone else may have it.
 		return tokenResponse{}, s.revoke(ctx, g.ID, invalidGrant("the code is invalid, expired or already used"))
 	}
-	ok, u, groups, err := s.grantAlive(ctx, c, g)
+	ok, meets, u, groups, err := s.grantAlive(ctx, c, g)
 	if err != nil {
 		return tokenResponse{}, err
 	}
 	if !ok {
 		return tokenResponse{}, s.revoke(ctx, g.ID, invalidGrant("no access"))
+	}
+	if !meets {
+		return tokenResponse{}, invalidGrant("the sign-in does not meet the client's sign-in policy")
 	}
 	var refresh string
 	var refreshHash *string
@@ -185,12 +188,15 @@ func (s *Service) refresh(ctx context.Context, c directory.Client, form url.Valu
 		}
 		scope = strings.Join(want, " ")
 	}
-	alive, u, groups, err := s.grantAlive(ctx, c, g)
+	alive, meets, u, groups, err := s.grantAlive(ctx, c, g)
 	if err != nil {
 		return tokenResponse{}, err
 	}
 	if !alive {
 		return tokenResponse{}, s.revoke(ctx, g.ID, invalidGrant("the sign-in has ended"))
+	}
+	if !meets {
+		return tokenResponse{}, invalidGrant("the sign-in does not meet the client's sign-in policy")
 	}
 	next := newRefreshToken(g.ID)
 	exp, _ := refreshExpiry(c, g, now)
@@ -356,7 +362,7 @@ func (s *Service) Introspect(ctx context.Context, caller directory.Client, t str
 		return nil, nil
 	}
 	g := gs[0]
-	if ok, _, _, err := s.grantAlive(ctx, caller, g); err != nil || !ok {
+	if ok, meets, _, _, err := s.grantAlive(ctx, caller, g); err != nil || !ok || !meets {
 		return nil, err
 	}
 	return map[string]any{

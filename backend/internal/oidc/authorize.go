@@ -28,7 +28,8 @@ const (
 	Invalid Outcome = iota
 	// SignIn: send the browser to /login with Result.URL (the canonical request) as return target.
 	SignIn
-	// SecondFactorNeeded: the client demands a second factor the user does not have.
+	// SecondFactorNeeded: the request demands a second factor (a passkey, when Result.Passkey)
+	// the user does not have.
 	SecondFactorNeeded
 	// Denied: the gate refuses the user; a 403 page offering to sign out.
 	Denied
@@ -41,6 +42,7 @@ type Result struct {
 	Outcome    Outcome
 	URL        string
 	ClientName string
+	Passkey    bool // SecondFactorNeeded: the factor missing is a passkey
 }
 
 // authRequest is a validated authorization request.
@@ -163,13 +165,27 @@ func (s *Service) Authorize(ctx context.Context, q url.Values, sess *auth.Sessio
 	if !signIn && r.maxAge >= 0 {
 		signIn = r.maxAge == 0 || int64(now.Sub(sess.AuthTime)/time.Second) > int64(r.maxAge)
 	}
-	needFactor := false
-	if !signIn && r.mfa && sess.ACR() == "pwd" {
-		has, err := auth.HasSecondFactor(s.db.WithContext(ctx), sess.UserID)
+	// The policy is read only when it can matter: a session, and no sign-in forced anyway
+	// (sign-in-policy design.md Decision 5). idp-admin gets the default's.
+	needFactor, wantPasskey := false, false
+	if !signIn {
+		pol, err := s.dir.PolicyFor(ctx, c.ID)
 		if err != nil {
 			return Result{}, err
 		}
-		signIn, needFactor = has, !has
+		wantMFA := r.mfa || pol.MFA()
+		wantPasskey = pol.RequirePasskey
+		if wantMFA && !auth.Meets(sess.AMR, wantMFA, wantPasskey) {
+			has := auth.HasSecondFactor
+			if wantPasskey {
+				has = auth.HasPasskey
+			}
+			ok, err := has(s.db.WithContext(ctx), sess.UserID)
+			if err != nil {
+				return Result{}, err
+			}
+			signIn, needFactor = ok, !ok
+		}
 	}
 	switch {
 	case (signIn || needFactor) && r.promptNone:
@@ -177,7 +193,7 @@ func (s *Service) Authorize(ctx context.Context, q url.Values, sess *auth.Sessio
 	case signIn:
 		return Result{Outcome: SignIn, URL: r.canonical, ClientName: c.Name}, nil
 	case needFactor:
-		return Result{Outcome: SecondFactorNeeded, ClientName: c.Name}, nil
+		return Result{Outcome: SecondFactorNeeded, ClientName: c.Name, Passkey: wantPasskey}, nil
 	}
 
 	// 4. The gate.

@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
+	"gitlab.rand0m.me/share/idp/backend/internal/auth"
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
 )
 
@@ -42,18 +43,24 @@ func (s *Service) deleteGrant(ctx context.Context, id uuid.UUID) error {
 }
 
 // grantAlive checks what every use of a grant checks: the user is active and admitted, and an
-// online grant's session is still valid. It returns the user and their groups.
-func (s *Service) grantAlive(ctx context.Context, c directory.Client, g grant) (bool, directory.User, []directory.Group, error) {
+// online grant's session is still valid (alive; when not, the grant is revoked); and the
+// grant's methods meet the client's sign-in policy (meets; when not, the use is refused but the
+// grant kept, sign-in-policy design.md Decision 9). It returns the user and their groups.
+func (s *Service) grantAlive(ctx context.Context, c directory.Client, g grant) (alive, meets bool, u directory.User, groups []directory.Group, err error) {
 	ok, u, groups, err := Admitted(s.db.WithContext(ctx), c, g.UserID, s.now())
 	if err != nil || !ok {
-		return false, u, nil, err
+		return false, false, u, nil, err
 	}
 	if !g.offline() {
 		if ok, err := s.auth.SessionValid(ctx, g.SessionID); err != nil || !ok {
-			return false, u, nil, err
+			return false, false, u, nil, err
 		}
 	}
-	return true, u, groups, nil
+	pol, err := s.dir.PolicyFor(ctx, c.ID)
+	if err != nil {
+		return false, false, u, nil, err
+	}
+	return true, auth.Meets(g.AMR, pol.MFA(), pol.RequirePasskey), u, groups, nil
 }
 
 // refreshExpiry is the end of a refresh token issued now for g.

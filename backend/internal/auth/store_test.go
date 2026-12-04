@@ -97,7 +97,7 @@ func (f *fixture) setPassword(t *testing.T, h *Hasher, pw string) {
 
 func (f *fixture) login(t *testing.T, pw string) string {
 	t.Helper()
-	o, err := f.s.Login(ctx, "alice@example.org", pw, "/profile/", client, "")
+	o, err := f.s.Login(ctx, "alice@example.org", pw, "/profile/", client, "", nil)
 	if err != nil || o.Cookie == "" {
 		t.Fatal(o, err)
 	}
@@ -148,19 +148,19 @@ func TestLogin(t *testing.T) {
 			t.Error("the stored hash is the cookie")
 		}
 		// Signing in again rotates: the old session is gone.
-		o, err := f.s.Login(ctx, "alice", "correct horse battery", "/profile/", client, cookie)
+		o, err := f.s.Login(ctx, "alice", "correct horse battery", "/profile/", client, cookie, nil)
 		again := o.Cookie
 		if err != nil || again == cookie || f.valid(t, cookie) || !f.valid(t, again) {
 			t.Errorf("rotation: %v", err)
 		}
 
-		_, wrong := f.s.Login(ctx, "alice", "wrong horse battery", "/", client, "")
+		_, wrong := f.s.Login(ctx, "alice", "wrong horse battery", "/", client, "", nil)
 		disabled := false
 		if _, err := f.dir.UpdateUser(ctx, directory.System, f.alice.ID, directory.UserPatch{Enabled: &disabled}); err != nil {
 			t.Fatal(err)
 		}
-		_, inactive := f.s.Login(ctx, "alice", "correct horse battery", "/", client, "")
-		_, unknown := f.s.Login(ctx, "bob", "correct horse battery", "/", client, "")
+		_, inactive := f.s.Login(ctx, "alice", "correct horse battery", "/", client, "", nil)
+		_, unknown := f.s.Login(ctx, "bob", "correct horse battery", "/", client, "", nil)
 		for _, err := range []error{wrong, inactive, unknown} {
 			if !errors.Is(err, ErrBadCredentials) {
 				t.Errorf("got %v, want ErrBadCredentials", err)

@@ -88,7 +88,7 @@ func (f *fx) client(in directory.ClientInput) (directory.Client, string) {
 // login signs alice in through auth, replacing the session of prev, and returns the cookie and session.
 func (f *fx) login(prev string) (string, *auth.Session) {
 	f.t.Helper()
-	out, err := f.a.Login(ctx, "alice", password, "", auth.Client{}, prev)
+	out, err := f.a.Login(ctx, "alice", password, "", auth.Client{}, prev, nil)
 	if err != nil {
 		f.t.Fatal(err)
 	}
