@@ -23,7 +23,7 @@ export function kindSorted<T extends { name: string; kind: Kind }>(items: readon
  * Picks a second object (design Decision 5, 9, 10), a searchable dropdown: results open on focus, before
  * any typing, and follow the text as it is typed (debounced); one search per kind of `kinds`, inactive
  * users included, only objects carrying `need`, at most SHOWN; results as chips; folders also from the
- * tree behind "Browse". A click outside, Escape or Tab away closes the results (Dismiss).
+ * tree behind "Browse" (floating over the page, or inline where `browse` opens it from the start). A click outside, Escape or Tab away closes the results (Dismiss).
  */
 @Component({
   selector: 'idp-picker',
@@ -54,13 +54,13 @@ export function kindSorted<T extends { name: string; kind: Kind }>(items: readon
     </div>
     @if (error(); as e) { <p class="kit-msg bad" role="alert">{{ e }}</p> }
     @if (browsing()) {
-      <div class="tree">
+      <div class="tree" [class.float]="!browse()">
         <idp-tree class="top" [nodes]="store.nodes()" [expanded]="expanded" [need]="need()" [refusal]="refusal()" (picked)="choose($event)" />
       </div>
     }
   `,
   styles: `
-    :host { display: block; min-width: 0; }
+    :host { display: block; position: relative; min-width: 0; }
     .bar { display: flex; gap: var(--space-2); align-items: center; }
     .bar .search-field { max-width: none; }
     .results, .tree {
@@ -68,6 +68,8 @@ export function kindSorted<T extends { name: string; kind: Kind }>(items: readon
       background: var(--color-surface-raised); border: 1px solid var(--color-border); border-radius: var(--radius-l);
     }
     .tree { margin: var(--space-2) 0 0; }
+    /* Opened by "Browse": an overlay like the results, so the form below does not move. */
+    .tree.float { position: absolute; top: 100%; left: 0; width: min(28rem, 100%); z-index: 40; box-shadow: var(--shadow-pop); margin-top: var(--space-1); }
     /* An overlay under the field, as wide as it: opening it moves nothing. */
     .results { position: absolute; top: calc(100% + var(--space-1)); left: 0; right: 0; z-index: 40; margin: 0; list-style: none; box-shadow: var(--shadow-pop); }
     .pick { width: 100%; justify-content: flex-start; min-height: 2.75rem; height: auto; padding: var(--space-1) var(--space-2); border: 0; background: transparent; font-weight: 400; text-align: left; white-space: normal; }
@@ -119,7 +121,10 @@ export class Picker {
 
   constructor() {
     inject(DestroyRef).onDestroy(() => clearTimeout(this.timer));
-    inject(Dismiss).dismissed.subscribe(() => this.asked() && this.close());
+    inject(Dismiss).dismissed.subscribe(() => {
+      if (this.asked()) this.close();
+      if (!this.browse()) this.browsing.set(false);
+    });
     afterNextRender(() => {
       if (this.autofocus()) this.field().nativeElement.focus();
     });
@@ -137,6 +142,7 @@ export class Picker {
       void this.run('');
     } else {
       this.close();
+      if (!this.browse()) this.browsing.set(false);
     }
   }
 
