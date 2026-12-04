@@ -16,7 +16,7 @@ export type { TopBarUser } from './user-menu';
     <header class="top">
       <ng-content select="[leading]" />
       <a class="brand" [href]="href()" [attr.aria-label]="sub() ? brand() + ', ' + sub() : brand()">
-        <svg class="brand-mark" viewBox="0 0 220 100" aria-hidden="true" focusable="false"><path fill="currentColor" fill-rule="evenodd" d="M10 0h80a10 10 0 0 1 10 10v80a10 10 0 0 1-10 10H10A10 10 0 0 1 0 90V10A10 10 0 0 1 10 0zM50 20a30 30 0 1 0 0 60a30 30 0 1 0 0-60z"/><rect fill="currentColor" x="120" y="0" width="100" height="25" rx="10"/><rect fill="currentColor" x="120" y="37.5" width="90" height="25" rx="10"/><rect fill="currentColor" x="120" y="75" width="60" height="25" rx="10"/></svg>
+        <svg class="brand-mark" viewBox="0 0 220 100" aria-hidden="true" focusable="false"><path fill="currentColor" fill-rule="evenodd" d="M24 0h52a24 24 0 0 1 24 24v52a24 24 0 0 1-24 24H24A24 24 0 0 1 0 76V24A24 24 0 0 1 24 0zM50 20a30 30 0 1 0 0 60a30 30 0 1 0 0-60z"/><rect fill="currentColor" x="120" y="0" width="100" height="25" rx="10"/><rect fill="currentColor" x="120" y="37.5" width="90" height="25" rx="10"/><rect fill="currentColor" x="120" y="75" width="60" height="25" rx="10"/></svg>
         @if (sub()) { <span class="sub">{{ sub() }}</span> }
       </a>
       <div class="middle"><ng-content /></div>
@@ -38,7 +38,7 @@ export type { TopBarUser } from './user-menu';
       color: var(--color-text); text-decoration: none;
     }
     .sub { font-weight: 500; font-size: var(--font-size-m); color: var(--color-text-muted); letter-spacing: 0; }
-    /* The mark (docs/brand/pico-mark.svg), inline in the text colour, as on the sign-in pages. */
+    /* The mark (docs/brand/pico-mark-small.svg), inline in the text colour, as on the sign-in pages. */
     .brand-mark { display: block; height: 1.25rem; width: auto; aspect-ratio: 220 / 100; flex: none; }
     .middle { flex: 1; display: flex; align-items: center; justify-content: flex-end; gap: var(--space-3); min-width: 0; }
     @media (max-width: 40rem) { .sub { display: none; } .top { gap: var(--space-2); padding: 0 var(--space-3); } }
