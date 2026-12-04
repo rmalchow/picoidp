@@ -23,7 +23,7 @@ func (h *handler) passwordReset(w http.ResponseWriter, r *http.Request, a adm) {
 		return
 	}
 	if !u.Active(time.Now()) {
-		apiError(w, http.StatusConflict, "inactive", "the user is disabled or expired", "")
+		apiError(w, http.StatusConflict, "inactive", "the user is disabled, expired or awaiting approval", "")
 		return
 	}
 	if err := h.auth.SendReset(r.Context(), a.actor(), u.ID); err != nil {
@@ -31,6 +31,23 @@ func (h *handler) passwordReset(w http.ResponseWriter, r *http.Request, a adm) {
 		return
 	}
 	writeJSON(w, http.StatusAccepted, struct{}{})
+}
+
+// approveUser is POST /api/users/{id}/approve (self-signup design.md Decision 13): write on the
+// user; consume-once, a user not awaiting approval is 409 not_awaiting. The user is mailed after
+// the commit, when active.
+func (h *handler) approveUser(w http.ResponseWriter, r *http.Request, a adm) {
+	obj, set, ok := h.target(w, r, a, "id", directory.KindUser)
+	if !ok || !need(w, set, access.Write) {
+		return
+	}
+	u, err := h.dir.ApproveUser(r.Context(), a.actor(), obj.ID)
+	if err != nil {
+		h.adminFail(w, r, err)
+		return
+	}
+	h.auth.SendApproved(u)
+	h.answerObject(w, r, a, u.ID, http.StatusOK, nil)
 }
 
 // removeMFA is DELETE /api/users/{id}/mfa: TOTP, passkeys and recovery codes, at once.

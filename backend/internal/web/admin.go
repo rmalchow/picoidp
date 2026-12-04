@@ -114,6 +114,7 @@ func (h *handler) mountAdminAPI(mux *http.ServeMux) {
 		"DELETE /api/objects/{id}/acl/{entry}":            h.revoke,
 		"GET /api/objects/{id}/effective":                 h.effective,
 		"POST /api/users/{id}/password-reset":             h.passwordReset,
+		"POST /api/users/{id}/approve":                    h.approveUser,
 		"DELETE /api/users/{id}/mfa":                      h.removeMFA,
 		"DELETE /api/users/{id}/avatar":                   h.removeUserAvatar,
 		"POST /api/clients/{id}/secret":                   h.rotateSecret,
@@ -157,6 +158,8 @@ func (h *handler) adminFail(w http.ResponseWriter, r *http.Request, err error) {
 		apiError(w, http.StatusConflict, "root", err.Error(), "")
 	case errors.Is(err, directory.ErrCycle): // a folder moved below itself
 		apiError(w, http.StatusConflict, "cycle", err.Error(), "")
+	case errors.Is(err, directory.ErrNotAwaiting):
+		apiError(w, http.StatusConflict, "not_awaiting", err.Error(), "")
 	case errors.Is(err, directory.ErrTooDeep):
 		apiError(w, http.StatusUnprocessableEntity, "too_deep", err.Error(), "")
 	default:
@@ -277,7 +280,7 @@ func (h *handler) objectsJSON(ctx context.Context, items []directory.Item, perms
 			o["folder_id"], o["created_at"], o["updated_at"] = row.FolderID, row.CreatedAt, row.UpdatedAt
 			o["username"], o["email"], o["display_name"] = row.Username, row.Email, row.DisplayName
 			o["given_name"], o["family_name"], o["enabled"] = row.GivenName, row.FamilyName, row.Enabled
-			o["expires_at"], o["active"] = row.ExpiresAt, row.Active(now)
+			o["expires_at"], o["active"], o["approved_at"] = row.ExpiresAt, row.Active(now), row.ApprovedAt
 			o["avatar_url"], o["second_factor"] = avatarURL(row.ID, digests[row.ID]), factors[row.ID]
 		case directory.Group:
 			o["folder_id"], o["created_at"], o["updated_at"] = row.FolderID, row.CreatedAt, row.UpdatedAt
@@ -433,6 +436,7 @@ func (h *handler) refsJSON(ctx context.Context, a adm, ids []uuid.UUID) (refs, e
 			case directory.User:
 				o["email"], o["display_name"], o["avatar_url"] = row.Email, row.DisplayName, avatarURL(row.ID, digests[row.ID])
 				o["enabled"], o["expires_at"], o["active"] = row.Enabled, row.ExpiresAt, row.Active(now)
+				o["approved_at"] = row.ApprovedAt
 			case directory.Group:
 				o["description"] = row.Description
 			case directory.Client:

@@ -396,6 +396,19 @@ func (h *handler) search(w http.ResponseWriter, r *http.Request, a adm) {
 		badParam(w, "inactive")
 		return
 	}
+	switch v.Get("awaiting") {
+	case "", "0":
+	case "1":
+		// Only the users awaiting approval, whatever inactive says (self-signup Decision 15).
+		if fq.Kind != directory.KindUser {
+			badParam(w, "awaiting")
+			return
+		}
+		fq.Awaiting = true
+	default:
+		badParam(w, "awaiting")
+		return
+	}
 	p := access.Read
 	if s := v.Get("permission"); s != "" {
 		if p = access.Permission(s); !p.Valid() {

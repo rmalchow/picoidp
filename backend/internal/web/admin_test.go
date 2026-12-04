@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -1047,6 +1048,70 @@ func TestAdminHostPolicy(t *testing.T) {
 		var n int64
 		if err := gdb.Table("grants").Count(&n).Error; err != nil || n != 0 {
 			t.Errorf("%d sign-ins left: %v", n, err)
+		}
+	})
+}
+
+func TestApproveAdmin(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := newAdminFixture(t, gdb, "")
+		ctx := context.Background()
+		h := baseHost
+		admin, carol := f.login("admin"), f.login("carol")
+		nina, err := f.dir.SignUpUser(ctx, uuid.Must(uuid.NewV7()), f.eng.ID, directory.UserInput{Username: "nina", Email: "nina@example.org", DisplayName: "Nina Ruiz"}, true, "", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.grant(f.eng.ID, f.carol.ID, access.Read, true)
+		approve := "/api/users/" + nina.ID.String() + "/approve"
+
+		// approved_at in answers: null while awaiting, inactive.
+		if m := jsonOf(t, f.req("GET", h, "/api/objects/"+nina.ID.String(), nil, admin)); m["approved_at"] != nil || m["active"] != false {
+			t.Errorf("awaiting object: %v", m)
+		}
+		if m := jsonOf(t, f.req("GET", h, "/api/objects/"+f.alice.ID.String(), nil, admin)); m["approved_at"] == nil {
+			t.Errorf("alice without approved_at: %v", m)
+		}
+		// Search: hidden by default, alone with awaiting=1; awaiting with another kind is 400.
+		names := func(m map[string]any) []string {
+			var out []string
+			items, _ := m["items"].([]any)
+			for _, it := range items {
+				out = append(out, it.(map[string]any)["name"].(string))
+			}
+			return out
+		}
+		if got := names(jsonOf(t, f.req("GET", h, "/api/search?kind=user&limit=50", nil, admin))); slices.Contains(got, "nina") {
+			t.Errorf("default list: %v", got)
+		}
+		if got := names(jsonOf(t, f.req("GET", h, "/api/search?kind=user&awaiting=1&inactive=1", nil, admin))); !slices.Equal(got, []string{"nina"}) {
+			t.Errorf("awaiting list: %v", got)
+		}
+		for _, q := range []string{"kind=group&awaiting=1", "q=ni&awaiting=1", "kind=user&awaiting=2"} {
+			if resp := f.req("GET", h, "/api/search?"+q, nil, admin); resp.StatusCode != 400 {
+				t.Errorf("%s: %d", q, resp.StatusCode)
+			}
+		}
+
+		// carol holds only read: 403, still awaiting.
+		if resp := f.req("POST", h, approve, nil, carol); resp.StatusCode != 403 {
+			t.Errorf("without write: %d", resp.StatusCode)
+		}
+		resp := f.req("POST", h, approve, nil, admin)
+		if m := jsonOf(t, resp); resp.StatusCode != 200 || m["active"] != true || m["approved_at"] == nil {
+			t.Fatalf("approve: %d %v", resp.StatusCode, m)
+		}
+		var evs []directory.AuditEvent
+		gdb.Where("action = ? AND target_id = ?", "user.approve", nina.ID).Find(&evs)
+		if len(evs) != 1 || evs[0].ActorName != "admin" {
+			t.Errorf("events: %+v", evs)
+		}
+		if len(f.mail.sent) != 1 || f.mail.sent[0].Template != "signup-approved" || f.mail.sent[0].To != "nina@example.org" {
+			t.Errorf("mail: %+v", f.mail.sent)
+		}
+		resp = f.req("POST", h, approve, nil, admin)
+		if code, _, _ := errOf(t, resp); resp.StatusCode != 409 || code != "not_awaiting" {
+			t.Errorf("again: %d %s", resp.StatusCode, code)
 		}
 	})
 }

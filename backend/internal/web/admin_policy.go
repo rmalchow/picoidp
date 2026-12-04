@@ -1,6 +1,8 @@
 package web
 
 import (
+	"context"
+	"errors"
 	"net/http"
 
 	"github.com/google/uuid"
@@ -11,30 +13,110 @@ import (
 
 // The admin API of the sign-in policy (sign-in-policy design.md Decision 10): the default's at
 // /api/policy, checked on the root folder, and a client's at /api/clients/{id}/policy, checked on
-// the client.
+// the client. The sign-up fields (self-signup design.md Decision 14) name folders, which the
+// answer carries as refs, and the clients admitting users of the effective sign-up folder.
 
 type effectivePolicyJSON struct {
-	RequireMFA     bool `json:"require_mfa"`
-	RequirePasskey bool `json:"require_passkey"`
+	RequireMFA      bool       `json:"require_mfa"`
+	RequirePasskey  bool       `json:"require_passkey"`
+	AllowSignup     bool       `json:"allow_signup"`
+	RequireApproval bool       `json:"require_approval"`
+	SignupFolderID  *uuid.UUID `json:"signup_folder_id"`
+}
+
+type defaultPolicyJSON struct {
+	RequireMFA      *bool                        `json:"require_mfa"`
+	RequirePasskey  *bool                        `json:"require_passkey"`
+	AllowSignup     *bool                        `json:"allow_signup"`
+	RequireApproval *bool                        `json:"require_approval"`
+	SignupFolderID  *uuid.UUID                   `json:"signup_folder_id"`
+	Overridable     []string                     `json:"overridable"`
+	SignupClients   []map[string]any             `json:"signup_clients"`
+	Refs            map[uuid.UUID]map[string]any `json:"refs"`
+}
+
+type clientPolicyJSON struct {
+	RequireMFA      *bool                        `json:"require_mfa"`
+	RequirePasskey  *bool                        `json:"require_passkey"`
+	AllowSignup     *bool                        `json:"allow_signup"`
+	RequireApproval *bool                        `json:"require_approval"`
+	SignupFolderID  *uuid.UUID                   `json:"signup_folder_id"`
+	Locked          []string                     `json:"locked"`
+	Effective       effectivePolicyJSON          `json:"effective"`
+	SignupAdmitted  *bool                        `json:"signup_admitted"`
+	SignupClients   []map[string]any             `json:"signup_clients"`
+	Refs            map[uuid.UUID]map[string]any `json:"refs"`
 }
 
 // policyAnswer is the answer for id from the default's settings and id's own.
-func policyAnswer(id uuid.UUID, def, own directory.Settings) any {
+func (h *handler) policyAnswer(ctx context.Context, a adm, id uuid.UUID, def, own directory.Settings) (any, error) {
+	e := directory.Effective(def, own)
+	// The clients admitting users of the effective sign-up folder, when it exists.
+	clients := []uuid.UUID{}
+	var admitted *bool
+	if f := e.SignupFolderID; f != nil {
+		switch _, err := h.dir.Folder(ctx, *f); {
+		case errors.Is(err, directory.ErrNotFound):
+		case err != nil:
+			return nil, err
+		default:
+			if clients, err = h.dir.SignupClients(ctx, *f); err != nil {
+				return nil, err
+			}
+			in := contains(uuidStrings(clients), id.String())
+			admitted = &in
+		}
+	}
+	// The folders named: own, effective, and the default's.
+	var ids []uuid.UUID
+	for _, f := range []*uuid.UUID{own.Policy.SignupFolderID, e.SignupFolderID, def.Policy.SignupFolderID} {
+		if f != nil {
+			ids = append(ids, *f)
+		}
+	}
+	rs, err := h.refsJSON(ctx, a, append(ids, clients...))
+	if err != nil {
+		return nil, err
+	}
+	folders := map[uuid.UUID]map[string]any{}
+	for _, f := range ids {
+		if o, ok := rs[f]; ok {
+			folders[f] = o
+		}
+	}
+	clientRefs := make([]map[string]any, 0, len(clients))
+	for _, c := range clients {
+		if o, ok := rs[c]; ok {
+			clientRefs = append(clientRefs, o)
+		}
+	}
 	if id == directory.DefaultSettingsID {
 		p := def.Policy
-		return struct {
-			RequireMFA     *bool    `json:"require_mfa"`
-			RequirePasskey *bool    `json:"require_passkey"`
-			Overridable    []string `json:"overridable"`
-		}{p.RequireMFA, p.RequirePasskey, p.OverridableList()}
+		return defaultPolicyJSON{p.RequireMFA, p.RequirePasskey, p.AllowSignup, p.RequireApproval, p.SignupFolderID,
+			p.OverridableList(), clientRefs, folders}, nil
 	}
-	e := directory.Effective(def, own)
-	return struct {
-		RequireMFA     *bool               `json:"require_mfa"`
-		RequirePasskey *bool               `json:"require_passkey"`
-		Locked         []string            `json:"locked"`
-		Effective      effectivePolicyJSON `json:"effective"`
-	}{own.Policy.RequireMFA, own.Policy.RequirePasskey, directory.Locked(def), effectivePolicyJSON{e.RequireMFA, e.RequirePasskey}}
+	p := own.Policy
+	return clientPolicyJSON{p.RequireMFA, p.RequirePasskey, p.AllowSignup, p.RequireApproval, p.SignupFolderID,
+		directory.Locked(def),
+		effectivePolicyJSON{e.RequireMFA, e.RequirePasskey, e.AllowSignup, e.RequireApproval, e.SignupFolderID},
+		admitted, clientRefs, folders}, nil
+}
+
+func uuidStrings(ids []uuid.UUID) []string {
+	out := make([]string, len(ids))
+	for i, id := range ids {
+		out[i] = id.String()
+	}
+	return out
+}
+
+func (h *handler) writePolicy(w http.ResponseWriter, r *http.Request, a adm, id uuid.UUID, def, own directory.Settings) {
+	ans, err := h.policyAnswer(r.Context(), a, id, def, own)
+	if err != nil {
+		h.adminFail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, ans)
 }
 
 func (h *handler) getPolicy(w http.ResponseWriter, r *http.Request, a adm) {
@@ -47,7 +129,7 @@ func (h *handler) getPolicy(w http.ResponseWriter, r *http.Request, a adm) {
 		h.adminFail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, policyAnswer(id, def, own))
+	h.writePolicy(w, r, a, id, def, own)
 }
 
 func (h *handler) patchPolicy(w http.ResponseWriter, r *http.Request, a adm) {
@@ -55,35 +137,50 @@ func (h *handler) patchPolicy(w http.ResponseWriter, r *http.Request, a adm) {
 	if !ok {
 		return
 	}
-	var p directory.PolicyPatch
-	if id == directory.DefaultSettingsID {
-		var in struct {
-			RequireMFA     optional[bool]     `json:"require_mfa"`
-			RequirePasskey optional[bool]     `json:"require_passkey"`
-			Overridable    optional[[]string] `json:"overridable"`
-		}
-		if !decode(w, r, &in) {
+	var in struct {
+		RequireMFA      optional[bool]      `json:"require_mfa"`
+		RequirePasskey  optional[bool]      `json:"require_passkey"`
+		AllowSignup     optional[bool]      `json:"allow_signup"`
+		RequireApproval optional[bool]      `json:"require_approval"`
+		SignupFolderID  optional[uuid.UUID] `json:"signup_folder_id"`
+		Overridable     optional[[]string]  `json:"overridable"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if in.Overridable.set && (id != directory.DefaultSettingsID || in.Overridable.value == nil) {
+		badParam(w, "overridable") // a client has none; [] is the one spelling of "none"
+		return
+	}
+	// A sign-up folder must be one the caller could create users in (Decision 14): a missing
+	// object, another kind and a folder without create are refused alike.
+	if f := in.SignupFolderID.value; f != nil {
+		obj, err := h.dir.Locate(r.Context(), *f)
+		ok := err == nil && obj.Kind == directory.KindFolder
+		if err != nil && !errors.Is(err, directory.ErrNotFound) {
+			h.adminFail(w, r, err)
 			return
 		}
-		if in.Overridable.set && in.Overridable.value == nil {
-			badParam(w, "overridable") // [] is the one spelling of "none"
+		if ok {
+			if ok, err = h.usable(r.Context(), a, access.Create, *f); err != nil {
+				h.adminFail(w, r, err)
+				return
+			}
+		}
+		if !ok {
+			apiError(w, http.StatusUnprocessableEntity, "invalid", "not a folder you may create users in", "signup_folder_id")
 			return
 		}
-		p = directory.PolicyPatch{RequireMFA: in.RequireMFA.patch(), RequirePasskey: in.RequirePasskey.patch(), Overridable: in.Overridable.value}
-	} else {
-		var in struct {
-			RequireMFA     optional[bool] `json:"require_mfa"`
-			RequirePasskey optional[bool] `json:"require_passkey"`
-		}
-		if !decode(w, r, &in) {
-			return
-		}
-		p = directory.PolicyPatch{RequireMFA: in.RequireMFA.patch(), RequirePasskey: in.RequirePasskey.patch()}
+	}
+	p := directory.PolicyPatch{
+		RequireMFA: in.RequireMFA.patch(), RequirePasskey: in.RequirePasskey.patch(),
+		AllowSignup: in.AllowSignup.patch(), RequireApproval: in.RequireApproval.patch(),
+		SignupFolderID: in.SignupFolderID.patch(), Overridable: in.Overridable.value,
 	}
 	def, own, err := h.dir.UpdatePolicy(r.Context(), a.actor(), id, p)
 	if err != nil {
 		h.adminFail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, policyAnswer(id, def, own))
+	h.writePolicy(w, r, a, id, def, own)
 }
