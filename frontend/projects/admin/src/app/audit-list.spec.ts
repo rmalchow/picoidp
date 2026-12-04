@@ -163,6 +163,13 @@ describe('detailLines', () => {
     expect(actionLabel('theme.update').text).toBe('Theme changed');
   });
 
+  it('shows a time as local date and time (tests run in Europe/Berlin)', () => {
+    expect(detailLines({ changes: { expires_at: [null, '2027-01-31T23:30:00Z'] }, until: '2027-06-30T21:59:59.5+00:00' })).toEqual([
+      { key: 'expires_at', from: '—', to: '2027-02-01 00:30:00' },
+      { key: 'until', text: '2027-06-30 23:59:59', title: '2027-06-30T21:59:59.5+00:00' },
+    ]);
+  });
+
   it('names an approval, and a sign-up as a created user', () => {
     expect(actionLabel('user.approve')).toEqual({ text: 'User approved', tone: '+' });
     expect(actionLabel('user.create').text).toBe('User created');

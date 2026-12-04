@@ -46,9 +46,9 @@ describe('Chip', () => {
   it('marks disabled, expired and expiring users; a group without description says so', () => {
     expect(render({ id: 'a', kind: 'user', name: 'a', enabled: false, active: false }).textContent).toContain('Disabled');
     TestBed.resetTestingModule();
-    expect(render({ id: 'y', kind: 'user', name: 'y', enabled: true, active: false, expires_at: '2027-03-31T00:00:00Z' }).textContent).toContain('Expired 2027-03-31');
+    expect(render({ id: 'y', kind: 'user', name: 'y', enabled: true, active: false, expires_at: '2027-03-31T21:59:59Z' }).textContent).toContain('Expired 2027-03-31');
     TestBed.resetTestingModule();
-    expect(render({ id: 'z', kind: 'user', name: 'z', enabled: true, active: true, expires_at: '2027-06-30T00:00:00Z' }).textContent).toContain('Expires 2027-06-30');
+    expect(render({ id: 'z', kind: 'user', name: 'z', enabled: true, active: true, expires_at: '2027-06-30T21:59:59Z' }).textContent).toContain('Expires 2027-06-30');
     TestBed.resetTestingModule();
     expect(render({ id: 'g', kind: 'group', name: 'g', description: '' }, 'list').querySelector('.chip-l3.none')!.textContent).toBe('no description');
   });

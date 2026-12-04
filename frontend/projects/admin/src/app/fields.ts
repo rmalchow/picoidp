@@ -27,7 +27,7 @@ export const USER_FIELDS: readonly Field[] = [
       why: (v) => (v['active'] ? null : v['enabled'] === false ? 'Disabled' : v['approved_at'] === null ? 'Awaiting approval' : v['expires_at'] ? `Expired ${day(v['expires_at'] as string)}` : null),
     },
   },
-  { key: 'expires_at', label: 'Expires', type: 'date', hint: 'At the end of that day (UTC). Empty: never expires.' },
+  { key: 'expires_at', label: 'Expires', type: 'date', hint: "At the end of that day, in this browser's time zone. Empty: never expires." },
 ];
 
 export const CLIENT_IDENTITY: readonly Field[] = [

@@ -5,7 +5,7 @@ import { AdminApi, type AuditEvent, type Kind, type Ref } from './admin-api';
 import { Chip } from './chip';
 import { Pager } from './pager';
 import { Paging } from './paging';
-import { displayName } from './rules';
+import { INSTANT, displayName, localTime } from './rules';
 
 /** One line of an event's detail (design Decision 13). */
 export interface DetailLine {
@@ -31,9 +31,11 @@ function isRef(v: unknown): v is Ref {
   return !!v && typeof v === 'object' && !Array.isArray(v) && 'id' in v && 'name' in v;
 }
 
-/** A value as text: an id shortened to 8 characters (the full id as title), JSON for structures. */
+/** A value as text: an id shortened to 8 characters (the full id as title), a time as local date and time, JSON for structures. */
 export function shown(v: unknown): { text: string; title?: string } {
-  if (typeof v === 'string') return UUID.test(v) ? { text: v.slice(0, 8) + '…', title: v } : { text: v };
+  if (typeof v === 'string' && UUID.test(v)) return { text: v.slice(0, 8) + '…', title: v };
+  if (typeof v === 'string' && INSTANT.test(v)) return { text: localTime(v), title: v };
+  if (typeof v === 'string') return { text: v };
   if (v == null) return { text: '—' };
   if (typeof v === 'object') return { text: JSON.stringify(v) };
   return { text: String(v) };

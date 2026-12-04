@@ -1,5 +1,5 @@
 import type { AclEntry, DirObject, Permission, Ref } from './admin-api';
-import { accessViews, can, grantable, includedBy, patchOf, revocable, scopeSentence, tabsOf, toGrant, writesRootFolder } from './rules';
+import { accessViews, can, day, fromDateInput, grantable, includedBy, localTime, patchOf, revocable, scopeSentence, tabsOf, toGrant, writesRootFolder } from './rules';
 
 function folder(permissions: Permission[], kind: DirObject['kind'] = 'folder'): DirObject {
   return { id: 'apps', kind, name: 'apps', folder_id: 'root', permissions, created_at: '', updated_at: '' } as DirObject;
@@ -101,5 +101,22 @@ describe('words for people', () => {
         'You cannot create, delete or move objects, manage group members or grant access.',
     );
     expect(scopeSentence({ ...folder(['read', 'admin']), folder_id: null })).toBe('You can do everything in the whole directory.');
+  });
+});
+
+// The tests run in Europe/Berlin (vitest-base.config.mts), UTC+1 in winter, UTC+2 in summer.
+describe('dates in the browser time zone', () => {
+  it('a picked day ends at 23:59:59 local time', () => {
+    expect(fromDateInput('2027-01-31')).toBe('2027-01-31T22:59:59.000Z');
+    expect(fromDateInput('2027-07-31')).toBe('2027-07-31T21:59:59.000Z');
+    expect(fromDateInput('')).toBeNull();
+  });
+
+  it('an instant shows as its local day and time', () => {
+    expect(day('2027-01-31T22:59:59Z')).toBe('2027-01-31');
+    expect(day('2027-01-31T23:30:00Z')).toBe('2027-02-01');
+    expect(day(fromDateInput('2027-03-28'))).toBe('2027-03-28'); // the day summer time begins
+    expect(day(null)).toBe('');
+    expect(localTime('2027-01-31T23:30:00Z')).toBe('2027-02-01 00:30:00');
   });
 });

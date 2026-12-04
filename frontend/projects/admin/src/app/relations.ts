@@ -17,7 +17,7 @@ interface Form {
   renew: boolean;
   /** The members (members) or the groups (memberships) being added, or the one being renewed. */
   others: Ref[];
-  /** A date input's value: the membership ends with that day (UTC). */
+  /** A date input's value: the membership ends with that day, local time. */
   expires: string;
   note: string;
 }

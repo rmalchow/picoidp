@@ -107,9 +107,22 @@ export function displayName(o: { name?: string; kind?: Kind }): string {
   return o.name === '/' && (o.kind === 'folder' || o.kind === undefined) ? 'Directory' : (o.name ?? '');
 }
 
-/** The UTC date of an API time, as 2027-03-31. */
+const pad = (n: number) => String(n).padStart(2, '0');
+
+/** The local date (the browser's time zone) of an API time, as 2027-03-31. */
 export function day(iso: string | null | undefined): string {
-  return iso ? iso.slice(0, 10) : '';
+  if (!iso) return '';
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+/** An RFC 3339 instant, as the API writes times. */
+export const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
+
+/** An API time as local date and time, 2027-02-01 00:30:00. */
+export function localTime(iso: string): string {
+  const d = new Date(iso);
+  return `${day(iso)} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 }
 
 /** A list as words: "a", "a and b", "a, b and c" (or "or"). */
@@ -158,7 +171,6 @@ export function patchOf(loaded: Record<string, unknown>, current: Record<string,
 export function toLocalInput(iso: string | null): string {
   if (!iso) return '';
   const d = new Date(iso);
-  const pad = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
@@ -168,11 +180,13 @@ export function fromLocalInput(v: string): string | null {
 }
 
 /**
- * A date input's value as an API time: the end of that day in UTC, so that it reads as the same date
- * wherever dates are shown (as UTC dates, see `day`); empty is null ("never").
+ * A date input's value as an API time: the end of that day (23:59:59) in the browser's time zone, so
+ * that `day` gives the same date back; empty is null ("never").
  */
 export function fromDateInput(v: string): string | null {
-  return v ? `${v}T23:59:59Z` : null;
+  if (!v) return null;
+  const [y, m, d] = v.split('-').map(Number);
+  return new Date(y, m - 1, d, 23, 59, 59).toISOString();
 }
 
 /** One URL per line, empty lines dropped. */
