@@ -39,4 +39,39 @@ Listings and search results MAY omit a client's principals.
 
 #### Scenario: Factors of a user
 - **WHEN** carol, holding `read` on walter, who has a TOTP secret and two passkeys, requests walter
-- **THEN** the response gives him with a second factor, a TOTP secret and two passkeys, and nothing identifying either
+- **THEN** the response gives him with a second factor, a TOTP secret and two passkeys, and no passkey's name, id or key
+
+### Requirement: Memberships over the API
+`GET /api/groups/{id}/members` SHALL list the group's members, which are users, with each membership's
+expiry and note, and with whether each member the caller can read has a TOTP secret and how many
+passkeys it has. `POST /api/groups/{id}/members` SHALL add a user as a member, or renew its membership,
+under the directory's rules; a readable object that is not a user SHALL be refused with 422 naming
+`member_id`. `DELETE /api/groups/{id}/members/{member}` SHALL remove one.
+`GET /api/principals/{id}/memberships` SHALL list the memberships of a user, each naming the group, with
+expiry and note; for any other kind it SHALL answer 404. Both listings SHALL accept `q`, matching the
+entry's name, and, for an entry the caller can read, as search matches it, and `expiring`, keeping entries
+with an expiry, and SHALL be paged by the listing cursor, by name, as `{items, next, total}`.
+
+#### Scenario: Memberships of a user
+- **WHEN** alice's memberships are requested while she is a member of `engineering`, `eng-admins` until 2027-01-31 and `wiki-editors`
+- **THEN** the list is `eng-admins` with its expiry, `engineering` and `wiki-editors`, and with `expiring=1` only `eng-admins`
+
+#### Scenario: Group as member refused
+- **WHEN** carol, holding `members` on `wiki-editors` and `read` on `eng-admins`, adds `eng-admins` to `wiki-editors`
+- **THEN** the response is 422 naming `member_id`, and nothing changes
+
+#### Scenario: Unreadable group as member
+- **WHEN** carol, holding `members` on `wiki-editors` but no `read` on `eng-admins`, adds `eng-admins` to `wiki-editors`
+- **THEN** the response is 403, as for an id that names nothing
+
+#### Scenario: Memberships of a group
+- **WHEN** an administrator holding `read` on `wiki-editors` requests `GET /api/principals/{wiki-editors}/memberships`
+- **THEN** the response is 404
+
+#### Scenario: Filter on an unreadable member
+- **WHEN** bob, holding `read` on `wiki-editors` but not on its member uma, whose email is `uma@idp.acmealias.org`, requests its members with `q=uma@idp`
+- **THEN** uma is not listed, while `q=uma` lists her
+
+#### Scenario: Factors of members
+- **WHEN** an administrator holding `read` on the group `finance` and its members requests its members while walter has a TOTP secret and two passkeys and xena only a TOTP secret
+- **THEN** walter is listed with a TOTP secret and two passkeys, and xena with a TOTP secret and none
