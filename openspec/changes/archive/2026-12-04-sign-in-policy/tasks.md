@@ -53,4 +53,4 @@ SQLite, PostgreSQL and MariaDB (`internal/db/dbtest`, `development/dev test`).
 - [x] 7.2 `development/dev test` passes (store tests on all three databases)
 - [x] 7.3 `development/dev ui-check` passes (both apps built, all `*.spec.ts`)
 - [x] 7.4 `npx openspec validate sign-in-policy --strict` passes
-- [ ] 7.5 Owner hand check in the browser
+- [ ] 7.5 Owner hand check in the browser — deferred: archived while the owner was away (2026-12-04); checked after the fact.

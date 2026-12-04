@@ -9,7 +9,10 @@ file of the app's build other than its entry page SHALL be answered with that fi
 path whose last segment has a file extension and that names no such file SHALL be answered with 404. Any
 other path under `/admin/` SHALL be answered with the app's entry page when the request carries a valid
 session of the admin API's caller, and SHALL redirect to `/login` on the same host with that path as the
-return target otherwise. Every response of the app SHALL carry the headers the profile app's responses
+return target otherwise, except that, without `IDP_ADMIN_URL`, a valid idp session that does not meet the
+default's sign-in policy and whose user has no factor that would meet it SHALL be answered with the page
+saying that the administration needs a second factor, or a passkey where the default requires one, linking
+to `/profile/security`. Every response of the app SHALL carry the headers the profile app's responses
 carry. One build of the app SHALL serve both layouts: every URL the app requests or links to on its own host
 SHALL be host-relative, and its only absolute link SHALL be the profile app's URL as the admin API returns
 it.
@@ -33,6 +36,14 @@ it.
 #### Scenario: Same build, both layouts
 - **WHEN** the same release image runs once with `IDP_ADMIN_URL` unset and once with it set
 - **THEN** the admin app works at `<base URL>/admin/` in the first and at `<admin URL>/admin/` in the second
+
+#### Scenario: One host, second factor to be entered
+- **WHEN** `IDP_ADMIN_URL` is unset, the default requires a second factor, and alice, who has a TOTP secret, opens `/admin/` with a session of level `pwd`
+- **THEN** the response redirects to `/login?return=/admin/`
+
+#### Scenario: One host, no second factor yet
+- **WHEN** `IDP_ADMIN_URL` is unset, the default requires a second factor, and bob, who has none, opens `/admin/` with a valid session
+- **THEN** the response is the page saying that the administration needs a second factor, linking to `/profile/security`
 
 ### Requirement: Admin app session handling
 When the admin API answers 401, the app SHALL send the browser to `/login` on its own host with the current
@@ -76,7 +87,7 @@ content area SHALL start at the same position on every page: every page SHALL op
 height holding a breadcrumb row, a headline carrying the icon of its kind or view, a line below it and a
 tab bar, each row kept, empty, when the page has nothing for it, also while its data loads. Each object SHALL be
 shown under `/admin/objects/{id}/{section}` with these sections: Attributes for every kind; Access, as the
-Access section requires; Theming for a client; and Audit, in that order. The Attributes section of a group SHALL list its members, that of a user
+Access section requires; Theming and Sign-in for a client; and Audit, in that order. The Attributes section of a group SHALL list its members, that of a user
 its memberships, and that of a folder its readable children of every kind in one paged list, ending, when
 the caller holds `create` on the folder, with the create page of each kind for that folder. A folder page
 SHALL show no folder tree. A section path that the object does not offer SHALL lead to its Attributes. The
@@ -112,7 +123,7 @@ link to the profile app.
 
 #### Scenario: Client sections
 - **WHEN** an administrator holding `read` but not `acl` on the client `crm` opens it
-- **THEN** its sections are Attributes, Theming and Audit, in that order
+- **THEN** its sections are Attributes, Theming, Sign-in and Audit, in that order
 
 #### Scenario: No Theming for a user
 - **WHEN** an administrator opens `/admin/objects/{alice}/theming`
@@ -564,12 +575,12 @@ name and in a Second factor section of its own.
 The app SHALL offer a Settings page under `/admin/settings`, and its sidebar entry, only when a root of the
 caller is the root folder with `write` among its permissions; `/admin/settings` SHALL lead any other caller
 to the Overview. The page SHALL open with the page head of every page, without tabs, and SHALL show its
-settings as a stack of sections, each with its own editing. Its Theming section SHALL edit the default
-theme.
+settings as a stack of sections, each with its own editing: a Sign-in section editing the default sign-in
+policy, then a Theming section editing the default theme.
 
 #### Scenario: Root-folder writer
 - **WHEN** tess, holding only `write` on the root folder, opens the admin app
-- **THEN** the sidebar lists Settings under "Administration" and no Audit log, and Settings shows the Theming section of the default theme
+- **THEN** the sidebar lists Settings under "Administration" and no Audit log, and Settings shows the Sign-in section of the default sign-in policy above the Theming section of the default theme
 
 #### Scenario: Settings refused
 - **WHEN** walter, holding only `read` on the root folder, opens `/admin/settings`
@@ -661,4 +672,63 @@ SHALL show the edited values.
 #### Scenario: No embedded page
 - **WHEN** a Theming section is shown
 - **THEN** the preview contains no frame and loads nothing but the theme's images
+
+### Requirement: Sign-in policy editing
+The default's Sign-in section and a client's Sign-in section SHALL show and edit the sign-in policy's
+fields, one row per field, in the same layout whether viewed or edited, through an edit that is saved or
+cancelled as a whole, a save sending only the fields that differ from the policy as loaded. Every boolean
+SHALL be a toggle. On the default, each field SHALL carry its value and a toggle "Clients may override", labelled in
+visible text wherever the column head is not shown; an unset value SHALL be shown as off, marked as
+built-in. Saving the default with Require MFA or Require passkey newly switched on SHALL first ask for
+confirmation that it applies to the administration at once and may require signing in again, and the
+section SHALL say the same. On a client, each field SHALL carry a toggle choosing
+between the client's own value and the default's, and the value; a field following the default SHALL show
+the default's effective value, marked as the default's; switching to the client's own value SHALL start
+from its own value as loaded, else from the default's; following the default SHALL be saved as `null`. A
+field the client may not override SHALL show its effective value marked "Locked by the default", SHALL
+offer neither toggle while editing, SHALL show a kept own value as having no effect, and, to a caller
+with `write`, SHALL offer to clear that value. The section SHALL say that requiring a passkey also
+requires a second factor, and a field Require MFA whose effective value is off while Require passkey's is
+on SHALL be marked as implied by the passkey. A refusal SHALL be shown at the field it names;
+the section SHALL be read-only for a caller without `write` on the policy's object.
+
+#### Scenario: Only the changed field
+- **WHEN** an administrator on the Settings page switches on "Clients may override" for Require passkey and saves
+- **THEN** `PATCH /api/policy` is sent with the overridable fields alone
+
+#### Scenario: Built-in value shown
+- **WHEN** the default sets no `require_mfa` and the Settings page is opened
+- **THEN** Require MFA shows off, marked as built-in
+
+#### Scenario: Default followed
+- **WHEN** the default requires a second factor and lets clients override it, crm sets nothing, and crm's Sign-in section is opened
+- **THEN** Require MFA shows on, marked as the default's, with its own-value toggle off
+
+#### Scenario: Own value saved
+- **WHEN** an administrator holding `write` on crm switches Require passkey to crm's own value, switches the value on and saves
+- **THEN** `PATCH /api/clients/{crm}/policy` is sent with `{"require_passkey": true}`
+
+#### Scenario: Back to the default
+- **WHEN** an administrator switches crm's own Require MFA back to the default and saves
+- **THEN** `PATCH /api/clients/{crm}/policy` is sent with `{"require_mfa": null}`
+
+#### Scenario: Locked field
+- **WHEN** the default requires a second factor without letting clients override it, crm's own value is off, and an administrator holding `write` on crm edits crm's Sign-in section
+- **THEN** Require MFA shows on, marked "Locked by the default", offers no toggle, and shows crm's own value off as having no effect
+
+#### Scenario: Confirmation on the default
+- **WHEN** an administrator switches on the default's Require passkey and saves
+- **THEN** nothing is sent until the administrator confirms that it applies to the administration at once
+
+#### Scenario: Locked value cleared
+- **WHEN** crm keeps its own Require MFA off while it is locked, and an administrator holding `write` on crm chooses "Clear" on that row
+- **THEN** `PATCH /api/clients/{crm}/policy` is sent with `{"require_mfa": null}`, and the row no longer shows a kept value
+
+#### Scenario: Implied MFA
+- **WHEN** crm's effective Require passkey is on and its effective Require MFA is off
+- **THEN** Require MFA is marked as implied by the passkey
+
+#### Scenario: Read-only policy
+- **WHEN** carol, holding `read` but not `write` on crm, opens its Sign-in section
+- **THEN** its values and toggles are shown and no editing is offered
 
