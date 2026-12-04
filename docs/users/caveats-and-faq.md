@@ -61,7 +61,8 @@ order: 12
 ### Policies and sign-up
 
 - **The default sign-in policy also governs the admin app, at once.** Switching on Require MFA or
-  Require passkey there sends every administrator without that factor to My profile first.
+  Require passkey there sends every administrator without that factor to My profile first. Check
+  their pages first: a "Passkey" mark beside the name shows who has one.
 - **A locked field keeps the client's own value.** It springs back into effect if the lock is lifted.
   Use **Clear** to remove it.
 - **Sign-up needs an existing folder.** If the folder is deleted, sign-up closes; it does not fall

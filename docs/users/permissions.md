@@ -37,7 +37,7 @@ Some ground rules:
 
 | Permission | Lets you | Also gives you |
 |---|---|---|
-| `read` | See the object; on a folder, see what is in it. Read its audit events. | — |
+| `read` | See the object; on a folder, see what is in it. Read its audit events. On a user: which second factors it has (TOTP, number of passkeys). | — |
 | `write` | Change the object's attributes. On a user: disable/enable, set expiry, approve a sign-up, remove the picture. On a client: its settings, who may sign in, its theme and sign-in policy. On the root folder: the Settings page (default policy and theme). | `read` |
 | `members` | Add, renew and remove members of a group. | `read` |
 | `create` | Create folders, users, groups and clients inside a folder; be the destination of a move; choose a folder as a sign-up folder. | `read` |

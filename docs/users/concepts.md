@@ -60,7 +60,7 @@ A user has:
 | Expires | Optional date; from the end of that day (in your browser's time zone) the user can no longer sign in. |
 | Approved | Set when the account is approved. Accounts created by an administrator are approved at once; self-registered accounts may wait for approval. |
 | Picture (avatar) | Optional, set by the user in My profile. |
-| Password, second factors | Never visible to administrators. |
+| Password, second factors | Never visible to administrators; only which kinds a user has set up (an authenticator app, how many passkeys). |
 
 A user is **active** only while all three hold: enabled, approved, and not past the expiry date.
 Only active users can sign in, and the moment a user stops being active, every session and every

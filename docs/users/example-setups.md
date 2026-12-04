@@ -218,8 +218,10 @@ finance-tool's **access token** and **online session** lifetimes, and do not giv
 so that every access goes back to the idp.
 
 **Before switching it on**: make sure walter and xena have registered passkeys in My profile ›
-Security. The admin app shows a "2FA" mark for users with any second factor, but it does not
-distinguish passkeys from authenticator apps; ask them.
+Security. Open the group `finance`: each member shows "TOTP" and "Passkey" (or "Passkey ×2"), so a
+member without a "Passkey" mark is the one to talk to. The mark means a passkey is registered; with
+the operator's passkey setting at its strictest, a key registered earlier without a PIN may still not
+count, so ask anyone in doubt to try a sign-in.
 
 **Upsides**
 

@@ -31,7 +31,8 @@ nothing this account may administer" and a link back to My profile.
 - **Users, Groups, Clients, Folders**: paged lists of the objects of that kind you can read, with a
   search field and a "New …" button when you hold `create` on some folder. The Users list hides
   inactive users (disabled, expired, awaiting approval) unless you include them, and has an
-  **Awaiting approval** filter. Search text and filters are part of the address, so you can bookmark
+  **Awaiting approval** filter. Each user's row shows its second factors as "TOTP" and "Passkey" (or
+  "Passkey ×2"). Search text and filters are part of the address, so you can bookmark
   `/admin/users?awaiting=1`.
 - **Administration › Audit log**: the whole directory's history; only for `admin` on the root folder.
 - **Administration › Settings**: the default sign-in policy and default theme; only for `write` on the
@@ -103,7 +104,9 @@ Users:
 - **Disable / Enable** (actions menu, needs `write`): disabling ends the user's sessions and
   application sign-ins at once.
 - **Expires**: a date; the account stops working at the end of that day in your browser's time zone. Clear it for "never".
-- **Second factor** section: shows whether the user has enrolled one. With `credentials`, you can
+- **Second factor** section: shows whether the user has enrolled one, and which: "TOTP" for an
+  authenticator app, "Passkey ×2" for two passkeys (the same marks sit beside the name). You never see
+  the factors themselves, the passkeys' names or the recovery codes. With `credentials`, you can
   **remove second factors** (authenticator app, all passkeys and recovery codes at once), for a user
   who lost their phone.
 - **Send password reset** (needs `credentials`): emails the user a link. You never see the link or the
@@ -114,7 +117,8 @@ Users:
 ## Members and memberships
 
 A group's Attributes list its members; a user's Attributes list the groups they are in. Both lists are
-searchable, can be filtered to entries with an expiry, and end with a row for adding.
+searchable, can be filtered to entries with an expiry, and end with a row for adding. A member you can
+read shows its second factors ("TOTP", "Passkey ×2").
 
 - On a group: pick one or more users (only users are offered), optionally set an **expiry date** and a
   **note** for all of them, and Add. Needs `members` on the group and `read` on each user.
