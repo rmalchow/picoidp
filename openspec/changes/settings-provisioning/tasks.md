@@ -46,8 +46,8 @@ SQLite, PostgreSQL and MariaDB (`internal/db/dbtest`, `development/dev test`).
 
 ## 6. Checks
 
-- [ ] 6.1 `development/dev check` passes
-- [ ] 6.2 `development/dev test` passes (store tests on all three databases)
-- [ ] 6.3 `development/dev ui-check` passes (both apps built, all `*.spec.ts`)
-- [ ] 6.4 `npx openspec validate settings-provisioning --strict` passes
+- [x] 6.1 `development/dev check` passes
+- [x] 6.2 `development/dev test` passes (store tests on all three databases)
+- [x] 6.3 `development/dev ui-check` passes (both apps built, all `*.spec.ts`)
+- [x] 6.4 `npx openspec validate settings-provisioning --strict` passes
 - [ ] 6.5 Owner hand check in the browser (deferred to the owner)
