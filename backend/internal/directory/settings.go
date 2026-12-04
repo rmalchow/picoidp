@@ -1,0 +1,316 @@
+package directory
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"image"
+	"time"
+
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+)
+
+// DefaultSettingsID keys the default's settings row; a client's row is keyed by the client's id.
+// Generated ids are UUIDv7, never nil (login-theming design.md Decision 2).
+var DefaultSettingsID = uuid.Nil
+
+// Settings is one scope's row of the settings table: the default's, or one client's. Its groups
+// of columns inherit field by field from the default's row. Today the login theme is the only
+// group; later changes add theirs (sign-in policy, sign-up) to the same row (design.md
+// Decision 15).
+type Settings struct {
+	ID        uuid.UUID `gorm:"column:id;primaryKey"`
+	Theme     Theme     `gorm:"embedded"`
+	UpdatedAt time.Time `gorm:"column:updated_at"` // zero when nothing is stored
+}
+
+func (Settings) TableName() string { return "settings" }
+
+// IsZero reports a row with every group empty: such a row is not kept.
+func (s Settings) IsZero() bool { return s.Theme.IsZero() }
+
+// settingsCols are every column but the images' bytes, which are megabytes.
+var settingsCols = []string{"id", "wordmark", "heading", "message", "accent", "logo_type", "logo_digest",
+	"background_type", "background_digest", "updated_at"}
+
+// readSettings is the one read path of the settings: the default's row and, when clientID or
+// slug names one, a directory client's row (never the admin client's), without image bytes. A
+// scope without a row reads as empty settings; found reports the client's row. Every public read
+// wraps it, so that a later overlay (configured settings, design.md Decision 15) has one place to
+// wrap.
+func (s *Service) readSettings(ctx context.Context, clientID uuid.UUID, slug string) (def, own Settings, found bool, err error) {
+	q := s.db.WithContext(ctx).Select(settingsCols)
+	switch {
+	case slug != "":
+		q = q.Where("id = ? OR id = (SELECT id FROM clients WHERE slug = ? AND id <> ?)", DefaultSettingsID, slug, AdminClientID)
+	case clientID != DefaultSettingsID && clientID != AdminClientID:
+		q = q.Where("id IN ?", []uuid.UUID{DefaultSettingsID, clientID})
+	default:
+		q = q.Where("id = ?", DefaultSettingsID)
+	}
+	var rows []Settings
+	if err := q.Find(&rows).Error; err != nil {
+		return def, own, false, err
+	}
+	for _, r := range rows {
+		r.UpdatedAt = utc(r.UpdatedAt)
+		if r.ID == DefaultSettingsID {
+			def = r
+		} else {
+			own, found = r, true
+		}
+	}
+	if !found && clientID != DefaultSettingsID {
+		own.ID = clientID
+	}
+	return def, own, found, nil
+}
+
+// Settings returns the settings stored for id (DefaultSettingsID or a client's id), without image
+// bytes and without inheritance: empty settings when none are stored.
+func (s *Service) Settings(ctx context.Context, id uuid.UUID) (Settings, error) {
+	def, own, _, err := s.readSettings(ctx, id, "")
+	if id == DefaultSettingsID {
+		return def, err
+	}
+	return own, err
+}
+
+// PageSettings returns the default's settings and those of the directory client whose client_id
+// is clientID ("" for none): what a page merges. One query.
+func (s *Service) PageSettings(ctx context.Context, clientID string) (def, client Settings, err error) {
+	def, client, _, err = s.readSettings(ctx, DefaultSettingsID, clientID)
+	return def, client, err
+}
+
+// SettingsPair returns the default's settings and those stored for id, reporting whether a row is
+// stored for id. With DefaultSettingsID both are the default's.
+func (s *Service) SettingsPair(ctx context.Context, id uuid.UUID) (def, own Settings, found bool, err error) {
+	def, own, found, err = s.readSettings(ctx, id, "")
+	if id == DefaultSettingsID {
+		return def, def, true, err
+	}
+	return def, own, found, err
+}
+
+// ThemeImageDigest returns the content type and digest of a theme's logo or background
+// ("logo" or "background"), without reading the image; ErrNotFound when there is none.
+func (s *Service) ThemeImageDigest(ctx context.Context, id uuid.UUID, which string) (contentType, digest string, err error) {
+	st, err := s.Settings(ctx, id)
+	if err != nil {
+		return "", "", err
+	}
+	if contentType, digest = st.Theme.Image(which); digest == "" {
+		return "", "", ErrNotFound
+	}
+	return contentType, digest, nil
+}
+
+// ThemeImage returns a theme's logo or background; ErrNotFound when there is none. It is the
+// one read of the images' bytes.
+func (s *Service) ThemeImage(ctx context.Context, id uuid.UUID, which string) (ThemeImage, error) {
+	return readThemeImage(s.db.WithContext(ctx), id, which)
+}
+
+func readThemeImage(tx *gorm.DB, id uuid.UUID, which string) (ThemeImage, error) {
+	if (which != "logo" && which != "background") || id == AdminClientID {
+		return ThemeImage{}, ErrNotFound
+	}
+	var row struct {
+		Data        []byte `gorm:"column:data"`
+		ContentType string `gorm:"column:content_type"`
+		Digest      string `gorm:"column:digest"`
+	}
+	err := tx.Model(&Settings{}).Select(which+" AS data", which+"_type AS content_type", which+"_digest AS digest").
+		Where("id = ?", id).Take(&row).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) || (err == nil && row.Data == nil) {
+		return ThemeImage{}, ErrNotFound
+	} else if err != nil {
+		return ThemeImage{}, err
+	}
+	img := ThemeImage{ContentType: row.ContentType, Data: row.Data, Digest: row.Digest}
+	if cfg, _, err := image.DecodeConfig(bytes.NewReader(row.Data)); err == nil {
+		img.Width, img.Height = cfg.Width, cfg.Height
+	}
+	return img, nil
+}
+
+// lockClient takes a row lock on a directory client, returning its id and client_id;
+// ErrNotFound for none and for the admin client. SQLite drops FOR UPDATE; its transactions are
+// serialised by BEGIN IMMEDIATE.
+func lockClient(tx *gorm.DB, id uuid.UUID) (Client, error) {
+	var c Client
+	if id == AdminClientID {
+		return c, ErrNotFound
+	}
+	err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id", "slug").Where("id = ?", id).Take(&c).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return c, ErrNotFound
+	}
+	return c, err
+}
+
+// scope is the audit target of a settings write and its lock already taken.
+type scope struct {
+	target uuid.UUID
+	kind   string
+	detail map[string]any // the event detail's naming part
+}
+
+// lockScope locks the owner of id's settings (Decision 10: the tree for the default, the client's
+// row for a client) and names it for the audit trail.
+func lockScope(tx *gorm.DB, id uuid.UUID) (scope, error) {
+	if id == DefaultSettingsID {
+		if err := LockTree(tx); err != nil {
+			return scope{}, err
+		}
+		return scope{target: RootID, kind: KindFolder, detail: map[string]any{"theme": "default"}}, nil
+	}
+	c, err := lockClient(tx, id)
+	if err != nil {
+		return scope{}, err
+	}
+	return scope{target: c.ID, kind: KindClient, detail: map[string]any{"client_id": c.Slug}}, nil
+}
+
+// takeSettings reads id's stored row inside a write, after lockScope, with a locking read so that
+// it sees the latest committed row whatever the isolation level.
+func takeSettings(tx *gorm.DB, id uuid.UUID) (Settings, bool, error) {
+	st := Settings{ID: id}
+	err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select(settingsCols).Where("id = ?", id).Take(&st).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return Settings{ID: id}, false, nil
+	}
+	return st, err == nil, err
+}
+
+// saveSettings writes a changed row: deleted when it is empty (its UpdatedAt then zero, as for
+// nothing stored), created when new, and in any case only cols plus updated_at updated, never the
+// whole struct (it was read without the images' bytes).
+func (s *Service) saveSettings(tx *gorm.DB, st *Settings, found bool, cols map[string]any) error {
+	st.UpdatedAt = s.ts()
+	if st.IsZero() {
+		st.UpdatedAt = time.Time{}
+		if !found {
+			return nil
+		}
+		return tx.Delete(&Settings{}, "id = ?", st.ID).Error
+	}
+	if !found {
+		// The whole row, the images' bytes NULL; then the given columns (an image's bytes).
+		if err := tx.Create(st).Error; err != nil {
+			return err
+		}
+	}
+	cols["updated_at"] = st.UpdatedAt
+	return tx.Model(&Settings{}).Where("id = ?", st.ID).Updates(cols).Error
+}
+
+// UpdateTheme applies p to the theme of id (DefaultSettingsID or a client's id). The event
+// theme.update lists each changed field with its old and new value; a patch that changes nothing
+// writes nothing.
+func (s *Service) UpdateTheme(ctx context.Context, actor Actor, id uuid.UUID, p ThemePatch) (Settings, error) {
+	p, err := p.normalize()
+	if err != nil {
+		return Settings{}, err
+	}
+	var st Settings
+	err = s.write(ctx, actor, ErrNotFound, func(tx *gorm.DB) error {
+		sc, err := lockScope(tx, id)
+		if err != nil {
+			return err
+		}
+		var found bool
+		if st, found, err = takeSettings(tx, id); err != nil {
+			return err
+		}
+		changes, cols := map[string][2]any{}, map[string]any{}
+		for _, f := range []struct {
+			name string
+			dst  *string
+			v    *string
+		}{
+			{"wordmark", &st.Theme.Wordmark, p.Wordmark},
+			{"heading", &st.Theme.Heading, p.Heading},
+			{"message", &st.Theme.Message, p.Message},
+			{"accent", &st.Theme.Accent, p.Accent},
+		} {
+			if f.v != nil && *f.v != *f.dst {
+				changes[f.name] = [2]any{*f.dst, *f.v}
+				cols[f.name] = *f.v
+				*f.dst = *f.v
+			}
+		}
+		if len(changes) == 0 {
+			return nil
+		}
+		if err := s.saveSettings(tx, &st, found, cols); err != nil {
+			return err
+		}
+		sc.detail["changes"] = changes
+		return s.record(tx, actor, "theme.update", sc.target, sc.kind, nil, sc.detail)
+	})
+	if err != nil {
+		return Settings{}, err
+	}
+	return st, nil
+}
+
+// imageRef is how the audit trail describes a stored image: never its bytes or digest.
+func imageRef(img ThemeImage) map[string]any {
+	return map[string]any{"content_type": img.ContentType, "bytes": len(img.Data), "width": img.Width, "height": img.Height}
+}
+
+// SetThemeImage sets the logo or background ("logo", "background") of id's theme to img, which
+// NormalizeLogo or NormalizeBackground produced; nil removes it. Setting the same image or
+// removing none writes nothing.
+func (s *Service) SetThemeImage(ctx context.Context, actor Actor, id uuid.UUID, which string, img *ThemeImage) (Settings, error) {
+	if which != "logo" && which != "background" {
+		return Settings{}, invalid("image", "must be logo or background")
+	}
+	var st Settings
+	err := s.write(ctx, actor, ErrNotFound, func(tx *gorm.DB) error {
+		sc, err := lockScope(tx, id)
+		if err != nil {
+			return err
+		}
+		var found bool
+		if st, found, err = takeSettings(tx, id); err != nil {
+			return err
+		}
+		typ, digest := &st.Theme.LogoType, &st.Theme.LogoDigest
+		if which == "background" {
+			typ, digest = &st.Theme.BackgroundType, &st.Theme.BackgroundDigest
+		}
+		if (img == nil && *digest == "") || (img != nil && img.Digest == *digest) {
+			return nil
+		}
+		var old any // nil: none
+		if *digest != "" {
+			prev, err := readThemeImage(tx, id, which)
+			if err != nil {
+				return err
+			}
+			old = imageRef(prev)
+		}
+		var nw any
+		cols := map[string]any{which: nil, which + "_type": "", which + "_digest": ""}
+		*typ, *digest = "", ""
+		if img != nil {
+			nw = imageRef(*img)
+			cols[which], cols[which+"_type"], cols[which+"_digest"] = img.Data, img.ContentType, img.Digest
+			*typ, *digest = img.ContentType, img.Digest
+		}
+		if err := s.saveSettings(tx, &st, found, cols); err != nil {
+			return err
+		}
+		sc.detail["changes"] = map[string]any{which: [2]any{old, nw}}
+		return s.record(tx, actor, "theme.update", sc.target, sc.kind, nil, sc.detail)
+	})
+	if err != nil {
+		return Settings{}, err
+	}
+	return st, nil
+}

@@ -17,6 +17,7 @@ import (
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"gitlab.rand0m.me/share/idp/backend/internal/db"
 )
@@ -415,18 +416,26 @@ func (s *Service) UpdateClient(ctx context.Context, actor Actor, id uuid.UUID, p
 	return c, nil
 }
 
-// DeleteClient deletes a client and, through the foreign keys, its list of principals and every
-// sign-in to it.
+// DeleteClient deletes a client, its settings and, through the foreign keys, its list of
+// principals and every sign-in to it.
 func (s *Service) DeleteClient(ctx context.Context, actor Actor, id uuid.UUID) error {
 	return s.write(ctx, actor, ErrNotFound, func(tx *gorm.DB) error {
 		if err := LockTree(tx); err != nil {
 			return err
 		}
+		// A locking read: a plain one would fix MariaDB's snapshot here, and the settings row a
+		// theme write commits while this waits for the client's lock would then fail the delete
+		// below with "record has changed since last read".
 		var c Client
-		if err := takeClient(tx, &c, id); err != nil {
+		if err := takeClient(tx.Clauses(clause.Locking{Strength: "UPDATE"}), &c, id); err != nil {
 			return err
 		}
 		if err := tx.Delete(&Client{}, "id = ?", id).Error; err != nil {
+			return err
+		}
+		// Its settings go with it, recorded by client.delete alone (no foreign key: login-theming
+		// design.md Decision 1).
+		if err := tx.Delete(&Settings{}, "id = ?", id).Error; err != nil {
 			return err
 		}
 		d := clientAttrs(&c)

@@ -6,14 +6,11 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"fmt"
-	"image"
 	"image/jpeg"
 	"image/png"
 	"time"
 
 	"github.com/google/uuid"
-	_ "golang.org/x/image/webp" // registers the WebP decoder
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -37,27 +34,16 @@ type Avatar struct {
 
 func (Avatar) TableName() string { return "avatars" }
 
-func invalidAvatar(reason string) error { return &InvalidError{Field: "avatar", Reason: reason} }
-
 // NormalizeAvatar checks an uploaded image and re-encodes it from its pixels: JPEG stays JPEG
 // (quality 90), PNG and WebP become PNG. No byte of the upload other than its pixels survives.
 func NormalizeAvatar(data []byte) (Avatar, error) {
-	if len(data) > MaxAvatarBytes {
-		return Avatar{}, invalidAvatar(fmt.Sprintf("must be at most %d KiB", MaxAvatarBytes>>10))
-	}
-	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
-	if err != nil || (format != "png" && format != "jpeg" && format != "webp") {
-		return Avatar{}, invalidAvatar("must be a PNG, JPEG or WebP image")
-	}
-	if cfg.Width < 1 || cfg.Height < 1 || cfg.Width > MaxAvatarPixels || cfg.Height > MaxAvatarPixels {
-		return Avatar{}, invalidAvatar(fmt.Sprintf("must be at most %d×%d pixels", MaxAvatarPixels, MaxAvatarPixels))
-	}
-	img, _, err := image.Decode(bytes.NewReader(data))
+	img, format, err := decodeImage(data, "avatar", MaxAvatarBytes, MaxAvatarPixels, MaxAvatarPixels, MaxAvatarPixels*MaxAvatarPixels)
 	if err != nil {
-		return Avatar{}, invalidAvatar("is not a readable image")
+		return Avatar{}, err
 	}
+	cfg := img.Bounds()
 	var out bytes.Buffer
-	a := Avatar{Width: cfg.Width, Height: cfg.Height}
+	a := Avatar{Width: cfg.Dx(), Height: cfg.Dy()}
 	if format == "jpeg" {
 		a.ContentType = "image/jpeg"
 		err = jpeg.Encode(&out, img, &jpeg.Options{Quality: 90})

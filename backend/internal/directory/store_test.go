@@ -1,10 +1,12 @@
 package directory
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -594,4 +596,225 @@ func TestClientPrincipalsConcurrent(t *testing.T) {
 			t.Errorf("rows naming the deleted group: %d %v", n, err)
 		}
 	})
+}
+
+func sp(v string) *string { return &v }
+
+// settingsRows counts the settings rows stored for id.
+func settingsRows(t *testing.T, gdb *gorm.DB, id uuid.UUID) int64 {
+	t.Helper()
+	var n int64
+	if err := gdb.Model(&Settings{}).Where("id = ?", id).Count(&n).Error; err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func TestThemeStore(t *testing.T) {
+	each(t, func(t *testing.T, s *Service, gdb *gorm.DB) {
+		crm, _, err := s.CreateClient(ctx, carol, RootID, ClientInput{Slug: "crm", Name: "CRM", GrantTypes: []string{"authorization_code"}, RedirectURIs: []string{"https://crm.example.org/cb"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		alice := must[User](t)(s.CreateUser(ctx, carol, RootID, user("alice")))
+
+		// Nothing stored.
+		def, cl := must2(t)(s.PageSettings(ctx, "crm"))
+		if !def.IsZero() || !cl.IsZero() || !def.UpdatedAt.IsZero() {
+			t.Errorf("empty: %+v %+v", def, cl)
+		}
+
+		// Default only.
+		msg := strings.Repeat("Ünïcødé ✓ ", 50) // 500 characters, multibyte
+		st := must[Settings](t)(s.UpdateTheme(ctx, carol, DefaultSettingsID, ThemePatch{Wordmark: sp("ACME"), Message: sp(msg), Accent: sp("#0B5CAD")}))
+		if st.Theme.Accent != "#0b5cad" || !st.UpdatedAt.Equal(s.ts()) {
+			t.Errorf("default written: %+v", st)
+		}
+		def, cl = must2(t)(s.PageSettings(ctx, "crm"))
+		if def.Theme.Wordmark != "ACME" || def.Theme.Message != strings.TrimSpace(msg) || !cl.IsZero() {
+			t.Errorf("default only: %+v %+v", def, cl)
+		}
+
+		// Both; an unknown slug and the admin client's give the default alone.
+		must[Settings](t)(s.UpdateTheme(ctx, carol, crm.ID, ThemePatch{Heading: sp("Sign in to Sales CRM")}))
+		def, cl = must2(t)(s.PageSettings(ctx, "crm"))
+		if def.Theme.Wordmark != "ACME" || cl.ID != crm.ID || cl.Theme.Heading != "Sign in to Sales CRM" {
+			t.Errorf("both: %+v %+v", def, cl)
+		}
+		if err := gdb.Create(&Settings{ID: AdminClientID, Theme: Theme{Heading: "admin"}, UpdatedAt: s.ts()}).Error; err != nil {
+			t.Fatal(err)
+		}
+		for _, slug := range []string{"nope", "idp-admin", ""} {
+			def, cl = must2(t)(s.PageSettings(ctx, slug))
+			if def.Theme.Wordmark != "ACME" || !cl.IsZero() {
+				t.Errorf("%q: %+v %+v", slug, def, cl)
+			}
+		}
+		if _, own, found, err := s.SettingsPair(ctx, AdminClientID); err != nil || found || !own.IsZero() {
+			t.Errorf("pair of the admin client: %v %v %+v", err, found, own)
+		}
+		if _, own, found, err := s.SettingsPair(ctx, crm.ID); err != nil || !found || own.Theme.Heading == "" {
+			t.Errorf("pair of crm: %v %v %+v", err, found, own)
+		}
+		if got := must[Settings](t)(s.Settings(ctx, crm.ID)); got.Theme.Heading != "Sign in to Sales CRM" || got.Theme.Wordmark != "" {
+			t.Errorf("crm's own: %+v", got)
+		}
+
+		// Not a client: ErrNotFound, for the admin client too.
+		_, err = s.UpdateTheme(ctx, carol, alice.ID, ThemePatch{Heading: sp("x")})
+		wantErr(t, err, ErrNotFound)
+		_, err = s.UpdateTheme(ctx, carol, AdminClientID, ThemePatch{Heading: sp("x")})
+		wantErr(t, err, ErrNotFound)
+
+		// Images round-trip byte for byte; a text patch keeps them.
+		logo := must[ThemeImage](t)(NormalizeLogo(ctx, pngBytes(t, testImage(480, 120))))
+		bg := must[ThemeImage](t)(NormalizeBackground(ctx, webpSolid(2560, 1600, 10, 120, 60)))
+		must[Settings](t)(s.SetThemeImage(ctx, carol, crm.ID, "logo", &logo))
+		st = must[Settings](t)(s.SetThemeImage(ctx, carol, crm.ID, "background", &bg))
+		if st.Theme.BackgroundDigest != bg.Digest || st.Theme.LogoType != "image/png" {
+			t.Errorf("after images: %+v", st.Theme)
+		}
+		must[Settings](t)(s.UpdateTheme(ctx, carol, crm.ID, ThemePatch{Accent: sp("#c2410c")}))
+		for which, want := range map[string]ThemeImage{"logo": logo, "background": bg} {
+			got := must[ThemeImage](t)(s.ThemeImage(ctx, crm.ID, which))
+			if !bytes.Equal(got.Data, want.Data) || got.Digest != want.Digest || got.ContentType != want.ContentType {
+				t.Errorf("%s changed", which)
+			}
+			ct, d := must2s(t)(s.ThemeImageDigest(ctx, crm.ID, which))
+			if ct != want.ContentType || d != want.Digest {
+				t.Errorf("%s digest %s %s", which, ct, d)
+			}
+		}
+		_, _, err = s.ThemeImageDigest(ctx, DefaultSettingsID, "logo")
+		wantErr(t, err, ErrNotFound)
+		_, err = s.ThemeImage(ctx, DefaultSettingsID, "logo")
+		wantErr(t, err, ErrNotFound)
+
+		// Audit: one event per write, the images described, never their bytes; no-ops record nothing.
+		evs := events(t, gdb, "theme.update")
+		if len(evs) != 5 {
+			t.Fatalf("%d theme.update events", len(evs))
+		}
+		if evs[0].TargetID != RootID || evs[0].TargetKind != KindFolder || !strings.Contains(evs[0].Detail, `"theme":"default"`) ||
+			!strings.Contains(evs[0].Detail, `"accent":["","#0b5cad"]`) {
+			t.Errorf("default event: %+v", evs[0])
+		}
+		if evs[1].TargetID != crm.ID || !strings.Contains(evs[1].Detail, `"client_id":"crm"`) || !strings.Contains(evs[1].Detail, `"heading":["","Sign in to Sales CRM"]`) {
+			t.Errorf("crm event: %+v", evs[1])
+		}
+		if !strings.Contains(evs[3].Detail, `"background":[null,{"bytes":`+strconv.Itoa(len(bg.Data))+`,"content_type":"image/jpeg","height":1600,"width":2560}]`) ||
+			len(evs[3].Detail) > 300 || strings.Contains(evs[3].Detail, bg.Digest) {
+			t.Errorf("image event: %s", evs[3].Detail)
+		}
+		must[Settings](t)(s.UpdateTheme(ctx, carol, crm.ID, ThemePatch{Accent: sp("#C2410C"), Heading: sp(" Sign in to Sales CRM ")}))
+		must[Settings](t)(s.SetThemeImage(ctx, carol, crm.ID, "logo", &logo))
+		must[Settings](t)(s.SetThemeImage(ctx, carol, DefaultSettingsID, "logo", nil))
+		if n := len(events(t, gdb, "theme.update")); n != 5 {
+			t.Errorf("no-ops recorded: %d events", n)
+		}
+		st = must[Settings](t)(s.SetThemeImage(ctx, carol, crm.ID, "logo", nil))
+		if st.Theme.LogoDigest != "" {
+			t.Errorf("logo kept: %+v", st.Theme)
+		}
+		evs = events(t, gdb, "theme.update")
+		if d := evs[len(evs)-1].Detail; !strings.Contains(d, `"logo":[{"bytes":`) || !strings.Contains(d, `"height":120,"width":480},null]`) {
+			t.Errorf("removal event: %s", d)
+		}
+
+		// Emptying deletes the row.
+		must[Settings](t)(s.SetThemeImage(ctx, carol, crm.ID, "background", nil))
+		must[Settings](t)(s.UpdateTheme(ctx, carol, crm.ID, ThemePatch{Accent: sp("")}))
+		if n := settingsRows(t, gdb, crm.ID); n != 1 {
+			t.Errorf("%d rows before emptying", n)
+		}
+		st = must[Settings](t)(s.UpdateTheme(ctx, carol, crm.ID, ThemePatch{Heading: sp("")}))
+		if n := settingsRows(t, gdb, crm.ID); n != 0 || !st.IsZero() || !st.UpdatedAt.IsZero() {
+			t.Errorf("emptied: %d rows, %+v", n, st)
+		}
+
+		// Deleting the client deletes its theme, recorded by client.delete alone.
+		must[Settings](t)(s.SetThemeImage(ctx, carol, crm.ID, "logo", &logo))
+		before := len(events(t, gdb, "theme.update"))
+		if err := s.DeleteClient(ctx, carol, crm.ID); err != nil {
+			t.Fatal(err)
+		}
+		if n := settingsRows(t, gdb, crm.ID); n != 0 {
+			t.Errorf("%d rows after the client's deletion", n)
+		}
+		if n := len(events(t, gdb, "theme.update")); n != before {
+			t.Errorf("theme.update recorded on delete")
+		}
+		if n := len(events(t, gdb, "client.delete")); n != 1 {
+			t.Errorf("%d client.delete events", n)
+		}
+	})
+}
+
+func TestThemeConcurrent(t *testing.T) {
+	each(t, func(t *testing.T, s *Service, gdb *gorm.DB) {
+		c, _, err := s.CreateClient(ctx, carol, RootID, wiki())
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Two first writes: both succeed, both fields kept.
+		errs := make(chan error, 2)
+		go func() { _, err := s.UpdateTheme(ctx, carol, c.ID, ThemePatch{Heading: sp("Wiki")}); errs <- err }()
+		go func() { _, err := s.UpdateTheme(ctx, carol, c.ID, ThemePatch{Accent: sp("#0b5cad")}); errs <- err }()
+		for range 2 {
+			if err := <-errs; err != nil {
+				t.Errorf("concurrent write: %v", err)
+			}
+		}
+		if st := must[Settings](t)(s.Settings(ctx, c.ID)); st.Theme.Heading != "Wiki" || st.Theme.Accent != "#0b5cad" {
+			t.Errorf("lost update: %+v", st.Theme)
+		}
+		// The same for the default.
+		go func() {
+			_, err := s.UpdateTheme(ctx, carol, DefaultSettingsID, ThemePatch{Wordmark: sp("ACME")})
+			errs <- err
+		}()
+		go func() {
+			_, err := s.UpdateTheme(ctx, carol, DefaultSettingsID, ThemePatch{Message: sp("Hi")})
+			errs <- err
+		}()
+		for range 2 {
+			if err := <-errs; err != nil {
+				t.Errorf("concurrent default write: %v", err)
+			}
+		}
+		if st := must[Settings](t)(s.Settings(ctx, DefaultSettingsID)); st.Theme.Wordmark != "ACME" || st.Theme.Message != "Hi" {
+			t.Errorf("lost default update: %+v", st.Theme)
+		}
+		// A write racing the client's deletion leaves no row.
+		go func() { _, err := s.UpdateTheme(ctx, carol, c.ID, ThemePatch{Message: sp("Racing")}); errs <- err }()
+		go func() { errs <- s.DeleteClient(ctx, carol, c.ID) }()
+		for range 2 {
+			if err := <-errs; err != nil && !errors.Is(err, ErrNotFound) {
+				t.Errorf("race: %v", err)
+			}
+		}
+		if n := settingsRows(t, gdb, c.ID); n != 0 {
+			t.Errorf("%d rows left by the race", n)
+		}
+	})
+}
+
+func must2(t *testing.T) func(a, b Settings, err error) (Settings, Settings) {
+	return func(a, b Settings, err error) (Settings, Settings) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a, b
+	}
+}
+
+func must2s(t *testing.T) func(a, b string, err error) (string, string) {
+	return func(a, b string, err error) (string, string) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a, b
+	}
 }
