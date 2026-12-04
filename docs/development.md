@@ -326,7 +326,11 @@ public, under a CSP without scripts or inline styles (openspec change `docs-site
   tables and fenced code; the layout renders `title` as the page's `<h1>`, so body headings start at
   `##`. Links absolute, `/docs/users/<slug>/` or `/docs/admin/<slug>/`, optionally with a
   `#heading-id` (GitHub-style: `## Who may sign in` → `#who-may-sign-in`). Images, if any, as relative
-  files beside the page. No raw HTML with `style` or `<script>`.
+  files beside the page. No raw HTML with `style` or `<script>`. Diagrams are SVG files beside the page
+  (`<page>-<what>.svg`), never ASCII art: drawn in the light palette with `fill`/`stroke` attributes
+  only (no `<style>`, which `ui-check` refuses anywhere in the build output), `role="img"` with
+  `<title>` and `<desc>`, no external references; the docs CSS inverts them in dark mode. Alt text says
+  what the diagram shows.
 - **What fails the build**: a missing or mistyped frontmatter key, a file name outside
   `[a-z0-9-]`, a missing image, and any `/docs/…` link to a page or heading id that does not exist
   (listed as `page → link`). An empty or missing section only warns ("The collection … does not exist
