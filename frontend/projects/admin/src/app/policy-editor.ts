@@ -110,10 +110,13 @@ const onOff = (v: boolean) => (v ? 'On' : 'Off');
   `,
   styles: `
     /* The shared grid gives the value column the slack, for the theme's text boxes; here the values are
-       toggles, so the tag sits beside them and the slack goes after it. */
+       toggles, so the tag sits beside them and the slack goes last. */
     @media (min-width: 40.0625rem) {
       .adm-rowgrid { grid-template-columns: 9rem auto auto minmax(0, 1fr) auto; }
-      .adm-rowgrid.plain { grid-template-columns: 9rem auto minmax(0, 1fr) auto; }
+      /* The default: label, value, tag, then the "Clients may override" column right after them, its
+         toggles under its heading; the slack goes after it, not between the value and its switch. */
+      .adm-rowgrid.plain { grid-template-columns: 9rem auto auto minmax(0, 1fr); }
+      .adm-rowgrid.plain .act { justify-content: flex-start; padding-left: var(--space-5); }
     }
     /* While the confirmation asks, its own Cancel is the only one. */
     idp-confirm.asking ~ button { display: none; }
