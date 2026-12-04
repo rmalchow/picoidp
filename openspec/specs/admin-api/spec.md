@@ -220,6 +220,7 @@ request:
 | List an object's ACL entries, or a user's permissions on it with the entries granting them | `acl` on the object, and `read` on that user unless it is the caller |
 | Grant or revoke an ACL entry | the granting rule of access-control |
 | Send a password reset, remove a user's second factors | `credentials` on the user |
+| Approve a user | `write` on the user |
 | Remove a user's avatar | `write` on the user, or being that user |
 | Rotate a client's secret | `credentials` on the client |
 | List the audit trail of the whole directory | `admin` held recursively on the root folder |
@@ -231,6 +232,7 @@ request:
 | Change the default sign-in policy | `write` on the root folder |
 | Read a client's sign-in policy | `read` on the client |
 | Change a client's sign-in policy | `write` on the client |
+| Set a sign-up folder, on the default or a client | in addition, `create` on that folder (else 422 naming `signup_folder_id`) |
 
 #### Scenario: Move without recursive admin
 - **WHEN** frank holds a non-recursive `admin` on the folder `tools` in the root folder and a recursive `admin` on `apps`, and moves `tools` into `apps`
@@ -271,7 +273,8 @@ request:
 ### Requirement: Browsing
 `GET /api/folders/{id}/children` SHALL list the folder's readable child folders, users, groups and clients.
 `GET /api/objects/{id}` SHALL return the object's attributes and the folders above it, from the root down.
-A user SHALL be returned with whether the user is active and has a second factor, and a client with its
+A user SHALL be returned with whether the user is active, when it was approved or that it awaits approval,
+and whether it has a second factor, and a client with its
 settings and its principals, each named as a related object, and never its secret or secret hash.
 Listings and search results MAY omit a client's principals.
 
@@ -298,6 +301,10 @@ Listings and search results MAY omit a client's principals.
 #### Scenario: Folder above, only the way down
 - **WHEN** bob, whose principals hold entries only on `staff/engineering`, lists the children of `staff`
 - **THEN** the response contains `engineering` with `read` among its permissions, and no other object
+
+#### Scenario: User awaiting approval
+- **WHEN** an administrator requests nina, who awaits approval
+- **THEN** the response gives her as not active and with no approval time
 
 ### Requirement: Directory writes
 `POST /api/folders/{id}/{folders|users|groups|clients}` SHALL create an object of that kind in the folder,
@@ -464,7 +471,9 @@ each by name. With `permission`, only objects on which the caller holds that per
 `kind`, `q` SHALL be 2 to 100 characters and at most 50 results of all kinds SHALL be returned. With `kind`,
 `q` SHALL be at most 100 characters and MAY be empty, and the results SHALL be of that kind, paged by the
 listing cursor, with the number of all matches; `limit` SHALL be 0 to 200, 0 returning only the number. With
-`kind` `user`, inactive users SHALL be returned only with `inactive=1`. `under` SHALL restrict the results to
+`kind` `user`, inactive users SHALL be returned only with `inactive=1`, and with `awaiting=1` only the users
+awaiting approval SHALL be returned, whatever `inactive` says; `awaiting` with another or no `kind` SHALL be
+refused with 400. `under` SHALL restrict the results to
 objects below the folder it names, a readable object that is not a folder being refused as an unreadable
 one. Without `kind`, `after` and `limit` SHALL be refused with 400. The built-in admin client SHALL be
 neither returned nor counted. A caller who holds no ACL entry SHALL find nothing. A value out of range SHALL be refused with
@@ -501,6 +510,14 @@ neither returned nor counted. A caller who holds no ACL entry SHALL find nothing
 #### Scenario: Unreadable folder as filter
 - **WHEN** bob requests `GET /api/search?kind=user&under={staff}`
 - **THEN** the response is 403
+
+#### Scenario: Awaiting approval only
+- **WHEN** an administrator requests `GET /api/search?kind=user&awaiting=1` while nina awaits approval and yusuf has expired
+- **THEN** the response holds nina and not yusuf
+
+#### Scenario: Awaiting hidden by default
+- **WHEN** an administrator requests `GET /api/search?kind=user` while nina awaits approval
+- **THEN** nina is not among the results
 
 ### Requirement: Audit listing
 `GET /api/audit` SHALL return audit events newest first, in pages of at most 200, each with its time,
@@ -603,9 +620,16 @@ that names no client SHALL be answered with 404.
 ### Requirement: Sign-in policy administration
 `GET /api/policy` SHALL return the default sign-in policy: each field's own value, `null` where unset, and
 the fields clients may override. `GET /api/clients/{id}/policy` SHALL return the client's own values,
-`null` where unset, the fields it may not override, and each field's effective value. `PATCH` of either
+`null` where unset, the fields it may not override, each field's effective value, and whether the
+client's principals admit users of its effective sign-up folder, by listing it or a folder above it. Both
+SHALL list, as related objects, the clients other than the built-in admin client whose principals list
+the effective sign-up folder or a folder above it, none where there is no existing effective folder. Both
+SHALL name every existing folder they refer to as a related object; a sign-up folder that does not
+exist SHALL be given by its id alone. `PATCH` of either
 SHALL change the fields the body names, `null` unsetting a field, and the default's `PATCH` SHALL also
-replace the overridable fields, given as a list of field names. An `overridable` list naming a field that
+replace the overridable fields, given as a list of field names. A sign-up folder SHALL be given as a
+folder id; one that is not a folder on which the caller holds `create` SHALL be refused with 422 naming
+`signup_folder_id`. An `overridable` list naming a field that
 is not a policy field SHALL be refused with 422 naming `overridable`; a client's `PATCH` naming
 `overridable` SHALL be refused with 400. Setting a client's field that the client may not override to a
 value other than its current one SHALL be refused with 409 naming the field, and nothing SHALL change;
@@ -646,4 +670,42 @@ changes nothing SHALL record nothing.
 #### Scenario: Not a client
 - **WHEN** an administrator holding `admin` on the root folder requests `GET /api/clients/{alice}/policy` for the user alice
 - **THEN** the response is 404
+
+#### Scenario: Sign-up folder set
+- **WHEN** an administrator holding `write` on crm and `create` on `crm-signups` patches crm's policy with `{"allow_signup": true, "signup_folder_id": "<crm-signups>"}` while the default lets clients override both
+- **THEN** the response gives both as crm's own and effective values and names `crm-signups` as a related object
+
+#### Scenario: Sign-up folder without create
+- **WHEN** an administrator holding `write` on crm but not `create` on `staff` patches crm's policy with `{"signup_folder_id": "<staff>"}`
+- **THEN** the response is 422 naming `signup_folder_id`, and crm's policy is unchanged
+
+#### Scenario: Sign-up folder not admitted
+- **WHEN** crm's effective sign-up folder is `signups` and crm's principals are the groups `sales` and `finance`
+- **THEN** crm's policy answer says that its principals do not admit users of its sign-up folder
+
+#### Scenario: Clients admitting sign-ups
+- **WHEN** the default's effective sign-up folder is `/people/signups`, wiki's principals list the folder `/people`, and crm's are the group `sales`
+- **THEN** `GET /api/policy` lists wiki and not crm as the clients admitting users of the sign-up folder
+
+#### Scenario: Deleted sign-up folder
+- **WHEN** the default's sign-up folder was deleted and `GET /api/policy` is requested
+- **THEN** the response gives the folder's id and names no related object for it
+
+### Requirement: User approval over the API
+`POST /api/users/{id}/approve` SHALL approve a user awaiting approval and answer with the user; a user not
+awaiting approval SHALL be refused with 409 and nothing SHALL change. Approving SHALL record a
+`user.approve` event naming the caller as actor in the same transaction, and SHALL email the user after
+it commits.
+
+#### Scenario: Approved
+- **WHEN** uma, holding `write` on nina, who awaits approval, requests `POST /api/users/{nina}/approve`
+- **THEN** the response is 200 with nina active, a `user.approve` event names uma as actor, and nina receives an email
+
+#### Scenario: Approved twice
+- **WHEN** two administrators approve nina at once
+- **THEN** one request succeeds, the other is answered with 409, and one `user.approve` event is recorded
+
+#### Scenario: Without write
+- **WHEN** carol, holding only `read` on nina, requests `POST /api/users/{nina}/approve`
+- **THEN** the response is 403 and nina still awaits approval
 

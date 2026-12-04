@@ -27,11 +27,12 @@ be at most 16 folders deep, the root included. The root folder SHALL NOT be rena
 
 ### Requirement: Users
 A user SHALL have a username and an email address, each unique across the directory when compared
-case-insensitively, a display name, an optional given and family name, an enabled flag and an optional
-expiry time. A username SHALL NOT contain `@` or white space. An email SHALL be a bare address, without
-a display name. A user SHALL be active only while enabled and not past its expiry time. A sign-in name
-containing `@` SHALL identify a user by email, any other by username. Invalid attributes SHALL be refused
-with the offending field named.
+case-insensitively, a display name, an optional given and family name, an enabled flag, an optional
+expiry time and the time it was approved, which a user awaiting approval does not have. A user created by
+an administrator or by the bootstrap SHALL be approved at its creation. A username SHALL NOT contain `@` or
+white space. An email SHALL be a bare address, without a display name. A user SHALL be active only while
+enabled, approved and not past its expiry time. A sign-in name containing `@` SHALL identify a user by
+email, any other by username. Invalid attributes SHALL be refused with the offending field named.
 
 #### Scenario: Case-insensitive uniqueness
 - **WHEN** a user `Alice` is created while a user `alice` exists
@@ -48,6 +49,18 @@ with the offending field named.
 #### Scenario: Lookup by email
 - **WHEN** a user is looked up by `Alice@Example.org` and a user has the email `alice@example.org`
 - **THEN** that user is returned
+
+#### Scenario: Awaiting approval
+- **WHEN** a user is enabled, not expired and awaiting approval
+- **THEN** the user is not active
+
+#### Scenario: Created by an administrator
+- **WHEN** an administrator creates the user `dave`
+- **THEN** `dave` is approved at his creation time
+
+#### Scenario: Existing users after the upgrade
+- **WHEN** an installation whose users predate approval is upgraded
+- **THEN** every existing user is approved at its creation time
 
 ### Requirement: Groups
 A group SHALL have a name, unique across the whole directory when compared case-insensitively, and a

@@ -415,18 +415,19 @@ and logout endpoints SHALL answer with the headers of the server-rendered pages.
 
 ### Requirement: Sign-in policy
 The idp SHALL keep one default sign-in policy and at most one per client, each with the fields
-`require_mfa` and `require_passkey`, each true, false or unset. The default SHALL also name the fields that
-clients may override. A client's effective value of a field SHALL be the default's value when the default
-does not let clients override that field, else the client's own value when set, else the default's value;
-an unset value of the default SHALL count as false. A client's own value of a field it may not override
-SHALL be kept and SHALL have no effect. Requiring a passkey SHALL imply requiring a second factor. The
-built-in client `idp-admin` SHALL have the default's values and SHALL have none of its own. A session SHALL
-meet a policy when its level is `mfa` where a second factor is required, and when, in addition, its methods
-contain `hwk` where a passkey is required. The policy SHALL govern authorizations and the admin app; the
-profile app and its API SHALL accept any valid session. A code exchange or a refresh of a sign-in whose
-methods do not meet its client's effective policy at that time SHALL be refused with `invalid_grant`
-without revoking the sign-in, and introspecting the refresh token of such a sign-in SHALL answer
-`{"active": false}`.
+`require_mfa` and `require_passkey`, each true, false or unset, and the sign-up fields of the `signup`
+capability. The default SHALL also name the fields that clients may override. A client's effective value
+of a field SHALL be the default's value when the default does not let clients override that field, else
+the client's own value when set, else the default's value; an unset value of the default SHALL count as
+false, and an unset sign-up folder of the default as no folder. A client's own value of a field it may
+not override SHALL be kept and SHALL have no effect. Requiring a passkey SHALL imply requiring a second
+factor. The built-in client `idp-admin` SHALL have the default's values and SHALL have none of its own. A
+session SHALL meet a policy when its level is `mfa` where a second factor is required, and when, in
+addition, its methods contain `hwk` where a passkey is required. The policy SHALL govern authorizations
+and the admin app; the profile app and its API SHALL accept any valid session. A code exchange or a
+refresh of a sign-in whose methods do not meet its client's effective policy at that time SHALL be refused
+with `invalid_grant` without revoking the sign-in, and introspecting the refresh token of such a sign-in
+SHALL answer `{"active": false}`.
 
 #### Scenario: Overridable, client on
 - **WHEN** the default sets `require_mfa` off and lets clients override it, and crm sets it on
@@ -475,4 +476,8 @@ without revoking the sign-in, and introspecting the refresh token of such a sign
 #### Scenario: Refresh that still meets the policy
 - **WHEN** alice signed in to crm with the methods `pwd hwk mfa`, and crm's effective policy then requires a passkey
 - **THEN** crm's next refresh succeeds
+
+#### Scenario: Sign-up field locked
+- **WHEN** the default sets `allow_signup` off without letting clients override it, and crm keeps its own `allow_signup` on
+- **THEN** crm's effective `allow_signup` is off
 

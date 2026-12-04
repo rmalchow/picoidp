@@ -183,8 +183,9 @@ SHALL request the set-password email when the administrator asked for it and the
 contain `credentials`, and SHALL say so when they do not. A user SHALL be disabled and enabled from the
 object's actions, with a confirmation, when the caller holds `write` on it. Members, which are users, SHALL
 be picked among users only and added with an optional expiry and note, renewed and removed. A user's state
-SHALL be shown as active, disabled, or expired with its expiry date, and an active user's expiry date SHALL
-be shown.
+SHALL be shown as active, disabled, awaiting approval, or expired with its expiry date, and an active user's
+expiry date SHALL be shown. A user awaiting approval SHALL be approved from the object's header, with a
+confirmation naming the user, when the caller holds `write` on it, whatever other state the user is in.
 
 #### Scenario: Disable a user
 - **WHEN** an administrator holding `write` on nina chooses "Disable…" among nina's actions and confirms
@@ -217,6 +218,18 @@ be shown.
 #### Scenario: Expired user
 - **WHEN** the enabled user `yusuf` expired on 2027-03-31 and his page is opened on 2027-04-02
 - **THEN** his state reads expired on 2027-03-31
+
+#### Scenario: Approve a user
+- **WHEN** an administrator holding `write` on nina, who awaits approval, opens nina, chooses "Approve…" and confirms
+- **THEN** `POST /api/users/{nina}/approve` is sent and nina is shown as active
+
+#### Scenario: Approve a disabled user
+- **WHEN** an administrator holding `write` on nina, who is disabled and awaits approval, opens nina
+- **THEN** both "Enable…" and "Approve…" are offered
+
+#### Scenario: Approved meanwhile
+- **WHEN** an administrator confirms "Approve…" on nina after another approved her
+- **THEN** nina is reloaded and shown as active, and the app says she no longer awaits approval
 
 ### Requirement: Client editor
 The app SHALL edit every client setting the admin API exposes in one section, grouped under Identity,
@@ -347,7 +360,7 @@ the kind's icon; the name, with a user's email; the readable folders above it, e
 location rule of the directory browser; in lists and search results, a user named by the display name with
 the username and email below it, a group with its description and a client with its display name, or a
 statement that there is none; and its
-state marks: disabled, expired or expiring with the date, deleted. The name SHALL link to the object when
+state marks: disabled, awaiting approval, expired or expiring with the date, deleted. The name SHALL link to the object when
 the object's permissions as returned contain `read`, and SHALL be plain text otherwise.
 
 #### Scenario: Member outside the delegation
@@ -358,10 +371,15 @@ the object's permissions as returned contain `read`, and SHALL be plain text oth
 - **WHEN** the Users list shows `zoe`, active and expiring on 2027-06-30
 - **THEN** her chip carries an expiry mark with 2027-06-30
 
+#### Scenario: Awaiting user
+- **WHEN** the Users list shows `nina`, who awaits approval
+- **THEN** her chip carries the mark "Awaiting approval"
+
 ### Requirement: Object lists
 The Users, Groups, Clients and Folders sections SHALL list the readable objects of their kind as entity
 chips, in pages by the admin API's cursor, with the number of matching objects and a search field querying
-while the administrator types; the Users section SHALL hide inactive users unless asked to include them.
+while the administrator types; the Users section SHALL hide inactive users unless asked to include them, and SHALL offer a filter
+listing only the users awaiting approval.
 The search text and filters SHALL be part of the URL. Each section SHALL offer, in its headline, the create
 page of its kind, and only when the caller holds `create` on some folder.
 
@@ -384,6 +402,10 @@ page of its kind, and only when the caller holds `create` on some folder.
 #### Scenario: No create page without create
 - **WHEN** bob, holding `write` and `credentials` on `staff/engineering` and `create` nowhere, opens Users
 - **THEN** no "New user" is offered
+
+#### Scenario: Awaiting approval filter
+- **WHEN** an administrator opens Users and chooses "Awaiting approval" while nina awaits approval
+- **THEN** `/admin/users?awaiting=1` lists nina and no user who does not await approval
 
 ### Requirement: Overview
 The Overview, the app's landing page, SHALL show each of the caller's roots as an entity chip with the
@@ -689,7 +711,12 @@ field the client may not override SHALL show its effective value marked "Locked 
 offer neither toggle while editing, SHALL show a kept own value as having no effect, and, to a caller
 with `write`, SHALL offer to clear that value. The section SHALL say that requiring a passkey also
 requires a second factor, and a field Require MFA whose effective value is off while Require passkey's is
-on SHALL be marked as implied by the passkey. A refusal SHALL be shown at the field it names;
+on SHALL be marked as implied by the passkey. The sign-up folder SHALL be shown as the folder, as
+none, or as deleted, and SHALL be picked among the folders on which the caller holds `create`; on the default
+it SHALL be clearable. Both sections SHALL warn when sign-up is effectively on without an existing sign-up
+folder, a client's section SHALL warn when its principals do not admit users of its effective sign-up
+folder, and both sections SHALL name, while sign-up is effectively on, the clients that admit users of
+the effective sign-up folder. A refusal SHALL be shown at the field it names;
 the section SHALL be read-only for a caller without `write` on the policy's object.
 
 #### Scenario: Only the changed field
@@ -731,4 +758,24 @@ the section SHALL be read-only for a caller without `write` on the policy's obje
 #### Scenario: Read-only policy
 - **WHEN** carol, holding `read` but not `write` on crm, opens its Sign-in section
 - **THEN** its values and toggles are shown and no editing is offered
+
+#### Scenario: Sign-up folder picked
+- **WHEN** an administrator edits the default's Sign-in section, picks the folder `signups` and saves
+- **THEN** `PATCH /api/policy` is sent with `{"signup_folder_id": "<signups>"}`
+
+#### Scenario: Sign-up on without a confirmation
+- **WHEN** an administrator switches on the default's Allow sign-up and saves
+- **THEN** `PATCH /api/policy` is sent without a confirmation being asked
+
+#### Scenario: Not admitted
+- **WHEN** wiki's effective Allow sign-up is on, its effective sign-up folder is `signups`, and wiki's principals do not admit users of `signups`
+- **THEN** wiki's Sign-in section warns that users who sign up cannot sign in to wiki
+
+#### Scenario: Clients named
+- **WHEN** the default's Allow sign-up is on, its sign-up folder is `/people/signups`, and wiki's principals list `/people`
+- **THEN** the default's Sign-in section says that users who sign up can sign in to wiki
+
+#### Scenario: Sign-up without folder
+- **WHEN** the default's Allow sign-up is on and its sign-up folder was deleted
+- **THEN** the folder is shown as deleted and the section warns that nobody can sign up
 

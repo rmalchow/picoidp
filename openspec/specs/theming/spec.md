@@ -99,8 +99,9 @@ the default theme: a field the client's theme sets SHALL win, an empty one SHALL
 theme, and one empty in both SHALL show the built-in look. A page SHALL belong to the client named by
 `client_id` on `/oauth2/authorize`; on `/oauth2/logout`, to the audience of a verified `id_token_hint`,
 else to its `client_id`, except a page refusing the hint; on `/login` and `/login/passkey`, to the
-`client_id` of an accepted return target whose path is `/oauth2/authorize`; and on the second-factor
-form, to that of the pending sign-in's return target. Any other page, and a page naming no directory
+`client_id` of an accepted return target whose path is `/oauth2/authorize`; on `/signup`, likewise by its
+return target; on the second-factor form, to that of the pending sign-in's return target; and on the pages
+of a sign-up link, to that of the return target the link carries. Any other page, and a page naming no directory
 client, SHALL show the default theme. The client SHALL serve only to pick the theme. A page reporting
 an internal error, and a page whose themes cannot be read, SHALL be served in the built-in look.
 
@@ -131,6 +132,14 @@ an internal error, and a page whose themes cannot be read, SHALL be served in th
 #### Scenario: Database unavailable
 - **WHEN** the themes cannot be read while `/login` is served
 - **THEN** the page is served in the built-in look
+
+#### Scenario: Sign-up form
+- **WHEN** `/signup?return=/oauth2/authorize?client_id=crm…` is served while crm has a theme
+- **THEN** the page shows crm's theme
+
+#### Scenario: Sign-up link
+- **WHEN** nina opens the sign-up link she requested from `/signup?return=/oauth2/authorize?client_id=crm…`
+- **THEN** the confirmation page shows crm's theme
 
 ### Requirement: Themed pages
 The wordmark SHALL name every page in its title and SHALL be shown in the page header unless there is a
