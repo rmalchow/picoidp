@@ -64,9 +64,10 @@ login-theming ─▶ admin-theming-ui ─▶ sign-in-policy ─▶ self-signup �
     <li><code>/signup</code>, sealed verification link, creation at verification, throttling, mails.</li>
     <li>Approval: sign-in refused while awaiting, approvers mailed, <code>POST /api/users/{id}/approve</code>,
       list filter and pill; admin UI rows for the three settings, with the "not admitted" warning.</li>
+    <li>Three mail templates: verify your address, approval request, approved.</li>
   </ul></dd>
   <dt>Specs</dt><dd>ADD <code>signup</code> · MODIFIED <code>authentication</code>, <code>directory</code>,
-    <code>admin-api</code>, <code>admin-ui</code>, <code>theming</code>/settings</dd>
+    <code>oidc</code>, <code>admin-api</code>, <code>admin-ui</code>, <code>theming</code>/settings</dd>
   <dt>Depends on</dt><dd>B1</dd>
   <dt>Carries</dt><dd>Goal 3; § 4, § 5, § 6 (sign-up rows); integration tasks</dd>
 </dl>

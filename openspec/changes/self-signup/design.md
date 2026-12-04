@@ -45,6 +45,27 @@ It is *the* rule: every place that lets a user in calls it, and three SQL statem
 | SQL in `directory.filtered` (`search.go`) | the Users list hides inactive users unless `inactive=1` |
 | `web/admin.go` `listJSON`, `refsJSON` | the `active` flag in API answers |
 
+### What a user can reach: the folder line
+
+A user's **principals** (the identities an ACL entry or a client's "Who may sign in" can name) are not
+just the user: `access.expand` (`backend/internal/access/principals.go`) returns the user, the groups
+they are an unexpired member of, and **every folder on the path of the user and of each group, up to
+the root**. Call that list of folders the **folder line**: for a user in `/people/signups` it is the
+root, `/people` and `/people/signups`. `directory.FolderLine(tx, folderID)` (`clients.go`) reads it
+from the folder's materialized path.
+
+Concretely, in a directory where the client `wiki` lists the folder `/people` under "Who may sign in"
+and the folder `/` holds a recursive `read` entry on the folder `/handbook`:
+
+| New user created in | wiki admits them? | they can read `/handbook`? |
+|---|---|---|
+| `/people/signups` | yes: `/people` is on their folder line | yes: `/` is on it |
+| `/signups` | no | yes |
+
+So **a new account is never "granted nothing"**: it holds at once whatever its folder line holds.
+This change writes no entry and no membership for the new user, but it must say so, and the admin app
+must show where sign-up leads (Decision 20).
+
 ### Mail and sealing today
 
 - `internal/mail` renders plain-text templates (`templates/reset.txt`, `set-password.txt`), each with a
@@ -73,7 +94,8 @@ It is *the* rule: every place that lets a user in calls it, and three SQL statem
 
 - Configuration by file or environment (B3). This change notes where B3's folder-path lookup goes
   (Decision 19).
-- Granting access on sign-up (rejected by the proposal), group membership for new users, invitations.
+- Granting access on sign-up beyond what the sign-up folder's line already holds (no ACL entry and no
+  group membership is written for the new user; the proposal rejects it), invitations.
 - A CAPTCHA (rejected by the proposal).
 - A rejection mail (Decision 13).
 - Self-service deletion of an unapproved account.
@@ -206,6 +228,14 @@ type SignUp struct {
 func (s *Service) SignUpFor(ctx context.Context, slug string) (SignUp, error)
 ```
 
+**A client without a settings row versus an unknown client.** `readSettings(ctx, DefaultSettingsID,
+slug)` reports `found = false` in both cases, and the effective values are the same in both (an empty
+own row inherits everything). Only `ClientID` differs: `crm` without a row is still the scope `crm`
+(the audit detail says `"client_id": "crm"`), `nope` is the default (`""`). So when `slug != ""` and
+`!found`, `SignUpFor` looks the client up with `ClientBySlug(ctx, slug)` (which already excludes
+`idp-admin`): `ErrNotFound` → the default's scope, else the client's. One query more, only for a
+client that has never had a theme or policy saved.
+
 **The deleted folder: a dangling id, no foreign key.** The proposal says "if it is deleted, sign-up for
 that scope is off until someone picks another". Three ways to store the reference:
 
@@ -271,13 +301,17 @@ admin's create page (`CreateUser`).
 - `POST /signup`, in this order:
   1. **Throttle** (Decision 6). Throttled: 429 page, as for sign-in.
   2. **Open?** Closed for the scope: 403 page "Creating an account is not offered here." Nothing sent.
-  3. **Validate**: `directory.ValidateUsername`, `ValidateEmail`, display name as `validateText`,
-     `auth.CheckNew` for the password ("Password rules as in the profile": 6 to 1024 characters), the
-     two passwords equal. A refusal re-shows the form, 400, values kept except the passwords, the message
-     at its field.
+  3. **Validate**: a new exported `directory.ValidateUserInput(in UserInput) error`, which is exactly
+     the attribute check `CreateUser` already runs (username, email, display name; today those call the
+     unexported `validateText` and friends, which `auth` cannot reach). `CreateUser` and `SignUpUser`
+     call it too, so the form and the creation cannot drift apart. Then `auth.CheckNew` for the password
+     ("Password rules as in the profile": 6 to 1024 characters), the two passwords equal. A refusal
+     re-shows the form, 400, values kept except the passwords, the message at its field.
   4. **Username taken?** One query by `username_key`. Taken: form, 400, "This username is taken."
   5. **Seal and mail** (Decision 7) in the background, and answer 200 with the notice "Check your
-     email. We sent a link to nina@example.org; it works for 24 hours."
+     email. We sent a link to nina@example.org; it works for 24 hours." The mail job first takes a
+     slot of the instance-wide mail cap (Decision 6); without one it sends nothing, and the answer is
+     the same.
 
 **The username is checked at once, the email is not.** A taken username is the one refusal the user can
 fix on the spot, and usernames are not secret (they appear in audit trails, admin lists and often in
@@ -293,17 +327,45 @@ and a lookup whose timing must be hidden, to say what verification says anyway).
 
 ### 6. Throttling sign-up
 
-`POST /signup` calls `throttle.Attempt("signup:"+db.Key(email), AddrKey(ip), now)`: one count per email
-address as entered and one per client address, exactly the two keys of sign-in (`"login:"+name`,
-address). Every admitted request is counted and **never taken back**: unlike a sign-in, there is no
-"success" that proves anything, and each request sends a mail. So:
+`POST /signup` calls `throttle.Attempt("signup:"+db.Key(email), "signup:"+AddrKey(ip), now)`: one
+count per email address as entered and one per client address. The address key is **its own**, not
+the sign-in's `AddrKey(ip)`: the throttle keeps one counter per key string, so the prefix gives
+sign-ups a separate budget. Without it, ten colleagues behind one office NAT signing up on a Monday
+morning would push the *sign-in* delay for that address to minutes, and a sign-in brute force from
+an address would block sign-ups from it, neither of which has anything to do with the other. Every
+admitted request is counted and **never taken back**: unlike a sign-in, there is no "success" that
+proves anything, and each request sends a mail. So:
 
-- one address: five mails at once, then one second, two, four … at most one per minute;
-- one client: the same, up to one per fifteen minutes.
+- one email address: five mails at once, then one second, two, four … at most one per minute;
+- one client address: the same, up to one per fifteen minutes.
 
 That bounds mail sent to a victim's address and Argon2id work per client, which is all a CAPTCHA would
-have bought (proposal: rejected). `POST /signup/verify` is not throttled: its token cannot be guessed
-(authenticated encryption), so there is nothing to count.
+have bought (proposal: rejected).
+
+**An instance-wide mail cap** (decided 2026-12-04 while the owner was away, revisit if wrong). The two
+keys above do not stop someone who rotates both: a fresh IPv6 /64 per request is cheap, and every
+request can name a different victim. The idp would then be a **mail relay**: a machine that sends
+mail to addresses of someone else's choosing, under the idp's own (trusted) domain. Two measures:
+
+1. **The verification mail echoes nothing the user typed** (Decision 11): no username, no display
+   name; only the fixed text and the link. A relay is worth abusing for its *content* (a display name
+   `Win a prize at evil.example` lands in an inbox under the idp's domain); with no typed text there is
+   nothing to carry. The address itself is only the recipient.
+2. **At most 30 verification mails per minute in total**, counted in memory (a fixed one-minute window,
+   one counter; process-local like the throttle). Beyond, `POST /signup` answers exactly as always
+   ("Check your email…"), sends nothing, and logs one warning `signup mail cap reached` per window,
+   **without the address** (addresses are personal data, and the log must not become a list of
+   victims). An honest user caught by the cap uses "Sign up again" later; on a small idp 30 a minute is
+   far above real traffic.
+
+Rejected: answering 429 when the cap is reached (it would tell a prober about other people's traffic,
+and the honest user gets the same "try later" either way); a configurable cap (a new setting for a
+number nobody will tune: "might be useful"); counting in the database (state for a bound that resets
+every minute).
+
+`POST /signup/verify` is throttled too, since it now takes a password (Decision 8): account key
+`"signup-verify:"+<sealed id>`, address key `"signup:"+AddrKey(ip)`. A wrong password counts on both;
+the right one clears the id's count and adds nothing to the address's (the throttle's success rule).
 
 ### 7. The sealed link
 
@@ -335,10 +397,24 @@ type signupState struct {
   open or closed on its own terms.
 - **24 hours** (proposal), versus 30 minutes for a reset: a sign-up mail is often opened later; a reset
   is asked for when it is needed. The token being stateless, nothing needs purging.
-- **Size.** Typical values give a token of 600 to 1 200 characters (an authorization request as return
-  target is the bulk); the return target is already capped at 2 048 characters (`maxReturn`). Plain-text
-  mail carries it as one line (quoted-printable soft breaks are undone by the client). Accepted; see
-  Risks.
+- **Size: `Return` is dropped beyond 1 800 characters** (decided 2026-12-04 while the owner was away,
+  revisit if wrong). Typical values give a token of 600 to 1 200 characters (an authorization request
+  as return target is the bulk); the return target alone may be up to 2 048 (`maxReturn`). Some mail
+  clients stop linkifying around 2 000 characters, and a link that is not clickable is a sign-up that
+  fails. So `RequestSignUp` seals once; when the token is longer than 1 800 characters it seals again
+  with `Return` empty, and the user lands on `/profile/` after creation instead of back in the
+  application (they reach the application from "My applications", or by starting over there). Worked
+  numbers: `nina`, `nina@example.org`, `Nina Ruiz`, a 97-character hash and a 900-character
+  authorization request give about 1 550 characters, kept; the same with a 1 500-character request
+  give about 2 350, so `Return` goes and the token is about 350. The worst case *without* `Return`
+  (64-rune username, 254-rune email, 128-rune display name, all of 4-byte characters) is about 2 700:
+  pathological input, accepted, and pinned by a test (tasks 3.4) so that a format change that grows
+  the ordinary token is noticed. Plain-text mail carries the link as one line (quoted-printable soft
+  breaks are undone by the client).
+- **`Return` is checked again when the link is used**: `safeReturn` runs on the sealed value at
+  verification, as on any page's `return` parameter. The token is authenticated, so it cannot have been
+  altered; the re-check costs nothing and keeps one rule ("a return target is used only after
+  `safeReturn`") without an exception to remember.
 
 Rejected: **a `signups` table** with a random token (the reset's design). It would store a row per
 unverified sign-up, which is exactly what the binding decision rules out ("no user row exists before the
@@ -353,23 +429,52 @@ and without approval *the scanner's* request would receive the new account's fir
 the user's own click would then find the link used. The reset link already works this way (`GET
 /password/reset` shows a form, `POST` acts), so the pattern is the idp's own. The cost is one click.
 
+**The confirmation asks for the password** (decided 2026-12-04 while the owner was away, revisit if
+wrong). Without it, the link alone *is* the account: whoever holds it (a mail gateway's quarantine
+view, a forwarded mail, a link in a shared browser history, a URL logged by a proxy) can press "Create
+account" and, with approval off, be signed in as the new user. With it, the link proves the address
+and the password proves the person, as at every sign-in. The page reads "Create the account **nina**
+(nina@example.org)? Enter the password you chose." with one password field and [Create account]. `POST`
+checks it with `Hasher.Verify` against the sealed hash (one Argon2id run), throttled (Decision 6:
+account key `"signup-verify:"+id`). A wrong password re-shows the confirmation, 400, "Wrong password.";
+nothing is created. Rejected: **creating on the bare POST and then redirecting to `/login`** instead of
+issuing a session. It protects the session too, but the honest user types the username *and* the
+password on a second page for nothing, and the account still gets created by whoever holds the link
+(a squatted username, an approval request in the approvers' inboxes).
+
 Both requests open the token and decide on the **current** state, in this order:
 
 | # | Check | `GET` answer | `POST` answer |
 |---|---|---|---|
-| 1 | token invalid, altered or older than 24 h | notice "This link is invalid or has expired." + "Sign up again" → `/signup?return=R` (R unknown: plain `/signup`) | same |
+| 1 | token invalid, altered or older than 24 h; also: sealed under a key no longer configured (`kek.Open`'s "encrypted under key …, which is not configured"), or a sealed hash naming a pepper that is neither current nor previous (`ErrUnknownPepper` from `Hasher.Verify`) | notice "This link is invalid or has expired." + "Sign up again" → `/signup?return=R` (R unknown: plain `/signup`) | same |
+| 1b | (POST only) throttled, or the password does not match the sealed hash | – | 429 page, or the confirmation again with "Wrong password." |
 | 2 | a `user.create` event targets the sealed id (**used**) | notice "Your account has been created already." + "Sign in" → `/login?return=R` | same, nothing written |
 | 3 | sign-up closed for R's scope now (switched off, folder deleted, no folder) | notice "Creating an account is no longer offered here. Nothing was created." | same |
 | 4 | a user has the sealed username **and** the sealed email | as #2 (the same person's other link, or their old account) | same |
 | 5 | username or email taken by another user | the sign-up form, values kept except the passwords, refusal at the field; for the email: "This address already has an account. Sign in or reset your password." with both links | same |
-| 6 | otherwise | "Create the account **nina** (nina@example.org)?" [Create account] | create (Decision 9) |
+| 6 | otherwise | "Create the account **nina** (nina@example.org)? Enter the password you chose." [Create account] | create (Decision 9) |
+
+**A rotated key or pepper is an expired link, not an error.** Both cases are rare (an operator rotated
+`IDP_KEY_ENCRYPTION_KEY` or dropped the previous pepper within the 24 hours) and the user can do
+exactly one useful thing about them: sign up again. A 500 page would tell them nothing better and
+would page the operator for an expected consequence of their own rotation. Both are logged at `info`
+with the reason, without the token.
 
 **Replay without a table (#2).** "Used" is "a user was ever created with the sealed id". The user row
 itself is not enough: an administrator who *rejected* (deleted) the account must not see it come back
 because its owner clicks the old link again within the 24 hours. The audit trail keeps the
 `user.create` event after the user is gone, and `audit_events_target (target_id, occurred_at)` is
 indexed, so `SELECT 1 FROM audit_events WHERE target_id = ? AND action = 'user.create' LIMIT 1` is one
-indexed lookup. The audit trail is never purged.
+indexed lookup. The check needs audit events kept at least as long as `SignupTTL` (24 hours); today
+the trail is never purged, and any later retention rule must not go below that.
+
+**What #2 does and does not block.** It blocks *this link*, and only this link: a rejected person can
+simply sign up again with a new mail and get a new id, so deleting is not a way to keep someone out.
+To block a person, an administrator **disables** the account instead: the row stays, so its username
+and email stay taken (#4/#5 answer every later attempt), and it cannot sign in. The README says so.
+The main value of #2 is therefore not rejection but the **double submit and the expired race**: the
+second POST of a double click, or a POST that arrives after the first committed, lands on "created
+already" instead of on a conflict page. Kept for that.
 
 The four cases the task asked to think through:
 
@@ -404,8 +509,8 @@ func (s *Service) SignUpUser(ctx context.Context, id, folderID uuid.UUID, in Use
 	clientID string, then func(tx *gorm.DB, u User) error) (User, error)
 ```
 
-`auth.(*Service).CompleteSignUp(ctx, token, client, prevCookie)` opens the token, runs the checks of
-Decision 8, calls `SignUpUser` with a `then` that sets the hash and records `user.password.set`
+`auth.(*Service).CompleteSignUp(ctx, token, password, client, prevCookie)` opens the token, runs the
+checks of Decision 8 (the password at 1b), calls `SignUpUser` with a `then` that sets the hash and records `user.password.set`
 `{"via": "signup"}`, and returns what happened: created (awaiting or signed in, with the cookie),
 used, closed, or the form with a refusal.
 
@@ -413,10 +518,15 @@ used, closed, or the form with a refusal.
   created nina", and the trail shows who acted. Rejected: `System` (it would look like the bootstrap or
   the purge).
 - **`enabled` true**; `expires_at` none; given and family name empty.
+- `SignUpUser` runs `ValidateUserInput` like `CreateUser` (Decision 5): the sealed values were valid
+  at submit, and the rules could only have changed with a new binary, but the store does not trust its
+  caller.
 
 ### 10. Who approves: holders of `write` on the new user
 
-The binding decision says "everyone holding `write` on the sign-up folder, inherited included". Taken
+**A deviation from the proposal's Decided list** (decided 2026-12-04 while the owner was away, revisit
+if wrong; the list in `docs/proposals/sign-in-policy/index.html` is updated in the same commit). The
+binding decision says "everyone holding `write` on the sign-up folder, inherited included". Taken
 literally this includes a **non-recursive** `write` entry on the folder itself, which gives write on the
 *folder object* (rename it) and nothing on the users inside (access-control "Non-recursive entry"). Such
 an approver would get the mail and then be refused by `POST …/approve` (which needs `write` on the user,
@@ -451,6 +561,11 @@ Wiring: `auth.Service` gets a hook `Approvers func(ctx, userID) ([]uuid.UUID, er
 `server.go` to `acc.Holders(ctx, access.Write, id)` (auth does not import access). It runs inside the
 background mail job, not in the request.
 
+- **Nobody to mail is logged.** When `Holders` returns no one (the only holder is disabled, or the
+  folder's `write` is held only by a group whose memberships all expired), the job logs a warning
+  `signup awaits approval, no approver` with `user_id`. The account then waits until someone looks at
+  the "Awaiting approval" filter; the warning is how an operator learns that nobody will.
+
 - **No cap on recipients.** If `/` grants recursive `write` to a folder principal, every user of that
   folder is an administrator of the new user and gets the mail; that is what the ACL says. Recorded as
   a risk.
@@ -463,14 +578,18 @@ background mail job, not in the request.
 Three templates in `internal/mail/templates/`, `Data` as today (`Name`, `Issuer`, `Link`, plus the
 fields named):
 
-`signup-verify.txt` (to the address entered):
+`signup-verify.txt` (to the address entered). It contains **nothing the user typed**: no username, no
+display name; only fixed text, the issuer and the link (Decision 6: a verification mail that echoes a
+display name is a way to deliver someone else's text under the idp's domain). `Data` carries `Issuer`
+and `Link` only. The username and address are shown on the confirmation page instead, to whoever opens
+the link.
 
 ```
 Subject: Confirm your address for https://www.idp.acmealias.org
 
-Hello Nina Ruiz,
+Hello,
 
-someone, hopefully you, asked to create the account "nina" on
+someone, hopefully you, asked to create an account on
 https://www.idp.acmealias.org with this address.
 
 To confirm your address and create the account, open this link within
@@ -496,6 +615,9 @@ To approve or reject it, open:
 
 https://admin.idp.acmealias.org/admin/objects/0193…/attributes
 
+There may be more: see the users awaiting approval at
+https://admin.idp.acmealias.org/admin/users?awaiting=1
+
 You get this email because you may change users in that folder.
 ```
 
@@ -512,6 +634,19 @@ You can sign in now:
 https://www.idp.acmealias.org/login
 ```
 
+- **One approval mail per approver per hour.** A burst of sign-ups (a class of thirty students on the
+  same morning) would otherwise send each approver thirty mails. `auth` keeps, in memory, the time of
+  the last `signup-approval` mail per approver (like the one-reset-mail-per-user-per-minute rule of
+  `auth.send`, but in a map rather than a table, because nothing has to survive a restart); a mail to
+  an approver mailed less than an hour ago is swallowed. The first mail is about the first account;
+  the "Awaiting approval" filter of the Users list (Decision 15) lists all of them, and the mail says
+  "There may be more: see the users awaiting approval." with that list's link. Rejected: a digest mail
+  (a scheduler for one template); no cap (the inbox flood above).
+- **`signup-approved` only when the user is active after approval.** Approving a user who was
+  disabled meanwhile (an administrator blocked them, then approved by mistake or to clear the list)
+  must not tell them "you can sign in now". `SendApproved` checks `u.Active(now)` on the row
+  `ApproveUser` returns, and sends nothing otherwise; enabling them later sends no mail (as enabling
+  never has).
 - The approval link is the admin app's user page on the admin host (`IDP_ADMIN_URL`, else the base URL
   with `/admin`). It carries no token, so it may be logged; the job still logs only template and
   `user_id`, as today.
@@ -523,12 +658,23 @@ https://www.idp.acmealias.org/login
 
 ### 12. Sign-in while awaiting approval
 
-`auth.Login` splits its final check:
+`auth.Login` today ends with `if !ok || !u.Active(s.now()) { return Outcome{}, ErrBadCredentials }`
+(`auth/service.go`). With approval folded into `Active` that one line would answer an awaiting user
+generically, so it is split:
 
 ```go
-if !ok || !u.Enabled || expired(u) { return ErrBadCredentials }   // as today
-if u.Awaiting() { s.throttle.Succeeded(acct, addr); return ErrAwaitingApproval }
+now := s.now()
+if !ok || !u.Enabled || (u.ExpiresAt != nil && !u.ExpiresAt.After(now)) {
+	return Outcome{}, ErrBadCredentials // as today: unknown, wrong password, disabled, expired
+}
+if u.Awaiting() {
+	s.throttle.Succeeded(acct, addr) // the password was right
+	return Outcome{}, ErrAwaitingApproval
+}
 ```
+
+The first condition is `Active` minus approval, written out once here; the line after it is the only
+place in the idp that asks `Awaiting()` to decide a sign-in.
 
 `web.login` answers `ErrAwaitingApproval` with 403 and the notice page "Your account awaits approval.
 You will get an email once it has been approved." (link "Continue" → `/`). It comes **after** the
@@ -551,7 +697,8 @@ POST /api/users/{id}/approve      write on the user      200 the user  |  409 no
   `RowsAffected == 1`, else `ErrNotAwaiting` (409, code `not_awaiting`, "the user is not awaiting
   approval"). Two approvers clicking at once: one 200, one 409, one event, one mail.
 - Audit `user.approve`, detail `{"username": "nina"}`, actor the approver, in the same transaction.
-- After commit, `auth.SendApproved(u)` queues `signup-approved` in the background.
+- After commit, `auth.SendApproved(u)` queues `signup-approved` in the background, when `u` is active
+  (Decision 11).
 - **Permission `write`** (not `credentials`, not `admin`): approving changes the user's state, as
   enabling does (`PATCH {"enabled": true}` needs `write`). It matches the approvers of Decision 10.
 - **Reject is `DELETE /api/objects/{id}`** (needs `delete`), as the proposal says. **No rejection
@@ -570,6 +717,7 @@ POST /api/users/{id}/approve      write on the user      200 the user  |  409 no
   "require_mfa": null, "require_passkey": null,
   "allow_signup": null, "require_approval": null, "signup_folder_id": null,
   "overridable": ["require_mfa", "require_passkey", "allow_signup", "require_approval", "signup_folder_id"],
+  "signup_clients": [],
   "refs": {}
 }
 ```
@@ -586,6 +734,7 @@ POST /api/users/{id}/approve      write on the user      200 the user  |  409 no
     "allow_signup": true, "require_approval": true, "signup_folder_id": "0193…5a"
   },
   "signup_admitted": false,
+  "signup_clients": [],
   "refs": { "0193…5a": { "id": "0193…5a", "kind": "folder", "name": "signups", "permissions": ["read", …], "path": [ … ] } }
 }
 ```
@@ -598,7 +747,9 @@ POST /api/users/{id}/approve      write on the user      200 the user  |  409 no
   the effective sign-up folder, i.e. lists that folder or one above it (`FolderLine` ∩ the client's
   principals, as `oidc.Admitted` decides for a user in that folder with no groups); `null` when there is
   no effective folder or it is deleted. Computed on the server, because the principals' folders above
-  may be unreadable to the caller and the app could not decide it. One query.
+  may be unreadable to the caller and the app could not decide it. One query. Kept beside
+  `signup_clients` because it drives the client's own warning; it equals "this client is in
+  `signup_clients`".
 - **PATCH** accepts `allow_signup`, `require_approval` as `true`/`false`/`null` and `signup_folder_id`
   as a folder id or `null`; locked fields as in B1 (409 `locked`, `null` accepted).
 - **The folder must be one the caller could create users in**: the caller holds `create` on it. A
@@ -608,6 +759,17 @@ POST /api/users/{id}/approve      write on the user      200 the user  |  409 no
   client's writer could create in". Not re-checked later: the setting is the writer's decision at the
   time, like a principal added to a client.
 - **`policy.update`** records the folder as `[old id or null, new id or null]`.
+- **`signup_clients`** (both answers): the clients that admit users of the effective sign-up folder
+  (Decision 20), as references; `[]` without an existing effective folder.
+- **Accepted: a locked folder lets a client's writer open sign-up into a folder they cannot create
+  in** (decided 2026-12-04 while the owner was away, revisit if wrong). Example: the default sets the
+  folder `/signups` and does *not* let clients override it, but lets them override `allow_signup`.
+  bob, holding only `write` on `crm`, switches crm's `allow_signup` on; sign-ups for crm now land in
+  `/signups`, where bob may not create users. The `create` rule above checks only a folder the request
+  *names*, and bob names none. This is the default's writer's choice: by locking the folder and leaving
+  `allow_signup` overridable they said "clients decide *whether*, I decide *where*". Refusing it would
+  need a second rule ("switching sign-up on requires `create` on the effective folder") that the
+  default's writer can already express by locking `allow_signup` too.
 
 ### 15. The Users list: "Awaiting approval"
 
@@ -632,7 +794,7 @@ a working filter for one more state; **an Overview counter** of awaiting users (
 ### 16. Admin app: the three rows, the warnings, Approve
 
 `PolicyField` and `POLICY_FIELDS` gain the three names; `DefaultPolicy`, `ClientPolicy` gain the fields,
-`refs`, and `signup_admitted`. The editor's `Values` becomes `{[f in BoolField]: boolean | null} &
+`refs`, `signup_clients`, and (client) `signup_admitted`. The editor's `Values` becomes `{[f in BoolField]: boolean | null} &
 {signup_folder_id: string | null}`.
 
 ```
@@ -644,6 +806,7 @@ Allow sign-up      (●  ) On                         (●  ) On
 Require approval   (●  ) On                         (●  ) On
 Sign-up folder     [📁 signups  root › signups]      (●  ) On
                    (editing: the picker "Select folder…", need create, Browse)
+ⓘ Users who sign up can sign in to: [wiki] [crm]                        (when sign-up is on and the list is not empty)
 ⚠ Sign-up is on, but there is no sign-up folder: nobody can sign up.   (only when that is so)
 
 Client wiki · Sign-in
@@ -663,15 +826,27 @@ Sign-up folder     (●  ) Own   [📁 signups]
   folder…" when effective `allow_signup` is on and the effective folder is unset or deleted; on a client
   "… is not admitted under Who may sign in…" when `signup_admitted` is `false`. They follow the draft
   only after saving (they come from the server's answer); acceptable, the save is one click.
+- **The notice "Users who sign up can sign in to: wiki, crm"** (Decision 20), on both scopes, from
+  `signup_clients`, as entity chips. It is a notice (`ⓘ`), not a warning: admitting sign-ups may be
+  exactly the intent. The client's "not admitted" warning stays as it is.
 - **No confirmation for switching sign-up on for the default** (decided). B1 confirms switching a
-  requirement on because it can lock the administrators out at once. Sign-up cannot: it is reversible,
-  it locks nobody out, a new account gets no access by itself, and without a folder nothing happens at
-  all. A confirmation that guards against nothing teaches people to click through confirmations.
-- **Approve**: in the user's header, beside the "Awaiting approval" pill, a primary "Approve" button
-  for a caller with `write` (as "Enable…" sits beside "Disabled"); no confirmation (it is what the pill
-  asks for, and a mistaken approval is undone by disabling). Notice "Approved nina. They have been sent
-  an email." On 409 the object is reloaded and the notice says "nina is no longer awaiting approval."
-  `object-actions.ts` gains `approve()`, `admin-api.ts` gains `approve(id)`.
+  requirement on because it can lock the administrators out at once. Sign-up cannot: it is reversible
+  and locks nobody out; what a new account can reach is listed right there by the notice above; and
+  without a folder nothing happens at all. A confirmation that guards against nothing teaches people
+  to click through confirmations. `needsConfirm` (`policy-editor.ts`) stays limited to `require_mfa`
+  and `require_passkey`.
+- **Approve**: in the user's header, a `link-btn` "Approve…" exactly like "Enable…" beside "Disabled"
+  (`object-pane.ts`: `<button type="button" class="link-btn" (click)="actions()?.open('approve')">`),
+  for a caller with `write`. It is shown **whenever `approved_at` is `null`**, whatever pill `marksOf`
+  puts first: a user both disabled and awaiting shows "Disabled" first, and must still be approvable.
+  The ellipsis means what it means on "Enable…": a short confirmation in `object-actions.ts`, "Approve
+  nina (nina@example.org)? They can then sign in to every application that admits their folder."
+  (Changed from "no confirmation" in the first draft: approving grants what the folder line holds,
+  Decision 20, and the confirmation is where the approver sees whom they approve; it also keeps the one
+  header pattern.) Notice "Approved nina. They have been sent an email." (or, when nina is not active
+  after approval, "Approved nina." without the mail sentence). On 409 the object is reloaded and the
+  notice says "nina is no longer awaiting approval." `object-actions.ts` gains `approve()`,
+  `admin-api.ts` gains `approve(id)`.
 - **Audit list**: `NOUN`/`VERB` entries so that `user.approve` reads "User approved".
 
 ### 17. Theming: the sign-up pages are themed pages
@@ -713,6 +888,43 @@ sign-up flow itself.
   resolve is logged and skipped (proposal § 7). Not added now: it would have no caller ("might be
   useful" is not a reason).
 
+### 20. What a new user can reach, and showing it
+
+The first draft said "signing up grants no access". That is false (Context, "the folder line"): a
+user created in `/people/signups` is admitted by every client listing `/people` and holds every ACL
+entry held by `/`, `/people` or `/people/signups` as principals. **The rule as it really is: a new
+user holds exactly what the sign-up folder and the folders above it hold as principals (ACL entries
+and client admission), and nothing else.** This change writes no ACL entry and no membership for the
+new user; access stays where it always was.
+
+Since this is not visible from the sign-up rows alone, both policy answers carry **`signup_clients`**,
+the clients that admit the effective sign-up folder or a folder above it:
+
+```sql
+SELECT DISTINCT client_id FROM client_principals
+ WHERE principal_id IN (?)          -- FolderLine(effective sign-up folder): root … folder
+   AND client_id <> ?               -- idp-admin (never listed, as everywhere)
+```
+
+One query, rendered with `refsJSON` like any related object. An unreadable client is named by id,
+kind and name without location, as an unreadable principal of a client already is (admin-api
+"Unreadable principal unlocated"); client names are shown on every consent and sign-in page anyway.
+The admin app shows them in the notice of Decision 16.
+
+ACL entries held by the folder line are **not** listed: they are visible on each folder's ACL tab
+(Access in/out), and listing "everything a user of this folder can reach" is a permissions report this
+change does not need. The README says that the folder line's entries apply.
+
+Worked example: the default's sign-up folder is `/people/signups`, approval off; `wiki` lists
+`/people`; `crm` lists the group `sales`. `GET /api/policy` answers `"signup_clients": ["<wiki>"]`
+with wiki in `refs`; Settings → Sign-in shows "Users who sign up can sign in to: [wiki]". nina signs
+up from `/login?return=/profile/`, confirms, is signed in, opens wiki from "My applications" and is
+admitted; crm refuses her.
+
+Rejected: **a sign-up folder must not be admitted by any client** (it would forbid the obvious setup
+"sign-ups may use the wiki"); **a confirmation when the list is non-empty** (the notice says the same
+without a click to learn to skip).
+
 ## Worked example: a sign-up for crm with approval
 
 Assumptions (not the seed): the default lets clients override all fields; crm sets `allow_signup` on,
@@ -729,12 +941,14 @@ group `admins` (`admin`) holds recursive `admin` on `/`.
 2. GET /signup?return=…            crm's theme; form: Username, Email, Display name, Password, Repeat
 
 3. POST /signup  username=nina email=nina@example.org display_name="Nina Ruiz" new=… repeat=… return=…
-   throttle: "signup:nina@example.org", "203.0.113.7" → admitted (counted, never taken back)
+   throttle: "signup:nina@example.org", "signup:203.0.113.7" → admitted (counted, never taken back)
    SignUpFor("crm") → open
    validate → ok; username_key "nina" free
    hash = Argon2id(password) ; id = 0193f0c2-…  (UUIDv7)
    background: Seal("signup", {id, u: nina, e: nina@example.org, n: Nina Ruiz, h: $argon2id$…, r: /oauth2/authorize?…}, 24h)
-               → mail "signup-verify" to nina@example.org
+               → 1 100 characters, under 1 800: Return kept
+               → mail cap: 4th mail this minute, under 30
+               → mail "signup-verify" to nina@example.org ("Hello, someone, hopefully you, …": no "nina", no "Nina Ruiz")
    200 "Check your email. We sent a link to nina@example.org; it works for 24 hours."
    database: unchanged
 
@@ -742,9 +956,11 @@ group `admins` (`admin`) holds recursive `admin` on `/`.
 
 5. GET /signup/verify?token=AQ8x…   (Nina, 40 minutes later)
    Open → ok; no user.create event for 0193f0c2; SignUpFor("crm") open; nina / nina@… free
-   crm's theme; "Create the account nina (nina@example.org)?" [Create account]
+   crm's theme; "Create the account nina (nina@example.org)? Enter the password you chose." [Password] [Create account]
 
-6. POST /signup/verify token=AQ8x…
+6. POST /signup/verify token=AQ8x… password=…
+   Open → ok; throttle "signup-verify:0193f0c2…", "signup:203.0.113.7" → admitted
+   Hasher.Verify(password, sealed hash) → ok (a typo: the confirmation again, "Wrong password.")
    same checks → SignUpUser(id 0193f0c2, folder /signups, awaiting: true, client_id: crm)
      INSERT users (…, enabled true, approved_at NULL)
      audit user.create        actor nina  {"username":"nina",…,"via":"signup","client_id":"crm","awaiting":true}
@@ -752,7 +968,7 @@ group `admins` (`admin`) holds recursive `admin` on `/`.
      audit user.password.set  actor nina  {"via":"signup"}
    COMMIT
    background: Holders(write, 0193f0c2) → [uma, admin, e2e-admin] (active ones; nina is not active)
-               → mail "signup-approval" to each
+               → mail "signup-approval" to each not mailed in the last hour
    200 "Your account has been created and awaits approval. You will get an email once it has been approved."
 
 7. Nina tries anyway: POST /login nina / password, return=crm's request
@@ -763,7 +979,7 @@ group `admins` (`admin`) holds recursive `admin` on `/`.
    POST /api/users/0193f0c2/approve  (uma holds write on nina through /signups)
    UPDATE users SET approved_at = now WHERE id = … AND approved_at IS NULL → 1 row
    audit user.approve actor uma {"username":"nina"}
-   200 nina (approved_at set, active true) ; background: mail "signup-approved" to nina
+   200 nina (approved_at set, active true) ; background: nina is active → mail "signup-approved" to nina
 
 9. Admin clicks Approve too, a minute later → 409 not_awaiting; app reloads nina, notice
    "nina is no longer awaiting approval."
@@ -782,6 +998,8 @@ would have shown the warning all along. Had approval been off, step 6 would have
 | Situation | `GET /signup/verify` | `POST /signup/verify` |
 |---|---|---|
 | Nina clicks the link again on day 2 (after step 6) | "Your account has been created already." [Sign in] | same; nothing written |
+| Someone who found the link (forwarded mail) confirms with a guessed password | the confirmation | "Wrong password.", nothing written; throttled after five |
+| The operator rotated the key encryption key, Nina clicks the next morning | "This link is invalid or has expired." [Sign up again] | same |
 | Uma rejected (deleted) nina; Nina clicks again within 24 h | "Your account has been created already." | same: the `user.create` event remains |
 | Nina submitted the form twice; first link used; second clicked | "created already" (#4: same username and email) | same |
 | Someone else took `nina` meanwhile | the form, values kept, "This username is taken." | same |
@@ -795,19 +1013,30 @@ would have shown the warning all along. Had approval been off, step 6 would have
 
 - **Usernames can be probed** through `POST /signup` while sign-up is open (Decision 5), throttled per
   client to one per fifteen minutes after five. Accepted; addresses cannot.
-- **Long links.** A token with a long return target may exceed what some mail clients linkify
-  (~2 000 characters). Typical authorization requests give 600 to 1 200. If it bites, the return target
-  can be shortened (e.g. dropping it beyond 1 KB: the user then lands on `/profile/`), without changing
-  the format.
-- **Mail volume to approvers** follows the ACL with no cap (Decision 10). A recursive `write` grant to a
-  large folder principal mails that whole folder. Visible in the ACL; documented in the README bullet.
+- **Mail to strangers.** Anyone can make the idp send up to 30 verification mails a minute to
+  addresses of their choice (Decision 6). The mails carry no text of theirs, so the residue is
+  annoyance, not a relay; a flood also starves honest sign-ups for that minute. Accepted.
+- **Long links.** A token above 1 800 characters drops its return target (Decision 7); pathological
+  field values can still give up to about 2 700 characters, which some mail clients do not linkify.
+- **Mail volume to approvers** follows the ACL with no cap on recipients (Decision 10), at most one
+  mail per approver per hour (Decision 11). A recursive `write` grant to a large folder principal mails
+  that whole folder. Visible in the ACL; documented in the README bullet.
+- **Awaiting accounts reserve usernames indefinitely.** An account nobody approves or deletes keeps its
+  username and email taken. That is the point of creating at verification (the address was proven),
+  and the "Awaiting approval" filter shows them; no automatic expiry.
+- **The admin sign-in page may offer "Create one"** when the default's sign-up is open: `idp-admin`
+  follows the default (B1). Harmless: the new account reaches the admin app only if its folder line
+  holds rights there, which the notice and the ACL make visible.
+- **What a new user reaches depends on the folder line** (Decision 20). Moving the sign-up folder under
+  an admitted folder, or adding an ACL entry for a folder above it, widens what every future (and
+  past) sign-up reaches. The notice lists the clients; entries are on the folders' ACL tabs.
 - **Approval mail may fail** (SMTP down): logged, not retried, as every mail. The "Awaiting approval"
   filter is the fallback, and the README says so.
 - **An awaiting user cannot reset their password** (Decision 4). If they forget it before approval, an
   administrator approves and they reset afterwards, or the administrator deletes the account and they
   sign up again.
-- **A sign-up without approval takes a session from the link's POST.** Anyone holding the mail can
-  create the account and be signed in as it, which is the definition of email verification.
+- **A sign-up without approval takes a session from the link's POST.** Only with the password chosen at
+  submit (Decision 8): holding the mail alone is not enough.
 - **Two more queries per `/login` view** (`SignUpFor`: the settings rows and the folder), beside the
   theme's. Rows by primary key.
 
@@ -816,9 +1045,12 @@ would have shown the warning all along. Had approval been off, step 6 would have
 - `00016_self_signup.sql` adds four columns and backfills `approved_at`; upgraded installations behave
   exactly as before (sign-up off everywhere, every user approved).
 - Rollback: restore the backup and run the previous image (a previous binary refuses version 16).
-- `deployment/README.md`: a "Sign-up" bullet beside "Sign-in policy": what it does, where it is set,
-  that it grants no access, who gets approval mails, the 24-hour link, that a mail gateway's scan creates
-  nothing.
+- `deployment/README.md`: a "Sign-up" bullet beside "Sign-in policy": what it does, where it is set;
+  that a new user holds exactly what the sign-up folder and the folders above it hold (ACL entries and
+  client admission), shown as "Users who sign up can sign in to: …"; who gets approval mails (at most
+  one an hour each); the 24-hour link that only "Create account" with the password uses, so a mail
+  gateway's scan creates nothing; the 30-mails-a-minute cap; that to block a person you **disable**
+  the account (username and email stay reserved), while deleting it only rejects this one sign-up.
 
 ## Rejected alternatives (proposal's and this change's)
 
@@ -827,8 +1059,8 @@ From the proposal, kept rejected:
 - **Creating the user before verification** (disabled until confirmed): junk rows, squatted usernames
   and addresses. Decision 7's sealed link is the binding alternative.
 - **CAPTCHA**: a third party or a dependency; verification plus throttling (Decision 6) is the defence.
-- **Granting access on sign-up**: access stays "Who may sign in"; the warning (Decision 16) makes the
-  gap visible instead.
+- **Granting access on sign-up** (an entry or a membership written for the new user): access stays
+  where it is, the folder line's (Decision 20); the notice and the warning (Decision 16) make it visible.
 
 From this change:
 
@@ -846,6 +1078,14 @@ From this change:
 - A status drop-down and an Overview counter (Decision 15).
 - Sealing the policy decision into the link (Decision 8).
 - `FolderByPath` now (Decision 19).
+- Echoing the username or display name in the verification mail; answering 429 at the mail cap; a
+  configurable cap; counting it in the database (Decision 6).
+- Spending the sign-in address budget on sign-ups (Decision 6).
+- A confirmation without the password; creating on the bare POST and redirecting to `/login` (Decision 8).
+- A 500 page for a rotated key or pepper (Decision 8).
+- A digest or uncapped approval mails (Decision 11).
+- Forbidding a sign-up folder that a client admits; a confirmation when it is admitted (Decision 20).
+- Requiring `create` on the effective folder to switch sign-up on (Decision 14).
 
 ## Open Questions
 
@@ -859,3 +1099,19 @@ None blocking. Decided while the owner was away (2026-12-04); revisit if wrong:
 5. No confirmation for sign-up on the default (Decision 16).
 6. The seed opens sign-up on `wiki`, not `crm` (Decision 18).
 7. Display name optional, a repeated password field added (Decision 5).
+
+After the adversarial review (also decided 2026-12-04 while the owner was away, revisit if wrong):
+
+8. The verification mail echoes nothing typed; at most 30 verification mails a minute in total
+   (Decision 6).
+9. A new user holds what the sign-up folder's line holds; the policy answers list `signup_clients`, and
+   the editor shows "Users who sign up can sign in to: …" (Decision 20).
+10. Sign-ups have their own address key `"signup:"+AddrKey(ip)` (Decision 6).
+11. At most one approval mail per approver per hour; block a person by disabling, not deleting
+    (Decisions 8, 11).
+12. The confirmation asks for the password (Decision 8).
+13. `Return` dropped from tokens above 1 800 characters (Decision 7).
+14. The approver rule deviates from the proposal's Decided list (Decision 10).
+15. A locked folder with an overridable `allow_signup` lets a client's writer open sign-up into a
+    folder they cannot create in (Decision 14).
+16. "Approve…" asks for a confirmation, like "Enable…" (Decision 16).

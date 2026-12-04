@@ -14,8 +14,8 @@ contain `credentials`, and SHALL say so when they do not. A user SHALL be disabl
 object's actions, with a confirmation, when the caller holds `write` on it. Members, which are users, SHALL
 be picked among users only and added with an optional expiry and note, renewed and removed. A user's state
 SHALL be shown as active, disabled, awaiting approval, or expired with its expiry date, and an active user's
-expiry date SHALL be shown. A user awaiting approval SHALL be approved from the object's header, without a
-confirmation, when the caller holds `write` on it.
+expiry date SHALL be shown. A user awaiting approval SHALL be approved from the object's header, with a
+confirmation naming the user, when the caller holds `write` on it, whatever other state the user is in.
 
 #### Scenario: Disable a user
 - **WHEN** an administrator holding `write` on nina chooses "Disable…" among nina's actions and confirms
@@ -50,11 +50,15 @@ confirmation, when the caller holds `write` on it.
 - **THEN** his state reads expired on 2027-03-31
 
 #### Scenario: Approve a user
-- **WHEN** an administrator holding `write` on nina, who awaits approval, opens nina and chooses "Approve"
+- **WHEN** an administrator holding `write` on nina, who awaits approval, opens nina, chooses "Approve…" and confirms
 - **THEN** `POST /api/users/{nina}/approve` is sent and nina is shown as active
 
+#### Scenario: Approve a disabled user
+- **WHEN** an administrator holding `write` on nina, who is disabled and awaits approval, opens nina
+- **THEN** both "Enable…" and "Approve…" are offered
+
 #### Scenario: Approved meanwhile
-- **WHEN** an administrator chooses "Approve" on nina after another approved her
+- **WHEN** an administrator confirms "Approve…" on nina after another approved her
 - **THEN** nina is reloaded and shown as active, and the app says she no longer awaits approval
 
 ### Requirement: Entity chip
@@ -129,8 +133,9 @@ requires a second factor, and a field Require MFA whose effective value is off w
 on SHALL be marked as implied by the passkey. The sign-up folder SHALL be shown as the folder, as
 none, or as deleted, and SHALL be picked among the folders on which the caller holds `create`; on the default
 it SHALL be clearable. Both sections SHALL warn when sign-up is effectively on without an existing sign-up
-folder, and a client's section SHALL warn when its principals do not admit users of its effective sign-up
-folder. A refusal SHALL be shown at the field it names;
+folder, a client's section SHALL warn when its principals do not admit users of its effective sign-up
+folder, and both sections SHALL name, while sign-up is effectively on, the clients that admit users of
+the effective sign-up folder. A refusal SHALL be shown at the field it names;
 the section SHALL be read-only for a caller without `write` on the policy's object.
 
 #### Scenario: Only the changed field
@@ -184,6 +189,10 @@ the section SHALL be read-only for a caller without `write` on the policy's obje
 #### Scenario: Not admitted
 - **WHEN** wiki's effective Allow sign-up is on, its effective sign-up folder is `signups`, and wiki's principals do not admit users of `signups`
 - **THEN** wiki's Sign-in section warns that users who sign up cannot sign in to wiki
+
+#### Scenario: Clients named
+- **WHEN** the default's Allow sign-up is on, its sign-up folder is `/people/signups`, and wiki's principals list `/people`
+- **THEN** the default's Sign-in section says that users who sign up can sign in to wiki
 
 #### Scenario: Sign-up without folder
 - **WHEN** the default's Allow sign-up is on and its sign-up folder was deleted

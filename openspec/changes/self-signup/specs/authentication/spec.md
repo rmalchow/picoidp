@@ -4,8 +4,8 @@
 `GET /login` SHALL show a form taking a username or email and a password, and the passkey sign-in.
 `POST /login` SHALL succeed only for an active user whose password matches. Every failure (unknown name,
 wrong password, inactive user, no password set) SHALL produce the same response and SHALL take comparable
-time, except that a user awaiting approval who is otherwise active and whose password matches SHALL be
-answered with 403 and a page saying that the account awaits approval, and SHALL get no session. A
+time, except that a user awaiting approval who is enabled and not expired and whose password matches
+SHALL be answered with 403 and a page saying that the account awaits approval, and SHALL get no session. A
 successful sign-in of a user without a second factor SHALL create a new session, end the session the
 request carried if any, and redirect to the return target. A successful password check of a user with a
 second factor SHALL create no session and SHALL continue with the second-factor step.
@@ -37,16 +37,18 @@ second factor SHALL create no session and SHALL continue with the second-factor 
 ### Requirement: Sign-in throttle
 Sign-in attempts SHALL be counted in memory per account name as entered and per client address, TOTP and
 recovery-code attempts per user and per client address, passkey answers per client address, the
-current-password checks of a password change per user and per client address, and sign-up requests per
-email address as entered and per client address; password-reset requests SHALL be counted per client
-address. An attempt SHALL be counted when it is admitted, so that concurrent attempts cannot pass
+current-password checks of a password change per user and per client address, sign-up requests per
+email address as entered and per client address, and the password checks of a sign-up confirmation per
+token identifier and per client address, the client-address counts of sign-up and its confirmation being
+kept apart from those of sign-in; password-reset requests SHALL be counted per client address. An attempt SHALL be counted when it is admitted, so that concurrent attempts cannot pass
 together. After five counted failures of a key, the next attempt on it SHALL be refused without checking
 the password, code or passkey, and without sending any email, with status 429, until a delay has passed
 since the last counted attempt: one second after the fifth, doubling with each further one, up to one
 minute for an account name, a password change or a sign-up's email address, and fifteen minutes for a
 user's second-factor count and for an address. A success SHALL clear the count of the key it succeeded on
-and SHALL NOT add to the address's; a correct password SHALL NOT clear the user's second-factor count;
-every admitted sign-up request SHALL count as a failure. A user's second-factor count SHALL be forgotten
+and SHALL NOT add to the address's; a correct password of a user awaiting approval SHALL count as a
+success; a correct password SHALL NOT clear the user's second-factor count; every admitted sign-up
+request SHALL count as a failure. A user's second-factor count SHALL be forgotten
 only on a success or 24 hours after its last counted attempt; any other count SHALL be forgotten fifteen
 minutes after its delay has run out. Accounts SHALL NOT be locked.
 
@@ -73,6 +75,10 @@ minutes after its delay has run out. Accounts SHALL NOT be locked.
 #### Scenario: Sign-up mails to one address
 - **WHEN** a sixth sign-up for `nina@example.org` arrives within one second of the fifth
 - **THEN** it is refused with 429 and no email is sent
+
+#### Scenario: Sign-ups do not slow sign-ins
+- **WHEN** ten sign-ups arrive from one client address within a second, and then alice signs in from that address with her correct password
+- **THEN** her sign-in is not refused with 429
 
 ### Requirement: Cross-site request forgery
 Every request with a method other than GET, HEAD or OPTIONS to the pages SHALL be refused with 403 when

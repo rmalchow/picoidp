@@ -87,7 +87,7 @@ request:
 | Change the default sign-in policy | `write` on the root folder |
 | Read a client's sign-in policy | `read` on the client |
 | Change a client's sign-in policy | `write` on the client |
-| Set a sign-up folder, on the default or a client | in addition, `create` on that folder |
+| Set a sign-up folder, on the default or a client | in addition, `create` on that folder (else 422 naming `signup_folder_id`) |
 
 #### Scenario: Move without recursive admin
 - **WHEN** frank holds a non-recursive `admin` on the folder `tools` in the root folder and a recursive `admin` on `apps`, and moves `tools` into `apps`
@@ -189,6 +189,8 @@ neither returned nor counted. A caller who holds no ACL entry SHALL find nothing
 the fields clients may override. `GET /api/clients/{id}/policy` SHALL return the client's own values,
 `null` where unset, the fields it may not override, each field's effective value, and whether the
 client's principals admit users of its effective sign-up folder, by listing it or a folder above it. Both
+SHALL list, as related objects, the clients other than the built-in admin client whose principals list
+the effective sign-up folder or a folder above it, none where there is no existing effective folder. Both
 SHALL name every existing folder they refer to as a related object; a sign-up folder that does not
 exist SHALL be given by its id alone. `PATCH` of either
 SHALL change the fields the body names, `null` unsetting a field, and the default's `PATCH` SHALL also
@@ -247,6 +249,10 @@ changes nothing SHALL record nothing.
 #### Scenario: Sign-up folder not admitted
 - **WHEN** crm's effective sign-up folder is `signups` and crm's principals are the groups `sales` and `finance`
 - **THEN** crm's policy answer says that its principals do not admit users of its sign-up folder
+
+#### Scenario: Clients admitting sign-ups
+- **WHEN** the default's effective sign-up folder is `/people/signups`, wiki's principals list the folder `/people`, and crm's are the group `sales`
+- **THEN** `GET /api/policy` lists wiki and not crm as the clients admitting users of the sign-up folder
 
 #### Scenario: Deleted sign-up folder
 - **WHEN** the default's sign-up folder was deleted and `GET /api/policy` is requested

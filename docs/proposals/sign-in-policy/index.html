@@ -50,7 +50,8 @@
 
 <h2>Integration tasks</h2>
 <ul>
-  <li>Two mail templates: verify your address; "a sign-up awaits your approval".</li>
+  <li>Three mail templates: verify your address; "a sign-up awaits your approval"; "your account has been
+    approved".</li>
   <li>Seed: sign-up enabled for one dev client, into a folder <code>signups</code>.</li>
 </ul>
 
@@ -215,7 +216,11 @@ clients:
   <li>"Allow per-client override" is one "Clients may override" switch per setting on the default.</li>
   <li>Require passkey: a passkey as the required second factor.</li>
   <li>Sign-up fields: username, email, display name, password.</li>
-  <li>Approval mail: to everyone holding <code>write</code> on the sign-up folder, inherited included.</li>
+  <li>Approval mail: to every active user holding <code>write</code> on the new user, i.e. <code>write</code>
+    held recursively on the sign-up folder or a folder above it. Narrowed by <code>self-signup</code>
+    (2026-12-04) from "everyone holding <code>write</code> on the sign-up folder, inherited included": a
+    non-recursive <code>write</code> on the folder gives write on the folder object only, cannot approve the
+    users inside, and its holder would get a mail they cannot act on.</li>
   <li>Preconfiguration (owner, 2026-12-04: "keep an eye on how things can be preconfigured via .yaml files /
     env vars"): § 7.</li>
 </ul>

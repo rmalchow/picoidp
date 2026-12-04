@@ -40,7 +40,7 @@ folder `/signups`. So `/login?return=/oauth2/authorize?client_id=wiki…` shows 
 ```
 /login (sign-up open)            /signup                      mail "Confirm your address"
   [Sign in]                        Username   [nina    ]        /signup/verify?token=…
-  No account? Create one ──▶       Email      [nina@…  ]  ──▶          │ GET: "Create the account nina?" [Create account]
+  No account? Create one ──▶       Email      [nina@…  ]  ──▶          │ GET: "Create the account nina?" [Password] [Create account]
                                    Name       [Nina Ruiz]               │ POST
                                    Password   [••••••••]                ▼
                                    Repeat     [••••••••]        user created in the sign-up folder
@@ -57,13 +57,25 @@ folder `/signups`. So `/login?return=/oauth2/authorize?client_id=wiki…` shows 
   password travels only as its Argon2id hash, never in clear, not even encrypted.
 - **Uniqueness is checked again when the link is used**; a username or address taken in the meantime
   sends the user back to the form with their values kept.
-- **Throttled like sign-in**, per address and per client IP; no CAPTCHA.
-- **The link confirms, it does not act on GET.** Opening it shows "Create the account nina?" with one
-  button; the account is created by that button's POST. Mail scanners that follow every link in a mail
-  (common in companies) would otherwise create the account and take its first session.
-- **Signing up grants no access.** A user created in `/signups` can sign in to `wiki` only if `/signups`
-  (or a folder above it) is listed under the client's "Who may sign in". The client's Sign-in tab warns
-  when it is not.
+- **Throttled like sign-in**, per address and per client IP, on counters of its own so that sign-ups
+  and sign-ins from one office do not slow each other down; no CAPTCHA.
+- **The idp is not a mail relay.** A *mail relay* is a server that sends mail to addresses and with
+  text of someone else's choosing. The verification mail says "Hello, someone, hopefully you, asked to
+  create an account…" and carries the link, and nothing the person typed (no username, no name), so
+  there is no text to smuggle. And at most 30 verification mails leave the idp per minute in total;
+  beyond that the form answers as usual and sends nothing.
+- **The link confirms, it does not act on GET.** Opening it shows "Create the account nina?" with a
+  password field and one button; the account is created by that button's POST, and only with the
+  password chosen on the form. Mail scanners that follow every link in a mail (common in companies)
+  would otherwise create the account and take its first session, and anyone who sees a forwarded mail
+  could do the same.
+- **A new user gets what its folder gets, nothing more.** In this idp a user's *principals* (what an
+  ACL entry or a client's "Who may sign in" can name) include every folder above the user up to the
+  root. So a user created in `/people/signups` can sign in to every client that lists `/people`, and
+  holds every ACL entry held by `/`, `/people` or `/people/signups`. Sign-up writes no entry and no
+  membership of its own. Because that is easy to overlook, both Sign-in sections show "Users who sign
+  up can sign in to: wiki, crm", and a client's Sign-in tab still warns when its own "Who may sign in"
+  does not admit the sign-up folder.
 
 ### Approval by an administrator
 
@@ -73,9 +85,13 @@ with the right password answers "Your account awaits approval"; a wrong password
 sign-in, so a stranger learns nothing.
 
 Everyone who could approve, i.e. every active user holding `write` on the new user (in practice: `write`
-held recursively on the sign-up folder or above it), gets a mail with a link to the user in the admin app.
-Approving is `POST /api/users/{id}/approve` (audited as `user.approve`), and the user gets a mail saying
-they may now sign in. Rejecting is deleting the user, as today.
+held recursively on the sign-up folder or above it), gets a mail with a link to the user in the admin app,
+at most one such mail an hour each (the Users list shows all who wait). This narrows the shaping
+proposal's "write on the sign-up folder": a non-recursive `write` on the folder itself cannot approve
+users inside, so its holder would get a mail they cannot act on. Approving is
+`POST /api/users/{id}/approve` (audited as `user.approve`), and the user gets a mail saying they may now
+sign in. Rejecting is deleting the user, as today; to keep a person out for good, an administrator
+disables the account instead, which keeps the username and address taken.
 
 The Users list gets a filter "Awaiting approval", and such users carry a pill of that name.
 
@@ -83,9 +99,10 @@ The Users list gets a filter "Awaiting approval", and such users carry a pill of
 
 - **Settings → Sign-in** and **client → Sign-in** gain three rows: two toggles and a folder picker (the
   picker already used to pick a folder on the create page).
-- The client's Sign-in tab warns when sign-up is on but the effective sign-up folder is not admitted by
-  "Who may sign in", and both sections warn when sign-up is on without a folder.
-- A user awaiting approval shows the pill and an "Approve" button in its header.
+- Both sections list the clients a new user can sign in to; the client's Sign-in tab warns when sign-up
+  is on but the effective sign-up folder is not admitted by its own "Who may sign in", and both
+  sections warn when sign-up is on without a folder.
+- A user awaiting approval shows the pill and an "Approve…" action in its header, beside "Enable…".
 
 ## Capabilities
 
@@ -102,9 +119,9 @@ The Users list gets a filter "Awaiting approval", and such users carry a pill of
 - `directory`: a user records when it was approved; a user awaiting approval is not active.
 - `oidc`: the sign-in policy carries the sign-up fields under its override rule.
 - `theming`: the sign-up pages belong to the client of their return target, like `/login`.
-- `admin-api`: the policy fields, their validation and the sign-up folder's references; a user's
-  approval state; `POST /api/users/{id}/approve`; the search filter `awaiting=1`; the permission table.
-- `admin-ui`: the three policy rows and their warnings; the "Awaiting approval" filter, pill and the
+- `admin-api`: the policy fields, their validation, the sign-up folder's references and the clients
+  admitting it; a user's approval state; `POST /api/users/{id}/approve`; the search filter `awaiting=1`; the permission table.
+- `admin-ui`: the three policy rows, the clients notice and the warnings; the "Awaiting approval" filter, pill and the
   Approve action.
 
 ## Impact
