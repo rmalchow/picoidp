@@ -51,7 +51,7 @@ export function sectionOf(url: string, viewing: Kind | null): Section | null {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="drawer-head">
-      <span class="brand"><span class="brand-mark" aria-hidden="true"></span>PicoIDP</span>
+      <span class="brand" role="img" aria-label="PicoIDP"><svg class="brand-mark" viewBox="0 0 220 100" aria-hidden="true" focusable="false"><path fill="currentColor" fill-rule="evenodd" d="M10 0h80a10 10 0 0 1 10 10v80a10 10 0 0 1-10 10H10A10 10 0 0 1 0 90V10A10 10 0 0 1 10 0zM50 20a30 30 0 1 0 0 60a30 30 0 1 0 0-60z"/><rect fill="currentColor" x="120" y="0" width="100" height="25" rx="10"/><rect fill="currentColor" x="120" y="37.5" width="90" height="25" rx="10"/><rect fill="currentColor" x="120" y="75" width="60" height="25" rx="10"/></svg></span>
       <button type="button" class="icon-btn" aria-label="Close sections" title="Close" (click)="close.emit()"><idp-icon name="x" /></button>
     </div>
     <nav aria-label="Sections">
@@ -83,10 +83,7 @@ export function sectionOf(url: string, viewing: Kind | null): Section | null {
     :host { display: block; padding: var(--space-4) var(--space-3); }
     .drawer-head { display: none; align-items: center; justify-content: space-between; padding: 0 0 var(--space-3) var(--space-3); margin-bottom: var(--space-2); border-bottom: 1px solid var(--color-border); }
     .brand { display: inline-flex; align-items: center; gap: var(--space-2); font-weight: 700; font-size: var(--font-size-l); letter-spacing: -0.02em; }
-    .brand-mark { position: relative; width: 1.5rem; height: 1.5rem; border-radius: 6px; background: var(--color-primary); }
-    .brand-mark::before, .brand-mark::after { content: ''; position: absolute; left: 50%; background: var(--color-text-inverse); }
-    .brand-mark::before { top: 0.34rem; width: 0.44rem; height: 0.44rem; margin-left: -0.22rem; border-radius: 50%; }
-    .brand-mark::after { top: 0.6rem; width: 0.26rem; height: 0.52rem; margin-left: -0.13rem; border-radius: 1px 1px 2px 2px; }
+    .brand-mark { display: block; height: 1.25rem; width: auto; aspect-ratio: 220 / 100; flex: none; }
     @media (max-width: 48rem) { .drawer-head { display: flex; } }
     nav { display: flex; flex-direction: column; gap: 2px; }
     .label {

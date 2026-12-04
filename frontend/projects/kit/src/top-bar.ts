@@ -5,7 +5,7 @@ export type { TopBarUser } from './user-menu';
 
 /**
  * <idp-top-bar brand="PicoIDP" href="/admin/" sub="Administration" [user]="…" profileHref="…">middle</idp-top-bar>:
- * what the app projects as `[leading]` (a menu button), the brand with the keyhole mark, whatever the
+ * what the app projects as `[leading]` (a menu button), the brand with its mark, whatever the
  * app projects, and the user menu (My profile, the theme switch, Sign out).
  */
 @Component({
@@ -16,7 +16,7 @@ export type { TopBarUser } from './user-menu';
     <header class="top">
       <ng-content select="[leading]" />
       <a class="brand" [href]="href()" [attr.aria-label]="sub() ? brand() + ', ' + sub() : brand()">
-        <span class="brand-mark" aria-hidden="true"></span>{{ brand() }}
+        <svg class="brand-mark" viewBox="0 0 220 100" aria-hidden="true" focusable="false"><path fill="currentColor" fill-rule="evenodd" d="M10 0h80a10 10 0 0 1 10 10v80a10 10 0 0 1-10 10H10A10 10 0 0 1 0 90V10A10 10 0 0 1 10 0zM50 20a30 30 0 1 0 0 60a30 30 0 1 0 0-60z"/><rect fill="currentColor" x="120" y="0" width="100" height="25" rx="10"/><rect fill="currentColor" x="120" y="37.5" width="90" height="25" rx="10"/><rect fill="currentColor" x="120" y="75" width="60" height="25" rx="10"/></svg>
         @if (sub()) { <span class="sub">{{ sub() }}</span> }
       </a>
       <div class="middle"><ng-content /></div>
@@ -38,11 +38,8 @@ export type { TopBarUser } from './user-menu';
       color: var(--color-text); text-decoration: none;
     }
     .sub { font-weight: 500; font-size: var(--font-size-m); color: var(--color-text-muted); letter-spacing: 0; }
-    /* The keyhole mark, as on the sign-in pages. */
-    .brand-mark { position: relative; width: 1.5rem; height: 1.5rem; border-radius: 6px; background: var(--color-primary); }
-    .brand-mark::before, .brand-mark::after { content: ''; position: absolute; left: 50%; background: var(--color-text-inverse); }
-    .brand-mark::before { top: 0.34rem; width: 0.44rem; height: 0.44rem; margin-left: -0.22rem; border-radius: 50%; }
-    .brand-mark::after { top: 0.6rem; width: 0.26rem; height: 0.52rem; margin-left: -0.13rem; border-radius: 1px 1px 2px 2px; }
+    /* The mark (docs/brand/pico-mark.svg), inline in the text colour, as on the sign-in pages. */
+    .brand-mark { display: block; height: 1.25rem; width: auto; aspect-ratio: 220 / 100; flex: none; }
     .middle { flex: 1; display: flex; align-items: center; justify-content: flex-end; gap: var(--space-3); min-width: 0; }
     @media (max-width: 40rem) { .sub { display: none; } .top { gap: var(--space-2); padding: 0 var(--space-3); } }
   `,

@@ -297,7 +297,7 @@ func TestThemedPages(t *testing.T) {
 			t.Fatal(err)
 		}
 		wants("no logo", body(f.do(t, "GET", "/password/forgot", "", nil)), "default",
-			`<span class="brand-mark" aria-hidden="true"></span>&lt;b&gt;ACME&lt;/b&gt;</a>`)
+			`</svg>&lt;b&gt;ACME&lt;/b&gt;</a>`)
 
 		// Themes that cannot be read: the built-in look, status 200.
 		failing := func(db *gorm.DB) {

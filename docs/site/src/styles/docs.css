@@ -132,10 +132,7 @@ a:hover { color: var(--color-primary-hover); }
 .brand:hover { color: var(--color-text); }
 .sub { font-weight: 500; font-size: var(--font-size-m); color: var(--color-text-muted); letter-spacing: 0; }
 /* The keyhole mark, as on the sign-in pages. */
-.brand-mark { position: relative; width: 1.5rem; height: 1.5rem; border-radius: 6px; background: var(--color-primary); }
-.brand-mark::before, .brand-mark::after { content: ''; position: absolute; left: 50%; background: var(--color-text-inverse); }
-.brand-mark::before { top: 0.34rem; width: 0.44rem; height: 0.44rem; margin-left: -0.22rem; border-radius: 50%; }
-.brand-mark::after { top: 0.6rem; width: 0.26rem; height: 0.52rem; margin-left: -0.13rem; border-radius: 1px 1px 2px 2px; }
+.brand-mark { display: block; height: 1.25rem; width: auto; aspect-ratio: 220 / 100; flex: none; }
 
 /* ---- shell: sidebar and main (admin app.ts, sidebar.ts) --------------------------------- */
 .shell { min-height: calc(100vh - var(--topbar-height)); }
