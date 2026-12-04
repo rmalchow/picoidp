@@ -1,0 +1,172 @@
+---
+title: "The admin app"
+description: "A tour of the admin app: navigation, object pages, creating and changing objects, members and access."
+order: 4
+---
+
+## Getting there
+
+Open `/admin/` on your idp (for example `https://www.idp.acmealias.org/admin/`), or follow the
+**Administration** link in the top bar of My profile, which appears once you hold at least one access
+entry. If your operator runs the admin app on its own address (for example
+`https://admin.idp.acmealias.org/admin/`), the link takes you there; you sign in once on the idp and
+the admin app picks up that sign-in.
+
+The admin app follows the default [sign-in policy](/docs/users/sign-in-policy/). If the default
+requires a second factor or a passkey and your current sign-in does not meet it, you are asked to sign
+in again with that factor, or, if you have not set one up yet, shown a page linking to
+`/profile/security` to do so.
+
+Everything the admin app shows and offers is decided by your [permissions](/docs/users/permissions/).
+Buttons for things you may not do are not shown. Someone without any access entry sees "there is
+nothing this account may administer" and a link back to My profile.
+
+## Layout
+
+```text
+┌────────────────┬─────────────────────────────────────────────────────────────┐
+│ Overview       │  Directory › staff › engineering                 (breadcrumb)│
+│ Users          │  [icon] alice  Alice Smith  2FA                   (headline) │
+│ Groups         │  alice@acmealias.org                                         │
+│ Clients        │  Attributes | Access | Audit                         (tabs)  │
+│ Folders        │ ─────────────────────────────────────────────────────────── │
+│                │                                                              │
+│ ADMINISTRATION │   Identity                       Account                     │
+│ Audit log      │   Username  alice                Enabled   [on]              │
+│ Settings       │   Email     alice@…              Active    Active            │
+│                │   …                              Expires   —                 │
+└────────────────┴─────────────────────────────────────────────────────────────┘
+          top bar: search · your picture and name → My profile / Dark mode / Sign out
+```
+
+- **Overview** (the landing page): your roots, what you may and may not do on each, counts of users,
+  groups, clients and folders you can see, and, for whole-directory administrators, the latest audit
+  events.
+- **Users, Groups, Clients, Folders**: paged lists of the objects of that kind you can read, with a
+  search field and a "New …" button when you hold `create` on some folder. The Users list hides
+  inactive users (disabled, expired, awaiting approval) unless you include them, and has an
+  **Awaiting approval** filter. Search text and filters are part of the address, so you can bookmark
+  `/admin/users?awaiting=1`.
+- **Administration › Audit log**: the whole directory's history; only for `admin` on the root folder.
+- **Administration › Settings**: the default sign-in policy and default theme; only for `write` on the
+  root folder.
+- **Search** in the top bar finds folders, users, groups and clients by name, username, display name,
+  description, client id, or by the start of an email address. Type at least two characters.
+
+Lists come in pages of 10, 25 (default), 50 or 100.
+
+## Object pages
+
+Every object has a page at `/admin/objects/{id}/…` with these tabs, as far as your permissions allow:
+
+| Tab | Folder | User | Group | Client | Needs |
+|---|---|---|---|---|---|
+| Attributes | name; its contents | identity, account, second factor, memberships | name, description, members | settings, who may sign in, secret | `read` |
+| Access | ✓ | ✓ | ✓ | ✓ | `acl` on the object (Incoming), or on anything (Outgoing) |
+| Theming | | | | ✓ | `read` (`write` to change) |
+| Sign-in | | | | ✓ | `read` (`write` to change) |
+| Audit | ✓ | ✓ | ✓ | ✓ | `read` |
+
+The **actions menu** in the page head holds Move, Delete, Disable/Enable (users) and, for a user
+awaiting approval, Approve. Delete is confirmed inside the menu itself, which states what goes with
+the object (for a group: its memberships and its access entries). Other actions are confirmed in a
+dialog.
+
+Locations are shown from the root down, as far as you can read: someone whose entries are on
+`staff/engineering` sees `Directory › staff › engineering`. An object you cannot read appears by
+name only, without a link, email or location. An object that does not exist and one you may not see
+look the same: "does not exist or is not visible".
+
+## Creating objects
+
+Use **New …** on a list, or the **New** menu at the end of a folder's contents (which preselects that
+folder). The create page:
+
+1. first asks for the folder, offering only folders where you hold `create`;
+2. then the fields the object needs or can never change later:
+
+| Kind | Asked for at creation |
+|---|---|
+| Folder | name |
+| User | email, username, display name, given name, family name, and whether to send a set-password email |
+| Group | name, description |
+| Client | client id, display name, public or confidential |
+
+For a new user, the username, display name, given name and family name are guessed from the email
+while you type: `dave.miller@acmealias.org` fills `dave.miller`, `dave.miller`, `dave` and `miller`.
+A field you type into yourself stops following the email.
+
+A new user has **no password**. Tick the set-password email and the user receives a link to choose one
+(valid 30 minutes; they can always request a new one with "Forgot your password?"). Sending it needs
+`credentials` on the new user; if you lack it, the app says so and someone else has to send it.
+
+A new **confidential** client's secret is shown once, on the create page, until you press Continue.
+Copy it then; it cannot be shown again (only replaced, see [Applications](/docs/users/applications/#secrets)).
+
+If you may create in a folder but cannot read its contents (a non-recursive `create`), the new object
+is created but you cannot open it; the app tells you so.
+
+## Changing objects
+
+Attributes are shown in the same layout whether you are viewing or editing; choose Edit, change, Save.
+Only the fields you changed are sent. A refusal (an email already taken, a username with `@`) is shown
+at the field.
+
+Users:
+
+- **Disable / Enable** (actions menu, needs `write`): disabling ends the user's sessions and
+  application sign-ins at once.
+- **Expires**: a date; the account stops working at the end of that day (UTC). Clear it for "never".
+- **Second factor** section: shows whether the user has enrolled one. With `credentials`, you can
+  **remove second factors** (authenticator app, all passkeys and recovery codes at once), for a user
+  who lost their phone.
+- **Send password reset** (needs `credentials`): emails the user a link. You never see the link or the
+  password; there is no way to set a user's password directly. Refused for an inactive user.
+- **Remove picture** (needs `write`).
+- **Approve** (needs `write`), for self-registered users; see [Self sign-up](/docs/users/self-sign-up/).
+
+## Members and memberships
+
+A group's Attributes list its members; a user's Attributes list the groups they are in. Both lists are
+searchable, can be filtered to entries with an expiry, and end with a row for adding.
+
+- On a group: pick one or more users (only users are offered), optionally set an **expiry date** and a
+  **note** for all of them, and Add. Needs `members` on the group and `read` on each user.
+- On a user: pick one or more groups among those you hold `members` on, with one expiry and note for
+  all.
+- Adding someone who is already a member **renews** the membership with the new expiry and note.
+- Removing asks for confirmation.
+
+## Moving
+
+Move (actions menu) re-parents an object to another folder, chosen by search or from the folder tree.
+You need `admin` on the object (held recursively for a folder) and `create` on the destination. A
+folder takes its whole subtree along, and access entries follow.
+
+> **Caveat:** Moving a user changes what they may do and where they may sign in, within seconds.
+> Moving `alice` from `staff/sales` to `staff/engineering` removes her from the CRM if the CRM admits
+> the folder `staff/sales`, and her next token refresh there fails.
+
+## The Access section
+
+The Access section has two views:
+
+- **Incoming** (needs `acl` on the object): the entries that apply to this object, its own and the
+  inherited ones. Each row shows principal, permissions and target; entries of one principal on one
+  target that agree are shown in one row, each permission revocable on its own. An inherited entry
+  links to the folder it comes from instead of offering revocation. The last row grants: pick a
+  principal, tick one or more permissions, tick "Also everything below" on a folder for recursion, Grant. Each
+  permission's checkbox explains what it allows and implies. **Check a user** ("What may a user do
+  here, and why?") shows which permissions a chosen user holds here, and through which entries.
+- **Outgoing** (users, groups and folders; needs `acl` on something): the entries this principal holds,
+  directly and "via" its groups and folders. The grant row fixes the principal and lets you pick the
+  target.
+
+The grant form only offers permissions you hold on the target, and only targets on which you hold
+`acl`.
+
+## Your own account in the admin app
+
+The top bar shows your picture and name. Its menu offers **My profile**, a light/dark switch (which
+carries over to My profile), and **Sign out**. On a separate admin address, Sign out ends your idp
+session at once; otherwise it leads to the sign-out confirmation page.
