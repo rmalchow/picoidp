@@ -56,11 +56,15 @@ where the rule is either broken or holds only by accident:
   date. The hint reads "At the end of that day, in this browser's time zone." The audit log already
   works this way and is unchanged.
 - **Server-rendered pages and emails show no dates or times**, only durations ("open this link within
-  30 minutes"), as today. Should one ever need a time, it is written in UTC and labelled "UTC".
+  30 minutes"), as today, and the spec now says so.
 - **No data migration.** Stored expiries are already instants and keep ending at the same moment; only
   the date the admin app shows for an old expiry can read one day later for an administrator east of
   UTC (design Decision 5).
-- Docs: the two "23:59:59 UTC" statements in `docs/users/` are replaced.
+- **A PostgreSQL URL may no longer set the session time zone** (`TimeZone=`, `timezone=`,
+  `time_zone=`): it is refused at start, as SQLite URL parameters already are (design Decision 2).
+- **The audit log's detail shows times as local date-times**, not as the raw stored strings.
+- Docs: every "(UTC)" expiry statement in `docs/users/` and the `tzdata`/`TZ` lines in
+  `docs/admin/installation.md` are replaced.
 
 ## Capabilities
 
@@ -71,9 +75,9 @@ None.
 ### Modified Capabilities
 
 - `platform`: a new requirement "Times in UTC" (storage, comparison, API serialisation and input, logs,
-  server-rendered text).
-- `admin-ui`: a new requirement "Dates in the browser's time zone" (expiry picked and shown as local
-  days; the audit range keeps its local days).
+  server-rendered text); "Database selection" also refuses a time zone in a PostgreSQL URL.
+- `admin-ui`: a new requirement "Dates in the browser's time zone" (times shown, and an expiry picked
+  and shown, as local days and times).
 
 ## Impact
 
@@ -87,4 +91,5 @@ None.
 - `deployment/docker-compose.example.yml` (`TZ` removed), `deployment/Dockerfile` (`tzdata` removed).
 - `docs/users/caveats-and-faq.md`, `docs/users/example-setups.md`.
 - No migration, no new dependency (pgx is already in the module graph through the PostgreSQL driver;
-  it becomes a direct import), no new setting, no new endpoint.
+  it becomes a direct import, `go mod tidy` moves it to the direct `require` block), no new setting, no
+  new endpoint.

@@ -79,8 +79,9 @@ is read and before the logger exists. From then on `time.Now()` returns UTC ever
 - the mail `Date:` header reads `+0000`.
 
 `TZ` then has no effect. `deployment/docker-compose.example.yml` drops its `TZ: ${TZ:-UTC}` line and
-`deployment/Dockerfile` drops `tzdata` (and the comment explaining it was there for log timestamps):
-nothing in the binary loads a named zone.
+`deployment/Dockerfile` drops `tzdata` (and the comment explaining it was there for log timestamps).
+Two driver paths could still load a named zone, and both are closed in Decision 2: the PostgreSQL
+driver for a `TimeZone=` URL parameter, and the MariaDB driver for `loc=`.
 
 It lives in `main()`, not in `run()`, because `cmd/idp/main_test.go` calls `run()` and a test must not
 mutate a process-wide variable other tests read concurrently under `-race`.
@@ -110,9 +111,18 @@ depend on Decision 1 alone (tests, `scripts/seed`, and any future binary use the
 | MariaDB | `parseTime=true`, `loc=UTC` | `db.mysqlConfig`, unchanged |
 | SQLite | the driver parses `DATETIME` text with `time.ParseInLocation(…, time.UTC)`; writes carry the offset, always `+00:00` because every written value is UTC | driver default, unchanged; `_time_format` not set (its only value, `sqlite`, is the default format) |
 
-A PostgreSQL URL carrying `TimeZone=…` (allowed: query parameters on `postgres://` URLs are passed
-through) changes the session zone, which affects only `TIMESTAMP` (without zone) values that idp does
-not use; `TIMESTAMPTZ` comparisons are instant comparisons in PostgreSQL regardless of the session zone.
+**A time zone in the database URL is refused.** Found by the review: `gorm.io/driver/postgres`
+v1.6.3 looks for `TimeZone=`/`timezone=`/`time_zone=` in the DSN and, when present, appends its own
+`stdlib.OptionAfterConnect` callback, which calls `time.LoadLocation` on the zone. pgx keeps only the
+*last* `AfterConnect` (`stdlib.OptionAfterConnect` assigns, it does not chain), so ours would be
+silently dropped; and without `tzdata` in the image `LoadLocation("Europe/Berlin")` fails and every
+connection with it. A session zone has no use in idp anyway (it affects only `TIMESTAMP` without zone,
+which idp does not use). So `db.Parse` refuses those three parameters on a `postgres://` URL at start,
+naming `IDP_DATABASE_URL` ("postgres: the time zone is not configurable; idp works in UTC"), exactly as
+it refuses query parameters on a `sqlite:` URL. On MariaDB `db.mysqlConfig` already forces `loc=UTC`
+after parsing; a `loc=Europe/Berlin` in the URL makes the driver's own `ParseDSN` load the zone first
+and fail, which idp already reports as "mysql: invalid query parameters" at start. That is refused
+too, if less specifically; it is left as is.
 
 Worked example, the new store test (all three dialects, `internal/directory`): alice's expiry is set
 to `time.Date(2027, 1, 31, 23, 59, 59, 0, time.FixedZone("", 2*3600))` (23:59:59 at `+02:00`, i.e.
@@ -149,9 +159,13 @@ with status 400, the same answer as a malformed audit `since`. Mechanism: the sh
 `badParam(field)`; `optional[T].UnmarshalJSON` (`admin.go`) turns any error of its inner value into
 such an `UnmarshalTypeError`, and `encoding/json` fills in the field path. The membership body's
 `expires_at`, today a plain `*time.Time`, becomes an `optional[time.Time]` (its absence and `null`
-both still mean "no expiry"), so both expiry fields refuse the same way. As a side effect every
-wrongly typed body field (`{"enabled": "yes"}`) is now named too, which the conventions asked for all
-along.
+both still mean "no expiry"), so both expiry fields refuse the same way. `encoding/json` fills in
+the field path only for a `*json.UnmarshalTypeError`, which is why `optional` converts. Fields already
+decoded into plain Go types that report an `UnmarshalTypeError` (`{"enabled": "yes"}` on a plain
+`bool`) are named through the same `decode` change; a field whose type parses through
+`UnmarshalText` without `optional` (a plain `uuid.UUID` such as the membership body's `member_id`) is
+still refused without a name, because `encoding/json` reports that error without context. Fixing that
+would need a wrapper per such field; it is out of scope here and recorded as a known gap.
 
 Date-only input refused rather than interpreted: a date has no instant until a zone is chosen, and the
 server has no zone to choose (that is the rule). Guessing UTC end of day is exactly the behaviour this
@@ -200,11 +214,26 @@ second, but its local date is the *next* day, so showing it would need `day(x - 
 everywhere. 23:59:59 keeps "the instant's local date is the picked date" true, at the cost of the last
 second of the day, as today.
 
+**Tests run in Europe/Berlin.** A test asserting `fromDateInput('2027-01-31') ===
+new Date(2027, 0, 31, 23, 59, 59).toISOString()` proves nothing on a UTC test runner, where local and
+UTC coincide. The frontend unit tests therefore run with `TZ=Europe/Berlin` (set for the test run in
+`frontend/vitest-base.config.mts`), and assert literals: `'2027-01-31T22:59:59.000Z'`, and
+`day('2027-01-31T23:30:00Z') === '2027-02-01'`.
+
 A daylight-saving day is handled by the browser: `new Date(2027, 2, 28, 23, 59, 59)` is 23:59:59 local
 on the day Europe moves to summer time, whatever the day's length.
 
 The audit range (`audit-list.ts`) already turns local days into instants (the start of From, the start
-of the day after To) and is unchanged; the admin-ui spec now states both under one requirement.
+of the day after To) and is unchanged; its requirement ("Audit log in the app": "whole local days")
+stays the one place that says so.
+
+**The audit detail.** An event's detail is JSON the backend wrote at the time, e.g. a `user.update`
+detail `{"changes": {"expires_at": ["2027-01-31T23:59:59Z", null]}}` or a membership detail with
+`expires_at`. The detail view printed such strings raw (`2027-01-31T23:59:59Z → none`). It now
+recognises a string value that is an RFC 3339 instant and shows it as a local date-time
+(`2027-02-01 00:59:59` in Berlin), like the Time column. Stored details are never rewritten: an event
+recorded on PostgreSQL under a non-UTC `TZ` before this change may hold `…+01:00`; it denotes the same
+instant and is shown the same way.
 
 Rejected:
 
@@ -222,31 +251,42 @@ nothing to migrate, and a migration could not know which zone an old expiry was 
 What changes is only the date the admin app *shows* for an old value, and only for an administrator
 east of UTC: alice's old `2027-01-31T23:59:59Z` shows as 2027-02-01 in Berlin, which is, in fact, the
 local day on which her account stops working (at 00:59:59). West of UTC it still shows 2027-01-31.
-Re-saving the date (pick 2027-01-31 again) makes it end at Berlin's 23:59:59. For a personal project
+Re-saving the date (pick 2027-01-31 again) makes it end at Berlin's 23:59:59. The dev seed
+(`scripts/seed/plan.go`) writes midnight UTC of its dates; those show the intended date in any zone
+from UTC eastwards (the owner's), and the previous day west of UTC. The seed is left alone. For a personal project
 without production data this was judged acceptable; the alternative (an SQL migration in three dialects
 subtracting a guessed offset) would move real deadlines by a guess.
 
 ### 6. Server-rendered pages and emails show no dates or times
 
 The sign-in pages and the five mail templates state validity as durations ("open this link within
-30 minutes", "it works for 24 hours") and never a date or time. That stays the rule: a duration needs no
-time zone and reads the same for everyone. If a server-rendered text ever has to show a time, it is
-written in UTC and labelled "UTC" (`2027-01-31 21:59 UTC`), because the server does not know the
-reader's zone. The rule goes into the spec so that it is not lost.
+30 minutes", "it works for 24 hours") and never a date or time. That becomes the rule: a duration needs
+no time zone and reads the same for everyone, while the server does not know the reader's zone. A
+future text that seems to need a time should say it as a duration, or the rule is revisited in its own
+change.
 
-Rejected: **formatting server-rendered times in a configured zone** (an `IDP_TIME_ZONE` setting) — a new
-setting for text that does not exist today.
+Rejected:
+
+- **A time written in UTC and labelled "UTC"** where one is needed. Considered first; dropped because
+  no text needs one today, and a rule permitting what nothing uses is a rule nobody tests.
+- **Formatting server-rendered times in a configured zone** (an `IDP_TIME_ZONE` setting): a new setting
+  for text that does not exist.
 
 ### 7. Where the rule lives in the specs
 
-- `platform` gains **Times in UTC**: storage, comparison, API serialisation and input, logs and
-  server-rendered text. It is cross-cutting (profile API, admin API, OIDC, mails), so it sits with the
-  other cross-cutting runtime rules (logging, no secrets in logs) rather than in `admin-api`.
-- `admin-ui` gains **Dates in the browser's time zone**: how a picked date becomes an instant and how
-  instants are shown.
-- No existing requirement text changes: the admin API conventions' "malformed → 400 naming the field"
-  already covers Decision 3; the audit range's "whole local days" is restated, not changed; the
-  scenarios naming expiry dates (`yusuf` expired on 2027-03-31) read correctly with local dates.
+- `platform` gains **Times in UTC**: storage, comparison, serialisation and input in the admin and
+  profile APIs, logs and server-rendered text. It is cross-cutting, so it sits with the other
+  cross-cutting runtime rules (logging, no secrets in logs) rather than in `admin-api`. The OIDC
+  endpoints keep Unix seconds (`exp`, `iat`, `auth_time` in tokens and introspection), which the
+  protocols fix and which are UTC by definition; the requirement names only the two JSON APIs idp
+  defines itself, and only their time fields (not the free-form audit `detail`, whose old entries keep
+  what was written).
+- `platform` **Database selection** (MODIFIED) refuses a time zone in a PostgreSQL URL.
+- `admin-ui` gains **Dates in the browser's time zone**: times shown in the browser's zone, and how a
+  picked expiry date becomes an instant. The audit range stays in "Audit log in the app" only.
+- The admin API conventions' "malformed → 400 naming the field" already covers Decision 3 and is
+  unchanged; the scenarios naming expiry dates (`yusuf` expired on 2027-03-31) read correctly with
+  local dates.
 
 ## Risks / Trade-offs
 
