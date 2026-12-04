@@ -155,6 +155,27 @@ An invalid configuration stops the start with one message naming every offending
   re-encoded and scaled down) live in the database, so backups grow by them; the pages load them
   and a generated stylesheet from `/theme/…` on the idp itself, so the Content-Security-Policy
   stays as strict as before.
+- **Sign-in policy** (migration 00015, the same `settings` table). "Require MFA" makes every
+  sign-in to an application include a second factor (an authenticator code, a recovery code or a
+  passkey); "Require passkey" makes that second factor a passkey (and so implies MFA). Both exist
+  once as the default and once per client; the default also says, per field, whether clients may
+  override it, and a client's own value for a field it may not override is kept but has no effect.
+  Set on Settings (`/admin/settings`, needs `write` on the root folder) and on a client's Sign-in tab
+  (needs `write` on the client), or through `/api/policy` and `/api/clients/{id}/policy`. The
+  default also governs the admin app (in both layouts, never a client's override); My profile is
+  never affected, so users can always enrol the factor they are asked for. A change takes effect at
+  the next sign-in and at the next token refresh: a refresh or code exchange of a sign-in that no
+  longer meets the policy is refused (the sign-in is kept and works again if the policy is relaxed).
+  Ways back in:
+  1. no second factor yet: the "requires two-step sign-in" page links to `/profile/security`;
+  2. lost passkey: "Lost your passkey?" on the passkey step leads to a profile sign-in, where an
+     authenticator code or a recovery code completes it, and a new passkey can be registered;
+  3. no administrator can register a passkey while the default requires one: unset it in the
+     database, `UPDATE settings SET require_passkey = NULL WHERE id =
+     '00000000-0000-0000-0000-000000000000'` (`require_mfa` likewise).
+  What a passkey requirement proves is possession of a passkey registered to the user, not how it
+  was registered: any session with a second factor can register one in the profile, and a user
+  without any factor enrols the first one from a password-only session (trust on first use).
 - **Delegation advice.** The meanings of the permissions make some grants stronger than they look:
   - `members` on a group is as strong as the group: the holder can add themselves. Delegate it only
     on groups whose rights the delegate may have.

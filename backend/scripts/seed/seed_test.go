@@ -105,5 +105,12 @@ func TestSeed(t *testing.T) {
 		if st, err := dir.Settings(ctx, wiki.ID); err != nil || st.Theme.BackgroundType != "image/jpeg" || st.Theme.Accent != "" {
 			t.Errorf("wiki's theme: %+v %v", st.Theme, err)
 		}
+		// The worked example's sign-in policy: crm requires a passkey.
+		if p, err := dir.PolicyFor(ctx, crm.ID); err != nil || !p.RequirePasskey || p.RequireMFA {
+			t.Errorf("crm's policy: %+v %v", p, err)
+		}
+		if p, err := dir.PolicyFor(ctx, wiki.ID); err != nil || p.MFA() {
+			t.Errorf("wiki's policy: %+v %v", p, err)
+		}
 	})
 }

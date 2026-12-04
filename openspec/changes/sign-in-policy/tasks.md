@@ -33,9 +33,9 @@ SQLite, PostgreSQL and MariaDB (`internal/db/dbtest`, `development/dev test`).
 
 ## 5. Seed and docs (Decision 14)
 
-- [ ] 5.1 `scripts/seed/plan.go`: default `overridable = "require_mfa require_passkey"`, crm `require_passkey = true`; left alone when a policy is already stored
-- [ ] 5.2 `deployment/README.md`: a "Sign-in policy" bullet (what it does; set on Settings and a client's Sign-in tab or `/api/policy`; default needs `write` on the root folder; takes effect at the next sign-in and token refresh; the profile is never affected; the three ways back in of design Risks; what a passkey requirement proves and trust on first use)
-- [ ] 5.3 `docs/development.md`: the seeded policy (crm requires a passkey), where to see and change it
+- [x] 5.1 `scripts/seed/plan.go`: default `overridable = "require_mfa require_passkey"`, crm `require_passkey = true`; left alone when a policy is already stored
+- [x] 5.2 `deployment/README.md`: a "Sign-in policy" bullet (what it does; set on Settings and a client's Sign-in tab or `/api/policy`; default needs `write` on the root folder; takes effect at the next sign-in and token refresh; the profile is never affected; the three ways back in of design Risks; what a passkey requirement proves and trust on first use)
+- [x] 5.3 `docs/development.md`: the seeded policy (crm requires a passkey), where to see and change it
 
 ## 6. Admin app (Decision 13)
 

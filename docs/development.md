@@ -149,6 +149,11 @@ migrates nor bootstraps, and stops with "start the idp first (no group admins)" 
   See them at `/login?return=/oauth2/authorize?client_id=crm` (or `wiki`), and plain `/login`;
   edit them in the admin app at `/admin/settings` (the default) and on the Theming tab of `crm` and
   `wiki`. A theme that has anything set is left as it is.
+- the sign-in policy: the default lets clients override both fields and requires nothing; `crm`
+  requires a passkey. See it at `/login?return=/oauth2/authorize?client_id=crm`: after the password,
+  a user with a passkey is offered only the passkey. Change it in the admin app on `/admin/settings`
+  (the default) and on the Sign-in tab of `crm`, or through `/api/policy` and
+  `/api/clients/{id}/policy`. A policy that has anything set is left as it is.
 
 **Rerunning** is safe: whatever exists (looked up by username, group name, client id, folder name) is
 used where it is and left unchanged, existing memberships, entries and admissions are skipped, and a

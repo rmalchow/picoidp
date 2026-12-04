@@ -149,6 +149,22 @@ var themes = []theme{
 	{"wiki", "", "", "", "", nil, drawBackdrop},
 }
 
+// policy is sign-in-policy's worked example (design.md Decision 14): the default lets clients
+// override both fields and sets nothing; crm requires a passkey. Client "" is the default.
+type policy struct {
+	client string
+	patch  directory.PolicyPatch
+}
+
+var policies = func() []policy {
+	yes := true
+	on := &yes
+	return []policy{
+		{"", directory.PolicyPatch{Overridable: &[]string{"require_mfa", "require_passkey"}}},
+		{"crm", directory.PolicyPatch{RequirePasskey: &on}},
+	}
+}()
+
 // seeder applies the plan, counting what it created and what it found.
 type seeder struct {
 	ctx               context.Context
@@ -220,6 +236,11 @@ func apply(ctx context.Context, gdb *gorm.DB, dir *directory.Service, acc *acces
 	for _, th := range themes {
 		if err := s.theme(th); err != nil {
 			return s.created, s.existing, fmt.Errorf("theme %q: %w", th.client, err)
+		}
+	}
+	for _, p := range policies {
+		if err := s.policy(p); err != nil {
+			return s.created, s.existing, fmt.Errorf("policy %q: %w", p.client, err)
 		}
 	}
 	return s.created, s.existing, nil
@@ -475,6 +496,32 @@ func (s *seeder) theme(th theme) error {
 		}
 	}
 	s.made("theme %s", name)
+	return nil
+}
+
+// policy sets a sign-in policy that does not exist yet; one that has anything stored is left as
+// it is.
+func (s *seeder) policy(p policy) error {
+	id, name := directory.DefaultSettingsID, "default"
+	if p.client != "" {
+		cl, err := s.dir.ClientBySlug(s.ctx, p.client)
+		if err != nil {
+			return err
+		}
+		id, name = cl.ID, p.client
+	}
+	st, err := s.dir.Settings(s.ctx, id)
+	if err != nil {
+		return err
+	}
+	if !st.Policy.IsZero() {
+		s.existing++
+		return nil
+	}
+	if _, _, err := s.dir.UpdatePolicy(s.ctx, directory.System, id, p.patch); err != nil {
+		return err
+	}
+	s.made("sign-in policy %s", name)
 	return nil
 }
 
