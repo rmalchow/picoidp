@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -230,7 +232,8 @@ func TestAdminAPI(t *testing.T) {
 		if resp := f.req("DELETE", h, obj(f.alice.ID), nil, carol); resp.StatusCode != 403 {
 			t.Errorf("delete with credentials: %d", resp.StatusCode)
 		}
-		if o := jsonOf(t, f.req("GET", h, obj(f.alice.ID), nil, carol)); !equalNames(o["path"], "/", "staff", "eng") || o["second_factor"] != false {
+		if o := jsonOf(t, f.req("GET", h, obj(f.alice.ID), nil, carol)); !equalNames(o["path"], "/", "staff", "eng") || o["second_factor"] != false ||
+			fmt.Sprint(o["factors"]) != "map[passkeys:0 totp:false]" {
 			t.Errorf("alice for carol: %v", o)
 		}
 
@@ -1141,5 +1144,91 @@ func TestApproveAdmin(t *testing.T) {
 		if code, _, _ := errOf(t, resp); resp.StatusCode != 409 || code != "not_awaiting" {
 			t.Errorf("again: %d %s", resp.StatusCode, code)
 		}
+	})
+}
+
+// TestUserFactors: a reader sees a user's factor kinds and passkey count on the object, in listings and
+// on member references it can read, and never a passkey's name or id (user-factor-status).
+func TestUserFactors(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := newAdminFixture(t, gdb, "")
+		ctx := context.Background()
+		f.grant(f.eng.ID, f.carol.ID, access.Read, true)
+		f.grant(f.wiki.ID, f.carol.ID, access.Read, false)
+		carol, h := f.login("carol"), baseHost
+		now := time.Now().UTC().Truncate(time.Microsecond)
+		if err := gdb.Exec("INSERT INTO totp_secrets (user_id, secret, last_step, created_at) VALUES (?, ?, ?, ?)", f.alice.ID, "x", 0, now).Error; err != nil {
+			t.Fatal(err)
+		}
+		var keyIDs []string
+		for _, name := range []string{"MacBook", "Phone"} {
+			id := uuid.Must(uuid.NewV7())
+			keyIDs = append(keyIDs, id.String())
+			if err := gdb.Create(&auth.Passkey{ID: id, UserID: f.alice.ID, Name: name, CredentialID: "cred-" + name, CredentialKey: id.String(),
+				PublicKey: []byte{1}, CreatedAt: now}).Error; err != nil {
+				t.Fatal(err)
+			}
+		}
+		for _, u := range []uuid.UUID{f.alice.ID, f.erin.ID} {
+			if err := f.dir.AddMember(ctx, f.root, f.wiki.ID, u, nil, ""); err != nil {
+				t.Fatal(err)
+			}
+		}
+		want := "map[passkeys:2 totp:true]"
+		check := func(what, body string) {
+			t.Helper()
+			for _, secret := range append(keyIDs, "MacBook", "Phone", "cred-") {
+				if strings.Contains(body, secret) {
+					t.Errorf("%s carries %q", what, secret)
+				}
+			}
+		}
+		resp := f.req("GET", h, "/api/objects/"+f.alice.ID.String(), nil, carol)
+		b, _ := io.ReadAll(resp.Body)
+		var o map[string]any
+		_ = json.Unmarshal(b, &o)
+		if o["second_factor"] != true || fmt.Sprint(o["factors"]) != want {
+			t.Errorf("alice: %v %v", o["second_factor"], o["factors"])
+		}
+		check("object", string(b))
+
+		resp = f.req("GET", h, "/api/folders/"+f.eng.ID.String()+"/children", nil, carol)
+		b, _ = io.ReadAll(resp.Body)
+		var kids struct{ Items []map[string]any }
+		_ = json.Unmarshal(b, &kids)
+		found := false
+		for _, it := range kids.Items {
+			if it["name"] == "alice" {
+				found = fmt.Sprint(it["factors"]) == want
+			}
+		}
+		if !found {
+			t.Errorf("children: %s", b)
+		}
+		check("children", string(b))
+
+		resp = f.req("GET", h, "/api/groups/"+f.wiki.ID.String()+"/members", nil, carol)
+		b, _ = io.ReadAll(resp.Body)
+		var members struct {
+			Items []struct{ Member map[string]any }
+		}
+		_ = json.Unmarshal(b, &members)
+		if len(members.Items) != 2 {
+			t.Fatalf("members: %s", b)
+		}
+		for _, m := range members.Items {
+			got, has := m.Member["factors"]
+			switch m.Member["id"] {
+			case f.alice.ID.String():
+				if fmt.Sprint(got) != want {
+					t.Errorf("alice as member: %v", got)
+				}
+			case f.erin.ID.String(): // unreadable to carol
+				if has {
+					t.Errorf("erin as member carries factors: %v", got)
+				}
+			}
+		}
+		check("members", string(b))
 	})
 }

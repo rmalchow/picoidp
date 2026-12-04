@@ -371,20 +371,41 @@ func (s *Service) RemoveSecondFactors(ctx context.Context, actor directory.Actor
 	})
 }
 
-// SecondFactors reports, for each of the users, whether they have a TOTP secret or a passkey.
-func (s *Service) SecondFactors(ctx context.Context, userIDs []uuid.UUID) (map[uuid.UUID]bool, error) {
-	out := map[uuid.UUID]bool{}
+// Factors are the kinds of second factor a user has: never a secret, id or name.
+type Factors struct {
+	TOTP     bool `json:"totp"`
+	Passkeys int  `json:"passkeys"`
+}
+
+// Any reports whether there is a second factor at all.
+func (f Factors) Any() bool { return f.TOTP || f.Passkeys > 0 }
+
+// SecondFactors reports, for each of the users, whether they have a TOTP secret and how many
+// passkeys; a user without either is absent (the zero Factors).
+func (s *Service) SecondFactors(ctx context.Context, userIDs []uuid.UUID) (map[uuid.UUID]Factors, error) {
+	out := map[uuid.UUID]Factors{}
 	if len(userIDs) == 0 {
 		return out, nil
 	}
-	for _, m := range []any{&totpSecret{}, &Passkey{}} {
-		var ids []uuid.UUID
-		if err := s.db.WithContext(ctx).Model(m).Where("user_id IN ?", userIDs).Distinct().Pluck("user_id", &ids).Error; err != nil {
-			return nil, err
-		}
-		for _, id := range ids {
-			out[id] = true
-		}
+	gdb := s.db.WithContext(ctx)
+	var totp []uuid.UUID
+	if err := gdb.Model(&totpSecret{}).Where("user_id IN ?", userIDs).Pluck("user_id", &totp).Error; err != nil {
+		return nil, err
+	}
+	for _, id := range totp {
+		out[id] = Factors{TOTP: true}
+	}
+	var keys []struct {
+		UserID uuid.UUID
+		N      int
+	}
+	if err := gdb.Model(&Passkey{}).Select("user_id, COUNT(*) AS n").Where("user_id IN ?", userIDs).Group("user_id").Scan(&keys).Error; err != nil {
+		return nil, err
+	}
+	for _, k := range keys {
+		f := out[k.UserID]
+		f.Passkeys = k.N
+		out[k.UserID] = f
 	}
 	return out, nil
 }
