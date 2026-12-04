@@ -1,0 +1,266 @@
+---
+title: Installation
+description: Run the container image, bootstrap the first administrator, put a TLS reverse proxy in front and choose a database.
+order: 2
+---
+
+## Prerequisites
+
+- A host name of its own for the idp, e.g. `idp.example.com` (the idp cannot live under a path of
+  another site). Optionally a second one for the admin app, e.g. `admin.idp.example.com`.
+- A reverse proxy that terminates TLS for that name. The idp itself speaks plain HTTP only and
+  refuses an `https`-less `IDP_BASE_URL` unless the host is `localhost` or a loopback address.
+- An SMTP server the idp may send through. It is **required**: the first administrator receives
+  their set-password link by email, and password resets and sign-up links travel by email. See
+  [Mail](/docs/admin/mail/).
+- A database: a volume for SQLite, or a PostgreSQL or MariaDB 10.11+ database.
+- `openssl` (or any other source of random bytes) to generate two secrets.
+- Accurate time on the host (NTP). TOTP codes, token expiry and the signing-key schedule all
+  depend on the clock.
+
+## The image
+
+```text
+harbor.rand0m.me/public/idp:<tag>
+```
+
+- Tags: the short commit SHA of the build (CI tags every pushed build), plus `latest`. Pin a SHA tag
+  in production so an upgrade is a deliberate change of one line.
+- Contents: the static `idp` binary (built with `CGO_ENABLED=0`, linux/amd64 only) on Alpine, with
+  `ca-certificates` and `tzdata`. The profile and admin apps are embedded in the binary.
+- Runs as user `idp` (uid 1000). `/var/lib/idp` is a volume owned by that user, so a fresh named
+  volume is writable for SQLite.
+- `IDP_LISTEN_ADDR=:8080` is set in the image, and the image's `HEALTHCHECK` probes
+  `http://127.0.0.1:8080/livez` every 30 seconds. Change the listen address only together with the
+  healthcheck.
+- The image contains no shell tools beyond BusyBox and **no `sqlite3`**; backups are taken from
+  outside the container (see [Operations](/docs/admin/operations/#backups)).
+
+To build an image yourself from a checkout: `deployment/build.sh` (`DRY_RUN=1` prints what it would
+build, `PUSH=1` pushes to `$REGISTRY`, default `harbor.rand0m.me/public`).
+
+## Generate the secrets
+
+Two secrets are required. Generate each once and store them where your other deployment secrets
+live (an untracked `.env` file next to the compose file, a secret store, …):
+
+```sh
+openssl rand -base64 32   # IDP_PASSWORD_PEPPER (at least 32 bytes)
+openssl rand -base64 32   # IDP_KEY_ENCRYPTION_KEY (exactly 32 bytes)
+```
+
+> **Warning:** Back both up **together with the database**, but not in the same place. A database
+> backup without them is only half a backup: without the pepper no password verifies, without the
+> key encryption key no TOTP secret, recovery code or signing key decrypts. Details in
+> [Keys and secrets](/docs/admin/keys-and-secrets/).
+
+## Docker Compose walk-through
+
+The repository ships `deployment/docker-compose.example.yml`, the smallest real deployment (SQLite
+in a named volume). Annotated:
+
+```yaml
+name: idp
+
+services:
+  idp:
+    image: harbor.rand0m.me/public/idp:${TAG:-latest}   # pin a SHA tag in production
+    restart: unless-stopped
+    environment:
+      IDP_BASE_URL: https://idp.example.com              # the issuer; no path, no trailing slash
+      # IDP_ADMIN_URL: https://admin.idp.example.com     # optional separate admin host
+      IDP_DATABASE_URL: sqlite:/var/lib/idp/idp.db
+      IDP_LOG_LEVEL: info
+      IDP_PASSWORD_PEPPER: ${IDP_PASSWORD_PEPPER:?set in .env}
+      IDP_KEY_ENCRYPTION_KEY: ${IDP_KEY_ENCRYPTION_KEY:?set in .env}
+      IDP_SMTP_URL: ${IDP_SMTP_URL:?set in .env, e.g. smtps://idp:password@mail.example.com}
+      # The proxy's connections arrive from docker's bridge gateway in this range.
+      IDP_TRUSTED_PROXIES: 172.16.0.0/12
+      # Only for the very first start against an empty database:
+      IDP_BOOTSTRAP_ADMIN_USERNAME: admin
+      IDP_BOOTSTRAP_ADMIN_EMAIL: admin@example.com
+      TZ: ${TZ:-UTC}                                     # log timestamps only; stored times are UTC
+    volumes:
+      - idp:/var/lib/idp
+    # Only the reverse proxy should reach it: loopback or an internal network.
+    ports:
+      - "127.0.0.1:8080:8080"
+
+volumes:
+  idp:
+```
+
+The `.env` next to it (never commit it, `chmod 600`):
+
+```sh
+IDP_PASSWORD_PEPPER=Zm9v...   # openssl rand -base64 32
+IDP_KEY_ENCRYPTION_KEY=YmFy... # openssl rand -base64 32
+IDP_SMTP_URL=smtps://idp:mail-password@mail.example.com
+```
+
+Start it and follow the log:
+
+```sh
+docker compose -f docker-compose.example.yml up -d
+docker compose -f docker-compose.example.yml logs -f idp
+```
+
+## First start and the first administrator
+
+On the very first start against an empty database, the log shows, in order (JSON by default,
+abbreviated here):
+
+```text
+starting            version=… base_url=https://idp.example.com admin_url=
+database            dialect=sqlite name=/var/lib/idp/idp.db
+database schema up to date
+mail                server=mail.example.com:465 tls=implicit
+set-password email queued   username=admin
+listening           addr=[::]:8080
+```
+
+What happens:
+
+1. Migrations create the schema.
+2. A signing key for the current 30-day window is generated and stored encrypted.
+3. Because the directory has **no users**, the bootstrap runs in one transaction: it creates the
+   user `IDP_BOOTSTRAP_ADMIN_USERNAME` with `IDP_BOOTSTRAP_ADMIN_EMAIL` in the root folder, a group
+   `admins` in the root folder, makes the user a member, and grants `admins` the permission `admin`
+   recursively on the root folder. The event `directory.bootstrap` is recorded with the actor
+   `system`.
+4. The new administrator is emailed a link to `/password/reset` to choose a password. The link is
+   valid for **30 minutes** and is never logged. If it expires, use `/password/forgot` with the
+   username or address.
+
+Then sign in at `https://idp.example.com/admin/` (or on the admin host), and continue in the admin
+app; the [user documentation](/docs/users/) explains folders, permissions and clients.
+
+Good to know about the bootstrap:
+
+- Both variables or neither: setting only one stops the start.
+- Once the directory has any user, the variables are ignored. You may leave them set or remove
+  them; removing them after the first start is tidier.
+- With an empty directory and no bootstrap variables, the idp logs
+  `the directory has no users; set IDP_BOOTSTRAP_ADMIN_USERNAME and IDP_BOOTSTRAP_ADMIN_EMAIL` and
+  starts anyway, with nobody able to administer it. Set the variables and restart.
+- A group called `admins` somewhere other than the root folder makes the bootstrap fail and the
+  start stop.
+- There is no command-line way to set a password: the first administrator **depends on mail**. If
+  your real SMTP server is not ready yet, point `IDP_SMTP_URL` at a mail catcher for the first start
+  (for example Mailpit with `smtp://mailpit:1025?tls=none`), take the link from there, then switch.
+
+## Reverse proxy and TLS
+
+The idp expects to sit behind a proxy that:
+
+1. **Terminates TLS** for `IDP_BASE_URL`'s host (and `IDP_ADMIN_URL`'s, if set).
+2. **Passes the original `Host` header.** With a separate admin host, the idp tells the two hosts
+   apart by `Host` alone. A proxy that rewrites `Host` to the upstream address sends admin traffic to
+   the base host's routes, where the admin API is 404 and `/admin` redirects to itself.
+3. **Appends the client address to `X-Forwarded-For`**, and is listed in `IDP_TRUSTED_PROXIES`.
+   The idp takes the rightmost `X-Forwarded-For` entry that is not a trusted proxy as the client
+   address. Without the setting, every client looks like the proxy and the sign-in throttle slows
+   down everyone for one guesser; the idp logs a one-time warning when it sees `X-Forwarded-For`
+   with `IDP_TRUSTED_PROXIES` empty.
+4. Optionally **adds `Strict-Transport-Security`**. The idp sets CSP, `nosniff`,
+   `Referrer-Policy` and `Cache-Control` itself, but not HSTS, since it never sees TLS.
+
+The idp ignores `X-Forwarded-Proto` and `X-Forwarded-Host`: URLs come from configuration only.
+`X-Request-Id` from the proxy is adopted when it consists of 1 to 64 characters from
+`A-Z a-z 0-9 . _ -` (Traefik's ids pass), so proxy and idp logs share a request id.
+
+### Traefik (docker labels)
+
+```yaml
+services:
+  idp:
+    image: harbor.rand0m.me/public/idp:<sha>
+    environment:
+      IDP_BASE_URL: https://idp.example.com
+      IDP_ADMIN_URL: https://admin.idp.example.com
+      IDP_TRUSTED_PROXIES: 172.16.0.0/12   # the compose network's range; narrow it if you can
+      # … the rest as above
+    networks: [proxy]
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.idp.rule=Host(`idp.example.com`) || Host(`admin.idp.example.com`)"
+      - "traefik.http.routers.idp.entrypoints=websecure"
+      - "traefik.http.routers.idp.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.idp.middlewares=idp-hsts"
+      - "traefik.http.middlewares.idp-hsts.headers.stsSeconds=31536000"
+      - "traefik.http.services.idp.loadbalancer.server.port=8080"
+```
+
+Traefik keeps the `Host` header and appends `X-Forwarded-For` by default. No port needs publishing
+on the idp container: Traefik reaches it on the shared network.
+
+### nginx
+
+```text
+server {
+    listen 443 ssl;
+    server_name idp.example.com admin.idp.example.com;
+    # ssl_certificate …; ssl_certificate_key …;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+
+    location / {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_set_header Host $host;                                   # required
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;   # required
+        proxy_set_header X-Request-Id $request_id;
+    }
+}
+```
+
+With nginx on the same host and the port bound to `127.0.0.1`, set `IDP_TRUSTED_PROXIES=127.0.0.1`.
+
+## Choosing a database
+
+| | SQLite | PostgreSQL | MariaDB |
+|---|---|---|---|
+| Extra service to run | none | yes | yes |
+| Replicas | **one** instance only | several | several |
+| Concurrent migration lock | not needed (one host) | advisory lock | lock table `goose_lock` |
+| Backup | file copy while stopped, or `sqlite3 .backup` | `pg_dump` | `mariadb-dump --single-transaction` |
+| Sweet spot | small team, a few thousand users | existing PG operations, HA | existing MariaDB operations |
+
+**SQLite.** `sqlite:/var/lib/idp/idp.db` (also `sqlite:///var/lib/idp/idp.db`). The file is created
+on first start. The idp forces its own options (WAL journal, foreign keys on, a 5-second busy
+timeout, immediate write transactions), so the URL takes **no query parameters**, and in-memory
+databases are refused. SQLite serialises writers: fine for one instance and thousands of users,
+wrong for several replicas. Keep the file on a local disk, not a network file system.
+
+- Upside: nothing to operate; backups are a file.
+- Downside: no second replica; a WAL database must not be copied while running (three files:
+  `idp.db`, `idp.db-wal`, `idp.db-shm`).
+
+**PostgreSQL.** `postgres://user:password@host:5432/idp?sslmode=require` (or `postgresql://`). The
+URL goes to the driver as it is, so the usual parameters (`sslmode`, `sslrootcert`, …) work. Create
+an empty database owned by the idp's user; the idp creates its tables.
+
+- Upside: several replicas; mature backup and replication tooling.
+- Downside: one more service to run, patch and back up.
+
+**MariaDB 10.11+.** `mysql://user:password@host:3306/idp`. Create the database with the binary
+collation the schema depends on:
+
+```sql
+CREATE DATABASE idp CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin;
+CREATE USER 'idp'@'%' IDENTIFIED BY '…';
+GRANT ALL PRIVILEGES ON idp.* TO 'idp'@'%';
+```
+
+The idp sets `parseTime`, UTC and `utf8mb4` itself; other driver parameters can be given in the
+query string.
+
+- Upside: as PostgreSQL.
+- Downside: MariaDB commits DDL immediately, so a migration interrupted halfway is re-run at the next
+  start (the migrations are written to survive that); MySQL proper is not a tested target.
+
+Switching databases later means moving data yourself: there is no export/import tool.
+
+## Next steps
+
+- Read the [Configuration reference](/docs/admin/configuration/) once end to end.
+- Work through the [hardening checklist](/docs/admin/security/#hardening-checklist).
+- Set up [backups](/docs/admin/operations/#backups) before you onboard users.

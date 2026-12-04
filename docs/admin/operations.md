@@ -1,0 +1,224 @@
+---
+title: Operations
+description: Upgrades and migrations, backups and restores per database, health checks, logs, background jobs and routine maintenance.
+order: 8
+---
+
+## Upgrades
+
+Migrations are embedded in the binary and applied **at every start, before the port opens**. There
+are **no down migrations**: the way back is restoring the backup and running the previous image. A
+binary older than the database's schema refuses to start
+(`migrate: database schema is at version 16, this binary knows up to 15`), so an accidental downgrade
+cannot damage data.
+
+Procedure:
+
+1. Read the release's changes and the [upgrade notes](#upgrade-notes) below for anything between
+   your version and the new one.
+2. **Stop every replica.** The migration lock (PostgreSQL advisory lock, MariaDB lock table
+   `goose_lock`) protects concurrent *starts* only; an old replica still running can break, or break
+   the migration, once a migration changes a table it reads.
+3. **Back up** the database (below), and keep the current image tag at hand.
+4. Change the image tag and start **one** instance. Watch for `database schema up to date` and
+   `listening` in the log.
+5. Check `/readyz`, sign in, open the admin app.
+6. Start the other replicas.
+
+To roll back: stop, restore the backup taken in step 3, start the previous image. Anything written
+after the upgrade is lost.
+
+On MariaDB, DDL statements commit immediately, so a migration interrupted halfway (a crash, a
+killed container) leaves part of it applied without recording its version. The migrations are written
+to be re-run safely: just start again. Leftover tables such as `memberships_nested` found outside a
+start need no action.
+
+Applied versions are recorded in the table `goose_db_version`:
+
+```sql
+SELECT version_id, is_applied, tstamp FROM goose_db_version ORDER BY id DESC LIMIT 3;
+```
+
+### Upgrade notes
+
+Behaviour changes an operator must act on, oldest first:
+
+| Change | Migration | What to check |
+|---|---|---|
+| Client admission by principals | 00009 | A client admits exactly the users, groups and folders under "Who may sign in". Formerly open clients list the root folder `/`; restricted ones keep their groups. Groups listed on a formerly open client now also admit their members: review before removing `/`. New clients admit nobody. |
+| Flat groups | 00010 (Go), 00011 | Groups no longer contain groups. Users who were members through a nested group became direct members, with the note `flattened from nested group …`, audited with actor `system`. Removing a user from a former inner group no longer removes them from the outer one: review memberships whose note starts with `flattened from`. |
+| Read upwards | none | Whoever can read an object can read the folders above it (name, timestamps, own audit events). Delegates now see `/` and the path down, and may name those folders as principals. |
+| "Send groups claim" | 00013 | `groups_claim` became the toggle `send_groups`, on for existing clients. Clients that had `all` now receive only the groups listed under "Who may sign in": list them before upgrading. |
+| Theming | 00014 | New table `settings`; theme images are stored in the database, so backups grow. |
+| Sign-in policy | 00015 | Policy fields in `settings`. The default policy also governs the admin app. |
+| Self sign-up | 00016 | `users.approved_at`; existing users are marked approved. Sign-up stays closed until configured. |
+| `IDP_PUBLIC_URL` renamed | none | Renamed to `IDP_BASE_URL`; the start stops with a hint if only the old name is set. |
+| `IDP_KEY_ENCRYPTION_KEY` required | none | Set it before upgrading to a version that requires it. |
+
+## Backups
+
+What to back up:
+
+1. **The database.**
+2. **`IDP_PASSWORD_PEPPER` and `IDP_KEY_ENCRYPTION_KEY`**, once, separately (they change only when
+   you rotate them). Without them a restored database is of little use: see
+   [Keys and secrets](/docs/admin/keys-and-secrets/).
+3. Your deployment files: compose file, settings file and its images, proxy configuration.
+
+There is no built-in backup job and no export command; use the database's own tools. The database
+holds everything else: directory, clients, sessions, signing keys, theme images, audit trail.
+
+### SQLite
+
+The database runs in WAL mode: `idp.db` plus `idp.db-wal` and `idp.db-shm` while running. **Do not
+copy `idp.db` alone from a running instance.** Either stop the container briefly:
+
+```sh
+docker compose stop idp
+docker run --rm -v idp_idp:/data -v "$PWD/backup:/backup" alpine \
+  sh -c 'cp /data/idp.db* /backup/'          # all files, consistent while stopped
+docker compose start idp
+```
+
+or take an online backup with the `sqlite3` tool, which the idp image does not contain. Run it from
+another container that mounts the same volume:
+
+```sh
+docker run --rm -v idp_idp:/data -v "$PWD/backup:/backup" alpine \
+  sh -c 'apk add --no-cache sqlite >/dev/null && sqlite3 /data/idp.db ".backup /backup/idp-$(date +%F).db"'
+```
+
+(`idp_idp` is the volume name compose gives the volume `idp` of the project `idp`; check with
+`docker volume ls`.) The result is a single consistent file.
+
+Restore: stop the idp, replace `idp.db` with the backup and delete any `idp.db-wal` and `idp.db-shm`
+next to it, make sure the files belong to uid 1000, start.
+
+### PostgreSQL
+
+```sh
+pg_dump --format=custom --no-owner --dbname="postgres://idp:…@db:5432/idp" > idp-$(date +%F).dump
+```
+
+`pg_dump` takes a consistent snapshot while the idp runs. Restore into an empty database:
+
+```sh
+createdb -O idp idp
+pg_restore --no-owner --role=idp --dbname=idp idp-2026-12-04.dump
+```
+
+### MariaDB
+
+```sh
+mariadb-dump --single-transaction --routines --default-character-set=utf8mb4 \
+  -h db -u idp -p idp > idp-$(date +%F).sql
+```
+
+`--single-transaction` gives a consistent snapshot of the InnoDB tables without locking the idp
+out. Restore into a database created with `CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin`:
+
+```sh
+mariadb -h db -u idp -p idp < idp-2026-12-04.sql
+```
+
+### After a restore
+
+- Start the **same image version** the backup was made with, or a newer one (which migrates). An
+  older one refuses to start.
+- Use the pepper and key encryption key that were current when the backup was made.
+- Sessions, refresh tokens and reset links are restored as they were: sign-ins made after the backup
+  are gone, older ones may come back. If the restore follows a compromise, sign everyone out
+  (`DELETE FROM sessions; DELETE FROM grants;`).
+- Signing keys created after the backup are gone; the idp creates what is missing at start. Clients
+  re-fetch the JWKS when they meet an unknown key id.
+
+Test a restore at least once, on a scratch host, before you need it.
+
+## Health
+
+| Endpoint | Answers | Use for |
+|---|---|---|
+| `GET /livez` | `200 ok` while the process serves | liveness; the image's `HEALTHCHECK` |
+| `GET /readyz` | `200 ok` when the database answers a ping within 2 seconds, `503 database unavailable` otherwise | readiness, load-balancer checks |
+
+Both need no authentication, reveal no configuration, and are served on the base host and the admin
+host alike. The port opens only after migrations, the signing-key check and the settings are done, so
+a successful connection means the start completed.
+
+```yaml
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/readyz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+```
+
+There is **no metrics endpoint**. Derive what you need from the logs (request statuses and durations,
+the warnings below) and from the database.
+
+## Logs
+
+Logs go to stderr, JSON by default (`IDP_LOG_FORMAT=text` for humans), at `IDP_LOG_LEVEL` (`info`).
+Every request produces one line:
+
+```json
+{"time":"2026-12-04T09:12:03.512Z","level":"INFO","msg":"request","method":"POST","path":"/login","status":303,"duration":182400000,"request_id":"3KQ4N7ZB2X6PL5TMWQ8RVD2HAY"}
+```
+
+`duration` is in nanoseconds in JSON output. The request id is returned to the browser in
+`X-Request-Id` and adopted from the proxy when valid, so a user's error report can be matched to a
+line.
+
+Lines worth alerting on:
+
+| Message | Level | Meaning |
+|---|---|---|
+| `request` with `status` 500 | info | Something failed; look for `request failed` with the same `request_id`. |
+| `request failed` | error | The error behind a 500 page. |
+| `mail not sent` | error | An email failed (template and user id given). Check SMTP. |
+| `signup mail cap reached` | warn | More than 30 sign-up mails in a minute. |
+| `signup awaits approval, no approver` | warn | Nobody holds `write` on a new account awaiting approval. |
+| `refresh token reused, sign-in revoked` | warn | A refresh token was replayed: a client bug or a stolen token. |
+| `signing key maintenance failed` | error | The hourly key job failed; the next run retries. |
+| `session purge failed`, `membership purge failed` | error | A purge failed; the next run retries. |
+| `request carries X-Forwarded-For but IDP_TRUSTED_PROXIES is empty…` | warn | Proxy not configured; throttling sees one address. |
+| `unknown setting, ignored` | warn | A misspelt `IDP_*` variable. |
+| `settings: client not found`, `settings: folder not found` | warn | The settings file names something that does not exist. |
+| `passkey registration refused` | warn | A user's authenticator was refused (with the reason). |
+| `sql` | warn | A statement took longer than 200 ms. |
+
+## Background jobs
+
+Three jobs run inside every process; nothing needs scheduling from outside.
+
+| Job | Interval | Does |
+|---|---|---|
+| Session purge | at start, then hourly | Deletes ended sessions (expired, idle, or of a disabled, expired or unapproved user) and expired reset tokens. |
+| Membership purge | at start, then daily | Deletes expired group memberships, each audited as `membership.expire` with actor `system`. Until then expired memberships already count as absent. |
+| Signing-key maintenance | hourly (and at start) | Creates the current and the next window's key, deletes keys past their publication, deletes ended sign-ins (`grants`). |
+
+With several replicas each runs them; they are written to be safe concurrently.
+
+Not purged by anything: `audit_events` (see [Security](/docs/admin/security/#audit-trail)) and
+deleted-user leftovers in the audit trail (by design). Sign-up attempts that were never confirmed
+leave nothing behind.
+
+## Routine tasks
+
+| Task | How |
+|---|---|
+| Rotate the pepper | [Keys and secrets](/docs/admin/keys-and-secrets/#rotating-the-pepper) |
+| Rotate a client secret | admin app, the client's page; update the application at once |
+| Sign everyone out | `DELETE FROM sessions;` (and `DELETE FROM grants;` for refresh tokens too) |
+| Change a setting | edit the environment or settings file, restart |
+| Find accounts awaiting approval | admin app, Users, "Awaiting approval" |
+| Change `IDP_BASE_URL` | Avoid it: the issuer changes (every client must be reconfigured and tokens stop verifying) and every passkey becomes unusable (bound to the host name). If you must, announce it, update all clients, and tell users to remove and re-add their passkeys after signing in with password and their other factor. |
+| Inspect the database size | SQLite: the file size; theme images and avatars are the largest rows, followed by the audit trail. |
+
+## Shutdown
+
+On SIGTERM or SIGINT the idp stops accepting connections, lets requests in flight finish within
+`IDP_SHUTDOWN_GRACE` (10s), waits for mails being sent and the background jobs, closes the database
+and exits 0. Requests still running at the end of the grace period are cut off and the exit status is
+1. Docker's default stop timeout is also 10 seconds; with a longer grace, raise `stop_grace_period`
+accordingly.
