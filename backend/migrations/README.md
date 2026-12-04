@@ -67,7 +67,7 @@ databases.
 | Concern | PostgreSQL | MariaDB | SQLite | Go side |
 |---|---|---|---|---|
 | Primary key | `UUID` | `CHAR(36)` | `TEXT` | `uuid.UUID`, generated in Go (UUIDv7, time-ordered, so indexes stay compact) |
-| Timestamps | `TIMESTAMPTZ` | `DATETIME(6)` | `DATETIME` | written *and bound as query parameters* as `t.UTC().Truncate(time.Microsecond)`; set by Go, never by `DEFAULT now()`; no SQL date functions (`now()`, `datetime('now')`); tests compare with `Equal` |
+| Timestamps | `TIMESTAMPTZ`, read in UTC (pgx `ScanLocation`, `internal/db`) | `DATETIME(6)`, read in UTC (`loc=UTC`) | `DATETIME` (text with `+00:00`, compared as text, so every value must be UTC), read in UTC by the driver | written *and bound as query parameters* as `t.UTC().Truncate(time.Microsecond)`; set by Go, never by `DEFAULT now()`; no SQL date functions (`now()`, `datetime('now')`); tests compare with `Equal`; the process runs in UTC (`time.Local`, `cmd/idp`) |
 | Booleans | `BOOLEAN` | `BOOLEAN` | `INTEGER` | `bool` |
 | Short text | `TEXT` | `VARCHAR(n)` (indexed columns need a length) | `TEXT` | `string` |
 | Structured data | `TEXT` | `TEXT` | `TEXT` | JSON encoded in Go; no JSON operators in SQL |

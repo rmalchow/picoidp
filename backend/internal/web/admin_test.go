@@ -247,7 +247,27 @@ func TestAdminAPI(t *testing.T) {
 		if resp := f.req("PATCH", h, obj(f.wiki.ID), map[string]any{"email": "x@example.org"}, admin); resp.StatusCode != 400 {
 			t.Errorf("group patch with email: %d", resp.StatusCode)
 		}
-		f.req("PATCH", h, obj(f.alice.ID), map[string]any{"expires_at": "2030-01-01T00:00:00Z"}, admin)
+		// Times: any offset in, UTC with Z out; a date alone refused naming the field (platform "Times in UTC").
+		if o := jsonOf(t, f.req("PATCH", h, obj(f.alice.ID), map[string]any{"expires_at": "2030-01-01T02:00:00+02:00"}, admin)); o["expires_at"] != "2030-01-01T00:00:00Z" {
+			t.Errorf("patched expiry: %v", o["expires_at"])
+		}
+		if o := jsonOf(t, f.req("GET", h, obj(f.alice.ID), nil, admin)); o["expires_at"] != "2030-01-01T00:00:00Z" {
+			t.Errorf("read expiry: %v", o["expires_at"])
+		}
+		for _, c := range []struct{ target, body, field string }{
+			{obj(f.alice.ID), `{"expires_at":"2030-01-01"}`, "expires_at"},
+			{obj(f.alice.ID), `{"expires_at":"2030-01-01T00:00:00"}`, "expires_at"},
+			{obj(f.alice.ID), `{"enabled":"yes"}`, "enabled"},
+			{"/api/groups/" + f.wiki.ID.String() + "/members", `{"member_id":"` + f.erin.ID.String() + `","expires_at":"2030-01-01"}`, "expires_at"},
+		} {
+			resp := f.req(map[bool]string{true: "POST", false: "PATCH"}[strings.HasSuffix(c.target, "/members")], h, c.target, c.body, admin)
+			if e := decodeBody[apiErr](t, resp); resp.StatusCode != 400 || e.Field != c.field {
+				t.Errorf("%s: %d %+v", c.body, resp.StatusCode, e)
+			}
+		}
+		if o := jsonOf(t, f.req("GET", h, obj(f.alice.ID), nil, admin)); o["expires_at"] != "2030-01-01T00:00:00Z" {
+			t.Errorf("expiry changed by a refused patch: %v", o["expires_at"])
+		}
 		if o := jsonOf(t, f.req("PATCH", h, obj(f.alice.ID), `{"expires_at":null}`, admin)); o["expires_at"] != nil {
 			t.Errorf("expiry not cleared: %v", o["expires_at"])
 		}

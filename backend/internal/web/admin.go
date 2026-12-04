@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"reflect"
 	"strings"
 	"time"
 
@@ -541,7 +542,13 @@ func (o *optional[T]) UnmarshalJSON(b []byte) error {
 	}
 	var v T
 	if err := json.Unmarshal(b, &v); err != nil {
-		return err
+		// As a type error, so that encoding/json adds the field's name and decode names it (a
+		// time.Time refuses "2027-01-31" with a plain *time.ParseError otherwise).
+		var te *json.UnmarshalTypeError
+		if errors.As(err, &te) {
+			return te
+		}
+		return &json.UnmarshalTypeError{Value: "string", Type: reflect.TypeFor[T]()}
 	}
 	o.value = &v
 	return nil

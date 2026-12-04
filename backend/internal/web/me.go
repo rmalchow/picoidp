@@ -157,6 +157,11 @@ func decode(w http.ResponseWriter, r *http.Request, dst any) bool {
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxJSON))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(dst); err != nil {
+		var te *json.UnmarshalTypeError
+		if errors.As(err, &te) && te.Field != "" {
+			badParam(w, te.Field)
+			return false
+		}
 		apiError(w, http.StatusBadRequest, "bad_request", "malformed JSON body", "")
 		return false
 	}

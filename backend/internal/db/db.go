@@ -14,6 +14,9 @@ import (
 
 	"github.com/glebarez/sqlite"
 	gomysql "github.com/go-sql-driver/mysql"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/stdlib"
 	"golang.org/x/text/cases"
 	"golang.org/x/text/unicode/norm"
 	"gorm.io/driver/mysql"
@@ -60,6 +63,13 @@ func Parse(raw string) (Target, error) {
 	name := strings.TrimPrefix(u.Path, "/")
 	switch u.Scheme {
 	case "postgres", "postgresql":
+		for k := range u.Query() {
+			// gorm's PostgreSQL driver would install its own connect hook for these, replacing the
+			// one that scans TIMESTAMPTZ in UTC, and load the named zone (utc-times design Decision 2).
+			if l := strings.ToLower(k); l == "timezone" || l == "time_zone" {
+				return Target{}, errors.New("postgres: the time zone is not configurable; idp works in UTC")
+			}
+		}
 		return Target{Dialect: "postgres", Host: u.Host, Name: name, dsn: raw}, nil
 	case "mysql":
 		cfg, err := mysqlConfig(u)
@@ -115,7 +125,15 @@ func Open(t Target, log *slog.Logger) (*gorm.DB, error) {
 	case "sqlite":
 		d = sqlite.Open(t.dsn)
 	case "postgres":
-		d = postgres.Open(t.dsn)
+		// pgx scans TIMESTAMPTZ into time.Local by default; idp reads every time in UTC, as MariaDB
+		// does through loc=UTC and SQLite through its driver's UTC parse (platform "Times in UTC").
+		d = postgres.New(postgres.Config{DSN: t.dsn, OptionOpenDB: []stdlib.OptionOpenDB{
+			stdlib.OptionAfterConnect(func(_ context.Context, c *pgx.Conn) error {
+				c.TypeMap().RegisterType(&pgtype.Type{Name: "timestamptz", OID: pgtype.TimestamptzOID,
+					Codec: &pgtype.TimestamptzCodec{ScanLocation: time.UTC}})
+				return nil
+			}),
+		}})
 	case "mysql":
 		d = mysql.New(mysql.Config{DSNConfig: t.mysql})
 	default:

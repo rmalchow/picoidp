@@ -112,9 +112,9 @@ func (h *handler) addMember(w http.ResponseWriter, r *http.Request, a adm) {
 		return
 	}
 	var in struct {
-		MemberID  uuid.UUID  `json:"member_id"`
-		ExpiresAt *time.Time `json:"expires_at"`
-		Note      string     `json:"note"`
+		MemberID  uuid.UUID           `json:"member_id"`
+		ExpiresAt optional[time.Time] `json:"expires_at"` // absent or null: no expiry
+		Note      string              `json:"note"`
 	}
 	if !decode(w, r, &in) || !need(w, set, access.Members) {
 		return
@@ -126,7 +126,7 @@ func (h *handler) addMember(w http.ResponseWriter, r *http.Request, a adm) {
 		forbidden(w)
 		return
 	}
-	if err := h.dir.AddMember(r.Context(), a.actor(), g.ID, in.MemberID, in.ExpiresAt, in.Note); err != nil {
+	if err := h.dir.AddMember(r.Context(), a.actor(), g.ID, in.MemberID, in.ExpiresAt.value, in.Note); err != nil {
 		h.adminFail(w, r, err)
 		return
 	}

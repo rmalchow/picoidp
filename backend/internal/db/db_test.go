@@ -80,6 +80,9 @@ func TestParseRefuses(t *testing.T) {
 		"mysql://idp:s3cret@db",
 		"mysql://idp:s3cret@db/",
 		"mysql://idp:s3cret@db/idp?tls=s3cret",
+		"postgres://idp:s3cret@db/idp?TimeZone=Europe/Berlin",
+		"postgresql://idp:s3cret@db/idp?sslmode=disable&timezone=UTC",
+		"postgres://idp:s3cret@db/idp?time_zone=UTC",
 		"://idp:s3cret@db/idp",
 		"idp:s3cret@tcp(db:3306)/idp",
 	} {

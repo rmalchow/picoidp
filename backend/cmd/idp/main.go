@@ -32,6 +32,9 @@ import (
 var version = "dev"
 
 func main() {
+	// The process runs in UTC (platform "Times in UTC"): every time.Now() is UTC, log timestamps
+	// and bound query parameters included, whatever TZ says. Here, not in run(), which tests call.
+	time.Local = time.UTC
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	os.Exit(run(ctx, os.Environ(), os.Stderr))
