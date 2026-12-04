@@ -65,6 +65,44 @@ func (s *Service) readSettings(ctx context.Context, clientID uuid.UUID, slug str
 	if !found && clientID != DefaultSettingsID {
 		own.ID = clientID
 	}
+	if s.conf == nil {
+		return def, own, found, nil
+	}
+	return s.overlaid(ctx, clientID, slug, def, own, found)
+}
+
+// overlaid lays the configured settings over the rows readSettings read (settings-provisioning
+// design.md Decisions 7, 8). A configured client counts as having settings while it exists: by
+// object id without a stored row, its existence is checked; by client_id, its object id must be
+// the one resolved at start (a client recreated under the same client_id gets nothing).
+func (s *Service) overlaid(ctx context.Context, clientID uuid.UUID, slug string, def, own Settings, found bool) (Settings, Settings, bool, error) {
+	s.conf.def.apply(&def)
+	cid := clientID
+	if slug != "" {
+		id, ok := s.conf.bySlug[slug]
+		if !ok {
+			return def, own, found, nil
+		}
+		cid = id
+	}
+	sc, ok := s.conf.byID[cid]
+	if !ok || cid == DefaultSettingsID {
+		return def, own, found, nil
+	}
+	if found && own.ID != cid {
+		return def, own, found, nil
+	}
+	if !found {
+		var ids []uuid.UUID
+		if err := s.db.WithContext(ctx).Model(&Client{}).Where("id = ?", cid).Limit(1).Pluck("id", &ids).Error; err != nil {
+			return def, own, found, err
+		}
+		if len(ids) == 0 {
+			return def, own, found, nil
+		}
+		own, found = Settings{ID: cid}, true
+	}
+	sc.apply(&own)
 	return def, own, found, nil
 }
 
@@ -111,6 +149,18 @@ func (s *Service) ThemeImageDigest(ctx context.Context, id uuid.UUID, which stri
 // ThemeImage returns a theme's logo or background; ErrNotFound when there is none. It is the
 // one read of the images' bytes.
 func (s *Service) ThemeImage(ctx context.Context, id uuid.UUID, which string) (ThemeImage, error) {
+	if sc, ok := s.configuredScope(id); ok {
+		if img := sc.image(which); img != nil {
+			if id != DefaultSettingsID {
+				if found, err := exists(s.db.WithContext(ctx), &Client{}, "id = ?", id); err != nil {
+					return ThemeImage{}, err
+				} else if !found {
+					return ThemeImage{}, ErrNotFound
+				}
+			}
+			return *img, nil
+		}
+	}
 	return readThemeImage(s.db.WithContext(ctx), id, which)
 }
 
@@ -217,6 +267,11 @@ func (s *Service) UpdateTheme(ctx context.Context, actor Actor, id uuid.UUID, p 
 	if err != nil {
 		return Settings{}, err
 	}
+	if sc, ok := s.configuredScope(id); ok {
+		if err := sc.themeConfigured(&p); err != nil {
+			return Settings{}, err
+		}
+	}
 	var st Settings
 	err = s.write(ctx, actor, ErrNotFound, func(tx *gorm.DB) error {
 		sc, err := lockScope(tx, id, "theme")
@@ -270,6 +325,9 @@ func imageRef(img ThemeImage) map[string]any {
 func (s *Service) SetThemeImage(ctx context.Context, actor Actor, id uuid.UUID, which string, img *ThemeImage) (Settings, error) {
 	if which != "logo" && which != "background" {
 		return Settings{}, invalid("image", "must be logo or background")
+	}
+	if sc, ok := s.configuredScope(id); ok && sc.image(which) != nil {
+		return Settings{}, &ConfiguredError{Field: which}
 	}
 	var st Settings
 	err := s.write(ctx, actor, ErrNotFound, func(tx *gorm.DB) error {

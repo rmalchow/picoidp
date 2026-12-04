@@ -187,6 +187,11 @@ func (s *Service) UpdatePolicy(ctx context.Context, actor Actor, id uuid.UUID, p
 		}
 		ovr = &c
 	}
+	if sc, ok := s.configuredScope(id); ok {
+		if err := sc.policyConfigured(&p, &ovr); err != nil {
+			return def, own, err
+		}
+	}
 	err = s.write(ctx, actor, ErrNotFound, func(tx *gorm.DB) error {
 		sc, err := lockScope(tx, id, "policy")
 		if err != nil {
@@ -208,6 +213,10 @@ func (s *Service) UpdatePolicy(ctx context.Context, actor Actor, id uuid.UUID, p
 			if len(rows) == 1 {
 				def = rows[0]
 				def.UpdatedAt = utc(def.UpdatedAt)
+			}
+			// The locks a configured overridable list sets are the ones Effective applies.
+			if sc, ok := s.configuredScope(DefaultSettingsID); ok && sc.has("overridable") {
+				def.Policy.Overridable = sc.Settings.Policy.Overridable
 			}
 		}
 		locked := []string{}
