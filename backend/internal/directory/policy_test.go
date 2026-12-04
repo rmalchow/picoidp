@@ -24,10 +24,10 @@ func bpp(v *bool) **bool { return &v }
 func TestEffective(t *testing.T) {
 	on, off := bp(true), bp(false)
 	type row struct {
-		name                     string
-		defMFA, defPK            *bool
-		ovr                      string
-		ownMFA, ownPK            *bool
+		name                      string
+		defMFA, defPK             *bool
+		ovr                       string
+		ownMFA, ownPK             *bool
 		wantMFA, wantPK, wantMFA2 bool // wantMFA2: SignInPolicy.MFA()
 	}
 	for _, r := range []row{
@@ -210,7 +210,10 @@ func TestPolicyConcurrent(t *testing.T) {
 		}
 		must2(t)(s.UpdatePolicy(ctx, carol, DefaultSettingsID, PolicyPatch{Overridable: &[]string{"require_mfa"}}))
 		errs := make(chan error, 2)
-		go func() { _, _, err := s.UpdatePolicy(ctx, carol, c.ID, PolicyPatch{RequireMFA: bpp(bp(true))}); errs <- err }()
+		go func() {
+			_, _, err := s.UpdatePolicy(ctx, carol, c.ID, PolicyPatch{RequireMFA: bpp(bp(true))})
+			errs <- err
+		}()
 		go func() { errs <- s.DeleteClient(ctx, carol, c.ID) }()
 		for range 2 {
 			if err := <-errs; err != nil && !errors.Is(err, ErrNotFound) {
