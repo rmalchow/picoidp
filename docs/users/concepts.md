@@ -24,28 +24,7 @@ All comparisons of names are case-insensitive: you cannot have both `alice` and 
 The examples throughout this documentation use one directory, the one the development stack seeds.
 It looks like this:
 
-```text
-/ (root folder)
-├── admins                      group   (created at first start; holds admin on everything)
-├── wiki                        client  "Company Wiki"
-├── crm                         client  "CRM"
-├── staff/                      folder
-│   ├── oncall                  group   "On-call rotation"
-│   ├── wiki-editors            group   "May edit the wiki"
-│   ├── engineering/            folder
-│   │   ├── alice, bob, frank, grace, heidi, ivan, judy, mallory    users
-│   │   ├── engineering         group   "Everyone in engineering"
-│   │   └── eng-admins          group   "Engineering administrators"
-│   ├── sales/                  folder
-│   │   ├── carol, dave, erin, niaj, olivia                          users
-│   │   └── sales               group
-│   ├── support/   (peggy, rupert, sybil, trent; group support)
-│   ├── hr/        (uma, victor; group hr)
-│   └── finance/   (walter, xena; group finance)
-├── contractors/                folder
-│   └── yusuf (expires 2027-03-31), zoe (expires 2027-06-30), quentin   users
-└── signups/                    folder  (where self-registered users land)
-```
+![Folder tree of the example directory: the root folder holds the group admins, the clients wiki and crm, and the folders staff (groups oncall and wiki-editors; folders engineering, sales, support, hr and finance with their users and groups), contractors (yusuf, zoe and quentin) and signups](./concepts-tree.svg)
 
 Paths are written with slashes from the root: `staff/engineering` is the folder `engineering` inside
 `staff`. The admin app shows the same location as a breadcrumb, `Directory › staff › engineering`.
@@ -131,18 +110,7 @@ Everything about clients is on [Applications](/docs/users/applications/).
 
 ## How the pieces relate
 
-```text
-             member of                    may sign in to
-   User ─────────────────▶ Group ─────────────────────────▶ Client
-    │                        │                                 ▲
-    │ sits in                │ sits in                         │ may sign in to
-    ▼                        ▼                                 │
-  Folder ◀── sits in ── Folder ... ── Root folder ─────────────┘
-    │                                                  (a folder admits
-    │ access entries ("ACL entries")                    the users below it)
-    ▼
-  "principal P holds permission X on target T (and below)"
-```
+![How the objects relate: a user is a member of a group, a group may sign in to a client; users and groups sit in folders, folders in folders up to the root folder; a folder may sign in to a client (it admits the users below it); a folder carries access entries, "principal P holds permission X on target T (and below)"](./concepts-relations.svg)
 
 Two separate questions are answered by two separate mechanisms:
 

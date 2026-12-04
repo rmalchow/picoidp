@@ -56,6 +56,7 @@ export default defineConfig({
   integrations: [postBuild],
   devToolbar: { enabled: false },
   // astro dev runs behind Traefik, which routes /docs (and Vite's own paths) to it: the HMR socket
-  // must live under /docs too (design.md Decision 9).
-  vite: { server: { ws: { path: '/docs/__hmr' } } },
+  // must live under /docs too (design.md Decision 9). The pages and their images live outside the
+  // project (../users, ../admin): dev serves an image only from an allowed directory.
+  vite: { server: { ws: { path: '/docs/__hmr' }, fs: { allow: ['.', '../users', '../admin'] } } },
 });

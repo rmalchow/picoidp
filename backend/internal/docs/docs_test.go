@@ -14,6 +14,7 @@ var site = fstest.MapFS{
 	"users/index.html":          {Data: []byte("<h1>For users</h1>")},
 	"users/passkeys/index.html": {Data: []byte("<h1>Passkeys</h1>")},
 	"_astro/Page.D2kq9x1a.css":  {Data: []byte("body{}")},
+	"_astro/tree.B1c2d3e4.svg":  {Data: []byte(`<svg xmlns="http://www.w3.org/2000/svg"/>`)},
 	"admin/.keep":               {Data: []byte("")},
 }
 
@@ -64,6 +65,11 @@ func TestMount(t *testing.T) {
 	}
 	if w := get(site, "GET", "/docs/"); w.Header().Get("Content-Type") != "text/html; charset=utf-8" {
 		t.Errorf("/docs/: Content-Type %q", w.Header().Get("Content-Type"))
+	}
+	// Diagrams are SVG files beside the pages, emitted under _astro/ by the build.
+	if w := get(site, "GET", "/docs/_astro/tree.B1c2d3e4.svg"); w.Code != 200 || w.Header().Get("Content-Type") != "image/svg+xml" ||
+		w.Header().Get("X-Content-Type-Options") != "nosniff" || w.Header().Get("Cache-Control") != "public, max-age=31536000, immutable" {
+		t.Errorf("svg: %d Content-Type %q Cache-Control %q", w.Code, w.Header().Get("Content-Type"), w.Header().Get("Cache-Control"))
 	}
 	if w := get(site, "HEAD", "/docs/users/nope/"); w.Code != 404 || w.Body.Len() != 0 {
 		t.Errorf("HEAD 404: %d, %d bytes", w.Code, w.Body.Len())

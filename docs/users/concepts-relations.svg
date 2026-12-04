@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 340" width="780" height="340" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#161a20"><title id="t">How users, groups, folders and clients relate</title><desc id="d">A user is a member of a group; a group may sign in to a client. A user sits in a folder and a group sits in a folder; folders sit in folders up to the root folder. A folder may sign in to a client: a folder admits the users below it. A folder carries access entries ("ACL entries"): "principal P holds permission X on target T (and below)".</desc><defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#525b68"/></marker></defs><rect x="40" y="40" width="100" height="36" rx="8" fill="#eaf2fb" stroke="#0b5cad"/><text x="90" y="63" text-anchor="middle" font-weight="600" fill="#0b5cad">User</text>
+<rect x="310" y="40" width="100" height="36" rx="8" fill="#f1ebfb" stroke="#6b3fb5"/><text x="360" y="63" text-anchor="middle" font-weight="600" fill="#6b3fb5">Group</text>
+<rect x="600" y="40" width="100" height="36" rx="8" fill="#e3f5f2" stroke="#0f7c74"/><text x="650" y="63" text-anchor="middle" font-weight="600" fill="#0f7c74">Client</text>
+<path d="M140 58L308 58" fill="none" stroke="#525b68" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="224" y="50" text-anchor="middle" fill="#525b68">member of</text>
+<path d="M410 58L598 58" fill="none" stroke="#525b68" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="504" y="50" text-anchor="middle" fill="#525b68">may sign in to</text>
+<rect x="40" y="170" width="100" height="36" rx="8" fill="#fdf3e1" stroke="#b26a00"/><text x="90" y="193" text-anchor="middle" font-weight="600" fill="#b26a00">Folder</text>
+<rect x="310" y="170" width="100" height="36" rx="8" fill="#fdf3e1" stroke="#b26a00"/><text x="360" y="193" text-anchor="middle" font-weight="600" fill="#b26a00">Folder</text>
+<rect x="495" y="170" width="130" height="36" rx="8" fill="#fdf3e1" stroke="#b26a00"/><text x="560" y="193" text-anchor="middle" font-weight="600" fill="#b26a00">Root folder</text>
+<path d="M90 76L90 168" fill="none" stroke="#525b68" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="100" y="126" fill="#525b68">sits in</text>
+<path d="M360 76L360 168" fill="none" stroke="#525b68" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="370" y="126" fill="#525b68">sits in</text>
+<path d="M310 188L142 188" fill="none" stroke="#525b68" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="226" y="180" text-anchor="middle" fill="#525b68">sits in</text>
+<path d="M410 188L494 188" fill="none" stroke="#525b68" stroke-width="1.5" stroke-dasharray="3 4"/>
+<text x="452" y="180" text-anchor="middle" fill="#525b68">...</text>
+<path d="M625 188L650 188L650 78" fill="none" stroke="#525b68" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="660" y="126" fill="#525b68">may sign in to</text>
+<text x="560" y="230" text-anchor="middle" font-size="12" fill="#525b68">(a folder admits the users below it)</text>
+<path d="M90 206L90 286" fill="none" stroke="#525b68" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="100" y="250" fill="#525b68">access entries ("ACL entries")</text>
+<rect x="30" y="288" width="440" height="36" rx="8" fill="#f6f7f9" stroke="#868f9c"/><text x="250" y="311" text-anchor="middle">"principal P holds permission X on target T (and below)"</text></svg>

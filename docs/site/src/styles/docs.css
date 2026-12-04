@@ -111,7 +111,7 @@ h1 { font-size: var(--font-size-2xl); letter-spacing: -0.01em; }
 h2 { font-size: var(--font-size-xl); }
 h3 { font-size: var(--font-size-l); }
 p, ul, ol, table, pre, blockquote { margin: 0 0 var(--space-4); }
-img { max-width: 100%; }
+img { max-width: 100%; height: auto; }
 a { color: var(--color-link); text-underline-offset: 0.15em; }
 a:hover { color: var(--color-primary-hover); }
 :focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
@@ -226,3 +226,12 @@ td { background: var(--color-surface-raised); }
 .card.topic .more { margin-top: auto; padding-top: var(--space-2); color: var(--color-primary); font-weight: 600; font-size: var(--font-size-s); }
 .card.topic:hover { border-color: var(--color-primary); }
 .card.topic:hover h3 { color: var(--color-primary); }
+
+/* Diagrams (docs/<section>/*.svg) are drawn in the light palette with presentation attributes only:
+ * no <style> in them (ui-check rejects any in the build, and whether the /docs CSP on the SVG
+ * response applies to it differs between browsers), and an <img> cannot see the page's tokens. In dark
+ * mode the page turns them over: invert, then rotate the hues back, so white becomes near-black and
+ * the kind colours keep their hue (blue, amber, purple, teal), lighter. */
+@media (prefers-color-scheme: dark) {
+  .prose img[src*=".svg"] { filter: invert(1) hue-rotate(180deg); }
+}
