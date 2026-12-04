@@ -21,6 +21,7 @@ import (
 	"gitlab.rand0m.me/share/idp/backend/internal/auth"
 	"gitlab.rand0m.me/share/idp/backend/internal/db/dbtest"
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
+	"gitlab.rand0m.me/share/idp/backend/internal/docs"
 	"gitlab.rand0m.me/share/idp/backend/internal/oidc"
 	"gitlab.rand0m.me/share/idp/backend/internal/server"
 )
@@ -95,7 +96,7 @@ func newAdminFixture(t *testing.T, gdb *gorm.DB, adminURL string) *adminFixture 
 	f.alice, f.carol, f.erin = mk(f.eng.ID, "alice"), mk(f.eng.ID, "carol"), mk(f.apps.ID, "erin")
 	must(gdb.Table("users").Where("username IN ?", []string{"admin", "alice", "carol", "erin"}).Update("password_hash", hash).Error)
 
-	pages := Mount(Deps{Auth: f.a, Dir: f.dir, Access: f.acl, OIDC: provider, Log: log, Profile: testApp, Admin: testApp,
+	pages := Mount(Deps{Auth: f.a, Dir: f.dir, Access: f.acl, OIDC: provider, Log: log, Profile: testApp, Admin: testApp, Docs: testDocs,
 		BaseURL: testIssuer, AdminURL: adminURL, Keys: testKeys})
 	sqlDB, err := gdb.DB()
 	must(err)
@@ -384,6 +385,13 @@ func TestAdminHost(t *testing.T) {
 			if resp := f.req("GET", h, "/favicon.ico", nil); resp.StatusCode != 200 || resp.Header.Get("Content-Type") != "image/svg+xml" {
 				t.Errorf("/favicon.ico on %s: %d %s", h, resp.StatusCode, resp.Header.Get("Content-Type"))
 			}
+		}
+		// The documentation is served on the base host only (docs-site design.md Decision 7).
+		if resp := f.req("GET", baseHost, "/docs/", nil); resp.StatusCode != 200 || resp.Header.Get("Content-Security-Policy") != docs.CSP {
+			t.Errorf("/docs/ on the base host: %d", resp.StatusCode)
+		}
+		if resp := f.req("GET", adminHost, "/docs/", nil); resp.StatusCode != 404 {
+			t.Errorf("/docs/ on the admin host: %d", resp.StatusCode)
 		}
 		if resp := f.req("GET", baseHost, "/admin/folders?x=1", nil); resp.StatusCode != 308 || resp.Header.Get("Location") != testAdminURL+"/admin/folders" {
 			t.Errorf("/admin on the base host: %d %s", resp.StatusCode, resp.Header.Get("Location"))

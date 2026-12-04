@@ -24,6 +24,7 @@ import (
 	"gitlab.rand0m.me/share/idp/backend/internal/access"
 	"gitlab.rand0m.me/share/idp/backend/internal/auth"
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
+	"gitlab.rand0m.me/share/idp/backend/internal/docs"
 	"gitlab.rand0m.me/share/idp/backend/internal/kek"
 	"gitlab.rand0m.me/share/idp/backend/internal/oidc"
 	"gitlab.rand0m.me/share/idp/backend/internal/spa"
@@ -81,8 +82,9 @@ type Deps struct {
 	BaseURL        string       // IDP_BASE_URL, the issuer
 	AdminURL       string       // IDP_ADMIN_URL; "" for one host. Needs OIDC and Keys.
 	Keys           *kek.Keyring // seals the admin host's sign-in flow
-	// Profile and Admin are the apps' builds; nil means the one embedded in the binary, if any.
-	Profile, Admin fs.FS
+	// Profile and Admin are the apps' builds, Docs the documentation site's; nil means the one
+	// embedded in the binary, if any.
+	Profile, Admin, Docs fs.FS
 }
 
 type handler struct {
@@ -123,6 +125,10 @@ func Mount(d Deps) Mounts {
 	if admin == nil {
 		admin, _ = spa.App("admin")
 	}
+	site := d.Docs
+	if site == nil {
+		site, _ = docs.Site()
+	}
 	m := Mounts{Base: func(mux *http.ServeMux) {
 		cop := http.NewCrossOriginProtection()
 		routes := map[string]func(http.ResponseWriter, *http.Request, *state){
@@ -155,6 +161,8 @@ func Mount(d Deps) Mounts {
 		}
 		h.mountAPI(mux)
 		mux.Handle("GET /profile/{path...}", spa.Handler("profile", profile, h.gate))
+		// The documentation, public, on the base host only (docs-site design.md Decision 7).
+		docs.Mount(mux, site)
 		if h.adminURL == "" {
 			h.mountAdminAPI(mux)
 			h.mountAdminApp(mux, admin, h.adminGateOneHost)

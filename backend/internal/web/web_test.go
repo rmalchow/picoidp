@@ -44,6 +44,9 @@ var testApp = fstest.MapFS{
 	"main-7Q2ZK4LD.js": {Data: []byte("console.log(1)")},
 }
 
+// testDocs stands in for the documentation build, so the tests do not depend on a local one.
+var testDocs = fstest.MapFS{"index.html": {Data: []byte("<h1>Documentation</h1>")}}
+
 type site struct {
 	mux  *http.ServeMux
 	mail *recorder

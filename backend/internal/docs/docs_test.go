@@ -1,0 +1,78 @@
+package docs
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"testing/fstest"
+)
+
+var site = fstest.MapFS{
+	"index.html":                {Data: []byte("<h1>Documentation</h1>")},
+	"404.html":                  {Data: []byte("<h1>Page not found</h1>")},
+	"users/index.html":          {Data: []byte("<h1>For users</h1>")},
+	"users/passkeys/index.html": {Data: []byte("<h1>Passkeys</h1>")},
+	"_astro/Page.D2kq9x1a.css":  {Data: []byte("body{}")},
+	"admin/.keep":               {Data: []byte("")},
+}
+
+func get(site fstest.MapFS, method, target string) *httptest.ResponseRecorder {
+	mux := http.NewServeMux()
+	if site == nil {
+		Mount(mux, nil)
+	} else {
+		Mount(mux, site)
+	}
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, httptest.NewRequest(method, target, nil))
+	return w
+}
+
+func TestMount(t *testing.T) {
+	for _, c := range []struct {
+		target, location, cache, body string
+		status                        int
+	}{
+		{"/docs", "/docs/", "", "", 308},
+		{"/docs/", "", "no-cache", "<h1>Documentation</h1>", 200},
+		{"/docs/users", "/docs/users/", "", "", 308},
+		{"/docs/users/", "", "no-cache", "<h1>For users</h1>", 200},
+		{"/docs/users/passkeys/", "", "no-cache", "<h1>Passkeys</h1>", 200},
+		{"/docs/users/passkeys", "/docs/users/passkeys/", "", "", 308},
+		{"/docs/_astro/Page.D2kq9x1a.css", "", "public, max-age=31536000, immutable", "body{}", 200},
+		{"/docs/users/nope/", "", "no-cache", "<h1>Page not found</h1>", 404},
+		{"/docs/_astro/Page.AAAAAAAA.css", "", "no-cache", "<h1>Page not found</h1>", 404},
+		{"/docs/admin/", "", "no-cache", "<h1>Page not found</h1>", 404},
+		{"/docs/users?x=1", "/docs/users/?x=1", "", "", 308},
+		{"/docs/_astro/", "", "no-cache", "<h1>Page not found</h1>", 404},
+		{"/docs/_astro/Page.D2kq9x1a.css/", "", "no-cache", "<h1>Page not found</h1>", 404},
+	} {
+		w := get(site, "GET", c.target)
+		if w.Code != c.status || w.Header().Get("Location") != c.location || w.Header().Get("Cache-Control") != c.cache {
+			t.Errorf("%s: %d Location %q Cache-Control %q", c.target, w.Code, w.Header().Get("Location"), w.Header().Get("Cache-Control"))
+		}
+		if c.body != "" && w.Body.String() != c.body {
+			t.Errorf("%s: body %q", c.target, w.Body.String())
+		}
+		if w.Header().Get("Content-Security-Policy") != CSP {
+			t.Errorf("%s: CSP %q", c.target, w.Header().Get("Content-Security-Policy"))
+		}
+	}
+	if strings.Contains(CSP, "script-src") || strings.Contains(CSP, "unsafe-inline") {
+		t.Errorf("CSP allows scripts or inline styles: %s", CSP)
+	}
+	if w := get(site, "GET", "/docs/"); w.Header().Get("Content-Type") != "text/html; charset=utf-8" {
+		t.Errorf("/docs/: Content-Type %q", w.Header().Get("Content-Type"))
+	}
+	if w := get(site, "HEAD", "/docs/users/nope/"); w.Code != 404 || w.Body.Len() != 0 {
+		t.Errorf("HEAD 404: %d, %d bytes", w.Code, w.Body.Len())
+	}
+}
+
+func TestNotBuilt(t *testing.T) {
+	w := get(nil, "GET", "/docs/")
+	if w.Code != http.StatusServiceUnavailable || !strings.Contains(w.Body.String(), "not built") || w.Header().Get("Content-Security-Policy") != CSP {
+		t.Errorf("%d %q", w.Code, w.Body.String())
+	}
+}
