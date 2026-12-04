@@ -18,6 +18,10 @@ type Service struct {
 	log *slog.Logger
 	now func() time.Time
 
+	// conf is the configured settings' overlay, nil when nothing is configured: set once by
+	// Configure before the Service is shared, never written again.
+	conf *overlay
+
 	// EndSessions, when set (by auth.New), deletes the user's sessions inside UpdateUser's
 	// transaction whenever the user is inactive before or after the update.
 	EndSessions func(tx *gorm.DB, userID uuid.UUID) error

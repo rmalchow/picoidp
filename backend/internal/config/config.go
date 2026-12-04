@@ -42,6 +42,10 @@ type Config struct {
 	SMTP                   mail.Server    // IDP_SMTP_URL
 	MailFrom               *netmail.Address
 	PasskeyLevel           string // IDP_PASSKEY_LEVEL: "none", "second-factor" or "sign-in" (auth.PasskeyLevel)
+
+	// Settings are the settings fixed by IDP_SETTINGS_FILE and the IDP_SETTING_* variables
+	// (settings.go); nil when nothing is configured.
+	Settings *directory.Configured
 }
 
 // BaseHost is the host name of BaseURL without port, an IPv6 address in brackets: the
@@ -86,6 +90,7 @@ var known = map[string]string{
 	"IDP_SMTP_URL":                 "",
 	"IDP_MAIL_FROM":                "",
 	"IDP_PASSKEY_LEVEL":            "second-factor",
+	"IDP_SETTINGS_FILE":            "",
 }
 
 var levels = map[string]slog.Level{
@@ -99,15 +104,20 @@ func (e Error) Error() string {
 	return "invalid configuration:\n  " + strings.Join(e, "\n  ")
 }
 
-// Load reads the configuration from environ (os.Environ() form). It also returns the names of
-// IDP_* variables it does not know, for the caller to warn about once it can log. Messages
-// never quote IDP_DATABASE_URL, which may carry a password.
+// Load reads the configuration from environ (os.Environ() form) and the settings file it names.
+// It also returns the names of IDP_* variables it does not know, for the caller to warn about
+// once it can log; an unknown IDP_SETTING_* variable with a value is an error instead. Messages
+// never quote IDP_DATABASE_URL, which may carry a password, nor the settings file's content.
 func Load(environ []string) (*Config, []string, error) {
-	env := map[string]string{}
+	env, settingVars := map[string]string{}, map[string]string{}
 	var unknown []string
 	for _, kv := range environ {
 		k, v, _ := strings.Cut(kv, "=")
 		if !strings.HasPrefix(k, "IDP_") {
+			continue
+		}
+		if strings.HasPrefix(k, settingVarPrefix) {
+			settingVars[k] = v
 			continue
 		}
 		if _, ok := known[k]; !ok {
@@ -275,6 +285,10 @@ func Load(environ []string) (*Config, []string, error) {
 	default:
 		bad("IDP_PASSKEY_LEVEL", "must be none, second-factor or sign-in (got %q)", c.PasskeyLevel)
 	}
+
+	settings, serrs := loadSettings(get(settingsFileVar), settingVars)
+	errs = append(errs, serrs...)
+	c.Settings = settings
 
 	if errs != nil {
 		return nil, unknown, errs

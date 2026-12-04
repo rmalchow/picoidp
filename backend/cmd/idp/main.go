@@ -118,6 +118,12 @@ func run(ctx context.Context, environ []string, out io.Writer) int {
 	} else if n > 0 {
 		log.Info("search keys filled", "rows", n)
 	}
+	// The configured settings, before anything else reads the settings: the purges and the
+	// listener start after it (settings-provisioning design.md Decision 1).
+	if err := dir.Configure(ctx, cfg.Settings); err != nil {
+		log.Error("cannot configure the settings", "error", err)
+		return 1
+	}
 	// The purges stop with their context; waiting for them keeps the pool open until they have.
 	purgeCtx, stopPurge := context.WithCancel(ctx)
 	var purges sync.WaitGroup

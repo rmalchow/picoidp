@@ -2,6 +2,7 @@ package directory
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"github.com/google/uuid"
@@ -14,6 +15,32 @@ import (
 func (s *Service) Folder(ctx context.Context, id uuid.UUID) (Folder, error) {
 	var f Folder
 	return f, take(s.db.WithContext(ctx), &f, id)
+}
+
+// FolderByPath returns the folder a path from the root names: "/" the root, "/people/signups"
+// the folder signups below people below the root, each segment matched by its name_key (as the
+// admin app's uniqueness check compares names). ErrNotFound at the first segment that names no
+// folder. The path's syntax is the caller's to check.
+func (s *Service) FolderByPath(ctx context.Context, path string) (Folder, error) {
+	tx := s.db.WithContext(ctx)
+	var f Folder
+	if err := take(tx, &f, RootID); err != nil {
+		return f, err
+	}
+	for seg := range strings.SplitSeq(strings.Trim(path, "/"), "/") {
+		if seg == "" {
+			continue
+		}
+		var next Folder
+		err := tx.Where("parent_id = ? AND name_key = ?", f.ID, db.Key(seg)).Take(&next).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return Folder{}, ErrNotFound
+		} else if err != nil {
+			return Folder{}, err
+		}
+		f = next
+	}
+	return f, nil
 }
 
 // Children returns the folders directly below folderID, by name.

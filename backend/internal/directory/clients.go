@@ -152,6 +152,9 @@ func canonicalGrantTypes(gts []string) string {
 	return strings.Join(out, " ")
 }
 
+// ValidateClientID is the admin API's client_id rule, for settings configuration.
+func ValidateClientID(v string) error { return validateSlug(v) }
+
 func validateSlug(v string) error {
 	const f = "client_id"
 	if v == "" {

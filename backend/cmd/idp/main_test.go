@@ -36,6 +36,10 @@ const testPepper = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=" // 32 bytes
 
 func TestStartServeStop(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "idp.db") // does not exist yet
+	settings := filepath.Join(t.TempDir(), "settings.yaml")
+	if err := os.WriteFile(settings, []byte("default:\n  wordmark: ACME\nclients:\n  billing:\n    accent: \"#c2410c\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	out := &syncBuffer{}
 	ctx, stop := context.WithCancel(context.Background())
 	status := make(chan int, 1)
@@ -49,6 +53,7 @@ func TestStartServeStop(t *testing.T) {
 			"IDP_PASSWORD_PEPPER=" + testPepper,
 			"IDP_KEY_ENCRYPTION_KEY=" + testPepper,
 			"IDP_SMTP_URL=smtp://127.0.0.1:1?tls=none",
+			"IDP_SETTINGS_FILE=" + settings,
 		}, out)
 	}()
 
@@ -83,6 +88,8 @@ func TestStartServeStop(t *testing.T) {
 		`level=WARN msg="unknown setting, ignored" name=IDP_LISTEN_ADRR`,
 		"dialect=sqlite",
 		`msg="database schema up to date"`,
+		`level=WARN msg="settings: client not found" key=clients.billing`,
+		`level=INFO msg="settings configured" file=` + settings + ` default=wordmark`,
 		"msg=stopped",
 	} {
 		if !strings.Contains(log, want) {
@@ -91,6 +98,10 @@ func TestStartServeStop(t *testing.T) {
 	}
 	if strings.Contains(log, ":9000") {
 		t.Errorf("log contains the value of the unknown setting:\n%s", log)
+	}
+	// The settings were configured before the listener opened.
+	if strings.Index(log, "settings configured") > strings.Index(log, "msg=listening") {
+		t.Errorf("listening before configuring:\n%s", log)
 	}
 	// Migrations ran before the listener opened.
 	if strings.Index(log, "schema up to date") > strings.Index(log, "msg=listening") {
@@ -133,5 +144,30 @@ func TestRefusesToStart(t *testing.T) {
 				t.Errorf("output contains the password:\n%s", out.String())
 			}
 		})
+	}
+}
+
+// A bad settings file stops the start with status 2, before the database is opened.
+func TestBadSettingsFile(t *testing.T) {
+	dir := t.TempDir()
+	settings := filepath.Join(dir, "settings.yaml")
+	if err := os.WriteFile(settings, []byte("default:\n  requre_mfa: true\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "idp.db")
+	var out bytes.Buffer
+	s := run(context.Background(), []string{
+		"IDP_BASE_URL=http://localhost:8380", "IDP_DATABASE_URL=sqlite:" + path,
+		"IDP_PASSWORD_PEPPER=" + testPepper, "IDP_KEY_ENCRYPTION_KEY=" + testPepper,
+		"IDP_SMTP_URL=smtp://127.0.0.1:1?tls=none", "IDP_SETTINGS_FILE=" + settings,
+	}, &out)
+	if s != 2 {
+		t.Errorf("exit status %d:\n%s", s, out.String())
+	}
+	if !strings.Contains(out.String(), "IDP_SETTINGS_FILE: line 2: default.requre_mfa: unknown setting") {
+		t.Errorf("output:\n%s", out.String())
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Errorf("database opened: %v", err)
 	}
 }

@@ -97,6 +97,23 @@ func normalizeAccent(v string) (string, error) {
 	return v, nil
 }
 
+// NormalizeThemeText checks and normalises a theme text ("wordmark", "heading" or "message") by
+// the admin API's own rules; settings configuration uses it so that the two cannot drift.
+func NormalizeThemeText(field, v string) (string, error) {
+	switch field {
+	case "wordmark":
+		return normalizeText(field, v, maxWordmark, false)
+	case "heading":
+		return normalizeText(field, v, maxHeading, false)
+	case "message":
+		return normalizeText(field, v, maxMessage, true)
+	}
+	return "", invalid(field, "not a theme text")
+}
+
+// NormalizeAccent is the admin API's accent rule, for settings configuration.
+func NormalizeAccent(v string) (string, error) { return normalizeAccent(v) }
+
 // cutRatio prints a contrast ratio with two decimals, cut and never rounded up: 4.478 shows as
 // 4.47, not 4.48, so a refused accent never shows 4.50.
 func cutRatio(c float64) string { return fmt.Sprintf("%.2f", math.Floor(c*100+1e-9)/100) }
