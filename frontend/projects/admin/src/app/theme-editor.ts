@@ -60,7 +60,7 @@ function valuesOf(t: LoginTheme | null): ThemeValues {
       </p>
       <form [id]="uid" novalidate (submit)="save($event)">
         <!-- One grid for both groups, so the images' boxes line up with the texts' (design Decision 5). -->
-        <div class="grid" [class.plain]="!client()">
+        <div class="adm-rowgrid" [class.plain]="!client()">
           <h3 class="adm-group span">Texts and accent</h3>
           @for (k of texts; track k) {
             @let own = isOwn(k);
@@ -152,15 +152,7 @@ function valuesOf(t: LoginTheme | null): ThemeValues {
     .adm-group { margin-bottom: calc(-1 * var(--space-2)); }
     .adm-group:not(:first-child) { margin-top: calc(var(--space-2) + var(--space-3)); padding-top: var(--space-3); border-top: 1px solid var(--color-border);
       margin-inline: calc(-1 * var(--section-pad, 0px)); padding-inline: var(--section-pad, 0px); }
-    /* The row grid (design Decision 5): label, switch (clients only), value, tag, actions; one set of
-       columns for every row of a group, so the boxes line up. */
-    .grid { display: grid; grid-template-columns: 9rem auto minmax(0, 1fr) auto auto; gap: var(--space-3); align-items: start; }
-    .grid.plain { grid-template-columns: 9rem minmax(0, 1fr) auto auto; }
-    .row { display: contents; }
-    .lbl { margin: 0; line-height: var(--control-height); }
-    .sw { padding: 0; }
-    .tag, .act { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-height); }
-    .tag:empty, .act:empty { min-width: 0; }
+    /* The row grid is the shared .adm-rowgrid (styles.scss). */
     textarea { display: block; width: 100%; box-sizing: border-box; height: calc(4 * 1.5em + 2 * var(--space-2) + 2px); padding: var(--space-2) var(--space-3);
       font: inherit; line-height: 1.5; resize: none; color: var(--color-text); background: var(--color-surface);
       border: 1px solid var(--color-border-strong); border-radius: var(--radius-m); }
@@ -183,13 +175,7 @@ function valuesOf(t: LoginTheme | null): ThemeValues {
     label.upload:hover { background: var(--color-surface-hover); }
     label.upload:has(input:focus-visible) { box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 30%, transparent); }
     label.upload.off { color: var(--color-disabled-text); border-color: var(--color-disabled-border); cursor: not-allowed; }
-    /* Below 40rem a row stacks: the label, then switch, value and tag, then the actions to the right. */
     @media (max-width: 40rem) {
-      .grid { grid-template-columns: auto minmax(0, 1fr) auto; column-gap: var(--space-2); row-gap: var(--space-1); }
-      .grid.plain { grid-template-columns: minmax(0, 1fr) auto; }
-      .lbl { grid-column: 1 / -1; line-height: 1.5; margin-top: var(--space-2); }
-      .act { grid-column: 1 / -1; justify-content: flex-end; }
-      .act:empty { display: none; }
       .adm-group { margin-bottom: 0; }
       .hint { margin: 0; }
       .thumb.logo { max-width: 100%; }

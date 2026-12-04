@@ -148,4 +148,18 @@ describe('detailLines', () => {
     expect(subject({ action: 'acl.grant', detail: { permission: 'create', principal: { id: 'h', kind: 'group', name: 'hr' } } })).toBe('+ create for hr');
     expect(subject({ action: 'client.principals', detail: { added: [{ id: 'f', kind: 'group', name: 'finance' }], removed: [] } })).toBe('+ finance');
   });
+
+  it('shows a sign-in policy change: nulls, lists of names, an empty list as none', () => {
+    const lines = detailLines({
+      policy: 'default',
+      changes: { require_mfa: [null, true], overridable: [[], ['require_mfa', 'require_passkey']] },
+    });
+    expect(lines).toEqual([
+      { key: 'policy', text: 'default' },
+      { key: 'require_mfa', from: '—', to: 'true' },
+      { key: 'overridable', from: 'none', to: 'require_mfa, require_passkey' },
+    ]);
+    expect(actionLabel('policy.update').text).toBe('Sign-in policy changed');
+    expect(actionLabel('theme.update').text).toBe('Theme changed');
+  });
 });

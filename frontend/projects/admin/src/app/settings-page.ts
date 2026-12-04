@@ -2,16 +2,17 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { Icon } from '@idp/kit';
 import { AdminApi } from './admin-api';
 import { PageHead } from './page-head';
+import { PolicyEditor } from './policy-editor';
 import { writesRootFolder } from './rules';
 import { ThemeEditor } from './theme-editor';
 
 /**
  * /admin/settings (admin-theming-ui design Decision 3): the idp's settings as a stack of sections, each
- * with its own editing. Today the default login theme; sign-in-policy adds its section above it.
+ * with its own editing: the default sign-in policy, then the default login theme.
  */
 @Component({
   selector: 'idp-settings-page',
-  imports: [Icon, PageHead, ThemeEditor],
+  imports: [Icon, PageHead, PolicyEditor, ThemeEditor],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <idp-page-head>
@@ -20,6 +21,7 @@ import { ThemeEditor } from './theme-editor';
       <p class="page-sub">Settings that apply to the whole idp.</p>
     </idp-page-head>
     <div class="kit-stack">
+      <section class="kit-section"><idp-policy-editor [client]="null" [editable]="writes()" /></section>
       <section class="kit-section"><idp-theme-editor [client]="null" [editable]="writes()" /></section>
     </div>
   `,

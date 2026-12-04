@@ -39,18 +39,18 @@ SQLite, PostgreSQL and MariaDB (`internal/db/dbtest`, `development/dev test`).
 
 ## 6. Admin app (Decision 13)
 
-- [ ] 6.1 `admin-api.ts`: `PolicyField`, `DefaultPolicy`, `ClientPolicy`, `policy(id | null)`, `patchPolicy(id | null, body)`
-- [ ] 6.2 `rules.ts`: `Tab` gains `'sign-in'`, `tabsOf` offers it for clients after `theming`; `object-pane.ts`: label "Sign-in", `@case ('sign-in')` inside `@if (o.kind === 'client')`
-- [ ] 6.3 `styles.scss`: the row grid as `.adm-rowgrid` (rows, cells, 40rem stacking) moved out of `theme-editor.ts`, which uses it unchanged in look
-- [ ] 6.4 `policy-editor.ts`: default scope (value toggle, "Built-in" tag for unset, "Clients may override" toggle per field, the two intro lines); client scope ("Own" toggle, value toggle, "Default" tag with the effective value, "Implied by passkey" on Require MFA, locked rows with lock icon, "Locked by the default", the kept-value line and its Clear); the confirmation before saving a requirement newly switched on for the default; the "Clients may override" text visible below 40rem; Edit/Save/Cancel, `patchOf` only changed fields, `null` for back to default, the full `overridable` list when changed; errors at the named field (409 `locked` included) or under the head; loading keyed on the client id, late answers dropped; read-only without `write`; notices "Saved the default sign-in policy." / "Saved the sign-in policy of crm."
-- [ ] 6.5 `settings-page.ts`: the Sign-in section above Theming
-- [ ] 6.7 `audit-list.ts`: `NOUN` entries `policy` ("Sign-in policy") and `theme` ("Theme"); a list of plain values in a change (`overridable`) shown as names, an empty list as "none"; tests in `audit-list.spec.ts`
-- [ ] 6.6 Tests: `policy-editor.spec.ts` (AdminApi stubbed: same layout in view and edit; only the changed field sent; overridable sent as the full list; built-in tag; default followed shows the effective value tagged "Default"; own on starts from the effective value; back to default sends `null`; locked row has no toggle, shows the kept value, and Clear sends `null`; the confirmation holds back the default's PATCH until confirmed; "Implied by passkey"; 409 shown at the field; read-only without `write`; changing the client id resets the edit); `rules.spec.ts` (`tabsOf` for a client: … Theming · Sign-in · Audit; a user has no Sign-in); `theme-editor.spec.ts` still passes after the grid move
+- [x] 6.1 `admin-api.ts`: `PolicyField`, `DefaultPolicy`, `ClientPolicy`, `policy(id | null)`, `patchPolicy(id | null, body)`
+- [x] 6.2 `rules.ts`: `Tab` gains `'sign-in'`, `tabsOf` offers it for clients after `theming`; `object-pane.ts`: label "Sign-in", `@case ('sign-in')` inside `@if (o.kind === 'client')`
+- [x] 6.3 `styles.scss`: the row grid as `.adm-rowgrid` (rows, cells, 40rem stacking) moved out of `theme-editor.ts`, which uses it unchanged in look
+- [x] 6.4 `policy-editor.ts`: default scope (value toggle, "Built-in" tag for unset, "Clients may override" toggle per field, the two intro lines); client scope ("Own" toggle, value toggle, "Default" tag with the effective value, "Implied by passkey" on Require MFA, locked rows with lock icon, "Locked by the default", the kept-value line and its Clear); the confirmation before saving a requirement newly switched on for the default; the "Clients may override" text visible below 40rem; Edit/Save/Cancel, `patchOf` only changed fields, `null` for back to default, the full `overridable` list when changed; errors at the named field (409 `locked` included) or under the head; loading keyed on the client id, late answers dropped; read-only without `write`; notices "Saved the default sign-in policy." / "Saved the sign-in policy of crm."
+- [x] 6.5 `settings-page.ts`: the Sign-in section above Theming
+- [x] 6.7 `audit-list.ts`: `NOUN` entries `policy` ("Sign-in policy") and `theme` ("Theme"); a list of plain values in a change (`overridable`) shown as names, an empty list as "none"; tests in `audit-list.spec.ts`
+- [x] 6.6 Tests: `policy-editor.spec.ts` (AdminApi stubbed: same layout in view and edit; only the changed field sent; overridable sent as the full list; built-in tag; default followed shows the effective value tagged "Default"; own on starts from the effective value; back to default sends `null`; locked row has no toggle, shows the kept value, and Clear sends `null`; the confirmation holds back the default's PATCH until confirmed; "Implied by passkey"; 409 shown at the field; read-only without `write`; changing the client id resets the edit); `rules.spec.ts` (`tabsOf` for a client: … Theming · Sign-in · Audit; a user has no Sign-in); `theme-editor.spec.ts` still passes after the grid move
 
 ## 7. Checks
 
-- [ ] 7.1 `development/dev check` passes
-- [ ] 7.2 `development/dev test` passes (store tests on all three databases)
-- [ ] 7.3 `development/dev ui-check` passes (both apps built, all `*.spec.ts`)
-- [ ] 7.4 `npx openspec validate sign-in-policy --strict` passes
+- [x] 7.1 `development/dev check` passes
+- [x] 7.2 `development/dev test` passes (store tests on all three databases)
+- [x] 7.3 `development/dev ui-check` passes (both apps built, all `*.spec.ts`)
+- [x] 7.4 `npx openspec validate sign-in-policy --strict` passes
 - [ ] 7.5 Owner hand check in the browser

@@ -708,6 +708,31 @@ behave as before until the hand check sets a policy on it.
   listed in Decision 3 sees the configured values, and the editor's lock cell (Decision 13) is where a
   "set by configuration" mark goes.
 
+## Implementation notes
+
+Deviations and details settled while implementing the admin app (task group 6), 2026-12-04:
+
+- **The editor's columns.** The shared `.adm-rowgrid` (`styles.scss`) gives the value column the slack
+  (`minmax(0, 1fr)`), because the theme's values are text boxes. The policy's values are toggles, so
+  `policy-editor.ts` overrides the column template above 40rem only: value `auto`, the slack after the
+  tag. Without it the "Default" and "Locked by the default" tags sat at the far right edge, a screen
+  width away from the value they describe. Below 40rem the shared stacking applies unchanged. The
+  theme editor's look is unchanged (its grid rules moved verbatim, scoped under `.adm-rowgrid`).
+- **The kept value of a locked row is a grid line of its own**, spanning from the value column to the
+  end (below 40rem, the whole width), rather than a line inside the value cell: inside the cell it
+  wrapped word by word on a phone. Example: "crm's own value Off has no effect  [Clear]" below
+  Require passkey's "Off · Locked by the default".
+- **Clear's notice.** Clearing a kept value says "Cleared crm's own value of Require MFA."; the design
+  named no text for it.
+- **The confirmation** uses the app's `Confirm` (`confirm.ts`) in place of the Save button while a
+  requirement is newly switched on (`needsConfirm`): the trigger reads "Save", the question "This
+  applies to the administration at once. You may have to sign in again.", the confirming button
+  "Save" (styled as a destructive action, as `Confirm` always does, like "Rotate secret"). While it
+  asks, the editor's own Cancel is hidden, so only the question's Cancel shows. Submitting the form
+  (Enter) while a confirmation is due sends nothing.
+- **"Implied by passkey"** is computed from the values the row shows, so it also appears on the
+  default's Require MFA (off, with Require passkey on) and follows the draft while editing.
+
 ## Risks / Trade-offs
 
 - **Tightening a policy signs users out of that application** (next refresh, Decision 9). Intended; the

@@ -189,6 +189,31 @@ export interface LoginTheme {
 export type ThemeText = 'wordmark' | 'heading' | 'message' | 'accent';
 export type ThemeImageField = 'logo' | 'background';
 
+/** A sign-in policy field (sign-in-policy design Decision 10); self-signup adds its own. */
+export type PolicyField = 'require_mfa' | 'require_passkey';
+export const POLICY_FIELDS: readonly PolicyField[] = ['require_mfa', 'require_passkey'];
+
+/** The default sign-in policy (GET /api/policy): own values, `null` where unset (built-in off). */
+export interface DefaultPolicy {
+  require_mfa: boolean | null;
+  require_passkey: boolean | null;
+  /** The fields clients may override. */
+  overridable: PolicyField[];
+}
+
+/** A client's sign-in policy (GET /api/clients/{id}/policy): own values, `null` where it follows the default. */
+export interface ClientPolicy {
+  require_mfa: boolean | null;
+  require_passkey: boolean | null;
+  /** The fields the client may not override. */
+  locked: PolicyField[];
+  /** What applies, field by field (a passkey requirement's implied MFA not folded in). */
+  effective: Record<PolicyField, boolean>;
+}
+
+/** A policy write: `null` unsets; `overridable` (the default only) replaces the list. */
+export type PolicyPatch = Partial<Record<PolicyField, boolean | null>> & { overridable?: PolicyField[] };
+
 /** A created object; a confidential client carries its secret once. */
 export type Created = DirObject & { secret?: string };
 
@@ -374,6 +399,15 @@ export class AdminApi {
 
   deleteThemeImage(id: string | null, which: ThemeImageField): Promise<LoginTheme> {
     return firstValueFrom(this.http.delete<LoginTheme>(`${this.themePath(id)}/${which}`));
+  }
+
+  /** The default's policy for `null`, else the client's (an object id). */
+  policy(id: string | null): Promise<DefaultPolicy | ClientPolicy> {
+    return this.get(id === null ? '/api/policy' : `/api/clients/${enc(id)}/policy`);
+  }
+
+  patchPolicy(id: string | null, body: PolicyPatch): Promise<DefaultPolicy | ClientPolicy> {
+    return firstValueFrom(this.http.patch<DefaultPolicy | ClientPolicy>(id === null ? '/api/policy' : `/api/clients/${enc(id)}/policy`, body));
   }
 
   /** `since` (inclusive) and `until` (exclusive): RFC 3339 times. */

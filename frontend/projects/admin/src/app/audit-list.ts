@@ -39,6 +39,12 @@ export function shown(v: unknown): { text: string; title?: string } {
   return { text: String(v) };
 }
 
+/** One side of a change: a list of plain values (an overridable list) as its names, an empty one as "none". */
+function changeText(v: unknown): string {
+  if (Array.isArray(v) && v.every((x) => x === null || typeof x !== 'object')) return v.length ? v.map((x) => shown(x).text).join(', ') : 'none';
+  return shown(v).text;
+}
+
 /**
  * An event's detail as lines: one per field in the detail's order; references as chips; `changes` and
  * any other [old, new] pair as "old → new"; null, "", [] and {} dropped; ids shortened.
@@ -49,7 +55,7 @@ export function detailLines(detail: Record<string, unknown> | null): DetailLine[
     if (empty(v)) continue;
     if (key === 'changes' && typeof v === 'object' && !Array.isArray(v)) {
       for (const [k, pair] of Object.entries(v as Record<string, unknown>)) {
-        if (Array.isArray(pair) && pair.length === 2) out.push({ key: k, from: shown(pair[0]).text, to: shown(pair[1]).text });
+        if (Array.isArray(pair) && pair.length === 2) out.push({ key: k, from: changeText(pair[0]), to: changeText(pair[1]) });
         else if (!empty(pair)) out.push({ key: k, ...shown(pair) });
       }
     } else if (isRef(v)) {
@@ -71,7 +77,7 @@ const NOUN: Record<string, string> = {
   acl: 'Access', membership: 'Membership', user: 'User', group: 'Group', folder: 'Folder', client: 'Client',
   'client.principals': 'Who may sign in', 'client.groups': 'Client groups', 'client.secret': 'Secret',
   'user.avatar': 'Picture', 'user.password': 'Password', 'user.password.reset': 'Password reset', 'user.mfa': 'Second factors',
-  directory: 'Directory',
+  directory: 'Directory', policy: 'Sign-in policy', theme: 'Theme',
 };
 const VERB: Record<string, string> = {
   create: 'created', delete: 'deleted', update: 'changed', move: 'moved', add: 'added', remove: 'removed', expire: 'expired',

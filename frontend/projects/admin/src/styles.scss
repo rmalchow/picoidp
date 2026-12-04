@@ -114,6 +114,28 @@ a.icon-btn { display: inline-flex; align-items: center; justify-content: center;
   &:hover { background: transparent; text-decoration: underline; }
 }
 
+// ---- row grid ----------------------------------------------------------------------------------
+// The settings editors' rows (theme-editor, policy-editor; admin-theming-ui design Decision 5): label,
+// switch (clients only), value, tag, actions; one set of columns for every row, so the boxes line up.
+// `.plain`: no switch column. Below 40rem a row stacks: the label, then switch, value and tag, then
+// the actions to the right.
+.adm-rowgrid {
+  display: grid; grid-template-columns: 9rem auto minmax(0, 1fr) auto auto; gap: var(--space-3); align-items: start;
+  &.plain { grid-template-columns: 9rem minmax(0, 1fr) auto auto; }
+  .row { display: contents; }
+  .lbl { margin: 0; line-height: var(--control-height); }
+  .sw { padding: 0; }
+  .tag, .act { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-height); }
+  .tag:empty, .act:empty { min-width: 0; }
+  @media (max-width: 40rem) {
+    grid-template-columns: auto minmax(0, 1fr) auto; column-gap: var(--space-2); row-gap: var(--space-1);
+    &.plain { grid-template-columns: minmax(0, 1fr) auto; }
+    .lbl { grid-column: 1 / -1; line-height: 1.5; margin-top: var(--space-2); }
+    .act { grid-column: 1 / -1; justify-content: flex-end; }
+    .act:empty { display: none; }
+  }
+}
+
 // ---- pills -----------------------------------------------------------------------------------
 .pill {
   display: inline-flex; align-items: center; gap: 0.25rem; flex: none;

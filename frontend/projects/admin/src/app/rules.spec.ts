@@ -69,13 +69,14 @@ describe('tabs and Access views', () => {
 
   it('a client has Incoming only, and only with acl', () => {
     expect(accessViews(folder(['read', 'acl'], 'client'), true)).toEqual(['incoming']);
-    expect(tabsOf(folder(['read'], 'client'), true)).toEqual(['attributes', 'theming', 'audit']);
+    expect(tabsOf(folder(['read'], 'client'), true)).toEqual(['attributes', 'theming', 'sign-in', 'audit']);
   });
 
   it('Theming for a client only, before Audit', () => {
-    expect(tabsOf(folder(['read', 'acl'], 'client'))).toEqual(['attributes', 'access', 'theming', 'audit']);
-    expect(tabsOf(folder(['read'], 'client'))).toEqual(['attributes', 'theming', 'audit']);
+    expect(tabsOf(folder(['read', 'acl'], 'client'))).toEqual(['attributes', 'access', 'theming', 'sign-in', 'audit']);
+    expect(tabsOf(folder(['read'], 'client'))).toEqual(['attributes', 'theming', 'sign-in', 'audit']);
     expect(tabsOf(folder(['read', 'acl'], 'user'))).not.toContain('theming');
+    expect(tabsOf(folder(['read', 'acl'], 'user'))).not.toContain('sign-in');
   });
 });
 
