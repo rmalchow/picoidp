@@ -24,7 +24,7 @@ function render(fields: typeof USER_FIELDS, obj: object) {
   return { el, layout, edit, fixture };
 }
 
-const alice = { id: 'alice', username: 'alice', email: 'a@x', enabled: false, active: false, second_factor: true, expires_at: null };
+const alice = { id: 'alice', username: 'alice', email: 'a@x', enabled: false, active: false, second_factor: true, factors: { totp: true, passkeys: 0 }, expires_at: null };
 
 describe('AttrForm', () => {
   it('shows editable booleans as toggles, read-only when not editing; states as pills in both modes', () => {

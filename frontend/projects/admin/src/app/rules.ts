@@ -1,5 +1,5 @@
 import type { IconName } from '@idp/kit';
-import type { AclEntry, DirObject, Kind, Permission, Ref } from './admin-api';
+import type { AclEntry, DirObject, Factors, Kind, Permission, Ref } from './admin-api';
 
 /** Whether the server lists permission p on obj. The app never derives a permission itself (design Decision 6). */
 export function can(obj: { permissions?: Permission[] } | null | undefined, p: Permission): boolean {
@@ -123,6 +123,24 @@ export const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}
 export function localTime(iso: string): string {
   const d = new Date(iso);
   return `${day(iso)} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
+
+/** A user's second-factor kinds as pill texts: "TOTP", "Passkey" or "Passkey ×2"; none without factors. */
+export function factorPills(o: object): string[] {
+  const f = (o as { factors?: Factors }).factors;
+  if (!f) return [];
+  const out = f.totp ? ['TOTP'] : [];
+  if (f.passkeys) out.push(f.passkeys === 1 ? 'Passkey' : `Passkey ×${f.passkeys}`);
+  return out;
+}
+
+/** The kinds in words, for the Second factor section: "Authenticator app (TOTP) and 2 passkeys."; "" without factors. */
+export function factorWords(o: object): string {
+  const f = (o as { factors?: Factors }).factors;
+  if (!f) return '';
+  const parts = f.totp ? ['Authenticator app (TOTP)'] : [];
+  if (f.passkeys) parts.push(f.passkeys === 1 ? '1 passkey' : `${f.passkeys} passkeys`);
+  return parts.length ? words(parts) + '.' : '';
 }
 
 /** A list as words: "a", "a and b", "a, b and c" (or "or"). */

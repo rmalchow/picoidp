@@ -1,5 +1,5 @@
 import type { AclEntry, DirObject, Permission, Ref } from './admin-api';
-import { accessViews, can, day, fromDateInput, grantable, includedBy, localTime, patchOf, revocable, scopeSentence, tabsOf, toGrant, writesRootFolder } from './rules';
+import { accessViews, can, day, factorPills, factorWords, fromDateInput, grantable, includedBy, localTime, patchOf, revocable, scopeSentence, tabsOf, toGrant, writesRootFolder } from './rules';
 
 function folder(permissions: Permission[], kind: DirObject['kind'] = 'folder'): DirObject {
   return { id: 'apps', kind, name: 'apps', folder_id: 'root', permissions, created_at: '', updated_at: '' } as DirObject;
@@ -118,5 +118,20 @@ describe('dates in the browser time zone', () => {
     expect(day(fromDateInput('2027-03-28'))).toBe('2027-03-28'); // the day summer time begins
     expect(day(null)).toBe('');
     expect(localTime('2027-01-31T23:30:00Z')).toBe('2027-02-01 00:30:00');
+  });
+});
+
+describe('factorPills and factorWords', () => {
+  it('name TOTP and the passkey count, nothing without factors', () => {
+    const f = (totp: boolean, passkeys: number) => ({ factors: { totp, passkeys } });
+    expect(factorPills(f(true, 0))).toEqual(['TOTP']);
+    expect(factorPills(f(false, 1))).toEqual(['Passkey']);
+    expect(factorPills(f(true, 2))).toEqual(['TOTP', 'Passkey ×2']);
+    expect(factorPills(f(false, 0))).toEqual([]);
+    expect(factorPills({})).toEqual([]); // an unreadable reference
+    expect(factorWords(f(true, 0))).toBe('Authenticator app (TOTP).');
+    expect(factorWords(f(false, 1))).toBe('1 passkey.');
+    expect(factorWords(f(true, 2))).toBe('Authenticator app (TOTP) and 2 passkeys.');
+    expect(factorWords(f(false, 0))).toBe('');
   });
 });

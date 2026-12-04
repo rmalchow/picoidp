@@ -11,7 +11,7 @@ import { PageHead } from './page-head';
 
 const NINA = {
   id: 'n', kind: 'user', name: 'nina', email: 'nina@example.org', display_name: '', folder_id: 'f', path: [],
-  enabled: true, active: false, approved_at: null, expires_at: null, second_factor: false, permissions: ['read', 'write'],
+  enabled: true, active: false, approved_at: null, expires_at: null, second_factor: false, factors: { totp: false, passkeys: 0 }, permissions: ['read', 'write'],
 } as unknown as UserObj;
 const APPROVED = { ...NINA, active: true, approved_at: '2026-12-04T10:00:00Z' } as UserObj;
 

@@ -10,7 +10,7 @@ import { ClientEditor } from './client-editor';
 import { FolderAttrs } from './folder-attrs';
 import { GroupAttrs } from './group-attrs';
 import { ObjectActions } from './object-actions';
-import { KIND_ICON, type Tab, accessViews, can, displayName, tabsOf } from './rules';
+import { KIND_ICON, type Tab, accessViews, can, displayName, factorPills, tabsOf } from './rules';
 import { PolicyEditor } from './policy-editor';
 import { ThemeEditor } from './theme-editor';
 import { TreeStore } from './tree-store';
@@ -53,7 +53,10 @@ const LABEL: Record<Tab, string> = { attributes: 'Attributes', access: 'Access',
               <span class="pill" [class]="'pill ' + m.tone">@if (m.tone === 'warn') { <idp-icon name="clock" /> }{{ m.text }}</span>
             }
             @if (o.kind === 'user') {
-              @if (o.second_factor) { <span class="pill ok" title="A second factor is enrolled"><idp-icon name="shield" /> 2FA</span> }
+              @if (o.second_factor) {
+                <span class="pill ok" title="A second factor is enrolled"><idp-icon name="shield" /> 2FA</span>
+                @for (p of factorPills(o); track p) { <span class="pill ok">{{ p }}</span> }
+              }
               @else { <span class="pill" title="No second factor enrolled">No 2FA</span> }
             }
             @if (o.kind === 'user' && !o.enabled && canWrite()) {
@@ -118,6 +121,7 @@ export class ObjectPane {
   readonly tab = input<string>('attributes');
   /** Access: `?view=outgoing`. */
   readonly view = input<string>();
+  protected readonly factorPills = factorPills;
   protected readonly label = LABEL;
   protected readonly obj = signal<DirObject | null>(null);
   protected readonly missing = signal(false);

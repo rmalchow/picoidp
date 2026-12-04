@@ -6,7 +6,7 @@ import { Confirm } from './confirm';
 import { USER_FIELDS } from './fields';
 import { Notices } from './notices';
 import { Relations } from './relations';
-import { can } from './rules';
+import { can, factorPills, factorWords } from './rules';
 
 /** A user's Attributes (design Decision 8): identity and account fields, the second factor, memberships, sign-in actions. */
 @Component({
@@ -27,7 +27,10 @@ import { can } from './rules';
       </div>
       @if (mfaError(); as e) { <p class="kit-msg bad" role="alert">{{ e }}</p> }
       @if (obj().second_factor) {
-        <p class="mfa">A second factor is enrolled: an authenticator app (TOTP) or passkeys.</p>
+        <p class="mfa">
+          @for (p of factorPills(obj()); track p) { <span class="pill ok">{{ p }}</span> }
+          {{ factorWords(obj()) }}
+        </p>
       } @else {
         <p class="mfa muted"><em>No second factor enrolled</em></p>
       }
@@ -48,7 +51,7 @@ import { can } from './rules';
       </section>
     }
   `,
-  styles: `.mfa { margin: 0; }`,
+  styles: `.mfa { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }`,
 })
 export class UserAttrs {
   private readonly api = inject(AdminApi);
@@ -57,6 +60,8 @@ export class UserAttrs {
   readonly changed = output<DirObject>();
   protected readonly fields = USER_FIELDS;
   protected readonly can = can;
+  protected readonly factorPills = factorPills;
+  protected readonly factorWords = factorWords;
   protected readonly busy = signal(false);
   /** A failed action's message, in the Sign-in section and in the Second factor section. */
   protected readonly error = signal<string | null>(null);

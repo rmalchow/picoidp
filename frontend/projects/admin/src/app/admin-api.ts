@@ -32,6 +32,14 @@ export interface Ref {
   approved_at?: string | null;
   /** Audit targets and actors only: the object no longer exists. */
   deleted?: boolean;
+  /** A user the caller can read: its second-factor kinds. */
+  factors?: Factors;
+}
+
+/** A user's second-factor kinds: whether it has TOTP, and how many passkeys. */
+export interface Factors {
+  totp: boolean;
+  passkeys: number;
 }
 
 interface Common {
@@ -63,6 +71,7 @@ export interface UserObj extends Common {
   approved_at: string | null;
   avatar_url: string | null;
   second_factor: boolean;
+  factors: Factors;
 }
 
 export interface GroupObj extends Common {

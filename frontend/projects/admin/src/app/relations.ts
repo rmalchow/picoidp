@@ -8,7 +8,7 @@ import { Notices } from './notices';
 import { Pager } from './pager';
 import { Paging } from './paging';
 import { Picker } from './picker';
-import { can, day, displayName, fromDateInput, words } from './rules';
+import { can, day, displayName, factorPills, fromDateInput, words } from './rules';
 
 type Row = Member | Membership;
 type Mode = 'members' | 'memberships';
@@ -76,6 +76,7 @@ const DELAY = 250;
             <span class="row-meta">
               @if (r.note) { <span class="note">{{ r.note }}</span> }
               @if (r.expires_at) { <span class="pill warn"><idp-icon name="clock" /> until {{ day(r.expires_at) }}</span> }
+              @for (p of factorPills(other(r)); track p) { <span class="pill">{{ p }}</span> }
             </span>
             @if (mayChange(r)) {
               <span class="row-actions">
@@ -168,6 +169,7 @@ export class Relations {
     return `${n} ${what}${this.filtered() ? ' match' : ''}`;
   });
   protected readonly day = day;
+  protected readonly factorPills = factorPills;
   private timer: ReturnType<typeof setTimeout> | undefined;
 
   constructor() {

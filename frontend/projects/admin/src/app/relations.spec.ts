@@ -9,8 +9,8 @@ import { Relations } from './relations';
 const group = { id: 'g', kind: 'group', name: 'wiki-editors', description: '', folder_id: 'root', permissions: ['read', 'members'], created_at: '', updated_at: '' } as GroupObj;
 const nina = { id: 'nina', kind: 'user', name: 'nina', permissions: ['read'] } as unknown as DirObject;
 
-async function setup() {
-  const api = { session: signal(null), members: vi.fn(async () => ({ items: [], next: null, total: 0 })), search: vi.fn(async () => ({ items: [], next: null, total: 0 })) };
+async function setup(items: unknown[] = []) {
+  const api = { session: signal(null), members: vi.fn(async () => ({ items, next: null, total: items.length })), search: vi.fn(async () => ({ items: [], next: null, total: 0 })) };
   TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: AdminApi, useValue: api }] });
   const fixture = TestBed.createComponent(Relations);
   fixture.componentRef.setInput('mode', 'members');
@@ -42,6 +42,12 @@ describe('Relations add row', () => {
     fixture.detectChanges();
     expect(row.querySelector('input[type=date]')).toBeNull();
     expect(row.textContent).not.toContain('nina');
+  });
+
+  it("shows a member's factor kinds", async () => {
+    const walter = { id: 'w', kind: 'user', name: 'walter', permissions: ['read'], factors: { totp: true, passkeys: 2 } };
+    const { el } = await setup([{ member: walter, expires_at: null, note: '' }]);
+    expect([...el.querySelectorAll('.rows .row-meta .pill')].map((p) => p.textContent!.trim())).toEqual(['TOTP', 'Passkey ×2']);
   });
 
   it('fetches members with the page size', async () => {
