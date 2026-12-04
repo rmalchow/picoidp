@@ -1,0 +1,220 @@
+## ADDED Requirements
+
+### Requirement: Themes
+The idp SHALL keep at most one default theme and at most one theme per client. A theme SHALL have a
+wordmark, a heading, a message, an accent colour, a logo and a background image, each of which MAY be
+empty; an empty field SHALL mean that the field is inherited. A text SHALL be plain text, with line breaks
+normalised to `\n` and surrounding white space removed: the wordmark at most 40 and the heading at most 80
+characters, both on one line, the message at most 500 characters; no text SHALL contain a control
+character other than a line break in the message, nor a Unicode format character, bidirectional
+overrides and isolates included. The accent SHALL be `#` followed by six hexadecimal
+digits, stored in lower case. A value outside these rules SHALL be refused naming the field. A theme left
+with every field empty SHALL be removed.
+
+#### Scenario: Wordmark too long
+- **WHEN** the default theme's wordmark is set to 41 characters
+- **THEN** it is refused naming `wordmark`, and the theme is unchanged
+
+#### Scenario: Heading on two lines
+- **WHEN** crm's heading is set to `Sign in\nto CRM`
+- **THEN** it is refused naming `heading`
+
+#### Scenario: Bidirectional override
+- **WHEN** crm's heading is set to `Sign in to ` followed by U+202E and `MRC`
+- **THEN** it is refused naming `heading`
+
+#### Scenario: Markup kept as text
+- **WHEN** the default wordmark is set to `<b>ACME</b>`
+- **THEN** it is stored as given and `/login` shows the characters `<b>ACME</b>`
+
+#### Scenario: Accent normalised
+- **WHEN** crm's accent is set to `#C2410C`
+- **THEN** crm's theme has the accent `#c2410c`
+
+#### Scenario: Accent shorthand refused
+- **WHEN** crm's accent is set to `#c40`
+- **THEN** it is refused naming `accent`
+
+#### Scenario: Theme emptied
+- **WHEN** crm's theme has only a heading and the heading is set to empty
+- **THEN** no theme is stored for crm
+
+### Requirement: Accent contrast
+An accent SHALL be accepted only when white text on it has a contrast ratio of at least 4.5:1 as WCAG 2
+defines it. A refusal SHALL name the accent and state its ratio, not rounded up.
+
+#### Scenario: Readable accent
+- **WHEN** crm's accent is set to `#c2410c`
+- **THEN** it is accepted
+
+#### Scenario: Light accent
+- **WHEN** crm's accent is set to `#f59e0b`
+- **THEN** it is refused naming `accent`, and the message states `2.14:1` and the minimum of 4.5:1
+
+#### Scenario: Just below the threshold
+- **WHEN** crm's accent is set to `#777777`
+- **THEN** it is refused, and the message states `4.47:1`
+
+#### Scenario: Accent text on its tint
+- **WHEN** crm's accent is `#767676` and a page shows accent-coloured text on the accent's light tint
+- **THEN** that text has a contrast of at least 4.5:1 against the tint
+
+### Requirement: Theme images
+A logo or background SHALL be a PNG, JPEG or WebP image of at most 2 MiB, recognised by decoding, not by a
+declared content type, of at most 8192 pixels on each side and at most 12 582 912 pixels in all, checked
+before the image is decoded in full, and decoded only after the caller's permission to set it has been
+established. The idp SHALL normalise at most one theme image at a time. The idp SHALL scale it down, keeping its aspect ratio and never
+scaling up, to fit 512×128 pixels for a logo and 2560×1600 for a background, and SHALL store only what its
+own encoder produces from the pixels: a logo as JPEG when uploaded as JPEG and as PNG otherwise, a
+background always as JPEG. A stored image SHALL be at most 4 MiB. An image outside these rules SHALL be
+refused naming the field, leaving the previous image in place. Setting an image SHALL replace the
+previous one.
+
+#### Scenario: Large logo fitted
+- **WHEN** a 2000×400 PNG is set as the default logo
+- **THEN** the stored logo is a PNG of 512×102 pixels
+
+#### Scenario: Small logo kept
+- **WHEN** a 300×80 JPEG is set as crm's logo
+- **THEN** the stored logo is a JPEG of 300×80 pixels
+
+#### Scenario: Background as JPEG
+- **WHEN** a 4000×2500 WebP is set as wiki's background
+- **THEN** the stored background is a JPEG of 2560×1600 pixels
+
+#### Scenario: Pixel bomb
+- **WHEN** a 1 MiB PNG declaring 30000×30000 pixels is set as a background
+- **THEN** it is refused naming `background` without being decoded, and the previous background remains
+
+#### Scenario: Metadata dropped
+- **WHEN** a JPEG carrying EXIF location data is set as a logo
+- **THEN** the stored logo carries no EXIF data
+
+### Requirement: Theme of a page
+Every server-rendered page SHALL show the theme of the client it belongs to, merged field by field over
+the default theme: a field the client's theme sets SHALL win, an empty one SHALL be taken from the default
+theme, and one empty in both SHALL show the built-in look. A page SHALL belong to the client named by
+`client_id` on `/oauth2/authorize`; on `/oauth2/logout`, to the audience of a verified `id_token_hint`,
+else to its `client_id`, except a page refusing the hint; on `/login` and `/login/passkey`, to the
+`client_id` of an accepted return target whose path is `/oauth2/authorize`; and on the second-factor
+form, to that of the pending sign-in's return target. Any other page, and a page naming no directory
+client, SHALL show the default theme. The client SHALL serve only to pick the theme. A page reporting
+an internal error, and a page whose themes cannot be read, SHALL be served in the built-in look.
+
+#### Scenario: Client's own heading, default's message
+- **WHEN** the default theme has the wordmark `ACME` and the message `Use your company account.`, crm's theme has the heading `Sign in to Sales CRM`, and `/login?return=/oauth2/authorize?client_id=crm` is served
+- **THEN** the page shows `Sign in to Sales CRM`, `Use your company account.` and the tab title `Sign in · ACME`
+
+#### Scenario: Signing in to the profile
+- **WHEN** `/login?return=/profile/` is served while the default and crm have themes
+- **THEN** the page shows the default theme
+
+#### Scenario: Unknown client
+- **WHEN** `/login?return=/oauth2/authorize?client_id=nope` is served
+- **THEN** the page shows the default theme
+
+#### Scenario: Second factor
+- **WHEN** alice signs in from `/login?return=/oauth2/authorize?client_id=crm` and is sent to `/login/mfa`
+- **THEN** `/login/mfa` shows crm's theme
+
+#### Scenario: Return target on another page
+- **WHEN** `/password/forgot?return=/oauth2/authorize?client_id=crm` is served while crm has a theme
+- **THEN** the page shows the default theme
+
+#### Scenario: Logout by hint
+- **WHEN** `/oauth2/logout` carries a valid `id_token_hint` issued to crm and no `client_id`
+- **THEN** the sign-out confirmation shows crm's theme
+
+#### Scenario: Database unavailable
+- **WHEN** the themes cannot be read while `/login` is served
+- **THEN** the page is served in the built-in look
+
+### Requirement: Themed pages
+The wordmark SHALL name every page in its title and SHALL be shown in the page header unless there is a
+logo; a logo SHALL be shown alone in the header, with the wordmark as its text alternative. The heading
+SHALL replace the sign-in page's heading, and the message SHALL be shown under it on the sign-in page,
+line breaks kept. The accent SHALL colour buttons, links and the focus ring, with white text on accent
+fills in light and dark mode; other shades SHALL be derived from it, not stored, and text drawn in a
+shade of the accent SHALL have a contrast of at least 4.5:1 against what it is drawn on. A background SHALL fill
+the page behind the card, darkened by a scrim in dark mode. Theme values SHALL reach the page only through
+escaped template output and stylesheets and images the idp serves itself. With no theme stored, every page
+SHALL be identical to the page without theming.
+
+#### Scenario: Logo replaces the mark
+- **WHEN** the default theme has the wordmark `ACME` and a logo, and `/password/forgot` is served
+- **THEN** the header shows the logo with the text alternative `ACME` and neither the built-in mark nor the word `ACME`, and the title ends in `· ACME`
+
+#### Scenario: Wordmark without logo
+- **WHEN** the default theme has only the wordmark `ACME`
+- **THEN** the header shows the built-in mark followed by `ACME`
+
+#### Scenario: Accent through a stylesheet
+- **WHEN** crm's theme has the accent `#c2410c` and its sign-in page is served
+- **THEN** the page links a theme stylesheet of the idp that sets `#c2410c`, and carries no inline style
+
+#### Scenario: Nothing stored
+- **WHEN** no theme is stored and `/login` is served
+- **THEN** the page shows `PicoIDP` and `Sign in`, links no theme stylesheet, and equals the page served without theming
+
+### Requirement: Theme files
+The idp SHALL serve without authentication, for `{key}` being `default` or a client's object id, the
+merged theme's stylesheet at `GET /theme/{key}.css` and the images stored for that theme at
+`GET /theme/{key}/logo` and `GET /theme/{key}/background`, and SHALL answer 404 for a client without a stored theme, for an image not stored,
+and for any other key. Pages SHALL link them with a version parameter derived from the served content.
+Each response SHALL carry an ETag derived from its content, and SHALL be cacheable for a year as immutable
+only when its version parameter equals the content's version exactly, and to be revalidated otherwise,
+a missing version parameter included. An unchanged image SHALL be revalidated without reading its
+content. Images SHALL be
+served with `X-Content-Type-Options: nosniff`, a Content-Security-Policy that sandboxes them, and
+`Cross-Origin-Resource-Policy: same-origin`.
+
+#### Scenario: Current version
+- **WHEN** a page links `/theme/default.css?v=…` and that URL is requested
+- **THEN** the response is `text/css` with `Cache-Control: public, max-age=31536000, immutable` and an ETag
+
+#### Scenario: Stale version
+- **WHEN** the default logo is replaced and its old URL is requested
+- **THEN** the response is the new logo with `Cache-Control: no-cache`
+
+#### Scenario: New logo, new URL
+- **WHEN** crm's logo is replaced
+- **THEN** crm's sign-in page links the logo under another URL than before
+
+#### Scenario: Version prefix
+- **WHEN** `/theme/default.css` is requested with `v` set to the first 4 digits of its current version
+- **THEN** the response carries `Cache-Control: no-cache`
+
+#### Scenario: No version
+- **WHEN** `/theme/default.css` is requested without `v`
+- **THEN** the response carries `Cache-Control: no-cache` and an ETag
+
+#### Scenario: Revalidated
+- **WHEN** `/theme/default/logo` is requested with `If-None-Match` carrying its current ETag
+- **THEN** the response is 304
+
+#### Scenario: Client without a theme
+- **WHEN** `/theme/{wiki}.css` is requested while wiki has no stored theme
+- **THEN** the response is 404
+
+### Requirement: Theme changes audited
+Every change of a theme SHALL record one `theme.update` event in the same transaction, targeting the
+client for a client's theme and the root folder for the default theme, naming each changed field with its
+old and new value, an image by its format, byte size and pixel size. A change that changes nothing SHALL
+record nothing. A theme deleted together with its client SHALL be recorded by the client's deletion event
+only. No event SHALL contain image data.
+
+#### Scenario: Accent changed
+- **WHEN** carol changes crm's accent from `#0b5cad` to `#c2410c`
+- **THEN** a `theme.update` event names carol as actor, targets crm and records the accent `#0b5cad` → `#c2410c`
+
+#### Scenario: Default logo set
+- **WHEN** an administrator sets a logo on the default theme
+- **THEN** a `theme.update` event targets the root folder and records the logo's format, byte size and pixel size, and no image data
+
+#### Scenario: Deleted with its client
+- **WHEN** the client crm, which has a theme, is deleted
+- **THEN** one `client.delete` event is recorded and no `theme.update` event
+
+#### Scenario: Removing nothing
+- **WHEN** crm's logo is removed while crm has none
+- **THEN** no event is recorded

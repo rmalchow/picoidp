@@ -51,8 +51,10 @@ login-theming ──▶ admin-theming-ui
     <li>Admin API: default and per-client theme, image upload/delete; audit events; client deletion
       removes its theme.</li>
   </ul></dd>
-  <dt>Specs</dt><dd>ADD <code>theming</code> (new) · MODIFIED <code>authentication</code> (pages carry the
-    theme) · MODIFIED <code>admin-api</code> (theme endpoints, permissions)</dd>
+  <dt>Specs</dt><dd>ADD <code>theming</code> (new) · MODIFIED <code>authentication</code> (the CSP allows
+    the idp's own stylesheets and images) · MODIFIED <code>admin-api</code> (theme endpoints, image
+    uploads, permissions) · MODIFIED <code>directory</code> (deleting a client deletes its theme) ·
+    MODIFIED <code>platform</code> (the admin host serves the theme files)</dd>
   <dt>Depends on</dt><dd>the four pending archives</dd>
   <dt>Carries</dt><dd>Goal 1–2, 4; New entities (table, public and admin endpoints); § 1–5; Rejected
     (all but the UI ones); integration tasks</dd>
