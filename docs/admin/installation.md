@@ -21,19 +21,24 @@ order: 2
 ## The image
 
 ```text
-harbor.rand0m.me/public/idp:<tag>
+harbor.rand0m.me/public/picoidp:<tag>
 ```
 
-- Tags: the short commit SHA of the build (CI tags every pushed build), plus `latest`. Pin a SHA tag
+- Tags: the short commit SHA of the build (CI tags every pushed build), `latest` for the newest
+  build of main, and the version for releases (`0.1.1`). Each release also has the bare binary
+  (linux/amd64) on the project's Releases page. Pin a SHA tag
   in production so an upgrade is a deliberate change of one line.
-- Contents: the static `idp` binary (built with `CGO_ENABLED=0`, linux/amd64 only) on Alpine, with
-  `ca-certificates`. The profile and admin apps are embedded in the binary.
-- Runs as user `idp` (uid 1000). `/var/lib/idp` is a volume owned by that user, so a fresh named
-  volume is writable for SQLite.
-- `IDP_LISTEN_ADDR=:8080` is set in the image, and the image's `HEALTHCHECK` probes
-  `http://127.0.0.1:8080/livez` every 30 seconds. Change the listen address only together with the
-  healthcheck.
-- The image contains no shell tools beyond BusyBox and **no `sqlite3`**; backups are taken from
+- Contents: the static `idp` binary (built with `CGO_ENABLED=0`) on distroless
+  (`gcr.io/distroless/static-debian12:nonroot`: CA certificates and time zones, no shell, no package
+  manager). The build cross-compiles, so `docker buildx build --platform linux/arm64` works too.
+  The profile and admin apps are embedded in the binary.
+- Runs as the distroless `nonroot` user (uid/gid 65532). `/data` is a volume owned by that user, so a
+  fresh named volume is writable for SQLite; `IDP_DATABASE_URL` defaults to `sqlite:/data/idp.db`.
+  `/config` is an empty directory for the settings file and theme images, mounted read-only.
+- `IDP_LISTEN_ADDR=:8080` is set in the image. There is no `HEALTHCHECK` (nothing in the image could
+  run one): probe `/livez` and `/readyz` from the proxy or orchestrator
+  (see [Operations](/docs/admin/operations/#health)).
+- The image contains no shell and **no `sqlite3`**; backups are taken from
   outside the container (see [Operations](/docs/admin/operations/#backups)).
 
 To build an image yourself from a checkout: `deployment/build.sh` (`DRY_RUN=1` prints what it would
@@ -64,12 +69,12 @@ name: idp
 
 services:
   idp:
-    image: harbor.rand0m.me/public/idp:${TAG:-latest}   # pin a SHA tag in production
+    image: harbor.rand0m.me/public/picoidp:${TAG:-latest}   # pin a SHA tag in production
     restart: unless-stopped
     environment:
       IDP_BASE_URL: https://idp.example.com              # the issuer; no path, no trailing slash
       # IDP_ADMIN_URL: https://admin.idp.example.com     # optional separate admin host
-      IDP_DATABASE_URL: sqlite:/var/lib/idp/idp.db
+      IDP_DATABASE_URL: sqlite:/data/idp.db
       IDP_LOG_LEVEL: info
       IDP_PASSWORD_PEPPER: ${IDP_PASSWORD_PEPPER:?set in .env}
       IDP_KEY_ENCRYPTION_KEY: ${IDP_KEY_ENCRYPTION_KEY:?set in .env}
@@ -80,7 +85,7 @@ services:
       IDP_BOOTSTRAP_ADMIN_USERNAME: admin
       IDP_BOOTSTRAP_ADMIN_EMAIL: admin@example.com
     volumes:
-      - idp:/var/lib/idp
+      - idp:/data
     # Only the reverse proxy should reach it: loopback or an internal network.
     ports:
       - "127.0.0.1:8080:8080"
@@ -111,7 +116,7 @@ abbreviated here):
 
 ```text
 starting            version=… base_url=https://idp.example.com admin_url=
-database            dialect=sqlite name=/var/lib/idp/idp.db
+database            dialect=sqlite name=/data/idp.db
 database schema up to date
 mail                server=mail.example.com:465 tls=implicit
 set-password email queued   username=admin
@@ -173,7 +178,7 @@ The idp ignores `X-Forwarded-Proto` and `X-Forwarded-Host`: URLs come from confi
 ```yaml
 services:
   idp:
-    image: harbor.rand0m.me/public/idp:<sha>
+    image: harbor.rand0m.me/public/picoidp:<sha>
     environment:
       IDP_BASE_URL: https://idp.example.com
       IDP_ADMIN_URL: https://admin.idp.example.com
@@ -223,7 +228,7 @@ With nginx on the same host and the port bound to `127.0.0.1`, set `IDP_TRUSTED_
 | Backup | file copy while stopped, or `sqlite3 .backup` | `pg_dump` | `mariadb-dump --single-transaction` |
 | Sweet spot | small team, a few thousand users | existing PG operations, HA | existing MariaDB operations |
 
-**SQLite.** `sqlite:/var/lib/idp/idp.db` (also `sqlite:///var/lib/idp/idp.db`). The file is created
+**SQLite.** `sqlite:/data/idp.db` (also `sqlite:///data/idp.db`). The file is created
 on first start. The idp forces its own options (WAL journal, foreign keys on, a 5-second busy
 timeout, immediate write transactions), so the URL takes **no query parameters**, and in-memory
 databases are refused. SQLite serialises writers: fine for one instance and thousands of users,

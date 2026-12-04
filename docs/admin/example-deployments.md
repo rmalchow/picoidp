@@ -12,7 +12,7 @@ IDP_KEY_ENCRYPTION_KEY=…     # openssl rand -base64 32
 IDP_SMTP_URL=smtps://idp:…@mail.example.com
 ```
 
-Pin the image to a commit tag (`harbor.rand0m.me/public/idp:<sha>`); `<sha>` stands for it below.
+Pin the image to a commit tag (`harbor.rand0m.me/public/picoidp:<sha>`); `<sha>` stands for it below.
 
 ## 1. Small team: one host, SQLite, Caddy or nginx in front
 
@@ -23,11 +23,11 @@ name: idp
 
 services:
   idp:
-    image: harbor.rand0m.me/public/idp:<sha>
+    image: harbor.rand0m.me/public/picoidp:<sha>
     restart: unless-stopped
     environment:
       IDP_BASE_URL: https://idp.example.com
-      IDP_DATABASE_URL: sqlite:/var/lib/idp/idp.db
+      IDP_DATABASE_URL: sqlite:/data/idp.db
       IDP_PASSWORD_PEPPER: ${IDP_PASSWORD_PEPPER:?}
       IDP_KEY_ENCRYPTION_KEY: ${IDP_KEY_ENCRYPTION_KEY:?}
       IDP_SMTP_URL: ${IDP_SMTP_URL:?}
@@ -36,7 +36,7 @@ services:
       IDP_BOOTSTRAP_ADMIN_USERNAME: admin      # first start only
       IDP_BOOTSTRAP_ADMIN_EMAIL: admin@example.com
     volumes:
-      - idp:/var/lib/idp
+      - idp:/data
     ports:
       - "127.0.0.1:8080:8080"
 
@@ -77,7 +77,7 @@ name: idp
 
 services:
   idp:
-    image: harbor.rand0m.me/public/idp:<sha>
+    image: harbor.rand0m.me/public/picoidp:<sha>
     restart: unless-stopped
     deploy:
       replicas: 2
@@ -93,11 +93,6 @@ services:
       IDP_SETTING_REQUIRE_MFA: "true"          # admins (and all clients by default) need a second factor
       IDP_SETTING_OVERRIDABLE: "require_mfa, require_passkey"
     networks: [proxy]
-    healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/readyz"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.idp.rule=Host(`idp.example.com`)"
@@ -169,8 +164,8 @@ default:
   message: |
     Use your Example account. Problems? Write to it@example.com.
   accent: "#0b5cad"
-  logo: /etc/idp/branding/logo.png
-  background: /etc/idp/branding/background.jpg
+  logo: /config/branding/logo.png
+  background: /config/branding/background.jpg
   require_mfa: true
   require_passkey: false
   allow_signup: false
@@ -180,7 +175,7 @@ default:
 clients:
   wiki:
     heading: Sign in to the wiki
-    logo: /etc/idp/branding/wiki-logo.png
+    logo: /config/branding/wiki-logo.png
   payroll:
     require_passkey: true
 ```
@@ -189,20 +184,20 @@ clients:
 # docker-compose.yml (excerpt)
 services:
   idp:
-    image: harbor.rand0m.me/public/idp:<sha>
+    image: harbor.rand0m.me/public/picoidp:<sha>
     environment:
       IDP_BASE_URL: https://idp.example.com
       IDP_ADMIN_URL: https://admin.idp.example.com
-      IDP_DATABASE_URL: sqlite:/var/lib/idp/idp.db
+      IDP_DATABASE_URL: sqlite:/data/idp.db
       IDP_PASSWORD_PEPPER: ${IDP_PASSWORD_PEPPER:?}
       IDP_KEY_ENCRYPTION_KEY: ${IDP_KEY_ENCRYPTION_KEY:?}
       IDP_SMTP_URL: ${IDP_SMTP_URL:?}
       IDP_TRUSTED_PROXIES: 172.18.0.0/16
-      IDP_SETTINGS_FILE: /etc/idp/settings.yaml
+      IDP_SETTINGS_FILE: /config/settings.yaml
     volumes:
-      - idp:/var/lib/idp
-      - ./settings.yaml:/etc/idp/settings.yaml:ro
-      - ./branding:/etc/idp/branding:ro
+      - idp:/data
+      - ./settings.yaml:/config/settings.yaml:ro
+      - ./branding:/config/branding:ro
 ```
 
 A change is a commit plus `docker compose up -d --force-recreate idp`. A broken file (a typo, an
@@ -260,7 +255,7 @@ clients:
       IDP_SMTP_URL: ${IDP_SMTP_URL:?}                    # a transactional mail provider
       IDP_MAIL_FROM: "Example <noreply@example.com>"     # SPF/DKIM/DMARC in place
       IDP_TRUSTED_PROXIES: 10.20.0.0/24
-      IDP_SETTINGS_FILE: /etc/idp/settings.yaml
+      IDP_SETTINGS_FILE: /config/settings.yaml
       # … secrets as above
 ```
 

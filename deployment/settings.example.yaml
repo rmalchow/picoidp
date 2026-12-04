@@ -20,8 +20,8 @@ default:
     Use your company account.
   accent: "#0b5cad"                  # quoted: "#" starts a comment
   # Images: absolute paths, read and normalised once at start (PNG, JPEG or WebP, at most 2 MiB).
-  # logo: /etc/idp/logo.png
-  # background: /etc/idp/background.jpg
+  # logo: /config/logo.png
+  # background: /config/background.jpg
 
   # The sign-in policy.
   require_mfa: false                 # true: a second factor for every sign-in, the admin app included
@@ -39,5 +39,5 @@ default:
 #   crm:
 #     heading: Sign in to Sales CRM
 #     accent: "#c2410c"
-#     # logo: /etc/idp/crm-logo.png
+#     # logo: /config/crm-logo.png
 #     require_passkey: true

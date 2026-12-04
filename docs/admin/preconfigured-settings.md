@@ -48,8 +48,8 @@ default:
   message: |                         # at most 500 characters; line breaks are kept
     Use your company account.
   accent: "#0b5cad"                  # QUOTED; white text on it needs a contrast of 4.5:1
-  logo: /etc/idp/logo.png            # absolute path; PNG, JPEG or WebP, at most 2 MiB
-  background: /etc/idp/background.jpg
+  logo: /config/logo.png            # absolute path; PNG, JPEG or WebP, at most 2 MiB
+  background: /config/background.jpg
 
   # Sign-in policy.
   require_mfa: true                  # a second factor for every sign-in, the admin app included
@@ -64,7 +64,7 @@ clients:
   crm:                               # a client id (not the display name)
     heading: Sign in to Sales CRM
     accent: "#c2410c"
-    logo: /etc/idp/crm-logo.png
+    logo: /config/crm-logo.png
     require_passkey: true            # allowed: listed in default.overridable
 ```
 
@@ -83,15 +83,15 @@ Images are normalised as uploads are: a logo is scaled down to fit 512×128 pixe
 fit 2560×1600, and re-encoded by the idp. They are served from `/theme/…` on the idp itself, so the
 Content-Security-Policy stays strict.
 
-The file and any image it names must be readable by the container user (uid 1000). Mount them
+The file and any image it names must be readable by the container user (uid 65532). Mount them
 read-only:
 
 ```yaml
     environment:
-      IDP_SETTINGS_FILE: /etc/idp/settings.yaml
+      IDP_SETTINGS_FILE: /config/settings.yaml
     volumes:
-      - ./settings.yaml:/etc/idp/settings.yaml:ro
-      - ./branding:/etc/idp/branding:ro
+      - ./settings.yaml:/config/settings.yaml:ro
+      - ./branding:/config/branding:ro
 ```
 
 ### Strict YAML
@@ -140,8 +140,8 @@ IDP_SETTING_WORDMARK=ACME
 IDP_SETTING_HEADING="Sign in to ACME"
 IDP_SETTING_MESSAGE="Use your company account."
 IDP_SETTING_ACCENT="#0b5cad"
-IDP_SETTING_LOGO=/etc/idp/logo.png
-IDP_SETTING_BACKGROUND=/etc/idp/background.jpg
+IDP_SETTING_LOGO=/config/logo.png
+IDP_SETTING_BACKGROUND=/config/background.jpg
 IDP_SETTING_REQUIRE_MFA=true
 IDP_SETTING_REQUIRE_PASSKEY=false
 IDP_SETTING_ALLOW_SIGNUP=false

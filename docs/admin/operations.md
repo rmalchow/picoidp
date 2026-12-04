@@ -52,6 +52,7 @@ Behaviour changes an operator must act on, oldest first:
 | Theming | 00014 | New table `settings`; theme images are stored in the database, so backups grow. |
 | Sign-in policy | 00015 | Policy fields in `settings`. The default policy also governs the admin app. |
 | Self sign-up | 00016 | `users.approved_at`; existing users are marked approved. Sign-up stays closed until configured. |
+| Short sign-up links | 00017 | New table `pending_signups`; sign-up links are short random tokens. Links mailed before the upgrade stop working ("invalid or has expired"): those users sign up again. |
 | Times in UTC | none | The process runs in UTC: `TZ` is ignored and log timestamps are UTC. A PostgreSQL URL with `TimeZone=` is refused at start: remove the parameter. |
 | `IDP_PUBLIC_URL` renamed | none | Renamed to `IDP_BASE_URL`; the start stops with a hint if only the old name is set. |
 | `IDP_KEY_ENCRYPTION_KEY` required | none | Set it before upgrading to a version that requires it. |
@@ -93,7 +94,7 @@ docker run --rm -v idp_idp:/data -v "$PWD/backup:/backup" alpine \
 `docker volume ls`.) The result is a single consistent file.
 
 Restore: stop the idp, replace `idp.db` with the backup and delete any `idp.db-wal` and `idp.db-shm`
-next to it, make sure the files belong to uid 1000, start.
+next to it, make sure the files belong to uid 65532, start.
 
 ### PostgreSQL
 
@@ -139,20 +140,17 @@ Test a restore at least once, on a scratch host, before you need it.
 
 | Endpoint | Answers | Use for |
 |---|---|---|
-| `GET /livez` | `200 ok` while the process serves | liveness; the image's `HEALTHCHECK` |
+| `GET /livez` | `200 ok` while the process serves | liveness |
 | `GET /readyz` | `200 ok` when the database answers a ping within 2 seconds, `503 database unavailable` otherwise | readiness, load-balancer checks |
 
 Both need no authentication, reveal no configuration, and are served on the base host and the admin
 host alike. The port opens only after migrations, the signing-key check and the settings are done, so
 a successful connection means the start completed.
 
-```yaml
-    healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/readyz"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-```
+The image is distroless and has no shell or HTTP client, so it carries no `HEALTHCHECK` and a compose
+`healthcheck:` that runs a command inside the container cannot work. Probe from outside: the reverse
+proxy's health check (Traefik `loadbalancer.healthcheck.path=/readyz`), a Kubernetes `httpGet` probe,
+or your monitoring.
 
 There is **no metrics endpoint**. Derive what you need from the logs (request statuses and durations,
 the warnings below) and from the database.
@@ -179,6 +177,7 @@ Lines worth alerting on:
 | `request failed` | error | The error behind a 500 page. |
 | `mail not sent` | error | An email failed (template and user id given). Check SMTP. |
 | `signup mail cap reached` | warn | More than 30 sign-up mails in a minute. |
+| `signup not stored` | error | A pending sign-up could not be stored (database); no mail was sent. The user may try again. |
 | `signup awaits approval, no approver` | warn | Nobody holds `write` on a new account awaiting approval. |
 | `refresh token reused, sign-in revoked` | warn | A refresh token was replayed: a client bug or a stolen token. |
 | `signing key maintenance failed` | error | The hourly key job failed; the next run retries. |
@@ -195,7 +194,7 @@ Three jobs run inside every process; nothing needs scheduling from outside.
 
 | Job | Interval | Does |
 |---|---|---|
-| Session purge | at start, then hourly | Deletes ended sessions (expired, idle, or of a disabled, expired or unapproved user) and expired reset tokens. |
+| Session purge | at start, then hourly | Deletes ended sessions (expired, idle, or of a disabled, expired or unapproved user) expired reset tokens and expired pending sign-ups. |
 | Membership purge | at start, then daily | Deletes expired group memberships, each audited as `membership.expire` with actor `system`. Until then expired memberships already count as absent. |
 | Signing-key maintenance | hourly (and at start) | Creates the current and the next window's key, deletes keys past their publication, deletes ended sign-ins (`grants`). |
 
@@ -203,7 +202,7 @@ With several replicas each runs them; they are written to be safe concurrently.
 
 Not purged by anything: `audit_events` (see [Security](/docs/admin/security/#audit-trail)) and
 deleted-user leftovers in the audit trail (by design). Sign-up attempts that were never confirmed
-leave nothing behind.
+leave nothing behind once their 24 hours are over.
 
 ## Routine tasks
 

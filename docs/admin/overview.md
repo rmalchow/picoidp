@@ -8,7 +8,7 @@ order: 1
 
 idp is a compact OpenID Connect provider with its own directory (folders, users, groups, clients)
 and folder-based access control. Everything ships as **one static binary**, `idp`, normally run from
-the container image `harbor.rand0m.me/public/idp`. There are no sidecars, workers or caches to run
+the container image `harbor.rand0m.me/public/picoidp`. There are no sidecars, workers or caches to run
 next to it: one process, one database, one SMTP server.
 
 The binary serves, on one plain-HTTP listener (`IDP_LISTEN_ADDR`, default `:8080`):
@@ -60,7 +60,7 @@ sessions. The separate host is the stronger layout; see
 
 | Database | URL | Good for |
 |---|---|---|
-| SQLite | `sqlite:/var/lib/idp/idp.db` | One instance, up to a few thousand users. Nothing else to run. |
+| SQLite | `sqlite:/data/idp.db` | One instance, up to a few thousand users. Nothing else to run. |
 | PostgreSQL | `postgres://idp:password@db:5432/idp?sslmode=require` | Several replicas, existing PostgreSQL backups and operations. |
 | MariaDB 10.11+ | `mysql://idp:password@db:3306/idp` | The same, where MariaDB is what you already run. |
 

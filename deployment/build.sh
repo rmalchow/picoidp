@@ -66,7 +66,7 @@ all_tags=$TAG
 if [ "$LATEST" = 1 ]; then all_tags="$all_tags latest"; fi
 for t in $EXTRA_TAGS; do all_tags="$all_tags $t"; done
 
-img="$REGISTRY/idp"
+img="$REGISTRY/picoidp"
 if [ "$DRY_RUN" = 1 ]; then
 	echo "dry run: TAG=$TAG push=$PUSH dirty=$([ -n "$dirty" ] && echo yes || echo no)"
 	for tag in $all_tags; do echo "  $img:$tag"; done

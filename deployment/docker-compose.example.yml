@@ -4,7 +4,7 @@
 #
 #   docker compose -f docker-compose.example.yml up -d
 #
-# The image creates /var/lib/idp owned by its user (uid 1000), so a fresh named volume is
+# The image creates /data owned by its user (uid 65532), so a fresh named volume is
 # writable. Migrations run at every start, before the port opens. Back up the volume (stop the
 # container, or use `sqlite3 idp.db .backup`) before upgrading: there are no down migrations.
 #
@@ -15,14 +15,14 @@ name: idp
 
 services:
   idp:
-    image: harbor.rand0m.me/public/idp:${TAG:-latest}
+    image: harbor.rand0m.me/public/picoidp:${TAG:-latest}
     restart: unless-stopped
     environment:
       IDP_BASE_URL: https://idp.example.com
       # Optional: the admin app and the admin API on their own host (route it to this container
       # too, keeping the Host header); unset, they live at https://idp.example.com/admin/.
       # IDP_ADMIN_URL: https://admin.idp.example.com
-      IDP_DATABASE_URL: sqlite:/var/lib/idp/idp.db
+      IDP_DATABASE_URL: sqlite:/data/idp.db
       IDP_LOG_LEVEL: info
       # openssl rand -base64 32; back it up together with the database.
       IDP_PASSWORD_PEPPER: ${IDP_PASSWORD_PEPPER:?set in .env}
@@ -39,11 +39,11 @@ services:
       # Optional: preconfigured theme and sign-in policy settings (see settings.example.yaml and
       # deployment/README.md), with the volume line below; a variable fixes one field of the default.
       # Quote values starting with "#", e.g. IDP_SETTING_ACCENT: "#0b5cad".
-      # IDP_SETTINGS_FILE: /etc/idp/settings.yaml
+      # IDP_SETTINGS_FILE: /config/settings.yaml
       # IDP_SETTING_REQUIRE_MFA: "true"
     volumes:
-      - idp:/var/lib/idp
-      # - ./settings.yaml:/etc/idp/settings.yaml:ro
+      - idp:/data
+      # - ./settings.yaml:/config/settings.yaml:ro
     # Only the reverse proxy should reach it; bind to loopback or an internal network.
     ports:
       - "127.0.0.1:8080:8080"

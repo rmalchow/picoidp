@@ -48,7 +48,7 @@ means a typo: the variable you meant to set is at its default.
 
 | Log line | Cause and fix |
 |---|---|
-| `cannot open the database` | Host, port, credentials, TLS (`sslmode`), or for SQLite a directory that does not exist or is not writable by uid 1000. A bind-mounted host directory must be owned by uid 1000. |
+| `cannot open the database` | Host, port, credentials, TLS (`sslmode`), or for SQLite a directory that does not exist or is not writable by uid 65532. A bind-mounted host directory must be owned by uid 65532. |
 | `cannot migrate the database` with `database schema is at version N, this binary knows up to M` | You started an older image than the one that last ran. Start the newer image, or restore the backup taken before the upgrade. |
 | `cannot migrate the database` with another error | Check the error; on MariaDB check the collation (`utf8mb4_nopad_bin`) and privileges. A migration interrupted on MariaDB is re-run safely at the next start. |
 | `cannot prepare the signing keys` with `… encrypted under key <kid>, which is not configured` | This instance has a different `IDP_KEY_ENCRYPTION_KEY` than the one the keys were made with. Fix the variable. Only if the original key is really lost: [Keys and secrets](/docs/admin/keys-and-secrets/#if-the-key-is-lost-or-replaced). |

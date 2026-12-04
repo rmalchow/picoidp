@@ -1,6 +1,6 @@
 # Production deployment
 
-One image, `harbor.rand0m.me/public/idp`: the static `idp` binary on alpine, with the web apps (the
+One image, `harbor.rand0m.me/public/picoidp`: the static `idp` binary on distroless (`static-debian12:nonroot`), with the web apps (the
 profile app at `/profile/`, the admin app at `/admin/` on the host its layout assigns) and the
 documentation (`/docs/` on the base host, public) embedded. `build.sh` builds it,
 `docker-compose.example.yml` shows the smallest deployment (SQLite in a volume).
@@ -35,8 +35,8 @@ Configuration is environment variables only:
 |---|---|---|
 | `IDP_BASE_URL` | required | The issuer, e.g. `https://idp.example.com`: scheme and host only, no path or trailing slash; `https` unless the host is `localhost`/loopback. Every absolute URL idp emits is built from it. Called `IDP_PUBLIC_URL` before the `admin-api` change: idp refuses to start with only the old name and says so. |
 | `IDP_ADMIN_URL` | none | A separate host for the admin app and the admin API, e.g. `https://admin.idp.example.com`; same rules as `IDP_BASE_URL`, and its host name must differ from the base URL's (another port is not enough: cookies are not isolated by port). Unset, both live on the base host. |
-| `IDP_DATABASE_URL` | required | `sqlite:/var/lib/idp/idp.db`, `postgres://user:password@host:5432/idp?sslmode=require`, or `mysql://user:password@host:3306/idp` (MariaDB 10.11+; create the database with `CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin`). `sqlite:` URLs take no query parameters: idp sets the SQLite options itself. |
-| `IDP_LISTEN_ADDR` | `:8080` (set in the image) | The one HTTP listener. The image's `HEALTHCHECK` probes `127.0.0.1:8080`; changing the address means overriding the healthcheck too. |
+| `IDP_DATABASE_URL` | required | `sqlite:/data/idp.db`, `postgres://user:password@host:5432/idp?sslmode=require`, or `mysql://user:password@host:3306/idp` (MariaDB 10.11+; create the database with `CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin`). `sqlite:` URLs take no query parameters: idp sets the SQLite options itself. |
+| `IDP_LISTEN_ADDR` | `:8080` (set in the image) | The one HTTP listener. The image has no `HEALTHCHECK` (distroless, no shell): probe `/livez` and `/readyz` from outside. |
 | `IDP_LOG_FORMAT` | `json` | `json` or `text`. |
 | `IDP_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error`. |
 | `IDP_SHUTDOWN_GRACE` | `10s` | How long requests in flight get after SIGTERM; requests still running then are cut off and idp exits 1. |
@@ -92,7 +92,7 @@ is `accent:` followed by a comment; write `accent: "#0b5cad"`.
   `all`) becomes the toggle `send_groups`, on for every existing client. On, the `groups` scope
   gives the user's groups listed under "Who may sign in"; off, no `groups` claim. Clients that had
   `all` now get only their listed groups: list the groups they need before upgrading.
-- **Health:** `GET /livez` (process up, the image's healthcheck) and `GET /readyz` (database
+- **Health:** `GET /livez` (process up) and `GET /readyz` (database
   answers; 503 otherwise).
 - **SQLite** serialises writers: fine for one instance and a few thousand users. Run more than one
   replica only on PostgreSQL or MariaDB.
