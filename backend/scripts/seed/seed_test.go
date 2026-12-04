@@ -112,5 +112,20 @@ func TestSeed(t *testing.T) {
 		if p, err := dir.PolicyFor(ctx, wiki.ID); err != nil || p.MFA() {
 			t.Errorf("wiki's policy: %+v %v", p, err)
 		}
+		// The sign-up example: wiki opens sign-up into signups with approval; uma approves.
+		su, err := dir.SignUpFor(ctx, "wiki")
+		if err != nil || !su.Open || !su.Approval || su.Folder.Name != "signups" || su.Folder.ParentID == nil || *su.Folder.ParentID != directory.RootID {
+			t.Errorf("wiki's sign-up: %+v %v", su, err)
+		}
+		if su, _ := dir.SignUpFor(ctx, ""); su.Open {
+			t.Errorf("the default's sign-up is open: %+v", su)
+		}
+		uma, _ := dir.UserByLogin(ctx, "uma")
+		if ok, err := acc.CanRecursively(ctx, uma.ID, access.Write, su.Folder.ID); !ok || err != nil {
+			t.Errorf("uma's write on signups: %v %v", ok, err)
+		}
+		if def, _ := dir.Settings(ctx, directory.DefaultSettingsID); !slices.Equal(def.Policy.OverridableList(), directory.PolicyFields) {
+			t.Errorf("overridable: %v", def.Policy.OverridableList())
+		}
 	})
 }

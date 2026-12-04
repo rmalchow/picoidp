@@ -124,6 +124,8 @@ var grants = []grant{
 	{ref{"group", "finance"}, access.Read, ref{"folder", "staff/finance"}, true},
 	{ref{"group", "support"}, access.Credentials, ref{"folder", "staff"}, true},
 	{ref{"user", "uma"}, access.Write, ref{"folder", "staff"}, true},
+	// uma approves sign-ups (self-signup design.md Decision 18); admin and e2e-admin through admins.
+	{ref{"user", "uma"}, access.Write, ref{"folder", "signups"}, true},
 	{ref{"user", "ivan"}, access.Members, ref{"group", "engineering"}, false},
 	{ref{"user", "ivan"}, access.Members, ref{"group", "eng-admins"}, false},
 	{ref{"user", "walter"}, access.Read, ref{"folder", ""}, true},
@@ -150,18 +152,21 @@ var themes = []theme{
 }
 
 // policy is sign-in-policy's worked example (design.md Decision 14): the default lets clients
-// override both fields and sets nothing; crm requires a passkey. Client "" is the default.
+// override every field and sets nothing; crm requires a passkey; wiki opens sign-up into the
+// folder signups with approval (self-signup design.md Decision 18). Client "" is the default.
 type policy struct {
-	client string
-	patch  directory.PolicyPatch
+	client       string
+	patch        directory.PolicyPatch
+	signupFolder string // a folder path set as signup_folder_id; "" for none
 }
 
 var policies = func() []policy {
 	yes := true
 	on := &yes
 	return []policy{
-		{"", directory.PolicyPatch{Overridable: &[]string{"require_mfa", "require_passkey"}}},
-		{"crm", directory.PolicyPatch{RequirePasskey: &on}},
+		{"", directory.PolicyPatch{Overridable: &directory.PolicyFields}, ""},
+		{"crm", directory.PolicyPatch{RequirePasskey: &on}, ""},
+		{"wiki", directory.PolicyPatch{AllowSignup: &on, RequireApproval: &on}, "signups"},
 	}
 }()
 
@@ -209,6 +214,10 @@ func apply(ctx context.Context, gdb *gorm.DB, dir *directory.Service, acc *acces
 		if _, err := s.folder(p.folder); err != nil {
 			return s.created, s.existing, fmt.Errorf("folder %s: %w", p.folder, err)
 		}
+	}
+	// The sign-up folder, empty: sign-ups for wiki land here.
+	if _, err := s.folder("signups"); err != nil {
+		return s.created, s.existing, fmt.Errorf("folder signups: %w", err)
 	}
 	for _, p := range people {
 		if err := s.person(p); err != nil {
@@ -518,7 +527,23 @@ func (s *seeder) policy(p policy) error {
 		s.existing++
 		return nil
 	}
-	if _, _, err := s.dir.UpdatePolicy(s.ctx, directory.System, id, p.patch); err != nil {
+	patch := p.patch
+	if p.signupFolder != "" {
+		f, err := s.folder(p.signupFolder)
+		if err != nil {
+			return err
+		}
+		fp := &f
+		patch.SignupFolderID = &fp
+	}
+	_, _, err = s.dir.UpdatePolicy(s.ctx, directory.System, id, patch)
+	var locked *directory.LockedError
+	if errors.As(err, &locked) {
+		// A default stored before this seed knew the field: left as it is, and so is the client.
+		fmt.Fprintf(s.out, "skipped sign-in policy %s: %s is locked by the stored default\n", name, locked.Field)
+		s.existing++
+		return nil
+	} else if err != nil {
 		return err
 	}
 	s.made("sign-in policy %s", name)

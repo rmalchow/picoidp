@@ -153,7 +153,17 @@ migrates nor bootstraps, and stops with "start the idp first (no group admins)" 
   requires a passkey. See it at `/login?return=/oauth2/authorize?client_id=crm`: after the password,
   a user with a passkey is offered only the passkey. Change it in the admin app on `/admin/settings`
   (the default) and on the Sign-in tab of `crm`, or through `/api/policy` and
-  `/api/clients/{id}/policy`. A policy that has anything set is left as it is.
+  `/api/clients/{id}/policy`. A policy that has anything set is left as it is (a default stored by
+  an older seed keeps its overridable list; the seed then skips wiki's sign-up and says so).
+- sign-up on `wiki`: an empty folder `signups` at the root, `wiki` with "Allow sign-up" and "Require
+  approval" on and `signups` as its sign-up folder, and uma `write` on `signups` (recursive), so uma
+  approves (as do `admin` and `e2e-admin` through `admins`). Try it: open
+  `/login?return=/oauth2/authorize?client_id=wiki`, follow "No account? Create one", fill the form,
+  open the verification mail in mailpit (https://mail.$BASE_DOMAIN), confirm with the password, then
+  find the approval mail to uma and approve on the user's page in the admin app (Users → "Awaiting
+  approval"). wiki still refuses the new user on purpose: its "Who may sign in" (`staff`,
+  `wiki-editors`) does not admit `signups`, which wiki's Sign-in tab warns about; add `signups` there
+  to let sign-ups in.
 
 **Rerunning** is safe: whatever exists (looked up by username, group name, client id, folder name) is
 used where it is and left unchanged, existing memberships, entries and admissions are skipped, and a

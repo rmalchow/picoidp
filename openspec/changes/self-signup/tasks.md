@@ -36,9 +36,9 @@ SQLite, PostgreSQL and MariaDB (`internal/db/dbtest`, `development/dev test`).
 
 ## 5. Seed and docs (design Decision 18)
 
-- [ ] 5.1 `scripts/seed/plan.go`: folder `signups` at the root; the default's `overridable` lists all five fields; `wiki`: `allow_signup` on, `require_approval` on, `signup_folder_id` = `signups`; grant `uma` `write` recursively on `signups`; left alone when already stored; `seed_test.go` updated
-- [ ] 5.2 `deployment/README.md`: a "Sign-up" bullet (where it is set; open only with a folder; a new user holds exactly what the sign-up folder and the folders above it hold, ACL entries and client admission, shown as "Users who sign up can sign in to: …", plus the "Who may sign in" warning; 24-hour link that only "Create account" with the chosen password uses; at most 30 verification mails a minute; approvers = holders of `write` on the new user, recipients not capped, one mail per approver per hour; awaiting users cannot sign in or reset; reject = delete, block = disable, which keeps username and email reserved)
-- [ ] 5.3 `docs/development.md`: the seeded sign-up on `wiki` (folder `signups`, approval on, `uma` approves), how to try it with mailpit, and that wiki refuses the new user until `signups` is added to its "Who may sign in"
+- [x] 5.1 `scripts/seed/plan.go`: folder `signups` at the root; the default's `overridable` lists all five fields; `wiki`: `allow_signup` on, `require_approval` on, `signup_folder_id` = `signups`; grant `uma` `write` recursively on `signups`; left alone when already stored; `seed_test.go` updated
+- [x] 5.2 `deployment/README.md`: a "Sign-up" bullet (where it is set; open only with a folder; a new user holds exactly what the sign-up folder and the folders above it hold, ACL entries and client admission, shown as "Users who sign up can sign in to: …", plus the "Who may sign in" warning; 24-hour link that only "Create account" with the chosen password uses; at most 30 verification mails a minute; approvers = holders of `write` on the new user, recipients not capped, one mail per approver per hour; awaiting users cannot sign in or reset; reject = delete, block = disable, which keeps username and email reserved)
+- [x] 5.3 `docs/development.md`: the seeded sign-up on `wiki` (folder `signups`, approval on, `uma` approves), how to try it with mailpit, and that wiki refuses the new user until `signups` is added to its "Who may sign in"
 
 ## 6. Admin app (design Decisions 15, 16)
 

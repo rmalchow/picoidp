@@ -176,6 +176,33 @@ An invalid configuration stops the start with one message naming every offending
   What a passkey requirement proves is possession of a passkey registered to the user, not how it
   was registered: any session with a second factor can register one in the profile, and a user
   without any factor enrols the first one from a password-only session (trust on first use).
+- **Sign-up** (migration 00016, the same `settings` table). "Allow sign-up", "Require approval" and
+  "Sign-up folder" are three more fields of the sign-in policy, with the same default, per-client
+  override and lock, set in the same places (Settings → Sign-in, a client's Sign-in tab, the policy
+  API). Sign-up is open for a page exactly when its effective "Allow sign-up" is on **and** its
+  effective sign-up folder exists: with no folder, or a deleted one, nobody can sign up there (a
+  deleted folder is not replaced by the default's). The page's scope is the client of its return
+  target (an authorization request), else the default; `idp-admin` follows the default. Setting a
+  folder needs `create` on it.
+  - **What a new user can reach.** Sign-up writes no ACL entry and no membership: a new user holds
+    exactly what the sign-up folder and the folders above it hold as principals, ACL entries and
+    client admission alike. The Sign-in section shows the clients admitting them as "Users who sign
+    up can sign in to: …", and a client's section warns when its "Who may sign in" does not admit
+    the sign-up folder (add the folder, or one above it, to let sign-ups in).
+  - **The link.** `/signup` mails a link valid for 24 hours; no account exists before it is used,
+    and the address is never looked up at submit. Opening the link creates nothing (mail gateways
+    scan links): only "Create account" with the password chosen at sign-up does. At most 30
+    verification mails a minute are sent in total; beyond that the form answers as always and a
+    warning is logged (without the address).
+  - **Approval.** With "Require approval", the account awaits approval: it cannot sign in (its
+    owner is told so after the right password) or reset its password. The approvers are the active
+    holders of `write` on the new user (recursive `write` on the sign-up folder or above), with no
+    cap on recipients, each mailed at most once an hour; when nobody holds it, a warning
+    `signup awaits approval, no approver` is logged. Mail is not retried: the Users list's
+    "Awaiting approval" filter is the fallback. Approve on the user's page (needs `write`); the user
+    is then mailed that they may sign in. **Reject** = delete the user (the same link cannot create
+    it again, but the person may sign up anew); **block** = disable the user, which keeps the
+    username and email taken.
 - **Delegation advice.** The meanings of the permissions make some grants stronger than they look:
   - `members` on a group is as strong as the group: the holder can add themselves. Delegate it only
     on groups whose rights the delegate may have.
