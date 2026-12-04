@@ -19,4 +19,4 @@ uncommitted.
 
 - [x] 4.1 `development/dev check` and `development/dev test` (SQLite, PostgreSQL, MariaDB) pass
 - [x] 4.2 `npx openspec validate audit-time-range --strict` passes
-- [ ] 4.3 Owner hand check in the browser
+- [ ] 4.3 Owner hand check in the browser — deferred: the owner had the change archived before this check (2026-12-04); it is done after the fact.

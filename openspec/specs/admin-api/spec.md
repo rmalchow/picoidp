@@ -366,6 +366,7 @@ also when the one-email-per-minute rule suppresses the email.
 ### Requirement: Client administration
 Creating a confidential client and `POST /api/clients/{id}/secret` SHALL return the client's new secret
 in that response only; rotating the secret of a public client SHALL be refused with 409.
+A client SHALL carry `send_groups`, whether it sends the groups claim, true unless created with `false`.
 `POST /api/clients/{id}/principals` SHALL add the user, group or folder the body names to the client's
 principals, changing nothing when it is already listed; a client named as principal SHALL be answered with
 422. `DELETE /api/clients/{id}/principals/{principal}` SHALL remove one principal, and SHALL be answered
@@ -398,6 +399,10 @@ with 404 when it is not listed. Both SHALL answer with the client.
 #### Scenario: Client as principal
 - **WHEN** an administrator holding `write` on `wiki` and `read` on the client `crm` adds `crm` to the principals of `wiki`
 - **THEN** the response is 422 naming `principal_id`, and `wiki` is unchanged
+
+#### Scenario: Groups sent by default
+- **WHEN** an administrator creates the client `crm` without naming `send_groups`
+- **THEN** `GET` of `crm` answers `"send_groups": true`
 
 ### Requirement: Search
 `GET /api/search` SHALL return readable folders, users, groups and clients whose folder name, username,
@@ -449,13 +454,16 @@ neither returned nor counted. A caller who holds no ACL entry SHALL find nothing
 - **THEN** the response is 403
 
 ### Requirement: Audit listing
-`GET /api/audit` SHALL return audit events newest first, in pages of at most 200 with a cursor to the next
-page, each with its time, actor, action, target, related object and detail. A target that exists SHALL be
-named as a related object is; one that no longer exists SHALL be marked deleted, with the name the event's
-detail records for it when it records one. An actor that is an existing user the caller can read SHALL be
-named as a related object is. With an object named, it SHALL return the events targeting or related to that
-object, each only when the caller holds on the event's target `acl` for an ACL event and `read` for any
-other, so that a page MAY hold fewer events than its size; without one, the events of the whole directory.
+`GET /api/audit` SHALL return audit events newest first, in pages of at most 200, each with its time,
+actor, action, target, related object and detail, and a cursor to the next page exactly when older events
+of the same query follow. `since` and `until`, RFC 3339 times, SHALL limit the events to those that
+occurred at or after `since` and before `until`; a malformed time SHALL be refused with 400 naming the
+parameter. A target that exists SHALL be named as a related object is; one that no longer exists SHALL be
+marked deleted, with the name the event's detail records for it when it records one. An actor that is an
+existing user the caller can read SHALL be named as a related object is. With an object named, it SHALL
+return the events targeting or related to that object, each only when the caller holds on the event's
+target `acl` for an ACL event and `read` for any other, so that a page MAY hold fewer events than its size;
+without one, the events of the whole directory.
 
 #### Scenario: Membership found from both sides
 - **WHEN** `alice` was added to `wiki-editors`, and the events of `alice` are requested
@@ -472,6 +480,18 @@ other, so that a page MAY hold fewer events than its size; without one, the even
 #### Scenario: Deleted target named
 - **WHEN** the user `dave` was deleted and the whole trail is requested
 - **THEN** the `user.delete` event's target is marked deleted and named `dave`
+
+#### Scenario: Time range
+- **WHEN** events occurred at 2026-12-01T10:00:00Z, 2026-12-02T10:00:00Z and 2026-12-03T10:00:00Z, and `GET /api/audit?since=2026-12-02T10:00:00Z&until=2026-12-03T10:00:00Z` is requested
+- **THEN** only the event of 2026-12-02T10:00:00Z is returned
+
+#### Scenario: Malformed time
+- **WHEN** `GET /api/audit?until=yesterday` is requested
+- **THEN** the response is 400 naming `until`
+
+#### Scenario: Exactly full last page
+- **WHEN** the trail holds 12 events and `GET /api/audit?limit=12` is requested
+- **THEN** all 12 events are returned and the cursor is `null`
 
 ### Requirement: Listing cursor
 A paged listing other than the audit trail SHALL return `next`, the id of its page's last entry when more

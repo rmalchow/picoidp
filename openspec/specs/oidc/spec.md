@@ -106,6 +106,10 @@ with `code`, `state` and `iss`.
 - **WHEN** alice has a TOTP secret, her session's level is `pwd`, and the request carries `acr_values=mfa`
 - **THEN** the response redirects to `/login`, and after her sign-in with password and code the code is issued with `acr` `mfa`
 
+#### Scenario: Second factor demanded after a touch-only passkey sign-in
+- **WHEN** `IDP_PASSKEY_LEVEL` is `sign-in`, alice's session comes from her security key alone without user verification, and the request carries `acr_values=mfa`
+- **THEN** the response redirects to `/login`
+
 #### Scenario: Second factor demanded from a user without one
 - **WHEN** bob has no second factor and the request carries `acr_values=mfa`
 - **THEN** the response is a page linking to `/profile/security` and no code is issued
@@ -248,8 +252,12 @@ had one, and the claims of the granted scopes. An access token SHALL carry `clie
 `scope` and a unique `jti`, with the header type `at+jwt`.
 
 #### Scenario: Sign-in with a passkey
-- **WHEN** alice signed in to the idp with a passkey and a code is exchanged for her
+- **WHEN** alice signed in to the idp with a passkey whose answer carried user verification and a code is exchanged for her
 - **THEN** the ID token carries `amr` `["hwk","mfa"]` and `acr` `mfa`
+
+#### Scenario: Sign-in with a passkey without user verification
+- **WHEN** `IDP_PASSKEY_LEVEL` is `sign-in`, alice signed in to the idp with her security key alone without user verification, and a code is exchanged for her
+- **THEN** the ID token carries `amr` `["hwk"]` and `acr` `pwd`
 
 #### Scenario: Nonce
 - **WHEN** the authorization request carried `nonce=n-0S6_WzA2Mj`
@@ -259,9 +267,9 @@ had one, and the claims of the granted scopes. An access token SHALL carry `clie
 The claims SHALL be fixed by scope, with no per-client mapping. `openid` SHALL give `sub`. `profile` SHALL
 give `name`, `preferred_username`, `given_name` and `family_name` when set, and `picture`, the absolute URL
 of the user's avatar, when the user has one. `email` SHALL give `email` and `email_verified`. `groups`
-SHALL give `groups`: the groups the user is a member of, without expired memberships, limited to
-the groups the client lists as principals unless the client passes all groups, each named by its name or,
-if the client chooses, by its path of folder names.
+SHALL give `groups` when the client sends groups, and no `groups` claim otherwise: the groups the user is a
+member of, without expired memberships, limited to the groups the client lists as principals, each named by
+its name or, if the client chooses, by its path of folder names.
 
 #### Scenario: Picture
 - **WHEN** alice has an avatar and the scope includes `profile`
@@ -272,12 +280,16 @@ if the client chooses, by its path of folder names.
 - **THEN** `groups` is `["wiki-editors"]`
 
 #### Scenario: Folder principals add no groups
-- **WHEN** alice is in `wiki-editors`, the client `wiki` lists only the folder `staff`, passes only its own groups, and the scope includes `groups`
+- **WHEN** alice is in `wiki-editors`, the client `wiki` lists only the folder `staff`, and the scope includes `groups`
 - **THEN** `groups` is `[]`
 
 #### Scenario: Groups as paths
 - **WHEN** `wiki-editors` sits in the folder `apps/wiki` and the client chooses paths
 - **THEN** `groups` contains `/apps/wiki/wiki-editors`
+
+#### Scenario: Groups not sent
+- **WHEN** alice is in `wiki-editors`, `wiki` lists it and does not send groups, and the scope includes `groups`
+- **THEN** the ID token has no `groups` claim
 
 ### Requirement: Signing keys
 Signing keys SHALL be RSA keys of 2048 bits whose private part is stored only encrypted under the key

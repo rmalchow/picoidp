@@ -46,4 +46,4 @@ Written after the fact: every task but the last was implemented and tested in th
 
 - [x] 7.1 `development/dev ui-check` passes
 - [x] 7.2 `npx openspec validate admin-ui-lists-and-forms --strict` passes
-- [ ] 7.3 Owner hand check in the browser
+- [ ] 7.3 Owner hand check in the browser — deferred: the owner had the change archived before this check (2026-12-04); it is done after the fact.

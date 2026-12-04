@@ -29,4 +29,4 @@ uncommitted. Archive after `admin-ui-lists-and-forms` (both modify admin-ui "Cli
 
 - [x] 6.1 `development/dev check`, `development/dev test` (SQLite, PostgreSQL, MariaDB) and `development/dev ui-check` pass
 - [x] 6.2 `npx openspec validate client-groups-claim-toggle --strict` passes
-- [ ] 6.3 Owner hand check in the browser
+- [ ] 6.3 Owner hand check in the browser — deferred: the owner had the change archived before this check (2026-12-04); it is done after the fact.
