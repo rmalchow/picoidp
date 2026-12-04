@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenSpec Changes</title>
+<link rel="stylesheet" href="../proposal.css">
+</head>
+<body>
+<main>
+<p class="back"><a href="index.html">← Sign-in policy and sign-up</a></p>
+<h1>OpenSpec changes</h1>
+<p class="status">Split of <a href="index.html">Sign-in policy and sign-up</a> · 2026-12-04</p>
+<div class="banner">
+  Shaping proposal. It has no authority. Where this page and the <a href="index.html">index</a> disagree,
+  the index wins.
+</div>
+
+<h2>What this page is</h2>
+<ul>
+  <li>The split of this proposal into OpenSpec changes. External prerequisites: <code>login-theming</code>
+    (with its table named <code>settings</code>, § 1) and <code>admin-theming-ui</code> from the
+    <a href="../login-theming/changes.html">login theming</a> proposal.</li>
+</ul>
+
+<h2>Recommended order</h2>
+<pre>
+login-theming ─▶ admin-theming-ui ─▶ sign-in-policy ─▶ self-signup ─▶ settings-provisioning
+</pre>
+<table>
+  <tr><th>Wave</th><th>Changes</th><th>Notes</th></tr>
+  <tr><td>1</td><td>B1</td><td>After the two theming changes.</td></tr>
+  <tr><td>2</td><td>B2</td><td>Uses B1's override mechanism.</td></tr>
+  <tr><td>3</td><td>B3</td><td>Covers every setting, so it comes last.</td></tr>
+</table>
+
+<div class="chg">
+<h3>B1 · <code>sign-in-policy</code></h3>
+<dl>
+  <dt>Why</dt><dd>Administrators cannot demand a second factor or a passkey for an application; only the
+    application can, through <code>acr_values</code>.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li><code>settings</code> gains <code>require_mfa</code>, <code>require_passkey</code> (NULL inherits) and,
+      on the default, <code>overridable</code>; the override rule of § 2 for every policy field.</li>
+    <li>Authorization treats a requiring client like <code>acr_values=mfa</code>; passkey-only variant; profile
+      sign-in exempt; <code>idp-admin</code> follows the default.</li>
+    <li>Admin API fields; Settings "Sign-in" section and the client "Sign-in" tab.</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>MODIFIED <code>theming</code> → renamed concept "settings" where needed · MODIFIED
+    <code>oidc</code> · MODIFIED <code>authentication</code> · MODIFIED <code>admin-api</code>,
+    <code>admin-ui</code></dd>
+  <dt>Depends on</dt><dd>login-theming, admin-theming-ui</dd>
+  <dt>Carries</dt><dd>Goal 1–2; § 1 (policy columns), § 2, § 3, § 6 (MFA/passkey rows)</dd>
+</dl>
+</div>
+
+<div class="chg">
+<h3>B2 · <code>self-signup</code></h3>
+<dl>
+  <dt>Why</dt><dd>Nobody can create their own account.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li><code>allow_signup</code>, <code>require_approval</code>, <code>signup_folder_id</code>; users gain
+      <code>approved_at</code>.</li>
+    <li><code>/signup</code>, sealed verification link, creation at verification, throttling, mails.</li>
+    <li>Approval: sign-in refused while awaiting, approvers mailed, <code>POST /api/users/{id}/approve</code>,
+      list filter and pill; admin UI rows for the three settings, with the "not admitted" warning.</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>ADD <code>signup</code> · MODIFIED <code>authentication</code>, <code>directory</code>,
+    <code>admin-api</code>, <code>admin-ui</code>, <code>theming</code>/settings</dd>
+  <dt>Depends on</dt><dd>B1</dd>
+  <dt>Carries</dt><dd>Goal 3; § 4, § 5, § 6 (sign-up rows); integration tasks</dd>
+</dl>
+</div>
+
+<div class="chg">
+<h3>B3 · <code>settings-provisioning</code></h3>
+<dl>
+  <dt>Why</dt><dd>A deployment should come up configured, and stay so, from files and env vars.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li><code>IDP_SETTINGS_FILE</code> (YAML) and <code>IDP_SETTING_*</code> env vars; authoritative overlay;
+      409 on writes to configured fields; the admin app shows them locked with their source.</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>MODIFIED <code>platform</code> (configuration), <code>theming</code>/settings,
+    <code>admin-api</code>, <code>admin-ui</code></dd>
+  <dt>Depends on</dt><dd>B2</dd>
+  <dt>Carries</dt><dd>§ 7</dd>
+</dl>
+</div>
+
+<h2>Coverage check</h2>
+<table>
+  <tr><th>Proposal part</th><th>Carried by</th></tr>
+  <tr><td>Goal 1–2</td><td>B1</td></tr>
+  <tr><td>Goal 3</td><td>B2</td></tr>
+  <tr><td>Affected components, entities</td><td>B1 (policy columns, API), B2 (sign-up, approval)</td></tr>
+  <tr><td>Integration tasks (mails, seed)</td><td>B2</td></tr>
+  <tr><td>§ 1 storage</td><td>login-theming (table name), B1 (columns)</td></tr>
+  <tr><td>§ 2–3</td><td>B1</td></tr>
+  <tr><td>§ 4–5</td><td>B2</td></tr>
+  <tr><td>§ 6</td><td>B1, B2</td></tr>
+  <tr><td>§ 7</td><td>B3</td></tr>
+  <tr><td>Rejected</td><td>the design.md of the change each belongs to</td></tr>
+</table>
+
+<p>Nothing open: decided 2026-12-04 (see the index).</p>
+</main>
+</body>
+</html>

@@ -10,7 +10,7 @@
 <main>
 <p class="back"><a href="../index.html">← Proposals in shaping</a></p>
 <h1>Sign-in policy and sign-up</h1>
-<p class="status">Shaping · started 2026-12-04 · OpenSpec changes: not split yet</p>
+<p class="status">Shaping · started 2026-12-04 · <a href="changes.html">OpenSpec changes</a></p>
 <div class="banner">
   Shaping proposal. It has no authority. Keep it brief: only <em>Proposed solution</em> may grow.
   Once the shape is clear, split it into OpenSpec changes, then move it to
@@ -151,6 +151,38 @@ Settings                                         Client crm · … [Theming] [Si
   …
 </pre>
 
+<h3>7. Preconfiguration: a YAML file and env vars</h3>
+<p>Every setting — theming and policy, default and per client — can be fixed in configuration, so a
+  deployment comes up already configured and stays that way:</p>
+<pre>
+# IDP_SETTINGS_FILE=/etc/idp/settings.yaml
+default:
+  wordmark: ACME
+  heading: Sign in to ACME
+  accent: "#0b5cad"
+  logo: /etc/idp/acme.png          # read at start, normalised like an upload
+  require_mfa: true
+  allow_signup: false
+  signup_folder: /people/signups   # a folder path from the root
+  overridable: [require_mfa, allow_signup]
+clients:
+  crm:                             # by client_id
+    heading: Sign in to Sales CRM
+    allow_signup: true
+</pre>
+<ul>
+  <li><strong>Env vars</strong> for the default's scalar fields, over the file:
+    <code>IDP_SETTING_REQUIRE_MFA=true</code>, <code>IDP_SETTING_ACCENT=#0b5cad</code>,
+    <code>IDP_SETTING_OVERRIDABLE=require_mfa,allow_signup</code> … (field name upper-cased).</li>
+  <li><strong>Configuration is authoritative, not a seed.</strong> A value set there wins over the database at
+    every read; the admin API refuses to change it (409, "set by configuration") and the admin app shows it
+    locked, naming the source. Fields not in the configuration stay editable as before.</li>
+  <li>Read once at start. An invalid file, value or image stops the start with a message naming the key; a
+    client id or folder path that does not exist is logged as a warning and skipped (it may be created
+    later; restart to apply).</li>
+  <li>Only settings. Clients, users and folders are not provisioned this way.</li>
+</ul>
+
 <div class="rejected">
 <h3>Rejected</h3>
 <ul>
@@ -165,24 +197,28 @@ Settings                                         Client crm · … [Theming] [Si
   <li><strong>Requiring MFA for the profile too.</strong> Locks out everyone who has not enrolled yet.</li>
   <li><strong>Erasing client values when override is withdrawn.</strong> Turning it back on should not lose
     them.</li>
+  <li><strong>Configuration as a one-time seed.</strong> The database drifts from the file and nobody knows
+    which one is true; authoritative configuration is what "preconfigured" is for.</li>
+  <li><strong>JSON or TOML instead of YAML.</strong> The owner asked for YAML; it costs one dependency
+    (a YAML parser), accepted for that.</li>
+  <li><strong>Env vars for per-client values.</strong> Names like <code>IDP_SETTING_CRM_HEADING</code> collide
+    with client ids containing underscores; per-client values go in the file only.</li>
+  <li><strong>Passkey as the only way to sign in</strong> as the meaning of "require passkey": that is
+    <code>IDP_PASSKEY_LEVEL=sign-in</code> plus require passkey; removing passwords is a different feature.</li>
 </ul>
 </div>
 
-<div class="open">
-<h2>Open</h2>
+<h3>Decided (2026-12-04, by Claude while the owner was away — revisit if wrong)</h3>
 <ul>
-  <li><strong>Storage:</strong> fold theming into one <code>settings</code> row per scope (§ 1), adjusting
-    <code>login-theming</code> before it is implemented? Recommended: yes.</li>
-  <li><strong>"Allow per-client override":</strong> read here as one switch per setting on the default
-    (§ 2). Or did you mean that every setting is simply always overridable?</li>
-  <li><strong>Require passkey:</strong> passkey as the required <em>second</em> factor (§ 3), or passkey as the
-    only way to sign in (no password)?</li>
-  <li><strong>Sign-up fields:</strong> username, email, display name, password — or derive the username from
-    the email?</li>
-  <li><strong>Approval mail:</strong> to everyone with <code>write</code> on the folder, or only to those holding
-    it directly on that folder (not inherited from above)?</li>
+  <li>Storage: theming and policy share one <code>settings</code> row per scope; <code>login-theming</code> is
+    adjusted before it is implemented.</li>
+  <li>"Allow per-client override" is one "Clients may override" switch per setting on the default.</li>
+  <li>Require passkey: a passkey as the required second factor.</li>
+  <li>Sign-up fields: username, email, display name, password.</li>
+  <li>Approval mail: to everyone holding <code>write</code> on the sign-up folder, inherited included.</li>
+  <li>Preconfiguration (owner, 2026-12-04: "keep an eye on how things can be preconfigured via .yaml files /
+    env vars"): § 7.</li>
 </ul>
-</div>
 </main>
 </body>
 </html>
