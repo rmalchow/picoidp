@@ -89,7 +89,8 @@ tab bar, each row kept, empty, when the page has nothing for it, also while its 
 shown under `/admin/objects/{id}/{section}` with these sections: Attributes for every kind; Access, as the
 Access section requires; Theming and Sign-in for a client; and Audit, in that order. The Attributes section of a group SHALL list its members, that of a user
 its memberships, and that of a folder its readable children of every kind in one paged list, ending, when
-the caller holds `create` on the folder, with the create page of each kind for that folder. A folder page
+the caller holds `create` on the folder, with a "New" menu listing the kinds, each opening the create page
+of its kind with that folder preselected. A folder page
 SHALL show no folder tree. A section path that the object does not offer SHALL lead to its Attributes. The
 location of a readable object SHALL be shown as the folders above it, from the root folder; an object the
 caller cannot read SHALL be shown without a location. An object the API answers with 404 SHALL be shown as
@@ -99,7 +100,7 @@ link to the profile app.
 
 #### Scenario: Folder page
 - **WHEN** an administrator holding `create` on `staff` opens it
-- **THEN** its Attributes show its name and one list of its children `engineering`, `sales` and its users and groups, ending with links to create a folder, user, group or client in `staff`, and no folder tree is shown
+- **THEN** its Attributes show its name and one list of its children `engineering`, `sales` and its users and groups, ending with a "New" menu offering a folder, user, group or client in `staff`, and no folder tree is shown
 
 #### Scenario: Old section path
 - **WHEN** an administrator opens `/admin/objects/{alice}/memberships`
@@ -145,6 +146,8 @@ permissions as the API returns them. The app SHALL NOT derive permissions itself
 SHALL be shown beside the action, naming the field when the answer names one, and SHALL leave the shown
 object unchanged. Deleting, moving, removing a member, revoking an entry, removing an admitted principal,
 removing second factors, an avatar or a theme image, and rotating a secret SHALL require a confirmation.
+Deleting an object SHALL be confirmed inline in the object's actions menu, which SHALL state the
+consequence of deleting an object of its kind; the menu's other actions SHALL be confirmed in a dialog.
 
 #### Scenario: Read-only delegation
 - **WHEN** carol holds `credentials` and `read` on alice
@@ -170,14 +173,21 @@ removing second factors, an avatar or a theme image, and rotating a secret SHALL
 - **WHEN** an administrator holding `write` on `crm` chooses to remove crm's logo
 - **THEN** the logo is deleted only after the administrator confirms
 
+#### Scenario: Delete confirmed in the menu
+- **WHEN** an administrator holding `delete` on the group `old-team` chooses Delete among its actions
+- **THEN** the menu itself states that its members and access entries go with it and offers "Confirm delete" and "Cancel", and `old-team` is deleted only on "Confirm delete"
+
 ### Requirement: Object editing
-The app SHALL create folders, users, groups and clients on the create page of their kind, under
-`/admin/{users,groups,clients,folders}/new`, in a folder picked among those on which the caller holds
-`create`, a folder named in the URL being preselected; and SHALL change, move and delete objects, through
-the admin API. The create page SHALL take one row per new object with the fields needed to create it, mark
-the required fields, keep an empty row last to start another, offer to cancel, and create the filled rows
-in turn on one action: a created object SHALL leave the rows and be named as an entity chip; a refused row
-SHALL stay with its refusal, naming the field when the answer names one. A change SHALL send only the fields
+The app SHALL create folders, users, groups and clients one at a time, on the create page of their kind
+under `/admin/{users,groups,clients,folders}/new`, titled after the kind, and SHALL change, move and delete
+objects, through the admin API. The create page SHALL first take the folder, picked among those on which
+the caller holds `create`, a folder named in the URL being preselected, and SHALL show the object's fields
+disabled until a folder is picked. It SHALL then take only the fields the object cannot exist without or
+cannot change later, mark the required ones, and offer to cancel. A new user's username, display name,
+given name and family name SHALL be guessed from the local part of the email, split at its first dot, each
+until the administrator types into it. Creating SHALL open the new object's page; an object the caller
+cannot read SHALL instead be named as created in a notice, with the list of its kind shown. A refusal SHALL
+keep the form as filled, naming the field when the answer names one. A change SHALL send only the fields
 that differ from the object as loaded, a cleared optional value as `null`. After creating a user, the app
 SHALL request the set-password email when the administrator asked for it and the created user's permissions
 contain `credentials`, and SHALL say so when they do not. A user SHALL be disabled and enabled from the
@@ -199,12 +209,32 @@ confirmation naming the user, when the caller holds `write` on it, whatever othe
 - **WHEN** an administrator empties the expiry of alice and saves
 - **THEN** the request body is `{"expires_at": null}` and alice no longer expires
 
-#### Scenario: Several at once
-- **WHEN** an administrator on `/admin/users/new` picks `staff/engineering`, fills rows for `dave` and `erin`, `erin` with an email another user has, and creates
-- **THEN** `dave` is created, leaves the rows and is named as created, and the row of `erin` stays with the conflict at its email
+#### Scenario: One user created
+- **WHEN** an administrator on `/admin/users/new?folder={staff}` types the email `dave.miller@acmealias.org` and creates
+- **THEN** the page, titled "New user", asks for email, username, display name, given name and family name in that order, filled with `dave.miller`, `dave.miller`, `dave` and `miller`, and creating opens dave.miller's page
+
+#### Scenario: Email without a dot
+- **WHEN** an administrator on `/admin/users/new` types the email `aa@acmealias.org`
+- **THEN** username, display name and given name read `aa` and the family name stays empty
+
+#### Scenario: Typed field kept
+- **WHEN** an administrator types the username `dm`, then changes the email
+- **THEN** the username stays `dm` while the other guessed fields follow the email
+
+#### Scenario: Fields wait for the folder
+- **WHEN** an administrator opens `/admin/groups/new` without a folder
+- **THEN** the name and description are shown disabled, and Create is not possible, until a folder is picked
+
+#### Scenario: Client created bare
+- **WHEN** an administrator creates the public client `notes` on `/admin/clients/new`
+- **THEN** only client id, display name and confidentiality were asked for, and the page of `notes` opens
+
+#### Scenario: Refused creation
+- **WHEN** an administrator creates the user `erin` with an email another user has
+- **THEN** the form stays as filled, with the conflict at the email field, and nothing is created
 
 #### Scenario: Folder preselected
-- **WHEN** an administrator follows "New user" at the end of the children of `staff`
+- **WHEN** an administrator chooses User in the "New" menu at the end of the children of `staff`
 - **THEN** `/admin/users/new?folder={staff}` opens with `staff` picked
 
 #### Scenario: New user with set-password email
@@ -213,7 +243,7 @@ confirmation naming the user, when the caller holds `write` on it, whatever othe
 
 #### Scenario: Created object not readable
 - **WHEN** frank, holding a non-recursive `create` and `read` on `contractors`, creates the user `eve` there
-- **THEN** `eve` is named as created, as plain text without a link
+- **THEN** a notice names `eve` as created and not visible to him, and the Users list is shown
 
 #### Scenario: Expired user
 - **WHEN** the enabled user `yusuf` expired on 2027-03-31 and his page is opened on 2027-04-02
@@ -241,7 +271,7 @@ principals SHALL be shown as admitting nobody. Whether the client sends the grou
 toggle sharing one field with the groups format, the format disabled while the toggle is off. A client secret returned on creation or rotation SHALL be
 shown once with a warning that it cannot be shown again, and SHALL be kept only in the view that shows it:
 never in the URL, in browser storage, in navigation history state or in logs. A secret returned on creation
-SHALL stay shown until the administrator dismisses it.
+SHALL be shown on the create page until the administrator continues to the client's page.
 
 #### Scenario: Settings grouped
 - **WHEN** the client `wiki` is opened
@@ -253,7 +283,7 @@ SHALL stay shown until the administrator dismisses it.
 
 #### Scenario: Secret on creation
 - **WHEN** an administrator creates the confidential client `wiki`
-- **THEN** the secret stays shown on the create page until dismissed, and Back or a reload after leaving does not show it
+- **THEN** the secret stays shown on the create page until "Continue" opens the page of `wiki`, and Back or a reload after leaving does not show it
 
 #### Scenario: Principal added
 - **WHEN** an administrator holding `write` on `wiki` adds the group `wiki-editors` to its principals
@@ -284,8 +314,9 @@ the kinds the operation accepts, and, where folders are accepted, from the folde
 on which the caller lacks the permission the operation needs on it SHALL not be pickable: search SHALL not
 offer it, and the tree SHALL show it as not pickable. A picker SHALL offer results as soon as its field
 takes the focus, before any typing. Results SHALL float over the page without moving it, and SHALL close on
-Escape, when the focus leaves the field and on a click outside them. Objects picked for one operation SHALL
-be shown above the picker's field.
+Escape, when the focus leaves the field and on a click outside them. A folder tree opened on request SHALL
+float and close in the same way; a picker that opens with its tree shown SHALL show it in place. Objects
+picked for one operation SHALL be shown above the picker's field.
 
 #### Scenario: Search by email
 - **WHEN** an administrator searches for `alice@acme`
@@ -302,6 +333,14 @@ be shown above the picker's field.
 #### Scenario: Closed by a click outside
 - **WHEN** a picker's results are open and the administrator clicks elsewhere on the page
 - **THEN** the results close
+
+#### Scenario: Browse moves nothing
+- **WHEN** an administrator on `/admin/users/new` chooses "Browse" in the folder picker
+- **THEN** the folder tree is shown over the fields below, which do not move, and closes on a click outside
+
+#### Scenario: Tree shown in place
+- **WHEN** an administrator chooses Move among an object's actions
+- **THEN** the dialog shows the folder tree in place, below the picker's field
 
 #### Scenario: Root folder as destination
 - **WHEN** an administrator moves a folder and picks the root folder from the tree
@@ -594,18 +633,27 @@ name and in a Second factor section of its own.
 - **THEN** each URI is its own row with its own removal, followed by a row adding a URI
 
 ### Requirement: Settings page
-The app SHALL offer a Settings page under `/admin/settings`, and its sidebar entry, only when a root of the
-caller is the root folder with `write` among its permissions; `/admin/settings` SHALL lead any other caller
-to the Overview. The page SHALL open with the page head of every page, without tabs, and SHALL show its
-settings as a stack of sections, each with its own editing: a Sign-in section editing the default sign-in
-policy, then a Theming section editing the default theme.
+The app SHALL offer a Settings page, and its sidebar entry, only when a root of the caller is the root
+folder with `write` among its permissions; every Settings path SHALL lead any other caller to the
+Overview. The page SHALL open with the page head of every page and SHALL show its settings as tabs, as a
+client's page does, each under `/admin/settings/{tab}` with its own editing: Sign-in, editing the default
+sign-in policy, then Theming, editing the default theme. `/admin/settings`, and a tab the page does not
+offer, SHALL open Sign-in.
 
 #### Scenario: Root-folder writer
-- **WHEN** tess, holding only `write` on the root folder, opens the admin app
-- **THEN** the sidebar lists Settings under "Administration" and no Audit log, and Settings shows the Sign-in section of the default sign-in policy above the Theming section of the default theme
+- **WHEN** tess, holding only `write` on the root folder, opens the admin app and chooses Settings
+- **THEN** the sidebar lists Settings under "Administration" and no Audit log, and `/admin/settings/sign-in` shows the tabs Sign-in and Theming with the default sign-in policy
+
+#### Scenario: Theming tab
+- **WHEN** tess chooses the Theming tab on the Settings page
+- **THEN** `/admin/settings/theming` shows the default theme and no sign-in policy
+
+#### Scenario: Settings path without a tab
+- **WHEN** tess opens `/admin/settings`
+- **THEN** `/admin/settings/sign-in` is shown
 
 #### Scenario: Settings refused
-- **WHEN** walter, holding only `read` on the root folder, opens `/admin/settings`
+- **WHEN** walter, holding only `read` on the root folder, opens `/admin/settings/theming`
 - **THEN** the Overview is shown
 
 #### Scenario: Delegated administrator
