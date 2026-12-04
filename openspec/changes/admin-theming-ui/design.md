@@ -541,6 +541,33 @@ does for the object (review fix):
 - `admin-api.ts` keeps the theme calls in four methods, so if `sign-in-policy` moves them under
   `/api/settings`, only those methods change.
 
+## Implementation notes
+
+Decided while implementing (2026-12-04, owner away); none changes a requirement.
+
+- **One grid for the whole section, not one per group.** Decision 5 said "one set of columns for every
+  row of a group"; with a grid per group, the image rows' wider actions column narrowed their value
+  column, and the image boxes no longer lined up with the text boxes. The texts and the images now sit
+  in one grid, their headings and the images' hint spanning all columns; the preview stays below it.
+- **The Settings page's subtitle is generic:** "Settings that apply to the whole idp." The Theming
+  section starts with its own line ("How the sign-in pages look for everyone. Each client can override
+  any field on its Theming tab."; on a client: "How the sign-in pages look for crm. A field not switched
+  to Own follows the default theme."), so the page head would otherwise say the same thing twice, and
+  `sign-in-policy` needs no rewording when it adds its section (replaces Decision 3's subtitle).
+- **The preview's tab strip** has a neutral grey square where a browser shows the favicon: the favicon
+  is not themed, so the accent there would promise something the page does not do.
+- **Below 40rem** the tag column stays beside the value (`auto`), so a tagged row and an untagged one
+  keep the same value width; the label goes above, the actions below, right-aligned.
+- **The message keeps its line breaks** through `white-space: pre-line` on the text itself, not on the
+  box, so the template's own line breaks around it are not shown.
+- **`rootGuard(rule)`** is exported from `app.routes.ts` so that its test runs it with a stubbed session.
+- **Unit tests flush one macrotask** after `whenStable()` (`theme-editor.spec.ts`): the editor's loads
+  and writes are plain promises that the test fixture does not track.
+- **The archived proposal** (`docs/proposals/archive/login-theming/`) links back to
+  `../../index.html`. The older `archive/idp-core/` links to `../index.html`, which does not exist; left
+  as it is, outside this change.
+- **API:** no gap; nothing in `backend/` changed.
+
 ## Rejected alternatives (summary)
 
 - An `<iframe>` of `/login` as preview (Decision 9).
