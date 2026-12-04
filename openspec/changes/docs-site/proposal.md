@@ -64,7 +64,7 @@ The site has three kinds of page:
 
 | URL | What it shows |
 |---|---|
-| `/docs/` | the overview: what the idp is, then both sections, each with every page's title and description |
+| `/docs/` | the overview: a two-sentence intro, then both sections, each with every page's title and description |
 | `/docs/users/`, `/docs/admin/` | a section's index: its pages, by `order`, title and description; "No pages yet" when empty |
 | `/docs/users/<slug>/`, `/docs/admin/<slug>/` | one page, rendered from `docs/<section>/<slug>.md`, with the section's pages as a sidebar |
 
@@ -73,12 +73,13 @@ keyhole brand mark in a top bar, light and dark by the system preference) and sh
 
 ### The content contract
 
-A page is a file `docs/users/<slug>.md` or `docs/admin/<slug>.md`. Its URL is `/docs/<section>/<slug>/`,
-the slug being the file name without `.md`. Its frontmatter has exactly three required keys:
+A page is a file `docs/users/<slug>.md` or `docs/admin/<slug>.md`, its name lower-case letters, digits
+and hyphens. Its URL is `/docs/<section>/<slug>/`, the slug being the file name without `.md`. Its frontmatter has exactly three required keys:
 `title` (string), `description` (string), `order` (number, ascending in the sidebar and indexes).
 The body is plain Markdown with GitHub's extensions (tables, fenced code); a link to another page is
-written as an absolute path, `/docs/users/<slug>/` or `/docs/admin/<slug>/`. A file missing one of the
-keys, or with a wrong type, fails the build with a message naming the file and the key.
+written as an absolute path, `/docs/users/<slug>/` or `/docs/admin/<slug>/`, optionally with a
+`#heading-id`. A file missing one of the keys, or with a wrong type, fails the build with a message
+naming the file and the key; so does a link to a page or heading that does not exist.
 
 ### Served from the binary under `/docs/`
 
@@ -116,7 +117,7 @@ None.
 
 ### Modified Capabilities
 
-- `platform`: a new requirement *Embedded documentation* (how the binary serves `/docs/`) and a new
+- `platform`: *Embedded web apps* extended to the documentation site, a new requirement *Embedded documentation* (how the binary serves `/docs/`) and a new
   requirement *Documentation content* (what a page file must carry and which pages the site has).
 
 ## Impact

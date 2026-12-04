@@ -85,7 +85,7 @@ docs/site/
   src/content.config.ts   the two collections and their schema (Decision 2)
   src/sections.ts         the two sections: key, title, blurb; pages sorted by order
   src/layouts/Page.astro  <html>, the top bar, the optional sidebar, <main>
-  src/pages/index.astro             /docs/
+  src/pages/index.astro             /docs/: a two-sentence fixed intro and both sections' listings
   src/pages/[section]/index.astro   /docs/users/, /docs/admin/
   src/pages/[section]/[slug].astro  /docs/users/<slug>/, /docs/admin/<slug>/
   src/pages/404.astro               404.html
@@ -107,8 +107,9 @@ docs/site/
   WebAssembly module), and Expressive Code, which emits inline `style` attributes. Under this idp's CSP
   each of those is blocked; making them work means `'unsafe-inline'` or hashes per build, i.e. a
   weaker or build-coupled policy for a page that needs none of it.
-- It brings Expressive Code, Pagefind, sharp, i18n and a component library: about three times the
-  packages of plain Astro for features this site does not use.
+- It brings Expressive Code, Pagefind, i18n and a component library: several times the packages of
+  plain Astro for features this site does not use. (Plain Astro already pulls `sharp` as an optional
+  dependency for its image pipeline; Starlight adds nothing there.)
 
 **Rejected: rendering Markdown in Go** (goldmark plus `html/template`, at start or at build). No Node in
 the image at all, but the owner asked for Astro by name, and it means a new Go dependency and a
@@ -127,13 +128,15 @@ The writers follow this exactly; the build enforces what can be enforced.
 
 | What | Rule | Enforced by |
 |---|---|---|
-| Location | `docs/users/<slug>.md` or `docs/admin/<slug>.md`, flat (no subdirectories) | glob pattern `*.md` (other files and subdirectories are ignored) |
+| Location | `docs/users/<slug>.md` or `docs/admin/<slug>.md`, flat | glob pattern `*.md`: Markdown files in subdirectories are not pages |
+| File name | lower-case letters, digits and hyphens, starting with a letter or digit (`^[a-z0-9][a-z0-9-]*$`) | `generateId` throws, failing the build and naming the file |
 | URL | `/docs/<section>/<slug>/`, slug = file name without `.md`, unchanged | `generateId` returns the file name minus `.md` |
 | `title` | string, required | schema: the build fails naming the file and `title` |
 | `description` | string, required | schema |
-| `order` | number, required; ascending; ties by title | schema; `sections.ts` sorts |
+| `order` | number, required, unquoted (`order: "2"` is a string and fails); ascending; ties by title | schema; `sections.ts` sorts |
 | Body | plain Markdown with GFM (tables, fenced code, autolinks, strikethrough) | Astro's Markdown pipeline (remark-gfm is built in) |
-| Links | absolute: `/docs/users/<slug>/`, `/docs/admin/<slug>/` | not checked (a broken link is a content bug, found by reading) |
+| Links | absolute: `/docs/users/<slug>/`, `/docs/admin/<slug>/`, optionally with `#heading-id` (GitHub-style ids: lower-case, spaces to hyphens, punctuation dropped: `## Who may sign in` → `#who-may-sign-in`) | the build fails on a link to a page or heading id that does not exist (Decision 6a) |
+| Images | optional; a relative path to a file beside the page (`![Sign-in page](./sign-in.png)`) | Astro's image pipeline: served as `/docs/_astro/sign-in.<hash>.webp`; a missing file fails the build |
 
 Worked example. `docs/users/passkeys.md`:
 
@@ -169,11 +172,15 @@ Missing `order`:
 ```
 
 The default `generateId` would slugify the path (`Passkeys.md` → `passkeys`); the contract says
-"slug = file name", so a custom `generateId` keeps the name as it is. Files are expected to be
-lower-case with hyphens; nothing enforces it, because rejecting a writer's file over its name helps
-no one.
+"slug = file name", so a custom `generateId` keeps the name as it is, and refuses a name outside
+`^[a-z0-9][a-z0-9-]*$`. The refusal is not pedantry: the file name becomes a directory under
+`backend/internal/docs/dist/site/`, and `go:embed` rejects paths containing characters such as
+`'`, `:`, `*` or `?` (`what's-new.md` → "invalid name"). Without the check, a writer's file name would
+fail `backend/scripts/check.sh` and the release image, far from the file; with it, the Astro build
+says `docs/users/what's-new.md: file name must match ^[a-z0-9][a-z0-9-]*$`.
 
-**Empty sections.** With no files (or no directory yet), the glob loader logs a warning and the
+**Empty sections.** With no files (or no directory yet), the glob loader logs a warning (and every
+listing of the collection logs "The collection … does not exist or is empty"; harmless) and the
 collection is empty. The section index then says "No pages yet.", the overview says the same under
 that section's heading, and no `<slug>` pages are generated. The build succeeds.
 
@@ -243,6 +250,27 @@ The build is configured so that nothing inline is emitted:
 | Shiki (Astro's default code highlighter) writes `style="color:#…"` on every token | `markdown.syntaxHighlight: false`: fenced code becomes `<pre><code class="language-sh">`, styled by `docs.css` |
 | Client components, view transitions, prefetch | not used |
 | The dev toolbar | `devToolbar.enabled: false` (dev only anyway) |
+| GFM table alignment (`\|:--\|--:\|`) renders `<th style="text-align: left">` | an `astro:build:done` hook in `astro.config.mjs` rewrites it to `class="align-left"` (styled in `docs.css`) in the built pages |
+
+The alignment case was found by building a sample page: Astro 7's Markdown processor (Sätteri)
+emits the `style` attribute, and its plugin API is reachable only through
+`@astrojs/markdown-satteri`, a second direct dependency. A post-build rewrite of the output files is
+twelve lines of `node:fs` and needs none. It does not run under `astro dev`, which sends no CSP anyway.
+
+#### 6a. Link check in the same hook
+
+The writers link to other pages and to headings (`/docs/users/permissions/#principals`). The same
+`astro:build:done` hook reads every built page, collects each page's `id="…"` attributes, and checks
+every `<a href="/docs/…">`: the path must be a built page, and a `#fragment` must be an id on it. Any
+miss fails the build with the list:
+
+```
+broken documentation links:
+  /docs/admin/security/ → /docs/admin/troubleshooting/#locked-out-of-the-admin-app
+```
+
+Heading ids are Astro's default (github-slugger, as on GitHub), which is what the writers' anchors
+assume. Links outside `/docs/` (`/profile/`, external sites) are not checked.
 
 The narrow-screen layout needs no menu toggle: below 48rem the sidebar stacks above the article.
 
@@ -255,8 +283,10 @@ Content-Security-Policy: default-src 'none'; style-src 'self'; img-src 'self'; f
 That is the sign-in pages' policy plus `form-action 'none'` (the site has no forms). It is a
 constant in `backend/internal/docs`, not shared with `web.csp`, because the two may diverge (the
 pages need `form-action` for their own forms one day). `frontend/scripts/check.sh` guards it at build
-time: it fails when any built `.html` contains `<script`, `<style` or ` style=`, so a future Astro
-default or a content file with raw HTML cannot quietly break the page under the CSP.
+time: it fails when any built `.html` contains a `<script` or `<style` element or a `style=`
+attribute inside a tag, so a future Astro default or a content file with raw HTML cannot quietly break
+the page under the CSP. The attribute pattern is anchored in a tag (`<[a-zA-Z][^>]*[[:space:]]style=`),
+because prose about CSP that writes `style="…"` is escaped text, not an attribute.
 
 **Rejected: the apps' policy (`spa.CSP`).** It allows scripts and inline styles; the site needs
 neither, and a stricter policy costs nothing.
@@ -293,17 +323,21 @@ calls `docs.Mount` in the base host's routes only. On the admin host `/docs/…`
 |---|---|
 | `GET /docs` | 308 → `/docs/` |
 | `GET /docs/` | 200 `index.html`, `Cache-Control: no-cache` |
-| `GET /docs/users` | 308 → `/docs/users/` (a directory with `index.html`) |
+| `GET /docs/users` | 308 → `/docs/users/` (a directory with `index.html`); a query string is kept |
 | `GET /docs/users/` | 200 `users/index.html` |
 | `GET /docs/users/passkeys/` | 200 `users/passkeys/index.html` |
 | `GET /docs/_astro/Page.D2kq9x1a.css` | 200, `Cache-Control: public, max-age=31536000, immutable` |
 | `GET /docs/users/nope/` | 404, body `404.html`, `Cache-Control: no-cache` |
-| `GET /docs/../etc/passwd` | cleaned to `/docs/etc/passwd` by `path.Clean`, 404 |
+| `GET /docs/_astro/` | 404 (a directory without `index.html`) |
+| `GET /docs/_astro/Page.D2kq9x1a.css/` | 404 (a file asked for as a directory) |
 | `GET /docs/` on a binary without the build | 503 "the documentation is not built into this binary" |
 | `GET /docs/` on the admin host | 404 (not mounted there) |
 
 Every one of them carries the CSP, `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`.
 
+- **Trailing slash.** `path.Clean` drops a trailing slash, so the handler reads it from
+  `r.URL.Path` before cleaning: a directory without it is redirected, a file with it is 404. Paths with
+  `..` never reach the handler: Go's `ServeMux` cleans them and answers 301 itself.
 - **Redirects** use 308 (method-preserving, permanent), the code `toAdminHost` uses; the `Location` is
   a path, so it is correct behind any proxy.
 - **Caching.** Everything under `_astro/` carries a content hash in its name (Astro's default), so it
@@ -346,8 +380,11 @@ and in `gobuild`, next to the SPA copy:
 `COPY --from=docsbuild /src/backend/internal/docs/dist ./internal/docs/dist`. `COPY docs/ /src/docs/`
 copies whichever of `docs/users/` and `docs/admin/` exist (a missing directory is not an error, which
 a `COPY docs/users …` line would be). `Dockerfile.dockerignore` admits `docs/site/`, `docs/users/` and
-`docs/admin/` only (not `docs/proposals/`, not `docs/site/node_modules`, not `docs/site/.astro`). An
-error in a content file fails the image, as a broken app does.
+`docs/admin/` only (not `docs/proposals/`, not `docs/site/node_modules`, not `docs/site/.astro`), and
+excludes `backend/internal/docs/dist/*` except `.gitkeep`, as it does for `spa/dist`: otherwise a
+local build left by `dev ui-check` would be copied with `backend/` and the `docsbuild` output merged
+over it, shipping deleted pages and stale assets. An error in a content file (schema, file name,
+broken link) fails the image, as a broken app does.
 
 **Telemetry.** Astro sends anonymous usage data to astro.build unless `ASTRO_TELEMETRY_DISABLED=1`.
 The project does not phone home from a build: the variable is set in the Dockerfile stage, in
@@ -360,7 +397,9 @@ cd ../docs/site
 [ node_modules/.package-lock.json -nt package-lock.json ] || npm ci --no-audit --no-fund
 node_modules/.bin/astro build
 # The CSP allows no inline script or style (docs-site design.md Decision 6).
-if grep -rlE '<script|<style| style=' ../../backend/internal/docs/dist/site; then exit 1; fi
+if grep -rlE '<script|<style|<[a-zA-Z][^>]*[[:space:]]style=' ../../backend/internal/docs/dist/site; then
+	echo "docs: the pages above carry an inline script or style, which the /docs CSP blocks" >&2; exit 1
+fi
 ```
 
 CI's `frontend:check` job runs that script, so the site is built and guarded on every pipeline;
@@ -374,27 +413,49 @@ for a build that takes two seconds; the script that already builds every web art
 
 ```yaml
 docs:
-  image: node:24-bookworm-slim        # the ui services' image
+  image: node:24-bookworm-slim                       # the ui services' image
+  restart: unless-stopped
   user: "${DEV_UID}:${DEV_GID}"
+  environment:
+    HOME: /tmp
+    npm_config_cache: /cache/npm
+    ASTRO_TELEMETRY_DISABLED: "1"
   working_dir: /src/docs/site
+  ports:
+    - "127.0.0.1:${DEV_DOCS_PORT:-4430}:4430"
   volumes:
     - ..:/src
     - ./data/docs/node_modules:/src/docs/site/node_modules
     - ./data/ui/npm-cache:/cache/npm
-  command: … npm ci when the lockfile is newer, under the shared lock …;
-           exec node_modules/.bin/astro dev --host 0.0.0.0 --port 4430 --allowed-hosts www.${BASE_DOMAIN},www.idp.localhost
+  command: ["sh", "-c", "flock /cache/npm/install.lock sh -c '[ node_modules/.package-lock.json -nt package-lock.json ] || npm ci --no-audit --no-fund'; exec node_modules/.bin/astro dev --host 0.0.0.0 --port 4430 --ignore-lock --allowed-hosts www.${BASE_DOMAIN},www.idp.localhost"]
   labels:
-    traefik.http.routers.docs.rule: (Host(`www.${BASE_DOMAIN}`) || Host(`www.idp.localhost`)) && PathPrefix(`/docs`)
-    traefik.http.routers.docs.priority: 100
+    - "traefik.enable=true"
+    - "traefik.http.routers.docs.rule=(Host(`www.${BASE_DOMAIN}`) || Host(`www.idp.localhost`)) && (PathPrefix(`/docs`) || PathPrefix(`/@vite/`) || PathPrefix(`/@id/`) || PathPrefix(`/@fs/`) || PathPrefix(`/src/`) || PathPrefix(`/node_modules/`))"
+    - "traefik.http.routers.docs.priority=100"
+    - "traefik.http.routers.docs.tls=true"
+    - "traefik.http.routers.docs.service=docs"
+    - "traefik.http.services.docs.loadbalancer.server.port=4430"
 ```
 
-- **Routing.** `PathPrefix(/docs)` with priority 100 beats the idp's host-only router, exactly like
-  `profile-ui`. Everything else, `/static/…` included, stays with the idp, so the font and favicon
-  load in dev as in production. Port `127.0.0.1:4430` (`DEV_DOCS_PORT`) for direct access.
-- **`--allowed-hosts`.** Vite (Astro's dev server) refuses requests whose `Host` it does not know, as a
-  DNS-rebinding guard; the two Traefik host names are allowed, as for `ng serve`.
-- **Live reload.** `astro dev` pushes reloads over a WebSocket on the page's own origin, which Traefik
-  passes through. Editing `docs/admin/clients.md` or `docs/site/src/styles/docs.css` shows at once.
+It is written out, not merged from the `ui-service` anchor: YAML merge replaces whole keys, so
+overriding `environment`, `volumes`, `ports`, `command` and `labels` would leave nothing shared.
+
+- **Routing.** Priority 100 beats the idp's host-only router, exactly like `profile-ui`. The rule is
+  wider than `/docs`: Astro runs Vite with its own base `/`, not `/docs`, so the dev page loads
+  `/@vite/client`, `/src/styles/docs.css` and module ids under `/@id/`, `/@fs/` and `/node_modules/`.
+  None of these paths is used by the idp on www (its routes are `/login`, `/api`, `/oauth2`, `/static`,
+  …; profile-ui's `ng serve` is under `/profile/`). Everything else, `/static/…` included, stays with
+  the idp, so the font and favicon load in dev as in production. Port `127.0.0.1:4430`
+  (`DEV_DOCS_PORT`) for direct access.
+- **Live reload.** Vite's client opens its WebSocket at the HMR path; with the default (`/`) the upgrade
+  would go to the idp. `astro.config.mjs` sets `vite.server.hmr.path: '/docs/__hmr'`, so the socket is
+  under `/docs` and Traefik passes it to the service. Editing `docs/admin/mail.md` or
+  `docs/site/src/styles/docs.css` shows at once.
+- **`--allowed-hosts`.** Vite refuses requests whose `Host` it does not know, as a DNS-rebinding guard;
+  the two Traefik host names are allowed, as for `ng serve`.
+- **`--ignore-lock`.** Astro 7 writes `docs/site/.astro/dev.json` with its pid and refuses to start
+  while it names a live process; in a bind-mounted checkout that pid may belong to another PID
+  namespace (an `astro dev` on the host, the previous container), so the service ignores the lock.
 - **`node_modules`** in `development/data/docs/node_modules` (pre-created by `dev` as the user), mounted
   over `docs/site/node_modules` in the `docs` service *and* in the ui services, because `dev ui-check`
   runs `check.sh` in a one-off `profile-ui` container and must find the same tree. `dev ui-check`
@@ -414,22 +475,26 @@ Live reload without a rebuild of the binary is what the owner asked for ("Traefi
   `users/index.html`, `users/passkeys/index.html`, `_astro/Page.D2kq9x1a.css`, `404.html`; the table
   of Decision 7 row by row (status, `Location`, `Cache-Control`, body for the 404), the CSP on every
   response, and the 503 with a nil site.
-- `backend/internal/web`: on the two-host fixture, `GET /docs/` answers 200 on the base host and 404
-  on the admin host.
-- The build itself: `check.sh` (Decision 8), with the inline-code guard.
+- `backend/internal/web`: on the two-host fixture, with `Deps.Docs` set to a small `fstest.MapFS` (so
+  the result does not depend on whether a local build exists), `GET /docs/` answers 200 on the base
+  host and 404 on the admin host.
+- The build itself: `check.sh` (Decision 8), with the inline-code guard, and the link check of
+  Decision 6a inside the build.
 
 ### 11. Where it lands in the specs
 
-Two new requirements in `platform`, next to *Embedded web apps*: *Embedded documentation* (serving,
-headers, redirects, 404, 503, release image) and *Documentation content* (the contract and the pages
-it produces). A new capability `docs` was considered; the serving is the same kind of rule as the
+In `platform`: *Embedded web apps* is MODIFIED to cover the documentation site too (embedded,
+compiles without it, 503 naming the missing build, release image fails when it does not build: the
+same rules, not restated). A new *Embedded documentation* holds only what is specific to `/docs/`
+(base host, CSP, redirects, 404 page, caching), and a new *Documentation content* the contract and
+the pages it produces. A new capability `docs` was considered; the serving is the same kind of rule as the
 embedded apps, which live in `platform`, and two requirements do not justify a capability.
 *Host routing* needs no change: the admin host already answers 404 to every path it does not list, and
 the base host serves "everything else".
 
 ## Risks / Trade-offs
 
-- **Two Node trees.** `docs/site/` has its own `package-lock.json` (about 185 packages, 145 MiB in
+- **Two Node trees.** `docs/site/` has its own `package-lock.json` (about 185 packages, 146 MiB in
   `node_modules`) beside the Angular workspace. Accepted: sharing one would couple Astro's Vite to
   Angular's, and the two upgrade on different schedules.
 - **The tokens are copied.** A colour changed in the kit does not reach the docs by itself. Mitigation:
@@ -443,6 +508,17 @@ the base host serves "everything else".
 
 Nothing to migrate. After pulling: `development/dev up` starts the new `docs` service (it installs
 its own `node_modules` on first start). A running stack picks it up with `development/dev up docs`.
+
+## Review
+
+An adversarial review before implementation found, and this design now covers: the dev live reload
+never reaching `astro dev` through Traefik (Vite's base is `/`; Decision 9), a stale local build
+shipping in the image (dockerignore; Decision 8), file names that break `go:embed` (Decision 2),
+images in content (Decision 2), the trailing-slash and `..` handling (Decision 7), the spec delta
+restating *Embedded web apps* (Decision 11), the inline-style guard matching prose (Decision 6), the
+dev lock (Decision 9), and a hand-written overview duplicating the writers' overview pages (the
+overview is now a fixed two-sentence intro plus the listings). The link check (Decision 6a) was
+added on the coordinator's request once the first content landed with heading anchors.
 
 ## Open Questions
 
