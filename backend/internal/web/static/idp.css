@@ -195,6 +195,7 @@ label > span {
   font-size: var(--font-size-s);
   font-weight: 600;
 }
+.field-error { display: block; margin-top: var(--space-1); font-style: normal; font-size: var(--font-size-s); color: var(--tone-bad); }
 input:not([type=hidden]) {
   display: block;
   width: 100%;

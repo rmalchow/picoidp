@@ -147,6 +147,8 @@ func (passwordReset) TableName() string { return "password_resets" }
 var (
 	// ErrBadCredentials is every failed password check, whatever the reason.
 	ErrBadCredentials = errors.New("wrong username or password")
+	// ErrAwaitingApproval is the right password of an enabled, unexpired user awaiting approval.
+	ErrAwaitingApproval = errors.New("the account awaits approval")
 	// ErrInvalidToken is a reset token that is unknown, used, replaced, expired, or whose user is inactive.
 	ErrInvalidToken = errors.New("the link is invalid or has expired")
 	// ErrWrongCode is a second factor that was not accepted: a wrong or replayed code, a

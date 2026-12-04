@@ -33,6 +33,7 @@ type Mailer interface {
 // Config holds the settings auth uses.
 type Config struct {
 	BaseURL     string        // IDP_BASE_URL: links in emails are built from it
+	AdminURL    string        // IDP_ADMIN_URL, "" when unset: the admin app's links in emails
 	IdleTimeout time.Duration // IDP_SESSION_IDLE_TIMEOUT
 	MaxAge      time.Duration // IDP_SESSION_MAX_AGE
 	Keys        *kek.Keyring  // IDP_KEY_ENCRYPTION_KEY
@@ -68,6 +69,15 @@ type Service struct {
 	// SessionRotated, when set (by oidc.New), is called inside completeLogin's transaction when a
 	// browser signs in again as the same user: its previous session oldID is replaced by newID.
 	SessionRotated func(tx *gorm.DB, oldID, newID, userID uuid.UUID) error
+	// SignUpScope, set by web.Mount, is the client_id of a return target's sign-up scope ("" for
+	// the default). Unset, every sign-up is the default's.
+	SignUpScope func(ret string) string
+	// Approvers, set by main to access.Holders(write), lists the active users who may approve
+	// the new user userID (self-signup design.md Decision 10). Unset, nobody is mailed.
+	Approvers func(ctx context.Context, userID uuid.UUID) ([]uuid.UUID, error)
+
+	signupMails   signupMails
+	approvalMails approvalMails
 }
 
 // New returns the service and sets dir's EndSessions hook, so that disabling a user ends
@@ -162,10 +172,16 @@ func (s *Service) Login(ctx context.Context, login, password, ret string, client
 	} else if err != nil {
 		return Outcome{}, err
 	}
-	if !ok || !u.Active(s.now()) {
+	// Active minus approval, written out: the one place that tells an awaiting user apart
+	// (self-signup design.md Decision 12), and only after the right password.
+	now := s.now()
+	if !ok || !u.Enabled || (u.ExpiresAt != nil && !u.ExpiresAt.After(now)) {
 		return Outcome{}, ErrBadCredentials
 	}
 	s.throttle.Succeeded(acct, addr)
+	if u.Awaiting() {
+		return Outcome{}, ErrAwaitingApproval
+	}
 	if rehash {
 		hash = s.rehash(ctx, u, password, hash)
 	}

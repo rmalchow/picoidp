@@ -88,17 +88,24 @@ var templateFS embed.FS
 const (
 	Reset       = "reset"
 	SetPassword = "set-password"
+	// SignupVerify carries only Issuer and Link: nothing the person signing up typed.
+	SignupVerify = "signup-verify"
+	// SignupApproval: Name (the approver), NewName, Username, Email, Folder, Issuer, Link, ListLink.
+	SignupApproval = "signup-approval"
+	// SignupApproved: Name, Username, Issuer, Link.
+	SignupApproved = "signup-approved"
 )
 
 var templates = func() map[string]*template.Template {
 	m := map[string]*template.Template{}
-	for _, name := range []string{Reset, SetPassword} {
+	for _, name := range []string{Reset, SetPassword, SignupVerify, SignupApproval, SignupApproved} {
 		m[name] = template.Must(template.ParseFS(templateFS, "templates/"+name+".txt"))
 	}
 	return m
 }()
 
-// Message is one email: a template rendered with Data (Name, Issuer, Link).
+// Message is one email: a template rendered with Data (Name, Issuer, Link, and the fields its
+// template names).
 type Message struct {
 	To       string
 	Template string

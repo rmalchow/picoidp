@@ -1,0 +1,8 @@
+{{define "subject"}}Your account on {{.Issuer}} has been approved{{end}}
+{{define "body"}}Hello {{.Name}},
+
+your account "{{.Username}}" on {{.Issuer}} has been approved.
+You can sign in now:
+
+{{.Link}}
+{{end}}

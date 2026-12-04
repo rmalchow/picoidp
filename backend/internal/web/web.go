@@ -64,7 +64,7 @@ var font []byte
 // pages are parsed once, at start: a broken template stops the binary, not a request.
 var pages = func() map[string]*template.Template {
 	m := map[string]*template.Template{}
-	for _, name := range []string{"login", "mfa", "logout", "forgot", "reset", "notice"} {
+	for _, name := range []string{"login", "mfa", "logout", "forgot", "reset", "notice", "signup", "signup-confirm"} {
 		m[name] = template.Must(template.ParseFS(templateFS, "templates/layout.html", "templates/"+name+".html"))
 	}
 	return m
@@ -111,6 +111,9 @@ type Mounts struct {
 
 // Mount returns the routes of the pages, the apps and their APIs.
 func Mount(d Deps) Mounts {
+	// A sign-up's scope is its return target's client, as the page's theme (self-signup
+	// design.md Decision 3).
+	d.Auth.SignUpScope = signupScope
 	h := &handler{auth: d.Auth, dir: d.Dir, access: d.Access, oidc: d.OIDC, ip: &clientIP{trusted: d.TrustedProxies, log: d.Log}, log: d.Log,
 		keys: d.Keys, baseURL: d.BaseURL, adminURL: d.AdminURL}
 	profile, admin := d.Profile, d.Admin
@@ -137,6 +140,10 @@ func Mount(d Deps) Mounts {
 			"POST /login/mfa":       h.mfa,
 			"GET /login/mfa/cancel": h.mfaCancel,
 			"POST /login/passkey":   h.passkeyLogin,
+			"GET /signup":           h.signupForm,
+			"POST /signup":          h.signup,
+			"GET /signup/verify":    h.signupVerifyForm,
+			"POST /signup/verify":   h.signupVerify,
 		}
 		if h.oidc != nil {
 			routes["GET /oauth2/authorize"] = h.authorize
@@ -292,6 +299,7 @@ type view struct {
 	Action   string            // sign-out form: the action, "" for /logout
 	Hidden   map[string]string // sign-out form: hidden fields (RP-initiated logout)
 	Requires string            // second-factor page: who requires the passkey ("This application")
+	Signup   *signupView       // sign-in page: the link to sign up; sign-up pages: the form
 	Theme    pageTheme         // filled by render
 
 	client  *string // when not nil, the client_id whose theme the page shows ("": the default)

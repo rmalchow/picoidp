@@ -64,3 +64,48 @@ func TestBuild(t *testing.T) {
 		t.Errorf("body lacks the link:\n%s", body)
 	}
 }
+
+func TestSignupTemplates(t *testing.T) {
+	m := New(Server{}, &mail.Address{Name: "idp", Address: "noreply@www.idp.acmealias.org"}, "www.idp.acmealias.org")
+	issuer := "https://www.idp.acmealias.org"
+	for _, tt := range []struct {
+		template, subject string
+		data              map[string]string
+		want              []string
+	}{
+		{SignupVerify, "Confirm your address for " + issuer,
+			map[string]string{"Issuer": issuer, "Link": issuer + "/signup/verify?token=AQ8x"},
+			[]string{"Hello,\n", "/signup/verify?token=AQ8x", "within\n24 hours", "no account is created"}},
+		{SignupApproval, "A new account awaits your approval",
+			map[string]string{"Name": "Uma Lindqvist", "NewName": "Nina Ruiz", "Username": "nina", "Email": "nina@example.org",
+				"Folder": "/signups", "Issuer": issuer, "Link": "https://admin.idp.acmealias.org/admin/objects/x/attributes",
+				"ListLink": "https://admin.idp.acmealias.org/admin/users?awaiting=1"},
+			[]string{"Hello Uma Lindqvist,", "Nina Ruiz (username nina, nina@example.org)", "in the folder /signups",
+				"/admin/objects/x/attributes", "There may be more", "/admin/users?awaiting=1"}},
+		{SignupApproved, "Your account on " + issuer + " has been approved",
+			map[string]string{"Name": "Nina Ruiz", "Username": "nina", "Issuer": issuer, "Link": issuer + "/login"},
+			[]string{"Hello Nina Ruiz,", `your account "nina"`, "You can sign in now", issuer + "/login"}},
+	} {
+		b, err := m.build(Message{To: "x@example.org", Template: tt.template, Data: tt.data}, time.Now())
+		if err != nil {
+			t.Fatalf("%s: %v", tt.template, err)
+		}
+		msg, err := mail.ReadMessage(strings.NewReader(string(b)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := msg.Header.Get("Subject"); got != tt.subject {
+			t.Errorf("%s: subject %q", tt.template, got)
+		}
+		body, _ := io.ReadAll(quotedprintable.NewReader(msg.Body))
+		text := strings.ReplaceAll(string(body), "\r\n", "\n")
+		for _, w := range tt.want {
+			if !strings.Contains(text, w) {
+				t.Errorf("%s lacks %q:\n%s", tt.template, w, text)
+			}
+		}
+		if strings.Contains(text, "<no value>") {
+			t.Errorf("%s: missing data:\n%s", tt.template, text)
+		}
+	}
+}

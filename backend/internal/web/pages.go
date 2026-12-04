@@ -45,6 +45,7 @@ func (h *handler) renderLogin(w http.ResponseWriter, r *http.Request, status int
 	case !errors.Is(err, auth.ErrPasskeyOff): // ErrPasskeyOff: not offered at this level
 		h.log.ErrorContext(r.Context(), "passkey options", "error", err)
 	}
+	v.Signup = h.signupLink(r, v.Return)
 	h.render(w, r, status, "login", v)
 }
 
@@ -63,6 +64,8 @@ func (h *handler) login(w http.ResponseWriter, r *http.Request, st *state) {
 	switch {
 	case errors.As(err, &th):
 		h.throttled(w, r, st, th.RetryAfter)
+	case errors.Is(err, auth.ErrAwaitingApproval):
+		h.notice(w, r, st, http.StatusForbidden, msgAwaiting)
 	case errors.Is(err, auth.ErrBadCredentials):
 		h.renderLogin(w, r, http.StatusUnauthorized, &view{st: st, Error: msgBadCredentials, Login: login, Return: ret})
 	case err != nil:

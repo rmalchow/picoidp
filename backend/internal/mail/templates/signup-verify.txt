@@ -1,0 +1,13 @@
+{{define "subject"}}Confirm your address for {{.Issuer}}{{end}}
+{{define "body"}}Hello,
+
+someone, hopefully you, asked to create an account on
+{{.Issuer}} with this address.
+
+To confirm your address and create the account, open this link within
+24 hours:
+
+{{.Link}}
+
+If you did not ask for this, ignore this email: no account is created.
+{{end}}

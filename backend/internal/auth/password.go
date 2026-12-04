@@ -65,6 +65,14 @@ func NewHasher(current, previous []byte) *Hasher {
 	return h
 }
 
+// knows reports whether stored is a PHC string under the current or the previous pepper, without
+// an Argon2id run.
+func (h *Hasher) knows(stored string) bool {
+	p, err := parsePHC(stored)
+	_, known := h.peppers[p.pid]
+	return err == nil && known
+}
+
 func pepperID(p []byte) string {
 	m := hmac.New(sha256.New, p)
 	m.Write([]byte("idp pepper id"))

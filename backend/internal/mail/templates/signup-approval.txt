@@ -1,0 +1,16 @@
+{{define "subject"}}A new account awaits your approval{{end}}
+{{define "body"}}Hello {{.Name}},
+
+{{.NewName}} (username {{.Username}}, {{.Email}}) has created an account on
+{{.Issuer}}, in the folder {{.Folder}}. It cannot be used
+until someone approves it.
+
+To approve or reject it, open:
+
+{{.Link}}
+
+There may be more: see the users awaiting approval at
+{{.ListLink}}
+
+You get this email because you may change users in that folder.
+{{end}}

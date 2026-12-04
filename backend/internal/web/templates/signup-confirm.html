@@ -1,0 +1,12 @@
+{{define "title"}}Create an account · {{.Theme.Wordmark}}{{end}}
+{{define "content"}}
+<h1>Create an account</h1>
+{{- with .Signup}}
+<p class="lede">Create the account <strong>{{.Username}}</strong> ({{.Email}})? Enter the password you chose.</p>
+<form method="post" action="/signup/verify">
+  <input type="hidden" name="token" value="{{.Token}}">
+  <label><span>Password</span> <input type="password" name="password" autocomplete="current-password" required autofocus></label>
+  <button type="submit">Create account</button>
+</form>
+{{- end}}
+{{end}}

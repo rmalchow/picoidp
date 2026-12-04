@@ -174,7 +174,7 @@ func pageClient(r *http.Request, v *view) string {
 		return r.URL.Query().Get("client_id")
 	case r.URL.Path == "/oauth2/logout": // the confirmation form's hidden client_id
 		return r.FormValue("client_id")
-	case r.URL.Path == "/login", r.URL.Path == "/login/passkey":
+	case r.URL.Path == "/login", r.URL.Path == "/login/passkey", r.URL.Path == "/signup":
 		return authorizeClient(safeReturn(r.FormValue("return")))
 	}
 	return ""

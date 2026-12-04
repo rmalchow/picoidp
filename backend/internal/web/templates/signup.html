@@ -1,0 +1,16 @@
+{{define "title"}}Create an account · {{.Theme.Wordmark}}{{end}}
+{{define "content"}}
+<h1>Create an account</h1>
+{{- with .Signup}}
+<form method="post" action="/signup">
+  <input type="hidden" name="return" value="{{$.Return}}">
+  <label><span>Username</span> <input name="username" value="{{.Username}}" autocomplete="username" maxlength="64" required autofocus>{{with index .Errors "username"}}<em class="field-error" role="alert">{{.}}</em>{{end}}</label>
+  <label><span>Email</span> <input type="email" name="email" value="{{.Email}}" autocomplete="email" maxlength="254" required>{{with index .Errors "email"}}<em class="field-error" role="alert">{{.}}{{if $.Signup.EmailTaken}} <a href="/login?return={{$.Return}}">Sign in</a> · <a href="/password/forgot">Reset your password</a>{{end}}</em>{{end}}</label>
+  <label><span>Display name (optional)</span> <input name="display_name" value="{{.DisplayName}}" autocomplete="name" maxlength="128">{{with index .Errors "display_name"}}<em class="field-error" role="alert">{{.}}</em>{{end}}</label>
+  <label><span>Password</span> <input type="password" name="new" autocomplete="new-password" minlength="6" maxlength="1024" required>{{with index .Errors "password"}}<em class="field-error" role="alert">{{.}}</em>{{end}}</label>
+  <label><span>Repeat</span> <input type="password" name="repeat" autocomplete="new-password" minlength="6" maxlength="1024" required>{{with index .Errors "repeat"}}<em class="field-error" role="alert">{{.}}</em>{{end}}</label>
+  <button type="submit">Create account</button>
+</form>
+{{- end}}
+<p class="aside"><a href="/login?return={{.Return}}">Back to sign in</a></p>
+{{end}}

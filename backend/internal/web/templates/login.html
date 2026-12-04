@@ -20,5 +20,6 @@
 </form>
 <script src="/static/passkey.js" defer></script>
 {{end}}
-<p class="aside"><a href="/password/forgot">Forgot your password?</a></p>
+<p class="aside"><a href="/password/forgot">Forgot your password?</a></p>{{with .Signup}}
+<p class="aside">No account? <a href="{{.Link}}">Create one</a></p>{{end}}
 {{end}}

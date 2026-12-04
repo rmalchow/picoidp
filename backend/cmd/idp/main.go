@@ -84,9 +84,14 @@ func run(ctx context.Context, environ []string, out io.Writer) int {
 	log.Info("mail", "server", cfg.SMTP.String())
 	keys := kek.New(cfg.KeyEncryptionKey)
 	authn := auth.New(gdb, dir, auth.NewHasher(cfg.PasswordPepper, cfg.PasswordPepperPrevious), mailer, auth.Config{
-		BaseURL: cfg.BaseURL, IdleTimeout: cfg.SessionIdleTimeout, MaxAge: cfg.SessionMaxAge,
+		BaseURL: cfg.BaseURL, AdminURL: cfg.AdminURL, IdleTimeout: cfg.SessionIdleTimeout, MaxAge: cfg.SessionMaxAge,
 		Keys: keys, PasskeyLevel: auth.PasskeyLevel(cfg.PasskeyLevel),
 	}, log)
+	// Who approves a sign-up: the active holders of write on the new user (auth does not import
+	// access).
+	authn.Approvers = func(ctx context.Context, userID uuid.UUID) ([]uuid.UUID, error) {
+		return acl.Holders(ctx, access.Write, userID)
+	}
 	provider := oidc.New(gdb, dir, authn, keys, cfg.BaseURL, cfg.AdminURL, log)
 	// An idp that cannot sign is useless: a signing key that cannot be made or decrypted refuses
 	// the start, as a failed migration does.
