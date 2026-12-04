@@ -49,8 +49,8 @@
 
 ## 8. Checks
 
-- [ ] 8.1 `development/dev check` passes (structural checks, `CGO_ENABLED=0` build, migration parity)
-- [ ] 8.2 `development/dev test` passes on SQLite, PostgreSQL and MariaDB
-- [ ] 8.3 `development/dev ui-check` passes (no frontend change expected; run because the embedded build is part of the binary)
-- [ ] 8.4 `npx openspec validate login-theming --strict` passes
+- [x] 8.1 `development/dev check` passes (structural checks, `CGO_ENABLED=0` build, migration parity)
+- [x] 8.2 `development/dev test` passes on SQLite, PostgreSQL and MariaDB
+- [x] 8.3 `development/dev ui-check` passes (no frontend change expected; run because the embedded build is part of the binary)
+- [x] 8.4 `npx openspec validate login-theming --strict` passes
 - [ ] 8.5 Owner hand check in the browser, after `development/dev seed`, in light and dark mode: `/login?return=/oauth2/authorize?client_id=crm` (crm logo, orange, "Sign in to Sales CRM", "Use your company account.", tab "Sign in · ACME"); `/login` and `/login?return=/profile/` (ACME logo, blue, "Sign in to ACME"); `…client_id=wiki` (background, scrim in dark mode, header legible); `…client_id=nope` (default); `/login/mfa` after the password for crm; `/password/forgot` (default); keyboard focus ring and hover visible with the orange accent; after `DELETE`/`PATCH` of every theme through the API, the pages look as before this change

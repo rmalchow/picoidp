@@ -989,6 +989,61 @@ Rejected: a key–value table (`scope, name, value`). It would hold the policy f
 images and their digests, the per-field `NOT NULL` rules and MariaDB's per-column lengths would all
 become strings in one column, and every read would assemble a struct from rows.
 
+## Implementation notes
+
+Decided while implementing (2026-12-04, owner away); each is small, none changes a requirement.
+
+- **Locking reads where MariaDB needs them.** The race test (a theme write against `DeleteClient`)
+  failed on MariaDB 11 with `Error 1020: Record has changed since last read in table 'settings'`.
+  MariaDB's InnoDB now runs REPEATABLE READ with *snapshot isolation*: a transaction's first plain
+  `SELECT` fixes a snapshot, and a later write to a row another transaction changed after that
+  snapshot is refused. `DeleteClient` read the client with a plain `SELECT` (`takeClient`), then
+  waited for the client row's lock held by the theme write, then tried to delete the `settings` row
+  that write had just inserted. Fix: `DeleteClient` reads the client with `FOR UPDATE` (a locking
+  read fixes no snapshot), and the theme writes read their `settings` row with `FOR UPDATE` too
+  (`takeSettings`), after the owner's lock, so they always see the latest committed row. PostgreSQL
+  (READ COMMITTED) and SQLite (serialised writers) were not affected; the lock order of Decision 10
+  is unchanged.
+- **`lockClient` returns the client** (`id`, `slug`), not just an error: the audit detail names the
+  client by its `client_id`, and the lock is the one read that has it.
+- **Files.** The store is `directory/settings.go` (the row, `readSettings`, the writes) and
+  `directory/theme.go` (the theme's fields, validation, contrast); the image pipeline
+  `directory/image.go`. The tasks' first draft said `themes.go`.
+- **"No theme stored" is `Theme.IsZero()`.** The page's stylesheet key and the 404 of
+  `/theme/{client}.css` test the theme group, not the row's existence (Decision 15). Today the two
+  coincide.
+- **The accent is re-checked once, in `merge`.** Decision 7 puts the defensive `^#[0-9a-f]{6}$` check
+  in the CSS generator. It sits one step earlier, in the merge both the page and the stylesheet use, so
+  that an accent left out of the CSS also leaves out the body class `accent`: otherwise the page would
+  reference an `--accent` nobody defines, and its buttons would lose their colour. The log line names
+  the settings key, never the value.
+- **`Settings(id)` reads, it does not check.** For an id with no row, or one that is not a client, it
+  returns empty settings; whether the id is a client is the admin API's `target` check. The public
+  reads exclude `AdminClientID` (its stylesheet is 404 even if a row were inserted by hand).
+- **The 500 page renders directly** (`fail` calls `render` with `builtin`), no longer through
+  `notice`, so that nothing on that path looks the theme up.
+- **`authorizeClient` also requires no scheme and no host**, beside the path. `safeReturn` already
+  guarantees both; the check costs nothing and keeps the function correct on its own.
+- **Refusal texts.** Pixel caps: `must be at most 8192×8192 pixels`, `must have at most 12582912
+  pixels in all (as 4096×3072)`; size: `must be at most 2 MiB` (413 from the API: `the image must
+  be at most 2 MiB`); stored size: `is too large once re-encoded (at most 4 MiB); use a simpler image`.
+- **Test placement and spies.** The page and theme-file tests are `web/theme_test.go`, the API's
+  `web/admin_theme_test.go`, the byte-identity test `web/golden_test.go` with its files in
+  `web/testdata/golden/` (`go test ./internal/web -run TestGoldenPages -update` rewrites them; they
+  were written before the templates changed). Same package and fixtures as `web_test.go` and
+  `admin_test.go`, which would otherwise grow by half. The "store spy" is a GORM query callback on
+  the test database (it counts `settings` queries and the blob reads, and makes them fail for the
+  "database unavailable" case): no interface was put in front of `directory.Service` for tests. The
+  normaliser spy is the package variable `normalizers` in `admin_theme.go`. The concurrency tests
+  run on SQLite too, where they pass trivially.
+- **Contrast figures.** On a grid of every fifth channel value plus the named worst cases, the derived
+  colours reach at least 5.49:1 (light, text on tint), 5.50:1 (dark, text on tint) and 5.21:1 (dark
+  link on the surface); Decision 7's "≈ 5.46" and "≈ 5.49" came from a finer grid. `#767676` on its
+  first-draft tint is 4.03:1 (Decision 7 cut it to 4.02). The test asserts ≥ 4.5 only.
+- **Seed images.** The logos are a rounded square with a ring and three or two bars, drawn at 480×120
+  in the accent; wiki's background is a 1600×1000 teal-to-violet gradient with soft circles (stored
+  unscaled, it fits 2560×1600). No binary file in the repository.
+
 ## Rejected alternatives (summary)
 
 From the shaping proposal:
