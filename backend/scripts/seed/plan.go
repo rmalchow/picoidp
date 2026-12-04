@@ -1,10 +1,16 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"image"
+	"image/color"
+	"image/draw"
+	"image/png"
 	"io"
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -130,6 +136,19 @@ var clients = []client{
 	{"crm", "CRM", []ref{{"group", "sales"}, {"group", "finance"}}},
 }
 
+// theme is login-theming's worked example (design.md Decision 14): client "" is the default.
+type theme struct {
+	client                             string
+	wordmark, heading, message, accent string
+	logo, background                   func() image.Image // nil: none
+}
+
+var themes = []theme{
+	{"", "ACME", "Sign in to ACME", "Use your company account.", "#0b5cad", func() image.Image { return drawLogo(color.RGBA{11, 92, 173, 255}, 3) }, nil},
+	{"crm", "", "Sign in to Sales CRM", "", "#c2410c", func() image.Image { return drawLogo(color.RGBA{194, 65, 12, 255}, 2) }, nil},
+	{"wiki", "", "", "", "", nil, drawBackdrop},
+}
+
 // seeder applies the plan, counting what it created and what it found.
 type seeder struct {
 	ctx               context.Context
@@ -196,6 +215,11 @@ func apply(ctx context.Context, gdb *gorm.DB, dir *directory.Service, acc *acces
 	for _, c := range clients {
 		if err := s.client(c); err != nil {
 			return s.created, s.existing, fmt.Errorf("client %s: %w", c.slug, err)
+		}
+	}
+	for _, th := range themes {
+		if err := s.theme(th); err != nil {
+			return s.created, s.existing, fmt.Errorf("theme %q: %w", th.client, err)
 		}
 	}
 	return s.created, s.existing, nil
@@ -405,4 +429,93 @@ func (s *seeder) client(c client) error {
 		s.made("admission of %s to %s", r, c.slug)
 	}
 	return nil
+}
+
+// theme sets a theme that does not exist yet; one that has anything stored is left as it is.
+func (s *seeder) theme(th theme) error {
+	id, name := directory.DefaultSettingsID, "default"
+	if th.client != "" {
+		cl, err := s.dir.ClientBySlug(s.ctx, th.client)
+		if err != nil {
+			return err
+		}
+		id, name = cl.ID, th.client
+	}
+	st, err := s.dir.Settings(s.ctx, id)
+	if err != nil {
+		return err
+	}
+	if !st.Theme.IsZero() {
+		s.existing++
+		return nil
+	}
+	if _, err := s.dir.UpdateTheme(s.ctx, directory.System, id, directory.ThemePatch{
+		Wordmark: &th.wordmark, Heading: &th.heading, Message: &th.message, Accent: &th.accent,
+	}); err != nil {
+		return err
+	}
+	for which, draw := range map[string]func() image.Image{"logo": th.logo, "background": th.background} {
+		if draw == nil {
+			continue
+		}
+		var b bytes.Buffer
+		if err := png.Encode(&b, draw()); err != nil {
+			return err
+		}
+		normalize := directory.NormalizeLogo
+		if which == "background" {
+			normalize = directory.NormalizeBackground
+		}
+		img, err := normalize(s.ctx, b.Bytes())
+		if err != nil {
+			return err
+		}
+		if _, err := s.dir.SetThemeImage(s.ctx, directory.System, id, which, &img); err != nil {
+			return err
+		}
+	}
+	s.made("theme %s", name)
+	return nil
+}
+
+// drawLogo is a 480×120 logo: a rounded square in c with a white ring, and bars standing in for
+// a name, on transparent ground.
+func drawLogo(c color.RGBA, bars int) image.Image {
+	img := image.NewNRGBA(image.Rect(0, 0, 480, 120))
+	for y := range 120 {
+		for x := range 120 {
+			dx, dy := float64(x)-59.5, float64(y)-59.5
+			ax, ay := math.Abs(dx), math.Abs(dy)
+			if ax > 48 || ay > 48 || (ax > 36 && ay > 36 && math.Hypot(ax-36, ay-36) > 12) {
+				continue // outside the rounded square
+			}
+			img.Set(x, y, c)
+			if r := math.Hypot(dx, dy); r > 18 && r < 30 {
+				img.Set(x, y, color.White)
+			}
+		}
+	}
+	for i := range bars {
+		draw.Draw(img, image.Rect(150, 22+i*30, 460-i*70, 40+i*30), image.NewUniform(c), image.Point{}, draw.Src)
+	}
+	return img
+}
+
+// drawBackdrop is a 1600×1000 diagonal gradient from teal to violet with a few soft circles.
+func drawBackdrop() image.Image {
+	img := image.NewRGBA(image.Rect(0, 0, 1600, 1000))
+	for y := range 1000 {
+		for x := range 1600 {
+			t := (float64(x)/1600 + float64(y)/1000) / 2
+			r, g, b := 20+t*90, 140-t*80, 150+t*60
+			for _, o := range [][3]float64{{300, 250, 220}, {1250, 700, 300}, {900, 150, 160}} {
+				if d := math.Hypot(float64(x)-o[0], float64(y)-o[1]); d < o[2] {
+					k := 0.18 * (1 - d/o[2])
+					r, g, b = r+(255-r)*k, g+(255-g)*k, b+(255-b)*k
+				}
+			}
+			img.Set(x, y, color.RGBA{uint8(r), uint8(g), uint8(b), 255})
+		}
+	}
+	return img
 }

@@ -91,5 +91,19 @@ func TestSeed(t *testing.T) {
 		if ps, err := dir.ClientPrincipals(ctx, wiki.ID); err != nil || len(ps) != 2 {
 			t.Errorf("wiki's principals: %v %v", ps, err)
 		}
+		// The worked example's themes.
+		crm, err := dir.ClientBySlug(ctx, "crm")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if st, err := dir.Settings(ctx, crm.ID); err != nil || st.Theme.Heading != "Sign in to Sales CRM" || st.Theme.Accent != "#c2410c" || st.Theme.LogoDigest == "" {
+			t.Errorf("crm's theme: %+v %v", st.Theme, err)
+		}
+		if st, err := dir.Settings(ctx, directory.DefaultSettingsID); err != nil || st.Theme.Wordmark != "ACME" || st.Theme.LogoType != "image/png" {
+			t.Errorf("default theme: %+v %v", st.Theme, err)
+		}
+		if st, err := dir.Settings(ctx, wiki.ID); err != nil || st.Theme.BackgroundType != "image/jpeg" || st.Theme.Accent != "" {
+			t.Errorf("wiki's theme: %+v %v", st.Theme, err)
+		}
 	})
 }

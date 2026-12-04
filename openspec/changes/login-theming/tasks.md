@@ -40,12 +40,12 @@
 
 ## 6. Docs
 
-- [ ] 6.1 `deployment/README.md`: one bullet "Theming": a default theme and one per client, merged field by field; set through the admin API (`/api/theme`, `/api/clients/{id}/theme`; the admin app after `admin-theming-ui`); the default needs `write` on the root folder; images live in the database and grow its backups
+- [x] 6.1 `deployment/README.md`: one bullet "Theming": a default theme and one per client, merged field by field; set through the admin API (`/api/theme`, `/api/clients/{id}/theme`; the admin app after `admin-theming-ui`); the default needs `write` on the root folder; images live in the database and grow its backups
 
 ## 7. Dev seed (Decision 14)
 
-- [ ] 7.1 `backend/scripts/seed/plan.go`: after the clients, the default theme (`ACME`, `Sign in to ACME`, `Use your company account.`, `#0b5cad`, a drawn logo), crm (`Sign in to Sales CRM`, `#c2410c`, a drawn logo), wiki (a drawn gradient background); images generated with `image/draw`, no binary files; an existing theme left alone and counted as found
-- [ ] 7.2 `backend/scripts/seed/seed_test.go`: a second run creates nothing; crm's theme has the heading and accent
+- [x] 7.1 `backend/scripts/seed/plan.go`: after the clients, the default theme (`ACME`, `Sign in to ACME`, `Use your company account.`, `#0b5cad`, a drawn logo), crm (`Sign in to Sales CRM`, `#c2410c`, a drawn logo), wiki (a drawn gradient background); images generated with `image/draw`, no binary files; an existing theme left alone and counted as found
+- [x] 7.2 `backend/scripts/seed/seed_test.go`: a second run creates nothing; crm's theme has the heading and accent
 
 ## 8. Checks
 

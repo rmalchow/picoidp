@@ -145,6 +145,15 @@ An invalid configuration stops the start with one message naming every offending
   folders above it (their attributes, not their other contents); every write is audited with the caller as
   actor. Clients are created there (the development relying party, `development/dev rp`, registers
   itself through code).
+- **Theming** (migration 00014, table `settings`). The sign-in pages can carry a wordmark, a
+  heading, a message, an accent colour, a logo and a background: one default theme, and one per
+  client that overrides it field by field (an empty field inherits; a page that names no client,
+  such as signing in to the profile, shows the default). Set through the admin API, `/api/theme` and
+  `/api/clients/{id}/theme` (the admin app after `admin-theming-ui`); the default needs `write` on
+  the root folder, a client's theme `write` on the client. Images (PNG, JPEG, WebP up to 2 MiB,
+  re-encoded and scaled down) live in the database, so backups grow by them; the pages load them
+  and a generated stylesheet from `/theme/…` on the idp itself, so the Content-Security-Policy
+  stays as strict as before.
 - **Delegation advice.** The meanings of the permissions make some grants stronger than they look:
   - `members` on a group is as strong as the group: the holder can add themselves. Delegate it only
     on groups whose rights the delegate may have.
