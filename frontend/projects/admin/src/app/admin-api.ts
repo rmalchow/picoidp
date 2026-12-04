@@ -190,6 +190,8 @@ export interface LoginTheme {
   logo: ThemeImage | null;
   background: ThemeImage | null;
   updated_at: string | null;
+  /** The fields fixed by configuration, with their source: `IDP_SETTINGS_FILE` or the variable's name. */
+  configured: Partial<Record<ThemeText | ThemeImageField, string>>;
 }
 
 export type ThemeText = 'wordmark' | 'heading' | 'message' | 'accent';
@@ -206,6 +208,8 @@ export type PolicyValues = Record<BoolPolicyField, boolean | null> & { signup_fo
 
 /** What the sign-up fields of a policy answer name: the folders (absent: deleted) and the admitting clients. */
 interface PolicyRefs {
+  /** The fields fixed by configuration, with their source: `IDP_SETTINGS_FILE` or the variable's name. */
+  configured: Partial<Record<PolicyField | 'overridable', string>>;
   /** The clients admitting users of the effective sign-up folder (empty without an existing one). */
   signup_clients: Ref[];
   /** The existing folders the answer names, by id; a folder id not here names a deleted folder. */

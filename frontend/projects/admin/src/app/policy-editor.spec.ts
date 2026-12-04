@@ -10,7 +10,7 @@ import { PolicyEditor } from './policy-editor';
 type Policies = Record<string, DefaultPolicy | ClientPolicy>;
 
 /** The sign-up fields unset, nothing named; and their effective values with nothing set anywhere. */
-const SU = { allow_signup: null, require_approval: null, signup_folder_id: null, signup_clients: [], refs: {} };
+const SU = { allow_signup: null, require_approval: null, signup_folder_id: null, signup_clients: [], refs: {}, configured: {} };
 const EFF = { allow_signup: false, require_approval: false, signup_folder_id: null };
 
 const DEF: DefaultPolicy = { ...SU, require_mfa: true, require_passkey: null, overridable: ['require_mfa'] };
@@ -323,6 +323,86 @@ describe('PolicyEditor', () => {
       };
       const { el } = await setup(client('crm'), { def: OPEN, crm });
       expect(el.querySelector('.kit-msg.warn')).toBeNull();
+    });
+  });
+
+  describe('configured fields', () => {
+    it('shows a configured default field locked with its variable, never sends it, and keeps it locked after a save', async () => {
+      const def: DefaultPolicy = { ...DEF, configured: { require_mfa: 'IDP_SETTING_REQUIRE_MFA' } };
+      const { fixture, el, api } = await setup(null, { def });
+      expect(rows(el)[0]).toEqual(['Require MFA', 'On', 'Set by configuration (IDP_SETTING_REQUIRE_MFA)']);
+      await edit(fixture, el);
+      expect(switchOf(el, 'Require MFA')).toBeNull();
+      await click(fixture, el, 'Require approval');
+      await save(fixture, el);
+      expect(api.patchPolicy).toHaveBeenCalledWith(null, { require_approval: true });
+      expect(rows(el)[0]).toEqual(['Require MFA', 'On', 'Set by configuration (IDP_SETTING_REQUIRE_MFA)']);
+      await edit(fixture, el);
+      expect(switchOf(el, 'Require MFA')).toBeNull();
+    });
+
+    it('fixes every "Clients may override" toggle under a configured overridable list, tagged once', async () => {
+      const def: DefaultPolicy = { ...DEF, configured: { overridable: 'IDP_SETTINGS_FILE' } };
+      const { fixture, el, api } = await setup(null, { def });
+      expect(el.querySelectorAll('.colhead .pill')).toHaveLength(1);
+      expect(el.querySelector('.colhead')!.textContent).toContain('Set by the settings file');
+      await edit(fixture, el);
+      for (const f of ['Require MFA', 'Require passkey', 'Allow sign-up', 'Require approval', 'Sign-up folder']) {
+        expect(switchOf(el, 'Clients may override ' + f)!.disabled).toBe(true);
+      }
+      await click(fixture, el, 'Require passkey');
+      button(el, 'Save')!.click(); // the confirmation's question
+      fixture.detectChanges();
+      button(el, 'Save')!.click();
+      await settle(fixture);
+      expect(api.patchPolicy).toHaveBeenCalledWith(null, { require_passkey: true });
+    });
+
+    it('shows a client row locked by the default and configured: its kept value tagged, without Clear', async () => {
+      const crm: ClientPolicy = { ...CRM, require_passkey: true, configured: { require_passkey: 'IDP_SETTINGS_FILE' } };
+      const { fixture, el } = await setup(client('crm'), { def: DEF, crm });
+      await edit(fixture, el);
+      expect(rows(el)[1]).toEqual(['Require passkey', 'Off', 'Locked by the default']);
+      const kept = el.querySelector('.kept')!;
+      expect(kept.textContent).toContain("crm's own value On has no effect");
+      expect(kept.textContent).toContain('Set by the settings file');
+      expect(button(el, 'Clear')).toBeUndefined();
+    });
+
+    it('shows a configured client field without its toggles, and the configured folder without a picker', async () => {
+      const def: DefaultPolicy = { ...DEF, overridable: ['require_mfa', 'signup_folder_id'] };
+      const crm: ClientPolicy = { ...CRM, require_mfa: false, effective: { ...CRM.effective, require_mfa: false },
+        configured: { require_mfa: 'IDP_SETTINGS_FILE', signup_folder_id: 'IDP_SETTINGS_FILE' }, locked: ['require_passkey', 'allow_signup', 'require_approval'] };
+      const { fixture, el, api } = await setup(client('crm'), { def, crm });
+      await edit(fixture, el);
+      expect(rows(el)[0]).toEqual(['Require MFA', 'Off', 'Set by the settings file']);
+      expect(switchOf(el, 'Own require mfa')).toBeNull();
+      expect(switchOf(el, 'Require MFA')).toBeNull();
+      expect(switchOf(el, 'Own sign-up folder')).toBeNull();
+      expect(el.querySelector('idp-picker')).toBeNull();
+      await save(fixture, el);
+      expect(api.patchPolicy).not.toHaveBeenCalled();
+    });
+
+    it('shows a 409 configured at the field', async () => {
+      const { fixture, el, api } = await setup(null);
+      api.patchPolicy.mockRejectedValueOnce(new HttpErrorResponse({ status: 409, error: { error: 'configured', message: 'set by configuration', field: 'require_mfa' } }));
+      await edit(fixture, el);
+      await click(fixture, el, 'Require MFA');
+      await save(fixture, el);
+      expect(el.querySelectorAll('.row:not(.colhead)')[0].querySelector('.kit-field-error')!.textContent).toBe('set by configuration');
+    });
+
+    it('offers no Edit when every field is configured', async () => {
+      const all = { require_mfa: 'f', require_passkey: 'f', allow_signup: 'f', require_approval: 'f', signup_folder_id: 'f' };
+      const { el } = await setup(null, { def: { ...DEF, configured: { ...all, overridable: 'IDP_SETTINGS_FILE' } } });
+      expect(button(el, 'Edit')).toBeUndefined();
+      TestBed.resetTestingModule();
+      const crm = await setup(client('crm'), { def: DEF, crm: { ...CRM, configured: all } });
+      expect(button(crm.el, 'Edit')).toBeUndefined();
+      TestBed.resetTestingModule();
+      const partial = await setup(null, { def: { ...DEF, configured: all } });
+      expect(button(partial.el, 'Edit')).toBeTruthy();
     });
   });
 });

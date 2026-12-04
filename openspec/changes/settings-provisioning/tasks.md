@@ -32,10 +32,10 @@ SQLite, PostgreSQL and MariaDB (`internal/db/dbtest`, `development/dev test`).
 
 ## 4. Admin app (design Decision 14)
 
-- [ ] 4.1 `admin-api.ts`: `configured: Record<string, string>` on the theme and both policy types
-- [ ] 4.2 `theme-editor.ts`: configured rows: value, lock icon, tag "Set by configuration (IDP_SETTING_…)" or "Set by the settings file"; no own toggle, no input, no upload or remove; `patchOf` skips configured fields; no Edit when every text and the accent are configured (images have no Edit)
-- [ ] 4.3 `policy-editor.ts`: configured rows likewise; a configured `overridable` fixes every "Clients may override" toggle with the tag once at the column; a locked and configured client row shows "Locked by the default" and the kept value with the tag, without Clear; `patchOf` skips configured fields; no Edit when everything is configured; 409 `configured` shown at the field
-- [ ] 4.4 Tests `theme-editor.spec.ts`, `policy-editor.spec.ts`: the cases of design Decision 17, last bullet, including a configured row still locked after a save re-renders from the (stubbed) answer
+- [x] 4.1 `admin-api.ts`: `configured: Record<string, string>` on the theme and both policy types
+- [x] 4.2 `theme-editor.ts`: configured rows: value, lock icon, tag "Set by configuration (IDP_SETTING_…)" or "Set by the settings file"; no own toggle, no input, no upload or remove; `patchOf` skips configured fields; no Edit when every text and the accent are configured (images have no Edit)
+- [x] 4.3 `policy-editor.ts`: configured rows likewise; a configured `overridable` fixes every "Clients may override" toggle with the tag once at the column; a locked and configured client row shows "Locked by the default" and the kept value with the tag, without Clear; `patchOf` skips configured fields; no Edit when everything is configured; 409 `configured` shown at the field
+- [x] 4.4 Tests `theme-editor.spec.ts`, `policy-editor.spec.ts`: the cases of design Decision 17, last bullet, including a configured row still locked after a save re-renders from the (stubbed) answer
 
 ## 5. Docs and example (design Decision 18)
 

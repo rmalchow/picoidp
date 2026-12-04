@@ -5,7 +5,7 @@ import { provideRouter } from '@angular/router';
 import { AdminApi, type ClientObj, type LoginTheme } from './admin-api';
 import { ThemeEditor } from './theme-editor';
 
-const empty: LoginTheme = { wordmark: '', heading: '', message: '', accent: '', logo: null, background: null, updated_at: null };
+const empty: LoginTheme = { wordmark: '', heading: '', message: '', accent: '', logo: null, background: null, updated_at: null, configured: {} };
 const acmeLogo = { url: '/theme/def/logo?v=1', content_type: 'image/png' };
 const crmLogo = { url: '/theme/crm/logo?v=2', content_type: 'image/png' };
 const DEF: LoginTheme = { ...empty, wordmark: 'ACME', heading: 'Sign in to ACME', message: 'Use your company account.', accent: '#0b5cad', logo: acmeLogo };
@@ -210,5 +210,56 @@ describe('ThemeEditor', () => {
     expect(el.textContent).toContain('Wiki sign-in');
     expect(el.textContent).not.toContain('late crm');
     expect(el.textContent).not.toContain('typed for crm');
+  });
+
+  describe('configured fields', () => {
+    const CONF: LoginTheme = { ...DEF, configured: { accent: 'IDP_SETTING_ACCENT', logo: 'IDP_SETTINGS_FILE' } };
+
+    it('shows a configured accent locked with its variable, never sends it, and keeps it locked after a save', async () => {
+      const { fixture, el, api } = await setup(null, { def: CONF });
+      expect(rows(el)[3]).toEqual(['Accent', 'Set by configuration (IDP_SETTING_ACCENT)']);
+      expect(el.querySelectorAll('.row')[3].querySelector('.tag idp-icon.lock')).toBeTruthy();
+      button(el, 'Edit')!.click();
+      fixture.detectChanges();
+      expect(el.querySelector('input[aria-label="Accent hex"]')).toBeNull();
+      expect(el.querySelector('input[type=color]')).toBeNull();
+      expect(el.querySelectorAll('.row')[3].textContent).toContain('#0b5cad');
+      type(el, 'input[id$=wordmark]', 'ACME Corp');
+      await save(fixture, el);
+      expect(api.patchTheme).toHaveBeenCalledWith(null, { wordmark: 'ACME Corp' });
+      // The (stubbed) answer carries configured: the row re-renders locked.
+      expect(rows(el)[3]).toEqual(['Accent', 'Set by configuration (IDP_SETTING_ACCENT)']);
+      button(el, 'Edit')!.click();
+      fixture.detectChanges();
+      expect(el.querySelector('input[aria-label="Accent hex"]')).toBeNull();
+    });
+
+    it('shows a configured client heading from the settings file without its toggle', async () => {
+      const crm: LoginTheme = { ...CRM, configured: { heading: 'IDP_SETTINGS_FILE' } };
+      const { fixture, el } = await setup(client('crm'), { def: DEF, crm });
+      button(el, 'Edit')!.click();
+      fixture.detectChanges();
+      expect(rows(el)[1]).toEqual(['Heading', 'Set by the settings file']);
+      expect(switchOf(el, 'Own heading')).toBeNull();
+      expect(switchOf(el, 'Own wordmark')).toBeTruthy();
+      expect(el.querySelector('input[id$=heading]')).toBeNull();
+      expect(el.querySelectorAll('.row')[1].textContent).toContain('Sign in to Sales CRM');
+    });
+
+    it('shows a configured logo without upload or removal', async () => {
+      const { el } = await setup(null, { def: CONF });
+      expect(rows(el)[4]).toEqual(['Logo', 'Set by the settings file']);
+      expect(el.querySelector('img.thumb.logo')).toBeTruthy();
+      expect(el.querySelector('input[type=file][aria-label="Upload logo"]')).toBeNull();
+      expect(el.querySelector('button[aria-label="Remove logo"]')).toBeNull();
+      expect(el.querySelector('input[type=file][aria-label="Upload background"]')).toBeTruthy();
+    });
+
+    it('offers no Edit when every text and the accent are configured', async () => {
+      const all = { wordmark: 'IDP_SETTINGS_FILE', heading: 'IDP_SETTINGS_FILE', message: 'IDP_SETTINGS_FILE', accent: 'IDP_SETTING_ACCENT' };
+      const { el } = await setup(null, { def: { ...DEF, configured: all } });
+      expect(button(el, 'Edit')).toBeUndefined();
+      expect(el.querySelector('input[type=file][aria-label="Upload logo"]')).toBeTruthy();
+    });
   });
 });

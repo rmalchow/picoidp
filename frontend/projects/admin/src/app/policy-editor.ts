@@ -51,7 +51,7 @@ const onOff = (v: boolean) => (v ? 'On' : 'Off');
               <button type="submit" [attr.form]="uid" class="primary" [disabled]="busy()"><idp-icon name="check" /> Save</button>
             }
             <button type="button" class="ghost" (click)="cancel()" [disabled]="busy()">Cancel</button>
-          } @else {
+          } @else if (!allConfigured()) {
             <button type="button" (click)="edit()" [disabled]="busy()"><idp-icon name="edit" /> Edit</button>
           }
         </div>
@@ -88,7 +88,8 @@ const onOff = (v: boolean) => (v ? 'On' : 'Off');
       <form [id]="uid" novalidate (submit)="save($event)">
         <div class="adm-rowgrid" [class.plain]="!client()">
           @if (!client()) {
-            <div class="row colhead" aria-hidden="true"><span></span><span></span><span></span><span class="act">Clients may override</span></div>
+            <div class="row colhead"><span></span><span></span><span></span><span class="act"><span aria-hidden="true">Clients may override</span>
+              @if (configTag('overridable'); as t) { <span class="pill"><idp-icon name="lock" class="lock" />{{ t }}</span> }</span></div>
           }
           @for (f of boolFields; track f) {
             <div class="row">
@@ -97,13 +98,15 @@ const onOff = (v: boolean) => (v ? 'On' : 'Off');
                 <div class="sw">
                   @if (locked(f)) {
                     <span class="lock" title="Locked by the default"><idp-icon name="lock" /></span>
+                  } @else if (configTag(f); as t) {
+                    <span class="lock" [title]="t"><idp-icon name="lock" /></span>
                   } @else {
                     <idp-toggle [checked]="isOwn(f)" [readonly]="!editing()" [label]="'Own ' + label[f].toLowerCase()" (changed)="setOwn(f, $event)">Own</idp-toggle>
                   }
                 </div>
               }
               <div class="val">
-                @if (locked(f)) {
+                @if (locked(f) || configTag(f)) {
                   <span class="fixed">{{ onOff(shown(f)) }}</span>
                 } @else {
                   <idp-toggle [checked]="shown(f)" [readonly]="!editing() || !isOwn(f)" [label]="label[f]" (changed)="setValue(f, $event)">{{ onOff(shown(f)) }}</idp-toggle>
@@ -115,7 +118,7 @@ const onOff = (v: boolean) => (v ? 'On' : 'Off');
               </div>
               <div class="act">
                 @if (!client()) {
-                  <idp-toggle [checked]="overridable(f)" [readonly]="!editing()" [label]="'Clients may override ' + label[f]" (changed)="setOverridable(f, $event)">
+                  <idp-toggle [checked]="overridable(f)" [readonly]="!editing() || !!configTag('overridable')" [label]="'Clients may override ' + label[f]" (changed)="setOverridable(f, $event)">
                     <span class="narrow">Clients may override</span>
                   </idp-toggle>
                 }
@@ -124,7 +127,9 @@ const onOff = (v: boolean) => (v ? 'On' : 'Off');
               @if (kept(f); as k) {
                 <div class="kept muted">
                   <span>{{ client()!.client_id }}'s own value {{ k }} has no effect</span>
-                  @if (editable()) {
+                  @if (configTag(f); as t) {
+                    <span class="pill"><idp-icon name="lock" class="lock" />{{ t }}</span>
+                  } @else if (editable()) {
                     <button type="button" class="ghost" [disabled]="busy()" [attr.aria-label]="'Clear ' + client()!.client_id + '\\'s own ' + label[f]" (click)="clear(f)">Clear</button>
                   }
                 </div>
@@ -137,6 +142,8 @@ const onOff = (v: boolean) => (v ? 'On' : 'Off');
               <div class="sw">
                 @if (locked(folder)) {
                   <span class="lock" title="Locked by the default"><idp-icon name="lock" /></span>
+                } @else if (configTag(folder); as t) {
+                  <span class="lock" [title]="t"><idp-icon name="lock" /></span>
                 } @else {
                   <idp-toggle [checked]="isOwn(folder)" [readonly]="!editing()" [label]="'Own sign-up folder'" (changed)="setOwn(folder, $event)">Own</idp-toggle>
                 }
@@ -151,7 +158,7 @@ const onOff = (v: boolean) => (v ? 'On' : 'Off');
                   <span class="fixed">None</span>
                 }
               </span>
-              @if (editing() && !locked(folder) && isOwn(folder)) {
+              @if (editing() && !locked(folder) && !configTag(folder) && isOwn(folder)) {
                 <div class="pick">
                   <idp-picker label="Select folder" placeholder="Select folder…" [kinds]="['folder']" need="create"
                     refusal="You may not create users here" [browse]="true" (picked)="setFolder($event)" />
@@ -167,7 +174,7 @@ const onOff = (v: boolean) => (v ? 'On' : 'Off');
             </div>
             <div class="act">
               @if (!client()) {
-                <idp-toggle [checked]="overridable(folder)" [readonly]="!editing()" [label]="'Clients may override ' + label.signup_folder_id" (changed)="setOverridable(folder, $event)">
+                <idp-toggle [checked]="overridable(folder)" [readonly]="!editing() || !!configTag('overridable')" [label]="'Clients may override ' + label.signup_folder_id" (changed)="setOverridable(folder, $event)">
                   <span class="narrow">Clients may override</span>
                 </idp-toggle>
               }
@@ -175,7 +182,9 @@ const onOff = (v: boolean) => (v ? 'On' : 'Off');
             @if (kept(folder); as k) {
               <div class="kept muted">
                 <span>{{ client()!.client_id }}'s own value {{ k }} has no effect</span>
-                @if (editable()) {
+                @if (configTag(folder); as t) {
+                  <span class="pill"><idp-icon name="lock" class="lock" />{{ t }}</span>
+                } @else if (editable()) {
                   <button type="button" class="ghost" [disabled]="busy()" [attr.aria-label]="'Clear ' + client()!.client_id + '\\'s own ' + label.signup_folder_id" (click)="clear(folder)">Clear</button>
                 }
               </div>
@@ -203,6 +212,9 @@ const onOff = (v: boolean) => (v ? 'On' : 'Off');
     .val > idp-toggle { min-height: var(--control-height); }
     .sw { display: flex; align-items: center; min-height: var(--control-height); }
     .lock { display: inline-flex; color: var(--color-text-muted); idp-icon { width: 1rem; height: 1rem; } }
+    /* A configured field's tag carries a lock (settings-provisioning design Decision 14). */
+    .pill idp-icon.lock { width: 0.75rem; height: 0.75rem; margin-right: var(--space-1); vertical-align: -0.1em; }
+    .colhead .pill { margin-left: var(--space-2); }
     .fixed { font-size: var(--font-size-s); line-height: var(--control-height); }
     .kept { grid-column: 3 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: calc(-1 * var(--space-2)); font-size: var(--font-size-xs); }
     .narrow { display: none; }
@@ -371,12 +383,28 @@ export class PolicyEditor {
     return this.folderRef(v)?.name ?? 'a deleted folder';
   }
 
+  /** A configured field's tag, naming its source (settings-provisioning design Decision 14); null when not configured. */
+  protected configTag(f: PolicyField | 'overridable'): string | null {
+    const src = this.loaded()?.configured?.[f];
+    if (!src) return null;
+    return src === 'IDP_SETTINGS_FILE' ? 'Set by the settings file' : `Set by configuration (${src})`;
+  }
+
+  /** Every field configured (on the default, its overridable list too): nothing to edit. */
+  protected readonly allConfigured = computed(() => {
+    const c = this.loaded()?.configured ?? {};
+    return POLICY_FIELDS.every((f) => !!c[f]) && (!!this.client() || !!c.overridable);
+  });
+
   protected tags(f: PolicyField): string[] {
     const out: string[] = [];
-    if (!this.client()) {
+    const conf = this.configTag(f);
+    if (this.client() && this.locked(f)) {
+      out.push('Locked by the default'); // a configured own value shows on its kept line
+    } else if (conf) {
+      out.push(conf);
+    } else if (!this.client()) {
       if (this.form()[f] === null) out.push('Built-in');
-    } else if (this.locked(f)) {
-      out.push('Locked by the default');
     } else if (!this.isOwn(f)) {
       out.push('Default');
     }
@@ -423,10 +451,10 @@ export class PolicyEditor {
     const before = valuesOf(this.loaded());
     const out: PolicyPatch = {};
     for (const f of POLICY_FIELDS) {
-      if (this.locked(f)) continue;
+      if (this.locked(f) || this.configTag(f)) continue;
       if (this.form()[f] !== before[f]) (out as Record<PolicyField, boolean | string | null>)[f] = this.form()[f];
     }
-    if (!this.client()) {
+    if (!this.client() && !this.configTag('overridable')) {
       const was = (this.loaded() as DefaultPolicy).overridable;
       const now = this.ovr();
       if (was.length !== now.length || was.some((x) => !now.includes(x))) out.overridable = [...now];

@@ -1,7 +1,7 @@
 import type { LoginTheme } from './admin-api';
 import { BUILT_IN, applied, isHex, normalAccent, sourceOf } from './login-theme';
 
-const empty: LoginTheme = { wordmark: '', heading: '', message: '', accent: '', logo: null, background: null, updated_at: null };
+const empty: LoginTheme = { wordmark: '', heading: '', message: '', accent: '', logo: null, background: null, updated_at: null, configured: {} };
 const acmeLogo = { url: '/theme/00000000-0000-0000-0000-000000000000/logo?v=1', content_type: 'image/png' };
 const crmLogo = { url: '/theme/crm-id/logo?v=2', content_type: 'image/png' };
 const def: LoginTheme = { ...empty, wordmark: 'ACME', heading: 'Sign in to ACME', message: 'Use your company account.', accent: '#0b5cad', logo: acmeLogo };

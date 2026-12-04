@@ -18,7 +18,6 @@ const LABEL: Record<ThemeText | ThemeImageField, string> = {
 const IMAGES: readonly ThemeImageField[] = ['logo', 'background'];
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 
-type Tag = 'Default' | 'Built-in' | null;
 type Busy = 'save' | ThemeImageField | null;
 
 function valuesOf(t: LoginTheme | null): ThemeValues {
@@ -42,7 +41,7 @@ function valuesOf(t: LoginTheme | null): ThemeValues {
           @if (editing()) {
             <button type="submit" [attr.form]="uid" class="primary" [disabled]="busy() !== null"><idp-icon name="check" /> Save</button>
             <button type="button" class="ghost" (click)="cancel()" [disabled]="busy() === 'save'">Cancel</button>
-          } @else {
+          } @else if (!allConfigured()) {
             <button type="button" (click)="edit()" [disabled]="busy() !== null"><idp-icon name="edit" /> Edit</button>
           }
         </div>
@@ -64,12 +63,15 @@ function valuesOf(t: LoginTheme | null): ThemeValues {
           <h3 class="adm-group span">Texts and accent</h3>
           @for (k of texts; track k) {
             @let own = isOwn(k);
-            @let ed = editing() && own;
+            @let conf = configTag(k);
+            @let ed = editing() && own && !conf;
             <div class="row">
               <label class="adm-label lbl" [attr.for]="ed ? uid + k : null">{{ label[k] }}</label>
               @if (client()) {
                 <div class="sw adm-box">
-                  <idp-toggle [checked]="own" [readonly]="!editing()" [label]="'Own ' + label[k].toLowerCase()" (changed)="setOwn(k, $event)">Own</idp-toggle>
+                  @if (!conf) {
+                    <idp-toggle [checked]="own" [readonly]="!editing()" [label]="'Own ' + label[k].toLowerCase()" (changed)="setOwn(k, $event)">Own</idp-toggle>
+                  }
                 </div>
               }
               <div class="val">
@@ -99,7 +101,7 @@ function valuesOf(t: LoginTheme | null): ThemeValues {
                 }
                 @if (fieldError(k); as m) { <div class="kit-field-error">{{ m }}</div> }
               </div>
-              <div class="tag">@if (tag(k); as t) { <span class="pill" [id]="uid + 'tag-' + k">{{ t }}</span> }</div>
+              <div class="tag">@if (tag(k); as t) { <span class="pill" [id]="uid + 'tag-' + k">@if (conf) { <idp-icon name="lock" class="lock" /> }{{ t }}</span> }</div>
               <div class="act"></div>
             </div>
           }
@@ -107,6 +109,7 @@ function valuesOf(t: LoginTheme | null): ThemeValues {
           @if (editable()) { <p class="muted hint span">Uploading or removing an image saves it at once.</p> }
           @for (w of images; track w) {
             @let img = image(w);
+            @let conf = configTag(w);
             <div class="row">
               <span class="adm-label lbl">{{ label[w] }}</span>
               @if (client()) { <div class="sw"></div> }
@@ -120,9 +123,9 @@ function valuesOf(t: LoginTheme | null): ThemeValues {
                 </div>
                 @if (imageError()[w]; as m) { <div class="kit-field-error" role="alert">{{ m }}</div> }
               </div>
-              <div class="tag">@if (imageTag(w); as t) { <span class="pill" [id]="uid + 'tag-' + w">{{ t }}</span> }</div>
+              <div class="tag">@if (imageTag(w); as t) { <span class="pill" [id]="uid + 'tag-' + w">@if (conf) { <idp-icon name="lock" class="lock" /> }{{ t }}</span> }</div>
               <div class="act">
-                @if (editable()) {
+                @if (editable() && !conf) {
                   <label class="upload" [class.off]="busy() !== null">
                     <idp-icon name="upload" /> {{ busy() === w ? 'Uploading…' : 'Upload' }}
                     <input type="file" class="visually-hidden" accept="image/png,image/jpeg,image/webp" [attr.aria-label]="'Upload ' + w"
@@ -162,6 +165,8 @@ function valuesOf(t: LoginTheme | null): ThemeValues {
       overflow-y: auto; overflow-wrap: anywhere; }
     .adm-box.msg > span { white-space: pre-line; }
     .accent { display: flex; gap: var(--space-2); }
+    /* A configured field: its tag carries the lock (settings-provisioning design Decision 14). */
+    .pill idp-icon.lock { width: 0.75rem; height: 0.75rem; margin-right: var(--space-1); vertical-align: -0.1em; }
     .swatch { flex: none; width: var(--control-height); height: var(--control-height); padding: 2px; border: 1px solid var(--color-border-strong); border-radius: var(--radius-m); background: var(--color-surface); cursor: pointer; }
     .chip-swatch { flex: none; width: 1rem; height: 1rem; margin-right: var(--space-2); border-radius: 4px; border: 1px solid rgb(0 0 0 / 0.15); }
     .thumb-box { display: flex; align-items: center; height: 4rem; padding: 0 var(--space-3); border: 1px solid color-mix(in srgb, var(--color-border) 60%, transparent); border-radius: var(--radius-m); }
@@ -227,6 +232,8 @@ export class ThemeEditor {
     const own = this.ownFlags();
     const out = { ...f, accent: normalAccent(f.accent) };
     if (this.client()) for (const k of THEME_TEXTS) if (!own[k]) out[k] = '';
+    const loaded = valuesOf(this.loaded());
+    for (const k of THEME_TEXTS) if (this.loaded()?.configured?.[k]) out[k] = loaded[k];
     return out;
   });
 
@@ -277,6 +284,16 @@ export class ThemeEditor {
     this.error.set(null);
   }
 
+  /** A configured field's tag, naming its source (settings-provisioning design Decision 14); null when not configured. */
+  protected configTag(k: ThemeText | ThemeImageField): string | null {
+    const src = this.loaded()?.configured?.[k];
+    if (!src) return null;
+    return src === 'IDP_SETTINGS_FILE' ? 'Set by the settings file' : `Set by configuration (${src})`;
+  }
+
+  /** Every text and the accent configured: nothing to edit (images have no Edit). */
+  protected readonly allConfigured = computed(() => THEME_TEXTS.every((k) => !!this.loaded()?.configured?.[k]));
+
   protected isOwn(k: ThemeText): boolean {
     return this.client() ? this.ownFlags()[k] : true;
   }
@@ -293,7 +310,9 @@ export class ThemeEditor {
   }
 
   /** Where a field's value comes from, when not its own: Default or Built-in. */
-  protected tag(k: ThemeText): Tag {
+  protected tag(k: ThemeText): string | null {
+    const conf = this.configTag(k);
+    if (conf) return conf;
     if (this.isOwn(k) && this.form()[k].trim() !== '') return null;
     return this.client() && this.base()?.[k] ? 'Default' : 'Built-in';
   }
@@ -306,7 +325,9 @@ export class ThemeEditor {
     return this.loaded()?.[w] ?? (this.client() ? this.base()?.[w] : null) ?? null;
   }
 
-  protected imageTag(w: ThemeImageField): Tag {
+  protected imageTag(w: ThemeImageField): string | null {
+    const conf = this.configTag(w);
+    if (conf) return conf;
     if (this.loaded()?.[w]) return null;
     return this.client() && this.base()?.[w] ? 'Default' : 'Built-in';
   }
@@ -401,7 +422,7 @@ export class ThemeEditor {
     try {
       const t = await op();
       if (id !== this.id()) return;
-      this.loaded.update((l) => l && { ...l, logo: t.logo, background: t.background, updated_at: t.updated_at });
+      this.loaded.update((l) => l && { ...l, logo: t.logo, background: t.background, updated_at: t.updated_at, configured: t.configured });
       const c = this.client();
       this.notices.say(c ? `${done} ${c.client_id}'s ${w}.` : `${done} the ${w}.`);
     } catch (err) {
