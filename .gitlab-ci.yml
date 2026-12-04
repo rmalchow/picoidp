@@ -7,17 +7,19 @@
 #            run locally (backend/scripts/*.sh, frontend/scripts/check.sh), plus
 #            `openspec validate --strict --all`.
 #   publish  after every check passed, deployment/build.sh builds the image (deployment/Dockerfile,
-#            on the ci-tools image); it pushes only on main and for release tags X.Y.Z (MRs build
+#            on the ci-tools image); it pushes only on main (MRs build
 #            without pushing). All build logic lives in that script; this job only supplies tag and
 #            push flags.
 #
 # Tags pushed by "images" (harbor.rand0m.me/public/picoidp):
 #   :<CI_COMMIT_SHORT_SHA>   always
 #   :latest                  default branch only
-#   :<tag>                   release tags X.Y.Z only
+#   :<tag>                   added by "release" (below)
 #
-#   release  release tags only: the static binary (linux/amd64), copied out of the pushed image, and a
-#            GitLab Release for the tag linking it and naming the image.
+#   release  release tags only, and the only job of their pipeline: adds the tag (:0.1.1) to the
+#            image main already built and pushed for that commit (:<short sha>). Nothing is rebuilt,
+#            so a release is exactly the tested build; tag a commit only after its main pipeline
+#            pushed the image.
 #
 # Runner: the instance's runners only take jobs tagged "shared" and bind-mount the host's
 # /var/run/docker.sock (no dind service, no DOCKER_HOST).
@@ -41,6 +43,13 @@ default:
 
 stages: [check, publish, release]
 
+# Check and build jobs: every pipeline but a release tag's (which only retags).
+.not-release:
+  rules:
+    - if: $CI_COMMIT_TAG
+      when: never
+    - when: on_success
+
 variables:
   # Module and build caches inside deployment/out/ (gitignored, outside backend/ so gofmt -l .
   # never walks them). Each job keeps its own build cache (test builds with -race, check
@@ -59,7 +68,7 @@ variables:
 
 # gofmt, go vet, the CGO_ENABLED=0 build, migration parity, go mod tidy -diff.
 backend:check:
-  extends: .go
+  extends: [.go, .not-release]
   stage: check
   cache:
     - key: go-mod
@@ -75,7 +84,7 @@ backend:check:
 # missing server into a failure. Parallel tests of all packages need more than the default
 # connection limits; MariaDB is reached as root, because MARIADB_USER may not create databases.
 backend:test:
-  extends: .go
+  extends: [.go, .not-release]
   stage: check
   cache:
     - key: go-mod
@@ -105,6 +114,7 @@ backend:test:
 
 # Build and unit-test every web app (frontend/scripts/check.sh), on the image `dev ui-check` uses.
 frontend:check:
+  extends: .not-release
   stage: check
   image: node:24-bookworm-slim
   variables:
@@ -117,6 +127,7 @@ frontend:check:
     - frontend/scripts/check.sh
 
 openspec:validate:
+  extends: .not-release
   stage: check
   image: node:24-bookworm-slim
   variables:
@@ -132,8 +143,6 @@ images:
   image: harbor.rand0m.me/public/ci-tools
   needs: [backend:check, backend:test, frontend:check, openspec:validate]
   rules:
-    - if: $CI_COMMIT_TAG =~ /^v?\d+\.\d+\.\d+$/
-      variables: { EXTRA_TAGS: $CI_COMMIT_TAG }
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
       variables: { LATEST: "1" }
     # MRs build the image too (so a broken Dockerfile fails the MR) but push nothing.
@@ -153,46 +162,23 @@ images:
   script:
     - deployment/build.sh
 
-# The binary of a release, taken from the image just pushed (the same bytes the image runs), kept
-# for good as the release's download.
-release:binary:
-  stage: release
-  image: harbor.rand0m.me/public/ci-tools
-  needs: [images]
-  rules:
-    - if: $CI_COMMIT_TAG =~ /^v?\d+\.\d+\.\d+$/
-  interruptible: false
-  script:
-    - cid=$(docker create "harbor.rand0m.me/public/picoidp:$CI_COMMIT_TAG")
-    - docker cp "$cid:/idp" "picoidp-$CI_COMMIT_TAG-linux-amd64"
-    - docker rm "$cid"
-    - sha256sum "picoidp-$CI_COMMIT_TAG-linux-amd64" > "picoidp-$CI_COMMIT_TAG-linux-amd64.sha256"
-    - echo "BINARY_JOB_ID=$CI_JOB_ID" > binary.env
-  artifacts:
-    paths: ["picoidp-$CI_COMMIT_TAG-linux-amd64", "picoidp-$CI_COMMIT_TAG-linux-amd64.sha256"]
-    reports:
-      dotenv: binary.env
-    expire_in: never
 
-# The GitLab Release for the tag. The by-ref artifact URL resolves job names, not a SHA, so the
-# links name the binary job by id.
+# A release: the tag is a second name for the commit's image. imagetools copies the manifest in
+# the registry (no pull, no build). The binary's version string stays the short SHA.
 release:
   stage: release
-  image: registry.gitlab.com/gitlab-org/release-cli:latest
-  needs: [release:binary]
+  image: harbor.rand0m.me/public/ci-tools
+  needs: []
+  interruptible: false
   rules:
     - if: $CI_COMMIT_TAG =~ /^v?\d+\.\d+\.\d+$/
-  interruptible: false
+  variables:
+    IMAGE: harbor.rand0m.me/public/picoidp
+  before_script:
+    - mkdir -p ~/.docker
+    - cp "$CONFIG_JSON" ~/.docker/config.json
   script:
-    - echo "Releasing $CI_COMMIT_TAG (binary job $BINARY_JOB_ID)"
-  release:
-    tag_name: "$CI_COMMIT_TAG"
-    name: "PicoIDP $CI_COMMIT_TAG"
-    description: "Image: harbor.rand0m.me/public/picoidp:$CI_COMMIT_TAG. Setup: see README.md."
-    assets:
-      links:
-        - name: "picoidp-$CI_COMMIT_TAG-linux-amd64"
-          url: "$CI_PROJECT_URL/-/jobs/$BINARY_JOB_ID/artifacts/raw/picoidp-$CI_COMMIT_TAG-linux-amd64"
-          link_type: package
-        - name: "picoidp-$CI_COMMIT_TAG-linux-amd64.sha256"
-          url: "$CI_PROJECT_URL/-/jobs/$BINARY_JOB_ID/artifacts/raw/picoidp-$CI_COMMIT_TAG-linux-amd64.sha256"
+    - |
+      docker buildx imagetools inspect "$IMAGE:$CI_COMMIT_SHORT_SHA" >/dev/null || {
+        echo "no $IMAGE:$CI_COMMIT_SHORT_SHA - tag a commit whose main pipeline pushed its image"; exit 1; }
+    - docker buildx imagetools create -t "$IMAGE:$CI_COMMIT_TAG" "$IMAGE:$CI_COMMIT_SHORT_SHA"

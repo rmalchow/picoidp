@@ -5,7 +5,6 @@ groups) and folder-based access control. One static binary on SQLite, PostgreSQL
 the sign-in pages, a self-service profile app, an admin app and the documentation built in.
 
 - Image: `harbor.rand0m.me/public/picoidp:<version>` (distroless, about 11 MB to download)
-- Binary: `picoidp-<version>-linux-amd64` on the Releases page
 - Documentation: served by every instance at `/docs/`; sources in `docs/admin` and `docs/users`
 
 ## Basic setup with Docker Compose

@@ -25,8 +25,8 @@ harbor.rand0m.me/public/picoidp:<tag>
 ```
 
 - Tags: the short commit SHA of the build (CI tags every pushed build), `latest` for the newest
-  build of main, and the version for releases (`0.1.1`). Each release also has the bare binary
-  (linux/amd64) on the project's Releases page. Pin a SHA tag
+  build of main, and the version for releases (`0.1.1`), which names the same image
+  as that commit's SHA tag. Pin a SHA tag
   in production so an upgrade is a deliberate change of one line.
 - Contents: the static `idp` binary (built with `CGO_ENABLED=0`) on distroless
   (`gcr.io/distroless/static-debian12:nonroot`: CA certificates and time zones, no shell, no package
