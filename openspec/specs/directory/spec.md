@@ -87,8 +87,8 @@ A folder SHALL be deleted only when it contains no folders, users, groups or cli
 SHALL remove every membership it holds; deleting a group SHALL remove every membership in it. Deleting a user, group or
 folder SHALL remove it from every client's principals, audited as a change of each such client's
 principals. Deleting a user or a client SHALL revoke every sign-in of that user or to that client. Deleting
-an object SHALL remove every ACL entry naming it as target or as principal, in the same transaction.
-Deleted objects SHALL be removed, not marked.
+a client SHALL delete its theme. Deleting an object SHALL remove every ACL entry naming it as target or as
+principal, in the same transaction. Deleted objects SHALL be removed, not marked.
 
 #### Scenario: Non-empty folder
 - **WHEN** a folder containing a user is to be deleted
@@ -121,6 +121,10 @@ Deleted objects SHALL be removed, not marked.
 #### Scenario: Deleted client
 - **WHEN** the client `wiki` is deleted while alice holds a refresh token for it
 - **THEN** that refresh token is refused
+
+#### Scenario: Deleted client's theme
+- **WHEN** the client `crm`, which has a theme with a logo, is deleted
+- **THEN** no theme is stored for crm's id and its theme files answer 404
 
 ### Requirement: Memberships
 A member of a group SHALL be a user, at most once per group. Adding any other object as a member SHALL be
