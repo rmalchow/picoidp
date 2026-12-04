@@ -671,7 +671,10 @@ one. On a client, each text and the accent SHALL carry a toggle choosing between
 inheriting; switching it on SHALL start from the client's own value as loaded, else from the value that
 applied; inheriting, and an own value left empty, SHALL be saved as an empty string. Uploading or
 removing a logo or background SHALL take effect at once, without the edit and without discarding its
-unsaved changes, and each stored image SHALL be shown as a thumbnail. A refusal SHALL be shown at the field
+unsaved changes, and each stored image SHALL be shown as a thumbnail. A configured field SHALL show its
+value with a lock, marked as set by configuration and naming the variable or the settings file, SHALL
+offer neither its toggle, nor a change, nor an upload or removal, and SHALL never be sent; a section
+whose fields are all configured SHALL offer no edit. A refusal SHALL be shown at the field
 it names, an image's at that image, with the refusal's message; the section SHALL be read-only for a
 caller without `write` on the theme's object.
 
@@ -719,6 +722,22 @@ caller without `write` on the theme's object.
 - **WHEN** carol, holding `read` but not `write` on `crm`, opens its Theming section
 - **THEN** its values and toggles are shown, and neither editing, uploading nor removing is offered
 
+#### Scenario: Configured accent
+- **WHEN** `IDP_SETTING_ACCENT=#0b5cad` is set and an administrator holding `write` on the root folder edits the default's Theming section, changes the wordmark and saves
+- **THEN** the accent shows `#0b5cad` with a lock, marked as set by `IDP_SETTING_ACCENT`, offers no change, and `PATCH /api/theme` is sent with the wordmark alone
+
+#### Scenario: Lock kept after a save
+- **WHEN** the save of the case above is answered
+- **THEN** the accent still shows `#0b5cad` with the lock, marked as set by `IDP_SETTING_ACCENT`
+
+#### Scenario: Configured client heading
+- **WHEN** the settings file sets `clients.crm.heading` and an administrator holding `write` on `crm` edits its Theming section
+- **THEN** the heading shows the configured value marked as set by the settings file, with no toggle
+
+#### Scenario: Configured logo
+- **WHEN** the default's logo is configured and the default's Theming section is opened by an administrator holding `write` on the root folder
+- **THEN** the logo's thumbnail is shown, marked as set by configuration, and neither upload nor removal is offered
+
 ### Requirement: Theme preview
 Each Theming section SHALL show a static preview of the theme as the sign-in page would apply it, drawn by
 the app from the values, not by embedding a page of the sign-in flow: the logo, or else the built-in mark
@@ -757,7 +776,11 @@ the default's effective value, marked as the default's; switching to the client'
 from its own value as loaded, else from the default's; following the default SHALL be saved as `null`. A
 field the client may not override SHALL show its effective value marked "Locked by the default", SHALL
 offer neither toggle while editing, SHALL show a kept own value as having no effect, and, to a caller
-with `write`, SHALL offer to clear that value. The section SHALL say that requiring a passkey also
+with `write`, SHALL offer to clear that value unless it is configured. A configured field SHALL show its
+value with a lock, marked as set by configuration and naming the variable or the settings file, SHALL
+offer neither its toggles nor a change, and SHALL never be sent; a configured `overridable` SHALL fix
+every "Clients may override" toggle the same way; a section whose fields are all configured SHALL offer
+no edit. The section SHALL say that requiring a passkey also
 requires a second factor, and a field Require MFA whose effective value is off while Require passkey's is
 on SHALL be marked as implied by the passkey. The sign-up folder SHALL be shown as the folder, as
 none, or as deleted, and SHALL be picked among the folders on which the caller holds `create`; on the default
@@ -826,4 +849,16 @@ the section SHALL be read-only for a caller without `write` on the policy's obje
 #### Scenario: Sign-up without folder
 - **WHEN** the default's Allow sign-up is on and its sign-up folder was deleted
 - **THEN** the folder is shown as deleted and the section warns that nobody can sign up
+
+#### Scenario: Configured requirement
+- **WHEN** `IDP_SETTING_REQUIRE_MFA=true` is set and an administrator holding `write` on the root folder edits the default's Sign-in section
+- **THEN** Require MFA shows on with a lock, marked as set by `IDP_SETTING_REQUIRE_MFA`, and offers no toggle
+
+#### Scenario: Configured overridable
+- **WHEN** the settings file sets `default.overridable` and the default's Sign-in section is edited
+- **THEN** no "Clients may override" toggle can be changed, and the column is marked as set by the settings file
+
+#### Scenario: Configured client value under a lock
+- **WHEN** the settings file sets `clients.crm.allow_signup: true` while the stored default does not let clients override `allow_signup`, and an administrator holding `write` on crm opens its Sign-in section
+- **THEN** Allow sign-up shows the default's value marked "Locked by the default", shows crm's value on as having no effect and as set by the settings file, and offers no "Clear"
 
