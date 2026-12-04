@@ -17,23 +17,23 @@ import (
 var DefaultSettingsID = uuid.Nil
 
 // Settings is one scope's row of the settings table: the default's, or one client's. Its groups
-// of columns inherit field by field from the default's row. Today the login theme is the only
-// group; later changes add theirs (sign-in policy, sign-up) to the same row (design.md
-// Decision 15).
+// of columns inherit field by field from the default's row: the login theme and the sign-in
+// policy (later changes add theirs to the same row, login-theming design.md Decision 15).
 type Settings struct {
 	ID        uuid.UUID `gorm:"column:id;primaryKey"`
 	Theme     Theme     `gorm:"embedded"`
+	Policy    Policy    `gorm:"embedded"`
 	UpdatedAt time.Time `gorm:"column:updated_at"` // zero when nothing is stored
 }
 
 func (Settings) TableName() string { return "settings" }
 
 // IsZero reports a row with every group empty: such a row is not kept.
-func (s Settings) IsZero() bool { return s.Theme.IsZero() }
+func (s Settings) IsZero() bool { return s.Theme.IsZero() && s.Policy.IsZero() }
 
 // settingsCols are every column but the images' bytes, which are megabytes.
 var settingsCols = []string{"id", "wordmark", "heading", "message", "accent", "logo_type", "logo_digest",
-	"background_type", "background_digest", "updated_at"}
+	"background_type", "background_digest", "require_mfa", "require_passkey", "overridable", "updated_at"}
 
 // readSettings is the one read path of the settings: the default's row and, when clientID or
 // slug names one, a directory client's row (never the admin client's), without image bytes. A
@@ -160,13 +160,13 @@ type scope struct {
 }
 
 // lockScope locks the owner of id's settings (Decision 10: the tree for the default, the client's
-// row for a client) and names it for the audit trail.
-func lockScope(tx *gorm.DB, id uuid.UUID) (scope, error) {
+// row for a client) and names it for the audit trail: the default as {group: "default"}.
+func lockScope(tx *gorm.DB, id uuid.UUID, group string) (scope, error) {
 	if id == DefaultSettingsID {
 		if err := LockTree(tx); err != nil {
 			return scope{}, err
 		}
-		return scope{target: RootID, kind: KindFolder, detail: map[string]any{"theme": "default"}}, nil
+		return scope{target: RootID, kind: KindFolder, detail: map[string]any{group: "default"}}, nil
 	}
 	c, err := lockClient(tx, id)
 	if err != nil {
@@ -219,7 +219,7 @@ func (s *Service) UpdateTheme(ctx context.Context, actor Actor, id uuid.UUID, p 
 	}
 	var st Settings
 	err = s.write(ctx, actor, ErrNotFound, func(tx *gorm.DB) error {
-		sc, err := lockScope(tx, id)
+		sc, err := lockScope(tx, id, "theme")
 		if err != nil {
 			return err
 		}
@@ -273,7 +273,7 @@ func (s *Service) SetThemeImage(ctx context.Context, actor Actor, id uuid.UUID, 
 	}
 	var st Settings
 	err := s.write(ctx, actor, ErrNotFound, func(tx *gorm.DB) error {
-		sc, err := lockScope(tx, id)
+		sc, err := lockScope(tx, id, "theme")
 		if err != nil {
 			return err
 		}
