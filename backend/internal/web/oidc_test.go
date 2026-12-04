@@ -314,3 +314,66 @@ func TestApplications(t *testing.T) {
 		}
 	})
 }
+
+// The worked trace of sign-in-policy design.md Decision 5: wiki requires a passkey; alice, signed
+// in with a TOTP code, goes through /login and her passkey to a code; bob, without a passkey,
+// gets the page pointing to his profile.
+func TestPolicyPasskeyTrace(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := newOIDCFixture(t, gdb)
+		ctx := context.Background()
+		amr := func(cookie, v string) {
+			t.Helper()
+			if err := gdb.Model(&auth.Session{}).Where("id = ?", f.session(t, cookie).Session.ID).Update("amr", v).Error; err != nil {
+				t.Fatal(err)
+			}
+		}
+		cookie := f.login(t, "alice")
+		f.enrolTOTP(t, cookie)
+		k := f.addPasskey(t, cookie)
+		amr(cookie, "pwd otp mfa")
+		setPolicy(t, f.dir, directory.DefaultSettingsID, directory.PolicyPatch{Overridable: &[]string{"require_mfa", "require_passkey"}})
+		setPolicy(t, f.dir, f.wiki.ID, directory.PolicyPatch{RequirePasskey: on()})
+
+		// 1. Authorize: the session lacks a passkey, alice has one → /login.
+		u := location(t, f.do(t, "GET", authorizeURL(), cookie, nil))
+		ret := u.Query().Get("return")
+		if u.Path != "/login" || !strings.HasPrefix(ret, "/oauth2/authorize?") {
+			t.Fatalf("step 1: %s", u)
+		}
+		// 3. Password → a passkey-only pending sign-in.
+		resp := f.do(t, "POST", "/login", cookie, url.Values{"login": {"alice"}, "password": {testPassword}, "return": {ret}})
+		p := cookieOf(resp, pendingCookie)
+		if resp.StatusCode != 303 || p == nil || resp.Header.Get("Location") != "/login/mfa" {
+			t.Fatalf("step 3: %d", resp.StatusCode)
+		}
+		// 4.–5. The passkey.
+		pend, err := f.a.PendingSignIn(ctx, p.Value)
+		if err != nil || !pend.PasskeyOnly || pend.Passkey == nil {
+			t.Fatalf("step 4: %+v %v", pend, err)
+		}
+		resp = f.send(t, "POST", "/login/mfa", url.Values{"method": {"passkey"}, "state": {pend.Passkey.State},
+			"credential": {string(k.Assert(pend.Passkey.JSON, true))}}, []*http.Cookie{p, {Name: cookieName, Value: cookie}})
+		cookie = sessionCookie(resp)
+		if resp.StatusCode != 303 || resp.Header.Get("Location") != ret || cookie == "" {
+			t.Fatalf("step 5: %d %q", resp.StatusCode, resp.Header.Get("Location"))
+		}
+		if s := f.session(t, cookie).Session; s.AMR != "pwd hwk mfa" {
+			t.Errorf("amr %q", s.AMR)
+		}
+		// 6. The code.
+		if code := location(t, f.do(t, "GET", ret, cookie, nil)).Query().Get("code"); code == "" {
+			t.Error("step 6: no code")
+		}
+
+		// bob: TOTP only.
+		bob := f.login(t, "bob")
+		f.enrolTOTP(t, bob)
+		amr(bob, "pwd otp mfa")
+		resp = f.do(t, "GET", authorizeURL(), bob, nil)
+		if b := body(resp); resp.StatusCode != 403 || !strings.Contains(b, "Team wiki requires a passkey. Add a passkey in your profile.") ||
+			!strings.Contains(b, `href="/profile/security">Add a passkey</a>`) {
+			t.Errorf("bob: %d %s", resp.StatusCode, b)
+		}
+	})
+}

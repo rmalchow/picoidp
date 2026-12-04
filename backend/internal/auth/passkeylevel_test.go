@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/netip"
@@ -8,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/go-webauthn/webauthn/protocol"
+
+	"gitlab.rand0m.me/share/idp/backend/internal/auth/authtest"
 )
 
 var allLevels = []PasskeyLevel{PasskeyNone, PasskeySecondFactor, PasskeySignIn}
@@ -57,7 +60,7 @@ func TestUnknownPasskeyLevelPanics(t *testing.T) {
 }
 
 // registerKey registers a new software key for cur at level l, answering with or without UV.
-func (f *fixture) registerKey(t *testing.T, cur *Current, l PasskeyLevel, uv bool) (*softKey, protocol.UserVerificationRequirement, error) {
+func (f *fixture) registerKey(t *testing.T, cur *Current, l PasskeyLevel, uv bool) (*authtest.SoftKey, protocol.UserVerificationRequirement, error) {
 	t.Helper()
 	f.s.level = l
 	opts, state, err := f.s.BeginPasskeyRegistration(ctx, cur)
@@ -68,8 +71,8 @@ func (f *fixture) registerKey(t *testing.T, cur *Current, l PasskeyLevel, uv boo
 		sel.RequireResidentKey == nil || !*sel.RequireResidentKey {
 		t.Errorf("registration options lost the resident key: %+v", sel)
 	}
-	k := newSoftKey(t)
-	_, _, err = f.s.FinishPasskeyRegistration(ctx, cur, "Key", state, k.register(opts, uv))
+	k := authtest.NewSoftKey(t)
+	_, _, err = f.s.FinishPasskeyRegistration(ctx, cur, "Key", state, k.Register(opts, uv))
 	return k, opts.Response.AuthenticatorSelection.UserVerification, err
 }
 
@@ -121,7 +124,7 @@ func TestPasskeyLevelsEndToEnd(t *testing.T) {
 				if got, want := requestedUV(t, p.Passkey.JSON), func() string { v, _ := l.verification(ceremonySecondFactor); return string(v) }(); got != want {
 					t.Errorf("%s: second factor requests %q", name, got)
 				}
-				cookie, _, err := f.s.SecondFactor(ctx, o.Pending, Factor{Method: MethodPasskey, State: p.Passkey.State, Credential: k.assert(p.Passkey.JSON, uv)}, cl, "")
+				cookie, _, err := f.s.SecondFactor(ctx, o.Pending, Factor{Method: MethodPasskey, State: p.Passkey.State, Credential: k.Assert(p.Passkey.JSON, uv)}, cl, "")
 				if l.accepts(ceremonySecondFactor, uv) {
 					if err != nil {
 						t.Errorf("%s: second factor refused: %v", name, err)
@@ -147,7 +150,7 @@ func TestPasskeyLevelsEndToEnd(t *testing.T) {
 				} else if err != nil || requestedUV(t, po.JSON) != string(wantV) {
 					t.Errorf("%s: passwordless options %q: %v", name, requestedUV(t, po.JSON), err)
 				}
-				cookie, err = f.s.PasskeyLogin(ctx, po.State, k.assert(po.JSON, uv), cl, "")
+				cookie, err = f.s.PasskeyLogin(ctx, po.State, k.Assert(po.JSON, uv), cl, "")
 				if l.accepts(ceremonyPasswordless, uv) {
 					wantAMR := "hwk"
 					if uv {
@@ -206,7 +209,7 @@ func TestPasskeyLevelLowered(t *testing.T) {
 			t.Fatal(err)
 		}
 		f.s.level = PasskeyNone
-		if _, _, err := f.s.FinishPasskeyRegistration(ctx, cur, "Key", state, newSoftKey(t).register(opts, false)); !errors.Is(err, ErrPasskeyFailed) ||
+		if _, _, err := f.s.FinishPasskeyRegistration(ctx, cur, "Key", state, authtest.NewSoftKey(t).Register(opts, false)); !errors.Is(err, ErrPasskeyFailed) ||
 			f.count(t, &Passkey{}) != 1 || !strings.Contains(f.log.String(), "step=level") {
 			t.Errorf("registration: %v, %d passkeys", err, f.count(t, &Passkey{}))
 		}
@@ -219,7 +222,7 @@ func TestPasskeyLevelLowered(t *testing.T) {
 		}
 		f.s.level = PasskeySecondFactor
 		n := failures()
-		if _, err := f.s.PasskeyLogin(ctx, po.State, k.assert(po.JSON, false), client, ""); !errors.Is(err, ErrWrongCode) {
+		if _, err := f.s.PasskeyLogin(ctx, po.State, k.Assert(po.JSON, false), client, ""); !errors.Is(err, ErrWrongCode) {
 			t.Errorf("/login: %v", err)
 		}
 		if failures() != n+1 {
@@ -238,7 +241,7 @@ func TestPasskeyLevelLowered(t *testing.T) {
 		}
 		f.s.level = PasskeyNone
 		n = failures()
-		if _, _, err := f.s.SecondFactor(ctx, o.Pending, Factor{Method: MethodPasskey, State: p.Passkey.State, Credential: k.assert(p.Passkey.JSON, false)}, client, ""); !errors.Is(err, ErrWrongCode) {
+		if _, _, err := f.s.SecondFactor(ctx, o.Pending, Factor{Method: MethodPasskey, State: p.Passkey.State, Credential: k.Assert(p.Passkey.JSON, false)}, client, ""); !errors.Is(err, ErrWrongCode) {
 			t.Errorf("/login/mfa: %v", err)
 		}
 		if failures() != n+1 {
@@ -246,4 +249,16 @@ func TestPasskeyLevelLowered(t *testing.T) {
 		}
 		unchanged("/login/mfa")
 	})
+}
+
+// requestedUV is the userVerification of request options (PasskeyOptions.JSON).
+func requestedUV(t *testing.T, optionsJSON string) string {
+	t.Helper()
+	var o struct {
+		UserVerification string `json:"userVerification"`
+	}
+	if err := json.Unmarshal([]byte(optionsJSON), &o); err != nil {
+		t.Fatal(err)
+	}
+	return o.UserVerification
 }

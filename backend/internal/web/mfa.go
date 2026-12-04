@@ -25,7 +25,14 @@ func (h *handler) renderMFA(w http.ResponseWriter, r *http.Request, st *state, s
 	case err != nil:
 		h.fail(w, r, err)
 	default:
-		h.render(w, r, status, "mfa", &view{st: st, MFA: &p, Passkey: p.Passkey, Error: msg})
+		v := &view{st: st, MFA: &p, Passkey: p.Passkey, Error: msg}
+		if p.PasskeyOnly {
+			v.Requires = "This application"
+			if adminPath(p.Return) {
+				v.Requires = "The administration"
+			}
+		}
+		h.render(w, r, status, "mfa", v)
 	}
 }
 

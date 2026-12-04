@@ -56,10 +56,10 @@ func themeAnswer(st directory.Settings) themeJSON {
 	return out
 }
 
-// themeTarget is the settings id a theme route names, with the caller's permission p checked:
-// the root folder's for the default theme, the client's for a client's. It has answered when
+// settingsTarget is the settings id a theme or policy route names, with the caller's permission p
+// checked: the root folder's for the default, the client's for a client's. It has answered when
 // ok is false.
-func (h *handler) themeTarget(w http.ResponseWriter, r *http.Request, a adm, p access.Permission) (uuid.UUID, bool) {
+func (h *handler) settingsTarget(w http.ResponseWriter, r *http.Request, a adm, p access.Permission) (uuid.UUID, bool) {
 	var (
 		set access.Set
 		ok  bool
@@ -79,7 +79,7 @@ func (h *handler) themeTarget(w http.ResponseWriter, r *http.Request, a adm, p a
 }
 
 func (h *handler) getTheme(w http.ResponseWriter, r *http.Request, a adm) {
-	id, ok := h.themeTarget(w, r, a, access.Read)
+	id, ok := h.settingsTarget(w, r, a, access.Read)
 	if !ok {
 		return
 	}
@@ -92,7 +92,7 @@ func (h *handler) getTheme(w http.ResponseWriter, r *http.Request, a adm) {
 }
 
 func (h *handler) patchTheme(w http.ResponseWriter, r *http.Request, a adm) {
-	id, ok := h.themeTarget(w, r, a, access.Write)
+	id, ok := h.settingsTarget(w, r, a, access.Write)
 	if !ok {
 		return
 	}
@@ -132,7 +132,7 @@ func (h *handler) patchTheme(w http.ResponseWriter, r *http.Request, a adm) {
 // size, decoding, store; nothing is read or decoded for a caller who may not write.
 func (h *handler) putThemeImage(which string) func(http.ResponseWriter, *http.Request, adm) {
 	return func(w http.ResponseWriter, r *http.Request, a adm) {
-		id, ok := h.themeTarget(w, r, a, access.Write)
+		id, ok := h.settingsTarget(w, r, a, access.Write)
 		if !ok || !hasType(w, r, "image/png", "image/jpeg", "image/webp") {
 			return
 		}
@@ -161,7 +161,7 @@ func (h *handler) putThemeImage(which string) func(http.ResponseWriter, *http.Re
 
 func (h *handler) deleteThemeImage(which string) func(http.ResponseWriter, *http.Request, adm) {
 	return func(w http.ResponseWriter, r *http.Request, a adm) {
-		id, ok := h.themeTarget(w, r, a, access.Write)
+		id, ok := h.settingsTarget(w, r, a, access.Write)
 		if !ok {
 			return
 		}

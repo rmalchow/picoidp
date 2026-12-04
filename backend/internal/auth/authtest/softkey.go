@@ -1,4 +1,6 @@
-package auth
+// Package authtest holds test helpers shared by the packages that test sign-in: a software
+// WebAuthn authenticator. Imported by tests only.
+package authtest
 
 import (
 	"crypto/ecdsa"
@@ -13,10 +15,10 @@ import (
 	"github.com/go-webauthn/webauthn/protocol"
 )
 
-// softKey is a software WebAuthn authenticator for tests (passkey-levels design.md Decision 8),
+// SoftKey is a software WebAuthn authenticator for tests (passkey-levels design.md Decision 8),
 // standard library only: a P-256 key, a none attestation and hand-encoded CBOR. uv says whether
 // its answers carry the user-verified flag.
-type softKey struct {
+type SoftKey struct {
 	t       *testing.T
 	key     *ecdsa.PrivateKey
 	id      []byte
@@ -32,7 +34,8 @@ const (
 	flagAT = 0x40
 )
 
-func newSoftKey(t *testing.T) *softKey {
+// NewSoftKey returns a new key for the idp at www.idp.acmealias.org.
+func NewSoftKey(t *testing.T) *SoftKey {
 	t.Helper()
 	k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -40,7 +43,7 @@ func newSoftKey(t *testing.T) *softKey {
 	}
 	id := make([]byte, 16)
 	_, _ = rand.Read(id)
-	return &softKey{t: t, key: k, id: id, rpID: "www.idp.acmealias.org", origin: "https://www.idp.acmealias.org"}
+	return &SoftKey{t: t, key: k, id: id, rpID: "www.idp.acmealias.org", origin: "https://www.idp.acmealias.org"}
 }
 
 var b64 = base64.RawURLEncoding
@@ -60,7 +63,7 @@ func cborBytes(b []byte) []byte {
 }
 
 // coseKey is the COSE_Key of the public key: {1: 2 (EC2), 3: -7 (ES256), -1: 1 (P-256), -2: x, -3: y}.
-func (k *softKey) coseKey() []byte {
+func (k *SoftKey) coseKey() []byte {
 	pub, err := k.key.PublicKey.Bytes() // 0x04 || x || y
 	if err != nil {
 		k.t.Fatal(err)
@@ -71,7 +74,7 @@ func (k *softKey) coseKey() []byte {
 	return append(out, cborBytes(pub[33:65])...)
 }
 
-func (k *softKey) authData(flags byte, attested bool) []byte {
+func (k *SoftKey) authData(flags byte, attested bool) []byte {
 	rp := sha256.Sum256([]byte(k.rpID))
 	k.counter++
 	out := append(rp[:], flags)
@@ -85,7 +88,7 @@ func (k *softKey) authData(flags byte, attested bool) []byte {
 	return out
 }
 
-func (k *softKey) clientData(typ, challenge string) []byte {
+func (k *SoftKey) clientData(typ, challenge string) []byte {
 	b, err := json.Marshal(map[string]any{"type": typ, "challenge": challenge, "origin": k.origin, "crossOrigin": false})
 	if err != nil {
 		k.t.Fatal(err)
@@ -100,8 +103,8 @@ func flagsFor(uv bool) byte {
 	return flagUP
 }
 
-// register answers registration options as navigator.credentials.create would.
-func (k *softKey) register(opts *protocol.CredentialCreation, uv bool) []byte {
+// Register answers registration options as navigator.credentials.create would.
+func (k *SoftKey) Register(opts *protocol.CredentialCreation, uv bool) []byte {
 	k.t.Helper()
 	id, ok := opts.Response.User.ID.(protocol.URLEncodedBase64)
 	if !ok {
@@ -119,8 +122,8 @@ func (k *softKey) register(opts *protocol.CredentialCreation, uv bool) []byte {
 	})
 }
 
-// assert answers request options (PasskeyOptions.JSON) as navigator.credentials.get would.
-func (k *softKey) assert(optionsJSON string, uv bool) []byte {
+// Assert answers request options (PasskeyOptions.JSON) as navigator.credentials.get would.
+func (k *SoftKey) Assert(optionsJSON string, uv bool) []byte {
 	k.t.Helper()
 	var o struct {
 		Challenge string `json:"challenge"`
@@ -142,7 +145,7 @@ func (k *softKey) assert(optionsJSON string, uv bool) []byte {
 	})
 }
 
-func (k *softKey) marshal(response map[string]any) []byte {
+func (k *SoftKey) marshal(response map[string]any) []byte {
 	b, err := json.Marshal(map[string]any{
 		"id": b64.EncodeToString(k.id), "rawId": b64.EncodeToString(k.id), "type": "public-key",
 		"response": response, "clientExtensionResults": map[string]any{},
@@ -151,16 +154,4 @@ func (k *softKey) marshal(response map[string]any) []byte {
 		k.t.Fatal(err)
 	}
 	return b
-}
-
-// requestedUV is the userVerification of request options (PasskeyOptions.JSON).
-func requestedUV(t *testing.T, optionsJSON string) string {
-	t.Helper()
-	var o struct {
-		UserVerification string `json:"userVerification"`
-	}
-	if err := json.Unmarshal([]byte(optionsJSON), &o); err != nil {
-		t.Fatal(err)
-	}
-	return o.UserVerification
 }

@@ -41,6 +41,11 @@ func (h *handler) caller(w http.ResponseWriter, r *http.Request) (*directory.Use
 		if err != nil || st.cur == nil {
 			return nil, err
 		}
+		// A session that does not meet the default's sign-in policy is no caller, and kept:
+		// the profile accepts it (sign-in-policy design.md Decision 8).
+		if meets, _, err := h.meetsDefault(r.Context(), st.cur.Session); err != nil || !meets {
+			return nil, err
+		}
 		return &st.cur.User, nil
 	}
 	c, err := r.Cookie(adminCookie)
@@ -126,6 +131,10 @@ func (h *handler) mountAdminAPI(mux *http.ServeMux) {
 		"PUT /api/clients/{id}/theme/background":          h.putThemeImage("background"),
 		"DELETE /api/clients/{id}/theme/logo":             h.deleteThemeImage("logo"),
 		"DELETE /api/clients/{id}/theme/background":       h.deleteThemeImage("background"),
+		"GET /api/policy":                                 h.getPolicy,
+		"PATCH /api/policy":                               h.patchPolicy,
+		"GET /api/clients/{id}/policy":                    h.getPolicy,
+		"PATCH /api/clients/{id}/policy":                  h.patchPolicy,
 	} {
 		mux.Handle(pattern, h.adminAPI(fn))
 	}
@@ -134,7 +143,10 @@ func (h *handler) mountAdminAPI(mux *http.ServeMux) {
 // adminFail answers err with the admin API's error table (design.md Decision 11), falling back
 // to the self-service API's.
 func (h *handler) adminFail(w http.ResponseWriter, r *http.Request, err error) {
+	var locked *directory.LockedError
 	switch {
+	case errors.As(err, &locked):
+		apiError(w, http.StatusConflict, "locked", "locked by the default", locked.Field)
 	case errors.Is(err, directory.ErrNotFound):
 		apiError(w, http.StatusNotFound, "not_found", "no such object", "")
 	case errors.Is(err, access.ErrForbidden):

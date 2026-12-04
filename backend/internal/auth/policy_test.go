@@ -75,7 +75,7 @@ func TestPasskeyOnlyPending(t *testing.T) {
 		if left, err := f.s.RecoveryCodesLeft(ctx, f.alice.ID); err != nil || left != len(codes) {
 			t.Errorf("recovery code used up: %d left", left)
 		}
-		c, _, err := f.s.SecondFactor(ctx, o.Pending, Factor{Method: MethodPasskey, State: p.Passkey.State, Credential: k.assert(p.Passkey.JSON, true)}, client, "")
+		c, _, err := f.s.SecondFactor(ctx, o.Pending, Factor{Method: MethodPasskey, State: p.Passkey.State, Credential: k.Assert(p.Passkey.JSON, true)}, client, "")
 		if err != nil || f.cur(t, c).Session.AMR != "pwd hwk mfa" {
 			t.Fatalf("passkey: %v", err)
 		}

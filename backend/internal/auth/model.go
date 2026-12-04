@@ -3,6 +3,7 @@
 package auth
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -101,6 +102,15 @@ func HasPasskey(tx *gorm.DB, userID uuid.UUID) (bool, error) {
 	var n int64
 	err := tx.Model(&Passkey{}).Where("user_id = ?", userID).Limit(1).Count(&n).Error
 	return n > 0, err
+}
+
+// HasFactor reports whether the user has a factor that would meet a demand: a passkey when
+// passkey, else any second factor.
+func (s *Service) HasFactor(ctx context.Context, userID uuid.UUID, passkey bool) (bool, error) {
+	if passkey {
+		return HasPasskey(s.db.WithContext(ctx), userID)
+	}
+	return HasSecondFactor(s.db.WithContext(ctx), userID)
 }
 
 // Meets reports whether a sign-in with the methods amr satisfies a demand for a second factor

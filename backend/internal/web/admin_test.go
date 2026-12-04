@@ -949,3 +949,104 @@ func TestAdminUX(t *testing.T) {
 		}
 	})
 }
+
+// The administration follows the default's sign-in policy without an admin URL (sign-in-policy
+// design.md Decision 8); the profile does not.
+func TestAdminPolicyOneHost(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := newAdminFixture(t, gdb, "")
+		ctx := context.Background()
+		alice, carol := f.login("alice"), f.login("carol")
+		cur, err := f.a.Session(ctx, strings.TrimPrefix(alice, cookieName+"="))
+		if err != nil || cur == nil {
+			t.Fatal(err)
+		}
+		setup, err := f.a.BeginTOTP(ctx, cur)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.a.ConfirmTOTP(ctx, cur, setup.State, totpCode(t, setup.Secret, 0)); err != nil {
+			t.Fatal(err)
+		}
+		crm, _, err := f.dir.CreateClient(ctx, f.root, directory.RootID, directory.ClientInput{
+			Slug: "crm", Name: "CRM", GrantTypes: []string{"authorization_code"}, RedirectURIs: []string{"https://crm.example.org/cb"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		// Overrides are ignored: crm requires MFA, the default does not.
+		setPolicy(t, f.dir, directory.DefaultSettingsID, directory.PolicyPatch{Overridable: &[]string{"require_mfa"}})
+		setPolicy(t, f.dir, crm.ID, directory.PolicyPatch{RequireMFA: on()})
+		if resp := f.req("GET", baseHost, "/api/session", nil, alice); resp.StatusCode != 200 {
+			t.Errorf("overrides reached the admin app: %d", resp.StatusCode)
+		}
+
+		// The default requires MFA: no caller, the session kept for the profile.
+		setPolicy(t, f.dir, directory.DefaultSettingsID, directory.PolicyPatch{RequireMFA: on()})
+		if resp := f.req("GET", baseHost, "/api/session", nil, alice); resp.StatusCode != 401 {
+			t.Errorf("pwd session as caller: %d", resp.StatusCode)
+		}
+		if resp := f.req("GET", baseHost, "/api/me", nil, alice); resp.StatusCode != 200 {
+			t.Errorf("profile after the 401: %d", resp.StatusCode)
+		}
+		// alice has a factor: back through /login. carol has none: the page.
+		if resp := f.req("GET", baseHost, "/admin/", nil, alice); resp.StatusCode != 303 || resp.Header.Get("Location") != "/login?return=/admin/" {
+			t.Errorf("alice: %d %s", resp.StatusCode, resp.Header.Get("Location"))
+		}
+		resp := f.req("GET", baseHost, "/admin/objects", nil, carol)
+		var b bytes.Buffer
+		_, _ = b.ReadFrom(resp.Body)
+		if resp.StatusCode != 403 || !strings.Contains(b.String(), "The administration requires two-step sign-in.") ||
+			!strings.Contains(b.String(), `href="/profile/security"`) || resp.Header.Get("Cache-Control") != "no-store" {
+			t.Errorf("carol: %d %s", resp.StatusCode, b.String())
+		}
+		// A session with a second factor passes.
+		if err := gdb.Model(&auth.Session{}).Where("id = ?", cur.Session.ID).Update("amr", "pwd otp mfa").Error; err != nil {
+			t.Fatal(err)
+		}
+		if resp := f.req("GET", baseHost, "/admin/", nil, alice); resp.StatusCode != 200 {
+			t.Errorf("mfa session: %d", resp.StatusCode)
+		}
+		if resp := f.req("GET", baseHost, "/api/session", nil, alice); resp.StatusCode != 200 {
+			t.Errorf("mfa session as caller: %d", resp.StatusCode)
+		}
+	})
+}
+
+// On the admin host, an admin session that fails a tightened default is refused, and sign-out
+// still ends the idp session and its sign-ins.
+func TestAdminHostPolicy(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := newAdminFixture(t, gdb, testAdminURL)
+		alice := f.login("alice")
+		resp := f.req("GET", adminHost, "/login?return=/admin/", nil)
+		loc, _ := url.Parse(resp.Header.Get("Location"))
+		name := adminFlowPrefix + loc.Query().Get("state")[:8]
+		flow, _ := cookieValue(resp, name)
+		cb, _ := url.Parse(f.req("GET", baseHost, loc.RequestURI(), nil, alice).Header.Get("Location"))
+		v, ok := cookieValue(f.req("GET", adminHost, cb.RequestURI(), nil, name+"="+flow), adminCookie)
+		if !ok {
+			t.Fatal("no admin session")
+		}
+		session := adminCookie + "=" + v
+		if resp := f.req("GET", adminHost, "/api/session", nil, session); resp.StatusCode != 200 {
+			t.Fatalf("admin session: %d", resp.StatusCode)
+		}
+
+		setPolicy(t, f.dir, directory.DefaultSettingsID, directory.PolicyPatch{RequireMFA: on()})
+		if resp := f.req("GET", adminHost, "/api/session", nil, session); resp.StatusCode != 401 {
+			t.Errorf("after tightening: %d", resp.StatusCode)
+		}
+		resp = f.req("POST", adminHost, "/logout", nil, session)
+		if resp.StatusCode != 303 {
+			t.Errorf("logout: %d", resp.StatusCode)
+		}
+		if resp := f.req("GET", baseHost, "/api/me", nil, alice); resp.StatusCode != 401 {
+			t.Errorf("idp session after the admin sign-out: %d", resp.StatusCode)
+		}
+		var n int64
+		if err := gdb.Table("grants").Count(&n).Error; err != nil || n != 0 {
+			t.Errorf("%d sign-ins left: %v", n, err)
+		}
+	})
+}

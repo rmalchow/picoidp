@@ -8,7 +8,8 @@
   <label><span>Code from your authenticator app</span> <input name="code" autocomplete="one-time-code" inputmode="numeric" maxlength="7" required autofocus></label>
   <button type="submit">Verify</button>
 </form>
-{{end}}
+{{end}}{{with $.Requires}}
+<p>{{.}} requires a passkey.</p>{{end}}
 {{with .Passkey}}
 <form method="post" action="/login/mfa" class="passkey" data-passkey="{{.JSON}}" hidden>
   <input type="hidden" name="method" value="passkey">
@@ -30,6 +31,7 @@
 </details>
 {{end}}
 {{end}}
-<p class="aside"><a href="/login">Cancel</a></p>
+{{with .Requires}}<p class="aside"><a href="/login/mfa/cancel">Lost your passkey? Sign in to My profile with another factor</a></p>
+{{end}}<p class="aside"><a href="/login">Cancel</a></p>
 <script src="/static/passkey.js" defer></script>
 {{end}}

@@ -16,10 +16,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 
 	"gitlab.rand0m.me/share/idp/backend/internal/access"
 	"gitlab.rand0m.me/share/idp/backend/internal/auth"
+	"gitlab.rand0m.me/share/idp/backend/internal/auth/authtest"
 	"gitlab.rand0m.me/share/idp/backend/internal/db/dbtest"
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
 )
@@ -260,6 +262,86 @@ func TestLoginPasskeyLevelNone(t *testing.T) {
 		}
 		if strings.Contains(logs.String(), "level=ERROR") {
 			t.Errorf("logged: %s", logs.String())
+		}
+	})
+}
+
+// addPasskey registers a software passkey for the session's user through the service.
+func (f *mfaFixture) addPasskey(t *testing.T, cookie string) *authtest.SoftKey {
+	t.Helper()
+	ctx := context.Background()
+	cur := f.session(t, cookie)
+	opts, state, err := f.a.BeginPasskeyRegistration(ctx, cur)
+	if err != nil {
+		t.Fatal(err)
+	}
+	k := authtest.NewSoftKey(t)
+	if _, _, err := f.a.FinishPasskeyRegistration(ctx, cur, "Key", state, k.Register(opts, true)); err != nil {
+		t.Fatal(err)
+	}
+	return k
+}
+
+// setPolicy writes a sign-in policy patch for id.
+func setPolicy(t *testing.T, dir *directory.Service, id uuid.UUID, p directory.PolicyPatch) {
+	t.Helper()
+	if _, _, err := dir.UpdatePolicy(context.Background(), directory.System, id, p); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func on() **bool { v := true; p := &v; return &p }
+
+// The passkey-only second-factor step (sign-in-policy design.md Decision 6).
+func TestPasskeyOnlyStep(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := newOIDCFixture(t, gdb)
+		cookie := f.login(t, "alice")
+		secret, _ := f.enrolTOTP(t, cookie)
+		f.addPasskey(t, cookie)
+		setPolicy(t, f.dir, directory.DefaultSettingsID, directory.PolicyPatch{Overridable: &[]string{"require_passkey"}})
+		setPolicy(t, f.dir, f.wiki.ID, directory.PolicyPatch{RequirePasskey: on()})
+
+		pending := func(ret string) *http.Cookie {
+			t.Helper()
+			resp := f.do(t, "POST", "/login", "", url.Values{"login": {"alice"}, "password": {testPassword}, "return": {ret}})
+			p := cookieOf(resp, pendingCookie)
+			if resp.StatusCode != 303 || p == nil {
+				t.Fatalf("password step: %d", resp.StatusCode)
+			}
+			return p
+		}
+		p := pending(authorizeURL())
+		resp := f.send(t, "GET", "/login/mfa", nil, []*http.Cookie{p})
+		b := body(resp)
+		if resp.StatusCode != 200 || !strings.Contains(b, "This application requires a passkey.") || !strings.Contains(b, `value="passkey"`) ||
+			strings.Contains(b, `name="code"`) || strings.Contains(b, "Use a recovery code") ||
+			!strings.Contains(b, `href="/login/mfa/cancel">Lost your passkey? Sign in to My profile with another factor</a>`) {
+			t.Errorf("passkey-only page: %d %s", resp.StatusCode, b)
+		}
+		resp = f.send(t, "POST", "/login/mfa", url.Values{"method": {"totp"}, "code": {totpCode(t, secret, 1)}}, []*http.Cookie{p})
+		if resp.StatusCode != 401 || sessionCookie(resp) != "" {
+			t.Errorf("code where a passkey is required: %d", resp.StatusCode)
+		}
+
+		// The way out.
+		resp = f.send(t, "GET", "/login/mfa/cancel", nil, []*http.Cookie{p})
+		if resp.StatusCode != 303 || resp.Header.Get("Location") != "/login?return=/profile/security" {
+			t.Errorf("way out: %d %q", resp.StatusCode, resp.Header.Get("Location"))
+		}
+		if c := cookieOf(resp, pendingCookie); c == nil || c.MaxAge >= 0 {
+			t.Error("pending cookie not cleared")
+		}
+
+		// The default requires a passkey: the profile is not governed, the admin app is.
+		setPolicy(t, f.dir, directory.DefaultSettingsID, directory.PolicyPatch{RequirePasskey: on()})
+		b = body(f.send(t, "GET", "/login/mfa", nil, []*http.Cookie{pending("/profile/")}))
+		if !strings.Contains(b, `value="totp"`) || !strings.Contains(b, `value="passkey"`) || strings.Contains(b, "requires a passkey") {
+			t.Errorf("profile sign-in: %s", b)
+		}
+		b = body(f.send(t, "GET", "/login/mfa", nil, []*http.Cookie{pending("/admin/objects")}))
+		if !strings.Contains(b, "The administration requires a passkey.") || strings.Contains(b, `value="totp"`) {
+			t.Errorf("admin sign-in: %s", b)
 		}
 	})
 }

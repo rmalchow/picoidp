@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"errors"
 	"net/http"
 
@@ -53,7 +54,11 @@ func (h *handler) login(w http.ResponseWriter, r *http.Request, st *state) {
 	if c, err := r.Cookie(cookieName); err == nil {
 		prev = c.Value
 	}
-	out, err := h.auth.Login(r.Context(), login, password, ret, h.client(r), prev, nil)
+	passkeyOnly := func(ctx context.Context) (bool, error) {
+		pol, governed, err := h.returnPolicy(ctx, ret)
+		return governed && pol.RequirePasskey, err
+	}
+	out, err := h.auth.Login(r.Context(), login, password, ret, h.client(r), prev, passkeyOnly)
 	var th *auth.ThrottledError
 	switch {
 	case errors.As(err, &th):

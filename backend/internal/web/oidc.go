@@ -34,9 +34,13 @@ func (h *handler) authorize(w http.ResponseWriter, r *http.Request, st *state) {
 	case oidc.SignIn:
 		redirect(w, "/login?return="+url.QueryEscape(res.URL))
 	case oidc.SecondFactorNeeded:
-		h.render(w, r, http.StatusForbidden, "notice", &view{st: st,
+		v := &view{st: st,
 			Notice: res.ClientName + " requires two-step sign-in. Set up an authenticator app or a passkey in your profile.",
-			Link:   "/profile/security", LinkText: "Set up two-step sign-in"})
+			Link:   "/profile/security", LinkText: "Set up two-step sign-in"}
+		if res.Passkey {
+			v.Notice, v.LinkText = res.ClientName+" requires a passkey. Add a passkey in your profile.", "Add a passkey"
+		}
+		h.render(w, r, http.StatusForbidden, "notice", v)
 	case oidc.Denied:
 		h.render(w, r, http.StatusForbidden, "notice", &view{st: st,
 			Notice: "You have no access to " + res.ClientName + ". If you are signed in with the wrong account, sign out and try again.",

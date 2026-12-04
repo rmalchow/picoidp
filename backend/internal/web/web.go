@@ -135,6 +135,7 @@ func Mount(d Deps) Mounts {
 			"GET /account":          h.account,
 			"GET /login/mfa":        h.mfaForm,
 			"POST /login/mfa":       h.mfa,
+			"GET /login/mfa/cancel": h.mfaCancel,
 			"POST /login/passkey":   h.passkeyLogin,
 		}
 		if h.oidc != nil {
@@ -149,7 +150,7 @@ func Mount(d Deps) Mounts {
 		mux.Handle("GET /profile/{path...}", spa.Handler("profile", profile, h.gate))
 		if h.adminURL == "" {
 			h.mountAdminAPI(mux)
-			h.mountAdminApp(mux, admin, h.gate)
+			h.mountAdminApp(mux, admin, h.adminGateOneHost)
 		} else {
 			// The admin app lives on the admin host (design.md Decision 18).
 			mux.HandleFunc("GET /admin", h.toAdminHost)
@@ -290,6 +291,7 @@ type view struct {
 	LinkText string
 	Action   string            // sign-out form: the action, "" for /logout
 	Hidden   map[string]string // sign-out form: hidden fields (RP-initiated logout)
+	Requires string            // second-factor page: who requires the passkey ("This application")
 	Theme    pageTheme         // filled by render
 
 	client  *string // when not nil, the client_id whose theme the page shows ("": the default)
