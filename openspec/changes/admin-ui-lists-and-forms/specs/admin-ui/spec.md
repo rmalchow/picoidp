@@ -1,0 +1,414 @@
+## ADDED Requirements
+
+### Requirement: Paged lists
+Every list that grows with the directory SHALL be shown one page at a time. Deviation: a client's
+principals and the Access section's entries, which the admin API returns whole, are shown whole. A paged list SHALL be navigated with one pager at the end of its toolbar, after the list's
+filters: the page size, previous, the previous page's number, the current page's number, the next page's
+number, and next, in this order. The page sizes SHALL be 10, 25, 50 and 100, 25 by default, and SHALL be
+offered as numbers alone. A control without a page to go to SHALL be disabled, and an absent page number
+SHALL keep its place empty, so that no control moves while paging. Changing the page size, the search text
+or a filter SHALL return to the first page. Every control of the pager SHALL carry an accessible name.
+
+#### Scenario: First page
+- **WHEN** an administrator opens Users while 60 active users are readable
+- **THEN** the pager shows the current page 1 and the next page 2, previous is disabled, and the place of the previous page's number is empty
+
+#### Scenario: A page in the middle
+- **WHEN** an administrator moves to page 3 of a list of 35 groups shown 10 per page
+- **THEN** the pager shows 2, 3 and 4, and both previous and next are enabled
+
+#### Scenario: Exactly full last page
+- **WHEN** an administrator moves to page 2 of a list of 50 clients shown 25 per page
+- **THEN** next is disabled and the place of the next page's number is empty
+
+#### Scenario: Page size changed
+- **WHEN** an administrator on page 3 of Users chooses 50 as page size
+- **THEN** page 1 is shown with up to 50 users
+
+### Requirement: Attribute display
+An object's attributes SHALL be shown in the same layout whether viewed or edited: every field SHALL keep
+its place, its label and a box of the same height, a value that is not being edited shown in a faintly
+outlined box. Fields SHALL be grouped under headings. A boolean the form can edit SHALL be shown as a
+toggle, shown disabled while not editing with its value still told apart; a state the form never edits SHALL be shown as a status pill in
+both modes, giving its reason as a tooltip where one is known. A disabled control, anywhere in the app,
+SHALL be shown faded in text and outline, apart both from an enabled control and from a value shown
+read-only. A list of values SHALL be shown one value per row beside its label; editing SHALL offer
+removing each row and SHALL end the list with a row adding a value. A user's attributes SHALL be grouped
+under Identity and Account. Whether a user has a second factor SHALL be shown as a mark beside the user's
+name and in a Second factor section of its own.
+
+#### Scenario: Nothing moves on edit
+- **WHEN** an administrator holding `write` on alice chooses to edit her attributes
+- **THEN** the headings Identity and Account, the labels and their order and places are those shown before
+
+#### Scenario: Editable boolean as toggle
+- **WHEN** an administrator opens the disabled user alice without editing
+- **THEN** Enabled is shown as a switched-off toggle that cannot be operated until editing starts
+
+#### Scenario: Disabled control
+- **WHEN** an administrator chooses "Last week" in the audit log
+- **THEN** the From and To days are shown faded as disabled, unlike the enabled range select beside them and unlike the outlined values of an object's attributes
+
+#### Scenario: State as pill
+- **WHEN** an administrator opens or edits the disabled user alice
+- **THEN** Active is shown as an "Inactive" pill whose tooltip says disabled, never as a toggle
+
+#### Scenario: Second factor shown
+- **WHEN** an administrator opens nina, who has enrolled an authenticator app
+- **THEN** nina's name carries a 2FA mark and her Second factor section states that a second factor is enrolled
+
+#### Scenario: Value list row by row
+- **WHEN** an administrator edits the client `wiki` with two redirect URIs
+- **THEN** each URI is its own row with its own removal, followed by a row adding a URI
+
+## MODIFIED Requirements
+
+### Requirement: Directory browser
+The app SHALL offer a sidebar with Overview, Users, Groups, Clients and Folders and, under the heading
+"Administration" and the rule of the audit log, Audit log, marking the section of the current view. The
+content area SHALL start at the same position on every page: every page SHALL open with a head of fixed
+height holding a breadcrumb row, a headline carrying the icon of its kind or view, a line below it and a
+tab bar, each row kept, empty, when the page has nothing for it, also while its data loads. Each object SHALL be
+shown under `/admin/objects/{id}/{section}` with these sections: Attributes for every kind; Access, as the
+Access section requires; and Audit. The Attributes section of a group SHALL list its members, that of a user
+its memberships, and that of a folder its readable children of every kind in one paged list, ending, when
+the caller holds `create` on the folder, with the create page of each kind for that folder. A folder page
+SHALL show no folder tree. A section path that the object does not offer SHALL lead to its Attributes. The
+location of a readable object SHALL be shown as the folders above it, from the root folder; an object the
+caller cannot read SHALL be shown without a location. An object the API answers with 404 SHALL be shown as
+not existing or not visible, without distinguishing the two. A folder whose listing is empty SHALL be stated
+to be empty. A caller without roots SHALL be told that there is nothing the account may administer, with a
+link to the profile app.
+
+#### Scenario: Folder page
+- **WHEN** an administrator holding `create` on `staff` opens it
+- **THEN** its Attributes show its name and one list of its children `engineering`, `sales` and its users and groups, ending with links to create a folder, user, group or client in `staff`, and no folder tree is shown
+
+#### Scenario: Old section path
+- **WHEN** an administrator opens `/admin/objects/{alice}/memberships`
+- **THEN** alice's Attributes section is shown, listing her memberships
+
+#### Scenario: No Memberships for a group
+- **WHEN** an administrator opens `/admin/objects/{wiki-editors}/memberships`
+- **THEN** the Attributes section of `wiki-editors` is shown, listing its members and no memberships
+
+#### Scenario: Location below the delegation
+- **WHEN** bob, holding entries only on `staff/engineering`, opens alice in `staff/engineering`
+- **THEN** her location reads `Directory › staff › engineering`
+
+#### Scenario: Audit log under Administration
+- **WHEN** an administrator holding `admin` on the root folder opens the admin app
+- **THEN** the sidebar lists Audit log under the heading "Administration"
+
+#### Scenario: Content in the same place
+- **WHEN** an administrator goes from Users to alice, whose page shows tabs once she is loaded
+- **THEN** the content of both pages starts at the same height, and it does not move when alice's name and tabs arrive
+
+#### Scenario: Nothing to administer
+- **WHEN** dave, who holds no ACL entry, opens the admin app
+- **THEN** the app says there is nothing this account may administer and links to the profile app
+
+### Requirement: Object editing
+The app SHALL create folders, users, groups and clients on the create page of their kind, under
+`/admin/{users,groups,clients,folders}/new`, in a folder picked among those on which the caller holds
+`create`, a folder named in the URL being preselected; and SHALL change, move and delete objects, through
+the admin API. The create page SHALL take one row per new object with the fields needed to create it, mark
+the required fields, keep an empty row last to start another, offer to cancel, and create the filled rows
+in turn on one action: a created object SHALL leave the rows and be named as an entity chip; a refused row
+SHALL stay with its refusal, naming the field when the answer names one. A change SHALL send only the fields
+that differ from the object as loaded, a cleared optional value as `null`. After creating a user, the app
+SHALL request the set-password email when the administrator asked for it and the created user's permissions
+contain `credentials`, and SHALL say so when they do not. A user SHALL be disabled and enabled from the
+object's actions, with a confirmation, when the caller holds `write` on it. Members, which are users, SHALL
+be picked among users only and added with an optional expiry and note, renewed and removed. A user's state
+SHALL be shown as active, disabled, or expired with its expiry date, and an active user's expiry date SHALL
+be shown.
+
+#### Scenario: Disable a user
+- **WHEN** an administrator holding `write` on nina chooses "Disable…" among nina's actions and confirms
+- **THEN** `PATCH /api/objects/{nina}` is sent with `{"enabled": false}` and nina is shown as disabled, with an offer to enable her
+
+#### Scenario: Only changed fields
+- **WHEN** an administrator renames the group `engineering-leads` to `eng-leads` and saves
+- **THEN** the request body is `{"name": "eng-leads"}`
+
+#### Scenario: Clearing an expiry
+- **WHEN** an administrator empties the expiry of alice and saves
+- **THEN** the request body is `{"expires_at": null}` and alice no longer expires
+
+#### Scenario: Several at once
+- **WHEN** an administrator on `/admin/users/new` picks `staff/engineering`, fills rows for `dave` and `erin`, `erin` with an email another user has, and creates
+- **THEN** `dave` is created, leaves the rows and is named as created, and the row of `erin` stays with the conflict at its email
+
+#### Scenario: Folder preselected
+- **WHEN** an administrator follows "New user" at the end of the children of `staff`
+- **THEN** `/admin/users/new?folder={staff}` opens with `staff` picked
+
+#### Scenario: New user with set-password email
+- **WHEN** an administrator holding `admin` recursively on `staff` creates the user `dave` there with the set-password email requested
+- **THEN** `dave` exists and receives a set-password email
+
+#### Scenario: Created object not readable
+- **WHEN** frank, holding a non-recursive `create` and `read` on `contractors`, creates the user `eve` there
+- **THEN** `eve` is named as created, as plain text without a link
+
+#### Scenario: Expired user
+- **WHEN** the enabled user `yusuf` expired on 2027-03-31 and his page is opened on 2027-04-02
+- **THEN** his state reads expired on 2027-03-31
+
+### Requirement: Client editor
+The app SHALL edit every client setting the admin API exposes in one section, grouped under Identity,
+URLs, Protocol and Lifetimes in that order, keep the client id and confidentiality read-only after
+creation, show the launch URL as a link opening in a new browsing context, and change the client's
+principals as their own operation, offering users, groups and folders. The principals SHALL be listed under
+"Who may sign in" as entity chips, the list ending with a row adding a principal. A client without
+principals SHALL be shown as admitting nobody. A client secret returned on creation or rotation SHALL be
+shown once with a warning that it cannot be shown again, and SHALL be kept only in the view that shows it:
+never in the URL, in browser storage, in navigation history state or in logs. A secret returned on creation
+SHALL stay shown until the administrator dismisses it.
+
+#### Scenario: Settings grouped
+- **WHEN** the client `wiki` is opened
+- **THEN** Identity holds the client id, display name and confidentiality; URLs the launch URL, redirect URIs and post-logout redirect URIs; Protocol the grant types and the groups claim settings; Lifetimes the four lifetimes
+
+#### Scenario: Rotation
+- **WHEN** an administrator holding `credentials` on the confidential client `wiki` confirms a secret rotation
+- **THEN** the new secret is shown once, and reopening `wiki` does not show it
+
+#### Scenario: Secret on creation
+- **WHEN** an administrator creates the confidential client `wiki`
+- **THEN** the secret stays shown on the create page until dismissed, and Back or a reload after leaving does not show it
+
+#### Scenario: Principal added
+- **WHEN** an administrator holding `write` on `wiki` adds the group `wiki-editors` to its principals
+- **THEN** `wiki` admits `wiki-editors` without the rest of the form being saved
+
+#### Scenario: Folder picked from the tree
+- **WHEN** an administrator holding `write` on `wiki` picks the folder `staff/engineering` from the tree as a principal
+- **THEN** `wiki` lists `engineering` under "Who may sign in", shown with the root folder and `staff` above it
+
+#### Scenario: Nobody admitted
+- **WHEN** the client `crm` without principals is opened
+- **THEN** the editor states that nobody may sign in to `crm`
+
+#### Scenario: Launch URL
+- **WHEN** the client `wiki` with the launch URL `https://wiki.idp.acmealias.org/` is opened
+- **THEN** the launch URL is a link to it that opens in a new tab
+
+### Requirement: Search and object picking
+The app SHALL offer a search over the admin API's search from every view, showing matches while the
+administrator types and all results under `/admin/search?q=`, linking each result to its object, and SHALL
+not query without a kind with fewer than 2 characters. Results SHALL be shown in the order the API returns.
+Where an operation needs a second object, the app SHALL let the administrator pick it by search, filtered to
+the kinds the operation accepts, and, where folders are accepted, from the folder tree on request; an object
+on which the caller lacks the permission the operation needs on it SHALL not be pickable: search SHALL not
+offer it, and the tree SHALL show it as not pickable. A picker SHALL offer results as soon as its field
+takes the focus, before any typing. Results SHALL float over the page without moving it, and SHALL close on
+Escape, when the focus leaves the field and on a click outside them. Objects picked for one operation SHALL
+be shown above the picker's field.
+
+#### Scenario: Search by email
+- **WHEN** an administrator searches for `alice@acme`
+- **THEN** alice is listed and links to `/admin/objects/{alice}/attributes`
+
+#### Scenario: Matches while typing
+- **WHEN** an administrator types `ali` into the search field and pauses, while `admin` has the email `admin@acmealias.org`
+- **THEN** alice is offered and `admin` is not, and choosing her opens `/admin/objects/{alice}/attributes`
+
+#### Scenario: Results on focus
+- **WHEN** an administrator puts the focus into the field adding members to `eng-admins`
+- **THEN** users are offered before anything is typed, over the members listed below, which do not move
+
+#### Scenario: Closed by a click outside
+- **WHEN** a picker's results are open and the administrator clicks elsewhere on the page
+- **THEN** the results close
+
+#### Scenario: Root folder as destination
+- **WHEN** an administrator moves a folder and picks the root folder from the tree
+- **THEN** the move request names the root folder
+
+#### Scenario: Target without acl
+- **WHEN** carol picks a grant target in alice's Outgoing view and searches `wiki`, while she holds `read` but not `acl` on the group `wiki-editors`
+- **THEN** `wiki-editors` is not offered
+
+### Requirement: Audit log in the app
+The app SHALL show an object's audit events in its Audit section and the whole directory's under
+`/admin/audit`, newest first, in pages by the admin API's cursor, each as one row of a detail control,
+time, actor, action and target, in that order, the target omitted in an object's section. These views SHALL
+offer a time range as a From and a To day, always shown, and a choice of any time, the last 24 hours, week
+or month, or a custom range: a preset SHALL fill the days and disable them, a custom range SHALL enable them,
+and any time SHALL clear them; a preset SHALL reach back from the present moment, a custom range SHALL span
+whole local days. A row SHALL open on request the event's detail below it, without moving the row's
+columns, as one line per field, naming referenced objects as entity chips, a pair of old and new value as a
+change from one to the other, omitting empty values and abbreviating ids. A target that no longer exists
+SHALL be marked deleted under the name the event recorded. The link to the whole directory's log SHALL be
+offered only when a root of the caller is the root folder with `admin` among its permissions;
+`/admin/audit` SHALL lead any other caller to the Overview. An action SHALL be named in words and marked as
+adding, removing or changing.
+
+#### Scenario: Whole log refused
+- **WHEN** walter, holding only `read` on the root folder, opens `/admin/audit`
+- **THEN** the Overview is shown
+
+#### Scenario: Next page
+- **WHEN** alice's Audit section shows a page and a next page exists, and the administrator moves to it
+- **THEN** the next older events are shown
+
+#### Scenario: Preset range
+- **WHEN** an administrator chooses "Last week" on 2026-12-04
+- **THEN** From shows 2026-11-27, both days are disabled, and only events of the last 7 × 24 hours are listed
+
+#### Scenario: Custom range
+- **WHEN** an administrator chooses a custom range from 2026-12-01 to 2026-12-03
+- **THEN** the events from the start of 2026-12-01 up to the end of 2026-12-03, local time, are listed
+
+#### Scenario: Change shown as a transition
+- **WHEN** the detail of a `user.update` event of alice is opened, its detail holding `{"changes": {"enabled": [true, false]}}`
+- **THEN** it reads `enabled` `true → false`
+
+#### Scenario: Deleted target
+- **WHEN** the whole log lists the `user.delete` event of `dave`, who no longer exists
+- **THEN** the target reads `dave`, marked deleted, and is not a link
+
+#### Scenario: Delegated administrator
+- **WHEN** carol, whose roots lie below `staff`, opens the admin app
+- **THEN** no link to the whole directory's audit log is offered
+
+### Requirement: Object lists
+The Users, Groups, Clients and Folders sections SHALL list the readable objects of their kind as entity
+chips, in pages by the admin API's cursor, with the number of matching objects and a search field querying
+while the administrator types; the Users section SHALL hide inactive users unless asked to include them.
+The search text and filters SHALL be part of the URL. Each section SHALL offer, in its headline, the create
+page of its kind, and only when the caller holds `create` on some folder.
+
+#### Scenario: Delegated list
+- **WHEN** bob, whose only entries are on `staff/engineering`, opens Users
+- **THEN** the 8 users of `staff/engineering` are listed and the count reads 8
+
+#### Scenario: Inactive hidden
+- **WHEN** an administrator opens Users while `yusuf` has expired
+- **THEN** `yusuf` is not listed until inactive users are included
+
+#### Scenario: Filter in the URL
+- **WHEN** an administrator searches `ali` in Users with inactive users included and reloads
+- **THEN** `/admin/users?q=ali&inactive=1` shows the same list
+
+#### Scenario: Create page offered
+- **WHEN** an administrator holding `create` on `staff` opens Groups and chooses "New group"
+- **THEN** `/admin/groups/new` is shown
+
+#### Scenario: No create page without create
+- **WHEN** bob, holding `write` and `credentials` on `staff/engineering` and `create` nowhere, opens Users
+- **THEN** no "New user" is offered
+
+### Requirement: Overview
+The Overview, the app's landing page, SHALL show each of the caller's roots as an entity chip with the
+permissions the caller holds on it and what they allow and do not allow, the numbers of users, groups,
+clients and folders as their sections list them by default (active users only; no folder above the caller's
+roots), each linking to its section, and, for a caller offered the whole directory's audit log, its latest
+events. A caller who holds no more than `read` on any root SHALL be told that they may look but not change
+anything.
+
+#### Scenario: Delegated scope stated
+- **WHEN** bob, holding `write` and `credentials` recursively on `staff/engineering`, opens the admin app
+- **THEN** the Overview shows `engineering` with `read`, `write` and `credentials`, and says that he cannot create, delete or move objects or grant access there
+
+#### Scenario: Counts as the lists
+- **WHEN** bob, whose root `staff/engineering` holds 8 users of whom alice is disabled and no subfolder, opens the Overview
+- **THEN** it shows 7 users, as the Users list shows them, and 1 folder, his root
+
+#### Scenario: Read-only caller
+- **WHEN** walter, holding only `read` on the root folder, opens the Overview
+- **THEN** it says that he may look at the whole directory without changing anything
+
+### Requirement: Members and memberships
+The Attributes section of a group SHALL list its members, and that of a user the groups the user is a
+member of, each in pages by the admin API's cursor, searchable, filterable to entries with an expiry, and
+showing each entry's expiry and note. The list SHALL end with a row adding entries. Adding a member SHALL
+offer users only. Adding a user to groups SHALL be offered, with one optional expiry date and note for all
+of them, when the caller holds `members` on a group, offering only such groups the user is not already a
+member of. Several members or groups SHALL be addable at once, each refusal reported. Adding, renewing and
+removing a member SHALL be confirmed by a notice.
+
+#### Scenario: Add to group
+- **WHEN** ivan, holding `read` on frank and `members` on the groups `engineering` and `eng-admins` and on no other group, adds frank to a group from frank's memberships list
+- **THEN** only `engineering` and `eng-admins` are offered, and after choosing `eng-admins` frank is its member
+
+#### Scenario: Several groups at once
+- **WHEN** an administrator picks `oncall` and `engineering` in the row adding nina to groups, sets the expiry 2027-01-31 and adds
+- **THEN** both are shown above the field while picked, two requests add nina to both groups until the end of 2027-01-31, and one notice names both
+
+#### Scenario: Current groups not offered
+- **WHEN** ivan, holding `members` on `engineering` and `eng-admins`, opens the row adding bob to groups, bob being a member of both
+- **THEN** no group is offered
+
+#### Scenario: Expiring members
+- **WHEN** an administrator filters the members of `wiki-editors`, whose members are alice, carol, uma and zoe, zoe until 2027-02-28, to entries with an expiry
+- **THEN** only zoe is listed, with her expiry
+
+#### Scenario: Members picker offers users only
+- **WHEN** an administrator adds a member to `eng-admins` and types `eng`
+- **THEN** the picker offers users matching `eng` and no group
+
+#### Scenario: Cancel resets
+- **WHEN** an administrator has picked users in the row adding members to `eng-admins` and cancels
+- **THEN** the row is empty and nothing was added
+
+### Requirement: Access section
+The Access section SHALL offer an Incoming view, listing the entries that apply to the object, when the
+caller holds `acl` on it, and, for a user, group or folder, an Outgoing view, listing the entries naming the
+object as principal and those naming what the object stands for (for a user its principals under
+access-control other than itself, for a group or folder the folders above it), each of the latter marked
+with the group or folder it is held through, on targets the caller holds `acl` on. The Outgoing view SHALL
+be offered when the caller holds `acl` on any object, and the Access section only when one of its views is.
+The view SHALL be part of the URL. Each entry SHALL be shown in a row of principal, permissions and target,
+in that order: the entries of one principal on one target that agree in recursion and inheritance SHALL
+share a row, each permission revocable on its own, the recursion stated once; an inherited entry SHALL name
+the folder it targets and lead to that folder's Access section instead of offering revocation. The last
+row, aligned to the same columns, SHALL be a grant row that fixes the target to the object in the Incoming
+view and the principal to the object in the Outgoing view, lets the other be picked, and grants one or more
+permissions at once, recursively only on a folder, stating for each what it allows and implies and
+reporting each refusal. The Incoming view SHALL show, on request, the permissions a chosen user holds on
+the object with the entries granting them, in the same row layout, and, when `read` is held without an
+entry giving it, that it comes from objects below. Showing an entry or its revocation SHALL not move the
+other rows. The section SHALL fit a 390 px wide viewport without horizontal scrolling.
+
+#### Scenario: Read from below explained
+- **WHEN** an administrator checks bob on `staff` while bob's principals hold entries only on `staff/engineering`
+- **THEN** bob is shown holding `read`, through no entry, because he holds access to objects inside `staff`
+
+#### Scenario: Inherited entry
+- **WHEN** the Incoming view of alice lists the entry of `admins` targeting the root folder
+- **THEN** the row names the root folder as target, leads to its Access section, and offers no revocation
+
+#### Scenario: Outgoing within the delegation
+- **WHEN** carol, holding `acl` on `staff` but not on the root folder, opens the Outgoing view of `eng-admins`, which holds `read` on `staff` and `admin` on the root folder
+- **THEN** the view lists the entry on `staff` and not the one on the root folder
+
+#### Scenario: Held through a group
+- **WHEN** an administrator opens bob's Outgoing view, while bob is a member of `eng-admins`, which holds `write` and `credentials` recursively on `staff/engineering`
+- **THEN** both entries are listed for bob in one row, marked via `eng-admins`, without anything to ask for them
+
+#### Scenario: One row per principal and target
+- **WHEN** the Incoming view of `staff/engineering` lists the recursive entries `write` and `credentials` of `eng-admins` on it
+- **THEN** one row shows `eng-admins` with both permissions, the recursion once, and a revocation for each permission
+
+#### Scenario: Several permissions at once
+- **WHEN** an administrator in the Outgoing view of `eng-admins` picks the folder `staff/engineering`, ticks `write` and `credentials` and "and below", and grants
+- **THEN** two requests `POST /api/objects/{engineering}/acl` are sent, with `{"principal_id": "<eng-admins>", "permission": "write", "recursive": true}` and the same for `credentials`, and a notice names both
+
+#### Scenario: Access without acl
+- **WHEN** carol, holding `credentials` but not `acl` on alice and `acl` on `staff/sales`, opens `/admin/objects/{alice}/access`
+- **THEN** only the Outgoing view is offered
+
+#### Scenario: No acl anywhere
+- **WHEN** bob, holding `write` and `credentials` on `staff/engineering` and `acl` on nothing, opens `/admin/objects/{alice}/access`
+- **THEN** no Access section is offered and alice's Attributes section is shown
+
+#### Scenario: Client without acl
+- **WHEN** carol, holding `read` but not `acl` on the client `wiki`, opens `/admin/objects/{wiki}/access`
+- **THEN** the Attributes section of `wiki` is shown and no Access section is offered
+
+#### Scenario: Phone width
+- **WHEN** the Incoming view of `staff/engineering` with four entries is shown 390 px wide
+- **THEN** the page is not wider than the viewport and every revocation is reachable
