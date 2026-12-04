@@ -34,6 +34,10 @@
   --tone-info-bg: #eaf2fb;
   --glow: rgb(11 92 173 / 0.09);
   --shadow-card: 0 1px 2px rgb(22 26 32 / 0.04), 0 8px 28px rgb(22 26 32 / 0.08);
+  /* Text on accent fills, and accent-coloured text on the accent's tint; body.accent sets them
+     for a themed accent. Here they equal the built-in palette's values, in both schemes. */
+  --color-on-primary: var(--color-text-inverse);
+  --color-on-subtle: var(--color-link);
 
   --font-sans: 'Roboto Condensed', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --font-size-xs: 0.8125rem;
@@ -129,10 +133,11 @@ body.auth > .card { margin-block: auto; }
   border-radius: 7px;
   background: var(--color-primary);
 }
-.brand-mark::before, .brand-mark::after { content: ''; position: absolute; left: 50%; background: var(--color-text-inverse); }
+.brand-mark::before, .brand-mark::after { content: ''; position: absolute; left: 50%; background: var(--color-on-primary); }
 /* A keyhole: a round head over a tapered shaft. */
 .brand-mark::before { top: 0.4rem; width: 0.5rem; height: 0.5rem; margin-left: -0.25rem; border-radius: 50%; }
 .brand-mark::after { top: 0.7rem; width: 0.3rem; height: 0.6rem; margin-left: -0.15rem; border-radius: 1px 1px 2px 2px; }
+.brand-logo { display: block; width: auto; height: auto; max-width: 12.5rem; max-height: 2.5rem; }
 .top nav { display: flex; gap: var(--space-4); font-size: var(--font-size-s); }
 .top nav a { color: var(--color-text-muted); text-decoration: none; font-weight: 500; }
 .top nav a:hover { color: var(--color-text); }
@@ -170,6 +175,7 @@ h2 {
 p { margin: 0 0 var(--space-4); }
 .lede { margin-bottom: var(--space-5); color: var(--color-text-muted); }
 h1 + .lede { margin-top: calc(var(--space-2) - var(--space-5)); }
+.message { white-space: pre-line; } /* a theme's message keeps its line breaks */
 a { color: var(--color-link); text-underline-offset: 0.15em; }
 a:hover { text-decoration-thickness: 2px; }
 .aside {
@@ -206,7 +212,7 @@ input:not([type=hidden]):hover { border-color: var(--color-text-muted); }
 input:not([type=hidden]):focus {
   outline: none;
   background: var(--color-surface);
-  border-color: var(--color-primary);
+  border-color: var(--color-link);
   box-shadow: 0 0 0 3px var(--color-focus);
 }
 button, .button {
@@ -221,7 +227,7 @@ button, .button {
   font-size: 1rem;
   font-weight: 600;
   letter-spacing: 0.01em;
-  color: var(--color-text-inverse);
+  color: var(--color-on-primary);
   background: var(--color-primary);
   border: 0;
   border-radius: var(--radius-m);
@@ -231,7 +237,7 @@ button, .button {
 }
 button:hover, .button:hover { background: var(--color-primary-hover); text-decoration: none; }
 button:active, .button:active { transform: translateY(1px); }
-:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--color-surface), 0 0 0 5px var(--color-primary); }
+:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--color-surface), 0 0 0 5px var(--color-link); }
 a:focus-visible { border-radius: var(--radius-s); }
 
 /* Messages: an error, or a notice */
@@ -280,7 +286,7 @@ a:focus-visible { border-radius: var(--radius-s); }
   font-size: var(--font-size-xl);
   font-weight: 700;
   line-height: 3rem;
-  color: var(--color-primary);
+  color: var(--color-on-subtle);
 }
 .notice-text { margin-bottom: var(--space-5); font-size: var(--font-size-l); }
 
@@ -296,9 +302,51 @@ a:focus-visible { border-radius: var(--radius-s); }
   font-size: var(--font-size-s);
 }
 .or::before, .or::after { content: ''; flex: 1; border-top: 1px solid var(--color-border); }
-button.secondary { color: var(--color-primary); background: var(--color-primary-subtle); }
-button.secondary:hover { background: var(--color-primary-subtle); box-shadow: inset 0 0 0 1px var(--color-primary); }
+button.secondary { color: var(--color-on-subtle); background: var(--color-primary-subtle); }
+button.secondary:hover { background: var(--color-primary-subtle); box-shadow: inset 0 0 0 1px var(--color-on-subtle); }
 button:disabled { opacity: 0.6; cursor: default; }
 .passkey .msg { margin-top: var(--space-3); }
 .recovery { margin-top: var(--space-5); }
 .recovery summary { cursor: pointer; color: var(--color-link); font-weight: 500; font-size: var(--font-size-s); margin-bottom: var(--space-3); }
+
+/* A theme (login-theming design.md Decision 7). /theme/{key}.css sets --accent and --backdrop;
+   the rules using them live here. Only under these classes, so that an unthemed page keeps the
+   exact built-in palette. White text on the accent is checked (4.5:1) when it is set; every
+   accent-coloured text on a tint uses --color-on-subtle, which is darker (light) or lighter
+   (dark) than the accent itself. */
+body.accent {
+  --color-primary: var(--accent);
+  --color-primary-hover: color-mix(in srgb, var(--accent), black 20%);
+  --color-primary-subtle: color-mix(in srgb, var(--accent) 10%, white);
+  --color-link: var(--accent);
+  --color-focus: color-mix(in srgb, var(--accent) 28%, transparent);
+  --color-on-primary: #ffffff;
+  --color-on-subtle: color-mix(in srgb, var(--accent), black 20%);
+  --tone-info: var(--color-on-subtle);
+  --tone-info-bg: var(--color-primary-subtle);
+  --glow: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+@media (prefers-color-scheme: dark) {
+  body.accent {
+    --color-primary-subtle: color-mix(in srgb, var(--accent) 22%, var(--color-surface));
+    --color-link: color-mix(in srgb, var(--accent), white 55%);
+    --color-focus: color-mix(in srgb, var(--color-link) 35%, transparent);
+    --color-on-subtle: var(--color-link);
+  }
+}
+/* A background image fills the page behind the card; in dark mode a scrim darkens it, and the
+   header, which sits on the image, gets a plate. */
+body.backdrop {
+  background:
+    var(--scrim, linear-gradient(transparent, transparent)),
+    var(--backdrop) center / cover no-repeat,
+    var(--color-bg);
+}
+@media (prefers-color-scheme: dark) {
+  body.backdrop { --scrim: linear-gradient(rgb(0 0 0 / 0.55), rgb(0 0 0 / 0.55)); }
+}
+body.backdrop .top {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-l);
+  background: color-mix(in srgb, var(--color-surface) 85%, transparent);
+}

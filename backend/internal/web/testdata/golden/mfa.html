@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Confirm it's you · PicoIDP</title>
+<link rel="preload" href="/static/roboto-condensed.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/idp.css">
+<link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+</head>
+<body class="auth">
+<header class="top">
+  <a class="brand" href="/" aria-label="PicoIDP home"><span class="brand-mark" aria-hidden="true"></span>PicoIDP</a>
+  
+</header>
+<main class="card">
+
+
+
+<h1>Confirm it's you</h1>
+
+
+<form method="post" action="/login/mfa">
+  <input type="hidden" name="method" value="totp">
+  <label><span>Code from your authenticator app</span> <input name="code" autocomplete="one-time-code" inputmode="numeric" maxlength="7" required autofocus></label>
+  <button type="submit">Verify</button>
+</form>
+
+
+<form method="post" action="/login/mfa" class="passkey" data-passkey="{&#34;challenge&#34;:&#34;Y2hhbGxlbmdl&#34;,&#34;rpId&#34;:&#34;www.idp.acmealias.org&#34;}" hidden>
+  <input type="hidden" name="method" value="passkey">
+  <input type="hidden" name="state" value="fixed-state">
+  <input type="hidden" name="credential" value="">
+  <p class="or"><span>or</span></p>
+  <button type="button" class="secondary">Use a passkey</button>
+  <p class="msg msg-error" data-passkey-error hidden></p>
+</form>
+
+
+<details class="recovery">
+  <summary>Use a recovery code</summary>
+  <form method="post" action="/login/mfa">
+    <input type="hidden" name="method" value="recovery">
+    <label><span>Recovery code</span> <input name="code" autocomplete="off" autocapitalize="off" spellcheck="false" required></label>
+    <button type="submit">Verify</button>
+  </form>
+</details>
+
+
+<p class="aside"><a href="/login">Cancel</a></p>
+<script src="/static/passkey.js" defer></script>
+
+</main>
+</body>
+</html>

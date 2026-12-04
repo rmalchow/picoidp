@@ -173,9 +173,13 @@ func (h *handler) mountAdminApp(mux *http.ServeMux, app fs.FS, gate func(http.Re
 	mux.HandleFunc("GET /admin", func(w http.ResponseWriter, _ *http.Request) { redirect(w, "/admin/") })
 }
 
-// mountShared adds what both hosts serve: avatars and the pages' static files.
+// mountShared adds what both hosts serve: avatars, the theme files and the pages' static files.
 func (h *handler) mountShared(mux *http.ServeMux) {
 	mux.HandleFunc("GET /avatars/{id}", h.avatar)
+	// A wildcard fills a whole segment: /theme/{key}.css is no pattern, {name} is taken apart.
+	mux.HandleFunc("GET /theme/{name}", h.themeStylesheet)
+	mux.HandleFunc("GET /theme/{key}/logo", h.themeImage("logo"))
+	mux.HandleFunc("GET /theme/{key}/background", h.themeImage("background"))
 	mux.HandleFunc("GET /static/idp.css", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/css; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-cache")
@@ -286,6 +290,10 @@ type view struct {
 	LinkText string
 	Action   string            // sign-out form: the action, "" for /logout
 	Hidden   map[string]string // sign-out form: hidden fields (RP-initiated logout)
+	Theme    pageTheme         // filled by render
+
+	client  *string // when not nil, the client_id whose theme the page shows ("": the default)
+	builtin bool    // the error page: the built-in look, no lookup
 }
 
 // SignedIn is the user shown in the header, nil when signed out.
@@ -308,6 +316,7 @@ func (h *handler) render(w http.ResponseWriter, r *http.Request, status int, nam
 	if scripted[name] {
 		w.Header().Set("Content-Security-Policy", cspScripts)
 	}
+	v.Theme = h.pageTheme(r, v)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	if err := pages[name].ExecuteTemplate(w, "layout", v); err != nil {
@@ -324,7 +333,7 @@ func (h *handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		return // the client is gone
 	}
 	h.log.ErrorContext(r.Context(), "request failed", "path", r.URL.Path, "error", err)
-	h.notice(w, r, nil, http.StatusInternalServerError, "Something went wrong. Please try again later.")
+	h.render(w, r, http.StatusInternalServerError, "notice", &view{builtin: true, Notice: "Something went wrong. Please try again later."})
 }
 
 func (h *handler) throttled(w http.ResponseWriter, r *http.Request, st *state, wait time.Duration) {

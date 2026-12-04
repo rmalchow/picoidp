@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Choose a password · PicoIDP</title>
+<link rel="preload" href="/static/roboto-condensed.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/idp.css">
+<link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+</head>
+<body class="auth">
+<header class="top">
+  <a class="brand" href="/" aria-label="PicoIDP home"><span class="brand-mark" aria-hidden="true"></span>PicoIDP</a>
+  
+</header>
+<main class="card">
+<p class="msg msg-error" role="alert">The two new passwords differ.</p>
+
+
+<h1>Choose a new password</h1>
+<p class="lede">At least 6 characters.</p>
+<form method="post" action="/password/reset">
+  <input type="hidden" name="token" value="fixed-reset-token">
+  <label><span>New password</span> <input type="password" name="new" autocomplete="new-password" minlength="6" maxlength="1024" required autofocus></label>
+  <label><span>Repeat</span> <input type="password" name="repeat" autocomplete="new-password" minlength="6" maxlength="1024" required></label>
+  <button type="submit">Set password</button>
+</form>
+
+</main>
+</body>
+</html>

@@ -61,7 +61,8 @@ func (h *handler) rpLogout(w http.ResponseWriter, r *http.Request, st *state) {
 	if hint != "" {
 		aud, sid, err := h.oidc.LogoutHint(r.Context(), hint)
 		if errors.Is(err, oidc.ErrInvalidToken) || (err == nil && clientID != "" && clientID != aud) {
-			h.notice(w, r, st, http.StatusBadRequest, msgBadLogout)
+			// Nothing verified names the client: the default theme.
+			h.render(w, r, http.StatusBadRequest, "notice", &view{st: st, Notice: msgBadLogout, client: new(string)})
 			return
 		} else if err != nil {
 			h.fail(w, r, err)
@@ -69,12 +70,13 @@ func (h *handler) rpLogout(w http.ResponseWriter, r *http.Request, st *state) {
 		}
 		clientID, hintSID = aud, sid
 	}
+	themed := &clientID // the verified audience, else the given client_id
 	// 2. Where to go after?
 	target := "/login"
 	if after != "" {
 		c, err := h.dir.ClientBySlug(r.Context(), clientID)
 		if errors.Is(err, directory.ErrNotFound) || (err == nil && !slices.Contains(c.PostLogoutURIs, after)) {
-			h.notice(w, r, st, http.StatusBadRequest, msgBadLogout)
+			h.render(w, r, http.StatusBadRequest, "notice", &view{st: st, Notice: msgBadLogout, client: themed})
 			return
 		} else if err != nil {
 			h.fail(w, r, err)
@@ -105,7 +107,7 @@ func (h *handler) rpLogout(w http.ResponseWriter, r *http.Request, st *state) {
 				hidden[k] = v
 			}
 		}
-		h.render(w, r, http.StatusOK, "logout", &view{st: st, Action: "/oauth2/logout", Hidden: hidden})
+		h.render(w, r, http.StatusOK, "logout", &view{st: st, Action: "/oauth2/logout", Hidden: hidden, client: themed})
 		return
 	}
 	// 4. End: the session and every sign-in made in it.

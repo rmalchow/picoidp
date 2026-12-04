@@ -1,0 +1,71 @@
+package web
+
+import (
+	"bytes"
+	"flag"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/google/uuid"
+
+	"gitlab.rand0m.me/share/idp/backend/internal/auth"
+	"gitlab.rand0m.me/share/idp/backend/internal/directory"
+)
+
+var update = flag.Bool("update", false, "rewrite the golden files in testdata/")
+
+// goldenViews are fixed views of every page: no random passkey state, CSRF or reset token.
+func goldenViews() map[string]struct {
+	page string
+	v    *view
+} {
+	pk := &auth.PasskeyOptions{JSON: `{"challenge":"Y2hhbGxlbmdl","rpId":"www.idp.acmealias.org"}`, State: "fixed-state"}
+	signedIn := &state{cookie: "fixed-cookie", cur: &auth.Current{
+		Session: auth.Session{ID: uuid.MustParse("0193a5c4-0000-7000-8000-000000000001")},
+		User:    directory.User{DisplayName: "Alice Example"},
+	}}
+	return map[string]struct {
+		page string
+		v    *view
+	}{
+		"login":            {"login", &view{Return: "/oauth2/authorize?client_id=crm&state=x"}},
+		"login-passkey":    {"login", &view{Return: "/profile/", Passkey: pk, Error: msgBadCredentials, Login: "alice"}},
+		"mfa":              {"mfa", &view{MFA: &auth.Pending{Return: "/profile/", TOTP: true, Recovery: true, Passkey: pk}, Passkey: pk}},
+		"logout":           {"logout", &view{st: signedIn, Action: "/oauth2/logout", Hidden: map[string]string{"client_id": "crm", "state": "s"}}},
+		"forgot":           {"forgot", &view{}},
+		"reset":            {"reset", &view{Token: "fixed-reset-token", Error: msgMismatch}},
+		"notice":           {"notice", &view{Notice: msgForgotSent}},
+		"notice-with-link": {"notice", &view{st: signedIn, Notice: msgInvalidLink, Link: "/password/forgot", LinkText: "Request a new link"}},
+	}
+}
+
+// TestGoldenPages proves that, with no theme stored, theming changed no byte of any page
+// (login-theming design.md Decision 6). The golden files were written before the templates
+// changed; -update rewrites them.
+func TestGoldenPages(t *testing.T) {
+	for name, g := range goldenViews() {
+		g.v.Theme = builtinTheme()
+		var b bytes.Buffer
+		if err := pages[g.page].ExecuteTemplate(&b, "layout", g.v); err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join("testdata", "golden", name+".html")
+		if *update {
+			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, b.Bytes(), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			continue
+		}
+		want, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(b.Bytes(), want) {
+			t.Errorf("%s differs from %s:\n%s", name, path, b.String())
+		}
+	}
+}

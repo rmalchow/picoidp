@@ -1,6 +1,8 @@
-{{define "title"}}Sign in · PicoIDP{{end}}
+{{define "title"}}Sign in · {{.Theme.Wordmark}}{{end}}
 {{define "content"}}
-<h1>Sign in</h1>
+<h1>{{.Theme.Heading}}</h1>
+{{- with .Theme.Message}}
+<p class="lede message">{{.}}</p>{{end}}
 <form method="post" action="/login">
   <input type="hidden" name="return" value="{{.Return}}">
   <label><span>Username or email</span> <input name="login" value="{{.Login}}" autocomplete="username" required autofocus></label>

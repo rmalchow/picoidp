@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Sign out · PicoIDP</title>
+<link rel="preload" href="/static/roboto-condensed.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/idp.css">
+<link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+</head>
+<body class="auth">
+<header class="top">
+  <a class="brand" href="/" aria-label="PicoIDP home"><span class="brand-mark" aria-hidden="true"></span>PicoIDP</a>
+  <nav><a href="/profile/">Alice Example</a><a href="/logout">Sign out</a></nav>
+</header>
+<main class="card">
+
+
+
+<h1>Sign out?</h1>
+<p class="lede">This ends your session in this browser.</p>
+<form method="post" action="/oauth2/logout">
+  <input type="hidden" name="csrf" value="_qqc1V0qloY8_pu8QT2tMmruuSIij-4i7bz4NiVGA8U">
+  <input type="hidden" name="client_id" value="crm">
+  <input type="hidden" name="state" value="s">
+  <button type="submit">Sign out</button>
+</form>
+<p class="aside"><a href="/">Cancel</a></p>
+
+</main>
+</body>
+</html>
