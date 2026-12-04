@@ -126,9 +126,10 @@ body.auth > .card { margin-block: auto; }
   text-decoration: none;
   border-radius: var(--radius-m);
 }
-/* The mark (docs/brand/pico-mark-small.svg), inline in the text colour: a card with a portrait and three lines. */
-.brand-mark { display: block; height: 1.5rem; width: auto; aspect-ratio: 220 / 100; flex: none; }
 .brand-logo { display: block; width: auto; height: auto; max-width: 12.5rem; max-height: 2.5rem; }
+/* The built-in logo (docs/brand/builtin-logo.svg), inline in currentColor: the link shade of the accent,
+   which keeps 3:1 against the page in both schemes (builtin-logo design.md Decision 3). */
+.brand-logo.builtin { color: var(--color-link); height: 2rem; width: auto; aspect-ratio: 220 / 100; flex: none; }
 .top nav { display: flex; gap: var(--space-4); font-size: var(--font-size-s); }
 .top nav a { color: var(--color-text-muted); text-decoration: none; font-weight: 500; }
 .top nav a:hover { color: var(--color-text); }

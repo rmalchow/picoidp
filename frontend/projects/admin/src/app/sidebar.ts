@@ -51,7 +51,7 @@ export function sectionOf(url: string, viewing: Kind | null): Section | null {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="drawer-head">
-      <span class="brand" role="img" aria-label="PicoIDP"><svg class="brand-mark" viewBox="0 0 220 100" aria-hidden="true" focusable="false"><path fill="currentColor" fill-rule="evenodd" d="M24 0h52a24 24 0 0 1 24 24v52a24 24 0 0 1-24 24H24A24 24 0 0 1 0 76V24A24 24 0 0 1 24 0zM50 20a30 30 0 1 0 0 60a30 30 0 1 0 0-60z"/><rect fill="currentColor" x="120" y="0" width="100" height="25" rx="10"/><rect fill="currentColor" x="120" y="37.5" width="90" height="25" rx="10"/><rect fill="currentColor" x="120" y="75" width="60" height="25" rx="10"/></svg></span>
+      <span class="brand" role="img" aria-label="PicoIDP"><svg class="brand-mark" viewBox="0 0 220 100" fill="currentColor" aria-hidden="true" focusable="false"><path fill-rule="evenodd" d="M12.5 0h75a12.5 12.5 0 0 1 12.5 12.5v75a12.5 12.5 0 0 1-12.5 12.5h-75A12.5 12.5 0 0 1 0 87.5v-75A12.5 12.5 0 0 1 12.5 0zM50 18.75a31.25 31.25 0 1 0 0 62.5a31.25 31.25 0 1 0 0-62.5zM50 31.25a18.75 18.75 0 1 1 0 37.5a18.75 18.75 0 1 1 0-37.5z"/><rect x="120" y="0" width="100" height="25" rx="10"/><rect x="120" y="37.5" width="90" height="25" rx="10"/><rect x="120" y="75" width="60" height="25" rx="10"/></svg></span>
       <button type="button" class="icon-btn" aria-label="Close sections" title="Close" (click)="close.emit()"><idp-icon name="x" /></button>
     </div>
     <nav aria-label="Sections">
@@ -83,7 +83,8 @@ export function sectionOf(url: string, viewing: Kind | null): Section | null {
     :host { display: block; padding: var(--space-4) var(--space-3); }
     .drawer-head { display: none; align-items: center; justify-content: space-between; padding: 0 0 var(--space-3) var(--space-3); margin-bottom: var(--space-2); border-bottom: 1px solid var(--color-border); }
     .brand { display: inline-flex; align-items: center; gap: var(--space-2); font-weight: 700; font-size: var(--font-size-l); letter-spacing: -0.02em; }
-    .brand-mark { display: block; height: 1.25rem; width: auto; aspect-ratio: 220 / 100; flex: none; }
+    /* The built-in logo (docs/brand/builtin-logo.svg, verbatim: check.sh), as in the kit's top bar. */
+    .brand-mark { display: block; height: 1.25rem; width: auto; aspect-ratio: 220 / 100; flex: none; color: var(--color-primary); }
     @media (max-width: 48rem) { .drawer-head { display: flex; } }
     nav { display: flex; flex-direction: column; gap: 2px; }
     .label {
@@ -96,7 +97,7 @@ export function sectionOf(url: string, viewing: Kind | null): Section | null {
     }
     a idp-icon { width: 1.125rem; height: 1.125rem; color: var(--k, var(--color-text-muted)); }
     a:hover { background: var(--color-surface-hover); color: var(--color-text); }
-    a.on { background: var(--color-primary-subtle); color: var(--color-primary); }
+    a.on { background: var(--color-primary-subtle); color: var(--color-primary-text); }
     a.on idp-icon { color: var(--k, var(--color-primary)); }
   `,
 })

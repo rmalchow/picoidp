@@ -20,7 +20,7 @@ describe('ThemePreview', () => {
     const img = el.querySelector<HTMLImageElement>('img.logo')!;
     expect(img.getAttribute('src')).toBe(crmLogo.url);
     expect(img.alt).toBe('ACME');
-    expect(el.querySelector('.mark')).toBeNull();
+    expect(el.querySelector('svg.builtin')).toBeNull();
     expect(el.querySelector('.heading')!.textContent).toBe('Sign in to Sales CRM');
     expect(el.querySelector('.message')!.textContent).toBe('Use your company account.');
     expect(el.querySelector('.title')!.textContent).toBe('Sign in · ACME');
@@ -29,8 +29,10 @@ describe('ThemePreview', () => {
 
   it('shows the built-in look when nothing is stored', () => {
     const el = render(applied(empty));
-    expect(el.querySelector('.mark')).not.toBeNull();
-    expect(el.querySelector('.word')!.textContent).toBe('PicoIDP');
+    const top = el.querySelector('.top')!;
+    expect(top.querySelector('svg.builtin')).not.toBeNull();
+    expect(top.textContent).not.toContain('PicoIDP');
+    expect(el.querySelector('.title')!.textContent).toBe('Sign in · PicoIDP');
     expect(el.querySelector('.heading')!.textContent).toBe('Sign in');
     expect(el.querySelector('.message')).toBeNull();
     expect(el.querySelector<HTMLElement>('.frame')!.style.getPropertyValue('--accent')).toBe(BUILT_IN.accent);

@@ -69,7 +69,7 @@ import { describeUserAgent } from './user-agent';
     .small { font-size: var(--font-size-s); }
     .tag {
       margin-left: var(--space-2); padding: 0 var(--space-2); font-size: var(--font-size-xs);
-      color: var(--color-primary); background: var(--color-primary-subtle); border-radius: var(--radius-s);
+      color: var(--color-primary-text); background: var(--color-primary-subtle); border-radius: var(--radius-s);
     }
   `,
 })

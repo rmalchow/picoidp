@@ -101,7 +101,7 @@ theme, and one empty in both SHALL show the built-in look. A page SHALL belong t
 else to its `client_id`, except a page refusing the hint; on `/login` and `/login/passkey`, to the
 `client_id` of an accepted return target whose path is `/oauth2/authorize`; on `/signup`, likewise by its
 return target; on the second-factor form, to that of the pending sign-in's return target; and on the pages
-of a sign-up link, to that of the return target the link carries. Any other page, and a page naming no directory
+of a sign-up link, to that of the return target its pending sign-up holds. Any other page, and a page naming no directory
 client, SHALL show the default theme. The client SHALL serve only to pick the theme. A page reporting
 an internal error, and a page whose themes cannot be read, SHALL be served in the built-in look.
 
@@ -142,23 +142,29 @@ an internal error, and a page whose themes cannot be read, SHALL be served in th
 - **THEN** the confirmation page shows crm's theme
 
 ### Requirement: Themed pages
-The wordmark SHALL name every page in its title and SHALL be shown in the page header unless there is a
-logo; a logo SHALL be shown alone in the header, with the wordmark as its text alternative. The heading
+The wordmark SHALL name every page in its title and SHALL be the text alternative of the page header's
+logo. The header SHALL show the theme's logo, or else the built-in logo drawn in a shade of the accent, and
+SHALL NOT show the wordmark as text. The heading
 SHALL replace the sign-in page's heading, and the message SHALL be shown under it on the sign-in page,
 line breaks kept. The accent SHALL colour buttons, links and the focus ring, with white text on accent
 fills in light and dark mode; other shades SHALL be derived from it, not stored, and text drawn in a
-shade of the accent SHALL have a contrast of at least 4.5:1 against what it is drawn on. A background SHALL fill
+shade of the accent SHALL have a contrast of at least 4.5:1, and a graphic drawn in a shade of the accent at
+least 3:1, against what it is drawn on. A background SHALL fill
 the page behind the card, darkened by a scrim in dark mode. Theme values SHALL reach the page only through
 escaped template output and stylesheets and images the idp serves itself. With no theme stored, every page
 SHALL be identical to the page without theming.
 
-#### Scenario: Logo replaces the mark
+#### Scenario: Logo replaces the built-in logo
 - **WHEN** the default theme has the wordmark `ACME` and a logo, and `/password/forgot` is served
-- **THEN** the header shows the logo with the text alternative `ACME` and neither the built-in mark nor the word `ACME`, and the title ends in `· ACME`
+- **THEN** the header shows the logo with the text alternative `ACME` and neither the built-in logo nor the word `ACME`, and the title ends in `· ACME`
 
 #### Scenario: Wordmark without logo
 - **WHEN** the default theme has only the wordmark `ACME`
-- **THEN** the header shows the built-in mark followed by `ACME`
+- **THEN** the header shows the built-in logo with the text alternative `ACME` and not the word `ACME`
+
+#### Scenario: Built-in logo in the client's accent
+- **WHEN** neither the default theme nor crm's has a logo, crm's theme has the accent `#c2410c`, and crm's sign-in page is served
+- **THEN** the header's built-in logo is drawn in `#c2410c` in the light colour scheme, and in a lighter shade of it with at least 3:1 against the page in the dark scheme
 
 #### Scenario: Accent through a stylesheet
 - **WHEN** crm's theme has the accent `#c2410c` and its sign-in page is served
@@ -166,13 +172,14 @@ SHALL be identical to the page without theming.
 
 #### Scenario: Nothing stored
 - **WHEN** no theme is stored and `/login` is served
-- **THEN** the page shows `PicoIDP` and `Sign in`, links no theme stylesheet, and equals the page served without theming
+- **THEN** the page shows the built-in logo with the text alternative `PicoIDP` and the heading `Sign in`, links no theme stylesheet, and equals the page served without theming
 
 ### Requirement: Theme files
 The idp SHALL serve without authentication, for `{key}` being `default` or a client's object id, the
 merged theme's stylesheet at `GET /theme/{key}.css` and the images stored for that theme at
 `GET /theme/{key}/logo` and `GET /theme/{key}/background`, and SHALL answer 404 for a client without a stored theme, for an image not stored,
-and for any other key. Pages SHALL link them with a version parameter derived from the served content.
+and for any other key. Sign-in pages SHALL link them with a version parameter derived from the served
+content; the admin app SHALL link the default stylesheet without one, revalidating it at each load.
 Each response SHALL carry an ETag derived from its content, and SHALL be cacheable for a year as immutable
 only when its version parameter equals the content's version exactly, and to be revalidated otherwise,
 a missing version parameter included. An unchanged image SHALL be revalidated without reading its
@@ -207,6 +214,10 @@ served with `X-Content-Type-Options: nosniff`, a Content-Security-Policy that sa
 #### Scenario: Client without a theme
 - **WHEN** `/theme/{wiki}.css` is requested while wiki has no stored theme
 - **THEN** the response is 404
+
+#### Scenario: Admin app link
+- **WHEN** the admin app's entry page is served
+- **THEN** it links `/theme/default.css` without `v`, and a request for it with the ETag of the unchanged stylesheet is answered 304
 
 ### Requirement: Theme changes audited
 Every change of a theme SHALL record one `theme.update` event in the same transaction, targeting the

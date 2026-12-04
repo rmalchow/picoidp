@@ -15,3 +15,11 @@ CGO_ENABLED=0 go build -o /dev/null ./cmd/idp
 # database, so a migration forgotten in one dialect fails before any test server is involved.
 go test -count=1 ./migrations/
 go mod tidy -diff
+# The built-in logo is inlined in four places; each must hold docs/brand/builtin-logo.svg's four
+# shape lines verbatim (builtin-logo design.md Decision 1a).
+grep -E '^<(path|rect) ' ../docs/brand/builtin-logo.svg | while IFS= read -r shape; do
+	for f in internal/web/templates/layout.html ../frontend/projects/kit/src/top-bar.ts \
+		../frontend/projects/admin/src/app/sidebar.ts ../frontend/projects/admin/src/app/theme-preview.ts; do
+		grep -qF -- "$shape" "$f" || { echo "built-in logo: $f differs from docs/brand/builtin-logo.svg"; exit 1; }
+	done
+done

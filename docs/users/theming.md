@@ -11,18 +11,24 @@ reset, sign-out, and the error and notice pages. It does not change My profile o
 
 | Field | Where it shows | Rules |
 |---|---|---|
-| Wordmark | Page header (next to the built-in mark) and every page title: `Sign in · ACME` | Plain text, one line, at most 40 characters |
+| Wordmark | Every page title (`Sign in · ACME`) and the header logo's text alternative; not shown as text | Plain text, one line, at most 40 characters |
 | Heading | Replaces "Sign in" on the sign-in page | Plain text, one line, at most 80 characters |
 | Message | Under the heading on the sign-in page, line breaks kept | Plain text, at most 500 characters |
-| Accent | Buttons, links and the focus ring; lighter and darker shades are derived from it | `#` and six hex digits; must give white text a contrast of at least 4.5:1 |
-| Logo | Replaces the built-in mark and the wordmark in the header; the wordmark becomes its text alternative | PNG, JPEG or WebP, upload ≤ 2 MiB; scaled down to fit 512 × 128 |
+| Accent | Buttons, links and the focus ring; lighter and darker shades are derived from it. The default theme's accent also colours the administration (from its next load), not My profile | `#` and six hex digits; must give white text a contrast of at least 4.5:1 |
+| Logo | The page header, in place of the built-in logo; the wordmark is its text alternative | PNG, JPEG or WebP, upload ≤ 2 MiB; scaled down to fit 512 × 128 |
 | Background | Fills the page behind the sign-in card (darkened in dark mode) | PNG, JPEG or WebP, upload ≤ 2 MiB; scaled down to fit 2560 × 1600, stored as JPEG |
 
 Texts are always shown as text: `<b>ACME</b>` appears literally, with the angle brackets. Invisible
 formatting characters (such as right-to-left overrides) are refused.
 
-Without any theme, the pages show the built-in look: the mark and the name **PicoIDP**, the heading
-"Sign in", and the accent `#0b5cad`.
+Without any theme, the pages show the built-in look: the built-in logo (a rounded square with a ring
+and three bars, a placeholder for your own), the heading "Sign in", the accent `#0b5cad`, and the title
+`Sign in · PicoIDP`.
+
+**Without a logo the header shows the built-in logo, never the wordmark as text.** It is drawn in the
+accent (in dark mode a lighter shade of it), so a client with its own accent gets the logo in its colour.
+To show your name in the header, upload a logo. The built-in logo is also available as an SVG in any
+colour: `docs/brand/builtin-logo.svg` in the repository, drawn in `currentColor`.
 
 ## Default theme and client themes
 

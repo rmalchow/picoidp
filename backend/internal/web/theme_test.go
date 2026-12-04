@@ -270,7 +270,7 @@ func TestThemedPages(t *testing.T) {
 		}
 		wants("mfa 429", body(resp), "default")
 
-		// Markup stays text; a logo replaces mark and wordmark; the CSP of every page is unchanged.
+		// Markup stays text; a logo replaces the built-in logo; the CSP of every page is unchanged.
 		ctx := context.Background()
 		mark := "<b>ACME</b>"
 		if _, err := f.dir.UpdateTheme(ctx, directory.System, directory.DefaultSettingsID, directory.ThemePatch{Wordmark: &mark}); err != nil {
@@ -278,8 +278,8 @@ func TestThemedPages(t *testing.T) {
 		}
 		page := body(f.do(t, "GET", "/password/forgot", "", nil))
 		wants("escaped", page, "default", "Forgot password · &lt;b&gt;ACME&lt;/b&gt;", `alt="&lt;b&gt;ACME&lt;/b&gt;"`)
-		if strings.Contains(page, mark) || strings.Contains(page, "brand-mark") {
-			t.Errorf("markup or mark on the page:\n%s", page)
+		if strings.Contains(page, mark) || strings.Contains(page, "builtin") {
+			t.Errorf("markup or built-in logo on the page:\n%s", page)
 		}
 		for _, target := range []string{"/login", "/password/forgot", "/login?return=" + url.QueryEscape(authorizeURL())} {
 			resp := f.do(t, "GET", target, "", nil)
@@ -288,16 +288,22 @@ func TestThemedPages(t *testing.T) {
 			}
 		}
 		resp = f.do(t, "GET", "/logout", bob, nil)
-		if resp.Header.Get("Content-Security-Policy") != csp || !strings.Contains(body(resp), "brand-logo") {
+		if resp.Header.Get("Content-Security-Policy") != csp || !strings.Contains(body(resp), `<img class="brand-logo"`) {
 			t.Errorf("logout page: %q", resp.Header.Get("Content-Security-Policy"))
 		}
 
-		// Without a logo: the mark and the wordmark.
+		// Without a logo: the built-in logo alone, the wordmark only as label and title.
 		if _, err := f.dir.SetThemeImage(ctx, directory.System, directory.DefaultSettingsID, "logo", nil); err != nil {
 			t.Fatal(err)
 		}
 		wants("no logo", body(f.do(t, "GET", "/password/forgot", "", nil)), "default",
-			`</svg>&lt;b&gt;ACME&lt;/b&gt;</a>`)
+			`aria-label="&lt;b&gt;ACME&lt;/b&gt; home"`, `<svg class="brand-logo builtin"`, `</svg></a>`)
+		// crm without a logo: the built-in logo, coloured through crm's accent stylesheet.
+		if _, err := f.dir.SetThemeImage(ctx, directory.System, f.crm.ID, "logo", nil); err != nil {
+			t.Fatal(err)
+		}
+		wants("no logo, crm", body(f.do(t, "GET", "/login?return="+url.QueryEscape(crmAuth), "", nil)), crm,
+			`<body class="auth accent">`, `<svg class="brand-logo builtin"`, `</svg></a>`, `href="/theme/`+crm+`.css?v=`)
 
 		// Themes that cannot be read: the built-in look, status 200.
 		failing := func(db *gorm.DB) {

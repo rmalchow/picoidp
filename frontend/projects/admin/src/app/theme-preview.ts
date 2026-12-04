@@ -20,7 +20,7 @@ import type { AppliedTheme } from './login-theme';
             @if (theme().logo; as l) {
               <img class="logo" [src]="l.url" [alt]="theme().wordmark" />
             } @else {
-              <span class="brand"><span class="mark" aria-hidden="true"></span><span class="word">{{ theme().wordmark }}</span></span>
+              <svg class="builtin" viewBox="0 0 220 100" fill="currentColor" aria-hidden="true" focusable="false"><path fill-rule="evenodd" d="M12.5 0h75a12.5 12.5 0 0 1 12.5 12.5v75a12.5 12.5 0 0 1-12.5 12.5h-75A12.5 12.5 0 0 1 0 87.5v-75A12.5 12.5 0 0 1 12.5 0zM50 18.75a31.25 31.25 0 1 0 0 62.5a31.25 31.25 0 1 0 0-62.5zM50 31.25a18.75 18.75 0 1 1 0 37.5a18.75 18.75 0 1 1 0-37.5z"/><rect x="120" y="0" width="100" height="25" rx="10"/><rect x="120" y="37.5" width="90" height="25" rx="10"/><rect x="120" y="75" width="60" height="25" rx="10"/></svg>
             }
           </div>
           <div class="card">
@@ -47,12 +47,8 @@ import type { AppliedTheme } from './login-theme';
     .top { display: flex; align-items: center; height: 2.75rem; padding: 0 0.9rem; flex: none; }
     .backdrop .top { background: rgb(255 255 255 / 0.85); }
     .logo { display: block; max-height: 1.75rem; max-width: 9rem; }
-    .brand { display: inline-flex; align-items: center; gap: 0.4rem; font-weight: 700; font-size: 0.95rem; min-width: 0; }
-    .word { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .mark { position: relative; flex: none; width: 1.25rem; height: 1.25rem; border-radius: 5px; background: var(--accent); }
-    .mark::before, .mark::after { content: ''; position: absolute; left: 50%; background: #ffffff; }
-    .mark::before { top: 0.28rem; width: 0.38rem; height: 0.38rem; margin-left: -0.19rem; border-radius: 50%; }
-    .mark::after { top: 0.5rem; width: 0.22rem; height: 0.44rem; margin-left: -0.11rem; border-radius: 1px 1px 2px 2px; }
+    /* The built-in logo (docs/brand/builtin-logo.svg, verbatim: check.sh), the page's 2rem at 1.75/2.5. */
+    .builtin { display: block; height: 1.4rem; width: auto; aspect-ratio: 220 / 100; flex: none; color: var(--accent); }
     .card {
       display: flex; flex-direction: column; gap: 0.45rem; width: min(15rem, 70%); margin: auto; padding: 0.9rem 1rem;
       background: #ffffff; border: 1px solid #dde1e7; border-radius: 8px; box-shadow: 0 1px 3px rgb(0 0 0 / 0.08);

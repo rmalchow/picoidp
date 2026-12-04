@@ -38,7 +38,7 @@ import { PAGE_SIZES, type Paging } from './paging';
     }
     button.num:hover { color: var(--color-text); background: var(--color-surface-hover); }
     .num.void { visibility: hidden; }
-    .cur { border-radius: var(--radius-m); font-weight: 600; color: var(--color-primary); background: var(--color-primary-subtle); }
+    .cur { border-radius: var(--radius-m); font-weight: 600; color: var(--color-primary-text); background: var(--color-primary-subtle); }
   `,
 })
 export class Pager {

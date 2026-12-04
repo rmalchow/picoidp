@@ -88,7 +88,7 @@ const AVATAR_SIZE = 256;
     .initials {
       display: inline-flex; align-items: center; justify-content: center;
       font-size: var(--font-size-xl); font-weight: 600;
-      color: var(--color-primary); background: var(--color-primary-subtle);
+      color: var(--color-primary-text); background: var(--color-primary-subtle);
     }
     label.button {
       display: inline-flex; align-items: center; gap: var(--space-2); margin: 0;

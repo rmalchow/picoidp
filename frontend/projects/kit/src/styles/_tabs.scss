@@ -17,6 +17,6 @@
     white-space: nowrap;
     border-bottom: 2px solid transparent;
     &:hover { color: var(--color-text); }
-    &.active, &[aria-current='page'] { color: var(--color-primary); border-bottom-color: var(--color-primary); }
+    &.active, &[aria-current='page'] { color: var(--color-primary-text); border-bottom-color: var(--color-primary); }
   }
 }

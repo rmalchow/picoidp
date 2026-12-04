@@ -16,11 +16,18 @@
   --color-disabled-border: color-mix(in srgb, var(--color-border) 55%, var(--color-surface));
   --color-disabled-bg: color-mix(in srgb, var(--color-surface-sunken) 70%, transparent);
   --color-text-inverse: var(--white);
-  --color-primary: var(--blue-600);
-  --color-primary-hover: var(--blue-700);
-  --color-primary-subtle: var(--blue-50);
+  // The primary family follows --accent when /theme/default.css sets it (the admin app links it).
+  // An --ac-* intermediate is guaranteed-invalid without --accent, so var() takes the fallback:
+  // the exact built-in value (admin-accent design.md Decision 2). The dark mixin redeclares them.
+  --ac-hover: color-mix(in srgb, var(--accent), black 20%);
+  --ac-subtle: color-mix(in srgb, var(--accent) 10%, white);
+  --color-primary: var(--accent, var(--blue-600));
+  --color-primary-hover: var(--ac-hover, var(--blue-700));
+  --color-primary-subtle: var(--ac-subtle, var(--blue-50));
   --color-primary-selected: var(--blue-100);
-  --color-link: var(--blue-600);
+  // Text drawn in the accent: the hover shade, at least 4.5:1 on the page and the tints (Decision 3).
+  --color-primary-text: var(--ac-hover, var(--blue-600));
+  --color-link: var(--ac-hover, var(--blue-600));
   --color-danger: var(--red-600);
   --color-danger-hover: var(--red-700);
   --color-danger-subtle: var(--red-50);
@@ -51,11 +58,16 @@
   --color-text: #e6e9ee;
   --color-text-muted: #9aa3b0;
   --color-text-inverse: #0e1116;
-  --color-primary: #7ab4ff;
-  --color-primary-hover: #9cc7ff;
-  --color-primary-subtle: #16243a;
+  // The accent lightened, with dark text on fills (admin-accent design.md Decision 4).
+  --ac-hover: color-mix(in srgb, var(--accent), white 75%);
+  --ac-subtle: color-mix(in srgb, var(--accent) 22%, #161a20);
+  --ac-light: color-mix(in srgb, var(--accent), white 60%);
+  --color-primary: var(--ac-light, #7ab4ff);
+  --color-primary-hover: var(--ac-hover, #9cc7ff);
+  --color-primary-subtle: var(--ac-subtle, #16243a);
   --color-primary-selected: #1d3556;
-  --color-link: #7ab4ff;
+  --color-primary-text: var(--ac-light, #7ab4ff);
+  --color-link: var(--ac-light, #7ab4ff);
   --color-danger: #f07070;
   --color-danger-hover: #f59a9a;
   --color-danger-subtle: #3a1c1c;

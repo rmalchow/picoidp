@@ -23,7 +23,7 @@ export function initials(name: string): string {
       display: inline-flex; align-items: center; justify-content: center; flex: none;
       width: 1.75rem; height: 1.75rem; border-radius: 50%; overflow: hidden;
       font-size: var(--font-size-xs); font-weight: 600;
-      color: var(--color-primary); background: var(--color-primary-subtle);
+      color: var(--color-primary-text); background: var(--color-primary-subtle);
     }
     img { width: 100%; height: 100%; object-fit: cover; }
   `,
