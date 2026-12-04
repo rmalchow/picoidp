@@ -418,7 +418,7 @@ the object's permissions as returned contain `read`, and SHALL be plain text oth
 The Users, Groups, Clients and Folders sections SHALL list the readable objects of their kind as entity
 chips, in pages by the admin API's cursor, with the number of matching objects and a search field querying
 while the administrator types; the Users section SHALL hide inactive users unless asked to include them, and SHALL offer a filter
-listing only the users awaiting approval.
+listing only the users awaiting approval. Each listed user SHALL show whether it has TOTP and how many passkeys.
 The search text and filters SHALL be part of the URL. Each section SHALL offer, in its headline, the create
 page of its kind, and only when the caller holds `create` on some folder.
 
@@ -446,6 +446,10 @@ page of its kind, and only when the caller holds `create` on some folder.
 - **WHEN** an administrator opens Users and chooses "Awaiting approval" while nina awaits approval
 - **THEN** `/admin/users?awaiting=1` lists nina and no user who does not await approval
 
+#### Scenario: Factors in the list
+- **WHEN** an administrator opens Users while xena has only an authenticator app and walter also two passkeys
+- **THEN** xena's row shows TOTP, and walter's row shows TOTP and Passkey ×2
+
 ### Requirement: Overview
 The Overview, the app's landing page, SHALL show each of the caller's roots as an entity chip with the
 permissions the caller holds on it and what they allow and do not allow, the numbers of users, groups,
@@ -469,7 +473,7 @@ anything.
 ### Requirement: Members and memberships
 The Attributes section of a group SHALL list its members, and that of a user the groups the user is a
 member of, each in pages by the admin API's cursor, searchable, filterable to entries with an expiry, and
-showing each entry's expiry and note. The list SHALL end with a row adding entries. Adding a member SHALL
+showing each entry's expiry and note, and a member's TOTP and number of passkeys. The list SHALL end with a row adding entries. Adding a member SHALL
 offer users only. Adding a user to groups SHALL be offered, with one optional expiry date and note for all
 of them, when the caller holds `members` on a group, offering only such groups the user is not already a
 member of. Several members or groups SHALL be addable at once, each refusal reported. Adding, renewing and
@@ -498,6 +502,10 @@ removing a member SHALL be confirmed by a notice.
 #### Scenario: Cancel resets
 - **WHEN** an administrator has picked users in the row adding members to `eng-admins` and cancels
 - **THEN** the row is empty and nothing was added
+
+#### Scenario: Factors of members
+- **WHEN** an administrator opens the group `finance`, whose members are walter, with an authenticator app and two passkeys, and xena, with an authenticator app only
+- **THEN** walter's row shows TOTP and Passkey ×2, and xena's row shows TOTP
 
 ### Requirement: Access section
 The Access section SHALL offer an Incoming view, listing the entries that apply to the object, when the
@@ -606,7 +614,8 @@ SHALL be shown faded in text and outline, apart both from an enabled control and
 read-only. A list of values SHALL be shown one value per row beside its label; editing SHALL offer
 removing each row and SHALL end the list with a row adding a value. A user's attributes SHALL be grouped
 under Identity and Account. Whether a user has a second factor SHALL be shown as a mark beside the user's
-name and in a Second factor section of its own.
+name and in a Second factor section of its own, each also showing whether the user has TOTP and how many
+passkeys.
 
 #### Scenario: Nothing moves on edit
 - **WHEN** an administrator holding `write` on alice chooses to edit her attributes
@@ -627,6 +636,10 @@ name and in a Second factor section of its own.
 #### Scenario: Second factor shown
 - **WHEN** an administrator opens nina, who has enrolled an authenticator app
 - **THEN** nina's name carries a 2FA mark and her Second factor section states that a second factor is enrolled
+
+#### Scenario: Factors told apart
+- **WHEN** an administrator opens walter, who has an authenticator app and two passkeys
+- **THEN** his name carries the marks 2FA, TOTP and Passkey ×2, and his Second factor section names an authenticator app and 2 passkeys
 
 #### Scenario: Value list row by row
 - **WHEN** an administrator edits the client `wiki` with two redirect URIs

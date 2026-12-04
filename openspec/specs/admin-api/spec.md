@@ -274,7 +274,8 @@ request:
 `GET /api/folders/{id}/children` SHALL list the folder's readable child folders, users, groups and clients.
 `GET /api/objects/{id}` SHALL return the object's attributes and the folders above it, from the root down.
 A user SHALL be returned with whether the user is active, when it was approved or that it awaits approval,
-and whether it has a second factor, and a client with its
+whether it has a second factor, whether it has a TOTP secret and how many passkeys it has, and never a
+factor's secret, identifier, name or key; and a client with its
 settings and its principals, each named as a related object, and never its secret or secret hash.
 Listings and search results MAY omit a client's principals.
 
@@ -306,6 +307,10 @@ Listings and search results MAY omit a client's principals.
 - **WHEN** an administrator requests nina, who awaits approval
 - **THEN** the response gives her as not active and with no approval time
 
+#### Scenario: Factors of a user
+- **WHEN** carol, holding `read` on walter, who has a TOTP secret and two passkeys, requests walter
+- **THEN** the response gives him with a second factor, a TOTP secret and two passkeys, and no passkey's name, id or key
+
 ### Requirement: Directory writes
 `POST /api/folders/{id}/{folders|users|groups|clients}` SHALL create an object of that kind in the folder,
 `PATCH /api/objects/{id}` SHALL change the attributes the body names, valid for the object's kind,
@@ -329,7 +334,8 @@ object.
 
 ### Requirement: Memberships over the API
 `GET /api/groups/{id}/members` SHALL list the group's members, which are users, with each membership's
-expiry and note. `POST /api/groups/{id}/members` SHALL add a user as a member, or renew its membership,
+expiry and note, and with whether each member the caller can read has a TOTP secret and how many
+passkeys it has. `POST /api/groups/{id}/members` SHALL add a user as a member, or renew its membership,
 under the directory's rules; a readable object that is not a user SHALL be refused with 422 naming
 `member_id`. `DELETE /api/groups/{id}/members/{member}` SHALL remove one.
 `GET /api/principals/{id}/memberships` SHALL list the memberships of a user, each naming the group, with
@@ -356,6 +362,10 @@ with an expiry, and SHALL be paged by the listing cursor, by name, as `{items, n
 #### Scenario: Filter on an unreadable member
 - **WHEN** bob, holding `read` on `wiki-editors` but not on its member uma, whose email is `uma@idp.acmealias.org`, requests its members with `q=uma@idp`
 - **THEN** uma is not listed, while `q=uma` lists her
+
+#### Scenario: Factors of members
+- **WHEN** an administrator holding `read` on the group `finance` and its members requests its members while walter has a TOTP secret and two passkeys and xena only a TOTP secret
+- **THEN** walter is listed with a TOTP secret and two passkeys, and xena with a TOTP secret and none
 
 ### Requirement: ACLs over the API
 `GET /api/objects/{id}/acl` SHALL list the entries applying to the object, each naming its principal, its
