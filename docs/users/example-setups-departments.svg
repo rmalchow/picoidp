@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 523 314" width="523" height="314" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#161a20"><title id="t">Folder tree of setup 2, a company with departments and delegated administrators</title><desc id="d">The root folder holds the group admins, the clients wiki and crm, and the folder staff. staff holds the groups oncall and wiki-editors and one folder per department: engineering (users, groups engineering and eng-admins), sales (users, group sales), support (users, group support), hr (users uma and victor, group hr), finance (users walter and xena, group finance).</desc><defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#525b68"/></marker></defs><path d="M21 32V52H36" fill="none" stroke="#868f9c" stroke-width="1.25"/>
+<path d="M21 52V82H36" fill="none" stroke="#868f9c" stroke-width="1.25"/>
+<path d="M21 82V112H36" fill="none" stroke="#868f9c" stroke-width="1.25"/>
+<path d="M47 122V142H62" fill="none" stroke="#868f9c" stroke-width="1.25"/>
+<path d="M47 142V172H62" fill="none" stroke="#868f9c" stroke-width="1.25"/>
+<path d="M47 172V202H62" fill="none" stroke="#868f9c" stroke-width="1.25"/>
+<path d="M47 202V232H62" fill="none" stroke="#868f9c" stroke-width="1.25"/>
+<path d="M47 232V262H62" fill="none" stroke="#868f9c" stroke-width="1.25"/>
+<path d="M47 262V292H62" fill="none" stroke="#868f9c" stroke-width="1.25"/>
+<rect x="14" y="13" width="47" height="18" rx="9" fill="#fdf3e1" stroke="#b26a00" stroke-width="0.75"/><text x="37.5" y="26" text-anchor="middle" font-size="11" font-weight="600" fill="#b26a00">folder</text>
+<text x="69" y="27"><tspan font-weight="600">/</tspan></text>
+<rect x="40" y="43" width="40.8" height="18" rx="9" fill="#f1ebfb" stroke="#6b3fb5" stroke-width="0.75"/><text x="60.4" y="56" text-anchor="middle" font-size="11" font-weight="600" fill="#6b3fb5">group</text>
+<text x="88.8" y="57"><tspan font-weight="600">admins</tspan></text>
+<rect x="40" y="73" width="53.1" height="18" rx="9" fill="#e3f5f2" stroke="#0f7c74" stroke-width="0.75"/><text x="66.6" y="86" text-anchor="middle" font-size="11" font-weight="600" fill="#0f7c74">clients</text>
+<text x="101.1" y="87"><tspan font-weight="600">wiki, crm</tspan></text>
+<rect x="40" y="103" width="47" height="18" rx="9" fill="#fdf3e1" stroke="#b26a00" stroke-width="0.75"/><text x="63.5" y="116" text-anchor="middle" font-size="11" font-weight="600" fill="#b26a00">folder</text>
+<text x="95" y="117"><tspan font-weight="600">staff/</tspan></text>
+<rect x="66" y="133" width="47" height="18" rx="9" fill="#f1ebfb" stroke="#6b3fb5" stroke-width="0.75"/><text x="89.5" y="146" text-anchor="middle" font-size="11" font-weight="600" fill="#6b3fb5">groups</text>
+<text x="121" y="147"><tspan font-weight="600">oncall, wiki-editors</tspan></text>
+<rect x="66" y="163" width="47" height="18" rx="9" fill="#fdf3e1" stroke="#b26a00" stroke-width="0.75"/><text x="89.5" y="176" text-anchor="middle" font-size="11" font-weight="600" fill="#b26a00">folder</text>
+<text x="121" y="177"><tspan font-weight="600">engineering/</tspan><tspan dx="10" fill="#525b68">users …, groups engineering, eng-admins</tspan></text>
+<rect x="66" y="193" width="47" height="18" rx="9" fill="#fdf3e1" stroke="#b26a00" stroke-width="0.75"/><text x="89.5" y="206" text-anchor="middle" font-size="11" font-weight="600" fill="#b26a00">folder</text>
+<text x="121" y="207"><tspan font-weight="600">sales/</tspan><tspan dx="10" fill="#525b68">users …, group sales</tspan></text>
+<rect x="66" y="223" width="47" height="18" rx="9" fill="#fdf3e1" stroke="#b26a00" stroke-width="0.75"/><text x="89.5" y="236" text-anchor="middle" font-size="11" font-weight="600" fill="#b26a00">folder</text>
+<text x="121" y="237"><tspan font-weight="600">support/</tspan><tspan dx="10" fill="#525b68">users …, group support</tspan></text>
+<rect x="66" y="253" width="47" height="18" rx="9" fill="#fdf3e1" stroke="#b26a00" stroke-width="0.75"/><text x="89.5" y="266" text-anchor="middle" font-size="11" font-weight="600" fill="#b26a00">folder</text>
+<text x="121" y="267"><tspan font-weight="600">hr/</tspan><tspan dx="10" fill="#525b68">users uma, victor, group hr</tspan></text>
+<rect x="66" y="283" width="47" height="18" rx="9" fill="#fdf3e1" stroke="#b26a00" stroke-width="0.75"/><text x="89.5" y="296" text-anchor="middle" font-size="11" font-weight="600" fill="#b26a00">folder</text>
+<text x="121" y="297"><tspan font-weight="600">finance/</tspan><tspan dx="10" fill="#525b68">users walter, xena, group finance</tspan></text></svg>

@@ -14,15 +14,7 @@ Notation for access entries: `principal · permission · target`, with "and belo
 
 Twelve people, three applications, one or two people who look after it all.
 
-```text
-/
-├── admins            group   (members: ruben, lena)
-├── wiki              client
-├── grafana           client
-├── nextcloud         client
-└── team/             folder
-    └── ruben, lena, alice, bob, … (12 users)
-```
+![Folder tree of setup 1: the root folder holds the group admins (members ruben and lena), the clients wiki, grafana and nextcloud, and the folder team with 12 users (ruben, lena, alice, bob, …)](./example-setups-small-team.svg)
 
 **Access entries**
 
@@ -61,18 +53,7 @@ The layout of the development data: departments as folders under `staff`, each w
 "everyone in X" group; department administrators manage their own people; a helpdesk resets
 passwords for all staff; HR handles joiners and leavers.
 
-```text
-/
-├── admins                       group
-├── wiki, crm                    clients
-└── staff/
-    ├── oncall, wiki-editors     groups
-    ├── engineering/  users …, groups engineering, eng-admins
-    ├── sales/        users …, group sales
-    ├── support/      users …, group support
-    ├── hr/           users uma, victor, group hr
-    └── finance/      users walter, xena, group finance
-```
+![Folder tree of setup 2: the root folder holds the group admins, the clients wiki and crm, and the folder staff with the groups oncall and wiki-editors and the folders engineering (users, groups engineering and eng-admins), sales (users, group sales), support (users, group support), hr (users uma and victor, group hr) and finance (users walter and xena, group finance)](./example-setups-departments.svg)
 
 **Access entries**
 
@@ -123,16 +104,7 @@ passwords for all staff; HR handles joiners and leavers.
 
 External people who need one or two applications for a limited time, without seeing internal data.
 
-```text
-/
-├── wiki                    client
-├── staff/ …                (as in setup 2)
-│   └── wiki-editors        group  ← zoe is a member until 2027-02-28
-└── contractors/
-    ├── yusuf               user, expires 2027-03-31
-    ├── zoe                 user, expires 2027-06-30
-    └── quentin             user, no expiry
-```
+![Folder tree of setup 3: the root folder holds the client wiki, the folder staff as in setup 2 (its group wiki-editors has zoe as a member until 2027-02-28), and the folder contractors with the users yusuf (expires 2027-03-31), zoe (expires 2027-06-30) and quentin (no expiry)](./example-setups-contractors.svg)
 
 There are two independent clocks, and both are useful:
 
@@ -179,16 +151,7 @@ folders. `wiki` admits folder `staff` and group `wiki-editors`; it does **not** 
 A customer portal where anyone may register, but an employee approves each account; staff use the
 same idp for internal applications that customers must never reach.
 
-```text
-/
-├── admins                  group
-├── portal                  client  (confidential, launch URL https://portal.acmealias.org/)
-├── wiki, crm               clients (internal)
-├── staff/ …
-└── customers/
-    ├── pending/            folder  ← sign-up folder for portal
-    └── (approved customers can stay in pending, or be moved to customers/active)
-```
+![Folder tree of setup 4: the root folder holds the group admins, the confidential client portal (launch URL https://portal.acmealias.org/), the internal clients wiki and crm, the folder staff, and the folder customers with the folder pending, the sign-up folder for portal; approved customers can stay in pending or be moved to customers/active](./example-setups-customers.svg)
 
 **Access entries**
 
@@ -242,12 +205,7 @@ Give the portal its own theme so customers see the portal's brand.
 A finance or production-access tool where a stolen password, or even a phished authenticator code,
 must not be enough.
 
-```text
-/
-├── finance-tool         client
-└── staff/
-    └── finance/         users walter, xena; group finance
-```
+![Folder tree of setup 5: the root folder holds the client finance-tool and the folder staff, with the folder finance holding the users walter and xena and the group finance](./example-setups-finance-tool.svg)
 
 **Applications and policy**
 

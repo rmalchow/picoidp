@@ -23,21 +23,7 @@ nothing this account may administer" and a link back to My profile.
 
 ## Layout
 
-```text
-┌────────────────┬─────────────────────────────────────────────────────────────┐
-│ Overview       │  Directory › staff › engineering                 (breadcrumb)│
-│ Users          │  [icon] alice  Alice Smith  2FA                   (headline) │
-│ Groups         │  alice@acmealias.org                                         │
-│ Clients        │  Attributes | Access | Audit                         (tabs)  │
-│ Folders        │ ─────────────────────────────────────────────────────────── │
-│                │                                                              │
-│ ADMINISTRATION │   Identity                       Account                     │
-│ Audit log      │   Username  alice                Enabled   [on]              │
-│ Settings       │   Email     alice@…              Active    Active            │
-│                │   …                              Expires   —                 │
-└────────────────┴─────────────────────────────────────────────────────────────┘
-          top bar: search · your picture and name → My profile / Dark mode / Sign out
-```
+![Layout of the admin app: the sidebar (Overview, Users, Groups, Clients, Folders; under Administration: Audit log, Settings) beside a user page with breadcrumb, headline, email, the tabs Attributes, Access and Audit, and the Identity and Account fields; the top bar holds search and your picture and name, for My profile, Dark mode and Sign out](./admin-app-layout.svg)
 
 - **Overview** (the landing page): your roots, what you may and may not do on each, counts of users,
   groups, clients and folders you can see, and, for whole-directory administrators, the latest audit

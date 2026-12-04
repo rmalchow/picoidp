@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 736 322" width="736" height="322" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#161a20"><title id="t">Layout of the admin app</title><desc id="d">A sketch of the admin app showing the user alice. On the left the sidebar: Overview, Users, Groups, Clients, Folders, then under ADMINISTRATION: Audit log, Settings. On the right: the breadcrumb Directory › staff › engineering; the headline with an icon, alice, Alice Smith and a 2FA mark; the email alice@acmealias.org; the tabs Attributes, Access, Audit; then the Identity column (Username alice, Email alice@…) and the Account column (Enabled on, Active, Expires —). The top bar holds search and your picture and name, which open My profile, Dark mode and Sign out.</desc><defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#525b68"/></marker></defs><rect x="16" y="14" width="704" height="270" rx="8" fill="#ffffff" stroke="#868f9c"/>
+<path d="M24 14H166V284H24A8 8 0 0 1 16 276V22A8 8 0 0 1 24 14Z" fill="#f6f7f9" stroke="#868f9c"/>
+<text x="34" y="44">Overview</text>
+<text x="34" y="70">Users</text>
+<text x="34" y="96">Groups</text>
+<text x="34" y="122">Clients</text>
+<text x="34" y="148">Folders</text>
+<text x="34" y="194" font-size="11" font-weight="600" fill="#525b68" letter-spacing="0.06em">ADMINISTRATION</text>
+<text x="34" y="220">Audit log</text>
+<text x="34" y="246">Settings</text>
+<text x="186" y="44" fill="#525b68">Directory › staff › engineering</text>
+<text x="706" y="44" text-anchor="end" font-size="12" font-style="italic" fill="#525b68">(breadcrumb)</text>
+<circle cx="198" cy="76" r="12" fill="#eaf2fb" stroke="#0b5cad"/>
+<text x="218" y="82"><tspan font-size="18" font-weight="600">alice</tspan><tspan dx="10" fill="#525b68">Alice Smith</tspan><tspan dx="10" font-size="11" font-weight="600" fill="#0b5cad">2FA</tspan></text>
+<text x="706" y="82" text-anchor="end" font-size="12" font-style="italic" fill="#525b68">(headline)</text>
+<text x="186" y="108" fill="#525b68">alice@acmealias.org</text>
+<text x="186" y="140"><tspan font-weight="600" fill="#0b5cad">Attributes</tspan><tspan dx="20">Access</tspan><tspan dx="20">Audit</tspan></text>
+<path d="M186 150H266" stroke="#0b5cad" stroke-width="2"/>
+<path d="M186 151H706" stroke="#dde1e7"/>
+<text x="706" y="140" text-anchor="end" font-size="12" font-style="italic" fill="#525b68">(tabs)</text>
+<text x="198" y="182" font-weight="600">Identity</text>
+<text x="440" y="182" font-weight="600">Account</text>
+<text x="198" y="210" fill="#525b68">Username</text>
+<text x="290" y="210">alice</text>
+<text x="198" y="236" fill="#525b68">Email</text>
+<text x="290" y="236">alice@…</text>
+<text x="198" y="262" fill="#525b68">…</text>
+<text x="290" y="262"></text>
+<text x="440" y="210" fill="#525b68">Enabled</text>
+<rect x="530" y="198" width="30" height="16" rx="8" fill="#0b5cad"/><circle cx="552" cy="206" r="6" fill="#ffffff"/>
+<text x="440" y="236" fill="#525b68">Active</text>
+<text x="530" y="236">Active</text>
+<text x="440" y="262" fill="#525b68">Expires</text>
+<text x="530" y="262">—</text>
+<text x="368" y="308" text-anchor="middle" fill="#525b68">top bar: search · your picture and name → My profile / Dark mode / Sign out</text></svg>

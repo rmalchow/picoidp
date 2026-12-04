@@ -42,23 +42,7 @@ Setting a sign-up folder needs `create` on that folder, besides `write` on the p
 
 ## The flow, step by step
 
-```text
-  /login ── "Create one" ──▶ /signup form ──▶ "Check your email" page
-                                                    │
-                                    email with a link, valid 24 hours
-                                                    ▼
-                                    /signup/verify: confirm with your password
-                                                    │
-                      ┌─────────────────────────────┴───────────────────────────┐
-              approval not required                                    approval required
-                      │                                                         │
-       account created, signed in,                         account created, "awaits approval";
-       back to the application                             approvers emailed
-                                                                                 │
-                                                            an administrator approves
-                                                                                 │
-                                                            user emailed: "you may sign in"
-```
+![The sign-up flow: /login, "Create one", the /signup form, the "Check your email" page; the email link (valid 24 hours) opens /signup/verify, where the user confirms with their password. Without approval the account is created and the user signed in and sent back to the application; with approval the account is created and awaits approval, approvers are emailed, and once an administrator approves the user is emailed "you may sign in"](./self-sign-up-flow.svg)
 
 1. **The form** asks for a username, an email address, an optional display name (defaults to the
    username) and the password twice. The usual rules apply: unique username, valid email, password

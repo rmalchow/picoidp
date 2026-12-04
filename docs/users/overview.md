@@ -31,21 +31,7 @@ idp's directory.
 
 ## The pieces you will meet
 
-```text
-                        ┌──────────────────────────────────────────────┐
-  your browser ───────▶ │  idp                                         │
-                        │                                              │
-                        │  /login, /login/mfa, /signup, /password/…    │  sign-in pages
-                        │  /profile/   "My profile"                    │  every user
-                        │  /admin/     the admin app                   │  directory administrators
-                        │  /oauth2/…   OpenID Connect endpoints        │  used by applications
-                        └──────────────────────────────────────────────┘
-                                 ▲                       ▲
-                                 │ OIDC                  │ OIDC
-                          ┌──────┴─────┐          ┌──────┴─────┐
-                          │ wiki       │          │ crm        │   your applications ("clients")
-                          └────────────┘          └────────────┘
-```
+![What the idp serves: your browser reaches the sign-in pages (/login, /login/mfa, /signup, /password/…), "My profile" at /profile/ (every user), the admin app at /admin/ (directory administrators) and the OpenID Connect endpoints at /oauth2/… (used by applications); your applications ("clients"), here wiki and crm, talk to the idp over OIDC](./overview-idp.svg)
 
 - **The sign-in pages** (`/login` and friends) are plain web pages. They work without JavaScript,
   except for signing in with a passkey. They can be branded per application; see

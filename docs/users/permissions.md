@@ -10,14 +10,12 @@ An **access entry** (an "ACL entry") says: *principal P holds permission X on ta
 alone or, when T is a folder, on T **and everything below it**. Nothing else gives anyone any right
 in the admin app.
 
-```text
-  principal           permission     target                 recursive?
-  ─────────           ──────────     ──────                 ──────────
-  group eng-admins    write          staff/engineering      and below
-  user  uma           write          staff                  and below
-  user  ivan          members        group engineering      (an object: never recursive)
-  user  walter        read           / (root folder)        and below
-```
+| Principal | Permission | Target | Recursive? |
+|---|---|---|---|
+| group eng-admins | write | staff/engineering | and below |
+| user uma | write | staff | and below |
+| user ivan | members | group engineering | (an object: never recursive) |
+| user walter | read | / (root folder) | and below |
 
 Each of these rows is one entry. You manage them in the **Access** section of the target (the
 "Incoming" view) or of the principal (the "Outgoing" view); see

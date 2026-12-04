@@ -26,15 +26,7 @@ field on a client follows the default.
 For each field, the default also says whether **clients may override** it. A client's effective value
 is worked out like this:
 
-```text
-   does the default let clients override this field?
-        │
-        ├── no  ──▶ the default's value                  ("Locked by the default")
-        │
-        └── yes ──▶ does the client set its own value?
-                        ├── yes ──▶ the client's value
-                        └── no  ──▶ the default's value   (marked "default")
-```
+![Which value applies: if the default does not let clients override the field, the default's value ("Locked by the default"); if it does, the client's value when the client sets one, otherwise the default's value (marked "default")](./sign-in-policy-resolution.svg)
 
 Worked examples with the default "Require MFA: off, clients may override":
 
