@@ -136,13 +136,6 @@ a:hover { color: var(--color-primary-hover); }
 .brand-mark::before, .brand-mark::after { content: ''; position: absolute; left: 50%; background: var(--color-text-inverse); }
 .brand-mark::before { top: 0.34rem; width: 0.44rem; height: 0.44rem; margin-left: -0.22rem; border-radius: 50%; }
 .brand-mark::after { top: 0.6rem; width: 0.26rem; height: 0.52rem; margin-left: -0.13rem; border-radius: 1px 1px 2px 2px; }
-.top-nav { flex: 1; display: flex; justify-content: flex-end; gap: var(--space-1); }
-.top-nav a {
-  padding: var(--space-1) var(--space-3); border-radius: var(--radius-m);
-  color: var(--color-text); font-weight: 500; text-decoration: none;
-}
-.top-nav a:hover { background: var(--color-surface-hover); color: var(--color-text); }
-.top-nav a[aria-current] { background: var(--color-primary-subtle); color: var(--color-primary); }
 
 /* ---- shell: sidebar and main (admin app.ts, sidebar.ts) --------------------------------- */
 .shell { min-height: calc(100vh - var(--topbar-height)); }
@@ -158,13 +151,12 @@ a:hover { color: var(--color-primary-hover); }
 }
 .side a:hover { background: var(--color-surface-hover); color: var(--color-text); }
 .side a[aria-current='page'] { background: var(--color-primary-subtle); color: var(--color-primary); }
-.side a.label {
-  min-height: 0; margin: 0 0 var(--space-2); padding: var(--space-2) var(--space-3);
-  font-size: var(--font-size-xs); font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase;
-  color: var(--color-text-muted);
-}
-.side a.label[aria-current='page'] { color: var(--color-primary); }
+.side a.top-link { font-weight: 600; }
+.side a.top-link[aria-expanded='true']:not([aria-current]) { color: var(--color-primary); }
+.side .sub-list { display: flex; flex-direction: column; gap: 2px; margin: 2px 0 var(--space-2) var(--space-3); padding-left: var(--space-2); border-left: 1px solid var(--color-border); }
+.side .sub-list a { min-height: 2rem; font-weight: 400; font-size: var(--font-size-s); }
 .side p { margin: 0; padding: 0 var(--space-3); }
+.side p.sub-item { padding-left: var(--space-5); font-size: var(--font-size-s); }
 main { min-width: 0; width: 100%; max-width: var(--page-max); padding: var(--space-6) var(--space-6) var(--space-7); }
 .shell:not(.with-side) main { margin: 0 auto; }
 
