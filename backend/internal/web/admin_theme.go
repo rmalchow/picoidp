@@ -1,0 +1,175 @@
+package web
+
+import (
+	"context"
+	"io"
+	"net/http"
+	"time"
+
+	"github.com/google/uuid"
+
+	"gitlab.rand0m.me/share/idp/backend/internal/access"
+	"gitlab.rand0m.me/share/idp/backend/internal/directory"
+)
+
+// The admin API of the login theme (login-theming design.md Decision 11): the default theme at
+// /api/theme, checked on the root folder, and a client's at /api/clients/{id}/theme, checked on
+// the client.
+
+// normalizers decode an uploaded theme image; a variable so that a test can see whether one runs.
+var normalizers = map[string]func(context.Context, []byte) (directory.ThemeImage, error){
+	"logo":       directory.NormalizeLogo,
+	"background": directory.NormalizeBackground,
+}
+
+type themeImageJSON struct {
+	URL         string `json:"url"`
+	ContentType string `json:"content_type"`
+}
+
+// themeJSON is a theme's own values: "" and null where it inherits.
+type themeJSON struct {
+	Wordmark   string          `json:"wordmark"`
+	Heading    string          `json:"heading"`
+	Message    string          `json:"message"`
+	Accent     string          `json:"accent"`
+	Logo       *themeImageJSON `json:"logo"`
+	Background *themeImageJSON `json:"background"`
+	UpdatedAt  *time.Time      `json:"updated_at"`
+}
+
+func themeAnswer(st directory.Settings) themeJSON {
+	t := st.Theme
+	out := themeJSON{Wordmark: t.Wordmark, Heading: t.Heading, Message: t.Message, Accent: t.Accent}
+	image := func(which string) *themeImageJSON {
+		ct, digest := t.Image(which)
+		if digest == "" {
+			return nil
+		}
+		return &themeImageJSON{URL: "/theme/" + themeKey(st.ID) + "/" + which + "?v=" + version(digest), ContentType: ct}
+	}
+	out.Logo, out.Background = image("logo"), image("background")
+	if !t.IsZero() && !st.UpdatedAt.IsZero() {
+		u := st.UpdatedAt
+		out.UpdatedAt = &u
+	}
+	return out
+}
+
+// themeTarget is the settings id a theme route names, with the caller's permission p checked:
+// the root folder's for the default theme, the client's for a client's. It has answered when
+// ok is false.
+func (h *handler) themeTarget(w http.ResponseWriter, r *http.Request, a adm, p access.Permission) (uuid.UUID, bool) {
+	var (
+		set access.Set
+		ok  bool
+		id  = directory.DefaultSettingsID
+	)
+	if r.PathValue("id") == "" {
+		_, set, ok = h.targetOf(w, r, a, directory.RootID, directory.KindFolder)
+	} else {
+		var obj directory.Object
+		obj, set, ok = h.target(w, r, a, "id", directory.KindClient)
+		id = obj.ID
+	}
+	if !ok || !need(w, set, p) {
+		return id, false
+	}
+	return id, true
+}
+
+func (h *handler) getTheme(w http.ResponseWriter, r *http.Request, a adm) {
+	id, ok := h.themeTarget(w, r, a, access.Read)
+	if !ok {
+		return
+	}
+	st, err := h.dir.Settings(r.Context(), id)
+	if err != nil {
+		h.adminFail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, themeAnswer(st))
+}
+
+func (h *handler) patchTheme(w http.ResponseWriter, r *http.Request, a adm) {
+	id, ok := h.themeTarget(w, r, a, access.Write)
+	if !ok {
+		return
+	}
+	var in struct {
+		Wordmark optional[string] `json:"wordmark"`
+		Heading  optional[string] `json:"heading"`
+		Message  optional[string] `json:"message"`
+		Accent   optional[string] `json:"accent"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	var p directory.ThemePatch
+	for _, f := range []struct {
+		name string
+		in   optional[string]
+		dst  **string
+	}{
+		{"wordmark", in.Wordmark, &p.Wordmark}, {"heading", in.Heading, &p.Heading},
+		{"message", in.Message, &p.Message}, {"accent", in.Accent, &p.Accent},
+	} {
+		if f.in.set && f.in.value == nil {
+			badParam(w, f.name) // "" is the one spelling of "inherit"
+			return
+		}
+		*f.dst = f.in.value
+	}
+	st, err := h.dir.UpdateTheme(r.Context(), a.actor(), id, p)
+	if err != nil {
+		h.adminFail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, themeAnswer(st))
+}
+
+// putThemeImage takes the image as the body, strictly in this order: permission, declared type,
+// size, decoding, store; nothing is read or decoded for a caller who may not write.
+func (h *handler) putThemeImage(which string) func(http.ResponseWriter, *http.Request, adm) {
+	return func(w http.ResponseWriter, r *http.Request, a adm) {
+		id, ok := h.themeTarget(w, r, a, access.Write)
+		if !ok || !hasType(w, r, "image/png", "image/jpeg", "image/webp") {
+			return
+		}
+		data, err := io.ReadAll(io.LimitReader(r.Body, directory.MaxThemeImageBytes+1))
+		if err != nil {
+			h.adminFail(w, r, err)
+			return
+		}
+		if len(data) > directory.MaxThemeImageBytes {
+			apiError(w, http.StatusRequestEntityTooLarge, "too_large", "the image must be at most 2 MiB", which)
+			return
+		}
+		img, err := normalizers[which](r.Context(), data)
+		if err != nil {
+			h.adminFail(w, r, err)
+			return
+		}
+		st, err := h.dir.SetThemeImage(r.Context(), a.actor(), id, which, &img)
+		if err != nil {
+			h.adminFail(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, themeAnswer(st))
+	}
+}
+
+func (h *handler) deleteThemeImage(which string) func(http.ResponseWriter, *http.Request, adm) {
+	return func(w http.ResponseWriter, r *http.Request, a adm) {
+		id, ok := h.themeTarget(w, r, a, access.Write)
+		if !ok {
+			return
+		}
+		st, err := h.dir.SetThemeImage(r.Context(), a.actor(), id, which, nil)
+		if err != nil {
+			h.adminFail(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, themeAnswer(st))
+	}
+}

@@ -1,0 +1,225 @@
+package web
+
+import (
+	"bytes"
+	"context"
+	"image"
+	"image/color"
+	"image/jpeg"
+	"image/png"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"gorm.io/gorm"
+
+	"gitlab.rand0m.me/share/idp/backend/internal/access"
+	"gitlab.rand0m.me/share/idp/backend/internal/db/dbtest"
+	"gitlab.rand0m.me/share/idp/backend/internal/directory"
+)
+
+// upload sends body with content type ct to host.
+func (f *adminFixture) upload(method, host, target, ct string, body []byte, cookies ...string) *http.Response {
+	f.t.Helper()
+	r := httptest.NewRequest(method, "https://"+host+target, bytes.NewReader(body))
+	r.Header.Set("Content-Type", ct)
+	for _, c := range cookies {
+		if name, value, ok := strings.Cut(c, "="); ok && value != "" {
+			r.AddCookie(&http.Cookie{Name: name, Value: value})
+		}
+	}
+	w := httptest.NewRecorder()
+	f.handler.ServeHTTP(w, r)
+	return w.Result()
+}
+
+func pngOf(t *testing.T, w, h int) []byte {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	for x := range w {
+		img.Set(x, x%h, color.RGBA{11, 92, 173, 255})
+	}
+	var b bytes.Buffer
+	if err := png.Encode(&b, img); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
+
+// errOf is an error answer's code and field.
+func errOf(t *testing.T, resp *http.Response) (code, field, msg string) {
+	t.Helper()
+	m := jsonOf(t, resp)
+	code, _ = m["error"].(string)
+	field, _ = m["field"].(string)
+	msg, _ = m["message"].(string)
+	return code, field, msg
+}
+
+func TestThemeAdmin(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := newAdminFixture(t, gdb, "")
+		ctx := context.Background()
+		h := baseHost
+		admin, carol, erin, alice := f.login("admin"), f.login("carol"), f.login("erin"), f.login("alice")
+		mk := func(slug string) directory.Client {
+			c, _, err := f.dir.CreateClient(ctx, f.root, directory.RootID, directory.ClientInput{
+				Slug: slug, Name: slug, GrantTypes: []string{"authorization_code"}, RedirectURIs: []string{"https://" + slug + ".example.org/cb"}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return c
+		}
+		crm, wiki := mk("crm"), mk("wiki")
+		crmTheme, wikiTheme := "/api/clients/"+crm.ID.String()+"/theme", "/api/clients/"+wiki.ID.String()+"/theme"
+		// carol: entries below staff only, and read on crm; erin: only write on wiki.
+		f.grant(f.eng.ID, f.carol.ID, access.Credentials, true)
+		f.grant(crm.ID, f.carol.ID, access.Read, false)
+		f.grant(wiki.ID, f.erin.ID, access.Write, false)
+
+		// The default theme: read by every administrator, changed with write on the root folder.
+		if m := jsonOf(t, f.req("GET", h, "/api/theme", nil, admin)); m["wordmark"] != "" || m["logo"] != nil || m["updated_at"] != nil {
+			t.Errorf("empty default: %v", m)
+		}
+		resp := f.req("PATCH", h, "/api/theme", map[string]any{"wordmark": "ACME", "accent": "#0B5CAD"}, admin)
+		if m := jsonOf(t, resp); resp.StatusCode != 200 || m["wordmark"] != "ACME" || m["accent"] != "#0b5cad" || m["updated_at"] == nil {
+			t.Errorf("patch default: %d %v", resp.StatusCode, m)
+		}
+		if m := jsonOf(t, f.req("GET", h, "/api/theme", nil, carol)); m["wordmark"] != "ACME" {
+			t.Errorf("carol reads the default: %v", m)
+		}
+		if resp := f.req("PATCH", h, "/api/theme", map[string]any{"wordmark": "Evil"}, carol); resp.StatusCode != 403 {
+			t.Errorf("carol patches the default: %d", resp.StatusCode)
+		}
+		if resp := f.req("GET", h, "/api/theme", nil, alice); resp.StatusCode != 404 {
+			t.Errorf("alice, no ACL entry: %d", resp.StatusCode)
+		}
+
+		// Malformed patches.
+		resp = f.req("PATCH", h, crmTheme, map[string]any{"heading": "Sign in to Sales CRM"}, admin)
+		if m := jsonOf(t, resp); resp.StatusCode != 200 || m["heading"] != "Sign in to Sales CRM" || m["wordmark"] != "" ||
+			m["accent"] != "" || m["message"] != "" || m["logo"] != nil || m["background"] != nil {
+			t.Errorf("crm's heading: %d %v", resp.StatusCode, m)
+		}
+		if resp := f.req("PATCH", h, crmTheme, `{"heading": null}`, admin); resp.StatusCode != 400 {
+			t.Errorf("null: %d", resp.StatusCode)
+		} else if _, field, _ := errOf(t, resp); field != "heading" {
+			t.Errorf("null names %q", field)
+		}
+		if m := jsonOf(t, f.req("GET", h, crmTheme, nil, carol)); m["heading"] != "Sign in to Sales CRM" {
+			t.Errorf("after null: %v", m)
+		}
+		if resp := f.req("PATCH", h, crmTheme, `{"title": "x"}`, admin); resp.StatusCode != 400 {
+			t.Errorf("unknown field: %d", resp.StatusCode)
+		}
+		resp = f.req("PATCH", h, crmTheme, map[string]any{"accent": "#f59e0b"}, admin)
+		if code, field, msg := errOf(t, resp); resp.StatusCode != 422 || code != "invalid" || field != "accent" || !strings.Contains(msg, "2.14:1") {
+			t.Errorf("light accent: %d %s %s %s", resp.StatusCode, code, field, msg)
+		}
+
+		// Permissions on a client's theme.
+		if resp := f.req("PATCH", h, crmTheme, map[string]any{"accent": "#c2410c"}, alice); resp.StatusCode != 404 {
+			t.Errorf("unreadable client: %d", resp.StatusCode)
+		}
+		if resp := f.req("GET", h, "/api/clients/"+f.alice.ID.String()+"/theme", nil, admin); resp.StatusCode != 404 {
+			t.Errorf("a user's id: %d", resp.StatusCode)
+		}
+		if resp := f.req("GET", h, "/api/clients/"+directory.AdminClientID.String()+"/theme", nil, admin); resp.StatusCode != 404 {
+			t.Errorf("the admin client: %d", resp.StatusCode)
+		}
+		resp = f.req("PATCH", h, wikiTheme, map[string]any{"accent": "#0b5cad"}, erin)
+		if m := jsonOf(t, resp); resp.StatusCode != 200 || m["accent"] != "#0b5cad" {
+			t.Errorf("write-only owner: %d %v", resp.StatusCode, m)
+		}
+
+		// Uploads: nothing is decoded for a caller without write.
+		var decoded int
+		orig := normalizers["logo"]
+		normalizers["logo"] = func(ctx context.Context, b []byte) (directory.ThemeImage, error) { decoded++; return orig(ctx, b) }
+		defer func() { normalizers["logo"] = orig }()
+		big := make([]byte, 2<<20)
+		copy(big, pngOf(t, 8, 8))
+		if resp := f.upload("PUT", h, crmTheme+"/logo", "image/png", big, carol); resp.StatusCode != 403 || decoded != 0 {
+			t.Errorf("reader's upload: %d, decoded %d", resp.StatusCode, decoded)
+		}
+		if resp := f.upload("PUT", h, "/api/theme/logo", "multipart/form-data; boundary=x", pngOf(t, 8, 8), admin); resp.StatusCode != 415 || decoded != 0 {
+			t.Errorf("multipart: %d", resp.StatusCode)
+		}
+		resp = f.upload("PUT", h, "/api/theme/logo", "image/png", pngOf(t, 2000, 400), admin)
+		m := jsonOf(t, resp)
+		logo, _ := m["logo"].(map[string]any)
+		if resp.StatusCode != 200 || logo == nil || logo["content_type"] != "image/png" || decoded != 1 {
+			t.Fatalf("logo: %d %v", resp.StatusCode, m)
+		}
+		img := f.req("GET", h, logo["url"].(string), nil)
+		if cfg, err := png.DecodeConfig(img.Body); img.StatusCode != 200 || err != nil || cfg.Width != 512 || cfg.Height != 102 {
+			t.Errorf("stored logo: %d %v %+v", img.StatusCode, err, cfg)
+		}
+		var j bytes.Buffer
+		_ = jpeg.Encode(&j, image.NewRGBA(image.Rect(0, 0, 8, 8)), nil)
+		tooBig := append(j.Bytes(), make([]byte, 3<<20)...)
+		if resp := f.upload("PUT", h, crmTheme+"/background", "image/jpeg", tooBig, admin); resp.StatusCode != 413 {
+			t.Errorf("3 MiB: %d", resp.StatusCode)
+		} else if _, field, _ := errOf(t, resp); field != "background" {
+			t.Errorf("3 MiB names %q", field)
+		}
+		if resp := f.upload("PUT", h, crmTheme+"/background", "image/png", []byte("<svg/>"), admin); resp.StatusCode != 422 {
+			t.Errorf("not an image: %d", resp.StatusCode)
+		} else if _, field, _ := errOf(t, resp); field != "background" {
+			t.Errorf("not an image names %q", field)
+		}
+		if m := jsonOf(t, f.req("GET", h, crmTheme, nil, admin)); m["background"] != nil {
+			t.Errorf("crm's background after refusals: %v", m["background"])
+		}
+		resp = f.req("DELETE", h, "/api/theme/logo", nil, admin)
+		if m := jsonOf(t, resp); resp.StatusCode != 200 || m["logo"] != nil || m["wordmark"] != "ACME" {
+			t.Errorf("logo removed: %d %v", resp.StatusCode, m)
+		}
+
+		// Field made to inherit.
+		resp = f.req("PATCH", h, wikiTheme, map[string]any{"accent": ""}, erin)
+		if m := jsonOf(t, resp); resp.StatusCode != 200 || m["accent"] != "" || m["updated_at"] != nil {
+			t.Errorf("inherit: %d %v", resp.StatusCode, m)
+		}
+
+		// Audited: the root folder for the default, without image bytes.
+		var evs []directory.AuditEvent
+		if err := gdb.Where("action = ?", "theme.update").Order("occurred_at, id").Find(&evs).Error; err != nil {
+			t.Fatal(err)
+		}
+		if len(evs) != 6 {
+			t.Fatalf("%d theme.update events", len(evs))
+		}
+		if e := evs[0]; e.TargetID != directory.RootID || e.ActorName != "admin" || !strings.Contains(e.Detail, `"accent":["","#0b5cad"]`) {
+			t.Errorf("patch event: %+v", e)
+		}
+		if e := evs[3]; e.TargetID != directory.RootID || !strings.Contains(e.Detail, `"logo":[null,{"bytes":`) ||
+			!strings.Contains(e.Detail, `"height":102,"width":512}`) || len(e.Detail) > 300 {
+			t.Errorf("upload event: %+v", e)
+		}
+	})
+}
+
+func TestThemeFilesOnAdminHost(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := newAdminFixture(t, gdb, testAdminURL)
+		ctx := context.Background()
+		logo, err := directory.NormalizeLogo(ctx, pngOf(t, 100, 40))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.dir.SetThemeImage(ctx, f.root, directory.DefaultSettingsID, "logo", &logo); err != nil {
+			t.Fatal(err)
+		}
+		for _, target := range []string{"/theme/default.css", "/theme/default/logo"} {
+			if resp := f.req("GET", adminHost, target, nil); resp.StatusCode != 200 {
+				t.Errorf("%s on the admin host: %d", target, resp.StatusCode)
+			}
+		}
+		// The admin host's own sign-out page wears the default theme.
+		if b := body(f.req("GET", adminHost, "/logout", nil)); !strings.Contains(b, `src="/theme/default/logo?v=`+logo.Digest[:16]+`"`) {
+			t.Errorf("admin host /logout:\n%s", b)
+		}
+	})
+}

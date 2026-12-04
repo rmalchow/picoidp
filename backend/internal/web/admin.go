@@ -110,6 +110,18 @@ func (h *handler) mountAdminAPI(mux *http.ServeMux) {
 		"POST /api/clients/{id}/secret":                   h.rotateSecret,
 		"POST /api/clients/{id}/principals":               h.addClientPrincipal,
 		"DELETE /api/clients/{id}/principals/{principal}": h.removeClientPrincipal,
+		"GET /api/theme":                                  h.getTheme,
+		"PATCH /api/theme":                                h.patchTheme,
+		"PUT /api/theme/logo":                             h.putThemeImage("logo"),
+		"PUT /api/theme/background":                       h.putThemeImage("background"),
+		"DELETE /api/theme/logo":                          h.deleteThemeImage("logo"),
+		"DELETE /api/theme/background":                    h.deleteThemeImage("background"),
+		"GET /api/clients/{id}/theme":                     h.getTheme,
+		"PATCH /api/clients/{id}/theme":                   h.patchTheme,
+		"PUT /api/clients/{id}/theme/logo":                h.putThemeImage("logo"),
+		"PUT /api/clients/{id}/theme/background":          h.putThemeImage("background"),
+		"DELETE /api/clients/{id}/theme/logo":             h.deleteThemeImage("logo"),
+		"DELETE /api/clients/{id}/theme/background":       h.deleteThemeImage("background"),
 	} {
 		mux.Handle(pattern, h.adminAPI(fn))
 	}
@@ -157,6 +169,11 @@ func (h *handler) target(w http.ResponseWriter, r *http.Request, a adm, name str
 		badParam(w, name)
 		return directory.Object{}, 0, false
 	}
+	return h.targetOf(w, r, a, id, kinds...)
+}
+
+// targetOf is target for an id the route does not carry (the root folder, for the default theme).
+func (h *handler) targetOf(w http.ResponseWriter, r *http.Request, a adm, id uuid.UUID, kinds ...string) (directory.Object, access.Set, bool) {
 	obj, err := h.dir.Locate(r.Context(), id)
 	if err != nil {
 		h.adminFail(w, r, err)

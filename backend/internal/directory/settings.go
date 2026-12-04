@@ -183,6 +183,7 @@ func takeSettings(tx *gorm.DB, id uuid.UUID) (Settings, bool, error) {
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return Settings{ID: id}, false, nil
 	}
+	st.UpdatedAt = utc(st.UpdatedAt)
 	return st, err == nil, err
 }
 
