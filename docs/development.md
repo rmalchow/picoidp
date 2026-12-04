@@ -146,8 +146,9 @@ migrates nor bootstraps, and stops with "start the idp first (no group admins)" 
   `finance`), whose secrets are never shown: there are no such applications in the dev stack;
 - login themes: the default (ACME, "Sign in to ACME", "Use your company account.", blue, a drawn
   logo), `crm` ("Sign in to Sales CRM", orange, its own logo) and `wiki` (a gradient background).
-  See them at `/login?return=/oauth2/authorize?client_id=crm` (or `wiki`), and plain `/login`. A
-  theme that has anything set is left as it is.
+  See them at `/login?return=/oauth2/authorize?client_id=crm` (or `wiki`), and plain `/login`;
+  edit them in the admin app at `/admin/settings` (the default) and on the Theming tab of `crm` and
+  `wiki`. A theme that has anything set is left as it is.
 
 **Rerunning** is safe: whatever exists (looked up by username, group name, client id, folder name) is
 used where it is and left unchanged, existing memberships, entries and admissions are skipped, and a

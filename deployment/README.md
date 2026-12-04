@@ -148,9 +148,10 @@ An invalid configuration stops the start with one message naming every offending
 - **Theming** (migration 00014, table `settings`). The sign-in pages can carry a wordmark, a
   heading, a message, an accent colour, a logo and a background: one default theme, and one per
   client that overrides it field by field (an empty field inherits; a page that names no client,
-  such as signing in to the profile, shows the default). Set through the admin API, `/api/theme` and
-  `/api/clients/{id}/theme` (the admin app after `admin-theming-ui`); the default needs `write` on
-  the root folder, a client's theme `write` on the client. Images (PNG, JPEG, WebP up to 2 MiB,
+  such as signing in to the profile, shows the default). Set in the admin app, the default on
+  Settings (`/admin/settings`, offered to whoever holds `write` on the root folder), a client's on its
+  Theming tab (needs `write` on the client), each with a preview; or through the admin API,
+  `/api/theme` and `/api/clients/{id}/theme`. Images (PNG, JPEG, WebP up to 2 MiB,
   re-encoded and scaled down) live in the database, so backups grow by them; the pages load them
   and a generated stylesheet from `/theme/…` on the idp itself, so the Content-Security-Policy
   stays as strict as before.
