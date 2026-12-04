@@ -10,6 +10,10 @@
   One static binary on SQLite, PostgreSQL or MariaDB.
 </p>
 
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache-2.0"></a>
+</p>
+
 ![The sign-in page with an uploaded theme: logo, heading, message, accent colour and background](docs/screenshots/signin.webp)
 
 PicoIDP is an OpenID Connect provider with its own directory (folders, users, groups) and
@@ -53,3 +57,7 @@ your instance.
 ## Development
 
 `development/dev up` starts the local stack; see [`docs/development.md`](docs/development.md).
+
+## License
+
+[Apache License 2.0](LICENSE). Copyright 2026 Ruben Malchow.
