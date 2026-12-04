@@ -11,8 +11,8 @@ tmp_dir = "/tmp/air"
   include_dir = ["cmd", "internal", "migrations"]
   include_ext = ["go", "sql", "html", "css", "js", "txt"]
   exclude_regex = ["_test\\.go$"]
-  # A local ng build writes here; it must not restart the binary in a loop.
-  exclude_dir = ["internal/spa/dist"]
+  # A local ng build and astro build write here; they must not restart the binary in a loop.
+  exclude_dir = ["internal/spa/dist", "internal/docs/dist"]
   delay = 500
   # false keeps the last good build running when a save does not compile.
   stop_on_error = false

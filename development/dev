@@ -56,7 +56,8 @@ prepare() {
 	fi
 	# Bind-mount sources, created as the user before dockerd would create them as root.
 	mkdir -p "$IDP_DEV_CACHE/go" "$IDP_DEV_CACHE/go-build" "$dev/data/traefik" "$dev/data/sqlite" \
-		"$dev/data/ui/node_modules" "$dev/data/ui/angular-cache" "$dev/data/ui/npm-cache"
+		"$dev/data/ui/node_modules" "$dev/data/ui/angular-cache" "$dev/data/ui/npm-cache" \
+		"$dev/data/docs/node_modules"
 	if ! docker image inspect "$IDP_GO_DEV_IMAGE" >/dev/null 2>&1; then
 		echo "building $IDP_GO_DEV_IMAGE"
 		docker build -q -t "$IDP_GO_DEV_IMAGE" "$dev/go-dev" >/dev/null
@@ -98,7 +99,8 @@ usage: development/dev <command>
   test [go test args]   the test suite on all three databases, as CI runs it
                         (starts its own postgres-test and mariadb-test)
   check                 the structural checks, as CI runs them
-  ui-check              frontend build and unit tests (frontend/scripts/check.sh), as CI runs them
+  ui-check              frontend build and unit tests, documentation build (frontend/scripts/check.sh),
+                        as CI runs them
   rp                    start the development relying party (client dev-rp) at https://rp.$BASE_DOMAIN
   seed                  add the sample directory (25 people, groups, grants, clients); rerunnable
 USAGE
@@ -140,6 +142,7 @@ status)
 	echo "site      https://www.$domain   (also https://www.idp.localhost, self-signed)"
 	echo "profile   https://www.$domain/profile/   (ng serve: http://127.0.0.1:$(setting DEV_PROFILE_UI_PORT 4420)/profile/)"
 	echo "admin     https://admin.$domain/admin/   (signs in through www; ng serve: http://127.0.0.1:$(setting DEV_ADMIN_UI_PORT 4410)/admin/)"
+	echo "docs      https://www.$domain/docs/   (astro dev: http://127.0.0.1:$(setting DEV_DOCS_PORT 4430)/docs/)"
 	echo "idp       http://127.0.0.1:$(setting DEV_IDP_PORT 8380)   (/livez, /readyz)"
 	case "$DEV_DB" in
 	sqlite) echo "database  sqlite: development/data/sqlite/idp.db" ;;
@@ -185,9 +188,10 @@ ui-check)
 	# The one-off container inherits the service's Traefik labels; without traefik.enable=false
 	# Traefik would balance live /profile requests onto it while the check runs. The install runs
 	# first under the lock profile-ui and admin-ui take, so check.sh's own install check finds the
-	# shared node_modules fresh instead of replacing it under a running ng serve.
+	# shared node_modules fresh instead of replacing it under a running ng serve. The same for the
+	# documentation site's node_modules, shared with the docs service's astro dev.
 	compose run --rm --no-deps --label traefik.enable=false profile-ui sh -c \
-		"flock /cache/npm/install.lock sh -c '[ node_modules/.package-lock.json -nt package-lock.json ] || npm ci --no-audit --no-fund' && exec sh scripts/check.sh"
+		"flock /cache/npm/install.lock sh -c '[ node_modules/.package-lock.json -nt package-lock.json ] || npm ci --no-audit --no-fund; cd ../docs/site && { [ node_modules/.package-lock.json -nt package-lock.json ] || npm ci --no-audit --no-fund; }' && exec sh scripts/check.sh"
 	;;
 rp)
 	prepare

@@ -57,5 +57,5 @@ export default defineConfig({
   devToolbar: { enabled: false },
   // astro dev runs behind Traefik, which routes /docs (and Vite's own paths) to it: the HMR socket
   // must live under /docs too (design.md Decision 9).
-  vite: { server: { hmr: { path: '/docs/__hmr' } } },
+  vite: { server: { ws: { path: '/docs/__hmr' } } },
 });

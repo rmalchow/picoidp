@@ -1,9 +1,16 @@
-# The image needs the Go module and the frontend sources; never dependencies, caches or a local
-# app build (the uibuild stage builds the apps afresh).
+# The image needs the Go module, the frontend sources and the documentation (site and content);
+# never dependencies, caches or a local build (the uibuild and docsbuild stages build afresh).
 *
 !backend/
 !frontend/
+!docs/site/
+!docs/users/
+!docs/admin/
 frontend/node_modules
 frontend/.angular
+docs/site/node_modules
+docs/site/.astro
 backend/internal/spa/dist/*
 !backend/internal/spa/dist/.gitkeep
+backend/internal/docs/dist/*
+!backend/internal/docs/dist/.gitkeep

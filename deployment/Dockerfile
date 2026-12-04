@@ -5,8 +5,9 @@
 #
 #   docker build -f deployment/Dockerfile --build-arg VERSION=dev -t idp .
 #
-# Build context: the repository root, narrowed to backend/ and frontend/ (without node_modules,
-# .angular and any local app build) by Dockerfile.dockerignore next to this file.
+# Build context: the repository root, narrowed to backend/, frontend/ and docs/site, docs/users,
+# docs/admin (without node_modules, caches and any local build) by Dockerfile.dockerignore next to
+# this file.
 
 # The web apps. ng build writes ../backend/internal/spa/dist/<app>; an app that does not build
 # fails the image.
@@ -16,6 +17,17 @@ COPY frontend/package.json frontend/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
 COPY frontend/ ./
 RUN node_modules/.bin/ng build profile && node_modules/.bin/ng build admin
+
+# The documentation site (docs/site, content from docs/users and docs/admin). astro build writes
+# ../../backend/internal/docs/dist/site; a content error (schema, file name, broken link) fails the
+# image. COPY docs/ takes whichever content directories exist.
+FROM node:24-alpine AS docsbuild
+ENV ASTRO_TELEMETRY_DISABLED=1
+WORKDIR /src/docs/site
+COPY docs/site/package.json docs/site/package-lock.json ./
+RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
+COPY docs/ /src/docs/
+RUN node_modules/.bin/astro build
 
 FROM golang:1.26-alpine AS gobuild
 ARG VERSION=dev
@@ -27,6 +39,7 @@ RUN --mount=type=cache,target=/root/go/pkg/mod go mod download
 COPY backend/ ./
 # After backend/: the fresh app builds are the only ones in the binary.
 COPY --from=uibuild /src/backend/internal/spa/dist ./internal/spa/dist
+COPY --from=docsbuild /src/backend/internal/docs/dist ./internal/docs/dist
 RUN --mount=type=cache,target=/root/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
 	GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w -X main.version=$VERSION" -o /out/idp ./cmd/idp
 

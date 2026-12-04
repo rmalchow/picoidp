@@ -9,7 +9,7 @@ development/dev logs idp -f
 development/dev db        # a shell on the current development database (sqlite3, psql or mariadb)
 development/dev test      # backend/scripts/test.sh on all three databases, exactly as CI runs it
 development/dev check     # backend/scripts/check.sh (gofmt, vet, static build, migration parity, mod tidy)
-development/dev ui-check  # frontend/scripts/check.sh (ng build and ng test of both apps), as CI runs it
+development/dev ui-check  # frontend/scripts/check.sh (ng build and ng test of both apps, astro build of the docs), as CI runs it
 development/dev seed      # add the sample directory (below); rerunnable
 development/dev down      # stop, keep data;  reset: also delete the current database's data
 ```
@@ -44,6 +44,7 @@ It serialises writers, which is fine for one instance; deployments that need mor
 | `idp` | 8380 | `backend/cmd/idp`, hot-reloaded by air (`development/air/idp.toml`) |
 | `profile-ui` | 4420 | `ng serve profile`: the profile app with hot reload, behind Traefik at `www.…/profile` |
 | `admin-ui` | 4410 | `ng serve admin`: the admin app with hot reload, behind Traefik at `admin.…/admin` |
+| `docs` | 4430 | `astro dev`: the documentation site with live reload, behind Traefik at `www.…/docs` (below) |
 | `mailpit` | 8390 (inbox), 8392 (SMTP) | catches every email idp sends (`IDP_SMTP_URL=smtp://mailpit:1025?tls=none`) |
 | `postgres` | 5462 | profile `postgres`, development database (named volume) |
 | `mariadb` | 3316 | profile `mariadb`, development database (named volume) |
@@ -311,3 +312,34 @@ include path; it is source, not a library.
 - **Checks.** `development/dev ui-check` runs `frontend/scripts/check.sh` (`npm ci` when needed,
   `ng build` and `ng test --watch=false` (vitest) of both apps) in the profile-ui image; CI's
   `frontend:check` job runs the same script.
+
+## The documentation site
+
+`docs/site/` is a plain Astro project (one dependency, `astro`, pinned; its own `package-lock.json`)
+that builds the documentation from the Markdown in `docs/users/` (the user guide) and `docs/admin/`
+(the administrator guide). The binary embeds the build and serves it at `/docs/` on the base host,
+public, under a CSP without scripts or inline styles (openspec change `docs-site`).
+
+- **Content contract.** A page is `docs/<section>/<slug>.md`, flat, its name lower-case letters,
+  digits and hyphens; its URL `/docs/<section>/<slug>/`. Frontmatter `title` (string), `description`
+  (string), `order` (number, unquoted; ascending in the sidebar and lists). Plain Markdown with GFM
+  tables and fenced code; the layout renders `title` as the page's `<h1>`, so body headings start at
+  `##`. Links absolute, `/docs/users/<slug>/` or `/docs/admin/<slug>/`, optionally with a
+  `#heading-id` (GitHub-style: `## Who may sign in` → `#who-may-sign-in`). Images, if any, as relative
+  files beside the page. No raw HTML with `style` or `<script>`.
+- **What fails the build**: a missing or mistyped frontmatter key, a file name outside
+  `[a-z0-9-]`, a missing image, and any `/docs/…` link to a page or heading id that does not exist
+  (listed as `page → link`). An empty or missing section only warns ("The collection … does not exist
+  or is empty", once per listing; harmless) and shows "No pages yet."
+- **Dev loop.** `dev up` starts `docs` (`node:24-bookworm-slim`, `astro dev` on 4430, its
+  `node_modules` in `development/data/docs/`). Traefik routes `https://www.$BASE_DOMAIN/docs…` to it,
+  and also Vite's own paths (`/@vite/`, `/@id/`, `/@fs/`, `/src/`, `/node_modules/`), because Astro
+  runs Vite with base `/`; the live-reload socket is `/docs/__hmr`. `/static/…` (font, favicon) stays
+  with the idp. Saving a Markdown file or `docs/site/src/…` reloads the page. `astro dev` sends no CSP;
+  the policy only applies to the build served by the binary (port 8380, or the release image).
+- **Build and embedding.** `astro build` in `docs/site/` writes `backend/internal/docs/dist/site/`
+  (git-ignored except `dist/.gitkeep`), embedded by `backend/internal/docs`. Without it the binary
+  answers `/docs/` with 503. `dev ui-check` builds it (in the profile-ui image, after the apps) and
+  fails when a built page carries an inline script or style; air ignores the directory, so restart
+  the idp service to serve a new local build. The release image builds it in its `docsbuild` stage.
+- Astro's telemetry is off everywhere (`ASTRO_TELEMETRY_DISABLED=1`).

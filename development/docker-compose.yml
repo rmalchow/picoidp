@@ -2,7 +2,8 @@ name: idp
 
 # The local stack: the idp binary built from source and hot-reloaded by air, on the database
 # DEV_DB in development/.env selects (sqlite in development/data/sqlite/, or the postgres or
-# mariadb service under the profile of the same name), the profile app under ng serve, and
+# mariadb service under the profile of the same name), the profile app under ng serve, the
+# documentation under astro dev, and
 # Traefik in front at https://www.${BASE_DOMAIN}. Plus throwaway test servers for `dev test`.
 #
 # Run it through `development/dev`, which sets DEV_UID, DEV_GID, IDP_DEV_CACHE and
@@ -148,6 +149,8 @@ services:
       - ./data/ui/node_modules:/src/frontend/node_modules
       - ./data/ui/angular-cache:/src/frontend/.angular
       - ./data/ui/npm-cache:/cache/npm
+      # The documentation site's, shared with the docs service: dev ui-check builds the site too.
+      - ./data/docs/node_modules:/src/docs/site/node_modules
     # npm ci only when the lockfile is newer than the last install, under a lock in the shared npm
     # cache: profile-ui, admin-ui and dev ui-check share node_modules, and two npm ci at once
     # leave a broken tree. node_modules/.bin/ng rather than npx (npx as PID 1 logs "npm error
@@ -178,6 +181,38 @@ services:
       - "traefik.http.routers.admin-ui.tls=true"
       - "traefik.http.routers.admin-ui.service=admin-ui"
       - "traefik.http.services.admin-ui.loadbalancer.server.port=4410"
+
+  # The documentation site (docs/site) under astro dev with live reload, at
+  # https://www.${BASE_DOMAIN}/docs/; the content is docs/users/*.md and docs/admin/*.md. Astro runs
+  # Vite with base /, so its dev page also loads /@vite/…, /@id/…, /@fs/…, /src/… and
+  # /node_modules/…: those go here too (the idp uses none of them on www), and the HMR socket is set
+  # to /docs/__hmr in astro.config.mjs. Everything else, /static (font, favicon) included, stays with
+  # the idp. Written out rather than merged from the ui-service anchor, whose keys it would all
+  # replace. --ignore-lock: Astro's .astro/dev.json in the mounted checkout may name a pid of another
+  # PID namespace. node_modules in development/data/docs/, pre-created by `dev`.
+  docs:
+    image: node:24-bookworm-slim
+    restart: unless-stopped
+    user: "${DEV_UID:?run through development/dev}:${DEV_GID:?run through development/dev}"
+    environment:
+      HOME: /tmp
+      npm_config_cache: /cache/npm
+      ASTRO_TELEMETRY_DISABLED: "1"
+    working_dir: /src/docs/site
+    ports:
+      - "127.0.0.1:${DEV_DOCS_PORT:-4430}:4430"
+    volumes:
+      - ..:/src
+      - ./data/docs/node_modules:/src/docs/site/node_modules
+      - ./data/ui/npm-cache:/cache/npm
+    command: ["sh", "-c", "flock /cache/npm/install.lock sh -c '[ node_modules/.package-lock.json -nt package-lock.json ] || npm ci --no-audit --no-fund'; exec node_modules/.bin/astro dev --host 0.0.0.0 --port 4430 --ignore-lock --allowed-hosts www.${BASE_DOMAIN},www.idp.localhost"]
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.docs.rule=(Host(`www.${BASE_DOMAIN}`) || Host(`www.idp.localhost`)) && (PathPrefix(`/docs`) || PathPrefix(`/@vite/`) || PathPrefix(`/@id/`) || PathPrefix(`/@fs/`) || PathPrefix(`/src/`) || PathPrefix(`/node_modules/`))"
+      - "traefik.http.routers.docs.priority=100"
+      - "traefik.http.routers.docs.tls=true"
+      - "traefik.http.routers.docs.service=docs"
+      - "traefik.http.services.docs.loadbalancer.server.port=4430"
 
   # The development relying party (backend/cmd/rp), started by `dev rp` (profile rp), at
   # https://rp.${BASE_DOMAIN}. It registers itself as the client dev-rp in the development
