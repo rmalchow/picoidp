@@ -41,7 +41,7 @@ func (s *Service) Bootstrap(ctx context.Context, username, email string) (uuid.U
 		u := User{
 			ID: uuid.Must(uuid.NewV7()), FolderID: RootID,
 			Username: username, UsernameKey: db.Key(username), Email: email, EmailKey: db.Key(email),
-			DisplayName: username, DisplayNameKey: db.Key(username), Enabled: true, CreatedAt: now, UpdatedAt: now,
+			DisplayName: username, DisplayNameKey: db.Key(username), Enabled: true, ApprovedAt: &now, CreatedAt: now, UpdatedAt: now,
 		}
 		if err := validateUser(&u); err != nil {
 			return err

@@ -118,17 +118,18 @@ func (s *Service) RemoveAvatar(ctx context.Context, actor Actor, userID uuid.UUI
 func (s *Service) Avatar(ctx context.Context, userID uuid.UUID) (Avatar, error) {
 	var row struct {
 		Avatar
-		Enabled   bool       `gorm:"column:enabled"`
-		ExpiresAt *time.Time `gorm:"column:expires_at"`
+		Enabled    bool       `gorm:"column:enabled"`
+		ExpiresAt  *time.Time `gorm:"column:expires_at"`
+		ApprovedAt *time.Time `gorm:"column:approved_at"`
 	}
 	err := s.db.WithContext(ctx).Table("avatars").
-		Select("avatars.*, users.enabled AS enabled, users.expires_at AS expires_at").
+		Select("avatars.*, users.enabled AS enabled, users.expires_at AS expires_at, users.approved_at AS approved_at").
 		Joins("JOIN users ON users.id = avatars.user_id").
 		Where("avatars.user_id = ?", userID).Take(&row).Error
 	if err != nil {
 		return Avatar{}, mapErr(err, ErrNotFound)
 	}
-	if !(User{Enabled: row.Enabled, ExpiresAt: row.ExpiresAt}).Active(s.now()) {
+	if !(User{Enabled: row.Enabled, ExpiresAt: row.ExpiresAt, ApprovedAt: row.ApprovedAt}).Active(s.now()) {
 		return Avatar{}, ErrNotFound
 	}
 	return row.Avatar, nil

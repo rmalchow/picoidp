@@ -53,7 +53,7 @@ func TestEffective(t *testing.T) {
 	if got := Effective(def, Settings{}); !got.RequireMFA || got.RequirePasskey {
 		t.Errorf("idp-admin: %+v", got)
 	}
-	if l := Locked(Settings{Policy: Policy{Overridable: "require_passkey"}}); !slices.Equal(l, []string{"require_mfa"}) {
+	if l := Locked(Settings{Policy: Policy{Overridable: "require_passkey"}}); !slices.Equal(l, []string{"require_mfa", "allow_signup", "require_approval", "signup_folder_id"}) {
 		t.Errorf("Locked: %v", l)
 	}
 }

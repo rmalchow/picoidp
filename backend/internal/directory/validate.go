@@ -130,3 +130,16 @@ func validateLong(field, v string) error {
 	}
 	return nil
 }
+
+// ValidateUserInput checks the attributes of a new user exactly as CreateUser and SignUpUser do
+// (DisplayName defaulting to Username), so that a form outside directory refuses what the
+// creation would.
+func ValidateUserInput(in UserInput) error {
+	if in.DisplayName == "" {
+		in.DisplayName = in.Username
+	}
+	return validateUser(&User{
+		Username: in.Username, Email: in.Email, DisplayName: in.DisplayName,
+		GivenName: in.GivenName, FamilyName: in.FamilyName,
+	})
+}

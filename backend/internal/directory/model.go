@@ -61,16 +61,23 @@ type User struct {
 	FamilyName     string     `gorm:"column:family_name"`
 	Enabled        bool       `gorm:"column:enabled"`
 	ExpiresAt      *time.Time `gorm:"column:expires_at"`
-	CreatedAt      time.Time  `gorm:"column:created_at"`
-	UpdatedAt      time.Time  `gorm:"column:updated_at"`
+	// ApprovedAt is when the user was approved; nil while the user awaits approval (signed up
+	// into a scope that requires it). Every other creation approves at once.
+	ApprovedAt *time.Time `gorm:"column:approved_at"`
+	CreatedAt  time.Time  `gorm:"column:created_at"`
+	UpdatedAt  time.Time  `gorm:"column:updated_at"`
 }
 
 func (User) TableName() string { return "users" }
 
-// Active reports whether the user is enabled and not expired at now.
+// Active reports whether the user is enabled, approved and not expired at now: the one rule
+// of who may be let in (self-signup design.md Decision 4).
 func (u User) Active(now time.Time) bool {
-	return u.Enabled && (u.ExpiresAt == nil || u.ExpiresAt.After(now))
+	return u.Enabled && u.ApprovedAt != nil && (u.ExpiresAt == nil || u.ExpiresAt.After(now))
 }
+
+// Awaiting reports a user awaiting approval.
+func (u User) Awaiting() bool { return u.ApprovedAt == nil }
 
 // Group is a set of users and groups. Its name is unique across the directory.
 type Group struct {
@@ -136,6 +143,8 @@ var (
 	ErrConflict = errors.New("already exists")
 	// ErrCycle refuses moving a folder below itself.
 	ErrCycle = errors.New("would create a cycle")
+	// ErrNotAwaiting refuses approving a user who is not awaiting approval.
+	ErrNotAwaiting = errors.New("the user is not awaiting approval")
 )
 
 // ConflictError is a uniqueness conflict on Field ("" when only the database noticed it).

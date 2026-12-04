@@ -85,25 +85,33 @@ func userAttrs(u *User) map[string]any {
 	return map[string]any{
 		"username": u.Username, "email": u.Email, "display_name": u.DisplayName,
 		"given_name": u.GivenName, "family_name": u.FamilyName, "enabled": u.Enabled,
-		"expires_at": u.ExpiresAt, "folder_id": u.FolderID,
+		"expires_at": u.ExpiresAt, "approved_at": u.ApprovedAt, "folder_id": u.FolderID,
 	}
 }
 
-// CreateUser creates a user in folderID.
-func (s *Service) CreateUser(ctx context.Context, actor Actor, folderID uuid.UUID, in UserInput) (User, error) {
+// newUser builds the row of a new user from in, validated, without times.
+func newUser(id, folderID uuid.UUID, in UserInput) (User, error) {
+	if err := ValidateUserInput(in); err != nil {
+		return User{}, err
+	}
 	if in.DisplayName == "" {
 		in.DisplayName = in.Username
 	}
-	u := User{
-		ID: uuid.Must(uuid.NewV7()), FolderID: folderID,
+	return User{
+		ID: id, FolderID: folderID,
 		Username: in.Username, UsernameKey: db.Key(in.Username), Email: in.Email, EmailKey: db.Key(in.Email),
 		DisplayName: in.DisplayName, DisplayNameKey: db.Key(in.DisplayName), GivenName: in.GivenName, FamilyName: in.FamilyName,
 		Enabled: in.Enabled, ExpiresAt: utcPtr(in.ExpiresAt),
-	}
-	if err := validateUser(&u); err != nil {
+	}, nil
+}
+
+// CreateUser creates a user in folderID, approved at its creation.
+func (s *Service) CreateUser(ctx context.Context, actor Actor, folderID uuid.UUID, in UserInput) (User, error) {
+	u, err := newUser(uuid.Must(uuid.NewV7()), folderID, in)
+	if err != nil {
 		return User{}, err
 	}
-	err := s.write(ctx, actor, ErrNotFound, func(tx *gorm.DB) error {
+	err = s.write(ctx, actor, ErrNotFound, func(tx *gorm.DB) error {
 		var f Folder
 		if err := take(tx, &f, folderID); err != nil {
 			return err
@@ -113,6 +121,7 @@ func (s *Service) CreateUser(ctx context.Context, actor Actor, folderID uuid.UUI
 		}
 		u.CreatedAt = s.ts()
 		u.UpdatedAt = u.CreatedAt
+		u.ApprovedAt = &u.CreatedAt
 		if err := tx.Create(&u).Error; err != nil {
 			return err
 		}
@@ -122,6 +131,87 @@ func (s *Service) CreateUser(ctx context.Context, actor Actor, folderID uuid.UUI
 		return User{}, err
 	}
 	return u, nil
+}
+
+// SignUpUser creates a user who signed up (self-signup design.md Decision 9): id from the link,
+// in folderID, enabled, approved now unless awaiting, the user as actor of user.create (detail:
+// the attributes, "via": "signup", "client_id", "awaiting"), and then, in the same transaction,
+// then (auth's password hash). A taken username or email, or the id already used, is a
+// *ConflictError; a folder that does not exist is ErrNotFound.
+func (s *Service) SignUpUser(ctx context.Context, id, folderID uuid.UUID, in UserInput, awaiting bool,
+	clientID string, then func(tx *gorm.DB, u User) error) (User, error) {
+	in.Enabled, in.ExpiresAt, in.GivenName, in.FamilyName = true, nil, "", ""
+	u, err := newUser(id, folderID, in)
+	if err != nil {
+		return User{}, err
+	}
+	actor := Actor{ID: id, Name: u.Username}
+	err = s.write(ctx, actor, ErrNotFound, func(tx *gorm.DB) error {
+		var f Folder
+		if err := take(tx, &f, folderID); err != nil {
+			return err
+		}
+		if found, err := exists(tx, &User{}, "id = ?", id); err != nil {
+			return err
+		} else if found {
+			return &ConflictError{}
+		}
+		if err := userConflict(tx, &u); err != nil {
+			return err
+		}
+		u.CreatedAt = s.ts()
+		u.UpdatedAt = u.CreatedAt
+		if !awaiting {
+			u.ApprovedAt = &u.CreatedAt
+		}
+		if err := tx.Create(&u).Error; err != nil {
+			return err
+		}
+		d := userAttrs(&u)
+		d["via"], d["client_id"], d["awaiting"] = "signup", clientID, awaiting
+		if err := s.record(tx, actor, "user.create", u.ID, KindUser, nil, d); err != nil {
+			return err
+		}
+		if then != nil {
+			return then(tx, u)
+		}
+		return nil
+	})
+	if err != nil {
+		return User{}, err
+	}
+	return u, nil
+}
+
+// ApproveUser approves a user awaiting approval, once: ErrNotAwaiting when the user is not
+// awaiting (approved already, also by a concurrent request), ErrNotFound when there is none.
+func (s *Service) ApproveUser(ctx context.Context, actor Actor, id uuid.UUID) (User, error) {
+	var u User
+	err := s.write(ctx, actor, ErrNotFound, func(tx *gorm.DB) error {
+		now := s.ts()
+		res := tx.Model(&User{}).Where("id = ? AND approved_at IS NULL", id).
+			Updates(map[string]any{"approved_at": now, "updated_at": now})
+		if res.Error != nil {
+			return res.Error
+		}
+		if err := take(tx, &u, id); err != nil {
+			return err
+		}
+		if res.RowsAffected != 1 {
+			return ErrNotAwaiting
+		}
+		return s.record(tx, actor, "user.approve", u.ID, KindUser, nil, map[string]any{"username": u.Username})
+	})
+	if err != nil {
+		return User{}, err
+	}
+	return u, nil
+}
+
+// UserCreated reports whether a user was ever created with id: a user.create event targets it,
+// which stays after the user is deleted (the replay check of a sign-up link).
+func (s *Service) UserCreated(ctx context.Context, id uuid.UUID) (bool, error) {
+	return exists(s.db.WithContext(ctx), &AuditEvent{}, "target_id = ? AND action = ?", id, "user.create")
 }
 
 // UpdateUser applies p. The audit event lists each changed field with its old and new value.

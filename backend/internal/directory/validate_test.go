@@ -14,9 +14,11 @@ func TestUserActive(t *testing.T) {
 		u    User
 		want bool
 	}{
-		{User{Enabled: true}, true},
-		{User{Enabled: true, ExpiresAt: &future}, true},
-		{User{Enabled: true, ExpiresAt: &past}, false},
+		{User{Enabled: true, ApprovedAt: &past}, true},
+		{User{Enabled: true, ApprovedAt: &past, ExpiresAt: &future}, true},
+		{User{Enabled: true, ApprovedAt: &past, ExpiresAt: &past}, false},
+		{User{Enabled: false, ApprovedAt: &past}, false},
+		{User{Enabled: true}, false}, // awaiting approval
 		{User{Enabled: false}, false},
 	} {
 		if got := tt.u.Active(now); got != tt.want {

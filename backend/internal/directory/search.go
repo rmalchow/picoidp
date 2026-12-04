@@ -148,7 +148,8 @@ func rankOf(it Item, k string) int {
 // FindQuery selects objects of one kind (Decision 5). Q is contained in the name, display-name or
 // description key, or starts the email key. Only objects in Scope are found, unless Unscoped, which
 // only trusted callers (the dev seed) set: no HTTP handler does. Under is a folder's path: only objects in it or below
-// (folders: below it). Users are active ones unless Inactive. After is the last id of the previous
+// (folders: below it). Users are active ones unless Inactive; only those awaiting approval with
+// Awaiting, whatever Inactive says. After is the last id of the previous
 // page; Limit 0 counts only.
 type FindQuery struct {
 	Kind     string
@@ -157,6 +158,7 @@ type FindQuery struct {
 	Unscoped bool
 	Under    string
 	Inactive bool
+	Awaiting bool
 	After    *uuid.UUID
 	Limit    int
 }
@@ -204,8 +206,11 @@ func (s *Service) filtered(tx *gorm.DB, spec kindSpec, q FindQuery) *gorm.DB {
 	}
 	switch spec.kind {
 	case KindUser:
-		if !q.Inactive {
-			f = f.Where("enabled = ? AND (expires_at IS NULL OR expires_at > ?)", true, s.ts())
+		switch {
+		case q.Awaiting:
+			f = f.Where("approved_at IS NULL")
+		case !q.Inactive:
+			f = f.Where("enabled = ? AND approved_at IS NOT NULL AND (expires_at IS NULL OR expires_at > ?)", true, s.ts())
 		}
 	case KindClient:
 		f = f.Where("id <> ?", AdminClientID)
