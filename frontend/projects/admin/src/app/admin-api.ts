@@ -166,6 +166,29 @@ export interface AuditEvent {
   detail: Record<string, unknown> | null;
 }
 
+/** A stored theme image: its host-relative URL (versioned by digest) and type. */
+export interface ThemeImage {
+  url: string;
+  content_type: string;
+}
+
+/**
+ * A login theme as the admin API returns it (GET /api/theme, GET /api/clients/{id}/theme): its own
+ * values only, `""` and `null` where it inherits.
+ */
+export interface LoginTheme {
+  wordmark: string;
+  heading: string;
+  message: string;
+  accent: string;
+  logo: ThemeImage | null;
+  background: ThemeImage | null;
+  updated_at: string | null;
+}
+
+export type ThemeText = 'wordmark' | 'heading' | 'message' | 'accent';
+export type ThemeImageField = 'logo' | 'background';
+
 /** A created object; a confidential client carries its secret once. */
 export type Created = DirObject & { secret?: string };
 
@@ -328,6 +351,29 @@ export class AdminApi {
     if (opts.after) params['after'] = opts.after;
     if (opts.limit != null) params['limit'] = String(opts.limit);
     return this.get<Page<DirObject>>('/api/search', params);
+  }
+
+  /** The theme's base path: the default's for `null`, else the client's (an object id). */
+  private themePath(id: string | null): string {
+    return id === null ? '/api/theme' : `/api/clients/${enc(id)}/theme`;
+  }
+
+  theme(id: string | null): Promise<LoginTheme> {
+    return this.get<LoginTheme>(this.themePath(id));
+  }
+
+  /** Changes the named texts and the accent; `""` makes a field inherit. */
+  patchTheme(id: string | null, body: Partial<Record<ThemeText, string>>): Promise<LoginTheme> {
+    return firstValueFrom(this.http.patch<LoginTheme>(this.themePath(id), body));
+  }
+
+  /** Puts the image as the request body, declared by its own type. */
+  putThemeImage(id: string | null, which: ThemeImageField, image: Blob): Promise<LoginTheme> {
+    return firstValueFrom(this.http.put<LoginTheme>(`${this.themePath(id)}/${which}`, image, { headers: { 'Content-Type': image.type } }));
+  }
+
+  deleteThemeImage(id: string | null, which: ThemeImageField): Promise<LoginTheme> {
+    return firstValueFrom(this.http.delete<LoginTheme>(`${this.themePath(id)}/${which}`));
   }
 
   /** `since` (inclusive) and `until` (exclusive): RFC 3339 times. */

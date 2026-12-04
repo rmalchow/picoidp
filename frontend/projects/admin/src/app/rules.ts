@@ -63,12 +63,21 @@ export function holdsWholeDirectory(roots: readonly Pick<DirObject, 'kind' | 'fo
   return roots.some((r) => r.kind === 'folder' && r.folder_id === null && can(r, 'admin'));
 }
 
+/**
+ * Whether a root is the root folder with write: the default theme (PATCH /api/theme) may be changed,
+ * and the Settings page is offered. Write on the root folder comes only from an entry on it, so it is
+ * then always a root (admin-theming-ui design Decision 2).
+ */
+export function writesRootFolder(roots: readonly Pick<DirObject, 'kind' | 'folder_id' | 'permissions'>[]): boolean {
+  return roots.some((r) => r.kind === 'folder' && r.folder_id === null && can(r, 'write'));
+}
+
 /** Whether the roots carry more than `read`: the caller administers, rather than only sees, something. */
 export function administers(roots: readonly { permissions?: Permission[] }[]): boolean {
   return roots.some((r) => (r.permissions ?? []).some((p) => p !== 'read'));
 }
 
-export type Tab = 'attributes' | 'access' | 'audit';
+export type Tab = 'attributes' | 'access' | 'theming' | 'audit';
 export type AccessView = 'incoming' | 'outgoing';
 
 /**
@@ -82,9 +91,13 @@ export function accessViews(obj: DirObject, aclAnywhere: boolean | null): Access
   return views;
 }
 
-/** The sections obj offers (design Decision 8). */
+/** The sections obj offers (design Decision 8): Access when a view is offered, Theming for a client. */
 export function tabsOf(obj: DirObject, aclAnywhere: boolean | null = false): Tab[] {
-  return accessViews(obj, aclAnywhere).length ? ['attributes', 'access', 'audit'] : ['attributes', 'audit'];
+  const tabs: Tab[] = ['attributes'];
+  if (accessViews(obj, aclAnywhere).length) tabs.push('access');
+  if (obj.kind === 'client') tabs.push('theming');
+  tabs.push('audit');
+  return tabs;
 }
 
 export const KIND_ICON: Record<Kind, IconName> = { folder: 'folder', user: 'user', group: 'users', client: 'app' };

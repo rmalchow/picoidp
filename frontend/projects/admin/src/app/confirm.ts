@@ -22,7 +22,7 @@ import { Icon, type IconName } from '@idp/kit';
         <idp-icon [name]="icon() ?? 'x'" />
       </button>
     } @else {
-      <button type="button" [class.danger]="danger()" [disabled]="busy()" (click)="asking.set(true)">
+      <button type="button" [class.danger]="danger()" [disabled]="busy()" [attr.aria-label]="name() || null" (click)="asking.set(true)">
         @if (icon(); as i) { <idp-icon [name]="i" /> }
         {{ label() }}
       </button>
@@ -42,6 +42,8 @@ export class Confirm {
   readonly busy = input(false);
   readonly iconOnly = input(false);
   readonly confirmLabel = input('Confirm');
+  /** The trigger's accessible name when its label alone does not say what it acts on ("Remove logo"). */
+  readonly name = input('');
   readonly confirmed = output<void>();
   protected readonly asking = signal(false);
 }

@@ -1,5 +1,5 @@
 import type { AclEntry, DirObject, Permission, Ref } from './admin-api';
-import { accessViews, can, grantable, includedBy, patchOf, revocable, scopeSentence, tabsOf, toGrant } from './rules';
+import { accessViews, can, grantable, includedBy, patchOf, revocable, scopeSentence, tabsOf, toGrant, writesRootFolder } from './rules';
 
 function folder(permissions: Permission[], kind: DirObject['kind'] = 'folder'): DirObject {
   return { id: 'apps', kind, name: 'apps', folder_id: 'root', permissions, created_at: '', updated_at: '' } as DirObject;
@@ -69,7 +69,26 @@ describe('tabs and Access views', () => {
 
   it('a client has Incoming only, and only with acl', () => {
     expect(accessViews(folder(['read', 'acl'], 'client'), true)).toEqual(['incoming']);
-    expect(tabsOf(folder(['read'], 'client'), true)).toEqual(['attributes', 'audit']);
+    expect(tabsOf(folder(['read'], 'client'), true)).toEqual(['attributes', 'theming', 'audit']);
+  });
+
+  it('Theming for a client only, before Audit', () => {
+    expect(tabsOf(folder(['read', 'acl'], 'client'))).toEqual(['attributes', 'access', 'theming', 'audit']);
+    expect(tabsOf(folder(['read'], 'client'))).toEqual(['attributes', 'theming', 'audit']);
+    expect(tabsOf(folder(['read', 'acl'], 'user'))).not.toContain('theming');
+  });
+});
+
+describe('writesRootFolder', () => {
+  const root = (permissions: Permission[]) => ({ ...folder(permissions), folder_id: null });
+  it('holds for write on the root folder, through admin or alone', () => {
+    expect(writesRootFolder([root(['read', 'write', 'members', 'create', 'delete', 'credentials', 'acl', 'admin'])])).toBe(true);
+    expect(writesRootFolder([folder(['read']), root(['read', 'write'])])).toBe(true);
+  });
+  it('does not hold for read on the root folder, nor for write below it', () => {
+    expect(writesRootFolder([root(['read'])])).toBe(false);
+    expect(writesRootFolder([folder(['read', 'write'])])).toBe(false);
+    expect(writesRootFolder([])).toBe(false);
   });
 });
 

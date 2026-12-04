@@ -5,7 +5,7 @@ import { Icon, type IconName } from '@idp/kit';
 import { filter, map } from 'rxjs';
 import { AdminApi, type Kind } from './admin-api';
 
-type Section = 'overview' | 'users' | 'groups' | 'clients' | 'folders' | 'audit';
+type Section = 'overview' | 'users' | 'groups' | 'clients' | 'folders' | 'audit' | 'settings';
 
 interface Item {
   id: Section;
@@ -35,6 +35,7 @@ export function sectionOf(url: string, viewing: Kind | null): Section | null {
     case 'clients':
     case 'folders':
     case 'audit':
+    case 'settings':
       return first;
     case 'objects':
       return viewing ? BY_KIND[viewing] : null;
@@ -43,7 +44,7 @@ export function sectionOf(url: string, viewing: Kind | null): Section | null {
   }
 }
 
-/** The sidebar (design Decision 1): Overview, the directory's sections, and the audit log when offered. */
+/** The sidebar (design Decision 1): Overview, the directory's sections, and the audit log and Settings when offered. */
 @Component({
   selector: 'idp-sidebar',
   imports: [Icon, RouterLink],
@@ -63,10 +64,17 @@ export function sectionOf(url: string, viewing: Kind | null): Section | null {
           <idp-icon [name]="i.icon" /> {{ i.label }}
         </a>
       }
-      @if (audit()) {
+      @if (audit() || settings()) {
         <p class="label">Administration</p>
+      }
+      @if (audit()) {
         <a routerLink="/audit" [class.on]="active() === 'audit'" [attr.aria-current]="active() === 'audit' ? 'page' : null">
           <idp-icon name="history" /> Audit log
+        </a>
+      }
+      @if (settings()) {
+        <a routerLink="/settings" [class.on]="active() === 'settings'" [attr.aria-current]="active() === 'settings' ? 'page' : null">
+          <idp-icon name="cog" /> Settings
         </a>
       }
     </nav>
@@ -99,6 +107,8 @@ export class Sidebar {
   private readonly api = inject(AdminApi);
   /** Whether the whole directory's audit log is offered. */
   readonly audit = input(false);
+  /** Whether the Settings page is offered (write on the root folder). */
+  readonly settings = input(false);
   /** The drawer's close button (below 48rem). */
   readonly close = output<void>();
   protected readonly directory = DIRECTORY;

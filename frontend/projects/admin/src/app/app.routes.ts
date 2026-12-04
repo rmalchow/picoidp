@@ -1,15 +1,22 @@
 import { inject } from '@angular/core';
 import { type CanActivateFn, Router, type Routes } from '@angular/router';
-import { AdminApi } from './admin-api';
-import { holdsWholeDirectory } from './rules';
+import { AdminApi, type Session } from './admin-api';
+import { holdsWholeDirectory, writesRootFolder } from './rules';
 
-/** /audit: only for whoever holds admin on the root folder (the sidebar offers it only then); others go to the Overview. */
-const wholeLog: CanActivateFn = async () => {
-  const api = inject(AdminApi);
-  const router = inject(Router);
-  const s = api.session() ?? (await api.loadSession().catch(() => null));
-  return holdsWholeDirectory(s?.roots ?? []) || router.createUrlTree(['/']);
-};
+/** A guard admitting a caller whose session roots satisfy rule; others go to the Overview. */
+export function rootGuard(rule: (roots: Session['roots']) => boolean): CanActivateFn {
+  return async () => {
+    const api = inject(AdminApi);
+    const router = inject(Router);
+    const s = api.session() ?? (await api.loadSession().catch(() => null));
+    return rule(s?.roots ?? []) || router.createUrlTree(['/']);
+  };
+}
+
+/** /audit: only for whoever holds admin on the root folder (the sidebar offers it only then). */
+const wholeLog = rootGuard(holdsWholeDirectory);
+/** /settings: only for whoever holds write on the root folder (admin-theming-ui design Decision 2). */
+const writesRoot = rootGuard(writesRootFolder);
 
 // design Decision 1; every view is its own lazy chunk.
 const list = () => import('./object-list').then((m) => m.ObjectList);
@@ -28,5 +35,6 @@ export const routes: Routes = [
   { path: 'objects/:id/:tab', title: 'Administration', loadComponent: () => import('./object-pane').then((m) => m.ObjectPane) },
   { path: 'search', title: 'Search · Administration', loadComponent: () => import('./search').then((m) => m.Search) },
   { path: 'audit', title: 'Audit log · Administration', canActivate: [wholeLog], loadComponent: () => import('./audit-page').then((m) => m.AuditPage) },
+  { path: 'settings', title: 'Settings · Administration', canActivate: [writesRoot], loadComponent: () => import('./settings-page').then((m) => m.SettingsPage) },
   { path: '**', redirectTo: '' },
 ];

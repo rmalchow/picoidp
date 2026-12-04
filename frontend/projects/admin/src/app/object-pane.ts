@@ -11,10 +11,11 @@ import { FolderAttrs } from './folder-attrs';
 import { GroupAttrs } from './group-attrs';
 import { ObjectActions } from './object-actions';
 import { KIND_ICON, type Tab, accessViews, can, displayName, tabsOf } from './rules';
+import { ThemeEditor } from './theme-editor';
 import { TreeStore } from './tree-store';
 import { UserAttrs } from './user-attrs';
 
-const LABEL: Record<Tab, string> = { attributes: 'Attributes', access: 'Access', audit: 'Audit' };
+const LABEL: Record<Tab, string> = { attributes: 'Attributes', access: 'Access', theming: 'Theming', audit: 'Audit' };
 
 /**
  * objects/:id/:tab (design Decision 8): breadcrumb, header (kind circle or avatar, name, status marks,
@@ -22,7 +23,7 @@ const LABEL: Record<Tab, string> = { attributes: 'Attributes', access: 'Access',
  */
 @Component({
   selector: 'idp-object-pane',
-  imports: [Access, AuditList, Avatar, ClientEditor, FolderAttrs, GroupAttrs, Icon, ObjectActions, PageHead, RouterLink, UserAttrs],
+  imports: [Access, AuditList, Avatar, ClientEditor, FolderAttrs, GroupAttrs, Icon, ObjectActions, PageHead, RouterLink, ThemeEditor, UserAttrs],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="content">
@@ -84,6 +85,11 @@ const LABEL: Record<Tab, string> = { attributes: 'Attributes', access: 'Access',
             }
           }
           @case ('access') { @if (views().length) { <idp-access [obj]="o" [views]="views()" [view]="view()" /> } }
+          @case ('theming') {
+            @if (o.kind === 'client') {
+              <section class="kit-section"><idp-theme-editor [client]="$any(o)" [editable]="canWrite()" /></section>
+            }
+          }
           @case ('audit') { <section class="card flush"><idp-audit-list [object]="o.id" /></section> }
         }
       }

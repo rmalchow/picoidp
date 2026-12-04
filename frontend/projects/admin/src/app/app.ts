@@ -5,7 +5,7 @@ import { filter } from 'rxjs';
 import { AdminApi } from './admin-api';
 import { LiveSearch } from './live-search';
 import { Notices } from './notices';
-import { holdsWholeDirectory } from './rules';
+import { holdsWholeDirectory, writesRootFolder } from './rules';
 import { Sidebar } from './sidebar';
 
 /** The shell (design Decision 1): top bar (menu button, search, user menu), sidebar, the routed view. */
@@ -22,7 +22,7 @@ import { Sidebar } from './sidebar';
       <idp-live-search role="search" />
     </idp-top-bar>
     <div class="shell" [class.drawer-open]="drawer()">
-      <idp-sidebar id="sidebar" class="side" [audit]="fullAudit()" (close)="drawer.set(false)" />
+      <idp-sidebar id="sidebar" class="side" [audit]="fullAudit()" [settings]="settings()" (close)="drawer.set(false)" />
       <div class="scrim" (click)="drawer.set(false)"></div>
       <main>
         <router-outlet />
@@ -75,6 +75,8 @@ export class App {
   protected readonly drawer = signal(false);
   /** The whole directory's audit log: a root is the root folder with admin (admin-ui "Audit log in the app"). */
   protected readonly fullAudit = computed(() => holdsWholeDirectory(this.api.session()?.roots ?? []));
+  /** The Settings page: a root is the root folder with write (admin-ui "Settings page"). */
+  protected readonly settings = computed(() => writesRootFolder(this.api.session()?.roots ?? []));
   /** The admin app has a host of its own (the profile is elsewhere): its sign-out needs no confirmation page. */
   protected readonly ownHost = computed(() => {
     const p = this.api.session()?.profile_url;
