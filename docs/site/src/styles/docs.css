@@ -213,3 +213,16 @@ td { background: var(--color-surface-raised); }
 .align-left { text-align: left; }
 .align-center { text-align: center; }
 .align-right { text-align: right; }
+
+/* ---- overview: topic cards ---------------------------------------------------------------- */
+.topic-group { margin-top: var(--space-6); }
+.topic-group > h2 { margin-bottom: var(--space-1); border: 0; }
+.topic-group > h2 a { color: var(--color-text); text-decoration: none; }
+.topic-group > h2 a:hover { color: var(--color-primary); }
+.topic-group > p { margin: 0 0 var(--space-4); }
+.card.topic { display: flex; flex-direction: column; gap: var(--space-2); color: var(--color-text); text-decoration: none; }
+.card.topic h3 { margin: 0; font-size: var(--font-size-l); color: var(--color-text); }
+.card.topic p { margin: 0; color: var(--color-text-muted); font-size: var(--font-size-s); line-height: 1.5; }
+.card.topic .more { margin-top: auto; padding-top: var(--space-2); color: var(--color-primary); font-weight: 600; font-size: var(--font-size-s); }
+.card.topic:hover { border-color: var(--color-primary); }
+.card.topic:hover h3 { color: var(--color-primary); }

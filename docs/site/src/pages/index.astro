@@ -1,30 +1,144 @@
 ---
 import Page from '../layouts/Page.astro';
-import { href, pagesOf, sections } from '../sections';
+import { href, sections } from '../sections';
 
-const lists = await Promise.all(sections.map(async (s) => ({ ...s, pages: await pagesOf(s.key) })));
+// The overview: the topics most readers need, one card each, grouped by guide. Every page of a guide
+// stays one click away in the navigation and on the guide's own index.
+interface Topic {
+  slug: string;
+  title: string;
+  text: string[];
+}
+
+const topics: Record<'users' | 'admin', Topic[]> = {
+  users: [
+    {
+      slug: 'concepts',
+      title: 'The directory',
+      text: [
+        'Everything lives in one tree of folders: users, groups and the applications (clients) that sign people in.',
+        'Where an object sits decides who may manage it, and which folders a user is counted in.',
+      ],
+    },
+    {
+      slug: 'permissions',
+      title: 'Who may do what',
+      text: [
+        'Access entries grant one of eight permissions to a user, a group or a whole folder, on one object or on a folder and everything below it.',
+        'There are no deny entries: without an entry, nobody holds anything. Read this before delegating administration.',
+      ],
+    },
+    {
+      slug: 'applications',
+      title: 'Connecting applications',
+      text: [
+        'Register an application as a client: public or confidential, its redirect URIs, grant types, token lifetimes and the groups claim.',
+        '"Who may sign in" decides which users the application admits at all.',
+      ],
+    },
+    {
+      slug: 'signing-in',
+      title: 'Signing in and My profile',
+      text: [
+        'For everyone with an account: passwords, two-step sign-in with an authenticator app, passkeys and recovery codes.',
+        'My profile shows your sessions and the applications you use, and is where you set up a second factor.',
+      ],
+    },
+    {
+      slug: 'sign-in-policy',
+      title: 'Requiring stronger sign-in',
+      text: [
+        'Require two-step sign-in or a passkey for every application or for single ones.',
+        'The default applies everywhere, including the admin app; clients may override it only where the default allows.',
+      ],
+    },
+    {
+      slug: 'self-sign-up',
+      title: 'Letting people sign up',
+      text: [
+        'Open sign-up so people create their own accounts after confirming their email address, optionally waiting for an approval.',
+        'New users land in the sign-up folder and hold whatever that folder and the folders above it hold: check that before switching it on.',
+      ],
+    },
+    {
+      slug: 'example-setups',
+      title: 'Example setups',
+      text: [
+        'Five complete layouts, from a small team in one folder to a public portal with sign-up, each with its access entries and settings.',
+        'Every example lists its upsides and downsides, so you can pick the trade-offs that fit.',
+      ],
+    },
+  ],
+  admin: [
+    {
+      slug: 'installation',
+      title: 'Installing the idp',
+      text: [
+        'One container image with one binary: run it behind a TLS reverse proxy, point it at SQLite, PostgreSQL or MariaDB, and bootstrap the first administrator by mail.',
+        'Includes how to choose a database and what the proxy must forward.',
+      ],
+    },
+    {
+      slug: 'configuration',
+      title: 'Configuration',
+      text: [
+        'Every IDP_* environment variable with its default and meaning, and which of them are secrets.',
+        'Base host and admin host, mail, database, trusted proxies and lifetimes are all set here.',
+      ],
+    },
+    {
+      slug: 'preconfigured-settings',
+      title: 'Preconfigured settings',
+      text: [
+        'Fix theming and sign-in policy in a YAML file or IDP_SETTING_* variables, so they come with the deployment rather than the database.',
+        'Configured values win at every read and cannot be changed in the admin app.',
+      ],
+    },
+    {
+      slug: 'keys-and-secrets',
+      title: 'Keys and secrets',
+      text: [
+        'What the password pepper, the key encryption key and the signing keys protect, how to generate and rotate them.',
+        'And what stops working when one of them is lost: keep them out of reach and backed up.',
+      ],
+    },
+    {
+      slug: 'security',
+      title: 'Security considerations',
+      text: [
+        'The threat model in practice: headers and CSP, cookies and sessions, throttling, exposing the admin app, sign-up exposure and trusted proxies.',
+        'Ends with a hardening checklist for production.',
+      ],
+    },
+    {
+      slug: 'operations',
+      title: 'Running it',
+      text: [
+        'Upgrades and migrations, backups and restores per database, health endpoints, logs and the background clean-up jobs.',
+      ],
+    },
+  ],
+};
 ---
 <Page title="PicoIDP documentation" description="How to use and run this identity provider.">
   <h1>Documentation</h1>
   <p class="lead">
-    How to use this identity provider, and how to run it. Start with a section's overview, or pick a
-    page below.
+    How to use this identity provider, and how to run it. The cards below cover the topics most readers
+    need; every page is listed in the navigation on the left.
   </p>
-  <div class="cards">
-    {lists.map((s) => (
-      <section class="card">
-        <h2><a href={href(s.key)}>{s.title}</a></h2>
-        <p class="muted">{s.blurb}</p>
-        {s.pages.length === 0 ? (
-          <p class="muted">No pages yet.</p>
-        ) : (
-          <ul class="toc">
-            {s.pages.map((p) => (
-              <li><a href={href(s.key, p.id)}>{p.data.title}</a><span>{p.data.description}</span></li>
-            ))}
-          </ul>
-        )}
-      </section>
-    ))}
-  </div>
+  {sections.map((s) => (
+    <section class="topic-group">
+      <h2><a href={href(s.key)}>{s.title}</a></h2>
+      <p class="muted">{s.blurb}</p>
+      <div class="cards">
+        {topics[s.key].map((t) => (
+          <a class="card topic" href={href(s.key, t.slug)}>
+            <h3>{t.title}</h3>
+            {t.text.map((p) => <p>{p}</p>)}
+            <span class="more">Read more →</span>
+          </a>
+        ))}
+      </div>
+    </section>
+  ))}
 </Page>
