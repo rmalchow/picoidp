@@ -404,6 +404,13 @@ func TestClients(t *testing.T) {
 		bad.Slug, bad.RedirectURIs = "plain", []string{"http://wiki.example.org/callback"}
 		_, _, err = s.CreateClient(ctx, carol, RootID, bad)
 		wantInvalid(t, err, "redirect_uris")
+		// A client is created before its URLs are known: it cannot complete an authorization until one
+		// is registered, as no redirect_uri matches.
+		bare := wiki()
+		bare.Slug, bare.RedirectURIs = "bare", nil
+		if _, _, err := s.CreateClient(ctx, carol, RootID, bare); err != nil {
+			t.Errorf("client without redirect URIs: %v", err)
+		}
 		pub := wiki()
 		pub.Slug, pub.Confidential, pub.GrantTypes = "pub", false, []string{"authorization_code", "client_credentials"}
 		_, _, err = s.CreateClient(ctx, carol, RootID, pub)

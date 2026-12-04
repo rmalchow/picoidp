@@ -236,8 +236,6 @@ func validateClient(c *Client) error {
 		return invalid("grant_types", "refresh_token needs authorization_code")
 	case c.Allows(GrantClientCredentials) && !c.Confidential:
 		return invalid("grant_types", "client_credentials needs a confidential client")
-	case c.Allows(GrantAuthorizationCode) && len(c.RedirectURIs) == 0:
-		return invalid("redirect_uris", "authorization_code needs at least one redirect URI")
 	}
 	if c.GroupsFormat != "name" && c.GroupsFormat != "path" {
 		return invalid("groups_format", `must be "name" or "path"`)
