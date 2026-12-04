@@ -42,4 +42,4 @@ All paths below are under `frontend/projects/admin/src/app/` unless written out.
 
 - [x] 6.1 `development/dev ui-check` passes (both apps built, all `*.spec.ts`)
 - [x] 6.2 `npx openspec validate admin-theming-ui --strict` passes
-- [ ] 6.3 Owner hand check in the browser
+- [ ] 6.3 Owner hand check in the browser — deferred: archived while the owner was away (2026-12-04); checked after the fact.
