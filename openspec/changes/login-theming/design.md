@@ -50,7 +50,7 @@ Schema changes are **goose** SQL files: goose is the migration tool embedded in 
 at start and in version order, every file under `backend/migrations/<dialect>/` not yet recorded in its
 table `goose_db_version`. The three directories `sqlite/`, `postgres/`, `mysql/` (MariaDB) must hold the
 same file names (`go test ./migrations/` checks it). The latest is `00013_send_groups.sql`, so this
-change adds `00014_themes.sql`. `backend/migrations/README.md` fixes the conventions this design follows:
+change adds `00014_settings.sql`. `backend/migrations/README.md` fixes the conventions this design follows:
 ids are `UUID` / `CHAR(36)` / `TEXT`, timestamps `TIMESTAMPTZ` / `DATETIME(6)` / `DATETIME`, MariaDB tables
 `ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_nopad_bin`, and **no identifier reserved in any of
 the three dialects**: the README names `key` as one of them.
@@ -89,16 +89,16 @@ kind, related, detail)`, which writes the audit event in the same transaction. E
 
 ## Decisions
 
-### 1. Table `themes`: one row per stored theme, images in the row
+### 1. Table `settings`: one row per scope, the theme its first group of columns, images in the row
 
 ```sql
--- postgres/00014_themes.sql
--- Login theming: a default theme and one theme per client. See openspec/specs/theming and
--- ../README.md (conventions).
+-- postgres/00014_settings.sql
+-- Settings: one row for the default (the nil UUID) and at most one per client. Its first group of
+-- columns is the login theme (openspec/specs/theming). Conventions: ../README.md.
 
 -- +goose Up
-CREATE TABLE themes (
-  id                 UUID PRIMARY KEY,     -- a client's id, or the nil UUID for the default theme
+CREATE TABLE settings (
+  id                 UUID PRIMARY KEY,     -- a client's id, or the nil UUID for the default
   wordmark           TEXT        NOT NULL, -- '' = inherit
   heading            TEXT        NOT NULL, -- '' = inherit
   message            TEXT        NOT NULL, -- '' = inherit; may hold newlines
@@ -112,12 +112,12 @@ CREATE TABLE themes (
   updated_at         TIMESTAMPTZ NOT NULL
 );
 
--- mysql/00014_themes.sql
--- Login theming: a default theme and one theme per client. See openspec/specs/theming and
--- ../README.md (conventions).
+-- mysql/00014_settings.sql
+-- Settings: one row for the default (the nil UUID) and at most one per client. Its first group of
+-- columns is the login theme (openspec/specs/theming). Conventions: ../README.md.
 
 -- +goose Up
-CREATE TABLE themes (
+CREATE TABLE settings (
   id                 CHAR(36)     PRIMARY KEY,
   wordmark           VARCHAR(40)  NOT NULL,
   heading            VARCHAR(80)  NOT NULL,
@@ -132,12 +132,12 @@ CREATE TABLE themes (
   updated_at         DATETIME(6)  NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_nopad_bin;
 
--- sqlite/00014_themes.sql
--- Login theming: a default theme and one theme per client. See openspec/specs/theming and
--- ../README.md (conventions).
+-- sqlite/00014_settings.sql
+-- Settings: one row for the default (the nil UUID) and at most one per client. Its first group of
+-- columns is the login theme (openspec/specs/theming). Conventions: ../README.md.
 
 -- +goose Up
-CREATE TABLE themes (
+CREATE TABLE settings (
   id                 TEXT PRIMARY KEY,
   wordmark           TEXT     NOT NULL,
   heading            TEXT     NOT NULL,
@@ -153,6 +153,18 @@ CREATE TABLE themes (
 );
 ```
 
+- **`settings`, not `themes`.** The first draft of this change called the table `themes`. The later
+  shaping proposal `docs/proposals/sign-in-policy/` (§ 1) adds per-client *policy* settings ("require
+  MFA", "allow sign-up", …) with exactly the same shape: one default, at most one per client, an empty
+  value inherits the default's. Two tables keyed alike would mean two locks, two deletions in
+  `DeleteClient`, two read paths and two "is it empty?" rules for one idea. So the row is a **settings
+  row per scope** (a *scope* is "the default" or "one client"), and the theme is its first group of
+  columns; `sign-in-policy` and `self-signup` add theirs to the same row with a later migration
+  (Decision 15). The API and the URLs stay theme-specific (`/api/theme`, `/theme/default.css`): they
+  are about the look, and a later `GET /api/settings` can carry a `theme` object beside the policy.
+  Rejected: keeping `themes` and adding `policies` beside it (the duplication above); naming the
+  migration after the feature (`00014_themes.sql`) while the table is `settings` (a reader looking for
+  where `settings` came from greps for the table name).
 - **`id`, not `key`.** The proposal sketched a column `key`; `KEY` is reserved in MariaDB (the
   migrations README lists it), and hand-written migration SQL does not quote identifiers.
 - **`message`, not `text`.** The owner's decision list calls the field "message"; `TEXT` is a type
@@ -174,15 +186,17 @@ CREATE TABLE themes (
 - **One `CREATE TABLE`, no index beyond the primary key.** Every lookup is by `id`. A single DDL
   statement needs no rerun guard on MariaDB (the README's rule is for files with several).
 - **No row is created by the migration.** "No theme stored" is simply an empty table (Decision 6).
+  Once policy columns exist, a row may carry policy and no theme; "no theme stored" then means "no row,
+  or a row whose theme columns are all empty", and the code already tests it that way (Decision 15).
 
 ### 2. The default theme's key: the nil UUID
 
 The default theme's row has the id `00000000-0000-0000-0000-000000000000` (`uuid.Nil`, exported as
-`directory.DefaultThemeID`).
+`directory.DefaultSettingsID`).
 
-- **Why not the literal `'default'`.** It would force `themes.id` to `TEXT` in PostgreSQL while every
+- **Why not the literal `'default'`.** It would force `settings.id` to `TEXT` in PostgreSQL while every
   other id column there is `UUID`. PostgreSQL has no `=` between `text` and `uuid`: any query comparing
-  `themes.id` with `clients.id` (Decision 4's lookup does) would need a cast, on one dialect only. In Go
+  `settings.id` with `clients.id` (Decision 4's lookup does) would need a cast, on one dialect only. In Go
   the key would be a `string` beside the `uuid.UUID`s of every other model, converted on every call.
 - **Why the nil UUID is safe.** Ids are UUIDv7 generated in Go; none is ever nil. The fixed ids
   `…0001` (root folder) and `…0002` (admin client) already set the pattern of well-known low ids.
@@ -353,8 +367,8 @@ caller holding `read` on crm, and an unreadable id is answered 404 exactly like 
 
 ```go
 // directory
-func (s *Service) PageThemes(ctx context.Context, clientID string) (def, client Theme, err error) // pages
-func (s *Service) ThemePair(ctx context.Context, id uuid.UUID) (def, own Theme, err error)        // /theme/{id}.css
+func (s *Service) PageSettings(ctx context.Context, clientID string) (def, client Settings, err error) // pages
+func (s *Service) SettingsPair(ctx context.Context, id uuid.UUID) (def, own Settings, found bool, err error) // /theme/{id}.css
 ```
 
 Both run one query, without the image columns, which are megabytes, and differ only in how the client's
@@ -362,26 +376,27 @@ row is named. Pages know the client id (`crm`) and resolve it in a subquery; the
 endpoint knows the object id from its URL and needs no slug at all:
 
 ```sql
--- PageThemes(ctx, "crm")
+-- PageSettings(ctx, "crm")
 SELECT id, wordmark, heading, message, accent, logo_type, logo_digest,
        background_type, background_digest, updated_at
-  FROM themes
+  FROM settings
  WHERE id = ?
     OR id = (SELECT id FROM clients WHERE slug = ? AND id <> ?)
 -- args: uuid.Nil, "crm", directory.AdminClientID
 
--- ThemePair(ctx, crm's id)
+-- SettingsPair(ctx, crm's id)
 SELECT … same columns …
-  FROM themes
+  FROM settings
  WHERE id IN (?, ?)
 -- args: uuid.Nil, 0193a5c4-7e21-7c3b-9a55-2f0d6b1e8c40
 ```
 
 Zero, one or two rows. `clients.slug` is `UNIQUE`, so the subquery is an index lookup; `id <>
 AdminClientID` keeps the hidden admin client out, as every other directory read does. With `clientID ==
-""` the second condition is left out. `ThemePair` with `uuid.Nil` (the default's stylesheet) asks for one
-row. `ThemePair` reports whether the second row exists, so the endpoint can answer 404 for a client without
-a stored theme (Decision 8).
+""` the second condition is left out. `SettingsPair` with `uuid.Nil` (the default's stylesheet) asks for one
+row. `SettingsPair` reports whether the second row exists (`found`), so the endpoint can answer 404 for a
+client without a stored theme (Decision 8: a row whose theme columns are all empty counts as none, see
+Decision 15). Both are thin wrappers of the one read function `readSettings` (Decision 15).
 
 The merge is a plain function in `web`, field by field: client value if not empty, else default's, else
 built-in. For images the *source row* is kept, because the URL names the row that holds the bytes:
@@ -623,7 +638,7 @@ UUID.
 
 | URL | Body | `404` when |
 |---|---|---|
-| `/theme/default.css`, `/theme/<client id>.css` | the merged theme's CSS (Decision 7), from `ThemePair` (Decision 5) | a client id without a theme row; a name not ending in `.css`; neither `default` nor a UUID before it; the nil UUID spelled out |
+| `/theme/default.css`, `/theme/<client id>.css` | the merged theme's CSS (Decision 7), from `SettingsPair` (Decision 5) | a client id without a theme row; a name not ending in `.css`; neither `default` nor a UUID before it; the nil UUID spelled out |
 | `/theme/<key>/logo` | the row's logo | the row or its logo does not exist |
 | `/theme/<key>/background` | the row's background | likewise |
 
@@ -741,14 +756,14 @@ func decodeImage(data []byte, field string, maxBytes, maxW, maxH, maxPixels int)
 ### 10. Store: writes, locks, empty rows, deletion with the client
 
 ```go
-var DefaultThemeID = uuid.Nil
+var DefaultSettingsID = uuid.Nil
 
 type ThemePatch struct{ Wordmark, Heading, Message, Accent *string } // nil: unchanged; "": inherit
 
-func (s *Service) Theme(ctx context.Context, id uuid.UUID) (Theme, error)       // without image bytes
+func (s *Service) Settings(ctx context.Context, id uuid.UUID) (Settings, error) // without image bytes; the theme is .Theme
 func (s *Service) ThemeImageDigest(ctx context.Context, id uuid.UUID, which string) (contentType, digest string, err error)
-func (s *Service) UpdateTheme(ctx context.Context, actor Actor, id uuid.UUID, p ThemePatch) (Theme, error)
-func (s *Service) SetThemeImage(ctx context.Context, actor Actor, id uuid.UUID, which string, img *ThemeImage) (Theme, error) // nil removes
+func (s *Service) UpdateTheme(ctx context.Context, actor Actor, id uuid.UUID, p ThemePatch) (Settings, error)
+func (s *Service) SetThemeImage(ctx context.Context, actor Actor, id uuid.UUID, which string, img *ThemeImage) (Settings, error) // nil removes
 func (s *Service) ThemeImage(ctx context.Context, id uuid.UUID, which string) (ThemeImage, error)
 func NormalizeLogo(ctx context.Context, data []byte) (ThemeImage, error)       // ctx: waiting for the semaphore
 func NormalizeBackground(ctx context.Context, data []byte) (ThemeImage, error)
@@ -774,7 +789,7 @@ func lockClient(tx *gorm.DB, id uuid.UUID) error {
   theme the lock is `LockTree` (`service.go`), the row lock on the root folder that tree changes already
   take. Then the theme row is read, changed and written. Without the lock:
   - a theme write racing `DeleteClient` could commit its `INSERT` after the delete had run its
-    `DELETE FROM themes`, leaving an orphan row;
+    `DELETE FROM settings`, leaving an orphan row;
   - two concurrent first writes would both find no row, both `INSERT`, and one would fail on the
     primary key with a 409;
   - two concurrent patches would each read the old row and the later commit would undo the earlier one's
@@ -784,9 +799,9 @@ func lockClient(tx *gorm.DB, id uuid.UUID) error {
 
   | Path | Locks, in order |
   |---|---|
-  | `DeleteClient` | tree (root folder row), client row (its `DELETE`), `themes` row |
-  | a client's theme | client row, `themes` row |
-  | the default theme | tree (root folder row), `themes` row |
+  | `DeleteClient` | tree (root folder row), client row (its `DELETE`), `settings` row |
+  | a client's theme | client row, `settings` row |
+  | the default theme | tree (root folder row), `settings` row |
 
   A client-theme write never takes the tree lock, and the default's never takes a client lock, so the
   orders cannot cross. A write racing `DeleteClient` either locks the client first (the delete waits
@@ -801,10 +816,11 @@ func lockClient(tx *gorm.DB, id uuid.UUID) error {
 - **No-op writes write nothing.** A patch that changes no value, or removing an image that is not there,
   records no event, as `UpdateClient` and `RemoveAvatar` do.
 - **A theme emptied completely is deleted.** If after a write every text and the accent are `''` and
-  both images absent, the row is deleted instead of updated. So "no theme stored" (Decision 6's
+  both images absent, the row is deleted instead of updated. (Once policy columns exist, the rule is
+  "every column of the row empty": a row still carrying a policy value stays, Decision 15.) So "no theme stored" (Decision 6's
   byte-identical page) is reachable again through the API, and a client without anything of its own
   links the default's stylesheet.
-- **Deleting a client deletes its theme.** `DeleteClient` adds `DELETE FROM themes WHERE id = ?` inside
+- **Deleting a client deletes its theme.** `DeleteClient` adds `DELETE FROM settings WHERE id = ?` inside
   its transaction, after the tree lock and the client's own `DELETE`. The `client.delete` event covers it; there is no separate
   `theme.update` event for the removal. Rejected: a periodic purge of orphaned rows. The delete is one
   statement in a transaction that already exists, and nothing ever sees an orphan.
@@ -924,6 +940,55 @@ that already exists is left as it is and counted as found, like every other seed
 hand check then walks the table of the proposal: `/login?return=/oauth2/authorize?client_id=crm`
 (orange, crm logo), `/login` (ACME), `…client_id=wiki` (photo background, in light and dark mode).
 
+### 15. One settings row per scope, ready for the policy settings
+
+This change creates the table and the store; later changes extend them. What this change does now, and
+what it deliberately leaves for them:
+
+```go
+// directory/settings.go
+type Settings struct {
+	ID        uuid.UUID // DefaultSettingsID (uuid.Nil) or a client's id
+	Theme     Theme     `gorm:"embedded"` // the login theme: texts, accent, image types and digests
+	UpdatedAt time.Time
+	// sign-in-policy adds a Policy group here, self-signup its fields; each with its own migration.
+}
+
+// readSettings is the one read path: the default's row and, when asked, one client's, named by
+// object id or by client id, without image bytes. Every public read wraps it.
+func (s *Service) readSettings(ctx context.Context, clientID uuid.UUID, slug string) (def, own Settings, found bool, err error)
+```
+
+| Public read | Used by | Through |
+|---|---|---|
+| `Settings(id)` | admin API `GET /api/theme`, `GET /api/clients/{id}/theme` | `readSettings` |
+| `PageSettings(slug)` | every page (Decision 5) | `readSettings` |
+| `SettingsPair(id)` | `/theme/{key}.css` | `readSettings` |
+| `ThemeImageDigest(id, which)` | `/theme/{key}/logo`, `…/background` (the 304 decision) | `Settings(id)`, so `readSettings` |
+| `ThemeImage(id, which)` | the 200 of an image | `readThemeImage`, the only blob read |
+
+- **Later changes add columns to the same row.** `sign-in-policy` adds the policy columns (require MFA,
+  require passkey, the "clients may override" list on the default) and `self-signup` the sign-up ones
+  (allow sign-up, require approval, sign-up folder), each by its own migration `ALTER TABLE settings ADD
+  …`, `NULL` meaning "inherit". Their API lives under its own paths (`/api/settings`,
+  `/api/clients/{id}/settings`), where a `theme` object can sit beside the policy; `/api/theme` and the
+  public `/theme/…` URLs of this change stay as they are.
+- **"Empty" is decided per group.** The theme files and the page treat a row whose `Theme` group is all
+  empty exactly like no row (`Theme.IsZero()`), because a later row may hold only policy. The row itself
+  is deleted only when *every* group is empty (today: the theme). `DeleteClient` deletes the whole row,
+  policy included, which is what "deleting a client deletes its settings" will mean.
+- **A later overlay wraps the read path.** `settings-provisioning` will read `IDP_SETTINGS_FILE` (YAML) and
+  `IDP_SETTING_*` environment variables at start and lay them over the stored values, authoritatively
+  (sign-in-policy proposal § 7). It only has to wrap `readSettings` (and `readThemeImage`, for images
+  configured as files) and refuse writes to configured fields; no caller changes. Writes therefore read the
+  raw row inside their transaction (with the lock, Decision 10), never through `readSettings`, so the
+  audit trail's old values are the stored ones.
+- **Not done now:** no policy column, no overlay, no `/api/settings`. "When in doubt, leave it out."
+
+Rejected: a key–value table (`scope, name, value`). It would hold the policy flags comfortably, but the
+images and their digests, the per-field `NOT NULL` rules and MariaDB's per-column lengths would all
+become strings in one column, and every read would assemble a struct from rows.
+
 ## Rejected alternatives (summary)
 
 From the shaping proposal:
@@ -942,6 +1007,8 @@ From the shaping proposal:
 
 Made in this design:
 
+- **A table `themes`, or a second table for the policy settings beside it** (Decisions 1, 15): two
+  tables keyed alike, two locks, two deletions; and a key–value table, which loses the column types.
 - **Literal `'default'` as key** (Decision 2): a `TEXT` id in PostgreSQL, casts against `clients.id`.
 - **Root folder's id as the default's key** (Decision 2): reads as per-folder theming.
 - **Client id (`crm`) in theme URLs** (Decision 2): a client may be named `default`.
@@ -986,7 +1053,7 @@ Made in this design:
 
 ## Migration Plan
 
-- `00014_themes.sql` creates an empty table; nothing to convert. Upgraded instances look exactly as
+- `00014_settings.sql` creates an empty table; nothing to convert. Upgraded instances look exactly as
   before until someone sets a theme.
 - Rollback: as always, restore the backup and run the previous image; a previous binary refuses a
   database at version 14.
@@ -996,5 +1063,5 @@ Made in this design:
 
 ## Open Questions
 
-None. The owner settled the proposal's questions on 2026-12-04; Decisions 1–14 settle what it left to
+None. The owner settled the proposal's questions on 2026-12-04; Decisions 1–15 settle what it left to
 the design.

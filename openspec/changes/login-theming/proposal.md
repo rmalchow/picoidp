@@ -138,8 +138,13 @@ for an image its format, byte size and pixel size, never the image itself.
 
 ### Storage
 
-One new table `themes` (migration `00014_themes.sql` in all three dialects), one row per stored theme,
-keyed by the client's id, or by the **nil UUID** `00000000-0000-0000-0000-000000000000` for the default.
+One new table `settings` (migration `00014_settings.sql` in all three dialects), one row per **scope**
+(the default, or one client), keyed by the client's id, or by the **nil UUID**
+`00000000-0000-0000-0000-000000000000` for the default. The theme is the row's first group of columns.
+The table is called `settings`, not `themes`, because the later proposal `docs/proposals/sign-in-policy/`
+(§ 1) puts its per-client policy settings ("require MFA", "allow sign-up", …) into the same row: same
+scopes, same "empty inherits", one lock and one deletion instead of two (design.md Decision 15). This
+change adds only the theme columns.
 Images live in the row, like avatars do in `avatars`, so the binary stays stateless (nothing on disk).
 Deleting a client deletes its theme in the same transaction.
 
@@ -188,8 +193,9 @@ A2), plus the ones this change made while designing. Reasons in full in design.m
 ## Impact
 
 - **Backend:**
-  - `backend/migrations/{sqlite,postgres,mysql}/00014_themes.sql`;
-  - `backend/internal/directory/`: `themes.go` (model, validation, contrast, store, audit),
+  - `backend/migrations/{sqlite,postgres,mysql}/00014_settings.sql`;
+  - `backend/internal/directory/`: `settings.go` (the `Settings` row, its read path, the theme writes,
+    audit), `theme.go` (the theme's fields, validation, contrast),
     `image.go` (the image pipeline shared with `avatar.go`), `clients.go` (`DeleteClient` deletes the
     theme);
   - `backend/internal/web/`: `theme.go` (selection, merge, generated CSS, the three public endpoints),
