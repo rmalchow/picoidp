@@ -1,0 +1,400 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Applications</title>
+<link rel="stylesheet" href="../proposal.css">
+</head>
+<body>
+<main>
+<p class="back"><a href="../index.html">← Proposals in shaping</a></p>
+<h1>Applications</h1>
+<p class="status">Shaping · started 2026-12-04 · <a href="changes.html">OpenSpec changes</a></p>
+<div class="banner">
+  Shaping proposal. It has no authority. Keep it brief: only <em>Proposed solution</em> may grow.
+  Once the shape is clear, split it into OpenSpec changes, then move it to
+  <code>docs/proposals/archive/</code>.
+</div>
+
+<h2>Goal</h2>
+<ul>
+  <li>A homelab owner installs self-hosted applications (Forgejo, Nextcloud, Immich, Mastodon,
+    Transmission, …) from the admin app, and every one of them signs in through PicoIDP with no OIDC
+    set-up by hand: the client, its redirect URIs and the app's own OIDC settings come with the install.</li>
+  <li>Who may use an application is the client's existing <em>Who may sign in</em> list: one place,
+    one model, for every app.</li>
+  <li>The host stays safe. Only a small, separate <strong>executor</strong> holds the Docker socket; it
+    runs only packages from a pinned catalog, creates only containers from an allowlist of settings, and
+    every byte of app data lives under one configured root path (for example
+    <code>/docker/pico/volumes/</code>). Nothing else on the host is touched.</li>
+  <li>Optional. Without the executor PicoIDP is exactly what it is today; the Applications section does
+    not appear.</li>
+  <li>Not a goal: several hosts, Kubernetes, a general container manager, or apps that are not in the
+    catalog.</li>
+</ul>
+
+<h2>Affected services</h2>
+<ul>
+  <li><strong>Components:</strong>
+    <ul>
+      <li>backend: a new package <code>internal/apps</code> (catalog view, install flow, per-app wiring),
+        behind a seam; <code>internal/directory</code> (clients owned by an app);
+        <code>internal/web</code> (admin API <code>/api/apps…</code>); <code>internal/config</code>
+        (<code>IDP_EXECUTOR_SOCKET</code>, <code>IDP_APPS_FOLDER</code>, <code>IDP_APPS_DOMAIN</code>).</li>
+      <li>new binary <code>backend/cmd/pico-exec</code> (the executor), same Go module.</li>
+      <li>admin app: an Applications section.</li>
+      <li>docs: a user page on applications, an admin page on running the executor safely.</li>
+    </ul></li>
+  <li><strong>Outside this repo:</strong> a package catalog repository
+    (<code>gitlab.rand0m.me/share/pico-apps</code>), the executor image on
+    <code>harbor.rand0m.me/public/</code>, upstream app images pinned by digest, a wildcard DNS name and
+    certificate for the apps domain, Traefik's Docker provider on the host.</li>
+</ul>
+
+<h2>New entities and API surfaces</h2>
+<ul>
+  <li>Table <code>apps</code>: id, slug, package, version, host, client_id, parameters (JSON),
+    state, created_at, updated_at. One row per installed application.</li>
+  <li>Column <code>clients.app_id</code> (nullable): a client an application owns. Its redirect URIs,
+    grant types and secret are locked in the admin app; who may sign in stays editable.</li>
+  <li>Admin API: <code>GET /api/apps</code>, <code>GET /api/apps/catalog</code>,
+    <code>POST /api/apps</code>, <code>GET|PATCH|DELETE /api/apps/{id}</code>,
+    <code>POST /api/apps/{id}/start|stop|update</code>. <code>/api/session</code> gains
+    <code>features: ["apps"]</code> when the executor answers.</li>
+  <li>Executor protocol (Unix socket, versioned <code>/v1</code>): catalog, state, install/update,
+    start, stop, remove, run a declared hook.</li>
+  <li>Admin UI: Applications list, catalog, install form, application page.</li>
+  <li>Package format: one <code>package.yaml</code> per app version in the catalog repository.</li>
+</ul>
+
+<h2>Additional deployments</h2>
+<ul>
+  <li><code>pico-exec</code> container: the Docker socket, the root path mounted at the same path inside
+    as outside, a socket volume shared with the idp container.</li>
+  <li>Per installed app: its containers, one network, created and labelled by the executor.</li>
+  <li>Platform units the executor ships itself: the proxy attachment, an auth proxy for apps without
+    OIDC, the VPN egress zone (gluetun).</li>
+</ul>
+
+<h2>Integration tasks</h2>
+<ul>
+  <li>Wildcard DNS and certificate for <code>*.{IDP_APPS_DOMAIN}</code>; Traefik's Docker provider
+    watching the proxy network.</li>
+  <li>Create the catalog repository with three pilot packages; CI that checks every manifest.</li>
+  <li>Build and publish the executor image; a compose example with the executor.</li>
+  <li>Dev stack: an optional executor service with its root under <code>development/</code>, never
+    touching the owner's other stacks.</li>
+  <li>Docs: user and admin pages, including the security model in plain words.</li>
+</ul>
+
+<h2>Proposed solution</h2>
+
+<h3>1 · Three parts, one boundary</h3>
+<svg viewBox="0 0 760 330" width="100%" role="img" aria-labelledby="d1t d1d" font-family="system-ui, sans-serif" font-size="13">
+  <title id="d1t">Parts and boundary</title>
+  <desc id="d1d">PicoIDP with its internal apps package talks over a Unix socket to the executor, which alone talks to the Docker daemon and only creates labelled containers whose data lives under the root path.</desc>
+  <rect x="10" y="20" width="250" height="150" rx="8" fill="none" stroke="currentColor"/>
+  <text x="24" y="44" font-weight="600" fill="currentColor">PicoIDP (unprivileged)</text>
+  <text x="24" y="68" fill="currentColor">directory · OIDC · sign-in</text>
+  <rect x="24" y="84" width="222" height="70" rx="6" fill="none" stroke="currentColor" stroke-dasharray="4 3"/>
+  <text x="36" y="106" fill="currentColor">internal/apps</text>
+  <text x="36" y="126" fill="currentColor" font-size="12">catalog view, install flow,</text>
+  <text x="36" y="142" fill="currentColor" font-size="12">clients for apps</text>
+  <rect x="320" y="20" width="200" height="150" rx="8" fill="none" stroke="currentColor" stroke-width="2"/>
+  <text x="334" y="44" font-weight="600" fill="currentColor">pico-exec (privileged)</text>
+  <text x="334" y="68" fill="currentColor" font-size="12">install · start · stop</text>
+  <text x="334" y="86" fill="currentColor" font-size="12">update · remove · hook</text>
+  <text x="334" y="112" fill="currentColor" font-size="12">verifies the catalog</text>
+  <text x="334" y="130" fill="currentColor" font-size="12">builds containers from</text>
+  <text x="334" y="146" fill="currentColor" font-size="12">an allowlist</text>
+  <line x1="260" y1="95" x2="318" y2="95" stroke="currentColor"/>
+  <text x="272" y="74" fill="currentColor" font-size="11">unix</text><text x="272" y="88" fill="currentColor" font-size="11">socket</text>
+  <rect x="580" y="20" width="170" height="60" rx="8" fill="none" stroke="currentColor"/>
+  <text x="594" y="46" font-weight="600" fill="currentColor">Docker daemon</text>
+  <text x="594" y="66" fill="currentColor" font-size="12">/var/run/docker.sock</text>
+  <line x1="520" y1="50" x2="578" y2="50" stroke="currentColor"/>
+  <rect x="320" y="200" width="430" height="120" rx="8" fill="none" stroke="currentColor" stroke-dasharray="6 4"/>
+  <text x="334" y="222" font-weight="600" fill="currentColor">/docker/pico/volumes/  (the root)</text>
+  <rect x="334" y="236" width="128" height="68" rx="6" fill="none" stroke="currentColor"/>
+  <text x="344" y="256" fill="currentColor" font-size="12">forgejo/</text>
+  <text x="344" y="274" fill="currentColor" font-size="12">  data/</text>
+  <rect x="474" y="236" width="128" height="68" rx="6" fill="none" stroke="currentColor"/>
+  <text x="484" y="256" fill="currentColor" font-size="12">nextcloud/</text>
+  <text x="484" y="274" fill="currentColor" font-size="12">  data/ db/</text>
+  <rect x="614" y="236" width="122" height="68" rx="6" fill="none" stroke="currentColor"/>
+  <text x="624" y="256" fill="currentColor" font-size="12">.exec/</text>
+  <text x="624" y="274" fill="currentColor" font-size="12">state, secrets</text>
+  <line x1="665" y1="80" x2="665" y2="198" stroke="currentColor"/>
+  <text x="672" y="150" fill="currentColor" font-size="11">bind mounts</text>
+  <text x="672" y="164" fill="currentColor" font-size="11">only from here</text>
+  <text x="10" y="210" fill="currentColor" font-size="12">Apps sign in to PicoIDP over</text>
+  <text x="10" y="226" fill="currentColor" font-size="12">HTTPS like any other client:</text>
+  <text x="10" y="242" fill="currentColor" font-size="12">no back channel from apps</text>
+  <text x="10" y="258" fill="currentColor" font-size="12">to the executor.</text>
+</svg>
+<ul>
+  <li><strong>PicoIDP</strong> keeps identity and gains <code>internal/apps</code>: what the admin sees
+    and decides. It holds no privilege: a compromised idp can install, update or remove <em>catalogued</em>
+    apps and nothing more.</li>
+  <li><strong>The seam.</strong> <code>internal/apps</code> uses only calls an outside service could use:
+    create a client in the apps folder, rotate its secret, set who may sign in, plus the executor
+    protocol. Should it ever outgrow the binary, it moves out as its own service without a redesign
+    (that is option 2 below, deferred, not ruled out).</li>
+  <li><strong>The executor</strong> is the only thing with the Docker socket. Its whole interface is the
+    six verbs; it reads and verifies the catalog itself, so it never trusts what the idp says a package
+    contains.</li>
+  <li>The executor listens on a Unix socket in a volume shared only with the idp container: the file
+    permission is the authentication. No port, no token, and the app containers cannot reach it.</li>
+</ul>
+
+<h3>2 · The executor: what it does and what it refuses</h3>
+<p>Configuration, all of it:</p>
+<pre><code>PICO_EXEC_ROOT=/docker/pico/volumes            # everything lives here, mounted at the same path
+PICO_EXEC_SOCKET=/run/pico-exec/exec.sock
+PICO_EXEC_CATALOG=https://gitlab.rand0m.me/share/pico-apps.git
+PICO_EXEC_CATALOG_REF=3f9c2e1                  # a commit: updates mean moving this pin
+PICO_EXEC_PROXY_NETWORK=traefik                # the network Traefik watches
+</code></pre>
+<p>The root has to be mounted at the same path inside the executor as on the host: the executor creates
+directories through its own mount, but bind-mount sources it hands to the Docker daemon are host paths.
+Layout:</p>
+<pre><code>/docker/pico/volumes/
+  forgejo/              one directory per installed app (its slug)
+    data/               one per volume the package declares; mounted into the app's containers
+  nextcloud/
+    data/
+    db/
+  .exec/                the executor's own; never mounted into any app container
+    forgejo/state.json  rendered container specs, installed version
+    forgejo/secrets.env generated secrets (database passwords, the OIDC client secret), mode 0600
+</code></pre>
+<p>The rules that keep the root a real boundary:</p>
+<ul>
+  <li><strong>Packages never name host paths.</strong> They name volumes (<code>data</code>,
+    <code>db</code>); the executor maps each to <code>{root}/{slug}/{volume}</code>, creates it, and mounts
+    only that. There is no field in the package format a host path could go into.</li>
+  <li><strong>No symlink escapes.</strong> A container can write <code>data/x → /etc</code>. The executor
+    never mounts a subpath of a volume, and every file operation it does below the root (create, chown,
+    remove on purge) goes through <code>openat2</code> with <code>RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS</code>,
+    which the kernel refuses to resolve outside the starting directory. A string prefix check on the path
+    would not stop this.</li>
+  <li><strong>Containers are built from an allowlist, not filtered from a compose file.</strong> The
+    executor talks to the Docker Engine API directly and sets only fields it knows: image (by digest),
+    command, environment, user, its own bind mounts, its own networks, labels, health check, memory and
+    CPU limits. Everything else is impossible to request, which closes the routes a mount rule does not:
+    <code>privileged</code>, <code>cap_add</code>, <code>devices</code>, host network/PID/IPC/user
+    namespaces, <code>security_opt</code> unconfined, <code>sysctls</code>, host ports, volume
+    <code>driver_opts</code> that bind <code>/</code>, a mounted Docker socket.</li>
+  <li><strong>It only touches its own.</strong> Every container and network it creates carries
+    <code>org.picoidp.app={slug}</code>; it acts only on objects with that label, so it cannot stop or
+    alter the idp, Traefik or anything else on the host.</li>
+  <li><strong>Images by digest only.</strong> The catalog pins <code>image@sha256:…</code>; a tag alone
+    is rejected. Pulling is the only thing that leaves the host.</li>
+  <li><strong>Exceptions are platform units</strong>, written into the executor, never granted to a
+    package: the VPN egress zone needs <code>NET_ADMIN</code> and <code>/dev/net/tun</code> for gluetun,
+    so the executor runs gluetun itself and a package can only ask to join that zone (§6).</li>
+  <li>Recommended, not required: Docker with <code>userns-remap</code>, so root in a container is not
+    root on the host even if the allowlist ever has a hole. It breaks some images, so it is a
+    documented hardening step.</li>
+</ul>
+<p>The verbs (<code>/v1</code> over the socket):</p>
+<table>
+  <tr><th>Verb</th><th>What it does</th></tr>
+  <tr><td><code>GET /v1/catalog</code></td><td>Packages and versions at the pinned ref, with their parameters and needs.</td></tr>
+  <tr><td><code>GET /v1/apps</code></td><td>Installed apps, version, container state, health.</td></tr>
+  <tr><td><code>PUT /v1/apps/{slug}</code></td><td>Install, or update to another catalogued version: package, version, host, parameters, OIDC client id and secret.</td></tr>
+  <tr><td><code>POST /v1/apps/{slug}/start|stop</code></td><td>Start or stop all of the app's containers.</td></tr>
+  <tr><td><code>DELETE /v1/apps/{slug}?purge=</code></td><td>Remove containers and network; with <code>purge</code> also <code>{root}/{slug}</code>.</td></tr>
+  <tr><td><code>POST /v1/apps/{slug}/hooks/{name}</code></td><td>Run a hook the package declares, inside the app's own container.</td></tr>
+</table>
+<p>Hooks run inside the app's container with the app's own user, so a hook can do no more than the
+app itself can. That is why a package may ship a shell script as a hook: its sandbox is the container,
+not the host.</p>
+
+<h3>3 · The package format</h3>
+<p>One file per package version in the catalog repository, <code>forgejo/9.0.3-1/package.yaml</code>
+(upstream version, then package revision):</p>
+<pre><code>package: forgejo
+version: 9.0.3-1
+title: Forgejo
+description: Git hosting with issues, pull requests and CI.
+parameters:                      # asked in the install form; validated by type
+  - { name: registration, type: bool, default: false, label: Allow local accounts }
+needs: [proxy]
+services:
+  web:
+    image: codeberg.org/forgejo/forgejo@sha256:9b1c…
+    user: "1000:1000"
+    env:
+      FORGEJO__server__ROOT_URL: "https://{{host}}/"
+      FORGEJO__database__DB_TYPE: sqlite3
+      FORGEJO__service__DISABLE_REGISTRATION: "{{not .registration}}"
+    volumes: { data: /data }
+    http: 3000                    # routed from {{host}} by the proxy unit
+    memory: 1g
+oidc:
+  mode: native                    # native: the app speaks OIDC; proxy: put the auth proxy in front (§5)
+  redirect_uris: ["https://{{host}}/user/oauth2/pico/callback"]
+  confidential: true
+  groups: name                    # sets the client's groups claim
+hooks:
+  configure:                      # after install, after every update, after a secret rotation
+    service: web
+    env: { CLIENT_ID: "{{oidc.client_id}}", CLIENT_SECRET: "{{oidc.client_secret}}", ISSUER: "{{issuer}}" }
+    script: configure.sh          # shipped next to package.yaml; must be idempotent
+</code></pre>
+<ul>
+  <li>Templating is a fixed set of values (<code>host</code>, <code>issuer</code>, <code>oidc.*</code>,
+    declared parameters, generated secrets); no environment lookup, no file reads.</li>
+  <li>Secrets go into the container as environment, never as command-line arguments (those show up in
+    <code>ps</code>).</li>
+  <li>Catalog CI checks every manifest against the schema and the allowlist, so a bad package fails
+    before it reaches anyone's executor; the executor checks again anyway.</li>
+</ul>
+
+<h3>4 · Installing an application</h3>
+<pre><code>admin app                 PicoIDP (internal/apps)               pico-exec
+─────────                 ───────────────────────               ─────────
+Catalog → Forgejo
+form: host "git", registration off
+        ── POST /api/apps ──►
+                          1. create client "forgejo" in IDP_APPS_FOLDER,
+                             app-owned, redirect URIs from the package,
+                             new secret
+                          2. row in apps: state "installing"
+                                    ── PUT /v1/apps/forgejo ──►
+                                                         3. package from the pinned catalog
+                                                         4. mkdir {root}/forgejo/data (openat2)
+                                                         5. pull by digest, create network,
+                                                            create containers, start
+                                                         6. hook "configure"
+                                    ◄── state, health ──
+                          7. state "running"
+        ◄── 201, /apps/{id} ──
+app page: "Who may sign in" empty → nobody can use it yet; add a group.
+</code></pre>
+<ul>
+  <li>A failure leaves the row in state <code>failed</code> with the executor's message; retry runs the
+    same <code>PUT</code> again (it is idempotent). The client stays, so retries keep the app's OIDC
+    configuration.</li>
+  <li>A new app admits nobody until the admin adds people to <em>Who may sign in</em>: the same rule as
+    for every client today.</li>
+  <li>The client secret leaves PicoIDP exactly once per issue, in the <code>PUT</code>; the idp keeps only
+    its hash, as for every client. Rotating it from the app page issues a new one and re-runs
+    <code>configure</code>.</li>
+</ul>
+
+<h3>5 · Apps that do not speak OIDC</h3>
+<ul>
+  <li>Transmission, the *arr apps, many dashboards have no sign-in of their own worth the name. A package
+    with <code>oidc.mode: proxy</code> gets a platform unit in front of it: an
+    <a href="https://oauth2-proxy.github.io/oauth2-proxy/">oauth2-proxy</a> container, configured as that
+    app's OIDC client. The app's own port is reachable only from the proxy container.</li>
+  <li>Because the proxy is an ordinary client, <em>Who may sign in</em> decides who reaches the app,
+    exactly as for native apps.</li>
+  <li class="rejected">Rejected for now: a forward-auth endpoint inside PicoIDP (Traefik asks the idp on
+    every request). It needs a cookie per app host, a callback route on every app host and request-path
+    code in the idp; oauth2-proxy does exactly this already, and keeps it out of the binary. Revisit if
+    one extra container per app becomes a real cost.</li>
+</ul>
+
+<h3>6 · Shared building blocks (platform units)</h3>
+<table>
+  <tr><th>Need</th><th>What the executor provides</th><th>Package side</th></tr>
+  <tr><td><code>proxy</code></td><td>Attaches the service marked <code>http</code> to the proxy network with Traefik labels for <code>{{host}}</code>.</td><td><code>http: 3000</code></td></tr>
+  <tr><td><code>auth-proxy</code></td><td>oauth2-proxy in front (§5).</td><td><code>oidc.mode: proxy</code></td></tr>
+  <tr><td><code>vpn-egress</code></td><td>One gluetun container per zone with <code>NET_ADMIN</code> and <code>/dev/net/tun</code>; VPN credentials are install parameters, stored in <code>.exec/</code>.</td><td><code>needs: [vpn-egress]</code>: the service's traffic goes out through the zone; it gets no capability itself.</td></tr>
+  <tr><td><code>postgres</code></td><td>A Postgres container <em>per app</em>, data in <code>{root}/{slug}/db</code>, password generated.</td><td><code>needs: [postgres]</code>, <code>{{postgres.url}}</code></td></tr>
+</table>
+<ul>
+  <li class="rejected">Rejected: one shared Postgres for all apps. Fewer containers, but one app's
+    upgrade or bad query affects all of them, and backups and removal stop being "the app's
+    directory".</li>
+  <li>New needs are added to the executor, deliberately, with a review: they are where privilege lives.</li>
+</ul>
+
+<h3>7 · Inside PicoIDP</h3>
+<ul>
+  <li><strong>Presence.</strong> <code>IDP_EXECUTOR_SOCKET</code> set and the executor answering →
+    <code>/api/session</code> reports <code>features: ["apps"]</code> → the admin app shows Applications in
+    the sidebar. Unset → no section, no table use, nothing changes.</li>
+  <li><strong>Where app clients live.</strong> In the folder <code>IDP_APPS_FOLDER</code> (default
+    <code>/Applications</code>, created on first install). Folder ACLs apply as everywhere: someone with
+    <code>write</code> there could edit admission of every app.</li>
+  <li><strong>App-owned clients.</strong> <code>clients.app_id</code> set → redirect URIs, grant types,
+    confidentiality and the secret are locked in the client editor with "Managed by application Forgejo",
+    the same treatment as <code>configured</code> settings get. Deleting the client is refused while the
+    app exists.</li>
+  <li><strong>Who may manage applications:</strong> <code>admin</code> on the root folder. Installing an
+    app changes the host, which no folder-level permission should grant.</li>
+  <li><strong>Hosts.</strong> The install form asks for a name; the host is
+    <code>{name}.{IDP_APPS_DOMAIN}</code>. Free-form hosts are an open question.</li>
+</ul>
+<p>Admin app sketch:</p>
+<pre><code>Applications                                                     [ Catalog ]
+┌──────────────┬──────────────────────────┬──────────┬──────────┬───────────────┐
+│ Forgejo      │ git.apps.example.com     │ 9.0.3-1  │ running  │ update: 9.0.4 │
+│ Nextcloud    │ cloud.apps.example.com   │ 30.0.2-1 │ running  │               │
+│ Transmission │ dl.apps.example.com      │ 4.0.6-2  │ stopped  │               │
+└──────────────┴──────────────────────────┴──────────┴──────────┴───────────────┘
+
+Forgejo                                        [ Open ↗ ]  [ Stop ]  [ Update ]
+ Overview · Sign-in · Settings
+ Sign-in tab: the client's "Who may sign in" list, groups claim, "Rotate secret"
+ Settings tab: install parameters; Remove (keep data | delete data, typed confirmation)
+</code></pre>
+
+<h3>8 · Updates, removal, backups</h3>
+<ul>
+  <li><strong>Update</strong> = the catalog pin moves (executor config), a newer version appears, the
+    admin presses Update: pull, stop, start new containers, run <code>configure</code>. No automatic
+    rollback: data migrations go one way, as for the idp itself.</li>
+  <li><strong>Remove</strong> keeps <code>{root}/{slug}</code> by default; deleting data is a separate,
+    typed confirmation. The client is deleted with the app.</li>
+  <li><strong>Backups</strong> fall out of the layout: one directory per app, plus <code>.exec/</code>.
+    A consistent copy needs the app stopped or a package hook (<code>pre-backup</code>, e.g.
+    <code>pg_dump</code>); whether the executor offers a snapshot verb is open.</li>
+</ul>
+
+<h3>9 · Branding</h3>
+<ul>
+  <li>Best effort, per package: an optional <code>brand</code> hook receives the theme's name, logo URL
+    and accent, and sets what the app supports (Nextcloud theming, Forgejo's custom templates). Apps
+    without one simply keep their own look; the sign-in page they send people to is PicoIDP's,
+    themed.</li>
+</ul>
+
+<h3>Rejected alternatives</h3>
+<ul class="rejected">
+  <li>PicoIDP holds the Docker socket itself: one bug in a web handler would be root on the host.</li>
+  <li>The executor as a thin "run this compose file / exec this" service: separates processes, not
+    privilege; whoever drives the idp would own the host one hop later.</li>
+  <li>Accept compose files and strip dangerous keys: a denylist misses the next key Docker adds.</li>
+  <li>App logic as its own service now (option 2): a third deployable and a provisioning API with its
+    own tokens, for no gain yet; the seam keeps the move possible.</li>
+  <li>Docker named volumes: data would live outside the root, in Docker's own directory.</li>
+  <li>Adopting an existing platform (Cloudron, YunoHost, Cosmos Server, Umbrel, Runtipi): each brings
+    its own identity and user model, which is the part this project exists to own.</li>
+</ul>
+
+<div class="open">
+<h2>Open</h2>
+<ul>
+  <li>Catalog trust: is a pinned commit enough, or do package versions need signatures (minisign,
+    cosign) so a compromised git host cannot ship a package at a new pin?</li>
+  <li>Who maintains packages: the owner only, or a community repository with review?</li>
+  <li>Pilot apps: Forgejo (native OIDC, SQLite), Nextcloud (native, Postgres), Transmission behind
+    gluetun (proxy mode, VPN egress)?</li>
+  <li>Mail for apps: pass PicoIDP's SMTP settings (shares the password with every app), a per-app
+    parameter, or a relay unit?</li>
+  <li>Backups: a snapshot verb in the executor, or document "stop, copy the directory"?</li>
+  <li>Hosts: only <code>{name}.{IDP_APPS_DOMAIN}</code>, or free-form hosts too?</li>
+  <li>Docker Engine API access in Go: plain HTTP over the socket for the dozen calls needed, or the
+    official SDK (a large dependency)? Lean: plain HTTP.</li>
+  <li><code>userns-remap</code>: recommend (current lean) or require?</li>
+</ul>
+</div>
+</main>
+</body>
+</html>

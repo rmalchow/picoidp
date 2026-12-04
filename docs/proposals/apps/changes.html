@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenSpec Changes</title>
+<link rel="stylesheet" href="../proposal.css">
+</head>
+<body>
+<main>
+<p class="back"><a href="index.html">← Applications</a></p>
+<h1>OpenSpec changes</h1>
+<p class="status">Split of <a href="index.html">Applications</a> · 2026-12-04 · draft, while shaping</p>
+<div class="banner">
+  Shaping proposal. It has no authority. Where this page and the <a href="index.html">index</a> disagree,
+  the index wins.
+</div>
+
+<h2>What this page is</h2>
+<ul>
+  <li>The proposed split of this proposal into OpenSpec changes, each as <code>/opsx:propose</code> would
+    name it, with a very brief proposal, its spec deltas, dependencies and what it carries.</li>
+  <li>The proposal transitions <strong>completely</strong>: every section and decision must be carried by
+    one of these changes (coverage check below). Only then does the folder move to
+    <code>docs/proposals/archive/</code>.</li>
+  <li>Open questions stay attached to the change that has to settle them before it is archived.</li>
+  <li>External prerequisites, not split here: the catalog repository with the pilot packages, wildcard
+    DNS and certificate, Traefik's Docker provider.</li>
+</ul>
+
+<h2>Recommended order</h2>
+<pre><code>A1 app-executor ──► A2 applications ──► A3 applications-ui
+        │                    │
+        └──► B1 app-auth-proxy ◄┘       B2 vpn-egress ◄── A1
+</code></pre>
+<table>
+  <tr><th>Wave</th><th>Changes</th><th>Notes</th></tr>
+  <tr><td>1</td><td>A1</td><td>The executor stands alone; testable against a local Docker with a fixture catalog.</td></tr>
+  <tr><td>2</td><td>A2, B2</td><td>A2 drives A1 through the protocol; B2 is executor-only.</td></tr>
+  <tr><td>3</td><td>A3, B1</td><td>B1 needs app-owned clients (A2) and the unit mechanism (A1).</td></tr>
+</table>
+<ul>
+  <li>Propose in wave order too: a change is only proposed once the specs it MODIFIES exist, i.e. its
+    predecessors are archived.</li>
+</ul>
+
+<h2>A — the core</h2>
+
+<div class="chg">
+<h3>A1 · <code>app-executor</code></h3>
+<dl>
+  <dt>Why</dt><dd>Nothing else may hold the Docker socket; the executor and its refusals are the security
+    boundary, and they should be reviewed on their own.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li>New binary <code>cmd/pico-exec</code> and image; config <code>PICO_EXEC_*</code>.</li>
+    <li>The six verbs over a Unix socket; catalog fetch at a pinned ref and manifest validation.</li>
+    <li>Root confinement (executor-made volume directories, <code>openat2</code>), container specs from
+      the allowlist, digest-only images, label ownership.</li>
+    <li>The <code>proxy</code> and <code>postgres</code> units; hooks inside app containers.</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>ADD <code>app-executor</code> (new)</dd>
+  <dt>Depends on</dt><dd>none (a fixture catalog for tests)</dd>
+  <dt>Carries</dt><dd>Goal bullet 3; § 1 (executor side), § 2, § 3, § 6 (<code>proxy</code>,
+    <code>postgres</code>); executor deployment; rejected: thin executor, compose denylist, named volumes.</dd>
+  <dt>Settles</dt><dd>Catalog trust (pin vs signatures); Engine API access; <code>userns-remap</code>;
+    backup snapshot verb (or defer).</dd>
+</dl>
+</div>
+
+<div class="chg">
+<h3>A2 · <code>applications</code></h3>
+<dl>
+  <dt>Why</dt><dd>The idp side: installing an app creates its client and drives the executor, and the
+    app's users are governed by the existing admission list.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li><code>internal/apps</code> behind the seam; table <code>apps</code> (three dialects);
+      <code>clients.app_id</code> and its locks.</li>
+    <li>Admin API <code>/api/apps…</code>, root-folder <code>admin</code> required;
+      <code>features</code> in <code>/api/session</code>.</li>
+    <li>Config <code>IDP_EXECUTOR_SOCKET</code>, <code>IDP_APPS_FOLDER</code>, <code>IDP_APPS_DOMAIN</code>.</li>
+    <li>Secret issue and rotation with re-running <code>configure</code>; update and remove flows.</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>ADD <code>applications</code> (new) · MODIFIED <code>directory</code>,
+    <code>admin-api</code>, <code>platform</code></dd>
+  <dt>Depends on</dt><dd>A1</dd>
+  <dt>Carries</dt><dd>Goal bullets 1, 2, 4; § 1 (idp side, seam), § 4, § 7 (except UI), § 8; rejected:
+    socket in the idp, option 2, adopting a platform.</dd>
+  <dt>Settles</dt><dd>Hosts (fixed domain vs free-form); mail for apps.</dd>
+</dl>
+</div>
+
+<div class="chg">
+<h3>A3 · <code>applications-ui</code></h3>
+<dl>
+  <dt>Why</dt><dd>The admin app's section: list, catalog, install form, app page, and the locked client
+    editor.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li>Sidebar entry when <code>features</code> has <code>apps</code>; pages as sketched in § 7.</li>
+    <li>Client editor shows app-owned fields as locked, with a link to the app.</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>MODIFIED <code>admin-ui</code></dd>
+  <dt>Depends on</dt><dd>A2</dd>
+  <dt>Carries</dt><dd>§ 7 sketch; user and admin docs pages.</dd>
+  <dt>Settles</dt><dd>none</dd>
+</dl>
+</div>
+
+<h2>B — platform units</h2>
+
+<div class="chg">
+<h3>B1 · <code>app-auth-proxy</code></h3>
+<dl>
+  <dt>Why</dt><dd>Apps without OIDC still sign in through PicoIDP, governed by the same admission list.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li><code>auth-proxy</code> unit (oauth2-proxy) for <code>oidc.mode: proxy</code>; app port reachable
+      only from it.</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>MODIFIED <code>app-executor</code>, <code>applications</code></dd>
+  <dt>Depends on</dt><dd>A1, A2</dd>
+  <dt>Carries</dt><dd>§ 5, § 6 (<code>auth-proxy</code>); rejected: forward-auth in the idp.</dd>
+  <dt>Settles</dt><dd>none</dd>
+</dl>
+</div>
+
+<div class="chg">
+<h3>B2 · <code>vpn-egress</code></h3>
+<dl>
+  <dt>Why</dt><dd>Download clients behind a VPN without granting any package a capability.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li>gluetun unit per zone, the only place <code>NET_ADMIN</code> and <code>/dev/net/tun</code> appear;
+      VPN credentials as install parameters in <code>.exec/</code>.</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>MODIFIED <code>app-executor</code></dd>
+  <dt>Depends on</dt><dd>A1</dd>
+  <dt>Carries</dt><dd>§ 2 (exceptions as units), § 6 (<code>vpn-egress</code>).</dd>
+  <dt>Settles</dt><dd>none</dd>
+</dl>
+</div>
+
+<h2>Coverage check</h2>
+<table>
+  <tr><th>Proposal part</th><th>Carried by</th></tr>
+  <tr><td>Goal</td><td>A1 (boundary), A2 (install, admission, optional)</td></tr>
+  <tr><td>Affected services: backend, binary, admin app, docs</td><td>A2, A1, A3, A3</td></tr>
+  <tr><td>New entities: <code>apps</code>, <code>clients.app_id</code>, admin API, features</td><td>A2</td></tr>
+  <tr><td>New entities: executor protocol, package format</td><td>A1</td></tr>
+  <tr><td>New entities: admin UI</td><td>A3</td></tr>
+  <tr><td>Additional deployments / integration tasks</td><td>A1 (image, compose example, dev service), A3 (docs); catalog repo, DNS, Traefik: external</td></tr>
+  <tr><td>§ 1, § 2, § 3</td><td>A1 (§ 1 shared with A2)</td></tr>
+  <tr><td>§ 4, § 7, § 8</td><td>A2 (§ 7 sketch: A3)</td></tr>
+  <tr><td>§ 5</td><td>B1</td></tr>
+  <tr><td>§ 6</td><td>A1 (proxy, postgres), B1 (auth-proxy), B2 (vpn-egress)</td></tr>
+  <tr><td>§ 9 branding</td><td>not carried yet: a later change once pilot packages exist</td></tr>
+  <tr><td>Rejected alternatives</td><td>the change whose design records them (see Carries)</td></tr>
+</table>
+
+<div class="open">
+<h2>Open, and who settles it</h2>
+<table>
+  <tr><th>Open question (index Open list)</th><th>Settled by</th></tr>
+  <tr><td>Catalog trust: pinned commit or signatures</td><td>A1</td></tr>
+  <tr><td>Who maintains packages</td><td>external (catalog repository), before A1 archives</td></tr>
+  <tr><td>Pilot apps</td><td>external (catalog repository)</td></tr>
+  <tr><td>Mail for apps</td><td>A2</td></tr>
+  <tr><td>Backups: snapshot verb</td><td>A1 (or deferred explicitly)</td></tr>
+  <tr><td>Hosts: fixed domain or free-form</td><td>A2</td></tr>
+  <tr><td>Engine API: plain HTTP or SDK</td><td>A1</td></tr>
+  <tr><td><code>userns-remap</code>: recommend or require</td><td>A1</td></tr>
+  <tr><td>Branding (§ 9) is not split yet</td><td>a change after the pilots; must exist before this proposal archives</td></tr>
+</table>
+</div>
+</main>
+</body>
+</html>
