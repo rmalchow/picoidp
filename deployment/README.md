@@ -63,7 +63,7 @@ An invalid configuration stops the start with one message naming every offending
   active user) list the root folder `/`, which admits the same; restricted clients keep their
   groups. New clients admit nobody until principals are added. Groups listed on a formerly open
   client (for the `groups` claim) now also admit their members: check them before removing `/`.
-  `groups_claim = all` passes every group of the user without listing any.
+  (Until migration 00013, `groups_claim = all` passed every group of the user without listing any.)
 - **Upgrading to flat groups** (migrations 00010 and 00011): groups no longer contain groups; a
   member of a group is a user. Every user who was in a group through a nested group becomes a
   direct member of it, expiring at the earliest expiry along the way, with the note
@@ -81,6 +81,10 @@ An invalid configuration stops the start with one message naming every offending
   folder above it, up to the root folder: its name, timestamps and own audit events, not its other
   contents. A delegate on `staff/engineering` now sees `/` and `staff` (each listing only the way
   down), and may name them as principals (see the delegation advice).
+- **Upgrading to "Send groups claim"** (migration 00013): a client's `groups_claim` (`client` |
+  `all`) becomes the toggle `send_groups`, on for every existing client. On, the `groups` scope
+  gives the user's groups listed under "Who may sign in"; off, no `groups` claim. Clients that had
+  `all` now get only their listed groups: list the groups they need before upgrading.
 - **Health:** `GET /livez` (process up, the image's healthcheck) and `GET /readyz` (database
   answers; 503 otherwise).
 - **SQLite** serialises writers: fine for one instance and a few thousand users. Run more than one

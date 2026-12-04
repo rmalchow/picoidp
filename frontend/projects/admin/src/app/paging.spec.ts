@@ -1,17 +1,39 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import type { Page } from './admin-api';
-import { Paging } from './paging';
+import { PAGE_SIZE, Paging } from './paging';
+
+const pages: Record<string, Page<string>> = {
+  '': { items: ['a', 'b'], next: 'b', total: 5 },
+  b: { items: ['c', 'd'], next: 'd', total: 5 },
+  d: { items: ['e'], next: null, total: 5 },
+};
 
 describe('Paging', () => {
-  it('appends pages and stops at next: null', async () => {
-    const pages: Record<string, Page<string>> = { '': { items: ['a', 'b'], next: 'b', total: 3 }, b: { items: ['c'], next: null, total: 3 } };
+  it('pages forward and back by cursor, one page at a time', async () => {
+    const fetch = vi.fn(async (c: string | undefined, _n: number) => pages[c ?? '']);
     const p = new Paging<string>();
-    await p.load(async (c) => pages[c ?? '']);
-    expect(p.items()).toEqual(['a', 'b']);
-    await p.more();
-    expect(p.items()).toEqual(['a', 'b', 'c']);
-    expect(p.next()).toBeNull();
-    expect(p.total()).toBe(3);
+    await p.load(fetch);
+    expect([p.page(), p.hasPrev(), p.hasNext()]).toEqual([1, false, true]);
+    await p.forward();
+    await p.forward();
+    expect(p.items()).toEqual(['e']);
+    expect([p.page(), p.hasPrev(), p.hasNext()]).toEqual([3, true, false]);
+    await p.forward(); // no next page: nothing happens
+    await p.prev();
+    expect(p.items()).toEqual(['c', 'd']);
+    expect(p.page()).toBe(2);
+    expect(fetch.mock.calls.map((c) => c[0])).toEqual([undefined, 'b', 'd', 'b']);
+    expect(p.total()).toBe(5);
+  });
+
+  it('fetches with the page size; a new size starts over at page 1', async () => {
+    const fetch = vi.fn(async (c: string | undefined, _n: number) => pages[c ?? '']);
+    const p = new Paging<string>();
+    await p.load(fetch);
+    await p.forward();
+    await p.resize(10);
+    expect(p.page()).toBe(1);
+    expect(fetch.mock.calls.map((c) => [c[0], c[1]])).toEqual([[undefined, PAGE_SIZE], ['b', PAGE_SIZE], [undefined, 10]]);
   });
 
   it('restarts from the first page when the cursor is refused', async () => {
@@ -21,10 +43,21 @@ describe('Paging', () => {
     });
     const p = new Paging<string>();
     await p.load(fetch);
-    await p.more();
+    await p.forward();
     expect(fetch.mock.calls.map((c) => c[0])).toEqual([undefined, 'gone', undefined]);
     expect(p.items()).toEqual(['a']);
+    expect(p.page()).toBe(1);
     expect(p.error()).toBeNull();
+  });
+
+  it('goes back a page when a reload finds the current one emptied', async () => {
+    let gone = false;
+    const p = new Paging<string>();
+    await p.load(async (c) => (c ? { items: gone ? [] : ['b'], next: null } : { items: ['a'], next: 'a' }));
+    await p.forward();
+    gone = true;
+    await p.reload();
+    expect([p.page(), p.items()]).toEqual([1, ['a']]);
   });
 
   it('drops the answer of an earlier load', async () => {

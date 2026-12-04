@@ -37,7 +37,7 @@ export function sectionOf(url: string, viewing: Kind | null): Section | null {
     case 'audit':
       return first;
     case 'objects':
-      return url.includes('/new/') ? 'folders' : viewing ? BY_KIND[viewing] : null;
+      return viewing ? BY_KIND[viewing] : null;
     default:
       return null;
   }
@@ -64,7 +64,7 @@ export function sectionOf(url: string, viewing: Kind | null): Section | null {
         </a>
       }
       @if (audit()) {
-        <p class="label">Activity</p>
+        <p class="label">Administration</p>
         <a routerLink="/audit" [class.on]="active() === 'audit'" [attr.aria-current]="active() === 'audit' ? 'page' : null">
           <idp-icon name="history" /> Audit log
         </a>

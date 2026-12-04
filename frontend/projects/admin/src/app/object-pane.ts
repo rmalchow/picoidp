@@ -1,14 +1,13 @@
+import { PageHead } from './page-head';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
-import { NavigationEnd, Router, RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { Avatar, Icon, apiError } from '@idp/kit';
-import { filter } from 'rxjs';
 import { Access } from './access';
 import { AdminApi, type DirObject } from './admin-api';
 import { AuditList } from './audit-list';
 import { marksOf } from './chip';
 import { ClientEditor } from './client-editor';
 import { FolderAttrs } from './folder-attrs';
-import { FolderTree } from './folder-tree';
 import { GroupAttrs } from './group-attrs';
 import { ObjectActions } from './object-actions';
 import { KIND_ICON, type Tab, accessViews, can, displayName, tabsOf } from './rules';
@@ -19,110 +18,98 @@ const LABEL: Record<Tab, string> = { attributes: 'Attributes', access: 'Access',
 
 /**
  * objects/:id/:tab (design Decision 8): breadcrumb, header (kind circle or avatar, name, status marks,
- * ⋯ with Move and Delete), the tabs Attributes · Access · Audit; on folder pages the folder tree beside.
+ * ⋯ with Move and Delete), the tabs Attributes · Access · Audit; the same for every kind.
  */
 @Component({
   selector: 'idp-object-pane',
-  imports: [Access, AuditList, Avatar, ClientEditor, FolderAttrs, FolderTree, GroupAttrs, Icon, ObjectActions, RouterLink, UserAttrs],
+  imports: [Access, AuditList, Avatar, ClientEditor, FolderAttrs, GroupAttrs, Icon, ObjectActions, PageHead, RouterLink, UserAttrs],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="layout" [class.with-tree]="isFolder()" [class.tree-open]="treeOpen()">
-      @if (isFolder()) {
-        <button type="button" class="tree-toggle ghost" [attr.aria-expanded]="treeOpen()" (click)="treeOpen.set(!treeOpen())">
-          <idp-icon name="folder" /> Folders <idp-icon [name]="treeOpen() ? 'chevron-down' : 'chevron-right'" />
-        </button>
-        <nav class="tree card" aria-label="Folders">
-          <idp-folder-tree [nodes]="store.nodes()" />
-        </nav>
-      }
-      <div class="content">
-        @if (missing()) {
-          <div class="card empty"><p>This object does not exist, or you cannot see it.</p></div>
-        } @else if (loadError(); as e) {
-          <p class="kit-msg bad" role="alert">{{ e }}</p>
-        } @else if (obj(); as o) {
-          <div class="page-head">
-            <nav class="adm-crumbs" aria-label="Location">
-              @for (p of o.path ?? []; track p.id) {
-                <a [routerLink]="['/objects', p.id, 'attributes']">{{ name(p) }}</a>
-                <idp-icon class="sep" name="chevron-right" />
+    <div class="content">
+      <idp-page-head>
+        @if (shown(); as o) {
+          <nav class="adm-crumbs" aria-label="Location">
+            @for (p of o.path ?? []; track p.id) {
+              <a [routerLink]="['/objects', p.id, 'attributes']">{{ name(p) }}</a>
+              <idp-icon class="sep" name="chevron-right" />
+            }
+            <span aria-current="page">{{ name(o) }}</span>
+          </nav>
+        }
+        @if (shown(); as o) {
+          <div class="page-title">
+            <span class="big-ico" [class]="'big-ico k-' + o.kind" aria-hidden="true">
+              @if (o.kind === 'user') {
+                <idp-avatar [name]="o.display_name || o.name" [src]="o.avatar_url" />
+              } @else {
+                <idp-icon [name]="icon()" />
               }
-              <span aria-current="page">{{ name(o) }}</span>
-            </nav>
-            <div class="page-title">
-              <span class="big-ico" [class]="'big-ico k-' + o.kind" aria-hidden="true">
-                @if (o.kind === 'user') {
-                  <idp-avatar [name]="o.display_name || o.name" [src]="o.avatar_url" />
-                } @else {
-                  <idp-icon [name]="icon()" />
-                }
-              </span>
-              <h1>{{ name(o) }}</h1>
-              @if (o.kind === 'client' && o.display_name) { <span class="muted sub">{{ o.display_name }}</span> }
-              @for (m of marks(); track m.text) {
-                <span class="pill" [class]="'pill ' + m.tone">@if (m.tone === 'warn') { <idp-icon name="clock" /> }{{ m.text }}</span>
-              }
-              @if (o.kind === 'user' && !o.enabled && canWrite()) {
-                <button type="button" class="link-btn" (click)="actions()?.open('enable')">Enable…</button>
-              }
-              <span class="grow"></span>
-              <idp-object-actions [obj]="o" (changed)="updated($event)" (deleted)="deleted()" />
-            </div>
+            </span>
+            <h1>{{ name(o) }}</h1>
+            @if (o.kind === 'client' && o.display_name) { <span class="muted sub">{{ o.display_name }}</span> }
+            @for (m of marks(); track m.text) {
+              <span class="pill" [class]="'pill ' + m.tone">@if (m.tone === 'warn') { <idp-icon name="clock" /> }{{ m.text }}</span>
+            }
+            @if (o.kind === 'user') {
+              @if (o.second_factor) { <span class="pill ok" title="A second factor is enrolled"><idp-icon name="shield" /> 2FA</span> }
+              @else { <span class="pill" title="No second factor enrolled">No 2FA</span> }
+            }
+            @if (o.kind === 'user' && !o.enabled && canWrite()) {
+              <button type="button" class="link-btn" (click)="actions()?.open('enable')">Enable…</button>
+            }
+            <span class="grow"></span>
+            <idp-object-actions [obj]="o" (changed)="updated($event)" (deleted)="deleted()" />
           </div>
+        }
+        @if (shown(); as o) {
           <nav class="kit-tabs" aria-label="Sections">
             @for (t of tabs(); track t) {
               <a [routerLink]="['/objects', o.id, t]" [class.active]="t === current()" [attr.aria-current]="t === current() ? 'page' : null">{{ label[t] }}</a>
             }
           </nav>
-          @switch (current()) {
-            @case ('attributes') {
-              @switch (o.kind) {
-                @case ('folder') { <idp-folder-attrs [obj]="$any(o)" (changed)="updated($event)" /> }
-                @case ('user') { <idp-user-attrs [obj]="$any(o)" (changed)="updated($event)" /> }
-                @case ('group') { <idp-group-attrs [obj]="$any(o)" (changed)="updated($event)" /> }
-                @case ('client') { <idp-client-editor [obj]="$any(o)" (changed)="updated($event)" /> }
-              }
-            }
-            @case ('access') { @if (views().length) { <idp-access [obj]="o" [views]="views()" [view]="view()" [through]="through()" /> } }
-            @case ('audit') { <section class="card flush top"><idp-audit-list [object]="o.id" /></section> }
-          }
         }
-      </div>
+      </idp-page-head>
+      @if (missing()) {
+        <div class="card empty"><p>This object does not exist, or you cannot see it.</p></div>
+      } @else if (loadError(); as e) {
+        <p class="kit-msg bad" role="alert">{{ e }}</p>
+      } @else if (obj(); as o) {
+        @switch (current()) {
+          @case ('attributes') {
+            @switch (o.kind) {
+              @case ('folder') { <idp-folder-attrs [obj]="$any(o)" (changed)="updated($event)" /> }
+              @case ('user') { <idp-user-attrs [obj]="$any(o)" (changed)="updated($event)" /> }
+              @case ('group') { <idp-group-attrs [obj]="$any(o)" (changed)="updated($event)" /> }
+              @case ('client') { <idp-client-editor [obj]="$any(o)" (changed)="updated($event)" /> }
+            }
+          }
+          @case ('access') { @if (views().length) { <idp-access [obj]="o" [views]="views()" [view]="view()" /> } }
+          @case ('audit') { <section class="card flush"><idp-audit-list [object]="o.id" /></section> }
+        }
+      }
     </div>
   `,
   styles: `
-    .layout.with-tree { display: grid; grid-template-columns: 16rem minmax(0, 1fr); gap: var(--space-5); align-items: start; }
-    .tree { position: sticky; top: var(--space-4); padding: var(--space-3); max-height: calc(100vh - var(--topbar-height) - 2rem); overflow: auto; }
-    .tree-toggle { display: none; }
     .content { min-width: 0; }
     .sub { font-size: var(--font-size-l); }
-    .top { padding-top: var(--space-4); }
-    @media (max-width: 64rem) { .layout.with-tree { grid-template-columns: 13rem minmax(0, 1fr); gap: var(--space-4); } }
-    @media (max-width: 48rem) {
-      .layout.with-tree { display: block; }
-      .tree-toggle { display: inline-flex; margin-bottom: var(--space-3); }
-      .tree { display: none; position: static; max-height: none; margin-bottom: var(--space-4); }
-      .tree-open .tree { display: block; }
-    }
   `,
 })
 export class ObjectPane {
   private readonly api = inject(AdminApi);
-  protected readonly store = inject(TreeStore);
+  private readonly store = inject(TreeStore);
   private readonly router = inject(Router);
   readonly id = input.required<string>();
   readonly tab = input<string>('attributes');
-  /** Access: `?view=outgoing`, `&through=1`. */
+  /** Access: `?view=outgoing`. */
   readonly view = input<string>();
-  readonly through = input<string>();
   protected readonly label = LABEL;
   protected readonly obj = signal<DirObject | null>(null);
   protected readonly missing = signal(false);
+  /** The object the head shows: none while loading, missing or failed, the head keeping its rows. */
+  protected readonly shown = computed(() => (this.missing() || this.loadError() ? null : this.obj()));
   protected readonly loadError = signal<string | null>(null);
-  protected readonly treeOpen = signal(false);
   /** Whether the caller holds acl anywhere; null until known. */
   private readonly aclAnywhere = signal<boolean | null>(null);
-  protected readonly isFolder = computed(() => this.obj()?.kind === 'folder');
   protected readonly icon = computed(() => KIND_ICON[this.obj()?.kind ?? 'folder']);
   protected readonly marks = computed(() => {
     const o = this.obj();
@@ -143,7 +130,6 @@ export class ObjectPane {
   constructor() {
     this.api.holdsAclAnywhere().then((b) => this.aclAnywhere.set(b));
     inject(DestroyRef).onDestroy(() => this.api.viewing.set(null));
-    this.router.events.pipe(filter((e) => e instanceof NavigationEnd)).subscribe(() => this.treeOpen.set(false));
     effect(() => {
       const id = this.id();
       untracked(() => void this.load(id));
@@ -170,12 +156,10 @@ export class ObjectPane {
       if (id !== this.id()) return;
       this.obj.set(o);
       this.api.viewing.set(o.kind);
-      void this.store.reveal(o).catch(() => undefined);
     } catch (err) {
       if (id !== this.id()) return;
       this.obj.set(null);
       this.api.viewing.set(null);
-      this.store.selected.set(null);
       const e = apiError(err);
       if (e.status === 404 || e.status === 400) this.missing.set(true);
       else this.loadError.set(e.message);
@@ -186,15 +170,12 @@ export class ObjectPane {
     return displayName(o);
   }
 
-  /** An editor changed the object: show the answer and refresh the tree where it shows the change. */
+  /** An editor changed the object: show the answer and refresh the picker's folder tree where it shows the change. */
   protected updated(o: DirObject): void {
     const before = this.obj();
     this.obj.set(o);
     if (!before) return;
-    if (before.name !== o.name || before.folder_id !== o.folder_id) {
-      void this.store.changed(o, before.folder_id);
-      if (before.folder_id !== o.folder_id) void this.store.reveal(o).catch(() => undefined);
-    }
+    if (before.name !== o.name || before.folder_id !== o.folder_id) void this.store.changed(o, before.folder_id);
   }
 
   protected deleted(): void {

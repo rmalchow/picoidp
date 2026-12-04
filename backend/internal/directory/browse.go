@@ -3,6 +3,7 @@ package directory
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -99,14 +100,28 @@ func items(fs []Folder, us []User, gs []Group, cs []Client, paths map[uuid.UUID]
 // ErrUnknownEvent is an audit cursor that names no event.
 var ErrUnknownEvent = errors.New("unknown event")
 
-// Audit returns at most limit events, newest first by (occurred_at, id): those targeting or
-// related to objectID, or all of them when it is nil, strictly older than the event before when
-// it is set (ErrUnknownEvent if before names none).
-func (s *Service) Audit(ctx context.Context, objectID, before *uuid.UUID, limit int) ([]AuditEvent, error) {
+// AuditQuery selects audit events: Object's (all when nil), strictly older than the event Before,
+// occurred at or after Since and before Until (each when set), at most Limit.
+type AuditQuery struct {
+	Object, Before *uuid.UUID
+	Since, Until   *time.Time
+	Limit          int
+}
+
+// Audit returns the events q selects, newest first by (occurred_at, id): those targeting or related
+// to q.Object; ErrUnknownEvent if q.Before names none.
+func (s *Service) Audit(ctx context.Context, aq AuditQuery) ([]AuditEvent, error) {
+	objectID, before, limit := aq.Object, aq.Before, aq.Limit
 	tx := s.db.WithContext(ctx)
 	q := tx.Model(&AuditEvent{})
 	if objectID != nil {
 		q = q.Where("(target_id = ? OR related_id = ?)", *objectID, *objectID)
+	}
+	if aq.Since != nil {
+		q = q.Where("occurred_at >= ?", aq.Since.UTC())
+	}
+	if aq.Until != nil {
+		q = q.Where("occurred_at < ?", aq.Until.UTC())
 	}
 	if before != nil {
 		var b AuditEvent

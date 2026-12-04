@@ -375,7 +375,7 @@ func TestClients(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(secret) != 43 || c.GrantTypes != "authorization_code refresh_token" || c.GroupsClaim != "client" {
+		if len(secret) != 43 || c.GrantTypes != "authorization_code refresh_token" || !c.SendGroups {
 			t.Errorf("created: %q %+v", secret, c)
 		}
 		stored := must[Client](t)(s.ClientBySlug(ctx, "wiki"))

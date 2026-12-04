@@ -3,33 +3,52 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import type { AuditEvent } from './admin-api';
-import { AuditList, actionLabel, detailLines, subject } from './audit-list';
+import { AuditList, actionLabel, detailLines, localDay, range, subject } from './audit-list';
 
 function ev(id: string): AuditEvent {
   return { id, occurred_at: '2026-12-01T10:00:00Z', actor: { id: null, name: 'system' }, action: 'user.update', target: { id: 'alice', kind: 'user', name: 'alice' }, related_id: null, detail: { name: id } };
 }
 
 describe('AuditList', () => {
-  it('appends the next page and stops at next: null', async () => {
+  it('shows the next page in place of the current one, with the pager on top', async () => {
     TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
     const http = TestBed.inject(HttpTestingController);
     const fixture = TestBed.createComponent(AuditList);
     fixture.componentRef.setInput('object', 'alice');
     fixture.detectChanges();
-    http.expectOne('/api/audit?object=alice').flush({ items: [ev('e2')], next: 'e2' });
+    http.expectOne('/api/audit?object=alice&limit=25').flush({ items: [ev('e2')], next: 'e2' });
     await fixture.whenStable();
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
-    const more = [...el.querySelectorAll('button')].find((b) => b.textContent?.includes('Load more'));
-    expect(more).toBeTruthy();
+    const next = el.querySelector<HTMLButtonElement>('idp-pager button[aria-label="Next page"]')!;
+    expect(next.disabled).toBe(false);
     expect(el.textContent).not.toContain('Target'); // an object's own log hides the column
-    more!.click();
-    http.expectOne('/api/audit?object=alice&before=e2').flush({ items: [ev('e1')], next: null });
+    next.click();
+    http.expectOne('/api/audit?object=alice&before=e2&limit=25').flush({ items: [ev('e1')], next: null });
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(el.querySelectorAll('[role=listitem]').length).toBe(2);
-    expect([...el.querySelectorAll('button')].some((b) => b.textContent?.includes('Load more'))).toBe(false);
+    expect(el.querySelectorAll('[role=listitem]').length).toBe(1);
+    expect(next.disabled).toBe(true);
     http.verify();
+  });
+
+  it('opens the detail by a chevron at the start of the row, turned, not swapped', async () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
+    const http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(AuditList);
+    fixture.detectChanges();
+    http.expectOne('/api/audit?limit=25').flush({ items: [ev('e1')], next: null });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const row = (fixture.nativeElement as HTMLElement).querySelector('[role=listitem]')!;
+    expect(row.firstElementChild!.classList).toContain('tog');
+    const btn = row.querySelector<HTMLButtonElement>('.tog button')!;
+    const icon = btn.querySelector('idp-icon');
+    btn.click();
+    fixture.detectChanges();
+    expect(btn.getAttribute('aria-expanded')).toBe('true');
+    expect(btn.querySelector('idp-icon')).toBe(icon);
+    expect(row.querySelector('.detail')).not.toBeNull();
   });
 
   it('marks a deleted target, not as a link', async () => {
@@ -38,13 +57,65 @@ describe('AuditList', () => {
     const fixture = TestBed.createComponent(AuditList);
     fixture.detectChanges();
     const gone = { ...ev('e1'), action: 'user.delete', target: { id: 'dave', kind: 'user' as const, name: 'dave', deleted: true, permissions: [] } };
-    http.expectOne('/api/audit').flush({ items: [gone], next: null });
+    http.expectOne('/api/audit?limit=25').flush({ items: [gone], next: null });
     await fixture.whenStable();
     fixture.detectChanges();
     const target = (fixture.nativeElement as HTMLElement).querySelector('.target')!;
     expect(target.textContent).toContain('dave');
     expect(target.textContent).toContain('Deleted');
     expect(target.querySelector('a')).toBeNull();
+  });
+});
+
+describe('range', () => {
+  it('reaches back from now for a preset, and spans whole local days otherwise', () => {
+    const now = new Date('2026-12-04T12:00:00Z');
+    expect(range('24h', '', '', now)).toEqual({ since: '2026-12-03T12:00:00.000Z' });
+    expect(range('7d', '', '', now)).toEqual({ since: '2026-11-27T12:00:00.000Z' });
+    expect(range('30d', '', '', now)).toEqual({ since: '2026-11-04T12:00:00.000Z' });
+    const r = range('custom', '2026-12-01', '2026-12-02', now);
+    expect(r.since).toBe(new Date(2026, 11, 1).toISOString());
+    expect(r.until).toBe(new Date(2026, 11, 3).toISOString());
+    expect(range('custom', '', '', now)).toEqual({ since: undefined, until: undefined });
+    expect(range('any', '2026-12-01', '', now)).toEqual({}); // days count only with Custom
+  });
+});
+
+describe('AuditList time filter', () => {
+  it('the select drives the days: a preset fills and disables them, Custom enables them, Any time clears them', async () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
+    const http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(AuditList);
+    fixture.detectChanges();
+    http.expectOne('/api/audit?limit=25').flush({ items: [], next: null });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const select = el.querySelector<HTMLSelectElement>('.range select')!;
+    expect([...select.options].map((o) => o.textContent!.trim())).toEqual(['Any time', 'Last 24h', 'Last week', 'Last month', 'Custom']);
+    const [from, to] = [...el.querySelectorAll<HTMLInputElement>('.range input[type=date]')];
+    const pick = (v: string) => {
+      select.value = v;
+      select.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+    };
+    expect(select.value).toBe('any');
+    expect([...el.querySelector('.range')!.children].filter((c) => c.tagName !== 'LABEL').map((c) => c.tagName)).toEqual(['INPUT', 'SPAN', 'INPUT', 'SELECT']);
+    expect([from.disabled, to.disabled, from.value, to.value]).toEqual([true, true, '', '']);
+    pick('7d');
+    const req = http.expectOne((r) => r.url === '/api/audit' && r.params.has('since'));
+    const since = req.request.params.get('since')!;
+    req.flush({ items: [], next: null });
+    expect(Math.abs(Date.parse(since) - (Date.now() - 7 * 24 * 3600_000))).toBeLessThan(60_000); // exact, not a day
+    expect([from.disabled, to.disabled]).toEqual([true, true]);
+    expect(from.value).toBe(localDay(new Date(Date.now() - 7 * 24 * 3600_000)));
+    expect(to.value).toBe(localDay(new Date()));
+    pick('custom');
+    http.expectOne((r) => r.url === '/api/audit' && r.params.has('until')).flush({ items: [], next: null });
+    expect([from.disabled, to.disabled, to.value]).toEqual([false, false, localDay(new Date())]);
+    pick('any');
+    http.expectOne((r) => r.url === '/api/audit' && !r.params.has('since')).flush({ items: [], next: null });
+    expect([from.disabled, from.value, to.value]).toEqual([true, '', '']);
   });
 });
 

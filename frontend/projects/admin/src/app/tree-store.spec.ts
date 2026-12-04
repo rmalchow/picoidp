@@ -41,20 +41,4 @@ describe('TreeStore', () => {
     await s.start([]);
     expect(s.nodes()).toEqual([]);
   });
-
-  it('reveals from the root folder', async () => {
-    const { store: s, children } = store([]);
-    await s.reveal({ id: 'alice', path: [...way, { id: 'engineering', name: 'engineering' }] });
-    expect([...s.expanded()]).toEqual(['root', 'staff', 'engineering']);
-    expect(children).toHaveBeenCalledTimes(3);
-    expect(s.selected()).toBe('alice');
-  });
-
-  it('reveals the root folder itself: nothing expanded, the top selected', async () => {
-    const { store: s, children } = store([]);
-    await s.reveal({ id: 'root', path: [] });
-    expect(s.expanded().size).toBe(0);
-    expect(children).not.toHaveBeenCalled();
-    expect(s.selected()).toBe('root');
-  });
 });

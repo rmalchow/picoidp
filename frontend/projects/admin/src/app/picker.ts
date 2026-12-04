@@ -4,6 +4,7 @@ import {
 import { Icon, apiError } from '@idp/kit';
 import { AdminApi, type DirObject, type Kind, type Permission } from './admin-api';
 import { Chip } from './chip';
+import { Dismiss } from './dismiss';
 import { Tree } from './tree';
 import { TreeStore } from './tree-store';
 
@@ -19,20 +20,31 @@ export function kindSorted<T extends { name: string; kind: Kind }>(items: readon
 }
 
 /**
- * Picks a second object (design Decision 5, 9, 10): search filtered to `kinds` (one kind: with `kind`,
- * from the first keystroke, inactive users included; several: after 2 characters), only objects
- * carrying `need`; results as chips; folders also from the tree behind "Browse".
+ * Picks a second object (design Decision 5, 9, 10), a searchable dropdown: results open on focus, before
+ * any typing, and follow the text as it is typed (debounced); one search per kind of `kinds`, inactive
+ * users included, only objects carrying `need`, at most SHOWN; results as chips; folders also from the
+ * tree behind "Browse". A click outside, Escape or Tab away closes the results (Dismiss).
  */
 @Component({
   selector: 'idp-picker',
   imports: [Chip, Icon, Tree],
+  hostDirectives: [Dismiss],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <label class="visually-hidden" [for]="fieldId">{{ label() }}</label>
     <div class="bar">
       <div class="search-field">
         <idp-icon name="search" />
-        <input #field [id]="fieldId" type="search" autocomplete="off" [value]="q()" (input)="type($event)" (focus)="focused()" [placeholder]="label()" />
+        <input #field [id]="fieldId" type="search" autocomplete="off" [value]="q()" (input)="type($event)" (focus)="focused()" [placeholder]="placeholder() || label()" />
+        @if (asked()) {
+          <ul class="results">
+            @for (o of results(); track o.id) {
+              <li><button type="button" class="pick" (mousedown)="$event.preventDefault()" (click)="choose(o)"><idp-chip [obj]="o" [link]="false" [kindWord]="kinds().length > 1" /></button></li>
+            } @empty {
+              @if (!searching()) { <li class="none">{{ (!q().trim() && emptyText()) || 'Nothing found.' }}</li> }
+            }
+          </ul>
+        }
       </div>
       @if (kinds().includes('folder') && browsable()) {
         <button type="button" class="ghost" [attr.aria-expanded]="browsing()" (click)="browsing.set(!browsing())">
@@ -41,15 +53,6 @@ export function kindSorted<T extends { name: string; kind: Kind }>(items: readon
       }
     </div>
     @if (error(); as e) { <p class="kit-msg bad" role="alert">{{ e }}</p> }
-    @if (asked()) {
-      <ul class="results">
-        @for (o of results(); track o.id) {
-          <li><button type="button" class="pick" (click)="choose(o)"><idp-chip [obj]="o" [link]="false" [kindWord]="kinds().length > 1" /></button></li>
-        } @empty {
-          @if (!searching()) { <li class="none">{{ (!q().trim() && emptyText()) || 'Nothing found.' }}</li> }
-        }
-      </ul>
-    }
     @if (browsing()) {
       <div class="tree">
         <idp-tree class="top" [nodes]="store.nodes()" [expanded]="expanded" [need]="need()" [refusal]="refusal()" (picked)="choose($event)" />
@@ -61,10 +64,12 @@ export function kindSorted<T extends { name: string; kind: Kind }>(items: readon
     .bar { display: flex; gap: var(--space-2); align-items: center; }
     .bar .search-field { max-width: none; }
     .results, .tree {
-      margin: var(--space-2) 0 0; padding: var(--space-1); max-height: 18rem; overflow: auto;
+      padding: var(--space-1); max-height: 18rem; overflow: auto;
       background: var(--color-surface-raised); border: 1px solid var(--color-border); border-radius: var(--radius-l);
     }
-    .results { list-style: none; }
+    .tree { margin: var(--space-2) 0 0; }
+    /* An overlay under the field, as wide as it: opening it moves nothing. */
+    .results { position: absolute; top: calc(100% + var(--space-1)); left: 0; right: 0; z-index: 40; margin: 0; list-style: none; box-shadow: var(--shadow-pop); }
     .pick { width: 100%; justify-content: flex-start; min-height: 2.75rem; height: auto; padding: var(--space-1) var(--space-2); border: 0; background: transparent; font-weight: 400; text-align: left; white-space: normal; }
     .pick:hover, .pick:focus-visible { background: var(--color-surface-hover); }
     .none { padding: var(--space-2) var(--space-3); color: var(--color-text-muted); font-size: var(--font-size-s); }
@@ -76,6 +81,8 @@ export class Picker {
   protected readonly store = inject(TreeStore);
   readonly kinds = input.required<Kind[]>();
   readonly label = input('Search');
+  /** The field's placeholder; the label when unset ("Add…" in the add rows that end a list). */
+  readonly placeholder = input('');
   /** The permission the picked object must carry (sent as `permission`; tree folders without it are disabled). */
   readonly need = input<Permission>('read');
   /** Tooltip of a folder lacking `need`. */
@@ -90,7 +97,7 @@ export class Picker {
   readonly emptyText = input('');
   /** Focus the search field when shown. */
   readonly autofocus = input(false);
-  /** Several picks in a row: after a pick the field empties and the results stay open (single kind). */
+  /** Several picks in a row: after a pick the field empties and the results stay open. */
   readonly multi = input(false);
   private readonly field = viewChild.required<ElementRef<HTMLInputElement>>('field');
   readonly picked = output<DirObject>();
@@ -112,6 +119,7 @@ export class Picker {
 
   constructor() {
     inject(DestroyRef).onDestroy(() => clearTimeout(this.timer));
+    inject(Dismiss).dismissed.subscribe(() => this.asked() && this.close());
     afterNextRender(() => {
       if (this.autofocus()) this.field().nativeElement.focus();
     });
@@ -124,49 +132,45 @@ export class Picker {
     this.q.set('');
     this.seq++;
     this.searching.set(false);
-    if (this.multi() && this.single()) {
+    if (this.multi()) {
       this.field().nativeElement.focus();
       void this.run('');
     } else {
-      this.found.set([]);
-      this.asked.set(false);
+      this.close();
     }
   }
 
-  private single(): Kind | null {
-    return this.kinds().length === 1 ? this.kinds()[0] : null;
+  protected close(): void {
+    clearTimeout(this.timer);
+    this.seq++;
+    this.searching.set(false);
+    this.found.set([]);
+    this.asked.set(false);
   }
 
   protected focused(): void {
-    if (this.single() && !this.asked()) this.run('');
+    if (!this.asked()) void this.run(this.q().trim());
   }
 
   protected type(e: Event): void {
     const q = (e.target as HTMLInputElement).value;
     this.q.set(q);
     clearTimeout(this.timer);
-    if (!this.single() && q.trim().length < 2) {
-      this.seq++;
-      this.found.set([]);
-      this.asked.set(false);
-      return;
-    }
     this.searching.set(true);
     this.timer = setTimeout(() => this.run(q.trim()), DELAY);
   }
 
   private async run(q: string): Promise<void> {
     const seq = ++this.seq;
-    const kind = this.single();
     this.searching.set(true);
     try {
       this.error.set(null);
       const need = this.need() === 'read' ? undefined : this.need();
-      const page = kind
-        ? await this.api.search(q, { kind, inactive: kind === 'user', permission: need, limit: SHOWN + this.exclude().length })
-        : await this.api.search(q, { permission: need });
+      const limit = SHOWN + this.exclude().length;
+      const pages = await Promise.all(this.kinds().map((kind) => this.api.search(q, { kind, inactive: kind === 'user', permission: need, limit })));
       if (seq !== this.seq) return;
-      this.found.set(page.items);
+      const items = pages.flatMap((p) => p.items);
+      this.found.set(pages.length > 1 ? items.sort((a, b) => a.name.localeCompare(b.name)) : items);
       this.asked.set(true);
     } catch (err) {
       if (seq === this.seq) this.error.set(apiError(err).message);

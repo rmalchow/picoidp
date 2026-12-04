@@ -1,10 +1,11 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { Icon, apiError } from '@idp/kit';
 import { AdminApi, type GroupObj, type Member, type Membership, type Ref, type UserObj } from './admin-api';
 import { Chip } from './chip';
 import { Confirm } from './confirm';
 import { Notices } from './notices';
+import { Pager } from './pager';
 import { Paging } from './paging';
 import { Picker } from './picker';
 import { can, day, displayName, fromDateInput, words } from './rules';
@@ -25,45 +26,18 @@ const DELAY = 250;
 
 /**
  * A group's Members or a user's Memberships on the Attributes page (design Decision 9): filter,
- * "Expiring only", paging, add (users only) or "Add to group" (groups with `members` the user is not
- * in), renew and remove, each confirmed by a notice.
+ * "Expiring only", numbered pages, renew and remove, and as the list's last row the add row: users (members)
+ * or groups with `members` the user is not in (memberships), then expiry and note; each confirmed by a notice.
  */
 @Component({
   selector: 'idp-relations',
-  imports: [Chip, Confirm, Icon, NgTemplateOutlet, Picker],
-  host: { '(document:pointerdown)': 'outside($event)', '(keydown.escape)': 'closeAdd()' },
+  imports: [Chip, Confirm, Icon, NgTemplateOutlet, Pager, Picker],
+  host: { '(keydown.escape)': 'closeAdd()' },
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="card flush">
       <div class="kit-section-head">
         <h2>{{ members() ? 'Members' : 'Memberships' }}</h2>
-        @if (mayAdd()) {
-          <span class="pop">
-            <button type="button" aria-haspopup="dialog" [attr.aria-expanded]="form()?.renew === false" (click)="form()?.renew === false ? form.set(null) : open(null)">
-              <idp-icon name="plus" /> {{ members() ? 'Add members' : 'Add to groups' }}
-            </button>
-            @if (form(); as f) {
-              @if (!f.renew) {
-                <div class="pop-menu add-pop" role="dialog" [attr.aria-label]="members() ? 'Add members' : 'Add to groups'">
-                  @if (members()) {
-                    <idp-picker label="Search users…" [kinds]="['user']" [exclude]="excluded()" [autofocus]="true" [multi]="true" (picked)="choose($event)" />
-                  } @else {
-                    <idp-picker label="Search groups you manage…" [kinds]="['group']" need="members" [exclude]="excluded()" [autofocus]="true" [multi]="true"
-                      emptyText="No other group you may add members to." (picked)="choose($event)" />
-                  }
-                  @if (f.others.length) {
-                    <ul class="chosen">
-                      @for (o of f.others; track o.id) {
-                        <li><idp-chip [obj]="o" [link]="false" [showPath]="false" /><button type="button" class="icon-btn" [attr.aria-label]="'Leave out ' + label2(o)" title="Leave out" (click)="unchoose(o)"><idp-icon name="x" /></button></li>
-                      }
-                    </ul>
-                  }
-                  <ng-container *ngTemplateOutlet="meta; context: { f }" />
-                </div>
-              }
-            }
-          </span>
-        }
       </div>
       @if (form(); as f) {
         @if (f.renew) {
@@ -78,12 +52,12 @@ const DELAY = 250;
           <div class="grow"><label [for]="id + '-exp'">Expires (optional)</label><input [id]="id + '-exp'" type="date" [value]="f.expires" (input)="patch({ expires: value($event) })" /></div>
           <div class="grow2"><label [for]="id + '-note'">Note (optional)</label><input [id]="id + '-note'" [value]="f.note" (input)="patch({ note: value($event) })" /></div>
         </div>
-        @for (e of formErrors(); track e) { <p class="kit-field-error">{{ e }}</p> }
-        <div class="kit-form-actions">
+        <div class="form-foot">
+          @for (e of formErrors(); track e) { <p class="kit-field-error">{{ e }}</p> }
+          <button type="button" class="ghost" (click)="form.set(null)">Cancel</button>
           <button type="button" class="primary" [disabled]="busy() || !f.others.length" (click)="save()">
             <idp-icon name="check" /> {{ f.renew ? 'Renew' : f.others.length > 1 ? 'Add ' + f.others.length : 'Add' }}
           </button>
-          <button type="button" class="ghost" (click)="form.set(null)">Cancel</button>
         </div>
       </ng-template>
       <div class="toolbar">
@@ -92,6 +66,7 @@ const DELAY = 250;
           <input type="search" autocomplete="off" [attr.aria-label]="members() ? 'Filter members' : 'Filter groups'" [placeholder]="members() ? 'Filter members…' : 'Filter groups…'" [value]="q()" (input)="type($event)" />
         </div>
         <button type="button" class="toggle-chip" [attr.aria-pressed]="expiring()" (click)="expiring.set(!expiring()); reload()"><idp-icon name="clock" /> Expiring only</button>
+        <idp-pager [paging]="paging" />
       </div>
       @if (paging.error(); as e) { <p class="kit-msg bad card-pad" role="alert">{{ e }}</p> }
       <ul class="rows">
@@ -121,10 +96,31 @@ const DELAY = 250;
           </p>
         </div>
       }
+      @if (mayAdd()) {
+        <div class="add-row">
+          @if (form(); as f) {
+            @if (!f.renew) {
+              <ul class="chosen">
+                @for (o of f.others; track o.id) {
+                  <li><idp-chip [obj]="o" [link]="false" [showPath]="false" /><button type="button" class="icon-btn" [attr.aria-label]="'Leave out ' + label2(o)" title="Leave out" (click)="unchoose(o)"><idp-icon name="x" /></button></li>
+                }
+              </ul>
+            }
+          }
+          @if (members()) {
+            <idp-picker label="Add members" placeholder="Add…" [kinds]="['user']" [exclude]="excluded()" [multi]="true" (picked)="choose($event)" />
+          } @else {
+            <idp-picker label="Add to groups" placeholder="Add…" [kinds]="['group']" need="members" [exclude]="excluded()" [multi]="true"
+              emptyText="No other group you may add members to." (picked)="choose($event)" />
+          }
+          @if (form(); as f) {
+            @if (!f.renew) { <ng-container *ngTemplateOutlet="meta; context: { f }" /> }
+          }
+        </div>
+      }
       @if (paging.items().length) {
         <div class="list-foot">
           <span>{{ countText() }}</span>
-          @if (paging.next()) { <button type="button" [disabled]="paging.loading()" (click)="paging.more()">Load more</button> }
         </div>
       }
     </section>
@@ -133,7 +129,6 @@ const DELAY = 250;
     .picked { align-items: center; }
     .grow { flex: 1 1 10rem; } .grow2 { flex: 2 1 12rem; }
     .toolbar { border-top: 0; padding-top: 0; }
-    .add-pop { width: 30rem; max-width: calc(100vw - 2rem); padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
     .chosen { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
     .chosen li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: 0 0 0 var(--space-2); border-radius: var(--radius-m); background: var(--color-surface-sunken); }
     .row-meta { flex: 0 1 18rem; }
@@ -152,7 +147,6 @@ export class Relations {
   protected readonly busy = signal(false);
   protected readonly form = signal<Form | null>(null);
   protected readonly formErrors = signal<string[]>([]);
-  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   protected readonly rowError = signal<{ id: string; message: string } | null>(null);
   /** Memberships: the caller holds `members` on some group. */
   private readonly managesGroups = signal(false);
@@ -190,7 +184,11 @@ export class Relations {
         this.reload();
         if (mode === 'memberships') {
           this.api.search('', { kind: 'group', permission: 'members', limit: 0 }).then(
-            (p) => this.obj().id === id && this.managesGroups.set((p.total ?? 0) > 0),
+            (p) => {
+              if (this.obj().id !== id || !p.total) return;
+              this.managesGroups.set(true);
+              void this.loadCurrentGroups();
+            },
             () => undefined,
           );
         }
@@ -210,20 +208,27 @@ export class Relations {
     return displayName(o);
   }
 
+  /** A pick in the add row: the rest of the form appears with the first one. */
   protected choose(o: Ref): void {
-    this.patch({ others: [...(this.form()?.others ?? []), o] });
+    const f = this.form();
+    if (!f || f.renew) {
+      this.notices.clear();
+      this.formErrors.set([]);
+      this.rowError.set(null);
+      this.form.set({ renew: false, others: [o], expires: '', note: '' });
+    } else {
+      this.patch({ others: [...f.others, o] });
+    }
   }
 
   protected unchoose(o: Ref): void {
-    this.patch({ others: (this.form()?.others ?? []).filter((x) => x.id !== o.id) });
+    const others = (this.form()?.others ?? []).filter((x) => x.id !== o.id);
+    if (others.length) this.patch({ others });
+    else this.form.set(null);
   }
 
   protected closeAdd(): void {
     if (this.form()?.renew === false) this.form.set(null);
-  }
-
-  protected outside(e: Event): void {
-    if (this.form()?.renew === false && !this.host.querySelector('.kit-section-head .pop')?.contains(e.target as Node)) this.form.set(null);
   }
 
   protected value(e: Event): string {
@@ -244,13 +249,12 @@ export class Relations {
     return `Remove ${user} from group ${group}?`;
   }
 
-  protected reload(keep = false): void {
+  protected reload(): void {
     const id = this.obj().id;
     const q = this.q().trim();
     const expiring = this.expiring();
-    void this.paging.load(
-      (after) => (this.members() ? this.api.members(id, { q, expiring, after }) : this.api.memberships(id, { q, expiring, after })),
-      keep,
+    void this.paging.load((after, limit) =>
+      this.members() ? this.api.members(id, { q, expiring, after, limit }) : this.api.memberships(id, { q, expiring, after, limit }),
     );
   }
 
@@ -264,12 +268,12 @@ export class Relations {
     this.form.update((f) => (f ? { ...f, ...p } : f));
   }
 
-  protected open(r: Row | null): void {
+  /** Renews r: its form opens above the list. */
+  protected open(r: Row): void {
     this.notices.clear();
     this.formErrors.set([]);
     this.rowError.set(null);
-    this.form.set(r ? { renew: true, others: [this.other(r)], expires: day(r.expires_at), note: r.note } : { renew: false, others: [], expires: '', note: '' });
-    if (!r && !this.members()) void this.loadCurrentGroups();
+    this.form.set({ renew: true, others: [this.other(r)], expires: day(r.expires_at), note: r.note });
   }
 
   /** All of the user's groups (a user is in few), so the picker offers only groups the user is not in. */
@@ -320,7 +324,7 @@ export class Relations {
             ? `Added ${names} to ${this.name()}.`
             : `Added ${this.name()} to ${names}.`,
       );
-      this.reload(true);
+      void this.paging.reload();
       if (!this.members()) this.currentGroups.update((ids) => [...ids, ...done.map((o) => o.id)]);
     }
     if (failed.length) {
@@ -339,7 +343,7 @@ export class Relations {
     try {
       await this.api.removeMember(group.id, member.id);
       this.notices.say(`Removed ${displayName(member)} from ${displayName(group)}.`);
-      this.reload(true);
+      void this.paging.reload();
     } catch (err) {
       this.rowError.set({ id: this.other(r).id, message: apiError(err).message });
     } finally {

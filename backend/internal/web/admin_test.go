@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -343,6 +344,18 @@ func TestAdminAPI(t *testing.T) {
 		}
 		if resp := f.req("GET", h, "/api/audit?limit=5", nil, admin); resp.StatusCode != 200 || jsonOf(t, resp)["next"] == nil {
 			t.Errorf("whole trail for admin: %d", resp.StatusCode)
+		}
+		// A time range: an empty one finds nothing; a malformed time is refused.
+		if p := jsonOf(t, f.req("GET", h, "/api/audit?since=2999-01-01T00:00:00Z", nil, admin)); len(p["items"].([]any)) != 0 {
+			t.Errorf("future since: %v", p["items"])
+		}
+		if resp := f.req("GET", h, "/api/audit?until=yesterday", nil, admin); resp.StatusCode != 400 {
+			t.Errorf("bad until: %d", resp.StatusCode)
+		}
+		// The last page carries no cursor, also when it is exactly full.
+		all := jsonOf(t, f.req("GET", h, "/api/audit?limit=200", nil, admin))["items"].([]any)
+		if p := jsonOf(t, f.req("GET", h, "/api/audit?limit="+strconv.Itoa(len(all)), nil, admin)); p["next"] != nil || len(p["items"].([]any)) != len(all) {
+			t.Errorf("full last page: next %v, %d of %d items", p["next"], len(p["items"].([]any)), len(all))
 		}
 
 		// Search.

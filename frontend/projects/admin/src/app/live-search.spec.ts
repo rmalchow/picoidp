@@ -26,6 +26,21 @@ function setup() {
 }
 
 describe('LiveSearch', () => {
+  it('closes its results on a click outside, not on one inside', async () => {
+    const { http, el, type, fixture } = setup();
+    type('ali');
+    await pause();
+    http.expectOne((r) => r.url === '/api/search').flush({ items: [alice] });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    el.querySelector('[role=option]')!.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    fixture.detectChanges();
+    expect(el.querySelector('[role=listbox]')).not.toBeNull();
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    fixture.detectChanges();
+    expect(el.querySelector('[role=listbox]')).toBeNull();
+  });
+
   it('asks nothing below 2 characters', async () => {
     const { http, el, type, fixture } = setup();
     type('a');

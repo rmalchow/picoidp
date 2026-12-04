@@ -138,7 +138,7 @@ type (
 		PostLogoutURIs *[]string     `json:"post_logout_redirect_uris"`
 		GrantTypes     *[]string     `json:"grant_types"`
 		LaunchURL      *string       `json:"launch_url"`
-		GroupsClaim    *string       `json:"groups_claim"`
+		SendGroups     *bool         `json:"send_groups"`
 		GroupsFormat   *string       `json:"groups_format"`
 		AccessTokenTTL optional[int] `json:"access_token_ttl"`
 		OnlineTTL      optional[int] `json:"online_ttl"`
@@ -238,7 +238,7 @@ func (h *handler) patchObject(w http.ResponseWriter, r *http.Request, a adm) {
 		_, err = h.dir.UpdateClient(ctx, actor, obj.ID, directory.ClientPatch{
 			Slug: in.ClientID, Confidential: in.Confidential, Name: in.DisplayName,
 			RedirectURIs: in.RedirectURIs, PostLogoutURIs: in.PostLogoutURIs, GrantTypes: in.GrantTypes,
-			LaunchURL: in.LaunchURL, GroupsClaim: in.GroupsClaim, GroupsFormat: in.GroupsFormat,
+			LaunchURL: in.LaunchURL, SendGroups: in.SendGroups, GroupsFormat: in.GroupsFormat,
 			AccessTokenTTL: in.AccessTokenTTL.patch(), OnlineTTL: in.OnlineTTL.patch(),
 			OfflineIdleTTL: in.OfflineIdleTTL.patch(), OfflineMaxTTL: in.OfflineMaxTTL.patch(),
 		})
@@ -333,7 +333,7 @@ func (h *handler) createObject(w http.ResponseWriter, r *http.Request, a adm) {
 		c, secret, err = h.dir.CreateClient(ctx, actor, folder.ID, directory.ClientInput{
 			Slug: val(in.ClientID), Name: val(in.DisplayName), Confidential: val(in.Confidential),
 			RedirectURIs: val(in.RedirectURIs), PostLogoutURIs: val(in.PostLogoutURIs),
-			GrantTypes: val(in.GrantTypes), LaunchURL: val(in.LaunchURL), GroupsClaim: val(in.GroupsClaim),
+			GrantTypes: val(in.GrantTypes), LaunchURL: val(in.LaunchURL), SendGroups: in.SendGroups,
 			GroupsFormat: val(in.GroupsFormat), AccessTokenTTL: in.AccessTokenTTL.value, OnlineTTL: in.OnlineTTL.value,
 			OfflineIdleTTL: in.OfflineIdleTTL.value, OfflineMaxTTL: in.OfflineMaxTTL.value,
 		})
@@ -538,6 +538,18 @@ func (h *handler) audit(w http.ResponseWriter, r *http.Request, a adm) {
 		}
 		limit = n
 	}
+	// since and until: an RFC 3339 time range, since inclusive, until exclusive.
+	var since, until *time.Time
+	for name, dst := range map[string]**time.Time{"since": &since, "until": &until} {
+		if v := q.Get(name); v != "" {
+			t, err := time.Parse(time.RFC3339, v)
+			if err != nil {
+				badParam(w, name)
+				return
+			}
+			*dst = &t
+		}
+	}
 	var ok bool
 	var err error
 	if object != nil {
@@ -552,7 +564,8 @@ func (h *handler) audit(w http.ResponseWriter, r *http.Request, a adm) {
 		forbidden(w)
 		return
 	}
-	evs, err := h.dir.Audit(ctx, object, before, limit)
+	// One event beyond the page tells whether another page follows, so the last page has no cursor.
+	evs, err := h.dir.Audit(ctx, directory.AuditQuery{Object: object, Before: before, Since: since, Until: until, Limit: limit + 1})
 	if errors.Is(err, directory.ErrUnknownEvent) {
 		badParam(w, "before")
 		return
@@ -560,6 +573,8 @@ func (h *handler) audit(w http.ResponseWriter, r *http.Request, a adm) {
 		h.adminFail(w, r, err)
 		return
 	}
+	more := len(evs) > limit
+	evs = evs[:min(len(evs), limit)]
 	visible := func(directory.AuditEvent) bool { return true }
 	if object != nil {
 		// Each event by its target: acl for acl.*, read for the rest; a gone target is unreadable.
@@ -640,7 +655,7 @@ func (h *handler) audit(w http.ResponseWriter, r *http.Request, a adm) {
 		})
 	}
 	var next *uuid.UUID
-	if len(evs) == limit {
+	if more {
 		next = &evs[len(evs)-1].ID
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items, "next": next})

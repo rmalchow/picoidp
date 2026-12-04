@@ -1,3 +1,4 @@
+import { PageHead } from './page-head';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Icon, type IconName } from '@idp/kit';
@@ -24,12 +25,12 @@ const TILES: readonly Tile[] = [
 /** The landing page (design Decision 7): the caller's scope, counts, and for full administrators the latest events. */
 @Component({
   selector: 'idp-overview',
-  imports: [AuditList, Chip, Icon, RouterLink],
+  imports: [AuditList, Chip, Icon, PageHead, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    @if (api.session(); as s) {
-      <div class="page-head">
-        <div class="page-title"><h1>Overview</h1></div>
+    <idp-page-head>
+      <div class="page-title"><span class="big-ico plain" aria-hidden="true"><idp-icon name="layout" /></span><h1>Overview</h1></div>
+      @if (api.session(); as s) {
         <p class="page-sub">
           Signed in as <strong>{{ s.user.username }}</strong>
           @if (s.roots.length === 0) { — there is nothing this account may administer. }
@@ -37,7 +38,9 @@ const TILES: readonly Tile[] = [
           @else if (!admin()) { — you may look at {{ seesAll() ? 'the whole directory' : 'part of the directory' }}, without changing anything. }
           @else { — you administer part of the directory. }
         </p>
-      </div>
+      }
+    </idp-page-head>
+    @if (api.session(); as s) {
       @if (s.roots.length === 0) {
         <div class="card empty">
           <span class="big-ico k-folder"><idp-icon name="lock" /></span>

@@ -11,6 +11,10 @@
   --color-border-strong: var(--gray-450);
   --color-text: var(--gray-900);
   --color-text-muted: var(--gray-600);
+  // Disabled controls (_forms.scss): faded text that stays legible, a border near the card, a light tint.
+  --color-disabled-text: color-mix(in srgb, var(--color-text-muted) 65%, var(--color-surface));
+  --color-disabled-border: color-mix(in srgb, var(--color-border) 55%, var(--color-surface));
+  --color-disabled-bg: color-mix(in srgb, var(--color-surface-sunken) 70%, transparent);
   --color-text-inverse: var(--white);
   --color-primary: var(--blue-600);
   --color-primary-hover: var(--blue-700);

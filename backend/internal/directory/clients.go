@@ -58,7 +58,7 @@ type Client struct {
 	PostLogoutURIs []string  `gorm:"column:post_logout_uris;serializer:json"`
 	GrantTypes     string    `gorm:"column:grant_types"` // space-separated, canonical order
 	LaunchURL      string    `gorm:"column:launch_url"`
-	GroupsClaim    string    `gorm:"column:groups_claim"`  // "client" or "all"
+	SendGroups     bool      `gorm:"column:send_groups"`   // groups scope gives the listed groups
 	GroupsFormat   string    `gorm:"column:groups_format"` // "name" or "path"
 	AccessTokenTTL *int      `gorm:"column:access_token_ttl"`
 	OnlineTTL      *int      `gorm:"column:online_ttl"`
@@ -85,8 +85,8 @@ type ClientPrincipal struct {
 
 func (ClientPrincipal) TableName() string { return "client_principals" }
 
-// ClientInput are the settings of a new client. Empty GroupsClaim and GroupsFormat mean
-// "client" and "name"; nil lifetimes mean the defaults.
+// ClientInput are the settings of a new client. Nil SendGroups means true, empty GroupsFormat
+// means "name"; nil lifetimes mean the defaults.
 type ClientInput struct {
 	Slug           string
 	Name           string
@@ -95,7 +95,7 @@ type ClientInput struct {
 	PostLogoutURIs []string
 	GrantTypes     []string
 	LaunchURL      string
-	GroupsClaim    string
+	SendGroups     *bool
 	GroupsFormat   string
 	AccessTokenTTL *int
 	OnlineTTL      *int
@@ -114,7 +114,7 @@ type ClientPatch struct {
 	PostLogoutURIs *[]string
 	GrantTypes     *[]string
 	LaunchURL      *string
-	GroupsClaim    *string
+	SendGroups     *bool
 	GroupsFormat   *string
 	AccessTokenTTL **int
 	OnlineTTL      **int
@@ -238,9 +238,6 @@ func validateClient(c *Client) error {
 	case c.Allows(GrantAuthorizationCode) && len(c.RedirectURIs) == 0:
 		return invalid("redirect_uris", "authorization_code needs at least one redirect URI")
 	}
-	if c.GroupsClaim != "client" && c.GroupsClaim != "all" {
-		return invalid("groups_claim", `must be "client" or "all"`)
-	}
 	if c.GroupsFormat != "name" && c.GroupsFormat != "path" {
 		return invalid("groups_format", `must be "name" or "path"`)
 	}
@@ -265,7 +262,7 @@ func validateClient(c *Client) error {
 
 // clientSettingsCols are the columns UpdateClient writes.
 var clientSettingsCols = []string{
-	"name", "name_key", "redirect_uris", "post_logout_uris", "grant_types", "launch_url", "groups_claim",
+	"name", "name_key", "redirect_uris", "post_logout_uris", "grant_types", "launch_url", "send_groups",
 	"groups_format", "access_token_ttl", "online_ttl", "offline_idle_ttl", "offline_max_ttl", "updated_at",
 }
 
@@ -273,7 +270,7 @@ func clientAttrs(c *Client) map[string]any {
 	return map[string]any{
 		"client_id": c.Slug, "name": c.Name, "confidential": c.Confidential,
 		"redirect_uris": c.RedirectURIs, "post_logout_uris": c.PostLogoutURIs, "grant_types": c.GrantTypes,
-		"launch_url": c.LaunchURL, "groups_claim": c.GroupsClaim, "groups_format": c.GroupsFormat,
+		"launch_url": c.LaunchURL, "send_groups": c.SendGroups, "groups_format": c.GroupsFormat,
 		"access_token_ttl": c.AccessTokenTTL, "online_ttl": c.OnlineTTL,
 		"offline_idle_ttl": c.OfflineIdleTTL, "offline_max_ttl": c.OfflineMaxTTL, "folder_id": c.FolderID,
 	}
@@ -310,7 +307,7 @@ func (s *Service) CreateClient(ctx context.Context, actor Actor, folderID uuid.U
 		Confidential: in.Confidential,
 		RedirectURIs: orEmpty(in.RedirectURIs), PostLogoutURIs: orEmpty(in.PostLogoutURIs),
 		GrantTypes: canonicalGrantTypes(in.GrantTypes), LaunchURL: in.LaunchURL,
-		GroupsClaim: or(in.GroupsClaim, "client"), GroupsFormat: or(in.GroupsFormat, "name"),
+		SendGroups: in.SendGroups == nil || *in.SendGroups, GroupsFormat: or(in.GroupsFormat, "name"),
 		AccessTokenTTL: in.AccessTokenTTL, OnlineTTL: in.OnlineTTL,
 		OfflineIdleTTL: in.OfflineIdleTTL, OfflineMaxTTL: in.OfflineMaxTTL,
 	}
@@ -389,7 +386,10 @@ func (s *Service) UpdateClient(ctx context.Context, actor Actor, id uuid.UUID, p
 			setStr("grant_types", &c.GrantTypes, &gt)
 		}
 		setStr("launch_url", &c.LaunchURL, p.LaunchURL)
-		setStr("groups_claim", &c.GroupsClaim, p.GroupsClaim)
+		if p.SendGroups != nil && *p.SendGroups != c.SendGroups {
+			changes["send_groups"] = [2]any{c.SendGroups, *p.SendGroups}
+			c.SendGroups = *p.SendGroups
+		}
 		setStr("groups_format", &c.GroupsFormat, p.GroupsFormat)
 		setTTL("access_token_ttl", &c.AccessTokenTTL, p.AccessTokenTTL)
 		setTTL("online_ttl", &c.OnlineTTL, p.OnlineTTL)

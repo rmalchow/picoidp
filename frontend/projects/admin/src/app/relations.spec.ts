@@ -1,0 +1,51 @@
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
+import { provideRouter } from '@angular/router';
+import { AdminApi, type DirObject, type GroupObj } from './admin-api';
+import { Picker } from './picker';
+import { Relations } from './relations';
+
+const group = { id: 'g', kind: 'group', name: 'wiki-editors', description: '', folder_id: 'root', permissions: ['read', 'members'], created_at: '', updated_at: '' } as GroupObj;
+const nina = { id: 'nina', kind: 'user', name: 'nina', permissions: ['read'] } as unknown as DirObject;
+
+async function setup() {
+  const api = { session: signal(null), members: vi.fn(async () => ({ items: [], next: null, total: 0 })), search: vi.fn(async () => ({ items: [], next: null, total: 0 })) };
+  TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: AdminApi, useValue: api }] });
+  const fixture = TestBed.createComponent(Relations);
+  fixture.componentRef.setInput('mode', 'members');
+  fixture.componentRef.setInput('obj', group);
+  fixture.detectChanges();
+  await fixture.whenStable();
+  fixture.detectChanges();
+  const el = fixture.nativeElement as HTMLElement;
+  const buttons = () => [...el.querySelectorAll<HTMLButtonElement>('.add-row button')].map((b) => b.textContent!.trim());
+  return { fixture, el, buttons, api };
+}
+
+describe('Relations add row', () => {
+  it('ends the list with only the search until a pick, then the form with Cancel and Add bottom right', async () => {
+    const { fixture, el, buttons } = await setup();
+    const row = el.querySelector('.add-row')!;
+    expect(row).toBe(el.querySelector('section')!.querySelector('.rows ~ .add-row'));
+    expect(row.querySelector('input')!.placeholder).toBe('Add…');
+    expect(row.querySelector('input[type=date]')).toBeNull();
+    expect(buttons()).toEqual([]);
+    fixture.debugElement.query(By.directive(Picker)).componentInstance.picked.emit(nina);
+    fixture.detectChanges();
+    expect(row.textContent).toContain('nina');
+    // the picked chips come first, then the search, then expiry and note
+    expect([...row.children].map((c) => c.tagName.toLowerCase()).slice(0, 2)).toEqual(['ul', 'idp-picker']);
+    expect(row.querySelector('input[type=date]')).not.toBeNull();
+    expect([...row.querySelectorAll('.form-foot button')].map((b) => b.textContent!.trim())).toEqual(['Cancel', 'Add']);
+    (row.querySelector('.form-foot button.ghost') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(row.querySelector('input[type=date]')).toBeNull();
+    expect(row.textContent).not.toContain('nina');
+  });
+
+  it('fetches members with the page size', async () => {
+    const { api } = await setup();
+    expect(api.members).toHaveBeenCalledWith('g', expect.objectContaining({ limit: 25 }));
+  });
+});

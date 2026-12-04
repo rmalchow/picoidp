@@ -1,5 +1,5 @@
 import {
-  ArrowRight, Ban, Check, ChevronDown, ChevronRight, Clock, Copy, CornerDownRight, Download, Ellipsis, ExternalLink, Fingerprint, Folder, FolderInput,
+  ArrowRight, Ban, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Copy, CornerDownRight, Download, Ellipsis, ExternalLink, Fingerprint, Folder, FolderInput,
   FolderOpen, Info, KeyRound, LayoutDashboard, ListFilter, Lock, LogOut, Menu, Moon, Pencil, Plug, Plus, RefreshCw, ScrollText,
   Search, Settings, Shield, Sun, Trash, Upload, User, Users, X,
   type IconNode,
@@ -28,6 +28,7 @@ export const ICONS = {
   search: Search,
   plus: Plus,
   move: FolderInput,
+  'chevron-left': ChevronLeft,
   'chevron-right': ChevronRight,
   'chevron-down': ChevronDown,
   history: ScrollText,

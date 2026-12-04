@@ -1,8 +1,8 @@
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
-import { AdminApi, type DirObject, type Ref } from './admin-api';
+import { AdminApi, type DirObject } from './admin-api';
 
 /**
- * The directory tree (design Decision 5): it starts at the root folder (`top`), which every caller
+ * The picker's folder tree (design Decision 5): it starts at the root folder (`top`), which every caller
  * with roots can read because read extends upwards (read-upwards Decision 7), and opens on load
  * along the path to each of the caller's roots. Also: loaded folder children and expanded folders.
  */
@@ -19,7 +19,6 @@ export class TreeStore {
   });
   readonly children = signal<ReadonlyMap<string, DirObject[]>>(new Map());
   readonly expanded = signal<ReadonlySet<string>>(new Set());
-  readonly selected = signal<string | null>(null);
 
   constructor() {
     effect(() => {
@@ -69,12 +68,6 @@ export class TreeStore {
       return Promise.resolve();
     }
     return this.expand(id);
-  }
-
-  /** Selects obj and expands the tree along its path, from the root folder. */
-  async reveal(obj: { id: string; path?: Ref[] }): Promise<void> {
-    this.selected.set(obj.id);
-    for (const p of obj.path ?? []) await this.expand(p.id);
   }
 
   /** Reloads the given folders where loaded (a never-loaded folder costs nothing). */

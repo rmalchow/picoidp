@@ -254,7 +254,7 @@ func (h *handler) objectsJSON(ctx context.Context, items []directory.Item, perms
 			o["client_id"], o["display_name"], o["confidential"] = row.Slug, row.Name, row.Confidential
 			o["redirect_uris"], o["post_logout_redirect_uris"] = row.RedirectURIs, row.PostLogoutURIs
 			o["grant_types"], o["launch_url"] = strings.Fields(row.GrantTypes), row.LaunchURL
-			o["groups_claim"], o["groups_format"] = row.GroupsClaim, row.GroupsFormat
+			o["send_groups"], o["groups_format"] = row.SendGroups, row.GroupsFormat
 			o["access_token_ttl"], o["online_ttl"] = row.AccessTokenTTL, row.OnlineTTL
 			o["offline_idle_ttl"], o["offline_max_ttl"] = row.OfflineIdleTTL, row.OfflineMaxTTL
 		}

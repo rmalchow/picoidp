@@ -1,3 +1,4 @@
+import { PageHead } from './page-head';
 import { ChangeDetectionStrategy, Component, effect, inject, input, signal } from '@angular/core';
 import { Icon, apiError } from '@idp/kit';
 import { AdminApi, type DirObject } from './admin-api';
@@ -8,15 +9,15 @@ const LIMIT = 50;
 /** /admin/search?q=: the admin API's search over every kind, in its order, as chips (design Decision 5). */
 @Component({
   selector: 'idp-search',
-  imports: [Chip, Icon],
+  imports: [Chip, Icon, PageHead],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="page-head">
-      <div class="page-title"><h1>Search</h1></div>
+    <idp-page-head>
+      <div class="page-title"><span class="big-ico plain" aria-hidden="true"><idp-icon name="search" /></span><h1>Search</h1></div>
       @if (items(); as list) {
         <p class="page-sub">{{ list.length >= limit ? 'The first 50 matches' : list.length + (list.length === 1 ? ' match' : ' matches') }} for “{{ q() }}”</p>
       }
-    </div>
+    </idp-page-head>
     @if ((q() ?? '').trim().length < 2) {
       <div class="card empty"><span class="big-ico k-user"><idp-icon name="search" /></span><p>Type at least 2 characters. Search finds usernames, emails, display names, client ids and names of groups and folders.</p></div>
     } @else {

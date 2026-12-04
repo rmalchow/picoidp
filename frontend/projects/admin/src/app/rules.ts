@@ -99,14 +99,6 @@ export function day(iso: string | null | undefined): string {
   return iso ? iso.slice(0, 10) : '';
 }
 
-/** A user's state in words, from enabled and expires_at, with the server's `active` as the verdict. */
-export function userState(u: Pick<Ref, 'enabled' | 'expires_at' | 'active'>): string {
-  if (u.enabled === false) return 'Disabled';
-  if (u.expires_at && u.active === false) return `Expired on ${day(u.expires_at)}`;
-  if (u.expires_at) return `Active, expires on ${day(u.expires_at)}`;
-  return 'Active';
-}
-
 /** A list as words: "a", "a and b", "a, b and c" (or "or"). */
 export function words(list: readonly string[], last = 'and'): string {
   return list.length < 2 ? (list[0] ?? '') : `${list.slice(0, -1).join(', ')} ${last} ${list.at(-1)}`;

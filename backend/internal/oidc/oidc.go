@@ -64,7 +64,7 @@ func New(gdb *gorm.DB, dir *directory.Service, authn *auth.Service, keys *kek.Ke
 		s.admin = &directory.Client{
 			ID: directory.AdminClientID, FolderID: directory.RootID, Slug: AdminClientSlug, Name: "Administration",
 			RedirectURIs: []string{AdminCallback(adminURL)}, PostLogoutURIs: []string{},
-			GrantTypes: directory.GrantAuthorizationCode, GroupsClaim: "client", GroupsFormat: "name",
+			GrantTypes: directory.GrantAuthorizationCode, SendGroups: true, GroupsFormat: "name",
 		}
 	}
 	s.discovery = discoveryDocument(issuer)

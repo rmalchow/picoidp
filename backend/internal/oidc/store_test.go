@@ -346,7 +346,7 @@ func TestGateAndGroups(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		all, path := "all", "path"
+		off, path := false, "path"
 		// The root folder off the list: an empty list admits nobody.
 		if err := f.dir.RemoveClientPrincipal(ctx, directory.System, f.wiki.ID, directory.RootID); err != nil {
 			t.Fatal(err)
@@ -375,10 +375,16 @@ func TestGateAndGroups(t *testing.T) {
 		if g := payload(t, tr.IDToken)["groups"]; !equalJSON(g, []string{"wiki-editors"}) {
 			t.Errorf("client/name groups: %v", g)
 		}
-		f.wiki, _ = f.dir.UpdateClient(ctx, directory.System, f.wiki.ID, directory.ClientPatch{GroupsClaim: &all, GroupsFormat: &path})
-		if g := payload(t, f.tokens(f.wiki, sess, "openid groups").IDToken)["groups"]; !equalJSON(g, []string{"/apps/wiki/wiki-editors", "/staff"}) {
-			t.Errorf("all/path groups: %v", g)
+		f.wiki, _ = f.dir.UpdateClient(ctx, directory.System, f.wiki.ID, directory.ClientPatch{GroupsFormat: &path})
+		if g := payload(t, f.tokens(f.wiki, sess, "openid groups").IDToken)["groups"]; !equalJSON(g, []string{"/apps/wiki/wiki-editors"}) {
+			t.Errorf("path groups: %v", g)
 		}
+		f.wiki, _ = f.dir.UpdateClient(ctx, directory.System, f.wiki.ID, directory.ClientPatch{SendGroups: &off})
+		if g, ok := payload(t, f.tokens(f.wiki, sess, "openid groups").IDToken)["groups"]; ok {
+			t.Errorf("send_groups off still sends groups: %v", g)
+		}
+		on := true
+		f.wiki, _ = f.dir.UpdateClient(ctx, directory.System, f.wiki.ID, directory.ClientPatch{SendGroups: &on})
 
 		// Removal from the only listed group: the next refresh fails.
 		if err := f.dir.RemoveMember(ctx, directory.System, editors.ID, f.alice.ID); err != nil {

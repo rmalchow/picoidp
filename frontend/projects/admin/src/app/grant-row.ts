@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
-import { Icon, apiError } from '@idp/kit';
+import { Icon, Toggle, apiError } from '@idp/kit';
 import { AdminApi, type DirObject, type Permission, type Ref } from './admin-api';
 import { Chip } from './chip';
 import { Notices } from './notices';
@@ -7,80 +7,74 @@ import { Picker } from './picker';
 import { type AccessView, PERMISSIONS, displayName, grantable, includedBy, toGrant, words } from './rules';
 
 /**
- * The grant form as the last row of the Access grid (design Decision 10): Incoming fixes the target to
- * the object and picks the principal; Outgoing fixes the principal and picks a target among objects
- * with `acl`. Several permissions at once, one POST each, each refusal reported.
+ * The grant form as the last row of the Access grid (design Decision 10), an add row: first only the
+ * pick — Incoming fixes the target to the object and picks the principal; Outgoing fixes the principal
+ * and picks a target among objects with `acl` — then permissions, Cancel and Grant. Several permissions
+ * at once, one POST each, each refusal reported.
  */
 @Component({
   selector: 'idp-grant-row',
-  imports: [Chip, Icon, Picker],
+  imports: [Chip, Icon, Picker, Toggle],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'acl-row acl-grant', '(document:pointerdown)': 'outside($event)', '(keydown.escape)': 'choosing.set(false)' },
   template: `
-    <div class="acl-who">
-      @if (view() === 'incoming') {
-        @if (other(); as o) {
-          <idp-chip [obj]="o" [link]="false" />
-          <button type="button" class="icon-btn" aria-label="Pick another" title="Pick another" (click)="other.set(null)"><idp-icon name="x" /></button>
+    @if (!other()) {
+      <div class="grant-pick">
+        @if (view() === 'incoming') {
+          <idp-picker label="Grant to a user, group or folder" placeholder="Add…" [kinds]="['user', 'group', 'folder']" [browsable]="false" (picked)="pick($event)" />
         } @else {
-          <idp-picker class="fill" label="Grant to user, group, folder…" [kinds]="['user', 'group', 'folder']" [browsable]="false" (picked)="pick($event)" />
-        }
-      } @else {
-        <span class="acl-self">directly</span>
-      }
-    </div>
-    <div class="acl-may perms-cell">
-      <span class="pop">
-        <button type="button" class="perm-btn" aria-haspopup="true" [attr.aria-expanded]="choosing()" [disabled]="!target()" (click)="choosing.set(!choosing())">
-          <span>{{ ticked().length ? ticked().join(', ') : target() ? 'Permissions' : 'Pick a target first' }}</span>
-          <idp-icon name="chevron-down" />
-        </button>
-        @if (choosing()) {
-          <div class="pop-menu perms" role="group" aria-label="Permissions">
-            @for (x of choices(); track x.p) {
-              <label class="perm-opt" [class.implied]="!!includedBy(x.p, ticked())">
-                <input type="checkbox" [checked]="ticked().includes(x.p)" [disabled]="!!includedBy(x.p, ticked())" (change)="tick(x.p, $event)" />
-                <span>
-                  <strong>{{ x.p }}</strong><span class="muted">{{ x.meaning }}</span>
-                  @if (includedBy(x.p, ticked()); as by) { <em class="muted"> · included in {{ by }}</em> }
-                  @else if (x.includes) { <span class="muted"> · {{ x.includes }}</span> }
-                </span>
-              </label>
-            } @empty {
-              <p class="muted">You may not grant anything here.</p>
-            }
-          </div>
-        }
-      </span>
-      @if (target()?.kind === 'folder') {
-        <label class="check"><input type="checkbox" [checked]="recursive()" (change)="recursive.set(checked($event))" /> Also everything below</label>
-      }
-    </div>
-    <div class="acl-arrow"><idp-icon name="arrow-right" /></div>
-    <div class="acl-on">
-      @if (view() === 'outgoing') {
-        @if (other(); as o) {
-          <idp-chip [obj]="o" [link]="false" />
-          <button type="button" class="icon-btn" aria-label="Pick another" title="Pick another" (click)="other.set(null)"><idp-icon name="x" /></button>
-        } @else {
-          <idp-picker class="fill" label="On folder, user, group, client…" [kinds]="['folder', 'user', 'group', 'client']" need="acl" [browsable]="false"
+          <idp-picker label="Grant on a folder, user, group or client" placeholder="Add…" [kinds]="['folder', 'user', 'group', 'client']" need="acl" [browsable]="false"
             refusal="You do not administer access here" emptyText="Nothing whose access you administer." (picked)="pick($event)" />
         }
-      } @else {
-        <span class="acl-self">this {{ obj().kind }}</span>
-      }
-    </div>
-    <div class="acl-act"></div>
-    <div class="grant-foot">
-      @for (e of errors(); track e) { <p class="kit-field-error">{{ e }}</p> }
-      <button type="button" class="primary" [disabled]="busy() || !principal() || !target() || !ticked().length" (click)="grant()">
-        <idp-icon name="plus" /> Grant
-      </button>
-    </div>
+      </div>
+    } @else {
+      <div class="acl-who">
+        @if (view() === 'incoming') { <idp-chip [obj]="other()!" [link]="false" /> } @else { <span class="acl-self">directly</span> }
+      </div>
+      <div class="acl-may perms-cell">
+        <span class="pop">
+          <button type="button" class="perm-btn" aria-haspopup="true" [attr.aria-expanded]="choosing()" (click)="choosing.set(!choosing())">
+            <span>{{ ticked().length ? ticked().join(', ') : 'Permissions' }}</span>
+            <idp-icon name="chevron-down" />
+          </button>
+          @if (choosing()) {
+            <div class="pop-menu perms" role="group" aria-label="Permissions">
+              @for (x of choices(); track x.p) {
+                <label class="perm-opt" [class.implied]="!!includedBy(x.p, ticked())">
+                  <input type="checkbox" [checked]="ticked().includes(x.p)" [disabled]="!!includedBy(x.p, ticked())" (change)="tick(x.p, $event)" />
+                  <span>
+                    <strong>{{ x.p }}</strong><span class="muted">{{ x.meaning }}</span>
+                    @if (includedBy(x.p, ticked()); as by) { <em class="muted"> · included in {{ by }}</em> }
+                    @else if (x.includes) { <span class="muted"> · {{ x.includes }}</span> }
+                  </span>
+                </label>
+              } @empty {
+                <p class="muted">You may not grant anything here.</p>
+              }
+            </div>
+          }
+        </span>
+        @if (target()?.kind === 'folder') {
+          <idp-toggle [checked]="recursive()" (changed)="recursive.set($event)">Also everything below</idp-toggle>
+        }
+      </div>
+      <div class="acl-arrow"><idp-icon name="arrow-right" /></div>
+      <div class="acl-on">
+        @if (view() === 'outgoing') { <idp-chip [obj]="other()!" [link]="false" /> } @else { <span class="acl-self">this {{ obj().kind }}</span> }
+      </div>
+      <div class="acl-act"></div>
+      <div class="form-foot grant-foot">
+        @for (e of errors(); track e) { <p class="kit-field-error">{{ e }}</p> }
+        <button type="button" class="ghost" (click)="reset()">Cancel</button>
+        <button type="button" class="primary" [disabled]="busy() || !ticked().length" (click)="grant()">
+          <idp-icon name="plus" /> Grant
+        </button>
+      </div>
+    }
   `,
   styles: `
     :host { row-gap: var(--space-2); align-items: start; }
-    .fill { flex: 1; }
+    .grant-pick { grid-column: 1 / -1; max-width: 28rem; }
     .perms-cell { flex-direction: column; align-items: stretch; }
     .perm-btn { justify-content: space-between; width: 100%; font-weight: 400; }
     .perm-btn span { overflow: hidden; text-overflow: ellipsis; }
@@ -90,9 +84,8 @@ import { type AccessView, PERMISSIONS, displayName, grantable, includedBy, toGra
     .perm-opt input { margin-top: 0.2rem; }
     .perm-opt strong { display: block; font-weight: 600; }
     .perm-opt.implied { opacity: 0.55; cursor: default; }
-    .grant-foot { grid-column: 1 / -1; display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: var(--space-3); }
-    .grant-foot p { margin: 0; flex: 1 1 100%; text-align: right; }
-    @media (max-width: 48rem) { .grant-foot { grid-area: auto; grid-column: 1 / -1; justify-content: stretch; } .grant-foot button { flex: 1; } .grant-foot p { text-align: left; } }
+    .grant-foot { grid-column: 1 / -1; }
+    @media (max-width: 48rem) { .grant-foot, .grant-pick { grid-area: auto; grid-column: 1 / -1; } }
   `,
 })
 export class GrantRow {
@@ -126,7 +119,7 @@ export class GrantRow {
     });
   }
 
-  private reset(): void {
+  protected reset(): void {
     this.other.set(null);
     this.ticked.set([]);
     this.recursive.set(this.view() === 'incoming' && this.obj().kind === 'folder');

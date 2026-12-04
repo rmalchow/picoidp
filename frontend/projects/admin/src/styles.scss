@@ -33,7 +33,8 @@ code, .mono { font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, mono
 
 // ---- cards ----------------------------------------------------------------------------------
 .kit-section, .card {
-  padding: var(--space-5);
+  --section-pad: var(--space-5);
+  padding: var(--section-pad);
   background: var(--color-surface-raised);
   border: 1px solid var(--card-border);
   border-radius: var(--radius-l);
@@ -41,7 +42,7 @@ code, .mono { font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, mono
   min-width: 0;
 }
 .kit-section-head { margin-bottom: var(--space-4); min-height: var(--control-height); > h2 { font-size: var(--font-size-l); } }
-.card.flush { padding: 0; }
+.card.flush { --section-pad: 0px; padding: 0; }
 .card.flush > :last-child, .card.flush > :last-child .row:last-child, .card.flush > :last-child .acl-row:last-child { border-bottom-left-radius: var(--radius-l); border-bottom-right-radius: var(--radius-l); }
 .card.flush > .kit-section-head, .card.flush > .card-pad { padding: var(--space-4) var(--space-5) 0; }
 .card.flush > .kit-section-head { margin-bottom: var(--space-3); }
@@ -50,25 +51,40 @@ code, .mono { font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, mono
 .kit-msg.warn { color: var(--tone-warn); background: var(--tone-warn-bg); }
 
 // ---- page head: breadcrumb, title row -----------------------------------------------------------
-.page-head { display: flex; flex-direction: column; gap: var(--space-2); margin-bottom: var(--space-5); }
-.page-title { display: flex; align-items: center; gap: var(--space-3); min-width: 0; flex-wrap: wrap;
-  h1 { margin: 0; font-size: var(--font-size-2xl); overflow-wrap: anywhere; }
+// <idp-page-head> (page-head.ts): four rows of fixed height, kept when empty, so a page's content starts
+// at the same height on every page, before its data arrives and with or without tabs.
+.page-head {
+  display: grid; grid-template-rows: 1.5rem 2.5rem 1.5rem 2.5rem; row-gap: var(--space-2); margin-bottom: var(--space-5);
+  > div { min-width: 0; overflow: hidden; }
+  > .ph-crumbs, > .ph-sub { display: flex; align-items: center; }
+  > .ph-crumbs .adm-crumbs { flex-wrap: nowrap; white-space: nowrap; }
+  // The title row holds the ⋯ menu and its move/delete dialogs: they must overflow it, not be clipped.
+  > .ph-title { display: flex; align-items: center; overflow: visible; }
+  // The bottom line drawn as an inset shadow, under the active tab's underline, also without tabs.
+  > .ph-tabs { display: flex; align-items: stretch; box-shadow: inset 0 -1px 0 var(--color-border); }
+  > .ph-tabs .kit-tabs { flex: 1; margin: 0; border-bottom: 0; flex-wrap: nowrap; > a { margin-bottom: 0; } }
+}
+.page-title { display: flex; flex: 1; align-items: center; gap: var(--space-3); min-width: 0; flex-wrap: nowrap;
+  h1 { margin: 0; min-width: 0; font-size: var(--font-size-2xl); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pill { flex: none; }
   .grow { flex: 1; }
 }
-.page-sub { margin: 0; color: var(--color-text-muted); }
+.page-sub { margin: 0; color: var(--color-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .big-ico {
   display: inline-flex; align-items: center; justify-content: center; flex: none;
   width: 2.5rem; height: 2.5rem; border-radius: 50%; color: var(--k); background: var(--k-bg);
   idp-icon { width: 1.25rem; height: 1.25rem; }
   idp-avatar { width: 100%; height: 100%; font-size: var(--font-size-m); color: var(--k); background: var(--k-bg); }
 }
+// A page that is no kind of object (Audit log, Search): the same circle, neutral.
+.big-ico.plain { --k: var(--color-text-muted); --k-bg: var(--color-surface-hover); }
 .adm-crumbs {
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-height: 1.5em;
   font-size: var(--font-size-s); color: var(--color-text-muted);
   a { color: var(--color-text-muted); text-decoration: none; &:hover { color: var(--color-link); text-decoration: underline; } }
   .sep { opacity: 0.6; width: 0.9em; height: 0.9em; }
 }
-.kit-tabs { margin-bottom: var(--space-5); > a { padding: var(--space-2) var(--space-1); margin-right: var(--space-4); } }
+.kit-tabs > a { padding: var(--space-2) var(--space-1); margin-right: var(--space-4); }
 
 // ---- buttons ---------------------------------------------------------------------------------
 button.primary, a.button.primary {
@@ -82,7 +98,9 @@ a.button {
   background: var(--color-surface); border: 1px solid var(--color-border-strong); border-radius: var(--radius-m);
   &:hover { background: var(--color-surface-hover); color: var(--color-text); }
 }
-button.primary:disabled { opacity: 0.45; }
+button.primary:disabled, a.button.primary[aria-disabled='true'] {
+  color: var(--color-disabled-text); background: var(--color-disabled-bg); border-color: var(--color-disabled-border); cursor: not-allowed;
+}
 button.ghost, a.button.ghost { border-color: transparent; background: transparent; &:hover { background: var(--color-surface-hover); } }
 .icon-btn {
   width: var(--control-height); min-height: var(--control-height); padding: 0; flex: none;
@@ -114,12 +132,13 @@ a.icon-btn { display: inline-flex; align-items: center; justify-content: center;
   display: inline-flex; align-items: center; gap: 0.15rem; padding: 2px 8px; border-radius: 999px;
   font-size: var(--font-size-s); font-weight: 600; line-height: 1.35; white-space: nowrap;
   color: var(--color-primary); background: var(--color-primary-subtle);
-  button { width: 1rem; min-height: 1rem; padding: 0; margin-right: -4px; border: 0; border-radius: 50%; background: transparent; color: inherit; display: none; }
+  button { width: 1rem; min-height: 1rem; padding: 0; margin-right: -4px; border: 0; border-radius: 50%; background: transparent; color: inherit; display: inline-flex; visibility: hidden; }
   button idp-icon { width: 0.75rem; height: 0.75rem; }
   button:hover { background: var(--color-danger-subtle); color: var(--color-danger); }
 }
-.acl-row:hover .perm-pill button, .acl-row:focus-within .perm-pill button { display: inline-flex; }
-@media (hover: none) { .perm-pill button { display: inline-flex; } }
+// Revealed on hover in the space it always takes: hovering never moves the row.
+.acl-row:hover .perm-pill button, .acl-row:focus-within .perm-pill button { visibility: visible; }
+@media (hover: none) { .perm-pill button { visibility: visible; } }
 // "and below": a recursive entry or principal folder, a tag, not a control.
 .below-tag { display: inline-flex; align-items: center; gap: 0.15rem; color: var(--color-text-muted); font-size: var(--font-size-xs); white-space: nowrap;
   idp-icon { width: 0.85rem; height: 0.85rem; } }
@@ -147,9 +166,8 @@ a.chip-name:hover { color: var(--color-link); text-decoration: underline; }
 .chip-l3 { font-size: var(--font-size-s); color: var(--color-text-muted); overflow-wrap: anywhere; &.none { font-style: italic; opacity: 0.8; } }
 .chip.off .chip-name { color: var(--color-text-muted); }
 .chip.off .chip-ico { opacity: 0.6; }
-.chip-compact { gap: var(--space-2); .chip-ico { width: 1.75rem; height: 1.75rem; idp-icon { width: 1rem; height: 1rem; } idp-avatar { font-size: 0.7rem; } } }
-.chip-compact .chip-l1 { min-height: 1.75rem; align-items: center; }
-.chip-compact:has(.chip-path) .chip-l1 { min-height: auto; }
+// Compact: the icon centred against the text; name, kind and email share one baseline.
+.chip-compact { align-items: center; gap: var(--space-2); .chip-ico { width: 1.75rem; height: 1.75rem; idp-icon { width: 1rem; height: 1rem; } idp-avatar { font-size: 0.7rem; } } }
 .chip-inline { align-items: center; gap: var(--space-1);
   .chip-ico { width: 1.25rem; height: 1.25rem; idp-icon { width: 0.8rem; height: 0.8rem; } }
 }
@@ -164,12 +182,13 @@ a.chip-name:hover { color: var(--color-link); text-decoration: underline; }
 .rows { list-style: none; margin: 0; padding: 0; }
 .row {
   position: relative; display: flex; align-items: center; gap: var(--space-3);
-  min-height: 3.5rem; padding: var(--space-3) var(--space-5);
+  min-height: 3rem; padding: var(--space-2) var(--space-5);
   &:hover { background: var(--color-surface-hover); }
   > idp-chip { flex: 1; }
 }
+// Separators span the row inside its padding, whatever the size of the chip's icon.
 .row + .row::before {
-  content: ''; position: absolute; top: 0; right: var(--space-5); left: calc(var(--space-5) + 2.75rem);
+  content: ''; position: absolute; top: 0; right: var(--space-5); left: var(--space-5);
   border-top: 1px solid var(--color-border);
 }
 .row-meta { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-1) var(--space-2);
@@ -206,7 +225,7 @@ a.chip-name:hover { color: var(--color-link); text-decoration: underline; }
   a { color: var(--color-text-muted); text-decoration: none; &:hover { color: var(--color-link); text-decoration: underline; } } .sep { opacity: 0.55; } }
 .c-state { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 @media (min-width: 64rem) {
-  .lrow { display: grid; grid-template-columns: minmax(16rem, 1.4fr) minmax(12rem, 1fr) minmax(10rem, 0.8fr) auto; column-gap: var(--space-4); min-block-size: 3.5rem; }
+  .lrow { display: grid; grid-template-columns: minmax(16rem, 1.4fr) minmax(12rem, 1fr) minmax(10rem, 0.8fr) auto; column-gap: var(--space-4); min-block-size: 3rem; }
   .lrow > .c-name { flex: none; }
   .lrow > .c-path, .lrow > .c-state { padding-left: 0; }
   .lrow > .c-path:empty, .lrow > .c-state:empty { display: block; }
@@ -222,23 +241,20 @@ a.chip-name:hover { color: var(--color-link); text-decoration: underline; }
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4);
   padding: var(--space-4) var(--space-5); border-bottom: 1px solid var(--color-border);
 }
+// One height for every control in a toolbar: inputs (dates included), selects, buttons, the pager's.
+.toolbar :is(input, select, button) { box-sizing: border-box; height: var(--control-height); min-height: var(--control-height); }
 .search-field {
   position: relative; flex: 1 1 16rem; min-width: 0; max-width: 28rem;
   > idp-icon { position: absolute; left: var(--space-3); top: 50%; transform: translateY(-50%); color: var(--color-text-muted); pointer-events: none; }
   > input { padding-left: 2.25rem; border-radius: var(--radius-pill); background: var(--color-surface-sunken); border-color: var(--color-border); }
 }
 .toggle-chip {
-  min-height: 1.75rem; padding: 0 var(--space-3); gap: var(--space-1); border-radius: var(--radius-pill);
+  min-height: var(--control-height); padding: 0 var(--space-3); gap: var(--space-1); border-radius: var(--radius-pill);
   font-size: var(--font-size-s); font-weight: 500; color: var(--color-text-muted); background: transparent; border: 1px solid var(--color-border-strong);
   idp-icon { width: 0.9rem; height: 0.9rem; }
   &[aria-pressed='true'] { color: var(--color-primary); background: var(--color-primary-subtle); border-color: transparent; }
 }
 .check { display: inline-flex; align-items: center; gap: var(--space-2); margin: 0; color: var(--color-text); font-size: var(--font-size-s); font-weight: 400; cursor: pointer; white-space: nowrap; }
-.filter-chip {
-  display: inline-flex; align-items: center; gap: var(--space-1); min-height: 1.75rem; padding: 0 var(--space-1) 0 var(--space-3);
-  border-radius: var(--radius-pill); background: var(--color-primary-subtle); color: var(--color-primary); font-size: var(--font-size-s); font-weight: 500;
-  button { min-height: 1.5rem; width: 1.5rem; padding: 0; border: 0; border-radius: 50%; background: transparent; color: inherit; }
-}
 
 // ---- empty states ------------------------------------------------------------------------------
 .empty {
@@ -265,12 +281,22 @@ a.chip-name:hover { color: var(--color-link); text-decoration: underline; }
 }
 
 // ---- attribute grid --------------------------------------------------------------------------
-.adm-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: var(--space-4) var(--space-5); margin: 0; }
-.adm-fields > .wide { grid-column: 1 / -1; }
-@media (min-width: 48rem) { .adm-fields > .span2 { grid-column: span 2; } }
-.adm-label { font-size: var(--font-size-xs); font-weight: 500; letter-spacing: 0.02em; color: var(--color-text-muted); margin-bottom: 0.125rem; }
-.adm-value { min-height: 1.5rem; display: flex; flex-direction: column; justify-content: center; overflow-wrap: anywhere; }
-.adm-list { list-style: none; padding: 0; margin: 0; }
+.adm-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3) var(--space-5); margin: 0; }
+.adm-fields > .wide, .adm-fields > .split { grid-column: 1 / -1; }
+// Lists, links and choices: the label on the left, the values on the right, one row each.
+.adm-fields > .split { display: grid; grid-template-columns: 11rem minmax(0, 1fr); column-gap: var(--space-5); align-items: start; }
+.adm-fields > .split > .adm-label { margin: 0; line-height: var(--control-height); }
+@media (max-width: 40rem) { .adm-fields { grid-template-columns: minmax(0, 1fr); } .adm-fields > .split { grid-template-columns: minmax(0, 1fr); } }
+.adm-group { margin: 0; font-size: var(--font-size-xs); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--color-text-muted); }
+.adm-label { display: block; font-size: var(--font-size-xs); font-weight: 500; letter-spacing: 0.02em; color: var(--color-text-muted); margin: 0 0 var(--space-1); }
+// A value shown where its input goes when editing: the same box, borderless, one line.
+.adm-box {
+  box-sizing: border-box; display: flex; align-items: center; min-width: 0; height: var(--control-height);
+  padding: 0 var(--space-3); border: 1px solid transparent; border-radius: var(--radius-m); font-size: var(--font-size-m);
+}
+.adm-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+// A read-only value: a faint outline where its input sits when editing.
+.adm-box.out { border-color: color-mix(in srgb, var(--color-border) 60%, transparent); }
 .req { color: var(--color-danger); margin-left: 0.15rem; }
 .nowrap { white-space: nowrap; }
 .form-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); > * { min-width: 0; } }
@@ -278,6 +304,16 @@ a.chip-name:hover { color: var(--color-link); text-decoration: underline; }
   display: flex; flex-direction: column; gap: var(--space-3); margin: 0 var(--space-5) var(--space-4);
   padding: var(--space-4); border-radius: var(--radius-l); background: var(--color-surface-sunken); border: 1px solid var(--color-border);
 }
+
+// ---- add rows: the last row of a list. First only the pick (a search, or the type of a new object);
+// once something is picked, the rest of the form and its buttons, bottom right, Cancel collapsing it again.
+.add-row {
+  display: flex; flex-direction: column; gap: var(--space-3);
+  padding: var(--space-3) var(--space-5) var(--space-4); border-top: 1px solid var(--color-border);
+  > .search-field, > idp-picker, > select { max-width: 28rem; }
+}
+.form-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); }
+.form-foot > .kit-field-error { flex: 1 1 100%; margin: 0; text-align: right; }
 
 // ---- segmented control ----------------------------------------------------------------------
 .seg {
@@ -329,11 +365,12 @@ a.chip-name:hover { color: var(--color-link); text-decoration: underline; }
 
 // ---- responsive page padding --------------------------------------------------------------
 @media (max-width: 48rem) {
-  .kit-section, .card { padding: var(--space-4); }
+  .kit-section, .card { --section-pad: var(--space-4); }
   .row, .toolbar, .list-foot, .group-label, .acl-row, .acl-head, .acl-sep { padding-left: var(--space-4); padding-right: var(--space-4); }
-  .row + .row::before { left: calc(var(--space-4) + 2.75rem); right: var(--space-4); }
+  .row + .row::before { left: var(--space-4); right: var(--space-4); }
   .card.flush > .kit-section-head, .card.flush > .card-pad { padding: var(--space-4) var(--space-4) 0; }
   .inline-form { margin: 0 var(--space-4) var(--space-4); }
+  .add-row { padding-left: var(--space-4); padding-right: var(--space-4); }
   .row { flex-wrap: wrap; }
   .row > idp-chip { flex: 1 1 0; }
   .row-meta { order: 3; flex-basis: 100%; justify-content: flex-start; text-align: left; padding-left: 2.5rem; }

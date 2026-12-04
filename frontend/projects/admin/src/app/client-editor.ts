@@ -26,16 +26,7 @@ import { SecretBox } from './secret-box';
     <section class="card flush">
       <div class="kit-section-head">
         <h2>Who may sign in</h2>
-        @if (can(obj(), 'write') && !adding()) {
-          <button type="button" (click)="adding.set(true)"><idp-icon name="plus" /> Add</button>
-        }
       </div>
-      @if (adding()) {
-        <div class="inline-form">
-          <idp-picker label="Search users, groups, folders…" [kinds]="['user', 'group', 'folder']" [exclude]="ids()" [autofocus]="true" (picked)="add($event)" />
-          <div class="kit-form-actions"><button type="button" class="ghost" (click)="adding.set(false)">Cancel</button></div>
-        </div>
-      }
       @if (error(); as e) { <p class="kit-msg bad card-pad" role="alert">{{ e }}</p> }
       <ul class="rows">
         @for (p of obj().principals; track p.id) {
@@ -54,6 +45,19 @@ import { SecretBox } from './secret-box';
         <div class="empty small">
           <span class="big-ico k-client"><idp-icon name="lock" /></span>
           <p>Nobody may sign in to {{ obj().name }} yet.</p>
+        </div>
+      }
+      @if (can(obj(), 'write')) {
+        <div class="add-row">
+          @if (adding(); as p) {
+            <div class="form-row"><idp-chip [obj]="p" [link]="false" [kindWord]="true" /></div>
+            <div class="form-foot">
+              <button type="button" class="ghost" (click)="adding.set(null)">Cancel</button>
+              <button type="button" class="primary" [disabled]="busy()" (click)="add(p)"><idp-icon name="check" /> Add</button>
+            </div>
+          } @else {
+            <idp-picker label="Add who may sign in: users, groups, folders" placeholder="Add…" [kinds]="['user', 'group', 'folder']" [exclude]="ids()" (picked)="adding.set($event)" />
+          }
         </div>
       }
       <p class="muted foot">Members of these groups, users listed here, and users in listed folders (and below) may sign in. An empty list admits nobody.</p>
@@ -85,7 +89,8 @@ export class ClientEditor {
   protected readonly fields = CLIENT_FIELDS;
   protected readonly can = can;
   protected readonly busy = signal(false);
-  protected readonly adding = signal(false);
+  /** The principal picked in the add row, not yet added. */
+  protected readonly adding = signal<DirObject | null>(null);
   protected readonly error = signal<string | null>(null);
   protected readonly secretError = signal<string | null>(null);
   /** The rotated secret: in this component's memory only, gone when the view is left. */
@@ -115,7 +120,7 @@ export class ClientEditor {
     this.error.set(null);
     try {
       this.changed.emit(await op());
-      this.adding.set(false);
+      this.adding.set(null);
       this.notices.say(done);
     } catch (err) {
       this.error.set(apiError(err).message);

@@ -1,5 +1,5 @@
 import type { AclEntry, DirObject, Permission, Ref } from './admin-api';
-import { accessViews, can, grantable, includedBy, patchOf, revocable, scopeSentence, tabsOf, toGrant, userState } from './rules';
+import { accessViews, can, grantable, includedBy, patchOf, revocable, scopeSentence, tabsOf, toGrant } from './rules';
 
 function folder(permissions: Permission[], kind: DirObject['kind'] = 'folder'): DirObject {
   return { id: 'apps', kind, name: 'apps', folder_id: 'root', permissions, created_at: '', updated_at: '' } as DirObject;
@@ -74,13 +74,6 @@ describe('tabs and Access views', () => {
 });
 
 describe('words for people', () => {
-  it('a user state names disabled, expired and expiring', () => {
-    expect(userState({ enabled: false, expires_at: null, active: false })).toBe('Disabled');
-    expect(userState({ enabled: true, expires_at: '2027-03-31T00:00:00Z', active: false })).toBe('Expired on 2027-03-31');
-    expect(userState({ enabled: true, expires_at: '2027-03-31T00:00:00Z', active: true })).toBe('Active, expires on 2027-03-31');
-    expect(userState({ enabled: true, expires_at: null, active: true })).toBe('Active');
-  });
-
   it('the Overview states what a delegation allows and does not', () => {
     const bob = folder(['read', 'write', 'credentials']);
     expect(scopeSentence(bob)).toBe(

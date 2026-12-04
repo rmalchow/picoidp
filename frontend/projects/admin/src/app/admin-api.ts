@@ -75,7 +75,7 @@ export interface ClientObj extends Common {
   post_logout_redirect_uris: string[];
   grant_types: string[];
   launch_url: string;
-  groups_claim: 'client' | 'all';
+  send_groups: boolean;
   groups_format: 'name' | 'path';
   access_token_ttl: number | null;
   online_ttl: number | null;
@@ -274,9 +274,9 @@ export class AdminApi {
     return (await this.get<{ items: AclEntry[] }>(`/api/objects/${enc(id)}/acl`)).items;
   }
 
-  /** Entries naming the principal id on targets the caller holds acl on; `all`: also those it stands for. */
-  async principalAcl(id: string, scope: 'direct' | 'all' = 'direct'): Promise<AclEntry[]> {
-    return (await this.get<{ items: AclEntry[] }>(`/api/principals/${enc(id)}/acl`, scope === 'all' ? { scope } : undefined)).items;
+  /** Entries naming the principal id, or anything it stands for (scope=all), on targets the caller holds acl on. */
+  async principalAcl(id: string): Promise<AclEntry[]> {
+    return (await this.get<{ items: AclEntry[] }>(`/api/principals/${enc(id)}/acl`, { scope: 'all' })).items;
   }
 
   grant(id: string, principalId: string, permission: Permission, recursive: boolean): Promise<AclEntry> {
@@ -330,10 +330,13 @@ export class AdminApi {
     return this.get<Page<DirObject>>('/api/search', params);
   }
 
-  audit(opts: { object?: string; before?: string; limit?: number } = {}): Promise<Page<AuditEvent>> {
+  /** `since` (inclusive) and `until` (exclusive): RFC 3339 times. */
+  audit(opts: { object?: string; before?: string; since?: string; until?: string; limit?: number } = {}): Promise<Page<AuditEvent>> {
     const params: Record<string, string> = {};
     if (opts.object) params['object'] = opts.object;
     if (opts.before) params['before'] = opts.before;
+    if (opts.since) params['since'] = opts.since;
+    if (opts.until) params['until'] = opts.until;
     if (opts.limit) params['limit'] = String(opts.limit);
     return this.get<Page<AuditEvent>>('/api/audit', params);
   }

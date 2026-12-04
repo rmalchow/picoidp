@@ -1,14 +1,19 @@
-import { signal } from '@angular/core';
+import { computed, signal } from '@angular/core';
 import { apiError } from '@idp/kit';
 import type { Page } from './admin-api';
 
-/** Fetches one page: the first without a cursor, the next ones with the previous page's `next`. */
-export type Fetch<T> = (cursor: string | undefined) => Promise<Page<T>>;
+/** The page sizes the pager offers; the first page of every list uses PAGE_SIZE. */
+export const PAGE_SIZES = [10, 25, 50, 100] as const;
+export const PAGE_SIZE = 25;
+
+/** Fetches one page of `limit` items: the first without a cursor, the next ones with the previous page's `next`. */
+export type Fetch<T> = (cursor: string | undefined, limit: number) => Promise<Page<T>>;
 
 /**
- * Cursor paging (design Decision 18): the loaded items, the cursor of the next page and the total.
- * `load` starts over (an answer to an earlier `load` is dropped); `more` appends the next page; a 400
- * naming the cursor (its row is gone or no longer matches) starts over from the first page.
+ * Cursor paging (design Decision 18) shown as numbered pages: the current page's items, its number, whether
+ * a previous and a next page exist, and the total. The cursors of the pages before the current one are kept,
+ * so "previous" fetches by cursor too. `load` starts over at page 1 (an answer to an earlier request is
+ * dropped); a 400 naming the cursor (its row is gone or no longer matches) starts over at page 1 as well.
  */
 export class Paging<T> {
   readonly items = signal<T[]>([]);
@@ -16,36 +21,70 @@ export class Paging<T> {
   readonly total = signal<number | null>(null);
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
+  /** The current page, from 1. */
+  readonly page = signal(1);
+  readonly size = signal<number>(PAGE_SIZE);
+  readonly hasPrev = computed(() => this.page() > 1);
+  readonly hasNext = computed(() => this.next() != null);
+  /** The position of the page's first item, from 1 (0 on an empty page). */
+  readonly from = computed(() => (this.items().length ? (this.page() - 1) * this.size() + 1 : 0));
+  readonly to = computed(() => (this.page() - 1) * this.size() + this.items().length);
   private fetch: Fetch<T> | null = null;
+  /** The cursor of each page up to the current one: [0] is page 1's (none). */
+  private cursors: (string | undefined)[] = [undefined];
   private seq = 0;
 
-  /** Starts over with fetch (or the last one), from the first page. */
-  load(fetch: Fetch<T> | null = this.fetch, keep = false): Promise<void> {
+  /** Starts over at page 1 with fetch (or the last one). */
+  load(fetch: Fetch<T> | null = this.fetch): Promise<void> {
     this.fetch = fetch;
-    if (!keep) {
-      this.items.set([]);
-      this.total.set(null);
-    }
+    this.items.set([]);
+    this.total.set(null);
     this.next.set(null);
-    return this.page(undefined);
+    this.page.set(1);
+    return this.go(0);
   }
 
-  /** Appends the next page, if there is one. */
-  more(): Promise<void> {
+  /** Fetches the current page again, keeping the shown items until the answer (after a change to the list). */
+  reload(): Promise<void> {
+    return this.go(this.page() - 1);
+  }
+
+  prev(): Promise<void> {
+    return this.hasPrev() && !this.loading() ? this.go(this.page() - 2) : Promise.resolve();
+  }
+
+  forward(): Promise<void> {
     const cursor = this.next();
-    return cursor && !this.loading() ? this.page(cursor) : Promise.resolve();
+    if (!cursor || this.loading()) return Promise.resolve();
+    this.cursors = [...this.cursors.slice(0, this.page()), cursor];
+    return this.go(this.page());
   }
 
-  private async page(cursor: string | undefined): Promise<void> {
+  /** A new page size starts over at page 1. */
+  resize(size: number): Promise<void> {
+    this.size.set(size);
+    return this.load();
+  }
+
+  /** Fetches the page at index (from 0) by its cursor and makes it the current one. */
+  private async go(index: number): Promise<void> {
     const fetch = this.fetch;
     if (!fetch) return;
     const seq = ++this.seq;
+    const cursor = this.cursors[index];
     this.loading.set(true);
     this.error.set(null);
     try {
-      const p = await fetch(cursor);
+      const p = await fetch(cursor, this.size());
       if (seq !== this.seq) return;
-      this.items.update((have) => (cursor ? [...have, ...p.items] : p.items));
+      if (!p.items.length && !p.next && index > 0) {
+        // The page emptied (its last items were removed): show the one before it.
+        await this.go(index - 1);
+        return;
+      }
+      this.cursors = this.cursors.slice(0, index + 1);
+      this.page.set(index + 1);
+      this.items.set(p.items);
       this.next.set(p.next);
       if (p.total != null) this.total.set(p.total);
     } catch (err) {

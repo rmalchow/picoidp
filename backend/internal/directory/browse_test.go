@@ -3,6 +3,7 @@ package directory
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -59,18 +60,29 @@ func TestBrowse(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, id := range []uuid.UUID{wiki.ID, alice.ID} {
-			evs := must[[]AuditEvent](t)(s.Audit(ctx, &id, nil, 1))
+			evs := must[[]AuditEvent](t)(s.Audit(ctx, AuditQuery{Object: &id, Limit: 1}))
 			if len(evs) != 1 || evs[0].Action != "membership.add" {
 				t.Errorf("events of %s: %+v", id, evs)
 			}
 		}
-		page := must[[]AuditEvent](t)(s.Audit(ctx, &alice.ID, nil, 1))
-		next := must[[]AuditEvent](t)(s.Audit(ctx, &alice.ID, &page[0].ID, 10))
+		page := must[[]AuditEvent](t)(s.Audit(ctx, AuditQuery{Object: &alice.ID, Limit: 1}))
+		next := must[[]AuditEvent](t)(s.Audit(ctx, AuditQuery{Object: &alice.ID, Before: &page[0].ID, Limit: 10}))
 		if len(next) != 1 || next[0].Action != "user.create" {
 			t.Errorf("second page: %+v", next)
 		}
+		// A time range: since is inclusive, until exclusive.
+		later := page[0].OccurredAt.Add(time.Second)
+		if evs := must[[]AuditEvent](t)(s.Audit(ctx, AuditQuery{Object: &alice.ID, Since: &page[0].OccurredAt, Until: &later, Limit: 10})); len(evs) == 0 || evs[0].ID != page[0].ID {
+			t.Errorf("since..until: %+v", evs)
+		}
+		if evs := must[[]AuditEvent](t)(s.Audit(ctx, AuditQuery{Object: &alice.ID, Until: &page[0].OccurredAt, Limit: 10})); len(evs) != 0 && evs[0].ID == page[0].ID {
+			t.Errorf("until excludes: %+v", evs)
+		}
+		if evs := must[[]AuditEvent](t)(s.Audit(ctx, AuditQuery{Object: &alice.ID, Since: &later, Limit: 10})); len(evs) != 0 {
+			t.Errorf("since: %+v", evs)
+		}
 		unknown := uuid.Must(uuid.NewV7())
-		if _, err := s.Audit(ctx, nil, &unknown, 10); !errors.Is(err, ErrUnknownEvent) {
+		if _, err := s.Audit(ctx, AuditQuery{Before: &unknown, Limit: 10}); !errors.Is(err, ErrUnknownEvent) {
 			t.Errorf("unknown cursor: %v", err)
 		}
 

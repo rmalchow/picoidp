@@ -39,7 +39,7 @@ func (s *Service) scopeClaims(ctx context.Context, tx *gorm.DB, c directory.Clie
 		m["email"] = u.Email
 		m["email_verified"] = true
 	}
-	if hasScope(scope, "groups") {
+	if hasScope(scope, "groups") && c.SendGroups {
 		gs, err := groupsClaim(tx, c, groups)
 		if err != nil {
 			return nil, err
@@ -50,13 +50,11 @@ func (s *Service) scopeClaims(ctx context.Context, tx *gorm.DB, c directory.Clie
 }
 
 func groupsClaim(tx *gorm.DB, c directory.Client, groups []directory.Group) ([]string, error) {
-	if c.GroupsClaim != "all" {
-		listed, err := listedGroups(tx, c.ID)
-		if err != nil {
-			return nil, err
-		}
-		groups = slices.DeleteFunc(slices.Clone(groups), func(g directory.Group) bool { return !listed[g.ID] })
+	listed, err := listedGroups(tx, c.ID)
+	if err != nil {
+		return nil, err
 	}
+	groups = slices.DeleteFunc(slices.Clone(groups), func(g directory.Group) bool { return !listed[g.ID] })
 	out := []string{}
 	if c.GroupsFormat != "path" {
 		for _, g := range groups {

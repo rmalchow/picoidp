@@ -1,9 +1,8 @@
-import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
-import { type ApiError, Icon, apiError } from '@idp/kit';
+import { type ApiError, Icon, Toggle, apiError } from '@idp/kit';
 import { AdminApi, type DirObject } from './admin-api';
 import { Notices } from './notices';
-import { day, fromDateInput, fromLocalInput, lines, numberOrNull, patchOf, toLocalInput } from './rules';
+import { day, fromDateInput, fromLocalInput, numberOrNull, patchOf, toLocalInput } from './rules';
 
 type FormValue = string | boolean | string[];
 
@@ -11,7 +10,7 @@ type FormValue = string | boolean | string[];
 export interface Field {
   key: string;
   label: string;
-  type?: 'text' | 'email' | 'url' | 'checkbox' | 'datetime' | 'date' | 'lines' | 'seconds' | 'select' | 'multi';
+  type?: 'text' | 'email' | 'url' | 'toggle' | 'state' | 'datetime' | 'date' | 'lines' | 'seconds' | 'select' | 'multi';
   options?: readonly { value: string; label: string; hide?: (form: Record<string, FormValue>) => boolean }[];
   /** Shown, never sent. */
   readonly?: boolean;
@@ -19,24 +18,44 @@ export interface Field {
   placeholder?: string;
   /** Marked with * and required in forms. */
   required?: boolean;
-  /** Shown only while editing (e.g. the inputs a computed view field stands for). */
-  editOnly?: boolean;
-  /** Shown only when not editing (a computed value such as a user's state). */
-  viewOnly?: boolean;
   /** A URL shown as a link opening in a new tab. */
   link?: boolean;
+  /** A whole row of its group to itself. */
+  wide?: boolean;
+  /** The heading of the group the field opens (fields after it belong to it until the next one). */
+  group?: string;
+  /**
+   * A state (type 'state'): a boolean this form never edits, shown as a status pill in both modes. Its
+   * text and tone when true and when false; `why` the reason, as a tooltip, when there is one.
+   */
+  states?: { on: StateLook; off: StateLook; why?: (values: Record<string, unknown>) => string | null };
+  /** A toggle's own text beside its switch, and its accessible name when it differs from the label. */
+  toggleText?: string;
+  toggleLabel?: string;
+  /** A select shown beside this toggle in its cell, as one setting: the key of that field. */
+  pair?: string;
+  /** Shown in the cell of the toggle that names it as `pair`, not in a cell of its own. */
+  paired?: boolean;
+  /** Disabled (still shown, still sent) while this holds for the form. */
+  disabled?: (form: Record<string, FormValue>) => boolean;
+}
+
+/** A status pill's text and tone (the pill tones of styles.scss; '' is the neutral one). */
+export interface StateLook {
+  text: string;
+  tone: 'ok' | 'bad' | 'warn' | 'info' | '';
 }
 
 function toForm(f: Field, v: unknown): FormValue {
   switch (f.type) {
-    case 'checkbox':
+    case 'toggle':
       return !!v;
     case 'datetime':
       return toLocalInput((v as string | null) ?? null);
     case 'date':
       return day(v as string | null);
     case 'lines':
-      return ((v as string[] | undefined) ?? []).join('\n');
+      return [...((v as string[] | undefined) ?? [])];
     case 'seconds':
       return v == null ? '' : String(v);
     case 'multi':
@@ -53,7 +72,7 @@ function toApi(f: Field, v: FormValue): unknown {
     case 'date':
       return fromDateInput(v as string);
     case 'lines':
-      return lines(v as string);
+      return (v as string[]).map((x) => x.trim()).filter(Boolean);
     case 'seconds':
       return numberOrNull(v as string);
     default:
@@ -63,16 +82,16 @@ function toApi(f: Field, v: FormValue): unknown {
 
 /**
  * A section of attributes: shown read-only, edited with `write`, saved as a PATCH of only the
- * changed fields (design Decision 7). In create mode always editing, and `submit` gets every field.
+ * changed fields (design Decision 7).
  */
 @Component({
   selector: 'idp-attr-form',
-  imports: [DatePipe, Icon],
+  imports: [Icon, Toggle],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="kit-section-head">
       <h2>{{ title() }}</h2>
-      @if (!create() && editable()) {
+      @if (editable()) {
         <div class="kit-form-actions">
           @if (editing()) {
             <button type="submit" [attr.form]="formId" class="primary" [disabled]="busy()"><idp-icon name="check" /> Save</button>
@@ -84,93 +103,146 @@ function toApi(f: Field, v: FormValue): unknown {
       }
     </div>
     @if (generalError(); as e) { <p class="kit-msg bad" role="alert">{{ e }}</p> }
-    <form [id]="formId" class="adm-fields" novalidate (submit)="save($event)">
-      @for (f of shownFields(); track f.key) {
-        <div [class.wide]="editing() && (f.type === 'lines' || f.type === 'multi')" [class.span2]="!editing() && long(f)">
-          @if (editing() && !f.readonly) {
-            @switch (f.type) {
-              @case ('checkbox') {
-                <label class="check"><input type="checkbox" [checked]="form()[f.key]" (change)="setChecked(f.key, $event)" /> {{ f.label }}</label>
-              }
-              @case ('lines') {
-                <label [for]="formId + f.key">{{ f.label }}@if (f.required) {<span class="req" aria-hidden="true">*</span>}</label>
-                <textarea [id]="formId + f.key" rows="3" [value]="form()[f.key]" [attr.aria-invalid]="fieldError(f.key) ? true : null" (input)="setText(f.key, $event)"></textarea>
-              }
-              @case ('select') {
-                <label [for]="formId + f.key">{{ f.label }}</label>
-                <select [id]="formId + f.key" [value]="form()[f.key]" (change)="setText(f.key, $event)">
-                  @for (o of f.options; track o.value) { <option [value]="o.value" [selected]="form()[f.key] === o.value">{{ o.label }}</option> }
-                </select>
-              }
-              @case ('multi') {
-                <fieldset>
-                  <legend>{{ f.label }}</legend>
-                  @for (o of f.options; track o.value) {
-                    @if (!o.hide?.(form())) {
-                      <label class="check"><input type="checkbox" [checked]="has(f.key, o.value)" (change)="toggle(f.key, o.value, $event)" /> {{ o.label }}</label>
+    <!-- One layout in both modes: every field keeps its cell, its label and a box of the same height;
+         editing swaps the box's content for a control, nothing moves. -->
+    <form [id]="formId" novalidate (submit)="save($event)">
+      @for (g of groups(); track $index) {
+        @if (g.name) { <h3 class="adm-group">{{ g.name }}</h3> }
+        <div class="adm-fields">
+          @for (f of shownFields(g.fields); track f.key) {
+            @let edit = editing() && !f.readonly;
+            @let split = f.type === 'lines' || f.type === 'multi' || !!f.link || !!f.pair;
+            <div [class.split]="split" [class.wide]="!!f.wide">
+              <label class="adm-label" [attr.for]="edit && f.type !== 'multi' && f.type !== 'lines' ? formId + f.key : null">{{ f.label }}@if (f.required && editing()) {<span class="req" aria-hidden="true">*</span>}</label>
+              <div class="adm-ctl">
+                @if (edit) {
+                  @switch (f.type) {
+                    @case ('toggle') {
+                      <div class="adm-pair">
+                        <div class="adm-box"><idp-toggle [checked]="!!form()[f.key]" [label]="f.toggleLabel ?? f.label" (changed)="setFlag(f.key, $event)">{{ f.toggleText }}</idp-toggle></div>
+                        @if (pairOf(f); as c) {
+                          <select [id]="formId + c.key" [attr.aria-label]="c.label" [value]="form()[c.key]" [disabled]="!!c.disabled?.(form())" (change)="setText(c.key, $event)">
+                            @for (o of c.options; track o.value) { <option [value]="o.value" [selected]="form()[c.key] === o.value">{{ o.label }}</option> }
+                          </select>
+                        }
+                      </div>
+                    }
+                    @case ('lines') {
+                      @for (l of asList(form()[f.key]); track $index; let i = $index) {
+                        <div class="adm-line">
+                          <input type="text" [value]="l" [attr.aria-label]="f.label + ' ' + (i + 1)" (input)="setLine(f.key, i, $event)" />
+                          <button type="button" class="icon-btn" [attr.aria-label]="'Remove ' + l" title="Remove" (click)="removeLine(f.key, i)"><idp-icon name="x" /></button>
+                        </div>
+                      }
+                      <div class="adm-line">
+                        <input type="text" [id]="formId + f.key" placeholder="Add…" [attr.aria-label]="'Add to ' + f.label" [value]="pending()[f.key] ?? ''"
+                          [attr.aria-invalid]="fieldError(f.key) ? true : null" (input)="setPending(f.key, $event)" (keydown.enter)="$event.preventDefault(); addLine(f.key)" />
+                        <button type="button" class="icon-btn" [attr.aria-label]="'Add to ' + f.label" title="Add" (click)="addLine(f.key)"><idp-icon name="plus" /></button>
+                      </div>
+                    }
+                    @case ('select') {
+                      <select [id]="formId + f.key" [value]="form()[f.key]" [disabled]="!!f.disabled?.(form())" (change)="setText(f.key, $event)">
+                        @for (o of f.options; track o.value) { <option [value]="o.value" [selected]="form()[f.key] === o.value">{{ o.label }}</option> }
+                      </select>
+                    }
+                    @case ('multi') {
+                      <div class="adm-checks" role="group" [attr.aria-label]="f.label">
+                        @for (o of f.options; track o.value) {
+                          @if (!o.hide?.(form())) {
+                            <div class="adm-box"><idp-toggle [checked]="has(f.key, o.value)" (changed)="toggle(f.key, o.value, $event)">{{ o.label }}</idp-toggle></div>
+                          }
+                        }
+                      </div>
+                    }
+                    @default {
+                      <input
+                        [id]="formId + f.key"
+                        [required]="!!f.required"
+                        [type]="f.type === 'datetime' ? 'datetime-local' : f.type === 'date' ? 'date' : f.type === 'seconds' ? 'number' : f.type === 'email' ? 'email' : 'text'"
+                        [value]="form()[f.key]"
+                        [attr.placeholder]="f.placeholder || null"
+                        [attr.aria-invalid]="fieldError(f.key) ? true : null"
+                        (input)="setText(f.key, $event)"
+                      />
                     }
                   }
-                </fieldset>
-              }
-              @default {
-                <label [for]="formId + f.key">{{ f.label }}@if (f.required) {<span class="req" aria-hidden="true">*</span>}</label>
-                <input
-                  [id]="formId + f.key"
-                  [required]="!!f.required"
-                  [type]="f.type === 'datetime' ? 'datetime-local' : f.type === 'date' ? 'date' : f.type === 'seconds' ? 'number' : f.type === 'email' ? 'email' : 'text'"
-                  [value]="form()[f.key]"
-                  [attr.placeholder]="f.placeholder || null"
-                  [attr.aria-invalid]="fieldError(f.key) ? true : null"
-                  (input)="setText(f.key, $event)"
-                />
-              }
-            }
-            @if (fieldError(f.key); as m) { <div class="kit-field-error">{{ m }}</div> }
-            @if (f.hint) { <div class="muted hint">{{ f.hint }}</div> }
-          } @else {
-            <div class="adm-label">{{ f.label }}</div>
-            <div class="adm-value">
-              @switch (f.type) {
-                @case ('checkbox') { {{ value(f) ? 'Yes' : 'No' }} }
-                @case ('datetime') { {{ value(f) ? (asString(value(f)) | date: 'medium') : '—' }} }
-                @case ('date') { {{ day(asString(value(f))) || '—' }} }
-                @case ('lines') { @for (l of asList(value(f)); track $index) { <div>{{ l }}</div> } @empty { — } }
-                @case ('multi') { {{ asList(value(f)).join(', ') || '—' }} }
-                @case ('seconds') { {{ value(f) == null ? (f.placeholder ?? 'default') : value(f) + ' s' }} }
-                @case ('select') { {{ optionLabel(f) }} }
-                @default {
-                  @if (f.link && value(f)) {
-                    <a class="ext" [href]="asString(value(f))" target="_blank" rel="noopener noreferrer">{{ value(f) }} <idp-icon name="external-link" /></a>
-                  } @else {
-                    {{ value(f) || '—' }}
+                } @else {
+                  @switch (f.type) {
+                    @case ('toggle') {
+                      <div class="adm-pair">
+                        <div class="adm-box"><idp-toggle [checked]="!!value(f)" [readonly]="true" [label]="f.toggleLabel ?? f.label">{{ f.toggleText }}</idp-toggle></div>
+                        @if (pairOf(f); as c) {
+                          <div class="adm-box out" [class.dim]="!!c.disabled?.(form())" [attr.aria-label]="c.label"><span class="adm-text">{{ optionLabel(c) }}</span></div>
+                        }
+                      </div>
+                    }
+                    @case ('state') {
+                      @let s = state(f);
+                      <div class="adm-box"><span [class]="'pill ' + s.tone" [attr.title]="s.why">{{ s.text }}</span></div>
+                    }
+                    @case ('lines') {
+                      @for (l of asList(value(f)); track $index) {
+                        <div class="adm-line"><div class="adm-box out" [attr.title]="l"><span class="adm-text">{{ l }}</span></div></div>
+                      } @empty {
+                        <div class="adm-line"><div class="adm-box out">—</div></div>
+                      }
+                    }
+                    @case ('multi') {
+                      <div class="adm-checks" role="group" [attr.aria-label]="f.label">
+                        @for (o of f.options; track o.value) {
+                          @if (!o.hide?.(form())) {
+                            <div class="adm-box"><idp-toggle [checked]="asList(value(f)).includes(o.value)" [readonly]="true">{{ o.label }}</idp-toggle></div>
+                          }
+                        }
+                      </div>
+                    }
+                    @default {
+                      <div class="adm-box out" [class.dim]="!!f.disabled?.(form())" [attr.title]="text(f)">
+                        @if (f.link && value(f)) {
+                          <a class="ext adm-text" [href]="asString(value(f))" target="_blank" rel="noopener noreferrer">{{ value(f) }} <idp-icon name="external-link" /></a>
+                        } @else {
+                          <span class="adm-text">{{ text(f) }}</span>
+                        }
+                      </div>
+                    }
                   }
                 }
-              }
+                @if (fieldError(f.key); as m) { <div class="kit-field-error">{{ m }}</div> }
+                @if (pairOf(f); as c) { @if (fieldError(c.key); as m) { <div class="kit-field-error">{{ m }}</div> } }
+                @if (f.hint) { <div class="muted hint">{{ f.hint }}</div> }
+              </div>
             </div>
           }
         </div>
       }
     </form>
-    @if (create()) {
-      <ng-content />
-      <div class="kit-form-actions create">
-        <button type="submit" [attr.form]="formId" class="primary" [disabled]="busy()"><idp-icon name="plus" /> {{ createLabel() }}</button>
-        <button type="button" class="ghost" (click)="cancelled.emit()">Cancel</button>
-      </div>
-      <p class="muted hint"><span class="req">*</span> required</p>
-    }
   `,
   styles: `
-    .check { display: flex; align-items: center; gap: var(--space-2); color: var(--color-text); font-size: var(--font-size-m); }
-    textarea, select {
-      display: block; width: 100%; font: inherit; color: var(--color-text); background: var(--color-surface);
-      border: 1px solid var(--color-border-strong); border-radius: var(--radius-m); padding: var(--space-2) var(--space-3);
-    }
-    select { height: var(--control-height); padding: 0 var(--space-3); }
-    fieldset { border: 0; margin: 0; padding: 0; }
-    legend { font-size: var(--font-size-s); font-weight: 500; color: var(--color-text-muted); margin-bottom: var(--space-1); padding: 0; }
+    /* Colours, border and the disabled look come from the kit (_forms.scss); here only the width. */
+    select { display: block; width: 100%; padding: 0 var(--space-3); }
     .hint { font-size: var(--font-size-xs); margin-top: var(--space-1); }
-    .create { margin-top: var(--space-5); }
+    /* The hint shows in both modes: an invisible reserved line read as a gap between sections. */
+    .adm-box.dim { opacity: 0.5; }
+    /* A toggle and the select it governs, one setting in one cell. */
+    .adm-pair { display: flex; align-items: center; gap: var(--space-3); }
+    .adm-pair > .adm-box:first-child { flex: none; }
+    .adm-pair > :nth-child(2) { flex: 1; min-width: 0; }
+    form { display: flex; flex-direction: column; gap: var(--space-4); }
+    /* Groups read as blocks: a rule and air above each further heading, the heading close to its fields. */
+    .adm-group { margin-bottom: calc(-1 * var(--space-2)); }
+    .adm-group:not(:first-child) { margin-top: calc(var(--space-2) + var(--space-3)); padding-top: var(--space-3); border-top: 1px solid var(--color-border);
+      /* The rule runs edge to edge across the section: out by the section padding, text back in by it. */
+      margin-inline: calc(-1 * var(--section-pad, 0px)); padding-inline: var(--section-pad, 0px); }
+    .adm-line { display: flex; align-items: center; gap: var(--space-1); }
+    .adm-line + .adm-line { margin-top: var(--space-1); }
+    .adm-line > :first-child { flex: 1; min-width: 0; }
+    /* The row's button sits inside the input, at its right end ("append"): every row has the full width,
+       view or edit, so the boxes line up with single-value fields. */
+    .adm-line { position: relative; }
+    .adm-line > input { padding-right: calc(var(--control-height) + var(--space-1)); }
+    .adm-line > .icon-btn { position: absolute; top: 0; bottom: 0; right: 1px; min-height: 0; height: auto; width: calc(var(--control-height) - 2px); margin: 1px 0; }
+    /* Grant types: one toggle per row. */
+    .adm-checks { display: flex; flex-direction: column; gap: var(--space-1); }
     .ext { display: inline-flex; align-items: center; gap: var(--space-1); overflow-wrap: anywhere; }
     .ext idp-icon { width: 0.9em; height: 0.9em; }
   `,
@@ -181,26 +253,28 @@ export class AttrForm {
   private readonly notices = inject(Notices);
   protected readonly day = day;
   readonly title = input.required<string>();
-  /** The object as loaded (create mode: the defaults). */
+  /** The object as loaded. */
   readonly obj = input.required<object>();
   private readonly values = computed(() => this.obj() as Record<string, unknown>);
   readonly fields = input.required<readonly Field[]>();
   readonly editable = input(false);
-  readonly create = input(false);
-  /** Create mode: receives every field's API value; a rejection is shown like a failed save. */
-  readonly submit = input<(body: Record<string, unknown>) => Promise<unknown>>();
   readonly changed = output<DirObject>();
-  readonly createLabel = input('Create');
-  readonly cancelled = output<void>();
 
   protected readonly formId = `attrs-${++AttrForm.seq}-`;
-  private readonly editingNow = signal(false);
-  protected readonly editing = computed(() => this.create() || this.editingNow());
+  protected readonly editing = signal(false);
   protected readonly busy = signal(false);
   protected readonly error = signal<ApiError | null>(null);
   private readonly draft = signal<Record<string, FormValue> | null>(null);
   protected readonly form = computed(() => this.draft() ?? this.initial());
-  protected readonly shownFields = computed(() => this.fields().filter((f) => (this.editing() ? !f.viewOnly : !f.editOnly)));
+  /** The fields in their groups, in order; fields before the first `group` form an unnamed one. */
+  protected readonly groups = computed(() => {
+    const out: { name: string; fields: Field[] }[] = [];
+    for (const f of this.fields()) {
+      if (f.group || !out.length) out.push({ name: f.group ?? '', fields: [] });
+      out.at(-1)!.fields.push(f);
+    }
+    return out;
+  });
   private readonly initial = computed(() => {
     const o = this.values();
     return Object.fromEntries(this.fields().map((f) => [f.key, toForm(f, o[f.key])]));
@@ -211,14 +285,41 @@ export class AttrForm {
     return e.field && this.fields().some((f) => f.key === e.field && !f.readonly) ? null : e.message;
   });
 
+  /** The fields with a cell of their own: those shown beside a toggle are left out. */
+  protected shownFields(fs: readonly Field[]): Field[] {
+    return fs.filter((f) => !f.paired);
+  }
+
+  /** The select shown beside toggle f, if any. */
+  protected pairOf(f: Field): Field | null {
+    return f.pair ? (this.fields().find((x) => x.key === f.pair) ?? null) : null;
+  }
+
+  /** A state field's pill: text, tone and the reason as tooltip (null: none). */
+  protected state(f: Field): StateLook & { why: string | null } {
+    const look = this.value(f) ? f.states!.on : f.states!.off;
+    return { ...look, why: f.states!.why?.(this.values()) ?? null };
+  }
+
   protected value(f: Field): unknown {
     return this.values()[f.key];
   }
 
-  /** View mode: lists, links and long text take two columns. */
-  protected long(f: Field): boolean {
+  /** A value as one line of text, in the box an input takes when editing. */
+  protected text(f: Field): string {
     const v = this.value(f);
-    return f.type === 'lines' || f.type === 'multi' || !!f.link || (typeof v === 'string' && v.length > 40);
+    switch (f.type) {
+      case 'datetime':
+        return v ? new Date(v as string).toLocaleString() : '—';
+      case 'date':
+        return day(v as string) || '—';
+      case 'seconds':
+        return v == null ? (f.placeholder ?? 'default') : `${v} s`;
+      case 'select':
+        return this.optionLabel(f);
+      default:
+        return (v as string) || '—';
+    }
   }
 
   protected asString(v: unknown): string {
@@ -242,13 +343,15 @@ export class AttrForm {
   protected edit(): void {
     this.error.set(null);
     this.draft.set(null);
-    this.editingNow.set(true);
+    this.pending.set({});
+    this.editing.set(true);
   }
 
   protected cancel(): void {
     this.error.set(null);
     this.draft.set(null);
-    this.editingNow.set(false);
+    this.pending.set({});
+    this.editing.set(false);
   }
 
   private set(key: string, v: FormValue): void {
@@ -260,22 +363,45 @@ export class AttrForm {
     this.set(key, (e.target as HTMLInputElement).value);
   }
 
-  protected setChecked(key: string, e: Event): void {
-    this.set(key, (e.target as HTMLInputElement).checked);
+  /** A list's add row, per field, until added (or saved). */
+  protected readonly pending = signal<Record<string, string>>({});
+
+  protected setLine(key: string, i: number, e: Event): void {
+    const list = [...(this.form()[key] as string[])];
+    list[i] = (e.target as HTMLInputElement).value;
+    this.set(key, list);
+  }
+
+  protected removeLine(key: string, i: number): void {
+    this.set(key, (this.form()[key] as string[]).filter((_, j) => j !== i));
+  }
+
+  protected setPending(key: string, e: Event): void {
+    this.pending.update((p) => ({ ...p, [key]: (e.target as HTMLInputElement).value }));
+  }
+
+  protected addLine(key: string): void {
+    const v = (this.pending()[key] ?? '').trim();
+    if (!v) return;
+    this.set(key, [...(this.form()[key] as string[]), v]);
+    this.pending.update((p) => ({ ...p, [key]: '' }));
+  }
+
+  protected setFlag(key: string, on: boolean): void {
+    this.set(key, on);
   }
 
   protected has(key: string, v: string): boolean {
     return (this.form()[key] as string[]).includes(v);
   }
 
-  protected toggle(key: string, v: string, e: Event): void {
-    const on = (e.target as HTMLInputElement).checked;
+  protected toggle(key: string, v: string, on: boolean): void {
     const list = (this.form()[key] as string[]).filter((x) => x !== v);
     this.set(key, on ? [...list, v] : list);
   }
 
   private body(form: Record<string, FormValue>): Record<string, unknown> {
-    return Object.fromEntries(this.fields().filter((f) => !f.readonly && !f.viewOnly).map((f) => [f.key, toApi(f, form[f.key])]));
+    return Object.fromEntries(this.fields().filter((f) => !f.readonly).map((f) => [f.key, toApi(f, form[f.key])]));
   }
 
   protected async save(e: Event): Promise<void> {
@@ -283,22 +409,12 @@ export class AttrForm {
     if (this.busy()) return;
     this.notices.clear();
     this.error.set(null);
-    const missing = this.shownFields().find((f) => f.required && !f.readonly && !String(this.form()[f.key] ?? '').trim());
+    // A value typed into a list's add row but not added yet is saved with it.
+    for (const key of Object.keys(this.pending())) this.addLine(key);
+    const missing = this.fields().find((f) => f.required && !f.readonly && !String(this.form()[f.key] ?? '').trim());
     if (missing) {
       this.error.set({ status: 0, error: 'required', message: `${missing.label} is required.`, field: missing.key });
       document.getElementById(this.formId + missing.key)?.focus();
-      return;
-    }
-    const submit = this.submit();
-    if (this.create() && submit) {
-      this.busy.set(true);
-      try {
-        await submit(this.body(this.form()));
-      } catch (err) {
-        this.error.set(apiError(err));
-      } finally {
-        this.busy.set(false);
-      }
       return;
     }
     const patch = patchOf(this.body(this.initial()), this.body(this.form()));
@@ -310,7 +426,7 @@ export class AttrForm {
     try {
       const o = await this.api.patch(this.values()['id'] as string, patch);
       this.draft.set(null);
-      this.editingNow.set(false);
+      this.editing.set(false);
       this.notices.say(`Saved ${this.title().toLowerCase()}.`);
       this.changed.emit(o);
     } catch (err) {

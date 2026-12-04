@@ -1,8 +1,9 @@
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, effect, inject, input, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Icon } from '@idp/kit';
 import { AdminApi, type AuditEvent, type Kind, type Ref } from './admin-api';
 import { Chip } from './chip';
+import { Pager } from './pager';
 import { Paging } from './paging';
 import { displayName } from './rules';
 
@@ -108,22 +109,71 @@ export function subject(e: Pick<AuditEvent, 'action' | 'detail'>): string {
   return '';
 }
 
+const PRESETS = [
+  { key: 'any', label: 'Any time', hours: 0 },
+  { key: '24h', label: 'Last 24h', hours: 24 },
+  { key: '7d', label: 'Last week', hours: 24 * 7 },
+  { key: '30d', label: 'Last month', hours: 24 * 30 },
+  { key: 'custom', label: 'Custom', hours: 0 },
+] as const;
+
 /**
- * Audit events, newest first, by the API's cursor (design Decision 13): Time | Actor | Action | Target
+ * The audit query's time range: "any" is open; a preset reaches back from now; "custom" spans local days,
+ * `from` from its start, `to` up to its end (the next day's start, as `until` is exclusive), unset ends open.
+ */
+/** A time's local day, as a date input shows it: 2026-12-04. */
+export function localDay(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+export function range(preset: string, from: string, to: string, now: Date): { since?: string; until?: string } {
+  const p = PRESETS.find((x) => x.key === preset);
+  if (p?.hours) return { since: new Date(now.getTime() - p.hours * 3600_000).toISOString() };
+  if (preset !== 'custom') return {};
+  const local = (d: string, plus = 0) => {
+    const [y, m, day] = d.split('-').map(Number);
+    return new Date(y, m - 1, day + plus).toISOString();
+  };
+  return { since: from ? local(from) : undefined, until: to ? local(to, 1) : undefined };
+}
+
+/**
+ * Audit events, newest first, in numbered pages by the API's cursor (design Decision 13): Time | Actor | Action | Target
  * and a chevron opening the detail. With `object`: that object's events, without the Target column.
  */
 @Component({
   selector: 'idp-audit-list',
-  imports: [Chip, DatePipe, Icon],
+  imports: [Chip, DatePipe, Icon, Pager],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
+    @if (paged()) {
+      <div class="toolbar">
+        <div class="range" role="group" aria-label="Time">
+          <label class="visually-hidden" [for]="id + '-from'">From</label>
+          <input [id]="id + '-from'" type="date" title="From (this day on)" [disabled]="preset() !== 'custom'" [value]="from()" (change)="setDay('from', $event)" />
+          <span class="muted" aria-hidden="true">–</span>
+          <label class="visually-hidden" [for]="id + '-to'">To</label>
+          <input [id]="id + '-to'" type="date" title="To (up to and including this day)" [disabled]="preset() !== 'custom'" [value]="to()" (change)="setDay('to', $event)" />
+          <label class="visually-hidden" [for]="id + '-when'">Time range</label>
+          <select [id]="id + '-when'" (change)="choose($event)">
+            @for (p of presets; track p.key) { <option [value]="p.key" [selected]="preset() === p.key">{{ p.label }}</option> }
+          </select>
+        </div>
+        <idp-pager [paging]="paging" />
+      </div>
+    }
     @if (paging.error(); as e) { <p class="kit-msg bad" role="alert">{{ e }}</p> }
     <div class="ev-list" [class.no-target]="!!object()" role="list">
       <div class="ev ev-head" aria-hidden="true">
-        <span>Time</span><span>Actor</span><span>Action</span>@if (!object()) { <span>Target</span> }<span></span>
+        <span></span><span>Time</span><span>Actor</span><span>Action</span>@if (!object()) { <span>Target</span> }
       </div>
       @for (e of paging.items(); track e.id) {
         <div class="ev" role="listitem" [class.open]="open().has(e.id)">
+          <span class="tog">
+            <button type="button" class="icon-btn" [attr.aria-expanded]="open().has(e.id)" [attr.aria-label]="'Details of ' + label(e).text" title="Details" (click)="toggle(e.id)">
+              <idp-icon name="chevron-right" />
+            </button>
+          </span>
           <span class="time" [title]="e.occurred_at | date: 'yyyy-MM-dd HH:mm:ss'">{{ e.occurred_at | date: 'yyyy-MM-dd HH:mm' }}</span>
           <span class="actor">
             @if (e.actor.id === null && !e.actor.deleted) {
@@ -140,11 +190,6 @@ export function subject(e: Pick<AuditEvent, 'action' | 'detail'>): string {
           } @else if (subj(e); as x) {
             <span class="target"><span class="subj">{{ x }}</span></span>
           }
-          <span class="tog">
-            <button type="button" class="icon-btn" [attr.aria-expanded]="open().has(e.id)" [attr.aria-label]="'Details of ' + label(e).text" title="Details" (click)="toggle(e.id)">
-              <idp-icon [name]="open().has(e.id) ? 'chevron-down' : 'chevron-right'" />
-            </button>
-          </span>
           @if (open().has(e.id)) {
             <dl class="detail">
               @for (l of lines(e); track $index) {
@@ -165,22 +210,22 @@ export function subject(e: Pick<AuditEvent, 'action' | 'detail'>): string {
           }
         </div>
       } @empty {
-        @if (!paging.loading()) { <div class="empty small"><p>No events yet.</p></div> }
+        @if (!paging.loading()) { <div class="empty small"><p>{{ paging.hasPrev() || paging.hasNext() ? 'No events you may see on this page.' : ranged() ? 'No events in this time.' : 'No events yet.' }}</p></div> }
       }
     </div>
-    @if (paged() && paging.next()) {
-      <div class="list-foot">
-        <span></span>
-        <button type="button" [disabled]="paging.loading()" (click)="paging.more()">Load more</button>
-      </div>
-    }
   `,
   styles: `
-    .ev-list { --cols: 8.5rem minmax(0, 1fr) 11rem minmax(0, 1.3fr) 2rem; }
-    .ev-list.no-target { --cols: 8.5rem minmax(0, 1fr) 11rem minmax(0, 1fr) 2rem; }
+    .toolbar { padding-top: var(--space-3); padding-bottom: var(--space-3); margin-bottom: var(--space-3); }
+    .range { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+    .range input { width: 9.5rem; font-size: var(--font-size-s); }
+    .range select { width: 8.5rem; font-size: var(--font-size-s); }
+    .ev-list { --cols: 2rem 8.5rem minmax(0, 1fr) 11rem minmax(0, 1.3fr); }
+    .ev-list.no-target { --cols: 2rem 8.5rem minmax(0, 1fr) 11rem minmax(0, 1fr); }
+    /* The summary line is the first grid row with its own minimum height: opening the detail (a second
+       row) must not shrink it, as a min-height on the whole row did, which made the line jump. */
     .ev {
-      display: grid; grid-template-columns: var(--cols); align-items: center; column-gap: var(--space-4);
-      min-height: 3rem; padding: var(--space-1) var(--space-5); border-top: 1px solid var(--color-border);
+      display: grid; grid-template-columns: var(--cols); grid-template-rows: minmax(2.5rem, auto); align-items: center; column-gap: var(--space-4);
+      padding: var(--space-1) var(--space-5); border-top: 1px solid var(--color-border);
     }
     .target { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1) var(--space-2); }
     .arrow { display: none; color: var(--color-text-muted); }
@@ -197,7 +242,9 @@ export function subject(e: Pick<AuditEvent, 'action' | 'detail'>): string {
     .sys { align-items: center; }
     .sys .chip-ico { color: var(--color-text-muted); background: var(--color-surface-hover); }
     .sys .chip-name { color: var(--color-text-muted); }
-    .tog { display: flex; justify-content: flex-end; }
+    .tog { display: flex; margin-left: calc(-1 * var(--space-2)); }
+    .tog idp-icon { transition: transform var(--transition-fast); }
+    .tog [aria-expanded='true'] idp-icon { transform: rotate(90deg); }
     .detail {
       grid-column: 1 / -1; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-1) var(--space-4);
       margin: var(--space-3) 0 var(--space-1); padding: var(--space-3) var(--space-4);
@@ -208,7 +255,7 @@ export function subject(e: Pick<AuditEvent, 'action' | 'detail'>): string {
     .arr { color: var(--color-text-muted); }
     @media (max-width: 48rem) {
       .ev-head { display: none; }
-      .ev, .ev-list.no-target .ev { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'action time tog' 'actor actor actor' 'target target target'; column-gap: var(--space-3); row-gap: var(--space-1); padding: var(--space-2) var(--space-4); }
+      .ev, .ev-list.no-target .ev { grid-template-columns: auto auto minmax(0, 1fr); grid-template-rows: none; grid-template-areas: 'tog action time' '. actor actor' '. target target'; column-gap: var(--space-3); row-gap: var(--space-1); padding: var(--space-2) var(--space-4); }
       .time { grid-area: time; text-align: right; } .tog { grid-area: tog; } .action { grid-area: action; } .actor { grid-area: actor; } .target { grid-area: target; }
       .arrow { display: inline; }
     }
@@ -218,9 +265,9 @@ export class AuditList {
   private readonly api = inject(AdminApi);
   /** An object's id: its events only, without the Target column. */
   readonly object = input<string>();
-  /** Page size; the API's default when unset. */
+  /** The first page size; the pager's default when unset. */
   readonly limit = input<number>();
-  /** Whether further pages may be loaded. */
+  /** Whether the pager is shown. */
   readonly paged = input(true);
   protected readonly paging = new Paging<AuditEvent>();
   protected readonly open = signal<ReadonlySet<string>>(new Set());
@@ -228,15 +275,48 @@ export class AuditList {
   protected readonly label = (e: AuditEvent) => actionLabel(e.action);
   protected readonly subj = subject;
 
+  private static seq = 0;
+  protected readonly id = `audit-${++AuditList.seq}`;
+  protected readonly presets = PRESETS;
+  /** The time filter: any time, a preset (the last 24 hours, 7 or 30 days) or custom days, either end open; the days show a preset's range too. */
+  protected readonly preset = signal<string>('any');
+  protected readonly from = signal('');
+  protected readonly to = signal('');
+  protected readonly ranged = computed(() => this.preset() !== 'any');
+
   constructor() {
     effect(() => {
       const object = this.object();
       const limit = this.limit();
+      const { since, until } = range(this.preset(), this.from(), this.to(), new Date());
       untracked(() => {
         this.open.set(new Set());
-        void this.paging.load((before) => this.api.audit({ object, before, limit }));
+        if (limit) this.paging.size.set(limit);
+        void this.paging.load((before, limit) => this.api.audit({ object, before, since, until, limit }));
       });
     });
+  }
+
+  /**
+   * The range select drives the day inputs: a preset shows its days in them, disabled (the request still
+   * reaches back exactly from now); Custom enables them as they are; Any time empties and disables them.
+   */
+  protected choose(e: Event): void {
+    const key = (e.target as HTMLSelectElement).value;
+    const p = PRESETS.find((x) => x.key === key);
+    const now = new Date();
+    if (key === 'any') {
+      this.from.set('');
+      this.to.set('');
+    } else if (p?.hours) {
+      this.from.set(localDay(new Date(now.getTime() - p.hours * 3600_000)));
+      this.to.set(localDay(now));
+    }
+    this.preset.set(key);
+  }
+
+  protected setDay(end: 'from' | 'to', e: Event): void {
+    (end === 'from' ? this.from : this.to).set((e.target as HTMLInputElement).value);
   }
 
   protected toggle(id: string): void {

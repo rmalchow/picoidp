@@ -4,6 +4,7 @@ import { fromEvent, map, of, startWith } from 'rxjs';
 import { Router } from '@angular/router';
 import { Icon, apiError } from '@idp/kit';
 import { Chip } from './chip';
+import { Dismiss } from './dismiss';
 import { AdminApi, type DirObject } from './admin-api';
 
 function narrowQuery() {
@@ -24,7 +25,7 @@ const DELAY = 250;
   selector: 'idp-live-search',
   imports: [Chip, Icon],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { '(focusout)': 'blur($event)' },
+  hostDirectives: [Dismiss],
   template: `
     <label for="top-search" class="visually-hidden">Search</label>
     <idp-icon class="glass" name="search" />
@@ -114,6 +115,10 @@ export class LiveSearch {
 
   constructor() {
     inject(DestroyRef).onDestroy(() => clearTimeout(this.timer));
+    inject(Dismiss).dismissed.subscribe(() => {
+      this.open.set(false);
+      this.active.set(-1);
+    });
   }
 
   protected type(e: Event): void {
@@ -179,14 +184,6 @@ export class LiveSearch {
   /** Focus or ArrowDown shows the last matches again, if the field still holds a query. */
   protected reopen(): void {
     if (this.q().trim().length >= 2 && !this.searching()) this.open.set(true);
-  }
-
-  protected blur(e: FocusEvent): void {
-    const host = e.currentTarget as HTMLElement;
-    if (!host.contains(e.relatedTarget as Node | null)) {
-      this.open.set(false);
-      this.active.set(-1);
-    }
   }
 
   protected go(o: DirObject): void {

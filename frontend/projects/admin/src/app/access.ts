@@ -51,7 +51,7 @@ export function revokeQuestion(e: AclEntry): string {
 
 /**
  * The Access section (design Decision 10): Incoming (entries that apply to the object) and Outgoing
- * (entries naming it as principal, optionally also through its groups and folders), one five-column
+ * (entries naming it as principal, always also those through its groups and folders), one five-column
  * row per entry, the grant form aligned below, and "Check a user" under Incoming.
  */
 @Component({
@@ -64,15 +64,9 @@ export function revokeQuestion(e: AclEntry): string {
       <div class="kit-section-head">
         <h2>{{ current() === 'incoming' ? 'Who has access to this ' + obj().kind : 'Access held by this ' + obj().kind }}</h2>
         <span class="heads">
-          @if (current() === 'outgoing') {
-            <nav class="seg" aria-label="Which entries">
-              <a [routerLink]="[]" [queryParams]="{ through: '0' }" queryParamsHandling="merge" [class.on]="!all()" [attr.aria-current]="!all() ? 'page' : null" title="Entries naming this {{ obj().kind }}">Direct</a>
-              <a [routerLink]="[]" [queryParams]="{ through: '1' }" queryParamsHandling="merge" [class.on]="all()" [attr.aria-current]="all() ? 'page' : null" title="Also entries held through its groups and folders">All</a>
-            </nav>
-          }
           @if (views().length > 1) {
             <nav class="seg" aria-label="Access view">
-              <a [routerLink]="[]" [queryParams]="{ view: null, through: null }" [class.on]="current() === 'incoming'" [attr.aria-current]="current() === 'incoming' ? 'page' : null">Incoming</a>
+              <a [routerLink]="[]" [queryParams]="{ view: null }" [class.on]="current() === 'incoming'" [attr.aria-current]="current() === 'incoming' ? 'page' : null">Incoming</a>
               <a [routerLink]="[]" [queryParams]="{ view: 'outgoing' }" queryParamsHandling="merge" [class.on]="current() === 'outgoing'" [attr.aria-current]="current() === 'outgoing' ? 'page' : null">Outgoing</a>
             </nav>
           }
@@ -200,9 +194,6 @@ export class Access {
   readonly views = input.required<AccessView[]>();
   /** `?view=`: absent or unknown means the first offered view. */
   readonly view = input<string>();
-  /** `?through=`: 1 all entries, 0 direct ones; absent: all for a user, direct otherwise. */
-  readonly through = input<string>();
-  protected readonly all = computed(() => this.through() === '1' || (this.through() !== '0' && this.obj().kind === 'user'));
   protected readonly current = computed<AccessView>(() =>
     this.view() === 'outgoing' && this.views().includes('outgoing') ? 'outgoing' : (this.views()[0] ?? 'incoming'),
   );
@@ -225,7 +216,6 @@ export class Access {
     effect(() => {
       this.obj().id;
       this.current();
-      this.all();
       untracked(() => {
         this.entries.set([]);
         this.asking.set(null);
@@ -246,7 +236,7 @@ export class Access {
     this.loading.set(true);
     this.error.set(null);
     try {
-      const items = view === 'incoming' ? incomingOrder(await this.api.acl(id)) : await this.api.principalAcl(id, this.all() ? 'all' : 'direct');
+      const items = view === 'incoming' ? incomingOrder(await this.api.acl(id)) : await this.api.principalAcl(id);
       if (seq === this.seq) this.entries.set(items);
     } catch (err) {
       if (seq === this.seq) this.error.set(apiError(err).message);

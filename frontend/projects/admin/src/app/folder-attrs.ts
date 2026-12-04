@@ -1,93 +1,86 @@
-import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, effect, inject, input, output, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Icon } from '@idp/kit';
-import type { DirObject, FolderObj, Kind } from './admin-api';
+import { AdminApi, type DirObject, type FolderObj, type Kind, type Page } from './admin-api';
 import { AttrForm } from './attr-form';
 import { Chip } from './chip';
 import { FOLDER_FIELDS } from './fields';
-import { KIND_ICON, can } from './rules';
-import { TreeStore } from './tree-store';
+import { Pager } from './pager';
+import { Paging } from './paging';
+import { can } from './rules';
 
-const GROUPS: readonly { kind: Kind; label: string }[] = [
-  { kind: 'folder', label: 'Folders' },
-  { kind: 'user', label: 'Users' },
-  { kind: 'group', label: 'Groups' },
-  { kind: 'client', label: 'Clients' },
-];
+/**
+ * One page of a folder's children, cut from the whole listing: GET /api/folders/{id}/children is not
+ * paged, so the cursor is the offset of the page's first child.
+ */
+export function pageOf<T>(all: readonly T[], cursor: string | undefined, limit: number): Page<T> {
+  const from = Number(cursor ?? 0);
+  const to = from + limit;
+  return { items: all.slice(from, to), next: to < all.length ? String(to) : null, total: all.length };
+}
 
-/** A folder's Attributes (design Decision 6): its contents as chips grouped by kind, "New ▾", its name. */
+/**
+ * A folder's Attributes (design Decision 6), as the other kinds': its name, then its children in one
+ * list, every kind mixed in the API's order, paged; the last row leads to the create pages, this folder preselected.
+ */
 @Component({
   selector: 'idp-folder-attrs',
-  imports: [AttrForm, Chip, Icon, RouterLink],
+  imports: [AttrForm, Chip, Icon, Pager, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'kit-stack', '(document:pointerdown)': 'outside($event)', '(keydown.escape)': 'menu.set(false)' },
+  host: { class: 'kit-stack' },
   template: `
-    <section class="card flush">
-      <div class="kit-section-head">
-        <h2>Contents</h2>
-        @if (can(obj(), 'create')) {
-          <span class="pop new">
-            <button type="button" class="primary" aria-haspopup="menu" [attr.aria-expanded]="menu()" (click)="menu.set(!menu())">
-              <idp-icon name="plus" /> New <idp-icon name="chevron-down" />
-            </button>
-            @if (menu()) {
-              <div class="pop-menu" role="menu">
-                @for (k of kinds; track k) {
-                  <a role="menuitem" [class]="'k-' + k" [routerLink]="['/objects', obj().id, 'new', k]"><idp-icon [name]="icon[k]" /> {{ k }}</a>
-                }
-              </div>
-            }
-          </span>
-        }
-      </div>
-      @for (g of groups(); track g.kind) {
-        <p class="group-label">{{ g.label }}</p>
-        <ul class="rows">
-          @for (c of g.items; track c.id) {
-            <li class="row"><idp-chip [obj]="c" [showPath]="false" /></li>
-          }
-        </ul>
-      } @empty {
-        @if (loaded()) {
-          <div class="empty small">
-            <span class="big-ico k-folder"><idp-icon name="folder-open" /></span>
-            <p>This folder is empty.</p>
-          </div>
-        }
-      }
-      <div class="pad"></div>
-    </section>
     <section class="kit-section">
       <idp-attr-form title="Folder" [obj]="obj()" [fields]="fields" [editable]="can(obj(), 'write') && obj().folder_id !== null" (changed)="changed.emit($event)" />
     </section>
+    <section class="card flush">
+      <div class="kit-section-head"><h2>Children</h2></div>
+      <div class="toolbar"><idp-pager [paging]="paging" /></div>
+      @if (paging.error(); as e) { <p class="kit-msg bad card-pad" role="alert">{{ e }}</p> }
+      <ul class="rows">
+        @for (c of paging.items(); track c.id) {
+          <li class="row"><idp-chip [obj]="c" [showPath]="false" [kindWord]="true" /></li>
+        }
+      </ul>
+      @if (!paging.items().length && !paging.loading() && !paging.error()) {
+        <div class="empty small">
+          <span class="big-ico k-folder"><idp-icon name="folder-open" /></span>
+          <p>This folder is empty.</p>
+        </div>
+      }
+      @if (can(obj(), 'create')) {
+        <div class="add-row new">
+          @for (k of kinds; track k) {
+            <a class="button" [routerLink]="['/', plural[k], 'new']" [queryParams]="{ folder: obj().id }"><idp-icon name="plus" /> New {{ k }}</a>
+          }
+        </div>
+      }
+      @if (paging.items().length) {
+        <div class="list-foot"><span>{{ paging.from() }}–{{ paging.to() }} of {{ paging.total() }}</span></div>
+      }
+    </section>
   `,
-  styles: `.pad { height: var(--space-2); } .group-label:first-of-type { padding-top: 0; }`,
+  styles: `
+    .toolbar { border-top: 0; padding-top: 0; }
+    .new { flex-direction: row; flex-wrap: wrap; gap: var(--space-2); }
+  `,
 })
 export class FolderAttrs {
-  private readonly store = inject(TreeStore);
-  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly api = inject(AdminApi);
   readonly obj = input.required<FolderObj>();
   readonly changed = output<DirObject>();
   protected readonly fields = FOLDER_FIELDS;
   protected readonly can = can;
-  protected readonly icon = KIND_ICON;
   protected readonly kinds: Kind[] = ['folder', 'user', 'group', 'client'];
-  protected readonly menu = signal(false);
-  private readonly children = computed(() => this.store.children().get(this.obj().id));
-  protected readonly loaded = computed(() => !!this.children());
-  protected readonly groups = computed(() => {
-    const items = this.children() ?? [];
-    return GROUPS.map((g) => ({ ...g, items: items.filter((c) => c.kind === g.kind) })).filter((g) => g.items.length);
-  });
+  protected readonly paging = new Paging<DirObject>();
+  protected readonly plural: Record<Kind, string> = { folder: 'folders', user: 'users', group: 'groups', client: 'clients' };
 
   constructor() {
     effect(() => {
       const id = this.obj().id;
-      untracked(() => void this.store.load(id, true).catch(() => undefined));
+      untracked(() => {
+        let all: Promise<DirObject[]> | null = null;
+        void this.paging.load(async (cursor, limit) => pageOf(await (all ??= this.api.children(id)), cursor, limit));
+      });
     });
-  }
-
-  protected outside(e: Event): void {
-    if (this.menu() && !this.host.contains(e.target as Node)) this.menu.set(false);
   }
 }
