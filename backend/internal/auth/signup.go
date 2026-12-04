@@ -12,32 +12,33 @@ import (
 
 	"gitlab.rand0m.me/share/idp/backend/internal/db"
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
-	"gitlab.rand0m.me/share/idp/backend/internal/kek"
 	"gitlab.rand0m.me/share/idp/backend/internal/mail"
 )
 
-// Self sign-up (openspec/specs/signup; self-signup design.md Decisions 5 to 12).
+// Self sign-up (openspec/specs/signup; self-signup design.md Decisions 5 to 12, the link and its
+// pending sign-up: signup-opaque-link design.md).
 const (
-	signupPurpose = "signup"
 	// SignupTTL is how long a sign-up link works.
 	SignupTTL = 24 * time.Hour
-	// maxSignupToken is the token length beyond which the return target is dropped (Decision 7).
-	maxSignupToken = 1800
+	// signupTokenLen is the length of a sign-up token (newToken: 32 bytes in base64url).
+	signupTokenLen = 43
+	// signupStoreTimeout bounds the insert of a pending sign-up in the mail job.
+	signupStoreTimeout = 10 * time.Second
 	// signupMailCap is the most verification mails sent in one minute, instance-wide (Decision 6).
 	signupMailCap = 30
 	// approvalMailGap is the least time between two approval mails to one approver (Decision 11).
 	approvalMailGap = time.Hour
 )
 
-// signupState is the content of the sealed sign-up link: what the user typed, the password only
+// signupState is a pending sign-up as the flow uses it: what the user typed, the password only
 // as the hash it will be stored as, and the id the user will get.
 type signupState struct {
 	ID          uuid.UUID `json:"id"`
-	Username    string    `json:"u"`
-	Email       string    `json:"e"`
-	DisplayName string    `json:"n"`
-	Hash        string    `json:"h"`
-	Return      string    `json:"r"`
+	Username    string
+	Email       string
+	DisplayName string
+	Hash        string
+	Return      string
 }
 
 // SignUpForm is a posted sign-up form. Return is the page's return target as posted.
@@ -58,19 +59,19 @@ var (
 type SignUpStatus int
 
 const (
-	SignUpInvalid       SignUpStatus = iota // #1: invalid, altered, expired, unknown key or pepper
+	SignUpInvalid       SignUpStatus = iota // #1: unknown, altered or expired token, unknown pepper
 	SignUpExists                            // #2, #4: created already
 	SignUpClosed                            // #3: sign-up closed for the scope now
 	SignUpTaken                             // #5: username or email of another user (Field)
 	SignUpReady                             // #6 on GET: the confirmation
-	SignUpWrongPassword                     // #1b: the password does not match the sealed hash
+	SignUpWrongPassword                     // #1b: the password does not match the stored hash
 	SignUpCreated                           // created and signed in (Cookie)
 	SignUpAwaiting                          // created, awaiting approval
 )
 
 // SignUpResult is the outcome of opening or confirming a sign-up link. The typed values are
-// shown on the confirmation page and kept on the form; Return is the sealed return target, ""
-// when it was dropped or the link is invalid.
+// shown on the confirmation page and kept on the form; Return is the pending sign-up's return
+// target, "" when there is none or the link is invalid.
 type SignUpResult struct {
 	Status                       SignUpStatus
 	Username, Email, DisplayName string
@@ -141,8 +142,9 @@ func (s *Service) signUpScope(ret string) string {
 // RequestSignUp handles a posted sign-up form (Decision 5): throttle (every admitted request
 // counts, none is taken back), open for the scope (ErrSignupClosed), the directory's rules
 // (*directory.InvalidError), the password rules (*PasswordError, ErrPasswordMismatch), a taken
-// username (*directory.ConflictError on username); then the link is sealed and mailed in the
-// background, if the instance-wide cap allows. The address is never looked up.
+// username (*directory.ConflictError on username); then, in the background and only if the
+// instance-wide cap allows, the pending sign-up is stored and its link mailed (signup-opaque-link
+// design.md Decision 2). The address is never looked up.
 func (s *Service) RequestSignUp(ctx context.Context, f SignUpForm, client Client) error {
 	if wait := s.throttle.Attempt("signup:"+db.Key(f.Email), "signup:"+AddrKey(client.Addr), s.now()); wait > 0 {
 		return &ThrottledError{wait}
@@ -178,11 +180,9 @@ func (s *Service) RequestSignUp(ctx context.Context, f SignUpForm, client Client
 	if display == "" {
 		display = f.Username
 	}
-	token, err := s.sealSignUp(signupState{
-		ID: uuid.Must(uuid.NewV7()), Username: f.Username, Email: f.Email, DisplayName: display, Hash: hash, Return: f.Return,
-	})
-	if err != nil {
-		return err
+	row := pendingSignup{
+		ID: uuid.Must(uuid.NewV7()), Username: f.Username, Email: f.Email, DisplayName: display,
+		PasswordHash: hash, ReturnTarget: f.Return,
 	}
 	to := f.Email
 	s.mailer.Go(func(ctx context.Context) {
@@ -193,7 +193,18 @@ func (s *Service) RequestSignUp(ctx context.Context, f SignUpForm, client Client
 			}
 			return
 		}
-		err := s.mailer.Send(ctx, mail.Message{To: to, Template: mail.SignupVerify, Data: map[string]string{
+		token, th := newToken()
+		row.TokenHash, row.CreatedAt = th, s.ts()
+		row.ExpiresAt = row.CreatedAt.Add(SignupTTL)
+		sctx, cancel := context.WithTimeout(ctx, signupStoreTimeout)
+		err := s.db.WithContext(sctx).Create(&row).Error
+		cancel()
+		if err != nil {
+			// A driver's message may quote the values: log none of it.
+			s.log.Error("signup not stored")
+			return
+		}
+		err = s.mailer.Send(ctx, mail.Message{To: to, Template: mail.SignupVerify, Data: map[string]string{
 			"Issuer": s.cfg.BaseURL, "Link": s.url("/signup/verify?token=" + token),
 		}})
 		if err != nil {
@@ -206,38 +217,27 @@ func (s *Service) RequestSignUp(ctx context.Context, f SignUpForm, client Client
 	return nil
 }
 
-// sealSignUp seals st for 24 hours, again without the return target when the token would be
-// longer than maxSignupToken (Decision 7).
-func (s *Service) sealSignUp(st signupState) (string, error) {
-	token, err := s.cfg.Keys.Seal(signupPurpose, st, SignupTTL)
-	if err != nil || len(token) <= maxSignupToken || st.Return == "" {
-		return token, err
+// openSignUp looks a sign-up token up (signup-opaque-link design.md Decision 3): ok false for an
+// unknown, altered or expired token and for a hash under an unknown pepper, which only the
+// caller's Verify finds (or Hasher.knows); any other failure is an error.
+func (s *Service) openSignUp(ctx context.Context, token string) (signupState, bool, error) {
+	if len(token) != signupTokenLen {
+		return signupState{}, false, nil
 	}
-	st.Return = ""
-	return s.cfg.Keys.Seal(signupPurpose, st, SignupTTL)
-}
-
-// openSignUp opens a sign-up token: ok false for every reason of row #1 of Decision 8 but a
-// hash under an unknown pepper, which only the caller's Verify finds (or Hasher.knows). A key
-// that is no longer configured is logged at info, without the token.
-func (s *Service) openSignUp(ctx context.Context, token string) (signupState, bool) {
-	var st signupState
-	if token == "" {
-		return st, false
+	var row pendingSignup
+	err := s.db.WithContext(ctx).Where("token_hash = ? AND expires_at > ?", tokenHash(token), s.ts()).Take(&row).Error
+	switch {
+	case errors.Is(err, gorm.ErrRecordNotFound):
+		return signupState{}, false, nil
+	case err != nil:
+		return signupState{}, false, err
 	}
-	if err := s.cfg.Keys.Open(signupPurpose, token, &st); err != nil {
-		if !errors.Is(err, kek.ErrInvalid) {
-			s.log.InfoContext(ctx, "signup link refused", "reason", err.Error())
-		}
-		return signupState{}, false
+	if !s.hasher.knows(row.PasswordHash) {
+		s.log.InfoContext(ctx, "signup link refused", "reason", ErrUnknownPepper.Error())
+		return signupState{}, false, nil
 	}
-	if st.ID == uuid.Nil || !s.hasher.knows(st.Hash) {
-		if st.ID != uuid.Nil {
-			s.log.InfoContext(ctx, "signup link refused", "reason", ErrUnknownPepper.Error())
-		}
-		return signupState{}, false
-	}
-	return st, true
+	return signupState{ID: row.ID, Username: row.Username, Email: row.Email, DisplayName: row.DisplayName,
+		Hash: row.PasswordHash, Return: row.ReturnTarget}, true, nil
 }
 
 // signUpCheck runs checks #2 to #5 of Decision 8 on the current state and returns the result
@@ -283,23 +283,23 @@ func (s *Service) signUpCheck(ctx context.Context, st signupState) (SignUpResult
 
 // OpenSignUp is GET /signup/verify: what the link would lead to now, creating nothing.
 func (s *Service) OpenSignUp(ctx context.Context, token string) (SignUpResult, error) {
-	st, ok := s.openSignUp(ctx, token)
-	if !ok {
-		return SignUpResult{Status: SignUpInvalid}, nil
+	st, ok, err := s.openSignUp(ctx, token)
+	if err != nil || !ok {
+		return SignUpResult{Status: SignUpInvalid}, err
 	}
 	res, _, err := s.signUpCheck(ctx, st)
 	return res, err
 }
 
 // CompleteSignUp is POST /signup/verify (Decisions 8, 9): the token, then the password against
-// the sealed hash (throttled per token id and address), then the checks on the current state,
+// the stored hash (throttled per token id and address), then the checks on the current state,
 // then the user created in one transaction with the password hash. Without approval the user is
 // signed in (amr pwd, prevCookie's session ended); with approval the approvers are mailed in the
 // background. A throttled attempt is a *ThrottledError.
 func (s *Service) CompleteSignUp(ctx context.Context, token, password string, client Client, prevCookie string) (SignUpResult, error) {
-	st, ok := s.openSignUp(ctx, token)
-	if !ok {
-		return SignUpResult{Status: SignUpInvalid}, nil
+	st, ok, err := s.openSignUp(ctx, token)
+	if err != nil || !ok {
+		return SignUpResult{Status: SignUpInvalid}, err
 	}
 	acct, addr := "signup-verify:"+st.ID.String(), "signup:"+AddrKey(client.Addr)
 	if wait := s.throttle.Attempt(acct, addr, s.now()); wait > 0 {

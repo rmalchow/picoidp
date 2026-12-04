@@ -41,7 +41,7 @@ otherwise it SHALL redirect to `/login` with the same return target. `POST /sign
 and the rules for a new password, refuse two differing passwords and a username another user has, and
 answer a refusal with the form, the values kept except the passwords and the refusal at its field.
 Otherwise it SHALL email a sign-up link to the address and answer with a page saying so, identically
-whether or not the address belongs to a user. It SHALL create no user and store nothing.
+whether or not the address belongs to a user. It SHALL create no user.
 
 #### Scenario: Link offered
 - **WHEN** sign-up is open for crm and `/login?return=/oauth2/authorize?client_id=crm…` is served
@@ -59,7 +59,7 @@ whether or not the address belongs to a user. It SHALL create no user and store 
 - **WHEN** `alice@example.org` belongs to alice and `nina` with `alice@example.org` is posted to `/signup`
 - **THEN** the answer is the same as for an unknown address, and the link is emailed to `alice@example.org`
 
-#### Scenario: Nothing stored
+#### Scenario: Nothing reserved
 - **WHEN** `nina` is posted to `/signup` and the link is never used
 - **THEN** no user `nina` exists, and `nina` may still be chosen by anyone
 
@@ -68,55 +68,62 @@ whether or not the address belongs to a user. It SHALL create no user and store 
 - **THEN** the response is 403 and no email is sent
 
 ### Requirement: Sign-up email
-The sign-up email SHALL contain no value entered on the form other than within the link's token. The idp
+The sign-up email SHALL contain no value entered on the form. The idp
 SHALL send at most 30 sign-up emails per minute in total; a request beyond that SHALL be answered as one
-within it, SHALL send nothing, and SHALL log a warning that names no address.
+within it, SHALL send nothing and store nothing, and SHALL log a warning that names no address.
 
 #### Scenario: Nothing echoed
 - **WHEN** `nina` with the display name `Win a prize at evil.example` signs up with `nina@example.org`
-- **THEN** the email's subject and body contain neither `nina`, `Win a prize at evil.example` nor `nina@example.org`, except within the link's token
+- **THEN** the email's subject and body contain neither `nina`, `Win a prize at evil.example` nor `nina@example.org`
 
 #### Scenario: Cap reached
 - **WHEN** 30 sign-up emails were sent within the current minute and a 31st valid sign-up is posted from another client address
-- **THEN** the answer is the same as for the others, no email is sent, and the log names no address
+- **THEN** the answer is the same as for the others, no email is sent, no pending sign-up is stored, and the log names no address
 
 ### Requirement: Sign-up link
-The sign-up link SHALL lead to `/signup/verify` carrying a token encrypted and authenticated under the key
-encryption key, valid for 24 hours, holding the username, email address and display name entered, the
-password only in its stored hashed form, the return target, and the identifier the user will be created
-with. The return target SHALL be left out when the token would otherwise exceed 1 800 characters, the
-user then being sent to the profile after creation. Neither the token, the link nor the password SHALL be
-logged or stored.
+A pending sign-up SHALL hold the username, email address and display name entered, the password only in
+its stored hashed form, the return target, the identifier the user will be created with, and the hash of
+a random token of at least 256 bits; it SHALL expire 24 hours after it was stored and SHALL be deleted
+after it expired. The sign-up link SHALL lead to `/signup/verify` carrying that token and nothing else.
+Neither the token, the link nor the password SHALL be logged or stored.
+
+#### Scenario: Short link
+- **WHEN** nina signs up with a return target of 2 000 characters
+- **THEN** her link is `/signup/verify?token=` followed by 43 characters, and after creation she is sent to that return target
 
 #### Scenario: No password in the link
 - **WHEN** nina signs up with the password `correct horse`
-- **THEN** neither the link nor the decrypted token contains `correct horse`
+- **THEN** neither the link nor the stored pending sign-up contains `correct horse`
+
+#### Scenario: Token not stored
+- **WHEN** nina signs up
+- **THEN** the token of her link appears in no table and no log
 
 #### Scenario: Expired link
 - **WHEN** nina opens her link 25 hours after signing up
 - **THEN** the page says the link is invalid or has expired, and no user is created
 
-#### Scenario: Long return target
-- **WHEN** nina signs up with a return target that would make the token longer than 1 800 characters
-- **THEN** her link's token carries no return target, and after creation she is sent to `/profile/`
+#### Scenario: Expired sign-up deleted
+- **WHEN** nina's pending sign-up expired and the periodic purge has run
+- **THEN** it is no longer stored
 
 ### Requirement: Account creation
 `GET /signup/verify` SHALL show, for a usable link, a form confirming the account to be created and asking
 for its password, and SHALL create nothing; `POST /signup/verify` SHALL create it only when the password
-given matches the token's, and SHALL otherwise show the form again and create nothing; these password
-checks SHALL be throttled per token identifier. Both SHALL decide on the state at that time: a token
-that is invalid, altered or expired, sealed under a key that is no longer configured, or holding a
-password hash under an unknown pepper, SHALL be answered with a page saying that the link is invalid or
-has expired; a token whose user was
+given matches the pending sign-up's, and SHALL otherwise show the form again and create nothing; these password
+checks SHALL be throttled per pending sign-up. Both SHALL decide on the state at that time: a token
+that names no unexpired pending sign-up, or one whose pending sign-up holds a password hash under an
+unknown pepper, SHALL be answered with a page saying that the link is invalid or
+has expired; a pending sign-up whose user was
 created before, even if since deleted, or one whose username and email address together belong to a user,
 SHALL be answered with a page saying the account exists and offering to sign in; sign-up closed for the
 return target's scope SHALL be answered with a page saying so; a username or email address another user
 has SHALL lead to the sign-up form with the values kept except the password and the refusal at its field.
 Otherwise the user SHALL be created once, enabled, in the scope's effective sign-up folder at that time,
-with the token's password, in one transaction with its audit events, which SHALL name the user as actor
+with the pending sign-up's password, in one transaction with its audit events, which SHALL name the user as actor
 and record that it signed up. Where the scope's effective `require_approval` is false, the user SHALL be
 approved at creation, a session SHALL be created as by a password sign-in, and the response SHALL
-redirect to the token's return target, accepted under the return-target rules at that time; where it is
+redirect to the pending sign-up's return target, accepted under the return-target rules at that time; where it is
 true, the user SHALL await approval and the response SHALL be
 a page saying so.
 
@@ -136,8 +143,8 @@ a page saying so.
 - **WHEN** someone holding nina's link but not her password confirms it with a wrong password
 - **THEN** no user and no session are created, and the confirmation form is shown again
 
-#### Scenario: Key rotated
-- **WHEN** the key encryption key was replaced after nina signed up, and she opens her link
+#### Scenario: Unknown token
+- **WHEN** `/signup/verify` is opened with a token that names no pending sign-up, or with nina's token altered by one character
 - **THEN** the page says the link is invalid or has expired, and the response is not a server error
 
 #### Scenario: Link used twice

@@ -12,6 +12,7 @@ order: 5
 | `IDP_KEY_ENCRYPTION_KEY` | environment | TOTP secrets, signing keys, recovery-code hashes, sealed tokens | **not supported in place** | TOTP and recovery codes stop working; signing keys must be deleted |
 | Signing keys | database, encrypted under the key encryption key | ID and access tokens | automatic, every 30 days | covered by the key encryption key |
 | Client secrets | database, SHA-256 hash only | confidential clients | per client in the admin app | rotate the client's secret |
+| Sign-up link tokens | database (`pending_signups`), SHA-256 hash only | pending sign-ups, 24 hours | not needed: each link has its own random token | none beyond the 24 hours |
 | Database and SMTP passwords | inside `IDP_DATABASE_URL`, `IDP_SMTP_URL` | your database and mail relay | change at the server, then restart | ordinary credential reset |
 
 Nothing secret is ever written to the log: not passwords, codes, tokens, links carrying tokens,
@@ -36,7 +37,12 @@ not).
 **If it is lost:** no stored password verifies any more. Users are told their password is wrong,
 and the failure is logged as an error naming the user (`password hash names an unknown pepper`).
 Every user can recover through `/password/forgot`, as long as mail works. Passkey sign-in keeps
-working. Pending sign-up links hold a hash under the old pepper and are answered as invalid.
+working. Pending sign-ups hold a hash under the old pepper and their links are answered as invalid.
+
+**Pending sign-ups are personal data.** `pending_signups` holds the username, address, display name and
+password hash of every emailed sign-up until its link expires (24 hours; the hourly purge deletes
+it). The address is whatever was typed into the form, so it may belong to someone who never asked.
+Database backups keep these rows past the 24 hours.
 
 ### Rotating the pepper
 
@@ -84,7 +90,6 @@ It protects:
 | Signing keys (private part) | `signing_keys.private_key` | about 38 days each |
 | Recovery codes (as HMAC under a derived key) | `recovery_codes` | until used or replaced |
 | Pending second-factor step | cookie `__Host-idp_mfa` | 5 minutes |
-| Sign-up links | the link's token | 24 hours |
 | Passkey ceremony state, TOTP enrolment state, admin sign-in flow state | cookies / form fields | minutes |
 
 It does **not** protect passwords (that is the pepper), passkeys (only public keys are stored),
@@ -129,8 +134,8 @@ Do it only when the key is compromised, and plan for the consequences below.
 
 3. **Recovery codes stop matching.** They are simply refused as wrong. Users issue a new set in My
    profile once signed in.
-4. **In-flight tokens expire harmlessly:** pending second-factor steps (sign in again), sign-up
-   links (answered "invalid or has expired"; sign up again), admin sign-in flows (start again).
+4. **In-flight tokens expire harmlessly:** pending second-factor steps (sign in again), admin
+   sign-in flows (start again). Sign-up links are not sealed and keep working.
 5. Passwords, passkeys, sessions, refresh tokens and client secrets are unaffected.
 
 ## Signing keys

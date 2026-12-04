@@ -6,8 +6,8 @@ import (
 )
 
 // PurgeExpired deletes ended sessions (too old, idle, or of an inactive user, awaiting approval
-// included) and expired reset
-// tokens. It returns the number of rows deleted.
+// included), expired reset tokens and expired pending sign-ups. It returns the number of rows
+// deleted.
 func (s *Service) PurgeExpired(ctx context.Context, now time.Time) (int64, error) {
 	now = utc(now)
 	gdb := s.db.WithContext(ctx)
@@ -23,6 +23,11 @@ func (s *Service) PurgeExpired(ctx context.Context, now time.Time) (int64, error
 	}
 	n += res.RowsAffected
 	res = gdb.Where("expires_at < ?", now).Delete(&passwordReset{})
+	if res.Error != nil {
+		return n, res.Error
+	}
+	n += res.RowsAffected
+	res = gdb.Where("expires_at < ?", now).Delete(&pendingSignup{})
 	n += res.RowsAffected
 	return n, res.Error
 }
@@ -39,7 +44,7 @@ func (s *Service) RunPurge(ctx context.Context, interval time.Duration) {
 			}
 			s.log.Error("session purge failed", "error", err)
 		} else if n > 0 {
-			s.log.Info("ended sessions and expired reset links purged", "count", n)
+			s.log.Info("ended sessions, expired reset links and sign-ups purged", "count", n)
 		}
 		select {
 		case <-ctx.Done():

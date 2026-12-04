@@ -192,8 +192,10 @@ means anyone on the internet can create an account. Before you do:
   approval cannot sign in or reset their password. Approvers are the active holders of recursive
   `write` on the new user, mailed at most once an hour each. Reject = delete the user; block = disable
   it (keeps the username and address taken).
-- Sign-up does not reveal whether an address is registered, stores nothing until the link is
-  confirmed with the chosen password, and puts nothing typed into the mail. The per-address throttle
+- Sign-up does not reveal whether an address is registered, creates no account and reserves no
+  username or address until the link is confirmed with the chosen password, and puts nothing typed
+  into the mail. Until then the sign-up waits in `pending_signups` for at most 24 hours, the link
+  carrying only a random token stored as its hash. The per-address throttle
   and the 30-mails-per-minute cap limit abuse as a mail cannon (see [Mail](/docs/admin/mail/#sign-up-and-mail-abuse)).
 - There is no CAPTCHA. A determined attacker can still create accounts at the throttle's pace;
   approval is the control against that.

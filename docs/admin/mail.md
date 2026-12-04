@@ -77,10 +77,10 @@ idp limits that:
 
 | Limit | Value |
 |---|---|
-| Sign-up mails in total | **30 per minute** per process; beyond that the form answers as usual, sends nothing and logs `signup mail cap reached` (without any address) |
+| Sign-up mails in total | **30 per minute** per process; beyond that the form answers as usual, sends nothing, stores nothing and logs `signup mail cap reached` (without any address) |
 | Sign-up requests per email address | throttled after 5: a delay of 1 second, doubling, up to 1 minute |
 | Sign-up requests per client address | throttled after 5: doubling, up to 15 minutes |
-| Content echoed into the mail | **none**: the verification mail contains nothing typed into the form (no name, no username, no address) outside the encrypted token, so it cannot carry an attacker's text |
+| Content echoed into the mail | **none**: the verification mail contains nothing typed into the form (no name, no username, no address); the link carries only a random token, so it cannot carry an attacker's text |
 | Approval mails | each approver at most once an hour; later sign-ups within the hour do not mail them again |
 
 The throttles and caps are kept in memory, per process: with several replicas each has its own, and

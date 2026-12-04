@@ -144,6 +144,22 @@ type passwordReset struct {
 
 func (passwordReset) TableName() string { return "password_resets" }
 
+// pendingSignup is an emailed sign-up waiting for its link (signup-opaque-link design.md
+// Decision 1): what the form gave, the password as its stored hash, and the hash of the token.
+type pendingSignup struct {
+	ID           uuid.UUID `gorm:"column:id;primaryKey"` // the id the user will be created with
+	TokenHash    string    `gorm:"column:token_hash"`
+	Username     string    `gorm:"column:username"`
+	Email        string    `gorm:"column:email"`
+	DisplayName  string    `gorm:"column:display_name"`
+	PasswordHash string    `gorm:"column:password_hash"`
+	ReturnTarget string    `gorm:"column:return_target"`
+	CreatedAt    time.Time `gorm:"column:created_at"`
+	ExpiresAt    time.Time `gorm:"column:expires_at"`
+}
+
+func (pendingSignup) TableName() string { return "pending_signups" }
+
 var (
 	// ErrBadCredentials is every failed password check, whatever the reason.
 	ErrBadCredentials = errors.New("wrong username or password")

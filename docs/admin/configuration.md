@@ -60,7 +60,7 @@ See [Installation](/docs/admin/installation/#first-start-and-the-first-administr
 |---|---|---|---|
 | `IDP_PASSWORD_PEPPER` | none | **yes** | **Secret.** Base64 (standard or URL-safe, padded or not) of at least 32 random bytes: `openssl rand -base64 32`. Mixed into every password hash. |
 | `IDP_PASSWORD_PEPPER_PREVIOUS` | none | no | **Secret.** The old pepper during a rotation; same format, must differ from the current one. Hashes made with it still verify and are re-hashed with the current pepper at the user's next sign-in. |
-| `IDP_KEY_ENCRYPTION_KEY` | none | **yes** | **Secret.** Base64 of **exactly** 32 random bytes: `openssl rand -base64 32`. Encrypts TOTP secrets, signing keys, keys the recovery-code hashes, and seals short-lived tokens (pending second-factor step, sign-up links, passkey and admin sign-in state). |
+| `IDP_KEY_ENCRYPTION_KEY` | none | **yes** | **Secret.** Base64 of **exactly** 32 random bytes: `openssl rand -base64 32`. Encrypts TOTP secrets, signing keys, keys the recovery-code hashes, and seals short-lived tokens (pending second-factor step, passkey and admin sign-in state). |
 | `IDP_SESSION_IDLE_TIMEOUT` | `8h` | no | A browser session unused this long ends. Must not exceed `IDP_SESSION_MAX_AGE`. |
 | `IDP_SESSION_MAX_AGE` | `168h` | no | A browser session ends this long after sign-in, used or not. |
 | `IDP_PASSKEY_LEVEL` | `second-factor` | no | What a passkey answer **without user verification** (a security key without PIN or biometrics) may do: `none`, `second-factor` or `sign-in`. See below. |

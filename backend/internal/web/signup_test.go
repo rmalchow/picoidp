@@ -225,14 +225,18 @@ func TestSignupPages(t *testing.T) {
 			t.Errorf("invalid:\n%s", b)
 		}
 
-		// A dropped return target lands on /profile/.
-		v = ninaValues("/oauth2/authorize?client_id=crm&state=" + strings.Repeat("x", 2000))
+		// A long return target is kept, and the link stays short.
+		long := "/oauth2/authorize?client_id=crm&state=" + strings.Repeat("x", 2000)
+		v = ninaValues(long)
 		v.Set("username", "omar")
 		v.Set("email", "omar@example.org")
 		s.post(t, "/signup", v)
+		if link := s.lastLink(t); len(tokenOf(t, link)) != 43 {
+			t.Errorf("link %d characters", len(link))
+		}
 		resp = s.post(t, "/signup/verify", url.Values{"token": {tokenOf(t, s.lastLink(t))}, "password": {"correct horse"}})
-		if resp.StatusCode != 303 || resp.Header.Get("Location") != "/profile/" {
-			t.Errorf("dropped return: %d %q", resp.StatusCode, resp.Header.Get("Location"))
+		if resp.StatusCode != 303 || resp.Header.Get("Location") != long {
+			t.Errorf("long return: %d %q", resp.StatusCode, resp.Header.Get("Location"))
 		}
 
 		// Closed: GET /signup redirects to /login, the link is gone, POST is 403.

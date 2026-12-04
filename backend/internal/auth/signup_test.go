@@ -12,10 +12,10 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 
 	"gitlab.rand0m.me/share/idp/backend/internal/access"
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
-	"gitlab.rand0m.me/share/idp/backend/internal/kek"
 	"gitlab.rand0m.me/share/idp/backend/internal/mail"
 )
 
@@ -187,8 +187,8 @@ func TestSignUpMailCap(t *testing.T) {
 		for i := range 32 {
 			post(i)
 		}
-		if len(f.mail.sent) != 30 {
-			t.Errorf("%d mails, want 30", len(f.mail.sent))
+		if len(f.mail.sent) != 30 || f.pendingCount(t) != 30 {
+			t.Errorf("%d mails and %d pending sign-ups, want 30 each", len(f.mail.sent), f.pendingCount(t))
 		}
 		logged := f.log.String()
 		if strings.Count(logged, "signup mail cap reached") != 1 || strings.Contains(logged, "v30@") || strings.Contains(logged, "v31@") {
@@ -202,50 +202,85 @@ func TestSignUpMailCap(t *testing.T) {
 	})
 }
 
+// pending inserts a pending sign-up directly and returns its token.
+func (f *signupFixture) pending(t *testing.T, row pendingSignup, expires time.Time) string {
+	t.Helper()
+	token, th := newToken()
+	row.ID, row.TokenHash, row.CreatedAt, row.ExpiresAt = uuid.Must(uuid.NewV7()), th, utc(expires.Add(-SignupTTL)), utc(expires)
+	if err := f.gdb.Create(&row).Error; err != nil {
+		t.Fatal(err)
+	}
+	return token
+}
+
+func (f *signupFixture) pendingCount(t *testing.T) int64 {
+	t.Helper()
+	var n int64
+	if err := f.gdb.Model(&pendingSignup{}).Count(&n).Error; err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
 func TestSignUpToken(t *testing.T) {
 	signupEach(t, false, func(t *testing.T, f *signupFixture) {
 		token := f.signUp(t, ninaForm())
-		var st signupState
-		if err := testKeys.Open(signupPurpose, token, &st); err != nil {
-			t.Fatal(err)
+		if len(token) != signupTokenLen || !strings.Contains(f.mail.sent[len(f.mail.sent)-1].Data["Link"], "/signup/verify?token="+token) {
+			t.Errorf("link: %q", f.mail.sent[len(f.mail.sent)-1].Data["Link"])
 		}
+		var rows []pendingSignup
+		f.gdb.Find(&rows)
+		if len(rows) != 1 {
+			t.Fatalf("%d pending rows", len(rows))
+		}
+		st := rows[0]
 		raw, _ := json.Marshal(st)
-		if strings.Contains(string(raw), ninaPassword) || strings.Contains(token, ninaPassword) || !strings.HasPrefix(st.Hash, "$argon2id$") {
-			t.Errorf("password in the token: %s", raw)
+		if strings.Contains(string(raw), ninaPassword) || strings.Contains(string(raw), token) || !strings.HasPrefix(st.PasswordHash, "$argon2id$") {
+			t.Errorf("password or token stored: %s", raw)
 		}
-		if st.ID.Version() != 7 || st.Username != "nina" || st.Return != "/profile/" {
-			t.Errorf("state: %+v", st)
+		if st.ID.Version() != 7 || st.Username != "nina" || st.DisplayName != "Nina Ruiz" || st.ReturnTarget != "/profile/" ||
+			st.TokenHash != tokenHash(token) || !st.ExpiresAt.Equal(st.CreatedAt.Add(SignupTTL)) {
+			t.Errorf("row: %+v", st)
 		}
-		if err := testKeys.Open(pendingPurpose, token, &st); err == nil {
-			t.Error("opened for another purpose")
-		}
-		// Expired: the same state sealed 25 hours ago.
-		env, _ := json.Marshal(map[string]any{"v": json.RawMessage(raw), "exp": time.Now().Add(-time.Hour).Unix()})
-		old := testKeys.Encrypt("idp/sealed", env, []byte(signupPurpose))
-		if r := f.complete(t, old, ninaPassword); r.Status != SignUpInvalid {
+		// Expired: the same token 24 hours on.
+		*f.clock = f.clock.Add(SignupTTL)
+		if r := f.complete(t, token, ninaPassword); r.Status != SignUpInvalid {
 			t.Errorf("expired: %+v", r)
 		}
-		if r, _ := f.s.OpenSignUp(ctx, old); r.Status != SignUpInvalid {
+		if r, _ := f.s.OpenSignUp(ctx, token); r.Status != SignUpInvalid {
 			t.Errorf("expired GET: %+v", r)
 		}
-
-		// Long return target dropped.
-		long := ninaForm()
-		long.Return = "/oauth2/authorize?client_id=crm&state=" + strings.Repeat("x", 2048-38)
-		token = f.signUp(t, long)
-		if err := testKeys.Open(signupPurpose, token, &st); err != nil || st.Return != "" || len(token) > maxSignupToken {
-			t.Errorf("long return: %d characters, return %q, %v", len(token), st.Return, err)
+		// Wrong length: invalid without a query.
+		for _, bad := range []string{"", token[:42], token + "x"} {
+			if r, err := f.s.OpenSignUp(ctx, bad); err != nil || r.Status != SignUpInvalid {
+				t.Errorf("%q: %+v %v", bad, r, err)
+			}
 		}
-		// Worst case without a return target: pinned.
-		four := func(n int) string { return strings.Repeat("\U0001F600", n) }
-		worst, err := f.s.sealSignUp(signupState{ID: uuid.Must(uuid.NewV7()), Username: four(64), Email: four(254),
-			DisplayName: four(128), Hash: strings.Repeat("h", 97)})
-		if err != nil {
+
+		// A long return target is kept whole.
+		long := ninaForm()
+		long.Return = "/oauth2/authorize?client_id=crm&state=" + strings.Repeat("x", 2000-38)
+		token = f.signUp(t, long)
+		if r, err := f.s.OpenSignUp(ctx, token); err != nil || r.Return != long.Return || len(token) != signupTokenLen {
+			t.Errorf("long return: %d characters, return kept %v, %v", len(token), r.Return == long.Return, err)
+		}
+
+		// A database failure is an error, not an invalid link.
+		failing := func(db *gorm.DB) {
+			if db.Statement.Table == "pending_signups" {
+				_ = db.AddError(errors.New("database unavailable"))
+			}
+		}
+		if err := f.gdb.Callback().Query().Before("gorm:query").Register("test:fail_pending", failing); err != nil {
 			t.Fatal(err)
 		}
-		const worstPinned = 2800
-		if len(worst) > worstPinned {
-			t.Errorf("worst-case token %d characters, pinned at %d", len(worst), worstPinned)
+		_, err := f.s.OpenSignUp(ctx, token)
+		_ = f.gdb.Callback().Query().Remove("test:fail_pending")
+		if err == nil {
+			t.Error("database failure answered as a link status")
+		}
+		if strings.Contains(f.log.String(), token) {
+			t.Error("token logged")
 		}
 	})
 }
@@ -374,26 +409,20 @@ func TestSignUpReplays(t *testing.T) {
 		if r := f.complete(t, string(alt), ninaPassword); r.Status != SignUpInvalid {
 			t.Errorf("altered: %+v", r)
 		}
-		// Another key: invalid, not an error.
-		other2 := kek.New([]byte(strings.Repeat("z", 32)))
-		foreign, _ := other2.Seal(signupPurpose, signupState{ID: uuid.Must(uuid.NewV7()), Username: "x", Email: "x@example.org", Hash: "h"}, SignupTTL)
-		if r := f.complete(t, foreign, ninaPassword); r.Status != SignUpInvalid {
-			t.Errorf("other key: %+v", r)
-		}
-		if !strings.Contains(f.log.String(), "not configured") {
-			t.Error("the other key is not logged")
+		// A token no pending sign-up has.
+		if r := f.complete(t, strings.Repeat("A", signupTokenLen), ninaPassword); r.Status != SignUpInvalid {
+			t.Errorf("unknown token: %+v", r)
 		}
 		// A hash under an unknown pepper.
 		hb, _ := NewHasher(pepperB, nil).Hash(ctx, ninaPassword)
-		unknown, _ := f.s.sealSignUp(signupState{ID: uuid.Must(uuid.NewV7()), Username: "ursula", Email: "u@example.org", DisplayName: "u", Hash: hb})
+		unknown := f.pending(t, pendingSignup{Username: "ursula", Email: "u@example.org", DisplayName: "u", PasswordHash: hb}, f.s.now().Add(time.Hour))
 		if r := f.complete(t, unknown, ninaPassword); r.Status != SignUpInvalid {
 			t.Errorf("unknown pepper POST: %+v", r)
 		}
 		if r := must(f.s.OpenSignUp(ctx, unknown)); r.Status != SignUpInvalid {
 			t.Errorf("unknown pepper GET: %+v", r)
 		}
-		// The quinn link works again once open; then 25 hours on, it is expired (kek's own clock
-		// is real time, so expiry is TestSignUpToken's).
+		// The quinn link works again once open (expiry: TestSignUpToken).
 		if r := f.complete(t, quinn, ninaPassword); r.Status != SignUpCreated {
 			t.Errorf("reopened: %+v", r)
 		}
@@ -515,6 +544,22 @@ func TestSignUpApproval(t *testing.T) {
 		}
 		if strings.Contains(f.log.String(), token) {
 			t.Error("token logged")
+		}
+	})
+}
+
+func TestSignUpPurge(t *testing.T) {
+	signupEach(t, false, func(t *testing.T, f *signupFixture) {
+		now := f.s.now()
+		f.pending(t, pendingSignup{Username: "old", Email: "old@example.org", DisplayName: "old", PasswordHash: "h"}, now.Add(-time.Minute))
+		f.pending(t, pendingSignup{Username: "new", Email: "new@example.org", DisplayName: "new", PasswordHash: "h"}, now.Add(time.Hour))
+		if n, err := f.s.PurgeExpired(ctx, now); err != nil || n != 1 {
+			t.Errorf("purge: %d %v", n, err)
+		}
+		var rows []pendingSignup
+		f.gdb.Find(&rows)
+		if len(rows) != 1 || rows[0].Username != "new" {
+			t.Errorf("left: %+v", rows)
 		}
 	})
 }
