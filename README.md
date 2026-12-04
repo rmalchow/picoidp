@@ -1,65 +1,54 @@
-# PicoIDP
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/pico-logo-dark.svg">
+    <img src="docs/brand/pico-logo.svg" alt="PicoIDP" width="360">
+  </picture>
+</p>
 
-A compact identity provider: an OpenID Connect provider with its own directory (folders, users,
-groups) and folder-based access control. One static binary on SQLite, PostgreSQL or MariaDB, with
-the sign-in pages, a self-service profile app, an admin app and the documentation built in.
+<p align="center">
+  A compact identity provider: OpenID Connect, its own directory, folder-based access control.<br>
+  One static binary on SQLite, PostgreSQL or MariaDB.
+</p>
 
-- Image: `harbor.rand0m.me/public/picoidp:<version>` (distroless, about 11 MB to download)
-- Documentation: served by every instance at `/docs/`; sources in `docs/admin` and `docs/users`
+![The sign-in page with an uploaded theme: logo, heading, message, accent colour and background](docs/screenshots/signin.webp)
 
-## Basic setup with Docker Compose
+PicoIDP is an OpenID Connect provider with its own directory (folders, users, groups) and
+folder-based access control. The sign-in pages, a self-service profile app, an admin app and the
+documentation are all built into one binary. The rule is "when in doubt, leave it out": no LDAP or
+SAML, no federation, no sidecars.
 
-You need a host name with TLS in front (any reverse proxy) and an SMTP server: password resets and
-the first administrator's set-password link go out by mail.
+- **OpenID Connect**: authorization code with PKCE, refresh tokens, client credentials, revocation,
+  introspection, RP-initiated logout.
+- **Sign-in**: passwords, authenticator apps (TOTP), passkeys, recovery codes; MFA or passkeys can
+  be required globally or per client. Optional self sign-up, with or without approval.
+- **Directory and access**: users, groups and clients live in folders. Permissions (`read`, `write`,
+  `members`, `credentials`, `acl`, …) are granted on folders and inherited downwards, so
+  administration can be delegated per department.
+- **Who may sign in**: each client lists the users and groups admitted to it.
+- **Theming**: logo, texts, accent colour and background, for everyone or per client.
+- **Audit log** of every change, with actor and target.
+- **Configuration as code**: environment variables, plus an optional settings file that pins
+  sign-in policy and theming.
+- Image: `harbor.rand0m.me/public/picoidp:<version>` (distroless, about 11 MB to download).
+- Documentation: served by every instance at `/docs/`; sources in `docs/admin` and `docs/users`.
 
-`compose.yml`:
+## Screenshots
 
-```yaml
-services:
-  idp:
-    image: harbor.rand0m.me/public/picoidp:v0.1.1
-    restart: unless-stopped
-    environment:
-      IDP_BASE_URL: https://idp.example.com          # the issuer: scheme and host, no path
-      IDP_PASSWORD_PEPPER: ${IDP_PASSWORD_PEPPER:?}
-      IDP_KEY_ENCRYPTION_KEY: ${IDP_KEY_ENCRYPTION_KEY:?}
-      IDP_SMTP_URL: ${IDP_SMTP_URL:?}                # e.g. smtps://user:password@mail.example.com
-      IDP_MAIL_FROM: "Sign-in <noreply@example.com>"
-      IDP_TRUSTED_PROXIES: 172.16.0.0/12             # where the proxy's connections come from
-      IDP_BOOTSTRAP_ADMIN_USERNAME: admin            # created only while the directory is empty
-      IDP_BOOTSTRAP_ADMIN_EMAIL: admin@example.com
-    volumes:
-      - data:/data                                   # SQLite: sqlite:/data/idp.db by default
-    ports:
-      - "127.0.0.1:8080:8080"                        # for the reverse proxy only
+| | |
+|---|---|
+| ![Who has access to a user: grants inherited from the folders above, as rows of principal, permissions and target](docs/screenshots/admin-access-dark.webp) | ![A client's sign-in page: each client can override the theme](docs/screenshots/signin-client-theme.webp) |
+| **Access**: who may do what on an object, and why (inherited grants included). | **Per-client theming**: here the "Sales CRM" client's own logo and accent. |
+| ![A user's page in the admin app: identity and account](docs/screenshots/admin-user.webp) | ![A client's page in the admin app: identity, URLs and protocol](docs/screenshots/admin-client.webp) |
+| **Users**: one page per object, with Access and Audit tabs. | **Clients**: redirect URIs, grant types, launch URL for "My apps". |
+| ![The self-service profile app: password, authenticator app, passkeys, recovery codes and sessions](docs/screenshots/profile-security.webp) | |
+| **My profile**: users manage their password, second factors and sessions themselves. | |
 
-volumes:
-  data:
-```
+## Getting started
 
-`.env` next to it (never commit it; back up the two keys together with the database, since
-neither can be recovered):
-
-```sh
-IDP_PASSWORD_PEPPER=$(openssl rand -base64 32)
-IDP_KEY_ENCRYPTION_KEY=$(openssl rand -base64 32)
-IDP_SMTP_URL=smtps://user:password@mail.example.com
-```
-
-(Write the generated values into the file; `.env` does not run commands.)
-
-Then:
-
-1. `docker compose up -d`. Migrations run at start; `GET /readyz` answers `200` once it is up.
-2. Point the reverse proxy for `https://idp.example.com` at `127.0.0.1:8080`.
-3. Open the mail sent to the admin address, set a password, sign in at
-   `https://idp.example.com/admin/`.
-4. Create a client for each application (a folder's New ▾ → Client), list who may sign in to it, and give the
-   application `https://idp.example.com` as its issuer; it finds everything else in
-   `/.well-known/openid-configuration`.
-
-More: a separate admin host, PostgreSQL/MariaDB, preconfigured themes and sign-in policy, backups,
-upgrades: [`deployment/README.md`](deployment/README.md) and `/docs/admin/` on your instance.
+[**Quickstart**](docs/quickstart.md): run it with Docker Compose behind your reverse proxy, in
+four steps. More (a separate admin host, PostgreSQL/MariaDB, preconfigured themes and sign-in
+policy, backups, upgrades): [`deployment/README.md`](deployment/README.md) and `/docs/admin/` on
+your instance.
 
 ## Development
 
