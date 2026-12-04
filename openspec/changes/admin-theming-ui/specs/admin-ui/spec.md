@@ -120,10 +120,11 @@ or cancelled as a whole, a save sending only the fields that differ from the the
 SHALL be edited on several lines; the accent SHALL be edited both as a colour and as its hexadecimal text.
 A field that inherits SHALL show the value that applies instead, marked as the default's or the built-in
 one. On a client, each text and the accent SHALL carry a toggle choosing between the client's own value and
-inheriting; inheriting, and an own value left empty, SHALL be saved as an empty string. Uploading or
+inheriting; switching it on SHALL start from the client's own value as loaded, else from the value that
+applied; inheriting, and an own value left empty, SHALL be saved as an empty string. Uploading or
 removing a logo or background SHALL take effect at once, without the edit and without discarding its
 unsaved changes, and each stored image SHALL be shown as a thumbnail. A refusal SHALL be shown at the field
-it names, an image's at that image, with the admin API's message; the section SHALL be read-only for a
+it names, an image's at that image, with the refusal's message; the section SHALL be read-only for a
 caller without `write` on the theme's object.
 
 #### Scenario: Only the changed field
@@ -139,7 +140,7 @@ caller without `write` on the theme's object.
 - **THEN** the wordmark shows `ACME` marked as the default's, with its toggle off
 
 #### Scenario: Own value started from the default
-- **WHEN** an administrator holding `write` on `crm` edits its Theming section and switches on the own accent while the default accent is `#0b5cad`
+- **WHEN** crm's theme sets no accent, the default accent is `#0b5cad`, and an administrator holding `write` on `crm` edits its Theming section and switches on the own accent
 - **THEN** the accent field holds `#0b5cad`, ready to be changed
 
 #### Scenario: Back to the default
@@ -160,7 +161,11 @@ caller without `write` on the theme's object.
 
 #### Scenario: Image refused
 - **WHEN** an administrator uploads a 3 MiB JPEG as the default background
-- **THEN** the admin API's refusal is shown at the background, and the previous background stays shown
+- **THEN** the refusal is shown at the background, and the previous background stays shown
+
+#### Scenario: Another client
+- **WHEN** an administrator editing crm's heading follows a link to `wiki`'s Theming section
+- **THEN** wiki's theme is shown, not being edited, and nothing typed for crm is shown or sent
 
 #### Scenario: Read-only theme
 - **WHEN** carol, holding `read` but not `write` on `crm`, opens its Theming section

@@ -78,12 +78,10 @@ design.md "Context").
   ```
   crm · Attributes  Access  [Theming]  Audit
   ┌ Theming ────────────────────────────────────────────────────────── [Edit] ┐
-  │ TEXTS                                                                     │
+  │ TEXTS AND ACCENT                                                          │
   │ Wordmark     ( ○ Own )  ACME                                   Default    │
   │ Heading      ( ● Own )  Sign in to Sales CRM                              │
   │ Message      ( ○ Own )  Use your company account.              Default    │
-  ├───────────────────────────────────────────────────────────────────────────┤
-  │ ACCENT                                                                    │
   │ Accent       ( ● Own )  ■ #c2410c                                         │
   ├───────────────────────────────────────────────────────────────────────────┤
   │ IMAGES   Uploading or removing an image saves it at once.                 │

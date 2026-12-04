@@ -122,14 +122,15 @@ know something the API does not say are covered by Decisions 2 and 10.
 | File | What it holds |
 |---|---|
 | `login-theme.ts` (new) | the theme types' helpers, no Angular: `BUILT_IN` (Decision 10), `applied(def, own)` (the merge), `sourceOf(field, def, own)` (`'own'`, `'default'`, `'built-in'`), `isHex(v)` |
-| `theme-editor.ts` (new) | `<idp-theme-editor [client]="…" [editable]="…">`: the Theming section, one component for both pages |
+| `theme-editor.ts` (new) | `<idp-theme-editor [client]="…" [editable]="…">`: the Theming section, one component for both pages; `client` is a `ClientObj` or `null` (the default) |
 | `theme-preview.ts` (new) | `<idp-theme-preview [theme]="…">`: the static preview of a merged theme |
 | `settings-page.ts` (new) | `/settings`: page head and the section stack |
-| `admin-api.ts` | type `LoginTheme`, methods `theme(client?)`, `patchTheme(client, body)`, `putThemeImage(client, which, file)`, `deleteThemeImage(client, which)`; `client` is a client's object id, or `null` for the default (`/api/theme`) |
+| `admin-api.ts` | type `LoginTheme`, methods `theme(id)`, `patchTheme(id, body)`, `putThemeImage(id, which, file)`, `deleteThemeImage(id, which)`; `id` is a client's object id, or `null` for the default (`/api/theme`) |
 | `rules.ts` | `writesRootFolder(roots)`; `Tab` gains `'theming'`; `tabsOf` offers it for clients |
-| `app.routes.ts` | the `settings` route with its guard |
+| `app.routes.ts` | the `settings` route; one `rootGuard(rule)` that builds both `wholeLog` (`holdsWholeDirectory`) and `writesRoot` (`writesRootFolder`) from the session's roots |
 | `sidebar.ts`, `app.ts` | the Settings entry and the "Administration" heading shown when either entry is |
-| `object-pane.ts` | the Theming tab's label and its `@case` |
+| `object-pane.ts` | the Theming tab's label and its `@case`, guarded by `o.kind === 'client'` |
+| `confirm.ts` | an optional input `name`, the trigger button's accessible name when it differs from its label ("Remove logo" for a button reading "Remove") |
 
 The pure rules (merge, source, built-in values, who sees Settings) live outside components so that their
 tests need no TestBed. The name `login-theme.ts` avoids a clash with the kit's `Theme`, which is the
@@ -156,7 +157,8 @@ This is `holdsWholeDirectory` with `write` instead of `admin`. It is exact, not 
   all eight.
 
 So `writesRootFolder(session.roots)` is true exactly when `PATCH /api/theme` would succeed. The sidebar
-shows "Settings" then; a guard `writesRoot` on the route, built like `wholeLog`, sends anyone else to
+shows "Settings" then; a guard `writesRoot` on the route, made by the same `rootGuard(rule)` as
+`wholeLog` (review nit: one small factory instead of two copies), sends anyone else to
 the Overview (`/admin/settings` typed by `walter` shows the Overview, as `/admin/audit` does).
 
 The "Administration" heading is shown when Audit log or Settings is: the shell passes both flags to the
@@ -192,7 +194,8 @@ How the sign-in pages look for everyone. Clients can override it on their Themin
   circle (`.big-ico.plain`), headline "Settings", one line below it, no tabs (the row is kept empty, as
   "Directory browser" requires of every page).
 - Content: a `.kit-stack` of sections. Today only `<section class="kit-section"><idp-theme-editor
-  [client]="null" [editable]="true" /></section>`.
+  [client]="null" [editable]="writes()" /></section>`, `writes` being `writesRootFolder(session.roots)`:
+  the guard already holds it, but the page does not rely on the guard alone.
 - **Ready for `sign-in-policy`.** That proposal's § 6 draws Settings as "Sign-in" (toggles with a
   "Clients may override" column) above "Theming". It will add a second `<section>` before this one and
   nothing else: each section has its own head with its own Edit/Save, so neither knows of the other. The
@@ -223,8 +226,10 @@ Rejected:
 - The tab is offered to every reader of the client, because `GET /api/clients/{id}/theme` needs only
   `read`. Without `write` on the client the editor is read-only: no Edit, no Upload, no Remove; the "Own"
   switches are shown disabled, still telling on from off (house rule for toggles).
-- The `@case ('theming')` renders `<section class="kit-section"><idp-theme-editor [client]="o"
-  [editable]="can(o, 'write')" /></section>`.
+- The `@case ('theming')` renders, inside `@if (o.kind === 'client')`, `<section class="kit-section">
+  <idp-theme-editor [client]="$any(o)" [editable]="can(o, 'write')" /></section>`. The redirect effect
+  already sends a non-client away from `/theming`; the `@if` makes sure the editor never renders for one
+  even for the moment before that redirect lands (review fix).
 - **Ready for `sign-in-policy`**, whose sketch adds "[Sign-in]" after "[Theming]": one more `Tab` value,
   one more `@case`, nothing in this change's code moves.
 
@@ -249,26 +254,45 @@ theme) and `editable: boolean`. What `attr-form` would need to serve it, and why
 | live preview | the draft is private | the draft exposed as output or signal |
 
 Six of seven needs would exist for this one caller. `attr-form` is 438 lines used by every object page;
-growing it by half to serve one section makes every other use harder to follow. A separate editor of
-about 250 lines reuses what is shared at no cost:
+growing it by half to serve one section makes every other use harder to follow. A separate editor
+reuses what is shared:
 
-- the global layout classes (`.kit-section-head`, `.adm-fields`, `.split`, `.adm-group`, `.adm-label`,
-  `.adm-box`, `.adm-box.out`, `.kit-field-error`), so it *looks* like every attribute section: head with
-  Edit or Save/Cancel at its right, groups under small headings with a full-width rule, every field a
-  label and a box of the same height in view and edit;
+- the global classes for the parts of an attribute section (`.kit-section-head`, `.kit-form-actions`,
+  `.adm-group`, `.adm-label`, `.adm-box`, `.adm-box.out`, `.kit-field-error`), so it *looks* like every
+  attribute section: head with Edit or Save/Cancel at its right, groups under small headings with a
+  full-width rule, every field a label and a box of the same height in view and edit;
 - `patchOf` (only changed fields), `Toggle`, `Confirm`, `Notices`, `apiError`.
 
-**Rows.** One field per row, in the `.split` layout (label column, control beside it), in both scopes, so
-the default and a client look alike. Groups: **Texts** (Wordmark, Heading, Message), **Accent**,
-**Images** (Logo, Background), **Preview**. On a client, each text row and the accent row have a
-switch cell between label and box; the image rows keep that cell empty so their boxes line up.
+That reuse is not free: the rows of this editor have more cells than `.adm-fields`' two-column grid or
+its `.split` row (label, control) offer, so the editor brings **its own row grid** (review fix; the first
+draft claimed the reuse came "at no cost", which was wrong).
+
+**Rows.** One field per row, in both scopes, so the default and a client look alike. Every row is one
+grid of five cells, the same columns for every row of the section, so that boxes line up:
+
+```
+label 9rem │ switch (auto) │ value (1fr) │ tag (auto) │ actions (auto)
+Wordmark   │ ( ○ Own )     │ ACME        │ Default    │
+Logo       │               │ [thumbnail] │            │ [Upload] [Remove]
+```
+
+The switch cell exists only on a client (on Settings the grid has no switch column); the tag cell is
+empty for an own value; the actions cell holds the image buttons. Below 40rem (the width at which
+`.adm-fields` already stacks), a row stacks: the label on its own line, then switch, value and tag on
+one line (the value taking the rest), then the actions, right-aligned.
+
+Groups: **Texts and accent** (Wordmark, Heading, Message, Accent; review nit: one group instead of a
+group "Accent" holding one field), **Images** (Logo, Background), **Preview**.
 
 **View and edit.** Not editing, every box is an outlined value (`.adm-box.out`); editing swaps the boxes
 of the texts and the accent for inputs of the same height. The message's box is four lines high in both
-modes (`white-space: pre-line` when shown; a `textarea` of four rows when edited). Nothing moves.
+modes (`white-space: pre-line` when shown; a `textarea` of four rows when edited). A shown message longer
+than four lines **scrolls** inside its box (`overflow-y: auto`), so all of it stays readable without the
+row growing; clamping with a tooltip was the alternative and loses text on touch devices. Nothing moves.
 
 **Save.** The body is `patchOf(loaded, current)` over the four fields, `""` for a field that inherits
-(Decision 6). An empty patch just leaves edit mode, as `attr-form` does. The answer replaces the loaded
+(Decision 6), the accent trimmed and lower-cased first (review nit: `#C2410C` typed over a stored
+`#c2410c` is no change, and the server stores lower case anyway). An empty patch just leaves edit mode, as `attr-form` does. The answer replaces the loaded
 theme; the notice says "Saved the default theme." or "Saved the theme of crm." (the client's
 `client_id`).
 
@@ -279,12 +303,17 @@ A field's **source** is where its applied value comes from:
 | Scope | Own value | Source | Box shows (view mode) |
 |---|---|---|---|
 | default | `ACME` | own | `ACME` |
-| default | `""` | built-in | `PicoIDP`, muted, tagged "Built-in" |
-| crm | `""`, default `ACME` | default | `ACME`, muted, tagged "Default" |
-| crm | `""`, default `""` | built-in | `PicoIDP`, muted, tagged "Built-in" |
+| default | `""` | built-in | `PicoIDP`, tagged "Built-in" |
+| crm | `""`, default `ACME` | default | `ACME`, tagged "Default" |
+| crm | `""`, default `""` | built-in | `PicoIDP`, tagged "Built-in" |
 | crm | `Sales` | own | `Sales` |
 
-For the message the built-in value is none: the box reads "None", muted, tagged "Built-in".
+For the message the built-in value is none: the box reads "None", tagged "Built-in".
+
+**Inherited values are shown at normal strength**, not faded or muted (review fix): a faded box reads as
+a disabled control, which "Attribute display" keeps for disabled controls only, and the value *is* what
+the sign-in page shows. The tag beside it, a neutral pill, says where it comes from; it is tied to its
+field with `aria-describedby`, so a screen reader announces "ACME, Default".
 
 **On the Settings page** there is no switch: the default has only the built-in look above it, and an
 empty field is the way to ask for it. Editing, an empty input shows the built-in value as placeholder
@@ -313,9 +342,10 @@ PATCH /api/clients/{crm}/theme
 
 The answer has `heading: ""`; the heading row now shows `Sign in to ACME`, tagged "Default".
 
-When `GET /api/theme` fails on the client tab (it should not: every reader of a client holds `read` on
-the root folder through read-upwards), the client's own values are still shown and editable; an
-inheriting box reads "Default" without a value, and the preview uses the built-in values in its place.
+On a client the editor needs both themes; a failed `GET /api/theme` is a load failure of the section
+like a failed client theme (Decision 11). It should not happen: every reader of a client holds `read` on
+the root folder through read-upwards. (The first draft had a fallback showing "Default" without a value;
+the review called it over-built, and it is dropped.)
 
 Rejected:
 
@@ -333,7 +363,8 @@ Rejected:
 Accent   [■] [#c2410c        ]
 ```
 
-- Both controls edit one value, the hex string. Picking in `<input type="color">` writes its
+- Both controls edit one value, the hex string. Their accessible names are "Accent colour" and
+  "Accent hex". Picking in `<input type="color">` writes its
   lower-case `#rrggbb` into the hex field. Typing in the hex field updates the swatch whenever the text
   is a valid `#rrggbb`; while it is not (half typed, `#c40`, `orange`), the swatch keeps the last valid
   colour and the text is sent as typed, so the server's 422 explains it.
@@ -357,17 +388,25 @@ Logo         [ thumbnail 4rem high ]                     [⇧ Upload] [🗑 Remo
 Background   [ thumbnail 16:10     ]   Default           [⇧ Upload]
 ```
 
-- **Immediate, like the avatar.** "Upload" is a button over a hidden `<input type="file"
-  accept="image/png,image/jpeg,image/webp">`; choosing a file sends `PUT …/logo` with the `File` as the
-  body and `Content-Type: file.type`, at once. "Remove" asks for confirmation (`Confirm`, as for the
-  avatar: "Remove crm's logo? Its sign-in pages then show the default logo.") and sends `DELETE`.
+- **Immediate, like the avatar.** "Upload" is a `<label>` styled as a button over a hidden `<input
+  type="file" accept="image/png,image/jpeg,image/webp">`; choosing a file sends `PUT …/logo` with the
+  `File` as the body and `Content-Type: file.type`, at once, and resets the input (`value = ''`, as
+  `profile.ts` does), so picking the same file again uploads again. "Remove" asks for confirmation
+  (`Confirm`) with the generic question "Remove the logo?" (review nit: the consequence differs by scope
+  and the tag already shows what applies afterwards) and sends `DELETE`. Accessible names: "Upload
+  logo", "Remove logo", "Upload background", "Remove background"; `Confirm` gets an optional `name`
+  input for that, since its text button has no `aria-label` today.
 - **Independent of the texts' Edit/Save.** Both buttons are there for a caller who may write, whether
-  or not the texts are being edited. The answer, a whole theme, replaces the loaded theme, but the
-  texts' draft is kept: an upload during an edit of the heading does not lose the typed heading, and the
-  later save still sends only what differs from the (new) loaded theme. A hint under the "Images"
+  or not the texts are being edited. **From an image answer the editor takes only `logo`, `background`
+  and `updated_at`** into the loaded theme; from a PATCH answer it takes everything (review fix). Taking
+  the whole image answer would also take texts another administrator saved meanwhile into "loaded",
+  and the later save would then compare the draft with values the form never showed. The draft is kept:
+  an upload during an edit of the heading does not lose the typed heading. A hint under the "Images"
   heading says so: "Uploading or removing an image saves it at once."
-- **One image operation at a time** per editor; both rows' buttons are disabled while one runs (the
-  server normalises one theme image at a time anyway, A1 Decision 9), and the row says "Uploading…".
+- **One write at a time per editor** (review fix): while an image operation runs, Save is disabled
+  and all image buttons are; while a save runs, the image buttons are disabled. So two answers never race
+  into the loaded theme. The server normalises one theme image at a time anyway (A1 Decision 9). The row
+  says "Uploading…" while its upload runs.
 - **The file is sent as chosen.** The server fits and re-encodes it. Unlike the avatar, which the
   profile app centre-crops to a square in a canvas first, a logo keeps its proportions and a background
   must not be cropped by the browser. Rejected: client-side downscaling (the server does it, keeping the
@@ -382,8 +421,8 @@ Background   [ thumbnail 16:10     ]   Default           [⇧ Upload]
   reads "The image must be at most 2 MiB." The previous image stays shown.
 - **Thumbnails.** The logo: at most 4rem high and 16rem wide, proportions kept, on the surface colour.
   The background: a 16:10 box 4rem high, `object-fit: cover`. Image rows have this one height in view
-  and edit. On a client without an own image, the box shows the default's image faded, tagged
-  "Default"; without a default image either, "Built-in mark" (logo) or "None" (background), tagged
+  and edit. On a client without an own image, the box shows the default's image at normal strength
+  (Decision 6), tagged "Default"; without a default image either, "Built-in mark" (logo) or "None" (background), tagged
   "Built-in". `alt` texts: "Logo", "Background".
 - **Notices:** "Uploaded the logo." / "Removed the background." (and the client's id on a client:
   "Uploaded crm's logo.").
@@ -419,10 +458,14 @@ the removal, which needs a confirmation anyway.
 - It mirrors `templates/layout.html` and the `/login` card: logo alone (with the wordmark only in the
   tab title), or the keyhole mark followed by the wordmark; the heading; the message with line breaks;
   a field and a full-width button in the accent with white text, as A1's themed pages always use.
-- **Its CSS is its own**, about thirty lines approximating `static/idp.css` at a smaller scale (a 16:10
+- **Its CSS is its own**, about forty lines approximating `static/idp.css` at a smaller scale (a 16:10
   frame up to 36rem wide, shrinking with the section). It is a picture of the look, not a copy of the
-  page; small differences in spacing are accepted. The keyhole mark's CSS is the one `sidebar.ts` and
-  the kit's top bar already use, coloured by the accent.
+  page; small differences in spacing are accepted.
+- **Fixed light colours** (review fix), copied from `idp.css`'s light palette: page `#f6f7f9`, card
+  `#ffffff`, border `#dde1e7`, text `#161a20`, muted text `#525b68`; the accent fills the button and the
+  keyhole mark, with white on it. No `--color-*` token of the admin app is used: those follow the admin
+  app's own light or dark mode, and a preview in the admin's dark palette would show a page that does
+  not exist.
 - **Light scheme only.** A themed accent is the same in dark mode (A1 Decision 7); the only difference
   is the scrim over the background. A caption under the preview says so.
 
@@ -438,7 +481,8 @@ Rejected:
 ### 10. Built-in values are constants in the app
 
 ```ts
-/** The built-in look (theming "Themed pages", "Nothing stored"): what a field shows when no theme sets it. */
+/** The built-in look: backend/internal/web/theme.go builtinWordmark and builtinHeading, and idp.css's
+ *  light --color-primary; what a field shows when no theme sets it. */
 export const BUILT_IN = { wordmark: 'PicoIDP', heading: 'Sign in', message: '', accent: '#0b5cad' } as const;
 ```
 
@@ -453,13 +497,17 @@ not changed since the first sign-in page.
 ### 11. Errors
 
 - **Save (PATCH):** a 400 or 422 naming `wordmark`, `heading`, `message` or `accent` is shown under that
-  field (`.kit-field-error`), the form stays in edit mode with the draft, and editing that field clears
-  the message. Any other refusal (403 after a lost permission, 404 for a client deleted meanwhile, a
-  network error) is shown under the section head. Only the first refused field is reported, because the
+  field (`.kit-field-error`), the field gets `aria-invalid="true"`, the form stays in edit mode with the
+  draft, and editing that field clears the message. Any other refusal (403 after a lost permission, 404
+  for a client deleted meanwhile, a network error) is shown under the section head. Only the first refused field is reported, because the
   server stops at the first; fixing it and saving again reports the next, if any.
 - **Images:** at the row (Decision 8).
-- **Loading:** if the theme cannot be loaded, the section shows the error under its head and offers no
-  Edit and no upload; a 404 on a client's theme is the client gone, which the object page already shows.
+- **Loading:** if a theme cannot be loaded (the default's or the client's, any status, 404 included),
+  the section shows the error under its head and offers no Edit and no upload (review nit: no special
+  case for 404).
+- **Messages the app writes itself:** two, both for images: "Choose a PNG, JPEG or WebP image." (a
+  file not sent) and "The image must be at most 2 MiB." (a 413 without a message). Every other refusal
+  shows the admin API's message as it came.
 
 ### 12. Concurrent changes
 
@@ -469,7 +517,21 @@ save wins, as for every attribute in the app, and the audit log (`theme.update`,
 values) shows both. No `If-Match`/ETag on the theme; the API has none, and adding it for this case
 alone is not worth a backend change.
 
-### 13. Prepared for later changes, nothing built for them
+### 13. Another client in the same editor
+
+Angular reuses the `ObjectPane` and its `ThemeEditor` when the route goes from `/objects/{crm}/theming`
+to `/objects/{wiki}/theming` (a link in the audit list, the search). The editor therefore keys its
+loading on the client's **id** (`null` for the default), in an `effect` over that id, as `ObjectPane`
+does for the object (review fix):
+
+- when the id changes, the edit, the draft, the field and section errors and the image errors are reset,
+  and both themes are loaded again;
+- every answer, of a load or of a write, is checked against the id it was asked for; an answer for an
+  id that is no longer current is dropped (the `if (id !== this.id()) return;` of `ObjectPane.load`);
+- a change of the same client's object (its attributes saved elsewhere on the page) keeps the id and
+  therefore keeps the edit.
+
+### 14. Prepared for later changes, nothing built for them
 
 - `sign-in-policy`: Settings gets a section above Theming (Decision 3); clients get a "Sign-in" tab after
   Theming (Decision 4); its rows reuse the pattern label · "Own" switch · value control (Decision 6).
