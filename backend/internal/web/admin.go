@@ -144,8 +144,13 @@ func (h *handler) mountAdminAPI(mux *http.ServeMux) {
 // adminFail answers err with the admin API's error table (design.md Decision 11), falling back
 // to the self-service API's.
 func (h *handler) adminFail(w http.ResponseWriter, r *http.Request, err error) {
-	var locked *directory.LockedError
+	var (
+		locked     *directory.LockedError
+		configured *directory.ConfiguredError
+	)
 	switch {
+	case errors.As(err, &configured):
+		apiError(w, http.StatusConflict, "configured", "set by configuration", configured.Field)
 	case errors.As(err, &locked):
 		apiError(w, http.StatusConflict, "locked", "locked by the default", locked.Field)
 	case errors.Is(err, directory.ErrNotFound):

@@ -3,7 +3,9 @@ package web
 import (
 	"context"
 	"io"
+	"maps"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -29,18 +31,23 @@ type themeImageJSON struct {
 
 // themeJSON is a theme's own values: "" and null where it inherits.
 type themeJSON struct {
-	Wordmark   string          `json:"wordmark"`
-	Heading    string          `json:"heading"`
-	Message    string          `json:"message"`
-	Accent     string          `json:"accent"`
-	Logo       *themeImageJSON `json:"logo"`
-	Background *themeImageJSON `json:"background"`
-	UpdatedAt  *time.Time      `json:"updated_at"`
+	Wordmark   string            `json:"wordmark"`
+	Heading    string            `json:"heading"`
+	Message    string            `json:"message"`
+	Accent     string            `json:"accent"`
+	Logo       *themeImageJSON   `json:"logo"`
+	Background *themeImageJSON   `json:"background"`
+	UpdatedAt  *time.Time        `json:"updated_at"`
+	Configured map[string]string `json:"configured"` // field → source: IDP_SETTINGS_FILE or the variable
 }
 
-func themeAnswer(st directory.Settings) themeJSON {
+// themeAnswer is the theme of st's scope with its configured fields; st must come from a read
+// (configured values laid over), not from a write's stored row (settings-provisioning
+// design.md Decision 10).
+func (h *handler) themeAnswer(st directory.Settings) themeJSON {
 	t := st.Theme
-	out := themeJSON{Wordmark: t.Wordmark, Heading: t.Heading, Message: t.Message, Accent: t.Accent}
+	out := themeJSON{Wordmark: t.Wordmark, Heading: t.Heading, Message: t.Message, Accent: t.Accent,
+		Configured: h.configured(st.ID, themeFields)}
 	image := func(which string) *themeImageJSON {
 		ct, digest := t.Image(which)
 		if digest == "" {
@@ -54,6 +61,19 @@ func themeAnswer(st directory.Settings) themeJSON {
 		out.UpdatedAt = &u
 	}
 	return out
+}
+
+var (
+	themeFields  = []string{"wordmark", "heading", "message", "accent", "logo", "background"}
+	policyFields = append(slices.Clone(directory.PolicyFields), "overridable")
+)
+
+// configured is the configured fields among fields of id's scope, with their sources: a theme
+// answer names the theme's, a policy answer the policy's.
+func (h *handler) configured(id uuid.UUID, fields []string) map[string]string {
+	all := h.dir.Configured(id)
+	maps.DeleteFunc(all, func(k, _ string) bool { return !slices.Contains(fields, k) })
+	return all
 }
 
 // settingsTarget is the settings id a theme or policy route names, with the caller's permission p
@@ -83,12 +103,17 @@ func (h *handler) getTheme(w http.ResponseWriter, r *http.Request, a adm) {
 	if !ok {
 		return
 	}
+	h.writeTheme(w, r, id)
+}
+
+// writeTheme answers with id's theme as read, after a write too.
+func (h *handler) writeTheme(w http.ResponseWriter, r *http.Request, id uuid.UUID) {
 	st, err := h.dir.Settings(r.Context(), id)
 	if err != nil {
 		h.adminFail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, themeAnswer(st))
+	writeJSON(w, http.StatusOK, h.themeAnswer(st))
 }
 
 func (h *handler) patchTheme(w http.ResponseWriter, r *http.Request, a adm) {
@@ -120,20 +145,29 @@ func (h *handler) patchTheme(w http.ResponseWriter, r *http.Request, a adm) {
 		}
 		*f.dst = f.in.value
 	}
-	st, err := h.dir.UpdateTheme(r.Context(), a.actor(), id, p)
-	if err != nil {
+	if _, err := h.dir.UpdateTheme(r.Context(), a.actor(), id, p); err != nil {
 		h.adminFail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, themeAnswer(st))
+	h.writeTheme(w, r, id)
 }
 
-// putThemeImage takes the image as the body, strictly in this order: permission, declared type,
-// size, decoding, store; nothing is read or decoded for a caller who may not write.
+// imageConfigured answers 409 for a configured image; true when it has.
+func (h *handler) imageConfigured(w http.ResponseWriter, id uuid.UUID, which string) bool {
+	if h.dir.Configured(id)[which] == "" {
+		return false
+	}
+	apiError(w, http.StatusConflict, "configured", "set by configuration", which)
+	return true
+}
+
+// putThemeImage takes the image as the body, strictly in this order: permission, configured,
+// declared type, size, decoding, store; nothing is read or decoded for a caller who may not
+// write, nor for a configured image.
 func (h *handler) putThemeImage(which string) func(http.ResponseWriter, *http.Request, adm) {
 	return func(w http.ResponseWriter, r *http.Request, a adm) {
 		id, ok := h.settingsTarget(w, r, a, access.Write)
-		if !ok || !hasType(w, r, "image/png", "image/jpeg", "image/webp") {
+		if !ok || h.imageConfigured(w, id, which) || !hasType(w, r, "image/png", "image/jpeg", "image/webp") {
 			return
 		}
 		data, err := io.ReadAll(io.LimitReader(r.Body, directory.MaxThemeImageBytes+1))
@@ -150,26 +184,24 @@ func (h *handler) putThemeImage(which string) func(http.ResponseWriter, *http.Re
 			h.adminFail(w, r, err)
 			return
 		}
-		st, err := h.dir.SetThemeImage(r.Context(), a.actor(), id, which, &img)
-		if err != nil {
+		if _, err := h.dir.SetThemeImage(r.Context(), a.actor(), id, which, &img); err != nil {
 			h.adminFail(w, r, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, themeAnswer(st))
+		h.writeTheme(w, r, id)
 	}
 }
 
 func (h *handler) deleteThemeImage(which string) func(http.ResponseWriter, *http.Request, adm) {
 	return func(w http.ResponseWriter, r *http.Request, a adm) {
 		id, ok := h.settingsTarget(w, r, a, access.Write)
-		if !ok {
+		if !ok || h.imageConfigured(w, id, which) {
 			return
 		}
-		st, err := h.dir.SetThemeImage(r.Context(), a.actor(), id, which, nil)
-		if err != nil {
+		if _, err := h.dir.SetThemeImage(r.Context(), a.actor(), id, which, nil); err != nil {
 			h.adminFail(w, r, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, themeAnswer(st))
+		h.writeTheme(w, r, id)
 	}
 }

@@ -48,9 +48,9 @@ func TestPolicyAdmin(t *testing.T) {
 
 		// Empty.
 		want("empty default", jsonOf(t, f.req("GET", h, "/api/policy", nil, admin)),
-			`{"allow_signup":null,"overridable":[],"refs":{},"require_approval":null,"require_mfa":null,"require_passkey":null,"signup_clients":[],"signup_folder_id":null}`)
+			`{"allow_signup":null,"configured":{},"overridable":[],"refs":{},"require_approval":null,"require_mfa":null,"require_passkey":null,"signup_clients":[],"signup_folder_id":null}`)
 		want("empty client", jsonOf(t, f.req("GET", h, crmPol, nil, admin)),
-			`{"allow_signup":null,"effective":{"allow_signup":false,"require_approval":false,"require_mfa":false,"require_passkey":false,"signup_folder_id":null},"locked":["require_mfa","require_passkey","allow_signup","require_approval","signup_folder_id"],"refs":{},"require_approval":null,"require_mfa":null,"require_passkey":null,"signup_admitted":null,"signup_clients":[],"signup_folder_id":null}`)
+			`{"allow_signup":null,"configured":{},"effective":{"allow_signup":false,"require_approval":false,"require_mfa":false,"require_passkey":false,"signup_folder_id":null},"locked":["require_mfa","require_passkey","allow_signup","require_approval","signup_folder_id"],"refs":{},"require_approval":null,"require_mfa":null,"require_passkey":null,"signup_admitted":null,"signup_clients":[],"signup_folder_id":null}`)
 
 		// The default: carol reads, may not patch.
 		if resp := f.req("GET", h, "/api/policy", nil, carol); resp.StatusCode != 200 {
@@ -63,14 +63,14 @@ func TestPolicyAdmin(t *testing.T) {
 		if resp.StatusCode != 200 {
 			t.Fatalf("patch default: %d", resp.StatusCode)
 		}
-		want("default read", jsonOf(t, resp), `{"allow_signup":null,"overridable":["require_mfa"],"refs":{},"require_approval":null,"require_mfa":true,"require_passkey":null,"signup_clients":[],"signup_folder_id":null}`)
+		want("default read", jsonOf(t, resp), `{"allow_signup":null,"configured":{},"overridable":["require_mfa"],"refs":{},"require_approval":null,"require_mfa":true,"require_passkey":null,"signup_clients":[],"signup_folder_id":null}`)
 
 		// crm sets off while it may, then the default locks it: worked row 4.
 		resp = f.req("PATCH", h, crmPol, map[string]any{"require_mfa": false}, carol)
-		want("crm off", jsonOf(t, resp), `{"allow_signup":null,"effective":{"allow_signup":false,"require_approval":false,"require_mfa":false,"require_passkey":false,"signup_folder_id":null},"locked":["require_passkey","allow_signup","require_approval","signup_folder_id"],"refs":{},"require_approval":null,"require_mfa":false,"require_passkey":null,"signup_admitted":null,"signup_clients":[],"signup_folder_id":null}`)
+		want("crm off", jsonOf(t, resp), `{"allow_signup":null,"configured":{},"effective":{"allow_signup":false,"require_approval":false,"require_mfa":false,"require_passkey":false,"signup_folder_id":null},"locked":["require_passkey","allow_signup","require_approval","signup_folder_id"],"refs":{},"require_approval":null,"require_mfa":false,"require_passkey":null,"signup_admitted":null,"signup_clients":[],"signup_folder_id":null}`)
 		f.req("PATCH", h, "/api/policy", map[string]any{"overridable": []string{}}, admin)
 		want("row 4", jsonOf(t, f.req("GET", h, crmPol, nil, carol)),
-			`{"allow_signup":null,"effective":{"allow_signup":false,"require_approval":false,"require_mfa":true,"require_passkey":false,"signup_folder_id":null},"locked":["require_mfa","require_passkey","allow_signup","require_approval","signup_folder_id"],"refs":{},"require_approval":null,"require_mfa":false,"require_passkey":null,"signup_admitted":null,"signup_clients":[],"signup_folder_id":null}`)
+			`{"allow_signup":null,"configured":{},"effective":{"allow_signup":false,"require_approval":false,"require_mfa":true,"require_passkey":false,"signup_folder_id":null},"locked":["require_mfa","require_passkey","allow_signup","require_approval","signup_folder_id"],"refs":{},"require_approval":null,"require_mfa":false,"require_passkey":null,"signup_admitted":null,"signup_clients":[],"signup_folder_id":null}`)
 
 		// Locked: another value 409, the same value and null pass.
 		resp = f.req("PATCH", h, crmPol, map[string]any{"require_mfa": true}, carol)

@@ -31,6 +31,7 @@ type defaultPolicyJSON struct {
 	RequireApproval *bool                        `json:"require_approval"`
 	SignupFolderID  *uuid.UUID                   `json:"signup_folder_id"`
 	Overridable     []string                     `json:"overridable"`
+	Configured      map[string]string            `json:"configured"`
 	SignupClients   []map[string]any             `json:"signup_clients"`
 	Refs            map[uuid.UUID]map[string]any `json:"refs"`
 }
@@ -43,14 +44,27 @@ type clientPolicyJSON struct {
 	SignupFolderID  *uuid.UUID                   `json:"signup_folder_id"`
 	Locked          []string                     `json:"locked"`
 	Effective       effectivePolicyJSON          `json:"effective"`
+	Configured      map[string]string            `json:"configured"`
 	SignupAdmitted  *bool                        `json:"signup_admitted"`
 	SignupClients   []map[string]any             `json:"signup_clients"`
 	Refs            map[uuid.UUID]map[string]any `json:"refs"`
 }
 
-// policyAnswer is the answer for id from the default's settings and id's own.
+// existing is a sign-up folder id as the answers give it: the nil UUID, a configured folder
+// that was not found at start, as null (settings-provisioning design.md Decision 6).
+func existing(f *uuid.UUID) *uuid.UUID {
+	if f == nil || *f == uuid.Nil {
+		return nil
+	}
+	return f
+}
+
+// policyAnswer is the answer for id from the default's settings and id's own, as read
+// (configured values laid over).
 func (h *handler) policyAnswer(ctx context.Context, a adm, id uuid.UUID, def, own directory.Settings) (any, error) {
 	e := directory.Effective(def, own)
+	e.SignupFolderID = existing(e.SignupFolderID)
+	def.Policy.SignupFolderID, own.Policy.SignupFolderID = existing(def.Policy.SignupFolderID), existing(own.Policy.SignupFolderID)
 	// The clients admitting users of the effective sign-up folder, when it exists.
 	clients := []uuid.UUID{}
 	var admitted *bool
@@ -93,13 +107,13 @@ func (h *handler) policyAnswer(ctx context.Context, a adm, id uuid.UUID, def, ow
 	if id == directory.DefaultSettingsID {
 		p := def.Policy
 		return defaultPolicyJSON{p.RequireMFA, p.RequirePasskey, p.AllowSignup, p.RequireApproval, p.SignupFolderID,
-			p.OverridableList(), clientRefs, folders}, nil
+			p.OverridableList(), h.configured(id, policyFields), clientRefs, folders}, nil
 	}
 	p := own.Policy
 	return clientPolicyJSON{p.RequireMFA, p.RequirePasskey, p.AllowSignup, p.RequireApproval, p.SignupFolderID,
 		directory.Locked(def),
 		effectivePolicyJSON{e.RequireMFA, e.RequirePasskey, e.AllowSignup, e.RequireApproval, e.SignupFolderID},
-		admitted, clientRefs, folders}, nil
+		h.configured(id, policyFields), admitted, clientRefs, folders}, nil
 }
 
 func uuidStrings(ids []uuid.UUID) []string {
@@ -110,7 +124,13 @@ func uuidStrings(ids []uuid.UUID) []string {
 	return out
 }
 
-func (h *handler) writePolicy(w http.ResponseWriter, r *http.Request, a adm, id uuid.UUID, def, own directory.Settings) {
+// writePolicy answers with id's policy as read, after a write too.
+func (h *handler) writePolicy(w http.ResponseWriter, r *http.Request, a adm, id uuid.UUID) {
+	def, own, _, err := h.dir.SettingsPair(r.Context(), id)
+	if err != nil {
+		h.adminFail(w, r, err)
+		return
+	}
 	ans, err := h.policyAnswer(r.Context(), a, id, def, own)
 	if err != nil {
 		h.adminFail(w, r, err)
@@ -124,12 +144,7 @@ func (h *handler) getPolicy(w http.ResponseWriter, r *http.Request, a adm) {
 	if !ok {
 		return
 	}
-	def, own, _, err := h.dir.SettingsPair(r.Context(), id)
-	if err != nil {
-		h.adminFail(w, r, err)
-		return
-	}
-	h.writePolicy(w, r, a, id, def, own)
+	h.writePolicy(w, r, a, id)
 }
 
 func (h *handler) patchPolicy(w http.ResponseWriter, r *http.Request, a adm) {
@@ -177,10 +192,9 @@ func (h *handler) patchPolicy(w http.ResponseWriter, r *http.Request, a adm) {
 		AllowSignup: in.AllowSignup.patch(), RequireApproval: in.RequireApproval.patch(),
 		SignupFolderID: in.SignupFolderID.patch(), Overridable: in.Overridable.value,
 	}
-	def, own, err := h.dir.UpdatePolicy(r.Context(), a.actor(), id, p)
-	if err != nil {
+	if _, _, err := h.dir.UpdatePolicy(r.Context(), a.actor(), id, p); err != nil {
 		h.adminFail(w, r, err)
 		return
 	}
-	h.writePolicy(w, r, a, id, def, own)
+	h.writePolicy(w, r, a, id)
 }
