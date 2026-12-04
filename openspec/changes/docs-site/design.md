@@ -448,9 +448,12 @@ overriding `environment`, `volumes`, `ports`, `command` and `labels` would leave
   the idp, so the font and favicon load in dev as in production. Port `127.0.0.1:4430`
   (`DEV_DOCS_PORT`) for direct access.
 - **Live reload.** Vite's client opens its WebSocket at the HMR path; with the default (`/`) the upgrade
-  would go to the idp. `astro.config.mjs` sets `vite.server.hmr.path: '/docs/__hmr'`, so the socket is
+  would go to the idp. `astro.config.mjs` sets `vite.server.ws.path: '/docs/__hmr'` (Vite 8's name; `server.hmr.path` still works but logs a deprecation), so the socket is
   under `/docs` and Traefik passes it to the service. Editing `docs/admin/mail.md` or
   `docs/site/src/styles/docs.css` shows at once.
+  Checked through Traefik on the dev stack: the page and `/@vite/client` answer 200 from the
+  service, `/docs/__hmr` upgrades to a WebSocket (101), and `/static/roboto-condensed.woff2` and
+  `/login` still come from the idp.
 - **`--allowed-hosts`.** Vite refuses requests whose `Host` it does not know, as a DNS-rebinding guard;
   the two Traefik host names are allowed, as for `ng serve`.
 - **`--ignore-lock`.** Astro 7 writes `docs/site/.astro/dev.json` with its pid and refuses to start
