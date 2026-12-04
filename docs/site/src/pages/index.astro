@@ -1,0 +1,30 @@
+---
+import Page from '../layouts/Page.astro';
+import { href, pagesOf, sections } from '../sections';
+
+const lists = await Promise.all(sections.map(async (s) => ({ ...s, pages: await pagesOf(s.key) })));
+---
+<Page title="PicoIDP documentation" description="How to use and run this identity provider.">
+  <h1>Documentation</h1>
+  <p class="lead">
+    How to use this identity provider, and how to run it. Start with a section's overview, or pick a
+    page below.
+  </p>
+  <div class="cards">
+    {lists.map((s) => (
+      <section class="card">
+        <h2><a href={href(s.key)}>{s.title}</a></h2>
+        <p class="muted">{s.blurb}</p>
+        {s.pages.length === 0 ? (
+          <p class="muted">No pages yet.</p>
+        ) : (
+          <ul class="toc">
+            {s.pages.map((p) => (
+              <li><a href={href(s.key, p.id)}>{p.data.title}</a><span>{p.data.description}</span></li>
+            ))}
+          </ul>
+        )}
+      </section>
+    ))}
+  </div>
+</Page>

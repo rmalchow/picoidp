@@ -1,0 +1,57 @@
+---
+// Every page: the top bar of the apps (kit/src/top-bar.ts), then, inside a section, the section's
+// pages as a sidebar beside <main>. No script anywhere (docs-site design.md Decision 6).
+import '../styles/docs.css';
+import { href, pagesOf, section as sectionOf, sections, type SectionKey } from '../sections';
+
+interface Props {
+  title: string;
+  description?: string;
+  section?: SectionKey;
+  current?: string;
+}
+
+const { title, description, section, current } = Astro.props;
+const pages = section ? await pagesOf(section) : [];
+const heading = section ? sectionOf(section).title : '';
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>{title === 'PicoIDP documentation' ? title : `${title} · PicoIDP documentation`}</title>
+    {description && <meta name="description" content={description} />}
+    <link rel="icon" href="/static/favicon.svg" type="image/svg+xml" />
+  </head>
+  <body>
+    <header class="top">
+      <a class="brand" href="/docs/" aria-label="PicoIDP, Documentation">
+        <span class="brand-mark" aria-hidden="true"></span>PicoIDP<span class="sub">Documentation</span>
+      </a>
+      <nav class="top-nav" aria-label="Sections">
+        {sections.map((s) => (
+          <a href={href(s.key)} aria-current={s.key === section ? 'true' : undefined}>{s.nav}</a>
+        ))}
+      </nav>
+    </header>
+    <div class:list={['shell', { 'with-side': section }]}>
+      {section && (
+        <nav class="side" aria-label={heading}>
+          <a class="label" href={href(section)} aria-current={current ? undefined : 'page'}>{heading}</a>
+          {pages.length === 0 ? (
+            <p class="muted">No pages yet.</p>
+          ) : (
+            pages.map((p) => (
+              <a href={href(section, p.id)} aria-current={p.id === current ? 'page' : undefined}>{p.data.title}</a>
+            ))
+          )}
+        </nav>
+      )}
+      <main>
+        <slot />
+      </main>
+    </div>
+  </body>
+</html>

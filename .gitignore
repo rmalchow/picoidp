@@ -11,6 +11,13 @@ frontend/.angular/
 backend/internal/spa/dist/*
 !backend/internal/spa/dist/.gitkeep
 
+# the documentation site (docs/site): its dependencies and cache, and its build (astro build),
+# embedded like the apps
+docs/site/node_modules/
+docs/site/.astro/
+backend/internal/docs/dist/*
+!backend/internal/docs/dist/.gitkeep
+
 # production build output and secrets (committed as *.example)
 deployment/out/
 deployment/.env
