@@ -44,10 +44,9 @@ RUN --mount=type=cache,target=/root/go/pkg/mod --mount=type=cache,target=/root/.
 	GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w -X main.version=$VERSION" -o /out/idp ./cmd/idp
 
 FROM alpine:3.22 AS idp
-# tzdata: TZ works for the log timestamps (stored times are UTC regardless).
 # /var/lib/idp is created and owned by uid 1000 before the VOLUME line: a fresh named volume
 # copies that ownership, otherwise it is root-owned and SQLite cannot create its file.
-RUN apk add --no-cache ca-certificates tzdata \
+RUN apk add --no-cache ca-certificates \
  && adduser -D -u 1000 idp \
  && mkdir -p /var/lib/idp \
  && chown idp:idp /var/lib/idp

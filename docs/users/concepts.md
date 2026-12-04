@@ -57,7 +57,7 @@ A user has:
 | Email | Unique, case-insensitive. A bare address (`alice@acmealias.org`, not `Alice <alice@…>`). |
 | Display name, given name, family name | Free text; the user can change these themselves. |
 | Enabled | An administrator switches this off to block the user. |
-| Expires | Optional date; from the end of that day (UTC) the user can no longer sign in. |
+| Expires | Optional date; from the end of that day (in your browser's time zone) the user can no longer sign in. |
 | Approved | Set when the account is approved. Accounts created by an administrator are approved at once; self-registered accounts may wait for approval. |
 | Picture (avatar) | Optional, set by the user in My profile. |
 | Password, second factors | Never visible to administrators. |
@@ -79,7 +79,7 @@ A group is a flat list of users. It has a name (unique in the whole directory) a
 
 - **Members are users only.** A group cannot be a member of another group, and neither can a folder.
 - **A membership can expire.** When you add `zoe` to `wiki-editors` until 2027-02-28 with the note
-  "wiki migration contract", she stops being a member at the end of 2027-02-28 (UTC). Everything
+  "wiki migration contract", she stops being a member at the end of 2027-02-28 (in the time zone of the browser that set it). Everything
   that checks membership ignores an expired membership from that moment; a daily job then deletes it
   and records that in the audit log.
 - **Adding someone who is already a member renews the membership**: the new expiry and note replace

@@ -27,7 +27,7 @@ harbor.rand0m.me/public/idp:<tag>
 - Tags: the short commit SHA of the build (CI tags every pushed build), plus `latest`. Pin a SHA tag
   in production so an upgrade is a deliberate change of one line.
 - Contents: the static `idp` binary (built with `CGO_ENABLED=0`, linux/amd64 only) on Alpine, with
-  `ca-certificates` and `tzdata`. The profile and admin apps are embedded in the binary.
+  `ca-certificates`. The profile and admin apps are embedded in the binary.
 - Runs as user `idp` (uid 1000). `/var/lib/idp` is a volume owned by that user, so a fresh named
   volume is writable for SQLite.
 - `IDP_LISTEN_ADDR=:8080` is set in the image, and the image's `HEALTHCHECK` probes
@@ -79,7 +79,6 @@ services:
       # Only for the very first start against an empty database:
       IDP_BOOTSTRAP_ADMIN_USERNAME: admin
       IDP_BOOTSTRAP_ADMIN_EMAIL: admin@example.com
-      TZ: ${TZ:-UTC}                                     # log timestamps only; stored times are UTC
     volumes:
       - idp:/var/lib/idp
     # Only the reverse proxy should reach it: loopback or an internal network.

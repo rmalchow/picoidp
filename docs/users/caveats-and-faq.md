@@ -54,7 +54,8 @@ order: 12
   your other idp sessions only.
 - **Pictures, theme images and stylesheets are public**: fetchable without signing in by anyone who
   knows the address.
-- **Expiry dates end at 23:59:59 UTC**, while the audit log's custom ranges use your local days.
+- **Expiry dates are your browser's days.** A picked date ends at 23:59:59 in your browser's time
+  zone; an administrator elsewhere sees the same moment, which may fall on another date for them.
 - **The audit log records changes, not sign-ins.**
 
 ### Policies and sign-up

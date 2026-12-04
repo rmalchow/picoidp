@@ -102,7 +102,7 @@ Users:
 
 - **Disable / Enable** (actions menu, needs `write`): disabling ends the user's sessions and
   application sign-ins at once.
-- **Expires**: a date; the account stops working at the end of that day (UTC). Clear it for "never".
+- **Expires**: a date; the account stops working at the end of that day in your browser's time zone. Clear it for "never".
 - **Second factor** section: shows whether the user has enrolled one. With `credentials`, you can
   **remove second factors** (authenticator app, all passkeys and recovery codes at once), for a user
   who lost their phone.

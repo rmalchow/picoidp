@@ -108,7 +108,7 @@ External people who need one or two applications for a limited time, without see
 
 There are two independent clocks, and both are useful:
 
-| Clock | Set on | Effect at the end of that day (UTC) |
+| Clock | Set on | Effect at the end of that day (your browser's time zone) |
 |---|---|---|
 | **User expiry** | the user's Attributes, "Expires" | the account stops working everywhere: sessions and application sign-ins end, sign-in is refused |
 | **Membership expiry** | the membership, when adding to a group | the user drops out of that group only, and with it out of what the group gives |
@@ -139,8 +139,8 @@ folders. `wiki` admits folder `staff` and group `wiki-editors`; it does **not** 
   access entries (not for application admission). If you ever grant to the folder `staff`, members of
   `staff/wiki-editors` such as zoe receive it. Keep groups that contain outsiders in a folder you never
   use as a principal, for example a `/shared-groups` folder.
-- Expiry is a date, ending at 23:59:59 UTC. For a contractor in another time zone it ends at a
-  different local time than "end of day".
+- Expiry is a date, ending at 23:59:59 in the time zone of the administrator's browser. For a
+  contractor in another time zone it ends at a different local time than "end of day".
 - An expired user still occupies their username and email; that is usually what you want.
 - Long-lived application sign-ins (`offline_access`) end with the account's expiry, but not with a
   membership's expiry until the application next refreshes, which with the default 5-minute access

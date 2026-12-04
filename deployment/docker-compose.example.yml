@@ -41,7 +41,6 @@ services:
       # Quote values starting with "#", e.g. IDP_SETTING_ACCENT: "#0b5cad".
       # IDP_SETTINGS_FILE: /etc/idp/settings.yaml
       # IDP_SETTING_REQUIRE_MFA: "true"
-      TZ: ${TZ:-UTC}
     volumes:
       - idp:/var/lib/idp
       # - ./settings.yaml:/etc/idp/settings.yaml:ro

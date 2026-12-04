@@ -52,6 +52,7 @@ Behaviour changes an operator must act on, oldest first:
 | Theming | 00014 | New table `settings`; theme images are stored in the database, so backups grow. |
 | Sign-in policy | 00015 | Policy fields in `settings`. The default policy also governs the admin app. |
 | Self sign-up | 00016 | `users.approved_at`; existing users are marked approved. Sign-up stays closed until configured. |
+| Times in UTC | none | The process runs in UTC: `TZ` is ignored and log timestamps are UTC. A PostgreSQL URL with `TimeZone=` is refused at start: remove the parameter. |
 | `IDP_PUBLIC_URL` renamed | none | Renamed to `IDP_BASE_URL`; the start stops with a hint if only the old name is set. |
 | `IDP_KEY_ENCRYPTION_KEY` required | none | Set it before upgrading to a version that requires it. |
 
@@ -158,7 +159,8 @@ the warnings below) and from the database.
 
 ## Logs
 
-Logs go to stderr, JSON by default (`IDP_LOG_FORMAT=text` for humans), at `IDP_LOG_LEVEL` (`info`).
+Logs go to stderr, JSON by default (`IDP_LOG_FORMAT=text` for humans), at `IDP_LOG_LEVEL` (`info`),
+with timestamps in UTC whatever `TZ` says.
 Every request produces one line:
 
 ```json

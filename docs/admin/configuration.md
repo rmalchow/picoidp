@@ -34,7 +34,7 @@ order: 3
 |---|---|---|---|
 | `IDP_BASE_URL` | none | **yes** | The issuer and the base of every absolute URL, e.g. `https://idp.example.com`. Scheme and host (optional port) only: no path, query, fragment, user info or trailing slash. `https`, except `http` for `localhost` or a loopback address. Formerly `IDP_PUBLIC_URL`: with only the old name set, the start stops and says it was renamed. |
 | `IDP_ADMIN_URL` | none | no | A separate host for the admin app and admin API, e.g. `https://admin.idp.example.com`. Same rules as `IDP_BASE_URL`; its host name must differ from the base URL's (a different port is not enough, since cookies are not isolated by port). Unset: the admin app lives at `<base>/admin/`. |
-| `IDP_DATABASE_URL` | none | **yes** | `sqlite:/path/to/idp.db`, `postgres://user:pass@host:5432/db?sslmode=require` (or `postgresql://`), or `mysql://user:pass@host:3306/db` (MariaDB 10.11+). `sqlite:` takes no query parameters and no in-memory database. **Secret** when it carries a password. |
+| `IDP_DATABASE_URL` | none | **yes** | `sqlite:/path/to/idp.db`, `postgres://user:pass@host:5432/db?sslmode=require` (or `postgresql://`), or `mysql://user:pass@host:3306/db` (MariaDB 10.11+). `sqlite:` takes no query parameters and no in-memory database; a PostgreSQL URL takes no time zone parameter (`TimeZone`), as idp works in UTC. **Secret** when it carries a password. |
 | `IDP_LISTEN_ADDR` | `:8080` | no | The one HTTP listener, `host:port` or `:port`. The image's healthcheck probes `127.0.0.1:8080`. |
 | `IDP_SHUTDOWN_GRACE` | `10s` | no | After SIGTERM/SIGINT, how long requests in flight may finish. Positive duration. If requests are still running when it ends, they are cut off and the process exits 1 instead of 0. |
 
@@ -42,7 +42,7 @@ order: 3
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `IDP_LOG_FORMAT` | `json` | `json` (one JSON object per line, for log shippers) or `text` (logfmt-like, for humans). Logs go to stderr. |
+| `IDP_LOG_FORMAT` | `json` | `json` (one JSON object per line, for log shippers) or `text` (logfmt-like, for humans). Logs go to stderr, timestamps in UTC (`TZ` has no effect). |
 | `IDP_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. At `debug` every SQL statement is logged with placeholders only, never parameter values; statements slower than 200 ms are logged as warnings at any level. |
 
 ## First administrator
