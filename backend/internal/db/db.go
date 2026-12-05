@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/glebarez/sqlite"
 	gomysql "github.com/go-sql-driver/mysql"
@@ -101,11 +102,12 @@ func mysqlConfig(u *url.URL) (*gomysql.Config, error) {
 		// The driver's message may quote a parameter value.
 		return nil, errors.New("mysql: invalid query parameters")
 	}
-	// Parameters the driver does not know are sent as SET <name> = <value> on every connection.
-	// One that changes the connection's character set would defeat the forced utf8mb4 and, with
-	// interpolated parameters, the driver's escaping.
-	for k := range cfg.Params {
-		if l := strings.ToLower(k); strings.Contains(l, "character_set") || strings.Contains(l, "collation") || l == "names" {
+	// Parameters the driver does not know are sent verbatim as SET <name> = <value> on every
+	// connection, so a value can carry further assignments ("1,NAMES gbk"). One that changes the
+	// connection's character set would defeat the forced utf8mb4 and, with interpolated
+	// parameters, the driver's escaping: name and value are both checked.
+	for k, v := range cfg.Params {
+		if setsCharset(k) || setsCharset(v) {
 			return nil, errors.New("mysql: the character set is not configurable; idp uses utf8mb4")
 		}
 	}
@@ -127,6 +129,24 @@ func mysqlConfig(u *url.URL) (*gomysql.Config, error) {
 		cfg.InterpolateParams = true
 	}
 	return cfg, nil
+}
+
+// setsCharset reports whether s, a parameter name or value, mentions a character set or
+// collation variable or statement: character_set_*, collation_*, NAMES, CHARACTER SET, CHARSET.
+// Only letters are compared, so separators and case do not hide one.
+func setsCharset(s string) bool {
+	s = strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) {
+			return unicode.ToLower(r)
+		}
+		return -1
+	}, s)
+	for _, w := range []string{"characterset", "charset", "collation", "names"} {
+		if strings.Contains(s, w) {
+			return true
+		}
+	}
+	return false
 }
 
 // Open connects (GORM pings, so an unreachable database is an error) and logs which database

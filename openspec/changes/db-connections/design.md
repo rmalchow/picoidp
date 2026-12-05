@@ -271,22 +271,32 @@ turns a misconfiguration into an injection, so this change closes it.
 
 ```go
 // backend/internal/db/db.go, mysqlConfig, after ParseDSN
-// Parameters the driver does not know are sent as SET <name> = <value> on every connection. One
-// that changes the connection's character set would defeat the forced utf8mb4 and, with
-// interpolated parameters, the driver's escaping.
-for k := range cfg.Params {
-    if l := strings.ToLower(k); strings.Contains(l, "character_set") || strings.Contains(l, "collation") || l == "names" {
+for k, v := range cfg.Params {
+    if setsCharset(k) || setsCharset(v) {
         return nil, errors.New("mysql: the character set is not configurable; idp uses utf8mb4")
     }
 }
+
+// setsCharset: only the letters of s, lower-cased, contain "characterset", "charset",
+// "collation" or "names".
 ```
+
+The value is checked as well as the name (found in verification). The driver writes both into the
+statement verbatim, comma-joined, so a value can carry a second assignment: with
+`?autocommit=1,character_set_client=gbk` the key is `autocommit` and the value
+`1,character_set_client=gbk`, and the driver runs `SET autocommit = 1,character_set_client=gbk`,
+which MariaDB accepts as two assignments. `?autocommit=1,NAMES%20gbk` does the same through
+`SET autocommit = 1,NAMES gbk`. A key-only check let both through. Comparing only the letters
+(`character_set_client` becomes `charactersetclient`, `CHARACTER SET` becomes `characterset`) keeps
+case, underscores, spaces and `@@session.` from hiding a match; the price is that a legitimate value
+spelling one of the four words is refused too, and no system variable the idp could want has one.
 
 | URL parameter | where it goes | result |
 |---|---|---|
 | `charset=latin1` | the driver's own field | overridden to `utf8mb4` (as today) |
 | `collation=utf8mb4_bin` | the driver's own field | used (as today) |
 | `collation=gbk_chinese_ci` | the driver's own field | fails at the first connection (Decision 3) |
-| `character_set_client=gbk`, `@@session.collation_connection=…`, `names=gbk` | `cfg.Params`, a `SET` | **refused** by `db.Parse`, naming `IDP_DATABASE_URL` |
+| `character_set_client=gbk`, `@@session.collation_connection=…`, `names=gbk`, `autocommit=1,NAMES%20gbk` | `cfg.Params`, a `SET` | **refused** by `db.Parse`, naming `IDP_DATABASE_URL` |
 | `sql_mode=…`, `wait_timeout=600` | `cfg.Params`, a `SET` | allowed (as today); `NO_BACKSLASH_ESCAPES` is safe, the driver reads it from the server's status flags |
 
 The check matches on substrings, case-insensitively, because MariaDB's variable names are
@@ -296,6 +306,8 @@ nor value (the `Parse` rule: its errors never quote the URL).
 Rejected:
 
 - **Documenting it only.** Leaves an injection one URL parameter away, on by default.
+- **Refusing every value with a comma**, the separator a second assignment needs. Also refuses a
+  legitimate list such as `sql_mode='STRICT_ALL_TABLES,NO_ZERO_DATE'`.
 - **Switching interpolation off when such a parameter is present.** Silently changes behaviour and
   still stores garbled text; the parameter has no working use with the idp.
 - **An allowlist of system variables**, or refusing every unknown parameter. Refuses more than the

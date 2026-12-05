@@ -85,6 +85,9 @@ func TestParseRefuses(t *testing.T) {
 		"postgresql://idp:s3cret@db/idp?sslmode=disable&timezone=UTC",
 		"postgres://idp:s3cret@db/idp?time_zone=UTC",
 		"mysql://idp:s3cret@db/idp?character_set_client=gbk",
+		// The driver sends unknown parameters verbatim as SET name = value: a value can carry more.
+		"mysql://idp:s3cret@db/idp?autocommit=1,character_set_client=gbk",
+		"mysql://idp:s3cret@db/idp?autocommit=1,NAMES%20gbk",
 		"://idp:s3cret@db/idp",
 		"idp:s3cret@tcp(db:3306)/idp",
 	} {

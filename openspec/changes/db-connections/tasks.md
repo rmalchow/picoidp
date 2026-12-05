@@ -11,13 +11,13 @@ Paths are under `backend/` unless written out. Store tests run on SQLite, Postgr
 ## 2. MariaDB (Decisions 3, 4)
 
 - [x] 2.1 `mysqlConfig`: `if !u.Query().Has("interpolateParams") { cfg.InterpolateParams = true }` next to the forced settings, with the comment that it is a default the URL may override
-- [x] 2.2 `mysqlConfig`, after `ParseDSN`: refuse any key of `cfg.Params` whose lower-cased name contains `character_set` or `collation`, or is `names`, with an error that quotes neither key nor value; comment why (the `SET` bypasses the forced `utf8mb4` and, with interpolation, the driver's escaping)
+- [x] 2.2 `mysqlConfig`, after `ParseDSN`: refuse any entry of `cfg.Params` whose key or value, letters only and lower-cased, contains `characterset`, `charset`, `collation` or `names`, with an error that quotes neither key nor value; comment why (the `SET` bypasses the forced `utf8mb4` and, with interpolation, the driver's escaping)
 
 ## 3. Tests (Decision 6)
 
 - [x] 3.1 `internal/db/db_test.go` `TestParse`: the three `mysql://` cases expect `interpolateParams=true` in the formatted DSN; the third case's URL adds `interpolateParams=false`, its expected DSN keeps it off, and its comment says that the forced settings win while `interpolateParams` is the URL's to switch off
 - [x] 3.2 `internal/db/db_test.go`: `Open` on a SQLite file in `t.TempDir()` reports `MaxOpenConnections` 16
-- [x] 3.3 `internal/db/db_test.go` `TestParseRefuses`: add `mysql://idp:s3cret@db/idp?character_set_client=gbk`
+- [x] 3.3 `internal/db/db_test.go` `TestParseRefuses`: add `mysql://idp:s3cret@db/idp?character_set_client=gbk`, and the value-borne `?autocommit=1,character_set_client=gbk` and `?autocommit=1,NAMES%20gbk`
 
 ## 4. Docs (Decision 7)
 
