@@ -342,7 +342,9 @@ of a PNG, JPEG or WebP image.
 ### Requirement: Search and object picking
 The app SHALL offer a search over the admin API's search from every view, showing matches while the
 administrator types and all results under `/admin/search?q=`, linking each result to its object, and SHALL
-not query without a kind with fewer than 2 characters. Results SHALL be shown in the order the API returns.
+not query without a kind with fewer than 2 characters. On every view the key "/" SHALL focus that search
+without being typed, unless the focus is in a text field, select or editable element, a modifier other
+than Shift is held or a dialog is open. Results SHALL be shown in the order the API returns.
 Where an operation needs a second object, the app SHALL let the administrator pick it by search, filtered to
 the kinds the operation accepts, and, where folders are accepted, from the folder tree on request; an object
 on which the caller lacks the permission the operation needs on it SHALL not be pickable: search SHALL not
@@ -388,6 +390,14 @@ picked for one operation SHALL be shown above the picker's field.
 #### Scenario: Many sub-folders in the tree
 - **WHEN** an administrator opens `staff` in the folder tree while it holds 60 readable folders and 100 users
 - **THEN** the tree shows all 60 folders under `staff` and no user
+
+#### Scenario: Slash focuses the search
+- **WHEN** an administrator on `/admin/groups` presses "/" with the focus outside any field
+- **THEN** the top-bar search takes the focus and stays empty
+
+#### Scenario: Slash typed into a field
+- **WHEN** an administrator presses "/" while typing in a user's Description field
+- **THEN** "/" is typed there and the top-bar search does not take the focus
 
 ### Requirement: Audit log in the app
 The app SHALL show an object's audit events in its Audit section and the whole directory's under
@@ -512,7 +522,10 @@ events and the sign-in statistics card. A caller who holds no more than `read` o
 that they may look but not change anything. For every caller, roots or none, the Overview SHALL show a
 section "My applications" listing the caller's applications as the admin API returns them, each with its
 logo or a generic application icon and its name, as a link to its launch URL opening a new tab, and SHALL
-leave the section out when the list is empty or cannot be read.
+leave the section out when the list is empty or cannot be read. With more than 6 applications the section
+SHALL offer a filter field narrowing the loaded list in the browser to the applications whose name or
+launch URL contains the typed text, ignoring case, SHALL show a one-line "No applications match" in the
+tiles' place when none does, and SHALL clear the field on Escape.
 
 #### Scenario: Delegated scope stated
 - **WHEN** bob, holding `write` and `credentials` recursively on `staff/engineering`, opens the admin app
@@ -533,6 +546,14 @@ leave the section out when the list is empty or cannot be read.
 #### Scenario: No applications
 - **WHEN** walter, whom no client with a launch URL admits, opens the Overview
 - **THEN** it shows no "My applications" section
+
+#### Scenario: Applications filtered
+- **WHEN** carol, whom 8 clients with a launch URL admit, types `jelly` into the "My applications" filter, while only `jellyfin` has a name or launch URL containing it
+- **THEN** the section shows only `jellyfin`
+
+#### Scenario: No application matches
+- **WHEN** carol, whom 8 clients with a launch URL admit, types `zzz` into the "My applications" filter
+- **THEN** the section shows "No applications match" and no application
 
 ### Requirement: Members and memberships
 The Attributes section of a group SHALL list its members, and that of a user the groups the user is a
