@@ -239,6 +239,16 @@ page's whole content, so silence would look broken; on the Overview it is one se
 existing name and host. `Application` in `me-api.ts` gains `logo_url?: string`. The row layout stays a
 list (not tiles): My apps is a full page of rows and works as it does.
 
+The names of the rows line up. A box that is "at most 6rem wide" takes each logo's own width: a 4:1
+wordmark at 2.5rem high is 6rem wide, a square logo 2.5rem, the icon 2.5rem, so in a list of `grafana`
+(wordmark), `wiki` (icon) and `crm` (square logo) the three names would start at three different
+places. So when any row of the list has a logo, every row's box is exactly 6rem wide (the list gets
+the class `logos`), the logo or icon centred in it; when none has one, the boxes stay 2.5rem, all the
+same width anyway. Rejected: **always 6rem.** A list of icons only would carry 3.5rem of empty space
+before every name. Rejected: **always 2.5rem.** A wordmark would shrink to 2.5rem wide, a fifth of its
+height. The Overview's tiles keep the "at most 6rem" box: each tile is its own card, and a fixed 6rem
+box would leave a 14rem tile about 4rem for the name.
+
 Rejected: **a shared kit component `idp-app-logo`.** Two call sites, each a two-branch `@if` of an
 `<img>` and an `<idp-icon>` with three CSS lines; a kit component with inputs, a selector and an export
 is more code than the duplication it removes. The admin app's `Application` type is declared in

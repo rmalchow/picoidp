@@ -16,7 +16,7 @@ import { Application, MeApi } from './me-api';
         @if (list.length === 0) {
           <p class="muted">No applications available.</p>
         } @else {
-          <ul class="apps">
+          <ul class="apps" [class.logos]="hasLogo(list)">
             @for (a of list; track a.client_id) {
               <li>
                 <a [href]="a.launch_url" target="_blank" rel="noopener noreferrer">
@@ -45,6 +45,7 @@ import { Application, MeApi } from './me-api';
     .logo { display: inline-flex; align-items: center; justify-content: center; flex: none; height: 2.5rem; min-width: 2.5rem; max-width: 6rem; color: var(--color-text-muted); }
     .logo img { height: 100%; max-width: 6rem; object-fit: contain; }
     .logo idp-icon { width: 1.5rem; height: 1.5rem; }
+    .logos .logo { width: 6rem; } /* one logo column, so that the names line up */
     .apps a:hover strong { text-decoration: underline; }
     .small { font-size: var(--font-size-s); }
   `,
@@ -59,6 +60,10 @@ export class Apps {
       (list) => this.apps.set(list),
       (err) => this.error.set(apiError(err).message),
     );
+  }
+
+  protected hasLogo(list: Application[]): boolean {
+    return list.some((a) => a.logo_url);
   }
 
   protected host(u: string): string {
