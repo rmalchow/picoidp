@@ -75,6 +75,21 @@ describe('StatsPage', () => {
     expect(harness.routeNativeElement!.querySelector('.kit-tabs [aria-current=page]')!.textContent).toBe('13 months');
   });
 
+  it('keeps the chosen period when an earlier answer arrives late', async () => {
+    const { harness, api, router } = await setup('/statistics', [root(['read', 'write', 'admin'])]);
+    let late!: (s: Statistics) => void;
+    api.statistics.mockImplementationOnce(() => new Promise<Statistics>((r) => (late = r)));
+    await router.navigateByUrl('/statistics?period=7d');
+    await settle(harness);
+    await router.navigateByUrl('/statistics?period=13m');
+    await settle(harness);
+    late(stats());
+    await settle(harness);
+    const el = harness.routeNativeElement!;
+    expect(el.querySelector('.kit-tabs [aria-current=page]')!.textContent).toBe('13 months');
+    expect(el.textContent).toContain('Days are UTC days.');
+  });
+
   it('sends a delegate to the Overview', async () => {
     const { router, api } = await setup('/statistics', [below]);
     expect(router.url).toBe('/');

@@ -89,13 +89,14 @@ func TestLoginLimits(t *testing.T) {
 			t.Errorf("%d user statements for an empty or over-long name", got)
 		}
 
-		// An over-long password with alice's name: wrong, counted on her name, nothing read.
+		// An over-long password with alice's name: wrong, counted on her name; her name is looked
+		// up (the failure targets her, sign-in-statistics), her stored hash is not read.
 		over := strings.Repeat("x", MaxPasswordLen+1)
 		if _, err := f.s.Login(ctx, "alice", over, "/", addrN(20), "", nil); !errors.Is(err, ErrBadCredentials) {
 			t.Errorf("over-long password: %v", err)
 		}
-		if got := n("users"); got != 0 {
-			t.Errorf("%d user statements for an over-long password", got)
+		if got := n("users"); got != 1 {
+			t.Errorf("%d user statements for an over-long password, want 1 (the lookup)", got)
 		}
 		if got := f.accountKeys()["login:alice"]; got != 1 {
 			t.Errorf("login:alice counted %d times", got)

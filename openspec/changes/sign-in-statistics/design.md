@@ -354,11 +354,15 @@ A new method `s.admit(ctx, step, acct, addr string, client Client, subject func(
 wraps every `s.throttle.Attempt` call in `auth` (eight call sites today: `Login`, `ChangePassword`, `PasskeyLogin`, `SecondFactor`, `VerifyCode`, `RequestReset`, `RequestSignUp`, `CompleteSignUp`). On refusal it adds one to the
 counts (`step`/`throttled`) and, when `first`, records the event; `subject` is asked only then:
 
-- for `password`: `UserByLogin(login)` — the one extra read, made only for the first refusal of an
-  episode, and the same for known and unknown names (one lookup either way);
+- for `password` and `password_reset`: `UserByLogin(login)` — the one extra read, made only for the
+  first refusal of an episode, and the same for known and unknown names (one lookup either way);
 - for `second_factor`, `email_code`: the pending user, already known;
 - for `password_change`: the signed-in user (also the actor);
-- for `passkey`, `password_reset`, `signup`, `signup_confirm`: none.
+- for `passkey`, `signup`, `signup_confirm`: none.
+
+(`password_reset` first had none. The authentication delta says an event targets the user "when the
+entered name … resolves to one", and a refused `/password/forgot` naming `alice` is an attempt on
+alice's account even though the throttle refused it by address; changed in verification.)
 
 Rejected:
 
@@ -419,10 +423,18 @@ the event*, so an event at 14:59:59 belongs to 14:00 even when flushed at 15:00:
 derived from the signal context (`cmd/idp/main.go`), so it is cancelled the moment SIGTERM arrives —
 while `server.Run` still lets requests in flight finish for up to `IDP_SHUTDOWN_GRACE`. A final flush
 triggered by `purgeCtx` would run before those requests are counted, and their counts would be lost
-on every clean shutdown. So `main` registers, after the purges' defer (defers run last-in,
-first-out), `defer counter.Flush(<fresh 5-second context>)`: it runs after `server.Run` has returned,
-when nothing can count any more, and before the purges are waited for and the pool is closed. (Found
-in review.)
+on every clean shutdown. So `main`'s deferred shutdown step, which runs after `server.Run` has
+returned (when nothing can count any more) and before the pool is closed, stops the purges and the
+minute's flush loop, waits for them, and only then calls `counter.Flush(<fresh 5-second context>)`.
+(Found in review.)
+
+Why after the wait, worked through: SIGTERM arrives at 12:00:59.990 while the minute's flush, on
+`purgeCtx`, has just taken the pending map (say 7 `password/failure`). Its transaction is cancelled
+with `purgeCtx`; a failed flush puts its counts back. Had the final flush run *before* waiting for
+the loop (the first implementation: a separate defer registered after the purges' one, so it ran
+first), it could find the map empty in the instant between "taken" and "put back", the process
+exit, and the 7 counts be lost. Waiting for the loop first makes "put back, then final flush" the
+only order. (Found in verification.)
 
 **The hour is always UTC.** On SQLite `hour` is stored as text, and the primary key compares that
 text: `2026-12-05 03:00:00+00:00` and `2026-12-05 04:00:00+01:00` are the same instant but two
@@ -687,6 +699,21 @@ alternatives are recorded so that a reviewer can see what was weighed.
 - **The final flush logs nothing extra.** A failed final flush logs `statistics not stored` like any
   other; the process then exits and those counts are lost, which the Risks already accept for a
   crash.
+- **An over-long password with a known name** (found in verification). `Login` used to blank the
+  name as well as the password when the password exceeded 1 024 characters, so nothing was looked
+  up; the failure then had no target and the reason `unknown`, although the throttle counted it on
+  the name (authentication spec, "Over-long password": it "counts against `alice` like a wrong
+  password"). Now only the password is blanked: the name is looked up as for any wrong password, the
+  stored hash is not read, the dummy Argon2id run keeps the shape, and the event targets alice with
+  the reason `password`. The cost is one indexed lookup, the same for known and unknown names.
+  Rejected: keeping the blanking and recording such attempts without target (the trail would show a
+  lockout of alice with no failure on her), and looking the name up only for the event after the
+  check (two code paths for one rule).
+- **A late answer on `/admin/statistics` is dropped** (found in verification). Switching from
+  "7 days" to "13 months" before the first answer arrives used to let the slower, earlier answer
+  overwrite the later one, showing hourly data under the "13 months" tab. The page numbers its
+  requests and keeps only the latest one's answer. Rejected: cancelling the request (`AdminApi`
+  returns promises, not observables; a cancellation path for one page is more code than a counter).
 - **The migration test** (`TestMigration00019`) migrates a database at schema 18 holding one event,
   checks that the event keeps its target and gets no address, then inserts a target-less event; it
   runs on all three dialects.

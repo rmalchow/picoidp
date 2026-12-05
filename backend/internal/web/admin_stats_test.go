@@ -14,6 +14,7 @@ import (
 
 	"gitlab.rand0m.me/share/idp/backend/internal/access"
 	"gitlab.rand0m.me/share/idp/backend/internal/auth"
+	"gitlab.rand0m.me/share/idp/backend/internal/clientaddr"
 	"gitlab.rand0m.me/share/idp/backend/internal/db/dbtest"
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
 	"gitlab.rand0m.me/share/idp/backend/internal/stats"
@@ -141,6 +142,66 @@ func TestStatisticsAPI(t *testing.T) {
 			}
 			if _, has := found["client_addr"]; has != (who == "admin") {
 				t.Errorf("%s sees client_addr: %v", who, found["client_addr"])
+			}
+		}
+	})
+}
+
+// TestClientAddressModes: truncated and none govern the access log and the audit trail, never
+// the address a session records (platform "Recorded client address").
+func TestClientAddressModes(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := newAdminFixture(t, gdb, "")
+		for _, tc := range []struct {
+			mode clientaddr.Mode
+			want string // the recorded form; "" for none
+		}{{clientaddr.Truncated, "203.0.113.0/24"}, {clientaddr.None, ""}} {
+			var buf bytes.Buffer
+			h := f.serve(slog.New(slog.NewTextHandler(&buf, nil)), tc.mode)
+			if err := gdb.Where("1 = 1").Delete(&directory.AuditEvent{}).Error; err != nil {
+				t.Fatal(err)
+			}
+			post := func(password string) *httptest.ResponseRecorder {
+				r := httptest.NewRequest("POST", "https://"+baseHost+"/login", strings.NewReader(url.Values{"login": {"alice"}, "password": {password}}.Encode()))
+				r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+				r.RemoteAddr = "203.0.113.7:40000"
+				w := httptest.NewRecorder()
+				h.ServeHTTP(w, r)
+				return w
+			}
+			if w := post("wrong"); w.Code != 401 {
+				t.Fatalf("%s: wrong password: %d", tc.mode, w.Code)
+			}
+			if c := sessionCookie(post(testPassword).Result()); c == "" {
+				t.Fatalf("%s: alice not signed in", tc.mode)
+			}
+			var evs []directory.AuditEvent
+			if err := gdb.Where("action IN ?", []string{"signin.failure", "signin.success"}).Find(&evs).Error; err != nil || len(evs) != 2 {
+				t.Fatalf("%s: %d events, %v", tc.mode, len(evs), err)
+			}
+			for _, e := range evs {
+				if got := ""; e.ClientAddr != nil {
+					got = *e.ClientAddr
+					if got != tc.want {
+						t.Errorf("%s: %s recorded %q", tc.mode, e.Action, got)
+					}
+				} else if tc.want != "" {
+					t.Errorf("%s: %s recorded no address", tc.mode, e.Action)
+				}
+			}
+			log := buf.String()
+			if strings.Contains(log, "203.0.113.7") || (tc.want == "") == strings.Contains(log, "client=") ||
+				(tc.want != "" && !strings.Contains(log, "client="+tc.want)) {
+				t.Errorf("%s: access log:\n%s", tc.mode, log)
+			}
+			var ips []string
+			if err := gdb.Table("sessions").Where("user_id = ?", f.alice.ID).Pluck("ip", &ips).Error; err != nil || len(ips) == 0 {
+				t.Fatalf("%s: sessions %v, %v", tc.mode, ips, err)
+			}
+			for _, ip := range ips {
+				if ip != "203.0.113.7" {
+					t.Errorf("%s: session address %q", tc.mode, ip)
+				}
 			}
 		}
 	})

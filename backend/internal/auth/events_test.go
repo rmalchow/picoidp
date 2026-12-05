@@ -97,11 +97,17 @@ func TestSignInEventsPassword(t *testing.T) {
 		if _, err := f.s.Login(req, "", "x", "", client, "", nil); !errors.Is(err, ErrBadCredentials) {
 			t.Fatal(err)
 		}
+		// An over-long password with alice's name: a wrong password, targeting her.
+		if _, err := f.s.Login(req, "alice", strings.Repeat("x", MaxPasswordLen+1), "", client, "", nil); !errors.Is(err, ErrBadCredentials) {
+			t.Fatal(err)
+		}
 		cookie := f.login(t, pw)
 		evs := f.signins(t)
-		if len(evs) != 4 {
+		if len(evs) != 5 {
 			t.Fatalf("%d events", len(evs))
 		}
+		wantEvent(t, evs[3], "signin.failure", "anonymous", &f.alice, `{"reason":"password","step":"password"}`)
+		evs = append(evs[:3], evs[4])
 		wantEvent(t, evs[0], "signin.failure", "anonymous", &f.alice, `{"reason":"password","step":"password"}`)
 		wantEvent(t, evs[1], "signin.failure", "anonymous", nil, `{"reason":"unknown","step":"password"}`)
 		wantEvent(t, evs[2], "signin.failure", "anonymous", nil, `{"reason":"unknown","step":"password"}`)
@@ -118,7 +124,7 @@ func TestSignInEventsPassword(t *testing.T) {
 				t.Errorf("trail contains %q:\n%s", secret, tr)
 			}
 		}
-		if c := f.counts(t); c["password/failure"] != 3 || c["password/success"] != 1 || c["signin/success"] != 1 || len(c) != 3 {
+		if c := f.counts(t); c["password/failure"] != 4 || c["password/success"] != 1 || c["signin/success"] != 1 || len(c) != 3 {
 			t.Errorf("counts %v", c)
 		}
 	})
@@ -330,6 +336,15 @@ func TestSignInEventsForgot(t *testing.T) {
 		if c := f.counts(t); c["password_reset/requested"] != 2 {
 			t.Errorf("counts %v", c)
 		}
+		// A refused request targets the user the name resolves to.
+		var th *ThrottledError
+		for i := 0; !errors.As(f.s.RequestReset(req, "alice", addrN(50)), &th); i++ {
+			if i == 10 {
+				t.Fatal("never throttled")
+			}
+		}
+		evs = f.signins(t)
+		wantEvent(t, evs[len(evs)-1], "signin.throttled", "anonymous", &f.alice, `{"by":"address","retry_after":1,"step":"password_reset"}`)
 	})
 }
 

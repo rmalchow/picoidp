@@ -27,7 +27,15 @@ const MaxLinkToken = 100
 // recorded as user.password.reset.request, targeting the user login names, if any, with the
 // request's client address (sign-in-statistics design.md Decisions 1, 2).
 func (s *Service) RequestReset(ctx context.Context, login string, client Client) error {
-	if err := s.admit(ctx, stepPasswordReset, "", "forgot:"+AddrKey(client.Addr), nil); err != nil {
+	// A refusal targets the user login names (asked only for the first of an episode, one lookup
+	// for known and unknown names alike).
+	named := func() *directory.User {
+		if u, err := s.dir.UserByLogin(ctx, login); err == nil {
+			return &u
+		}
+		return nil
+	}
+	if err := s.admit(ctx, stepPasswordReset, "", "forgot:"+AddrKey(client.Addr), named); err != nil {
 		return err
 	}
 	s.count(stepPasswordReset, "requested")

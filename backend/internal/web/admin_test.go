@@ -55,6 +55,8 @@ type adminFixture struct {
 	apps, finance      directory.Folder
 	alice, carol, erin directory.User
 	wiki               directory.Group
+	// serve builds a server of the fixture's mounts with another log and client address mode.
+	serve func(log *slog.Logger, mode clientaddr.Mode) http.Handler
 }
 
 func newAdminFixture(t *testing.T, gdb *gorm.DB, adminURL string) *adminFixture {
@@ -103,8 +105,11 @@ func newAdminFixture(t *testing.T, gdb *gorm.DB, adminURL string) *adminFixture 
 		BaseURL: testIssuer, AdminURL: adminURL, Keys: testKeys})
 	sqlDB, err := gdb.DB()
 	must(err)
-	f.handler = server.New(sqlDB, log, server.HostName(strings.TrimPrefix(adminURL, "https://")),
-		[]func(*http.ServeMux){provider.Mount, pages.Base}, []func(*http.ServeMux){pages.Admin}, pages.ClientAddr, clientaddr.Full).Handler
+	f.serve = func(log *slog.Logger, mode clientaddr.Mode) http.Handler {
+		return server.New(sqlDB, log, server.HostName(strings.TrimPrefix(adminURL, "https://")),
+			[]func(*http.ServeMux){provider.Mount, pages.Base}, []func(*http.ServeMux){pages.Admin}, pages.ClientAddr, mode).Handler
+	}
+	f.handler = f.serve(log, clientaddr.Full)
 	return f
 }
 

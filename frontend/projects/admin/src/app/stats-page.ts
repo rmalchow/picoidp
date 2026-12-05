@@ -117,17 +117,23 @@ export class StatsPage {
     return s ? totals(s) : [];
   });
   protected readonly sum = total;
+  /** The latest request: an answer to an earlier one (a period left before it arrived) is dropped. */
+  private seq = 0;
 
   constructor() {
     effect(() => {
       const q = periodQuery(this.current(), new Date());
       untracked(() => {
+        const n = ++this.seq;
         this.api.statistics(q).then(
           (s) => {
+            if (n !== this.seq) return;
             this.error.set('');
             this.stats.set(s);
           },
-          () => this.error.set('The statistics could not be loaded.'),
+          () => {
+            if (n === this.seq) this.error.set('The statistics could not be loaded.');
+          },
         );
       });
     });

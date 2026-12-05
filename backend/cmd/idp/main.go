@@ -140,10 +140,13 @@ func run(ctx context.Context, environ []string, out io.Writer) int {
 	purges.Go(func() { authn.RunPurge(purgeCtx, time.Hour) })
 	purges.Go(func() { provider.RunMaintain(purgeCtx, time.Hour) })
 	purges.Go(func() { counter.Run(purgeCtx, time.Minute) })
-	defer func() { stopPurge(); purges.Wait() }()
-	// The last counts are stored after server.Run has returned (the requests in flight have been
-	// answered and counted) and before the pool closes: a fresh context, since ctx is done by then.
+	// After server.Run has returned (the requests in flight have been answered and counted): the
+	// purges and the minute's flush stop, then the last counts are stored, before the pool closes.
+	// The last flush follows the periodic one, so that a periodic flush cancelled by the shutdown
+	// has put its counts back before it; a fresh context, since ctx is done by then.
 	defer func() {
+		stopPurge()
+		purges.Wait()
 		flushCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		_ = counter.Flush(flushCtx)

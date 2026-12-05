@@ -23,7 +23,7 @@ PostgreSQL and MariaDB (`internal/db/dbtest`, `development/dev test`).
 
 - [x] 4.1 New `internal/stats`: fixed metric/action list; `Counter.Add` (hour at the event, always `UTC().Truncate(time.Hour)`); `Flush` (one transaction, keys sorted by hour, metric, action, `clause.OnConflict` adding `count`), failed flush keeps and merges pending counts and logs `statistics not stored`; `Run(ctx, interval)` flushing every interval; `Purge(ctx, before)`; `Read(ctx, from, to, bucket)` summing hourly rows into zero-filled series in Go
 - [x] 4.2 Store tests (all three dialects): two counters on one database add up, also flushing concurrently with overlapping keys; same hour across two flushes adds, also with the process time zone set to `Europe/Berlin`; failed flush retried; purge deletes before the cut-off only; hourly and daily bucketing, UTC day boundaries, zero fill
-- [x] 4.3 `cmd/idp/main.go`: create the counter, run its loop with the purges, hand it to `auth`; register `defer counter.Flush(<fresh 5-second context>)` after the purges' defer, so the final flush runs after `server.Run` has returned (requests drained) and before the pool closes (design Decision 5)
+- [x] 4.3 `cmd/idp/main.go`: create the counter, run its loop with the purges, hand it to `auth`; the purges' defer stops and waits for the loop, then calls `counter.Flush(<fresh 5-second context>)`, so the final flush runs after `server.Run` has returned (requests drained), after the last periodic flush, and before the pool closes (design Decision 5)
 
 ## 5. Recording and counting in `internal/auth` (Decisions 2, 4, 5, 6)
 

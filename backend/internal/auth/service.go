@@ -164,16 +164,20 @@ type Outcome struct {
 func (s *Service) Login(ctx context.Context, login, password, ret string, client Client, prevCookie string, passkeyOnly func(context.Context) (bool, error)) (Outcome, error) {
 	// Lengths first (request-limits design Decision 3): an empty or over-long name names no
 	// account, so it is counted on the address only and never folded; an over-long password is a
-	// wrong one, counted on the name like any other. Either way nothing of it is looked up or
-	// hashed, and the dummy verification below keeps the failure's shape.
+	// wrong one, counted on the name like any other. Neither is folded, hashed or (the name) looked
+	// up, and the dummy verification below keeps the failure's shape.
 	acct, addr := "", AddrKey(client.Addr)
 	if login != "" && utf8.RuneCountInString(login) <= directory.MaxLogin {
 		acct = "login:" + db.Key(login)
 	} else {
 		login = ""
 	}
-	if utf8.RuneCountInString(password) > MaxPasswordLen {
-		login, password = "", ""
+	// An over-long password is never hashed and its stored hash never read; the name is still
+	// looked up, as for any wrong password, so that the failure targets the user it names
+	// (sign-in-statistics design.md Decision 14).
+	tooLong := utf8.RuneCountInString(password) > MaxPasswordLen
+	if tooLong {
+		password = ""
 	}
 	// The user a refusal names, looked up for the first refusal of an episode only, and the same
 	// way for known and unknown names.
@@ -193,12 +197,14 @@ func (s *Service) Login(ctx context.Context, login, password, ret string, client
 	case errors.Is(err, directory.ErrNotFound):
 	case err != nil:
 		return Outcome{}, err
+	case tooLong: // the dummy verification below, as for an unknown name
 	default:
 		if hash, err = storedHash(s.db.WithContext(ctx), u.ID); err != nil {
 			return Outcome{}, err
 		}
 	}
 	ok, rehash, err := s.hasher.Verify(ctx, password, hash)
+	ok = ok && !tooLong
 	if errors.Is(err, ErrUnknownPepper) {
 		s.log.ErrorContext(ctx, ErrUnknownPepper.Error(), "user_id", u.ID)
 	} else if err != nil {
