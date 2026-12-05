@@ -61,3 +61,7 @@ your instance.
 ## License
 
 [Apache License 2.0](LICENSE). Copyright 2026 Ruben Malchow.
+
+The built-in application logos are marks from [Simple Icons](https://simpleicons.org), taken only
+where released under CC0 1.0 (see `backend/internal/applogos/NOTICE.md`). The marks are trademarks of
+their respective owners. Their use here identifies the applications and implies no endorsement.

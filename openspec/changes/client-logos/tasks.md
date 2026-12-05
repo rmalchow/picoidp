@@ -2,10 +2,10 @@ Paths are under `backend/internal/` or `frontend/projects/` unless written out.
 
 ## 1. Built-in set (design Decisions 2, 3, 4)
 
-- [ ] 1.1 `frontend/scripts/app-logos.mjs`: pinned `simple-icons@16.39.0`, fetched with `npm pack` into a temporary directory and removed afterwards; the list of names (design Decision 2) with the four title overrides; fails naming the mark when a name is missing or its data carries a licence other than `CC0-1.0`, or a name is `upload`; writes one `backend/internal/applogos/{name}.svg` per name (`viewBox="-7 -7 38 38"`, `<title>`, white circle `cx=12 cy=12 r=19`, the path in the brand colour, black below 1.5:1 against white) after removing the old SVGs, and `frontend/projects/admin/src/app/app-logos.ts` (`APP_LOGOS: readonly { name: string; title: string }[]`, sorted by title, with a generated-file header naming the script)
-- [ ] 1.2 Run the script; commit the 78 SVGs and `app-logos.ts`
-- [ ] 1.3 `backend/internal/applogos/NOTICE.md`: source (Simple Icons, https://simpleicons.org, npm `simple-icons` 16.39.0), CC0 1.0, the trademark note, how to regenerate; `applogos.go`: `//go:embed *.svg`, `Has(name string) bool`, `File(name) ([]byte, bool)`
-- [ ] 1.4 `README.md`: the two sentences on the marks under its licence section
+- [x] 1.1 `frontend/scripts/app-logos.mjs`: pinned `simple-icons@16.39.0`, fetched with `npm pack` into a temporary directory and removed afterwards; the list of names (design Decision 2) with the four title overrides; fails naming the mark when a name is missing or its data carries a licence other than `CC0-1.0`, or a name is `upload`; writes one `backend/internal/applogos/{name}.svg` per name (`viewBox="-7 -7 38 38"`, `<title>`, white circle `cx=12 cy=12 r=19`, the path in the brand colour, black below 1.5:1 against white) after removing the old SVGs, and `frontend/projects/admin/src/app/app-logos.ts` (`APP_LOGOS: readonly { name: string; title: string }[]`, sorted by title, with a generated-file header naming the script)
+- [x] 1.2 Run the script; commit the 78 SVGs and `app-logos.ts`
+- [x] 1.3 `backend/internal/applogos/NOTICE.md`: source (Simple Icons, https://simpleicons.org, npm `simple-icons` 16.39.0), CC0 1.0, the trademark note, how to regenerate; `applogos.go`: `//go:embed *.svg`, `Has(name string) bool`, `File(name) ([]byte, bool)`
+- [x] 1.4 `README.md`: the two sentences on the marks under its licence section
 
 ## 2. Schema and directory (Decisions 1, 5, 11)
 
