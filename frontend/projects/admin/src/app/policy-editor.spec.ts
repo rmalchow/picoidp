@@ -90,9 +90,9 @@ async function save(fixture: ComponentFixture<unknown>, el: HTMLElement, s: 'str
   section(el, s).querySelector('form')!.dispatchEvent(new Event('submit'));
   await settle(fixture);
 }
-/** Every control of the grids, as what a mode switch must not move: its kind and name. */
+/** Every control of the bands, as what a mode switch must not move: its kind and name. */
 const controls = (el: HTMLElement) =>
-  [...el.querySelectorAll<HTMLElement>('.grid input, .grid idp-policy-switch button')].map((c) => `${c.tagName}:${c.getAttribute('aria-label')}`);
+  [...el.querySelectorAll<HTMLElement>('.ctl input, .ctl idp-policy-switch button')].map((c) => `${c.tagName}:${c.getAttribute('aria-label')}`);
 
 describe('PolicyEditor', () => {
   it('draws the same controls in reading and editing, disabled while reading, one section edited at a time', async () => {
@@ -101,7 +101,8 @@ describe('PolicyEditor', () => {
     expect(text(section(el, 'signup').querySelector('h2'))).toBe('Sign-up');
     expect(text(section(el, 'strength').querySelector('.colhead'))).toBe('Clients may override');
     const before = controls(el);
-    expect([...el.querySelectorAll<HTMLInputElement>('.grid input')].every((i) => i.disabled)).toBe(true);
+    expect(before.length).toBeGreaterThan(0);
+    expect([...el.querySelectorAll<HTMLInputElement>('.ctl input')].every((i) => i.disabled)).toBe(true);
     expect(toggle(el, 'Allow sign-up')!.checked).toBe(false);
     expect(bar(el, 'Required sign-in')!.dataset['value']).toBe('mfa');
     expect(step(el, 'Security key, touch only', 'Second factor')!.checked).toBe(true);
@@ -174,7 +175,7 @@ describe('PolicyEditor', () => {
       expect(own(el, 'Allow sign-up')!.disabled).toBe(true);
       expect(own(el, 'Require approval')!.getAttribute('aria-label')).toBe('Require approval: locked to default');
       expect(bar(el, 'Security key, touch only: locked to default')).toBeTruthy();
-      expect(text(section(el, 'strength').querySelector('.intro'))).toBe('What crm demands at sign-in.');
+      expect(text(section(el, 'strength').querySelector('.expl'))).toMatch(/^What crm demands at sign-in\. /);
     });
 
     it('cycles a boolean follows default, off, on, and saves the own value', async () => {
@@ -203,7 +204,7 @@ describe('PolicyEditor', () => {
       const { fixture, el, api } = await setup(client('crm'), { def, crm });
       edit(fixture, el);
       expect(step(el, 'Required sign-in', 'Use default')!.checked).toBe(true);
-      click(fixture, step(el, 'Required sign-in', 'Second factor'));
+      click(fixture, step(el, 'Required sign-in', 'TOTP'));
       click(fixture, step(el, 'Synced passkey, PIN or biometrics', 'Second factor'));
       await save(fixture, el);
       expect(api.patchPolicy).toHaveBeenCalledWith('crm', { require_mfa: true, require_passkey: false, passkey_synced_uv: 'second-factor' });

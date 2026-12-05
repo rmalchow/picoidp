@@ -23,11 +23,6 @@ const LABEL: Record<PolicyField, string> = {
   allow_signup: 'Allow sign-up', require_approval: 'Require approval', signup_folder_id: 'Sign-up folder',
 };
 const LEVEL_LABEL = 'Required sign-in';
-const LEVEL_HELP = 'What a sign-in must include besides the password. A passkey counts as a second factor.';
-const HELP: Partial<Record<PolicyField, string>> = {
-  allow_signup: 'Shows a sign-up link on the sign-in page.', require_approval: 'New accounts wait for an administrator.',
-  signup_folder_id: 'Where new accounts are created.',
-};
 const SIGNUP_BOOLS: readonly BoolPolicyField[] = ['allow_signup', 'require_approval'];
 const FIELDS: Record<Section, readonly PolicyField[]> = {
   strength: [...LEVEL_FIELDS, ...PASSKEY_FIELDS],
@@ -55,7 +50,8 @@ const levelOf = (mfa: boolean, passkey: boolean): Level => (passkey ? 'passkey' 
  * switching modes moves nothing (owner feedback of 2026-12-05): toggles for booleans, a filled bar
  * for Required sign-in and each passkey kind. A client page has a Default column (always disabled)
  * and a This client column whose controls also "follow the default" (an empty outline), or show a
- * lock where the default does not let clients override the row.
+ * lock where the default does not let clients override the row. Each section is laid out as bands,
+ * explanation left, rows right, all rows on one column template (sign-in-panel-polish).
  */
 @Component({
   selector: 'idp-policy-editor',
@@ -86,150 +82,181 @@ const levelOf = (mfa: boolean, passkey: boolean): Level => (passkey ? 'passkey' 
               </div>
             }
           </div>
-          <p class="muted intro">
-            @if (sec === 'strength') {
-              @if (client(); as c) { What {{ c.client_id }} demands at sign-in. }
-              @else { What applications and the administration demand at sign-in. The passkey table also applies to My profile. }
-            } @else {
-              Whether people can create their own account, and where it is created.
-            }
-          </p>
-          @if (generalError() && errAt() === sec) { <p class="kit-msg bad" role="alert">{{ generalError() }}</p> }
-          @if (sec === 'signup') {
-            @if (signupClients().length) {
-              <div class="kit-msg info signup-clients" role="status">
-                <span>Users who sign up can sign in to:</span>
-                @for (c of signupClients(); track c.id) { <idp-chip [obj]="c" size="inline" kindHint="client" /> }
-              </div>
-            }
-            @if (noFolderWarning()) {
-              <p class="kit-msg warn" role="alert">Sign-up is on, but there is no sign-up folder: nobody can sign up.</p>
-            }
-            @if (notAdmitted(); as w) { <p class="kit-msg warn" role="alert">{{ w }}</p> }
-          }
           <form [id]="uid + sec" novalidate (submit)="save($event)">
-            <div class="grid">
-              <div class="row colhead" aria-hidden="true">
-                <span class="c0"></span>
-                @if (client()) {
-                  <span class="ch">Default</span><span class="ch">This client</span>
-                } @else {
-                  <span class="ch"></span>
-                  <span class="ch">Clients may override @if (configTag('overridable'); as t) { <span class="pill"><idp-icon name="lock" class="lock" />{{ t }}</span> }</span>
-                }
+            @if (sec === 'strength') {
+              <!-- Band: Required sign-in, titled by the section's heading (sign-in-panel-polish Decision 1). -->
+              <div class="band">
+                <div class="expl muted">
+                  <p>@if (client(); as c) { What {{ c.client_id }} demands at sign-in. } @else { What applications and the administration demand at sign-in. }
+                    Password: any sign-in is enough. TOTP: a second factor, the code of an authenticator app after the password; a passkey
+                    used as second factor or a recovery code counts as well, and so does a passkey with PIN or biometrics that signs in alone.
+                    Passkey: a passkey, after the password or, with PIN or biometrics, alone.</p>
+                </div>
+                <div class="ctl">
+                  <ng-container [ngTemplateOutlet]="msgs" [ngTemplateOutletContext]="{ sec }" />
+                  <ng-container [ngTemplateOutlet]="head" [ngTemplateOutletContext]="{ pill: true }" />
+                  <ng-container [ngTemplateOutlet]="scale" [ngTemplateOutletContext]="{ steps: levelSteps }" />
+                  <!-- Required sign-in: require_mfa and require_passkey as one bar. -->
+                  <div class="row" data-field="level">
+                    <div class="lbl">
+                      <span class="adm-label">{{ levelLabel }}</span>
+                      @for (t of levelTags(); track t) { <span><span class="pill"><idp-icon name="lock" class="lock" />{{ t }}</span></span> }
+                    </div>
+                    @if (client()) {
+                      <div class="cell"><idp-step-bar [steps]="levelSteps" [value]="defaultsLevel()" [label]="levelLabel + ', default'" [disabled]="true" /></div>
+                      <div class="cell val">
+                        <idp-step-bar [steps]="levelSteps" [value]="ownLevel()" [label]="levelLabel" [followable]="true" [locked]="levelLocked()"
+                          [disabled]="!levelEditable()" (changed)="setLevel($any($event))" />
+                        <ng-container [ngTemplateOutlet]="errs" [ngTemplateOutletContext]="{ fs: levelFields }" />
+                      </div>
+                    } @else {
+                      <div class="cell val">
+                        <idp-step-bar [steps]="levelSteps" [value]="defaultLevel()" [label]="levelLabel" [disabled]="!levelEditable()" (changed)="setLevel($any($event))" />
+                        <ng-container [ngTemplateOutlet]="errs" [ngTemplateOutletContext]="{ fs: levelFields }" />
+                      </div>
+                      <div class="cell">
+                        <idp-toggle [checked]="levelOverridable()" [label]="'Clients may override ' + levelLabel" [readonly]="!ovrEditable(sec)"
+                          (changed)="setLevelOverridable($event)" />
+                      </div>
+                    }
+                    @if (levelKept(); as k) { <ng-container [ngTemplateOutlet]="keptLine" [ngTemplateOutletContext]="{ k, fs: levelFields, name: levelLabel }" /> }
+                  </div>
+                </div>
               </div>
 
-              @if (sec === 'strength') {
-                <!-- Required sign-in: require_mfa and require_passkey as one bar. -->
-                <div class="row" data-field="level">
-                  <div class="lbl">
-                    <span class="adm-label">{{ levelLabel }}</span>
-                    <span class="help muted">{{ levelHelp }}</span>
-                    @for (t of levelTags(); track t) { <span><span class="pill"><idp-icon name="lock" class="lock" />{{ t }}</span></span> }
-                  </div>
-                  @if (client()) {
-                    <div class="cell"><idp-step-bar [steps]="levelSteps" [value]="defaultsLevel()" [label]="levelLabel + ', default'" [disabled]="true" /></div>
-                    <div class="cell val">
-                      <idp-step-bar [steps]="levelSteps" [value]="ownLevel()" [label]="levelLabel" [followable]="true" [locked]="levelLocked()"
-                        [disabled]="!levelEditable()" (changed)="setLevel($any($event))" />
-                      <ng-container [ngTemplateOutlet]="errs" [ngTemplateOutletContext]="{ fs: levelFields }" />
-                    </div>
-                  } @else {
-                    <div class="cell val">
-                      <idp-step-bar [steps]="levelSteps" [value]="defaultLevel()" [label]="levelLabel" [disabled]="!levelEditable()" (changed)="setLevel($any($event))" />
-                      <ng-container [ngTemplateOutlet]="errs" [ngTemplateOutletContext]="{ fs: levelFields }" />
-                    </div>
-                    <div class="cell">
-                      <idp-toggle [checked]="levelOverridable()" [label]="'Clients may override ' + levelLabel" [readonly]="!ovrEditable(sec)"
-                        (changed)="setLevelOverridable($event)" />
-                    </div>
-                  }
-                  @if (levelKept(); as k) { <ng-container [ngTemplateOutlet]="keptLine" [ngTemplateOutletContext]="{ k, fs: levelFields, name: levelLabel }" /> }
-                </div>
-
-                <div class="pk-head">
+              <div class="band">
+                <div class="expl muted">
                   <h3>Which passkeys count</h3>
-                  <p class="help muted">Security key: the authenticator says its passkey cannot be copied (not verified by the idp). Synced: kept in a
-                    password manager or cloud account. A PIN or biometrics never makes a passkey count for less.</p>
+                  <p>Security key: the authenticator says its passkey cannot be copied (not verified by the idp). Synced: kept in a
+                    password manager or cloud account. Sign-in: the passkey signs in alone. Second factor: only after the password.
+                    A PIN or biometrics never makes a passkey count for less.@if (!client()) { This table also applies to My profile. }</p>
                 </div>
-                <div class="row colhead" aria-hidden="true">
-                  <span class="c0"></span>
-                  <span class="ch scale">@for (s of useSteps; track s.value) { <span>{{ s.label }}</span> }</span>
-                  @if (client()) { <span class="ch scale own">@for (s of useSteps; track s.value) { <span>{{ s.label }}</span> }</span> }
-                  @else { <span class="ch"></span> }
-                </div>
-                @for (f of passkeyFields; track f) {
-                  <div class="row" [attr.data-field]="f">
-                    <ng-container [ngTemplateOutlet]="lbl" [ngTemplateOutletContext]="{ f }" />
-                    @if (client()) {
-                      <div class="cell"><idp-step-bar [steps]="useSteps" [value]="defaults()![f]" [label]="label[f] + ', default'" [disabled]="true" /></div>
-                      <div class="cell val">
-                        <idp-step-bar [steps]="useSteps" [value]="form()[f]" [label]="label[f]" [followable]="true" [locked]="locked(f)"
-                          [disabled]="!editableField(f, sec)" (changed)="setUse(f, $any($event))" />
-                        <ng-container [ngTemplateOutlet]="errs" [ngTemplateOutletContext]="{ fs: [f] }" />
-                      </div>
-                    } @else {
-                      <div class="cell val">
-                        <idp-step-bar [steps]="useSteps" [value]="useOf(f)" [label]="label[f]" [disabled]="!editableField(f, sec)" (changed)="setUse(f, $any($event))" />
-                        <ng-container [ngTemplateOutlet]="errs" [ngTemplateOutletContext]="{ fs: [f] }" />
-                      </div>
-                      <div class="cell"><ng-container [ngTemplateOutlet]="ovrCell" [ngTemplateOutletContext]="{ f, sec }" /></div>
-                    }
-                    @if (kept(f); as k) { <ng-container [ngTemplateOutlet]="keptLine" [ngTemplateOutletContext]="{ k, fs: [f], name: label[f] }" /> }
-                  </div>
-                }
-              } @else {
-                @for (f of signupBools; track f) {
-                  <div class="row" [attr.data-field]="f">
-                    <ng-container [ngTemplateOutlet]="lbl" [ngTemplateOutletContext]="{ f }" />
-                    @if (client()) {
-                      <div class="cell"><idp-toggle [checked]="defaults()![f]" [label]="label[f] + ', default'" [readonly]="true" /></div>
-                      <div class="cell val">
-                        <idp-policy-switch [value]="form()[f]" [label]="label[f]" [locked]="locked(f)" [disabled]="!editableField(f, sec)" (changed)="setBool(f, $event)" />
-                        <ng-container [ngTemplateOutlet]="errs" [ngTemplateOutletContext]="{ fs: [f] }" />
-                      </div>
-                    } @else {
-                      <div class="cell val">
-                        <idp-toggle [checked]="defaultBool(f)" [label]="label[f]" [readonly]="!editableField(f, sec)" (changed)="setBool(f, $event)" />
-                        <ng-container [ngTemplateOutlet]="errs" [ngTemplateOutletContext]="{ fs: [f] }" />
-                      </div>
-                      <div class="cell"><ng-container [ngTemplateOutlet]="ovrCell" [ngTemplateOutletContext]="{ f, sec }" /></div>
-                    }
-                    @if (kept(f); as k) { <ng-container [ngTemplateOutlet]="keptLine" [ngTemplateOutletContext]="{ k, fs: [f], name: label[f] }" /> }
-                  </div>
-                }
-                <div class="row" data-field="signup_folder_id">
-                  <ng-container [ngTemplateOutlet]="lbl" [ngTemplateOutletContext]="{ f: folder }" />
-                  @if (client()) {
-                    <div class="cell folder">
-                      <idp-folder-field label="Default sign-up folder" [readonly]="true" [value]="folderRef(defaults()!.signup_folder_id)"
-                        [placeholder]="defaults()!.signup_folder_id ? 'Folder deleted' : 'None'" />
+                <div class="ctl">
+                  <ng-container [ngTemplateOutlet]="head" [ngTemplateOutletContext]="{ pill: false }" />
+                  <ng-container [ngTemplateOutlet]="scale" [ngTemplateOutletContext]="{ steps: useSteps }" />
+                  @for (f of passkeyFields; track f) {
+                    <div class="row" [attr.data-field]="f">
+                      <ng-container [ngTemplateOutlet]="lbl" [ngTemplateOutletContext]="{ f }" />
+                      @if (client()) {
+                        <div class="cell"><idp-step-bar [steps]="useSteps" [value]="defaults()![f]" [label]="label[f] + ', default'" [disabled]="true" /></div>
+                        <div class="cell val">
+                          <idp-step-bar [steps]="useSteps" [value]="form()[f]" [label]="label[f]" [followable]="true" [locked]="locked(f)"
+                            [disabled]="!editableField(f, sec)" (changed)="setUse(f, $any($event))" />
+                          <ng-container [ngTemplateOutlet]="errs" [ngTemplateOutletContext]="{ fs: [f] }" />
+                        </div>
+                      } @else {
+                        <div class="cell val">
+                          <idp-step-bar [steps]="useSteps" [value]="useOf(f)" [label]="label[f]" [disabled]="!editableField(f, sec)" (changed)="setUse(f, $any($event))" />
+                          <ng-container [ngTemplateOutlet]="errs" [ngTemplateOutletContext]="{ fs: [f] }" />
+                        </div>
+                        <div class="cell"><ng-container [ngTemplateOutlet]="ovrCell" [ngTemplateOutletContext]="{ f, sec }" /></div>
+                      }
+                      @if (kept(f); as k) { <ng-container [ngTemplateOutlet]="keptLine" [ngTemplateOutletContext]="{ k, fs: [f], name: label[f] }" /> }
                     </div>
                   }
-                  <div class="cell val folder">
-                    <div class="line">
-                      <idp-folder-field label="Sign-up folder" need="create" refusal="You may not create users here"
-                        [readonly]="!editableField(folder, sec)" [value]="locked(folder) ? null : folderRef(form().signup_folder_id)"
-                        [placeholder]="folderPlaceholder(sec)" (picked)="setFolder($event)" (cleared)="setFolderNone()" />
-                      @if (locked(folder)) { <idp-icon name="lock" class="lock" aria-hidden="true" /> }
-                    </div>
-                    <ng-container [ngTemplateOutlet]="errs" [ngTemplateOutletContext]="{ fs: [folder] }" />
-                  </div>
-                  @if (!client()) { <div class="cell"><ng-container [ngTemplateOutlet]="ovrCell" [ngTemplateOutletContext]="{ f: folder, sec }" /></div> }
-                  @if (kept(folder); as k) { <ng-container [ngTemplateOutlet]="keptLine" [ngTemplateOutletContext]="{ k, fs: [folder], name: label[folder] }" /> }
                 </div>
-              }
-            </div>
+              </div>
+            } @else {
+              <!-- Band: Sign-up, titled by the section's heading. -->
+              <div class="band">
+                <div class="expl muted">
+                  <p>Whether people can create their own account, and where it is created. Allow sign-up shows a sign-up link on the
+                    sign-in page; with Require approval, new accounts wait for an administrator; the sign-up folder is where they are created.</p>
+                </div>
+                <div class="ctl">
+                  <ng-container [ngTemplateOutlet]="msgs" [ngTemplateOutletContext]="{ sec }" />
+                  <ng-container [ngTemplateOutlet]="head" [ngTemplateOutletContext]="{ pill: true }" />
+                  @for (f of signupBools; track f) {
+                    <div class="row" [attr.data-field]="f">
+                      <ng-container [ngTemplateOutlet]="lbl" [ngTemplateOutletContext]="{ f }" />
+                      @if (client()) {
+                        <div class="cell"><idp-toggle [checked]="defaults()![f]" [label]="label[f] + ', default'" [readonly]="true" /></div>
+                        <div class="cell val">
+                          <idp-policy-switch [value]="form()[f]" [label]="label[f]" [locked]="locked(f)" [disabled]="!editableField(f, sec)" (changed)="setBool(f, $event)" />
+                          <ng-container [ngTemplateOutlet]="errs" [ngTemplateOutletContext]="{ fs: [f] }" />
+                        </div>
+                      } @else {
+                        <div class="cell val">
+                          <idp-toggle [checked]="defaultBool(f)" [label]="label[f]" [readonly]="!editableField(f, sec)" (changed)="setBool(f, $event)" />
+                          <ng-container [ngTemplateOutlet]="errs" [ngTemplateOutletContext]="{ fs: [f] }" />
+                        </div>
+                        <div class="cell"><ng-container [ngTemplateOutlet]="ovrCell" [ngTemplateOutletContext]="{ f, sec }" /></div>
+                      }
+                      @if (kept(f); as k) { <ng-container [ngTemplateOutlet]="keptLine" [ngTemplateOutletContext]="{ k, fs: [f], name: label[f] }" /> }
+                    </div>
+                  }
+                  <div class="row" data-field="signup_folder_id">
+                    <ng-container [ngTemplateOutlet]="lbl" [ngTemplateOutletContext]="{ f: folder }" />
+                    @if (client()) {
+                      <div class="cell folder">
+                        <idp-folder-field label="Default sign-up folder" [readonly]="true" [value]="folderRef(defaults()!.signup_folder_id)"
+                          [placeholder]="defaults()!.signup_folder_id ? 'Folder deleted' : 'None'" />
+                      </div>
+                    }
+                    <div class="cell val folder">
+                      <div class="line">
+                        <idp-folder-field label="Sign-up folder" need="create" refusal="You may not create users here"
+                          [readonly]="!editableField(folder, sec)" [value]="locked(folder) ? null : folderRef(form().signup_folder_id)"
+                          [placeholder]="folderPlaceholder(sec)" (picked)="setFolder($event)" (cleared)="setFolderNone()" />
+                        @if (locked(folder)) { <idp-icon name="lock" class="lock" aria-hidden="true" /> }
+                      </div>
+                      <ng-container [ngTemplateOutlet]="errs" [ngTemplateOutletContext]="{ fs: [folder] }" />
+                    </div>
+                    @if (!client()) { <div class="cell"><ng-container [ngTemplateOutlet]="ovrCell" [ngTemplateOutletContext]="{ f: folder, sec }" /></div> }
+                    @if (kept(folder); as k) { <ng-container [ngTemplateOutlet]="keptLine" [ngTemplateOutletContext]="{ k, fs: [folder], name: label[folder] }" /> }
+                  </div>
+                </div>
+              </div>
+            }
           </form>
         </section>
       }
     }
 
-    <!-- A row's label, its help, and a configured field's tag (settings-provisioning design Decision 14). -->
+    <!-- At the top of a band's controls, across its columns (Decision 5): a save error without a field; on Sign-up its note and warnings. -->
+    <ng-template #msgs let-sec="sec">
+      @if (generalError() && errAt() === sec) { <p class="kit-msg bad span" role="alert">{{ generalError() }}</p> }
+      @if (sec === 'signup') {
+        @if (signupClients().length) {
+          <div class="kit-msg info signup-clients span" role="status">
+            <span>Users who sign up can sign in to:</span>
+            @for (c of signupClients(); track c.id) { <idp-chip [obj]="c" size="inline" kindHint="client" /> }
+          </div>
+        }
+        @if (noFolderWarning()) {
+          <p class="kit-msg warn span" role="alert">Sign-up is on, but there is no sign-up folder: nobody can sign up.</p>
+        }
+        @if (notAdmitted(); as w) { <p class="kit-msg warn span" role="alert">{{ w }}</p> }
+      }
+    </ng-template>
+
+    <!-- A band's header row (Decision 3); the configured-overridable pill once per section, in its first band. -->
+    <ng-template #head let-pill="pill">
+      <div class="row colhead" aria-hidden="true">
+        <span class="c0"></span>
+        @if (client()) {
+          <span class="ch">Default</span><span class="ch">This client</span>
+        } @else {
+          <span class="ch"></span>
+          <span class="ch">Clients may override @if (pill && configTag('overridable'); as t) { <span class="pill"><idp-icon name="lock" class="lock" />{{ t }}</span> }</span>
+        }
+      </div>
+    </ng-template>
+
+    <!-- A bar band's legend: the step names over each bar column (Decision 4). -->
+    <ng-template #scale let-steps="steps">
+      <div class="row colhead" aria-hidden="true">
+        <span class="c0"></span>
+        <span class="ch scale">@for (s of steps; track s.value) { <span>{{ s.label }}</span> }</span>
+        @if (client()) { <span class="ch scale own">@for (s of steps; track s.value) { <span>{{ s.label }}</span> }</span> }
+        @else { <span class="ch"></span> }
+      </div>
+    </ng-template>
+
+    <!-- A row's label and a configured field's tag (settings-provisioning design Decision 14). -->
     <ng-template #lbl let-f="f">
       <div class="lbl">
         <span class="adm-label">{{ labelOf(f) }}</span>
-        @if (helpOf(f); as h) { <span class="help muted">{{ h }}</span> }
         @if (configTag(f); as t) { <span><span class="pill"><idp-icon name="lock" class="lock" />{{ t }}</span></span> }
       </div>
     </ng-template>
@@ -256,19 +283,25 @@ const levelOf = (mfa: boolean, passkey: boolean): Level => (passkey ? 'passkey' 
     </ng-template>
   `,
   styles: `
-    :host { display: flex; flex-direction: column; gap: var(--section-gap); --bar-max: 15rem; }
+    /* The panel's own width decides when the bands stack (Decision 6); one control column template for every band (Decision 3). */
+    :host { display: flex; flex-direction: column; gap: var(--section-gap); container-type: inline-size; --bar-max: 13rem;
+      --policy-cols: minmax(7rem, 1fr) minmax(0, var(--bar-max)) minmax(0, calc(var(--bar-max) + 2rem)); }
     /* While the confirmation asks, its own Cancel is the only one. */
     idp-confirm.asking ~ button { display: none; }
     /* Edit and Save / Cancel share one box of fixed size (owner feedback, Decision 13). */
     .actions { min-width: 12rem; min-height: var(--control-height); justify-content: flex-end; align-items: center; }
-    .intro { margin: calc(-1 * var(--space-2)) 0 var(--space-4); font-size: var(--font-size-s); }
-    /* Columns of fixed width: nothing changes width between reading and editing; no inner scrolling. */
-    .grid { display: grid; grid-template-columns: minmax(9rem, 16rem) minmax(0, var(--bar-max)) minmax(0, calc(var(--bar-max) + 2rem));
-      gap: var(--space-3) var(--space-5); align-items: start; }
+    form { display: flex; flex-direction: column; gap: var(--space-6); }
+    /* A band: its explanation in the left third, its rows in the right two thirds (Decision 1). */
+    .band { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: var(--space-5); align-items: start; }
+    .expl { font-size: var(--font-size-s); line-height: 1.5; }
+    .expl p { margin: 0; }
+    .expl h3 { margin: 0 0 var(--space-1); font-size: var(--font-size-m); color: var(--color-text); }
+    /* Tracks sized from the width alone: nothing changes width between reading and editing; no inner scrolling. */
+    .ctl { display: grid; grid-template-columns: var(--policy-cols); gap: var(--space-3) var(--space-4); align-content: start; align-items: start; }
+    .span { grid-column: 1 / -1; margin: 0; }
     .row { display: contents; }
-    .lbl { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: var(--control-height); justify-content: center; }
+    .lbl { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: var(--control-height); justify-content: center; min-width: 0; }
     .lbl .adm-label { margin: 0; }
-    .help { font-size: var(--font-size-xs); line-height: 1.4; margin: 0; }
     .colhead .ch { font-size: var(--font-size-xs); color: var(--color-text-muted); }
     .colhead .pill { margin-left: var(--space-2); }
     .scale { display: flex; gap: 2px; width: 100%; max-width: var(--bar-max); }
@@ -284,11 +317,10 @@ const levelOf = (mfa: boolean, passkey: boolean): Level => (passkey ? 'passkey' 
     .folder { width: 100%; }
     .folder idp-folder-field { flex: 1 1 auto; min-width: 0; width: 100%; }
     .signup-clients { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
-    .pk-head { grid-column: 1 / -1; margin-top: var(--space-4); }
-    .pk-head h3 { margin: 0 0 var(--space-1); font-size: var(--font-size-m); }
-    /* Narrow: the label above, the two columns below it, headed as on a wide screen. */
-    @media (max-width: 48rem) {
-      .grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); row-gap: var(--space-2); }
+    /* Narrow panel: the explanation above its rows, each label above its row, the two control columns below it, headed as when wide. */
+    @container (max-width: 52rem) {
+      .band { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+      .ctl { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); row-gap: var(--space-2); }
       .lbl { grid-column: 1 / -1; min-height: 0; }
       .colhead .c0 { display: none; }
       .kept { grid-column: 1 / -1; margin-top: 0; }
@@ -305,7 +337,6 @@ export class PolicyEditor {
   protected readonly uid = `policy-${++PolicyEditor.seq}-`;
   protected readonly label = LABEL;
   protected readonly levelLabel = LEVEL_LABEL;
-  protected readonly levelHelp = LEVEL_HELP;
   protected readonly levelFields = LEVEL_FIELDS;
   protected readonly levelSteps = LEVEL_STEPS;
   protected readonly useSteps = USE_STEPS;
@@ -423,10 +454,6 @@ export class PolicyEditor {
     return LABEL[f];
   }
 
-  protected helpOf(f: PolicyField): string | undefined {
-    return HELP[f];
-  }
-
   protected locked(f: PolicyField): boolean {
     return this.clientPolicy?.locked.includes(f) ?? false;
   }
@@ -466,7 +493,7 @@ export class PolicyEditor {
   }
 
   /**
-   * Required sign-in chosen: Password is neither field, Second factor require_mfa, Passkey both
+   * Required sign-in chosen: Password is neither field, TOTP require_mfa, Passkey both
    * (owner feedback, Decision 13; storage unchanged). On a client null sets neither (follows the
    * default); a level sets both, so that it does not depend on the default's.
    */

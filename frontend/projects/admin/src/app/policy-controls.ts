@@ -74,9 +74,13 @@ export const USE_STEPS: readonly Step[] = [
   { value: 'none', label: 'Not accepted' }, { value: 'second-factor', label: 'Second factor' }, { value: 'sign-in', label: 'Sign-in' },
 ];
 
-/** What a sign-in must include, in the bar's order: Require MFA and Require passkey as one row. */
+/**
+ * What a sign-in must include, in the bar's order: Require MFA and Require passkey as one row. The
+ * middle step (`mfa`, a second factor required) is labelled TOTP (sign-in-panel-polish Decision 4),
+ * though a passkey or a recovery code meets it too; the band's explanation says so.
+ */
 export const LEVEL_STEPS: readonly Step[] = [
-  { value: 'password', label: 'Password' }, { value: 'mfa', label: 'Second factor' }, { value: 'passkey', label: 'Passkey' },
+  { value: 'password', label: 'Password' }, { value: 'mfa', label: 'TOTP' }, { value: 'passkey', label: 'Passkey' },
 ];
 
 /**
