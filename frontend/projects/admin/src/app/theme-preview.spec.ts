@@ -1,14 +1,15 @@
 import { TestBed } from '@angular/core/testing';
 import { BUILT_IN, applied } from './login-theme';
 import type { LoginTheme } from './admin-api';
-import { ThemePreview } from './theme-preview';
+import { type PreviewBand, ThemePreview } from './theme-preview';
 
 const empty: LoginTheme = { wordmark: '', heading: '', message: '', accent: '', logo: null, background: null, updated_at: null, configured: {} };
 const crmLogo = { url: '/theme/crm-id/logo?v=2', content_type: 'image/png' };
 
-function render(theme: ReturnType<typeof applied>): HTMLElement {
+function render(theme: ReturnType<typeof applied>, band: PreviewBand | null = null): HTMLElement {
   const fixture = TestBed.createComponent(ThemePreview);
   fixture.componentRef.setInput('theme', theme);
+  fixture.componentRef.setInput('band', band);
   fixture.detectChanges();
   return fixture.nativeElement as HTMLElement;
 }
@@ -48,5 +49,20 @@ describe('ThemePreview', () => {
     const el = render(applied(empty));
     expect(el.querySelector('iframe, a, button, input, [tabindex]')).toBeNull();
     expect(el.querySelector('[role=img]')!.getAttribute('aria-label')).toBe('Preview of the sign-in page');
+  });
+
+  it("begins a client's card with the band: its logo, or the generic disc, and its name", () => {
+    const el = render(applied(empty), { name: 'Sales CRM', logo: '/logos/odoo.svg' });
+    const band = el.querySelector('.card > .band')!;
+    expect(el.querySelector('.card')!.firstElementChild).toBe(band);
+    expect(band.querySelector('idp-app-logo img')!.getAttribute('src')).toBe('/logos/odoo.svg');
+    expect(band.querySelector('.name')!.textContent).toBe('Sales CRM');
+    const plain = render(applied(empty), { name: 'Wiki', logo: null }).querySelector('.band')!;
+    expect(plain.querySelector('idp-app-logo')!.classList).toContain('none');
+    expect(plain.querySelector('img')).toBeNull();
+  });
+
+  it('draws no band without one (the default theme)', () => {
+    expect(render(applied(empty)).querySelector('.band')).toBeNull();
   });
 });

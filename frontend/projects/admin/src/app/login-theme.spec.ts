@@ -25,6 +25,19 @@ describe('login theme', () => {
     expect(applied(empty, { ...empty, background: acmeLogo }).background).toBe(acmeLogo);
   });
 
+  it("takes the default's value for a locked field, even where the client sets one", () => {
+    expect(applied(def, crm, ['logo', 'accent'])).toEqual({
+      wordmark: 'ACME',
+      heading: 'Sign in to Sales CRM',
+      message: 'Use your company account.',
+      accent: '#0b5cad',
+      logo: acmeLogo,
+      background: null,
+    });
+    // Locked where the default sets nothing either: the built-in look, not the client's value.
+    expect(applied(empty, crm, ['heading', 'logo'])).toEqual({ ...BUILT_IN, accent: '#c2410c', logo: null, background: null });
+  });
+
   it('tells a usable hex colour, and normalises what is sent', () => {
     expect(isHex('#C2410C')).toBe(true);
     expect(isHex('#c40')).toBe(false);
