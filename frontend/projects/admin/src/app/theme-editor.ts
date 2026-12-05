@@ -176,7 +176,7 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
           <!-- The preview in the value column, as wide as the fields (theming-panel-tweaks). -->
           <div class="row pv">
             <div class="lbl"><span class="adm-label">Preview</span></div>
-            <div class="val"><idp-theme-preview [theme]="preview()" /></div>
+            <div class="val"><idp-theme-preview [theme]="preview()" [band]="band()" /></div>
           </div>
         </div>
       </form>
@@ -290,6 +290,11 @@ export class ThemeEditor {
 
   /** Loading is keyed on this (design Decision 13): another client's id resets the editor. */
   private readonly id = computed(() => this.client()?.id ?? null);
+  /** The preview's client band: the client's stored name and logo; none in the default's preview. */
+  protected readonly band = computed(() => {
+    const c = this.client();
+    return c ? { name: c.display_name, logo: c.logo_url ?? null } : null;
+  });
   /** The theme edited here, as loaded (the default's, or the client's with the default's values inside). */
   protected readonly loaded = signal<LoginTheme | null>(null);
   protected readonly loadError = signal<string | null>(null);

@@ -1,5 +1,12 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { AppLogo } from '@idp/kit';
 import { type AppliedTheme, isHex } from './login-theme';
+
+/** The client band of a client's preview: the client's stored display name and logo URL. */
+export interface PreviewBand {
+  name: string;
+  logo: string | null;
+}
 
 /**
  * <idp-theme-preview [theme]="applied">: a static picture of /login under a theme (admin-theming-ui
@@ -8,10 +15,13 @@ import { type AppliedTheme, isHex } from './login-theme';
  * nothing in it is focusable. Fixed light colours from static/idp.css's light palette, not the admin
  * app's tokens, which follow the admin's own light or dark mode. The button's text and the built-in
  * logo's shade are derived from the accent as the sign-in page's stylesheet derives them (accentShades).
+ * With [band] (a client's preview), the card begins with the client band the sign-in pages show for
+ * that client: its logo, or the generic disc, and its name (signin-client-chip design Decision 10).
  */
 @Component({
   selector: 'idp-theme-preview',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [AppLogo],
   template: `
     <figure>
       <div class="frame" role="img" aria-label="Preview of the sign-in page" [style.--accent]="theme().accent"
@@ -26,6 +36,9 @@ import { type AppliedTheme, isHex } from './login-theme';
             }
           </div>
           <div class="card">
+            @if (band(); as b) {
+              <p class="band"><idp-app-logo [src]="b.logo" /><span class="name">{{ b.name }}</span></p>
+            }
             <p class="heading">{{ theme().heading }}</p>
             @if (theme().message) { <p class="message">{{ theme().message }}</p> }
             <span class="field" aria-hidden="true"></span>
@@ -55,6 +68,15 @@ import { type AppliedTheme, isHex } from './login-theme';
       display: flex; flex-direction: column; gap: 0.45rem; width: min(15rem, 70%); margin: auto; padding: 0.9rem 1rem;
       background: #ffffff; border: 1px solid #dde1e7; border-radius: 8px; box-shadow: 0 1px 3px rgb(0 0 0 / 0.08);
     }
+    /* The client band (idp.css .client-band): flush with the card's top and sides (minus its padding), a
+       line below, the page's 2rem disc at 1.75/2.5; the kit disc's tokens fixed to the light values. */
+    .band {
+      display: flex; align-items: center; justify-content: flex-start; gap: 0.5rem;
+      margin: -0.9rem -1rem 0.25rem; padding: 0.5rem 1rem; border-bottom: 1px solid #dde1e7;
+      font-size: 0.75rem; font-weight: 600;
+      --app-logo-size: 1.4rem; --color-surface-hover: #eceef2; --color-text-muted: #525b68; --color-border: #dde1e7;
+    }
+    .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .heading { margin: 0; font-weight: 700; font-size: 1rem; overflow-wrap: anywhere; }
     .message { margin: 0; font-size: 0.75rem; color: #525b68; white-space: pre-line; overflow-wrap: anywhere; }
     .field { display: block; height: 1.5rem; border: 1px solid #868f9c; border-radius: 5px; background: #ffffff; }
@@ -63,6 +85,8 @@ import { type AppliedTheme, isHex } from './login-theme';
 })
 export class ThemePreview {
   readonly theme = input.required<AppliedTheme>();
+  /** The client band, in a client's preview only; null for the default theme's. */
+  readonly band = input<PreviewBand | null>(null);
   protected readonly shades = computed(() => accentShades(this.theme().accent));
   /** The tab title /login has: "Sign in · <wordmark>". */
   protected readonly title = computed(() => `Sign in · ${this.theme().wordmark}`);
