@@ -3,9 +3,9 @@
 ### Requirement: Browsing
 `GET /api/folders/{id}/children` SHALL list the folder's readable child folders, users, groups and
 clients, users of every state included, paged by the listing cursor as `{items, next, total}`, `limit`
-being 1 to 200. Only readable objects SHALL be counted and listed, so that a page holds `limit` entries
-unless it is the last. The listing SHALL be ordered folders first, then users, groups and clients, each
-kind by name, then by id, one cursor continuing across kinds.
+being 1 to 200; objects the caller cannot read SHALL be neither listed nor counted. The listing SHALL be
+ordered folders first, then users, groups and clients, each kind by the folded name it is found by (a
+user's username, a client's client id), then by id, one cursor continuing across kinds.
 `GET /api/objects/{id}` SHALL return the object's attributes and the folders above it, from the root down.
 A user SHALL be returned with whether the user is active, when it was approved or that it awaits approval,
 whether its email is verified, whether it has a second factor, whether it has a TOTP secret and how many
@@ -55,8 +55,8 @@ Listings and search results MAY omit a client's principals.
 - **THEN** the pages are `engineering` and `sales`, then `alice` and `bob`, then `carol` and `staff-all` with `next` `null`, each with the total 6
 
 #### Scenario: Default page of children
-- **WHEN** an administrator lists a folder holding 5,000 users without `after` or `limit`
-- **THEN** the response holds the first 50 users by name, a `next` cursor and the total 5,000
+- **WHEN** an administrator lists a folder holding 60 users without `after` or `limit`
+- **THEN** the response holds the first 50 users by username, a `next` cursor and the total 60
 
 #### Scenario: Inactive children listed
 - **WHEN** an administrator lists `staff/engineering`, which holds nina, awaiting approval, and the disabled user dave

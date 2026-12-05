@@ -91,8 +91,11 @@ None.
 - **Backend**: `internal/directory/search.go` (`FindQuery.Parent`, `filtered`),
   `internal/directory/browse.go` (`Children` replaces `List`), `internal/web/admin_objects.go`
   (`children`), `internal/web/admin_members.go` (the `after`/`limit` parsing shared with
-  `memberQuery`), their tests.
+  `memberQuery`), `internal/web/admin.go` (`readable()`, whose only caller was the children
+  handler, removed), their tests, and `internal/access/store_test.go`, whose read-upwards test and
+  `consistent` helper walk folders with `List`.
 - **Admin app**: `admin-api.ts` (`children` returns a `Page`), `folder-attrs.ts`, `tree-store.ts`,
-  their specs and the mocks in `picker.spec.ts`, `folder-field.spec.ts`, `tree-store.spec.ts`.
+  their specs and the mocks in `picker.spec.ts`, `folder-field.spec.ts`, `create-page.spec.ts`,
+  `tree-store.spec.ts`.
 - **No** schema change, setting, dependency or new endpoint. The profile app and the sign-in pages are
   not touched.

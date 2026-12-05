@@ -143,6 +143,15 @@ The order is today's order, made total and written down:
 The `id` tie-breaker is what `Find` already sorts by; names are unique within their scope in the
 directory, so ties do not occur today, but a cursor must never depend on that.
 
+"By name" means by the folded key, compared by the database: byte order on SQLite and on MariaDB
+(whose tables use `utf8mb4_nopad_bin`), the database's collation on PostgreSQL. The order of two
+names with punctuation may therefore differ between dialects, exactly as it already does for search
+with a `kind`. Paging is stable regardless, because the `ORDER BY` and the keyset condition
+`name_key > k` are evaluated by the same database with the same comparison; nothing is sorted or
+merged in Go. (A Go-side merge, as the kind-less search does, would be the place where the two
+comparisons could disagree; the per-kind walk below avoids one.) The spec therefore says "by the
+folded name", not which collation.
+
 One `after` runs across the kinds. Worked example: `staff` holds the folders `engineering` and `sales`,
 the users `alice`, `bob`, `carol` and the group `staff-all`; an administrator reading all of it pages
 with `limit=2`:
@@ -240,6 +249,16 @@ next := id of the last item if more
 of the caller's scope is refused just as search refuses it. The handler maps `ErrUnknownCursor` to 400
 naming `after`, as `search` and `relations` do.
 
+**The cursor check and timing.** A cursor that names nothing is refused after `Locate`'s primary-key
+probes; one that names an object outside the listing (another folder, or one the caller cannot read)
+after `Locate`, the counts of the kinds before it and `Find`'s re-check. Both answers are the same 400
+naming `after`, but the second takes a few statements longer, so the timing tells whether an id exists.
+That is no new oracle: `target` (`backend/internal/web/admin.go:201`), which every `/api/objects/{id}`
+route goes through, already answers an unknown id after `Locate` and an unreadable one after
+`Locate` plus `Effective`, both 404. Ids are random UUIDs, so a caller learns only about an id it
+already holds. **Rejected: padding the unknown-id path** to the same work, which would be the first
+such padding in the admin API and buys nothing while `target` does not do it.
+
 Cost of one page, independent of the folder's size: four `COUNT(*)` (one per kind, each needed for
 `total`), at most four `SELECT … LIMIT n+1`, the cursor lookup (`Locate`, one to four primary-key
 probes, plus `Find`'s re-check of that row), and the folder-path lookups `load()` does; then
@@ -251,9 +270,16 @@ once. Fewer round trips, but the four tables share no columns beyond `id` and a 
 need a second query per kind anyway to get full rows, and the query would be built by hand for three
 SQL dialects. Four `Find` calls reuse code that is already tested on SQLite, PostgreSQL and MariaDB.
 
-**Rejected: an index change.** `users(folder_id)`, `user_groups(folder_id)`, `clients(folder_id)` and
-`folders(parent_id)` are the foreign-key columns the listing already filters on; nothing new is
-filtered or sorted.
+**Rejected: an index change.** Every condition the walk adds is already indexed on all three
+dialects: `users_folder`, `user_groups_folder` (migration `00002_directory.sql`) and `clients_folder`
+(`00007_oidc.sql`) index `folder_id`, and folders have `UNIQUE (parent_id, name_key)` (`00002`), which
+serves both `parent_id = ?` and the order. (A foreign key alone would not be enough: PostgreSQL and
+SQLite do not index foreign-key columns by themselves; MariaDB does.) For users, groups and clients
+the database still sorts the folder's matching rows by name before taking `limit + 1`: for the
+verifier's 5,000-user folder that is a sort of 5,000 short keys inside the database instead of 5,000
+rows rendered and sent, bounded by the folder and not by the response. A composite index
+`(folder_id, username_key)` would avoid that sort; it is rejected as a migration in three dialects for
+a cost nobody has measured as a problem.
 
 ### 5. Users of every state
 
@@ -278,7 +304,11 @@ func (h *handler) children(w http.ResponseWriter, r *http.Request, a adm) {
 ```
 
 Items keep their current shape. The rendering calls `Effective` on the page's paths and `objectsJSON`
-directly — what `readable()` does minus the filter. `readable()` keeps its other callers.
+directly — what `readable()` does minus the filter. `children` is `readable()`'s only caller
+(`admin_objects.go:99`; search, members and the object view render through `listJSON` or
+`objectsJSON`), so `readable()` is removed rather than left unused. **Rejected: rendering with
+`listJSON`**, which search uses: it adds `path`, the readable folders above each object, and asks
+`Effective` for those ancestors too — work and a field the children listing never had (Non-Goals).
 
 ### 7. The folder tree: pages until the first non-folder
 
@@ -291,6 +321,7 @@ as soon as a page holds an object that is not a folder, or `next` is `null`, kee
 | 3 folders, 5,000 users | 1 | 50 |
 | 3 folders, nothing else | 1 | 3 |
 | 120 folders, 5,000 users | 3 | 150 |
+| 60 folders, 100 users (the spec scenario) | 2 | 100 |
 
 `TreeStore.children` then caches folders only (the tree never showed anything else). The tree spec
 gains the rule that it shows every readable sub-folder, so a later change cannot quietly turn this into
@@ -324,7 +355,13 @@ stale cursor starting over at page 1 is `Paging`'s existing behaviour.
   costs four `COUNT`s and four `SELECT`s plus the scope. Measured in microseconds on these sizes; the
   bound for large folders is the point.
 - **`Scope` and `Effective` must agree** (Decision 3). They already must for search; the change adds a
-  second listing that depends on it, not a new dependency.
+  second listing that depends on it, not a new dependency. The guards are `TestScope` in
+  `backend/internal/access/scope_test.go` (Find with the read scope against Effective, every kind) and,
+  added by this change, the read-upwards test in `access/store_test.go`, which lists dora's folders
+  through `Children` with her scope and compares with Effective (tasks 1.4).
+- **An entry revoked between `Scope` and `Effective`** within one request: the object is listed (the
+  scope still held it) with empty permissions. The window is one request long, the object was readable
+  a moment earlier, and search has the same window since `admin-ux`; it is accepted.
 - **A page may straddle kinds**, so an administrator paging through a folder sees the last folders and
   the first users on one page. That is today's single list, only cut on the server.
 

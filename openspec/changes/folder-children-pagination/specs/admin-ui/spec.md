@@ -27,8 +27,8 @@ or a filter SHALL return to the first page. Every control of the pager SHALL car
 - **THEN** page 1 is shown with up to 50 users
 
 #### Scenario: Large folder
-- **WHEN** an administrator opens a folder holding 5,000 users
-- **THEN** the app requests one page of 25 of its children and shows them as 1–25 of 5,000
+- **WHEN** an administrator opens a folder holding 60 users
+- **THEN** the app requests one page of 25 of its children and shows them as 1–25 of 60
 
 ### Requirement: Search and object picking
 The app SHALL offer a search over the admin API's search from every view, showing matches while the
@@ -77,5 +77,5 @@ picked for one operation SHALL be shown above the picker's field.
 - **THEN** `wiki-editors` is not offered
 
 #### Scenario: Many sub-folders in the tree
-- **WHEN** an administrator opens `staff` in the folder tree while it holds 120 readable folders and 5,000 users
-- **THEN** the tree shows all 120 folders under `staff` and no user
+- **WHEN** an administrator opens `staff` in the folder tree while it holds 60 readable folders and 100 users
+- **THEN** the tree shows all 60 folders under `staff` and no user
