@@ -46,7 +46,7 @@ SHALL be identical to the page without theming.
 
 #### Scenario: Built-in logo in the client's accent
 - **WHEN** neither the default theme nor crm's has a logo, crm's theme has the accent `#c2410c`, and crm's sign-in page is served
-- **THEN** the header's built-in logo is drawn in `#c2410c` in the light colour scheme, and in a lighter shade of it with at least 3:1 against the page in the dark scheme
+- **THEN** the header's built-in logo is drawn in a shade of `#c2410c` with at least 3:1 against the page, darker in the light colour scheme and lighter in the dark scheme only as far as needed
 
 #### Scenario: Accent through a stylesheet
 - **WHEN** crm's theme has the accent `#c2410c` and its sign-in page is served
