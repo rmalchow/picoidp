@@ -30,9 +30,9 @@ type signupFixture struct {
 }
 
 // fresh is a client at an address not used before, so that address counts stay out of the way.
-func (f *signupFixture) fresh() Client {
+func (f *signupFixture) fresh() Requester {
 	f.next++
-	return Client{Addr: netip.AddrFrom4([4]byte{192, 0, 2, byte(f.next)}), UserAgent: "test"}
+	return Requester{Addr: netip.AddrFrom4([4]byte{192, 0, 2, byte(f.next)}), UserAgent: "test"}
 }
 
 func signupEach(t *testing.T, approval bool, fn func(t *testing.T, f *signupFixture)) {
@@ -61,8 +61,8 @@ func ninaForm() SignUpForm {
 		Password: ninaPassword, Repeat: ninaPassword, Return: "/profile/"}
 }
 
-func addrN(i int) Client {
-	return Client{Addr: netip.AddrFrom4([4]byte{203, 0, 113, byte(i)}), UserAgent: "test"}
+func addrN(i int) Requester {
+	return Requester{Addr: netip.AddrFrom4([4]byte{203, 0, 113, byte(i)}), UserAgent: "test"}
 }
 
 // signUp posts f and returns the token mailed.
@@ -168,9 +168,9 @@ func TestSignUpThrottle(t *testing.T) {
 		for i := range 10 {
 			form := ninaForm()
 			form.Email = fmt.Sprintf("n%d@example.org", i)
-			_ = f.s.RequestSignUp(ctx, form, client)
+			_ = f.s.RequestSignUp(ctx, form, requester)
 		}
-		if _, err := f.s.Login(ctx, "alice", "correct horse battery", "/profile/", client, "", nil); err != nil {
+		if _, err := f.s.Login(ctx, "alice", "correct horse battery", "/profile/", requester, "", nil); err != nil {
 			t.Errorf("sign-in after sign-ups: %v", err)
 		}
 	})
@@ -334,7 +334,7 @@ func TestSignUpComplete(t *testing.T) {
 		if !cur.User.EmailVerified {
 			t.Error("signed-up user unverified")
 		}
-		if o, err := f.s.Login(ctx, "nina", ninaPassword, "/profile/", client, "", nil); err != nil || o.Cookie == "" {
+		if o, err := f.s.Login(ctx, "nina", ninaPassword, "/profile/", requester, "", nil); err != nil || o.Cookie == "" {
 			t.Errorf("sign-in: %+v %v", o, err)
 		}
 		// Replays: again, and after deletion.
@@ -475,10 +475,10 @@ func TestSignUpApproval(t *testing.T) {
 			t.Errorf("approval data: %+v", d)
 		}
 		// Sign-in: awaiting only with the right password.
-		if _, err := f.s.Login(ctx, "nina", ninaPassword, "/profile/", client, "", nil); !errors.Is(err, ErrAwaitingApproval) {
+		if _, err := f.s.Login(ctx, "nina", ninaPassword, "/profile/", requester, "", nil); !errors.Is(err, ErrAwaitingApproval) {
 			t.Errorf("awaiting sign-in: %v", err)
 		}
-		if _, err := f.s.Login(ctx, "nina", "wrong horse", "/profile/", client, "", nil); !errors.Is(err, ErrBadCredentials) {
+		if _, err := f.s.Login(ctx, "nina", "wrong horse", "/profile/", requester, "", nil); !errors.Is(err, ErrBadCredentials) {
 			t.Errorf("awaiting, wrong password: %v", err)
 		}
 		// Forgot password: nothing for an awaiting user.
@@ -518,7 +518,7 @@ func TestSignUpApproval(t *testing.T) {
 		if _, err := f.dir.UpdateUser(ctx, f.admin, nina.ID, directory.UserPatch{Enabled: &disabled}); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := f.s.Login(ctx, "nina", ninaPassword, "/profile/", client, "", nil); !errors.Is(err, ErrBadCredentials) {
+		if _, err := f.s.Login(ctx, "nina", ninaPassword, "/profile/", requester, "", nil); !errors.Is(err, ErrBadCredentials) {
 			t.Errorf("disabled awaiting: %v", err)
 		}
 		// SendApproved: not to a disabled user, to an active one.

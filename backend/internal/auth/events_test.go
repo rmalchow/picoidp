@@ -87,18 +87,18 @@ var req = clientaddr.With(ctx, "203.0.113.7")
 func TestSignInEventsPassword(t *testing.T) {
 	each(t, func(t *testing.T, f *fixture) {
 		f.counting()
-		if _, err := f.s.Login(req, "alice", "Tr0ub4dor&3", "", client, "", nil); !errors.Is(err, ErrBadCredentials) {
+		if _, err := f.s.Login(req, "alice", "Tr0ub4dor&3", "", requester, "", nil); !errors.Is(err, ErrBadCredentials) {
 			t.Fatal(err)
 		}
 		// A password typed into the name field: nothing of it is recorded.
-		if _, err := f.s.Login(req, "hunter2", "whatever", "", client, "", nil); !errors.Is(err, ErrBadCredentials) {
+		if _, err := f.s.Login(req, "hunter2", "whatever", "", requester, "", nil); !errors.Is(err, ErrBadCredentials) {
 			t.Fatal(err)
 		}
-		if _, err := f.s.Login(req, "", "x", "", client, "", nil); !errors.Is(err, ErrBadCredentials) {
+		if _, err := f.s.Login(req, "", "x", "", requester, "", nil); !errors.Is(err, ErrBadCredentials) {
 			t.Fatal(err)
 		}
 		// An over-long password with alice's name: a wrong password, targeting her.
-		if _, err := f.s.Login(req, "alice", strings.Repeat("x", MaxPasswordLen+1), "", client, "", nil); !errors.Is(err, ErrBadCredentials) {
+		if _, err := f.s.Login(req, "alice", strings.Repeat("x", MaxPasswordLen+1), "", requester, "", nil); !errors.Is(err, ErrBadCredentials) {
 			t.Fatal(err)
 		}
 		cookie := f.login(t, pw)
@@ -138,13 +138,13 @@ func TestSignInEventsInactive(t *testing.T) {
 		if err := f.gdb.Model(&directory.User{}).Where("id = ?", f.alice.ID).Update("approved_at", nil).Error; err != nil {
 			t.Fatal(err)
 		}
-		if _, err := f.s.Login(ctx, "alice", pw, "", client, "", nil); !errors.Is(err, ErrAwaitingApproval) {
+		if _, err := f.s.Login(ctx, "alice", pw, "", requester, "", nil); !errors.Is(err, ErrAwaitingApproval) {
 			t.Fatal(err)
 		}
 		if err := f.gdb.Model(&directory.User{}).Where("id = ?", f.alice.ID).Update("enabled", false).Error; err != nil {
 			t.Fatal(err)
 		}
-		if _, err := f.s.Login(ctx, "alice", pw, "", client, "", nil); !errors.Is(err, ErrBadCredentials) {
+		if _, err := f.s.Login(ctx, "alice", pw, "", requester, "", nil); !errors.Is(err, ErrBadCredentials) {
 			t.Fatal(err)
 		}
 		evs := f.signins(t)
@@ -164,11 +164,11 @@ func TestSignInEventsThrottled(t *testing.T) {
 	each(t, func(t *testing.T, f *fixture) {
 		f.counting()
 		for range 5 {
-			_, _ = f.s.Login(req, "alice", "wrong", "", client, "", nil)
+			_, _ = f.s.Login(req, "alice", "wrong", "", requester, "", nil)
 		}
 		var th *ThrottledError
 		for i := range 10 {
-			if _, err := f.s.Login(req, "alice", pw, "", client, "", nil); !errors.As(err, &th) {
+			if _, err := f.s.Login(req, "alice", pw, "", requester, "", nil); !errors.As(err, &th) {
 				t.Fatalf("refusal %d: %v", i, err)
 			}
 		}
@@ -188,9 +188,9 @@ func TestSignInEventsThrottled(t *testing.T) {
 		// A password change refused: the signed-in user is the actor.
 		cur := &Current{User: f.alice}
 		for range 5 {
-			_ = f.s.ChangePassword(ctx, cur, "wrong", "a new password 123", Client{Addr: netip.MustParseAddr("192.0.2.1")})
+			_ = f.s.ChangePassword(ctx, cur, "wrong", "a new password 123", Requester{Addr: netip.MustParseAddr("192.0.2.1")})
 		}
-		if err := f.s.ChangePassword(ctx, cur, "wrong", "a new password 123", Client{Addr: netip.MustParseAddr("192.0.2.2")}); !errors.As(err, &th) {
+		if err := f.s.ChangePassword(ctx, cur, "wrong", "a new password 123", Requester{Addr: netip.MustParseAddr("192.0.2.2")}); !errors.As(err, &th) {
 			t.Fatal(err)
 		}
 		evs := f.signins(t)
@@ -207,7 +207,7 @@ func TestSignInEventsSecondFactor(t *testing.T) {
 		seed, codes := f.enrolTOTP(t, f.current(t))
 		*f.clock = f.clock.Add(30 * time.Second)
 		f.counting()
-		o, err := f.s.Login(ctx, "alice", pw, "", client, "", nil)
+		o, err := f.s.Login(ctx, "alice", pw, "", requester, "", nil)
 		if err != nil || o.Pending == "" {
 			t.Fatal(o, err)
 		}
@@ -215,13 +215,13 @@ func TestSignInEventsSecondFactor(t *testing.T) {
 		if f.code(seed, 0) == wrong {
 			wrong = "999998"
 		}
-		if _, _, err := f.s.SecondFactor(ctx, o.Pending, Factor{Method: MethodTOTP, Code: wrong}, client, "", f.defaultOf); !errors.Is(err, ErrWrongCode) {
+		if _, _, err := f.s.SecondFactor(ctx, o.Pending, Factor{Method: MethodTOTP, Code: wrong}, requester, "", f.defaultOf); !errors.Is(err, ErrWrongCode) {
 			t.Fatal(err)
 		}
-		if _, _, err := f.s.SecondFactor(ctx, o.Pending, Factor{Method: MethodRecovery, Code: "nope"}, client, "", f.defaultOf); !errors.Is(err, ErrWrongCode) {
+		if _, _, err := f.s.SecondFactor(ctx, o.Pending, Factor{Method: MethodRecovery, Code: "nope"}, requester, "", f.defaultOf); !errors.Is(err, ErrWrongCode) {
 			t.Fatal(err)
 		}
-		if out, _, err := f.s.SecondFactor(ctx, o.Pending, Factor{Method: MethodTOTP, Code: f.code(seed, 0)}, client, "", f.defaultOf); err != nil || out.Cookie == "" {
+		if out, _, err := f.s.SecondFactor(ctx, o.Pending, Factor{Method: MethodTOTP, Code: f.code(seed, 0)}, requester, "", f.defaultOf); err != nil || out.Cookie == "" {
 			t.Fatal(out, err)
 		}
 		evs := f.signins(t)
@@ -247,15 +247,15 @@ func TestSignInEventsEmailCode(t *testing.T) {
 	each(t, func(t *testing.T, f *fixture) {
 		f.unverify(t)
 		f.counting()
-		v := f.pendingVerify(t, client)
+		v := f.pendingVerify(t, requester)
 		code, _ := f.verifyMail(t)
 		before := len(f.signins(t))
 		for range 20 {
-			if _, _, err := f.s.VerifyCode(ctx, v, "  ", client, ""); !errors.Is(err, ErrWrongCode) {
+			if _, _, err := f.s.VerifyCode(ctx, v, "  ", requester, ""); !errors.Is(err, ErrWrongCode) {
 				t.Fatal(err)
 			}
 		}
-		if _, _, err := f.s.VerifyCode(ctx, "forged", "123456", client, ""); !errors.Is(err, ErrPendingInvalid) {
+		if _, _, err := f.s.VerifyCode(ctx, "forged", "123456", requester, ""); !errors.Is(err, ErrPendingInvalid) {
 			t.Fatal(err)
 		}
 		if n := len(f.signins(t)); n != before {
@@ -268,10 +268,10 @@ func TestSignInEventsEmailCode(t *testing.T) {
 		if code == wrong {
 			wrong = "999998"
 		}
-		if _, _, err := f.s.VerifyCode(ctx, v, wrong, client, ""); !errors.Is(err, ErrWrongCode) {
+		if _, _, err := f.s.VerifyCode(ctx, v, wrong, requester, ""); !errors.Is(err, ErrWrongCode) {
 			t.Fatal(err)
 		}
-		if cookie, _, err := f.s.VerifyCode(ctx, v, code, client, ""); err != nil || cookie == "" {
+		if cookie, _, err := f.s.VerifyCode(ctx, v, code, requester, ""); err != nil || cookie == "" {
 			t.Fatal(cookie, err)
 		}
 		evs := f.signins(t)
@@ -295,7 +295,7 @@ func TestSignInEventsPasskey(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := f.s.PasskeyLogin(req, opts.State, []byte(`{"id":"x"}`), "", client, "", f.defaultOf); !errors.Is(err, ErrWrongCode) {
+		if _, err := f.s.PasskeyLogin(req, opts.State, []byte(`{"id":"x"}`), "", requester, "", f.defaultOf); !errors.Is(err, ErrWrongCode) {
 			t.Fatal(err)
 		}
 		evs := f.signins(t)
@@ -314,8 +314,8 @@ func TestSignInEventsPasskey(t *testing.T) {
 func TestSignInEventsForgot(t *testing.T) {
 	each(t, func(t *testing.T, f *fixture) {
 		f.counting()
-		errKnown := f.s.RequestReset(req, "alice", client)
-		errUnknown := f.s.RequestReset(req, "hunter2", Client{Addr: netip.MustParseAddr("198.51.100.30")})
+		errKnown := f.s.RequestReset(req, "alice", requester)
+		errUnknown := f.s.RequestReset(req, "hunter2", Requester{Addr: netip.MustParseAddr("198.51.100.30")})
 		if errKnown != nil || errUnknown != nil {
 			t.Fatal(errKnown, errUnknown)
 		}
@@ -362,7 +362,7 @@ func TestSignInEventNotRecorded(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := f.s.Login(ctx, "alice", "wrong", "", client, "", nil); !errors.Is(err, ErrBadCredentials) {
+		if _, err := f.s.Login(ctx, "alice", "wrong", "", requester, "", nil); !errors.Is(err, ErrBadCredentials) {
 			t.Fatalf("answer changed: %v", err)
 		}
 		if !strings.Contains(f.log.String(), `msg="audit event not recorded" action=signin.failure step=password`) {

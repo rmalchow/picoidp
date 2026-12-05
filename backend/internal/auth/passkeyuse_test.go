@@ -164,7 +164,7 @@ func TestPasskeyUsesEndToEnd(t *testing.T) {
 					cell++
 					kind := directory.KindOf(synced, uv)
 					label := fmt.Sprintf("%s %s", name, kind)
-					cl := Client{Addr: netip.AddrFrom4([4]byte{198, 51, 100, byte(cell)}), UserAgent: client.UserAgent}
+					cl := Requester{Addr: netip.AddrFrom4([4]byte{198, 51, 100, byte(cell)}), UserAgent: requester.UserAgent}
 
 					// Each cell with this one passkey alone.
 					if err := f.gdb.Where("user_id = ?", f.alice.ID).Delete(&Passkey{}).Error; err != nil {
@@ -283,7 +283,7 @@ func TestPasskeyUseLowered(t *testing.T) {
 				t.Errorf("%s: passkey use recorded: count %d last use %v", what, p.SignCount, p.LastUsedAt)
 			}
 		}
-		addr := AddrKey(client.Addr)
+		addr := AddrKey(requester.Addr)
 		failures := func() int {
 			f.s.throttle.mu.Lock()
 			defer f.s.throttle.mu.Unlock()
@@ -313,7 +313,7 @@ func TestPasskeyUseLowered(t *testing.T) {
 		}
 		f.setUses(t, "", "", "", "")
 		n := failures()
-		if _, err := f.s.PasskeyLogin(ctx, po.State, k.Assert(po.JSON, false), "", client, "", f.defaultOf); !errors.Is(err, ErrWrongCode) {
+		if _, err := f.s.PasskeyLogin(ctx, po.State, k.Assert(po.JSON, false), "", requester, "", f.defaultOf); !errors.Is(err, ErrWrongCode) {
 			t.Errorf("/login: %v", err)
 		}
 		if failures() != n+1 {
@@ -322,7 +322,7 @@ func TestPasskeyUseLowered(t *testing.T) {
 		unchanged("/login")
 
 		// /login/mfa: second-factor → none.
-		o, err := f.s.Login(ctx, "alice", "correct horse battery", "/profile/", client, "", nil)
+		o, err := f.s.Login(ctx, "alice", "correct horse battery", "/profile/", requester, "", nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -332,7 +332,7 @@ func TestPasskeyUseLowered(t *testing.T) {
 		}
 		f.setUses(t, "", "none", "", "")
 		n = failures()
-		if _, _, err := f.s.SecondFactor(ctx, o.Pending, Factor{Method: MethodPasskey, State: p.Passkey.State, Credential: k.Assert(p.Passkey.JSON, false)}, client, "", f.defaultOf); !errors.Is(err, ErrWrongCode) {
+		if _, _, err := f.s.SecondFactor(ctx, o.Pending, Factor{Method: MethodPasskey, State: p.Passkey.State, Credential: k.Assert(p.Passkey.JSON, false)}, requester, "", f.defaultOf); !errors.Is(err, ErrWrongCode) {
 			t.Errorf("/login/mfa: %v", err)
 		}
 		if failures() != n+1 {
@@ -368,7 +368,7 @@ func TestPasskeyKindChanged(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := f.s.PasskeyLogin(ctx, po.State, k.Assert(po.JSON, true), "", client, "", f.defaultOf); !errors.Is(err, ErrWrongCode) {
+		if _, err := f.s.PasskeyLogin(ctx, po.State, k.Assert(po.JSON, true), "", requester, "", f.defaultOf); !errors.Is(err, ErrWrongCode) {
 			t.Errorf("answer with a changed kind: %v", err)
 		}
 	})
@@ -388,7 +388,7 @@ func TestPasskeysOff(t *testing.T) {
 // its kind.
 func TestNoKindRefused(t *testing.T) {
 	each(t, func(t *testing.T, f *fixture) {
-		if _, err := f.s.completeLogin(ctx, f.alice, nil, methods{AMR: "hwk mfa"}, f.s.ts(), client, ""); !errors.Is(err, errNoKind) {
+		if _, err := f.s.completeLogin(ctx, f.alice, nil, methods{AMR: "hwk mfa"}, f.s.ts(), requester, ""); !errors.Is(err, errNoKind) {
 			t.Errorf("hwk without kind: %v", err)
 		}
 		if f.count(t, &Session{}) != 0 {

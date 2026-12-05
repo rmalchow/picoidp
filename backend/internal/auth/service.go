@@ -40,8 +40,8 @@ type Config struct {
 	Keys        *kek.Keyring  // IDP_KEY_ENCRYPTION_KEY
 }
 
-// Client is what a request tells about the browser.
-type Client struct {
+// Requester is what a request tells about the browser.
+type Requester struct {
 	Addr      netip.Addr
 	UserAgent string
 }
@@ -158,12 +158,12 @@ type Outcome struct {
 // design.md Decision 6, passkey-matrix design.md Decision 5). Every failure is
 // ErrBadCredentials and costs one Argon2id run; a throttled attempt is a *ThrottledError and
 // costs none.
-func (s *Service) Login(ctx context.Context, login, password, ret string, client Client, prevCookie string, passkeyOnly func(context.Context) (pol directory.SignInPolicy, required bool, err error)) (Outcome, error) {
+func (s *Service) Login(ctx context.Context, login, password, ret string, requester Requester, prevCookie string, passkeyOnly func(context.Context) (pol directory.SignInPolicy, required bool, err error)) (Outcome, error) {
 	// Lengths first (request-limits design Decision 3): an empty or over-long name names no
 	// account, so it is counted on the address only and never folded; an over-long password is a
 	// wrong one, counted on the name like any other. Neither is folded, hashed or (the name) looked
 	// up, and the dummy verification below keeps the failure's shape.
-	acct, addr := "", AddrKey(client.Addr)
+	acct, addr := "", AddrKey(requester.Addr)
 	if login != "" && utf8.RuneCountInString(login) <= directory.MaxLogin {
 		acct = "login:" + db.Key(login)
 	} else {
@@ -256,7 +256,7 @@ func (s *Service) Login(ctx context.Context, login, password, ret string, client
 		p, err := s.cfg.Keys.Seal(pendingPurpose, st, PendingTTL)
 		return Outcome{Pending: p}, err
 	}
-	return s.finish(ctx, u, &fp, methods{AMR: "pwd"}, ret, client, prevCookie)
+	return s.finish(ctx, u, &fp, methods{AMR: "pwd"}, ret, requester, prevCookie)
 }
 
 // rehash replaces old with a hash under the current pepper and parameters, unless the stored
@@ -299,20 +299,20 @@ var errNoKind = errors.New("auth: a passkey sign-in without the passkey's kind")
 // completeLogin creates the session of a user who authenticated with m at authTime, provided
 // their password hash still has the fingerprint fp (SHA-256 of the hash verified); a nil fp is
 // no check (a passkey alone, design.md Decision 3; a step-up). It deletes the session of prevCookie.
-func (s *Service) completeLogin(ctx context.Context, u directory.User, fp *[32]byte, m methods, authTime time.Time, client Client, prevCookie string) (string, error) {
+func (s *Service) completeLogin(ctx context.Context, u directory.User, fp *[32]byte, m methods, authTime time.Time, requester Requester, prevCookie string) (string, error) {
 	if hasMethod(m.AMR, "hwk") && m.Passkeys == "" {
 		return "", errNoKind
 	}
 	amr := m.AMR
 	token, th := newToken()
 	now := s.ts()
-	ua := []rune(strings.ToValidUTF8(client.UserAgent, ""))
+	ua := []rune(strings.ToValidUTF8(requester.UserAgent, ""))
 	if len(ua) > 255 {
 		ua = ua[:255]
 	}
 	ip := ""
-	if client.Addr.IsValid() {
-		ip = client.Addr.Unmap().WithZone("").String()
+	if requester.Addr.IsValid() {
+		ip = requester.Addr.Unmap().WithZone("").String()
 	}
 	sess := Session{
 		ID: uuid.Must(uuid.NewV7()), TokenHash: th, UserID: u.ID, AuthTime: utc(authTime), AMR: amr, Passkeys: m.Passkeys,
@@ -455,11 +455,11 @@ func (s *Service) credentialChanged(tx *gorm.DB, userID uuid.UUID) error {
 // ChangePassword sets a new password for the signed-in user after checking the current one
 // (through the throttle). It ends the user's other sessions, their offline sign-ins to clients
 // (those made in the current session included) and their pending reset link.
-func (s *Service) ChangePassword(ctx context.Context, cur *Current, current, newPassword string, client Client) error {
+func (s *Service) ChangePassword(ctx context.Context, cur *Current, current, newPassword string, requester Requester) error {
 	if err := CheckNew(newPassword); err != nil {
 		return err
 	}
-	acct, addr := "user:"+cur.User.ID.String(), AddrKey(client.Addr)
+	acct, addr := "user:"+cur.User.ID.String(), AddrKey(requester.Addr)
 	if err := s.admit(ctx, stepPasswordChange, acct, addr, userOf(cur.User)); err != nil {
 		return err
 	}

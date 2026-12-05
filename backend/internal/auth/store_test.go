@@ -61,7 +61,7 @@ type fixture struct {
 	alice directory.User
 }
 
-var client = Client{Addr: netip.MustParseAddr("198.51.100.9"), UserAgent: "Mozilla/5.0 (X11; Linux)"}
+var requester = Requester{Addr: netip.MustParseAddr("198.51.100.9"), UserAgent: "Mozilla/5.0 (X11; Linux)"}
 
 func each(t *testing.T, fn func(t *testing.T, f *fixture)) {
 	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
@@ -103,7 +103,7 @@ func (f *fixture) setPassword(t *testing.T, h *Hasher, pw string) {
 
 func (f *fixture) login(t *testing.T, pw string) string {
 	t.Helper()
-	o, err := f.s.Login(ctx, "alice@example.org", pw, "/profile/", client, "", nil)
+	o, err := f.s.Login(ctx, "alice@example.org", pw, "/profile/", requester, "", nil)
 	if err != nil || o.Cookie == "" {
 		t.Fatal(o, err)
 	}
@@ -154,19 +154,19 @@ func TestLogin(t *testing.T) {
 			t.Error("the stored hash is the cookie")
 		}
 		// Signing in again rotates: the old session is gone.
-		o, err := f.s.Login(ctx, "alice", "correct horse battery", "/profile/", client, cookie, nil)
+		o, err := f.s.Login(ctx, "alice", "correct horse battery", "/profile/", requester, cookie, nil)
 		again := o.Cookie
 		if err != nil || again == cookie || f.valid(t, cookie) || !f.valid(t, again) {
 			t.Errorf("rotation: %v", err)
 		}
 
-		_, wrong := f.s.Login(ctx, "alice", "wrong horse battery", "/", client, "", nil)
+		_, wrong := f.s.Login(ctx, "alice", "wrong horse battery", "/", requester, "", nil)
 		disabled := false
 		if _, err := f.dir.UpdateUser(ctx, directory.System, f.alice.ID, directory.UserPatch{Enabled: &disabled}); err != nil {
 			t.Fatal(err)
 		}
-		_, inactive := f.s.Login(ctx, "alice", "correct horse battery", "/", client, "", nil)
-		_, unknown := f.s.Login(ctx, "bob", "correct horse battery", "/", client, "", nil)
+		_, inactive := f.s.Login(ctx, "alice", "correct horse battery", "/", requester, "", nil)
+		_, unknown := f.s.Login(ctx, "bob", "correct horse battery", "/", requester, "", nil)
 		for _, err := range []error{wrong, inactive, unknown} {
 			if !errors.Is(err, ErrBadCredentials) {
 				t.Errorf("got %v, want ErrBadCredentials", err)
@@ -193,10 +193,10 @@ func TestChangePassword(t *testing.T) {
 		others := []string{f.login(t, "correct horse battery"), f.login(t, "correct horse battery")}
 		cookie := f.login(t, "correct horse battery")
 		cur, _ := f.s.Session(ctx, cookie)
-		if err := f.s.ChangePassword(ctx, cur, "wrong horse battery", "new horse battery", client); !errors.Is(err, ErrBadCredentials) {
+		if err := f.s.ChangePassword(ctx, cur, "wrong horse battery", "new horse battery", requester); !errors.Is(err, ErrBadCredentials) {
 			t.Errorf("wrong current password: %v", err)
 		}
-		if err := f.s.ChangePassword(ctx, cur, "correct horse battery", "new horse battery", client); err != nil {
+		if err := f.s.ChangePassword(ctx, cur, "correct horse battery", "new horse battery", requester); err != nil {
 			t.Fatal(err)
 		}
 		if f.valid(t, others[0]) || f.valid(t, others[1]) || !f.valid(t, cookie) {
@@ -212,12 +212,12 @@ func TestChangePassword(t *testing.T) {
 func TestReset(t *testing.T) {
 	each(t, func(t *testing.T, f *fixture) {
 		cookie := f.login(t, "correct horse battery")
-		if err := f.s.RequestReset(ctx, "alice", client); err != nil {
+		if err := f.s.RequestReset(ctx, "alice", requester); err != nil {
 			t.Fatal(err)
 		}
 		first := f.mail.token(t)
 		*f.clock = f.clock.Add(2 * time.Minute)
-		if err := f.s.RequestReset(ctx, "Alice@example.org", client); err != nil {
+		if err := f.s.RequestReset(ctx, "Alice@example.org", requester); err != nil {
 			t.Fatal(err)
 		}
 		second := f.mail.token(t)
@@ -239,7 +239,7 @@ func TestReset(t *testing.T) {
 		f.login(t, "reset horse battery")
 		// Unknown names send nothing.
 		n := len(f.mail.sent)
-		_ = f.s.RequestReset(ctx, "nobody@example.org", client)
+		_ = f.s.RequestReset(ctx, "nobody@example.org", requester)
 		if len(f.mail.sent) != n {
 			t.Error("mail sent for an unknown address")
 		}
@@ -248,7 +248,7 @@ func TestReset(t *testing.T) {
 
 func TestEmailChangeVoidsReset(t *testing.T) {
 	each(t, func(t *testing.T, f *fixture) {
-		if err := f.s.RequestReset(ctx, "alice", client); err != nil {
+		if err := f.s.RequestReset(ctx, "alice", requester); err != nil {
 			t.Fatal(err)
 		}
 		token := f.mail.token(t)

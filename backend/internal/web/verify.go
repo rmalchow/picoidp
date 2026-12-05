@@ -87,7 +87,7 @@ func (h *handler) email(w http.ResponseWriter, r *http.Request, st *state) {
 		return
 	}
 	code := r.PostFormValue("code")
-	cookie, ret, err := h.auth.VerifyCode(r.Context(), verifyOf(r), code, h.client(r), sessionOf(r))
+	cookie, ret, err := h.auth.VerifyCode(r.Context(), verifyOf(r), code, h.requester(r), sessionOf(r))
 	var th *auth.ThrottledError
 	switch {
 	case errors.As(err, &th):
@@ -128,7 +128,7 @@ func (h *handler) emailVerifyForm(w http.ResponseWriter, r *http.Request, st *st
 // emailVerify is POST /login/email/verify: the address is verified; the browser's pending
 // verification of the same user, if valid, is completed.
 func (h *handler) emailVerify(w http.ResponseWriter, r *http.Request, st *state) {
-	res, err := h.auth.VerifyLink(r.Context(), r.PostFormValue("token"), verifyOf(r), h.client(r), sessionOf(r))
+	res, err := h.auth.VerifyLink(r.Context(), r.PostFormValue("token"), verifyOf(r), h.requester(r), sessionOf(r))
 	switch {
 	case errors.Is(err, auth.ErrInvalidToken):
 		h.invalidVerifyLink(w, r, st)

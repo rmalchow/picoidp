@@ -26,7 +26,7 @@ const MaxLinkToken = 100
 // user is sent a link (email-verification design.md Decision 15). The request is counted and
 // recorded as user.password.reset.request, targeting the user login names, if any, with the
 // request's client address (sign-in-statistics design.md Decisions 1, 2).
-func (s *Service) RequestReset(ctx context.Context, login string, client Client) error {
+func (s *Service) RequestReset(ctx context.Context, login string, requester Requester) error {
 	// A refusal targets the user login names (asked only for the first of an episode, one lookup
 	// for known and unknown names alike).
 	named := func() *directory.User {
@@ -35,7 +35,7 @@ func (s *Service) RequestReset(ctx context.Context, login string, client Client)
 		}
 		return nil
 	}
-	if err := s.admit(ctx, stepPasswordReset, "", "forgot:"+AddrKey(client.Addr), named); err != nil {
+	if err := s.admit(ctx, stepPasswordReset, "", "forgot:"+AddrKey(requester.Addr), named); err != nil {
 		return err
 	}
 	s.count(stepPasswordReset, "requested")

@@ -116,15 +116,15 @@ func TestTOTP(t *testing.T) {
 		}
 
 		// Sign-in now needs the second factor.
-		o, err := f.s.Login(ctx, "alice", "correct horse battery", "/profile/security", client, "", nil)
+		o, err := f.s.Login(ctx, "alice", "correct horse battery", "/profile/security", requester, "", nil)
 		if err != nil || o.Cookie != "" || o.Pending == "" {
 			t.Fatalf("login: %+v %v", o, err)
 		}
-		if _, _, err := f.s.SecondFactor(ctx, o.Pending, Factor{Method: MethodTOTP, Code: "12345"}, client, "", f.defaultOf); !errors.Is(err, ErrWrongCode) {
+		if _, _, err := f.s.SecondFactor(ctx, o.Pending, Factor{Method: MethodTOTP, Code: "12345"}, requester, "", f.defaultOf); !errors.Is(err, ErrWrongCode) {
 			t.Errorf("wrong code: %v", err)
 		}
 		*f.clock = f.clock.Add(90 * time.Second)
-		c, ret, err := f.s.SecondFactor(ctx, o.Pending, Factor{Method: MethodTOTP, Code: f.code(seed, 0)}, client, "", f.defaultOf)
+		c, ret, err := f.s.SecondFactor(ctx, o.Pending, Factor{Method: MethodTOTP, Code: f.code(seed, 0)}, requester, "", f.defaultOf)
 		if err != nil || ret != "/profile/security" {
 			t.Fatalf("totp: %q %v", ret, err)
 		}
@@ -133,11 +133,11 @@ func TestTOTP(t *testing.T) {
 		}
 
 		// Recovery codes: once each.
-		c, _, err = f.s.SecondFactor(ctx, o.Pending, Factor{Method: MethodRecovery, Code: strings.ToUpper(codes[0])}, client, "", f.defaultOf)
+		c, _, err = f.s.SecondFactor(ctx, o.Pending, Factor{Method: MethodRecovery, Code: strings.ToUpper(codes[0])}, requester, "", f.defaultOf)
 		if err != nil || f.cur(t, c.Cookie).Session.AMR != "pwd otp mfa" {
 			t.Fatalf("recovery: %v", err)
 		}
-		if _, _, err := f.s.SecondFactor(ctx, o.Pending, Factor{Method: MethodRecovery, Code: codes[0]}, client, "", f.defaultOf); !errors.Is(err, ErrWrongCode) {
+		if _, _, err := f.s.SecondFactor(ctx, o.Pending, Factor{Method: MethodRecovery, Code: codes[0]}, requester, "", f.defaultOf); !errors.Is(err, ErrWrongCode) {
 			t.Errorf("used code: %v", err)
 		}
 		if n, _ := f.s.RecoveryCodesLeft(ctx, f.alice.ID); n != 9 {
@@ -153,7 +153,7 @@ func TestTOTP(t *testing.T) {
 
 		// A password reset voids the pending sign-in.
 		f.setPassword(t, f.s.hasher, "another horse battery")
-		if _, _, err := f.s.SecondFactor(ctx, o.Pending, Factor{Method: MethodRecovery, Code: fresh[0]}, client, "", f.defaultOf); !errors.Is(err, ErrPendingInvalid) {
+		if _, _, err := f.s.SecondFactor(ctx, o.Pending, Factor{Method: MethodRecovery, Code: fresh[0]}, requester, "", f.defaultOf); !errors.Is(err, ErrPendingInvalid) {
 			t.Errorf("after reset: %v", err)
 		}
 

@@ -33,7 +33,7 @@ func TestStepUp(t *testing.T) {
 		}
 
 		// A wrong code: 401 for the page, nothing changed.
-		if _, err := f.s.StepUp(ctx, cur, cookie, mfa, Factor{Method: MethodTOTP, Code: "000000"}, client); !errors.Is(err, ErrWrongCode) {
+		if _, err := f.s.StepUp(ctx, cur, cookie, mfa, Factor{Method: MethodTOTP, Code: "000000"}, requester); !errors.Is(err, ErrWrongCode) {
 			t.Errorf("wrong code: %v", err)
 		}
 		if !f.valid(t, cookie) {
@@ -46,10 +46,10 @@ func TestStepUp(t *testing.T) {
 		if err != nil || po.Passkey == nil {
 			t.Fatal(po, err)
 		}
-		if _, err := f.s.StepUp(ctx, cur, cookie, mfa, Factor{Method: MethodPasskey, State: po.Passkey.State, Credential: key.Assert(po.Passkey.JSON, true)}, client); !errors.Is(err, ErrWrongCode) {
+		if _, err := f.s.StepUp(ctx, cur, cookie, mfa, Factor{Method: MethodPasskey, State: po.Passkey.State, Credential: key.Assert(po.Passkey.JSON, true)}, requester); !errors.Is(err, ErrWrongCode) {
 			t.Errorf("another session's challenge: %v", err)
 		}
-		o, err := f.s.Login(ctx, "alice", "correct horse battery", "/profile/", client, "", nil)
+		o, err := f.s.Login(ctx, "alice", "correct horse battery", "/profile/", requester, "", nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -57,14 +57,14 @@ func TestStepUp(t *testing.T) {
 		if err != nil || pp.Passkey == nil {
 			t.Fatal(pp, err)
 		}
-		if _, err := f.s.StepUp(ctx, cur, cookie, mfa, Factor{Method: MethodPasskey, State: pp.Passkey.State, Credential: key.Assert(pp.Passkey.JSON, true)}, client); !errors.Is(err, ErrWrongCode) {
+		if _, err := f.s.StepUp(ctx, cur, cookie, mfa, Factor{Method: MethodPasskey, State: pp.Passkey.State, Credential: key.Assert(pp.Passkey.JSON, true)}, requester); !errors.Is(err, ErrWrongCode) {
 			t.Errorf("a pending sign-in's challenge: %v", err)
 		}
 
 		// The code: a new session, same authentication time, the methods combined.
 		*f.clock = f.clock.Add(60 * time.Second)
 		before := f.signins(t)
-		next, err := f.s.StepUp(ctx, cur, cookie, mfa, Factor{Method: MethodTOTP, Code: f.code(seed, 0)}, client)
+		next, err := f.s.StepUp(ctx, cur, cookie, mfa, Factor{Method: MethodTOTP, Code: f.code(seed, 0)}, requester)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -86,13 +86,13 @@ func TestStepUp(t *testing.T) {
 		if err != nil || p.TOTP || p.Recovery || p.Passkey == nil || !p.PasskeyOnly {
 			t.Fatalf("passkey factors: %+v %v", p, err)
 		}
-		if _, err := f.s.StepUp(ctx, cur, next, pk, Factor{Method: MethodRecovery, Code: codes[0]}, client); !errors.Is(err, ErrWrongCode) {
+		if _, err := f.s.StepUp(ctx, cur, next, pk, Factor{Method: MethodRecovery, Code: codes[0]}, requester); !errors.Is(err, ErrWrongCode) {
 			t.Errorf("recovery code where a passkey is demanded: %v", err)
 		}
 		if left, _ := f.s.RecoveryCodesLeft(ctx, f.alice.ID); left != len(codes) {
 			t.Errorf("recovery code used up: %d", left)
 		}
-		last, err := f.s.StepUp(ctx, cur, next, pk, Factor{Method: MethodPasskey, State: p.Passkey.State, Credential: key.Assert(p.Passkey.JSON, true)}, client)
+		last, err := f.s.StepUp(ctx, cur, next, pk, Factor{Method: MethodPasskey, State: p.Passkey.State, Credential: key.Assert(p.Passkey.JSON, true)}, requester)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -105,12 +105,12 @@ func TestStepUp(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		out, err := f.s.PasskeyLogin(ctx, pl.State, key.Assert(pl.JSON, true), "", client, "", f.defaultOf)
+		out, err := f.s.PasskeyLogin(ctx, pl.State, key.Assert(pl.JSON, true), "", requester, "", f.defaultOf)
 		if err != nil {
 			t.Fatal(err)
 		}
 		alone := f.cur(t, out.Cookie)
-		if _, err := f.s.StepUp(ctx, alone, out.Cookie, mfa, Factor{Method: MethodTOTP, Code: f.code(seed, 1)}, client); !errors.Is(err, ErrPendingInvalid) {
+		if _, err := f.s.StepUp(ctx, alone, out.Cookie, mfa, Factor{Method: MethodTOTP, Code: f.code(seed, 1)}, requester); !errors.Is(err, ErrPendingInvalid) {
 			t.Errorf("passkey alone: %v", err)
 		}
 	})
@@ -119,11 +119,11 @@ func TestStepUp(t *testing.T) {
 // loginPending signs alice in with her password and the TOTP code at offset, in another browser.
 func (f *fixture) loginPending(t *testing.T, seed []byte, offset int64) string {
 	t.Helper()
-	o, err := f.s.Login(ctx, "alice", "correct horse battery", "/profile/", client, "", nil)
+	o, err := f.s.Login(ctx, "alice", "correct horse battery", "/profile/", requester, "", nil)
 	if err != nil || o.Pending == "" {
 		t.Fatal(o, err)
 	}
-	out, _, err := f.s.SecondFactor(ctx, o.Pending, Factor{Method: MethodTOTP, Code: f.code(seed, offset)}, client, "", f.defaultOf)
+	out, _, err := f.s.SecondFactor(ctx, o.Pending, Factor{Method: MethodTOTP, Code: f.code(seed, offset)}, requester, "", f.defaultOf)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -146,14 +146,14 @@ func (s *Service) signUpScope(ret string) string {
 // username (*directory.ConflictError on username); then, in the background and only if the
 // instance-wide cap allows, the pending sign-up is stored and its link mailed (signup-opaque-link
 // design.md Decision 2). The address is never looked up.
-func (s *Service) RequestSignUp(ctx context.Context, f SignUpForm, client Client) error {
+func (s *Service) RequestSignUp(ctx context.Context, f SignUpForm, requester Requester) error {
 	// An empty or over-long address is counted on the client address only (request-limits
 	// design Decision 3): it is never folded into a key; ValidateUserInput refuses it below.
 	acct := ""
 	if f.Email != "" && utf8.RuneCountInString(f.Email) <= directory.MaxEmail {
 		acct = "signup:" + db.Key(f.Email)
 	}
-	if err := s.admit(ctx, stepSignUp, acct, "signup:"+AddrKey(client.Addr), nil); err != nil {
+	if err := s.admit(ctx, stepSignUp, acct, "signup:"+AddrKey(requester.Addr), nil); err != nil {
 		return err
 	}
 	su, err := s.dir.SignUpFor(ctx, s.signUpScope(f.Return))
@@ -303,12 +303,12 @@ func (s *Service) OpenSignUp(ctx context.Context, token string) (SignUpResult, e
 // then the user created in one transaction with the password hash. Without approval the user is
 // signed in (amr pwd, prevCookie's session ended); with approval the approvers are mailed in the
 // background. A throttled attempt is a *ThrottledError.
-func (s *Service) CompleteSignUp(ctx context.Context, token, password string, client Client, prevCookie string) (SignUpResult, error) {
+func (s *Service) CompleteSignUp(ctx context.Context, token, password string, requester Requester, prevCookie string) (SignUpResult, error) {
 	st, ok, err := s.openSignUp(ctx, token)
 	if err != nil || !ok {
 		return SignUpResult{Status: SignUpInvalid}, err
 	}
-	acct, addr := "signup-verify:"+st.ID.String(), "signup:"+AddrKey(client.Addr)
+	acct, addr := "signup-verify:"+st.ID.String(), "signup:"+AddrKey(requester.Addr)
 	if err := s.admit(ctx, stepSignUpConfirm, acct, addr, nil); err != nil {
 		return SignUpResult{}, err
 	}
@@ -359,7 +359,7 @@ func (s *Service) CompleteSignUp(ctx context.Context, token, password string, cl
 			res.Status = SignUpAwaiting
 			return res, nil
 		}
-		res.Cookie, err = s.completeLogin(ctx, u, nil, methods{AMR: "pwd"}, s.ts(), client, prevCookie)
+		res.Cookie, err = s.completeLogin(ctx, u, nil, methods{AMR: "pwd"}, s.ts(), requester, prevCookie)
 		if err != nil {
 			return res, err
 		}

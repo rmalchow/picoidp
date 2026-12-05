@@ -52,7 +52,7 @@ func (f *fixture) verifyMail(t *testing.T) (code, token string) {
 }
 
 // pendingVerify signs alice in with her password and returns the pending verification.
-func (f *fixture) pendingVerify(t *testing.T, cl Client) string {
+func (f *fixture) pendingVerify(t *testing.T, cl Requester) string {
 	t.Helper()
 	o, err := f.s.Login(ctx, "alice", pw, "/oauth2/authorize?client_id=crm", cl, "", nil)
 	if err != nil || o.Verify == "" || o.Cookie != "" || o.Pending != "" {
@@ -78,7 +78,7 @@ func TestVerifyByCode(t *testing.T) {
 	each(t, func(t *testing.T, f *fixture) {
 		f.unverify(t)
 		start := *f.clock
-		v := f.pendingVerify(t, client)
+		v := f.pendingVerify(t, requester)
 		if n := f.count(t, &Session{}); n != 0 {
 			t.Errorf("%d sessions before verification", n)
 		}
@@ -107,11 +107,11 @@ func TestVerifyByCode(t *testing.T) {
 		}
 
 		// Wrong and empty codes.
-		if _, _, err := f.s.VerifyCode(ctx, v, "1234567", client, ""); !errors.Is(err, ErrWrongCode) {
+		if _, _, err := f.s.VerifyCode(ctx, v, "1234567", requester, ""); !errors.Is(err, ErrWrongCode) {
 			t.Errorf("wrong code: %v", err)
 		}
 		for range 7 {
-			if _, _, err := f.s.VerifyCode(ctx, v, "  ", client, ""); !errors.Is(err, ErrWrongCode) {
+			if _, _, err := f.s.VerifyCode(ctx, v, "  ", requester, ""); !errors.Is(err, ErrWrongCode) {
 				t.Errorf("empty code: %v", err)
 			}
 		}
@@ -124,7 +124,7 @@ func TestVerifyByCode(t *testing.T) {
 
 		// The right code 25 minutes on: a session with the sign-in's time and methods.
 		*f.clock = start.Add(25 * time.Minute)
-		cookie, ret, err := f.s.VerifyCode(ctx, v, " "+code+" ", client, "")
+		cookie, ret, err := f.s.VerifyCode(ctx, v, " "+code+" ", requester, "")
 		if err != nil || ret != "/oauth2/authorize?client_id=crm" {
 			t.Fatalf("code: %q %v", ret, err)
 		}
@@ -154,10 +154,10 @@ func TestVerifyExpiredAndVoided(t *testing.T) {
 	each(t, func(t *testing.T, f *fixture) {
 		f.unverify(t)
 		start := *f.clock
-		v := f.pendingVerify(t, client)
+		v := f.pendingVerify(t, requester)
 		code, _ := f.verifyMail(t)
 		*f.clock = start.Add(31 * time.Minute)
-		if _, _, err := f.s.VerifyCode(ctx, v, code, client, ""); !errors.Is(err, ErrPendingInvalid) {
+		if _, _, err := f.s.VerifyCode(ctx, v, code, requester, ""); !errors.Is(err, ErrPendingInvalid) {
 			t.Errorf("expired pending: %v", err)
 		}
 		if _, err := f.s.PendingVerification(ctx, v); !errors.Is(err, ErrPendingInvalid) {
@@ -165,20 +165,20 @@ func TestVerifyExpiredAndVoided(t *testing.T) {
 		}
 
 		// A new sign-in after the old pair expired: a new pair, the old code refused.
-		v = f.pendingVerify(t, client)
+		v = f.pendingVerify(t, requester)
 		code2, _ := f.verifyMail(t)
 		if len(f.mail.sent) != 2 {
 			t.Fatalf("%d mails", len(f.mail.sent))
 		}
 		if code2 != code {
-			if _, _, err := f.s.VerifyCode(ctx, v, code, client, ""); !errors.Is(err, ErrWrongCode) {
+			if _, _, err := f.s.VerifyCode(ctx, v, code, requester, ""); !errors.Is(err, ErrWrongCode) {
 				t.Errorf("old code: %v", err)
 			}
 		}
 
 		// A password reset meanwhile voids the pending verification.
 		f.setPassword(t, f.s.hasher, "another horse battery")
-		if _, _, err := f.s.VerifyCode(ctx, v, code2, client, ""); !errors.Is(err, ErrPendingInvalid) {
+		if _, _, err := f.s.VerifyCode(ctx, v, code2, requester, ""); !errors.Is(err, ErrPendingInvalid) {
 			t.Errorf("after reset: %v", err)
 		}
 		if f.verified(t, f.alice.ID) {
@@ -187,7 +187,7 @@ func TestVerifyExpiredAndVoided(t *testing.T) {
 
 		// Altered and missing.
 		for _, bad := range []string{"", v + "x", "nonsense"} {
-			if _, _, err := f.s.VerifyCode(ctx, bad, code2, client, ""); !errors.Is(err, ErrPendingInvalid) {
+			if _, _, err := f.s.VerifyCode(ctx, bad, code2, requester, ""); !errors.Is(err, ErrPendingInvalid) {
 				t.Errorf("%q: %v", bad, err)
 			}
 		}
@@ -198,7 +198,7 @@ func TestVerifyResend(t *testing.T) {
 	each(t, func(t *testing.T, f *fixture) {
 		f.unverify(t)
 		start := *f.clock
-		v := f.pendingVerify(t, client)
+		v := f.pendingVerify(t, requester)
 		code1, token1 := f.verifyMail(t)
 
 		// 20 seconds on: no mail, the first pair stays valid.
@@ -210,7 +210,7 @@ func TestVerifyResend(t *testing.T) {
 			t.Errorf("resend within a minute: %d mails", len(f.mail.sent))
 		}
 		// A sign-in also counts.
-		f.pendingVerify(t, client)
+		f.pendingVerify(t, requester)
 		if len(f.mail.sent) != 1 {
 			t.Errorf("sign-in within a minute: %d mails", len(f.mail.sent))
 		}
@@ -225,11 +225,11 @@ func TestVerifyResend(t *testing.T) {
 			t.Errorf("replaced: %d mails", len(f.mail.sent))
 		}
 		if code1 != code2 {
-			if _, _, err := f.s.VerifyCode(ctx, v, code1, client, ""); !errors.Is(err, ErrWrongCode) {
+			if _, _, err := f.s.VerifyCode(ctx, v, code1, requester, ""); !errors.Is(err, ErrWrongCode) {
 				t.Errorf("old code: %v", err)
 			}
 		}
-		if _, _, err := f.s.VerifyCode(ctx, v, code2, client, ""); err != nil {
+		if _, _, err := f.s.VerifyCode(ctx, v, code2, requester, ""); err != nil {
 			t.Errorf("new code: %v", err)
 		}
 	})
@@ -238,7 +238,7 @@ func TestVerifyResend(t *testing.T) {
 func TestVerifyEmailChanged(t *testing.T) {
 	each(t, func(t *testing.T, f *fixture) {
 		f.unverify(t)
-		v := f.pendingVerify(t, client)
+		v := f.pendingVerify(t, requester)
 		code, token := f.verifyMail(t)
 		other := "alice@example.net"
 		if _, err := f.dir.UpdateUser(ctx, directory.System, f.alice.ID, directory.UserPatch{Email: &other}); err != nil {
@@ -247,10 +247,10 @@ func TestVerifyEmailChanged(t *testing.T) {
 		if f.s.ValidVerifyToken(ctx, token) {
 			t.Error("link valid after the email change")
 		}
-		if _, _, err := f.s.VerifyCode(ctx, v, code, client, ""); !errors.Is(err, ErrWrongCode) {
+		if _, _, err := f.s.VerifyCode(ctx, v, code, requester, ""); !errors.Is(err, ErrWrongCode) {
 			t.Errorf("code after the email change: %v", err)
 		}
-		if _, err := f.s.VerifyLink(ctx, token, "", client, ""); !errors.Is(err, ErrInvalidToken) {
+		if _, err := f.s.VerifyLink(ctx, token, "", requester, ""); !errors.Is(err, ErrInvalidToken) {
 			t.Errorf("link after the email change: %v", err)
 		}
 		if f.verified(t, f.alice.ID) {
@@ -264,16 +264,16 @@ func TestVerifyEmailChanged(t *testing.T) {
 func TestVerifyFormerAddress(t *testing.T) {
 	each(t, func(t *testing.T, f *fixture) {
 		f.unverify(t)
-		v := f.pendingVerify(t, client)
+		v := f.pendingVerify(t, requester)
 		code, token := f.verifyMail(t)
 		// The row says it went to the old address; alice has another now (without the hook).
 		if err := f.gdb.Model(&emailVerification{}).Where("user_id = ?", f.alice.ID).Update("email", "old@example.org").Error; err != nil {
 			t.Fatal(err)
 		}
-		if _, _, err := f.s.VerifyCode(ctx, v, code, client, ""); !errors.Is(err, ErrWrongCode) {
+		if _, _, err := f.s.VerifyCode(ctx, v, code, requester, ""); !errors.Is(err, ErrWrongCode) {
 			t.Errorf("code: %v", err)
 		}
-		if _, err := f.s.VerifyLink(ctx, token, v, client, ""); !errors.Is(err, ErrInvalidToken) {
+		if _, err := f.s.VerifyLink(ctx, token, v, requester, ""); !errors.Is(err, ErrInvalidToken) {
 			t.Errorf("link: %v", err)
 		}
 		// markVerified itself refuses an address that is not the user's.
@@ -308,13 +308,13 @@ func TestVerifyFormerAddress(t *testing.T) {
 func TestVerifyByLink(t *testing.T) {
 	each(t, func(t *testing.T, f *fixture) {
 		f.unverify(t)
-		v := f.pendingVerify(t, client)
+		v := f.pendingVerify(t, requester)
 		_, token := f.verifyMail(t)
 		if !f.s.ValidVerifyToken(ctx, token) || f.verified(t, f.alice.ID) {
 			t.Fatal("token invalid, or checking it verified")
 		}
 		// Same browser: completes.
-		res, err := f.s.VerifyLink(ctx, token, v, client, "")
+		res, err := f.s.VerifyLink(ctx, token, v, requester, "")
 		if err != nil || res.Cookie == "" || res.Return != "/oauth2/authorize?client_id=crm" {
 			t.Fatalf("link: %+v %v", res, err)
 		}
@@ -325,7 +325,7 @@ func TestVerifyByLink(t *testing.T) {
 			t.Errorf("events: %v", ev)
 		}
 		// Used up.
-		if _, err := f.s.VerifyLink(ctx, token, v, client, ""); !errors.Is(err, ErrInvalidToken) {
+		if _, err := f.s.VerifyLink(ctx, token, v, requester, ""); !errors.Is(err, ErrInvalidToken) {
 			t.Errorf("second use: %v", err)
 		}
 	})
@@ -333,13 +333,13 @@ func TestVerifyByLink(t *testing.T) {
 		// Another device: verified, no session; a pending verification left on the laptop
 		// completes without a code.
 		f.unverify(t)
-		v := f.pendingVerify(t, client)
+		v := f.pendingVerify(t, requester)
 		_, token := f.verifyMail(t)
-		res, err := f.s.VerifyLink(ctx, token, "", Client{}, "")
+		res, err := f.s.VerifyLink(ctx, token, "", Requester{}, "")
 		if err != nil || res.Cookie != "" || res.Return != "" || !f.verified(t, f.alice.ID) {
 			t.Fatalf("other device: %+v %v", res, err)
 		}
-		cookie, ret, err := f.s.VerifyCode(ctx, v, "", client, "")
+		cookie, ret, err := f.s.VerifyCode(ctx, v, "", requester, "")
 		if err != nil || cookie == "" || ret != "/oauth2/authorize?client_id=crm" {
 			t.Errorf("continue: %q %v", ret, err)
 		}
@@ -353,10 +353,10 @@ func TestVerifyByLink(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		v := f.pendingVerify(t, client)
+		v := f.pendingVerify(t, requester)
 		f.s.issueVerification(carl)
 		_, carlToken := f.verifyMail(t)
-		res, err := f.s.VerifyLink(ctx, carlToken, v, client, "")
+		res, err := f.s.VerifyLink(ctx, carlToken, v, requester, "")
 		if err != nil || res.Cookie != "" || res.Return != "" || !f.verified(t, carl.ID) || f.verified(t, f.alice.ID) {
 			t.Errorf("other user's link: %+v %v", res, err)
 		}
@@ -365,7 +365,7 @@ func TestVerifyByLink(t *testing.T) {
 			return f.verifyMail(t)
 		}()
 		f.setPassword(t, f.s.hasher, "another horse battery")
-		res, err = f.s.VerifyLink(ctx, token, v, client, "")
+		res, err = f.s.VerifyLink(ctx, token, v, requester, "")
 		if err != nil || res.Cookie != "" || res.Return != "/oauth2/authorize?client_id=crm" || !f.verified(t, f.alice.ID) {
 			t.Errorf("void pending: %+v %v", res, err)
 		}
@@ -376,19 +376,19 @@ func TestVerifyAfterFactors(t *testing.T) {
 	each(t, func(t *testing.T, f *fixture) {
 		seed, _ := f.enrolTOTP(t, f.current(t))
 		f.unverify(t)
-		o, err := f.s.Login(ctx, "alice", pw, "/profile/", client, "", nil)
+		o, err := f.s.Login(ctx, "alice", pw, "/profile/", requester, "", nil)
 		if err != nil || o.Pending == "" {
 			t.Fatal(o, err)
 		}
 		*f.clock = f.clock.Add(time.Minute)
 		at := f.s.ts()
-		out, ret, err := f.s.SecondFactor(ctx, o.Pending, Factor{Method: MethodTOTP, Code: f.code(seed, 0)}, client, "", f.defaultOf)
+		out, ret, err := f.s.SecondFactor(ctx, o.Pending, Factor{Method: MethodTOTP, Code: f.code(seed, 0)}, requester, "", f.defaultOf)
 		if err != nil || out.Cookie != "" || out.Verify == "" || ret != "/profile/" {
 			t.Fatalf("second factor: %+v %v", out, err)
 		}
 		code, _ := f.verifyMail(t)
 		*f.clock = f.clock.Add(10 * time.Minute)
-		cookie, _, err := f.s.VerifyCode(ctx, out.Verify, code, client, "")
+		cookie, _, err := f.s.VerifyCode(ctx, out.Verify, code, requester, "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -409,7 +409,7 @@ func TestVerifyAfterFactors(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		out, err := f.s.PasskeyLogin(ctx, po.State, k.Assert(po.JSON, true), "/profile/security", client, "", f.defaultOf)
+		out, err := f.s.PasskeyLogin(ctx, po.State, k.Assert(po.JSON, true), "/profile/security", requester, "", f.defaultOf)
 		if err != nil || out.Cookie != "" || out.Verify == "" {
 			t.Fatalf("passkey: %+v %v", out, err)
 		}
@@ -418,7 +418,7 @@ func TestVerifyAfterFactors(t *testing.T) {
 			t.Errorf("pending: %+v %v", p, err)
 		}
 		code, _ := f.verifyMail(t)
-		cookie, _, err := f.s.VerifyCode(ctx, out.Verify, code, client, "")
+		cookie, _, err := f.s.VerifyCode(ctx, out.Verify, code, requester, "")
 		if s := f.cur(t, cookie).Session; err != nil || s.AMR != "hwk mfa" || s.Passkeys != "synced-uv" {
 			t.Errorf("code after passkey: %+v %v", s, err)
 		}
@@ -440,7 +440,7 @@ func (s *Service) completeVerifyToken(t *testing.T, token string) (string, error
 	if err != nil {
 		t.Fatal(err)
 	}
-	return s.completeVerify(ctx, st, u, client, "")
+	return s.completeVerify(ctx, st, u, requester, "")
 }
 
 func TestVerifyThrottle(t *testing.T) {
@@ -448,9 +448,9 @@ func TestVerifyThrottle(t *testing.T) {
 		seed, _ := f.enrolTOTP(t, f.current(t))
 		f.unverify(t)
 		*f.clock = f.clock.Add(30 * time.Second) // past the step the enrolment used
-		a := Client{Addr: netip.MustParseAddr("198.51.100.20")}
-		b := Client{Addr: netip.MustParseAddr("198.51.100.21")}
-		pendingAt := func(cl Client, offset int64) string {
+		a := Requester{Addr: netip.MustParseAddr("198.51.100.20")}
+		b := Requester{Addr: netip.MustParseAddr("198.51.100.21")}
+		pendingAt := func(cl Requester, offset int64) string {
 			o, err := f.s.Login(ctx, "alice", pw, "", cl, "", nil)
 			if err != nil {
 				t.Fatal(err)
@@ -491,7 +491,7 @@ func TestVerifyThrottle(t *testing.T) {
 func TestForgotNeedsVerified(t *testing.T) {
 	each(t, func(t *testing.T, f *fixture) {
 		f.unverify(t)
-		if err := f.s.RequestReset(ctx, "alice", client); err != nil {
+		if err := f.s.RequestReset(ctx, "alice", requester); err != nil {
 			t.Fatal(err)
 		}
 		if len(f.mail.sent) != 0 || f.count(t, &passwordReset{}) != 0 {
@@ -512,7 +512,7 @@ func TestForgotNeedsVerified(t *testing.T) {
 			t.Error("reset did not verify")
 		}
 		*f.clock = f.clock.Add(2 * time.Minute)
-		if err := f.s.RequestReset(ctx, "alice", client); err != nil || len(f.mail.sent) != 2 {
+		if err := f.s.RequestReset(ctx, "alice", requester); err != nil || len(f.mail.sent) != 2 {
 			t.Fatalf("verified: %v, %d mails", err, len(f.mail.sent))
 		}
 		if err := f.s.ResetPassword(ctx, f.mail.token(t), "yet another horse battery"); err != nil {
@@ -527,7 +527,7 @@ func TestForgotNeedsVerified(t *testing.T) {
 func TestVerifyPurge(t *testing.T) {
 	each(t, func(t *testing.T, f *fixture) {
 		f.unverify(t)
-		f.pendingVerify(t, client)
+		f.pendingVerify(t, requester)
 		if n, err := f.s.PurgeExpired(ctx, f.clock.Add(10*time.Minute)); err != nil || f.count(t, &emailVerification{}) != 1 {
 			t.Errorf("purged early: %d %v", n, err)
 		}
@@ -552,7 +552,7 @@ func TestMaskEmail(t *testing.T) {
 func TestVerifyInactiveUser(t *testing.T) {
 	each(t, func(t *testing.T, f *fixture) {
 		f.unverify(t)
-		v := f.pendingVerify(t, client)
+		v := f.pendingVerify(t, requester)
 		code, token := f.verifyMail(t)
 		disabled := false
 		if _, err := f.dir.UpdateUser(ctx, directory.System, f.alice.ID, directory.UserPatch{Enabled: &disabled}); err != nil {
@@ -564,13 +564,13 @@ func TestVerifyInactiveUser(t *testing.T) {
 		if err := f.s.ResendVerification(ctx, v); !errors.Is(err, ErrPendingInvalid) {
 			t.Errorf("resend: %v", err)
 		}
-		if _, _, err := f.s.VerifyCode(ctx, v, code, client, ""); !errors.Is(err, ErrPendingInvalid) {
+		if _, _, err := f.s.VerifyCode(ctx, v, code, requester, ""); !errors.Is(err, ErrPendingInvalid) {
 			t.Errorf("code: %v", err)
 		}
 		if f.s.ValidVerifyToken(ctx, token) {
 			t.Error("link valid for a disabled user")
 		}
-		if _, err := f.s.VerifyLink(ctx, token, v, client, ""); !errors.Is(err, ErrInvalidToken) {
+		if _, err := f.s.VerifyLink(ctx, token, v, requester, ""); !errors.Is(err, ErrInvalidToken) {
 			t.Errorf("link: %v", err)
 		}
 		if f.verified(t, f.alice.ID) || f.count(t, &Session{}) != 0 || len(f.verifiedEvents(t)) != 0 {

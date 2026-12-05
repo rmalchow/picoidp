@@ -138,12 +138,12 @@ const (
 // target. A passkey counts under the passkey uses pol gives for the return target when the answer
 // arrives. A wrong factor is ErrWrongCode; a pending sign-in that is no longer valid is
 // ErrPendingInvalid; a throttled attempt is a *ThrottledError.
-func (s *Service) SecondFactor(ctx context.Context, pending string, f Factor, client Client, prevCookie string, pol PolicyOf) (out Outcome, ret string, err error) {
+func (s *Service) SecondFactor(ctx context.Context, pending string, f Factor, requester Requester, prevCookie string, pol PolicyOf) (out Outcome, ret string, err error) {
 	p, u, err := s.openPending(ctx, pending)
 	if err != nil {
 		return Outcome{}, "", err
 	}
-	acct, addr := "", AddrKey(client.Addr)
+	acct, addr := "", AddrKey(requester.Addr)
 	if f.Method != MethodPasskey {
 		acct = "mfa:" + u.ID.String()
 	}
@@ -190,7 +190,7 @@ func (s *Service) SecondFactor(ctx context.Context, pending string, f Factor, cl
 	s.throttle.Succeeded(acct, addr)
 	s.count(stepSecondFactor, "success")
 	fp := [32]byte(p.FP)
-	out, err = s.finish(ctx, u, &fp, m, p.Return, client, prevCookie)
+	out, err = s.finish(ctx, u, &fp, m, p.Return, requester, prevCookie)
 	if errors.Is(err, ErrBadCredentials) {
 		return Outcome{}, "", ErrPendingInvalid
 	}

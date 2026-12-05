@@ -400,6 +400,6 @@ func (h *handler) throttled(w http.ResponseWriter, r *http.Request, st *state, w
 	h.notice(w, r, st, http.StatusTooManyRequests, "Too many attempts. Try again in "+strconv.Itoa(secs)+" seconds.")
 }
 
-func (h *handler) client(r *http.Request) auth.Client {
-	return auth.Client{Addr: h.ip.of(r), UserAgent: r.UserAgent()}
+func (h *handler) requester(r *http.Request) auth.Requester {
+	return auth.Requester{Addr: h.ip.of(r), UserAgent: r.UserAgent()}
 }

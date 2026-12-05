@@ -74,7 +74,7 @@ func (h *handler) login(w http.ResponseWriter, r *http.Request, st *state) {
 		pol, governed, err := h.returnPolicy(ctx, ret)
 		return pol, governed && pol.RequirePasskey, err
 	}
-	out, err := h.auth.Login(r.Context(), login, password, ret, h.client(r), prev, passkeyOnly)
+	out, err := h.auth.Login(r.Context(), login, password, ret, h.requester(r), prev, passkeyOnly)
 	var th *auth.ThrottledError
 	switch {
 	case errors.As(err, &th):
@@ -135,7 +135,7 @@ func (h *handler) forgotForm(w http.ResponseWriter, r *http.Request, st *state) 
 }
 
 func (h *handler) forgot(w http.ResponseWriter, r *http.Request, st *state) {
-	err := h.auth.RequestReset(r.Context(), r.PostFormValue("login"), h.client(r))
+	err := h.auth.RequestReset(r.Context(), r.PostFormValue("login"), h.requester(r))
 	var th *auth.ThrottledError
 	if errors.As(err, &th) {
 		h.throttled(w, r, st, th.RetryAfter)

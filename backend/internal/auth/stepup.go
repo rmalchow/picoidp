@@ -38,12 +38,12 @@ func (s *Service) StepUpFactors(ctx context.Context, cur *Current, d Demand) (Pe
 // it as on any sign-in in the same browser. A wrong factor is ErrWrongCode and changes nothing; a
 // session without the password cannot step up (ErrPendingInvalid); a throttled attempt is a
 // *ThrottledError. Throttled, counted and audited as the second-factor step.
-func (s *Service) StepUp(ctx context.Context, cur *Current, cookie string, d Demand, f Factor, client Client) (string, error) {
+func (s *Service) StepUp(ctx context.Context, cur *Current, cookie string, d Demand, f Factor, requester Requester) (string, error) {
 	if !HasPassword(cur.Session.AMR) {
 		return "", ErrPendingInvalid
 	}
 	u := cur.User
-	acct, addr := "", AddrKey(client.Addr)
+	acct, addr := "", AddrKey(requester.Addr)
 	if f.Method != MethodPasskey {
 		acct = "mfa:" + u.ID.String()
 	}
@@ -88,7 +88,7 @@ func (s *Service) StepUp(ctx context.Context, cur *Current, cookie string, d Dem
 	s.throttle.Succeeded(acct, addr)
 	s.count(stepSecondFactor, "success")
 	m := methods{AMR: unionMethods(cur.Session.AMR, method, "mfa"), Passkeys: directory.FormatKinds(kinds...), StepUp: true}
-	return s.completeLogin(ctx, u, nil, m, cur.Session.AuthTime, client, cookie)
+	return s.completeLogin(ctx, u, nil, m, cur.Session.AuthTime, requester, cookie)
 }
 
 // unionMethods is the methods of amr and more, each once, in the order pwd otp hwk mfa.

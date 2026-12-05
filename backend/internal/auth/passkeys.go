@@ -505,8 +505,8 @@ func (s *Service) used(tx *gorm.DB, cred *webauthn.Credential) error {
 // a passkey of an active user, whose kind may sign in under the passkey uses pol gives for ret
 // when the answer arrives. The outcome is a session, or for a user whose email is not verified
 // the pending verification remembering ret. Every failure is ErrWrongCode.
-func (s *Service) PasskeyLogin(ctx context.Context, state string, credential []byte, ret string, client Client, prevCookie string, pol PolicyOf) (Outcome, error) {
-	addr := AddrKey(client.Addr)
+func (s *Service) PasskeyLogin(ctx context.Context, state string, credential []byte, ret string, requester Requester, prevCookie string, pol PolicyOf) (Outcome, error) {
+	addr := AddrKey(requester.Addr)
 	if err := s.admit(ctx, stepPasskey, "", addr, nil); err != nil {
 		return Outcome{}, err
 	}
@@ -575,7 +575,7 @@ func (s *Service) PasskeyLogin(ctx context.Context, state string, credential []b
 	if uv {
 		m.AMR = "hwk mfa"
 	}
-	return s.finish(ctx, found, nil, m, ret, client, prevCookie)
+	return s.finish(ctx, found, nil, m, ret, requester, prevCookie)
 }
 
 // checkPasskey verifies a passkey answer of user u to a state sealed under purpose with bind (the

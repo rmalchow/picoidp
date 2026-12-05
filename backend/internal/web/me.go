@@ -360,7 +360,7 @@ func (h *handler) changePassword(w http.ResponseWriter, r *http.Request, m me) {
 	if !decode(w, r, &in) {
 		return
 	}
-	if err := h.auth.ChangePassword(r.Context(), m.cur, in.Current, in.New, h.client(r)); err != nil {
+	if err := h.auth.ChangePassword(r.Context(), m.cur, in.Current, in.New, h.requester(r)); err != nil {
 		h.apiFail(w, r, err)
 		return
 	}

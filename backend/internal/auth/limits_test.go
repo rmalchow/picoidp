@@ -117,7 +117,7 @@ func TestChangePasswordLimit(t *testing.T) {
 	each(t, func(t *testing.T, f *fixture) {
 		cur := f.current(t)
 		n := statements(t, f.gdb)
-		err := f.s.ChangePassword(ctx, cur, strings.Repeat("x", 2000), "new horse battery", client)
+		err := f.s.ChangePassword(ctx, cur, strings.Repeat("x", 2000), "new horse battery", requester)
 		if !errors.Is(err, ErrBadCredentials) {
 			t.Errorf("over-long current password: %v", err)
 		}
@@ -149,13 +149,13 @@ func TestResetRequestLimit(t *testing.T) {
 func TestSecondFactorLimits(t *testing.T) {
 	each(t, func(t *testing.T, f *fixture) {
 		f.enrolTOTP(t, f.current(t))
-		o, err := f.s.Login(ctx, "alice", "correct horse battery", "/", client, "", nil)
+		o, err := f.s.Login(ctx, "alice", "correct horse battery", "/", requester, "", nil)
 		if err != nil || o.Pending == "" {
 			t.Fatal(o, err)
 		}
 		n := statements(t, f.gdb)
 		for _, m := range []string{MethodRecovery, MethodTOTP} {
-			_, _, err := f.s.SecondFactor(ctx, o.Pending, Factor{Method: m, Code: strings.Repeat("a", 1000)}, client, "", f.defaultOf)
+			_, _, err := f.s.SecondFactor(ctx, o.Pending, Factor{Method: m, Code: strings.Repeat("a", 1000)}, requester, "", f.defaultOf)
 			if !errors.Is(err, ErrWrongCode) {
 				t.Errorf("%s: %v", m, err)
 			}
@@ -172,7 +172,7 @@ func TestSecondFactorLimits(t *testing.T) {
 
 		// An over-long passkey answer is refused before it is parsed.
 		big := []byte(`{"id":"` + strings.Repeat("A", maxCredential) + `"}`)
-		if _, _, err := f.s.SecondFactor(ctx, o.Pending, Factor{Method: MethodPasskey, Credential: big}, client, "", f.defaultOf); !errors.Is(err, ErrWrongCode) {
+		if _, _, err := f.s.SecondFactor(ctx, o.Pending, Factor{Method: MethodPasskey, Credential: big}, requester, "", f.defaultOf); !errors.Is(err, ErrWrongCode) {
 			t.Errorf("over-long second-factor passkey answer: %v", err)
 		}
 		if _, err := f.s.PasskeyLogin(ctx, "", big, "/", addrN(50), "", f.defaultOf); !errors.Is(err, ErrWrongCode) {
@@ -184,9 +184,9 @@ func TestSecondFactorLimits(t *testing.T) {
 func TestVerifyCodeLimit(t *testing.T) {
 	each(t, func(t *testing.T, f *fixture) {
 		f.unverify(t)
-		pending := f.pendingVerify(t, client)
+		pending := f.pendingVerify(t, requester)
 		n := statements(t, f.gdb)
-		if _, _, err := f.s.VerifyCode(ctx, pending, strings.Repeat("1", 1000), client, ""); !errors.Is(err, ErrWrongCode) {
+		if _, _, err := f.s.VerifyCode(ctx, pending, strings.Repeat("1", 1000), requester, ""); !errors.Is(err, ErrWrongCode) {
 			t.Errorf("over-long code: %v", err)
 		}
 		if got := n("email_verifications"); got != 0 {

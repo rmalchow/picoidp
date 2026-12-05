@@ -67,10 +67,10 @@ func MaskEmail(email string) string {
 // finish ends a sign-in that passed every factor: a session for a user whose email is verified;
 // otherwise the email verification step, a sealed pending verification and a code-and-link
 // mail (Decision 3). The authentication time is now.
-func (s *Service) finish(ctx context.Context, u directory.User, fp *[32]byte, m methods, ret string, client Client, prevCookie string) (Outcome, error) {
+func (s *Service) finish(ctx context.Context, u directory.User, fp *[32]byte, m methods, ret string, requester Requester, prevCookie string) (Outcome, error) {
 	now := s.ts()
 	if u.EmailVerified {
-		cookie, err := s.completeLogin(ctx, u, fp, m, now, client, prevCookie)
+		cookie, err := s.completeLogin(ctx, u, fp, m, now, requester, prevCookie)
 		return Outcome{Cookie: cookie}, err
 	}
 	st := verifyState{User: u.ID, AMR: m.AMR, Passkeys: m.Passkeys, At: now, Return: ret}
@@ -118,13 +118,13 @@ func (s *Service) openVerify(ctx context.Context, token string) (verifyState, di
 
 // completeVerify creates the session of an opened pending verification, with the methods and
 // authentication time of the sign-in it holds.
-func (s *Service) completeVerify(ctx context.Context, st verifyState, u directory.User, client Client, prevCookie string) (string, error) {
+func (s *Service) completeVerify(ctx context.Context, st verifyState, u directory.User, requester Requester, prevCookie string) (string, error) {
 	var fp *[32]byte
 	if st.FP != nil {
 		f := [32]byte(st.FP)
 		fp = &f
 	}
-	cookie, err := s.completeLogin(ctx, u, fp, methods{AMR: st.AMR, Passkeys: st.Passkeys}, st.At, client, prevCookie)
+	cookie, err := s.completeLogin(ctx, u, fp, methods{AMR: st.AMR, Passkeys: st.Passkeys}, st.At, requester, prevCookie)
 	// errNoKind: a passkey sign-in sealed before passkey-matrix, without the passkey's kind; it
 	// signs in again rather than become a session judged by its methods alone.
 	if errors.Is(err, ErrBadCredentials) || errors.Is(err, errNoKind) {
@@ -159,7 +159,7 @@ func (s *Service) ResendVerification(ctx context.Context, pending string) error 
 // verified meanwhile completes without one; an empty code is ErrWrongCode before the throttle;
 // a wrong one is ErrWrongCode, counted on the user's email-code count and the client address.
 // It returns the new session's cookie and the return target.
-func (s *Service) VerifyCode(ctx context.Context, pending, code string, client Client, prevCookie string) (cookie, ret string, err error) {
+func (s *Service) VerifyCode(ctx context.Context, pending, code string, requester Requester, prevCookie string) (cookie, ret string, err error) {
 	st, u, err := s.openVerify(ctx, pending)
 	if err != nil {
 		return "", "", err
@@ -169,7 +169,7 @@ func (s *Service) VerifyCode(ctx context.Context, pending, code string, client C
 		if code == "" {
 			return "", "", ErrWrongCode
 		}
-		acct, addr := "mfa:email:"+u.ID.String(), AddrKey(client.Addr)
+		acct, addr := "mfa:email:"+u.ID.String(), AddrKey(requester.Addr)
 		if err := s.admit(ctx, stepEmailCode, acct, addr, userOf(u)); err != nil {
 			return "", "", err
 		}
@@ -204,7 +204,7 @@ func (s *Service) VerifyCode(ctx context.Context, pending, code string, client C
 		s.throttle.Succeeded(acct, addr)
 		s.count(stepEmailCode, "success")
 	}
-	cookie, err = s.completeVerify(ctx, st, u, client, prevCookie)
+	cookie, err = s.completeVerify(ctx, st, u, requester, prevCookie)
 	return cookie, st.Return, err
 }
 
@@ -239,7 +239,7 @@ func (s *Service) ValidVerifyToken(ctx context.Context, token string) bool {
 // up. When pending is a valid pending verification of the same user, it is completed; when it
 // opens for the same user but cannot be completed, its return target is returned. A pending
 // verification of another user is ignored. An unusable link is ErrInvalidToken.
-func (s *Service) VerifyLink(ctx context.Context, token, pending string, client Client, prevCookie string) (VerifyLinkResult, error) {
+func (s *Service) VerifyLink(ctx context.Context, token, pending string, requester Requester, prevCookie string) (VerifyLinkResult, error) {
 	var userID uuid.UUID
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		v, _, err := s.validVerification(tx, token)
@@ -269,7 +269,7 @@ func (s *Service) VerifyLink(ctx context.Context, token, pending string, client 
 	} else if err != nil {
 		return VerifyLinkResult{}, err
 	}
-	cookie, err := s.completeVerify(ctx, st, u, client, prevCookie)
+	cookie, err := s.completeVerify(ctx, st, u, requester, prevCookie)
 	if errors.Is(err, ErrPendingInvalid) {
 		return VerifyLinkResult{Return: raw.Return}, nil
 	}

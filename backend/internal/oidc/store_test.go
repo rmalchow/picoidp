@@ -91,7 +91,7 @@ func (f *fx) client(in directory.ClientInput) (directory.Client, string) {
 // login signs alice in through auth, replacing the session of prev, and returns the cookie and session.
 func (f *fx) login(prev string) (string, *auth.Session) {
 	f.t.Helper()
-	out, err := f.a.Login(ctx, "alice", password, "", auth.Client{}, prev, nil)
+	out, err := f.a.Login(ctx, "alice", password, "", auth.Requester{}, prev, nil)
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -361,7 +361,7 @@ func TestCredentialChange(t *testing.T) {
 		if err != nil || cur == nil {
 			t.Fatal("no session", err)
 		}
-		if err := f.a.ChangePassword(ctx, cur, password, "a quite different passphrase", auth.Client{}); err != nil {
+		if err := f.a.ChangePassword(ctx, cur, password, "a quite different passphrase", auth.Requester{}); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := f.refresh(f.wiki, offline); errCode(err) != "invalid_grant" {

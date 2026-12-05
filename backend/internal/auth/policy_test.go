@@ -92,7 +92,7 @@ func TestPasskeyOnlyPending(t *testing.T) {
 		const pw = "correct horse battery"
 
 		// Without any factor nothing is asked; a wrong password asks nothing either.
-		if _, err := f.s.Login(ctx, "alice", "wrong horse", "/", client, "", yes); !errors.Is(err, ErrBadCredentials) {
+		if _, err := f.s.Login(ctx, "alice", "wrong horse", "/", requester, "", yes); !errors.Is(err, ErrBadCredentials) {
 			t.Fatal(err)
 		}
 		cur := f.current(t)
@@ -102,7 +102,7 @@ func TestPasskeyOnlyPending(t *testing.T) {
 		}
 
 		// TOTP only: the demand is asked, but without a passkey the pending sign-in is ordinary.
-		o, err := f.s.Login(ctx, "alice", pw, "/oauth2/authorize?client_id=crm", client, "", yes)
+		o, err := f.s.Login(ctx, "alice", pw, "/oauth2/authorize?client_id=crm", requester, "", yes)
 		if err != nil || o.Pending == "" || calls != 1 {
 			t.Fatal(o, err, calls)
 		}
@@ -115,7 +115,7 @@ func TestPasskeyOnlyPending(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		o, err = f.s.Login(ctx, "alice", pw, "/oauth2/authorize?client_id=crm", client, "", yes)
+		o, err = f.s.Login(ctx, "alice", pw, "/oauth2/authorize?client_id=crm", requester, "", yes)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -124,16 +124,16 @@ func TestPasskeyOnlyPending(t *testing.T) {
 			t.Fatalf("passkey only: %+v %v", p, err)
 		}
 		*f.clock = f.clock.Add(90 * time.Second)
-		if _, _, err := f.s.SecondFactor(ctx, o.Pending, Factor{Method: MethodTOTP, Code: f.code(seed, 0)}, client, "", f.defaultOf); !errors.Is(err, ErrWrongCode) {
+		if _, _, err := f.s.SecondFactor(ctx, o.Pending, Factor{Method: MethodTOTP, Code: f.code(seed, 0)}, requester, "", f.defaultOf); !errors.Is(err, ErrWrongCode) {
 			t.Errorf("totp accepted: %v", err)
 		}
-		if _, _, err := f.s.SecondFactor(ctx, o.Pending, Factor{Method: MethodRecovery, Code: codes[0]}, client, "", f.defaultOf); !errors.Is(err, ErrWrongCode) {
+		if _, _, err := f.s.SecondFactor(ctx, o.Pending, Factor{Method: MethodRecovery, Code: codes[0]}, requester, "", f.defaultOf); !errors.Is(err, ErrWrongCode) {
 			t.Errorf("recovery accepted: %v", err)
 		}
 		if left, err := f.s.RecoveryCodesLeft(ctx, f.alice.ID); err != nil || left != len(codes) {
 			t.Errorf("recovery code used up: %d left", left)
 		}
-		c, _, err := f.s.SecondFactor(ctx, o.Pending, Factor{Method: MethodPasskey, State: p.Passkey.State, Credential: k.Assert(p.Passkey.JSON, true)}, client, "", f.defaultOf)
+		c, _, err := f.s.SecondFactor(ctx, o.Pending, Factor{Method: MethodPasskey, State: p.Passkey.State, Credential: k.Assert(p.Passkey.JSON, true)}, requester, "", f.defaultOf)
 		if err != nil || f.cur(t, c.Cookie).Session.AMR != "pwd hwk mfa" {
 			t.Fatalf("passkey: %v", err)
 		}

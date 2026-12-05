@@ -105,7 +105,7 @@ func (h *handler) mfa(w http.ResponseWriter, r *http.Request, st *state) {
 		if c, err := r.Cookie(cookieName); err == nil {
 			prev = c.Value
 		}
-		out, ret, err := h.auth.SecondFactor(r.Context(), pending, f, h.client(r), prev, h.passkeyPolicy)
+		out, ret, err := h.auth.SecondFactor(r.Context(), pending, f, h.requester(r), prev, h.passkeyPolicy)
 		var th *auth.ThrottledError
 		switch {
 		case errors.Is(err, auth.ErrPendingInvalid):
@@ -140,7 +140,7 @@ func (h *handler) stepUp(w http.ResponseWriter, r *http.Request, st *state, f au
 	if !ok {
 		return
 	}
-	cookie, err := h.auth.StepUp(r.Context(), st.cur, st.cookie, d, f, h.client(r))
+	cookie, err := h.auth.StepUp(r.Context(), st.cur, st.cookie, d, f, h.requester(r))
 	var th *auth.ThrottledError
 	switch {
 	case errors.As(err, &th):
@@ -164,7 +164,7 @@ func (h *handler) passkeyLogin(w http.ResponseWriter, r *http.Request, st *state
 	if c, err := r.Cookie(cookieName); err == nil {
 		prev = c.Value
 	}
-	out, err := h.auth.PasskeyLogin(r.Context(), r.PostFormValue("state"), []byte(r.PostFormValue("credential")), ret, h.client(r), prev, h.passkeyPolicy)
+	out, err := h.auth.PasskeyLogin(r.Context(), r.PostFormValue("state"), []byte(r.PostFormValue("credential")), ret, h.requester(r), prev, h.passkeyPolicy)
 	var th *auth.ThrottledError
 	switch {
 	case errors.As(err, &th):
