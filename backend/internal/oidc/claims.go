@@ -3,7 +3,6 @@ package oidc
 import (
 	"context"
 	"slices"
-	"strings"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -74,10 +73,16 @@ func groupsClaim(tx *gorm.DB, c directory.Client, groups []directory.Group) ([]s
 		}
 	}
 	// The names of every folder on the paths, the root excluded.
+	below := map[uuid.UUID][]uuid.UUID{}
 	need := map[uuid.UUID]bool{}
 	for _, f := range folders {
-		for _, seg := range strings.Split(strings.Trim(f.Path, "/"), "/")[1:] {
-			need[uuid.MustParse(seg)] = true
+		ids, err := directory.PathIDs(f.Path)
+		if err != nil {
+			return nil, err
+		}
+		below[f.ID] = ids[1:]
+		for _, id := range ids[1:] {
+			need[id] = true
 		}
 	}
 	names := map[uuid.UUID]string{}
@@ -93,8 +98,8 @@ func groupsClaim(tx *gorm.DB, c directory.Client, groups []directory.Group) ([]s
 	paths := map[uuid.UUID]string{}
 	for _, f := range folders {
 		p := ""
-		for _, seg := range strings.Split(strings.Trim(f.Path, "/"), "/")[1:] {
-			p += "/" + names[uuid.MustParse(seg)]
+		for _, id := range below[f.ID] {
+			p += "/" + names[id]
 		}
 		paths[f.ID] = p
 	}
