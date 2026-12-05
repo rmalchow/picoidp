@@ -188,5 +188,35 @@ func TestChildren(t *testing.T) {
 		if p := page(FindQuery{Limit: 50}); len(p.Items) != 0 || p.Total != 0 {
 			t.Errorf("empty scope: %s, total %d", names(p), p.Total)
 		}
+
+		// Every page size walks the same listing, clients included, with the same total: the cursor
+		// continues across every kind boundary, and next is nil exactly on the last page.
+		if _, _, err := s.CreateClient(ctx, carol, staff.ID, ClientInput{Slug: "wiki", Name: "Wiki", GrantTypes: []string{GrantClientCredentials}, Confidential: true}); err != nil {
+			t.Fatal(err)
+		}
+		whole := page(FindQuery{Unscoped: true, Limit: 200})
+		if names(whole) != "admin,engineering,sales,alice,carol,staff-all,wiki" || whole.Next != nil || whole.Total != 7 {
+			t.Fatalf("whole: %s, next %v, total %d", names(whole), whole.Next, whole.Total)
+		}
+		for limit := 1; limit <= 8; limit++ {
+			q := FindQuery{Unscoped: true, Limit: limit}
+			var all []string
+			for n := 0; ; n++ {
+				p := page(q)
+				if p.Total != 7 || len(p.Items) > limit || (p.Next != nil && len(p.Items) != limit) {
+					t.Errorf("limit %d, page %d: %s, total %d, next %v", limit, n+1, names(p), p.Total, p.Next)
+				}
+				if names(p) != "" {
+					all = append(all, names(p))
+				}
+				if p.Next == nil || n > 8 {
+					break
+				}
+				q.After = p.Next
+			}
+			if got := strings.Join(all, ","); got != names(whole) {
+				t.Errorf("limit %d: %s", limit, got)
+			}
+		}
 	})
 }
