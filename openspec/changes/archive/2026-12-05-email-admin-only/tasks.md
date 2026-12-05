@@ -24,4 +24,4 @@ SQLite, PostgreSQL and MariaDB (`internal/db/dbtest`, `development/dev test`).
 - [x] 4.2 `development/dev test` passes (store tests on all three databases)
 - [x] 4.3 `development/dev ui-check` passes
 - [x] 4.4 `npx openspec validate email-admin-only --strict` passes
-- [ ] 4.5 Owner hand check in the browser (My profile as a user holding `write` on herself: email read-only with the hint, username editable) — deferred to the owner
+- [ ] 4.5 Owner hand check in the browser (My profile as a user holding `write` on herself: email read-only with the hint, username editable) — deferred: archived before this check (2026-12-05); it is done after the fact.

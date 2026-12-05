@@ -83,11 +83,13 @@ declares, and refused with 415 otherwise; a JSON body with an unknown field SHAL
 
 ### Requirement: Own profile
 `GET /api/me` SHALL return the caller's id, username, email, display name, given name, family name, the
-URL of their avatar or none, and the list of fields the caller may change. It SHALL also return
+URL of their avatar or none, and the list of fields the caller may change; that list SHALL NOT contain
+the email. It SHALL also return
 `admin_url`, the absolute URL of the admin app, when the caller holds at least one ACL entry through any of
 their principals, and SHALL omit it otherwise. `PATCH /api/me` SHALL apply the
 fields it carries under the self-service rule of access-control: an update containing any field the caller
-may not change SHALL be refused with 403 as a whole. Values SHALL be validated by the directory's rules, a
+may not change SHALL be refused with 403 as a whole. An update that would change the caller's email
+SHALL be refused that way whatever the caller holds, naming the field. Values SHALL be validated by the directory's rules, a
 refused value named by field, a uniqueness conflict answered with 409. A successful update SHALL be
 recorded with the caller as actor and SHALL return the updated profile.
 
@@ -101,7 +103,11 @@ recorded with the caller as actor and SHALL return the updated profile.
 
 #### Scenario: Email with write
 - **WHEN** `alice` holds `write` on herself and patches her email
-- **THEN** the email changes, and `GET /api/me` lists `email` among her changeable fields
+- **THEN** the request is refused with 403 naming `email`, the email is unchanged, and `GET /api/me` lists `username` but not `email` among her changeable fields
+
+#### Scenario: Unchanged email sent back
+- **WHEN** `alice`, holding no entry, patches her display name together with her current username and email
+- **THEN** the display name changes
 
 #### Scenario: Administrator
 - **WHEN** `IDP_ADMIN_URL` is unset, `IDP_BASE_URL` is `https://www.idp.acmealias.org`, and carol's group holds `read` on a folder
@@ -274,4 +280,16 @@ show each of them as a link to its launch URL, and an empty state when there is 
 #### Scenario: Follows a move
 - **WHEN** the client `wiki` has a launch URL and lists the folder `staff/engineering`, and alice is moved there from `staff/sales`
 - **THEN** alice's list contains `wiki`
+
+### Requirement: Email in the profile app
+The profile app SHALL show the user's email as text, never as an input, with a hint that only an
+administrator changes it.
+
+#### Scenario: Editing names
+- **WHEN** `alice`, holding `write` on herself, opens the Profile section and starts editing
+- **THEN** her username is an input, and her email is text with the hint "Only an administrator can change this."
+
+#### Scenario: Viewing
+- **WHEN** `alice`, holding no entry, opens the Profile section without editing
+- **THEN** her email is text with the hint "Only an administrator can change this."
 
