@@ -2,11 +2,12 @@
 
 ### Requirement: Sign-in events audited
 The binary SHALL record an audit event for every completed sign-in (`signin.success`), every failed
-password, passkey, second-factor or email verification code check (`signin.failure`), every
-self-service password-reset request (`user.password.reset.request`), and the first refusal by the
-throttle of each key since that key's last admitted attempt (`signin.throttled`). An event SHALL
-target the user when the entered name, the pending sign-in, the passkey or the session resolves to
-one, and SHALL have no target otherwise. Its actor SHALL be the user for a completed sign-in and for a
+password, passkey, second-factor or email verification code check of an attempt the throttle admitted
+(`signin.failure`), every self-service password-reset request the throttle admitted
+(`user.password.reset.request`), and a refusal by the throttle (`signin.throttled`) when one of the keys
+refusing it has not been refused since its last admitted attempt. Input refused before the throttle is
+asked SHALL record nothing. An event SHALL target the user when the entered name, the pending sign-in,
+the passkey or the session resolves to one, and SHALL have no target otherwise. Its actor SHALL be the user for a completed sign-in and for a
 signed-in user's own request, and anonymous otherwise. Its detail SHALL name the step and MAY name the
 reason or the factor; it SHALL NOT contain the entered name, a password, code, token, link or cookie.
 A completed sign-in's event SHALL be recorded in the transaction that creates the session; any other
@@ -41,3 +42,7 @@ same.
 #### Scenario: Self-service reset request
 - **WHEN** `alice` is submitted to `/password/forgot`
 - **THEN** a `user.password.reset.request` event targets alice with an anonymous actor and `{"via":"forgot"}`, and the page is the same as for an unknown name
+
+#### Scenario: Refused before the throttle
+- **WHEN** bob posts an empty code to `/login/email` twenty times
+- **THEN** no `signin.failure` event is recorded for these posts

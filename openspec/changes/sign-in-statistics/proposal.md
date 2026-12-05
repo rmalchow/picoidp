@@ -53,7 +53,11 @@ next to the success that ended it (design Decision 2).
     `awaiting_approval`).
   - `signin.throttled` — a request refused with 429. Only the **first** refusal of a throttle key
     since that key's last admitted attempt is recorded, so a flood of 429s cannot flood the table
-    (Decision 4). Every refusal is counted in the statistics.
+    (Decision 4); the detail says whether the account (`"by": "account"`) or only the client address
+    was cooling down. Every refusal is counted in the statistics.
+  - Only attempts the throttle admitted are recorded or counted: input refused before the throttle
+    is asked (an empty email code, an expired pending sign-in) records nothing, so it cannot be used
+    to fill the table either (Decision 2).
   - `user.password.reset.request` — already recorded when an administrator sends a reset; now also
     for every self-service request at `/password/forgot`, with `{"via": "forgot"}`.
   - Target: the user when the entered name, the pending sign-in or the passkey resolves to one; **no
@@ -111,7 +115,8 @@ parse the line strictly need to accept it. Operators who must not keep client ad
   target, the client address for instance administrators only); new "Sign-in statistics over the
   API".
 - `admin-ui`: "Overview" (the card), "Audit log in the app" (the new events, no target, the client
-  address); new "Sign-in statistics".
+  address), "Dates in the browser's time zone" (daily statistics are UTC days, labelled so); new
+  "Sign-in statistics".
 
 ## Impact
 
@@ -126,7 +131,7 @@ parse the line strictly need to accept it. Operators who must not keep client ad
   `AuditEvent`), `internal/auth/` (`throttle.go` first-refusal flag; `service.go`, `pending.go`,
   `passkeys.go`, `verify.go`, `resets.go`, `signup.go` record and count; `purge.go` deletes old
   counts), `internal/web/` (`admin.go` route, new `admin_stats.go`, `admin_objects.go` audit listing,
-  `web.go` exposes the address resolver).
+  `web.go` exposes the address resolver, `pages.go` passes the request context to `RequestReset`).
 - `frontend/projects/admin/src/app/`: `admin-api.ts`, `overview.ts`, new `stats-card.ts`,
   `stats-page.ts`, `line-chart.ts`, `app.routes.ts`, `audit-list.ts`, specs.
 - Docs: `docs/admin/configuration.md`, `operations.md`, `security.md`, `troubleshooting.md`;

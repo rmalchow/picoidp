@@ -146,8 +146,13 @@ requestID → clientAddr → accessLog → byHost → mux (web, oidc)
   transaction that records an event is opened with `s.db.WithContext(ctx)` from the request's context,
   so the value is there without passing it through every call. Events of the system (bootstrap, purges)
   run on contexts without it and record NULL.
-- Work a request starts in the background (`RequestReset`'s job in `s.mailer.Go`) gets a new context;
-  `auth` copies the recorded form into it with `clientaddr.With(jobCtx, clientaddr.From(ctx))`.
+- Work a request starts in the background (`RequestReset`'s job in `s.mailer.Go`) gets a new context:
+  `Mailer.Go` hands every job `context.Background()` (`backend/internal/mail/mail.go`). `auth` reads the
+  recorded form while still in the request and puts it into the job's context inside the closure:
+  `rec := clientaddr.From(ctx)` before `s.mailer.Go(func(jobCtx context.Context) { jobCtx =
+  clientaddr.With(jobCtx, rec); … })`. Today `RequestReset(login, client)` takes **no context at all**,
+  so it gains one: `RequestReset(ctx, login, client)`, and `web/pages.go` passes `r.Context()`. (Found
+  in review; without it the self-service request would be the one sign-in event without an address.)
 - `web` keeps calling `h.ip.of(r)` for `auth.Client.Addr` (the full address the throttle and
   `sessions.ip` use). Resolving twice is a few string operations per request.
 
@@ -187,7 +192,7 @@ Rejected:
 | `signin.failure` | passkey sign-in failed (`PasskeyLogin`) | the user if the answer named an active user, else none | anonymous | `{"step": "passkey"}` |
 | `signin.failure` | wrong second factor (`SecondFactor`) | the pending user | anonymous | `{"step": "second_factor", "factor": "totp" \| "recovery" \| "passkey"}` |
 | `signin.failure` | wrong email code (`VerifyCode`) | the pending user | anonymous | `{"step": "email_code"}` |
-| `signin.throttled` | first refusal of a key (Decision 4) | see Decision 4 | anonymous, or the user for `password_change` | `{"step": …, "retry_after": 8}` (seconds) |
+| `signin.throttled` | first refusal of a key (Decision 4) | see Decision 4 | anonymous, or the user for `password_change` | `{"step": …, "by": "account" \| "address", "retry_after": 8}` (seconds) |
 | `user.password.reset.request` | `/password/forgot` admitted | the user if the name resolved, else none | anonymous | `{"via": "forgot"}` |
 
 Worked example: an attacker tries `alice` with three passwords, then `hunter2` (a password typed into
@@ -233,6 +238,40 @@ Details:
   them, and one wrapper around `Throttle.Attempt` (Decision 4) treats them all alike. Sign-up keys hold
   an email address typed for a new account; it is never resolved or recorded, so those events have no
   target.
+
+- **Only attempts the throttle admitted are recorded or counted.** A few rejections happen *before*
+  `Throttle.Attempt` is asked, and cost the visitor nothing: `VerifyCode` answers an empty code with
+  `ErrWrongCode` before the throttle; `SecondFactor` and `VerifyCode` first open the sealed pending
+  sign-in (`openPending`, `openVerify`) and answer an expired or forged one with `ErrPendingInvalid`;
+  `CompleteSignUp` answers an unusable link before its throttle. If any of these wrote an audit row, a
+  script posting `code=` to `/login/email` in a loop would insert rows at request rate, unthrottled —
+  the very flood Decision 4 guards against for 429s. So the rule is: no `Attempt`, no event and no
+  count. A code that is too long (`maxCode`) is refused *after* the throttle and is therefore an
+  ordinary, recorded failure. (Found in review.)
+- **A failure's target is a claim, not proof.** Anyone can type `alice` into the name field, and a
+  passkey answer carries a user handle (the user's id, which relying parties see as `sub`) before its
+  signature is checked. A `signin.failure` targeting alice therefore means "an attempt naming alice
+  failed", never "alice's credential was used". This is no new power: typing her name already does it.
+  `docs/users/audit-log.md` says so, so that a helpdesk does not read a burst of failures as proof
+  that alice herself is confused.
+- **Which outcome a correct password of an unusual account counts as.** `Login` clears the throttle
+  for a correct password of a user awaiting approval (sign-in spec) but answers 403. For the trail and
+  the counts it is a **failure** (`reason: awaiting_approval`, `password/failure`), like a correct
+  password of a disabled user (`reason: inactive`): `password/success` means "the password step let
+  the visitor continue", so the card's "Failed" figure includes everyone who did not get in.
+
+Not covered, on purpose:
+
+- **A wrong password at sign-up confirmation** (`CompleteSignUp`, `SignUpWrongPassword`). No account
+  exists yet, so there is nobody to attribute it to and it is not a sign-in; the confirmation is
+  throttled per link and address, and its 429s are counted and recorded (`signup_confirm`). Recording
+  the wrong password too would add a `signup_confirm/failure` series nobody asked for.
+- **A wrong current password in a password change** (`ChangePassword`, `/api/me/password`). The
+  caller is already signed in; the owner's list is about getting in. Its 429s are counted and
+  recorded (`password_change/throttled`, actor the user), which is what shows a stolen session being
+  used to guess the password. Adding the failure is a one-line follow-up if the owner wants it.
+- **A reset or verification link that does not work** (`ResetPassword`, `VerifyLink`): a link is a
+  256-bit token, not something guessed; an unusable one already gets its own page.
 
 Rejected:
 
@@ -286,10 +325,30 @@ example, key `login:alice`:
 | time | request | throttle | recorded |
 |---|---|---|---|
 | 03:12:00–04 | five wrong passwords | admitted, `n` 1…5 | 5 × `signin.failure` |
-| 03:12:04.3 | sixth | refused, wait 1 s, `first` | `signin.throttled` `{"step":"password","retry_after":1}` |
+| 03:12:04.3 | sixth | refused, wait 1 s, `first` | `signin.throttled` `{"step":"password","by":"account","retry_after":1}` |
 | 03:12:04.5–05 | 40 more | refused | — (counted 40 ×) |
 | 03:12:05.1 | next | admitted (`n` 6), `reported` cleared | `signin.failure` |
 | 03:12:05.2 | next | refused, wait 2 s, `first` | `signin.throttled` |
+
+**Two keys refuse together.** Most steps ask the throttle about two keys at once — `Login` about
+`login:alice` *and* `203.0.113.7` — and `Attempt` refuses when either key is still waiting. The rule
+for `first`, worked on that pair:
+
+| situation | refusing keys | reported before | `first` | event detail `by` |
+|---|---|---|---|---|
+| alice's name hit five failures, the address did not | `login:alice` | no | yes | `account` |
+| next refusal, same delay | `login:alice` | yes | no | — |
+| a script from `203.0.113.7` cycles through names | `203.0.113.7` | no | yes | `address` |
+| …then types `bob` | `203.0.113.7` | yes | no | — |
+| both waiting, only the address reported | both | address yes, account no | yes | `account` |
+
+`first` is true when **any** refusing key was not yet reported; every refusing key is then marked
+reported. The detail gains `"by": "account"` when the account key (the name, the user's second-factor
+or email-code count, the password change's user, the sign-up's email or link) is among the refusing
+keys, else `"by": "address"`. That one word is the helpdesk's answer: "your account name is cooling
+down" versus "your office's address is". The target is still the user the input names, also when only
+the address refused: the refused request was an attempt naming that user. (Found in review: the first
+draft spoke of "a key's" flag, but a refusal has up to two keys.)
 
 A new method `s.admit(ctx, step, acct, addr string, client Client, subject func() *directory.User)`
 wraps every `s.throttle.Attempt` call in `auth` (eight call sites today: `Login`, `ChangePassword`, `PasskeyLogin`, `SecondFactor`, `VerifyCode`, `RequestReset`, `RequestSignUp`, `CompleteSignUp`). On refusal it adds one to the
@@ -353,17 +412,41 @@ The metrics and actions (a fixed list in `internal/stats`, so the API can zero-f
 **Gathering.** A new package **`internal/stats`**: `Counter.Add(metric, action string)` increments
 `pending[{hour, metric, action}]` under a mutex, the hour being `now().UTC().Truncate(time.Hour)` *at
 the event*, so an event at 14:59:59 belongs to 14:00 even when flushed at 15:00:30.
-`Counter.Run(ctx, time.Minute)` flushes every minute and once more when `ctx` ends, with its own
-5-second context; `main` runs it next to the purges, so it ends before the pool closes (the defers in
-`run` already order this for the purges).
+`Counter.Run(ctx, time.Minute)` flushes every minute; `main` runs it next to the purges on
+`purgeCtx`.
 
-**Flushing** is one upsert per pending key, in one transaction, through GORM's
+**The final flush happens after the server has stopped, not when the signal arrives.** `purgeCtx` is
+derived from the signal context (`cmd/idp/main.go`), so it is cancelled the moment SIGTERM arrives —
+while `server.Run` still lets requests in flight finish for up to `IDP_SHUTDOWN_GRACE`. A final flush
+triggered by `purgeCtx` would run before those requests are counted, and their counts would be lost
+on every clean shutdown. So `main` registers, after the purges' defer (defers run last-in,
+first-out), `defer counter.Flush(<fresh 5-second context>)`: it runs after `server.Run` has returned,
+when nothing can count any more, and before the purges are waited for and the pool is closed. (Found
+in review.)
+
+**The hour is always UTC.** On SQLite `hour` is stored as text, and the primary key compares that
+text: `2026-12-05 03:00:00+00:00` and `2026-12-05 04:00:00+01:00` are the same instant but two
+different keys, so an upsert would not find the existing row and the range scan would sort them
+wrongly. `Counter.Add` and `Read` therefore always use `t.UTC().Truncate(time.Hour)`, like every other
+stored time (`platform` spec, "Times in UTC"), and a store test runs with `TZ=Europe/Berlin`.
+
+**Flushing** is one upsert per pending key, **sorted by (hour, metric, action)**, in one transaction, through GORM's
 `clause.OnConflict{Columns: hour, metric, action; DoUpdates: count = event_counts.count + n}`, which
 GORM renders as `ON CONFLICT … DO UPDATE` on SQLite and PostgreSQL and `ON DUPLICATE KEY UPDATE` on
 MariaDB. Adding (never setting) is what makes several instances sum. A failed flush logs
 `statistics not stored` once per failure, keeps the pending counts and merges new ones into them; the
 next minute retries. The map is bounded by hours × 18 keys, so a database outage of a day keeps about
 430 small entries.
+
+Why sorted: two instances flushing at the same moment each lock the rows they upsert, in the order
+they write them. Instance A writing `password/failure` then `signin/success` while instance B writes
+them the other way round is a textbook deadlock on PostgreSQL and MariaDB; the database kills one
+transaction. Writing in one fixed order removes that case. MariaDB's `ON DUPLICATE KEY UPDATE` can
+still deadlock on gap locks when two instances insert the *same new* hour's row at once; that flush
+fails, keeps its counts and succeeds a minute later — the retry above is the answer, no special code.
+One inexactness is accepted: if a commit succeeds but its acknowledgement is lost (the connection drops
+at that instant), the retry adds the same counts again. Statistics may over-count in that rare case;
+the audit trail stays exact.
 
 Rejected:
 
@@ -514,6 +597,14 @@ audit log). A new component `stats-card.ts` goes into that branch, above "Recent
 
 - 24 hours and 7 days: hourly buckets, ticks in local time. 30 days and 13 months: `bucket=day`, ticks
   as dates, with the note "Days are UTC days." (Decision 7).
+- That note is an exception to the admin-ui requirement "Dates in the browser's time zone", which says
+  the app shows *every* date in the browser's zone. Left as it was, the two requirements would
+  contradict each other, so this change modifies that requirement: daily statistics are UTC days and
+  are labelled so. (Found in review.) Rejected: a `tz=` parameter making the API bucket by the
+  browser's zone. Daily rows summed per local day need the zone's offset for every hour (summer time
+  moves it twice a year), and every instance would need the time zone database; an administrator in
+  Berlin reading "5 December (UTC)" loses one hour at each end of a day, which does not matter for a
+  30-day trend.
 - The table lists every series of the response, so the larger view needs no knowledge beyond the
   fixed list's labels.
 - Route `statistics` in `app.routes.ts`, `canActivate: [wholeLog]`, lazy like every view. No sidebar
@@ -563,6 +654,16 @@ hides.
   trail keep them for as long as the operator keeps logs and backups. → The default is the owner's
   decision; `docs/admin/security.md` explains the three forms, and the API shows addresses only to
   instance administrators (Decision 8).
+- **The Overview's "Recent activity" fills with sign-ins.** It lists the whole trail's latest events
+  (`overview.ts`, `GET /api/audit?limit=…`); from now on most of them will be `signin.success` and
+  `signin.failure`, pushing directory changes out of view. Accepted for now: the sign-in card sits
+  directly above it and the full audit log is one click away. Rejected: an `exclude=`/`action=` filter
+  on `GET /api/audit` — a new API parameter and its tests, for a cosmetic problem the owner has not yet
+  seen; it is a small follow-up if the hand check (task 9.5) finds the section useless. (Found in
+  review.)
+- **MariaDB may copy `audit_events`** when `MODIFY` relaxes `target_id` to NULL (whether MariaDB does
+  this in place depends on the version). Like the SQLite rebuild, a one-time cost at the first start;
+  named in the upgrade note.
 - **Counts lost on a crash**: up to one minute (Decision 5). → Graceful shutdown flushes; the audit
   trail is exact.
 - **Events recorded before a mode change keep their form.** Switching from `full` to `truncated` does

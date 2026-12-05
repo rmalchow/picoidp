@@ -68,6 +68,27 @@ Overview. An action SHALL be named in words and marked as adding, removing or ch
 - **WHEN** the whole log lists a `signin.failure` event for a name that matched no user, recorded from `203.0.113.7`
 - **THEN** its row names an anonymous actor, the action as a failed sign-in, and no target, and its detail shows `203.0.113.7`
 
+### Requirement: Dates in the browser's time zone
+The app SHALL show times and dates in the browser's time zone, times found in an audit event's detail
+included, except days of daily statistics, which SHALL be UTC days and SHALL be shown as such. An expiry SHALL be picked as a day and sent as the instant that ends that day in the browser's
+time zone (23:59:59 local), and SHALL be shown as the local day of its instant.
+
+#### Scenario: Expiry picked
+- **WHEN** an administrator in a browser set to Europe/Berlin picks 2027-01-31 as alice's expiry and saves
+- **THEN** the request body is `{"expires_at": "2027-01-31T22:59:59.000Z"}`
+
+#### Scenario: Expiry shown
+- **WHEN** alice's expiry is `2027-01-31T22:59:59Z` and her page is opened in a browser set to Europe/Berlin
+- **THEN** the expiry reads 2027-01-31
+
+#### Scenario: Time in an audit detail
+- **WHEN** the detail of a `user.update` event holding `{"changes": {"expires_at": [null, "2027-01-31T23:30:00Z"]}}` is opened in a browser set to Europe/Berlin
+- **THEN** the new value reads 2027-02-01 00:30:00
+
+#### Scenario: Daily statistics in UTC days
+- **WHEN** an administrator in a browser set to Europe/Berlin opens `/admin/statistics` and chooses 30 days
+- **THEN** each value is labelled with its UTC day and the view says that days are UTC days
+
 ## ADDED Requirements
 
 ### Requirement: Sign-in statistics

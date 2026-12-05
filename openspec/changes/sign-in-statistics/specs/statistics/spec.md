@@ -2,8 +2,9 @@
 
 ### Requirement: Sign-in events counted per hour
 The binary SHALL count, per UTC hour, step and outcome, every completed sign-in, every success and
-failure of a password, passkey, second-factor and email verification code check, every self-service
-password-reset request, and every refusal by the throttle, whatever the audit trail records of it. The
+failure of a password, passkey, second-factor and email verification check of an attempt the throttle
+admitted, every self-service password-reset request the throttle admitted, and every refusal by the
+throttle, whatever the audit trail records of it. The
 counts SHALL be stored in the database, SHALL add up across all instances sharing it, and SHALL survive
 a restart; a count MAY reach the database up to one minute after its event, and counts not yet stored
 SHALL be stored at shutdown. A failure to store a count SHALL be logged and SHALL NOT fail or change the
@@ -22,7 +23,7 @@ operation that caused it. Counts SHALL hold no user, name or address.
 - **THEN** that hour's count of completed sign-ins is two
 
 #### Scenario: Restart
-- **WHEN** an instance counts three failed sign-ins and is stopped with SIGTERM
+- **WHEN** an instance counts three failed sign-ins, one of them in a request still being answered when SIGTERM arrives, and is stopped
 - **THEN** the three are in the database after it has exited
 
 #### Scenario: Database unavailable
