@@ -1,7 +1,14 @@
-// Package directory is the internal directory: a tree of folders holding users and groups,
-// group memberships of users (with expiry) and the audit trail of every write. Every directory
-// write goes through Service, which keeps the tree's paths, the memberships and the audit
-// record consistent. The service trusts its caller: permission checks are access-control's.
+// Package directory is the internal directory and the one writer of it: the tree of folders
+// with its users, groups and OIDC clients (folders.go, users.go, groups.go, clients.go; paths in
+// path.go), group memberships of users with expiry (memberships.go, purge.go), user avatars
+// (avatar.go), the settings of the default and of each client (settings.go: login theme and its
+// images in theme.go and image.go, sign-in and sign-up policy in policy.go, values fixed by
+// configuration in configured.go), lookups by id, page and search (browse.go, search.go), and
+// the audit trail of every write (model.go). Not here: credentials and sessions (package auth,
+// which also writes users.password_hash), grants and signing keys (oidc), ACL entries (access).
+// Every write goes through Service, in one transaction with its audit event, which keeps the
+// tree's paths, the memberships and the audit record consistent. The service trusts its
+// caller: permission checks are package access's.
 package directory
 
 import (
