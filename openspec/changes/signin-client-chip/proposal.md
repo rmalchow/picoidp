@@ -45,7 +45,8 @@ Some vocabulary used throughout this change:
   plug on a muted disc, when the client has none) and the client's display name in semibold, cut with
   an ellipsis when too long. Flush with the card's top edge and sides, white (the card's own surface),
   a 1px divider below, left-aligned with the card's content. To a screen reader it reads
-  "Signing in to Jellyfin". Not a link; no other text.
+  "Signing in to Jellyfin", and "Creating an account for Jellyfin" on the sign-up pages. Not a link;
+  no other text.
 - The band is shown **only** when the request is one the authorization endpoint itself would accept
   as identifying a client: a known `client_id` and a `redirect_uri` registered for it. A plain
   `/login`, `/login?return=/profile/`, a made-up or unknown `client_id`, or a registered client with a
@@ -53,6 +54,8 @@ Some vocabulary used throughout this change:
   has its own host) gets no band either.
 - The band is **not** part of the theme: the theme's header logo, heading and accent stay as they are;
   the band uses only neutral colours.
+- The admin app's **theme preview** of a client (the client's Theming section) shows the band with that
+  client's logo and name; the instance default theme's preview (Settings › Theming) does not.
 - The sign-in pages gain the kit's generic application icon (Lucide's `plug`, inline SVG). Because
   that puts a Lucide icon into the server-rendered pages, which a binary built without the Angular
   apps also carries, the attributions page carries Lucide's ISC licence text itself instead of pointing
@@ -70,6 +73,7 @@ None.
 
 - `authentication`: a new requirement, *Client band*, for the sign-in flow's pages.
 - `platform`: *Attributions page* carries the UI icons' licence text.
+- `admin-ui`: *Theme preview* shows the band in a client's preview.
 
 ## Impact
 
@@ -77,6 +81,7 @@ None.
   exported method, reused by the pages.
 - `backend/internal/web/`: `theme.go` (which request a page belongs to), `web.go` (`view`, `render`),
   `templates/layout.html`, `static/idp.css`, `templates/attributions.html`, `attributions.go`.
+- `frontend/projects/admin/src/app/theme-preview.ts`, `theme-editor.ts`: the band in a client's preview.
 - No new endpoint, table, setting or dependency. One extra indexed client lookup per rendered page of a
   sign-in flow that names a client.
 - The Content-Security-Policy of the pages is unchanged (`img-src 'self'` already covers both logo URLs).

@@ -115,8 +115,8 @@ the implementation uses the kit's plug and disc colour instead.
 
 **Non-Goals:**
 
-- No change to the theme preview in the admin app (`admin-ui` *Theme preview*): it previews the theme,
-  and the band is not part of the theme.
+- No band in the instance default theme's preview (Settings › Theming). A **client's** theme preview
+  does show it (Decision 10, an owner decision taken during review).
 - No change to the texts that already name the client ("You have no access to Jellyfin", "This
   application requires a passkey").
 - No new endpoint, table, setting or dependency.
@@ -144,7 +144,8 @@ Per page, with the reason:
 | `/login/email/verify?token=…` | no | carries no return target (token only); often on another device; theming gives it the default theme for the same reason |
 | `/signup?return=…` | **yes** | the sign-up continues into the client |
 | `/signup/verify?token=…` (confirm, "taken", awaiting approval, …) | **yes** | the pending sign-up's stored return target; on success it redirects there |
-| notice pages rendered on the paths above (throttled, awaiting approval, "check your email", sign-up closed) | **yes** | the band is in `layout.html`, outside the notice page's own `messages` block, so the same rule applies |
+| notice pages rendered on `/login`, `/signup`, `/signup/verify` (throttled sign-in, awaiting approval, "check your email", sign-up closed, "an account exists") | **yes** | the band is in `layout.html`, outside the notice page's own `messages` block, so the same rule applies |
+| the "too many attempts" notice on `/login/mfa` and `/login/email` | no | `h.throttled` renders a bare `notice` view: no `v.MFA`, no `v.Verify`, no `return` on these paths. The theme falls back to the default there for the same reason; band and theme stay in step, and a throttle notice is no place to add flow data |
 | `/oauth2/authorize`: "no access to Jellyfin", "Jellyfin requires two-step sign-in" | **yes** | the request itself; step 1 passed |
 | `/oauth2/authorize`: "This sign-in link is invalid" | no | step 1 failed; that is why the page exists |
 | `/password/forgot`, `/password/reset` | no | not linked with a return target; the reset is finished from an email link |
@@ -158,7 +159,18 @@ path `/oauth2/logout` → ""; `v.MFA` → `v.MFA.Return`; `v.Verify` → `v.Veri
 `/oauth2/authorize` → `"/oauth2/authorize?" + r.URL.RawQuery`; paths `/login`, `/login/passkey`,
 `/signup` → `safeReturn(r.FormValue("return"))`; path `/signup/verify` → `v.Return`; else "". Only a
 result whose path is `/oauth2/authorize` (checked as `authorizeClient` checks it) counts.
-`pageClient` is left as it is: theming keeps its own, unvalidated, rule.
+`pageClient` is left as it is: theming keeps its own, unvalidated, rule. The step-up needs no case of
+its own: `renderStepUp` puts the target into `v.MFA.Return` too.
+
+**The spec states the rule without pointing at the theme rule** (review change). The first draft of the
+requirement said "when, under the rule that picks a page's theme, it belongs to an authorization
+request". That made the band's requirement depend on the wording of `theming` *Theme of a page*, which
+also says "The client SHALL serve only to pick the theme": a reader could take the band as a breach of
+that sentence. It is not (the band does not use the theme's unvalidated client, it does its own
+lookup), but the spec should not need this paragraph to be read correctly. The requirement now says
+"a page of the sign-in flow that continues an authorization request, being that request on
+`/oauth2/authorize` or carrying it as its return target", and the scenarios name the pages. The code
+still keeps `pageRequest` beside `pageClient`, as above.
 
 **Rejected:**
 
@@ -184,7 +196,8 @@ func (s *Service) Identify(ctx context.Context, q url.Values) (c directory.Clien
 
 The page side parses the request found by Decision 1 (`url.Parse(ret).Query()`), calls `Identify`, and
 shows the band only for `ok`. `ErrNotFound` is `ok == false`; any other error is logged
-(`"client band not read"`) and the page is served without a band, as `signupLink` does with sign-up
+(`"client band not read"`, with the error only: never the return target or its query, which carry
+`state`, `nonce` and `code_challenge`) and the page is served without a band, as `signupLink` does with sign-up
 settings: a band is a courtesy, never a reason to fail the sign-in page. `h.oidc == nil` (a binary run
 without the OIDC service, as some tests do) means no band.
 
@@ -245,6 +258,7 @@ The view (`web/web.go`) gets one field filled by `render`, next to `Theme`:
 Client *clientBand // the band at the top of the card, nil for none (filled by render)
 
 type clientBand struct {
+    Lead string // the visually hidden words before the name (Decision 5)
     Name string
     Logo string // host-relative logo URL, "" for the generic icon
 }
@@ -263,7 +277,7 @@ error line sits below the band, not above it):
 
 ```html
 {{- with .Client}}
-<p class="client-band"><span class="client-logo{{if not .Logo}} none{{end}}" aria-hidden="true">{{if .Logo}}<img src="{{.Logo}}" alt="">{{else}}<svg …plug…></svg>{{end}}</span><span class="client-name"><span class="visually-hidden">Signing in to</span> {{.Name}}</span></p>
+<p class="client-band"><span class="client-logo{{if not .Logo}} none{{end}}" aria-hidden="true">{{if .Logo}}<img src="{{.Logo}}" alt="">{{else}}<svg …plug…></svg>{{end}}</span><span class="client-name"><span class="visually-hidden">{{.Lead}}</span> {{.Name}}</span></p>
 {{- end}}
 ```
 
@@ -287,6 +301,14 @@ Rendered for Jellyfin, before and after:
   following text and read "Signing in to", "Jellyfin" as two items; the words and order are the same.
   A user jumping straight to the first heading skips the band; that is acceptable: the band is context,
   the heading is the task.
+- **The words, per page** (owner decision during review). On the sign-up pages, every page rendered
+  on `/signup` and `/signup/verify` (the form, "check your email", the confirmation, "taken", awaiting
+  approval, "an account exists"), the hidden words are **"Creating an account for"**; on every other
+  page **"Signing in to"**. `clientBand` picks `Lead` by `strings.HasPrefix(r.URL.Path, "/signup")`;
+  the template has no condition. The first draft kept one wording everywhere and left this as an open
+  question; the owner chose the split, since "Signing in to Jellyfin" read on a sign-up form describes
+  the wrong task. Rejected: a third wording for the sign-up notice that only says "an account exists,
+  sign in": it is still a page of the sign-up, and its link leads to `/login`, where the words change.
 - **The space.** The space between "Signing in to" and the name sits *outside* the hidden span. Inside
   it, at the end of an absolutely positioned element, some browsers drop it from the accessible text
   ("Signing in toJellyfin"). Outside, it is ordinary text; visually it is the first character of the
@@ -428,10 +450,28 @@ from "the fonts with their licence text; the UI icons" to both with their licenc
   img-src 'self'; font-src 'self'; base-uri 'none'; frame-ancestors 'none'`; `img-src 'self'` covers both
   logo paths; the plug is inline SVG markup, which CSP does not restrict; no inline style is added.
 - **No new information disclosed.** The band appears only for a request that already names a client
-  and one of its registered redirect URIs, i.e. for someone who already knows both. Client names and
-  logos are not secret (logo files are public, `oidc` *Client logo files*). A `client_id` that does not
-  validate shows nothing, so the band cannot be used to probe which client ids exist beyond what
-  `/oauth2/authorize`'s own error page already tells.
+  and one of its registered redirect URIs, i.e. for someone who already knows both. **Decided: a
+  client's display name and logo are public** to anyone holding a valid authorization request for it
+  (logo files are public already, `oidc` *Client logo files*; the "no access to Jellyfin" page prints
+  the name). A `client_id` that does not validate shows nothing, so the band cannot be used to probe
+  which client ids exist beyond what `/oauth2/authorize`'s own error page already tells.
+- **No new oracle.** The page already looks up the unvalidated `client_id` of every return target for
+  its theme (`PageSettings`, by slug), so a timing difference between an existing and an unknown
+  client id exists today, and a client with its own theme is visibly told apart. `Identify` is one more
+  lookup by the same slug; it adds nothing an attacker could not already measure, and the slug is in
+  every authorize link the client's users click.
+- **A link someone else sends.** Anyone can mail `/login?return=/oauth2/authorize?client_id=jellyfin&redirect_uri=https://jellyfin.example/sso/cb…`:
+  redirect URIs are in every authorize link, so they are not secret. The band then says "Jellyfin",
+  and that is **true**: after signing in, the browser goes to Jellyfin's registered redirect URI, which
+  the sender does not control, and Jellyfin refuses an answer to a request it did not start (its
+  `state` check). The band names the *destination*, not the sender's honesty; it adds nothing to what
+  the theme (which follows even an unvalidated `client_id`) already shows on such a link today. What
+  the band does stop is the misleading case: a link naming Jellyfin with a foreign redirect URI, or a
+  made-up client, shows no band.
+- **The name is administrator-chosen.** Anyone with `write` on a client (folder ACLs can grant that
+  below the root) can name it "Payroll" and give it Payroll's logo; the band then says "Payroll" for
+  that client. The same name already appears in My apps and the "no access" page; administrators who
+  may create clients are trusted to name them honestly. Accepted, not addressed here.
 
 ### Decision 9: Rejected designs for the band itself
 
@@ -452,6 +492,56 @@ again:
   the full name is still in the page for screen readers.
 - **"Signing in to" as visible text.** Same: no visible text but the name.
 
+### Decision 10: A client's theme preview shows the band (owner decision during review)
+
+`admin-ui` *Theme preview* draws a static picture of `/login` in the Theming section
+(`frontend/projects/admin/src/app/theme-preview.ts`, used by `theme-editor.ts`, which object-pane
+mounts with `[client]="crm"` and the Settings page with `[client]="null"`). The first draft left the
+preview alone ("the band is not part of the theme"). The owner decided otherwise: an administrator
+theming crm should see what crm's users see, band included. So:
+
+- **Client preview only.** `ThemePreview` gets an optional input `band: { name: string; logo: string | null } | null`;
+  `ThemeEditor` passes `{ name: client.display_name, logo: client.logo_url ?? null }` when `client()`
+  is set, `null` for the default theme. The default theme's preview has no band: no single client is
+  "the" client of the default theme, and a made-up "Example app" would be a fake.
+- **Stored values.** Name and logo are the client object as loaded (the Attributes section edits
+  them, not the Theming section), so the preview shows the stored ones; the theme's "edited values"
+  rule is about theme fields.
+- **Drawn like the page, in the preview's fixed light colours.** The preview does not follow the admin
+  app's dark mode (its comment: "Fixed light colours from static/idp.css's light palette"). The band
+  is the first child of the preview's `.card`, pulled to its edges like the page's (negative margins
+  equal to the preview card's padding), a 1px `#dde1e7` line below, the disc scaled as the preview
+  scales everything else (the page's 2rem at the preview's ratio). The disc is the kit's
+  `<idp-app-logo>` (already used by the chip), with its colour tokens set locally to the light values
+  (`--color-surface-hover: #eceef2; --color-text-muted: #525b68; --color-border: #dde1e7`), so the
+  generic plug and disc match the page in light mode whatever mode the admin app is in.
+- **No text for assistive technology.** The whole preview is `role="img"` with an `aria-label`; its
+  contents are not read, so the band needs no hidden words there.
+- **Loads.** The preview now also loads the client's logo (same origin, the URL My apps uses);
+  `admin-ui` *Theme preview*'s scenario "No embedded page" names it.
+
+Rejected: *a band in the default preview with the first client's name* (arbitrary, and wrong for every
+other client); *the full hidden-text markup in the preview* (unread inside `role="img"`).
+
+## Changes made in review
+
+- Spec requirement rewritten without reference to the theme rule (Decision 1); scenarios cut from 12
+  to 10: second factor, email gate and step-up merged into "Later pages of the flow"; plain `/login`
+  merged into "Pages without a band"; "Theme logo and client logo" and "Headers unchanged" merged into
+  "Band beside a themed page".
+- Decision 1's table corrected: the throttle notice on `/login/mfa` and `/login/email` shows no band
+  (and no client theme), the draft claimed it did.
+- Decision 2: the lookup failure log carries the error only.
+- Decision 5: "Creating an account for" on the sign-up pages (owner).
+- Decision 8: display names decided public; theme lookup as the existing oracle; attacker-sent links;
+  administrator-chosen names.
+- Decision 10 and the `admin-ui` delta: a client's theme preview shows the band (owner).
+- Decision 7 (Lucide's ISC text on the attributions page) kept after weighing an own glyph: the
+  licence text is one embedded file and a `<details>`, an own glyph would be a second "application"
+  icon differing from My apps and the admin chips, and the owner asked for the generic app icon.
+- Owner answers on the open questions: disc colour `--color-surface-hover` kept; no band for the admin
+  client kept.
+
 ## Risks / Trade-offs
 
 - **One more query per flow page** → `Identify` is one indexed lookup by slug (`clients.slug`), on
@@ -469,7 +559,6 @@ None: no data, no setting. The band appears on deploy for clients that are alrea
 
 ## Open Questions
 
-None blocking. Two for the owner's hand-check: whether the kit's generic disc colour
-(`--color-surface-hover`) reads well enough on the white card next to the mock-up's slightly darker
-`--color-border`, and whether "Signing in to" should read differently on the sign-up pages ("Creating
-an account for"); the proposal keeps one wording everywhere.
+None. The owner answered the draft's questions: the generic disc stays `--color-surface-hover`; the
+sign-up pages read "Creating an account for" (Decision 5); the admin client has no band (Decision 3);
+a client's theme preview shows the band (Decision 10).
