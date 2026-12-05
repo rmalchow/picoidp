@@ -99,20 +99,34 @@ func validChallenge(v string) bool {
 	return err == nil
 }
 
+// Identify finds the client and redirect URI of an authorization request: ok when client_id names a
+// client (the built-in admin client included) and redirect_uri is one of its registered redirect URIs,
+// compared exactly. Nothing else of the request is checked. It is step 1 of Authorize, and what the
+// sign-in pages' client band shows (signin-client-chip design.md Decision 2).
+func (s *Service) Identify(ctx context.Context, q url.Values) (directory.Client, bool, error) {
+	c, err := s.Client(ctx, q.Get("client_id"))
+	if errors.Is(err, directory.ErrNotFound) {
+		return directory.Client{}, false, nil
+	} else if err != nil {
+		return directory.Client{}, false, err
+	}
+	if ru := q.Get("redirect_uri"); ru == "" || !slices.Contains(c.RedirectURIs, ru) {
+		return directory.Client{}, false, nil
+	}
+	return c, true, nil
+}
+
 // Authorize decides an authorization request (design.md Decision 6) for the browser's session
 // sess (nil when signed out), issuing a code when everything holds.
 func (s *Service) Authorize(ctx context.Context, q url.Values, sess *auth.Session) (Result, error) {
 	// 1. Client and redirect URI: until both are known good, never redirect.
-	c, err := s.Client(ctx, q.Get("client_id"))
-	if errors.Is(err, directory.ErrNotFound) {
-		return Result{Outcome: Invalid}, nil
-	} else if err != nil {
+	c, known, err := s.Identify(ctx, q)
+	if err != nil {
 		return Result{}, err
+	} else if !known {
+		return Result{Outcome: Invalid}, nil
 	}
 	r := &authRequest{client: c, redirectURI: q.Get("redirect_uri"), state: q.Get("state"), nonce: q.Get("nonce"), maxAge: -1}
-	if r.redirectURI == "" || !slices.Contains(c.RedirectURIs, r.redirectURI) {
-		return Result{Outcome: Invalid}, nil
-	}
 
 	// 2. Everything else, answered on the redirect URI.
 	var scopes []string

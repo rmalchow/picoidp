@@ -17,6 +17,9 @@
   {{with .SignedIn}}<nav><a href="/profile/">{{.User.DisplayName}}</a><a href="/logout">Sign out</a></nav>{{end}}
 </header>
 <main class="card">
+{{- with .Client}}
+<p class="client-band"><span class="client-logo{{if not .Logo}} none{{end}}" aria-hidden="true">{{if .Logo}}<img src="{{.Logo}}" alt="">{{else}}{{/* The generic application icon: Lucide 1.70.0 "plug", verbatim (ISC; credited on /attributions), as the apps' <idp-app-logo>. */}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M12 22v-5"/><path d="M15 8V2"/><path d="M17 8a1 1 0 0 1 1 1v4a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1z"/><path d="M9 8V2"/></svg>{{end}}</span><span class="client-name"><span class="visually-hidden">{{.Lead}}</span> {{.Name}}</span></p>
+{{- end}}
 {{- block "messages" .}}
 {{if .Error}}<p class="msg msg-error" role="alert">{{.Error}}</p>{{end}}
 {{if .Notice}}<p class="msg msg-notice" role="status">{{.Notice}}</p>{{end}}

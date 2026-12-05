@@ -68,6 +68,12 @@ var font []byte
 //go:embed static/roboto-condensed-OFL.txt
 var fontLicence string
 
+// Lucide's licence (the ISC part of its LICENSE, 1.70.0), shown on /attributions: the sign-in
+// pages draw its plug icon inline, also in a binary built without the web apps.
+//
+//go:embed static/lucide-ISC.txt
+var iconLicence string
+
 // pages are parsed once, at start: a broken template stops the binary, not a request.
 var pages = func() map[string]*template.Template {
 	m := map[string]*template.Template{}
@@ -366,9 +372,18 @@ type view struct {
 	Signup       *signupView       // sign-in page: the link to sign up; sign-up pages: the form
 	Attributions *attributionsView // the attributions page
 	Theme        pageTheme         // filled by render
+	Client       *clientBand       // the band naming the client at the top of the card, nil for none (filled by render)
 
 	client  *string // when not nil, the client_id whose theme the page shows ("": the default)
 	builtin bool    // the error page: the built-in look, no lookup
+}
+
+// clientBand is what the page shows of the client a sign-in is for (signin-client-chip design.md
+// Decision 4).
+type clientBand struct {
+	Lead string // the visually hidden words before the name: "Signing in to", "Creating an account for"
+	Name string // the client's display name
+	Logo string // host-relative logo URL, "" for the generic icon
 }
 
 // SignedIn is the user shown in the header, nil when signed out.
@@ -392,6 +407,7 @@ func (h *handler) render(w http.ResponseWriter, r *http.Request, status int, nam
 		w.Header().Set("Content-Security-Policy", cspScripts)
 	}
 	v.Theme = h.pageTheme(r, v)
+	v.Client = h.clientBand(r, v)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	if err := pages[name].ExecuteTemplate(w, "layout", v); err != nil {

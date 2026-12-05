@@ -16,6 +16,7 @@
   --color-bg: #f6f7f9;
   --color-surface: #ffffff;
   --color-surface-sunken: #fbfcfd;
+  --color-surface-hover: #eceef2;
   --color-border: #dde1e7;
   --color-border-strong: #868f9c;
   --color-text: #161a20;
@@ -64,6 +65,7 @@
     --color-bg: #0e1116;
     --color-surface: #161a20;
     --color-surface-sunken: #1b2027;
+    --color-surface-hover: #232932;
     --color-border: #2c333d;
     --color-border-strong: #626c79;
     --color-text: #e6e9ee;
@@ -136,9 +138,11 @@ body.auth > .card { margin-block: auto; }
 
 /* The card */
 .card {
+  --card-pad-y: var(--space-6); /* custom properties, so the client band can cancel them */
+  --card-pad-x: var(--space-6);
   width: 100%;
   max-width: 25rem;
-  padding: var(--space-6);
+  padding: var(--card-pad-y) var(--card-pad-x);
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-l);
@@ -146,7 +150,47 @@ body.auth > .card { margin-block: auto; }
 }
 @media (max-width: 30rem) {
   body { padding: var(--space-5) var(--space-3) var(--space-6); }
-  .card { padding: var(--space-5) var(--space-4); }
+  .card { --card-pad-y: var(--space-5); --card-pad-x: var(--space-4); }
+}
+
+/* The client band: the application a sign-in is for, flush with the card's top and sides, a line
+   below, no theme colour (signin-client-chip design.md Decisions 5, 6). */
+.client-band {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--space-3);
+  margin: calc(-1 * var(--card-pad-y)) calc(-1 * var(--card-pad-x)) var(--space-5);
+  padding: var(--space-3) var(--card-pad-x);
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text);
+  font-weight: 600;
+}
+.client-logo {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+}
+.client-logo img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.client-logo.none { border: none; background: var(--color-surface-hover); color: var(--color-text-muted); }
+.client-logo.none svg { width: 55%; height: 55%; }
+.client-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
 }
 
 /* Type */

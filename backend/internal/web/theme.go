@@ -292,11 +292,75 @@ func pageClient(r *http.Request, v *view) string {
 // authorizeClient is the client_id of a return target that is an authorization request, "" for
 // any other.
 func authorizeClient(ret string) string {
-	u, err := url.Parse(ret)
-	if err != nil || u.Path != "/oauth2/authorize" || u.Host != "" || u.Scheme != "" {
+	q, ok := authorizeQuery(ret)
+	if !ok {
 		return ""
 	}
-	return u.Query().Get("client_id")
+	return q.Get("client_id")
+}
+
+// authorizeQuery is the query of a return target that is an authorization request; false for any
+// other.
+func authorizeQuery(ret string) (url.Values, bool) {
+	u, err := url.Parse(ret)
+	if err != nil || u.Path != "/oauth2/authorize" || u.Host != "" || u.Scheme != "" {
+		return nil, false
+	}
+	return u.Query(), true
+}
+
+// pageRequest is the authorization request a page continues, "" for none (signin-client-chip
+// design.md Decision 1): the same cases as pageClient, keep the two in step, but the whole request
+// rather than its client_id, and no sign-out page. Its client is not checked here: clientBand does.
+func pageRequest(r *http.Request, v *view) string {
+	switch {
+	case v.builtin:
+		return ""
+	case r.URL.Path == "/oauth2/logout": // sign-out, themed but not a sign-in
+		return ""
+	case v.MFA != nil: // /login/mfa: the pending sign-in, or the step-up's target
+		return v.MFA.Return
+	case v.Verify != nil: // /login/email: the pending verification
+		return v.Verify.Return
+	case r.URL.Path == "/oauth2/authorize":
+		return "/oauth2/authorize?" + r.URL.RawQuery
+	case r.URL.Path == "/login", r.URL.Path == "/login/passkey", r.URL.Path == "/signup":
+		return safeReturn(r.FormValue("return"))
+	case r.URL.Path == "/signup/verify": // the pending sign-up's stored return target
+		return v.Return
+	}
+	return ""
+}
+
+// clientBand is the band naming the client at the top of the card, nil for none: only for a
+// request the authorization endpoint identifies (client known, redirect URI registered), checked
+// now, and never for the built-in admin client (signin-client-chip design.md Decisions 2 to 4). A
+// lookup error is logged and the page served without it.
+func (h *handler) clientBand(r *http.Request, v *view) *clientBand {
+	if h.oidc == nil {
+		return nil
+	}
+	q, ok := authorizeQuery(pageRequest(r, v))
+	if !ok {
+		return nil
+	}
+	c, ok, err := h.oidc.Identify(r.Context(), q)
+	if err != nil {
+		// The error only: the request carries state, nonce and code_challenge.
+		h.log.ErrorContext(r.Context(), "client band not read", "error", err)
+		return nil
+	}
+	if !ok || c.ID == directory.AdminClientID {
+		return nil
+	}
+	b := &clientBand{Lead: "Signing in to", Name: c.Name}
+	if strings.HasPrefix(r.URL.Path, "/signup") {
+		b.Lead = "Creating an account for"
+	}
+	if u := clientLogoURL(c.ID, c.Logo); u != nil {
+		b.Logo = *u
+	}
+	return b
 }
 
 // pageTheme looks up the theme of the page r renders with v: the built-in look for the error
