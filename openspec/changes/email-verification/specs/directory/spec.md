@@ -2,7 +2,7 @@
 
 ### Requirement: Users
 A user SHALL have a username and an email address, each unique across the directory when compared
-case-insensitively, whether that email is verified, a display name, an optional given and family name, an enabled flag, an optional
+case-insensitively, a flag telling whether that email is verified, a display name, an optional given and family name, an enabled flag, an optional
 expiry time and the time it was approved, which a user awaiting approval does not have. A user created by
 an administrator or by the bootstrap SHALL be approved at its creation. A username SHALL NOT contain `@` or
 white space. An email SHALL be a bare address, without a display name. A user's email SHALL be unverified

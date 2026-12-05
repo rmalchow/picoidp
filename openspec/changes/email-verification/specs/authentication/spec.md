@@ -46,7 +46,8 @@ active user, and whether or not that user's email is verified, in content and in
 user whose email is verified it SHALL email a link to `/password/reset` carrying a 256-bit token stored
 only as its SHA-256 hash, valid for 30 minutes, usable once and only while the user is active; for any
 other it SHALL send nothing. A user SHALL have at most one valid token: a new one replaces the old. A
-change of the user's email address SHALL invalidate the pending token. At most one reset email per user
+token SHALL be usable only while the user's email is the address it was sent to, and a change of the
+user's email address SHALL invalidate the pending token. At most one reset email per user
 SHALL be sent per minute, whoever requests it. Setting a password through the link SHALL end every
 session of the user and SHALL mark the user's email verified. The same email SHALL be sendable on behalf
 of an administrator, whether or not the user's email is verified, who never sees the token or the
@@ -75,6 +76,10 @@ password.
 #### Scenario: Email changed
 - **WHEN** alice's email is changed after she requested a reset and the link is then submitted
 - **THEN** it is refused as an invalid or expired link
+
+#### Scenario: Link sent to a former address
+- **WHEN** a reset link of alice's was sent to `alice@example.org`, her email is now `dora@evil.example`, and the link is submitted
+- **THEN** it is refused as an invalid or expired link, and her email stays unverified
 
 #### Scenario: Reset verifies
 - **WHEN** an administrator sends bob, whose email is not verified, a password reset and bob sets a password through its link
@@ -124,8 +129,8 @@ SHALL be forgotten fifteen minutes after its delay has run out. Accounts SHALL N
 - **THEN** it is refused with 429 without the code being checked
 
 #### Scenario: Second factor does not clear the email-code count
-- **WHEN** bob, after five wrong email verification codes, signs in again with his password and TOTP code and at once posts another code
-- **THEN** it is refused with 429
+- **WHEN** bob, after five wrong email verification codes, signs in again with his password and TOTP code and posts another code within one second of the fifth wrong one
+- **THEN** it is refused with 429 without the code being checked
 
 #### Scenario: Sign-up mails to one address
 - **WHEN** a sixth sign-up for `nina@example.org` arrives within one second of the fifth
@@ -270,9 +275,11 @@ minutes after it was set; no session SHALL exist for it. Entering the step SHALL
 verification email under the verification rules. `/login/email` SHALL say that a message was sent to the
 user's address, shown masked, and SHALL offer entering the code from it, following its link instead, and
 sending a new message. A correct code SHALL mark the email verified, clear the pending cookie and create
-the session as sign-in does, with the methods the cookie names, then redirect to the return target; a
-pending verification whose user's email is already verified SHALL be completed that way without a code.
-A wrong code SHALL be answered with 401 and no session. A pending verification that is missing, expired
+the session as sign-in does, with the methods the cookie names and, as its authentication time, the time
+the sign-in's last factor was checked, then redirect to the return target; a pending verification whose
+user's email is already verified SHALL be completed that way without a code. A wrong code SHALL be
+answered with 401 and no session; continuing without a code while the email is unverified SHALL be
+answered likewise and SHALL NOT count as a code attempt. A pending verification that is missing, expired
 or altered, whose user is no longer active, or whose user's password changed since a verified password
 SHALL create no session; `GET /login/email` without a valid pending verification SHALL redirect to
 `/login`. The step SHALL work without scripts.
@@ -289,6 +296,14 @@ SHALL create no session; `GET /login/email` without a valid pending verification
 - **WHEN** bob posts a wrong code to `/login/email`
 - **THEN** the response is 401, no session is created and his email stays unverified
 
+#### Scenario: Authentication time kept
+- **WHEN** bob posts his password at 10:00 and the code from his verification email at 10:25
+- **THEN** the session's authentication time is 10:00
+
+#### Scenario: Continue without a code
+- **WHEN** bob, whose email is not verified, continues `/login/email` without a code six times within a second
+- **THEN** each answer is 401, none is 429, and his email-code count is unchanged
+
 #### Scenario: Verified elsewhere
 - **WHEN** bob followed the link of his verification email on his phone, and then continues `/login/email` on his laptop without a code
 - **THEN** a session is created on the laptop and the response redirects to the return target
@@ -303,10 +318,10 @@ SHALL create no session; `GET /login/email` without a valid pending verification
 
 ### Requirement: Email verification message
 A verification email SHALL carry a six-digit numeric code and a link to `/login/email/verify` carrying a
-256-bit token, and nothing entered by anyone but an administrator. The code SHALL be stored only as an
+256-bit token, and no value entered by anyone but an administrator or the user. The code SHALL be stored only as an
 HMAC under a key derived from the key encryption key, bound to the user, the token only as its SHA-256
 hash. Both SHALL be valid for 30 minutes, SHALL be used up together by the first successful use of either,
-and SHALL be valid only while the user is active and its email unchanged. A user SHALL have at most one
+and SHALL be valid only while the user is active and its email is the address they were sent to. A user SHALL have at most one
 valid pair: a new one replaces the old. At most one verification email per user SHALL be sent per minute,
 whoever causes it. The code, the token and the link SHALL NOT be logged.
 

@@ -1,0 +1,58 @@
+## MODIFIED Requirements
+
+### Requirement: Theme of a page
+Every server-rendered page SHALL show the theme of the client it belongs to, merged field by field over
+the default theme: a field the client's theme sets SHALL win, an empty one SHALL be taken from the default
+theme, and one empty in both SHALL show the built-in look. A page SHALL belong to the client named by
+`client_id` on `/oauth2/authorize`; on `/oauth2/logout`, to the audience of a verified `id_token_hint`,
+else to its `client_id`, except a page refusing the hint; on `/login` and `/login/passkey`, to the
+`client_id` of an accepted return target whose path is `/oauth2/authorize`; on `/signup`, likewise by its
+return target; on the second-factor form, to that of the pending sign-in's return target; on the email
+verification form, to that of the pending verification's return target; and on the pages
+of a sign-up link, to that of the return target its pending sign-up holds. Any other page, and a page naming no directory
+client, SHALL show the default theme. The client SHALL serve only to pick the theme. A page reporting
+an internal error, and a page whose themes cannot be read, SHALL be served in the built-in look.
+
+#### Scenario: Client's own heading, default's message
+- **WHEN** the default theme has the wordmark `ACME` and the message `Use your company account.`, crm's theme has the heading `Sign in to Sales CRM`, and `/login?return=/oauth2/authorize?client_id=crm` is served
+- **THEN** the page shows `Sign in to Sales CRM`, `Use your company account.` and the tab title `Sign in · ACME`
+
+#### Scenario: Signing in to the profile
+- **WHEN** `/login?return=/profile/` is served while the default and crm have themes
+- **THEN** the page shows the default theme
+
+#### Scenario: Unknown client
+- **WHEN** `/login?return=/oauth2/authorize?client_id=nope` is served
+- **THEN** the page shows the default theme
+
+#### Scenario: Second factor
+- **WHEN** alice signs in from `/login?return=/oauth2/authorize?client_id=crm` and is sent to `/login/mfa`
+- **THEN** `/login/mfa` shows crm's theme
+
+#### Scenario: Email verification
+- **WHEN** bob, whose email is not verified, signs in from `/login?return=/oauth2/authorize?client_id=crm` and is sent to `/login/email`
+- **THEN** `/login/email` shows crm's theme
+
+#### Scenario: Email verification link
+- **WHEN** bob's verification link is opened on a device without his pending verification while crm has a theme
+- **THEN** the page shows the default theme
+
+#### Scenario: Return target on another page
+- **WHEN** `/password/forgot?return=/oauth2/authorize?client_id=crm` is served while crm has a theme
+- **THEN** the page shows the default theme
+
+#### Scenario: Logout by hint
+- **WHEN** `/oauth2/logout` carries a valid `id_token_hint` issued to crm and no `client_id`
+- **THEN** the sign-out confirmation shows crm's theme
+
+#### Scenario: Database unavailable
+- **WHEN** the themes cannot be read while `/login` is served
+- **THEN** the page is served in the built-in look
+
+#### Scenario: Sign-up form
+- **WHEN** `/signup?return=/oauth2/authorize?client_id=crm…` is served while crm has a theme
+- **THEN** the page shows crm's theme
+
+#### Scenario: Sign-up link
+- **WHEN** nina opens the sign-up link she requested from `/signup?return=/oauth2/authorize?client_id=crm…`
+- **THEN** the confirmation page shows crm's theme

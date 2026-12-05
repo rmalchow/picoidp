@@ -35,7 +35,11 @@ address; it says the address works and reached a person at least once since it w
 - **Data**: a new column `users.email_verified` (boolean, not null, default false), added by goose
   migration `00018_email_verification.sql` in all three dialects. Existing users start unverified. A
   new table `email_verifications` holds the one pending code-and-link pair per user (code and token
-  only as hashes, 30 minutes).
+  only as hashes, 30 minutes). Both it and `password_resets` (new column `email`) record the address
+  the mail went to, and a code, link or reset token verifies only that address, only while it is still
+  the user's: otherwise a reset mailed to the old address in the same instant as an administrator's
+  change could verify the new one (design Decision 16). Reset links in flight at the upgrade stop
+  working.
 - **When it turns true** (and an audit event `user.email.verified` with `via` is recorded in the same
   transaction):
   - `signup`: an account created from a sign-up link — the link was mailed to the address, so the
@@ -52,7 +56,9 @@ address; it says the address works and reached a person at least once since it w
   message, or the user follows the message's link; either verifies the address. The code completes the
   sign-in; the link completes it when opened in the same browser, and otherwise says "address verified,
   sign in". Resend at most once a minute; code guesses throttled like second-factor codes; wrong code
-  401. No JavaScript.
+  401. No JavaScript. The session gets the methods of the sign-in (password plus TOTP stays `mfa`) and
+  its authentication time is when the password or factor was checked, not when the code was typed, so a
+  slow mail cannot make an old password look fresh to the 15-minute "recent authentication" rule.
 - **Self-service reset only to verified addresses**: `/password/forgot` sends nothing for an
   unverified address and answers exactly as for any other request. Administrator-initiated resets and
   the bootstrap mail are sent regardless; the administrator's reset keeps requiring `credentials`
@@ -71,6 +77,10 @@ address; it says the address works and reached a person at least once since it w
 next sign-in asks them to confirm their address once, and until they have, `/password/forgot` sends
 them nothing — a user who forgot their password before confirming needs an administrator's reset
 (which also verifies). Applications now see `email_verified: false` for those users until then.
+Administrators should sign in once right after the upgrade: an only administrator who forgets their
+password before doing so has nobody to send them a reset, and needs the operator's database fix that
+`docs/admin/troubleshooting.md` will describe (design Decision 18). The same holds for a fresh
+installation whose first set-password link expired unused.
 
 ## Capabilities
 
@@ -92,6 +102,8 @@ None.
   settable), "User credentials over the API" (`credentials` required, sent regardless of the flag).
 - `admin-ui`: "Attribute display", "Object lists", "Members and memberships" — the Unverified mark.
 - `profile`: "Own profile" (flag returned), "Email in the profile app" (flag shown).
+- `theming`: "Theme of a page" — `/login/email` shows the theme of its return target's client, like
+  `/login/mfa` (the requirement lists the pages one by one and sends every other to the default theme).
 
 ## Impact
 
@@ -101,18 +113,22 @@ None.
 - `backend/internal/auth/`: new `verify.go` (pending verification, code and link, resend), `service.go`
   (`Login` and `completeLogin` callers pass through the gate; `New` extends the `EmailChanged` hook),
   `pending.go` (`SecondFactor`), `passkeys.go` (`PasskeyLogin` takes the return target),
-  `resets.go` (`RequestReset` checks the flag; `ResetPassword` verifies), `signup.go`, `purge.go`,
-  `model.go` (`emailVerification`), throttle key `mfa:email:<user>`.
+  `resets.go` (`RequestReset` checks the flag; `send` stores the address; `ResetPassword` verifies by
+  compare-and-set), `signup.go`, `purge.go`, `model.go` (`emailVerification`, `passwordReset.Email`),
+  throttle key `mfa:email:<user>`; `completeLogin` takes the authentication time.
 - `backend/internal/web/`: `pages.go`, `mfa.go`, new `verify.go` and templates `email.html`,
-  `email-verify.html`; `web.go` (routes, cookie helpers, page list); `admin.go` (`objectsJSON`,
-  `refsJSON`); `me.go` (`profileOf`).
+  `email-verify.html`; `web.go` (routes, cookie helpers, page list); `theme.go` (`pageClient`);
+  `admin.go` (`objectsJSON`, `refsJSON`); `me.go` (`profileOf`).
 - `backend/internal/oidc/claims.go`.
 - `backend/internal/mail/` (template constant, `templates/verify-email.txt`).
 - `frontend/projects/admin/src/app/`: `admin-api.ts`, `rules.ts`, `object-pane.ts`, `user-attrs.ts`,
-  `object-list.ts`, `relations.ts` and specs; `frontend/projects/profile/src/app/profile.ts` and spec.
+  `object-list.ts`, `relations.ts`, `audit-list.ts` (the new action in words) and specs;
+  `frontend/projects/profile/src/app/me-api.ts`, `profile.ts` and spec.
 - Docs: `deployment/README.md`, `docs/admin/security.md`, `docs/admin/mail.md`,
   `docs/users/signing-in.md`, `caveats-and-faq.md`, `example-setups.md`, `applications.md`,
-  `audit-log.md`, `admin-app.md`, `self-sign-up.md`.
-- One new table, one new column, four new routes (`GET`/`POST /login/email`,
+  `audit-log.md`, `admin-app.md`, `self-sign-up.md`, `theming.md`; `docs/admin/troubleshooting.md`,
+  `installation.md`, `keys-and-secrets.md`, `overview.md`; `docs/development.md` (seeded users and the
+  development administrator can no longer use `/password/forgot` before they are verified).
+- One new table, two new columns, four new routes (`GET`/`POST /login/email`,
   `GET`/`POST /login/email/verify`), one new cookie, one new mail template. No new setting, permission
   or dependency.
