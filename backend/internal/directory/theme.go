@@ -2,6 +2,7 @@ package directory
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -28,13 +29,67 @@ type Theme struct {
 	LogoDigest       string `gorm:"column:logo_digest"`
 	BackgroundType   string `gorm:"column:background_type"`
 	BackgroundDigest string `gorm:"column:background_digest"`
+	// Locked is the default's only: the theme fields clients may NOT override, space-separated in
+	// ThemeFields' order; "" lets clients override every field (theming-follow-default design.md
+	// Decision 1).
+	Locked string `gorm:"column:theme_locked"`
 }
 
 // IsZero reports a theme that sets nothing.
 func (t Theme) IsZero() bool { return t == Theme{} }
 
-// ThemePatch changes the non-nil fields; "" makes a field inherit again.
-type ThemePatch struct{ Wordmark, Heading, Message, Accent *string }
+// ThemePatch changes the non-nil fields; "" makes a field inherit again. Overridable, the
+// default's only, replaces the fields clients may override when non-nil.
+type ThemePatch struct {
+	Wordmark, Heading, Message, Accent *string
+	Overridable                        *[]string
+}
+
+// ThemeFields are the theme's field names, in canonical order: the API's field names and the
+// names in the default's lists of fields clients may or may not override.
+var ThemeFields = []string{"wordmark", "heading", "message", "accent", "logo", "background"}
+
+// LockedList is the default's theme fields clients may not override (empty, never nil).
+func (t Theme) LockedList() []string {
+	f := strings.Fields(t.Locked)
+	if f == nil {
+		return []string{}
+	}
+	return f
+}
+
+// IsLocked reports whether the default theme t does not let clients override field.
+func (t Theme) IsLocked(field string) bool { return slices.Contains(strings.Fields(t.Locked), field) }
+
+// OverridableTheme is the default's theme fields clients may override: the complement of
+// t.Locked, in canonical order (never nil).
+func (t Theme) OverridableTheme() []string {
+	out := []string{}
+	for _, f := range ThemeFields {
+		if !t.IsLocked(f) {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// ThemeLocked is the stored, negative form of a list of theme fields clients may override: the
+// fields not in it, space-separated in canonical order. A name that is not a theme field is
+// refused naming overridable.
+func ThemeLocked(overridable []string) (string, error) {
+	for _, n := range overridable {
+		if !slices.Contains(ThemeFields, n) {
+			return "", invalid("overridable", "unknown field "+n)
+		}
+	}
+	var out []string
+	for _, f := range ThemeFields {
+		if !slices.Contains(overridable, f) {
+			out = append(out, f)
+		}
+	}
+	return strings.Join(out, " "), nil
+}
 
 // Image is the content type and digest of the logo or the background, "" when not set. which
 // is "logo" or "background"; any other value has none.
@@ -128,7 +183,7 @@ func ParseAccent(v string) ([3]uint8, bool) {
 
 // normalize validates p, returning the normalised values.
 func (p ThemePatch) normalize() (ThemePatch, error) {
-	var out ThemePatch
+	out := ThemePatch{Overridable: p.Overridable}
 	for _, f := range []struct {
 		field     string
 		in        *string

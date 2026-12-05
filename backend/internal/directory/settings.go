@@ -33,7 +33,7 @@ func (s Settings) IsZero() bool { return s.Theme.IsZero() && s.Policy.IsZero() }
 
 // settingsCols are every column but the images' bytes, which are megabytes.
 var settingsCols = []string{"id", "wordmark", "heading", "message", "accent", "logo_type", "logo_digest",
-	"background_type", "background_digest", "require_mfa", "require_passkey", "passkey_key_uv", "passkey_key",
+	"background_type", "background_digest", "theme_locked", "require_mfa", "require_passkey", "passkey_key_uv", "passkey_key",
 	"passkey_synced_uv", "passkey_synced", "allow_signup", "require_approval", "signup_folder_id", "overridable", "updated_at"}
 
 // readSettings is the one read path of the settings: the default's row and, when clientID or
@@ -266,15 +266,28 @@ func (s *Service) saveSettings(tx *gorm.DB, st *Settings, found bool, cols map[s
 }
 
 // UpdateTheme applies p to the theme of id (DefaultSettingsID or a client's id). The event
-// theme.update lists each changed field with its old and new value; a patch that changes nothing
-// writes nothing.
+// theme.update lists each changed field with its old and new value, the fields clients may
+// override as old and new lists of names; a patch that changes nothing writes nothing. On a
+// client, setting a field the default does not let clients override to another value than its
+// current one is a *LockedError; emptying it is not (theming-follow-default design.md Decision 3).
 func (s *Service) UpdateTheme(ctx context.Context, actor Actor, id uuid.UUID, p ThemePatch) (Settings, error) {
 	p, err := p.normalize()
 	if err != nil {
 		return Settings{}, err
 	}
+	var locked *string
+	if p.Overridable != nil {
+		if id != DefaultSettingsID {
+			return Settings{}, invalid("overridable", "only the default has overridable fields")
+		}
+		l, err := ThemeLocked(*p.Overridable)
+		if err != nil {
+			return Settings{}, err
+		}
+		locked = &l
+	}
 	if sc, ok := s.configuredScope(id); ok {
-		if err := sc.themeConfigured(&p); err != nil {
+		if err := sc.themeConfigured(&p, &locked); err != nil {
 			return Settings{}, err
 		}
 	}
@@ -288,6 +301,12 @@ func (s *Service) UpdateTheme(ctx context.Context, actor Actor, id uuid.UUID, p 
 		if st, found, err = takeSettings(tx, id); err != nil {
 			return err
 		}
+		var def Theme
+		if id != DefaultSettingsID {
+			if def, err = s.defaultLocks(tx); err != nil {
+				return err
+			}
+		}
 		changes, cols := map[string][2]any{}, map[string]any{}
 		for _, f := range []struct {
 			name string
@@ -300,10 +319,18 @@ func (s *Service) UpdateTheme(ctx context.Context, actor Actor, id uuid.UUID, p 
 			{"accent", &st.Theme.Accent, p.Accent},
 		} {
 			if f.v != nil && *f.v != *f.dst {
+				if *f.v != "" && def.IsLocked(f.name) {
+					return &LockedError{Field: f.name}
+				}
 				changes[f.name] = [2]any{*f.dst, *f.v}
 				cols[f.name] = *f.v
 				*f.dst = *f.v
 			}
+		}
+		if locked != nil && *locked != st.Theme.Locked {
+			changes["overridable"] = [2]any{st.Theme.OverridableTheme(), Theme{Locked: *locked}.OverridableTheme()}
+			cols["theme_locked"] = *locked
+			st.Theme.Locked = *locked
 		}
 		if len(changes) == 0 {
 			return nil
@@ -320,6 +347,39 @@ func (s *Service) UpdateTheme(ctx context.Context, actor Actor, id uuid.UUID, p 
 	return st, nil
 }
 
+// defaultLocks reads the default's theme inside a client's write, without a lock (as
+// UpdatePolicy reads the default's policy: the check is a courtesy, merge is the enforcement),
+// with a configured theme_overridable laid over: the locks merge applies. Only Locked matters.
+func (s *Service) defaultLocks(tx *gorm.DB) (Theme, error) {
+	var rows []Settings
+	if err := tx.Select(settingsCols).Where("id = ?", DefaultSettingsID).Find(&rows).Error; err != nil {
+		return Theme{}, err
+	}
+	var t Theme
+	if len(rows) == 1 {
+		t = rows[0].Theme
+	}
+	if conf, ok := s.configuredScope(DefaultSettingsID); ok && conf.has("theme_overridable") {
+		t.Locked = conf.Settings.Theme.Locked
+	}
+	return t, nil
+}
+
+// ThemeFieldLocked reports whether the theme field which may not be set on id's theme: never on
+// the default's; on a client's, when the default (configured values laid over) does not let
+// clients override it. The admin API asks it before reading an image body; SetThemeImage checks
+// again in its transaction.
+func (s *Service) ThemeFieldLocked(ctx context.Context, id uuid.UUID, which string) (bool, error) {
+	if id == DefaultSettingsID {
+		return false, nil
+	}
+	def, _, _, err := s.readSettings(ctx, DefaultSettingsID, "")
+	if err != nil {
+		return false, err
+	}
+	return def.Theme.IsLocked(which), nil
+}
+
 // imageRef is how the audit trail describes a stored image: never its bytes or digest.
 func imageRef(img ThemeImage) map[string]any {
 	return map[string]any{"content_type": img.ContentType, "bytes": len(img.Data), "width": img.Width, "height": img.Height}
@@ -327,7 +387,8 @@ func imageRef(img ThemeImage) map[string]any {
 
 // SetThemeImage sets the logo or background ("logo", "background") of id's theme to img, which
 // NormalizeLogo or NormalizeBackground produced; nil removes it. Setting the same image or
-// removing none writes nothing.
+// removing none writes nothing. On a client, setting an image the default does not let clients
+// override is a *LockedError; removing it is not.
 func (s *Service) SetThemeImage(ctx context.Context, actor Actor, id uuid.UUID, which string, img *ThemeImage) (Settings, error) {
 	if which != "logo" && which != "background" {
 		return Settings{}, invalid("image", "must be logo or background")
@@ -340,6 +401,13 @@ func (s *Service) SetThemeImage(ctx context.Context, actor Actor, id uuid.UUID, 
 		sc, err := lockScope(tx, id, "theme")
 		if err != nil {
 			return err
+		}
+		if img != nil && id != DefaultSettingsID {
+			if def, err := s.defaultLocks(tx); err != nil {
+				return err
+			} else if def.IsLocked(which) {
+				return &LockedError{Field: which}
+			}
 		}
 		var found bool
 		if st, found, err = takeSettings(tx, id); err != nil {

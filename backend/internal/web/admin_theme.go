@@ -29,25 +29,42 @@ type themeImageOut struct {
 	ContentType string `json:"content_type"`
 }
 
-// themeOut is a theme's own values: "" and null where it inherits.
+// themeValues are a theme's six values: "" and null where it inherits.
+type themeValues struct {
+	Wordmark   string         `json:"wordmark"`
+	Heading    string         `json:"heading"`
+	Message    string         `json:"message"`
+	Accent     string         `json:"accent"`
+	Logo       *themeImageOut `json:"logo"`
+	Background *themeImageOut `json:"background"`
+}
+
+// themeOut is a theme's own values with its last change and configured fields.
 type themeOut struct {
-	Wordmark   string            `json:"wordmark"`
-	Heading    string            `json:"heading"`
-	Message    string            `json:"message"`
-	Accent     string            `json:"accent"`
-	Logo       *themeImageOut    `json:"logo"`
-	Background *themeImageOut    `json:"background"`
+	themeValues
 	UpdatedAt  *time.Time        `json:"updated_at"`
 	Configured map[string]string `json:"configured"` // field → source: IDP_SETTINGS_FILE or the variable
 }
 
-// themeOf is the theme of st's scope with its configured fields; st must come from a read
-// (configured values laid over), not from a write's stored row (settings-provisioning
-// design.md Decision 10).
-func (h *handler) themeOf(st directory.Settings) themeOut {
+// defaultThemeOut is the default's answer: also the fields clients may override.
+type defaultThemeOut struct {
+	themeOut
+	Overridable []string `json:"overridable"`
+}
+
+// clientThemeOut is a client's answer: also the fields it may not override and the default's
+// values, so that its editor needs no read of the default (theming-follow-default design.md
+// Decision 2).
+type clientThemeOut struct {
+	themeOut
+	Locked  []string    `json:"locked"`
+	Default themeValues `json:"default"`
+}
+
+// valuesOf are st's theme values.
+func valuesOf(st directory.Settings) themeValues {
 	t := st.Theme
-	out := themeOut{Wordmark: t.Wordmark, Heading: t.Heading, Message: t.Message, Accent: t.Accent,
-		Configured: h.configured(st.ID, themeFields)}
+	out := themeValues{Wordmark: t.Wordmark, Heading: t.Heading, Message: t.Message, Accent: t.Accent}
 	image := func(which string) *themeImageOut {
 		ct, digest := t.Image(which)
 		if digest == "" {
@@ -56,11 +73,26 @@ func (h *handler) themeOf(st directory.Settings) themeOut {
 		return &themeImageOut{URL: "/theme/" + themeKey(st.ID) + "/" + which + "?v=" + version(digest), ContentType: ct}
 	}
 	out.Logo, out.Background = image("logo"), image("background")
-	if !t.IsZero() && !st.UpdatedAt.IsZero() {
-		u := st.UpdatedAt
+	return out
+}
+
+// themeOf is the theme of id's scope with its configured fields, from the default's settings and
+// id's own (both the default's for the default); they must come from a read (configured values
+// laid over), not from a write's stored row (settings-provisioning design.md Decision 10).
+func (h *handler) themeOf(id uuid.UUID, def, own directory.Settings) any {
+	out := themeOut{themeValues: valuesOf(own), Configured: h.configured(id, themeFields)}
+	if !own.Theme.IsZero() && !own.UpdatedAt.IsZero() {
+		u := own.UpdatedAt
 		out.UpdatedAt = &u
 	}
-	return out
+	if id == directory.DefaultSettingsID {
+		// theme_overridable is reported under the answer's name (Decision 4).
+		if src := h.dir.Configured(id)["theme_overridable"]; src != "" {
+			out.Configured["overridable"] = src
+		}
+		return defaultThemeOut{out, def.Theme.OverridableTheme()}
+	}
+	return clientThemeOut{out, def.Theme.LockedList(), valuesOf(def)}
 }
 
 var (
@@ -108,12 +140,12 @@ func (h *handler) getTheme(w http.ResponseWriter, r *http.Request, a adm) {
 
 // writeTheme answers with id's theme as read, after a write too.
 func (h *handler) writeTheme(w http.ResponseWriter, r *http.Request, id uuid.UUID) {
-	st, err := h.dir.Settings(r.Context(), id)
+	def, own, _, err := h.dir.SettingsPair(r.Context(), id)
 	if err != nil {
 		h.adminFail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, h.themeOf(st))
+	writeJSON(w, http.StatusOK, h.themeOf(id, def, own))
 }
 
 func (h *handler) patchTheme(w http.ResponseWriter, r *http.Request, a adm) {
@@ -122,15 +154,20 @@ func (h *handler) patchTheme(w http.ResponseWriter, r *http.Request, a adm) {
 		return
 	}
 	var in struct {
-		Wordmark optional[string] `json:"wordmark"`
-		Heading  optional[string] `json:"heading"`
-		Message  optional[string] `json:"message"`
-		Accent   optional[string] `json:"accent"`
+		Wordmark    optional[string]   `json:"wordmark"`
+		Heading     optional[string]   `json:"heading"`
+		Message     optional[string]   `json:"message"`
+		Accent      optional[string]   `json:"accent"`
+		Overridable optional[[]string] `json:"overridable"`
 	}
 	if !decode(w, r, &in) {
 		return
 	}
-	var p directory.ThemePatch
+	if in.Overridable.set && (id != directory.DefaultSettingsID || in.Overridable.value == nil) {
+		badParam(w, "overridable") // a client has none; [] is the one spelling of "none"
+		return
+	}
+	p := directory.ThemePatch{Overridable: in.Overridable.value}
 	for _, f := range []struct {
 		name string
 		in   optional[string]
@@ -161,13 +198,26 @@ func (h *handler) imageConfigured(w http.ResponseWriter, id uuid.UUID, which str
 	return true
 }
 
+// imageLocked answers 409 for an image the client may not override; true when it has.
+func (h *handler) imageLocked(w http.ResponseWriter, r *http.Request, id uuid.UUID, which string) bool {
+	locked, err := h.dir.ThemeFieldLocked(r.Context(), id, which)
+	if err != nil {
+		h.adminFail(w, r, err)
+		return true
+	}
+	if locked {
+		h.adminFail(w, r, &directory.LockedError{Field: which})
+	}
+	return locked
+}
+
 // putThemeImage takes the image as the body, strictly in this order: permission, configured,
-// declared type, size, decoding, store; nothing is read or decoded for a caller who may not
-// write, nor for a configured image.
+// locked, declared type, size, decoding, store; nothing is read or decoded for a caller who may
+// not write, nor for a configured or locked image.
 func (h *handler) putThemeImage(which string) func(http.ResponseWriter, *http.Request, adm) {
 	return func(w http.ResponseWriter, r *http.Request, a adm) {
 		id, ok := h.settingsTarget(w, r, a, access.Write)
-		if !ok || h.imageConfigured(w, id, which) || !hasType(w, r, "image/png", "image/jpeg", "image/webp") {
+		if !ok || h.imageConfigured(w, id, which) || h.imageLocked(w, r, id, which) || !hasType(w, r, "image/png", "image/jpeg", "image/webp") {
 			return
 		}
 		data, err := io.ReadAll(io.LimitReader(r.Body, directory.MaxThemeImageBytes+1))

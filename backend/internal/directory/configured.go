@@ -32,10 +32,12 @@ type ConfiguredScope struct {
 }
 
 // ConfiguredFields are the API's names of the configurable fields, in the order the start's log
-// line lists them.
+// line lists them. theme_overridable, the theme's list of fields clients may override, keeps its
+// configuration name here and in Source: "overridable" is the policy's (theming-follow-default
+// design.md Decision 4); the theme answer reports it under overridable.
 var ConfiguredFields = []string{"wordmark", "heading", "message", "accent", "logo", "background",
 	"require_mfa", "require_passkey", "passkey_key_uv", "passkey_key", "passkey_synced_uv", "passkey_synced",
-	"allow_signup", "require_approval", "signup_folder_id", "overridable"}
+	"allow_signup", "require_approval", "signup_folder_id", "overridable", "theme_overridable"}
 
 // ConfiguredError refuses a write giving a configured field another value than the configured one.
 type ConfiguredError struct{ Field string }
@@ -149,6 +151,7 @@ func (sc ConfiguredScope) apply(st *Settings) {
 		{"wordmark", &st.Theme.Wordmark, &c.Theme.Wordmark}, {"heading", &st.Theme.Heading, &c.Theme.Heading},
 		{"message", &st.Theme.Message, &c.Theme.Message}, {"accent", &st.Theme.Accent, &c.Theme.Accent},
 		{"overridable", &st.Policy.Overridable, &c.Policy.Overridable},
+		{"theme_overridable", &st.Theme.Locked, &c.Theme.Locked}, // stored negatively, as the column
 	} {
 		if sc.has(f.name) {
 			*f.dst = *f.val
@@ -187,8 +190,9 @@ func (sc ConfiguredScope) image(which string) *ThemeImage {
 }
 
 // themeConfigured refuses a theme patch giving a configured field another value and drops the
-// fields it gives the configured value. p is normalised.
-func (sc ConfiguredScope) themeConfigured(p *ThemePatch) error {
+// fields it gives the configured value. p is normalised; locked is the patch's fields clients may
+// not override (nil when not given), refused naming overridable.
+func (sc ConfiguredScope) themeConfigured(p *ThemePatch, locked **string) error {
 	c := sc.Settings.Theme
 	for _, f := range []struct {
 		name string
@@ -205,6 +209,12 @@ func (sc ConfiguredScope) themeConfigured(p *ThemePatch) error {
 			return &ConfiguredError{Field: f.name}
 		}
 		*f.v = nil
+	}
+	if *locked != nil && sc.has("theme_overridable") {
+		if **locked != c.Locked {
+			return &ConfiguredError{Field: "overridable"}
+		}
+		*locked = nil
 	}
 	return nil
 }

@@ -73,7 +73,8 @@ type mergedTheme struct {
 
 var accentPattern = regexp.MustCompile(`^#[0-9a-f]{6}$`)
 
-// merge lays own (a client's settings, or empty) over def. An accent that is not exactly
+// merge lays own (a client's settings, or empty) over def, a field the default locks taken from
+// def. An accent that is not exactly
 // #rrggbb (a hand-edited row) is left out and logged: this is where a stored string becomes CSS.
 func (h *handler) merge(ctx context.Context, def, own directory.Settings) mergedTheme {
 	pick := func(a, b string) string {
@@ -83,11 +84,26 @@ func (h *handler) merge(ctx context.Context, def, own directory.Settings) merged
 		return b
 	}
 	d, o := def.Theme, own.Theme
+	// A client's value of a field the default does not let clients override is kept but not
+	// applied (theming-follow-default design.md Decision 3). The stylesheet's key below still
+	// follows the stored row.
+	stored := !o.IsZero()
+	for _, f := range []struct {
+		name string
+		v    *string
+	}{
+		{"wordmark", &o.Wordmark}, {"heading", &o.Heading}, {"message", &o.Message}, {"accent", &o.Accent},
+		{"logo", &o.LogoDigest}, {"background", &o.BackgroundDigest},
+	} {
+		if d.IsLocked(f.name) {
+			*f.v = ""
+		}
+	}
 	m := mergedTheme{
 		wordmark: pick(o.Wordmark, d.Wordmark), heading: pick(o.Heading, d.Heading),
 		message: pick(o.Message, d.Message), accent: pick(o.Accent, d.Accent), cssKey: "default",
 	}
-	if !o.IsZero() {
+	if stored {
 		m.cssKey = themeKey(own.ID)
 	}
 	if !accentPattern.MatchString(m.accent) {

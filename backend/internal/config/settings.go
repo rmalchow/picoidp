@@ -39,6 +39,7 @@ const (
 	kFolder
 	kOverridable
 	kPasskeyUse
+	kThemeOverridable
 )
 
 // settingFields are the configuration's field names (the file's keys; upper-cased, the
@@ -56,6 +57,7 @@ var settingFields = []settingField{
 	{"passkey_synced_uv", "passkey_synced_uv", kPasskeyUse}, {"passkey_synced", "passkey_synced", kPasskeyUse},
 	{"allow_signup", "allow_signup", kBool}, {"require_approval", "require_approval", kBool},
 	{"signup_folder", "signup_folder_id", kFolder}, {"overridable", "overridable", kOverridable},
+	{"theme_overridable", "theme_overridable", kThemeOverridable},
 }
 
 // overridableNames maps the configuration's policy field names to the API's: the setting fields
@@ -287,7 +289,7 @@ func (r *settingsReader) scope(n *yaml.Node, key string, isDefault bool) directo
 			continue
 		}
 		f := settingFields[i]
-		if f.kind == kOverridable && !isDefault {
+		if (f.kind == kOverridable || f.kind == kThemeOverridable) && !isDefault {
 			r.bad(settingsFileVar, p.line, path, "only the default has overridable fields")
 			continue
 		}
@@ -311,9 +313,13 @@ func (r *settingsReader) scope(n *yaml.Node, key string, isDefault bool) directo
 			} else {
 				msg = "must be true or false"
 			}
-		case kOverridable:
+		case kOverridable, kThemeOverridable:
+			listMsg := "must be a list of policy fields, like [require_mfa, allow_signup]"
+			if f.kind == kThemeOverridable {
+				listMsg = "must be a list of theme fields, like [wordmark, heading]"
+			}
 			if v.Kind != yaml.SequenceNode {
-				msg = "must be a list of policy fields, like [require_mfa, allow_signup]"
+				msg = listMsg
 				break
 			}
 			var names []string
@@ -324,7 +330,7 @@ func (r *settingsReader) scope(n *yaml.Node, key string, isDefault bool) directo
 					break
 				}
 				if item.Kind != yaml.ScalarNode || item.ShortTag() != "!!str" {
-					okay, msg = false, "must be a list of policy fields, like [require_mfa, allow_signup]"
+					okay, msg = false, listMsg
 					break
 				}
 				names = append(names, item.Value)
@@ -422,7 +428,7 @@ func (r *settingsReader) set(sc *directory.ConfiguredScope, api string, kind int
 			case slices.ContainsFunc(settingFields, func(f settingField) bool {
 				return f.name == n && f.kind <= kImage
 			}):
-				return fail(n + " is a theming field; theming fields are always overridable")
+				return fail(n + " is a theming field; list it in theme_overridable")
 			default:
 				return fail("unknown policy field " + n)
 			}
@@ -434,6 +440,23 @@ func (r *settingsReader) set(sc *directory.ConfiguredScope, api string, kind int
 			}
 		}
 		st.Policy.Overridable = strings.Join(canon, " ")
+	case kThemeOverridable:
+		// Stored negatively, as the column theme_locked (theming-follow-default design.md
+		// Decision 4).
+		names := val.([]string)
+		for _, n := range names {
+			if _, ok := overridableNames[n]; ok {
+				return fail(n + " is a policy field; list it in overridable")
+			}
+			if !slices.Contains(directory.ThemeFields, n) {
+				return fail("unknown theme field " + n)
+			}
+		}
+		locked, err := directory.ThemeLocked(names)
+		if err != nil {
+			return fail(reason(err))
+		}
+		st.Theme.Locked = locked
 	}
 	sc.Source[api] = prefix
 	return true
@@ -539,7 +562,7 @@ func (r *settingsReader) readVars(vars map[string]string, c *directory.Configure
 				continue
 			}
 			val = v == "true"
-		case kOverridable:
+		case kOverridable, kThemeOverridable:
 			var names []string
 			empty := false
 			for item := range strings.SplitSeq(v, ",") {
@@ -550,7 +573,11 @@ func (r *settingsReader) readVars(vars map[string]string, c *directory.Configure
 				names = append(names, item)
 			}
 			if empty {
-				r.bad(name, 0, "", "must be policy field names separated by commas, without an empty item")
+				kind := "policy"
+				if f.kind == kThemeOverridable {
+					kind = "theme"
+				}
+				r.bad(name, 0, "", "must be "+kind+" field names separated by commas, without an empty item")
 				continue
 			}
 			val = names
@@ -559,16 +586,27 @@ func (r *settingsReader) readVars(vars map[string]string, c *directory.Configure
 	}
 }
 
-// checkClientLocks refuses a configured client policy field that the configured overridable
-// list does not let clients override: the configuration contradicts itself.
+// checkClientLocks refuses a configured client field that the configured overridable list (a
+// policy field) or theme_overridable list (a theme field) does not let clients override: the
+// configuration contradicts itself.
 func (r *settingsReader) checkClientLocks(c *directory.Configured) {
-	if c.Default.Source["overridable"] == "" {
+	policyLocks := c.Default.Source["overridable"] != ""
+	themeLocks := c.Default.Source["theme_overridable"] != ""
+	if !policyLocks && !themeLocks {
 		return
 	}
 	ovr := strings.Fields(c.Default.Settings.Policy.Overridable)
 	for _, slug := range slices.Sorted(maps.Keys(c.Clients)) {
 		for _, f := range settingFields {
-			if _, policy := overridableNames[f.name]; !policy || c.Clients[slug].Source[f.api] == "" || slices.Contains(ovr, f.api) {
+			if c.Clients[slug].Source[f.api] == "" {
+				continue
+			}
+			_, policy := overridableNames[f.name]
+			theme := slices.Contains(directory.ThemeFields, f.api)
+			switch {
+			case policy && policyLocks && !slices.Contains(ovr, f.api):
+			case theme && themeLocks && c.Default.Settings.Theme.IsLocked(f.api):
+			default:
 				continue
 			}
 			key := "clients." + slug + "." + f.name
