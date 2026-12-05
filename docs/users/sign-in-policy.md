@@ -15,8 +15,10 @@ Cancel.
 A policy has these fields:
 
 In the admin app, Require MFA and Require passkey are one row, **Required sign-in**: Password
-(neither), Second factor (Require MFA), Passkey (Require passkey, which implies Require MFA); "Clients
-may override" on that row covers both fields.
+(neither), TOTP (Require MFA), Passkey (Require passkey, which implies Require MFA); "Clients may
+override" on that row covers both fields. TOTP is met by more than an authenticator app's code: a
+passkey used as second factor or a recovery code after the password, or a passkey with PIN or
+biometrics signing in alone, satisfies it too.
 
 | Field | Meaning |
 |---|---|

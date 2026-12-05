@@ -37,11 +37,15 @@ nothing this account may administer" and a link back to My profile.
 - **Administration › Audit log**: the whole directory's history; only for `admin` on the root folder.
 - **Administration › Settings**: the default sign-in policy, in two sections (**Sign-in strength**:
   Required sign-in and which passkeys count; **Sign-up**), each with its own Edit, and the default
-  theme; only for `write` on the root folder. The same toggles and bars show in reading (greyed) and
-  editing, so nothing moves when you click Edit. **Required sign-in** is one bar, Password → Second
-  factor → Passkey (Require MFA and Require passkey of the policy); each passkey kind is a bar, Not
-  accepted → Second factor → Sign-in, filled up to the chosen step. A "Clients may override" column
-  of toggles says which rows clients may set. A client's Sign-in tab has the same two sections with
+  theme; only for `write` on the root folder. Each section is laid out in bands: the explanation in
+  the left third, the rows it explains in the right two thirds (stacked, explanation first, when the
+  panel is narrow). Sign-in strength has two bands, Required sign-in and **Which passkeys count**;
+  Sign-up has one, its notes and warnings above its rows. The same toggles and bars show in reading
+  (greyed) and editing, so nothing moves when you click Edit. **Required sign-in** is one bar,
+  Password → TOTP → Passkey (Require MFA and Require passkey of the policy); each passkey kind is a
+  bar, Not accepted → Second factor → Sign-in, filled up to the chosen step; every bar has its step
+  names above it. All rows of the panel share one set of columns, so the "Clients may override"
+  column of toggles, which says which rows clients may set, lines up across bands and sections. A client's Sign-in tab has the same two sections with
   two columns, **Default** (the default's value, greyed) and **This client**: there an empty outline
   means "use the default" (a click on a toggle cycles use default → off → on; a bar has a small
   outline after it for "use default"), and an outline with a lock means the default does not let
