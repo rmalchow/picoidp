@@ -117,14 +117,43 @@ func TestMe(t *testing.T) {
 		if resp := s.call(t, "PATCH", "/api/me", alice, js, []byte(`{"displayname":"X"}`)); resp.StatusCode != 400 {
 			t.Errorf("unknown field: %d", resp.StatusCode)
 		}
-		// With write on herself, the email changes and is listed as editable.
+		// With write on herself, the username is editable here, the email never: it is refused
+		// naming the field, also when it differs only in case, and is not listed as editable.
 		if _, err := acl.Grant(ctx, directory.Actor{ID: admin.ID, Name: "admin"}, users["alice"].ID, users["alice"].ID, access.Write, false); err != nil {
 			t.Fatal(err)
 		}
-		resp = s.call(t, "PATCH", "/api/me", alice, js, []byte(`{"email":"alice.smith@example.org"}`))
-		p = decodeBody[profile](t, resp)
-		if resp.StatusCode != 200 || p.Email != "alice.smith@example.org" || !slices.Contains(p.Editable, "email") {
-			t.Errorf("email with write: %d %+v", resp.StatusCode, p)
+		p = decodeBody[profile](t, s.call(t, "GET", "/api/me", alice, "", nil))
+		if !slices.Contains(p.Editable, "username") || slices.Contains(p.Editable, "email") {
+			t.Errorf("editable with write: %v", p.Editable)
+		}
+		updates := func() (n int64) {
+			gdb.Model(&directory.AuditEvent{}).Where("action = ? AND target_id = ?", "user.update", users["alice"].ID).Count(&n)
+			return n
+		}
+		before := updates()
+		for _, email := range []string{"alice.smith@example.org", "Alice@Example.org"} {
+			resp = s.call(t, "PATCH", "/api/me", alice, js, []byte(`{"email":"`+email+`"}`))
+			if e := decodeBody[apiErr](t, resp); resp.StatusCode != 403 || e.Error != "forbidden" || e.Field != "email" {
+				t.Errorf("email %s with write: %d %+v", email, resp.StatusCode, e)
+			}
+		}
+		if u, _ := dir.User(ctx, users["alice"].ID); u.Email != "alice@example.org" {
+			t.Errorf("email changed anyway: %q", u.Email)
+		}
+		if n := updates(); n != before {
+			t.Errorf("refused email change audited: %d events, was %d", n, before)
+		}
+		// The whole form sent back with the current email and only the name edited still works.
+		resp = s.call(t, "PATCH", "/api/me", alice, js, []byte(`{"username":"alice","email":"alice@example.org","display_name":"Alice S."}`))
+		if p := decodeBody[profile](t, resp); resp.StatusCode != 200 || p.DisplayName != "Alice S." || p.Email != "alice@example.org" {
+			t.Errorf("whole form with write: %d %+v", resp.StatusCode, p)
+		}
+		resp = s.call(t, "PATCH", "/api/me", alice, js, []byte(`{"username":"alice2"}`))
+		if p := decodeBody[profile](t, resp); resp.StatusCode != 200 || p.Username != "alice2" {
+			t.Errorf("username with write: %d %+v", resp.StatusCode, p)
+		}
+		if _, err := dir.UpdateUser(ctx, directory.System, users["alice"].ID, directory.UserPatch{Username: new("alice")}); err != nil {
+			t.Fatal(err)
 		}
 		if resp := s.call(t, "PATCH", "/api/me", alice, js, []byte(`{"username":"bob"}`)); resp.StatusCode != 409 || decodeBody[apiErr](t, resp).Field != "username" {
 			t.Errorf("taken username: %d", resp.StatusCode)

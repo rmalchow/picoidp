@@ -390,6 +390,24 @@ func TestAdminAPI(t *testing.T) {
 		if resp := f.req("GET", h, "/api/search?q=a", nil, carol); resp.StatusCode != 400 {
 			t.Errorf("short query: %d", resp.StatusCode)
 		}
+
+		// Own email: refused on /api/me, changed through the admin API with the same session by
+		// a user holding write on herself, audited with her as actor.
+		f.grant(f.alice.ID, f.alice.ID, access.Write, false)
+		if resp := f.req("PATCH", h, "/api/me", map[string]any{"email": "alice.smith@example.org"}, alice); resp.StatusCode != 403 {
+			t.Errorf("own email on /api/me: %d", resp.StatusCode)
+		}
+		resp = f.req("PATCH", h, obj(f.alice.ID), map[string]any{"email": "alice.smith@example.org"}, alice)
+		if o := jsonOf(t, resp); resp.StatusCode != 200 || o["email"] != "alice.smith@example.org" {
+			t.Errorf("own email on the admin API: %d %v", resp.StatusCode, o)
+		}
+		if u, _ := f.dir.User(context.Background(), f.alice.ID); u.Email != "alice.smith@example.org" {
+			t.Errorf("stored email: %q", u.Email)
+		}
+		ev = directory.AuditEvent{}
+		if err := gdb.Where("action = ? AND target_id = ? AND actor_name = ?", "user.update", f.alice.ID, "alice").Take(&ev).Error; err != nil {
+			t.Errorf("own email event: %v", err)
+		}
 	})
 }
 

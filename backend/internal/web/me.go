@@ -199,7 +199,7 @@ func (h *handler) profileOf(ctx context.Context, u directory.User) (profile, err
 		return p, err
 	}
 	if write {
-		p.Editable = append(p.Editable, "username", "email")
+		p.Editable = append(p.Editable, "username") // the email is never changed here
 	}
 	roots, err := h.access.Roots(ctx, u.ID)
 	if err != nil {
@@ -258,6 +258,11 @@ func (h *handler) patchMe(w http.ResponseWriter, r *http.Request, m me) {
 	}
 	if p == (directory.UserPatch{}) {
 		h.answerProfile(w, r, u)
+		return
+	}
+	// The email is changed only through the admin API, whatever the caller holds on herself.
+	if p.Email != nil {
+		apiError(w, http.StatusForbidden, "forbidden", "only an administrator can change your email", "email")
 		return
 	}
 	ok, err := h.access.CanUpdateUser(r.Context(), m.actor(), u.ID, p)
