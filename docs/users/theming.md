@@ -53,12 +53,14 @@ Example, as the development data sets it up:
 ### Which pages get a client's theme
 
 A page uses a client's theme when it is clearly part of signing in to that client: the sign-in page
-and the second step reached from that client's sign-in, sign-up started from it (including the page
+and the second step and the email confirmation ("Confirm your address") reached from that client's
+sign-in, sign-up started from it (including the page
 the emailed link opens), and the sign-out confirmation when the client sent the user there. Every other
 page uses the default theme; notably:
 
 - signing in to **My profile** or the admin app;
 - **Forgot your password?** and the reset page, even when reached from a client's sign-in;
+- the page the link in an email confirmation message opens (often on another device);
 - any page naming a client that does not exist.
 
 ## Editing a theme

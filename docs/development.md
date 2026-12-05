@@ -77,8 +77,11 @@ compiles, and probes during that window don't count as failures.
 later makes every dev password stop working. A fresh database gets the administrator `admin`
 (`admin@$BASE_DOMAIN`), who has no password yet: the idp emails a set-password link on that first
 start. Open mailpit (https://mail.$BASE_DOMAIN), follow the link within 30 minutes, choose a password,
-and sign in at https://www.$BASE_DOMAIN/login. On an existing database, or after the link expired, use
-`/password/forgot` with `admin` and pick the new email up in mailpit.
+and sign in at https://www.$BASE_DOMAIN/login; using the link also verifies `admin`'s address. On an
+existing database, `/password/forgot` with `admin` works once that address is verified (a sign-in
+since the upgrade to email verification did it). If the first link expired unused, `/password/forgot`
+sends nothing: `development/dev reset` starts over with an empty database, or mark the address
+verified in SQL as in `docs/admin/troubleshooting.md` ("Locked out of the admin app").
 
 `dev up` likewise generates `IDP_KEY_ENCRYPTION_KEY` once (it encrypts TOTP secrets and keys the
 recovery codes; changing it makes both stop working). Second factors are set up in the profile app under
@@ -172,8 +175,10 @@ used where it is and left unchanged, existing memberships, entries and admission
 second run creates nothing. Every write is audited as `system`. The last line counts what was created
 and what existed.
 
-**Signing in.** The seed sets no password. Use https://www.$BASE_DOMAIN/password/forgot with the
-username and open the mail in mailpit (https://mail.$BASE_DOMAIN). Accounts worth trying in the
+**Signing in.** The seed sets no password, and its users' addresses are not verified, so
+`/password/forgot` sends them nothing. Sign in as `admin`, open the user's page and use **Send
+password reset**, then open the mail in mailpit (https://mail.$BASE_DOMAIN); setting the password
+through that link verifies the address too. Accounts worth trying in the
 admin app:
 
 | Account | What it shows |

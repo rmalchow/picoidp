@@ -38,8 +38,10 @@ order: 12
 - **Client id and public/confidential never change.** A mistake means a new client.
 - **Secret rotation is immediate**, with no grace period.
 - **Anyone with `write` on a client decides who may sign in to it**, including adding the root folder.
-- **`email_verified` is always `true`**, also for addresses an administrator typed in and nobody
-  verified.
+- **`email_verified` is `false` until the user confirmed the address** (at sign-up, by a password
+  reset link, or by the code or link at their next sign-in), also right after an administrator
+  changed it, and for every user once after the upgrade to email verification. Applications that
+  refuse unverified addresses refuse those users until their next sign-in.
 - **No consent screen, no per-client claim mapping, no SAML.**
 
 ### Users and sessions
@@ -157,9 +159,17 @@ Your email address: not in My profile. An administrator changes it in the admin 
 in My profile only if you were given `write` on your own account; otherwise an administrator changes
 it.
 
+**Why am I asked to confirm my address?**
+Your email address has not been confirmed since it was last set: an administrator created your
+account or changed your address, or the idp was upgraded. The idp sends password resets only to
+confirmed addresses, and tells applications whether yours is. Enter the code from the message or
+follow its link once; see [Confirming your email address](/docs/users/signing-in/#confirming-your-email-address).
+
 **Can I delete my account?**
 Not yourself. Ask an administrator.
 
 **I didn't get the password reset email.**
 Check your spam folder. Only one email is sent per minute, and only the newest link works. The page
 does not say whether the account exists, so also check that you typed the right username or address.
+No mail is sent to an address that was never confirmed: sign in once (which confirms it), or ask an
+administrator to send you a reset.

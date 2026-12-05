@@ -9,7 +9,8 @@ order: 10
 Every change to the directory is recorded, in the same step as the change itself: a change that fails
 leaves no record, and a change that cannot be recorded does not happen. Each event has the time, the
 **actor** (who did it), the **action**, the **target** (the object it concerns) and a **detail** with
-the specifics, usually each changed field's old and new value.
+the specifics, usually each changed field's old and new value. An address change by an administrator
+lists `email_verified true → false` among its changes when the old address was verified.
 
 | Area | Actions (as shown in the app) |
 |---|---|
@@ -17,7 +18,7 @@ the specifics, usually each changed field's old and new value.
 | Memberships | added, changed (renewed), removed, expired |
 | Access | granted, revoked (with principal, permission, target, recursion) |
 | Clients | who may sign in changed, secret rotated |
-| Users | approved; picture set or removed; password set (with how: reset, change, sign-up, …); password reset requested; authenticator app added or removed; passkey added, renamed or removed; recovery codes issued |
+| Users | approved; email verified (with how: sign-up, reset, code or link; the address was proven to receive mail, nothing more); picture set or removed; password set (with how: reset, change, sign-up, …); password reset requested; authenticator app added or removed; passkey added, renamed or removed; recovery codes issued |
 | Settings | sign-in policy changed, theme changed |
 | Directory | set up (the first start) |
 

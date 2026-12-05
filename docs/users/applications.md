@@ -98,7 +98,7 @@ The claims are fixed per scope; there is no per-client mapping.
 |---|---|
 | `openid` (required) | `sub`, the user's permanent id (a UUID; it does not change when the username does) |
 | `profile` | `name`, `preferred_username` (the username), `given_name` and `family_name` when set, `picture` (URL of the avatar) when the user has one |
-| `email` | `email`, `email_verified` |
+| `email` | `email`, `email_verified` (`true` only once the current address was confirmed: by sign-up, a password reset link, or the code or link at sign-in; `false` again after it changes) |
 | `groups` | `groups`, as above |
 | `offline_access` | no claim; asks for a long-lived refresh token (only when the client is allowed `refresh_token`) |
 

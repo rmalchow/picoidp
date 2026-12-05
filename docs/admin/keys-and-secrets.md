@@ -36,8 +36,9 @@ not).
 
 **If it is lost:** no stored password verifies any more. Users are told their password is wrong,
 and the failure is logged as an error naming the user (`password hash names an unknown pepper`).
-Every user can recover through `/password/forgot`, as long as mail works. Passkey sign-in keeps
-working. Pending sign-ups hold a hash under the old pepper and their links are answered as invalid.
+Every user whose address is verified can recover through `/password/forgot`, as long as mail
+works; for the others an administrator sends a password reset from the admin app (its use verifies
+the address). Passkey sign-in keeps working. Pending sign-ups hold a hash under the old pepper and their links are answered as invalid.
 
 **Pending sign-ups are personal data.** `pending_signups` holds the username, address, display name and
 password hash of every emailed sign-up until its link expires (24 hours; the hourly purge deletes
@@ -90,11 +91,13 @@ It protects:
 | Signing keys (private part) | `signing_keys.private_key` | about 38 days each |
 | Recovery codes (as HMAC under a derived key) | `recovery_codes` | until used or replaced |
 | Pending second-factor step | cookie `__Host-idp_mfa` | 5 minutes |
+| Pending email verification | cookie `__Host-idp_verify` | 30 minutes |
+| Email verification codes (as HMAC under a derived key) | `email_verifications.code_hash` | 30 minutes |
 | Passkey ceremony state, TOTP enrolment state, admin sign-in flow state | cookies / form fields | minutes |
 
 It does **not** protect passwords (that is the pepper), passkeys (only public keys are stored),
-sessions, refresh tokens, reset tokens and client secrets (stored as SHA-256 hashes, nothing to
-decrypt).
+sessions, refresh tokens, reset tokens, email verification links and client secrets (stored as
+SHA-256 hashes, nothing to decrypt).
 
 **Generate:** `openssl rand -base64 32`. It must decode to exactly 32 bytes.
 
@@ -132,11 +135,13 @@ Do it only when the key is compromised, and plan for the consequences below.
    DELETE FROM recovery_codes;
    ```
 
-3. **Recovery codes stop matching.** They are simply refused as wrong. Users issue a new set in My
+3. **Pending email verifications** (cookie and code) stop working; the link in the mail still does,
+   and signing in again sends a new code.
+4. **Recovery codes stop matching.** They are simply refused as wrong. Users issue a new set in My
    profile once signed in.
-4. **In-flight tokens expire harmlessly:** pending second-factor steps (sign in again), admin
+5. **In-flight tokens expire harmlessly:** pending second-factor steps (sign in again), admin
    sign-in flows (start again). Sign-up links are not sealed and keep working.
-5. Passwords, passkeys, sessions, refresh tokens and client secrets are unaffected.
+6. Passwords, passkeys, sessions, refresh tokens and client secrets are unaffected.
 
 ## Signing keys
 

@@ -118,9 +118,9 @@ key with a PIN.
 ## Mail does not arrive
 
 1. Look for `mail not sent` in the log, with the template and the server's error. No such line and
-   no `mail sent`? For the forgot-password page, the address may not belong to an active user (the
-   page answers the same either way, by design), or the one-mail-per-minute rule for that user
-   swallowed it.
+   no `mail sent`? For the forgot-password page, the address may not belong to an active user, or
+   the user's address may not be verified yet (the page answers the same either way, by design), or
+   the one-mail-per-minute rule for that user swallowed it (it applies to verification mails too).
 2. TLS: `smtps://` needs implicit TLS (usually port 465); `smtp://` requires STARTTLS (usually 587).
    A certificate not valid for the host name in the URL is refused.
 3. Authentication: special characters in the password must be percent-encoded in the URL.
@@ -135,8 +135,28 @@ key with a PIN.
 
 Changes made in SQL bypass the audit trail. Stop and think before each, and record what you did.
 
-**The first administrator never set a password, or forgot it.** Use `/password/forgot` with the
-username or address (needs working mail).
+**The first administrator never set a password, or forgot it.** `/password/forgot` mails only a
+verified address, and the first administrator's address is verified only once the set-password link
+from the first start, or a sign-in's email verification, was used. So:
+
+- verified (they signed in at least once since the upgrade to email verification): use
+  `/password/forgot` with the username or address (needs working mail);
+- another administrator exists: they send a password reset from the user's page (needs
+  `credentials`), which goes out whether or not the address is verified;
+- a fresh install whose first link expired unused: stop idp, empty the database and start again;
+- otherwise, mark the address verified in SQL, then use `/password/forgot` (`TRUE` is `1` on SQLite):
+
+  ```sql
+  UPDATE users SET email_verified = TRUE WHERE username = 'admin';
+  ```
+
+  Do this only for an address you know is the administrator's own: whoever reads mail there can set
+  the password.
+
+**A user cannot get past "Confirm your address".** The code and link go to the user's current
+address, shown masked on the page. Check `mail sent` / `mail not sent` with template `verify-email`.
+A wrong address (a typo) is fixed by an administrator on the user's page; the next sign-in mails the
+new one. An administrator's password reset also verifies the address when it is used.
 
 **An administrator lost their second factor.** Another administrator holding `credentials` on them
 removes their second factors on the user's page (audited); they sign in with the password and enrol

@@ -53,7 +53,9 @@ Setting a sign-up folder needs `create` on that folder, besides `write` on the p
 3. **The link** is valid for **24 hours**. Opening it shows a confirmation form that asks for the
    password chosen in step 1. Merely opening the link creates nothing (mail scanners that follow links
    do no harm), and someone who intercepts the link cannot use it without the password.
-4. **Confirming creates the account**, enabled, in the sign-up folder that applies **at that moment**.
+4. **Confirming creates the account**, enabled, in the sign-up folder that applies **at that moment**,
+   with its email address **verified** (the link proved it): the user is never asked to confirm it
+   again at sign-in, and applications see `email_verified: true`.
    - Without approval: the user is signed in and sent back to the application.
    - With approval: the page says the account awaits approval; no session is created.
 

@@ -164,10 +164,22 @@ Permissions can be delegated per folder. Some grants are stronger than they look
 - `acl` on a folder lets the holder grant rights on it to the folders above it, up to the root
   folder, which means everybody.
 - `write` on a user lets them change that user's email address in the admin app (My profile never
-  changes it). The idp always sends `email_verified: true`, so granting users `write` on
-  **themselves** lets them claim any address towards applications that link accounts by email. And
-  since password-reset links go to that address, whoever changes it can take the account over by
-  resetting the password. Both stay true until email addresses carry a verified flag (planned).
+  changes it). A changed address is **unverified**: the `email_verified` claim says `false`, the
+  user's next sign-in asks for a code or link mailed to the new address, and `/password/forgot`
+  mails nothing there. So `write` alone no longer leads to a takeover through the public password
+  reset, and a user with `write` on **themselves** can no longer claim an address towards
+  applications that trust `email_verified` (applications that ignore the claim still believe any
+  address).
+- **What remains: the verification link works on any device.** A delegate holding `write` on alice
+  can set alice's address to one the delegate reads, and wait. When alice next signs in (with her
+  correct password and second factor, within the 30 minutes of the pending verification), the
+  verification mail goes to the delegate, who confirms its link; the address is then verified and
+  `/password/forgot` for alice mails the delegate. Alice sees the foreign domain on the page
+  (`d***@evil.example`) and cannot finish her own sign-in; the address change (`user.update`) and the
+  verification (`user.email.verified`, `"via": "link"`) are both in the audit log. Treat `write` on
+  a user as close to taking that account over: grant it only to people you would trust with the
+  account, and look into a `user.email.verified` by link that follows an address change by someone
+  other than the user.
 
 ### No administrator left
 
@@ -283,7 +295,9 @@ key encryption key **apart from them** (see [Keys and secrets](/docs/admin/keys-
       domain.
 - [ ] Sign-up closed, or open with approval into a folder whose ancestors grant nothing unintended.
 - [ ] Clients list only the principals they need; no client lists `/` by accident.
-- [ ] Nobody holds `write` on themselves unless they may claim any email address (in the admin app).
+- [ ] `write` on users granted only to people you would trust with those accounts (an address they
+      set can be verified through the next sign-in's link, see Delegation pitfalls); applications
+      that link accounts by email check `email_verified`.
 - [ ] Image pinned to a SHA tag; upgrades follow the [upgrade procedure](/docs/admin/operations/#upgrades).
 - [ ] Logs shipped and retained according to your privacy rules.
 - [ ] Host clock synchronised by NTP.

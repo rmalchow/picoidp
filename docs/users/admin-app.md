@@ -32,7 +32,7 @@ nothing this account may administer" and a link back to My profile.
   search field and a "New …" button when you hold `create` on some folder. The Users list hides
   inactive users (disabled, expired, awaiting approval) unless you include them, and has an
   **Awaiting approval** filter. Each user's row shows its second factors as "TOTP" and "Passkey" (or
-  "Passkey ×2"). Search text and filters are part of the address, so you can bookmark
+  "Passkey ×2"), and **Unverified** when the user's email address is not confirmed. Search text and filters are part of the address, so you can bookmark
   `/admin/users?awaiting=1`.
 - **Administration › Audit log**: the whole directory's history; only for `admin` on the root folder.
 - **Administration › Settings**: the default sign-in policy and default theme; only for `write` on the
@@ -109,8 +109,14 @@ Users:
   the factors themselves, the passkeys' names or the recovery codes. With `credentials`, you can
   **remove second factors** (authenticator app, all passkeys and recovery codes at once), for a user
   who lost their phone.
-- **Send password reset** (needs `credentials`): emails the user a link. You never see the link or the
-  password; there is no way to set a user's password directly. Refused for an inactive user.
+- **Unverified** (beside the name and beside Email): the address has not been confirmed since it was
+  last set. Every user created in the admin app starts so, and changing an address makes it so. The
+  user confirms it at their next sign-in (a code or link mailed to it), or by using a password reset
+  link. There is no way to mark an address verified by hand: that would let whoever may change an
+  address also make the idp vouch for it.
+- **Send password reset** (needs `credentials`): emails the user a link, whether or not the address
+  is verified, and using the link verifies it. You never see the link or the password; there is no way
+  to set a user's password directly. Refused for an inactive user.
 - **Remove picture** (needs `write`).
 - **Approve** (needs `write`), for self-registered users; see [Self sign-up](/docs/users/self-sign-up/).
 
@@ -118,7 +124,8 @@ Users:
 
 A group's Attributes list its members; a user's Attributes list the groups they are in. Both lists are
 searchable, can be filtered to entries with an expiry, and end with a row for adding. A member you can
-read shows its second factors ("TOTP", "Passkey ×2").
+read shows its second factors ("TOTP", "Passkey ×2") and, when its address is not confirmed,
+**Unverified**.
 
 - On a group: pick one or more users (only users are offered), optionally set an **expiry date** and a
   **note** for all of them, and Add. Needs `members` on the group and `read` on each user.

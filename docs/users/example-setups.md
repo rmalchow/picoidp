@@ -196,9 +196,9 @@ Give the portal its own theme so customers see the portal's brand.
   persistent "no".
 - Without approval (Require approval off), anyone with a working email address gets in at once.
   Combine that only with an application that is fine with that.
-- Customers' email addresses are verified by the sign-up link, but the idp sends `email_verified:
-  true` for every user, including those an administrator typed in. The portal cannot tell the
-  difference.
+- Customers' email addresses are verified by the sign-up link, so they arrive with `email_verified:
+  true`. Users an administrator typed in are `false` until their first sign-in or password reset
+  confirms the address; a portal that requires a verified address refuses them until then.
 
 ## 5. Internal application requiring passkeys
 

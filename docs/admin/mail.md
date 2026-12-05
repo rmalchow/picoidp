@@ -26,7 +26,8 @@ first administrator's password, password resets, sign-up links). Three forms:
 
 The idp does **not** test the connection at start; it logs only
 `mail server=mail.example.org:465 tls=implicit`. The first real email shows whether it works. Test
-right after deployment with `/password/forgot` for your own account.
+right after deployment with `/password/forgot` for your own account (once your address is verified:
+the set-password link from the first start verifies it).
 
 ## What the idp sends
 
@@ -36,19 +37,23 @@ without rebuilding). Every message names the issuer (`IDP_BASE_URL`).
 | Template | Subject | Sent when | To |
 |---|---|---|---|
 | `set-password` | Your account on `<issuer>` | The bootstrap creates the first administrator, or an administrator sends a password reset to a user who has no password yet | the user |
-| `reset` | Reset your password | `/password/forgot` for an active user, or an administrator sends a password reset (audited as `user.password.reset.request`) | the user |
+| `reset` | Reset your password | `/password/forgot` for an active user whose address is verified, or an administrator sends a password reset (audited as `user.password.reset.request`) | the user |
+| `verify-email` | Confirm your address for `<issuer>` | A user whose address is not verified signs in, or asks for a new message on `/login/email`; carries a six-digit code and a link | the user |
 | `signup-verify` | Confirm your address for `<issuer>` | Someone submits the sign-up form | the address entered |
 | `signup-approval` | A new account awaits your approval | A signed-up account awaits approval | every active user holding `write` on the new user |
 | `signup-approved` | Your account on `<issuer>` has been approved | An administrator approves an account | the approved user, if active |
 
-Links in reset and set-password mails are valid for 30 minutes and usable once; sign-up links for
-24 hours. Links are never logged.
+Links in reset and set-password mails are valid for 30 minutes and usable once, as are the code and
+link of a verification mail; sign-up links for 24 hours. Links and codes are never logged.
 
 How sending behaves:
 
 - **In the background.** Sending never delays the page that caused it, and a failure is never shown
   to the visitor (the forgot-password page answers the same either way, so it cannot be used to probe
   for accounts).
+- **Mail is on the sign-in path.** A user whose address is not verified cannot finish signing in
+  without the verification mail: an SMTP outage stops those sign-ins (verified users are not
+  affected). After upgrading to email verification every existing user is unverified once.
 - **No retry, no queue.** A message that fails is logged as `mail not sent` with the template, the
   user id and the server's error (recipient address removed for sign-up mails), and dropped. Each
   delivery attempt has a 30-second limit.
@@ -66,9 +71,10 @@ The idp is a low-volume transactional sender; most delivery problems are about t
 - Each message carries a `Message-ID` on the domain of `IDP_BASE_URL`.
 - Mail gateways that "pre-click" links are harmless: opening a sign-up link creates nothing (the
   account is created only by "Create account" with the password chosen at sign-up), and a reset link
-  is only consumed when a new password is submitted.
+  is only consumed when a new password is submitted; a verification link asks for "Confirm address"
+  before it verifies anything.
 - Reset mails are limited to one per user per minute, whoever asks; a user who clicks "send" twice
-  gets one mail and the newest link is the only valid one.
+  gets one mail and the newest link is the only valid one. Verification mails follow the same rule.
 
 ## Sign-up and mail abuse
 

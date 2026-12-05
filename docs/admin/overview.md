@@ -16,7 +16,7 @@ The binary serves, on one plain-HTTP listener (`IDP_LISTEN_ADDR`, default `:8080
 | Surface | Paths | Who uses it |
 |---|---|---|
 | OpenID Connect provider | `/.well-known/openid-configuration`, `/oauth2/authorize`, `/oauth2/token`, `/oauth2/jwks`, `/oauth2/userinfo`, `/oauth2/revoke`, `/oauth2/introspect`, `/oauth2/logout` | Applications (relying parties) |
-| Sign-in pages (server-rendered, no framework) | `/login`, `/login/mfa`, `/login/passkey`, `/logout`, `/password/forgot`, `/password/reset`, `/signup`, `/signup/verify` | Every user |
+| Sign-in pages (server-rendered, no framework) | `/login`, `/login/mfa`, `/login/passkey`, `/login/email`, `/login/email/verify`, `/logout`, `/password/forgot`, `/password/reset`, `/signup`, `/signup/verify` | Every user |
 | My profile app (Angular, embedded) and its API | `/profile/`, `/api/me/…` | Every user |
 | Admin app (Angular, embedded) and the admin API | `/admin/`, `/api/…` (except `/api/me/…`) | Administrators and delegates |
 | Theme files, avatars, static assets | `/theme/…`, `/avatars/{id}`, `/static/…` | Browsers |

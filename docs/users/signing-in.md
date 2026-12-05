@@ -26,6 +26,27 @@ this site, you confirm with your fingerprint, face, PIN or security key, and you
 If something is wrong (unknown name, wrong password, disabled account) the page always says the same
 thing; it does not reveal which part was wrong.
 
+### Confirming your email address
+
+If your email address has not been confirmed yet (your account was created by an administrator and
+you never used the set-password link, an administrator changed your address, or the idp was just
+upgraded), the sign-in does not finish after your password, second factor or passkey. The page
+"Confirm your address" says that a message was sent to your address, shown shortened
+(`b***@example.org`), and offers two ways:
+
+- **Enter the code** from the message (six digits) and press **Continue**, or
+- **follow the link** in the message and press **Confirm address**. In the same browser that signs
+  you in at once; on another device (your phone) it confirms the address, and **Continue** on the
+  first page then finishes the sign-in without a code.
+
+The code and the link work once, for **30 minutes**; **Send a new message** sends another (at most
+one per minute; only the newest works). You confirm once: afterwards you sign in as usual, until the
+address changes again. Wrong codes count like wrong second-factor codes and make you wait after five.
+
+> **Caveat:** Confirm only a message you expect. If you get one without having just signed in, do
+> not press the link: someone knows your password. Tell your administrator. If the address shown is
+> not yours, your administrator set a wrong one; ask them to fix it.
+
 > **Caveat:** After five failed attempts, the idp makes you wait before the next try: one second at
 > first, doubling with each further failure, up to one minute for an account name and up to fifteen
 > minutes for your network address. The page says "Too many attempts. Try again in … seconds." Your
@@ -35,16 +56,18 @@ thing; it does not reveal which part was wrong.
 
 - At least **6** characters, at most 1024. No rules about digits or symbols: a long phrase is better
   than a short complicated word.
-- **Forgot your password?** on the sign-in page takes your username or email and sends a link. The link
-  works **once**, for **30 minutes**, and only the newest link works. At most one email per minute is
-  sent. The page says the same whether or not the account exists.
-- Setting a new password through the link signs you out everywhere.
+- **Forgot your password?** on the sign-in page takes your username or email and sends a link, but
+  only to a **confirmed** address (see above). The link works **once**, for **30 minutes**, and only
+  the newest link works. At most one email per minute is sent. The page says the same whether or not
+  the account exists or its address is confirmed.
+- Setting a new password through the link signs you out everywhere, and confirms your address.
 - **Change it** in My profile › Security › Password; you need your current password. Changing it signs
   out your other sessions and keeps the one you are using.
 - Your administrator can send you a reset link but can never see or set your password.
 
 A new account created by an administrator has no password yet: you get an email with a link to set
-one. If it expired, use "Forgot your password?".
+one, which also confirms your address. If it expired, ask your administrator to send a new one
+("Forgot your password?" sends nothing to an address that was never confirmed).
 
 ## Two-step sign-in
 
@@ -162,7 +185,8 @@ is none yet; that is not an error.
   `write` on your own account, in which case you can change it here.
 - **Email**: always shown with "Only an administrator can change this." My profile never changes it;
   it is changed in the admin app (by an administrator, or by you if you hold `write` on your own
-  account).
+  account). Beside it, **Verified** or **Not verified**: whether the address was confirmed. A
+  changed address is not verified; your next sign-in asks you to confirm it.
 
 > **Caveat:** Your picture is served at a public address (it includes your user id) to anyone who
 > has that address, so that applications can show it. Do not upload a picture you would not show

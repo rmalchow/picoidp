@@ -92,6 +92,16 @@ is `accent:` followed by a comment; write `accent: "#0b5cad"`.
   `all`) becomes the toggle `send_groups`, on for every existing client. On, the `groups` scope
   gives the user's groups listed under "Who may sign in"; off, no `groups` claim. Clients that had
   `all` now get only their listed groups: list the groups they need before upgrading.
+- **Upgrading to email verification** (migration 00018): every existing user starts with an
+  **unverified** email address. Their sessions go on; their next sign-in ends at `/login/email`,
+  which mails a code and a link to the address (so a broken SMTP setting now stops those sign-ins).
+  Until then `/password/forgot` sends them nothing, and the `email_verified` claim is `false`.
+  **Sign in as an administrator once right after upgrading**: an administrator who forgets the
+  password before that can only be helped by another administrator's password reset, or by the SQL
+  recovery in [Troubleshooting](/docs/admin/troubleshooting/#locked-out-of-the-admin-app). Reset
+  links mailed before the upgrade stop working (they are bound to the address they went to, which
+  old rows do not record); users ask again. Rollback: restore the backup taken before the upgrade
+  and run the previous image; the previous image alone refuses schema version 18.
 - **Health:** `GET /livez` (process up) and `GET /readyz` (database
   answers; 503 otherwise).
 - **SQLite** serialises writers: fine for one instance and a few thousand users. Run more than one
@@ -103,7 +113,9 @@ is `accent:` followed by a comment; write `accent: "#0b5cad"`.
   the admin API is 404 and `/admin` redirects to itself.
 - **First administrator:** on the first start against an empty database, `IDP_BOOTSTRAP_ADMIN_USERNAME`
   and `IDP_BOOTSTRAP_ADMIN_EMAIL` create the administrator, who receives an email with a link to set
-  a password (valid 30 minutes; afterwards use `/password/forgot`). The link is never logged.
+  a password (valid 30 minutes) and is never logged. Using it also verifies the address. If it
+  expires unused, `/password/forgot` sends nothing (the address is not verified yet): start over
+  with an empty database, or see [Troubleshooting](/docs/admin/troubleshooting/#locked-out-of-the-admin-app).
 - **Passkeys** are bound to the host name of `IDP_BASE_URL` (the WebAuthn relying-party id).
   Changing that host makes every registered passkey unusable: users sign in with password and their
   other second factor or a recovery code, remove the dead passkeys and add new ones.
@@ -267,9 +279,11 @@ is `accent:` followed by a comment; write `accent: "#0b5cad"`.
   `DELETE FROM signing_keys;` and start; idp makes a new key, clients fetch the new JWKS when they meet
   its unknown key id, and refresh tokens keep working (they are stored as hashes, not encrypted).
   Never delete the rows because one replica was started with a wrong key: fix that replica's setting.
-- **`email_verified` is always `true`.** idp sends no verification email; addresses are set by
-  administrators, or by users who hold `write` on themselves. Granting that self-`write` lets a user
-  claim any address towards apps that link accounts by email.
+- **`email_verified`** is the user's flag: true once a sign-up link, a password-reset link, or the
+  code or link of the email verification step (`/login/email`, at sign-in) proved the current
+  address receives mail; false after every change of the address (only administrators change it).
+  A sign-in of an unverified user creates no session until the address is verified, and
+  `/password/forgot` mails only verified addresses. Nobody can set the flag by hand.
 - **A user locked out of their second factor** (lost device and recovery codes): after verifying who
   they are, an administrator holding `credentials` on them removes their second factors
   (`DELETE /api/users/{id}/mfa`, audited); they then sign in with their password alone.

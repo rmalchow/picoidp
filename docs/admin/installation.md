@@ -133,8 +133,9 @@ What happens:
    recursively on the root folder. The event `directory.bootstrap` is recorded with the actor
    `system`.
 4. The new administrator is emailed a link to `/password/reset` to choose a password. The link is
-   valid for **30 minutes** and is never logged. If it expires, use `/password/forgot` with the
-   username or address.
+   valid for **30 minutes** and is never logged; using it also verifies the address. If it expires
+   unused, `/password/forgot` does not help (it mails only verified addresses): empty the database
+   and start again, or see [Troubleshooting](/docs/admin/troubleshooting/#locked-out-of-the-admin-app).
 
 Then sign in at `https://idp.example.com/admin/` (or on the admin host), and continue in the admin
 app; the [user documentation](/docs/users/) explains folders, permissions and clients.
