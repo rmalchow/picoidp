@@ -993,3 +993,76 @@ skip rule.
 - ~~Should the docs site link the page as well?~~ Answered: no (Decision 13).
 - ~~Are `MPL-2.0` and `Unlicense` in the known table acceptable?~~ Decided by the review: yes (Decision 2).
 - ~~Should the page name the public source repository?~~ Decided by the review: no (Decision 8).
+
+## Implementation notes (2026-12-05)
+
+What the implementation did where the design left a choice or turned out differently.
+
+**Logos: 252 in all** (81 kept byte-identical, 118 listed, 49 from the sweep, 4 hand-added; nothing
+skipped). Licences: 231 `CC0-1.0`, 5 `CC-BY-SA-4.0`, 1 each `CC-BY-SA-3.0`, `CC-BY-SA-2.5`, `CC-BY-4.0`,
+2 `MIT`, 1 `BSD-3-Clause`, 2 `Apache-2.0`, 2 `GPL-3.0-only`, 2 `AGPL-3.0-only`, 1 `AGPL-3.0-or-later`,
+3 `LicenseRef-custom`. No `MPL-2.0` or `Unlicense` mark is in use. Licence texts: `Apache-2.0.txt`,
+`GPL-3.0.txt`, `AGPL-3.0.txt` from SPDX `license-list-data` v3.29.0.
+
+**Custom terms (Decision 2), as found:**
+
+| Mark | Outcome | Decisive text |
+|---|---|---|
+| `harbor` | added, `LicenseRef-custom`, `terms` = `cncf/artwork` `LICENSE.md` at `ff2b2b5` (Simple Icons' commit) | "All artwork in this repo is made available under the Linux Foundation trademark usage guidelines" … marks "created to enable you to communicate compatibility or interoperability of software or products" |
+| `keycloak` | added like Harbor, `terms` = `cncf/artwork` `LICENSE.md` at `64e9b17` | Simple Icons' file (`keycloak-misc` `logo/icon-black.svg`) is byte-identical (sha256 `68044083…`) to `cncf/artwork` `projects/keycloak/icon/black/keycloak-icon-black.svg` |
+| `lemmy` | added as **`CC-BY-SA-4.0`**, author Andy Cuccaro, `terms` = Lemmy's `README.md` at `fd95b27` as evidence | README: "Logo made by Andy Cuccaro (@andycuccaro) under the CC-BY-SA 4.0 license." More specific than the repository's AGPL `LICENSE` the review expected |
+| `pleroma` | added as `AGPL-3.0-only`, author "Pleroma Authors", `terms` = `COPYING` at `bd641c2` | "Unless otherwise stated this repository is copyright © 2017-2022 Pleroma Authors … distributed under The GNU Affero General Public License Version 3"; the logo is not among the listed CC exceptions; sources carry `AGPL-3.0-only` |
+
+**Hand-added marks.** LiteLLM (`122677a`, MIT, "Copyright (c) 2023 Berri AI", `scale` 0.8), NetBird
+(`c6e0765`, BSD-3-Clause, the scope sentence "applies to all parts of the repository except for the
+directories management/, signal/, relay/ and combined/"), Open WebUI (`926f826`), Stalwart (`a0b3c63`)
+were all added. Open WebUI: the favicon was redrawn on 2026-11-02 (`b659b53`), after the branding clause
+(`60d84a3`, 2025-04-18), so the current Open WebUI License applies, not the earlier BSD-3-Clause; the
+PNG (512 × 512, in the file's 500 × 500 viewBox) is kept byte for byte, the drawn file is 29 145 bytes.
+Stalwart: the symbol uses one colour only (`#DB2D54`; the navy of the stylesheet is not used by any
+shape), viewBox `99.5 84.7 94.4 82.1`, author "Stalwart Labs LLC" (README: "Copyright (C) 2020, Stalwart
+Labs LLC", dual-licensed AGPL-3.0 and SELv2; the AGPL is taken).
+
+**Findings to know about (reported to the owner):**
+
+- `apache`: the ASF press kit says "Third parties and programs are not allowed to use official Apache
+  project logos … without written permission". Kept, as listed and licensed `Apache-2.0` in the data;
+  the four `apache*` sweep candidates were left out for the same sentence (Decision 5, sweep).
+- `akaunting`: the repository moved from GPL-3.0 to the Business Source License on 2023-10-03; the
+  logo page grants use "under the guidelines below", which forbid altering or recolouring. Kept as
+  Simple Icons records it (`GPL-3.0-only`), drawn in its brand colour like every other mark.
+- `jekyll`: the brand repository was MIT at Simple Icons' commit and relicensed to CC BY 4.0 later; the
+  data's `CC-BY-4.0` is kept.
+- `openbao`: author "OpenBao a Series of LF Projects, LLC" (the brand page's company name); its artwork
+  repository is CC BY 4.0, Simple Icons' `CC-BY-SA-4.0` is kept as decided.
+- Authors otherwise: umami "Umami Software, Inc." (notice: its MIT `LICENSE`), authelia "Authelia" (no
+  `NOTICE` at that commit), dolibarr "Dolibarr Foundation" (its README gives "CC-By-SA" without a
+  version), jenkins "the Jenkins project (https://jenkins.io/); original logo by Frontside and Charles
+  Lowell" (the project asks for attribution to the Jenkins project with a link), redmine "Martin Herr",
+  jekyll "Coby Chapple", deluge "Calum Lind" (its `AUTHORS`), hedgedoc "the HedgeDoc developers".
+
+**Scale (Decision 4).** The throwaway bounding-box script listed 38 new Simple Icons marks spanning
+≥ 23.5 × 23.5; rendered on the disc, these 14 crowd the rim like the existing three and got `"scale":
+0.8`: baserow, budibase, camunda, coolify, erpnext, glance, pocketbase, rundeck, strapi, teamcity,
+teamviewer, thanos, zerotier, zigbee2mqtt; and the hand-added LiteLLM. Round or sparse marks were left.
+
+**Deviations:**
+
+- Go classifier: MPL-2.0 names the GNU licences in its own definition of "Secondary License"; that one
+  sentence is removed before the GNU check, otherwise the MySQL driver would fail it. Any other GNU
+  mention still fails.
+- The notices generator works from the module root it finds through `go env GOMOD`, since `go
+  generate` runs it in `internal/notices`.
+- `go-modules.txt` was generated in the tools container (`docker compose … run --rm --no-deps tools`,
+  dev stack not started); on this Fedora host the generator fails as designed (`/usr/lib/golang/LICENSE`
+  missing). 40 modules plus the standard library; `go-sql-driver/mysql` `MPL-2.0`, `go.yaml.in/yaml/v3`
+  `MIT AND Apache-2.0` with its `NOTICE`.
+- The page: an `attribution` replaces the credit and the change note; the licence's duties after them
+  ("This rendering is licensed …", "The logo file is its own source", the licence-text link) are still
+  shown, so Stalwart's `attribution` carries only credit and change. The unaltered note reads "Shown
+  unaltered on a white disc, as its terms require."; the custom one "Used under its owner's own terms."
+  Logo images on the page use `loading="lazy"`.
+- The picker check (task 1.9) was not run: the dev stack stays stopped this round; it is part of the
+  owner's hand-check. `loading="lazy"` was not added to the picker.
+- `docs/development.md` gives `go generate ./internal/notices` with an official Go distribution; there
+  is no `dev` subcommand for it.

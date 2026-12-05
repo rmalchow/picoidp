@@ -289,7 +289,15 @@ file Traefik still routes, on a self-signed certificate. The issued certificate 
 `development/dev check` runs `backend/scripts/check.sh`: `gofmt -l` must print nothing, `go vet`, the
 release build with `CGO_ENABLED=0` (SQLite is pure Go, so one static binary serves all three
 databases), the migration parity test (`go test ./migrations/`: the three dialect directories must hold
-the same file names) and `go mod tidy -diff`.
+the same file names), `go mod tidy -diff` and the Go licence texts: `go run ./internal/notices/gen
+-check` fails when `backend/internal/notices/go-modules.txt` no longer matches the modules `cmd/idp`
+compiles, or when a module's licence is not recognised. After a Go dependency change, run
+`go generate ./internal/notices` in `backend/` with an official Go distribution (the tools container,
+the `golang` images; the generator reads `$(go env GOROOT)/LICENSE`, which some distribution packages,
+Fedora's among them, move elsewhere, and then fails saying so) and commit `go-modules.txt`, or
+`dev check` fails.
+
+Adding a built-in application logo: see `backend/internal/applogos/NOTICE.md`.
 
 ## The frontend
 

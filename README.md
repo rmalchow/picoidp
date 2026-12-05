@@ -62,6 +62,12 @@ your instance.
 
 [Apache License 2.0](LICENSE). Copyright 2026 Ruben Malchow.
 
-The built-in application logos are marks from [Simple Icons](https://simpleicons.org), taken only
-where released under CC0 1.0 (see `backend/internal/applogos/NOTICE.md`). The marks are trademarks of
-their respective owners. Their use here identifies the applications and implies no endorsement.
+The built-in application logos come from [Simple Icons](https://simpleicons.org) and, for a few, from
+the projects' own files, each under the licence it declares: CC0 for most; CC BY, CC BY-SA, MIT, BSD,
+Apache-2.0, GPL-family licences and a few owners' own terms for the rest; never a non-commercial one.
+Each logo's source and licence is recorded in `backend/internal/applogos/logos.json`. The marks are
+trademarks of their respective owners. Their use here identifies the applications and implies no
+endorsement.
+
+All third-party credits (logos, font, icons, the web apps' packages, the Go modules) are on the running
+idp's `/attributions` page, linked from the footer of both web apps.

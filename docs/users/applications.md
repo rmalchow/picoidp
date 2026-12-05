@@ -184,9 +184,11 @@ opens a grid of "None" and the built-in logos, filtered as you type (`home` find
 and **Upload image…**. Every choice applies at once and is recorded in the audit log as a change of
 the client's `logo`.
 
-- **Built-in**: the marks of some 80 common self-hosted applications (Jellyfin, Nextcloud, Grafana,
-  Home Assistant, Immich, …), each in its brand colour on a white disc. They come from
-  [Simple Icons](https://simpleicons.org) (CC0); the marks are trademarks of their owners.
+- **Built-in**: the marks of some 250 common self-hosted applications (Jellyfin, Nextcloud, Grafana,
+  Home Assistant, Immich, …), each on a white disc. Most come from
+  [Simple Icons](https://simpleicons.org), a few from the projects' own files; the marks are trademarks
+  of their owners. Each logo's source and licence is listed on the idp's **Attributions** page
+  (`/attributions`, linked from the footer of the admin app and of My profile).
 - **Upload**: PNG, JPEG or WebP, at most 2 MiB; scaled down to fit 256 × 256. Use a square icon: the
   logo is shown in a circle, and a wide image is cut to its middle. SVG is not accepted.
 - **None**: a generic application icon (a plug on a grey disc) is shown instead.
