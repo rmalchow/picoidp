@@ -82,13 +82,22 @@ restarted once automatically and returns to `/admin/`; nothing is redeemed witho
 Sessions end on idle timeout, maximum age, sign-out, or when the user is disabled, expires or is
 deleted, and they do not come back when the user is re-enabled. Refresh tokens without
 `offline_access` die with the session; with `offline_access` they survive it (30 days after last use,
-at most 90 days) but not a disabled user. Shorten `IDP_SESSION_MAX_AGE` (e.g. `24h`) if shared or
+at most 90 days) but not a disabled user, nor a credential change: a password reset, a password
+change and setting up the first second factor also revoke every `offline_access` refresh token of
+the user, those of the browser the change was made in included. Online refresh tokens keep depending
+on their session only. Shorten `IDP_SESSION_MAX_AGE` (e.g. `24h`) if shared or
 unmanaged devices are common among your users.
 
 **Sign everyone out** (after a compromise): `DELETE FROM sessions;` ends every browser and admin
 session and every online refresh token; `DELETE FROM grants;` additionally revokes every refresh
 token, offline ones included. Access tokens already issued stay valid until they expire (5 minutes by
 default), but userinfo and introspection re-check the user and the client at every call.
+
+For a **single user**, changing their password is their own remedy after a compromise: it ends their
+other sessions and every long-lived application sign-in. A change keeps the browser it is made in, so
+it helps only from a browser the intruder no longer holds: if in doubt, sign out there and change the
+password from another browser, or use **Forgot your password?**, which ends every session.
+`DELETE FROM grants;` stays the way to do it for everyone at once.
 
 ## Throttling and the client address
 

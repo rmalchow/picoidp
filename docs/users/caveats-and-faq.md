@@ -53,8 +53,9 @@ order: 12
 - **Administrators cannot set a password.** They can only send a reset email, so a working mail
   setup is required; a user with no reachable email cannot be helped except by changing the email
   (`write`) and sending a reset.
-- **Changing your password does not end long-lived application sign-ins** (`offline_access`); it ends
-  your other idp sessions only.
+- **Changing or resetting your password ends long-lived application sign-ins** (`offline_access`),
+  including those made in the browser you changed it in, and so does setting up your first second
+  factor: mobile apps and sync clients must be signed in again afterwards.
 - **Pictures, theme images and stylesheets are public**: fetchable without signing in by anyone who
   knows the address.
 - **Expiry dates are your browser's days.** A picked date ends at 23:59:59 in your browser's time

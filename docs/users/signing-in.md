@@ -60,9 +60,11 @@ address changes again. Wrong codes count like wrong second-factor codes and make
   only to a **confirmed** address (see above). The link works **once**, for **30 minutes**, and only
   the newest link works. At most one email per minute is sent. The page says the same whether or not
   the account exists or its address is confirmed.
-- Setting a new password through the link signs you out everywhere, and confirms your address.
+- Setting a new password through the link signs you out everywhere, ends the long-lived access of
+  applications (see the caveat under Sessions), and confirms your address.
 - **Change it** in My profile › Security › Password; you need your current password. Changing it signs
-  out your other sessions and keeps the one you are using.
+  out your other sessions and keeps the one you are using; applications' long-lived access ends too,
+  including access granted from this browser.
 - Your administrator can send you a reset link but can never see or set your password.
 
 A new account created by an administrator has no password yet: you get an email with a link to set
@@ -122,8 +124,8 @@ unused codes you have left.
 - Setting up or removing a factor, and issuing recovery codes, needs a **recent sign-in**: within the
   last 15 minutes. If your sign-in is older, the page offers to sign in again and brings you back.
   Renaming a passkey does not need this.
-- Setting up your **first** factor signs out your other sessions: whoever might have been using your
-  password elsewhere is thrown out.
+- Setting up your **first** factor signs out your other sessions and ends applications' long-lived
+  access: whoever might have been using your password elsewhere is thrown out.
 - Removing your **last** factor also deletes your recovery codes, and you are back to password only.
 - If you lose every factor and every recovery code, ask an administrator with `credentials` on your
   account to **remove your second factors**. You can then sign in with your password and set them up
@@ -164,9 +166,9 @@ are using is marked **This session**. Ending another session signs that browser 
 signs you out here.
 
 > **Caveat:** Applications that asked for long-lived access (`offline_access`, typical for mobile
-> apps and sync clients) keep working after your session ends or you sign out. Changing your password
-> does not stop them either. Only an administrator disabling the account, or the application itself
-> signing out, does.
+> apps and sync clients) keep working after your session ends or you sign out. They stop when your
+> password is reset or changed, when you set up your first second factor, when an administrator
+> disables the account, or when the application itself signs out.
 
 ## My profile
 

@@ -14,7 +14,7 @@ import { describeUserAgent } from './user-agent';
   template: `
     <section class="kit-section">
       <h2>Password</h2>
-      @if (pwDone()) { <p class="kit-msg ok" role="status">Your password has been changed. Your other sessions have ended.</p> }
+      @if (pwDone()) { <p class="kit-msg ok" role="status">Your password has been changed. Your other sessions and applications' long-lived sign-ins have ended.</p> }
       @if (!pwOpen()) {
         <button type="button" (click)="openPassword()"><idp-icon name="key" /> Change password</button>
       } @else {
