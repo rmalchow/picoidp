@@ -306,25 +306,6 @@ func (h *handler) objectsJSON(ctx context.Context, items []directory.Item, perms
 	return out, nil
 }
 
-// readable renders the items the caller can read, at most limit (0: all).
-func (h *handler) readable(ctx context.Context, a adm, items []directory.Item, limit int) ([]map[string]any, error) {
-	paths := make([]string, len(items))
-	for i, it := range items {
-		paths[i] = it.Path
-	}
-	perms, err := h.access.Effective(ctx, a.id(), paths)
-	if err != nil {
-		return nil, err
-	}
-	var keep []directory.Item
-	for _, it := range items {
-		if perms[it.Path].Has(access.Read) && (limit == 0 || len(keep) < limit) {
-			keep = append(keep, it)
-		}
-	}
-	return h.objectsJSON(ctx, keep, perms)
-}
-
 // pathRefs names the readable folders above the object at path, root first; names holds the
 // folders' names, perms the caller's permissions on them.
 func pathRefs(path string, perms map[string]access.Set, names map[uuid.UUID]string) []ref {

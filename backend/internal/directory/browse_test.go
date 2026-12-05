@@ -2,6 +2,7 @@ package directory
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -21,10 +22,11 @@ func TestBrowse(t *testing.T) {
 		}
 
 		// The root's listing: folders first, the reserved client row absent.
-		items, err := s.List(ctx, RootID)
+		root, err := s.Children(ctx, RootID, FindQuery{Unscoped: true, Limit: 50})
 		if err != nil {
 			t.Fatal(err)
 		}
+		items := root.Items
 		var names []string
 		for _, it := range items {
 			names = append(names, it.Kind+":"+it.Name)
@@ -93,6 +95,98 @@ func TestBrowse(t *testing.T) {
 		ms = must[MemberList](t)(s.MemberPage(ctx, wiki.ID, MemberQuery{Limit: 50}))
 		if len(ms.Items) != 1 || ms.Items[0].ID != alice.ID {
 			t.Errorf("members of wiki: %+v", ms)
+		}
+	})
+}
+
+// TestChildren pages a folder's listing across kinds (folder-children-pagination design.md
+// Decisions 2, 4, 5):
+//
+//	staff    folders engineering, sales; users alice, bob (disabled), carol (awaiting); group staff-all
+//	apps     erin
+func TestChildren(t *testing.T) {
+	each(t, func(t *testing.T, s *Service, gdb *gorm.DB) {
+		staff := must[Folder](t)(s.CreateFolder(ctx, carol, RootID, "staff"))
+		apps := must[Folder](t)(s.CreateFolder(ctx, carol, RootID, "apps"))
+		eng := must[Folder](t)(s.CreateFolder(ctx, carol, staff.ID, "engineering"))
+		must[Folder](t)(s.CreateFolder(ctx, carol, staff.ID, "sales"))
+		user := func(folder uuid.UUID, name string, enabled bool) User {
+			return must[User](t)(s.CreateUser(ctx, carol, folder, UserInput{Username: name, Email: name + "@example.org", Enabled: enabled}))
+		}
+		user(staff.ID, "alice", true)
+		bob := user(staff.ID, "bob", false)
+		cu := user(staff.ID, "carol", true)
+		if err := gdb.Table("users").Where("id = ?", cu.ID).Update("approved_at", nil).Error; err != nil {
+			t.Fatal(err)
+		}
+		erin := user(apps.ID, "erin", true)
+		must[Group](t)(s.CreateGroup(ctx, carol, staff.ID, "staff-all", ""))
+
+		names := func(p Page) string {
+			var out []string
+			for _, it := range p.Items {
+				out = append(out, it.Name)
+			}
+			return strings.Join(out, ",")
+		}
+		page := func(q FindQuery) Page {
+			t.Helper()
+			p, err := s.Children(ctx, staff.ID, q)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return p
+		}
+
+		// Three pages of two, one cursor across the kinds; the exactly full last page has no next.
+		q := FindQuery{Unscoped: true, Limit: 2}
+		want := []string{"engineering,sales", "alice,bob", "carol,staff-all"}
+		var cursors []uuid.UUID
+		for i, w := range want {
+			p := page(q)
+			if names(p) != w || p.Total != 6 {
+				t.Errorf("page %d: %s, total %d", i+1, names(p), p.Total)
+			}
+			if last := i == len(want)-1; last != (p.Next == nil) {
+				t.Errorf("page %d: next %v", i+1, p.Next)
+			}
+			if p.Next != nil {
+				if *p.Next != p.Items[len(p.Items)-1].ID {
+					t.Errorf("page %d: next is not the last item", i+1)
+				}
+				cursors = append(cursors, *p.Next)
+			}
+			q.After = p.Next
+		}
+		if p := page(FindQuery{Unscoped: true, Limit: 50}); names(p) != "engineering,sales,alice,bob,carol,staff-all" || p.Next != nil {
+			t.Errorf("one page: %s, next %v", names(p), p.Next)
+		}
+
+		// An insert before the cursor shifts nothing after it.
+		must[Folder](t)(s.CreateFolder(ctx, carol, staff.ID, "admin"))
+		if p := page(FindQuery{Unscoped: true, Limit: 2, After: &cursors[0]}); names(p) != "alice,bob" || p.Total != 7 {
+			t.Errorf("after an insert: %s, total %d", names(p), p.Total)
+		}
+
+		// Cursors outside the listing: another folder's object, a deleted one, the admin client, nothing.
+		if err := s.DeleteUser(ctx, carol, bob.ID); err != nil {
+			t.Fatal(err)
+		}
+		unknown := uuid.Must(uuid.NewV7())
+		for what, id := range map[string]uuid.UUID{"erin": erin.ID, "deleted bob": bob.ID, "admin client": AdminClientID, "unknown": unknown} {
+			if _, err := s.Children(ctx, staff.ID, FindQuery{Unscoped: true, Limit: 2, After: &id}); !errors.Is(err, ErrUnknownCursor) {
+				t.Errorf("after %s: %v", what, err)
+			}
+		}
+
+		// A scope holding one sub-folder: that one alone, counted alone.
+		sc := Scope{Prefixes: []string{eng.Path}, Up: []uuid.UUID{RootID, staff.ID}}
+		if p := page(FindQuery{Scope: sc, Limit: 50}); names(p) != "engineering" || p.Total != 1 || p.Next != nil {
+			t.Errorf("scoped: %s, total %d, next %v", names(p), p.Total, p.Next)
+		}
+		// The empty scope lists nothing.
+		if p := page(FindQuery{Limit: 50}); len(p.Items) != 0 || p.Total != 0 {
+			t.Errorf("empty scope: %s, total %d", names(p), p.Total)
 		}
 	})
 }

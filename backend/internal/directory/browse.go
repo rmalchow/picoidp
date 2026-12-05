@@ -3,6 +3,7 @@ package directory
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -49,34 +50,50 @@ func (s *Service) Item(ctx context.Context, id uuid.UUID) (Item, error) {
 	return Item{Object: o, Row: row}, err
 }
 
-// List returns what the folder holds: its folders, users, groups and clients, each kind by its
-// key. ErrNotFound when the folder does not exist.
-func (s *Service) List(ctx context.Context, folderID uuid.UUID) ([]Item, error) {
-	tx := s.db.WithContext(ctx)
-	var f Folder
-	if err := take(tx, &f, folderID); err != nil {
-		return nil, err
+// Children returns a page of what the folder holds, as Find does for one kind: its folders, users
+// (of every state), groups and clients, in that order, each kind by its name key, then id. One
+// cursor runs across the kinds; q's Scope (or Unscoped), After and Limit apply, Kind, Parent and
+// Inactive are set here. ErrUnknownCursor when After names no object of the listing.
+func (s *Service) Children(ctx context.Context, folderID uuid.UUID, q FindQuery) (Page, error) {
+	q.Parent, q.Inactive, q.Awaiting, q.Q, q.Under = &folderID, true, false, "", ""
+	ci := 0 // the kind the cursor is in
+	if q.After != nil {
+		o, err := s.Locate(ctx, *q.After)
+		if errors.Is(err, ErrNotFound) {
+			return Page{}, ErrUnknownCursor
+		} else if err != nil {
+			return Page{}, err
+		}
+		ci = slices.Index(kinds, o.Kind)
 	}
-	var (
-		fs []Folder
-		us []User
-		gs []Group
-		cs []Client
-	)
-	if err := tx.Where("parent_id = ?", folderID).Order("name_key").Find(&fs).Error; err != nil {
-		return nil, err
+	page := Page{Items: []Item{}}
+	need, more := q.Limit, false
+	for i, kind := range kinds {
+		kq := q
+		kq.Kind, kq.After = kind, nil
+		switch {
+		case i < ci, need <= 0: // before the cursor's kind, or the page is full: counted only
+			kq.Limit = 0
+		default:
+			kq.Limit = need
+			if i == ci {
+				kq.After = q.After // Find refuses an After outside the listing
+			}
+		}
+		p, err := s.Find(ctx, kq)
+		if err != nil {
+			return Page{}, err
+		}
+		page.Total += p.Total
+		page.Items = append(page.Items, p.Items...)
+		need -= len(p.Items)
+		more = more || p.Next != nil || (i > ci && kq.Limit == 0 && p.Total > 0)
 	}
-	if err := tx.Where("folder_id = ?", folderID).Order("username_key").Find(&us).Error; err != nil {
-		return nil, err
+	if more && len(page.Items) > 0 {
+		next := page.Items[len(page.Items)-1].ID
+		page.Next = &next
 	}
-	if err := tx.Where("folder_id = ?", folderID).Order("name_key").Find(&gs).Error; err != nil {
-		return nil, err
-	}
-	if err := tx.Where("folder_id = ? AND id <> ?", folderID, AdminClientID).Order("slug").Find(&cs).Error; err != nil {
-		return nil, err
-	}
-	paths := map[uuid.UUID]string{folderID: f.Path}
-	return items(fs, us, gs, cs, paths), nil
+	return page, nil
 }
 
 // items puts rows into one list, folders first; paths has the path of every leaf's folder.

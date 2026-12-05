@@ -268,7 +268,7 @@ func (s *seeder) folder(path string) (uuid.UUID, error) {
 	if err != nil {
 		return uuid.Nil, err
 	}
-	children, err := s.dir.Children(s.ctx, parent)
+	children, err := s.dir.SubFolders(s.ctx, parent)
 	if err != nil {
 		return uuid.Nil, err
 	}

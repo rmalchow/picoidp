@@ -148,15 +148,17 @@ func rankOf(it Item, k string) int {
 // FindQuery selects objects of one kind (Decision 5). Q is contained in the name, display-name or
 // description key, or starts the email key. Only objects in Scope are found, unless Unscoped, which
 // only trusted callers (the dev seed) set: no HTTP handler does. Under is a folder's path: only objects in it or below
-// (folders: below it). Users are active ones unless Inactive; only those awaiting approval with
-// Awaiting, whatever Inactive says. After is the last id of the previous
-// page; Limit 0 counts only.
+// (folders: below it). Parent, when set, keeps only the direct children of that folder: folders
+// whose parent it is, other kinds whose folder it is. Users are active ones unless Inactive; only
+// those awaiting approval with Awaiting, whatever Inactive says. After is the last id of the
+// previous page; Limit 0 counts only.
 type FindQuery struct {
 	Kind     string
 	Q        string
 	Scope    Scope
 	Unscoped bool
 	Under    string
+	Parent   *uuid.UUID
 	Inactive bool
 	Awaiting bool
 	After    *uuid.UUID
@@ -202,6 +204,13 @@ func (s *Service) filtered(tx *gorm.DB, spec kindSpec, q FindQuery) *gorm.DB {
 			f = f.Where("path LIKE ? AND path <> ?", q.Under+"%", q.Under)
 		} else {
 			f = f.Where("folder_id IN (SELECT id FROM folders WHERE path LIKE ?)", q.Under+"%")
+		}
+	}
+	if q.Parent != nil {
+		if spec.kind == KindFolder {
+			f = f.Where("parent_id = ?", *q.Parent)
+		} else {
+			f = f.Where("folder_id = ?", *q.Parent)
 		}
 	}
 	switch spec.kind {

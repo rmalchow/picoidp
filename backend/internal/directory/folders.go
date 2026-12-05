@@ -43,8 +43,8 @@ func (s *Service) FolderByPath(ctx context.Context, path string) (Folder, error)
 	return f, nil
 }
 
-// Children returns the folders directly below folderID, by name.
-func (s *Service) Children(ctx context.Context, folderID uuid.UUID) ([]Folder, error) {
+// SubFolders returns the folders directly below folderID, by name.
+func (s *Service) SubFolders(ctx context.Context, folderID uuid.UUID) ([]Folder, error) {
 	var fs []Folder
 	err := s.db.WithContext(ctx).Where("parent_id = ?", folderID).Order("name_key").Find(&fs).Error
 	return fs, err

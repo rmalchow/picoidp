@@ -374,28 +374,37 @@ func TestReadUpwards(t *testing.T) {
 			}
 		}
 
-		// Folder contents stay filtered: only the way down is readable.
+		// Folder contents stay filtered: only the way down is readable. Listed through dora's
+		// read scope, every listed object is one Effective gives read on (Scope and Effective agree).
+		scope, err := f.s.Scope(ctx, dora.ID, Read)
+		if err != nil {
+			t.Fatal(err)
+		}
 		var readable []uuid.UUID
 		for _, folder := range []uuid.UUID{directory.RootID, f.staff.ID, f.eng.ID} {
-			items, err := f.dir.List(ctx, folder)
+			page, err := f.dir.Children(ctx, folder, directory.FindQuery{Scope: scope, Limit: 200})
 			if err != nil {
 				t.Fatal(err)
 			}
-			paths := make([]string, len(items))
-			for i, it := range items {
+			if page.Next != nil || page.Total != int64(len(page.Items)) {
+				t.Errorf("children of %s: next %v, total %d for %d items", folder, page.Next, page.Total, len(page.Items))
+			}
+			paths := make([]string, len(page.Items))
+			for i, it := range page.Items {
 				paths[i] = it.Path
 			}
 			eff, err := f.s.Effective(ctx, dora.ID, paths)
 			if err != nil {
 				t.Fatal(err)
 			}
-			for _, it := range items {
-				if eff[it.Path] != 0 {
-					if eff[it.Path] != closure(Read) && it.ID != engAdmins {
-						t.Errorf("dora holds %v on %s", eff[it.Path].List(), it.Name)
-					}
-					readable = append(readable, it.ID)
+			for _, it := range page.Items {
+				if !eff[it.Path].Has(Read) {
+					t.Errorf("%s listed for dora without read", it.Name)
 				}
+				if eff[it.Path] != closure(Read) && it.ID != engAdmins {
+					t.Errorf("dora holds %v on %s", eff[it.Path].List(), it.Name)
+				}
+				readable = append(readable, it.ID)
 			}
 		}
 		if want := []uuid.UUID{f.staff.ID, f.eng.ID, engAdmins}; !sameIDs(readable, want) {
@@ -461,15 +470,22 @@ func (f *fixture) consistent(users []uuid.UUID) {
 	var items []directory.Item
 	var walk func(uuid.UUID)
 	walk = func(folder uuid.UUID) {
-		children, err := f.dir.List(ctx, folder)
-		if err != nil {
-			f.t.Fatal(err)
-		}
-		for _, it := range children {
-			items = append(items, it)
-			if it.Kind == directory.KindFolder {
-				walk(it.ID)
+		q := directory.FindQuery{Unscoped: true, Limit: 200}
+		for {
+			page, err := f.dir.Children(ctx, folder, q)
+			if err != nil {
+				f.t.Fatal(err)
 			}
+			for _, it := range page.Items {
+				items = append(items, it)
+				if it.Kind == directory.KindFolder {
+					walk(it.ID)
+				}
+			}
+			if page.Next == nil {
+				break
+			}
+			q.After = page.Next
 		}
 	}
 	root, err := f.dir.Item(ctx, directory.RootID)

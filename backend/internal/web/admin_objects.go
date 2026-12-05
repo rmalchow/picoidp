@@ -85,23 +85,47 @@ func (h *handler) adminSession(w http.ResponseWriter, r *http.Request, a adm) {
 	})
 }
 
-// children is GET /api/folders/{id}/children: the folder's readable objects.
+// children is GET /api/folders/{id}/children: a page of the folder's readable objects, filtered
+// by the caller's read scope in SQL (folder-children-pagination design.md Decisions 3, 6).
 func (h *handler) children(w http.ResponseWriter, r *http.Request, a adm) {
 	obj, _, ok := h.target(w, r, a, "id", directory.KindFolder)
 	if !ok {
 		return
 	}
-	items, err := h.dir.List(r.Context(), obj.ID)
+	after, limit, ok := pageParams(w, r)
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	scope, err := h.access.Scope(ctx, a.id(), access.Read)
 	if err != nil {
 		h.adminFail(w, r, err)
 		return
 	}
-	out, err := h.readable(r.Context(), a, items, 0)
+	page, err := h.dir.Children(ctx, obj.ID, directory.FindQuery{Scope: scope, After: after, Limit: limit})
+	if errors.Is(err, directory.ErrUnknownCursor) {
+		badParam(w, "after")
+		return
+	}
 	if err != nil {
 		h.adminFail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": out})
+	paths := make([]string, len(page.Items))
+	for i, it := range page.Items {
+		paths[i] = it.Path
+	}
+	perms, err := h.access.Effective(ctx, a.id(), paths)
+	if err != nil {
+		h.adminFail(w, r, err)
+		return
+	}
+	out, err := h.objectsJSON(ctx, page.Items, perms)
+	if err != nil {
+		h.adminFail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": out, "next": page.Next, "total": page.Total})
 }
 
 func (h *handler) getObject(w http.ResponseWriter, r *http.Request, a adm) {

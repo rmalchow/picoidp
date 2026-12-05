@@ -18,7 +18,8 @@ import (
 // answering 400.
 func memberQuery(w http.ResponseWriter, r *http.Request) (directory.MemberQuery, bool) {
 	v := r.URL.Query()
-	q := directory.MemberQuery{Q: v.Get("q"), Limit: searchLimit}
+	q := directory.MemberQuery{Q: v.Get("q")}
+	var ok bool
 	if utf8.RuneCountInString(q.Q) > 100 {
 		badParam(w, "q")
 		return q, false
@@ -31,23 +32,35 @@ func memberQuery(w http.ResponseWriter, r *http.Request) (directory.MemberQuery,
 		badParam(w, "expiring")
 		return q, false
 	}
+	if q.After, q.Limit, ok = pageParams(w, r); !ok {
+		return q, false
+	}
+	return q, true
+}
+
+// pageParams reads a paged listing's after (an id) and limit (1 to 200, searchLimit when absent);
+// false after answering 400 naming the parameter.
+func pageParams(w http.ResponseWriter, r *http.Request) (*uuid.UUID, int, bool) {
+	v := r.URL.Query()
+	var after *uuid.UUID
 	if s := v.Get("after"); s != "" {
 		id, err := uuid.Parse(s)
 		if err != nil {
 			badParam(w, "after")
-			return q, false
+			return nil, 0, false
 		}
-		q.After = &id
+		after = &id
 	}
+	limit := searchLimit
 	if s := v.Get("limit"); s != "" {
 		n, err := strconv.Atoi(s)
 		if err != nil || n < 1 || n > 200 {
 			badParam(w, "limit")
-			return q, false
+			return nil, 0, false
 		}
-		q.Limit = n
+		limit = n
 	}
-	return q, true
+	return after, limit, true
 }
 
 // relations answers a members or memberships listing (admin-ux design.md Decision 9): the page

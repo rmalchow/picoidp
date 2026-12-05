@@ -1328,3 +1328,103 @@ func TestUserEmailVerified(t *testing.T) {
 		}
 	})
 }
+
+// TestFolderChildren: the children listing is paged by the listing cursor, filtered by the read
+// scope in SQL, and lists users of every state (folder-children-pagination design.md Decisions 1–6).
+func TestFolderChildren(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := newAdminFixture(t, gdb, "")
+		ctx := context.Background()
+		h, admin, carol := baseHost, f.login("admin"), f.login("carol")
+		f.grant(f.eng.ID, f.carol.ID, access.Credentials, true)
+		f.grant(f.apps.ID, f.carol.ID, access.Read, false)
+		children := func(folder uuid.UUID, query, cookie string) (int, map[string]any) {
+			t.Helper()
+			resp := f.req("GET", h, "/api/folders/"+folder.String()+"/children"+query, nil, cookie)
+			return resp.StatusCode, jsonOf(t, resp)
+		}
+		mk := func(folder uuid.UUID, name string, enabled bool) directory.User {
+			t.Helper()
+			u, err := f.dir.CreateUser(ctx, f.root, folder, directory.UserInput{Username: name, Email: name + "@example.org", Enabled: enabled})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return u
+		}
+
+		// 300 users in staff that carol cannot read: she sees eng alone, counted alone.
+		for i := range 300 {
+			mk(f.staff.ID, fmt.Sprintf("s%03d", i), true)
+		}
+		if code, p := children(f.staff.ID, "", carol); code != 200 || !equalNames(p["items"], "eng") || p["next"] != nil || p["total"] != float64(1) {
+			t.Errorf("staff for carol: %d %v %v", code, names(p["items"]), p["total"])
+		}
+		// apps: carol reads the folder, not erin in it.
+		if code, p := children(f.apps.ID, "", carol); code != 200 || len(p["items"].([]any)) != 0 || p["next"] != nil || p["total"] != float64(0) {
+			t.Errorf("apps for carol: %d %v", code, p)
+		}
+
+		// The default page of 50 out of 60.
+		for i := range 60 {
+			mk(f.finance.ID, fmt.Sprintf("f%02d", i), true)
+		}
+		code, p := children(f.finance.ID, "", admin)
+		if items := names(p["items"]); code != 200 || len(items) != 50 || items[0] != "f00" || items[49] != "f49" || p["next"] == nil || p["total"] != float64(60) {
+			t.Errorf("finance: %d %v %v %v", code, len(items), p["next"], p["total"])
+		}
+		code, p = children(f.finance.ID, "?after="+p["next"].(string), admin)
+		if items := names(p["items"]); code != 200 || len(items) != 10 || items[0] != "f50" || p["next"] != nil || p["total"] != float64(60) {
+			t.Errorf("finance, page 2: %d %v %v", code, items, p["next"])
+		}
+
+		// limit=2 across kinds in eng (folder qa, users alice, carol, dave disabled, nina awaiting,
+		// group oncall); inactive users listed.
+		if _, err := f.dir.CreateFolder(ctx, f.root, f.eng.ID, "qa"); err != nil {
+			t.Fatal(err)
+		}
+		mk(f.eng.ID, "dave", false)
+		nina := mk(f.eng.ID, "nina", true)
+		if err := gdb.Table("users").Where("id = ?", nina.ID).Update("approved_at", nil).Error; err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.dir.CreateGroup(ctx, f.root, f.eng.ID, "oncall", ""); err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		query := "?limit=2"
+		for range 4 {
+			code, p := children(f.eng.ID, query, admin)
+			if code != 200 || p["total"] != float64(6) {
+				t.Fatalf("eng %s: %d %v", query, code, p)
+			}
+			got = append(got, strings.Join(names(p["items"]), ","))
+			if p["next"] == nil {
+				break
+			}
+			query = "?limit=2&after=" + p["next"].(string)
+		}
+		if strings.Join(got, "|") != "qa,alice|carol,dave|nina,oncall" {
+			t.Errorf("eng paged: %v", got)
+		}
+
+		// Refusals, each naming its parameter.
+		for _, c := range []struct{ query, cookie, field string }{
+			{"?limit=0", admin, "limit"}, {"?limit=201", admin, "limit"}, {"?limit=x", admin, "limit"},
+			{"?after=x", admin, "after"},
+			{"?after=" + f.erin.ID.String(), admin, "after"},               // another folder
+			{"?after=" + uuid.Must(uuid.NewV7()).String(), admin, "after"}, // nothing
+		} {
+			if code, v := children(f.eng.ID, c.query, c.cookie); code != 400 || v["field"] != c.field {
+				t.Errorf("eng%s: %d %v", c.query, code, v)
+			}
+		}
+		// A cursor carol cannot read: a user of staff.
+		s0, err := f.dir.UserByLogin(ctx, "s000")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if code, v := children(f.staff.ID, "?after="+s0.ID.String(), carol); code != 400 || v["field"] != "after" {
+			t.Errorf("staff after an unreadable user for carol: %d %v", code, v)
+		}
+	})
+}
