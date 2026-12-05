@@ -48,7 +48,7 @@ host in both layouts.
 ### Requirement: Attributions page
 The idp SHALL serve at `GET /attributions`, without authentication, one server-rendered page crediting
 every third-party work the binary carries: each built-in application logo with its title, licence and
-source, and, where its licence requires, its credit and licence text, saying for a logo under its owner's
+source, and, where its licence requires, its credit, a note of the change made and its licence text, saying for a logo under its owner's
 own terms that it is used under them with a link to them, and for a logo drawn unaltered that it is; the fonts with their licence text;
 the UI icons; the web apps' bundled packages, by linking each app's own package licence list on that
 host for every app the binary carries and the host serves; and the Go standard library and every Go
@@ -57,7 +57,8 @@ texts of the Go code SHALL be served at `GET /attributions/go-modules.txt` as pl
 texts of the licences that require a logo to be accompanied by them under `/attributions/licenses/` as
 plain text. The page SHALL
 state the idp's own licence and that its favicon and built-in logo are its own, SHALL say that the marks
-are their owners' trademarks, and SHALL carry the headers of the sign-in flow's pages and no script.
+are their owners' trademarks, SHALL be the same for every visitor, signed in or not, and SHALL carry the
+headers of the sign-in flow's pages and no script.
 
 #### Scenario: Logo credit
 - **WHEN** `GET /attributions` arrives without a session
@@ -65,11 +66,15 @@ are their owners' trademarks, and SHALL carry the headers of the sign-in flow's 
 
 #### Scenario: Owner's own terms and unaltered logos
 - **WHEN** the attributions page is served
-- **THEN** it lists `keycloak` as used under its owner's own terms, linking them, and `openwebui` as shown unaltered
+- **THEN** it lists `harbor` as used under its owner's own terms, linking them, and `openwebui` as shown unaltered
 
 #### Scenario: Copyleft logo licence text
 - **WHEN** the page lists `hedgedoc` under `AGPL-3.0-or-later`
 - **THEN** it links that licence's full text served under `/attributions/licenses/` as `text/plain`, and names the logo file as its own source
+
+#### Scenario: Signed-in visitor
+- **WHEN** alice, signed in, opens `/attributions` on the base host
+- **THEN** the page is the one a visitor without a session gets, and the response sets no cookie
 
 #### Scenario: Go module with source link
 - **WHEN** the attributions page is served

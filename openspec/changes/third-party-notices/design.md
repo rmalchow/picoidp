@@ -15,7 +15,7 @@ The duties that matter for this binary, with the parts of PicoIDP they apply to:
 | `CC-BY-4.0` and the older `CC-BY-*` versions | credit the author, name and link the licence, link the source, say what was changed | the Jekyll mark (`CC-BY-4.0`) |
 | `CC-BY-SA-4.0` and the older `CC-BY-SA-*` versions (2.0, 2.5, 3.0) | as `CC-BY`, and adaptations under the same licence | Forgejo, PeerTube, OpenBao, Dolibarr (4.0), Jenkins (3.0), Redmine (2.5) |
 | `GPL-*`, `LGPL-*`, `AGPL-*` | pass on a copy of the licence, and the source ("the preferred form of the work for making modifications") with the work | Akaunting and Deluge (`GPL-3.0-only`), HedgeDoc (`AGPL-3.0-or-later`), Stalwart (`AGPL-3.0-only`, hand-added) |
-| `LicenseRef-custom` | whatever the owner's own terms say: read case by case (Decision 2) | Harbor, Keycloak, Lemmy, Pleroma, Open WebUI |
+| `LicenseRef-custom` | whatever the owner's own terms say: read case by case, skipped unless they permit the use (Decision 2) | Harbor, Open WebUI; Keycloak and Pleroma if they pass (Lemmy's "custom" terms are the AGPL, recorded as such) |
 | `CC0-1.0` | nothing | the 81 Simple Icons marks shipped today and most of those this change adds |
 
 A **notice** in this document is the text such a licence asks to be carried (copyright line plus
@@ -121,10 +121,11 @@ The manifest, abridged (one entry of each kind):
       "source": "https://github.com/netbirdio/netbird/blob/c6e0765ad1d79ab01b88e13ba128b2c798846a14/client/ui/frontend/src/assets/logos/netbird.svg",
       "license": "BSD-3-Clause", "author": "NetBird GmbH & AUTHORS",
       "notice": "BSD 3-Clause License\n\nCopyright (c) 2022-2026 NetBird GmbH & AUTHORS\n\nRedistribution and use …" },
-    { "name": "keycloak", "title": "Keycloak", "origin": "simple-icons",
-      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/keycloak.svg",
-      "upstream": "…", "license": "LicenseRef-custom",
-      "terms": "https://www.linuxfoundation.org/legal/trademark-usage", "author": "The Linux Foundation" },
+    { "name": "harbor", "title": "Harbor", "origin": "simple-icons", "added": "2026-12-05",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/harbor.svg",
+      "upstream": "https://github.com/cncf/artwork/blob/ff2b2b5…/projects/harbor/icon/black/harbor-icon-black.svg",
+      "license": "LicenseRef-custom",
+      "terms": "https://github.com/cncf/artwork/blob/<commit>/LICENSE.md", "author": "<as the artwork names it>" },
     { "name": "openwebui", "title": "Open WebUI", "origin": "manual", "unaltered": true,
       "source": "https://github.com/open-webui/open-webui/blob/<commit>/static/static/favicon.svg",
       "license": "LicenseRef-custom",
@@ -144,8 +145,9 @@ The fields, and who writes them:
 | `scale` | optional, 0 < scale ≤ 1: the mark drawn smaller on the disc (Decision 4) | hand | hand |
 | `source` | the exact file the mark was taken from: for Simple Icons the file at the pinned tag in its repository, for a manual entry the upstream file at a commit | generator | hand |
 | `upstream` | where Simple Icons took the mark from (its data's `source`), so a CC BY credit can name the original | generator | absent |
-| `license` | an SPDX id from the known table of Decision 2; for Simple Icons from its data (`CC0-1.0` when the data has none, `LicenseRef-custom` when the data says `custom`) | generator | hand |
-| `terms` | the URL of the owner's own terms; present exactly when `license` is `LicenseRef-custom`. For Simple Icons the data's `license.url` | generator | hand |
+| `license` | an SPDX id from the known table of Decision 2; for Simple Icons from its data (`CC0-1.0` when the data has none, `LicenseRef-custom` when the data says `custom`). On a Simple Icons entry whose data says `custom`, a hand-written known id is kept: the terms turned out to be a standard licence (Decision 2, "custom terms") | generator; hand where the data says `custom` | hand |
+| `terms` | the URL of the owner's own terms; present exactly when `license` is `LicenseRef-custom`, or, on a Simple Icons entry whose data says `custom`, the data's URL as the evidence for a hand-written `license`. For Simple Icons the data's `license.url` unless written by hand (a more specific page, Decision 2) | generator, kept when hand-written | hand |
+| `added` | the date (`YYYY-MM-DD`) the entry was first drawn: the "relevant date" of the change notice the GPL family asks for (Decision 8) | generator, when absent; then kept | generator, when absent; then kept |
 | `unaltered` | `true` when the terms forbid altering the mark (any `CC-BY-ND-*`, and a custom licence whose terms say so): the generator draws it without recolouring or scaling (Decision 2) | hand (required `true` for `-ND-`) | hand |
 | `author` | the creator or copyright holder to credit; required unless `CC0-1.0` or `Unlicense` | hand (Simple Icons' data has no author) | hand |
 | `notice` | the upstream's licence text with its copyright line, verbatim; required for `MIT`, `ISC`, `BSD-2-Clause`, `BSD-3-Clause`; for `Apache-2.0` the upstream's `NOTICE` file when it has one; for `LicenseRef-custom` when the terms ask for their text to be carried | hand | hand |
@@ -156,12 +158,12 @@ the pinned Simple Icons release (`npm pack`, as today), checks and fills every `
 checks every `manual` entry, draws every SVG, removes `*.svg` files that no entry names, rewrites
 `logos.json` (entries sorted by name, two-space indentation, so a regeneration diff is readable) and
 `frontend/projects/admin/src/app/app-logos.ts`. It never changes a hand-written field; it rewrites only
-`source`, `upstream`, `license`, `terms` (and a missing `title`) of `simple-icons` entries. It writes
+`source`, `upstream`, `license`, `terms` (and a missing `title` or `added`) of `simple-icons` entries,
+keeping a hand-written `license`/`terms` where the data says `custom`. It writes
 nothing when any check fails, naming the entry: a name missing from Simple Icons, a refused licence (a
 non-commercial one, or an id not in the known table of Decision 2), a field the licence requires that is
-missing (`author`, `notice`, `terms`, `unaltered` for `-ND-`), a `scale` on an `unaltered` entry, an
-`unaltered` Simple Icons mark whose brand colour would vanish on white, a licence whose text must be
-carried (Decision 8) without that text in `licenses/`, a manual entry without `marks/<name>.svg`, a mark
+missing (`author`, `notice`, `terms`, `unaltered` for `-ND-`), a `scale` on an `unaltered` entry, a
+licence whose text must be carried (Decision 8) without that text in `licenses/`, a manual entry without `marks/<name>.svg`, a mark
 that fails the shape rules (Decision 3), the reserved name `upload`, a duplicate name.
 
 
@@ -236,7 +238,11 @@ rule, not the list).
 `MPL-2.0` and `Unlicense` were not in the owner's list. They are added to the known table here because
 they ask less than licences the owner did accept (`Unlicense` is a public-domain dedication like CC0;
 MPL-2.0 is file-level copyleft, weaker than the GPL). No logo the owner listed uses them; the sweep
-(Decision 5) may. Marked for the owner's confirmation in the implementation report.
+(Decision 5) may. **Confirmed by the review** (the owner left it to the review): both stay in the table.
+The owner's rule is "refuse only non-commercial and unknown"; both are known, neither is non-commercial,
+and each asks no more than a licence the owner accepted (Unlicense is a public-domain dedication like
+CC0; MPL-2.0 for a single SVG file, which is its own source form, asks for the licence to be named and
+linked, as the page does). Refusing them would be the one place the rule is stricter than the owner's.
 
 **Why non-commercial is refused.** PicoIDP is Apache-2.0: anyone may run it, sell it, ship it inside a
 product or offer it as a paid service. A file under CC BY-NC inside the binary carries its own condition,
@@ -257,7 +263,15 @@ its source. For an SVG logo both are cheap:
   who receives the binary or loads the logo has the source in hand. The manifest's `source` additionally
   points at the upstream file at a fixed commit.
 - *The licence text travels with it.* The texts of the GPL-family licences in use are committed under
-  `backend/internal/applogos/licenses/` and served under `/attributions/licenses/` (Decision 8).
+  `backend/internal/applogos/licenses/` and served under `/attributions/licenses/` (Decision 8). An
+  `LGPL-3.0` entry needs `GPL-3.0.txt` as well, since LGPL-3.0 is a set of additional permissions on top
+  of the GPL and asks for both texts.
+- *The change is marked and the result stays under the same licence.* Putting the mark on a disc (and,
+  for Stalwart, cutting the symbol out of the wordmark) makes a modified version, and GPL-3.0 §5(a)/(c)
+  (GPL-2.0 §2(a)/(b) alike) ask for "prominent notices stating that you modified it, and giving a relevant
+  date", and that the modified version be licensed under the same licence. The page's credit for a
+  GPL-family logo therefore states the change with the entry's `added` date and that "this rendering is
+  licensed <same licence>" (Decision 8). (Review fix: the first version carried neither.)
 - *It does not reach the rest of the binary.* The logo is a separate file, not linked or combined with the
   program: GPL-3.0 §5 says "inclusion of a covered work in an aggregate does not cause this License to
   apply to the other parts of the aggregate", and GPL-2.0 has the same "mere aggregation" sentence. AGPL-3.0
@@ -277,6 +291,30 @@ followed by a local name) together with `"terms": "<url>"`. The implementer read
 when adding the mark, and sets `unaltered` or `notice` when the terms ask for them. The attributions page
 says next to each such logo that it is used "under its owner's own terms" and links them.
 
+**Custom terms must actually permit the use; otherwise the mark is skipped (review fix).** "Custom" in
+Simple Icons' data means only "not an SPDX licence"; it does not mean the terms grant anything. A
+trademark policy, in particular, governs use of the *mark*, and need not license the *artwork*'s
+copyright at all. So the rule for a `custom` entry, applied by the implementer and recorded in the
+implementation report with the decisive sentence quoted:
+
+- **accept** when the terms (or the artwork's own `LICENSE`/`README` they lead to) allow showing the
+  artwork to identify the product or state compatibility with it, without asking for permission per use;
+- **record the standard licence instead** when the "terms" are in fact a standard licence covering the
+  file (the manifest then holds that SPDX id by hand, with the data's URL kept in `terms` as evidence;
+  the generator keeps both);
+- **skip** when they require written permission, forbid use in other software, grant nothing for the
+  artwork, or cannot be read.
+
+What the review found on 2026-12-05, for the implementer to re-verify:
+
+| Mark | Simple Icons' `url` | Finding | Expected outcome |
+|---|---|---|---|
+| Harbor | the Linux Foundation's trademark usage page | Simple Icons' `source` is `cncf/artwork` (`projects/harbor/icon/black/harbor-icon-black.svg`), whose `LICENSE.md` says "All artwork in this repo is made available under the Linux Foundation trademark usage guidelines" and quotes that "certain marks … have been created to enable you to communicate compatibility or interoperability of software or products", provided nothing implies sponsorship or endorsement | **add**, `terms` set by hand to `https://github.com/cncf/artwork/blob/<commit>/LICENSE.md` (more specific than the general page); a sign-in tile naming the application is a statement of interoperability, and the page's trademark sentence disclaims endorsement |
+| Keycloak | the same page | Simple Icons' `source` is `keycloak/keycloak-misc` (`logo/icon-black.svg`), a repository with no licence file. The general page itself grants no copyright licence ("A copyright license … does not include an implied right or license to use a trademark") and asks for written permission for logo use in products or marketing. `cncf/artwork` has a `projects/keycloak/` directory | **add only** if the Simple Icons path matches Keycloak's icon in `cncf/artwork` (then `terms` = that `LICENSE.md`, as Harbor); otherwise **skip** |
+| Lemmy | `LemmyNet/lemmy`'s `LICENSE` | that file is the GNU AGPL 3.0, a standard licence | **add** with `license` set by hand to the AGPL id the file states (`AGPL-3.0-only` unless it says "or later"), `terms` kept as evidence; the GPL-family duties then apply |
+| Pleroma | Pleroma's `COPYING` | could not be read here (the GitLab host refused) | the implementer reads it and applies the rule above: a standard licence for the logo → that id by hand; own terms → accept or skip |
+
+
 The rejected alternative was a separate id per owner (`LicenseRef-linuxfoundation-trademark`,
 `LicenseRef-openwebui`, …): more precise, but every new one would be a new id in the generator's known
 table, and the `terms` URL already says which terms apply.
@@ -286,10 +324,13 @@ terms (Open WebUI's licence forbids "altering, removing, obscuring, or replacing
 branding, including … the logo") allow the mark to be shown but not changed. The manifest records this
 as `"unaltered": true`, and the generator then:
 
-- never recolours the mark: a Simple Icons mark is drawn in its brand colour as Simple Icons publishes
-  it, without the black fallback; if that colour would vanish on white (below 1.5:1), the generator
-  fails, because neither changing the colour nor showing an invisible mark is acceptable, and the entry
-  must be removed;
+- never recolours the mark: a Simple Icons mark is drawn exactly as Simple Icons' file renders it. The
+  files carry no `fill` (`icons/forgejo.svg` in 16.39.0 is `<svg role="img" viewBox="0 0 24 24" …><path
+  d="…"/></svg>`), so they render black; the brand colour is a separate field of Simple Icons' data that
+  the generator applies to every *other* mark. An unaltered mark therefore gets no `fill` (black), which is
+  always visible on white, and no contrast check applies to it. (Review fix: the first version drew it in
+  the brand colour and failed below 1.5:1; but applying the brand colour is itself a change to the file
+  as published, and the failure rule guarded against a problem the black rendering cannot have.)
 - never applies a `scale` (a `scale` on an `unaltered` entry fails the generator), and the edge-to-edge
   treatment of Decision 4 is not applied to it;
 - for a manual mark, keeps the upstream rendering exactly: cleaning (Decision 3) may change markup
@@ -303,7 +344,11 @@ meet"`, Decision 3). That box sits in the middle of the white disc of radius 19:
 it. The disc is the ground the mark is shown on, as a page's background is; the mark itself is not
 touched. "Unscaled" means no `scale` factor is applied on top of that fit: the mark is drawn at the
 same size as every other logo in the set, which is the size any display of it (a favicon, a README) has
-to choose. A worked example, Open WebUI's 500 × 500 image:
+to choose. Fitting a vector mark into a box is not an alteration in the licences' sense either: CC BY-ND
+4.0 §2(a)(4) lets the licensee "make technical modifications necessary to exercise the Licensed Rights
+… in all media and formats", and says such modifications "never produce Adapted Material"; displaying a
+logo at all means choosing its size. The optional `scale` is refused on unaltered entries anyway, so the
+question only arises for the fit, which every display makes. A worked example, Open WebUI's 500 × 500 image:
 
 ```svg
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="-7 -7 38 38"><title>Open WebUI</title><circle cx="12" cy="12" r="19" fill="#fff"/><svg width="24" height="24" viewBox="0 0 500 500"><image width="500" height="500" href="data:image/png;base64,iVBORw0KGgo…"/></svg></svg>
@@ -373,10 +418,20 @@ element, and the generator and the Go test check all of this:
 
 Why this is safe: a raster image is pixels; it cannot run script, load anything or style the page. The
 only risks in SVG are script, external fetches and nested documents, and the three checks above exclude
-each of them. The served file's CSP changes from `default-src 'none'; sandbox` to `default-src 'none';
-img-src data:; sandbox` for all built-in logos, so the image also shows when the file is opened on its
-own (it still sandboxes the file, as oidc "Client logo files" requires); in an `<img>` the browser never
-runs script in an SVG anyway.
+each of them.
+
+**The CSP change, and why it is still made.** In the places the idp shows logos (the `<img>` of the
+apps' `idp-app-logo`, the attributions page) the SVG is loaded as an image: browsers then run no script
+in it and fetch nothing external, but do decode `data:` images, so Open WebUI's mark shows whatever the
+logo response's own CSP says, at least in Chromium. Whether a browser applies the image response's CSP
+to an SVG used as an image is not uniform (Firefox has applied it in the past), and when someone opens
+`/static/app-logos/openwebui.svg` directly the SVG is a document and `default-src 'none'` blocks the
+embedded PNG for certain. So the built-in logo route's CSP becomes `default-src 'none'; img-src data:;
+sandbox`: it still sandboxes the file, as oidc "Client logo files" requires, and admits only inline
+images, which the shape rules already limit to one checked raster in one kind of mark. The change is made
+in `appLogo` only: `logoHeaders` is shared with the uploaded logos at `/client-logos/{id}`, which are PNG
+or JPEG and gain nothing from it. (Review fix: the first version did not say where, and changing the
+shared helper would have widened the uploads' policy for no reason.)
 
 If re-verification finds Open WebUI's file over 48 KiB, or its content failing these checks, it is
 skipped and the reason reported (Decision 5).
@@ -464,7 +519,9 @@ none duplicates one of the 81 shipped today):**
   (`CC-BY-SA-3.0`); `redmine` (`CC-BY-SA-2.5`); `jekyll` (`CC-BY-4.0`); `akaunting`, `deluge`
   (`GPL-3.0-only`); `hedgedoc` (`AGPL-3.0-or-later`); `harbor`, `keycloak` (`custom`, the Linux
   Foundation's trademark usage page); `lemmy` (`custom`, Lemmy's `LICENSE`); `pleroma` (`custom`,
-  Pleroma's `COPYING`).
+  Pleroma's `COPYING`). The four `custom` ones go through the custom-terms rule of Decision 2 (accept,
+record the standard licence, or skip); the review expects Harbor in, Lemmy in as AGPL, Keycloak and
+Pleroma open.
 
 For each non-CC0 mark the implementer finds the `author` (and `notice` where Decision 2's table requires
 it) in the upstream named by the data's `source`, and reads each custom `terms` page to decide `unaltered`
@@ -492,20 +549,34 @@ could not be read here, and uses what it names).
 library, run as `go generate ./internal/notices` (the directive in `notices.go` is `//go:generate go run
 ./gen`) from `backend/`:
 
-1. `CGO_ENABLED=0 GOOS=linux go list -deps -f '{{with .Module}}…{{end}}' ./cmd/idp`: the modules whose
-   packages are actually compiled into the release binary, with path, version, directory in the module
-   cache and replacement if any. This is 40 modules, not the 45 modules `go.mod` lists: test-only and
-   tool-only modules are not in the binary and need no notice.
+1. `go list -deps -f '{{with .Module}}…{{end}}' ./cmd/idp` with a fixed environment, `CGO_ENABLED=0
+   GOOS=linux GOFLAGS=-mod=readonly GOWORK=off`, no build tags, run once for `GOARCH=amd64` and once for
+   `GOARCH=arm64`, the union taken, the main module (`.Main`) left out: the modules whose packages are
+   compiled into a release binary, with path, version, directory in the module cache and replacement if
+   any. This is 40 modules, not the 45 modules `go.mod` lists: `-deps` without `-test` leaves out
+   test-only and tool-only modules, which are not in the binary and need no notice. (Review fix: fixing
+   `GOARCH` and taking the union makes the result independent of the machine the check runs on, so
+   `-check` gives the same answer on an amd64 CI runner and in an arm64 tools container; the two lists
+   are identical today. Other operating systems differ, `darwin` adds `github.com/mattn/go-isatty` and
+   `github.com/ncruces/go-strftime`, but no image or release is built for them.) `go list` downloads a
+   module missing from the cache, as `go mod tidy -diff` before it already does, so CI's partially
+   cached module directory is enough.
 2. Per module, every file at the module root whose name matches
    `^(LICEN[CS]E|COPYING|NOTICE|PATENTS)([.-].*)?$`, case-insensitive, sorted, copied verbatim.
-3. The module's licence is identified from its main licence file (`LICENSE`/`LICENCE`/`COPYING`, in that
-   order) by fixed phrases: `MIT` ("Permission is hereby granted, free of charge"), `BSD-3-Clause`
-   ("Redistribution and use" with "Neither the name"), `BSD-2-Clause` (the former without the latter),
-   `Apache-2.0` ("Apache License" and "Version 2.0"), `MPL-2.0` ("Mozilla Public License Version 2.0"),
-   `ISC` ("Permission to use, copy, modify, and/or distribute"). A file matching two (as
-   `go.yaml.in/yaml/v3`'s, "MIT and Apache") gets both, joined with ` AND `. No licence file, or none of
-   these, fails the run naming the module: a GPL module creeping in through a dependency update is
-   caught here, before it ships.
+3. The module's licence is identified from its main licence file, the first of `LICENSE`, `LICENCE`,
+   `COPYING`, matched case-insensitively and with an optional `.txt` or `.md` (today's 40 use `LICENSE`,
+   `License`, `LICENSE.txt` and `LICENSE.md`), by fixed phrases: `MIT` ("Permission is hereby granted,
+   free of charge"), `BSD-3-Clause` ("Redistribution and use" with "Neither the name"), `BSD-2-Clause`
+   (the former without the latter), `Apache-2.0` ("Apache License" and "Version 2.0"), `MPL-2.0`
+   ("Mozilla Public License Version 2.0"), `ISC` ("Permission to use, copy, modify, and/or distribute"
+   with "provided that the above copyright notice", so that 0BSD, which shares the first phrase, is not
+   taken for ISC). A file matching two (as `go.yaml.in/yaml/v3`'s, "MIT and Apache") gets both, joined
+   with ` AND `. The run fails naming the module when there is no licence file, when none of these
+   phrases matches, or when the main file mentions "GNU General Public License", "GNU Lesser General
+   Public License" or "GNU Affero General Public License" at all: a copyleft module creeping in through a
+   dependency update, alone or dual-licensed, needs a person's decision before it ships. (Review fix: the
+   first version would have labelled an "MIT or GPL" file plain MIT and passed it, and matched 0BSD as
+   ISC.) Checked against the module cache on 2026-12-05: all 40 are recognised by these rules.
 4. The Go standard library and runtime, which are in every Go binary: `$(go env GOROOT)/LICENSE` and
    `PATENTS`, as the first entry, without a version (so a patch release of the toolchain does not change
    the file).
@@ -533,7 +604,8 @@ Mozilla Public License Version 2.0
 ```
 
 `notices.go` embeds the file and parses the `Module:`/`License:`/`Source:` header lines once, at start,
-into the list the page shows.
+into the list the page shows: only the lines directly after each separator line, so a licence text that
+happens to hold a line starting with `Module:` cannot add an entry.
 
 **How it stays fresh.** `backend/scripts/check.sh` (CI's check job, `development/dev check`) runs `go run
 ./internal/notices/gen -check` after `go mod tidy -diff`: it generates into memory and fails when the
@@ -548,9 +620,11 @@ source of the MPL-covered files. The driver is used unmodified; its `Source:` li
 exact version) is that information, shown on the page and in the text file.
 
 **Where the standard library's licence is.** In the official Go distribution and in the `golang` images
-the checks run in, `$(go env GOROOT)/LICENSE` exists. Some distribution packages move it (Fedora's
-`golang` puts it in `/usr/share/licenses/golang/`); the generator then fails with a message naming the
-path and saying to run it through `development/dev check`, rather than guessing elsewhere.
+the checks run in (CI's `golang:1.26-alpine` with `GOTOOLCHAIN=local`, the tools container, the release
+`Dockerfile`'s build stage), `$(go env GOROOT)/LICENSE` exists, and its text has not changed in years, so
+`-check` is reproducible across them. Some distribution packages move it (Fedora's `golang` puts it in
+`/usr/share/licenses/golang/`, checked on the author's machine); the generator then fails with a message
+naming the path and saying to run it through `development/dev check`, rather than guessing elsewhere.
 
 Rejected:
 
@@ -613,9 +687,15 @@ see the manifest or the Go notices without a new build step coupling the two, an
 policy it is not.
 
 **Rendering.** A template `templates/attributions.html` on the sign-in pages' `layout.html` and
-`idp.css`, through the same `page` wrapper, so it carries the same headers (`Cache-Control: no-store`,
-`nosniff`, `Referrer-Policy: no-referrer`, the pages' CSP without scripts). It uses the default login
-theme, as every page without a client does (the header shows the default's logo or the built-in logo).
+`idp.css`, through the `plain` wrapper the admin host's pages already use (`adminhost.go`), so it carries
+the same headers (`Cache-Control: no-store`, `nosniff`, `Referrer-Policy: no-referrer`, the pages' CSP
+without scripts) and **never reads the session cookie**, rendered with an empty view. (Review fix: the
+first version used the `page` wrapper, which looks the idp session up and may clear its cookie; on the
+admin host that breaks the rule "the admin host never reads the idp session cookie", and on the base host
+it would put the signed-in user's name and a `/profile/` link into the header, which is a dead link on the
+admin host. The page is the same for everyone, so it needs no session on either host.) It uses the
+default login theme, as every page without a client does (the header shows the default's logo or the
+built-in logo).
 It needs a wider body than the sign-in card: a `page` block class `doc` and a few rules in `idp.css`
 (wider `main`, a compact table, `<details>` for long texts). No script: long texts fold with `<details>`,
 which needs none.
@@ -632,8 +712,9 @@ Application logos
   applications and implies no endorsement.
   Logo        Licence          Source   Credit
   (o) Forgejo  CC BY-SA 4.0 ↗  source ↗  Forgejo logo by Caesar Schinas, from codeberg.org ↗,
-                                         via Simple Icons 16.39.0. Changed: placed on a white
-                                         disc. This rendering is licensed CC BY-SA 4.0.
+                                         via Simple Icons 16.39.0. Changed: drawn in a single
+                                         colour on a white disc. This rendering is licensed
+                                         CC BY-SA 4.0.
   (o) Jellyfin CC0 1.0 ↗       source ↗
   (o) NetBird  BSD-3-Clause    source ↗  © 2022-2026 NetBird GmbH & AUTHORS   ▸ Licence text
 
@@ -659,18 +740,37 @@ Go modules
 The logo column shows each logo itself (`/static/app-logos/<name>.svg`, already allowed by the pages'
 `img-src 'self'`). The credit for a CC BY-SA logo is composed from the manifest: "`title` logo by
 `author`, from `upstream` (or `source`), via Simple Icons `version`" for `simple-icons` entries, then the
-change made ("placed on a white disc", plus "recoloured black" when the generator drew it black, plus
-"scaled" when `scale` is set), then the ShareAlike sentence; an `attribution` field replaces the
-composed text. For `MIT`, `ISC` and `BSD-*` entries the `notice` folds out under the row. CC0 and
+change made, then the ShareAlike sentence; an `attribution` field replaces the composed text.
+
+**The change note is fixed per kind of entry, not computed per file (review fix).** The first version
+said "recoloured black when the generator drew it black", but the page reads only the manifest, which
+does not record the colour drawn; and Simple Icons' own files are black, so "recoloured" was backwards
+anyway. CC BY asks only that the licensee "indicate if You modified the Licensed Material" (CC BY 4.0
+§3(a)(1)(B)), so one honest sentence per kind is enough and needs no new field:
+
+| Entry | Change note |
+|---|---|
+| `simple-icons`, not `unaltered` | "Changed: drawn in a single colour on a white disc" |
+| `manual`, not `unaltered` | "Changed: redrawn as plain shapes on a white disc" |
+| either, with `scale` | the above plus ", drawn smaller" |
+| `unaltered` | "Shown unaltered on a white disc" |
+| any other change (Stalwart: the symbol taken out of the wordmark) | written by hand in `attribution` |
+
+For the GPL family the note is prefixed with the entry's `added` date ("Changed 2026-12-05: …"), and
+followed by "This rendering is licensed <same licence>", as for ShareAlike (Decision 2).
+
+For `MIT`, `ISC` and `BSD-*` entries the `notice` folds out under the row. CC0 and
 Unlicense rows carry no credit. The same credit, "`title` logo by `author`", heads every other non-CC0 row,
 followed by what its licence asks for (Decision 2's table), for example:
 
 ```
   (o) HedgeDoc   AGPL-3.0-or-later ↗  source ↗  HedgeDoc logo by <author>, via Simple Icons 16.39.0.
-                                                Changed: placed on a white disc. The logo file is its
-                                                own source; licence text: /attributions/licenses/AGPL-3.0.txt
-  (o) Keycloak   Own terms ↗          source ↗  Keycloak logo by The Linux Foundation, via Simple Icons
-                                                16.39.0, used under its owner's own terms (linked).
+                                                Changed 2026-12-05: drawn in a single colour on a white
+                                                disc. This rendering is licensed AGPL-3.0-or-later. The
+                                                logo file is its own source; licence text:
+                                                /attributions/licenses/AGPL-3.0.txt
+  (o) Harbor     Own terms ↗          source ↗  Harbor logo by <author>, via Simple Icons 16.39.0, used
+                                                under its owner's own terms (linked).
   (o) Open WebUI Own terms ↗          source ↗  © 2023- Open WebUI Inc. Shown unaltered on a white disc,
                                                 as its terms require; used under its owner's own terms.
                                                 ▸ Licence text
@@ -710,9 +810,7 @@ licence and links `https://www.apache.org/licenses/LICENSE-2.0` rather than embe
 redistributor to pass on the licence; the owner distributing their own work is not bound by it.
 
 **Both hosts.** `/attributions`, `/attributions/go-modules.txt` and `/attributions/licenses/{file}` are
-added in `mountShared`, next to the
-
-other files both hosts serve, so the admin app on its own host can link it host-relatively (admin-ui
+added in `mountShared`, next to the other files both hosts serve, so the admin app on its own host can link it host-relatively (admin-ui
 "Admin app": its only absolute link is the profile URL). "Host routing" names it in the admin host's
 list. `go-modules.txt` is served as `text/plain; charset=utf-8` with `nosniff` and `Cache-Control:
 no-cache`, like `/static/idp.css`.
@@ -727,6 +825,11 @@ Rejected:
   Angular produces too) and costs one route.
 - **Caching the page.** It changes only with the binary, but every other rendered page is `no-store`;
   one exception for a rarely visited page is not worth a rule.
+- **Linking the public source repository next to the idp's licence** (an open question the owner left
+  to the review): rejected. Apache-2.0 does not ask for it; the binary does not otherwise hard-code where
+  its source is hosted, and a fork or mirror would ship a wrong link; `README.md` already names the
+  repository for anyone who has the source. The Go modules' and logos' source links stay: they are what
+  their licences ask for.
 
 ### Decision 9: Where the link appears: both apps' footers; not the sign-in pages, not the docs
 
@@ -815,6 +918,27 @@ Recorded where they changed this design, collected here:
 | Which logos | "add as much as possible": the listed 118 Simple Icons slugs plus a sweep | Decision 5 |
 | Marks that fill their box | the scale treatment for every such new mark, render-checked | Decision 4 |
 | The picker with ~250 logos | must stay usable; no other UI change | Decision 12 |
+| `MPL-2.0` and `Unlicense` in the known table (left to the review) | kept | Decision 2 |
+| A link to the public source repository on the page (left to the review) | no | Decision 8 |
+
+### Decision 14: Review fixes (adversarial review, 2026-12-05)
+
+Collected here; each is explained where it lands.
+
+| Found | Changed to | Where |
+|---|---|---|
+| The page went through the `page` wrapper, which reads (and may clear) the idp session cookie, also on the admin host, which never reads it; signed in, the header would show a `/profile/` link that is a 404 on the admin host | through `plain`, empty view: one page for everyone, no cookie read; platform scenario "Signed-in visitor" | Decision 8; platform delta |
+| The credit's "recoloured black when drawn black" needs a fact the manifest does not hold, and is backwards (Simple Icons files are black) | one fixed change note per kind of entry; Stalwart's special change in `attribution` | Decision 8 |
+| GPL-family logos: no modification date and no "same licence" statement, both of which GPL-3.0 §5 / GPL-2.0 §2 ask for | generator-written `added` date; the credit carries both | Decisions 1, 2, 8; oidc delta |
+| LGPL-3.0 needs the GPL-3.0 text too | the generator requires both | Decision 2 |
+| Unaltered Simple Icons marks drawn in the brand colour, failing below 1.5:1: applying the colour alters the file as published | drawn as the file renders (black), no failure rule | Decision 2; oidc delta |
+| Fitting an unaltered mark into the box was argued only informally | CC BY-ND 4.0 §2(a)(4) cited | Decision 2 |
+| "Custom" accepted wholesale; the Linux Foundation's general page grants no copyright licence and asks for written permission | custom terms must permit identifying use, else skip; Harbor via `cncf/artwork`'s `LICENSE.md`, Keycloak conditional, Lemmy recorded as AGPL; spec examples moved from `keycloak` to `harbor` | Decisions 2, 5; oidc and platform deltas |
+| The CSP change was to "all built-in logos" without saying where; the helper is shared with uploaded logos | `appLogo` only; the reasoning about `<img>` versus direct opening made honest | Decision 3 |
+| `go list` ran with the host's `GOARCH` and unset `GOFLAGS`/`GOWORK`, and included the main module | fixed environment, amd64 ∪ arm64, main module out | Decision 6 |
+| Main licence file names were case-sensitive (`License`, `LICENSE.txt`, `LICENSE.md` exist); ISC's phrase matches 0BSD; an "MIT or GPL" file would pass as MIT | case-insensitive with `.txt`/`.md`; ISC needs its "provided that" clause; any GNU licence mention fails | Decision 6 |
+| The header parser could be fooled by a licence line starting `Module:` | only lines after a separator | Decision 6 |
+| The spec said a scaled mark would otherwise "reach" the disc's edge; geometrically it cannot (corners at 17 of 19) | "crowd" | oidc delta |
 
 ## Risks / Trade-offs
 
@@ -834,7 +958,8 @@ Recorded where they changed this design, collected here:
   marks carry duties a reader may weigh differently; the page meets the plain reading of each (Decision
   2), and every mark's licence and source are recorded, so one can be removed in a minute if an owner
   objects. Custom terms are mostly trademark policies that can change without notice; the `terms` link
-  is to the live page, and the risk is accepted.
+  is to the live page (or a file at a commit, as for Harbor), and the risk is accepted. Terms that grant
+  nothing for the artwork are skipped, not argued around (Decision 2).
 - **About 170 marks added at once** make the regeneration diff large and the author/notice research long.
   The generator refuses an entry without the fields its licence requires, so a missing credit cannot ship.
 - **An embedded raster logo** (Open WebUI) is blurry at large sizes and is the one exception to "plain
@@ -850,8 +975,5 @@ skip rule.
 ## Open Questions
 
 - ~~Should the docs site link the page as well?~~ Answered: no (Decision 13).
-- Are `MPL-2.0` and `Unlicense` in the known table acceptable (Decision 2)? Added here as asking less
-  than licences the owner accepted; none of the owner's list uses them.
-- Should the page name the public source repository next to the idp's licence? Proposed no: the binary
-
-  does not otherwise hard-code where its source is hosted.
+- ~~Are `MPL-2.0` and `Unlicense` in the known table acceptable?~~ Decided by the review: yes (Decision 2).
+- ~~Should the page name the public source repository?~~ Decided by the review: no (Decision 8).

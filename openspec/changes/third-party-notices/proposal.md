@@ -63,13 +63,17 @@ attributions page as the one place where all of it is credited.
 - **A broad licence rule for logos (the owner's decision).** The owner accepts terms that are "slightly
   problematic" in exchange for coverage. A logo is accepted under CC0, CC BY and CC BY-SA in any version,
   MIT, BSD, ISC, Apache-2.0, MPL-2.0, the GPL family (GPL, LGPL, AGPL) and an owner's own ("custom")
-  terms; what each asks for is recorded in the manifest and shown on the attributions page. Two kinds are
+  terms; what each asks for is recorded in the manifest and shown on the attributions page. Own terms
+  count only where they actually permit showing the mark to identify the application; a trademark policy
+  that asks for written permission means the mark is skipped (design Decision 2: Harbor passes, Keycloak
+  and Pleroma are checked, Lemmy's "terms" are the AGPL). Two kinds are
   refused, and only these fail the generator: **non-commercial** licences (`CC-BY-NC-*`), because
   PicoIDP is Apache-2.0 and anyone may use it commercially, so an NC file inside the binary would bind
   every such user (this rules out Misskey); and **a licence id the generator does not know**, so nobody's
   unread terms slip in. Marks whose terms forbid changing them (`CC-BY-ND-*`, Open WebUI's licence) are
-  drawn **unaltered**: whole, in their own colours, fitted into the same box as every mark, which lies
-  wholly on the white disc; never recoloured, never scaled down. Design Decision 2 has the table and the
+  drawn **unaltered**: whole, exactly as their source file renders (a Simple Icons file carries no
+  colour, so such a mark is black; Open WebUI's keeps its pixels), fitted into the same box as every mark,
+  which lies wholly on the white disc; never recoloured, never scaled down. Design Decision 2 has the table and the
   reasoning, including why GPL-family logos do not reach the rest of the binary.
 
 - **Many more logos.** The owner: "add as much as possible". 118 more Simple Icons marks, every slug
@@ -144,8 +148,8 @@ footers belong to the two apps.
 - **Backend.** `backend/internal/applogos/` (`logos.json`, `marks/`, `applogos.go` exposes the manifest,
   a test of manifest and files), new package `backend/internal/notices/` (`notices.go`, the generated
   `go-modules.txt`, `gen/main.go`), `backend/internal/web/` (route, handler and template
-  `attributions.html`, the OFL text embedded, a few rules in `idp.css`; the built-in logos' CSP allows
-  `data:` images), `backend/internal/applogos/licenses/` (Apache-2.0, GPL-3.0, AGPL-3.0 texts),
+  `attributions.html`, the OFL text embedded, a few rules in `idp.css`; the built-in logo route's CSP
+  allows `data:` images, the uploaded logos' does not change), `backend/internal/applogos/licenses/` (Apache-2.0, GPL-3.0, AGPL-3.0 texts),
   `backend/scripts/check.sh`.
 - **Frontend.** `frontend/scripts/app-logos.mjs` (reads the manifest, four licences, manual marks),
   `frontend/projects/admin/src/app/app-logos.ts` (regenerated), a kit footer used by both apps' shells,
@@ -155,7 +159,9 @@ footers belong to the two apps.
 - **No** schema change, setting, new dependency, or change to the release `Dockerfile`: the Go notices
   are committed, so the image build embeds them like any other source file, and CI's check job, which
   runs before the image is built, keeps them fresh.
-- Size: `go-modules.txt` is about 190 KB of text in the binary (the licence files of 40 modules, among
-  them `modernc.org/sqlite`'s 3rd-party list); the logo licence texts about 80 KB; about 170 more logos,
-  most under 2 KB each.
+- Size: `go-modules.txt` is about 190 KB of text in the binary (the licence files of 40 modules, 184 715
+  bytes measured, 74 KB of it `modernc.org/sqlite`'s 3rd-party list); the logo licence texts about 80 KB;
+  about 170 more logos, most under 2 KB each, plus Open WebUI's 30 KB; the manifest with its `notice`
+  texts perhaps 40 KB. About 0.6 MB in all, uncompressed, on a binary of 37 MB (`CGO_ENABLED=0 go build
+  ./cmd/idp`, 2026-12-05): under 2 %.
 
