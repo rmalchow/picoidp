@@ -60,6 +60,9 @@ default:
   signup_folder: /signups            # folder path from the root ("/" is the root folder)
   # Policy fields clients may set for themselves; [] fixes "none".
   overridable: [require_passkey, allow_signup, signup_folder]
+  # Theme fields clients may set for themselves; [] fixes "none". Leave it out and every theme
+  # field stays overridable (unless an administrator locks some in the admin app).
+  theme_overridable: [wordmark, heading, message, accent, logo]
 
 clients:
   crm:                               # a client id (not the display name)
@@ -73,13 +76,14 @@ Keys:
 
 | Key | Type | Default scope | Client scope |
 |---|---|---|---|
-| `wordmark`, `heading`, `message` | text | yes | yes |
-| `accent` | `"#rrggbb"` | yes | yes |
-| `logo`, `background` | absolute file path | yes | yes |
+| `wordmark`, `heading`, `message` | text | yes | yes, if overridable |
+| `accent` | `"#rrggbb"` | yes | yes, if overridable |
+| `logo`, `background` | absolute file path | yes | yes, if overridable |
 | `require_mfa`, `require_passkey`, `allow_signup`, `require_approval` | `true` / `false` | yes | yes, if overridable |
 | `passkey_key_uv`, `passkey_key`, `passkey_synced_uv`, `passkey_synced` | `sign-in` / `second-factor` / `none` ([which passkeys count](/docs/admin/configuration/#which-passkeys-count)) | yes | yes, if overridable |
 | `signup_folder` | folder path such as `/people/signups` | yes | yes, if overridable |
 | `overridable` | list of the nine policy field names | yes | **no** |
+| `theme_overridable` | list of the six theme field names | yes | **no** |
 
 Images are normalised as uploads are: a logo is scaled down to fit 512×128 pixels, a background to
 fit 2560×1600, and re-encoded by the idp. They are served from `/theme/…` on the idp itself, so the
@@ -110,8 +114,11 @@ Each of these **stops the start**, naming the key and its line:
 - any value or image the admin API would refuse (too long, a malformed accent, image too large or
   not PNG/JPEG/WebP);
 - a malformed client id or folder path, or the built-in client id `idp-admin`;
-- `overridable` under a client;
-- a client policy field that the configured `default.overridable` does not let clients override
+- `overridable` or `theme_overridable` under a client;
+- a theme field in `overridable` (`wordmark is a theming field; list it in theme_overridable`), or a
+  policy field in `theme_overridable` (`require_mfa is a policy field; list it in overridable`);
+- a client policy field that the configured `default.overridable` does not let clients override, or a
+  client theme field that the configured `default.theme_overridable` does not let clients override
   (the configuration contradicts itself).
 
 > **Warning:** In YAML, `#` starts a comment. `accent: #0b5cad` is `accent:` with **no value**, and
@@ -151,16 +158,17 @@ IDP_SETTING_ALLOW_SIGNUP=false
 IDP_SETTING_REQUIRE_APPROVAL=true
 IDP_SETTING_SIGNUP_FOLDER=/signups
 IDP_SETTING_OVERRIDABLE="require_mfa, signup_folder"
+IDP_SETTING_THEME_OVERRIDABLE="wordmark, heading, message"
 ```
 
 Differences from the file:
 
 - Variables cover the **default only**. Per-client settings need the file.
 - An empty variable means "not configured". So a variable cannot fix an empty text (the file can:
-  `wordmark: ""`), and `IDP_SETTING_OVERRIDABLE` cannot fix "no field overridable" (the file can:
-  `overridable: []`).
-- `IDP_SETTING_OVERRIDABLE` is comma-separated; an empty item (`require_mfa,,allow_signup`) is
-  refused.
+  `wordmark: ""`), and `IDP_SETTING_OVERRIDABLE` and `IDP_SETTING_THEME_OVERRIDABLE` cannot fix "no
+  field overridable" (the file can: `overridable: []`, `theme_overridable: []`).
+- `IDP_SETTING_OVERRIDABLE` and `IDP_SETTING_THEME_OVERRIDABLE` are comma-separated; an empty item
+  (`require_mfa,,allow_signup`) is refused.
 - Names are exact and upper-case. An unknown `IDP_SETTING_*` variable with a value stops the start
   (`IDP_SETTING_REQUIRE_MFAA: unknown setting`).
 
@@ -182,8 +190,9 @@ or misspelt `signup_folder` keeps sign-up closed (and warns at start). Before op
 [Security considerations](/docs/admin/security/#self-sign-up).
 
 **A client's own value of a locked field is kept but ignored.** If the default does not let clients
-override a field, a client's stored value for it has no effect until the field becomes overridable
-again.
+override a field, policy or theme, a client's stored value for it has no effect until the field
+becomes overridable again. A client value from the settings file under a lock an administrator stored
+is ignored the same way.
 
 **Configuring a field does not clean up.** Stored values stay in the database underneath; releasing
 a field brings the stored value back, which may be old. Check the admin app after releasing.

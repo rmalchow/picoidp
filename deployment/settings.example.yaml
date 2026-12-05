@@ -38,10 +38,14 @@ default:
   signup_folder: /signups            # a folder path from the root ("/" is the root folder)
   # The policy fields clients may set for themselves; [] fixes "none".
   overridable: [require_mfa, require_passkey, allow_signup, signup_folder]
+  # The theme fields clients may set for themselves; [] fixes "none". Left out, every theme field
+  # is overridable unless an administrator locks it in the admin app.
+  # theme_overridable: [wordmark, heading, message, accent, logo, background]
 
 # Per client, by client id. `crm` and `/signups` are names from the dev seed: use your own. A client
 # id that names no client is logged as a warning and skipped; it applies after a restart once the
-# client exists. A client may set only the policy fields `overridable` lists.
+# client exists. A client may set only the policy fields `overridable` lists, and (when it is set)
+# the theme fields `theme_overridable` lists.
 # clients:
 #   crm:
 #     heading: Sign in to Sales CRM

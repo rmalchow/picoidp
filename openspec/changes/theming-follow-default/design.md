@@ -497,3 +497,17 @@ preview as in the thumbnail.
   built-in are empty, the placeholder "No message" says so.
 - **Locks without client cleanup** (Decision 3): a kept value reappears when a field is unlocked. This is
   intended and documented, but may surprise; the client panel's kept line makes it visible beforehand.
+
+## Implementation notes
+
+- **Group headings.** The panels no longer carry the "Texts and accent" and "Images" headings: the
+  sketches of Decisions 7 and 8 show one run of six rows under one header row, and a heading with its
+  rule between the accent and the logo would break the "Clients may override" column the owner asked
+  to see aligned over all six rows. The "Preview" heading stays.
+- **`theme-preview.ts` unchanged.** The preview already draws an `AppliedTheme`; the editor hands it
+  the locked merge from `applied(def, own, locked)` and a staged image as a `ThemeImage` whose `url` is
+  the object URL, so Decision 9 needed no change in that file.
+- **A locked image `PUT` is refused even when it repeats the stored image.** `SetThemeImage` checks the
+  lock before its "same digest, nothing to do" shortcut, so that it answers as the handler's check
+  before the body does (409 whatever the body), which is what the spec's "a `PUT` of such an image
+  SHALL be refused" says.

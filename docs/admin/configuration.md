@@ -146,6 +146,7 @@ Details: [Mail](/docs/admin/mail/).
 | `IDP_SETTING_PASSKEY_KEY_UV`, `IDP_SETTING_PASSKEY_KEY`, `IDP_SETTING_PASSKEY_SYNCED_UV`, `IDP_SETTING_PASSKEY_SYNCED` | none | `sign-in`, `second-factor` or `none`: [which passkeys count](#which-passkeys-count). |
 | `IDP_SETTING_SIGNUP_FOLDER` | none | A folder path from the root, e.g. `/signups`. |
 | `IDP_SETTING_OVERRIDABLE` | none | Comma-separated policy fields clients may override, e.g. `require_mfa, signup_folder`. |
+| `IDP_SETTING_THEME_OVERRIDABLE` | none | Comma-separated theme fields clients may override, e.g. `wordmark, heading, message`; unset, every theme field is overridable unless an administrator locks it. |
 
 A variable wins over the file; an empty variable configures nothing. Semantics, errors and caveats:
 [Preconfigured settings](/docs/admin/preconfigured-settings/).

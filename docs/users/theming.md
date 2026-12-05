@@ -45,6 +45,13 @@ A page shows the client's theme **merged field by field over the default**: what
 wins, anything it leaves empty comes from the default, and anything empty in both shows the built-in
 look.
 
+**The default decides which fields clients may override.** Each field of the default theme has a
+"Clients may override" switch; all six are on unless switched off. A field switched off is **locked**:
+a client cannot set it, and every client's sign-in page shows the default's value for it. A value a
+client already had before the lock is **kept but has no effect**: the client's Theming tab names it
+("crm's own logo has no effect") and offers to clear it. Switching the field back on brings that value
+back without anyone setting it again.
+
 Example, as the development data sets it up:
 
 | Field | Default theme | crm's theme | crm's sign-in page shows |
@@ -71,19 +78,34 @@ page uses the default theme; notably:
 
 ## Editing a theme
 
-The Theming section shows each field in the same place whether you view or edit it, and a live
-**preview** of the sign-in card as it will look, merged with the default.
+The Theming section shows each field in the same place whether you view or edit it, so nothing moves
+when you click Edit, and a live **preview** of the sign-in card as it will look, merged with the
+default.
 
-- **Texts and the accent** are changed together: Edit, change, Save (or Cancel). The swatch next to
-  the accent opens a choice of colours: one click picks a colour and closes it (so do Escape and a
-  click outside). "More colours…" opens the browser's own colour picker, and the hex can always be
-  typed.
-- **On a client**, each text and the accent has a toggle: on, the client uses its own value; off, it
-  inherits. A field that inherits shows the value that applies, marked as the default's or as
-  built-in. Switching the toggle on starts from that value, ready to be changed.
-- **Logo and background** are uploaded and removed at once, without Edit/Save, and shown as
-  thumbnails. Removing asks for confirmation. Uploading while you are editing texts keeps your unsaved
-  edits.
+- **Every change goes through Edit, Save (or Cancel)**, images included. The swatch next to the
+  accent opens a choice of colours: one click picks a colour and closes it (so do Escape and a click
+  outside). "More colours…" opens the browser's own colour picker, and the hex can always be typed.
+- **Empty fields follow the default.** On a client, a field it does not set is empty and shows, in
+  grey, the value that applies instead: the default's, else the built-in one. Type a value (or pick an
+  accent or image) to make it the client's own. A field with an own value has a **reset** button (↺,
+  "Use the default") right of it while editing: it empties the field, which then follows the default
+  again. An accent that follows the default shows its colour faded in a dashed outline; so does an
+  image that follows the default's. A value typed equal to the default's stays the client's own and no
+  longer follows later changes of the default.
+- **On the default**, empty fields show the built-in look the same way. A column of switches headed
+  **Clients may override** says, per field, whether clients may set it; they are changed and saved
+  with the section.
+- **A locked field** (one the default does not let clients override) is greyed on the client with a
+  lock right of it. A value the client kept from before the lock is named under the row; while
+  editing, **Clear** empties it on Save.
+- **Logo and background** are shown as thumbnails, each in a box as wide as the text fields, with
+  Upload (and, on the default, Remove) inside it while editing. A client removes its own image with
+  the reset button. A picked image shows at once in the thumbnail and the preview but is sent only on
+  **Save**; Cancel discards it. A file that is not PNG, JPEG or WebP, or larger than 2 MiB, is refused
+  as soon as you pick it.
+- **Save sends up to three requests**: each changed image (logo, then background), then the texts.
+  If one is refused, Save stops there: the refusal is shown at its field, what was saved before it
+  stays saved (a notice says what), and the rest stays being edited.
 - A refused value is shown at its field.
 
 A theme whose fields are all empty is removed; the client then simply follows the default.
@@ -102,14 +124,16 @@ A theme whose fields are all empty is removed; the client then simply follows th
 
 Your operator can fix theme fields in the configuration (for example `IDP_SETTING_ACCENT`, or a
 settings file that can also set client themes). Such a field shows a lock and where it is set, and
-cannot be changed or uploaded in the admin app. If every field of a section is fixed, the section
-offers no Edit.
+cannot be changed or uploaded in the admin app. A configured `theme_overridable` fixes the whole
+"Clients may override" column (the lock then sits in its header). If every field of a section is
+fixed, the section offers no Edit.
 
 ## Changes are recorded
 
 Every change is recorded as "Theme changed": on the client, or on the root folder for the default
-theme, with each changed field's old and new value. Images are recorded by format, size and pixel
-size, never their content. A theme deleted along with its client is recorded only by the client's
+theme, with each changed field's old and new value, and the fields clients may override as the old
+and new list. Images are recorded by format, size and pixel size, never their content. A Save that
+changes a logo and a text records one entry per request: one per image, one for the texts. A theme deleted along with its client is recorded only by the client's
 deletion.
 
 > **Caveat:** Images and stylesheets of themes are public: anyone can fetch them without signing in.
