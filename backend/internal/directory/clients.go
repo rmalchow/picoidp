@@ -597,19 +597,6 @@ func FolderLine(tx *gorm.DB, folderID uuid.UUID) ([]uuid.UUID, error) {
 	return PathIDs(f.Path)
 }
 
-// PathIDs parses a materialized path ("/<root-id>/…/<id>/") into its ids, root first.
-func PathIDs(path string) ([]uuid.UUID, error) {
-	var out []uuid.UUID
-	for _, seg := range strings.Split(strings.Trim(path, "/"), "/") {
-		id, err := uuid.Parse(seg)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, id)
-	}
-	return out, nil
-}
-
 // unadmit removes a user, group or folder being deleted from every client listing it, recording
 // one client.principals event per client. An emptied list admits nobody.
 func (s *Service) unadmit(tx *gorm.DB, actor Actor, id uuid.UUID, kind, name string) error {

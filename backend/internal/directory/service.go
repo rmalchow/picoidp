@@ -204,9 +204,6 @@ type Object struct {
 	Kind, Name, Path string
 }
 
-// LeafPath is the path of a user, group or client with id in the folder at folderPath.
-func LeafPath(folderPath string, id uuid.UUID) string { return folderPath + id.String() + "/" }
-
 // Locate finds id among folders, users, groups and clients inside tx. ErrNotFound if it is none of them.
 func Locate(tx *gorm.DB, id uuid.UUID) (Object, error) {
 	if id == AdminClientID {

@@ -44,7 +44,7 @@ type Folder struct {
 func (Folder) TableName() string { return "folders" }
 
 // Depth is the number of folders from the root down to f, both included.
-func (f Folder) Depth() int { return len(f.Path) / 37 }
+func (f Folder) Depth() int { return len(f.Path) / pathSegment }
 
 // User is a person or technical account.
 type User struct {

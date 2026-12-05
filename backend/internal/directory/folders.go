@@ -91,7 +91,7 @@ func (s *Service) CreateFolder(ctx context.Context, actor Actor, parentID uuid.U
 		}
 		now := s.ts()
 		f = Folder{ID: uuid.Must(uuid.NewV7()), ParentID: &parent.ID, Name: name, NameKey: key, CreatedAt: now, UpdatedAt: now}
-		f.Path = parent.Path + f.ID.String() + "/"
+		f.Path = LeafPath(parent.Path, f.ID)
 		if err := tx.Create(&f).Error; err != nil {
 			return err
 		}
@@ -271,7 +271,7 @@ func (s *Service) moveFolder(tx *gorm.DB, actor Actor, id uuid.UUID, to Folder) 
 		return err
 	}
 	now := s.ts()
-	newPrefix := to.Path + f.ID.String() + "/"
+	newPrefix := LeafPath(to.Path, f.ID)
 	for _, c := range subtree {
 		upd := map[string]any{"path": newPrefix + c.Path[len(f.Path):], "updated_at": now}
 		if c.ID == f.ID {
