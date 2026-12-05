@@ -13,7 +13,7 @@
 # this file. See deployment/README.md.
 
 default:
-  # The sign-in pages' theme: texts, accent (white text on it needs a contrast of 4.5:1), images.
+  # The sign-in pages' theme: texts, accent (any #rrggbb; text colours on it are derived), images.
   wordmark: ACME                     # at most 40 characters; "" fixes the built-in one
   heading: Sign in to ACME           # at most 80 characters, one line
   message: |                         # at most 500 characters; line breaks are kept
