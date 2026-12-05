@@ -86,11 +86,7 @@ func (h *handler) children(w http.ResponseWriter, r *http.Request, a adm) {
 		h.adminFail(w, r, err)
 		return
 	}
-	paths := make([]string, len(page.Items))
-	for i, it := range page.Items {
-		paths[i] = it.Path
-	}
-	perms, err := h.access.Effective(ctx, a.id(), paths)
+	perms, err := h.access.Effective(ctx, a.id(), itemPaths(page.Items))
 	if err != nil {
 		h.adminFail(w, r, err)
 		return

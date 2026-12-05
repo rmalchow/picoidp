@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"reflect"
+	"slices"
 	"strings"
 	"time"
 
@@ -331,6 +333,15 @@ func pathRefs(path string, perms map[string]access.Set, names map[uuid.UUID]stri
 	return out, nil
 }
 
+// itemPaths is the path of each item.
+func itemPaths(items []directory.Item) []string {
+	paths := make([]string, len(items))
+	for i, it := range items {
+		paths[i] = it.Path
+	}
+	return paths
+}
+
 // withAncestors returns paths followed by the paths of the folders above each, without repeats.
 func withAncestors(paths []string) []string {
 	seen := map[string]bool{}
@@ -349,11 +360,7 @@ func withAncestors(paths []string) []string {
 // listJSON renders a page of listed objects (all readable: the listing's scope saw to that)
 // with the caller's permissions and the readable folders above each (admin-ux Decision 5).
 func (h *handler) listJSON(ctx context.Context, a adm, items []directory.Item) ([]map[string]any, error) {
-	paths := make([]string, len(items))
-	for i, it := range items {
-		paths[i] = it.Path
-	}
-	all := withAncestors(paths)
+	all := withAncestors(itemPaths(items))
 	perms, err := h.access.Effective(ctx, a.id(), all)
 	if err != nil {
 		return nil, err
@@ -400,11 +407,7 @@ func (h *handler) refsJSON(ctx context.Context, a adm, ids []uuid.UUID) (refs, e
 	if err != nil {
 		return nil, err
 	}
-	var paths []string
-	for _, it := range its {
-		paths = append(paths, it.Path)
-	}
-	all := withAncestors(paths)
+	all := withAncestors(itemPaths(slices.Collect(maps.Values(its))))
 	perms, err := h.access.Effective(ctx, a.id(), all)
 	if err != nil {
 		return nil, err
