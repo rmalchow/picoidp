@@ -327,7 +327,7 @@ func TestApproveUser(t *testing.T) {
 		// Hidden from the default list, shown by Awaiting.
 		find := func(q FindQuery) string {
 			t.Helper()
-			q.Kind, q.Unscoped, q.Limit = KindUser, true, 50
+			q.Kind, q.Everywhere, q.Limit = KindUser, true, 50
 			return itemNames(must[Page](t)(s.Find(ctx, q)).Items)
 		}
 		must[User](t)(s.CreateUser(ctx, carol, RootID, user("alice")))

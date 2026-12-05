@@ -51,7 +51,7 @@ func TestExpiryBoundary(t *testing.T) {
 					t.Errorf("membership at %v: %d groups", c.at, len(gs))
 				}
 				s.now = func() time.Time { return c.at }
-				p := must[Page](t)(s.Find(ctx, FindQuery{Kind: KindUser, Q: "zoe", Unscoped: true, Limit: 50}))
+				p := must[Page](t)(s.Find(ctx, FindQuery{Kind: KindUser, Q: "zoe", Everywhere: true, Limit: 50}))
 				if (len(p.Items) == 1) != c.counts {
 					t.Errorf("active search at %v: %d users", c.at, len(p.Items))
 				}

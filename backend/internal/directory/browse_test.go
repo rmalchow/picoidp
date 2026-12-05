@@ -22,7 +22,7 @@ func TestBrowse(t *testing.T) {
 		}
 
 		// The root's listing: folders first, the reserved client row absent.
-		root, err := s.Children(ctx, RootID, FindQuery{Unscoped: true, Limit: 50})
+		root, err := s.Children(ctx, RootID, FindQuery{Everywhere: true, Limit: 50})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -43,7 +43,7 @@ func TestBrowse(t *testing.T) {
 
 		// Search: case-folded email fragment, wildcards literal, never the reserved row.
 		search := func(q string) []Item {
-			return must[[]Item](t)(s.Search(ctx, FindQuery{Q: q, Unscoped: true, Limit: 50}))
+			return must[[]Item](t)(s.Search(ctx, FindQuery{Q: q, Everywhere: true, Limit: 50}))
 		}
 		found := search("ALICE@Example")
 		if len(found) != 1 || found[0].ID != alice.ID || found[0].Path != LeafPath(staff.Path, alice.ID) {
@@ -139,7 +139,7 @@ func TestChildren(t *testing.T) {
 		}
 
 		// Three pages of two, one cursor across the kinds; the exactly full last page has no next.
-		q := FindQuery{Unscoped: true, Limit: 2}
+		q := FindQuery{Everywhere: true, Limit: 2}
 		want := []string{"engineering,sales", "alice,bob", "carol,staff-all"}
 		var cursors []uuid.UUID
 		for i, w := range want {
@@ -158,13 +158,13 @@ func TestChildren(t *testing.T) {
 			}
 			q.After = p.Next
 		}
-		if p := page(FindQuery{Unscoped: true, Limit: 50}); names(p) != "engineering,sales,alice,bob,carol,staff-all" || p.Next != nil {
+		if p := page(FindQuery{Everywhere: true, Limit: 50}); names(p) != "engineering,sales,alice,bob,carol,staff-all" || p.Next != nil {
 			t.Errorf("one page: %s, next %v", names(p), p.Next)
 		}
 
 		// An insert before the cursor shifts nothing after it.
 		must[Folder](t)(s.CreateFolder(ctx, carol, staff.ID, "admin"))
-		if p := page(FindQuery{Unscoped: true, Limit: 2, After: &cursors[0]}); names(p) != "alice,bob" || p.Total != 7 {
+		if p := page(FindQuery{Everywhere: true, Limit: 2, After: &cursors[0]}); names(p) != "alice,bob" || p.Total != 7 {
 			t.Errorf("after an insert: %s, total %d", names(p), p.Total)
 		}
 
@@ -174,14 +174,14 @@ func TestChildren(t *testing.T) {
 		}
 		unknown := uuid.Must(uuid.NewV7())
 		for what, id := range map[string]uuid.UUID{"erin": erin.ID, "deleted bob": bob.ID, "admin client": AdminClientID, "unknown": unknown} {
-			if _, err := s.Children(ctx, staff.ID, FindQuery{Unscoped: true, Limit: 2, After: &id}); !errors.Is(err, ErrUnknownCursor) {
+			if _, err := s.Children(ctx, staff.ID, FindQuery{Everywhere: true, Limit: 2, After: &id}); !errors.Is(err, ErrUnknownCursor) {
 				t.Errorf("after %s: %v", what, err)
 			}
 		}
 
 		// A scope holding one sub-folder: that one alone, counted alone.
-		sc := Scope{Prefixes: []string{eng.Path}, Up: []uuid.UUID{RootID, staff.ID}}
-		if p := page(FindQuery{Scope: sc, Limit: 50}); names(p) != "engineering" || p.Total != 1 || p.Next != nil {
+		sc := Reach{Prefixes: []string{eng.Path}, Up: []uuid.UUID{RootID, staff.ID}}
+		if p := page(FindQuery{Reach: sc, Limit: 50}); names(p) != "engineering" || p.Total != 1 || p.Next != nil {
 			t.Errorf("scoped: %s, total %d, next %v", names(p), p.Total, p.Next)
 		}
 		// The empty scope lists nothing.
@@ -194,12 +194,12 @@ func TestChildren(t *testing.T) {
 		if _, _, err := s.CreateClient(ctx, carol, staff.ID, ClientInput{Slug: "wiki", Name: "Wiki", GrantTypes: []string{GrantClientCredentials}, Confidential: true}); err != nil {
 			t.Fatal(err)
 		}
-		whole := page(FindQuery{Unscoped: true, Limit: 200})
+		whole := page(FindQuery{Everywhere: true, Limit: 200})
 		if names(whole) != "admin,engineering,sales,alice,carol,staff-all,wiki" || whole.Next != nil || whole.Total != 7 {
 			t.Fatalf("whole: %s, next %v, total %d", names(whole), whole.Next, whole.Total)
 		}
 		for limit := 1; limit <= 8; limit++ {
-			q := FindQuery{Unscoped: true, Limit: limit}
+			q := FindQuery{Everywhere: true, Limit: limit}
 			var all []string
 			for n := 0; ; n++ {
 				p := page(q)

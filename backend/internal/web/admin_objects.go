@@ -61,7 +61,7 @@ func (h *handler) adminSession(w http.ResponseWriter, r *http.Request, a adm) {
 }
 
 // children is GET /api/folders/{id}/children: a page of the folder's readable objects, filtered
-// by the caller's read scope in SQL (folder-children-pagination design.md Decisions 3, 6).
+// by the caller's read reach in SQL (folder-children-pagination design.md Decisions 3, 6).
 func (h *handler) children(w http.ResponseWriter, r *http.Request, a adm) {
 	obj, _, ok := h.target(w, r, a, "id", directory.KindFolder)
 	if !ok {
@@ -72,12 +72,12 @@ func (h *handler) children(w http.ResponseWriter, r *http.Request, a adm) {
 		return
 	}
 	ctx := r.Context()
-	scope, err := h.access.Scope(ctx, a.id(), access.Read)
+	reach, err := h.access.Reach(ctx, a.id(), access.Read)
 	if err != nil {
 		h.adminFail(w, r, err)
 		return
 	}
-	page, err := h.dir.Children(ctx, obj.ID, directory.FindQuery{Scope: scope, After: after, Limit: limit})
+	page, err := h.dir.Children(ctx, obj.ID, directory.FindQuery{Reach: reach, After: after, Limit: limit})
 	if errors.Is(err, directory.ErrUnknownCursor) {
 		badParam(w, "after")
 		return
@@ -414,7 +414,7 @@ func findQuery(w http.ResponseWriter, r *http.Request) (directory.FindQuery, acc
 }
 
 // search is GET /api/search (admin-ux design.md Decision 5): objects the caller holds a
-// permission on (read by default), filtered in SQL by the caller's scope. Without kind a ranked
+// permission on (read by default), filtered in SQL by the caller's reach. Without kind a ranked
 // mix of every kind, at most 50; with kind a page by the listing cursor, with the total.
 func (h *handler) search(w http.ResponseWriter, r *http.Request, a adm) {
 	fq, p, ok := findQuery(w, r)
@@ -447,7 +447,7 @@ func (h *handler) search(w http.ResponseWriter, r *http.Request, a adm) {
 		fq.Under = f.Path
 	}
 	var err error
-	if fq.Scope, err = h.access.Scope(ctx, a.id(), p); err != nil {
+	if fq.Reach, err = h.access.Reach(ctx, a.id(), p); err != nil {
 		h.adminFail(w, r, err)
 		return
 	}

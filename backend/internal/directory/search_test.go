@@ -67,7 +67,7 @@ func TestFind(t *testing.T) {
 			t.Helper()
 			return must[Page](t)(s.Find(ctx, q))
 		}
-		all := func(q FindQuery) FindQuery { q.Unscoped = true; return q }
+		all := func(q FindQuery) FindQuery { q.Everywhere = true; return q }
 
 		// Ranking: name prefix, email prefix, display-name prefix, then any other match. Emails match
 		// from their start only: "ali" finds neither admin@acmealias.org nor e2e-admin@acmealias.org.
@@ -133,26 +133,26 @@ func TestFind(t *testing.T) {
 			}
 		}
 
-		// Scope: empty finds nothing; by prefix, by id, and folders above (Up).
+		// Reach: empty finds nothing; by prefix, by id, and folders above (Up).
 		if p := find(FindQuery{Kind: KindUser, Limit: 50}); len(p.Items) != 0 || p.Total != 0 {
 			t.Errorf("empty scope: %+v", p)
 		}
-		eng := Scope{Prefixes: []string{f.eng.Path}, Up: []uuid.UUID{RootID, f.staff.ID}}
-		if p := find(FindQuery{Kind: KindUser, Scope: eng, Inactive: true, Limit: 50}); itemNames(p.Items) != "alice,bob" || p.Total != 2 {
+		eng := Reach{Prefixes: []string{f.eng.Path}, Up: []uuid.UUID{RootID, f.staff.ID}}
+		if p := find(FindQuery{Kind: KindUser, Reach: eng, Inactive: true, Limit: 50}); itemNames(p.Items) != "alice,bob" || p.Total != 2 {
 			t.Errorf("eng users: %+v", p)
 		}
-		if p := find(FindQuery{Kind: KindFolder, Scope: eng, Limit: 50}); itemNames(p.Items) != "/,eng,staff" || p.Total != 3 {
+		if p := find(FindQuery{Kind: KindFolder, Reach: eng, Limit: 50}); itemNames(p.Items) != "/,eng,staff" || p.Total != 3 {
 			t.Errorf("eng folders: %s", itemNames(p.Items))
 		}
-		if p := find(FindQuery{Kind: KindUser, Scope: Scope{IDs: []uuid.UUID{f.nat.ID}}, Limit: 50}); itemNames(p.Items) != "nat" {
+		if p := find(FindQuery{Kind: KindUser, Reach: Reach{IDs: []uuid.UUID{f.nat.ID}}, Limit: 50}); itemNames(p.Items) != "nat" {
 			t.Errorf("by id: %s", itemNames(p.Items))
 		}
 		// A cursor outside the scope, filtered out, or unknown, is unknown.
 		for _, q := range []FindQuery{
-			{Kind: KindUser, Scope: eng, After: &f.nat.ID, Limit: 50},
-			{Kind: KindUser, Scope: eng, After: &f.bob.ID, Limit: 50},
-			{Kind: KindGroup, Unscoped: true, After: &f.alice.ID, Limit: 50},
-			{Kind: KindClient, Unscoped: true, After: &AdminClientID, Limit: 50},
+			{Kind: KindUser, Reach: eng, After: &f.nat.ID, Limit: 50},
+			{Kind: KindUser, Reach: eng, After: &f.bob.ID, Limit: 50},
+			{Kind: KindGroup, Everywhere: true, After: &f.alice.ID, Limit: 50},
+			{Kind: KindClient, Everywhere: true, After: &AdminClientID, Limit: 50},
 		} {
 			if _, err := s.Find(ctx, q); !errors.Is(err, ErrUnknownCursor) {
 				t.Errorf("cursor %v: %v", q.After, err)
@@ -168,11 +168,11 @@ func TestFind(t *testing.T) {
 		}
 
 		// Search: every kind merged by rank, at most Limit.
-		found := must[[]Item](t)(s.Search(ctx, FindQuery{Q: "ali", Unscoped: true, Limit: 50}))
+		found := must[[]Item](t)(s.Search(ctx, FindQuery{Q: "ali", Everywhere: true, Limit: 50}))
 		if got := itemNames(found); !strings.HasPrefix(got, "ali,alice,zed,") || !slices.ContainsFunc(found, func(it Item) bool { return it.ID == f.app.ID }) {
 			t.Errorf("search ali: %s", got)
 		}
-		if found := must[[]Item](t)(s.Search(ctx, FindQuery{Q: "ali", Unscoped: true, Limit: 2})); itemNames(found) != "ali,alice" {
+		if found := must[[]Item](t)(s.Search(ctx, FindQuery{Q: "ali", Everywhere: true, Limit: 2})); itemNames(found) != "ali,alice" {
 			t.Errorf("search cut: %s", itemNames(found))
 		}
 		if found := must[[]Item](t)(s.Search(ctx, FindQuery{Q: "ali", Limit: 50})); len(found) != 0 {
@@ -226,14 +226,14 @@ func TestRelationPages(t *testing.T) {
 		if p := members(MemberQuery{Q: "bob@ex", Limit: 50}); len(p.Items) != 0 || p.Total != 0 {
 			t.Errorf("q email outside the scope: %+v", p)
 		}
-		inEng := Scope{Prefixes: []string{f.eng.Path}}
-		if p := members(MemberQuery{Q: "bob@ex", ReadScope: inEng, Limit: 50}); !slices.Equal(ids(p), []uuid.UUID{f.bob.ID}) {
+		inEng := Reach{Prefixes: []string{f.eng.Path}}
+		if p := members(MemberQuery{Q: "bob@ex", ReadReach: inEng, Limit: 50}); !slices.Equal(ids(p), []uuid.UUID{f.bob.ID}) {
 			t.Errorf("q email in the scope: %+v", p)
 		}
-		if p := members(MemberQuery{Q: "example.org", ReadScope: inEng, Limit: 50}); len(p.Items) != 0 {
+		if p := members(MemberQuery{Q: "example.org", ReadReach: inEng, Limit: 50}); len(p.Items) != 0 {
 			t.Errorf("q email domain: %+v", p)
 		}
-		if p := members(MemberQuery{Q: "smith", ReadScope: Scope{IDs: []uuid.UUID{f.alice.ID}}, Limit: 50}); !slices.Equal(ids(p), []uuid.UUID{f.alice.ID}) {
+		if p := members(MemberQuery{Q: "smith", ReadReach: Reach{IDs: []uuid.UUID{f.alice.ID}}, Limit: 50}); !slices.Equal(ids(p), []uuid.UUID{f.alice.ID}) {
 			t.Errorf("q display name by id scope: %+v", p)
 		}
 		for _, after := range []uuid.UUID{f.zed.ID, f.nat.ID} {
@@ -256,7 +256,7 @@ func TestRelationPages(t *testing.T) {
 		if p := groups(MemberQuery{Q: "administrators", Limit: 50}); len(p.Items) != 0 {
 			t.Errorf("description outside the scope: %+v", p)
 		}
-		if p := groups(MemberQuery{Q: "administrators", ReadScope: inEng, Limit: 50}); !slices.Equal(ids(p), []uuid.UUID{g.ID}) {
+		if p := groups(MemberQuery{Q: "administrators", ReadReach: inEng, Limit: 50}); !slices.Equal(ids(p), []uuid.UUID{g.ID}) {
 			t.Errorf("description in the scope: %+v", p)
 		}
 		if p := groups(MemberQuery{Expiring: true, Limit: 1}); !slices.Equal(ids(p), []uuid.UUID{g.ID}) || p.Next != nil {

@@ -316,7 +316,7 @@ func (s *seeder) person(p person) error {
 
 // group finds a group by its exact name anywhere (group names are unique); ErrNotFound if none.
 func (s *seeder) group(name string) (uuid.UUID, error) {
-	page, err := s.dir.Find(s.ctx, directory.FindQuery{Kind: directory.KindGroup, Q: name, Unscoped: true, Limit: 200})
+	page, err := s.dir.Find(s.ctx, directory.FindQuery{Kind: directory.KindGroup, Q: name, Everywhere: true, Limit: 200})
 	if err != nil {
 		return uuid.Nil, err
 	}

@@ -109,20 +109,20 @@ func (s *Service) Entry(ctx context.Context, id uuid.UUID) (Entry, error) {
 	return e, err
 }
 
-// Scope returns where the user holds p, for filtering in SQL (admin-ux design.md Decision 5):
+// Reach returns where the user holds p, for filtering in SQL (admin-ux design.md Decision 5):
 // the paths of the recursive entries of the user's principals whose permission implies p, the
 // targets of the non-recursive ones, and for read the folders above the target of every entry
 // (read extends upwards; no other permission does). The same rule as Can and Effective.
-func (s *Service) Scope(ctx context.Context, userID uuid.UUID, p Permission) (directory.Scope, error) {
-	var sc directory.Scope
+func (s *Service) Reach(ctx context.Context, userID uuid.UUID, p Permission) (directory.Reach, error) {
+	var reach directory.Reach
 	principals, err := s.principals(ctx, userID)
 	if err != nil || len(principals) == 0 {
-		return sc, err
+		return reach, err
 	}
 	var rows []Entry
 	if err := s.db.WithContext(ctx).Select("target_id", "target_path", "inherit", "permission").
 		Where("principal_id IN ?", principals).Find(&rows).Error; err != nil {
-		return sc, err
+		return reach, err
 	}
 	seenPath, seenID, seenUp := map[string]bool{}, map[uuid.UUID]bool{}, map[uuid.UUID]bool{}
 	for _, r := range rows {
@@ -130,26 +130,26 @@ func (s *Service) Scope(ctx context.Context, userID uuid.UUID, p Permission) (di
 			switch {
 			case r.Inherit && !seenPath[r.TargetPath]:
 				seenPath[r.TargetPath] = true
-				sc.Prefixes = append(sc.Prefixes, r.TargetPath)
+				reach.Prefixes = append(reach.Prefixes, r.TargetPath)
 			case !r.Inherit && !seenID[r.TargetID]:
 				seenID[r.TargetID] = true
-				sc.IDs = append(sc.IDs, r.TargetID)
+				reach.IDs = append(reach.IDs, r.TargetID)
 			}
 		}
 		if p == Read {
 			ids, err := directory.PathIDs(r.TargetPath)
 			if err != nil {
-				return directory.Scope{}, err
+				return directory.Reach{}, err
 			}
 			for _, id := range ids[:len(ids)-1] {
 				if !seenUp[id] {
 					seenUp[id] = true
-					sc.Up = append(sc.Up, id)
+					reach.Up = append(reach.Up, id)
 				}
 			}
 		}
 	}
-	return sc, nil
+	return reach, nil
 }
 
 // StandsFor returns the principals other than objectID whose entries apply through it

@@ -380,8 +380,8 @@ func (s *Service) UpdatePolicy(ctx context.Context, actor Actor, id uuid.UUID, p
 				def.UpdatedAt = utc(def.UpdatedAt)
 			}
 			// The locks a configured overridable list sets are the ones Effective applies.
-			if sc, ok := s.configuredScope(DefaultSettingsID); ok && sc.has("overridable") {
-				def.Policy.Overridable = sc.Settings.Policy.Overridable
+			if conf, ok := s.configuredScope(DefaultSettingsID); ok && conf.has("overridable") {
+				def.Policy.Overridable = conf.Settings.Policy.Overridable
 			}
 		}
 		locked := []string{}

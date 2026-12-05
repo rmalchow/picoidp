@@ -15,13 +15,13 @@ import (
 // found returns the ids Find gives the user for p, every kind, inactive users included.
 func (f *fixture) found(user uuid.UUID, p Permission, kinds ...string) []uuid.UUID {
 	f.t.Helper()
-	sc, err := f.s.Scope(ctx, user, p)
+	reach, err := f.s.Reach(ctx, user, p)
 	if err != nil {
 		f.t.Fatal(err)
 	}
 	var out []uuid.UUID
 	for _, k := range kinds {
-		page, err := f.dir.Find(ctx, directory.FindQuery{Kind: k, Scope: sc, Inactive: true, Limit: 200})
+		page, err := f.dir.Find(ctx, directory.FindQuery{Kind: k, Reach: reach, Inactive: true, Limit: 200})
 		if err != nil {
 			f.t.Fatal(err)
 		}
@@ -46,12 +46,12 @@ func sorted(ids []uuid.UUID) []uuid.UUID {
 func TestScope(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
 		f := setup(t, gdb)
-		// Find agrees with Effective: every object, unscoped, filtered by read.
+		// Find agrees with Effective: every object, everywhere, filtered by read.
 		agree := func(users ...directory.User) {
 			t.Helper()
 			var objs []directory.Item
 			for _, k := range allKinds {
-				page, err := f.dir.Find(ctx, directory.FindQuery{Kind: k, Unscoped: true, Inactive: true, Limit: 200})
+				page, err := f.dir.Find(ctx, directory.FindQuery{Kind: k, Everywhere: true, Inactive: true, Limit: 200})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -88,7 +88,7 @@ func TestScope(t *testing.T) {
 			t.Errorf("bob's users: %v", got)
 		}
 		if got := f.found(f.bob.ID, Members, allKinds...); len(got) != 0 {
-			t.Errorf("bob's members scope: %v", got)
+			t.Errorf("bob's members reach: %v", got)
 		}
 
 		// A non-recursive read on a folder: the folder, not its contents.

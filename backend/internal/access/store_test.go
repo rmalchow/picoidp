@@ -375,14 +375,14 @@ func TestReadUpwards(t *testing.T) {
 		}
 
 		// Folder contents stay filtered: only the way down is readable. Listed through dora's
-		// read scope, every listed object is one Effective gives read on (Scope and Effective agree).
-		scope, err := f.s.Scope(ctx, dora.ID, Read)
+		// read reach, every listed object is one Effective gives read on (Reach and Effective agree).
+		reach, err := f.s.Reach(ctx, dora.ID, Read)
 		if err != nil {
 			t.Fatal(err)
 		}
 		var readable []uuid.UUID
 		for _, folder := range []uuid.UUID{directory.RootID, f.staff.ID, f.eng.ID} {
-			page, err := f.dir.Children(ctx, folder, directory.FindQuery{Scope: scope, Limit: 200})
+			page, err := f.dir.Children(ctx, folder, directory.FindQuery{Reach: reach, Limit: 200})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -470,7 +470,7 @@ func (f *fixture) consistent(users []uuid.UUID) {
 	var items []directory.Item
 	var walk func(uuid.UUID)
 	walk = func(folder uuid.UUID) {
-		q := directory.FindQuery{Unscoped: true, Limit: 200}
+		q := directory.FindQuery{Everywhere: true, Limit: 200}
 		for {
 			page, err := f.dir.Children(ctx, folder, q)
 			if err != nil {

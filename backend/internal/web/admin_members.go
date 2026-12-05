@@ -65,7 +65,7 @@ func pageParams(w http.ResponseWriter, r *http.Request) (*uuid.UUID, int, bool) 
 
 // relations answers a members or memberships listing (admin-ux design.md Decision 9): the page
 // of page, each entry's other side as a reference under key. The entries may be unreadable (the
-// relation read on the object shows); q matches only their name then, through ReadScope.
+// relation read on the object shows); q matches only their name then, through ReadReach.
 func (h *handler) relations(w http.ResponseWriter, r *http.Request, a adm, key, kind string,
 	page func(context.Context, uuid.UUID, directory.MemberQuery) (directory.MemberList, error)) {
 	obj, _, ok := h.target(w, r, a, "id", kind)
@@ -79,7 +79,7 @@ func (h *handler) relations(w http.ResponseWriter, r *http.Request, a adm, key, 
 	ctx := r.Context()
 	var err error
 	if q.Q != "" {
-		if q.ReadScope, err = h.access.Scope(ctx, a.id(), access.Read); err != nil {
+		if q.ReadReach, err = h.access.Reach(ctx, a.id(), access.Read); err != nil {
 			h.adminFail(w, r, err)
 			return
 		}

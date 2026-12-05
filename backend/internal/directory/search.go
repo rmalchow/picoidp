@@ -15,19 +15,19 @@ import (
 	"gitlab.rand0m.me/share/idp/backend/internal/db"
 )
 
-// Scope is where a caller holds a permission, in the terms SQL can filter on (admin-ux design.md
+// Reach is where a caller holds a permission, in the terms SQL can filter on (admin-ux design.md
 // Decision 5): an object is in it when its path starts with one of Prefixes (the paths of folders
 // carrying a recursive entry), its id is in IDs (targets of non-recursive entries), or it is a
-// folder whose id is in Up (the folders above every target; read only). The empty Scope holds
+// folder whose id is in Up (the folders above every target; read only). The empty Reach holds
 // nothing.
-type Scope struct {
+type Reach struct {
 	Prefixes []string
 	IDs      []uuid.UUID
 	Up       []uuid.UUID
 }
 
-// scopeChunk bounds the ids of one IN list.
-const scopeChunk = 500
+// idChunk bounds the ids of one IN list.
+const idChunk = 500
 
 // kindSpec names a kind's table and its key columns ("" where the kind has none): name is what
 // ranks 0 and 1 and the order compare, email rank 2, display rank 3, desc only matches.
@@ -46,14 +46,14 @@ var specs = map[string]kindSpec{
 // kinds is the order of a search's kinds, for ties.
 var kinds = []string{KindFolder, KindUser, KindGroup, KindClient}
 
-// inScope is the SQL condition "the row is in sc" for a row of spec whose columns are prefixed by
-// col ("" or "users."), with its arguments. The empty scope gives a condition no row meets.
-func inScope(spec kindSpec, col string, sc Scope) (string, []any) {
+// inReach is the SQL condition "the row is in reach" for a row of spec whose columns are prefixed by
+// col ("" or "users."), with its arguments. The empty Reach gives a condition no row meets.
+func inReach(spec kindSpec, col string, reach Reach) (string, []any) {
 	var parts []string
 	var args []any
-	if len(sc.Prefixes) > 0 {
-		likes := make([]string, len(sc.Prefixes))
-		for i, p := range sc.Prefixes {
+	if len(reach.Prefixes) > 0 {
+		likes := make([]string, len(reach.Prefixes))
+		for i, p := range reach.Prefixes {
 			// Paths hold only hex, '-' and '/': the pattern needs no escaping.
 			likes[i] = "path LIKE ?"
 			args = append(args, p+"%")
@@ -67,11 +67,11 @@ func inScope(spec kindSpec, col string, sc Scope) (string, []any) {
 			parts = append(parts, col+"folder_id IN (SELECT id FROM folders WHERE "+strings.Join(likes, " OR ")+")")
 		}
 	}
-	ids := sc.IDs
+	ids := reach.IDs
 	if spec.kind == KindFolder {
-		ids = append(slices.Clone(ids), sc.Up...)
+		ids = append(slices.Clone(ids), reach.Up...)
 	}
-	for chunk := range slices.Chunk(ids, scopeChunk) {
+	for chunk := range slices.Chunk(ids, idChunk) {
 		parts = append(parts, col+"id IN ?")
 		args = append(args, chunk)
 	}
@@ -146,23 +146,23 @@ func rankOf(it Item, k string) int {
 }
 
 // FindQuery selects objects of one kind (Decision 5). Q is contained in the name, display-name or
-// description key, or starts the email key. Only objects in Scope are found, unless Unscoped, which
+// description key, or starts the email key. Only objects in Reach are found, unless Everywhere, which
 // only trusted callers (the dev seed) set: no HTTP handler does. Under is a folder's path: only objects in it or below
 // (folders: below it). Parent, when set, keeps only the direct children of that folder: folders
 // whose parent it is, other kinds whose folder it is. Users are active ones unless Inactive; only
 // those awaiting approval with Awaiting, whatever Inactive says. After is the last id of the
 // previous page; Limit 0 counts only.
 type FindQuery struct {
-	Kind     string
-	Q        string
-	Scope    Scope
-	Unscoped bool
-	Under    string
-	Parent   *uuid.UUID
-	Inactive bool
-	Awaiting bool
-	After    *uuid.UUID
-	Limit    int
+	Kind       string
+	Q          string
+	Reach      Reach
+	Everywhere bool
+	Under      string
+	Parent     *uuid.UUID
+	Inactive   bool
+	Awaiting   bool
+	After      *uuid.UUID
+	Limit      int
 }
 
 // Page is one page of a listing: Next is the id to pass as After for the following page, nil
@@ -179,8 +179,8 @@ var ErrUnknownCursor = errors.New("unknown cursor")
 // filtered is the query of q's kind with every filter but the cursor.
 func (s *Service) filtered(tx *gorm.DB, spec kindSpec, q FindQuery) *gorm.DB {
 	f := tx.Table(spec.table)
-	if !q.Unscoped {
-		sql, args := inScope(spec, "", q.Scope)
+	if !q.Everywhere {
+		sql, args := inReach(spec, "", q.Reach)
 		f = f.Where(sql, args...)
 	}
 	if q.Q != "" {
@@ -287,7 +287,7 @@ func (s *Service) Find(ctx context.Context, q FindQuery) (Page, error) {
 }
 
 // Search finds objects of every kind matching q.Q, at most q.Limit, merged by rank, name key and
-// id; users of every state. Each kind is read with q's filters (Find's), so the scope and the
+// id; users of every state. Each kind is read with q's filters (Find's), so the reach and the
 // ranking are Find's.
 func (s *Service) Search(ctx context.Context, q FindQuery) ([]Item, error) {
 	k := db.Key(q.Q)
@@ -366,7 +366,7 @@ func (s *Service) load(tx *gorm.DB, spec kindSpec, q *gorm.DB) ([]Item, error) {
 // folderPaths returns the path of each of the folders.
 func folderPaths(tx *gorm.DB, ids []uuid.UUID) (map[uuid.UUID]string, error) {
 	paths := map[uuid.UUID]string{}
-	for chunk := range slices.Chunk(ids, scopeChunk) {
+	for chunk := range slices.Chunk(ids, idChunk) {
 		var fs []Folder
 		if err := tx.Select("id", "path").Where("id IN ?", chunk).Find(&fs).Error; err != nil {
 			return nil, err
@@ -383,7 +383,7 @@ func folderPaths(tx *gorm.DB, ids []uuid.UUID) (map[uuid.UUID]string, error) {
 func (s *Service) Items(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]Item, error) {
 	tx := s.db.WithContext(ctx)
 	out := map[uuid.UUID]Item{}
-	for chunk := range slices.Chunk(ids, scopeChunk) {
+	for chunk := range slices.Chunk(ids, idChunk) {
 		for _, kind := range kinds {
 			spec := specs[kind]
 			q := tx.Table(spec.table).Where("id IN ?", chunk)
@@ -404,13 +404,13 @@ func (s *Service) Items(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]Ite
 
 // MemberQuery selects entries of a members or memberships listing (Decision 9). Q matches the
 // name key of every entry, and the other search keys (email and display name, or description) of
-// the entries in ReadScope only, so that the filter tells nothing about an unreadable entry
+// the entries in ReadReach only, so that the filter tells nothing about an unreadable entry
 // beyond its name. Expiring keeps memberships with an expiry. After is the last entry's id of the
 // previous page.
 type MemberQuery struct {
 	Q         string
 	Expiring  bool
-	ReadScope Scope
+	ReadReach Reach
 	After     *uuid.UUID
 	Limit     int
 }
@@ -474,7 +474,7 @@ func (s *Service) relationPage(tx *gorm.DB, other kindSpec, join, own string, id
 					}
 				}
 			}
-			in, inArgs := inScope(other, t, q.ReadScope)
+			in, inArgs := inReach(other, t, q.ReadReach)
 			args := append([]any{p}, inArgs...)
 			f = f.Where("("+t+other.name+" LIKE ? ESCAPE '!' OR ("+in+" AND ("+strings.Join(extra, " OR ")+")))",
 				append(args, extraArgs...)...)
@@ -548,7 +548,7 @@ func (s *Service) FillSearchKeys(ctx context.Context) (int64, error) {
 			if after != nil {
 				q = q.Where("id > ?", *after)
 			}
-			if err := q.Order("id").Limit(scopeChunk).Scan(&rows).Error; err != nil {
+			if err := q.Order("id").Limit(idChunk).Scan(&rows).Error; err != nil {
 				return n, err
 			}
 			for _, r := range rows {
@@ -558,7 +558,7 @@ func (s *Service) FillSearchKeys(ctx context.Context) (int64, error) {
 				}
 				n += done
 			}
-			if len(rows) < scopeChunk {
+			if len(rows) < idChunk {
 				break
 			}
 			after = &rows[len(rows)-1].ID

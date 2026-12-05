@@ -52,7 +52,7 @@ func (s *Service) Item(ctx context.Context, id uuid.UUID) (Item, error) {
 
 // Children returns a page of what the folder holds, as Find does for one kind: its folders, users
 // (of every state), groups and clients, in that order, each kind by its name key, then id. One
-// cursor runs across the kinds; q's Scope (or Unscoped), After and Limit apply, Kind, Parent and
+// cursor runs across the kinds; q's Reach (or Everywhere), After and Limit apply, Kind, Parent and
 // Inactive are set here. ErrUnknownCursor when After names no object of the listing.
 func (s *Service) Children(ctx context.Context, folderID uuid.UUID, q FindQuery) (Page, error) {
 	q.Parent, q.Inactive, q.Awaiting, q.Q, q.Under = &folderID, true, false, "", ""
