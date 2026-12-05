@@ -135,7 +135,7 @@ func TestFind(t *testing.T) {
 
 		// Reach: empty finds nothing; by prefix, by id, and folders above (Up).
 		if p := find(FindQuery{Kind: KindUser, Limit: 50}); len(p.Items) != 0 || p.Total != 0 {
-			t.Errorf("empty scope: %+v", p)
+			t.Errorf("empty reach: %+v", p)
 		}
 		eng := Reach{Prefixes: []string{f.eng.Path}, Up: []uuid.UUID{RootID, f.staff.ID}}
 		if p := find(FindQuery{Kind: KindUser, Reach: eng, Inactive: true, Limit: 50}); itemNames(p.Items) != "alice,bob" || p.Total != 2 {
@@ -147,7 +147,7 @@ func TestFind(t *testing.T) {
 		if p := find(FindQuery{Kind: KindUser, Reach: Reach{IDs: []uuid.UUID{f.nat.ID}}, Limit: 50}); itemNames(p.Items) != "nat" {
 			t.Errorf("by id: %s", itemNames(p.Items))
 		}
-		// A cursor outside the scope, filtered out, or unknown, is unknown.
+		// A cursor outside the reach, filtered out, or unknown, is unknown.
 		for _, q := range []FindQuery{
 			{Kind: KindUser, Reach: eng, After: &f.nat.ID, Limit: 50},
 			{Kind: KindUser, Reach: eng, After: &f.bob.ID, Limit: 50},
@@ -176,7 +176,7 @@ func TestFind(t *testing.T) {
 			t.Errorf("search cut: %s", itemNames(found))
 		}
 		if found := must[[]Item](t)(s.Search(ctx, FindQuery{Q: "ali", Limit: 50})); len(found) != 0 {
-			t.Errorf("search, empty scope: %s", itemNames(found))
+			t.Errorf("search, empty reach: %s", itemNames(found))
 		}
 	})
 }
@@ -219,22 +219,22 @@ func TestRelationPages(t *testing.T) {
 		if p := members(MemberQuery{Expiring: true, Limit: 50}); !slices.Equal(ids(p), []uuid.UUID{f.alice.ID}) || !p.Items[0].ExpiresAt.Equal(later) || p.Items[0].Note != "n" {
 			t.Errorf("expiring: %+v", p)
 		}
-		// q: the name always, other keys only in the read scope.
+		// q: the name always, other keys only in the read reach.
 		if p := members(MemberQuery{Q: "ALI", Limit: 50}); !slices.Equal(ids(p), []uuid.UUID{f.alice.ID}) {
 			t.Errorf("q name: %+v", p)
 		}
 		if p := members(MemberQuery{Q: "bob@ex", Limit: 50}); len(p.Items) != 0 || p.Total != 0 {
-			t.Errorf("q email outside the scope: %+v", p)
+			t.Errorf("q email outside the reach: %+v", p)
 		}
 		inEng := Reach{Prefixes: []string{f.eng.Path}}
 		if p := members(MemberQuery{Q: "bob@ex", ReadReach: inEng, Limit: 50}); !slices.Equal(ids(p), []uuid.UUID{f.bob.ID}) {
-			t.Errorf("q email in the scope: %+v", p)
+			t.Errorf("q email in the reach: %+v", p)
 		}
 		if p := members(MemberQuery{Q: "example.org", ReadReach: inEng, Limit: 50}); len(p.Items) != 0 {
 			t.Errorf("q email domain: %+v", p)
 		}
 		if p := members(MemberQuery{Q: "smith", ReadReach: Reach{IDs: []uuid.UUID{f.alice.ID}}, Limit: 50}); !slices.Equal(ids(p), []uuid.UUID{f.alice.ID}) {
-			t.Errorf("q display name by id scope: %+v", p)
+			t.Errorf("q display name by id reach: %+v", p)
 		}
 		for _, after := range []uuid.UUID{f.zed.ID, f.nat.ID} {
 			if _, err := s.MemberPage(ctx, g.ID, MemberQuery{After: &after, Limit: 50}); !errors.Is(err, ErrUnknownCursor) {
@@ -245,7 +245,7 @@ func TestRelationPages(t *testing.T) {
 			t.Errorf("members of a user: %v", err)
 		}
 
-		// alice's groups by name; the description only in scope.
+		// alice's groups by name; the description only in reach.
 		groups := func(q MemberQuery) MemberList {
 			t.Helper()
 			return must[MemberList](t)(s.MembershipPage(ctx, f.alice.ID, q))
@@ -254,10 +254,10 @@ func TestRelationPages(t *testing.T) {
 			t.Errorf("alice's groups: %+v", p)
 		}
 		if p := groups(MemberQuery{Q: "administrators", Limit: 50}); len(p.Items) != 0 {
-			t.Errorf("description outside the scope: %+v", p)
+			t.Errorf("description outside the reach: %+v", p)
 		}
 		if p := groups(MemberQuery{Q: "administrators", ReadReach: inEng, Limit: 50}); !slices.Equal(ids(p), []uuid.UUID{g.ID}) {
-			t.Errorf("description in the scope: %+v", p)
+			t.Errorf("description in the reach: %+v", p)
 		}
 		if p := groups(MemberQuery{Expiring: true, Limit: 1}); !slices.Equal(ids(p), []uuid.UUID{g.ID}) || p.Next != nil {
 			t.Errorf("alice's expiring: %+v", p)

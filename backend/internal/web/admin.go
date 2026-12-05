@@ -357,7 +357,7 @@ func withAncestors(paths []string) []string {
 	return out
 }
 
-// listOf renders a page of listed objects (all readable: the listing's scope saw to that)
+// listOf renders a page of listed objects (all readable: the listing's reach saw to that)
 // with the caller's permissions and the readable folders above each (admin-ux Decision 5).
 func (h *handler) listOf(ctx context.Context, a adm, items []directory.Item) ([]map[string]any, error) {
 	all := withAncestors(itemPaths(items))

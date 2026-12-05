@@ -179,14 +179,14 @@ func TestChildren(t *testing.T) {
 			}
 		}
 
-		// A scope holding one sub-folder: that one alone, counted alone.
-		sc := Reach{Prefixes: []string{eng.Path}, Up: []uuid.UUID{RootID, staff.ID}}
-		if p := page(FindQuery{Reach: sc, Limit: 50}); names(p) != "engineering" || p.Total != 1 || p.Next != nil {
-			t.Errorf("scoped: %s, total %d, next %v", names(p), p.Total, p.Next)
+		// A reach holding one sub-folder: that one alone, counted alone.
+		reach := Reach{Prefixes: []string{eng.Path}, Up: []uuid.UUID{RootID, staff.ID}}
+		if p := page(FindQuery{Reach: reach, Limit: 50}); names(p) != "engineering" || p.Total != 1 || p.Next != nil {
+			t.Errorf("one folder: %s, total %d, next %v", names(p), p.Total, p.Next)
 		}
-		// The empty scope lists nothing.
+		// The empty reach lists nothing.
 		if p := page(FindQuery{Limit: 50}); len(p.Items) != 0 || p.Total != 0 {
-			t.Errorf("empty scope: %s, total %d", names(p), p.Total)
+			t.Errorf("empty reach: %s, total %d", names(p), p.Total)
 		}
 
 		// Every page size walks the same listing, clients included, with the same total: the cursor

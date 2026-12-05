@@ -43,7 +43,7 @@ func sorted(ids []uuid.UUID) []uuid.UUID {
 	return out
 }
 
-func TestScope(t *testing.T) {
+func TestReach(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
 		f := setup(t, gdb)
 		// Find agrees with Effective: every object, everywhere, filtered by read.

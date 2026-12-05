@@ -1359,7 +1359,7 @@ func TestUserEmailVerified(t *testing.T) {
 }
 
 // TestFolderChildren: the children listing is paged by the listing cursor, filtered by the read
-// scope in SQL, and lists users of every state (folder-children-pagination design.md Decisions 1–6).
+// reach in SQL, and lists users of every state (folder-children-pagination design.md Decisions 1–6).
 func TestFolderChildren(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
 		f := newAdminFixture(t, gdb, "")
