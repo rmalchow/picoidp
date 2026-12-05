@@ -268,11 +268,15 @@ confirmation naming the user, when the caller holds `write` on it, whatever othe
 
 ### Requirement: Client editor
 The app SHALL edit every client setting the admin API exposes in one section, grouped under Identity,
-URLs, Protocol and Lifetimes in that order, keep the client id and confidentiality read-only after
+URLs, Grant types, Protocol and Lifetimes in that order, keep the client id and confidentiality read-only after
 creation, show the launch URL as a link opening in a new browsing context, and change the client's
 principals as their own operation, offering users, groups and folders. The principals SHALL be listed under
 "Who may sign in" as entity chips, the list ending with a row adding a principal. A client without
-principals SHALL be shown as admitting nobody. Whether the client sends the groups claim SHALL be a
+principals SHALL be shown as admitting nobody. The grant types SHALL be shown under their heading as one
+row of toggles, one per grant type, in the same places whether viewed or edited; a grant type the client
+cannot be given SHALL be shown, in both modes, as a disabled toggle whose reason is both shown on pointing
+and part of its accessible name.
+The device authorization grant SHALL be shown among them as not supported. Whether the client sends the groups claim SHALL be a
 toggle sharing one field with the groups format, the format disabled while the toggle is off. A client secret returned on creation or rotation SHALL be
 shown once with a warning that it cannot be shown again, and SHALL be kept only in the view that shows it:
 never in the URL, in browser storage, in navigation history state or in logs. A secret returned on creation
@@ -280,7 +284,19 @@ SHALL be shown on the create page until the administrator continues to the clien
 
 #### Scenario: Settings grouped
 - **WHEN** the client `wiki` is opened
-- **THEN** Identity holds the client id, display name and confidentiality; URLs the launch URL, redirect URIs and post-logout redirect URIs; Protocol the grant types and, in one field, the groups claim toggle and format; Lifetimes the four lifetimes
+- **THEN** Identity holds the client id, display name and confidentiality; URLs the launch URL, redirect URIs and post-logout redirect URIs; Grant types the grant types; Protocol, in one field, the groups claim toggle and format; Lifetimes the four lifetimes
+
+#### Scenario: Grant types in one row
+- **WHEN** an administrator holding `write` on the confidential client `wiki` chooses to edit it
+- **THEN** `authorization_code`, `refresh_token`, `client_credentials` and Device flow stand side by side in one row under "Grant types", each in the place it had while viewed, the first three now operable
+
+#### Scenario: Device flow not supported
+- **WHEN** an administrator edits the client `wiki`
+- **THEN** Device flow is a disabled toggle named as not supported, and it cannot be switched on
+
+#### Scenario: Grant type the client cannot have
+- **WHEN** an administrator edits the public client `spa`
+- **THEN** `client_credentials` is shown as a disabled toggle named as needing a confidential client
 
 #### Scenario: Rotation
 - **WHEN** an administrator holding `credentials` on the confidential client `wiki` confirms a secret rotation

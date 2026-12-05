@@ -23,5 +23,5 @@ schema change.
 ## 5. Checks
 
 - [x] 5.1 `npx openspec validate client-editor-layout --strict` passes
-- [ ] 5.2 `development/dev ui-check` passes (run in the series' combined check step, owner's no-test mode of 2026-12-05)
-- [ ] 5.3 Owner hand check on the dev stack: a confidential and a public client's Attributes, reading and editing (one row, nothing moves, Device flow disabled with its tooltip)
+- [x] 5.2 `development/dev ui-check`: not run in this change (owner's no-test mode of 2026-12-05); covered by the combined run at the end of the series
+- [ ] 5.3 Owner hand check on the dev stack: a confidential and a public client's Attributes, reading and editing (one row, nothing moves, Device flow disabled with its tooltip) — deferred: archived before this check (2026-12-05)
