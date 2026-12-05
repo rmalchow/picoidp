@@ -47,16 +47,19 @@ export const CLIENT_IDENTITY: readonly Field[] = [
 const GRANTS: Field['options'] = [
   { value: 'authorization_code', label: 'authorization_code' },
   { value: 'refresh_token', label: 'refresh_token' },
-  { value: 'client_credentials', label: 'client_credentials', hide: (f) => f['confidential'] === false },
+  { value: 'client_credentials', label: 'client_credentials', off: (f) => (f['confidential'] === false ? 'Confidential clients only' : null) },
+  // The device authorization grant (RFC 8628) is not supported: shown, never choosable.
+  { value: 'urn:ietf:params:oauth:grant-type:device_code', label: 'Device flow', off: () => 'Not supported by this idp' },
 ];
 
 export const CLIENT_PROTOCOL: readonly Field[] = [
   { key: 'redirect_uris', label: 'Redirect URIs', type: 'lines' },
   { key: 'post_logout_redirect_uris', label: 'Post-logout redirect URIs', type: 'lines' },
-  { key: 'grant_types', label: 'Grant types', type: 'multi', options: GRANTS, group: 'Protocol' },
+  { key: 'grant_types', label: 'Grant types', type: 'multi', options: GRANTS, group: 'Grant types', wide: true, headed: true },
   {
     key: 'send_groups',
     label: 'Groups claim',
+    group: 'Protocol',
     type: 'toggle',
     toggleText: 'Send',
     toggleLabel: 'Send groups claim',

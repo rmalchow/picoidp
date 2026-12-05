@@ -90,16 +90,17 @@ describe('AttrForm', () => {
     expect([...cell().querySelectorAll('button')].map((b) => b.getAttribute('title'))).toEqual(['Remove', 'Remove', 'Add']);
   });
 
-  it('groups a client as Identity, URLs, Protocol, Lifetimes; Groups format is disabled while groups are not sent', () => {
+  it('groups a client as Identity, URLs, Grant types, Protocol, Lifetimes; Groups format is disabled while groups are not sent', () => {
     const { el, edit, fixture } = render(CLIENT_FIELDS, { id: 'c', client_id: 'wiki', confidential: false, redirect_uris: [], post_logout_redirect_uris: [], grant_types: [], send_groups: false, groups_format: 'name' });
-    expect([...el.querySelectorAll('.adm-group')].map((h) => h.textContent)).toEqual(['Identity', 'URLs', 'Protocol', 'Lifetimes']);
-    const heads = [...el.querySelectorAll('.adm-fields')].map((g) => g.querySelector('.adm-label')!.textContent!.trim());
-    expect(heads).toEqual(['Client id', 'Launch URL', 'Grant types', 'Access token (s)']);
+    expect([...el.querySelectorAll('.adm-group')].map((h) => h.textContent)).toEqual(['Identity', 'URLs', 'Grant types', 'Protocol', 'Lifetimes']);
+    // The grant types are named by their heading alone (no label of their own): skipped here.
+    const heads = [...el.querySelectorAll('.adm-fields')].flatMap((g) => g.querySelector('.adm-label')?.textContent?.trim() ?? []);
+    expect(heads).toEqual(['Client id', 'Launch URL', 'Groups claim', 'Access token (s)']);
     // Groups claim: one cell holding the switch and the format, no cell of its own for the format
     const labels = [...el.querySelectorAll('.adm-label')].map((l) => l.textContent!.trim());
     expect(labels).toContain('Groups claim');
     expect(labels).not.toContain('Groups format');
-    const cell = () => [...el.querySelectorAll('.adm-fields > div')].find((d) => d.querySelector('.adm-label')!.textContent!.includes('Groups claim'))!;
+    const cell = () => [...el.querySelectorAll('.adm-fields > div')].find((d) => d.querySelector('.adm-label')?.textContent?.includes('Groups claim'))!;
     expect(cell().querySelector('.adm-pair input[role=switch]')!.getAttribute('aria-label')).toBe('Send groups claim');
     expect(cell().querySelector('.adm-pair .adm-box.out.dim')!.textContent!.trim()).toBe('Name');
     edit();

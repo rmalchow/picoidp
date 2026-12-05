@@ -11,7 +11,8 @@ export interface Field {
   key: string;
   label: string;
   type?: 'text' | 'email' | 'url' | 'toggle' | 'state' | 'datetime' | 'date' | 'lines' | 'seconds' | 'select' | 'multi';
-  options?: readonly { value: string; label: string; hide?: (form: Record<string, FormValue>) => boolean }[];
+  /** A multi's options; `off` gives the reason an option cannot be chosen (shown disabled), or null. */
+  options?: readonly { value: string; label: string; off?: (form: Record<string, FormValue>) => string | null }[];
   /** Shown, never sent. */
   readonly?: boolean;
   hint?: string;
@@ -24,6 +25,8 @@ export interface Field {
   wide?: boolean;
   /** The heading of the group the field opens (fields after it belong to it until the next one). */
   group?: string;
+  /** Named by the heading of the group it opens: no label of its own, not split. */
+  headed?: boolean;
   /**
    * A state (type 'state'): a boolean this form never edits, shown as a status pill in both modes. Its
    * text and tone when true and when false; `why` the reason, as a tooltip, when there is one.
@@ -116,9 +119,11 @@ function toApi(f: Field, v: FormValue): unknown {
         <div class="adm-fields">
           @for (f of shownFields(g.fields); track f.key) {
             @let edit = editing() && !f.readonly;
-            @let split = f.type === 'lines' || f.type === 'multi' || !!f.link || !!f.pair;
+            @let split = !f.headed && (f.type === 'lines' || f.type === 'multi' || !!f.link || !!f.pair);
             <div [class.split]="split" [class.wide]="!!f.wide">
+              @if (!f.headed) {
               <label class="adm-label" [attr.for]="edit && f.type !== 'multi' && f.type !== 'lines' ? formId + f.key : null">{{ f.label }}@if (f.required && editing()) {<span class="req" aria-hidden="true">*</span>}@if (f.mark?.(values()); as m) { <span [class]="'pill mark ' + m.tone" [attr.title]="m.why">{{ m.text }}</span>}</label>
+              }
               <div class="adm-ctl">
                 @if (edit) {
                   @switch (f.type) {
@@ -153,7 +158,9 @@ function toApi(f: Field, v: FormValue): unknown {
                     @case ('multi') {
                       <div class="adm-checks" role="group" [attr.aria-label]="f.label">
                         @for (o of f.options; track o.value) {
-                          @if (!o.hide?.(form())) {
+                          @if (o.off?.(form()); as why) {
+                            <div class="adm-box" [attr.title]="why"><idp-toggle [checked]="has(f.key, o.value)" [disabled]="true" [label]="o.label + ': ' + why">{{ o.label }}</idp-toggle></div>
+                          } @else {
                             <div class="adm-box"><idp-toggle [checked]="has(f.key, o.value)" (changed)="toggle(f.key, o.value, $event)">{{ o.label }}</idp-toggle></div>
                           }
                         }
@@ -195,7 +202,9 @@ function toApi(f: Field, v: FormValue): unknown {
                     @case ('multi') {
                       <div class="adm-checks" role="group" [attr.aria-label]="f.label">
                         @for (o of f.options; track o.value) {
-                          @if (!o.hide?.(form())) {
+                          @if (o.off?.(form()); as why) {
+                            <div class="adm-box" [attr.title]="why"><idp-toggle [checked]="asList(value(f)).includes(o.value)" [disabled]="true" [label]="o.label + ': ' + why">{{ o.label }}</idp-toggle></div>
+                          } @else {
                             <div class="adm-box"><idp-toggle [checked]="asList(value(f)).includes(o.value)" [readonly]="true">{{ o.label }}</idp-toggle></div>
                           }
                         }
@@ -246,8 +255,8 @@ function toApi(f: Field, v: FormValue): unknown {
     .adm-line { position: relative; }
     .adm-line > input { padding-right: calc(var(--control-height) + var(--space-1)); }
     .adm-line > .icon-btn { position: absolute; top: 0; bottom: 0; right: 1px; min-height: 0; height: auto; width: calc(var(--control-height) - 2px); margin: 1px 0; }
-    /* Grant types: one toggle per row. */
-    .adm-checks { display: flex; flex-direction: column; gap: var(--space-1); }
+    /* Grant types: one row of toggles, the same in both modes; wraps on a narrow screen rather than scroll. */
+    .adm-checks { display: flex; flex-direction: row; flex-wrap: wrap; gap: var(--space-2) var(--space-5); }
     .ext { display: inline-flex; align-items: center; gap: var(--space-1); overflow-wrap: anywhere; }
     .ext idp-icon { width: 0.9em; height: 0.9em; }
   `,
