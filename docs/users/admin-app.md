@@ -78,7 +78,7 @@ Every object has a page at `/admin/objects/{id}/…` with these tabs, as far as 
 
 | Tab | Folder | User | Group | Client | Needs |
 |---|---|---|---|---|---|
-| Attributes | name; its contents | identity, account, second factor, memberships | name, description, members | settings, who may sign in, secret | `read` |
+| Attributes | name; its contents | identity, account, second factor, memberships | name, description, members | settings, logo, who may sign in, secret | `read` |
 | Access | ✓ | ✓ | ✓ | ✓ | `acl` on the object (Incoming), or on anything (Outgoing) |
 | Theming | | | | ✓ | `read` (`write` to change) |
 | Sign-in | | | | ✓ | `read` (`write` to change) |
@@ -149,6 +149,12 @@ Users:
   to set a user's password directly. Refused for an inactive user.
 - **Remove picture** (needs `write`).
 - **Approve** (needs `write`), for self-registered users; see [Self sign-up](/docs/users/self-sign-up/).
+
+Clients:
+
+- **Logo** card (needs `write` to change): **Change…** opens a searchable grid of "None" and the
+  built-in logos, and **Upload image…** takes a PNG, JPEG or WebP. Each choice applies at once, without
+  Edit/Save; see [Applications](/docs/users/applications/#logo).
 
 ## Members and memberships
 

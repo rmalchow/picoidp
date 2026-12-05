@@ -26,9 +26,10 @@ export function marksOf(o: Ref): Mark[] {
 
 /**
  * <idp-chip [obj]="…" size="compact" />: names a directory object everywhere in the app (design
- * Decision 3). The avatar, a client's logo or the generic application icon, or the kind's icon; the name (a link only when the caller can read it) with
- * a user's email and the state marks; the folders above it, from the root folder (none for an
- * unreadable reference); in lists the display name or description. Styles: `styles.scss` (.chip).
+ * Decision 3). The avatar, a client's logo or the generic application icon, or the kind's icon; the
+ * name (a link only when the caller can read it) with a user's email and the state marks; the
+ * folders above it, from the root folder (none for an unreadable reference); in lists the display
+ * name or description. Styles: `styles.scss` (.chip).
  */
 @Component({
   selector: 'idp-chip',

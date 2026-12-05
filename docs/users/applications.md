@@ -179,6 +179,26 @@ once**. The old secret stops working the moment you confirm, so coordinate with 
 application: have them ready to paste the new value. There is no overlap period with two valid
 secrets.
 
+## Logo
+
+A client has **no logo**, one of the **built-in logos**, or an **uploaded image**. It is set in the
+**Logo** card on the Attributes tab (needs `write` on the client; with `read` you see it): **Change…**
+opens a grid of "None" and the built-in logos, filtered as you type (`home` finds Home Assistant),
+and **Upload image…**. Every choice applies at once and is recorded in the audit log as a change of
+the client's `logo`.
+
+- **Built-in**: the marks of some 80 common self-hosted applications (Jellyfin, Nextcloud, Grafana,
+  Home Assistant, Immich, …), each in its brand colour on a white disc. They come from
+  [Simple Icons](https://simpleicons.org) (CC0); the marks are trademarks of their owners.
+- **Upload**: PNG, JPEG or WebP, at most 2 MiB; scaled down to fit 256 × 256. Use a square icon: the
+  logo is shown in a circle, and a wide image is cut to its middle. SVG is not accepted.
+- **None**: a generic application icon (a plug on a grey disc) is shown instead.
+
+The logo is shown in **My apps**, on the admin Overview's **My applications**, and beside the client's
+name wherever the admin app names it (lists, search, who may sign in, the audit log). It is **not**
+shown on the sign-in page: that page's look is the [login theme](/docs/users/theming/)'s, whose own
+logo you can set per client.
+
 ## Theming and sign-in tabs
 
 Each client can have its own look on the sign-in pages ([Theming](/docs/users/theming/)) and its own
@@ -192,9 +212,8 @@ The **My apps** section of My profile lists every client that **has a launch URL
 user**, by name. A client without a launch URL (an API, a backup job) is never listed. There is no
 other application directory.
 
-Each entry shows the logo of the client's own [login theme](/docs/users/theming/) (not the default
-theme's), or a generic application icon when the client's theme has none. The same list appears on
-the admin app's Overview as **My applications**.
+Each entry shows the client's [logo](#logo), or a generic application icon when it has none. The
+same list appears on the admin app's Overview as **My applications**.
 
 ## Signing out of an application
 

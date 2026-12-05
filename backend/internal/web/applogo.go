@@ -17,14 +17,12 @@ import (
 // clientLogoURL is the host-relative URL of a client's logo, nil without one (client-logos
 // design.md Decision 6): a built-in logo's file, or the upload's file versioned by its digest.
 func clientLogoURL(id uuid.UUID, logo string) *string {
-	var u string
-	switch c := (directory.Client{Logo: logo}); {
-	case logo == "":
+	if logo == "" {
 		return nil
-	case c.LogoDigest() != "":
-		u = "/client-logos/" + id.String() + "?v=" + version(c.LogoDigest())
-	default:
-		u = "/static/app-logos/" + logo + ".svg"
+	}
+	u := "/static/app-logos/" + logo + ".svg"
+	if d := (directory.Client{Logo: logo}).LogoDigest(); d != "" {
+		u = "/client-logos/" + id.String() + "?v=" + version(d)
 	}
 	return &u
 }

@@ -38,11 +38,11 @@ Paths are under `backend/internal/` or `frontend/projects/` unless written out.
 
 ## 6. Docs
 
-- [ ] 6.1 `docs/users/applications.md`: "Logo" (none, built-in, upload; where it shows; the generic icon; not on the sign-in page, which uses the login theme's logo); "My apps" no longer says the logo is the client theme's
-- [ ] 6.2 `docs/users/theming.md`: the Logo row's "where shown" drops My apps and the Overview
-- [ ] 6.3 `docs/users/admin-app.md`: the client page's Logo card
+- [x] 6.1 `docs/users/applications.md`: "Logo" (none, built-in, upload; where it shows; the generic icon; not on the sign-in page, which uses the login theme's logo); "My apps" no longer says the logo is the client theme's
+- [x] 6.2 `docs/users/theming.md`: the Logo row's "where shown" drops My apps and the Overview
+- [x] 6.3 `docs/users/admin-app.md`: the client page's Logo card
 
 ## 7. Checks
 
-- [ ] 7.1 `npx openspec validate client-logos --strict` passes
-- [ ] 7.2 `development/dev test`, `check` and `ui-check`: not run in this change (owner's no-test mode); covered by the combined run at the end of the series
+- [x] 7.1 `npx openspec validate client-logos --strict` passes
+- [x] 7.2 `development/dev test`, `check` and `ui-check`: not run in this change (owner's no-test mode); covered by the combined run at the end of the series
