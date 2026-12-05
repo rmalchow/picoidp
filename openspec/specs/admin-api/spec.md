@@ -274,7 +274,8 @@ request:
 `GET /api/folders/{id}/children` SHALL list the folder's readable child folders, users, groups and clients.
 `GET /api/objects/{id}` SHALL return the object's attributes and the folders above it, from the root down.
 A user SHALL be returned with whether the user is active, when it was approved or that it awaits approval,
-whether it has a second factor, whether it has a TOTP secret and how many passkeys it has, and never a
+whether its email is verified, whether it has a second factor, whether it has a TOTP secret and how many
+passkeys it has, and never a
 factor's secret, identifier, name or key; and a client with its
 settings and its principals, each named as a related object, and never its secret or secret hash.
 Listings and search results MAY omit a client's principals.
@@ -311,11 +312,16 @@ Listings and search results MAY omit a client's principals.
 - **WHEN** carol, holding `read` on walter, who has a TOTP secret and two passkeys, requests walter
 - **THEN** the response gives him with a second factor, a TOTP secret and two passkeys, and no passkey's name, id or key
 
+#### Scenario: Unverified email
+- **WHEN** an administrator requests dave, whom an administrator created and who has not yet verified his email
+- **THEN** the response gives his email as not verified
+
 ### Requirement: Directory writes
 `POST /api/folders/{id}/{folders|users|groups|clients}` SHALL create an object of that kind in the folder,
 `PATCH /api/objects/{id}` SHALL change the attributes the body names, valid for the object's kind,
 `DELETE /api/objects/{id}` SHALL delete the object, and `POST /api/objects/{id}/move` SHALL move it to the
-folder the body names, each under the directory's rules. A value the directory refuses SHALL be answered
+folder the body names, each under the directory's rules. Whether a user's email is verified SHALL NOT be settable through the API: a
+body naming it SHALL be refused with 400. A value the directory refuses SHALL be answered
 with 422 naming the field, a conflict on a unique value with 409 naming the field, and a refused delete or
 move (non-empty folder, root folder, cycle) with 409. A create or change SHALL answer with the resulting
 object.
@@ -332,10 +338,14 @@ object.
 - **WHEN** an administrator holding `delete` on `staff` deletes it while it contains a user
 - **THEN** the response is 409 and the folder remains
 
+#### Scenario: Verification not settable
+- **WHEN** an administrator holding `write` on dave patches dave with `{"email_verified": true}`
+- **THEN** the response is 400 and dave's email stays unverified
+
 ### Requirement: Memberships over the API
 `GET /api/groups/{id}/members` SHALL list the group's members, which are users, with each membership's
-expiry and note, and with whether each member the caller can read has a TOTP secret and how many
-passkeys it has. `POST /api/groups/{id}/members` SHALL add a user as a member, or renew its membership,
+expiry and note, and with whether each member the caller can read has a verified email, a TOTP secret, and how many
+passkeys. `POST /api/groups/{id}/members` SHALL add a user as a member, or renew its membership,
 under the directory's rules; a readable object that is not a user SHALL be refused with 422 naming
 `member_id`. `DELETE /api/groups/{id}/members/{member}` SHALL remove one.
 `GET /api/principals/{id}/memberships` SHALL list the memberships of a user, each naming the group, with
@@ -366,6 +376,10 @@ with an expiry, and SHALL be paged by the listing cursor, by name, as `{items, n
 #### Scenario: Factors of members
 - **WHEN** an administrator holding `read` on the group `finance` and its members requests its members while walter has a TOTP secret and two passkeys and xena only a TOTP secret
 - **THEN** walter is listed with a TOTP secret and two passkeys, and xena with a TOTP secret and none
+
+#### Scenario: Unverified member
+- **WHEN** an administrator holding `read` on the group `finance` and its members requests its members while xena's email is not verified
+- **THEN** xena is listed with her email as not verified
 
 ### Requirement: ACLs over the API
 `GET /api/objects/{id}/acl` SHALL list the entries applying to the object, each naming its principal, its
@@ -414,8 +428,8 @@ without any of those entries giving it.
 
 ### Requirement: User credentials over the API
 `POST /api/users/{id}/password-reset` SHALL email the user a link to set a new password, worded for a
-first password when the user has none, under the reset rules; for an inactive user it SHALL be refused with
-409. `DELETE /api/users/{id}/mfa` SHALL remove the user's TOTP secret, passkeys and recovery codes in one
+first password when the user has none, under the reset rules, whether or not the user's email is verified; for an inactive user it SHALL be
+refused with 409. It SHALL require `credentials` on the user; `write` alone SHALL NOT suffice. `DELETE /api/users/{id}/mfa` SHALL remove the user's TOTP secret, passkeys and recovery codes in one
 transaction, each removal audited as when the user removes it. `DELETE /api/users/{id}/avatar` SHALL
 remove the user's avatar. The administrator SHALL never receive a reset link or token. A reset requested
 through the API SHALL be recorded in the audit trail with the caller as actor before the email is queued,
@@ -428,6 +442,14 @@ also when the one-email-per-minute rule suppresses the email.
 #### Scenario: Second factors removed
 - **WHEN** an administrator removes the second factors of alice, who has a TOTP secret and two passkeys
 - **THEN** alice has none, her recovery codes are gone, and three removal events name the administrator as actor
+
+#### Scenario: Reset with write only
+- **WHEN** dora, holding `write` but not `credentials` on alice, requests a password reset for alice
+- **THEN** the response is 403 and no email is sent
+
+#### Scenario: Reset to an unverified address
+- **WHEN** carol, holding `credentials` on dave, whose email is not verified, requests a password reset for dave
+- **THEN** the response is 202 and dave receives a reset email
 
 ### Requirement: Client administration
 Creating a confidential client and `POST /api/clients/{id}/secret` SHALL return the client's new secret

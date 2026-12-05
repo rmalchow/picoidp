@@ -120,8 +120,8 @@ SHALL be answered with a page saying the account exists and offering to sign in;
 return target's scope SHALL be answered with a page saying so; a username or email address another user
 has SHALL lead to the sign-up form with the values kept except the password and the refusal at its field.
 Otherwise the user SHALL be created once, enabled, in the scope's effective sign-up folder at that time,
-with the pending sign-up's password, in one transaction with its audit events, which SHALL name the user as actor
-and record that it signed up. Where the scope's effective `require_approval` is false, the user SHALL be
+with the pending sign-up's password and its email verified, in one transaction with its audit events, which SHALL name the user as actor
+and record that it signed up and that its email was verified by the sign-up. Where the scope's effective `require_approval` is false, the user SHALL be
 approved at creation, a session SHALL be created as by a password sign-in, and the response SHALL
 redirect to the pending sign-up's return target, accepted under the return-target rules at that time; where it is
 true, the user SHALL await approval and the response SHALL be
@@ -133,11 +133,11 @@ a page saying so.
 
 #### Scenario: Created without approval
 - **WHEN** crm's effective `require_approval` is false and nina confirms her link
-- **THEN** nina exists in crm's sign-up folder, approved, the browser holds a session of nina with the methods `pwd`, and the response redirects to the return target
+- **THEN** nina exists in crm's sign-up folder, approved, with her email verified, the browser holds a session of nina with the methods `pwd`, and the response redirects to the return target
 
 #### Scenario: Created awaiting approval
 - **WHEN** crm's effective `require_approval` is true and nina confirms her link
-- **THEN** nina exists awaiting approval, no session is created, and the page says that the account awaits approval
+- **THEN** nina exists awaiting approval with her email verified, no session is created, and the page says that the account awaits approval
 
 #### Scenario: Link without the password
 - **WHEN** someone holding nina's link but not her password confirms it with a wrong password
@@ -165,7 +165,7 @@ a page saying so.
 
 #### Scenario: Audited
 - **WHEN** nina's account is created from her link
-- **THEN** a `user.create` event and a `user.password.set` event with detail `{"via":"signup"}` name nina as actor
+- **THEN** a `user.create` event, a `user.password.set` event with detail `{"via":"signup"}` and a `user.email.verified` event with detail `{"via":"signup"}` name nina as actor
 
 ### Requirement: Access after sign-up
 Sign-up SHALL write no ACL entry and no group membership for the new user: the user SHALL hold exactly

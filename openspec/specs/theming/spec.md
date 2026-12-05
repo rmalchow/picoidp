@@ -100,7 +100,8 @@ theme, and one empty in both SHALL show the built-in look. A page SHALL belong t
 `client_id` on `/oauth2/authorize`; on `/oauth2/logout`, to the audience of a verified `id_token_hint`,
 else to its `client_id`, except a page refusing the hint; on `/login` and `/login/passkey`, to the
 `client_id` of an accepted return target whose path is `/oauth2/authorize`; on `/signup`, likewise by its
-return target; on the second-factor form, to that of the pending sign-in's return target; and on the pages
+return target; on the second-factor form, to that of the pending sign-in's return target; on the email
+verification form, to that of the pending verification's return target; and on the pages
 of a sign-up link, to that of the return target its pending sign-up holds. Any other page, and a page naming no directory
 client, SHALL show the default theme. The client SHALL serve only to pick the theme. A page reporting
 an internal error, and a page whose themes cannot be read, SHALL be served in the built-in look.
@@ -120,6 +121,14 @@ an internal error, and a page whose themes cannot be read, SHALL be served in th
 #### Scenario: Second factor
 - **WHEN** alice signs in from `/login?return=/oauth2/authorize?client_id=crm` and is sent to `/login/mfa`
 - **THEN** `/login/mfa` shows crm's theme
+
+#### Scenario: Email verification
+- **WHEN** bob, whose email is not verified, signs in from `/login?return=/oauth2/authorize?client_id=crm` and is sent to `/login/email`
+- **THEN** `/login/email` shows crm's theme
+
+#### Scenario: Email verification link
+- **WHEN** bob's verification link is opened on a device without his pending verification while crm has a theme
+- **THEN** the page shows the default theme
 
 #### Scenario: Return target on another page
 - **WHEN** `/password/forgot?return=/oauth2/authorize?client_id=crm` is served while crm has a theme

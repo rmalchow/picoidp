@@ -82,7 +82,7 @@ declares, and refused with 415 otherwise; a JSON body with an unknown field SHAL
 - **THEN** it is refused with 415 and the password is unchanged
 
 ### Requirement: Own profile
-`GET /api/me` SHALL return the caller's id, username, email, display name, given name, family name, the
+`GET /api/me` SHALL return the caller's id, username, email, whether the email is verified, display name, given name, family name, the
 URL of their avatar or none, and the list of fields the caller may change; that list SHALL NOT contain
 the email. It SHALL also return
 `admin_url`, the absolute URL of the admin app, when the caller holds at least one ACL entry through any of
@@ -100,6 +100,10 @@ recorded with the caller as actor and SHALL return the updated profile.
 #### Scenario: Email without write
 - **WHEN** `alice`, holding no entry, patches her display name and email in one request
 - **THEN** the request is refused with 403 and neither field changes
+
+#### Scenario: Verification state
+- **WHEN** `dave`, whose email is not verified, requests `GET /api/me`
+- **THEN** the response gives his email as not verified, and a `PATCH /api/me` naming the verification state is refused and changes nothing
 
 #### Scenario: Email with write
 - **WHEN** `alice` holds `write` on herself and patches her email
@@ -283,7 +287,7 @@ show each of them as a link to its launch URL, and an empty state when there is 
 
 ### Requirement: Email in the profile app
 The profile app SHALL show the user's email as text, never as an input, with a hint that only an
-administrator changes it.
+administrator changes it, and SHALL show whether it is verified, read-only.
 
 #### Scenario: Editing names
 - **WHEN** `alice`, holding `write` on herself, opens the Profile section and starts editing
@@ -292,4 +296,12 @@ administrator changes it.
 #### Scenario: Viewing
 - **WHEN** `alice`, holding no entry, opens the Profile section without editing
 - **THEN** her email is text with the hint "Only an administrator can change this."
+
+#### Scenario: Unverified shown
+- **WHEN** `dave`, whose email is not verified, opens the Profile section
+- **THEN** his email carries a "Not verified" mark and nothing offers to verify it
+
+#### Scenario: Verified shown
+- **WHEN** `alice`, whose email is verified, opens the Profile section
+- **THEN** her email carries a "Verified" mark
 

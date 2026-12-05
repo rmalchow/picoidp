@@ -56,4 +56,4 @@ PostgreSQL and MariaDB (`internal/db/dbtest`, `development/dev test`).
 - [x] 7.2 `development/dev test` passes (store tests on all three databases)
 - [x] 7.3 `development/dev ui-check` passes
 - [x] 7.4 `npx openspec validate email-verification --strict` passes
-- [ ] 7.5 Owner hand check in the browser: an unverified user signs in, receives the mail (local mail catcher), enters the code; another follows the link on a second browser; admin app shows the Unverified pill; profile shows the state
+- [ ] 7.5 Owner hand check in the browser: an unverified user signs in, receives the mail (local mail catcher), enters the code; another follows the link on a second browser; admin app shows the Unverified pill; profile shows the state — deferred: archived before this check (2026-12-05); it is done after the fact.
