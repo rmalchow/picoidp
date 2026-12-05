@@ -146,6 +146,13 @@ anyway: set up an authenticator app or a passkey in My profile › Security.
 Not for signing in with "Sign in with a passkey". Keep the password anyway: it is the way back if
 your passkeys are lost, and some security keys without a PIN may only work as a second step.
 
+**My security key works in Firefox but Chrome says "Your device can't be used with this site".**
+Chrome and other Chromium browsers only look up a passkey stored on a security key when the key has
+a PIN; without one, "Sign in with a passkey" finds nothing. Sign in with your password and use the
+key as the second step, which works in every browser, or set a PIN on the key (in Chrome: Settings ›
+Privacy and security › Security › Manage security keys). With a PIN the key also signs in alone and
+counts as both steps where two-step sign-in is required.
+
 **I lost my recovery codes but still have my phone.**
 Sign in, open My profile › Security › Recovery codes and issue a new set. The old codes stop working.
 
