@@ -312,8 +312,9 @@ export class AdminApi {
     return this.createAnywhere;
   }
 
-  async children(id: string): Promise<DirObject[]> {
-    return (await this.get<{ items: DirObject[] }>(`/api/folders/${enc(id)}/children`)).items;
+  /** One page of a folder's readable children: folders, users, groups, clients, each kind by name. */
+  children(id: string, after?: string, limit?: number): Promise<Page<DirObject>> {
+    return this.get<Page<DirObject>>(`/api/folders/${enc(id)}/children`, relationParams({ after, limit }));
   }
 
   object(id: string): Promise<DirObject> {

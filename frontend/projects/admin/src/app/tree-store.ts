@@ -4,7 +4,7 @@ import { AdminApi, type DirObject } from './admin-api';
 /**
  * The picker's folder tree (design Decision 5): it starts at the root folder (`top`), which every caller
  * with roots can read because read extends upwards (read-upwards Decision 7), and opens on load
- * along the path to each of the caller's roots. Also: loaded folder children and expanded folders.
+ * along the path to each of the caller's roots. Also: loaded sub-folders and expanded folders.
  */
 @Injectable({ providedIn: 'root' })
 export class TreeStore {
@@ -40,13 +40,23 @@ export class TreeStore {
     for (const r of roots) for (const p of r.path ?? []) await this.expand(p.id);
   }
 
-  /** Loads a folder's children (once, until invalidated). */
+  /**
+   * Loads a folder's sub-folders (once, until invalidated): folders come first in the listing, so pages
+   * are requested until one holds another kind or none follows (folder-children-pagination Decision 7).
+   */
   async load(id: string, force = false): Promise<DirObject[]> {
     const have = this.children().get(id);
     if (have && !force) return have;
-    const items = await this.api.children(id);
-    this.children.update((m) => new Map(m).set(id, items));
-    return items;
+    const folders: DirObject[] = [];
+    let after: string | undefined;
+    for (;;) {
+      const page = await this.api.children(id, after);
+      folders.push(...page.items.filter((o) => o.kind === 'folder'));
+      if (!page.next || page.items.some((o) => o.kind !== 'folder')) break;
+      after = page.next;
+    }
+    this.children.update((m) => new Map(m).set(id, folders));
+    return folders;
   }
 
   async expand(id: string): Promise<void> {

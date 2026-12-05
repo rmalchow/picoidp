@@ -8,7 +8,7 @@ const o = (name: string, kind: DirObject['kind']) => ({ id: name, kind, name, fo
 
 async function setup(kinds: DirObject['kind'][]) {
   const search = vi.fn(async (q: string, opts: SearchQuery) => ({ items: [o((q || 'x') + '-' + opts.kind, opts.kind!)], next: null, total: 1 }));
-  TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: AdminApi, useValue: { session: signal(null), search, children: vi.fn(async () => []), object: vi.fn() } }] });
+  TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: AdminApi, useValue: { session: signal(null), search, children: vi.fn(async () => ({ items: [], next: null, total: 0 })), object: vi.fn() } }] });
   const fixture = TestBed.createComponent(Picker);
   fixture.componentRef.setInput('kinds', kinds);
   fixture.componentRef.setInput('placeholder', 'Add…');

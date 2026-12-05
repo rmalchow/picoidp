@@ -7,7 +7,7 @@ import { FolderField } from './folder-field';
 const staff = { id: 'staff', kind: 'folder', name: 'staff' } as Ref;
 
 function setup(value: Ref | null) {
-  const api = { session: signal(null), search: vi.fn(async () => ({ items: [], next: null })), children: vi.fn(async () => []) };
+  const api = { session: signal(null), search: vi.fn(async () => ({ items: [], next: null })), children: vi.fn(async () => ({ items: [], next: null, total: 0 })) };
   TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: AdminApi, useValue: api }] });
   const fixture = TestBed.createComponent(FolderField);
   fixture.componentRef.setInput('value', value);

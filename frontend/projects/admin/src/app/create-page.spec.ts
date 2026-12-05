@@ -24,7 +24,7 @@ describe('create body', () => {
 });
 
 function setup(api: Record<string, unknown>, folder?: string) {
-  TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: AdminApi, useValue: { session: signal(null), search: vi.fn(async () => ({ items: [], next: null })), children: vi.fn(async () => []), ...api } }] });
+  TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: AdminApi, useValue: { session: signal(null), search: vi.fn(async () => ({ items: [], next: null })), children: vi.fn(async () => ({ items: [], next: null, total: 0 })), ...api } }] });
   const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
   const fixture = TestBed.createComponent(CreatePage);
   fixture.componentRef.setInput('kind', 'client');

@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { AdminApi, type DirObject, type Ref, type Session } from './admin-api';
+import { AdminApi, type DirObject, type Page, type Ref, type Session } from './admin-api';
 import { TreeStore } from './tree-store';
 
 function f(id: string, kind: DirObject['kind'] = 'folder', path?: Ref[]): DirObject {
@@ -10,7 +10,11 @@ function f(id: string, kind: DirObject['kind'] = 'folder', path?: Ref[]): DirObj
 const way = [{ id: 'root', name: '/' }, { id: 'staff', name: 'staff' }];
 
 function store(roots: DirObject[]) {
-  const children = vi.fn(async (id: string) => (id === 'staff' ? [f('engineering')] : [f('alice', 'user')]));
+  const children = vi.fn(async (id: string, _after?: string): Promise<Page<DirObject>> => ({
+    items: id === 'staff' ? [f('engineering')] : [f('alice', 'user')],
+    next: null,
+    total: 1,
+  }));
   const object = vi.fn(async (id: string) => f(id));
   const session = signal<Session | null>({ user: { id: 'b', username: 'bob', display_name: 'Bob', avatar_url: null }, roots, profile_url: '' });
   TestBed.configureTestingModule({ providers: [{ provide: AdminApi, useValue: { session, children, object } }] });
@@ -40,5 +44,27 @@ describe('TreeStore', () => {
     const { store: s } = store([]);
     await s.start([]);
     expect(s.nodes()).toEqual([]);
+  });
+
+  it('loads a folder in one request when its first page ends in another kind, caching folders only', async () => {
+    const { store: s, children } = store([]);
+    children.mockResolvedValueOnce({ items: [f('qa'), f('alice', 'user')], next: 'alice', total: 60 });
+    expect((await s.load('eng')).map((o) => o.id)).toEqual(['qa']);
+    expect(children).toHaveBeenCalledTimes(1);
+    expect(s.children().get('eng')!.map((o) => o.id)).toEqual(['qa']);
+  });
+
+  it('follows next while a page holds folders alone (Many sub-folders in the tree)', async () => {
+    const { store: s, children } = store([]);
+    const folders = Array.from({ length: 60 }, (_, i) => f(`f${String(i).padStart(2, '0')}`));
+    const users = Array.from({ length: 40 }, (_, i) => f(`u${i}`, 'user'));
+    children
+      .mockResolvedValueOnce({ items: folders.slice(0, 50), next: 'f49', total: 160 })
+      .mockResolvedValueOnce({ items: [...folders.slice(50), ...users], next: 'u39', total: 160 });
+    const got = await s.load('staff');
+    expect(children).toHaveBeenCalledTimes(2);
+    expect(children).toHaveBeenLastCalledWith('staff', 'f49');
+    expect(got.length).toBe(60);
+    expect(got.every((o) => o.kind === 'folder')).toBe(true);
   });
 });

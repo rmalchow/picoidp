@@ -1,23 +1,13 @@
 import { ChangeDetectionStrategy, Component, ElementRef, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Icon } from '@idp/kit';
-import { AdminApi, type DirObject, type FolderObj, type Kind, type Page } from './admin-api';
+import { AdminApi, type DirObject, type FolderObj, type Kind } from './admin-api';
 import { AttrForm } from './attr-form';
 import { Chip } from './chip';
 import { FOLDER_FIELDS } from './fields';
 import { Pager } from './pager';
 import { Paging } from './paging';
 import { KIND_ICON, can } from './rules';
-
-/**
- * One page of a folder's children, cut from the whole listing: GET /api/folders/{id}/children is not
- * paged, so the cursor is the offset of the page's first child.
- */
-export function pageOf<T>(all: readonly T[], cursor: string | undefined, limit: number): Page<T> {
-  const from = Number(cursor ?? 0);
-  const to = from + limit;
-  return { items: all.slice(from, to), next: to < all.length ? String(to) : null, total: all.length };
-}
 
 /**
  * A folder's Attributes (design Decision 6), as the other kinds': its name, then its children in one
@@ -97,10 +87,7 @@ export class FolderAttrs {
   constructor() {
     effect(() => {
       const id = this.obj().id;
-      untracked(() => {
-        let all: Promise<DirObject[]> | null = null;
-        void this.paging.load(async (cursor, limit) => pageOf(await (all ??= this.api.children(id)), cursor, limit));
-      });
+      untracked(() => void this.paging.load((cursor, limit) => this.api.children(id, cursor, limit)));
     });
   }
 }
