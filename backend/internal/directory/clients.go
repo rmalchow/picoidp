@@ -152,10 +152,9 @@ func canonicalGrantTypes(gts []string) string {
 	return strings.Join(out, " ")
 }
 
-// ValidateClientID is the admin API's client_id rule, for settings configuration.
-func ValidateClientID(v string) error { return validateSlug(v) }
-
-func validateSlug(v string) error {
+// ValidateSlug is the rule for a client's slug, the protocol's client_id; settings
+// configuration names clients by it.
+func ValidateSlug(v string) error {
 	const f = "client_id"
 	if v == "" {
 		return invalid(f, "required")
@@ -214,16 +213,16 @@ func validateTTL(field string, v *int, lo, hi int) error {
 
 // validateClient checks a client row as it will be stored.
 func validateClient(c *Client) error {
-	if err := validateSlug(c.Slug); err != nil {
+	if err := ValidateSlug(c.Slug); err != nil {
 		return err
 	}
-	if err := validateText("name", c.Name, 1); err != nil {
+	if err := validateText("display_name", c.Name, 1); err != nil {
 		return err
 	}
 	if err := validateURIs("redirect_uris", c.RedirectURIs); err != nil {
 		return err
 	}
-	if err := validateURIs("post_logout_uris", c.PostLogoutURIs); err != nil {
+	if err := validateURIs("post_logout_redirect_uris", c.PostLogoutURIs); err != nil {
 		return err
 	}
 	if c.LaunchURL != "" && !ValidClientURL(c.LaunchURL) {

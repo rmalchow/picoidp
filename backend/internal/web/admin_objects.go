@@ -142,20 +142,6 @@ type (
 	}
 )
 
-// clientFields maps the directory's field names of a client onto the JSON names.
-var clientFields = map[string]string{"name": "display_name", "post_logout_uris": "post_logout_redirect_uris"}
-
-// clientFail is adminFail with a client's field names as the API spells them.
-func (h *handler) clientFail(w http.ResponseWriter, r *http.Request, err error) {
-	var inv *directory.InvalidError
-	if errors.As(err, &inv) {
-		if f, ok := clientFields[inv.Field]; ok {
-			err = &directory.InvalidError{Field: f, Reason: inv.Reason}
-		}
-	}
-	h.adminFail(w, r, err)
-}
-
 func val[T any](p *T) T {
 	var zero T
 	if p == nil {
@@ -234,7 +220,7 @@ func (h *handler) patchObject(w http.ResponseWriter, r *http.Request, a adm) {
 			OfflineIdleTTL: in.OfflineIdleTTL.patch(), OfflineMaxTTL: in.OfflineMaxTTL.patch(),
 		})
 		if err != nil {
-			h.clientFail(w, r, err)
+			h.adminFail(w, r, err)
 			return
 		}
 	}
@@ -280,10 +266,9 @@ func (h *handler) createObject(kind string) func(http.ResponseWriter, *http.Requ
 		}
 		ctx, actor := r.Context(), a.actor()
 		var (
-			id     uuid.UUID
-			extra  map[string]any
-			err    error
-			failed = h.adminFail
+			id    uuid.UUID
+			extra map[string]any
+			err   error
 		)
 		switch kind {
 		case directory.KindFolder:
@@ -319,7 +304,6 @@ func (h *handler) createObject(kind string) func(http.ResponseWriter, *http.Requ
 			if !decode(w, r, &in) || !need(w, set, access.Create) {
 				return
 			}
-			failed = h.clientFail
 			var c directory.Client
 			var secret string
 			c, secret, err = h.dir.CreateClient(ctx, actor, folder.ID, directory.ClientInput{
@@ -335,7 +319,7 @@ func (h *handler) createObject(kind string) func(http.ResponseWriter, *http.Requ
 			}
 		}
 		if err != nil {
-			failed(w, r, err)
+			h.adminFail(w, r, err)
 			return
 		}
 		h.answerObject(w, r, a, id, http.StatusCreated, extra)

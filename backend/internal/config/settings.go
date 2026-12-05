@@ -257,7 +257,7 @@ func (r *settingsReader) walkFile(root *yaml.Node, c *directory.Configured) {
 			clients, _ := r.mapping(p.val, "clients")
 			for _, cp := range clients {
 				key := "clients." + cp.key
-				if err := directory.ValidateClientID(cp.key); err != nil {
+				if err := directory.ValidateSlug(cp.key); err != nil {
 					r.bad(settingsFileVar, cp.line, key, "not a valid client id: "+reason(err))
 					continue
 				}
