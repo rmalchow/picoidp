@@ -44,8 +44,8 @@ func (h *handler) adminSession(w http.ResponseWriter, r *http.Request, a adm) {
 		items = append(items, it)
 	}
 	// Each root with the folders above it, from the root down ([] for the root folder), as
-	// objectAnswer gives them: all of them, since read extends upwards (read-upwards Decision 6).
-	roots, err := h.listJSON(ctx, a, items)
+	// objectOf gives them: all of them, since read extends upwards (read-upwards Decision 6).
+	roots, err := h.listOf(ctx, a, items)
 	if err != nil {
 		h.adminFail(w, r, err)
 		return
@@ -91,7 +91,7 @@ func (h *handler) children(w http.ResponseWriter, r *http.Request, a adm) {
 		h.adminFail(w, r, err)
 		return
 	}
-	out, err := h.objectsJSON(ctx, page.Items, perms)
+	out, err := h.objectsOf(ctx, page.Items, perms)
 	if err != nil {
 		h.adminFail(w, r, err)
 		return
@@ -104,15 +104,15 @@ func (h *handler) getObject(w http.ResponseWriter, r *http.Request, a adm) {
 	if !ok {
 		return
 	}
-	h.answerObject(w, r, a, obj.ID, http.StatusOK, nil)
+	h.writeObject(w, r, a, obj.ID, http.StatusOK, nil)
 }
 
 // The bodies of PATCH, per kind; a field of another kind is unknown and refused (Decision 11).
 type (
-	folderJSON struct {
+	folderIn struct {
 		Name *string `json:"name"`
 	}
-	userJSON struct {
+	userIn struct {
 		Username    *string             `json:"username"`
 		Email       *string             `json:"email"`
 		DisplayName *string             `json:"display_name"`
@@ -121,11 +121,11 @@ type (
 		Enabled     *bool               `json:"enabled"`
 		ExpiresAt   optional[time.Time] `json:"expires_at"`
 	}
-	groupJSON struct {
+	groupIn struct {
 		Name        *string `json:"name"`
 		Description *string `json:"description"`
 	}
-	clientJSON struct {
+	clientIn struct {
 		ClientID       *string       `json:"client_id"`
 		DisplayName    *string       `json:"display_name"`
 		Confidential   *bool         `json:"confidential"`
@@ -159,7 +159,7 @@ func (h *handler) patchObject(w http.ResponseWriter, r *http.Request, a adm) {
 	var err error
 	switch obj.Kind {
 	case directory.KindFolder:
-		var in folderJSON
+		var in folderIn
 		if !decode(w, r, &in) || !need(w, set, access.Write) {
 			return
 		}
@@ -167,7 +167,7 @@ func (h *handler) patchObject(w http.ResponseWriter, r *http.Request, a adm) {
 			_, err = h.dir.UpdateFolder(ctx, actor, obj.ID, *in.Name)
 		}
 	case directory.KindUser:
-		var in userJSON
+		var in userIn
 		if !decode(w, r, &in) {
 			return
 		}
@@ -202,13 +202,13 @@ func (h *handler) patchObject(w http.ResponseWriter, r *http.Request, a adm) {
 		}
 		_, err = h.dir.UpdateUser(ctx, actor, obj.ID, p)
 	case directory.KindGroup:
-		var in groupJSON
+		var in groupIn
 		if !decode(w, r, &in) || !need(w, set, access.Write) {
 			return
 		}
 		_, err = h.dir.UpdateGroup(ctx, actor, obj.ID, directory.GroupPatch{Name: in.Name, Description: in.Description})
 	case directory.KindClient:
-		var in clientJSON
+		var in clientIn
 		if !decode(w, r, &in) || !need(w, set, access.Write) {
 			return
 		}
@@ -228,7 +228,7 @@ func (h *handler) patchObject(w http.ResponseWriter, r *http.Request, a adm) {
 		h.adminFail(w, r, err)
 		return
 	}
-	h.answerObject(w, r, a, obj.ID, http.StatusOK, nil)
+	h.writeObject(w, r, a, obj.ID, http.StatusOK, nil)
 }
 
 func (h *handler) deleteObject(w http.ResponseWriter, r *http.Request, a adm) {
@@ -272,7 +272,7 @@ func (h *handler) createObject(kind string) func(http.ResponseWriter, *http.Requ
 		)
 		switch kind {
 		case directory.KindFolder:
-			var in folderJSON
+			var in folderIn
 			if !decode(w, r, &in) || !need(w, set, access.Create) {
 				return
 			}
@@ -280,7 +280,7 @@ func (h *handler) createObject(kind string) func(http.ResponseWriter, *http.Requ
 			f, err = h.dir.CreateFolder(ctx, actor, folder.ID, val(in.Name))
 			id = f.ID
 		case directory.KindUser:
-			var in userJSON
+			var in userIn
 			if !decode(w, r, &in) || !need(w, set, access.Create) {
 				return
 			}
@@ -292,7 +292,7 @@ func (h *handler) createObject(kind string) func(http.ResponseWriter, *http.Requ
 			})
 			id = u.ID
 		case directory.KindGroup:
-			var in groupJSON
+			var in groupIn
 			if !decode(w, r, &in) || !need(w, set, access.Create) {
 				return
 			}
@@ -300,7 +300,7 @@ func (h *handler) createObject(kind string) func(http.ResponseWriter, *http.Requ
 			g, err = h.dir.CreateGroup(ctx, actor, folder.ID, val(in.Name), val(in.Description))
 			id = g.ID
 		case directory.KindClient:
-			var in clientJSON
+			var in clientIn
 			if !decode(w, r, &in) || !need(w, set, access.Create) {
 				return
 			}
@@ -322,7 +322,7 @@ func (h *handler) createObject(kind string) func(http.ResponseWriter, *http.Requ
 			h.adminFail(w, r, err)
 			return
 		}
-		h.answerObject(w, r, a, id, http.StatusCreated, extra)
+		h.writeObject(w, r, a, id, http.StatusCreated, extra)
 	}
 }
 
@@ -348,7 +348,7 @@ func (h *handler) moveObject(w http.ResponseWriter, r *http.Request, a adm) {
 		h.adminFail(w, r, err)
 		return
 	}
-	h.answerObject(w, r, a, obj.ID, http.StatusOK, nil)
+	h.writeObject(w, r, a, obj.ID, http.StatusOK, nil)
 }
 
 // findQuery reads search's parameters but under, which names a folder search resolves; it
@@ -457,7 +457,7 @@ func (h *handler) search(w http.ResponseWriter, r *http.Request, a adm) {
 			h.adminFail(w, r, err)
 			return
 		}
-		out, err := h.listJSON(ctx, a, items)
+		out, err := h.listOf(ctx, a, items)
 		if err != nil {
 			h.adminFail(w, r, err)
 			return
@@ -473,7 +473,7 @@ func (h *handler) search(w http.ResponseWriter, r *http.Request, a adm) {
 		h.adminFail(w, r, err)
 		return
 	}
-	out, err := h.listJSON(ctx, a, page.Items)
+	out, err := h.listOf(ctx, a, page.Items)
 	if err != nil {
 		h.adminFail(w, r, err)
 		return
@@ -639,7 +639,7 @@ func (h *handler) audit(w http.ResponseWriter, r *http.Request, a adm) {
 	// Targets and actors as references (admin-ux Decision 13). A gone target keeps the name its
 	// event recorded; an actor is a reference only as an existing user the caller can read, and
 	// is marked deleted only in the whole trail, where the caller reads every existing user.
-	rs, err := h.refsJSON(ctx, a, ids)
+	rs, err := h.refsOf(ctx, a, ids)
 	if err != nil {
 		h.adminFail(w, r, err)
 		return

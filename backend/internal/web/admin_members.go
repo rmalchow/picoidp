@@ -96,7 +96,7 @@ func (h *handler) relations(w http.ResponseWriter, r *http.Request, a adm, key, 
 	for i, m := range list.Items {
 		ids[i] = m.ID
 	}
-	rs, err := h.refsJSON(ctx, a, ids)
+	rs, err := h.refsOf(ctx, a, ids)
 	if err != nil {
 		h.adminFail(w, r, err)
 		return

@@ -47,7 +47,7 @@ func (h *handler) approveUser(w http.ResponseWriter, r *http.Request, a adm) {
 		return
 	}
 	h.auth.SendApproved(u)
-	h.answerObject(w, r, a, u.ID, http.StatusOK, nil)
+	h.writeObject(w, r, a, u.ID, http.StatusOK, nil)
 }
 
 // removeMFA is DELETE /api/users/{id}/mfa: TOTP, passkeys and recovery codes, at once.
@@ -130,7 +130,7 @@ func (h *handler) addClientPrincipal(w http.ResponseWriter, r *http.Request, a a
 		h.adminFail(w, r, err)
 		return
 	}
-	h.answerObject(w, r, a, obj.ID, http.StatusOK, nil)
+	h.writeObject(w, r, a, obj.ID, http.StatusOK, nil)
 }
 
 // removeClientPrincipal is DELETE /api/clients/{id}/principals/{principal}: write on the client;
@@ -152,5 +152,5 @@ func (h *handler) removeClientPrincipal(w http.ResponseWriter, r *http.Request, 
 		h.adminFail(w, r, err)
 		return
 	}
-	h.answerObject(w, r, a, obj.ID, http.StatusOK, nil)
+	h.writeObject(w, r, a, obj.ID, http.StatusOK, nil)
 }

@@ -188,7 +188,7 @@ func decode(w http.ResponseWriter, r *http.Request, dst any) bool {
 	return true
 }
 
-type profile struct {
+type profileOut struct {
 	ID            uuid.UUID `json:"id"`
 	Username      string    `json:"username"`
 	Email         string    `json:"email"`
@@ -201,8 +201,8 @@ type profile struct {
 	AdminURL      string    `json:"admin_url,omitempty"` // only for a user holding some ACL entry
 }
 
-func (h *handler) profileOf(ctx context.Context, u directory.User) (profile, error) {
-	p := profile{
+func (h *handler) profileOf(ctx context.Context, u directory.User) (profileOut, error) {
+	p := profileOut{
 		ID: u.ID, Username: u.Username, Email: u.Email, EmailVerified: u.EmailVerified,
 		DisplayName: u.DisplayName, GivenName: u.GivenName, FamilyName: u.FamilyName,
 		Editable: []string{"display_name", "given_name", "family_name"},
@@ -240,7 +240,7 @@ func (h *handler) adminAppURL() string {
 	return h.baseURL + "/admin/"
 }
 
-func (h *handler) answerProfile(w http.ResponseWriter, r *http.Request, u directory.User) {
+func (h *handler) writeProfile(w http.ResponseWriter, r *http.Request, u directory.User) {
 	p, err := h.profileOf(r.Context(), u)
 	if err != nil {
 		h.apiFail(w, r, err)
@@ -250,7 +250,7 @@ func (h *handler) answerProfile(w http.ResponseWriter, r *http.Request, u direct
 }
 
 func (h *handler) getMe(w http.ResponseWriter, r *http.Request, m me) {
-	h.answerProfile(w, r, m.cur.User)
+	h.writeProfile(w, r, m.cur.User)
 }
 
 func (h *handler) patchMe(w http.ResponseWriter, r *http.Request, m me) {
@@ -278,7 +278,7 @@ func (h *handler) patchMe(w http.ResponseWriter, r *http.Request, m me) {
 		FamilyName: same(in.FamilyName, u.FamilyName),
 	}
 	if p == (directory.UserPatch{}) {
-		h.answerProfile(w, r, u)
+		h.writeProfile(w, r, u)
 		return
 	}
 	// The email is changed only through the admin API, whatever the caller holds on herself.
@@ -300,7 +300,7 @@ func (h *handler) patchMe(w http.ResponseWriter, r *http.Request, m me) {
 		h.apiFail(w, r, err)
 		return
 	}
-	h.answerProfile(w, r, u)
+	h.writeProfile(w, r, u)
 }
 
 func (h *handler) putAvatar(w http.ResponseWriter, r *http.Request, m me) {

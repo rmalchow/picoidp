@@ -20,14 +20,14 @@ type entryOut struct {
 	Via        map[string]any    `json:"via,omitempty"`
 }
 
-// entriesJSON names the principals and targets of entries as references (admin-ux Decision 12),
+// entriesOf names the principals and targets of entries as references (admin-ux Decision 12),
 // in one batch.
-func (h *handler) entriesJSON(ctx context.Context, a adm, es []access.Applied) ([]entryOut, error) {
+func (h *handler) entriesOf(ctx context.Context, a adm, es []access.Applied) ([]entryOut, error) {
 	ids := make([]uuid.UUID, 0, 2*len(es))
 	for _, e := range es {
 		ids = append(ids, e.PrincipalID, e.TargetID)
 	}
-	rs, err := h.refsJSON(ctx, a, ids)
+	rs, err := h.refsOf(ctx, a, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -84,7 +84,7 @@ func (h *handler) principalACL(w http.ResponseWriter, r *http.Request, a adm) {
 			keep = append(keep, access.Applied{Entry: e})
 		}
 	}
-	out, err := h.entriesJSON(ctx, a, keep)
+	out, err := h.entriesOf(ctx, a, keep)
 	if err != nil {
 		h.adminFail(w, r, err)
 		return
@@ -108,7 +108,7 @@ func (h *handler) acl(w http.ResponseWriter, r *http.Request, a adm) {
 		h.adminFail(w, r, err)
 		return
 	}
-	out, err := h.entriesJSON(r.Context(), a, es)
+	out, err := h.entriesOf(r.Context(), a, es)
 	if err != nil {
 		h.adminFail(w, r, err)
 		return
@@ -140,7 +140,7 @@ func (h *handler) grant(w http.ResponseWriter, r *http.Request, a adm) {
 		h.adminFail(w, r, err)
 		return
 	}
-	out, err := h.entriesJSON(r.Context(), a, []access.Applied{{Entry: e}})
+	out, err := h.entriesOf(r.Context(), a, []access.Applied{{Entry: e}})
 	if err != nil {
 		h.adminFail(w, r, err)
 		return
@@ -211,7 +211,7 @@ func (h *handler) effective(w http.ResponseWriter, r *http.Request, a adm) {
 		h.adminFail(w, r, err)
 		return
 	}
-	out, err := h.entriesJSON(ctx, a, es)
+	out, err := h.entriesOf(ctx, a, es)
 	if err != nil {
 		h.adminFail(w, r, err)
 		return

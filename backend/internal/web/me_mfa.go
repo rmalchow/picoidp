@@ -40,8 +40,8 @@ type totpOut struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
-// codesOut is a response carrying recovery codes, never null.
-func codesOut(codes []string) []string {
+// codesOf is a response carrying recovery codes, never null.
+func codesOf(codes []string) []string {
 	if codes == nil {
 		return []string{}
 	}
@@ -101,7 +101,7 @@ func (h *handler) confirmTOTP(w http.ResponseWriter, r *http.Request, m me) {
 		h.apiFail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"recovery_codes": codesOut(codes)})
+	writeJSON(w, http.StatusOK, map[string]any{"recovery_codes": codesOf(codes)})
 }
 
 func (h *handler) deleteTOTP(w http.ResponseWriter, r *http.Request, m me) {
@@ -135,7 +135,7 @@ func (h *handler) addPasskey(w http.ResponseWriter, r *http.Request, m me) {
 		h.apiFail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, map[string]any{"passkey": passkeyOf(p), "recovery_codes": codesOut(codes)})
+	writeJSON(w, http.StatusCreated, map[string]any{"passkey": passkeyOf(p), "recovery_codes": codesOf(codes)})
 }
 
 func (h *handler) renamePasskey(w http.ResponseWriter, r *http.Request, m me) {
@@ -176,5 +176,5 @@ func (h *handler) issueRecoveryCodes(w http.ResponseWriter, r *http.Request, m m
 		h.apiFail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"recovery_codes": codesOut(codes)})
+	writeJSON(w, http.StatusOK, map[string]any{"recovery_codes": codesOf(codes)})
 }

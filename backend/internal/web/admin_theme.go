@@ -24,36 +24,36 @@ var normalizers = map[string]func(context.Context, []byte) (directory.ThemeImage
 	"background": directory.NormalizeBackground,
 }
 
-type themeImageJSON struct {
+type themeImageOut struct {
 	URL         string `json:"url"`
 	ContentType string `json:"content_type"`
 }
 
-// themeJSON is a theme's own values: "" and null where it inherits.
-type themeJSON struct {
+// themeOut is a theme's own values: "" and null where it inherits.
+type themeOut struct {
 	Wordmark   string            `json:"wordmark"`
 	Heading    string            `json:"heading"`
 	Message    string            `json:"message"`
 	Accent     string            `json:"accent"`
-	Logo       *themeImageJSON   `json:"logo"`
-	Background *themeImageJSON   `json:"background"`
+	Logo       *themeImageOut    `json:"logo"`
+	Background *themeImageOut    `json:"background"`
 	UpdatedAt  *time.Time        `json:"updated_at"`
 	Configured map[string]string `json:"configured"` // field → source: IDP_SETTINGS_FILE or the variable
 }
 
-// themeAnswer is the theme of st's scope with its configured fields; st must come from a read
+// themeOf is the theme of st's scope with its configured fields; st must come from a read
 // (configured values laid over), not from a write's stored row (settings-provisioning
 // design.md Decision 10).
-func (h *handler) themeAnswer(st directory.Settings) themeJSON {
+func (h *handler) themeOf(st directory.Settings) themeOut {
 	t := st.Theme
-	out := themeJSON{Wordmark: t.Wordmark, Heading: t.Heading, Message: t.Message, Accent: t.Accent,
+	out := themeOut{Wordmark: t.Wordmark, Heading: t.Heading, Message: t.Message, Accent: t.Accent,
 		Configured: h.configured(st.ID, themeFields)}
-	image := func(which string) *themeImageJSON {
+	image := func(which string) *themeImageOut {
 		ct, digest := t.Image(which)
 		if digest == "" {
 			return nil
 		}
-		return &themeImageJSON{URL: "/theme/" + themeKey(st.ID) + "/" + which + "?v=" + version(digest), ContentType: ct}
+		return &themeImageOut{URL: "/theme/" + themeKey(st.ID) + "/" + which + "?v=" + version(digest), ContentType: ct}
 	}
 	out.Logo, out.Background = image("logo"), image("background")
 	if !t.IsZero() && !st.UpdatedAt.IsZero() {
@@ -113,7 +113,7 @@ func (h *handler) writeTheme(w http.ResponseWriter, r *http.Request, id uuid.UUI
 		h.adminFail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, h.themeAnswer(st))
+	writeJSON(w, http.StatusOK, h.themeOf(st))
 }
 
 func (h *handler) patchTheme(w http.ResponseWriter, r *http.Request, a adm) {

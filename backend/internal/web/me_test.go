@@ -95,7 +95,7 @@ func TestMe(t *testing.T) {
 
 		// Own names: no grant needed; the whole form sent back with only the name changed is fine.
 		resp := s.call(t, "PATCH", "/api/me", alice, js, []byte(`{"username":"alice","email":"alice@example.org","display_name":"Alice Smith"}`))
-		p := decodeBody[profile](t, resp)
+		p := decodeBody[profileOut](t, resp)
 		if resp.StatusCode != 200 || p.DisplayName != "Alice Smith" || p.AvatarURL != nil || resp.Header.Get("Cache-Control") != "no-store" {
 			t.Errorf("own name: %d %+v", resp.StatusCode, p)
 		}
@@ -118,13 +118,13 @@ func TestMe(t *testing.T) {
 			t.Errorf("unknown field: %d", resp.StatusCode)
 		}
 		// Whether the email is verified: returned, never settable here.
-		if p := decodeBody[profile](t, s.call(t, "GET", "/api/me", alice, "", nil)); !p.EmailVerified {
+		if p := decodeBody[profileOut](t, s.call(t, "GET", "/api/me", alice, "", nil)); !p.EmailVerified {
 			t.Errorf("verified alice: %+v", p)
 		}
 		if err := gdb.Model(&directory.User{}).Where("id = ?", users["bob"].ID).Update("email_verified", false).Error; err != nil {
 			t.Fatal(err)
 		}
-		if p := decodeBody[profile](t, s.call(t, "GET", "/api/me", bob, "", nil)); p.EmailVerified {
+		if p := decodeBody[profileOut](t, s.call(t, "GET", "/api/me", bob, "", nil)); p.EmailVerified {
 			t.Errorf("unverified bob: %+v", p)
 		}
 		if resp := s.call(t, "PATCH", "/api/me", bob, js, []byte(`{"email_verified":true}`)); resp.StatusCode != 400 {
@@ -138,7 +138,7 @@ func TestMe(t *testing.T) {
 		if _, err := acl.Grant(ctx, directory.Actor{ID: admin.ID, Name: "admin"}, users["alice"].ID, users["alice"].ID, access.Write, false); err != nil {
 			t.Fatal(err)
 		}
-		p = decodeBody[profile](t, s.call(t, "GET", "/api/me", alice, "", nil))
+		p = decodeBody[profileOut](t, s.call(t, "GET", "/api/me", alice, "", nil))
 		if !slices.Contains(p.Editable, "username") || slices.Contains(p.Editable, "email") {
 			t.Errorf("editable with write: %v", p.Editable)
 		}
@@ -161,11 +161,11 @@ func TestMe(t *testing.T) {
 		}
 		// The whole form sent back with the current email and only the name edited still works.
 		resp = s.call(t, "PATCH", "/api/me", alice, js, []byte(`{"username":"alice","email":"alice@example.org","display_name":"Alice S."}`))
-		if p := decodeBody[profile](t, resp); resp.StatusCode != 200 || p.DisplayName != "Alice S." || p.Email != "alice@example.org" {
+		if p := decodeBody[profileOut](t, resp); resp.StatusCode != 200 || p.DisplayName != "Alice S." || p.Email != "alice@example.org" {
 			t.Errorf("whole form with write: %d %+v", resp.StatusCode, p)
 		}
 		resp = s.call(t, "PATCH", "/api/me", alice, js, []byte(`{"username":"alice2"}`))
-		if p := decodeBody[profile](t, resp); resp.StatusCode != 200 || p.Username != "alice2" {
+		if p := decodeBody[profileOut](t, resp); resp.StatusCode != 200 || p.Username != "alice2" {
 			t.Errorf("username with write: %d %+v", resp.StatusCode, p)
 		}
 		if _, err := dir.UpdateUser(ctx, directory.System, users["alice"].ID, directory.UserPatch{Username: new("alice")}); err != nil {
@@ -206,7 +206,7 @@ func TestMe(t *testing.T) {
 		if resp := s.call(t, "PUT", "/api/me/avatar", alice, "image/png", img.Bytes()); resp.StatusCode != 204 {
 			t.Fatalf("avatar upload: %d", resp.StatusCode)
 		}
-		p = decodeBody[profile](t, s.call(t, "GET", "/api/me", alice, "", nil))
+		p = decodeBody[profileOut](t, s.call(t, "GET", "/api/me", alice, "", nil))
 		if p.AvatarURL == nil {
 			t.Fatal("no avatar URL")
 		}

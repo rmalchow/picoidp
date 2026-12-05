@@ -19,7 +19,7 @@ import (
 // effective values, the default's built-ins included, and a client's also the default's effective
 // values, which its editor names as the "Default" choice.
 
-type effectivePolicyJSON struct {
+type effectivePolicyOut struct {
 	RequireMFA      bool       `json:"require_mfa"`
 	RequirePasskey  bool       `json:"require_passkey"`
 	PasskeyKeyUV    string     `json:"passkey_key_uv"`
@@ -31,7 +31,7 @@ type effectivePolicyJSON struct {
 	SignupFolderID  *uuid.UUID `json:"signup_folder_id"`
 }
 
-type defaultPolicyJSON struct {
+type defaultPolicyOut struct {
 	RequireMFA      *bool                        `json:"require_mfa"`
 	RequirePasskey  *bool                        `json:"require_passkey"`
 	PasskeyKeyUV    *string                      `json:"passkey_key_uv"`
@@ -42,13 +42,13 @@ type defaultPolicyJSON struct {
 	RequireApproval *bool                        `json:"require_approval"`
 	SignupFolderID  *uuid.UUID                   `json:"signup_folder_id"`
 	Overridable     []string                     `json:"overridable"`
-	Effective       effectivePolicyJSON          `json:"effective"`
+	Effective       effectivePolicyOut           `json:"effective"`
 	Configured      map[string]string            `json:"configured"`
 	SignupClients   []map[string]any             `json:"signup_clients"`
 	Refs            map[uuid.UUID]map[string]any `json:"refs"`
 }
 
-type clientPolicyJSON struct {
+type clientPolicyOut struct {
 	RequireMFA      *bool                        `json:"require_mfa"`
 	RequirePasskey  *bool                        `json:"require_passkey"`
 	PasskeyKeyUV    *string                      `json:"passkey_key_uv"`
@@ -59,8 +59,8 @@ type clientPolicyJSON struct {
 	RequireApproval *bool                        `json:"require_approval"`
 	SignupFolderID  *uuid.UUID                   `json:"signup_folder_id"`
 	Locked          []string                     `json:"locked"`
-	Effective       effectivePolicyJSON          `json:"effective"`
-	Default         effectivePolicyJSON          `json:"default"`
+	Effective       effectivePolicyOut           `json:"effective"`
+	Default         effectivePolicyOut           `json:"default"`
 	Configured      map[string]string            `json:"configured"`
 	SignupAdmitted  *bool                        `json:"signup_admitted"`
 	SignupClients   []map[string]any             `json:"signup_clients"`
@@ -76,9 +76,9 @@ func existing(f *uuid.UUID) *uuid.UUID {
 	return f
 }
 
-// policyAnswer is the answer for id from the default's settings and id's own, as read
+// policyOf is the answer for id from the default's settings and id's own, as read
 // (configured values laid over).
-func (h *handler) policyAnswer(ctx context.Context, a adm, id uuid.UUID, def, own directory.Settings) (any, error) {
+func (h *handler) policyOf(ctx context.Context, a adm, id uuid.UUID, def, own directory.Settings) (any, error) {
 	e := directory.Effective(def, own)
 	e.SignupFolderID = existing(e.SignupFolderID)
 	def.Policy.SignupFolderID, own.Policy.SignupFolderID = existing(def.Policy.SignupFolderID), existing(own.Policy.SignupFolderID)
@@ -105,7 +105,7 @@ func (h *handler) policyAnswer(ctx context.Context, a adm, id uuid.UUID, def, ow
 			ids = append(ids, *f)
 		}
 	}
-	rs, err := h.refsJSON(ctx, a, append(ids, clients...))
+	rs, err := h.refsOf(ctx, a, append(ids, clients...))
 	if err != nil {
 		return nil, err
 	}
@@ -121,10 +121,10 @@ func (h *handler) policyAnswer(ctx context.Context, a adm, id uuid.UUID, def, ow
 			clientRefs = append(clientRefs, o)
 		}
 	}
-	eff := effectiveJSON(e)
+	eff := effectiveOf(e)
 	if id == directory.DefaultSettingsID {
 		p := def.Policy
-		return defaultPolicyJSON{
+		return defaultPolicyOut{
 			RequireMFA: p.RequireMFA, RequirePasskey: p.RequirePasskey,
 			PasskeyKeyUV: p.PasskeyKeyUV, PasskeyKey: p.PasskeyKey, PasskeySyncedUV: p.PasskeySyncedUV, PasskeySynced: p.PasskeySynced,
 			AllowSignup: p.AllowSignup, RequireApproval: p.RequireApproval, SignupFolderID: p.SignupFolderID,
@@ -133,18 +133,18 @@ func (h *handler) policyAnswer(ctx context.Context, a adm, id uuid.UUID, def, ow
 		}, nil
 	}
 	p := own.Policy
-	return clientPolicyJSON{
+	return clientPolicyOut{
 		RequireMFA: p.RequireMFA, RequirePasskey: p.RequirePasskey,
 		PasskeyKeyUV: p.PasskeyKeyUV, PasskeyKey: p.PasskeyKey, PasskeySyncedUV: p.PasskeySyncedUV, PasskeySynced: p.PasskeySynced,
 		AllowSignup: p.AllowSignup, RequireApproval: p.RequireApproval, SignupFolderID: p.SignupFolderID,
-		Locked: directory.Locked(def), Effective: eff, Default: effectiveJSON(directory.Effective(def, directory.Settings{})),
+		Locked: directory.Locked(def), Effective: eff, Default: effectiveOf(directory.Effective(def, directory.Settings{})),
 		Configured: h.configured(id, policyFields), SignupAdmitted: admitted, SignupClients: clientRefs, Refs: folders,
 	}, nil
 }
 
-// effectiveJSON is an effective policy as the answers give it.
-func effectiveJSON(e directory.SignInPolicy) effectivePolicyJSON {
-	return effectivePolicyJSON{
+// effectiveOf is an effective policy as the answers give it.
+func effectiveOf(e directory.SignInPolicy) effectivePolicyOut {
+	return effectivePolicyOut{
 		RequireMFA: e.RequireMFA, RequirePasskey: e.RequirePasskey,
 		PasskeyKeyUV: e.Passkeys[directory.KindKeyUV].String(), PasskeyKey: e.Passkeys[directory.KindKey].String(),
 		PasskeySyncedUV: e.Passkeys[directory.KindSyncedUV].String(), PasskeySynced: e.Passkeys[directory.KindSynced].String(),
@@ -167,7 +167,7 @@ func (h *handler) writePolicy(w http.ResponseWriter, r *http.Request, a adm, id 
 		h.adminFail(w, r, err)
 		return
 	}
-	ans, err := h.policyAnswer(r.Context(), a, id, def, own)
+	ans, err := h.policyOf(r.Context(), a, id, def, own)
 	if err != nil {
 		h.adminFail(w, r, err)
 		return

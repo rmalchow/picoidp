@@ -261,9 +261,9 @@ func avatarURL(id uuid.UUID, digest string) *string {
 	return &u
 }
 
-// objectsJSON renders items with the caller's permissions (perms, by path) on each
+// objectsOf renders items with the caller's permissions (perms, by path) on each
 // (design.md Decision 10).
-func (h *handler) objectsJSON(ctx context.Context, items []directory.Item, perms map[string]access.Set) ([]map[string]any, error) {
+func (h *handler) objectsOf(ctx context.Context, items []directory.Item, perms map[string]access.Set) ([]map[string]any, error) {
 	var userIDs []uuid.UUID
 	for _, it := range items {
 		if it.Kind == directory.KindUser {
@@ -357,15 +357,15 @@ func withAncestors(paths []string) []string {
 	return out
 }
 
-// listJSON renders a page of listed objects (all readable: the listing's scope saw to that)
+// listOf renders a page of listed objects (all readable: the listing's scope saw to that)
 // with the caller's permissions and the readable folders above each (admin-ux Decision 5).
-func (h *handler) listJSON(ctx context.Context, a adm, items []directory.Item) ([]map[string]any, error) {
+func (h *handler) listOf(ctx context.Context, a adm, items []directory.Item) ([]map[string]any, error) {
 	all := withAncestors(itemPaths(items))
 	perms, err := h.access.Effective(ctx, a.id(), all)
 	if err != nil {
 		return nil, err
 	}
-	out, err := h.objectsJSON(ctx, items, perms)
+	out, err := h.objectsOf(ctx, items, perms)
 	if err != nil {
 		return nil, err
 	}
@@ -381,7 +381,7 @@ func (h *handler) listJSON(ctx context.Context, a adm, items []directory.Item) (
 	return out, nil
 }
 
-// refs are references to related objects by id (admin-ux Decision 12), as refsJSON renders them.
+// refs are references to related objects by id (admin-ux Decision 12), as refsOf renders them.
 type refs map[uuid.UUID]map[string]any
 
 // of is the reference of id; one that no longer exists is named by the kind and name given, with
@@ -397,12 +397,12 @@ func (r refs) of(id uuid.UUID, kind, name string) map[string]any {
 	return o
 }
 
-// refsJSON renders the existing objects among ids as references: id, kind, name and the caller's
+// refsOf renders the existing objects among ids as references: id, kind, name and the caller's
 // permissions always (empty when unreadable); the readable folders above and the displayed
 // attributes (a user's email and whether it is verified, display name, avatar, state and factors, a group's description, a client's
 // display name) only when the caller can read the object. Batched: one lookup per kind, one
 // Effective, one folder-name and one avatar query.
-func (h *handler) refsJSON(ctx context.Context, a adm, ids []uuid.UUID) (refs, error) {
+func (h *handler) refsOf(ctx context.Context, a adm, ids []uuid.UUID) (refs, error) {
 	its, err := h.dir.Items(ctx, ids)
 	if err != nil {
 		return nil, err
@@ -457,15 +457,15 @@ func (h *handler) refsJSON(ctx context.Context, a adm, ids []uuid.UUID) (refs, e
 	return out, nil
 }
 
-// objectAnswer is one object with its permissions and the folders above it, from the root down;
+// objectOf is one object with its permissions and the folders above it, from the root down;
 // extra fields (a client's secret) are added beside them. A client carries its principals as
 // references (admin-ux Decision 12).
-func (h *handler) objectAnswer(ctx context.Context, a adm, id uuid.UUID) (map[string]any, error) {
+func (h *handler) objectOf(ctx context.Context, a adm, id uuid.UUID) (map[string]any, error) {
 	it, err := h.dir.Item(ctx, id)
 	if err != nil {
 		return nil, err
 	}
-	objs, err := h.listJSON(ctx, a, []directory.Item{it})
+	objs, err := h.listOf(ctx, a, []directory.Item{it})
 	if err != nil {
 		return nil, err
 	}
@@ -480,7 +480,7 @@ func (h *handler) objectAnswer(ctx context.Context, a adm, id uuid.UUID) (map[st
 		for i, p := range principals {
 			ids[i] = p.ID
 		}
-		rs, err := h.refsJSON(ctx, a, ids)
+		rs, err := h.refsOf(ctx, a, ids)
 		if err != nil {
 			return nil, err
 		}
@@ -506,8 +506,8 @@ func (h *handler) folderNames(ctx context.Context, paths []string) (map[uuid.UUI
 	return h.dir.FolderNames(ctx, ids)
 }
 
-func (h *handler) answerObject(w http.ResponseWriter, r *http.Request, a adm, id uuid.UUID, status int, extra map[string]any) {
-	o, err := h.objectAnswer(r.Context(), a, id)
+func (h *handler) writeObject(w http.ResponseWriter, r *http.Request, a adm, id uuid.UUID, status int, extra map[string]any) {
+	o, err := h.objectOf(r.Context(), a, id)
 	if err != nil {
 		h.adminFail(w, r, err)
 		return
