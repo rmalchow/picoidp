@@ -106,7 +106,7 @@ const TILES: readonly Tile[] = [
               <span class="l">{{ host(a.launch_url) }}</span>
             </a>
           } @empty {
-            <p class="none">No applications match</p>
+            <p class="no-match" role="status">No applications match</p>
           }
         </div>
       </section>
@@ -130,7 +130,7 @@ const TILES: readonly Tile[] = [
     .apps-card { margin-top: var(--section-gap); }
     .apps { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: var(--space-4); padding: var(--space-4) var(--space-5) var(--space-5); }
     .app idp-app-logo { grid-row: 1 / 3; }
-    .none { grid-column: 1 / -1; display: flex; align-items: center; margin: 0; min-height: calc(var(--app-logo-size, 2.5rem) + 2 * var(--space-4) + 2px); color: var(--color-text-muted); }
+    .apps > .no-match { grid-column: 1 / -1; display: flex; align-items: center; margin: 0; min-height: calc(var(--app-logo-size, 2.5rem) + 2 * var(--space-4) + 2px); color: var(--color-text-muted); }
     .an { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .app .l { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     @media (max-width: 48rem) {

@@ -33,7 +33,11 @@ search needs a mouse click before typing.
 - **"Opens, if collapsed"**: the admin top-bar search never collapses (it only shortens its placeholder
   below 30rem), so "/" only focuses it; focusing it re-shows the last matches as before.
 - **Admin Overview filter has no "/"**: there the top-bar search is the target, as on every admin route.
-- **Profile header**: "My apps" now sits in a `kit-section-head` like the profile's other sections, also
-  with 6 or fewer applications (its bottom margin grows from `--space-3` to `--space-4`).
+- **Profile header**: "My apps" sits in a `kit-section-head` only while the filter is shown; with 6 or
+  fewer applications the plain heading stays, so nothing changes there.
+- **Key badge** hidden below 30rem in the top bar (where its placeholder shortens); while shown, the
+  field keeps room for it so the placeholder never runs under it.
+- **"No applications match"** is a `role="status"` line with its own class `no-match`: the kit's
+  `idp-app-logo` puts `none` on itself without a logo, and the admin app has a global `.empty`.
 - **Better target in the profile app?** None: the profile app has no other search; on Profile and
   Security "/" does nothing.

@@ -13,10 +13,14 @@ import { Application, MeApi } from './me-api';
   host: { class: 'kit-stack' },
   template: `
     <section class="kit-section">
-      <div class="kit-section-head">
+      @if ((apps()?.length ?? 0) > filterAbove) {
+        <div class="kit-section-head">
+          <h2>My apps</h2>
+          <idp-app-filter [(query)]="query" [shortcut]="true" />
+        </div>
+      } @else {
         <h2>My apps</h2>
-        @if ((apps()?.length ?? 0) > filterAbove) { <idp-app-filter [(query)]="query" [shortcut]="true" /> }
-      </div>
+      }
       @if (error(); as e) { <p class="kit-msg bad" role="alert">{{ e }}</p> }
       @if (apps(); as list) {
         @if (list.length === 0) {
@@ -32,7 +36,7 @@ import { Application, MeApi } from './me-api';
                 </a>
               </li>
             } @empty {
-              <li class="none muted">No applications match</li>
+              <li class="no-match muted" role="status">No applications match</li>
             }
           </ul>
         }
@@ -47,7 +51,7 @@ import { Application, MeApi } from './me-api';
       display: flex; align-items: center; gap: var(--space-3);
       padding: var(--space-3) 0; color: inherit; text-decoration: none;
     }
-    .apps .none { display: flex; align-items: center; min-height: calc(var(--app-logo-size, 2.5rem) + 2 * var(--space-3)); }
+    .apps > li.no-match { display: flex; align-items: center; min-height: calc(var(--app-logo-size, 2.5rem) + 2 * var(--space-3)); }
     .apps strong { flex: 1; min-width: 0; }
     .apps a:hover strong { text-decoration: underline; }
     .small { font-size: var(--font-size-s); }

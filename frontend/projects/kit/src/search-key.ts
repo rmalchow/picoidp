@@ -52,7 +52,7 @@ let next = 0;
     <label class="visually-hidden" [for]="id">Filter applications</label>
     <idp-icon class="glass" name="search" />
     @if (shortcut()) {
-      <input idpSearchKey [id]="id" type="search" placeholder="Filter applications" autocomplete="off" [value]="query()"
+      <input idpSearchKey class="keyed" [id]="id" type="search" placeholder="Filter applications" autocomplete="off" [value]="query()"
         (input)="query.set($any($event.target).value)" (keydown.escape)="clear($event)" />
       <kbd class="kit-key" aria-hidden="true">/</kbd>
     } @else {
@@ -66,6 +66,7 @@ let next = 0;
     input { height: 2.25rem; width: 100%; padding-left: 2.25rem; border-radius: var(--radius-pill); background: var(--color-surface-sunken); border-color: var(--color-border); }
     .kit-key { position: absolute; right: var(--space-3); top: 50%; transform: translateY(-50%); pointer-events: none; }
     input:focus ~ .kit-key, input:not(:placeholder-shown) ~ .kit-key { display: none; }
+    @media (hover: hover) { input.keyed:placeholder-shown:not(:focus) { padding-right: 2.5rem; } }
   `,
 })
 export class AppFilter {

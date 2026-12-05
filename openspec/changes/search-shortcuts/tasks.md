@@ -16,7 +16,7 @@ Paths are under `frontend/projects/` unless written out. UI only.
 
 ## 4. Specs, docs
 
-- [x] 4.1 Existing unit tests: no assertion broken; no new tests
+- [x] 4.1 Existing unit tests: no assertion broken; review added `apps.spec.ts` "Apps filter" pinning the no-match line's own class (a `.none` rule had hit logo-less `idp-app-logo`)
 - [x] 4.2 `docs/users/signing-in.md`, `applications.md`, `admin-app.md`: filter and "/"
 - [x] 4.3 Spec deltas `profile` "My applications", `admin-ui` "Search and object picking", "Overview"; `npx openspec validate search-shortcuts --strict`
 

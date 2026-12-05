@@ -88,6 +88,8 @@ const DELAY = 250;
     .kit-key { position: absolute; right: var(--space-3); top: 50%; transform: translateY(-50%); pointer-events: none; }
     input:focus ~ .kit-key, input:not(:placeholder-shown) ~ .kit-key { display: none; }
     input { height: 2.25rem; width: 100%; padding-left: 2.25rem; border-radius: var(--radius-pill); background: var(--color-surface-sunken); border-color: var(--color-border); }
+    @media (hover: hover) and (min-width: 30.0625rem) { input:placeholder-shown:not(:focus) { padding-right: 2.5rem; } }
+    @media (max-width: 30rem) { .kit-key { display: none; } }
     ul {
       position: absolute; top: calc(100% + var(--space-2)); left: 0; right: 0; z-index: 40;
       min-width: 20rem; max-height: 28rem; overflow: auto; margin: 0; padding: var(--space-1); list-style: none;
