@@ -168,8 +168,8 @@ func (s *Service) ValidResetToken(ctx context.Context, token string) bool {
 	return err == nil
 }
 
-// ResetPassword sets a new password through a reset token, consuming it, ends every session of
-// the user and marks their email verified: the link proved receipt at it.
+// ResetPassword sets a new password through a reset token, consuming it, ends every session and
+// every offline sign-in to clients of the user and marks their email verified: the link proved receipt at it.
 func (s *Service) ResetPassword(ctx context.Context, token, newPassword string) error {
 	if err := CheckNew(newPassword); err != nil {
 		return err
@@ -197,6 +197,9 @@ func (s *Service) ResetPassword(ctx context.Context, token, newPassword string) 
 			return err
 		}
 		if err := tx.Where("user_id = ?", u.ID).Delete(&Session{}).Error; err != nil {
+			return err
+		}
+		if err := s.credentialChanged(tx, u.ID); err != nil {
 			return err
 		}
 		if err := s.dir.Record(tx, actorOf(u), "user.password.set", u.ID, directory.KindUser, nil, map[string]any{"via": "reset"}); err != nil {

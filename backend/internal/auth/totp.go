@@ -166,10 +166,14 @@ func (s *Service) duplicate(ctx context.Context, err error, model any, where str
 	return err
 }
 
-// firstFactor is what adding a user's first second factor does: a set of recovery codes, and
-// every other session of the user ended (design.md Decision 11).
+// firstFactor is what adding a user's first second factor does: a set of recovery codes, every
+// other session of the user ended (design.md Decision 11) and every offline sign-in of the user to
+// clients revoked, the current session's included.
 func (s *Service) firstFactor(tx *gorm.DB, cur *Current) ([]string, error) {
 	if err := tx.Where("user_id = ? AND id <> ?", cur.User.ID, cur.Session.ID).Delete(&Session{}).Error; err != nil {
+		return nil, err
+	}
+	if err := s.credentialChanged(tx, cur.User.ID); err != nil {
 		return nil, err
 	}
 	return s.issueRecoveryCodes(tx, cur.User)

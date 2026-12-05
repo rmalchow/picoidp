@@ -348,6 +348,47 @@ func TestOnlineOffline(t *testing.T) {
 	})
 }
 
+// TestCredentialChange: a password change and a password reset revoke the user's offline sign-ins,
+// the current session's included; the online sign-in of the session that stays keeps working.
+func TestCredentialChange(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := setup(t, gdb)
+		cookie, s1 := f.login("")
+		online := f.tokens(f.wiki, s1, "openid").RefreshToken
+		offline := f.tokens(f.wiki, s1, "openid offline_access").RefreshToken
+
+		cur, err := f.a.Session(ctx, cookie)
+		if err != nil || cur == nil {
+			t.Fatal("no session", err)
+		}
+		if err := f.a.ChangePassword(ctx, cur, password, "a quite different passphrase", auth.Client{}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.refresh(f.wiki, offline); errCode(err) != "invalid_grant" {
+			t.Errorf("offline grant after password change: %v", err)
+		}
+		if _, err := f.refresh(f.wiki, online); err != nil {
+			t.Errorf("online grant of the staying session after password change: %v", err)
+		}
+
+		offline = f.tokens(f.wiki, s1, "openid offline_access").RefreshToken
+		const token = "reset-token-for-the-test"
+		now := time.Now().UTC()
+		if err := gdb.Table("password_resets").Create(map[string]any{
+			"id": uuid.New(), "user_id": f.alice.ID, "email": f.alice.Email, "token_hash": hash(token),
+			"created_at": now, "expires_at": now.Add(time.Hour),
+		}).Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := f.a.ResetPassword(ctx, token, "yet another fine passphrase"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.refresh(f.wiki, offline); errCode(err) != "invalid_grant" {
+			t.Errorf("offline grant after password reset: %v", err)
+		}
+	})
+}
+
 func TestGateAndGroups(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
 		f := setup(t, gdb)

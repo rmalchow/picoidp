@@ -53,8 +53,9 @@ const AdminClientSlug = "idp-admin"
 
 // New returns the provider for issuer (IDP_BASE_URL). With adminURL (IDP_ADMIN_URL, "" for
 // none) it has the built-in admin client. It installs the directory's EndGrants hook (an inactive
-// user's sign-ins end for good) and auth's SessionRotated hook (signing in again as the same user
-// keeps the browser's sign-ins).
+// user's sign-ins end for good), auth's SessionRotated hook (signing in again as the same user
+// keeps the browser's sign-ins) and auth's CredentialChanged hook (a password reset, a password
+// change and a first second factor revoke the user's offline sign-ins, whichever session made them).
 func New(gdb *gorm.DB, dir *directory.Service, authn *auth.Service, keys *kek.Keyring, issuer, adminURL string, log *slog.Logger) *Service {
 	s := &Service{db: gdb, dir: dir, auth: authn, keys: keys, issuer: issuer, log: log, now: time.Now}
 	if adminURL != "" {
@@ -75,6 +76,22 @@ func New(gdb *gorm.DB, dir *directory.Service, authn *auth.Service, keys *kek.Ke
 		authn.SessionRotated = func(tx *gorm.DB, oldID, newID, userID uuid.UUID) error {
 			return tx.Model(&grant{}).Where("session_id = ? AND user_id = ?", oldID, userID).
 				Updates(map[string]any{"session_id": newID, "updated_at": utc(s.now())}).Error
+		}
+		authn.CredentialChanged = func(tx *gorm.DB, userID uuid.UUID) error {
+			var gs []grant
+			if err := tx.Select("id", "scope").Where("user_id = ?", userID).Find(&gs).Error; err != nil {
+				return err
+			}
+			var ids []uuid.UUID
+			for _, g := range gs {
+				if g.offline() {
+					ids = append(ids, g.ID)
+				}
+			}
+			if len(ids) == 0 {
+				return nil
+			}
+			return tx.Where("id IN ?", ids).Delete(&grant{}).Error
 		}
 	}
 	return s

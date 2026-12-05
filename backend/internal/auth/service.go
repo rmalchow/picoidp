@@ -67,6 +67,9 @@ type Service struct {
 	// SessionRotated, when set (by oidc.New), is called inside completeLogin's transaction when a
 	// browser signs in again as the same user: its previous session oldID is replaced by newID.
 	SessionRotated func(tx *gorm.DB, oldID, newID, userID uuid.UUID) error
+	// CredentialChanged, when set (by oidc.New), is called inside the transaction of a password
+	// reset, a password change and the adding of a user's first second factor.
+	CredentialChanged func(tx *gorm.DB, userID uuid.UUID) error
 	// SignUpScope, set by web.Mount, is the client_id of a return target's sign-up scope ("" for
 	// the default). Unset, every sign-up is the default's.
 	SignUpScope func(ret string) string
@@ -440,8 +443,18 @@ func (s *Service) EndSession(ctx context.Context, userID, sessionID uuid.UUID) e
 	return s.db.WithContext(ctx).Where("id = ? AND user_id = ?", sessionID, userID).Delete(&Session{}).Error
 }
 
+// credentialChanged calls the CredentialChanged hook when it is set; unset (auth without oidc, as
+// in auth's own tests), it does nothing.
+func (s *Service) credentialChanged(tx *gorm.DB, userID uuid.UUID) error {
+	if s.CredentialChanged == nil {
+		return nil
+	}
+	return s.CredentialChanged(tx, userID)
+}
+
 // ChangePassword sets a new password for the signed-in user after checking the current one
-// (through the throttle). It ends the user's other sessions and their pending reset link.
+// (through the throttle). It ends the user's other sessions, their offline sign-ins to clients
+// (those made in the current session included) and their pending reset link.
 func (s *Service) ChangePassword(ctx context.Context, cur *Current, current, newPassword string, client Client) error {
 	if err := CheckNew(newPassword); err != nil {
 		return err
@@ -479,6 +492,9 @@ func (s *Service) ChangePassword(ctx context.Context, cur *Current, current, new
 			return ErrBadCredentials
 		}
 		if err := tx.Where("user_id = ? AND id <> ?", u.ID, cur.Session.ID).Delete(&Session{}).Error; err != nil {
+			return err
+		}
+		if err := s.credentialChanged(tx, u.ID); err != nil {
 			return err
 		}
 		if err := tx.Where("user_id = ?", u.ID).Delete(&passwordReset{}).Error; err != nil {
