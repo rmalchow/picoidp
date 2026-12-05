@@ -8,7 +8,7 @@ the first administrator's set-password link go out by mail.
 ```yaml
 services:
   idp:
-    image: harbor.rand0m.me/public/picoidp:v0.1.1
+    image: harbor.rand0m.me/public/picoidp:v0.2.0
     restart: unless-stopped
     environment:
       IDP_BASE_URL: https://idp.example.com          # the issuer: scheme and host, no path
