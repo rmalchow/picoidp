@@ -41,7 +41,6 @@ The exit status tells you the stage:
 | `IDP_SETTING_…: unknown setting` | A misspelt `IDP_SETTING_*` variable. Fix or remove it. |
 | `IDP_SETTING_…: must be true or false` | `yes`, `1`, `True` are refused. |
 | `IDP_SETTINGS_FILE: line N: <key>: …` | See [Preconfigured settings](/docs/admin/preconfigured-settings/#strict-yaml). The most common one: an unquoted `#` colour, reported as `no value`. |
-| `IDP_SETTING_ACCENT: … 2.14:1 …` (or `default.accent`) | The accent fails the 4.5:1 contrast with white text. Pick a darker colour. |
 
 A warning `unknown setting, ignored` with `name=IDP_…` does not stop the start, but almost always
 means a typo: the variable you meant to set is at its default.

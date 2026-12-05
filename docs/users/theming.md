@@ -14,19 +14,25 @@ reset, sign-out, and the error and notice pages. It does not change My profile o
 | Wordmark | Every page title (`Sign in · ACME`) and the header logo's text alternative; not shown as text | Plain text, one line, at most 40 characters |
 | Heading | Replaces "Sign in" on the sign-in page | Plain text, one line, at most 80 characters |
 | Message | Under the heading on the sign-in page, line breaks kept | Plain text, at most 500 characters |
-| Accent | Buttons, links and the focus ring; lighter and darker shades are derived from it. The default theme's accent also colours the administration (from its next load), not My profile | `#` and six hex digits; must give white text a contrast of at least 4.5:1 |
+| Accent | Buttons, links and the focus ring; lighter and darker shades are derived from it. The default theme's accent also colours the administration (from its next load), not My profile | `#` and six hex digits; any colour |
 | Logo | The page header, in place of the built-in logo; the wordmark is its text alternative. My apps and the admin Overview show the client's own [logo](/docs/users/applications/#logo) instead | PNG, JPEG or WebP, upload ≤ 2 MiB; scaled down to fit 512 × 128 |
 | Background | Fills the page behind the sign-in card (darkened in dark mode) | PNG, JPEG or WebP, upload ≤ 2 MiB; scaled down to fit 2560 × 1600, stored as JPEG |
 
 Texts are always shown as text: `<b>ACME</b>` appears literally, with the angle brackets. Invisible
 formatting characters (such as right-to-left overrides) are refused.
 
+**Any accent colour works; the idp keeps text readable.** Button text on the accent is white where
+white is readable on it, otherwise black: `#f59e0b` (amber) gets black button text. Links, the logo
+and the other lines and marks drawn in the accent use its text shade, the accent darkened (in dark mode
+lightened) only as far as needed to stay readable on the page: `#0b5cad` keeps its colour, `#f59e0b`
+becomes `#935f07` for links. The administration follows the same rule.
+
 Without any theme, the pages show the built-in look: the built-in logo (a rounded square with a ring
 and three bars, a placeholder for your own), the heading "Sign in", the accent `#0b5cad`, and the title
 `Sign in · PicoIDP`.
 
 **Without a logo the header shows the built-in logo, never the wordmark as text.** It is drawn in the
-accent (in dark mode a lighter shade of it), so a client with its own accent gets the logo in its colour.
+accent's text shade (above), so a client with its own accent gets the logo in its colour.
 To show your name in the header, upload a logo. The built-in logo is also available as an SVG in any
 colour: `docs/brand/builtin-logo.svg` in the repository, drawn in `currentColor`.
 
@@ -68,16 +74,17 @@ page uses the default theme; notably:
 The Theming section shows each field in the same place whether you view or edit it, and a live
 **preview** of the sign-in card as it will look, merged with the default.
 
-- **Texts and the accent** are changed together: Edit, change, Save (or Cancel). The accent can be
-  picked as a colour or typed as hex.
+- **Texts and the accent** are changed together: Edit, change, Save (or Cancel). The swatch next to
+  the accent opens a choice of colours: one click picks a colour and closes it (so do Escape and a
+  click outside). "More colours…" opens the browser's own colour picker, and the hex can always be
+  typed.
 - **On a client**, each text and the accent has a toggle: on, the client uses its own value; off, it
   inherits. A field that inherits shows the value that applies, marked as the default's or as
   built-in. Switching the toggle on starts from that value, ready to be changed.
 - **Logo and background** are uploaded and removed at once, without Edit/Save, and shown as
   thumbnails. Removing asks for confirmation. Uploading while you are editing texts keeps your unsaved
   edits.
-- A refused value is shown at its field. For the accent, the message names the contrast it reached:
-  `white text on #f59e0b has a contrast of 2.14:1; at least 4.5:1 is needed`.
+- A refused value is shown at its field.
 
 A theme whose fields are all empty is removed; the client then simply follows the default.
 

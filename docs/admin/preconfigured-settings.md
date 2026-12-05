@@ -47,7 +47,7 @@ default:
   heading: Sign in to ACME           # at most 80 characters, one line
   message: |                         # at most 500 characters; line breaks are kept
     Use your company account.
-  accent: "#0b5cad"                  # QUOTED; white text on it needs a contrast of 4.5:1
+  accent: "#0b5cad"                  # QUOTED; any colour, text on it is chosen automatically
   logo: /config/logo.png            # absolute path; PNG, JPEG or WebP, at most 2 MiB
   background: /config/background.jpg
 
@@ -74,7 +74,7 @@ Keys:
 | Key | Type | Default scope | Client scope |
 |---|---|---|---|
 | `wordmark`, `heading`, `message` | text | yes | yes |
-| `accent` | `"#rrggbb"`, contrast ≥ 4.5:1 against white | yes | yes |
+| `accent` | `"#rrggbb"` | yes | yes |
 | `logo`, `background` | absolute file path | yes | yes |
 | `require_mfa`, `require_passkey`, `allow_signup`, `require_approval` | `true` / `false` | yes | yes, if overridable |
 | `passkey_key_uv`, `passkey_key`, `passkey_synced_uv`, `passkey_synced` | `sign-in` / `second-factor` / `none` ([which passkeys count](/docs/admin/configuration/#which-passkeys-count)) | yes | yes, if overridable |
@@ -107,7 +107,7 @@ Each of these **stops the start**, naming the key and its line:
 - `null`, or a key with no value;
 - a boolean other than `true`/`false` (`yes`, `on`, `True` are refused);
 - anchors, aliases, merge keys (`<<`) and tags (`!!str`);
-- any value or image the admin API would refuse (too long, bad accent contrast, image too large or
+- any value or image the admin API would refuse (too long, a malformed accent, image too large or
   not PNG/JPEG/WebP);
 - a malformed client id or folder path, or the built-in client id `idp-admin`;
 - `overridable` under a client;
