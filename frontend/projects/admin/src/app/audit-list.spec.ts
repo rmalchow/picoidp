@@ -51,6 +51,33 @@ describe('AuditList', () => {
     expect(row.querySelector('.detail')).not.toBeNull();
   });
 
+  it('shows a failed sign-in for an unknown name: anonymous, no target, the client address in the detail', async () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
+    const http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(AuditList);
+    fixture.detectChanges();
+    const failed: AuditEvent = {
+      ...ev('e1'), actor: { id: null, name: 'anonymous' }, action: 'signin.failure', target: null,
+      detail: { reason: 'unknown', step: 'password' }, client_addr: '203.0.113.7',
+    };
+    http.expectOne('/api/audit?limit=25').flush({ items: [failed], next: null });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const row = (fixture.nativeElement as HTMLElement).querySelector('[role=listitem]')!;
+    expect(row.querySelector('.actor')!.textContent!.trim()).toBe('anonymous');
+    expect(row.querySelector('.actor idp-chip, .actor .chip')).toBeNull();
+    expect(row.querySelector('.action')!.textContent).toContain('Sign-in failed');
+    expect(row.querySelector('.target')!.textContent).toContain('—');
+    expect(row.querySelector('.target idp-chip')).toBeNull();
+    row.querySelector<HTMLButtonElement>('.tog button')!.click();
+    fixture.detectChanges();
+    const detail = row.querySelector('.detail')!.textContent!;
+    expect(detail).toContain('Unknown name');
+    expect(detail).toContain('Password');
+    expect(detail).toContain('Client address');
+    expect(detail).toContain('203.0.113.7');
+  });
+
   it('marks a deleted target, not as a link', async () => {
     TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
     const http = TestBed.inject(HttpTestingController);
@@ -120,6 +147,24 @@ describe('AuditList time filter', () => {
 });
 
 describe('detailLines', () => {
+  it('names the sign-in events and their coded values in words, the address last', () => {
+    expect(actionLabel('signin.success')).toEqual({ text: 'Sign-in succeeded', tone: '' });
+    expect(actionLabel('signin.failure')).toEqual({ text: 'Sign-in failed', tone: '' });
+    expect(actionLabel('signin.throttled')).toEqual({ text: 'Sign-in refused (too many attempts)', tone: '' });
+    expect(actionLabel('user.password.reset.request').text).toBe('Password reset requested');
+    expect(detailLines({ step: 'second_factor', factor: 'totp' }, '2001:db8:1::/48')).toEqual([
+      { key: 'step', text: 'Second factor' },
+      { key: 'factor', text: 'Authenticator code' },
+      { key: 'Client address', text: '2001:db8:1::/48' },
+    ]);
+    expect(detailLines({ step: 'password', by: 'address', retry_after: 8 })).toEqual([
+      { key: 'step', text: 'Password' },
+      { key: 'by', text: 'Client address' },
+      { key: 'retry_after', text: '8' },
+    ]);
+    expect(detailLines({ step: 'later_step' })).toEqual([{ key: 'step', text: 'later_step' }]);
+  });
+
   it('shows changes as transitions, drops empty values, shortens ids, names references', () => {
     const lines = detailLines({
       changes: { enabled: [true, false], display_name: ['Alice', 'Alice Smith'] },

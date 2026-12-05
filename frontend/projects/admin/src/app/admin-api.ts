@@ -177,12 +177,30 @@ export interface Effective {
 export interface AuditEvent {
   id: string;
   occurred_at: string;
-  /** A reference for an existing user the caller can read; `{id: null, name: "system"}` for the system. */
+  /** A reference for an existing user the caller can read; `{id: null, name: "system"}` for the system, `"anonymous"` for nobody signed in. */
   actor: Ref | { id: null; name: string; deleted?: boolean };
   action: string;
-  target: Ref;
+  /** `null` for an event without a target (a failed sign-in for a name that matches no user). */
+  target: Ref | null;
   related_id: string | null;
   detail: Record<string, unknown> | null;
+  /** The client address as recorded; only for callers holding admin recursively on the root folder. */
+  client_addr?: string;
+}
+
+/** One counted step and outcome, summed per bucket (`GET /api/statistics`). */
+export interface StatSeries {
+  metric: string;
+  action: string;
+  values: number[];
+}
+
+/** Sign-in statistics of a period: `from` is the start of the first bucket, `to` the end of the last; a day is a UTC day. */
+export interface Statistics {
+  bucket: 'hour' | 'day';
+  from: string;
+  to: string;
+  series: StatSeries[];
 }
 
 /** A stored theme image: its host-relative URL (versioned by digest) and type. */
@@ -449,6 +467,15 @@ export class AdminApi {
 
   patchPolicy(id: string | null, body: PolicyPatch): Promise<DefaultPolicy | ClientPolicy> {
     return firstValueFrom(this.http.patch<DefaultPolicy | ClientPolicy>(id === null ? '/api/policy' : `/api/clients/${enc(id)}/policy`, body));
+  }
+
+  /** The sign-in statistics; without options the last 24 hours in hourly buckets. */
+  statistics(opts: { bucket?: 'hour' | 'day'; from?: string; to?: string } = {}): Promise<Statistics> {
+    const params: Record<string, string> = {};
+    if (opts.bucket) params['bucket'] = opts.bucket;
+    if (opts.from) params['from'] = opts.from;
+    if (opts.to) params['to'] = opts.to;
+    return this.get<Statistics>('/api/statistics', params);
   }
 
   /** `since` (inclusive) and `until` (exclusive): RFC 3339 times. */

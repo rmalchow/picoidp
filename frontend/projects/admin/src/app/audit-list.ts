@@ -47,15 +47,29 @@ function changeText(v: unknown): string {
   return shown(v).text;
 }
 
+/** The coded values of sign-in events' details, in words (sign-in-statistics design Decision 12); others pass through. */
+const WORDS: Record<string, Record<string, string>> = {
+  step: {
+    password: 'Password', passkey: 'Passkey', second_factor: 'Second factor', email_code: 'Email code',
+    password_reset: 'Password reset', signup: 'Sign-up', signup_confirm: 'Sign-up confirmation', password_change: 'Password change',
+  },
+  reason: { unknown: 'Unknown name', password: 'Wrong password', inactive: 'Account disabled or expired', awaiting_approval: 'Awaiting approval' },
+  factor: { totp: 'Authenticator code', recovery: 'Recovery code', passkey: 'Passkey', other: 'Other' },
+  by: { account: 'Account name', address: 'Client address' },
+};
+
 /**
  * An event's detail as lines: one per field in the detail's order; references as chips; `changes` and
- * any other [old, new] pair as "old → new"; null, "", [] and {} dropped; ids shortened.
+ * any other [old, new] pair as "old → new"; null, "", [] and {} dropped; ids shortened; the coded values
+ * of sign-in events in words; the client address, where given, last.
  */
-export function detailLines(detail: Record<string, unknown> | null): DetailLine[] {
+export function detailLines(detail: Record<string, unknown> | null, clientAddr?: string): DetailLine[] {
   const out: DetailLine[] = [];
   for (const [key, v] of Object.entries(detail ?? {})) {
     if (empty(v)) continue;
-    if (key === 'changes' && typeof v === 'object' && !Array.isArray(v)) {
+    if (typeof v === 'string' && WORDS[key]?.[v]) {
+      out.push({ key, text: WORDS[key][v] });
+    } else if (key === 'changes' && typeof v === 'object' && !Array.isArray(v)) {
       for (const [k, pair] of Object.entries(v as Record<string, unknown>)) {
         if (Array.isArray(pair) && pair.length === 2) out.push({ key: k, from: changeText(pair[0]), to: changeText(pair[1]) });
         else if (!empty(pair)) out.push({ key: k, ...shown(pair) });
@@ -72,6 +86,7 @@ export function detailLines(detail: Record<string, unknown> | null): DetailLine[
       out.push({ key, ...shown(v) });
     }
   }
+  if (clientAddr) out.push({ key: 'Client address', text: clientAddr });
   return out;
 }
 
@@ -79,12 +94,13 @@ const NOUN: Record<string, string> = {
   acl: 'Access', membership: 'Membership', user: 'User', group: 'Group', folder: 'Folder', client: 'Client',
   'client.principals': 'Who may sign in', 'client.groups': 'Client groups', 'client.secret': 'Secret',
   'user.avatar': 'Picture', 'user.email': 'Email', 'user.password': 'Password', 'user.password.reset': 'Password reset', 'user.mfa': 'Second factors',
-  directory: 'Directory', policy: 'Sign-in policy', theme: 'Theme',
+  directory: 'Directory', policy: 'Sign-in policy', theme: 'Theme', signin: 'Sign-in',
 };
 const VERB: Record<string, string> = {
   create: 'created', delete: 'deleted', update: 'changed', move: 'moved', add: 'added', remove: 'removed', expire: 'expired',
   grant: 'granted', revoke: 'revoked', set: 'set', rotate: 'rotated', request: 'requested', bootstrap: 'set up',
   principals: 'changed', groups: 'changed', approve: 'approved', verified: 'verified',
+  success: 'succeeded', failure: 'failed', throttled: 'refused (too many attempts)',
 };
 const PLUS = new Set(['create', 'add', 'grant', 'set', 'bootstrap', 'approve', 'verified']);
 const MINUS = new Set(['delete', 'remove', 'revoke', 'expire']);
@@ -184,7 +200,9 @@ export function range(preset: string, from: string, to: string, now: Date): { si
           </span>
           <span class="time" [title]="e.occurred_at | date: 'yyyy-MM-dd HH:mm:ss'">{{ e.occurred_at | date: 'yyyy-MM-dd HH:mm' }}</span>
           <span class="actor">
-            @if (e.actor.id === null && !e.actor.deleted) {
+            @if (e.actor.id === null && e.actor.name === 'anonymous') {
+              <span class="anon">anonymous</span>
+            } @else if (e.actor.id === null && !e.actor.deleted) {
               <span class="chip chip-compact sys"><span class="chip-ico"><idp-icon name="cog" /></span><span class="chip-name">{{ e.actor.name }}</span></span>
             } @else {
               <idp-chip [obj]="$any(e.actor)" [showPath]="false" />
@@ -194,7 +212,7 @@ export function range(preset: string, from: string, to: string, now: Date): { si
             @if (label(e); as a) { <span class="tag" [class]="'tag t' + (a.tone === '+' ? 'p' : a.tone === '-' ? 'm' : 'n')"><span class="dot" aria-hidden="true"></span>{{ a.text }}</span> }
           </span>
           @if (!object()) {
-            <span class="target"><span class="arrow" aria-hidden="true">→</span><idp-chip [obj]="e.target" [showPath]="false" />@if (subj(e); as x) { <span class="subj">{{ x }}</span> }</span>
+            <span class="target"><span class="arrow" aria-hidden="true">→</span>@if (e.target) { <idp-chip [obj]="e.target" [showPath]="false" /> } @else { <span class="none" title="No target">—</span> }@if (subj(e); as x) { <span class="subj">{{ x }}</span> }</span>
           } @else if (subj(e); as x) {
             <span class="target"><span class="subj">{{ x }}</span></span>
           }
@@ -250,6 +268,7 @@ export function range(preset: string, from: string, to: string, now: Date): { si
     .sys { align-items: center; }
     .sys .chip-ico { color: var(--color-text-muted); background: var(--color-surface-hover); }
     .sys .chip-name { color: var(--color-text-muted); }
+    .anon, .none { color: var(--color-text-muted); font-size: var(--font-size-s); }
     .tog { display: flex; margin-left: calc(-1 * var(--space-2)); }
     .tog idp-icon { transition: transform var(--transition-fast); }
     .tog [aria-expanded='true'] idp-icon { transform: rotate(90deg); }
@@ -279,7 +298,7 @@ export class AuditList {
   readonly paged = input(true);
   protected readonly paging = new Paging<AuditEvent>();
   protected readonly open = signal<ReadonlySet<string>>(new Set());
-  protected readonly lines = (e: AuditEvent) => detailLines(e.detail);
+  protected readonly lines = (e: AuditEvent) => detailLines(e.detail, e.client_addr);
   protected readonly label = (e: AuditEvent) => actionLabel(e.action);
   protected readonly subj = subject;
 

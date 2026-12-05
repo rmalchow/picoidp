@@ -5,6 +5,7 @@ import { Icon, type IconName } from '@idp/kit';
 import { AdminApi, type Kind } from './admin-api';
 import { AuditList } from './audit-list';
 import { Chip } from './chip';
+import { StatsCard } from './stats-card';
 import { administers, holdsWholeDirectory, scopeSentence } from './rules';
 
 interface Tile {
@@ -22,10 +23,10 @@ const TILES: readonly Tile[] = [
   { kind: 'folder', label: 'Folders', icon: 'folder', link: '/folders', params: {} },
 ];
 
-/** The landing page (design Decision 7): the caller's scope, counts, and for full administrators the latest events. */
+/** The landing page (design Decision 7): the caller's scope, counts, and for full administrators the sign-in card and the latest events. */
 @Component({
   selector: 'idp-overview',
-  imports: [AuditList, Chip, Icon, PageHead, RouterLink],
+  imports: [AuditList, Chip, Icon, PageHead, RouterLink, StatsCard],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <idp-page-head>
@@ -75,6 +76,7 @@ const TILES: readonly Tile[] = [
             }
           </div>
           @if (full()) {
+            <idp-stats-card />
             <section class="card flush">
               <div class="kit-section-head">
                 <h2>Recent activity</h2>

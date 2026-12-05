@@ -13,7 +13,7 @@ export function rootGuard(rule: (roots: Session['roots']) => boolean): CanActiva
   };
 }
 
-/** /audit: only for whoever holds admin on the root folder (the sidebar offers it only then). */
+/** /audit and /statistics: only for whoever holds admin on the root folder (the sidebar and the Overview offer them only then). */
 const wholeLog = rootGuard(holdsWholeDirectory);
 /** /settings: only for whoever holds write on the root folder (admin-theming-ui design Decision 2). */
 const writesRoot = rootGuard(writesRootFolder);
@@ -35,6 +35,7 @@ export const routes: Routes = [
   { path: 'objects/:id/:tab', title: 'Administration', loadComponent: () => import('./object-pane').then((m) => m.ObjectPane) },
   { path: 'search', title: 'Search · Administration', loadComponent: () => import('./search').then((m) => m.Search) },
   { path: 'audit', title: 'Audit log · Administration', canActivate: [wholeLog], loadComponent: () => import('./audit-page').then((m) => m.AuditPage) },
+  { path: 'statistics', title: 'Sign-in statistics · Administration', canActivate: [wholeLog], loadComponent: () => import('./stats-page').then((m) => m.StatsPage) },
   { path: 'settings', pathMatch: 'full', redirectTo: 'settings/sign-in' },
   { path: 'settings/:tab', title: 'Settings · Administration', canActivate: [writesRoot], loadComponent: () => import('./settings-page').then((m) => m.SettingsPage) },
   { path: '**', redirectTo: '' },
