@@ -15,5 +15,5 @@ Paths are under `frontend/projects/admin/src/app/` unless written out. UI only.
 
 ## 3. Checks
 
-- [ ] 3.1 `development/dev ui-check` — deferred to the round's final combined checks (2026-12-05)
+- [x] 3.1 `development/dev ui-check` — done in the final combined checks (2026-12-05)
 - [ ] 3.2 By the owner, in the browser: a user awaiting approval (Approve… left of Edit, primary; confirm dialog placement; hidden in edit mode), a disabled one awaiting approval (Enable… in the head, Approve… in the section), a user without `write` (none) — deferred: archived before this check (2026-12-05)

@@ -26,5 +26,5 @@ Paths are under `frontend/projects/` unless written out. UI only.
 
 ## 6. Checks
 
-- [ ] 6.1 `development/dev ui-check` — deferred to the round's final combined checks (2026-12-05)
+- [x] 6.1 `development/dev ui-check` — done in the final combined checks (2026-12-05)
 - [ ] 6.2 By the owner, in the browser: ⋯ dialogs by keyboard (Enable…, Approve…, Move, Delete; Escape returns the focus); "/" with a menu open; search centred at wide widths and no overlap below 60rem; profile top bar unchanged; My apps tiles in the profile vs. the Overview (mixed logo/no-logo, filter, no match, empty); a client's headline logo — deferred: archived before this check (2026-12-05)

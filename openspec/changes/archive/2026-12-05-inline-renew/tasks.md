@@ -11,5 +11,5 @@ Paths are under `frontend/projects/` unless written out. UI only.
 
 ## 3. Checks
 
-- [ ] 3.1 `development/dev ui-check` — deferred to the round's final combined checks (2026-12-05)
+- [x] 3.1 `development/dev ui-check` — done in the final combined checks (2026-12-05)
 - [ ] 3.2 By the owner, in the browser: Renew on a member and on a membership opens below the row, switching rows, Escape/Cancel/Renew return the focus, renew under "Expiring only" — deferred: archived before this check (2026-12-05)

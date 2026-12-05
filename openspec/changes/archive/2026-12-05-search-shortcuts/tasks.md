@@ -22,5 +22,5 @@ Paths are under `frontend/projects/` unless written out. UI only.
 
 ## 5. Checks
 
-- [ ] 5.1 `development/dev ui-check` — deferred to the round's final combined checks (2026-12-05)
+- [x] 5.1 `development/dev ui-check` — done in the final combined checks (2026-12-05)
 - [ ] 5.2 By the owner, in the browser: My apps and the admin Overview with more than 6 applications (filter by name and by URL, no match, Escape), "/" on several admin routes and on My apps, "/" inside a field and with the object actions' dialog open — deferred: archived before this check (2026-12-05)
