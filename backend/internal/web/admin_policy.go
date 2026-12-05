@@ -124,21 +124,32 @@ func (h *handler) policyAnswer(ctx context.Context, a adm, id uuid.UUID, def, ow
 	eff := effectiveJSON(e)
 	if id == directory.DefaultSettingsID {
 		p := def.Policy
-		return defaultPolicyJSON{p.RequireMFA, p.RequirePasskey, p.PasskeyKeyUV, p.PasskeyKey, p.PasskeySyncedUV, p.PasskeySynced,
-			p.AllowSignup, p.RequireApproval, p.SignupFolderID,
-			p.OverridableList(), eff, h.configured(id, policyFields), clientRefs, folders}, nil
+		return defaultPolicyJSON{
+			RequireMFA: p.RequireMFA, RequirePasskey: p.RequirePasskey,
+			PasskeyKeyUV: p.PasskeyKeyUV, PasskeyKey: p.PasskeyKey, PasskeySyncedUV: p.PasskeySyncedUV, PasskeySynced: p.PasskeySynced,
+			AllowSignup: p.AllowSignup, RequireApproval: p.RequireApproval, SignupFolderID: p.SignupFolderID,
+			Overridable: p.OverridableList(), Effective: eff, Configured: h.configured(id, policyFields),
+			SignupClients: clientRefs, Refs: folders,
+		}, nil
 	}
 	p := own.Policy
-	return clientPolicyJSON{p.RequireMFA, p.RequirePasskey, p.PasskeyKeyUV, p.PasskeyKey, p.PasskeySyncedUV, p.PasskeySynced,
-		p.AllowSignup, p.RequireApproval, p.SignupFolderID,
-		directory.Locked(def), eff, effectiveJSON(directory.Effective(def, directory.Settings{})),
-		h.configured(id, policyFields), admitted, clientRefs, folders}, nil
+	return clientPolicyJSON{
+		RequireMFA: p.RequireMFA, RequirePasskey: p.RequirePasskey,
+		PasskeyKeyUV: p.PasskeyKeyUV, PasskeyKey: p.PasskeyKey, PasskeySyncedUV: p.PasskeySyncedUV, PasskeySynced: p.PasskeySynced,
+		AllowSignup: p.AllowSignup, RequireApproval: p.RequireApproval, SignupFolderID: p.SignupFolderID,
+		Locked: directory.Locked(def), Effective: eff, Default: effectiveJSON(directory.Effective(def, directory.Settings{})),
+		Configured: h.configured(id, policyFields), SignupAdmitted: admitted, SignupClients: clientRefs, Refs: folders,
+	}, nil
 }
 
 // effectiveJSON is an effective policy as the answers give it.
 func effectiveJSON(e directory.SignInPolicy) effectivePolicyJSON {
-	return effectivePolicyJSON{e.RequireMFA, e.RequirePasskey, e.Passkeys[0].String(), e.Passkeys[1].String(),
-		e.Passkeys[2].String(), e.Passkeys[3].String(), e.AllowSignup, e.RequireApproval, existing(e.SignupFolderID)}
+	return effectivePolicyJSON{
+		RequireMFA: e.RequireMFA, RequirePasskey: e.RequirePasskey,
+		PasskeyKeyUV: e.Passkeys[directory.KindKeyUV].String(), PasskeyKey: e.Passkeys[directory.KindKey].String(),
+		PasskeySyncedUV: e.Passkeys[directory.KindSyncedUV].String(), PasskeySynced: e.Passkeys[directory.KindSynced].String(),
+		AllowSignup: e.AllowSignup, RequireApproval: e.RequireApproval, SignupFolderID: existing(e.SignupFolderID),
+	}
 }
 
 func uuidStrings(ids []uuid.UUID) []string {
