@@ -400,73 +400,78 @@ func (h *handler) moveObject(w http.ResponseWriter, r *http.Request, a adm) {
 	h.answerObject(w, r, a, obj.ID, http.StatusOK, nil)
 }
 
-// search is GET /api/search (admin-ux design.md Decision 5): objects the caller holds a
-// permission on (read by default), filtered in SQL by the caller's scope. Without kind a ranked
-// mix of every kind, at most 50; with kind a page by the listing cursor, with the total.
-func (h *handler) search(w http.ResponseWriter, r *http.Request, a adm) {
-	ctx, v := r.Context(), r.URL.Query()
+// findQuery reads search's parameters but under, which names a folder search resolves; it
+// answers 400 itself. The permission is read unless the query names another.
+func findQuery(w http.ResponseWriter, r *http.Request) (directory.FindQuery, access.Permission, bool) {
+	v := r.URL.Query()
 	fq := directory.FindQuery{Q: v.Get("q"), Kind: v.Get("kind"), Limit: searchLimit}
+	fail := func(name string) (directory.FindQuery, access.Permission, bool) {
+		badParam(w, name)
+		return directory.FindQuery{}, "", false
+	}
 	if fq.Kind != "" && !contains([]string{directory.KindFolder, directory.KindUser, directory.KindGroup, directory.KindClient}, fq.Kind) {
-		badParam(w, "kind")
-		return
+		return fail("kind")
 	}
 	if n := utf8.RuneCountInString(fq.Q); n > 100 || (fq.Kind == "" && n < 2) {
-		badParam(w, "q")
-		return
+		return fail("q")
 	}
 	switch v.Get("inactive") {
 	case "", "0":
 	case "1":
 		fq.Inactive = true
 	default:
-		badParam(w, "inactive")
-		return
+		return fail("inactive")
 	}
 	switch v.Get("awaiting") {
 	case "", "0":
 	case "1":
 		// Only the users awaiting approval, whatever inactive says (self-signup Decision 15).
 		if fq.Kind != directory.KindUser {
-			badParam(w, "awaiting")
-			return
+			return fail("awaiting")
 		}
 		fq.Awaiting = true
 	default:
-		badParam(w, "awaiting")
-		return
+		return fail("awaiting")
 	}
 	p := access.Read
 	if s := v.Get("permission"); s != "" {
 		if p = access.Permission(s); !p.Valid() {
-			badParam(w, "permission")
-			return
+			return fail("permission")
 		}
 	}
 	if fq.Kind == "" && (v.Has("after") || v.Has("limit")) {
-		name := "after"
 		if !v.Has("after") {
-			name = "limit"
+			return fail("limit")
 		}
-		badParam(w, name)
-		return
+		return fail("after")
 	}
 	if s := v.Get("after"); s != "" {
 		id, err := uuid.Parse(s)
 		if err != nil {
-			badParam(w, "after")
-			return
+			return fail("after")
 		}
 		fq.After = &id
 	}
 	if s := v.Get("limit"); s != "" {
 		n, err := strconv.Atoi(s)
 		if err != nil || n < 0 || n > 200 {
-			badParam(w, "limit")
-			return
+			return fail("limit")
 		}
 		fq.Limit = n
 	}
-	if s := v.Get("under"); s != "" {
+	return fq, p, true
+}
+
+// search is GET /api/search (admin-ux design.md Decision 5): objects the caller holds a
+// permission on (read by default), filtered in SQL by the caller's scope. Without kind a ranked
+// mix of every kind, at most 50; with kind a page by the listing cursor, with the total.
+func (h *handler) search(w http.ResponseWriter, r *http.Request, a adm) {
+	fq, p, ok := findQuery(w, r)
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	if s := r.URL.Query().Get("under"); s != "" {
 		// A folder named in a query parameter: missing, unreadable or not a folder is 403 alike.
 		id, err := uuid.Parse(s)
 		if err != nil {
