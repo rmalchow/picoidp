@@ -65,7 +65,8 @@ each of these is a design choice, not a missing setting:
 - No per-application claim mapping: what an application learns about a user is fixed by the scopes it
   asks for.
 - No social or external sign-in, no SAML, no LDAP.
-- No self-service account deletion. Users change their own name and picture, but their username and
-  email only when an administrator has granted them `write` on their own account.
+- No self-service account deletion. Users change their own name and picture in My profile, and their
+  username only when an administrator has granted them `write` on their own account. My profile never
+  changes the email address; it is changed in the admin app.
 
 The full list of pitfalls is on [Caveats and FAQ](/docs/users/caveats-and-faq/).

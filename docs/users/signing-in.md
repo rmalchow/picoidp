@@ -158,8 +158,11 @@ is none yet; that is not an error.
   it. The idp re-encodes the image, which strips any hidden metadata such as the location a photo was
   taken.
 - **Names**: display name, given name, family name. You can change these yourself.
-- **Username and email**: shown, but "Only an administrator can change this." unless you have been
-  given `write` on your own account.
+- **Username**: shown with "Only an administrator can change this." unless you have been given
+  `write` on your own account, in which case you can change it here.
+- **Email**: always shown with "Only an administrator can change this." My profile never changes it;
+  it is changed in the admin app (by an administrator, or by you if you hold `write` on your own
+  account).
 
 > **Caveat:** Your picture is served at a public address (it includes your user id) to anyone who
 > has that address, so that applications can show it. Do not upload a picture you would not show

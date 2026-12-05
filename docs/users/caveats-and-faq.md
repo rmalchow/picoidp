@@ -20,8 +20,9 @@ order: 12
   where password-reset links go.
 - **Only `admin` moves.** Neither `write` nor `create` + `delete` let you move an object.
 - **`members` is not enough to add someone**: you also need `read` on the user you add.
-- **Users hold nothing on themselves.** Changing their own username or email needs an explicit
-  `write` on themselves.
+- **Users hold nothing on themselves.** Changing their own username needs an explicit `write` on
+  themselves. Their email address is never changed in My profile, only in the admin app, by someone
+  holding `write` on the user (with `write` on themselves, that includes the user).
 - **You cannot grant more than you hold**, and recursive grants need recursive rights.
 - **Membership and tree changes take up to about 5 seconds** to affect permission decisions; changes to
   entries apply at once.
@@ -152,7 +153,9 @@ computer cannot quietly add their own phone.
 It is listed only if it has a start address configured and you are allowed to sign in to it.
 
 **Can I change my email address or username?**
-Only an administrator can, unless you were given `write` on your own account.
+Your email address: not in My profile. An administrator changes it in the admin app. Your username:
+in My profile only if you were given `write` on your own account; otherwise an administrator changes
+it.
 
 **Can I delete my account?**
 Not yourself. Ask an administrator.

@@ -174,8 +174,9 @@ Every user may change their own display name, given name, family name and pictur
 without any entry. That is all being yourself gives you. In particular:
 
 - A user does not hold `read` or `write` on their own account. They cannot change their own username
-  or email unless someone grants them `write` on themselves (an entry with the user as both principal
-  and target).
+  unless someone grants them `write` on themselves (an entry with the user as both principal and
+  target). My profile never changes the email address, whatever the user holds; with `write` on
+  themselves they can change it in the admin app, like any other holder of `write` on the user.
 - A user cannot see their own entry in the admin app unless an entry lets them.
 
 ## What a delegated administrator sees in the admin app

@@ -163,9 +163,11 @@ Permissions can be delegated per folder. Some grants are stronger than they look
 - `create` in a folder hands a new user everything that folder and its ancestors hold as principals.
 - `acl` on a folder lets the holder grant rights on it to the folders above it, up to the root
   folder, which means everybody.
-- `write` on a user lets them change that user's email address. The idp always sends
-  `email_verified: true`, so granting users `write` on **themselves** lets them claim any address
-  towards applications that link accounts by email.
+- `write` on a user lets them change that user's email address in the admin app (My profile never
+  changes it). The idp always sends `email_verified: true`, so granting users `write` on
+  **themselves** lets them claim any address towards applications that link accounts by email. And
+  since password-reset links go to that address, whoever changes it can take the account over by
+  resetting the password. Both stay true until email addresses carry a verified flag (planned).
 
 ### No administrator left
 
@@ -281,7 +283,7 @@ key encryption key **apart from them** (see [Keys and secrets](/docs/admin/keys-
       domain.
 - [ ] Sign-up closed, or open with approval into a folder whose ancestors grant nothing unintended.
 - [ ] Clients list only the principals they need; no client lists `/` by accident.
-- [ ] Nobody holds `write` on themselves unless they may claim any email address.
+- [ ] Nobody holds `write` on themselves unless they may claim any email address (in the admin app).
 - [ ] Image pinned to a SHA tag; upgrades follow the [upgrade procedure](/docs/admin/operations/#upgrades).
 - [ ] Logs shipped and retained according to your privacy rules.
 - [ ] Host clock synchronised by NTP.
