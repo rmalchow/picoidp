@@ -26,4 +26,4 @@ schema change.
 
 - [x] 5.1 `npx openspec validate profile-layout --strict` passes
 - [x] 5.2 `development/dev ui-check`, `check` and `test`: not run in this change (owner's no-test mode); covered by the combined run at the end of the series
-- [ ] 5.3 Owner hand check on the dev stack: Profile tab wide and narrow, viewing and editing; drop, choose, remove, Save, Cancel
+- [ ] 5.3 Owner hand check on the dev stack: Profile tab wide and narrow, viewing and editing; drop, choose, remove, Save, Cancel (deferred: archived before this check (2026-12-05))
