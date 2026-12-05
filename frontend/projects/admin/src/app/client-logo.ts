@@ -74,14 +74,6 @@ const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
     .cell:hover { background: var(--color-surface-hover); }
     .cell[aria-pressed='true'] { border-color: var(--color-primary); background: var(--color-primary-subtle); }
     .small { font-size: var(--font-size-s); margin: var(--space-3) 0 0; }
-    label.upload {
-      display: inline-flex; align-items: center; gap: var(--space-2); margin: 0; min-height: var(--control-height); padding: 0 var(--space-3);
-      font-size: var(--font-size-m); font-weight: 500; color: var(--color-text); cursor: pointer; white-space: nowrap;
-      background: var(--color-surface); border: 1px solid var(--color-border-strong); border-radius: var(--radius-m);
-    }
-    label.upload:hover { background: var(--color-surface-hover); }
-    label.upload:has(input:focus-visible) { box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 30%, transparent); }
-    label.upload.off { color: var(--color-disabled-text); border-color: var(--color-disabled-border); cursor: not-allowed; }
   `,
 })
 export class ClientLogo {

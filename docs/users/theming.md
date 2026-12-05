@@ -85,19 +85,20 @@ default.
 - **Every change goes through Edit, Save (or Cancel)**, images included. The swatch next to the
   accent opens a choice of colours: one click picks a colour and closes it (so do Escape and a click
   outside). "More colours…" opens the browser's own colour picker, and the hex can always be typed.
-- **Empty fields follow the default.** On a client, a field it does not set is empty and shows, in
-  grey, the value that applies instead: the default's, else the built-in one. Type a value (or pick an
-  accent or image) to make it the client's own. A field with an own value has a **reset** button (↺,
-  "Use the default") right of it while editing: it empties the field, which then follows the default
-  again. An accent that follows the default shows its colour faded in a dashed outline; so does an
-  image that follows the default's. A value typed equal to the default's stays the client's own and no
-  longer follows later changes of the default.
+- **Fields without an own value follow the default.** On a client, a field it does not set shows the
+  value that applies instead (the default's, else the built-in one) in a dashed outline with muted
+  text and background; an accent's swatch and an image are faded the same way. Own values look like
+  ordinary fields. While editing, type into a following field (it starts from the value shown) or pick
+  an accent or image to make it the client's own; merely clicking into it changes nothing. A field
+  with an own value has a **reset** button (↺, "Use the default") right of it while editing: the field
+  then follows the default again, from Save on. A value typed equal to the default's stays the
+  client's own and no longer follows later changes of the default.
 - **On the default**, empty fields show the built-in look the same way. A column of switches headed
   **Clients may override** says, per field, whether clients may set it; they are changed and saved
   with the section.
-- **A locked field** (one the default does not let clients override) is greyed on the client with a
-  lock right of it. A value the client kept from before the lock is named under the row; while
-  editing, **Clear** empties it on Save.
+- **A locked field** (one the default does not let clients override) shows the default's value in the
+  same following look on the client, cannot be changed, and has a lock right of it. A value the
+  client kept from before the lock is named under the row; while editing, **Clear** empties it on Save.
 - **Logo and background** are shown as thumbnails, each in a box as wide as the text fields, with
   Upload (and, on the default, Remove) inside it while editing. A client removes its own image with
   the reset button. A picked image shows at once in the thumbnail and the preview but is sent only on

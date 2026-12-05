@@ -80,7 +80,7 @@ async function pick(fixture: ComponentFixture<unknown>, el: HTMLElement, name: s
 }
 
 describe('ThemeEditor', () => {
-  it('shows own values in the inputs and followed ones as placeholders, in the same places when editing', async () => {
+  it('shows own values plainly and followed ones as the default\'s value in the inherited look, in the same places when editing', async () => {
     const { fixture, el } = await setup(client('crm'));
     const before = rows(el);
     expect(before).toEqual([
@@ -91,10 +91,12 @@ describe('ThemeEditor', () => {
       ['Logo', ''],
       ['Background', ''],
     ]);
-    expect(field(el, 'wordmark').value).toBe('');
-    expect(field(el, 'wordmark').placeholder).toBe('ACME');
+    expect(field(el, 'wordmark').value).toBe('ACME');
+    expect(field(el, 'wordmark').classList).toContain('inh');
+    expect(field(el, 'wordmark').getAttribute('aria-description')).toBe('Follows the default');
     expect(field(el, 'wordmark').readOnly).toBe(true);
     expect(field(el, 'heading').value).toBe('Sign in to Sales CRM');
+    expect(field(el, 'heading').classList).not.toContain('inh');
     expect(el.querySelector('.swatch')!.classList).toContain('inherit');
     expect(el.querySelector('input[role=switch]')).toBeNull();
     button(el, 'Edit')!.click();
@@ -134,12 +136,12 @@ describe('ThemeEditor', () => {
     const { fixture, el, api } = await setup(client('crm'));
     button(el, 'Edit')!.click();
     fixture.detectChanges();
-    expect(el.querySelector<HTMLInputElement>('input[aria-label="Accent hex"]')!.placeholder).toBe('#0b5cad');
+    expect(el.querySelector<HTMLInputElement>('input[aria-label="Accent hex"]')!.value).toBe('#0b5cad');
     type(el, 'input[aria-label="Accent hex"]', ' #C2410C ');
     el.querySelector<HTMLButtonElement>('button[aria-label="Use the default heading"]')!.click();
     fixture.detectChanges();
-    expect(field(el, 'heading').value).toBe('');
-    expect(field(el, 'heading').placeholder).toBe('Sign in to ACME');
+    expect(field(el, 'heading').value).toBe('Sign in to ACME');
+    expect(field(el, 'heading').classList).toContain('inh');
     await save(fixture, el);
     expect(api.patchTheme).toHaveBeenCalledWith('crm', { heading: '', accent: '#c2410c' });
   });

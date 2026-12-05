@@ -42,10 +42,11 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
 /**
  * <idp-theme-editor [client]="crm | null" [editable]="…">: the Theming section (admin-theming-ui design
  * Decisions 5–13, theming-follow-default design Decisions 5, 7–9). The default theme for `null`, else the
- * client's, inheriting field by field: an empty field follows the default (its value the placeholder), a
- * reset button empties an own value, a lock marks a field the default does not let clients override. On
- * the default a "Clients may override" column. Every change, images included, through Edit/Save; the
- * preview below follows the form.
+ * client's, inheriting field by field: a field without an own value shows the default's value in the
+ * inherited look (dashed, muted; theming-panel-tweaks), typing into it makes it own, a reset button
+ * empties an own value, a lock marks a field the default does not let clients override. On the default a
+ * "Clients may override" column. Every change, images included, through Edit/Save, nothing editable while
+ * a save runs; the preview, a row of the grid, follows the form.
  */
 @Component({
   selector: 'idp-theme-editor',
@@ -89,6 +90,8 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
             @let lock = locked(k);
             @let conf = lock ? null : configTag(k);
             @let off = lock || !!conf;
+            @let inh = inherits(k);
+            @let desc = inh ? 'Follows the default' : null;
             <div class="row">
               <div class="lbl">
                 <label class="adm-label" [attr.for]="uid + k">{{ label[k] }}</label>
@@ -97,13 +100,13 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
               <div class="val">
                 @switch (k) {
                   @case ('message') {
-                    <textarea [id]="uid + k" rows="4" [value]="shownValue(k)" [attr.placeholder]="placeholder(k)" [readOnly]="!editing()" [disabled]="off"
+                    <textarea [id]="uid + k" rows="4" [class.inh]="inh" [attr.aria-description]="desc" [value]="shownValue(k)" [attr.placeholder]="placeholder(k)" [readOnly]="ro()" [disabled]="off"
                       [attr.aria-invalid]="fieldError(k) ? true : null" [attr.aria-describedby]="conf ? uid + 'tag-' + k : null" (input)="set(k, $event)"></textarea>
                   }
                   @case ('accent') {
                     <div class="accent" idpDismiss (dismissed)="palette.set(false)">
-                      <button type="button" class="swatch" [class.inherit]="accentFollows()" aria-label="Accent colour" aria-haspopup="true"
-                        [attr.aria-expanded]="palette()" [disabled]="!editing() || off" (click)="palette.set(!palette())"><span [style.background]="swatch()"></span></button>
+                      <button type="button" class="swatch" [class.inherit]="accentFollows()" aria-label="Accent colour" aria-haspopup="true" [attr.aria-description]="desc"
+                        [attr.aria-expanded]="palette()" [disabled]="ro() || off" (click)="palette.set(!palette())"><span [style.background]="swatch()"></span></button>
                       @if (palette()) {
                         <div class="palette" role="group" aria-label="Accent colours">
                           @for (row of presets; track $index) {
@@ -119,12 +122,12 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
                           </label>
                         </div>
                       }
-                      <input type="text" [id]="uid + k" aria-label="Accent hex" [value]="shownValue(k)" [attr.placeholder]="placeholder(k)" [readOnly]="!editing()"
+                      <input type="text" [id]="uid + k" aria-label="Accent hex" [class.inh]="inh" [attr.aria-description]="desc" [value]="shownValue(k)" [attr.placeholder]="placeholder(k)" [readOnly]="ro()"
                         [disabled]="off" [attr.aria-invalid]="fieldError(k) ? true : null" [attr.aria-describedby]="conf ? uid + 'tag-' + k : null" (input)="set(k, $event)" />
                     </div>
                   }
                   @default {
-                    <input type="text" [id]="uid + k" [value]="shownValue(k)" [attr.placeholder]="placeholder(k)" [readOnly]="!editing()" [disabled]="off"
+                    <input type="text" [id]="uid + k" [class.inh]="inh" [attr.aria-description]="desc" [value]="shownValue(k)" [attr.placeholder]="placeholder(k)" [readOnly]="ro()" [disabled]="off"
                       [attr.aria-invalid]="fieldError(k) ? true : null" [attr.aria-describedby]="conf ? uid + 'tag-' + k : null" (input)="set(k, $event)" />
                   }
                 }
@@ -145,6 +148,7 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
               </div>
               <div class="val">
                 <div class="thumb-box" [class.inherit]="imageFollows(w)" [attr.aria-describedby]="conf ? uid + 'tag-' + w : null">
+                  @if (imageFollows(w)) { <span class="visually-hidden">Follows the default</span> }
                   @if (img) {
                     <img [class]="'thumb ' + w" [src]="img.url" [alt]="label[w]" />
                   } @else {
@@ -169,10 +173,12 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
               @if (keptImage(w)) { <ng-container [ngTemplateOutlet]="keptLine" [ngTemplateOutletContext]="{ k: w, v: null }" /> }
             </div>
           }
+          <!-- The preview in the value column, as wide as the fields (theming-panel-tweaks). -->
+          <div class="row pv">
+            <div class="lbl"><span class="adm-label">Preview</span></div>
+            <div class="val"><idp-theme-preview [theme]="preview()" /></div>
+          </div>
         </div>
-
-        <h3 class="adm-group">Preview</h3>
-        <idp-theme-preview [theme]="preview()" />
       </form>
     }
 
@@ -221,8 +227,10 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
     .colhead .pill { margin-left: var(--space-2); }
     .val { min-width: 0; }
     .val input[type=text] { width: 100%; box-sizing: border-box; }
-    /* Read mode keeps own values in full contrast; what applies instead is the muted placeholder (design Decision 7). */
+    /* Own values in full contrast in read mode too; an inherited value dashed and muted (theming-panel-tweaks). */
     input[type=text]:read-only:not(:disabled), textarea:read-only:not(:disabled) { color: var(--color-text); background-color: var(--color-surface); }
+    .grid .val .inh { border-style: dashed; color: var(--color-text-muted); background-color: var(--color-surface-sunken); }
+    .pv > div { margin-top: var(--space-3); }
     input::placeholder, textarea::placeholder { color: var(--color-text-muted); opacity: 1; }
     textarea { display: block; width: 100%; box-sizing: border-box; height: calc(4 * 1.5em + 2 * var(--space-2) + 2px); padding: var(--space-2) var(--space-3);
       font: inherit; line-height: 1.5; resize: none; color: var(--color-text); background: var(--color-surface);
@@ -238,7 +246,6 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
     .swatch { flex: none; width: var(--control-height); height: var(--control-height); padding: 3px; border: 1px solid var(--color-border-strong); border-radius: var(--radius-m); background: var(--color-surface); cursor: pointer; }
     .swatch:disabled { cursor: default; }
     .swatch > span { display: block; width: 100%; height: 100%; border-radius: 3px; }
-    /* An accent that follows the default: its colour muted inside a dashed outline. */
     .swatch.inherit { border-style: dashed; }
     .swatch.inherit > span { opacity: 0.45; }
     /* The accent picker: presets, one click picks and closes (accent-any-colour design Decision 3). */
@@ -252,19 +259,11 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
     /* An image: the box spans the value column, Upload (and the default's Remove) inside it at its right end. */
     .thumb-box { display: flex; align-items: center; gap: var(--space-3); box-sizing: border-box; height: 4rem; padding: 0 var(--space-3);
       border: 1px solid color-mix(in srgb, var(--color-border) 60%, transparent); border-radius: var(--radius-m); }
-    .thumb-box.inherit { border-style: dashed; }
+    .thumb-box.inherit { border-style: dashed; background: var(--color-surface-sunken); }
     .thumb-box.inherit img { opacity: 0.5; }
     .box-actions { display: flex; gap: var(--space-2); margin-left: auto; flex: none; }
     .thumb.logo { display: block; max-height: calc(4rem - 2 * var(--space-2)); max-width: 16rem; min-width: 0; }
     .thumb.background { display: block; height: calc(4rem - 2 * var(--space-2)); aspect-ratio: 16 / 10; object-fit: cover; border-radius: 4px; }
-    label.upload {
-      display: inline-flex; align-items: center; gap: var(--space-2); margin: 0; min-height: var(--control-height); padding: 0 var(--space-3);
-      font-size: var(--font-size-m); font-weight: 500; color: var(--color-text); cursor: pointer; white-space: nowrap;
-      background: var(--color-surface); border: 1px solid var(--color-border-strong); border-radius: var(--radius-m);
-    }
-    label.upload:hover { background: var(--color-surface-hover); }
-    label.upload:has(input:focus-visible) { box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 30%, transparent); }
-    label.upload:has(input:disabled) { color: var(--color-disabled-text); border-color: var(--color-disabled-border); cursor: not-allowed; }
     .kept { grid-column: 2 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: calc(-1 * var(--space-2));
       font-size: var(--font-size-xs); font-weight: 400; }
     @media (max-width: 40rem) {
@@ -305,6 +304,8 @@ export class ThemeEditor {
   private readonly staged = signal<Partial<Record<ThemeImageField, Staged>>>({});
   /** The accent picker's popover is open. */
   protected readonly palette = signal(false);
+  /** The texts typed into or picked during this edit: own even when emptied again, until reset. */
+  private readonly typed = signal<readonly ThemeText[]>([]);
   /** The last valid accent of the form, for the swatch and the preview while the hex is half typed. */
   private readonly lastAccent = signal('');
 
@@ -327,8 +328,11 @@ export class ThemeEditor {
     return out;
   });
 
-  /** The accent follows: empty (or locked) on a client, empty on the default (the built-in one applies). */
-  protected readonly accentFollows = computed(() => this.locked('accent') || this.form().accent.trim() === '');
+  /** The accent follows: inherited on a client, empty on the default (the built-in one applies). */
+  protected readonly accentFollows = computed(() => (this.client() ? this.inherits('accent') : this.form().accent.trim() === ''));
+
+  /** Inputs read-only: outside editing, and while a save runs (nothing typed then would be sent). */
+  protected readonly ro = computed(() => !this.editing() || this.busy());
 
   /** The swatch: the own accent when valid, else the last valid, else what applies instead. */
   protected readonly swatch = computed(() => {
@@ -381,6 +385,7 @@ export class ThemeEditor {
     this.editing.set(false);
     this.palette.set(false);
     this.draft.set(null);
+    this.typed.set([]);
     this.ovrDraft.set(null);
     this.dropStaged();
     this.error.set(null);
@@ -418,9 +423,22 @@ export class ThemeEditor {
     return this.inherited(k) || (k === 'message' ? 'No message' : '');
   }
 
-  /** The value an input holds: the own value; empty on a locked row (not bound to the draft, Decision 7). */
+  /**
+   * On a client: the text shows the default's value in the inherited look: locked, or no own value and
+   * nothing typed into it during this edit. Never on the default.
+   */
+  protected inherits(k: ThemeText): boolean {
+    if (!this.client()) return false;
+    if (this.locked(k)) return true;
+    return !this.configTag(k) && this.form()[k] === '' && !this.typed().includes(k);
+  }
+
+  /**
+   * The value an input holds: the own value, or (inherited) the value that applies instead, which is
+   * never written to the draft (a locked row's kept value stays as loaded, Decision 7).
+   */
   protected shownValue(k: ThemeText): string {
-    if (this.locked(k)) return '';
+    if (this.inherits(k)) return this.inherited(k);
     if (this.configTag(k)) return valuesOf(this.loaded())[k];
     return this.form()[k];
   }
@@ -428,7 +446,7 @@ export class ThemeEditor {
   /** The reset button: an own value, while editing, on a field neither locked nor configured. */
   protected resettable(k: ThemeField): boolean {
     if (!this.editing() || this.locked(k) || this.configTag(k)) return false;
-    return (THEME_TEXTS as readonly string[]).includes(k) ? this.form()[k as ThemeText] !== '' : !!this.ownImage(k as ThemeImageField);
+    return (THEME_TEXTS as readonly string[]).includes(k) ? !this.inherits(k as ThemeText) : !!this.ownImage(k as ThemeImageField);
   }
 
   /** A locked text's own value kept from before the lock, as the draft holds it; null when none. */
@@ -455,7 +473,7 @@ export class ThemeEditor {
   }
 
   protected imageFollows(w: ThemeImageField): boolean {
-    return !!this.client() && (this.locked(w) || !this.ownImage(w)) && !!this.base()?.[w];
+    return !!this.client() && (this.locked(w) || !this.ownImage(w));
   }
 
   protected overridable(k: ThemeField): boolean {
@@ -463,7 +481,7 @@ export class ThemeEditor {
   }
 
   protected ovrEditable(): boolean {
-    return this.editing() && !this.configTag('overridable');
+    return this.editing() && !this.busy() && !this.configTag('overridable');
   }
 
   protected setOverridable(k: ThemeField, on: boolean): void {
@@ -496,6 +514,7 @@ export class ThemeEditor {
   private setValue(k: ThemeText, v: string): void {
     if (this.error()?.field === k) this.error.set(null);
     this.draft.set({ ...this.form(), [k]: v });
+    if (!this.typed().includes(k)) this.typed.update((t) => [...t, k]);
     if (k === 'accent' && isHex(v.trim())) this.lastAccent.set(v.trim().toLowerCase());
   }
 
@@ -516,6 +535,7 @@ export class ThemeEditor {
   protected unset(k: ThemeField): void {
     if ((THEME_TEXTS as readonly string[]).includes(k)) {
       this.setValue(k as ThemeText, '');
+      this.typed.update((t) => t.filter((x) => x !== k));
       return;
     }
     const w = k as ThemeImageField;
@@ -562,6 +582,7 @@ export class ThemeEditor {
     this.notices.clear();
     this.error.set(null);
     this.imageError.set({});
+    this.palette.set(false);
     const id = this.id();
     const loaded = this.loaded();
     const staged = this.staged();

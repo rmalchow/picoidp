@@ -113,6 +113,15 @@ a.icon-btn { display: inline-flex; align-items: center; justify-content: center;
   min-height: auto; padding: 0; border: 0; background: transparent; color: var(--color-link); font-weight: 500;
   &:hover { background: transparent; text-decoration: underline; }
 }
+// A file picker as a button: a label around a visually hidden file input (theme-editor, client-logo).
+label.upload {
+  display: inline-flex; align-items: center; gap: var(--space-2); margin: 0; min-height: var(--control-height); padding: 0 var(--space-3);
+  font-size: var(--font-size-m); font-weight: 500; color: var(--color-text); cursor: pointer; white-space: nowrap;
+  background: var(--color-surface); border: 1px solid var(--color-border-strong); border-radius: var(--radius-m);
+  &:hover { background: var(--color-surface-hover); }
+  &:has(input:focus-visible) { box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 30%, transparent); }
+  &.off, &:has(input:disabled) { color: var(--color-disabled-text); border-color: var(--color-disabled-border); cursor: not-allowed; }
+}
 
 // ---- row grid ----------------------------------------------------------------------------------
 // The settings editors' rows (theme-editor, policy-editor; admin-theming-ui design Decision 5): label,

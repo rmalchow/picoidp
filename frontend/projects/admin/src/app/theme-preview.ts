@@ -38,7 +38,7 @@ import { type AppliedTheme, isHex } from './login-theme';
   `,
   styles: `
     :host { display: block; }
-    figure { margin: 0; max-width: 36rem; }
+    figure { margin: 0; }
     figcaption { margin-top: var(--space-2); font-size: var(--font-size-xs); }
     /* idp.css, light: page #f6f7f9, card #ffffff, border #dde1e7, text #161a20, muted #525b68. */
     .frame { border: 1px solid #dde1e7; border-radius: 10px; overflow: hidden; color: #161a20; background: #f6f7f9; user-select: none; }
