@@ -221,3 +221,22 @@ func TestVerificationLinkOtherUser(t *testing.T) {
 		}
 	})
 }
+
+// TestVerificationLinkCrossSite: confirming a verification link from another site is refused
+// and changes nothing.
+func TestVerificationLinkCrossSite(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := newOIDCFixture(t, gdb)
+		f.setVerified(t, "bob", false)
+		v := toEmailStep(t, f.do(t, "POST", "/login", "", url.Values{"login": {"bob"}, "password": {testPassword}}))
+		_, link := f.verifyMail(t)
+		token, _ := url.ParseQuery(strings.SplitN(link, "?", 2)[1])
+		resp := f.send(t, "POST", "/login/email/verify", url.Values{"token": {token.Get("token")}}, []*http.Cookie{v}, "Sec-Fetch-Site", "cross-site")
+		if resp.StatusCode != 403 || sessionCookie(resp) != "" || f.isVerified(t, "bob") {
+			t.Errorf("cross-site link: %d", resp.StatusCode)
+		}
+		if b := body(f.do(t, "GET", link, "", nil)); !strings.Contains(b, "Confirm this address only if you are signing in right now.") {
+			t.Errorf("link used up by a refused post: %s", b)
+		}
+	})
+}

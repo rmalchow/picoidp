@@ -526,3 +526,35 @@ func TestMaskEmail(t *testing.T) {
 		}
 	}
 }
+
+// TestVerifyInactiveUser: a user disabled after the sign-in can neither complete the pending
+// verification nor use the code or link, and their address stays unverified.
+func TestVerifyInactiveUser(t *testing.T) {
+	each(t, func(t *testing.T, f *fixture) {
+		f.unverify(t)
+		v := f.pendingVerify(t, client)
+		code, token := f.verifyMail(t)
+		disabled := false
+		if _, err := f.dir.UpdateUser(ctx, directory.System, f.alice.ID, directory.UserPatch{Enabled: &disabled}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.s.PendingVerification(ctx, v); !errors.Is(err, ErrPendingInvalid) {
+			t.Errorf("page: %v", err)
+		}
+		if err := f.s.ResendVerification(ctx, v); !errors.Is(err, ErrPendingInvalid) {
+			t.Errorf("resend: %v", err)
+		}
+		if _, _, err := f.s.VerifyCode(ctx, v, code, client, ""); !errors.Is(err, ErrPendingInvalid) {
+			t.Errorf("code: %v", err)
+		}
+		if f.s.ValidVerifyToken(ctx, token) {
+			t.Error("link valid for a disabled user")
+		}
+		if _, err := f.s.VerifyLink(ctx, token, v, client, ""); !errors.Is(err, ErrInvalidToken) {
+			t.Errorf("link: %v", err)
+		}
+		if f.verified(t, f.alice.ID) || f.count(t, &Session{}) != 0 || len(f.verifiedEvents(t)) != 0 {
+			t.Error("verified, or a session, for a disabled user")
+		}
+	})
+}

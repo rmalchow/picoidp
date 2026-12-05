@@ -1304,6 +1304,15 @@ func TestUserEmailVerified(t *testing.T) {
 		if u, _ := f.dir.User(ctx, dave.ID); u.EmailVerified {
 			t.Error("verified through the API")
 		}
+		// Nor on creation: the user is not created.
+		resp = f.req("POST", h, "/api/folders/"+f.eng.ID.String()+"/users",
+			map[string]any{"username": "ella", "email": "ella@example.org", "email_verified": true}, admin)
+		if resp.StatusCode != 400 {
+			t.Errorf("create with email_verified: %d", resp.StatusCode)
+		}
+		if _, err := f.dir.UserByLogin(ctx, "ella"); err == nil {
+			t.Error("user created with email_verified in the body")
+		}
 
 		// write alone sends no reset; credentials does, to the unverified address.
 		f.grant(f.eng.ID, f.carol.ID, access.Write, true)
