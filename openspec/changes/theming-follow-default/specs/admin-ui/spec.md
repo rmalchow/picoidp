@@ -1,0 +1,168 @@
+## MODIFIED Requirements
+
+### Requirement: Theme editing
+The default theme's Theming section and a client's Theming section SHALL show and edit the theme's
+wordmark, heading, message, accent, logo and background, each as one row of a label and its field, the
+same controls in the same places whether viewed or edited, read-only outside editing, so that switching
+modes moves nothing. Every change, images included, SHALL be made through an edit that is saved or
+cancelled as a whole: a save SHALL send only what differs from the theme as loaded, and a cancel SHALL
+discard everything changed, images included. The message SHALL be edited on several lines; the accent
+SHALL be edited both as its hexadecimal text and through a colour picker offering preset colours and the
+browser's full colour choice, a click on a preset choosing it and closing the picker. A text or accent
+that inherits SHALL be an empty field showing the value that applies instead, the default's or the
+built-in one, as its placeholder; an inherited accent's swatch SHALL show that colour marked as not the
+theme's own; an inherited image SHALL show the image that applies instead, marked the same way. On a
+client, typing a value or picking an accent or image SHALL make it the client's own, and a field with an
+own value SHALL offer, while editing, a control right of the field that empties it so that it inherits
+again, an emptied field being saved as an empty string and an emptied image as its removal. The
+default's rows SHALL carry a column of toggles headed "Clients may override", one per field, under one
+header row as the Sign-in panel's, saved with the section. On a client, a field the default does not let
+clients override SHALL be shown disabled with a lock right of it, SHALL show a kept own value as having
+no effect and, while editing, SHALL offer to clear that value unless it is configured. Uploading and
+removing a logo or background SHALL be offered only while editing, a picked image being shown at once and
+stored only on save; each image SHALL be shown as a thumbnail in a box as wide as the text fields, the
+upload and removal inside it. A configured field SHALL show its value with a lock, marked as set by
+configuration and naming the variable or the settings file, SHALL offer no change, and SHALL never be
+sent; a configured list of overridable fields SHALL fix the whole "Clients may override" column the same
+way; a section whose fields are all configured SHALL offer no edit. A refusal SHALL be shown at the
+field it names, an image's at that image, with the refusal's message; when a save stops at a refusal,
+what was stored before it SHALL be shown as stored and the rest SHALL stay being edited. The section
+SHALL be read-only for a caller without `write` on the theme's object.
+
+#### Scenario: Only the changed field
+- **WHEN** an administrator on the Settings page changes the default wordmark from empty to `ACME` and saves
+- **THEN** `PATCH /api/theme` is sent with `{"wordmark": "ACME"}`
+
+#### Scenario: Built-in value shown
+- **WHEN** the default theme sets no heading and the Settings page is opened
+- **THEN** the heading field is empty with the placeholder `Sign in`
+
+#### Scenario: Default value shown
+- **WHEN** the default wordmark is `ACME`, crm's theme sets none, and crm's Theming section is opened
+- **THEN** crm's wordmark field is empty with the placeholder `ACME`, and no toggle is shown
+
+#### Scenario: Own value typed
+- **WHEN** crm's theme sets no heading and an administrator holding `write` on crm edits its Theming section, types `CRM sign-in` into the heading and saves
+- **THEN** `PATCH /api/clients/{crm}/theme` is sent with `{"heading": "CRM sign-in"}`
+
+#### Scenario: Back to the default
+- **WHEN** an administrator editing crm's Theming section uses the control right of crm's own heading `Sign in to Sales CRM` and saves
+- **THEN** `PATCH /api/clients/{crm}/theme` is sent with `{"heading": ""}`, and the heading field is empty with the default's heading as placeholder
+
+#### Scenario: Inherited accent
+- **WHEN** crm's theme sets no accent and the default accent is `#0b5cad`
+- **THEN** crm's accent field is empty with the placeholder `#0b5cad`, and its swatch shows `#0b5cad` marked as not crm's own
+
+#### Scenario: Nothing moves on Edit
+- **WHEN** an administrator opens crm's Theming section and then edits it
+- **THEN** every field, thumbnail and lock stands where it stood before
+
+#### Scenario: Override column
+- **WHEN** the Settings page's Theming tab is opened
+- **THEN** a header row reads "Clients may override" over one column of six toggles, one per field, the logo's and the background's in line with the texts'
+
+#### Scenario: Override switched off
+- **WHEN** an administrator edits the default's Theming section, switches off "Clients may override" for the logo and saves
+- **THEN** `PATCH /api/theme` is sent with the overridable fields alone, naming every field but `logo`
+
+#### Scenario: Locked field
+- **WHEN** the default does not let clients override the accent and an administrator holding `write` on crm edits crm's Theming section
+- **THEN** crm's accent field is disabled, shows the default's accent as placeholder, and has a lock right of it
+
+#### Scenario: Kept value cleared
+- **WHEN** crm keeps its own logo while the default does not let clients override the logo, and an administrator holding `write` on crm edits crm's Theming section, chooses to clear it and saves
+- **THEN** crm's own logo is shown as having no effect before, and `DELETE /api/clients/{crm}/theme/logo` is sent on save
+
+#### Scenario: Light accent saved
+- **WHEN** an administrator saves the accent `#f59e0b`
+- **THEN** it is saved, and the preview's button is filled with `#f59e0b` with black text
+
+#### Scenario: Preset picked with one click
+- **WHEN** an administrator editing the theme opens the accent's colour picker and clicks a preset
+- **THEN** the accent field holds that preset's hexadecimal value and the picker is closed
+
+#### Scenario: No upload outside editing
+- **WHEN** an administrator holding `write` on crm opens crm's Theming section without editing it
+- **THEN** neither upload nor removal is offered
+
+#### Scenario: Upload on save
+- **WHEN** an administrator editing crm's Theming section picks a PNG as crm's logo
+- **THEN** its thumbnail is shown and nothing is sent; on save `PUT /api/clients/{crm}/theme/logo` is sent with the file as body and `Content-Type: image/png`
+
+#### Scenario: Upload cancelled
+- **WHEN** an administrator editing the default's Theming section picks a background and cancels
+- **THEN** nothing is sent and the previous background is shown
+
+#### Scenario: Image refused
+- **WHEN** an administrator editing the default's Theming section picks a PNG declaring 30000×30000 pixels as the background, types a new heading and saves
+- **THEN** the refusal is shown at the background, the previous background stays stored, and the typed heading is still being edited
+
+#### Scenario: Another client
+- **WHEN** an administrator editing crm's heading follows a link to `wiki`'s Theming section
+- **THEN** wiki's theme is shown, not being edited, and nothing typed or picked for crm is shown or sent
+
+#### Scenario: Read-only theme
+- **WHEN** carol, holding `read` but not `write` on `crm`, opens its Theming section
+- **THEN** its values, placeholders and locks are shown, and neither editing, uploading nor removing is offered
+
+#### Scenario: Delegated administrator
+- **WHEN** carol, holding `write` on crm and nothing on the root folder, opens crm's Theming section
+- **THEN** the section is shown with the default's values as placeholders
+
+#### Scenario: Configured accent
+- **WHEN** `IDP_SETTING_ACCENT=#0b5cad` is set and an administrator holding `write` on the root folder edits the default's Theming section, changes the wordmark and saves
+- **THEN** the accent shows `#0b5cad` with a lock, marked as set by `IDP_SETTING_ACCENT`, offers no change, and `PATCH /api/theme` is sent with the wordmark alone
+
+#### Scenario: Lock kept after a save
+- **WHEN** the save of the case above is answered
+- **THEN** the accent still shows `#0b5cad` with the lock, marked as set by `IDP_SETTING_ACCENT`
+
+#### Scenario: Configured client heading
+- **WHEN** the settings file sets `clients.crm.heading` and an administrator holding `write` on `crm` edits its Theming section
+- **THEN** the heading shows the configured value marked as set by the settings file, and offers no control to empty it
+
+#### Scenario: Configured logo
+- **WHEN** the default's logo is configured and the default's Theming section is edited by an administrator holding `write` on the root folder
+- **THEN** the logo's thumbnail is shown, marked as set by configuration, and neither upload nor removal is offered
+
+#### Scenario: Configured overrides
+- **WHEN** the settings file sets `default.theme_overridable: [heading]` and the default's Theming section is edited
+- **THEN** the "Clients may override" header carries the lock marked as set by the settings file, and no toggle of its column can be changed
+
+### Requirement: Theme preview
+Each Theming section SHALL show a static preview of the theme as the sign-in page would apply it, drawn by
+the app from the values, not by embedding a page of the sign-in flow: the logo, or else the built-in logo
+drawn in the shade of the accent that the light-scheme sign-in page draws it in; the heading; the message with its line
+breaks; a button filled with the accent, with the text colour the accent contrast rule gives;
+the background; and the page title the wordmark gives. A client's preview SHALL merge its theme over the
+default theme and the built-in look field by field, taking a field the default does not let clients
+override from the default. While the theme is edited, the preview SHALL show the edited values, picked
+images included.
+
+#### Scenario: Merged preview
+- **WHEN** the default theme has the wordmark `ACME`, the message `Use your company account.` and a logo, and crm's theme has the heading `Sign in to Sales CRM`, the accent `#c2410c` and its own logo
+- **THEN** crm's preview shows crm's logo, `Sign in to Sales CRM`, `Use your company account.`, a button filled with `#c2410c`, and the title `Sign in · ACME`
+
+#### Scenario: Locked field previewed
+- **WHEN** the case above holds except that the default does not let clients override the logo
+- **THEN** crm's preview shows the default's logo
+
+#### Scenario: Nothing stored
+- **WHEN** no theme is stored and the Settings page is opened
+- **THEN** the preview's header shows the built-in logo in `#0b5cad` and not the word `PicoIDP`, and the preview shows the heading `Sign in`, no message, a button filled with `#0b5cad`, and the title `Sign in · PicoIDP`
+
+#### Scenario: Edited values previewed
+- **WHEN** an administrator editing crm's theme types the heading `CRM sign-in` without saving
+- **THEN** the preview shows `CRM sign-in`
+
+#### Scenario: Picked image previewed
+- **WHEN** an administrator editing crm's theme picks a background without saving
+- **THEN** the preview shows that background
+
+#### Scenario: No embedded page
+- **WHEN** a Theming section is shown
+- **THEN** the preview contains no frame and loads nothing but the theme's images and images picked in the edit
+
+#### Scenario: Light accent previewed
+- **WHEN** neither the default theme nor crm's has a logo and an administrator editing crm's theme types the accent `#f59e0b`
+- **THEN** the preview's button is filled with `#f59e0b` with black text, and its built-in logo is drawn in the darker shade the sign-in page uses
