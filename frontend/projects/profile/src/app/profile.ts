@@ -13,7 +13,10 @@ const FIELDS: { key: ProfileField; label: string; autocomplete: string }[] = [
 /** The square side of an uploaded avatar: the app scales and centre-crops before upload. */
 const AVATAR_SIZE = 256;
 
-/** Profile: avatar and names; username and email read-only unless the server lists them as editable. */
+/**
+ * Profile: avatar and names. A field is an input only while editing and only if the server lists it as
+ * editable; every other field is text with a hint, at all times. The server never lists the email.
+ */
 @Component({
   selector: 'idp-profile',
   imports: [Icon],
@@ -74,7 +77,7 @@ const AVATAR_SIZE = 256;
               } @else {
                 <div class="field-label">{{ f.label }}</div>
                 <div class="field-value">{{ p[f.key] || '—' }}</div>
-                @if (editing() && !editable(f.key)) { <div class="muted hint">Only an administrator can change this.</div> }
+                @if (!editable(f.key)) { <div class="muted hint">Only an administrator can change this.</div> }
               }
             </div>
           }
