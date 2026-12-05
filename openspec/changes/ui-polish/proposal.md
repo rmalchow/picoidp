@@ -13,14 +13,17 @@ headline showed the generic kind icon even when the client has an app logo.
   or Cancel closes and returns the focus to the opener, remembered as `document.activeElement` at open
   time: "Enable…" beside the state, "Approve…" in the User section, or, when the dialog was chosen from
   the ⋯ menu (whose item disappears), the ⋯ button. A click outside closes without moving the focus.
-  After a successful action the focus is not moved (unchanged): the opener has often gone.
+  A successful action closes the same way (review fix: the focused button went with the dialog, leaving
+  the focus on the page); when the opener went with the action (Approve…, "Enable…"), the ⋯ button
+  takes it.
 - **"/" and pop-up menus** (kit `search-key.ts`). `isSearchKey` also stands down while any
   `[role="menu"]` exists. Every pop-up menu in both apps (⋯, the folder's "New", the user menu) carries
   that role and is rendered only while open, so no marker was added. This also applies in the profile
   app (its user menu), hence the profile wording.
-- **Centred search** (kit `top-bar.ts`). From 60rem the bar is a grid `minmax(0,1fr) minmax(0,26rem)
-  minmax(0,1fr)`: the outer columns are equal, so the middle sits at the bar's centre whatever the brand
-  and menu widths; 26rem is the search's existing maximum. Below 60rem the old flex layout returns
+- **Centred search** (kit `top-bar.ts`). From 60rem the bar is a grid `minmax(max-content,1fr)
+  minmax(0,26rem) minmax(max-content,1fr)`: the outer columns are equal, so the middle sits at the bar's
+  centre; 26rem is the search's existing maximum. The `max-content` minimum (review fix; it was 0) keeps
+  a long user name from spilling over the search: such a name pushes the search off centre instead. Below 60rem the old flex layout returns
   (brand, search filling the space, menu). 60rem leaves the outer columns room for brand plus
   "Administration" and the user menu; at 48rem they would collide. Leading content and brand moved into
   a `.start` wrapper, the user menu into `.end`. The search's `margin-left`, which separated it from the

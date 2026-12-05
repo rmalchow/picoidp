@@ -7,8 +7,8 @@ export type { TopBarUser } from './user-menu';
  * <idp-top-bar brand="PicoIDP" href="/admin/" sub="Administration" [user]="…" profileHref="…" adminHref="…">middle</idp-top-bar>:
  * what the app projects as `[leading]` (a menu button), the brand with its mark, whatever the
  * app projects, and the user menu (Administration or My profile, the theme switch, Sign out).
- * On a wide window the projected middle (the admin search) is centred on the whole bar, whatever
- * the widths of brand and menu; narrower, it fills the space between them.
+ * On a wide window the projected middle (the admin search) is centred on the whole bar, as far as brand
+ * and menu leave room; narrower, it fills the space between them.
  */
 @Component({
   selector: 'idp-top-bar',
@@ -49,9 +49,13 @@ export type { TopBarUser } from './user-menu';
     .start { display: flex; align-items: center; gap: inherit; flex: none; }
     .middle { flex: 1; display: flex; align-items: center; justify-content: flex-end; gap: var(--space-3); min-width: 0; }
     .end { display: flex; align-items: center; justify-content: flex-end; flex: none; }
-    /* Wide: three columns, the outer two equal, so the middle (at most the search's 26rem) sits at the bar's centre. */
+    /*
+     * Wide: three columns, the outer two equal, so the middle (at most the search's 26rem) sits at the bar's
+     * centre. Never narrower than their content: a long user name pushes the search off centre, never over it.
+     * Same breakpoint as admin live-search.ts (media queries cannot read custom properties).
+     */
     @media (min-width: 60rem) {
-      .top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 26rem) minmax(0, 1fr); }
+      .top { display: grid; grid-template-columns: minmax(max-content, 1fr) minmax(0, 26rem) minmax(max-content, 1fr); }
       .middle { justify-content: center; }
       .end { grid-column: 3; }
     }

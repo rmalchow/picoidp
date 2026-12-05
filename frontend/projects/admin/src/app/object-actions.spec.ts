@@ -70,6 +70,8 @@ describe('Approve', () => {
     expect(el.querySelector('[role=dialog]')).toBeNull();
     expect(button(el, 'Approve…')).toBeUndefined();
     expect(el.querySelector('.page-title')!.textContent).not.toContain('Awaiting approval');
+    // Approve… went with the approval: the focus lands on the ⋯ button, not on the page.
+    expect(document.activeElement).toBe(el.querySelector('.pop > .icon-btn'));
   });
 
   it('leaves out the mail when the approved user is not active', async () => {

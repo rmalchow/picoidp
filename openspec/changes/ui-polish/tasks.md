@@ -2,12 +2,12 @@ Paths are under `frontend/projects/` unless written out. UI only.
 
 ## 1. Object actions and "/"
 
-- [x] 1.1 `admin/src/app/object-actions.ts`: focus into the opened dialog or inline delete confirmation; Escape/Cancel close and return the focus to the opener (the ⋯ button when opened from the menu)
+- [x] 1.1 `admin/src/app/object-actions.ts`: focus into the opened dialog or inline delete confirmation; Escape/Cancel/a done action close and return the focus to the opener (the ⋯ button when opened from the menu or when the opener is gone)
 - [x] 1.2 `kit/src/search-key.ts`: `[role="menu"]` added to the selectors that stop "/"
 
 ## 2. Centred search
 
-- [x] 2.1 `kit/src/top-bar.ts`: `.start` / `.middle` / `.end`; grid `minmax(0,1fr) minmax(0,26rem) minmax(0,1fr)` from 60rem, flex below
+- [x] 2.1 `kit/src/top-bar.ts`: `.start` / `.middle` / `.end`; grid `minmax(max-content,1fr) minmax(0,26rem) minmax(max-content,1fr)` from 60rem, flex below
 - [x] 2.2 `admin/src/app/live-search.ts`: no side margins from 60rem
 
 ## 3. Shared My applications

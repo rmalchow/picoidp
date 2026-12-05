@@ -75,8 +75,8 @@ removing second factors, an avatar or a theme image, and rotating a secret SHALL
 Deleting an object SHALL be confirmed inline in the object's actions menu, which SHALL state the
 consequence of deleting an object of its kind; the menu's other actions SHALL be confirmed in a dialog.
 Such a dialog, and the inline delete confirmation, SHALL take the keyboard focus when it opens, on its first
-field or else its confirming action; Escape or Cancel SHALL close it and return the focus to the control
-that opened it.
+field or else its confirming action; Escape, Cancel or the confirmed action SHALL close it and return the
+focus to the control that opened it, or to the actions menu's button when that control is gone.
 
 #### Scenario: Read-only delegation
 - **WHEN** carol holds `credentials` and `read` on alice
@@ -116,8 +116,8 @@ administrator types and all results under `/admin/search?q=`, linking each resul
 not query without a kind with fewer than 2 characters. On every view the key "/" SHALL focus that search
 without being typed, unless the focus is in a text field, select or editable element, a modifier other
 than Shift is held or a dialog or pop-up menu is open. On a wide window the search SHALL be centred on
-the top bar, whatever the widths of the brand and the user menu; narrower, it SHALL take the space between
-them without overlapping either. Results SHALL be shown in the order the API returns.
+the top bar where the brand and the user menu leave room for that; otherwise, and on a narrow window, it
+SHALL take the space between them. It SHALL never overlap either. Results SHALL be shown in the order the API returns.
 Where an operation needs a second object, the app SHALL let the administrator pick it by search, filtered to
 the kinds the operation accepts, and, where folders are accepted, from the folder tree on request; an object
 on which the caller lacks the permission the operation needs on it SHALL not be pickable: search SHALL not

@@ -170,20 +170,28 @@ export class ObjectActions {
 
   /** Escape or Cancel: closes the menu or dialog and gives the focus back to what opened it. */
   protected dismiss(): void {
-    if (!this.menu() && !this.mode()) return;
-    const back = this.mode() ? this.opener : this.toggleButton();
-    this.close();
-    this.refocus(back);
+    if (this.menu() || this.mode()) this.done();
   }
 
+  /**
+   * After the next render, focuses `el`, or the ⋯ button when that render removed it (Approve… or the
+   * state pill, gone once the action succeeded), so the focus never falls back to the page.
+   */
   private refocus(el: HTMLElement | null): void {
-    (el?.isConnected ? el : this.toggleButton())?.focus();
+    afterNextRender(() => (el?.isConnected ? el : this.toggleButton())?.focus(), { injector: this.injector });
   }
 
   protected close(): void {
     this.menu.set(false);
     this.confirmDelete.set(false);
     this.mode.set(null);
+  }
+
+  /** Closes the menu or dialog (dismissed, or its action done), the focus going back to what opened it, not lost with it. */
+  private done(): void {
+    const back = this.mode() ? this.opener : this.toggleButton();
+    this.close();
+    this.refocus(back);
   }
 
   private toggleButton(): HTMLElement | null {
@@ -224,7 +232,7 @@ export class ObjectActions {
       const u = await this.api.approve(id);
       this.changed.emit(u);
       this.notices.say(u.active ? `Approved ${name}. They have been sent an email.` : `Approved ${name}.`);
-      this.close();
+      this.done();
     } catch (err) {
       const e = apiError(err);
       if (e.status !== 409) {
@@ -237,7 +245,7 @@ export class ObjectActions {
         // the notice below still holds; the page shows what it had
       }
       this.notices.say(`${name} is no longer awaiting approval.`);
-      this.close();
+      this.done();
     } finally {
       this.busy.set(false);
     }
@@ -258,7 +266,7 @@ export class ObjectActions {
     this.error.set(null);
     try {
       await fn();
-      this.close();
+      this.done();
     } catch (err) {
       this.error.set(apiError(err).message);
     } finally {
