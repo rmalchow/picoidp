@@ -32,4 +32,18 @@ describe('App', () => {
     expect(el.querySelector('[role=menu]')).not.toBeNull();
     expect(adminItem(el)).toBeUndefined();
   });
+
+  it('ends the section with Documentation, GitHub and Attributions', async () => {
+    const el = await render();
+    expect(el.querySelector('main')!.lastElementChild!.tagName).toBe('IDP-FOOTER');
+    const links = [...el.querySelectorAll<HTMLAnchorElement>('idp-footer a')].map((a) => [a.textContent!.trim(), a.getAttribute('href')]);
+    expect(links).toEqual([
+      ['Documentation', '/docs/'],
+      ['GitHub', 'https://github.com/rmalchow/picoidp'],
+      ['Attributions', '/attributions'],
+    ]);
+    const github = el.querySelector<HTMLAnchorElement>('idp-footer a[target=_blank]')!;
+    expect(github.textContent!.trim()).toBe('GitHub');
+    expect(github.rel).toBe('noopener noreferrer');
+  });
 });
