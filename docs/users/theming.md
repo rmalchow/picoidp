@@ -76,11 +76,16 @@ page uses the default theme; notably:
 - the page the link in an email confirmation message opens (often on another device);
 - any page naming a client that does not exist.
 
+The application's logo and name at the top of the card are **not** part of the theme: they take no
+colour from it, and are shown only when the page belongs to a valid sign-in request of a registered
+client (its client id and one of its redirect URIs), never just because a page uses its theme.
+
 ## Editing a theme
 
 The Theming section shows each field in the same place whether you view or edit it, so nothing moves
 when you click Edit, and a live **preview** of the sign-in card as it will look, merged with the
-default.
+default. A client's preview also shows the client's logo and name at the top of the card,
+as its users see it; the default theme's preview does not.
 
 - **Every change goes through Edit, Save (or Cancel)**, images included. The swatch next to the
   accent opens a choice of colours: one click picks a colour and closes it (so do Escape and a click

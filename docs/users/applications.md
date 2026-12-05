@@ -195,9 +195,10 @@ the client's `logo`.
 
 The logo is shown in **My apps**, on the admin Overview's **My applications**, and beside the client's
 name wherever the admin app names it (lists, search, who may sign in, the audit log, the client page's
-headline). It is **not**
-shown on the sign-in page: that page's look is the [login theme](/docs/users/theming/)'s, whose own
-logo you can set per client.
+headline). It is also shown, with the client's name, at the top of the sign-in card when the client
+sends a user to sign in, and on the further pages of that sign-in (second step, email confirmation,
+sign-up). The rest of the sign-in page's look is the [login theme](/docs/users/theming/)'s, whose own
+logo, the operator's, stays in the page header and can be set per client.
 
 ## Theming and sign-in tabs
 
@@ -229,7 +230,8 @@ token keep working, because offline sign-ins outlive the session by design.
 When the operator runs the admin app on its own address, the idp has a built-in client `idp-admin` that
 the admin app uses to sign you in. It admits every active user (the admin app then shows each person
 only what their access entries allow), follows the default sign-in policy, and is not part of the
-directory: you will not find it under Clients and cannot change it.
+directory: you will not find it under Clients and cannot change it. Its sign-in page shows no
+application at the top of the card, as when the admin app shares the idp's address.
 
 ## Deleting a client
 

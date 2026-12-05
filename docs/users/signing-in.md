@@ -19,6 +19,12 @@ The sign-in page asks for:
 If you have set up two-step sign-in, the next page ("Confirm it's you") asks for your second factor.
 After that you are sent back to the application that asked.
 
+When an application sent you, the top of the sign-in card shows **that application's logo and name**
+(for example Jellyfin's logo and "Jellyfin"), and keeps showing it on the second step, the email
+confirmation and sign-up started from there. It appears only when the application and the address it
+will send you back to are both registered with the idp, so check it: if it names something other than
+what you meant to sign in to, stop. Signing in to My profile or the admin app shows no application.
+
 **Sign in with a passkey** (shown below the form when your browser supports it, and if your operator
 has not switched passwordless sign-in off) skips both: your device offers the passkeys it holds for
 this site, you confirm with your fingerprint, face, PIN or security key, and you are signed in.
