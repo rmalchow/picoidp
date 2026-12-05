@@ -81,8 +81,9 @@ The stored fields and the API do not change in this change: `require_mfa` and `r
 **Non-Goals:**
 
 - Any change to the policy, its storage, its API or its semantics. "TOTP" is a label; the stored
-  `require_mfa` still means "a second factor is required", satisfied by an authenticator code, a
-  passkey used as second factor, or a recovery code (capability `authentication`).
+  `require_mfa` still means "a session of level `mfa` is required", reached by an authenticator code,
+  a passkey used as second factor, or a recovery code after the password, or by a passkey with PIN or
+  biometrics alone (capability `authentication`).
 - The Theming tab, other sections of the client page, or the kit's `kit-section` look.
 - New tests for the layout (test policy of 2026-12-05: no tests for UI cosmetics).
 
@@ -128,10 +129,22 @@ client row's "kept value" line. The constants `LEVEL_HELP` and `HELP` are remove
 The texts (default page / client page; `crm` stands for the client's `client_id`):
 
 **Sign-in strength band.** Default: "What applications and the administration demand at sign-in.
-Password: the password alone is enough. TOTP: a second factor after the password, the code of an
-authenticator app; a passkey used as second factor, or a recovery code, counts as well. Passkey: a
-passkey, alone or after the password." Client: the first sentence is "What crm demands at sign-in.",
-the rest the same.
+Password: any sign-in is enough. TOTP: a second factor, the code of an authenticator app after the
+password; a passkey used as second factor or a recovery code counts as well, and so does a passkey
+with PIN or biometrics that signs in alone. Passkey: a passkey, after the password or, with PIN or
+biometrics, alone." Client: the first sentence is "What crm demands at sign-in.", the rest the same.
+
+The TOTP and Passkey sentences follow what the server actually checks (capability `authentication`,
+"Authentication methods"): a session reaches level `mfa` with the methods `pwd otp mfa` (password and
+TOTP or recovery code), `pwd hwk mfa` (password and passkey) or `hwk mfa` (a passkey alone whose
+answer carried user verification, i.e. PIN or biometrics); a touch-only passkey alone gives `hwk`,
+level `pwd`, and is asked for a second factor. So a sentence saying only "a passkey used as second
+factor counts" (the owner's minimum) would be true but would leave an administrator thinking that
+a fingerprint passkey signing in alone falls short of TOTP, which it does not. Rejected: **"Password:
+the password alone is enough"** (the proposer's first draft; a passkey whose use is Sign-in also signs
+in at that level, so "the password alone" reads as if only passwords were allowed); **"Passkey: a
+passkey, alone or after the password"** (true for the passkey, but silent that a touch-only passkey
+alone does not reach the level, since Require passkey implies Require MFA).
 
 **Which passkeys count band.** "Security key: the authenticator says its passkey cannot be copied
 (not verified by the idp). Synced: kept in a password manager or cloud account. Sign-in: the passkey
@@ -203,10 +216,16 @@ default" outline. On the default page the third column holds only a toggle and i
 the same width so that one template serves both pages.
 
 Every band's right cell starts with a header row (`aria-hidden`, as today): on the default page an
-empty cell, an empty cell and "Clients may override" (with the configured-`overridable` pill, as
-today); on a client page an empty cell, "Default", "This client". Under it, for a band of bars, a
+empty cell, an empty cell and "Clients may override"; on a client page an empty cell, "Default", "This client". Under it, for a band of bars, a
 second header row names the steps over each bar column (Decision 4). The header row is repeated in
 each band so that a band reads on its own when the panel is stacked and scrolled.
+
+The configured-`overridable` pill ("Set by configuration (IDP_SETTINGS_FILE)", shown when the
+settings file fixes the default's `overridable` list) stays **once per section**, in the header row
+of the section's first band, as today (the existing test "fixes every 'Clients may override' toggle
+under a configured overridable list, tagged once" pins exactly one `.colhead .pill` in Sign-in
+strength). Rejected: **the pill in every band's header** (three identical pills on one page, one of
+them a band below another, for one fact).
 
 Rejected: **one grid for the whole panel with CSS `subgrid`** (the sections are separate cards with
 their own heads, Edit boxes and forms; making them rows of one outer grid would put the Edit box and
@@ -238,6 +257,11 @@ sits right beside the bar. The passkey bars' middle step stays "Second factor": 
 word now has a single meaning on the screen ("this passkey may serve as the step after the
 password").
 
+Other "Second factor" labels in the admin app are not this step and are not renamed: the user page's
+**Second factor** section (which factors a user has), the audit log's and statistics' method
+`second_factor` ("Second factor", "Second factor failed"). They name the sign-in step `/login/mfa`,
+which TOTP, a passkey and a recovery code all complete, so "Second factor" is the right word there.
+
 Rejected: **"Second factor"** (the owner's decision; and it is the label the passkey bars use with a
 different meaning); **"TOTP or passkey"** (too long for a legend segment of about 4rem, and still
 leaves recovery codes out); **"MFA"** (the stored field's name, but an administrator reads it as
@@ -263,6 +287,14 @@ is about).
 the controls, as today on narrow screens, the label moves above its row
 (`grid-column: 1 / -1`) and the two control columns share the width (`minmax(0, 1fr) minmax(0, 1fr)`),
 headed as on a wide panel. The "kept value" line spans both.
+
+Where the container sits: `container-type: inline-size` makes the host's width independent of its
+content, which is only safe where the parent gives it a width. Both parents do: on Settings the
+editor is a child of `.kit-stack` (a flex column, children stretched to its width), on a client page
+of the object pane's `.content` (a block with `min-width: 0`). The host is already `display: flex`
+(block-level), so it takes the parent's width. A container query never matches the container itself,
+only its descendants; the bands, `.expl` and `.ctl` are descendants of `:host`, so the query on
+`:host` reaches them.
 
 Why the panel's width and not the window's: on a client page the panel sits in the object pane beside
 the directory tree, about 20rem narrower than the window. At a 1280px (80rem) window the Settings

@@ -39,7 +39,7 @@ folder, as none, or as deleted, and SHALL be picked among the folders on which t
 The Sign-up section SHALL warn when sign-up is effectively on without an existing sign-up folder,
 SHALL on a client warn when its principals do not admit users of its effective sign-up folder, and
 SHALL name, while sign-up is effectively on, the clients that admit users of the effective sign-up
-folder, each above its rows in the band's right two thirds. A refusal SHALL be shown at the field it
+folder; these warnings and that note SHALL stand above the band's rows, in its right two thirds. A refusal SHALL be shown at the field it
 names; both sections SHALL be read-only for a caller without `write` on the policy's object.
 
 #### Scenario: Only the changed field

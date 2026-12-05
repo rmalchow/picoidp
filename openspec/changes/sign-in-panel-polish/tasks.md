@@ -10,7 +10,7 @@ schema change.
 
 - [ ] 2.1 `policy-editor.ts` template: each section's form holds bands (`.band` → `.expl` + `.ctl`): Sign-in strength as the Required sign-in band (no own heading) and the "Which passkeys count" band (`<h3>` in `.expl`), Sign-up as one band (no own heading); the section intro line under the head removed
 - [ ] 2.2 Band explanations with the texts of Decision 2 (default / client variants); remove `LEVEL_HELP`, `HELP`, `helpOf` and the per-row help spans; rows keep label, configured pill, controls, field errors and the kept-value line
-- [ ] 2.3 Each `.ctl` starts with its header row (default: "Clients may override" in column 3 with the configured pill; client: "Default", "This client"); bar bands add the step-name row over each bar column, Required sign-in included (legend Password · TOTP · Passkey)
+- [ ] 2.3 Each `.ctl` starts with its header row (default: "Clients may override" in column 3; client: "Default", "This client"), the configured-`overridable` pill only in the header of each section's first band (Decision 3); bar bands add the step-name row over each bar column, Required sign-in included (legend Password · TOTP · Passkey)
 - [ ] 2.4 Styles: `--bar-max: 13rem`, `--policy-cols` on `:host` as in Decision 3; `.band` `minmax(0, 1fr) minmax(0, 2fr)`; `.ctl` uses `var(--policy-cols)`; kept-value line `grid-column: 2 / -1` within `.ctl`; remove `.pk-head` and `.intro`
 - [ ] 2.5 Sign-up's info box and warnings, and a section's `generalError`, at the top of the band's `.ctl` spanning `1 / -1` (Decision 5)
 
@@ -21,12 +21,13 @@ schema change.
 ## 4. Tests (test policy of 2026-12-05)
 
 - [ ] 4.1 `policy-editor.spec.ts`: the tests that pick the middle Required sign-in step by name use "TOTP"; no new tests (layout is cosmetic)
+- [ ] 4.2 `policy-editor.spec.ts`: follow the removed classes, or the assertions pass on nothing: the `controls()` helper and the "all disabled" check select `.grid input` (an empty list would make "same controls in both modes" and `every(disabled)` pass vacuously), so point them at `.ctl`; the client test reading `.intro` ("What crm demands at sign-in.") reads the first band's `.expl` instead
 
 ## 5. Docs
 
 - [ ] 5.1 `docs/users/admin-app.md`: the Settings bullet describes the bands (explanation left, controls right), Required sign-in as Password → TOTP → Passkey, the column grid
-- [ ] 5.2 `docs/users/sign-in-policy.md`: Required sign-in steps Password, TOTP (Require MFA; a passkey used as second factor or a recovery code also satisfies it), Passkey
-- [ ] 5.3 Rebuild the embedded documentation as `docs/development.md` describes (if the build is not part of `ui-check`)
+- [ ] 5.2 `docs/users/sign-in-policy.md`: Required sign-in steps Password, TOTP (Require MFA; a passkey used as second factor, a recovery code, or a passkey with PIN or biometrics signing in alone also satisfies it), Passkey
+- [ ] 5.3 Nothing to commit for the embedded documentation: `dev ui-check` builds it into the git-ignored `backend/internal/docs/dist/site/` (`docs/development.md`, "Build and embedding"); 6.1 checks that it builds
 
 ## 6. Checks
 

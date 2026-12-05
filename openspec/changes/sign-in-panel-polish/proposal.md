@@ -91,7 +91,9 @@ None.
   texts.
 - `frontend/projects/admin/src/app/policy-controls.ts`: `LEVEL_STEPS`' middle label becomes "TOTP".
 - `frontend/projects/admin/src/app/policy-editor.spec.ts`: the existing tests that name the middle
-  Required sign-in step say "TOTP"; no new tests (layout is cosmetic, test policy of 2026-12-05).
+  Required sign-in step say "TOTP", and the selectors that named removed classes (`.grid`, `.intro`)
+  follow the new ones, so that no assertion passes on an empty list; no new tests (layout is
+  cosmetic, test policy of 2026-12-05).
 - Docs: `docs/users/admin-app.md` and `docs/users/sign-in-policy.md` (the bands, the TOTP step and
-  what satisfies it); the embedded documentation is rebuilt.
+  what satisfies it); the embedded documentation is built by `dev ui-check` and not committed.
 - No backend, API, schema, setting or dependency change.
