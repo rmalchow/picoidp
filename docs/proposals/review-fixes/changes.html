@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenSpec Changes</title>
+<link rel="stylesheet" href="../proposal.css">
+<style>
+/* The note left by the independent check, after its amendments were folded in. */
+.check { border-left: 4px solid var(--accent); background: var(--code-bg); border-radius: 0 6px 6px 0;
+  padding: 8px 14px; margin: 12px 0 18px; font-size: .95rem; }
+.check > p { margin: .3em 0; }
+</style>
+</head>
+<body>
+<main>
+<p class="back"><a href="index.html">← Review fixes</a></p>
+<h1>OpenSpec changes</h1>
+<p class="status">Split of <a href="index.html">Review fixes</a> · 2026-12-05 · checked and amended 2026-12-05</p>
+<div class="banner">
+  Shaping proposal. It has no authority. Where this page and the <a href="index.html">index</a> disagree,
+  the index wins.
+</div>
+
+<div class="check">
+<p><strong>Checked 2026-12-05, amendments folded in.</strong> The split held (seven units, each in-scope
+finding in exactly one); the order, the dependencies and the framing of track B were amended and are
+written below as amended. State reconciled with <code>openspec/changes/archive/</code> at
+<code>9e22b4a</code>.</p>
+</div>
+
+<h2>What this page is</h2>
+<ul>
+  <li>The split of this proposal into units of work: <strong>three OpenSpec changes</strong> (track A),
+    each as <code>/opsx:propose</code> would name it, and <strong>four plain commit series</strong>
+    (track B), each reviewed like a change but without a change folder.</li>
+  <li><strong>Owner exception, 2026-12-05.</strong> AGENTS.md says a proposal transitions completely into
+    OpenSpec changes. Track B does not: its four units change no requirement, and
+    <code>openspec validate</code> (1.5.0) fails a change without a spec delta, with or without
+    <code>--strict</code>; no flag relaxes it, and no archived change lacks a delta. The owner accepted on
+    2026-12-05 that B1 to B4 land as reviewed commit series under the names below (commit subjects
+    <code>path-helpers: …</code> and so on), each with its adversarial review pass, and that the proposal
+    counts as fully transitioned once A1 to A3 are archived and B1 to B4 are committed.</li>
+  <li>Every in-scope finding is carried by exactly one unit (coverage check below). Only then does the
+    folder move to <code>docs/proposals/archive/</code>.</li>
+  <li>External prerequisites: all landed except <code>accent-any-colour</code>, which only B4's package
+    comment waits for.</li>
+</ul>
+
+<h2>Recommended order</h2>
+<table>
+  <tr><th>Prerequisite</th><th>State 2026-12-05</th><th>Gates</th></tr>
+  <tr><td><code>email-verification</code></td><td>archived</td><td>A1 (<code>ResetPassword</code>, "Password reset"), B2 (<code>UpdateUser</code>), B3 (<code>email_verified</code> in both renderings): satisfied</td></tr>
+  <tr><td><code>request-limits</code></td><td>archived</td><td>B4 (<code>web</code> form handling): satisfied</td></tr>
+  <tr><td><code>folder-children-pagination</code></td><td>archived</td><td>B3 (rebase on <code>children</code>): satisfied</td></tr>
+  <tr><td><code>sign-in-statistics</code></td><td>archived</td><td>A3 (same requirement "Request logging"), B4 (<code>auth.Client</code> in <code>Login</code>): satisfied</td></tr>
+  <tr><td><code>admin-flow-restart</code>, <code>passkey-matrix</code></td><td>archived</td><td>nothing; they moved lines in <code>oidc/admin.go</code> and widened the policy (B2), reconciled in the index</td></tr>
+  <tr><td><code>accent-any-colour</code></td><td>in <code>openspec/changes/</code></td><td>B4's package comment only</td></tr>
+</table>
+<pre><code>A1 credential-change-revokes-offline    A2 db-connections    A3 log-correlation
+
+B1 path-helpers ──► B3 admin-handlers ──┐
+B2 patch-fields ────────────────────────┼──► B4 backend-vocabulary ◄── A1, A3, accent-any-colour
+</code></pre>
+<table>
+  <tr><th>Wave</th><th>Units</th><th>Notes</th></tr>
+  <tr><td>1</td><td>A1, A2, A3, B1, B2</td><td>No dependency left on each other or outside. A1 first: it is the one security fix.</td></tr>
+  <tr><td>2</td><td>B3</td><td>After B1 (uses <code>Ancestors</code>, <code>PathIDs</code>).</td></tr>
+  <tr><td>3</td><td>B4</td><td>Last: renames across four packages, after everything that edits them (A1, A3, B3, <code>accent-any-colour</code>).</td></tr>
+</table>
+<ul>
+  <li>Units are implemented in series, one at a time, as everywhere in this repo; "wave" only says what
+    does not wait for what. Suggested series: A1, A2, A3, B1, B2, B3, B4.</li>
+  <li>A change is proposed only once the specs it MODIFIES are in their final form: for A1 and A3 that is
+    now (their predecessors are archived).</li>
+</ul>
+
+<h2>A — behaviour</h2>
+<p>Security, performance and visibility. Each is an OpenSpec change with a spec delta.</p>
+
+<div class="chg">
+<h3>A1 · <code>credential-change-revokes-offline</code></h3>
+<dl>
+  <dt>Why</dt><dd>A refresh token issued with <code>offline_access</code> outlives a password reset, a
+    password change and a first second factor, so a user who reacts to a compromise does not end it.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li>Hook <code>auth.Service.CredentialChanged</code>, set by <code>oidc.New</code> inside
+      <code>if authn != nil</code>: deletes every offline sign-in of the user in the same transaction,
+      those of the session that stays included.</li>
+    <li>Called from <code>ResetPassword</code>, <code>ChangePassword</code>, <code>firstFactor</code>.</li>
+    <li><code>docs/admin/security.md</code>: what a credential change revokes; the user's own remedy.</li>
+    <li>design.md records the accepted race with an in-flight <code>issueCode</code>.</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>MODIFIED <code>oidc</code> (Refresh tokens) · MODIFIED <code>authentication</code>
+    (Password reset) · MODIFIED <code>profile</code> (Password change, Recent authentication)</dd>
+  <dt>Depends on</dt><dd><code>email-verification</code> (archived)</dd>
+  <dt>Carries</dt><dd>S2 (medium); index § 1 with its rejected alternatives (revoke everything, spare the
+    staying session, a list in My profile, per-session revoke, consent).</dd>
+  <dt>Settles</dt><dd>nothing (decided: the staying session's offline sign-ins go too)</dd>
+</dl>
+</div>
+
+<div class="chg">
+<h3>A2 · <code>db-connections</code></h3>
+<dl>
+  <dt>Why</dt><dd>The pool runs on <code>database/sql</code> defaults (a fivefold throughput loss on
+    PostgreSQL under concurrency, no upper bound), every single-statement write pays a
+    <code>BEGIN</code>/<code>COMMIT</code>, and MariaDB pays two round trips per statement.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li><code>db.Open</code>: 16 open, 16 idle per process, 30-minute lifetime;
+      <code>SkipDefaultTransaction</code>; the <code>gdb.DB()</code> error returned.</li>
+    <li><code>mysqlConfig</code>: <code>interpolateParams=true</code> unless the URL sets it.</li>
+    <li><code>docs/admin/operations.md</code>: the connection count per process, the URL override, the
+      unsafe-collation sentence.</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>ADDED <code>platform</code> "Database connections"</dd>
+  <dt>Depends on</dt><dd>none</dd>
+  <dt>Carries</dt><dd>P1 (medium), P12 (low, rides along); index § 2; rejected: a setting,
+    <code>4 × GOMAXPROCS</code>, <code>PrepareStmt</code>, forcing interpolation.</dd>
+  <dt>Settles</dt><dd>nothing (decided: 16)</dd>
+</dl>
+</div>
+
+<div class="chg">
+<h3>A3 · <code>log-correlation</code></h3>
+<dl>
+  <dt>Why</dt><dd>An error line cannot be joined to its request, and the token endpoint refuses requests
+    and revokes sign-ins without a line saying which client or why.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li><code>server.Handler</code>: <code>request_id</code> from the context on every record; installed
+      in <code>main</code>; <code>accessLog</code> drops its own.</li>
+    <li><code>method</code> on the three <code>request failed</code> lines; the request id on the 500
+      notice page, read from the response header.</li>
+    <li><code>statusWriter.Write</code>, then status 499 on the access line of a request abandoned before
+      any response.</li>
+    <li><code>token request refused</code> (in <code>handleToken</code>) and <code>sign-in revoked</code>
+      (in <code>revoke</code>, all seven callers, <code>presented_by</code>); <code>reused</code> folds in
+      and the <code>operations.md</code> row is replaced.</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>MODIFIED <code>platform</code> (Request logging, as <code>sign-in-statistics</code>
+    left it) · ADDED <code>oidc</code> "Refused token requests"</dd>
+  <dt>Depends on</dt><dd><code>sign-in-statistics</code> (archived)</dd>
+  <dt>Carries</dt><dd>V2 (medium), V3 (medium); index § 3, § 4; rejected: per-call-site ids, the id in
+    JSON error bodies, <code>user_id</code> on failure lines, 499 without <code>Write</code>, logging in
+    <code>answer</code>, audit events for refusals, logging an unmatched <code>client_id</code>, keeping
+    the old reuse message.</dd>
+  <dt>Settles</dt><dd>nothing (decided: 499 with the <code>Write</code> fix)</dd>
+</dl>
+</div>
+
+<h2>B — craft (commit series, no change folder)</h2>
+<p>Behaviour-preserving. No spec delta; see the owner exception above. Each is reviewed before it is
+committed and checked by the existing suite staying green; no new tests.</p>
+
+<div class="chg">
+<h3>B1 · <code>path-helpers</code></h3>
+<dl>
+  <dt>Why</dt><dd>The materialized-path format is taken apart by private helpers in three packages, with
+    three answers to a malformed segment, one of which panics.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li><code>internal/directory/path.go</code>: <code>pathSegment</code>, <code>LeafPath</code> (moved,
+      name kept), <code>Ancestors</code>, <code>PathIDs</code> (error on a bad segment).</li>
+    <li><code>access.prefixes</code>/<code>pathIDs</code>, <code>web.above</code>/<code>lastID</code> and
+      the two inline copies of <code>LeafPath</code> go; no <code>LastID</code>.</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>none</dd>
+  <dt>Depends on</dt><dd>none</dd>
+  <dt>Carries</dt><dd>C-02 (high); index § 5; rejected: "skip", <code>LastID</code> with
+    <code>uuid.Nil</code>, <code>ChildPath</code>, a <code>Path</code> type.</dd>
+  <dt>Settles</dt><dd>none</dd>
+</dl>
+</div>
+
+<div class="chg">
+<h3>B2 · <code>patch-fields</code></h3>
+<dl>
+  <dt>Why</dt><dd>Patches encode "not given / null / value" in pointer depth up to
+    <code>***bool</code>, and the policy booleans are listed in about ten places.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li><code>directory.Change[T]</code> in <code>UserPatch</code>, <code>ClientPatch</code>,
+      <code>PolicyPatch</code> (booleans, passkey uses, sign-up folder); <code>web</code>'s
+      <code>optional[T].patch()</code> returns it.</li>
+    <li><code>policyBools</code> beside the existing <code>PolicyFields</code>; <code>Policy.Field</code>
+      exported, <code>PolicyPatch.field</code>; the local tables, <code>config.set</code>'s switch and
+      <code>overridableNames</code> derive from them.</li>
+    <li>Keyed literals in <code>web/admin_policy.go</code>.</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>none</dd>
+  <dt>Depends on</dt><dd><code>email-verification</code>, <code>passkey-matrix</code> (both archived)</dd>
+  <dt>Carries</dt><dd>C-04 (medium), C-05 (medium); index § 6; rejected: C-04 alone, reflection,
+    <code>UnmarshalJSON</code> in <code>directory</code>.</dd>
+  <dt>Settles</dt><dd>none</dd>
+</dl>
+</div>
+
+<div class="chg">
+<h3>B3 · <code>admin-handlers</code></h3>
+<dl>
+  <dt>Why</dt><dd><code>search</code> and <code>audit</code> each mix parsing, authorising, querying and
+    rendering, and a user is rendered by two parallel switches.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li><code>findQuery</code>, <code>auditQuery</code>, <code>visibleEvents</code>.</li>
+    <li><code>createObject(kind)</code> at registration; <code>patchObject</code>'s one
+      <code>err</code>.</li>
+    <li><code>userShown</code> (with <code>email_verified</code>), <code>itemPaths</code>;
+      <code>adminSession</code> calls <code>listJSON</code>.</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>none</dd>
+  <dt>Depends on</dt><dd>B1; <code>email-verification</code>, <code>folder-children-pagination</code>
+    (both archived)</dd>
+  <dt>Carries</dt><dd>C-03 (medium), C-07 (medium); index § 7; rejected: <code>mayReadTrail</code>,
+    <code>auditPage</code>, generic <code>h.create</code>, typed response structs.</dd>
+  <dt>Settles</dt><dd>none</dd>
+</dl>
+</div>
+
+<div class="chg">
+<h3>B4 · <code>backend-vocabulary</code></h3>
+<dl>
+  <dt>Why</dt><dd>One word per thing: "client", "scope" and the response suffixes each carry several
+    meanings, and package <code>directory</code>'s comment describes two thirds of it.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li><code>auth.Client</code> → <code>Requester</code>; <code>slug</code> for every
+      <code>client_id</code> parameter in <code>directory</code>; API field names in
+      <code>InvalidError</code>, <code>clientFields</code>/<code>clientFail</code> removed;
+      <code>ValidateSlug</code>.</li>
+    <li><code>…In</code> / <code>…Out</code> types, <code>h.…Of()</code> builders, <code>h.write…()</code>
+      writers in <code>web</code>.</li>
+    <li><code>directory.Scope</code> → <code>Reach</code> (and <code>access.Service.Reach</code>,
+      <code>FindQuery.Reach</code>, <code>MemberQuery.ReadReach</code>).</li>
+    <li>Package comment of <code>directory</code>; <code>Effective</code> →
+      <code>EffectivePolicy</code>.</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>none</dd>
+  <dt>Depends on</dt><dd>B3; A1, A3; <code>accent-any-colour</code> (in flight; the comment waits for it)</dd>
+  <dt>Carries</dt><dd>C-01 (high), C-06 (medium), C-08 (medium), C-10 (medium); index § 8 to § 11;
+    rejected: renaming <code>directory.Client</code>, <code>ValidateClientID</code>, builders as
+    <code>…Out</code>, <code>SignUpClient</code>, <code>Holding</code>, a package
+    <code>internal/theme</code>.</dd>
+  <dt>Settles</dt><dd>nothing (decided: <code>Reach</code>, <code>…Of</code>)</dd>
+</dl>
+</div>
+
+<h2>Coverage check</h2>
+<table>
+  <tr><th>Finding (verified severity)</th><th>Index</th><th>Carried by</th></tr>
+  <tr><td>S2 (medium) offline sign-ins survive a credential change</td><td>§ 1</td><td>A1</td></tr>
+  <tr><td>P1 (medium) database pool, implicit transaction</td><td>§ 2</td><td>A2</td></tr>
+  <tr><td>P12 (low, rider) MariaDB <code>interpolateParams</code></td><td>§ 2</td><td>A2</td></tr>
+  <tr><td>V2 (medium) no request id on error lines</td><td>§ 3</td><td>A3</td></tr>
+  <tr><td>V3 (medium) silent token refusals and revocations</td><td>§ 4</td><td>A3</td></tr>
+  <tr><td>C-02 (high) path format in three packages</td><td>§ 5</td><td>B1</td></tr>
+  <tr><td>C-04 (medium) pointer depth in patches</td><td>§ 6</td><td>B2</td></tr>
+  <tr><td>C-05 (medium) policy field list repeated</td><td>§ 6</td><td>B2</td></tr>
+  <tr><td>C-03 (medium) <code>search</code> and <code>audit</code></td><td>§ 7</td><td>B3</td></tr>
+  <tr><td>C-07 (medium) object rendering twice</td><td>§ 7</td><td>B3</td></tr>
+  <tr><td>C-01 (high) "client" means two things</td><td>§ 8</td><td>B4</td></tr>
+  <tr><td>C-06 (medium) response suffixes</td><td>§ 9</td><td>B4</td></tr>
+  <tr><td>C-08 (medium) "scope"</td><td>§ 10</td><td>B4</td></tr>
+  <tr><td>C-10 (medium) package <code>directory</code>'s comment</td><td>§ 11</td><td>B4</td></tr>
+</table>
+<table>
+  <tr><th>Proposal part</th><th>Carried by</th></tr>
+  <tr><td>Goal</td><td>A1 to A3, B1 to B4 (one finding, one unit, as above)</td></tr>
+  <tr><td>Affected services: auth, oidc</td><td>A1, A3</td></tr>
+  <tr><td>Affected services: db, server, cmd, web (500 page, 499)</td><td>A2, A3</td></tr>
+  <tr><td>Affected services: directory, access, web, config</td><td>B1 to B4</td></tr>
+  <tr><td>Affected services: docs</td><td>A1 (security.md), A2 and A3 (operations.md)</td></tr>
+  <tr><td>New entities: the hook; log lines; spec deltas</td><td>A1; A3; A1, A2, A3</td></tr>
+  <tr><td>Additional deployments / integration tasks</td><td>A2 (connections per process, DSN test); A-track and B2: three-dialect run</td></tr>
+  <tr><td>Rejected alternatives</td><td>A1 to A3: their design.md; B1 to B4: their commit messages and review notes</td></tr>
+  <tr><td>Already carried elsewhere (S1, S3, P2, P4, V1)</td><td>landed: <code>email-admin-only</code>, <code>email-verification</code>, <code>request-limits</code>, <code>folder-children-pagination</code>, <code>sign-in-statistics</code></td></tr>
+  <tr><td>Out of scope (low and info findings)</td><td>none: archived with the proposal</td></tr>
+</table>
+
+<div class="open">
+<h2>Open, and who settles it</h2>
+<p>Nothing is open; the owner settled every question on 2026-12-05 (index, <a href="index.html#decided">Open</a>).</p>
+</div>
+</main>
+</body>
+</html>

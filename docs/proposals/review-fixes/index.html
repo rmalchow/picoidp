@@ -1,0 +1,676 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Review Fixes</title>
+<link rel="stylesheet" href="../proposal.css">
+<style>
+/* The note left by the independent check, after its amendments were folded in. */
+.check { border-left: 4px solid var(--accent); background: var(--code-bg); border-radius: 0 6px 6px 0;
+  padding: 8px 14px; margin: 12px 0 18px; font-size: .95rem; }
+.check > p { margin: .3em 0; }
+.check ul { margin: .2em 0; }
+</style>
+</head>
+<body>
+<main>
+<p class="back"><a href="../index.html">← Proposals in shaping</a></p>
+<h1>Review fixes</h1>
+<p class="status">Shaping · started 2026-12-05 · checked and amended 2026-12-05 · <a href="changes.html">OpenSpec changes</a></p>
+<div class="banner">
+  Shaping proposal. It has no authority. Keep it brief: only <em>Proposed solution</em> may grow.
+  Once the shape is clear, split it into OpenSpec changes, then move it to
+  <code>docs/proposals/archive/</code>.
+</div>
+
+<div class="check" id="checked">
+<p><strong>Checked 2026-12-05, amendments folded in.</strong> An independent adversarial check found 11
+recommendations: 5 sound, 6 to amend, none to reject; every amendment was an omission or an ordering
+error. The owner approved all of them on 2026-12-05 and settled the open questions (see
+<a href="#decided">Decided</a>). The text below is the amended text, reconciled with the code at
+<code>9e22b4a</code>, after <code>email-verification</code>, <code>request-limits</code>,
+<code>folder-children-pagination</code>, <code>sign-in-statistics</code>, <code>admin-flow-restart</code> and
+<code>passkey-matrix</code> were archived. Cited lines are that commit's.</p>
+</div>
+
+<h2>Goal</h2>
+<ul>
+  <li>Close every finding of the 2026-12-05 backend review that is still <strong>high or medium after
+    verification</strong> and that no other change carried: 13 findings (S2, P1, V2, V3, C-01 to C-08,
+    C-10), plus P12 (low), which is one line in the same function as P1.</li>
+  <li>Sources: the three reports in <code>findings/</code> (<code>security.html</code>,
+    <code>performance-visibility.html</code>, <code>craft.html</code>), reviewed at <code>44c29f6</code>.
+    Where reviewer and verifier disagree, the verifier's severity and corrections are used.</li>
+  <li>No new dependency, table, setting or endpoint. One function-field hook (S2) and one short ADDED
+    requirement each for P1 and V3 are the whole addition; the craft track removes more lines than it
+    adds.</li>
+  <li>Not a goal: the low and info findings (<a href="#out">Out of scope</a>), and the findings other
+    changes carried. All of those have landed:</li>
+</ul>
+<table>
+  <tr><th>Finding (verified severity)</th><th>Carried by</th><th>State on 2026-12-05</th></tr>
+  <tr><td>S1 (high) <code>write</code> on a user is account takeover through the email</td><td><code>email-admin-only</code>, <code>email-verification</code></td><td>both archived</td></tr>
+  <tr><td>S3 (low) <code>email_verified: true</code> for unverified addresses</td><td><code>email-verification</code></td><td>archived</td></tr>
+  <tr><td>P2 (medium) browser form posts have no body limit</td><td><code>request-limits</code></td><td>archived</td></tr>
+  <tr><td>P4 (low) folder children unpaged</td><td><code>folder-children-pagination</code></td><td>archived</td></tr>
+  <tr><td>V1 (medium) failed sign-ins leave no trace; no client address in the logs</td><td><code>sign-in-statistics</code></td><td>archived: sign-in events in the audit trail, <code>client</code> on the access line</td></tr>
+</table>
+<ul>
+  <li>Of what this proposal itself carries, nothing was covered by a landed change. Two parts shifted:
+    <code>passkey-matrix</code> added four passkey-use policy fields (§ 6 widens to them, and
+    <code>PolicyFields</code> now exists), and <code>sign-in-statistics</code> rewrote "Request logging"
+    (§ 3 modifies that text).</li>
+</ul>
+
+<h2>Affected services</h2>
+<ul>
+  <li><strong>Components:</strong> backend only.
+    <ul>
+      <li><code>internal/auth</code>, <code>internal/oidc</code>: offline sign-ins end on a credential
+        change (S2); token refusals and revocations logged (V3).</li>
+      <li><code>internal/db</code>: pool bounds, no implicit transaction, MariaDB parameter
+        interpolation (P1, P12).</li>
+      <li><code>internal/server</code>, <code>cmd/idp</code>, <code>internal/web</code>: request id on
+        every log line, 499 for an abandoned request (V2).</li>
+      <li><code>internal/directory</code>, <code>internal/access</code>, <code>internal/web</code>,
+        <code>internal/config</code>: the craft track (C-01 to C-08, C-10), behaviour-preserving.</li>
+      <li>docs: <code>docs/admin/security.md</code> (what a credential change revokes),
+        <code>docs/admin/operations.md</code> (connection count per process, log fields).</li>
+      <li>The two Angular apps: untouched. No JSON field, route or status changes.</li>
+    </ul></li>
+  <li><strong>Outside this repo:</strong> none.</li>
+</ul>
+
+<h2>New entities and API surfaces</h2>
+<ul>
+  <li>Tables, endpoints, settings, UI pages: none.</li>
+  <li>One hook: <code>auth.Service.CredentialChanged</code>, set by <code>oidc.New</code> (S2).</li>
+  <li>Log lines: <code>request_id</code> on every line of a request; <code>method</code> on
+    <code>request failed</code>; new lines <code>token request refused</code> and <code>sign-in
+    revoked</code>; access-line status <code>499</code> for a request the client abandoned.</li>
+  <li>Spec: MODIFIED <code>oidc</code> "Refresh tokens", <code>authentication</code> "Password reset",
+    <code>profile</code> "Password change" and "Recent authentication", <code>platform</code> "Request
+    logging"; ADDED <code>platform</code> "Database connections", <code>oidc</code> "Refused token
+    requests".</li>
+</ul>
+
+<h2>Additional deployments</h2>
+<ul>
+  <li>None. Operators of PostgreSQL or MariaDB should know each idp process now holds at most 16
+    connections (it was unbounded); two replicas hold up to 32.</li>
+</ul>
+
+<h2>Integration tasks</h2>
+<ul>
+  <li><code>development/dev test</code> on all three dialects for every change of track A and for B2
+    (the reviewers' verifications ran mostly on SQLite).</li>
+  <li><code>internal/db/db_test.go</code> asserts the exact MariaDB DSN; its three <code>mysql://</code>
+    cases (from line 32) gain <code>interpolateParams=true</code>.</li>
+  <li>Order: see <a href="changes.html">changes.html</a>. Every external prerequisite but
+    <code>accent-any-colour</code> (still in <code>openspec/changes/</code>; it touches only C-10's
+    comment) has landed.</li>
+  <li>Track B lands as plain reviewed commit series, not OpenSpec changes: owner exception of
+    2026-12-05, recorded in changes.html.</li>
+</ul>
+
+<h2>Proposed solution</h2>
+<p>Eleven recommendations in two tracks. Track A changes behaviour (security, performance,
+visibility); track B is the craft findings and changes none. Each entry: finding and verified severity,
+the problem, the fix, the spec impact, what was rejected, the risk.</p>
+
+<h3>A · Behaviour</h3>
+
+<h3 id="s2">1 · S2 (medium): offline sign-ins survive a credential change</h3>
+<ul>
+  <li><strong>Problem.</strong> <code>ResetPassword</code> (<code>internal/auth/resets.go:173</code>),
+    <code>ChangePassword</code> (<code>internal/auth/service.go:445</code>) and <code>firstFactor</code>
+    (<code>internal/auth/totp.go:171</code>, reached from <code>ConfirmTOTP</code> and from passkey
+    registration, <code>passkeys.go:298</code>) delete sessions only. A sign-in with
+    <code>offline_access</code> skips the session check by design, and <code>EndGrants</code>
+    (<code>internal/oidc/oidc.go:71</code>) fires only when the user becomes inactive.</li>
+  <li><strong>Worked example.</strong> Someone drives alice's unlocked browser for two minutes and runs
+    the code flow for the public client <code>wiki</code> with <code>scope=openid offline_access</code>;
+    no prompt appears. Alice resets her password and adds TOTP. The stolen refresh token still answers
+    200 at <code>/oauth2/token</code> for up to 90 days. Her only remedy today is an administrator
+    running <code>DELETE FROM grants;</code> (<code>docs/admin/security.md:89</code>).</li>
+  <li><strong>Call sites, complete.</strong> <code>password_hash</code> is written in four places: the
+    reset link (<code>resets.go:196</code>; it also serves the admin-initiated reset and the
+    set-password mail, which only mail a link), the profile change (<code>service.go:474</code>),
+    <code>rehash</code> (<code>service.go:268</code>: same password, not a credential change) and
+    sign-up (<code>signup.go:338</code>: a user created in that transaction, no grant can exist). The
+    admin API sets no password.</li>
+  <li><strong>Fix.</strong> A credential change (password reset, password change, first second factor)
+    revokes every offline sign-in of the user, in the same transaction, <strong>including those made in
+    the session that stays</strong> (owner decision): the worked example is exactly a grant minted in that
+    session, and the code cannot tell alice's phone app from the intruder's. Online sign-ins need nothing:
+    they die with their session, and those of the session that stays (the admin host's built-in client
+    among them) keep working.
+<pre><code>// internal/auth/service.go: one more hook beside SessionRotated
+// CredentialChanged, when set (by oidc.New), runs in the transaction of a password reset, a
+// password change and the adding of a first second factor.
+CredentialChanged func(tx *gorm.DB, userID uuid.UUID) error
+
+// internal/oidc/oidc.go, in New, inside the existing `if authn != nil` (line 74)
+authn.CredentialChanged = func(tx *gorm.DB, userID uuid.UUID) error {
+    var gs []grant
+    if err := tx.Select("id", "scope").Where("user_id = ?", userID).Find(&amp;gs).Error; err != nil {
+        return err
+    }
+    var ids []uuid.UUID
+    for _, g := range gs {
+        if g.offline() { ids = append(ids, g.ID) }   // the one definition of "offline"
+    }
+    if len(ids) == 0 { return nil }
+    return tx.Where("id IN ?", ids).Delete(&amp;grant{}).Error
+}</code></pre>
+    Called after the session delete at the three sites; in <code>firstFactor</code> once, which covers
+    TOTP and passkeys. <code>docs/admin/security.md</code> says so, and names "change your password" as
+    the user's own remedy.</li>
+  <li><strong>Accepted race.</strong> A grant is inserted by <code>issueCode</code>
+    (<code>internal/oidc/authorize.go:247</code>) outside any lock on the user, after the session was
+    checked. An authorization in flight while the reset commits can insert an offline grant after the
+    hook ran. The window is milliseconds and <code>EndGrants</code> has the same one; the design records
+    it as accepted.</li>
+  <li><strong>Spec impact.</strong>
+    <ul>
+      <li><code>oidc</code> "Refresh tokens" gains: a password reset, a password change and the adding of
+        a first second factor SHALL revoke every sign-in of the user made with
+        <code>offline_access</code>. Scenario: offline refresh after a password change, from the session
+        that stays, is refused with <code>invalid_grant</code>. "Offline sign-in outlives the session"
+        (sign-out) stays.</li>
+      <li><code>authentication</code> "Password reset" (as <code>email-verification</code> left it),
+        <code>profile</code> "Password change" and "Recent authentication": each sentence that ends
+        sessions also names the offline sign-ins.</li>
+    </ul></li>
+  <li class="rejected"><strong>Rejected: revoke every sign-in of the user</strong> through
+    <code>dir.EndGrants</code> (the reviewer's sketch). The admin host's own session is an online
+    sign-in to the built-in client, checked on every call; an administrator changing their password in
+    My profile would be thrown out of the admin app mid-edit, although the spec keeps the current
+    session on purpose.</li>
+  <li class="rejected"><strong>Rejected: sparing the offline sign-ins of the session that stays</strong>
+    (<code>grant.SessionID</code> would allow it). It leaves the finding open for a password change.</li>
+  <li class="rejected"><strong>Rejected: a list of offline sign-ins in My profile</strong> with a revoke
+    button. A new endpoint and UI section for a remedy the password change now gives.</li>
+  <li class="rejected"><strong>Rejected: <code>DELETE /api/me/sessions/{id}</code> also revokes the
+    offline sign-ins made in that session.</strong> It contradicts "offline sign-in outlives the session"
+    for one way of ending a session and not for sign-out.</li>
+  <li class="rejected"><strong>Rejected: a consent step</strong> before issuing
+    <code>offline_access</code>. "No consent" is specified and a recorded decision.</li>
+  <li><strong>Risk.</strong> Low. Legitimate offline clients (a phone app, a sync job) must sign in again
+    after that user's credential change: intended. An attacker's <em>online</em> sign-in inside the
+    session that stays survives a password change, as the session itself does; a reset ends both.</li>
+</ul>
+
+<h3 id="p1">2 · P1 (medium) with P12 (low): database pool, implicit transactions, MariaDB round trips</h3>
+<ul>
+  <li><strong>Problem.</strong> <code>db.Open</code> (<code>internal/db/db.go:116</code>) never tunes the
+    pool and leaves GORM's default transaction on (every single-statement write is wrapped in
+    <code>BEGIN</code>/<code>COMMIT</code>); the only <code>SetMaxOpenConns</code> is the test helper
+    (<code>internal/db/dbtest/dbtest.go:155</code>). With two idle connections kept and no upper bound,
+    PostgreSQL at 16 concurrent requests reconnects per statement: 936 iterations/s against 4,785 with a
+    sized pool (verifier's measurement), and a burst can exceed <code>max_connections</code>.
+    <code>mysqlConfig</code> (<code>db.go:90</code>) leaves <code>InterpolateParams</code> off, so every
+    parameterised statement on MariaDB is a prepare plus an execute.</li>
+  <li><strong>Fix.</strong> Three edits in one file, constants, no setting.
+<pre><code>// internal/db/db.go
+const poolSize = 16 // per process; open = idle, so a connection is never closed for being idle-surplus
+
+gdb, err := gorm.Open(d, &amp;gorm.Config{
+    ...
+    // Every multi-statement write is in an explicit Transaction; a single statement is atomic
+    // by itself. A new multi-row write must open its own transaction.
+    SkipDefaultTransaction: true,
+})
+if err != nil { return nil, err }
+sqlDB, err := gdb.DB()
+if err != nil { return nil, err }
+sqlDB.SetMaxOpenConns(poolSize)
+sqlDB.SetMaxIdleConns(poolSize)
+sqlDB.SetConnMaxLifetime(30 * time.Minute)
+
+// mysqlConfig: a default, not forced; the URL may still say interpolateParams=false
+if !u.Query().Has("interpolateParams") {
+    cfg.InterpolateParams = true
+}</code></pre></li>
+  <li><strong>Measured gain</strong> (verifier, 16 workers, one token-exchange-shaped iteration):
+    <table>
+      <tr><th>iterations/s</th><th>SQLite</th><th>PostgreSQL</th><th>MariaDB</th></tr>
+      <tr><td>as shipped</td><td>8,565</td><td>936</td><td>2,112</td></tr>
+      <tr><td>pool 16/16</td><td>8,550</td><td>4,785</td><td>2,877</td></tr>
+      <tr><td>+ no implicit transaction</td><td>11,271</td><td>5,904</td><td>3,057</td></tr>
+      <tr><td>+ <code>interpolateParams</code></td><td>–</td><td>–</td><td>5,363</td></tr>
+    </table>
+    The check applied the three edits on a scratch copy with the test pool at <em>one</em> connection:
+    every package passed on SQLite except the three <code>mysql://</code> DSN cases, as predicted. So no
+    tested path asks for a second connection inside a transaction; Argon2 runs before the transaction in
+    <code>ChangePassword</code>, <code>ResetPassword</code> and <code>rehash</code>.</li>
+  <li><strong>Spec impact.</strong> ADDED <code>platform</code> "Database connections": each process
+    SHALL hold at most 16 database connections. One scenario. "Database selection" is unchanged.</li>
+  <li><strong>Docs.</strong> <code>docs/admin/operations.md</code>: 16 per process; a MariaDB URL may set
+    <code>interpolateParams=false</code>; one sentence that the driver refuses interpolation with its
+    unsafe collations (<code>collation=gbk_chinese_ci</code> and the like), so such a URL is refused at
+    start unless it also says <code>interpolateParams=false</code>.</li>
+  <li class="rejected"><strong>Rejected: a setting</strong> (<code>IDP_DATABASE_MAX_CONNECTIONS</code>).
+    Nobody asked; 16 is far under every default server limit (PostgreSQL 100, MariaDB 151).</li>
+  <li class="rejected"><strong>Rejected: <code>4 × GOMAXPROCS</code>.</strong> It moves with the CPU
+    quota, and an operator sizing <code>max_connections</code> wants one number.</li>
+  <li class="rejected"><strong>Rejected: GORM's <code>PrepareStmt</code> cache</strong> for MariaDB. A
+    statement per distinct SQL text per connection (<code>IN (?,?,…)</code> lists make many); interpolation
+    gets the same single round trip with no state.</li>
+  <li class="rejected"><strong>Rejected: forcing <code>interpolateParams</code></strong> like
+    <code>parseTime</code>. Those are forced for correctness; this is speed, so the operator's URL wins
+    (owner decision: default on, overridable by the URL).</li>
+  <li><strong>Risk.</strong> A bounded pool deadlocks if code in a transaction asks for a second
+    connection (the suite passes at one). Without the implicit transaction a future hook or batch write is
+    not atomic by accident; none exists today (no <code>Save</code>, <code>FirstOrCreate</code>,
+    <code>CreateInBatches</code>, association or GORM hook in the module). Interpolated values show in
+    MariaDB's own logs (hashes and ids, never a password); the binary's SQL log still drops them
+    (<code>gormLogger.ParamsFilter</code>, <code>db.go:196</code>).</li>
+</ul>
+
+<h3 id="v2">3 · V2 (medium): error lines carry no request id</h3>
+<ul>
+  <li><strong>Problem.</strong> Only the access line adds <code>request_id</code>, by hand
+    (<code>internal/server/server.go:160</code>). The handler installed in
+    <code>cmd/idp/main.go:54-58</code> is a plain <code>slog</code> handler, which ignores the context, so
+    the 24 <code>…Context</code> log sites (<code>internal/web/web.go:388</code>, <code>me.go:150</code>,
+    <code>oidc/endpoints.go:104</code>, the slow-SQL warning in <code>db.go</code>, …) log without it.
+    <code>docs/admin/operations.md:180</code> already tells operators to look for <code>request
+    failed</code> with the same <code>request_id</code>; the code does not deliver it.</li>
+  <li><strong>Fix.</strong> A wrapper handler, installed once; no log call site changes.
+<pre><code>// internal/server/log.go
+// Handler adds the request id of the context, when there is one, to every record.
+type Handler struct{ slog.Handler }
+
+func (h Handler) Handle(ctx context.Context, r slog.Record) error {
+    if id := RequestID(ctx); id != "" {
+        r.AddAttrs(slog.String("request_id", id))
+    }
+    return h.Handler.Handle(ctx, r)
+}
+func (h Handler) WithAttrs(a []slog.Attr) slog.Handler { return Handler{h.Handler.WithAttrs(a)} }
+func (h Handler) WithGroup(n string) slog.Handler      { return Handler{h.Handler.WithGroup(n)} }
+
+// cmd/idp/main.go
+log := slog.New(server.Handler{Handler: h})</code></pre>
+    <code>internal/server</code> imports only <code>internal/clientaddr</code> (added by
+    <code>sign-in-statistics</code>), so <code>main</code> can install it; <code>gormLogger</code> passes
+    the context through, so SQL lines get the id unchanged. With it:
+    <ul>
+      <li><code>accessLog</code> drops its own <code>"request_id"</code> attribute (it would appear
+        twice). The <code>client</code> attribute <code>sign-in-statistics</code> added stays as it is.</li>
+      <li>The three <code>request failed</code> lines (<code>web.go:388</code>, <code>me.go:150</code>,
+        <code>endpoints.go:104</code>) gain <code>"method", r.Method</code>.</li>
+      <li>The 500 notice page shows the id ("Something went wrong. … Reference: <code>4f1c…</code>").
+        <code>fail</code> reads it from <code>w.Header().Get("X-Request-Id")</code>, which
+        <code>requestID</code> set: no import edge <code>web</code> → <code>server</code>.</li>
+      <li><strong>Status 499</strong> (owner decision: only together with the <code>Write</code> fix). Today
+        <code>statusWriter</code> (<code>server.go:171-185</code>) has <code>WriteHeader</code> and
+        <code>Unwrap</code> but no <code>Write</code>, so a handler answering with an implicit 200 never
+        sets <code>wroteHeader</code>. Step 1: <code>statusWriter</code> gains a three-line
+        <code>Write</code> that marks the header written. Step 2: when the handler returns with nothing
+        written and the request context is cancelled, the access line logs 499 instead of 200. Log only;
+        nothing is sent. This covers the two <code>web</code> paths that write nothing for a gone client
+        (<code>web.go:385</code>, <code>me.go:147</code>); <code>oidc.answer</code> writes a 500 to a gone
+        client (<code>endpoints.go:103</code>) and stays 500.</li>
+    </ul></li>
+  <li><strong>Spec impact.</strong> MODIFIED <code>platform</code> "Request logging", starting from the
+    text <code>sign-in-statistics</code> left (which adds the client address): every line logged while
+    serving a request SHALL carry its request id; a request abandoned by the client before any response
+    was written SHALL be logged with status 499. Two scenarios.</li>
+  <li class="rejected"><strong>Rejected: passing <code>"request_id", …</code> at each call site.</strong>
+    Twenty-four sites today, the next one forgets it, and the SQL logger has no request to ask.</li>
+  <li class="rejected"><strong>Rejected: the request id in the JSON error body.</strong> It changes two
+    APIs' error format for what the <code>X-Request-Id</code> header already carries.</li>
+  <li class="rejected"><strong>Rejected: <code>user_id</code> on the failure lines.</strong> What personal
+    data the logs hold was <code>sign-in-statistics</code>' question, settled there.</li>
+  <li class="rejected"><strong>Rejected: 499 without the <code>Write</code> fix.</strong> It would mislabel
+    every implicit-200 answer to a client that left afterwards; worse than the 200 it replaces.</li>
+  <li><strong>Risk.</strong> Low. The adopted incoming <code>X-Request-Id</code> is limited to 64 safe
+    characters, and <code>html/template</code> escapes it on the page. Background work (mail, purge) has
+    no request and stays as it is.</li>
+</ul>
+
+<h3 id="v3">4 · V3 (medium): the token endpoint refuses and revokes in silence</h3>
+<ul>
+  <li><strong>Problem.</strong> <code>answer</code> (<code>internal/oidc/endpoints.go:90</code>) writes a
+    protocol error and returns; the reason goes to the relying party only. <code>revoke</code>
+    (<code>internal/oidc/token.go:152</code>) deletes a sign-in from four token paths (lines 119, 126,
+    147, 196) and three admin sign-in paths (<code>internal/oidc/admin.go:44</code>, <code>:51</code>,
+    <code>:66</code>, with <code>ErrAdminSignIn</code>, not a protocol error), and logs on none; only
+    <code>reused</code> (<code>token.go:215</code>) does. A code presented twice, which the comment calls
+    "someone else may have it", leaves no line.</li>
+  <li><strong>Fix.</strong> Two log sites.
+<pre><code>// internal/oidc/endpoints.go, handleToken, where the client and grant type are known
+s.log.Log(ctx, level, "token request refused",   // warn for invalid_client, else info
+    "error", pe.code, "reason", pe.desc, "grant_type", gt, "client_id", c.Slug)
+    // client_id only when the client resolved; grant_type only when it is one of the three known
+
+// internal/oidc/token.go: revoke learns what it revokes, and logs it
+func (s *Service) revoke(ctx context.Context, c directory.Client, g grant, answer error) error {
+    s.log.WarnContext(ctx, "sign-in revoked", "reason", reason(answer), "presented_by", c.Slug, "user_id", g.UserID)
+    ...
+}
+// reason(err): a protocol error's description, else err.Error() (ErrAdminSignIn's fixed text).</code></pre>
+    <ul>
+      <li>All seven callers change: <code>c</code> and <code>g</code> are in scope at each.</li>
+      <li><code>presented_by</code>, not <code>client_id</code>: at <code>token.go:116-119</code> a grant
+        is revoked because <code>g.ClientID != c.ID</code>, so the caller is not the grant's owner. The
+        presenter is the useful one; <code>user_id</code> identifies the sign-in.</li>
+      <li><code>reused</code> becomes a plain call of <code>revoke</code> with
+        <code>reason="refresh token already used"</code>, and the row
+        <code>refresh token reused, sign-in revoked</code> in <code>docs/admin/operations.md:186</code> is
+        replaced in the same change by <code>sign-in revoked</code> (the reason names the replay). One
+        message for every revocation; an operator alerting on it alerts on the new one.</li>
+    </ul>
+    Example line after a deploy with an old secret:
+    <code>level=WARN msg="token request refused" error=invalid_client client_id=wiki request_id=…</code>.
+    A client failing authentication is still returned by <code>authenticate</code> when its id resolved
+    (<code>token.go:68-82</code>), so the example holds. Every <code>error_description</code> is a fixed
+    string; the one concatenation (<code>token.go:94</code>) appends an already validated grant type.</li>
+  <li><strong>Spec impact.</strong> ADDED <code>oidc</code> "Refused token requests": a refused token
+    request SHALL be logged with its error code, reason, grant type and, when it resolved, the client; a
+    sign-in revoked by a refused token request or an admin sign-in SHALL be logged with the presenting
+    client and the user; no value from the request SHALL be logged except a client id that resolved to a
+    client and a grant type that is one of the three known.</li>
+  <li class="rejected"><strong>Rejected: logging in <code>answer</code></strong> (the reviewer's place).
+    It serves userinfo, introspection and revocation too; every expired access token at userinfo would
+    log a line.</li>
+  <li class="rejected"><strong>Rejected: audit events</strong> for refusals. The token endpoint is
+    reachable unauthenticated; anyone could fill the audit table. (<code>sign-in-statistics</code>' sign-in
+    events cover the browser sign-in, not the token endpoint, and stay so.)</li>
+  <li class="rejected"><strong>Rejected: logging the submitted <code>client_id</code></strong> when no
+    client matches. Caller-controlled text, and people paste secrets into the wrong field.</li>
+  <li class="rejected"><strong>Rejected: keeping the old message for the reuse path.</strong> Two messages
+    for one event; the docs row is cheaper to change.</li>
+  <li><strong>Risk.</strong> Low. Log volume at most doubles for refused token requests.</li>
+</ul>
+
+<h3>B · Craft (no behaviour change)</h3>
+<p>None of these changes a requirement, a JSON field or a status. Each is checked by the existing suite
+staying green, and lands as a plain reviewed commit series, not an OpenSpec change
+(<a href="#decided">Decided</a>).</p>
+
+<h3 id="c02">5 · C-02 (high): the path format is re-derived in three packages</h3>
+<ul>
+  <li><strong>Problem.</strong> A folder's materialized path, <code>"/&lt;root-id&gt;/…/&lt;own-id&gt;/"</code>
+    (each segment a UUID and a slash, 37 bytes), is taken apart by <code>access.prefixes</code>
+    (<code>internal/access/access.go:67</code>) and <code>web.above</code>
+    (<code>internal/web/admin.go:484</code>), byte-identical; ids are parsed three ways: skip a bad segment
+    (<code>access.pathIDs</code>, <code>access.go:78</code>), fail (<code>directory/clients.go</code>), panic
+    (<code>web.lastID</code>, <code>admin.go:495</code>). Depth is <code>len(f.Path) / 37</code>
+    (<code>directory/model.go:47</code>). The skip is not harmless: <code>access/admin.go:140</code> and
+    <code>:167</code> then take <code>ids[:len(ids)-1]</code>, which panics on an empty list and silently
+    drops a folder from <code>Up</code> otherwise.</li>
+  <li><strong>Fix.</strong> One file owns the format; <code>access</code> and <code>web</code> already
+    import <code>directory</code>.
+<pre><code>// internal/directory/path.go
+const pathSegment = 36 + 1 // a UUID and its slash
+
+func LeafPath(parent string, id uuid.UUID) string // moves here from service.go:208, name kept
+func Ancestors(path string) []string              // was access.prefixes, web.above
+func PathIDs(path string) ([]uuid.UUID, error)    // was access.pathIDs; a bad segment is an error</code></pre>
+    <ul>
+      <li><code>web.lastID</code> goes: its callers (<code>admin.go:318</code>, <code>:503</code>,
+        <code>admin_objects.go:73</code>) iterate <code>above(path)</code> to take each last id, which
+        <code>PathIDs(path)</code> yields in one call, with an error.</li>
+      <li><code>access</code>'s three callers (<code>admin.go:140</code>, <code>:167</code>,
+        <code>principals.go:87</code>) already return an error and pass it on.</li>
+      <li><code>Folder.Depth</code> uses <code>pathSegment</code>; the two inline copies of
+        <code>LeafPath</code> in <code>folders.go</code> call it.</li>
+    </ul></li>
+  <li><strong>Spec impact.</strong> None. A malformed stored path is corruption, not a specified case.</li>
+  <li class="rejected"><strong>Rejected: keep "skip"</strong> as the one answer. It hides corruption and
+    still panics, as above.</li>
+  <li class="rejected"><strong>Rejected: <code>LastID</code> returning <code>uuid.Nil</code></strong> for a
+    bad path (first draft). It is "skip" again: <code>folderNames</code> would look up the nil id and name
+    nothing.</li>
+  <li class="rejected"><strong>Rejected: renaming <code>LeafPath</code> to <code>ChildPath</code>.</strong>
+    Six call sites the finding does not need.</li>
+  <li class="rejected"><strong>Rejected: a <code>Path</code> type.</strong> Paths are plain strings in
+    every model, query and map key; a type touches all of them for three functions.</li>
+  <li><strong>Risk.</strong> Low. The only behaviour that moves is on corrupt data: an error instead of a
+    silently shorter list or a panic.</li>
+</ul>
+
+<h3 id="c04">6 · C-04 and C-05 (medium, medium): patches in stars; the policy fields repeated</h3>
+<ul>
+  <li><strong>Problem.</strong> "Not given / null / value" is a pointer level per state:
+    <code>UserPatch.ExpiresAt **time.Time</code> (<code>internal/directory/users.go:34</code>), four
+    <code>**int</code> (<code>clients.go:120-123</code>), <code>PolicyPatch</code> with four
+    <code>**bool</code>, <code>[4]**string</code> and <code>**uuid.UUID</code> (<code>policy.go:265</code>),
+    and a table of <code>***bool</code> (<code>configured.go:219</code>). The four policy booleans are
+    spelled out again in <code>policy.go:375</code>, <code>configured.go</code>,
+    <code>config/settings.go:54</code>, <code>:63</code> and the switch at <code>:389</code>, and as
+    positional struct literals in <code>web/admin_policy.go:126-134</code>, where swapping two compiles.
+    <code>passkey-matrix</code> made both worse (four more positional fields in each literal, a
+    <code>[4]**string</code>) and added <code>PolicyFields</code> and <code>PasskeyFields</code>
+    (<code>policy.go:41-47</code>), which the fix now builds on instead of introducing.</li>
+  <li><strong>Fix.</strong> The type <code>web</code> already has moves one package down, and the field
+    list exists once. The two findings land together: clearing a patch field by name needs the accessor.
+<pre><code>// internal/directory
+// Change is a nullable field of a patch: not given, given as null, or given a value.
+type Change[T any] struct {
+    Set   bool
+    Value *T // nil: null
+}
+
+// policyBools: the boolean subset of PolicyFields (which exists), the one list the tables iterate
+var policyBools = []string{"require_mfa", "require_passkey", "allow_signup", "require_approval"}
+
+func (p *Policy) Field(name string) **bool              // exported: config.set uses it (was field, policy.go:49)
+func (p *PolicyPatch) field(name string) *Change[bool]  // the patch's twin
+
+// before                                          after
+// if *f.v == nil || !sc.has(f.name) { continue }  if !f.Set || !sc.has(name) { continue }
+// *f.v = nil                                      f.Set = false</code></pre>
+    <ul>
+      <li><code>UserPatch</code>, <code>ClientPatch</code>, <code>PolicyPatch</code> (booleans, passkey
+        uses, sign-up folder) use <code>Change[T]</code>; <code>web</code>'s <code>optional[T]</code>
+        keeps the JSON decoding and <code>patch()</code> returns a <code>directory.Change[T]</code>.</li>
+      <li><code>config.set</code>: <code>*st.Policy.Field(api) = &amp;b</code> replaces the four-case
+        switch; <code>overridableNames</code> is built from <code>settingFields</code>.</li>
+      <li><code>admin_policy.go</code>: keyed literals, and the passkey array indexed by the
+        <code>PasskeyKind</code> constants.</li>
+    </ul></li>
+  <li><strong>Spec impact.</strong> None.</li>
+  <li class="rejected"><strong>Rejected: C-04 alone.</strong> Without the accessor,
+    <code>policyConfigured</code> still needs a pointer into the patch per name; nothing is gained.</li>
+  <li class="rejected"><strong>Rejected: reflection or struct tags</strong> to derive the field list. A
+    typo would move from compile time to run time.</li>
+  <li class="rejected"><strong>Rejected: <code>UnmarshalJSON</code> on <code>directory.Change</code></strong>.
+    The directory does not speak JSON; the decoder and its error shaping stay in <code>web</code>.</li>
+  <li><strong>Risk.</strong> Medium for a refactor: it rewrites the comparison logic of client lifetimes
+    and of settings fixed by configuration. The store tests cover both; run on all three dialects.</li>
+</ul>
+
+<h3 id="c03">7 · C-03 and C-07 (medium, medium): the two long admin handlers; objects rendered twice</h3>
+<ul>
+  <li><strong>Problem.</strong> <code>search</code> (<code>internal/web/admin_objects.go:404</code>)
+    spends most of its length parsing eight parameters; <code>audit</code> (<code>:558</code>) carries its
+    per-target visibility rule in a reassigned closure. <code>createObject</code> (<code>:307</code>)
+    serves four routes and slices its kind out of the URL; <code>patchObject</code> (<code>:196</code>)
+    shadows <code>err</code> in its user case. A user is rendered by two type switches with shared keys
+    (<code>objectsJSON</code>, <code>admin.go:264</code>; <code>refsJSON</code>, <code>:387</code>; both
+    now also carry <code>email_verified</code>), and <code>adminSession</code>
+    (<code>admin_objects.go:22</code>) repeats <code>listJSON</code> (<code>admin.go:342</code>) by
+    hand.</li>
+  <li><strong>Fix.</strong> Only the cuts the verifier found worth making (names follow § 9's rule where
+    they build a response).
+<pre><code>func auditQuery(w http.ResponseWriter, r *http.Request) (q directory.AuditQuery, object *uuid.UUID, ok bool) // parse; answers 400 itself
+func (h *handler) visibleEvents(ctx, a adm, object *uuid.UUID, evs []directory.AuditEvent) ([]directory.AuditEvent, error) // the rule, alone
+func findQuery(w http.ResponseWriter, r *http.Request) (directory.FindQuery, access.Permission, bool)           // search's prologue
+
+"POST /api/folders/{id}/users": h.createObject(directory.KindUser),  // the router says which
+
+func userShown(o map[string]any, u directory.User, digest string, f auth.Factors, now time.Time) // the shared keys, email_verified included, once
+func itemPaths(items []directory.Item) []string                                                   // the loop written four times
+roots, err := h.listJSON(ctx, a, items)  // adminSession, replacing its hand-written copy</code></pre>
+    <ul>
+      <li><code>createObject</code>'s switch labels change from the plural path segments
+        (<code>"folders"</code>) to the singular kind constants in the same edit.</li>
+      <li><code>visibleEvents</code> is the audit closure over <code>paths</code> and <code>perms</code>
+        moved out; its two early <code>adminFail</code> returns become returned errors. A move, checked by
+        the existing per-object audit tests.</li>
+      <li><code>patchObject</code>'s user case assigns the outer <code>err</code>.</li>
+      <li>Rebased on <code>folder-children-pagination</code>, which landed: its <code>children</code>
+        handler (<code>admin_objects.go:90</code>) goes through <code>objectsJSON</code> and needs no cut of
+        its own.</li>
+    </ul></li>
+  <li><strong>Spec impact.</strong> None. <code>/api/session</code> output is identical (the verifier made
+    the <code>listJSON</code> substitution on a scratch copy; <code>go test ./internal/web/</code>
+    passed).</li>
+  <li class="rejected"><strong>Rejected: <code>mayReadTrail</code>, <code>auditPage</code>, a generic
+    <code>h.create(h.createUser)</code></strong> (the reviewer's fuller sketch). Each wraps about ten lines
+    used once.</li>
+  <li class="rejected"><strong>Rejected: typed response structs</strong> instead of
+    <code>map[string]any</code>. Right in principle, far larger than these findings.</li>
+  <li><strong>Risk.</strong> Low to medium: <code>visibleEvents</code> is an access rule being moved.</li>
+</ul>
+
+<h3 id="c01">8 · C-01 (high): "Client" and "client ID" each mean two things</h3>
+<ul>
+  <li><strong>Problem.</strong> <code>directory.Client</code> is the relying party
+    (<code>internal/directory/clients.go:50</code>); <code>auth.Client</code> is the browser's address and
+    user agent (<code>internal/auth/service.go:44</code>, built by <code>h.client(r)</code>,
+    <code>web/web.go:398</code>, and now passed through <code>Login</code>, <code>PasskeyLogin</code>,
+    <code>completeLogin</code>, <code>ChangePassword</code>). <code>clientID</code> is a UUID in one
+    directory function and the slug in <code>PageSettings(ctx, clientID string)</code>
+    (<code>settings.go:124</code>) and <code>PolicyBySlug(ctx, clientID string)</code>
+    (<code>policy.go:246</code>). The directory reports a client's fields half in the API's words, so
+    <code>clientFields</code>/<code>clientFail</code> (<code>web/admin_objects.go:174-186</code>)
+    translate two back.</li>
+  <li><strong>Fix.</strong> Renames only.
+    <ul>
+      <li><code>auth.Client</code> → <code>auth.Requester</code>; <code>h.client(r)</code> →
+        <code>h.requester(r)</code>. Mechanical; the compiler finds every site.</li>
+      <li>In <code>directory</code>, <code>id</code> is always the UUID and <code>slug</code> always the
+        protocol's <code>client_id</code>: <code>PageSettings(ctx, slug)</code>,
+        <code>PolicyBySlug(ctx, slug)</code>.</li>
+      <li><code>InvalidError.Field</code> carries the API's name for every client field
+        (<code>display_name</code>, <code>post_logout_redirect_uris</code>; today
+        <code>clients.go:226</code> reports <code>post_logout_uris</code>); <code>clientFields</code> and
+        <code>clientFail</code> go.</li>
+      <li><code>validateSlug</code> (<code>clients.go:158</code>) is exported as
+        <code>ValidateSlug</code>, the word kept inside <code>directory</code>; the one-line alias goes.</li>
+    </ul></li>
+  <li><strong>Spec impact.</strong> None; the API's error fields are what they were.</li>
+  <li class="rejected"><strong>Rejected: renaming <code>directory.Client</code></strong> (to
+    <code>RelyingParty</code>). "Client" is the word of the protocol, the API, the UI and the specs.</li>
+  <li class="rejected"><strong>Rejected: <code>ValidateClientID</code></strong> (first draft). It names the
+    validator by the word this same rename retires inside <code>directory</code>.</li>
+  <li class="rejected"><strong>Rejected: the directory speaks its own names and <code>web</code>
+    translates all of them.</strong> A translation table for every kind is more than the two entries it
+    replaces.</li>
+  <li><strong>Risk.</strong> Low; wide diff. <code>sign-in-statistics</code>, which changed
+    <code>Login</code>'s signature, has landed, so nothing open conflicts.</li>
+</ul>
+
+<h3 id="c06">9 · C-06 (medium): five suffixes for "a response"</h3>
+<ul>
+  <li><strong>Problem.</strong> In <code>internal/web</code>, <code>…JSON</code> is a request body
+    (<code>admin_objects.go</code>), a response body (<code>themeJSON</code>, <code>admin_theme.go:33</code>;
+    <code>defaultPolicyJSON</code>) and a builder (<code>objectsJSON</code>, <code>listJSON</code>,
+    <code>refsJSON</code>); <code>themeAnswer</code> and <code>policyAnswer</code> build;
+    <code>objectAnswer</code> (<code>admin.go:449</code>) builds and <code>answerObject</code>
+    (<code>:508</code>) writes.</li>
+  <li><strong>Fix.</strong> One shape per role, all unexported. Builders take the package's existing
+    <code>h.…Of(…)</code> shape (<code>h.profileOf</code>, <code>me.go:204</code>), so a type and its
+    builder never share a name:
+    <table>
+      <tr><th>Role</th><th>Rule</th><th>Examples (was)</th></tr>
+      <tr><td>request body</td><td><code>…In</code></td><td><code>userIn</code> (<code>userJSON</code>), <code>clientIn</code></td></tr>
+      <tr><td>response body</td><td><code>…Out</code></td><td><code>themeOut</code> (<code>themeJSON</code>), <code>profileOut</code> (<code>profile</code>)</td></tr>
+      <tr><td>builds a response</td><td><code>h.…Of(…)</code></td><td><code>h.themeOf</code> (<code>themeAnswer</code>), <code>h.objectsOf</code> (<code>objectsJSON</code>), <code>h.objectOf</code> (<code>objectAnswer</code>), <code>h.profileOf</code> (unchanged)</td></tr>
+      <tr><td>writes it</td><td><code>h.write…(w, r, …)</code></td><td><code>writeObject</code> (<code>answerObject</code>), <code>writeProfile</code> (<code>answerProfile</code>); <code>writePolicy</code>, <code>writeTheme</code> unchanged</td></tr>
+    </table></li>
+  <li><strong>Spec impact.</strong> None; no JSON tag or template name is touched.</li>
+  <li class="rejected"><strong>Rejected: builders as <code>h.…Out(…)</code></strong> (first draft). The
+    struct <code>themeOut</code> and the method <code>h.themeOut()</code> would share one identifier;
+    Go accepts it, but one name for two roles is the finding.</li>
+  <li class="rejected"><strong>Rejected: renaming only the anagram pair.</strong> The next reader still
+    cannot tell an input from an output by name.</li>
+  <li><strong>Risk.</strong> Minimal. Done after § 7, which removes or reshapes several of these.</li>
+</ul>
+
+<h3 id="c08">10 · C-08 (medium): "scope" carries three meanings</h3>
+<ul>
+  <li><strong>Problem.</strong> <code>directory.Scope</code> (<code>internal/directory/search.go:23</code>)
+    is an access filter ("where the caller holds a permission"), built by
+    <code>access.Service.Scope</code> (<code>access/admin.go:116</code>); <code>directory.scope</code>,
+    <code>ConfiguredScope</code> and <code>SignUpScope</code> are the settings sense, "the default or one
+    client"; OAuth's scope lives in <code>oidc</code>. In <code>UpdatePolicy</code> a local
+    <code>sc</code> of one kind shadows one of the other.</li>
+  <li><strong>Fix.</strong> Rename the outlier to <strong><code>Reach</code></strong> (owner decision):
+    <code>directory.Scope</code> → <code>directory.Reach</code>, <code>access.Service.Scope</code> →
+    <code>Reach</code>, <code>FindQuery.Scope</code> → <code>Reach</code>, <code>MemberQuery.ReadScope</code>
+    → <code>ReadReach</code>. Sites: <code>access/admin.go:116</code>, <code>directory/search.go:23</code>,
+    <code>:413</code>, <code>web/admin_members.go:82</code>, <code>web/admin_objects.go:492</code>, and the
+    one <code>folder-children-pagination</code> added (<code>admin_objects.go:100</code>). "Scope" inside
+    <code>directory</code> then always means the settings scope. One of the two <code>sc</code> locals
+    gets another name.</li>
+  <li><strong>Spec impact.</strong> None.</li>
+  <li class="rejected"><strong>Rejected: <code>SignUpScope</code> → <code>SignUpClient</code></strong>
+    (reviewer). It <em>is</em> the settings sense.</li>
+  <li class="rejected"><strong>Rejected: renaming the settings sense instead.</strong> It is the one the
+    docs and the settings file use.</li>
+  <li class="rejected"><strong>Rejected: <code>Holding</code></strong> as the word. <code>Reach</code> reads
+    correctly at every site (<code>fq.Reach</code>, <code>q.ReadReach</code>,
+    <code>h.access.Reach(ctx, id, p)</code>) and is free in the module.</li>
+  <li><strong>Risk.</strong> Minimal.</li>
+</ul>
+
+<h3 id="c10">11 · C-10 (medium): package <code>directory</code> has outgrown its doc comment</h3>
+<ul>
+  <li><strong>Problem.</strong> The package comment (<code>internal/directory/model.go:1-4</code>) names
+    folders, users, groups, memberships and the audit trail. About a third of the package is clients,
+    settings, theme, sign-in policy and the configuration overlay, none mentioned.
+    <code>directory.Effective</code> (<code>policy.go:191</code>, a policy) sits beside
+    <code>access.Service.Effective</code> (permissions).</li>
+  <li><strong>Fix.</strong> Rewrite the comment to say what the package is and which file holds what:
+<pre><code>// Package directory is the idp's stored state and the one writer of it: the tree of folders
+// with its users, groups and OIDC clients (folders.go, users.go, groups.go, clients.go), the
+// settings of the default and of each client (settings.go: login theme in theme.go, sign-in
+// and sign-up policy in policy.go, values fixed by configuration in configured.go), and the
+// audit trail of every write. …</code></pre>
+    And <code>directory.Effective</code> → <code>EffectivePolicy</code> (two callers outside the package,
+    <code>web/admin_policy.go:82</code> and <code>:134</code>; three inside).</li>
+  <li><strong>Spec impact.</strong> None.</li>
+  <li class="rejected"><strong>Rejected: a package <code>internal/theme</code></strong>. The normalisers
+    return <code>directory.ThemeImage</code> and <code>InvalidError</code>; the new package would import
+    <code>directory</code> or take those types along. A package to fix a comment.</li>
+  <li><strong>Risk.</strong> None. <code>accent-any-colour</code> (in flight) rewrites parts of
+    <code>theme.go</code>; the comment is written after it lands.</li>
+</ul>
+
+<h3 id="out">Out of scope</h3>
+<ul>
+  <li>Low or info after verification, not proposed here: S4 to S11; P3, P5 to P11, P13; V4 to V8; C-09
+    (medium → low: the verifier disputed moving the hook wiring to <code>main</code>), C-11 to C-17, and
+    the craft report's "Noticed, not my area" list (its path-parser items are fixed by § 5).</li>
+  <li>P12 is low but rides with P1: same function, one line, the largest gain on MariaDB.</li>
+</ul>
+
+<div class="open" id="decided">
+<h2>Open</h2>
+<p>Nothing is open. Decided by the owner on 2026-12-05:</p>
+<ul>
+  <li><strong>Track B</strong> lands as plain reviewed commit series under the names in
+    <a href="changes.html">changes.html</a>, without OpenSpec changes: <code>openspec validate</code> fails
+    a change without a delta, with or without <code>--strict</code>, and a refactor has nothing normative
+    to say. This is an explicit exception to "a proposal transitions completely into changes".</li>
+  <li><strong>S2:</strong> a password change also revokes the offline sign-ins made in the session that
+    stays.</li>
+  <li><strong>P1:</strong> 16 connections, per process; MariaDB <code>interpolateParams=true</code> by
+    default, the URL may override it.</li>
+  <li><strong>V2:</strong> status 499 for an abandoned request, only together with the
+    <code>statusWriter.Write</code> fix.</li>
+  <li><strong>C-08:</strong> the access filter is called <code>Reach</code>.</li>
+  <li><strong>C-06:</strong> builders use the existing <code>h.…Of(…)</code> naming.</li>
+  <li>Every checker amendment, ordering included, is folded into the text above.</li>
+</ul>
+</div>
+</main>
+</body>
+</html>
