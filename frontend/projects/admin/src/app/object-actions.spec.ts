@@ -4,10 +4,12 @@ import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { RouterLink, provideRouter } from '@angular/router';
 import { Avatar, Icon } from '@idp/kit';
 import { AdminApi, type DirObject, type UserObj } from './admin-api';
+import { AttrForm } from './attr-form';
 import { Notices } from './notices';
 import { ObjectActions } from './object-actions';
 import { ObjectPane } from './object-pane';
 import { PageHead } from './page-head';
+import { UserAttrs } from './user-attrs';
 
 const NINA = {
   id: 'n', kind: 'user', name: 'nina', email: 'nina@example.org', display_name: '', folder_id: 'f', path: [],
@@ -35,11 +37,16 @@ async function settle(fixture: ComponentFixture<unknown>) {
 
 const button = (el: HTMLElement, text: string) => [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent!.trim() === text);
 
-/** The object pane with only its head: the sections are other specs' business. */
-async function pane(obj: DirObject) {
+/**
+ * The object pane with only its head: the sections are other specs' business. `withUser`: also a
+ * user's attribute form, which carries Approve… in its header (the user's other sections left out).
+ */
+async function pane(obj: DirObject, withUser = false) {
   const api = mockApi(obj);
   TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: AdminApi, useValue: api }] });
-  TestBed.overrideComponent(ObjectPane, { set: { imports: [Avatar, Icon, ObjectActions, PageHead, RouterLink], schemas: [CUSTOM_ELEMENTS_SCHEMA] } });
+  const imports = [Avatar, Icon, ObjectActions, PageHead, RouterLink, ...(withUser ? [UserAttrs] : [])];
+  TestBed.overrideComponent(ObjectPane, { set: { imports, schemas: [CUSTOM_ELEMENTS_SCHEMA] } });
+  if (withUser) TestBed.overrideComponent(UserAttrs, { set: { imports: [AttrForm, Icon], schemas: [CUSTOM_ELEMENTS_SCHEMA] } });
   const fixture = TestBed.createComponent(ObjectPane);
   fixture.componentRef.setInput('id', obj.id);
   await settle(fixture);
@@ -48,7 +55,7 @@ async function pane(obj: DirObject) {
 
 describe('Approve', () => {
   it('asks, sends, updates the object and says so', async () => {
-    const { fixture, el, api, notices } = await pane(NINA);
+    const { fixture, el, api, notices } = await pane(NINA, true);
     expect(el.querySelector('.page-title')!.textContent).toContain('Awaiting approval');
     button(el, 'Approve…')!.click();
     fixture.detectChanges();
@@ -66,7 +73,7 @@ describe('Approve', () => {
   });
 
   it('leaves out the mail when the approved user is not active', async () => {
-    const { fixture, el, api, notices } = await pane(NINA);
+    const { fixture, el, api, notices } = await pane(NINA, true);
     api.approve.mockResolvedValueOnce({ ...APPROVED, enabled: false, active: false });
     button(el, 'Approve…')!.click();
     fixture.detectChanges();
@@ -76,7 +83,7 @@ describe('Approve', () => {
   });
 
   it('reloads on 409: approved meanwhile', async () => {
-    const { fixture, el, api, notices } = await pane(NINA);
+    const { fixture, el, api, notices } = await pane(NINA, true);
     api.approve.mockRejectedValueOnce(new HttpErrorResponse({ status: 409, error: { error: 'not_awaiting', message: 'not awaiting approval' } }));
     api.object.mockResolvedValueOnce(structuredClone(APPROVED));
     button(el, 'Approve…')!.click();
@@ -89,14 +96,14 @@ describe('Approve', () => {
   });
 
   it('is offered for a disabled user awaiting approval, beside Enable…', async () => {
-    const { el } = await pane({ ...NINA, enabled: false } as UserObj);
+    const { el } = await pane({ ...NINA, enabled: false } as UserObj, true);
     expect(el.querySelector('.page-title')!.textContent).toContain('Disabled');
     expect(button(el, 'Enable…')).toBeTruthy();
     expect(button(el, 'Approve…')).toBeTruthy();
   });
 
   it('is not offered without write', async () => {
-    const { el } = await pane({ ...NINA, permissions: ['read'] } as unknown as UserObj);
+    const { el } = await pane({ ...NINA, permissions: ['read'] } as unknown as UserObj, true);
     expect(button(el, 'Approve…')).toBeUndefined();
   });
 });

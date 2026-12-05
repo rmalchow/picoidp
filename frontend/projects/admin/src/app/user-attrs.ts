@@ -8,7 +8,7 @@ import { Notices } from './notices';
 import { Relations } from './relations';
 import { can, factorPills, factorWords } from './rules';
 
-/** A user's Attributes (design Decision 8): identity and account fields, the second factor, memberships, sign-in actions. */
+/** A user's Attributes (design Decision 8): identity and account fields (Approve… in their header while awaiting approval), the second factor, memberships, sign-in actions. */
 @Component({
   selector: 'idp-user-attrs',
   imports: [AttrForm, Confirm, Icon, Relations],
@@ -16,7 +16,11 @@ import { can, factorPills, factorWords } from './rules';
   host: { class: 'kit-stack' },
   template: `
     <section class="kit-section">
-      <idp-attr-form title="User" [obj]="obj()" [fields]="fields" [editable]="can(obj(), 'write')" (changed)="changed.emit($event)" />
+      <idp-attr-form title="User" [obj]="obj()" [fields]="fields" [editable]="can(obj(), 'write')" (changed)="changed.emit($event)">
+        @if (obj().approved_at === null) {
+          <button type="button" class="primary" (click)="approve.emit()"><idp-icon name="check" /> Approve…</button>
+        }
+      </idp-attr-form>
     </section>
     <section class="kit-section">
       <div class="kit-section-head">
@@ -58,6 +62,8 @@ export class UserAttrs {
   private readonly notices = inject(Notices);
   readonly obj = input.required<UserObj>();
   readonly changed = output<DirObject>();
+  /** Approve… chosen: the object pane opens its confirmation (object-actions.ts). */
+  readonly approve = output<void>();
   protected readonly fields = USER_FIELDS;
   protected readonly can = can;
   protected readonly factorPills = factorPills;

@@ -135,7 +135,7 @@ export class ObjectActions {
     return `${m[0].toUpperCase()}${m.slice(1)} ${this.name()}`;
   }
 
-  /** Opens a dialog; also from the header's state pill (Enable next to "Disabled"). */
+  /** Opens a dialog; also from the header's state pill (Enable next to "Disabled") and a user's Approve… (user-attrs.ts). */
   open(m: Mode): void {
     this.menu.set(false);
     this.dest.set(null);

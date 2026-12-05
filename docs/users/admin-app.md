@@ -90,10 +90,10 @@ Every object has a page at `/admin/objects/{id}/…` with these tabs, as far as 
 | Sign-in | | | | ✓ | `read` (`write` to change) |
 | Audit | ✓ | ✓ | ✓ | ✓ | `read` |
 
-The **actions menu** in the page head holds Move, Delete, Disable/Enable (users) and, for a user
-awaiting approval, Approve. Delete is confirmed inside the menu itself, which states what goes with
-the object (for a group: its memberships and its access entries). Other actions are confirmed in a
-dialog.
+The **actions menu** in the page head holds Move, Delete and Disable/Enable (users). A user awaiting
+approval has an **Approve…** button in the header of their User section, left of Edit. Delete is
+confirmed inside the menu itself, which states what goes with the object (for a group: its
+memberships and its access entries). Other actions are confirmed in a dialog.
 
 Locations are shown from the root down, as far as you can read: someone whose entries are on
 `staff/engineering` sees `Directory › staff › engineering`. An object you cannot read appears by

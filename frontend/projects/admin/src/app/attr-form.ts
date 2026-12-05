@@ -103,6 +103,8 @@ function toApi(f: Field, v: FormValue): unknown {
             <button type="submit" [attr.form]="formId" class="primary" [disabled]="busy()"><idp-icon name="check" /> Save</button>
             <button type="button" class="ghost" (click)="cancel()" [disabled]="busy()">Cancel</button>
           } @else {
+            <!-- The owner's extra header actions (a user's Approve…), left of Edit and hidden while editing. -->
+            <ng-content />
             <button type="button" (click)="edit()"><idp-icon name="edit" /> Edit</button>
           }
         </div>

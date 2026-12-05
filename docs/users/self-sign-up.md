@@ -76,9 +76,9 @@ the hour do not trigger more mail, so check the list. If nobody holds `write`, t
 and nobody is told.
 
 **Approving.** In the admin app, open Users and choose the filter **Awaiting approval**
-(`/admin/users?awaiting=1`), open the user and choose **Approve…** (needs `write`). The user is emailed
-that they may sign in. If you had disabled the user, approving does not send that email; enable them
-too when you are ready.
+(`/admin/users?awaiting=1`), open the user and choose **Approve…** in the header of the User section
+(needs `write`). The user is emailed that they may sign in. If you had disabled the user, approving
+does not send that email; enable them too when you are ready.
 
 **Rejecting** is deleting the user.
 
