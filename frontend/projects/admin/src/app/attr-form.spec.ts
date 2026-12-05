@@ -39,6 +39,20 @@ describe('AttrForm', () => {
     expect(pills()).toEqual([['Inactive', 'bad pill', 'Disabled']]);
   });
 
+  it('marks an unverified email beside its label in both modes, with nothing to change it', () => {
+    const { el, edit } = render(USER_FIELDS, { ...alice, email_verified: false });
+    const emailCell = () => [...el.querySelectorAll('.adm-fields > div')].find((d) => d.querySelector('.adm-label')!.textContent!.startsWith('Email'))!;
+    const mark = () => emailCell().querySelector<HTMLElement>('.adm-label .pill');
+    expect(mark()?.textContent!.trim()).toBe('Unverified');
+    expect(mark()?.title).toBe('The address has not been confirmed since it was last set');
+    edit();
+    expect(mark()?.textContent!.trim()).toBe('Unverified');
+    expect(emailCell().querySelectorAll('input').length).toBe(1); // the address itself, no flag control
+    TestBed.resetTestingModule();
+    const verified = render(USER_FIELDS, { ...alice, email_verified: true });
+    expect(verified.el.querySelector('.adm-label .pill')).toBeNull();
+  });
+
   it("shows an active user and a client's type as pills", () => {
     const { el } = render(USER_FIELDS, { ...alice, enabled: true, active: true });
     expect([...el.querySelectorAll('.adm-fields .pill')].map((p) => [p.textContent!.trim(), [...p.classList].sort().join(' '), p.getAttribute('title')])).toEqual([['Active', 'ok pill', null]]);

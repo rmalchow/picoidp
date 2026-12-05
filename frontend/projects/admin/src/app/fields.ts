@@ -1,5 +1,5 @@
 import type { Field } from './attr-form';
-import { day } from './rules';
+import { UNVERIFIED, day, unverified } from './rules';
 
 export const FOLDER_FIELDS: readonly Field[] = [{ key: 'name', label: 'Name', required: true }];
 
@@ -11,7 +11,7 @@ export const GROUP_FIELDS: readonly Field[] = [
 /** Identity, then the account's state; the second factor has its own section (user-attrs.ts). */
 export const USER_FIELDS: readonly Field[] = [
   { key: 'username', label: 'Username', required: true, group: 'Identity' },
-  { key: 'email', label: 'Email', type: 'email', required: true },
+  { key: 'email', label: 'Email', type: 'email', required: true, mark: (v) => (unverified(v) ? UNVERIFIED : null) },
   { key: 'display_name', label: 'Display name', wide: true },
   { key: 'given_name', label: 'Given name' },
   { key: 'family_name', label: 'Family name' },

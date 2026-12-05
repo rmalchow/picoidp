@@ -34,6 +34,8 @@ export interface Ref {
   deleted?: boolean;
   /** A user the caller can read: its second-factor kinds. */
   factors?: Factors;
+  /** A user the caller can read: whether its email is verified. */
+  email_verified?: boolean;
 }
 
 /** A user's second-factor kinds: whether it has TOTP, and how many passkeys. */
@@ -72,6 +74,8 @@ export interface UserObj extends Common {
   avatar_url: string | null;
   second_factor: boolean;
   factors: Factors;
+  /** Whether the current email was confirmed (a link or code mailed to it was used); read-only. */
+  email_verified: boolean;
 }
 
 export interface GroupObj extends Common {

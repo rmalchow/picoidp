@@ -10,7 +10,7 @@ import { ClientEditor } from './client-editor';
 import { FolderAttrs } from './folder-attrs';
 import { GroupAttrs } from './group-attrs';
 import { ObjectActions } from './object-actions';
-import { KIND_ICON, type Tab, accessViews, can, displayName, factorPills, tabsOf } from './rules';
+import { KIND_ICON, type Tab, UNVERIFIED, accessViews, can, displayName, factorPills, tabsOf, unverified } from './rules';
 import { PolicyEditor } from './policy-editor';
 import { ThemeEditor } from './theme-editor';
 import { TreeStore } from './tree-store';
@@ -58,6 +58,7 @@ const LABEL: Record<Tab, string> = { attributes: 'Attributes', access: 'Access',
                 @for (p of factorPills(o); track p) { <span class="pill ok">{{ p }}</span> }
               }
               @else { <span class="pill" title="No second factor enrolled">No 2FA</span> }
+              @if (unverified(o)) { <span class="pill warn" [title]="unverifiedPill.why">{{ unverifiedPill.text }}</span> }
             }
             @if (o.kind === 'user' && !o.enabled && canWrite()) {
               <button type="button" class="link-btn" (click)="actions()?.open('enable')">Enable…</button>
@@ -122,6 +123,8 @@ export class ObjectPane {
   /** Access: `?view=outgoing`. */
   readonly view = input<string>();
   protected readonly factorPills = factorPills;
+  protected readonly unverified = unverified;
+  protected readonly unverifiedPill = UNVERIFIED;
   protected readonly label = LABEL;
   protected readonly obj = signal<DirObject | null>(null);
   protected readonly missing = signal(false);

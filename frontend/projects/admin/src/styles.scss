@@ -312,6 +312,8 @@ a.chip-name:hover { color: var(--color-link); text-decoration: underline; }
 @media (max-width: 40rem) { .adm-fields { grid-template-columns: minmax(0, 1fr); } .adm-fields > .split { grid-template-columns: minmax(0, 1fr); } }
 .adm-group { margin: 0; font-size: var(--font-size-xs); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--color-text-muted); }
 .adm-label { display: block; font-size: var(--font-size-xs); font-weight: 500; letter-spacing: 0.02em; color: var(--color-text-muted); margin: 0 0 var(--space-1); }
+// A state of the value beside its label (an email not verified): no taller than the label's line.
+.adm-label .pill.mark { margin-left: var(--space-2); padding-block: 0; line-height: inherit; letter-spacing: normal; }
 // A value shown where its input goes when editing: the same box, borderless, one line.
 .adm-box {
   box-sizing: border-box; display: flex; align-items: center; min-width: 0; height: var(--control-height);

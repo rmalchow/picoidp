@@ -143,6 +143,8 @@ describe('detailLines', () => {
     expect(actionLabel('membership.add')).toEqual({ text: 'Membership added', tone: '+' });
     expect(actionLabel('acl.revoke')).toEqual({ text: 'Access revoked', tone: '-' });
     expect(actionLabel('user.password.reset.request').text).toBe('Password reset requested');
+    // An address proven, not a person vetted.
+    expect(actionLabel('user.email.verified')).toEqual({ text: 'Email verified', tone: '+' });
     expect(actionLabel('client.principals').text).toBe('Who may sign in changed');
     expect(subject({ action: 'membership.add', detail: { member: { id: 'n', kind: 'user', name: 'nina' } } })).toBe('+ nina');
     expect(subject({ action: 'acl.grant', detail: { permission: 'create', principal: { id: 'h', kind: 'group', name: 'hr' } } })).toBe('+ create for hr');

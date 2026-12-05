@@ -36,10 +36,10 @@ PostgreSQL and MariaDB (`internal/db/dbtest`, `development/dev test`).
 
 ## 5. Apps (Decision 11)
 
-- [ ] 5.1 `admin/src/app/admin-api.ts`: `email_verified` on user objects and references
-- [ ] 5.2 `object-pane.ts` (pill beside the name), `user-attrs.ts` (pill beside Email, both modes), `object-list.ts` and `relations.ts` (pill after the factor pills); no control to set it; specs for each
-- [ ] 5.3 `profile/src/app/me-api.ts` (`email_verified` on `Profile`), `profile.ts`: "Verified" / "Not verified" beside the email; `profile.spec.ts`
-- [ ] 5.4 `admin/src/app/audit-list.ts`: `user.email.verified` reads "+ Email verified" (`NOUN['user.email']`, `VERB['verified']`, adding set; Decision 17); `audit-list.spec.ts`
+- [x] 5.1 `admin/src/app/admin-api.ts`: `email_verified` on user objects and references
+- [x] 5.2 `object-pane.ts` (pill beside the name), `user-attrs.ts` (pill beside Email, both modes; done as a `mark` on the Email field of `fields.ts`, which `attr-form.ts` shows beside the label), `object-list.ts` and `relations.ts` (pill after the factor pills); no control to set it; specs for each
+- [x] 5.3 `profile/src/app/me-api.ts` (`email_verified` on `Profile`), `profile.ts`: "Verified" / "Not verified" beside the email; `profile.spec.ts`
+- [x] 5.4 `admin/src/app/audit-list.ts`: `user.email.verified` reads "+ Email verified" (`NOUN['user.email']`, `VERB['verified']`, adding set; Decision 17); `audit-list.spec.ts`
 
 ## 6. Docs
 

@@ -50,6 +50,12 @@ describe('Relations add row', () => {
     expect([...el.querySelectorAll('.rows .row-meta .pill')].map((p) => p.textContent!.trim())).toEqual(['TOTP', 'Passkey ×2']);
   });
 
+  it('marks a member whose email is not verified', async () => {
+    const xena = { id: 'x', kind: 'user', name: 'xena', permissions: ['read'], factors: { totp: true, passkeys: 0 }, email_verified: false };
+    const { el } = await setup([{ member: xena, expires_at: null, note: '' }]);
+    expect([...el.querySelectorAll('.rows .row-meta .pill')].map((p) => p.textContent!.trim())).toEqual(['TOTP', 'Unverified']);
+  });
+
   it('fetches members with the page size', async () => {
     const { api } = await setup();
     expect(api.members).toHaveBeenCalledWith('g', expect.objectContaining({ limit: 25 }));

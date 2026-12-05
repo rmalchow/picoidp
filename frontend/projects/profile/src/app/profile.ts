@@ -76,7 +76,13 @@ const AVATAR_SIZE = 256;
                 @if (formError()?.field === f.key) { <div class="kit-field-error">{{ formError()!.message }}</div> }
               } @else {
                 <div class="field-label">{{ f.label }}</div>
-                <div class="field-value">{{ p[f.key] || '—' }}</div>
+                <div class="field-value">
+                  {{ p[f.key] || '—' }}
+                  @if (f.key === 'email') {
+                    @if (p.email_verified) { <span class="state ok">Verified</span> }
+                    @else { <span class="state warn" title="Confirmed at your next sign-in, by a code or link sent to this address">Not verified</span> }
+                  }
+                </div>
                 @if (!editable(f.key)) { <div class="muted hint">Only an administrator can change this.</div> }
               }
             </div>
@@ -86,6 +92,12 @@ const AVATAR_SIZE = 256;
     }
   `,
   styles: `
+    .state {
+      display: inline-block; margin-left: var(--space-2); padding: 0 0.5rem; border-radius: var(--radius-pill);
+      font-size: var(--font-size-xs); font-weight: 500; line-height: 1.5; vertical-align: middle;
+      &.ok { color: var(--tone-ok); background: var(--tone-ok-bg); }
+      &.warn { color: var(--tone-warn); background: var(--tone-warn-bg); }
+    }
     .avatar-row { display: flex; align-items: center; gap: var(--space-4); flex-wrap: wrap; }
     .avatar { width: 5rem; height: 5rem; border-radius: 50%; object-fit: cover; }
     .initials {

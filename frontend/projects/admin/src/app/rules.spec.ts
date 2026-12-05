@@ -1,5 +1,5 @@
 import type { AclEntry, DirObject, Permission, Ref } from './admin-api';
-import { accessViews, can, day, factorPills, factorWords, fromDateInput, grantable, includedBy, localTime, patchOf, revocable, scopeSentence, tabsOf, toGrant, writesRootFolder } from './rules';
+import { accessViews, can, day, factorPills, factorWords, fromDateInput, grantable, includedBy, localTime, patchOf, revocable, scopeSentence, tabsOf, toGrant, unverified, writesRootFolder } from './rules';
 
 function folder(permissions: Permission[], kind: DirObject['kind'] = 'folder'): DirObject {
   return { id: 'apps', kind, name: 'apps', folder_id: 'root', permissions, created_at: '', updated_at: '' } as DirObject;
@@ -118,6 +118,14 @@ describe('dates in the browser time zone', () => {
     expect(day(fromDateInput('2027-03-28'))).toBe('2027-03-28'); // the day summer time begins
     expect(day(null)).toBe('');
     expect(localTime('2027-01-31T23:30:00Z')).toBe('2027-02-01 00:30:00');
+  });
+});
+
+describe('unverified', () => {
+  it('holds only for an email known not to be verified', () => {
+    expect(unverified({ email_verified: false })).toBe(true);
+    expect(unverified({ email_verified: true })).toBe(false);
+    expect(unverified({})).toBe(false); // an unreadable reference says nothing
   });
 });
 

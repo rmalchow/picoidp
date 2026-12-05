@@ -134,6 +134,14 @@ export function factorPills(o: object): string[] {
   return out;
 }
 
+/** The "Unverified" pill of a user whose email is not verified; none for a verified one or an unreadable reference. */
+export const UNVERIFIED = { text: 'Unverified', tone: 'warn', why: 'The address has not been confirmed since it was last set' } as const;
+
+/** Whether a user's email is known not to be verified (an unreadable reference says nothing). */
+export function unverified(o: object): boolean {
+  return (o as { email_verified?: boolean }).email_verified === false;
+}
+
 /** The kinds in words, for the Second factor section: "Authenticator app (TOTP) and 2 passkeys."; "" without factors. */
 export function factorWords(o: object): string {
   const f = (o as { factors?: Factors }).factors;

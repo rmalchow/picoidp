@@ -100,3 +100,16 @@ describe('Approve', () => {
     expect(button(el, 'Approve…')).toBeUndefined();
   });
 });
+
+describe('Unverified email in the head', () => {
+  it('marks an unverified user beside the name, a verified one not, and offers nothing to verify', async () => {
+    const { el } = await pane({ ...APPROVED, email_verified: false } as UserObj);
+    const pill = [...el.querySelectorAll<HTMLElement>('.page-title .pill')].find((p) => p.textContent!.trim() === 'Unverified');
+    expect(pill?.classList.contains('warn')).toBe(true);
+    expect(pill?.title).toBe('The address has not been confirmed since it was last set');
+    expect(el.textContent).not.toMatch(/mark.*verified/i);
+    TestBed.resetTestingModule();
+    const verified = await pane({ ...APPROVED, email_verified: true } as UserObj);
+    expect(verified.el.querySelector('.page-title')!.textContent).not.toContain('Unverified');
+  });
+});

@@ -8,7 +8,7 @@ import { Notices } from './notices';
 import { Pager } from './pager';
 import { Paging } from './paging';
 import { Picker } from './picker';
-import { can, day, displayName, factorPills, fromDateInput, words } from './rules';
+import { UNVERIFIED, can, day, displayName, factorPills, fromDateInput, unverified, words } from './rules';
 
 type Row = Member | Membership;
 type Mode = 'members' | 'memberships';
@@ -77,6 +77,7 @@ const DELAY = 250;
               @if (r.note) { <span class="note">{{ r.note }}</span> }
               @if (r.expires_at) { <span class="pill warn"><idp-icon name="clock" /> until {{ day(r.expires_at) }}</span> }
               @for (p of factorPills(other(r)); track p) { <span class="pill">{{ p }}</span> }
+              @if (unverified(other(r))) { <span class="pill warn" [title]="unverifiedPill.why">{{ unverifiedPill.text }}</span> }
             </span>
             @if (mayChange(r)) {
               <span class="row-actions">
@@ -170,6 +171,8 @@ export class Relations {
   });
   protected readonly day = day;
   protected readonly factorPills = factorPills;
+  protected readonly unverified = unverified;
+  protected readonly unverifiedPill = UNVERIFIED;
   private timer: ReturnType<typeof setTimeout> | undefined;
 
   constructor() {

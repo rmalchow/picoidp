@@ -6,10 +6,10 @@ import { ProfileSection } from './profile';
 
 const HINT = 'Only an administrator can change this.';
 
-function render(editable: string[]) {
+function render(editable: string[], emailVerified = true) {
   TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
   const profile: Profile = {
-    id: 'a', username: 'alice', email: 'alice@example.org',
+    id: 'a', username: 'alice', email: 'alice@example.org', email_verified: emailVerified,
     display_name: 'Alice', given_name: 'Alice', family_name: 'Smith', avatar_url: null, editable,
   };
   TestBed.inject(MeApi).profile.set(profile);
@@ -38,6 +38,17 @@ describe('ProfileSection', () => {
     expect(field('Email').querySelector('input')).toBeNull();
     expect(field('Email').textContent).toContain(HINT);
     expect(el.querySelector('input#email')).toBeNull();
+  });
+
+  it('says whether the email is verified, read-only', () => {
+    const verified = render(['display_name']);
+    expect(verified.field('Email').querySelector('.state')!.textContent!.trim()).toBe('Verified');
+    TestBed.resetTestingModule();
+    const { el, field, edit } = render(['display_name'], false);
+    expect(field('Email').querySelector('.state')!.textContent!.trim()).toBe('Not verified');
+    edit();
+    expect(field('Email').querySelector('.state')!.textContent!.trim()).toBe('Not verified');
+    expect([...el.querySelectorAll('button')].map((b) => b.textContent!.trim()).join(' ')).not.toMatch(/verif/i);
   });
 
   it('puts the hint under the username too when only the names are editable', () => {

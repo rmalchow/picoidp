@@ -6,12 +6,12 @@ import { AdminApi, type SearchQuery } from './admin-api';
 import { ObjectList } from './object-list';
 
 const NINA = { id: 'n', kind: 'user', name: 'nina', email: 'nina@example.org', enabled: true, active: false, approved_at: null, permissions: ['read', 'write'] };
-const WALTER = { id: 'w', kind: 'user', name: 'walter', email: 'walter@example.org', enabled: true, active: true, approved_at: '2026-12-01T00:00:00Z', permissions: ['read'], factors: { totp: true, passkeys: 2 } };
+const WALTER = { id: 'w', kind: 'user', name: 'walter', email: 'walter@example.org', enabled: true, active: true, approved_at: '2026-12-01T00:00:00Z', permissions: ['read'], factors: { totp: true, passkeys: 2 }, email_verified: true };
 
-async function setup(url: string) {
+async function setup(url: string, items: object[] = [NINA, WALTER]) {
   const api = {
     session: signal(null),
-    search: vi.fn(async (_q: string, _o: SearchQuery) => ({ items: [NINA, WALTER], next: null, total: 2 })),
+    search: vi.fn(async (_q: string, _o: SearchQuery) => ({ items, next: null, total: items.length })),
     createsAnywhere: vi.fn(async () => false),
   };
   TestBed.configureTestingModule({
@@ -54,6 +54,13 @@ describe('ObjectList', () => {
     const [nina, walter] = [...el.querySelectorAll('.lrow .c-state')].map((s) => [...s.querySelectorAll('.pill')].map((p) => p.textContent!.trim()));
     expect(nina).toEqual(['Awaiting approval']);
     expect(walter).toEqual(['TOTP', 'Passkey ×2']);
+  });
+
+  it('marks a user whose email is not verified after the factor kinds', async () => {
+    const { el } = await setup('/users', [{ ...WALTER, email_verified: false }, { ...WALTER, id: 'x', name: 'xena', factors: { totp: true, passkeys: 0 } }]);
+    const [walter, xena] = [...el.querySelectorAll('.lrow .c-state')].map((s) => [...s.querySelectorAll('.pill')].map((p) => p.textContent!.trim()));
+    expect(walter).toEqual(['TOTP', 'Passkey ×2', 'Unverified']);
+    expect(xena).toEqual(['TOTP']);
   });
 
   it('keeps both filters when the search is cleared', async () => {

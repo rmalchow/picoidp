@@ -38,6 +38,11 @@ export interface Field {
   paired?: boolean;
   /** Disabled (still shown, still sent) while this holds for the form. */
   disabled?: (form: Record<string, FormValue>) => boolean;
+  /**
+   * A state of the field's value this form never edits (an email not verified), shown as a pill beside
+   * its label in both modes, with its reason as tooltip; null: none.
+   */
+  mark?: (values: Record<string, unknown>) => (StateLook & { why: string }) | null;
 }
 
 /** A status pill's text and tone (the pill tones of styles.scss; '' is the neutral one). */
@@ -113,7 +118,7 @@ function toApi(f: Field, v: FormValue): unknown {
             @let edit = editing() && !f.readonly;
             @let split = f.type === 'lines' || f.type === 'multi' || !!f.link || !!f.pair;
             <div [class.split]="split" [class.wide]="!!f.wide">
-              <label class="adm-label" [attr.for]="edit && f.type !== 'multi' && f.type !== 'lines' ? formId + f.key : null">{{ f.label }}@if (f.required && editing()) {<span class="req" aria-hidden="true">*</span>}</label>
+              <label class="adm-label" [attr.for]="edit && f.type !== 'multi' && f.type !== 'lines' ? formId + f.key : null">{{ f.label }}@if (f.required && editing()) {<span class="req" aria-hidden="true">*</span>}@if (f.mark?.(values()); as m) { <span [class]="'pill mark ' + m.tone" [attr.title]="m.why">{{ m.text }}</span>}</label>
               <div class="adm-ctl">
                 @if (edit) {
                   @switch (f.type) {

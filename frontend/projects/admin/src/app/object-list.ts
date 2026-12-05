@@ -6,7 +6,7 @@ import { AdminApi, type DirObject, type Kind } from './admin-api';
 import { Chip, marksOf } from './chip';
 import { Pager } from './pager';
 import { Paging } from './paging';
-import { KIND_ICON, displayName, factorPills } from './rules';
+import { KIND_ICON, UNVERIFIED, displayName, factorPills, unverified } from './rules';
 
 const PLURAL: Record<Kind, string> = { user: 'users', group: 'groups', client: 'clients', folder: 'folders' };
 const TITLE: Record<Kind, string> = { user: 'Users', group: 'Groups', client: 'Clients', folder: 'Folders' };
@@ -71,6 +71,7 @@ const DELAY = 250;
             <span class="c-state">
               @for (m of marks(o); track m.text) { <span class="pill" [class]="'pill ' + m.tone">@if (m.tone === 'warn') { <idp-icon name="clock" /> }{{ m.text }}</span> }
               @for (p of factorPills(o); track p) { <span class="pill">{{ p }}</span> }
+              @if (unverified(o)) { <span class="pill warn" [title]="unverifiedPill.why">{{ unverifiedPill.text }}</span> }
             </span>
             <span class="c-act row-actions">
               <a class="icon-btn" [routerLink]="['/objects', o.id, 'attributes']" [attr.aria-label]="'Open ' + name(o)" title="Open"><idp-icon name="chevron-right" /></a>
@@ -118,6 +119,8 @@ export class ObjectList {
   protected readonly mayCreate = signal(false);
   protected readonly marks = marksOf;
   protected readonly factorPills = factorPills;
+  protected readonly unverified = unverified;
+  protected readonly unverifiedPill = UNVERIFIED;
   protected readonly title = computed(() => TITLE[this.kind()]);
   protected readonly plural = computed(() => PLURAL[this.kind()]);
   protected readonly placeholder = computed(() => PLACEHOLDER[this.kind()]);

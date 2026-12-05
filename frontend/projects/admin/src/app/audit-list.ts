@@ -78,15 +78,15 @@ export function detailLines(detail: Record<string, unknown> | null): DetailLine[
 const NOUN: Record<string, string> = {
   acl: 'Access', membership: 'Membership', user: 'User', group: 'Group', folder: 'Folder', client: 'Client',
   'client.principals': 'Who may sign in', 'client.groups': 'Client groups', 'client.secret': 'Secret',
-  'user.avatar': 'Picture', 'user.password': 'Password', 'user.password.reset': 'Password reset', 'user.mfa': 'Second factors',
+  'user.avatar': 'Picture', 'user.email': 'Email', 'user.password': 'Password', 'user.password.reset': 'Password reset', 'user.mfa': 'Second factors',
   directory: 'Directory', policy: 'Sign-in policy', theme: 'Theme',
 };
 const VERB: Record<string, string> = {
   create: 'created', delete: 'deleted', update: 'changed', move: 'moved', add: 'added', remove: 'removed', expire: 'expired',
   grant: 'granted', revoke: 'revoked', set: 'set', rotate: 'rotated', request: 'requested', bootstrap: 'set up',
-  principals: 'changed', groups: 'changed', approve: 'approved',
+  principals: 'changed', groups: 'changed', approve: 'approved', verified: 'verified',
 };
-const PLUS = new Set(['create', 'add', 'grant', 'set', 'bootstrap', 'approve']);
+const PLUS = new Set(['create', 'add', 'grant', 'set', 'bootstrap', 'approve', 'verified']);
 const MINUS = new Set(['delete', 'remove', 'revoke', 'expire']);
 
 /** An action code as words with a tone: "membership.add" is "Membership added", +. */

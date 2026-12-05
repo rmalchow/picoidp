@@ -7,6 +7,8 @@ export interface Profile {
   id: string;
   username: string;
   email: string;
+  /** Whether the email was confirmed (a code or link mailed to it was used); read-only. */
+  email_verified: boolean;
   display_name: string;
   given_name: string;
   family_name: string;
