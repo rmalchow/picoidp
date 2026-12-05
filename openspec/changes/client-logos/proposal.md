@@ -89,7 +89,8 @@ The owner's decisions (2026-12-05, change "client-logos"):
 - **The client editor gets a "Logo" card**: the current logo, and for a caller holding `write` a
   "Change…" panel with a search field, the grid of built-in logos, "None" and "Upload image…". Every
   choice is applied at once, as its own operation, like adding a principal.
-- **Entity chips of clients** show the client's logo in place of the kind icon when it has one.
+- **Entity chips of clients** show the client's logo, or the generic application icon, in place of the
+  kind icon.
 - **Docs**: `docs/users/applications.md` (the logo of an application), `docs/users/theming.md` (the
   theme logo no longer marks applications in My apps), `docs/users/admin-app.md` (the Logo card),
   `README.md` (third-party marks).

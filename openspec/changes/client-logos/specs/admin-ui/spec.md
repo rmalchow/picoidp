@@ -73,8 +73,8 @@ of a PNG, JPEG or WebP image.
 - **THEN** she sees its logo and is offered no way to change it
 
 ### Requirement: Entity chip
-Wherever the app names a directory object, it SHALL show it as an entity chip: the user's avatar, or the
-client's logo, or else the kind's icon; the name, with a user's email; the readable folders above it, each a link, under the
+Wherever the app names a directory object, it SHALL show it as an entity chip: the user's avatar, a
+client's logo or the generic application icon, or else the kind's icon; the name, with a user's email; the readable folders above it, each a link, under the
 location rule of the directory browser; in lists and search results, a user named by the display name with
 the username and email below it, a group with its description and a client with its display name, or a
 statement that there is none; and its
@@ -95,4 +95,4 @@ the object's permissions as returned contain `read`, and SHALL be plain text oth
 
 #### Scenario: Client with a logo
 - **WHEN** the Clients list shows `jellyfin`, which has the built-in logo `jellyfin`, and `wiki`, which has none
-- **THEN** `jellyfin`'s chip shows the Jellyfin logo and `wiki`'s the client kind's icon
+- **THEN** `jellyfin`'s chip shows the Jellyfin logo and `wiki`'s the generic application icon

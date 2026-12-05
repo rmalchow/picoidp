@@ -23,8 +23,8 @@ answer with the client. A body over 2 MiB SHALL be refused with 413 and an image
 - **WHEN** a 3 MiB PNG is put to `/api/clients/{wiki}/logo`
 - **THEN** the response is 413 naming `logo`, and `wiki`'s logo is unchanged
 
-#### Scenario: Read back and written back
-- **WHEN** `wiki` has an uploaded logo and an administrator patches it with the body a `GET` returned, its name changed
+#### Scenario: Upload marker written back
+- **WHEN** `wiki` has an uploaded logo and an administrator patches it with `{"display_name": "Wiki", "logo": "upload"}`
 - **THEN** the name changes and `wiki` keeps its uploaded logo
 
 #### Scenario: Logo in references

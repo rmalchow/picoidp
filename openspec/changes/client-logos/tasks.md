@@ -9,10 +9,10 @@ Paths are under `backend/internal/` or `frontend/projects/` unless written out.
 
 ## 2. Schema and directory (Decisions 1, 5, 11)
 
-- [ ] 2.1 `backend/migrations/{sqlite,postgres,mysql}/00021_client_logos.sql`: `clients.logo` (`TEXT NOT NULL DEFAULT ''`; MariaDB `VARCHAR(80) NOT NULL DEFAULT ''`, `ADD COLUMN IF NOT EXISTS`) and table `client_logos` shaped as `avatars` (FK to `clients` `ON DELETE CASCADE`); Down drops both
+- [ ] 2.1 `backend/migrations/{sqlite,postgres,mysql}/00021_client_logos.sql`, Up only (no Down section, `migrations/README.md`): `clients.logo` (`TEXT NOT NULL DEFAULT ''`; MariaDB `VARCHAR(80) NOT NULL DEFAULT ''` with `ADD COLUMN IF NOT EXISTS`) and table `client_logos` shaped as `avatars` (FK to `clients` `ON DELETE CASCADE`); in MariaDB `CREATE TABLE IF NOT EXISTS` and the FK named `client_logos_client_fk`, so a rerun after a half-applied start ends in the same schema
 - [ ] 2.2 `directory/image.go`: `NormalizeClientLogo(ctx, data)` = `normalizeTheme(ctx, data, "logo", 256, 256, false)`
-- [ ] 2.3 `directory/model.go`, `clients.go`: `Client.Logo`; `ClientLogo` row type (`client_logos`); `ClientPatch.Logo *string`; in `UpdateClient` a logo change validated (`""`, `applogos.Has`, or `"upload"`: no change when the value starts with `upload:`, else invalid naming `logo`), the client row locked first when `Logo` is set, a change from an upload deletes the `client_logos` row, recorded in `changes["logo"]` as design Decision 11 describes; `logo` in `clientSettingsCols`
-- [ ] 2.4 `clients.go`: `SetClientLogoImage(ctx, actor, id, img ThemeImage)` (row lock on the client as `lockUser` takes one, replace the row, `logo = "upload:" + digest`, `updated_at`, `client.update` with the logo change) and `ClientLogo(ctx, id)` (the stored image only while the client's value is `upload:…`, else `ErrNotFound`)
+- [ ] 2.3 `directory/model.go`, `clients.go`: `Client.Logo`; `ClientLogo` row type (`client_logos`); `ClientPatch.Logo *string`; in `UpdateClient` the client read with a locking read on every call (`takeClient(tx.Clauses(clause.Locking{Strength: "UPDATE"}), …)` as `DeleteClient`, design Decision 1), a logo change validated (`""`, `applogos.Has`, or `"upload"`: no change when the value starts with `upload:`, else invalid naming `logo`), a change from an upload deletes the `client_logos` row, recorded in `changes["logo"]` as design Decision 11 describes; `logo` in `clientSettingsCols`
+- [ ] 2.4 `clients.go`: `SetClientLogoImage(ctx, actor, id, img ThemeImage)` (the same locking read of the client first, replace the row, `logo = "upload:" + digest`, `updated_at`, `client.update` with the logo change) and `ClientLogo(ctx, id)` (the stored image only while the client's value is `upload:…`, else `ErrNotFound`)
 
 ## 3. Web (Decisions 6, 10)
 
@@ -30,7 +30,7 @@ Paths are under `backend/internal/` or `frontend/projects/` unless written out.
 - [ ] 4.4 `admin/src/app/admin-api.ts`: `ClientObj.logo`, `logo_url`; `Ref.logo_url?`; `setClientLogo(id, logo)` (PATCH) and `uploadClientLogo(id, file)` (PUT with the file's type)
 - [ ] 4.5 `admin/src/app/client-logo.ts` (new): the Logo card of design Decision 8 (current logo and what it is; for `write`, "Change…" with search, grid of "None" and `APP_LOGOS`, `aria-pressed` on the current, "Upload image…" with a hidden file input; each choice applied at once, emitting the client; errors in the card; a notice on success)
 - [ ] 4.6 `admin/src/app/client-editor.ts`: the Logo card between "Identity and protocol" and "Who may sign in", its output wired to `changed`
-- [ ] 4.7 `admin/src/app/chip.ts`: a client with `logo_url` shows `idp-app-logo` in the icon slot, sized to it; otherwise the kind icon
+- [ ] 4.7 `admin/src/app/chip.ts`: every client shows `idp-app-logo` (`logo_url ?? null`: the logo or the generic disc) in the icon slot, sized to it; other kinds keep their icon
 
 ## 5. Tests (Decision 12, owner's no-test mode)
 

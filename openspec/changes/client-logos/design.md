@@ -88,17 +88,46 @@ CREATE TABLE client_logos (
 (`UUID`/`BYTEA`/`TIMESTAMPTZ` in PostgreSQL; `CHAR(36)`, `MEDIUMBLOB`, `CHAR(64)`, `DATETIME(6)`,
 InnoDB, `utf8mb4_nopad_bin` in MariaDB, as `00005_avatars.sql` does; `clients.logo` is `VARCHAR(80)` in
 MariaDB, enough for `upload:` and 64 digits.) Migration `00021_client_logos.sql` in all three
-directories.
+directories, **Up only**, as `backend/migrations/README.md` requires (no `-- +goose Down` section:
+rollback is "restore the backup and run the previous image").
+
+The MariaDB file holds two DDL statements, and MariaDB commits each at once, outside goose's
+transaction; a start that fails between them would run the file again. So it is written to survive a
+rerun, as the README asks: `ALTER TABLE clients ADD COLUMN IF NOT EXISTS logo VARCHAR(80) NOT NULL
+DEFAULT ''`, then `CREATE TABLE IF NOT EXISTS client_logos (…)` with the foreign key named
+`CONSTRAINT client_logos_client_fk FOREIGN KEY (client_id) REFERENCES clients (id) ON DELETE CASCADE`
+(constraint names are database-wide in MariaDB; a generated one is known to nobody). SQLite and
+PostgreSQL run the file in one transaction and need neither guard; SQLite enforces the cascade because
+the idp opens it with `foreign_keys(1)` (`internal/db/db.go`).
 
 Why the value carries the digest: every place that shows a client needs its logo URL, and the URL of an
 upload carries a version from the digest (Decision 6). With the digest on the client row, the URL is
 computed from the row that is read anyway: the gate query of My apps, the listing and reference queries
 of the admin API. No extra query, no per-client read.
 
-The invariants are kept by the directory's writes, in one transaction that takes a row lock on the
-client first (`SELECT … FOR UPDATE`, as `lockUser` does for avatars; `takeClient` alone does not lock,
-and two concurrent uploads must not leave the column naming the other's digest): setting a built-in name or `''` deletes the `client_logos` row; storing an upload writes
-the row and sets `upload:<digest>`. A row in `client_logos` without `upload:` on the client cannot arise
+The invariants are kept by the directory's writes, in one transaction whose **first read of the
+client is a locking read** (`SELECT … FOR UPDATE`): setting a built-in name or `''` deletes the
+`client_logos` row; storing an upload writes the row and sets `upload:<digest>`.
+
+Why every client update locks, not only one naming `logo`: `UpdateClient` writes all of
+`clientSettingsCols` from the row it read, and `logo` joins them. Without a lock, two requests on
+PostgreSQL (read committed) can go:
+
+```
+PATCH {"display_name": "Wiki"}          PUT …/logo (image)
+read wiki: logo = ''
+                                        lock wiki; write client_logos; logo = 'upload:9b2e…'; commit
+write name = 'Wiki', logo = ''  ← the upload's marker is lost; its row is dead data
+```
+
+And it must be the *first* read: on MariaDB a plain read fixes the transaction's snapshot, and a
+locking read after another transaction's commit then fails with "record has changed since last read"
+(the comment in `DeleteClient` describes the same trap). So `UpdateClient` and `SetClientLogoImage`
+read the client as `DeleteClient` already does, `takeClient(tx.Clauses(clause.Locking{Strength:
+"UPDATE"}), &c, id)`, which also keeps `takeClient`'s refusal of the built-in admin client. (SQLite drops
+`FOR UPDATE`; its writes are serialised by `BEGIN IMMEDIATE`.) The existing `lockClient` in
+`directory/settings.go` reads only `id` and `slug`; the logo writes need the whole row (old value, the
+audit's `client_id`), so it is not reused. A row in `client_logos` without `upload:` on the client cannot arise
 except by hand; it would be dead data, never served (the file route checks the client's value).
 
 Rejected:
@@ -311,7 +340,8 @@ Worked examples:
 | `immich.webp`, 512 × 512 | PNG 256 × 256 |
 | `wiki.jpg`, 300 × 120 JPEG | JPEG 256 × 102 |
 | `small.png`, 64 × 64 | PNG 64 × 64 (never scaled up) |
-| `logo.svg` | refused: 422 naming `logo`, "must be a PNG, JPEG or WebP image" |
+| `logo.svg`, sent as `image/svg+xml` (what the browser declares for it) | refused: 415, before the body is read (admin-api "Admin API conventions") |
+| `logo.svg` renamed `logo.png`, sent as `image/png` | refused by decoding: 422 naming `logo`, "must be a PNG, JPEG or WebP image" |
 | 3 MiB PNG | refused before reading further: 413 naming `logo` |
 
 256 × 256: the logo is shown at 2.5rem (40 CSS pixels) in lists and at most 4rem in the editor; 256
@@ -394,7 +424,15 @@ Since every logo is now a disc of one size, My apps no longer needs the 6rem log
 app-navigation's Decision 5 (`.logos`, `hasLogo()` go), and the Overview's tile drops its 6rem logo
 box for the same disc.
 
-Rejected: **an `<img>` and an `<idp-icon>` per call site, as app-navigation chose.** That decision
+The price of `cover`: an upload that is not square is cropped to its middle. A 300 × 120 wordmark,
+stored as 256 × 102, shows as its central square; an administrator who wants all of it uploads a square
+icon. Application icons are square almost always, and a disc that sometimes holds a letterboxed strip
+would be the worse default.
+
+Rejected: **reusing `idp-avatar`.** Its fallback is the initials of a name and its colours are the
+accent's; an application without a logo needs the neutral plug, and bending one component to two
+fallbacks is more code than a second small one. **`object-fit: contain`** for uploads: a wide image
+becomes a thin strip in a circle. **An `<img>` and an `<idp-icon>` per call site, as app-navigation chose.** That decision
 weighed two call sites with a box and no disc; there are now four, each needing the round frame, the
 ring and the neutral fallback. **Containing an upload inside the white disc** (like the built-in marks,
 at 63 %): a square icon with its own background would show as a square inside a white circle.
@@ -462,14 +500,22 @@ theme already has a logo. Revisit if the owner asks.
   client `"logo"` (`""`, the built-in name, or `"upload"`) and `"logo_url"` (or `null`).
 - **References.** `refsOf` (the related objects named in a response: principals, ACL entries, audit
   targets) adds `"logo_url"` to a readable client, beside its `display_name`.
-- **Entity chip.** `chip.ts` draws, for a client with a `logo_url`, `<idp-app-logo>` in place of the
-  kind icon; a client without one keeps the kind icon, which is the same `app` plug the generic logo
-  shows, in the kind's colour as today. The chip's size classes scale the disc to the icon's size.
+- **Entity chip.** `chip.ts` draws, for every client, `<idp-app-logo [src]="logo_url ?? null">` in
+  place of the kind icon: the logo, or the generic disc. The owner's addendum asks for the generic icon
+  "everywhere a logo is shown", and a chip shows client logos, so a Clients list mixes no bare plugs with
+  discs. A reference the caller cannot read carries no `logo_url` and gets the generic disc too, which
+  reveals nothing. The chip's size classes scale the disc to the icon's size.
+
+  Rejected: **the kind icon for a client without a logo** (the first draft of this change). It is the
+  same plug, but bare and in the kind's colour, beside discs in the same list: two drawings for "no
+  logo", against the addendum's "everywhere".
 
 `"upload"` in a read is a marker, not the digest: the digest stays an implementation detail of the
-URL. A client written back as read (`GET`, change the name, `PATCH` the whole body) must not lose its
-upload, so a `PATCH` naming `"logo": "upload"` changes nothing when the client has an upload, and is
-refused with 422 naming `logo` otherwise ("upload an image with PUT …/logo").
+URL. A `PATCH` body may not carry the whole read object (read-only keys such as `id`, `permissions`
+and `logo_url` are unknown fields and refused), but a script that copies the writable fields of a read,
+`logo` among them, must not lose an upload by doing so. So a `PATCH` naming `"logo": "upload"` changes
+nothing when the client has an upload, and is refused with 422 naming `logo` otherwise ("upload an
+image with PUT …/logo").
 
 Rejected: **a `DELETE /api/clients/{id}/logo`** next to the `PUT`, as theme images have. `{"logo": ""}`
 already removes any logo, built-in or uploaded; a second way to the same state is one more route.
@@ -483,11 +529,13 @@ against its own embedded set either way.
   (in the directory, as every client setting): `""`, a name `applogos.Has(name)` knows, or `"upload"`
   under the rule of Decision 10; anything else is refused naming `logo` ("is not a built-in logo").
   `logo` joins `clientSettingsCols`.
-- `SetClientLogoImage(ctx, actor, id, img ThemeImage)` locks the client, replaces its `client_logos`
-  row, sets `logo` to `upload:<digest>` and `updated_at`, and records the event; `ClientLogo(ctx, id)`
+- `UpdateClient` reads the client with a locking read (Decision 1) on every call.
+- `SetClientLogoImage(ctx, actor, id, img ThemeImage)` reads the client with the same locking read,
+  replaces its `client_logos` row, sets `logo` to `upload:<digest>` and `updated_at`, and records the event; `ClientLogo(ctx, id)`
   returns the stored image only when the client's value is `upload:…`.
-- `backend/internal/applogos` holds `//go:embed *.svg NOTICE.md`, `Has(name) bool` and the `fs.FS`
-  for the file route. A package of its own so that `directory` (validation) and `web` (serving) both
+- `backend/internal/applogos` holds `//go:embed *.svg`, `Has(name) bool` and `File(name) ([]byte,
+  bool)` for the file route; `NOTICE.md` sits beside the files in the repository and is not embedded
+  (no route serves it). A package of its own so that `directory` (validation) and `web` (serving) both
   import it without importing each other.
 - **Audit**: every change of the logo is a `client.update` event with `changes.logo = [old, new]`, each
   value `""`, a built-in name, or for an upload `{"content_type": "image/png", "bytes": 48211, "width":
@@ -527,11 +575,16 @@ change; one combined run at the end of the series. Existing tests that the chang
 - **Upstream drift.** A mark that Simple Icons redraws or relicenses changes only when the script is
   rerun against a new pinned version; the script refuses a non-CC0 mark rather than taking it silently.
 - **Binary size.** 78 single-path SVGs, about 120 KB in all.
-- **Low-contrast brand colours.** Some marks are faint on white (Plex, Radarr, Uptime Kuma); accepted
-  as their brands' colours (Decision 4).
+- **Low-contrast brand colours.** Some marks are faint on white (Plex 1.97:1, Uptime Kuma 1.73:1,
+  Radarr 1.51:1, just above the 1.5 threshold); accepted as their brands' colours (Decision 4). Radarr
+  turns black if a later Simple Icons release lightens it by a shade; the generated file says which.
+- **Stale built-in files after an upgrade.** `/static/app-logos/{name}.svg` carries no version and is
+  cached for a week, as the favicon: when a regenerated set redraws a mark, a browser may show the old
+  drawing for up to a week. Accepted: a redrawn mark is still the same application's mark; a version
+  parameter would need the build's version threaded into every logo URL for a cosmetic week.
 
 ## Migration Plan
 
 Migration `00021_client_logos.sql` (all three dialects) adds the column with default `''` and the
-table; every existing client has no logo. Rollback: the column and table are unused by an older
-binary; goose's Down drops them.
+table; every existing client has no logo. Rollback is the project's usual one (restore the backup, run
+the previous image): migrations are Up only, and an older binary refuses a database at version 21.
