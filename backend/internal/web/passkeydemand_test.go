@@ -2,6 +2,8 @@ package web
 
 import (
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -68,6 +70,12 @@ func TestPasskeySignInClientMFA(t *testing.T) {
 		}
 		if u := location(t, f.do(t, "GET", ret, c, nil)); u.Query().Get("code") == "" || !strings.HasPrefix(u.String(), rpCallback) {
 			t.Errorf("no code: %s", u)
+		}
+		// The code's ID token says two factors (acr mfa).
+		parts := strings.Split(f.signIn(t, c)["id_token"].(string), ".")
+		var claims map[string]any
+		if raw, err := base64.RawURLEncoding.DecodeString(parts[1]); err != nil || json.Unmarshal(raw, &claims) != nil || claims["acr"] != "mfa" {
+			t.Errorf("id token acr: %v", claims["acr"])
 		}
 		// acr_values=mfa alone also requires UV.
 		setPolicy(t, f.dir, f.wiki.ID, directory.PolicyPatch{RequireMFA: directory.Change[bool]{Set: true}})
@@ -314,6 +322,109 @@ func TestPasskeyAdminHost(t *testing.T) {
 		}
 		if b := body(f.req("GET", baseHost, "/login?return="+url.QueryEscape(ret), nil, alice)); !strings.Contains(b, "The administration"+shortUV) {
 			t.Errorf("login: %s", b)
+		}
+	})
+}
+
+// TestPasskeyAdminHostFlow is passkey-signin-mfa's bug on the separate admin host: the admin
+// host's sign-in goes through the built-in admin client's authorization request, whose /login
+// requires user verification where the default requires a second factor; a key without it is
+// refused there with no session, with it the admin app is reached without a second /login.
+func TestPasskeyAdminHostFlow(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := newAdminFixture(t, gdb, testAdminURL)
+		ctx := context.Background()
+		admin := f.login("admin")
+		cur, err := f.a.Session(ctx, strings.TrimPrefix(admin, cookieName+"="))
+		if err != nil || cur == nil {
+			t.Fatal(err)
+		}
+		opts, state, err := f.a.BeginPasskeyRegistration(ctx, cur)
+		if err != nil {
+			t.Fatal(err)
+		}
+		k := authtest.NewSoftKey(t)
+		if _, _, err := f.a.FinishPasskeyRegistration(ctx, cur, "Key", state, k.Register(opts, true)); err != nil {
+			t.Fatal(err)
+		}
+		setPolicy(t, f.dir, directory.DefaultSettingsID, uses("sign-in", "sign-in", "", ""))
+		setPolicy(t, f.dir, directory.DefaultSettingsID, directory.PolicyPatch{RequireMFA: on()})
+
+		// The admin host starts the flow; the base host has no session yet.
+		resp := f.req("GET", adminHost, "/login?return=/admin/", nil)
+		loc, _ := url.Parse(resp.Header.Get("Location"))
+		if resp.StatusCode != 303 || loc.Host != baseHost || loc.Query().Get("client_id") != oidc.AdminClientSlug {
+			t.Fatalf("start: %d %s", resp.StatusCode, loc)
+		}
+		name := adminFlowPrefix + loc.Query().Get("state")[:8]
+		fv, ok := cookieValue(resp, name)
+		if !ok {
+			t.Fatal("no flow cookie")
+		}
+		flow := name + "=" + fv
+		u := location(t, f.req("GET", baseHost, loc.RequestURI(), nil))
+		ret := u.Query().Get("return")
+		if u.Path != "/login" || authorizeClient(ret) != oidc.AdminClientSlug {
+			t.Fatalf("authorize: %s", u)
+		}
+		page := body(f.req("GET", baseHost, u.RequestURI(), nil))
+		pstate, popts := passkeyForm(t, page)
+		if !requiresUV(popts) || !strings.Contains(page, `data-passkey-hint="The administration`+twoStepHint+`"`) {
+			t.Errorf("login page: %s", page)
+		}
+		// Without UV: 401, no session, the two-step text naming the administration.
+		resp = f.form(baseHost, "/login/passkey", url.Values{"state": {pstate}, "credential": {string(k.Assert(popts, false))}, "return": {ret}})
+		b := body(resp)
+		if resp.StatusCode != 401 || sessionCookie(resp) != "" || resp.Header.Get("Location") != "" ||
+			!strings.Contains(b, msgPasskeyFailed+" The administration"+twoStepHint) {
+			t.Errorf("without UV: %d %s", resp.StatusCode, b)
+		}
+		// With UV: the authorization request, the callback, the admin app.
+		pstate, popts = passkeyForm(t, b)
+		resp = f.form(baseHost, "/login/passkey", url.Values{"state": {pstate}, "credential": {string(k.Assert(popts, true))}, "return": {ret}})
+		c := sessionCookie(resp)
+		if resp.StatusCode != 303 || resp.Header.Get("Location") != ret || c == "" {
+			t.Fatalf("with UV: %d %s", resp.StatusCode, resp.Header.Get("Location"))
+		}
+		resp = f.req("GET", baseHost, ret, nil, cookieName+"="+c)
+		cb, _ := url.Parse(resp.Header.Get("Location"))
+		if resp.StatusCode != 303 || cb.Host != adminHost || cb.Query().Get("code") == "" {
+			t.Fatalf("authorize after UV: %d %s", resp.StatusCode, cb)
+		}
+		resp = f.req("GET", adminHost, cb.RequestURI(), nil, flow)
+		ac, ok := cookieValue(resp, adminCookie)
+		if resp.StatusCode != 303 || !ok || resp.Header.Get("Location") != "/admin/" {
+			t.Fatalf("callback: %d %s", resp.StatusCode, resp.Header.Get("Location"))
+		}
+		if resp := f.req("GET", adminHost, "/admin/", nil, adminCookie+"="+ac); resp.StatusCode != 200 {
+			t.Errorf("admin app: %d", resp.StatusCode)
+		}
+	})
+}
+
+// TestPasskeyDemandOfPostedReturn: the demand is that of the return target posted with the answer
+// (passkey-signin-mfa design.md Decision 1): options served for My profile (preferred), an answer
+// without UV posted with wiki's request is refused, posted with My profile's accepted.
+func TestPasskeyDemandOfPostedReturn(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := newOIDCFixture(t, gdb)
+		k := f.addPasskey(t, f.login(t, "alice"))
+		setPolicy(t, f.dir, directory.DefaultSettingsID, uses("sign-in", "sign-in", "", ""))
+		setPolicy(t, f.dir, directory.DefaultSettingsID, directory.PolicyPatch{Overridable: &[]string{"require_mfa"}})
+		setPolicy(t, f.dir, f.wiki.ID, directory.PolicyPatch{RequireMFA: on()})
+		post := func(ret string) *http.Response {
+			t.Helper()
+			state, opts := passkeyForm(t, body(f.do(t, "GET", "/login?return=/profile/", "", nil)))
+			if requiresUV(opts) {
+				t.Fatal("profile options require UV")
+			}
+			return f.do(t, "POST", "/login/passkey", "", url.Values{"state": {state}, "credential": {string(k.Assert(opts, false))}, "return": {ret}})
+		}
+		if resp := post(authorizeURL()); resp.StatusCode != 401 || sessionCookie(resp) != "" {
+			t.Errorf("posted with wiki's request: %d", resp.StatusCode)
+		}
+		if resp := post("/profile/"); resp.StatusCode != 303 || sessionCookie(resp) == "" {
+			t.Errorf("posted with My profile: %d", resp.StatusCode)
 		}
 	})
 }
