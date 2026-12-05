@@ -257,6 +257,8 @@ function toApi(f: Field, v: FormValue): unknown {
     .adm-line > .icon-btn { position: absolute; top: 0; bottom: 0; right: 1px; min-height: 0; height: auto; width: calc(var(--control-height) - 2px); margin: 1px 0; }
     /* Grant types: one row of toggles, the same in both modes; wraps on a narrow screen rather than scroll. */
     .adm-checks { display: flex; flex-direction: row; flex-wrap: wrap; gap: var(--space-2) var(--space-5); }
+    /* No outline around a switch, so no inset either: the row starts flush with the heading above it. */
+    .adm-checks > .adm-box { padding-inline: 0; }
     .ext { display: inline-flex; align-items: center; gap: var(--space-1); overflow-wrap: anywhere; }
     .ext idp-icon { width: 0.9em; height: 0.9em; }
   `,

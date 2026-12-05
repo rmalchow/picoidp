@@ -111,6 +111,14 @@ var(--space-5)`. Reading and editing draw the same `.adm-box` per option with th
 `client_credentials`) fit in one row of the card at any width the admin app is used at on a desktop;
 on a narrow screen they wrap rather than scroll.
 
+The `.adm-box` around each switch keeps its height (the row is as tall as one input) but loses its
+inline padding (`.adm-checks > .adm-box { padding-inline: 0; }`). The padding exists to inset text
+inside an outlined box; a switch has no outline, and with the grant types headed rather than labelled
+(Decision 1) the inset would push the first switch `var(--space-3)` (0.75rem) right of the "GRANT
+TYPES" heading above it and of the labels in the other groups, which all start at the card's content
+edge. Rejected: keeping the padding (the row reads as indented under its own heading), and a negative
+margin on `.adm-checks` (it would also shift every wrapped line and fight the gap).
+
 The multi field has one user (grant types), so the row is the multi's layout, not an option of it.
 
 Rejected:
