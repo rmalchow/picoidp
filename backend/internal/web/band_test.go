@@ -380,3 +380,24 @@ func TestBandLookupError(t *testing.T) {
 		}
 	})
 }
+
+// A signed-in session stepped up for jellyfin's validated request at /login/mfa?return=… shows the
+// band, as the pending sign-in's page does ("Later pages of the flow").
+func TestBandStepUp(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := newBandFixture(t, gdb)
+		cookie := f.login(t, "alice")
+		f.enrolTOTP(t, cookie)
+		setPolicy(t, f.dir, f.jellyfin.ID, directory.PolicyPatch{RequireMFA: on()})
+		u := location(t, f.do(t, "GET", jellyfinAuth(), cookie, nil))
+		if u.Path != "/login/mfa" || u.Query().Get("return") == "" {
+			t.Fatalf("authorize: %s", u)
+		}
+		resp := f.do(t, "GET", u.RequestURI(), cookie, nil)
+		page := body(resp)
+		if resp.StatusCode != 200 || !strings.Contains(page, `value="totp"`) {
+			t.Fatalf("step-up page: %d\n%s", resp.StatusCode, page)
+		}
+		wantBand(t, "step-up", page, "Signing in to", "Jellyfin")
+	})
+}
