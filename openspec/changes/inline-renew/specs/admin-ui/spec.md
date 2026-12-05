@@ -9,8 +9,8 @@ of them, when the caller holds `members` on a group, offering only such groups t
 member of. Several members or groups SHALL be addable at once, each refusal reported. Adding, renewing and
 removing a member SHALL be confirmed by a notice. Renewing an entry SHALL open its expiry and note in an edit
 row directly below the entry, at most one at a time, opening another closing the first; the edit row SHALL
-take the focus, show the entry's errors, and close on Cancel or Escape, the focus returning to the entry's
-Renew button, or to the list when the entry is gone.
+take the focus, show the entry's errors, close when the entry leaves the shown page, and close on Cancel or
+Escape, the focus returning to the entry's Renew button, or to the list's filter field when the entry is gone.
 
 #### Scenario: Add to group
 - **WHEN** ivan, holding `read` on frank and `members` on the groups `engineering` and `eng-admins` and on no other group, adds frank to a group from frank's memberships list

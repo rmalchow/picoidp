@@ -14,6 +14,11 @@ from the row being edited. It should open inline, at the row.
   page on reload (e.g. under "Expiring only"), the focus goes to the filter field instead of `<body>`.
   Same `afterNextRender` pattern as `object-actions.ts`.
 - A remove error on the row being renewed shows inside its edit row. Removing that row closes the edit.
+- When the renewed row leaves the shown page (filter, "Expiring only", another page), its edit row closes
+  instead of staying open unseen. Renew on the row already being renewed closes its edit row (the button
+  carries `aria-expanded`). The edited row keeps its actions visible.
+- Row separators (`styles.scss`): `.row ~ .row` instead of `.row + .row`, so the row after an edit row
+  (or an error line) keeps its separator.
 - The add row, paging, filter and "Expiring only" are unchanged.
 - Spec: `admin-ui` "Members and memberships".
 

@@ -28,7 +28,8 @@ const DELAY = 250;
  * A group's Members or a user's Memberships on the Attributes page (design Decision 9): filter,
  * "Expiring only", numbered pages, renew and remove, and as the list's last row the add row: users (members)
  * or groups with `members` the user is not in (memberships), then expiry and note; each confirmed by a notice.
- * Renew edits a row in place: expiry and note open in a row inserted below it, one at a time.
+ * Renew edits a row in place: expiry and note open in a row inserted below it, one at a time, closing when
+ * the row leaves the shown page (filter, "Expiring only", paging).
  */
 @Component({
   selector: 'idp-relations',
@@ -134,6 +135,7 @@ const DELAY = 250;
     .chosen { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
     .chosen li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: 0 0 0 var(--space-2); border-radius: var(--radius-m); background: var(--color-surface-sunken); }
     .row-meta { flex: 0 1 18rem; }
+    .row:has(+ .renew-edit) .row-actions { opacity: 1; }
     .renew-edit > .inline-form { margin-top: var(--space-1); }
     .renew-edit > .inline-form > .kit-field-error { margin: 0; }
   `,
@@ -186,6 +188,11 @@ export class Relations {
 
   constructor() {
     inject(DestroyRef).onDestroy(() => clearTimeout(this.timer));
+    // An edit row whose row left the shown page closes rather than lingering unseen.
+    effect(() => {
+      const id = this.renewing();
+      if (id && !this.loadedIds().includes(id)) this.form.set(null);
+    });
     effect(() => {
       const id = this.obj().id;
       const mode = this.mode();
@@ -282,8 +289,12 @@ export class Relations {
     this.form.update((f) => (f ? { ...f, ...p } : f));
   }
 
-  /** Renews r: its edit row opens below it, closing any other form, and takes the focus. */
+  /** Renews r: its edit row opens below it, closing any other form, and takes the focus; again, closes it. */
   protected open(r: Row): void {
+    if (this.renewing() === this.other(r).id) {
+      this.cancel();
+      return;
+    }
     this.notices.clear();
     this.formErrors.set([]);
     this.rowError.set(null);
