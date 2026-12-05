@@ -43,42 +43,12 @@ func (h *handler) adminSession(w http.ResponseWriter, r *http.Request, a adm) {
 		}
 		items = append(items, it)
 	}
-	paths := make([]string, len(items))
-	for i, it := range items {
-		paths[i] = it.Path
-	}
-	perms, err := h.access.Effective(ctx, a.id(), paths)
-	if err != nil {
-		h.adminFail(w, r, err)
-		return
-	}
-	roots, err := h.objectsJSON(ctx, items, perms)
-	if err != nil {
-		h.adminFail(w, r, err)
-		return
-	}
 	// Each root with the folders above it, from the root down ([] for the root folder), as
-	// objectAnswer gives them; all readable, since read extends upwards (read-upwards Decision 6).
-	var folders []string
-	for _, it := range items {
-		folders = append(folders, directory.Ancestors(it.Path)...)
-	}
-	names, err := h.folderNames(ctx, folders)
+	// objectAnswer gives them: all of them, since read extends upwards (read-upwards Decision 6).
+	roots, err := h.listJSON(ctx, a, items)
 	if err != nil {
 		h.adminFail(w, r, err)
 		return
-	}
-	for i, it := range items {
-		ids, err := directory.PathIDs(it.Path)
-		if err != nil {
-			h.adminFail(w, r, err)
-			return
-		}
-		path := []ref{}
-		for _, id := range ids[:len(ids)-1] {
-			path = append(path, ref{ID: id, Name: names[id]})
-		}
-		roots[i]["path"] = path
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"user": map[string]any{
