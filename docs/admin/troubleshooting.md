@@ -101,6 +101,14 @@ password and TOTP or a recovery code, then remove and re-add their passkeys.
 policy (or the app's `acr_values=mfa`) requires one and the user has none. The page links to My
 profile, where they enrol it.
 
+**"Signing in to the administration failed." on the admin host** (separate admin host only). A sign-in
+page left open too long is not the cause: that is restarted once by itself. The remaining causes: the
+base host refused the sign-in (the user is disabled, or does not meet the admin client's sign-in
+policy); the response came from another issuer (several instances behind one proxy configured with
+different `IDP_BASE_URL`; the issuer is always taken from that setting, never from the `Host`
+header); or the browser keeps no cookies for the admin host (a privacy setting or extension), which
+the idp cannot work around.
+
 **Users are sent to `/login` again and again after signing in with a security key.** With
 `IDP_PASSKEY_LEVEL=sign-in`, a PIN-less key alone gives a `pwd`-level session; an app demanding MFA
 sends them back to `/login`. They type the password (the key then counts as second factor) or use a

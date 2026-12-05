@@ -76,6 +76,9 @@ the pepper, every client secret, and sign everyone out.
 All are host-only, `Path=/`, `Secure`, `HttpOnly`, `SameSite=Lax`. Cookie values are 256 random
 bits; the database stores only their SHA-256.
 
+An admin sign-in that outlives its flow cookie (a sign-in page left open longer than 10 minutes) is
+restarted once automatically and returns to `/admin/`; nothing is redeemed without the cookie.
+
 Sessions end on idle timeout, maximum age, sign-out, or when the user is disabled, expires or is
 deleted, and they do not come back when the user is re-enabled. Refresh tokens without
 `offline_access` die with the session; with `offline_access` they survive it (30 days after last use,

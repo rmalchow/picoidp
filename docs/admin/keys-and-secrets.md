@@ -140,7 +140,7 @@ Do it only when the key is compromised, and plan for the consequences below.
 4. **Recovery codes stop matching.** They are simply refused as wrong. Users issue a new set in My
    profile once signed in.
 5. **In-flight tokens expire harmlessly:** pending second-factor steps (sign in again), admin
-   sign-in flows (start again). Sign-up links are not sealed and keep working.
+   sign-in flows (restarted once by themselves). Sign-up links are not sealed and keep working.
 6. Passwords, passkeys, sessions, refresh tokens and client secrets are unaffected.
 
 ## Signing keys
