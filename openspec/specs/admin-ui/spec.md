@@ -586,7 +586,10 @@ showing each entry's expiry and note, and a member's TOTP, number of passkeys an
 offer users only. Adding a user to groups SHALL be offered, with one optional expiry date and note for all
 of them, when the caller holds `members` on a group, offering only such groups the user is not already a
 member of. Several members or groups SHALL be addable at once, each refusal reported. Adding, renewing and
-removing a member SHALL be confirmed by a notice.
+removing a member SHALL be confirmed by a notice. Renewing an entry SHALL open its expiry and note in an edit
+row directly below the entry, at most one at a time, opening another closing the first; the edit row SHALL
+take the focus, show the entry's errors, close when the entry leaves the shown page, and close on Cancel or
+Escape, the focus returning to the entry's Renew button, or to the list's filter field when the entry is gone.
 
 #### Scenario: Add to group
 - **WHEN** ivan, holding `read` on frank and `members` on the groups `engineering` and `eng-admins` and on no other group, adds frank to a group from frank's memberships list
@@ -619,6 +622,14 @@ removing a member SHALL be confirmed by a notice.
 #### Scenario: Unverified member
 - **WHEN** an administrator opens the group `finance`, whose member xena's email is not verified
 - **THEN** xena's row shows Unverified
+
+#### Scenario: Renew in place
+- **WHEN** an administrator renews zoe, until 2027-02-28, in the members of `wiki-editors`, then renews uma
+- **THEN** zoe's expiry and note open in a row directly below zoe, the expiry field focused, and opening uma's closes zoe's
+
+#### Scenario: Escape closes the renew row
+- **WHEN** an administrator presses Escape in the row renewing zoe
+- **THEN** the row closes, nothing is changed, and zoe's Renew button has the focus
 
 ### Requirement: Access section
 The Access section SHALL offer an Incoming view, listing the entries that apply to the object, when the
