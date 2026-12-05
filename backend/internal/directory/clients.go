@@ -41,8 +41,8 @@ const (
 	minOfflineIdle, maxOfflineIdle = 3600, 7776000
 	maxOfflineMax                  = 31536000
 	DefaultOfflineIdleTTL          = 2592000
-	maxURIs, maxURILen             = 20, 512
-	maxSlug                        = 64
+	maxURIs, MaxURILen             = 20, 512
+	MaxSlug                        = 64
 )
 
 // Client is an OIDC client. Slug is the protocol's client_id; ID is the object id. Slug and
@@ -160,7 +160,7 @@ func validateSlug(v string) error {
 	if v == "" {
 		return invalid(f, "required")
 	}
-	if len(v) > maxSlug {
+	if len(v) > MaxSlug {
 		return invalid(f, "too long")
 	}
 	for i, r := range v {
@@ -175,7 +175,7 @@ func validateSlug(v string) error {
 // ValidClientURL checks a redirect, post-logout or launch URL: absolute, no fragment, no user
 // information, https, or http for localhost and loopback addresses.
 func ValidClientURL(v string) bool {
-	if len(v) > maxURILen || strings.IndexFunc(v, func(r rune) bool { return unicode.IsSpace(r) || isCcCf(r) }) >= 0 {
+	if len(v) > MaxURILen || strings.IndexFunc(v, func(r rune) bool { return unicode.IsSpace(r) || isCcCf(r) }) >= 0 {
 		return false
 	}
 	u, err := url.Parse(v)
@@ -553,6 +553,9 @@ func (s *Service) Client(ctx context.Context, id uuid.UUID) (Client, error) {
 
 // ClientBySlug finds a client by its client_id.
 func (s *Service) ClientBySlug(ctx context.Context, slug string) (Client, error) {
+	if slug == "" || len(slug) > MaxSlug {
+		return Client{}, ErrNotFound // no client has such a slug; nothing is sent to the database
+	}
 	var c Client
 	err := s.db.WithContext(ctx).Where("slug = ? AND id <> ?", slug, AdminClientID).Take(&c).Error
 	return c, mapErr(err, ErrNotFound)

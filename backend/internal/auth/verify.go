@@ -11,6 +11,7 @@ import (
 	"math/big"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -168,6 +169,9 @@ func (s *Service) VerifyCode(ctx context.Context, pending, code string, client C
 		if wait := s.throttle.Attempt(acct, addr, s.now()); wait > 0 {
 			return "", "", &ThrottledError{wait}
 		}
+		if utf8.RuneCountInString(code) > maxCode {
+			return "", "", ErrWrongCode // counted; no HMAC, no query
+		}
 		ok := false
 		err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 			var rows []emailVerification
@@ -202,7 +206,7 @@ func (s *Service) VerifyCode(ctx context.Context, pending, code string, client C
 func (s *Service) validVerification(tx *gorm.DB, token string) (emailVerification, directory.User, error) {
 	var v emailVerification
 	now := s.ts()
-	if token == "" || len(token) > 100 {
+	if token == "" || len(token) > MaxLinkToken {
 		return v, directory.User{}, ErrInvalidToken
 	}
 	err := tx.Where("token_hash = ? AND expires_at > ?", tokenHash(token), now).Take(&v).Error

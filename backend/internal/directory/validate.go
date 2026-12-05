@@ -13,10 +13,14 @@ import (
 
 // Length limits, in characters. They are also the MariaDB column lengths.
 const (
-	maxName     = 128 // folder and group names, display, given and family names
-	maxUsername = 64
-	maxEmail    = 254
+	MaxName     = 128 // folder and group names, display, given and family names
+	MaxUsername = 64
+	MaxEmail    = 254
 	maxText     = 1024 // group description, membership note
+
+	// MaxLogin bounds a sign-in name: a username or an email address, so nothing longer than an
+	// address can name a user.
+	MaxLogin = MaxEmail
 )
 
 func invalid(field, reason string) error { return &InvalidError{Field: field, Reason: reason} }
@@ -62,7 +66,7 @@ func ValidateFolderName(v string) error { return validateName("name", v, true) }
 
 // validateName checks a folder or group name.
 func validateName(field, v string, folder bool) error {
-	if err := checkLen(field, v, 1, maxName); err != nil {
+	if err := checkLen(field, v, 1, MaxName); err != nil {
 		return err
 	}
 	if err := checkNoCcCf(field, v); err != nil {
@@ -81,7 +85,7 @@ func validateName(field, v string, folder bool) error {
 // characters, no "@", unchanged by NFKC.
 func ValidateUsername(v string) error {
 	const f = "username"
-	if err := checkLen(f, v, 1, maxUsername); err != nil {
+	if err := checkLen(f, v, 1, MaxUsername); err != nil {
 		return err
 	}
 	if err := checkNoCcCf(f, v); err != nil {
@@ -100,7 +104,7 @@ func ValidateUsername(v string) error {
 // unchanged by NFKC.
 func ValidateEmail(v string) error {
 	const f = "email"
-	if err := checkLen(f, v, 1, maxEmail); err != nil {
+	if err := checkLen(f, v, 1, MaxEmail); err != nil {
 		return err
 	}
 	if err := checkNoCcCf(f, v); err != nil {
@@ -114,7 +118,7 @@ func ValidateEmail(v string) error {
 
 // validateText checks a display, given or family name (min 1 or 0, no Cc/Cf).
 func validateText(field, v string, min int) error {
-	if err := checkLen(field, v, min, maxName); err != nil {
+	if err := checkLen(field, v, min, MaxName); err != nil {
 		return err
 	}
 	return checkNoCcCf(field, v)

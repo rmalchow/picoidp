@@ -463,6 +463,9 @@ func (s *Service) PasskeyLogin(ctx context.Context, state string, credential []b
 	if wait := s.throttle.Attempt("", addr, s.now()); wait > 0 {
 		return Outcome{}, &ThrottledError{wait}
 	}
+	if len(credential) > maxCredential {
+		return Outcome{}, ErrWrongCode
+	}
 	var st assertState
 	if err := s.cfg.Keys.Open("passkey-login", state, &st); err != nil {
 		return Outcome{}, ErrWrongCode
@@ -507,6 +510,9 @@ func (s *Service) PasskeyLogin(ctx context.Context, state string, credential []b
 
 // checkPasskey verifies a passkey answer at the second-factor step for user u.
 func (s *Service) checkPasskey(ctx context.Context, u directory.User, state string, credential []byte) (bool, error) {
+	if len(credential) > maxCredential {
+		return false, nil
+	}
 	var st assertState
 	if err := s.cfg.Keys.Open("passkey-mfa", state, &st); err != nil || st.User != u.ID {
 		return false, nil

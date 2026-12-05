@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -146,7 +147,13 @@ func (s *Service) signUpScope(ret string) string {
 // instance-wide cap allows, the pending sign-up is stored and its link mailed (signup-opaque-link
 // design.md Decision 2). The address is never looked up.
 func (s *Service) RequestSignUp(ctx context.Context, f SignUpForm, client Client) error {
-	if wait := s.throttle.Attempt("signup:"+db.Key(f.Email), "signup:"+AddrKey(client.Addr), s.now()); wait > 0 {
+	// An empty or over-long address is counted on the client address only (request-limits
+	// design Decision 3): it is never folded into a key; ValidateUserInput refuses it below.
+	acct := ""
+	if f.Email != "" && utf8.RuneCountInString(f.Email) <= directory.MaxEmail {
+		acct = "signup:" + db.Key(f.Email)
+	}
+	if wait := s.throttle.Attempt(acct, "signup:"+AddrKey(client.Addr), s.now()); wait > 0 {
 		return &ThrottledError{wait}
 	}
 	su, err := s.dir.SignUpFor(ctx, s.signUpScope(f.Return))
@@ -305,7 +312,10 @@ func (s *Service) CompleteSignUp(ctx context.Context, token, password string, cl
 	if wait := s.throttle.Attempt(acct, addr, s.now()); wait > 0 {
 		return SignUpResult{}, &ThrottledError{wait}
 	}
-	match, _, err := s.hasher.Verify(ctx, password, st.Hash)
+	match, err := false, error(nil)
+	if utf8.RuneCountInString(password) <= MaxPasswordLen { // a longer one cannot match: not hashed
+		match, _, err = s.hasher.Verify(ctx, password, st.Hash)
+	}
 	switch {
 	case errors.Is(err, ErrUnknownPepper):
 		s.log.InfoContext(ctx, "signup link refused", "reason", err.Error())

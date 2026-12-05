@@ -34,14 +34,21 @@ const (
 	flagAT = 0x40
 )
 
-// NewSoftKey returns a new key for the idp at www.idp.acmealias.org.
+// NewSoftKey returns a new key for the idp at www.idp.acmealias.org, with a 16-byte credential id.
 func NewSoftKey(t *testing.T) *SoftKey {
+	t.Helper()
+	return NewSoftKeyID(t, 16)
+}
+
+// NewSoftKeyID is NewSoftKey with a credential id of n bytes (WebAuthn allows up to 1023), for
+// the worst-case sizes of request-limits design Decision 1.
+func NewSoftKeyID(t *testing.T, n int) *SoftKey {
 	t.Helper()
 	k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
-	id := make([]byte, 16)
+	id := make([]byte, n)
 	_, _ = rand.Read(id)
 	return &SoftKey{t: t, key: k, id: id, rpID: "www.idp.acmealias.org", origin: "https://www.idp.acmealias.org"}
 }

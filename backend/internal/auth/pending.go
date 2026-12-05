@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"time"
+	"unicode/utf8"
 
 	"github.com/go-webauthn/webauthn/webauthn"
 	"github.com/google/uuid"
@@ -118,6 +119,15 @@ func (s *Service) PendingSignIn(ctx context.Context, token string) (Pending, err
 	return out, nil
 }
 
+// Input maxima of the second-factor and verification steps (request-limits design Decision 4):
+// a TOTP or email code is 6 digits and a recovery code 10 characters, typed with any spacing;
+// the worst passkey answer is about 5 KB of JSON. Longer input is a wrong answer, counted, and
+// never compared, hashed or parsed.
+const (
+	maxCode       = 32
+	maxCredential = 16 << 10
+)
+
 // SecondFactor completes a pending sign-in with f. It returns the outcome (a new session's
 // cookie, or the pending verification of a user whose email is not verified) and the return
 // target. A wrong factor is ErrWrongCode; a pending sign-in that is no longer valid is
@@ -138,6 +148,9 @@ func (s *Service) SecondFactor(ctx context.Context, pending string, f Factor, cl
 		// Refused before any code is checked, so no recovery code is used up; the attempt
 		// counts as a wrong one.
 		return Outcome{}, "", ErrWrongCode
+	}
+	if f.Method != MethodPasskey && utf8.RuneCountInString(f.Code) > maxCode {
+		return Outcome{}, "", ErrWrongCode // counted; no secret read, no recovery code looked up
 	}
 	var ok bool
 	var amr string

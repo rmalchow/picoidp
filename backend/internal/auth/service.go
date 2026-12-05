@@ -158,7 +158,19 @@ type Outcome struct {
 // ErrBadCredentials and costs one Argon2id run; a throttled attempt is a *ThrottledError and
 // costs none.
 func (s *Service) Login(ctx context.Context, login, password, ret string, client Client, prevCookie string, passkeyOnly func(context.Context) (bool, error)) (Outcome, error) {
-	acct, addr := "login:"+db.Key(login), AddrKey(client.Addr)
+	// Lengths first (request-limits design Decision 3): an empty or over-long name names no
+	// account, so it is counted on the address only and never folded; an over-long password is a
+	// wrong one, counted on the name like any other. Either way nothing of it is looked up or
+	// hashed, and the dummy verification below keeps the failure's shape.
+	acct, addr := "", AddrKey(client.Addr)
+	if login != "" && utf8.RuneCountInString(login) <= directory.MaxLogin {
+		acct = "login:" + db.Key(login)
+	} else {
+		login = ""
+	}
+	if utf8.RuneCountInString(password) > MaxPasswordLen {
+		login, password = "", ""
+	}
 	if wait := s.throttle.Attempt(acct, addr, s.now()); wait > 0 {
 		return Outcome{}, &ThrottledError{wait}
 	}
@@ -381,6 +393,9 @@ func (s *Service) ChangePassword(ctx context.Context, cur *Current, current, new
 	acct, addr := "user:"+cur.User.ID.String(), AddrKey(client.Addr)
 	if wait := s.throttle.Attempt(acct, addr, s.now()); wait > 0 {
 		return &ThrottledError{wait}
+	}
+	if utf8.RuneCountInString(current) > MaxPasswordLen {
+		return ErrBadCredentials // no stored password is that long; the row is not read
 	}
 	old, err := storedHash(s.db.WithContext(ctx), cur.User.ID)
 	if err != nil {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -40,8 +41,11 @@ func (s *Service) User(ctx context.Context, id uuid.UUID) (User, error) {
 }
 
 // UserByLogin finds a user by email when login contains "@", otherwise by username, both
-// case-insensitively.
+// case-insensitively. An empty name, or one over MaxLogin characters, is ErrNotFound without a query.
 func (s *Service) UserByLogin(ctx context.Context, login string) (User, error) {
+	if login == "" || utf8.RuneCountInString(login) > MaxLogin {
+		return User{}, ErrNotFound // nothing that names no user is folded or sent to the database
+	}
 	col := "username_key"
 	if strings.Contains(login, "@") {
 		col = "email_key"

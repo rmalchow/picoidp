@@ -20,6 +20,9 @@ import (
 // most 2048 bytes.
 const maxCanonical = 2048
 
+// MaxState bounds the state of an authorization request, and of RP-initiated logout, in bytes.
+const MaxState = 512
+
 // Outcome is what the browser endpoint does with an authorization request.
 type Outcome int
 
@@ -134,7 +137,7 @@ func (s *Service) Authorize(ctx context.Context, q url.Values, sess *auth.Sessio
 		return r.fail(s.issuer, "request_uri_not_supported", ""), nil
 	case r.promptNone && len(prompts) > 1:
 		return r.fail(s.issuer, "invalid_request", "prompt=none cannot be combined"), nil
-	case len(r.state) > 512 || len(r.nonce) > 255:
+	case len(r.state) > MaxState || len(r.nonce) > 255:
 		return r.fail(s.issuer, "invalid_request", "state or nonce too long"), nil
 	}
 	if q.Has("max_age") {

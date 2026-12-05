@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -14,6 +15,10 @@ import (
 
 const resetValidity = 30 * time.Minute
 
+// MaxLinkToken bounds the token of a reset or verification link, in bytes; a longer one is an
+// invalid link without being hashed or looked up. Issued tokens are 43 characters (newToken).
+const MaxLinkToken = 100
+
 // RequestReset handles a forgot-password request: after the per-address throttle, the whole
 // job (lookup, token, email) runs in the background, so the answer is the same, equally fast,
 // whether or not login names an active user whose email is verified; only such a user is sent
@@ -21,6 +26,9 @@ const resetValidity = 30 * time.Minute
 func (s *Service) RequestReset(login string, client Client) error {
 	if wait := s.throttle.Attempt("", "forgot:"+AddrKey(client.Addr), s.now()); wait > 0 {
 		return &ThrottledError{wait}
+	}
+	if login == "" || utf8.RuneCountInString(login) > directory.MaxLogin {
+		return nil // names no user: no job, the same answer
 	}
 	s.mailer.Go(func(ctx context.Context) {
 		u, err := s.dir.UserByLogin(ctx, login)
@@ -121,7 +129,7 @@ func (s *Service) send(ctx context.Context, u directory.User, template string) {
 func (s *Service) validReset(tx *gorm.DB, token string) (passwordReset, directory.User, error) {
 	var r passwordReset
 	now := s.ts()
-	if token == "" || len(token) > 100 {
+	if token == "" || len(token) > MaxLinkToken {
 		return r, directory.User{}, ErrInvalidToken
 	}
 	err := tx.Where("token_hash = ? AND expires_at > ?", tokenHash(token), now).Take(&r).Error
