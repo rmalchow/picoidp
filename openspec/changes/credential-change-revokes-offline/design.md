@@ -197,6 +197,28 @@ of that event, like the sessions it ends, which are not audited either. Rejected
 `offline_revoked: <n>` on those events — a change to the audit vocabulary and the admin app's audit
 rendering for a number nobody acts on.
 
+### 8. One line in My profile, nothing else in the UI
+
+The profile app confirms a password change with "Your password has been changed. Your other sessions
+have ended." (`frontend/projects/profile/src/app/security.ts`). After this change that sentence is
+incomplete in the way that surprises users: their phone app asks them to sign in again an hour
+later. The sentence gains the applications' long-lived sign-ins, e.g. "Your other sessions and
+applications' long-lived sign-ins have ended." The first-factor flow announces no session effect today
+and gets none now (its screen is about the recovery codes); the reset page's "Your password has been
+set. Sign in with it." (`backend/internal/web/pages.go`) stays, since everything has ended there.
+
+Rejected: a warning *before* the change ("this will sign out your apps") with a confirm step — one
+more click on a remedy that should be quick, for a consequence the status line reports anyway.
+
+### 9. Wording in the specs
+
+In the oidc spec "sign-in" is the grant; in the authentication and profile specs it means signing in
+at `/login`. The two deltas there therefore say "application sign-in". The oidc delta states the
+rule once — the three credential changes revoke the offline sign-ins, and the other sign-ins keep
+depending only on their session — rather than saying the credential change "does not revoke" online
+sign-ins: a reset ends every session, so its online sign-ins do end, through the session and not
+through the hook.
+
 ## Risks / Trade-offs
 
 - **[Accepted race with an in-flight authorization]** `issueCode` (`authorize.go:247`) inserts a grant
@@ -211,6 +233,14 @@ rendering for a number nobody acts on.
   "change your password" should mean.
 - **[An intruder's online sign-in in the staying session]** survives a password change, as the
   session itself does (spec: the current session stays). A reset ends both; so does signing out.
+- **[An intruder who still holds the staying session]** can make a **new** offline sign-in right
+  after the password change, because the change keeps that browser signed in (the profile spec keeps
+  the current session on purpose). The password change is a remedy for a sign-in the intruder took
+  away *earlier*, as in the worked example, not for a browser the intruder still sits at. For that,
+  the user signs out there (which ends the session) and then changes the password from another
+  browser, or uses "Forgot your password?", which ends every session. `docs/admin/security.md` says
+  so. Rejected: ending the current session on a password change too — it contradicts the profile
+  spec ("keep the current session") and would force a sign-in right after every routine change.
 - **[Access tokens]** up to their lifetime (default 5 minutes) after the change; see Non-Goals.
 
 ## Migration Plan

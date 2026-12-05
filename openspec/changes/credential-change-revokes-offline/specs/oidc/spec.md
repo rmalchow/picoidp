@@ -13,7 +13,7 @@ signs in again as the same user, the sign-ins made in its previous session SHALL
 When a user becomes inactive, every sign-in of that user SHALL be revoked and SHALL NOT become valid again
 when the user is re-enabled. A password reset, a password change and the adding of a user's first second
 factor SHALL revoke every sign-in of that user made with `offline_access`, including those made in a session
-that stays; they SHALL NOT revoke the user's other sign-ins. Ended sign-ins SHALL be deleted by a periodic purge.
+that stays; the user's other sign-ins SHALL keep depending only on their session. Ended sign-ins SHALL be deleted by a periodic purge.
 
 #### Scenario: Rotation
 - **WHEN** the client `wiki` refreshes with its refresh token

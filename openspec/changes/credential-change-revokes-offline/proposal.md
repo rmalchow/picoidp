@@ -60,7 +60,9 @@ cannot tell alice's own phone app from the intruder's.
   their session delete. `auth` keeps not knowing the `grants` table.
 - **Docs**: `docs/admin/security.md` says what a credential change revokes, and that changing the
   password is the user's own remedy; the caveats in `docs/users/caveats-and-faq.md` and
-  `docs/users/signing-in.md` that say the opposite go.
+  `docs/users/signing-in.md` that say the opposite go, and the password and first-factor rules in
+  `signing-in.md` name the offline sign-ins. My profile's status line after a password change says it
+  too.
 
 No new table, column, setting, endpoint, audit event, log line or dependency.
 
@@ -87,7 +89,10 @@ None.
 - `backend/internal/oidc/oidc.go`: `New` sets the hook inside the existing `if authn != nil`.
 - `backend/internal/oidc/store_test.go`: one store test (all three databases).
 - Docs: `docs/admin/security.md`, `docs/users/caveats-and-faq.md`, `docs/users/signing-in.md`.
-- No migration, no frontend change, no API shape change.
+- `frontend/projects/profile/src/app/security.ts`: the one-line status after a password change also
+  names the applications' long-lived sign-ins (today: "Your other sessions have ended."). No other
+  frontend change.
+- No migration, no API shape change.
 - **Behaviour change for users**: an application holding an offline refresh token (a phone app, a
   sync job) must be signed in again after that user resets or changes their password or adds their
   first second factor.
