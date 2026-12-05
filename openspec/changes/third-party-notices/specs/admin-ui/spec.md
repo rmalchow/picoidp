@@ -1,9 +1,11 @@
 ## ADDED Requirements
 
 ### Requirement: Attributions link
-Every view of the admin app SHALL end with a footer holding a link "Attributions" to `/attributions` on
-the app's own host, in the content column.
+Every view of the admin app SHALL end, in the content column, with a footer holding in this order a link
+"Documentation" to the documentation site on the base host, a link "GitHub" with the GitHub mark to the
+project's public repository opening in a new browsing context without opener or referrer, and a link
+"Attributions" to `/attributions` on the app's own host.
 
 #### Scenario: Footer on the admin host
 - **WHEN** `IDP_ADMIN_URL` is set and an administrator opens any view of the admin app
-- **THEN** the view ends with "Attributions", linking `/attributions` on the admin host
+- **THEN** the view ends with "Documentation" linking `/docs/` on the base host, "GitHub" linking `https://github.com/rmalchow/picoidp`, and "Attributions" linking `/attributions` on the admin host

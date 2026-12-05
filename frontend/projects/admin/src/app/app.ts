@@ -26,7 +26,7 @@ import { Sidebar } from './sidebar';
       <div class="scrim" (click)="drawer.set(false)"></div>
       <main>
         <router-outlet />
-        <idp-footer />
+        <idp-footer [docsHref]="docsHref()" />
       </main>
     </div>
     <div class="toast-region" role="status" aria-live="polite">
@@ -82,6 +82,12 @@ export class App {
   protected readonly ownHost = computed(() => {
     const p = this.api.session()?.profile_url;
     return !!p && new URL(p, location.href).origin !== location.origin;
+  });
+
+  /** The documentation lives on the base host only: from an admin host of its own, link it there. */
+  protected readonly docsHref = computed(() => {
+    const p = this.api.session()?.profile_url;
+    return p && this.ownHost() ? new URL('/docs/', p).href : '/docs/';
   });
 
   constructor() {

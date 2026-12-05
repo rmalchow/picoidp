@@ -865,6 +865,24 @@ every user can reach after signing in. If the owner wants the link there later, 
 **Docs site: no link.** The docs ship no third-party code of their own; their font is the idp's and is
 credited on the page.
 
+**Amendment (owner, 2026-12-05): the footer also links the documentation and the repository.** This
+supersedes "nothing else goes into the footer" above and, for the footer only, the rejection of a
+source-repository link (Decision 8); the `/attributions` page itself stays as decided, without one. The
+footer now holds, in this order, separated by a middle dot, in the same muted small text:
+
+1. **Documentation** → `/docs/`, the embedded docs site. The docs are served on the base host only
+   (docs-site Decision 7), so the admin app on its own host links them absolutely, on the base host taken
+   from its session's `profile_url` (the same value the top bar's profile link uses); on one host the
+   link stays `/docs/`. A binary without the docs build answers 503 there, as `/docs/` already does.
+2. **GitHub**, with the GitHub mark → `https://github.com/rmalchow/picoidp`, `target="_blank"`, `rel="noopener
+   noreferrer"`. The mark is Simple Icons' `github` path (CC0), inline in `currentColor` at 1em in the
+   footer component, not on the white disc and not added to the Lucide icon set (it is not a Lucide
+   icon); the page's "UI icons" section credits it.
+3. **Attributions** → `/attributions`.
+
+The sign-in pages stay without a footer. The hard-coded repository URL is the trade-off Decision 8
+rejected for the page (a fork ships a wrong link); the owner accepts it for the apps' footer.
+
 ### Decision 10: The pages' font licence travels with the font
 
 `backend/internal/web/static/roboto-condensed-OFL.txt` is embedded (`//go:embed`, next to the font) and
