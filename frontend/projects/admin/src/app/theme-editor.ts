@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, si
 import { type ApiError, Icon, Toggle, apiError } from '@idp/kit';
 import { AdminApi, type ClientObj, type LoginTheme, type ThemeImageField, type ThemeText } from './admin-api';
 import { Confirm } from './confirm';
+import { Dismiss } from './dismiss';
 import { BUILT_IN, THEME_TEXTS, type ThemeValues, applied, isHex, normalAccent } from './login-theme';
 import { Notices } from './notices';
 import { patchOf } from './rules';
@@ -17,6 +18,11 @@ const LABEL: Record<ThemeText | ThemeImageField, string> = {
 };
 const IMAGES: readonly ThemeImageField[] = ['logo', 'background'];
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
+/** The accent picker's presets, two rows (accent-any-colour design Decision 3); any #rrggbb is valid. */
+const PRESETS = [
+  ['#0b5cad', '#4338ca', '#7e22ce', '#be185d', '#b91c1c', '#c2410c', '#b45309'],
+  ['#f59e0b', '#ca8a04', '#4d7c0f', '#15803d', '#0f766e', '#0369a1', '#334155'],
+];
 
 type Busy = 'save' | ThemeImageField | null;
 
@@ -31,7 +37,7 @@ function valuesOf(t: LoginTheme | null): ThemeValues {
  */
 @Component({
   selector: 'idp-theme-editor',
-  imports: [Confirm, Icon, ThemePreview, Toggle],
+  imports: [Confirm, Dismiss, Icon, ThemePreview, Toggle],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="kit-section-head">
@@ -82,8 +88,24 @@ function valuesOf(t: LoginTheme | null): ThemeValues {
                         [attr.aria-describedby]="tag(k) ? uid + 'tag-' + k : null" (input)="set(k, $event)"></textarea>
                     }
                     @case ('accent') {
-                      <div class="accent">
-                        <input type="color" class="swatch" aria-label="Accent colour" [value]="swatch()" (input)="pickColour($event)" />
+                      <div class="accent" idpDismiss (dismissed)="palette.set(false)">
+                        <button type="button" class="swatch" aria-label="Accent colour" aria-haspopup="true" [attr.aria-expanded]="palette()"
+                          (click)="palette.set(!palette())"><span [style.background]="swatch()"></span></button>
+                        @if (palette()) {
+                          <div class="palette" role="group" aria-label="Accent colours">
+                            @for (row of presets; track $index) {
+                              <div class="presets">
+                                @for (c of row; track c) {
+                                  <button type="button" class="preset" [attr.aria-label]="c" [attr.title]="c" [attr.aria-pressed]="c === swatch()"
+                                    [style.background]="c" (click)="pickPreset(c)"></button>
+                                }
+                              </div>
+                            }
+                            <label class="more">More colours…
+                              <input type="color" class="visually-hidden" aria-label="More colours" [value]="swatch()" (input)="pickColour($event)" />
+                            </label>
+                          </div>
+                        }
                         <input type="text" [id]="uid + k" aria-label="Accent hex" [value]="form()[k]" [attr.placeholder]="placeholder(k)"
                           [attr.aria-invalid]="fieldError(k) ? true : null" [attr.aria-describedby]="tag(k) ? uid + 'tag-' + k : null" (input)="set(k, $event)" />
                       </div>
@@ -164,10 +186,19 @@ function valuesOf(t: LoginTheme | null): ThemeValues {
     .adm-box.msg { display: block; height: calc(4 * 1.5em + 2 * var(--space-2) + 2px); padding: var(--space-2) var(--space-3); line-height: 1.5;
       overflow-y: auto; overflow-wrap: anywhere; }
     .adm-box.msg > span { white-space: pre-line; }
-    .accent { display: flex; gap: var(--space-2); }
+    .accent { position: relative; display: flex; gap: var(--space-2); }
     /* A configured field: its tag carries the lock (settings-provisioning design Decision 14). */
     .pill idp-icon.lock { width: 0.75rem; height: 0.75rem; margin-right: var(--space-1); vertical-align: -0.1em; }
-    .swatch { flex: none; width: var(--control-height); height: var(--control-height); padding: 2px; border: 1px solid var(--color-border-strong); border-radius: var(--radius-m); background: var(--color-surface); cursor: pointer; }
+    .swatch { flex: none; width: var(--control-height); height: var(--control-height); padding: 3px; border: 1px solid var(--color-border-strong); border-radius: var(--radius-m); background: var(--color-surface); cursor: pointer; }
+    .swatch > span { display: block; width: 100%; height: 100%; border-radius: 3px; }
+    /* The accent picker: presets, one click picks and closes (accent-any-colour design Decision 3). */
+    .palette { position: absolute; top: calc(100% + var(--space-1)); left: 0; z-index: 10; display: flex; flex-direction: column; gap: var(--space-2);
+      padding: var(--space-3); background: var(--color-surface-raised); border: 1px solid var(--color-border); border-radius: var(--radius-m); box-shadow: var(--shadow-pop); }
+    .palette .presets { display: flex; gap: var(--space-2); }
+    .preset { width: 1.5rem; height: 1.5rem; min-height: 0; padding: 0; border: 1px solid rgb(0 0 0 / 0.15); border-radius: 4px; cursor: pointer; }
+    .preset[aria-pressed=true] { box-shadow: 0 0 0 2px var(--color-surface-raised), 0 0 0 4px var(--color-primary); }
+    .more { align-self: flex-start; margin: 0; font-size: var(--font-size-s); color: var(--color-link); cursor: pointer; }
+    .more:has(input:focus-visible) { outline: 2px solid var(--color-primary); outline-offset: 2px; }
     .chip-swatch { flex: none; width: 1rem; height: 1rem; margin-right: var(--space-2); border-radius: 4px; border: 1px solid rgb(0 0 0 / 0.15); }
     .thumb-box { display: flex; align-items: center; height: 4rem; padding: 0 var(--space-3); border: 1px solid color-mix(in srgb, var(--color-border) 60%, transparent); border-radius: var(--radius-m); }
     .thumb.logo { display: block; max-height: calc(4rem - 2 * var(--space-2)); max-width: 16rem; }
@@ -214,6 +245,9 @@ export class ThemeEditor {
   /** While editing: the values typed, and on a client which fields are switched to Own. */
   private readonly draft = signal<ThemeValues | null>(null);
   private readonly ownDraft = signal<Record<ThemeText, boolean> | null>(null);
+  protected readonly presets = PRESETS;
+  /** The accent picker's popover is open. */
+  protected readonly palette = signal(false);
   /** The last valid accent of the form, for the swatch and the preview while the hex is half typed. */
   private readonly lastAccent = signal('');
 
@@ -279,6 +313,7 @@ export class ThemeEditor {
 
   private reset(): void {
     this.editing.set(false);
+    this.palette.set(false);
     this.draft.set(null);
     this.ownDraft.set(null);
     this.error.set(null);
@@ -357,6 +392,12 @@ export class ThemeEditor {
     if (this.error()?.field === k) this.error.set(null);
     this.draft.set({ ...this.form(), [k]: v });
     if (k === 'accent' && isHex(v.trim())) this.lastAccent.set(v.trim().toLowerCase());
+  }
+
+  /** A preset: sets the field and closes the picker. */
+  protected pickPreset(c: string): void {
+    this.setValue('accent', c);
+    this.palette.set(false);
   }
 
   protected pickColour(e: Event): void {

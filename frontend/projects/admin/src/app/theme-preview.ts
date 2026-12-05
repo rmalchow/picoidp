@@ -1,19 +1,21 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-import type { AppliedTheme } from './login-theme';
+import { type AppliedTheme, isHex } from './login-theme';
 
 /**
  * <idp-theme-preview [theme]="applied">: a static picture of /login under a theme (admin-theming-ui
  * design Decision 9): the tab title, the header (logo, or mark and wordmark), the card with heading,
  * message, a field and the button in the accent, the background. Drawn from the values, never a frame;
  * nothing in it is focusable. Fixed light colours from static/idp.css's light palette, not the admin
- * app's tokens, which follow the admin's own light or dark mode.
+ * app's tokens, which follow the admin's own light or dark mode. The button's text and the built-in
+ * logo's shade are derived from the accent as the sign-in page's stylesheet derives them (accentShades).
  */
 @Component({
   selector: 'idp-theme-preview',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <figure>
-      <div class="frame" role="img" aria-label="Preview of the sign-in page" [style.--accent]="theme().accent">
+      <div class="frame" role="img" aria-label="Preview of the sign-in page" [style.--accent]="theme().accent"
+        [style.--accent-on]="shades()?.on" [style.--accent-text]="shades()?.text">
         <div class="tab"><span class="dot" aria-hidden="true"></span><span class="title">{{ title() }}</span></div>
         <div class="page" [class.backdrop]="!!theme().background" [style.background-image]="bg()">
           <div class="top">
@@ -48,7 +50,7 @@ import type { AppliedTheme } from './login-theme';
     .backdrop .top { background: rgb(255 255 255 / 0.85); }
     .logo { display: block; max-height: 1.75rem; max-width: 9rem; }
     /* The built-in logo (docs/brand/builtin-logo.svg, verbatim: check.sh), the page's 2rem at 1.75/2.5. */
-    .builtin { display: block; height: 1.4rem; width: auto; aspect-ratio: 220 / 100; flex: none; color: var(--accent); }
+    .builtin { display: block; height: 1.4rem; width: auto; aspect-ratio: 220 / 100; flex: none; color: var(--accent-text, var(--accent)); }
     .card {
       display: flex; flex-direction: column; gap: 0.45rem; width: min(15rem, 70%); margin: auto; padding: 0.9rem 1rem;
       background: #ffffff; border: 1px solid #dde1e7; border-radius: 8px; box-shadow: 0 1px 3px rgb(0 0 0 / 0.08);
@@ -56,15 +58,59 @@ import type { AppliedTheme } from './login-theme';
     .heading { margin: 0; font-weight: 700; font-size: 1rem; overflow-wrap: anywhere; }
     .message { margin: 0; font-size: 0.75rem; color: #525b68; white-space: pre-line; overflow-wrap: anywhere; }
     .field { display: block; height: 1.5rem; border: 1px solid #868f9c; border-radius: 5px; background: #ffffff; }
-    .button { display: flex; align-items: center; justify-content: center; height: 1.6rem; border-radius: 5px; background: var(--accent); color: #ffffff; font-size: 0.75rem; font-weight: 600; }
+    .button { display: flex; align-items: center; justify-content: center; height: 1.6rem; border-radius: 5px; background: var(--accent); color: var(--accent-on, #ffffff); font-size: 0.75rem; font-weight: 600; }
   `,
 })
 export class ThemePreview {
   readonly theme = input.required<AppliedTheme>();
+  protected readonly shades = computed(() => accentShades(this.theme().accent));
   /** The tab title /login has: "Sign in · <wordmark>". */
   protected readonly title = computed(() => `Sign in · ${this.theme().wordmark}`);
   protected readonly bg = computed(() => {
     const b = this.theme().background;
     return b ? `url("${b.url}")` : null;
   });
+}
+
+type RGB = readonly number[];
+const WHITE: RGB = [255, 255, 255];
+const BLACK: RGB = [0, 0, 0];
+const HOVER_ROW: RGB = [0xec, 0xee, 0xf2];
+
+/**
+ * The light scheme's --accent-on (white or black text on the accent, whichever has 4.5:1) and
+ * --accent-text (the accent darkened in 5 % steps until it has 4.5:1 on a hovered row and on its
+ * 10 % tint), exactly as backend/internal/web/theme.go's deriveAccent computes them for
+ * /theme/{key}.css (accent-any-colour design Decision 2). Null for anything but #rrggbb.
+ */
+export function accentShades(accent: string): { on: string; text: string } | null {
+  if (!isHex(accent)) return null;
+  const a = [1, 3, 5].map((i) => parseInt(accent.slice(i, i + 2), 16));
+  const on = contrast(WHITE, a) >= 4.5 ? '#ffffff' : '#000000';
+  const tint = mix(a, 10, WHITE);
+  for (let keep = 100; keep > 0; keep -= 5) {
+    const c = mix(a, keep, BLACK).map(Math.round);
+    if (contrast(c, HOVER_ROW) >= 4.5 && contrast(c, tint) >= 4.5) return { on, text: hex(c) };
+  }
+  return { on, text: '#000000' };
+}
+
+/** color-mix(in srgb, a keep%, b), unrounded. */
+function mix(a: RGB, keep: number, b: RGB): number[] {
+  return a.map((v, i) => (v * keep + b[i] * (100 - keep)) / 100);
+}
+
+/** WCAG 2's relative luminance and contrast ratio. */
+function luminance(c: RGB): number {
+  const lin = c.map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
+}
+
+function contrast(x: RGB, y: RGB): number {
+  const [a, b] = [luminance(x), luminance(y)];
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+
+function hex(c: RGB): string {
+  return '#' + c.map((v) => v.toString(16).padStart(2, '0')).join('');
 }

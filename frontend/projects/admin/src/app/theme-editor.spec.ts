@@ -1,4 +1,3 @@
-import { HttpErrorResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
@@ -115,18 +114,13 @@ describe('ThemeEditor', () => {
     expect(api.patchTheme).toHaveBeenCalledWith('crm', { heading: '', accent: '#c2410c' });
   });
 
-  it('shows the accent refusal at the accent, with its ratio, and stays in edit', async () => {
+  it('saves a light accent', async () => {
     const { fixture, el, api } = await setup(null);
-    const message = 'white text on #f59e0b has a contrast of 2.14:1; at least 4.5:1 is needed';
-    api.patchTheme.mockRejectedValueOnce(new HttpErrorResponse({ status: 422, error: { error: 'invalid', message, field: 'accent' } }));
     button(el, 'Edit')!.click();
     fixture.detectChanges();
     type(el, 'input[aria-label="Accent hex"]', '#f59e0b');
     await save(fixture, el);
-    const hex = el.querySelector<HTMLInputElement>('input[aria-label="Accent hex"]')!;
-    expect(hex.getAttribute('aria-invalid')).toBe('true');
-    expect(hex.closest('.val')!.querySelector('.kit-field-error')!.textContent).toBe(message);
-    expect(button(el, 'Save')).toBeTruthy();
+    expect(api.patchTheme).toHaveBeenCalledWith(null, { accent: '#f59e0b' });
   });
 
   it('uploads at once during an edit, keeps the typed heading, and takes only the images from the answer', async () => {
@@ -222,7 +216,7 @@ describe('ThemeEditor', () => {
       button(el, 'Edit')!.click();
       fixture.detectChanges();
       expect(el.querySelector('input[aria-label="Accent hex"]')).toBeNull();
-      expect(el.querySelector('input[type=color]')).toBeNull();
+      expect(el.querySelector('.swatch')).toBeNull();
       expect(el.querySelectorAll('.row')[3].textContent).toContain('#0b5cad');
       type(el, 'input[id$=wordmark]', 'ACME Corp');
       await save(fixture, el);

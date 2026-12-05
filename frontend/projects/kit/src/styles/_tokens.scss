@@ -16,18 +16,25 @@
   --color-disabled-border: color-mix(in srgb, var(--color-border) 55%, var(--color-surface));
   --color-disabled-bg: color-mix(in srgb, var(--color-surface-sunken) 70%, transparent);
   --color-text-inverse: var(--white);
-  // The primary family follows --accent when /theme/default.css sets it (the admin app links it).
-  // An --ac-* intermediate is guaranteed-invalid without --accent, so var() takes the fallback:
-  // the exact built-in value (admin-accent design.md Decision 2). The dark mixin redeclares them.
-  --ac-hover: color-mix(in srgb, var(--accent), black 20%);
+  // The primary family follows the accent when /theme/default.css sets it (the admin app links
+  // it); the stylesheet also carries the shades backend/internal/web/theme.go derives from it
+  // (accent-any-colour design.md Decision 2): --accent-on, --accent-hover, --accent-text and
+  // --accent-text-dark. --color-primary is what is drawn on surfaces (toggles, bars, outlines,
+  // underlines, logos), so it is the text shade, 4.5:1 on the page, a hovered row and the tint;
+  // only button fills take the accent itself, with --color-on-primary on them. An --ac-*
+  // intermediate is guaranteed-invalid without the stylesheet, so var() takes the fallback: the
+  // exact built-in value (admin-accent design.md Decision 2). The dark mixin redeclares them.
+  --ac-text-hover: color-mix(in srgb, var(--accent-text), black 20%);
   --ac-subtle: color-mix(in srgb, var(--accent) 10%, white);
-  --color-primary: var(--accent, var(--blue-600));
-  --color-primary-hover: var(--ac-hover, var(--blue-700));
+  --color-primary: var(--accent-text, var(--blue-600));
+  --color-primary-hover: var(--ac-text-hover, var(--blue-700));
+  --color-primary-fill: var(--accent, var(--blue-600));
+  --color-primary-fill-hover: var(--accent-hover, var(--blue-700));
+  --color-on-primary: var(--accent-on, var(--white));
   --color-primary-subtle: var(--ac-subtle, var(--blue-50));
   --color-primary-selected: var(--blue-100);
-  // Text drawn in the accent: the hover shade, at least 4.5:1 on the page and the tints (Decision 3).
-  --color-primary-text: var(--ac-hover, var(--blue-600));
-  --color-link: var(--ac-hover, var(--blue-600));
+  --color-primary-text: var(--accent-text, var(--blue-600));
+  --color-link: var(--accent-text, var(--blue-600));
   --color-danger: var(--red-600);
   --color-danger-hover: var(--red-700);
   --color-danger-subtle: var(--red-50);
@@ -58,16 +65,19 @@
   --color-text: #e6e9ee;
   --color-text-muted: #9aa3b0;
   --color-text-inverse: #0e1116;
-  // The accent lightened, with dark text on fills (admin-accent design.md Decision 4).
-  --ac-hover: color-mix(in srgb, var(--accent), white 75%);
+  // The accent's lightened text shade, also the button fill, with dark text on it (admin-accent
+  // design.md Decision 4; #0e1116 has 4.5:1 on it, accent-any-colour design.md Decision 2).
+  --ac-text-hover: color-mix(in srgb, var(--accent-text-dark), white 30%);
   --ac-subtle: color-mix(in srgb, var(--accent) 22%, #161a20);
-  --ac-light: color-mix(in srgb, var(--accent), white 60%);
-  --color-primary: var(--ac-light, #7ab4ff);
-  --color-primary-hover: var(--ac-hover, #9cc7ff);
+  --color-primary: var(--accent-text-dark, #7ab4ff);
+  --color-primary-hover: var(--ac-text-hover, #9cc7ff);
+  --color-primary-fill: var(--color-primary);
+  --color-primary-fill-hover: var(--color-primary-hover);
+  --color-on-primary: var(--color-text-inverse);
   --color-primary-subtle: var(--ac-subtle, #16243a);
   --color-primary-selected: #1d3556;
-  --color-primary-text: var(--ac-light, #7ab4ff);
-  --color-link: var(--ac-light, #7ab4ff);
+  --color-primary-text: var(--accent-text-dark, #7ab4ff);
+  --color-link: var(--accent-text-dark, #7ab4ff);
   --color-danger: #f07070;
   --color-danger-hover: #f59a9a;
   --color-danger-subtle: #3a1c1c;

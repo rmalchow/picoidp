@@ -88,8 +88,8 @@ code, .mono { font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, mono
 
 // ---- buttons ---------------------------------------------------------------------------------
 button.primary, a.button.primary {
-  color: var(--color-text-inverse); background: var(--color-primary); border: 1px solid var(--color-primary);
-  &:hover { color: var(--color-text-inverse); background: var(--color-primary-hover); border-color: var(--color-primary-hover); }
+  color: var(--color-on-primary); background: var(--color-primary-fill); border: 1px solid var(--color-primary-fill);
+  &:hover { color: var(--color-on-primary); background: var(--color-primary-fill-hover); border-color: var(--color-primary-fill-hover); }
 }
 a.button {
   display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); white-space: nowrap;
