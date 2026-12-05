@@ -61,7 +61,8 @@ The owner's decisions (2026-12-05, change "app-navigation"):
 - **"Administration" moves into the profile app's user menu**, as its first item, carrying the picked
   colour theme as today's link does. The kit's `UserMenu` (and `TopBar`, which passes it through) gains
   an `adminHref` input next to `profileHref`; the profile app's top bar no longer projects any link.
-- `docs/users/signing-in.md`, `docs/users/applications.md` and `docs/users/admin-app.md` follow.
+- `docs/users/signing-in.md`, `docs/users/applications.md`, `docs/users/admin-app.md` and
+  `docs/users/theming.md` follow.
 
 ## Capabilities
 
@@ -90,6 +91,8 @@ None.
   (`applications()`).
 - Tests: the owner's no-test mode of 2026-12-05 applies to this series; no new test. The two existing
   tests in `frontend/projects/profile/src/app/app.spec.ts` that look for `a.admin` in the top bar are
-  adapted to open the user menu and look there (design Decision 8).
-- Docs: the three user documents named above. The admin layout figure (`docs/users/admin-app-layout.svg`)
+  adapted to open the user menu and look there, and the `AdminApi` stub in
+  `frontend/projects/admin/src/app/stats-page.spec.ts` (one of its tests lands on the Overview) gains
+  `applications` (design Decision 8).
+- Docs: the four user documents named above. The admin layout figure (`docs/users/admin-app-layout.svg`)
   shows a user page, not the Overview, and stays as it is.

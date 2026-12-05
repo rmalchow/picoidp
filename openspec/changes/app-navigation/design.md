@@ -13,7 +13,8 @@ The *admin session* is a second session the admin host keeps for itself: the adm
 origin, it never reads the idp session cookie (admin-api "Caller"). *Host routing* (platform "Host
 routing") makes the admin host answer 404 to `/api/me/…`, and the base host answer 404 to the admin
 API. The admin app's Content-Security-Policy (the same as the profile app's, profile "Profile app
-responses") allows connections and images only from its own origin.
+responses") allows connections only from its own origin (`connect-src 'self'`) and images only from its
+own origin and `data:`/`blob:` URLs (`img-src 'self' data: blob:`, set in `backend/internal/spa/spa.go`).
 
 So one build of the admin app must work in both layouts:
 
@@ -146,7 +147,8 @@ types and authenticate differently; sharing is cleanest below them.
 
 Each `Application` gains `LogoURL string` (`json:"logo_url,omitempty"`) and the client's object id
 (`json:"-"`, needed to look the logo up; the JSON keeps the OAuth client id). The web layer fills
-`LogoURL` from `ThemeImageDigest(ctx, objectID, "logo")`: when it returns a digest, the URL is built by
+`LogoURL` from `ThemeImageDigest(ctx, objectID, "logo")` (it returns content type, digest and error; only the digest is
+used): when it returns a digest, the URL is built by
 the same rule as the sign-in pages' (`"/theme/" + themeKey(id) + "/logo?v=" + version(digest)`, reusing
 `themeKey` and `version` from `backend/internal/web/theme.go`); `ErrNotFound` means no logo; any other
 error fails the request.
@@ -209,6 +211,16 @@ administrator, below the "nothing to administer" card for a caller without roots
 - A tile: the logo in a box 2.5rem high and at most 6rem wide (`object-fit: contain`, so a 4:1 wordmark
   and a square icon both fit), `alt=""` because the name follows; without a logo the `app` icon in the
   `big-ico k-client` style the Clients tile uses. Then the name and, muted, the launch URL's host.
+- The tile reuses the Overview's existing `.tile` look (the counts' card: border, shadow, hover lift),
+  with its own classes for the logo box, name and host, so the dashboard's tiles look alike. Rejected: a
+  second tile style for applications, more CSS for a look the page already has.
+- **Untrusted values on the admin origin.** The admin origin is the more privileged of the two, and the
+  names and launch URLs are written by client administrators. Nothing new is opened: the name is text
+  interpolation (Angular escapes it); a launch URL is an absolute `https` URL (or `http` on `localhost` or a
+  loopback address) by oidc "Client settings", so no `javascript:` URL is storable, and Angular's URL sanitising
+  of `[href]` is the backstop; `rel="noopener noreferrer"` keeps the opened tab from reaching back into
+  the admin app; the logo URL is built by the server from an id and a hex digest, and the image is served
+  with `Content-Security-Policy: default-src 'none'; sandbox` and `nosniff`.
 - **Left out when the list is empty or the request fails.** The Overview is a dashboard; an empty
   "My applications" card, or an error card for a convenience list, would push the administrative content
   down for nothing.
@@ -283,6 +295,12 @@ breaks them:
   admin_url" and "shows no administration link without admin_url" query `a.admin` in the top bar. They
   open the user menu (click the `.who` button) and look for the "Administration" menu item and its
   `href`.
+- `frontend/projects/admin/src/app/stats-page.spec.ts`: "sends a delegate to the Overview" redirects to
+  the Overview, which is then rendered with the test's `AdminApi` stub; the constructor's new
+  `applications()` call would throw on that stub ("not a function"). The stub gains
+  `applications: vi.fn(async () => [])`. (No other spec renders the Overview: `sidebar.spec.ts` uses an
+  empty route table.)
+- `frontend/projects/admin/src/app/user-menu.spec.ts` (the kit menu's test): it sets only `profileHref`, so its expected items (`My profile`, `Dark mode`, `Sign out`) stay.
 - `frontend/projects/profile/src/app/apps.spec.ts` and the Go test of `Applications`
   (`backend/internal/oidc/gate_test.go`, which compares client ids only): entries without a logo are
   unchanged (`omitempty`), so they pass as they are.
