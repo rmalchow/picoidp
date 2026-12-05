@@ -215,13 +215,13 @@ func TestSignInEventsSecondFactor(t *testing.T) {
 		if f.code(seed, 0) == wrong {
 			wrong = "999998"
 		}
-		if _, _, err := f.s.SecondFactor(ctx, o.Pending, Factor{Method: MethodTOTP, Code: wrong}, client, ""); !errors.Is(err, ErrWrongCode) {
+		if _, _, err := f.s.SecondFactor(ctx, o.Pending, Factor{Method: MethodTOTP, Code: wrong}, client, "", f.defaultOf); !errors.Is(err, ErrWrongCode) {
 			t.Fatal(err)
 		}
-		if _, _, err := f.s.SecondFactor(ctx, o.Pending, Factor{Method: MethodRecovery, Code: "nope"}, client, ""); !errors.Is(err, ErrWrongCode) {
+		if _, _, err := f.s.SecondFactor(ctx, o.Pending, Factor{Method: MethodRecovery, Code: "nope"}, client, "", f.defaultOf); !errors.Is(err, ErrWrongCode) {
 			t.Fatal(err)
 		}
-		if out, _, err := f.s.SecondFactor(ctx, o.Pending, Factor{Method: MethodTOTP, Code: f.code(seed, 0)}, client, ""); err != nil || out.Cookie == "" {
+		if out, _, err := f.s.SecondFactor(ctx, o.Pending, Factor{Method: MethodTOTP, Code: f.code(seed, 0)}, client, "", f.defaultOf); err != nil || out.Cookie == "" {
 			t.Fatal(out, err)
 		}
 		evs := f.signins(t)
@@ -291,11 +291,11 @@ func TestSignInEventsEmailCode(t *testing.T) {
 func TestSignInEventsPasskey(t *testing.T) {
 	each(t, func(t *testing.T, f *fixture) {
 		f.counting()
-		opts, err := f.s.LoginPasskeyOptions()
+		opts, err := f.s.LoginPasskeyOptions(f.defaultPolicy(t))
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := f.s.PasskeyLogin(req, opts.State, []byte(`{"id":"x"}`), "", client, ""); !errors.Is(err, ErrWrongCode) {
+		if _, err := f.s.PasskeyLogin(req, opts.State, []byte(`{"id":"x"}`), "", client, "", f.defaultOf); !errors.Is(err, ErrWrongCode) {
 			t.Fatal(err)
 		}
 		evs := f.signins(t)

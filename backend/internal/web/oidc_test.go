@@ -6,11 +6,13 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"html"
 	"image"
 	"image/png"
 	"log/slog"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -316,13 +318,12 @@ func TestApplications(t *testing.T) {
 	})
 }
 
-// The worked trace of sign-in-policy design.md Decision 5: wiki requires a passkey; alice, signed
-// in with a TOTP code, goes through /login and her passkey to a code; bob, without a passkey,
-// gets the page pointing to his profile.
+// The worked trace of sign-in-policy design.md Decision 5, with passkey-matrix's step-up: wiki
+// requires a passkey; alice, signed in with a TOTP code, adds her passkey on the step-up and gets
+// a code; bob, without a passkey, gets the page pointing to his profile.
 func TestPolicyPasskeyTrace(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
 		f := newOIDCFixture(t, gdb)
-		ctx := context.Background()
 		amr := func(cookie, v string) {
 			t.Helper()
 			if err := gdb.Model(&auth.Session{}).Where("id = ?", f.session(t, cookie).Session.ID).Update("amr", v).Error; err != nil {
@@ -336,35 +337,40 @@ func TestPolicyPasskeyTrace(t *testing.T) {
 		setPolicy(t, f.dir, directory.DefaultSettingsID, directory.PolicyPatch{Overridable: &[]string{"require_mfa", "require_passkey"}})
 		setPolicy(t, f.dir, f.wiki.ID, directory.PolicyPatch{RequirePasskey: on()})
 
-		// 1. Authorize: the session lacks a passkey, alice has one → /login.
+		// 1. Authorize: the session lacks a passkey, alice has one → the step-up, keeping her
+		// session (passkey-matrix design.md Decision 8).
 		u := location(t, f.do(t, "GET", authorizeURL(), cookie, nil))
 		ret := u.Query().Get("return")
-		if u.Path != "/login" || !strings.HasPrefix(ret, "/oauth2/authorize?") {
+		if u.Path != "/login/mfa" || !strings.HasPrefix(ret, "/oauth2/authorize?") {
 			t.Fatalf("step 1: %s", u)
 		}
-		// 3. Password → a passkey-only pending sign-in.
-		resp := f.do(t, "POST", "/login", cookie, url.Values{"login": {"alice"}, "password": {testPassword}, "return": {ret}})
-		p := cookieOf(resp, pendingCookie)
-		if resp.StatusCode != 303 || p == nil || resp.Header.Get("Location") != "/login/mfa" {
-			t.Fatalf("step 3: %d", resp.StatusCode)
+		// 2. The step-up page: only her passkey, and the way back to /login.
+		resp := f.do(t, "GET", u.RequestURI(), cookie, nil)
+		page := body(resp)
+		if resp.StatusCode != 200 || strings.Contains(page, `value="totp"`) || strings.Contains(page, `value="recovery"`) ||
+			!strings.Contains(page, "This application requires a passkey.") || !strings.Contains(page, `href="/profile/security"`) ||
+			!strings.Contains(page, `href="/login?return=%2foauth2%2fauthorize`) {
+			t.Fatalf("step 2: %d %s", resp.StatusCode, page)
 		}
-		// 4.–5. The passkey.
-		pend, err := f.a.PendingSignIn(ctx, p.Value)
-		if err != nil || !pend.PasskeyOnly || pend.Passkey == nil {
-			t.Fatalf("step 4: %+v %v", pend, err)
+		// 3. The passkey.
+		state, opts := passkeyForm(t, page)
+		before := f.session(t, cookie).Session
+		resp = f.do(t, "POST", "/login/mfa", cookie, url.Values{"method": {"passkey"}, "state": {state},
+			"credential": {string(k.Assert(opts, true))}, "return": {ret}})
+		next := sessionCookie(resp)
+		if resp.StatusCode != 303 || resp.Header.Get("Location") != ret || next == "" || next == cookie {
+			t.Fatalf("step 3: %d %q", resp.StatusCode, resp.Header.Get("Location"))
 		}
-		resp = f.send(t, "POST", "/login/mfa", url.Values{"method": {"passkey"}, "state": {pend.Passkey.State},
-			"credential": {string(k.Assert(pend.Passkey.JSON, true))}}, []*http.Cookie{p, {Name: cookieName, Value: cookie}})
-		cookie = sessionCookie(resp)
-		if resp.StatusCode != 303 || resp.Header.Get("Location") != ret || cookie == "" {
-			t.Fatalf("step 5: %d %q", resp.StatusCode, resp.Header.Get("Location"))
+		if s := f.session(t, next).Session; s.AMR != "pwd otp hwk mfa" || s.Passkeys != "key-uv" || !s.AuthTime.Equal(before.AuthTime) {
+			t.Errorf("stepped up: %+v", s)
 		}
-		if s := f.session(t, cookie).Session; s.AMR != "pwd hwk mfa" {
-			t.Errorf("amr %q", s.AMR)
+		// 4. The code.
+		if code := location(t, f.do(t, "GET", ret, next, nil)).Query().Get("code"); code == "" {
+			t.Error("step 4: no code")
 		}
-		// 6. The code.
-		if code := location(t, f.do(t, "GET", ret, cookie, nil)).Query().Get("code"); code == "" {
-			t.Error("step 6: no code")
+		// Nothing left to step up: straight back to the request.
+		if u := location(t, f.do(t, "GET", "/login/mfa?return="+url.QueryEscape(ret), next, nil)); u.RequestURI() != ret {
+			t.Errorf("met: %s", u)
 		}
 
 		// bob: TOTP only.
@@ -377,4 +383,15 @@ func TestPolicyPasskeyTrace(t *testing.T) {
 			t.Errorf("bob: %d %s", resp.StatusCode, b)
 		}
 	})
+}
+
+// passkeyForm reads the passkey form of a page: its state and its request options.
+func passkeyForm(t *testing.T, page string) (state, options string) {
+	t.Helper()
+	st := regexp.MustCompile(`name="state" value="([^"]*)"`).FindStringSubmatch(page)
+	op := regexp.MustCompile(`data-passkey="([^"]*)"`).FindStringSubmatch(page)
+	if st == nil || op == nil {
+		t.Fatalf("no passkey form: %s", page)
+	}
+	return html.UnescapeString(st[1]), html.UnescapeString(op[1])
 }

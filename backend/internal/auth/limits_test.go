@@ -155,7 +155,7 @@ func TestSecondFactorLimits(t *testing.T) {
 		}
 		n := statements(t, f.gdb)
 		for _, m := range []string{MethodRecovery, MethodTOTP} {
-			_, _, err := f.s.SecondFactor(ctx, o.Pending, Factor{Method: m, Code: strings.Repeat("a", 1000)}, client, "")
+			_, _, err := f.s.SecondFactor(ctx, o.Pending, Factor{Method: m, Code: strings.Repeat("a", 1000)}, client, "", f.defaultOf)
 			if !errors.Is(err, ErrWrongCode) {
 				t.Errorf("%s: %v", m, err)
 			}
@@ -172,10 +172,10 @@ func TestSecondFactorLimits(t *testing.T) {
 
 		// An over-long passkey answer is refused before it is parsed.
 		big := []byte(`{"id":"` + strings.Repeat("A", maxCredential) + `"}`)
-		if _, _, err := f.s.SecondFactor(ctx, o.Pending, Factor{Method: MethodPasskey, Credential: big}, client, ""); !errors.Is(err, ErrWrongCode) {
+		if _, _, err := f.s.SecondFactor(ctx, o.Pending, Factor{Method: MethodPasskey, Credential: big}, client, "", f.defaultOf); !errors.Is(err, ErrWrongCode) {
 			t.Errorf("over-long second-factor passkey answer: %v", err)
 		}
-		if _, err := f.s.PasskeyLogin(ctx, "", big, "/", addrN(50), ""); !errors.Is(err, ErrWrongCode) {
+		if _, err := f.s.PasskeyLogin(ctx, "", big, "/", addrN(50), "", f.defaultOf); !errors.Is(err, ErrWrongCode) {
 			t.Errorf("over-long passkey sign-in: %v", err)
 		}
 	})

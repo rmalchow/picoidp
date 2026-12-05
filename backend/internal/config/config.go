@@ -43,7 +43,10 @@ type Config struct {
 	AuditClientAddress     clientaddr.Mode // IDP_AUDIT_CLIENT_ADDRESS: how the client address is recorded in the log and audit trail
 	SMTP                   mail.Server     // IDP_SMTP_URL
 	MailFrom               *netmail.Address
-	PasskeyLevel           string // IDP_PASSKEY_LEVEL: "none", "second-factor" or "sign-in" (auth.PasskeyLevel)
+	// PasskeyLevel is the former IDP_PASSKEY_LEVEL, "" when unset: it configures nothing, and is
+	// read only to be migrated into the default sign-in policy once (passkey-matrix design.md
+	// Decision 10).
+	PasskeyLevel string
 
 	// Settings are the settings fixed by IDP_SETTINGS_FILE and the IDP_SETTING_* variables
 	// (settings.go); nil when nothing is configured.
@@ -92,7 +95,7 @@ var known = map[string]string{
 	"IDP_AUDIT_CLIENT_ADDRESS":     "full",
 	"IDP_SMTP_URL":                 "",
 	"IDP_MAIL_FROM":                "",
-	"IDP_PASSKEY_LEVEL":            "second-factor",
+	"IDP_PASSKEY_LEVEL":            "", // former setting: validated, migrated, warned about
 	"IDP_SETTINGS_FILE":            "",
 }
 
@@ -290,7 +293,7 @@ func Load(environ []string) (*Config, []string, error) {
 	}
 
 	switch c.PasskeyLevel = get("IDP_PASSKEY_LEVEL"); c.PasskeyLevel {
-	case "none", "second-factor", "sign-in":
+	case "", "none", "second-factor", "sign-in":
 	default:
 		bad("IDP_PASSKEY_LEVEL", "must be none, second-factor or sign-in (got %q)", c.PasskeyLevel)
 	}

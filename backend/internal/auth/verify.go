@@ -30,11 +30,13 @@ const verifyPurpose = "email-pending"
 // verifyState is the content of the sealed pending verification (email-verification design.md
 // Decision 3): the sign-in that passed every gate but the address.
 type verifyState struct {
-	User   uuid.UUID `json:"user"`
-	FP     []byte    `json:"fp,omitempty"` // SHA-256 of the verified password hash; empty after a passkey alone
-	AMR    string    `json:"amr"`
-	At     time.Time `json:"at"` // when the sign-in's last factor was checked
-	Return string    `json:"return"`
+	User uuid.UUID `json:"user"`
+	FP   []byte    `json:"fp,omitempty"` // SHA-256 of the verified password hash; empty after a passkey alone
+	AMR  string    `json:"amr"`
+	// Passkeys are the kinds of the sign-in's passkey answers (passkey-matrix design.md Decision 7).
+	Passkeys string    `json:"passkeys,omitempty"`
+	At       time.Time `json:"at"` // when the sign-in's last factor was checked
+	Return   string    `json:"return"`
 }
 
 // PendingVerify is an open pending verification, for the email verification page.
@@ -65,13 +67,13 @@ func MaskEmail(email string) string {
 // finish ends a sign-in that passed every factor: a session for a user whose email is verified;
 // otherwise the email verification step, a sealed pending verification and a code-and-link
 // mail (Decision 3). The authentication time is now.
-func (s *Service) finish(ctx context.Context, u directory.User, fp *[32]byte, amr, ret string, client Client, prevCookie string) (Outcome, error) {
+func (s *Service) finish(ctx context.Context, u directory.User, fp *[32]byte, m methods, ret string, client Client, prevCookie string) (Outcome, error) {
 	now := s.ts()
 	if u.EmailVerified {
-		cookie, err := s.completeLogin(ctx, u, fp, amr, now, client, prevCookie)
+		cookie, err := s.completeLogin(ctx, u, fp, m, now, client, prevCookie)
 		return Outcome{Cookie: cookie}, err
 	}
-	st := verifyState{User: u.ID, AMR: amr, At: now, Return: ret}
+	st := verifyState{User: u.ID, AMR: m.AMR, Passkeys: m.Passkeys, At: now, Return: ret}
 	if fp != nil {
 		st.FP = fp[:]
 	}
@@ -122,8 +124,10 @@ func (s *Service) completeVerify(ctx context.Context, st verifyState, u director
 		f := [32]byte(st.FP)
 		fp = &f
 	}
-	cookie, err := s.completeLogin(ctx, u, fp, st.AMR, st.At, client, prevCookie)
-	if errors.Is(err, ErrBadCredentials) {
+	cookie, err := s.completeLogin(ctx, u, fp, methods{AMR: st.AMR, Passkeys: st.Passkeys}, st.At, client, prevCookie)
+	// errNoKind: a passkey sign-in sealed before passkey-matrix, without the passkey's kind; it
+	// signs in again rather than become a session judged by its methods alone.
+	if errors.Is(err, ErrBadCredentials) || errors.Is(err, errNoKind) {
 		return "", ErrPendingInvalid
 	}
 	return cookie, err

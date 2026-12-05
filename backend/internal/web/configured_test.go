@@ -123,7 +123,7 @@ func TestConfiguredAdmin(t *testing.T) {
 		m = jsonOf(t, f.req("GET", h, crmPol, nil, admin))
 		eff := m["effective"].(map[string]any)
 		if m["require_passkey"] != true || m["require_mfa"] != false || eff["require_mfa"] != true || eff["signup_folder_id"] != nil ||
-			m["signup_folder_id"] != nil || !equalStrings(m["locked"], "require_mfa", "allow_signup", "require_approval", "signup_folder_id") {
+			m["signup_folder_id"] != nil || !equalStrings(m["locked"], "require_mfa", "passkey_key_uv", "passkey_key", "passkey_synced_uv", "passkey_synced", "allow_signup", "require_approval", "signup_folder_id") {
 			t.Errorf("crm policy: %v", m)
 		}
 		configured("crm policy", m, map[string]string{"require_passkey": file})
@@ -203,7 +203,7 @@ func TestConfiguredAdmin(t *testing.T) {
 		m = jsonOf(t, resp)
 		eff, _ = m["effective"].(map[string]any)
 		if resp.StatusCode != 200 || m["require_mfa"] != nil || eff["require_mfa"] != true || eff["require_passkey"] != true ||
-			!equalStrings(m["locked"], "require_mfa", "allow_signup", "require_approval", "signup_folder_id") {
+			!equalStrings(m["locked"], "require_mfa", "passkey_key_uv", "passkey_key", "passkey_synced_uv", "passkey_synced", "allow_signup", "require_approval", "signup_folder_id") {
 			t.Errorf("crm policy answer: %d %v", resp.StatusCode, m)
 		}
 		configured("crm policy answer", m, map[string]string{"require_passkey": file})
@@ -270,8 +270,8 @@ func TestConfiguredPages(t *testing.T) {
 			t.Errorf("default logo: %d", resp.StatusCode)
 		}
 
-		// The configured require_mfa: the same password session is sent to sign in again.
-		if u := location(t, f.do(t, "GET", crmAuth, alice, nil)); u.Path != "/login" || u.Query().Get("code") != "" {
+		// The configured require_mfa: the same password session is sent to the step-up.
+		if u := location(t, f.do(t, "GET", crmAuth, alice, nil)); u.Path != "/login/mfa" || u.Query().Get("code") != "" {
 			t.Errorf("configured require_mfa: %s", u)
 		}
 

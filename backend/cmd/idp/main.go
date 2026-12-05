@@ -90,7 +90,7 @@ func run(ctx context.Context, environ []string, out io.Writer) int {
 	keys := kek.New(cfg.KeyEncryptionKey)
 	authn := auth.New(gdb, dir, auth.NewHasher(cfg.PasswordPepper, cfg.PasswordPepperPrevious), mailer, auth.Config{
 		BaseURL: cfg.BaseURL, AdminURL: cfg.AdminURL, IdleTimeout: cfg.SessionIdleTimeout, MaxAge: cfg.SessionMaxAge,
-		Keys: keys, PasskeyLevel: auth.PasskeyLevel(cfg.PasskeyLevel),
+		Keys: keys,
 	}, log)
 	// Sign-in statistics, gathered in memory and flushed every minute (sign-in-statistics
 	// design.md Decision 5).
@@ -132,6 +132,17 @@ func run(ctx context.Context, environ []string, out io.Writer) int {
 	if err := dir.Configure(ctx, cfg.Settings); err != nil {
 		log.Error("cannot configure the settings", "error", err)
 		return 1
+	}
+	// The former IDP_PASSKEY_LEVEL: carried into the default's passkey uses once, then warned
+	// about at every start until removed (passkey-matrix design.md Decision 10).
+	if cfg.PasskeyLevel != "" {
+		migrated, err := dir.MigratePasskeyLevel(ctx, cfg.PasskeyLevel)
+		if err != nil {
+			log.Error("cannot migrate IDP_PASSKEY_LEVEL", "error", err)
+			return 1
+		}
+		log.Warn("IDP_PASSKEY_LEVEL is no longer used: the passkey table of the default sign-in policy decides; remove the variable",
+			"migrated", migrated)
 	}
 	// The purges stop with their context; waiting for them keeps the pool open until they have.
 	purgeCtx, stopPurge := context.WithCancel(ctx)

@@ -279,13 +279,25 @@ func (h *handler) lookup(w http.ResponseWriter, r *http.Request) (*state, error)
 	return st, nil
 }
 
-// gate lets a signed-in request through to an app's entry page and sends any other to the
-// sign-in page, returning to the requested path.
+// gate lets a signed-in request through to the profile app's entry page and sends any other to
+// the sign-in page, returning to the requested path. A session whose first factor does not count
+// under the default's passkey uses counts as none here, and is kept (passkey-matrix design.md
+// Decision 5).
 func (h *handler) gate(w http.ResponseWriter, r *http.Request) bool {
 	st, err := h.lookup(w, r)
 	if err != nil {
 		h.fail(w, r, err)
 		return false
+	}
+	if st.cur != nil {
+		ok, err := h.profileSession(r.Context(), st.cur)
+		if err != nil {
+			h.fail(w, r, err)
+			return false
+		}
+		if !ok {
+			st.cur = nil
+		}
 	}
 	if st.cur == nil {
 		redirect(w, "/login?return="+strings.ReplaceAll(url.QueryEscape(r.URL.Path), "%2F", "/"))
@@ -328,7 +340,8 @@ type view struct {
 	LinkText string
 	Action   string            // sign-out form: the action, "" for /logout
 	Hidden   map[string]string // sign-out form: hidden fields (RP-initiated logout)
-	Requires string            // second-factor page: who requires the passkey ("This application")
+	Requires string            // second-factor page: who requires the passkey ("This application"), or the factor of a step-up
+	StepUp   bool              // second-factor page: the step-up of a session, for Return
 	Signup   *signupView       // sign-in page: the link to sign up; sign-up pages: the form
 	Theme    pageTheme         // filled by render
 

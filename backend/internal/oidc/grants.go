@@ -60,7 +60,7 @@ func (s *Service) grantAlive(ctx context.Context, c directory.Client, g grant) (
 	if err != nil {
 		return false, false, u, nil, err
 	}
-	return true, auth.Meets(g.AMR, pol.MFA(), pol.RequirePasskey), u, groups, nil
+	return true, auth.Meets(g.AMR, g.Passkeys, pol, false), u, groups, nil
 }
 
 // refreshExpiry is the end of a refresh token issued now for g.

@@ -48,9 +48,9 @@ func TestPolicyAdmin(t *testing.T) {
 
 		// Empty.
 		want("empty default", jsonOf(t, f.req("GET", h, "/api/policy", nil, admin)),
-			`{"allow_signup":null,"configured":{},"overridable":[],"refs":{},"require_approval":null,"require_mfa":null,"require_passkey":null,"signup_clients":[],"signup_folder_id":null}`)
+			`{"allow_signup":null,"configured":{},"effective":{"allow_signup":false,"passkey_key":"second-factor","passkey_key_uv":"sign-in","passkey_synced":"second-factor","passkey_synced_uv":"sign-in","require_approval":false,"require_mfa":false,"require_passkey":false,"signup_folder_id":null},"overridable":[],"passkey_key":null,"passkey_key_uv":null,"passkey_synced":null,"passkey_synced_uv":null,"refs":{},"require_approval":null,"require_mfa":null,"require_passkey":null,"signup_clients":[],"signup_folder_id":null}`)
 		want("empty client", jsonOf(t, f.req("GET", h, crmPol, nil, admin)),
-			`{"allow_signup":null,"configured":{},"effective":{"allow_signup":false,"require_approval":false,"require_mfa":false,"require_passkey":false,"signup_folder_id":null},"locked":["require_mfa","require_passkey","allow_signup","require_approval","signup_folder_id"],"refs":{},"require_approval":null,"require_mfa":null,"require_passkey":null,"signup_admitted":null,"signup_clients":[],"signup_folder_id":null}`)
+			`{"allow_signup":null,"configured":{},"default":{"allow_signup":false,"passkey_key":"second-factor","passkey_key_uv":"sign-in","passkey_synced":"second-factor","passkey_synced_uv":"sign-in","require_approval":false,"require_mfa":false,"require_passkey":false,"signup_folder_id":null},"effective":{"allow_signup":false,"passkey_key":"second-factor","passkey_key_uv":"sign-in","passkey_synced":"second-factor","passkey_synced_uv":"sign-in","require_approval":false,"require_mfa":false,"require_passkey":false,"signup_folder_id":null},"locked":["require_mfa","require_passkey","passkey_key_uv","passkey_key","passkey_synced_uv","passkey_synced","allow_signup","require_approval","signup_folder_id"],"passkey_key":null,"passkey_key_uv":null,"passkey_synced":null,"passkey_synced_uv":null,"refs":{},"require_approval":null,"require_mfa":null,"require_passkey":null,"signup_admitted":null,"signup_clients":[],"signup_folder_id":null}`)
 
 		// The default: carol reads, may not patch.
 		if resp := f.req("GET", h, "/api/policy", nil, carol); resp.StatusCode != 200 {
@@ -63,14 +63,14 @@ func TestPolicyAdmin(t *testing.T) {
 		if resp.StatusCode != 200 {
 			t.Fatalf("patch default: %d", resp.StatusCode)
 		}
-		want("default read", jsonOf(t, resp), `{"allow_signup":null,"configured":{},"overridable":["require_mfa"],"refs":{},"require_approval":null,"require_mfa":true,"require_passkey":null,"signup_clients":[],"signup_folder_id":null}`)
+		want("default read", jsonOf(t, resp), `{"allow_signup":null,"configured":{},"effective":{"allow_signup":false,"passkey_key":"second-factor","passkey_key_uv":"sign-in","passkey_synced":"second-factor","passkey_synced_uv":"sign-in","require_approval":false,"require_mfa":true,"require_passkey":false,"signup_folder_id":null},"overridable":["require_mfa"],"passkey_key":null,"passkey_key_uv":null,"passkey_synced":null,"passkey_synced_uv":null,"refs":{},"require_approval":null,"require_mfa":true,"require_passkey":null,"signup_clients":[],"signup_folder_id":null}`)
 
 		// crm sets off while it may, then the default locks it: worked row 4.
 		resp = f.req("PATCH", h, crmPol, map[string]any{"require_mfa": false}, carol)
-		want("crm off", jsonOf(t, resp), `{"allow_signup":null,"configured":{},"effective":{"allow_signup":false,"require_approval":false,"require_mfa":false,"require_passkey":false,"signup_folder_id":null},"locked":["require_passkey","allow_signup","require_approval","signup_folder_id"],"refs":{},"require_approval":null,"require_mfa":false,"require_passkey":null,"signup_admitted":null,"signup_clients":[],"signup_folder_id":null}`)
+		want("crm off", jsonOf(t, resp), `{"allow_signup":null,"configured":{},"default":{"allow_signup":false,"passkey_key":"second-factor","passkey_key_uv":"sign-in","passkey_synced":"second-factor","passkey_synced_uv":"sign-in","require_approval":false,"require_mfa":true,"require_passkey":false,"signup_folder_id":null},"effective":{"allow_signup":false,"passkey_key":"second-factor","passkey_key_uv":"sign-in","passkey_synced":"second-factor","passkey_synced_uv":"sign-in","require_approval":false,"require_mfa":false,"require_passkey":false,"signup_folder_id":null},"locked":["require_passkey","passkey_key_uv","passkey_key","passkey_synced_uv","passkey_synced","allow_signup","require_approval","signup_folder_id"],"passkey_key":null,"passkey_key_uv":null,"passkey_synced":null,"passkey_synced_uv":null,"refs":{},"require_approval":null,"require_mfa":false,"require_passkey":null,"signup_admitted":null,"signup_clients":[],"signup_folder_id":null}`)
 		f.req("PATCH", h, "/api/policy", map[string]any{"overridable": []string{}}, admin)
 		want("row 4", jsonOf(t, f.req("GET", h, crmPol, nil, carol)),
-			`{"allow_signup":null,"configured":{},"effective":{"allow_signup":false,"require_approval":false,"require_mfa":true,"require_passkey":false,"signup_folder_id":null},"locked":["require_mfa","require_passkey","allow_signup","require_approval","signup_folder_id"],"refs":{},"require_approval":null,"require_mfa":false,"require_passkey":null,"signup_admitted":null,"signup_clients":[],"signup_folder_id":null}`)
+			`{"allow_signup":null,"configured":{},"default":{"allow_signup":false,"passkey_key":"second-factor","passkey_key_uv":"sign-in","passkey_synced":"second-factor","passkey_synced_uv":"sign-in","require_approval":false,"require_mfa":true,"require_passkey":false,"signup_folder_id":null},"effective":{"allow_signup":false,"passkey_key":"second-factor","passkey_key_uv":"sign-in","passkey_synced":"second-factor","passkey_synced_uv":"sign-in","require_approval":false,"require_mfa":true,"require_passkey":false,"signup_folder_id":null},"locked":["require_mfa","require_passkey","passkey_key_uv","passkey_key","passkey_synced_uv","passkey_synced","allow_signup","require_approval","signup_folder_id"],"passkey_key":null,"passkey_key_uv":null,"passkey_synced":null,"passkey_synced_uv":null,"refs":{},"require_approval":null,"require_mfa":false,"require_passkey":null,"signup_admitted":null,"signup_clients":[],"signup_folder_id":null}`)
 
 		// Locked: another value 409, the same value and null pass.
 		resp = f.req("PATCH", h, crmPol, map[string]any{"require_mfa": true}, carol)
@@ -207,6 +207,52 @@ func TestPolicySignupAdmin(t *testing.T) {
 		}
 		if m := jsonOf(t, f.req("GET", h, wikiPol, nil, admin)); m["signup_admitted"] != nil {
 			t.Errorf("wiki after deletion: %v", m)
+		}
+	})
+}
+
+// TestPolicyAdminPasskeyUses is passkey-matrix design.md Decision 12: the four fields with their
+// effective values, the default's built-ins included, an override and an unknown use.
+func TestPolicyAdminPasskeyUses(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := newAdminFixture(t, gdb, "")
+		ctx := context.Background()
+		h := baseHost
+		admin := f.login("admin")
+		hr, _, err := f.dir.CreateClient(ctx, f.root, directory.RootID, directory.ClientInput{
+			Slug: "hr", Name: "HR", GrantTypes: []string{"authorization_code"}, RedirectURIs: []string{"https://hr.example.org/cb"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		hrPol := "/api/clients/" + hr.ID.String() + "/policy"
+
+		m := jsonOf(t, f.req("GET", h, "/api/policy", nil, admin))
+		eff := m["effective"].(map[string]any)
+		if m["passkey_key"] != nil || eff["passkey_key"] != "second-factor" || eff["passkey_key_uv"] != "sign-in" {
+			t.Errorf("built-ins: %v", m)
+		}
+		resp := f.req("PATCH", h, "/api/policy", map[string]any{"passkey_key": "always"}, admin)
+		if code, field, _ := errOf(t, resp); resp.StatusCode != 422 || code != "invalid" || field != "passkey_key" {
+			t.Errorf("unknown use: %d %s %s", resp.StatusCode, code, field)
+		}
+		if resp := f.req("PATCH", h, "/api/policy", map[string]any{"overridable": []string{"passkey_synced_uv"}}, admin); resp.StatusCode != 200 {
+			t.Fatalf("overridable: %d", resp.StatusCode)
+		}
+		resp = f.req("PATCH", h, hrPol, map[string]any{"passkey_synced_uv": "second-factor"}, admin)
+		m = jsonOf(t, resp)
+		eff = m["effective"].(map[string]any)
+		if resp.StatusCode != 200 || m["passkey_synced_uv"] != "second-factor" || eff["passkey_synced_uv"] != "second-factor" ||
+			eff["passkey_synced"] != "second-factor" {
+			t.Errorf("hr: %d %v", resp.StatusCode, m)
+		}
+		var evs []directory.AuditEvent
+		if err := gdb.Where("action = ? AND target_id = ?", "policy.update", hr.ID).Find(&evs).Error; err != nil || len(evs) != 1 ||
+			evs[0].Detail != `{"changes":{"passkey_synced_uv":[null,"second-factor"]},"client_id":"hr"}` {
+			t.Errorf("event: %+v %v", evs, err)
+		}
+		resp = f.req("PATCH", h, hrPol, map[string]any{"passkey_key": "sign-in"}, admin)
+		if code, field, _ := errOf(t, resp); resp.StatusCode != 409 || field != "passkey_key" {
+			t.Errorf("locked: %d %s %s", resp.StatusCode, code, field)
 		}
 	})
 }

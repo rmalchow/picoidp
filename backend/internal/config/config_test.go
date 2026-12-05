@@ -37,7 +37,7 @@ func TestDefaults(t *testing.T) {
 	}
 	if c.SessionIdleTimeout != 8*time.Hour || c.SessionMaxAge != 168*time.Hour || c.TrustedProxies != nil ||
 		c.MailFrom.Address != "noreply@www.idp.acmealias.org" || len(c.PasswordPepper) != 32 || c.PasswordPepperPrevious != nil ||
-		len(c.KeyEncryptionKey) != 32 || c.PasskeyLevel != "second-factor" || c.AuditClientAddress != clientaddr.Full {
+		len(c.KeyEncryptionKey) != 32 || c.PasskeyLevel != "" || c.AuditClientAddress != clientaddr.Full {
 		t.Errorf("login defaults: %+v", c)
 	}
 	if !slices.Equal(unknown, []string{"IDP_LISTEN_ADRR"}) {
@@ -46,13 +46,15 @@ func TestDefaults(t *testing.T) {
 }
 
 func TestSettings(t *testing.T) {
-	c, _, err := Load(with("IDP_LISTEN_ADDR=127.0.0.1:9000", "IDP_LOG_FORMAT=text", "IDP_LOG_LEVEL=debug", "IDP_SHUTDOWN_GRACE=3s", "IDP_PASSKEY_LEVEL=sign-in"))
+	// IDP_PASSKEY_LEVEL is a former setting: read for its one-time migration, and not reported
+	// as unknown (passkey-matrix design.md Decision 10).
+	c, unknown, err := Load(with("IDP_LISTEN_ADDR=127.0.0.1:9000", "IDP_LOG_FORMAT=text", "IDP_LOG_LEVEL=debug", "IDP_SHUTDOWN_GRACE=3s", "IDP_PASSKEY_LEVEL=sign-in"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if c.ListenAddr != "127.0.0.1:9000" || c.LogFormat != "text" || c.LogLevel != slog.LevelDebug || c.ShutdownGrace != 3*time.Second ||
-		c.PasskeyLevel != "sign-in" {
-		t.Errorf("got %+v", c)
+		c.PasskeyLevel != "sign-in" || len(unknown) != 0 {
+		t.Errorf("got %+v, unknown %v", c, unknown)
 	}
 }
 

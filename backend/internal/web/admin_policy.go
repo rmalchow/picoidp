@@ -14,11 +14,18 @@ import (
 // The admin API of the sign-in policy (sign-in-policy design.md Decision 10): the default's at
 // /api/policy, checked on the root folder, and a client's at /api/clients/{id}/policy, checked on
 // the client. The sign-up fields (self-signup design.md Decision 14) name folders, which the
-// answer carries as refs, and the clients admitting users of the effective sign-up folder.
+// answer carries as refs, and the clients admitting users of the effective sign-up folder. The
+// passkey uses (passkey-matrix design.md Decision 12) are four more fields; both answers give the
+// effective values, the default's built-ins included, and a client's also the default's effective
+// values, which its editor names as the "Default" choice.
 
 type effectivePolicyJSON struct {
 	RequireMFA      bool       `json:"require_mfa"`
 	RequirePasskey  bool       `json:"require_passkey"`
+	PasskeyKeyUV    string     `json:"passkey_key_uv"`
+	PasskeyKey      string     `json:"passkey_key"`
+	PasskeySyncedUV string     `json:"passkey_synced_uv"`
+	PasskeySynced   string     `json:"passkey_synced"`
 	AllowSignup     bool       `json:"allow_signup"`
 	RequireApproval bool       `json:"require_approval"`
 	SignupFolderID  *uuid.UUID `json:"signup_folder_id"`
@@ -27,10 +34,15 @@ type effectivePolicyJSON struct {
 type defaultPolicyJSON struct {
 	RequireMFA      *bool                        `json:"require_mfa"`
 	RequirePasskey  *bool                        `json:"require_passkey"`
+	PasskeyKeyUV    *string                      `json:"passkey_key_uv"`
+	PasskeyKey      *string                      `json:"passkey_key"`
+	PasskeySyncedUV *string                      `json:"passkey_synced_uv"`
+	PasskeySynced   *string                      `json:"passkey_synced"`
 	AllowSignup     *bool                        `json:"allow_signup"`
 	RequireApproval *bool                        `json:"require_approval"`
 	SignupFolderID  *uuid.UUID                   `json:"signup_folder_id"`
 	Overridable     []string                     `json:"overridable"`
+	Effective       effectivePolicyJSON          `json:"effective"`
 	Configured      map[string]string            `json:"configured"`
 	SignupClients   []map[string]any             `json:"signup_clients"`
 	Refs            map[uuid.UUID]map[string]any `json:"refs"`
@@ -39,11 +51,16 @@ type defaultPolicyJSON struct {
 type clientPolicyJSON struct {
 	RequireMFA      *bool                        `json:"require_mfa"`
 	RequirePasskey  *bool                        `json:"require_passkey"`
+	PasskeyKeyUV    *string                      `json:"passkey_key_uv"`
+	PasskeyKey      *string                      `json:"passkey_key"`
+	PasskeySyncedUV *string                      `json:"passkey_synced_uv"`
+	PasskeySynced   *string                      `json:"passkey_synced"`
 	AllowSignup     *bool                        `json:"allow_signup"`
 	RequireApproval *bool                        `json:"require_approval"`
 	SignupFolderID  *uuid.UUID                   `json:"signup_folder_id"`
 	Locked          []string                     `json:"locked"`
 	Effective       effectivePolicyJSON          `json:"effective"`
+	Default         effectivePolicyJSON          `json:"default"`
 	Configured      map[string]string            `json:"configured"`
 	SignupAdmitted  *bool                        `json:"signup_admitted"`
 	SignupClients   []map[string]any             `json:"signup_clients"`
@@ -104,16 +121,24 @@ func (h *handler) policyAnswer(ctx context.Context, a adm, id uuid.UUID, def, ow
 			clientRefs = append(clientRefs, o)
 		}
 	}
+	eff := effectiveJSON(e)
 	if id == directory.DefaultSettingsID {
 		p := def.Policy
-		return defaultPolicyJSON{p.RequireMFA, p.RequirePasskey, p.AllowSignup, p.RequireApproval, p.SignupFolderID,
-			p.OverridableList(), h.configured(id, policyFields), clientRefs, folders}, nil
+		return defaultPolicyJSON{p.RequireMFA, p.RequirePasskey, p.PasskeyKeyUV, p.PasskeyKey, p.PasskeySyncedUV, p.PasskeySynced,
+			p.AllowSignup, p.RequireApproval, p.SignupFolderID,
+			p.OverridableList(), eff, h.configured(id, policyFields), clientRefs, folders}, nil
 	}
 	p := own.Policy
-	return clientPolicyJSON{p.RequireMFA, p.RequirePasskey, p.AllowSignup, p.RequireApproval, p.SignupFolderID,
-		directory.Locked(def),
-		effectivePolicyJSON{e.RequireMFA, e.RequirePasskey, e.AllowSignup, e.RequireApproval, e.SignupFolderID},
+	return clientPolicyJSON{p.RequireMFA, p.RequirePasskey, p.PasskeyKeyUV, p.PasskeyKey, p.PasskeySyncedUV, p.PasskeySynced,
+		p.AllowSignup, p.RequireApproval, p.SignupFolderID,
+		directory.Locked(def), eff, effectiveJSON(directory.Effective(def, directory.Settings{})),
 		h.configured(id, policyFields), admitted, clientRefs, folders}, nil
+}
+
+// effectiveJSON is an effective policy as the answers give it.
+func effectiveJSON(e directory.SignInPolicy) effectivePolicyJSON {
+	return effectivePolicyJSON{e.RequireMFA, e.RequirePasskey, e.Passkeys[0].String(), e.Passkeys[1].String(),
+		e.Passkeys[2].String(), e.Passkeys[3].String(), e.AllowSignup, e.RequireApproval, existing(e.SignupFolderID)}
 }
 
 func uuidStrings(ids []uuid.UUID) []string {
@@ -155,6 +180,10 @@ func (h *handler) patchPolicy(w http.ResponseWriter, r *http.Request, a adm) {
 	var in struct {
 		RequireMFA      optional[bool]      `json:"require_mfa"`
 		RequirePasskey  optional[bool]      `json:"require_passkey"`
+		PasskeyKeyUV    optional[string]    `json:"passkey_key_uv"`
+		PasskeyKey      optional[string]    `json:"passkey_key"`
+		PasskeySyncedUV optional[string]    `json:"passkey_synced_uv"`
+		PasskeySynced   optional[string]    `json:"passkey_synced"`
 		AllowSignup     optional[bool]      `json:"allow_signup"`
 		RequireApproval optional[bool]      `json:"require_approval"`
 		SignupFolderID  optional[uuid.UUID] `json:"signup_folder_id"`
@@ -190,6 +219,7 @@ func (h *handler) patchPolicy(w http.ResponseWriter, r *http.Request, a adm) {
 	p := directory.PolicyPatch{
 		RequireMFA: in.RequireMFA.patch(), RequirePasskey: in.RequirePasskey.patch(),
 		AllowSignup: in.AllowSignup.patch(), RequireApproval: in.RequireApproval.patch(),
+		Passkeys:       [4]**string{in.PasskeyKeyUV.patch(), in.PasskeyKey.patch(), in.PasskeySyncedUV.patch(), in.PasskeySynced.patch()},
 		SignupFolderID: in.SignupFolderID.patch(), Overridable: in.Overridable.value,
 	}
 	if _, _, err := h.dir.UpdatePolicy(r.Context(), a.actor(), id, p); err != nil {

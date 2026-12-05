@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 
 	"gitlab.rand0m.me/share/idp/backend/internal/auth"
@@ -31,52 +32,85 @@ func (h *handler) returnPolicy(ctx context.Context, ret string) (pol directory.S
 	return pol, false, nil
 }
 
-// meetsDefault reports whether sess meets the default's sign-in policy, which governs the admin
-// app, and whether that policy demands a passkey.
-func (h *handler) meetsDefault(ctx context.Context, sess auth.Session) (meets, passkey bool, err error) {
-	pol, err := h.dir.PolicyFor(ctx, directory.DefaultSettingsID)
-	if err != nil {
-		return false, false, err
+// passkeyPolicy is the sign-in policy whose passkey uses govern a ceremony for ret: ret's
+// governing policy, the default's where none governs (passkey-matrix design.md Decision 5).
+func (h *handler) passkeyPolicy(ctx context.Context, ret string) (directory.SignInPolicy, error) {
+	pol, governed, err := h.returnPolicy(ctx, ret)
+	if err != nil || governed {
+		return pol, err
 	}
-	return auth.Meets(sess.AMR, pol.MFA(), pol.RequirePasskey), pol.RequirePasskey, nil
+	return h.dir.PolicyFor(ctx, directory.DefaultSettingsID)
+}
+
+// demand is what ret demands of a session (passkey-matrix design.md Decision 8): its governing
+// policy's demands and, for an authorization request with acr_values=mfa, a second factor;
+// governed is false where no policy governs ret.
+func (h *handler) demand(ctx context.Context, ret string) (d auth.Demand, governed bool, err error) {
+	d.Policy, governed, err = h.returnPolicy(ctx, ret)
+	if err != nil || !governed {
+		return d, governed, err
+	}
+	if authorizeClient(ret) != "" {
+		if u, err := url.Parse(ret); err == nil {
+			d.MFA = slices.Contains(strings.Fields(u.Query().Get("acr_values")), "mfa")
+		}
+	}
+	return d, true, nil
+}
+
+// profileSession reports whether cur may use My profile: its first factor counts under the
+// default's passkey uses (passkey-matrix design.md Decision 5). A session holding the password
+// always may, without a query.
+func (h *handler) profileSession(ctx context.Context, cur *auth.Current) (bool, error) {
+	if auth.HasPassword(cur.Session.AMR) {
+		return true, nil
+	}
+	pol, err := h.dir.PolicyFor(ctx, directory.DefaultSettingsID)
+	return err == nil && auth.FirstFactor(cur.Session.AMR, cur.Session.Passkeys, pol), err
 }
 
 // adminGateOneHost is the admin app's gate without IDP_ADMIN_URL: a session that meets the
-// default's sign-in policy passes; one that does not goes back through /login when its user has
-// a factor that would meet it, else gets a page pointing to the profile (Decision 8). The
-// session is kept either way: the profile accepts it.
+// default's sign-in policy passes; one that does not goes to the step-up when it holds the
+// password and its user has a factor that would meet it, back through /login when it does not
+// hold the password, and else gets a page pointing to the profile (sign-in-policy design.md
+// Decision 8, passkey-matrix design.md Decision 8). The session is kept either way.
 func (h *handler) adminGateOneHost(w http.ResponseWriter, r *http.Request) bool {
 	st, err := h.lookup(w, r)
 	if err != nil {
 		h.fail(w, r, err)
 		return false
 	}
-	back := "/login?return=" + strings.ReplaceAll(url.QueryEscape(r.URL.Path), "%2F", "/")
+	path := strings.ReplaceAll(url.QueryEscape(r.URL.Path), "%2F", "/")
 	if st.cur == nil {
-		redirect(w, back)
+		redirect(w, "/login?return="+path)
 		return false
 	}
-	meets, passkey, err := h.meetsDefault(r.Context(), st.cur.Session)
-	if err != nil || meets {
-		if err != nil {
-			h.fail(w, r, err)
-		}
-		return err == nil
+	pol, err := h.dir.PolicyFor(r.Context(), directory.DefaultSettingsID)
+	if err != nil {
+		h.fail(w, r, err)
+		return false
 	}
-	has, err := h.auth.HasFactor(r.Context(), st.cur.User.ID, passkey)
+	if auth.Meets(st.cur.Session.AMR, st.cur.Session.Passkeys, pol, false) {
+		return true
+	}
+	if !auth.HasPassword(st.cur.Session.AMR) {
+		redirect(w, "/login?return="+path)
+		return false
+	}
+	has, err := h.auth.HasFactor(r.Context(), st.cur.User.ID, pol, pol.RequirePasskey)
 	if err != nil {
 		h.fail(w, r, err)
 		return false
 	}
 	if has {
-		redirect(w, back)
+		redirect(w, "/login/mfa?return="+path)
 		return false
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Security-Policy", csp)
 	v := &view{st: st, Notice: "The administration requires two-step sign-in. Set up an authenticator app or a passkey in your profile.",
 		Link: "/profile/security", LinkText: "Set up two-step sign-in"}
-	if passkey {
+	if pol.RequirePasskey {
 		v.Notice, v.LinkText = "The administration requires a passkey. Add a passkey in your profile.", "Add a passkey"
 	}
 	h.render(w, r, http.StatusForbidden, "notice", v)

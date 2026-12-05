@@ -12,6 +12,8 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
+
+	"gitlab.rand0m.me/share/idp/backend/internal/directory"
 )
 
 // credential is auth's narrow view of a users row: the password hash only.
@@ -24,11 +26,15 @@ func (credential) TableName() string { return "users" }
 
 // Session is one signed-in browser. The cookie value itself is never stored, only its hash.
 type Session struct {
-	ID         uuid.UUID `gorm:"column:id;primaryKey"`
-	TokenHash  string    `gorm:"column:token_hash"`
-	UserID     uuid.UUID `gorm:"column:user_id"`
-	AuthTime   time.Time `gorm:"column:auth_time"`
-	AMR        string    `gorm:"column:amr"` // space-separated: "pwd", "pwd otp mfa", "pwd hwk mfa", "hwk mfa", "hwk" (a passkey alone without user verification)
+	ID        uuid.UUID `gorm:"column:id;primaryKey"`
+	TokenHash string    `gorm:"column:token_hash"`
+	UserID    uuid.UUID `gorm:"column:user_id"`
+	AuthTime  time.Time `gorm:"column:auth_time"`
+	AMR       string    `gorm:"column:amr"` // space-separated: "pwd", "pwd otp mfa", "pwd hwk mfa", "hwk mfa", "hwk" (a passkey alone without user verification); after a step-up the union, e.g. "pwd otp hwk mfa"
+	// Passkeys are the kinds of the passkey answers it was signed in with, space-separated in
+	// the order key-uv key synced-uv synced; "" for none, and on rows from before passkey-matrix
+	// (judged by AMR alone, passkey-matrix design.md Decision 7).
+	Passkeys   string    `gorm:"column:passkeys"`
 	LastSeenAt time.Time `gorm:"column:last_seen_at"`
 	ExpiresAt  time.Time `gorm:"column:expires_at"`
 	IP         string    `gorm:"column:ip"`
@@ -104,24 +110,90 @@ func HasPasskey(tx *gorm.DB, userID uuid.UUID) (bool, error) {
 	return n > 0, err
 }
 
-// HasFactor reports whether the user has a factor that would meet a demand: a passkey when
-// passkey, else any second factor.
-func (s *Service) HasFactor(ctx context.Context, userID uuid.UUID, passkey bool) (bool, error) {
-	if passkey {
-		return HasPasskey(s.db.WithContext(ctx), userID)
+// HasFactor reports whether the user has a factor that would meet a demand under pol
+// (passkey-matrix design.md Decision 8): a passkey whose answer with user verification counts as
+// second factor under pol's passkey uses, or, unless passkey (a passkey is demanded), a TOTP
+// secret. Recovery codes exist only beside one of these and do not count by themselves.
+func (s *Service) HasFactor(ctx context.Context, userID uuid.UUID, pol directory.SignInPolicy, passkey bool) (bool, error) {
+	gdb := s.db.WithContext(ctx)
+	if !passkey {
+		var n int64
+		if err := gdb.Model(&totpSecret{}).Where("user_id = ?", userID).Limit(1).Count(&n).Error; err != nil || n > 0 {
+			return n > 0, err
+		}
 	}
-	return HasSecondFactor(s.db.WithContext(ctx), userID)
+	keys, err := passkeysOf(gdb, userID)
+	if err != nil {
+		return false, err
+	}
+	for _, p := range keys {
+		if accepts(pol, kindOf(p, true), ceremonySecondFactor) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
-// Meets reports whether a sign-in with the methods amr satisfies a demand for a second factor
-// (mfa) and, if passkey, for a passkey among the factors (sign-in-policy design.md Decision 4).
-// A passkey demand implies a second factor.
-func Meets(amr string, mfa, passkey bool) bool {
-	tokens := " " + amr + " "
-	if (mfa || passkey) && !strings.Contains(tokens, " mfa ") {
-		return false
+func hasMethod(amr, m string) bool { return strings.Contains(" "+amr+" ", " "+m+" ") }
+
+// HasPassword reports a sign-in whose methods include the password: one that can step up.
+func HasPassword(amr string) bool { return hasMethod(amr, "pwd") }
+
+// proofs is what a sign-in with the methods amr and the passkey kinds passkeys proves under
+// pol's passkey uses (passkey-matrix design.md Decision 9): whether a first factor counts, how
+// many factors count (at most two), and whether a passkey counts. The password, a TOTP and a
+// recovery code always count; a passkey after the password counts where its kind's use is at
+// least second factor; a passkey alone where it is sign-in, as two factors with user
+// verification. A sign-in naming a passkey without recording a kind (from before passkey-matrix)
+// is judged by its methods alone, as before.
+func proofs(amr, passkeys string, pol directory.SignInPolicy) (first bool, factors int, passkey bool) {
+	kinds := directory.ParseKinds(passkeys)
+	if hasMethod(amr, "hwk") && len(kinds) == 0 {
+		if hasMethod(amr, "mfa") {
+			return true, 2, true
+		}
+		return true, 1, true
 	}
-	return !passkey || strings.Contains(tokens, " hwk ")
+	if hasMethod(amr, "pwd") {
+		first, factors = true, 1
+		if hasMethod(amr, "otp") {
+			factors = 2
+		}
+		for _, k := range kinds {
+			if pol.Use(k) >= directory.UseSecondFactor {
+				factors, passkey = 2, true
+			}
+		}
+		return first, factors, passkey
+	}
+	for _, k := range kinds {
+		if pol.Use(k) == directory.UseSignIn {
+			first, passkey = true, true
+			if k.UV() {
+				factors = 2
+			} else {
+				factors = max(factors, 1)
+			}
+		}
+	}
+	return first, factors, passkey
+}
+
+// FirstFactor reports whether a sign-in with the methods amr and the passkey kinds passkeys has a
+// first factor that counts under pol's passkey uses: what My profile asks of a session under the
+// default's (passkey-matrix design.md Decision 5).
+func FirstFactor(amr, passkeys string, pol directory.SignInPolicy) bool {
+	first, _, _ := proofs(amr, passkeys, pol)
+	return first
+}
+
+// Meets reports whether a sign-in with the methods amr and the passkey kinds passkeys meets pol,
+// with a second factor demanded on top when mfa (acr_values=mfa): a first factor that counts, two
+// factors where a second factor is demanded, and a passkey where pol requires one (passkey-matrix
+// design.md Decision 9; a passkey requirement implies a second factor).
+func Meets(amr, passkeys string, pol directory.SignInPolicy, mfa bool) bool {
+	first, factors, passkey := proofs(amr, passkeys, pol)
+	return first && (factors >= 2 || !(mfa || pol.MFA())) && (passkey || !pol.RequirePasskey)
 }
 
 // lockUser locks the user's row until the transaction ends, so that factor changes of one user
@@ -195,8 +267,10 @@ var (
 	ErrTOTPExists = errors.New("an authenticator app is already set up")
 	// ErrPasskeyFailed is a passkey registration whose answer does not verify.
 	ErrPasskeyFailed = errors.New("the passkey could not be registered")
-	// ErrPasskeyOff is passwordless sign-in at a passkey level where no answer can reach it.
+	// ErrPasskeyOff is passwordless sign-in where the passkey uses let no kind of answer sign in.
 	ErrPasskeyOff = errors.New("passkey sign-in is not offered")
+	// ErrPasskeysOff is a passkey registration where the default accepts no kind of answer.
+	ErrPasskeysOff = errors.New("passkeys are turned off")
 	// ErrTooManyPasskeys is a registration beyond MaxPasskeys.
 	ErrTooManyPasskeys = errors.New("too many passkeys")
 	// ErrNoSecondFactor is issuing recovery codes without a second factor.

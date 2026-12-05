@@ -58,6 +58,7 @@ func TestStartServeStop(t *testing.T) {
 			"IDP_KEY_ENCRYPTION_KEY=" + testPepper,
 			"IDP_SMTP_URL=smtp://127.0.0.1:1?tls=none",
 			"IDP_SETTINGS_FILE=" + settings,
+			"IDP_PASSKEY_LEVEL=none",
 		}, out)
 	}()
 
@@ -106,6 +107,7 @@ func TestStartServeStop(t *testing.T) {
 		`msg="database schema up to date"`,
 		`level=WARN msg="settings: client not found" key=clients.billing`,
 		`level=INFO msg="settings configured" file=` + settings + ` default=wordmark`,
+		`level=WARN msg="IDP_PASSKEY_LEVEL is no longer used: the passkey table of the default sign-in policy decides; remove the variable" migrated=true`,
 		"msg=stopped",
 	} {
 		if !strings.Contains(log, want) {
@@ -136,6 +138,15 @@ func TestStartServeStop(t *testing.T) {
 	if err := gdb.Raw(`SELECT count FROM event_counts WHERE metric = 'password' AND action = 'failure'`).Scan(&count).Error; err != nil || count != 1 {
 		t.Errorf("password/failure count %d, %v; want 1", count, err)
 	}
+	// IDP_PASSKEY_LEVEL=none, carried into the default once (passkey-matrix design.md Decision 10).
+	var uses []string
+	if err := gdb.Raw(`SELECT passkey_key_uv || ' ' || passkey_key || ' ' || passkey_synced_uv || ' ' || passkey_synced FROM settings`).Scan(&uses).Error; err != nil ||
+		len(uses) != 1 || uses[0] != "second-factor none second-factor none" {
+		t.Errorf("migrated uses %v, %v", uses, err)
+	}
+	if strings.Contains(log, "unknown setting, ignored\" name=IDP_PASSKEY_LEVEL") {
+		t.Errorf("IDP_PASSKEY_LEVEL reported as unknown:\n%s", log)
+	}
 	var addrs []string
 	if err := gdb.Raw(`SELECT client_addr FROM audit_events WHERE action = 'signin.failure' AND target_id IS NULL`).Scan(&addrs).Error; err != nil ||
 		len(addrs) != 1 || addrs[0] != "127.0.0.1" {
@@ -156,6 +167,7 @@ func TestRefusesToStart(t *testing.T) {
 		{"http public host", []string{"IDP_BASE_URL=http://idp.example.com", "IDP_DATABASE_URL=sqlite:x.db"}, "IDP_BASE_URL"},
 		{"public url path", []string{"IDP_BASE_URL=https://example.com/idp", "IDP_DATABASE_URL=sqlite:x.db"}, "IDP_BASE_URL"},
 		{"renamed public url", []string{"IDP_PUBLIC_URL=https://idp.example.com", "IDP_DATABASE_URL=sqlite:x.db"}, "IDP_PUBLIC_URL was renamed to IDP_BASE_URL"},
+		{"former passkey level", []string{"IDP_BASE_URL=https://idp.example.com", "IDP_DATABASE_URL=sqlite:x.db", "IDP_PASSKEY_LEVEL=pin"}, "IDP_PASSKEY_LEVEL: must be none, second-factor or sign-in"},
 		{"admin url on the base host", []string{"IDP_BASE_URL=http://localhost:8380", "IDP_ADMIN_URL=http://localhost:8381", "IDP_DATABASE_URL=sqlite:x.db"}, "IDP_ADMIN_URL: must be on another host"},
 		{
 			// Unreachable: the start-up line names the database, without the password.

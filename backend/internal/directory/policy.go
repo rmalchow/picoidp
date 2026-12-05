@@ -12,10 +12,17 @@ import (
 
 // Policy is the sign-in policy, the second group of columns of a Settings row (sign-in-policy
 // design.md Decisions 1, 2). A nil field inherits: on a client, the default's value; on the
-// default, the built-in value (false).
+// default, the built-in value (false; for the passkey uses, those of passkey-matrix design.md
+// Decision 2).
 type Policy struct {
-	RequireMFA      *bool      `gorm:"column:require_mfa"`
-	RequirePasskey  *bool      `gorm:"column:require_passkey"`
+	RequireMFA     *bool `gorm:"column:require_mfa"`
+	RequirePasskey *bool `gorm:"column:require_passkey"`
+	// The passkey uses (passkey-matrix design.md Decision 1): "sign-in", "second-factor" or
+	// "none", by kind of passkey answer.
+	PasskeyKeyUV    *string    `gorm:"column:passkey_key_uv"`
+	PasskeyKey      *string    `gorm:"column:passkey_key"`
+	PasskeySyncedUV *string    `gorm:"column:passkey_synced_uv"`
+	PasskeySynced   *string    `gorm:"column:passkey_synced"`
 	AllowSignup     *bool      `gorm:"column:allow_signup"`
 	RequireApproval *bool      `gorm:"column:require_approval"`
 	SignupFolderID  *uuid.UUID `gorm:"column:signup_folder_id"` // no foreign key: a deleted folder closes sign-up
@@ -25,15 +32,20 @@ type Policy struct {
 // IsZero reports a policy that sets nothing.
 func (p Policy) IsZero() bool {
 	return p.RequireMFA == nil && p.RequirePasskey == nil && p.AllowSignup == nil &&
-		p.RequireApproval == nil && p.SignupFolderID == nil && p.Overridable == ""
+		p.RequireApproval == nil && p.SignupFolderID == nil && p.Overridable == "" &&
+		p.PasskeyKeyUV == nil && p.PasskeyKey == nil && p.PasskeySyncedUV == nil && p.PasskeySynced == nil
 }
 
 // PolicyFields are the policy's field names, in canonical order: the API's field names and the
 // names in the default's overridable list.
-var PolicyFields = []string{"require_mfa", "require_passkey", "allow_signup", "require_approval", "signup_folder_id"}
+var PolicyFields = []string{"require_mfa", "require_passkey", "passkey_key_uv", "passkey_key", "passkey_synced_uv",
+	"passkey_synced", "allow_signup", "require_approval", "signup_folder_id"}
+
+// PasskeyFields are the passkey uses' field names, indexed by PasskeyKind.
+var PasskeyFields = [4]string{"passkey_key_uv", "passkey_key", "passkey_synced_uv", "passkey_synced"}
 
 // field returns the storage of the boolean policy field name; nil for an unknown name and for
-// signup_folder_id, the one field that is not a boolean.
+// the fields that are not booleans.
 func (p *Policy) field(name string) **bool {
 	switch name {
 	case "require_mfa":
@@ -48,6 +60,100 @@ func (p *Policy) field(name string) **bool {
 	return nil
 }
 
+// passkey returns the storage of the passkey use of kind k.
+func (p *Policy) passkey(k PasskeyKind) **string {
+	switch k {
+	case KindKeyUV:
+		return &p.PasskeyKeyUV
+	case KindKey:
+		return &p.PasskeyKey
+	case KindSyncedUV:
+		return &p.PasskeySyncedUV
+	}
+	return &p.PasskeySynced
+}
+
+// Passkey is the stored passkey use of kind k, nil when unset.
+func (p Policy) Passkey(k PasskeyKind) *string { return *p.passkey(k) }
+
+// PasskeyKind is a kind of passkey answer (passkey-matrix design.md Decision 1): a security key
+// (backup-eligible flag off) or a synced passkey (on), with or without user verification. The
+// order is the order of the session's list of kinds.
+type PasskeyKind int
+
+const (
+	KindKeyUV PasskeyKind = iota
+	KindKey
+	KindSyncedUV
+	KindSynced
+)
+
+var kindNames = [4]string{"key-uv", "key", "synced-uv", "synced"}
+
+// String is the kind's token in a session's list: key-uv, key, synced-uv, synced.
+func (k PasskeyKind) String() string { return kindNames[k] }
+
+// KindOf is the kind of an answer of a passkey with the backup-eligible flag synced, with user
+// verification when uv.
+func KindOf(synced, uv bool) PasskeyKind {
+	k := KindKeyUV
+	if synced {
+		k = KindSyncedUV
+	}
+	if !uv {
+		k++
+	}
+	return k
+}
+
+// UV reports a kind of answer with user verification.
+func (k PasskeyKind) UV() bool { return k == KindKeyUV || k == KindSyncedUV }
+
+// ParseKinds reads a session's list of kinds; unknown tokens are skipped.
+func ParseKinds(s string) []PasskeyKind {
+	var out []PasskeyKind
+	for t := range strings.FieldsSeq(s) {
+		if i := slices.Index(kindNames[:], t); i >= 0 {
+			out = append(out, PasskeyKind(i))
+		}
+	}
+	return out
+}
+
+// FormatKinds is the list of kinds as a session stores it: each once, in the order of PasskeyKind.
+func FormatKinds(kinds ...PasskeyKind) string {
+	var out []string
+	for k := KindKeyUV; k <= KindSynced; k++ {
+		if slices.Contains(kinds, k) {
+			out = append(out, k.String())
+		}
+	}
+	return strings.Join(out, " ")
+}
+
+// PasskeyUse is what an answer of a kind may do, ordered: UseNone < UseSecondFactor < UseSignIn.
+type PasskeyUse int
+
+const (
+	UseNone         PasskeyUse = iota // not accepted
+	UseSecondFactor                   // only after the password
+	UseSignIn                         // alone, and as second factor
+)
+
+var useNames = [3]string{"none", "second-factor", "sign-in"}
+
+func (u PasskeyUse) String() string { return useNames[u] }
+
+// ParsePasskeyUse reads a use by its name; false for any other text.
+func ParsePasskeyUse(s string) (PasskeyUse, bool) {
+	i := slices.Index(useNames[:], s)
+	return PasskeyUse(max(i, 0)), i >= 0
+}
+
+// builtinPasskeys are the uses of an unset default (passkey-matrix design.md Decision 2): what
+// IDP_PASSKEY_LEVEL=second-factor did.
+var builtinPasskeys = [4]PasskeyUse{UseSignIn, UseSecondFactor, UseSignIn, UseSecondFactor}
+
 // OverridableList is the default's overridable fields as a list (empty, never nil).
 func (p Policy) OverridableList() []string {
 	f := strings.Fields(p.Overridable)
@@ -61,14 +167,27 @@ func (p Policy) OverridableList() []string {
 type SignInPolicy struct {
 	RequireMFA, RequirePasskey, AllowSignup, RequireApproval bool
 	SignupFolderID                                           *uuid.UUID // nil: no folder
+	// Passkeys are the uses by kind of answer, as entered; Use applies the rule that an answer
+	// with user verification never counts less.
+	Passkeys [4]PasskeyUse
 }
 
 // MFA reports whether a second factor is demanded: a passkey requirement implies one.
 func (p SignInPolicy) MFA() bool { return p.RequireMFA || p.RequirePasskey }
 
+// Use is what an answer of kind k may do (passkey-matrix design.md Decision 4): an answer with
+// user verification counts the higher of its own cell and that of the same passkey without.
+func (p SignInPolicy) Use(k PasskeyKind) PasskeyUse {
+	if k.UV() {
+		return max(p.Passkeys[k], p.Passkeys[k+1])
+	}
+	return p.Passkeys[k]
+}
+
 // Effective lays own (a client's row, or empty settings) over def: per field, the default's value
 // when the default does not let clients override it, else own's when set, else the default's; an
-// unset default counts as false, an unset default folder as none.
+// unset default counts as false, an unset default folder as none, an unset default passkey use as
+// its built-in. A stored use that is not a use counts as none (the writes refuse it).
 func Effective(def, own Settings) SignInPolicy {
 	ovr := def.Policy.OverridableList()
 	value := func(name string) bool {
@@ -82,11 +201,22 @@ func Effective(def, own Settings) SignInPolicy {
 	if o := own.Policy.SignupFolderID; o != nil && slices.Contains(ovr, "signup_folder_id") {
 		folder = o
 	}
-	return SignInPolicy{
+	out := SignInPolicy{
 		RequireMFA: value("require_mfa"), RequirePasskey: value("require_passkey"),
 		AllowSignup: value("allow_signup"), RequireApproval: value("require_approval"),
 		SignupFolderID: folder,
 	}
+	for k := KindKeyUV; k <= KindSynced; k++ {
+		use := builtinPasskeys[k]
+		if v := def.Policy.Passkey(k); v != nil {
+			use, _ = ParsePasskeyUse(*v)
+		}
+		if o := own.Policy.Passkey(k); o != nil && slices.Contains(ovr, PasskeyFields[k]) {
+			use, _ = ParsePasskeyUse(*o)
+		}
+		out.Passkeys[k] = use
+	}
+	return out
 }
 
 // Locked lists the fields a client may not set: every policy field not in def's overridable list.
@@ -133,6 +263,7 @@ func (e *LockedError) Error() string { return e.Field + ": locked by the default
 // default's only, replaces the list.
 type PolicyPatch struct {
 	RequireMFA, RequirePasskey, AllowSignup, RequireApproval **bool
+	Passkeys                                                 [4]**string // by PasskeyKind
 	SignupFolderID                                           **uuid.UUID
 	Overridable                                              *[]string
 }
@@ -162,6 +293,14 @@ func boolVal(b *bool) any {
 	return *b
 }
 
+// strVal is how the audit trail shows a nullable text: null or the text.
+func strVal(v *string) any {
+	if v == nil {
+		return nil
+	}
+	return *v
+}
+
 // uuidVal is how the audit trail shows a nullable id: null or the id.
 func uuidVal(id *uuid.UUID) any {
 	if id == nil {
@@ -176,6 +315,13 @@ func uuidVal(id *uuid.UUID) any {
 // nothing writes nothing. A sign-up folder set must name a folder (else an *InvalidError on
 // signup_folder_id); whether the caller may name it is the caller's check.
 func (s *Service) UpdatePolicy(ctx context.Context, actor Actor, id uuid.UUID, p PolicyPatch) (def, own Settings, err error) {
+	for k, v := range p.Passkeys {
+		if v != nil && *v != nil {
+			if _, ok := ParsePasskeyUse(**v); !ok {
+				return def, own, invalid(PasskeyFields[k], "must be sign-in, second-factor or none")
+			}
+		}
+	}
 	var ovr *string
 	if p.Overridable != nil {
 		if id != DefaultSettingsID {
@@ -240,6 +386,18 @@ func (s *Service) UpdatePolicy(ctx context.Context, actor Actor, id uuid.UUID, p
 			cols[f.name] = *f.v
 			*dst = *f.v
 		}
+		for k, v := range p.Passkeys {
+			name, dst := PasskeyFields[k], own.Policy.passkey(PasskeyKind(k))
+			if v == nil || eqStr(*v, *dst) {
+				continue
+			}
+			if *v != nil && slices.Contains(locked, name) {
+				return &LockedError{Field: name}
+			}
+			changes[name] = [2]any{strVal(*dst), strVal(*v)}
+			cols[name] = *v
+			*dst = *v
+		}
 		if f := p.SignupFolderID; f != nil && !eqUUID(*f, own.Policy.SignupFolderID) {
 			if *f != nil && slices.Contains(locked, "signup_folder_id") {
 				return &LockedError{Field: "signup_folder_id"}
@@ -279,6 +437,8 @@ func (s *Service) UpdatePolicy(ctx context.Context, actor Actor, id uuid.UUID, p
 }
 
 func eqBool(a, b *bool) bool { return (a == nil && b == nil) || (a != nil && b != nil && *a == *b) }
+
+func eqStr(a, b *string) bool { return (a == nil && b == nil) || (a != nil && b != nil && *a == *b) }
 
 func eqUUID(a, b *uuid.UUID) bool {
 	return (a == nil && b == nil) || (a != nil && b != nil && *a == *b)
@@ -341,4 +501,39 @@ func (s *Service) SignupClients(ctx context.Context, folderID uuid.UUID) ([]uuid
 	err = tx.Model(&ClientPrincipal{}).Distinct("client_id").
 		Where("principal_id IN ? AND client_id <> ?", line, AdminClientID).Pluck("client_id", &out).Error
 	return out, err
+}
+
+// levelUses are the passkey uses IDP_PASSKEY_LEVEL stood for (passkey-matrix design.md Decision
+// 10), by PasskeyKind.
+var levelUses = map[string][4]PasskeyUse{
+	"none":          {UseSecondFactor, UseNone, UseSecondFactor, UseNone},
+	"second-factor": builtinPasskeys,
+	"sign-in":       {UseSignIn, UseSignIn, UseSignIn, UseSignIn},
+}
+
+// MigratePasskeyLevel stores the passkey uses the former IDP_PASSKEY_LEVEL value level stood for
+// in the default, as the system, when neither the stored default nor the configuration sets any
+// passkey use (passkey-matrix design.md Decision 10). It reports whether it wrote them; "" and an
+// unknown level write nothing.
+func (s *Service) MigratePasskeyLevel(ctx context.Context, level string) (bool, error) {
+	uses, ok := levelUses[level]
+	if !ok {
+		return false, nil
+	}
+	def, _, _, err := s.readSettings(ctx, DefaultSettingsID, "") // configured values laid over
+	if err != nil {
+		return false, err
+	}
+	for k := range PasskeyFields {
+		if def.Policy.Passkey(PasskeyKind(k)) != nil {
+			return false, nil
+		}
+	}
+	var p PolicyPatch
+	for k, u := range uses {
+		v := new(u.String())
+		p.Passkeys[k] = &v
+	}
+	_, _, err = s.UpdatePolicy(ctx, System, DefaultSettingsID, p)
+	return err == nil, err
 }

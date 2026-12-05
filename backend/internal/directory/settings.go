@@ -33,7 +33,8 @@ func (s Settings) IsZero() bool { return s.Theme.IsZero() && s.Policy.IsZero() }
 
 // settingsCols are every column but the images' bytes, which are megabytes.
 var settingsCols = []string{"id", "wordmark", "heading", "message", "accent", "logo_type", "logo_digest",
-	"background_type", "background_digest", "require_mfa", "require_passkey", "allow_signup", "require_approval", "signup_folder_id", "overridable", "updated_at"}
+	"background_type", "background_digest", "require_mfa", "require_passkey", "passkey_key_uv", "passkey_key",
+	"passkey_synced_uv", "passkey_synced", "allow_signup", "require_approval", "signup_folder_id", "overridable", "updated_at"}
 
 // readSettings is the one read path of the settings: the default's row and, when clientID or
 // slug names one, a directory client's row (never the admin client's), without image bytes. A

@@ -34,7 +34,8 @@ type ConfiguredScope struct {
 // ConfiguredFields are the API's names of the configurable fields, in the order the start's log
 // line lists them.
 var ConfiguredFields = []string{"wordmark", "heading", "message", "accent", "logo", "background",
-	"require_mfa", "require_passkey", "allow_signup", "require_approval", "signup_folder_id", "overridable"}
+	"require_mfa", "require_passkey", "passkey_key_uv", "passkey_key", "passkey_synced_uv", "passkey_synced",
+	"allow_signup", "require_approval", "signup_folder_id", "overridable"}
 
 // ConfiguredError refuses a write giving a configured field another value than the configured one.
 type ConfiguredError struct{ Field string }
@@ -164,6 +165,11 @@ func (sc ConfiguredScope) apply(st *Settings) {
 			*st.Policy.field(f) = *c.Policy.field(f)
 		}
 	}
+	for k, name := range PasskeyFields {
+		if sc.has(name) {
+			*st.Policy.passkey(PasskeyKind(k)) = c.Policy.Passkey(PasskeyKind(k))
+		}
+	}
 	if sc.has("signup_folder_id") {
 		st.Policy.SignupFolderID = c.Policy.SignupFolderID
 	}
@@ -220,6 +226,14 @@ func (sc ConfiguredScope) policyConfigured(p *PolicyPatch, ovr **string) error {
 			return &ConfiguredError{Field: f.name}
 		}
 		*f.v = nil
+	}
+	for k, name := range PasskeyFields {
+		if v := &p.Passkeys[k]; *v != nil && sc.has(name) {
+			if !eqStr(**v, c.Passkey(PasskeyKind(k))) {
+				return &ConfiguredError{Field: name}
+			}
+			*v = nil
+		}
 	}
 	if p.SignupFolderID != nil && sc.has("signup_folder_id") {
 		v, cf := *p.SignupFolderID, c.SignupFolderID

@@ -225,7 +225,7 @@ func TestPasskeyWorstCase(t *testing.T) {
 		if p == nil {
 			t.Fatal("no pending sign-in")
 		}
-		pend, err := f.a.PendingSignIn(ctx, p.Value)
+		pend, err := f.a.PendingSignIn(ctx, p.Value, defaultOf(f.gdb))
 		if err != nil || pend.Passkey == nil {
 			t.Fatalf("%+v %v", pend, err)
 		}

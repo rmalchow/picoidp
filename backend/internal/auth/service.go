@@ -38,8 +38,6 @@ type Config struct {
 	IdleTimeout time.Duration // IDP_SESSION_IDLE_TIMEOUT
 	MaxAge      time.Duration // IDP_SESSION_MAX_AGE
 	Keys        *kek.Keyring  // IDP_KEY_ENCRYPTION_KEY
-	// IDP_PASSKEY_LEVEL; "" is PasskeySecondFactor, any other unknown value panics in New.
-	PasskeyLevel PasskeyLevel
 }
 
 // Client is what a request tells about the browser.
@@ -65,7 +63,6 @@ type Service struct {
 	log      *slog.Logger
 	now      func() time.Time
 	wa       *webauthn.WebAuthn
-	level    PasskeyLevel
 
 	// SessionRotated, when set (by oidc.New), is called inside completeLogin's transaction when a
 	// browser signs in again as the same user: its previous session oldID is replaced by newID.
@@ -92,11 +89,7 @@ func New(gdb *gorm.DB, dir *directory.Service, hasher *Hasher, mailer Mailer, cf
 	if err != nil {
 		panic(fmt.Sprintf("webauthn for %s: %v", cfg.BaseURL, err)) // config validated the URL
 	}
-	if _, ok := cfg.PasskeyLevel.rank(); !ok {
-		panic(fmt.Sprintf("unknown passkey level %q", cfg.PasskeyLevel)) // config validated it
-	}
-	s := &Service{db: gdb, dir: dir, hasher: hasher, throttle: NewThrottle(), mailer: mailer, cfg: cfg, log: log, now: time.Now, wa: wa,
-		level: cfg.PasskeyLevel}
+	s := &Service{db: gdb, dir: dir, hasher: hasher, throttle: NewThrottle(), mailer: mailer, cfg: cfg, log: log, now: time.Now, wa: wa}
 	dir.EndSessions = func(tx *gorm.DB, userID uuid.UUID) error {
 		return tx.Where("user_id = ?", userID).Delete(&Session{}).Error
 	}
@@ -158,10 +151,11 @@ type Outcome struct {
 // a new session, ending the one the request carried (prevCookie, "" if none); for one with a
 // second factor it returns a pending sign-in that remembers ret, completed only by a passkey when
 // passkeyOnly (asked only then, may be nil) reports that ret's sign-in policy requires one and
-// the user has one (sign-in-policy design.md Decision 6). Every failure is
+// the user has a passkey whose use under that policy reaches second factor (sign-in-policy
+// design.md Decision 6, passkey-matrix design.md Decision 5). Every failure is
 // ErrBadCredentials and costs one Argon2id run; a throttled attempt is a *ThrottledError and
 // costs none.
-func (s *Service) Login(ctx context.Context, login, password, ret string, client Client, prevCookie string, passkeyOnly func(context.Context) (bool, error)) (Outcome, error) {
+func (s *Service) Login(ctx context.Context, login, password, ret string, client Client, prevCookie string, passkeyOnly func(context.Context) (pol directory.SignInPolicy, required bool, err error)) (Outcome, error) {
 	// Lengths first (request-limits design Decision 3): an empty or over-long name names no
 	// account, so it is counted on the address only and never folded; an over-long password is a
 	// wrong one, counted on the name like any other. Neither is folded, hashed or (the name) looked
@@ -246,11 +240,12 @@ func (s *Service) Login(ctx context.Context, login, password, ret string, client
 	if has {
 		st := pendingState{User: u.ID, FP: fp[:], Return: ret}
 		if passkeyOnly != nil {
-			if st.Passkey, err = passkeyOnly(ctx); err != nil {
+			pol, required, err := passkeyOnly(ctx)
+			if err != nil {
 				return Outcome{}, err
 			}
-			if st.Passkey {
-				if st.Passkey, err = HasPasskey(s.db.WithContext(ctx), u.ID); err != nil {
+			if required {
+				if st.Passkey, err = s.HasFactor(ctx, u.ID, pol, true); err != nil {
 					return Outcome{}, err
 				}
 			}
@@ -258,7 +253,7 @@ func (s *Service) Login(ctx context.Context, login, password, ret string, client
 		p, err := s.cfg.Keys.Seal(pendingPurpose, st, PendingTTL)
 		return Outcome{Pending: p}, err
 	}
-	return s.finish(ctx, u, &fp, "pwd", ret, client, prevCookie)
+	return s.finish(ctx, u, &fp, methods{AMR: "pwd"}, ret, client, prevCookie)
 }
 
 // rehash replaces old with a hash under the current pepper and parameters, unless the stored
@@ -287,10 +282,25 @@ func (s *Service) rehash(ctx context.Context, u directory.User, password, old st
 	return old
 }
 
-// completeLogin creates the session of a user who authenticated with amr at authTime, provided
+// methods are how a sign-in authenticated: the methods (amr), the kinds of its passkey answers,
+// and whether it is a step-up of an existing session.
+type methods struct {
+	AMR, Passkeys string
+	StepUp        bool
+}
+
+// errNoKind refuses a session naming a passkey without its kind: no code path may create one
+// (passkey-matrix design.md Decision 7).
+var errNoKind = errors.New("auth: a passkey sign-in without the passkey's kind")
+
+// completeLogin creates the session of a user who authenticated with m at authTime, provided
 // their password hash still has the fingerprint fp (SHA-256 of the hash verified); a nil fp is
-// no check (a passkey alone, design.md Decision 3). It deletes the session of prevCookie.
-func (s *Service) completeLogin(ctx context.Context, u directory.User, fp *[32]byte, amr string, authTime time.Time, client Client, prevCookie string) (string, error) {
+// no check (a passkey alone, design.md Decision 3; a step-up). It deletes the session of prevCookie.
+func (s *Service) completeLogin(ctx context.Context, u directory.User, fp *[32]byte, m methods, authTime time.Time, client Client, prevCookie string) (string, error) {
+	if hasMethod(m.AMR, "hwk") && m.Passkeys == "" {
+		return "", errNoKind
+	}
+	amr := m.AMR
 	token, th := newToken()
 	now := s.ts()
 	ua := []rune(strings.ToValidUTF8(client.UserAgent, ""))
@@ -302,7 +312,7 @@ func (s *Service) completeLogin(ctx context.Context, u directory.User, fp *[32]b
 		ip = client.Addr.Unmap().WithZone("").String()
 	}
 	sess := Session{
-		ID: uuid.Must(uuid.NewV7()), TokenHash: th, UserID: u.ID, AuthTime: utc(authTime), AMR: amr,
+		ID: uuid.Must(uuid.NewV7()), TokenHash: th, UserID: u.ID, AuthTime: utc(authTime), AMR: amr, Passkeys: m.Passkeys,
 		LastSeenAt: now, ExpiresAt: now.Add(s.cfg.MaxAge), IP: ip, UserAgent: string(ua),
 	}
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -328,7 +338,14 @@ func (s *Service) completeLogin(ctx context.Context, u directory.User, fp *[32]b
 			return err
 		}
 		// A session never exists without its event (sign-in-statistics design.md Decision 2).
-		if err := s.dir.Record(tx, actorOf(u), "signin.success", u.ID, directory.KindUser, nil, map[string]any{"amr": amr}); err != nil {
+		detail := map[string]any{"amr": amr}
+		if m.Passkeys != "" {
+			detail["passkeys"] = m.Passkeys
+		}
+		if m.StepUp {
+			detail["step_up"] = true
+		}
+		if err := s.dir.Record(tx, actorOf(u), "signin.success", u.ID, directory.KindUser, nil, detail); err != nil {
 			return err
 		}
 		if len(prev) == 1 && prev[0].UserID == u.ID && s.SessionRotated != nil {

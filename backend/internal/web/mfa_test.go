@@ -223,19 +223,19 @@ func TestSecondFactorPages(t *testing.T) {
 	})
 }
 
-// At IDP_PASSKEY_LEVEL=none, /login offers no passkey sign-in and logs nothing for it, and an
-// answer posted all the same is answered like a garbage one.
-func TestLoginPasskeyLevelNone(t *testing.T) {
+// Where the default's passkey uses let no kind sign in, /login offers no passkey sign-in and logs
+// nothing for it, and an answer posted all the same is answered like a garbage one.
+func TestLoginPasskeyOff(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
 		var logs bytes.Buffer
 		log := slog.New(slog.NewTextHandler(&logs, nil))
 		dir := directory.New(gdb, log)
 		hasher := auth.NewHasher(bytes.Repeat([]byte("p"), 32), nil)
-		cfg := auth.Config{BaseURL: "https://www.idp.acmealias.org", IdleTimeout: 8 * time.Hour, MaxAge: 168 * time.Hour, Keys: testKeys,
-			PasskeyLevel: auth.PasskeyNone}
+		cfg := auth.Config{BaseURL: "https://www.idp.acmealias.org", IdleTimeout: 8 * time.Hour, MaxAge: 168 * time.Hour, Keys: testKeys}
 		a := auth.New(gdb, dir, hasher, &recorder{}, cfg, log)
 		s := &site{mux: http.NewServeMux()}
 		Mount(Deps{Auth: a, Dir: dir, Access: access.New(gdb, dir), Log: log, Profile: testApp}).Base(s.mux)
+		setPolicy(t, dir, directory.DefaultSettingsID, uses("second-factor", "none", "second-factor", "second-factor"))
 
 		resp := s.do(t, "GET", "/login", "", nil)
 		if b := body(resp); resp.StatusCode != 200 || strings.Contains(b, `action="/login/passkey"`) || strings.Contains(b, "passkey.js") {
@@ -245,9 +245,8 @@ func TestLoginPasskeyLevelNone(t *testing.T) {
 			t.Errorf("logged: %s", logs.String())
 		}
 
-		// A state sealed by the same keys under a level that offers passkey sign-in.
-		cfg.PasskeyLevel = auth.PasskeySignIn
-		po, err := auth.New(gdb, directory.New(gdb, log), hasher, &recorder{}, cfg, log).LoginPasskeyOptions()
+		// A state sealed by the same keys under uses that offer passkey sign-in.
+		po, err := a.LoginPasskeyOptions(directory.Effective(directory.Settings{}, directory.Settings{}))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -258,12 +257,33 @@ func TestLoginPasskeyLevelNone(t *testing.T) {
 		posted := s.do(t, "POST", "/login/passkey", "", form(po.State))
 		gb, pb := body(garbage), body(posted)
 		if garbage.StatusCode != 401 || posted.StatusCode != garbage.StatusCode || pb != gb || sessionCookie(posted) != "" {
-			t.Errorf("posted at none: %d vs %d\n%s\n%s", posted.StatusCode, garbage.StatusCode, pb, gb)
+			t.Errorf("posted while off: %d vs %d\n%s\n%s", posted.StatusCode, garbage.StatusCode, pb, gb)
 		}
 		if strings.Contains(logs.String(), "level=ERROR") {
 			t.Errorf("logged: %s", logs.String())
 		}
 	})
+}
+
+// uses is a policy patch of the passkey uses in the order key-uv key synced-uv synced; "" unsets.
+func uses(u ...string) directory.PolicyPatch {
+	var p directory.PolicyPatch
+	for i, n := range u {
+		v := new(n)
+		if n == "" {
+			v = nil
+		}
+		p.Passkeys[i] = &v
+	}
+	return p
+}
+
+// defaultOf is the PolicyOf of a return target no policy governs.
+func defaultOf(gdb *gorm.DB) auth.PolicyOf {
+	dir := directory.New(gdb, slog.New(slog.DiscardHandler))
+	return func(ctx context.Context, _ string) (directory.SignInPolicy, error) {
+		return dir.PolicyFor(ctx, directory.DefaultSettingsID)
+	}
 }
 
 // addPasskey registers a software passkey for the session's user through the service.

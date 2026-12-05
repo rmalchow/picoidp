@@ -129,6 +129,7 @@ type grant struct {
 	RefreshHash   *string    `gorm:"column:refresh_hash"`
 	AuthTime      time.Time  `gorm:"column:auth_time"`
 	AMR           string     `gorm:"column:amr"`
+	Passkeys      string     `gorm:"column:passkeys"` // the session's passkey kinds, copied with AMR
 	ExpiresAt     time.Time  `gorm:"column:expires_at"`
 	MaxExpiresAt  time.Time  `gorm:"column:max_expires_at"`
 	CreatedAt     time.Time  `gorm:"column:created_at"`

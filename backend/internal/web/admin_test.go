@@ -1057,9 +1057,21 @@ func TestAdminPolicyOneHost(t *testing.T) {
 		if resp := f.req("GET", baseHost, "/api/me", nil, alice); resp.StatusCode != 200 {
 			t.Errorf("profile after the 401: %d", resp.StatusCode)
 		}
-		// alice has a factor: back through /login. carol has none: the page.
-		if resp := f.req("GET", baseHost, "/admin/", nil, alice); resp.StatusCode != 303 || resp.Header.Get("Location") != "/login?return=/admin/" {
+		// alice has a factor: the step-up (passkey-matrix design.md Decision 8). carol has none:
+		// the page.
+		if resp := f.req("GET", baseHost, "/admin/", nil, alice); resp.StatusCode != 303 || resp.Header.Get("Location") != "/login/mfa?return=/admin/" {
 			t.Errorf("alice: %d %s", resp.StatusCode, resp.Header.Get("Location"))
+		}
+		// A synced passkey alone without verification, which the default does not let sign in
+		// (made before the use was lowered): back through /login.
+		if err := gdb.Model(&auth.Session{}).Where("id = ?", cur.Session.ID).Updates(map[string]any{"amr": "hwk", "passkeys": "synced"}).Error; err != nil {
+			t.Fatal(err)
+		}
+		if resp := f.req("GET", baseHost, "/admin/", nil, alice); resp.StatusCode != 303 || resp.Header.Get("Location") != "/login?return=/admin/" {
+			t.Errorf("passkey alone: %d %s", resp.StatusCode, resp.Header.Get("Location"))
+		}
+		if err := gdb.Model(&auth.Session{}).Where("id = ?", cur.Session.ID).Updates(map[string]any{"amr": "pwd", "passkeys": ""}).Error; err != nil {
+			t.Fatal(err)
 		}
 		resp := f.req("GET", baseHost, "/admin/objects", nil, carol)
 		var b bytes.Buffer

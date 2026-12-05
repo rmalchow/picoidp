@@ -236,7 +236,7 @@ func TestConfiguredReads(t *testing.T) {
 			}
 		}
 		// Effective and Locked under the configured overridable: wiki's own require_mfa off is locked.
-		if l := Locked(d); !slices.Equal(l, []string{"require_mfa", "require_passkey", "require_approval", "signup_folder_id"}) {
+		if l := Locked(d); !slices.Equal(l, []string{"require_mfa", "require_passkey", "passkey_key_uv", "passkey_key", "passkey_synced_uv", "passkey_synced", "require_approval", "signup_folder_id"}) {
 			t.Errorf("Locked: %v", l)
 		}
 		if p := must[SignInPolicy](t)(s.PolicyFor(ctx, wiki.ID)); !p.RequireMFA || !p.AllowSignup || *p.SignupFolderID != signups.ID {

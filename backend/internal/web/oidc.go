@@ -33,6 +33,8 @@ func (h *handler) authorize(w http.ResponseWriter, r *http.Request, st *state) {
 		h.notice(w, r, st, http.StatusBadRequest, msgBadAuthorize)
 	case oidc.SignIn:
 		redirect(w, "/login?return="+url.QueryEscape(res.URL))
+	case oidc.StepUp:
+		redirect(w, "/login/mfa?return="+url.QueryEscape(res.URL))
 	case oidc.SecondFactorNeeded:
 		v := &view{st: st,
 			Notice: res.ClientName + " requires two-step sign-in. Set up an authenticator app or a passkey in your profile.",

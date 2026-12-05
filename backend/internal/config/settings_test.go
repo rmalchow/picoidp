@@ -388,3 +388,29 @@ func pngHeader(w, h int) []byte {
 	be(29, int(crc32.ChecksumIEEE(data[12:29])))
 	return data
 }
+
+// TestSettingsPasskeyUses is the configuration of the passkey uses (passkey-matrix design.md
+// Decision 11): by file and by variable, refused unless one of the three uses, overridable by name.
+func TestSettingsPasskeyUses(t *testing.T) {
+	c, err := loadFile(t, "default:\n  passkey_key: none\n  overridable: [passkey_synced_uv]\nclients:\n  hr:\n    passkey_synced_uv: second-factor\n",
+		"IDP_SETTING_PASSKEY_SYNCED=none")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := c.Settings.Default
+	if p := d.Settings.Policy; p.PasskeyKey == nil || *p.PasskeyKey != "none" || p.PasskeySynced == nil || *p.PasskeySynced != "none" ||
+		p.PasskeyKeyUV != nil || p.PasskeySyncedUV != nil || p.Overridable != "passkey_synced_uv" {
+		t.Errorf("default: %+v", p)
+	}
+	if d.Source["passkey_key"] != "IDP_SETTINGS_FILE" || d.Source["passkey_synced"] != "IDP_SETTING_PASSKEY_SYNCED" {
+		t.Errorf("sources: %v", d.Source)
+	}
+	if v := c.Settings.Clients["hr"].Settings.Policy.PasskeySyncedUV; v == nil || *v != "second-factor" {
+		t.Errorf("client: %v", v)
+	}
+	wantIn(t, refused(t, "default:\n  passkey_key: always\n"), "IDP_SETTINGS_FILE: line 2: default.passkey_key: must be sign-in, second-factor or none")
+	wantIn(t, refused(t, "", "IDP_SETTING_PASSKEY_KEY_UV=pin"), "IDP_SETTING_PASSKEY_KEY_UV: must be sign-in, second-factor or none")
+	wantIn(t, refused(t, "default:\n  passkey_key: true\n"), "default.passkey_key: must be a text")
+	wantIn(t, refused(t, "default:\n  overridable: [passkey_key]\nclients:\n  hr:\n    passkey_synced: none\n"),
+		"clients.hr.passkey_synced: the default does not let clients override passkey_synced")
+}

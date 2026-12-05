@@ -24,81 +24,70 @@ import (
 // MaxPasskeys is the most passkeys one user may register.
 const MaxPasskeys = 20
 
-// PasskeyLevel is IDP_PASSKEY_LEVEL: the level of a passkey answer without user verification.
-// An answer with user verification counts one level higher (passkey-levels design.md Decision 1).
-type PasskeyLevel string
-
-// The passkey levels; the zero value behaves as PasskeySecondFactor.
-const (
-	PasskeyNone         PasskeyLevel = "none"          // 0: an answer without user verification is refused
-	PasskeySecondFactor PasskeyLevel = "second-factor" // 1: it serves as second factor
-	PasskeySignIn       PasskeyLevel = "sign-in"       // 2: it also signs in alone
-)
-
-// ceremony is one of the three places where a passkey answers.
+// ceremony is one of the places where a passkey answers (passkey-matrix design.md Decision 6).
 type ceremony int
 
 const (
 	ceremonyRegister     ceremony = iota // My profile → Security → Add a passkey
-	ceremonySecondFactor                 // /login/mfa
+	ceremonySecondFactor                 // /login/mfa: the pending sign-in's step and the step-up
 	ceremonyPasswordless                 // "Sign in with a passkey" on /login
 )
 
-// need is the level an answer must reach in c.
-func (c ceremony) need() int {
+// need is the use an answer must have in c: sign-in for passwordless, at least second factor
+// elsewhere (for registration: any use but none).
+func (c ceremony) need() directory.PasskeyUse {
 	if c == ceremonyPasswordless {
-		return 2
+		return directory.UseSignIn
 	}
-	return 1
+	return directory.UseSecondFactor
 }
 
-// rank is the level of an answer without user verification; ok is false for an unknown value.
-func (l PasskeyLevel) rank() (r int, ok bool) {
-	switch l {
-	case PasskeyNone:
-		return 0, true
-	case "", PasskeySecondFactor:
-		return 1, true
-	case PasskeySignIn:
-		return 2, true
-	}
-	return 0, false
+// accepts reports whether an answer of kind k reaches c's need under pol's passkey uses.
+func accepts(pol directory.SignInPolicy, k directory.PasskeyKind, c ceremony) bool {
+	return pol.Use(k) >= c.need()
 }
 
-func (l PasskeyLevel) level(uv bool) int {
-	r, ok := l.rank()
-	if !ok {
-		return -1 // New refuses unknown values; fail closed all the same
-	}
-	if uv {
-		r++
-	}
-	return r
-}
+// anyKind are the candidates when no passkey is known yet (passwordless, registration): a
+// security key and a synced passkey, by their backup-eligible flag.
+var anyKind = []bool{false, true}
 
-// accepts reports whether an answer with or without user verification (the UV flag of that
-// answer's own authenticator data) reaches c's need at this level.
-func (l PasskeyLevel) accepts(c ceremony, uv bool) bool { return l.level(uv) >= c.need() }
+// kindOf is the kind of an answer of p: its stored backup-eligible flag, which go-webauthn holds
+// equal to the answer's, and the answer's user verification (passkey-matrix design.md Decision 3).
+func kindOf(p Passkey, uv bool) directory.PasskeyKind { return directory.KindOf(p.BackupEligible, uv) }
 
-// verification is the user verification to request in c's options; offered is false when no
-// answer can reach c's need (passkey-levels design.md Decision 2).
-func (l PasskeyLevel) verification(c ceremony) (v protocol.UserVerificationRequirement, offered bool) {
+// verification is the user verification to request in c's options for candidates (passkeys by
+// their backup-eligible flag) under pol (passkey-matrix design.md Decision 6); offered is false
+// when no candidate reaches c's need even with user verification.
+func verification(pol directory.SignInPolicy, candidates []bool, c ceremony) (v protocol.UserVerificationRequirement, offered bool) {
+	anyWithout, allWithout := false, true
+	for _, synced := range candidates {
+		if !accepts(pol, directory.KindOf(synced, true), c) {
+			continue
+		}
+		offered = true
+		w := accepts(pol, directory.KindOf(synced, false), c)
+		anyWithout, allWithout = anyWithout || w, allWithout && w
+	}
 	switch {
-	case !l.accepts(c, true):
-		return protocol.VerificationRequired, false
-	case !l.accepts(c, false):
-		return protocol.VerificationRequired, true
-	case c == ceremonySecondFactor:
+	case !offered || !anyWithout:
+		return protocol.VerificationRequired, offered
+	case allWithout && c == ceremonySecondFactor:
 		return protocol.VerificationDiscouraged, true
 	default:
 		return protocol.VerificationPreferred, true
 	}
 }
 
+// PolicyOf gives the sign-in policy whose passkey uses govern a ceremony for the return target
+// ret: that of the policy governing ret, the default's where none does (passkey-matrix design.md
+// Decision 5). web provides it.
+type PolicyOf func(ctx context.Context, ret string) (directory.SignInPolicy, error)
+
 // newWebAuthn configures go-webauthn for the base host (mfa design.md Decision 8): the host name
 // without port as RP ID, the URL as is as the one origin, discoverable credentials, no
 // attestation. The configured user verification, required, is only a fail-closed default: every
-// ceremony overrides it from the passkey level, and one that forgot to would demand it.
+// ceremony overrides it from the passkey uses that govern it, and one that forgot to would demand
+// it. Without attestation, a passkey's kind is what the authenticator says of itself.
 func newWebAuthn(publicURL string) (*webauthn.WebAuthn, error) {
 	u, err := url.Parse(publicURL)
 	if err != nil {
@@ -124,6 +113,18 @@ func newWebAuthn(publicURL string) (*webauthn.WebAuthn, error) {
 type waUser struct {
 	u     directory.User
 	creds []webauthn.Credential
+	keys  []Passkey // the stored rows of creds, in the same order
+}
+
+// key is the stored passkey of credential id, nil when the user has none such.
+func (w waUser) key(id []byte) *Passkey {
+	ck := credentialKey(id)
+	for i := range w.keys {
+		if w.keys[i].CredentialKey == ck {
+			return &w.keys[i]
+		}
+	}
+	return nil
 }
 
 func (w waUser) WebAuthnID() []byte { return w.u.ID[:] }
@@ -176,7 +177,7 @@ func (s *Service) waUserOf(tx *gorm.DB, u directory.User) (waUser, error) {
 	if err != nil {
 		return waUser{}, err
 	}
-	w := waUser{u: u}
+	w := waUser{u: u, keys: keys}
 	for _, p := range keys {
 		w.creds = append(w.creds, credentialOf(p))
 	}
@@ -198,8 +199,17 @@ type registerState struct {
 }
 
 // BeginPasskeyRegistration returns the registration options for the caller (to be passed to
-// navigator.credentials.create) and their sealed state.
+// navigator.credentials.create) and their sealed state. Registration is governed by the default's
+// passkey uses (passkey-matrix design.md Decision 5); ErrPasskeysOff where they accept none.
 func (s *Service) BeginPasskeyRegistration(ctx context.Context, cur *Current) (*protocol.CredentialCreation, string, error) {
+	pol, err := s.dir.PolicyFor(ctx, directory.DefaultSettingsID)
+	if err != nil {
+		return nil, "", err
+	}
+	v, offered := verification(pol, anyKind, ceremonyRegister)
+	if !offered {
+		return nil, "", ErrPasskeysOff
+	}
 	w, err := s.waUserOf(s.db.WithContext(ctx), cur.User)
 	if err != nil {
 		return nil, "", err
@@ -210,7 +220,7 @@ func (s *Service) BeginPasskeyRegistration(ctx context.Context, cur *Current) (*
 	// WithAuthenticatorSelection replaces the whole struct: copy the configured one (resident key
 	// required) and change only the user verification.
 	sel := s.wa.Config.AuthenticatorSelection
-	sel.UserVerification, _ = s.level.verification(ceremonyRegister)
+	sel.UserVerification = v
 	opts, data, err := s.wa.BeginRegistration(w, webauthn.WithAuthenticatorSelection(sel),
 		webauthn.WithExclusions(webauthn.Credentials(w.creds).CredentialDescriptors()))
 	if err != nil {
@@ -242,8 +252,14 @@ func (s *Service) FinishPasskeyRegistration(ctx context.Context, cur *Current, n
 		s.passkeyRefused("verify", u.ID, err)
 		return Passkey{}, nil, ErrPasskeyFailed
 	}
-	if !s.level.accepts(ceremonyRegister, cred.Flags.UserVerified) {
-		s.passkeyRefused("level", u.ID, fmt.Errorf("answer without user verification at IDP_PASSKEY_LEVEL=%s", s.level))
+	// The default's passkey uses in force now, never those of the options (passkey-matrix
+	// design.md Decision 5).
+	pol, err := s.dir.PolicyFor(ctx, directory.DefaultSettingsID)
+	if err != nil {
+		return Passkey{}, nil, err
+	}
+	if k := directory.KindOf(cred.Flags.BackupEligible, cred.Flags.UserVerified); !accepts(pol, k, ceremonyRegister) {
+		s.passkeyRefused("policy", u.ID, fmt.Errorf("an answer of kind %s is not accepted by the default sign-in policy", k))
 		return Passkey{}, nil, ErrPasskeyFailed
 	}
 	tr := make([]string, 0, len(cred.Transport))
@@ -411,8 +427,9 @@ func (s *Service) SecondFactors(ctx context.Context, userIDs []uuid.UUID) (map[u
 }
 
 type assertState struct {
-	User uuid.UUID            `json:"user,omitzero"` // the pending sign-in's user; zero for /login
-	Data webauthn.SessionData `json:"data"`
+	User    uuid.UUID            `json:"user,omitzero"`    // the pending sign-in's user; zero for /login
+	Session uuid.UUID            `json:"session,omitzero"` // the stepped-up session (passkey-stepup)
+	Data    webauthn.SessionData `json:"data"`
 }
 
 // PasskeyOptions are request options for navigator.credentials.get, as JSON, and their state.
@@ -421,19 +438,21 @@ type PasskeyOptions struct {
 	State string
 }
 
-func (s *Service) sealAssertion(purpose string, user uuid.UUID, opts *protocol.CredentialAssertion, data *webauthn.SessionData) (PasskeyOptions, error) {
+func (s *Service) sealAssertion(purpose string, bind assertState, opts *protocol.CredentialAssertion, data *webauthn.SessionData) (PasskeyOptions, error) {
 	b, err := json.Marshal(opts.Response)
 	if err != nil {
 		return PasskeyOptions{}, err
 	}
-	state, err := s.cfg.Keys.Seal(purpose, assertState{User: user, Data: *data}, stateTTL)
+	bind.Data = *data
+	state, err := s.cfg.Keys.Seal(purpose, bind, stateTTL)
 	return PasskeyOptions{JSON: string(b), State: state}, err
 }
 
-// LoginPasskeyOptions starts a discoverable passkey sign-in (no user known yet). It is
-// ErrPasskeyOff when the passkey level lets no answer sign in alone.
-func (s *Service) LoginPasskeyOptions() (PasskeyOptions, error) {
-	v, offered := s.level.verification(ceremonyPasswordless)
+// LoginPasskeyOptions starts a discoverable passkey sign-in (no user known yet) under pol, the
+// policy whose passkey uses govern the sign-in page's return target. It is ErrPasskeyOff when
+// they let no kind of answer sign in.
+func (s *Service) LoginPasskeyOptions(pol directory.SignInPolicy) (PasskeyOptions, error) {
+	v, offered := verification(pol, anyKind, ceremonyPasswordless)
 	if !offered {
 		return PasskeyOptions{}, ErrPasskeyOff
 	}
@@ -441,7 +460,34 @@ func (s *Service) LoginPasskeyOptions() (PasskeyOptions, error) {
 	if err != nil {
 		return PasskeyOptions{}, err
 	}
-	return s.sealAssertion("passkey-login", uuid.Nil, opts, data)
+	return s.sealAssertion("passkey-login", assertState{}, opts, data)
+}
+
+// secondFactorOptions are request options for u's passkeys whose answer with user verification
+// reaches second factor under pol, sealed under purpose with bind; nil when there is none.
+func (s *Service) secondFactorOptions(ctx context.Context, u directory.User, pol directory.SignInPolicy, purpose string, bind assertState) (*PasskeyOptions, error) {
+	w, err := s.waUserOf(s.db.WithContext(ctx), u)
+	if err != nil {
+		return nil, err
+	}
+	q := waUser{u: u}
+	var cands []bool
+	for i, p := range w.keys {
+		if accepts(pol, kindOf(p, true), ceremonySecondFactor) {
+			q.creds, q.keys = append(q.creds, w.creds[i]), append(q.keys, p)
+			cands = append(cands, p.BackupEligible)
+		}
+	}
+	v, offered := verification(pol, cands, ceremonySecondFactor)
+	if !offered {
+		return nil, nil
+	}
+	opts, data, err := s.wa.BeginLogin(q, webauthn.WithUserVerification(v))
+	if err != nil {
+		return nil, err
+	}
+	po, err := s.sealAssertion(purpose, bind, opts, data)
+	return &po, err
 }
 
 // used records an accepted assertion on the passkey row: counter, backup state, last use. An
@@ -456,9 +502,10 @@ func (s *Service) used(tx *gorm.DB, cred *webauthn.Credential) error {
 }
 
 // PasskeyLogin signs in with a passkey alone: the answer to a state of LoginPasskeyOptions from
-// a passkey of an active user. The outcome is a session, or for a user whose email is not
-// verified the pending verification remembering ret. Every failure is ErrWrongCode.
-func (s *Service) PasskeyLogin(ctx context.Context, state string, credential []byte, ret string, client Client, prevCookie string) (Outcome, error) {
+// a passkey of an active user, whose kind may sign in under the passkey uses pol gives for ret
+// when the answer arrives. The outcome is a session, or for a user whose email is not verified
+// the pending verification remembering ret. Every failure is ErrWrongCode.
+func (s *Service) PasskeyLogin(ctx context.Context, state string, credential []byte, ret string, client Client, prevCookie string, pol PolicyOf) (Outcome, error) {
 	addr := AddrKey(client.Addr)
 	if err := s.admit(ctx, stepPasskey, "", addr, nil); err != nil {
 		return Outcome{}, err
@@ -485,6 +532,7 @@ func (s *Service) PasskeyLogin(ctx context.Context, state string, credential []b
 		return wrong()
 	}
 	gdb := s.db.WithContext(ctx)
+	var w waUser
 	_, cred, err := s.wa.ValidatePasskeyLogin(func(_, handle []byte) (webauthn.User, error) {
 		id, err := uuid.FromBytes(handle)
 		if err != nil {
@@ -495,15 +543,25 @@ func (s *Service) PasskeyLogin(ctx context.Context, state string, credential []b
 			return nil, ErrWrongCode
 		}
 		found = u
-		return s.waUserOf(gdb, u)
+		w, err = s.waUserOf(gdb, u)
+		return w, err
 	}, st.Data, parsed)
 	if err != nil {
 		return wrong()
 	}
-	// The level in force now and the UV flag of this answer, never the sealed request
-	// (passkey-levels design.md Decision 3): checked before anything is recorded.
+	key := w.key(cred.ID)
+	if key == nil {
+		return wrong()
+	}
+	// The passkey uses in force now, the stored kind and the UV flag of this answer, never the
+	// sealed request (passkey-matrix design.md Decision 5): checked before anything is recorded.
+	p, err := pol(ctx, ret)
+	if err != nil {
+		return Outcome{}, err
+	}
 	uv := parsed.Response.AuthenticatorData.Flags.HasUserVerified()
-	if !s.level.accepts(ceremonyPasswordless, uv) {
+	kind := kindOf(*key, uv)
+	if !accepts(p, kind, ceremonyPasswordless) {
 		return wrong()
 	}
 	if err := s.used(gdb, cred); errors.Is(err, ErrWrongCode) {
@@ -513,44 +571,51 @@ func (s *Service) PasskeyLogin(ctx context.Context, state string, credential []b
 	}
 	s.throttle.Succeeded("", addr)
 	s.count(stepPasskey, "success")
-	amr := "hwk"
+	m := methods{AMR: "hwk", Passkeys: kind.String()}
 	if uv {
-		amr = "hwk mfa"
+		m.AMR = "hwk mfa"
 	}
-	return s.finish(ctx, found, nil, amr, ret, client, prevCookie)
+	return s.finish(ctx, found, nil, m, ret, client, prevCookie)
 }
 
-// checkPasskey verifies a passkey answer at the second-factor step for user u.
-func (s *Service) checkPasskey(ctx context.Context, u directory.User, state string, credential []byte) (bool, error) {
+// checkPasskey verifies a passkey answer of user u to a state sealed under purpose with bind (the
+// pending sign-in's user, or the stepped-up session), at the second-factor step under pol's
+// passkey uses in force now. It returns the answer's kind; ok is false for any refusal.
+func (s *Service) checkPasskey(ctx context.Context, u directory.User, purpose string, bind assertState, state string, credential []byte, pol directory.SignInPolicy) (kind directory.PasskeyKind, ok bool, err error) {
 	if len(credential) > maxCredential {
-		return false, nil
+		return 0, false, nil
 	}
 	var st assertState
-	if err := s.cfg.Keys.Open("passkey-mfa", state, &st); err != nil || st.User != u.ID {
-		return false, nil
+	if err := s.cfg.Keys.Open(purpose, state, &st); err != nil || st.User != bind.User || st.Session != bind.Session {
+		return 0, false, nil
 	}
 	parsed, err := protocol.ParseCredentialRequestResponseBytes(credential)
 	if err != nil {
-		return false, nil
+		return 0, false, nil
 	}
 	gdb := s.db.WithContext(ctx)
 	w, err := s.waUserOf(gdb, u)
 	if err != nil {
-		return false, err
+		return 0, false, err
 	}
 	cred, err := s.wa.ValidateLogin(w, st.Data, parsed)
 	if err != nil {
-		return false, nil
+		return 0, false, nil
 	}
-	if !s.level.accepts(ceremonySecondFactor, parsed.Response.AuthenticatorData.Flags.HasUserVerified()) {
-		return false, nil
+	key := w.key(cred.ID)
+	if key == nil {
+		return 0, false, nil
+	}
+	kind = kindOf(*key, parsed.Response.AuthenticatorData.Flags.HasUserVerified())
+	if !accepts(pol, kind, ceremonySecondFactor) {
+		return 0, false, nil
 	}
 	if err := s.used(gdb, cred); errors.Is(err, ErrWrongCode) {
-		return false, nil
+		return 0, false, nil
 	} else if err != nil {
-		return false, fmt.Errorf("passkey use not recorded: %w", err)
+		return 0, false, fmt.Errorf("passkey use not recorded: %w", err)
 	}
-	return true, nil
+	return kind, true, nil
 }
 
 // passkeyRefused logs why go-webauthn refused a registration answer. Its errors name the check

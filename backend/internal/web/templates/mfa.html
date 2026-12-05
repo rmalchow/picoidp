@@ -1,18 +1,22 @@
 {{define "title"}}Confirm it's you · {{.Theme.Wordmark}}{{end}}
+{{define "stepup"}}{{if .StepUp}}
+  <input type="hidden" name="return" value="{{.Return}}">{{end}}{{end}}
 {{define "content"}}
 <h1>Confirm it's you</h1>
-{{with .MFA}}
-{{if .TOTP}}
+{{if .StepUp}}<p>{{.Requires}} requires {{if .MFA.PasskeyOnly}}a passkey{{else}}two-step sign-in{{end}}.</p>
+{{end}}{{with .MFA}}
+{{if .None}}<p class="msg msg-error">None of your second factors is accepted here. Ask an administrator.</p>
+{{end}}{{if .TOTP}}
 <form method="post" action="/login/mfa">
-  <input type="hidden" name="method" value="totp">
+  <input type="hidden" name="method" value="totp">{{template "stepup" $}}
   <label><span>Code from your authenticator app</span> <input name="code" autocomplete="one-time-code" inputmode="numeric" maxlength="7" required autofocus></label>
   <button type="submit">Verify</button>
 </form>
-{{end}}{{with $.Requires}}
-<p>{{.}} requires a passkey.</p>{{end}}
+{{end}}{{if not $.StepUp}}{{with $.Requires}}
+<p>{{.}} requires a passkey.</p>{{end}}{{end}}
 {{with .Passkey}}
 <form method="post" action="/login/mfa" class="passkey" data-passkey="{{.JSON}}" hidden>
-  <input type="hidden" name="method" value="passkey">
+  <input type="hidden" name="method" value="passkey">{{template "stepup" $}}
   <input type="hidden" name="state" value="{{.State}}">
   <input type="hidden" name="credential" value="">
   {{if $.MFA.TOTP}}<p class="or"><span>or</span></p>{{end}}
@@ -24,14 +28,16 @@
 <details class="recovery"{{if not (or .TOTP .Passkey)}} open{{end}}>
   <summary>Use a recovery code</summary>
   <form method="post" action="/login/mfa">
-    <input type="hidden" name="method" value="recovery">
+    <input type="hidden" name="method" value="recovery">{{template "stepup" $}}
     <label><span>Recovery code</span> <input name="code" autocomplete="off" autocapitalize="off" spellcheck="false" required></label>
     <button type="submit">Verify</button>
   </form>
 </details>
 {{end}}
 {{end}}
-{{with .Requires}}<p class="aside"><a href="/login/mfa/cancel">Lost your passkey? Sign in to My profile with another factor</a></p>
+{{if .StepUp}}{{if .MFA.OnlyPasskey}}<p class="aside"><a href="/profile/security">Lost your passkey?</a></p>
+{{end}}<p class="aside"><a href="/login?return={{.Return}}">Sign in again</a></p>
+{{else}}{{with .Requires}}<p class="aside"><a href="/login/mfa/cancel">Lost your passkey? Sign in to My profile with another factor</a></p>
 {{end}}<p class="aside"><a href="/login">Cancel</a></p>
-<script src="/static/passkey.js" defer></script>
+{{end}}<script src="/static/passkey.js" defer></script>
 {{end}}

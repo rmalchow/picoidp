@@ -17,8 +17,11 @@ import (
 
 // SoftKey is a software WebAuthn authenticator for tests (passkey-levels design.md Decision 8),
 // standard library only: a P-256 key, a none attestation and hand-encoded CBOR. uv says whether
-// its answers carry the user-verified flag.
+// its answers carry the user-verified flag; BackupEligible whether they carry the
+// backup-eligible flag, a synced passkey's (passkey-matrix design.md Decision 3).
 type SoftKey struct {
+	BackupEligible bool
+
 	t       *testing.T
 	key     *ecdsa.PrivateKey
 	id      []byte
@@ -31,6 +34,7 @@ type SoftKey struct {
 const (
 	flagUP = 0x01
 	flagUV = 0x04
+	flagBE = 0x08
 	flagAT = 0x40
 )
 
@@ -103,11 +107,15 @@ func (k *SoftKey) clientData(typ, challenge string) []byte {
 	return b
 }
 
-func flagsFor(uv bool) byte {
+func (k *SoftKey) flagsFor(uv bool) byte {
+	f := byte(flagUP)
 	if uv {
-		return flagUP | flagUV
+		f |= flagUV
 	}
-	return flagUP
+	if k.BackupEligible {
+		f |= flagBE
+	}
+	return f
 }
 
 // Register answers registration options as navigator.credentials.create would.
@@ -119,7 +127,7 @@ func (k *SoftKey) Register(opts *protocol.CredentialCreation, uv bool) []byte {
 	}
 	k.user = id
 	cd := k.clientData("webauthn.create", b64.EncodeToString(opts.Response.Challenge))
-	ad := k.authData(flagsFor(uv)|flagAT, true)
+	ad := k.authData(k.flagsFor(uv)|flagAT, true)
 	// {"fmt": "none", "attStmt": {}, "authData": ad}, keys in canonical order.
 	att := []byte{0xa3, 0x63, 'f', 'm', 't', 0x64, 'n', 'o', 'n', 'e', 0x67, 'a', 't', 't', 'S', 't', 'm', 't', 0xa0,
 		0x68, 'a', 'u', 't', 'h', 'D', 'a', 't', 'a'}
@@ -139,7 +147,7 @@ func (k *SoftKey) Assert(optionsJSON string, uv bool) []byte {
 		k.t.Fatal(err)
 	}
 	cd := k.clientData("webauthn.get", o.Challenge)
-	ad := k.authData(flagsFor(uv), false)
+	ad := k.authData(k.flagsFor(uv), false)
 	h := sha256.Sum256(cd)
 	digest := sha256.Sum256(append(append([]byte{}, ad...), h[:]...))
 	sig, err := ecdsa.SignASN1(rand.Reader, k.key, digest[:])

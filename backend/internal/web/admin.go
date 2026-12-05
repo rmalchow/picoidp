@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	"gitlab.rand0m.me/share/idp/backend/internal/access"
+	"gitlab.rand0m.me/share/idp/backend/internal/auth"
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
 )
 
@@ -44,7 +45,8 @@ func (h *handler) caller(w http.ResponseWriter, r *http.Request) (*directory.Use
 		}
 		// A session that does not meet the default's sign-in policy is no caller, and kept:
 		// the profile accepts it (sign-in-policy design.md Decision 8).
-		if meets, _, err := h.meetsDefault(r.Context(), st.cur.Session); err != nil || !meets {
+		pol, err := h.dir.PolicyFor(r.Context(), directory.DefaultSettingsID)
+		if err != nil || !auth.Meets(st.cur.Session.AMR, st.cur.Session.Passkeys, pol, false) {
 			return nil, err
 		}
 		return &st.cur.User, nil

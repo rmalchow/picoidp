@@ -31,6 +31,10 @@ const (
 	Invalid Outcome = iota
 	// SignIn: send the browser to /login with Result.URL (the canonical request) as return target.
 	SignIn
+	// StepUp: send the browser to the step-up, /login/mfa, with Result.URL (the canonical request
+	// and its max_age) as return target: the session holds the password and the user has a factor
+	// that would meet the request (passkey-matrix design.md Decision 8).
+	StepUp
 	// SecondFactorNeeded: the request demands a second factor (a passkey, when Result.Passkey)
 	// the user does not have.
 	SecondFactorNeeded
@@ -161,6 +165,13 @@ func (s *Service) Authorize(ctx context.Context, q url.Values, sess *auth.Sessio
 	if len(r.canonical) > maxCanonical {
 		return r.fail(s.issuer, "invalid_request", "request too long"), nil
 	}
+	// The step-up keeps the session's authentication time, so its target keeps max_age, which
+	// Authorize checks again after it (passkey-matrix design.md Decision 8).
+	stepUpURL := r.canonical
+	if r.maxAge >= 0 {
+		canon.Set("max_age", strconv.Itoa(r.maxAge))
+		stepUpURL = "/oauth2/authorize?" + canon.Encode()
+	}
 
 	// 3. Sign-in needed?
 	now := s.now()
@@ -169,32 +180,35 @@ func (s *Service) Authorize(ctx context.Context, q url.Values, sess *auth.Sessio
 		signIn = r.maxAge == 0 || int64(now.Sub(sess.AuthTime)/time.Second) > int64(r.maxAge)
 	}
 	// The policy is read only when it can matter: a session, and no sign-in forced anyway
-	// (sign-in-policy design.md Decision 5). idp-admin gets the default's.
-	needFactor, wantPasskey := false, false
+	// (sign-in-policy design.md Decision 5). idp-admin gets the default's. Every session is
+	// judged, since its first factor must count under the client's passkey uses
+	// (passkey-matrix design.md Decisions 8, 9).
+	stepUp, needFactor, wantPasskey := false, false, false
 	if !signIn {
 		pol, err := s.dir.PolicyFor(ctx, c.ID)
 		if err != nil {
 			return Result{}, err
 		}
-		wantMFA := r.mfa || pol.MFA()
 		wantPasskey = pol.RequirePasskey
-		if wantMFA && !auth.Meets(sess.AMR, wantMFA, wantPasskey) {
-			has := auth.HasSecondFactor
-			if wantPasskey {
-				has = auth.HasPasskey
+		if !auth.Meets(sess.AMR, sess.Passkeys, pol, r.mfa) {
+			if !auth.HasPassword(sess.AMR) {
+				signIn = true
+			} else {
+				ok, err := s.auth.HasFactor(ctx, sess.UserID, pol, wantPasskey)
+				if err != nil {
+					return Result{}, err
+				}
+				stepUp, needFactor = ok, !ok
 			}
-			ok, err := has(s.db.WithContext(ctx), sess.UserID)
-			if err != nil {
-				return Result{}, err
-			}
-			signIn, needFactor = ok, !ok
 		}
 	}
 	switch {
-	case (signIn || needFactor) && r.promptNone:
+	case (signIn || stepUp || needFactor) && r.promptNone:
 		return r.fail(s.issuer, "login_required", ""), nil
 	case signIn:
 		return Result{Outcome: SignIn, URL: r.canonical, ClientName: c.Name}, nil
+	case stepUp:
+		return Result{Outcome: StepUp, URL: stepUpURL, ClientName: c.Name}, nil
 	case needFactor:
 		return Result{Outcome: SecondFactorNeeded, ClientName: c.Name, Passkey: wantPasskey}, nil
 	}
@@ -236,7 +250,7 @@ func (s *Service) issueCode(ctx context.Context, r *authRequest, sess *auth.Sess
 	g := grant{
 		ID: uuid.Must(uuid.NewV7()), ClientID: r.client.ID, UserID: sess.UserID, SessionID: sess.ID,
 		Scope: r.scope, Nonce: r.nonce, RedirectURI: r.redirectURI, CodeChallenge: r.challenge,
-		CodeHash: hash(code), AuthTime: utc(sess.AuthTime), AMR: sess.AMR,
+		CodeHash: hash(code), AuthTime: utc(sess.AuthTime), AMR: sess.AMR, Passkeys: sess.Passkeys,
 		ExpiresAt: now.Add(codeTTL), MaxExpiresAt: now.Add(codeTTL), CreatedAt: now, UpdatedAt: now,
 	}
 	return code, s.db.WithContext(ctx).Create(&g).Error

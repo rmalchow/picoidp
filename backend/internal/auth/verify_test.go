@@ -382,7 +382,7 @@ func TestVerifyAfterFactors(t *testing.T) {
 		}
 		*f.clock = f.clock.Add(time.Minute)
 		at := f.s.ts()
-		out, ret, err := f.s.SecondFactor(ctx, o.Pending, Factor{Method: MethodTOTP, Code: f.code(seed, 0)}, client, "")
+		out, ret, err := f.s.SecondFactor(ctx, o.Pending, Factor{Method: MethodTOTP, Code: f.code(seed, 0)}, client, "", f.defaultOf)
 		if err != nil || out.Cookie != "" || out.Verify == "" || ret != "/profile/" {
 			t.Fatalf("second factor: %+v %v", out, err)
 		}
@@ -398,16 +398,18 @@ func TestVerifyAfterFactors(t *testing.T) {
 		}
 	})
 	each(t, func(t *testing.T, f *fixture) {
-		k, _, err := f.registerKey(t, f.current(t), PasskeySecondFactor, true)
+		// carl's case (passkey-matrix design.md Decision 7): the kind travels with the pending
+		// verification.
+		k, _, err := f.registerKind(t, f.current(t), true, true)
 		if err != nil {
 			t.Fatal(err)
 		}
 		f.unverify(t)
-		po, err := f.s.LoginPasskeyOptions()
+		po, err := f.s.LoginPasskeyOptions(f.defaultPolicy(t))
 		if err != nil {
 			t.Fatal(err)
 		}
-		out, err := f.s.PasskeyLogin(ctx, po.State, k.Assert(po.JSON, true), "/profile/security", client, "")
+		out, err := f.s.PasskeyLogin(ctx, po.State, k.Assert(po.JSON, true), "/profile/security", client, "", f.defaultOf)
 		if err != nil || out.Cookie != "" || out.Verify == "" {
 			t.Fatalf("passkey: %+v %v", out, err)
 		}
@@ -417,10 +419,28 @@ func TestVerifyAfterFactors(t *testing.T) {
 		}
 		code, _ := f.verifyMail(t)
 		cookie, _, err := f.s.VerifyCode(ctx, out.Verify, code, client, "")
-		if err != nil || f.cur(t, cookie).Session.AMR != "hwk mfa" {
-			t.Errorf("code after passkey: %v", err)
+		if s := f.cur(t, cookie).Session; err != nil || s.AMR != "hwk mfa" || s.Passkeys != "synced-uv" {
+			t.Errorf("code after passkey: %+v %v", s, err)
+		}
+		// A pending verification sealed before passkey-matrix names no kind: it signs in again.
+		old, err := f.s.cfg.Keys.Seal(verifyPurpose, verifyState{User: f.alice.ID, AMR: "hwk mfa", At: f.s.ts(), Return: "/"}, VerifyTTL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.s.completeVerifyToken(t, old); !errors.Is(err, ErrPendingInvalid) {
+			t.Errorf("pre-upgrade verification: %v", err)
 		}
 	})
+}
+
+// completeVerifyToken opens and completes a sealed pending verification.
+func (s *Service) completeVerifyToken(t *testing.T, token string) (string, error) {
+	t.Helper()
+	st, u, err := s.openVerify(ctx, token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s.completeVerify(ctx, st, u, client, "")
 }
 
 func TestVerifyThrottle(t *testing.T) {
@@ -435,7 +455,7 @@ func TestVerifyThrottle(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			out, _, err := f.s.SecondFactor(ctx, o.Pending, Factor{Method: MethodTOTP, Code: f.code(seed, offset)}, cl, "")
+			out, _, err := f.s.SecondFactor(ctx, o.Pending, Factor{Method: MethodTOTP, Code: f.code(seed, offset)}, cl, "", f.defaultOf)
 			if err != nil || out.Verify == "" {
 				t.Fatal(out, err)
 			}

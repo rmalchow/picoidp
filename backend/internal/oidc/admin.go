@@ -101,5 +101,5 @@ func (s *Service) AdminSession(ctx context.Context, cookie string) (sess *AdminS
 	if err != nil {
 		return nil, false, err
 	}
-	return &AdminSession{User: u, SessionID: g.SessionID}, auth.Meets(g.AMR, pol.MFA(), pol.RequirePasskey), nil
+	return &AdminSession{User: u, SessionID: g.SessionID}, auth.Meets(g.AMR, g.Passkeys, pol, false), nil
 }

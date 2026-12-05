@@ -47,13 +47,17 @@ func (h *handler) loginForm(w http.ResponseWriter, r *http.Request, st *state) {
 }
 
 // renderLogin renders the sign-in page with fresh passkey options: also after a failure, so that
-// the passkey button keeps working. Where the passkey level offers no passkey sign-in, the page
-// has no button.
+// the passkey button keeps working. Where the passkey uses that govern the return target let no
+// kind of passkey sign in, the page has no button.
 func (h *handler) renderLogin(w http.ResponseWriter, r *http.Request, status int, v *view) {
-	switch po, err := h.auth.LoginPasskeyOptions(); {
-	case err == nil:
-		v.Passkey = &po
-	case !errors.Is(err, auth.ErrPasskeyOff): // ErrPasskeyOff: not offered at this level
+	pol, err := h.passkeyPolicy(r.Context(), v.Return)
+	if err == nil {
+		var po auth.PasskeyOptions
+		if po, err = h.auth.LoginPasskeyOptions(pol); err == nil {
+			v.Passkey = &po
+		}
+	}
+	if err != nil && !errors.Is(err, auth.ErrPasskeyOff) { // ErrPasskeyOff: not offered here
 		h.log.ErrorContext(r.Context(), "passkey options", "error", err)
 	}
 	v.Signup = h.signupLink(r, v.Return)
@@ -66,9 +70,9 @@ func (h *handler) login(w http.ResponseWriter, r *http.Request, st *state) {
 	if c, err := r.Cookie(cookieName); err == nil {
 		prev = c.Value
 	}
-	passkeyOnly := func(ctx context.Context) (bool, error) {
+	passkeyOnly := func(ctx context.Context) (directory.SignInPolicy, bool, error) {
 		pol, governed, err := h.returnPolicy(ctx, ret)
-		return governed && pol.RequirePasskey, err
+		return pol, governed && pol.RequirePasskey, err
 	}
 	out, err := h.auth.Login(r.Context(), login, password, ret, h.client(r), prev, passkeyOnly)
 	var th *auth.ThrottledError

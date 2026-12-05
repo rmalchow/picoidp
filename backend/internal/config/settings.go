@@ -38,6 +38,7 @@ const (
 	kBool
 	kFolder
 	kOverridable
+	kPasskeyUse
 )
 
 // settingFields are the configuration's field names (the file's keys; upper-cased, the
@@ -51,13 +52,17 @@ var settingFields = []settingField{
 	{"wordmark", "wordmark", kText}, {"heading", "heading", kText}, {"message", "message", kText},
 	{"accent", "accent", kAccent}, {"logo", "logo", kImage}, {"background", "background", kImage},
 	{"require_mfa", "require_mfa", kBool}, {"require_passkey", "require_passkey", kBool},
+	{"passkey_key_uv", "passkey_key_uv", kPasskeyUse}, {"passkey_key", "passkey_key", kPasskeyUse},
+	{"passkey_synced_uv", "passkey_synced_uv", kPasskeyUse}, {"passkey_synced", "passkey_synced", kPasskeyUse},
 	{"allow_signup", "allow_signup", kBool}, {"require_approval", "require_approval", kBool},
 	{"signup_folder", "signup_folder_id", kFolder}, {"overridable", "overridable", kOverridable},
 }
 
 // overridableNames maps the configuration's policy field names to the API's.
 var overridableNames = map[string]string{
-	"require_mfa": "require_mfa", "require_passkey": "require_passkey", "allow_signup": "allow_signup",
+	"require_mfa": "require_mfa", "require_passkey": "require_passkey", "passkey_key_uv": "passkey_key_uv",
+	"passkey_key": "passkey_key", "passkey_synced_uv": "passkey_synced_uv", "passkey_synced": "passkey_synced",
+	"allow_signup":     "allow_signup",
 	"require_approval": "require_approval", "signup_folder": "signup_folder_id",
 }
 
@@ -389,6 +394,22 @@ func (r *settingsReader) set(sc *directory.ConfiguredScope, api string, kind int
 			st.Policy.AllowSignup = &b
 		case "require_approval":
 			st.Policy.RequireApproval = &b
+		}
+	case kPasskeyUse:
+		v := val.(string)
+		if _, ok := directory.ParsePasskeyUse(v); !ok {
+			return fail("must be sign-in, second-factor or none")
+		}
+		k := slices.Index(directory.PasskeyFields[:], api)
+		switch k {
+		case 0:
+			st.Policy.PasskeyKeyUV = &v
+		case 1:
+			st.Policy.PasskeyKey = &v
+		case 2:
+			st.Policy.PasskeySyncedUV = &v
+		default:
+			st.Policy.PasskeySynced = &v
 		}
 	case kFolder:
 		p := val.(string)

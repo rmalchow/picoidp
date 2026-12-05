@@ -29,17 +29,20 @@ func goldenViews() map[string]struct {
 		page string
 		v    *view
 	}{
-		"login":            {"login", &view{Return: "/oauth2/authorize?client_id=crm&state=x"}},
-		"login-signup":     {"login", &view{Return: "/profile/", Signup: &signupView{Link: "/signup?return=%2Fprofile%2F"}}},
-		"login-passkey":    {"login", &view{Return: "/profile/", Passkey: pk, Error: msgBadCredentials, Login: "alice"}},
-		"mfa":              {"mfa", &view{MFA: &auth.Pending{Return: "/profile/", TOTP: true, Recovery: true, Passkey: pk}, Passkey: pk}},
-		"logout":           {"logout", &view{st: signedIn, Action: "/oauth2/logout", Hidden: map[string]string{"client_id": "crm", "state": "s"}}},
-		"forgot":           {"forgot", &view{}},
-		"reset":            {"reset", &view{Token: "fixed-reset-token", Error: msgMismatch}},
-		"notice":           {"notice", &view{Notice: msgForgotSent}},
-		"notice-with-link": {"notice", &view{st: signedIn, Notice: msgInvalidLink, Link: "/password/forgot", LinkText: "Request a new link"}},
-		"email":            {"email", &view{Verify: &auth.PendingVerify{Email: "b***@example.org", Return: "/profile/"}, Error: msgEmailWrongCode}},
-		"email-verify":     {"email-verify", &view{Token: "fixed-verify-token"}},
+		"login":              {"login", &view{Return: "/oauth2/authorize?client_id=crm&state=x"}},
+		"login-signup":       {"login", &view{Return: "/profile/", Signup: &signupView{Link: "/signup?return=%2Fprofile%2F"}}},
+		"login-passkey":      {"login", &view{Return: "/profile/", Passkey: pk, Error: msgBadCredentials, Login: "alice"}},
+		"mfa":                {"mfa", &view{MFA: &auth.Pending{Return: "/profile/", TOTP: true, Recovery: true, Passkey: pk}, Passkey: pk}},
+		"mfa-none":           {"mfa", &view{MFA: &auth.Pending{Return: "/profile/"}}},
+		"mfa-stepup":         {"mfa", &view{st: signedIn, MFA: &auth.Pending{TOTP: true, Recovery: true, Passkey: pk}, Passkey: pk, StepUp: true, Return: "/oauth2/authorize?client_id=crm&state=x", Requires: "This application"}},
+		"mfa-stepup-passkey": {"mfa", &view{st: signedIn, MFA: &auth.Pending{Passkey: pk, PasskeyOnly: true}, Passkey: pk, StepUp: true, Return: "/admin/", Requires: "The administration"}},
+		"logout":             {"logout", &view{st: signedIn, Action: "/oauth2/logout", Hidden: map[string]string{"client_id": "crm", "state": "s"}}},
+		"forgot":             {"forgot", &view{}},
+		"reset":              {"reset", &view{Token: "fixed-reset-token", Error: msgMismatch}},
+		"notice":             {"notice", &view{Notice: msgForgotSent}},
+		"notice-with-link":   {"notice", &view{st: signedIn, Notice: msgInvalidLink, Link: "/password/forgot", LinkText: "Request a new link"}},
+		"email":              {"email", &view{Verify: &auth.PendingVerify{Email: "b***@example.org", Return: "/profile/"}, Error: msgEmailWrongCode}},
+		"email-verify":       {"email-verify", &view{Token: "fixed-verify-token"}},
 	}
 }
 

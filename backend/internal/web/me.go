@@ -61,7 +61,8 @@ func (h *handler) mountAPI(mux *http.ServeMux) {
 	}
 }
 
-// api sets the API headers and requires a valid session, answering 401 without one.
+// api sets the API headers and requires a valid session that My profile accepts, answering 401
+// without one.
 func (h *handler) api(fn func(http.ResponseWriter, *http.Request, me)) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
@@ -70,6 +71,18 @@ func (h *handler) api(fn func(http.ResponseWriter, *http.Request, me)) http.Hand
 		if err != nil {
 			h.apiFail(w, r, err)
 			return
+		}
+		if st.cur != nil {
+			// A session whose first factor does not count under the default's passkey uses is
+			// no session here, and is kept (passkey-matrix design.md Decision 5).
+			ok, err := h.profileSession(r.Context(), st.cur)
+			if err != nil {
+				h.apiFail(w, r, err)
+				return
+			}
+			if !ok {
+				st.cur = nil
+			}
 		}
 		if st.cur == nil {
 			apiError(w, http.StatusUnauthorized, "unauthenticated", "sign in first", "")
@@ -123,6 +136,8 @@ func (h *handler) apiFail(w http.ResponseWriter, r *http.Request, err error) {
 		apiError(w, http.StatusBadRequest, "passkey_failed", err.Error(), "")
 	case errors.Is(err, auth.ErrTOTPExists):
 		apiError(w, http.StatusConflict, "totp_exists", err.Error(), "")
+	case errors.Is(err, auth.ErrPasskeysOff):
+		apiError(w, http.StatusConflict, "passkeys_off", err.Error(), "")
 	case errors.Is(err, auth.ErrTooManyPasskeys):
 		apiError(w, http.StatusConflict, "too_many", "at most 20 passkeys", "")
 	case errors.Is(err, auth.ErrNoSecondFactor):
