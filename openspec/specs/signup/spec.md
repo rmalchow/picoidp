@@ -39,7 +39,8 @@ username, an email address, an optional display name defaulting to the username,
 otherwise it SHALL redirect to `/login` with the same return target. `POST /signup` SHALL be refused with
 403 and send nothing while sign-up is closed for the scope. It SHALL apply the directory's rules for users
 and the rules for a new password, refuse two differing passwords and a username another user has, and
-answer a refusal with the form, the values kept except the passwords and the refusal at its field.
+answer a refusal with the form, the values kept except the passwords and any value over its maximum
+under the form request limits, and the refusal at its field.
 Otherwise it SHALL email a sign-up link to the address and answer with a page saying so, identically
 whether or not the address belongs to a user. It SHALL create no user.
 
@@ -66,6 +67,10 @@ whether or not the address belongs to a user. It SHALL create no user.
 #### Scenario: Closed meanwhile
 - **WHEN** the form is posted after sign-up was closed for its scope
 - **THEN** the response is 403 and no email is sent
+
+#### Scenario: Over-long username not kept
+- **WHEN** a username of 5000 characters is posted to `/signup` with a valid address and password
+- **THEN** the form is shown again with the username field empty and refused as too long, the address kept, and no email is sent
 
 ### Requirement: Sign-up email
 The sign-up email SHALL contain no value entered on the form. The idp

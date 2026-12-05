@@ -10,7 +10,8 @@ field name. A request without a caller SHALL be answered with 401. A request wit
 HEAD or OPTIONS SHALL be refused with 403 when the browser marks it as cross-origin, same-site included. A
 request body SHALL be accepted only as `application/json`, except an image upload, accepted only as
 `image/png`, `image/jpeg` or `image/webp`; any other SHALL be refused with 415, and a JSON body with an
-unknown field SHALL be refused. A query parameter or body field whose value is malformed or out of range
+unknown field SHALL be refused. A JSON body SHALL be at most 64 KiB, read no further, and a larger one
+SHALL be refused with 413; an image body SHALL be bounded by its own rules. A query parameter or body field whose value is malformed or out of range
 SHALL be refused with 400. Every write SHALL be recorded in the audit trail with the caller as actor,
 in the same transaction.
 
@@ -29,6 +30,10 @@ in the same transaction.
 #### Scenario: Image as a form
 - **WHEN** a logo is put to `/api/theme/logo` as `multipart/form-data`
 - **THEN** it is refused with 415 and the theme is unchanged
+
+#### Scenario: Oversized JSON body
+- **WHEN** `PATCH /api/objects/{id}` arrives with a JSON body of 100 KiB
+- **THEN** it is refused with 413 and the object is unchanged
 
 ### Requirement: Caller
 Without `IDP_ADMIN_URL`, the caller SHALL be the user of the request's idp session, provided that session

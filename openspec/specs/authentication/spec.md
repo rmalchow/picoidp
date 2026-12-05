@@ -42,7 +42,9 @@ failure, and be logged as an error naming the user, not the hash.
 `POST /login` SHALL succeed only for an active user whose password matches. Every failure (unknown name,
 wrong password, inactive user, no password set) SHALL produce the same response and SHALL take comparable
 time, except that a user awaiting approval who is enabled and not expired and whose password matches
-SHALL be answered with 403 and a page saying that the account awaits approval, and SHALL get no session. A
+SHALL be answered with 403 and a page saying that the account awaits approval, and SHALL get no session. A name
+or password over its maximum under the form request limits SHALL be such a failure, decided without
+looking the name up. A
 successful sign-in of a user without a second factor SHALL complete the sign-in. A successful password
 check of a user with a second factor SHALL create no session and SHALL continue with the second-factor
 step. Completing a sign-in SHALL, for a user whose email is verified, create a new session, end the
@@ -76,6 +78,14 @@ verified it SHALL create no session and SHALL continue with the email verificati
 #### Scenario: Awaiting approval, wrong password
 - **WHEN** nina, who awaits approval, posts a wrong password to `/login`
 - **THEN** the response is the same as for an unknown username
+
+#### Scenario: Over-long name
+- **WHEN** a name of 300 characters and any password are posted to `/login`
+- **THEN** the response is the same as for an unknown username, in comparable time, the name field of the page is empty, and no user is looked up
+
+#### Scenario: Over-long password
+- **WHEN** alice's username and a password of 1025 characters are posted to `/login`
+- **THEN** the response is the same as for a wrong password, the attempt counts against `alice` like a wrong password, and no session is created
 
 ### Requirement: Sessions
 A session SHALL be identified by a cookie `__Host-idp_session` (host-only, `Path=/`, Secure, HttpOnly,
@@ -215,7 +225,9 @@ address, passkey answers per client address, the
 current-password checks of a password change per user and per client address, sign-up requests per
 email address as entered and per client address, and the password checks of a sign-up confirmation per
 token identifier and per client address, the client-address counts of sign-up and its confirmation being
-kept apart from those of sign-in; password-reset requests SHALL be counted per client address. An attempt SHALL be counted when it is admitted, so that concurrent attempts cannot pass
+kept apart from those of sign-in; password-reset requests SHALL be counted per client address. An empty
+account name or sign-up email address, or one over its maximum under the form request limits, SHALL be
+counted per client address only. An attempt SHALL be counted when it is admitted, so that concurrent attempts cannot pass
 together. After five counted failures of a key, the next attempt on it SHALL be refused without checking
 the password, code or passkey, and without sending any email, with status 429, until a delay has passed
 since the last counted attempt: one second after the fifth, doubling with each further one, up to one
@@ -262,6 +274,10 @@ SHALL be forgotten fifteen minutes after its delay has run out. Accounts SHALL N
 #### Scenario: Sign-ups do not slow sign-ins
 - **WHEN** ten sign-ups arrive from one client address within a second, and then alice signs in from that address with her correct password
 - **THEN** her sign-in is not refused with 429
+
+#### Scenario: Over-long names are not keys
+- **WHEN** fifty sign-ins with fifty different names of 300 characters arrive from one client address
+- **THEN** those admitted are counted on that address only, and no account name count holds any of the names
 
 ### Requirement: Client address
 The client address SHALL be the connection's peer address, unless the peer is in `IDP_TRUSTED_PROXIES`
@@ -663,4 +679,39 @@ the same transaction, naming the user, the user as actor, and how it was verifie
 #### Scenario: Already verified
 - **WHEN** alice, whose email is verified, sets a password through a reset link
 - **THEN** no `user.email.verified` event is recorded
+
+### Requirement: Form request limits
+Every form post to the server-rendered pages, on the base host and on the admin host, SHALL be read
+with a body limit of 64 KiB enforced before the form is parsed; a larger body, or one that is not
+form-encoded, SHALL be read as a form without fields. Every field of these forms, and every link token
+a page takes from its query, SHALL have a maximum length no shorter than its longest legitimate value:
+a value bounded by the directory's rules or the password rules SHALL have that bound, a sign-in name
+that of an email address, and a value the idp sealed or signed itself the body limit alone. A value
+over its maximum SHALL be answered as that form answers invalid input in that field, before the value
+is looked up, folded into a comparison key or hashed; it SHALL NOT become a throttle key and SHALL NOT
+be shown back on any page.
+
+#### Scenario: Oversized sign-in body
+- **WHEN** a body of 1 MiB is posted to `/login`
+- **THEN** at most 64 KiB of it is read and the response is the same as for an unknown username
+
+#### Scenario: Form not form-encoded
+- **WHEN** alice's username and correct password are posted to `/login` as `multipart/form-data`
+- **THEN** the response is the same as for an unknown username and no session is created
+
+#### Scenario: Over-long code
+- **WHEN** a recovery code of 1 000 characters is posted to `/login/mfa` with a valid pending sign-in
+- **THEN** it is refused as a wrong code, counted on the user's second-factor count, and none of the user's recovery codes is looked up
+
+#### Scenario: Over-long reset token
+- **WHEN** `/password/reset` is posted with a token of 1 000 characters and two different new passwords
+- **THEN** the page says the link is invalid or has expired, does not contain the token, and no reset is looked up
+
+#### Scenario: Over-long forgot-password name
+- **WHEN** a name of 300 characters is posted to `/password/forgot`
+- **THEN** the page is the same as for any other name and no user is looked up
+
+#### Scenario: Largest passkey answer
+- **WHEN** alice, who has 20 passkeys each with a credential id of 1023 bytes, answers the second-factor step with one of them
+- **THEN** the answer is accepted
 
