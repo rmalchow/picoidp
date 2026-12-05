@@ -31,17 +31,18 @@ func TestParse(t *testing.T) {
 		{
 			url:     "mysql://idp:s3cret@db:3306/idp?tls=true",
 			dialect: "mysql", host: "db:3306", name: "idp",
-			mysql: "idp:s3cret@tcp(db:3306)/idp?charset=utf8mb4&parseTime=true&tls=true",
+			mysql: "idp:s3cret@tcp(db:3306)/idp?charset=utf8mb4&interpolateParams=true&parseTime=true&tls=true",
 		},
 		{
 			// A password with '@', '/' and '?' (the last two percent-encoded, as URLs need).
 			url:     "mysql://idp:p@s%2Fs%3Fw@db/idp",
 			dialect: "mysql", host: "db:3306", name: "idp",
-			mysql: "idp:p@s/s?w@tcp(db:3306)/idp?charset=utf8mb4&parseTime=true",
+			mysql: "idp:p@s/s?w@tcp(db:3306)/idp?charset=utf8mb4&interpolateParams=true&parseTime=true",
 		},
 		{
-			// The forced settings win over the operator's.
-			url:     "mysql://root:x@db:3307/idp?parseTime=false&loc=Europe%2FBerlin&charset=latin1&timeout=5s",
+			// The forced settings win over the operator's; interpolateParams is only a default,
+			// the URL may switch it off.
+			url:     "mysql://root:x@db:3307/idp?parseTime=false&loc=Europe%2FBerlin&charset=latin1&timeout=5s&interpolateParams=false",
 			dialect: "mysql", host: "db:3307", name: "idp",
 			mysql: "root:x@tcp(db:3307)/idp?charset=utf8mb4&parseTime=true&timeout=5s",
 		},
@@ -83,6 +84,7 @@ func TestParseRefuses(t *testing.T) {
 		"postgres://idp:s3cret@db/idp?TimeZone=Europe/Berlin",
 		"postgresql://idp:s3cret@db/idp?sslmode=disable&timezone=UTC",
 		"postgres://idp:s3cret@db/idp?time_zone=UTC",
+		"mysql://idp:s3cret@db/idp?character_set_client=gbk",
 		"://idp:s3cret@db/idp",
 		"idp:s3cret@tcp(db:3306)/idp",
 	} {
@@ -95,6 +97,25 @@ func TestParseRefuses(t *testing.T) {
 				t.Errorf("error echoes the password: %v", err)
 			}
 		})
+	}
+}
+
+func TestOpenCapsPool(t *testing.T) {
+	target, err := Parse("sqlite:" + t.TempDir() + "/idp.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	gdb, err := Open(target, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlDB, err := gdb.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sqlDB.Close()
+	if n := sqlDB.Stats().MaxOpenConnections; n != 16 {
+		t.Errorf("MaxOpenConnections %d, want 16", n)
 	}
 }
 

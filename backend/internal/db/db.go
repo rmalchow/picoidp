@@ -30,6 +30,11 @@ import (
 // to WAL.
 const sqlitePragmas = "?_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_txlock=immediate"
 
+// poolSize caps the database connections of one process (platform "Database connections"):
+// open and idle alike, so a burst reuses warm connections instead of opening and closing them.
+// Every replica holds up to this many.
+const poolSize = 16
+
 // Target is a parsed IDP_DATABASE_URL. Dialect, Host and Name are safe to log; the driver
 // input (which may carry the password) is unexported.
 type Target struct {
@@ -96,6 +101,14 @@ func mysqlConfig(u *url.URL) (*gomysql.Config, error) {
 		// The driver's message may quote a parameter value.
 		return nil, errors.New("mysql: invalid query parameters")
 	}
+	// Parameters the driver does not know are sent as SET <name> = <value> on every connection.
+	// One that changes the connection's character set would defeat the forced utf8mb4 and, with
+	// interpolated parameters, the driver's escaping.
+	for k := range cfg.Params {
+		if l := strings.ToLower(k); strings.Contains(l, "character_set") || strings.Contains(l, "collation") || l == "names" {
+			return nil, errors.New("mysql: the character set is not configurable; idp uses utf8mb4")
+		}
+	}
 	cfg.User = u.User.Username()
 	cfg.Passwd, _ = u.User.Password()
 	cfg.Net = "tcp"
@@ -107,6 +120,12 @@ func mysqlConfig(u *url.URL) (*gomysql.Config, error) {
 	cfg.ParseTime = true
 	cfg.Loc = time.UTC
 	_ = cfg.Apply(gomysql.Charset("utf8mb4", cfg.Collation))
+	// Values are inlined into the statement text (escaped by the driver, which knows the forced
+	// utf8mb4): one round trip per statement instead of prepare, execute, close. A default the URL
+	// may switch off with interpolateParams=false.
+	if !u.Query().Has("interpolateParams") {
+		cfg.InterpolateParams = true
+	}
 	return cfg, nil
 }
 
@@ -139,7 +158,7 @@ func Open(t Target, log *slog.Logger) (*gorm.DB, error) {
 	default:
 		return nil, fmt.Errorf("db: unknown dialect %q", t.Dialect)
 	}
-	return gorm.Open(d, &gorm.Config{
+	gdb, err := gorm.Open(d, &gorm.Config{
 		Logger: gormLogger{log},
 		// GORM's default is local time; the conventions want UTC microseconds everywhere.
 		NowFunc: func() time.Time { return time.Now().UTC().Truncate(time.Microsecond) },
@@ -147,7 +166,22 @@ func Open(t Target, log *slog.Logger) (*gorm.DB, error) {
 		// gorm.ErrForeignKeyViolated on every dialect, and the logged error no longer
 		// carries the offending value (MariaDB's "Duplicate entry 'x' …").
 		TranslateError: true,
+		// A single statement is atomic by itself; GORM's implicit transaction around each write
+		// only costs round trips. A write of more than one statement must open an explicit
+		// Transaction.
+		SkipDefaultTransaction: true,
 	})
+	if err != nil {
+		return nil, err
+	}
+	sqlDB, err := gdb.DB()
+	if err != nil {
+		return nil, err
+	}
+	sqlDB.SetMaxOpenConns(poolSize)
+	sqlDB.SetMaxIdleConns(poolSize)
+	sqlDB.SetConnMaxLifetime(30 * time.Minute)
+	return gdb, nil
 }
 
 // Key normalises s for case-insensitive uniqueness: Unicode NFC, then full case folding.
