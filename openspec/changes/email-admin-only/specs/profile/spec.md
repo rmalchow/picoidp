@@ -45,3 +45,7 @@ administrator changes it.
 #### Scenario: Editing names
 - **WHEN** `alice`, holding `write` on herself, opens the Profile section and starts editing
 - **THEN** her username is an input, and her email is text with the hint "Only an administrator can change this."
+
+#### Scenario: Viewing
+- **WHEN** `alice`, holding no entry, opens the Profile section without editing
+- **THEN** her email is text with the hint "Only an administrator can change this."

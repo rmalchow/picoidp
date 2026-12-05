@@ -30,13 +30,33 @@ paths to that:
    for a minute changes the email, walks away, and later resets the password from anywhere: a borrowed
    session becomes a permanent takeover.
 
-This change closes the second path's cheapest form — the self-service API, which is what a sign-in
-session cookie alone reaches — by taking email out of what `/api/me` can change at all. It does not try
-to close the first path: that is the follow-up change **`email-verification`**, which comes right after
-this one. It adds an `email_verified` flag to every user, clears it on every email change (by an
-administrator, too), and lets the self-service reset mail only verified addresses. Only with both
-changes landed is S1 closed; after this one alone, an administrator's own session can still reach the
-admin API and change the administrator's own email there (design, Decision 5).
+This change takes email out of what `/api/me` can change at all, so My profile is no longer a place
+where an address changes. It is honest to say how little that alone does against the borrowed-browser
+attack above (design, Decision 5, worked through there):
+
+- Everyone who could change their email through `/api/me` held `write` on themselves. Holding any ACL
+  entry makes a user an **admin-API caller** (the JSON API under the rest of `/api` behind the admin
+  app), and `write` on yourself is such an entry. In the default **one-host layout** (`IDP_ADMIN_URL`
+  unset) the admin API accepts the very same idp session cookie as `/api/me`; on a **separate admin
+  host** (`IDP_ADMIN_URL` set) opening `/admin` signs in silently through `/oauth2/authorize` with that
+  same idp session. So whoever borrows alice's browser can still send
+  `PATCH /api/objects/{alice}` `{"email": …}` — the owner decided that an administrator editing their
+  own user object stays allowed, and alice-with-`write`-on-herself is, for the admin API, such an
+  administrator.
+- The one case this change does shut: a session that does **not** meet the default **sign-in policy**
+  (the rule set saying which methods a sign-in must use, e.g. password plus a second factor; admin-api
+  spec, "Caller") is refused by the admin API but accepted by `/api/me`. Such a session — e.g.
+  password only where the default policy demands a second factor — could change the email before and
+  cannot now.
+
+What actually closes S1 is the follow-up change **`email-verification`**, which comes right after this
+one. It adds an `email_verified` flag to every user, clears it on every email change (by an
+administrator, too), and lets the self-service reset mail only verified addresses. With it, changing an
+address — through whichever API — no longer redirects the reset link. This change prepares for it by
+leaving exactly one API that changes an address, the admin API, so `email-verification` has one caller
+to reason about and the profile app no longer suggests that users manage the address themselves.
+(Related, also for `email-verification`, not touched here: the ID token's `email_verified` claim is
+today always `true`, `backend/internal/oidc/claims.go`.)
 
 ## What Changes
 
@@ -49,14 +69,17 @@ admin API and change the administrator's own email there (design, Decision 5).
   `PATCH /api/objects/{id}` as before, their own user object included; that is an administrator
   action, recorded in the audit log under their name as today.
 - **Profile app** (`/profile/profile`): the email is always shown as text, with the hint "Only an
-  administrator can change this." under it, not only while the form is being edited.
-- **Docs**: the places that tell users they may change their email with `write` on themselves
-  (`docs/users/overview.md`, `caveats-and-faq.md`, `signing-in.md`) say that only an administrator
-  changes it.
+  administrator can change this." under it at all times; the hint now shows outside edit mode for every
+  read-only field, not only while the form is being edited (design, Decision 6).
+- **Docs**: the places that tell users they may change their email in My profile with `write` on
+  themselves (`docs/users/overview.md`, `caveats-and-faq.md`, `signing-in.md`, `permissions.md`) say
+  that My profile never changes it and the address is changed in the admin app; `docs/admin/security.md`
+  keeps its warning that `write` on oneself lets a user claim any address, now naming the admin app as
+  the way.
 
 **BREAKING** for anyone who granted users `write` on themselves so that they could keep their email
-current in My profile: those users now ask an administrator. The entry still lets them change their
-username.
+current in My profile: My profile no longer offers it. The entry still lets them change their username
+there, and — being an ACL entry — still lets them change their own email in the admin app.
 
 ## Capabilities
 
@@ -76,6 +99,7 @@ None.
 - `backend/internal/web/me.go` (`patchMe`, `profileOf`), `backend/internal/web/me_test.go`,
   `backend/internal/web/admin_test.go` (an administrator changing their own email still works).
 - `frontend/projects/profile/src/app/profile.ts`, a new `profile.spec.ts` beside it.
-- `docs/users/overview.md`, `docs/users/caveats-and-faq.md`, `docs/users/signing-in.md`.
+- `docs/users/overview.md`, `docs/users/caveats-and-faq.md`, `docs/users/signing-in.md`,
+  `docs/users/permissions.md`, `docs/admin/security.md`.
 - No migration, no new endpoint, setting, permission or dependency. `access.CanUpdateUser` and
   `selfFields` (`backend/internal/access/check.go`) are unchanged.

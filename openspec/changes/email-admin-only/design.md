@@ -5,7 +5,7 @@ How a user's email can change today, end to end. Two HTTP surfaces reach the sam
 | surface | route | handler | permission check | store |
 |---|---|---|---|---|
 | **self-service API** (the JSON API under `/api/me/…` that the profile app at `/profile` calls, authenticated by the sign-in session cookie alone) | `PATCH /api/me` | `patchMe`, `backend/internal/web/me.go` | `access.CanUpdateUser` | `directory.UpdateUser` |
-| **admin API** (the JSON API under the rest of `/api` that the admin app at `/admin` calls, authenticated by the admin session) | `PATCH /api/objects/{id}` | the `directory.KindUser` case in `backend/internal/web/admin_objects.go` | `access.CanUpdateUser` | `directory.UpdateUser` |
+| **admin API** (the JSON API under the rest of `/api` that the admin app at `/admin` calls; in the one-host layout authenticated by the *same* idp session cookie, on a separate admin host by an admin session that `/admin` obtains silently from the idp session; either way only if the session meets the default sign-in policy — `caller` in `backend/internal/web/admin.go`) | `PATCH /api/objects/{id}` | the `directory.KindUser` case in `backend/internal/web/admin_objects.go` | `access.CanUpdateUser` | `directory.UpdateUser` |
 
 Both handlers build a `directory.UserPatch` (`backend/internal/directory/users.go`: pointers for
 `Username`, `Email`, `DisplayName`, `GivenName`, `FamilyName`, `Enabled`, `ExpiresAt`; `nil` means "leave
@@ -119,6 +119,16 @@ Rejected: **422** (the value is not invalid; any value is refused); **400** (see
 A request carrying `email` equal to the stored address is treated like every other unchanged field:
 no change, no refusal. The check runs on `p.Email` (after `same(...)`), not on `in.Email`.
 
+"Equal" is byte-equal, as `same(...)` compares today. Stored `alice@example.org`, sent
+`Alice@Example.org`: that is a change (`UpdateUser` would store the new spelling, the uniqueness key
+`email_key` being case-folded), so it is refused like any other. No normalisation is added for this.
+
+The check sits *before* `CanUpdateUser`, so a caller without `write` who sends names plus a new email
+gets the email message rather than "you may change only your names". Both are 403 and change nothing
+(the existing scenario "Email without write" holds either way); the email message is the more precise
+one. The profile app cannot provoke this answer at all — it never sends `email` — so the fact that it
+shows field errors only under an input (and email has none) loses nothing.
+
 Rejected: **refusing any request whose body contains `email`**, even unchanged. It would be the more
 literal reading of "a patch carrying it is refused", but it breaks the existing, tested convention that
 a client may send the whole form back, and it would make email the only field where an unchanged value
@@ -131,45 +141,86 @@ other clients of the API only.
 `profileOf` appends only `"username"` when the caller holds `write` on themselves. The `profile` JSON
 keeps `email` as a value (the user must see which address resets go to).
 
-### 5. Residual risk until `email-verification`, recorded, not closed here
+### 5. What this change does and does not stop, until `email-verification`
 
-After this change an administrator's own email can still be changed by whoever drives that
-administrator's admin session — an administrator editing their own user object is an administrator
-action (owner decision). A borrowed browser where the administrator is signed in to the admin app still
-gives the same takeover as before through `PATCH /api/objects/{id}`; so does a delegate holding `write`
-on another user (S1's main path). Both are closed by `email-verification`: every email change clears
-the verified flag, and the self-service reset mails only verified addresses. This change takes away the
-path that a plain user session reaches, which needs no administrator at all, and makes the profile app
-honest about who changes the address.
+The borrowed-browser attack from the proposal, replayed after this change. alice holds `write` on
+herself and is signed in; mallory sits down at her browser for a minute.
 
-### 6. Profile app: hint always visible for email, no hard-coded rule
+| step | one-host layout (`IDP_ADMIN_URL` unset) | separate admin host |
+|---|---|---|
+| `PATCH /api/me` `{"email":"m@evil.example"}` | 403 (this change) | 403 (this change) |
+| open `/admin`, find alice's own user | same idp cookie is the admin caller | `/admin/login` → `/oauth2/authorize` → signed in without a prompt by the idp session |
+| `PATCH /api/objects/{alice}` `{"email":"m@evil.example"}` | 200 | 200 |
+| `/password/forgot` for `alice` | link goes to mallory | link goes to mallory |
 
-In `profile.ts` the email field's hint "Only an administrator can change this." is shown whenever the
-email is shown, not only in edit mode; whether an input is offered stays driven by the server's
-`editable` list (which no longer contains `email`). The text is the hint the app already uses for
-non-editable fields.
+So for the people who could use the self-service path at all — exactly those holding `write` on
+themselves, which is an ACL entry and therefore admin-API access — the takeover remains one detour
+longer. That is the owner's decision (an administrator editing their own user object is an
+administrator action), not an oversight, and it is recorded here so nobody mistakes this change for the
+fix. The only sessions it shuts out are those that do **not** meet the default sign-in policy: the
+admin API treats them as no caller (admin-api spec, "Caller"), `/api/me` accepts them. Example: the
+default policy demands a second factor, alice signed in with password only; before, `PATCH /api/me`
+changed her email; now nothing she can reach does.
+
+A delegate holding `write` on another user (S1's main path) is unaffected as well.
+
+Both remaining paths are closed by `email-verification`: every email change clears the verified flag,
+and the self-service reset mails only verified addresses. What this change contributes is that after it
+exactly one API changes an address, and the profile app stops presenting the address as the user's to
+manage.
+
+Rejected, because they would change "the existing permission rules" the owner kept unchanged:
+
+- **Demanding recent authentication (`recent()`, 15 minutes) or the current password for an email
+  change through the admin API when the target is the caller**: would blunt the borrowed-session detour,
+  but is a new rule on the admin API. Worth raising in `email-verification` if the flag turns out not to
+  be enough.
+- **Refusing `write` on oneself as an ACL entry**: removes a documented setup (username self-service)
+  and is a migration of existing entries.
+
+### 6. Profile app: the hint shows for every read-only field at all times
+
+In `profile.ts` the template today shows "Only an administrator can change this." under a read-only
+field only while the Names section is being edited:
+
+```html
+@if (editing() && !editable(f.key)) { <div class="muted hint">Only an administrator can change this.</div> }
+```
+
+The change drops `editing() &&`: the hint shows under every field the server does not list in
+`editable`, in and out of edit mode. Since `editable` no longer contains `email`, the email always gets
+it; a user without `write` on herself sees it under the username too, which is equally true. Whether an
+input is offered stays driven by `editable` alone. The app gains no email-specific code.
 
 Rejected:
 
+- **Showing the hint always for email only** (`(editing() || f.key === 'email') && !editable(f.key)`),
+  the first draft of this change: a field name hard-coded into the template for no behaviour the simpler
+  rule does not already give.
 - **Hard-coding email as read-only in the app** regardless of `editable`: a second copy of the rule.
   The server enforces it, and app and server ship in the same binary, so they cannot disagree.
 - **Removing the email from the profile page**: the user would no longer see where reset links and
   application mails go.
 - **A different text**, e.g. "Ask an administrator to change your email address": the existing text is
-  already in the app and the docs (`docs/users/signing-in.md` quotes it).
+  already in the app and the docs (`docs/users/signing-in.md` quotes it). For a user holding `write` on
+  herself the text is slightly loose (she can change it herself, in the admin app); the docs say so, the
+  hint stays short.
 
 ### 7. Existing `write`-on-self entries stay
 
 No migration touches ACL entries. An entry granting a user `write` on themselves keeps its other
-effects (username, and all of `write` in the admin app); it simply no longer reaches the email through
-My profile. The docs that recommend it for email are updated.
+effects (username in My profile, and all of `write` in the admin app, the own email included); it
+simply no longer reaches the email through My profile. The docs that describe it for email are updated
+to name the admin app, and `docs/admin/security.md` keeps warning that `write` on oneself lets a user
+claim any address.
 
 ## Risks / Trade-offs
 
 - **Users who used to keep their own address current now need an administrator.** Accepted by the
   owner; the hint and the FAQ say so.
-- **The admin path of S1 stays open until `email-verification` lands** (Decision 5). That change comes
-  right after this one.
+- **S1 stays open until `email-verification` lands** (Decision 5): the delegate path, and for a user
+  holding `write` on herself the detour through the admin API with the same session. This change alone
+  is not a security fix; that change comes right after this one.
 
 ## Migration Plan
 
