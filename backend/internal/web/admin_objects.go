@@ -60,7 +60,7 @@ func (h *handler) adminSession(w http.ResponseWriter, r *http.Request, a adm) {
 	// objectAnswer gives them; all readable, since read extends upwards (read-upwards Decision 6).
 	var folders []string
 	for _, it := range items {
-		folders = append(folders, above(it.Path)...)
+		folders = append(folders, directory.Ancestors(it.Path)...)
 	}
 	names, err := h.folderNames(ctx, folders)
 	if err != nil {
@@ -68,9 +68,13 @@ func (h *handler) adminSession(w http.ResponseWriter, r *http.Request, a adm) {
 		return
 	}
 	for i, it := range items {
+		ids, err := directory.PathIDs(it.Path)
+		if err != nil {
+			h.adminFail(w, r, err)
+			return
+		}
 		path := []ref{}
-		for _, p := range above(it.Path) {
-			id := lastID(p)
+		for _, id := range ids[:len(ids)-1] {
 			path = append(path, ref{ID: id, Name: names[id]})
 		}
 		roots[i]["path"] = path

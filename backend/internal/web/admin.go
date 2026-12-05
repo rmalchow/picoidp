@@ -311,15 +311,18 @@ func (h *handler) objectsJSON(ctx context.Context, items []directory.Item, perms
 
 // pathRefs names the readable folders above the object at path, root first; names holds the
 // folders' names, perms the caller's permissions on them.
-func pathRefs(path string, perms map[string]access.Set, names map[uuid.UUID]string) []ref {
+func pathRefs(path string, perms map[string]access.Set, names map[uuid.UUID]string) ([]ref, error) {
+	ids, err := directory.PathIDs(path)
+	if err != nil {
+		return nil, err
+	}
 	out := []ref{}
-	for _, p := range above(path) {
+	for i, p := range directory.Ancestors(path) {
 		if perms[p].Has(access.Read) {
-			id := lastID(p)
-			out = append(out, ref{ID: id, Name: names[id]})
+			out = append(out, ref{ID: ids[i], Name: names[ids[i]]})
 		}
 	}
-	return out
+	return out, nil
 }
 
 // withAncestors returns paths followed by the paths of the folders above each, without repeats.
@@ -327,7 +330,7 @@ func withAncestors(paths []string) []string {
 	seen := map[string]bool{}
 	var out []string
 	for _, p := range paths {
-		for _, q := range append(above(p), p) {
+		for _, q := range append(directory.Ancestors(p), p) {
 			if !seen[q] {
 				seen[q] = true
 				out = append(out, q)
@@ -358,7 +361,9 @@ func (h *handler) listJSON(ctx context.Context, a adm, items []directory.Item) (
 		return nil, err
 	}
 	for i, it := range items {
-		out[i]["path"] = pathRefs(it.Path, perms, names)
+		if out[i]["path"], err = pathRefs(it.Path, perms, names); err != nil {
+			return nil, err
+		}
 	}
 	return out, nil
 }
@@ -402,7 +407,7 @@ func (h *handler) refsJSON(ctx context.Context, a adm, ids []uuid.UUID) (refs, e
 	var userIDs []uuid.UUID
 	for _, it := range its {
 		if perms[it.Path].Has(access.Read) {
-			named = append(named, above(it.Path)...)
+			named = append(named, directory.Ancestors(it.Path)...)
 			if it.Kind == directory.KindUser {
 				userIDs = append(userIDs, it.ID)
 			}
@@ -426,7 +431,9 @@ func (h *handler) refsJSON(ctx context.Context, a adm, ids []uuid.UUID) (refs, e
 		set := perms[it.Path]
 		o := map[string]any{"id": it.ID, "kind": it.Kind, "name": it.Name, "permissions": set.List()}
 		if set.Has(access.Read) {
-			o["path"] = pathRefs(it.Path, perms, names)
+			if o["path"], err = pathRefs(it.Path, perms, names); err != nil {
+				return nil, err
+			}
 			switch row := it.Row.(type) {
 			case directory.User:
 				o["email"], o["display_name"], o["avatar_url"] = row.Email, row.DisplayName, avatarURL(row.ID, digests[row.ID])
@@ -479,28 +486,15 @@ func (h *handler) objectAnswer(ctx context.Context, a adm, id uuid.UUID) (map[st
 	return objs[0], nil
 }
 
-// above returns the paths of the folders above the object at path, from the root down: every
-// proper prefix of "/<root-id>/…/<own-id>/".
-func above(path string) []string {
-	var out []string
-	for i := 1; i < len(path)-1; i++ {
-		if path[i] == '/' {
-			out = append(out, path[:i+1])
-		}
-	}
-	return out
-}
-
-// lastID is the id a materialized path ends with.
-func lastID(path string) uuid.UUID {
-	return uuid.MustParse(path[strings.LastIndex(path[:len(path)-1], "/")+1 : len(path)-1])
-}
-
 // folderNames names the folders at the given paths, in one query.
 func (h *handler) folderNames(ctx context.Context, paths []string) (map[uuid.UUID]string, error) {
 	ids := make([]uuid.UUID, 0, len(paths))
 	for _, p := range paths {
-		ids = append(ids, lastID(p))
+		pids, err := directory.PathIDs(p)
+		if err != nil {
+			return nil, err
+		}
+		ids = append(ids, pids[len(pids)-1])
 	}
 	return h.dir.FolderNames(ctx, ids)
 }
