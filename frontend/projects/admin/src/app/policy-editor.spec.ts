@@ -161,6 +161,36 @@ describe('PolicyEditor', () => {
     expect(api.patchPolicy).toHaveBeenCalledWith(null, { passkey_synced_uv: 'second-factor' });
   });
 
+  describe('passkey without PIN at Sign-in under two-step sign-in (passkey-signin-mfa)', () => {
+    const warn = (el: HTMLElement) => text(el.querySelector('[data-warn="one-factor-sign-in"]'));
+
+    it('warns on the default page, live while editing', async () => {
+      const { fixture, el } = await setup(null);
+      expect(warn(el)).toBe(''); // touch-only kinds at their built-in Second factor
+      edit(fixture, el);
+      click(fixture, step(el, 'Security key, touch only', 'Sign-in'));
+      expect(warn(el)).toMatch(/^Security key, touch only at Sign-in: such a passkey alone can't meet two-step sign-in/);
+      click(fixture, step(el, 'Required sign-in', 'Password'));
+      expect(warn(el)).toBe('');
+    });
+
+    const def: DefaultPolicy = { ...DEF, passkey_synced: 'sign-in', overridable: ['require_mfa', 'require_passkey'],
+      effective: { ...DEF.effective, passkey_synced: 'sign-in' } };
+    const dflt: EffectivePolicy = { ...EFF, require_mfa: true, passkey_synced: 'sign-in' };
+    const crm: ClientPolicy = { ...CRM, locked: LOCKED.filter((f) => f !== 'require_passkey'), effective: dflt, default: dflt };
+
+    it('warns on a client by the values it inherits, in reading too', async () => {
+      const { el } = await setup(client('crm'), { def, crm });
+      expect(warn(el)).toMatch(/^Synced passkey, no verification at Sign-in: /);
+    });
+
+    it('does not warn on a client whose own Required sign-in is Password', async () => {
+      const off: ClientPolicy = { ...crm, require_mfa: false, require_passkey: false, effective: { ...dflt, require_mfa: false } };
+      const { el } = await setup(client('crm'), { def, crm: off });
+      expect(warn(el)).toBe('');
+    });
+  });
+
   describe('a client', () => {
     const def: DefaultPolicy = { ...DEF, overridable: ['require_mfa', 'require_passkey', 'passkey_synced_uv', 'allow_signup'] };
     const crm: ClientPolicy = { ...CRM, locked: LOCKED.filter((f) => !def.overridable.includes(f)) };

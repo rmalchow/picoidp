@@ -50,7 +50,9 @@ A passkey used alone **without** PIN or biometrics is one factor, even where its
 Require MFA (or Require passkey) applies, or the application asks for two-step sign-in itself
 (`acr_values=mfa`), signing in with a passkey therefore asks for its PIN or biometric, and a passkey
 that cannot give one (a security key without a PIN) can only be used after the password there. My
-profile is not affected: a kind without PIN or biometrics at Sign-in still signs in to it alone.
+profile is not affected: a kind without PIN or biometrics at Sign-in still signs in to it alone. The
+policy panel warns about this under "Which passkeys count" whenever such a kind is at Sign-in while
+two-step sign-in is required (for a client, by the values that apply to it).
 
 ## Default, override and lock
 

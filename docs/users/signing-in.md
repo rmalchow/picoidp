@@ -146,7 +146,7 @@ Some applications (or the whole idp) may require two-step sign-in or specificall
 |---|---|
 | You have the required factor but did not use it in this session | "Confirm it's you" asks only for the second factor (the **step-up**), not for your password again, then takes you on. "Sign in again" there starts over instead. If you signed in with a passkey alone, you are sent to the sign-in page. |
 | An application requires a passkey and you have one | The second step offers **only** your passkey and says the application requires one. "Lost your passkey?" leads to My profile, where your other factors let you sort things out. |
-| You signed in with a passkey without its PIN or biometric, and the application requires two-step sign-in | The sign-in page says so. Sign in with your passkey and its PIN or biometric, or with your password (and then your second factor). A security key without a PIN cannot sign in alone there: set a PIN on it, or use your password and the key. |
+| You signed in with a passkey without its PIN or biometric, and the application requires two-step sign-in | The sign-in page says so. Sign in with your passkey and its PIN or biometric, or with your password (and then your second factor). A security key without a PIN cannot sign in alone there (the browser may simply report that no passkey was used): set a PIN in your browser's or system's security key settings, or use your password and the key. |
 | You do not have the required factor at all | A page says the application needs a second factor (or a passkey) and links to My profile › Security. Set it up there, then open the application again. |
 
 My profile itself never demands a second factor, so you can always get in to set up what an

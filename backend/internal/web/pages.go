@@ -20,9 +20,13 @@ const (
 	msgWrongFactor    = "That code or passkey was not accepted."
 	msgPasskeyFailed  = "This passkey could not be used to sign in."
 	// After requirer(ret) (passkey-signin-mfa design.md Decisions 2 and 4): the passkey sign-in's
-	// hint where ret demands a second factor, and the notices for a session that falls short.
-	msgPasskeyTwoStep = " requires two-step sign-in: use a passkey with its PIN or biometric, or sign in with your password."
-	msgShortUV        = " requires two-step sign-in, and you signed in with a passkey without its PIN or biometric. Sign in again with your passkey and its PIN or biometric, or with your password."
+	// hint where ret demands a second factor, and the notices for a session that falls short. The
+	// hint is the one text of a refused answer and of a browser that produced none (passkey.js),
+	// e.g. a security key without a PIN asked for user verification; msgSetPIN says what to do
+	// about such a key, naming no vendor's tool.
+	msgSetPIN         = " If your security key has no PIN, set one in your browser's or system's security key settings, or sign in with your password."
+	msgPasskeyTwoStep = " requires two-step sign-in: use a passkey with its PIN or biometric." + msgSetPIN
+	msgShortUV        = " requires two-step sign-in, and you signed in with a passkey without its PIN or biometric. Sign in again with your passkey and its PIN or biometric." + msgSetPIN
 	msgShortAlone     = " does not accept a sign-in with this passkey alone. Sign in again."
 )
 

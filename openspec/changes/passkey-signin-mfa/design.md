@@ -420,3 +420,29 @@ Deviations from the tasks, none from the decisions or the deltas:
   rule only looks at the governing table. No golden view changed: none renders a target demanding
   two factors. 4.8 (`dev test`, `dev check`) runs in the round's final checks.
 
+## Owner's answers (verification, 2026-12-05)
+
+The owner answered both Open questions during verification; both answers are in this change.
+
+- **The key has no PIN; the browser is Firefox.** So wiki and the administration refuse that key
+  alone, as Decision 1 intends. Firefox, asked for `required` with a PIN-less key, fails the ceremony
+  outright: no answer reaches the idp, and `passkey.js` shows "No passkey was used." followed by the
+  form's `data-passkey-hint`. That hint is the very sentence the server appends to a refused answer
+  (Decision 2), now ending with neutral advice:
+
+  > The administration requires two-step sign-in: use a passkey with its PIN or biometric. If your
+  > security key has no PIN, set one in your browser's or system's security key settings, or sign in
+  > with your password.
+
+  The two-step notice of Decision 4 ends with the same advice sentence (`msgSetPIN` in
+  `web/pages.go`). No vendor tool is named (the `ykman` of Open questions stays out of the product).
+- **Warn in the admin UI** (formerly rejected as "not needed for correctness", Decision 1, and left
+  open). `policy-editor.ts` shows an amber `kit-msg warn` note below the "Which passkeys count" rows
+  when Required sign-in demands a second factor (TOTP or Passkey) and `passkey_key` or
+  `passkey_synced` is at Sign-in: "Security key, touch only at Sign-in: such a passkey alone can't
+  meet two-step sign-in, so users with one must use it with its PIN or biometrics, or sign in with
+  their password first." It is computed from the values shown, so it appears in reading and updates
+  while editing; on a client it uses what applies there, field by field: the client's own value
+  where it sets one and the field is not locked, the default's effective value otherwise. It is a
+  warning, not a refusal: the cell still matters for My profile and for clients without Require MFA.
+

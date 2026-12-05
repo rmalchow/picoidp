@@ -21,7 +21,8 @@ import (
 
 // The texts of passkey-signin-mfa design.md Decisions 2 and 4, after the requirer.
 const (
-	twoStepHint = " requires two-step sign-in: use a passkey with its PIN or biometric, or sign in with your password."
+	setPIN      = " If your security key has no PIN, set one in your browser&#39;s or system&#39;s security key settings, or sign in with your password."
+	twoStepHint = " requires two-step sign-in: use a passkey with its PIN or biometric." + setPIN
 	shortUV     = " requires two-step sign-in, and you signed in with a passkey without its PIN or biometric."
 	shortAlone  = " does not accept a sign-in with this passkey alone."
 )
@@ -122,7 +123,7 @@ func TestShortfallNotice(t *testing.T) {
 
 		// A key without UV: the two-step text, the session kept.
 		set("hwk", "key")
-		if b := page(wiki); !strings.Contains(b, "This application"+shortUV) {
+		if b := page(wiki); !strings.Contains(b, "This application"+shortUV) || !strings.Contains(b, "PIN or biometric."+setPIN) {
 			t.Errorf("hwk key: %s", b)
 		}
 		if f.session(t, cookie) == nil {

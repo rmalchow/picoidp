@@ -35,6 +35,12 @@ section 4 are part of this change and are written by the implementer in this ste
 - [x] 4.7 Existing tests that call `LoginPasskeyOptions` / `PasskeyLogin` (`auth/verify_test.go`, `auth/events_test.go`, `auth/limits_test.go`, `auth/passkeyuse_test.go`, `auth/stepup_test.go`, `web/verify_test.go`, `web/mfa_test.go`; `grep -rn 'LoginPasskeyOptions\|PasskeyLogin(' backend/internal` finds every one) adapted to `Demand` / `DemandOf`; golden views unchanged except where the hint attribute is now present (update the affected golden files deliberately)
 - [ ] 4.8 `development/dev test` and `development/dev check` pass
 
+## 4b. Owner's answers (verification)
+
+- [x] 4b.1 Hint and two-step notice end with neutral advice to set a PIN on a security key without one (`msgSetPIN`); refusal text and `data-passkey-hint` stay one text; web tests pin it
+- [x] 4b.2 Admin UI: `policy-editor.ts` warns under "Which passkeys count" when a kind without UV is at Sign-in and two-step sign-in applies (effective values on a client, live while editing); `policy-editor.spec.ts`; admin-ui delta carries "Sign-in policy editing"
+- [x] 4b.3 Docs: `docs/users/signing-in.md`, `docs/users/sign-in-policy.md`
+
 ## 5. Hand-check
 
 - [ ] 5.1 Owner, in a browser on the local stack with the dev policies of the bug report: (a) wiki with the security key alone — with a PIN set: PIN asked, signed in to wiki; without a PIN: the browser fails or offers to set a PIN, the page shows the two-step text, no loop; (b) My profile with the key, then `/admin` — explained sign-in, then admin; with a PIN-protected key, `/admin` directly. Note the browser used and whether the key has a PIN (design Open questions); if a PIN-protected key skips its PIN at the profile sign-in, `/admin` must still end in one explained sign-in, not a loop (design D6)

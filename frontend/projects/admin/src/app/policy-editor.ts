@@ -152,6 +152,7 @@ const levelOf = (mfa: boolean, passkey: boolean): Level => (passkey ? 'passkey' 
                       @if (kept(f); as k) { <ng-container [ngTemplateOutlet]="keptLine" [ngTemplateOutletContext]="{ k, fs: [f], name: label[f] }" /> }
                     </div>
                   }
+                  @if (oneFactorWarning(); as w) { <p class="kit-msg warn span" role="status" data-warn="one-factor-sign-in">{{ w }}</p> }
                 </div>
               </div>
             } @else {
@@ -388,6 +389,35 @@ export class PolicyEditor {
     const d = this.defaults();
     return levelOf(v.require_mfa ?? d?.require_mfa ?? false, v.require_passkey ?? d?.require_passkey ?? false);
   });
+  /**
+   * What applies as shown, live while editing: a client's own value where it sets one and may,
+   * else the default's (passkey-signin-mfa: the warning reflects what applies).
+   */
+  private readonly shownLevel = computed<Level>(() => {
+    if (!this.client()) return this.defaultLevel();
+    const [mfa, passkey] = LEVEL_FIELDS.map((f) => this.shown(f));
+    return levelOf(mfa, passkey);
+  });
+  private shown<F extends 'require_mfa' | 'require_passkey' | PasskeyField>(f: F): EffectivePolicy[F] {
+    const d = this.defaults()![f];
+    return this.locked(f) ? d : ((this.form()[f] as EffectivePolicy[F] | null) ?? d);
+  }
+  private shownUse(f: PasskeyField): PasskeyUse {
+    return this.client() ? this.shown(f) : this.useOf(f);
+  }
+  /**
+   * A kind without PIN or biometrics at Sign-in while two-step sign-in is required: such a passkey
+   * alone is one factor, so the passkey sign-in asks for user verification there
+   * (passkey-signin-mfa design Decision 1). Null when it does not apply.
+   */
+  protected readonly oneFactorWarning = computed<string | null>(() => {
+    if (this.shownLevel() === 'password') return null;
+    const kinds = (['passkey_key', 'passkey_synced'] as const).filter((f) => this.shownUse(f) === 'sign-in');
+    if (!kinds.length) return null;
+    return `${kinds.map((f) => LABEL[f]).join(' and ')} at Sign-in: such a passkey alone can't meet two-step sign-in, so users with one`
+      + ' must use it with its PIN or biometrics, or sign in with their password first.';
+  });
+
   /** The row is one unit: locked where the default does not let clients override either field. */
   protected readonly levelLocked = computed(() => LEVEL_FIELDS.some((f) => this.locked(f)));
   protected readonly levelTags = computed(() => [...new Set(LEVEL_FIELDS.map((f) => this.configTag(f)).filter((t): t is string => !!t))]);

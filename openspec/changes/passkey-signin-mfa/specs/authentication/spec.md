@@ -5,7 +5,8 @@
 asked to sign in, when that session does not meet what the return target demands, as the step-up
 decides it, naming the administration for the admin app's target and the application otherwise: where a second factor is
 demanded and a passkey of the session would sign in under the target's passkey uses with user
-verification, that two-step sign-in is required and that a passkey with user verification or the password meets it; otherwise, that the
+verification, that two-step sign-in is required, that a passkey with user verification or the password meets it, and that a security
+key without a PIN needs one set; otherwise, that the
 session's passkey is not accepted alone. A target that no sign-in policy governs, a session that meets
 the demand and a session that holds the password SHALL get no such text. The session SHALL be kept.
 
@@ -50,8 +51,10 @@ arrives; a target that no sign-in policy governs SHALL demand nothing beyond a f
 SHALL complete the sign-in as sign-in does, without the password and without the second-factor step,
 with the return target the sign-in page was opened with. Every failure for the same return target SHALL
 produce the same response and create no session. Where the return target demands a second factor, that
-response, and the page's message when the browser reports that no passkey answered, SHALL say that
-two-step sign-in is required and that a passkey with user verification or the password meets it.
+response, and the page's message when the browser reports that no passkey answered, SHALL say in the
+same words that two-step sign-in is required, that a passkey with user verification or the password
+meets it, and that a security key without a PIN needs one set in the browser's or system's security
+key settings, naming no vendor's tool.
 
 #### Scenario: Passwordless
 - **WHEN** no sign-in policy sets a passkey use, alice chooses "Sign in with a passkey" on `/login` and her device signs the challenge with user verification
@@ -63,7 +66,11 @@ two-step sign-in is required and that a passkey with user verification or the pa
 
 #### Scenario: Without user verification where a second factor is demanded
 - **WHEN** wiki's effective policy requires a second factor and lets `key` sign in, and alice's security key signs the challenge of `/login?return=/oauth2/authorize?client_id=wiki…` without user verification
-- **THEN** the response is 401, no session is created, the passkey's last use is not recorded, and the page says that the application requires two-step sign-in and that a passkey with its PIN or biometric or the password meets it
+- **THEN** the response is 401, no session is created, the passkey's last use is not recorded, and the page says that the application requires two-step sign-in and that a passkey with its PIN or biometric or the password meets it and that a security key without a PIN needs one set
+
+#### Scenario: Browser refuses a security key without a PIN
+- **WHEN** wiki's effective policy requires a second factor, and the browser reports on `/login?return=/oauth2/authorize?client_id=wiki…` that no passkey answered, as for a security key without a PIN asked for user verification
+- **THEN** the page says that no passkey was used, followed by the text a refused answer for that return target gets after its first sentence
 
 #### Scenario: With user verification where a second factor is demanded
 - **WHEN** the same alice's security key signs that challenge with its PIN
