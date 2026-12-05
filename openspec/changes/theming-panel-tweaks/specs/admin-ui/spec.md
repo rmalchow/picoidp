@@ -16,9 +16,9 @@ distinct from an own value's: a dashed outline with muted text and background, a
 an image dimmed; where no theme sets an image it SHALL name the built-in logo or no background in that
 look. Such a field SHALL tell assistive technology that it follows the default, and its shown value
 SHALL never be sent. On a client, the first change typed into an inherited field, starting from the
-shown value, or an accent or image picked SHALL make it the client's own for the rest of the edit;
-focusing a field without changing it SHALL not. A field with an own value, or one changed during the
-edit, that the client may override SHALL offer, while editing, a control right of the field that makes
+shown value, or an accent or image picked SHALL make it the client's own; focusing a field without
+changing it SHALL not, and leaving a text field empty SHALL make it inherit again. A field with an own
+value that the client may override SHALL offer, while editing, a control right of the field that makes
 it inherit again, an emptied field being saved as an empty string and an emptied image as its removal;
 the place right of the fields SHALL be kept for that control and the lock, so that neither shifts a
 field. The
@@ -64,6 +64,10 @@ SHALL be read-only for a caller without `write` on the theme's object.
 #### Scenario: Inherited value edited
 - **WHEN** the default wordmark is `ACME`, crm's theme sets none, and an administrator editing crm's Theming section types ` CRM` at the end of the wordmark and saves
 - **THEN** the wordmark turns to the own look with the reset control as the first character is typed, and `PATCH /api/clients/{crm}/theme` is sent with `{"wordmark": "ACME CRM"}`
+
+#### Scenario: Own value emptied
+- **WHEN** an administrator editing crm's Theming section clears the text of crm's own heading and leaves the field
+- **THEN** the heading shows the default's heading in the inherited look, and a save sends `{"heading": ""}`
 
 #### Scenario: Inherited value only focused
 - **WHEN** an administrator editing crm's Theming section tabs through its inherited wordmark, heading and accent, changes the message and saves
@@ -174,7 +178,7 @@ the background; and the page title the wordmark gives. A client's preview SHALL 
 default theme and the built-in look field by field, taking a field the default does not let clients
 override from the default. While the theme is edited, the preview SHALL show the edited values, picked
 images included. The preview SHALL be a row of the section's fields, labelled "Preview" as the fields
-are, the preview as wide as the fields and keeping its proportions as it scales.
+are, the preview as wide as the fields, its page keeping its proportions as it scales.
 
 #### Scenario: Merged preview
 - **WHEN** the default theme has the wordmark `ACME`, the message `Use your company account.` and a logo, and crm's theme has the heading `Sign in to Sales CRM`, the accent `#c2410c` and its own logo

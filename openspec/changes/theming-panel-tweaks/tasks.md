@@ -9,7 +9,7 @@ Paths are under `frontend/projects/admin/src/app/` unless written out. UI only.
 
 - [x] 2.1 `inherits(k)`: client only; locked, or no own value and nothing typed during this edit; `shownValue` shows the inherited value then, never written to the draft
 - [x] 2.2 `.inh` (dashed, muted text, sunken background) and `aria-description` on inherited inputs, textarea and swatch; image box dashed and muted with visually hidden "Follows the default", also without a default image
-- [x] 2.3 `typed` list: the first `input` makes a field own; reset removes it from the list; cleared on Edit/Cancel/Save
+- [x] 2.3 `typed` list: the first `input` makes a field own; reset, or leaving it empty (`blur`, added in review), removes it from the list; cleared on Edit/Cancel/Save
 - [x] 2.4 Reset offered on any non-inherited text (an own value or a field typed into)
 
 ## 3. Read-only while saving
@@ -19,7 +19,7 @@ Paths are under `frontend/projects/admin/src/app/` unless written out. UI only.
 ## 4. Style budget, specs, docs
 
 - [x] 4.1 `label.upload` from `theme-editor.ts` and `client-logo.ts` to `styles.scss`
-- [x] 4.2 `theme-editor.spec.ts`: assertions that pinned the placeholder updated; no new tests
+- [x] 4.2 `theme-editor.spec.ts`: assertions that pinned the placeholder updated, the `rows` helper skips the preview row (review); no new tests
 - [x] 4.3 `docs/users/theming.md`: how a following field and a locked field look
 - [x] 4.4 Spec delta `admin-ui`: "Theme editing", "Theme preview"; `npx openspec validate theming-panel-tweaks --strict`
 

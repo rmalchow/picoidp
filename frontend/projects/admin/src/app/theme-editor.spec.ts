@@ -56,7 +56,7 @@ async function settle(fixture: ComponentFixture<unknown>) {
 const button = (el: HTMLElement, text: string) => [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent!.trim() === text);
 /** Each field row: its label and what its right column holds (reset, lock or the override toggle). */
 const rows = (el: HTMLElement) =>
-  [...el.querySelectorAll('.row:not(.colhead)')].map((r) => {
+  [...el.querySelectorAll('.row:not(.colhead):not(.pv)')].map((r) => {
     const side = r.querySelector('.side')!;
     const what = side.querySelector('button[title="Use the default"]') ? 'reset' : side.querySelector('idp-icon.lock') ? 'lock' : side.querySelector('idp-toggle') ? 'toggle' : '';
     return [r.querySelector('.lbl .adm-label')!.textContent!.trim(), what];

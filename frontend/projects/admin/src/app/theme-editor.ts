@@ -43,9 +43,9 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
  * <idp-theme-editor [client]="crm | null" [editable]="…">: the Theming section (admin-theming-ui design
  * Decisions 5–13, theming-follow-default design Decisions 5, 7–9). The default theme for `null`, else the
  * client's, inheriting field by field: a field without an own value shows the default's value in the
- * inherited look (dashed, muted; theming-panel-tweaks), typing into it makes it own, a reset button
- * empties an own value, a lock marks a field the default does not let clients override. On the default a
- * "Clients may override" column. Every change, images included, through Edit/Save, nothing editable while
+ * inherited look (dashed, muted; theming-panel-tweaks), typing into it makes it own, a reset button (or
+ * leaving the field empty) makes it inherit again, a lock marks a field the default does not let clients
+ * override. On the default a "Clients may override" column. Every change, images included, through Edit/Save, nothing editable while
  * a save runs; the preview, a row of the grid, follows the form.
  */
 @Component({
@@ -101,7 +101,7 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
                 @switch (k) {
                   @case ('message') {
                     <textarea [id]="uid + k" rows="4" [class.inh]="inh" [attr.aria-description]="desc" [value]="shownValue(k)" [attr.placeholder]="placeholder(k)" [readOnly]="ro()" [disabled]="off"
-                      [attr.aria-invalid]="fieldError(k) ? true : null" [attr.aria-describedby]="conf ? uid + 'tag-' + k : null" (input)="set(k, $event)"></textarea>
+                      [attr.aria-invalid]="fieldError(k) ? true : null" [attr.aria-describedby]="conf ? uid + 'tag-' + k : null" (input)="set(k, $event)" (blur)="leave(k)"></textarea>
                   }
                   @case ('accent') {
                     <div class="accent" idpDismiss (dismissed)="palette.set(false)">
@@ -123,12 +123,12 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
                         </div>
                       }
                       <input type="text" [id]="uid + k" aria-label="Accent hex" [class.inh]="inh" [attr.aria-description]="desc" [value]="shownValue(k)" [attr.placeholder]="placeholder(k)" [readOnly]="ro()"
-                        [disabled]="off" [attr.aria-invalid]="fieldError(k) ? true : null" [attr.aria-describedby]="conf ? uid + 'tag-' + k : null" (input)="set(k, $event)" />
+                        [disabled]="off" [attr.aria-invalid]="fieldError(k) ? true : null" [attr.aria-describedby]="conf ? uid + 'tag-' + k : null" (input)="set(k, $event)" (blur)="leave(k)" />
                     </div>
                   }
                   @default {
                     <input type="text" [id]="uid + k" [class.inh]="inh" [attr.aria-description]="desc" [value]="shownValue(k)" [attr.placeholder]="placeholder(k)" [readOnly]="ro()" [disabled]="off"
-                      [attr.aria-invalid]="fieldError(k) ? true : null" [attr.aria-describedby]="conf ? uid + 'tag-' + k : null" (input)="set(k, $event)" />
+                      [attr.aria-invalid]="fieldError(k) ? true : null" [attr.aria-describedby]="conf ? uid + 'tag-' + k : null" (input)="set(k, $event)" (blur)="leave(k)" />
                   }
                 }
                 @if (fieldError(k); as m) { <div class="kit-field-error" role="alert">{{ m }}</div> }
@@ -304,7 +304,7 @@ export class ThemeEditor {
   private readonly staged = signal<Partial<Record<ThemeImageField, Staged>>>({});
   /** The accent picker's popover is open. */
   protected readonly palette = signal(false);
-  /** The texts typed into or picked during this edit: own even when emptied again, until reset. */
+  /** The texts typed into or picked during this edit: own while being emptied, until left empty or reset. */
   private readonly typed = signal<readonly ThemeText[]>([]);
   /** The last valid accent of the form, for the swatch and the preview while the hex is half typed. */
   private readonly lastAccent = signal('');
@@ -516,6 +516,14 @@ export class ThemeEditor {
     this.draft.set({ ...this.form(), [k]: v });
     if (!this.typed().includes(k)) this.typed.update((t) => [...t, k]);
     if (k === 'accent' && isHex(v.trim())) this.lastAccent.set(v.trim().toLowerCase());
+  }
+
+  /**
+   * Leaving a client's field emptied during the edit: back to the inherited look, as Reset would; it is
+   * saved as following the default either way (theming-panel-tweaks).
+   */
+  protected leave(k: ThemeText): void {
+    if (this.client() && this.editing() && this.form()[k] === '') this.typed.update((t) => t.filter((x) => x !== k));
   }
 
   /** A preset: sets the field and closes the picker. */

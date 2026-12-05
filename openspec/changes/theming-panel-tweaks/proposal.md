@@ -15,7 +15,9 @@ Three owner tweaks (2026-12-05) to the Theming panels that `theming-follow-defau
 - **Preview as a grid row.** "Preview" is a row label in the label column; the frame and its caption
   fill the value column (left and right edges flush with the fields), the "Clients may override"
   column stays empty. The frame scales with the column; its page area keeps its 16:10 proportion
-  (`theme-preview.ts` loses its `max-width`). Both panels share the component, so both get it.
+  (`theme-preview.ts` loses its `max-width`); the browser-tab strip above it and the text sizes stay
+  fixed, as a real browser's do, so only the page area grows. Both panels share the component, so both
+  get it.
 - **Inherited look (client only).** A field without an own value shows the value that applies
   instead (the default's, else the built-in one) *as its value*, in a dashed outline with muted text
   and background; the accent's swatch and an inherited image are dimmed, the image box dashed and
@@ -28,11 +30,13 @@ Three owner tweaks (2026-12-05) to the Theming panels that `theming-follow-defau
 - **How an inherited field becomes own** (the brief left this to the implementer): on the first
   `input` event, i.e. the first keystroke, paste or colour pick. The field starts from the text shown,
   so the administrator edits the inherited value rather than retyping it. Focusing or tabbing through
-  fires no `input` and changes nothing. A field typed into stays own for the rest of the edit even
-  when emptied again (it then shows the inherited value as placeholder in a solid field, and an empty
-  own value saves as "follow the default", as before); only the reset button brings back the
-  inherited look. Rejected: switching back to the inherited look the moment the text becomes empty,
-  because the inherited text would then reappear under the caret mid-edit.
+  fires no `input` and changes nothing. A field emptied while typing stays own (a solid field, the
+  inherited value as placeholder) only while it has the focus: leaving it empty (`blur`) brings back
+  the inherited look, as the reset button does, and it saves as "follow the default" either way.
+  Rejected: switching back the moment the text becomes empty, because the inherited text would then
+  reappear under the caret mid-edit; and (the first cut, changed in review) keeping the emptied field
+  own until Reset or Save, because that left a solid empty field with a grey placeholder, the very look
+  the owner had rejected, for a field that in fact follows the default.
 - **Never stored by accident.** The shown inherited value is never written to the draft, so Save
   still sends nothing for an inherited field.
 - **Read-only while saving.** While a save runs, both panels' inputs are read-only, the swatch and

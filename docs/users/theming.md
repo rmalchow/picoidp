@@ -91,7 +91,7 @@ default.
   ordinary fields. While editing, type into a following field (it starts from the value shown) or pick
   an accent or image to make it the client's own; merely clicking into it changes nothing. A field
   with an own value has a **reset** button (↺, "Use the default") right of it while editing: the field
-  then follows the default again, from Save on. A value typed equal to the default's stays the
+  then follows the default again, from Save on. Emptying a text field and leaving it does the same. A value typed equal to the default's stays the
   client's own and no longer follows later changes of the default.
 - **On the default**, empty fields show the built-in look the same way. A column of switches headed
   **Clients may override** says, per field, whether clients may set it; they are changed and saved
