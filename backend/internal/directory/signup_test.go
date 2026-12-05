@@ -79,13 +79,13 @@ func TestEffectiveSignup(t *testing.T) {
 	} {
 		def := Settings{Policy: Policy{AllowSignup: r.defAllow, RequireApproval: r.defAppr, SignupFolderID: r.defFolder, Overridable: r.ovr}}
 		own := Settings{Policy: Policy{AllowSignup: r.ownAllow, RequireApproval: r.ownAppr, SignupFolderID: r.ownFolder}}
-		got := Effective(def, own)
+		got := EffectivePolicy(def, own)
 		if got.AllowSignup != r.wantAllow || got.RequireApproval != r.wantAppr || !eqUUID(got.SignupFolderID, r.wantFolder) {
 			t.Errorf("row %s: %+v", r.name, got)
 		}
 	}
 	// idp-admin: never an own row.
-	if got := Effective(Settings{Policy: Policy{AllowSignup: on, RequireApproval: on, SignupFolderID: S, Overridable: "allow_signup"}}, Settings{}); !got.AllowSignup || !got.RequireApproval || got.SignupFolderID != S {
+	if got := EffectivePolicy(Settings{Policy: Policy{AllowSignup: on, RequireApproval: on, SignupFolderID: S, Overridable: "allow_signup"}}, Settings{}); !got.AllowSignup || !got.RequireApproval || got.SignupFolderID != S {
 		t.Errorf("idp-admin: %+v", got)
 	}
 }

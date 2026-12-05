@@ -235,7 +235,8 @@ func TestConfiguredReads(t *testing.T) {
 				t.Errorf("default %s digest", which)
 			}
 		}
-		// Effective and Locked under the configured overridable: wiki's own require_mfa off is locked.
+		// EffectivePolicy and Locked under the configured overridable: wiki's own require_mfa off is
+		// locked.
 		if l := Locked(d); !slices.Equal(l, []string{"require_mfa", "require_passkey", "passkey_key_uv", "passkey_key", "passkey_synced_uv", "passkey_synced", "require_approval", "signup_folder_id"}) {
 			t.Errorf("Locked: %v", l)
 		}

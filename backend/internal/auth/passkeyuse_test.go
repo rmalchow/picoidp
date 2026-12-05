@@ -96,7 +96,7 @@ func policyOf(u [4]string) directory.SignInPolicy {
 			}
 		}
 	}
-	return directory.Effective(d, o)
+	return directory.EffectivePolicy(d, o)
 }
 
 // TestPasskeyUseTable is passkey-matrix design.md Decisions 4 and 6: acceptance and the requested

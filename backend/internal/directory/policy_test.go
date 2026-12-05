@@ -43,14 +43,14 @@ func TestEffective(t *testing.T) {
 	} {
 		def := Settings{Policy: Policy{RequireMFA: r.defMFA, RequirePasskey: r.defPK, Overridable: r.ovr}}
 		own := Settings{Policy: Policy{RequireMFA: r.ownMFA, RequirePasskey: r.ownPK}}
-		got := Effective(def, own)
+		got := EffectivePolicy(def, own)
 		if got.RequireMFA != r.wantMFA || got.RequirePasskey != r.wantPK || got.MFA() != r.wantMFA2 {
 			t.Errorf("%s: %+v (MFA %v)", r.name, got, got.MFA())
 		}
 	}
 	// idp-admin: never an own row, so the default's values whatever ovr says.
 	def := Settings{Policy: Policy{RequireMFA: on, Overridable: "require_mfa"}}
-	if got := Effective(def, Settings{}); !got.RequireMFA || got.RequirePasskey {
+	if got := EffectivePolicy(def, Settings{}); !got.RequireMFA || got.RequirePasskey {
 		t.Errorf("idp-admin: %+v", got)
 	}
 	if l := Locked(Settings{Policy: Policy{Overridable: "require_passkey"}}); !slices.Equal(l, []string{"require_mfa", "passkey_key_uv", "passkey_key",
@@ -208,16 +208,16 @@ func TestPolicyStore(t *testing.T) {
 // columns' round trip on every database.
 func TestPasskeyUses(t *testing.T) {
 	sign, second, none := UseSignIn, UseSecondFactor, UseNone
-	// Effective: built-ins, a default's value, an override, a lock.
+	// EffectivePolicy: built-ins, a default's value, an override, a lock.
 	def := Settings{Policy: Policy{PasskeySynced: sp("none"), PasskeyKeyUV: sp("second-factor"), Overridable: "passkey_synced_uv"}}
 	own := Settings{Policy: Policy{PasskeySyncedUV: sp("second-factor"), PasskeyKey: sp("sign-in")}}
-	if got := Effective(Settings{}, Settings{}).Passkeys; got != [4]PasskeyUse{sign, second, sign, second} {
+	if got := EffectivePolicy(Settings{}, Settings{}).Passkeys; got != [4]PasskeyUse{sign, second, sign, second} {
 		t.Errorf("built-ins %v", got)
 	}
-	if got := Effective(def, own).Passkeys; got != [4]PasskeyUse{second, second, second, none} {
+	if got := EffectivePolicy(def, own).Passkeys; got != [4]PasskeyUse{second, second, second, none} {
 		t.Errorf("hr %v", got)
 	}
-	if got := Effective(def, Settings{}).Passkeys; got != [4]PasskeyUse{second, second, sign, none} {
+	if got := EffectivePolicy(def, Settings{}).Passkeys; got != [4]PasskeyUse{second, second, sign, none} {
 		t.Errorf("wiki %v", got)
 	}
 	// Decision 4: with verification never less than without.

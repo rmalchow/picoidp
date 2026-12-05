@@ -187,11 +187,11 @@ func (p SignInPolicy) Use(k PasskeyKind) PasskeyUse {
 	return p.Passkeys[k]
 }
 
-// Effective lays own (a client's row, or empty settings) over def: per field, the default's value
-// when the default does not let clients override it, else own's when set, else the default's; an
-// unset default counts as false, an unset default folder as none, an unset default passkey use as
-// its built-in. A stored use that is not a use counts as none (the writes refuse it).
-func Effective(def, own Settings) SignInPolicy {
+// EffectivePolicy lays own (a client's row, or empty settings) over def: per field, the default's
+// value when the default does not let clients override it, else own's when set, else the default's;
+// an unset default counts as false, an unset default folder as none, an unset default passkey use
+// as its built-in. A stored use that is not a use counts as none (the writes refuse it).
+func EffectivePolicy(def, own Settings) SignInPolicy {
 	ovr := def.Policy.OverridableList()
 	value := func(name string) bool {
 		v := *def.Policy.Field(name)
@@ -241,7 +241,7 @@ func (s *Service) PolicyFor(ctx context.Context, id uuid.UUID) (SignInPolicy, er
 	if err != nil {
 		return SignInPolicy{}, err
 	}
-	return Effective(def, own), nil
+	return EffectivePolicy(def, own), nil
 }
 
 // PolicyBySlug is PolicyFor for a client_id: one that names no directory client (idp-admin
@@ -254,7 +254,7 @@ func (s *Service) PolicyBySlug(ctx context.Context, slug string) (SignInPolicy, 
 	if err != nil {
 		return SignInPolicy{}, err
 	}
-	return Effective(def, own), nil
+	return EffectivePolicy(def, own), nil
 }
 
 // LockedError refuses setting a field the default does not let clients override.
@@ -369,7 +369,7 @@ func (s *Service) UpdatePolicy(ctx context.Context, actor Actor, id uuid.UUID, p
 		if id == DefaultSettingsID {
 			def = own
 		} else {
-			// Read without a lock (design.md Decision 10): the check is a courtesy, Effective
+			// Read without a lock (design.md Decision 10): the check is a courtesy, EffectivePolicy
 			// is the enforcement.
 			var rows []Settings
 			if err := tx.Select(settingsCols).Where("id = ?", DefaultSettingsID).Find(&rows).Error; err != nil {
@@ -379,7 +379,7 @@ func (s *Service) UpdatePolicy(ctx context.Context, actor Actor, id uuid.UUID, p
 				def = rows[0]
 				def.UpdatedAt = utc(def.UpdatedAt)
 			}
-			// The locks a configured overridable list sets are the ones Effective applies.
+			// The locks a configured overridable list sets are the ones EffectivePolicy applies.
 			if conf, ok := s.configuredScope(DefaultSettingsID); ok && conf.has("overridable") {
 				def.Policy.Overridable = conf.Settings.Policy.Overridable
 			}
@@ -485,7 +485,7 @@ func (s *Service) SignUpFor(ctx context.Context, slug string) (SignUp, error) {
 			return SignUp{}, err
 		}
 	}
-	p := Effective(def, own)
+	p := EffectivePolicy(def, own)
 	out.Approval = p.RequireApproval
 	if !p.AllowSignup || p.SignupFolderID == nil {
 		return out, nil

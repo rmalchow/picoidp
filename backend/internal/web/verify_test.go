@@ -155,7 +155,7 @@ func TestEmailVerificationPages(t *testing.T) {
 		// A passkey alone; the link on another device; Continue without a code on the first.
 		k := f.addPasskey(t, f.login(t, "bob"))
 		f.setVerified(t, "bob", false)
-		po, err := f.a.LoginPasskeyOptions(directory.Effective(directory.Settings{}, directory.Settings{}))
+		po, err := f.a.LoginPasskeyOptions(directory.EffectivePolicy(directory.Settings{}, directory.Settings{}))
 		if err != nil {
 			t.Fatal(err)
 		}

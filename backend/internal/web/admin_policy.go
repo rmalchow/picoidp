@@ -79,7 +79,7 @@ func existing(f *uuid.UUID) *uuid.UUID {
 // policyOf is the answer for id from the default's settings and id's own, as read
 // (configured values laid over).
 func (h *handler) policyOf(ctx context.Context, a adm, id uuid.UUID, def, own directory.Settings) (any, error) {
-	e := directory.Effective(def, own)
+	e := directory.EffectivePolicy(def, own)
 	e.SignupFolderID = existing(e.SignupFolderID)
 	def.Policy.SignupFolderID, own.Policy.SignupFolderID = existing(def.Policy.SignupFolderID), existing(own.Policy.SignupFolderID)
 	// The clients admitting users of the effective sign-up folder, when it exists.
@@ -137,7 +137,7 @@ func (h *handler) policyOf(ctx context.Context, a adm, id uuid.UUID, def, own di
 		RequireMFA: p.RequireMFA, RequirePasskey: p.RequirePasskey,
 		PasskeyKeyUV: p.PasskeyKeyUV, PasskeyKey: p.PasskeyKey, PasskeySyncedUV: p.PasskeySyncedUV, PasskeySynced: p.PasskeySynced,
 		AllowSignup: p.AllowSignup, RequireApproval: p.RequireApproval, SignupFolderID: p.SignupFolderID,
-		Locked: directory.Locked(def), Effective: eff, Default: effectiveOf(directory.Effective(def, directory.Settings{})),
+		Locked: directory.Locked(def), Effective: eff, Default: effectiveOf(directory.EffectivePolicy(def, directory.Settings{})),
 		Configured: h.configured(id, policyFields), SignupAdmitted: admitted, SignupClients: clientRefs, Refs: folders,
 	}, nil
 }
