@@ -190,6 +190,14 @@ saved (the profile reloads, so `changes()` is empty) and the section stays in ed
 pending picture still shown and the error above the form; Save tries the picture again, Cancel drops
 it. Only when every step succeeded does the section leave edit mode and show "Saved."
 
+An avatar refusal names a field too: `PUT /api/me/avatar` answers an oversized image with
+`{"error": "too_large", "field": "avatar", …}` (`backend/internal/web/me.go`). There is no input
+called `avatar` under which it could show, so the one rule is: an error shows under a name input when
+that input is on screen (edit mode, field editable), and above the form in every other case
+(`topError()` in `profile.ts`). *Rejected:* the earlier rule "above the form only when the error names
+no field", which silently dropped every avatar refusal once the separate `avatarError` signal was
+merged into the section's one error.
+
 The existing `effect(() => this.reset())`, which copies the profile into the form whenever
 `MeApi.profile` changes, resets only the names, never the pending picture; otherwise the profile
 reload after step 1 would throw the picture away before step 2.

@@ -44,7 +44,7 @@ type Pending = null | { blob: Blob; url: string } | 'removed';
           </div>
         </div>
         @if (saved()) { <p class="kit-msg ok" role="status">Saved.</p> }
-        @if (formError(); as e) { @if (!e.field) { <p class="kit-msg bad" role="alert">{{ e.message }}</p> } }
+        @if (topError(); as e) { <p class="kit-msg bad" role="alert">{{ e.message }}</p> }
         <div class="body">
           <div class="picture">
             @if (shownAvatar(); as src) {
@@ -161,6 +161,11 @@ export class ProfileSection {
   protected readonly formError = signal<ApiError | null>(null);
   /** Changed only through setPending(), which frees the previous preview's object URL. */
   private readonly pending = signal<Pending>(null);
+  /** The error shown above the form: any not shown under a name input, e.g. the avatar's `field: "avatar"`. */
+  protected readonly topError = computed(() => {
+    const e = this.formError();
+    return e && !(e.field && this.editing() && this.editable(e.field as ProfileField)) ? e : null;
+  });
   protected readonly initialsOf = computed(() => initials(this.me.profile()?.display_name ?? ''));
   /** The picture shown: the pending preview, nothing when removed, else the server's. */
   protected readonly shownAvatar = computed(() => {
