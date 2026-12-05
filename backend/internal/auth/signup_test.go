@@ -43,7 +43,7 @@ func signupEach(t *testing.T, approval bool, fn func(t *testing.T, f *signupFixt
 			t.Fatal(err)
 		}
 		if _, _, err := f.dir.UpdatePolicy(ctx, sf.admin, directory.DefaultSettingsID, directory.PolicyPatch{
-			AllowSignup: boolpp(true), RequireApproval: boolpp(approval), SignupFolderID: idpp(&sf.signups.ID),
+			AllowSignup: setBool(true), RequireApproval: setBool(approval), SignupFolderID: setID(&sf.signups.ID),
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -51,8 +51,8 @@ func signupEach(t *testing.T, approval bool, fn func(t *testing.T, f *signupFixt
 	})
 }
 
-func boolpp(v bool) directory.Change[bool] { return directory.Change[bool]{Set: true, Value: &v} }
-func idpp(v *uuid.UUID) directory.Change[uuid.UUID] {
+func setBool(v bool) directory.Change[bool] { return directory.Change[bool]{Set: true, Value: &v} }
+func setID(v *uuid.UUID) directory.Change[uuid.UUID] {
 	return directory.Change[uuid.UUID]{Set: true, Value: v}
 }
 
@@ -143,7 +143,7 @@ func TestSignUpRequest(t *testing.T) {
 		}
 
 		// Closed: 403 path, nothing sent.
-		if _, _, err := f.dir.UpdatePolicy(ctx, f.admin, directory.DefaultSettingsID, directory.PolicyPatch{AllowSignup: boolpp(false)}); err != nil {
+		if _, _, err := f.dir.UpdatePolicy(ctx, f.admin, directory.DefaultSettingsID, directory.PolicyPatch{AllowSignup: setBool(false)}); err != nil {
 			t.Fatal(err)
 		}
 		if err := f.s.RequestSignUp(ctx, ninaForm(), addrN(3)); !errors.Is(err, ErrSignupClosed) || len(f.mail.sent) != 1 {
@@ -387,17 +387,17 @@ func TestSignUpReplays(t *testing.T) {
 		// Switched off, folder deleted.
 		form.Username, form.Email = "quinn", "quinn@example.org"
 		quinn := f.signUp(t, form)
-		if _, _, err := f.dir.UpdatePolicy(ctx, f.admin, directory.DefaultSettingsID, directory.PolicyPatch{AllowSignup: boolpp(false)}); err != nil {
+		if _, _, err := f.dir.UpdatePolicy(ctx, f.admin, directory.DefaultSettingsID, directory.PolicyPatch{AllowSignup: setBool(false)}); err != nil {
 			t.Fatal(err)
 		}
 		if r := f.complete(t, quinn, ninaPassword); r.Status != SignUpClosed {
 			t.Errorf("switched off: %+v", r)
 		}
-		if _, _, err := f.dir.UpdatePolicy(ctx, f.admin, directory.DefaultSettingsID, directory.PolicyPatch{AllowSignup: boolpp(true)}); err != nil {
+		if _, _, err := f.dir.UpdatePolicy(ctx, f.admin, directory.DefaultSettingsID, directory.PolicyPatch{AllowSignup: setBool(true)}); err != nil {
 			t.Fatal(err)
 		}
 		other, _ := f.dir.CreateFolder(ctx, f.admin, directory.RootID, "other")
-		if _, _, err := f.dir.UpdatePolicy(ctx, f.admin, directory.DefaultSettingsID, directory.PolicyPatch{SignupFolderID: idpp(&other.ID)}); err != nil {
+		if _, _, err := f.dir.UpdatePolicy(ctx, f.admin, directory.DefaultSettingsID, directory.PolicyPatch{SignupFolderID: setID(&other.ID)}); err != nil {
 			t.Fatal(err)
 		}
 		if err := f.dir.DeleteFolder(ctx, f.admin, other.ID); err != nil {
@@ -407,7 +407,7 @@ func TestSignUpReplays(t *testing.T) {
 			t.Errorf("folder deleted: %+v", r)
 		}
 		// Altered by one character; 25 hours later.
-		if _, _, err := f.dir.UpdatePolicy(ctx, f.admin, directory.DefaultSettingsID, directory.PolicyPatch{SignupFolderID: idpp(&f.signups.ID)}); err != nil {
+		if _, _, err := f.dir.UpdatePolicy(ctx, f.admin, directory.DefaultSettingsID, directory.PolicyPatch{SignupFolderID: setID(&f.signups.ID)}); err != nil {
 			t.Fatal(err)
 		}
 		alt := []byte(quinn)
