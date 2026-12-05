@@ -74,7 +74,7 @@ Examples:
 | Accent | `--accent-on` | `--accent-text` | `--accent-text-dark` |
 |---|---|---|---|
 | `#0b5cad` (built-in blue) | white | `#0b5cad` (0 %) | `#6095ca` (35 %) |
-| `#c64600` (dev stack) | white | `#bc4200` (5 %) | `#d77e4d` (30 %) |
+| `#c64600` (dev stack) | white | `#bc4300` (5 %) | `#d77e4d` (30 %) |
 | `#f59e0b` (amber) | black | `#935f07` (40 %) | `#f59e0b` (0 %) |
 | `#ffff00` | black | `#666600` (60 %) | `#ffff00` (0 %) |
 
@@ -184,18 +184,48 @@ gradient picker, which is a lot of code for what the hex field and "More colours
 ## Risks / Trade-offs
 
 - [Light-scheme links of formerly valid accents move a little] → on the sign-in pages they get slightly
-  darker (`#c64600` → `#bc4200`), only where the accent itself did not reach 4.5:1 on a hovered row or
+  darker (`#c64600` → `#bc4300`), only where the accent itself did not reach 4.5:1 on a hovered row or
   tint: a fix. In the admin app they get slightly lighter, from today's fixed accent + 20 % black
-  (`#9e3800`) to the smallest darkening that works (`#bc4200`): closer to the chosen colour, still
+  (`#9e3800`) to the smallest darkening that works (`#bc4300`): closer to the chosen colour, still
   ≥ 4.5:1. The same holds for the admin's toggles, fill bars and focus outlines, which were the raw
-  accent and are now the drawn shade (`#c64600` → `#bc4200`).
+  accent and are now the drawn shade (`#c64600` → `#bc4300`).
 - [Dark-scheme admin primary under an accent changes from accent + 60 % white to the smallest lightening
   that works (`#c64600`: `#d77e4d` instead of `#e8b599`)] → more of the accent's colour, still ≥ 4.5:1.
 - [Black text on very light accents is a strong look] → the owner asked for any colour. Black is the only
   choice that holds 4.5:1 for all of them.
-- [The tints are mixed by the browser, unrounded, while the server checks `--accent-text` against
-  tints it rounds to whole channel values] → the difference is at most half a unit per channel, worth
-  well under 0.01 in contrast; the Go test may compute the tint unrounded so that it checks what the
-  browser draws.
+- [The tints are mixed by the browser, unrounded] → the server checks the text shades against the
+  *unrounded* tint (Implementation notes, below), so what it guarantees is what the browser draws.
 - [Three consumers depend on five variable names] → one Go test on the emitted names; the fallbacks keep
   an old stylesheet harmless.
+
+## Implementation notes (2026-12-05)
+
+Details the decisions above left open, settled while implementing, each the most compact option.
+
+- **Rounding.** Every emitted shade is rounded half away from zero per channel (Go's `math.Round`,
+  JavaScript's `Math.round` agree for positive values). For `#c64600` darkened 5 % the green channel
+  is 0x46 × 0.95 = 66.5, which rounds to 67, so the shade is `#bc4300`, not the `#bc4200` the first
+  table showed (round-half-even). The table and Risks above are corrected; no other example changes.
+- **The tints are checked unrounded.** The first draft checked `--accent-text` against tints rounded
+  to whole channels. Over the 5-unit grid that leaves one accent whose shade has only 4.48:1 against
+  the tint as the browser mixes it (unrounded). The server now keeps colours as floating-point
+  channels: the candidate shade is rounded (it is what the stylesheet names), the tint and the
+  hovered rows are not. The worst case over the grid is then exactly 4.50:1; the examples are
+  unchanged. Rejected: a safety margin (say 4.6:1), which would darken every accent a step more
+  than needed for a rounding artefact.
+- **Where the contrast maths live.** `Luminance`, `Contrast` and `ContrastWithWhite` were in package
+  `directory` only for the refusal. With the refusal gone their one user is `web/theme.go`, which
+  needs them on unrounded (`float64`) colours, so they move there as `luminance` and `contrast` on a
+  small `colour` type (`[3]float64`). Rejected: keeping them exported from `directory` with a
+  `[3]uint8` signature (tasks 1.1's first wording), which cannot take the unrounded tints and would
+  leave an exported API without a caller in that package.
+- **The picker's popover** reuses the admin app's `Dismiss` directive (`admin/src/app/dismiss.ts`,
+  the object picker's): a pointerdown outside, Escape, or Tab away closes it. Leaving edit mode closes
+  it too. The swatch is a `<button>` with `aria-expanded`; a preset is a `<button>` with
+  `aria-pressed` for the current colour.
+- **Tests.** The owner's no-test mode for this step: no new tests were written. Existing tests were
+  only changed where the change breaks them: the old refusal is now acceptance (or a malformed value
+  where the test is about refusals), the exact stylesheet strings carry the four new variables (one
+  case uses `#f59e0b`), and `web/theme_contrast_test.go` is rewritten over every accent because it
+  used the removed `MinAccentContrast`. The planned spec tests for the preview's TypeScript (2.3) and
+  for pick-and-close (2.4) were not written.
