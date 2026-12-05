@@ -102,6 +102,9 @@ is a few lines and `design.md` is optional: only the decisions a reviewer would 
   short change, then an independent reviewer reads the diff and the spec delta, fixes what is wrong and
   archives. Several small tweaks may share one change. Behaviour, security, data or API changes always
   take the full lane (propose, review, implement, verify, archive).
+- A tweaking round runs through one long-lived orchestrator: new items are queued to it as they come, and it
+  hands each implementer and reviewer a precise, focused brief (the exact files, components, the wanted
+  result and what not to touch) instead of the whole history.
 - Never `git commit -a`; commit with explicit pathspecs. Push only when asked.
 - Secrets live only in untracked files (`development/.env`, `development/traefik.env`), with
   committed `*.example` files. Never ask for secrets in chat; the owner fills those files.
