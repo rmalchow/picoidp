@@ -218,10 +218,9 @@ func (h *handler) patchObject(w http.ResponseWriter, r *http.Request, a adm) {
 		if !decode(w, r, &in) {
 			return
 		}
-		u, err := h.dir.User(ctx, obj.ID)
-		if err != nil {
-			h.adminFail(w, r, err)
-			return
+		var u directory.User
+		if u, err = h.dir.User(ctx, obj.ID); err != nil {
+			break
 		}
 		// A field equal to the current value is no change and needs no permission.
 		same := func(v *string, cur string) *string {
@@ -241,17 +240,14 @@ func (h *handler) patchObject(w http.ResponseWriter, r *http.Request, a adm) {
 		if p == (directory.UserPatch{}) {
 			break
 		}
-		if ok, err := h.access.CanUpdateUser(ctx, actor, obj.ID, p); err != nil {
-			h.adminFail(w, r, err)
-			return
-		} else if !ok {
+		var allowed bool
+		if allowed, err = h.access.CanUpdateUser(ctx, actor, obj.ID, p); err != nil {
+			break
+		} else if !allowed {
 			forbidden(w)
 			return
 		}
-		if _, err := h.dir.UpdateUser(ctx, actor, obj.ID, p); err != nil {
-			h.adminFail(w, r, err)
-			return
-		}
+		_, err = h.dir.UpdateUser(ctx, actor, obj.ID, p)
 	case directory.KindGroup:
 		var in groupJSON
 		if !decode(w, r, &in) || !need(w, set, access.Write) {
