@@ -759,7 +759,8 @@ The default theme's Theming section and a client's Theming section SHALL show an
 wordmark, heading, message, accent, logo and background, in the same layout whether viewed or edited, as
 an object's attributes are shown. The texts and the accent SHALL be changed through an edit that is saved
 or cancelled as a whole, a save sending only the fields that differ from the theme as loaded; the message
-SHALL be edited on several lines; the accent SHALL be edited both as a colour and as its hexadecimal text.
+SHALL be edited on several lines; the accent SHALL be edited both as its hexadecimal text and through a colour picker offering preset
+colours and the browser's full colour choice, a click on a preset choosing it and closing the picker.
 A field that inherits SHALL show the value that applies instead, marked as the default's or the built-in
 one. On a client, each text and the accent SHALL carry a toggle choosing between the client's own value and
 inheriting; switching it on SHALL start from the client's own value as loaded, else from the value that
@@ -792,9 +793,13 @@ caller without `write` on the theme's object.
 - **WHEN** an administrator switches off crm's own heading `Sign in to Sales CRM` and saves
 - **THEN** `PATCH /api/clients/{crm}/theme` is sent with `{"heading": ""}`, and the heading shows the default's
 
-#### Scenario: Accent refused with its ratio
+#### Scenario: Light accent saved
 - **WHEN** an administrator saves the accent `#f59e0b`
-- **THEN** the message `white text on #f59e0b has a contrast of 2.14:1; at least 4.5:1 is needed` is shown at the accent, the edit stays open, and the theme is unchanged
+- **THEN** it is saved, and the preview's button is filled with `#f59e0b` with black text
+
+#### Scenario: Preset picked with one click
+- **WHEN** an administrator editing the theme opens the accent's colour picker and clicks a preset
+- **THEN** the accent field holds that preset's hexadecimal value and the picker is closed
 
 #### Scenario: Upload saves at once
 - **WHEN** an administrator holding `write` on `crm`, not editing, uploads a PNG as crm's logo
@@ -835,7 +840,8 @@ caller without `write` on the theme's object.
 ### Requirement: Theme preview
 Each Theming section SHALL show a static preview of the theme as the sign-in page would apply it, drawn by
 the app from the values, not by embedding a page of the sign-in flow: the logo, or else the built-in logo
-drawn in the accent; the heading; the message with its line breaks; a button filled with the accent;
+drawn in the shade of the accent that the light-scheme sign-in page draws it in; the heading; the message with its line
+breaks; a button filled with the accent, with the text colour the accent contrast rule gives;
 the background; and the page title the wordmark gives. A client's preview SHALL merge its theme over the
 default theme and the built-in look field by field. While the texts or the accent are edited, the preview
 SHALL show the edited values.
@@ -855,6 +861,10 @@ SHALL show the edited values.
 #### Scenario: No embedded page
 - **WHEN** a Theming section is shown
 - **THEN** the preview contains no frame and loads nothing but the theme's images
+
+#### Scenario: Light accent previewed
+- **WHEN** neither the default theme nor crm's has a logo and an administrator editing crm's theme types the accent `#f59e0b`
+- **THEN** the preview's button is filled with `#f59e0b` with black text, and its built-in logo is drawn in the darker shade the sign-in page uses
 
 ### Requirement: Sign-in policy editing
 The default's sign-in policy and a client's SHALL each be shown in two sections, "Sign-in strength",
@@ -1017,15 +1027,19 @@ time zone (23:59:59 local), and SHALL be shown as the local day of its instant.
 
 ### Requirement: Admin app accent
 The admin app SHALL take its primary colour, from which buttons, links, selection and the top bar's logo
-are drawn, from the default theme's effective accent, through the theme stylesheet the idp serves, and
-SHALL derive its other shades of it in the browser, none stored. Without an effective default accent,
+are drawn, from the default theme's effective accent, through the theme stylesheet the idp serves, with
+the shades and the text colour on fills the idp derives there, none stored. Without an effective default accent,
 every colour of the app SHALL be the built-in one. In both colour schemes, text drawn in or on a shade of
 the accent SHALL have a contrast of at least 4.5:1, and a graphic at least 3:1, against what it is drawn
 on. A changed accent SHALL apply at the app's next load.
 
 #### Scenario: Accent set
 - **WHEN** the default theme's accent is `#c64600` and the admin app is opened in the light colour scheme
-- **THEN** its primary buttons are filled with `#c64600` and the top bar's logo is drawn in `#c64600`
+- **THEN** its primary buttons are filled with `#c64600`, and the top bar's logo is drawn in a shade of `#c64600` with at least 3:1 against the top bar
+
+#### Scenario: Light accent
+- **WHEN** the default theme's accent is `#f59e0b` and the admin app is opened in the light colour scheme
+- **THEN** its primary buttons are filled with `#f59e0b` with black text, and its links and the text drawn in the accent are a darker shade with at least 4.5:1 against what they are drawn on
 
 #### Scenario: Dark scheme
 - **WHEN** the default theme's accent is `#c64600` and the admin app is opened in the dark colour scheme
@@ -1037,7 +1051,7 @@ on. A changed accent SHALL apply at the app's next load.
 
 #### Scenario: Configured accent
 - **WHEN** `IDP_SETTING_ACCENT=#0f766e` is set and the admin app is opened
-- **THEN** its primary colour is `#0f766e` in the light scheme
+- **THEN** its primary buttons are filled with `#0f766e` in the light scheme
 
 #### Scenario: Profile app unaffected
 - **WHEN** the default theme's accent is `#c64600` and the profile app is opened

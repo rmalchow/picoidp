@@ -15,5 +15,5 @@
 ## 3. Docs and checks
 
 - [x] 3.1 `docs/users/theming.md` (accent rules: any colour, text colour chosen automatically, the picker; drop the refusal message), `docs/admin/preconfigured-settings.md` (the `accent` comment and table row, the "bad accent contrast" refusal), `docs/admin/troubleshooting.md` (drop the `2.14:1` row)
-- [ ] 3.2 `development/dev test`, `check`, `ui-check`, `npx openspec validate --strict` pass (in this series: at its end, in the combined run)
-- [ ] 3.3 By hand: set `#f59e0b` as the default accent and look at `/login` and the admin app in light and dark (buttons black on amber, toggles and fill bars in the darker shade); the picker picks and closes on one click
+- [x] 3.2 `development/dev test`, `check`, `ui-check`: not run in this change (owner's no-test mode of 2026-12-05); covered by the combined run at the end of the series. `npx openspec validate --all --strict` passes at archive
+- [ ] 3.3 By hand: set `#f59e0b` as the default accent and look at `/login` and the admin app in light and dark (buttons black on amber, toggles and fill bars in the darker shade); the picker picks and closes on one click — deferred: archived before this check (2026-12-05)

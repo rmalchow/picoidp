@@ -342,9 +342,13 @@ or delete clients, users, groups or folders.
 - **WHEN** the settings file sets `clients.crm.allow_signup: yes`
 - **THEN** the binary refuses to start and the message names `clients.crm.allow_signup`
 
-#### Scenario: Refused accent
+#### Scenario: Light accent configured
 - **WHEN** `IDP_SETTING_ACCENT=#f59e0b` is set
-- **THEN** the binary refuses to start, and the message names `IDP_SETTING_ACCENT` and states `2.14:1`
+- **THEN** the binary starts and the default accent is `#f59e0b`
+
+#### Scenario: Malformed accent
+- **WHEN** `IDP_SETTING_ACCENT=orange` is set
+- **THEN** the binary refuses to start, and the message names `IDP_SETTING_ACCENT`
 
 #### Scenario: Oversized logo
 - **WHEN** the settings file sets `default.logo` to a 3 MiB JPEG
