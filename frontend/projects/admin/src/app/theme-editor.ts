@@ -588,7 +588,8 @@ export class ThemeEditor {
       } else {
         this.error.set(a);
       }
-      if (saved.length) this.notices.say(`Saved ${whose} ${saved.join(' and ')}; the ${what} ${refused ? 'was refused' : 'could not be saved'}.`);
+      const was = what === 'texts' ? 'were' : 'was';
+      if (saved.length) this.notices.say(`Saved ${whose} ${saved.join(' and ')}; the ${what} ${refused ? `${was} refused` : 'could not be saved'}.`);
     };
     this.busy.set(true);
     try {

@@ -96,7 +96,7 @@ func (h *handler) themeOf(id uuid.UUID, def, own directory.Settings) any {
 }
 
 var (
-	themeFields  = []string{"wordmark", "heading", "message", "accent", "logo", "background"}
+	themeFields  = directory.ThemeFields
 	policyFields = append(slices.Clone(directory.PolicyFields), "overridable")
 )
 

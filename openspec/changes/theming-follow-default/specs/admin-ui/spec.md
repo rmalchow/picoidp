@@ -11,9 +11,10 @@ SHALL be edited both as its hexadecimal text and through a colour picker offerin
 browser's full colour choice, a click on a preset choosing it and closing the picker. A text or accent
 that inherits SHALL be an empty field showing the value that applies instead, the default's or the
 built-in one, as its placeholder; an inherited accent's swatch SHALL show that colour marked as not the
-theme's own; an inherited image SHALL show the image that applies instead, marked the same way. On a
+theme's own; an inherited image SHALL show the default's image that applies instead, marked the same
+way, and where no theme sets one SHALL name the built-in logo or no background. On a
 client, typing a value or picking an accent or image SHALL make it the client's own, and a field with an
-own value SHALL offer, while editing, a control right of the field that empties it so that it inherits
+own value that the client may override SHALL offer, while editing, a control right of the field that empties it so that it inherits
 again, an emptied field being saved as an empty string and an emptied image as its removal. The
 default's rows SHALL carry a column of toggles headed "Clients may override", one per field, under one
 header row as the Sign-in panel's, saved with the section. On a client, a field the default does not let
