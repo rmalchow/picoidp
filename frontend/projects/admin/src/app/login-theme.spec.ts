@@ -1,5 +1,5 @@
 import type { LoginTheme } from './admin-api';
-import { BUILT_IN, applied, isHex, normalAccent, sourceOf } from './login-theme';
+import { BUILT_IN, applied, isHex, normalAccent } from './login-theme';
 
 const empty: LoginTheme = { wordmark: '', heading: '', message: '', accent: '', logo: null, background: null, updated_at: null, configured: {} };
 const acmeLogo = { url: '/theme/00000000-0000-0000-0000-000000000000/logo?v=1', content_type: 'image/png' };
@@ -23,15 +23,6 @@ describe('login theme', () => {
     });
     expect(applied(empty)).toEqual({ ...BUILT_IN, logo: null, background: null });
     expect(applied(empty, { ...empty, background: acmeLogo }).background).toBe(acmeLogo);
-  });
-
-  it('names where a value comes from', () => {
-    expect(sourceOf('heading', def, crm)).toBe('own');
-    expect(sourceOf('wordmark', def, crm)).toBe('default');
-    expect(sourceOf('background', def, crm)).toBe('built-in');
-    expect(sourceOf('wordmark', def, null)).toBe('own'); // the default's own value
-    expect(sourceOf('heading', empty, null)).toBe('built-in');
-    expect(sourceOf('heading', null, crm)).toBe('own');
   });
 
   it('tells a usable hex colour, and normalises what is sent', () => {

@@ -1,14 +1,14 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { type ApiError, Icon, Toggle, apiError } from '@idp/kit';
-import { AdminApi, type ClientObj, type LoginTheme, type ThemeImageField, type ThemeText } from './admin-api';
-import { Confirm } from './confirm';
+import { AdminApi, type ClientObj, type LoginTheme, type ThemeField, type ThemeImage, type ThemeImageField, type ThemeText, type ThemeValuesOf } from './admin-api';
 import { Dismiss } from './dismiss';
 import { BUILT_IN, THEME_TEXTS, type ThemeValues, applied, isHex, normalAccent } from './login-theme';
 import { Notices } from './notices';
 import { patchOf } from './rules';
 import { ThemePreview } from './theme-preview';
 
-const LABEL: Record<ThemeText | ThemeImageField, string> = {
+const LABEL: Record<ThemeField, string> = {
   wordmark: 'Wordmark',
   heading: 'Heading',
   message: 'Message',
@@ -16,28 +16,40 @@ const LABEL: Record<ThemeText | ThemeImageField, string> = {
   logo: 'Logo',
   background: 'Background',
 };
+const FIELDS: readonly ThemeField[] = ['wordmark', 'heading', 'message', 'accent', 'logo', 'background'];
 const IMAGES: readonly ThemeImageField[] = ['logo', 'background'];
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
+/** The image endpoints' body limit (admin-api "Theme administration"), checked when a file is picked. */
+const MAX_IMAGE_BYTES = 2 << 20;
 /** The accent picker's presets, two rows (accent-any-colour design Decision 3); any #rrggbb is valid. */
 const PRESETS = [
   ['#0b5cad', '#4338ca', '#7e22ce', '#be185d', '#b91c1c', '#c2410c', '#b45309'],
   ['#f59e0b', '#ca8a04', '#4d7c0f', '#15803d', '#0f766e', '#0369a1', '#334155'],
 ];
 
-type Busy = 'save' | ThemeImageField | null;
+/** An image change held in the browser until Save (theming-follow-default design Decision 5). */
+type Staged = { file: File; url: string } | 'remove';
 
 function valuesOf(t: LoginTheme | null): ThemeValues {
   return { wordmark: t?.wordmark ?? '', heading: t?.heading ?? '', message: t?.message ?? '', accent: t?.accent ?? '' };
 }
 
+/** Same members, any order. */
+function sameSet(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((x) => b.includes(x));
+}
+
 /**
  * <idp-theme-editor [client]="crm | null" [editable]="…">: the Theming section (admin-theming-ui design
- * Decisions 5–13). The default theme for `null`, else the client's, inheriting field by field. Texts
- * and accent through Edit/Save; images uploaded and removed at once; the preview below follows the form.
+ * Decisions 5–13, theming-follow-default design Decisions 5, 7–9). The default theme for `null`, else the
+ * client's, inheriting field by field: an empty field follows the default (its value the placeholder), a
+ * reset button empties an own value, a lock marks a field the default does not let clients override. On
+ * the default a "Clients may override" column. Every change, images included, through Edit/Save; the
+ * preview below follows the form.
  */
 @Component({
   selector: 'idp-theme-editor',
-  imports: [Confirm, Dismiss, Icon, ThemePreview, Toggle],
+  imports: [Dismiss, Icon, NgTemplateOutlet, ThemePreview, Toggle],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="kit-section-head">
@@ -45,10 +57,10 @@ function valuesOf(t: LoginTheme | null): ThemeValues {
       @if (editable() && loaded()) {
         <div class="kit-form-actions">
           @if (editing()) {
-            <button type="submit" [attr.form]="uid" class="primary" [disabled]="busy() !== null"><idp-icon name="check" /> Save</button>
-            <button type="button" class="ghost" (click)="cancel()" [disabled]="busy() === 'save'">Cancel</button>
+            <button type="submit" [attr.form]="uid" class="primary" [disabled]="busy()"><idp-icon name="check" /> Save</button>
+            <button type="button" class="ghost" (click)="cancel()" [disabled]="busy()">Cancel</button>
           } @else if (!allConfigured()) {
-            <button type="button" (click)="edit()" [disabled]="busy() !== null"><idp-icon name="edit" /> Edit</button>
+            <button type="button" (click)="edit()" [disabled]="busy()"><idp-icon name="edit" /> Edit</button>
           }
         </div>
       }
@@ -60,105 +72,101 @@ function valuesOf(t: LoginTheme | null): ThemeValues {
     }
     @if (loaded()) {
       <p class="muted intro">
-        @if (client(); as c) { How the sign-in pages look for {{ c.client_id }}. A field not switched to Own follows the default theme. }
-        @else { How the sign-in pages look for everyone. Each client can override any field on its Theming tab. }
+        @if (client(); as c) { How the sign-in pages look for {{ c.client_id }}. Empty fields follow the default theme. }
+        @else { How the sign-in pages look for everyone. Empty fields use the built-in look. }
       </p>
       <form [id]="uid" novalidate (submit)="save($event)">
-        <!-- One grid for both groups, so the images' boxes line up with the texts' (design Decision 5). -->
-        <div class="adm-rowgrid" [class.plain]="!client()">
-          <h3 class="adm-group span">Texts and accent</h3>
-          @for (k of texts; track k) {
-            @let own = isOwn(k);
-            @let conf = configTag(k);
-            @let ed = editing() && own && !conf;
-            <div class="row">
-              <label class="adm-label lbl" [attr.for]="ed ? uid + k : null">{{ label[k] }}</label>
-              @if (client()) {
-                <div class="sw adm-box">
-                  @if (!conf) {
-                    <idp-toggle [checked]="own" [readonly]="!editing()" [label]="'Own ' + label[k].toLowerCase()" (changed)="setOwn(k, $event)">Own</idp-toggle>
-                  }
-                </div>
-              }
-              <div class="val">
-                @if (ed) {
-                  @switch (k) {
-                    @case ('message') {
-                      <textarea [id]="uid + k" rows="4" [value]="form()[k]" [attr.placeholder]="placeholder(k)" [attr.aria-invalid]="fieldError(k) ? true : null"
-                        [attr.aria-describedby]="tag(k) ? uid + 'tag-' + k : null" (input)="set(k, $event)"></textarea>
-                    }
-                    @case ('accent') {
-                      <div class="accent" idpDismiss (dismissed)="palette.set(false)">
-                        <button type="button" class="swatch" aria-label="Accent colour" aria-haspopup="true" [attr.aria-expanded]="palette()"
-                          (click)="palette.set(!palette())"><span [style.background]="swatch()"></span></button>
-                        @if (palette()) {
-                          <div class="palette" role="group" aria-label="Accent colours">
-                            @for (row of presets; track $index) {
-                              <div class="presets">
-                                @for (c of row; track c) {
-                                  <button type="button" class="preset" [attr.aria-label]="c" [attr.title]="c" [attr.aria-pressed]="c === swatch()"
-                                    [style.background]="c" (click)="pickPreset(c)"></button>
-                                }
-                              </div>
-                            }
-                            <label class="more">More colours…
-                              <input type="color" class="visually-hidden" aria-label="More colours" [value]="swatch()" (input)="pickColour($event)" />
-                            </label>
-                          </div>
-                        }
-                        <input type="text" [id]="uid + k" aria-label="Accent hex" [value]="form()[k]" [attr.placeholder]="placeholder(k)"
-                          [attr.aria-invalid]="fieldError(k) ? true : null" [attr.aria-describedby]="tag(k) ? uid + 'tag-' + k : null" (input)="set(k, $event)" />
-                      </div>
-                    }
-                    @default {
-                      <input type="text" [id]="uid + k" [value]="form()[k]" [attr.placeholder]="placeholder(k)" [attr.aria-invalid]="fieldError(k) ? true : null"
-                        [attr.aria-describedby]="tag(k) ? uid + 'tag-' + k : null" (input)="set(k, $event)" />
-                    }
-                  }
-                } @else {
-                  <div class="adm-box out" [class.msg]="k === 'message'" [attr.aria-describedby]="tag(k) ? uid + 'tag-' + k : null" [attr.title]="k === 'message' ? null : shown(k)">
-                    @if (k === 'accent') { <span class="chip-swatch" aria-hidden="true" [style.background]="shown(k)"></span> }
-                    <span [class.adm-text]="k !== 'message'">{{ shown(k) || 'None' }}</span>
-                  </div>
-                }
-                @if (fieldError(k); as m) { <div class="kit-field-error">{{ m }}</div> }
-              </div>
-              <div class="tag">@if (tag(k); as t) { <span class="pill" [id]="uid + 'tag-' + k">@if (conf) { <idp-icon name="lock" class="lock" /> }{{ t }}</span> }</div>
-              <div class="act"></div>
+        <!-- One grid: label | value | right column (a client's reset or lock, the default's override toggle), so that
+             every row, images included, keeps its place in both modes (design Decisions 7, 8). -->
+        <div class="grid" [class.def]="!client()">
+          @if (!client()) {
+            <div class="row colhead" aria-hidden="true">
+              <span></span><span></span>
+              <span class="ch">Clients may override @if (configTag('overridable'); as t) { <span class="pill"><idp-icon name="lock" class="lock" />{{ t }}</span> }</span>
             </div>
           }
-          <h3 class="adm-group span">Images</h3>
-          @if (editable()) { <p class="muted hint span">Uploading or removing an image saves it at once.</p> }
-          @for (w of images; track w) {
-            @let img = image(w);
-            @let conf = configTag(w);
+          @for (k of texts; track k) {
+            @let lock = locked(k);
+            @let conf = lock ? null : configTag(k);
+            @let off = lock || !!conf;
             <div class="row">
-              <span class="adm-label lbl">{{ label[w] }}</span>
-              @if (client()) { <div class="sw"></div> }
+              <div class="lbl">
+                <label class="adm-label" [attr.for]="uid + k">{{ label[k] }}</label>
+                @if (conf) { <span><span class="pill" [id]="uid + 'tag-' + k"><idp-icon name="lock" class="lock" />{{ conf }}</span></span> }
+              </div>
               <div class="val">
-                <div class="thumb-box" [attr.aria-describedby]="imageTag(w) ? uid + 'tag-' + w : null">
+                @switch (k) {
+                  @case ('message') {
+                    <textarea [id]="uid + k" rows="4" [value]="shownValue(k)" [attr.placeholder]="placeholder(k)" [readOnly]="!editing()" [disabled]="off"
+                      [attr.aria-invalid]="fieldError(k) ? true : null" [attr.aria-describedby]="conf ? uid + 'tag-' + k : null" (input)="set(k, $event)"></textarea>
+                  }
+                  @case ('accent') {
+                    <div class="accent" idpDismiss (dismissed)="palette.set(false)">
+                      <button type="button" class="swatch" [class.inherit]="accentFollows()" aria-label="Accent colour" aria-haspopup="true"
+                        [attr.aria-expanded]="palette()" [disabled]="!editing() || off" (click)="palette.set(!palette())"><span [style.background]="swatch()"></span></button>
+                      @if (palette()) {
+                        <div class="palette" role="group" aria-label="Accent colours">
+                          @for (row of presets; track $index) {
+                            <div class="presets">
+                              @for (c of row; track c) {
+                                <button type="button" class="preset" [attr.aria-label]="c" [attr.title]="c" [attr.aria-pressed]="c === swatch()"
+                                  [style.background]="c" (click)="pickPreset(c)"></button>
+                              }
+                            </div>
+                          }
+                          <label class="more">More colours…
+                            <input type="color" class="visually-hidden" aria-label="More colours" [value]="swatch()" (input)="pickColour($event)" />
+                          </label>
+                        </div>
+                      }
+                      <input type="text" [id]="uid + k" aria-label="Accent hex" [value]="shownValue(k)" [attr.placeholder]="placeholder(k)" [readOnly]="!editing()"
+                        [disabled]="off" [attr.aria-invalid]="fieldError(k) ? true : null" [attr.aria-describedby]="conf ? uid + 'tag-' + k : null" (input)="set(k, $event)" />
+                    </div>
+                  }
+                  @default {
+                    <input type="text" [id]="uid + k" [value]="shownValue(k)" [attr.placeholder]="placeholder(k)" [readOnly]="!editing()" [disabled]="off"
+                      [attr.aria-invalid]="fieldError(k) ? true : null" [attr.aria-describedby]="conf ? uid + 'tag-' + k : null" (input)="set(k, $event)" />
+                  }
+                }
+                @if (fieldError(k); as m) { <div class="kit-field-error" role="alert">{{ m }}</div> }
+              </div>
+              <ng-container [ngTemplateOutlet]="right" [ngTemplateOutletContext]="{ k }" />
+              @if (kept(k); as v) { <ng-container [ngTemplateOutlet]="keptLine" [ngTemplateOutletContext]="{ k, v }" /> }
+            </div>
+          }
+          @for (w of images; track w) {
+            @let lock = locked(w);
+            @let conf = lock ? null : configTag(w);
+            @let img = imageShown(w);
+            <div class="row">
+              <div class="lbl">
+                <span class="adm-label">{{ label[w] }}</span>
+                @if (conf) { <span><span class="pill" [id]="uid + 'tag-' + w"><idp-icon name="lock" class="lock" />{{ conf }}</span></span> }
+              </div>
+              <div class="val">
+                <div class="thumb-box" [class.inherit]="imageFollows(w)" [attr.aria-describedby]="conf ? uid + 'tag-' + w : null">
                   @if (img) {
                     <img [class]="'thumb ' + w" [src]="img.url" [alt]="label[w]" />
                   } @else {
-                    <span>{{ w === 'logo' ? 'Built-in mark' : 'None' }}</span>
+                    <span class="muted">{{ w === 'logo' ? 'Built-in logo' : 'None' }}</span>
+                  }
+                  @if (editing() && !lock && !conf) {
+                    <span class="box-actions">
+                      <label class="upload">
+                        <idp-icon name="upload" /> Upload
+                        <input type="file" class="visually-hidden" accept="image/png,image/jpeg,image/webp" [attr.aria-label]="'Upload ' + w"
+                          [disabled]="busy()" (change)="pick(w, $event)" />
+                      </label>
+                      @if (!client() && ownImage(w)) {
+                        <button type="button" [attr.aria-label]="'Remove ' + w" [disabled]="busy()" (click)="unset(w)"><idp-icon name="delete" /> Remove</button>
+                      }
+                    </span>
                   }
                 </div>
                 @if (imageError()[w]; as m) { <div class="kit-field-error" role="alert">{{ m }}</div> }
               </div>
-              <div class="tag">@if (imageTag(w); as t) { <span class="pill" [id]="uid + 'tag-' + w">@if (conf) { <idp-icon name="lock" class="lock" /> }{{ t }}</span> }</div>
-              <div class="act">
-                @if (editable() && !conf) {
-                  <label class="upload" [class.off]="busy() !== null">
-                    <idp-icon name="upload" /> {{ busy() === w ? 'Uploading…' : 'Upload' }}
-                    <input type="file" class="visually-hidden" accept="image/png,image/jpeg,image/webp" [attr.aria-label]="'Upload ' + w"
-                      [disabled]="busy() !== null" (change)="upload(w, $event)" />
-                  </label>
-                  @if (loaded()?.[w]) {
-                    <idp-confirm label="Remove" icon="delete" confirmLabel="Remove" [name]="'Remove ' + w" [question]="'Remove the ' + w + '?'"
-                      [busy]="busy() !== null" (confirmed)="remove(w)" />
-                  }
-                }
-              </div>
+              <ng-container [ngTemplateOutlet]="right" [ngTemplateOutletContext]="{ k: w }" />
+              @if (keptImage(w)) { <ng-container [ngTemplateOutlet]="keptLine" [ngTemplateOutletContext]="{ k: w, v: null }" /> }
             </div>
           }
         </div>
@@ -167,30 +175,72 @@ function valuesOf(t: LoginTheme | null): ThemeValues {
         <idp-theme-preview [theme]="preview()" />
       </form>
     }
+
+    <!-- The right column: the default's override toggle; a client's reset (an own value, while editing) or lock. -->
+    <ng-template #right let-k="k">
+      <div class="side">
+        @if (!client()) {
+          <idp-toggle [checked]="overridable(k)" [label]="'Clients may override the ' + name(k)" [readonly]="!ovrEditable()"
+            (changed)="setOverridable(k, $event)" />
+        } @else if (locked(k)) {
+          <span class="lockmark" [attr.title]="'The default theme does not let clients change the ' + name(k)">
+            <idp-icon name="lock" class="lock" [label]="'Locked by the default theme: ' + name(k)" />
+          </span>
+        } @else if (resettable(k)) {
+          <button type="button" class="ghost icon" title="Use the default" [attr.aria-label]="'Use the default ' + name(k)"
+            [disabled]="busy()" (click)="unset(k)"><idp-icon name="reset" /></button>
+        }
+      </div>
+    </ng-template>
+
+    <!-- A locked field's kept own value (design Decision 3): named in both modes; Clear, while editing, empties it on Save. -->
+    <ng-template #keptLine let-k="k" let-v="v">
+      <div class="kept muted">
+        <span>{{ client()!.client_id }}'s own {{ name(k) }}@if (v) { “{{ v }}”} has no effect</span>
+        @if (configTag(k); as t) {
+          <span class="pill"><idp-icon name="lock" class="lock" />{{ t }}</span>
+        } @else if (editing()) {
+          <button type="button" class="ghost" [disabled]="busy()" [attr.aria-label]="'Clear ' + client()!.client_id + '\\'s own ' + name(k)"
+            (click)="unset(k)">Clear</button>
+        }
+      </div>
+    </ng-template>
   `,
   styles: `
     form { display: flex; flex-direction: column; gap: var(--space-4); }
     .intro { margin: calc(-1 * var(--space-2)) 0 var(--space-4); font-size: var(--font-size-s); }
-    .hint { margin: 0; font-size: var(--font-size-xs); }
-    /* Groups read as blocks, as in attr-form: a rule edge to edge across the section above each further heading. */
-    .span { grid-column: 1 / -1; }
-    .adm-group { margin-bottom: calc(-1 * var(--space-2)); }
-    .adm-group:not(:first-child) { margin-top: calc(var(--space-2) + var(--space-3)); padding-top: var(--space-3); border-top: 1px solid var(--color-border);
-      margin-inline: calc(-1 * var(--section-pad, 0px)); padding-inline: var(--section-pad, 0px); }
-    /* The row grid is the shared .adm-rowgrid (styles.scss). */
+    /* label | value | right: a client's right column is one icon wide, the default's as wide as its header. */
+    .grid { display: grid; grid-template-columns: 9rem minmax(0, 1fr) var(--control-height); gap: var(--space-3); align-items: start; }
+    .grid.def { grid-template-columns: 9rem minmax(0, 1fr) max-content; }
+    .row { display: contents; }
+    .lbl { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: var(--control-height); justify-content: center; min-width: 0; }
+    .lbl .adm-label { margin: 0; }
+    .side { display: flex; align-items: center; justify-content: center; min-height: var(--control-height); }
+    .grid.def .side { justify-content: flex-start; }
+    .colhead .ch { align-self: end; font-size: var(--font-size-xs); color: var(--color-text-muted); }
+    .colhead .pill { margin-left: var(--space-2); }
+    .val { min-width: 0; }
+    .val input[type=text] { width: 100%; box-sizing: border-box; }
+    /* Read mode keeps own values in full contrast; what applies instead is the muted placeholder (design Decision 7). */
+    input[type=text]:read-only:not(:disabled), textarea:read-only:not(:disabled) { color: var(--color-text); background-color: var(--color-surface); }
+    input::placeholder, textarea::placeholder { color: var(--color-text-muted); opacity: 1; }
     textarea { display: block; width: 100%; box-sizing: border-box; height: calc(4 * 1.5em + 2 * var(--space-2) + 2px); padding: var(--space-2) var(--space-3);
       font: inherit; line-height: 1.5; resize: none; color: var(--color-text); background: var(--color-surface);
       border: 1px solid var(--color-border-strong); border-radius: var(--radius-m); }
     textarea:focus { outline: none; border-color: var(--color-primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 30%, transparent); }
-    /* The message keeps its four lines in view mode too, scrolling when longer. */
-    .adm-box.msg { display: block; height: calc(4 * 1.5em + 2 * var(--space-2) + 2px); padding: var(--space-2) var(--space-3); line-height: 1.5;
-      overflow-y: auto; overflow-wrap: anywhere; }
-    .adm-box.msg > span { white-space: pre-line; }
+    textarea:disabled { color: var(--color-disabled-text); background-color: var(--color-disabled-bg); border-color: var(--color-disabled-border); cursor: not-allowed; }
     .accent { position: relative; display: flex; gap: var(--space-2); }
-    /* A configured field: its tag carries the lock (settings-provisioning design Decision 14). */
+    .accent input { flex: 1 1 auto; min-width: 0; }
+    idp-icon.lock { width: 1rem; height: 1rem; color: var(--color-text-muted); }
     .pill idp-icon.lock { width: 0.75rem; height: 0.75rem; margin-right: var(--space-1); vertical-align: -0.1em; }
+    .lockmark { display: inline-flex; }
+    button.icon { width: var(--control-height); min-height: var(--control-height); padding: 0; }
     .swatch { flex: none; width: var(--control-height); height: var(--control-height); padding: 3px; border: 1px solid var(--color-border-strong); border-radius: var(--radius-m); background: var(--color-surface); cursor: pointer; }
+    .swatch:disabled { cursor: default; }
     .swatch > span { display: block; width: 100%; height: 100%; border-radius: 3px; }
+    /* An accent that follows the default: its colour muted inside a dashed outline. */
+    .swatch.inherit { border-style: dashed; }
+    .swatch.inherit > span { opacity: 0.45; }
     /* The accent picker: presets, one click picks and closes (accent-any-colour design Decision 3). */
     .palette { position: absolute; top: calc(100% + var(--space-1)); left: 0; z-index: 10; display: flex; flex-direction: column; gap: var(--space-2);
       padding: var(--space-3); background: var(--color-surface-raised); border: 1px solid var(--color-border); border-radius: var(--radius-m); box-shadow: var(--shadow-pop); }
@@ -199,9 +249,13 @@ function valuesOf(t: LoginTheme | null): ThemeValues {
     .preset[aria-pressed=true] { box-shadow: 0 0 0 2px var(--color-surface-raised), 0 0 0 4px var(--color-primary); }
     .more { align-self: flex-start; margin: 0; font-size: var(--font-size-s); color: var(--color-link); cursor: pointer; }
     .more:has(input:focus-visible) { outline: 2px solid var(--color-primary); outline-offset: 2px; }
-    .chip-swatch { flex: none; width: 1rem; height: 1rem; margin-right: var(--space-2); border-radius: 4px; border: 1px solid rgb(0 0 0 / 0.15); }
-    .thumb-box { display: flex; align-items: center; height: 4rem; padding: 0 var(--space-3); border: 1px solid color-mix(in srgb, var(--color-border) 60%, transparent); border-radius: var(--radius-m); }
-    .thumb.logo { display: block; max-height: calc(4rem - 2 * var(--space-2)); max-width: 16rem; }
+    /* An image: the box spans the value column, Upload (and the default's Remove) inside it at its right end. */
+    .thumb-box { display: flex; align-items: center; gap: var(--space-3); box-sizing: border-box; height: 4rem; padding: 0 var(--space-3);
+      border: 1px solid color-mix(in srgb, var(--color-border) 60%, transparent); border-radius: var(--radius-m); }
+    .thumb-box.inherit { border-style: dashed; }
+    .thumb-box.inherit img { opacity: 0.5; }
+    .box-actions { display: flex; gap: var(--space-2); margin-left: auto; flex: none; }
+    .thumb.logo { display: block; max-height: calc(4rem - 2 * var(--space-2)); max-width: 16rem; min-width: 0; }
     .thumb.background { display: block; height: calc(4rem - 2 * var(--space-2)); aspect-ratio: 16 / 10; object-fit: cover; border-radius: 4px; }
     label.upload {
       display: inline-flex; align-items: center; gap: var(--space-2); margin: 0; min-height: var(--control-height); padding: 0 var(--space-3);
@@ -210,10 +264,14 @@ function valuesOf(t: LoginTheme | null): ThemeValues {
     }
     label.upload:hover { background: var(--color-surface-hover); }
     label.upload:has(input:focus-visible) { box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 30%, transparent); }
-    label.upload.off { color: var(--color-disabled-text); border-color: var(--color-disabled-border); cursor: not-allowed; }
+    label.upload:has(input:disabled) { color: var(--color-disabled-text); border-color: var(--color-disabled-border); cursor: not-allowed; }
+    .kept { grid-column: 2 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: calc(-1 * var(--space-2));
+      font-size: var(--font-size-xs); font-weight: 400; }
     @media (max-width: 40rem) {
-      .adm-group { margin-bottom: 0; }
-      .hint { margin: 0; }
+      .grid, .grid.def { grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--space-2); row-gap: var(--space-1); }
+      .lbl { grid-column: 1 / -1; min-height: 0; margin-top: var(--space-2); }
+      .colhead > span:empty { display: none; }
+      .kept { grid-column: 1 / -1; margin-top: 0; }
       .thumb.logo { max-width: 100%; }
     }
   `,
@@ -229,50 +287,52 @@ export class ThemeEditor {
   protected readonly label = LABEL;
   protected readonly texts = THEME_TEXTS;
   protected readonly images = IMAGES;
+  protected readonly presets = PRESETS;
 
   /** Loading is keyed on this (design Decision 13): another client's id resets the editor. */
   private readonly id = computed(() => this.client()?.id ?? null);
-  /** The theme edited here, as loaded (the default's, or the client's). */
+  /** The theme edited here, as loaded (the default's, or the client's with the default's values inside). */
   protected readonly loaded = signal<LoginTheme | null>(null);
-  /** On a client, the default theme it inherits from; null on the default itself. */
-  private readonly base = signal<LoginTheme | null>(null);
   protected readonly loadError = signal<string | null>(null);
   protected readonly editing = signal(false);
-  /** One write at a time per editor: a save, or one image's upload or removal. */
-  protected readonly busy = signal<Busy>(null);
+  /** A save in progress: one sequence of requests at a time. */
+  protected readonly busy = signal(false);
   private readonly error = signal<ApiError | null>(null);
   protected readonly imageError = signal<Partial<Record<ThemeImageField, string>>>({});
-  /** While editing: the values typed, and on a client which fields are switched to Own. */
+  /** While editing: the values typed, the default's override list, and the images picked or removed. */
   private readonly draft = signal<ThemeValues | null>(null);
-  private readonly ownDraft = signal<Record<ThemeText, boolean> | null>(null);
-  protected readonly presets = PRESETS;
+  private readonly ovrDraft = signal<ThemeField[] | null>(null);
+  private readonly staged = signal<Partial<Record<ThemeImageField, Staged>>>({});
   /** The accent picker's popover is open. */
   protected readonly palette = signal(false);
   /** The last valid accent of the form, for the swatch and the preview while the hex is half typed. */
   private readonly lastAccent = signal('');
 
   protected readonly form = computed(() => this.draft() ?? valuesOf(this.loaded()));
-  private readonly ownFlags = computed(
-    () => this.ownDraft() ?? (Object.fromEntries(THEME_TEXTS.map((k) => [k, !!this.loaded()?.[k]])) as Record<ThemeText, boolean>),
-  );
+  /** On a client, the default theme it follows (carried in its answer); null on the default itself. */
+  private readonly base = computed<ThemeValuesOf | null>(() => (this.client() ? (this.loaded()?.default ?? null) : null));
+  private readonly lockedList = computed<readonly ThemeField[]>(() => (this.client() ? (this.loaded()?.locked ?? []) : []));
+  private readonly ovr = computed<readonly ThemeField[]>(() => this.ovrDraft() ?? this.loaded()?.overridable ?? FIELDS);
   protected readonly generalError = computed(() => {
     const e = this.error();
     return e && !(THEME_TEXTS as readonly string[]).includes(e.field ?? '') ? e.message : null;
   });
 
-  /** What the theme's own fields would be if saved now: on a client, '' where not switched to Own. */
+  /** What the theme's texts would be if saved now; a configured field keeps its configured value. */
   private readonly current = computed<ThemeValues>(() => {
     const f = this.form();
-    const own = this.ownFlags();
     const out = { ...f, accent: normalAccent(f.accent) };
-    if (this.client()) for (const k of THEME_TEXTS) if (!own[k]) out[k] = '';
     const loaded = valuesOf(this.loaded());
     for (const k of THEME_TEXTS) if (this.loaded()?.configured?.[k]) out[k] = loaded[k];
     return out;
   });
 
-  /** The swatch of the colour input: the form's accent when valid, else the last valid, else what applies. */
+  /** The accent follows: empty (or locked) on a client, empty on the default (the built-in one applies). */
+  protected readonly accentFollows = computed(() => this.locked('accent') || this.form().accent.trim() === '');
+
+  /** The swatch: the own accent when valid, else the last valid, else what applies instead. */
   protected readonly swatch = computed(() => {
+    if (this.accentFollows()) return this.inherited('accent');
     const a = this.form().accent.trim();
     if (isHex(a)) return a.toLowerCase();
     return this.lastAccent() || this.inherited('accent');
@@ -281,8 +341,15 @@ export class ThemeEditor {
   protected readonly preview = computed(() => {
     const cur = { ...this.current() };
     if (cur.accent && !isHex(cur.accent)) cur.accent = this.lastAccent();
-    const own = { ...(this.loaded() as LoginTheme), ...cur };
-    return this.client() ? applied(this.base()!, own) : applied(own);
+    const own = { ...cur, logo: this.ownImage('logo'), background: this.ownImage('background') };
+    const base = this.base();
+    return base ? applied(base, own, this.lockedList()) : applied(own);
+  });
+
+  /** Every field configured (on the default, the override list too): nothing to edit. */
+  protected readonly allConfigured = computed(() => {
+    const c = this.loaded()?.configured ?? {};
+    return FIELDS.every((k) => !!c[k]) && (!!this.client() || !!c.overridable);
   });
 
   constructor() {
@@ -290,21 +357,20 @@ export class ThemeEditor {
       const id = this.id();
       untracked(() => void this.load(id));
     });
+    inject(DestroyRef).onDestroy(() => this.dropStaged());
   }
 
   private async load(id: string | null): Promise<void> {
     this.loaded.set(null);
-    this.base.set(null);
     this.loadError.set(null);
     this.reset();
     this.imageError.set({});
-    this.busy.set(null);
+    this.busy.set(false);
     try {
-      const [def, own] = await Promise.all([this.api.theme(null), id === null ? null : this.api.theme(id)]);
+      const t = await this.api.theme(id);
       if (id !== this.id()) return;
-      this.base.set(own ? def : null);
-      this.loaded.set(own ?? def);
-      this.lastAccent.set(this.loaded()!.accent);
+      this.loaded.set(t);
+      this.lastAccent.set(t.accent);
     } catch (err) {
       if (id !== this.id()) return;
       this.loadError.set(apiError(err).message);
@@ -315,56 +381,94 @@ export class ThemeEditor {
     this.editing.set(false);
     this.palette.set(false);
     this.draft.set(null);
-    this.ownDraft.set(null);
+    this.ovrDraft.set(null);
+    this.dropStaged();
     this.error.set(null);
   }
 
+  /** Discards the staged images, revoking their object URLs. */
+  private dropStaged(): void {
+    for (const s of Object.values(this.staged())) if (s && s !== 'remove') URL.revokeObjectURL(s.url);
+    this.staged.set({});
+  }
+
   /** A configured field's tag, naming its source (settings-provisioning design Decision 14); null when not configured. */
-  protected configTag(k: ThemeText | ThemeImageField): string | null {
+  protected configTag(k: ThemeField | 'overridable'): string | null {
     const src = this.loaded()?.configured?.[k];
     if (!src) return null;
     return src === 'IDP_SETTINGS_FILE' ? 'Set by the settings file' : `Set by configuration (${src})`;
   }
 
-  /** Every text and the accent configured: nothing to edit (images have no Edit). */
-  protected readonly allConfigured = computed(() => THEME_TEXTS.every((k) => !!this.loaded()?.configured?.[k]));
-
-  protected isOwn(k: ThemeText): boolean {
-    return this.client() ? this.ownFlags()[k] : true;
+  /** A field's name in running text: "heading". */
+  protected name(k: ThemeField): string {
+    return LABEL[k].toLowerCase();
   }
 
-  /** The value field k takes from above: the default's on a client, else the built-in one. */
+  /** On a client: the default does not let clients override k. */
+  protected locked(k: ThemeField): boolean {
+    return this.lockedList().includes(k);
+  }
+
+  /** What field k shows instead of an own value: the default's on a client, else the built-in one. */
   private inherited(k: ThemeText): string {
-    return (this.client() ? this.base()?.[k] : '') || BUILT_IN[k];
+    return this.base()?.[k] || BUILT_IN[k];
   }
 
-  /** The value a box shows when not edited: the own value, or what applies instead. */
-  protected shown(k: ThemeText): string {
-    const v = this.current()[k];
-    return v && this.isOwn(k) ? (k === 'accent' && !isHex(v) ? this.lastAccent() : v) : this.inherited(k);
+  protected placeholder(k: ThemeText): string {
+    return this.inherited(k) || (k === 'message' ? 'No message' : '');
   }
 
-  /** Where a field's value comes from, when not its own: Default or Built-in. */
-  protected tag(k: ThemeText): string | null {
-    const conf = this.configTag(k);
-    if (conf) return conf;
-    if (this.isOwn(k) && this.form()[k].trim() !== '') return null;
-    return this.client() && this.base()?.[k] ? 'Default' : 'Built-in';
+  /** The value an input holds: the own value; empty on a locked row (not bound to the draft, Decision 7). */
+  protected shownValue(k: ThemeText): string {
+    if (this.locked(k)) return '';
+    if (this.configTag(k)) return valuesOf(this.loaded())[k];
+    return this.form()[k];
   }
 
-  protected placeholder(k: ThemeText): string | null {
-    return this.inherited(k) || null;
+  /** The reset button: an own value, while editing, on a field neither locked nor configured. */
+  protected resettable(k: ThemeField): boolean {
+    if (!this.editing() || this.locked(k) || this.configTag(k)) return false;
+    return (THEME_TEXTS as readonly string[]).includes(k) ? this.form()[k as ThemeText] !== '' : !!this.ownImage(k as ThemeImageField);
   }
 
-  protected image(w: ThemeImageField) {
-    return this.loaded()?.[w] ?? (this.client() ? this.base()?.[w] : null) ?? null;
+  /** A locked text's own value kept from before the lock, as the draft holds it; null when none. */
+  protected kept(k: ThemeText): string | null {
+    return this.locked(k) && this.form()[k] !== '' ? this.form()[k] : null;
   }
 
-  protected imageTag(w: ThemeImageField): string | null {
-    const conf = this.configTag(w);
-    if (conf) return conf;
-    if (this.loaded()?.[w]) return null;
-    return this.client() && this.base()?.[w] ? 'Default' : 'Built-in';
+  protected keptImage(w: ThemeImageField): boolean {
+    return this.locked(w) && !!this.ownImage(w);
+  }
+
+  /** The theme's own image as the draft has it: picked, removed, or as loaded. */
+  protected ownImage(w: ThemeImageField): ThemeImage | null {
+    const s = this.staged()[w];
+    if (s === 'remove') return null;
+    if (s) return { url: s.url, content_type: s.file.type };
+    return this.loaded()?.[w] ?? null;
+  }
+
+  /** The image a box shows: the own one, else (on a client, or locked) the default's, marked as followed. */
+  protected imageShown(w: ThemeImageField): ThemeImage | null {
+    if (this.locked(w)) return this.base()?.[w] ?? null;
+    return this.ownImage(w) ?? this.base()?.[w] ?? null;
+  }
+
+  protected imageFollows(w: ThemeImageField): boolean {
+    return !!this.client() && (this.locked(w) || !this.ownImage(w)) && !!this.base()?.[w];
+  }
+
+  protected overridable(k: ThemeField): boolean {
+    return this.ovr().includes(k);
+  }
+
+  protected ovrEditable(): boolean {
+    return this.editing() && !this.configTag('overridable');
+  }
+
+  protected setOverridable(k: ThemeField, on: boolean): void {
+    const cur = this.ovr().filter((f) => f !== k);
+    this.ovrDraft.set(FIELDS.filter((f) => f === k ? on : cur.includes(f)));
   }
 
   protected fieldError(k: ThemeText): string | null {
@@ -374,13 +478,14 @@ export class ThemeEditor {
 
   protected edit(): void {
     this.error.set(null);
+    this.imageError.set({});
     this.draft.set(valuesOf(this.loaded()));
-    this.ownDraft.set({ ...this.ownFlags() });
     this.editing.set(true);
   }
 
   protected cancel(): void {
     this.reset();
+    this.imageError.set({});
     this.lastAccent.set(this.loaded()?.accent ?? '');
   }
 
@@ -404,40 +509,33 @@ export class ThemeEditor {
     this.setValue('accent', (e.target as HTMLInputElement).value.toLowerCase());
   }
 
-  /** On: the own value as loaded, or else what applied until now (design Decision 6). */
-  protected setOwn(k: ThemeText, on: boolean): void {
-    if (this.error()?.field === k) this.error.set(null);
-    this.ownDraft.set({ ...this.ownFlags(), [k]: on });
-    if (on && this.form()[k] === '') this.setValue(k, this.inherited(k));
-  }
-
-  protected async save(e: Event): Promise<void> {
-    e.preventDefault();
-    if (this.busy() !== null) return;
-    this.notices.clear();
-    this.error.set(null);
-    const id = this.id();
-    const body = patchOf(valuesOf(this.loaded()), this.current());
-    if (Object.keys(body).length === 0) {
-      this.cancel();
+  /**
+   * Reset, Clear and the default's Remove: a text emptied (it follows the default again), an image
+   * marked for removal (or a picked one dropped when nothing is stored). Sent only on Save.
+   */
+  protected unset(k: ThemeField): void {
+    if ((THEME_TEXTS as readonly string[]).includes(k)) {
+      this.setValue(k as ThemeText, '');
       return;
     }
-    this.busy.set('save');
-    try {
-      const t = await this.api.patchTheme(id, body);
-      if (id !== this.id()) return;
-      this.loaded.set(t);
-      this.cancel();
-      this.notices.say(this.client() ? `Saved the theme of ${this.client()!.client_id}.` : 'Saved the default theme.');
-    } catch (err) {
-      if (id !== this.id()) return;
-      this.error.set(apiError(err));
-    } finally {
-      if (id === this.id()) this.busy.set(null);
-    }
+    const w = k as ThemeImageField;
+    this.stage(w, this.loaded()?.[w] ? 'remove' : undefined);
   }
 
-  protected upload(w: ThemeImageField, e: Event): void {
+  private stage(w: ThemeImageField, s: Staged | undefined): void {
+    const prev = this.staged()[w];
+    if (prev && prev !== 'remove') URL.revokeObjectURL(prev.url);
+    this.imageError.update((m) => ({ ...m, [w]: undefined }));
+    this.staged.update((m) => {
+      const out = { ...m };
+      if (s) out[w] = s;
+      else delete out[w];
+      return out;
+    });
+  }
+
+  /** A picked file: refused at once when the browser can tell (type, size), else held until Save. */
+  protected pick(w: ThemeImageField, e: Event): void {
     const input = e.target as HTMLInputElement;
     const file = input.files?.[0];
     input.value = '';
@@ -446,33 +544,85 @@ export class ThemeEditor {
       this.imageError.update((m) => ({ ...m, [w]: 'Choose a PNG, JPEG or WebP image.' }));
       return;
     }
-    void this.writeImage(w, () => this.api.putThemeImage(this.id(), w, file), 'Uploaded');
+    if (file.size > MAX_IMAGE_BYTES) {
+      this.imageError.update((m) => ({ ...m, [w]: 'The image must be at most 2 MiB.' }));
+      return;
+    }
+    this.stage(w, { file, url: URL.createObjectURL(file) });
   }
 
-  protected remove(w: ThemeImageField): Promise<void> {
-    return this.writeImage(w, () => this.api.deleteThemeImage(this.id(), w), 'Removed');
-  }
-
-  /** An image write: only the images and updated_at are taken from its answer; the texts' draft stays. */
-  private async writeImage(w: ThemeImageField, op: () => Promise<LoginTheme>, done: string): Promise<void> {
-    if (this.busy() !== null) return;
+  /**
+   * Save (design Decision 5): the plan, computed once before the first request, is each staged image's
+   * PUT or DELETE (logo, then background), then one PATCH with what differs. It stops at the first
+   * refusal or failure; what was stored before stays stored and leaves the draft.
+   */
+  protected async save(e: Event): Promise<void> {
+    e.preventDefault();
+    if (this.busy()) return;
     this.notices.clear();
-    this.imageError.update((m) => ({ ...m, [w]: undefined }));
+    this.error.set(null);
+    this.imageError.set({});
     const id = this.id();
-    this.busy.set(w);
-    try {
-      const t = await op();
-      if (id !== this.id()) return;
-      this.loaded.update((l) => l && { ...l, logo: t.logo, background: t.background, updated_at: t.updated_at, configured: t.configured });
-      const c = this.client();
-      this.notices.say(c ? `${done} ${c.client_id}'s ${w}.` : `${done} the ${w}.`);
-    } catch (err) {
-      if (id !== this.id()) return;
+    const loaded = this.loaded();
+    const staged = this.staged();
+    const ops = IMAGES.flatMap((w) => {
+      const s = staged[w];
+      if (!s || (s === 'remove' && !loaded?.[w])) return [];
+      return [{ w, run: () => (s === 'remove' ? this.api.deleteThemeImage(id, w) : this.api.putThemeImage(id, w, s.file)) }];
+    });
+    const body = patchOf(valuesOf(loaded), this.current()) as Partial<Record<ThemeText, string>> & { overridable?: ThemeField[] };
+    const ovr = this.ovrDraft();
+    if (!this.client() && ovr && !this.configTag('overridable') && !sameSet(ovr, loaded?.overridable ?? FIELDS)) body.overridable = ovr;
+    if (ops.length === 0 && Object.keys(body).length === 0) {
+      this.cancel();
+      return;
+    }
+    const whose = this.client() ? `${this.client()!.client_id}'s` : 'the default';
+    const saved: string[] = [];
+    const stopped = (what: string, err: unknown, w?: ThemeImageField) => {
       const a = apiError(err);
-      const m = a.status === 413 && a.error === 'error' ? 'The image must be at most 2 MiB.' : a.message;
-      this.imageError.update((x) => ({ ...x, [w]: m }));
+      const refused = a.status >= 400 && a.status < 500;
+      if (w && refused) {
+        const m = a.status === 413 && a.error === 'error' ? 'The image must be at most 2 MiB.' : a.message;
+        this.imageError.update((x) => ({ ...x, [w]: m }));
+      } else {
+        this.error.set(a);
+      }
+      if (saved.length) this.notices.say(`Saved ${whose} ${saved.join(' and ')}; the ${what} ${refused ? 'was refused' : 'could not be saved'}.`);
+    };
+    this.busy.set(true);
+    try {
+      for (const op of ops) {
+        let t: LoginTheme;
+        try {
+          t = await op.run();
+        } catch (err) {
+          if (id !== this.id()) return;
+          stopped(op.w, err, op.w);
+          return;
+        }
+        if (id !== this.id()) return;
+        // Only the images, updated_at and configured: a concurrent text change in the answer must not
+        // turn the untouched draft into a change (Decision 5).
+        this.loaded.update((l) => l && { ...l, logo: t.logo, background: t.background, updated_at: t.updated_at, configured: t.configured });
+        this.stage(op.w, undefined);
+        saved.push(op.w);
+      }
+      if (Object.keys(body).length > 0) {
+        try {
+          const t = await this.api.patchTheme(id, body);
+          if (id !== this.id()) return;
+          this.loaded.set(t);
+        } catch (err) {
+          if (id !== this.id()) return;
+          stopped('texts', err);
+          return;
+        }
+      }
+      this.cancel();
+      this.notices.say(this.client() ? `Saved the theme of ${this.client()!.client_id}.` : 'Saved the default theme.');
     } finally {
-      if (id === this.id()) this.busy.set(null);
+      if (id === this.id()) this.busy.set(false);
     }
   }
 }

@@ -1,6 +1,6 @@
 import {
   ArrowRight, Ban, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Copy, CornerDownRight, Download, Ellipsis, ExternalLink, Fingerprint, Folder, FolderInput,
-  FolderOpen, Info, KeyRound, LayoutDashboard, ListFilter, Lock, LogOut, Menu, Moon, Pencil, Plug, Plus, RefreshCw, ScrollText,
+  FolderOpen, Info, KeyRound, LayoutDashboard, ListFilter, Lock, LogOut, Menu, Moon, Pencil, Plug, Plus, RefreshCw, RotateCcw, ScrollText,
   Search, Settings, Shield, Sun, Trash, Upload, User, Users, X,
   type IconNode,
 } from 'lucide';
@@ -45,6 +45,7 @@ export const ICONS = {
   clock: Clock,
   'corner-down-right': CornerDownRight,
   ban: Ban,
+  reset: RotateCcw,
 } as const satisfies Record<string, IconNode>;
 
 export type IconName = keyof typeof ICONS;

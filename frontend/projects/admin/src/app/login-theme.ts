@@ -1,4 +1,4 @@
-import type { LoginTheme, ThemeImage, ThemeText } from './admin-api';
+import type { LoginTheme, ThemeField, ThemeImage, ThemeText } from './admin-api';
 
 /**
  * The built-in look (admin-theming-ui design Decision 10): backend/internal/web/theme.go's
@@ -18,26 +18,24 @@ export interface AppliedTheme extends ThemeValues {
   background: ThemeImage | null;
 }
 
-export type Source = 'own' | 'default' | 'built-in';
+type Values = Pick<LoginTheme, ThemeText | 'logo' | 'background'>;
 
-/** The theme the default (`def`) and, on a client, the client's (`own`) give: own over default over built-in, per field. */
-export function applied(def: Pick<LoginTheme, ThemeText | 'logo' | 'background'>, own?: Pick<LoginTheme, ThemeText | 'logo' | 'background'> | null): AppliedTheme {
-  const text = (k: ThemeText) => own?.[k] || def[k] || BUILT_IN[k];
+/**
+ * The theme the default (`def`) and, on a client, the client's (`own`) give: own over default over
+ * built-in, per field; a field in `locked` (one the default does not let clients override) takes the
+ * default's value even where `own` sets one (theming-follow-default design Decision 9).
+ */
+export function applied(def: Values, own?: Values | null, locked: readonly ThemeField[] = []): AppliedTheme {
+  const mine = <K extends ThemeField>(k: K): Values[K] | null | undefined => (locked.includes(k) ? null : own?.[k]);
+  const text = (k: ThemeText) => mine(k) || def[k] || BUILT_IN[k];
   return {
     wordmark: text('wordmark'),
     heading: text('heading'),
     message: text('message'),
     accent: text('accent'),
-    logo: own?.logo ?? def.logo ?? null,
-    background: own?.background ?? def.background ?? null,
+    logo: mine('logo') ?? def.logo ?? null,
+    background: mine('background') ?? def.background ?? null,
   };
-}
-
-/** Where field k's applied value comes from: on the default `own` is null and the default is its own. */
-export function sourceOf(k: ThemeText | 'logo' | 'background', def: Partial<LoginTheme> | null, own: Partial<LoginTheme> | null): Source {
-  if (own?.[k]) return 'own';
-  if (def?.[k]) return own ? 'default' : 'own';
-  return 'built-in';
 }
 
 /** `#rrggbb`, either case: what the colour input and the preview can take. */

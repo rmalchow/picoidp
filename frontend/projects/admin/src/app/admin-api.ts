@@ -236,12 +236,25 @@ export interface LoginTheme {
   logo: ThemeImage | null;
   background: ThemeImage | null;
   updated_at: string | null;
-  /** The fields fixed by configuration, with their source: `IDP_SETTINGS_FILE` or the variable's name. */
-  configured: Partial<Record<ThemeText | ThemeImageField, string>>;
+  /**
+   * The fields fixed by configuration, with their source: `IDP_SETTINGS_FILE` or the variable's name;
+   * on the default, `overridable` for a configured list of fields clients may override.
+   */
+  configured: Partial<Record<ThemeField | 'overridable', string>>;
+  /** The default's only: the fields clients may override (theming-follow-default design Decision 2). */
+  overridable?: ThemeField[];
+  /** A client's only: the fields it may not override. */
+  locked?: ThemeField[];
+  /** A client's only: the default theme's values, configured values laid over. */
+  default?: ThemeValuesOf;
 }
+
+/** A theme's six values, as the default's values in a client's answer. */
+export type ThemeValuesOf = Pick<LoginTheme, ThemeText | ThemeImageField>;
 
 export type ThemeText = 'wordmark' | 'heading' | 'message' | 'accent';
 export type ThemeImageField = 'logo' | 'background';
+export type ThemeField = ThemeText | ThemeImageField;
 
 /** A sign-in policy field (sign-in-policy design Decision 10, self-signup Decision 14, passkey-matrix Decision 1). */
 export type PolicyField =
@@ -477,8 +490,8 @@ export class AdminApi {
     return this.get<LoginTheme>(this.themePath(id));
   }
 
-  /** Changes the named texts and the accent; `""` makes a field inherit. */
-  patchTheme(id: string | null, body: Partial<Record<ThemeText, string>>): Promise<LoginTheme> {
+  /** Changes the named texts and the accent, `""` making a field inherit; on the default also the fields clients may override. */
+  patchTheme(id: string | null, body: Partial<Record<ThemeText, string>> & { overridable?: ThemeField[] }): Promise<LoginTheme> {
     return firstValueFrom(this.http.patch<LoginTheme>(this.themePath(id), body));
   }
 
