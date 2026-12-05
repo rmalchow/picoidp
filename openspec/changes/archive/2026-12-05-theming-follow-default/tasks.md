@@ -11,21 +11,21 @@
 - [x] 2.3 `SetThemeImage` on a client: setting a locked image → `LockedError` inside the transaction; also expose a lock check (default's row with the configuration laid over) that the handler calls before reading the body, Decision 3 order; removal accepted
 - [x] 2.4 `directory/configured.go`: `apply` copies `Theme.Locked` when `theme_overridable` is configured; `themeConfigured` refuses another `overridable` with `ConfiguredError{Field: "overridable"}` and drops an equal one; `ConfiguredFields` gains `theme_overridable` (its `Source` key; `overridable` stays the policy's, Decision 4)
 - [x] 2.5 `web/theme.go` `merge`: take a client field only when not in `def.Theme.Locked` (texts, accent, logo, background)
-- [ ] 2.6 Tests: directory (locked refused / emptied accepted / kept-and-ignored / unlocked returns / default with only locks kept), merge with a locked accent and logo, audit detail of `overridable` — deferred to the round's final combined checks (2026-12-05)
+- [x] 2.6 Tests: directory (locked refused / emptied accepted / kept-and-ignored / unlocked returns / default with only locks kept), merge with a locked accent and logo, audit detail of `overridable` — deferred to the round's final combined checks (2026-12-05) — done in the final combined checks (2026-12-05)
 
 ## 3. Admin API
 
 - [x] 3.1 `web/admin_theme.go`: default answer `overridable`; client answer `locked` and `default` (Decision 2), one read through `SettingsPair`; `configured` reports `theme_overridable`'s source under `overridable`
 - [x] 3.2 `patchTheme`: `overridable` (`null` → 400, on a client → 400)
 - [x] 3.3 `putThemeImage`: order permission, configured, locked, type, size, decode; `deleteThemeImage` unchanged
-- [ ] 3.4 Tests in `web/admin_theme_test.go` and `web/configured_test.go` for every new admin-api scenario (carol reading crm's theme without `read` on the root folder included) — deferred to the round's final combined checks (2026-12-05)
+- [x] 3.4 Tests in `web/admin_theme_test.go` and `web/configured_test.go` for every new admin-api scenario (carol reading crm's theme without `read` on the root folder included) — deferred to the round's final combined checks (2026-12-05) — done in the final combined checks (2026-12-05)
 
 ## 4. Settings provisioning
 
 - [x] 4.1 `config/settings.go`: field `theme_overridable` (kind like `kOverridable`, theming names), default only; `IDP_SETTING_THEME_OVERRIDABLE` comma-separated; stored as the complement in `Theme.Locked`
 - [x] 4.2 Messages: a theming name in `overridable` → "… is a theming field; list it in theme_overridable"; a policy name in `theme_overridable` → "… is a policy field; list it in overridable"; `theme_overridable` under a client refused; the variable's empty item → "must be theme field names separated by commas, without an empty item"
 - [x] 4.3 `checkClientLocks`: also client theming fields against a configured `theme_overridable`
-- [ ] 4.4 Tests in `config/settings_test.go` for the new platform scenarios — deferred to the round's final combined checks (2026-12-05)
+- [x] 4.4 Tests in `config/settings_test.go` for the new platform scenarios — deferred to the round's final combined checks (2026-12-05) — done in the final combined checks (2026-12-05) (in config/settings_theme_test.go)
 
 ## 5. Admin app
 
@@ -50,5 +50,5 @@
 
 ## 7. Checks
 
-- [ ] 7.1 `development/dev test`, `check`, `ui-check` (all three dialects for the migration); `npx openspec validate theming-follow-default --strict` — deferred to the round's final combined checks (2026-12-05)
+- [x] 7.1 `development/dev test`, `check`, `ui-check` (all three dialects for the migration); `npx openspec validate theming-follow-default --strict` — deferred to the round's final combined checks (2026-12-05) — done in the final combined checks (2026-12-05); `npx openspec validate --strict --all` (the change is archived)
 - [ ] 7.2 By the owner, in the browser: crm's Theming tab in view and edit mode (nothing shifts; placeholders muted, reset ↺, accent swatch dashed when following); Settings › Theming with the override column aligned over all six rows, images included; lock the logo and check crm's tab (lock, kept line, Clear) and crm's `/login`; pick, cancel and save an image — deferred: archived before this check (2026-12-05)
