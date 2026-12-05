@@ -243,7 +243,9 @@ sign-in's original `auth_time`, `amr`, `acr` and `sid`. A `scope` parameter on a
 tokens' scope and SHALL be refused with `invalid_scope` if it names a scope not granted. When the browser
 signs in again as the same user, the sign-ins made in its previous session SHALL belong to the new session.
 When a user becomes inactive, every sign-in of that user SHALL be revoked and SHALL NOT become valid again
-when the user is re-enabled. Ended sign-ins SHALL be deleted by a periodic purge.
+when the user is re-enabled. A password reset, a password change and the adding of a user's first second
+factor SHALL revoke every sign-in of that user made with `offline_access`, including those made in a session
+that stays; the user's other sign-ins SHALL keep depending only on their session. Ended sign-ins SHALL be deleted by a periodic purge.
 
 #### Scenario: Rotation
 - **WHEN** the client `wiki` refreshes with its refresh token
@@ -268,6 +270,10 @@ when the user is re-enabled. Ended sign-ins SHALL be deleted by a periodic purge
 #### Scenario: Re-enabled user's offline sign-in stays revoked
 - **WHEN** alice signed in to `wiki` with `offline_access`, and her account is disabled and then re-enabled
 - **THEN** `wiki`'s next refresh is refused with `invalid_grant`
+
+#### Scenario: Password change ends offline sign-ins
+- **WHEN** alice signed in to `wiki` with `offline_access` and to `grafana` without it, both in her current session, and then changes her password in that session
+- **THEN** `wiki`'s next refresh is refused with `invalid_grant`, and `grafana`'s next refresh succeeds
 
 ### Requirement: Client credentials
 A confidential client allowed `client_credentials` SHALL obtain an access token for itself, whose subject

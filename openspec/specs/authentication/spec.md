@@ -160,8 +160,8 @@ other it SHALL send nothing. A user SHALL have at most one valid token: a new on
 token SHALL be usable only while the user's email is the address it was sent to, and a change of the
 user's email address SHALL invalidate the pending token. At most one reset email per user
 SHALL be sent per minute, whoever requests it. Setting a password through the link SHALL end every
-session of the user and SHALL mark the user's email verified. The same email SHALL be sendable on behalf
-of an administrator, whether or not the user's email is verified, who never sees the token or the
+session of the user and every application sign-in of the user made with `offline_access`, and SHALL mark
+the user's email verified. The same email SHALL be sendable on behalf of an administrator, whether or not the user's email is verified, who never sees the token or the
 password.
 
 #### Scenario: Unknown address
@@ -195,6 +195,10 @@ password.
 #### Scenario: Reset verifies
 - **WHEN** an administrator sends bob, whose email is not verified, a password reset and bob sets a password through its link
 - **THEN** bob's email is verified
+
+#### Scenario: Reset ends offline sign-ins
+- **WHEN** alice signed in to `wiki` with `offline_access` and then sets a password through a reset link
+- **THEN** `wiki`'s next refresh is refused with `invalid_grant`
 
 ### Requirement: Password writes audited
 Every write of a password hash (change, reset, rehash, sign-up) SHALL record an audit event in the same
