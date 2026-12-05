@@ -1,0 +1,56 @@
+Paths are under `backend/` or `frontend/projects/` unless written out. Store tests run on SQLite,
+PostgreSQL and MariaDB (`internal/db/dbtest`, `development/dev test`).
+
+## 1. Schema and directory (design Decisions 1, 2, 14)
+
+- [ ] 1.1 `migrations/{sqlite,postgres,mysql}/00018_email_verification.sql`: `users.email_verified` boolean NOT NULL default false; table `email_verifications` (`id`, `user_id` UNIQUE FK cascade, `code_hash`, `token_hash` UNIQUE, `created_at`, `expires_at`); MariaDB with `IF NOT EXISTS`; header comment naming this change; parity test passes
+- [ ] 1.2 `internal/directory/model.go`: `User.EmailVerified`; `CreateUser` and `Bootstrap` store false; `SignUpUser` stores true and records `user.email.verified` `{"via":"signup"}` in its transaction
+- [ ] 1.3 `internal/directory/users.go` `UpdateUser`: an email change sets `email_verified` false in the same row update and adds `email_verified` old/new to the `user.update` changes
+- [ ] 1.4 Store tests: created by administrator/bootstrap unverified; email change clears (also case-only change); other changes keep it; existing rows false after migration
+
+## 2. Verification core in `internal/auth` (Decisions 3, 4, 5, 8, 15)
+
+- [ ] 2.1 `model.go`: `emailVerification` row type; `auth.New`'s `EmailChanged` hook also deletes `email_verifications`
+- [ ] 2.2 New `verify.go`: `verifyState` sealed under `"email-pending"` for `VerifyTTL` 30 min; `openVerify` (user active, password fingerprint if set); `issueVerification` (6-digit code, 256-bit token, HMAC `"email-code"` bound to user id, SHA-256 token; one row per user; under a minute old → keep, send nothing; mail `mail.VerifyEmail` in the background; never logs code, token or link); `markVerified(tx, u, via)` (flag true, row deleted, `user.email.verified` only on false→true)
+- [ ] 2.3 `finish` in `service.go` in front of `completeLogin` for `Login`, `SecondFactor`, `PasskeyLogin`; `Outcome.Verify`; `SecondFactor` and `PasskeyLogin` return `Outcome`; `PasskeyLogin` takes the return target
+- [ ] 2.4 `VerifyCode(ctx, pending, code, client, prev)`: throttle `mfa:email:<id>` + address; verified meanwhile → complete without code; correct code → `markVerified(code)` and `completeLogin` with the sealed methods; wrong → `ErrWrongCode`; `ResendVerification(ctx, pending)`; `PendingVerification(ctx, pending)` (masked address, return)
+- [ ] 2.5 `ValidVerifyToken`, `VerifyLink(ctx, token, pending, client, prev)`: verifies (`link`), completes when `pending` opens for the same user, otherwise returns the return target of a same-user cookie that opens
+- [ ] 2.6 `resets.go`: `RequestReset` sends only when `u.EmailVerified` (inside the background job); `ResetPassword` calls `markVerified(reset)` in its transaction
+- [ ] 2.7 `purge.go`: delete expired `email_verifications`
+- [ ] 2.8 `internal/mail`: `templates/verify-email.txt` and constant `VerifyEmail` (design Decision 13 text); mail test checks the code is not in the subject
+- [ ] 2.9 Tests (`internal/auth`): each sign-in path of an unverified user yields `Verify` and no session; code completes with the original methods (`pwd otp mfa`); wrong code; throttle separate from `mfa:<id>`; resend within a minute keeps the pair; replacement after a minute; email change voids code and link; expired; password reset meanwhile voids the pending verification; link completes only for the same user; forgot sends nothing for unverified; reset verifies and audits once; sign-up creates verified; no code/token in the log or the tables in plain
+
+## 3. Pages (Decisions 3, 7, 13)
+
+- [ ] 3.1 `internal/web/web.go`: routes `GET`/`POST /login/email`, `GET`/`POST /login/email/verify` under the cross-origin check; cookie `__Host-idp_verify` helpers (`Max-Age` 1800); templates `email`, `email-verify` in the page list, not in `scripted`
+- [ ] 3.2 `pages.go` `login`, `mfa.go` `mfa` and `passkeyLogin`: on `out.Verify` set the cookie (clear `__Host-idp_mfa`), redirect to `/login/email`
+- [ ] 3.3 New `internal/web/verify.go` and templates `email.html`, `email-verify.html`: the answers of design Decision 13's table; link page GET shows the confirm form, POST verifies and completes or shows "Your address is verified. Sign in to continue."; invalid link → "This link is invalid or has expired."
+- [ ] 3.4 Tests (`internal/web`): redirects to `/login/email` from all three paths; 401 wrong code; 429; cross-site POST refused; CSP without script; masked address; GET of the link changes nothing; same-browser and other-device link; golden pages updated
+
+## 4. OIDC and APIs (Decisions 9, 10, 11)
+
+- [ ] 4.1 `internal/oidc/claims.go`: `email_verified` = `u.EmailVerified`; test for both values in ID token and userinfo
+- [ ] 4.2 `internal/web/admin.go` `objectsJSON`, `refsJSON`: `email_verified`; tests for object, children, members
+- [ ] 4.3 `admin_test.go`: patch with `email_verified` → 400 and unchanged; password reset with `write` only → 403; reset to an unverified address → 202 and mailed
+- [ ] 4.4 `internal/web/me.go` `profileOf`: `email_verified`; `me_test.go`: returned; a patch naming it → 400
+
+## 5. Apps (Decision 11)
+
+- [ ] 5.1 `admin/src/app/admin-api.ts`: `email_verified` on user objects and references
+- [ ] 5.2 `object-pane.ts` (pill beside the name), `user-attrs.ts` (pill beside Email, both modes), `object-list.ts` and `relations.ts` (pill after the factor pills); no control to set it; specs for each
+- [ ] 5.3 `profile/src/app/profile.ts`: "Verified" / "Not verified" beside the email; `profile.spec.ts`
+
+## 6. Docs
+
+- [ ] 6.1 `deployment/README.md` (~line 270): replace "`email_verified` is always `true`" with the new behaviour and an upgrade note (existing users unverified; next sign-in asks; forgot-password needs a verified address)
+- [ ] 6.2 `docs/admin/security.md` (~line 166): `write` on a user no longer leads to a takeover through the public reset; the remaining link risk (design Risks) stated plainly; checklist adjusted
+- [ ] 6.3 `docs/admin/mail.md`: `verify-email` row in the template table; mail outage now stops unverified sign-ins
+- [ ] 6.4 `docs/users/signing-in.md` (sign-in, reset, Profile section), `caveats-and-faq.md` (remove the always-true caveat; FAQ "Why am I asked to confirm my address?"), `example-setups.md` (~line 199), `applications.md` (claims table note), `audit-log.md` (address verified), `admin-app.md` (Unverified pill; no way to set it), `self-sign-up.md` (sign-up verifies)
+
+## 7. Checks
+
+- [ ] 7.1 `development/dev check` passes
+- [ ] 7.2 `development/dev test` passes (store tests on all three databases)
+- [ ] 7.3 `development/dev ui-check` passes
+- [ ] 7.4 `npx openspec validate email-verification --strict` passes
+- [ ] 7.5 Owner hand check in the browser: an unverified user signs in, receives the mail (local mail catcher), enters the code; another follows the link on a second browser; admin app shows the Unverified pill; profile shows the state
