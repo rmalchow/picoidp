@@ -41,7 +41,7 @@ SAML, no federation, no sidecars.
 | | |
 |---|---|
 | ![Who has access to a user: grants inherited from the folders above, as rows of principal, permissions and target](docs/screenshots/admin-access-dark.webp) | ![A client's sign-in page: each client can override the theme](docs/screenshots/signin-client-theme.webp) |
-| **Access**: who may do what on an object, and why (inherited grants included). | **Per-client theming**: here the "Sales CRM" client's own logo and accent. |
+| **Access**: who may do what on an object, and why (inherited grants included). | **Per-client theming**: here the "Company Wiki" client's own background and accent, with its logo in the band above the form. |
 | ![A user's page in the admin app: identity and account](docs/screenshots/admin-user.webp) | ![A client's page in the admin app: identity, URLs and protocol](docs/screenshots/admin-client.webp) |
 | **Users**: one page per object, with Access and Audit tabs. | **Clients**: redirect URIs, grant types, launch URL for "My apps". |
 | ![The self-service profile app: password, authenticator app, passkeys, recovery codes and sessions](docs/screenshots/profile-security.webp) | |
