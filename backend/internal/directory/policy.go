@@ -112,6 +112,9 @@ func KindOf(synced, uv bool) PasskeyKind {
 // UV reports a kind of answer with user verification.
 func (k PasskeyKind) UV() bool { return k == KindKeyUV || k == KindSyncedUV }
 
+// WithUV is the kind of an answer of the same passkey with user verification.
+func (k PasskeyKind) WithUV() PasskeyKind { return KindOf(k == KindSyncedUV || k == KindSynced, true) }
+
 // ParseKinds reads a session's list of kinds; unknown tokens are skipped.
 func ParseKinds(s string) []PasskeyKind {
 	var out []PasskeyKind

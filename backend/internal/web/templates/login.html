@@ -10,7 +10,7 @@
   <button type="submit">Sign in</button>
 </form>
 {{with .Passkey}}
-<form method="post" action="/login/passkey" class="passkey" data-passkey="{{.JSON}}" hidden>
+<form method="post" action="/login/passkey" class="passkey" data-passkey="{{.JSON}}"{{with $.PasskeyHint}} data-passkey-hint="{{.}}"{{end}} hidden>
   <input type="hidden" name="return" value="{{$.Return}}">
   <input type="hidden" name="state" value="{{.State}}">
   <input type="hidden" name="credential" value="">

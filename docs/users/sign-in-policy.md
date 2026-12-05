@@ -46,6 +46,12 @@ than the same kind without, whatever the table says.
 The table in force when the passkey is used decides: the client's for signing in to it, the
 default's for anything else, including My profile.
 
+A passkey used alone **without** PIN or biometrics is one factor, even where its kind is Sign-in. Where
+Require MFA (or Require passkey) applies, or the application asks for two-step sign-in itself
+(`acr_values=mfa`), signing in with a passkey therefore asks for its PIN or biometric, and a passkey
+that cannot give one (a security key without a PIN) can only be used after the password there. My
+profile is not affected: a kind without PIN or biometrics at Sign-in still signs in to it alone.
+
 ## Default, override and lock
 
 For each field, the default also says whether **clients may override** it. A client's effective value

@@ -6,6 +6,7 @@ import (
 	"net/url"
 
 	"gitlab.rand0m.me/share/idp/backend/internal/auth"
+	"gitlab.rand0m.me/share/idp/backend/internal/oidc"
 )
 
 func pendingOf(r *http.Request) string {
@@ -38,9 +39,12 @@ func (h *handler) renderMFA(w http.ResponseWriter, r *http.Request, st *state, s
 	}
 }
 
-// requirer names who requires a factor of a return target on the second-factor page.
+// requirer names who requires a factor of a return target, on the second-factor page and the
+// sign-in page: the administration for the admin app on this host and for the built-in admin
+// client's authorization request (the separate admin host, passkey-signin-mfa design.md
+// Decision 5), the application otherwise.
 func requirer(ret string) string {
-	if adminPath(ret) {
+	if adminPath(ret) || authorizeClient(ret) == oidc.AdminClientSlug {
 		return "The administration"
 	}
 	return "This application"
@@ -164,7 +168,7 @@ func (h *handler) passkeyLogin(w http.ResponseWriter, r *http.Request, st *state
 	if c, err := r.Cookie(cookieName); err == nil {
 		prev = c.Value
 	}
-	out, err := h.auth.PasskeyLogin(r.Context(), r.PostFormValue("state"), []byte(r.PostFormValue("credential")), ret, h.requester(r), prev, h.passkeyPolicy)
+	out, err := h.auth.PasskeyLogin(r.Context(), r.PostFormValue("state"), []byte(r.PostFormValue("credential")), ret, h.requester(r), prev, h.passkeyDemand)
 	var th *auth.ThrottledError
 	switch {
 	case errors.As(err, &th):

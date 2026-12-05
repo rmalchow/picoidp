@@ -397,3 +397,26 @@ Adversarial review of the documents before implementation (2026-12-05):
   alternatives recorded as rejected.
 - **Tasks:** 4.7 named only three of the test files that call `LoginPasskeyOptions` / `PasskeyLogin`;
   it now names all of them.
+
+## Implementation notes
+
+Deviations from the tasks, none from the decisions or the deltas:
+
+- **Refusal text (task 2.3).** The hint is appended in `web.renderLogin`, which computes the demand of
+  the return target anyway for the passkey options: when the page is rendered with the error
+  `msgPasskeyFailed` and the target demands two factors, the error becomes `msgPasskeyFailed + " " +
+  hint`. `passkeyLogin` passes `msgPasskeyFailed` as before. Same outcome (one text per target,
+  computed from the posted, `safeReturn`-checked `return` only), one place instead of two.
+- **Notice (task 2.4).** The rule lives in a small `web.shortfall(ctx, cur, ret)` beside
+  `passkeyDemand` in `web/policy.go`; `loginForm` calls it. The `directory` helper is
+  `PasskeyKind.WithUV()` (`key` → `key-uv`, `synced` → `synced-uv`). The `?reset` notice ("Your
+  password has been set") keeps precedence; a session with the password never gets the notice, so
+  the two cannot meet in practice.
+- **Script (task 2.6).** `"No passkey was used. " + (hint || "Try again, or reload the page if this
+  keeps happening.")`: the same texts as the task.
+- **Tests (section 4).** New files `auth/passkeydemand_test.go` (4.1, 4.2) and
+  `web/passkeydemand_test.go` (4.3–4.6). The hr scenario of 4.6 ("not accepted alone") runs on wiki
+  with the default's `passkey_synced_uv` lowered to `second-factor`, not on a separate client hr: the
+  rule only looks at the governing table. No golden view changed: none renders a target demanding
+  two factors. 4.8 (`dev test`, `dev check`) runs in the round's final checks.
+

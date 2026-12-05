@@ -405,11 +405,11 @@ func TestVerifyAfterFactors(t *testing.T) {
 			t.Fatal(err)
 		}
 		f.unverify(t)
-		po, err := f.s.LoginPasskeyOptions(f.defaultPolicy(t))
+		po, err := f.s.LoginPasskeyOptions(Demand{Policy: f.defaultPolicy(t)})
 		if err != nil {
 			t.Fatal(err)
 		}
-		out, err := f.s.PasskeyLogin(ctx, po.State, k.Assert(po.JSON, true), "/profile/security", requester, "", f.defaultOf)
+		out, err := f.s.PasskeyLogin(ctx, po.State, k.Assert(po.JSON, true), "/profile/security", requester, "", f.defaultDemand)
 		if err != nil || out.Cookie != "" || out.Verify == "" {
 			t.Fatalf("passkey: %+v %v", out, err)
 		}

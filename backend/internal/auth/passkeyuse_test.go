@@ -20,6 +20,13 @@ func (f *fixture) defaultOf(ctx context.Context, _ string) (directory.SignInPoli
 	return f.dir.PolicyFor(ctx, directory.DefaultSettingsID)
 }
 
+// defaultDemand is the DemandOf of a return target no policy governs: the default's passkey uses,
+// nothing required (the fixture's default requires nothing).
+func (f *fixture) defaultDemand(ctx context.Context, ret string) (Demand, error) {
+	p, err := f.defaultOf(ctx, ret)
+	return Demand{Policy: p}, err
+}
+
 func (f *fixture) defaultPolicy(t *testing.T) directory.SignInPolicy {
 	t.Helper()
 	p, err := f.defaultOf(ctx, "")
@@ -123,7 +130,7 @@ func TestPasskeyUseTable(t *testing.T) {
 	}
 	check := func(name string, pol directory.SignInPolicy, cands []bool, c ceremony, w protocol.UserVerificationRequirement) {
 		t.Helper()
-		got, offered := verification(pol, cands, c)
+		got, offered := verification(pol, cands, c, false)
 		if offered != (w != "") || offered && got != w {
 			t.Errorf("%s ceremony %d %v: verification %q offered %v, want %q", name, c, cands, got, offered, w)
 		}
@@ -174,7 +181,7 @@ func TestPasskeyUsesEndToEnd(t *testing.T) {
 					f.setUses(t, u[:]...)
 					before := f.count(t, &Passkey{})
 					k, v, err := f.registerKind(t, cur, synced, uv)
-					if wantV, _ := verification(pol, anyKind, ceremonyRegister); v != wantV {
+					if wantV, _ := verification(pol, anyKind, ceremonyRegister, false); v != wantV {
 						t.Errorf("%s: registration requests %q", label, v)
 					}
 					if accepts(pol, kind, ceremonyRegister) {
@@ -228,18 +235,18 @@ func TestPasskeyUsesEndToEnd(t *testing.T) {
 					}
 
 					// Passwordless.
-					po, err := f.s.LoginPasskeyOptions(pol)
-					if wantV, offered := verification(pol, anyKind, ceremonyPasswordless); !offered {
+					po, err := f.s.LoginPasskeyOptions(Demand{Policy: pol})
+					if wantV, offered := verification(pol, anyKind, ceremonyPasswordless, false); !offered {
 						if !errors.Is(err, ErrPasskeyOff) {
 							t.Errorf("%s: passwordless offered: %v", label, err)
 						}
-						if po, err = f.s.LoginPasskeyOptions(policyOf(tables["loose"])); err != nil {
+						if po, err = f.s.LoginPasskeyOptions(Demand{Policy: policyOf(tables["loose"])}); err != nil {
 							t.Fatal(err)
 						}
 					} else if err != nil || requestedUV(t, po.JSON) != string(wantV) {
 						t.Errorf("%s: passwordless options %q: %v", label, requestedUV(t, po.JSON), err)
 					}
-					out, err := f.s.PasskeyLogin(ctx, po.State, k.Assert(po.JSON, uv), "", cl, "", governed)
+					out, err := f.s.PasskeyLogin(ctx, po.State, k.Assert(po.JSON, uv), "", cl, "", func(context.Context, string) (Demand, error) { return Demand{Policy: pol}, nil })
 					if accepts(pol, kind, ceremonyPasswordless) {
 						wantAMR := "hwk"
 						if uv {
@@ -307,13 +314,13 @@ func TestPasskeyUseLowered(t *testing.T) {
 
 		// /login: sign-in → second-factor, the use read when the answer arrives.
 		f.setUses(t, "", "sign-in", "", "")
-		po, err := f.s.LoginPasskeyOptions(f.defaultPolicy(t))
+		po, err := f.s.LoginPasskeyOptions(Demand{Policy: f.defaultPolicy(t)})
 		if err != nil {
 			t.Fatal(err)
 		}
 		f.setUses(t, "", "", "", "")
 		n := failures()
-		if _, err := f.s.PasskeyLogin(ctx, po.State, k.Assert(po.JSON, false), "", requester, "", f.defaultOf); !errors.Is(err, ErrWrongCode) {
+		if _, err := f.s.PasskeyLogin(ctx, po.State, k.Assert(po.JSON, false), "", requester, "", f.defaultDemand); !errors.Is(err, ErrWrongCode) {
 			t.Errorf("/login: %v", err)
 		}
 		if failures() != n+1 {
@@ -364,11 +371,11 @@ func TestPasskeyKindChanged(t *testing.T) {
 			t.Fatal(err)
 		}
 		k.BackupEligible = true
-		po, err := f.s.LoginPasskeyOptions(f.defaultPolicy(t))
+		po, err := f.s.LoginPasskeyOptions(Demand{Policy: f.defaultPolicy(t)})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := f.s.PasskeyLogin(ctx, po.State, k.Assert(po.JSON, true), "", requester, "", f.defaultOf); !errors.Is(err, ErrWrongCode) {
+		if _, err := f.s.PasskeyLogin(ctx, po.State, k.Assert(po.JSON, true), "", requester, "", f.defaultDemand); !errors.Is(err, ErrWrongCode) {
 			t.Errorf("answer with a changed kind: %v", err)
 		}
 	})

@@ -246,7 +246,7 @@ func TestLoginPasskeyOff(t *testing.T) {
 		}
 
 		// A state sealed by the same keys under uses that offer passkey sign-in.
-		po, err := a.LoginPasskeyOptions(directory.EffectivePolicy(directory.Settings{}, directory.Settings{}))
+		po, err := a.LoginPasskeyOptions(auth.Demand{Policy: directory.EffectivePolicy(directory.Settings{}, directory.Settings{})})
 		if err != nil {
 			t.Fatal(err)
 		}

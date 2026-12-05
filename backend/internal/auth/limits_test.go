@@ -175,7 +175,7 @@ func TestSecondFactorLimits(t *testing.T) {
 		if _, _, err := f.s.SecondFactor(ctx, o.Pending, Factor{Method: MethodPasskey, Credential: big}, requester, "", f.defaultOf); !errors.Is(err, ErrWrongCode) {
 			t.Errorf("over-long second-factor passkey answer: %v", err)
 		}
-		if _, err := f.s.PasskeyLogin(ctx, "", big, "/", addrN(50), "", f.defaultOf); !errors.Is(err, ErrWrongCode) {
+		if _, err := f.s.PasskeyLogin(ctx, "", big, "/", addrN(50), "", f.defaultDemand); !errors.Is(err, ErrWrongCode) {
 			t.Errorf("over-long passkey sign-in: %v", err)
 		}
 	})

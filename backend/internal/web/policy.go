@@ -58,6 +58,40 @@ func (h *handler) demand(ctx context.Context, ret string) (d auth.Demand, govern
 	return d, true, nil
 }
 
+// passkeyDemand is the demand of ret for the passwordless sign-in (passkey-signin-mfa design.md
+// Decision 1): ret's demand where a policy governs it; else the default's passkey uses with
+// nothing required (passkey-matrix design.md Decision 5: My profile is exempt from Require MFA),
+// so that only the first factor counts.
+func (h *handler) passkeyDemand(ctx context.Context, ret string) (auth.Demand, error) {
+	d, governed, err := h.demand(ctx, ret)
+	if err != nil || governed {
+		return d, err
+	}
+	pol, err := h.dir.PolicyFor(ctx, directory.DefaultSettingsID)
+	pol.RequireMFA, pol.RequirePasskey = false, false
+	return auth.Demand{Policy: pol}, err
+}
+
+// shortfall is the notice of the sign-in page for a session without the password that falls
+// short of what ret demands (passkey-signin-mfa design.md Decision 4); "" when there is none.
+func (h *handler) shortfall(ctx context.Context, cur *auth.Current, ret string) (string, error) {
+	if cur == nil || auth.HasPassword(cur.Session.AMR) {
+		return "", nil
+	}
+	d, governed, err := h.demand(ctx, ret)
+	if err != nil || !governed || d.Met(cur.Session) {
+		return "", err
+	}
+	if d.TwoFactors() {
+		for _, k := range directory.ParseKinds(cur.Session.Passkeys) {
+			if d.Policy.Use(k.WithUV()) == directory.UseSignIn {
+				return requirer(ret) + msgShortUV, nil
+			}
+		}
+	}
+	return requirer(ret) + msgShortAlone, nil
+}
+
 // profileSession reports whether cur may use My profile: its first factor counts under the
 // default's passkey uses (passkey-matrix design.md Decision 5). A session holding the password
 // always may, without a query.

@@ -57,15 +57,18 @@ func kindOf(p Passkey, uv bool) directory.PasskeyKind { return directory.KindOf(
 
 // verification is the user verification to request in c's options for candidates (passkeys by
 // their backup-eligible flag) under pol (passkey-matrix design.md Decision 6); offered is false
-// when no candidate reaches c's need even with user verification.
-func verification(pol directory.SignInPolicy, candidates []bool, c ceremony) (v protocol.UserVerificationRequirement, offered bool) {
+// when no candidate reaches c's need even with user verification. twoFactors (passwordless sign-in
+// for a target demanding a second factor, passkey-signin-mfa design.md Decision 1) treats every
+// answer without user verification as not reaching the need, since it would count one factor:
+// the request is then required; the offer is unchanged.
+func verification(pol directory.SignInPolicy, candidates []bool, c ceremony, twoFactors bool) (v protocol.UserVerificationRequirement, offered bool) {
 	anyWithout, allWithout := false, true
 	for _, synced := range candidates {
 		if !accepts(pol, directory.KindOf(synced, true), c) {
 			continue
 		}
 		offered = true
-		w := accepts(pol, directory.KindOf(synced, false), c)
+		w := !twoFactors && accepts(pol, directory.KindOf(synced, false), c)
 		anyWithout, allWithout = anyWithout || w, allWithout && w
 	}
 	switch {
@@ -206,7 +209,7 @@ func (s *Service) BeginPasskeyRegistration(ctx context.Context, cur *Current) (*
 	if err != nil {
 		return nil, "", err
 	}
-	v, offered := verification(pol, anyKind, ceremonyRegister)
+	v, offered := verification(pol, anyKind, ceremonyRegister, false)
 	if !offered {
 		return nil, "", ErrPasskeysOff
 	}
@@ -448,11 +451,12 @@ func (s *Service) sealAssertion(purpose string, bind assertState, opts *protocol
 	return PasskeyOptions{JSON: string(b), State: state}, err
 }
 
-// LoginPasskeyOptions starts a discoverable passkey sign-in (no user known yet) under pol, the
-// policy whose passkey uses govern the sign-in page's return target. It is ErrPasskeyOff when
-// they let no kind of answer sign in.
-func (s *Service) LoginPasskeyOptions(pol directory.SignInPolicy) (PasskeyOptions, error) {
-	v, offered := verification(pol, anyKind, ceremonyPasswordless)
+// LoginPasskeyOptions starts a discoverable passkey sign-in (no user known yet) under d, the
+// demand of the sign-in page's return target: its policy's passkey uses decide what is offered,
+// and user verification is required where d demands a second factor (passkey-signin-mfa
+// design.md Decision 1). It is ErrPasskeyOff when the passkey uses let no kind of answer sign in.
+func (s *Service) LoginPasskeyOptions(d Demand) (PasskeyOptions, error) {
+	v, offered := verification(d.Policy, anyKind, ceremonyPasswordless, d.TwoFactors())
 	if !offered {
 		return PasskeyOptions{}, ErrPasskeyOff
 	}
@@ -478,7 +482,7 @@ func (s *Service) secondFactorOptions(ctx context.Context, u directory.User, pol
 			cands = append(cands, p.BackupEligible)
 		}
 	}
-	v, offered := verification(pol, cands, ceremonySecondFactor)
+	v, offered := verification(pol, cands, ceremonySecondFactor, false)
 	if !offered {
 		return nil, nil
 	}
@@ -502,10 +506,11 @@ func (s *Service) used(tx *gorm.DB, cred *webauthn.Credential) error {
 }
 
 // PasskeyLogin signs in with a passkey alone: the answer to a state of LoginPasskeyOptions from
-// a passkey of an active user, whose kind may sign in under the passkey uses pol gives for ret
-// when the answer arrives. The outcome is a session, or for a user whose email is not verified
-// the pending verification remembering ret. Every failure is ErrWrongCode.
-func (s *Service) PasskeyLogin(ctx context.Context, state string, credential []byte, ret string, requester Requester, prevCookie string, pol PolicyOf) (Outcome, error) {
+// a passkey of an active user, whose kind may sign in under the passkey uses of the demand
+// demand gives for ret when the answer arrives, and whose session would meet that demand
+// (passkey-signin-mfa design.md Decision 1). The outcome is a session, or for a user whose email
+// is not verified the pending verification remembering ret. Every failure is ErrWrongCode.
+func (s *Service) PasskeyLogin(ctx context.Context, state string, credential []byte, ret string, requester Requester, prevCookie string, demand DemandOf) (Outcome, error) {
 	addr := AddrKey(requester.Addr)
 	if err := s.admit(ctx, stepPasskey, "", addr, nil); err != nil {
 		return Outcome{}, err
@@ -553,15 +558,20 @@ func (s *Service) PasskeyLogin(ctx context.Context, state string, credential []b
 	if key == nil {
 		return wrong()
 	}
-	// The passkey uses in force now, the stored kind and the UV flag of this answer, never the
-	// sealed request (passkey-matrix design.md Decision 5): checked before anything is recorded.
-	p, err := pol(ctx, ret)
+	// The demand in force now, the stored kind and the UV flag of this answer, never the sealed
+	// request (passkey-matrix design.md Decision 5): checked before anything is recorded. The
+	// session about to be created must meet the demand (passkey-signin-mfa design.md Decision 1).
+	d, err := demand(ctx, ret)
 	if err != nil {
 		return Outcome{}, err
 	}
 	uv := parsed.Response.AuthenticatorData.Flags.HasUserVerified()
 	kind := kindOf(*key, uv)
-	if !accepts(p, kind, ceremonyPasswordless) {
+	m := methods{AMR: "hwk", Passkeys: kind.String()}
+	if uv {
+		m.AMR = "hwk mfa"
+	}
+	if !accepts(d.Policy, kind, ceremonyPasswordless) || !d.Met(Session{AMR: m.AMR, Passkeys: m.Passkeys}) {
 		return wrong()
 	}
 	if err := s.used(gdb, cred); errors.Is(err, ErrWrongCode) {
@@ -571,10 +581,6 @@ func (s *Service) PasskeyLogin(ctx context.Context, state string, credential []b
 	}
 	s.throttle.Succeeded("", addr)
 	s.count(stepPasskey, "success")
-	m := methods{AMR: "hwk", Passkeys: kind.String()}
-	if uv {
-		m.AMR = "hwk mfa"
-	}
 	return s.finish(ctx, found, nil, m, ret, requester, prevCookie)
 }
 

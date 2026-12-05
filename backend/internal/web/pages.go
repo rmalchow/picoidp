@@ -19,6 +19,11 @@ const (
 	msgMismatch       = "The two new passwords differ."
 	msgWrongFactor    = "That code or passkey was not accepted."
 	msgPasskeyFailed  = "This passkey could not be used to sign in."
+	// After requirer(ret) (passkey-signin-mfa design.md Decisions 2 and 4): the passkey sign-in's
+	// hint where ret demands a second factor, and the notices for a session that falls short.
+	msgPasskeyTwoStep = " requires two-step sign-in: use a passkey with its PIN or biometric, or sign in with your password."
+	msgShortUV        = " requires two-step sign-in, and you signed in with a passkey without its PIN or biometric. Sign in again with your passkey and its PIN or biometric, or with your password."
+	msgShortAlone     = " does not accept a sign-in with this passkey alone. Sign in again."
 )
 
 // within is v when it has at most max characters, otherwise empty: a page shows input back only
@@ -42,19 +47,35 @@ func (h *handler) loginForm(w http.ResponseWriter, r *http.Request, st *state) {
 	v := &view{st: st, Return: safeReturn(r.URL.Query().Get("return"))}
 	if r.URL.Query().Has("reset") {
 		v.Notice = msgPasswordSet
+	} else {
+		n, err := h.shortfall(r.Context(), st.cur, v.Return)
+		if err != nil {
+			h.fail(w, r, err)
+			return
+		}
+		v.Notice = n
 	}
 	h.renderLogin(w, r, http.StatusOK, v)
 }
 
 // renderLogin renders the sign-in page with fresh passkey options: also after a failure, so that
 // the passkey button keeps working. Where the passkey uses that govern the return target let no
-// kind of passkey sign in, the page has no button.
+// kind of passkey sign in, the page has no button. Where the return target demands a second
+// factor, the passkey form carries the hint, and a refused passkey answer's error says it too:
+// one text per return target, never depending on the answer (passkey-signin-mfa design.md
+// Decision 2).
 func (h *handler) renderLogin(w http.ResponseWriter, r *http.Request, status int, v *view) {
-	pol, err := h.passkeyPolicy(r.Context(), v.Return)
+	d, err := h.passkeyDemand(r.Context(), v.Return)
 	if err == nil {
 		var po auth.PasskeyOptions
-		if po, err = h.auth.LoginPasskeyOptions(pol); err == nil {
+		if po, err = h.auth.LoginPasskeyOptions(d); err == nil {
 			v.Passkey = &po
+		}
+		if d.TwoFactors() {
+			v.PasskeyHint = requirer(v.Return) + msgPasskeyTwoStep
+			if v.Error == msgPasskeyFailed {
+				v.Error += " " + v.PasskeyHint
+			}
 		}
 	}
 	if err != nil && !errors.Is(err, auth.ErrPasskeyOff) { // ErrPasskeyOff: not offered here

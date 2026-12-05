@@ -356,6 +356,7 @@ func clearCookie(w http.ResponseWriter) {
 type view struct {
 	st           *state
 	Passkey      *auth.PasskeyOptions // the passkey form's request options and state, nil for none
+	PasskeyHint  string               // sign-in page: why the passkey sign-in requires user verification, "" for no hint
 	MFA          *auth.Pending        // the second-factor page's factors
 	Verify       *auth.PendingVerify  // the email verification page's masked address and return target
 	Error        string

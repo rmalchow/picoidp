@@ -291,11 +291,11 @@ func TestSignInEventsEmailCode(t *testing.T) {
 func TestSignInEventsPasskey(t *testing.T) {
 	each(t, func(t *testing.T, f *fixture) {
 		f.counting()
-		opts, err := f.s.LoginPasskeyOptions(f.defaultPolicy(t))
+		opts, err := f.s.LoginPasskeyOptions(Demand{Policy: f.defaultPolicy(t)})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := f.s.PasskeyLogin(req, opts.State, []byte(`{"id":"x"}`), "", requester, "", f.defaultOf); !errors.Is(err, ErrWrongCode) {
+		if _, err := f.s.PasskeyLogin(req, opts.State, []byte(`{"id":"x"}`), "", requester, "", f.defaultDemand); !errors.Is(err, ErrWrongCode) {
 			t.Fatal(err)
 		}
 		evs := f.signins(t)

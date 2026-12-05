@@ -101,11 +101,11 @@ func TestStepUp(t *testing.T) {
 		}
 
 		// A session without the password cannot step up.
-		pl, err := f.s.LoginPasskeyOptions(f.defaultPolicy(t))
+		pl, err := f.s.LoginPasskeyOptions(Demand{Policy: f.defaultPolicy(t)})
 		if err != nil {
 			t.Fatal(err)
 		}
-		out, err := f.s.PasskeyLogin(ctx, pl.State, key.Assert(pl.JSON, true), "", requester, "", f.defaultOf)
+		out, err := f.s.PasskeyLogin(ctx, pl.State, key.Assert(pl.JSON, true), "", requester, "", f.defaultDemand)
 		if err != nil {
 			t.Fatal(err)
 		}

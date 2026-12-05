@@ -19,7 +19,8 @@
         form.elements.credential.value = JSON.stringify(credential.toJSON());
         form.submit();
       } catch (e) {
-        error.textContent = 'No passkey was used. Try again, or reload the page if this keeps happening.';
+        error.textContent = 'No passkey was used. ' + (form.dataset.passkeyHint ||
+          'Try again, or reload the page if this keeps happening.');
         error.hidden = false;
         button.disabled = false;
       }

@@ -24,6 +24,16 @@ type Demand struct {
 // Met reports whether the session meets d.
 func (d Demand) Met(sess Session) bool { return Meets(sess.AMR, sess.Passkeys, d.Policy, d.MFA) }
 
+// TwoFactors reports whether d demands a second factor: by its policy (Require MFA or Require
+// passkey) or by the request (acr_values=mfa).
+func (d Demand) TwoFactors() bool { return d.MFA || d.Policy.MFA() }
+
+// DemandOf gives the demand of the return target ret for the passwordless sign-in
+// (passkey-signin-mfa design.md Decision 1): the governing policy and acr_values=mfa; for a
+// target no policy governs (My profile, no return), the default's passkey uses with nothing
+// required, so that only the first factor counts. web provides it.
+type DemandOf func(ctx context.Context, ret string) (Demand, error)
+
 // StepUpFactors describes the step-up of cur to d for the second-factor page: the factors of cur's
 // user that would meet d, with fresh passkey options bound to cur's session.
 func (s *Service) StepUpFactors(ctx context.Context, cur *Current, d Demand) (Pending, error) {
