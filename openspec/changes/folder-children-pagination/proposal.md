@@ -89,7 +89,9 @@ None.
   the project ships; a script that read `items` alone and expected the whole folder must follow
   `next`. Noted in the upgrade notes of `deployment/README.md`.
 - **Backend**: `internal/directory/search.go` (`FindQuery.Parent`, `filtered`),
-  `internal/directory/browse.go` (`Children` replaces `List`), `internal/web/admin_objects.go`
+  `internal/directory/browse.go` (`Children` replaces `List`), `internal/directory/folders.go` (the
+  older, unpaged `Children` used only by the dev seed renamed `SubFolders`, design Decision 4;
+  `scripts/seed/plan.go` follows), `internal/web/admin_objects.go`
   (`children`), `internal/web/admin_members.go` (the `after`/`limit` parsing shared with
   `memberQuery`), `internal/web/admin.go` (`readable()`, whose only caller was the children
   handler, removed), their tests, and `internal/access/store_test.go`, whose read-upwards test and

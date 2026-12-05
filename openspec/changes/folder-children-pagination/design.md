@@ -244,6 +244,18 @@ for i, kind := range kinds:
 next := id of the last item if more
 ```
 
+**A name clash found while implementing.** `directory.Service` already had a method `Children(ctx,
+folderID) ([]Folder, error)` in `backend/internal/directory/folders.go`: the folders directly below a
+folder, unpaged and unscoped, whose only caller is the dev seed (`backend/scripts/seed/plan.go`, which
+looks up an existing folder by name before creating it). Go has no overloading, so one of the two
+had to change its name. Chosen: the old one becomes **`SubFolders`**, which says what it returns, and
+the paged listing keeps the name `Children` that the tasks, the handler and the endpoint
+(`…/children`) use. **Rejected: removing the old method and having the seed page through the new
+`Children` with `Unscoped: true`**, which would make the seed loop over pages and filter kinds for
+what one query does today; the seed is a trusted, unpaged tool, and the old method costs four lines.
+**Rejected: naming the new method `ChildPage`** (as `MemberPage`), which would leave two near-synonyms
+`Children`/`ChildPage` with different contracts side by side.
+
 `Find` validates the cursor itself — it looks the `after` row up under the same filters and answers
 `ErrUnknownCursor` when it is not there — so an object of the right kind but in another folder or out
 of the caller's scope is refused just as search refuses it. The handler maps `ErrUnknownCursor` to 400

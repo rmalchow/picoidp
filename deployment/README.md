@@ -102,6 +102,10 @@ is `accent:` followed by a comment; write `accent: "#0b5cad"`.
   links mailed before the upgrade stop working (they are bound to the address they went to, which
   old rows do not record); users ask again. Rollback: restore the backup taken before the upgrade
   and run the previous image; the previous image alone refuses schema version 18.
+- **Upgrading to paged folder listings** (no migration): `GET /api/folders/{id}/children` answers
+  one page, 50 children by default (`limit` up to 200), with `next` and `total`, like the other admin
+  listings; children come folders first, then users, groups and clients, each by name. A script that
+  read the whole folder from `items` must follow `next` (pass it back as `after`) until it is `null`.
 - **Health:** `GET /livez` (process up) and `GET /readyz` (database
   answers; 503 otherwise).
 - **SQLite** serialises writers: fine for one instance and a few thousand users. Run more than one
