@@ -181,7 +181,7 @@ main { min-width: 0; width: 100%; max-width: var(--page-max); padding: var(--spa
 .toc { list-style: none; padding: 0; }
 .toc li { display: flex; flex-direction: column; padding: var(--space-3) 0; border-top: 1px solid var(--color-border); }
 .toc li:first-child { border-top: 0; }
-.toc.card li { padding: var(--space-3) 0; }
+.toc.card { padding: var(--space-2) var(--space-5); }
 .toc li a { font-weight: 600; }
 .toc li span { color: var(--color-text-muted); font-size: var(--font-size-s); }
 
