@@ -228,14 +228,26 @@ export interface LoginTheme {
 export type ThemeText = 'wordmark' | 'heading' | 'message' | 'accent';
 export type ThemeImageField = 'logo' | 'background';
 
-/** A sign-in policy field (sign-in-policy design Decision 10, self-signup Decision 14). */
-export type PolicyField = 'require_mfa' | 'require_passkey' | 'allow_signup' | 'require_approval' | 'signup_folder_id';
-export const POLICY_FIELDS: readonly PolicyField[] = ['require_mfa', 'require_passkey', 'allow_signup', 'require_approval', 'signup_folder_id'];
-/** The boolean fields; `signup_folder_id` is a folder id. */
-export type BoolPolicyField = Exclude<PolicyField, 'signup_folder_id'>;
+/** A sign-in policy field (sign-in-policy design Decision 10, self-signup Decision 14, passkey-matrix Decision 1). */
+export type PolicyField =
+  | 'require_mfa' | 'require_passkey' | PasskeyField | 'allow_signup' | 'require_approval' | 'signup_folder_id';
+export const POLICY_FIELDS: readonly PolicyField[] = [
+  'require_mfa', 'require_passkey', 'passkey_key_uv', 'passkey_key', 'passkey_synced_uv', 'passkey_synced',
+  'allow_signup', 'require_approval', 'signup_folder_id',
+];
+/** The passkey table's fields, one per kind of passkey answer (passkey-matrix design Decision 1). */
+export type PasskeyField = 'passkey_key_uv' | 'passkey_key' | 'passkey_synced_uv' | 'passkey_synced';
+export const PASSKEY_FIELDS: readonly PasskeyField[] = ['passkey_key_uv', 'passkey_key', 'passkey_synced_uv', 'passkey_synced'];
+/** What a kind of passkey answer may do. */
+export type PasskeyUse = 'sign-in' | 'second-factor' | 'none';
+/** The boolean fields; `signup_folder_id` is a folder id, the passkey fields are uses. */
+export type BoolPolicyField = Exclude<PolicyField, 'signup_folder_id' | PasskeyField>;
 
-/** The policy's own values: booleans, and the sign-up folder's id; `null` where unset. */
-export type PolicyValues = Record<BoolPolicyField, boolean | null> & { signup_folder_id: string | null };
+/** The policy's own values: booleans, uses, and the sign-up folder's id; `null` where unset. */
+export type PolicyValues = Record<BoolPolicyField, boolean | null> & Record<PasskeyField, PasskeyUse | null> & { signup_folder_id: string | null };
+
+/** What applies, field by field (a passkey requirement's implied MFA not folded in). */
+export type EffectivePolicy = Record<BoolPolicyField, boolean> & Record<PasskeyField, PasskeyUse> & { signup_folder_id: string | null };
 
 /** What the sign-up fields of a policy answer name: the folders (absent: deleted) and the admitting clients. */
 interface PolicyRefs {
@@ -247,18 +259,22 @@ interface PolicyRefs {
   refs: Record<string, Ref>;
 }
 
-/** The default sign-in policy (GET /api/policy): own values, `null` where unset (built-in off). */
+/** The default sign-in policy (GET /api/policy): own values, `null` where unset (the built-in). */
 export interface DefaultPolicy extends PolicyValues, PolicyRefs {
   /** The fields clients may override. */
   overridable: PolicyField[];
+  /** What applies, the built-ins included. */
+  effective: EffectivePolicy;
 }
 
 /** A client's sign-in policy (GET /api/clients/{id}/policy): own values, `null` where it follows the default. */
 export interface ClientPolicy extends PolicyValues, PolicyRefs {
   /** The fields the client may not override. */
   locked: PolicyField[];
-  /** What applies, field by field (a passkey requirement's implied MFA not folded in). */
-  effective: Record<BoolPolicyField, boolean> & { signup_folder_id: string | null };
+  /** What applies, field by field. */
+  effective: EffectivePolicy;
+  /** What the default applies: the "Default" choice of each field. */
+  default: EffectivePolicy;
   /** Whether the client's principals admit users of the effective sign-up folder; null without one. */
   signup_admitted: boolean | null;
 }

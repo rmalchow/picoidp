@@ -80,13 +80,13 @@ export function groupSecret(secret: string): string {
         <div class="factor">
           <div class="kit-section-head">
             <h3>Passkeys</h3>
-            @if (!adding()) {
+            @if (!adding() && !passkeysOff()) {
               <div class="kit-form-actions">
                 <button type="button" (click)="openAdd()" [disabled]="busy() || !supported"><idp-icon name="passkey" /> Add a passkey</button>
               </div>
             }
           </div>
-          <p class="muted">Security keys without a PIN may be limited to the second step, or refused, depending on this server's settings.</p>
+          <p class="muted">Which passkeys count, and whether they sign you in on their own, depends on this server's settings.</p>
           @if (!supported) { <p class="muted">This browser cannot create passkeys.</p> }
           @if (fault()?.part === 'passkeys') { <ng-container [ngTemplateOutlet]="faultBox" /> }
           @if (adding()) {
@@ -224,6 +224,8 @@ export class Mfa {
   protected readonly codes = signal<string[] | null>(null);
   protected readonly copied = signal(false);
   protected readonly fault = signal<{ part: Part; message: string; reauth: boolean } | null>(null);
+  /** The server accepts no passkey at all (passkey-matrix design Decision 14): no Add, the list stays. */
+  protected readonly passkeysOff = signal(false);
   protected readonly hasFactor = computed(() => {
     const m = this.mfa();
     return !!m && (!!m.totp || m.passkeys.length > 0);
@@ -353,7 +355,13 @@ export class Mfa {
               ? 'This took too long. Please start again.'
               : a.error === 'passkey_failed'
                 ? 'The passkey could not be verified.'
-                : a.message;
+                : a.error === 'passkeys_off'
+                  ? 'Passkeys are turned off on this server.'
+                  : a.message;
+      if (a.error === 'passkeys_off') {
+        this.passkeysOff.set(true);
+        this.adding.set(false);
+      }
       this.fault.set({ part, message, reauth: a.error === 'reauth_required' });
     } finally {
       await this.load();

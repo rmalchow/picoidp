@@ -30,7 +30,7 @@ import { ThemeEditor } from './theme-editor';
       @if (current() === 'theming') {
         <section class="kit-section"><idp-theme-editor [client]="null" [editable]="writes()" /></section>
       } @else {
-        <section class="kit-section"><idp-policy-editor [client]="null" [editable]="writes()" /></section>
+        <idp-policy-editor [client]="null" [editable]="writes()" />
       }
     </div>
   `,

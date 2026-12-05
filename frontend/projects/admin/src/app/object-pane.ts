@@ -101,7 +101,7 @@ const LABEL: Record<Tab, string> = { attributes: 'Attributes', access: 'Access',
           }
           @case ('sign-in') {
             @if (o.kind === 'client') {
-              <section class="kit-section"><idp-policy-editor [client]="$any(o)" [editable]="canWrite()" /></section>
+              <idp-policy-editor [client]="$any(o)" [editable]="canWrite()" />
             }
           }
           @case ('audit') { <section class="card flush"><idp-audit-list [object]="o.id" /></section> }
