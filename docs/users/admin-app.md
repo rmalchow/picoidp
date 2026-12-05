@@ -28,7 +28,8 @@ nothing this account may administer" and a link back to My profile.
 - **Overview** (the landing page): your roots, what you may and may not do on each, counts of users,
   groups, clients and folders you can see, and, for whole-directory administrators, the
   [sign-in statistics](#sign-in-statistics) card and the latest audit events; then, for everyone,
-  **My applications**: your own applications as My apps lists them (left out when there are none).
+  **My applications**: your own applications as My apps lists them (left out when there are none),
+  with a filter field once there are more than six.
 - **Users, Groups, Clients, Folders**: paged lists of the objects of that kind you can read, with a
   search field and a "New …" button when you hold `create` on some folder. The Users list hides
   inactive users (disabled, expired, awaiting approval) unless you include them, and has an
@@ -57,7 +58,8 @@ nothing this account may administer" and a link back to My profile.
   outline after it for "use default"), and an outline with a lock means the default does not let
   clients set that row.
 - **Search** in the top bar finds folders, users, groups and clients by name, username, display name,
-  description, client id, or by the start of an email address. Type at least two characters.
+  description, client id, or by the start of an email address. Type at least two characters. Press
+  <kbd>/</kbd> anywhere (outside a text field) to jump to it.
 
 Lists come in pages of 10, 25 (default), 50 or 100.
 

@@ -210,7 +210,8 @@ user**, by name. A client without a launch URL (an API, a backup job) is never l
 other application directory.
 
 Each entry shows the client's [logo](#logo), or a generic application icon when it has none. The
-same list appears on the admin app's Overview as **My applications**.
+same list appears on the admin app's Overview as **My applications**. Above six entries both show a
+filter field, matching the typed text anywhere in the name or the launch URL, ignoring case.
 
 ## Signing out of an application
 

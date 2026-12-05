@@ -179,7 +179,9 @@ My profile lives at `/profile/` and has three sections.
 The applications you may open, each a link, with the application's logo where its administrators set
 one on its login theme (otherwise a generic application icon). An application only appears if your
 administrators gave it a start address and you are allowed to sign in to it. "No applications available." means there
-is none yet; that is not an error.
+is none yet; that is not an error. With more than six applications a filter field narrows the list as
+you type (by name or address; <kbd>/</kbd> jumps to it, Escape clears it); "No applications match" means
+the filter hides them all.
 
 ### Profile
 

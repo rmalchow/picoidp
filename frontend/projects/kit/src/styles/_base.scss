@@ -47,6 +47,21 @@ img, svg { max-width: 100%; }
   > h2 { margin: 0; }
 }
 
+// A keyboard shortcut's key, shown in a field it focuses ("/" for search); left out where there is no keyboard.
+.kit-key {
+  display: inline-block;
+  min-width: 1.25rem;
+  padding: 0 var(--space-1);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-s);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-s);
+  font-weight: 500;
+  line-height: 1.25;
+  text-align: center;
+  @media (hover: none) { display: none; }
+}
+
 // Messages: an error, a success or a note.
 .kit-msg {
   margin: 0 0 var(--space-3);

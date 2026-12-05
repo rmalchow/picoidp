@@ -9,3 +9,4 @@ export { GO_TO, unauthorized, apiError, type ApiError } from './http';
 export { Toggle } from './toggle';
 export { TopBar } from './top-bar';
 export { UserMenu, type TopBarUser } from './user-menu';
+export { SearchKey, isSearchKey, AppFilter, filterApps, APP_FILTER_ABOVE } from './search-key';

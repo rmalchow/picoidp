@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signa
 import { toSignal } from '@angular/core/rxjs-interop';
 import { fromEvent, map, of, startWith } from 'rxjs';
 import { Router } from '@angular/router';
-import { Icon, apiError } from '@idp/kit';
+import { Icon, SearchKey, apiError } from '@idp/kit';
 import { Chip } from './chip';
 import { Dismiss } from './dismiss';
 import { AdminApi, type DirObject } from './admin-api';
@@ -20,16 +20,18 @@ const DELAY = 250;
 /**
  * The top bar's search (design Decision 11): matches in a dropdown while typing, after 2 characters
  * and 250 ms; arrows and Enter open a match, Enter without one (or "All results") opens the search page.
+ * "/" anywhere focuses the field (kit SearchKey).
  */
 @Component({
   selector: 'idp-live-search',
-  imports: [Chip, Icon],
+  imports: [Chip, Icon, SearchKey],
   changeDetection: ChangeDetectionStrategy.OnPush,
   hostDirectives: [Dismiss],
   template: `
     <label for="top-search" class="visually-hidden">Search</label>
     <idp-icon class="glass" name="search" />
     <input
+      idpSearchKey
       id="top-search"
       type="search"
       [placeholder]="narrow() ? 'Search…' : 'Search users, groups, clients…'"
@@ -44,6 +46,7 @@ const DELAY = 250;
       (keydown)="key($event)"
       (focus)="reopen()"
     />
+    <kbd class="kit-key" aria-hidden="true">/</kbd>
     @if (open()) {
       <ul id="top-search-list" role="listbox" aria-label="Search results">
         @if (error(); as e) {
@@ -82,6 +85,8 @@ const DELAY = 250;
   styles: `
     :host { position: relative; display: block; flex: 0 1 26rem; min-width: 6rem; margin-right: auto; margin-left: var(--space-6); }
     .glass { position: absolute; left: var(--space-3); top: 50%; transform: translateY(-50%); color: var(--color-text-muted); pointer-events: none; }
+    .kit-key { position: absolute; right: var(--space-3); top: 50%; transform: translateY(-50%); pointer-events: none; }
+    input:focus ~ .kit-key, input:not(:placeholder-shown) ~ .kit-key { display: none; }
     input { height: 2.25rem; width: 100%; padding-left: 2.25rem; border-radius: var(--radius-pill); background: var(--color-surface-sunken); border-color: var(--color-border); }
     ul {
       position: absolute; top: calc(100% + var(--space-2)); left: 0; right: 0; z-index: 40;
