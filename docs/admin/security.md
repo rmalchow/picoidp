@@ -185,8 +185,13 @@ not ended, so the user can still reach My profile to enrol a factor.
 - Enrol a second factor for the bootstrap administrator before switching either on; a configured
   (pinned) value cannot be undone from the app. See
   [Troubleshooting](/docs/admin/troubleshooting/#locked-out-of-the-admin-app).
-- `IDP_PASSKEY_LEVEL=sign-in` weakens this: a PIN-less key alone gives a `pwd`-level session, which
-  does not satisfy `require_mfa`, but without `require_mfa` it reaches the admin app.
+- The passkey table (Settings → Sign-in strength) weakens this where it lets a kind without PIN or
+  biometrics sign in: such a key alone gives a `pwd`-level session, which does not satisfy
+  `require_mfa`, but without `require_mfa` it reaches the admin app. My profile and the admin app on
+  the base host are judged by the default's table.
+- The kind of a passkey (security key or synced) is what the authenticator says about itself: the
+  idp does not verify the device (no attestation). A table that trusts security keys more than synced
+  passkeys protects against a taken-over cloud account, not against a user who wants to cheat.
 
 ### Delegation pitfalls
 
@@ -332,7 +337,8 @@ key encryption key **apart from them** (see [Keys and secrets](/docs/admin/keys-
 - [ ] `IDP_ADMIN_URL` set to a separate host; that host restricted at the proxy where possible.
 - [ ] The default sign-in policy requires MFA (or a passkey) and every administrator has a second
       factor; at least two administrators exist.
-- [ ] `IDP_PASSKEY_LEVEL` left at `second-factor` unless you understand the trade-off.
+- [ ] The default's passkey table left at the built-ins (PIN-less passkeys only as second factor)
+      unless you understand the trade-off; `IDP_PASSKEY_LEVEL` removed after upgrading.
 - [ ] Pepper and key encryption key generated with `openssl rand -base64 32`, stored outside the
       compose file, backed up apart from the database.
 - [ ] Database backups encrypted and tested by a restore.

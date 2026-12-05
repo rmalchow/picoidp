@@ -219,9 +219,9 @@ so that every access goes back to the idp.
 
 **Before switching it on**: make sure walter and xena have registered passkeys in My profile ›
 Security. Open the group `finance`: each member shows "TOTP" and "Passkey" (or "Passkey ×2"), so a
-member without a "Passkey" mark is the one to talk to. The mark means a passkey is registered; with
-the operator's passkey setting at its strictest, a key registered earlier without a PIN may still not
-count, so ask anyone in doubt to try a sign-in.
+member without a "Passkey" mark is the one to talk to. The mark means a passkey is registered; where
+the passkey table does not accept its kind (say, a key without PIN set to "Not accepted"), it may
+still not count, so ask anyone in doubt to try a sign-in.
 
 **Upsides**
 
@@ -238,9 +238,10 @@ count, so ask anyone in doubt to try a sign-in.
 - A user without a passkey is stopped with a page linking to My profile. Plan the rollout.
 - If someone loses all their passkeys and has no other factor, an administrator with `credentials`
   must remove their second factors; they then register a new passkey.
-- Whether a security key **without** a PIN counts depends on the operator's passkey setting. With the
-  default, such a key works as a second step after the password, which satisfies "Require passkey",
-  but not for passwordless sign-in.
+- Which passkeys count is the passkey table of the policy. With the built-ins, a key **without** a
+  PIN works as a second step after the password, which satisfies "Require passkey", but not for
+  passwordless sign-in. If finance-tool should accept only security keys, make the passkey kinds
+  overridable on the default and set both synced kinds to "Not accepted" on finance-tool.
 - Requiring a passkey on the **default** would also apply to the admin app at once; keep it per client
   unless that is what you want.
 

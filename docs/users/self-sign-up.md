@@ -8,7 +8,7 @@ order: 8
 
 Self sign-up lets people create their own account from the sign-in page, instead of waiting for an
 administrator. It is **off** unless you switch it on. It is configured with three fields of the
-[sign-in policy](/docs/users/sign-in-policy/), on the default (Settings › Sign-in) or per client
+[sign-in policy](/docs/users/sign-in-policy/), on the default (Settings › Sign-up) or per client
 (the client's Sign-in tab):
 
 | Field | Meaning |

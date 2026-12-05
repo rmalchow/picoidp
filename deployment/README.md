@@ -48,9 +48,8 @@ Configuration is environment variables only:
 | `IDP_TRUSTED_PROXIES` | empty | Comma-separated addresses or CIDR prefixes of the reverse proxies whose `X-Forwarded-For` is believed. **Required behind a proxy**: left empty, every client looks like the proxy, and the sign-in throttle makes everyone wait for one guesser. idp warns once when it sees the header with this empty. |
 | `IDP_SMTP_URL` | required | Mail server for password-reset emails: `smtps://user:password@mail.example.org` (implicit TLS, port 465), `smtp://user:password@mail.example.org:587` (STARTTLS, required), or `smtp://relay:25?tls=none` (plain text, no credentials allowed). |
 | `IDP_MAIL_FROM` | `noreply@<host of IDP_BASE_URL>` | Sender address, e.g. `idp <noreply@example.org>`. |
-| `IDP_PASSKEY_LEVEL` | `second-factor` | What a passkey answer **without** user verification (a security key without PIN or fingerprint) may do: `none`, `second-factor` or `sign-in`. An answer with user verification (PIN, biometrics) counts one step higher. See "Passkey levels" below before changing it. |
 | `IDP_SETTINGS_FILE` | none | A YAML file of preconfigured theme and sign-in policy settings, the default's and per client; `settings.example.yaml` shows every key. Read once at start; see "Preconfigured settings" below. |
-| `IDP_SETTING_<FIELD>` | none | One field of the default's settings, overriding the file: `IDP_SETTING_WORDMARK`, `…_HEADING`, `…_MESSAGE`, `…_ACCENT`, `…_LOGO`, `…_BACKGROUND` (absolute paths), `…_REQUIRE_MFA`, `…_REQUIRE_PASSKEY`, `…_ALLOW_SIGNUP`, `…_REQUIRE_APPROVAL` (exactly `true` or `false`), `…_SIGNUP_FOLDER` (a folder path such as `/signups`), `…_OVERRIDABLE` (comma-separated policy fields, e.g. `require_mfa, signup_folder`). Empty means unset. |
+| `IDP_SETTING_<FIELD>` | none | One field of the default's settings, overriding the file: `IDP_SETTING_WORDMARK`, `…_HEADING`, `…_MESSAGE`, `…_ACCENT`, `…_LOGO`, `…_BACKGROUND` (absolute paths), `…_REQUIRE_MFA`, `…_REQUIRE_PASSKEY`, `…_ALLOW_SIGNUP`, `…_REQUIRE_APPROVAL` (exactly `true` or `false`), `…_PASSKEY_KEY_UV`, `…_PASSKEY_KEY`, `…_PASSKEY_SYNCED_UV`, `…_PASSKEY_SYNCED` (`sign-in`, `second-factor` or `none`), `…_SIGNUP_FOLDER` (a folder path such as `/signups`), `…_OVERRIDABLE` (comma-separated policy fields, e.g. `require_mfa, signup_folder`). Empty means unset. |
 
 An invalid configuration stops the start with one message naming every offending variable (and, for
 the settings file, every offending key). An unknown `IDP_*` variable is logged as a warning (by name),
@@ -123,29 +122,35 @@ is `accent:` followed by a comment; write `accent: "#0b5cad"`.
 - **Passkeys** are bound to the host name of `IDP_BASE_URL` (the WebAuthn relying-party id).
   Changing that host makes every registered passkey unusable: users sign in with password and their
   other second factor or a recovery code, remove the dead passkeys and add new ones.
-- **Passkey levels** (`IDP_PASSKEY_LEVEL`). Each answer of a passkey is judged by the user
-  verification it carries and the setting in force when it arrives:
+- **Which passkeys count** is part of the sign-in policy (admin app, Settings → Sign-in strength;
+  per client where the default lets clients override it), by kind of passkey: a security key or a
+  synced passkey (the authenticator's backup-eligible flag), each with or without user verification
+  (PIN, biometrics). Each kind may sign in alone (`sign-in`), serve as second factor after the
+  password (`second-factor`), or not count (`none`). The built-ins:
 
-  | `IDP_PASSKEY_LEVEL` | key without PIN | key with PIN or biometrics |
-  |---|---|---|
-  | `none` | refused everywhere (cannot be registered) | second factor after the password |
-  | `second-factor` (default) | second factor after the password, no PIN prompt | also signs in alone ("Sign in with a passkey") |
-  | `sign-in` | signs in alone | signs in alone |
+  | kind | use |
+  |---|---|
+  | security key with PIN or biometrics (`passkey_key_uv`) | `sign-in` |
+  | security key without (`passkey_key`) | `second-factor` |
+  | synced passkey with PIN or biometrics (`passkey_synced_uv`) | `sign-in` |
+  | synced passkey without (`passkey_synced`) | `second-factor` |
 
-  A passkey alone with user verification gives a session with `amr` `hwk mfa` (`acr` `mfa`), without
-  it `hwk` (`acr` `pwd`); password plus passkey is always `pwd hwk mfa`.
+  The kind is what the authenticator says about itself; idp does not verify the device. An answer
+  with user verification never counts less than the same kind without it. See
+  [Sign-in policy](/docs/admin/configuration/#which-passkeys-count).
+- **Upgrading from `IDP_PASSKEY_LEVEL`.** The variable is no longer used. While it is set, each start
+  logs a warning (`IDP_PASSKEY_LEVEL is no longer used: …`), and when none of the default's four
+  passkey uses is set, stored or configured, it writes the uses the level stood for once, as one
+  `policy.update` by the system:
 
-  **`none` can lock users out of the second-factor step.** Passkeys registered without PIN under the
-  default stop working at `/login/mfa`; their owners sign in with a TOTP code or a recovery code, or an
-  administrator removes their second factors in the admin app. The profile app keeps listing such a
-  passkey as a normal one. At `none` `/login` offers no passkey sign-in at all.
+  | `IDP_PASSKEY_LEVEL` | key with PIN | key | synced with PIN | synced |
+  |---|---|---|---|---|
+  | `none` | `second-factor` | `none` | `second-factor` | `none` |
+  | `second-factor` | `sign-in` | `second-factor` | `sign-in` | `second-factor` |
+  | `sign-in` | `sign-in` | `sign-in` | `sign-in` | `sign-in` |
 
-  **`sign-in` lets a stolen PIN-less key sign in alone.** Clients that demand `acr_values=mfa` still
-  get no `mfa` code for it, but inside idp nothing is gated on `mfa`: within the 15 minutes after
-  such a sign-in the session may add or remove the user's second factors and issue recovery codes,
-  and an administrator's session may use the admin app. And a user who signs in with the key alone
-  to a client demanding `mfa` lands on `/login` again, with no message, until they type the password
-  (then the key serves as second factor) or use a key with a PIN.
+  Then remove the variable. Until you do, resetting all four uses to the built-ins brings its values
+  back at the next start. A value other than these three still stops the start.
 - **OpenID Connect.** The issuer is `IDP_BASE_URL`; clients configure themselves from
   `<issuer>/.well-known/openid-configuration`. Endpoints: `/oauth2/authorize`, `/oauth2/token`,
   `/oauth2/jwks`, `/oauth2/userinfo`, `/oauth2/revoke`, `/oauth2/introspect`, `/oauth2/logout`

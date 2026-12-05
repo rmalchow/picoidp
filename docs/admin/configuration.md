@@ -63,33 +63,57 @@ See [Installation](/docs/admin/installation/#first-start-and-the-first-administr
 | `IDP_KEY_ENCRYPTION_KEY` | none | **yes** | **Secret.** Base64 of **exactly** 32 random bytes: `openssl rand -base64 32`. Encrypts TOTP secrets, signing keys, keys the recovery-code hashes, and seals short-lived tokens (pending second-factor step, passkey and admin sign-in state). |
 | `IDP_SESSION_IDLE_TIMEOUT` | `8h` | no | A browser session unused this long ends. Must not exceed `IDP_SESSION_MAX_AGE`. |
 | `IDP_SESSION_MAX_AGE` | `168h` | no | A browser session ends this long after sign-in, used or not. |
-| `IDP_PASSKEY_LEVEL` | `second-factor` | no | What a passkey answer **without user verification** (a security key without PIN or biometrics) may do: `none`, `second-factor` or `sign-in`. See below. |
+| `IDP_PASSKEY_LEVEL` | none | no | **No longer used.** Carried once into the default's passkey table, then warned about at every start; remove it. See below. |
 
 What each secret protects and how to rotate it: [Keys and secrets](/docs/admin/keys-and-secrets/).
 
-### Passkey levels
+### Which passkeys count
 
-An answer **with** user verification (PIN, fingerprint, face) always counts one level higher than
-one without.
+Which passkeys count is part of the sign-in policy, not a variable: the passkey table under
+Settings → Sign-in strength in the admin app (and on a client's page where the default lets clients
+override it), or the `passkey_*` fields of the [settings file](/docs/admin/preconfigured-settings/).
+A passkey is one of four kinds: a **security key** or a **synced passkey**, each answering **with**
+user verification (PIN, fingerprint, face) or without. Each kind may **sign in** alone (and also
+serve as second factor), serve as **second factor** after the password, or **not count**.
 
-| `IDP_PASSKEY_LEVEL` | Key without PIN | Key with PIN or biometrics |
+| Kind | Field | Built-in |
 |---|---|---|
-| `none` | refused everywhere, cannot be registered | second factor after the password |
-| `second-factor` (default) | second factor after the password | second factor, and also signs in alone ("Sign in with a passkey") |
-| `sign-in` | signs in alone | signs in alone |
+| Security key, with PIN or biometrics | `passkey_key_uv` | sign-in |
+| Security key | `passkey_key` | second factor |
+| Synced passkey, with PIN or biometrics | `passkey_synced_uv` | sign-in |
+| Synced passkey | `passkey_synced` | second factor |
 
-A passkey alone with user verification gives a session with `amr` `hwk mfa` (`acr` `mfa`); without
-it `hwk` (`acr` `pwd`). Password plus passkey is always `pwd hwk mfa`.
+- The kind is what the authenticator **says** about itself (its backup-eligible flag): the idp does
+  not verify the device. A table that trusts security keys more than synced passkeys protects
+  against a taken-over cloud account, not against a user who wants to cheat.
+- An answer with PIN or biometrics never counts less than the same kind without: if the table says
+  `passkey_key: sign-in` and `passkey_key_uv: second-factor`, a key with PIN signs in too.
+- The table in force when the answer arrives decides: the client's effective table for a sign-in
+  to a client, the default's for anything else. **My profile** is always judged by the default's
+  table, so a session signed in with a passkey only a client's looser table accepts must sign in
+  again there.
+- `amr` and `acr` are unchanged and describe the session, not the client's table: a passkey alone
+  with PIN gives `hwk mfa` (`acr` `mfa`), without it `hwk` (`acr` `pwd`); password plus passkey is
+  `pwd hwk mfa`.
+- A password session that does not meet a client's policy (or `acr_values=mfa`) is sent to the
+  step-up page (`/login/mfa`) to add a second factor, keeping its sign-in time.
 
-> **Warning:** Switching to `none` after users registered PIN-less keys under the default locks
-> those keys out of the second-factor step. Their owners must use a TOTP code or a recovery code, or
-> an administrator removes their second factors. At `none` the sign-in page offers no passkey
-> sign-in at all.
+> **Warning:** Setting a kind to "not accepted" after users registered such passkeys locks those
+> passkeys out of the second-factor step. Their owners must use a TOTP code or a recovery code; where
+> they have neither, the page says "None of your second factors is accepted here" and an
+> administrator removes their second factors. Where every kind is "not accepted", no passkey can be
+> added.
 
-> **Warning:** `sign-in` lets a stolen PIN-less security key sign in on its own. Clients that ask
-> for `acr_values=mfa` still won't get `mfa` for it, but within the 15 minutes after such a sign-in
-> the session may change the user's second factors and, for an administrator, use the admin app
-> (unless the default sign-in policy requires MFA).
+> **Warning:** letting a kind without PIN sign in lets a stolen key of that kind sign in on its own.
+> Clients that ask for `acr_values=mfa` still won't get `mfa` for it, but within the 15 minutes after
+> such a sign-in the session may change the user's second factors and, for an administrator, use the
+> admin app (unless the default sign-in policy requires MFA).
+
+**Upgrading:** `IDP_PASSKEY_LEVEL` was replaced by this table. While it is set, each start logs a
+warning, and when none of the default's four passkey fields is set (stored or configured), it writes
+the values the level stood for, once (`none`: second factor / not accepted / second factor / not
+accepted; `second-factor`: the built-ins; `sign-in`: sign-in everywhere). Remove the variable
+afterwards: while it is set, resetting all four fields brings its values back at the next start.
 
 Passkeys are bound to the **host name of `IDP_BASE_URL`** (the WebAuthn relying-party id, without
 port). Changing that host makes every registered passkey unusable.
@@ -119,6 +143,7 @@ Details: [Mail](/docs/admin/mail/).
 | `IDP_SETTING_ACCENT` | none | The default accent colour, `#rrggbb` (quote it in YAML/compose files). |
 | `IDP_SETTING_LOGO`, `IDP_SETTING_BACKGROUND` | none | Absolute paths of image files (PNG, JPEG or WebP, at most 2 MiB). |
 | `IDP_SETTING_REQUIRE_MFA`, `IDP_SETTING_REQUIRE_PASSKEY`, `IDP_SETTING_ALLOW_SIGNUP`, `IDP_SETTING_REQUIRE_APPROVAL` | none | Exactly `true` or `false`. |
+| `IDP_SETTING_PASSKEY_KEY_UV`, `IDP_SETTING_PASSKEY_KEY`, `IDP_SETTING_PASSKEY_SYNCED_UV`, `IDP_SETTING_PASSKEY_SYNCED` | none | `sign-in`, `second-factor` or `none`: [which passkeys count](#which-passkeys-count). |
 | `IDP_SETTING_SIGNUP_FOLDER` | none | A folder path from the root, e.g. `/signups`. |
 | `IDP_SETTING_OVERRIDABLE` | none | Comma-separated policy fields clients may override, e.g. `require_mfa, signup_folder`. |
 

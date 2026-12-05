@@ -7,7 +7,7 @@ order: 4
 ## What it is for
 
 Theme (wordmark, heading, message, accent, logo, background) and sign-in policy (require MFA,
-require passkey, allow sign-up, require approval, sign-up folder, which fields clients may
+require passkey, which passkeys count, allow sign-up, require approval, sign-up folder, which fields clients may
 override) are normally set by administrators in the admin app (Settings, and each client's Theming
 and Sign-in tabs) and stored in the `settings` table. What these settings mean for users is in the
 [user documentation](/docs/users/sign-in-policy/).
@@ -54,6 +54,7 @@ default:
   # Sign-in policy.
   require_mfa: true                  # a second factor for every sign-in, the admin app included
   require_passkey: false             # the second factor must be a passkey (implies require_mfa)
+  passkey_synced: none               # which passkeys count: sign-in, second-factor or none
   allow_signup: false                # self sign-up
   require_approval: true             # signed-up accounts wait for approval
   signup_folder: /signups            # folder path from the root ("/" is the root folder)
@@ -76,8 +77,9 @@ Keys:
 | `accent` | `"#rrggbb"`, contrast ≥ 4.5:1 against white | yes | yes |
 | `logo`, `background` | absolute file path | yes | yes |
 | `require_mfa`, `require_passkey`, `allow_signup`, `require_approval` | `true` / `false` | yes | yes, if overridable |
+| `passkey_key_uv`, `passkey_key`, `passkey_synced_uv`, `passkey_synced` | `sign-in` / `second-factor` / `none` ([which passkeys count](/docs/admin/configuration/#which-passkeys-count)) | yes | yes, if overridable |
 | `signup_folder` | folder path such as `/people/signups` | yes | yes, if overridable |
-| `overridable` | list of the five policy field names | yes | **no** |
+| `overridable` | list of the nine policy field names | yes | **no** |
 
 Images are normalised as uploads are: a logo is scaled down to fit 512×128 pixels, a background to
 fit 2560×1600, and re-encoded by the idp. They are served from `/theme/…` on the idp itself, so the
@@ -144,6 +146,7 @@ IDP_SETTING_LOGO=/config/logo.png
 IDP_SETTING_BACKGROUND=/config/background.jpg
 IDP_SETTING_REQUIRE_MFA=true
 IDP_SETTING_REQUIRE_PASSKEY=false
+IDP_SETTING_PASSKEY_SYNCED=none
 IDP_SETTING_ALLOW_SIGNUP=false
 IDP_SETTING_REQUIRE_APPROVAL=true
 IDP_SETTING_SIGNUP_FOLDER=/signups

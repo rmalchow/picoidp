@@ -290,8 +290,10 @@ travelled, carl's sign-in with his synced passkey would end as a session `hwk mf
 — a *legacy* row by the rule below, judged by `amr` alone, bypassing every table for its lifetime. So
 `verifyState` gains `Passkeys`, and `completeLogin` refuses (an internal error, caught by a unit test)
 any call whose methods contain `hwk` while its kinds are empty: no code path written after this change
-can create a legacy row. Pending verifications sealed before the upgrade (at most 30 minutes old) still
-produce legacy rows; harmless, since they were made under the old rules, which equal the built-ins.
+can create a legacy row. A passkey verification sealed before the upgrade (at most 30 minutes old)
+carries `hwk` without kinds, so the refusal meets it too: `completeVerify` answers it as an expired
+verification (`ErrPendingInvalid`, "start again"), and its user signs in once more. See
+"Implementation notes" for why this was preferred over letting such a state through.
 
 **What `acr` and `amr` say to a client.** They describe the session, not the client's table. When crm
 does not require a second factor, and alice's session is `pwd hwk mfa` / `key` while crm's table says
@@ -591,6 +593,73 @@ out (`/login/mfa/cancel`, back to `/login`).
 
 Rejected: **treating such a user as having no second factor** — tightening the table would silently
 turn a two-factor account into a password-only one.
+
+## Implementation notes
+
+Choices made while implementing, where the decisions above left a detail open or where the code
+turned out simpler another way. Each one names what was rejected.
+
+**`SignInPolicy.Use(k)` takes the kind with its UV, not `(kind, uv)`.** Task 1.2 sketched
+`Use(kind, uv bool)`. In the code the kind already *is* the pair: `directory.KindOf(synced, uv)` gives
+one of `key-uv key synced-uv synced`, and `kindOf(p Passkey, uv bool)` in `auth` builds it from the
+stored backup-eligible flag and the answer's UV. So `pol.Use(directory.KindSyncedUV)` applies
+Decision 4 (the higher of `synced-uv`'s and `synced`'s cell) and `pol.Use(directory.KindSynced)` reads
+the one cell. Example, with hr's table `synced-uv: second-factor`, `synced: sign-in`:
+`Use(KindSyncedUV)` = `sign-in`. Rejected: the two-argument form, which every caller would have had to
+unpack from a kind it already held.
+
+**Registration reads the default's policy inside `auth`.** Decision 5 says registration in My profile
+is judged by the default's table. `BeginPasskeyRegistration` and `FinishPasskeyRegistration` read it
+themselves (`directory.DefaultSettingsID`) instead of taking it from `web`, because no caller has any
+other table to pass: the profile API has no return target. Rejected: a policy parameter that every
+call site fills the same way.
+
+**`PolicyOf`: the table is passed as a function.** `PasskeyLogin`, `PendingSignIn` and `SecondFactor`
+take `pol PolicyOf` (`func(ctx, ret string) (directory.SignInPolicy, error)`), which `web` provides as
+`h.passkeyPolicy`: the governing policy of the return target, or the default's where none governs.
+`auth` learns the return target only when it opens the sealed state, and Decision 5 wants the table
+read *when the answer arrives*, so a value computed by the handler beforehand would be the wrong one
+for a state carrying another target. Rejected: importing `web`'s return-target rules into `auth`.
+
+**`Login`'s `passkeyOnly` callback returns the policy as well.** It became
+`func(ctx) (pol SignInPolicy, required bool, err error)`: "has a qualifying passkey" (task 3.4) needs
+the table that also says whether a passkey is required, so one read serves both. Rejected: two
+callbacks reading the same settings twice.
+
+**The step-up page with no qualifying factor redirects to the target.** Decision 8's third case (a
+password session whose user has no factor that would meet the demand) is decided by `Authorize`,
+which shows the "requires" page. If someone opens `/login/mfa?return=…` directly in that state, the
+handler redirects to the return target instead of rendering a step-up page with nothing on it;
+`Authorize` then shows the "requires a passkey / second factor" page with its link to My profile.
+Example: bob has only TOTP, wiki requires a passkey; `/login/mfa?return=/oauth2/authorize?client_id=wiki…`
+answers 303 to the authorize URL, which renders "Team wiki requires a passkey." Rejected: a third
+variant of `mfa.html` duplicating that page.
+
+**The step-up page names the demander generically.** It says "This application requires two-step
+sign-in." for an authorization request and "The administration requires …" for the admin app on the
+same host, as the pending sign-in's second step already does (`requirer` in `web/mfa.go`), and "a
+passkey" where only a passkey would do. Rejected: looking up the client's display name for the page,
+a directory read for one word, and a name the user just saw on the application itself.
+
+**A client's policy answer also carries the default's effective values.** The Sign-in panel's
+three-choice rows name the default's value ("Default (Off)") even where the client holds its own
+value; `effective` alone cannot say what the default would give then. `GET
+/api/clients/{id}/policy` therefore carries `default`, the default's effective values in the shape of
+`effective` (e.g. `"default": {"require_mfa": true, …, "passkey_synced_uv": "sign-in", …}`); the
+admin-api delta says so. Rejected: a second `GET /api/policy` from the client page (it needs `read` on
+the root folder, which a client's editor need not hold), and showing a bare "Default" while the client
+holds its own value (the owner's screenshots asked for the value to be visible).
+
+**Choosing the built-in again on the default keeps the field unset.** The default's passkey rows are
+radios without a "built-in" choice (Decision 13: no built-in mark). If an administrator switches
+`passkey_key` from Second factor to Sign-in and back before saving, nothing is sent, and the field stays
+unset (so a later `IDP_PASSKEY_LEVEL` migration could still apply). A field that is already set keeps
+an explicit value when its built-in is chosen. Rejected: a fourth "Built-in" radio per row.
+
+**A pre-upgrade passkey verification signs in again** (Decision 7). `completeLogin` refuses `hwk`
+without kinds, with no exception for states sealed before the upgrade. Rejected: an exception that
+lets such a state through as a legacy row; it would be the only path that can still create one, kept
+for at most 30 minutes after an upgrade, to spare a user one sign-in.
 
 ## Risks / Trade-offs
 

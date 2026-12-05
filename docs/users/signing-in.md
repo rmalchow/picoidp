@@ -100,9 +100,12 @@ A passkey works in two ways:
 - **as the second step** after your password, and
 - **on its own**, with "Sign in with a passkey" on the sign-in page, without username or password.
 
-Whether a security key **without** a PIN or fingerprint is accepted, and for what, depends on a
-setting of your operator: by default such a key works as a second step but not on its own. The
-Passkeys section mentions this.
+Which passkeys are accepted, and for what, is up to your administrators, and can differ per
+application: by default a passkey used with PIN, fingerprint or face works both ways, and one used
+without (a security key you only touch) works as a second step but not on its own. If no passkey is
+accepted at all, the Passkeys section says "Passkeys are turned off on this server." and offers no
+Add; your existing passkeys stay listed and can be removed. If none of your second factors is
+accepted where you are signing in, the second step says so: ask an administrator.
 
 ### Recovery codes
 
@@ -133,11 +136,11 @@ Some applications (or the whole idp) may require two-step sign-in or specificall
 
 | Situation | What happens |
 |---|---|
-| You have the required factor but did not use it in this session | You are sent through sign-in again, this time with the second step. |
-| An application requires a passkey and you have one | The second step offers **only** your passkey and says the application requires one. "Lost your passkey? Sign in to My profile with another factor" lets you sign in with your other factors to sort things out in My profile. |
+| You have the required factor but did not use it in this session | "Confirm it's you" asks only for the second factor (the **step-up**), not for your password again, then takes you on. "Sign in again" there starts over instead. If you signed in with a passkey alone, you are sent to the sign-in page. |
+| An application requires a passkey and you have one | The second step offers **only** your passkey and says the application requires one. "Lost your passkey?" leads to My profile, where your other factors let you sort things out. |
 | You do not have the required factor at all | A page says the application needs a second factor (or a passkey) and links to My profile › Security. Set it up there, then open the application again. |
 
-My profile itself never demands more than a password, so you can always get in to set up what an
+My profile itself never demands a second factor, so you can always get in to set up what an
 application needs.
 
 ## Sessions

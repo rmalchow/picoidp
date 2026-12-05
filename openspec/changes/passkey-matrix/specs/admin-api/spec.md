@@ -4,7 +4,7 @@
 `GET /api/policy` SHALL return the default sign-in policy: each field's own value, `null` where unset,
 each field's effective value, and the fields clients may override. `GET /api/clients/{id}/policy` SHALL
 return the client's own values, `null` where unset, the fields it may not override, each field's
-effective value, and whether the
+effective value, the default's effective value of each field, and whether the
 client's principals admit users of its effective sign-up folder, by listing it or a folder above it. Both
 SHALL list, as related objects, the clients other than the built-in admin client whose principals list
 the effective sign-up folder or a folder above it, none where there is no existing effective folder. Both

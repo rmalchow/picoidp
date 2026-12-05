@@ -13,8 +13,8 @@ entry. If your operator runs the admin app on its own address (for example
 the admin app picks up that sign-in.
 
 The admin app follows the default [sign-in policy](/docs/users/sign-in-policy/). If the default
-requires a second factor or a passkey and your current sign-in does not meet it, you are asked to sign
-in again with that factor, or, if you have not set one up yet, shown a page linking to
+requires a second factor or a passkey and your current sign-in does not meet it, you are asked for
+that factor ("Confirm it's you"), or, if you have not set one up yet, shown a page linking to
 `/profile/security` to do so.
 
 Everything the admin app shows and offers is decided by your [permissions](/docs/users/permissions/).
@@ -35,8 +35,11 @@ nothing this account may administer" and a link back to My profile.
   "Passkey ×2"), and **Unverified** when the user's email address is not confirmed. Search text and filters are part of the address, so you can bookmark
   `/admin/users?awaiting=1`.
 - **Administration › Audit log**: the whole directory's history; only for `admin` on the root folder.
-- **Administration › Settings**: the default sign-in policy and default theme; only for `write` on the
-  root folder.
+- **Administration › Settings**: the default sign-in policy, in two sections (**Sign-in strength**:
+  Require MFA, Require passkey and which passkeys count; **Sign-up**), each with its own Edit, and the
+  default theme; only for `write` on the root folder. Outside editing the values are plain text; a
+  "Clients may override" column says which fields clients may set. A client's Sign-in tab has the
+  same two sections, each row choosing **Default (…)**, **On** or **Off**.
 - **Search** in the top bar finds folders, users, groups and clients by name, username, display name,
   description, client id, or by the start of an email address. Type at least two characters.
 

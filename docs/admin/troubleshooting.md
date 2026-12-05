@@ -35,7 +35,9 @@ The exit status tells you the stage:
 | `IDP_SMTP_URL: scheme must be smtps or smtp` | `smtp://` or `smtps://` only. |
 | `IDP_MAIL_FROM: must be an email address such as idp <noreply@example.org>` | Fix the address; quote it in YAML if it contains `<`. |
 | `IDP_BOOTSTRAP_ADMIN_EMAIL: required when IDP_BOOTSTRAP_ADMIN_USERNAME is set` | Set both or neither. |
-| `IDP_PASSKEY_LEVEL: must be none, second-factor or sign-in` | Exactly one of these. |
+| `IDP_PASSKEY_LEVEL: must be none, second-factor or sign-in` | The variable is no longer used: remove it. |
+| `IDP_PASSKEY_LEVEL is no longer used: …` (warning) | Its value was carried into the default's passkey table once (`migrated=true`), or the table was already set. Remove the variable. |
+| `IDP_SETTING_PASSKEY_…: must be sign-in, second-factor or none` | Exactly one of these (also `default.passkey_…` in the settings file). |
 | `IDP_SETTING_…: unknown setting` | A misspelt `IDP_SETTING_*` variable. Fix or remove it. |
 | `IDP_SETTING_…: must be true or false` | `yes`, `1`, `True` are refused. |
 | `IDP_SETTINGS_FILE: line N: <key>: …` | See [Preconfigured settings](/docs/admin/preconfigured-settings/#strict-yaml). The most common one: an unquoted `#` colour, reported as `no value`. |
@@ -91,8 +93,13 @@ changed. See [Keys and secrets](/docs/admin/keys-and-secrets/#if-the-key-is-lost
 `IDP_PASSWORD_PEPPER_PREVIOUS` if you meant to rotate).
 
 **Passkeys stopped working for everyone.** The host name of `IDP_BASE_URL` changed (passkeys are bound
-to it), or `IDP_PASSKEY_LEVEL` was set to `none` and the keys have no PIN. Users sign in with
-password and TOTP or a recovery code, then remove and re-add their passkeys.
+to it), or the passkey table (Settings → Sign-in strength) was set so that their kind of passkey
+does not count (`none`). Users sign in with password and TOTP or a recovery code, then remove and
+re-add their passkeys; where their only factor no longer counts, `/login/mfa` says "None of your second
+factors is accepted here" and an administrator removes their second factors on the user's page.
+
+**"Passkeys are turned off" in My profile** (API error `passkeys_off`). Every use in the default's
+passkey table is `none`: no passkey can be added. Existing ones are still listed and can be removed.
 
 **A user cannot sign in and their account "awaits approval".** A signed-up account under
 `require_approval`. Approve it on the user's page in the admin app.
@@ -109,10 +116,11 @@ different `IDP_BASE_URL`; the issuer is always taken from that setting, never fr
 header); or the browser keeps no cookies for the admin host (a privacy setting or extension), which
 the idp cannot work around.
 
-**Users are sent to `/login` again and again after signing in with a security key.** With
-`IDP_PASSKEY_LEVEL=sign-in`, a PIN-less key alone gives a `pwd`-level session; an app demanding MFA
-sends them back to `/login`. They type the password (the key then counts as second factor) or use a
-key with a PIN.
+**Users are sent to `/login` again and again after signing in with a passkey.** The passkey alone
+signed them in, but the application's table (or `acr_values=mfa`) wants more than that kind of
+passkey gives, and a session without the password cannot be topped up. They type the password (the
+key then counts as second factor) or use a passkey the table lets sign in. A password session that
+lacks a second factor is instead sent to the step-up page ("Confirm it's you") to add one.
 
 ## Application (client) problems
 

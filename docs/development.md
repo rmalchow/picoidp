@@ -88,19 +88,15 @@ recovery codes; changing it makes both stop working). Second factors are set up 
 Security. Passkeys work only on `https://www.$BASE_DOMAIN`, the host of `IDP_BASE_URL`: WebAuthn binds
 them to that host name, so the `www.idp.localhost` alias cannot create or use them.
 
-`IDP_PASSKEY_LEVEL` in `development/.env` (`none`, `second-factor` (default), `sign-in`) says what a
-passkey answer without user verification (a security key without PIN) may do; one with a PIN or
-biometrics counts one step higher. `development/dev up` after changing it recreates the idp service.
-
-| `IDP_PASSKEY_LEVEL` | key without PIN | key with PIN or biometrics |
-|---|---|---|
-| `none` | refused everywhere | second factor only; no passkey button on `/login` |
-| `second-factor` | second factor, no PIN prompt at `/login/mfa` | also "Sign in with a passkey" (`hwk mfa`) |
-| `sign-in` | also signs in alone (`hwk`, level `pwd`) | signs in alone (`hwk mfa`) |
-
-Lowering it to `none` makes PIN-less passkeys useless at `/login/mfa` (use TOTP or a recovery code);
-`sign-in` lets a PIN-less key alone manage second factors within the 15-minute recent-sign-in window,
-and a client sending `acr_values=mfa` loops such a session back to `/login`. Details:
+Which passkeys count is the passkey table of the sign-in policy (admin app, Settings → Sign-in
+strength; per client where overridable): security key or synced passkey, each with or without PIN or
+biometrics, may sign in alone, serve as second factor, or not count. The built-ins let a passkey with
+PIN or biometrics sign in alone and one without serve as second factor. The kind comes from the
+authenticator's backup-eligible flag: a hardware key reports 0, Chrome's and iCloud's synced passkeys
+1. The tests use the software authenticator in `backend/internal/auth/authtest` (`BackupEligible`
+sets the flag). A password session that a client's table or `acr_values=mfa` finds too weak is sent
+to `/login/mfa?return=…` (the step-up) to add a factor. The former `IDP_PASSKEY_LEVEL` is migrated
+once and then only warned about; remove it from an old `development/.env`. Details:
 `deployment/README.md`.
 
 The idp trusts `X-Forwarded-For` from the private ranges (`IDP_TRUSTED_PROXIES`), so the sign-in

@@ -26,6 +26,13 @@ default:
   # The sign-in policy.
   require_mfa: false                 # true: a second factor for every sign-in, the admin app included
   require_passkey: false             # the second factor must be a passkey (implies require_mfa)
+  # Which passkeys count, by kind: sign-in (alone, or as second factor), second-factor, or none.
+  # "key" is a hardware key (not backup-eligible), "synced" a synced passkey; "-uv" with PIN or
+  # biometrics. Left out, the built-ins apply: sign-in, second-factor, sign-in, second-factor.
+  # passkey_key_uv: sign-in
+  # passkey_key: second-factor
+  # passkey_synced_uv: sign-in
+  # passkey_synced: second-factor
   allow_signup: false                # open self sign-up
   require_approval: true             # signed-up accounts wait for an administrator's approval
   signup_folder: /signups            # a folder path from the root ("/" is the root folder)
