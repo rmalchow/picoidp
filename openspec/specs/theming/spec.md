@@ -11,8 +11,11 @@ normalised to `\n` and surrounding white space removed: the wordmark at most 40 
 characters, both on one line, the message at most 500 characters; no text SHALL contain a control
 character other than a line break in the message, nor a Unicode format character, bidirectional
 overrides and isolates included. The accent SHALL be `#` followed by six hexadecimal
-digits, stored in lower case. A value outside these rules SHALL be refused naming the field. A theme left
-with every field empty SHALL be removed.
+digits, stored in lower case. A value outside these rules SHALL be refused naming the field. The default
+theme SHALL also hold the set of its fields that clients may override, every field unless set otherwise;
+a field outside that set is locked. A client's value of a locked field SHALL be kept and SHALL NOT be
+applied. A theme left with every field empty and, for the default, every field overridable SHALL be
+removed.
 
 #### Scenario: Wordmark too long
 - **WHEN** the default theme's wordmark is set to 41 characters
@@ -41,6 +44,22 @@ with every field empty SHALL be removed.
 #### Scenario: Theme emptied
 - **WHEN** crm's theme has only a heading and the heading is set to empty
 - **THEN** no theme is stored for crm
+
+#### Scenario: Everything overridable by default
+- **WHEN** no default theme is stored
+- **THEN** clients may override every theme field
+
+#### Scenario: Value kept under a lock
+- **WHEN** crm's theme has its own logo and the default stops letting clients override the logo
+- **THEN** crm's logo stays stored, and crm's sign-in page shows the default's logo
+
+#### Scenario: Unlocked again
+- **WHEN** the default of the case above lets clients override the logo again
+- **THEN** crm's sign-in page shows crm's own logo
+
+#### Scenario: Default holding only a lock
+- **WHEN** the default theme sets no field and does not let clients override the accent
+- **THEN** the default theme stays stored
 
 ### Requirement: Accent contrast
 Every accent of the form `#rrggbb` SHALL be accepted. Text on an accent fill SHALL be white where white has
@@ -98,8 +117,9 @@ previous one.
 
 ### Requirement: Theme of a page
 Every server-rendered page SHALL show the theme of the client it belongs to, merged field by field over
-the default theme: a field the client's theme sets SHALL win, an empty one SHALL be taken from the default
-theme, and one empty in both SHALL show the built-in look. A page SHALL belong to the client named by
+the default theme: a field the client's theme sets SHALL win where the default lets clients override it,
+any other field SHALL be taken from the default theme, and one empty in both SHALL show the built-in
+look. A page SHALL belong to the client named by
 `client_id` on `/oauth2/authorize`; on `/oauth2/logout`, to the audience of a verified `id_token_hint`,
 else to its `client_id`, except a page refusing the hint; on `/login` and `/login/passkey`, to the
 `client_id` of an accepted return target whose path is `/oauth2/authorize`; on `/signup`, likewise by its
@@ -112,6 +132,10 @@ an internal error, and a page whose themes cannot be read, SHALL be served in th
 #### Scenario: Client's own heading, default's message
 - **WHEN** the default theme has the wordmark `ACME` and the message `Use your company account.`, crm's theme has the heading `Sign in to Sales CRM`, and `/login?return=/oauth2/authorize?client_id=crm` is served
 - **THEN** the page shows `Sign in to Sales CRM`, `Use your company account.` and the tab title `Sign in · ACME`
+
+#### Scenario: Locked field
+- **WHEN** the default theme has the accent `#0b5cad` and does not let clients override the accent, crm's theme has the accent `#c2410c`, and crm's sign-in page is served
+- **THEN** the page and `/theme/{crm}.css` use `#0b5cad`
 
 #### Scenario: Signing in to the profile
 - **WHEN** `/login?return=/profile/` is served while the default and crm have themes
@@ -234,7 +258,8 @@ served with `X-Content-Type-Options: nosniff`, a Content-Security-Policy that sa
 ### Requirement: Theme changes audited
 Every change of a theme SHALL record one `theme.update` event in the same transaction, targeting the
 client for a client's theme and the root folder for the default theme, naming each changed field with its
-old and new value, an image by its format, byte size and pixel size. A change that changes nothing SHALL
+old and new value, an image by its format, byte size and pixel size, and the fields clients may override
+as the list of their names. A change that changes nothing SHALL
 record nothing. A theme deleted together with its client SHALL be recorded by the client's deletion event
 only. No event SHALL contain image data.
 
@@ -245,6 +270,10 @@ only. No event SHALL contain image data.
 #### Scenario: Default logo set
 - **WHEN** an administrator sets a logo on the default theme
 - **THEN** a `theme.update` event targets the root folder and records the logo's format, byte size and pixel size, and no image data
+
+#### Scenario: Override switched off
+- **WHEN** an administrator stops letting clients override the logo and the background, all fields having been overridable
+- **THEN** a `theme.update` event targets the root folder and records `overridable` from all six field names to `wordmark`, `heading`, `message`, `accent`
 
 #### Scenario: Deleted with its client
 - **WHEN** the client crm, which has a theme, is deleted

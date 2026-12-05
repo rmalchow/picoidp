@@ -281,18 +281,20 @@ host in both layouts.
 `default`, mapping fields of the default's settings to values, and `clients`, mapping client ids to the
 fields of that client's settings. A field SHALL be any theme or sign-in policy field, under its API name,
 except that the sign-up folder SHALL be `signup_folder`, given as an absolute folder path from the root
-folder, and that `overridable` SHALL be allowed on the default only, naming policy fields by these same
-names. Every scalar field of the default SHALL also be configurable by the variable `IDP_SETTING_`
-followed by the field's name in upper case, `overridable` as a comma-separated list; a variable SHALL
-take precedence over the file, and an empty variable SHALL configure nothing. A logo or background SHALL
-be given as an absolute path to an image file. The file and the variables SHALL be read once, at start; an empty mapping SHALL configure nothing.
+folder, that `overridable` SHALL be allowed on the default only, naming policy fields by these same
+names, and that `theme_overridable` SHALL be allowed on the default only, naming the theme fields clients
+may override. Every scalar field of the default SHALL also be configurable by the variable `IDP_SETTING_`
+followed by the field's name in upper case, `overridable` and `theme_overridable` as comma-separated
+lists; a variable SHALL take precedence over the file, and an empty variable SHALL configure nothing. A
+logo or background SHALL be given as an absolute path to an image file. The file and the variables SHALL be read once, at start; an empty mapping SHALL configure nothing.
 The binary SHALL refuse to start, naming `IDP_SETTINGS_FILE`, when the file it names does not exist,
 cannot be read, is not a regular file or is larger than 64 KiB. It SHALL refuse to start, naming the
 key, on a file that is not one valid YAML document, an anchor, alias, merge key or explicit tag, a key it
 does not know, a duplicate key, `null` for a value, a boolean other than `true` or `false`, a text given
 as another type, a value or image the theme and policy rules refuse, a malformed client id or folder
-path, the built-in admin client's id, and a client field the default's configured `overridable` does not
-let clients override. Messages about the file SHALL NOT quote its content other than key paths, line
+path, the built-in admin client's id, a theme field in `overridable` or a policy field in
+`theme_overridable`, and a client field the default's configured `overridable` or `theme_overridable`
+does not let clients override. Messages about the file SHALL NOT quote its content other than key paths, line
 numbers and the value of a known setting being refused. A client id that names
 no client SHALL be logged as a warning and its fields skipped; a folder path that names no folder SHALL
 be logged as a warning and configure a folder that does not exist. Configuration SHALL NOT create, change
@@ -313,6 +315,18 @@ or delete clients, users, groups or folders.
 #### Scenario: Overridable by variable
 - **WHEN** `IDP_SETTING_OVERRIDABLE=require_mfa, signup_folder` is set
 - **THEN** clients may override exactly `require_mfa` and `signup_folder_id`
+
+#### Scenario: Theme overrides from the file
+- **WHEN** the settings file sets `default.theme_overridable: [wordmark, heading]`
+- **THEN** clients may override exactly the wordmark and the heading of the theme
+
+#### Scenario: Theme overrides by variable
+- **WHEN** `IDP_SETTING_THEME_OVERRIDABLE=heading, message` is set
+- **THEN** clients may override exactly the heading and the message of the theme
+
+#### Scenario: Theme field in the policy list
+- **WHEN** the settings file sets `default.overridable: [require_mfa, logo]`
+- **THEN** the binary refuses to start and the message names `default.overridable` and `theme_overridable`
 
 #### Scenario: Settings file missing
 - **WHEN** `IDP_SETTINGS_FILE=/etc/idp/settings.yaml` is set and no such file exists
@@ -362,9 +376,17 @@ or delete clients, users, groups or folders.
 - **WHEN** the settings file sets `clients.crm.overridable: [require_mfa]`
 - **THEN** the binary refuses to start and the message names `clients.crm.overridable`
 
+#### Scenario: Theme overrides on a client
+- **WHEN** the settings file sets `clients.crm.theme_overridable: [heading]`
+- **THEN** the binary refuses to start and the message names `clients.crm.theme_overridable`
+
 #### Scenario: Client value under a configured lock
 - **WHEN** the settings file sets `default.overridable: [require_mfa]` and `clients.crm.allow_signup: true`
 - **THEN** the binary refuses to start and the message names `clients.crm.allow_signup`
+
+#### Scenario: Client theme value under a configured lock
+- **WHEN** the settings file sets `default.theme_overridable: [heading]` and `clients.crm.logo`
+- **THEN** the binary refuses to start and the message names `clients.crm.logo`
 
 #### Scenario: Client not found
 - **WHEN** the settings file sets `clients.billing.heading` and no client `billing` exists
