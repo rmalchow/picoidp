@@ -62,4 +62,4 @@ PostgreSQL and MariaDB (`internal/db/dbtest`, `development/dev test`).
 ## 8. Checks
 
 - [x] 8.1 `development/dev test`, `development/dev check`, `development/dev ui-check` pass
-- [ ] 8.2 By hand on the local stack: default table unchanged after upgrade with `IDP_PASSKEY_LEVEL` unset; set it to `none`, restart, see the migration event and the warning; a client overriding a synced use; step-up from a password session with TOTP and with a passkey; the reworked panel in read and edit mode on the Settings page and a client page
+- [ ] 8.2 By hand on the local stack: default table unchanged after upgrade with `IDP_PASSKEY_LEVEL` unset; set it to `none`, restart, see the migration event and the warning; a client overriding a synced use; step-up from a password session with TOTP and with a passkey; the reworked panel in read and edit mode on the Settings page and a client page (deferred: archived before this check (2026-12-05))

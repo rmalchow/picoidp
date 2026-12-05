@@ -738,9 +738,10 @@ that names no client SHALL be answered with 404.
 - **THEN** the response is 409 naming `logo` and the body is not read
 
 ### Requirement: Sign-in policy administration
-`GET /api/policy` SHALL return the default sign-in policy: each field's own value, `null` where unset, and
-the fields clients may override. `GET /api/clients/{id}/policy` SHALL return the client's own values,
-`null` where unset, the fields it may not override, each field's effective value, and whether the
+`GET /api/policy` SHALL return the default sign-in policy: each field's own value, `null` where unset,
+each field's effective value, and the fields clients may override. `GET /api/clients/{id}/policy` SHALL
+return the client's own values, `null` where unset, the fields it may not override, each field's
+effective value, the default's effective value of each field, and whether the
 client's principals admit users of its effective sign-up folder, by listing it or a folder above it. Both
 SHALL list, as related objects, the clients other than the built-in admin client whose principals list
 the effective sign-up folder or a folder above it, none where there is no existing effective folder. Both
@@ -752,7 +753,8 @@ variable's name. `PATCH` of either
 SHALL change the fields the body names, `null` unsetting a field, and the default's `PATCH` SHALL also
 replace the overridable fields, given as a list of field names. A sign-up folder SHALL be given as a
 folder id; one that is not a folder on which the caller holds `create` SHALL be refused with 422 naming
-`signup_folder_id`. An `overridable` list naming a field that
+`signup_folder_id`. A passkey use other than `sign-in`, `second-factor`, `none` or `null` SHALL be
+refused with 422 naming the field. An `overridable` list naming a field that
 is not a policy field SHALL be refused with 422 naming `overridable`; a client's `PATCH` naming
 `overridable` SHALL be refused with 400. Giving a configured field, `overridable` included, another value
 than the configured one, `null` included unless the configured sign-up folder was not found, SHALL be
@@ -771,6 +773,18 @@ changes nothing SHALL record nothing.
 #### Scenario: Client read with a locked value
 - **WHEN** the default requires a second factor and does not let clients override it, crm's own `require_mfa` is false, and an administrator holding `read` on crm requests `GET /api/clients/{crm}/policy`
 - **THEN** the response holds `require_mfa` false, lists `require_mfa` as not overridable, and gives its effective value as true
+
+#### Scenario: Built-in passkey uses read
+- **WHEN** the default sets no passkey use and an administrator holding `read` on the root folder requests `GET /api/policy`
+- **THEN** the response holds `passkey_key` null and gives its effective value as `second-factor`
+
+#### Scenario: Passkey use overridden
+- **WHEN** the default lets clients override `passkey_synced_uv`, and an administrator holding `write` on hr patches hr's policy with `{"passkey_synced_uv": "second-factor"}`
+- **THEN** the response gives `passkey_synced_uv` as hr's own and effective value `second-factor`, and a `policy.update` event records `passkey_synced_uv` null → `second-factor`
+
+#### Scenario: Unknown passkey use
+- **WHEN** an administrator holding `write` on the root folder patches the default with `{"passkey_key": "always"}`
+- **THEN** the response is 422 naming `passkey_key`, and the default is unchanged
 
 #### Scenario: Locked field refused
 - **WHEN** an administrator holding `write` on crm patches crm's policy with `{"require_mfa": true}` while the default does not let clients override `require_mfa`
