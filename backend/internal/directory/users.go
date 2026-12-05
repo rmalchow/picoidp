@@ -145,7 +145,7 @@ func (s *Service) CreateUser(ctx context.Context, actor Actor, folderID uuid.UUI
 // (auth's password hash). A taken username or email, or the id already used, is a
 // *ConflictError; a folder that does not exist is ErrNotFound.
 func (s *Service) SignUpUser(ctx context.Context, id, folderID uuid.UUID, in UserInput, awaiting bool,
-	clientID string, then func(tx *gorm.DB, u User) error) (User, error) {
+	slug string, then func(tx *gorm.DB, u User) error) (User, error) {
 	in.Enabled, in.ExpiresAt, in.GivenName, in.FamilyName = true, nil, "", ""
 	u, err := newUser(id, folderID, in)
 	if err != nil {
@@ -175,7 +175,7 @@ func (s *Service) SignUpUser(ctx context.Context, id, folderID uuid.UUID, in Use
 			return err
 		}
 		d := userAttrs(&u)
-		d["via"], d["client_id"], d["awaiting"] = "signup", clientID, awaiting
+		d["via"], d["client_id"], d["awaiting"] = "signup", slug, awaiting
 		if err := s.record(tx, actor, "user.create", u.ID, KindUser, nil, d); err != nil {
 			return err
 		}

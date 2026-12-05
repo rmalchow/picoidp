@@ -246,11 +246,11 @@ func (s *Service) PolicyFor(ctx context.Context, id uuid.UUID) (SignInPolicy, er
 
 // PolicyBySlug is PolicyFor for a client_id: one that names no directory client (idp-admin
 // included) gives the default's. "" demands nothing: no client, no policy.
-func (s *Service) PolicyBySlug(ctx context.Context, clientID string) (SignInPolicy, error) {
-	if clientID == "" {
+func (s *Service) PolicyBySlug(ctx context.Context, slug string) (SignInPolicy, error) {
+	if slug == "" {
 		return SignInPolicy{}, nil
 	}
-	def, own, _, err := s.readSettings(ctx, DefaultSettingsID, clientID)
+	def, own, _, err := s.readSettings(ctx, DefaultSettingsID, slug)
 	if err != nil {
 		return SignInPolicy{}, err
 	}
