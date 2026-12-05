@@ -199,7 +199,8 @@ contain `credentials`, and SHALL say so when they do not. A user SHALL be disabl
 object's actions, with a confirmation, when the caller holds `write` on it. Members, which are users, SHALL
 be picked among users only and added with an optional expiry and note, renewed and removed. A user's state
 SHALL be shown as active, disabled, awaiting approval, or expired with its expiry date, and an active user's
-expiry date SHALL be shown. A user awaiting approval SHALL be approved from the object's header, with a
+expiry date SHALL be shown. A user awaiting approval SHALL be approved through a primary action in the
+header of the user's attribute section, beside its Edit and hidden while that section is edited, with a
 confirmation naming the user, when the caller holds `write` on it, whatever other state the user is in.
 
 #### Scenario: Disable a user
@@ -255,7 +256,7 @@ confirmation naming the user, when the caller holds `write` on it, whatever othe
 - **THEN** his state reads expired on 2027-03-31
 
 #### Scenario: Approve a user
-- **WHEN** an administrator holding `write` on nina, who awaits approval, opens nina, chooses "Approve…" and confirms
+- **WHEN** an administrator holding `write` on nina, who awaits approval, opens nina, chooses "Approve…" in the header of her User section and confirms
 - **THEN** `POST /api/users/{nina}/approve` is sent and nina is shown as active
 
 #### Scenario: Approve a disabled user
@@ -265,6 +266,10 @@ confirmation naming the user, when the caller holds `write` on it, whatever othe
 #### Scenario: Approved meanwhile
 - **WHEN** an administrator confirms "Approve…" on nina after another approved her
 - **THEN** nina is reloaded and shown as active, and the app says she no longer awaits approval
+
+#### Scenario: Approve hidden while editing
+- **WHEN** an administrator holding `write` on nina, who awaits approval, chooses Edit in her User section
+- **THEN** Save and Cancel are offered there and "Approve…" is not, until the edit is saved or cancelled
 
 ### Requirement: Client editor
 The app SHALL edit every client setting the admin API exposes in one section, grouped under Identity,
