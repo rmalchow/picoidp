@@ -6,7 +6,7 @@ admin app under `/admin/` and the admin API under `/api/` included. With `IDP_AD
 be an admin-host request exactly when its `Host`, port and letter case disregarded, is the admin URL's host
 name. The admin host SHALL serve only the admin app, the admin API, the admin sign-in and sign-out, a
 redirect from `/` to `/admin/`, avatars, client logo files, the theme files, the static files of the pages,
-the attributions page and its licence file, and the health endpoints, and SHALL answer 404 to every other path, `/api/me/…` included. Every other host SHALL serve
+the attributions page and its licence files, and the health endpoints, and SHALL answer 404 to every other path, `/api/me/…` included. Every other host SHALL serve
 everything else, SHALL answer the admin API with 404, and SHALL redirect `/admin` and every path below it
 to the same path on the admin URL. The profile app and the self-service API SHALL be served on the base
 host in both layouts.
@@ -48,17 +48,28 @@ host in both layouts.
 ### Requirement: Attributions page
 The idp SHALL serve at `GET /attributions`, without authentication, one server-rendered page crediting
 every third-party work the binary carries: each built-in application logo with its title, licence and
-source, and, where its licence requires, its credit and licence text; the fonts with their licence text;
+source, and, where its licence requires, its credit and licence text, saying for a logo under its owner's
+own terms that it is used under them with a link to them, and for a logo drawn unaltered that it is; the fonts with their licence text;
 the UI icons; the web apps' bundled packages, by linking each app's own package licence list on that
 host for every app the binary carries and the host serves; and the Go standard library and every Go
 module compiled into the binary, each with its version, licence and a link to its source. The licence
-texts of the Go code SHALL be served at `GET /attributions/go-modules.txt` as plain text. The page SHALL
+texts of the Go code SHALL be served at `GET /attributions/go-modules.txt` as plain text, and the full
+texts of the licences that require a logo to be accompanied by them under `/attributions/licenses/` as
+plain text. The page SHALL
 state the idp's own licence and that its favicon and built-in logo are its own, SHALL say that the marks
 are their owners' trademarks, and SHALL carry the headers of the sign-in flow's pages and no script.
 
 #### Scenario: Logo credit
 - **WHEN** `GET /attributions` arrives without a session
 - **THEN** the page lists the built-in logo `forgejo` with the licence `CC-BY-SA-4.0`, its author, its source, the change made and that the rendering is under the same licence
+
+#### Scenario: Owner's own terms and unaltered logos
+- **WHEN** the attributions page is served
+- **THEN** it lists `keycloak` as used under its owner's own terms, linking them, and `openwebui` as shown unaltered
+
+#### Scenario: Copyleft logo licence text
+- **WHEN** the page lists `hedgedoc` under `AGPL-3.0-or-later`
+- **THEN** it links that licence's full text served under `/attributions/licenses/` as `text/plain`, and names the logo file as its own source
 
 #### Scenario: Go module with source link
 - **WHEN** the attributions page is served

@@ -12,8 +12,13 @@ is redistributed in binary form:
 - **MPL-2.0** (`github.com/go-sql-driver/mysql`, the MariaDB driver) asks that someone who receives the
   executable is told where its source code can be had.
 - **SIL OFL 1.1** (the Roboto Condensed font) asks that the licence travel with the font file.
-- **CC BY-SA 4.0** (some logos the owner now wants) asks for a credit: the author, the licence, a link to
-  the source and a note of what was changed, and that changed versions be shared under the same licence.
+- **CC BY and CC BY-SA**, any version (some logos the owner now wants) ask for a credit: the author, the
+  licence, a link to the source and a note of what was changed; BY-SA also that changed versions be shared
+  under the same licence.
+- **GPL and AGPL** (a few logos) ask that the licence text and the source travel with the work; for an
+  SVG logo, the file is its own source.
+- **Custom terms** (a few logos, mostly trademark policies) ask whatever their owner wrote; some forbid
+  altering the mark.
 
 What the binary does today, checked on the tree at `413ecdc`:
 
@@ -38,9 +43,11 @@ attributions page as the one place where all of it is credited.
 
 - **A logo manifest.** `backend/internal/applogos/` stays the single home of the built-in logos and gains
   `logos.json`, one entry per logo: `name`, `title`, `origin` (`simple-icons` or `manual`), `source` (the
-  exact file the mark was taken from), `license` (an SPDX identifier, such as `CC0-1.0`), `author` where
+  exact file the mark was taken from), `license` (an SPDX identifier, such as `CC0-1.0`, or
+  `LicenseRef-custom` for an owner's own terms), `terms` (the URL of those own terms), `author` where
   the licence requires a credit, `notice` (the upstream licence text) where the licence requires it to
-  travel, and an optional `scale`. One worked entry:
+  travel, `unaltered` (`true` when the terms forbid changing the mark) and an optional `scale`. One worked
+  entry:
 
   ```json
   { "name": "forgejo", "title": "Forgejo", "origin": "simple-icons",
@@ -53,18 +60,38 @@ attributions page as the one place where all of it is credited.
   lists of names, titles and scales. The admin app's picker list (`app-logos.ts`) is still generated, but
   from the manifest. `NOTICE.md` shrinks to a pointer at the manifest and the regeneration command.
 
-- **A wider licence rule for logos.** A logo is accepted under `CC0-1.0`, `CC-BY-SA-4.0`, `MIT` or
-  `BSD-3-Clause`; anything else still fails the generator. Three Simple Icons marks are added that the
-  CC0-only rule kept out: **Forgejo**, **PeerTube** and **OpenBao** (all three `CC-BY-SA-4.0` in Simple
-  Icons 16.39.0).
+- **A broad licence rule for logos (the owner's decision).** The owner accepts terms that are "slightly
+  problematic" in exchange for coverage. A logo is accepted under CC0, CC BY and CC BY-SA in any version,
+  MIT, BSD, ISC, Apache-2.0, MPL-2.0, the GPL family (GPL, LGPL, AGPL) and an owner's own ("custom")
+  terms; what each asks for is recorded in the manifest and shown on the attributions page. Two kinds are
+  refused, and only these fail the generator: **non-commercial** licences (`CC-BY-NC-*`), because
+  PicoIDP is Apache-2.0 and anyone may use it commercially, so an NC file inside the binary would bind
+  every such user (this rules out Misskey); and **a licence id the generator does not know**, so nobody's
+  unread terms slip in. Marks whose terms forbid changing them (`CC-BY-ND-*`, Open WebUI's licence) are
+  drawn **unaltered**: whole, in their own colours, fitted into the same box as every mark, which lies
+  wholly on the white disc; never recoloured, never scaled down. Design Decision 2 has the table and the
+  reasoning, including why GPL-family logos do not reach the rest of the binary.
+
+- **Many more logos.** The owner: "add as much as possible". 118 more Simple Icons marks, every slug
+  checked against 16.39.0: 101 under CC0 (from 1Password, Adminer and AnyDesk to XMPP, ZeroTier and
+  Zigbee2MQTT) and 17 under other licences (Umami; Authelia, Apache; Dolibarr, Forgejo, OpenBao, PeerTube,
+  Jenkins, Redmine, Jekyll; Akaunting, Deluge, HedgeDoc; Harbor, Keycloak, Lemmy, Pleroma). Then one more
+  sweep through Simple Icons for self-hostable applications and common sign-in targets still missing,
+  whose additions are listed in the change. About 250 logos in all. Marks that fill their box edge to edge
+  get the per-logo scale the three of commit `69c2f1f` already have. The full list is in design
+  Decision 5.
 
 - **Hand-added logos.** Marks Simple Icons does not have can be added by hand from the project's own
   repository: a cleaned copy of the mark (paths only) under `backend/internal/applogos/marks/<name>.svg`
   plus a `manual` manifest entry; the generator draws it on the same white disc as every other logo. The
-  owner asked for **LiteLLM, Open WebUI, Stalwart and NetBird**; each is an implementation task with a
-  skip rule (added only when the implementer has verified the file's licence and it is one of the four
-  accepted). What this proposal's author found upstream (2026-12-05) is in design Decision 5: LiteLLM and
-  NetBird look addable, Open WebUI and Stalwart look like skips.
+  owner asked for **LiteLLM, Open WebUI, Stalwart and NetBird**; all four are expected to go in (design
+  Decision 5), each skipped only if no usable file exists: **LiteLLM** (MIT) and **NetBird**
+  (BSD-3-Clause) from their repositories' SVGs; **Stalwart** (AGPL-3.0) as the symbol cut out of the
+  wordmark `img/logo-red.svg`, its only logo file; **Open WebUI** (its own licence, which forbids altering
+  the logo) unaltered. Open WebUI publishes its logo only as a PNG wrapped in an SVG, so the logo files'
+  shape rules gain **one narrow exception**: an unaltered hand-added mark may embed one raster image as a
+  `data:image/png|jpeg|webp;base64` URI, its bytes checked against the declared type, the file at most
+  48 KiB. Nothing is fetched and nothing can run (design Decision 3).
 
 - **An attributions page.** `GET /attributions`, public, server-rendered with the sign-in pages' layout
   and stylesheet (`html/template`, no script), served on every host. It lists, in this order: the idp's
@@ -72,6 +99,9 @@ attributions page as the one place where all of it is credited.
   logos (title, licence, source, credit); the font (with the OFL text); the web apps' packages, Lucide
   among them (linking each app's `3rdpartylicenses.txt` that the host serves); and the Go modules (path,
   version, licence, source link), with their full licence texts at `GET /attributions/go-modules.txt`.
+  Logos under an owner's own terms say so and link the terms; unaltered logos say they are shown
+  unaltered; the licences that ask for their full text to travel (Apache-2.0, GPL, AGPL) are carried in
+  the binary and served at `GET /attributions/licenses/<id>.txt`.
 
 - **Go licence texts, generated and checked.** A small Go program, `backend/internal/notices/gen`, reads
   the modules linked into `cmd/idp` from `go list`, copies each module's licence files from the module
@@ -82,6 +112,10 @@ attributions page as the one place where all of it is credited.
 - **A footer in both apps.** The admin and profile apps end every view with a small footer holding one
   link, **Attributions**, to `/attributions` on their own host. The sign-in pages do not link it
   (design Decision 9).
+
+- **The picker is checked, not changed.** With about 250 logos the client editor's logo picker must
+  stay usable: the implementer checks that the grid scrolls with the page and that the search stays
+  immediate. No other UI change (design Decision 12).
 
 - **Smaller fixes found on the way.** The font's OFL text is embedded and shown; `frontend/scripts/check.sh`
   fails when an app's build lacks its `3rdpartylicenses.txt`; `README.md` and
@@ -96,9 +130,10 @@ footers belong to the two apps.
 
 ### Modified Capabilities
 
-- `oidc`: **Built-in application logos** is rewritten: the CC0-only rule becomes the four-licence rule,
-  logos may also come from a project's own files, the manifest is required, the per-logo scale is stated,
-  and the logo files are restricted to plain shapes.
+- `oidc`: **Built-in application logos** is rewritten: the CC0-only rule becomes "everything known but
+  non-commercial", with custom terms and unaltered marks recorded; logos may also come from a project's
+  own files, the manifest is required, the per-logo scale is stated, and the logo files are restricted to
+  plain shapes with the one embedded-image exception.
 - `platform`: new requirements **Attributions page** and **Third-party notice check**; **Host routing**
   lets the admin host serve the attributions page.
 - `admin-ui`: new requirement **Attributions link** (the footer).
@@ -109,7 +144,9 @@ footers belong to the two apps.
 - **Backend.** `backend/internal/applogos/` (`logos.json`, `marks/`, `applogos.go` exposes the manifest,
   a test of manifest and files), new package `backend/internal/notices/` (`notices.go`, the generated
   `go-modules.txt`, `gen/main.go`), `backend/internal/web/` (route, handler and template
-  `attributions.html`, the OFL text embedded, a few rules in `idp.css`), `backend/scripts/check.sh`.
+  `attributions.html`, the OFL text embedded, a few rules in `idp.css`; the built-in logos' CSP allows
+  `data:` images), `backend/internal/applogos/licenses/` (Apache-2.0, GPL-3.0, AGPL-3.0 texts),
+  `backend/scripts/check.sh`.
 - **Frontend.** `frontend/scripts/app-logos.mjs` (reads the manifest, four licences, manual marks),
   `frontend/projects/admin/src/app/app-logos.ts` (regenerated), a kit footer used by both apps' shells,
   `frontend/scripts/check.sh`.
@@ -119,4 +156,6 @@ footers belong to the two apps.
   are committed, so the image build embeds them like any other source file, and CI's check job, which
   runs before the image is built, keeps them fresh.
 - Size: `go-modules.txt` is about 190 KB of text in the binary (the licence files of 40 modules, among
-  them `modernc.org/sqlite`'s 3rd-party list).
+  them `modernc.org/sqlite`'s 3rd-party list); the logo licence texts about 80 KB; about 170 more logos,
+  most under 2 KB each.
+
