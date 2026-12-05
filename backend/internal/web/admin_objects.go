@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -560,46 +561,95 @@ func recordedName(d map[string]any) string {
 	return ""
 }
 
-// audit is GET /api/audit (design.md Decision 17): an object's events, each shown only when the
-// caller may see its target, or the whole trail for a recursive administrator of the root.
-func (h *handler) audit(w http.ResponseWriter, r *http.Request, a adm) {
-	ctx, q := r.Context(), r.URL.Query()
-	var object, before *uuid.UUID
-	for name, dst := range map[string]**uuid.UUID{"object": &object, "before": &before} {
-		if v := q.Get(name); v != "" {
-			id, err := uuid.Parse(v)
+// auditQuery reads audit's parameters: object, before, limit (the page, 50 by default) and an
+// RFC 3339 time range, since inclusive, until exclusive. It answers 400 itself.
+func auditQuery(w http.ResponseWriter, r *http.Request) (directory.AuditQuery, bool) {
+	v := r.URL.Query()
+	q := directory.AuditQuery{Limit: 50}
+	for name, dst := range map[string]**uuid.UUID{"object": &q.Object, "before": &q.Before} {
+		if s := v.Get(name); s != "" {
+			id, err := uuid.Parse(s)
 			if err != nil {
 				badParam(w, name)
-				return
+				return q, false
 			}
 			*dst = &id
 		}
 	}
-	limit := 50
-	if v := q.Get("limit"); v != "" {
-		n, err := strconv.Atoi(v)
+	if s := v.Get("limit"); s != "" {
+		n, err := strconv.Atoi(s)
 		if err != nil || n < 1 || n > 200 {
 			badParam(w, "limit")
-			return
+			return q, false
 		}
-		limit = n
+		q.Limit = n
 	}
-	// since and until: an RFC 3339 time range, since inclusive, until exclusive.
-	var since, until *time.Time
-	for name, dst := range map[string]**time.Time{"since": &since, "until": &until} {
-		if v := q.Get(name); v != "" {
-			t, err := time.Parse(time.RFC3339, v)
+	for name, dst := range map[string]**time.Time{"since": &q.Since, "until": &q.Until} {
+		if s := v.Get(name); s != "" {
+			t, err := time.Parse(time.RFC3339, s)
 			if err != nil {
 				badParam(w, name)
-				return
+				return q, false
 			}
 			*dst = &t
 		}
 	}
+	return q, true
+}
+
+// visibleEvents keeps the events of an object's trail the caller may see, each by its target: acl
+// for acl.*, read for the rest; a gone target is unreadable. The whole trail (object nil) is
+// shown whole.
+func (h *handler) visibleEvents(ctx context.Context, a adm, object *uuid.UUID, evs []directory.AuditEvent) ([]directory.AuditEvent, error) {
+	if object == nil {
+		return evs, nil
+	}
+	paths := map[uuid.UUID]string{}
+	var list []string
+	for _, e := range evs {
+		if _, done := paths[e.Target()]; done || e.TargetID == nil {
+			continue
+		}
+		paths[e.Target()] = ""
+		if o, err := h.dir.Locate(ctx, e.Target()); err == nil {
+			paths[e.Target()] = o.Path
+			list = append(list, o.Path)
+		} else if !errors.Is(err, directory.ErrNotFound) {
+			return nil, err
+		}
+	}
+	perms, err := h.access.Effective(ctx, a.id(), list)
+	if err != nil {
+		return nil, err
+	}
+	var shown []directory.AuditEvent
+	for _, e := range evs {
+		p := paths[e.Target()]
+		switch {
+		case p == "":
+		case strings.HasPrefix(e.Action, "acl."):
+			if perms[p].Has(access.ACL) {
+				shown = append(shown, e)
+			}
+		case perms[p].Has(access.Read):
+			shown = append(shown, e)
+		}
+	}
+	return shown, nil
+}
+
+// audit is GET /api/audit (design.md Decision 17): an object's events, each shown only when the
+// caller may see its target, or the whole trail for a recursive administrator of the root.
+func (h *handler) audit(w http.ResponseWriter, r *http.Request, a adm) {
+	q, ok := auditQuery(w, r)
+	if !ok {
+		return
+	}
+	ctx, object, limit := r.Context(), q.Object, q.Limit
 	// An instance administrator (admin recursively on the root folder) reads the whole trail and
 	// the client addresses; any other caller reads an object's events without them.
 	instance, err := h.access.CanRecursively(ctx, a.id(), access.Admin, directory.RootID)
-	ok := instance
+	ok = instance
 	if err == nil && object != nil {
 		ok, err = h.usable(ctx, a, access.Read, *object)
 	}
@@ -611,7 +661,8 @@ func (h *handler) audit(w http.ResponseWriter, r *http.Request, a adm) {
 		return
 	}
 	// One event beyond the page tells whether another page follows, so the last page has no cursor.
-	evs, err := h.dir.Audit(ctx, directory.AuditQuery{Object: object, Before: before, Since: since, Until: until, Limit: limit + 1})
+	q.Limit = limit + 1
+	evs, err := h.dir.Audit(ctx, q)
 	if errors.Is(err, directory.ErrUnknownEvent) {
 		badParam(w, "before")
 		return
@@ -621,51 +672,18 @@ func (h *handler) audit(w http.ResponseWriter, r *http.Request, a adm) {
 	}
 	more := len(evs) > limit
 	evs = evs[:min(len(evs), limit)]
-	visible := func(directory.AuditEvent) bool { return true }
-	if object != nil {
-		// Each event by its target: acl for acl.*, read for the rest; a gone target is unreadable.
-		paths := map[uuid.UUID]string{}
-		var list []string
-		for _, e := range evs {
-			if _, done := paths[e.Target()]; done || e.TargetID == nil {
-				continue
-			}
-			paths[e.Target()] = ""
-			if o, err := h.dir.Locate(ctx, e.Target()); err == nil {
-				paths[e.Target()] = o.Path
-				list = append(list, o.Path)
-			} else if !errors.Is(err, directory.ErrNotFound) {
-				h.adminFail(w, r, err)
-				return
-			}
-		}
-		perms, err := h.access.Effective(ctx, a.id(), list)
-		if err != nil {
-			h.adminFail(w, r, err)
-			return
-		}
-		visible = func(e directory.AuditEvent) bool {
-			p := paths[e.Target()]
-			if p == "" {
-				return false
-			}
-			if strings.HasPrefix(e.Action, "acl.") {
-				return perms[p].Has(access.ACL)
-			}
-			return perms[p].Has(access.Read)
-		}
+	shown, err := h.visibleEvents(ctx, a, object, evs)
+	if err != nil {
+		h.adminFail(w, r, err)
+		return
 	}
-	var shown []directory.AuditEvent
 	var ids []uuid.UUID
-	for _, e := range evs {
-		if visible(e) {
-			shown = append(shown, e)
-			if e.TargetID != nil {
-				ids = append(ids, *e.TargetID)
-			}
-			if e.ActorID != nil {
-				ids = append(ids, *e.ActorID)
-			}
+	for _, e := range shown {
+		if e.TargetID != nil {
+			ids = append(ids, *e.TargetID)
+		}
+		if e.ActorID != nil {
+			ids = append(ids, *e.ActorID)
 		}
 	}
 	// Targets and actors as references (admin-ux Decision 13). A gone target keeps the name its
