@@ -99,7 +99,7 @@ describe('PolicyEditor', () => {
     const { fixture, el } = await setup(null);
     expect(text(section(el, 'strength').querySelector('h2'))).toBe('Sign-in strength');
     expect(text(section(el, 'signup').querySelector('h2'))).toBe('Sign-up');
-    expect(text(section(el, 'strength').querySelector('.colhead'))).toBe('Clients may override');
+    expect(text(section(el, 'strength').querySelector('.colhead'))).toBe('Password TOTP Passkey Clients may override');
     const before = controls(el);
     expect(before.length).toBeGreaterThan(0);
     expect([...el.querySelectorAll<HTMLInputElement>('.ctl input')].every((i) => i.disabled)).toBe(true);
@@ -167,7 +167,7 @@ describe('PolicyEditor', () => {
 
     it('shows the default beside its own value, following the default until set', async () => {
       const { el } = await setup(client('crm'), { def, crm });
-      expect(text(section(el, 'strength').querySelector('.colhead'))).toBe('Default This client');
+      expect(text(section(el, 'strength').querySelector('.colhead'))).toBe('Default Password TOTP Passkey This client Password TOTP Passkey');
       expect(bar(el, 'Required sign-in, default')!.dataset['value']).toBe('mfa');
       expect(bar(el, 'Required sign-in')!.dataset['value']).toBe('default');
       expect(toggle(el, 'Allow sign-up, default')!.disabled).toBe(true);

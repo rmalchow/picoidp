@@ -94,8 +94,7 @@ const levelOf = (mfa: boolean, passkey: boolean): Level => (passkey ? 'passkey' 
                 </div>
                 <div class="ctl">
                   <ng-container [ngTemplateOutlet]="msgs" [ngTemplateOutletContext]="{ sec }" />
-                  <ng-container [ngTemplateOutlet]="head" [ngTemplateOutletContext]="{ pill: true }" />
-                  <ng-container [ngTemplateOutlet]="scale" [ngTemplateOutletContext]="{ steps: levelSteps }" />
+                  <ng-container [ngTemplateOutlet]="head" [ngTemplateOutletContext]="{ pill: true, steps: levelSteps }" />
                   <!-- Required sign-in: require_mfa and require_passkey as one bar. -->
                   <div class="row" data-field="level">
                     <div class="lbl">
@@ -105,7 +104,7 @@ const levelOf = (mfa: boolean, passkey: boolean): Level => (passkey ? 'passkey' 
                     @if (client()) {
                       <div class="cell"><idp-step-bar [steps]="levelSteps" [value]="defaultsLevel()" [label]="levelLabel + ', default'" [disabled]="true" /></div>
                       <div class="cell val">
-                        <idp-step-bar [steps]="levelSteps" [value]="ownLevel()" [label]="levelLabel" [followable]="true" [locked]="levelLocked()"
+                        <idp-step-bar class="own" [steps]="levelSteps" [value]="ownLevel()" [label]="levelLabel" [followable]="true" [locked]="levelLocked()"
                           [disabled]="!levelEditable()" (changed)="setLevel($any($event))" />
                         <ng-container [ngTemplateOutlet]="errs" [ngTemplateOutletContext]="{ fs: levelFields }" />
                       </div>
@@ -132,15 +131,14 @@ const levelOf = (mfa: boolean, passkey: boolean): Level => (passkey ? 'passkey' 
                     A PIN or biometrics never makes a passkey count for less.@if (!client()) { This table also applies to My profile. }</p>
                 </div>
                 <div class="ctl">
-                  <ng-container [ngTemplateOutlet]="head" [ngTemplateOutletContext]="{ pill: false }" />
-                  <ng-container [ngTemplateOutlet]="scale" [ngTemplateOutletContext]="{ steps: useSteps }" />
+                  <ng-container [ngTemplateOutlet]="head" [ngTemplateOutletContext]="{ pill: false, steps: useSteps }" />
                   @for (f of passkeyFields; track f) {
                     <div class="row" [attr.data-field]="f">
                       <ng-container [ngTemplateOutlet]="lbl" [ngTemplateOutletContext]="{ f }" />
                       @if (client()) {
                         <div class="cell"><idp-step-bar [steps]="useSteps" [value]="defaults()![f]" [label]="label[f] + ', default'" [disabled]="true" /></div>
                         <div class="cell val">
-                          <idp-step-bar [steps]="useSteps" [value]="form()[f]" [label]="label[f]" [followable]="true" [locked]="locked(f)"
+                          <idp-step-bar class="own" [steps]="useSteps" [value]="form()[f]" [label]="label[f]" [followable]="true" [locked]="locked(f)"
                             [disabled]="!editableField(f, sec)" (changed)="setUse(f, $any($event))" />
                           <ng-container [ngTemplateOutlet]="errs" [ngTemplateOutletContext]="{ fs: [f] }" />
                         </div>
@@ -165,7 +163,7 @@ const levelOf = (mfa: boolean, passkey: boolean): Level => (passkey ? 'passkey' 
                 </div>
                 <div class="ctl">
                   <ng-container [ngTemplateOutlet]="msgs" [ngTemplateOutletContext]="{ sec }" />
-                  <ng-container [ngTemplateOutlet]="head" [ngTemplateOutletContext]="{ pill: true }" />
+                  <ng-container [ngTemplateOutlet]="head" [ngTemplateOutletContext]="{ pill: true, steps: null }" />
                   @for (f of signupBools; track f) {
                     <div class="row" [attr.data-field]="f">
                       <ng-container [ngTemplateOutlet]="lbl" [ngTemplateOutletContext]="{ f }" />
@@ -230,27 +228,23 @@ const levelOf = (mfa: boolean, passkey: boolean): Level => (passkey ? 'passkey' 
       }
     </ng-template>
 
-    <!-- A band's header row (Decision 3); the configured-overridable pill once per section, in its first band. -->
-    <ng-template #head let-pill="pill">
+    <!-- A band's one header row (Decision 3): column titles and, over a bar column, its step names (Decision 4), all
+         bottom-aligned on one line; the configured-overridable pill once per section, in its first band. -->
+    <ng-template #head let-pill="pill" let-steps="steps">
       <div class="row colhead" aria-hidden="true">
         <span class="c0"></span>
         @if (client()) {
-          <span class="ch">Default</span><span class="ch">This client</span>
+          <span class="ch"><span class="adm-label cap">Default</span><ng-container [ngTemplateOutlet]="scale" [ngTemplateOutletContext]="{ steps, own: false }" /></span>
+          <span class="ch"><span class="adm-label cap">This client</span><ng-container [ngTemplateOutlet]="scale" [ngTemplateOutletContext]="{ steps, own: true }" /></span>
         } @else {
-          <span class="ch"></span>
+          <span class="ch"><ng-container [ngTemplateOutlet]="scale" [ngTemplateOutletContext]="{ steps, own: false }" /></span>
           <span class="ch">Clients may override @if (pill && configTag('overridable'); as t) { <span class="pill"><idp-icon name="lock" class="lock" />{{ t }}</span> }</span>
         }
       </div>
     </ng-template>
 
-    <!-- A bar band's legend: the step names over each bar column (Decision 4). -->
-    <ng-template #scale let-steps="steps">
-      <div class="row colhead" aria-hidden="true">
-        <span class="c0"></span>
-        <span class="ch scale">@for (s of steps; track s.value) { <span>{{ s.label }}</span> }</span>
-        @if (client()) { <span class="ch scale own">@for (s of steps; track s.value) { <span>{{ s.label }}</span> }</span> }
-        @else { <span class="ch"></span> }
-      </div>
+    <ng-template #scale let-steps="steps" let-own="own">
+      @if (steps) { <span class="scale" [class.own]="own">@for (s of steps; track s.value) { <span>{{ s.label }}</span> }</span> }
     </ng-template>
 
     <!-- A row's label and a configured field's tag (settings-provisioning design Decision 14). -->
@@ -284,8 +278,12 @@ const levelOf = (mfa: boolean, passkey: boolean): Level => (passkey ? 'passkey' 
   `,
   styles: `
     /* The panel's own width decides when the bands stack (Decision 6); one control column template for every band (Decision 3). */
-    :host { display: flex; flex-direction: column; gap: var(--section-gap); container-type: inline-size; --bar-max: 13rem;
-      --policy-cols: minmax(7rem, 1fr) minmax(0, var(--bar-max)) minmax(0, calc(var(--bar-max) + 2rem)); }
+    /* Column 3 starts --follow wider than column 2 and grows with it, so that a client's own bar (column 3 less its
+       "use default" outline) is always as wide as the Default bar (owner feedback of 15:45). */
+    :host { display: flex; flex-direction: column; gap: var(--section-gap); container-type: inline-size; --bar-max: 16rem;
+      --follow: calc(1.5rem + var(--space-2));
+      --bar-cols: minmax(0, var(--bar-max)) minmax(var(--follow), calc(var(--bar-max) + var(--follow)));
+      --policy-cols: minmax(10rem, 1fr) var(--bar-cols); }
     /* While the confirmation asks, its own Cancel is the only one. */
     idp-confirm.asking ~ button { display: none; }
     /* Edit and Save / Cancel share one box of fixed size (owner feedback, Decision 13). */
@@ -302,12 +300,18 @@ const levelOf = (mfa: boolean, passkey: boolean): Level => (passkey ? 'passkey' 
     .row { display: contents; }
     .lbl { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: var(--control-height); justify-content: center; min-width: 0; }
     .lbl .adm-label { margin: 0; }
-    .colhead .ch { font-size: var(--font-size-xs); color: var(--color-text-muted); }
+    /* One header row: titles and step names sit on the row's bottom line (owner feedback of 15:42). */
+    .colhead .ch { align-self: end; font-size: var(--font-size-xs); color: var(--color-text-muted); }
+    .colhead .ch > span:not(.scale):not(.pill) { display: block; margin-bottom: var(--space-1); }
+    /* A client page's group captions: the row-label font, each underlined across its own column; the column gap
+       leaves a gap between the two rules (owner decision of 15:50). */
+    .colhead .cap { margin: 0 0 var(--space-1); padding-bottom: 2px; border-bottom: 1px solid var(--color-border-strong); }
     .colhead .pill { margin-left: var(--space-2); }
     .scale { display: flex; gap: 2px; width: 100%; max-width: var(--bar-max); }
     .scale > span { flex: 1 1 0; min-width: 0; text-align: center; line-height: 1.2; }
-    /* Leaves room for the bar's "Use default" outline. */
-    .scale.own { max-width: var(--bar-max); padding-right: calc(1.5rem + var(--space-2)); box-sizing: border-box; }
+    /* A client's own bar and its legend: as wide as the Default's, plus the "use default" outline after it. */
+    idp-step-bar.own { max-width: calc(var(--bar-max) + var(--follow)); }
+    .scale.own { max-width: calc(var(--bar-max) + var(--follow)); padding-right: var(--follow); box-sizing: border-box; }
     .cell { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: var(--space-1); min-height: var(--control-height); min-width: 0; }
     .cell > idp-toggle, .cell > idp-policy-switch, .cell > idp-step-bar { min-height: var(--control-height); }
     .line { display: flex; align-items: center; gap: var(--space-2); width: 100%; }
@@ -320,7 +324,7 @@ const levelOf = (mfa: boolean, passkey: boolean): Level => (passkey ? 'passkey' 
     /* Narrow panel: the explanation above its rows, each label above its row, the two control columns below it, headed as when wide. */
     @container (max-width: 52rem) {
       .band { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
-      .ctl { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); row-gap: var(--space-2); }
+      .ctl { grid-template-columns: var(--bar-cols); row-gap: var(--space-2); }
       .lbl { grid-column: 1 / -1; min-height: 0; }
       .colhead .c0 { display: none; }
       .kept { grid-column: 1 / -1; margin-top: 0; }

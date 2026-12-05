@@ -162,9 +162,9 @@ separates the thirds, `│` the shared control columns of Decision 3):
 Sign-in strength                                                                [ Edit ]
 What applications and the  ┃                   │                       │ Clients may override
 administration demand at   ┃                   │ Password TOTP Passkey │
-sign-in. Password: the     ┃ Required sign-in  │ [█████|█████|      ]  │ (o )
-password alone is enough.  ┃                   │                       │
-TOTP: a second factor …    ┃                   │                       │
+sign-in. Password: any     ┃ Required sign-in  │ [█████|█████|      ]  │ (o )
+sign-in is enough. TOTP:   ┃                   │                       │
+a second factor …          ┃                   │                       │
 
 Which passkeys count       ┃                   │ Not acc. 2nd f. Sign-in│
 Security key: the          ┃ Security key, PIN │ [█████|█████|█████]   │ ( o)
@@ -191,10 +191,14 @@ The right cell of every band (`.ctl`) is itself a grid with one shared template,
 component's host:
 
 ```
-:host { --bar-max: 13rem;
-        --policy-cols: minmax(7rem, 1fr) minmax(0, var(--bar-max)) minmax(0, calc(var(--bar-max) + 2rem)); }
+:host { --bar-max: 16rem; --follow: calc(1.5rem + var(--space-2));
+        --bar-cols: minmax(0, var(--bar-max)) minmax(var(--follow), calc(var(--bar-max) + var(--follow)));
+        --policy-cols: minmax(10rem, 1fr) var(--bar-cols); }
 .ctl  { display: grid; grid-template-columns: var(--policy-cols); gap: var(--space-3) var(--space-4); align-content: start; }
 ```
+
+(The values are those after the owner's late feedback, Decision 8; the first version had
+`--bar-max: 13rem` and a label column of `minmax(7rem, 1fr)`.)
 
 | column | default page | client page |
 |---|---|---|
@@ -205,7 +209,7 @@ component's host:
 The columns line up across bands *and* sections without one DOM grid spanning them, because every
 `.ctl` gets the same width: every section is a full-width `kit-section` of the same `kit-stack`,
 every band in it has the same `1fr 2fr` split, and the template's tracks are computed from that width
-alone (no track sizes to its content: the label column is `minmax(7rem, 1fr)`, not `auto` or
+alone (no track sizes to its content: the label column is `minmax(10rem, 1fr)`, not `auto` or
 `minmax(9rem, 16rem)` as today, so a long label wraps instead of pushing the other columns). Content
 that does not fit wraps (labels) or shrinks (bars, down to the 1.5rem minimum per step that
 `<idp-step-bar>` already has), never widens a track.
@@ -215,9 +219,10 @@ the client page's pane; the third column is 2rem wider than a bar, room for the 
 default" outline. On the default page the third column holds only a toggle and its header; it keeps
 the same width so that one template serves both pages.
 
-Every band's right cell starts with a header row (`aria-hidden`, as today): on the default page an
-empty cell, an empty cell and "Clients may override"; on a client page an empty cell, "Default", "This client". Under it, for a band of bars, a
-second header row names the steps over each bar column (Decision 4). The header row is repeated in
+Every band's right cell starts with one header row (`aria-hidden`, as today): on the default page an
+empty cell, the step names over the bar column (for a band of bars, Decision 4) and "Clients may
+override"; on a client page an empty cell, then "Default" and "This client", each with the step names
+under it. Everything in the row sits on its bottom line (Decision 8). The header row is repeated in
 each band so that a band reads on its own when the panel is stacked and scrolled.
 
 The configured-`overridable` pill ("Set by configuration (IDP_SETTINGS_FILE)", shown when the
@@ -285,8 +290,9 @@ is about).
 `:host { container-type: inline-size; }` and `@container (max-width: 52rem)` (in place of today's
 `@media (max-width: 48rem)`): each band becomes one column, the explanation above its controls; inside
 the controls, as today on narrow screens, the label moves above its row
-(`grid-column: 1 / -1`) and the two control columns share the width (`minmax(0, 1fr) minmax(0, 1fr)`),
-headed as on a wide panel. The "kept value" line spans both.
+(`grid-column: 1 / -1`) and the two control columns keep the bar template `var(--bar-cols)` (so the
+Default bar and the client's own bar stay the same width there too, Decision 8), headed as on a wide
+panel. The "kept value" line spans both.
 
 Where the container sits: `container-type: inline-size` makes the host's width independent of its
 content, which is only safe where the parent gives it a width. Both parents do: on Settings the
@@ -318,6 +324,39 @@ sign-in or a lowered passkey use on the default; the "Clients may override" togg
 sign-in naming both fields; locks, kept values and Clear; configured pins; the folder field; every
 accessible name except the TOTP step's. `settings-page.ts` and `object-pane.ts` are not touched.
 
+### Decision 8: One header row, aligned groups, underlined captions (owner feedback 15:42–15:50)
+
+The owner looked at the first implementation on the dev stack and asked for four things, folded in
+here after the review:
+
+1. **One header row (15:42).** "Clients may override" stood on a row of its own above the step names
+   (Password / TOTP / Passkey, Not accepted / Second factor / Sign-in). Now the `#head` template takes
+   the band's steps and renders the legend inside the same row; each header cell is
+   `align-self: end`, so title and step names share the row's bottom line. The separate `#scale` row
+   is gone; `#scale` is now only the legend span used inside `#head`. A test reads the header row's
+   text, e.g. `Password TOTP Passkey Clients may override` on the default page.
+2. **Wider bars where there is room (15:42).** `--bar-max` goes from 13rem to 16rem and the label
+   column from a 7rem to a 10rem minimum, so "Not accepted", "Second factor" and a row label like
+   "Security key, PIN or biometrics" stay on one line on a wide panel. Rejected: `white-space: nowrap`
+   on the legends (on a narrow panel they would overflow the bar instead of wrapping).
+3. **Default and This client aligned (15:45).** Before, the client's own bar was squeezed by its
+   "use default" outline (a 1.5rem circle after the bar, meaning "follow the default") and so was
+   narrower than the Default bar, its legend wrapped, and "This client" sat higher than "Default".
+   Now column 3 is exactly `--follow` (outline plus gap) wider than column 2 at every width
+   (`minmax(var(--follow), calc(var(--bar-max) + var(--follow)))`), the own bar (`idp-step-bar.own`)
+   and its legend (`.scale.own`, padded right by `--follow`) are capped at `--bar-max + --follow`, so
+   both bars and their segments have the same width, and the bottom-aligned header row puts both
+   captions and both legends on one line. Rejected: a fixed rem width for both bar columns (breaks
+   the "no inner scrolling" promise on a narrow pane).
+4. **Captions in the label font, underlined, with a gap (15:47, 15:48, final 15:50).** "Default" and
+   "This client" use the row labels' `.adm-label` style (the weight-500 font of "Security key, PIN or
+   biometrics") and get a thin rule under them (`border-bottom: 1px solid var(--color-border-strong)`)
+   spanning their own column, as in a grouped table header. The gap between the two rules is the
+   grid's column gap (`var(--space-4)`), so no extra markup is needed. Rejected: one caption style
+   only (the owner chose both); a rule drawn by a pseudo-element across both columns with a cut-out
+   (more CSS for the same picture); underlining "Clients may override" on the default page (it is a
+   column title, not a group of columns).
+
 ## Risks / Trade-offs
 
 - **"TOTP" undersells the middle step.** An administrator who reads only the legend may think a
@@ -327,8 +366,10 @@ accessible name except the TOTP step's. `settings-page.ts` and `object-pane.ts` 
   about five lines at a wide window, while its controls are one row; the band is taller than before.
   Accepted: the owner asked for the explanation beside the controls, and the passkey band's four rows
   roughly match its text's height.
-- **Tighter bars.** 13rem instead of 15rem per bar; at the step minimum the legends wrap to two lines
-  ("Not / accepted"). Accepted: the header row already allows `line-height: 1.2` wrapping.
+- **Legends wrap on a narrow panel.** Bars may grow to 16rem, so on a wide panel "Not accepted" and
+  "Second factor" stay on one line; at the step minimum, on a narrow panel, they wrap to two lines
+  ("Not / accepted"). Accepted (the owner allows wrapping only there): the header row allows
+  `line-height: 1.2` wrapping and is bottom-aligned, so a wrapped legend grows upwards.
 
 ## Migration Plan
 

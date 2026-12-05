@@ -13,6 +13,7 @@ schema change.
 - [x] 2.3 Each `.ctl` starts with its header row (default: "Clients may override" in column 3; client: "Default", "This client"), the configured-`overridable` pill only in the header of each section's first band (Decision 3); bar bands add the step-name row over each bar column, Required sign-in included (legend Password · TOTP · Passkey)
 - [x] 2.4 Styles: `--bar-max: 13rem`, `--policy-cols` on `:host` as in Decision 3; `.band` `minmax(0, 1fr) minmax(0, 2fr)`; `.ctl` uses `var(--policy-cols)`; kept-value line `grid-column: 2 / -1` within `.ctl`; remove `.pk-head` and `.intro`
 - [x] 2.5 Sign-up's info box and warnings, and a section's `generalError`, at the top of the band's `.ctl` spanning `1 / -1` (Decision 5)
+- [x] 2.6 Owner feedback 15:42–15:50 (Decision 8): one header row per band with step names and column titles on one bottom line; `--bar-max: 16rem`, label column `minmax(10rem, 1fr)`, column 3 `--follow` wider than column 2 so both bars match, also when narrow (`var(--bar-cols)`); "Default" and "This client" in the `.adm-label` font, each underlined across its column, the column gap between the rules
 
 ## 3. Narrow panel (Decision 6)
 
