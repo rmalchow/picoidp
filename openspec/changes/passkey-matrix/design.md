@@ -59,6 +59,10 @@ passkey)` (`model.go`) decides whether a session's methods satisfy it, and is ca
 | `oidc` admin session check (`admin.go`) | each admin API request on a separate admin host |
 | `web.meetsDefault` (`policy.go`) | the admin app on the same host (`adminGateOneHost`) |
 
+The profile app (`/profile/…`, served by the SPA handler) and its API (`/api/me/…`, the wrapper in
+`web/me.go`) call none of them: they take any valid session (sign-in-policy design Decision 6,
+"profile exempt"). Decision 5 below narrows that by one rule.
+
 When a session does not meet the policy and the user has a factor that would, `Authorize` returns
 `SignIn` and `web.authorize` redirects to `/login?return=<request>`: the user signs in **from
 scratch**, password included. `completeLogin` (`service.go`) creates a new `sessions` row, deletes the
@@ -111,8 +115,8 @@ session tokens `key-uv`, `key`, `synced-uv`, `synced`) and `directory.PasskeyUse
 `UseSecondFactor` < `UseSignIn`, an ordered type so "at least second factor" is a comparison);
 `SignInPolicy.Passkeys [4]PasskeyUse`.
 
-The MariaDB `overridable` column is `VARCHAR(255)`; the longest possible list above is 129
-characters.
+The MariaDB `overridable` column is `VARCHAR(255)`; the longest possible list above is 134
+characters (all nine names and eight spaces).
 
 Rejected:
 
@@ -203,6 +207,28 @@ a passwordless answer with `return=/profile/` to profit from the default's loose
 for `hr`: the session records the kind (Decision 7) and `/oauth2/authorize?client_id=hr` re-judges it
 with `hr`'s table (Decision 9).
 
+**The other direction: a client's looser table must not open My profile.** Take `kiosk` with
+`passkey_key: sign-in` (a PIN-less key signs in alone there) while the default keeps the built-in
+`second-factor`. Someone holding alice's stolen PIN-less YubiKey opens
+`/login?return=/oauth2/authorize?client_id=kiosk…`, chooses "Sign in with a passkey", touches the key:
+the answer is judged by `kiosk`'s table and accepted, a session `hwk` / `key` is created. Every other
+client re-judges that session (Decision 9) and refuses it. But My profile accepts *any* valid session
+today, and the session is fresh, so "Recent authentication" (15 minutes) is satisfied too: the thief
+could register a passkey of their own, remove alice's TOTP secret, and from then on sign in everywhere.
+Before this change that was impossible, because the one global level judged every ceremony alike.
+
+So the profile app and `/api/me/…` accept a session only when its **first factor counts under the
+default's passkey uses** (Decision 9's first rule, with the default's table): a session holding `pwd`
+always passes; a passkey-alone session passes when its kind's use under the default is `sign-in`; a
+legacy session (Decision 7) passes as before. Any other session is treated as no session there:
+`/profile/…` redirects to `/login?return=…` and `/api/me/…` answers 401 (the app then goes to `/login`).
+The session itself is not ended; it keeps working for `kiosk`. Require MFA / Require passkey still do not
+apply to My profile — the exemption exists so that users can enrol their first factor, and that stays.
+
+Rejected: **keeping the profile fully exempt** (the escalation above); **refusing client overrides that
+loosen the default** (the owner's example, "the HR application accepts security keys alone", is
+exactly such an override); **ending the session** (it is valid for `kiosk`, which allowed it).
+
 Registration is judged by the default only. Rejected: **"accept if any client accepts it"**: a
 PIN-less key could then be registered because some obscure client accepts it, and then count as "a
 second factor" (`HasSecondFactor`) everywhere — sending its owner to a second-factor page that does
@@ -257,6 +283,26 @@ order `key-uv key synced-uv synced`. `issueCode` copies it into the grant beside
 It is a list because a step-up (Decision 8) can add a passkey to a session that already holds one
 whose kind did not count for the client asking.
 
+**The email verification step carries the kinds too.** A passkey sign-in of a user whose email is not
+verified creates no session yet: `finish` (`auth/verify.go`) seals a `verifyState` (`__Host-idp_verify`,
+30 minutes) holding `amr`, and `completeVerify` later creates the session from it. If only `amr`
+travelled, carl's sign-in with his synced passkey would end as a session `hwk mfa` with `passkeys = ''`
+— a *legacy* row by the rule below, judged by `amr` alone, bypassing every table for its lifetime. So
+`verifyState` gains `Passkeys`, and `completeLogin` refuses (an internal error, caught by a unit test)
+any call whose methods contain `hwk` while its kinds are empty: no code path written after this change
+can create a legacy row. Pending verifications sealed before the upgrade (at most 30 minutes old) still
+produce legacy rows; harmless, since they were made under the old rules, which equal the built-ins.
+
+**What `acr` and `amr` say to a client.** They describe the session, not the client's table. When crm
+does not require a second factor, and alice's session is `pwd hwk mfa` / `key` while crm's table says
+`passkey_key: none`, crm's code is issued (the password is enough for crm) and its ID token carries
+`acr` `mfa`, `amr` `["pwd","hwk","mfa"]`. That is true of the session; it is not a statement that crm's
+table accepts the passkey. A client that needs the idp to *enforce* a second factor under its own table
+asks for it — Require MFA in its policy, or `acr_values=mfa` in the request — and then the table decides
+(Decision 9), with a step-up where needed. `docs/admin/configuration.md` says this beside the table.
+Rejected: **computing `acr` per client from its table** (`acr` would differ between clients for one
+session, and `amr` would contradict it).
+
 The OIDC claims stay as they are: `amr` is the session's methods, `acr` is `mfa` when they contain
 `mfa`, else `pwd`. `amr` is copied verbatim into tokens, so new tokens there would reach every client.
 
@@ -300,8 +346,27 @@ request, its `acr_values`; if the session meets it, or no policy governs the tar
 target; if the session has no password, redirect to `/login?return=…`; else render `mfa.html` with
 the qualifying factors (the same template; "Lost your passkey?" links to `/profile/security`, and a
 "Sign in again" link goes to `/login?return=…`); (3) else `/login`. `POST /login/mfa` follows the same
-order, with `return` as a form field. The demand is re-computed on every request — no state is
-sealed for a step-up; the session is the state.
+order, with `return` as a form field. The demand is re-computed on every request — no step-up cookie
+exists; the session is the state. The `return` value goes through `safeReturn` (the return target
+rules) like every other one, so `/login/mfa?return=//evil.example/` cannot become an open redirect.
+
+The one thing that *is* sealed is the passkey challenge, as everywhere: a WebAuthn assertion must be
+checked against the challenge the idp issued, and the idp keeps no server-side state for it. The
+step-up seals it under its own purpose `passkey-stepup` and binds it to the **session id**, as
+registration already binds its state (`registerState.Session`), not merely to the user as the pending
+sign-in's `passkey-mfa` state does. Thus a challenge issued to one of alice's browsers, or to her
+pending sign-in, does not complete a step-up of another session. Rejected: **reusing `passkey-mfa`
+bound to the user** — then a state captured from one flow is good in another for five minutes.
+
+**max_age.** `Authorize` builds the return target for `/login` without `max_age` and `prompt=login`
+(`r.canonical`), because a sign-in from scratch satisfies both. A step-up does not: it keeps the old
+`auth_time`. Example: `max_age=3600`, alice's password is 50 minutes old, the step-up page sits open for
+15 minutes; were `max_age` dropped, crm would get a code whose `auth_time` is 65 minutes old. So the
+step-up's return target is the canonical request **plus `max_age`**; after the step-up `Authorize`
+checks it again and sends alice to `/login` if the time has run out.
+
+**What the step-up skips.** It never runs the email verification step or the approval check: the
+session it starts from passed them, and `completeLogin` is called directly (not through `finish`).
 
 On a correct factor, `auth.StepUp` calls `completeLogin` with: the session's user; **the old
 session's `auth_time`**; methods = old ∪ the new factor's ∪ `mfa`, in the order `pwd otp hwk mfa`;
@@ -311,7 +376,8 @@ creates the new row, deletes the old one, and `SessionRotated` moves its grants 
 second sign-in takes today. The new cookie replaces the old (an upgrade of privilege gets a fresh
 token, against session fixation).
 
-Throttle and failures are the second-factor step's: account key `mfa:<user id>` plus the address,
+Throttle and failures are the second-factor step's: a TOTP or recovery code counts on the account key
+`mfa:<user id>` and the address, a passkey answer on the address only (as `SecondFactor` does today);
 `signin.failure` with step `second_factor`, 401 on a wrong factor. A completed step-up records
 `signin.success` with `{"amr": …, "passkeys": …, "step_up": true}` in the transaction that creates the
 new session, and counts as a completed sign-in in the statistics (step `second_factor`, outcome
@@ -321,6 +387,12 @@ The same-host admin gate (`adminGateOneHost` in `web/policy.go`) uses the same t
 default's policy: it redirects to `/login/mfa?return=/admin/…` where it redirected to `/login`.
 On a separate admin host the admin app signs in through `/oauth2/authorize?client_id=idp-admin`, so
 it gets the step-up from `Authorize` without further work.
+
+Not covered, on purpose: when the default is tightened *while* the admin app is open, its next API call
+answers 401 and the app sends the browser to `/login?return=<path>` ("Admin app session handling"), a
+full sign-in rather than a step-up. It happens right after an administrator tightened the default
+(after the confirmation dialog warned of it); teaching the app to tell "signed out" from "not enough"
+would need a second 401 code and app logic for a rare moment.
 
 Rejected:
 
@@ -340,7 +412,10 @@ Rejected:
 ### Decision 9: Which proofs count, and when a session meets a policy
 
 `auth.Meets(amr, passkeys string, pol directory.SignInPolicy, wantMFA bool) bool` replaces
-`Meets(amr, mfa, passkey)`; the four callers (Context) pass the session's or grant's `passkeys` too.
+`Meets(amr, mfa, passkey)`; the four callers (Context) pass the session's or grant's `passkeys` too,
+and the profile gate (Decision 5) asks only the first-factor part, `auth.FirstFactor(amr, passkeys,
+pol)` with the default's policy, which `Meets` uses too; Require MFA / Require passkey play no part
+there.
 Under a policy's table:
 
 - the password, a TOTP code and a recovery code always count;
@@ -394,6 +469,13 @@ Rejected:
 - **Keep it as a fallback for an unset default.** Two sources of truth forever, one invisible in the
   admin app.
 - **Write it on every start.** Would overwrite an administrator's later edit in the app.
+
+Known edge, accepted: the "none set" test cannot tell "never migrated" from "an administrator later set
+all four back to unset". With `IDP_PASSKEY_LEVEL=none` still in the environment, such a reset is undone
+at the next start (with a new `policy.update` event by the system). The warning at every start, the
+upgrade note in `deployment/README.md` and that event all point at the variable. Rejected: **remembering
+the migration** (a marker row or a search of the audit trail, which is purged) — machinery for a
+variable that is meant to disappear.
 
 ### Decision 11: Settings provisioning needs only the four names
 
@@ -466,16 +548,28 @@ The confirmation before saving the default ("This applies to the administration 
 have to sign in again.") also appears when a passkey use is lowered, since that can end the
 administrator's own admin session's standing just as switching on Require MFA can.
 
-Components: `policy-editor.ts` is rewritten with an input `part: 'strength' | 'signup'` and placed
-twice by `settings-page.ts` and `object-pane.ts`; both instances share one load through a small
-signal store in the same file (one `GET` per page, as today). A new admin component
-`choice.ts` (`<idp-choice>`, a radio group styled as a segmented control, keyboard-navigable as
-native radios are) serves the three-choice rows; the table uses native radio inputs in its cells.
-`Toggle` from `@idp/kit` stays for the default page's values and the "Clients may override" column.
+Components: `policy-editor.ts` is rewritten as **one component that renders both `kit-section`s**,
+each with its own Edit / Save / Cancel, from one loaded policy (one `GET` per page, as today); while one
+section is being edited the other offers no Edit, so a save never races the other section's form.
+`settings-page.ts` and `object-pane.ts` place it once, without the `<section class="kit-section">`
+wrapper they put around it today. The three-choice client rows are **native radio inputs in a
+`<fieldset class="seg">`**, the segmented-control look that `admin/src/styles.scss` already has for the
+Access section's Incoming / Outgoing switch (`access.ts`), extended there with a rule for checked
+radios; native radios sharing a `name` bring arrow-key navigation and screen-reader semantics for free.
+The passkey table uses native radios in its cells. `Toggle` from `@idp/kit` stays for the default
+page's values and the "Clients may override" column.
 
 Rejected: **one Edit for both sections** (a save then mixes a confirmation-worthy strength change with
-a harmless sign-up change); **a `<select>` per client row** (hides the default's value until opened);
-**read mode as disabled radios** (the very pattern the owner objected to).
+a harmless sign-up change); **two editor instances (`part: 'strength' | 'signup'`) sharing a signal
+store** (after a save in one, the other must see the new effective values, e.g. the implied MFA or the
+"not admitted" warning; one component has that for free); **a new `<idp-choice>` component** (one
+user, and the look already exists as `.seg`); **a `<select>` per client row** (hides the default's
+value until opened); **read mode as disabled radios** (the very pattern the owner objected to).
+
+The panel deliberately departs from "Attribute display", which keeps disabled toggles and an unchanged
+layout between viewing and editing for an object's *attributes*. The sign-in policy is not an
+attribute form (it has a Default column and locks no attribute has), and the owner asked for text
+outside editing; "Attribute display" is left as it is.
 
 ### Decision 14: Registration when the default accepts no passkey at all
 
@@ -491,6 +585,9 @@ the table says. So bob, whose only factor is a PIN-less YubiKey, after the defau
 `passkey_key: none`: password → `/login/mfa` → no passkey offered, only his recovery codes; without
 codes, an administrator removes his second factors (admin app, user page). This is today's
 `IDP_PASSKEY_LEVEL=none` behaviour; `docs/admin/configuration.md` warns about it next to the table.
+Today such a page would render an empty form; now, where the step offers no factor at all, it says
+"None of your second factors is accepted here. Ask an administrator." and offers only the existing way
+out (`/login/mfa/cancel`, back to `/login`).
 
 Rejected: **treating such a user as having no second factor** — tightening the table would silently
 turn a two-factor account into a password-only one.
@@ -509,6 +606,11 @@ turn a two-factor account into a password-only one.
 - [Legacy sessions skip the table] → bounded by `IDP_SESSION_MAX_AGE` and, for offline grants, by
   their own lifetime; an administrator who must cut them off at once tightens and also ends sessions
   (user page → sign out everywhere).
+- [A client's looser table could have opened My profile] → closed by judging profile sessions by the
+  default's passkey uses (Decision 5); the cost is that such a session must sign in again to reach
+  My profile.
+- [`acr` `mfa` from a passkey the client's table does not accept] → only where the client demands no
+  second factor; documented (Decision 7).
 - [Larger template branching on `/login/mfa`] → covered by golden pages for both variants.
 
 ## Migration Plan

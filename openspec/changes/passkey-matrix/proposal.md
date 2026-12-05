@@ -92,7 +92,14 @@ application's table, at authorization, at code exchange and at every refresh —
 table also stops `hr`'s refresh tokens from sessions that no longer count (they are refused, not
 revoked, exactly as tightening "Require MFA" does today).
 
-The tokens do not change: `amr` stays `hwk` for every passkey and `acr` stays `mfa` or `pwd`.
+The tokens do not change: `amr` stays `hwk` for every passkey and `acr` stays `mfa` or `pwd`. They
+describe the session; a client that needs its own table enforced demands a second factor (Require MFA,
+or `acr_values=mfa`).
+
+One consequence of per-client tables: a client may let a passkey sign in that the default would not.
+Such a session must not reach My profile, where factors are added and removed, so My profile now
+accepts a session only when its first factor counts under the **default's** passkey uses (it stays
+exempt from Require MFA / Require passkey, so users can still enrol their first factor).
 
 ### Step-up instead of starting over
 
@@ -146,12 +153,14 @@ muted text under the label.
 
 - `authentication`: "Passkeys" loses `IDP_PASSKEY_LEVEL` and registration follows the default's table;
   "Passkey sign-in" accepts by the governing table; "Second-factor step" offers only qualifying
-  passkeys; "Authentication methods" records the passkey kinds and the step-up's combined methods.
+  passkeys, and says so when it offers none; "Authentication methods" records the passkey kinds and the
+  step-up's combined methods; "Email verification step" carries the passkey kinds to the session.
   New: "Passkey use" (kinds, uses, which table governs a ceremony, the user-verification request),
   "Step-up", "Former passkey level setting".
 - `oidc`: "Sign-in policy" gains the four fields, their built-in values and the rule for which proofs
-  count; "Sign-in for authorization" sends to the step-up instead of `/login`; "Token format"
-  scenarios no longer name `IDP_PASSKEY_LEVEL`.
+  count, and judges profile sessions by the default's passkey uses; "Sign-in for authorization" sends
+  to the step-up instead of `/login`, keeping `max_age`; "Token format" scenarios no longer name
+  `IDP_PASSKEY_LEVEL`.
 - `admin-api`: "Sign-in policy administration" gives effective values for the default too and
   validates passkey uses.
 - `admin-ui`: "Sign-in policy editing" rewritten for the two sections, text values, three-state
@@ -175,10 +184,16 @@ field, under its API name"; the four fields' configuration is shown by a scenari
   `HasFactor`), `service.go`, new step-up in `auth`; `backend/internal/oidc/authorize.go`,
   `grants.go`, `admin.go`; `backend/internal/web/mfa.go`, `pages.go`, `policy.go`, `oidc.go`,
   `admin_policy.go`, templates `mfa.html`, `login.html`.
-- `frontend/projects/admin/src/app/policy-editor.ts` (rewritten), `admin-api.ts`, `object-pane.ts`,
-  `settings-page.ts`, a small three-choice control; `frontend/projects/profile/src/app/mfa.ts`.
+- `backend/internal/auth/verify.go` (the pending email verification carries the passkey kinds),
+  `backend/internal/directory/settings.go` (column list), `backend/internal/auth/authtest/softkey.go`
+  (test authenticator sets BE), `backend/internal/web/me.go` and the profile app's gate (first factor
+  under the default's passkey uses).
+- `frontend/projects/admin/src/app/policy-editor.ts` (rewritten, both sections in one component),
+  `admin-api.ts`, `object-pane.ts`, `settings-page.ts`, `admin/src/styles.scss` (`.seg` for radios);
+  `frontend/projects/profile/src/app/mfa.ts`.
 - Docs: `docs/admin/configuration.md`, `preconfigured-settings.md`, `security.md`,
-  `troubleshooting.md`, `docs/users/sign-in-policy.md`, `signing-in.md`, `admin-app.md`,
-  `deployment/README.md`, compose files, `development/.env.example`, `docs/development.md`.
+  `troubleshooting.md`, `example-deployments.md`, `docs/users/sign-in-policy.md`, `signing-in.md`,
+  `admin-app.md`, `caveats-and-faq.md`, `example-setups.md`, `deployment/README.md`,
+  `deployment/settings.example.yaml`, compose files, `development/.env.example`, `docs/development.md`.
 - No new dependency, no new endpoint (the step-up reuses `/login/mfa`), one new API error code
   (`passkeys_off`).

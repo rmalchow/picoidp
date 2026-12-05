@@ -43,8 +43,8 @@ step and the step-up where every offered passkey reaches it without, and `prefer
 - **THEN** both passkeys are offered and user verification is requested as `discouraged`
 
 #### Scenario: Configured use
-- **WHEN** the binary starts with `IDP_SETTING_PASSKEY_SYNCED=none`
-- **THEN** an answer of a synced passkey without user verification is accepted nowhere where the default governs
+- **WHEN** the binary starts with `IDP_SETTING_PASSKEY_SYNCED=none` and alice answers the second-factor step of a sign-in to My profile with her synced passkey without user verification
+- **THEN** the answer is refused and no session is created
 
 #### Scenario: Configured use refused
 - **WHEN** the settings file sets `default.passkey_key: always`
@@ -52,7 +52,7 @@ step and the step-up where every offered passkey reaches it without, and `prefer
 
 ### Requirement: Step-up
 `GET /login/mfa` with a valid session, a `return` target and no valid pending sign-in SHALL serve the
-step-up for that target. What the target demands SHALL be what the sign-in policy that governs it
+step-up for that target, taken under the return target rules. What the target demands SHALL be what the sign-in policy that governs it
 demands, with, for an authorization request carrying `acr_values=mfa`, a second factor. Where no policy
 governs the target or the session meets the demand, the response SHALL redirect to the target; where the
 session does not hold the password, to `/login` with the target as return target. Otherwise the page
@@ -63,7 +63,8 @@ only a passkey is offered, a link to `/profile/security`. `POST /login/mfa` SHAL
 again in the same way. A correct factor SHALL complete the step-up by a new session of the same user
 with the old session's authentication time, its methods and passkey kinds those of the old session
 together with the factor's, replacing the old session as a sign-in does, and SHALL redirect to the
-target. A wrong factor SHALL be answered with 401 and change nothing. The step-up SHALL be throttled,
+target. A passkey answer SHALL be accepted only for a challenge the step-up issued to that session. A
+wrong factor SHALL be answered with 401 and change nothing. The step-up SHALL be throttled,
 counted and audited as the second-factor step; a completed step-up SHALL be counted and audited as a
 completed sign-in, its event marked as a step-up.
 
@@ -90,6 +91,10 @@ completed sign-in, its event marked as a step-up.
 #### Scenario: Sign-ins kept
 - **WHEN** alice holds a code-flow sign-in of wiki made in her session and completes a step-up for crm
 - **THEN** wiki's next refresh succeeds
+
+#### Scenario: Passkey challenge of another session
+- **WHEN** alice posts to the step-up in one browser a passkey answer to a challenge the step-up issued to her session in another browser
+- **THEN** the response is 401 and her session is unchanged
 
 #### Scenario: Step-up audited
 - **WHEN** alice completes a step-up with her passkey
@@ -131,7 +136,9 @@ passkey and the user has a passkey whose use under it reaches second factor; the
 return target SHALL be, for an authorization request, the effective policy of the client it names, or
 the default's when it names no directory client; for a path of the admin app on the same host, the
 default's; and for any other, none. `/login/mfa` SHALL offer exactly the factors the user has: a TOTP
-code, the passkeys the passkey uses let it offer, a recovery code while any remains; where only a passkey
+code, the passkeys the passkey uses let it offer, a recovery code while any remains; where that is none,
+it SHALL say that none of the user's second factors is accepted there and offer only the way out to
+`/login`; where only a passkey
 completes the sign-in, it SHALL offer only those passkeys, say that the application requires one (the
 administration, for a path of the admin app), refuse any other factor as wrong, and offer a way out that
 ends the pending sign-in and leads to `/login` with `/profile/security` as return target. A correct
@@ -176,6 +183,10 @@ a valid pending sign-in SHALL serve the step-up where it applies, and SHALL othe
 #### Scenario: Passkey not accepted by the client
 - **WHEN** crm requires a passkey and accepts synced passkeys in no use, and dave, who has a synced passkey and a TOTP secret, posts his password to `/login?return=/oauth2/authorize?client_id=crm…`
 - **THEN** `/login/mfa` offers his TOTP code and no passkey
+
+#### Scenario: No factor accepted
+- **WHEN** the default's `passkey_key_uv` and `passkey_key` are `none`, and bob, whose only second factor is a security key and who has no recovery code left, posts his password to `/login?return=/profile/`
+- **THEN** `/login/mfa` offers no factor and says that none of his second factors is accepted
 
 #### Scenario: Lost passkey
 - **WHEN** alice's pending sign-in can be completed only by a passkey and she follows "Lost your passkey?" on `/login/mfa`
@@ -281,3 +292,57 @@ SHALL be refused, and a passkey's last use SHALL be recorded.
 #### Scenario: Twenty-first passkey
 - **WHEN** alice, who has 20 passkeys, starts registering another
 - **THEN** it is refused
+
+### Requirement: Email verification step
+The email verification step SHALL set a pending verification cookie `__Host-idp_verify` (host-only,
+`Path=/`, Secure, HttpOnly, SameSite=Lax) and redirect to `/login/email`. The cookie SHALL be encrypted
+and authenticated under the key encryption key, SHALL name the user, the password hash that was verified
+if a password was, the authentication methods and passkey kinds of the sign-in and the return target, and SHALL expire 30
+minutes after it was set; no session SHALL exist for it. Entering the step SHALL send the user a
+verification email under the verification rules. `/login/email` SHALL say that a message was sent to the
+user's address, shown masked, and SHALL offer entering the code from it, following its link instead, and
+sending a new message. A correct code SHALL mark the email verified, clear the pending cookie and create
+the session as sign-in does, with the methods and passkey kinds the cookie names and, as its authentication time, the time
+the sign-in's last factor was checked, then redirect to the return target; a pending verification whose
+user's email is already verified SHALL be completed that way without a code. A wrong code SHALL be
+answered with 401 and no session; continuing without a code while the email is unverified SHALL be
+answered likewise and SHALL NOT count as a code attempt. A pending verification that is missing, expired
+or altered, whose user is no longer active, or whose user's password changed since a verified password
+SHALL create no session; `GET /login/email` without a valid pending verification SHALL redirect to
+`/login`. The step SHALL work without scripts.
+
+#### Scenario: Code accepted
+- **WHEN** bob, after his password, posts the code from his verification email to `/login/email`
+- **THEN** his email is verified, a session with the methods `pwd` is created, the pending cookie is cleared and the response redirects to the return target
+
+#### Scenario: Address masked
+- **WHEN** bob, whose email is `bob@example.org`, reaches `/login/email`
+- **THEN** the page names `b***@example.org` and not `bob@example.org`
+
+#### Scenario: Wrong code
+- **WHEN** bob posts a wrong code to `/login/email`
+- **THEN** the response is 401, no session is created and his email stays unverified
+
+#### Scenario: Authentication time kept
+- **WHEN** bob posts his password at 10:00 and the code from his verification email at 10:25
+- **THEN** the session's authentication time is 10:00
+
+#### Scenario: Continue without a code
+- **WHEN** bob, whose email is not verified, continues `/login/email` without a code six times within a second
+- **THEN** each answer is 401, none is 429, and his email-code count is unchanged
+
+#### Scenario: Verified elsewhere
+- **WHEN** bob followed the link of his verification email on his phone, and then continues `/login/email` on his laptop without a code
+- **THEN** a session is created on the laptop and the response redirects to the return target
+
+#### Scenario: Expired
+- **WHEN** bob posts his correct code 31 minutes after his password
+- **THEN** no session is created and he is sent to `/login`
+
+#### Scenario: No scripts
+- **WHEN** `/login/email` is served
+- **THEN** its Content-Security-Policy allows no script
+
+#### Scenario: Passkey kind kept
+- **WHEN** carl, whose email is not verified, signs in with his synced passkey with user verification and then posts the code from his verification email
+- **THEN** the session's methods are `hwk mfa` and its passkey kinds `synced-uv`

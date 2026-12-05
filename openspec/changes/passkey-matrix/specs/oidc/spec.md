@@ -8,8 +8,9 @@ request carries no valid session; when `prompt=login` is given; when `max_age` i
 seconds have passed since the session authenticated than it allows, `max_age=0` always; and when the
 session does not meet what the request demands and does not hold the password. When the session holds
 the password, does not meet what the request demands, and the user has a factor that would meet it, it
-SHALL send the browser to the step-up, `/login/mfa` with the request as return target. The return
-target SHALL carry neither `prompt=login` nor `max_age`, which the sign-in satisfies. When the session
+SHALL send the browser to the step-up, `/login/mfa` with the request as return target, `max_age`
+included, since the step-up keeps the session's authentication time. The return target of `/login` SHALL
+carry neither `prompt=login` nor `max_age`, which the sign-in satisfies. When the session
 holds the password, does not meet what the request demands and the user has no such factor, the
 response SHALL be a page saying that the application needs a second factor, or a passkey where a
 passkey is demanded, linking to `/profile/security`, without redirecting. With `prompt=none`, every case
@@ -48,6 +49,10 @@ admitted request SHALL redirect with `code`, `state` and `iss`.
 #### Scenario: Second factor demanded by the policy
 - **WHEN** crm's effective policy requires a second factor, alice has a TOTP secret and her session's methods are `pwd`, and the request carries no `acr_values`
 - **THEN** the response redirects to the step-up, and after her code the code is issued with `acr` `mfa`
+
+#### Scenario: Step-up within max_age
+- **WHEN** crm's effective policy requires a second factor, alice's session's methods are `pwd` and it authenticated 50 minutes ago, the request carries `max_age=3600`, and she completes the step-up 15 minutes later
+- **THEN** the step-up returns to the request with `max_age=3600`, and the response then redirects to `/login`
 
 #### Scenario: Passkey demanded after a TOTP sign-in
 - **WHEN** crm's effective policy requires a passkey, alice has a passkey and a TOTP secret, and her session's methods are `pwd otp mfa`
@@ -114,7 +119,8 @@ when what counts includes a first factor, two factors where a second factor is r
 where a passkey is required; a sign-in whose methods name a passkey and that records no passkey kind
 SHALL instead meet it when its level is `mfa` where a second factor is required and its methods contain
 `hwk` where a passkey is required. The policy SHALL govern authorizations and the admin app; the profile
-app and its API SHALL accept any valid session. A code exchange or a refresh of a sign-in that does not
+app and its API SHALL accept any valid session whose first factor counts under the default's passkey
+uses, and SHALL treat any other as no session. A code exchange or a refresh of a sign-in that does not
 meet its client's effective policy at that time SHALL be refused with `invalid_grant` without revoking
 the sign-in, and introspecting the refresh token of such a sign-in SHALL answer `{"active": false}`.
 
@@ -157,6 +163,10 @@ the sign-in, and introspecting the refresh token of such a sign-in SHALL answer 
 #### Scenario: Profile exempt
 - **WHEN** the default requires a second factor and bob, who has none, signs in with his password at `/login?return=/profile/security`
 - **THEN** bob reaches `/profile/security` and can enrol a second factor
+
+#### Scenario: Profile under the default's passkey uses
+- **WHEN** crm's effective `passkey_key` is `sign-in`, the default's is `second-factor`, and alice, signed in to crm with her security key alone without user verification, opens `/profile/security`
+- **THEN** the response redirects to `/login?return=/profile/security`, and her session remains valid for crm
 
 #### Scenario: Refresh after the policy tightened
 - **WHEN** alice signed in to crm with `offline_access` and the methods `pwd otp mfa`, and crm's effective policy then requires a passkey
