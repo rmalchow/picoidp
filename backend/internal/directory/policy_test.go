@@ -17,8 +17,8 @@ import (
 
 func bp(v bool) *bool { return &v }
 
-// bpp is a patch value: nil (unchanged) is written as a plain nil, unset as bpp(nil).
-func bpp(v *bool) **bool { return &v }
+// change is a patch field set to v; change[T](nil) unsets it.
+func change[T any](v *T) Change[T] { return Change[T]{Set: true, Value: v} }
 
 // TestEffective drives the rows of design.md Decision 2.
 func TestEffective(t *testing.T) {
@@ -95,8 +95,8 @@ func TestPolicyStore(t *testing.T) {
 		}
 
 		// The default lets clients override require_mfa and sets it on; crm sets it off.
-		must2(t)(s.UpdatePolicy(ctx, carol, DefaultSettingsID, PolicyPatch{RequireMFA: bpp(bp(true)), Overridable: &[]string{"require_mfa", "require_mfa"}}))
-		def, own := must2(t)(s.UpdatePolicy(ctx, carol, crm.ID, PolicyPatch{RequireMFA: bpp(bp(false))}))
+		must2(t)(s.UpdatePolicy(ctx, carol, DefaultSettingsID, PolicyPatch{RequireMFA: change(bp(true)), Overridable: &[]string{"require_mfa", "require_mfa"}}))
+		def, own := must2(t)(s.UpdatePolicy(ctx, carol, crm.ID, PolicyPatch{RequireMFA: change(bp(false))}))
 		if def.Policy.Overridable != "require_mfa" || *own.Policy.RequireMFA {
 			t.Errorf("after writes: %+v %+v", def.Policy, own.Policy)
 		}
@@ -125,7 +125,7 @@ func TestPolicyStore(t *testing.T) {
 			t.Errorf("locked: %+v", p)
 		}
 		before := len(events(t, gdb, "policy.update"))
-		_, _, err = s.UpdatePolicy(ctx, carol, crm.ID, PolicyPatch{RequireMFA: bpp(bp(true))})
+		_, _, err = s.UpdatePolicy(ctx, carol, crm.ID, PolicyPatch{RequireMFA: change(bp(true))})
 		var le *LockedError
 		if !errors.As(err, &le) || le.Field != "require_mfa" {
 			t.Errorf("locked change: %v", err)
@@ -134,12 +134,12 @@ func TestPolicyStore(t *testing.T) {
 			t.Errorf("locked change written: %+v", st.Policy)
 		}
 		// A locked no-op passes and records nothing.
-		must2(t)(s.UpdatePolicy(ctx, carol, crm.ID, PolicyPatch{RequireMFA: bpp(bp(false))}))
+		must2(t)(s.UpdatePolicy(ctx, carol, crm.ID, PolicyPatch{RequireMFA: change(bp(false))}))
 		if n := len(events(t, gdb, "policy.update")); n != before {
 			t.Errorf("no-op recorded: %d", n-before)
 		}
 		// A locked null passes; crm's row, holding nothing else, is deleted.
-		_, own = must2(t)(s.UpdatePolicy(ctx, carol, crm.ID, PolicyPatch{RequireMFA: bpp(nil)}))
+		_, own = must2(t)(s.UpdatePolicy(ctx, carol, crm.ID, PolicyPatch{RequireMFA: change[bool](nil)}))
 		if own.Policy.RequireMFA != nil || settingsRows(t, gdb, crm.ID) != 0 {
 			t.Errorf("null on a locked field: %+v, %d rows", own.Policy, settingsRows(t, gdb, crm.ID))
 		}
@@ -149,12 +149,12 @@ func TestPolicyStore(t *testing.T) {
 		wantInvalid(t, err, "overridable")
 		_, _, err = s.UpdatePolicy(ctx, carol, crm.ID, PolicyPatch{Overridable: &[]string{}})
 		wantInvalid(t, err, "overridable")
-		_, _, err = s.UpdatePolicy(ctx, carol, AdminClientID, PolicyPatch{RequireMFA: bpp(bp(true))})
+		_, _, err = s.UpdatePolicy(ctx, carol, AdminClientID, PolicyPatch{RequireMFA: change(bp(true))})
 		wantErr(t, err, ErrNotFound)
 
 		// Unset → true → null: a policy-only row is deleted, one with a theme kept.
 		must2(t)(s.UpdatePolicy(ctx, carol, DefaultSettingsID, PolicyPatch{Overridable: &[]string{"require_passkey", "require_mfa"}}))
-		must2(t)(s.UpdatePolicy(ctx, carol, crm.ID, PolicyPatch{RequirePasskey: bpp(bp(true))}))
+		must2(t)(s.UpdatePolicy(ctx, carol, crm.ID, PolicyPatch{RequirePasskey: change(bp(true))}))
 		if p := pol(crm.ID); !p.RequirePasskey || !p.MFA() {
 			t.Errorf("passkey: %+v", p)
 		}
@@ -162,7 +162,7 @@ func TestPolicyStore(t *testing.T) {
 			t.Error("no row for crm's policy")
 		}
 		must[Settings](t)(s.UpdateTheme(ctx, carol, crm.ID, ThemePatch{Heading: sp("CRM")}))
-		must2(t)(s.UpdatePolicy(ctx, carol, crm.ID, PolicyPatch{RequirePasskey: bpp(nil)}))
+		must2(t)(s.UpdatePolicy(ctx, carol, crm.ID, PolicyPatch{RequirePasskey: change[bool](nil)}))
 		if st := must[Settings](t)(s.Settings(ctx, crm.ID)); st.Theme.Heading != "CRM" || !st.Policy.IsZero() {
 			t.Errorf("theme row: %+v", st)
 		}
@@ -193,7 +193,7 @@ func TestPolicyStore(t *testing.T) {
 		}
 
 		// DeleteClient removes a policy-only row.
-		must2(t)(s.UpdatePolicy(ctx, carol, crm.ID, PolicyPatch{RequirePasskey: bpp(bp(true))}))
+		must2(t)(s.UpdatePolicy(ctx, carol, crm.ID, PolicyPatch{RequirePasskey: change(bp(true))}))
 		if err := s.DeleteClient(ctx, carol, crm.ID); err != nil {
 			t.Fatal(err)
 		}
@@ -202,8 +202,6 @@ func TestPolicyStore(t *testing.T) {
 		}
 	})
 }
-
-func spp(v *string) **string { return &v }
 
 // TestPasskeyUses is passkey-matrix design.md Decisions 1, 2 and 4: the built-ins, the override
 // and the lock per passkey field, refusal of an unknown use, the audit, the UV rule, and the
@@ -241,11 +239,11 @@ func TestPasskeyUses(t *testing.T) {
 		}
 		pol := func(id uuid.UUID) SignInPolicy { t.Helper(); return must[SignInPolicy](t)(s.PolicyFor(ctx, id)) }
 		var pp PolicyPatch
-		pp.Passkeys[KindSynced] = spp(sp("none"))
+		pp.Passkeys[KindSynced] = change(sp("none"))
 		pp.Overridable = &[]string{"passkey_synced_uv"}
 		must2(t)(s.UpdatePolicy(ctx, carol, DefaultSettingsID, pp))
 		var hp PolicyPatch
-		hp.Passkeys[KindSyncedUV] = spp(sp("second-factor"))
+		hp.Passkeys[KindSyncedUV] = change(sp("second-factor"))
 		_, own := must2(t)(s.UpdatePolicy(ctx, carol, hr.ID, hp))
 		if v := own.Policy.PasskeySyncedUV; v == nil || *v != "second-factor" {
 			t.Errorf("hr stored: %+v", own.Policy)
@@ -263,7 +261,7 @@ func TestPasskeyUses(t *testing.T) {
 		}
 		// Locked: a client may not set passkey_key.
 		var lp PolicyPatch
-		lp.Passkeys[KindKey] = spp(sp("sign-in"))
+		lp.Passkeys[KindKey] = change(sp("sign-in"))
 		_, _, err = s.UpdatePolicy(ctx, carol, hr.ID, lp)
 		var le *LockedError
 		if !errors.As(err, &le) || le.Field != "passkey_key" {
@@ -271,7 +269,7 @@ func TestPasskeyUses(t *testing.T) {
 		}
 		// An unknown use, on the default and on a client.
 		var bad PolicyPatch
-		bad.Passkeys[KindKey] = spp(sp("always"))
+		bad.Passkeys[KindKey] = change(sp("always"))
 		_, _, err = s.UpdatePolicy(ctx, carol, DefaultSettingsID, bad)
 		wantInvalid(t, err, "passkey_key")
 		// Audit: each change with old and new.
@@ -283,7 +281,7 @@ func TestPasskeyUses(t *testing.T) {
 			t.Errorf("default detail %s", d)
 		}
 		// Unset again.
-		hp.Passkeys[KindSyncedUV] = spp(nil)
+		hp.Passkeys[KindSyncedUV] = change[string](nil)
 		must2(t)(s.UpdatePolicy(ctx, carol, hr.ID, hp))
 		if settingsRows(t, gdb, hr.ID) != 0 {
 			t.Error("empty row kept")
@@ -321,7 +319,7 @@ func TestMigratePasskeyLevel(t *testing.T) {
 	each(t, func(t *testing.T, s *Service, gdb *gorm.DB) {
 		// Not over a stored use.
 		var p PolicyPatch
-		p.Passkeys[KindSynced] = spp(sp("none"))
+		p.Passkeys[KindSynced] = change(sp("none"))
 		must2(t)(s.UpdatePolicy(ctx, carol, DefaultSettingsID, p))
 		if ok, err := s.MigratePasskeyLevel(ctx, "sign-in"); err != nil || ok {
 			t.Errorf("over a stored use: %v %v", ok, err)
@@ -344,13 +342,13 @@ func TestMigratePasskeyLevel(t *testing.T) {
 			t.Errorf("configured: %v", got)
 		}
 		var p PolicyPatch
-		p.Passkeys[KindKey] = spp(sp("sign-in"))
+		p.Passkeys[KindKey] = change(sp("sign-in"))
 		_, _, err := s.UpdatePolicy(ctx, carol, DefaultSettingsID, p)
 		var ce *ConfiguredError
 		if !errors.As(err, &ce) || ce.Field != "passkey_key" {
 			t.Errorf("configured write: %v", err)
 		}
-		p.Passkeys[KindKey] = spp(sp("none"))
+		p.Passkeys[KindKey] = change(sp("none"))
 		must2(t)(s.UpdatePolicy(ctx, carol, DefaultSettingsID, p))
 	})
 }
@@ -364,7 +362,7 @@ func TestPolicyConcurrent(t *testing.T) {
 		must2(t)(s.UpdatePolicy(ctx, carol, DefaultSettingsID, PolicyPatch{Overridable: &[]string{"require_mfa"}}))
 		errs := make(chan error, 2)
 		go func() {
-			_, _, err := s.UpdatePolicy(ctx, carol, c.ID, PolicyPatch{RequireMFA: bpp(bp(true))})
+			_, _, err := s.UpdatePolicy(ctx, carol, c.ID, PolicyPatch{RequireMFA: change(bp(true))})
 			errs <- err
 		}()
 		go func() { errs <- s.DeleteClient(ctx, carol, c.ID) }()

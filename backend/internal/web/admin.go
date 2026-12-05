@@ -537,11 +537,7 @@ func (o *optional[T]) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// patch turns a set optional into the directory's "change to this, or clear" double pointer.
-func (o optional[T]) patch() **T {
-	if !o.set {
-		return nil
-	}
-	v := o.value
-	return &v
+// patch is the optional as a field of a directory patch.
+func (o optional[T]) patch() directory.Change[T] {
+	return directory.Change[T]{Set: o.set, Value: o.value}
 }

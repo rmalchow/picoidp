@@ -78,7 +78,7 @@ func TestConfigure(t *testing.T) {
 		wiki := newClient(t, s, "wiki")
 		signups := must[Folder](t)(s.CreateFolder(ctx, carol, RootID, "signups"))
 		// The stored default names an existing folder and opens sign-up.
-		must2(t)(s.UpdatePolicy(ctx, carol, DefaultSettingsID, PolicyPatch{AllowSignup: bpp(bp(true)), SignupFolderID: idpp(&signups.ID)}))
+		must2(t)(s.UpdatePolicy(ctx, carol, DefaultSettingsID, PolicyPatch{AllowSignup: change(bp(true)), SignupFolderID: change(&signups.ID)}))
 		if g := must[SignUp](t)(s.SignUpFor(ctx, "")); !g.Open {
 			t.Fatalf("stored sign-up: %+v", g)
 		}
@@ -190,10 +190,10 @@ func TestConfiguredReads(t *testing.T) {
 		must[Settings](t)(s.UpdateTheme(ctx, carol, DefaultSettingsID, ThemePatch{Wordmark: sp("Stored"), Heading: sp("Stored heading"),
 			Message: sp("Stored message"), Accent: sp("#c2410c")}))
 		must[Settings](t)(s.SetThemeImage(ctx, carol, DefaultSettingsID, "logo", &storedLogo))
-		must2(t)(s.UpdatePolicy(ctx, carol, DefaultSettingsID, PolicyPatch{RequireMFA: bpp(bp(false)), RequirePasskey: bpp(bp(false)),
-			AllowSignup: bpp(bp(false)), RequireApproval: bpp(bp(false)), SignupFolderID: idpp(&other.ID),
+		must2(t)(s.UpdatePolicy(ctx, carol, DefaultSettingsID, PolicyPatch{RequireMFA: change(bp(false)), RequirePasskey: change(bp(false)),
+			AllowSignup: change(bp(false)), RequireApproval: change(bp(false)), SignupFolderID: change(&other.ID),
 			Overridable: &[]string{"require_mfa", "require_passkey", "allow_signup", "require_approval", "signup_folder_id"}}))
-		must2(t)(s.UpdatePolicy(ctx, carol, wiki.ID, PolicyPatch{RequireMFA: bpp(bp(false))}))
+		must2(t)(s.UpdatePolicy(ctx, carol, wiki.ID, PolicyPatch{RequireMFA: change(bp(false))}))
 		storedDef := storedRow(t, gdb, DefaultSettingsID)
 		storedWiki := storedRow(t, gdb, wiki.ID)
 
@@ -308,7 +308,7 @@ func TestConfiguredWrites(t *testing.T) {
 		logo := must[ThemeImage](t)(NormalizeLogo(ctx, pngBytes(t, testImage(100, 50))))
 		must[Settings](t)(s.UpdateTheme(ctx, carol, DefaultSettingsID, ThemePatch{Accent: sp("#c2410c")}))
 		must2(t)(s.UpdatePolicy(ctx, carol, DefaultSettingsID, PolicyPatch{Overridable: &[]string{"require_mfa", "require_passkey"}}))
-		must2(t)(s.UpdatePolicy(ctx, carol, crm.ID, PolicyPatch{RequireMFA: bpp(bp(false))}))
+		must2(t)(s.UpdatePolicy(ctx, carol, crm.ID, PolicyPatch{RequireMFA: change(bp(false))}))
 		storedDef, storedCrm := storedRow(t, gdb, DefaultSettingsID), storedRow(t, gdb, crm.ID)
 		nEvents := func() int { return len(events(t, gdb, "theme.update")) + len(events(t, gdb, "policy.update")) }
 		before := nEvents()
@@ -343,18 +343,18 @@ func TestConfiguredWrites(t *testing.T) {
 		conf(err, "logo")
 		_, err = s.SetThemeImage(ctx, carol, DefaultSettingsID, "logo", nil)
 		conf(err, "logo")
-		_, _, err = s.UpdatePolicy(ctx, carol, DefaultSettingsID, PolicyPatch{RequireMFA: bpp(bp(false)), RequireApproval: bpp(bp(true))})
+		_, _, err = s.UpdatePolicy(ctx, carol, DefaultSettingsID, PolicyPatch{RequireMFA: change(bp(false)), RequireApproval: change(bp(true))})
 		conf(err, "require_mfa")
-		_, _, err = s.UpdatePolicy(ctx, carol, DefaultSettingsID, PolicyPatch{RequireMFA: bpp(nil)})
+		_, _, err = s.UpdatePolicy(ctx, carol, DefaultSettingsID, PolicyPatch{RequireMFA: change[bool](nil)})
 		conf(err, "require_mfa")
 		_, _, err = s.UpdatePolicy(ctx, carol, DefaultSettingsID, PolicyPatch{Overridable: &[]string{"require_passkey", "allow_signup"}})
 		conf(err, "overridable")
 		other := must[Folder](t)(s.CreateFolder(ctx, carol, RootID, "other"))
-		_, _, err = s.UpdatePolicy(ctx, carol, DefaultSettingsID, PolicyPatch{SignupFolderID: idpp(&other.ID)})
+		_, _, err = s.UpdatePolicy(ctx, carol, DefaultSettingsID, PolicyPatch{SignupFolderID: change(&other.ID)})
 		conf(err, "signup_folder_id")
-		_, _, err = s.UpdatePolicy(ctx, carol, crm.ID, PolicyPatch{RequirePasskey: bpp(nil)})
+		_, _, err = s.UpdatePolicy(ctx, carol, crm.ID, PolicyPatch{RequirePasskey: change[bool](nil)})
 		conf(err, "require_passkey")
-		_, _, err = s.UpdatePolicy(ctx, carol, crm.ID, PolicyPatch{RequirePasskey: bpp(bp(false))})
+		_, _, err = s.UpdatePolicy(ctx, carol, crm.ID, PolicyPatch{RequirePasskey: change(bp(false))})
 		conf(err, "require_passkey")
 		if nEvents() != before {
 			t.Errorf("refused writes recorded events")
@@ -377,26 +377,26 @@ func TestConfiguredWrites(t *testing.T) {
 			t.Errorf("stored after the same value: %+v", got.Theme)
 		}
 		// null for the configured folder that was not found counts as its value.
-		must2(t)(s.UpdatePolicy(ctx, carol, DefaultSettingsID, PolicyPatch{RequireMFA: bpp(bp(true)), SignupFolderID: idpp(nil),
-			Overridable: &[]string{"require_passkey"}, RequireApproval: bpp(bp(true))}))
+		must2(t)(s.UpdatePolicy(ctx, carol, DefaultSettingsID, PolicyPatch{RequireMFA: change(bp(true)), SignupFolderID: change[uuid.UUID](nil),
+			Overridable: &[]string{"require_passkey"}, RequireApproval: change(bp(true))}))
 		evs = events(t, gdb, "policy.update")
 		if d := evs[len(evs)-1].Detail; !strings.Contains(d, `"require_approval":[null,true]`) || strings.Contains(d, "require_mfa") ||
 			strings.Contains(d, "overridable") || strings.Contains(d, "signup_folder_id") {
 			t.Errorf("event: %s", d)
 		}
-		must2(t)(s.UpdatePolicy(ctx, carol, crm.ID, PolicyPatch{RequirePasskey: bpp(bp(true))}))
+		must2(t)(s.UpdatePolicy(ctx, carol, crm.ID, PolicyPatch{RequirePasskey: change(bp(true))}))
 		if got := storedRow(t, gdb, crm.ID); got.Policy.RequirePasskey != nil {
 			t.Errorf("configured value stored: %+v", got.Policy)
 		}
 
 		// The lock check uses the configured overridable: require_mfa locked though stored overridable.
-		_, _, err = s.UpdatePolicy(ctx, carol, crm.ID, PolicyPatch{RequireMFA: bpp(bp(true))})
+		_, _, err = s.UpdatePolicy(ctx, carol, crm.ID, PolicyPatch{RequireMFA: change(bp(true))})
 		var le *LockedError
 		if !errors.As(err, &le) || le.Field != "require_mfa" {
 			t.Errorf("lock under the configured overridable: %v", err)
 		}
 		// Unsetting a locked value stays possible.
-		must2(t)(s.UpdatePolicy(ctx, carol, crm.ID, PolicyPatch{RequireMFA: bpp(nil)}))
+		must2(t)(s.UpdatePolicy(ctx, carol, crm.ID, PolicyPatch{RequireMFA: change[bool](nil)}))
 
 		// A Service without Configure (the seed) writes stored values as before.
 		plain := New(gdb, slog.New(slog.DiscardHandler))

@@ -195,3 +195,10 @@ type InvalidError struct {
 }
 
 func (e *InvalidError) Error() string { return e.Field + ": " + e.Reason }
+
+// Change is a nullable field of a patch: not given (Set false), given as null (Value nil), or
+// given a value.
+type Change[T any] struct {
+	Set   bool
+	Value *T // nil: null
+}

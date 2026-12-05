@@ -161,12 +161,11 @@ type policy struct {
 }
 
 var policies = func() []policy {
-	yes := true
-	on := &yes
+	on := directory.Change[bool]{Set: true, Value: new(true)}
 	return []policy{
 		{"", directory.PolicyPatch{Overridable: &directory.PolicyFields}, ""},
-		{"crm", directory.PolicyPatch{RequirePasskey: &on}, ""},
-		{"wiki", directory.PolicyPatch{AllowSignup: &on, RequireApproval: &on}, "signups"},
+		{"crm", directory.PolicyPatch{RequirePasskey: on}, ""},
+		{"wiki", directory.PolicyPatch{AllowSignup: on, RequireApproval: on}, "signups"},
 	}
 }()
 
@@ -533,8 +532,7 @@ func (s *seeder) policy(p policy) error {
 		if err != nil {
 			return err
 		}
-		fp := &f
-		patch.SignupFolderID = &fp
+		patch.SignupFolderID = directory.Change[uuid.UUID]{Set: true, Value: &f}
 	}
 	_, _, err = s.dir.UpdatePolicy(s.ctx, directory.System, id, patch)
 	var locked *directory.LockedError

@@ -103,8 +103,7 @@ func TestStepUpPages(t *testing.T) {
 			t.Fatal(err)
 		}
 		var lower directory.PolicyPatch
-		v := new("second-factor")
-		lower.Passkeys[directory.KindSyncedUV] = &v
+		lower.Passkeys[directory.KindSyncedUV] = directory.Change[string]{Set: true, Value: new("second-factor")}
 		setPolicy(t, f.dir, directory.DefaultSettingsID, lower)
 		if u := location(t, f.do(t, "GET", "/login/mfa?return="+url.QueryEscape(ret), next, nil)); u.Path != "/login" || u.Query().Get("return") != ret {
 			t.Errorf("passkey alone: %s", u)

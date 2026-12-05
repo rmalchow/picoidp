@@ -259,12 +259,12 @@ type LockedError struct{ Field string }
 
 func (e *LockedError) Error() string { return e.Field + ": locked by the default" }
 
-// PolicyPatch changes the non-nil fields: a non-nil pointer to nil unsets one. Overridable, the
-// default's only, replaces the list.
+// PolicyPatch changes the fields set: set to null, a field is unset. Overridable, the default's
+// only, replaces the list when non-nil.
 type PolicyPatch struct {
-	RequireMFA, RequirePasskey, AllowSignup, RequireApproval **bool
-	Passkeys                                                 [4]**string // by PasskeyKind
-	SignupFolderID                                           **uuid.UUID
+	RequireMFA, RequirePasskey, AllowSignup, RequireApproval Change[bool]
+	Passkeys                                                 [4]Change[string] // by PasskeyKind
+	SignupFolderID                                           Change[uuid.UUID]
 	Overridable                                              *[]string
 }
 
@@ -316,8 +316,8 @@ func uuidVal(id *uuid.UUID) any {
 // signup_folder_id); whether the caller may name it is the caller's check.
 func (s *Service) UpdatePolicy(ctx context.Context, actor Actor, id uuid.UUID, p PolicyPatch) (def, own Settings, err error) {
 	for k, v := range p.Passkeys {
-		if v != nil && *v != nil {
-			if _, ok := ParsePasskeyUse(**v); !ok {
+		if v.Set && v.Value != nil {
+			if _, ok := ParsePasskeyUse(*v.Value); !ok {
 				return def, own, invalid(PasskeyFields[k], "must be sign-in, second-factor or none")
 			}
 		}
@@ -372,46 +372,46 @@ func (s *Service) UpdatePolicy(ctx context.Context, actor Actor, id uuid.UUID, p
 		changes, cols := map[string]any{}, map[string]any{}
 		for _, f := range []struct {
 			name string
-			v    **bool
+			v    Change[bool]
 		}{{"require_mfa", p.RequireMFA}, {"require_passkey", p.RequirePasskey},
 			{"allow_signup", p.AllowSignup}, {"require_approval", p.RequireApproval}} {
 			dst := own.Policy.field(f.name)
-			if f.v == nil || eqBool(*f.v, *dst) {
+			if !f.v.Set || eqBool(f.v.Value, *dst) {
 				continue
 			}
-			if *f.v != nil && slices.Contains(locked, f.name) {
+			if f.v.Value != nil && slices.Contains(locked, f.name) {
 				return &LockedError{Field: f.name}
 			}
-			changes[f.name] = [2]any{boolVal(*dst), boolVal(*f.v)}
-			cols[f.name] = *f.v
-			*dst = *f.v
+			changes[f.name] = [2]any{boolVal(*dst), boolVal(f.v.Value)}
+			cols[f.name] = f.v.Value
+			*dst = f.v.Value
 		}
 		for k, v := range p.Passkeys {
 			name, dst := PasskeyFields[k], own.Policy.passkey(PasskeyKind(k))
-			if v == nil || eqStr(*v, *dst) {
+			if !v.Set || eqStr(v.Value, *dst) {
 				continue
 			}
-			if *v != nil && slices.Contains(locked, name) {
+			if v.Value != nil && slices.Contains(locked, name) {
 				return &LockedError{Field: name}
 			}
-			changes[name] = [2]any{strVal(*dst), strVal(*v)}
-			cols[name] = *v
-			*dst = *v
+			changes[name] = [2]any{strVal(*dst), strVal(v.Value)}
+			cols[name] = v.Value
+			*dst = v.Value
 		}
-		if f := p.SignupFolderID; f != nil && !eqUUID(*f, own.Policy.SignupFolderID) {
-			if *f != nil && slices.Contains(locked, "signup_folder_id") {
+		if f := p.SignupFolderID; f.Set && !eqUUID(f.Value, own.Policy.SignupFolderID) {
+			if f.Value != nil && slices.Contains(locked, "signup_folder_id") {
 				return &LockedError{Field: "signup_folder_id"}
 			}
-			if *f != nil {
-				if found, err := exists(tx, &Folder{}, "id = ?", **f); err != nil {
+			if f.Value != nil {
+				if found, err := exists(tx, &Folder{}, "id = ?", *f.Value); err != nil {
 					return err
 				} else if !found {
 					return invalid("signup_folder_id", "not a folder")
 				}
 			}
-			changes["signup_folder_id"] = [2]any{uuidVal(own.Policy.SignupFolderID), uuidVal(*f)}
-			cols["signup_folder_id"] = *f
-			own.Policy.SignupFolderID = *f
+			changes["signup_folder_id"] = [2]any{uuidVal(own.Policy.SignupFolderID), uuidVal(f.Value)}
+			cols["signup_folder_id"] = f.Value
+			own.Policy.SignupFolderID = f.Value
 		}
 		if ovr != nil && *ovr != own.Policy.Overridable {
 			changes["overridable"] = [2]any{own.Policy.OverridableList(), Policy{Overridable: *ovr}.OverridableList()}
@@ -531,8 +531,7 @@ func (s *Service) MigratePasskeyLevel(ctx context.Context, level string) (bool, 
 	}
 	var p PolicyPatch
 	for k, u := range uses {
-		v := new(u.String())
-		p.Passkeys[k] = &v
+		p.Passkeys[k] = Change[string]{Set: true, Value: new(u.String())}
 	}
 	_, _, err = s.UpdatePolicy(ctx, System, DefaultSettingsID, p)
 	return err == nil, err

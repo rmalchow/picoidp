@@ -23,7 +23,7 @@ type UserInput struct {
 	ExpiresAt   *time.Time // nil: never
 }
 
-// UserPatch changes the non-nil fields. ExpiresAt set to a pointer to nil means "never".
+// UserPatch changes the non-nil fields and ExpiresAt when set; set to null it means "never".
 type UserPatch struct {
 	Username    *string
 	Email       *string
@@ -31,7 +31,7 @@ type UserPatch struct {
 	GivenName   *string
 	FamilyName  *string
 	Enabled     *bool
-	ExpiresAt   **time.Time
+	ExpiresAt   Change[time.Time]
 }
 
 // User returns one user.
@@ -254,8 +254,8 @@ func (s *Service) UpdateUser(ctx context.Context, actor Actor, id uuid.UUID, p U
 			changes["enabled"] = [2]any{u.Enabled, *p.Enabled}
 			u.Enabled = *p.Enabled
 		}
-		if p.ExpiresAt != nil {
-			v := utcPtr(*p.ExpiresAt)
+		if p.ExpiresAt.Set {
+			v := utcPtr(p.ExpiresAt.Value)
 			if (v == nil) != (u.ExpiresAt == nil) || (v != nil && !v.Equal(*u.ExpiresAt)) {
 				changes["expires_at"] = [2]any{u.ExpiresAt, v}
 				u.ExpiresAt = v

@@ -15,11 +15,9 @@ import (
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
 )
 
-func pb(v bool) **bool { p := &v; return &p }
+func pb(v bool) directory.Change[bool] { return directory.Change[bool]{Set: true, Value: &v} }
 
-func unsetStr() **string { var p *string; return &p }
-
-var unset **bool = func() **bool { var p *bool; return &p }()
+var unsetStr, unset = directory.Change[string]{Set: true}, directory.Change[bool]{Set: true}
 
 // setPolicy writes a policy patch for id (the default or a client).
 func (f *fx) setPolicy(id uuid.UUID, p directory.PolicyPatch) {
@@ -163,7 +161,7 @@ func (f *fx) withKinds(sess *auth.Session, amr, passkeys string) *auth.Session {
 	return &s
 }
 
-func pu(v string) **string { p := &v; return &p }
+func pu(v string) directory.Change[string] { return directory.Change[string]{Set: true, Value: &v} }
 
 // TestAuthorizePasskeyUses is passkey-matrix design.md Decisions 8 and 9 at the authorization
 // endpoint: the client's passkey uses judge the session, a session holding the password steps
@@ -195,7 +193,7 @@ func TestAuthorizePasskeyUses(t *testing.T) {
 			t.Errorf("legacy: %+v", res)
 		}
 		// A touch-only key alone, which the default lets sign in, with acr_values=mfa: /login.
-		f.setPolicy(directory.DefaultSettingsID, directory.PolicyPatch{Passkeys: [4]**string{nil, pu("sign-in")}})
+		f.setPolicy(directory.DefaultSettingsID, directory.PolicyPatch{Passkeys: [4]directory.Change[string]{directory.KindKey: pu("sign-in")}})
 		key := f.withKinds(sess, "hwk", "key")
 		if res := f.authorize(f.wiki, key); res.Outcome != Redirect {
 			t.Errorf("key alone: %+v", res)
@@ -281,12 +279,12 @@ func TestGrantPolicy(t *testing.T) {
 		if _, err := f.refresh(f.wiki, rt3); errCode(err) != "invalid_grant" {
 			t.Errorf("refresh after a use lowered: %v", err)
 		}
-		f.setPolicy(directory.DefaultSettingsID, directory.PolicyPatch{Passkeys: [4]**string{nil, pu("none"), nil, pu("none")}})
+		f.setPolicy(directory.DefaultSettingsID, directory.PolicyPatch{Passkeys: [4]directory.Change[string]{directory.KindKey: pu("none"), directory.KindSynced: pu("none")}})
 		f.setPolicy(f.wiki.ID, directory.PolicyPatch{RequirePasskey: pb(true)})
 		if _, err := f.refresh(f.wiki, legacy); err != nil {
 			t.Errorf("legacy refresh: %v", err)
 		}
-		f.setPolicy(directory.DefaultSettingsID, directory.PolicyPatch{Passkeys: [4]**string{nil, unsetStr(), nil, unsetStr()}})
+		f.setPolicy(directory.DefaultSettingsID, directory.PolicyPatch{Passkeys: [4]directory.Change[string]{directory.KindKey: unsetStr, directory.KindSynced: unsetStr}})
 		if _, err := f.refresh(f.wiki, keyRT); err != nil {
 			t.Errorf("key refresh: %v", err)
 		}

@@ -34,11 +34,10 @@ func (f *fixture) setUses(t *testing.T, u ...string) {
 	t.Helper()
 	var p directory.PolicyPatch
 	for i, n := range u {
-		v := new(n)
+		p.Passkeys[i] = directory.Change[string]{Set: true, Value: new(n)}
 		if n == "" {
-			v = nil
+			p.Passkeys[i].Value = nil
 		}
-		p.Passkeys[i] = &v
 	}
 	if _, _, err := f.dir.UpdatePolicy(ctx, directory.System, directory.DefaultSettingsID, p); err != nil {
 		t.Fatal(err)

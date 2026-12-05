@@ -73,10 +73,9 @@ func signupSetup(t *testing.T, gdb *gorm.DB, approval bool) *signupSite {
 	if s.signups, err = dir.CreateFolder(ctx, s.admin, directory.RootID, "signups"); err != nil {
 		t.Fatal(err)
 	}
-	on, appr := true, approval
-	pon, pappr, pf := &on, &appr, &s.signups.ID
 	if _, _, err := dir.UpdatePolicy(ctx, s.admin, directory.DefaultSettingsID, directory.PolicyPatch{
-		AllowSignup: &pon, RequireApproval: &pappr, SignupFolderID: &pf, Overridable: &directory.PolicyFields,
+		AllowSignup: on(), RequireApproval: directory.Change[bool]{Set: true, Value: &approval},
+		SignupFolderID: directory.Change[uuid.UUID]{Set: true, Value: &s.signups.ID}, Overridable: &directory.PolicyFields,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -240,9 +239,8 @@ func TestSignupPages(t *testing.T) {
 		}
 
 		// Closed: GET /signup redirects to /login, the link is gone, POST is 403.
-		off := false
-		poff := &off
-		if _, _, err := s.dir.UpdatePolicy(ctx, s.admin, directory.DefaultSettingsID, directory.PolicyPatch{AllowSignup: &poff}); err != nil {
+		off := directory.PolicyPatch{AllowSignup: directory.Change[bool]{Set: true, Value: new(false)}}
+		if _, _, err := s.dir.UpdatePolicy(ctx, s.admin, directory.DefaultSettingsID, off); err != nil {
 			t.Fatal(err)
 		}
 		if resp := s.do(t, "GET", "/signup?return=/profile/", "", nil); resp.StatusCode != 303 || resp.Header.Get("Location") != "/login?return=%2Fprofile%2F" {

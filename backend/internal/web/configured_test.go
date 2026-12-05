@@ -65,7 +65,7 @@ func TestConfiguredAdmin(t *testing.T) {
 			t.Fatal(err)
 		}
 		setPolicy(t, f.dir, directory.DefaultSettingsID, directory.PolicyPatch{Overridable: &[]string{"require_mfa", "require_passkey"}})
-		setPolicy(t, f.dir, crm.ID, directory.PolicyPatch{RequireMFA: func() **bool { v := bv(false); return &v }()})
+		setPolicy(t, f.dir, crm.ID, directory.PolicyPatch{RequireMFA: directory.Change[bool]{Set: true, Value: bv(false)}})
 		logo := logoPNG(t, 200, 50, color.RGBA{11, 92, 173, 255})
 		configureDir(t, f.dir, &directory.Configured{
 			Default: directory.ConfiguredScope{

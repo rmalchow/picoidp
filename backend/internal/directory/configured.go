@@ -216,32 +216,32 @@ func (sc ConfiguredScope) policyConfigured(p *PolicyPatch, ovr **string) error {
 	c := sc.Settings.Policy
 	for _, f := range []struct {
 		name string
-		v    ***bool
+		v    *Change[bool]
 	}{{"require_mfa", &p.RequireMFA}, {"require_passkey", &p.RequirePasskey},
 		{"allow_signup", &p.AllowSignup}, {"require_approval", &p.RequireApproval}} {
-		if *f.v == nil || !sc.has(f.name) {
+		if !f.v.Set || !sc.has(f.name) {
 			continue
 		}
-		if !eqBool(**f.v, *c.field(f.name)) {
+		if !eqBool(f.v.Value, *c.field(f.name)) {
 			return &ConfiguredError{Field: f.name}
 		}
-		*f.v = nil
+		f.v.Set = false
 	}
 	for k, name := range PasskeyFields {
-		if v := &p.Passkeys[k]; *v != nil && sc.has(name) {
-			if !eqStr(**v, c.Passkey(PasskeyKind(k))) {
+		if v := &p.Passkeys[k]; v.Set && sc.has(name) {
+			if !eqStr(v.Value, c.Passkey(PasskeyKind(k))) {
 				return &ConfiguredError{Field: name}
 			}
-			*v = nil
+			v.Set = false
 		}
 	}
-	if p.SignupFolderID != nil && sc.has("signup_folder_id") {
-		v, cf := *p.SignupFolderID, c.SignupFolderID
+	if p.SignupFolderID.Set && sc.has("signup_folder_id") {
+		v, cf := p.SignupFolderID.Value, c.SignupFolderID
 		missing := cf != nil && *cf == uuid.Nil
 		if !(v == nil && missing) && !eqUUID(v, cf) {
 			return &ConfiguredError{Field: "signup_folder_id"}
 		}
-		p.SignupFolderID = nil
+		p.SignupFolderID.Set = false
 	}
 	if *ovr != nil && sc.has("overridable") {
 		if **ovr != c.Overridable {

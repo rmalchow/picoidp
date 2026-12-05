@@ -17,9 +17,6 @@ import (
 
 func idp(id uuid.UUID) *uuid.UUID { return &id }
 
-// idpp is a patch value for the folder: unset as idpp(nil).
-func idpp(id *uuid.UUID) **uuid.UUID { return &id }
-
 func TestSignupMigration(t *testing.T) {
 	dbtest.EachUpTo(t, 15, func(t *testing.T, gdb *gorm.DB) {
 		created := time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)
@@ -114,12 +111,12 @@ func TestSignUpFor(t *testing.T) {
 			t.Errorf("idp-admin: %+v", g)
 		}
 		// On without a folder: closed.
-		must2(t)(s.UpdatePolicy(ctx, carol, DefaultSettingsID, PolicyPatch{AllowSignup: bpp(bp(true))}))
+		must2(t)(s.UpdatePolicy(ctx, carol, DefaultSettingsID, PolicyPatch{AllowSignup: change(bp(true))}))
 		if g := su(""); g.Open {
 			t.Errorf("no folder: %+v", g)
 		}
 		// With a folder and approval: open for the default, the unknown client, idp-admin and crm.
-		must2(t)(s.UpdatePolicy(ctx, carol, DefaultSettingsID, PolicyPatch{SignupFolderID: idpp(&signups.ID), RequireApproval: bpp(bp(true))}))
+		must2(t)(s.UpdatePolicy(ctx, carol, DefaultSettingsID, PolicyPatch{SignupFolderID: change(&signups.ID), RequireApproval: change(bp(true))}))
 		for _, slug := range []string{"", "nope", "idp-admin", "crm"} {
 			if g := su(slug); !g.Open || g.Folder.ID != signups.ID || !g.Approval {
 				t.Errorf("%q: %+v", slug, g)
@@ -127,7 +124,7 @@ func TestSignUpFor(t *testing.T) {
 		}
 		// Locked folder: crm's own folder kept but ignored.
 		must2(t)(s.UpdatePolicy(ctx, carol, DefaultSettingsID, PolicyPatch{Overridable: &[]string{"signup_folder_id"}}))
-		must2(t)(s.UpdatePolicy(ctx, carol, crm.ID, PolicyPatch{SignupFolderID: idpp(&crmSignups.ID)}))
+		must2(t)(s.UpdatePolicy(ctx, carol, crm.ID, PolicyPatch{SignupFolderID: change(&crmSignups.ID)}))
 		if g := su("crm"); g.Folder.ID != crmSignups.ID || g.ClientID != "crm" {
 			t.Errorf("crm's folder: %+v", g)
 		}
@@ -163,7 +160,7 @@ func TestUpdatePolicySignup(t *testing.T) {
 		alice := must[User](t)(s.CreateUser(ctx, carol, RootID, user("alice")))
 
 		def, _ := must2(t)(s.UpdatePolicy(ctx, carol, DefaultSettingsID, PolicyPatch{
-			AllowSignup: bpp(bp(true)), RequireApproval: bpp(bp(false)), SignupFolderID: idpp(&signups.ID),
+			AllowSignup: change(bp(true)), RequireApproval: change(bp(false)), SignupFolderID: change(&signups.ID),
 			Overridable: &[]string{"signup_folder_id", "allow_signup", "require_approval"},
 		}))
 		if p := def.Policy; !*p.AllowSignup || *p.RequireApproval || *p.SignupFolderID != signups.ID || p.Overridable != "allow_signup require_approval signup_folder_id" {
@@ -179,26 +176,26 @@ func TestUpdatePolicySignup(t *testing.T) {
 		}
 
 		// Not a folder, missing: refused naming the field.
-		_, _, err = s.UpdatePolicy(ctx, carol, DefaultSettingsID, PolicyPatch{SignupFolderID: idpp(&alice.ID)})
+		_, _, err = s.UpdatePolicy(ctx, carol, DefaultSettingsID, PolicyPatch{SignupFolderID: change(&alice.ID)})
 		wantInvalid(t, err, "signup_folder_id")
-		_, _, err = s.UpdatePolicy(ctx, carol, DefaultSettingsID, PolicyPatch{SignupFolderID: idpp(idp(uuid.Must(uuid.NewV7())))})
+		_, _, err = s.UpdatePolicy(ctx, carol, DefaultSettingsID, PolicyPatch{SignupFolderID: change(idp(uuid.Must(uuid.NewV7())))})
 		wantInvalid(t, err, "signup_folder_id")
 
 		// Client: own values, then unset.
-		_, own := must2(t)(s.UpdatePolicy(ctx, carol, crm.ID, PolicyPatch{SignupFolderID: idpp(&other.ID), AllowSignup: bpp(bp(false))}))
+		_, own := must2(t)(s.UpdatePolicy(ctx, carol, crm.ID, PolicyPatch{SignupFolderID: change(&other.ID), AllowSignup: change(bp(false))}))
 		if *own.Policy.SignupFolderID != other.ID || *own.Policy.AllowSignup {
 			t.Errorf("client: %+v", own.Policy)
 		}
-		_, own = must2(t)(s.UpdatePolicy(ctx, carol, crm.ID, PolicyPatch{SignupFolderID: idpp(nil), AllowSignup: bpp(nil)}))
+		_, own = must2(t)(s.UpdatePolicy(ctx, carol, crm.ID, PolicyPatch{SignupFolderID: change[uuid.UUID](nil), AllowSignup: change[bool](nil)}))
 		if !own.Policy.IsZero() || settingsRows(t, gdb, crm.ID) != 0 {
 			t.Errorf("unset: %+v", own.Policy)
 		}
 		// Locked: 409 path for each sign-up field.
 		must2(t)(s.UpdatePolicy(ctx, carol, DefaultSettingsID, PolicyPatch{Overridable: &[]string{}}))
 		for name, p := range map[string]PolicyPatch{
-			"allow_signup":     {AllowSignup: bpp(bp(true))},
-			"require_approval": {RequireApproval: bpp(bp(true))},
-			"signup_folder_id": {SignupFolderID: idpp(&other.ID)},
+			"allow_signup":     {AllowSignup: change(bp(true))},
+			"require_approval": {RequireApproval: change(bp(true))},
+			"signup_folder_id": {SignupFolderID: change(&other.ID)},
 		} {
 			_, _, err := s.UpdatePolicy(ctx, carol, crm.ID, p)
 			var le *LockedError
@@ -207,7 +204,7 @@ func TestUpdatePolicySignup(t *testing.T) {
 			}
 		}
 		// Unset on the default.
-		def, _ = must2(t)(s.UpdatePolicy(ctx, carol, DefaultSettingsID, PolicyPatch{SignupFolderID: idpp(nil)}))
+		def, _ = must2(t)(s.UpdatePolicy(ctx, carol, DefaultSettingsID, PolicyPatch{SignupFolderID: change[uuid.UUID](nil)}))
 		if def.Policy.SignupFolderID != nil {
 			t.Errorf("default unset: %+v", def.Policy)
 		}

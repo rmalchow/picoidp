@@ -51,8 +51,10 @@ func signupEach(t *testing.T, approval bool, fn func(t *testing.T, f *signupFixt
 	})
 }
 
-func boolpp(v bool) **bool          { p := &v; return &p }
-func idpp(v *uuid.UUID) **uuid.UUID { return &v }
+func boolpp(v bool) directory.Change[bool] { return directory.Change[bool]{Set: true, Value: &v} }
+func idpp(v *uuid.UUID) directory.Change[uuid.UUID] {
+	return directory.Change[uuid.UUID]{Set: true, Value: v}
+}
 
 func ninaForm() SignUpForm {
 	return SignUpForm{Username: "nina", Email: "nina@example.org", DisplayName: "Nina Ruiz",

@@ -269,11 +269,10 @@ func TestLoginPasskeyOff(t *testing.T) {
 func uses(u ...string) directory.PolicyPatch {
 	var p directory.PolicyPatch
 	for i, n := range u {
-		v := new(n)
+		p.Passkeys[i] = directory.Change[string]{Set: true, Value: new(n)}
 		if n == "" {
-			v = nil
+			p.Passkeys[i].Value = nil
 		}
-		p.Passkeys[i] = &v
 	}
 	return p
 }
@@ -310,7 +309,7 @@ func setPolicy(t *testing.T, dir *directory.Service, id uuid.UUID, p directory.P
 	}
 }
 
-func on() **bool { v := true; p := &v; return &p }
+func on() directory.Change[bool] { return directory.Change[bool]{Set: true, Value: new(true)} }
 
 // The passkey-only second-factor step (sign-in-policy design.md Decision 6).
 func TestPasskeyOnlyStep(t *testing.T) {

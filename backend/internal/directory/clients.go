@@ -105,8 +105,8 @@ type ClientInput struct {
 }
 
 // ClientPatch changes the non-nil fields. Slug and Confidential cannot change: a patch that
-// sets them to another value is refused naming the field. A lifetime set to a pointer to nil
-// means "the default".
+// sets them to another value is refused naming the field. A lifetime set to null means "the
+// default".
 type ClientPatch struct {
 	Slug           *string
 	Confidential   *bool
@@ -117,10 +117,10 @@ type ClientPatch struct {
 	LaunchURL      *string
 	SendGroups     *bool
 	GroupsFormat   *string
-	AccessTokenTTL **int
-	OnlineTTL      **int
-	OfflineIdleTTL **int
-	OfflineMaxTTL  **int
+	AccessTokenTTL Change[int]
+	OnlineTTL      Change[int]
+	OfflineIdleTTL Change[int]
+	OfflineMaxTTL  Change[int]
 }
 
 // ClientSecretHash is how a client secret is stored and compared: hex SHA-256.
@@ -371,13 +371,13 @@ func (s *Service) UpdateClient(ctx context.Context, actor Actor, id uuid.UUID, p
 				*dst = orEmpty(*v)
 			}
 		}
-		setTTL := func(name string, dst **int, v **int) {
-			if v == nil {
+		setTTL := func(name string, dst **int, v Change[int]) {
+			if !v.Set {
 				return
 			}
-			if (*v == nil) != (*dst == nil) || (*v != nil && **v != **dst) {
-				changes[name] = [2]any{*dst, *v}
-				*dst = *v
+			if (v.Value == nil) != (*dst == nil) || (v.Value != nil && *v.Value != **dst) {
+				changes[name] = [2]any{*dst, v.Value}
+				*dst = v.Value
 			}
 		}
 		setStr("name", &c.Name, p.Name)

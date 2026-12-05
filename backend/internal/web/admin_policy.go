@@ -219,7 +219,8 @@ func (h *handler) patchPolicy(w http.ResponseWriter, r *http.Request, a adm) {
 	p := directory.PolicyPatch{
 		RequireMFA: in.RequireMFA.patch(), RequirePasskey: in.RequirePasskey.patch(),
 		AllowSignup: in.AllowSignup.patch(), RequireApproval: in.RequireApproval.patch(),
-		Passkeys:       [4]**string{in.PasskeyKeyUV.patch(), in.PasskeyKey.patch(), in.PasskeySyncedUV.patch(), in.PasskeySynced.patch()},
+		Passkeys: [4]directory.Change[string]{directory.KindKeyUV: in.PasskeyKeyUV.patch(), directory.KindKey: in.PasskeyKey.patch(),
+			directory.KindSyncedUV: in.PasskeySyncedUV.patch(), directory.KindSynced: in.PasskeySynced.patch()},
 		SignupFolderID: in.SignupFolderID.patch(), Overridable: in.Overridable.value,
 	}
 	if _, _, err := h.dir.UpdatePolicy(r.Context(), a.actor(), id, p); err != nil {
