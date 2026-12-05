@@ -91,10 +91,17 @@ covers. Concrete instances go in scenarios; real exceptions are recorded as devi
 first time it appears. Prefer a worked example with real paths, tables and values from this repo
 over a definition. Record what was **rejected** and why. Length is not a fault here.
 
+**Small changes are short.** A UI tweak or other small change with no new behaviour, data or endpoint
+still needs a correct, complete spec delta (specs must always match the code), but its `proposal.md`
+is a few lines and `design.md` is optional: only the decisions a reviewer would ask about.
+
 ## Working rules
 
 - Implement changes in series, one at a time; each change gets an adversarial review pass before it
-  is implemented.
+  is implemented. Exception, the fast lane for small UI-only changes: one agent implements and writes the
+  short change, then an independent reviewer reads the diff and the spec delta, fixes what is wrong and
+  archives. Several small tweaks may share one change. Behaviour, security, data or API changes always
+  take the full lane (propose, review, implement, verify, archive).
 - Never `git commit -a`; commit with explicit pathspecs. Push only when asked.
 - Secrets live only in untracked files (`development/.env`, `development/traefik.env`), with
   committed `*.example` files. Never ask for secrets in chat; the owner fills those files.
