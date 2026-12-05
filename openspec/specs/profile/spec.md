@@ -299,12 +299,13 @@ number. The app SHALL show issued codes once, with a way to copy and to download
 `GET /api/me/applications` SHALL list the clients that have a launch URL and that the client gate admits
 the caller to, each with its client id, name and launch URL and, when the client has a logo, its logo
 URL, ordered by name. A client's login theme SHALL NOT supply its logo. The My apps section SHALL show
-each of them as a link to its launch URL with its logo, or a generic application icon when it has none,
-and an empty state when there is none. With more than 6 applications the section SHALL offer a filter
+each of them as a tile linking to its launch URL, opening a new tab, with its logo, or a generic application
+icon when it has none, its name and its launch URL's host, laid out and behaving as the admin Overview's
+My applications, and an empty state when there is none. With more than 6 applications the section SHALL offer a filter
 field narrowing the loaded list in the browser to the applications whose name or launch URL contains the
 typed text, ignoring case, SHALL show a one-line "No applications match" in the list's place when none
 does, and SHALL clear the field on Escape. The key "/" SHALL focus that field, unless the focus is in a
-text field, select or editable element, a modifier other than Shift is held or a dialog is open; elsewhere
+text field, select or editable element, a modifier other than Shift is held or a dialog or pop-up menu is open; elsewhere
 in the profile app it SHALL do nothing.
 
 #### Scenario: Gate applied

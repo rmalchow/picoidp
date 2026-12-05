@@ -89,7 +89,8 @@ The app SHALL offer a sidebar with Overview, Users, Groups, Clients and Folders 
 "Administration", Audit log and Settings, each only when offered, the heading only when one of them is,
 marking the section of the current view. The
 content area SHALL start at the same position on every page: every page SHALL open with a head of fixed
-height holding a breadcrumb row, a headline carrying the icon of its kind or view, a line below it and a
+height holding a breadcrumb row, a headline carrying the icon of its kind or view (a client's own logo, or the
+generic application icon when it has none), a line below it and a
 tab bar, each row kept, empty, when the page has nothing for it, also while its data loads. Each object SHALL be
 shown under `/admin/objects/{id}/{section}` with these sections: Attributes for every kind; Access, as the
 Access section requires; Theming and Sign-in for a client; and Audit, in that order. The Attributes section of a group SHALL list its members, that of a user
@@ -143,6 +144,10 @@ link to the profile app.
 - **WHEN** dave, who holds no ACL entry, opens the admin app
 - **THEN** the app says there is nothing this account may administer and links to the profile app
 
+#### Scenario: Client headline
+- **WHEN** an administrator opens `jellyfin`, which has the built-in logo `jellyfin`, and then `wiki`, which has no logo
+- **THEN** `jellyfin`'s headline shows the Jellyfin logo and `wiki`'s the generic application icon, at the size of the other kinds' icons
+
 ### Requirement: Permission-driven actions
 The app SHALL offer an operation on an object only when the object's effective permissions, as the admin API
 returns them, contain every permission the admin API requires on that object for the operation; a
@@ -153,6 +158,9 @@ object unchanged. Deleting, moving, removing a member, revoking an entry, removi
 removing second factors, an avatar or a theme image, and rotating a secret SHALL require a confirmation.
 Deleting an object SHALL be confirmed inline in the object's actions menu, which SHALL state the
 consequence of deleting an object of its kind; the menu's other actions SHALL be confirmed in a dialog.
+Such a dialog, and the inline delete confirmation, SHALL take the keyboard focus when it opens, on its first
+field or else its confirming action; Escape, Cancel or the confirmed action SHALL close it and return the
+focus to the control that opened it, or to the actions menu's button when that control is gone.
 
 #### Scenario: Read-only delegation
 - **WHEN** carol holds `credentials` and `read` on alice
@@ -181,6 +189,10 @@ consequence of deleting an object of its kind; the menu's other actions SHALL be
 #### Scenario: Delete confirmed in the menu
 - **WHEN** an administrator holding `delete` on the group `old-team` chooses Delete among its actions
 - **THEN** the menu itself states that its members and access entries go with it and offers "Confirm delete" and "Cancel", and `old-team` is deleted only on "Confirm delete"
+
+#### Scenario: Keyboard in the actions' dialogs
+- **WHEN** an administrator holding `write` on nina, who is disabled, presses Enter on "Enable…" beside her state, then Escape
+- **THEN** the dialog's "Enable" takes the focus, and Escape closes the dialog and returns the focus to "Enable…"
 
 ### Requirement: Object editing
 The app SHALL create folders, users, groups and clients one at a time, on the create page of their kind
@@ -349,7 +361,9 @@ The app SHALL offer a search over the admin API's search from every view, showin
 administrator types and all results under `/admin/search?q=`, linking each result to its object, and SHALL
 not query without a kind with fewer than 2 characters. On every view the key "/" SHALL focus that search
 without being typed, unless the focus is in a text field, select or editable element, a modifier other
-than Shift is held or a dialog is open. Results SHALL be shown in the order the API returns.
+than Shift is held or a dialog or pop-up menu is open. On a wide window the search SHALL be centred on
+the top bar where the brand and the user menu leave room for that; otherwise, and on a narrow window, it
+SHALL take the space between them. It SHALL never overlap either. Results SHALL be shown in the order the API returns.
 Where an operation needs a second object, the app SHALL let the administrator pick it by search, filtered to
 the kinds the operation accepts, and, where folders are accepted, from the folder tree on request; an object
 on which the caller lacks the permission the operation needs on it SHALL not be pickable: search SHALL not
@@ -403,6 +417,10 @@ picked for one operation SHALL be shown above the picker's field.
 #### Scenario: Slash typed into a field
 - **WHEN** an administrator presses "/" while typing in a user's Description field
 - **THEN** "/" is typed there and the top-bar search does not take the focus
+
+#### Scenario: Slash with a menu open
+- **WHEN** an administrator has opened an object's actions menu and presses "/"
+- **THEN** the top-bar search does not take the focus
 
 ### Requirement: Audit log in the app
 The app SHALL show an object's audit events in its Audit section and the whole directory's under
@@ -525,8 +543,9 @@ clients and folders as their sections list them by default (active users only; n
 roots), each linking to its section, and, for a caller offered the whole directory's audit log, its latest
 events and the sign-in statistics card. A caller who holds no more than `read` on any root SHALL be told
 that they may look but not change anything. For every caller, roots or none, the Overview SHALL show a
-section "My applications" listing the caller's applications as the admin API returns them, each with its
-logo or a generic application icon and its name, as a link to its launch URL opening a new tab, and SHALL
+section "My applications" listing the caller's applications as the admin API returns them, each as a tile
+with its logo or a generic application icon, its name and its launch URL's host, as a link to its launch URL
+opening a new tab, laid out and behaving as the profile app's My apps, and SHALL
 leave the section out when the list is empty or cannot be read. With more than 6 applications the section
 SHALL offer a filter field narrowing the loaded list in the browser to the applications whose name or
 launch URL contains the typed text, ignoring case, SHALL show a one-line "No applications match" in the
