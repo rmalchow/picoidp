@@ -3,6 +3,8 @@ package web
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -471,14 +473,23 @@ func TestAdminHost(t *testing.T) {
 			return cb
 		}
 
-		// A wrong state (same cookie prefix) sets nothing.
+		// A wrong state (same cookie prefix) sets nothing and redeems nothing: it restarts the
+		// sign-in, or, for a restarted flow's state, shows the error page (admin-flow-restart).
 		flow, loc := start("/admin/")
 		cb := authorize(loc)
 		q := cb.Query()
 		q.Set("state", q.Get("state")[:8]+"tampered")
 		resp := f.req("GET", adminHost, "/login/callback?"+q.Encode(), nil, flow)
+		if _, set := cookieValue(resp, adminCookie); resp.StatusCode != 303 || set || resp.Header.Get("Location") != "/login?restart=1" {
+			t.Errorf("wrong state: %d %s", resp.StatusCode, resp.Header.Get("Location"))
+		}
+		q.Set("state", q.Get("state")+restartMark)
+		resp = f.req("GET", adminHost, "/login/callback?"+q.Encode(), nil, flow)
 		if _, set := cookieValue(resp, adminCookie); resp.StatusCode != 400 || set {
-			t.Errorf("wrong state: %d", resp.StatusCode)
+			t.Errorf("wrong marked state: %d", resp.StatusCode)
+		}
+		if codeUsed(t, gdb, q.Get("code")) {
+			t.Error("wrong state: code redeemed")
 		}
 
 		// Two flows started one after the other both complete; a foreign return becomes /admin/.
@@ -1431,6 +1442,185 @@ func TestFolderChildren(t *testing.T) {
 		}
 		if code, v := children(f.staff.ID, "?after="+s0.ID.String(), carol); code != 400 || v["field"] != "after" {
 			t.Errorf("staff after an unreadable user for carol: %d %v", code, v)
+		}
+	})
+}
+
+// codeUsed reports whether the grant of an authorization code has been redeemed.
+func codeUsed(t *testing.T, gdb *gorm.DB, code string) bool {
+	t.Helper()
+	sum := sha256.Sum256([]byte(code))
+	var all, used int64
+	q := gdb.Table("grants").Where("code_hash = ?", hex.EncodeToString(sum[:]))
+	if err := q.Session(&gorm.Session{}).Count(&all).Error; err != nil || all != 1 {
+		t.Fatalf("grant of code: %v %d", err, all)
+	}
+	if err := q.Where("code_used_at IS NOT NULL").Count(&used).Error; err != nil {
+		t.Fatal(err)
+	}
+	return used == 1
+}
+
+// TestAdminFlowRestart: a callback without a valid flow cookie restarts the admin sign-in once
+// (admin-flow-restart).
+func TestAdminFlowRestart(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := newAdminFixture(t, gdb, testAdminURL)
+		alice, carol := f.login("alice"), f.login("carol")
+
+		// start begins a flow (target is /login or /login?restart=1) and returns the flow
+		// cookie and the authorize URL.
+		start := func(target string) (string, *url.URL) {
+			t.Helper()
+			resp := f.req("GET", adminHost, target, nil)
+			loc, _ := url.Parse(resp.Header.Get("Location"))
+			if resp.StatusCode != 303 || loc.Host != baseHost || loc.Query().Get("client_id") != "idp-admin" {
+				t.Fatalf("start: %d %s", resp.StatusCode, loc)
+			}
+			name := adminFlowPrefix + loc.Query().Get("state")[:8]
+			v, ok := cookieValue(resp, name)
+			if !ok {
+				t.Fatal("no flow cookie")
+			}
+			return name + "=" + v, loc
+		}
+		// authorize runs the authorize request with an idp session and returns the callback.
+		authorize := func(loc *url.URL, session string) *url.URL {
+			t.Helper()
+			resp := f.req("GET", baseHost, loc.RequestURI(), nil, session)
+			cb, _ := url.Parse(resp.Header.Get("Location"))
+			if resp.StatusCode != 303 || cb.Host != adminHost || cb.Query().Get("code") == "" {
+				t.Fatalf("authorize: %d %s", resp.StatusCode, cb)
+			}
+			return cb
+		}
+		// browse follows redirects from an admin host path like a browser holding session on
+		// the base host; with keep it keeps the admin host's cookies, without it none. It returns
+		// the last response, the admin host paths requested and the admin host's cookies.
+		browse := func(target, session string, keep bool) (*http.Response, []string, map[string]string) {
+			t.Helper()
+			jar := map[string]string{}
+			var paths []string
+			u, _ := url.Parse("https://" + adminHost + target)
+			for range 10 {
+				var resp *http.Response
+				if u.Host == adminHost {
+					paths = append(paths, u.RequestURI())
+					var cs []string
+					for k, v := range jar {
+						cs = append(cs, k+"="+v)
+					}
+					resp = f.req("GET", adminHost, u.RequestURI(), nil, cs...)
+					if keep {
+						for _, c := range resp.Cookies() {
+							if c.MaxAge < 0 {
+								delete(jar, c.Name)
+							} else {
+								jar[c.Name] = c.Value
+							}
+						}
+					}
+				} else {
+					resp = f.req("GET", u.Host, u.RequestURI(), nil, session)
+				}
+				if resp.StatusCode != 303 {
+					return resp, paths, jar
+				}
+				u, _ = u.Parse(resp.Header.Get("Location"))
+			}
+			t.Fatalf("redirect loop: %v", paths)
+			return nil, nil, nil
+		}
+		restarts := func(paths []string) int {
+			n := 0
+			for _, p := range paths {
+				if p == "/login?restart=1" {
+					n++
+				}
+			}
+			return n
+		}
+
+		// Expired flow cookie: the callback arrives without it and the sign-in restarts.
+		_, loc := start("/login?return=/admin/folders")
+		cb := authorize(loc, alice)
+		resp := f.req("GET", adminHost, cb.RequestURI(), nil)
+		if _, set := cookieValue(resp, adminCookie); resp.StatusCode != 303 || set || resp.Header.Get("Location") != "/login?restart=1" {
+			t.Fatalf("expired flow: %d %s", resp.StatusCode, resp.Header.Get("Location"))
+		}
+		if len(resp.Cookies()) != 0 {
+			t.Errorf("restart set cookies: %v", resp.Cookies())
+		}
+		flow, loc2 := start("/login?restart=1")
+		if !strings.HasSuffix(loc2.Query().Get("state"), restartMark) {
+			t.Errorf("restarted state: %s", loc2.Query().Get("state"))
+		}
+		cb2 := authorize(loc2, alice)
+		resp = f.req("GET", adminHost, cb2.RequestURI(), nil, flow)
+		v, ok := cookieValue(resp, adminCookie)
+		if resp.StatusCode != 303 || !ok || resp.Header.Get("Location") != "/admin/" {
+			t.Fatalf("restarted callback: %d %s", resp.StatusCode, resp.Header.Get("Location"))
+		}
+		if s := jsonOf(t, f.req("GET", adminHost, "/api/session", nil, adminCookie+"="+v)); s["user"].(map[string]any)["username"] != "alice" {
+			t.Errorf("session: %v", s)
+		}
+		if codeUsed(t, gdb, cb.Query().Get("code")) || !codeUsed(t, gdb, cb2.Query().Get("code")) {
+			t.Error("expired flow: wrong code redeemed")
+		}
+
+		// Cookies blocked on the admin host: exactly one restart, then the error page.
+		resp, paths, _ := browse("/login", alice, false)
+		body, _ := io.ReadAll(resp.Body)
+		if resp.StatusCode != 400 || resp.Header.Get("Location") != "" || !strings.Contains(string(body), msgAdminFailed) || restarts(paths) != 1 {
+			t.Errorf("cookies blocked: %d %v", resp.StatusCode, paths)
+		}
+
+		// Forged callback (login CSRF): carol's code and state with alice's cookies only.
+		carolFlow, carolLoc := start("/login")
+		carolCB := authorize(carolLoc, carol)
+		resp = f.req("GET", adminHost, carolCB.RequestURI(), nil, alice)
+		if _, set := cookieValue(resp, adminCookie); resp.StatusCode != 303 || set || resp.Header.Get("Location") != "/login?restart=1" {
+			t.Fatalf("forged callback: %d %s", resp.StatusCode, resp.Header.Get("Location"))
+		}
+		if codeUsed(t, gdb, carolCB.Query().Get("code")) {
+			t.Error("forged callback: carol's code redeemed")
+		}
+		resp, paths, jar := browse("/login?restart=1", alice, true)
+		if resp.StatusCode != 200 || jar[adminCookie] == "" || restarts(paths) != 1 {
+			t.Fatalf("after the forged callback: %d %v", resp.StatusCode, paths)
+		}
+		if s := jsonOf(t, f.req("GET", adminHost, "/api/session", nil, adminCookie+"="+jar[adminCookie])); s["user"].(map[string]any)["username"] != "alice" {
+			t.Errorf("session after the forged callback: %v", s)
+		}
+		resp = f.req("GET", adminHost, carolCB.RequestURI(), nil, carolFlow)
+		if v, ok := cookieValue(resp, adminCookie); resp.StatusCode != 303 || !ok {
+			t.Errorf("carol's own callback: %d", resp.StatusCode)
+		} else if s := jsonOf(t, f.req("GET", adminHost, "/api/session", nil, adminCookie+"="+v)); s["user"].(map[string]any)["username"] != "carol" {
+			t.Errorf("carol's session: %v", s)
+		}
+
+		// Refusals and a wrong issuer stay the error page; an unreadable cookie restarts.
+		_, loc = start("/login")
+		state := loc.Query().Get("state")
+		for _, x := range []struct {
+			name, query string
+			want        int
+		}{
+			{"error", url.Values{"error": {"access_denied"}, "state": {state}, "iss": {testIssuer}}.Encode(), 400},
+			{"wrong iss", url.Values{"code": {"x"}, "state": {state}, "iss": {"https://other.example"}}.Encode(), 400},
+		} {
+			if resp := f.req("GET", adminHost, "/login/callback?"+x.query, nil); resp.StatusCode != x.want {
+				t.Errorf("%s: %d", x.name, resp.StatusCode)
+			}
+		}
+		foreign, err := testKeys.Seal("idp/other", adminFlow{State: state, Verifier: "v", Return: "/admin/"}, adminFlowTTL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp = f.req("GET", adminHost, "/login/callback?"+url.Values{"code": {"x"}, "state": {state}, "iss": {testIssuer}}.Encode(), nil,
+			adminFlowPrefix+state[:8]+"="+foreign)
+		if _, set := cookieValue(resp, adminCookie); resp.StatusCode != 303 || set || resp.Header.Get("Location") != "/login?restart=1" {
+			t.Errorf("unreadable cookie: %d %s", resp.StatusCode, resp.Header.Get("Location"))
 		}
 	})
 }

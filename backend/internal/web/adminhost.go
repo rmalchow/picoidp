@@ -15,13 +15,17 @@ import (
 )
 
 // The separate admin host's sign-in flow (admin-api design.md Decision 5): one cookie per flow,
-// named by the first 8 characters of its state, sealed for 10 minutes.
+// named by the first 8 characters of its state, sealed for 10 minutes. A callback that finds no
+// valid flow cookie restarts the flow once; the restarted flow's state ends in restartMark, which
+// the base host echoes, so a second failure ends at the error page even without cookies
+// (admin-flow-restart design.md Decisions 1, 2).
 const (
 	adminFlowPrefix  = "__Host-idp_admin_flow_"
 	adminFlowTTL     = 10 * time.Minute
 	adminFlowPurpose = "idp/admin-flow"
 	adminDefault     = "/admin/"
 	msgAdminFailed   = "Signing in to the administration failed."
+	restartMark      = ".r"
 )
 
 type adminFlow struct {
@@ -89,6 +93,9 @@ func (h *handler) toAdminHost(w http.ResponseWriter, r *http.Request) {
 // base host, for the built-in admin client.
 func (h *handler) adminLogin(w http.ResponseWriter, r *http.Request) {
 	f := adminFlow{State: random32(), Verifier: random32(), Return: safeReturnOr(r.URL.Query().Get("return"), adminDefault)}
+	if r.URL.Query().Get("restart") == "1" {
+		f.State += restartMark
+	}
 	sealed, err := h.keys.Seal(adminFlowPurpose, f, adminFlowTTL)
 	if err != nil {
 		h.fail(w, r, err)
@@ -105,23 +112,31 @@ func (h *handler) adminLogin(w http.ResponseWriter, r *http.Request) {
 }
 
 // adminCallback is GET /login/callback: the flow's own cookie, its state and the issuer must
-// match before the code is redeemed. Any failure sets nothing and offers to start again.
+// match before the code is redeemed. A well-formed response (no error, our issuer) without a
+// valid flow cookie redeems nothing and restarts the sign-in once (/login?restart=1); any other
+// failure, and a restarted flow failing again, sets nothing and offers to start again.
 func (h *handler) adminCallback(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	failed := func() {
 		h.render(w, r, http.StatusBadRequest, "notice", &view{Notice: msgAdminFailed, Link: "/login?return=" + adminDefault, LinkText: "Try again"})
 	}
-	state := q.Get("state")
-	if q.Has("error") || len(state) < 8 || q.Get("iss") != h.baseURL {
+	if q.Has("error") || q.Get("iss") != h.baseURL {
 		failed()
 		return
 	}
-	name := adminFlowPrefix + state[:8]
-	c, err := r.Cookie(name)
+	state := q.Get("state")
 	var f adminFlow
-	if err != nil || h.keys.Open(adminFlowPurpose, c.Value, &f) != nil ||
+	var name string
+	if len(state) >= 8 {
+		name = adminFlowPrefix + state[:8]
+	}
+	if c, err := r.Cookie(name); name == "" || err != nil || h.keys.Open(adminFlowPurpose, c.Value, &f) != nil ||
 		subtle.ConstantTimeCompare([]byte(f.State), []byte(state)) != 1 {
-		failed()
+		if strings.HasSuffix(state, restartMark) {
+			failed()
+		} else {
+			redirect(w, "/login?restart=1")
+		}
 		return
 	}
 	cookie, err := h.oidc.AdminSignIn(r.Context(), q.Get("code"), f.Verifier)
