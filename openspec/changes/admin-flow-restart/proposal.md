@@ -49,7 +49,9 @@ the second failure shows the existing error page.
   session itself (`adminGateOneHost`); there is no flow cookie and no callback, so nothing can expire
   between two steps.
 
-No new setting, endpoint, table, cookie or dependency.
+No new setting, endpoint, table, cookie or dependency. The only new surface is the query parameter
+`restart=1` on the admin host's existing `GET /login`, which only changes how that flow's `state` is
+formed.
 
 ## Capabilities
 
@@ -71,4 +73,5 @@ None.
 - No change in `backend/internal/oidc` (the `state` bound of 512 bytes admits the two extra
   characters), no migration, no template change, no frontend change.
 - Docs: `docs/admin/security.md` (the flow cookie row), `docs/admin/troubleshooting.md` (the
-  remaining causes of "Signing in to the administration failed.").
+  remaining causes of "Signing in to the administration failed."), `docs/admin/keys-and-secrets.md` (an
+  admin sign-in flow in flight during a key change now restarts by itself).

@@ -93,6 +93,13 @@ information the user produced: it holds two random values the admin host chose a
 - Restarting after any other failure: an `error` response, a wrong `iss`, or a code refused by
   `AdminSignIn` (Decision 5).
 - Anything in the one-host layout (Context: it has no flow).
+- The base host's own step lifetimes. In the owner's case the base host's part also held a
+  second-factor step (the sealed `__Host-idp_mfa` cookie, `PendingTTL` = 5 minutes in
+  `backend/internal/auth/pending.go`) and an email verification step (`VerifyTTL` = 30 minutes in
+  `backend/internal/auth/verify.go`). Each of those starts when the previous step is submitted, not
+  when the page is opened, so a form left open for hours is not affected by them; a user who idles
+  *inside* one of those steps gets that step's own "start again" page on the base host, in both
+  layouts. That is a different edge with a different remedy and stays out of this change.
 
 ## Decisions
 
@@ -218,6 +225,15 @@ Rejected:
   be, so no open redirect), but the `state` grows by up to 2 KB (the return limit is 2048 bytes, the
   base host's `state` limit 512 bytes, so long deep links would break the flow outright), and the
   whole thing exists for a convenience on a path that is already the exception.
+- **Recovering the return target from the `Referer` header.** The owner's decision allows the original
+  target "if it can be recovered safely". There is no safe source: the callback is reached by a
+  redirect from the base host, so a `Referer` (if any) names the base host's page, not the deep link;
+  and every page of the idp sends `Referrer-Policy: no-referrer` (`plain` in `adminhost.go`), so the
+  admin host's own page never leaks it either.
+- **Special-casing `return` on `GET /login?restart=1`** (ignoring it). The restart redirect never
+  sends one, so the default applies without code; a hand-made `/login?restart=1&return=/admin/folders`
+  is validated by `safeReturnOr` exactly like any other return target and is harmless. One fewer
+  branch.
 - **Reading the return target from an expired cookie.** The browser has deleted it (`Max-Age=600`)
   before the seal's own expiry matters; keeping it longer in the browser would mean a second,
   longer-lived cookie per flow (see Decision 4).
@@ -247,6 +263,14 @@ Rejected:
   turn a revoked or ended session into a silent re-sign-in loop through the base host's form; the
   error page and its "Try again" link remain the answer.
 
+- Rejected: **restarting only when the cookie is missing**, and keeping the error page for an
+  unreadable cookie or a `state` mismatch. An unreadable cookie is the same situation one step
+  later (a seal past its 10 minutes on a browser whose clock let the cookie live, or a seal under a
+  key that was since replaced, see `docs/admin/keys-and-secrets.md`); a mismatch is a callback that
+  belongs to no flow of this browser, which is precisely the forged-callback case the restart
+  already treats safely. Splitting the rows would add a branch and leave users on an error page
+  they can do nothing about.
+
 ### 6. The one-host layout needs nothing
 
 The owner asked to apply the fix "equally to the same-host layout if it has an analogous flow". It has
@@ -256,6 +280,19 @@ request the request itself). A sign-in page left open for hours submits and land
 today. No spec or code change there.
 
 ## Risks / Trade-offs
+
+- **[Nothing logged, audited or counted]** The restart writes no log line, no audit event and no
+  statistics count, like today's callback failures. Secrets stay out of the log by construction: the
+  callback's `code` and `state` are never logged, and the idp does not log request URLs. Statistics
+  (the `statistics` capability) count base-host sign-in steps in `backend/internal/auth`; the
+  restarted `/oauth2/authorize` reuses the existing idp session and runs no counted step, so the
+  owner's sign-in is counted once, at 10:44. Rejected: an info log line "admin sign-in restarted" —
+  it would fire on every slow sign-in and on every forged callback, and tells an operator nothing
+  the browser does not already show; the blocked-cookie case still ends at the error page, which
+  `docs/admin/troubleshooting.md` explains.
+- **[Forged callbacks as a cookie flood]** Each forged unmarked callback makes the browser start one
+  flow and so store one more flow cookie for 10 minutes. A plain link to `/login` does the same
+  today, so this is no new capability; the restart answers at most once per base-host round trip.
 
 - **[A loop through a second cause]** If the restarted flow's cookie is lost for a reason other than
   blocked cookies — e.g. the user again leaves the base host's sign-in form open for more than 10

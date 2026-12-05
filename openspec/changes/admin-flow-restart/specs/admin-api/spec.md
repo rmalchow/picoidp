@@ -9,10 +9,11 @@ target SHALL obey the rule for sign-in return targets, with `/admin/` as the def
 SHALL accept a response only when the cookie of its flow is present and valid, its `state` equals the response's and
 `iss` equals the issuer; it SHALL then redeem the code within the binary, set the admin session cookie,
 clear that flow's cookie and redirect to the return target. A callback whose response carries no `error`
-and whose `iss` equals the issuer, but for which no valid flow cookie with its `state` is present, SHALL
-redeem nothing, set no cookie, and start a new sign-in with the default return target, once: the new flow
-SHALL be marked in its `state`, and a callback for a marked flow SHALL NOT start another. Any other callback
-that fails SHALL set no session and SHALL answer with a page offering to start again.
+and whose `iss` equals the issuer, but which has no valid flow cookie with its `state`, SHALL redeem
+nothing, set no cookie and start a new sign-in with the default return target, unless its flow was itself
+started this way; a flow started this way SHALL be recognisable from its response alone, without
+cookies. Every other failed callback, including one of a restarted flow, SHALL set no session and SHALL
+answer with a page offering to start again.
 
 #### Scenario: Signed in on the base host
 - **WHEN** alice, signed in on the base host, opens `/admin/` on the admin host
