@@ -14,7 +14,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache-2.0"></a>
 </p>
 
-![The sign-in page with an uploaded theme: logo, heading, message, accent colour and background](docs/screenshots/signin.webp)
+![The sign-in page with a custom theme: heading, message, accent colour and background](docs/screenshots/signin.webp)
 
 PicoIDP is an OpenID Connect provider with its own directory (folders, users, groups) and
 folder-based access control. The sign-in pages, a self-service profile app, an admin app and the
