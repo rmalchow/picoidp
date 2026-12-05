@@ -33,4 +33,4 @@ PostgreSQL and MariaDB (`internal/db/dbtest`, `development/dev test`).
 - [x] 5.2 `development/dev test` passes (store tests on all three databases)
 - [x] 5.3 `development/dev ui-check` passes
 - [x] 5.4 `npx openspec validate folder-children-pagination --strict` passes
-- [ ] 5.5 Owner hand check in the browser: a folder with more than 25 children pages forward and back; the folder tree in the Move dialog shows every sub-folder of a large folder
+- [ ] 5.5 Owner hand check in the browser: a folder with more than 25 children pages forward and back; the folder tree in the Move dialog shows every sub-folder of a large folder — deferred: archived before this check (2026-12-05); it is done after the fact.

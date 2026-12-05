@@ -276,7 +276,11 @@ request:
 - **THEN** the read succeeds and the patch is refused with 403
 
 ### Requirement: Browsing
-`GET /api/folders/{id}/children` SHALL list the folder's readable child folders, users, groups and clients.
+`GET /api/folders/{id}/children` SHALL list the folder's readable child folders, users, groups and
+clients, users of every state included, paged by the listing cursor as `{items, next, total}`, `limit`
+being 1 to 200; objects the caller cannot read SHALL be neither listed nor counted. The listing SHALL be
+ordered folders first, then users, groups and clients, each kind by the folded name it is found by (a
+user's username, a client's client id), then by id, one cursor continuing across kinds.
 `GET /api/objects/{id}` SHALL return the object's attributes and the folders above it, from the root down.
 A user SHALL be returned with whether the user is active, when it was approved or that it awaits approval,
 whether its email is verified, whether it has a second factor, whether it has a TOTP secret and how many
@@ -306,8 +310,8 @@ Listings and search results MAY omit a client's principals.
 - **THEN** her folders above are the root folder, `staff` and `engineering`
 
 #### Scenario: Folder above, only the way down
-- **WHEN** bob, whose principals hold entries only on `staff/engineering`, lists the children of `staff`
-- **THEN** the response contains `engineering` with `read` among its permissions, and no other object
+- **WHEN** bob, whose principals hold entries only on `staff/engineering`, lists the children of `staff`, which also holds 300 users
+- **THEN** the response contains `engineering` with `read` among its permissions and no other object, `next` is `null` and the total is 1
 
 #### Scenario: User awaiting approval
 - **WHEN** an administrator requests nina, who awaits approval
@@ -320,6 +324,22 @@ Listings and search results MAY omit a client's principals.
 #### Scenario: Unverified email
 - **WHEN** an administrator requests dave, whom an administrator created and who has not yet verified his email
 - **THEN** the response gives his email as not verified
+
+#### Scenario: Children paged across kinds
+- **WHEN** an administrator lists `staff`, holding the folders `engineering` and `sales`, the users `alice`, `bob` and `carol` and the group `staff-all`, with `limit=2`, following `next` each time
+- **THEN** the pages are `engineering` and `sales`, then `alice` and `bob`, then `carol` and `staff-all` with `next` `null`, each with the total 6
+
+#### Scenario: Default page of children
+- **WHEN** an administrator lists a folder holding 60 users without `after` or `limit`
+- **THEN** the response holds the first 50 users by username, a `next` cursor and the total 60
+
+#### Scenario: Inactive children listed
+- **WHEN** an administrator lists `staff/engineering`, which holds nina, awaiting approval, and the disabled user dave
+- **THEN** nina and dave are among the children
+
+#### Scenario: Child moved between pages
+- **WHEN** an administrator requests the next page of `staff` with `after` naming bob, moved to `apps` since the previous page
+- **THEN** the response is 400 naming `after`
 
 ### Requirement: Directory writes
 `POST /api/folders/{id}/{folders|users|groups|clients}` SHALL create an object of that kind in the folder,

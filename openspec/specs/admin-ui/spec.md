@@ -312,7 +312,8 @@ not query without a kind with fewer than 2 characters. Results SHALL be shown in
 Where an operation needs a second object, the app SHALL let the administrator pick it by search, filtered to
 the kinds the operation accepts, and, where folders are accepted, from the folder tree on request; an object
 on which the caller lacks the permission the operation needs on it SHALL not be pickable: search SHALL not
-offer it, and the tree SHALL show it as not pickable. A picker SHALL offer results as soon as its field
+offer it, and the tree SHALL show it as not pickable. The folder tree SHALL show every readable folder of an
+opened folder, however many objects of other kinds that folder holds. A picker SHALL offer results as soon as its field
 takes the focus, before any typing. Results SHALL float over the page without moving it, and SHALL close on
 Escape, when the focus leaves the field and on a click outside them. A folder tree opened on request SHALL
 float and close in the same way; a picker that opens with its tree shown SHALL show it in place. Objects
@@ -349,6 +350,10 @@ picked for one operation SHALL be shown above the picker's field.
 #### Scenario: Target without acl
 - **WHEN** carol picks a grant target in alice's Outgoing view and searches `wiki`, while she holds `read` but not `acl` on the group `wiki-editors`
 - **THEN** `wiki-editors` is not offered
+
+#### Scenario: Many sub-folders in the tree
+- **WHEN** an administrator opens `staff` in the folder tree while it holds 60 readable folders and 100 users
+- **THEN** the tree shows all 60 folders under `staff` and no user
 
 ### Requirement: Audit log in the app
 The app SHALL show an object's audit events in its Audit section and the whole directory's under
@@ -590,7 +595,8 @@ A failed action SHALL be reported next to the form or row that failed, not as a 
 
 ### Requirement: Paged lists
 Every list that grows with the directory SHALL be shown one page at a time. Deviation: a client's
-principals and the Access section's entries, which the admin API returns whole, are shown whole. A paged list SHALL be navigated with one pager at the end of its toolbar, after the list's
+principals and the Access section's entries, which the admin API returns whole, are shown whole. A paged list SHALL
+request from the admin API only the page it shows. A paged list SHALL be navigated with one pager at the end of its toolbar, after the list's
 filters: the page size, previous, the previous page's number, the current page's number, the next page's
 number, and next, in this order. The page sizes SHALL be 10, 25, 50 and 100, 25 by default, and SHALL be
 offered as numbers alone. A control without a page to go to SHALL be disabled, and an absent page number
@@ -612,6 +618,10 @@ or a filter SHALL return to the first page. Every control of the pager SHALL car
 #### Scenario: Page size changed
 - **WHEN** an administrator on page 3 of Users chooses 50 as page size
 - **THEN** page 1 is shown with up to 50 users
+
+#### Scenario: Large folder
+- **WHEN** an administrator opens a folder holding 60 users
+- **THEN** the app requests one page of 25 of its children and shows them as 1–25 of 60
 
 ### Requirement: Attribute display
 An object's attributes SHALL be shown in the same layout whether viewed or edited: every field SHALL keep
