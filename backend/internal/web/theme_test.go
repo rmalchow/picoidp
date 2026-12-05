@@ -87,11 +87,14 @@ func TestThemeCSS(t *testing.T) {
 		want     string
 	}{
 		{"neither", directory.Theme{}, directory.Theme{}, ":root {\n}\n"},
-		{"accent", directory.Theme{Accent: "#0b5cad"}, directory.Theme{Accent: "#c2410c"}, ":root {\n  --accent: #c2410c;\n}\n"},
+		// A light accent: black text on it, the light scheme's shade darkened 40 % (accent-any-colour).
+		{"accent", directory.Theme{Accent: "#0b5cad"}, directory.Theme{Accent: "#f59e0b"}, ":root {\n  --accent: #f59e0b;\n" +
+			"  --accent-on: #000000;\n  --accent-hover: #f7b13c;\n  --accent-text: #935f07;\n  --accent-text-dark: #f59e0b;\n}\n"},
 		{"background", directory.Theme{}, directory.Theme{BackgroundType: "image/jpeg", BackgroundDigest: bg},
 			":root {\n  --backdrop: url(\"/theme/" + crm.String() + "/background?v=e4e4e4e4e4e4e4e4\");\n}\n"},
 		{"both", directory.Theme{Accent: "#0b5cad", BackgroundType: "image/jpeg", BackgroundDigest: bg}, directory.Theme{Heading: "x"},
-			":root {\n  --accent: #0b5cad;\n  --backdrop: url(\"/theme/default/background?v=e4e4e4e4e4e4e4e4\");\n}\n"},
+			":root {\n  --accent: #0b5cad;\n  --accent-on: #ffffff;\n  --accent-hover: #094a8a;\n  --accent-text: #0b5cad;\n" +
+				"  --accent-text-dark: #6095ca;\n  --backdrop: url(\"/theme/default/background?v=e4e4e4e4e4e4e4e4\");\n}\n"},
 		{"hand-edited accent", directory.Theme{Accent: "red;}"}, directory.Theme{}, ":root {\n}\n"},
 	} {
 		m := h.merge(context.Background(), directory.Settings{Theme: c.def}, directory.Settings{ID: crm, Theme: c.own})
@@ -373,7 +376,7 @@ func TestThemeFiles(t *testing.T) {
 		// The stylesheet: immutable only for the current version, exactly.
 		resp := f.do(t, "GET", css[1]+"?v="+css[2], "", nil)
 		if b := body(resp); resp.StatusCode != 200 || resp.Header.Get("Content-Type") != "text/css; charset=utf-8" ||
-			resp.Header.Get("Cache-Control") != "public, max-age=31536000, immutable" || b != ":root {\n  --accent: #c2410c;\n}\n" ||
+			resp.Header.Get("Cache-Control") != "public, max-age=31536000, immutable" || !strings.HasPrefix(b, ":root {\n  --accent: #c2410c;\n") ||
 			resp.Header.Get("X-Content-Type-Options") != "nosniff" || !strings.HasPrefix(resp.Header.Get("ETag"), `"`+css[2]) {
 			t.Errorf("current css: %d %v %q", resp.StatusCode, resp.Header, b)
 		}

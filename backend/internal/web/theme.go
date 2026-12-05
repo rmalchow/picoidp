@@ -6,6 +6,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
+	"math"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -123,20 +125,108 @@ func (m mergedTheme) backgroundURL() string {
 	return "/theme/" + m.backgroundKey + "/background?v=" + version(m.backgroundDigest)
 }
 
-// css is the generated stylesheet: data only, every rule using it is in idp.css (Decision 7).
-// Its values need no escaping: the accent is #rrggbb (merge checked it), the URL a key and a hex
-// digest.
+// css is the generated stylesheet: data only, every rule using it is in idp.css (Decision 7)
+// and the kit's _tokens.scss. Its values need no escaping: the accent is #rrggbb (merge checked
+// it), the derived shades are formatted here, the URL a key and a hex digest.
 func (m mergedTheme) css() string {
 	var b strings.Builder
 	b.WriteString(":root {\n")
-	if m.accent != "" {
+	if rgb, ok := directory.ParseAccent(m.accent); ok {
+		d := deriveAccent(rgb)
 		b.WriteString("  --accent: " + m.accent + ";\n")
+		b.WriteString("  --accent-on: " + d.on.hex() + ";\n")
+		b.WriteString("  --accent-hover: " + d.hover.hex() + ";\n")
+		b.WriteString("  --accent-text: " + d.text.hex() + ";\n")
+		b.WriteString("  --accent-text-dark: " + d.textDark.hex() + ";\n")
 	}
 	if u := m.backgroundURL(); u != "" {
 		b.WriteString(`  --backdrop: url("` + u + "\");\n")
 	}
 	b.WriteString("}\n")
 	return b.String()
+}
+
+// colour is an sRGB colour, gamma-encoded channels 0 to 255; unrounded where the browser mixes
+// it (the tints), rounded where the stylesheet names it.
+type colour [3]float64
+
+var (
+	white        = colour{0xff, 0xff, 0xff}
+	black        = colour{0, 0, 0}
+	hoverRow     = colour{0xec, 0xee, 0xf2} // the kit's --color-surface-hover, light
+	hoverRowDark = colour{0x23, 0x29, 0x32} // the same, dark
+	darkSurface  = colour{0x16, 0x1a, 0x20}
+)
+
+const minTextContrast = 4.5 // WCAG 2's AA threshold for normal text
+
+// accentShades are the colours the pages derive from an accent (accent-any-colour design.md
+// Decision 1): on is the text on an accent fill, hover the hovered fill, text and textDark the
+// accent's shade for text and lines in the light and the dark scheme.
+type accentShades struct{ on, hover, text, textDark colour }
+
+// deriveAccent computes a's shades so that text reaches 4.5:1 whatever the accent: white text on
+// the fill where white reaches it, else black (which then has more than 4.67:1); the text shades
+// move towards black (white) in 5 % steps until they reach it against the darkest (lightest)
+// backgrounds they sit on, the hovered row and the accent's tint (--color-primary-subtle).
+func deriveAccent(rgb [3]uint8) accentShades {
+	a := colour{float64(rgb[0]), float64(rgb[1]), float64(rgb[2])}
+	var d accentShades
+	if contrast(white, a) >= minTextContrast {
+		d.on, d.hover = white, mix(a, 80, black).rounded()
+	} else {
+		d.on, d.hover = black, mix(a, 80, white).rounded()
+	}
+	d.text = readableShade(a, black, hoverRow, mix(a, 10, white))
+	d.textDark = readableShade(a, white, hoverRowDark, mix(a, 22, darkSurface))
+	return d
+}
+
+// readableShade mixes a with towards in 5 % steps and returns the first mix with at least 4.5:1
+// against both backgrounds; towards itself (black or white) always has.
+func readableShade(a, towards, bg1, bg2 colour) colour {
+	for keep := 100.0; keep > 0; keep -= 5 {
+		if c := mix(a, keep, towards).rounded(); contrast(c, bg1) >= minTextContrast && contrast(c, bg2) >= minTextContrast {
+			return c
+		}
+	}
+	return towards
+}
+
+// mix is color-mix(in srgb, a keep%, b): the gamma-encoded channels mixed.
+func mix(a colour, keep float64, b colour) colour {
+	var c colour
+	for i := range c {
+		c[i] = (a[i]*keep + b[i]*(100-keep)) / 100
+	}
+	return c
+}
+
+func (c colour) rounded() colour { return colour{math.Round(c[0]), math.Round(c[1]), math.Round(c[2])} }
+
+func (c colour) hex() string {
+	r := c.rounded()
+	return fmt.Sprintf("#%02x%02x%02x", int(r[0]), int(r[1]), int(r[2]))
+}
+
+// luminance is the relative luminance of c as WCAG 2 defines it: 0 black, 1 white.
+func luminance(c colour) float64 {
+	var lin [3]float64
+	for i, v := range c {
+		s := v / 255
+		if s <= 0.04045 {
+			lin[i] = s / 12.92
+		} else {
+			lin[i] = math.Pow((s+0.055)/1.055, 2.4)
+		}
+	}
+	return 0.2126*lin[0] + 0.7152*lin[1] + 0.0722*lin[2]
+}
+
+// contrast is the WCAG 2 contrast ratio of a and b, 1 to 21.
+func contrast(a, b colour) float64 {
+	la, lb := luminance(a), luminance(b)
+	return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
 }
 
 func digestOf(s string) string {

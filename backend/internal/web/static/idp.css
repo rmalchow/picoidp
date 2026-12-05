@@ -302,19 +302,21 @@ button:disabled { opacity: 0.6; cursor: default; }
 .recovery { margin-top: var(--space-5); }
 .recovery summary { cursor: pointer; color: var(--color-link); font-weight: 500; font-size: var(--font-size-s); margin-bottom: var(--space-3); }
 
-/* A theme (login-theming design.md Decision 7). /theme/{key}.css sets --accent and --backdrop;
-   the rules using them live here. Only under these classes, so that an unthemed page keeps the
-   exact built-in palette. White text on the accent is checked (4.5:1) when it is set; every
-   accent-coloured text on a tint uses --color-on-subtle, which is darker (light) or lighter
-   (dark) than the accent itself. */
+/* A theme (login-theming design.md Decision 7). /theme/{key}.css sets --accent and --backdrop,
+   and the shades web/theme.go derives from the accent (accent-any-colour design.md Decision 1):
+   --accent-on (white or black, the one with 4.5:1 on the accent), --accent-hover, and the text
+   shades --accent-text (light) and --accent-text-dark (dark), which reach 4.5:1 on the surface,
+   a hovered row and the accent's tint. The rules using them live here. Only under these classes,
+   so that an unthemed page keeps the exact built-in palette. The fill is the accent in both
+   schemes, so --accent-on holds in both; every line, ring and logo is drawn in --color-link. */
 body.accent {
   --color-primary: var(--accent);
-  --color-primary-hover: color-mix(in srgb, var(--accent), black 20%);
+  --color-primary-hover: var(--accent-hover);
   --color-primary-subtle: color-mix(in srgb, var(--accent) 10%, white);
-  --color-link: var(--accent);
+  --color-link: var(--accent-text);
   --color-focus: color-mix(in srgb, var(--accent) 28%, transparent);
-  --color-on-primary: #ffffff;
-  --color-on-subtle: color-mix(in srgb, var(--accent), black 20%);
+  --color-on-primary: var(--accent-on);
+  --color-on-subtle: var(--accent-text);
   --tone-info: var(--color-on-subtle);
   --tone-info-bg: var(--color-primary-subtle);
   --glow: color-mix(in srgb, var(--accent) 9%, transparent);
@@ -322,7 +324,7 @@ body.accent {
 @media (prefers-color-scheme: dark) {
   body.accent {
     --color-primary-subtle: color-mix(in srgb, var(--accent) 22%, var(--color-surface));
-    --color-link: color-mix(in srgb, var(--accent), white 55%);
+    --color-link: var(--accent-text-dark);
     --color-focus: color-mix(in srgb, var(--color-link) 35%, transparent);
     --color-on-subtle: var(--color-link);
   }

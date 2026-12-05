@@ -114,8 +114,12 @@ func TestThemeAdmin(t *testing.T) {
 			t.Errorf("unknown field: %d", resp.StatusCode)
 		}
 		resp = f.req("PATCH", h, crmTheme, map[string]any{"accent": "#f59e0b"}, admin)
-		if code, field, msg := errOf(t, resp); resp.StatusCode != 422 || code != "invalid" || field != "accent" || !strings.Contains(msg, "2.14:1") {
-			t.Errorf("light accent: %d %s %s %s", resp.StatusCode, code, field, msg)
+		if m := jsonOf(t, resp); resp.StatusCode != 200 || m["accent"] != "#f59e0b" {
+			t.Errorf("light accent: %d %v", resp.StatusCode, m)
+		}
+		resp = f.req("PATCH", h, crmTheme, map[string]any{"accent": "#f59e0"}, admin)
+		if code, field, _ := errOf(t, resp); resp.StatusCode != 422 || code != "invalid" || field != "accent" {
+			t.Errorf("malformed accent: %d %s %s", resp.StatusCode, code, field)
 		}
 
 		// Permissions on a client's theme.
@@ -188,13 +192,13 @@ func TestThemeAdmin(t *testing.T) {
 		if err := gdb.Where("action = ?", "theme.update").Order("occurred_at, id").Find(&evs).Error; err != nil {
 			t.Fatal(err)
 		}
-		if len(evs) != 6 {
+		if len(evs) != 7 {
 			t.Fatalf("%d theme.update events", len(evs))
 		}
 		if e := evs[0]; e.Target() != directory.RootID || e.ActorName != "admin" || !strings.Contains(e.Detail, `"accent":["","#0b5cad"]`) {
 			t.Errorf("patch event: %+v", e)
 		}
-		if e := evs[3]; e.Target() != directory.RootID || !strings.Contains(e.Detail, `"logo":[null,{"bytes":`) ||
+		if e := evs[4]; e.Target() != directory.RootID || !strings.Contains(e.Detail, `"logo":[null,{"bytes":`) ||
 			!strings.Contains(e.Detail, `"height":102,"width":512}`) || len(e.Detail) > 300 {
 			t.Errorf("upload event: %+v", e)
 		}

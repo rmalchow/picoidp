@@ -158,7 +158,7 @@ func TestSettingsStrictness(t *testing.T) {
 		{"default:\n  signup_folder: \"/people/ signups\"\n", []string{"default.signup_folder: a folder name in the path"}},
 		{"default:\n  logo: logo.png\n", []string{"line 2: default.logo: must be an absolute path"}},
 		{"default:\n  logo: \"\"\n", []string{"default.logo: must be an absolute path"}},
-		{"default:\n  accent: \"#f59e0b\"\n", []string{"line 2: default.accent: white text on #f59e0b has a contrast of 2.14:1"}},
+		{"default:\n  accent: \"#f59e0\"\n", []string{"line 2: default.accent: must be # followed by six hexadecimal digits"}},
 		{"default:\n  heading: \"Sign in\\nnow\"\n", []string{"default.heading: must be one line"}},
 		{"default:\n  wordmark: " + strings.Repeat("x", 41) + "\n", []string{"default.wordmark: must be at most 40 characters"}},
 		{"default: [a]\n", []string{"line 1: default: must be a mapping"}},
@@ -234,7 +234,7 @@ clients:
 func TestSettingsWithOtherErrors(t *testing.T) {
 	env := []string{"IDP_BASE_URL=https://www.idp.acmealias.org", "IDP_DATABASE_URL=sqlite:/x.db",
 		"IDP_PASSWORD_PEPPER=" + testPepper, "IDP_KEY_ENCRYPTION_KEY=" + testKEK,
-		"IDP_SETTINGS_FILE=" + settingsFile(t, "default:\n  accent: \"#f59e0b\"\n")}
+		"IDP_SETTINGS_FILE=" + settingsFile(t, "default:\n  accent: \"#f59e0\"\n")}
 	_, _, err := Load(env)
 	if err == nil {
 		t.Fatal("accepted")
@@ -278,7 +278,7 @@ func TestSettingVariables(t *testing.T) {
 		{"IDP_SETTING_OVERRIDABLE=accent", "IDP_SETTING_OVERRIDABLE: accent is a theming field"},
 		{"IDP_SETTING_REQUIRE_MFAA=true", "IDP_SETTING_REQUIRE_MFAA: unknown setting"},
 		{"IDP_SETTING_require_mfa=true", "IDP_SETTING_require_mfa: unknown setting"},
-		{"IDP_SETTING_ACCENT=#f59e0b", "IDP_SETTING_ACCENT: white text on #f59e0b has a contrast of 2.14:1"},
+		{"IDP_SETTING_ACCENT=#f59e0", "IDP_SETTING_ACCENT: must be # followed by six hexadecimal digits"},
 		{"IDP_SETTING_LOGO=logo.png", "IDP_SETTING_LOGO: must be an absolute path"},
 		{"IDP_SETTING_SIGNUP_FOLDER=signups", "IDP_SETTING_SIGNUP_FOLDER: must be a folder path"},
 	} {

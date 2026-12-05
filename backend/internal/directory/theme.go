@@ -2,7 +2,6 @@ package directory
 
 import (
 	"fmt"
-	"math"
 	"strconv"
 	"strings"
 	"unicode"
@@ -16,10 +15,6 @@ const (
 	maxHeading  = 80
 	maxMessage  = 500
 )
-
-// MinAccentContrast is the least contrast white text must have on an accent: WCAG 2's AA
-// threshold for normal text.
-const MinAccentContrast = 4.5
 
 // Theme is the login theme, the first group of columns of a Settings row. Every field is ""
 // when it inherits: from the default theme for a client's, from the built-in look for the
@@ -80,19 +75,16 @@ func normalizeText(field, v string, max int, multiline bool) (string, error) {
 	return v, nil
 }
 
-// normalizeAccent accepts "" or "#rrggbb" in either case, stored in lower case, on which white
-// text has a contrast of at least MinAccentContrast.
+// normalizeAccent accepts "" or any "#rrggbb" in either case, stored in lower case. Contrast is
+// not checked: the pages derive the text colour on the accent and its text shades from it
+// (accent-any-colour design.md Decision 1, web/theme.go).
 func normalizeAccent(v string) (string, error) {
 	v = strings.ToLower(strings.TrimSpace(v))
 	if v == "" {
 		return "", nil
 	}
-	rgb, ok := ParseAccent(v)
-	if !ok {
+	if _, ok := ParseAccent(v); !ok {
 		return "", invalid("accent", "must be # followed by six hexadecimal digits, like #0b5cad")
-	}
-	if c := ContrastWithWhite(rgb); c < MinAccentContrast {
-		return "", invalid("accent", fmt.Sprintf("white text on %s has a contrast of %s:1; at least 4.5:1 is needed", v, cutRatio(c)))
 	}
 	return v, nil
 }
@@ -114,10 +106,6 @@ func NormalizeThemeText(field, v string) (string, error) {
 // NormalizeAccent is the admin API's accent rule, for settings configuration.
 func NormalizeAccent(v string) (string, error) { return normalizeAccent(v) }
 
-// cutRatio prints a contrast ratio with two decimals, cut and never rounded up: 4.478 shows as
-// 4.47, not 4.48, so a refused accent never shows 4.50.
-func cutRatio(c float64) string { return fmt.Sprintf("%.2f", math.Floor(c*100+1e-9)/100) }
-
 // ParseAccent reads "#rrggbb" (lower case only) into its channels.
 func ParseAccent(v string) ([3]uint8, bool) {
 	var rgb [3]uint8
@@ -137,28 +125,6 @@ func ParseAccent(v string) ([3]uint8, bool) {
 	}
 	return rgb, true
 }
-
-// Luminance is the relative luminance of an sRGB colour as WCAG 2 defines it: 0 black, 1 white.
-func Luminance(rgb [3]uint8) float64 {
-	var lin [3]float64
-	for i, c := range rgb {
-		s := float64(c) / 255
-		if s <= 0.04045 {
-			lin[i] = s / 12.92
-		} else {
-			lin[i] = math.Pow((s+0.055)/1.055, 2.4)
-		}
-	}
-	return 0.2126*lin[0] + 0.7152*lin[1] + 0.0722*lin[2]
-}
-
-// Contrast is the WCAG 2 contrast ratio of two relative luminances, 1 to 21.
-func Contrast(l1, l2 float64) float64 {
-	return (math.Max(l1, l2) + 0.05) / (math.Min(l1, l2) + 0.05)
-}
-
-// ContrastWithWhite is the contrast ratio of white text on rgb.
-func ContrastWithWhite(rgb [3]uint8) float64 { return Contrast(1, Luminance(rgb)) }
 
 // normalize validates p, returning the normalised values.
 func (p ThemePatch) normalize() (ThemePatch, error) {

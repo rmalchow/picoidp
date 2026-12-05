@@ -5,30 +5,11 @@ import (
 	"testing"
 )
 
-func TestAccentContrast(t *testing.T) {
-	for _, c := range []struct {
-		accent, ratio string
-		ok            bool
-	}{
-		{"#0b5cad", "6.66", true},
-		{"#c2410c", "5.17", true},
-		{"#767676", "4.54", true},
-		{"#777777", "4.47", false},
-		{"#f59e0b", "2.14", false},
-	} {
-		rgb, _ := ParseAccent(c.accent)
-		if got := ContrastWithWhite(rgb); cutRatio(got) != c.ratio {
-			t.Errorf("%s: contrast %.4f, want %s", c.accent, got, c.ratio)
-		}
-		v, err := normalizeAccent(c.accent)
-		if c.ok && (err != nil || v != c.accent) {
-			t.Errorf("%s refused: %v", c.accent, err)
-		}
-		if !c.ok {
-			wantInvalid(t, err, "accent")
-			if err == nil || !strings.Contains(err.Error(), c.ratio+":1") || !strings.Contains(err.Error(), "4.5:1") {
-				t.Errorf("%s: message %v", c.accent, err)
-			}
+func TestAccentAnyColour(t *testing.T) {
+	// Every #rrggbb is accepted, light ones included: the pages derive readable text from it.
+	for _, a := range []string{"#0b5cad", "#f59e0b", "#ffff00", "#ffffff"} {
+		if v, err := normalizeAccent(a); err != nil || v != a {
+			t.Errorf("%s: %q, %v", a, v, err)
 		}
 	}
 }
