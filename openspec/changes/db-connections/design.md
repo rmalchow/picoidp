@@ -211,7 +211,14 @@ naming one of them already fails today, at the first connection, because the dri
 the development stack's `mariadb:11`). With this change such a URL fails with the driver's message
 instead, and `interpolateParams=false` would not rescue it. The docs say this in one sentence; the
 shaping proposal's wording ("refused unless it also says `interpolateParams=false`") would have
-promised a way out that does not exist.
+promised a way out that does not exist. The driver's check covers only its own `collation`
+parameter; the other way to change the connection's character set, a system variable in the URL,
+is closed by Decision 4.
+
+The URL key is matched as written, like the driver matches it: `interpolateparams=false` is not
+the driver's parameter but an unknown one, which the driver sends to the server as
+`SET interpolateparams = false`, and MariaDB refuses that at the first connection. So a misspelt
+override fails loudly instead of silently leaving interpolation on.
 
 Interpolated values reach MariaDB as part of the statement text, so they show in MariaDB's own
 general or slow query log if an operator turns those on (ids, hashes and timestamps; the idp never
@@ -234,36 +241,118 @@ Rejected:
 - **Turning it on for PostgreSQL** (pgx's `default_query_exec_mode=simple_protocol`): pgx already
   caches its prepared statements per connection, so there is no second round trip to save.
 
-### 4. The spec states the bound, not the knobs
+### 4. MariaDB: refuse URL parameters that change the connection's character set
+
+Found in review. Interpolation is safe only while the driver and the server agree on the bytes of
+the connection's character set (Decision 3). The idp forces `utf8mb4` through the driver's own
+`charset` parameter, and the driver checks its own `collation` parameter against its unsafe list.
+But every query parameter the driver does not know is passed through as a **system variable**: after
+connecting it runs `SET <name> = <value>` with the URL's key and value (`handleParams` in the
+driver's `connection.go`). Nothing checks those. A walkthrough with
+`IDP_DATABASE_URL=mysql://idp:…@db/idp?character_set_client=gbk`:
+
+1. Each new connection runs `SET NAMES utf8mb4` and then `SET character_set_client = gbk`. The driver
+   still believes it talks `utf8mb4`; the server now decodes incoming statement text as GBK.
+2. Someone types the login name `€' OR 1=1 -- ` on `/login`. `€` is valid UTF-8, the bytes
+   `e2 82 ac`.
+3. The driver interpolates and escapes the quote: `… WHERE login_key = '€\' OR 1=1 -- '`, on the
+   wire `… 27 e2 82 ac 5c 27 20 4f 52 …`.
+4. The server reads GBK: `e2 82` is one character, `ac 5c` is **another** (GBK's second byte may be
+   `0x5c`), and the following `27` is a bare quote that ends the string. `OR 1=1` is now SQL.
+
+Reproduced during review against the development stack's `mariadb:11` (the store-test container):
+with `?character_set_client=gbk` and interpolation on, `SELECT ? AS v, 0 AS x` with the value
+`€' AS v, 1 AS x -- ` returned `x = 1`; without the parameter it returned the value intact and
+`x = 0`.
+
+With prepared statements (the old default) the value never passes through the SQL text, so step 4
+cannot happen; the URL "only" garbled every non-ASCII value stored. Making interpolation the default
+turns a misconfiguration into an injection, so this change closes it.
+
+```go
+// backend/internal/db/db.go, mysqlConfig, after ParseDSN
+// Parameters the driver does not know are sent as SET <name> = <value> on every connection. One
+// that changes the connection's character set would defeat the forced utf8mb4 and, with
+// interpolated parameters, the driver's escaping.
+for k := range cfg.Params {
+    if l := strings.ToLower(k); strings.Contains(l, "character_set") || strings.Contains(l, "collation") || l == "names" {
+        return nil, errors.New("mysql: the character set is not configurable; idp uses utf8mb4")
+    }
+}
+```
+
+| URL parameter | where it goes | result |
+|---|---|---|
+| `charset=latin1` | the driver's own field | overridden to `utf8mb4` (as today) |
+| `collation=utf8mb4_bin` | the driver's own field | used (as today) |
+| `collation=gbk_chinese_ci` | the driver's own field | fails at the first connection (Decision 3) |
+| `character_set_client=gbk`, `@@session.collation_connection=…`, `names=gbk` | `cfg.Params`, a `SET` | **refused** by `db.Parse`, naming `IDP_DATABASE_URL` |
+| `sql_mode=…`, `wait_timeout=600` | `cfg.Params`, a `SET` | allowed (as today); `NO_BACKSLASH_ESCAPES` is safe, the driver reads it from the server's status flags |
+
+The check matches on substrings, case-insensitively, because MariaDB's variable names are
+case-insensitive and may carry `@@`, `@@session.` or `session.` in front. The error names neither key
+nor value (the `Parse` rule: its errors never quote the URL).
+
+Rejected:
+
+- **Documenting it only.** Leaves an injection one URL parameter away, on by default.
+- **Switching interpolation off when such a parameter is present.** Silently changes behaviour and
+  still stores garbled text; the parameter has no working use with the idp.
+- **An allowlist of system variables**, or refusing every unknown parameter. Refuses more than the
+  hole needs and breaks URLs that work today (`sql_mode`, timeouts); the existing rule is "refuse
+  what breaks the idp", as with PostgreSQL's `TimeZone`.
+- **Leaving it for a later change.** The hole is created by Decision 3, so it is closed with it.
+
+### 5. The spec states the bound, not the knobs
 
 The new `platform` requirement "Database connections" says only that a process holds at most 16
 connections, with one scenario. Lifetime, idle count, `SkipDefaultTransaction` and interpolation are
 performance choices with no externally visible contract beyond speed; putting them in the spec would
 freeze tuning decisions. The bound is in the spec because an operator sizes `max_connections` on it.
-"Database selection" stays as it is: it lists what the URL may not say, and `interpolateParams`
-remains allowed.
+"Database selection" lists what the URL may not say; it gains the refusal of Decision 4 as one
+clause and one scenario, and `interpolateParams` remains allowed.
 
-### 5. Tests: the minimum
+### 6. Tests: the minimum
 
 - `backend/internal/db/db_test.go` `TestParse`: the three `mysql://` cases expect
   `interpolateParams=true` in the formatted DSN; the third case (the one that already shows forced
   settings winning over the operator's) adds `interpolateParams=false` to its URL and expects it to be
   kept, pinning "the URL may override".
+  The case's comment says both things it now shows: the forced settings win, and
+  `interpolateParams` is a default the URL may switch off.
 - One small test that `Open` on a SQLite file in `t.TempDir()` reports
   `sqlDB.Stats().MaxOpenConnections == 16`: the core behaviour the spec states.
+- One entry in `TestParseRefuses`: `mysql://idp:s3cret@db/idp?character_set_client=gbk` (a
+  security-relevant refusal, which the test policy asks to pin).
 
 Rejected: a concurrency test that fires 50 goroutines and counts connections (it would test
 `database/sql`, not the idp), and a test per pool knob or for `SkipDefaultTransaction` (behaviour
 preserved; the full suite on three databases is the check, and the verifier already ran it at a pool
 of one).
 
-### 6. Where the docs go
+### 7. Where the docs go
 
 A short section "Database connections" in `docs/admin/operations.md`, after "Health": 16 per process
 (two replicas: up to 32, plus whatever else connects), the `interpolateParams=false` override for
-MariaDB, and the unsafe-collation sentence. Rejected: a note in the `IDP_DATABASE_URL` row of
-`docs/admin/configuration.md`; that row is already long and lists what the URL must not say, while
-this is operating information.
+MariaDB, and the unsafe-collation sentence. Rejected: explaining the pool in the `IDP_DATABASE_URL`
+row of `docs/admin/configuration.md`; that row is already long and lists what the URL must not say,
+while this is operating information.
+
+Found in review, the other pages that state a fact this change alters:
+
+- `docs/admin/configuration.md`, "Not configurable": a table of values "fixed in the binary … so you
+  don't look for a variable", which already lists a per-process cap (the sign-up mail cap). One row:
+  `Database connections | at most 16 per process`. The `IDP_DATABASE_URL` row, which lists what the
+  URL must not say, gains "a `mysql://` URL sets no character set or collation variable".
+- `docs/admin/operations.md`, "Upgrade notes" ("behaviour changes an operator must act on"): one
+  row, "Database connections | none | at most 16 connections per replica: check `max_connections`
+  covers replicas × 16; a MariaDB URL with a `character_set_*` or `collation_*` parameter is refused
+  at start: remove it." The `TimeZone=` row is the precedent.
+- `docs/admin/installation.md`, MariaDB paragraph: "other driver parameters can be given in the
+  query string" gains the exception and the `interpolateParams` default.
+
+These files are built into the embedded documentation site, whose build checks frontmatter and
+links; it runs in `development/dev ui-check`, so that runs once although `frontend/` is unchanged.
 
 ## Risks / Trade-offs
 
@@ -279,11 +368,14 @@ this is operating information.
   queries now also slow requests that wait; the slow-statement warning (over 200 ms) still shows them.
 - **MariaDB query logs carry values.** Only if the operator enables them on the server; no secret is
   among them.
+- **A refused URL that worked before.** A MariaDB deployment whose URL sets `character_set_client`
+  or the like stops at start after the upgrade. Intended (Decision 4); the upgrade note says what to
+  remove.
 
 ## Migration Plan
 
 None: no schema change. After the upgrade each replica opens at most 16 connections; on MariaDB,
-statements arrive interpolated. To return to the old MariaDB behaviour, add `interpolateParams=false`
+statements arrive interpolated, and a URL with a character set or collation variable is refused. To return to the old MariaDB behaviour, add `interpolateParams=false`
 to the URL.
 
 ## Open Questions
