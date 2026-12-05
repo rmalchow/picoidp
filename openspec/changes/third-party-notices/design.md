@@ -536,6 +536,22 @@ candidate passes the same rule (refused only when non-commercial or unknown). Th
 into this section, as a list in the form above, as part of the implementation, so the change records
 what it ships. The aim is about 250 logos in all (81 + 118 listed + 4 hand-added + the sweep).
 
+**The sweep's additions (implementation, 2026-12-05), 49 marks, all checked against 16.39.0's data:**
+
+- `CC0-1.0`, 49 marks: affine, appwrite, backstage, cachet, caldotcom, camunda, chatwoot, cloudron,
+  coder, collaboraonline, concourse, consul, fireflyiii, gerrit, glance, gocd, grav, hasura, homepage,
+  icinga, jfrog, keystone, kong, mautic, mlflow, monica, moodle, nomad, octopusdeploy, openstack,
+  overleaf, payloadcms, plausibleanalytics, prefect, revoltdotchat, rstudioide, rundeck, sensu, siyuan,
+  spinnaker, teamcity, temporal, thanos, tiddlywiki, typo3, umbrel, verdaccio, wagtail, yunohost.
+- Under other licences: none. Considered and left out: `apacheairflow`, `apacheguacamole`,
+  `apachenifi`, `apachesuperset` (`Apache-2.0` in the data, but the ASF's press kit says third parties
+  may not use official Apache project logos "without written permission"; `apache` itself stays, as the
+  owner listed it, and is reported); `nodebb` (`CC-BY-NC-4.0`, refused); `opentelemetry`, `fluentd`,
+  `saltproject` (no web application to sign in to). Most popular self-hosted applications missing from
+  the list (DokuWiki, MediaWiki, Zabbix, Navidrome, Wiki.js, …) are not in Simple Icons 16.39.0. Hosted
+  services that only take SAML (Notion, Zoom, Datadog, …) were not added: the idp is an OpenID Connect
+  provider.
+
 For three of the new Simple Icons marks, the `author` values found: **Forgejo** "Caesar Schinas" (Forgejo's
 
 `branding/README.md`: "The logo was created by Caesar Schinas", CC BY-SA 4.0); **PeerTube** "Framasoft"

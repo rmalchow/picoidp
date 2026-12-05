@@ -1,0 +1,2319 @@
+{
+  "simple_icons": "16.39.0",
+  "logos": [
+    {
+      "name": "1password",
+      "title": "1Password",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/1password.svg",
+      "upstream": "https://1password.com/press",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "actualbudget",
+      "title": "Actual Budget",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/actualbudget.svg",
+      "upstream": "https://github.com/actualbudget/actual/blob/f9f6917fcdeadd138f5e21c7bd24e475778c4263/packages/component-library/src/icons/logo/logo.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "adguard",
+      "title": "AdGuard",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/adguard.svg",
+      "upstream": "https://adguard.com/en/media-materials.html",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "adminer",
+      "title": "Adminer",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/adminer.svg",
+      "upstream": "https://www.adminer.org",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "affine",
+      "title": "AFFiNE",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/affine.svg",
+      "upstream": "https://affine.pro",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "akaunting",
+      "title": "Akaunting",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/akaunting.svg",
+      "upstream": "https://akaunting.com/logo",
+      "license": "GPL-3.0-only",
+      "author": "Akaunting, Inc.",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "ansible",
+      "title": "Ansible",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/ansible.svg",
+      "upstream": "https://www.ansible.com/logos",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "anydesk",
+      "title": "AnyDesk",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/anydesk.svg",
+      "upstream": "https://anydesk.com",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "apache",
+      "title": "Apache",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/apache.svg",
+      "upstream": "https://www.apache.org/foundation/press/kit",
+      "license": "Apache-2.0",
+      "author": "The Apache Software Foundation",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "appsmith",
+      "title": "Appsmith",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/appsmith.svg",
+      "upstream": "https://www.appsmith.com",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "appwrite",
+      "title": "Appwrite",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/appwrite.svg",
+      "upstream": "https://appwrite.io/assets",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "argo",
+      "title": "Argo CD",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/argo.svg",
+      "upstream": "https://github.com/cncf/artwork/blob/c2e619cdf85e8bac090ceca7c0834c5cfedf9426/projects/argo/icon/black/argo-icon-black.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "audiobookshelf",
+      "title": "Audiobookshelf",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/audiobookshelf.svg",
+      "upstream": "https://github.com/advplyr/audiobookshelf/blob/0d9d2fa4be9b642f0948e52ddff71ff370fd524d/images/banner.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "authelia",
+      "title": "Authelia",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/authelia.svg",
+      "upstream": "https://github.com/authelia/authelia/blob/8316cd4eb7a6f0778c8f480c61ad76a88416fc3a/docs/static/images/branding/logo.svg",
+      "license": "Apache-2.0",
+      "author": "Authelia",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "authentik",
+      "title": "Authentik",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/authentik.svg",
+      "upstream": "https://github.com/goauthentik/authentik/blob/2c64f72ebc57dad9789c1fb799dd7cd39003d043/web/icons/icon.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "backstage",
+      "title": "Backstage",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/backstage.svg",
+      "upstream": "https://github.com/backstage/backstage/blob/862f2517188849dd7467d059edeb8692e6933c35/microsite/static/logo_assets/svg/Icon_Teal.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "baserow",
+      "title": "Baserow",
+      "origin": "simple-icons",
+      "scale": 0.8,
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/baserow.svg",
+      "upstream": "https://baserow.io",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "bigbluebutton",
+      "title": "BigBlueButton",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/bigbluebutton.svg",
+      "upstream": "https://github.com/bigbluebutton/bbb-app-rooms/blob/0fcf9636a3ba683296326f46354265917c4f0ea4/app/assets/images/icon.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "bitbucket",
+      "title": "Bitbucket",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/bitbucket.svg",
+      "upstream": "https://atlassian.design/resources/logo-library",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "bitwarden",
+      "title": "Bitwarden",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/bitwarden.svg",
+      "upstream": "https://bitwarden.com/brand",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "bookstack",
+      "title": "BookStack",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/bookstack.svg",
+      "upstream": "https://www.bookstackapp.com",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "borgbackup",
+      "title": "BorgBackup",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/borgbackup.svg",
+      "upstream": "https://www.borgbackup.org",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "budibase",
+      "title": "Budibase",
+      "origin": "simple-icons",
+      "scale": 0.8,
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/budibase.svg",
+      "upstream": "https://github.com/Budibase/budibase/blob/6137ffd9a278ecb3e4dbb42af804c9652741699e/packages/builder/assets/bb-emblem.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "cachet",
+      "title": "Cachet",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/cachet.svg",
+      "upstream": "https://cachethq.io/press",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "caddy",
+      "title": "Caddy",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/caddy.svg",
+      "upstream": "https://caddyserver.com",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "caldotcom",
+      "title": "Cal.com",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/caldotcom.svg",
+      "upstream": "https://design.cal.com/assets/logos",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "calibreweb",
+      "title": "Calibre-Web",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/calibreweb.svg",
+      "upstream": "https://github.com/janeczku/calibre-web/blob/ab11919c0bff5ddea1eed2bfd80fd7ea26f05710/cps/static/icon.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "camunda",
+      "title": "Camunda",
+      "origin": "simple-icons",
+      "scale": 0.8,
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/camunda.svg",
+      "upstream": "https://camunda.com/brand",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "caprover",
+      "title": "CapRover",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/caprover.svg",
+      "upstream": "https://github.com/caprover/caprover-website/blob/3ddf18f00923a89639193c578a8f25418b30c0b6/graphics/logo.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "ceph",
+      "title": "Ceph",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/ceph.svg",
+      "upstream": "https://github.com/ceph/ceph/blob/b106a03dcddaee80493825e85bc5e399ab4d8746/src/pybind/mgr/dashboard/frontend/src/assets/Ceph_Logo.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "chatwoot",
+      "title": "Chatwoot",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/chatwoot.svg",
+      "upstream": "https://www.chatwoot.com",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "checkmk",
+      "title": "Checkmk",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/checkmk.svg",
+      "upstream": "https://checkmk.com",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "cloudflare",
+      "title": "Cloudflare",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/cloudflare.svg",
+      "upstream": "https://www.cloudflare.com/logo/",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "cloudron",
+      "title": "Cloudron",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/cloudron.svg",
+      "upstream": "https://www.cloudron.io/brand-assets.html",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "cockpit",
+      "title": "Cockpit",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/cockpit.svg",
+      "upstream": "https://github.com/cockpit-project/cockpit/blob/e0e3ba3feecf4d01e6c10a4771855b1ecc57105c/src/branding/default/logo.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "codeberg",
+      "title": "Codeberg",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/codeberg.svg",
+      "upstream": "https://codeberg.org/Codeberg/Design/src/commit/ac514aa9aaa2457d4af3c3e13df3ab136d22a49a/logo/special/codeberg-logo_special_fake-transaprency.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "coder",
+      "title": "Coder",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/coder.svg",
+      "upstream": "https://coder.com/brand#3-logos",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "collaboraonline",
+      "title": "Collabora Online",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/collaboraonline.svg",
+      "upstream": "https://www.collaboraonline.com/branding-guidelines",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "concourse",
+      "title": "Concourse",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/concourse.svg",
+      "upstream": "https://concourse-ci.org",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "confluence",
+      "title": "Confluence",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/confluence.svg",
+      "upstream": "https://www.atlassian.com/company/news/press-kit",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "consul",
+      "title": "Consul",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/consul.svg",
+      "upstream": "https://www.hashicorp.com/brand",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "coolify",
+      "title": "Coolify",
+      "origin": "simple-icons",
+      "scale": 0.8,
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/coolify.svg",
+      "upstream": "https://github.com/coollabsio/coolify/blob/ac1d98f6035caff10f36fa10508326b4791dec07/public/coolify-logo-monochrome.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "cryptpad",
+      "title": "CryptPad",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/cryptpad.svg",
+      "upstream": "https://cryptpad.org",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "dbeaver",
+      "title": "DBeaver",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/dbeaver.svg",
+      "upstream": "https://dbeaver.com",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "deluge",
+      "title": "Deluge",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/deluge.svg",
+      "upstream": "https://github.com/deluge-torrent/deluge/blob/0b5f45b486e8e974ba8a0b1d6e8edcd124fca62a/deluge/ui/data/pixmaps/deluge.svg",
+      "license": "GPL-3.0-only",
+      "author": "Calum Lind",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "diaspora",
+      "title": "Diaspora",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/diaspora.svg",
+      "upstream": "https://wiki.diasporafoundation.org/Branding",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "directus",
+      "title": "Directus",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/directus.svg",
+      "upstream": "https://directus.io",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "discourse",
+      "title": "Discourse",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/discourse.svg",
+      "upstream": "https://www.discourse.org",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "docker",
+      "title": "Docker",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/docker.svg",
+      "upstream": "https://www.docker.com/company/newsroom/media-resources/",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "docusaurus",
+      "title": "Docusaurus",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/docusaurus.svg",
+      "upstream": "https://github.com/facebook/docusaurus/blob/67c40069d1062b5aae530b696e6f66bf9618a696/website/static/img/docusaurus.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "dolibarr",
+      "title": "Dolibarr",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/dolibarr.svg",
+      "upstream": "https://github.com/Dolibarr/dolibarr-foundation/blob/39f562651f88c4c4a4cd5754c18a7a2cd3dd5e59/logo-cliparts/dolibarr_256x256_color.svg",
+      "license": "CC-BY-SA-4.0",
+      "author": "Dolibarr Foundation",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "dovecot",
+      "title": "Dovecot",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/dovecot.svg",
+      "upstream": "https://commons.wikimedia.org/wiki/File:Dovecot_logo.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "drone",
+      "title": "Drone",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/drone.svg",
+      "upstream": "https://github.com/drone/brand/tree/f3ba7a1ad3c35abfe9571ea9c3ea93dff9912955",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "drupal",
+      "title": "Drupal",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/drupal.svg",
+      "upstream": "https://www.drupal.org/about/media-kit/logos",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "duplicati",
+      "title": "Duplicati",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/duplicati.svg",
+      "upstream": "https://duplicati.com",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "elasticsearch",
+      "title": "Elasticsearch",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/elasticsearch.svg",
+      "upstream": "https://www.elastic.co/brand",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "element",
+      "title": "Element",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/element.svg",
+      "upstream": "https://element.io",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "emby",
+      "title": "Emby",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/emby.svg",
+      "upstream": "https://emby.media",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "ente",
+      "title": "Ente",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/ente.svg",
+      "upstream": "https://ente.io",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "erpnext",
+      "title": "ERPNext",
+      "origin": "simple-icons",
+      "scale": 0.8,
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/erpnext.svg",
+      "upstream": "https://github.com/frappe/erpnext/blob/924911e74317f95a59f29e9410d4f141020a0411/erpnext/public/images/erpnext-logo.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "esphome",
+      "title": "ESPHome",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/esphome.svg",
+      "upstream": "https://github.com/esphome/developers.esphome.io/blob/7c0304aa36536c63c93b1f19ba18969f96df0e08/docs/images/logo.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "excalidraw",
+      "title": "Excalidraw",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/excalidraw.svg",
+      "upstream": "https://excalidraw.com",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "fireflyiii",
+      "title": "Firefly III",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/fireflyiii.svg",
+      "upstream": "https://docs.firefly-iii.org/explanation/more-information/logo",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "forgejo",
+      "title": "Forgejo",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/forgejo.svg",
+      "upstream": "https://codeberg.org/forgejo/meta/raw/branch/readme/branding/logo/forgejo-monochrome.svg",
+      "license": "CC-BY-SA-4.0",
+      "author": "Caesar Schinas",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "freshrss",
+      "title": "FreshRSS",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/freshrss.svg",
+      "upstream": "https://freshrss.org/images/icon.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "frigate",
+      "title": "Frigate",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/frigate.svg",
+      "upstream": "https://frigate.video",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "gerrit",
+      "title": "Gerrit",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/gerrit.svg",
+      "upstream": "https://gerrit-review.googlesource.com/c/75842/",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "ghost",
+      "title": "Ghost",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/ghost.svg",
+      "upstream": "https://github.com/TryGhost/Admin/blob/e3e1fa3353767c3729b1658ad42cc35f883470c5/public/assets/icons/icon.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "ghostfolio",
+      "title": "Ghostfolio",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/ghostfolio.svg",
+      "upstream": "https://github.com/ghostfolio/ghostfolio/blob/cc92ecf62a014b27146338bb7a20ed6eeb525fba/apps/client/src/assets/ghost.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "gitea",
+      "title": "Gitea",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/gitea.svg",
+      "upstream": "https://github.com/go-gitea/gitea/blob/e0c753e770a64cda5e3900aa1da3d7e1f3263c9a/assets/logo.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "github",
+      "title": "GitHub",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/github.svg",
+      "upstream": "https://github.com/logos",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "gitlab",
+      "title": "GitLab",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/gitlab.svg",
+      "upstream": "https://about.gitlab.com/press/press-kit/",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "glance",
+      "title": "Glance",
+      "origin": "simple-icons",
+      "scale": 0.8,
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/glance.svg",
+      "upstream": "https://github.com/glanceapp/glance/blob/c88fd526e55117445c7f4440c83b661faa402047/internal/glance/static/favicon.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "gocd",
+      "title": "GoCD",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/gocd.svg",
+      "upstream": "https://www.gocd.org",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "grafana",
+      "title": "Grafana",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/grafana.svg",
+      "upstream": "https://grafana.com",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "grav",
+      "title": "Grav",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/grav.svg",
+      "upstream": "https://getgrav.org/media",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "graylog",
+      "title": "Graylog",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/graylog.svg",
+      "upstream": "https://www.graylog.org",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "grocy",
+      "title": "Grocy",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/grocy.svg",
+      "upstream": "https://github.com/grocy/grocy/blob/9e1020b7f8994e2d3e3e890da64ceba9903b2fb2/public/img/icon.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "haproxy",
+      "title": "HAProxy",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/haproxy.svg",
+      "upstream": "https://github.com/simple-icons/simple-icons/pull/15025#issuecomment-5835041111",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "harbor",
+      "title": "Harbor",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/harbor.svg",
+      "upstream": "https://github.com/cncf/artwork/blob/ff2b2b5216e22f001ddd444ca580c484dd10302e/projects/harbor/icon/black/harbor-icon-black.svg",
+      "license": "LicenseRef-custom",
+      "terms": "https://github.com/cncf/artwork/blob/ff2b2b5216e22f001ddd444ca580c484dd10302e/LICENSE.md",
+      "author": "The Linux Foundation",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "hasura",
+      "title": "Hasura",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/hasura.svg",
+      "upstream": "https://github.com/hasura/graphql-engine/blob/5e2f5d470cdc2a7e59db7a3d5e94475a00bb2ac6/docs/static/img/logo.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "hedgedoc",
+      "title": "HedgeDoc",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/hedgedoc.svg",
+      "upstream": "https://github.com/hedgedoc/hedgedoc-logo/blob/ddc01f74e0260340fa7c2a9d59cf4f21d08aa2c4/LOGOTYPE/SVG/HedgeDoc-Logo%20Small%20size.svg",
+      "license": "AGPL-3.0-or-later",
+      "author": "the HedgeDoc developers",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "helm",
+      "title": "Helm",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/helm.svg",
+      "upstream": "https://helm.sh",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "homarr",
+      "title": "Homarr",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/homarr.svg",
+      "upstream": "https://github.com/ajnart/homarr/blob/2bf423132d9077d371d254e577fc57037a31ac4b/public/imgs/favicon/favicon.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "homeassistant",
+      "title": "Home Assistant",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/homeassistant.svg",
+      "upstream": "https://github.com/home-assistant/assets/blob/0f69676da79c3881e7dfca6d6c0a5739f88273d8/logo/home-assistant-logo.zip",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "homebridge",
+      "title": "Homebridge",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/homebridge.svg",
+      "upstream": "https://github.com/homebridge/branding/blob/6ef3a1685e79f79a2ecdcc83824e53775ec0475d/logos/homebridge-silhouette-round-black.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "homepage",
+      "title": "Homepage",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/homepage.svg",
+      "upstream": "https://github.com/gethomepage/homepage/blob/e56dccc7f17144a53b97a315c2e4f622fa07e58d/public/safari-pinned-tab.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "hugo",
+      "title": "Hugo",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/hugo.svg",
+      "upstream": "https://gohugo.io",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "icinga",
+      "title": "Icinga",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/icinga.svg",
+      "upstream": "https://github.com/Icinga/icingaweb2/blob/293021b2000e9d459387153ca5690f97e0184aaa/public/img/icinga-logo-compact.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "immich",
+      "title": "Immich",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/immich.svg",
+      "upstream": "https://github.com/immich-app/immich/blob/25c9b779e4d19bc34551f8b137266a459e0d70e1/design/immich-logo.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "influxdb",
+      "title": "InfluxDB",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/influxdb.svg",
+      "upstream": "https://influxdata.github.io/branding/logo/downloads/",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "invidious",
+      "title": "Invidious",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/invidious.svg",
+      "upstream": "https://github.com/iv-org/invidious-redirect/blob/d5e4d97f4f998b8c2512c51ed9961a8d989a7ce0/src/assets/img/invidious-logo-light.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "invoiceninja",
+      "title": "Invoice Ninja",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/invoiceninja.svg",
+      "upstream": "https://github.com/invoiceninja/invoiceninja/blob/2bdb26dd06123a0426cc7a8da77fc8fce7e5a222/public/images/round_logo.png",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "jaeger",
+      "title": "Jaeger",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/jaeger.svg",
+      "upstream": "https://github.com/cncf/artwork/blob/e7e09686c20db6ddac06e482cf3338b0c8b2e22d/projects/jaeger/icon/black/jaeger-icon-black.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "jekyll",
+      "title": "Jekyll",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/jekyll.svg",
+      "upstream": "https://github.com/jekyll/brand/blob/8302ad3ecf045054a095020729a8d2cc7005faf8/jekyll-logo-black.svg",
+      "license": "CC-BY-4.0",
+      "author": "Coby Chapple",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "jellyfin",
+      "title": "Jellyfin",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/jellyfin.svg",
+      "upstream": "https://jellyfin.org/docs/general/contributing/branding.html",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "jenkins",
+      "title": "Jenkins",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/jenkins.svg",
+      "upstream": "https://get.jenkins.io/art/",
+      "license": "CC-BY-SA-3.0",
+      "author": "the Jenkins project (https://jenkins.io/); original logo by Frontside and Charles Lowell",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "jfrog",
+      "title": "JFrog",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/jfrog.svg",
+      "upstream": "https://jfrog.com/brand-guidelines",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "jira",
+      "title": "Jira",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/jira.svg",
+      "upstream": "https://atlassian.design/resources/logo-library",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "jitsi",
+      "title": "Jitsi",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/jitsi.svg",
+      "upstream": "https://github.com/jitsi/jitsi-meet/blob/767101497c9a52abf8cef7893e8d6e7e4283bbfc/images/watermark.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "joomla",
+      "title": "Joomla",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/joomla.svg",
+      "upstream": "https://docs.joomla.org/Joomla:Brand_Identity_Elements/Official_Logo",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "joplin",
+      "title": "Joplin",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/joplin.svg",
+      "upstream": "https://github.com/laurent22/joplin/blob/45e35576bd8b1bb0ffe958309cc1ab3736cc266b/Assets/JoplinLetter.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "jupyter",
+      "title": "Jupyter",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/jupyter.svg",
+      "upstream": "https://github.com/jupyter/design/blob/80716ee75dd7b2a6ec6abcd89922d020483589b1/logos/Logo%20Mark/logomark-whitebody-whitemoons/logomark-whitebody-whitemoons.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "k3s",
+      "title": "K3s",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/k3s.svg",
+      "upstream": "https://k3s.io",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "karakeep",
+      "title": "Karakeep",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/karakeep.svg",
+      "upstream": "https://karakeep.app/icons/karakeep-full.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "keepassxc",
+      "title": "KeePassXC",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/keepassxc.svg",
+      "upstream": "https://github.com/keepassxreboot/keepassxc/tree/3fdafc6d25e85050976e0cc645db579086db3f45",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "keycloak",
+      "title": "Keycloak",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/keycloak.svg",
+      "upstream": "https://github.com/keycloak/keycloak-misc/blob/dee033f2d6d6b5c3a6ce8eb84e285f7e5626dbf6/logo/icon-black.svg",
+      "license": "LicenseRef-custom",
+      "terms": "https://github.com/cncf/artwork/blob/64e9b173afa1ce482702ffa85d3f6cf60b49835a/LICENSE.md",
+      "author": "The Linux Foundation",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "keystone",
+      "title": "Keystone",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/keystone.svg",
+      "upstream": "https://keystonejs.com",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "kibana",
+      "title": "Kibana",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/kibana.svg",
+      "upstream": "https://www.elastic.co/brand",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "kodi",
+      "title": "Kodi",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/kodi.svg",
+      "upstream": "https://kodi.tv",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "kong",
+      "title": "Kong",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/kong.svg",
+      "upstream": "https://konghq.com/brand-assets/",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "kubernetes",
+      "title": "Kubernetes",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/kubernetes.svg",
+      "upstream": "https://github.com/kubernetes/kubernetes/tree/cac53883f4714452f3084a22e4be20d042a9df33/logo",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "kuma",
+      "title": "Kuma",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/kuma.svg",
+      "upstream": "https://cncf-branding.netlify.app/projects/kuma/",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "lemmy",
+      "title": "Lemmy",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/lemmy.svg",
+      "upstream": "https://join-lemmy.org",
+      "license": "CC-BY-SA-4.0",
+      "terms": "https://github.com/LemmyNet/lemmy/blob/fd95b272cba54017533f2ebf0ace039b654d1b40/README.md",
+      "author": "Andy Cuccaro",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "libreoffice",
+      "title": "LibreOffice",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/libreoffice.svg",
+      "upstream": "https://wiki.documentfoundation.org/Marketing/Branding",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "litellm",
+      "title": "LiteLLM",
+      "origin": "manual",
+      "scale": 0.8,
+      "source": "https://github.com/BerriAI/litellm/blob/122677a35444a098fdb3a3535047517b5d3a849c/litellm/ui/litellm-dashboard/public/assets/logos/litellm_monogram.svg",
+      "license": "MIT",
+      "author": "Berri AI",
+      "notice": "Portions of this software are licensed as follows:\n\n* All content that resides under the \"litellm/enterprise/\" directory of this repository, if that directory exists, is licensed under the license defined in \"litellm/enterprise/LICENSE\".\n* Content outside of the above mentioned directories or restrictions above is available under the MIT license as defined below.\n---\nMIT License\n\nCopyright (c) 2023 Berri AI\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "logseq",
+      "title": "Logseq",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/logseq.svg",
+      "upstream": "https://github.com/logseq/logseq/blob/c4d15ec8487c9fb6b6f41780fc1abddab89491e4/resources/icon.png",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "logstash",
+      "title": "Logstash",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/logstash.svg",
+      "upstream": "https://www.elastic.co/brand",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "longhorn",
+      "title": "Longhorn",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/longhorn.svg",
+      "upstream": "https://github.com/longhorn/website/blob/9da045e3527e6f4655dea456837baf656763e92e/static/img/icon-longhorn.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "mariadb",
+      "title": "MariaDB",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/mariadb.svg",
+      "upstream": "https://mariadb.com/about-us/logos/",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "mastodon",
+      "title": "Mastodon",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/mastodon.svg",
+      "upstream": "https://github.com/mastodon/mastodon/blob/7ccf7a73f1c47a8c03712c39f7c591e837cf6d08/app/javascript/images/logo-symbol-icon.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "matomo",
+      "title": "Matomo",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/matomo.svg",
+      "upstream": "https://matomo.org/media/",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "matrix",
+      "title": "Matrix",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/matrix.svg",
+      "upstream": "https://matrix.org",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "mattermost",
+      "title": "Mattermost",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/mattermost.svg",
+      "upstream": "https://www.mattermost.org/brand-guidelines/",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "mautic",
+      "title": "Mautic",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/mautic.svg",
+      "upstream": "https://www.mautic.org/about/logos-and-graphics",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "mealie",
+      "title": "Mealie",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/mealie.svg",
+      "upstream": "https://github.com/mealie-recipes/mealie.io/blob/5519cac801c116a5688c63d8126c3bf1ce568c58/components/App/Toolbar.vue",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "metabase",
+      "title": "Metabase",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/metabase.svg",
+      "upstream": "https://www.metabase.com",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "mikrotik",
+      "title": "MikroTik",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/mikrotik.svg",
+      "upstream": "https://mikrotik.com/aboutus",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "minio",
+      "title": "MinIO",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/minio.svg",
+      "upstream": "https://min.io",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "mlflow",
+      "title": "MLflow",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/mlflow.svg",
+      "upstream": "https://github.com/mlflow/mlflow/blob/855881f93703b15ffe643003fb4d7c84f0ec2502/assets/icon.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "mongodb",
+      "title": "MongoDB",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/mongodb.svg",
+      "upstream": "https://www.mongodb.com/pressroom",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "monica",
+      "title": "Monica",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/monica.svg",
+      "upstream": "https://github.com/monicahq/monica/blob/d7886cc6fd11388a95b7504e1a5363ecc7ad9a59/public/img/monica.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "moodle",
+      "title": "Moodle",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/moodle.svg",
+      "upstream": "https://moodle.com/trademarks",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "mysql",
+      "title": "MySQL",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/mysql.svg",
+      "upstream": "https://www.mysql.com/about/legal/logos.html",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "n8n",
+      "title": "n8n",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/n8n.svg",
+      "upstream": "https://guidelines.n8n.design/logo",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "nebula",
+      "title": "Nebula",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/nebula.svg",
+      "upstream": "https://nebula.tv",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "netbird",
+      "title": "NetBird",
+      "origin": "manual",
+      "source": "https://github.com/netbirdio/netbird/blob/c6e0765ad1d79ab01b88e13ba128b2c798846a14/client/ui/frontend/src/assets/logos/netbird.svg",
+      "license": "BSD-3-Clause",
+      "author": "NetBird GmbH & AUTHORS",
+      "notice": "This BSD-3-Clause license applies to all parts of the repository except for the directories management/, signal/, relay/ and combined/.\nThose directories are licensed under the GNU Affero General Public License version 3.0 (AGPLv3). See the respective LICENSE files inside each directory.\n\nBSD 3-Clause License\n\nCopyright (c) 2022-2026 NetBird GmbH & AUTHORS\n\nRedistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:\n\n1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.\n\n2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.\n\n3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.\n\nTHIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS \"AS IS\" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "netdata",
+      "title": "Netdata",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/netdata.svg",
+      "upstream": "https://www.netdata.cloud",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "nextcloud",
+      "title": "Nextcloud",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/nextcloud.svg",
+      "upstream": "https://nextcloud.com/press/",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "nginx",
+      "title": "NGINX",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/nginx.svg",
+      "upstream": "https://www.nginx.com/press/",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "nginxproxymanager",
+      "title": "Nginx Proxy Manager",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/nginxproxymanager.svg",
+      "upstream": "https://github.com/NginxProxyManager/nginx-proxy-manager/blob/2a06384a4aa597777931d38cef49cf89540392e6/docs/.vuepress/public/logo.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "nodered",
+      "title": "Node-RED",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/nodered.svg",
+      "upstream": "https://nodered.org/about/resources/",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "nomad",
+      "title": "Nomad",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/nomad.svg",
+      "upstream": "https://www.hashicorp.com/brand",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "ntfy",
+      "title": "ntfy",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/ntfy.svg",
+      "upstream": "https://ntfy.sh",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "obsidian",
+      "title": "Obsidian",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/obsidian.svg",
+      "upstream": "https://obsidian.md",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "octoprint",
+      "title": "OctoPrint",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/octoprint.svg",
+      "upstream": "https://github.com/OctoPrint/OctoPrint/blob/53b9b6185781c07e8c4744a6e28462e96448f249/src/octoprint/static/img/mask.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "octopusdeploy",
+      "title": "Octopus Deploy",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/octopusdeploy.svg",
+      "upstream": "https://octopus.com/company/brand",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "odoo",
+      "title": "Odoo",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/odoo.svg",
+      "upstream": "https://www.odoo.com/page/brand-assets",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "onlyoffice",
+      "title": "ONLYOFFICE",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/onlyoffice.svg",
+      "upstream": "https://www.onlyoffice.com/en/press-downloads.aspx",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "openbao",
+      "title": "OpenBao",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/openbao.svg",
+      "upstream": "https://github.com/openbao/artwork/blob/8f75904040f9ca4fcba2b7a46581ecee536315b5/black/openbao-single-black.svg",
+      "license": "CC-BY-SA-4.0",
+      "author": "OpenBao a Series of LF Projects, LLC",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "openhab",
+      "title": "openHAB",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/openhab.svg",
+      "upstream": "https://www.openhab.org/artwork.html",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "openmediavault",
+      "title": "openmediavault",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/openmediavault.svg",
+      "upstream": "https://github.com/openmediavault/openmediavault/blob/12f8ef70f19f967733b744d6fb6156a4181f1ddc/deb/openmediavault/workbench/src/favicon.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "openproject",
+      "title": "OpenProject",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/openproject.svg",
+      "upstream": "https://www.openproject.org/press/",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "opensearch",
+      "title": "OpenSearch",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/opensearch.svg",
+      "upstream": "https://opensearch.org/trademark-brand-policy.html",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "openstack",
+      "title": "OpenStack",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/openstack.svg",
+      "upstream": "https://www.openstack.org/brand/openstack-logo/",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "openvpn",
+      "title": "OpenVPN",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/openvpn.svg",
+      "upstream": "https://openvpn.net",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "openwebui",
+      "title": "Open WebUI",
+      "origin": "manual",
+      "unaltered": true,
+      "source": "https://github.com/open-webui/open-webui/blob/926f826eaef6179c092a936eede6c7363e425975/static/static/favicon.svg",
+      "license": "LicenseRef-custom",
+      "terms": "https://github.com/open-webui/open-webui/blob/926f826eaef6179c092a936eede6c7363e425975/LICENSE",
+      "author": "Open WebUI Inc.",
+      "notice": "Open WebUI License\n\nCopyright (c) 2023- Open WebUI Inc. [Created by Timothy Jaeryang Baek]\nAll rights reserved.\n\nRedistribution and use in source and binary forms, with or without\nmodification, are permitted provided that the following conditions are met:\n\n1. Redistributions of source code must retain the above copyright notice, this\n   list of conditions and the following disclaimer.\n\n2. Redistributions in binary form must reproduce the above copyright notice,\n   this list of conditions and the following disclaimer in the documentation\n   and/or other materials provided with the distribution.\n\n3. Neither the name of the copyright holder nor the names of its\n   contributors may be used to endorse or promote products derived from\n   this software without specific prior written permission.\n\n4. Notwithstanding any other provision of this License, and as a material\n   condition of the rights granted herein, licensees are strictly prohibited\n   from altering, removing, obscuring, or replacing any \"Open WebUI\"\n   branding, including but not limited to the name, logo, or any visual,\n   textual, or symbolic identifiers that distinguish the software and its\n   interfaces, in any deployment or distribution, except in the following\n   circumstances: (i) deployments or distributions where the total number\n   of end users (defined as individual natural persons with direct access\n   to the application) does not exceed fifty (50) within any rolling\n   thirty (30) day period; (ii) the licensee has obtained specific prior\n   written permission from the copyright holder; or (iii) where the\n   licensee has obtained a duly executed enterprise license expressly\n   permitting such modification. For all other cases, any removal or\n   alteration of the \"Open WebUI\" branding shall constitute a material\n   breach of license.\n\nMaterials governed by prior licenses retain those original license\nterms, as specified in LICENSE_HISTORY.\n\nBy contributing to this project, you agree to the project's Contributor\nLicense Agreement (CONTRIBUTOR_LICENSE_AGREEMENT).\n\nTHIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS \"AS IS\"\nAND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE\nIMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE\nDISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE\nFOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL\nDAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR\nSERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER\nCAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,\nOR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE\nOF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "openwrt",
+      "title": "OpenWrt",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/openwrt.svg",
+      "upstream": "https://openwrt.org/docs/guide-graphic-designer/openwrt-logo",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "opnsense",
+      "title": "OPNsense",
+      "origin": "simple-icons",
+      "scale": 0.8,
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/opnsense.svg",
+      "upstream": "https://github.com/opnsense/core/blob/f4b69b9b565d2747eb40d7d23e060f4a3c81a071/src/opnsense/www/themes/opnsense/build/images/icon-logo.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "outline",
+      "title": "Outline",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/outline.svg",
+      "upstream": "https://www.getoutline.com",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "overleaf",
+      "title": "Overleaf",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/overleaf.svg",
+      "upstream": "https://www.overleaf.com/for/press/media-resources",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "owncloud",
+      "title": "ownCloud",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/owncloud.svg",
+      "upstream": "https://owncloud.com",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "paperlessngx",
+      "title": "Paperless-ngx",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/paperlessngx.svg",
+      "upstream": "https://github.com/paperless-ngx/paperless-ngx/blob/e16645b146da24f07004eb772a455450354a37a7/resources/logo/web/svg/square.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "passbolt",
+      "title": "Passbolt",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/passbolt.svg",
+      "upstream": "https://www.passbolt.com/credits/press-kit",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "payloadcms",
+      "title": "Payload CMS",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/payloadcms.svg",
+      "upstream": "https://payloadcms.com",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "peertube",
+      "title": "PeerTube",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/peertube.svg",
+      "upstream": "https://joinpeertube.org",
+      "license": "CC-BY-SA-4.0",
+      "author": "Framasoft",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "penpot",
+      "title": "Penpot",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/penpot.svg",
+      "upstream": "https://penpot.app",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "pfsense",
+      "title": "pfSense",
+      "origin": "simple-icons",
+      "scale": 0.8,
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/pfsense.svg",
+      "upstream": "https://www.pfsense.org",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "phpmyadmin",
+      "title": "phpMyAdmin",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/phpmyadmin.svg",
+      "upstream": "https://github.com/phpmyadmin/data/blob/b7d3bdb9bb973beff4726541b87d3a4c8a950b4b/brand/phpMyAdmin-Logo-Symbol.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "pihole",
+      "title": "Pi-hole",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/pihole.svg",
+      "upstream": "https://docs.pi-hole.net",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "piwigo",
+      "title": "Piwigo",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/piwigo.svg",
+      "upstream": "https://github.com/Piwigo/piwigodotorg/blob/6edb840c16257314caec770a9a51f67ef81836e4/images/piwigo.org.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "pixelfed",
+      "title": "Pixelfed",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/pixelfed.svg",
+      "upstream": "https://pixelfed.org",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "plane",
+      "title": "Plane",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/plane.svg",
+      "upstream": "https://plane.so/brand-logos/logo-with-wordmark.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "plausibleanalytics",
+      "title": "Plausible Analytics",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/plausibleanalytics.svg",
+      "upstream": "https://github.com/plausible/docs/blob/be5c935484e075f1e0caf3c9b3351ddd62348139/static/img/logo.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "pleroma",
+      "title": "Pleroma",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/pleroma.svg",
+      "upstream": "https://pleroma.social",
+      "license": "AGPL-3.0-only",
+      "terms": "https://git.pleroma.social/pleroma/pleroma/-/blob/bd641c2cffa90eb858e2dc4ca2827dafcf1b6f54/COPYING",
+      "author": "Pleroma Authors",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "plex",
+      "title": "Plex",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/plex.svg",
+      "upstream": "https://brand.plex.tv",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "plume",
+      "title": "Plume",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/plume.svg",
+      "upstream": "https://www.plume.com",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "pocketbase",
+      "title": "PocketBase",
+      "origin": "simple-icons",
+      "scale": 0.8,
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/pocketbase.svg",
+      "upstream": "https://github.com/pocketbase/pocketbase/blob/4b64e0910b7dc527ff3de8cdacec074e40449e2e/ui/dist/images/logo.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "podman",
+      "title": "Podman",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/podman.svg",
+      "upstream": "https://podman.io",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "portainer",
+      "title": "Portainer",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/portainer.svg",
+      "upstream": "https://www.portainer.io",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "postgresql",
+      "title": "PostgreSQL",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/postgresql.svg",
+      "upstream": "https://wiki.postgresql.org/wiki/Logo",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "posthog",
+      "title": "PostHog",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/posthog.svg",
+      "upstream": "https://posthog.com/handbook/company/brand-assets",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "prefect",
+      "title": "Prefect",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/prefect.svg",
+      "upstream": "https://www.prefect.io",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "prometheus",
+      "title": "Prometheus",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/prometheus.svg",
+      "upstream": "https://prometheus.io",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "proxmox",
+      "title": "Proxmox",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/proxmox.svg",
+      "upstream": "https://www.proxmox.com/en/news/media-kit",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "qbittorrent",
+      "title": "qBittorrent",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/qbittorrent.svg",
+      "upstream": "https://github.com/qbittorrent/qBittorrent/blob/73028f9930d9ab9d89edb60ed4aedb66d75669d9/src/icons/qbittorrent-tray-light.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "rabbitmq",
+      "title": "RabbitMQ",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/rabbitmq.svg",
+      "upstream": "https://www.rabbitmq.com",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "radarr",
+      "title": "Radarr",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/radarr.svg",
+      "upstream": "https://github.com/Radarr/Radarr/blob/5f624a147bb62d37b731d9a0ae02bfd338793962/Logo/Radarr.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "rancher",
+      "title": "Rancher",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/rancher.svg",
+      "upstream": "https://rancher.com/brand-guidelines/",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "rclone",
+      "title": "Rclone",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/rclone.svg",
+      "upstream": "https://github.com/rclone/rclone/blob/8f1c309c8149a734ccc3a0d2ce185b936dbe783a/graphics/logo/svg/logo_symbol_color.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "redash",
+      "title": "Redash",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/redash.svg",
+      "upstream": "https://github.com/getredash/website/blob/c454b523fdaa60218845313904c5498cda7e7b7a/static/assets/images/elements/redash-logo.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "redis",
+      "title": "Redis",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/redis.svg",
+      "upstream": "https://redis.io/brand-guidelines",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "redmine",
+      "title": "Redmine",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/redmine.svg",
+      "upstream": "https://www.redmine.org/projects/redmine/wiki/logo",
+      "license": "CC-BY-SA-2.5",
+      "author": "Martin Herr",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "revoltdotchat",
+      "title": "Revolt.chat",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/revoltdotchat.svg",
+      "upstream": "https://app.revolt.chat/assets/badges/revolt_r.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "rocketdotchat",
+      "title": "Rocket.Chat",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/rocketdotchat.svg",
+      "upstream": "https://docs.rocket.chat/docs/media-kit",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "roundcube",
+      "title": "Roundcube",
+      "origin": "simple-icons",
+      "scale": 0.8,
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/roundcube.svg",
+      "upstream": "https://roundcube.net",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "rstudioide",
+      "title": "RStudio IDE",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/rstudioide.svg",
+      "upstream": "https://www.rstudio.com/about/logos",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "rundeck",
+      "title": "Rundeck",
+      "origin": "simple-icons",
+      "scale": 0.8,
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/rundeck.svg",
+      "upstream": "https://github.com/rundeck/docs/blob/a1c98b682eb6e82b60de0daa876133f390630821/docs/.vuepress/public/images/rundeck-logo.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "rustdesk",
+      "title": "RustDesk",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/rustdesk.svg",
+      "upstream": "https://github.com/rustdesk/rustdesk/blob/80857c22c9ee1578b4329aec3250c3e6f285a7d2/res/logo.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "seafile",
+      "title": "Seafile",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/seafile.svg",
+      "upstream": "https://de.seafile.com",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "searxng",
+      "title": "SearXNG",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/searxng.svg",
+      "upstream": "https://docs.searxng.org",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "sensu",
+      "title": "Sensu",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/sensu.svg",
+      "upstream": "https://github.com/sensu/web/blob/c823738c11e576d6b2e5d4ca2d216dbd472c0b11/src/assets/logo/graphic/green.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "sentry",
+      "title": "Sentry",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/sentry.svg",
+      "upstream": "https://sentry.io/branding/",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "signal",
+      "title": "Signal",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/signal.svg",
+      "upstream": "https://signal.org/brand",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "siyuan",
+      "title": "SiYuan",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/siyuan.svg",
+      "upstream": "https://b3log.org/brand-marking.html",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "sonarqubeserver",
+      "title": "SonarQube",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/sonarqubeserver.svg",
+      "upstream": "https://www.sonarsource.com/company/press-kit",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "sonarr",
+      "title": "Sonarr",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/sonarr.svg",
+      "upstream": "https://github.com/Sonarr/Sonarr/blob/913b845faadc3c9fc005abfba815426743d01bdf/Logo/Sonarr.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "sonatype",
+      "title": "Sonatype Nexus",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/sonatype.svg",
+      "upstream": "https://www.sonatype.com/company/press-kit",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "sourcehut",
+      "title": "SourceHut",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/sourcehut.svg",
+      "upstream": "https://sourcehut.org/logo/",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "spinnaker",
+      "title": "Spinnaker",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/spinnaker.svg",
+      "upstream": "https://github.com/spinnaker/spinnaker.github.io/tree/0cdd37af7541293a810494a1bb4d7df9ef553d60/assets/images",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "stalwart",
+      "title": "Stalwart",
+      "origin": "manual",
+      "source": "https://github.com/stalwartlabs/stalwart/blob/a0b3c630c1dab5b43ab83e9c64246b3bc1b9850e/img/logo-red.svg",
+      "license": "AGPL-3.0-only",
+      "author": "Stalwart Labs LLC",
+      "attribution": "Stalwart logo by Stalwart Labs LLC, from its wordmark in the Stalwart repository. Changed 2026-12-05: the symbol taken out of the wordmark and redrawn as plain shapes on a white disc.",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "strapi",
+      "title": "Strapi",
+      "origin": "simple-icons",
+      "scale": 0.8,
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/strapi.svg",
+      "upstream": "https://handbook.strapi.io/strapi-brand-book-2022/strapi-logo",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "supabase",
+      "title": "Supabase",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/supabase.svg",
+      "upstream": "https://github.com/supabase/supabase/blob/4031a7549f5d46da7bc79c01d56be4177dc7c114/packages/common/assets/images/supabase-logo-wordmark--light.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "syncthing",
+      "title": "Syncthing",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/syncthing.svg",
+      "upstream": "https://github.com/syncthing/syncthing/blob/bdfd0f0548d2f6fc4b5500690dbd383baa3b0561/assets/logo-only.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "synology",
+      "title": "Synology",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/synology.svg",
+      "upstream": "https://www.synology.com/en-global/company/branding",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "tailscale",
+      "title": "Tailscale",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/tailscale.svg",
+      "upstream": "https://tailscale.com/press",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "talos",
+      "title": "Talos",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/talos.svg",
+      "upstream": "https://github.com/siderolabs/talos/blob/e3fda049fee62f3c5cef4ae08eaf848826a6dbed/website/assets/icons/logo.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "tasmota",
+      "title": "Tasmota",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/tasmota.svg",
+      "upstream": "https://github.com/tasmota/docs/blob/f9ad71612681d85f3b21406c7defa86b3eaa6bb9/docs/images/symbol.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "teamcity",
+      "title": "TeamCity",
+      "origin": "simple-icons",
+      "scale": 0.8,
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/teamcity.svg",
+      "upstream": "https://www.jetbrains.com/company/brand/logos",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "teamviewer",
+      "title": "TeamViewer",
+      "origin": "simple-icons",
+      "scale": 0.8,
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/teamviewer.svg",
+      "upstream": "https://www.teamviewer.com",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "tekton",
+      "title": "Tekton",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/tekton.svg",
+      "upstream": "https://github.com/cdfoundation/artwork/blob/3e748ca9cf9c3136a4a571f7655271b568c16a64/tekton/icon/black/tekton-icon-black.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "temporal",
+      "title": "Temporal",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/temporal.svg",
+      "upstream": "https://github.com/temporalio/temporaldotio/blob/b6b5f3ed1fda818d5d6c07e27ec15d51a61f2267/public/images/icons/temporal-no-text.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "thanos",
+      "title": "Thanos",
+      "origin": "simple-icons",
+      "scale": 0.8,
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/thanos.svg",
+      "upstream": "https://thanos.io",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "thunderbird",
+      "title": "Thunderbird",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/thunderbird.svg",
+      "upstream": "https://design.thunderbird.net/resources/logo",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "tiddlywiki",
+      "title": "TiddlyWiki",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/tiddlywiki.svg",
+      "upstream": "https://tiddlywiki.com",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "traefikproxy",
+      "title": "Traefik Proxy",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/traefikproxy.svg",
+      "upstream": "https://traefik.io/traefik",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "transmission",
+      "title": "Transmission",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/transmission.svg",
+      "upstream": "https://github.com/transmission/transmission/blob/7c9e04d035f3f75a8124e83d612701824487eb4e/gtk/icons/hicolor_apps_symbolic_transmission-symbolic.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "trilium",
+      "title": "Trilium",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/trilium.svg",
+      "upstream": "https://github.com/zadam/trilium/blob/05d2f4fe96f49c5bc7f3a02a9e47fc352ce5971d/images/icon.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "truenas",
+      "title": "TrueNAS",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/truenas.svg",
+      "upstream": "https://www.truenas.com",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "typo3",
+      "title": "TYPO3",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/typo3.svg",
+      "upstream": "https://styleguide.typo3.com/styleguide/logo",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "ubiquiti",
+      "title": "Ubiquiti",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/ubiquiti.svg",
+      "upstream": "https://www.ui.com",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "umami",
+      "title": "Umami",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/umami.svg",
+      "upstream": "https://github.com/umami-software/umami/blob/3572df0a09503f357a06fe7f816295ba2c878325/assets/logo.svg",
+      "license": "MIT",
+      "author": "Umami Software, Inc.",
+      "notice": "MIT License\n\nCopyright (c) 2022 Umami Software, Inc. <hello@umami.is>\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in\nall copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN\nTHE SOFTWARE.",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "umbrel",
+      "title": "Umbrel",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/umbrel.svg",
+      "upstream": "https://umbrel.com",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "unraid",
+      "title": "Unraid",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/unraid.svg",
+      "upstream": "https://unraid.net",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "uptimekuma",
+      "title": "Uptime Kuma",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/uptimekuma.svg",
+      "upstream": "https://uptime.kuma.pet",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "vault",
+      "title": "Vault",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/vault.svg",
+      "upstream": "https://www.hashicorp.com/brand",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "vaultwarden",
+      "title": "Vaultwarden",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/vaultwarden.svg",
+      "upstream": "https://github.com/dani-garcia/vaultwarden/blob/44e9e1a58ed37bf4b352bb499fd3e97adcd3b26b/resources/vaultwarden-icon.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "veeam",
+      "title": "Veeam",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/veeam.svg",
+      "upstream": "https://www.veeam.com/newsroom/veeam-graphics.html",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "verdaccio",
+      "title": "Verdaccio",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/verdaccio.svg",
+      "upstream": "https://verdaccio.org/docs/logo",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "victoriametrics",
+      "title": "VictoriaMetrics",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/victoriametrics.svg",
+      "upstream": "https://github.com/VictoriaMetrics/VictoriaMetrics/blob/24d61bf19374b42ef9839c13c7d35ce8888170e0/docs/assets/images/vm_logo.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "vikunja",
+      "title": "Vikunja",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/vikunja.svg",
+      "upstream": "https://github.com/go-vikunja/website/blob/45328fa981e7b038cd957a995528706617069420/public/favicon.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "wagtail",
+      "title": "Wagtail",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/wagtail.svg",
+      "upstream": "https://github.com/wagtail/wagtail/blob/e3e46e23b780aa2b1b521de081cb81872f77466d/wagtail/admin/static_src/wagtailadmin/images/wagtail-logo.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "wallabag",
+      "title": "Wallabag",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/wallabag.svg",
+      "upstream": "https://github.com/wallabag/logo/blob/f670395da2d85c3bbcb8dcfa8d2a339d8af5abb0/_default/icon/svg/logo-icon-black-no-bg.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "webmin",
+      "title": "Webmin",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/webmin.svg",
+      "upstream": "https://github.com/webmin/webmin/blob/84d2d3d17f638a43939220f78b83bfefbae37f76/images/webmin-blue.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "wikidotjs",
+      "title": "Wiki.js",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/wikidotjs.svg",
+      "upstream": "https://cdn.js.wiki/images/wikijs-butterfly-mono.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "wireguard",
+      "title": "WireGuard",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/wireguard.svg",
+      "upstream": "https://www.wireguard.com",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "wordpress",
+      "title": "WordPress",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/wordpress.svg",
+      "upstream": "https://wordpress.org/about/logos",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "xmpp",
+      "title": "XMPP",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/xmpp.svg",
+      "upstream": "https://github.com/xsf/xmpp.org/blob/82856a2cec0a99b197c6985191635544e6b3ed69/static/images/logos/xmpp-logo.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "yunohost",
+      "title": "YunoHost",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/yunohost.svg",
+      "upstream": "https://github.com/YunoHost/doc/blob/0157b052481407b3c06cc2892de225f14c42520b/images/ynh_logo_black.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "zerotier",
+      "title": "ZeroTier",
+      "origin": "simple-icons",
+      "scale": 0.8,
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/zerotier.svg",
+      "upstream": "https://www.zerotier.com",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "zigbee2mqtt",
+      "title": "Zigbee2MQTT",
+      "origin": "simple-icons",
+      "scale": 0.8,
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/zigbee2mqtt.svg",
+      "upstream": "https://github.com/Koenkk/zigbee2mqtt/blob/434981b567122c745c6a5228cd89b74694b15e4c/images/logo_vector.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    },
+    {
+      "name": "zulip",
+      "title": "Zulip",
+      "origin": "simple-icons",
+      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/zulip.svg",
+      "upstream": "https://github.com/zulip/zulip/blob/df9e40491dc77b658d943cff36a816d46e32ce1b/static/images/logo/zulip-org-logo.svg",
+      "license": "CC0-1.0",
+      "added": "2026-12-05"
+    }
+  ]
+}

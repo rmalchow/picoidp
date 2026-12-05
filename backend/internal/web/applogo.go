@@ -39,6 +39,10 @@ func logoHeaders(w http.ResponseWriter) {
 // appLogo serves GET /static/app-logos/{file}: a built-in logo, {name}.svg, cached for a week.
 func (h *handler) appLogo(w http.ResponseWriter, r *http.Request) {
 	logoHeaders(w)
+	// Still sandboxed, but inline images load: an unaltered hand-added mark may hold one checked
+	// raster image as data (third-party-notices design.md Decision 3). Uploaded logos keep
+	// logoHeaders' policy.
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; img-src data:; sandbox")
 	name, ok := strings.CutSuffix(r.PathValue("file"), ".svg")
 	var b []byte
 	if ok {
