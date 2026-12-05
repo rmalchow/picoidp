@@ -2,11 +2,11 @@
 
 ### Requirement: Form request limits
 Every form post to the server-rendered pages, on the base host and on the admin host, SHALL be read
-with a body limit of 64 KiB enforced before the form is parsed; a larger body SHALL be read as a form
-without fields. Every field of these forms SHALL have a maximum length: a field bounded by the
-directory's user rules or by the password rules SHALL have that bound, a sign-in name the bound of an
-email address, a code 32 characters, a link token 100 characters, a passkey answer 16 KiB, and a return
-target its own bound; a value the idp sealed itself SHALL be bounded by the body limit alone. A value
+with a body limit of 64 KiB enforced before the form is parsed; a larger body, or one that is not
+form-encoded, SHALL be read as a form without fields. Every field of these forms, and every link token
+a page takes from its query, SHALL have a maximum length no shorter than its longest legitimate value:
+a value bounded by the directory's rules or the password rules SHALL have that bound, a sign-in name
+that of an email address, and a value the idp sealed or signed itself the body limit alone. A value
 over its maximum SHALL be answered as that form answers invalid input in that field, before the value
 is looked up, folded into a comparison key or hashed; it SHALL NOT become a throttle key and SHALL NOT
 be shown back on any page.
@@ -15,13 +15,17 @@ be shown back on any page.
 - **WHEN** a body of 1 MiB is posted to `/login`
 - **THEN** at most 64 KiB of it is read and the response is the same as for an unknown username
 
+#### Scenario: Form not form-encoded
+- **WHEN** alice's username and correct password are posted to `/login` as `multipart/form-data`
+- **THEN** the response is the same as for an unknown username and no session is created
+
 #### Scenario: Over-long code
-- **WHEN** a recovery code of 40 characters is posted to `/login/mfa` with a valid pending sign-in
+- **WHEN** a recovery code of 1 000 characters is posted to `/login/mfa` with a valid pending sign-in
 - **THEN** it is refused as a wrong code, counted on the user's second-factor count, and none of the user's recovery codes is looked up
 
 #### Scenario: Over-long reset token
-- **WHEN** `/password/reset` is posted with a token of 101 characters and a valid new password twice
-- **THEN** the page says the link is invalid or has expired, and no reset is looked up
+- **WHEN** `/password/reset` is posted with a token of 1 000 characters and two different new passwords
+- **THEN** the page says the link is invalid or has expired, does not contain the token, and no reset is looked up
 
 #### Scenario: Over-long forgot-password name
 - **WHEN** a name of 300 characters is posted to `/password/forgot`
@@ -40,8 +44,7 @@ wrong password, inactive user, no password set) SHALL produce the same response 
 time, except that a user awaiting approval who is enabled and not expired and whose password matches
 SHALL be answered with 403 and a page saying that the account awaits approval, and SHALL get no session. A name
 or password over its maximum under the form request limits SHALL be such a failure, decided without
-looking the name up, and the failure's page SHALL show the typed name back only when it is within its
-maximum. A
+looking the name up. A
 successful sign-in of a user without a second factor SHALL complete the sign-in. A successful password
 check of a user with a second factor SHALL create no session and SHALL continue with the second-factor
 step. Completing a sign-in SHALL, for a user whose email is verified, create a new session, end the
@@ -82,7 +85,7 @@ verified it SHALL create no session and SHALL continue with the email verificati
 
 #### Scenario: Over-long password
 - **WHEN** alice's username and a password of 1025 characters are posted to `/login`
-- **THEN** the response is the same as for a wrong password and no session is created
+- **THEN** the response is the same as for a wrong password, the attempt counts against `alice` like a wrong password, and no session is created
 
 ### Requirement: Sign-in throttle
 Sign-in attempts SHALL be counted in memory per account name as entered and per client address, TOTP and
@@ -92,8 +95,8 @@ current-password checks of a password change per user and per client address, si
 email address as entered and per client address, and the password checks of a sign-up confirmation per
 token identifier and per client address, the client-address counts of sign-up and its confirmation being
 kept apart from those of sign-in; password-reset requests SHALL be counted per client address. An empty
-account name, or an account name or sign-up email address over its maximum under the form request
-limits, SHALL be counted per client address only. An attempt SHALL be counted when it is admitted, so that concurrent attempts cannot pass
+account name or sign-up email address, or one over its maximum under the form request limits, SHALL be
+counted per client address only. An attempt SHALL be counted when it is admitted, so that concurrent attempts cannot pass
 together. After five counted failures of a key, the next attempt on it SHALL be refused without checking
 the password, code or passkey, and without sending any email, with status 429, until a delay has passed
 since the last counted attempt: one second after the fifth, doubling with each further one, up to one

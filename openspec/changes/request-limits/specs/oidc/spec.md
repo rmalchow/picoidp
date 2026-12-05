@@ -3,8 +3,9 @@
 ### Requirement: RP-initiated logout
 `GET /oauth2/logout` SHALL take an optional `id_token_hint`, `client_id`, `post_logout_redirect_uri` and
 `state`. A `client_id` over 64 characters, or a `post_logout_redirect_uri` or `state` over 512, SHALL be
-answered with an error page in the default theme before anything is looked up, and nothing SHALL end;
-an `id_token_hint` SHALL be bounded by the request's own limits alone. A post-logout redirect URI SHALL be honoured only when it is registered for the client named by
+answered with an error page in the default theme, before
+the hint is checked or a client is looked up, and nothing SHALL end; an `id_token_hint` SHALL be bounded
+by the request's own limits alone. A post-logout redirect URI SHALL be honoured only when it is registered for the client named by
 the hint or by `client_id`, which SHALL agree when both are given; otherwise the response SHALL be an error
 page and nothing SHALL end. An ID token hint SHALL be accepted only when signed by a published key of the
 idp, expired or not; a hint that is not accepted SHALL be answered with an error page, and nothing SHALL

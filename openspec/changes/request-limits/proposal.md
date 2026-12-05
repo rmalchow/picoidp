@@ -42,9 +42,11 @@ larger, existing limits.
   (base host) and `handler.plain` (admin host) wrap the body in `http.MaxBytesReader` before anything
   parses it. The owner's first guess was ~1 KiB, then "likely 8 KiB"; the arithmetic in design.md
   (Decision 1) shows the largest legitimate form — the second-factor passkey answer of a user with 20
-  passkeys with long credential ids — is ~56 KB, and a sign-up with a 1024-character password of
+  passkeys with long credential ids — is ~43 KB, and a sign-up with a 1024-character password of
   four-byte characters is ~36 KB once form-encoded. A body over the cap is read as an empty form,
-  which every page already answers as missing input.
+  which every page already answers as missing input. So is a body that is not form-encoded: today a
+  `multipart/form-data` post to `/login` is parsed with `ParseMultipartForm`, which keeps up to 32 MiB
+  in memory and spills larger file parts to temporary files on disk; no page of the idp sends one.
 - **Every field of every page form gets a maximum**, checked before the value is looked up, folded
   into a key, or hashed:
   - the sign-in name (`/login`, `/password/forgot`): 254 characters, the longest email address the
@@ -58,13 +60,17 @@ larger, existing limits.
   - the passkey answer: 16 KiB;
   - return target: the existing 2048.
 - **Oversized input is invalid input.** An over-long sign-in name or password fails like a wrong
-  password: same page, same 401, one dummy Argon2id run, counted on the client address but never on an
-  account key. Over-long codes are wrong codes; over-long tokens are invalid links. No over-long value
-  is ever shown back: the sign-in page leaves the name field empty, the sign-up form drops it.
-- **The throttle never keys on unbounded input.** An empty or over-long sign-in name, and an over-long
-  sign-up address, are counted on the client address only.
-- **Two choke points in the directory**: `UserByLogin` answers "not found" for a name over 254
-  characters, `ClientBySlug` for a `client_id` over 64, without a query. That covers the sign-in,
+  password: same page, same 401, one dummy Argon2id run, no user looked up. An over-long name is
+  counted on the client address only; an over-long password typed with an ordinary name is counted on
+  that name too, exactly like a wrong password. Over-long codes are wrong codes; over-long tokens are
+  invalid links. No over-long value is ever shown back: the sign-in page leaves the name field empty,
+  the sign-up form drops it, the reset form answers an over-long token with the invalid-link page
+  instead of writing it back into its hidden field (which it does today, unchecked, when the two
+  passwords differ).
+- **The throttle never keys on unbounded input.** An empty or over-long sign-in name or sign-up
+  address is counted on the client address only.
+- **Two choke points in the directory**: `UserByLogin` answers "not found" for an empty name or one
+  over 254 characters, `ClientBySlug` for an empty `client_id` or one over 64, without a query. That covers the sign-in,
   forgot-password and sign-up lookups, the token endpoint's client authentication, the authorization
   request, RP-initiated logout and the theme lookup of every page at once.
 - **RP-initiated logout** (`/oauth2/logout`, the sign-out an application sends a user to) refuses a
@@ -87,10 +93,10 @@ None.
 
 ### Modified Capabilities
 
-- `authentication`: new requirement "Form request limits" (body cap, field maxima, oversized input
-  as invalid input, never echoed); "Sign-in" (over-long name or password is an ordinary failure, the
-  name not shown back); "Sign-in throttle" (no account key from an empty or over-long name or
-  address).
+- `authentication`: new requirement "Form request limits" (body cap, non-form bodies as empty forms,
+  field maxima as a rule, oversized input as invalid input, never echoed); "Sign-in" (over-long name or
+  password is an ordinary failure, decided without a lookup); "Sign-in throttle" (no account key from
+  an empty or over-long name or sign-up address).
 - `signup`: "Sign-up form" (an over-long value is not kept in the form shown again).
 - `oidc`: "RP-initiated logout" (parameter maxima); "Protocol responses" (64 KiB form body cap).
 - `profile`: "Self-service API" (64 KiB JSON body cap, 413); "Password change" (over-long current
@@ -100,14 +106,17 @@ None.
 ## Impact
 
 - `backend/internal/web`: `web.go` (`page` and `plain` cap the body), `pages.go` (sign-in page does not
-  echo an over-long name), `signup.go` (form drops over-long values), `oidc.go` (`rpLogout` parameter
-  maxima), `theme.go` (`pageClient`), `me.go` (`decode` answers 413).
+  echo an over-long name; reset form refuses an over-long token first), `signup.go` (form drops
+  over-long values), `oidc.go` (`rpLogout` parameter maxima), `me.go` (`decode` answers 413).
+  `theme.go` needs no change: its lookups go through the `ClientBySlug` choke point.
 - `backend/internal/auth`: `service.go` (`Login`, `ChangePassword`), `resets.go`, `pending.go`,
-  `passkeys.go`, `verify.go`, `signup.go` — field maxima before throttle keys, lookups and hashes.
+  `passkeys.go`, `verify.go`, `signup.go` — field maxima before throttle keys, lookups and hashes;
+  `MaxLinkToken` exported. `authtest/softkey.go`: credential id length selectable (tests only).
 - `backend/internal/directory`: `validate.go` (limits exported), `users.go` (`UserByLogin`),
-  `clients.go` (`ClientBySlug`).
-- `backend/internal/oidc`: none in code; `maxForm` stays 64 KiB.
+  `clients.go` (`ClientBySlug`; `MaxSlug`, `MaxURILen` exported).
+- `backend/internal/oidc`: `authorize.go` (the `state` bound named `MaxState`); `maxForm` stays 64 KiB.
 - No migration, no frontend change (the apps never send bodies near 64 KiB; the 413 is an ordinary API
-  error to them). Docs: `docs/admin/security.md` gains the limits.
+  error to them), no template change (no `maxlength` added: the browser counts UTF-16 units, the
+  server Unicode characters, design Decision 7). Docs: `docs/admin/security.md` gains the limits.
 - Not in scope: request header size and read timeouts (finding P9, `ReadTimeout`), and logging of
   refused sign-ins (finding V1); both are separate changes.
