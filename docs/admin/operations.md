@@ -57,6 +57,7 @@ Behaviour changes an operator must act on, oldest first:
 | `IDP_PUBLIC_URL` renamed | none | Renamed to `IDP_BASE_URL`; the start stops with a hint if only the old name is set. |
 | `IDP_KEY_ENCRYPTION_KEY` required | none | Set it before upgrading to a version that requires it. |
 | Sign-in statistics | 00019 | Sign-ins (successful, failed, throttled) and self-service reset requests are now audit events, and the access log line gains `client`; both record the client address in full unless `IDP_AUDIT_CLIENT_ADDRESS` says otherwise: **set it before upgrading** if addresses must not be kept. New table `event_counts`. `audit_events.target_id` becomes nullable and gains `client_addr`: SQLite rebuilds the table, and some MariaDB versions copy it, at the first start, which takes a moment on a large trail. |
+| Database connections | none | At most 16 connections per replica: check that the database's `max_connections` covers replicas × 16. A MariaDB URL with a character set or collation variable (`character_set_*`, `collation_*`) is refused at start: remove it. |
 
 ## Backups
 
@@ -155,6 +156,17 @@ or your monitoring.
 
 There is **no metrics endpoint**. Derive what you need from the logs (request statuses and durations,
 the warnings below) and from the database.
+
+## Database connections
+
+Each process holds at most 16 connections to the database (two replicas: up to 32, plus whatever
+else connects); requests beyond that wait for a free one. Connections are renewed every 30 minutes.
+Size the database's `max_connections` for replicas × 16.
+
+On MariaDB the statements are sent with their values inlined (escaped by the driver), which saves
+round trips; `interpolateParams=false` in `IDP_DATABASE_URL` switches that off. The driver refuses
+interpolation with its unsafe multibyte collations (`gbk_chinese_ci` and the like), none of which
+fits the `utf8mb4` the idp forces, so such a URL fails at start either way.
 
 ## Logs
 

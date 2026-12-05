@@ -255,8 +255,9 @@ CREATE USER 'idp'@'%' IDENTIFIED BY '…';
 GRANT ALL PRIVILEGES ON idp.* TO 'idp'@'%';
 ```
 
-The idp sets `parseTime`, UTC and `utf8mb4` itself; other driver parameters can be given in the
-query string.
+The idp sets `parseTime`, UTC and `utf8mb4` itself, and `interpolateParams=true` unless the URL
+says otherwise; other driver parameters can be given in the query string, except a character set or
+collation variable (`character_set_client=…` and the like), which is refused at start.
 
 - Upside: as PostgreSQL.
 - Downside: MariaDB commits DDL immediately, so a migration interrupted halfway is re-run at the next
