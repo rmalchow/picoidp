@@ -129,6 +129,10 @@ Only `reused` logs: `refresh token reused, sign-in revoked` with `client_id` and
 - The request id in JSON error bodies or in the Angular apps (rejected in Decision 4).
 - Logging refusals of the other machine endpoints (`/oauth2/userinfo`, `/oauth2/revoke`,
   `/oauth2/introspect`); see Decision 6.
+- Mail jobs started by a request (`mailer.Go` in `internal/auth/signup.go`, `resets.go`,
+  `verify.go`): they run after the response, on a fresh context, so "while serving a request" does not
+  cover them. Carrying the id into them would mean copying a value from one context to another at
+  each `mailer.Go`, as `resets.go:47` already does for the client address; not needed for V2.
 
 ## Decisions
 
@@ -162,7 +166,10 @@ log := slog.New(server.Handler{Handler: h})
   call at `info` costs nothing extra.
 - `WithAttrs` and `WithGroup` must be overridden: the embedded methods would return the inner
   handler and silently drop the wrapper for any logger derived with `log.With(…)`.
-- `r.AddAttrs` puts `request_id` after the call's own attributes and outside any group. The JSON line
+- `r.AddAttrs` puts `request_id` after the call's own attributes. It would land inside a group opened
+  with `WithGroup`, but no logger in the backend opens one (`grep WithGroup` finds nothing outside
+  tests). Changing the record is safe: `slog.Logger` builds a fresh `Record` per call and hands it to
+  exactly one handler, and `AddAttrs` works on the wrapper's copy. The JSON line
   of the example in proposal.md becomes
 
   ```json
@@ -179,6 +186,25 @@ log := slog.New(server.Handler{Handler: h})
   `request_id` with no change in `internal/db`.
 - Tests that build their own logger for `server.New` (`server_test.go:38`, `:103`) wrap it in
   `Handler` as `main` does; otherwise the access line would lose the id there.
+- **Three in-request call sites do not pass the context**, and the wrapper can only read what it is
+  handed: a plain `log.Warn(…)` is a record with `context.Background()`. A sweep of the plain
+  `Info`/`Warn`/`Error` calls in `backend/internal` (review of this change) finds three that run while a
+  request is served:
+
+  | site | line | runs in |
+  |---|---|---|
+  | `internal/auth/passkeys.go:623` `passkeyRefused` | `passkey registration refused` | `FinishPasskeyRegistration(ctx, …)`, i.e. `POST /api/me/passkeys` |
+  | `internal/web/clientip.go:40` | `request carries X-Forwarded-For but IDP_TRUSTED_PROXIES is empty…` (once per process) | the first request with that header |
+  | `internal/web/theme.go:92` in `merge` | `theme accent not used: not #rrggbb` | every page render and `GET /theme/{key}.css` with a malformed stored accent |
+
+  Each switches to the `…Context` variant: `passkeyRefused` gains a `ctx` parameter (its three callers
+  hold one), `clientip` uses `r.Context()`, and `merge` gains a `ctx` parameter (its two callers,
+  `pageTheme` and `themeStylesheet`, hold `r`; the one test call passes `context.Background()`).
+  Without this the requirement "every line logged while serving a request carries its id" would be
+  false on day one. All other plain calls run in background jobs (purges, key maintenance, mail
+  sending through `mailer.Go`, which hands the job a fresh context on purpose) and stay as they are
+  (Non-Goals). `theme.go` is also touched by the in-flight change accent-any-colour, in `css()` only;
+  the two edits do not overlap.
 
 Rejected:
 
@@ -218,7 +244,7 @@ joins the failure to the access line, and the access line to the audit trail by 
 h.log.ErrorContext(r.Context(), "request failed", "path", r.URL.Path, "method", r.Method, "error", err)
 msg := "Something went wrong. Please try again later."
 if id := w.Header().Get("X-Request-Id"); id != "" {
-    msg += " Reference: " + id + "."
+    msg += " Reference: " + id
 }
 h.render(w, r, http.StatusInternalServerError, "notice", &view{builtin: true, Notice: msg})
 ```
@@ -231,6 +257,10 @@ h.render(w, r, http.StatusInternalServerError, "notice", &view{builtin: true, No
   message sentence, so `notice.html` and the golden pages (`golden_test.go`, which do not render the
   500) stay as they are.
 - A handler test that calls the mux without the middlewares sees no header and gets the old sentence.
+- **No full stop after the id.** An adopted id may itself contain `.` (Traefik's do not end with one,
+  but the pattern allows it), and a user who double-clicks or copies to the end of the line would
+  otherwise quote `3KQ4….` with the sentence's stop attached. The page reads "Something went wrong.
+  Please try again later. Reference: 3KQ4N7ZB2X6PL5TMWQ8RVD2HAY".
 
 Rejected:
 
@@ -274,7 +304,14 @@ A walkthrough of the cases, `POST /login` taking 300 ms in Argon2id:
 
 - The request context is cancelled by `net/http` when the client's connection closes, and only after
   `ServeHTTP` returns otherwise. `accessLog` logs from a `defer` inside its own `ServeHTTP`, so a
-  normal return is not yet "cancelled". Graceful shutdown (`Run`) does not cancel request contexts.
+  normal return is not yet "cancelled". Graceful shutdown (`Run`, `srv.Shutdown`) does not cancel
+  request contexts; but when `IDP_SHUTDOWN_GRACE` runs out, `Run` calls `srv.Close()` (`server.go:99`),
+  which closes the connections and thereby cancels the contexts of requests still running. One of
+  those that returns without writing is logged 499 too. That is why the requirement says "a request
+  whose connection closed" rather than "abandoned by the client": the status says the connection went
+  away before an answer, not who closed it. The `Grace period exceeded` scenario of the shutdown
+  requirement already says the process exits non-zero in that case, so the operator has the other
+  half of the story.
 - `Write` also corrects a latent mislabel: a handler that wrote a body and then called
   `WriteHeader(500)` (which `net/http` ignores as superfluous) was logged as 500 although 200 went out.
 - `http.ResponseController(w).Flush()` before any `Write` would also send an implicit 200 that
@@ -356,6 +393,13 @@ whenever its id resolved (`token.go:68-82`), also when the secret is wrong. The 
   misconfigured relying party or someone guessing secrets: both worth an alert. `invalid_grant` is
   routine (an expired refresh token after a holiday), `unsupported_grant_type` and `invalid_request`
   are client bugs best seen at `info`.
+- **"Identified", not "named".** A request can name an existing client and still identify none:
+  Basic credentials together with a form `client_secret` or a contradicting form `client_id`, or a Basic header that does not
+  URL-decode, are refused (`token.go:59-60`) before any lookup, and `authenticate` returns the zero
+  client. Those refusals are logged without `client_id`, which is why the requirement says "when the
+  request identified an existing client". The spec's last sentence, "these lines SHALL carry nothing
+  else taken from the request", is scoped to the two new lines on purpose: the access line of the same
+  request still carries method, path and client address under "Request logging".
 - A refusal that revokes a sign-in produces two lines: `token request refused` (info) and
   `sign-in revoked` (warn, Decision 7), joined by `request_id`.
 
@@ -411,6 +455,17 @@ func reason(err error) string {
   reused, sign-in revoked` thereby becomes `sign-in revoked reason="refresh token already used"`.
   `docs/admin/operations.md:198` changes in the same change, and the "Upgrade notes" table gets a row,
   because an operator may alert on the old text.
+- **Warn for every revocation, also the routine ones.** Two of the seven paths are not suspicious:
+  `token.go:126` and `:196` revoke because the user lost access or, for a sign-in without
+  `offline_access`, because its idp session ended (an idle timeout, a sign-out elsewhere). A relying
+  party that refreshes after the session timed out produces `sign-in revoked reason="the sign-in has
+  ended"` at warn. The reasons tell the cases apart, so the docs (operations.md alert table, upgrade
+  note) say which reasons point at a leaked code or token (`the code is invalid, expired or already
+  used`, `the code is already used`, `refresh token already used`) and that an alert replacing the old
+  `refresh token reused, sign-in revoked` one should match `reason="refresh token already used"`.
+  Rejected: a level per reason (an extra parameter on all seven calls, or a string comparison on the
+  reason inside `revoke`), because the reason field already carries the distinction and the approved
+  recommendation fixed warn.
 - The admin paths all log `reason="the admin sign-in was refused"`: `ErrAdminSignIn` is one error
   for every refusal by design (its comment, `admin.go:14-16`), and `presented_by=idp-admin` with the `request_id` tells
   enough. Distinct admin reasons would need distinct errors for one log field.
@@ -454,8 +509,14 @@ No test for the 500 page's reference sentence (cosmetic), for `method`, or for `
   revocation). A client hammering with a wrong secret was already one access line per request; it
   becomes two.
 - **An alert on `refresh token reused, sign-in revoked` goes quiet** after the upgrade. Mitigated by
-  the upgrade note; the new message is broader (every revocation), so an alert on it fires at least as
-  often.
+  the upgrade note, which gives the equivalent filter (`msg="sign-in revoked"` with
+  `reason="refresh token already used"`). An alert on the bare new message would be noisier than the
+  old one: it also fires for routine ends (`the sign-in has ended`, `no access`; Decision 7).
+- **Unauthenticated callers can produce warn lines.** Anyone may post a wrong secret for an existing
+  client id and so write `token request refused error=invalid_client client_id=<that client>` at warn.
+  The line holds only the client's own configured slug, which the caller already knew; the cost is one
+  more line per request that already wrote an access line, and the token endpoint's 64 KiB form limit
+  bounds each request. No new oracle: nothing in the response changes.
 - **499 depends on `net/http` noticing the closed connection.** For HTTP/1.1 behind Traefik that is
   when Traefik closes its upstream connection because the browser left; if the proxy keeps the
   upstream request alive, the idp never learns and logs what it wrote. That is the honest answer, not
@@ -463,11 +524,16 @@ No test for the 500 page's reference sentence (cosmetic), for `method`, or for `
 
 ## Migration Plan
 
-None. No schema or setting change. Deploy as usual; adjust alerts on the renamed message.
+None. No schema or setting change, nothing differs between SQLite, PostgreSQL and MariaDB. Deploy as
+usual; adjust alerts on the renamed message.
 
 ## Open Questions
 
 None. Choices left open by the owner's decisions, taken here as the most compact option: the
 reference is appended to the notice sentence (Decision 4, not a template field); `refused` is a small
 helper next to `handleToken` (Decision 6), and the supported grant types become one package variable
-shared with `token`; `revoke` logs before deleting (Decision 7).
+shared with `token`; `revoke` logs before deleting (Decision 7). Added in review: the three in-request
+call sites that logged without the context switch to `…Context` (Decision 1); the reference carries no
+full stop after the id (Decision 4); 499 is defined by the closed connection, not by who closed it
+(Decision 5); `sign-in revoked` stays at warn for every reason, and the docs name the reasons that
+matter for alerting (Decision 7).

@@ -8,12 +8,13 @@ here; while iterating run the affected ones (`development/dev test -run 'TestNam
 - [ ] 1.2 `cmd/idp/main.go`: `log := slog.New(server.Handler{Handler: h})`
 - [ ] 1.3 `internal/server/server.go` `accessLog`: drop the `"request_id"` attribute; keep `client`; update the function comment that the id comes from the wrapping handler
 - [ ] 1.4 `internal/server/server_test.go`: the loggers passed to `New` (`testServer`, `TestAccessLogClient`) wrap their text handler in `Handler`, so the existing `request_id=` assertions hold
-- [ ] 1.5 Test (`internal/server`): a route mounted through `New` logs `ErrorContext(r.Context(), "request failed")` with the wrapped logger; that line carries the same `request_id` as the access line
+- [ ] 1.5 Context on the in-request lines that lack it (design Decision 1, table): `internal/auth/passkeys.go` `passkeyRefused(ctx, step, userID, err)` with `WarnContext` (three callers in `FinishPasskeyRegistration`); `internal/web/clientip.go` the `X-Forwarded-For` warning with `WarnContext(r.Context(), …)`; `internal/web/theme.go` `merge(ctx, def, own)` with `ErrorContext` (callers `pageTheme`, `themeStylesheet`; `theme_test.go` passes `context.Background()`). Touch only `merge` in `theme.go`: accent-any-colour changes `css()`
+- [ ] 1.6 Test (`internal/server`): a route mounted through `New` logs `ErrorContext(r.Context(), "request failed")` with the wrapped logger; that line carries the same `request_id` as the access line
 
 ## 2. Failure lines and the 500 page (Decisions 3, 4)
 
 - [ ] 2.1 `"method", r.Method` after `"path"` on the `request failed` lines of `internal/web/web.go` `fail`, `internal/web/me.go` (`apiFail` default branch) and `internal/oidc/endpoints.go` `answer`
-- [ ] 2.2 `internal/web/web.go` `fail`: append ` Reference: <id>.` to the notice sentence when `w.Header().Get("X-Request-Id")` is non-empty; no template change, no import of `internal/server`
+- [ ] 2.2 `internal/web/web.go` `fail`: append ` Reference: <id>` (no full stop after the id) to the notice sentence when `w.Header().Get("X-Request-Id")` is non-empty; no template change, no import of `internal/server`
 
 ## 3. Status 499 (Decision 5)
 
@@ -31,9 +32,9 @@ here; while iterating run the affected ones (`development/dev test -run 'TestNam
 
 ## 5. Docs
 
-- [ ] 5.1 `docs/admin/operations.md` "Logs": every line logged while serving a request carries its `request_id`, and the 500 page shows it as "Reference"; status 499 means the client left before an answer
-- [ ] 5.2 `docs/admin/operations.md` alert table: `request failed` mentions `method`; replace the `refresh token reused, sign-in revoked` row with `sign-in revoked` (warn: a code or refresh token was refused in a way that ended the sign-in; `reason`, `presented_by`, `user_id`); add `token request refused` (warn for `invalid_client`: wrong secret or guessing; info otherwise; fields `error`, `reason`, `grant_type`, `client_id` when known)
-- [ ] 5.3 `docs/admin/operations.md` "Upgrade notes": row "Log correlation", migration none: `refresh token reused, sign-in revoked` is now `sign-in revoked` (reason `refresh token already used`): update alerts
+- [ ] 5.1 `docs/admin/operations.md` "Logs": every line logged while serving a request carries its `request_id` (mail sent afterwards in the background does not), and the 500 page shows it as "Reference"; status 499 means the connection closed before an answer (the client left, or the shutdown grace period ended)
+- [ ] 5.2 `docs/admin/operations.md` alert table: `request failed` mentions `method`; replace the `refresh token reused, sign-in revoked` row with `sign-in revoked` (warn: a code or refresh token was refused in a way that ended the sign-in; `reason`, `presented_by`, `user_id`; the reasons `the code is invalid, expired or already used`, `the code is already used` and `refresh token already used` point at a leaked code or token or a client bug, `no access` and `the sign-in has ended` are routine ends); add `token request refused` (warn for `invalid_client`: wrong secret or guessing; info otherwise; fields `error`, `reason`, `grant_type`, `client_id` when known)
+- [ ] 5.3 `docs/admin/operations.md` "Upgrade notes": row "Log correlation", migration none: `refresh token reused, sign-in revoked` is now `sign-in revoked` (reason `refresh token already used`): update alerts to match `msg="sign-in revoked"` with `reason="refresh token already used"` for the old meaning
 - [ ] 5.4 `docs/admin/security.md` "Logging": refused token requests are logged without any request value except a client id that resolved and a supported grant type
 
 ## 6. Checks

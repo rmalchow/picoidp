@@ -2,9 +2,10 @@
 
 ### Requirement: Refused token requests
 A refused token request SHALL be logged with its error code, its reason, its grant type when that is
-one of the three supported, and its client when the request named an existing client. A sign-in revoked
-by a refused token request or a refused admin sign-in SHALL be logged with the reason, the client that
-presented the code or token, and the user. Nothing else from the request SHALL be logged.
+one of the three supported, and its client when the request identified an existing client. A sign-in
+revoked by a refused token request or a refused admin sign-in SHALL be logged with the reason, the client
+that presented the code or token, and the user. These lines SHALL carry nothing else taken from the
+request.
 
 #### Scenario: Wrong client secret
 - **WHEN** `wiki` exchanges a code at `POST /oauth2/token` with a wrong `client_secret`

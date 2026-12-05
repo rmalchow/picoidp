@@ -59,16 +59,20 @@ party deployed with a stale client secret produces a stream of 401s whose only t
 
 - **New `server.Handler`** (`backend/internal/server/log.go`): an slog handler that wraps another
   and adds `request_id` from the record's context to every record that has one. `cmd/idp/main.go`
-  installs it once around the JSON or text handler. No log call site changes; the SQL logger, which
-  already passes the context, gains the id for free.
+  installs it once around the JSON or text handler. The SQL logger, which already passes the context,
+  gains the id for free. Three call sites that run during a request but log without the context
+  (`passkey registration refused` in `internal/auth/passkeys.go`, the `X-Forwarded-For` warning in
+  `internal/web/clientip.go`, the malformed-accent line in `internal/web/theme.go`) switch to the
+  `…Context` variant; the wrapper can only add what the call hands it.
 - **`accessLog` drops its own `request_id`** (the wrapper adds it; otherwise it would appear twice)
   and keeps the `client` attribute that sign-in-statistics added.
 - **`method` on the three `request failed` lines** (`web.go:388`, `me.go:150`, `endpoints.go:104`),
   next to the `path` they already carry.
 - **The 500 notice page names the request**: "Something went wrong. Please try again later.
-  Reference: 3KQ4N7ZB2X6PL5TMWQ8RVD2HAY." `fail` reads the id from the response header
+  Reference: 3KQ4N7ZB2X6PL5TMWQ8RVD2HAY" (no full stop after the id, so it copies cleanly). `fail` reads the id from the response header
   `X-Request-Id`, which `requestID` set, so `internal/web` does not import `internal/server`.
-- **Status 499 for an abandoned request**, owner decision of 2026-12-05: only together with a fix of
+- **Status 499 for an abandoned request** (more exactly: a request whose connection closed before
+  anything was written; the end of the shutdown grace period closes connections too), owner decision of 2026-12-05: only together with a fix of
   `statusWriter`. Today `statusWriter` (`server.go:171-185`) sees `WriteHeader` but not `Write`, so
   it cannot tell "answered 200 implicitly by writing a body" from "wrote nothing". Step 1:
   `statusWriter` gains a `Write` that marks the header as written. Step 2: when the handler returns
@@ -99,18 +103,20 @@ None.
 ### Modified Capabilities
 
 - `platform`: "Request logging" (MODIFIED, from the text sign-in-statistics left): every line logged
-  while serving a request carries its request id; a server-rendered error page shows it; a request
-  abandoned before any response is logged with status 499.
+  while serving a request carries its request id; the page shown for an internal error shows it; a
+  request whose connection closed before any response is logged with status 499.
 - `oidc`: new requirement "Refused token requests": refusals and the revocations they cause are
-  logged, and nothing from the request is logged except a client id that resolved to a client and a
-  grant type that is one of the three supported.
+  logged, and those lines carry nothing from the request except the client it identified (only when
+  that is an existing client) and a grant type that is one of the three supported.
 
 ## Impact
 
 - `backend/internal/server/log.go` (new, `Handler`), `server.go` (`accessLog`, `statusWriter.Write`,
   499), `server_test.go` (test loggers wrapped in `Handler`, two new tests).
 - `backend/cmd/idp/main.go`: one line, `slog.New(server.Handler{Handler: h})`.
-- `backend/internal/web/web.go` (`fail`: `method`, reference on the page), `me.go` (`method`).
+- `backend/internal/web/web.go` (`fail`: `method`, reference on the page), `me.go` (`method`),
+  `clientip.go` and `theme.go` (`…Context` logging; `merge` gains a `ctx`), `theme_test.go` (one call).
+- `backend/internal/auth/passkeys.go`: `passkeyRefused` gains a `ctx` and logs with it.
 - `backend/internal/oidc/endpoints.go` (`handleToken` logs refusals, `answer` adds `method`),
   `token.go` (`revoke`, `reason`, `reused` removed, four callers), `admin.go` (three callers), one
   new test.
