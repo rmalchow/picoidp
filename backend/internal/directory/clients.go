@@ -19,6 +19,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
+	"gitlab.rand0m.me/share/idp/backend/internal/applogos"
 	"gitlab.rand0m.me/share/idp/backend/internal/db"
 )
 
@@ -65,11 +66,47 @@ type Client struct {
 	OnlineTTL      *int      `gorm:"column:online_ttl"`
 	OfflineIdleTTL *int      `gorm:"column:offline_idle_ttl"`
 	OfflineMaxTTL  *int      `gorm:"column:offline_max_ttl"`
+	Logo           string    `gorm:"column:logo"` // "", a built-in logo's name, or LogoUpload + digest
 	CreatedAt      time.Time `gorm:"column:created_at"`
 	UpdatedAt      time.Time `gorm:"column:updated_at"`
 }
 
 func (Client) TableName() string { return "clients" }
+
+// LogoUpload prefixes the digest of an uploaded logo in Client.Logo; LogoUploadMarker is how the
+// admin API names an upload.
+const (
+	LogoUpload       = "upload:"
+	LogoUploadMarker = "upload"
+)
+
+// LogoDigest returns the digest of the client's uploaded logo, "" when it has none.
+func (c Client) LogoDigest() string {
+	if d, ok := strings.CutPrefix(c.Logo, LogoUpload); ok {
+		return d
+	}
+	return ""
+}
+
+// LogoName is the client's logo as the admin API and the audit name it: "", a built-in name, or
+// LogoUploadMarker for an upload (the digest stays in the URL; client-logos design.md Decision 10).
+func (c Client) LogoName() string {
+	if c.LogoDigest() != "" {
+		return LogoUploadMarker
+	}
+	return c.Logo
+}
+
+// ClientLogo is a client's uploaded logo, re-encoded by NormalizeClientLogo.
+type ClientLogo struct {
+	ClientID    uuid.UUID `gorm:"column:client_id;primaryKey"`
+	ContentType string    `gorm:"column:content_type"`
+	Data        []byte    `gorm:"column:data"`
+	Digest      string    `gorm:"column:digest"` // hex SHA-256 of Data
+	UpdatedAt   time.Time `gorm:"column:updated_at"`
+}
+
+func (ClientLogo) TableName() string { return "client_logos" }
 
 // Allows reports whether the client may use grant type gt.
 func (c Client) Allows(gt string) bool { return slices.Contains(strings.Fields(c.GrantTypes), gt) }
@@ -98,6 +135,7 @@ type ClientInput struct {
 	LaunchURL      string
 	SendGroups     *bool
 	GroupsFormat   string
+	Logo           string // "" or a built-in name; an upload is set after creation
 	AccessTokenTTL *int
 	OnlineTTL      *int
 	OfflineIdleTTL *int
@@ -117,6 +155,7 @@ type ClientPatch struct {
 	LaunchURL      *string
 	SendGroups     *bool
 	GroupsFormat   *string
+	Logo           *string // "", a built-in name, or LogoUploadMarker (keeps an upload)
 	AccessTokenTTL Change[int]
 	OnlineTTL      Change[int]
 	OfflineIdleTTL Change[int]
@@ -264,7 +303,7 @@ func validateClient(c *Client) error {
 // clientSettingsCols are the columns UpdateClient writes.
 var clientSettingsCols = []string{
 	"name", "name_key", "redirect_uris", "post_logout_uris", "grant_types", "launch_url", "send_groups",
-	"groups_format", "access_token_ttl", "online_ttl", "offline_idle_ttl", "offline_max_ttl", "updated_at",
+	"groups_format", "access_token_ttl", "online_ttl", "offline_idle_ttl", "offline_max_ttl", "logo", "updated_at",
 }
 
 func clientAttrs(c *Client) map[string]any {
@@ -274,6 +313,7 @@ func clientAttrs(c *Client) map[string]any {
 		"launch_url": c.LaunchURL, "send_groups": c.SendGroups, "groups_format": c.GroupsFormat,
 		"access_token_ttl": c.AccessTokenTTL, "online_ttl": c.OnlineTTL,
 		"offline_idle_ttl": c.OfflineIdleTTL, "offline_max_ttl": c.OfflineMaxTTL, "folder_id": c.FolderID,
+		"logo": c.LogoName(),
 	}
 }
 
@@ -310,10 +350,13 @@ func (s *Service) CreateClient(ctx context.Context, actor Actor, folderID uuid.U
 		GrantTypes: canonicalGrantTypes(in.GrantTypes), LaunchURL: in.LaunchURL,
 		SendGroups: in.SendGroups == nil || *in.SendGroups, GroupsFormat: or(in.GroupsFormat, "name"),
 		AccessTokenTTL: in.AccessTokenTTL, OnlineTTL: in.OnlineTTL,
-		OfflineIdleTTL: in.OfflineIdleTTL, OfflineMaxTTL: in.OfflineMaxTTL,
+		OfflineIdleTTL: in.OfflineIdleTTL, OfflineMaxTTL: in.OfflineMaxTTL, Logo: in.Logo,
 	}
 	if err := validateClient(&c); err != nil {
 		return Client{}, "", err
+	}
+	if c.Logo != "" && !applogos.Has(c.Logo) {
+		return Client{}, "", invalid("logo", "is not a built-in logo")
 	}
 	var secret string
 	if c.Confidential {
@@ -348,7 +391,11 @@ func (s *Service) CreateClient(ctx context.Context, actor Actor, folderID uuid.U
 func (s *Service) UpdateClient(ctx context.Context, actor Actor, id uuid.UUID, p ClientPatch) (Client, error) {
 	var c Client
 	err := s.write(ctx, actor, ErrNotFound, func(tx *gorm.DB) error {
-		if err := takeClient(tx, &c, id); err != nil {
+		// A locking read first, on every call: the update writes every settings column, logo
+		// included, from this read, so a concurrent logo upload must not be overwritten with the
+		// value read before it (client-logos design.md Decision 1); and a plain read first would
+		// fix MariaDB's snapshot (see DeleteClient).
+		if err := takeClient(tx.Clauses(clause.Locking{Strength: "UPDATE"}), &c, id); err != nil {
 			return err
 		}
 		if p.Slug != nil && *p.Slug != c.Slug {
@@ -396,6 +443,11 @@ func (s *Service) UpdateClient(ctx context.Context, actor Actor, id uuid.UUID, p
 		setTTL("online_ttl", &c.OnlineTTL, p.OnlineTTL)
 		setTTL("offline_idle_ttl", &c.OfflineIdleTTL, p.OfflineIdleTTL)
 		setTTL("offline_max_ttl", &c.OfflineMaxTTL, p.OfflineMaxTTL)
+		if p.Logo != nil {
+			if err := s.changeLogo(tx, &c, *p.Logo, changes); err != nil {
+				return err
+			}
+		}
 		if len(changes) == 0 {
 			return nil
 		}
@@ -414,6 +466,106 @@ func (s *Service) UpdateClient(ctx context.Context, actor Actor, id uuid.UUID, p
 		return Client{}, err
 	}
 	return c, nil
+}
+
+// changeLogo sets c.Logo to v ("" or a built-in name), deleting an uploaded logo it replaces and
+// recording the change. LogoUploadMarker keeps an upload and is invalid without one.
+func (s *Service) changeLogo(tx *gorm.DB, c *Client, v string, changes map[string][2]any) error {
+	switch {
+	case v == LogoUploadMarker:
+		if c.LogoDigest() == "" {
+			return invalid("logo", "the client has no uploaded logo; upload an image with PUT /api/clients/{id}/logo")
+		}
+		return nil
+	case v != "" && !applogos.Has(v):
+		return invalid("logo", "is not a built-in logo")
+	case v == c.Logo:
+		return nil
+	}
+	old, err := s.oldLogo(tx, c)
+	if err != nil {
+		return err
+	}
+	if err := tx.Delete(&ClientLogo{}, "client_id = ?", c.ID).Error; err != nil {
+		return err
+	}
+	changes["logo"] = [2]any{old, v}
+	c.Logo = v
+	return nil
+}
+
+// oldLogo is the client's logo as the audit names it: "", a built-in name, or an upload by its
+// content type and byte size.
+func (s *Service) oldLogo(tx *gorm.DB, c *Client) (any, error) {
+	if c.LogoDigest() == "" {
+		return c.Logo, nil
+	}
+	var l ClientLogo
+	err := tx.Where("client_id = ?", c.ID).Take(&l).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return map[string]any{}, nil // a marker without its row: nothing to describe
+	} else if err != nil {
+		return nil, err
+	}
+	return map[string]any{"content_type": l.ContentType, "bytes": len(l.Data)}, nil
+}
+
+// SetClientLogoImage replaces the client's logo, built-in or uploaded, with img, which
+// NormalizeClientLogo produced, and returns the client.
+func (s *Service) SetClientLogoImage(ctx context.Context, actor Actor, id uuid.UUID, img ThemeImage) (Client, error) {
+	var c Client
+	err := s.write(ctx, actor, ErrNotFound, func(tx *gorm.DB) error {
+		if err := takeClient(tx.Clauses(clause.Locking{Strength: "UPDATE"}), &c, id); err != nil {
+			return err
+		}
+		old, err := s.oldLogo(tx, &c)
+		if err != nil {
+			return err
+		}
+		if err := tx.Delete(&ClientLogo{}, "client_id = ?", id).Error; err != nil {
+			return err
+		}
+		c.Logo, c.UpdatedAt = LogoUpload+img.Digest, s.ts()
+		if err := tx.Create(&ClientLogo{ClientID: id, ContentType: img.ContentType, Data: img.Data, Digest: img.Digest, UpdatedAt: c.UpdatedAt}).Error; err != nil {
+			return err
+		}
+		if err := tx.Model(&Client{}).Where("id = ?", id).
+			Updates(map[string]any{"logo": c.Logo, "updated_at": c.UpdatedAt}).Error; err != nil {
+			return err
+		}
+		return s.record(tx, actor, "client.update", c.ID, KindClient, nil, map[string]any{
+			"client_id": c.Slug, "changes": map[string][2]any{"logo": {old, map[string]any{
+				"content_type": img.ContentType, "bytes": len(img.Data), "width": img.Width, "height": img.Height,
+			}}},
+		})
+	})
+	if err != nil {
+		return Client{}, err
+	}
+	return c, nil
+}
+
+// ClientLogo returns the client's uploaded logo; ErrNotFound when the client has none (no logo, a
+// built-in one) or does not exist.
+func (s *Service) ClientLogo(ctx context.Context, id uuid.UUID) (ClientLogo, error) {
+	var row struct {
+		ClientLogo
+		Logo string `gorm:"column:logo"`
+	}
+	if id == AdminClientID {
+		return ClientLogo{}, ErrNotFound
+	}
+	err := s.db.WithContext(ctx).Table("client_logos").
+		Select("client_logos.*, clients.logo AS logo").
+		Joins("JOIN clients ON clients.id = client_logos.client_id").
+		Where("client_logos.client_id = ?", id).Take(&row).Error
+	if err != nil {
+		return ClientLogo{}, mapErr(err, ErrNotFound)
+	}
+	if !strings.HasPrefix(row.Logo, LogoUpload) {
+		return ClientLogo{}, ErrNotFound
+	}
+	return row.ClientLogo, nil
 }
 
 // DeleteClient deletes a client, its settings and, through the foreign keys, its list of

@@ -135,6 +135,7 @@ type (
 		LaunchURL      *string       `json:"launch_url"`
 		SendGroups     *bool         `json:"send_groups"`
 		GroupsFormat   *string       `json:"groups_format"`
+		Logo           *string       `json:"logo"`
 		AccessTokenTTL optional[int] `json:"access_token_ttl"`
 		OnlineTTL      optional[int] `json:"online_ttl"`
 		OfflineIdleTTL optional[int] `json:"offline_idle_ttl"`
@@ -215,7 +216,7 @@ func (h *handler) patchObject(w http.ResponseWriter, r *http.Request, a adm) {
 		_, err = h.dir.UpdateClient(ctx, actor, obj.ID, directory.ClientPatch{
 			Slug: in.ClientID, Confidential: in.Confidential, Name: in.DisplayName,
 			RedirectURIs: in.RedirectURIs, PostLogoutURIs: in.PostLogoutURIs, GrantTypes: in.GrantTypes,
-			LaunchURL: in.LaunchURL, SendGroups: in.SendGroups, GroupsFormat: in.GroupsFormat,
+			LaunchURL: in.LaunchURL, SendGroups: in.SendGroups, GroupsFormat: in.GroupsFormat, Logo: in.Logo,
 			AccessTokenTTL: in.AccessTokenTTL.patch(), OnlineTTL: in.OnlineTTL.patch(),
 			OfflineIdleTTL: in.OfflineIdleTTL.patch(), OfflineMaxTTL: in.OfflineMaxTTL.patch(),
 		})
@@ -310,7 +311,7 @@ func (h *handler) createObject(kind string) func(http.ResponseWriter, *http.Requ
 				Slug: val(in.ClientID), Name: val(in.DisplayName), Confidential: val(in.Confidential),
 				RedirectURIs: val(in.RedirectURIs), PostLogoutURIs: val(in.PostLogoutURIs),
 				GrantTypes: val(in.GrantTypes), LaunchURL: val(in.LaunchURL), SendGroups: in.SendGroups,
-				GroupsFormat: val(in.GroupsFormat), AccessTokenTTL: in.AccessTokenTTL.value, OnlineTTL: in.OnlineTTL.value,
+				GroupsFormat: val(in.GroupsFormat), Logo: val(in.Logo), AccessTokenTTL: in.AccessTokenTTL.value, OnlineTTL: in.OnlineTTL.value,
 				OfflineIdleTTL: in.OfflineIdleTTL.value, OfflineMaxTTL: in.OfflineMaxTTL.value,
 			})
 			id = c.ID

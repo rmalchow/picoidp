@@ -196,9 +196,12 @@ func (h *handler) mountAdminApp(mux *http.ServeMux, app fs.FS, gate func(http.Re
 	mux.HandleFunc("GET /admin", func(w http.ResponseWriter, _ *http.Request) { redirect(w, "/admin/") })
 }
 
-// mountShared adds what both hosts serve: avatars, the theme files and the pages' static files.
+// mountShared adds what both hosts serve: avatars, client logos, the theme files and the pages'
+// static files.
 func (h *handler) mountShared(mux *http.ServeMux) {
 	mux.HandleFunc("GET /avatars/{id}", h.avatar)
+	mux.HandleFunc("GET /client-logos/{id}", h.clientLogo)
+	mux.HandleFunc("GET /static/app-logos/{file}", h.appLogo)
 	// A wildcard fills a whole segment: /theme/{key}.css is no pattern, {name} is taken apart.
 	mux.HandleFunc("GET /theme/{name}", h.themeStylesheet)
 	mux.HandleFunc("GET /theme/{key}/logo", h.themeImage("logo"))

@@ -124,6 +124,7 @@ func (h *handler) mountAdminAPI(mux *http.ServeMux) {
 		"DELETE /api/users/{id}/mfa":                      h.removeMFA,
 		"DELETE /api/users/{id}/avatar":                   h.removeUserAvatar,
 		"POST /api/clients/{id}/secret":                   h.rotateSecret,
+		"PUT /api/clients/{id}/logo":                      h.putClientLogo,
 		"POST /api/clients/{id}/principals":               h.addClientPrincipal,
 		"DELETE /api/clients/{id}/principals/{principal}": h.removeClientPrincipal,
 		"GET /api/theme":                                  h.getTheme,
@@ -306,6 +307,7 @@ func (h *handler) objectsOf(ctx context.Context, items []directory.Item, perms m
 			o["send_groups"], o["groups_format"] = row.SendGroups, row.GroupsFormat
 			o["access_token_ttl"], o["online_ttl"] = row.AccessTokenTTL, row.OnlineTTL
 			o["offline_idle_ttl"], o["offline_max_ttl"] = row.OfflineIdleTTL, row.OfflineMaxTTL
+			o["logo"], o["logo_url"] = row.LogoName(), clientLogoURL(row.ID, row.Logo)
 		}
 		out = append(out, o)
 	}
@@ -403,8 +405,8 @@ func (r refs) of(id uuid.UUID, kind, name string) map[string]any {
 // refsOf renders the existing objects among ids as references: id, kind, name and the caller's
 // permissions always (empty when unreadable); the readable folders above and the displayed
 // attributes (a user's email and whether it is verified, display name, avatar, state and factors, a group's description, a client's
-// display name) only when the caller can read the object. Batched: one lookup per kind, one
-// Effective, one folder-name and one avatar query.
+// display name and logo URL) only when the caller can read the object. Batched: one lookup per
+// kind, one Effective, one folder-name and one avatar query.
 func (h *handler) refsOf(ctx context.Context, a adm, ids []uuid.UUID) (refs, error) {
 	its, err := h.dir.Items(ctx, ids)
 	if err != nil {
@@ -452,7 +454,7 @@ func (h *handler) refsOf(ctx context.Context, a adm, ids []uuid.UUID) (refs, err
 			case directory.Group:
 				o["description"] = row.Description
 			case directory.Client:
-				o["display_name"] = row.Name
+				o["display_name"], o["logo_url"] = row.Name, clientLogoURL(row.ID, row.Logo)
 			}
 		}
 		out[id] = o

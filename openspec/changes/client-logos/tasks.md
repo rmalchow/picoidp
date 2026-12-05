@@ -9,18 +9,18 @@ Paths are under `backend/internal/` or `frontend/projects/` unless written out.
 
 ## 2. Schema and directory (Decisions 1, 5, 11)
 
-- [ ] 2.1 `backend/migrations/{sqlite,postgres,mysql}/00021_client_logos.sql`, Up only (no Down section, `migrations/README.md`): `clients.logo` (`TEXT NOT NULL DEFAULT ''`; MariaDB `VARCHAR(80) NOT NULL DEFAULT ''` with `ADD COLUMN IF NOT EXISTS`) and table `client_logos` shaped as `avatars` (FK to `clients` `ON DELETE CASCADE`); in MariaDB `CREATE TABLE IF NOT EXISTS` and the FK named `client_logos_client_fk`, so a rerun after a half-applied start ends in the same schema
-- [ ] 2.2 `directory/image.go`: `NormalizeClientLogo(ctx, data)` = `normalizeTheme(ctx, data, "logo", 256, 256, false)`
-- [ ] 2.3 `directory/model.go`, `clients.go`: `Client.Logo`; `ClientLogo` row type (`client_logos`); `ClientPatch.Logo *string`; in `UpdateClient` the client read with a locking read on every call (`takeClient(tx.Clauses(clause.Locking{Strength: "UPDATE"}), …)` as `DeleteClient`, design Decision 1), a logo change validated (`""`, `applogos.Has`, or `"upload"`: no change when the value starts with `upload:`, else invalid naming `logo`), a change from an upload deletes the `client_logos` row, recorded in `changes["logo"]` as design Decision 11 describes; `logo` in `clientSettingsCols`
-- [ ] 2.4 `clients.go`: `SetClientLogoImage(ctx, actor, id, img ThemeImage)` (the same locking read of the client first, replace the row, `logo = "upload:" + digest`, `updated_at`, `client.update` with the logo change) and `ClientLogo(ctx, id)` (the stored image only while the client's value is `upload:…`, else `ErrNotFound`)
+- [x] 2.1 `backend/migrations/{sqlite,postgres,mysql}/00021_client_logos.sql`, Up only (no Down section, `migrations/README.md`): `clients.logo` (`TEXT NOT NULL DEFAULT ''`; MariaDB `VARCHAR(80) NOT NULL DEFAULT ''` with `ADD COLUMN IF NOT EXISTS`) and table `client_logos` shaped as `avatars` (FK to `clients` `ON DELETE CASCADE`); in MariaDB `CREATE TABLE IF NOT EXISTS` and the FK named `client_logos_client_fk`, so a rerun after a half-applied start ends in the same schema
+- [x] 2.2 `directory/image.go`: `NormalizeClientLogo(ctx, data)` = `normalizeTheme(ctx, data, "logo", 256, 256, false)`
+- [x] 2.3 `directory/model.go`, `clients.go`: `Client.Logo`; `ClientLogo` row type (`client_logos`); `ClientPatch.Logo *string`; in `UpdateClient` the client read with a locking read on every call (`takeClient(tx.Clauses(clause.Locking{Strength: "UPDATE"}), …)` as `DeleteClient`, design Decision 1), a logo change validated (`""`, `applogos.Has`, or `"upload"`: no change when the value starts with `upload:`, else invalid naming `logo`), a change from an upload deletes the `client_logos` row, recorded in `changes["logo"]` as design Decision 11 describes; `logo` in `clientSettingsCols`
+- [x] 2.4 `clients.go`: `SetClientLogoImage(ctx, actor, id, img ThemeImage)` (the same locking read of the client first, replace the row, `logo = "upload:" + digest`, `updated_at`, `client.update` with the logo change) and `ClientLogo(ctx, id)` (the stored image only while the client's value is `upload:…`, else `ErrNotFound`)
 
 ## 3. Web (Decisions 6, 10)
 
-- [ ] 3.1 `web/applogo.go` (new): `clientLogoURL(id, logo string) *string` (`nil`, `/static/app-logos/{name}.svg`, or `/client-logos/{id}?v=` + `version(digest)`); handlers for `GET /static/app-logos/{file}` (only `{name}.svg` of the set; headers of Decision 6) and `GET /client-logos/{id}` (avatar-style: ETag, `no-cache`, `ServeContent`, CORP `same-origin`)
-- [ ] 3.2 `web/web.go` `mountShared`: both routes
-- [ ] 3.3 `oidc/gate.go`: `Application.Logo string` (`json:"-"`) from the client row; `web/oidc.go` `writeApplications`: `LogoURL` from `clientLogoURL`, no `ThemeImageDigest` reads
-- [ ] 3.4 `web/admin.go`: `objectsOf` adds `logo` (`""`, the name, or `"upload"`) and `logo_url` to clients; `refsOf` adds `logo_url` to readable clients; route `PUT /api/clients/{id}/logo` (target kind client, `need(write)`, then type, size with 413 naming `logo`, `NormalizeClientLogo`, `SetClientLogoImage`, answer with the object)
-- [ ] 3.5 `web/admin_objects.go`: the `logo` field of a client patch passed to `ClientPatch.Logo`
+- [x] 3.1 `web/applogo.go` (new): `clientLogoURL(id, logo string) *string` (`nil`, `/static/app-logos/{name}.svg`, or `/client-logos/{id}?v=` + `version(digest)`); handlers for `GET /static/app-logos/{file}` (only `{name}.svg` of the set; headers of Decision 6) and `GET /client-logos/{id}` (avatar-style: ETag, `no-cache`, `ServeContent`, CORP `same-origin`)
+- [x] 3.2 `web/web.go` `mountShared`: both routes
+- [x] 3.3 `oidc/gate.go`: `Application.Logo string` (`json:"-"`) from the client row; `web/oidc.go` `writeApplications`: `LogoURL` from `clientLogoURL`, no `ThemeImageDigest` reads
+- [x] 3.4 `web/admin.go`: `objectsOf` adds `logo` (`""`, the name, or `"upload"`) and `logo_url` to clients; `refsOf` adds `logo_url` to readable clients; route `PUT /api/clients/{id}/logo` (target kind client, `need(write)`, then type, size with 413 naming `logo`, `NormalizeClientLogo`, `SetClientLogoImage`, answer with the object)
+- [x] 3.5 `web/admin_objects.go`: the `logo` field of a client patch passed to `ClientPatch.Logo`
 
 ## 4. Frontend (Decisions 7, 8, 10)
 

@@ -93,6 +93,12 @@ func NormalizeBackground(ctx context.Context, data []byte) (ThemeImage, error) {
 	return normalizeTheme(ctx, data, "background", 2560, 1600, true)
 }
 
+// NormalizeClientLogo is NormalizeLogo for a client's own logo (client-logos design.md Decision 5):
+// scaled down to fit 256×256, sharing the one normalisation at a time with the theme images.
+func NormalizeClientLogo(ctx context.Context, data []byte) (ThemeImage, error) {
+	return normalizeTheme(ctx, data, "logo", 256, 256, false)
+}
+
 func normalizeTheme(ctx context.Context, data []byte, field string, maxW, maxH int, opaque bool) (ThemeImage, error) {
 	if len(data) > MaxThemeImageBytes {
 		return ThemeImage{}, invalid(field, "must be at most "+sizeText(MaxThemeImageBytes))

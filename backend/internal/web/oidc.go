@@ -151,9 +151,9 @@ func (h *handler) adminApplications(w http.ResponseWriter, r *http.Request, a ad
 	h.writeApplications(w, r, a.user.ID, h.adminFail)
 }
 
-// writeApplications writes the user's applications, each with its client theme's own logo as a
-// host-relative versioned URL when it has one (app-navigation design Decision 3); fail answers
-// an error with the calling API's table.
+// writeApplications writes the user's applications, each with its client logo's host-relative URL
+// when it has one (client-logos design.md Decision 6); fail answers an error with the calling
+// API's table.
 func (h *handler) writeApplications(w http.ResponseWriter, r *http.Request, userID uuid.UUID,
 	fail func(http.ResponseWriter, *http.Request, error)) {
 	apps, err := h.oidc.Applications(r.Context(), userID)
@@ -162,14 +162,9 @@ func (h *handler) writeApplications(w http.ResponseWriter, r *http.Request, user
 		return
 	}
 	for i := range apps {
-		_, digest, err := h.dir.ThemeImageDigest(r.Context(), apps[i].ID, "logo")
-		if errors.Is(err, directory.ErrNotFound) {
-			continue
-		} else if err != nil {
-			fail(w, r, err)
-			return
+		if u := clientLogoURL(apps[i].ID, apps[i].Logo); u != nil {
+			apps[i].LogoURL = *u
 		}
-		apps[i].LogoURL = "/theme/" + themeKey(apps[i].ID) + "/logo?v=" + version(digest)
 	}
 	writeJSON(w, http.StatusOK, apps)
 }
