@@ -69,10 +69,11 @@ larger, existing limits.
   passwords differ).
 - **The throttle never keys on unbounded input.** An empty or over-long sign-in name or sign-up
   address is counted on the client address only.
-- **Two choke points in the directory**: `UserByLogin` answers "not found" for an empty name or one
+- **Choke points in the directory**: `UserByLogin` answers "not found" for an empty name or one
   over 254 characters, `ClientBySlug` for an empty `client_id` or one over 64, without a query. That covers the sign-in,
   forgot-password and sign-up lookups, the token endpoint's client authentication, the authorization
-  request, RP-initiated logout and the theme lookup of every page at once.
+  request and RP-initiated logout at once. `PageSettings`, the theme lookup of every page, reads a
+  `client_id` over 64 as none (the default look) instead of sending it to the database.
 - **RP-initiated logout** (`/oauth2/logout`, the sign-out an application sends a user to) refuses a
   `client_id` over 64, a `post_logout_redirect_uri` over 512 and a `state` over 512 characters with
   its existing "invalid sign-out link" page; today an over-long `client_id` is echoed back into the

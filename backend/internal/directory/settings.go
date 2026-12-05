@@ -117,8 +117,13 @@ func (s *Service) Settings(ctx context.Context, id uuid.UUID) (Settings, error) 
 }
 
 // PageSettings returns the default's settings and those of the directory client whose client_id
-// is clientID ("" for none): what a page merges. One query.
+// is clientID ("" for none): what a page merges. One query. A clientID over MaxSlug, or one no
+// slug can equal (unstorable), names no client and is not sent to the database (request-limits
+// design Decision 5): the default's alone.
 func (s *Service) PageSettings(ctx context.Context, clientID string) (def, client Settings, err error) {
+	if len(clientID) > MaxSlug || unstorable(clientID) {
+		clientID = ""
+	}
 	def, client, _, err = s.readSettings(ctx, DefaultSettingsID, clientID)
 	return def, client, err
 }

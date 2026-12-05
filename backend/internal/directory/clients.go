@@ -553,7 +553,7 @@ func (s *Service) Client(ctx context.Context, id uuid.UUID) (Client, error) {
 
 // ClientBySlug finds a client by its client_id.
 func (s *Service) ClientBySlug(ctx context.Context, slug string) (Client, error) {
-	if slug == "" || len(slug) > MaxSlug {
+	if slug == "" || len(slug) > MaxSlug || unstorable(slug) {
 		return Client{}, ErrNotFound // no client has such a slug; nothing is sent to the database
 	}
 	var c Client

@@ -25,6 +25,11 @@ const (
 
 func invalid(field, reason string) error { return &InvalidError{Field: field, Reason: reason} }
 
+// unstorable reports a value no stored name can equal: invalid UTF-8 or a NUL byte. PostgreSQL
+// refuses such a parameter outright (SQLSTATE 22021), so a lookup checks it first and answers
+// not found on every dialect alike.
+func unstorable(v string) bool { return !utf8.ValidString(v) || strings.IndexByte(v, 0) >= 0 }
+
 // isCcCf is a control (Cc) or format (Cf) character.
 func isCcCf(r rune) bool { return unicode.Is(unicode.Cc, r) || unicode.Is(unicode.Cf, r) }
 

@@ -106,6 +106,20 @@ func TestFormBodyCap(t *testing.T) {
 	})
 }
 
+// A name no user can have (NUL, invalid UTF-8) is refused like an unknown one on every dialect;
+// PostgreSQL refuses such a parameter, which was a 500 there.
+func TestLoginUnstorableName(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := newMFAFixture(t, gdb)
+		for _, odd := range []string{"alice\x00", "al\xffice"} {
+			resp := f.do(t, "POST", "/login", "", url.Values{"login": {odd}, "password": {testPassword}})
+			if resp.StatusCode != 401 || sessionCookie(resp) != "" {
+				t.Errorf("name %q: %d", odd, resp.StatusCode)
+			}
+		}
+	})
+}
+
 // A real server closes the connection after an over-cap body instead of reading the rest.
 func TestFormBodyCapClosesConnection(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {

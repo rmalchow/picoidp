@@ -392,7 +392,7 @@ Rejected: **a table of field maxima per route in `web`**, checked in the wrapper
 the directory's limits, could not see GET query values without growing further, and would leave the
 service functions trusting their callers.
 
-### 5. Two choke points in the directory
+### 5. Choke points in the directory
 
 - `directory.UserByLogin` returns `ErrNotFound` without a query for an empty name or one over
   `MaxLogin`. Callers: `auth.Login` (which hands it `""` for every refused name or password,
@@ -401,9 +401,23 @@ service functions trusting their callers.
   validation).
 - `directory.ClientBySlug` returns `ErrNotFound` without a query for an empty `client_id` or one over
   `MaxSlug` (64). Callers: the token endpoint's client authentication (where `client_id` may come from the
-  `Authorization: Basic` header, outside any body cap), the authorization request, `rpLogout`, and
-  `PageSettings` behind `pageTheme` — every page's theme lookup, fed from the query or form by
-  `pageClient`.
+  `Authorization: Basic` header, outside any body cap), the authorization request and `rpLogout`.
+- `directory.PageSettings`, behind `pageTheme` — every page's theme lookup, fed from the query or form
+  by `pageClient` — does not go through `ClientBySlug`: it reads the default's and the client's
+  settings in one statement with a `slug = ?` subquery. It gets the same check of its own: a
+  `client_id` over `MaxSlug` is read as `""`, the default's settings alone. Found in verification:
+  `GET /oauth2/authorize?client_id=` followed by 10 000 characters, or a `return` target of up to
+  2048 bytes naming such a client on `/login`, sent the whole value to the database as the
+  subquery's parameter. Rejected: routing `PageSettings` through `ClientBySlug` first — a second
+  query on every page, to answer a question the length alone answers.
+- All three also answer "not found" without a query for a value that is not valid UTF-8 or holds a NUL
+  byte (`unstorable` in `directory/validate.go`). Found in verification, a dialect difference:
+  PostgreSQL refuses such a parameter outright (`invalid byte sequence for encoding "UTF8": 0x00`,
+  SQLSTATE 22021), so `POST /login` with `login=alice%00` and alice's password was a **500** on
+  PostgreSQL and a 401 on SQLite and MariaDB — contradicting "every failure produces the same
+  response". No stored name can hold such bytes: the directory's rules already refuse them ("not
+  valid UTF-8", and NUL is a control character). Rejected: stripping or replacing the bytes before
+  the lookup — `alice%00` would then sign alice in, a second spelling of her name.
 
 Both are one comparison each and close the class for every caller present and future. The limits are
 exported so that `auth` and `web` use the same numbers rather than copies: `MaxName`, `MaxUsername`,

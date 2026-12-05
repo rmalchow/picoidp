@@ -41,9 +41,10 @@ func (s *Service) User(ctx context.Context, id uuid.UUID) (User, error) {
 }
 
 // UserByLogin finds a user by email when login contains "@", otherwise by username, both
-// case-insensitively. An empty name, or one over MaxLogin characters, is ErrNotFound without a query.
+// case-insensitively. An empty name, one over MaxLogin characters, or one no stored name can equal
+// (unstorable) is ErrNotFound without a query.
 func (s *Service) UserByLogin(ctx context.Context, login string) (User, error) {
-	if login == "" || utf8.RuneCountInString(login) > MaxLogin {
+	if login == "" || utf8.RuneCountInString(login) > MaxLogin || unstorable(login) {
 		return User{}, ErrNotFound // nothing that names no user is folded or sent to the database
 	}
 	col := "username_key"

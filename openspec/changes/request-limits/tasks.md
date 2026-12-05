@@ -7,6 +7,7 @@ Paths are under `backend/` unless written out. Store tests run on SQLite, Postgr
 - [x] 1.2 `internal/directory/users.go` `UserByLogin`: an empty name or one over `MaxLogin` characters returns `ErrNotFound` without a query
 - [x] 1.3 `internal/directory/clients.go` `ClientBySlug`: an empty slug or one over `MaxSlug` returns `ErrNotFound` without a query
 - [x] 1.4 Tests: both return `ErrNotFound` for an empty and an over-long value and issue no statement (a counting GORM callback or logger); a 254-character address of a real user still matches
+- [x] 1.5 `internal/directory/settings.go` `PageSettings` (found in verification): a `client_id` over `MaxSlug` is read as `""` (the default's settings alone) and not sent to the database; and (all three choke points) a value with invalid UTF-8 or a NUL byte is not found without a query, which PostgreSQL answered with an error (a 500 at `/login`); tests in `directory/limits_test.go` and `web/limits_test.go` `TestLoginUnstorableName`
 
 ## 2. Field maxima in `internal/auth` (Decisions 3, 4, 6, 8)
 
