@@ -229,6 +229,7 @@ request:
 | Remove a user's avatar | `write` on the user, or being that user |
 | Rotate a client's secret | `credentials` on the client |
 | List the audit trail of the whole directory | `admin` held recursively on the root folder |
+| Read the sign-in statistics | `admin` held recursively on the root folder |
 | Read the default theme | `read` on the root folder |
 | Change the default theme or its images | `write` on the root folder |
 | Read a client's theme | `read` on the client |
@@ -274,6 +275,10 @@ request:
 #### Scenario: Default sign-in policy by a delegate
 - **WHEN** carol, holding entries only below `staff`, reads the default sign-in policy and then patches it
 - **THEN** the read succeeds and the patch is refused with 403
+
+#### Scenario: Statistics by a delegate
+- **WHEN** walter, holding only `read` recursively on the root folder, requests `GET /api/statistics`
+- **THEN** the response is 403
 
 ### Requirement: Browsing
 `GET /api/folders/{id}/children` SHALL list the folder's readable child folders, users, groups and
@@ -582,8 +587,10 @@ actor, action, target, related object and detail, and a cursor to the next page 
 of the same query follow. `since` and `until`, RFC 3339 times, SHALL limit the events to those that
 occurred at or after `since` and before `until`; a malformed time SHALL be refused with 400 naming the
 parameter. A target that exists SHALL be named as a related object is; one that no longer exists SHALL be
-marked deleted, with the name the event's detail records for it when it records one. An actor that is an
-existing user the caller can read SHALL be named as a related object is. With an object named, it SHALL
+marked deleted, with the name the event's detail records for it when it records one; an event without a
+target SHALL have none. An actor that is an existing user the caller can read SHALL be named as a related
+object is; an anonymous actor SHALL be told apart from the system. An event's client address SHALL be
+returned only to a caller holding `admin` recursively on the root folder. With an object named, it SHALL
 return the events targeting or related to that object, each only when the caller holds on the event's
 target `acl` for an ACL event and `read` for any other, so that a page MAY hold fewer events than its size;
 without one, the events of the whole directory.
@@ -615,6 +622,14 @@ without one, the events of the whole directory.
 #### Scenario: Exactly full last page
 - **WHEN** the trail holds 12 events and `GET /api/audit?limit=12` is requested
 - **THEN** all 12 events are returned and the cursor is `null`
+
+#### Scenario: Failure without target
+- **WHEN** a sign-in for a name that matches no user failed, and the whole trail is requested
+- **THEN** its `signin.failure` event has no target and an anonymous actor
+
+#### Scenario: Address for root administrators only
+- **WHEN** a wrong password for alice was posted from `203.0.113.7`, and carol, holding `read` on alice but no `admin` on the root folder, requests the events of alice
+- **THEN** the `signin.failure` event is returned without its client address
 
 ### Requirement: Listing cursor
 A paged listing other than the audit trail SHALL return `next`, the id of its page's last entry when more
@@ -830,4 +845,25 @@ it commits.
 #### Scenario: Without write
 - **WHEN** carol, holding only `read` on nina, requests `POST /api/users/{nina}/approve`
 - **THEN** the response is 403 and nina still awaits approval
+
+### Requirement: Sign-in statistics over the API
+`GET /api/statistics` SHALL return, for a period and a bucket size, one series per counted step and
+outcome, each holding the sum of its counts in every bucket of the period, zero where nothing was
+counted. `bucket` SHALL be `hour` (the default) or `day`, a day being a UTC day; `from` and `to`, RFC 3339
+times, SHALL default to the last 24 hours up to now, and the period SHALL run from the start of the
+bucket holding `from` to the end of the bucket holding `to`. A period of more than 8 days in hourly
+buckets or more than 400 days in daily buckets, or one whose `from` is after its `to`, SHALL be refused
+with 400 naming `from`; a malformed value SHALL be refused with 400 naming the parameter.
+
+#### Scenario: Last 24 hours
+- **WHEN** an administrator holding `admin` recursively on the root folder requests `GET /api/statistics` at 2026-12-05T16:20:00Z
+- **THEN** the response has 25 hourly buckets from 2026-12-04T16:00:00Z to 2026-12-05T17:00:00Z, with a series for completed sign-ins among them
+
+#### Scenario: Daily buckets
+- **WHEN** `GET /api/statistics?bucket=day&from=2026-11-05T00:00:00Z&to=2026-12-04T23:59:59Z` is requested
+- **THEN** every series holds 30 values, one per UTC day
+
+#### Scenario: Too long for hourly
+- **WHEN** `GET /api/statistics?bucket=hour&from=2026-11-05T00:00:00Z&to=2026-12-05T00:00:00Z` is requested
+- **THEN** the response is 400 naming `from`
 

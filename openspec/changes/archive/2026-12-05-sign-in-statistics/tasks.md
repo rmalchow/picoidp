@@ -62,4 +62,4 @@ PostgreSQL and MariaDB (`internal/db/dbtest`, `development/dev test`).
 - [x] 9.2 `development/dev test` passes (store tests on all three databases)
 - [x] 9.3 `development/dev ui-check` passes
 - [x] 9.4 `npx openspec validate sign-in-statistics --strict` passes
-- [ ] 9.5 Owner hand check on the dev stack: a few failed and successful sign-ins and a throttled name, then the Overview card (and whether "Recent activity" below it is still useful, design Risks), `/admin/statistics` for each period, the events in `/admin/audit` with addresses, and a delegate seeing neither card nor addresses
+- [ ] 9.5 Owner hand check on the dev stack: a few failed and successful sign-ins and a throttled name, then the Overview card (and whether "Recent activity" below it is still useful, design Risks), `/admin/statistics` for each period, the events in `/admin/audit` with addresses, and a delegate seeing neither card nor addresses — deferred: archived before this check (2026-12-05); it is done after the fact.
