@@ -59,7 +59,7 @@ nothing this account may administer" and a link back to My profile.
   clients set that row.
 - **Search** in the top bar finds folders, users, groups and clients by name, username, display name,
   description, client id, or by the start of an email address. Type at least two characters. Press
-  <kbd>/</kbd> anywhere (outside a text field) to jump to it.
+  <kbd>/</kbd> anywhere (outside a text field, an open menu or a dialog) to jump to it.
 
 Lists come in pages of 10, 25 (default), 50 or 100.
 
@@ -93,7 +93,9 @@ Every object has a page at `/admin/objects/{id}/…` with these tabs, as far as 
 The **actions menu** in the page head holds Move, Delete and Disable/Enable (users). A user awaiting
 approval has an **Approve…** button in the header of their User section, left of Edit. Delete is
 confirmed inside the menu itself, which states what goes with the object (for a group: its
-memberships and its access entries). Other actions are confirmed in a dialog.
+memberships and its access entries). Other actions are confirmed in a dialog. A dialog (and the
+delete confirmation) takes the keyboard focus when it opens; Escape closes it and puts the focus back
+where it was.
 
 Locations are shown from the root down, as far as you can read: someone whose entries are on
 `staff/engineering` sees `Directory › staff › engineering`. An object you cannot read appears by

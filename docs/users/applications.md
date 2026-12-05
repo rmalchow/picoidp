@@ -194,7 +194,8 @@ the client's `logo`.
 - **None**: a generic application icon (a plug on a grey disc) is shown instead.
 
 The logo is shown in **My apps**, on the admin Overview's **My applications**, and beside the client's
-name wherever the admin app names it (lists, search, who may sign in, the audit log). It is **not**
+name wherever the admin app names it (lists, search, who may sign in, the audit log, the client page's
+headline). It is **not**
 shown on the sign-in page: that page's look is the [login theme](/docs/users/theming/)'s, whose own
 logo you can set per client.
 
@@ -211,8 +212,9 @@ The **My apps** section of My profile lists every client that **has a launch URL
 user**, by name. A client without a launch URL (an API, a backup job) is never listed. There is no
 other application directory.
 
-Each entry shows the client's [logo](#logo), or a generic application icon when it has none. The
-same list appears on the admin app's Overview as **My applications**. Above six entries both show a
+Each entry is a tile with the client's [logo](#logo) (or a generic application icon when it has none),
+its name and its launch URL's host. The same list, in the same tiles, appears on the admin app's
+Overview as **My applications**. Above six entries both show a
 filter field, matching the typed text anywhere in the name or the launch URL, ignoring case.
 
 ## Signing out of an application

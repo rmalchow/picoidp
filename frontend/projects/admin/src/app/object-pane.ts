@@ -1,7 +1,7 @@
 import { PageHead } from './page-head';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { Avatar, Icon, apiError } from '@idp/kit';
+import { AppLogo, Avatar, Icon, apiError } from '@idp/kit';
 import { Access } from './access';
 import { AdminApi, type DirObject } from './admin-api';
 import { AuditList } from './audit-list';
@@ -19,12 +19,12 @@ import { UserAttrs } from './user-attrs';
 const LABEL: Record<Tab, string> = { attributes: 'Attributes', access: 'Access', theming: 'Theming', 'sign-in': 'Sign-in', audit: 'Audit' };
 
 /**
- * objects/:id/:tab (design Decision 8): breadcrumb, header (kind circle or avatar, name, status marks,
+ * objects/:id/:tab (design Decision 8): breadcrumb, header (kind circle, avatar or app logo, name, status marks,
  * ⋯ with Move and Delete), the tabs Attributes · Access · Audit; the same for every kind.
  */
 @Component({
   selector: 'idp-object-pane',
-  imports: [Access, AuditList, Avatar, ClientEditor, FolderAttrs, GroupAttrs, Icon, ObjectActions, PageHead, PolicyEditor, RouterLink, ThemeEditor, UserAttrs],
+  imports: [Access, AppLogo, AuditList, Avatar, ClientEditor, FolderAttrs, GroupAttrs, Icon, ObjectActions, PageHead, PolicyEditor, RouterLink, ThemeEditor, UserAttrs],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="content">
@@ -40,13 +40,17 @@ const LABEL: Record<Tab, string> = { attributes: 'Attributes', access: 'Access',
         }
         @if (shown(); as o) {
           <div class="page-title">
-            <span class="big-ico" [class]="'big-ico k-' + o.kind" aria-hidden="true">
-              @if (o.kind === 'user') {
-                <idp-avatar [name]="o.display_name || o.name" [src]="o.avatar_url" />
-              } @else {
-                <idp-icon [name]="icon()" />
-              }
-            </span>
+            @if (o.kind === 'client') {
+              <idp-app-logo [src]="o.logo_url ?? null" />
+            } @else {
+              <span class="big-ico" [class]="'big-ico k-' + o.kind" aria-hidden="true">
+                @if (o.kind === 'user') {
+                  <idp-avatar [name]="o.display_name || o.name" [src]="o.avatar_url" />
+                } @else {
+                  <idp-icon [name]="icon()" />
+                }
+              </span>
+            }
             <h1>{{ name(o) }}</h1>
             @if (o.kind === 'client' && o.display_name) { <span class="muted sub">{{ o.display_name }}</span> }
             @for (m of marks(); track m.text) {

@@ -5,6 +5,7 @@ export { ICONS, type IconName } from './icons';
 export { Theme, type ThemeMode } from './theme';
 export { Avatar, initials } from './avatar';
 export { AppLogo } from './app-logo';
+export { AppTiles, type LaunchApp } from './app-tiles';
 export { Footer } from './footer';
 export { GO_TO, unauthorized, apiError, type ApiError } from './http';
 export { Toggle } from './toggle';

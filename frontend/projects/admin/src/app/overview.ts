@@ -1,7 +1,7 @@
 import { PageHead } from './page-head';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { APP_FILTER_ABOVE, AppFilter, AppLogo, Icon, filterApps, type IconName } from '@idp/kit';
+import { AppTiles, Icon, type IconName } from '@idp/kit';
 import { AdminApi, type Application, type Kind } from './admin-api';
 import { AuditList } from './audit-list';
 import { Chip } from './chip';
@@ -26,11 +26,11 @@ const TILES: readonly Tile[] = [
 /**
  * The landing page (design Decision 7): the caller's scope, counts, for full administrators the
  * sign-in card and the latest events, and for every caller their own applications (app-navigation
- * design Decision 4).
+ * design Decision 4), as the profile's My apps shows them (kit AppTiles).
  */
 @Component({
   selector: 'idp-overview',
-  imports: [AppFilter, AppLogo, AuditList, Chip, Icon, PageHead, RouterLink, StatsCard],
+  imports: [AppTiles, AuditList, Chip, Icon, PageHead, RouterLink, StatsCard],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <idp-page-head>
@@ -93,23 +93,7 @@ const TILES: readonly Tile[] = [
       }
     }
     @if (apps().length) {
-      <section class="card flush apps-card">
-        <div class="kit-section-head">
-          <h2>My applications</h2>
-          @if (apps().length > filterAbove) { <idp-app-filter [(query)]="query" /> }
-        </div>
-        <div class="apps">
-          @for (a of shown(); track a.client_id) {
-            <a class="tile app" [href]="a.launch_url" target="_blank" rel="noopener noreferrer">
-              <idp-app-logo [src]="a.logo_url ?? null" />
-              <span class="an">{{ a.name }}</span>
-              <span class="l">{{ host(a.launch_url) }}</span>
-            </a>
-          } @empty {
-            <p class="no-match" role="status">No applications match</p>
-          }
-        </div>
-      </section>
+      <idp-app-tiles class="apps-card" heading="My applications" [apps]="apps()" />
     }
   `,
   styles: `
@@ -128,11 +112,6 @@ const TILES: readonly Tile[] = [
     .n { font-size: var(--font-size-2xl); font-weight: 600; line-height: 1.1; }
     .l { color: var(--color-text-muted); font-size: var(--font-size-s); }
     .apps-card { margin-top: var(--section-gap); }
-    .apps { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: var(--space-4); padding: var(--space-4) var(--space-5) var(--space-5); }
-    .app idp-app-logo { grid-row: 1 / 3; }
-    .apps > .no-match { grid-column: 1 / -1; display: flex; align-items: center; margin: 0; min-height: calc(var(--app-logo-size, 2.5rem) + 2 * var(--space-4) + 2px); color: var(--color-text-muted); }
-    .an { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .app .l { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     @media (max-width: 48rem) {
       .scope .row { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
       .tiles { grid-template-columns: 1fr 1fr; gap: var(--space-3); }
@@ -150,9 +129,6 @@ export class Overview {
   protected readonly sentence = scopeSentence;
   /** The caller's applications; empty when there are none or they cannot be read (the section is left out). */
   protected readonly apps = signal<Application[]>([]);
-  protected readonly filterAbove = APP_FILTER_ABOVE;
-  protected readonly query = signal('');
-  protected readonly shown = computed(() => filterApps(this.apps(), this.query()));
 
   constructor() {
     this.api.applications().then((list) => this.apps.set(list), () => undefined);
@@ -172,13 +148,5 @@ export class Overview {
         }
       });
     });
-  }
-
-  protected host(u: string): string {
-    try {
-      return new URL(u).host;
-    } catch {
-      return u;
-    }
   }
 }

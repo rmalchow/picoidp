@@ -30,7 +30,7 @@ describe('Apps filter', () => {
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelectorAll('idp-app-logo').length).toBe(8);
-    expect(el.querySelectorAll('.apps > li.no-match').length).toBe(0);
+    expect(el.querySelectorAll('.apps > .no-match').length).toBe(0);
     expect(el.querySelectorAll('.apps idp-app-logo.no-match').length).toBe(0);
 
     const field = el.querySelector('idp-app-filter input') as HTMLInputElement;
@@ -38,6 +38,6 @@ describe('Apps filter', () => {
     field.dispatchEvent(new Event('input'));
     fixture.detectChanges();
     expect(el.querySelectorAll('idp-app-logo').length).toBe(0);
-    expect(el.querySelector('.apps > li.no-match')?.textContent).toContain('No applications match');
+    expect(el.querySelector('.apps > .no-match')?.textContent).toContain('No applications match');
   });
 });

@@ -97,6 +97,8 @@ const DELAY = 250;
     }
     li { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); cursor: pointer; border-radius: var(--radius-m); }
     li.active { background: var(--color-surface-hover); }
+    /* Centred in the top bar's middle column on a wide window (kit top-bar.ts, same breakpoint): no offset. */
+    @media (min-width: 60rem) { :host { margin-left: 0; margin-right: 0; } }
     @media (max-width: 48rem) { :host { margin-left: 0; } ul { min-width: 0; position: fixed; left: var(--space-3); right: var(--space-3); top: calc(var(--topbar-height) - var(--space-1)); } }
     li.note { cursor: default; }
     li.bad { color: var(--tone-bad); }

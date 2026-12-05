@@ -1,13 +1,13 @@
 import { ChangeDetectionStrategy, Component, Directive, ElementRef, inject, input, model } from '@angular/core';
 import { Icon } from './icon';
 
-/** What may take a typed "/": a field, or an open dialog, which owns the keyboard. */
+/** What may take a typed "/": a field, or an open dialog or pop-up menu, which owns the keyboard. */
 const TYPING = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
-const DIALOG = 'dialog[open], [role="dialog"], [role="alertdialog"], [aria-modal="true"]';
+const DIALOG = 'dialog[open], [role="dialog"], [role="alertdialog"], [aria-modal="true"], [role="menu"]';
 
 /**
  * Whether a keydown is the page's search shortcut: a bare "/" (Shift allowed, as some layouts need it),
- * not typed into a field and not while a dialog is open.
+ * not typed into a field and not while a dialog or a pop-up menu (rendered only while open) is open.
  */
 export function isSearchKey(e: KeyboardEvent): boolean {
   if (e.key !== '/' || e.ctrlKey || e.altKey || e.metaKey || e.isComposing || e.defaultPrevented) return false;

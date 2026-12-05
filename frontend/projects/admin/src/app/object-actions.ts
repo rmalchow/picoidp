@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, inject, input, output, signal } from '@angular/core';
 import { Icon, apiError } from '@idp/kit';
 import { AdminApi, type DirObject } from './admin-api';
 import { Notices } from './notices';
@@ -17,13 +17,15 @@ const CONSEQUENCE: Record<DirObject['kind'], string> = {
 /**
  * The object header's ⋯ menu (design Decision 8): Disable or Enable a user (with `write`), Move (with
  * `admin`; the destination picked from the tree among folders with `create`) and Delete (with
- * `delete`, confirmed inline in the menu), the others confirmed in a small dialog.
+ * `delete`, confirmed inline in the menu), the others confirmed in a small dialog. An opened dialog (or
+ * the inline delete confirmation) takes the focus: its first field or its confirming button; Escape or
+ * Cancel closes it and gives the focus back to what opened it.
  */
 @Component({
   selector: 'idp-object-actions',
   imports: [Icon, Picker],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { '(document:pointerdown)': 'outside($event)', '(keydown.escape)': 'close()' },
+  host: { '(document:pointerdown)': 'outside($event)', '(keydown.escape)': 'dismiss()' },
   template: `
     @if (canMove() || canDelete() || canDisable()) {
       <span class="pop">
@@ -39,14 +41,14 @@ const CONSEQUENCE: Record<DirObject['kind'], string> = {
             @if (canMove()) { <button type="button" role="menuitem" (click)="open('move')"><idp-icon name="move" /> Move…</button> }
             @if (canDelete()) {
               @if (!confirmDelete()) {
-                <button type="button" role="menuitem" class="danger" (click)="confirmDelete.set(true); error.set(null)"><idp-icon name="delete" /> Delete</button>
+                <button type="button" role="menuitem" class="danger" (click)="askDelete()"><idp-icon name="delete" /> Delete</button>
               } @else {
                 <div class="inline-confirm" role="group" [attr.aria-label]="'Delete ' + name()">
                   <p class="hint">{{ consequence() }}</p>
                   @if (error(); as e) { <p class="kit-msg bad" role="alert">{{ e }}</p> }
                   <div class="row">
                     <button type="button" class="danger confirm" [disabled]="busy()" (click)="remove()"><idp-icon name="delete" /> Confirm delete</button>
-                    <button type="button" class="ghost" (click)="confirmDelete.set(false)">Cancel</button>
+                    <button type="button" class="ghost" (click)="cancelDelete()">Cancel</button>
                   </div>
                 </div>
               }
@@ -65,25 +67,25 @@ const CONSEQUENCE: Record<DirObject['kind'], string> = {
                 <button type="button" [class]="m === 'disable' ? 'danger confirm' : 'primary'" [disabled]="busy()" (click)="setEnabled(m === 'enable')">
                   <idp-icon [name]="m === 'disable' ? 'ban' : 'check'" /> {{ m === 'disable' ? 'Disable' : 'Enable' }}
                 </button>
-                <button type="button" class="ghost" (click)="close()">Cancel</button>
+                <button type="button" class="ghost" (click)="dismiss()">Cancel</button>
               </div>
             } @else if (m === 'approve') {
               <p><strong>Approve {{ name() }}@if (email(); as e) { ({{ e }})}?</strong> They can then sign in to every application that admits their folder.</p>
               <div class="kit-form-actions">
                 <button type="button" class="primary" [disabled]="busy()" (click)="approve()"><idp-icon name="check" /> Approve</button>
-                <button type="button" class="ghost" (click)="close()">Cancel</button>
+                <button type="button" class="ghost" (click)="dismiss()">Cancel</button>
               </div>
             } @else if (dest(); as d) {
               <p>Move <strong>{{ name() }}</strong> to <strong>{{ folderName(d) }}</strong>?</p>
               <div class="kit-form-actions">
                 <button type="button" class="primary" [disabled]="busy()" (click)="move(d)"><idp-icon name="move" /> Move</button>
                 <button type="button" class="ghost" (click)="dest.set(null)">Choose another folder</button>
-                <button type="button" class="ghost" (click)="close()">Cancel</button>
+                <button type="button" class="ghost" (click)="dismiss()">Cancel</button>
               </div>
             } @else {
               <p class="title">Move {{ name() }} to…</p>
-              <idp-picker label="Search folders…" [kinds]="['folder']" need="create" refusal="You may not move objects here" [browse]="true" [autofocus]="true" (picked)="dest.set($event)" />
-              <div class="kit-form-actions end"><button type="button" class="ghost" (click)="close()">Cancel</button></div>
+              <idp-picker label="Search folders…" [kinds]="['folder']" need="create" refusal="You may not move objects here" [browse]="true" [autofocus]="true" (picked)="pick($event)" />
+              <div class="kit-form-actions end"><button type="button" class="ghost" (click)="dismiss()">Cancel</button></div>
             }
           </div>
         }
@@ -105,6 +107,9 @@ export class ObjectActions {
   private readonly api = inject(AdminApi);
   private readonly notices = inject(Notices);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly injector = inject(Injector);
+  /** What had the focus when a dialog opened: it gets it back when the dialog closes. */
+  private opener: HTMLElement | null = null;
   readonly obj = input.required<DirObject>();
   readonly changed = output<DirObject>();
   readonly deleted = output<void>();
@@ -137,16 +142,57 @@ export class ObjectActions {
 
   /** Opens a dialog; also from the header's state pill (Enable next to "Disabled") and a user's Approve… (user-attrs.ts). */
   open(m: Mode): void {
+    const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    // Chosen from the ⋯ menu, which closes now: the focus goes back to the ⋯ button.
+    this.opener = active && this.host.contains(active) ? this.toggleButton() : active;
     this.menu.set(false);
     this.dest.set(null);
     this.error.set(null);
     this.mode.set(m);
+    this.focusInto('.dialog input, .dialog button.primary, .dialog button.confirm');
+  }
+
+  protected askDelete(): void {
+    this.confirmDelete.set(true);
+    this.error.set(null);
+    this.focusInto('.inline-confirm button.confirm');
+  }
+
+  protected cancelDelete(): void {
+    this.confirmDelete.set(false);
+    this.focusInto('[role="menu"] button.danger');
+  }
+
+  protected pick(d: DirObject): void {
+    this.dest.set(d);
+    this.focusInto('.dialog button.primary');
+  }
+
+  /** Escape or Cancel: closes the menu or dialog and gives the focus back to what opened it. */
+  protected dismiss(): void {
+    if (!this.menu() && !this.mode()) return;
+    const back = this.mode() ? this.opener : this.toggleButton();
+    this.close();
+    this.refocus(back);
+  }
+
+  private refocus(el: HTMLElement | null): void {
+    (el?.isConnected ? el : this.toggleButton())?.focus();
   }
 
   protected close(): void {
     this.menu.set(false);
     this.confirmDelete.set(false);
     this.mode.set(null);
+  }
+
+  private toggleButton(): HTMLElement | null {
+    return this.host.querySelector<HTMLElement>('.pop > .icon-btn');
+  }
+
+  /** After the next render: focuses the first element matching the selector. */
+  private focusInto(selector: string): void {
+    afterNextRender(() => this.host.querySelector<HTMLElement>(selector)?.focus(), { injector: this.injector });
   }
 
   protected outside(e: Event): void {
