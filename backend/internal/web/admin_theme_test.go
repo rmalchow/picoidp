@@ -227,3 +227,121 @@ func TestThemeFilesOnAdminHost(t *testing.T) {
 		}
 	})
 }
+
+// putUnread puts to target on host with a body that fails the test when read.
+func (f *adminFixture) putUnread(host, target, ct string, cookies ...string) *http.Response {
+	f.t.Helper()
+	r := httptest.NewRequest("PUT", "https://"+host+target, failReader{f.t})
+	r.Header.Set("Content-Type", ct)
+	for _, c := range cookies {
+		if name, value, ok := strings.Cut(c, "="); ok && value != "" {
+			r.AddCookie(&http.Cookie{Name: name, Value: value})
+		}
+	}
+	w := httptest.NewRecorder()
+	f.handler.ServeHTTP(w, r)
+	return w.Result()
+}
+
+// The default's overridable fields and the locks on a client's theme through the admin API
+// (theming-follow-default).
+func TestThemeAdminLocks(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := newAdminFixture(t, gdb, "")
+		ctx := context.Background()
+		h := baseHost
+		admin, carol := f.login("admin"), f.login("carol")
+		crm, _, err := f.dir.CreateClient(ctx, f.root, directory.RootID, directory.ClientInput{
+			Slug: "crm", Name: "crm", GrantTypes: []string{"authorization_code"}, RedirectURIs: []string{"https://crm.example.org/cb"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		crmTheme := "/api/clients/" + crm.ID.String() + "/theme"
+		f.grant(crm.ID, f.carol.ID, access.Read, false) // carol: read on crm, nothing on the root folder
+
+		// Nothing stored: every field overridable, none locked.
+		if m := jsonOf(t, f.req("GET", h, "/api/theme", nil, admin)); !equalStrings(m["overridable"], directory.ThemeFields...) {
+			t.Errorf("default overridable: %v", m["overridable"])
+		}
+		if m := jsonOf(t, f.req("GET", h, crmTheme, nil, admin)); m["locked"] == nil || !equalStrings(m["locked"]) {
+			t.Errorf("crm locked: %v", m["locked"])
+		}
+		// crm keeps its own accent and logo from before any lock.
+		if resp := f.req("PATCH", h, crmTheme, map[string]any{"accent": "#c2410c"}, admin); resp.StatusCode != 200 {
+			t.Fatalf("crm accent: %d", resp.StatusCode)
+		}
+		if resp := f.upload("PUT", h, crmTheme+"/logo", "image/png", pngOf(t, 100, 40), admin); resp.StatusCode != 200 {
+			t.Fatalf("crm logo: %d", resp.StatusCode)
+		}
+
+		// Overrides replaced, canonical order; the wordmark set too.
+		resp := f.req("PATCH", h, "/api/theme", map[string]any{"overridable": []string{"heading", "wordmark"}, "wordmark": "ACME"}, admin)
+		if m := jsonOf(t, resp); resp.StatusCode != 200 || !equalStrings(m["overridable"], "wordmark", "heading") || m["wordmark"] != "ACME" {
+			t.Errorf("overrides replaced: %d %v", resp.StatusCode, m)
+		}
+		// Unknown overridable field: 422 naming overridable, nothing changed.
+		resp = f.req("PATCH", h, "/api/theme", map[string]any{"overridable": []string{"heading", "require_mfa"}}, admin)
+		if code, field, _ := errOf(t, resp); resp.StatusCode != 422 || code != "invalid" || field != "overridable" {
+			t.Errorf("unknown overridable: %d %s %s", resp.StatusCode, code, field)
+		}
+		if resp := f.req("PATCH", h, "/api/theme", `{"overridable": null}`, admin); resp.StatusCode != 400 {
+			t.Errorf("null overridable: %d", resp.StatusCode)
+		}
+		// Overridable not on a client.
+		if resp := f.req("PATCH", h, crmTheme, map[string]any{"overridable": []string{}}, admin); resp.StatusCode != 400 {
+			t.Errorf("overridable on a client: %d", resp.StatusCode)
+		}
+		// Default read with overrides.
+		if m := jsonOf(t, f.req("GET", h, "/api/theme", nil, admin)); !equalStrings(m["overridable"], "wordmark", "heading") {
+			t.Errorf("default after refusals: %v", m["overridable"])
+		}
+
+		// Client read carries the default: carol, without read on the root folder.
+		resp = f.req("GET", h, crmTheme, nil, carol)
+		m := jsonOf(t, resp)
+		def, _ := m["default"].(map[string]any)
+		if resp.StatusCode != 200 || def == nil || def["wordmark"] != "ACME" ||
+			!equalStrings(m["locked"], "message", "accent", "logo", "background") || m["accent"] != "#c2410c" || m["logo"] == nil {
+			t.Errorf("carol reads crm: %d %v", resp.StatusCode, m)
+		}
+
+		// Locked field refused: 409 naming it, crm unchanged.
+		resp = f.req("PATCH", h, crmTheme, map[string]any{"accent": "#0b5cad", "heading": "CRM"}, admin)
+		if code, field, _ := errOf(t, resp); resp.StatusCode != 409 || code != "locked" || field != "accent" {
+			t.Errorf("locked accent: %d %s %s", resp.StatusCode, code, field)
+		}
+		// Locked image upload: 409 naming it, the body not read.
+		if code, field, _ := errOf(t, f.putUnread(h, crmTheme+"/logo", "image/png", admin)); code != "locked" || field != "logo" {
+			t.Errorf("locked logo upload: %s %s", code, field)
+		}
+		if m := jsonOf(t, f.req("GET", h, crmTheme, nil, admin)); m["accent"] != "#c2410c" || m["heading"] != "" || m["logo"] == nil {
+			t.Errorf("crm after refusals: %v", m)
+		}
+		// The kept value with another field is accepted.
+		resp = f.req("PATCH", h, crmTheme, map[string]any{"accent": "#c2410c", "heading": "CRM"}, admin)
+		if m := jsonOf(t, resp); resp.StatusCode != 200 || m["heading"] != "CRM" {
+			t.Errorf("kept value: %d %v", resp.StatusCode, m)
+		}
+		// Locked field emptied, locked image removed: 200, nothing stored.
+		resp = f.req("PATCH", h, crmTheme, map[string]any{"accent": ""}, admin)
+		if m := jsonOf(t, resp); resp.StatusCode != 200 || m["accent"] != "" {
+			t.Errorf("locked accent emptied: %d %v", resp.StatusCode, m)
+		}
+		resp = f.req("DELETE", h, crmTheme+"/logo", nil, admin)
+		if m := jsonOf(t, resp); resp.StatusCode != 200 || m["logo"] != nil {
+			t.Errorf("locked logo removed: %d %v", resp.StatusCode, m)
+		}
+		if own, err := f.dir.Settings(ctx, crm.ID); err != nil || own.Theme.Accent != "" || own.Theme.LogoDigest != "" {
+			t.Errorf("crm stored: %+v %v", own.Theme, err)
+		}
+
+		// Audited as old and new lists of names.
+		var ev directory.AuditEvent
+		if err := gdb.Where("action = ? AND detail LIKE ?", "theme.update", "%overridable%").Take(&ev).Error; err != nil {
+			t.Fatal(err)
+		}
+		if ev.Target() != directory.RootID || !strings.Contains(ev.Detail, `"overridable":[["wordmark","heading","message","accent","logo","background"],["wordmark","heading"]]`) {
+			t.Errorf("overridable event: %+v", ev)
+		}
+	})
+}

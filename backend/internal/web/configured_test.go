@@ -286,3 +286,64 @@ func TestConfiguredPages(t *testing.T) {
 		}
 	})
 }
+
+// A configured theme_overridable through the admin API (theming-follow-default): reported under
+// overridable with its source, another list refused, the configured list accepted, and clients'
+// writes checked against it.
+func TestConfiguredThemeOverridable(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := newAdminFixture(t, gdb, "")
+		ctx := context.Background()
+		h := baseHost
+		admin := f.login("admin")
+		crm, _, err := f.dir.CreateClient(ctx, f.root, directory.RootID, directory.ClientInput{
+			Slug: "crm", Name: "crm", GrantTypes: []string{"authorization_code"}, RedirectURIs: []string{"https://crm.example.org/cb"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		crmTheme := "/api/clients/" + crm.ID.String() + "/theme"
+		configureDir(t, f.dir, &directory.Configured{File: "/etc/idp/settings.yaml", Default: directory.ConfiguredScope{
+			Settings: directory.Settings{Theme: directory.Theme{Locked: "wordmark message accent logo background"}},
+			Source:   map[string]string{"theme_overridable": file},
+		}})
+
+		// Configured overrides reported: the list, and its source under overridable.
+		m := jsonOf(t, f.req("GET", h, "/api/theme", nil, admin))
+		if got, _ := m["configured"].(map[string]any); !equalStrings(m["overridable"], "heading") || got["overridable"] != file || len(got) != 1 {
+			t.Errorf("default: overridable %v, configured %v", m["overridable"], m["configured"])
+		}
+		m = jsonOf(t, f.req("GET", h, crmTheme, nil, admin))
+		if got, _ := m["configured"].(map[string]any); !equalStrings(m["locked"], "wordmark", "message", "accent", "logo", "background") || len(got) != 0 {
+			t.Errorf("crm: locked %v, configured %v", m["locked"], m["configured"])
+		}
+
+		// Configured overrides refused: another list is 409 naming overridable; nothing recorded.
+		resp := f.req("PATCH", h, "/api/theme", map[string]any{"overridable": []string{"heading", "message"}}, admin)
+		if code, field, msg := errOf(t, resp); resp.StatusCode != 409 || code != "configured" || field != "overridable" || msg != "set by configuration" {
+			t.Errorf("other overridable: %d %s %s %s", resp.StatusCode, code, field, msg)
+		}
+		var n int64
+		gdb.Table("audit_events").Where("action = ?", "theme.update").Count(&n)
+		if n != 0 {
+			t.Errorf("refused write recorded: %d", n)
+		}
+		// The configured list again, with another field: 200, the field alone written.
+		resp = f.req("PATCH", h, "/api/theme", map[string]any{"overridable": []string{"heading"}, "wordmark": "ACME"}, admin)
+		if m := jsonOf(t, resp); resp.StatusCode != 200 || m["wordmark"] != "ACME" || !equalStrings(m["overridable"], "heading") {
+			t.Errorf("configured list repeated: %d %v", resp.StatusCode, m)
+		}
+
+		// Clients' writes are checked against the configured lock.
+		resp = f.req("PATCH", h, crmTheme, map[string]any{"accent": "#c2410c"}, admin)
+		if code, field, _ := errOf(t, resp); resp.StatusCode != 409 || code != "locked" || field != "accent" {
+			t.Errorf("crm accent under the configured lock: %d %s %s", resp.StatusCode, code, field)
+		}
+		if code, field, _ := errOf(t, f.putUnread(h, crmTheme+"/logo", "image/png", admin)); code != "locked" || field != "logo" {
+			t.Errorf("crm logo under the configured lock: %s %s", code, field)
+		}
+		resp = f.req("PATCH", h, crmTheme, map[string]any{"heading": "Sign in to Sales CRM"}, admin)
+		if m := jsonOf(t, resp); resp.StatusCode != 200 || m["heading"] != "Sign in to Sales CRM" {
+			t.Errorf("crm heading: %d %v", resp.StatusCode, m)
+		}
+	})
+}
