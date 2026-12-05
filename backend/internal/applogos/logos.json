@@ -75,16 +75,6 @@
       "added": "2026-12-05"
     },
     {
-      "name": "apache",
-      "title": "Apache",
-      "origin": "simple-icons",
-      "source": "https://github.com/simple-icons/simple-icons/blob/16.39.0/icons/apache.svg",
-      "upstream": "https://www.apache.org/foundation/press/kit",
-      "license": "Apache-2.0",
-      "author": "The Apache Software Foundation",
-      "added": "2026-12-05"
-    },
-    {
       "name": "appsmith",
       "title": "Appsmith",
       "origin": "simple-icons",

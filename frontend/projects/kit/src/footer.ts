@@ -17,6 +17,7 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
     <a href="/attributions">Attributions</a>
   `,
   styles: `
+    /* Last in the shells' flex column (sticky footer): margin-top is the least gap above it, never collapsed. */
     :host { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-6); font-size: var(--font-size-s); color: var(--color-text-muted); }
     a { color: inherit; display: inline-flex; align-items: center; gap: 0.3em; }
     a:hover { color: var(--color-text); }

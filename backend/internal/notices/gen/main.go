@@ -208,7 +208,10 @@ func classify(text string) (string, error) {
 	t := strings.Join(strings.Fields(text), " ") // line breaks fall anywhere in a phrase
 	// MPL-2.0 names the GNU licences in its own definition of "Secondary License"; that sentence is
 	// part of the MPL, not a second licence.
-	g := strings.ReplaceAll(t, mplSecondary, "")
+	g := t
+	if strings.Contains(t, "Mozilla Public License Version 2.0") {
+		g = strings.Replace(t, mplSecondary, "", 1)
+	}
 	for _, gnu := range []string{"GNU General Public License", "GNU Lesser General Public License", "GNU Affero General Public License"} {
 		if strings.Contains(g, gnu) {
 			return "", errors.New("mentions the " + gnu + ": needs a person's decision")

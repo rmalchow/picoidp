@@ -515,7 +515,7 @@ none duplicates one of the 81 shipped today):**
   strapi, supabase, talos, tasmota, teamviewer, tekton, thunderbird, trilium, ubiquiti, unraid, veeam,
   victoriametrics, webmin, xmpp, zerotier, zigbee2mqtt.
 - Under other licences, 17 marks (values from the data): `umami` (`MIT`); `authelia`, `apache`
-  (`Apache-2.0`); `dolibarr`, `forgejo`, `openbao`, `peertube` (`CC-BY-SA-4.0`); `jenkins`
+  (`Apache-2.0`; `apache` later skipped, see the verification note at the end); `dolibarr`, `forgejo`, `openbao`, `peertube` (`CC-BY-SA-4.0`); `jenkins`
   (`CC-BY-SA-3.0`); `redmine` (`CC-BY-SA-2.5`); `jekyll` (`CC-BY-4.0`); `akaunting`, `deluge`
   (`GPL-3.0-only`); `hedgedoc` (`AGPL-3.0-or-later`); `harbor`, `keycloak` (`custom`, the Linux
   Foundation's trademark usage page); `lemmy` (`custom`, Lemmy's `LICENSE`); `pleroma` (`custom`,
@@ -545,8 +545,8 @@ what it ships. The aim is about 250 logos in all (81 + 118 listed + 4 hand-added
   spinnaker, teamcity, temporal, thanos, tiddlywiki, typo3, umbrel, verdaccio, wagtail, yunohost.
 - Under other licences: none. Considered and left out: `apacheairflow`, `apacheguacamole`,
   `apachenifi`, `apachesuperset` (`Apache-2.0` in the data, but the ASF's press kit says third parties
-  may not use official Apache project logos "without written permission"; `apache` itself stays, as the
-  owner listed it, and is reported); `nodebb` (`CC-BY-NC-4.0`, refused); `opentelemetry`, `fluentd`,
+  may not use official Apache project logos "without written permission"; `apache` itself was kept at first, as the
+  owner listed it, and skipped by the verification for the same reason); `nodebb` (`CC-BY-NC-4.0`, refused); `opentelemetry`, `fluentd`,
   `saltproject` (no web application to sign in to). Most popular self-hosted applications missing from
   the list (DokuWiki, MediaWiki, Zabbix, Navidrome, Wiki.js, …) are not in Simple Icons 16.39.0. Hosted
   services that only take SAML (Notion, Zoom, Datadog, …) were not added: the idp is an OpenID Connect
@@ -1016,9 +1016,9 @@ skip rule.
 
 What the implementation did where the design left a choice or turned out differently.
 
-**Logos: 252 in all** (81 kept byte-identical, 118 listed, 49 from the sweep, 4 hand-added; nothing
-skipped). Licences: 231 `CC0-1.0`, 5 `CC-BY-SA-4.0`, 1 each `CC-BY-SA-3.0`, `CC-BY-SA-2.5`, `CC-BY-4.0`,
-2 `MIT`, 1 `BSD-3-Clause`, 2 `Apache-2.0`, 2 `GPL-3.0-only`, 2 `AGPL-3.0-only`, 1 `AGPL-3.0-or-later`,
+**Logos: 251 in all** (81 kept byte-identical, 117 of the 118 listed, 49 from the sweep, 4 hand-added;
+`apache` skipped by the verification, below). Licences: 231 `CC0-1.0`, 5 `CC-BY-SA-4.0`, 1 each `CC-BY-SA-3.0`, `CC-BY-SA-2.5`, `CC-BY-4.0`,
+2 `MIT`, 1 `BSD-3-Clause`, 1 `Apache-2.0`, 2 `GPL-3.0-only`, 2 `AGPL-3.0-only`, 1 `AGPL-3.0-or-later`,
 3 `LicenseRef-custom`. No `MPL-2.0` or `Unlicense` mark is in use. Licence texts: `Apache-2.0.txt`,
 `GPL-3.0.txt`, `AGPL-3.0.txt` from SPDX `license-list-data` v3.29.0.
 
@@ -1044,11 +1044,12 @@ Labs LLC", dual-licensed AGPL-3.0 and SELv2; the AGPL is taken).
 **Findings to know about (reported to the owner):**
 
 - `apache`: the ASF press kit says "Third parties and programs are not allowed to use official Apache
-  project logos … without written permission". Kept, as listed and licensed `Apache-2.0` in the data;
-  the four `apache*` sweep candidates were left out for the same sentence (Decision 5, sweep).
+  project logos … without written permission". Kept by the implementation, **skipped by the
+  verification** (below).
 - `akaunting`: the repository moved from GPL-3.0 to the Business Source License on 2023-10-03; the
   logo page grants use "under the guidelines below", which forbid altering or recolouring. Kept as
-  Simple Icons records it (`GPL-3.0-only`), drawn in its brand colour like every other mark.
+  Simple Icons records it (`GPL-3.0-only`), drawn in its brand colour like every other mark; the
+  verification confirmed this (below).
 - `jekyll`: the brand repository was MIT at Simple Icons' commit and relicensed to CC BY 4.0 later; the
   data's `CC-BY-4.0` is kept.
 - `openbao`: author "OpenBao a Series of LF Projects, LLC" (the brand page's company name); its artwork
@@ -1084,3 +1085,30 @@ teamviewer, thanos, zerotier, zigbee2mqtt; and the hand-added LiteLLM. Round or 
   owner's hand-check. `loading="lazy"` was not added to the picker.
 - `docs/development.md` gives `go generate ./internal/notices` with an official Go distribution; there
   is no `dev` subcommand for it.
+
+**Verification (2026-12-05).**
+
+- **`apache` skipped.** Simple Icons' `apache` is the Apache Software Foundation's feather, the
+  foundation's own logo, not the mark of an application one signs in to. Its copyright licence is
+  Apache-2.0, but the ASF's trademark policy (`https://www.apache.org/foundation/marks/`) says "The VP,
+  Brand Management or a member of the Brand Management Committee must approve in writing" every use of
+  the ASF logos other than a hyperlink to apache.org or a project, and the press kit says third parties
+  may not use them "without written permission". Decision 2's rule for terms that require written
+  permission is to skip, and the sweep had already left the four `apache*` project logos out for the
+  same sentence; keeping the one the owner listed would have been the single exception. It was added
+  in this change, after the last release, so no client can refer to it yet. The owner can still decide
+  otherwise; re-adding it is one manifest entry.
+- **`akaunting` kept, in its brand colour, not marked `unaltered`.** Akaunting's logo page
+  (`https://akaunting.com/logo`): "You are free to use it under the guidelines below", among them
+  "Don't modify the predefined Akaunting logo colors, except for white usage". The published logo
+  (`akaunting-logo.svg`) is drawn in one colour, `#6DA252`, which is Simple Icons' brand colour for it:
+  the generator's rendering reproduces the predefined colour, whereas `unaltered` would draw it black,
+  which the guidelines forbid. Its shape is unchanged; the white disc is ground, as for every mark.
+- **Classifier.** The removal of MPL-2.0's "Secondary License" sentence before the GNU check now happens
+  only in a text that is itself the MPL-2.0 ("Mozilla Public License Version 2.0"), and only once.
+- **Footer layout (owner, 2026-12-05).** Both shells are a flex column of at least the window's height
+  (`min-height: 100dvh`): the top bar, then the content area (admin: the sidebar grid; profile: `main`),
+  which takes the free height; inside it the routed view grows (`flex: 1`) and the footer comes last.
+  On a short page (an empty list) the footer sits at the window's bottom; on a long one (the audit log)
+  it follows the content. Its `margin-top` (`--space-6`) is the least gap above it and no longer
+  collapses with the content's last margin. Neither `fixed` nor `sticky`: it never covers content.

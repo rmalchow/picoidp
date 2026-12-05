@@ -45,6 +45,7 @@ For each: verify the licence of the exact file from the project's own repository
 - [x] 5.2 `admin/src/app/app.ts`: `<idp-footer>` at the end of `main`
 - [x] 5.3 `profile/src/app/app.ts`: `<idp-footer>` at the end of the page content
 - [x] 5.4 `frontend/scripts/check.sh`: after each `ng build`, fail naming the app when `../backend/internal/spa/dist/<app>/3rdpartylicenses.txt` is missing
+- [x] 5.5 Both shells: sticky-footer layout (owner, D9 amendment, verification note): shell `min-height: 100dvh` flex column, the content area `flex: 1`, the footer last; never `fixed`/`sticky`; `margin-top` `--space-6` as the least gap
 
 ## 6. Docs
 

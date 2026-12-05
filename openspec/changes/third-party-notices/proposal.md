@@ -76,9 +76,9 @@ attributions page as the one place where all of it is credited.
   which lies wholly on the white disc; never recoloured, never scaled down. Design Decision 2 has the table and the
   reasoning, including why GPL-family logos do not reach the rest of the binary.
 
-- **Many more logos.** The owner: "add as much as possible". 118 more Simple Icons marks, every slug
+- **Many more logos.** The owner: "add as much as possible". 117 more Simple Icons marks (`apache`, listed too, skipped: design, verification), every slug
   checked against 16.39.0: 101 under CC0 (from 1Password, Adminer and AnyDesk to XMPP, ZeroTier and
-  Zigbee2MQTT) and 17 under other licences (Umami; Authelia, Apache; Dolibarr, Forgejo, OpenBao, PeerTube,
+  Zigbee2MQTT) and 16 under other licences (Umami; Authelia; Dolibarr, Forgejo, OpenBao, PeerTube,
   Jenkins, Redmine, Jekyll; Akaunting, Deluge, HedgeDoc; Harbor, Keycloak, Lemmy, Pleroma). Then one more
   sweep through Simple Icons for self-hostable applications and common sign-in targets still missing,
   whose additions are listed in the change. About 250 logos in all. Marks that fill their box edge to edge

@@ -8,7 +8,6 @@ export const APP_LOGOS: readonly { name: string; title: string }[] = [
   { name: 'akaunting', title: 'Akaunting' },
   { name: 'ansible', title: 'Ansible' },
   { name: 'anydesk', title: 'AnyDesk' },
-  { name: 'apache', title: 'Apache' },
   { name: 'appsmith', title: 'Appsmith' },
   { name: 'appwrite', title: 'Appwrite' },
   { name: 'argo', title: 'Argo CD' },

@@ -11,18 +11,24 @@ import { MeApi } from './me-api';
   template: `
     <idp-top-bar href="/profile/" [user]="me.profile()" [adminHref]="me.profile()?.admin_url ?? ''" />
     <main>
-      <nav class="kit-tabs" aria-label="Sections">
-        <a routerLink="apps" routerLinkActive="active" ariaCurrentWhenActive="page"><idp-icon name="app" /> My apps</a>
-        <a routerLink="profile" routerLinkActive="active" ariaCurrentWhenActive="page"><idp-icon name="user" /> Profile</a>
-        <a routerLink="security" routerLinkActive="active" ariaCurrentWhenActive="page"><idp-icon name="shield" /> Security</a>
-      </nav>
-      <router-outlet />
+      <div class="view">
+        <nav class="kit-tabs" aria-label="Sections">
+          <a routerLink="apps" routerLinkActive="active" ariaCurrentWhenActive="page"><idp-icon name="app" /> My apps</a>
+          <a routerLink="profile" routerLinkActive="active" ariaCurrentWhenActive="page"><idp-icon name="user" /> Profile</a>
+          <a routerLink="security" routerLinkActive="active" ariaCurrentWhenActive="page"><idp-icon name="shield" /> Security</a>
+        </nav>
+        <router-outlet />
+      </div>
       <idp-footer />
     </main>
   `,
   styles: `
-    :host { display: block; }
-    main { max-width: var(--content-max-width); margin: 0 auto; padding: var(--space-5) var(--space-4); }
+    /* Sticky footer: the shell fills the viewport, the section takes the free height, the footer
+       comes last, at the window's bottom on a short page and after the content on a long one. */
+    :host { display: flex; flex-direction: column; min-height: 100dvh; }
+    idp-top-bar { flex: none; }
+    main { flex: 1; display: flex; flex-direction: column; width: 100%; max-width: var(--content-max-width); margin: 0 auto; padding: var(--space-5) var(--space-4); }
+    .view { flex: 1 0 auto; min-width: 0; }
   `,
 })
 export class App {

@@ -25,7 +25,7 @@ import { Sidebar } from './sidebar';
       <idp-sidebar id="sidebar" class="side" [audit]="fullAudit()" [settings]="settings()" (close)="drawer.set(false)" />
       <div class="scrim" (click)="drawer.set(false)"></div>
       <main>
-        <router-outlet />
+        <div class="view"><router-outlet /></div>
         <idp-footer [docsHref]="docsHref()" />
       </main>
     </div>
@@ -40,12 +40,16 @@ import { Sidebar } from './sidebar';
     </div>
   `,
   styles: `
-    :host { display: block; }
+    /* Sticky footer: the shell fills the viewport, the routed view takes the free height, the footer
+       comes last, at the window's bottom on a short page and after the content on a long one. */
+    :host { display: flex; flex-direction: column; min-height: 100dvh; }
+    idp-top-bar { flex: none; }
     .menu-btn { display: none; margin-left: calc(-1 * var(--space-2)); }
-    .shell { display: grid; grid-template-columns: var(--sidebar-width) minmax(0, 1fr); min-height: calc(100vh - var(--topbar-height)); }
+    .shell { flex: 1; display: grid; grid-template-columns: var(--sidebar-width) minmax(0, 1fr); }
     .side { background: var(--color-surface-sunken); border-right: 1px solid var(--color-border); }
     .scrim { display: none; }
-    main { min-width: 0; width: 100%; max-width: var(--page-max); padding: var(--space-6) var(--space-6) var(--space-7); }
+    main { display: flex; flex-direction: column; min-width: 0; width: 100%; max-width: var(--page-max); padding: var(--space-6) var(--space-6) var(--space-7); }
+    .view { flex: 1 0 auto; min-width: 0; }
     .toast-region { position: fixed; inset-block-end: var(--space-5); inset-inline-end: var(--space-5); z-index: 60; max-inline-size: min(28rem, calc(100vw - 2 * var(--space-4))); }
     .toast {
       display: flex; align-items: center; gap: var(--space-3);
