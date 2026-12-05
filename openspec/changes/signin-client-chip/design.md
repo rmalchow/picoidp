@@ -542,6 +542,30 @@ other client); *the full hidden-text markup in the preview* (unread inside `role
 - Owner answers on the open questions: disc colour `--color-surface-hover` kept; no band for the admin
   client kept.
 
+## Implementation notes
+
+Deviations from and details beyond the decisions above, recorded while implementing (2026-12-05):
+
+- **`authorizeQuery`.** The parse `authorizeClient` does (`/oauth2/authorize`, no scheme, no host) is
+  now its own function in `web/theme.go`, returning the whole query; `authorizeClient` calls it, and
+  `clientBand` passes its query to `Identify`. Behaviour of `authorizeClient` unchanged.
+- **`Identify` inside `Authorize`.** The local result flag is named `known` (`ok` is taken further
+  down by the gate's result); the redirect URI is still read into `authRequest` from the query, so
+  every later step sees the same values as before.
+- **`clientBand` lives in `web/theme.go`**, beside `pageRequest` and `pageClient`; the `clientBand`
+  type in `web/web.go` beside `view`.
+- **Attributions page.** The Lucide paragraph names the version (1.70.0) and says the sign-in pages
+  draw its `plug`; the apps' package lists still carry it for the apps. The ISC `<details>` sits
+  directly under that paragraph, and the GitHub mark sentence, unchanged in wording, became a
+  paragraph of its own below it, so the licence text is not read as the GitHub mark's.
+- **Admin preview numbers.** The band in `theme-preview.ts`: disc `--app-logo-size: 1.4rem` (the
+  page's 2rem at the preview's 1.75/2.5, as the built-in logo), padding `0.5rem 1rem`, gap `0.5rem`,
+  name `0.75rem` weight 600; the preview card's flex `gap` (0.45rem) plus a `0.25rem` bottom margin
+  stand for the page's `--space-5` below the line. `ThemePreview`'s input type is exported as
+  `PreviewBand`; `ThemeEditor` computes it as `band()`.
+- **Not done in this step:** the tests of section 6 (deferred to the round's final combined checks)
+  and the owner's hand-check (7.1).
+
 ## Risks / Trade-offs
 
 - **One more query per flow page** → `Identify` is one indexed lookup by slug (`clients.slug`), on
