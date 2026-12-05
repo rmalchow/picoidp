@@ -58,13 +58,17 @@ var settingFields = []settingField{
 	{"signup_folder", "signup_folder_id", kFolder}, {"overridable", "overridable", kOverridable},
 }
 
-// overridableNames maps the configuration's policy field names to the API's.
-var overridableNames = map[string]string{
-	"require_mfa": "require_mfa", "require_passkey": "require_passkey", "passkey_key_uv": "passkey_key_uv",
-	"passkey_key": "passkey_key", "passkey_synced_uv": "passkey_synced_uv", "passkey_synced": "passkey_synced",
-	"allow_signup":     "allow_signup",
-	"require_approval": "require_approval", "signup_folder": "signup_folder_id",
-}
+// overridableNames maps the configuration's policy field names to the API's: the setting fields
+// whose API name is a policy field.
+var overridableNames = func() map[string]string {
+	m := map[string]string{}
+	for _, f := range settingFields {
+		if slices.Contains(directory.PolicyFields, f.api) {
+			m[f.name] = f.api
+		}
+	}
+	return m
+}()
 
 var yamlLine = regexp.MustCompile(`line (\d+)`)
 
@@ -385,16 +389,7 @@ func (r *settingsReader) set(sc *directory.ConfiguredScope, api string, kind int
 		}
 	case kBool:
 		b := val.(bool)
-		switch api {
-		case "require_mfa":
-			st.Policy.RequireMFA = &b
-		case "require_passkey":
-			st.Policy.RequirePasskey = &b
-		case "allow_signup":
-			st.Policy.AllowSignup = &b
-		case "require_approval":
-			st.Policy.RequireApproval = &b
-		}
+		*st.Policy.Field(api) = &b
 	case kPasskeyUse:
 		v := val.(string)
 		if _, ok := directory.ParsePasskeyUse(v); !ok {

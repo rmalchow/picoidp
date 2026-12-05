@@ -160,9 +160,9 @@ func (sc ConfiguredScope) apply(st *Settings) {
 	if sc.has("background") && sc.Background != nil {
 		st.Theme.BackgroundType, st.Theme.BackgroundDigest = sc.Background.ContentType, sc.Background.Digest
 	}
-	for _, f := range []string{"require_mfa", "require_passkey", "allow_signup", "require_approval"} {
+	for _, f := range policyBools {
 		if sc.has(f) {
-			*st.Policy.field(f) = *c.Policy.field(f)
+			*st.Policy.Field(f) = *c.Policy.Field(f)
 		}
 	}
 	for k, name := range PasskeyFields {
@@ -214,18 +214,15 @@ func (sc ConfiguredScope) themeConfigured(p *ThemePatch) error {
 // found: that is how the answers show it.
 func (sc ConfiguredScope) policyConfigured(p *PolicyPatch, ovr **string) error {
 	c := sc.Settings.Policy
-	for _, f := range []struct {
-		name string
-		v    *Change[bool]
-	}{{"require_mfa", &p.RequireMFA}, {"require_passkey", &p.RequirePasskey},
-		{"allow_signup", &p.AllowSignup}, {"require_approval", &p.RequireApproval}} {
-		if !f.v.Set || !sc.has(f.name) {
+	for _, name := range policyBools {
+		f := p.field(name)
+		if !f.Set || !sc.has(name) {
 			continue
 		}
-		if !eqBool(f.v.Value, *c.field(f.name)) {
-			return &ConfiguredError{Field: f.name}
+		if !eqBool(f.Value, *c.Field(name)) {
+			return &ConfiguredError{Field: name}
 		}
-		f.v.Set = false
+		f.Set = false
 	}
 	for k, name := range PasskeyFields {
 		if v := &p.Passkeys[k]; v.Set && sc.has(name) {

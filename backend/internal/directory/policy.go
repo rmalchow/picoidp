@@ -44,9 +44,12 @@ var PolicyFields = []string{"require_mfa", "require_passkey", "passkey_key_uv", 
 // PasskeyFields are the passkey uses' field names, indexed by PasskeyKind.
 var PasskeyFields = [4]string{"passkey_key_uv", "passkey_key", "passkey_synced_uv", "passkey_synced"}
 
-// field returns the storage of the boolean policy field name; nil for an unknown name and for
+// policyBools are the boolean policy fields, in canonical order.
+var policyBools = []string{"require_mfa", "require_passkey", "allow_signup", "require_approval"}
+
+// Field returns the storage of the boolean policy field name; nil for an unknown name and for
 // the fields that are not booleans.
-func (p *Policy) field(name string) **bool {
+func (p *Policy) Field(name string) **bool {
 	switch name {
 	case "require_mfa":
 		return &p.RequireMFA
@@ -191,8 +194,8 @@ func (p SignInPolicy) Use(k PasskeyKind) PasskeyUse {
 func Effective(def, own Settings) SignInPolicy {
 	ovr := def.Policy.OverridableList()
 	value := func(name string) bool {
-		v := *def.Policy.field(name)
-		if o := *own.Policy.field(name); o != nil && slices.Contains(ovr, name) {
+		v := *def.Policy.Field(name)
+		if o := *own.Policy.Field(name); o != nil && slices.Contains(ovr, name) {
 			v = o
 		}
 		return v != nil && *v
@@ -266,6 +269,22 @@ type PolicyPatch struct {
 	Passkeys                                                 [4]Change[string] // by PasskeyKind
 	SignupFolderID                                           Change[uuid.UUID]
 	Overridable                                              *[]string
+}
+
+// field is Policy.Field for a patch: the change of the boolean field name; nil for an unknown
+// name and for the fields that are not booleans.
+func (p *PolicyPatch) field(name string) *Change[bool] {
+	switch name {
+	case "require_mfa":
+		return &p.RequireMFA
+	case "require_passkey":
+		return &p.RequirePasskey
+	case "allow_signup":
+		return &p.AllowSignup
+	case "require_approval":
+		return &p.RequireApproval
+	}
+	return nil
 }
 
 // canonicalOverridable validates names against PolicyFields and returns them de-duplicated in
@@ -370,21 +389,17 @@ func (s *Service) UpdatePolicy(ctx context.Context, actor Actor, id uuid.UUID, p
 			locked = Locked(def)
 		}
 		changes, cols := map[string]any{}, map[string]any{}
-		for _, f := range []struct {
-			name string
-			v    Change[bool]
-		}{{"require_mfa", p.RequireMFA}, {"require_passkey", p.RequirePasskey},
-			{"allow_signup", p.AllowSignup}, {"require_approval", p.RequireApproval}} {
-			dst := own.Policy.field(f.name)
-			if !f.v.Set || eqBool(f.v.Value, *dst) {
+		for _, name := range policyBools {
+			v, dst := p.field(name), own.Policy.Field(name)
+			if !v.Set || eqBool(v.Value, *dst) {
 				continue
 			}
-			if f.v.Value != nil && slices.Contains(locked, f.name) {
-				return &LockedError{Field: f.name}
+			if v.Value != nil && slices.Contains(locked, name) {
+				return &LockedError{Field: name}
 			}
-			changes[f.name] = [2]any{boolVal(*dst), boolVal(f.v.Value)}
-			cols[f.name] = f.v.Value
-			*dst = f.v.Value
+			changes[name] = [2]any{boolVal(*dst), boolVal(v.Value)}
+			cols[name] = v.Value
+			*dst = v.Value
 		}
 		for k, v := range p.Passkeys {
 			name, dst := PasskeyFields[k], own.Policy.passkey(PasskeyKind(k))
