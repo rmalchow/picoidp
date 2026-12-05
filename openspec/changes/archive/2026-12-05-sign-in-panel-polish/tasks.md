@@ -35,4 +35,4 @@ schema change.
 - [x] 6.1 `development/dev ui-check` passes
 - [x] 6.2 `development/dev check` and `development/dev test` pass
 - [x] 6.3 `npx openspec validate sign-in-panel-polish --strict` passes
-- [ ] 6.4 Owner hand check on the dev stack: Settings › Sign-in and a client's Sign-in tab, wide and narrow, viewing and editing (nothing moves; "Clients may override" in one column across bands and sections; the 52rem breakpoint)
+- [ ] 6.4 Owner hand check on the dev stack: Settings › Sign-in and a client's Sign-in tab, wide and narrow, viewing and editing (nothing moves; "Clients may override" in one column across bands and sections; the 52rem breakpoint) — deferred: archived before this check (2026-12-05)
