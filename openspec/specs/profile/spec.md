@@ -297,10 +297,10 @@ number. The app SHALL show issued codes once, with a way to copy and to download
 
 ### Requirement: My applications
 `GET /api/me/applications` SHALL list the clients that have a launch URL and that the client gate admits
-the caller to, each with its client id, name and launch URL and, when the client's own theme has a logo,
-that logo's host-relative versioned theme-file URL, ordered by name. The My apps section SHALL show each
-of them as a link to its launch URL with its logo, or a generic application icon when it has none, and an
-empty state when there is none.
+the caller to, each with its client id, name and launch URL and, when the client has a logo, its logo
+URL, ordered by name. A client's login theme SHALL NOT supply its logo. The My apps section SHALL show
+each of them as a link to its launch URL with its logo, or a generic application icon when it has none,
+and an empty state when there is none.
 
 #### Scenario: Gate applied
 - **WHEN** the client `wiki` lists the group `wiki-editors`, the client `grafana` lists the root folder, both have a launch URL, and alice is not in `wiki-editors`
@@ -314,9 +314,9 @@ empty state when there is none.
 - **WHEN** the client `wiki` has a launch URL and lists the folder `staff/engineering`, and alice is moved there from `staff/sales`
 - **THEN** alice's list contains `wiki`
 
-#### Scenario: Own logo only
-- **WHEN** alice may open `grafana`, whose theme has a logo, and `wiki`, whose theme has none, while the default theme has a logo
-- **THEN** `grafana`'s entry carries `/theme/{grafana's id}/logo?v=…` and `wiki`'s carries no logo URL, and My apps shows the generic icon for `wiki`
+#### Scenario: Client logo, not theme logo
+- **WHEN** alice may open `grafana`, which has the built-in logo `grafana`, and `wiki`, which has no logo while its login theme has one
+- **THEN** `grafana`'s entry carries `/static/app-logos/grafana.svg` and `wiki`'s carries no logo URL, and My apps shows the generic icon for `wiki`
 
 ### Requirement: Email in the profile app
 The profile app SHALL show the user's email as text, never as an input, with a hint that only an

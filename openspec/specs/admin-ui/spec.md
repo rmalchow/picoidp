@@ -281,6 +281,10 @@ toggle sharing one field with the groups format, the format disabled while the t
 shown once with a warning that it cannot be shown again, and SHALL be kept only in the view that shows it:
 never in the URL, in browser storage, in navigation history state or in logs. A secret returned on creation
 SHALL be shown on the create page until the administrator continues to the client's page.
+The editor SHALL show the client's logo, or the generic application icon, and what it is, and SHALL offer
+a caller holding `write` on the client to change it as its own operation, applied at once: a grid of
+"None" and the built-in logos by title, filtered by a search over their titles and names, and an upload
+of a PNG, JPEG or WebP image.
 
 #### Scenario: Settings grouped
 - **WHEN** the client `wiki` is opened
@@ -325,6 +329,14 @@ SHALL be shown on the create page until the administrator continues to the clien
 #### Scenario: Groups not sent
 - **WHEN** an administrator edits the client `wiki` and switches off "Send groups claim"
 - **THEN** the groups format beside it is disabled, and saving sends `{"send_groups": false}`
+
+#### Scenario: Logo searched and picked
+- **WHEN** an administrator holding `write` on `ha` opens its logo choice, types `home` and picks Home Assistant
+- **THEN** `ha` has the built-in logo `homeassistant` without the rest of the form being saved
+
+#### Scenario: Logo read-only
+- **WHEN** carol, holding `read` but not `write` on `wiki`, opens `wiki`
+- **THEN** she sees its logo and is offered no way to change it
 
 ### Requirement: Search and object picking
 The app SHALL offer a search over the admin API's search from every view, showing matches while the
@@ -425,8 +437,8 @@ Overview. An action SHALL be named in words and marked as adding, removing or ch
 - **THEN** its row names an anonymous actor, the action as a failed sign-in, and no target, and its detail shows `203.0.113.7`
 
 ### Requirement: Entity chip
-Wherever the app names a directory object, it SHALL show it as an entity chip: the user's avatar, or else
-the kind's icon; the name, with a user's email; the readable folders above it, each a link, under the
+Wherever the app names a directory object, it SHALL show it as an entity chip: the user's avatar, a
+client's logo or the generic application icon, or else the kind's icon; the name, with a user's email; the readable folders above it, each a link, under the
 location rule of the directory browser; in lists and search results, a user named by the display name with
 the username and email below it, a group with its description and a client with its display name, or a
 statement that there is none; and its
@@ -444,6 +456,10 @@ the object's permissions as returned contain `read`, and SHALL be plain text oth
 #### Scenario: Awaiting user
 - **WHEN** the Users list shows `nina`, who awaits approval
 - **THEN** her chip carries the mark "Awaiting approval"
+
+#### Scenario: Client with a logo
+- **WHEN** the Clients list shows `jellyfin`, which has the built-in logo `jellyfin`, and `wiki`, which has none
+- **THEN** `jellyfin`'s chip shows the Jellyfin logo and `wiki`'s the generic application icon
 
 ### Requirement: Object lists
 The Users, Groups, Clients and Folders sections SHALL list the readable objects of their kind as entity
