@@ -6,7 +6,7 @@ wordmark, heading, message, accent, logo and background, each as one row of a la
 same controls in the same places whether viewed or edited, read-only outside editing, so that switching
 modes moves nothing. Every change, images included, SHALL be made through an edit that is saved or
 cancelled as a whole: a save SHALL send only what differs from the theme as loaded, and a cancel SHALL
-discard everything changed, images included. The message SHALL be edited on several lines; the accent
+discard everything not yet stored, images included. The message SHALL be edited on several lines; the accent
 SHALL be edited both as its hexadecimal text and through a colour picker offering preset colours and the
 browser's full colour choice, a click on a preset choosing it and closing the picker. A text or accent
 that inherits SHALL be an empty field showing the value that applies instead, the default's or the
@@ -20,7 +20,7 @@ header row as the Sign-in panel's, saved with the section. On a client, a field 
 clients override SHALL be shown disabled with a lock right of it, SHALL show a kept own value as having
 no effect and, while editing, SHALL offer to clear that value unless it is configured. Uploading and
 removing a logo or background SHALL be offered only while editing, a picked image being shown at once and
-stored only on save; each image SHALL be shown as a thumbnail in a box as wide as the text fields, the
+stored only on save, and refused at once when its type or size is one the image rules refuse; each image SHALL be shown as a thumbnail in a box as wide as the text fields, the
 upload and removal inside it. A configured field SHALL show its value with a lock, marked as set by
 configuration and naming the variable or the settings file, SHALL offer no change, and SHALL never be
 sent; a configured list of overridable fields SHALL fix the whole "Clients may override" column the same
@@ -69,9 +69,17 @@ SHALL be read-only for a caller without `write` on the theme's object.
 - **WHEN** the default does not let clients override the accent and an administrator holding `write` on crm edits crm's Theming section
 - **THEN** crm's accent field is disabled, shows the default's accent as placeholder, and has a lock right of it
 
+#### Scenario: Kept value shown
+- **WHEN** crm keeps its own logo while the default does not let clients override the logo, and crm's Theming section is opened
+- **THEN** the logo row shows the default's logo with a lock, and crm's own logo is named as having no effect
+
 #### Scenario: Kept value cleared
-- **WHEN** crm keeps its own logo while the default does not let clients override the logo, and an administrator holding `write` on crm edits crm's Theming section, chooses to clear it and saves
-- **THEN** crm's own logo is shown as having no effect before, and `DELETE /api/clients/{crm}/theme/logo` is sent on save
+- **WHEN** an administrator holding `write` on crm edits crm's Theming section of the case above, clears crm's own logo and saves
+- **THEN** `DELETE /api/clients/{crm}/theme/logo` is sent, and nothing before the save
+
+#### Scenario: Kept value not sent
+- **WHEN** crm keeps its own heading while the default does not let clients override the heading, and an administrator editing crm's Theming section changes the message and saves
+- **THEN** `PATCH /api/clients/{crm}/theme` is sent with the message alone
 
 #### Scenario: Light accent saved
 - **WHEN** an administrator saves the accent `#f59e0b`
@@ -93,9 +101,17 @@ SHALL be read-only for a caller without `write` on the theme's object.
 - **WHEN** an administrator editing the default's Theming section picks a background and cancels
 - **THEN** nothing is sent and the previous background is shown
 
+#### Scenario: Image too large
+- **WHEN** an administrator editing the default's Theming section picks a 3 MiB JPEG as the background
+- **THEN** the refusal is shown at the background at once, and nothing is sent
+
 #### Scenario: Image refused
 - **WHEN** an administrator editing the default's Theming section picks a PNG declaring 30000×30000 pixels as the background, types a new heading and saves
-- **THEN** the refusal is shown at the background, the previous background stays stored, and the typed heading is still being edited
+- **THEN** the refusal is shown at the background, the previous background stays stored, and the typed heading is still being edited and not sent
+
+#### Scenario: Partial save cancelled
+- **WHEN** an administrator editing crm's Theming section picks a logo, picks a background the server refuses, saves, and then cancels
+- **THEN** crm's new logo stays stored and shown, and the refused background is discarded
 
 #### Scenario: Another client
 - **WHEN** an administrator editing crm's heading follows a link to `wiki`'s Theming section

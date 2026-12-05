@@ -49,7 +49,8 @@ Two more requests came with it:
   intro line becomes: *"How the sign-in pages look for dev-rp. Empty fields follow the default theme."*
 - **Read mode keeps the layout.** Outside editing, the same inputs are shown read-only in the same places
   (own values in normal text, followed values as the muted placeholder), so clicking Edit moves nothing,
-  as on the Sign-in panel.
+  as on the Sign-in panel. The text inputs are read-only rather than disabled, which would grey an own
+  value to the placeholder's colour (design Decision 7); toggles, swatches and locked rows are disabled.
 - **"Clients may override" on the default theme.** The default's Theming panel gets the Sign-in panel's
   column: one header row with "Clients may override" over a column of toggles, one per field (wordmark,
   heading, message, accent, logo, background), disabled outside editing, enabled during it, saved with
@@ -61,9 +62,13 @@ Two more requests came with it:
   sign-in page. The client panel names such a kept value ("dev-rp's own heading *…* has no effect") and
   offers to clear it.
 - **Images under Edit/Save.** Upload and remove are offered only while editing; a picked image is shown
-  at once (thumbnail and preview) but sent only on **Save**; **Cancel** discards it. The image row's box
-  is exactly as wide as the text inputs above it, with Upload/Remove inside the box, so the "Clients may
-  override" column (default) or the reset/lock column (client) stays one aligned column for all six rows.
+  at once (thumbnail and preview) but sent only on **Save**; **Cancel** discards it. A file the browser
+  can already tell is refused (not PNG/JPEG/WebP, over 2 MiB) is refused at pick. Save sends up to three
+  requests (each image, then the texts); one refused stops the rest, and what was stored before it stays
+  stored. The image row's box is exactly as wide as the text inputs above it, with Upload (and, on the
+  default, Remove; a client removes its own image with the reset button) inside the box, so the "Clients
+  may override" column (default) or the reset/lock column (client) stays one aligned column for all six
+  rows.
 - **Backend.** A new settings column `theme_locked` (migration `00022` in all three dialects) holds the
   theming fields clients may *not* override. The theme API gains `overridable` on the default (read and
   `PATCH`), and `locked` plus the default theme's values (`default`) on a client's answer, so that a

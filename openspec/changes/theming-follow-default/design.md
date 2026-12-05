@@ -135,8 +135,22 @@ client's row never holds it, so the checks `own.Theme.IsZero()` (stylesheet 404,
 - *A positive column `theme_overridable` with an SQL default of all six names* — the Go zero value and a
   missing row would still mean "none", so the default row's absence would need a special case, and a
   row holding only the full list would have to count as empty for `IsZero`.
+- *A positive, nullable column `theme_overridable`, `NULL` meaning "all six"* (the review's
+  alternative, since the policy's own fields already use `NULL` for "not set"). It stores what the API
+  and the switches say, so the two complements in `admin_theme.go` and the settings parser would go.
+  But it has three states where two suffice: `NULL` (all), `''` (none) and a list. Switching every
+  toggle back on sends the full list, which would have to be canonicalised back to `NULL`, or the default
+  row would hold `'wordmark heading message accent logo background'` forever and `Settings.IsZero` would
+  never let it go: the same special case as the SQL-default variant above, only moved into Go. And the
+  Go field becomes a `*string` beside seven plain strings in `Theme`. The negative list has one zero
+  value that means "today's behaviour" in the database, in Go and in a missing row; the price is one set
+  difference in two places, both pure functions with tests.
 - *Six boolean columns* — six columns, six migration lines per dialect, six struct fields, for what is a
   set of names everywhere else.
+
+Like every migration of this repository, `00022` has only a `-- +goose Up` part: the migrations are
+forward-only (none of `00001`–`00021` has a `Down`), and a rollback is a restore from backup
+(`docs/admin/operations.md`).
 
 ### Decision 2: The API speaks positively: `overridable` on the default, `locked` and `default` on a client
 
@@ -202,6 +216,13 @@ lock check reads the default's row without a row lock, inside the write's transa
 does: a default that locks the field a millisecond later is not a race worth a tree lock, because
 rendering (below) is the enforcement and the write check is a courtesy that gives a clear error.
 `directory.LockedError` and its 409 `locked` mapping in `web/admin.go` are reused as they are.
+
+The handler's check before reading the body and the store's check inside `UpdateTheme` /
+`SetThemeImage` read the same thing: the default's row **with the configuration laid over** (a
+`theme_overridable` from the settings file locks as a stored one does), which is what `merge` sees
+through `PageSettings`. The handler's check exists only so that a locked upload is refused without
+reading 2 MiB; `SetThemeImage` checks again in its transaction, so a store call from anywhere else
+cannot bypass the lock.
 
 **Existing values when the default locks later.** The default's write never touches client rows:
 locking `logo` while crm has its orange logo leaves crm's logo stored. It is **kept but not applied**:
@@ -277,6 +298,22 @@ source is reported under `overridable` (`"configured": {"overridable": "IDP_SETT
 precedent for a configuration key differing from its API name: `signup_folder` is `signup_folder_id` in
 the API.
 
+Inside the binary the two lists must not share a key. `ConfiguredScope.Source` is one map per scope,
+keyed by API field name, and `Source["overridable"]` already belongs to the policy: `h.configured(id,
+policyFields)` reports it in the policy answer and `policyConfigured` checks it. So the theming list's
+key in `Source` (and in `ConfiguredFields`, and in the start's log line) is `theme_overridable`, and only
+`themeOf` renames it to `overridable` for the theme answer. Example with the YAML above:
+
+| Where | Key | Value |
+|---|---|---|
+| `Default.Source` | `overridable` | `IDP_SETTINGS_FILE` (the policy list) |
+| `Default.Source` | `theme_overridable` | `IDP_SETTINGS_FILE` (the theming list) |
+| `GET /api/policy` → `configured` | `overridable` | `IDP_SETTINGS_FILE` |
+| `GET /api/theme` → `configured` | `overridable` | `IDP_SETTINGS_FILE` |
+
+The variable's refusal of an empty item says "must be theme field names separated by commas, without an
+empty item", the policy variable's wording with the other kind of name.
+
 **Rejected:** extending `overridable` to theming names with "theming fields not named stay overridable
 unless at least one theming field is named" — a list whose meaning depends on which names it contains.
 
@@ -296,7 +333,9 @@ one-image-at-a-time normaliser stay exactly as specified; only the admin app cha
 The editor, during an edit:
 
 1. Picking a file checks what the browser can know (type PNG/JPEG/WebP, size ≤ 2 MiB) and shows a
-   refusal at the image at once; otherwise it keeps the `File` in the draft and shows it through
+   refusal at the image at once, the draft unchanged (today a 3 MiB file is only refused by the
+   server's 413; with uploads deferred to Save, finding out at Save would be later than today); the
+   pixel limits and decoding stay the server's. Otherwise it keeps the `File` in the draft and shows it through
    `URL.createObjectURL` in the thumbnail and the preview (the app's CSP already allows `blob:` images).
    Removing (default) or reset (client) marks the image as to be removed.
 2. **Save** sends, in this order, stopping at the first refusal:
@@ -306,12 +345,23 @@ The editor, during an edit:
    Images first because they are what the server is most likely to refuse (decoding, the pixel limit),
    and a refused first request then leaves *nothing* half saved for the common case of one image plus
    text changes.
-3. After each successful request, `loaded` takes the answer and that part leaves the draft. If a request
-   is refused, the editor stays in editing with the rest of the draft, shows the refusal at its field,
-   and the parts already saved are shown as saved (the notice says which: "Saved crm's logo; the
+3. The whole plan (which images to put or delete, and the `PATCH` body) is computed from the draft
+   against `loaded` **once, before the first request**. After a successful image request, `loaded` takes
+   only the images, `updated_at` and `configured` from the answer, exactly as `writeImage` does today;
+   after the `PATCH`, the whole answer. Reason, with two administrators: ana edits crm's logo and leaves
+   the heading alone; meanwhile ben saves crm's heading `CRM`. Ana's `PUT …/logo` answers with ben's
+   heading. If `loaded` took the whole answer and the `PATCH` body were computed only now, ana's
+   untouched draft heading (the old value) would differ from `loaded` and be sent, silently undoing
+   ben's change. With the plan fixed up front, ana's `PATCH` (if any) carries only what ana changed.
+4. If a request is refused, or fails (network, 5xx), the editor stops there, stays in editing with the
+   rest of the draft, shows the refusal at its field (a failure as the section's error), and the parts
+   already saved are shown as saved and leave the draft (the notice says which: "Saved crm's logo; the
    background was refused."). If all succeed: leave editing, one notice "Saved the theme of crm."
-4. **Cancel** drops the draft, staged files included (their object URLs revoked). Leaving for another
-   client does the same.
+5. **Cancel** drops the draft, staged files included (their object URLs revoked). After a save that
+   stopped halfway, Cancel discards only what is still in the draft: what was stored stays stored, as
+   the panel already shows it. Leaving for another client (or another tab) does the same; a save
+   sequence in flight sends no further request, and answers arriving for the theme left behind are
+   dropped (the editor's existing `id !== this.id()` guard).
 
 The removal no longer asks "Remove the logo?": nothing happens before Save, and Cancel undoes it.
 
@@ -368,14 +418,28 @@ Background  [ None                               [Upload]  ]
   wordmark while the default's is `ACME`, crm stores `ACME` and no longer follows a later change of the
   default. That is what typing means; the placeholder makes visible that the field was empty before.
 - **Locked field:** the input disabled and empty (the placeholder shows the default's value), the lock in
-  the reset column; a kept own value as the kept line below (Decision 3).
+  the reset column; a kept own value as the kept line below (Decision 3). The input is *not* bound to
+  the draft: the draft keeps the kept value as loaded, so a save of another field does not send `""` for
+  the locked one and quietly delete the kept value. Only the kept line's Clear changes it. (Bound
+  naïvely, the empty-looking input would be read as "follow the default" and the save would send
+  `{"heading": ""}`; the server would accept it, since emptying a locked field is allowed.)
+- **Locked and configured** (a `clients.crm.heading` in the settings file under a lock an administrator
+  stored on the default): the lock wins, as in rendering. The row looks like any locked row; the kept
+  line names the configured value and carries the configuration pill instead of Clear.
+- **Client images.** The box holds Upload (while editing) and no Remove: removing a client's own image
+  *is* following the default's, which is the reset button's job. On the default, where there is nothing
+  to follow, the box holds Upload and Remove.
 - **Configured field:** the lock pill "Set by the settings file" / "Set by configuration
   (IDP_SETTING_…)" under the label, as the Sign-in panel shows it; the input disabled showing the
   configured value; no reset.
 - **Read mode** (not editing, or a caller without `write`): the same inputs with `readonly`, same
   placeholders, the lock icons; the reset buttons and Upload are not shown, their column stays reserved.
   `readonly` rather than `disabled` keeps own text in full contrast and placeholders muted, so the two
-  stay distinguishable, and the values stay selectable.
+  stay distinguishable, and the values stay selectable. This departs from the owner's word ("Read mode
+  shows the same layout disabled") on purpose, keeping its point (nothing shifts): a `disabled` input
+  greys its value to roughly the placeholder's colour, so in read mode an own heading and a followed one
+  would look the same, which is the very distinction this change is about. The swatch button, the
+  toggles and the locked rows are `disabled` as on the Sign-in panel.
 - The configured-source and "Default" / "Built-in" chips of today's right column go away; the
   placeholder carries "where from".
 
