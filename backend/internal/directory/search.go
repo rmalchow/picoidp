@@ -46,8 +46,8 @@ var specs = map[string]kindSpec{
 // kinds is the order of a search's kinds, for ties.
 var kinds = []string{KindFolder, KindUser, KindGroup, KindClient}
 
-// inReach is the SQL condition "the row is in reach" for a row of spec whose columns are prefixed by
-// col ("" or "users."), with its arguments. The empty Reach gives a condition no row meets.
+// inReach is the SQL condition "the row is in reach" for a row of spec whose columns are prefixed
+// by col ("" or "users."), with its arguments. The empty Reach gives a condition no row meets.
 func inReach(spec kindSpec, col string, reach Reach) (string, []any) {
 	var parts []string
 	var args []any
@@ -146,8 +146,8 @@ func rankOf(it Item, k string) int {
 }
 
 // FindQuery selects objects of one kind (Decision 5). Q is contained in the name, display-name or
-// description key, or starts the email key. Only objects in Reach are found, unless Everywhere, which
-// only trusted callers (the dev seed) set: no HTTP handler does. Under is a folder's path: only objects in it or below
+// description key, or starts the email key. Only objects in Reach are found, unless Everywhere,
+// which only trusted callers (the dev seed) set: no HTTP handler does. Under is a folder's path: only objects in it or below
 // (folders: below it). Parent, when set, keeps only the direct children of that folder: folders
 // whose parent it is, other kinds whose folder it is. Users are active ones unless Inactive; only
 // those awaiting approval with Awaiting, whatever Inactive says. After is the last id of the
