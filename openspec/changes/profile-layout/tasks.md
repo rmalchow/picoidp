@@ -8,8 +8,8 @@ schema change.
 
 ## 2. Picture in edit mode (Decisions 2, 3, 5, 6)
 
-- [ ] 2.1 Pending picture state (`null` | `{ blob, url }` | `'removed'`); the avatar place shows the preview URL, the initials when removed, else the server's picture; object URL revoked on Cancel, on successful Save and on destroy
-- [ ] 2.2 Drop zone (edit mode only, under the avatar): the `<label>` around the hidden file input, text "Drop a picture here or click to choose"; `dragover` / `dragleave` / `drop` handlers (`preventDefault`, highlight); chosen and dropped files both go through `squareJpeg()` into the pending state; an unreadable file shows "This file is not an image this browser can read." at once and leaves the state unchanged
+- [ ] 2.1 Pending picture state (`null` | `{ blob, url }` | `'removed'`); the avatar place shows the preview URL, the initials when removed, else the server's picture; set through one setter that revokes the previous object URL on every change (replacement by another file, Remove picture, Cancel, successful Save) and on destroy; the preview bound with plain `[src]`, no `bypassSecurityTrust*`
+- [ ] 2.2 Drop zone (edit mode only, under the avatar): the `<label>` around the hidden file input, text "Drop a picture here or click to choose"; `dragover` / `dragleave` / `drop` handlers (`preventDefault`, highlight; the label's children `pointer-events: none`; a drop without a file ignored); `busy` while `squareJpeg()` runs, the drop zone, Remove picture, Save and Cancel disabled while busy; chosen and dropped files both go through `squareJpeg()` into the pending state; an unreadable file shows "This file is not an image this browser can read." at once and leaves the state unchanged
 - [ ] 2.3 "Remove picture" (edit mode only, when a picture is shown): sets `'removed'`, or back to `null` over a pending picture with no server picture
 - [ ] 2.4 Edit always offered (drop `anyEditable`); `dirty()` true when names changed or a picture is pending
 - [ ] 2.5 Save: `PATCH /api/me` with the changed names if any, then `setAvatar` / `removeAvatar` as the pending state asks; on a refusal stop, stay in edit mode, keep what was not applied pending, show the error (field errors under the field, others above the form); leave edit mode and show "Saved." only when all succeeded; the profile `effect` resets the names only, never the pending picture; one error signal replaces `avatarError`
@@ -20,7 +20,7 @@ schema change.
 
 ## 4. Docs
 
-- [ ] 4.1 `docs/users/signing-in.md`, "Profile": one section; Edit for names and picture; in edit mode the drop zone (drag a picture onto it or click to choose) and Remove picture; nothing changes until Save, Cancel discards; keep the picture limits, the re-encoding note and the caveat. No screenshot shows this tab (`docs/screenshots/` has `profile-security.webp` only), so none is retaken
+- [ ] 4.1 `docs/users/signing-in.md`, "Profile": one section; Edit for names and picture; in edit mode the drop zone (drag a picture onto it or click to choose) and Remove picture; nothing changes until Save, Cancel discards; correct the picture text: any picture the browser can read (PNG, JPEG, WebP are offered in the dialog) is centre-cropped to a square and scaled to 256 × 256 in the browser before it is sent, so a large photo is fine (today's "at most 256 KiB and at most 512 × 512 pixels" reads as a limit on the file the user picks, which it is not); keep the re-encoding note and the caveat. No screenshot shows this tab (`docs/screenshots/` has `profile-security.webp` only), so none is retaken
 
 ## 5. Checks
 

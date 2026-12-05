@@ -81,7 +81,10 @@ None.
   structure (the Edit button is now always there; the field cells stay `form > div`). No new test:
   the owner's no-test mode of 2026-12-05 applies to this series, and the checks run once at its end
   (design Decision 8).
-- `docs/users/signing-in.md` ("Profile"): describes the one section, Edit, the drop zone and Save.
+- `docs/users/signing-in.md` ("Profile"): describes the one section, Edit, the drop zone and Save,
+  and corrects the picture text: today it says "a PNG, JPEG or WebP of at most 256 KiB and at most
+  512 × 512 pixels", which reads as a limit on the file the user picks, while the browser crops and
+  scales any picture it can read to 256 × 256 before sending it, so a 3 MB photo is fine.
   No screenshot shows the Profile tab today (`docs/screenshots/` has `profile-security.webp` only), so
   none is retaken.
 - No backend, API, schema, setting or dependency change. `MeApi` (`me-api.ts`) keeps its methods.

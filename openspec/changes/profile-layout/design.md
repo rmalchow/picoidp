@@ -131,8 +131,29 @@ the pending state to *removed*, and the avatar place shows the initials. The sta
 | `'removed'` | initials | `DELETE /api/me/avatar` if the server has a picture, else nothing |
 
 "Remove picture" is shown in edit mode whenever a picture is shown, the server's or a pending one; on
-a pending picture over no server picture it simply returns to `null`. Cancel, a successful Save, and
-leaving the component (`DestroyRef.onDestroy`) revoke the object URL, so the browser frees the image.
+a pending picture over no server picture it simply returns to `null`. Every way a pending picture
+stops being shown revokes its object URL (`URL.revokeObjectURL`), so the browser frees the image:
+Cancel, a successful Save, leaving the component (`DestroyRef.onDestroy`), **and** replacing it,
+either by another dropped or chosen file or by "Remove picture". The compact way to get all of these
+right is one private setter for the pending state that revokes the old URL whenever the state
+changes; the four call sites then cannot forget it. (Example: alice drops `a.jpg`, then `b.jpg`, then
+clicks Remove picture: two object URLs were created, both are revoked by the time the initials show.)
+
+**Security of the preview.** Nothing new reaches the server: the preview is a `blob:` URL made in the
+page from the JPEG the canvas produced, and what is sent on Save is that same JPEG through the
+existing `PUT /api/me/avatar`, which still re-checks and re-encodes it under the directory's avatar
+rules (requirement "Own avatar"). The profile app's Content-Security-Policy already allows
+`img-src 'self' data: blob:` (`backend/internal/spa/spa.go`, requirement "Profile app responses"),
+because `squareJpeg()` already loads the chosen file through a `blob:` URL today, so no CSP change is
+needed. Angular's URL sanitizer lets `blob:` URLs through a plain `[src]` binding, so the template
+binds the preview with `[src]` and never with `bypassSecurityTrustUrl` (which would turn off the
+check for every value that binding ever gets). A dropped SVG is harmless for the same reason as a
+chosen one is today: an image loaded through `<img>` runs no script, and the canvas only copies its
+pixels.
+
+*Rejected: show the original dropped file as the preview (`createObjectURL(file)`).* It would show
+the uncropped image, not the square that will be stored, and would keep the full-size file (possibly
+megabytes) in memory until Save.
 
 Worked example: alice has no picture. She clicks Edit, drops `holiday.heic` (a format Chrome cannot
 decode): the error shows at once and the state stays `null`. She drops `me.jpg` (4000 × 3000, 3 MB):
@@ -210,7 +231,17 @@ label (`:has(input:focus-visible)`), as today. On top of that the label handles 
   signal for a highlighted border;
 - `dragleave`: clears `dragging`;
 - `drop`: `preventDefault()` (otherwise the browser navigates to the dropped file), clears
-  `dragging`, takes `dataTransfer.files[0]` and hands it to the same code as a chosen file.
+  `dragging`, takes `dataTransfer.files[0]` and hands it to the same code as a chosen file. A drop
+  that carries no file (dragged text or a link) is ignored.
+
+`dragleave` also fires when the pointer moves from the label onto one of its own children (the icon,
+the text), which would make the highlight flicker; the children get `pointer-events: none`, so the
+label is the only target. That is one CSS line; counting enter/leave events in code was rejected as
+more code for the same result.
+
+Decoding a large photo takes a moment. `busy` is set while `squareJpeg()` runs, as it is today in
+`pick()`, and the drop zone, its input, "Remove picture", Save and Cancel are disabled while `busy`
+is set, so a second drop cannot race the first and leave a stale preview or an unrevoked URL.
 
 A dropped file that is not PNG, JPEG or WebP is not refused by its type in the browser: the `accept`
 attribute only filters the dialog, and the server ignores the declared type anyway (requirement "Own
@@ -232,6 +263,10 @@ ACL entry"), so every user can always change something, and the Edit button is a
 `anyEditable` goes. A user whose `editable` list is empty gets the edit mode with the picture
 controls and every name as text with "Only an administrator can change this." Save is enabled when
 names changed or the pending picture is not `null` (`dirty()` covers both).
+
+*Rejected: keep Edit only for users with an editable name, and give everyone else a drop zone that is
+always shown.* That is again two ways of changing things, depending on the user's ACL entries, and
+the owner asked for the picture to be editable only in edit mode.
 
 ### Decision 7: The header actions sit in a box of fixed size
 
@@ -261,6 +296,10 @@ end-of-series run and the owner's hand check cover it.
 
 - **Two requests are not atomic.** A Save can leave names saved and the picture not (Decision 3). The
   section says so and keeps the picture pending; the user can retry or cancel.
+- **A near-miss drop leaves the page.** In edit mode, a file dropped beside the drop zone instead of
+  onto it does what the browser does by default: it opens the file, and pending edits are lost.
+  Catching drops on the whole document was rejected: a document-level listener for a rare slip, and
+  the same slip on any other page of both apps behaves the same way.
 - **A pending picture is lost on navigation.** Leaving the Profile tab in edit mode discards it, as
   unsaved name edits are discarded today. No "unsaved changes" prompt, as elsewhere in both apps.
 - **Behaviour change for users used to instant upload.** The picture now needs Edit and Save, two
