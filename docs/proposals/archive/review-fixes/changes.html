@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OpenSpec Changes</title>
-<link rel="stylesheet" href="../proposal.css">
+<link rel="stylesheet" href="../../proposal.css">
 <style>
 /* The note left by the independent check, after its amendments were folded in. */
 .check { border-left: 4px solid var(--accent); background: var(--code-bg); border-radius: 0 6px 6px 0;
@@ -16,7 +16,7 @@
 <main>
 <p class="back"><a href="index.html">← Review fixes</a></p>
 <h1>OpenSpec changes</h1>
-<p class="status">Split of <a href="index.html">Review fixes</a> · 2026-12-05 · checked and amended 2026-12-05</p>
+<p class="status">Split of <a href="index.html">Review fixes</a> · 2026-12-05 · checked and amended 2026-12-05 · archived 2026-12-05</p>
 <div class="banner">
   Shaping proposal. It has no authority. Where this page and the <a href="index.html">index</a> disagree,
   the index wins.
@@ -27,6 +27,26 @@
 finding in exactly one); the order, the dependencies and the framing of track B were amended and are
 written below as amended. State reconciled with <code>openspec/changes/archive/</code> at
 <code>9e22b4a</code>.</p>
+</div>
+
+<div class="check" id="closed">
+<p><strong>Closed 2026-12-05, every item carried.</strong> Archived changes are in
+<code>openspec/changes/archive/2026-12-05-&lt;name&gt;/</code>; commit ranges are inclusive.</p>
+<table>
+  <tr><th>Item</th><th>Carried by</th><th>Commits</th></tr>
+  <tr><td>A1 (S2)</td><td>change <code>credential-change-revokes-offline</code>, archived</td><td><code>426c0bd..a328c87</code></td></tr>
+  <tr><td>A2 (P1, P12)</td><td>change <code>db-connections</code>, archived</td><td><code>bd60ca3..6c280e9</code></td></tr>
+  <tr><td>A3 (V2, V3)</td><td>change <code>log-correlation</code>, archived</td><td><code>c96a22e..8800877</code></td></tr>
+  <tr><td>B1 (C-02)</td><td>commit series <code>path-helpers</code></td><td><code>e5e3c37..e67ef63</code></td></tr>
+  <tr><td>B2 (C-04, C-05)</td><td>commit series <code>patch-fields</code></td><td><code>d2c4504..ac5eb90</code></td></tr>
+  <tr><td>B3 (C-03, C-07)</td><td>commit series <code>admin-handlers</code></td><td><code>0c2580c..994cfcf</code></td></tr>
+  <tr><td>B4 (C-01, C-06, C-08, C-10)</td><td>commit series <code>backend-vocabulary</code></td><td><code>4e1c103..ae720f3</code> and <code>0b436f2</code> (package comment)</td></tr>
+  <tr><td>S1</td><td>changes <code>email-admin-only</code>, <code>email-verification</code>, archived</td><td>landed before this proposal</td></tr>
+  <tr><td>S3</td><td>change <code>email-verification</code>, archived</td><td>landed before this proposal</td></tr>
+  <tr><td>P2</td><td>change <code>request-limits</code>, archived</td><td>landed before this proposal</td></tr>
+  <tr><td>P4</td><td>change <code>folder-children-pagination</code>, archived</td><td>landed before this proposal</td></tr>
+  <tr><td>V1</td><td>change <code>sign-in-statistics</code>, archived</td><td>landed before this proposal</td></tr>
+</table>
 </div>
 
 <h2>What this page is</h2>
@@ -232,7 +252,9 @@ committed and checked by the existing suite staying green; no new tests.</p>
       <code>EffectivePolicy</code>.</li>
   </ul></dd>
   <dt>Specs</dt><dd>none</dd>
-  <dt>Depends on</dt><dd>B3; A1, A3; <code>accent-any-colour</code> (in flight; the comment waits for it)</dd>
+  <dt>Depends on</dt><dd>B3; A1, A3. Not on <code>accent-any-colour</code> after all: the package comment
+    was written for the package as it stands (<code>0b436f2</code>); if <code>accent-any-colour</code>
+    adds something the comment should name, that change updates the comment itself.</dd>
   <dt>Carries</dt><dd>C-01 (high), C-06 (medium), C-08 (medium), C-10 (medium); index § 8 to § 11;
     rejected: renaming <code>directory.Client</code>, <code>ValidateClientID</code>, builders as
     <code>…Out</code>, <code>SignUpClient</code>, <code>Holding</code>, a package
