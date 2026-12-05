@@ -42,6 +42,13 @@ const TITLES = {
   sonatype: 'Sonatype Nexus',
 };
 
+// Marks that fill their whole 24×24 box reach the disc's edge; they are drawn smaller, about the centre.
+const SCALE = {
+  opnsense: 0.8,
+  pfsense: 0.8,
+  roundcube: 0.8,
+};
+
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const svgDir = join(root, 'backend/internal/applogos');
 const tsFile = join(root, 'frontend/projects/admin/src/app/app-logos.ts');
@@ -93,15 +100,16 @@ try {
     const hex = entry.hex.toLowerCase();
     const fill = contrastOnWhite(hex) < MIN_CONTRAST ? '#000000' : `#${hex}`;
     const title = TITLES[name] ?? entry.title;
-    out.push({ name, title, fill, path });
+    out.push({ name, title, fill, path, scale: SCALE[name] });
   }
 
   for (const f of readdirSync(svgDir)) if (f.endsWith('.svg')) rmSync(join(svgDir, f));
-  for (const { name, title, fill, path } of out) {
+  for (const { name, title, fill, path, scale } of out) {
+    const transform = scale ? ` transform="translate(12 12) scale(${scale}) translate(-12 -12)"` : '';
     writeFileSync(
       join(svgDir, `${name}.svg`),
       `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-7 -7 38 38"><title>${escapeXml(title)}</title>` +
-        `<circle cx="12" cy="12" r="19" fill="#fff"/><path fill="${fill}" d="${path}"/></svg>\n`,
+        `<circle cx="12" cy="12" r="19" fill="#fff"/><path${transform} fill="${fill}" d="${path}"/></svg>\n`,
     );
   }
 
