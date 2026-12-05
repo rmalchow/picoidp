@@ -50,6 +50,14 @@ it.
 - **WHEN** `IDP_ADMIN_URL` is unset, the default's `passkey_synced` is `second-factor`, and alice opens `/admin/` with a session whose methods are `hwk` from her synced passkey, made before that use was lowered
 - **THEN** the response redirects to `/login?return=/admin/`
 
+#### Scenario: One host, after a profile sign-in with user verification
+- **WHEN** `IDP_ADMIN_URL` is unset, the default requires a second factor and lets `key` and `key-uv` sign in, and alice, an administrator, signed in to My profile with her security key and its PIN
+- **THEN** `/admin/` serves the admin app without a further sign-in
+
+#### Scenario: One host, after a profile sign-in without user verification
+- **WHEN** in the same setting alice signed in to My profile with her security key without user verification and opens `/admin/`
+- **THEN** the response redirects to `/login?return=/admin/`, whose page says that the administration requires two-step sign-in and whose passkey sign-in requests user verification as `required`, and after she signs in there with the key and its PIN the admin app is served
+
 ### Requirement: Admin app session handling
 When the admin API answers 401, the app SHALL send the browser to `/login` on its own host with the current
 path as the return target. The top bar SHALL show the caller's avatar and display name as one button that
@@ -1067,8 +1075,21 @@ folder, as none, or as deleted, and SHALL be picked among the folders on which t
 The Sign-up section SHALL warn when sign-up is effectively on without an existing sign-up folder,
 SHALL on a client warn when its principals do not admit users of its effective sign-up folder, and
 SHALL name, while sign-up is effectively on, the clients that admit users of the effective sign-up
-folder; these warnings and that note SHALL stand above the band's rows, in its right two thirds. A refusal SHALL be shown at the field it
+folder; these warnings and that note SHALL stand above the band's rows, in its right two thirds. The
+"Which passkeys count" band SHALL warn below its rows, outside and during editing and following the
+values being edited, when the Required sign-in that applies demands a second factor and a kind of
+passkey answer without user verification is at Sign-in in the uses that apply, that such a passkey
+alone cannot meet two-step sign-in; on a client, the values that apply SHALL be its own where it sets
+them and may, the default's otherwise. A refusal SHALL be shown at the field it
 names; both sections SHALL be read-only for a caller without `write` on the policy's object.
+
+#### Scenario: Passkey without user verification at Sign-in under two-step sign-in
+- **WHEN** the default requires a second factor and an administrator editing its Sign-in strength chooses Sign-in for the security key row without verification
+- **THEN** the band warns at once that such a passkey alone cannot meet two-step sign-in, and the warning goes when Required sign-in is set to Password
+
+#### Scenario: Warning by the inherited values
+- **WHEN** the default requires a second factor and lets `synced` sign in, and crm sets neither, and crm's Sign-in strength section is opened
+- **THEN** it shows the warning without being edited
 
 #### Scenario: Only the changed field
 - **WHEN** an administrator on the Settings page edits Sign-in strength, switches on "Clients may override" for Required sign-in and saves

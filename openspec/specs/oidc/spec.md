@@ -122,6 +122,14 @@ admitted request SHALL redirect with `code`, `state` and `iss`.
 - **WHEN** alice's session comes from her security key alone without user verification, which the default lets sign in, and the request carries `acr_values=mfa`
 - **THEN** the response redirects to `/login`
 
+#### Scenario: Passkey sign-in for a client requiring a second factor
+- **WHEN** wiki's effective policy requires a second factor and lets `key` sign in, a browser without a session requests an authorization for wiki, and alice signs in on `/login` with her security key and its PIN
+- **THEN** the authorization request that follows issues a code with `acr` `mfa` without sending the browser to `/login` again
+
+#### Scenario: No loop without user verification
+- **WHEN** in the same setting alice's security key answers on `/login` without user verification
+- **THEN** no session is created, the browser is not sent on to the authorization request, and the page says that two-step sign-in is required
+
 #### Scenario: Second factor demanded from a user without one
 - **WHEN** bob has no second factor and the request carries `acr_values=mfa`
 - **THEN** the response is a page linking to `/profile/security` and no code is issued
