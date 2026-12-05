@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
 import { type ApiError, Icon, apiError, initials } from '@idp/kit';
 import { MeApi, type ProfileField } from './me-api';
 
@@ -13,9 +13,16 @@ const FIELDS: { key: ProfileField; label: string; autocomplete: string }[] = [
 /** The square side of an uploaded avatar: the app scales and centre-crops before upload. */
 const AVATAR_SIZE = 256;
 
+const NOT_AN_IMAGE = 'This file is not an image this browser can read.';
+
+/** A picture chosen in edit mode and not saved yet: unchanged, a new one, or removed. */
+type Pending = null | { blob: Blob; url: string } | 'removed';
+
 /**
- * Profile: avatar and names. A field is an input only while editing and only if the server lists it as
- * editable; every other field is text with a hint, at all times. The server never lists the email.
+ * Profile: one section, the picture beside the names. Picture and names change only in edit mode and
+ * are sent only on Save (names first, then the picture). A field is an input only while editing and
+ * only if the server lists it as editable; every other field is text with a hint, at all times. The
+ * server never lists the email.
  */
 @Component({
   selector: 'idp-profile',
@@ -25,99 +32,121 @@ const AVATAR_SIZE = 256;
   template: `
     @if (me.profile(); as p) {
       <section class="kit-section">
-        <h2>Picture</h2>
-        @if (avatarError(); as e) { <p class="kit-msg bad" role="alert">{{ e }}</p> }
-        <div class="avatar-row">
-          @if (p.avatar_url) {
-            <img class="avatar" [src]="p.avatar_url" alt="Your picture" />
-          } @else {
-            <span class="avatar initials" aria-hidden="true">{{ initialsOf() }}</span>
-          }
-          <div class="kit-form-actions">
-            <label class="button">
-              <idp-icon name="upload" /> Choose a picture
-              <input type="file" accept="image/png,image/jpeg,image/webp" class="visually-hidden" (change)="pick($event)" [disabled]="busy()" />
-            </label>
-            @if (p.avatar_url) {
-              <button type="button" class="danger" (click)="removeAvatar()" [disabled]="busy()"><idp-icon name="delete" /> Remove</button>
+        <div class="kit-section-head">
+          <h2>Profile</h2>
+          <div class="kit-form-actions actions">
+            @if (editing()) {
+              <button type="submit" form="names" class="primary" [disabled]="busy() || !dirty()"><idp-icon name="check" /> Save</button>
+              <button type="button" class="ghost" (click)="cancel()" [disabled]="busy()">Cancel</button>
+            } @else {
+              <button type="button" (click)="edit()"><idp-icon name="edit" /> Edit</button>
             }
           </div>
         </div>
-      </section>
-
-      <section class="kit-section">
-        <div class="kit-section-head">
-          <h2>Names</h2>
-          @if (anyEditable()) {
-            <div class="kit-form-actions">
-              @if (editing()) {
-                <button type="submit" form="names" class="primary" [disabled]="busy() || !dirty()"><idp-icon name="check" /> Save</button>
-                <button type="button" (click)="cancel()" [disabled]="busy()">Cancel</button>
-              } @else {
-                <button type="button" (click)="edit()"><idp-icon name="edit" /> Edit</button>
-              }
-            </div>
-          }
-        </div>
         @if (saved()) { <p class="kit-msg ok" role="status">Saved.</p> }
         @if (formError(); as e) { @if (!e.field) { <p class="kit-msg bad" role="alert">{{ e.message }}</p> } }
-        <form id="names" class="fields" (submit)="save($event)">
-          @for (f of fields; track f.key) {
-            <div>
-              @if (editing() && editable(f.key)) {
-                <label [for]="f.key">{{ f.label }}</label>
-                <input
-                  [id]="f.key"
-                  [value]="values()[f.key]"
-                  [attr.autocomplete]="f.autocomplete"
-                  [attr.aria-invalid]="formError()?.field === f.key || null"
-                  (input)="set(f.key, $event)"
-                />
-                @if (formError()?.field === f.key) { <div class="kit-field-error">{{ formError()!.message }}</div> }
-              } @else {
-                <div class="field-label">{{ f.label }}</div>
-                <div class="field-value">
-                  {{ p[f.key] || '—' }}
-                  @if (f.key === 'email') {
-                    @if (p.email_verified) { <span class="state ok">Verified</span> }
-                    @else { <span class="state warn" title="Confirmed at your next sign-in, by a code or link sent to this address">Not verified</span> }
-                  }
-                </div>
-                @if (!editable(f.key)) { <div class="muted hint">Only an administrator can change this.</div> }
-              }
-            </div>
-          }
-        </form>
+        <div class="body">
+          <div class="picture">
+            @if (shownAvatar(); as src) {
+              <img class="avatar" [src]="src" alt="Your picture" />
+            } @else {
+              <span class="avatar initials" aria-hidden="true">{{ initialsOf() }}</span>
+            }
+            @if (editing()) {
+              <div class="picture-edit">
+                <label
+                  class="drop"
+                  [class.dragging]="dragging()"
+                  [class.disabled]="busy()"
+                  (dragover)="dragOver($event)"
+                  (dragleave)="dragging.set(false)"
+                  (drop)="drop($event)"
+                >
+                  <idp-icon name="upload" />
+                  <span>Drop a picture here or click to choose</span>
+                  <input type="file" accept="image/png,image/jpeg,image/webp" class="visually-hidden" (change)="pick($event)" [disabled]="busy()" />
+                </label>
+                @if (shownAvatar()) {
+                  <button type="button" class="danger" (click)="removePicture()" [disabled]="busy()"><idp-icon name="delete" /> Remove picture</button>
+                }
+              </div>
+            }
+          </div>
+          <form id="names" class="fields" (submit)="save($event)">
+            @for (f of fields; track f.key) {
+              <div>
+                @if (editing() && editable(f.key)) {
+                  <label [for]="f.key">{{ f.label }}</label>
+                  <input
+                    [id]="f.key"
+                    [value]="values()[f.key]"
+                    [attr.autocomplete]="f.autocomplete"
+                    [attr.aria-invalid]="formError()?.field === f.key || null"
+                    (input)="set(f.key, $event)"
+                  />
+                  @if (formError()?.field === f.key) { <div class="kit-field-error">{{ formError()!.message }}</div> }
+                } @else {
+                  <div class="field-label">{{ f.label }}</div>
+                  <div class="field-value">
+                    {{ p[f.key] || '—' }}
+                    @if (f.key === 'email') {
+                      @if (p.email_verified) { <span class="state ok">Verified</span> }
+                      @else { <span class="state warn" title="Confirmed at your next sign-in, by a code or link sent to this address">Not verified</span> }
+                    }
+                  </div>
+                  @if (!editable(f.key)) { <div class="muted hint">Only an administrator can change this.</div> }
+                }
+              </div>
+            }
+          </form>
+        </div>
       </section>
     }
   `,
   styles: `
+    :host { container-type: inline-size; }
     .state {
       display: inline-block; margin-left: var(--space-2); padding: 0 0.5rem; border-radius: var(--radius-pill);
       font-size: var(--font-size-xs); font-weight: 500; line-height: 1.5; vertical-align: middle;
       &.ok { color: var(--tone-ok); background: var(--tone-ok-bg); }
       &.warn { color: var(--tone-warn); background: var(--tone-warn-bg); }
     }
-    .avatar-row { display: flex; align-items: center; gap: var(--space-4); flex-wrap: wrap; }
-    .avatar { width: 5rem; height: 5rem; border-radius: 50%; object-fit: cover; }
+    /* The header's actions keep their size when Edit turns into Save / Cancel (as in the admin Sign-in panel). */
+    .actions { min-width: 12rem; min-height: var(--control-height); justify-content: flex-end; align-items: center; }
+    button.ghost { border-color: transparent; background: transparent; }
+    button.ghost:hover:not(:disabled) { background: var(--color-surface-hover); }
+    .body { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-5); align-items: start; }
+    /* Fixed width, so the names do not shift sideways when Edit is clicked. */
+    .picture { width: 9rem; display: flex; flex-direction: column; align-items: center; gap: var(--space-3); }
+    .picture-edit { display: flex; flex-direction: column; gap: var(--space-2); width: 100%; }
+    .avatar { width: 6rem; height: 6rem; border-radius: 50%; object-fit: cover; flex: none; }
     .initials {
       display: inline-flex; align-items: center; justify-content: center;
       font-size: var(--font-size-xl); font-weight: 600;
       color: var(--color-primary-text); background: var(--color-primary-subtle);
     }
-    label.button {
-      display: inline-flex; align-items: center; gap: var(--space-2); margin: 0;
-      min-height: var(--control-height); padding: 0 var(--space-3);
-      font-size: var(--font-size-m); color: var(--color-text); cursor: pointer;
-      background: var(--color-surface); border: 1px solid var(--color-border-strong); border-radius: var(--radius-m);
+    .drop {
+      display: flex; flex-direction: column; align-items: center; gap: var(--space-1); margin: 0;
+      padding: var(--space-3) var(--space-2); text-align: center;
+      font-size: var(--font-size-s); color: var(--color-text-muted); cursor: pointer;
+      border: 1px dashed var(--color-border-strong); border-radius: var(--radius-m);
     }
-    label.button:hover { background: var(--color-surface-hover); }
-    label.button:has(input:focus-visible) { box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 30%, transparent); }
+    /* Only the label is a drag target: no dragleave flicker over its icon and text. */
+    .drop > * { pointer-events: none; }
+    .drop:hover, .drop.dragging { color: var(--color-text); background: var(--color-surface-hover); border-color: var(--color-primary); }
+    .drop:has(input:focus-visible) { box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 30%, transparent); }
+    .drop.disabled { cursor: not-allowed; opacity: 0.6; }
     .hint { font-size: var(--font-size-xs); margin-top: var(--space-1); }
     /* Full width; the columns stack when the section gets narrow. */
     .fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: var(--space-4) var(--space-5); }
     .field-label { font-size: var(--font-size-s); font-weight: 500; color: var(--color-text-muted); margin-bottom: var(--space-1); }
     .field-value { min-height: var(--control-height); display: flex; align-items: center; overflow-wrap: anywhere; }
+    /* Narrow: the picture above the names, laid out as a row. */
+    @container (max-width: 34rem) {
+      .body { grid-template-columns: minmax(0, 1fr); }
+      .picture { width: auto; flex-direction: row; align-items: flex-start; }
+      .picture-edit { width: 9rem; }
+    }
   `,
 })
 export class ProfileSection {
@@ -127,9 +156,18 @@ export class ProfileSection {
   protected readonly busy = signal(false);
   protected readonly saved = signal(false);
   protected readonly editing = signal(false);
+  protected readonly dragging = signal(false);
+  /** The one error of the section: a field error goes under its field, any other above the form. */
   protected readonly formError = signal<ApiError | null>(null);
-  protected readonly avatarError = signal<string | null>(null);
+  /** Changed only through setPending(), which frees the previous preview's object URL. */
+  private readonly pending = signal<Pending>(null);
   protected readonly initialsOf = computed(() => initials(this.me.profile()?.display_name ?? ''));
+  /** The picture shown: the pending preview, nothing when removed, else the server's. */
+  protected readonly shownAvatar = computed(() => {
+    const pd = this.pending();
+    if (pd === 'removed') return null;
+    return pd ? pd.url : (this.me.profile()?.avatar_url ?? null);
+  });
   /** The fields the user may change and has changed. */
   private readonly changes = computed(() => {
     const p = this.me.profile();
@@ -139,11 +177,12 @@ export class ProfileSection {
     for (const f of FIELDS) if (this.editable(f.key) && v[f.key] !== p[f.key]) out[f.key] = v[f.key];
     return out;
   });
-  protected readonly dirty = computed(() => Object.keys(this.changes()).length > 0);
-  protected readonly anyEditable = computed(() => (this.me.profile()?.editable.length ?? 0) > 0);
+  protected readonly dirty = computed(() => Object.keys(this.changes()).length > 0 || this.pending() !== null);
 
   constructor() {
+    // Resets the names only: the profile reloads between the names and the picture on Save.
     effect(() => this.reset());
+    inject(DestroyRef).onDestroy(() => this.setPending(null));
   }
 
   protected editable(f: ProfileField): boolean {
@@ -158,6 +197,7 @@ export class ProfileSection {
 
   protected cancel(): void {
     this.formError.set(null);
+    this.setPending(null);
     this.editing.set(false);
     this.reset();
   }
@@ -165,6 +205,12 @@ export class ProfileSection {
   private reset(): void {
     const p = this.me.profile();
     if (p) this.values.set({ display_name: p.display_name, given_name: p.given_name, family_name: p.family_name, username: p.username, email: p.email });
+  }
+
+  private setPending(next: Pending): void {
+    const prev = this.pending();
+    if (prev && prev !== 'removed' && prev !== next) URL.revokeObjectURL(prev.url);
+    this.pending.set(next);
   }
 
   protected set(f: ProfileField, e: Event): void {
@@ -177,7 +223,15 @@ export class ProfileSection {
     this.busy.set(true);
     this.formError.set(null);
     try {
-      await this.me.update(this.changes());
+      const changes = this.changes();
+      if (Object.keys(changes).length > 0) await this.me.update(changes);
+      const pd = this.pending();
+      if (pd === 'removed') {
+        if (this.me.profile()?.avatar_url) await this.me.removeAvatar();
+      } else if (pd) {
+        await this.me.setAvatar(pd.blob);
+      }
+      this.setPending(null);
       this.saved.set(true);
       this.editing.set(false);
     } catch (err) {
@@ -187,32 +241,44 @@ export class ProfileSection {
     }
   }
 
-  protected async pick(e: Event): Promise<void> {
+  protected pick(e: Event): void {
     const input = e.target as HTMLInputElement;
     const file = input.files?.[0];
     input.value = '';
-    if (!file) return;
+    if (file) void this.take(file);
+  }
+
+  protected dragOver(e: DragEvent): void {
+    e.preventDefault();
+    if (!this.busy()) this.dragging.set(true);
+  }
+
+  protected drop(e: DragEvent): void {
+    e.preventDefault();
+    this.dragging.set(false);
+    const file = e.dataTransfer?.files?.[0];
+    if (file && !this.busy()) void this.take(file);
+  }
+
+  /** Crops and scales a chosen or dropped file into the pending picture; nothing is sent. */
+  private async take(file: File): Promise<void> {
     this.busy.set(true);
-    this.avatarError.set(null);
+    this.saved.set(false);
+    this.formError.set(null);
     try {
-      await this.me.setAvatar(await squareJpeg(file));
-    } catch (err) {
-      this.avatarError.set(err instanceof Error && !('status' in err) ? 'This file is not an image this browser can read.' : apiError(err).message);
+      const blob = await squareJpeg(file);
+      this.setPending({ blob, url: URL.createObjectURL(blob) });
+    } catch {
+      this.formError.set({ status: 0, error: 'not_an_image', message: NOT_AN_IMAGE });
     } finally {
       this.busy.set(false);
     }
   }
 
-  protected async removeAvatar(): Promise<void> {
-    this.busy.set(true);
-    this.avatarError.set(null);
-    try {
-      await this.me.removeAvatar();
-    } catch (err) {
-      this.avatarError.set(apiError(err).message);
-    } finally {
-      this.busy.set(false);
-    }
+  protected removePicture(): void {
+    this.saved.set(false);
+    // Over a pending picture with no server picture behind it, removing just drops the pending one.
+    this.setPending(this.pending() !== null && !this.me.profile()?.avatar_url ? null : 'removed');
   }
 }
 

@@ -182,9 +182,15 @@ is none yet; that is not an error.
 
 ### Profile
 
-- **Picture**: upload a PNG, JPEG or WebP of at most 256 KiB and at most 512 × 512 pixels, or remove
-  it. The idp re-encodes the image, which strips any hidden metadata such as the location a photo was
-  taken.
+One section: your picture on the left, your names on the right (the picture above the names on a
+narrow screen). Nothing changes until you click **Edit**, and nothing is sent until **Save**;
+**Cancel** discards both the picture and the names you changed.
+
+- **Picture**: in edit mode, drag a picture onto the drop zone under it, or click the drop zone to
+  choose one; **Remove picture** removes it. Any picture your browser can read will do (the dialog
+  offers PNG, JPEG and WebP): the browser cuts the largest square out of its middle and scales it to
+  256 × 256 before sending it, so a large photo is fine. The idp re-encodes the image, which strips
+  any hidden metadata such as the location a photo was taken.
 - **Names**: display name, given name, family name. You can change these yourself.
 - **Username**: shown with "Only an administrator can change this." unless you have been given
   `write` on your own account, in which case you can change it here.
