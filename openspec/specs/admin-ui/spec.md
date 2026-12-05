@@ -974,7 +974,8 @@ Each Theming section SHALL show a static preview of the theme as the sign-in pag
 the app from the values, not by embedding a page of the sign-in flow: the logo, or else the built-in logo
 drawn in the shade of the accent that the light-scheme sign-in page draws it in; the heading; the message with its line
 breaks; a button filled with the accent, with the text colour the accent contrast rule gives;
-the background; and the page title the wordmark gives. A client's preview SHALL merge its theme over the
+the background; the page title the wordmark gives; and, in a client's preview only, the client band at the
+top of the card with the client's stored logo, or the generic application icon, and display name. A client's preview SHALL merge its theme over the
 default theme and the built-in look field by field, taking a field the default does not let clients
 override from the default. While the theme is edited, the preview SHALL show the edited values, picked
 images included. The preview SHALL be a row of the section's fields, labelled "Preview" as the fields
@@ -1006,11 +1007,15 @@ are, the preview as wide as the fields, its page keeping its proportions as it s
 
 #### Scenario: No embedded page
 - **WHEN** a Theming section is shown
-- **THEN** the preview contains no frame and loads nothing but the theme's images and images picked in the edit
+- **THEN** the preview contains no frame and loads nothing but the theme's images, images picked in the edit and, in a client's preview, the client's logo
 
 #### Scenario: Light accent previewed
 - **WHEN** neither the default theme nor crm's has a logo and an administrator editing crm's theme types the accent `#f59e0b`
 - **THEN** the preview's button is filled with `#f59e0b` with black text, and its built-in logo is drawn in the darker shade the sign-in page uses
+
+#### Scenario: Client band previewed
+- **WHEN** crm, named `Sales CRM` with the built-in logo `odoo`, has its Theming section opened, and the Settings page's Theming tab is opened
+- **THEN** crm's preview begins its card with a band showing that logo and `Sales CRM` above the heading, and the default theme's preview shows no band
 
 ### Requirement: Sign-in policy editing
 The default's sign-in policy and a client's SHALL each be shown in two sections, "Sign-in strength",

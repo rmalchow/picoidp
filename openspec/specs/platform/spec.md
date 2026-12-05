@@ -573,8 +573,8 @@ Each running process SHALL hold at most 16 connections to the database at a time
 The idp SHALL serve at `GET /attributions`, without authentication, one server-rendered page crediting
 every third-party work the binary carries: each built-in application logo with its title, licence and
 source, and, where its licence requires, its credit, a note of the change made and its licence text, saying for a logo under its owner's
-own terms that it is used under them with a link to them, and for a logo drawn unaltered that it is; the fonts with their licence text;
-the UI icons; the web apps' bundled packages, by linking each app's own package licence list on that
+own terms that it is used under them with a link to them, and for a logo drawn unaltered that it is; the fonts and the UI icons, each with its licence text, or a link to it for one dedicated to the public domain;
+the web apps' bundled packages, by linking each app's own package licence list on that
 host for every app the binary carries and the host serves; and the Go standard library and every Go
 module compiled into the binary, each with its version, licence and a link to its source. The licence
 texts of the Go code SHALL be served at `GET /attributions/go-modules.txt` as plain text, and the full
@@ -615,6 +615,10 @@ headers of the sign-in flow's pages and no script.
 #### Scenario: Apps not built
 - **WHEN** a binary built without the web apps serves the page
 - **THEN** the page says that the apps are not built into it and links no package list
+
+#### Scenario: Icon licence without the apps
+- **WHEN** a binary built without the web apps serves the page
+- **THEN** the page carries the licence text of the icon set whose icon the sign-in pages draw
 
 ### Requirement: Third-party notice check
 The licence files of the Go standard library and of every Go module compiled into `cmd/idp` SHALL be
