@@ -33,18 +33,18 @@ For each: verify the licence of the exact file from the project's own repository
 
 ## 4. Attributions page (D7, D8, D10)
 
-- [ ] 4.1 `web/web.go`: embed `static/roboto-condensed-OFL.txt`; add `attributions` to the parsed pages; in `mountShared`, `GET /attributions` through `h.plain` with an empty view (so on both hosts, with the pages' headers and CSP, never reading the session cookie, D8), `GET /attributions/go-modules.txt` and `GET /attributions/licenses/{file}` (only names `applogos.LicenseText` knows, else 404) (both `text/plain; charset=utf-8`, `nosniff`, `Cache-Control: no-cache`)
-- [ ] 4.2 `web/attributions.go` (new): the view: default theme as other pages without a client; logos from `applogos.Logos()` with the composed credit of D8 (author, upstream/source, "via Simple Icons <version>", the fixed change note of D8's table by origin, `unaltered` and `scale`; for the GPL family prefixed with `added` and followed by "This rendering is licensed <licence>"; ShareAlike sentence for every `CC-BY-SA-*`; `attribution` replaces the composed text; `notice` folding out where present; per D2's table and D8: "Own terms" linking `terms` with the section's one-sentence note, "shown unaltered on a white disc" for `unaltered`, a link to `/attributions/licenses/<id>.txt` and "the logo file is its own source" for the GPL family, the text link for Apache-2.0); the apps' list links per D7 (`/profile/…` on the base host, `/admin/…` where the admin app is served on this host, each only when `spa.App` has the build); Go modules from `notices.Modules()`
-- [ ] 4.3 `web/templates/attributions.html`: sections in the order of D8 (own licence and own favicon/logo; application logos with trademark sentence; font with the OFL text in `<details>`, naming the apps' copies too; UI icons: Lucide, ISC; web apps; Go modules with the link to `/attributions/go-modules.txt`); page class `doc`; no script, no inline style
-- [ ] 4.4 `web/static/idp.css`: `body.doc` rules: wider main column, compact table with the logo at about 1.5rem, `<details>` with preformatted text that wraps; both colour schemes
-- [ ] 4.5 `web/web.go` package comment and the `mountShared` comment mention the page
+- [x] 4.1 `web/web.go`: embed `static/roboto-condensed-OFL.txt`; add `attributions` to the parsed pages; in `mountShared`, `GET /attributions` through `h.plain` with an empty view (so on both hosts, with the pages' headers and CSP, never reading the session cookie, D8), `GET /attributions/go-modules.txt` and `GET /attributions/licenses/{file}` (only names `applogos.LicenseText` knows, else 404) (both `text/plain; charset=utf-8`, `nosniff`, `Cache-Control: no-cache`)
+- [x] 4.2 `web/attributions.go` (new): the view: default theme as other pages without a client; logos from `applogos.Logos()` with the composed credit of D8 (author, upstream/source, "via Simple Icons <version>", the fixed change note of D8's table by origin, `unaltered` and `scale`; for the GPL family prefixed with `added` and followed by "This rendering is licensed <licence>"; ShareAlike sentence for every `CC-BY-SA-*`; `attribution` replaces the composed text; `notice` folding out where present; per D2's table and D8: "Own terms" linking `terms` with the section's one-sentence note, "shown unaltered on a white disc" for `unaltered`, a link to `/attributions/licenses/<id>.txt` and "the logo file is its own source" for the GPL family, the text link for Apache-2.0); the apps' list links per D7 (`/profile/…` on the base host, `/admin/…` where the admin app is served on this host, each only when `spa.App` has the build); Go modules from `notices.Modules()`
+- [x] 4.3 `web/templates/attributions.html`: sections in the order of D8 (own licence and own favicon/logo; application logos with trademark sentence; font with the OFL text in `<details>`, naming the apps' copies too; UI icons: Lucide, ISC; web apps; Go modules with the link to `/attributions/go-modules.txt`); page class `doc`; no script, no inline style
+- [x] 4.4 `web/static/idp.css`: `body.doc` rules: wider main column, compact table with the logo at about 1.5rem, `<details>` with preformatted text that wraps; both colour schemes
+- [x] 4.5 `web/web.go` package comment and the `mountShared` comment mention the page
 
 ## 5. Footer links (D9)
 
-- [ ] 5.1 `kit/src/footer.ts` (new, exported from `kit/src/index.ts`): `<idp-footer>`, one muted small line with `<a href="/attributions">Attributions</a>`
-- [ ] 5.2 `admin/src/app/app.ts`: `<idp-footer>` at the end of `main`
-- [ ] 5.3 `profile/src/app/app.ts`: `<idp-footer>` at the end of the page content
-- [ ] 5.4 `frontend/scripts/check.sh`: after each `ng build`, fail naming the app when `../backend/internal/spa/dist/<app>/3rdpartylicenses.txt` is missing
+- [x] 5.1 `kit/src/footer.ts` (new, exported from `kit/src/index.ts`): `<idp-footer>`, one muted small line with `<a href="/attributions">Attributions</a>`
+- [x] 5.2 `admin/src/app/app.ts`: `<idp-footer>` at the end of `main`
+- [x] 5.3 `profile/src/app/app.ts`: `<idp-footer>` at the end of the page content
+- [x] 5.4 `frontend/scripts/check.sh`: after each `ng build`, fail naming the app when `../backend/internal/spa/dist/<app>/3rdpartylicenses.txt` is missing
 
 ## 6. Docs
 

@@ -4,8 +4,12 @@
 set -eu
 cd "$(dirname "$0")/.."
 [ node_modules/.package-lock.json -nt package-lock.json ] || npm ci --no-audit --no-fund
-node_modules/.bin/ng build profile
-node_modules/.bin/ng build admin
+# Each production build carries Angular's package licence list, which /attributions links
+# (third-party-notices design.md Decision 7): a build without it fails, naming the app.
+for app in profile admin; do
+	node_modules/.bin/ng build "$app"
+	[ -f "../backend/internal/spa/dist/$app/3rdpartylicenses.txt" ] || { echo "$app: 3rdpartylicenses.txt missing from the build"; exit 1; }
+done
 node_modules/.bin/ng test profile --watch=false
 node_modules/.bin/ng test admin --watch=false
 

@@ -1,6 +1,7 @@
 // Package web is every browser-facing endpoint of the idp: the server-rendered pages (sign-in,
 // second factor, email verification, sign-out, password reset; html/template escapes every value; the one script,
-// for passkeys, only on the sign-in and second-factor pages), the profile app under /profile/,
+// for passkeys, only on the sign-in and second-factor pages), the public attributions page at
+// /attributions with its licence files, the profile app under /profile/,
 // its self-service JSON API under /api/me/, the public avatar URL, and the admin app under
 // /admin/ with the admin API under the rest of /api/, on the base host or on a separate admin
 // host with its own sign-in (admin-api design.md).
@@ -62,10 +63,15 @@ var favicon []byte
 //go:embed static/roboto-condensed.woff2
 var font []byte
 
+// The font's licence, shown on /attributions: the OFL asks that it accompany the font.
+//
+//go:embed static/roboto-condensed-OFL.txt
+var fontLicence string
+
 // pages are parsed once, at start: a broken template stops the binary, not a request.
 var pages = func() map[string]*template.Template {
 	m := map[string]*template.Template{}
-	for _, name := range []string{"login", "mfa", "logout", "forgot", "reset", "notice", "signup", "signup-confirm", "email", "email-verify"} {
+	for _, name := range []string{"login", "mfa", "logout", "forgot", "reset", "notice", "signup", "signup-confirm", "email", "email-verify", "attributions"} {
 		m[name] = template.Must(template.ParseFS(templateFS, "templates/layout.html", "templates/"+name+".html"))
 	}
 	return m
@@ -97,6 +103,8 @@ type handler struct {
 	keys   *kek.Keyring
 
 	baseURL, adminURL string
+
+	profileBuilt, adminBuilt bool // the apps' builds are in the binary (or Deps)
 }
 
 // state is what the middleware found out about a request.
@@ -128,6 +136,7 @@ func Mount(d Deps) Mounts {
 	if admin == nil {
 		admin, _ = spa.App("admin")
 	}
+	h.profileBuilt, h.adminBuilt = profile != nil, admin != nil
 	site := d.Docs
 	if site == nil {
 		site, _ = docs.Site()
@@ -178,13 +187,13 @@ func Mount(d Deps) Mounts {
 			mux.HandleFunc("GET /admin", h.toAdminHost)
 			mux.HandleFunc("GET /admin/{path...}", h.toAdminHost)
 		}
-		h.mountShared(mux)
+		h.mountShared(mux, false)
 	}}
 	if h.adminURL != "" {
 		m.Admin = func(mux *http.ServeMux) {
 			h.mountAdminHost(mux)
 			h.mountAdminApp(mux, admin, h.adminGate)
-			h.mountShared(mux)
+			h.mountShared(mux, true)
 		}
 	}
 	return m
@@ -196,9 +205,18 @@ func (h *handler) mountAdminApp(mux *http.ServeMux, app fs.FS, gate func(http.Re
 	mux.HandleFunc("GET /admin", func(w http.ResponseWriter, _ *http.Request) { redirect(w, "/admin/") })
 }
 
-// mountShared adds what both hosts serve: avatars, client logos, the theme files and the pages'
-// static files.
-func (h *handler) mountShared(mux *http.ServeMux) {
+// mountShared adds what both hosts serve: avatars, client logos, the theme files, the pages'
+// static files and the attributions page, which links the package lists of the apps this host
+// serves (adminHost: the separate admin host).
+func (h *handler) mountShared(mux *http.ServeMux, adminHost bool) {
+	var apps []appList
+	if !adminHost && h.profileBuilt {
+		apps = append(apps, appList{"profile", "/profile/3rdpartylicenses.txt"})
+	}
+	if (adminHost || h.adminURL == "") && h.adminBuilt {
+		apps = append(apps, appList{"admin", "/admin/3rdpartylicenses.txt"})
+	}
+	h.mountAttributions(mux, apps)
 	mux.HandleFunc("GET /avatars/{id}", h.avatar)
 	mux.HandleFunc("GET /client-logos/{id}", h.clientLogo)
 	mux.HandleFunc("GET /static/app-logos/{file}", h.appLogo)
@@ -330,23 +348,24 @@ func clearCookie(w http.ResponseWriter) {
 
 // view is the data of every template.
 type view struct {
-	st       *state
-	Passkey  *auth.PasskeyOptions // the passkey form's request options and state, nil for none
-	MFA      *auth.Pending        // the second-factor page's factors
-	Verify   *auth.PendingVerify  // the email verification page's masked address and return target
-	Error    string
-	Notice   string
-	Return   string
-	Login    string
-	Token    string
-	Link     string // notice page: a follow-up link
-	LinkText string
-	Action   string            // sign-out form: the action, "" for /logout
-	Hidden   map[string]string // sign-out form: hidden fields (RP-initiated logout)
-	Requires string            // second-factor page: who requires the passkey ("This application"), or the factor of a step-up
-	StepUp   bool              // second-factor page: the step-up of a session, for Return
-	Signup   *signupView       // sign-in page: the link to sign up; sign-up pages: the form
-	Theme    pageTheme         // filled by render
+	st           *state
+	Passkey      *auth.PasskeyOptions // the passkey form's request options and state, nil for none
+	MFA          *auth.Pending        // the second-factor page's factors
+	Verify       *auth.PendingVerify  // the email verification page's masked address and return target
+	Error        string
+	Notice       string
+	Return       string
+	Login        string
+	Token        string
+	Link         string // notice page: a follow-up link
+	LinkText     string
+	Action       string            // sign-out form: the action, "" for /logout
+	Hidden       map[string]string // sign-out form: hidden fields (RP-initiated logout)
+	Requires     string            // second-factor page: who requires the passkey ("This application"), or the factor of a step-up
+	StepUp       bool              // second-factor page: the step-up of a session, for Return
+	Signup       *signupView       // sign-in page: the link to sign up; sign-up pages: the form
+	Attributions *attributionsView // the attributions page
+	Theme        pageTheme         // filled by render
 
 	client  *string // when not nil, the client_id whose theme the page shows ("": the default)
 	builtin bool    // the error page: the built-in look, no lookup

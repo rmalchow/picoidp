@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
-import { Icon, Theme, TopBar } from '@idp/kit';
+import { Footer, Icon, Theme, TopBar } from '@idp/kit';
 import { filter } from 'rxjs';
 import { AdminApi } from './admin-api';
 import { LiveSearch } from './live-search';
@@ -12,7 +12,7 @@ import { Sidebar } from './sidebar';
 @Component({
   selector: 'idp-root',
   host: { '(document:click)': 'acted($event)' },
-  imports: [Icon, LiveSearch, RouterOutlet, Sidebar, TopBar],
+  imports: [Footer, Icon, LiveSearch, RouterOutlet, Sidebar, TopBar],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <idp-top-bar href="/admin/" sub="Administration" [user]="api.session()?.user ?? null" [profileHref]="api.session()?.profile_url ?? ''" [signOutPost]="ownHost()">
@@ -26,6 +26,7 @@ import { Sidebar } from './sidebar';
       <div class="scrim" (click)="drawer.set(false)"></div>
       <main>
         <router-outlet />
+        <idp-footer />
       </main>
     </div>
     <div class="toast-region" role="status" aria-live="polite">

@@ -1,0 +1,63 @@
+{{define "title"}}Attributions · {{.Theme.Wordmark}}{{end}}
+{{define "page"}}doc{{end}}
+{{define "content"}}{{with .Attributions}}
+<h1>Attributions</h1>
+<p>PicoIDP is licensed under the <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache License 2.0</a>. Copyright 2026 Ruben Malchow.
+The favicon and the PicoIDP logo are PicoIDP's own. It carries the work of others, credited below.</p>
+
+<h2 id="logos">Application logos</h2>
+<p>The marks are trademarks of their respective owners; their use here identifies the applications and implies no endorsement.
+Logos marked "Own terms" are used under terms their owners publish themselves; follow the link for them.
+Logos marked "unaltered" are drawn exactly as published, on a white background, as their terms require.</p>
+<table class="credits">
+<thead><tr><th>Logo</th><th>Licence</th><th>Source</th><th>Credit</th></tr></thead>
+<tbody>
+{{- range .Logos}}
+<tr id="logo-{{.Name}}">
+<td class="logo"><img src="/static/app-logos/{{.Name}}.svg" alt="" width="24" height="24" loading="lazy"> {{.Title}}</td>
+<td><a href="{{.LicenseURL}}">{{.LicenseLabel}}</a></td>
+<td><a href="{{.Source}}">source</a></td>
+<td>
+{{- if .Attribution}}{{.Attribution}}{{else if .Credit}}{{.Credit}}, from <a href="{{.From}}">{{.FromHost}}</a>{{with .Via}}, via {{.}}{{end}}. {{.Change}}{{end}}
+{{- if .SameLicence}} This rendering is licensed {{.License}}.{{end}}
+{{- if .Custom}} Used under its owner's own terms.{{end}}
+{{- if .OwnSource}} The logo file is its own source.{{end}}
+{{- with .TextURL}} Licence text: <a href="{{.}}">{{.}}</a>.{{end}}
+{{- if .Notice}}
+<details><summary>Licence text</summary><pre>{{.Notice}}</pre></details>{{end}}
+</td>
+</tr>
+{{- end}}
+</tbody>
+</table>
+
+<h2 id="font">Font</h2>
+<p>Roboto Condensed, Copyright 2011 Google Inc., SIL Open Font License 1.1, from <code>@fontsource-variable/roboto-condensed</code> 5.3.0:
+the copy these pages use, and the copies bundled into the web apps.</p>
+<details><summary>Licence text</summary><pre>{{.Font}}</pre></details>
+
+<h2 id="icons">UI icons</h2>
+<p><a href="https://lucide.dev">Lucide</a>, ISC licence; its text is in the web apps' package lists below.</p>
+
+<h2 id="apps">Web apps</h2>
+{{- if .Apps}}
+<ul>
+{{- range .Apps}}
+<li>Packages bundled into the {{.Name}} app: <a href="{{.URL}}">{{.URL}}</a></li>
+{{- end}}
+</ul>
+{{- else}}
+<p>The web apps are not built into this binary.</p>
+{{- end}}
+
+<h2 id="go">Go modules</h2>
+<p>The Go standard library and the modules compiled into the binary. Full licence texts: <a href="/attributions/go-modules.txt">/attributions/go-modules.txt</a>.</p>
+<table class="credits">
+<thead><tr><th>Module</th><th>Version</th><th>Licence</th></tr></thead>
+<tbody>
+{{- range .Modules}}
+<tr><td><a href="{{.Source}}">{{.Path}}</a></td><td>{{.Version}}</td><td>{{.License}}</td></tr>
+{{- end}}
+</tbody>
+</table>
+{{end}}{{end}}

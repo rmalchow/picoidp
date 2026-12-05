@@ -345,3 +345,31 @@ body.backdrop .top {
   border-radius: var(--radius-l);
   background: color-mix(in srgb, var(--color-surface) 85%, transparent);
 }
+
+/* The attributions page (third-party-notices design.md Decision 8): a wide column, compact tables,
+   long licence texts folded in <details>. Colours come from the tokens, so both schemes hold. */
+body.doc > .card { max-width: 64rem; }
+.doc code { font-size: var(--font-size-s); }
+.credits { width: 100%; border-collapse: collapse; margin-bottom: var(--space-4); font-size: var(--font-size-s); }
+.credits th, .credits td { padding: var(--space-2); border-bottom: 1px solid var(--color-border); text-align: left; vertical-align: top; }
+.credits th { color: var(--color-text-muted); font-weight: 600; }
+.credits td.logo { white-space: nowrap; }
+.credits td.logo img { width: 1.5rem; height: 1.5rem; vertical-align: middle; margin-right: var(--space-1); }
+.credits td { overflow-wrap: anywhere; }
+.doc details { margin: var(--space-2) 0 var(--space-4); }
+.doc summary { cursor: pointer; color: var(--color-link); font-weight: 500; }
+.doc pre {
+  margin: var(--space-2) 0 0;
+  padding: var(--space-3);
+  max-height: 24rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: var(--font-size-xs);
+  background: var(--color-surface-sunken);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-m);
+}
+@media (max-width: 40rem) {
+  .credits td.logo { white-space: normal; }
+}

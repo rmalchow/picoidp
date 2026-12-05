@@ -1,12 +1,12 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
-import { Icon, Theme, TopBar } from '@idp/kit';
+import { Footer, Icon, Theme, TopBar } from '@idp/kit';
 import { MeApi } from './me-api';
 
 /** The shell: top bar (the user menu, with Administration when the profile carries admin_url), the three section tabs and the routed section. */
 @Component({
   selector: 'idp-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, Icon, TopBar],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, Footer, Icon, TopBar],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <idp-top-bar href="/profile/" [user]="me.profile()" [adminHref]="me.profile()?.admin_url ?? ''" />
@@ -17,6 +17,7 @@ import { MeApi } from './me-api';
         <a routerLink="security" routerLinkActive="active" ariaCurrentWhenActive="page"><idp-icon name="shield" /> Security</a>
       </nav>
       <router-outlet />
+      <idp-footer />
     </main>
   `,
   styles: `
