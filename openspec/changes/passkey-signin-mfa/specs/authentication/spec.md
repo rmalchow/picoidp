@@ -4,8 +4,8 @@
 `GET /login` SHALL say above the form why a browser whose valid session does not hold the password is
 asked to sign in, when that session does not meet what the return target demands, as the step-up
 decides it, naming the administration for the admin app's target and the application otherwise: where a second factor is
-demanded and the session's first factor counts under the target's passkey uses, that two-step sign-in
-is required and that a passkey with user verification or the password meets it; otherwise, that the
+demanded and a passkey of the session would sign in under the target's passkey uses with user
+verification, that two-step sign-in is required and that a passkey with user verification or the password meets it; otherwise, that the
 session's passkey is not accepted alone. A target that no sign-in policy governs, a session that meets
 the demand and a session that holds the password SHALL get no such text. The session SHALL be kept.
 
@@ -20,6 +20,10 @@ the demand and a session that holds the password SHALL get no such text. The ses
 #### Scenario: Admin host
 - **WHEN** `IDP_ADMIN_URL` is set, the default requires a second factor, and alice's session with the methods `hwk` and the passkey kinds `key` reaches `/login` with the built-in admin client's authorization request as return target
 - **THEN** the page says that the administration requires two-step sign-in
+
+#### Scenario: Passkey accepted alone only with user verification
+- **WHEN** wiki's effective policy requires a second factor, its `passkey_key` is `second-factor` and its `passkey_key_uv` is `sign-in`, and alice, holding a session with the methods `hwk` and the passkey kinds `key` from My profile, opens `/login` with wiki's authorization request as return target
+- **THEN** the page says that the application requires two-step sign-in and that a passkey with its PIN or biometric or the password meets it
 
 #### Scenario: Passkey not accepted alone
 - **WHEN** hr's effective `passkey_synced_uv` is `second-factor` and alice, holding a session with the methods `hwk mfa` and the passkey kinds `synced-uv`, opens `/login` with hr's authorization request as return target
@@ -161,8 +165,8 @@ session does not hold the password, to `/login` with the target as return target
 SHALL offer exactly the user's factors that would meet the demand: a TOTP code and a recovery code while
 any remains, except where a passkey is demanded, and the passkeys whose use reaches second factor; it
 SHALL say what the application requires, naming the administration for the admin app's target on either
-host, and SHALL offer signing in again through `/login` and, where
-only a passkey is offered, a link to `/profile/security`. `POST /login/mfa` SHALL decide the demand
+host, and SHALL offer signing in again through `/login` and, where only a passkey is offered, a link to
+`/profile/security`. `POST /login/mfa` SHALL decide the demand
 again in the same way. A correct factor SHALL complete the step-up by a new session of the same user
 with the old session's authentication time, its methods and passkey kinds those of the old session
 together with the factor's, replacing the old session as a sign-in does, and SHALL redirect to the

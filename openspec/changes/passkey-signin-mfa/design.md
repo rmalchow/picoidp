@@ -153,6 +153,25 @@ policy of the moment the page was served (up to five minutes earlier), and go-we
 against the *sealed* requirement. A page served with `preferred` before an administrator turned on
 Require MFA would otherwise still create a one-factor session — the loop again, just rarer.
 
+**Is the return target bound into the challenge? No, and it needs not be.** The passwordless state
+is sealed as `assertState{}` (`sealAssertion("passkey-login", …)`): it carries go-webauthn's session
+data, not the return target. The target arrives again as the form field `return` of
+`POST /login/passkey`, through `safeReturn`, and `PasskeyLogin` computes the demand from **that** value
+— the very value `web.passkeyLogin` then redirects to. The check and the redirect therefore always
+concern the same target. What can a browser gain by posting another `return` than the page was opened
+with? Take the owner's wiki page (options sealed `required`) and a PIN-less key:
+
+| posted `return` | what happens |
+|---|---|
+| wiki's request (unchanged) | go-webauthn refuses `UV = 0` against the sealed `required`; refused anyway by the demand |
+| `/profile/` (demand lowered) | go-webauthn still refuses `UV = 0` against the sealed `required` |
+| `/profile/` on a page served `preferred` | a `hwk` / `key` session for My profile — exactly what `/login?return=/profile/` hands out anyway |
+
+A lowered demand only ever yields a session that the *lowered* target accepts; every other target
+judges the session again (`Authorize`, both admin gates, the step-up), so nothing is escalated.
+Binding the target into the sealed state would add a state field and a mismatch error for no security
+gain. Rejected for that reason.
+
 Rejected alternatives:
 
 - **Count a passkey alone without UV as two factors where the policy says `sign-in`.** It removes the
@@ -188,6 +207,14 @@ response would tell the holder of a found key that it belongs to an *active* acc
   again …". The form gets a `data-passkey-hint` attribute carrying the same requirement sentence when
   `twoFactors` is true, and the script shows "No passkey was used." followed by the hint. No new
   script logic beyond reading one attribute; the CSP is unchanged.
+
+**No new enumeration channel.** The refusal of a non-UV answer of an active user's passkey takes the
+path the refusal of a not-accepted kind takes today: after the user lookup and the signature check,
+through the same `wrong()`, the same 401 page and the same `signin.failure` event (anonymous actor,
+the found user as target, never visible to the browser). An unknown credential is refused earlier and
+so slightly faster, but that difference already exists for every policy refusal since passkey-matrix
+and does not grow here. With `required` sealed, go-webauthn refuses `UV = 0` even before the kind is
+read, which is the same `wrong()`.
 
 Rejected: **a distinct server error for a non-UV answer** (leak above); **peeking at the unverified
 flags of an answer that failed verification** to pick a message (deciding anything, even a text, from
@@ -232,8 +259,18 @@ the page gets a notice above the form:
 
 | shortfall | notice |
 |---|---|
-| a second factor is demanded and the session's first factor counts under the target's table (`auth.FirstFactor`) | "*Requirer* requires two-step sign-in, and you signed in with a passkey without its PIN or biometric. Sign in again with your passkey and its PIN or biometric, or with your password." |
-| anything else (the session's passkey kind may not sign in alone here) | "*Requirer* does not accept a sign-in with this passkey alone. Sign in again." |
+| a second factor is demanded and some passkey kind of the session, **with** user verification, may sign in under the target's table (`d.Policy.Use(withUV(k)) == sign-in`) | "*Requirer* requires two-step sign-in, and you signed in with a passkey without its PIN or biometric. Sign in again with your passkey and its PIN or biometric, or with your password." |
+| anything else (the session's passkey may not sign in alone here even with its PIN) | "*Requirer* does not accept a sign-in with this passkey alone. Sign in again." |
+
+*Review change:* the proposal chose the two-step text when the session's first factor counts under the
+target's table (`auth.FirstFactor`). That misses a realistic table: the default lets `key` sign in (so
+My profile works with a PIN-less key) while wiki sets `passkey_key: second-factor`,
+`passkey_key_uv: sign-in` ("a key alone only with its PIN"). A session `hwk` / `key` from My profile
+then has no first factor under wiki, the old rule printed "does not accept a sign-in with this passkey
+alone", and yet the same key **with** its PIN is exactly what `/login` now requests and accepts. The
+question the notice must answer is "would this passkey, verified, do?", so it asks the table about the
+kind with user verification (`key` → `key-uv`, `synced` → `synced-uv`). For every table of the bug
+report both rules agree.
 
 Worked example, the owner's (b) after the change: `/profile/` with `hwk` / `key` → `/admin/` →
 `/login?return=/admin/`, which now shows "The administration requires two-step sign-in, and you signed
@@ -245,6 +282,13 @@ demand, so no notice: the page is a plain re-authentication, as today. A session
 and short gets the notice, which is true. The step-up's own target keeps `max_age`
 (passkey-matrix D8); `stepUpTarget` redirects a session without the password to `/login?return=…`
 with that target — the notice applies there identically.
+
+**The existing session.** A refused passkey answer creates nothing and ends nothing: `wrong()` returns
+before `finish`, so the short session from My profile stays valid (it is still good for My profile).
+A later successful sign-in on the same page — the key with its PIN, or the password and then the
+second factor — passes the browser's cookie as `prevCookie` (`passkeyLogin`, `login`, and the
+pending sign-in's `mfa` all read it) and `completeLogin` deletes that session as it creates the new
+one. So there is never a short session and a full one side by side.
 
 Only the `GET` shows the notice; a failed `POST` re-renders with its error (Decision 2) and no notice,
 so the page never carries two explanations. The session is kept (it may be valid for other clients).
@@ -274,17 +318,33 @@ default's `passkey_key` is `sign-in`. Consequences for (b):
 
 | key | profile sign-in | then `/admin/` (default requires MFA) |
 |---|---|---|
-| security key **with** a PIN | the browser asks for the PIN even under `preferred` (normal for FIDO2 keys with a PIN set) → `hwk mfa` / `key-uv` | **served directly**, no new sign-in |
+| security key **with** a PIN | `preferred` lets the platform verify when it can; the current Chrome, Firefox and Safari collect a set PIN under `preferred` → `hwk mfa` / `key-uv` | **served directly**, no new sign-in |
+| security key with a PIN, on a platform that skips it under `preferred` | `hwk` / `key` | `/login` with the notice; the passkey button now requires the PIN → admin. One explained extra step, no loop |
 | security key **without** a PIN | `hwk` / `key`, profile works | `/login` with the notice; the passkey button requires UV, which the key cannot give → sign in with password + key, or set a PIN on the key |
 
 The first row is what the owner asked for ("a session that meets the default policy should not be
 forced into a new sign-in for admin"); it already holds today and becomes a tested scenario. The second
 row is correct given Require MFA: a PIN-less key alone is one factor, and the administration requires two.
 
-Rejected: **requiring UV at the profile sign-in when the default requires MFA**, so that every profile
-session also meets the admin gate. It would lock PIN-less keys out of My profile although the default's
-table lets them sign in, and the profile's exemption exists precisely so that users can get in to fix
-their factors.
+Reviewed against the owner's expectation that "(b) opening `/admin` starts a full new sign-in" is a bug.
+What (b) needs is that a session which *could* have met the default does, and that one which cannot is
+never looped. `preferred` is the WebAuthn value for exactly "verify if this authenticator can": it
+costs a PIN-protected key nothing (the PIN is asked, the session meets the admin gate) and keeps a
+PIN-less key working for My profile. The remaining case, a platform that skips a set PIN under
+`preferred`, costs one explained sign-in, not a loop. The owner's own `UV = 0` under `preferred`
+means either a key without a PIN or such a platform; the hand-check records which (Open questions).
+**Decision confirmed: `preferred` for My profile.**
+
+Rejected:
+
+- **Requiring UV at the profile sign-in when the default requires MFA**, so that every profile session
+  also meets the admin gate. It would lock PIN-less keys out of My profile although the default's
+  table lets them sign in, and the profile's exemption exists precisely so that users can get in to fix
+  their factors.
+- **Two passkey buttons** ("with PIN" → `required`, "without" → `preferred`). Users cannot be expected
+  to know which one their key needs; a wrong choice is the same failure in another place.
+- **Asking the user first** (username, then options for their passkeys only). That is the second-factor
+  flow; the passwordless sign-in is discoverable on purpose, with no username typed.
 
 ## Risks / Trade-offs
 
@@ -315,3 +375,25 @@ met their targets; where they did not, the next visit to `/login` explains.
   answer (passkey-matrix D3).
 - **Should the admin UI hint that a "without PIN" cell at Sign-in cannot meet Require MFA alone?**
   Out of scope here; a candidate for a small UI change if the owner wants it.
+
+## Review changes
+
+Adversarial review of the documents before implementation (2026-12-05):
+
+- **Decision 4, notice text:** the two-step text is chosen when the session's passkey *with* user
+  verification may sign in under the target's table, not when its first factor counts; otherwise a
+  `key: second-factor`, `key-uv: sign-in` target told the user that their key is not accepted alone,
+  although the same key with its PIN is. Spec requirement and a scenario adjusted; task 2.4 and a test
+  in 4.6.
+- **Decision 1, return target not bound:** recorded why the passwordless state needs no return target
+  (the demand is computed from the posted target, which is also the redirect; a lowered target only
+  yields a session that target accepts). Unchanged code, recorded reasoning.
+- **Decision 2, enumeration:** recorded that the new refusal adds no channel beyond those of
+  passkey-matrix's policy refusal.
+- **Decision 4, existing session:** recorded and tested that a refusal keeps the short session and a
+  later sign-in on the same page replaces it (task 4.4).
+- **Decision 6, (b):** browser claim softened; the platform that skips a set PIN under `preferred` is
+  a listed row (one explained step, no loop); `preferred` for My profile confirmed, two more
+  alternatives recorded as rejected.
+- **Tasks:** 4.7 named only three of the test files that call `LoginPasskeyOptions` / `PasskeyLogin`;
+  it now names all of them.
