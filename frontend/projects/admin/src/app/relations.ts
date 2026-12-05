@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { Icon, apiError } from '@idp/kit';
 import { AdminApi, type GroupObj, type Member, type Membership, type Ref, type UserObj } from './admin-api';
@@ -28,6 +28,7 @@ const DELAY = 250;
  * A group's Members or a user's Memberships on the Attributes page (design Decision 9): filter,
  * "Expiring only", numbered pages, renew and remove, and as the list's last row the add row: users (members)
  * or groups with `members` the user is not in (memberships), then expiry and note; each confirmed by a notice.
+ * Renew edits a row in place: expiry and note open in a row inserted below it, one at a time.
  */
 @Component({
   selector: 'idp-relations',
@@ -39,14 +40,6 @@ const DELAY = 250;
       <div class="kit-section-head">
         <h2>{{ members() ? 'Members' : 'Memberships' }}</h2>
       </div>
-      @if (form(); as f) {
-        @if (f.renew) {
-          <div class="inline-form">
-            <div class="form-row picked"><span class="muted">Renew</span><idp-chip [obj]="f.others[0]" [link]="false" /></div>
-            <ng-container *ngTemplateOutlet="meta; context: { f }" />
-          </div>
-        }
-      }
       <ng-template #meta let-f="f">
         <div class="form-row">
           <div class="grow"><label [for]="id + '-exp'">Expires (optional)</label><input [id]="id + '-exp'" type="date" [value]="f.expires" (input)="patch({ expires: value($event) })" /></div>
@@ -54,7 +47,7 @@ const DELAY = 250;
         </div>
         <div class="form-foot">
           @for (e of formErrors(); track e) { <p class="kit-field-error">{{ e }}</p> }
-          <button type="button" class="ghost" (click)="form.set(null)">Cancel</button>
+          <button type="button" class="ghost" (click)="cancel()">Cancel</button>
           <button type="button" class="primary" [disabled]="busy() || !f.others.length" (click)="save()">
             <idp-icon name="check" /> {{ f.renew ? 'Renew' : f.others.length > 1 ? 'Add ' + f.others.length : 'Add' }}
           </button>
@@ -81,12 +74,19 @@ const DELAY = 250;
             </span>
             @if (mayChange(r)) {
               <span class="row-actions">
-                <button type="button" class="icon-btn" [disabled]="busy()" title="Renew" [attr.aria-label]="'Renew ' + label(r)" (click)="open(r)"><idp-icon name="refresh" /></button>
+                <button type="button" class="icon-btn" [disabled]="busy()" title="Renew" [attr.aria-label]="'Renew ' + label(r)" [attr.aria-expanded]="renewing() === other(r).id" [attr.data-renew]="other(r).id" (click)="open(r)"><idp-icon name="refresh" /></button>
                 <idp-confirm [iconOnly]="true" icon="x" label="Remove" confirmLabel="Remove" [busy]="busy()" [question]="question(r)" (confirmed)="remove(r)" />
               </span>
             }
           </li>
-          @if (rowError()?.id === other(r).id) { <li class="row-error kit-field-error">{{ rowError()!.message }}</li> }
+          @if (renewing() === other(r).id) {
+            <li class="renew-edit" (keydown.escape)="cancel()">
+              <div class="inline-form" role="group" [attr.aria-label]="'Renew ' + label(r)">
+                @if (rowError()?.id === other(r).id) { <p class="kit-field-error">{{ rowError()!.message }}</p> }
+                <ng-container *ngTemplateOutlet="meta; context: { f: form() }" />
+              </div>
+            </li>
+          } @else if (rowError()?.id === other(r).id) { <li class="row-error kit-field-error">{{ rowError()!.message }}</li> }
         }
       </ul>
       @if (!paging.items().length && !paging.loading() && !paging.error()) {
@@ -134,12 +134,16 @@ const DELAY = 250;
     .chosen { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
     .chosen li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: 0 0 0 var(--space-2); border-radius: var(--radius-m); background: var(--color-surface-sunken); }
     .row-meta { flex: 0 1 18rem; }
+    .renew-edit > .inline-form { margin-top: var(--space-1); }
+    .renew-edit > .inline-form > .kit-field-error { margin: 0; }
   `,
 })
 export class Relations {
   private static seq = 0;
   private readonly api = inject(AdminApi);
   private readonly notices = inject(Notices);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly injector = inject(Injector);
   readonly mode = input.required<Mode>();
   readonly obj = input.required<GroupObj | UserObj>();
   protected readonly id = `rel-${++Relations.seq}`;
@@ -150,6 +154,11 @@ export class Relations {
   protected readonly form = signal<Form | null>(null);
   protected readonly formErrors = signal<string[]>([]);
   protected readonly rowError = signal<{ id: string; message: string } | null>(null);
+  /** The id of the row being renewed, whose edit row is open below it. */
+  protected readonly renewing = computed(() => {
+    const f = this.form();
+    return f?.renew ? f.others[0].id : null;
+  });
   /** Memberships: the caller holds `members` on some group. */
   private readonly managesGroups = signal(false);
   /** Memberships: every group the user is in, for the "Add to group" picker to leave out. */
@@ -273,12 +282,33 @@ export class Relations {
     this.form.update((f) => (f ? { ...f, ...p } : f));
   }
 
-  /** Renews r: its form opens above the list. */
+  /** Renews r: its edit row opens below it, closing any other form, and takes the focus. */
   protected open(r: Row): void {
     this.notices.clear();
     this.formErrors.set([]);
     this.rowError.set(null);
     this.form.set({ renew: true, others: [this.other(r)], expires: day(r.expires_at), note: r.note });
+    afterNextRender(() => this.host.querySelector<HTMLElement>(`#${this.id}-exp`)?.focus(), { injector: this.injector });
+  }
+
+  /** Cancel or Escape: closes the form; a renew gives the focus back to its row's Renew button. */
+  protected cancel(): void {
+    const id = this.renewing();
+    this.form.set(null);
+    if (id) this.refocus(id);
+  }
+
+  /**
+   * After the next render, focuses the Renew button of row id, or the filter field when that row is gone,
+   * so the focus never falls back to the page.
+   */
+  private refocus(id: string): void {
+    afterNextRender(() => this.focusBack(id), { injector: this.injector });
+  }
+
+  private focusBack(id: string): void {
+    const btn = this.host.querySelector<HTMLElement>(`button[data-renew="${id}"]`);
+    (btn ?? this.host.querySelector<HTMLElement>('.toolbar input[type="search"]'))?.focus();
   }
 
   /** All of the user's groups (a user is in few), so the picker offers only groups the user is not in. */
@@ -329,12 +359,27 @@ export class Relations {
             ? `Added ${names} to ${this.name()}.`
             : `Added ${this.name()} to ${names}.`,
       );
-      void this.paging.reload();
+      const reloaded = this.paging.reload();
+      // A renewed row may leave the page (Expiring only): the focus then goes to the filter field.
+      if (f.renew && !failed.length) {
+        const id = f.others[0].id;
+        void reloaded.then(() =>
+          afterNextRender(
+            () => {
+              const a = document.activeElement;
+              if (!this.form() && (!a || a === document.body)) this.focusBack(id);
+            },
+            { injector: this.injector },
+          ),
+        );
+      }
       if (!this.members()) this.currentGroups.update((ids) => [...ids, ...done.map((o) => o.id)]);
     }
     if (failed.length) {
       this.formErrors.set(failed);
       this.patch({ others: f.others.filter((o) => !done.includes(o)) });
+    } else if (f.renew) {
+      this.cancel();
     } else {
       this.form.set(null);
     }
@@ -348,6 +393,7 @@ export class Relations {
     try {
       await this.api.removeMember(group.id, member.id);
       this.notices.say(`Removed ${displayName(member)} from ${displayName(group)}.`);
+      if (this.renewing() === this.other(r).id) this.form.set(null);
       void this.paging.reload();
     } catch (err) {
       this.rowError.set({ id: this.other(r).id, message: apiError(err).message });

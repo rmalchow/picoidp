@@ -176,6 +176,7 @@ read shows its second factors ("TOTP", "Passkey ×2") and, when its address is n
 - On a user: pick one or more groups among those you hold `members` on, with one expiry and note for
   all.
 - Adding someone who is already a member **renews** the membership with the new expiry and note.
+- **Renew** on a row opens its expiry and note right below that row; Escape or Cancel closes it.
 - Removing asks for confirmation.
 
 ## Moving
