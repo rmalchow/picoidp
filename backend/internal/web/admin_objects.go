@@ -302,75 +302,77 @@ func (h *handler) deleteObject(w http.ResponseWriter, r *http.Request, a adm) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// createObject is POST /api/folders/{id}/{folders|users|groups|clients}. The answer carries the
-// caller's permissions on the new object, which may be none (design.md Decision 8).
-func (h *handler) createObject(w http.ResponseWriter, r *http.Request, a adm) {
-	folder, set, ok := h.target(w, r, a, "id", directory.KindFolder)
-	if !ok {
-		return
+// createObject is POST /api/folders/{id}/{folders|users|groups|clients}, one route per kind. The
+// answer carries the caller's permissions on the new object, which may be none (design.md
+// Decision 8).
+func (h *handler) createObject(kind string) func(http.ResponseWriter, *http.Request, adm) {
+	return func(w http.ResponseWriter, r *http.Request, a adm) {
+		folder, set, ok := h.target(w, r, a, "id", directory.KindFolder)
+		if !ok {
+			return
+		}
+		ctx, actor := r.Context(), a.actor()
+		var (
+			id     uuid.UUID
+			extra  map[string]any
+			err    error
+			failed = h.adminFail
+		)
+		switch kind {
+		case directory.KindFolder:
+			var in folderJSON
+			if !decode(w, r, &in) || !need(w, set, access.Create) {
+				return
+			}
+			var f directory.Folder
+			f, err = h.dir.CreateFolder(ctx, actor, folder.ID, val(in.Name))
+			id = f.ID
+		case directory.KindUser:
+			var in userJSON
+			if !decode(w, r, &in) || !need(w, set, access.Create) {
+				return
+			}
+			enabled := in.Enabled == nil || *in.Enabled
+			var u directory.User
+			u, err = h.dir.CreateUser(ctx, actor, folder.ID, directory.UserInput{
+				Username: val(in.Username), Email: val(in.Email), DisplayName: val(in.DisplayName),
+				GivenName: val(in.GivenName), FamilyName: val(in.FamilyName), Enabled: enabled, ExpiresAt: in.ExpiresAt.value,
+			})
+			id = u.ID
+		case directory.KindGroup:
+			var in groupJSON
+			if !decode(w, r, &in) || !need(w, set, access.Create) {
+				return
+			}
+			var g directory.Group
+			g, err = h.dir.CreateGroup(ctx, actor, folder.ID, val(in.Name), val(in.Description))
+			id = g.ID
+		case directory.KindClient:
+			var in clientJSON
+			if !decode(w, r, &in) || !need(w, set, access.Create) {
+				return
+			}
+			failed = h.clientFail
+			var c directory.Client
+			var secret string
+			c, secret, err = h.dir.CreateClient(ctx, actor, folder.ID, directory.ClientInput{
+				Slug: val(in.ClientID), Name: val(in.DisplayName), Confidential: val(in.Confidential),
+				RedirectURIs: val(in.RedirectURIs), PostLogoutURIs: val(in.PostLogoutURIs),
+				GrantTypes: val(in.GrantTypes), LaunchURL: val(in.LaunchURL), SendGroups: in.SendGroups,
+				GroupsFormat: val(in.GroupsFormat), AccessTokenTTL: in.AccessTokenTTL.value, OnlineTTL: in.OnlineTTL.value,
+				OfflineIdleTTL: in.OfflineIdleTTL.value, OfflineMaxTTL: in.OfflineMaxTTL.value,
+			})
+			id = c.ID
+			if secret != "" {
+				extra = map[string]any{"secret": secret}
+			}
+		}
+		if err != nil {
+			failed(w, r, err)
+			return
+		}
+		h.answerObject(w, r, a, id, http.StatusCreated, extra)
 	}
-	ctx, actor := r.Context(), a.actor()
-	var (
-		id     uuid.UUID
-		extra  map[string]any
-		err    error
-		kind   = r.URL.Path[strings.LastIndex(r.URL.Path, "/")+1:]
-		failed = h.adminFail
-	)
-	switch kind {
-	case "folders":
-		var in folderJSON
-		if !decode(w, r, &in) || !need(w, set, access.Create) {
-			return
-		}
-		var f directory.Folder
-		f, err = h.dir.CreateFolder(ctx, actor, folder.ID, val(in.Name))
-		id = f.ID
-	case "users":
-		var in userJSON
-		if !decode(w, r, &in) || !need(w, set, access.Create) {
-			return
-		}
-		enabled := in.Enabled == nil || *in.Enabled
-		var u directory.User
-		u, err = h.dir.CreateUser(ctx, actor, folder.ID, directory.UserInput{
-			Username: val(in.Username), Email: val(in.Email), DisplayName: val(in.DisplayName),
-			GivenName: val(in.GivenName), FamilyName: val(in.FamilyName), Enabled: enabled, ExpiresAt: in.ExpiresAt.value,
-		})
-		id = u.ID
-	case "groups":
-		var in groupJSON
-		if !decode(w, r, &in) || !need(w, set, access.Create) {
-			return
-		}
-		var g directory.Group
-		g, err = h.dir.CreateGroup(ctx, actor, folder.ID, val(in.Name), val(in.Description))
-		id = g.ID
-	case "clients":
-		var in clientJSON
-		if !decode(w, r, &in) || !need(w, set, access.Create) {
-			return
-		}
-		failed = h.clientFail
-		var c directory.Client
-		var secret string
-		c, secret, err = h.dir.CreateClient(ctx, actor, folder.ID, directory.ClientInput{
-			Slug: val(in.ClientID), Name: val(in.DisplayName), Confidential: val(in.Confidential),
-			RedirectURIs: val(in.RedirectURIs), PostLogoutURIs: val(in.PostLogoutURIs),
-			GrantTypes: val(in.GrantTypes), LaunchURL: val(in.LaunchURL), SendGroups: in.SendGroups,
-			GroupsFormat: val(in.GroupsFormat), AccessTokenTTL: in.AccessTokenTTL.value, OnlineTTL: in.OnlineTTL.value,
-			OfflineIdleTTL: in.OfflineIdleTTL.value, OfflineMaxTTL: in.OfflineMaxTTL.value,
-		})
-		id = c.ID
-		if secret != "" {
-			extra = map[string]any{"secret": secret}
-		}
-	}
-	if err != nil {
-		failed(w, r, err)
-		return
-	}
-	h.answerObject(w, r, a, id, http.StatusCreated, extra)
 }
 
 func (h *handler) moveObject(w http.ResponseWriter, r *http.Request, a adm) {
