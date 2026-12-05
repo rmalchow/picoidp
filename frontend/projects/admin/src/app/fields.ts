@@ -55,11 +55,10 @@ const GRANTS: Field['options'] = [
 export const CLIENT_PROTOCOL: readonly Field[] = [
   { key: 'redirect_uris', label: 'Redirect URIs', type: 'lines' },
   { key: 'post_logout_redirect_uris', label: 'Post-logout redirect URIs', type: 'lines' },
-  { key: 'grant_types', label: 'Grant types', type: 'multi', options: GRANTS, group: 'Grant types', wide: true, headed: true },
+  { key: 'grant_types', label: 'Grant types', type: 'multi', options: GRANTS, group: 'Protocol' },
   {
     key: 'send_groups',
     label: 'Groups claim',
-    group: 'Protocol',
     type: 'toggle',
     toggleText: 'Send',
     toggleLabel: 'Send groups claim',

@@ -25,8 +25,6 @@ export interface Field {
   wide?: boolean;
   /** The heading of the group the field opens (fields after it belong to it until the next one). */
   group?: string;
-  /** Named by the heading of the group it opens: no label of its own, not split. */
-  headed?: boolean;
   /**
    * A state (type 'state'): a boolean this form never edits, shown as a status pill in both modes. Its
    * text and tone when true and when false; `why` the reason, as a tooltip, when there is one.
@@ -119,11 +117,9 @@ function toApi(f: Field, v: FormValue): unknown {
         <div class="adm-fields">
           @for (f of shownFields(g.fields); track f.key) {
             @let edit = editing() && !f.readonly;
-            @let split = !f.headed && (f.type === 'lines' || f.type === 'multi' || !!f.link || !!f.pair);
+            @let split = f.type === 'lines' || f.type === 'multi' || !!f.link || !!f.pair;
             <div [class.split]="split" [class.wide]="!!f.wide">
-              @if (!f.headed) {
               <label class="adm-label" [attr.for]="edit && f.type !== 'multi' && f.type !== 'lines' ? formId + f.key : null">{{ f.label }}@if (f.required && editing()) {<span class="req" aria-hidden="true">*</span>}@if (f.mark?.(values()); as m) { <span [class]="'pill mark ' + m.tone" [attr.title]="m.why">{{ m.text }}</span>}</label>
-              }
               <div class="adm-ctl">
                 @if (edit) {
                   @switch (f.type) {
@@ -255,9 +251,10 @@ function toApi(f: Field, v: FormValue): unknown {
     .adm-line { position: relative; }
     .adm-line > input { padding-right: calc(var(--control-height) + var(--space-1)); }
     .adm-line > .icon-btn { position: absolute; top: 0; bottom: 0; right: 1px; min-height: 0; height: auto; width: calc(var(--control-height) - 2px); margin: 1px 0; }
-    /* Grant types: one row of toggles, the same in both modes; wraps on a narrow screen rather than scroll. */
-    .adm-checks { display: flex; flex-direction: row; flex-wrap: wrap; gap: var(--space-2) var(--space-5); }
-    /* No outline around a switch, so no inset either: the row starts flush with the heading above it. */
+    /* Grant types: one row of toggles in the control column, the same in both modes; wraps on a narrow
+       screen rather than scroll. The row is inset as one box's content is, so its first switch lines up with
+       a toggle's switch in the rows below (Groups claim); the toggles themselves carry no inset. */
+    .adm-checks { display: flex; flex-direction: row; flex-wrap: wrap; gap: var(--space-2) var(--space-5); padding-inline: var(--space-3); }
     .adm-checks > .adm-box { padding-inline: 0; }
     .ext { display: inline-flex; align-items: center; gap: var(--space-1); overflow-wrap: anywhere; }
     .ext idp-icon { width: 0.9em; height: 0.9em; }

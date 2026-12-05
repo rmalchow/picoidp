@@ -45,8 +45,7 @@ id and moving the configuration over.
 
 ## Settings on the Attributes tab
 
-The settings are grouped under **Identity**, **URLs**, **Grant types**, **Protocol** and
-**Lifetimes**.
+The settings are grouped under **Identity**, **URLs**, **Protocol** and **Lifetimes**.
 
 ### URLs
 
@@ -64,7 +63,7 @@ wildcards: `https://wiki.acmealias.org/*` is not a pattern. At most 20 URIs per 
 > authorization request ends on an error page. The same happens after a typo in the URI, or when the
 > application sends `https://wiki.acmealias.org/callback/` and you registered it without the slash.
 
-### Grant types
+### Protocol
 
 **Grant types** say how the client may obtain tokens, one switch each in a single row:
 
@@ -78,8 +77,6 @@ A client must have at least one grant type.
 
 The row also shows **Device flow** (the OAuth device authorization grant), always disabled: the idp does
 not support it. On a public client, `client_credentials` is shown disabled.
-
-### Protocol
 
 **Groups claim**: when the client asks for the `groups` scope, the idp can include a `groups` claim
 listing the user's groups. Two settings, in one field:
