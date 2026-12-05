@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Confirm your address · PicoIDP</title>
+<link rel="preload" href="/static/roboto-condensed.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/idp.css">
+<link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+</head>
+<body class="auth">
+<header class="top">
+  <a class="brand" href="/" aria-label="PicoIDP home"><svg class="brand-logo builtin" viewBox="0 0 220 100" fill="currentColor" aria-hidden="true" focusable="false"><path fill-rule="evenodd" d="M12.5 0h75a12.5 12.5 0 0 1 12.5 12.5v75a12.5 12.5 0 0 1-12.5 12.5h-75A12.5 12.5 0 0 1 0 87.5v-75A12.5 12.5 0 0 1 12.5 0zM50 18.75a31.25 31.25 0 1 0 0 62.5a31.25 31.25 0 1 0 0-62.5zM50 31.25a18.75 18.75 0 1 1 0 37.5a18.75 18.75 0 1 1 0-37.5z"/><rect x="120" y="0" width="100" height="25" rx="10"/><rect x="120" y="37.5" width="90" height="25" rx="10"/><rect x="120" y="75" width="60" height="25" rx="10"/></svg></a>
+  
+</header>
+<main class="card">
+
+
+
+<h1>Confirm your address</h1>
+<p class="lede">Confirm this address only if you are signing in right now.</p>
+<form method="post" action="/login/email/verify">
+  <input type="hidden" name="token" value="fixed-verify-token">
+  <button type="submit">Confirm address</button>
+</form>
+
+</main>
+</body>
+</html>

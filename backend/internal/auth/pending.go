@@ -118,25 +118,26 @@ func (s *Service) PendingSignIn(ctx context.Context, token string) (Pending, err
 	return out, nil
 }
 
-// SecondFactor completes a pending sign-in with f. It returns the new session's cookie and the
-// return target. A wrong factor is ErrWrongCode; a pending sign-in that is no longer valid is
+// SecondFactor completes a pending sign-in with f. It returns the outcome (a new session's
+// cookie, or the pending verification of a user whose email is not verified) and the return
+// target. A wrong factor is ErrWrongCode; a pending sign-in that is no longer valid is
 // ErrPendingInvalid; a throttled attempt is a *ThrottledError.
-func (s *Service) SecondFactor(ctx context.Context, pending string, f Factor, client Client, prevCookie string) (cookie, ret string, err error) {
+func (s *Service) SecondFactor(ctx context.Context, pending string, f Factor, client Client, prevCookie string) (out Outcome, ret string, err error) {
 	p, u, err := s.openPending(ctx, pending)
 	if err != nil {
-		return "", "", err
+		return Outcome{}, "", err
 	}
 	acct, addr := "", AddrKey(client.Addr)
 	if f.Method != MethodPasskey {
 		acct = "mfa:" + u.ID.String()
 	}
 	if wait := s.throttle.Attempt(acct, addr, s.now()); wait > 0 {
-		return "", "", &ThrottledError{wait}
+		return Outcome{}, "", &ThrottledError{wait}
 	}
 	if p.Passkey && f.Method != MethodPasskey {
 		// Refused before any code is checked, so no recovery code is used up; the attempt
 		// counts as a wrong one.
-		return "", "", ErrWrongCode
+		return Outcome{}, "", ErrWrongCode
 	}
 	var ok bool
 	var amr string
@@ -153,16 +154,16 @@ func (s *Service) SecondFactor(ctx context.Context, pending string, f Factor, cl
 		amr = "pwd hwk mfa"
 	}
 	if err != nil {
-		return "", "", err
+		return Outcome{}, "", err
 	}
 	if !ok {
-		return "", "", ErrWrongCode
+		return Outcome{}, "", ErrWrongCode
 	}
 	s.throttle.Succeeded(acct, addr)
 	fp := [32]byte(p.FP)
-	cookie, err = s.completeLogin(ctx, u, &fp, amr, client, prevCookie)
+	out, err = s.finish(ctx, u, &fp, amr, p.Return, client, prevCookie)
 	if errors.Is(err, ErrBadCredentials) {
-		return "", "", ErrPendingInvalid
+		return Outcome{}, "", ErrPendingInvalid
 	}
-	return cookie, p.Return, err
+	return out, p.Return, err
 }

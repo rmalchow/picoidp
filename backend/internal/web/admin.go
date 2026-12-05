@@ -288,7 +288,7 @@ func (h *handler) objectsJSON(ctx context.Context, items []directory.Item, perms
 			o["given_name"], o["family_name"], o["enabled"] = row.GivenName, row.FamilyName, row.Enabled
 			o["expires_at"], o["active"], o["approved_at"] = row.ExpiresAt, row.Active(now), row.ApprovedAt
 			o["avatar_url"], o["second_factor"] = avatarURL(row.ID, digests[row.ID]), factors[row.ID].Any()
-			o["factors"] = factors[row.ID]
+			o["factors"], o["email_verified"] = factors[row.ID], row.EmailVerified
 		case directory.Group:
 			o["folder_id"], o["created_at"], o["updated_at"] = row.FolderID, row.CreatedAt, row.UpdatedAt
 			o["description"] = row.Description
@@ -397,7 +397,7 @@ func (r refs) of(id uuid.UUID, kind, name string) map[string]any {
 
 // refsJSON renders the existing objects among ids as references: id, kind, name and the caller's
 // permissions always (empty when unreadable); the readable folders above and the displayed
-// attributes (a user's email, display name, avatar, state and factors, a group's description, a client's
+// attributes (a user's email and whether it is verified, display name, avatar, state and factors, a group's description, a client's
 // display name) only when the caller can read the object. Batched: one lookup per kind, one
 // Effective, one folder-name and one avatar query.
 func (h *handler) refsJSON(ctx context.Context, a adm, ids []uuid.UUID) (refs, error) {
@@ -447,7 +447,7 @@ func (h *handler) refsJSON(ctx context.Context, a adm, ids []uuid.UUID) (refs, e
 			case directory.User:
 				o["email"], o["display_name"], o["avatar_url"] = row.Email, row.DisplayName, avatarURL(row.ID, digests[row.ID])
 				o["enabled"], o["expires_at"], o["active"] = row.Enabled, row.ExpiresAt, row.Active(now)
-				o["approved_at"], o["factors"] = row.ApprovedAt, factors[row.ID]
+				o["approved_at"], o["factors"], o["email_verified"] = row.ApprovedAt, factors[row.ID], row.EmailVerified
 			case directory.Group:
 				o["description"] = row.Description
 			case directory.Client:

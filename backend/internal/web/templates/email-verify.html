@@ -1,0 +1,9 @@
+{{define "title"}}Confirm your address · {{.Theme.Wordmark}}{{end}}
+{{define "content"}}
+<h1>Confirm your address</h1>
+<p class="lede">Confirm this address only if you are signing in right now.</p>
+<form method="post" action="/login/email/verify">
+  <input type="hidden" name="token" value="{{.Token}}">
+  <button type="submit">Confirm address</button>
+</form>
+{{end}}

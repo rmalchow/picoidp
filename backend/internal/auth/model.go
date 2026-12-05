@@ -133,16 +133,33 @@ func lockUser(tx *gorm.DB, userID uuid.UUID) error {
 	return tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", userID).Take(&credential{}).Error
 }
 
-// passwordReset is the one pending reset token of a user.
+// passwordReset is the one pending reset token of a user. Email is the address it was mailed
+// to: the token works only while the user still has it (email-verification design.md Decision 16).
 type passwordReset struct {
 	ID        uuid.UUID `gorm:"column:id;primaryKey"`
 	UserID    uuid.UUID `gorm:"column:user_id"`
+	Email     string    `gorm:"column:email"`
 	TokenHash string    `gorm:"column:token_hash"`
 	CreatedAt time.Time `gorm:"column:created_at"`
 	ExpiresAt time.Time `gorm:"column:expires_at"`
 }
 
 func (passwordReset) TableName() string { return "password_resets" }
+
+// emailVerification is the one pending verification code-and-link pair of a user
+// (email-verification design.md Decisions 1, 5, 16): the code as an HMAC bound to the user, the
+// link token as its SHA-256, and the address both were mailed to.
+type emailVerification struct {
+	ID        uuid.UUID `gorm:"column:id;primaryKey"`
+	UserID    uuid.UUID `gorm:"column:user_id"`
+	Email     string    `gorm:"column:email"`
+	CodeHash  string    `gorm:"column:code_hash"`
+	TokenHash string    `gorm:"column:token_hash"`
+	CreatedAt time.Time `gorm:"column:created_at"`
+	ExpiresAt time.Time `gorm:"column:expires_at"`
+}
+
+func (emailVerification) TableName() string { return "email_verifications" }
 
 // pendingSignup is an emailed sign-up waiting for its link (signup-opaque-link design.md
 // Decision 1): what the form gave, the password as its stored hash, and the hash of the token.

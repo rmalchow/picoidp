@@ -1,5 +1,5 @@
 // Package web is every browser-facing endpoint of the idp: the server-rendered pages (sign-in,
-// second factor, sign-out, password reset; html/template escapes every value; the one script,
+// second factor, email verification, sign-out, password reset; html/template escapes every value; the one script,
 // for passkeys, only on the sign-in and second-factor pages), the profile app under /profile/,
 // its self-service JSON API under /api/me/, the public avatar URL, and the admin app under
 // /admin/ with the admin API under the rest of /api/, on the base host or on a separate admin
@@ -65,7 +65,7 @@ var font []byte
 // pages are parsed once, at start: a broken template stops the binary, not a request.
 var pages = func() map[string]*template.Template {
 	m := map[string]*template.Template{}
-	for _, name := range []string{"login", "mfa", "logout", "forgot", "reset", "notice", "signup", "signup-confirm"} {
+	for _, name := range []string{"login", "mfa", "logout", "forgot", "reset", "notice", "signup", "signup-confirm", "email", "email-verify"} {
 		m[name] = template.Must(template.ParseFS(templateFS, "templates/layout.html", "templates/"+name+".html"))
 	}
 	return m
@@ -132,24 +132,28 @@ func Mount(d Deps) Mounts {
 	m := Mounts{Base: func(mux *http.ServeMux) {
 		cop := http.NewCrossOriginProtection()
 		routes := map[string]func(http.ResponseWriter, *http.Request, *state){
-			"GET /{$}":              h.root,
-			"GET /login":            h.loginForm,
-			"POST /login":           h.login,
-			"GET /logout":           h.logoutForm,
-			"POST /logout":          h.logout,
-			"GET /password/forgot":  h.forgotForm,
-			"POST /password/forgot": h.forgot,
-			"GET /password/reset":   h.resetForm,
-			"POST /password/reset":  h.reset,
-			"GET /account":          h.account,
-			"GET /login/mfa":        h.mfaForm,
-			"POST /login/mfa":       h.mfa,
-			"GET /login/mfa/cancel": h.mfaCancel,
-			"POST /login/passkey":   h.passkeyLogin,
-			"GET /signup":           h.signupForm,
-			"POST /signup":          h.signup,
-			"GET /signup/verify":    h.signupVerifyForm,
-			"POST /signup/verify":   h.signupVerify,
+			"GET /{$}":                 h.root,
+			"GET /login":               h.loginForm,
+			"POST /login":              h.login,
+			"GET /logout":              h.logoutForm,
+			"POST /logout":             h.logout,
+			"GET /password/forgot":     h.forgotForm,
+			"POST /password/forgot":    h.forgot,
+			"GET /password/reset":      h.resetForm,
+			"POST /password/reset":     h.reset,
+			"GET /account":             h.account,
+			"GET /login/mfa":           h.mfaForm,
+			"POST /login/mfa":          h.mfa,
+			"GET /login/mfa/cancel":    h.mfaCancel,
+			"POST /login/passkey":      h.passkeyLogin,
+			"GET /login/email":         h.emailForm,
+			"POST /login/email":        h.email,
+			"GET /login/email/verify":  h.emailVerifyForm,
+			"POST /login/email/verify": h.emailVerify,
+			"GET /signup":              h.signupForm,
+			"POST /signup":             h.signup,
+			"GET /signup/verify":       h.signupVerifyForm,
+			"POST /signup/verify":      h.signupVerify,
 		}
 		if h.oidc != nil {
 			routes["GET /oauth2/authorize"] = h.authorize
@@ -297,6 +301,7 @@ type view struct {
 	st       *state
 	Passkey  *auth.PasskeyOptions // the passkey form's request options and state, nil for none
 	MFA      *auth.Pending        // the second-factor page's factors
+	Verify   *auth.PendingVerify  // the email verification page's masked address and return target
 	Error    string
 	Notice   string
 	Return   string

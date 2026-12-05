@@ -74,7 +74,7 @@ func TestMe(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := gdb.Table("users").Where("id = ?", u.ID).Update("password_hash", hash).Error; err != nil {
+			if err := gdb.Table("users").Where("id = ?", u.ID).Updates(map[string]any{"password_hash": hash, "email_verified": true}).Error; err != nil {
 				t.Fatal(err)
 			}
 			users[name] = u
@@ -116,6 +116,22 @@ func TestMe(t *testing.T) {
 		}
 		if resp := s.call(t, "PATCH", "/api/me", alice, js, []byte(`{"displayname":"X"}`)); resp.StatusCode != 400 {
 			t.Errorf("unknown field: %d", resp.StatusCode)
+		}
+		// Whether the email is verified: returned, never settable here.
+		if p := decodeBody[profile](t, s.call(t, "GET", "/api/me", alice, "", nil)); !p.EmailVerified {
+			t.Errorf("verified alice: %+v", p)
+		}
+		if err := gdb.Model(&directory.User{}).Where("id = ?", users["bob"].ID).Update("email_verified", false).Error; err != nil {
+			t.Fatal(err)
+		}
+		if p := decodeBody[profile](t, s.call(t, "GET", "/api/me", bob, "", nil)); p.EmailVerified {
+			t.Errorf("unverified bob: %+v", p)
+		}
+		if resp := s.call(t, "PATCH", "/api/me", bob, js, []byte(`{"email_verified":true}`)); resp.StatusCode != 400 {
+			t.Errorf("patch email_verified: %d", resp.StatusCode)
+		}
+		if u, _ := dir.User(ctx, users["bob"].ID); u.EmailVerified {
+			t.Error("verified through /api/me")
 		}
 		// With write on herself, the username is editable here, the email never: it is refused
 		// naming the field, also when it differs only in case, and is not listed as editable.

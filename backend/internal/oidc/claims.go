@@ -37,7 +37,7 @@ func (s *Service) scopeClaims(ctx context.Context, tx *gorm.DB, c directory.Clie
 	}
 	if hasScope(scope, "email") {
 		m["email"] = u.Email
-		m["email_verified"] = true
+		m["email_verified"] = u.EmailVerified
 	}
 	if hasScope(scope, "groups") && c.SendGroups {
 		gs, err := groupsClaim(tx, c, groups)

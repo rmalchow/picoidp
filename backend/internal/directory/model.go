@@ -64,8 +64,11 @@ type User struct {
 	// ApprovedAt is when the user was approved; nil while the user awaits approval (signed up
 	// into a scope that requires it). Every other creation approves at once.
 	ApprovedAt *time.Time `gorm:"column:approved_at"`
-	CreatedAt  time.Time  `gorm:"column:created_at"`
-	UpdatedAt  time.Time  `gorm:"column:updated_at"`
+	// EmailVerified: the current address was proven to receive mail (a sign-up link, a reset
+	// link, a verification code or link). Cleared by every change of Email.
+	EmailVerified bool      `gorm:"column:email_verified"`
+	CreatedAt     time.Time `gorm:"column:created_at"`
+	UpdatedAt     time.Time `gorm:"column:updated_at"`
 }
 
 func (User) TableName() string { return "users" }

@@ -456,19 +456,20 @@ func (s *Service) used(tx *gorm.DB, cred *webauthn.Credential) error {
 }
 
 // PasskeyLogin signs in with a passkey alone: the answer to a state of LoginPasskeyOptions from
-// a passkey of an active user. Every failure is ErrWrongCode.
-func (s *Service) PasskeyLogin(ctx context.Context, state string, credential []byte, client Client, prevCookie string) (string, error) {
+// a passkey of an active user. The outcome is a session, or for a user whose email is not
+// verified the pending verification remembering ret. Every failure is ErrWrongCode.
+func (s *Service) PasskeyLogin(ctx context.Context, state string, credential []byte, ret string, client Client, prevCookie string) (Outcome, error) {
 	addr := AddrKey(client.Addr)
 	if wait := s.throttle.Attempt("", addr, s.now()); wait > 0 {
-		return "", &ThrottledError{wait}
+		return Outcome{}, &ThrottledError{wait}
 	}
 	var st assertState
 	if err := s.cfg.Keys.Open("passkey-login", state, &st); err != nil {
-		return "", ErrWrongCode
+		return Outcome{}, ErrWrongCode
 	}
 	parsed, err := protocol.ParseCredentialRequestResponseBytes(credential)
 	if err != nil {
-		return "", ErrWrongCode
+		return Outcome{}, ErrWrongCode
 	}
 	gdb := s.db.WithContext(ctx)
 	var found directory.User
@@ -485,23 +486,23 @@ func (s *Service) PasskeyLogin(ctx context.Context, state string, credential []b
 		return s.waUserOf(gdb, u)
 	}, st.Data, parsed)
 	if err != nil {
-		return "", ErrWrongCode
+		return Outcome{}, ErrWrongCode
 	}
 	// The level in force now and the UV flag of this answer, never the sealed request
 	// (passkey-levels design.md Decision 3): checked before anything is recorded.
 	uv := parsed.Response.AuthenticatorData.Flags.HasUserVerified()
 	if !s.level.accepts(ceremonyPasswordless, uv) {
-		return "", ErrWrongCode
+		return Outcome{}, ErrWrongCode
 	}
 	if err := s.used(gdb, cred); err != nil {
-		return "", err
+		return Outcome{}, err
 	}
 	s.throttle.Succeeded("", addr)
 	amr := "hwk"
 	if uv {
 		amr = "hwk mfa"
 	}
-	return s.completeLogin(ctx, found, nil, amr, client, prevCookie)
+	return s.finish(ctx, found, nil, amr, ret, client, prevCookie)
 }
 
 // checkPasskey verifies a passkey answer at the second-factor step for user u.

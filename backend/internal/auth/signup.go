@@ -349,7 +349,7 @@ func (s *Service) CompleteSignUp(ctx context.Context, token, password string, cl
 			res.Status = SignUpAwaiting
 			return res, nil
 		}
-		res.Cookie, err = s.completeLogin(ctx, u, nil, "pwd", client, prevCookie)
+		res.Cookie, err = s.completeLogin(ctx, u, nil, "pwd", s.ts(), client, prevCookie)
 		if err != nil {
 			return res, err
 		}

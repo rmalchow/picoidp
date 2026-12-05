@@ -43,10 +43,11 @@ func newOIDCFixture(t *testing.T, gdb *gorm.DB) *oidcFixture {
 	t.Helper()
 	ctx := context.Background()
 	log := slog.New(slog.DiscardHandler)
-	f := &oidcFixture{mfaFixture: &mfaFixture{site: &site{mux: http.NewServeMux()}, gdb: gdb, users: map[string]directory.User{}}}
+	rec := &recorder{}
+	f := &oidcFixture{mfaFixture: &mfaFixture{site: &site{mux: http.NewServeMux(), mail: rec}, gdb: gdb, users: map[string]directory.User{}}}
 	f.dir = directory.New(gdb, log)
 	hasher := auth.NewHasher(bytes.Repeat([]byte("p"), 32), nil)
-	f.a = auth.New(gdb, f.dir, hasher, &recorder{},
+	f.a = auth.New(gdb, f.dir, hasher, rec,
 		auth.Config{BaseURL: testIssuer, IdleTimeout: 8 * time.Hour, MaxAge: 168 * time.Hour, Keys: testKeys}, log)
 	provider := oidc.New(gdb, f.dir, f.a, testKeys, testIssuer, "", log)
 	if err := provider.Maintain(ctx); err != nil {
@@ -60,7 +61,7 @@ func newOIDCFixture(t *testing.T, gdb *gorm.DB) *oidcFixture {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := gdb.Table("users").Where("id = ?", u.ID).Update("password_hash", hash).Error; err != nil {
+		if err := gdb.Table("users").Where("id = ?", u.ID).Updates(map[string]any{"password_hash": hash, "email_verified": true}).Error; err != nil {
 			t.Fatal(err)
 		}
 		f.users[name] = u

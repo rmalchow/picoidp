@@ -128,13 +128,13 @@ func TestTOTP(t *testing.T) {
 		if err != nil || ret != "/profile/security" {
 			t.Fatalf("totp: %q %v", ret, err)
 		}
-		if s := f.cur(t, c).Session; s.AMR != "pwd otp mfa" || s.ACR() != "mfa" {
+		if s := f.cur(t, c.Cookie).Session; s.AMR != "pwd otp mfa" || s.ACR() != "mfa" {
 			t.Errorf("amr %q acr %q", s.AMR, s.ACR())
 		}
 
 		// Recovery codes: once each.
 		c, _, err = f.s.SecondFactor(ctx, o.Pending, Factor{Method: MethodRecovery, Code: strings.ToUpper(codes[0])}, client, "")
-		if err != nil || f.cur(t, c).Session.AMR != "pwd otp mfa" {
+		if err != nil || f.cur(t, c.Cookie).Session.AMR != "pwd otp mfa" {
 			t.Fatalf("recovery: %v", err)
 		}
 		if _, _, err := f.s.SecondFactor(ctx, o.Pending, Factor{Method: MethodRecovery, Code: codes[0]}, client, ""); !errors.Is(err, ErrWrongCode) {

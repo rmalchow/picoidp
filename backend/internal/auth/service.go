@@ -81,7 +81,8 @@ type Service struct {
 }
 
 // New returns the service and sets dir's EndSessions hook, so that disabling a user ends
-// their sessions, and its EmailChanged hook, so that an email change voids a pending reset.
+// their sessions, and its EmailChanged hook, so that an email change voids a pending reset and
+// a pending email verification.
 func New(gdb *gorm.DB, dir *directory.Service, hasher *Hasher, mailer Mailer, cfg Config, log *slog.Logger) *Service {
 	wa, err := newWebAuthn(cfg.BaseURL)
 	if err != nil {
@@ -96,7 +97,10 @@ func New(gdb *gorm.DB, dir *directory.Service, hasher *Hasher, mailer Mailer, cf
 		return tx.Where("user_id = ?", userID).Delete(&Session{}).Error
 	}
 	dir.EmailChanged = func(tx *gorm.DB, userID uuid.UUID) error {
-		return tx.Where("user_id = ?", userID).Delete(&passwordReset{}).Error
+		if err := tx.Where("user_id = ?", userID).Delete(&passwordReset{}).Error; err != nil {
+			return err
+		}
+		return tx.Where("user_id = ?", userID).Delete(&emailVerification{}).Error
 	}
 	return s
 }
@@ -136,11 +140,14 @@ func storedHash(tx *gorm.DB, userID uuid.UUID) (string, error) {
 	return *c.PasswordHash, nil
 }
 
-// Outcome is a successful password check: a new session's cookie, or, for a user with a
-// second factor, the sealed pending sign-in that the second-factor step continues.
+// Outcome is a successful sign-in step: a new session's cookie; or, for a user with a second
+// factor after the password, the sealed pending sign-in that the second-factor step continues;
+// or, for a user whose email is not verified, the sealed pending verification that the email
+// verification step continues (email-verification design.md Decision 3).
 type Outcome struct {
 	Cookie  string
 	Pending string
+	Verify  string
 }
 
 // Login checks a username or email and password. For a user without a second factor it creates
@@ -205,8 +212,7 @@ func (s *Service) Login(ctx context.Context, login, password, ret string, client
 		p, err := s.cfg.Keys.Seal(pendingPurpose, st, PendingTTL)
 		return Outcome{Pending: p}, err
 	}
-	cookie, err := s.completeLogin(ctx, u, &fp, "pwd", client, prevCookie)
-	return Outcome{Cookie: cookie}, err
+	return s.finish(ctx, u, &fp, "pwd", ret, client, prevCookie)
 }
 
 // rehash replaces old with a hash under the current pepper and parameters, unless the stored
@@ -235,10 +241,10 @@ func (s *Service) rehash(ctx context.Context, u directory.User, password, old st
 	return old
 }
 
-// completeLogin creates the session of a user who has just authenticated with amr, provided
+// completeLogin creates the session of a user who authenticated with amr at authTime, provided
 // their password hash still has the fingerprint fp (SHA-256 of the hash verified); a nil fp is
 // no check (a passkey alone, design.md Decision 3). It deletes the session of prevCookie.
-func (s *Service) completeLogin(ctx context.Context, u directory.User, fp *[32]byte, amr string, client Client, prevCookie string) (string, error) {
+func (s *Service) completeLogin(ctx context.Context, u directory.User, fp *[32]byte, amr string, authTime time.Time, client Client, prevCookie string) (string, error) {
 	token, th := newToken()
 	now := s.ts()
 	ua := []rune(strings.ToValidUTF8(client.UserAgent, ""))
@@ -250,7 +256,7 @@ func (s *Service) completeLogin(ctx context.Context, u directory.User, fp *[32]b
 		ip = client.Addr.Unmap().WithZone("").String()
 	}
 	sess := Session{
-		ID: uuid.Must(uuid.NewV7()), TokenHash: th, UserID: u.ID, AuthTime: now, AMR: amr,
+		ID: uuid.Must(uuid.NewV7()), TokenHash: th, UserID: u.ID, AuthTime: utc(authTime), AMR: amr,
 		LastSeenAt: now, ExpiresAt: now.Add(s.cfg.MaxAge), IP: ip, UserAgent: string(ua),
 	}
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {

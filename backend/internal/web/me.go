@@ -169,20 +169,21 @@ func decode(w http.ResponseWriter, r *http.Request, dst any) bool {
 }
 
 type profile struct {
-	ID          uuid.UUID `json:"id"`
-	Username    string    `json:"username"`
-	Email       string    `json:"email"`
-	DisplayName string    `json:"display_name"`
-	GivenName   string    `json:"given_name"`
-	FamilyName  string    `json:"family_name"`
-	AvatarURL   *string   `json:"avatar_url"`
-	Editable    []string  `json:"editable"`
-	AdminURL    string    `json:"admin_url,omitempty"` // only for a user holding some ACL entry
+	ID            uuid.UUID `json:"id"`
+	Username      string    `json:"username"`
+	Email         string    `json:"email"`
+	EmailVerified bool      `json:"email_verified"`
+	DisplayName   string    `json:"display_name"`
+	GivenName     string    `json:"given_name"`
+	FamilyName    string    `json:"family_name"`
+	AvatarURL     *string   `json:"avatar_url"`
+	Editable      []string  `json:"editable"`
+	AdminURL      string    `json:"admin_url,omitempty"` // only for a user holding some ACL entry
 }
 
 func (h *handler) profileOf(ctx context.Context, u directory.User) (profile, error) {
 	p := profile{
-		ID: u.ID, Username: u.Username, Email: u.Email,
+		ID: u.ID, Username: u.Username, Email: u.Email, EmailVerified: u.EmailVerified,
 		DisplayName: u.DisplayName, GivenName: u.GivenName, FamilyName: u.FamilyName,
 		Editable: []string{"display_name", "given_name", "family_name"},
 	}

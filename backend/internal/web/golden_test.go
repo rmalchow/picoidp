@@ -38,6 +38,8 @@ func goldenViews() map[string]struct {
 		"reset":            {"reset", &view{Token: "fixed-reset-token", Error: msgMismatch}},
 		"notice":           {"notice", &view{Notice: msgForgotSent}},
 		"notice-with-link": {"notice", &view{st: signedIn, Notice: msgInvalidLink, Link: "/password/forgot", LinkText: "Request a new link"}},
+		"email":            {"email", &view{Verify: &auth.PendingVerify{Email: "b***@example.org", Return: "/profile/"}, Error: msgEmailWrongCode}},
+		"email-verify":     {"email-verify", &view{Token: "fixed-verify-token"}},
 	}
 }
 

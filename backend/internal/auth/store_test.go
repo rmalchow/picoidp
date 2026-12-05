@@ -79,6 +79,12 @@ func each(t *testing.T, fn func(t *testing.T, f *fixture)) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		// Verified, as a user who has signed in before: the tests of the verification step
+		// (verify_test.go) start from an unverified user of their own.
+		if err := gdb.Model(&directory.User{}).Where("id = ?", f.alice.ID).Update("email_verified", true).Error; err != nil {
+			t.Fatal(err)
+		}
+		f.alice.EmailVerified = true
 		f.setPassword(t, f.s.hasher, "correct horse battery")
 		fn(t, f)
 	})

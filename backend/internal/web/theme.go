@@ -170,6 +170,8 @@ func pageClient(r *http.Request, v *view) string {
 		return *v.client
 	case v.MFA != nil: // /login/mfa: the opened pending sign-in
 		return authorizeClient(v.MFA.Return)
+	case v.Verify != nil: // /login/email: the opened pending verification
+		return authorizeClient(v.Verify.Return)
 	case r.URL.Path == "/oauth2/authorize":
 		return r.URL.Query().Get("client_id")
 	case r.URL.Path == "/oauth2/logout": // the confirmation form's hidden client_id

@@ -327,9 +327,13 @@ func TestSignUpComplete(t *testing.T) {
 		}) {
 			t.Errorf("events: %+v", evs)
 		}
-		// Nina signs in with her password.
-		if _, err := f.s.Login(ctx, "nina", ninaPassword, "/profile/", client, "", nil); err != nil {
-			t.Errorf("sign-in: %v", err)
+		// The sign-up link proved her address: verified, and she signs in with her password
+		// without the email verification step.
+		if !cur.User.EmailVerified {
+			t.Error("signed-up user unverified")
+		}
+		if o, err := f.s.Login(ctx, "nina", ninaPassword, "/profile/", client, "", nil); err != nil || o.Cookie == "" {
+			t.Errorf("sign-in: %+v %v", o, err)
 		}
 		// Replays: again, and after deletion.
 		if r := f.complete(t, token, ninaPassword); r.Status != SignUpExists {

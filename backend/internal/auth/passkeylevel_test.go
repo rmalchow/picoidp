@@ -128,7 +128,7 @@ func TestPasskeyLevelsEndToEnd(t *testing.T) {
 				if l.accepts(ceremonySecondFactor, uv) {
 					if err != nil {
 						t.Errorf("%s: second factor refused: %v", name, err)
-					} else if s := f.cur(t, cookie).Session; s.AMR != "pwd hwk mfa" {
+					} else if s := f.cur(t, cookie.Cookie).Session; s.AMR != "pwd hwk mfa" {
 						t.Errorf("%s: second factor amr %q", name, s.AMR)
 					}
 				} else if !errors.Is(err, ErrWrongCode) {
@@ -150,7 +150,7 @@ func TestPasskeyLevelsEndToEnd(t *testing.T) {
 				} else if err != nil || requestedUV(t, po.JSON) != string(wantV) {
 					t.Errorf("%s: passwordless options %q: %v", name, requestedUV(t, po.JSON), err)
 				}
-				cookie, err = f.s.PasskeyLogin(ctx, po.State, k.Assert(po.JSON, uv), cl, "")
+				cookie, err = f.s.PasskeyLogin(ctx, po.State, k.Assert(po.JSON, uv), "", cl, "")
 				if l.accepts(ceremonyPasswordless, uv) {
 					wantAMR := "hwk"
 					if uv {
@@ -158,7 +158,7 @@ func TestPasskeyLevelsEndToEnd(t *testing.T) {
 					}
 					if err != nil {
 						t.Errorf("%s: passwordless refused: %v", name, err)
-					} else if s := f.cur(t, cookie).Session; s.AMR != wantAMR || (s.ACR() == "mfa") != uv {
+					} else if s := f.cur(t, cookie.Cookie).Session; s.AMR != wantAMR || (s.ACR() == "mfa") != uv {
 						t.Errorf("%s: passwordless amr %q acr %q", name, s.AMR, s.ACR())
 					}
 				} else if !errors.Is(err, ErrWrongCode) {
@@ -222,7 +222,7 @@ func TestPasskeyLevelLowered(t *testing.T) {
 		}
 		f.s.level = PasskeySecondFactor
 		n := failures()
-		if _, err := f.s.PasskeyLogin(ctx, po.State, k.Assert(po.JSON, false), client, ""); !errors.Is(err, ErrWrongCode) {
+		if _, err := f.s.PasskeyLogin(ctx, po.State, k.Assert(po.JSON, false), "", client, ""); !errors.Is(err, ErrWrongCode) {
 			t.Errorf("/login: %v", err)
 		}
 		if failures() != n+1 {

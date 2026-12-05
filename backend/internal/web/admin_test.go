@@ -96,7 +96,7 @@ func newAdminFixture(t *testing.T, gdb *gorm.DB, adminURL string) *adminFixture 
 		return u
 	}
 	f.alice, f.carol, f.erin = mk(f.eng.ID, "alice"), mk(f.eng.ID, "carol"), mk(f.apps.ID, "erin")
-	must(gdb.Table("users").Where("username IN ?", []string{"admin", "alice", "carol", "erin"}).Update("password_hash", hash).Error)
+	must(gdb.Table("users").Where("username IN ?", []string{"admin", "alice", "carol", "erin"}).Updates(map[string]any{"password_hash": hash, "email_verified": true}).Error)
 
 	pages := Mount(Deps{Auth: f.a, Dir: f.dir, Access: f.acl, OIDC: provider, Log: log, Profile: testApp, Admin: testApp, Docs: testDocs,
 		BaseURL: testIssuer, AdminURL: adminURL, Keys: testKeys})
@@ -1248,5 +1248,73 @@ func TestUserFactors(t *testing.T) {
 			}
 		}
 		check("members", string(b))
+	})
+}
+
+// TestUserEmailVerified: the flag is read on objects, listings and member references, never
+// written through the API; a reset needs credentials, not write, and is sent to an unverified
+// address (email-verification design.md Decisions 9, 10, 11).
+func TestUserEmailVerified(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := newAdminFixture(t, gdb, "")
+		ctx := context.Background()
+		h, admin := baseHost, f.login("admin")
+		dave, err := f.dir.CreateUser(ctx, f.root, f.eng.ID, directory.UserInput{Username: "dave", Email: "dave@example.org", Enabled: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, u := range []uuid.UUID{f.alice.ID, dave.ID} {
+			if err := f.dir.AddMember(ctx, f.root, f.wiki.ID, u, nil, ""); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if o := jsonOf(t, f.req("GET", h, "/api/objects/"+dave.ID.String(), nil, admin)); o["email_verified"] != false {
+			t.Errorf("dave: %v", o["email_verified"])
+		}
+		if o := jsonOf(t, f.req("GET", h, "/api/objects/"+f.alice.ID.String(), nil, admin)); o["email_verified"] != true {
+			t.Errorf("alice: %v", o["email_verified"])
+		}
+		resp := f.req("GET", h, "/api/folders/"+f.eng.ID.String()+"/children", nil, admin)
+		var kids struct{ Items []map[string]any }
+		_ = json.NewDecoder(resp.Body).Decode(&kids)
+		for _, it := range kids.Items {
+			if it["kind"] == "user" && it["email_verified"] != (it["name"] != "dave") {
+				t.Errorf("children: %s %v", it["name"], it["email_verified"])
+			}
+		}
+		resp = f.req("GET", h, "/api/groups/"+f.wiki.ID.String()+"/members", nil, admin)
+		var members struct {
+			Items []struct{ Member map[string]any }
+		}
+		_ = json.NewDecoder(resp.Body).Decode(&members)
+		if len(members.Items) != 2 {
+			t.Fatalf("members: %v", members)
+		}
+		for _, m := range members.Items {
+			if m.Member["email_verified"] != (m.Member["id"] != dave.ID.String()) {
+				t.Errorf("member %v: %v", m.Member["name"], m.Member["email_verified"])
+			}
+		}
+
+		// Not settable.
+		resp = f.req("PATCH", h, "/api/objects/"+dave.ID.String(), map[string]any{"email_verified": true}, admin)
+		if resp.StatusCode != 400 {
+			t.Errorf("patch email_verified: %d", resp.StatusCode)
+		}
+		if u, _ := f.dir.User(ctx, dave.ID); u.EmailVerified {
+			t.Error("verified through the API")
+		}
+
+		// write alone sends no reset; credentials does, to the unverified address.
+		f.grant(f.eng.ID, f.carol.ID, access.Write, true)
+		carol := f.login("carol")
+		reset := "/api/users/" + dave.ID.String() + "/password-reset"
+		if resp := f.req("POST", h, reset, nil, carol); resp.StatusCode != 403 || len(f.mail.sent) != 0 {
+			t.Errorf("reset with write only: %d, %d mails", resp.StatusCode, len(f.mail.sent))
+		}
+		f.grant(f.eng.ID, f.carol.ID, access.Credentials, true)
+		if resp := f.req("POST", h, reset, nil, carol); resp.StatusCode != 202 || len(f.mail.sent) != 1 || f.mail.sent[0].To != "dave@example.org" {
+			t.Errorf("reset with credentials: %d, %d mails", resp.StatusCode, len(f.mail.sent))
+		}
 	})
 }

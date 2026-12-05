@@ -65,7 +65,7 @@ func setup(t *testing.T, gdb *gorm.DB) *fx {
 		t.Fatal(err)
 	}
 	h, _ := hasher.Hash(ctx, password)
-	if err := gdb.Table("users").Where("id = ?", f.alice.ID).Update("password_hash", h).Error; err != nil {
+	if err := gdb.Table("users").Where("id = ?", f.alice.ID).Updates(map[string]any{"password_hash": h, "email_verified": true}).Error; err != nil {
 		t.Fatal(err)
 	}
 	f.wiki, f.secret = f.client(directory.ClientInput{Slug: "wiki", Name: "Team wiki", Confidential: true,
@@ -236,6 +236,21 @@ func TestCodeFlow(t *testing.T) {
 		}
 		if amr, _ := id["amr"].([]any); len(amr) != 1 || amr[0] != "pwd" {
 			t.Errorf("amr: %v", id["amr"])
+		}
+		if info, err := f.s.UserInfo(ctx, tr.AccessToken); err != nil || info["email_verified"] != true {
+			t.Errorf("userinfo: %v %v", info, err)
+		}
+		// email_verified is the user's flag: after an email change, false in both (the
+		// session goes on; email-verification design.md Decision 6).
+		other := "alice@example.net"
+		if _, err := f.dir.UpdateUser(ctx, directory.System, f.alice.ID, directory.UserPatch{Email: &other}); err != nil {
+			t.Fatal(err)
+		}
+		if info, err := f.s.UserInfo(ctx, tr.AccessToken); err != nil || info["email_verified"] != false || info["email"] != other {
+			t.Errorf("userinfo, unverified: %v %v", info, err)
+		}
+		if id := payload(t, f.tokens(f.wiki, sess, "openid email").IDToken); id["email_verified"] != false {
+			t.Errorf("id token, unverified: %v", id)
 		}
 
 		// Wrong verifier.

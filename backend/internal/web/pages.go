@@ -73,6 +73,8 @@ func (h *handler) login(w http.ResponseWriter, r *http.Request, st *state) {
 	case out.Pending != "":
 		setPending(w, out.Pending)
 		redirect(w, "/login/mfa")
+	case out.Verify != "":
+		startVerify(w, out.Verify)
 	default:
 		setCookie(w, out.Cookie)
 		redirect(w, ret)

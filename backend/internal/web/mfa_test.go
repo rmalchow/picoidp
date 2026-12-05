@@ -64,7 +64,7 @@ func newMFAFixture(t *testing.T, gdb *gorm.DB) *mfaFixture {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := gdb.Table("users").Where("id = ?", u.ID).Update("password_hash", hash).Error; err != nil {
+		if err := gdb.Table("users").Where("id = ?", u.ID).Updates(map[string]any{"password_hash": hash, "email_verified": true}).Error; err != nil {
 			t.Fatal(err)
 		}
 		f.users[name] = u

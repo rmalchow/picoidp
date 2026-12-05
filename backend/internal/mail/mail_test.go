@@ -85,6 +85,11 @@ func TestSignupTemplates(t *testing.T) {
 		{SignupApproved, "Your account on " + issuer + " has been approved",
 			map[string]string{"Name": "Nina Ruiz", "Username": "nina", "Issuer": issuer, "Link": issuer + "/login"},
 			[]string{"Hello Nina Ruiz,", `your account "nina"`, "You can sign in now", issuer + "/login"}},
+		// The code is in the body only: a subject shows on a lock screen.
+		{VerifyEmail, "Confirm your address for " + issuer,
+			map[string]string{"Name": "Bob", "Issuer": issuer, "Code": "482913", "Link": issuer + "/login/email/verify?token=AQ8x"},
+			[]string{"Hello Bob,", "Your code: 482913", "/login/email/verify?token=AQ8x", "within 30 minutes",
+				"If you did not just sign in"}},
 	} {
 		b, err := m.build(Message{To: "x@example.org", Template: tt.template, Data: tt.data}, time.Now())
 		if err != nil {

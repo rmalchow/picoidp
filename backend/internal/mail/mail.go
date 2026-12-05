@@ -94,11 +94,13 @@ const (
 	SignupApproval = "signup-approval"
 	// SignupApproved: Name, Username, Issuer, Link.
 	SignupApproved = "signup-approved"
+	// VerifyEmail: Name, Issuer, Code, Link (the email verification step).
+	VerifyEmail = "verify-email"
 )
 
 var templates = func() map[string]*template.Template {
 	m := map[string]*template.Template{}
-	for _, name := range []string{Reset, SetPassword, SignupVerify, SignupApproval, SignupApproved} {
+	for _, name := range []string{Reset, SetPassword, SignupVerify, SignupApproval, SignupApproved, VerifyEmail} {
 		m[name] = template.Must(template.ParseFS(templateFS, "templates/"+name+".txt"))
 	}
 	return m

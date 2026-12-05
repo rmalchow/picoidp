@@ -16,7 +16,8 @@ const resetValidity = 30 * time.Minute
 
 // RequestReset handles a forgot-password request: after the per-address throttle, the whole
 // job (lookup, token, email) runs in the background, so the answer is the same, equally fast,
-// whether or not login names an active user.
+// whether or not login names an active user whose email is verified; only such a user is sent
+// a link (email-verification design.md Decision 15).
 func (s *Service) RequestReset(login string, client Client) error {
 	if wait := s.throttle.Attempt("", "forgot:"+AddrKey(client.Addr), s.now()); wait > 0 {
 		return &ThrottledError{wait}
@@ -29,7 +30,7 @@ func (s *Service) RequestReset(login string, client Client) error {
 			s.log.Error("password reset request failed", "error", err)
 			return
 		}
-		if u.Active(s.now()) {
+		if u.Active(s.now()) && u.EmailVerified {
 			s.send(ctx, u, mail.Reset)
 		}
 	})
@@ -69,9 +70,9 @@ func (s *Service) SendSetPassword(u directory.User) {
 	s.mailer.Go(func(ctx context.Context) { s.send(ctx, u, mail.SetPassword) })
 }
 
-// send replaces the user's reset token with a new one and emails it, unless the current one
-// is less than a minute old (one email per user per minute, whoever asks). Failures are
-// logged without the token or the link.
+// send replaces the user's reset token with a new one for u's address and emails it, unless
+// the current one is less than a minute old (one email per user per minute, whoever asks).
+// Failures are logged without the token or the link.
 func (s *Service) send(ctx context.Context, u directory.User, template string) {
 	token, th := newToken()
 	now := s.ts()
@@ -92,7 +93,7 @@ func (s *Service) send(ctx context.Context, u directory.User, template string) {
 		}
 		sent = true
 		return tx.Create(&passwordReset{
-			ID: uuid.Must(uuid.NewV7()), UserID: u.ID, TokenHash: th, CreatedAt: now, ExpiresAt: now.Add(resetValidity),
+			ID: uuid.Must(uuid.NewV7()), UserID: u.ID, Email: u.Email, TokenHash: th, CreatedAt: now, ExpiresAt: now.Add(resetValidity),
 		}).Error
 	})
 	if errors.Is(err, gorm.ErrDuplicatedKey) {
@@ -115,7 +116,8 @@ func (s *Service) send(ctx context.Context, u directory.User, template string) {
 	s.log.Info("mail sent", "template", template, "user_id", u.ID)
 }
 
-// validReset finds the pending reset of token whose user is active.
+// validReset finds the pending reset of token whose user is active and still has the address
+// it was mailed to (email-verification design.md Decision 16).
 func (s *Service) validReset(tx *gorm.DB, token string) (passwordReset, directory.User, error) {
 	var r passwordReset
 	now := s.ts()
@@ -129,7 +131,7 @@ func (s *Service) validReset(tx *gorm.DB, token string) (passwordReset, director
 		return r, directory.User{}, err
 	}
 	var u directory.User
-	if err := tx.Where("id = ?", r.UserID).Take(&u).Error; err != nil || !u.Active(now) {
+	if err := tx.Where("id = ?", r.UserID).Take(&u).Error; err != nil || !u.Active(now) || u.Email != r.Email {
 		return r, u, ErrInvalidToken
 	}
 	return r, u, nil
@@ -141,8 +143,8 @@ func (s *Service) ValidResetToken(ctx context.Context, token string) bool {
 	return err == nil
 }
 
-// ResetPassword sets a new password through a reset token, consuming it, and ends every
-// session of the user.
+// ResetPassword sets a new password through a reset token, consuming it, ends every session of
+// the user and marks their email verified: the link proved receipt at it.
 func (s *Service) ResetPassword(ctx context.Context, token, newPassword string) error {
 	if err := CheckNew(newPassword); err != nil {
 		return err
@@ -172,6 +174,9 @@ func (s *Service) ResetPassword(ctx context.Context, token, newPassword string) 
 		if err := tx.Where("user_id = ?", u.ID).Delete(&Session{}).Error; err != nil {
 			return err
 		}
-		return s.dir.Record(tx, actorOf(u), "user.password.set", u.ID, directory.KindUser, nil, map[string]any{"via": "reset"})
+		if err := s.dir.Record(tx, actorOf(u), "user.password.set", u.ID, directory.KindUser, nil, map[string]any{"via": "reset"}); err != nil {
+			return err
+		}
+		return s.markVerified(tx, u.ID, r.Email, "reset")
 	})
 }

@@ -49,7 +49,7 @@ func (h *handler) mfa(w http.ResponseWriter, r *http.Request, st *state) {
 	if c, err := r.Cookie(cookieName); err == nil {
 		prev = c.Value
 	}
-	cookie, ret, err := h.auth.SecondFactor(r.Context(), pendingOf(r), f, h.client(r), prev)
+	out, ret, err := h.auth.SecondFactor(r.Context(), pendingOf(r), f, h.client(r), prev)
 	var th *auth.ThrottledError
 	switch {
 	case errors.As(err, &th):
@@ -61,9 +61,11 @@ func (h *handler) mfa(w http.ResponseWriter, r *http.Request, st *state) {
 		h.renderMFA(w, r, st, http.StatusUnauthorized, msgWrongFactor)
 	case err != nil:
 		h.fail(w, r, err)
+	case out.Verify != "":
+		startVerify(w, out.Verify)
 	default:
 		clearPending(w)
-		setCookie(w, cookie)
+		setCookie(w, out.Cookie)
 		redirect(w, safeReturn(ret))
 	}
 }
@@ -75,7 +77,7 @@ func (h *handler) passkeyLogin(w http.ResponseWriter, r *http.Request, st *state
 	if c, err := r.Cookie(cookieName); err == nil {
 		prev = c.Value
 	}
-	cookie, err := h.auth.PasskeyLogin(r.Context(), r.PostFormValue("state"), []byte(r.PostFormValue("credential")), h.client(r), prev)
+	out, err := h.auth.PasskeyLogin(r.Context(), r.PostFormValue("state"), []byte(r.PostFormValue("credential")), ret, h.client(r), prev)
 	var th *auth.ThrottledError
 	switch {
 	case errors.As(err, &th):
@@ -84,8 +86,10 @@ func (h *handler) passkeyLogin(w http.ResponseWriter, r *http.Request, st *state
 		h.renderLogin(w, r, http.StatusUnauthorized, &view{st: st, Error: msgPasskeyFailed, Return: ret})
 	case err != nil:
 		h.fail(w, r, err)
+	case out.Verify != "":
+		startVerify(w, out.Verify)
 	default:
-		setCookie(w, cookie)
+		setCookie(w, out.Cookie)
 		redirect(w, ret)
 	}
 }

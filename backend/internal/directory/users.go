@@ -134,9 +134,10 @@ func (s *Service) CreateUser(ctx context.Context, actor Actor, folderID uuid.UUI
 }
 
 // SignUpUser creates a user who signed up (self-signup design.md Decision 9): id from the link,
-// in folderID, enabled, approved now unless awaiting, the user as actor of user.create (detail:
-// the attributes, "via": "signup", "client_id", "awaiting"), and then, in the same transaction,
-// then (auth's password hash). A taken username or email, or the id already used, is a
+// in folderID, enabled, approved now unless awaiting, its email verified (the sign-up link was
+// mailed there), the user as actor of user.create (detail: the attributes, "via": "signup",
+// "client_id", "awaiting") and of user.email.verified, and then, in the same transaction, then
+// (auth's password hash). A taken username or email, or the id already used, is a
 // *ConflictError; a folder that does not exist is ErrNotFound.
 func (s *Service) SignUpUser(ctx context.Context, id, folderID uuid.UUID, in UserInput, awaiting bool,
 	clientID string, then func(tx *gorm.DB, u User) error) (User, error) {
@@ -164,12 +165,17 @@ func (s *Service) SignUpUser(ctx context.Context, id, folderID uuid.UUID, in Use
 		if !awaiting {
 			u.ApprovedAt = &u.CreatedAt
 		}
+		u.EmailVerified = true
 		if err := tx.Create(&u).Error; err != nil {
 			return err
 		}
 		d := userAttrs(&u)
 		d["via"], d["client_id"], d["awaiting"] = "signup", clientID, awaiting
 		if err := s.record(tx, actor, "user.create", u.ID, KindUser, nil, d); err != nil {
+			return err
+		}
+		if err := s.record(tx, actor, "user.email.verified", u.ID, KindUser, nil,
+			map[string]any{"username": u.Username, "via": "signup"}); err != nil {
 			return err
 		}
 		if then != nil {
@@ -214,7 +220,9 @@ func (s *Service) UserCreated(ctx context.Context, id uuid.UUID) (bool, error) {
 	return exists(s.db.WithContext(ctx), &AuditEvent{}, "target_id = ? AND action = ?", id, "user.create")
 }
 
-// UpdateUser applies p. The audit event lists each changed field with its old and new value.
+// UpdateUser applies p. The audit event lists each changed field with its old and new value. A
+// change of the email clears EmailVerified in the same row update (listed as email_verified
+// when it was set) and calls EmailChanged.
 func (s *Service) UpdateUser(ctx context.Context, actor Actor, id uuid.UUID, p UserPatch) (User, error) {
 	var u User
 	err := s.write(ctx, actor, ErrNotFound, func(tx *gorm.DB) error {
@@ -231,6 +239,9 @@ func (s *Service) UpdateUser(ctx context.Context, actor Actor, id uuid.UUID, p U
 		}
 		setStr("username", &u.Username, p.Username)
 		setStr("email", &u.Email, p.Email)
+		if _, ok := changes["email"]; ok && u.EmailVerified {
+			changes["email_verified"] = [2]any{true, false}
+		}
 		setStr("display_name", &u.DisplayName, p.DisplayName)
 		setStr("given_name", &u.GivenName, p.GivenName)
 		setStr("family_name", &u.FamilyName, p.FamilyName)
@@ -256,11 +267,19 @@ func (s *Service) UpdateUser(ctx context.Context, actor Actor, id uuid.UUID, p U
 			return err
 		}
 		u.UpdatedAt = s.ts()
-		if err := tx.Model(&User{}).Where("id = ?", u.ID).Updates(map[string]any{
+		cols := map[string]any{
 			"username": u.Username, "username_key": u.UsernameKey, "email": u.Email, "email_key": u.EmailKey,
 			"display_name": u.DisplayName, "display_name_key": u.DisplayNameKey, "given_name": u.GivenName, "family_name": u.FamilyName,
 			"enabled": u.Enabled, "expires_at": u.ExpiresAt, "updated_at": u.UpdatedAt,
-		}).Error; err != nil {
+		}
+		_, emailChanged := changes["email"]
+		if emailChanged {
+			// Only with the address: an unrelated change must not write back a flag that a
+			// verification set since the row was read (email-verification design.md Decision 16).
+			u.EmailVerified = false
+			cols["email_verified"] = false
+		}
+		if err := tx.Model(&User{}).Where("id = ?", u.ID).Updates(cols).Error; err != nil {
 			return err
 		}
 		if !wasActive || !u.Active(s.now()) {
@@ -275,7 +294,7 @@ func (s *Service) UpdateUser(ctx context.Context, actor Actor, id uuid.UUID, p U
 				}
 			}
 		}
-		if _, ok := changes["email"]; ok && s.EmailChanged != nil {
+		if emailChanged && s.EmailChanged != nil {
 			if err := s.EmailChanged(tx, u.ID); err != nil {
 				return err
 			}

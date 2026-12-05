@@ -104,14 +104,19 @@ func TestPages(t *testing.T) {
 		s := &site{mux: http.NewServeMux(), mail: rec}
 		Mount(Deps{Auth: a, Dir: dir, Access: access.New(gdb, dir), Log: log, Profile: testApp}).Base(s.mux)
 
-		// Set alice's password through the forgot/reset pages.
+		// alice's address is not verified: forgot sends nothing, with the same answer.
 		resp := s.do(t, "POST", "/password/forgot", "", url.Values{"login": {"alice"}})
 		known := body(resp)
-		if resp.StatusCode != 200 || len(rec.sent) != 1 {
-			t.Fatalf("forgot: %d, %d mails", resp.StatusCode, len(rec.sent))
+		if resp.StatusCode != 200 || len(rec.sent) != 0 {
+			t.Fatalf("forgot, unverified: %d, %d mails", resp.StatusCode, len(rec.sent))
 		}
 		if b := body(s.do(t, "POST", "/password/forgot", "", url.Values{"login": {"nobody@example.org"}})); b != known {
 			t.Error("forgot answers differently for an unknown name")
+		}
+		// Set alice's password through an administrator's reset and the reset page, which
+		// verifies her address.
+		if err := a.SendReset(ctx, directory.System, alice.ID); err != nil || len(rec.sent) != 1 {
+			t.Fatalf("admin reset: %v, %d mails", err, len(rec.sent))
 		}
 		link, _ := url.Parse(rec.sent[0].Data["Link"])
 		resp = s.do(t, "GET", link.RequestURI(), "", nil)
@@ -127,6 +132,13 @@ func TestPages(t *testing.T) {
 		resp = s.do(t, "POST", "/password/reset", "", url.Values{"token": {token}, "new": {pw}, "repeat": {pw}})
 		if resp.StatusCode != 303 || resp.Header.Get("Location") != "/login?reset=1" {
 			t.Fatalf("reset: %d %s", resp.StatusCode, body(resp))
+		}
+		if u, _ := dir.User(ctx, alice.ID); !u.EmailVerified {
+			t.Error("reset did not verify the address")
+		}
+		// Verified now: forgot sends, with the same answer.
+		if b := body(s.do(t, "POST", "/password/forgot", "", url.Values{"login": {"alice"}})); b != known || len(rec.sent) != 2 {
+			t.Errorf("forgot, verified: %d mails, same answer %v", len(rec.sent), b == known)
 		}
 
 		if resp := s.do(t, "GET", "/", "", nil); resp.Header.Get("Location") != "/login" {
