@@ -6,9 +6,9 @@ order: 4
 
 ## Getting there
 
-Open `/admin/` on your idp (for example `https://www.idp.acmealias.org/admin/`), or follow the
-**Administration** link in the top bar of My profile, which appears once you hold at least one access
-entry. If your operator runs the admin app on its own address (for example
+Open `/admin/` on your idp (for example `https://www.idp.acmealias.org/admin/`), or choose
+**Administration** in the menu under your picture and name in My profile, which appears once you hold
+at least one access entry. If your operator runs the admin app on its own address (for example
 `https://admin.idp.acmealias.org/admin/`), the link takes you there; you sign in once on the idp and
 the admin app picks up that sign-in.
 
@@ -27,7 +27,8 @@ nothing this account may administer" and a link back to My profile.
 
 - **Overview** (the landing page): your roots, what you may and may not do on each, counts of users,
   groups, clients and folders you can see, and, for whole-directory administrators, the
-  [sign-in statistics](#sign-in-statistics) card and the latest audit events.
+  [sign-in statistics](#sign-in-statistics) card and the latest audit events; then, for everyone,
+  **My applications**: your own applications as My apps lists them (left out when there are none).
 - **Users, Groups, Clients, Folders**: paged lists of the objects of that kind you can read, with a
   search field and a "New …" button when you hold `create` on some folder. The Users list hides
   inactive users (disabled, expired, awaiting approval) unless you include them, and has an

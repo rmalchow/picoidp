@@ -176,8 +176,9 @@ My profile lives at `/profile/` and has three sections.
 
 ### My apps
 
-The applications you may open, each a link. An application only appears if your administrators gave
-it a start address and you are allowed to sign in to it. "No applications available." means there
+The applications you may open, each a link, with the application's logo where its administrators set
+one on its login theme (otherwise a generic application icon). An application only appears if your
+administrators gave it a start address and you are allowed to sign in to it. "No applications available." means there
 is none yet; that is not an error.
 
 ### Profile
@@ -210,7 +211,8 @@ above.
 
 ### Administration link
 
-If you hold any access entry in the directory, the top bar of My profile also links to the admin app.
+If you hold any access entry in the directory, the menu under your picture and name in My profile
+offers **Administration** as its first item, which opens the admin app.
 
 ## New accounts by sign-up
 

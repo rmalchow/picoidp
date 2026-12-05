@@ -192,6 +192,10 @@ The **My apps** section of My profile lists every client that **has a launch URL
 user**, by name. A client without a launch URL (an API, a backup job) is never listed. There is no
 other application directory.
 
+Each entry shows the logo of the client's own [login theme](/docs/users/theming/) (not the default
+theme's), or a generic application icon when the client's theme has none. The same list appears on
+the admin app's Overview as **My applications**.
+
 ## Signing out of an application
 
 An application can send the user to the idp's logout endpoint to sign out of the idp as well. If it
