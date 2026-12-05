@@ -1622,5 +1622,41 @@ func TestAdminFlowRestart(t *testing.T) {
 		if _, set := cookieValue(resp, adminCookie); resp.StatusCode != 303 || set || resp.Header.Get("Location") != "/login?restart=1" {
 			t.Errorf("unreadable cookie: %d %s", resp.StatusCode, resp.Header.Get("Location"))
 		}
+
+		// A flow cookie the browser still sends after its seal expired (a clock that let it live):
+		// a restart for an unmarked flow, the error page for a marked one; its code is not redeemed.
+		for _, x := range []struct {
+			target string
+			want   int
+		}{{"/login", 303}, {"/login?restart=1", 400}} {
+			_, loc := start(x.target)
+			cb := authorize(loc, alice)
+			st := cb.Query().Get("state")
+			expired, err := testKeys.Seal(adminFlowPurpose, adminFlow{State: st, Verifier: "v", Return: "/admin/"}, -time.Minute)
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp := f.req("GET", adminHost, cb.RequestURI(), nil, adminFlowPrefix+st[:8]+"="+expired)
+			if _, set := cookieValue(resp, adminCookie); resp.StatusCode != x.want || set {
+				t.Errorf("expired seal %s: %d %s", x.target, resp.StatusCode, resp.Header.Get("Location"))
+			}
+			if codeUsed(t, gdb, cb.Query().Get("code")) {
+				t.Errorf("expired seal %s: code redeemed", x.target)
+			}
+		}
+
+		// A valid flow whose code AdminSignIn refuses (replayed after use) is the error page, not a
+		// restart (design Decision 5), for an unmarked and a marked flow alike.
+		for _, target := range []string{"/login", "/login?restart=1"} {
+			flow, loc := start(target)
+			cb := authorize(loc, alice)
+			if resp := f.req("GET", adminHost, cb.RequestURI(), nil, flow); resp.StatusCode != 303 {
+				t.Fatalf("first callback %s: %d", target, resp.StatusCode)
+			}
+			resp := f.req("GET", adminHost, cb.RequestURI(), nil, flow)
+			if _, set := cookieValue(resp, adminCookie); resp.StatusCode != 400 || set {
+				t.Errorf("replayed code %s: %d %s", target, resp.StatusCode, resp.Header.Get("Location"))
+			}
+		}
 	})
 }
