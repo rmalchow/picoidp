@@ -69,11 +69,15 @@ func listedGroups(tx *gorm.DB, clientID uuid.UUID) (map[uuid.UUID]bool, error) {
 	return m, nil
 }
 
-// Application is a client a user may open from My apps.
+// Application is a client a user may open from My apps. ID is the client's object id, for
+// looking up its theme's logo; LogoURL is filled by the web layer (app-navigation design
+// Decision 3).
 type Application struct {
-	ClientID  string `json:"client_id"`
-	Name      string `json:"name"`
-	LaunchURL string `json:"launch_url"`
+	ID        uuid.UUID `json:"-"`
+	ClientID  string    `json:"client_id"`
+	Name      string    `json:"name"`
+	LaunchURL string    `json:"launch_url"`
+	LogoURL   string    `json:"logo_url,omitempty"`
 }
 
 // Applications lists the clients with a launch URL whose gate admits the user, by name, then
@@ -107,7 +111,7 @@ func (s *Service) Applications(ctx context.Context, userID uuid.UUID) ([]Applica
 		return nil, err
 	}
 	for _, c := range cs {
-		out = append(out, Application{ClientID: c.Slug, Name: c.Name, LaunchURL: c.LaunchURL})
+		out = append(out, Application{ID: c.ID, ClientID: c.Slug, Name: c.Name, LaunchURL: c.LaunchURL})
 	}
 	slices.SortFunc(out, func(a, b Application) int {
 		return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.ClientID, b.ClientID))

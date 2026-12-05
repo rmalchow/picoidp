@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/google/uuid"
+
 	"gitlab.rand0m.me/share/idp/backend/internal/auth"
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
 	"gitlab.rand0m.me/share/idp/backend/internal/oidc"
@@ -140,10 +142,34 @@ func (h *handler) rpLogout(w http.ResponseWriter, r *http.Request, st *state) {
 // applications is GET /api/me/applications: the clients with a launch URL the gate admits the
 // caller to (design.md Decision 16).
 func (h *handler) applications(w http.ResponseWriter, r *http.Request, m me) {
-	apps, err := h.oidc.Applications(r.Context(), m.cur.User.ID)
+	h.writeApplications(w, r, m.cur.User.ID, h.apiFail)
+}
+
+// adminApplications is GET /api/applications: the caller's My apps list over the admin API
+// (app-navigation design Decision 1).
+func (h *handler) adminApplications(w http.ResponseWriter, r *http.Request, a adm) {
+	h.writeApplications(w, r, a.user.ID, h.adminFail)
+}
+
+// writeApplications writes the user's applications, each with its client theme's own logo as a
+// host-relative versioned URL when it has one (app-navigation design Decision 3); fail answers
+// an error with the calling API's table.
+func (h *handler) writeApplications(w http.ResponseWriter, r *http.Request, userID uuid.UUID,
+	fail func(http.ResponseWriter, *http.Request, error)) {
+	apps, err := h.oidc.Applications(r.Context(), userID)
 	if err != nil {
-		h.apiFail(w, r, err)
+		fail(w, r, err)
 		return
+	}
+	for i := range apps {
+		_, digest, err := h.dir.ThemeImageDigest(r.Context(), apps[i].ID, "logo")
+		if errors.Is(err, directory.ErrNotFound) {
+			continue
+		} else if err != nil {
+			fail(w, r, err)
+			return
+		}
+		apps[i].LogoURL = "/theme/" + themeKey(apps[i].ID) + "/logo?v=" + version(digest)
 	}
 	writeJSON(w, http.StatusOK, apps)
 }

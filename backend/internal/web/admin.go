@@ -145,6 +145,9 @@ func (h *handler) mountAdminAPI(mux *http.ServeMux) {
 	} {
 		mux.Handle(pattern, h.adminAPI(fn))
 	}
+	if h.oidc != nil { // as /api/me/applications (app-navigation design Decision 1)
+		mux.Handle("GET /api/applications", h.adminAPI(h.adminApplications))
+	}
 }
 
 // adminFail answers err with the admin API's error table (design.md Decision 11), falling back
