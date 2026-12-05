@@ -145,19 +145,22 @@ func clientAddr(next http.Handler, client func(*http.Request) netip.Addr, mode c
 }
 
 // accessLog writes one line per request, with the client address in its recorded form when
-// there is one. The query string is never logged: OAuth codes and
-// state, and reset tokens, travel in it.
+// there is one; request_id is added by Handler, which wraps the process's log handler. The
+// query string is never logged: OAuth codes and state, and reset tokens, travel in it.
 func accessLog(next http.Handler, log *slog.Logger) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		sw := &statusWriter{ResponseWriter: w, status: http.StatusOK}
 		defer func() {
+			status := sw.status
+			if !sw.wroteHeader && r.Context().Err() != nil {
+				status = 499 // the connection closed before any answer; nothing is sent
+			}
 			attrs := []any{
 				"method", r.Method,
 				"path", r.URL.Path,
-				"status", sw.status,
+				"status", status,
 				"duration", time.Since(start),
-				"request_id", RequestID(r.Context()),
 			}
 			if c := clientaddr.From(r.Context()); c != "" {
 				attrs = append(attrs, "client", c)
@@ -179,6 +182,12 @@ func (w *statusWriter) WriteHeader(status int) {
 		w.status, w.wroteHeader = status, true
 	}
 	w.ResponseWriter.WriteHeader(status)
+}
+
+// Write marks the header as written: the first Write without WriteHeader is net/http's implicit 200.
+func (w *statusWriter) Write(b []byte) (int, error) {
+	w.wroteHeader = true
+	return w.ResponseWriter.Write(b)
 }
 
 // Unwrap lets http.ResponseController reach the underlying writer (Flush, deadlines).

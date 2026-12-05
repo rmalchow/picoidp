@@ -2,6 +2,7 @@ package web
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -72,7 +73,7 @@ var accentPattern = regexp.MustCompile(`^#[0-9a-f]{6}$`)
 
 // merge lays own (a client's settings, or empty) over def. An accent that is not exactly
 // #rrggbb (a hand-edited row) is left out and logged: this is where a stored string becomes CSS.
-func (h *handler) merge(def, own directory.Settings) mergedTheme {
+func (h *handler) merge(ctx context.Context, def, own directory.Settings) mergedTheme {
 	pick := func(a, b string) string {
 		if a != "" {
 			return a
@@ -89,7 +90,7 @@ func (h *handler) merge(def, own directory.Settings) mergedTheme {
 	}
 	if !accentPattern.MatchString(m.accent) {
 		if m.accent != "" {
-			h.log.Error("theme accent not used: not #rrggbb", "settings", m.cssKey)
+			h.log.ErrorContext(ctx, "theme accent not used: not #rrggbb", "settings", m.cssKey)
 		}
 		m.accent = ""
 	}
@@ -203,7 +204,7 @@ func (h *handler) pageTheme(r *http.Request, v *view) pageTheme {
 		h.log.ErrorContext(r.Context(), "theme not read", "error", err)
 		return builtinTheme()
 	}
-	return h.merge(def, own).page()
+	return h.merge(r.Context(), def, own).page()
 }
 
 // cacheFor sets the caching headers of a theme file whose content has digest: a year when the
@@ -240,7 +241,7 @@ func (h *handler) themeStylesheet(w http.ResponseWriter, r *http.Request) {
 	if id == directory.DefaultSettingsID {
 		own = directory.Settings{}
 	}
-	css := h.merge(def, own).css()
+	css := h.merge(r.Context(), def, own).css()
 	w.Header().Set("Content-Type", "text/css; charset=utf-8")
 	cacheFor(w, r, digestOf(css))
 	http.ServeContent(w, r, "", time.Time{}, strings.NewReader(css))

@@ -37,7 +37,7 @@ func (c *clientIP) of(r *http.Request) netip.Addr {
 	if len(c.trusted) == 0 {
 		if len(xff) > 0 {
 			c.warn.Do(func() {
-				c.log.Warn("request carries X-Forwarded-For but IDP_TRUSTED_PROXIES is empty; client addresses are the proxy's", "peer", peer.String())
+				c.log.WarnContext(r.Context(), "request carries X-Forwarded-For but IDP_TRUSTED_PROXIES is empty; client addresses are the proxy's", "peer", peer.String())
 			})
 		}
 		return peer

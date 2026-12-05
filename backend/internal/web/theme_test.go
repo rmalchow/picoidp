@@ -94,7 +94,7 @@ func TestThemeCSS(t *testing.T) {
 			":root {\n  --accent: #0b5cad;\n  --backdrop: url(\"/theme/default/background?v=e4e4e4e4e4e4e4e4\");\n}\n"},
 		{"hand-edited accent", directory.Theme{Accent: "red;}"}, directory.Theme{}, ":root {\n}\n"},
 	} {
-		m := h.merge(directory.Settings{Theme: c.def}, directory.Settings{ID: crm, Theme: c.own})
+		m := h.merge(context.Background(), directory.Settings{Theme: c.def}, directory.Settings{ID: crm, Theme: c.own})
 		if got := m.css(); got != c.want {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
 		}

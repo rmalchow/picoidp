@@ -147,7 +147,7 @@ func (h *handler) apiFail(w http.ResponseWriter, r *http.Request, err error) {
 	case r.Context().Err() != nil && errors.Is(err, context.Canceled):
 		// the client is gone
 	default:
-		h.log.ErrorContext(r.Context(), "request failed", "path", r.URL.Path, "error", err)
+		h.log.ErrorContext(r.Context(), "request failed", "path", r.URL.Path, "method", r.Method, "error", err)
 		apiError(w, http.StatusInternalServerError, "internal", "something went wrong", "")
 	}
 }

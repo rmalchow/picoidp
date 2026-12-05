@@ -55,7 +55,7 @@ func run(ctx context.Context, environ []string, out io.Writer) int {
 	if cfg.LogFormat == "text" {
 		h = slog.NewTextHandler(out, opts)
 	}
-	log := slog.New(h)
+	log := slog.New(server.Handler{Handler: h})
 	log.Info("starting", "version", version, "base_url", cfg.BaseURL, "admin_url", cfg.AdminURL,
 		"audit_client_address", string(cfg.AuditClientAddress))
 	for _, name := range unknown {

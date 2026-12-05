@@ -243,13 +243,13 @@ func (s *Service) FinishPasskeyRegistration(ctx context.Context, cur *Current, n
 	}
 	parsed, err := protocol.ParseCredentialCreationResponseBytes(credential)
 	if err != nil {
-		s.passkeyRefused("parse", cur.User.ID, err)
+		s.passkeyRefused(ctx, "parse", cur.User.ID, err)
 		return Passkey{}, nil, ErrPasskeyFailed
 	}
 	u := cur.User
 	cred, err := s.wa.CreateCredential(waUser{u: u}, st.Data, parsed)
 	if err != nil {
-		s.passkeyRefused("verify", u.ID, err)
+		s.passkeyRefused(ctx, "verify", u.ID, err)
 		return Passkey{}, nil, ErrPasskeyFailed
 	}
 	// The default's passkey uses in force now, never those of the options (passkey-matrix
@@ -259,7 +259,7 @@ func (s *Service) FinishPasskeyRegistration(ctx context.Context, cur *Current, n
 		return Passkey{}, nil, err
 	}
 	if k := directory.KindOf(cred.Flags.BackupEligible, cred.Flags.UserVerified); !accepts(pol, k, ceremonyRegister) {
-		s.passkeyRefused("policy", u.ID, fmt.Errorf("an answer of kind %s is not accepted by the default sign-in policy", k))
+		s.passkeyRefused(ctx, "policy", u.ID, fmt.Errorf("an answer of kind %s is not accepted by the default sign-in policy", k))
 		return Passkey{}, nil, ErrPasskeyFailed
 	}
 	tr := make([]string, 0, len(cred.Transport))
@@ -620,11 +620,11 @@ func (s *Service) checkPasskey(ctx context.Context, u directory.User, purpose st
 
 // passkeyRefused logs why go-webauthn refused a registration answer. Its errors name the check
 // that failed (origin, RP ID hash, flags, challenge) and carry no key material.
-func (s *Service) passkeyRefused(step string, userID uuid.UUID, err error) {
+func (s *Service) passkeyRefused(ctx context.Context, step string, userID uuid.UUID, err error) {
 	var pe *protocol.Error
 	if errors.As(err, &pe) {
-		s.log.Warn("passkey registration refused", "step", step, "user_id", userID, "error", pe.Details, "info", pe.DevInfo)
+		s.log.WarnContext(ctx, "passkey registration refused", "step", step, "user_id", userID, "error", pe.Details, "info", pe.DevInfo)
 		return
 	}
-	s.log.Warn("passkey registration refused", "step", step, "user_id", userID, "error", err)
+	s.log.WarnContext(ctx, "passkey registration refused", "step", step, "user_id", userID, "error", err)
 }

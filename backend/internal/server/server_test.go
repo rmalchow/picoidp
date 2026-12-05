@@ -35,7 +35,7 @@ func testServer(t *testing.T) (*http.Server, *bytes.Buffer, func() error) {
 	}
 	t.Cleanup(func() { _ = sqlDB.Close() })
 	var buf bytes.Buffer
-	return New(sqlDB, slog.New(slog.NewTextHandler(&buf, nil)), "", nil, nil, nil, clientaddr.Full), &buf, sqlDB.Close
+	return New(sqlDB, slog.New(Handler{slog.NewTextHandler(&buf, nil)}), "", nil, nil, nil, clientaddr.Full), &buf, sqlDB.Close
 }
 
 func serve(srv *http.Server, r *http.Request) *httptest.ResponseRecorder {
@@ -100,7 +100,7 @@ func TestAccessLogClient(t *testing.T) {
 					w.WriteHeader(401)
 				})
 			}
-			srv := New(nil, slog.New(slog.NewTextHandler(&buf, nil)), "", []func(*http.ServeMux){mount}, nil, peer, c.mode)
+			srv := New(nil, slog.New(Handler{slog.NewTextHandler(&buf, nil)}), "", []func(*http.ServeMux){mount}, nil, peer, c.mode)
 			r := httptest.NewRequest("POST", "/login", nil)
 			r.RemoteAddr = "203.0.113.7:51234"
 			serve(srv, r)
@@ -269,5 +269,55 @@ func TestHostDispatch(t *testing.T) {
 	r.Host = "admin.idp.acmealias.org"
 	if w := serve(srv, r); w.Code != 200 {
 		t.Errorf("livez on the admin host: %d", w.Code)
+	}
+}
+
+// TestErrorLineRequestID: a line a handler logs with its request context carries the same
+// request_id as the access line.
+func TestErrorLineRequestID(t *testing.T) {
+	var buf bytes.Buffer
+	log := slog.New(Handler{slog.NewTextHandler(&buf, nil)})
+	mount := func(mux *http.ServeMux) {
+		mux.HandleFunc("POST /login/mfa", func(w http.ResponseWriter, r *http.Request) {
+			log.ErrorContext(r.Context(), "request failed", "path", r.URL.Path)
+			w.WriteHeader(500)
+		})
+	}
+	srv := New(nil, log, "", []func(*http.ServeMux){mount}, nil, nil, clientaddr.None)
+	r := httptest.NewRequest("POST", "/login/mfa", nil)
+	r.Header.Set("X-Request-Id", "req-42")
+	serve(srv, r)
+	lines := strings.Split(strings.TrimSpace(buf.String()), "\n")
+	if len(lines) != 2 {
+		t.Fatalf("%d lines, want 2: %s", len(lines), buf.String())
+	}
+	for _, l := range lines {
+		if !strings.Contains(l, "request_id=req-42") || strings.Count(l, "request_id=") != 1 {
+			t.Errorf("line without exactly one request_id=req-42: %s", l)
+		}
+	}
+}
+
+// TestAccessLogAbandoned: a request whose context is cancelled and which wrote nothing is logged
+// as 499; one that wrote a body without WriteHeader is still 200.
+func TestAccessLogAbandoned(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		h    http.HandlerFunc
+		want string
+	}{
+		{"nothing written", func(http.ResponseWriter, *http.Request) {}, "status=499"},
+		{"implicit 200", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("{}")) }, "status=200"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			ctx, cancel := context.WithCancel(context.Background())
+			cancel()
+			r := httptest.NewRequest("GET", "/.well-known/openid-configuration", nil).WithContext(ctx)
+			accessLog(c.h, slog.New(slog.NewTextHandler(&buf, nil))).ServeHTTP(httptest.NewRecorder(), r)
+			if !strings.Contains(buf.String(), c.want) {
+				t.Errorf("want %s: %s", c.want, buf.String())
+			}
+		})
 	}
 }

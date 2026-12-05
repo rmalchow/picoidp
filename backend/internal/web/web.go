@@ -385,8 +385,13 @@ func (h *handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	if r.Context().Err() != nil && errors.Is(err, context.Canceled) {
 		return // the client is gone
 	}
-	h.log.ErrorContext(r.Context(), "request failed", "path", r.URL.Path, "error", err)
-	h.render(w, r, http.StatusInternalServerError, "notice", &view{builtin: true, Notice: "Something went wrong. Please try again later."})
+	h.log.ErrorContext(r.Context(), "request failed", "path", r.URL.Path, "method", r.Method, "error", err)
+	// The request id, set by the server's middleware; no full stop after it, so a copied id is exact.
+	msg := "Something went wrong. Please try again later."
+	if id := w.Header().Get("X-Request-Id"); id != "" {
+		msg += " Reference: " + id
+	}
+	h.render(w, r, http.StatusInternalServerError, "notice", &view{builtin: true, Notice: msg})
 }
 
 func (h *handler) throttled(w http.ResponseWriter, r *http.Request, st *state, wait time.Duration) {
