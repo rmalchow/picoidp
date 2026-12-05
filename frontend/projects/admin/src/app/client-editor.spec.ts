@@ -11,6 +11,7 @@ const client = (principals: Principal[], launch_url = '') =>
     folder_id: null, permissions: ['read', 'write'], created_at: '', updated_at: '', redirect_uris: [],
     post_logout_redirect_uris: [], grant_types: ['authorization_code'], launch_url, send_groups: true,
     groups_format: 'name', access_token_ttl: null, online_ttl: null, offline_idle_ttl: null, offline_max_ttl: null,
+    logo: '', logo_url: null,
     principals,
   }) as ClientObj;
 
