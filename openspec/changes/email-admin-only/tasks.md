@@ -1,0 +1,26 @@
+Paths are under `backend/` or `frontend/projects/profile/src/app/` unless written out. Store tests run on
+SQLite, PostgreSQL and MariaDB (`internal/db/dbtest`, `development/dev test`).
+
+## 1. Backend (design Decisions 1-4)
+
+- [ ] 1.1 `internal/web/me.go` `patchMe`: after building the `UserPatch` (the `same(...)` step), answer 403 `forbidden` with field `email` and message "only an administrator can change your email" when `p.Email != nil`, before `CanUpdateUser`; nothing else in the handler changes
+- [ ] 1.2 `internal/web/me.go` `profileOf`: with `write` on themselves, append only `"username"` to `Editable`
+- [ ] 1.3 `internal/web/me_test.go`: the "email with write" case becomes a refusal (403, `field` `email`, email unchanged in the store, no `user.update` event for it); `GET /api/me` with `write` on herself lists `username` and not `email`; the whole-form round trip with the current email still answers 200; the username change with `write` still works
+- [ ] 1.4 `internal/web/admin_test.go`: an administrator holding `write` on their own user object changes their own email with `PATCH /api/objects/{id}` (200, stored); `access.CanUpdateUser` and its tests stay untouched
+
+## 2. Profile app (Decision 6)
+
+- [ ] 2.1 `profile.ts`: the email's hint "Only an administrator can change this." shown whenever the email is shown, not only in edit mode; input still driven by `editable`; the component's doc comment updated
+- [ ] 2.2 `profile.spec.ts` (new): with `editable` containing `username` but not `email`, in edit mode the username is an input, the email is text with the hint, and no email input exists; outside edit mode the email's hint is shown
+
+## 3. Docs
+
+- [ ] 3.1 `docs/users/overview.md` (limits list), `docs/users/caveats-and-faq.md` ("Users hold nothing on themselves" and "Can I change my email address or username?"), `docs/users/signing-in.md` (Profile section): the email is changed only by an administrator; `write` on oneself still allows the username
+
+## 4. Checks
+
+- [ ] 4.1 `development/dev check` passes
+- [ ] 4.2 `development/dev test` passes (store tests on all three databases)
+- [ ] 4.3 `development/dev ui-check` passes
+- [ ] 4.4 `npx openspec validate email-admin-only --strict` passes
+- [ ] 4.5 Owner hand check in the browser (My profile as a user holding `write` on herself: email read-only with the hint, username editable) — deferred to the owner
