@@ -276,6 +276,12 @@ minimum width and height, so the header does not change height or reflow when Ed
 Save / Cancel. Cancel becomes a `ghost` button, as in the Sign-in panel. The rule is one line in
 `profile.ts`'s styles.
 
+The `ghost` button style (transparent border and background, a hover tint) exists only in the admin
+app's global `frontend/projects/admin/src/styles.scss`, not in the kit, so the profile app does not
+have it. The implementation adds the same two declarations to `profile.ts`'s component styles,
+scoped to this component. *Rejected:* moving `button.ghost` into the kit's `_forms.scss`, which
+would change the admin app's stylesheet as well, outside this change's scope.
+
 *Rejected: moving the rule into the kit as a `.kit-section-head` modifier.* It would touch the admin
 app's Sign-in panel too, a change outside this one's scope, for one line of CSS in two places.
 
