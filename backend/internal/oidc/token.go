@@ -84,10 +84,13 @@ func (s *Service) authenticate(ctx context.Context, r *http.Request, form url.Va
 	return c, nil
 }
 
+// grantTypes are the grant types the token endpoint supports.
+var grantTypes = []string{directory.GrantAuthorizationCode, directory.GrantRefreshToken, directory.GrantClientCredentials}
+
 // token answers a token request whose form is already parsed and authenticated.
 func (s *Service) token(ctx context.Context, c directory.Client, form url.Values) (tokenResponse, error) {
 	gt := form.Get("grant_type")
-	if !slices.Contains([]string{directory.GrantAuthorizationCode, directory.GrantRefreshToken, directory.GrantClientCredentials}, gt) {
+	if !slices.Contains(grantTypes, gt) {
 		return tokenResponse{}, badRequest("unsupported_grant_type", "")
 	}
 	if !c.Allows(gt) || (gt == directory.GrantClientCredentials && !c.Confidential) {
@@ -116,14 +119,14 @@ func (s *Service) exchangeCode(ctx context.Context, c directory.Client, form url
 	if g.CodeUsedAt != nil || !now.Before(g.ExpiresAt) || g.ClientID != c.ID || g.RedirectURI != form.Get("redirect_uri") ||
 		subtle.ConstantTimeCompare([]byte(s256(form.Get("code_verifier"))), []byte(g.CodeChallenge)) != 1 {
 		// A code seen twice, late or with the wrong binding: someone else may have it.
-		return tokenResponse{}, s.revoke(ctx, g.ID, invalidGrant("the code is invalid, expired or already used"))
+		return tokenResponse{}, s.revoke(ctx, c, g, invalidGrant("the code is invalid, expired or already used"))
 	}
 	ok, meets, u, groups, err := s.grantAlive(ctx, c, g)
 	if err != nil {
 		return tokenResponse{}, err
 	}
 	if !ok {
-		return tokenResponse{}, s.revoke(ctx, g.ID, invalidGrant("no access"))
+		return tokenResponse{}, s.revoke(ctx, c, g, invalidGrant("no access"))
 	}
 	if !meets {
 		return tokenResponse{}, invalidGrant("the sign-in does not meet the client's sign-in policy")
@@ -144,16 +147,29 @@ func (s *Service) exchangeCode(ctx context.Context, c directory.Client, form url
 		return tokenResponse{}, err
 	}
 	if !done {
-		return tokenResponse{}, s.revoke(ctx, g.ID, invalidGrant("the code is already used"))
+		return tokenResponse{}, s.revoke(ctx, c, g, invalidGrant("the code is already used"))
 	}
 	return s.userTokens(ctx, c, g, g.Scope, u, groups, refresh)
 }
 
-func (s *Service) revoke(ctx context.Context, id uuid.UUID, answer error) error {
-	if err := s.deleteGrant(ctx, id); err != nil {
+// revoke deletes sign-in g, which client c presented, and returns answer; it logs why, before
+// the delete, so a failed delete still leaves a trace.
+func (s *Service) revoke(ctx context.Context, c directory.Client, g grant, answer error) error {
+	s.log.WarnContext(ctx, "sign-in revoked", "reason", reason(answer), "presented_by", c.Slug, "user_id", g.UserID)
+	if err := s.deleteGrant(ctx, g.ID); err != nil {
 		return err
 	}
 	return answer
+}
+
+// reason is the logged reason of a refusal: a protocol error's fixed description, else the
+// error's text (ErrAdminSignIn's fixed sentence).
+func reason(err error) string {
+	var pe *protoError
+	if errors.As(err, &pe) {
+		return pe.desc
+	}
+	return err.Error()
 }
 
 func (s *Service) refresh(ctx context.Context, c directory.Client, form url.Values) (tokenResponse, error) {
@@ -173,7 +189,7 @@ func (s *Service) refresh(ctx context.Context, c directory.Client, form url.Valu
 	}
 	g := gs[0]
 	if subtle.ConstantTimeCompare([]byte(hash(t)), []byte(*g.RefreshHash)) != 1 {
-		return tokenResponse{}, s.reused(ctx, c, g)
+		return tokenResponse{}, s.revoke(ctx, c, g, invalidGrant("refresh token already used"))
 	}
 	scope := g.Scope
 	if form.Has("scope") {
@@ -193,7 +209,7 @@ func (s *Service) refresh(ctx context.Context, c directory.Client, form url.Valu
 		return tokenResponse{}, err
 	}
 	if !alive {
-		return tokenResponse{}, s.revoke(ctx, g.ID, invalidGrant("the sign-in has ended"))
+		return tokenResponse{}, s.revoke(ctx, c, g, invalidGrant("the sign-in has ended"))
 	}
 	if !meets {
 		return tokenResponse{}, invalidGrant("the sign-in does not meet the client's sign-in policy")
@@ -206,15 +222,9 @@ func (s *Service) refresh(ctx context.Context, c directory.Client, form url.Valu
 		return tokenResponse{}, err
 	}
 	if !done {
-		return tokenResponse{}, s.reused(ctx, c, g)
+		return tokenResponse{}, s.revoke(ctx, c, g, invalidGrant("refresh token already used"))
 	}
 	return s.userTokens(ctx, c, g, scope, u, groups, next)
-}
-
-// reused handles a replaced refresh token presented again: the family is revoked.
-func (s *Service) reused(ctx context.Context, c directory.Client, g grant) error {
-	s.log.WarnContext(ctx, "refresh token reused, sign-in revoked", "client_id", c.Slug, "user_id", g.UserID)
-	return s.revoke(ctx, g.ID, invalidGrant("refresh token already used"))
 }
 
 func (s *Service) clientCredentials(ctx context.Context, c directory.Client) (tokenResponse, error) {

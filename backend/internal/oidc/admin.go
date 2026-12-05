@@ -41,14 +41,14 @@ func (s *Service) AdminSignIn(ctx context.Context, code, verifier string) (strin
 	now := s.ts()
 	if g.CodeUsedAt != nil || !now.Before(g.ExpiresAt) || g.ClientID != c.ID || g.RedirectURI != c.RedirectURIs[0] ||
 		subtle.ConstantTimeCompare([]byte(s256(verifier)), []byte(g.CodeChallenge)) != 1 {
-		return "", s.revoke(ctx, g.ID, ErrAdminSignIn)
+		return "", s.revoke(ctx, c, g, ErrAdminSignIn)
 	}
 	ok, meets, _, _, err := s.grantAlive(ctx, c, g)
 	if err != nil {
 		return "", err
 	}
 	if !ok {
-		return "", s.revoke(ctx, g.ID, ErrAdminSignIn)
+		return "", s.revoke(ctx, c, g, ErrAdminSignIn)
 	}
 	if !meets {
 		return "", ErrAdminSignIn
@@ -63,7 +63,7 @@ func (s *Service) AdminSignIn(ctx context.Context, code, verifier string) (strin
 		return "", err
 	}
 	if !done {
-		return "", s.revoke(ctx, g.ID, ErrAdminSignIn)
+		return "", s.revoke(ctx, c, g, ErrAdminSignIn)
 	}
 	return cookie, nil
 }

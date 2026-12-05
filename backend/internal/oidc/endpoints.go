@@ -4,10 +4,15 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"mime"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
+
+	"github.com/google/uuid"
+	"gitlab.rand0m.me/share/idp/backend/internal/directory"
 )
 
 const maxForm = 64 << 10
@@ -101,7 +106,7 @@ func (s *Service) answer(w http.ResponseWriter, r *http.Request, err error) {
 		return
 	}
 	if !errors.Is(err, context.Canceled) {
-		s.log.ErrorContext(r.Context(), "request failed", "path", r.URL.Path, "error", err)
+		s.log.ErrorContext(r.Context(), "request failed", "path", r.URL.Path, "method", r.Method, "error", err)
 	}
 	writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "server_error"}, "no-store")
 }
@@ -142,22 +147,43 @@ func (s *Service) handleJWKS(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Service) handleToken(w http.ResponseWriter, r *http.Request) {
+	var c directory.Client
 	f, err := form(w, r)
-	if err != nil {
-		s.answer(w, r, err)
-		return
+	if err == nil {
+		c, err = s.authenticate(r.Context(), r, f)
 	}
-	c, err := s.authenticate(r.Context(), r, f)
-	if err != nil {
-		s.answer(w, r, err)
-		return
+	var resp tokenResponse
+	if err == nil {
+		resp, err = s.token(r.Context(), c, f)
 	}
-	resp, err := s.token(r.Context(), c, f)
 	if err != nil {
+		s.refused(r.Context(), c, f, err)
 		s.answer(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, resp, "no-store")
+}
+
+// refused logs a protocol refusal of the token endpoint. Nothing from the request is logged except
+// a client id that resolved to a client and a grant type that is one of the three supported:
+// the rest is caller-controlled text, where secrets get pasted.
+func (s *Service) refused(ctx context.Context, c directory.Client, f url.Values, err error) {
+	var pe *protoError
+	if !errors.As(err, &pe) {
+		return // a 500: answer logs it as request failed
+	}
+	level := slog.LevelInfo
+	if pe.code == "invalid_client" {
+		level = slog.LevelWarn // a misconfigured relying party, or someone guessing secrets
+	}
+	attrs := []any{"error", pe.code, "reason", pe.desc}
+	if gt := f.Get("grant_type"); slices.Contains(grantTypes, gt) {
+		attrs = append(attrs, "grant_type", gt)
+	}
+	if c.ID != uuid.Nil {
+		attrs = append(attrs, "client_id", c.Slug)
+	}
+	s.log.Log(ctx, level, "token request refused", attrs...)
 }
 
 func (s *Service) handleUserInfo(w http.ResponseWriter, r *http.Request) {

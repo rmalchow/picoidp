@@ -1,8 +1,10 @@
 package oidc
 
 import (
+	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -58,6 +60,38 @@ func TestTokenRequestLimits(t *testing.T) {
 		}
 		if n := clients.Load(); n != 0 {
 			t.Errorf("%d client queries", n)
+		}
+	})
+}
+
+// A refused token request is logged without the submitted secret or code, and without a client
+// id that matched no client (log-correlation design Decision 6).
+func TestTokenRefusedLog(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := setup(t, gdb)
+		var buf bytes.Buffer
+		f.s.log = slog.New(slog.NewTextHandler(&buf, nil))
+		mux := http.NewServeMux()
+		f.s.Mount(mux)
+		post := func(body string) string {
+			buf.Reset()
+			r := httptest.NewRequest("POST", "/oauth2/token", strings.NewReader(body))
+			r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			mux.ServeHTTP(httptest.NewRecorder(), r)
+			return buf.String()
+		}
+		line := post("grant_type=authorization_code&client_id=wiki&client_secret=wrong-s3cret&code=c0de-xyz")
+		for _, want := range []string{`msg="token request refused"`, "level=WARN", "error=invalid_client", "client_id=wiki", "grant_type=authorization_code"} {
+			if !strings.Contains(line, want) {
+				t.Errorf("log lacks %q: %s", want, line)
+			}
+		}
+		if strings.Contains(line, "wrong-s3cret") || strings.Contains(line, "c0de-xyz") {
+			t.Errorf("log carries a request value: %s", line)
+		}
+		line = post("grant_type=authorization_code&client_id=n0-such-client&code=c0de-xyz")
+		if !strings.Contains(line, "token request refused") || strings.Contains(line, "n0-such-client") || strings.Contains(line, "c0de-xyz") {
+			t.Errorf("unknown client: %s", line)
 		}
 	})
 }
