@@ -98,7 +98,8 @@ port). Changing that host makes every registered passkey unusable.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `IDP_TRUSTED_PROXIES` | empty | Comma-separated IP addresses and CIDR prefixes of the reverse proxies whose `X-Forwarded-For` the idp believes, e.g. `172.16.0.0/12` or `127.0.0.1, 10.0.4.0/24`. **Required behind a proxy.** The client address is then the rightmost `X-Forwarded-For` entry that is not itself a trusted proxy. It is used only for throttling and for the session overview, never to build URLs. |
+| `IDP_TRUSTED_PROXIES` | empty | Comma-separated IP addresses and CIDR prefixes of the reverse proxies whose `X-Forwarded-For` the idp believes, e.g. `172.16.0.0/12` or `127.0.0.1, 10.0.4.0/24`. **Required behind a proxy.** The client address is then the rightmost `X-Forwarded-For` entry that is not itself a trusted proxy. It is used for throttling, the session overview, the access log and the audit trail (in the form `IDP_AUDIT_CLIENT_ADDRESS` chooses for the last two), never to build URLs. |
+| `IDP_AUDIT_CLIENT_ADDRESS` | `full` | How the client address is **recorded** in the access log (`client`) and on audit events: `full` (`203.0.113.7`), `truncated` (the IPv4 /24 or IPv6 /48 prefix: `203.0.113.0/24`, `2001:db8:1::/48`) or `none` (not at all). Any other value refuses the start. It does not change the address the throttle counts or the one a user sees in their own session overview. Events recorded before a change keep the form they were recorded in. See [Security](/docs/admin/security/#client-addresses). |
 
 ## Mail
 

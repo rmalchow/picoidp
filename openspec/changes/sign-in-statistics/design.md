@@ -642,6 +642,58 @@ Rejected: two settings (one for the log, one for the audit trail) — the owner 
 control was not asked for, and two settings that disagree would keep in one place what the other
 hides.
 
+### 14. Details settled during implementation
+
+The decisions above left a few small points open. Each was settled on the most compact option; the
+alternatives are recorded so that a reviewer can see what was weighed.
+
+- **How `auth` gets the counter.** `auth.Service` gains an exported field `Stats *stats.Counter`,
+  set by `main` right after `auth.New`, exactly like the existing `Approvers` hook. A nil counter
+  counts nothing (every `Counter` method is nil-safe), so the many tests that build an
+  `auth.Service` need no change. The admin API reads through the same field
+  (`h.auth.Stats.Read`), so `web.Deps` gains nothing. Rejected: a new `auth.Config` member (Config
+  holds settings, not collaborators) and a new constructor argument (every caller of `auth.New`,
+  tests included, would change for a value most of them do not need).
+- **`Read` is a method of the counter** (`counter.Read(ctx, from, to, bucket)`), not a package
+  function, because it needs the counter's database handle. `stats.Period` computes the bucket-aligned
+  period, and the limits are the constants `stats.MaxHourly` (8 × 24 h) and `stats.MaxDaily`
+  (400 × 24 h), which `web/admin_stats.go` checks.
+- **The permission is checked before the parameters** in `GET /api/statistics`. A caller who may not
+  read the statistics gets 403 whatever they send, so walter cannot probe the parameter rules.
+  `GET /api/audit` checks parameters first; the order there was left alone.
+- **A reset request with an empty or over-long name** used to start no background job at all ("names
+  no user: no job, the same answer"). Since the authentication delta records *every* admitted
+  self-service request, the job now always runs: it skips the lookup for such a name
+  (`UserByLogin` answers `ErrNotFound` without touching the database) and records the event without
+  target. Rejected: recording nothing for them, which would make "every admitted request is in the
+  trail" false for a case anyone can produce, and would need its own exception in the spec.
+- **A second-factor method that is none of `totp`, `recovery`, `passkey`** is recorded as
+  `"factor": "other"`. `Factor.Method` comes from the form, so writing it through would put
+  visitor input into the trail, which the spec forbids.
+- **An email step completed without a code** (the user was verified by the link in another tab
+  meanwhile) counts no `email_code/success`: no check happened. Only a matching code, or a link that
+  itself completes a pending sign-in (`VerifyLink`), counts.
+- **`retry_after` is whole seconds, rounded up**, as the 429 page states the delay.
+- **The anonymous actor is plain muted text** in the audit list, without the cog chip the system
+  gets: there is nothing to link to and nothing to configure, and a chip would suggest an object.
+- **The statistics page's period is the query parameter `?period=24h|7d|30d|13m`**, rendered with
+  the kit's router-link tabs (`.kit-tabs`, as the Settings page uses them). The view can be
+  bookmarked per period; an unknown value falls back to 24 hours. "30 days" asks for
+  `from = now − 29 × 24 h` in daily buckets, which yields exactly 30 UTC days with today's;
+  "13 months" subtracts 13 calendar months (≈ 396 days, within the 400-day limit). Rejected: tabs as
+  buttons holding local state (lost on reload), and a `<select>` (one more click for four choices).
+- **The page's icon is the existing `shield`**, not a new chart icon: adding a Lucide icon to the kit
+  for one heading is not worth the bytes.
+- **The final flush logs nothing extra.** A failed final flush logs `statistics not stored` like any
+  other; the process then exits and those counts are lost, which the Risks already accept for a
+  crash.
+- **The migration test** (`TestMigration00019`) migrates a database at schema 18 holding one event,
+  checks that the event keeps its target and gets no address, then inserts a target-less event; it
+  runs on all three dialects.
+- **`backend/migrations/README.md`** lists "no upserts" among the query conventions. The statistics'
+  `clause.OnConflict` is the one exception and is now named there, so the next reader does not take
+  it for an oversight.
+
 ## Risks / Trade-offs
 
 - **The audit trail now grows with sign-in traffic** and is never pruned. One row per completed or

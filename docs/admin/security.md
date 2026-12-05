@@ -113,6 +113,23 @@ The per-address counters only work when the address is the real client's:
 - **Never list a range that includes clients.** That lets clients forge their address.
 - Exposed directly without a proxy, leave it empty: the peer address is the client.
 
+### Client addresses
+
+The client address is personal data. Besides throttling (in memory) and a user's own session overview,
+it is **recorded** in the access log (`client`) and on audit events, in the form
+`IDP_AUDIT_CLIENT_ADDRESS` chooses:
+
+| Value | Recorded for `203.0.113.7` | for `2001:db8:1:2::7` |
+|---|---|---|
+| `full` (default) | `203.0.113.7` | `2001:db8:1:2::7` |
+| `truncated` | `203.0.113.0/24` | `2001:db8:1::/48` (coarser than the throttle's /64) |
+| `none` | nothing | nothing |
+
+The setting decides what is stored, so `truncated` and `none` also protect backups and dumps. Events
+recorded earlier keep their form. In the admin app and API, an event's address is shown only to
+**instance administrators** (`admin` held recursively on `/`); a delegate reading a user's Audit
+section sees the events without it. The access log keeps addresses as long as you keep logs.
+
 ## Request limits
 
 - Every form post to the sign-in pages and every JSON body of the APIs is read up to **64 KiB** and no
@@ -251,11 +268,20 @@ Events name the actor (a user, or `system` for the bootstrap, membership expiry 
 target and a JSON detail without secrets, and keep the actor's name after the actor is deleted.
 Administrators read it in the admin app and through the admin API, limited to what they may read.
 
+Sign-ins are audited too: every completed sign-in (`signin.success`), every failed password,
+passkey, second-factor or email-code check (`signin.failure`), the first throttle refusal of each
+episode (`signin.throttled`) and every self-service reset request (`user.password.reset.request`).
+A failure has the actor `anonymous` and targets the user the entered name resolves to; for a name
+that matches nobody it has no target and the entered text is **not** stored (people type passwords
+into the name field). Codes, passwords, tokens and links are never recorded. Events recorded while
+serving a request carry the client address (above). Hourly counts of the same events are kept 13
+months in `event_counts` for the sign-in statistics on the admin app's Overview.
+
 Limits to know:
 
-- **Not audited:** sign-ins, failed sign-ins, sign-outs and token issuance (those appear only in the
-  request log as paths and statuses); preconfigured settings (they are deployment); changes made
-  directly in SQL.
+- **Not audited:** sign-outs and token issuance (those appear only in the request log as paths and
+  statuses); a wrong current password when a signed-in user changes it (its throttle refusals are);
+  preconfigured settings (they are deployment); changes made directly in SQL.
 - **No retention:** events are never purged; the table only grows. Plan for it in backups, and
   delete old events in SQL yourself if a retention period applies to you.
 - **Not tamper-proof:** anyone with write access to the database can change it. Ship backups or a
@@ -263,8 +289,9 @@ Limits to know:
 
 ## Logging
 
-- One access-log line per request: method, path, status, duration and request id. **Query strings
-  are never logged**, because authorization codes, `state` and reset tokens travel in them.
+- One access-log line per request: method, path, status, duration, request id and the client
+  address as `IDP_AUDIT_CLIENT_ADDRESS` chooses. **Query strings are never logged**, because
+  authorization codes, `state` and reset tokens travel in them.
 - Passwords, codes, tokens, links carrying tokens, keys, cookies and the passwords inside
   `IDP_DATABASE_URL` and `IDP_SMTP_URL` are never logged. At `debug`, SQL is logged without parameter
   values.

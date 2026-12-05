@@ -26,8 +26,8 @@ nothing this account may administer" and a link back to My profile.
 ![Layout of the admin app: the sidebar (Overview, Users, Groups, Clients, Folders; under Administration: Audit log, Settings) beside a user page with breadcrumb, headline, email, the tabs Attributes, Access and Audit, and the Identity and Account fields; the top bar holds search and your picture and name, for My profile, Dark mode and Sign out](./admin-app-layout.svg)
 
 - **Overview** (the landing page): your roots, what you may and may not do on each, counts of users,
-  groups, clients and folders you can see, and, for whole-directory administrators, the latest audit
-  events.
+  groups, clients and folders you can see, and, for whole-directory administrators, the
+  [sign-in statistics](#sign-in-statistics) card and the latest audit events.
 - **Users, Groups, Clients, Folders**: paged lists of the objects of that kind you can read, with a
   search field and a "New …" button when you hold `create` on some folder. The Users list hides
   inactive users (disabled, expired, awaiting approval) unless you include them, and has an
@@ -41,6 +41,21 @@ nothing this account may administer" and a link back to My profile.
   description, client id, or by the start of an email address. Type at least two characters.
 
 Lists come in pages of 10, 25 (default), 50 or 100.
+
+### Sign-in statistics
+
+Administrators holding `admin` on the root folder, recursively, see a card on the Overview: the number
+of **successful** sign-ins, **failed** sign-ins (wrong password or passkey), **second factor failed**
+and **refused (429)** (attempts the throttle turned away) in the last 24 hours, with a small chart per
+hour. **Details** opens `/admin/statistics`, with a choice of 24 hours, 7 days, 30 days or 13 months,
+a larger chart and a table with the totals of every counted step (sign-in, password, passkey, second
+factor, email code, password reset, sign-up, password change) and outcome for the period. 24 hours
+and 7 days are shown per hour in your local time; 30 days and 13 months per day, and those days are
+**UTC days**.
+
+The counts include every refusal by the throttle, also those the audit log only counts; they carry
+no names or addresses. They are gathered by every instance and may be up to a minute behind. Nobody
+else sees the card, and `/admin/statistics` leads them to the Overview.
 
 ## Object pages
 

@@ -69,6 +69,14 @@ the proxy. Set `IDP_TRUSTED_PROXIES` to the proxy's address; look for the warnin
 overview in My profile shows the proxy's address, the proxy connects from an address not in the list
 (often the Docker bridge gateway).
 
+**A user says they are locked out.** Open the user's page in the admin app, section Audit: the
+`signin.failure` events say which step failed and why (wrong password, account disabled or expired,
+awaiting approval, wrong second factor or email code), and `signin.throttled` says the attempts are
+being refused, with `by` telling whether the account name or the client address is cooling down
+and `retry_after` for how many seconds. Refusals on the account name end by themselves within a
+minute; on an address, within 15 minutes. A delegate who may read the user sees these events; the
+client addresses only an instance administrator.
+
 **TOTP codes are refused.** Codes are accepted for the current 30-second step and one step either
 side. If codes fail for everyone, the **server** clock is off: check NTP on the host
 (`timedatectl`). If they fail for one user, their phone's clock is off (most authenticator apps have a "sync time"

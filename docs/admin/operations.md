@@ -56,6 +56,7 @@ Behaviour changes an operator must act on, oldest first:
 | Times in UTC | none | The process runs in UTC: `TZ` is ignored and log timestamps are UTC. A PostgreSQL URL with `TimeZone=` is refused at start: remove the parameter. |
 | `IDP_PUBLIC_URL` renamed | none | Renamed to `IDP_BASE_URL`; the start stops with a hint if only the old name is set. |
 | `IDP_KEY_ENCRYPTION_KEY` required | none | Set it before upgrading to a version that requires it. |
+| Sign-in statistics | 00019 | Sign-ins (successful, failed, throttled) and self-service reset requests are now audit events, and the access log line gains `client`; both record the client address in full unless `IDP_AUDIT_CLIENT_ADDRESS` says otherwise: **set it before upgrading** if addresses must not be kept. New table `event_counts`. `audit_events.target_id` becomes nullable and gains `client_addr`: SQLite rebuilds the table, and some MariaDB versions copy it, at the first start, which takes a moment on a large trail. |
 
 ## Backups
 
@@ -162,10 +163,13 @@ with timestamps in UTC whatever `TZ` says.
 Every request produces one line:
 
 ```json
-{"time":"2026-12-04T09:12:03.512Z","level":"INFO","msg":"request","method":"POST","path":"/login","status":303,"duration":182400000,"request_id":"3KQ4N7ZB2X6PL5TMWQ8RVD2HAY"}
+{"time":"2026-12-04T09:12:03.512Z","level":"INFO","msg":"request","method":"POST","path":"/login","status":303,"duration":182400000,"request_id":"3KQ4N7ZB2X6PL5TMWQ8RVD2HAY","client":"203.0.113.7"}
 ```
 
-`duration` is in nanoseconds in JSON output. The request id is returned to the browser in
+`duration` is in nanoseconds in JSON output. `client` is the client address in the form
+`IDP_AUDIT_CLIENT_ADDRESS` chooses (`203.0.113.0/24` when truncated; absent with `none`), so log
+tools such as fail2ban can act on repeated `POST /login` 401s; which account was tried is in the
+audit trail, not the log. The request id is returned to the browser in
 `X-Request-Id` and adopted from the proxy when valid, so a user's error report can be matched to a
 line.
 
@@ -182,6 +186,8 @@ Lines worth alerting on:
 | `refresh token reused, sign-in revoked` | warn | A refresh token was replayed: a client bug or a stolen token. |
 | `signing key maintenance failed` | error | The hourly key job failed; the next run retries. |
 | `session purge failed`, `membership purge failed` | error | A purge failed; the next run retries. |
+| `statistics not stored` | error | The minute's sign-in counts could not be written; they are kept and retried with the next flush. |
+| `audit event not recorded` | error | A failed sign-in, a throttle refusal or a reset request could not be audited (action and step given); the visitor's answer was unaffected and the count kept. |
 | `request carries X-Forwarded-For but IDP_TRUSTED_PROXIES is empty…` | warn | Proxy not configured; throttling sees one address. |
 | `unknown setting, ignored` | warn | A misspelt `IDP_*` variable. |
 | `settings: client not found`, `settings: folder not found` | warn | The settings file names something that does not exist. |
@@ -190,18 +196,21 @@ Lines worth alerting on:
 
 ## Background jobs
 
-Three jobs run inside every process; nothing needs scheduling from outside.
+Four jobs run inside every process; nothing needs scheduling from outside.
 
 | Job | Interval | Does |
 |---|---|---|
-| Session purge | at start, then hourly | Deletes ended sessions (expired, idle, or of a disabled, expired or unapproved user) expired reset tokens and expired pending sign-ups. |
+| Session purge | at start, then hourly | Deletes ended sessions (expired, idle, or of a disabled, expired or unapproved user), expired reset tokens, expired pending sign-ups and sign-in statistics of hours that began more than 13 months ago. |
+| Statistics flush | every minute, and at shutdown | Adds the sign-in counts gathered in memory to `event_counts`. Every instance adds to the same hourly rows; a process killed without SIGTERM loses at most a minute of counts. |
 | Membership purge | at start, then daily | Deletes expired group memberships, each audited as `membership.expire` with actor `system`. Until then expired memberships already count as absent. |
 | Signing-key maintenance | hourly (and at start) | Creates the current and the next window's key, deletes keys past their publication, deletes ended sign-ins (`grants`). |
 
 With several replicas each runs them; they are written to be safe concurrently.
 
 Not purged by anything: `audit_events` (see [Security](/docs/admin/security/#audit-trail)) and
-deleted-user leftovers in the audit trail (by design). Sign-up attempts that were never confirmed
+deleted-user leftovers in the audit trail (by design). The trail now grows with sign-in traffic: one
+row per completed or failed sign-in, plus one per throttling episode (about 365 000 rows a year at
+1 000 sign-ins a day, a few hundred bytes each). Sign-up attempts that were never confirmed
 leave nothing behind once their 24 hours are over.
 
 ## Routine tasks
@@ -219,7 +228,8 @@ leave nothing behind once their 24 hours are over.
 ## Shutdown
 
 On SIGTERM or SIGINT the idp stops accepting connections, lets requests in flight finish within
-`IDP_SHUTDOWN_GRACE` (10s), waits for mails being sent and the background jobs, closes the database
+`IDP_SHUTDOWN_GRACE` (10s), stores the sign-in counts not yet flushed, waits for mails being sent and
+the background jobs, closes the database
 and exits 0. Requests still running at the end of the grace period are cut off and the exit status is
 1. Docker's default stop timeout is also 10 seconds; with a longer grace, raise `stop_grace_period`
 accordingly.
