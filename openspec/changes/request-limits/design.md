@@ -162,7 +162,11 @@ credential id, base64url, up to 1 364 characters each), `response.clientDataJSON
 64 bytes, 86), `type`, `authenticatorAttachment`, `clientExtensionResults`. About 5 KB of JSON at
 worst; its ~80 `{ } " : ,` become `%XX`, ~6 300 bytes on the wire.
 
-So the largest legitimate form is ~42.3 KiB, the next ~35.3 KiB. Rounded up to the next power of two:
+So the largest legitimate form is ~42.3 KiB, the next ~35.3 KiB. (Measured during implementation by
+the end-to-end tests below: the worst-case `/login/mfa` form of `authtest.SoftKey` answers is 40 274
+bytes, ~39.3 KiB — the estimate above is generous on the passkey answer, whose P-256 signature is
+~70 bytes rather than RSA's 512. The worst-case `/signup` form, with an internationalised address the
+directory accepts, is above 32 KiB, as estimated.) Rounded up to the next power of two:
 **64 KiB** — which is also the value of the two caps that already exist, so the binary has one number
 for "a request body that is not an image".
 

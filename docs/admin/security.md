@@ -113,6 +113,21 @@ The per-address counters only work when the address is the real client's:
 - **Never list a range that includes clients.** That lets clients forge their address.
 - Exposed directly without a proxy, leave it empty: the peer address is the client.
 
+## Request limits
+
+- Every form post to the sign-in pages and every JSON body of the APIs is read up to **64 KiB** and no
+  further; the OIDC token, revocation and introspection endpoints likewise. Avatar and theme image
+  uploads keep their own limits (256 KiB and 2 MiB).
+- Every field has a maximum: a sign-in name 254 characters (an email address), a password 1024, a
+  username 64, display names 128, codes 32, link tokens 100, a `client_id` 64, a post-logout URI and
+  `state` 512. Longer input is answered like any other wrong input (for sign-in: like an unknown
+  name, counted per client address only), is never looked up or hashed, and is never shown back on a
+  page. A JSON body over the limit is answered with 413.
+- The pages read forms only as `application/x-www-form-urlencoded`. A script that posts to them with
+  `curl -F` (multipart) gets an empty form; use `--data-urlencode`.
+- If the proxy sets a body limit of its own, keep it at least 64 KiB on the idp's routes, and above
+  the image limits on `/api/me/avatar` and the theme image routes (`…/theme/logo`, `…/theme/background`).
+
 ## The admin app
 
 The admin app is the most valuable target. Two layouts (see [Overview](/docs/admin/overview/#base-host-and-admin-host)):
