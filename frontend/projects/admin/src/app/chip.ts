@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Avatar, Icon } from '@idp/kit';
+import { AppLogo, Avatar, Icon } from '@idp/kit';
 import type { Kind, PathRef, Ref } from './admin-api';
 import { KIND_ICON, can, day, displayName } from './rules';
 
@@ -26,13 +26,13 @@ export function marksOf(o: Ref): Mark[] {
 
 /**
  * <idp-chip [obj]="…" size="compact" />: names a directory object everywhere in the app (design
- * Decision 3). The avatar or the kind's icon; the name (a link only when the caller can read it) with
+ * Decision 3). The avatar, a client's logo or the generic application icon, or the kind's icon; the name (a link only when the caller can read it) with
  * a user's email and the state marks; the folders above it, from the root folder (none for an
  * unreadable reference); in lists the display name or description. Styles: `styles.scss` (.chip).
  */
 @Component({
   selector: 'idp-chip',
-  imports: [Avatar, Icon, RouterLink],
+  imports: [AppLogo, Avatar, Icon, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '[class]': '"chip chip-" + size() + " k-" + kind()',
@@ -43,6 +43,8 @@ export function marksOf(o: Ref): Mark[] {
     <span class="chip-ico" aria-hidden="true">
       @if (kind() === 'user' && size() !== 'inline') {
         <idp-avatar [name]="obj().display_name || name()" [src]="obj().avatar_url ?? null" />
+      } @else if (kind() === 'client') {
+        <idp-app-logo [src]="obj().logo_url ?? null" />
       } @else {
         <idp-icon [name]="icon()" />
       }

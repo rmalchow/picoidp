@@ -24,17 +24,17 @@ Paths are under `backend/internal/` or `frontend/projects/` unless written out.
 
 ## 4. Frontend (Decisions 7, 8, 10)
 
-- [ ] 4.1 `kit/src/app-logo.ts` (new, exported from `kit/src/index.ts`): `<idp-app-logo [src]>`, round image with a 1px `--color-border` ring and `object-fit: cover`, or a neutral disc with the `app` icon; size from `--app-logo-size` (default 2.5rem)
-- [ ] 4.2 `profile/src/app/apps.ts`: `idp-app-logo` before the name; the `.logos` column and `hasLogo()` removed
-- [ ] 4.3 `admin/src/app/overview.ts`: the tiles of My applications use `idp-app-logo`; the 6rem logo box removed
-- [ ] 4.4 `admin/src/app/admin-api.ts`: `ClientObj.logo`, `logo_url`; `Ref.logo_url?`; `setClientLogo(id, logo)` (PATCH) and `uploadClientLogo(id, file)` (PUT with the file's type)
-- [ ] 4.5 `admin/src/app/client-logo.ts` (new): the Logo card of design Decision 8 (current logo and what it is; for `write`, "Change…" with search, grid of "None" and `APP_LOGOS`, `aria-pressed` on the current, "Upload image…" with a hidden file input; each choice applied at once, emitting the client; errors in the card; a notice on success)
-- [ ] 4.6 `admin/src/app/client-editor.ts`: the Logo card between "Identity and protocol" and "Who may sign in", its output wired to `changed`
-- [ ] 4.7 `admin/src/app/chip.ts`: every client shows `idp-app-logo` (`logo_url ?? null`: the logo or the generic disc) in the icon slot, sized to it; other kinds keep their icon
+- [x] 4.1 `kit/src/app-logo.ts` (new, exported from `kit/src/index.ts`): `<idp-app-logo [src]>`, round image with a 1px `--color-border` ring and `object-fit: cover`, or a neutral disc with the `app` icon; size from `--app-logo-size` (default 2.5rem)
+- [x] 4.2 `profile/src/app/apps.ts`: `idp-app-logo` before the name; the `.logos` column and `hasLogo()` removed
+- [x] 4.3 `admin/src/app/overview.ts`: the tiles of My applications use `idp-app-logo`; the 6rem logo box removed
+- [x] 4.4 `admin/src/app/admin-api.ts`: `ClientObj.logo`, `logo_url`; `Ref.logo_url?`; `setClientLogo(id, logo)` (PATCH) and `uploadClientLogo(id, file)` (PUT with the file's type)
+- [x] 4.5 `admin/src/app/client-logo.ts` (new): the Logo card of design Decision 8 (current logo and what it is; for `write`, "Change…" with search, grid of "None" and `APP_LOGOS`, `aria-pressed` on the current, "Upload image…" with a hidden file input; each choice applied at once, emitting the client; errors in the card; a notice on success)
+- [x] 4.6 `admin/src/app/client-editor.ts`: the Logo card between "Identity and protocol" and "Who may sign in", its output wired to `changed`
+- [x] 4.7 `admin/src/app/chip.ts`: every client shows `idp-app-logo` (`logo_url ?? null`: the logo or the generic disc) in the icon slot, sized to it; other kinds keep their icon
 
 ## 5. Tests (Decision 12, owner's no-test mode)
 
-- [ ] 5.1 No new tests; existing specs that break on the changed markup (`apps.spec.ts`, Overview stubs, `client-editor.spec.ts` if it counts sections) are adapted only as far as needed
+- [x] 5.1 No new tests; existing specs that break on the changed markup (`apps.spec.ts`, Overview stubs, `client-editor.spec.ts` if it counts sections) are adapted only as far as needed
 
 ## 6. Docs
 

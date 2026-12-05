@@ -4,6 +4,7 @@ export { Icon } from './icon';
 export { ICONS, type IconName } from './icons';
 export { Theme, type ThemeMode } from './theme';
 export { Avatar, initials } from './avatar';
+export { AppLogo } from './app-logo';
 export { GO_TO, unauthorized, apiError, type ApiError } from './http';
 export { Toggle } from './toggle';
 export { TopBar } from './top-bar';

@@ -1,7 +1,7 @@
 import { PageHead } from './page-head';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Icon, type IconName } from '@idp/kit';
+import { AppLogo, Icon, type IconName } from '@idp/kit';
 import { AdminApi, type Application, type Kind } from './admin-api';
 import { AuditList } from './audit-list';
 import { Chip } from './chip';
@@ -30,7 +30,7 @@ const TILES: readonly Tile[] = [
  */
 @Component({
   selector: 'idp-overview',
-  imports: [AuditList, Chip, Icon, PageHead, RouterLink, StatsCard],
+  imports: [AppLogo, AuditList, Chip, Icon, PageHead, RouterLink, StatsCard],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <idp-page-head>
@@ -98,10 +98,7 @@ const TILES: readonly Tile[] = [
         <div class="apps">
           @for (a of apps(); track a.client_id) {
             <a class="tile app" [href]="a.launch_url" target="_blank" rel="noopener noreferrer">
-              <span class="logo">
-                @if (a.logo_url) { <img [src]="a.logo_url" alt="" /> }
-                @else { <span class="big-ico k-client"><idp-icon name="app" /></span> }
-              </span>
+              <idp-app-logo [src]="a.logo_url ?? null" />
               <span class="an">{{ a.name }}</span>
               <span class="l">{{ host(a.launch_url) }}</span>
             </a>
@@ -127,8 +124,7 @@ const TILES: readonly Tile[] = [
     .l { color: var(--color-text-muted); font-size: var(--font-size-s); }
     .apps-card { margin-top: var(--section-gap); }
     .apps { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: var(--space-4); padding: var(--space-4) var(--space-5) var(--space-5); }
-    .app .logo { grid-row: 1 / 3; display: inline-flex; align-items: center; justify-content: center; height: 2.5rem; min-width: 2.5rem; max-width: 6rem; }
-    .app .logo img { height: 100%; max-width: 6rem; object-fit: contain; }
+    .app idp-app-logo { grid-row: 1 / 3; }
     .an { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .app .l { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     @media (max-width: 48rem) {

@@ -407,14 +407,14 @@ set in the binary serves both apps and both hosts.
    ╭─────╮                     ╭─────╮                     ╭─────╮
   │  ◉   │  white disc         │▓▓▓▓▓│  image fills the    │  ⏚  │  neutral disc,
    ╰─────╯  in the file        ╰─────╯  disc (cover)       ╰─────╯  kit icon `app`
-  1px ring --color-border     1px ring --color-border     --color-surface-2 / --color-text-muted
+  1px ring --color-border     1px ring --color-border     --color-surface-hover / --color-text-muted
 ```
 
 - With a source: an `<img alt="">` (the name always follows the logo), round (`border-radius: 50%`),
   `object-fit: cover`, with a 1px ring in `--color-border` so a white disc has an edge on a white card.
   An upload fills the disc as an avatar does: application icons are square, and the circle trims only
   their corners.
-- Without: a `<span>` disc of the same size, `--color-surface-2` with the kit's `app` icon (the Lucide
+- Without: a `<span>` disc of the same size, `--color-surface-hover` with the kit's `app` icon (the Lucide
   plug the admin app already uses for the client kind) in `--color-text-muted`. Not a brand mark, the
   same disc shape, the same in both colour themes.
 - Used by My apps (`apps.ts`), the Overview's My applications (`overview.ts`), the Logo card and its

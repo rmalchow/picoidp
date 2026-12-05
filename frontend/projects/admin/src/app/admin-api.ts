@@ -36,6 +36,8 @@ export interface Ref {
   factors?: Factors;
   /** A user the caller can read: whether its email is verified. */
   email_verified?: boolean;
+  /** A client the caller can read: its logo URL, `null` without one. */
+  logo_url?: string | null;
 }
 
 /** A user's second-factor kinds: whether it has TOTP, and how many passkeys. */
@@ -98,6 +100,10 @@ export interface ClientObj extends Common {
   online_ttl: number | null;
   offline_idle_ttl: number | null;
   offline_max_ttl: number | null;
+  /** The logo: '' (none), a built-in logo's name, or 'upload' for an uploaded image. */
+  logo: string;
+  /** Host-relative URL of the logo, `null` without one. */
+  logo_url: string | null;
   /** Who may sign in; only on GET /api/objects/{id} and writes to the client. */
   principals: Principal[];
 }
@@ -208,7 +214,7 @@ export interface Application {
   client_id: string;
   name: string;
   launch_url: string;
-  /** The client theme's own logo, host-relative and versioned; absent when it has none. */
+  /** The client's logo (built-in or uploaded), host-relative; absent when it has none. */
   logo_url?: string;
 }
 
@@ -479,6 +485,16 @@ export class AdminApi {
   /** Puts the image as the request body, declared by its own type. */
   putThemeImage(id: string | null, which: ThemeImageField, image: Blob): Promise<LoginTheme> {
     return firstValueFrom(this.http.put<LoginTheme>(`${this.themePath(id)}/${which}`, image, { headers: { 'Content-Type': image.type } }));
+  }
+
+  /** Sets a client's logo to a built-in one by name, or removes it with ''. */
+  setClientLogo(id: string, logo: string): Promise<ClientObj> {
+    return this.patch(id, { logo }) as Promise<ClientObj>;
+  }
+
+  /** Uploads a PNG, JPEG or WebP image as a client's logo, sent with the file's own type. */
+  uploadClientLogo(id: string, file: Blob): Promise<ClientObj> {
+    return firstValueFrom(this.http.put<ClientObj>(`/api/clients/${enc(id)}/logo`, file, { headers: { 'Content-Type': file.type } }));
   }
 
   deleteThemeImage(id: string | null, which: ThemeImageField): Promise<LoginTheme> {

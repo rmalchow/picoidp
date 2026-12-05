@@ -3,6 +3,7 @@ import { Icon, apiError } from '@idp/kit';
 import { AdminApi, type ClientObj, type DirObject, type Principal } from './admin-api';
 import { AttrForm } from './attr-form';
 import { Chip } from './chip';
+import { ClientLogo } from './client-logo';
 import { Confirm } from './confirm';
 import { CLIENT_FIELDS } from './fields';
 import { Notices } from './notices';
@@ -11,18 +12,19 @@ import { can, displayName } from './rules';
 import { SecretBox } from './secret-box';
 
 /**
- * A client's Attributes (design Decision 14): identity and protocol in one card, who may sign in (its
+ * A client's Attributes (design Decision 14): identity and protocol in one card, its logo, who may sign in (its
  * principals: users, groups and folders, each added or removed as its own operation), secret rotation.
  */
 @Component({
   selector: 'idp-client-editor',
-  imports: [AttrForm, Chip, Confirm, Icon, Picker, SecretBox],
+  imports: [AttrForm, Chip, ClientLogo, Confirm, Icon, Picker, SecretBox],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'kit-stack' },
   template: `
     <section class="kit-section">
       <idp-attr-form title="Identity and protocol" [obj]="obj()" [fields]="fields" [editable]="can(obj(), 'write')" (changed)="changed.emit($event)" />
     </section>
+    <idp-client-logo [obj]="obj()" (changed)="changed.emit($event)" />
     <section class="card flush">
       <div class="kit-section-head">
         <h2>Who may sign in</h2>
