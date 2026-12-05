@@ -134,6 +134,9 @@ Two sections instead of one list:
 - **Sign-up**: Allow sign-up, Require approval, Sign-up folder, with the "Users who sign up can sign
   in to …" box and the "not admitted" warning, which today float above unrelated rows.
 
+(Owner feedback of 2026-12-05 replaced the text display and the three-choice control described next;
+design.md Decision 13 records what replaced them: the same toggles and bars in both modes, Require MFA
+and Require passkey as one "Required sign-in" bar, a four-state switch for a client's own boolean.)
 Outside editing every value is text: `On`, `Off · from default`, `On · fixed by default`. On a client,
 editing a row is one control with three choices, `Default (Off)` | `On` | `Off`, instead of "Own" plus
 a value toggle. A row the default does not let clients change is shown locked as "fixed by default".
@@ -163,8 +166,8 @@ muted text under the label.
   `IDP_PASSKEY_LEVEL`.
 - `admin-api`: "Sign-in policy administration" gives effective values for the default too and
   validates passkey uses.
-- `admin-ui`: "Sign-in policy editing" rewritten for the two sections, text values, three-state
-  control and passkey table; "Admin app" sends a session that can step up to the step-up.
+- `admin-ui`: "Sign-in policy editing" rewritten for the two sections, toggles and bars in both modes (owner feedback; originally text values and three-state
+  control and passkey table); "Admin app" sends a session that can step up to the step-up.
 - `profile`: "Passkey management" refuses registration options when the default accepts no passkey at
   all.
 
@@ -189,7 +192,7 @@ field, under its API name"; the four fields' configuration is shown by a scenari
   (test authenticator sets BE), `backend/internal/web/me.go` and the profile app's gate (first factor
   under the default's passkey uses).
 - `frontend/projects/admin/src/app/policy-editor.ts` (rewritten, both sections in one component),
-  `admin-api.ts`, `object-pane.ts`, `settings-page.ts`, `admin/src/styles.scss` (`.seg` for radios);
+  `admin-api.ts`, `object-pane.ts`, `settings-page.ts`, `policy-controls.ts` (new: the switch and the bar);
   `frontend/projects/profile/src/app/mfa.ts`.
 - Docs: `docs/admin/configuration.md`, `preconfigured-settings.md`, `security.md`,
   `troubleshooting.md`, `example-deployments.md`, `docs/users/sign-in-policy.md`, `signing-in.md`,

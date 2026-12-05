@@ -14,6 +14,10 @@ Cancel.
 
 A policy has these fields:
 
+In the admin app, Require MFA and Require passkey are one row, **Required sign-in**: Password
+(neither), Second factor (Require MFA), Passkey (Require passkey, which implies Require MFA); "Clients
+may override" on that row covers both fields.
+
 | Field | Meaning |
 |---|---|
 | Require MFA | The user must have signed in with a second factor (authenticator app, passkey, or a recovery code). |

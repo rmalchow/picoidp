@@ -346,14 +346,6 @@ a.chip-name:hover { color: var(--color-link); text-decoration: underline; }
   a { padding: 0.3rem 0.9rem; border-radius: var(--radius-pill); color: var(--color-text-muted); font-weight: 500; font-size: var(--font-size-s); text-decoration: none; white-space: nowrap; }
   a:hover { color: var(--color-text); }
   a.on { background: var(--color-surface-raised); color: var(--color-text); box-shadow: var(--shadow-1); }
-  // A <fieldset class="seg"> of native radios (passkey-matrix design Decision 13): each <label> holds
-  // its radio, hidden under the look; arrow keys and screen readers work as for any radio group.
-  @at-root fieldset#{&} { margin: 0; border: 0; min-inline-size: 0; }
-  label { position: relative; padding: 0.3rem 0.9rem; border-radius: var(--radius-pill); color: var(--color-text-muted); font-weight: 500; font-size: var(--font-size-s); white-space: nowrap; cursor: pointer; }
-  label:hover { color: var(--color-text); }
-  label:has(input:checked) { background: var(--color-surface-raised); color: var(--color-text); box-shadow: var(--shadow-1); }
-  label:has(input:focus-visible) { outline: 2px solid var(--color-primary); outline-offset: 2px; }
-  label input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
 }
 
 // ---- the Access grid (access.ts, grant-row.ts) -----------------------------------------------

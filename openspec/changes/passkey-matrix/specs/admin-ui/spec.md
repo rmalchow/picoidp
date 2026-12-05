@@ -49,72 +49,74 @@ it.
 
 ### Requirement: Sign-in policy editing
 The default's sign-in policy and a client's SHALL each be shown in two sections, "Sign-in strength",
-holding Require MFA, Require passkey and the passkey table, and "Sign-up", holding Allow sign-up,
-Require approval and the sign-up folder, each edited through an edit that is saved or cancelled as a
-whole, a save sending only that section's fields that differ from the policy as loaded. Each section
-SHALL say in one line what it governs, and each row SHALL carry its help as muted text under its label.
-Outside editing, every value SHALL be shown as text and no control SHALL be shown: on the default, the
-effective value and whether clients may override the field; on a client, the effective value, marked
-"from default" where the client follows the default and "fixed by default" where the default does not
-let clients override the field. The default's sections SHALL be laid out as a grid with a value column
-and a column headed "Clients may override", with no mark for a built-in value; while editing, a boolean
-and each "Clients may override" SHALL be a toggle. While editing a client, a boolean SHALL be one control
-with the three choices "Default" naming the default's effective value, "On" and "Off", the first saved as
-`null` and the others starting from the client's own value as loaded. A field the client may not override
-SHALL be shown locked as "fixed by default" with no control, SHALL show a kept own value as having no
-effect and, to a caller with `write`, SHALL offer to clear that value unless it is configured. The
-passkey table SHALL have one row per kind of passkey answer and the columns Sign-in, Second factor and
-Not accepted, on a client preceded by a column Default naming the default's effective use; outside
-editing the cell of each row's effective use SHALL be marked, and while editing each row SHALL be one
-choice among its cells, a row the client may not override offering none. Wherever Require passkey is on,
-as loaded or as being edited, Require MFA SHALL be shown on, locked, with a one-line hint that the
-passkey implies it. Saving the default with Require MFA or Require passkey newly on, or with a passkey use
-lowered, SHALL first ask for confirmation that it applies to the administration at once and may require
-signing in again. A configured field SHALL show its value with a lock, marked as set by configuration
-and naming the variable or the settings file, SHALL offer no control and SHALL never be sent; a
-configured `overridable` SHALL fix the whole "Clients may override" column the same way; a section whose
-fields are all configured SHALL offer no edit. The sign-up folder SHALL be shown as the folder, as none,
-or as deleted, and SHALL be picked among the folders on which the caller holds `create`; on the default
-it SHALL be clearable. The Sign-up section SHALL warn when sign-up is effectively on without an existing
-sign-up folder, SHALL on a client warn when its principals do not admit users of its effective sign-up
-folder, and SHALL name, while sign-up is effectively on, the clients that admit users of the effective
-sign-up folder. A refusal SHALL be shown at the field it names; both sections SHALL be read-only for a
-caller without `write` on the policy's object.
+holding Required sign-in and the passkey table, and "Sign-up", holding Allow sign-up, Require approval
+and the sign-up folder, each edited through an edit that is saved or cancelled as a whole, a save
+sending only that section's fields that differ from the policy as loaded. Each section SHALL say in one
+line what it governs, and each row SHALL carry its help as muted text under its label. The same
+controls SHALL be shown in the same places outside and during editing, disabled outside editing, so
+that switching modes moves nothing: a boolean as a toggle; Required sign-in, which shows Require MFA
+and Require passkey as one row, as a bar of the steps Password, Second factor and Passkey; and each
+of the four kinds of passkey answer as a bar of the steps Not accepted, Second factor and Sign-in; a
+bar filled from its first step up to the chosen one and choosing the step clicked. Choosing Password
+SHALL set neither requirement, Second factor `require_mfa` alone, and Passkey both. The default's
+sections SHALL be laid out as a grid with a value column and a column of toggles headed "Clients may
+override", the one of Required sign-in naming both of its fields, with no mark for a built-in value. A
+client's sections SHALL have a column "Default", always disabled, showing the default's effective
+values, and a column "This client" whose controls also have a state following the default, shown as
+an empty outline and saved as `null` (for Required sign-in, both fields `null`): a toggle cycling
+through following the default, off and on, and a bar with a separate control to follow the default; a
+row the default does not let clients override, Required sign-in where it does not let them override
+either of its fields, SHALL be shown as the empty outline with a lock and SHALL NOT be changeable,
+SHALL show a kept own value as having no effect and, to a caller with `write`, SHALL offer to clear
+that value unless it is configured. Every such control SHALL have an accessible name and announce its
+state, a bar being a radio group. The passkey table SHALL NOT scroll inside the panel. Saving the
+default with Required sign-in raised or a passkey use lowered SHALL first ask for confirmation that it
+applies to the administration at once and may require signing in again. A configured field SHALL show
+its value with a lock, marked as set by configuration and naming the variable or the settings file,
+in a disabled control, and SHALL never be sent; a configured `overridable` SHALL fix the whole "Clients
+may override" column the same way; a section whose fields are all configured SHALL offer no edit. The
+sign-up folder SHALL be shown as the folder, as none, or as deleted, and SHALL be picked among the
+folders on which the caller holds `create`; on the default it SHALL be clearable, and on a client
+clearing it SHALL follow the default. The Sign-up section SHALL warn when sign-up is effectively on
+without an existing sign-up folder, SHALL on a client warn when its principals do not admit users of
+its effective sign-up folder, and SHALL name, while sign-up is effectively on, the clients that admit
+users of the effective sign-up folder. A refusal SHALL be shown at the field it names; both sections
+SHALL be read-only for a caller without `write` on the policy's object.
 
 #### Scenario: Only the changed field
-- **WHEN** an administrator on the Settings page edits Sign-in strength, switches on "Clients may override" for Require passkey and saves
-- **THEN** `PATCH /api/policy` is sent with the overridable fields alone
+- **WHEN** an administrator on the Settings page edits Sign-in strength, switches on "Clients may override" for Required sign-in and saves
+- **THEN** `PATCH /api/policy` is sent with the overridable fields alone, naming `require_mfa` and `require_passkey`
+
+#### Scenario: Same controls in both modes
+- **WHEN** the Settings page is opened and an administrator then edits Sign-in strength
+- **THEN** the same toggles and bars are shown in the same places before and after, disabled before
 
 #### Scenario: Built-in value shown
 - **WHEN** the default sets no `require_mfa` and no `passkey_key`, and the Settings page is opened
-- **THEN** Require MFA shows "Off" and the security key row without verification marks Second factor, neither marked as built-in, and no toggle is shown
+- **THEN** Required sign-in is filled up to Password and the security key row without verification up to Second factor, neither marked as built-in
 
 #### Scenario: Default followed
-- **WHEN** the default requires a second factor and lets clients override it, crm sets nothing, and crm's Sign-in strength section is opened
-- **THEN** Require MFA shows "On · from default"
+- **WHEN** the default requires a second factor and lets clients override Required sign-in, crm sets nothing, and crm's Sign-in strength section is opened
+- **THEN** the Default column's bar is filled up to Second factor and crm's own bar is an empty outline announced as following the default
 
 #### Scenario: Own value saved
-- **WHEN** an administrator holding `write` on crm edits Sign-in strength, chooses "On" for Require passkey and saves
-- **THEN** `PATCH /api/clients/{crm}/policy` is sent with `{"require_passkey": true}`
+- **WHEN** an administrator holding `write` on crm edits Sign-in strength, chooses Passkey in crm's own Required sign-in and saves
+- **THEN** `PATCH /api/clients/{crm}/policy` is sent with `{"require_mfa": true, "require_passkey": true}`
 
 #### Scenario: Back to the default
-- **WHEN** crm's own Require MFA is on, and an administrator chooses "Default (Off)" for it and saves
-- **THEN** `PATCH /api/clients/{crm}/policy` is sent with `{"require_mfa": null}`
+- **WHEN** crm's own Allow sign-up is on, and an administrator clicks it once and saves
+- **THEN** `PATCH /api/clients/{crm}/policy` is sent with `{"allow_signup": null}`
 
 #### Scenario: Passkey use chosen
 - **WHEN** the default lets clients override `passkey_synced_uv`, and an administrator holding `write` on hr chooses Second factor in the synced passkey row with verification and saves
 - **THEN** `PATCH /api/clients/{hr}/policy` is sent with `{"passkey_synced_uv": "second-factor"}`
 
 #### Scenario: Locked field
-- **WHEN** the default requires a second factor without letting clients override it, crm's own value is off, and an administrator holding `write` on crm edits crm's Sign-in strength section
-- **THEN** Require MFA shows "On · fixed by default" with no control, and shows crm's own value off as having no effect
-
-#### Scenario: Locked passkey row
-- **WHEN** the default does not let clients override `passkey_key`, and an administrator edits hr's Sign-in strength section
-- **THEN** the security key row without verification offers no choice and is marked "fixed by default"
+- **WHEN** the default requires a second factor without letting clients override it, crm's own `require_mfa` is off, and an administrator holding `write` on crm edits crm's Sign-in strength section
+- **THEN** crm's own Required sign-in is an outline with a lock that cannot be changed, and crm's own value is shown as having no effect
 
 #### Scenario: Confirmation on the default
-- **WHEN** an administrator switches on the default's Require passkey and saves
+- **WHEN** an administrator raises the default's Required sign-in to Passkey and saves
 - **THEN** nothing is sent until the administrator confirms that it applies to the administration at once
 
 #### Scenario: Confirmation for a lowered use
@@ -122,20 +124,12 @@ caller without `write` on the policy's object.
 - **THEN** nothing is sent until the administrator confirms
 
 #### Scenario: Locked value cleared
-- **WHEN** crm keeps its own Require MFA off while it is locked, and an administrator holding `write` on crm chooses "Clear" on that row
+- **WHEN** crm keeps its own `require_mfa` off while Required sign-in is locked, and an administrator holding `write` on crm chooses "Clear" on that row
 - **THEN** `PATCH /api/clients/{crm}/policy` is sent with `{"require_mfa": null}`, and the row no longer shows a kept value
-
-#### Scenario: Implied MFA
-- **WHEN** crm's effective Require passkey is on and its effective Require MFA is off
-- **THEN** Require MFA shows "On" with a lock and the hint that the passkey implies it
-
-#### Scenario: Implied while editing
-- **WHEN** an administrator editing crm's Sign-in strength chooses "On" for Require passkey
-- **THEN** Require MFA at once shows "On" locked with the hint, with no control
 
 #### Scenario: Read-only policy
 - **WHEN** carol, holding `read` but not `write` on crm, opens its Sign-in strength and Sign-up sections
-- **THEN** its values are shown as text and no editing is offered
+- **THEN** its values are shown in disabled controls and no editing is offered
 
 #### Scenario: Sign-up folder picked
 - **WHEN** an administrator edits the default's Sign-up section, picks the folder `signups` and saves
@@ -159,7 +153,7 @@ caller without `write` on the policy's object.
 
 #### Scenario: Configured requirement
 - **WHEN** `IDP_SETTING_REQUIRE_MFA=true` is set and an administrator holding `write` on the root folder edits the default's Sign-in strength section
-- **THEN** Require MFA shows "On" with a lock, marked as set by `IDP_SETTING_REQUIRE_MFA`, and offers no toggle
+- **THEN** Required sign-in shows its value disabled with a lock, marked as set by `IDP_SETTING_REQUIRE_MFA`
 
 #### Scenario: Configured overridable
 - **WHEN** the settings file sets `default.overridable` and the default's sections are edited
@@ -167,4 +161,4 @@ caller without `write` on the policy's object.
 
 #### Scenario: Configured client value under a lock
 - **WHEN** the settings file sets `clients.crm.allow_signup: true` while the stored default does not let clients override `allow_signup`, and an administrator holding `write` on crm opens its Sign-up section
-- **THEN** Allow sign-up shows the default's value marked "fixed by default", shows crm's value on as having no effect and as set by the settings file, and offers no "Clear"
+- **THEN** crm's own Allow sign-up is an outline with a lock, crm's value on is shown as having no effect and as set by the settings file, and no "Clear" is offered

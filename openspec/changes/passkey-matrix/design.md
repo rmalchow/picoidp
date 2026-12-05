@@ -573,6 +573,84 @@ layout between viewing and editing for an object's *attributes*. The sign-in pol
 attribute form (it has a Default column and locks no attribute has), and the owner asked for text
 outside editing; "Attribute display" is left as it is.
 
+#### Owner feedback of 2026-12-05: toggles and bars in both modes (supersedes the three-state control)
+
+After the first implementation the owner looked at the panel again and asked for a different
+treatment. This supersedes, above, the three-choice `Default (Off)` | `On` | `Off` rows, the
+`<fieldset class="seg">` radios, "read mode as text", the marked-cell passkey table and the "Implied
+by Require passkey" hint. Everything else of Decision 13 (two sections, one Edit each, the
+confirmation, the Sign-up info box and warnings, the help texts, configured pins) stands.
+
+**Same controls in both modes.** Reading draws exactly the controls editing draws, disabled; Edit
+only enables them. Nothing changes width, height or position: the grid's columns have fixed widths
+(`--bar-max: 15rem` for a bar), the "kept value" line shows in both modes, and Edit and Save / Cancel
+share one box of fixed size in the section head. The earlier rejection of "read mode as disabled
+radios" is reversed by the owner: what he objected to was two toggles per row and chips, not disabled
+controls as such.
+
+**Required sign-in: one bar for two fields.** The owner's request — "req mfa / mfa matrix can
+probably go into one row" — became one row, **Required sign-in**, drawn like a passkey row: a bar of
+three steps filled from the left, `Password` → `Second factor` → `Passkey`. Storage and API stay as
+they are (`require_mfa`, `require_passkey`, two `*bool` columns); the editor maps:
+
+| bar | `require_mfa` | `require_passkey` |
+|---|---|---|
+| Password | false | false |
+| Second factor | true | false |
+| Passkey | true | true |
+| (client) use default | null | null |
+
+Read back, the bar shows `passkey` when `require_passkey` is on, else `mfa` when `require_mfa` is on,
+else `password` — so a stored `require_mfa: false, require_passkey: true` (possible through the API)
+shows as Passkey, which is what it means (a passkey implies a second factor). On the default, a field
+unset as loaded and chosen `false` stays unset (it is false then), as for the passkey rows below; so
+lowering the default from Second factor to Password sends `{"require_mfa": false}` only. On a client,
+choosing a step sets **both** fields, so the client's level does not silently move with the default's
+other field: with the default at Passkey and crm choosing Second factor, crm stores `require_mfa:
+true, require_passkey: false` (a lone `require_mfa: true` would leave `require_passkey` following the
+default's `true`, and crm would still demand a passkey). A client's own bar shows "use default" only
+when both its fields are `null`.
+
+"Clients may override" on this row writes both names into the default's `overridable` list. A client's
+row is locked when the default lets clients override **either** field not; a list naming only one of
+the two cannot be made in the panel, only through `PATCH /api/policy` or the settings file. For that
+case the row shows locked, and its "kept value" line is left out when an own value sits on the field
+that is still overridable (that value does apply, so "has no effect" would be false). Rejected:
+**a fifth API field `level`** (a migration, a settings-file key and an audit name for what two fields
+already say); **locking the row only when both are locked** (then choosing Passkey on a client whose
+`require_passkey` is locked would silently send only `require_mfa`); **keeping two toggles with the
+implied-MFA hint** (the owner's request).
+
+**Booleans: toggles, and a four-state switch for a client's own value.** The default page keeps the
+kit's `<idp-toggle>` for values and for "Clients may override". A client page has two columns:
+**Default**, a disabled `<idp-toggle>` with the default's effective value, and **This client**, a new
+`<idp-policy-switch>` (`admin/src/app/policy-controls.ts`) with four looks — an empty outline (follows
+the default, saved as `null`), off, on, and the empty outline with a lock (not overridable, not
+clickable). A click cycles follows default → off → on → follows default. It is one `<button>` whose
+accessible name carries the state ("Allow sign-up: follows default", "…: off", "…: on", "…: locked to
+default"); rejected: `role="switch"` (a switch has two states, and `aria-checked="mixed"` would read
+as "partially checked", not "follows the default").
+
+**Passkey rows: bars.** `<idp-step-bar>` (same file) draws one kind as three segments, `Not accepted`
+→ `Second factor` → `Sign-in`, filled from the left up to and including the chosen one; a click on a
+segment chooses it. It is a radio group of native radios (arrow keys and screen readers for free),
+named after the kind. On a client a small outline after the bar is the "use default" radio; locked, the
+segments are an outline with a lock and every radio is disabled. The column headers above the bars
+name the three steps. The same component draws Required sign-in. Rejected: **a `<table>` with a radio
+per cell** (needs a wide fixed layout, which scrolled inside the panel; the owner asked for no inner
+scroll area) and **a `<select>`** (hides the order of the uses).
+
+**No inner scrolling.** The grid's columns are `minmax(0, …)` so bars shrink with the section (each
+segment at least 1.5rem); below 48rem the label moves above its row and the two control columns stay
+side by side, headed as on a wide screen.
+
+**Sign-up folder.** On a client the folder row has the same two columns: the default's folder in a
+read-only `<idp-folder-field>` (new `readonly` input: the same box, nothing to click), and crm's own
+folder field, reading "Use default" while crm sets none; × on crm's folder returns it to the default
+(`null`). Locked, the own field is read-only, reads "Locked to default" and shows a lock beside it.
+Rejected: a "use default" switch beside the folder field (a second control in a row where × already
+says it).
+
 ### Decision 14: Registration when the default accepts no passkey at all
 
 When all four effective uses of the default are `none`, `POST /api/me/mfa/passkeys/options` is
@@ -642,8 +720,7 @@ passkey" where only a passkey would do. Rejected: looking up the client's displa
 a directory read for one word, and a name the user just saw on the application itself.
 
 **A client's policy answer also carries the default's effective values.** The Sign-in panel's
-three-choice rows name the default's value ("Default (Off)") even where the client holds its own
-value; `effective` alone cannot say what the default would give then. `GET
+Default column shows the default's value even where the client holds its own value; `effective` alone cannot say what the default would give then. `GET
 /api/clients/{id}/policy` therefore carries `default`, the default's effective values in the shape of
 `effective` (e.g. `"default": {"require_mfa": true, …, "passkey_synced_uv": "sign-in", …}`); the
 admin-api delta says so. Rejected: a second `GET /api/policy` from the client page (it needs `read` on

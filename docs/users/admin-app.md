@@ -36,10 +36,16 @@ nothing this account may administer" and a link back to My profile.
   `/admin/users?awaiting=1`.
 - **Administration › Audit log**: the whole directory's history; only for `admin` on the root folder.
 - **Administration › Settings**: the default sign-in policy, in two sections (**Sign-in strength**:
-  Require MFA, Require passkey and which passkeys count; **Sign-up**), each with its own Edit, and the
-  default theme; only for `write` on the root folder. Outside editing the values are plain text; a
-  "Clients may override" column says which fields clients may set. A client's Sign-in tab has the
-  same two sections, each row choosing **Default (…)**, **On** or **Off**.
+  Required sign-in and which passkeys count; **Sign-up**), each with its own Edit, and the default
+  theme; only for `write` on the root folder. The same toggles and bars show in reading (greyed) and
+  editing, so nothing moves when you click Edit. **Required sign-in** is one bar, Password → Second
+  factor → Passkey (Require MFA and Require passkey of the policy); each passkey kind is a bar, Not
+  accepted → Second factor → Sign-in, filled up to the chosen step. A "Clients may override" column
+  of toggles says which rows clients may set. A client's Sign-in tab has the same two sections with
+  two columns, **Default** (the default's value, greyed) and **This client**: there an empty outline
+  means "use the default" (a click on a toggle cycles use default → off → on; a bar has a small
+  outline after it for "use default"), and an outline with a lock means the default does not let
+  clients set that row.
 - **Search** in the top bar finds folders, users, groups and clients by name, username, display name,
   description, client id, or by the start of an email address. Type at least two characters.
 
