@@ -287,11 +287,9 @@ func (h *handler) objectsJSON(ctx context.Context, items []directory.Item, perms
 			o["folder_id"], o["created_at"], o["updated_at"] = row.ParentID, row.CreatedAt, row.UpdatedAt
 		case directory.User:
 			o["folder_id"], o["created_at"], o["updated_at"] = row.FolderID, row.CreatedAt, row.UpdatedAt
-			o["username"], o["email"], o["display_name"] = row.Username, row.Email, row.DisplayName
-			o["given_name"], o["family_name"], o["enabled"] = row.GivenName, row.FamilyName, row.Enabled
-			o["expires_at"], o["active"], o["approved_at"] = row.ExpiresAt, row.Active(now), row.ApprovedAt
-			o["avatar_url"], o["second_factor"] = avatarURL(row.ID, digests[row.ID]), factors[row.ID].Any()
-			o["factors"], o["email_verified"] = factors[row.ID], row.EmailVerified
+			userShown(o, row, digests[row.ID], factors[row.ID], now)
+			o["username"], o["given_name"], o["family_name"] = row.Username, row.GivenName, row.FamilyName
+			o["second_factor"] = factors[row.ID].Any()
 		case directory.Group:
 			o["folder_id"], o["created_at"], o["updated_at"] = row.FolderID, row.CreatedAt, row.UpdatedAt
 			o["description"] = row.Description
@@ -307,6 +305,14 @@ func (h *handler) objectsJSON(ctx context.Context, items []directory.Item, perms
 		out = append(out, o)
 	}
 	return out, nil
+}
+
+// userShown adds the keys a user shows both as a listed object and as a reference: email and
+// whether it is verified, display name, avatar, state and factors.
+func userShown(o map[string]any, u directory.User, digest string, f auth.Factors, now time.Time) {
+	o["email"], o["email_verified"], o["display_name"] = u.Email, u.EmailVerified, u.DisplayName
+	o["avatar_url"], o["factors"] = avatarURL(u.ID, digest), f
+	o["enabled"], o["expires_at"], o["active"], o["approved_at"] = u.Enabled, u.ExpiresAt, u.Active(now), u.ApprovedAt
 }
 
 // pathRefs names the readable folders above the object at path, root first; names holds the
@@ -436,9 +442,7 @@ func (h *handler) refsJSON(ctx context.Context, a adm, ids []uuid.UUID) (refs, e
 			}
 			switch row := it.Row.(type) {
 			case directory.User:
-				o["email"], o["display_name"], o["avatar_url"] = row.Email, row.DisplayName, avatarURL(row.ID, digests[row.ID])
-				o["enabled"], o["expires_at"], o["active"] = row.Enabled, row.ExpiresAt, row.Active(now)
-				o["approved_at"], o["factors"], o["email_verified"] = row.ApprovedAt, factors[row.ID], row.EmailVerified
+				userShown(o, row, digests[row.ID], factors[row.ID], now)
 			case directory.Group:
 				o["description"] = row.Description
 			case directory.Client:
