@@ -60,6 +60,12 @@ func (h *handler) rpLogout(w http.ResponseWriter, r *http.Request, st *state) {
 		return r.URL.Query().Get(k)
 	}
 	hint, clientID, after, state := get("id_token_hint"), get("client_id"), get("post_logout_redirect_uri"), get("state")
+	if len(clientID) > directory.MaxSlug || len(after) > directory.MaxURILen || len(state) > oidc.MaxState {
+		// Longer than any registered value can be: refused before anything is checked or looked
+		// up, and never written back into the confirmation form (request-limits Decision 7).
+		h.render(w, r, http.StatusBadRequest, "notice", &view{st: st, Notice: msgBadLogout, client: new(string)})
+		return
+	}
 	// 1. Which client?
 	hintSID := ""
 	if hint != "" {

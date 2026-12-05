@@ -59,6 +59,7 @@ func (h *handler) plain(fn http.HandlerFunc) http.Handler {
 		hd.Set("Referrer-Policy", "no-referrer")
 		hd.Set("X-Content-Type-Options", "nosniff")
 		hd.Set("Content-Security-Policy", csp)
+		readForm(w, r)
 		fn(w, r)
 	})
 }

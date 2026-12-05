@@ -149,7 +149,7 @@ func hasType(w http.ResponseWriter, r *http.Request, types ...string) bool {
 	return false
 }
 
-// decode reads a JSON body into dst, answering 415 or 400 when it cannot.
+// decode reads a JSON body of at most maxJSON into dst, answering 415, 413 or 400 when it cannot.
 func decode(w http.ResponseWriter, r *http.Request, dst any) bool {
 	if !hasType(w, r, "application/json") {
 		return false
@@ -158,6 +158,11 @@ func decode(w http.ResponseWriter, r *http.Request, dst any) bool {
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(dst); err != nil {
 		var te *json.UnmarshalTypeError
+		var mbe *http.MaxBytesError
+		if errors.As(err, &mbe) {
+			apiError(w, http.StatusRequestEntityTooLarge, "too_large", "the body must be at most 64 KiB", "")
+			return false
+		}
 		if errors.As(err, &te) && te.Field != "" {
 			badParam(w, te.Field)
 			return false

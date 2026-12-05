@@ -236,6 +236,7 @@ func (h *handler) page(fn func(http.ResponseWriter, *http.Request, *state)) http
 		hd.Set("Referrer-Policy", "no-referrer")
 		hd.Set("X-Content-Type-Options", "nosniff")
 		hd.Set("Content-Security-Policy", csp)
+		readForm(w, r)
 		st, err := h.lookup(w, r)
 		if err != nil {
 			h.fail(w, r, err)
@@ -243,6 +244,19 @@ func (h *handler) page(fn func(http.ResponseWriter, *http.Request, *state)) http
 		}
 		fn(w, r, st)
 	})
+}
+
+// maxFormBody caps the body of every form post to the pages (request-limits design Decision 1:
+// the largest legitimate form, the second-factor passkey answer, is about 42 KiB at worst).
+const maxFormBody = 64 << 10
+
+// readForm parses the request's form through the body cap before anything else reads it. A
+// body over the cap, or one that is not form-encoded (multipart included), leaves an empty
+// form, which every page answers as missing input; because r.PostForm is then set, no later
+// FormValue or PostFormValue falls back to parsing multipart.
+func readForm(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxFormBody)
+	_ = r.ParseForm()
 }
 
 // lookup finds the request's session, clearing a cookie that names no valid session.

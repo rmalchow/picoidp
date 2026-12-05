@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"unicode/utf8"
 
 	"gitlab.rand0m.me/share/idp/backend/internal/auth"
+	"gitlab.rand0m.me/share/idp/backend/internal/directory"
 )
 
 const (
@@ -18,6 +20,15 @@ const (
 	msgWrongFactor    = "That code or passkey was not accepted."
 	msgPasskeyFailed  = "This passkey could not be used to sign in."
 )
+
+// within is v when it has at most max characters, otherwise empty: a page shows input back only
+// when it is within the field's maximum (request-limits design Decision 7).
+func within(v string, max int) string {
+	if utf8.RuneCountInString(v) > max {
+		return ""
+	}
+	return v
+}
 
 func (h *handler) root(w http.ResponseWriter, _ *http.Request, st *state) {
 	if st.cur != nil {
@@ -67,7 +78,7 @@ func (h *handler) login(w http.ResponseWriter, r *http.Request, st *state) {
 	case errors.Is(err, auth.ErrAwaitingApproval):
 		h.notice(w, r, st, http.StatusForbidden, msgAwaiting)
 	case errors.Is(err, auth.ErrBadCredentials):
-		h.renderLogin(w, r, http.StatusUnauthorized, &view{st: st, Error: msgBadCredentials, Login: login, Return: ret})
+		h.renderLogin(w, r, http.StatusUnauthorized, &view{st: st, Error: msgBadCredentials, Login: within(login, directory.MaxLogin), Return: ret})
 	case err != nil:
 		h.fail(w, r, err)
 	case out.Pending != "":
@@ -144,6 +155,10 @@ func (h *handler) resetForm(w http.ResponseWriter, r *http.Request, st *state) {
 
 func (h *handler) reset(w http.ResponseWriter, r *http.Request, st *state) {
 	token, pw := r.PostFormValue("token"), r.PostFormValue("new")
+	if len(token) > auth.MaxLinkToken { // invalid whatever the passwords, and never written back
+		h.invalidLink(w, r, st)
+		return
+	}
 	if pw != r.PostFormValue("repeat") {
 		h.render(w, r, http.StatusBadRequest, "reset", &view{st: st, Token: token, Error: msgMismatch})
 		return

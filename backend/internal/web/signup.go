@@ -86,7 +86,9 @@ func (h *handler) signup(w http.ResponseWriter, r *http.Request, st *state) {
 		Password: r.PostFormValue("new"), Repeat: r.PostFormValue("repeat"), Return: ret,
 	}
 	err := h.auth.RequestSignUp(r.Context(), f, h.client(r))
-	form := &signupView{Username: f.Username, Email: f.Email, DisplayName: f.DisplayName, Errors: map[string]string{}}
+	// A value over its maximum is not kept, whichever field was refused (request-limits Decision 7).
+	form := &signupView{Username: within(f.Username, directory.MaxUsername), Email: within(f.Email, directory.MaxEmail),
+		DisplayName: within(f.DisplayName, directory.MaxName), Errors: map[string]string{}}
 	var (
 		th *auth.ThrottledError
 		ie *directory.InvalidError

@@ -507,7 +507,8 @@ func TestAdminHost(t *testing.T) {
 		if resp := f.req("GET", adminHost, "/api/session", nil, admins[0]); resp.StatusCode != 200 {
 			t.Errorf("GET /logout ended the session: %d", resp.StatusCode)
 		}
-		resp = f.req("POST", adminHost, "/logout", nil, admins[0])
+		// With a body over the form cap (request-limits): the sign-out needs no field.
+		resp = f.req("POST", adminHost, "/logout", strings.Repeat("x", maxFormBody+1), admins[0])
 		if resp.StatusCode != 303 || resp.Header.Get("Location") != "/admin/" {
 			t.Errorf("logout: %d", resp.StatusCode)
 		}
