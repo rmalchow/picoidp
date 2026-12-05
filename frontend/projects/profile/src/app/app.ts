@@ -3,17 +3,13 @@ import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { Icon, Theme, TopBar } from '@idp/kit';
 import { MeApi } from './me-api';
 
-/** The shell: top bar (Administration link, the user menu), the three section tabs and the routed section. */
+/** The shell: top bar (the user menu, with Administration when the profile carries admin_url), the three section tabs and the routed section. */
 @Component({
   selector: 'idp-root',
   imports: [RouterOutlet, RouterLink, RouterLinkActive, Icon, TopBar],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <idp-top-bar href="/profile/" [user]="me.profile()">
-      @if (me.profile()?.admin_url; as url) {
-        <a class="admin" [href]="theme.link(url)">Administration</a>
-      }
-    </idp-top-bar>
+    <idp-top-bar href="/profile/" [user]="me.profile()" [adminHref]="me.profile()?.admin_url ?? ''" />
     <main>
       <nav class="kit-tabs" aria-label="Sections">
         <a routerLink="apps" routerLinkActive="active" ariaCurrentWhenActive="page"><idp-icon name="app" /> My apps</a>
@@ -25,7 +21,6 @@ import { MeApi } from './me-api';
   `,
   styles: `
     :host { display: block; }
-    .admin { text-decoration: none; white-space: nowrap; }
     main { max-width: var(--content-max-width); margin: 0 auto; padding: var(--space-5) var(--space-4); }
   `,
 })

@@ -12,8 +12,8 @@ export interface TopBarUser {
 }
 
 /**
- * <idp-user-menu [user]="…" profileHref="…" />: the avatar and display name as one button opening
- * "My profile" (when given, carrying the theme), the switch to the other theme (labelled by the theme it switches to) and, set apart,
+ * <idp-user-menu [user]="…" profileHref="…" adminHref="…" />: the avatar and display name as one button
+ * opening "Administration" and "My profile" (each when given, carrying the theme), the switch to the other theme (labelled by the theme it switches to) and, set apart,
  * "Sign out". Arrow keys move, Escape closes and returns the focus, a click outside closes.
  */
 @Component({
@@ -38,6 +38,7 @@ export interface TopBarUser {
     </button>
     @if (open()) {
       <div #menu class="menu" role="menu" [attr.aria-label]="user().display_name" (keydown)="menuKey($event)">
+        @if (adminHref()) { <a role="menuitem" [href]="theme.link(adminHref())"><idp-icon name="cog" /> Administration</a> }
         @if (profileHref()) { <a role="menuitem" [href]="theme.link(profileHref())"><idp-icon name="user" /> My profile</a> }
         <button type="button" role="menuitem" (click)="switchTheme()">
           @if (theme.mode() === 'dark') { <idp-icon name="sun" /> Light mode } @else { <idp-icon name="moon" /> Dark mode }
@@ -84,6 +85,8 @@ export class UserMenu {
   readonly user = input.required<TopBarUser>();
   /** Where "My profile" leads; empty: no such item (inside the profile app). */
   readonly profileHref = input('');
+  /** Where "Administration" leads; empty: no such item (the admin app, or no ACL entry). */
+  readonly adminHref = input('');
   /**
    * Sign out at once by posting to /logout (the admin host, whose sign-out is protected by the
    * same-origin check); otherwise a link to the confirmation page.

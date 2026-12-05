@@ -30,6 +30,7 @@ async function setup(url: string, roots: DirObject[]) {
     statistics: vi.fn(async (o: { bucket?: string }) => (o.bucket === 'day' ? stats({}, 30) : stats({ 'password/failure': Object.assign(new Array(25).fill(0), { 3: 2 }) }))),
     search: vi.fn(async () => ({ items: [], next: null, total: 0 })),
     audit: vi.fn(async () => ({ items: [], next: null })),
+    applications: vi.fn(async () => []),
   };
   TestBed.configureTestingModule({ providers: [provideRouter(routes, withComponentInputBinding()), { provide: AdminApi, useValue: api }] });
   const harness = await RouterTestingHarness.create(url);

@@ -203,6 +203,15 @@ export interface Statistics {
   series: StatSeries[];
 }
 
+/** One of the caller's applications (GET /api/applications), as My apps lists it. */
+export interface Application {
+  client_id: string;
+  name: string;
+  launch_url: string;
+  /** The client theme's own logo, host-relative and versioned; absent when it has none. */
+  logo_url?: string;
+}
+
 /** A stored theme image: its host-relative URL (versioned by digest) and type. */
 export interface ThemeImage {
   url: string;
@@ -483,6 +492,11 @@ export class AdminApi {
 
   patchPolicy(id: string | null, body: PolicyPatch): Promise<DefaultPolicy | ClientPolicy> {
     return firstValueFrom(this.http.patch<DefaultPolicy | ClientPolicy>(id === null ? '/api/policy' : `/api/clients/${enc(id)}/policy`, body));
+  }
+
+  /** The caller's own applications, the list My apps shows. */
+  applications(): Promise<Application[]> {
+    return this.get<Application[]>('/api/applications');
   }
 
   /** The sign-in statistics; without options the last 24 hours in hourly buckets. */

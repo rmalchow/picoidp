@@ -57,6 +57,8 @@ export interface Application {
   client_id: string;
   name: string;
   launch_url: string;
+  /** The client theme's own logo, host-relative and versioned; absent when it has none. */
+  logo_url?: string;
 }
 
 /** The self-service API under /api/me, and the caller's profile as the app knows it. */

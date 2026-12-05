@@ -13,16 +13,23 @@ describe('App', () => {
       .flush({ id: '1', username: 'carol', email: '', display_name: 'Carol', given_name: '', family_name: '', avatar_url: null, editable: [], admin_url: adminUrl });
     await fixture.whenStable();
     fixture.detectChanges();
-    return fixture.nativeElement as HTMLElement;
+    const el = fixture.nativeElement as HTMLElement;
+    el.querySelector<HTMLButtonElement>('.who')!.click(); // open the user menu
+    fixture.detectChanges();
+    return el;
   }
 
-  it('links to the admin app when the profile carries admin_url', async () => {
+  const adminItem = (el: HTMLElement) =>
+    [...el.querySelectorAll<HTMLAnchorElement>('a[role=menuitem]')].find((a) => a.textContent?.includes('Administration'));
+
+  it('offers the admin app in the user menu when the profile carries admin_url', async () => {
     const el = await render('https://admin.idp.acmealias.org/admin/');
-    expect(el.querySelector('a.admin')?.getAttribute('href')).toBe('https://admin.idp.acmealias.org/admin/');
+    expect(adminItem(el)?.getAttribute('href')).toBe('https://admin.idp.acmealias.org/admin/');
   });
 
-  it('shows no administration link without admin_url', async () => {
+  it('offers no administration item without admin_url', async () => {
     const el = await render();
-    expect(el.querySelector('a.admin')).toBeNull();
+    expect(el.querySelector('[role=menu]')).not.toBeNull();
+    expect(adminItem(el)).toBeUndefined();
   });
 });

@@ -1,10 +1,11 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
-import { apiError } from '@idp/kit';
+import { Icon, apiError } from '@idp/kit';
 import { Application, MeApi } from './me-api';
 
 /** My apps: the applications the user may open, from GET /api/me/applications. */
 @Component({
   selector: 'idp-apps',
+  imports: [Icon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'kit-stack' },
   template: `
@@ -19,6 +20,9 @@ import { Application, MeApi } from './me-api';
             @for (a of list; track a.client_id) {
               <li>
                 <a [href]="a.launch_url" target="_blank" rel="noopener noreferrer">
+                  <span class="logo">
+                    @if (a.logo_url) { <img [src]="a.logo_url" alt="" /> } @else { <idp-icon name="app" /> }
+                  </span>
                   <strong>{{ a.name }}</strong>
                   <span class="muted small">{{ host(a.launch_url) }}</span>
                 </a>
@@ -34,9 +38,13 @@ import { Application, MeApi } from './me-api';
     .apps li { border-bottom: 1px solid var(--color-border); }
     .apps li:last-child { border-bottom: 0; }
     .apps a {
-      display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3);
+      display: flex; align-items: center; gap: var(--space-3);
       padding: var(--space-3) 0; color: inherit; text-decoration: none;
     }
+    .apps strong { flex: 1; min-width: 0; }
+    .logo { display: inline-flex; align-items: center; justify-content: center; flex: none; height: 2.5rem; min-width: 2.5rem; max-width: 6rem; color: var(--color-text-muted); }
+    .logo img { height: 100%; max-width: 6rem; object-fit: contain; }
+    .logo idp-icon { width: 1.5rem; height: 1.5rem; }
     .apps a:hover strong { text-decoration: underline; }
     .small { font-size: var(--font-size-s); }
   `,

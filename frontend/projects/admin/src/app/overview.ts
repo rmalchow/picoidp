@@ -2,7 +2,7 @@ import { PageHead } from './page-head';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Icon, type IconName } from '@idp/kit';
-import { AdminApi, type Kind } from './admin-api';
+import { AdminApi, type Application, type Kind } from './admin-api';
 import { AuditList } from './audit-list';
 import { Chip } from './chip';
 import { StatsCard } from './stats-card';
@@ -23,7 +23,11 @@ const TILES: readonly Tile[] = [
   { kind: 'folder', label: 'Folders', icon: 'folder', link: '/folders', params: {} },
 ];
 
-/** The landing page (design Decision 7): the caller's scope, counts, and for full administrators the sign-in card and the latest events. */
+/**
+ * The landing page (design Decision 7): the caller's scope, counts, for full administrators the
+ * sign-in card and the latest events, and for every caller their own applications (app-navigation
+ * design Decision 4).
+ */
 @Component({
   selector: 'idp-overview',
   imports: [AuditList, Chip, Icon, PageHead, RouterLink, StatsCard],
@@ -88,6 +92,23 @@ const TILES: readonly Tile[] = [
         </div>
       }
     }
+    @if (apps().length) {
+      <section class="card flush apps-card">
+        <div class="kit-section-head"><h2>My applications</h2></div>
+        <div class="apps">
+          @for (a of apps(); track a.client_id) {
+            <a class="tile app" [href]="a.launch_url" target="_blank" rel="noopener noreferrer">
+              <span class="logo">
+                @if (a.logo_url) { <img [src]="a.logo_url" alt="" /> }
+                @else { <span class="big-ico k-client"><idp-icon name="app" /></span> }
+              </span>
+              <span class="an">{{ a.name }}</span>
+              <span class="l">{{ host(a.launch_url) }}</span>
+            </a>
+          }
+        </div>
+      </section>
+    }
   `,
   styles: `
     .scope .row { display: grid; grid-template-columns: minmax(14rem, 22rem) 1fr; align-items: start; gap: var(--space-5); }
@@ -104,6 +125,12 @@ const TILES: readonly Tile[] = [
     .tile .big-ico { grid-row: 1 / 3; }
     .n { font-size: var(--font-size-2xl); font-weight: 600; line-height: 1.1; }
     .l { color: var(--color-text-muted); font-size: var(--font-size-s); }
+    .apps-card { margin-top: var(--section-gap); }
+    .apps { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: var(--space-4); padding: var(--space-4) var(--space-5) var(--space-5); }
+    .app .logo { grid-row: 1 / 3; display: inline-flex; align-items: center; justify-content: center; height: 2.5rem; min-width: 2.5rem; max-width: 6rem; }
+    .app .logo img { height: 100%; max-width: 6rem; object-fit: contain; }
+    .an { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .app .l { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     @media (max-width: 48rem) {
       .scope .row { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
       .tiles { grid-template-columns: 1fr 1fr; gap: var(--space-3); }
@@ -119,8 +146,11 @@ export class Overview {
   protected readonly admin = computed(() => administers(this.api.session()?.roots ?? []));
   protected readonly seesAll = computed(() => (this.api.session()?.roots ?? []).some((r) => r.kind === 'folder' && r.folder_id === null));
   protected readonly sentence = scopeSentence;
+  /** The caller's applications; empty when there are none or they cannot be read (the section is left out). */
+  protected readonly apps = signal<Application[]>([]);
 
   constructor() {
+    this.api.applications().then((list) => this.apps.set(list), () => undefined);
     effect(() => {
       if (!this.api.session()?.roots.length) return;
       const roots = this.api.session()?.roots ?? [];
@@ -137,5 +167,13 @@ export class Overview {
         }
       });
     });
+  }
+
+  protected host(u: string): string {
+    try {
+      return new URL(u).host;
+    } catch {
+      return u;
+    }
   }
 }

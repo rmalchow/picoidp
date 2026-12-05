@@ -4,9 +4,9 @@ import { type TopBarUser, UserMenu } from './user-menu';
 export type { TopBarUser } from './user-menu';
 
 /**
- * <idp-top-bar brand="PicoIDP" href="/admin/" sub="Administration" [user]="…" profileHref="…">middle</idp-top-bar>:
+ * <idp-top-bar brand="PicoIDP" href="/admin/" sub="Administration" [user]="…" profileHref="…" adminHref="…">middle</idp-top-bar>:
  * what the app projects as `[leading]` (a menu button), the brand with its mark, whatever the
- * app projects, and the user menu (My profile, the theme switch, Sign out).
+ * app projects, and the user menu (Administration or My profile, the theme switch, Sign out).
  */
 @Component({
   selector: 'idp-top-bar',
@@ -21,7 +21,7 @@ export type { TopBarUser } from './user-menu';
       </a>
       <div class="middle"><ng-content /></div>
       @if (user(); as u) {
-        <idp-user-menu [user]="u" [profileHref]="profileHref()" [signOutPost]="signOutPost()" />
+        <idp-user-menu [user]="u" [profileHref]="profileHref()" [adminHref]="adminHref()" [signOutPost]="signOutPost()" />
       }
     </header>
   `,
@@ -51,6 +51,8 @@ export class TopBar {
   readonly user = input<TopBarUser | null>(null);
   /** Where the menu's "My profile" leads. */
   readonly profileHref = input('');
+  /** Where the menu's "Administration" leads. */
+  readonly adminHref = input('');
   /** Sign out without the confirmation page (UserMenu.signOutPost). */
   readonly signOutPost = input(false);
 }
