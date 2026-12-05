@@ -22,12 +22,3 @@ func TestImplications(t *testing.T) {
 		t.Error("unknown permission parsed")
 	}
 }
-
-func TestPrefixes(t *testing.T) {
-	if got := prefixes("/R/S/E/A/"); !slices.Equal(got, []string{"/R/", "/R/S/", "/R/S/E/"}) {
-		t.Errorf("prefixes = %v", got)
-	}
-	if got := prefixes("/R/"); len(got) != 0 {
-		t.Errorf("prefixes of the root = %v", got)
-	}
-}

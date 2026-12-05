@@ -137,7 +137,10 @@ func (s *Service) Scope(ctx context.Context, userID uuid.UUID, p Permission) (di
 			}
 		}
 		if p == Read {
-			ids := pathIDs(r.TargetPath)
+			ids, err := directory.PathIDs(r.TargetPath)
+			if err != nil {
+				return directory.Scope{}, err
+			}
 			for _, id := range ids[:len(ids)-1] {
 				if !seenUp[id] {
 					seenUp[id] = true
@@ -164,7 +167,10 @@ func (s *Service) StandsFor(ctx context.Context, objectID uuid.UUID) ([]uuid.UUI
 		ids, err := expand(tx, objectID, s.now())
 		return slices.DeleteFunc(ids, func(id uuid.UUID) bool { return id == objectID }), err
 	case directory.KindGroup, directory.KindFolder:
-		ids := pathIDs(obj.Path)
+		ids, err := directory.PathIDs(obj.Path)
+		if err != nil {
+			return nil, err
+		}
 		return ids[:len(ids)-1], nil
 	}
 	return nil, directory.ErrNotFound

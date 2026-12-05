@@ -24,7 +24,7 @@ func holds(tx *gorm.DB, principals []uuid.UUID, p Permission, path string, recur
 		return false, nil
 	}
 	q := tx.Model(&Entry{}).Where("principal_id IN ? AND permission IN ?", principals, implying(p))
-	anc := prefixes(path)
+	anc := directory.Ancestors(path)
 	switch {
 	case recursiveOnly:
 		q = q.Where("inherit = ? AND target_path IN ?", true, append(anc, path))
@@ -109,7 +109,7 @@ func (s *Service) Effective(ctx context.Context, userID uuid.UUID, paths []strin
 	seen := map[string]bool{}
 	var want []string
 	for _, p := range paths {
-		for _, q := range append(prefixes(p), p) {
+		for _, q := range append(directory.Ancestors(p), p) {
 			if !seen[q] {
 				seen[q] = true
 				want = append(want, q)
@@ -135,7 +135,7 @@ func (s *Service) Effective(ctx context.Context, userID uuid.UUID, paths []strin
 	var lacking []string
 	for _, p := range paths {
 		set := at[p]
-		for _, a := range prefixes(p) {
+		for _, a := range directory.Ancestors(p) {
 			set |= rec[a]
 		}
 		out[p] = set
@@ -155,7 +155,7 @@ func (s *Service) Effective(ctx context.Context, userID uuid.UUID, paths []strin
 	}
 	up := map[string]bool{}
 	for _, t := range targets {
-		for _, a := range prefixes(t) {
+		for _, a := range directory.Ancestors(t) {
 			up[a] = true
 		}
 	}
@@ -176,7 +176,7 @@ func (s *Service) Entries(ctx context.Context, targetID uuid.UUID) ([]Applied, e
 		return nil, err
 	}
 	q := tx.Model(&Entry{})
-	if anc := prefixes(obj.Path); len(anc) == 0 {
+	if anc := directory.Ancestors(obj.Path); len(anc) == 0 {
 		q = q.Where("target_path = ?", obj.Path)
 	} else {
 		q = q.Where("(target_path = ? OR (inherit = ? AND target_path IN ?))", obj.Path, true, anc)

@@ -84,7 +84,11 @@ func expand(tx *gorm.DB, userID uuid.UUID, now time.Time) ([]uuid.UUID, error) {
 		seen[id] = true
 	}
 	for _, p := range paths {
-		for _, id := range pathIDs(p) {
+		pids, err := directory.PathIDs(p)
+		if err != nil {
+			return nil, err
+		}
+		for _, id := range pids {
 			if !seen[id] {
 				seen[id] = true
 				ids = append(ids, id)

@@ -8,7 +8,6 @@ package access
 
 import (
 	"errors"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -61,26 +60,3 @@ func New(gdb *gorm.DB, dir *directory.Service) *Service {
 
 // ts is the current time in the storage convention: UTC, microseconds.
 func (s *Service) ts() time.Time { return s.now().UTC().Truncate(time.Microsecond) }
-
-// prefixes returns the ancestor paths of path, root first: "/R/S/E/A/" gives "/R/", "/R/S/",
-// "/R/S/E/". The root's path has none.
-func prefixes(path string) []string {
-	var out []string
-	for i := 1; i < len(path)-1; i++ {
-		if path[i] == '/' {
-			out = append(out, path[:i+1])
-		}
-	}
-	return out
-}
-
-// pathIDs returns the ids in path, root first.
-func pathIDs(path string) []uuid.UUID {
-	var ids []uuid.UUID
-	for _, s := range strings.Split(strings.Trim(path, "/"), "/") {
-		if id, err := uuid.Parse(s); err == nil {
-			ids = append(ids, id)
-		}
-	}
-	return ids
-}
