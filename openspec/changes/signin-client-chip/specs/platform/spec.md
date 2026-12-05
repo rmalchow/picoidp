@@ -4,7 +4,7 @@
 The idp SHALL serve at `GET /attributions`, without authentication, one server-rendered page crediting
 every third-party work the binary carries: each built-in application logo with its title, licence and
 source, and, where its licence requires, its credit, a note of the change made and its licence text, saying for a logo under its owner's
-own terms that it is used under them with a link to them, and for a logo drawn unaltered that it is; the fonts and the UI icons, each with its licence text;
+own terms that it is used under them with a link to them, and for a logo drawn unaltered that it is; the fonts and the UI icons, each with its licence text, or a link to it for one dedicated to the public domain;
 the web apps' bundled packages, by linking each app's own package licence list on that
 host for every app the binary carries and the host serves; and the Go standard library and every Go
 module compiled into the binary, each with its version, licence and a link to its source. The licence

@@ -563,6 +563,10 @@ Deviations from and details beyond the decisions above, recorded while implement
   name `0.75rem` weight 600; the preview card's flex `gap` (0.45rem) plus a `0.25rem` bottom margin
   stand for the page's `--space-5` below the line. `ThemePreview`'s input type is exported as
   `PreviewBand`; `ThemeEditor` computes it as `band()`.
+- **Verification.** The `platform` delta's "the fonts and the UI icons, each with its licence text"
+  was wider than the page: the UI icons section also credits the GitHub mark of the apps' footer,
+  Simple Icons' CC0 dedication, by a link and not a text (as before this change). The delta now says
+  so ("or a link to it for one dedicated to the public domain"); the page is unchanged.
 - **Not done in this step:** the tests of section 6 (deferred to the round's final combined checks)
   and the owner's hand-check (7.1).
 
