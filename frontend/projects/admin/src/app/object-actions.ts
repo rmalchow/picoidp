@@ -142,7 +142,8 @@ export class ObjectActions {
 
   /** Opens a dialog; also from the header's state pill (Enable next to "Disabled") and a user's Approve… (user-attrs.ts). */
   open(m: Mode): void {
-    const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    // Nothing focused (the page itself, as after a click in Safari): no opener, the ⋯ button gets the focus back.
+    const active = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
     // Chosen from the ⋯ menu, which closes now: the focus goes back to the ⋯ button.
     this.opener = active && this.host.contains(active) ? this.toggleButton() : active;
     this.menu.set(false);
