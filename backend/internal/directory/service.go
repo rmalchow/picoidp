@@ -10,6 +10,8 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
+
+	"gitlab.rand0m.me/share/idp/backend/internal/clientaddr"
 )
 
 // Service is the directory. Every write runs in one transaction together with its audit event.
@@ -108,8 +110,6 @@ func (s *Service) record(tx *gorm.DB, actor Actor, action string, target uuid.UU
 		OccurredAt: s.ts(),
 		ActorName:  actor.Name,
 		Action:     action,
-		TargetID:   target,
-		TargetKind: kind,
 		RelatedID:  related,
 		Detail:     string(d),
 	}
@@ -117,12 +117,21 @@ func (s *Service) record(tx *gorm.DB, actor Actor, action string, target uuid.UU
 		id := actor.ID
 		ev.ActorID = &id
 	}
+	if target != uuid.Nil {
+		ev.TargetID, ev.TargetKind = &target, &kind
+	}
+	// The request's client address, in the form IDP_AUDIT_CLIENT_ADDRESS chose; none for work
+	// outside a request (sign-in-statistics design.md Decision 1).
+	if a := clientaddr.From(tx.Statement.Context); a != "" {
+		ev.ClientAddr = &a
+	}
 	return tx.Create(&ev).Error
 }
 
 // Record writes an audit event inside tx, for directory writes made outside this package
-// (the password hash, written by auth; ACL entries, written by access). related is a second
-// object the event concerns, nil if none.
+// (the password hash, written by auth; ACL entries, written by access) and for events that are no
+// write (a sign-in). related is a second object the event concerns, nil if none; a target of
+// uuid.Nil records an event without a target.
 func (s *Service) Record(tx *gorm.DB, actor Actor, action string, target uuid.UUID, kind string, related *uuid.UUID, detail map[string]any) error {
 	if !actor.valid() {
 		return ErrNoActor

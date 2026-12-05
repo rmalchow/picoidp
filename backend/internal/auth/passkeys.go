@@ -460,22 +460,31 @@ func (s *Service) used(tx *gorm.DB, cred *webauthn.Credential) error {
 // verified the pending verification remembering ret. Every failure is ErrWrongCode.
 func (s *Service) PasskeyLogin(ctx context.Context, state string, credential []byte, ret string, client Client, prevCookie string) (Outcome, error) {
 	addr := AddrKey(client.Addr)
-	if wait := s.throttle.Attempt("", addr, s.now()); wait > 0 {
-		return Outcome{}, &ThrottledError{wait}
+	if err := s.admit(ctx, stepPasskey, "", addr, nil); err != nil {
+		return Outcome{}, err
+	}
+	// found is the active user the answer names, once known: the target of a failure.
+	var found directory.User
+	wrong := func() (Outcome, error) {
+		var target *directory.User
+		if found.ID != uuid.Nil {
+			target = &found
+		}
+		s.failed(ctx, stepPasskey, target, nil)
+		return Outcome{}, ErrWrongCode
 	}
 	if len(credential) > maxCredential {
-		return Outcome{}, ErrWrongCode
+		return wrong()
 	}
 	var st assertState
 	if err := s.cfg.Keys.Open("passkey-login", state, &st); err != nil {
-		return Outcome{}, ErrWrongCode
+		return wrong()
 	}
 	parsed, err := protocol.ParseCredentialRequestResponseBytes(credential)
 	if err != nil {
-		return Outcome{}, ErrWrongCode
+		return wrong()
 	}
 	gdb := s.db.WithContext(ctx)
-	var found directory.User
 	_, cred, err := s.wa.ValidatePasskeyLogin(func(_, handle []byte) (webauthn.User, error) {
 		id, err := uuid.FromBytes(handle)
 		if err != nil {
@@ -489,18 +498,21 @@ func (s *Service) PasskeyLogin(ctx context.Context, state string, credential []b
 		return s.waUserOf(gdb, u)
 	}, st.Data, parsed)
 	if err != nil {
-		return Outcome{}, ErrWrongCode
+		return wrong()
 	}
 	// The level in force now and the UV flag of this answer, never the sealed request
 	// (passkey-levels design.md Decision 3): checked before anything is recorded.
 	uv := parsed.Response.AuthenticatorData.Flags.HasUserVerified()
 	if !s.level.accepts(ceremonyPasswordless, uv) {
-		return Outcome{}, ErrWrongCode
+		return wrong()
 	}
-	if err := s.used(gdb, cred); err != nil {
+	if err := s.used(gdb, cred); errors.Is(err, ErrWrongCode) {
+		return wrong()
+	} else if err != nil {
 		return Outcome{}, err
 	}
 	s.throttle.Succeeded("", addr)
+	s.count(stepPasskey, "success")
 	amr := "hwk"
 	if uv {
 		amr = "hwk mfa"

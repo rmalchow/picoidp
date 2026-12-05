@@ -481,7 +481,7 @@ func TestSignUpApproval(t *testing.T) {
 		}
 		// Forgot password: nothing for an awaiting user.
 		n := len(f.mail.sent)
-		_ = f.s.RequestReset("nina", addrN(99))
+		_ = f.s.RequestReset(ctx, "nina", addrN(99))
 		if len(f.mail.sent) != n {
 			t.Error("reset mail to an awaiting user")
 		}

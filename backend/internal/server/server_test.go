@@ -8,11 +8,13 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"gitlab.rand0m.me/share/idp/backend/internal/clientaddr"
 	"gitlab.rand0m.me/share/idp/backend/internal/db"
 )
 
@@ -33,7 +35,7 @@ func testServer(t *testing.T) (*http.Server, *bytes.Buffer, func() error) {
 	}
 	t.Cleanup(func() { _ = sqlDB.Close() })
 	var buf bytes.Buffer
-	return New(sqlDB, slog.New(slog.NewTextHandler(&buf, nil)), "", nil, nil), &buf, sqlDB.Close
+	return New(sqlDB, slog.New(slog.NewTextHandler(&buf, nil)), "", nil, nil, nil, clientaddr.Full), &buf, sqlDB.Close
 }
 
 func serve(srv *http.Server, r *http.Request) *httptest.ResponseRecorder {
@@ -74,6 +76,48 @@ func TestAccessLogOmitsQuery(t *testing.T) {
 	}
 	if n := strings.Count(line, "\n"); n != 1 {
 		t.Errorf("%d log lines, want 1", n)
+	}
+}
+
+// TestAccessLogClient: the access line carries the client address in the recorded form, and
+// the request context carries the same for the audit trail.
+func TestAccessLogClient(t *testing.T) {
+	peer := func(r *http.Request) netip.Addr { return netip.MustParseAddrPort(r.RemoteAddr).Addr() }
+	for _, c := range []struct {
+		mode clientaddr.Mode
+		want string
+	}{
+		{clientaddr.Full, "client=203.0.113.7"},
+		{clientaddr.Truncated, "client=203.0.113.0/24"},
+		{clientaddr.None, ""},
+	} {
+		t.Run(string(c.mode), func(t *testing.T) {
+			var buf bytes.Buffer
+			var seen string
+			mount := func(mux *http.ServeMux) {
+				mux.HandleFunc("POST /login", func(w http.ResponseWriter, r *http.Request) {
+					seen = clientaddr.From(r.Context())
+					w.WriteHeader(401)
+				})
+			}
+			srv := New(nil, slog.New(slog.NewTextHandler(&buf, nil)), "", []func(*http.ServeMux){mount}, nil, peer, c.mode)
+			r := httptest.NewRequest("POST", "/login", nil)
+			r.RemoteAddr = "203.0.113.7:51234"
+			serve(srv, r)
+			line := buf.String()
+			if c.want == "" {
+				if strings.Contains(line, "client=") || strings.Contains(line, "203.0.113") || seen != "" {
+					t.Errorf("address recorded: %s (context %q)", line, seen)
+				}
+				return
+			}
+			if !strings.Contains(line, c.want) || "client="+seen != c.want {
+				t.Errorf("log %s, context %q, want %s", line, seen, c.want)
+			}
+			if c.mode == clientaddr.Truncated && strings.Contains(line, "203.0.113.7") {
+				t.Errorf("full address in the log: %s", line)
+			}
+		})
 	}
 }
 
@@ -210,7 +254,7 @@ func TestHostDispatch(t *testing.T) {
 			mux.HandleFunc("GET /who", func(w http.ResponseWriter, _ *http.Request) { text(w, 200, name) })
 		}}
 	}
-	srv := New(nil, slog.New(slog.DiscardHandler), "admin.idp.acmealias.org", mount("base"), mount("admin"))
+	srv := New(nil, slog.New(slog.DiscardHandler), "admin.idp.acmealias.org", mount("base"), mount("admin"), nil, clientaddr.Full)
 	for host, want := range map[string]string{
 		"admin.idp.acmealias.org": "admin\n", "ADMIN.idp.acmealias.org:443": "admin\n",
 		"www.idp.acmealias.org": "base\n", "127.0.0.1:8380": "base\n",

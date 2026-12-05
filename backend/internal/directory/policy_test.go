@@ -174,7 +174,7 @@ func TestPolicyStore(t *testing.T) {
 		evs := events(t, gdb, "policy.update")
 		var d map[string]any
 		_ = json.Unmarshal([]byte(evs[0].Detail), &d)
-		if d["policy"] != "default" || evs[0].TargetID != RootID || evs[0].TargetKind != KindFolder {
+		if d["policy"] != "default" || evs[0].Target() != RootID || evs[0].Kind() != KindFolder {
 			t.Errorf("default event: %s", evs[0].Detail)
 		}
 		want := `{"changes":{"overridable":[[],["require_mfa"]],"require_mfa":[null,true]},"policy":"default"}`
@@ -183,11 +183,11 @@ func TestPolicyStore(t *testing.T) {
 		}
 		var last AuditEvent
 		for _, e := range evs {
-			if e.TargetID == crm.ID && e.Detail == `{"changes":{"require_passkey":[null,true]},"client_id":"crm"}` {
+			if e.Target() == crm.ID && e.Detail == `{"changes":{"require_passkey":[null,true]},"client_id":"crm"}` {
 				last = e
 			}
 		}
-		if last.TargetKind != KindClient || last.ActorName != "carol" {
+		if last.Kind() != KindClient || last.ActorName != "carol" {
 			t.Errorf("client event missing: %+v", evs)
 		}
 

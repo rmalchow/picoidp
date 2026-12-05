@@ -390,7 +390,7 @@ func TestApproveUser(t *testing.T) {
 		_, err = s.ApproveUser(ctx, carol, uuid.Must(uuid.NewV7()))
 		wantErr(t, err, ErrNotFound)
 		ev := events(t, gdb, "user.approve")[0]
-		if ev.ActorName != "carol" || ev.Detail != `{"username":"nina"}` || ev.TargetID != nina.ID {
+		if ev.ActorName != "carol" || ev.Detail != `{"username":"nina"}` || ev.Target() != nina.ID {
 			t.Errorf("event: %+v", ev)
 		}
 	})

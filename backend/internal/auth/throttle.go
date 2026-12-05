@@ -38,6 +38,9 @@ type Throttle struct {
 type counter struct {
 	n    int
 	last time.Time
+	// reported: a refusal of this key since its last admitted attempt has been reported as the
+	// first of an episode (sign-in-statistics design.md Decision 4).
+	reported bool
 }
 
 func NewThrottle() *Throttle {
@@ -66,7 +69,11 @@ func AddrKey(a netip.Addr) string {
 
 // Attempt admits an attempt or returns how long to wait. An admitted attempt is counted at
 // once, as if it failed, on both counters. An empty key is not counted.
-func (t *Throttle) Attempt(account, addr string, now time.Time) (retryAfter time.Duration) {
+//
+// On a refusal, first is true when a key among those refusing had not been refused since its
+// last admitted attempt (each refusing key is then marked so), and byAccount when the account key
+// is among those refusing.
+func (t *Throttle) Attempt(account, addr string, now time.Time) (retryAfter time.Duration, first, byAccount bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if now.Sub(t.swept) >= time.Minute {
@@ -78,13 +85,20 @@ func (t *Throttle) Attempt(account, addr string, now time.Time) (retryAfter time
 		key   string
 		limit time.Duration
 	}{{t.accounts, account, limit}, {t.addresses, addr, addressCap}}
-	for _, k := range keys {
-		if c := k.m[k.key]; k.key != "" && c != nil {
-			retryAfter = max(retryAfter, c.last.Add(delay(c.n, k.limit)).Sub(now))
+	for i, k := range keys {
+		c := k.m[k.key]
+		if k.key == "" || c == nil {
+			continue
+		}
+		if wait := c.last.Add(delay(c.n, k.limit)).Sub(now); wait > 0 {
+			retryAfter = max(retryAfter, wait)
+			first = first || !c.reported
+			c.reported = true
+			byAccount = byAccount || i == 0
 		}
 	}
 	if retryAfter > 0 {
-		return retryAfter
+		return retryAfter, first, byAccount
 	}
 	for _, k := range keys {
 		if k.key == "" {
@@ -97,8 +111,9 @@ func (t *Throttle) Attempt(account, addr string, now time.Time) (retryAfter time
 		}
 		c.n++
 		c.last = now
+		c.reported = false
 	}
-	return 0
+	return 0, false, false
 }
 
 // Succeeded takes an admitted attempt back: the account counter is deleted, the address

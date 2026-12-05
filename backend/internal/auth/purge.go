@@ -3,11 +3,13 @@ package auth
 import (
 	"context"
 	"time"
+
+	"gitlab.rand0m.me/share/idp/backend/internal/stats"
 )
 
 // PurgeExpired deletes ended sessions (too old, idle, or of an inactive user, awaiting approval
-// included), expired reset tokens, expired email verifications and expired pending sign-ups. It
-// returns the number of rows deleted.
+// included), expired reset tokens, expired email verifications, expired pending sign-ups and
+// sign-in statistics older than 13 months. It returns the number of rows deleted.
 func (s *Service) PurgeExpired(ctx context.Context, now time.Time) (int64, error) {
 	now = utc(now)
 	gdb := s.db.WithContext(ctx)
@@ -33,8 +35,12 @@ func (s *Service) PurgeExpired(ctx context.Context, now time.Time) (int64, error
 	}
 	n += res.RowsAffected
 	res = gdb.Where("expires_at < ?", now).Delete(&pendingSignup{})
+	if res.Error != nil {
+		return n, res.Error
+	}
 	n += res.RowsAffected
-	return n, res.Error
+	m, err := s.Stats.Purge(ctx, now.AddDate(0, -stats.Retention, 0))
+	return n + m, err
 }
 
 // RunPurge runs PurgeExpired at once and then every interval until ctx is done. A failed run

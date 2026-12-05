@@ -133,7 +133,7 @@ func TestChangePasswordLimit(t *testing.T) {
 func TestResetRequestLimit(t *testing.T) {
 	each(t, func(t *testing.T, f *fixture) {
 		n := statements(t, f.gdb)
-		if err := f.s.RequestReset(strings.Repeat("a", directory.MaxLogin+1), addrN(40)); err != nil {
+		if err := f.s.RequestReset(ctx, strings.Repeat("a", directory.MaxLogin+1), addrN(40)); err != nil {
 			t.Fatal(err)
 		}
 		if got := n("users"); got != 0 || len(f.mail.sent) != 0 {

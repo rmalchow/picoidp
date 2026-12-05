@@ -131,7 +131,7 @@ func (h *handler) forgotForm(w http.ResponseWriter, r *http.Request, st *state) 
 }
 
 func (h *handler) forgot(w http.ResponseWriter, r *http.Request, st *state) {
-	err := h.auth.RequestReset(r.PostFormValue("login"), h.client(r))
+	err := h.auth.RequestReset(r.Context(), r.PostFormValue("login"), h.client(r))
 	var th *auth.ThrottledError
 	if errors.As(err, &th) {
 		h.throttled(w, r, st, th.RetryAfter)

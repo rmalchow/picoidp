@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"gitlab.rand0m.me/share/idp/backend/internal/clientaddr"
 	"gitlab.rand0m.me/share/idp/backend/internal/db"
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
 	"gitlab.rand0m.me/share/idp/backend/internal/mail"
@@ -33,13 +34,14 @@ type Config struct {
 	BootstrapUsername string
 	BootstrapEmail    string
 
-	PasswordPepper         []byte         // IDP_PASSWORD_PEPPER, decoded; never logged
-	PasswordPepperPrevious []byte         // IDP_PASSWORD_PEPPER_PREVIOUS, nil when unset
-	KeyEncryptionKey       []byte         // IDP_KEY_ENCRYPTION_KEY, decoded, exactly 32 bytes; never logged
-	SessionIdleTimeout     time.Duration  // IDP_SESSION_IDLE_TIMEOUT
-	SessionMaxAge          time.Duration  // IDP_SESSION_MAX_AGE
-	TrustedProxies         []netip.Prefix // IDP_TRUSTED_PROXIES
-	SMTP                   mail.Server    // IDP_SMTP_URL
+	PasswordPepper         []byte          // IDP_PASSWORD_PEPPER, decoded; never logged
+	PasswordPepperPrevious []byte          // IDP_PASSWORD_PEPPER_PREVIOUS, nil when unset
+	KeyEncryptionKey       []byte          // IDP_KEY_ENCRYPTION_KEY, decoded, exactly 32 bytes; never logged
+	SessionIdleTimeout     time.Duration   // IDP_SESSION_IDLE_TIMEOUT
+	SessionMaxAge          time.Duration   // IDP_SESSION_MAX_AGE
+	TrustedProxies         []netip.Prefix  // IDP_TRUSTED_PROXIES
+	AuditClientAddress     clientaddr.Mode // IDP_AUDIT_CLIENT_ADDRESS: how the client address is recorded in the log and audit trail
+	SMTP                   mail.Server     // IDP_SMTP_URL
 	MailFrom               *netmail.Address
 	PasskeyLevel           string // IDP_PASSKEY_LEVEL: "none", "second-factor" or "sign-in" (auth.PasskeyLevel)
 
@@ -87,6 +89,7 @@ var known = map[string]string{
 	"IDP_SESSION_IDLE_TIMEOUT":     "8h",
 	"IDP_SESSION_MAX_AGE":          "168h",
 	"IDP_TRUSTED_PROXIES":          "",
+	"IDP_AUDIT_CLIENT_ADDRESS":     "full",
 	"IDP_SMTP_URL":                 "",
 	"IDP_MAIL_FROM":                "",
 	"IDP_PASSKEY_LEVEL":            "second-factor",
@@ -258,6 +261,12 @@ func Load(environ []string) (*Config, []string, error) {
 			pf = netip.PrefixFrom(pf.Addr().Unmap(), max(pf.Bits()-96, 0))
 		}
 		c.TrustedProxies = append(c.TrustedProxies, pf.Masked())
+	}
+
+	if m, err := clientaddr.ParseMode(get("IDP_AUDIT_CLIENT_ADDRESS")); err != nil {
+		bad("IDP_AUDIT_CLIENT_ADDRESS", "%v", err)
+	} else {
+		c.AuditClientAddress = m
 	}
 
 	if v := get("IDP_SMTP_URL"); v == "" {

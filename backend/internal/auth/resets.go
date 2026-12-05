@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
+	"gitlab.rand0m.me/share/idp/backend/internal/clientaddr"
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
 	"gitlab.rand0m.me/share/idp/backend/internal/mail"
 )
@@ -20,25 +21,33 @@ const resetValidity = 30 * time.Minute
 const MaxLinkToken = 100
 
 // RequestReset handles a forgot-password request: after the per-address throttle, the whole
-// job (lookup, token, email) runs in the background, so the answer is the same, equally fast,
-// whether or not login names an active user whose email is verified; only such a user is sent
-// a link (email-verification design.md Decision 15).
-func (s *Service) RequestReset(login string, client Client) error {
-	if wait := s.throttle.Attempt("", "forgot:"+AddrKey(client.Addr), s.now()); wait > 0 {
-		return &ThrottledError{wait}
+// job (lookup, audit event, token, email) runs in the background, so the answer is the same,
+// equally fast, whether or not login names an active user whose email is verified; only such a
+// user is sent a link (email-verification design.md Decision 15). The request is counted and
+// recorded as user.password.reset.request, targeting the user login names, if any, with the
+// request's client address (sign-in-statistics design.md Decisions 1, 2).
+func (s *Service) RequestReset(ctx context.Context, login string, client Client) error {
+	if err := s.admit(ctx, stepPasswordReset, "", "forgot:"+AddrKey(client.Addr), nil); err != nil {
+		return err
 	}
-	if login == "" || utf8.RuneCountInString(login) > directory.MaxLogin {
-		return nil // names no user: no job, the same answer
+	s.count(stepPasswordReset, "requested")
+	if utf8.RuneCountInString(login) > directory.MaxLogin {
+		login = "" // names no user, and is never looked up
 	}
+	// The job gets a fresh context; the address is read here, in the request.
+	addr := clientaddr.From(ctx)
 	s.mailer.Go(func(ctx context.Context) {
+		ctx = clientaddr.With(ctx, addr)
+		var named *directory.User
 		u, err := s.dir.UserByLogin(ctx, login)
-		if errors.Is(err, directory.ErrNotFound) {
-			return
-		} else if err != nil {
+		if err == nil {
+			named = &u
+		} else if !errors.Is(err, directory.ErrNotFound) {
 			s.log.Error("password reset request failed", "error", err)
 			return
 		}
-		if u.Active(s.now()) && u.EmailVerified {
+		s.event(ctx, directory.Anonymous, "user.password.reset.request", named, map[string]any{"via": "forgot"})
+		if named != nil && u.Active(s.now()) && u.EmailVerified {
 			s.send(ctx, u, mail.Reset)
 		}
 	})

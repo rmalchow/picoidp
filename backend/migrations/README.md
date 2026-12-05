@@ -75,7 +75,7 @@ databases.
 | Table collation (MariaDB) | – | `ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_nopad_bin` on every table | – | comparisons are exact everywhere, trailing spaces included |
 | Identifiers | no word reserved in *any* of the three dialects | e.g. `recursive`, `key`, `rank`, `order` are out | | |
 | Consume once | `UPDATE … SET used_at = ? WHERE id = ? AND used_at IS NULL`, then require `RowsAffected == 1` | same | same | never SELECT-then-UPDATE |
-| Queries | portable SQL or GORM's builder | | | no upserts, `ILIKE`, `\|\|`/`CONCAT`, `RETURNING`; where dialects differ, the work moves into Go (e.g. compute prefixes in Go and query `IN (…)` instead of `LIKE prefix \|\| '%'`) |
+| Queries | portable SQL or GORM's builder | | | no upserts, `ILIKE`, `\|\|`/`CONCAT`, `RETURNING`; where dialects differ, the work moves into Go (e.g. compute prefixes in Go and query `IN (…)` instead of `LIKE prefix \|\| '%'`). One exception: the statistics add to `event_counts` with GORM's `clause.OnConflict` (`count = event_counts.count + n`), which GORM renders per dialect; adding is what lets several instances count into one row (`internal/stats`) |
 
 An example, the shape of a first table:
 

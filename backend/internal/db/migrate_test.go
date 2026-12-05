@@ -420,3 +420,47 @@ func TestMigration00011Guard(t *testing.T) {
 		}
 	})
 }
+
+// TestMigration00019: existing audit events keep their target and get no client address; an
+// event without a target can be inserted afterwards (sign-in-statistics design.md Decision 3).
+func TestMigration00019(t *testing.T) {
+	dbtest.EachUpTo(t, 18, func(t *testing.T, gdb *gorm.DB) {
+		ctx := context.Background()
+		root := "00000000-0000-0000-0000-000000000001"
+		at := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+		exec := func(q string, args ...any) {
+			t.Helper()
+			if err := gdb.Exec(q, args...).Error; err != nil {
+				t.Fatalf("%s: %v", q, err)
+			}
+		}
+		old := uuid.Must(uuid.NewV7()).String()
+		exec(`INSERT INTO audit_events (id, occurred_at, actor_id, actor_name, action, target_id, target_kind, related_id, detail)
+			VALUES (?, ?, NULL, 'system', 'theme.update', ?, 'folder', NULL, '{}')`, old, at, root)
+
+		if err := db.Migrate(ctx, gdb); err != nil {
+			t.Fatal(err)
+		}
+
+		var got struct {
+			TargetID, TargetKind string
+			ClientAddr           *string
+		}
+		if err := gdb.Raw(`SELECT target_id, target_kind, client_addr FROM audit_events WHERE id = ?`, old).Scan(&got).Error; err != nil {
+			t.Fatal(err)
+		}
+		if !strings.EqualFold(got.TargetID, root) || got.TargetKind != "folder" || got.ClientAddr != nil {
+			t.Errorf("migrated row %+v", got)
+		}
+		exec(`INSERT INTO audit_events (id, occurred_at, actor_id, actor_name, action, target_id, target_kind, related_id, detail, client_addr)
+			VALUES (?, ?, NULL, 'anonymous', 'signin.failure', NULL, NULL, NULL, '{"step":"password","reason":"unknown"}', '203.0.113.7')`,
+			uuid.Must(uuid.NewV7()).String(), at)
+		var n int64
+		if err := gdb.Table("audit_events").Where("target_id IS NULL").Count(&n).Error; err != nil || n != 1 {
+			t.Errorf("events without target: %d, %v", n, err)
+		}
+		if !gdb.Migrator().HasTable("event_counts") {
+			t.Error("event_counts missing")
+		}
+	})
+}

@@ -141,16 +141,20 @@ func (s *Service) SecondFactor(ctx context.Context, pending string, f Factor, cl
 	if f.Method != MethodPasskey {
 		acct = "mfa:" + u.ID.String()
 	}
-	if wait := s.throttle.Attempt(acct, addr, s.now()); wait > 0 {
-		return Outcome{}, "", &ThrottledError{wait}
+	if err := s.admit(ctx, stepSecondFactor, acct, addr, userOf(u)); err != nil {
+		return Outcome{}, "", err
+	}
+	wrong := func() (Outcome, string, error) {
+		s.failed(ctx, stepSecondFactor, &u, map[string]any{"factor": factorName(f.Method)})
+		return Outcome{}, "", ErrWrongCode
 	}
 	if p.Passkey && f.Method != MethodPasskey {
 		// Refused before any code is checked, so no recovery code is used up; the attempt
 		// counts as a wrong one.
-		return Outcome{}, "", ErrWrongCode
+		return wrong()
 	}
 	if f.Method != MethodPasskey && utf8.RuneCountInString(f.Code) > maxCode {
-		return Outcome{}, "", ErrWrongCode // counted; no secret read, no recovery code looked up
+		return wrong() // counted; no secret read, no recovery code looked up
 	}
 	var ok bool
 	var amr string
@@ -170,9 +174,10 @@ func (s *Service) SecondFactor(ctx context.Context, pending string, f Factor, cl
 		return Outcome{}, "", err
 	}
 	if !ok {
-		return Outcome{}, "", ErrWrongCode
+		return wrong()
 	}
 	s.throttle.Succeeded(acct, addr)
+	s.count(stepSecondFactor, "success")
 	fp := [32]byte(p.FP)
 	out, err = s.finish(ctx, u, &fp, amr, p.Return, client, prevCookie)
 	if errors.Is(err, ErrBadCredentials) {

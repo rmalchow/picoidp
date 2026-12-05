@@ -191,10 +191,10 @@ func TestThemeAdmin(t *testing.T) {
 		if len(evs) != 6 {
 			t.Fatalf("%d theme.update events", len(evs))
 		}
-		if e := evs[0]; e.TargetID != directory.RootID || e.ActorName != "admin" || !strings.Contains(e.Detail, `"accent":["","#0b5cad"]`) {
+		if e := evs[0]; e.Target() != directory.RootID || e.ActorName != "admin" || !strings.Contains(e.Detail, `"accent":["","#0b5cad"]`) {
 			t.Errorf("patch event: %+v", e)
 		}
-		if e := evs[3]; e.TargetID != directory.RootID || !strings.Contains(e.Detail, `"logo":[null,{"bytes":`) ||
+		if e := evs[3]; e.Target() != directory.RootID || !strings.Contains(e.Detail, `"logo":[null,{"bytes":`) ||
 			!strings.Contains(e.Detail, `"height":102,"width":512}`) || len(e.Detail) > 300 {
 			t.Errorf("upload event: %+v", e)
 		}

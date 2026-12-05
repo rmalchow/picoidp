@@ -21,6 +21,7 @@ import (
 
 	"gitlab.rand0m.me/share/idp/backend/internal/access"
 	"gitlab.rand0m.me/share/idp/backend/internal/auth"
+	"gitlab.rand0m.me/share/idp/backend/internal/clientaddr"
 	"gitlab.rand0m.me/share/idp/backend/internal/db/dbtest"
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
 	"gitlab.rand0m.me/share/idp/backend/internal/docs"
@@ -103,7 +104,7 @@ func newAdminFixture(t *testing.T, gdb *gorm.DB, adminURL string) *adminFixture 
 	sqlDB, err := gdb.DB()
 	must(err)
 	f.handler = server.New(sqlDB, log, server.HostName(strings.TrimPrefix(adminURL, "https://")),
-		[]func(*http.ServeMux){provider.Mount, pages.Base}, []func(*http.ServeMux){pages.Admin}).Handler
+		[]func(*http.ServeMux){provider.Mount, pages.Base}, []func(*http.ServeMux){pages.Admin}, pages.ClientAddr, clientaddr.Full).Handler
 	return f
 }
 

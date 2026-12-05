@@ -105,6 +105,7 @@ func (h *handler) mountAdminAPI(mux *http.ServeMux) {
 		"POST /api/objects/{id}/move":                     h.moveObject,
 		"GET /api/search":                                 h.search,
 		"GET /api/audit":                                  h.audit,
+		"GET /api/statistics":                             h.statistics,
 		"GET /api/groups/{id}/members":                    h.members,
 		"POST /api/groups/{id}/members":                   h.addMember,
 		"DELETE /api/groups/{id}/members/{member}":        h.removeMember,

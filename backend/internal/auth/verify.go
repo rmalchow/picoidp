@@ -166,10 +166,11 @@ func (s *Service) VerifyCode(ctx context.Context, pending, code string, client C
 			return "", "", ErrWrongCode
 		}
 		acct, addr := "mfa:email:"+u.ID.String(), AddrKey(client.Addr)
-		if wait := s.throttle.Attempt(acct, addr, s.now()); wait > 0 {
-			return "", "", &ThrottledError{wait}
+		if err := s.admit(ctx, stepEmailCode, acct, addr, userOf(u)); err != nil {
+			return "", "", err
 		}
 		if utf8.RuneCountInString(code) > maxCode {
+			s.failed(ctx, stepEmailCode, &u, nil)
 			return "", "", ErrWrongCode // counted; no HMAC, no query
 		}
 		ok := false
@@ -193,9 +194,11 @@ func (s *Service) VerifyCode(ctx context.Context, pending, code string, client C
 			return "", "", err
 		}
 		if !ok {
+			s.failed(ctx, stepEmailCode, &u, nil)
 			return "", "", ErrWrongCode
 		}
 		s.throttle.Succeeded(acct, addr)
+		s.count(stepEmailCode, "success")
 	}
 	cookie, err = s.completeVerify(ctx, st, u, client, prevCookie)
 	return cookie, st.Return, err
@@ -265,6 +268,9 @@ func (s *Service) VerifyLink(ctx context.Context, token, pending string, client 
 	cookie, err := s.completeVerify(ctx, st, u, client, prevCookie)
 	if errors.Is(err, ErrPendingInvalid) {
 		return VerifyLinkResult{Return: raw.Return}, nil
+	}
+	if err == nil {
+		s.count(stepEmailCode, "success") // the link completed the email step of a sign-in
 	}
 	return VerifyLinkResult{Cookie: cookie, Return: st.Return}, err
 }

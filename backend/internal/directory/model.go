@@ -110,22 +110,42 @@ type Membership struct {
 
 func (Membership) TableName() string { return "memberships" }
 
-// AuditEvent is one recorded write. ActorID is nil for the system.
+// AuditEvent is one recorded event. ActorID is nil for the system and the anonymous actor;
+// TargetID and TargetKind are nil for an event without a target (a failed sign-in for a name
+// that matches no user). ClientAddr is the request's client address in its recorded form, nil
+// for events recorded outside a request.
 type AuditEvent struct {
 	ID         uuid.UUID  `gorm:"column:id;primaryKey"`
 	OccurredAt time.Time  `gorm:"column:occurred_at"`
 	ActorID    *uuid.UUID `gorm:"column:actor_id"`
 	ActorName  string     `gorm:"column:actor_name"`
 	Action     string     `gorm:"column:action"`
-	TargetID   uuid.UUID  `gorm:"column:target_id"`
-	TargetKind string     `gorm:"column:target_kind"`
+	TargetID   *uuid.UUID `gorm:"column:target_id"`
+	TargetKind *string    `gorm:"column:target_kind"`
 	RelatedID  *uuid.UUID `gorm:"column:related_id"`
 	Detail     string     `gorm:"column:detail"`
+	ClientAddr *string    `gorm:"column:client_addr"`
 }
 
 func (AuditEvent) TableName() string { return "audit_events" }
 
-// Actor is who performs a write: a user (non-zero ID and a name) or System.
+// Target is the event's target id, uuid.Nil when it has none.
+func (e AuditEvent) Target() uuid.UUID {
+	if e.TargetID == nil {
+		return uuid.Nil
+	}
+	return *e.TargetID
+}
+
+// Kind is the event's target kind, "" when it has no target.
+func (e AuditEvent) Kind() string {
+	if e.TargetKind == nil {
+		return ""
+	}
+	return *e.TargetKind
+}
+
+// Actor is who performs a write: a user (non-zero ID and a name), System or Anonymous.
 type Actor struct {
 	ID     uuid.UUID
 	Name   string
@@ -134,6 +154,11 @@ type Actor struct {
 
 // System is the actor of the bootstrap and the purge job; its events have no actor id.
 var System = Actor{Name: "system", system: true}
+
+// Anonymous is the actor of an event caused by someone not signed in who is not acting as a
+// user, such as a failed sign-in; its events have no actor id, and its name tells it apart from
+// System (a user named "anonymous" always has an id).
+var Anonymous = Actor{Name: "anonymous", system: true}
 
 func (a Actor) valid() bool { return a.system || (a.ID != uuid.Nil && a.Name != "") }
 

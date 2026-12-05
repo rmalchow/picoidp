@@ -109,6 +109,9 @@ type state struct {
 // the one-host layout, where Base serves the admin app and API too).
 type Mounts struct {
 	Base, Admin func(*http.ServeMux)
+	// ClientAddr resolves a request's client address as the pages do (IDP_TRUSTED_PROXIES), for
+	// the server's access log and the audit trail.
+	ClientAddr func(*http.Request) netip.Addr
 }
 
 // Mount returns the routes of the pages, the apps and their APIs.
@@ -129,7 +132,7 @@ func Mount(d Deps) Mounts {
 	if site == nil {
 		site, _ = docs.Site()
 	}
-	m := Mounts{Base: func(mux *http.ServeMux) {
+	m := Mounts{ClientAddr: h.ip.of, Base: func(mux *http.ServeMux) {
 		cop := http.NewCrossOriginProtection()
 		routes := map[string]func(http.ResponseWriter, *http.Request, *state){
 			"GET /{$}":                 h.root,

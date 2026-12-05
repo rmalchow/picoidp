@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"gitlab.rand0m.me/share/idp/backend/internal/clientaddr"
 )
 
 var valid = []string{
@@ -35,7 +37,7 @@ func TestDefaults(t *testing.T) {
 	}
 	if c.SessionIdleTimeout != 8*time.Hour || c.SessionMaxAge != 168*time.Hour || c.TrustedProxies != nil ||
 		c.MailFrom.Address != "noreply@www.idp.acmealias.org" || len(c.PasswordPepper) != 32 || c.PasswordPepperPrevious != nil ||
-		len(c.KeyEncryptionKey) != 32 || c.PasskeyLevel != "second-factor" {
+		len(c.KeyEncryptionKey) != 32 || c.PasskeyLevel != "second-factor" || c.AuditClientAddress != clientaddr.Full {
 		t.Errorf("login defaults: %+v", c)
 	}
 	if !slices.Equal(unknown, []string{"IDP_LISTEN_ADRR"}) {
@@ -98,6 +100,7 @@ func TestInvalid(t *testing.T) {
 		{"smtp plain text with credentials", with("IDP_SMTP_URL=smtp://idp:s3cret@mail.example.org:587?tls=none"), []string{"IDP_SMTP_URL:"}},
 		{"idle longer than max age", with("IDP_SESSION_IDLE_TIMEOUT=200h"), []string{"IDP_SESSION_IDLE_TIMEOUT:"}},
 		{"trusted proxies", with("IDP_TRUSTED_PROXIES=10.0.0.0/8,junk"), []string{"IDP_TRUSTED_PROXIES:"}},
+		{"audit client address", with("IDP_AUDIT_CLIENT_ADDRESS=hashed"), []string{"IDP_AUDIT_CLIENT_ADDRESS: must be full, truncated or none"}},
 		{"passkey level", with("IDP_PASSKEY_LEVEL=pin"), []string{"IDP_PASSKEY_LEVEL: must be none, second-factor or sign-in"}},
 		{"negative grace", with("IDP_SHUTDOWN_GRACE=-1s"), []string{"IDP_SHUTDOWN_GRACE:"}},
 		{"several at once", []string{"IDP_LOG_FORMAT=yaml", "IDP_SHUTDOWN_GRACE=x"}, []string{"IDP_BASE_URL: required", "IDP_DATABASE_URL: required", "IDP_LOG_FORMAT:", "IDP_SHUTDOWN_GRACE:"}},
@@ -132,6 +135,16 @@ func TestBaseURLAccepted(t *testing.T) {
 		if _, _, err := Load(with("IDP_BASE_URL=" + u)); err != nil {
 			t.Errorf("%s: %v", u, err)
 		}
+	}
+}
+
+func TestAuditClientAddress(t *testing.T) {
+	c, _, err := Load(with("IDP_AUDIT_CLIENT_ADDRESS=truncated"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.AuditClientAddress != clientaddr.Truncated {
+		t.Errorf("mode = %q", c.AuditClientAddress)
 	}
 }
 

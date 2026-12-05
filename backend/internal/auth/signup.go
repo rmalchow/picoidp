@@ -153,8 +153,8 @@ func (s *Service) RequestSignUp(ctx context.Context, f SignUpForm, client Client
 	if f.Email != "" && utf8.RuneCountInString(f.Email) <= directory.MaxEmail {
 		acct = "signup:" + db.Key(f.Email)
 	}
-	if wait := s.throttle.Attempt(acct, "signup:"+AddrKey(client.Addr), s.now()); wait > 0 {
-		return &ThrottledError{wait}
+	if err := s.admit(ctx, stepSignUp, acct, "signup:"+AddrKey(client.Addr), nil); err != nil {
+		return err
 	}
 	su, err := s.dir.SignUpFor(ctx, s.signUpScope(f.Return))
 	if err != nil {
@@ -309,8 +309,8 @@ func (s *Service) CompleteSignUp(ctx context.Context, token, password string, cl
 		return SignUpResult{Status: SignUpInvalid}, err
 	}
 	acct, addr := "signup-verify:"+st.ID.String(), "signup:"+AddrKey(client.Addr)
-	if wait := s.throttle.Attempt(acct, addr, s.now()); wait > 0 {
-		return SignUpResult{}, &ThrottledError{wait}
+	if err := s.admit(ctx, stepSignUpConfirm, acct, addr, nil); err != nil {
+		return SignUpResult{}, err
 	}
 	match, err := false, error(nil)
 	if utf8.RuneCountInString(password) <= MaxPasswordLen { // a longer one cannot match: not hashed

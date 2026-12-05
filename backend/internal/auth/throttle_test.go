@@ -10,18 +10,18 @@ func TestThrottle(t *testing.T) {
 	th := NewThrottle()
 	now := time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)
 	for i := range 5 {
-		if w := th.Attempt("login:alice", "198.51.100.9", now); w != 0 {
+		if w, _, _ := th.Attempt("login:alice", "198.51.100.9", now); w != 0 {
 			t.Fatalf("attempt %d refused", i+1)
 		}
 	}
-	if w := th.Attempt("login:alice", "198.51.100.10", now.Add(500*time.Millisecond)); w <= 0 || w > time.Second {
+	if w, _, _ := th.Attempt("login:alice", "198.51.100.10", now.Add(500*time.Millisecond)); w <= 0 || w > time.Second {
 		t.Errorf("sixth within 1 s: wait %v", w)
 	}
 	after := now.Add(time.Second)
-	if w := th.Attempt("login:alice", "198.51.100.10", after); w != 0 {
+	if w, _, _ := th.Attempt("login:alice", "198.51.100.10", after); w != 0 {
 		t.Errorf("after the delay: wait %v", w)
 	}
-	if w := th.Attempt("login:alice", "198.51.100.11", after); w == 0 {
+	if w, _, _ := th.Attempt("login:alice", "198.51.100.11", after); w == 0 {
 		t.Error("a second attempt at the same instant was admitted")
 	}
 	th.Succeeded("login:alice", "198.51.100.10")
@@ -53,7 +53,7 @@ func TestThrottleSecondFactor(t *testing.T) {
 		now = now.Add(time.Hour)
 	}
 	// 30 failures: the delay is capped at 15 minutes, not one.
-	if w := th.Attempt("mfa:alice", "", now.Add(-time.Hour+10*time.Minute)); w <= 0 || w > 15*time.Minute {
+	if w, _, _ := th.Attempt("mfa:alice", "", now.Add(-time.Hour+10*time.Minute)); w <= 0 || w > 15*time.Minute {
 		t.Errorf("cap: wait %v", w)
 	}
 	last := now.Add(-time.Hour)
@@ -65,4 +65,61 @@ func TestThrottleSecondFactor(t *testing.T) {
 	if _, ok := th.accounts["mfa:alice"]; ok {
 		t.Error("mfa count kept after 24 h")
 	}
+}
+
+// TestThrottleEpisode: the first refusal after an admitted attempt is reported, the rest are not
+// (sign-in-statistics design.md Decision 4, first table).
+func TestThrottleEpisode(t *testing.T) {
+	th := NewThrottle()
+	now := time.Date(2026, 12, 5, 3, 12, 0, 0, time.UTC)
+	ms := func(n int) time.Time { return now.Add(time.Duration(n) * time.Millisecond) }
+	addr := func(i int) string { return "198.51.100." + string(rune('0'+i)) }
+	for i := range 5 {
+		th.Attempt("login:alice", addr(i), now)
+	}
+	if w, first, acct := th.Attempt("login:alice", "203.0.113.7", ms(300)); w <= 0 || !first || !acct {
+		t.Errorf("sixth: wait %v first %v account %v", w, first, acct)
+	}
+	for i := range 40 {
+		if w, first, _ := th.Attempt("login:alice", "203.0.113.7", ms(500+i)); w <= 0 || first {
+			t.Fatalf("refusal %d: wait %v first %v", i, w, first)
+		}
+	}
+	if w, _, _ := th.Attempt("login:alice", "203.0.113.7", ms(1100)); w != 0 {
+		t.Fatalf("after the delay: wait %v", w)
+	}
+	if w, first, _ := th.Attempt("login:alice", "203.0.113.7", ms(1200)); w <= 0 || !first {
+		t.Errorf("next episode: wait %v first %v", w, first)
+	}
+}
+
+// TestThrottleTwoKeys: which of two refusing keys makes a refusal the first, and by which key
+// (design Decision 4, second table).
+func TestThrottleTwoKeys(t *testing.T) {
+	th := NewThrottle()
+	now := time.Date(2026, 12, 5, 3, 12, 0, 0, time.UTC)
+	ms := func(n int) time.Time { return now.Add(time.Duration(n) * time.Millisecond) }
+	for i := range 5 {
+		th.Attempt("login:alice", "198.51.100."+string(rune('0'+i)), now)
+	}
+	check := func(name, acct, addr string, at time.Time, wantFirst, wantAccount bool) {
+		t.Helper()
+		w, first, byAccount := th.Attempt(acct, addr, at)
+		if w <= 0 || first != wantFirst || (first && byAccount != wantAccount) {
+			t.Errorf("%s: wait %v first %v account %v", name, w, first, byAccount)
+		}
+	}
+	check("account only", "login:alice", "192.0.2.1", ms(100), true, true)
+	check("same delay", "login:alice", "192.0.2.2", ms(200), false, false)
+	// A script from one address cycles through names.
+	for i := range 5 {
+		th.Attempt("login:u"+string(rune('0'+i)), "203.0.113.7", now)
+	}
+	check("address only", "login:u5", "203.0.113.7", ms(100), true, false)
+	check("then bob", "login:bob", "203.0.113.7", ms(150), false, false)
+	// Both waiting, only the address reported.
+	for i := range 5 {
+		th.Attempt("login:carol", "198.51.100."+string(rune('5'+i)), now)
+	}
+	check("both, account new", "login:carol", "203.0.113.7", ms(200), true, true)
 }

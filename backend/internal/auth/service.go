@@ -22,6 +22,7 @@ import (
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
 	"gitlab.rand0m.me/share/idp/backend/internal/kek"
 	"gitlab.rand0m.me/share/idp/backend/internal/mail"
+	"gitlab.rand0m.me/share/idp/backend/internal/stats"
 )
 
 // Mailer is what auth needs of mail.Mailer; tests record instead of sending.
@@ -75,6 +76,9 @@ type Service struct {
 	// Approvers, set by main to access.Holders(write), lists the active users who may approve
 	// the new user userID (self-signup design.md Decision 10). Unset, nobody is mailed.
 	Approvers func(ctx context.Context, userID uuid.UUID) ([]uuid.UUID, error)
+	// Stats, set by main, counts sign-in events per hour (sign-in-statistics design.md
+	// Decision 5). Unset (nil), nothing is counted.
+	Stats *stats.Counter
 
 	signupMails   signupMails
 	approvalMails approvalMails
@@ -171,11 +175,20 @@ func (s *Service) Login(ctx context.Context, login, password, ret string, client
 	if utf8.RuneCountInString(password) > MaxPasswordLen {
 		login, password = "", ""
 	}
-	if wait := s.throttle.Attempt(acct, addr, s.now()); wait > 0 {
-		return Outcome{}, &ThrottledError{wait}
+	// The user a refusal names, looked up for the first refusal of an episode only, and the same
+	// way for known and unknown names.
+	named := func() *directory.User {
+		if u, err := s.dir.UserByLogin(ctx, login); err == nil {
+			return &u
+		}
+		return nil
+	}
+	if err := s.admit(ctx, stepPassword, acct, addr, named); err != nil {
+		return Outcome{}, err
 	}
 	var hash string
 	u, err := s.dir.UserByLogin(ctx, login)
+	known := err == nil
 	switch {
 	case errors.Is(err, directory.ErrNotFound):
 	case err != nil:
@@ -195,12 +208,27 @@ func (s *Service) Login(ctx context.Context, login, password, ret string, client
 	// (self-signup design.md Decision 12), and only after the right password.
 	now := s.now()
 	if !ok || !u.Enabled || (u.ExpiresAt != nil && !u.ExpiresAt.After(now)) {
+		// One event for known and unknown names alike; an unknown name is not recorded.
+		var target *directory.User
+		reason := "unknown"
+		switch {
+		case !known:
+		case !ok:
+			target, reason = &u, "password"
+		default:
+			target, reason = &u, "inactive"
+		}
+		s.failed(ctx, stepPassword, target, map[string]any{"reason": reason})
 		return Outcome{}, ErrBadCredentials
 	}
 	s.throttle.Succeeded(acct, addr)
 	if u.Awaiting() {
+		// The right password, but the visitor does not get in: a failure for the trail and the
+		// counts (sign-in-statistics design.md Decision 2).
+		s.failed(ctx, stepPassword, &u, map[string]any{"reason": "awaiting_approval"})
 		return Outcome{}, ErrAwaitingApproval
 	}
+	s.count(stepPassword, "success")
 	if rehash {
 		hash = s.rehash(ctx, u, password, hash)
 	}
@@ -293,6 +321,10 @@ func (s *Service) completeLogin(ctx context.Context, u directory.User, fp *[32]b
 		if err := tx.Create(&sess).Error; err != nil {
 			return err
 		}
+		// A session never exists without its event (sign-in-statistics design.md Decision 2).
+		if err := s.dir.Record(tx, actorOf(u), "signin.success", u.ID, directory.KindUser, nil, map[string]any{"amr": amr}); err != nil {
+			return err
+		}
 		if len(prev) == 1 && prev[0].UserID == u.ID && s.SessionRotated != nil {
 			return s.SessionRotated(tx, prev[0].ID, sess.ID, u.ID)
 		}
@@ -301,6 +333,7 @@ func (s *Service) completeLogin(ctx context.Context, u directory.User, fp *[32]b
 	if err != nil {
 		return "", err
 	}
+	s.count("signin", "success")
 	return token, nil
 }
 
@@ -391,8 +424,8 @@ func (s *Service) ChangePassword(ctx context.Context, cur *Current, current, new
 		return err
 	}
 	acct, addr := "user:"+cur.User.ID.String(), AddrKey(client.Addr)
-	if wait := s.throttle.Attempt(acct, addr, s.now()); wait > 0 {
-		return &ThrottledError{wait}
+	if err := s.admit(ctx, stepPasswordChange, acct, addr, userOf(cur.User)); err != nil {
+		return err
 	}
 	if utf8.RuneCountInString(current) > MaxPasswordLen {
 		return ErrBadCredentials // no stored password is that long; the row is not read

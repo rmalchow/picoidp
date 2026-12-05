@@ -197,7 +197,7 @@ func TestUsersAndGroups(t *testing.T) {
 		name := "Alice Smith"
 		must[User](t)(s.UpdateUser(ctx, carol, alice.ID, UserPatch{DisplayName: &name}))
 		evs := events(t, gdb, "user.update")
-		if len(evs) != 1 || evs[0].ActorName != "carol" || *evs[0].ActorID != carol.ID || evs[0].TargetID != alice.ID ||
+		if len(evs) != 1 || evs[0].ActorName != "carol" || *evs[0].ActorID != carol.ID || evs[0].Target() != alice.ID ||
 			!strings.Contains(evs[0].Detail, `"display_name":["Alice","Alice Smith"]`) {
 			t.Errorf("user.update: %+v", evs)
 		}
@@ -288,7 +288,7 @@ func TestMemberships(t *testing.T) {
 			t.Errorf("renewal: %+v", rows)
 		}
 		evs := events(t, gdb, "membership.update")
-		if len(evs) != 2 || evs[0].TargetID != leads.ID || *evs[0].RelatedID != alice.ID {
+		if len(evs) != 2 || evs[0].Target() != leads.ID || *evs[0].RelatedID != alice.ID {
 			t.Errorf("membership.update: %+v", evs)
 		}
 
@@ -502,7 +502,7 @@ func TestClientPrincipals(t *testing.T) {
 			}
 			ev := evs[len(evs)-1]
 			added, _ := detail(ev)["added"].([]any)
-			if ev.TargetID != c.ID || ev.RelatedID == nil || *ev.RelatedID != p.id || len(added) != 1 ||
+			if ev.Target() != c.ID || ev.RelatedID == nil || *ev.RelatedID != p.id || len(added) != 1 ||
 				added[0].(map[string]any)["kind"] != p.kind || added[0].(map[string]any)["name"] != p.name {
 				t.Errorf("add %s: %+v", p.name, ev)
 			}
@@ -702,11 +702,11 @@ func TestThemeStore(t *testing.T) {
 		if len(evs) != 5 {
 			t.Fatalf("%d theme.update events", len(evs))
 		}
-		if evs[0].TargetID != RootID || evs[0].TargetKind != KindFolder || !strings.Contains(evs[0].Detail, `"theme":"default"`) ||
+		if evs[0].Target() != RootID || evs[0].Kind() != KindFolder || !strings.Contains(evs[0].Detail, `"theme":"default"`) ||
 			!strings.Contains(evs[0].Detail, `"accent":["","#0b5cad"]`) {
 			t.Errorf("default event: %+v", evs[0])
 		}
-		if evs[1].TargetID != crm.ID || !strings.Contains(evs[1].Detail, `"client_id":"crm"`) || !strings.Contains(evs[1].Detail, `"heading":["","Sign in to Sales CRM"]`) {
+		if evs[1].Target() != crm.ID || !strings.Contains(evs[1].Detail, `"client_id":"crm"`) || !strings.Contains(evs[1].Detail, `"heading":["","Sign in to Sales CRM"]`) {
 			t.Errorf("crm event: %+v", evs[1])
 		}
 		if !strings.Contains(evs[3].Detail, `"background":[null,{"bytes":`+strconv.Itoa(len(bg.Data))+`,"content_type":"image/jpeg","height":1600,"width":2560}]`) ||

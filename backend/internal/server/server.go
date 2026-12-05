@@ -10,16 +10,22 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"regexp"
 	"strings"
 	"time"
+
+	"gitlab.rand0m.me/share/idp/backend/internal/clientaddr"
 )
 
 // New returns the server for the given database. Each mount of base adds its routes to the base
 // host's mux. With adminHost (the admin URL's host name, lower-cased; "" for one host), the
 // mounts of admin build a second mux, which answers every request whose Host names the admin
-// host; every other Host gets the base mux. Health is served on both.
-func New(sqlDB *sql.DB, log *slog.Logger, adminHost string, base, admin []func(*http.ServeMux)) *http.Server {
+// host; every other Host gets the base mux. Health is served on both. client resolves a request's
+// client address (nil: none); mode is the form in which it is put into the request context
+// (clientaddr.With) for the access log and the audit trail.
+func New(sqlDB *sql.DB, log *slog.Logger, adminHost string, base, admin []func(*http.ServeMux),
+	client func(*http.Request) netip.Addr, mode clientaddr.Mode) *http.Server {
 	build := func(mounts []func(*http.ServeMux)) *http.ServeMux {
 		mux := http.NewServeMux()
 		for _, m := range mounts {
@@ -33,7 +39,7 @@ func New(sqlDB *sql.DB, log *slog.Logger, adminHost string, base, admin []func(*
 		handler = byHost(adminHost, build(admin), handler)
 	}
 	return &http.Server{
-		Handler:           requestID(accessLog(handler, log)),
+		Handler:           requestID(clientAddr(accessLog(handler, log), client, mode)),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 		// No WriteTimeout: it would cut slow but legitimate responses; handlers that do work
@@ -128,19 +134,35 @@ func RequestID(ctx context.Context) string {
 	return id
 }
 
-// accessLog writes one line per request. The query string is never logged: OAuth codes and
+// clientAddr puts the recorded form of the request's client address into its context.
+func clientAddr(next http.Handler, client func(*http.Request) netip.Addr, mode clientaddr.Mode) http.Handler {
+	if client == nil || mode == clientaddr.None {
+		return next
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next.ServeHTTP(w, r.WithContext(clientaddr.With(r.Context(), mode.Format(client(r)))))
+	})
+}
+
+// accessLog writes one line per request, with the client address in its recorded form when
+// there is one. The query string is never logged: OAuth codes and
 // state, and reset tokens, travel in it.
 func accessLog(next http.Handler, log *slog.Logger) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		sw := &statusWriter{ResponseWriter: w, status: http.StatusOK}
 		defer func() {
-			log.InfoContext(r.Context(), "request",
+			attrs := []any{
 				"method", r.Method,
 				"path", r.URL.Path,
 				"status", sw.status,
 				"duration", time.Since(start),
-				"request_id", RequestID(r.Context()))
+				"request_id", RequestID(r.Context()),
+			}
+			if c := clientaddr.From(r.Context()); c != "" {
+				attrs = append(attrs, "client", c)
+			}
+			log.InfoContext(r.Context(), "request", attrs...)
 		}()
 		next.ServeHTTP(sw, r)
 	})

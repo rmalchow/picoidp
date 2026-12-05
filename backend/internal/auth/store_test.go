@@ -212,12 +212,12 @@ func TestChangePassword(t *testing.T) {
 func TestReset(t *testing.T) {
 	each(t, func(t *testing.T, f *fixture) {
 		cookie := f.login(t, "correct horse battery")
-		if err := f.s.RequestReset("alice", client); err != nil {
+		if err := f.s.RequestReset(ctx, "alice", client); err != nil {
 			t.Fatal(err)
 		}
 		first := f.mail.token(t)
 		*f.clock = f.clock.Add(2 * time.Minute)
-		if err := f.s.RequestReset("Alice@example.org", client); err != nil {
+		if err := f.s.RequestReset(ctx, "Alice@example.org", client); err != nil {
 			t.Fatal(err)
 		}
 		second := f.mail.token(t)
@@ -239,7 +239,7 @@ func TestReset(t *testing.T) {
 		f.login(t, "reset horse battery")
 		// Unknown names send nothing.
 		n := len(f.mail.sent)
-		_ = f.s.RequestReset("nobody@example.org", client)
+		_ = f.s.RequestReset(ctx, "nobody@example.org", client)
 		if len(f.mail.sent) != n {
 			t.Error("mail sent for an unknown address")
 		}
@@ -248,7 +248,7 @@ func TestReset(t *testing.T) {
 
 func TestEmailChangeVoidsReset(t *testing.T) {
 	each(t, func(t *testing.T, f *fixture) {
-		if err := f.s.RequestReset("alice", client); err != nil {
+		if err := f.s.RequestReset(ctx, "alice", client); err != nil {
 			t.Fatal(err)
 		}
 		token := f.mail.token(t)

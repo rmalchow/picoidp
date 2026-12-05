@@ -25,6 +25,7 @@ import (
 	"gitlab.rand0m.me/share/idp/backend/internal/mail"
 	"gitlab.rand0m.me/share/idp/backend/internal/oidc"
 	"gitlab.rand0m.me/share/idp/backend/internal/server"
+	"gitlab.rand0m.me/share/idp/backend/internal/stats"
 	"gitlab.rand0m.me/share/idp/backend/internal/web"
 )
 
@@ -55,7 +56,8 @@ func run(ctx context.Context, environ []string, out io.Writer) int {
 		h = slog.NewTextHandler(out, opts)
 	}
 	log := slog.New(h)
-	log.Info("starting", "version", version, "base_url", cfg.BaseURL, "admin_url", cfg.AdminURL)
+	log.Info("starting", "version", version, "base_url", cfg.BaseURL, "admin_url", cfg.AdminURL,
+		"audit_client_address", string(cfg.AuditClientAddress))
 	for _, name := range unknown {
 		// The name only: the value might be a secret pasted into the wrong variable.
 		log.Warn("unknown setting, ignored", "name", name)
@@ -90,6 +92,10 @@ func run(ctx context.Context, environ []string, out io.Writer) int {
 		BaseURL: cfg.BaseURL, AdminURL: cfg.AdminURL, IdleTimeout: cfg.SessionIdleTimeout, MaxAge: cfg.SessionMaxAge,
 		Keys: keys, PasskeyLevel: auth.PasskeyLevel(cfg.PasskeyLevel),
 	}, log)
+	// Sign-in statistics, gathered in memory and flushed every minute (sign-in-statistics
+	// design.md Decision 5).
+	counter := stats.New(gdb, log)
+	authn.Stats = counter
 	// Who approves a sign-up: the active holders of write on the new user (auth does not import
 	// access).
 	authn.Approvers = func(ctx context.Context, userID uuid.UUID) ([]uuid.UUID, error) {
@@ -133,7 +139,15 @@ func run(ctx context.Context, environ []string, out io.Writer) int {
 	purges.Go(func() { dir.RunPurge(purgeCtx, 24*time.Hour) })
 	purges.Go(func() { authn.RunPurge(purgeCtx, time.Hour) })
 	purges.Go(func() { provider.RunMaintain(purgeCtx, time.Hour) })
+	purges.Go(func() { counter.Run(purgeCtx, time.Minute) })
 	defer func() { stopPurge(); purges.Wait() }()
+	// The last counts are stored after server.Run has returned (the requests in flight have been
+	// answered and counted) and before the pool closes: a fresh context, since ctx is done by then.
+	defer func() {
+		flushCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = counter.Flush(flushCtx)
+	}()
 
 	ln, err := net.Listen("tcp", cfg.ListenAddr)
 	if err != nil {
@@ -146,7 +160,8 @@ func run(ctx context.Context, environ []string, out io.Writer) int {
 		BaseURL: cfg.BaseURL, AdminURL: cfg.AdminURL, Keys: keys,
 	})
 	srv := server.New(sqlDB, log, cfg.AdminHost(),
-		[]func(*http.ServeMux){provider.Mount, pages.Base}, []func(*http.ServeMux){pages.Admin})
+		[]func(*http.ServeMux){provider.Mount, pages.Base}, []func(*http.ServeMux){pages.Admin},
+		pages.ClientAddr, cfg.AuditClientAddress)
 	if err := server.Run(ctx, srv, ln, cfg.ShutdownGrace); err != nil {
 		log.Error("stopped", "error", err)
 		return 1

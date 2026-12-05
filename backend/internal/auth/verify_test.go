@@ -471,7 +471,7 @@ func TestVerifyThrottle(t *testing.T) {
 func TestForgotNeedsVerified(t *testing.T) {
 	each(t, func(t *testing.T, f *fixture) {
 		f.unverify(t)
-		if err := f.s.RequestReset("alice", client); err != nil {
+		if err := f.s.RequestReset(ctx, "alice", client); err != nil {
 			t.Fatal(err)
 		}
 		if len(f.mail.sent) != 0 || f.count(t, &passwordReset{}) != 0 {
@@ -492,7 +492,7 @@ func TestForgotNeedsVerified(t *testing.T) {
 			t.Error("reset did not verify")
 		}
 		*f.clock = f.clock.Add(2 * time.Minute)
-		if err := f.s.RequestReset("alice", client); err != nil || len(f.mail.sent) != 2 {
+		if err := f.s.RequestReset(ctx, "alice", client); err != nil || len(f.mail.sent) != 2 {
 			t.Fatalf("verified: %v, %d mails", err, len(f.mail.sent))
 		}
 		if err := f.s.ResetPassword(ctx, f.mail.token(t), "yet another horse battery"); err != nil {

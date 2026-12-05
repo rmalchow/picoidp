@@ -93,7 +93,7 @@ func TestAvatar(t *testing.T) {
 
 		// Audited without image data.
 		evs := events(t, gdb, "user.avatar.set")
-		if len(evs) != 1 || evs[0].TargetID != alice.ID || !strings.Contains(evs[0].Detail, `"content_type":"image/png"`) || len(evs[0].Detail) > 300 {
+		if len(evs) != 1 || evs[0].Target() != alice.ID || !strings.Contains(evs[0].Detail, `"content_type":"image/png"`) || len(evs[0].Detail) > 300 {
 			t.Errorf("set events: %+v", evs)
 		}
 		if err := s.RemoveAvatar(ctx, carol, alice.ID); err != nil {

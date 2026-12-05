@@ -67,7 +67,7 @@ func TestEmailVerifiedFlag(t *testing.T) {
 		if !nina.EmailVerified || !reload(nina.ID).EmailVerified {
 			t.Error("signed-up user unverified")
 		}
-		if ev := events(t, gdb, "user.email.verified"); len(ev) != 1 || ev[0].TargetID != nina.ID || ev[0].ActorName != "nina" ||
+		if ev := events(t, gdb, "user.email.verified"); len(ev) != 1 || ev[0].Target() != nina.ID || ev[0].ActorName != "nina" ||
 			ev[0].Detail != `{"username":"nina","via":"signup"}` {
 			t.Errorf("user.email.verified: %+v", ev)
 		}

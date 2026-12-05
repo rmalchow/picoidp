@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -12,6 +14,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"gitlab.rand0m.me/share/idp/backend/internal/db"
 )
 
 // syncBuffer is the log output, read by the test while run writes it.
@@ -78,6 +82,15 @@ func TestStartServeStop(t *testing.T) {
 	if resp.StatusCode != 200 || string(body) != "ok\n" {
 		t.Errorf("readyz: %d %q", resp.StatusCode, body)
 	}
+	// A failed sign-in: counted in memory, stored by the final flush at shutdown at the latest.
+	resp, err = http.PostForm("http://"+m[1]+"/login", url.Values{"login": {"ghost"}, "password": {"wrong"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Errorf("failed sign-in: %d", resp.StatusCode)
+	}
 
 	stop()
 	if s := <-status; s != 0 {
@@ -86,6 +99,9 @@ func TestStartServeStop(t *testing.T) {
 	log := out.String()
 	for _, want := range []string{
 		`level=WARN msg="unknown setting, ignored" name=IDP_LISTEN_ADRR`,
+		"audit_client_address=full",
+		"path=/login status=401",
+		"client=127.0.0.1",
 		"dialect=sqlite",
 		`msg="database schema up to date"`,
 		`level=WARN msg="settings: client not found" key=clients.billing`,
@@ -106,6 +122,24 @@ func TestStartServeStop(t *testing.T) {
 	// Migrations ran before the listener opened.
 	if strings.Index(log, "schema up to date") > strings.Index(log, "msg=listening") {
 		t.Errorf("listening before migrating:\n%s", log)
+	}
+	// The count and the event of the failed sign-in are in the database after the exit.
+	target, _ := db.Parse("sqlite:" + path)
+	gdb, err := db.Open(target, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sqlDB, err := gdb.DB(); err == nil {
+		defer sqlDB.Close()
+	}
+	var count int64
+	if err := gdb.Raw(`SELECT count FROM event_counts WHERE metric = 'password' AND action = 'failure'`).Scan(&count).Error; err != nil || count != 1 {
+		t.Errorf("password/failure count %d, %v; want 1", count, err)
+	}
+	var addrs []string
+	if err := gdb.Raw(`SELECT client_addr FROM audit_events WHERE action = 'signin.failure' AND target_id IS NULL`).Scan(&addrs).Error; err != nil ||
+		len(addrs) != 1 || addrs[0] != "127.0.0.1" {
+		t.Errorf("signin.failure addresses %v, %v", addrs, err)
 	}
 }
 

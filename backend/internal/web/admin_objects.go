@@ -531,6 +531,8 @@ type eventOut struct {
 	Target     map[string]any `json:"target"`
 	RelatedID  *uuid.UUID     `json:"related_id"`
 	Detail     map[string]any `json:"detail"`
+	// ClientAddr is shown to instance administrators only (sign-in-statistics Decision 8).
+	ClientAddr *string `json:"client_addr,omitempty"`
 }
 
 // recordedName is the name an event's detail records for its target: the first of username,
@@ -587,12 +589,12 @@ func (h *handler) audit(w http.ResponseWriter, r *http.Request, a adm) {
 			*dst = &t
 		}
 	}
-	var ok bool
-	var err error
-	if object != nil {
+	// An instance administrator (admin recursively on the root folder) reads the whole trail and
+	// the client addresses; any other caller reads an object's events without them.
+	instance, err := h.access.CanRecursively(ctx, a.id(), access.Admin, directory.RootID)
+	ok := instance
+	if err == nil && object != nil {
 		ok, err = h.usable(ctx, a, access.Read, *object)
-	} else {
-		ok, err = h.access.CanRecursively(ctx, a.id(), access.Admin, directory.RootID)
 	}
 	if err != nil {
 		h.adminFail(w, r, err)
@@ -618,12 +620,12 @@ func (h *handler) audit(w http.ResponseWriter, r *http.Request, a adm) {
 		paths := map[uuid.UUID]string{}
 		var list []string
 		for _, e := range evs {
-			if _, done := paths[e.TargetID]; done {
+			if _, done := paths[e.Target()]; done || e.TargetID == nil {
 				continue
 			}
-			paths[e.TargetID] = ""
-			if o, err := h.dir.Locate(ctx, e.TargetID); err == nil {
-				paths[e.TargetID] = o.Path
+			paths[e.Target()] = ""
+			if o, err := h.dir.Locate(ctx, e.Target()); err == nil {
+				paths[e.Target()] = o.Path
 				list = append(list, o.Path)
 			} else if !errors.Is(err, directory.ErrNotFound) {
 				h.adminFail(w, r, err)
@@ -636,7 +638,7 @@ func (h *handler) audit(w http.ResponseWriter, r *http.Request, a adm) {
 			return
 		}
 		visible = func(e directory.AuditEvent) bool {
-			p := paths[e.TargetID]
+			p := paths[e.Target()]
 			if p == "" {
 				return false
 			}
@@ -651,7 +653,9 @@ func (h *handler) audit(w http.ResponseWriter, r *http.Request, a adm) {
 	for _, e := range evs {
 		if visible(e) {
 			shown = append(shown, e)
-			ids = append(ids, e.TargetID)
+			if e.TargetID != nil {
+				ids = append(ids, *e.TargetID)
+			}
 			if e.ActorID != nil {
 				ids = append(ids, *e.ActorID)
 			}
@@ -669,11 +673,15 @@ func (h *handler) audit(w http.ResponseWriter, r *http.Request, a adm) {
 	for _, e := range shown {
 		var detail map[string]any
 		_ = json.Unmarshal([]byte(e.Detail), &detail)
-		target, ok := rs[e.TargetID]
-		if !ok {
-			target = map[string]any{"id": e.TargetID, "kind": e.TargetKind, "deleted": true, "permissions": []access.Permission{}}
-			if n := recordedName(detail); n != "" {
-				target["name"] = n
+		// An event without a target (a failed sign-in for an unknown name) has none: null.
+		var target map[string]any
+		if e.TargetID != nil {
+			var ok bool
+			if target, ok = rs[*e.TargetID]; !ok {
+				target = map[string]any{"id": e.TargetID, "kind": e.Kind(), "deleted": true, "permissions": []access.Permission{}}
+				if n := recordedName(detail); n != "" {
+					target["name"] = n
+				}
 			}
 		}
 		actor := map[string]any{"id": e.ActorID, "name": e.ActorName}
@@ -686,10 +694,14 @@ func (h *handler) audit(w http.ResponseWriter, r *http.Request, a adm) {
 				actor["deleted"] = true
 			}
 		}
-		items = append(items, eventOut{
+		out := eventOut{
 			ID: e.ID, OccurredAt: e.OccurredAt, Actor: actor, Action: e.Action, Target: target,
 			RelatedID: e.RelatedID, Detail: detail,
-		})
+		}
+		if instance {
+			out.ClientAddr = e.ClientAddr
+		}
+		items = append(items, out)
 	}
 	var next *uuid.UUID
 	if more {
