@@ -69,6 +69,7 @@ const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
       padding: var(--space-2); font-size: var(--font-size-s); font-weight: 400; text-align: center;
       background: var(--color-surface); border: 1px solid transparent; border-radius: var(--radius-m);
     }
+    .grid > p { grid-column: 1 / -1; margin: 0; }
     .cell span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .cell:hover { background: var(--color-surface-hover); }
     .cell[aria-pressed='true'] { border-color: var(--color-primary); background: var(--color-primary-subtle); }

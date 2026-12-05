@@ -229,7 +229,7 @@ their Simple Icons title except where noted, coloured by their Simple Icons bran
 | WordPress | wordpress | #21759b |
 | Zulip | zulip | #6492fe |
 
-The script's input is this list of names with the four title overrides; names, titles and colours of
+The script's input is this list of names with the six title overrides; names, titles and colours of
 the output are read from the release, so the generated files, not this table, are the truth once the
 script has run.
 
@@ -465,8 +465,11 @@ after "Change…":
 - The grid lists "None" first, then the built-in logos by title, filtered as the administrator types
   (case-insensitive, matching title or name, so `home` finds Home Assistant and `wiki` Wiki.js). Each
   cell is a `<button aria-pressed>` with the disc and the title.
-- "Upload image…" is a button opening a hidden `<input type="file" accept="image/png,image/jpeg,image/webp">`;
-  the file is sent as the body of `PUT /api/clients/{id}/logo` with its own content type.
+- "Upload image…" is a `<label>` styled as a button, wrapping a visually hidden `<input type="file"
+  accept="image/png,image/jpeg,image/webp">`, as the theme editor's image uploads are; the file is sent as
+  the body of `PUT /api/clients/{id}/logo` with its own content type. Rejected: a `<button>` that clicks
+  the hidden input from script, which needs a template reference and a click handler for what a label
+  does natively, and would differ from the theme editor's upload.
 - Every choice is applied at once and answered with the client, which replaces the editor's object
   (the `changed` output the principals already use); a notice says what changed ("Jellyfin now has the
   built-in logo Jellyfin."); an error stays in the card (`kit-msg bad`), the previous logo in place.
@@ -549,6 +552,14 @@ client.update  jellyfin  changes.logo: ["", "jellyfin"]
 client.update  jellyfin  changes.logo: ["jellyfin", {"content_type":"image/png","bytes":48211,"width":256,"height":256}]
 client.update  jellyfin  changes.logo: [{"content_type":"image/png","bytes":48211}, ""]
 ```
+
+- **At creation.** `POST` of a client takes the same body type as `PATCH`, so it accepts `logo` too, a
+  built-in name or `""` only (an upload needs the client to exist first; `"upload"` is refused naming
+  `logo`). The admin app's create page offers no logo (Goals); the field is accepted rather than ignored,
+  because a field the API silently drops is worse than one more accepted value. `client.create` and
+  `client.delete` record `logo` among the client's settings, as the API names it (`""`, the name, or
+  `"upload"`, never the digest). Rejected: refusing `logo` on create as an unknown field, which would need
+  a second body type for one key.
 
 Rejected: **events of their own (`client.logo.set`, as `user.avatar.set`).** The logo is a client
 setting like the launch URL; one event kind for client settings keeps the audit filter and the

@@ -46,9 +46,10 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const svgDir = join(root, 'backend/internal/applogos');
 const tsFile = join(root, 'frontend/projects/admin/src/app/app-logos.ts');
 
+// Throws rather than exiting, so that the finally below removes the temporary directory; nothing
+// has been written when it is called.
 function fail(msg) {
-  console.error(`app-logos: ${msg}`);
-  process.exit(1);
+  throw new Error(`app-logos: ${msg}`);
 }
 
 function luminance(hex) {
@@ -113,6 +114,9 @@ try {
       `];\n`,
   );
   console.log(`app-logos: ${out.length} logos written`);
+} catch (err) {
+  console.error(err.message);
+  process.exitCode = 1;
 } finally {
   rmSync(tmp, { recursive: true, force: true });
 }
