@@ -309,6 +309,8 @@ Limits to know:
 - One access-log line per request: method, path, status, duration, request id and the client
   address as `IDP_AUDIT_CLIENT_ADDRESS` chooses. **Query strings are never logged**, because
   authorization codes, `state` and reset tokens travel in them.
+- Refused token requests are logged without any request value except a client id that resolved to
+  an existing client and a supported grant type.
 - Passwords, codes, tokens, links carrying tokens, keys, cookies and the passwords inside
   `IDP_DATABASE_URL` and `IDP_SMTP_URL` are never logged. At `debug`, SQL is logged without parameter
   values.

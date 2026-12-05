@@ -58,6 +58,7 @@ Behaviour changes an operator must act on, oldest first:
 | `IDP_KEY_ENCRYPTION_KEY` required | none | Set it before upgrading to a version that requires it. |
 | Sign-in statistics | 00019 | Sign-ins (successful, failed, throttled) and self-service reset requests are now audit events, and the access log line gains `client`; both record the client address in full unless `IDP_AUDIT_CLIENT_ADDRESS` says otherwise: **set it before upgrading** if addresses must not be kept. New table `event_counts`. `audit_events.target_id` becomes nullable and gains `client_addr`: SQLite rebuilds the table, and some MariaDB versions copy it, at the first start, which takes a moment on a large trail. |
 | Database connections | none | At most 16 connections per replica: check that the database's `max_connections` covers replicas × 16. A MariaDB URL with a character set or collation variable (`character_set_*`, `collation_*`) is refused at start: remove it. |
+| Log correlation | none | `refresh token reused, sign-in revoked` is now `sign-in revoked` with `reason="refresh token already used"`: an alert on the old message should match `msg="sign-in revoked"` with that reason. Every line of a request now carries `request_id`; abandoned requests log status 499. |
 
 ## Backups
 
@@ -175,27 +176,34 @@ with timestamps in UTC whatever `TZ` says.
 Every request produces one line:
 
 ```json
-{"time":"2026-12-04T09:12:03.512Z","level":"INFO","msg":"request","method":"POST","path":"/login","status":303,"duration":182400000,"request_id":"3KQ4N7ZB2X6PL5TMWQ8RVD2HAY","client":"203.0.113.7"}
+{"time":"2026-12-04T09:12:03.512Z","level":"INFO","msg":"request","method":"POST","path":"/login","status":303,"duration":182400000,"client":"203.0.113.7","request_id":"3KQ4N7ZB2X6PL5TMWQ8RVD2HAY"}
 ```
 
 `duration` is in nanoseconds in JSON output. `client` is the client address in the form
 `IDP_AUDIT_CLIENT_ADDRESS` chooses (`203.0.113.0/24` when truncated; absent with `none`), so log
 tools such as fail2ban can act on repeated `POST /login` 401s; which account was tried is in the
 audit trail, not the log. The request id is returned to the browser in
-`X-Request-Id` and adopted from the proxy when valid, so a user's error report can be matched to a
-line.
+`X-Request-Id` and adopted from the proxy when valid. Every line logged while serving a request
+carries its `request_id`, so all lines of one request can be found together; mail sent afterwards in
+the background carries none. The error page shown for an internal error ends with
+"Reference: <id>", so a user's error report can be matched to its lines.
+
+Status 499 in an access line means the connection closed before any answer was written: the client
+left (closed the tab, timed out), or the shutdown grace period ended while the request was running.
+Nothing was sent.
 
 Lines worth alerting on:
 
 | Message | Level | Meaning |
 |---|---|---|
 | `request` with `status` 500 | info | Something failed; look for `request failed` with the same `request_id`. |
-| `request failed` | error | The error behind a 500 page. |
+| `request failed` | error | The error behind a 500 page, with `path`, `method` and `error`. |
 | `mail not sent` | error | An email failed (template and user id given). Check SMTP. |
 | `signup mail cap reached` | warn | More than 30 sign-up mails in a minute. |
 | `signup not stored` | error | A pending sign-up could not be stored (database); no mail was sent. The user may try again. |
 | `signup awaits approval, no approver` | warn | Nobody holds `write` on a new account awaiting approval. |
-| `refresh token reused, sign-in revoked` | warn | A refresh token was replayed: a client bug or a stolen token. |
+| `sign-in revoked` | warn | A code or refresh token was refused in a way that ended the sign-in; fields `reason`, `presented_by` (the client that presented it), `user_id`. The reasons `the code is invalid, expired or already used`, `the code is already used` and `refresh token already used` point at a leaked code or token, or a client bug; `no access` and `the sign-in has ended` are routine ends (the user lost access, the session ended). Admin sign-ins log `the admin sign-in was refused`. |
+| `token request refused` | warn / info | The token endpoint refused a request; fields `error`, `reason`, `grant_type` and `client_id` when known. Warn for `invalid_client` (a wrong secret: a stale deploy, or guessing), info otherwise. |
 | `signing key maintenance failed` | error | The hourly key job failed; the next run retries. |
 | `session purge failed`, `membership purge failed` | error | A purge failed; the next run retries. |
 | `statistics not stored` | error | The minute's sign-in counts could not be written; they are kept and retried with the next flush. |
