@@ -126,9 +126,23 @@ Rejected:
 
 A multi option's `hide?: (form) => boolean` becomes `off?: (form) => string | null`: the reason the
 option cannot be chosen, or null when it can. An option with a reason is drawn as a disabled
-`<idp-toggle>` (`[disabled]="true"`) in both modes, its `.adm-box` carrying the reason as `title`
-(tooltip), its switch showing whether the value is in the list (so a stored value would still be told
-apart). Clicking it does nothing, so its value is never added and never sent.
+`<idp-toggle>` (`[disabled]="true"`) in both modes, its switch showing whether the value is in the list
+(so a stored value would still be told apart). Clicking it does nothing, so the form never adds its
+value. The reason is given twice:
+
+- as the `.adm-box`'s `title`, the tooltip a mouse user sees on pointing at the switch or its text;
+- in the switch's accessible name, through the kit toggle's existing `label` input (it sets the
+  checkbox's `aria-label`): `[label]="o.label + ': ' + reason"`, so a screen reader announces
+  "Device flow: Not supported by this idp, switch, off, dimmed". A tooltip alone would not reach a
+  keyboard or screen-reader user: a disabled checkbox is skipped by Tab, and `title` on a `<div>` is
+  not announced. The Sign-in panel's `<idp-policy-switch>` does the same (`aria-label` "label: state"
+  plus a `title`), so this is the app's existing pattern, not a new one.
+
+"Never sent" in the narrow sense: the multi is saved as the whole list (`toApi` passes it through)
+whenever any grant type changed, so an off value *already stored* would be sent back unchanged. That
+cannot happen for the two off options: the backend (`backend/internal/directory/clients.go`) refuses
+an unknown grant type, which the device-flow URN is to it, and refuses `client_credentials` on a public
+client, so neither is ever in a stored list.
 
 ```ts
 const GRANTS: Field['options'] = [
@@ -149,16 +163,24 @@ const GRANTS: Field['options'] = [
   `client_credentials needs a confidential client`). A client's type never changes after creation,
   so the reason never flips while the page is open.
 
-While reading, every switch is disabled anyway; the tooltip still tells why Device flow and a public
-client's `client_credentials` would stay so when editing.
+While reading, every switch is in the kit's disabled look anyway (`readonly` and `disabled` draw the
+same, `toggle.ts`), so the four switches look alike; the tooltip and the accessible name tell why Device
+flow and a public client's `client_credentials` would stay so when editing. While editing, the faded
+look of a disabled control (Attribute display) sets those two apart from the operable ones at a glance.
 
 Rejected:
 
+- **Tooltip only** (`title`, as the first draft had it). Unreachable without a mouse, see above; the
+  spec's "stating why" would hold for some administrators only.
+- **`aria-describedby` pointing at a visually hidden reason.** Correct too, but one more element and a
+  generated id per option, where the toggle's `label` input already exists and the Sign-in panel
+  already folds its state into the name.
 - **Keep `hide` and add a separate `disabled` reason.** Two properties where one does: after this
   change nothing hides an option.
 - **A hint line under the row ("Device flow is not supported")** instead of a tooltip. The owner
   allowed "tooltip/hint"; a tooltip costs no line and the row stays one row. The Attribute display
-  rule that a disabled control is faded already tells it apart at a glance.
+  rule that a disabled control is faded tells it apart at a glance while editing, and the accessible
+  name carries the reason without a mouse.
 - **Label "device_code"** to match the raw labels of the other three. The owner named it "Device
   flow"; the other labels are the values clients send and the docs table uses, which this one is not.
 
@@ -167,12 +189,18 @@ Rejected:
 Test policy of 2026-12-05: no tests for UI cosmetics. The existing test in `attr-form.spec.ts` "groups
 a client as Identity, URLs, Protocol, Lifetimes; …" asserts the heading list and reads each group's
 first `.adm-label`; it is updated to the new headings (Identity, URLs, Grant types, Protocol,
-Lifetimes) and skips the headed group when reading first labels, or it would fail on a `null`. No new
+Lifetimes) and skips the headed group when reading first labels, or it would fail on a `null`. The same
+test finds the Groups claim cell with `[...cells].find((d) => d.querySelector('.adm-label')!.textContent…)`;
+it walks the cells in order and reaches the headed grant-types cell (no `.adm-label`) first, so that
+finder needs `?.` as well. The other `CLIENT_FIELDS` tests look only at `.pill`s or at `.split` cells
+(the headed cell is not split) and are unaffected. No new
 test: Device flow's switch is disabled by the same `off` path that a reviewer reads in one line.
 
-`docs/users/applications.md`, section "Protocol": the grouping sentence names Grant types as its own
-heading; the grant types table stays; one sentence says the admin app also shows Device flow, always
-disabled, because the idp does not support the device authorization grant.
+`docs/users/applications.md`: the grouping sentence (line 48) names Grant types as its own heading,
+and the grant types table moves out of "### Protocol" into a new "### Grant types" section before it,
+so the page follows the card; one sentence under the table says the admin app also shows Device flow,
+always disabled, because the idp does not support the device authorization grant, and that a public
+client shows `client_credentials` disabled.
 
 ## Risks / Trade-offs
 
@@ -181,6 +209,9 @@ disabled, because the idp does not support the device authorization grant.
   cannot happen through the API.
 - **[Wrapping]** On a narrow window the row wraps to two lines. Accepted: the alternative is inner
   scrolling, which the app avoids.
-- **[Spec wording]** Attribute display says "a list of values SHALL be shown one value per row beside
+- **[Spec wording: label]** Attribute display says every field keeps "its place, its label" in both
+  modes. A headed field's label is its group heading, which is there in both modes, so the rule holds;
+  the field simply has no second, left-hand copy of it.
+- **[Spec wording: lists]** Attribute display says "a list of values SHALL be shown one value per row beside
   its label". That rule is about lists such as redirect URIs (type `lines`), not the set of grant-type
   switches, which the Client editor requirement now describes itself; Attribute display is left as is.

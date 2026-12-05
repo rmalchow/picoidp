@@ -49,7 +49,8 @@ On 2026-12-05 the owner asked for a layout pass on this field (UI only, small):
   the switches disabled, editing enables them, nothing moves.
 - **Every grant type shown, those that cannot be chosen disabled with a reason.** A multi option may
   carry a reason it cannot be chosen; such an option is shown as a disabled switch with the reason as
-  tooltip, in reading and editing alike, and its value is never sent. Two options use it:
+  tooltip and in the switch's screen-reader name, in reading and editing alike, and the form never
+  switches it on. Two options use it:
   - **Device flow**: always, "Not supported by this idp";
   - **`client_credentials`** on a public client: "Confidential clients only" (it was hidden until
     now; the backend already refuses it on a public client).

@@ -4,7 +4,7 @@ schema change.
 ## 1. Attribute form (design Decisions 1, 2, 3)
 
 - [ ] 1.1 `attr-form.ts` `Field`: add `headed?: boolean` (named by the heading of the group it opens: no `.adm-label`, not split); a multi option's `hide` becomes `off?: (form) => string | null` (the reason it cannot be chosen)
-- [ ] 1.2 `attr-form.ts` template: a `headed` field draws no label and its cell is not `split`; the multi in both modes draws every option, an option whose `off` gives a reason as a `[disabled]="true"` toggle with the reason as the box's `title`, others as today (`readonly` while reading, enabled while editing)
+- [ ] 1.2 `attr-form.ts` template: a `headed` field draws no label and its cell is not `split`; the multi in both modes draws every option, an option whose `off` gives a reason as a `[disabled]="true"` toggle with the reason as the box's `title` and in the toggle's `[label]` (`o.label + ': ' + reason`, its accessible name), others as today (`readonly` while reading, enabled while editing)
 - [ ] 1.3 `attr-form.ts` styles: `.adm-checks` a wrapping row (`flex-direction: row; flex-wrap: wrap; gap: var(--space-2) var(--space-5)`); update the comment
 
 ## 2. Client fields (Decisions 1, 3)
@@ -14,11 +14,11 @@ schema change.
 
 ## 3. Tests (test policy of 2026-12-05; no new tests)
 
-- [ ] 3.1 `attr-form.spec.ts`, the client-grouping test: heading list Identity, URLs, Grant types, Protocol, Lifetimes; the first-label list skips the headed group (no `.adm-label` there) and reads Client id, Launch URL, Groups claim, Access token (s)
+- [ ] 3.1 `attr-form.spec.ts`, the client-grouping test: heading list Identity, URLs, Grant types, Protocol, Lifetimes; the first-label list skips the headed group (no `.adm-label` there) and reads Client id, Launch URL, Groups claim, Access token (s); the Groups claim `cell()` finder reads `.adm-label` with `?.` (it passes the label-less grant-types cell first)
 
 ## 4. Docs
 
-- [ ] 4.1 `docs/users/applications.md`: the grouping sentence names Identity, URLs, Grant types, Protocol, Lifetimes; under the grant types table one sentence that Device flow is shown always disabled, the device authorization grant not being supported; a public client shows `client_credentials` disabled
+- [ ] 4.1 `docs/users/applications.md`: the grouping sentence names Identity, URLs, Grant types, Protocol, Lifetimes; the grant types table moves from "### Protocol" into a new "### Grant types" section before it; under the grant types table one sentence that Device flow is shown always disabled, the device authorization grant not being supported; a public client shows `client_credentials` disabled
 
 ## 5. Checks
 
