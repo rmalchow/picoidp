@@ -118,20 +118,24 @@ func (s *Service) plan(ctx context.Context, u directory.User, st flowState) (enr
 			enabled = append(enabled, k)
 		}
 	}
+	factors := directory.Factors(st.L)
+	if p.Password {
+		factors = factors.With(directory.FactorPassword) // added first
+	}
 	switch st.E {
 	case EnrolTOTP, EnrolPasskey:
 		if pol.On(st.E) {
 			wish = []string{st.E}
 		}
 	case EnrolSecondFactor:
-		wish = slices.Clone(enabled)
-		if pol.On(directory.MethodMail) && p.noneCounts {
-			wish = append(wish, KindMail)
+		// Met once the flow has a second factor that counts: "Email me a code instead" completes
+		// the sign-in with the mailed code rather than coming back here.
+		if !pol.Counts(factors) {
+			wish = slices.Clone(enabled)
+			if pol.On(directory.MethodMail) && p.noneCounts {
+				wish = append(wish, KindMail)
+			}
 		}
-	}
-	factors := directory.Factors(st.L)
-	if p.Password {
-		factors = factors.With(directory.FactorPassword) // added first
 	}
 	switch {
 	case len(wish) > 0:

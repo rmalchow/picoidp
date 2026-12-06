@@ -438,3 +438,56 @@ func TestStepUpRecoveryNoProof(t *testing.T) {
 		}
 	})
 }
+
+// TestMailSecondFactorLink: with Code by mail on, /login?enrol=second-factor from the session of
+// alice, who holds no factor, offers "Email me a code instead"; the mailed code completes the
+// sign-in rather than coming back to the chooser. With Code by mail off it is not offered.
+func TestMailSecondFactorLink(t *testing.T) {
+	const ret = "/oauth2/authorize?client_id=crm&acr_values=mfa"
+	// toChooser follows the link from alice's session to the chooser (a password or a confirm
+	// code first, where the flow asks for one).
+	toChooser := func(t *testing.T, f *fixture) string {
+		t.Helper()
+		cur := f.current(t) // signed in before the setting needs more
+		f.needing(directory.NeedMFA)
+		o, err := f.s.StartEnrolment(ctx, cur, "", EnrolSecondFactor, ret, requester)
+		for err == nil && o.Next != NextEnrol {
+			switch o.Next {
+			case NextPassword:
+				o, err = f.s.Login(ctx, o.Flow, "alice", pw, ret, requester, "")
+			case NextCode:
+				o, _, err = f.s.EnterCode(ctx, o.Flow, f.lastCode(t), requester, "")
+			default:
+				t.Fatalf("step %+v", o)
+			}
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		return o.Flow
+	}
+	each(t, func(t *testing.T, f *fixture) {
+		f.secondFactors(t, "totp", "mail")
+		flow := toChooser(t, f)
+		if p, err := f.s.Enrolment(ctx, flow); err != nil || !p.TOTP || !p.Mail {
+			t.Errorf("chooser: %+v %v", p, err)
+		}
+		m, _, err := f.s.ChooseEnrolment(ctx, flow, KindMail, requester)
+		if err != nil || m.Next != NextCode {
+			t.Fatalf("choose mail: %+v %v", m, err)
+		}
+		out, _, err := f.s.EnterCode(ctx, m.Flow, f.lastCode(t), requester, "")
+		if err != nil || out.Cookie == "" {
+			t.Fatalf("mail code: %+v %v", out, err)
+		}
+		if s := f.cur(t, out.Cookie).Session; s.Factors != "password mail" {
+			t.Errorf("session factors %q", s.Factors)
+		}
+	})
+	each(t, func(t *testing.T, f *fixture) {
+		f.secondFactors(t, "totp", "passkey")
+		if p, err := f.s.Enrolment(ctx, toChooser(t, f)); err != nil || p.Mail {
+			t.Errorf("chooser with Code by mail off: %+v %v", p, err)
+		}
+	})
+}
