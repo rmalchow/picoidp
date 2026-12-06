@@ -9,7 +9,8 @@ import (
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
+
+	"gitlab.rand0m.me/share/idp/backend/internal/db"
 )
 
 // DefaultSettingsID keys the default's settings row; a client's row is keyed by the client's id.
@@ -33,7 +34,7 @@ func (Settings) TableName() string { return "settings" }
 func (s Settings) IsZero() bool { return s.Theme.IsZero() && s.Policy.IsZero() }
 
 // settingsCols are every column but the images' bytes, which are megabytes.
-var settingsCols = []string{"id", "wordmark", "heading", "message", "accent", "logo_type", "logo_digest",
+var settingsCols = []string{"id", "wordmark", "heading", "message", "accent", "font", "logo_type", "logo_digest",
 	"background_type", "background_digest", "theme_locked", "second_factors", "passkey_sign_in", "allow_signup", "require_approval",
 	"signup_folder_id", "updated_at"}
 
@@ -46,7 +47,7 @@ func (s *Service) readSettings(ctx context.Context, clientID uuid.UUID, slug str
 	q := s.db.WithContext(ctx).Select(settingsCols)
 	switch {
 	case slug != "":
-		q = q.Where("id = ? OR id = (SELECT id FROM clients WHERE slug = ? AND id <> ?)", DefaultSettingsID, slug, AdminClientID)
+		q = q.Where("id = ? OR id = (SELECT id FROM directory_objects WHERE kind = ? AND name_unique = ? AND id <> ?)", DefaultSettingsID, KindClientN, slug, AdminClientID)
 	case clientID != DefaultSettingsID && clientID != AdminClientID:
 		q = q.Where("id IN ?", []uuid.UUID{DefaultSettingsID, clientID})
 	default:
@@ -57,7 +58,7 @@ func (s *Service) readSettings(ctx context.Context, clientID uuid.UUID, slug str
 		return def, own, false, err
 	}
 	for _, r := range rows {
-		r.UpdatedAt = utc(r.UpdatedAt)
+		r.UpdatedAt = db.UTC(r.UpdatedAt)
 		if r.ID == DefaultSettingsID {
 			def = r
 		} else {
@@ -96,7 +97,7 @@ func (s *Service) overlaid(ctx context.Context, clientID uuid.UUID, slug string,
 	}
 	if !found {
 		var ids []uuid.UUID
-		if err := s.db.WithContext(ctx).Model(&Client{}).Where("id = ?", cid).Limit(1).Pluck("id", &ids).Error; err != nil {
+		if err := s.db.WithContext(ctx).Model(&clientRow{}).Where("id = ?", cid).Limit(1).Pluck("id", &ids).Error; err != nil {
 			return def, own, found, err
 		}
 		if len(ids) == 0 {
@@ -159,7 +160,7 @@ func (s *Service) ThemeImage(ctx context.Context, id uuid.UUID, which string) (T
 	if sc, ok := s.configuredScope(id); ok {
 		if img := sc.image(which); img != nil {
 			if id != DefaultSettingsID {
-				if found, err := exists(s.db.WithContext(ctx), &Client{}, "id = ?", id); err != nil {
+				if found, err := exists(s.db.WithContext(ctx), &clientRow{}, "id = ?", id); err != nil {
 					return ThemeImage{}, err
 				} else if !found {
 					return ThemeImage{}, ErrNotFound
@@ -194,21 +195,6 @@ func readThemeImage(tx *gorm.DB, id uuid.UUID, which string) (ThemeImage, error)
 	return img, nil
 }
 
-// lockClient takes a row lock on a directory client, returning its id and client_id;
-// ErrNotFound for none and for the admin client. SQLite drops FOR UPDATE; its transactions are
-// serialised by BEGIN IMMEDIATE.
-func lockClient(tx *gorm.DB, id uuid.UUID) (Client, error) {
-	var c Client
-	if id == AdminClientID {
-		return c, ErrNotFound
-	}
-	err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id", "slug").Where("id = ?", id).Take(&c).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return c, ErrNotFound
-	}
-	return c, err
-}
-
 // scope is the audit target of a settings write and its lock already taken.
 type scope struct {
 	target uuid.UUID
@@ -225,22 +211,22 @@ func lockScope(tx *gorm.DB, id uuid.UUID, group string) (scope, error) {
 		}
 		return scope{target: RootID, kind: KindFolder, detail: map[string]any{group: "default"}}, nil
 	}
-	c, err := lockClient(tx, id)
+	r, err := lockAs(tx, id, KindClientN)
 	if err != nil {
 		return scope{}, err
 	}
-	return scope{target: c.ID, kind: KindClient, detail: map[string]any{"client_id": c.Slug}}, nil
+	return scope{target: r.ID, kind: KindClient, detail: map[string]any{"client_id": r.Name}}, nil
 }
 
 // takeSettings reads id's stored row inside a write, after lockScope, with a locking read so that
 // it sees the latest committed row whatever the isolation level.
 func takeSettings(tx *gorm.DB, id uuid.UUID) (Settings, bool, error) {
 	st := Settings{ID: id}
-	err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select(settingsCols).Where("id = ?", id).Take(&st).Error
+	err := tx.Clauses(lockUpdate).Select(settingsCols).Where("id = ?", id).Take(&st).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return Settings{ID: id}, false, nil
 	}
-	st.UpdatedAt = utc(st.UpdatedAt)
+	st.UpdatedAt = db.UTC(st.UpdatedAt)
 	return st, err == nil, err
 }
 
@@ -318,6 +304,7 @@ func (s *Service) UpdateTheme(ctx context.Context, actor Actor, id uuid.UUID, p 
 			{"heading", &st.Theme.Heading, p.Heading},
 			{"message", &st.Theme.Message, p.Message},
 			{"accent", &st.Theme.Accent, p.Accent},
+			{"font", &st.Theme.Font, p.Font},
 		} {
 			if f.v != nil && *f.v != *f.dst {
 				if *f.v != "" && def.IsLocked(f.name) {

@@ -22,7 +22,7 @@ func wantLocked(t *testing.T, err error, field string) {
 
 func TestThemeLocks(t *testing.T) {
 	each(t, func(t *testing.T, s *Service, gdb *gorm.DB) {
-		crm := newClient(t, s, "crm")
+		crm := addClient(t, s, "crm")
 		logo := must[ThemeImage](t)(NormalizeLogo(ctx, pngBytes(t, testImage(480, 120))))
 
 		// Everything overridable by default: nothing stored, every field.
@@ -46,14 +46,14 @@ func TestThemeLocks(t *testing.T) {
 		// Default holding only a lock: accent, logo and background locked, no field set; stored,
 		// canonical order whatever the request's.
 		st := must[Settings](t)(s.UpdateTheme(ctx, carol, DefaultSettingsID, ThemePatch{Overridable: &[]string{"message", "wordmark", "heading"}}))
-		if st.Theme.Locked != "accent logo background" || !slices.Equal(st.Theme.OverridableTheme(), []string{"wordmark", "heading", "message"}) {
+		if st.Theme.Locked != "accent font logo background" || !slices.Equal(st.Theme.OverridableTheme(), []string{"wordmark", "heading", "message"}) {
 			t.Errorf("locked %q", st.Theme.Locked)
 		}
 		if n := settingsRows(t, gdb, DefaultSettingsID); n != 1 {
 			t.Errorf("default holding only a lock: %d rows", n)
 		}
 		if ev := events(t, gdb, "theme.update"); !strings.Contains(ev[len(ev)-1].Detail,
-			`"overridable":[["wordmark","heading","message","accent","logo","background"],["wordmark","heading","message"]]`) ||
+			`"overridable":[["wordmark","heading","message","accent","font","logo","background"],["wordmark","heading","message"]]`) ||
 			ev[len(ev)-1].Target() != RootID {
 			t.Errorf("audit: %s", ev[len(ev)-1].Detail)
 		}
@@ -120,7 +120,7 @@ func TestThemeLocks(t *testing.T) {
 		}
 		// The same list again changes nothing and records nothing.
 		before := len(events(t, gdb, "theme.update"))
-		must[Settings](t)(s.UpdateTheme(ctx, carol, DefaultSettingsID, ThemePatch{Overridable: &[]string{"background", "logo", "accent", "message", "heading", "wordmark"}}))
+		must[Settings](t)(s.UpdateTheme(ctx, carol, DefaultSettingsID, ThemePatch{Overridable: &[]string{"background", "logo", "font", "accent", "message", "heading", "wordmark"}}))
 		if n := len(events(t, gdb, "theme.update")); n != before {
 			t.Errorf("no-op recorded: %d events", n-before)
 		}
@@ -131,9 +131,9 @@ func TestThemeLocks(t *testing.T) {
 // default's overridable may only be given its configured value.
 func TestThemeLocksConfigured(t *testing.T) {
 	each(t, func(t *testing.T, s *Service, gdb *gorm.DB) {
-		crm := newClient(t, s, "crm")
+		crm := addClient(t, s, "crm")
 		configure(t, s, &Configured{File: "/etc/idp/settings.yaml", Default: ConfiguredScope{
-			Settings: Settings{Theme: Theme{Locked: "wordmark message accent logo background"}}, Source: src("theme_overridable"),
+			Settings: Settings{Theme: Theme{Locked: "wordmark message accent font logo background"}}, Source: src("theme_overridable"),
 		}})
 		// Nothing stored for the default: the configured lock applies.
 		_, err := s.UpdateTheme(ctx, carol, crm.ID, ThemePatch{Accent: sp("#c2410c")})

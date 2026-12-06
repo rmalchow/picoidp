@@ -78,12 +78,35 @@ func TestThemeAdmin(t *testing.T) {
 		if m := jsonOf(t, f.req("GET", h, "/api/theme", nil, admin)); m["wordmark"] != "" || m["logo"] != nil || m["updated_at"] != nil {
 			t.Errorf("empty default: %v", m)
 		}
+		brand := func(path, cookie string) map[string]any {
+			return jsonOf(t, f.req("GET", h, path, nil, cookie))["brand"].(map[string]any)
+		}
+		if b := brand("/api/me", alice); b["wordmark"] != "" || b["logo_url"] != nil {
+			t.Errorf("brand without a theme: %v", b)
+		}
 		resp := f.req("PATCH", h, "/api/theme", map[string]any{"wordmark": "ACME", "accent": "#0B5CAD"}, admin)
 		if m := jsonOf(t, resp); resp.StatusCode != 200 || m["wordmark"] != "ACME" || m["accent"] != "#0b5cad" || m["updated_at"] == nil {
 			t.Errorf("patch default: %d %v", resp.StatusCode, m)
 		}
 		if m := jsonOf(t, f.req("GET", h, "/api/theme", nil, carol)); m["wordmark"] != "ACME" {
 			t.Errorf("carol reads the default: %v", m)
+		}
+		// The font (theme-fonts): one of two values, else 422 naming it.
+		if m := jsonOf(t, f.req("PATCH", h, "/api/theme", map[string]any{"font": "noto-sans"}, admin)); m["font"] != "noto-sans" {
+			t.Errorf("font patched: %v", m)
+		}
+		if code, field, _ := errOf(t, f.req("PATCH", h, "/api/theme", map[string]any{"font": "comic-sans"}, admin)); code == "" || field != "font" {
+			t.Errorf("unknown font: %s %s", code, field)
+		}
+		if m := jsonOf(t, f.req("PATCH", h, "/api/theme", map[string]any{"font": ""}, admin)); m["font"] != "" {
+			t.Errorf("font emptied: %v", m)
+		}
+		// The apps' top bars show the default's brand: every user's /api/me, every admin's /api/session.
+		if b := brand("/api/me", alice); b["wordmark"] != "ACME" || b["logo_url"] != nil {
+			t.Errorf("alice's brand: %v", b)
+		}
+		if b := brand("/api/session", carol); b["wordmark"] != "ACME" {
+			t.Errorf("carol's session brand: %v", b)
 		}
 		if resp := f.req("PATCH", h, "/api/theme", map[string]any{"wordmark": "Evil"}, carol); resp.StatusCode != 403 {
 			t.Errorf("carol patches the default: %d", resp.StatusCode)
@@ -156,6 +179,9 @@ func TestThemeAdmin(t *testing.T) {
 		if cfg, err := png.DecodeConfig(img.Body); img.StatusCode != 200 || err != nil || cfg.Width != 512 || cfg.Height != 102 {
 			t.Errorf("stored logo: %d %v %+v", img.StatusCode, err, cfg)
 		}
+		if b := brand("/api/me", alice); b["logo_url"] != logo["url"] {
+			t.Errorf("brand's logo %v, theme's %v", b["logo_url"], logo["url"])
+		}
 		var j bytes.Buffer
 		_ = jpeg.Encode(&j, image.NewRGBA(image.Rect(0, 0, 8, 8)), nil)
 		tooBig := append(j.Bytes(), make([]byte, 3<<20)...)
@@ -188,13 +214,16 @@ func TestThemeAdmin(t *testing.T) {
 		if err := gdb.Where("action = ?", "theme.update").Order("occurred_at, id").Find(&evs).Error; err != nil {
 			t.Fatal(err)
 		}
-		if len(evs) != 7 {
+		if len(evs) != 9 { // two of them the font's, set and emptied
 			t.Fatalf("%d theme.update events", len(evs))
 		}
 		if e := evs[0]; e.Target() != directory.RootID || e.ActorName != "admin" || !strings.Contains(e.Detail, `"accent":["","#0b5cad"]`) {
 			t.Errorf("patch event: %+v", e)
 		}
-		if e := evs[4]; e.Target() != directory.RootID || !strings.Contains(e.Detail, `"logo":[null,{"bytes":`) ||
+		if e := evs[1]; !strings.Contains(e.Detail, `"font":["","noto-sans"]`) {
+			t.Errorf("font event: %+v", e)
+		}
+		if e := evs[6]; e.Target() != directory.RootID || !strings.Contains(e.Detail, `"logo":[null,{"bytes":`) ||
 			!strings.Contains(e.Detail, `"height":102,"width":512}`) || len(e.Detail) > 300 {
 			t.Errorf("upload event: %+v", e)
 		}
@@ -293,7 +322,7 @@ func TestThemeAdminLocks(t *testing.T) {
 		m := jsonOf(t, resp)
 		def, _ := m["default"].(map[string]any)
 		if resp.StatusCode != 200 || def == nil || def["wordmark"] != "ACME" ||
-			!equalStrings(m["locked"], "message", "accent", "logo", "background") || m["accent"] != "#c2410c" || m["logo"] == nil {
+			!equalStrings(m["locked"], "message", "accent", "font", "logo", "background") || m["accent"] != "#c2410c" || m["logo"] == nil {
 			t.Errorf("carol reads crm: %d %v", resp.StatusCode, m)
 		}
 
@@ -332,7 +361,7 @@ func TestThemeAdminLocks(t *testing.T) {
 		if err := gdb.Where("action = ? AND detail LIKE ?", "theme.update", "%overridable%").Take(&ev).Error; err != nil {
 			t.Fatal(err)
 		}
-		if ev.Target() != directory.RootID || !strings.Contains(ev.Detail, `"overridable":[["wordmark","heading","message","accent","logo","background"],["wordmark","heading"]]`) {
+		if ev.Target() != directory.RootID || !strings.Contains(ev.Detail, `"overridable":[["wordmark","heading","message","accent","font","logo","background"],["wordmark","heading"]]`) {
 			t.Errorf("overridable event: %+v", ev)
 		}
 	})

@@ -169,6 +169,16 @@ type profileOut struct {
 	Editable      []string  `json:"editable"`
 	AdminURL      string    `json:"admin_url,omitempty"` // only for a user holding some ACL entry
 	Version       string    `json:"version"`             // the build's, for the footer
+	Brand         brandOut  `json:"brand"`               // the default theme's, for the top bar
+}
+
+// avatarURL is the address of the user's avatar, versioned by its content; "" without one.
+func (h *handler) avatarURL(ctx context.Context, id uuid.UUID) (string, error) {
+	digest, err := h.dir.AvatarDigest(ctx, id)
+	if err != nil || digest == "" {
+		return "", err
+	}
+	return "/avatars/" + id.String() + "?v=" + digest[:8], nil
 }
 
 func (h *handler) profileOf(ctx context.Context, u directory.User) (profileOut, error) {
@@ -177,12 +187,15 @@ func (h *handler) profileOf(ctx context.Context, u directory.User) (profileOut, 
 		DisplayName: u.DisplayName, GivenName: u.GivenName, FamilyName: u.FamilyName,
 		Editable: []string{"display_name", "given_name", "family_name"}, Version: h.version,
 	}
-	digest, err := h.dir.AvatarDigest(ctx, u.ID)
+	var err error
+	if p.Brand, err = h.brand(ctx); err != nil {
+		return p, err
+	}
+	url, err := h.avatarURL(ctx, u.ID)
 	if err != nil {
 		return p, err
 	}
-	if digest != "" {
-		url := "/avatars/" + u.ID.String() + "?v=" + digest[:8]
+	if url != "" {
 		p.AvatarURL = &url
 	}
 	write, err := h.access.Can(ctx, u.ID, access.Write, u.ID)

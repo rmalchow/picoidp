@@ -12,16 +12,17 @@ import (
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
 )
 
-// found returns the ids Find gives the user for p, every kind, inactive users included.
+// found returns the ids Find gives the user for p under Allowed, every kind, inactive users
+// included.
 func (f *fixture) found(user uuid.UUID, p Permission, kinds ...string) []uuid.UUID {
 	f.t.Helper()
-	reach, err := f.s.Reach(ctx, user, p)
+	cond, err := f.s.Allowed(ctx, user, p, false)
 	if err != nil {
 		f.t.Fatal(err)
 	}
 	var out []uuid.UUID
 	for _, k := range kinds {
-		page, err := f.dir.Find(ctx, directory.FindQuery{Kind: k, Reach: reach, Inactive: true, Limit: 200})
+		page, err := f.dir.Find(ctx, directory.ObjectQuery{Kinds: []string{k}, Allowed: cond, Users: directory.UsersAll, Limit: 200})
 		if err != nil {
 			f.t.Fatal(err)
 		}
@@ -51,7 +52,7 @@ func TestReach(t *testing.T) {
 			t.Helper()
 			var objs []directory.Item
 			for _, k := range allKinds {
-				page, err := f.dir.Find(ctx, directory.FindQuery{Kind: k, Everywhere: true, Inactive: true, Limit: 200})
+				page, err := f.dir.Find(ctx, directory.ObjectQuery{Kinds: []string{k}, Allowed: directory.Unrestricted(), Users: directory.UsersAll, Limit: 200})
 				if err != nil {
 					t.Fatal(err)
 				}

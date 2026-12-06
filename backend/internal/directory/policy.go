@@ -307,7 +307,7 @@ func uuidVal(id *uuid.UUID) any {
 // allow (may be nil) sees the sign-in setting that would apply after the change, configured values
 // laid over, inside the transaction, and refuses it by returning an error, which UpdatePolicy
 // returns with nothing changed. Switching the effective passkey sign-in off ends every session
-// and grant made without a password (EndPasswordless) in the same transaction. The event
+// and grant made without a password (PasswordlessOff) in the same transaction. The event
 // policy.update lists each changed field with its old and new value; a patch that changes nothing
 // writes nothing. A sign-up
 // folder set must name a folder (else an *InvalidError on signup_folder_id); whether the caller
@@ -363,7 +363,7 @@ func (s *Service) UpdatePolicy(ctx context.Context, actor Actor, p PolicyPatch, 
 		}
 		if f := p.SignupFolderID; f.Set && !eqUUID(f.Value, own.Policy.SignupFolderID) {
 			if f.Value != nil {
-				if found, err := exists(tx, &Folder{}, "id = ?", *f.Value); err != nil {
+				if found, err := exists(tx, &objectRow{}, "id = ? AND kind = ?", *f.Value, KindFolderN); err != nil {
 					return err
 				} else if !found {
 					return invalid("signup_folder_id", "not a folder")
@@ -399,14 +399,12 @@ func (s *Service) UpdatePolicy(ctx context.Context, actor Actor, p PolicyPatch, 
 	return own, nil
 }
 
-// endPasswordless calls the EndPasswordless hooks: every session and grant made without a
+// endPasswordless calls PasswordlessOff's subscribers: every session and grant made without a
 // password ends.
 func (s *Service) endPasswordless(tx *gorm.DB) error {
-	for _, end := range []func(*gorm.DB) error{s.EndPasswordlessSessions, s.EndPasswordlessGrants} {
-		if end != nil {
-			if err := end(tx); err != nil {
-				return err
-			}
+	for _, end := range s.PasswordlessOff {
+		if err := end(tx); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -450,8 +448,8 @@ func (s *Service) SignUpSettings(ctx context.Context) (SignUp, error) {
 	if !p.AllowSignup || p.SignupFolderID == nil {
 		return out, nil
 	}
-	var f Folder
-	switch err := take(s.db.WithContext(ctx), &f, *p.SignupFolderID); {
+	f, err := loadFolder(s.db.WithContext(ctx), *p.SignupFolderID)
+	switch {
 	case errors.Is(err, ErrNotFound):
 		return out, nil
 	case err != nil:
@@ -466,10 +464,14 @@ func (s *Service) SignUpSettings(ctx context.Context) (SignUp, error) {
 // folder that does not exist.
 func (s *Service) SignupClients(ctx context.Context, folderID uuid.UUID) ([]uuid.UUID, error) {
 	tx := s.db.WithContext(ctx)
-	line, err := FolderLine(tx, folderID)
+	f, err := loadFolder(tx, folderID)
 	if errors.Is(err, ErrNotFound) {
 		return []uuid.UUID{}, nil
 	} else if err != nil {
+		return nil, err
+	}
+	line, err := PathIDs(f.Path) // the folders from the root down to folderID
+	if err != nil {
 		return nil, err
 	}
 	out := []uuid.UUID{}

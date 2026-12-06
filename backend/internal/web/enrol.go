@@ -5,6 +5,7 @@ import (
 	"errors"
 	"html/template"
 	"net/http"
+	"strings"
 
 	"gitlab.rand0m.me/share/idp/backend/internal/auth"
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
@@ -15,8 +16,9 @@ import (
 // factor. Every page reads the flow; without a valid one the browser starts again at /login.
 
 const (
-	msgEnrolCode     = "That code was not accepted. Check the time on your phone and try again."
+	msgEnrolCode     = "That code was not accepted. The QR code is the same: enter the code your app shows now."
 	msgEnrolExpired  = "The set-up has expired. Start again."
+	msgEnrolNewQR    = "This set-up has expired, so here is a new QR code. Delete the entry you added in your app, then scan this one."
 	msgPasskeyNotAdd = "This passkey could not be added."
 )
 
@@ -40,7 +42,7 @@ type totpView struct {
 
 // needFor is what a sign-in for ret needs, for the enrolment step: what need says for the targets
 // the setting governs, nothing for the rest. My profile accepts any session (profile-show-remove
-// design.md): what it lacks, it adds through an enrolment link.
+// design.md); what it lacks is added at the next sign-in that needs it.
 func (h *handler) needFor(_ context.Context, ret string) (directory.Need, error) {
 	return needOf(ret), nil
 }
@@ -59,7 +61,7 @@ func (h *handler) enrolForm(w http.ResponseWriter, r *http.Request, st *state) {
 }
 
 // enrolSkip is POST /login/enrol: a choice on the chooser (choice totp, passkey or mail), or,
-// without one, "Not now" at an optional enrolment.
+// without one, "Skip, sign me in" at an optional enrolment.
 func (h *handler) enrolSkip(w http.ResponseWriter, r *http.Request, _ *state) {
 	if choice := r.PostFormValue("choice"); choice != "" {
 		out, ret, err := h.auth.ChooseEnrolment(r.Context(), flowOf(r), choice, h.requester(r))
@@ -87,6 +89,21 @@ func (h *handler) enrolSkip(w http.ResponseWriter, r *http.Request, _ *state) {
 // renderTOTP renders /login/enrol/totp with a new seed.
 func (h *handler) renderTOTP(w http.ResponseWriter, r *http.Request, st *state, status int, msg string) {
 	setup, p, err := h.auth.BeginEnrolTOTP(r.Context(), flowOf(r))
+	h.showTOTP(w, r, st, status, msg, setup, p, err)
+}
+
+// retryTOTP renders /login/enrol/totp after a wrong code with the posted set-up again, the same
+// QR code (enrol-in-sign-in-only design.md); a set-up expired meanwhile gets a new seed, saying so.
+func (h *handler) retryTOTP(w http.ResponseWriter, r *http.Request, st *state, state string) {
+	setup, p, err := h.auth.RetryEnrolTOTP(r.Context(), flowOf(r), state)
+	if errors.Is(err, auth.ErrInvalidState) {
+		h.renderTOTP(w, r, st, http.StatusBadRequest, msgEnrolNewQR)
+		return
+	}
+	h.showTOTP(w, r, st, http.StatusUnauthorized, msgEnrolCode, setup, p, err)
+}
+
+func (h *handler) showTOTP(w http.ResponseWriter, r *http.Request, st *state, status int, msg string, setup auth.TOTPSetup, p auth.FlowPage, err error) {
 	switch {
 	case errors.Is(err, auth.ErrPendingInvalid):
 		h.flowEnded(w, "")
@@ -94,23 +111,42 @@ func (h *handler) renderTOTP(w http.ResponseWriter, r *http.Request, st *state, 
 		h.fail(w, r, err)
 	default:
 		w.Header().Set("Content-Security-Policy", cspQR)
-		h.render(w, r, status, "enrol-totp", &view{st: st, Flow: &p, Error: msg,
-			Enrol: &enrolView{Setup: &totpView{QR: template.URL(setup.QR), Secret: setup.Secret, State: setup.State}}})
+		v := &view{st: st, Flow: &p, Error: msg,
+			Enrol: &enrolView{Setup: &totpView{QR: template.URL(setup.QR), Secret: inFours(setup.Secret), State: setup.State}}}
+		if msg == msgEnrolCode {
+			v.Field = "code" // the other messages are about the set-up, not the code typed
+		}
+		h.render(w, r, status, "enrol-totp", v)
 	}
+}
+
+// inFours is the key as typed from the page: groups of four letters ("JBSW Y3DP …"), which
+// authenticator apps take with or without the spaces.
+func inFours(key string) string {
+	var b strings.Builder
+	for i, r := range key {
+		if i > 0 && i%4 == 0 {
+			b.WriteByte(' ')
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
 }
 
 func (h *handler) enrolTOTPForm(w http.ResponseWriter, r *http.Request, st *state) {
 	h.renderTOTP(w, r, st, http.StatusOK, "")
 }
 
-// enrolTOTP is POST /login/enrol/totp: the first code of the new authenticator.
+// enrolTOTP is POST /login/enrol/totp: the first code of the new authenticator. A wrong code keeps
+// the set-up; an expired one gets a new seed.
 func (h *handler) enrolTOTP(w http.ResponseWriter, r *http.Request, st *state) {
-	out, ret, err := h.auth.EnrolTOTP(r.Context(), flowOf(r), r.PostFormValue("state"), r.PostFormValue("code"), h.requester(r), sessionOf(r))
+	state := r.PostFormValue("state")
+	out, ret, err := h.auth.EnrolTOTP(r.Context(), flowOf(r), state, r.PostFormValue("code"), h.requester(r), sessionOf(r))
 	switch {
 	case errors.Is(err, auth.ErrWrongCode):
-		h.renderTOTP(w, r, st, http.StatusUnauthorized, msgEnrolCode)
+		h.retryTOTP(w, r, st, state)
 	case errors.Is(err, auth.ErrInvalidState):
-		h.renderTOTP(w, r, st, http.StatusBadRequest, msgEnrolExpired)
+		h.renderTOTP(w, r, st, http.StatusBadRequest, msgEnrolNewQR)
 	case errors.Is(err, auth.ErrPendingInvalid):
 		h.flowEnded(w, ret)
 	case err != nil:
@@ -169,8 +205,14 @@ func (h *handler) enrolled(w http.ResponseWriter, r *http.Request, out auth.Enro
 		h.continueFlow(w, auth.Outcome{Cookie: out.Cookie}, ret)
 		return
 	}
+	// The page is drawn for the session this answer starts, not the request's: its account menu.
+	// The menu is not worth the codes, shown only here: a failed lookup draws the page without it.
+	cur, err := h.auth.Session(r.Context(), out.Cookie)
+	if err != nil {
+		h.log.WarnContext(r.Context(), "new session not looked up for the account menu", "error", err)
+	}
 	clearSignIn(w)
 	setCookie(w, out.Cookie)
-	h.render(w, r, http.StatusOK, "recovery", &view{Return: safeReturn(ret), Flow: &auth.FlowPage{Return: ret},
-		Enrol: &enrolView{Codes: out.Codes, PINHint: out.PINHint}})
+	h.render(w, r, http.StatusOK, "recovery", &view{st: &state{cookie: out.Cookie, cur: cur}, Return: safeReturn(ret),
+		Flow: &auth.FlowPage{Return: ret}, Enrol: &enrolView{Codes: out.Codes, PINHint: out.PINHint}})
 }

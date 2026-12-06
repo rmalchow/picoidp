@@ -39,8 +39,8 @@ func TestEnrolPages(t *testing.T) {
 		}
 		p = cookieOf(resp, signInCookie)
 		page = body(f.send(t, "GET", "/login/enrol", nil, []*http.Cookie{p}))
-		if !strings.Contains(page, "This server requires a second factor.") || !strings.Contains(page, `name="choice" value="totp"`) ||
-			!strings.Contains(page, `name="choice" value="passkey"`) || strings.Contains(page, "Not now") || strings.Contains(page, "Email me a code") {
+		if !strings.Contains(page, "This server requires a second step after your password") || !strings.Contains(page, `name="choice" value="totp"`) ||
+			!strings.Contains(page, `name="choice" value="passkey"`) || strings.Contains(page, "Skip, sign me in") || strings.Contains(page, "Email me a code") {
 			t.Errorf("chooser: %s", page)
 		}
 		// The choice: straight to the authenticator page (the confirm code came first).
@@ -55,26 +55,61 @@ func TestEnrolPages(t *testing.T) {
 			!strings.Contains(page, `src="data:image/png;base64,`) {
 			t.Fatalf("authenticator page: %d %s", resp.StatusCode, page)
 		}
-		secret := regexp.MustCompile(`<code>([A-Z2-7]+)</code>`).FindStringSubmatch(page)
+		secret := regexp.MustCompile(`<code>([A-Z2-7 ]+)</code>`).FindStringSubmatch(page)
 		state := regexp.MustCompile(`name="state" value="([^"]+)"`).FindStringSubmatch(page)
 		if secret == nil || state == nil {
 			t.Fatalf("no key or state: %s", page)
 		}
-		resp = f.send(t, "POST", "/login/enrol/totp", url.Values{"state": {state[1]}, "code": {"000000"}}, []*http.Cookie{p})
-		if resp.StatusCode != 401 || sessionCookie(resp) != "" {
-			t.Errorf("wrong code: %d", resp.StatusCode)
+		// A set-up state no longer valid: a new key, saying so.
+		resp = f.send(t, "POST", "/login/enrol/totp", url.Values{"state": {"expired"}, "code": {"000000"}}, []*http.Cookie{p})
+		page = body(resp)
+		if resp.StatusCode != 400 || !strings.Contains(page, msgEnrolNewQR) || strings.Contains(page, secret[1]) || !strings.Contains(page, `src="data:image/png;base64,`) {
+			t.Errorf("expired set-up: %d %s", resp.StatusCode, page)
 		}
-		resp = f.send(t, "POST", "/login/enrol/totp", url.Values{"state": {state[1]}, "code": {totpCode(t, secret[1], 0)}}, []*http.Cookie{p})
+		// A wrong code: the same key and state again, nothing stored (enrol-in-sign-in-only).
+		resp = f.send(t, "POST", "/login/enrol/totp", url.Values{"state": {state[1]}, "code": {"000000"}}, []*http.Cookie{p})
+		page = body(resp)
+		if resp.StatusCode != 401 || sessionCookie(resp) != "" || !strings.Contains(page, msgEnrolCode) || !strings.Contains(page, "<code>"+secret[1]+"</code>") ||
+			!strings.Contains(page, `name="state" value="`+state[1]+`"`) || !strings.Contains(resp.Header.Get("Content-Security-Policy"), "img-src 'self' data:") {
+			t.Errorf("wrong code: %d %s", resp.StatusCode, page)
+		}
+		// The error under the heading, the code field marked; signed out: no account menu (one-top-bar).
+		if h, e := strings.Index(page, "<h1>"), strings.Index(page, `class="msg msg-error"`); h < 0 || e < h ||
+			!strings.Contains(page, `name="code" autocomplete="one-time-code" inputmode="numeric" maxlength="7" placeholder="6 digits" aria-invalid="true" aria-describedby="error"`) ||
+			strings.Contains(page, `class="account"`) {
+			t.Errorf("wrong code marks: %s", page)
+		}
+		var stored int64
+		if err := gdb.Table("totp_secrets").Where("user_id = ?", f.users["bob"].ID).Count(&stored).Error; err != nil || stored != 0 {
+			t.Errorf("secret stored before a right code: %d %v", stored, err)
+		}
+		resp = f.send(t, "POST", "/login/enrol/totp", url.Values{"state": {state[1]}, "code": {totpCode(t, strings.ReplaceAll(secret[1], " ", ""), 0)}}, []*http.Cookie{p})
 		page = body(resp)
 		c := sessionCookie(resp)
 		if resp.StatusCode != 200 || c == "" || !strings.Contains(page, "Save your recovery codes") || !strings.Contains(page, `href="/oauth2/authorize?client_id=crm"`) {
 			t.Fatalf("recovery codes: %d %s", resp.StatusCode, page)
+		}
+		// Drawn for the session the answer starts: the account menu (one-top-bar).
+		if !strings.Contains(page, `<details class="account">`) || !strings.Contains(page, `<a href="/logout">`) {
+			t.Errorf("recovery page without the account menu: %s", page)
 		}
 		if s := f.session(t, c).Session; s.Factors != "password totp" || s.ProvedAt == nil {
 			t.Errorf("session %v %v", s.Factors, s.ProvedAt)
 		}
 		if cl := cookieOf(resp, signInCookie); cl == nil || cl.MaxAge >= 0 {
 			t.Error("flow cookie not cleared")
+		}
+		if !strings.Contains(page, "Yes, I stored these safely") || !strings.Contains(page, `<script src="/static/recovery.js" defer></script>`) ||
+			resp.Header.Get("Content-Security-Policy") != cspScripts {
+			t.Errorf("recovery page: %q %s", resp.Header.Get("Content-Security-Policy"), page)
+		}
+		if js := f.send(t, "GET", "/static/recovery.js", nil, nil); js.StatusCode != 200 || !strings.HasPrefix(js.Header.Get("Content-Type"), "text/javascript") {
+			t.Errorf("recovery.js: %d %q", js.StatusCode, js.Header.Get("Content-Type"))
+		}
+		// The state is dead once the secret is stored: the flow's credential stamp changed.
+		resp = f.send(t, "POST", "/login/enrol/totp", url.Values{"state": {state[1]}, "code": {totpCode(t, strings.ReplaceAll(secret[1], " ", ""), 1)}}, []*http.Cookie{p})
+		if resp.StatusCode != 303 || !strings.HasPrefix(resp.Header.Get("Location"), "/login") || sessionCookie(resp) != "" {
+			t.Errorf("replayed state: %d %q", resp.StatusCode, resp.Header.Get("Location"))
 		}
 	})
 }

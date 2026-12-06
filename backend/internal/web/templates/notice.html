@@ -1,10 +1,9 @@
 {{define "title"}}{{.Theme.Wordmark}}{{end}}
-{{/* The notice page shows its message itself, in place of the layout's message line. */}}
-{{define "messages"}}
+{{/* The notice page is its message, with the way on; no "messages" of its own. */}}
+{{define "content"}}
 <div class="notice">
 <span class="notice-mark" aria-hidden="true"></span>
 <p class="notice-text" role="status">{{.Notice}}</p>
 {{if .Link}}<a class="button" href="{{.Link}}">{{.LinkText}}</a>{{else}}<a class="button" href="/">Continue</a>{{end}}
 </div>
 {{end}}
-{{define "content"}}{{end}}

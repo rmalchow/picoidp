@@ -1,19 +1,14 @@
 package directory
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"reflect"
 	"slices"
 	"testing"
-	"time"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
-
-	"gitlab.rand0m.me/share/idp/backend/internal/db"
-	"gitlab.rand0m.me/share/idp/backend/internal/db/dbtest"
 )
 
 func bp(v bool) *bool { return &v }
@@ -96,32 +91,13 @@ func TestSwitches(t *testing.T) {
 	}
 }
 
-func TestPolicyMigration(t *testing.T) {
-	dbtest.EachUpTo(t, 14, func(t *testing.T, gdb *gorm.DB) {
-		now := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
-		if err := gdb.Exec(`INSERT INTO settings (id, wordmark, heading, message, accent, logo_type, logo_digest,
-			background_type, background_digest, updated_at) VALUES (?, 'ACME', '', '', '', '', '', '', '', ?)`,
-			DefaultSettingsID, now).Error; err != nil {
-			t.Fatal(err)
-		}
-		if err := db.Migrate(context.Background(), gdb); err != nil {
-			t.Fatal(err)
-		}
-		var st Settings
-		if err := gdb.Select(settingsCols).Where("id = ?", DefaultSettingsID).Take(&st).Error; err != nil {
-			t.Fatal(err)
-		}
-		if st.Theme.Wordmark != "ACME" || !st.Policy.IsZero() {
-			t.Errorf("after 00015: %+v", st)
-		}
-	})
-}
-
 func TestPolicyStore(t *testing.T) {
 	each(t, func(t *testing.T, s *Service, gdb *gorm.DB) {
 		var ended []string
-		s.EndPasswordlessSessions = func(*gorm.DB) error { ended = append(ended, "sessions"); return nil }
-		s.EndPasswordlessGrants = func(*gorm.DB) error { ended = append(ended, "grants"); return nil }
+		s.PasswordlessOff = []func(*gorm.DB) error{
+			func(*gorm.DB) error { ended = append(ended, "sessions"); return nil },
+			func(*gorm.DB) error { ended = append(ended, "grants"); return nil },
+		}
 		pol := func() SignInPolicy { t.Helper(); return must[SignInPolicy](t)(s.Policy(ctx)) }
 
 		// No row: the built-ins.

@@ -22,7 +22,7 @@ func TestBrowse(t *testing.T) {
 		}
 
 		// The root's listing: folders first, the reserved client row absent.
-		root, err := s.Children(ctx, RootID, FindQuery{Everywhere: true, Limit: 50})
+		root, err := s.Find(ctx, ObjectQuery{Parent: &RootID, Allowed: Unrestricted(), Limit: 50})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -43,7 +43,7 @@ func TestBrowse(t *testing.T) {
 
 		// Search: case-folded email fragment, wildcards literal, never the reserved row.
 		search := func(q string) []Item {
-			return must[[]Item](t)(s.Search(ctx, FindQuery{Q: q, Everywhere: true, Limit: 50}))
+			return must[Page](t)(s.Find(ctx, ObjectQuery{Q: q, Allowed: Unrestricted(), Limit: 50})).Items
 		}
 		found := search("ALICE@Example")
 		if len(found) != 1 || found[0].ID != alice.ID || found[0].Path != LeafPath(staff.Path, alice.ID) {
@@ -88,19 +88,19 @@ func TestBrowse(t *testing.T) {
 			t.Errorf("unknown cursor: %v", err)
 		}
 
-		ms := must[MemberList](t)(s.MembershipPage(ctx, alice.ID, MemberQuery{Limit: 50}))
-		if len(ms.Items) != 1 || ms.Items[0].ID != wiki.ID || ms.Items[0].Note != "note" || ms.Total != 1 {
+		ms := must[Rows[Membership]](t)(s.MembershipRows(ctx, MappingQuery{User: &alice.ID, Limit: 50}))
+		if len(ms.Items) != 1 || ms.Items[0].GroupID != wiki.ID || ms.Items[0].Note != "note" || ms.Total != 1 {
 			t.Errorf("memberships of alice: %+v", ms)
 		}
-		ms = must[MemberList](t)(s.MemberPage(ctx, wiki.ID, MemberQuery{Limit: 50}))
-		if len(ms.Items) != 1 || ms.Items[0].ID != alice.ID {
+		ms = must[Rows[Membership]](t)(s.MembershipRows(ctx, MappingQuery{Group: &wiki.ID, Limit: 50}))
+		if len(ms.Items) != 1 || ms.Items[0].MemberUserID != alice.ID {
 			t.Errorf("members of wiki: %+v", ms)
 		}
 	})
 }
 
-// TestChildren pages a folder's listing across kinds (folder-children-pagination design.md
-// Decisions 2, 4, 5):
+// TestChildren pages a folder's listing (ObjectQuery.Parent) across kinds, every user state
+// (object-query design.md Decisions 9, 10):
 //
 //	staff    folders engineering, sales; users alice, bob (disabled), carol (awaiting); group staff-all
 //	apps     erin
@@ -116,7 +116,7 @@ func TestChildren(t *testing.T) {
 		user(staff.ID, "alice", true)
 		bob := user(staff.ID, "bob", false)
 		cu := user(staff.ID, "carol", true)
-		if err := gdb.Table("users").Where("id = ?", cu.ID).Update("approved_at", nil).Error; err != nil {
+		if err := gdb.Table("directory_objects").Where("id = ?", cu.ID).Update("approved_at", nil).Error; err != nil {
 			t.Fatal(err)
 		}
 		erin := user(apps.ID, "erin", true)
@@ -129,9 +129,13 @@ func TestChildren(t *testing.T) {
 			}
 			return strings.Join(out, ",")
 		}
-		page := func(q FindQuery) Page {
+		page := func(q ObjectQuery) Page {
 			t.Helper()
-			p, err := s.Children(ctx, staff.ID, q)
+			q.Parent = &staff.ID
+			if q.Allowed == nil {
+				q.Allowed = Unrestricted()
+			}
+			p, err := s.Find(ctx, q)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -139,7 +143,7 @@ func TestChildren(t *testing.T) {
 		}
 
 		// Three pages of two, one cursor across the kinds; the exactly full last page has no next.
-		q := FindQuery{Everywhere: true, Limit: 2}
+		q := ObjectQuery{Limit: 2}
 		want := []string{"engineering,sales", "alice,bob", "carol,staff-all"}
 		var cursors []uuid.UUID
 		for i, w := range want {
@@ -158,13 +162,13 @@ func TestChildren(t *testing.T) {
 			}
 			q.After = p.Next
 		}
-		if p := page(FindQuery{Everywhere: true, Limit: 50}); names(p) != "engineering,sales,alice,bob,carol,staff-all" || p.Next != nil {
+		if p := page(ObjectQuery{Limit: 50}); names(p) != "engineering,sales,alice,bob,carol,staff-all" || p.Next != nil {
 			t.Errorf("one page: %s, next %v", names(p), p.Next)
 		}
 
 		// An insert before the cursor shifts nothing after it.
 		must[Folder](t)(s.CreateFolder(ctx, carol, staff.ID, "admin"))
-		if p := page(FindQuery{Everywhere: true, Limit: 2, After: &cursors[0]}); names(p) != "alice,bob" || p.Total != 7 {
+		if p := page(ObjectQuery{Limit: 2, After: &cursors[0]}); names(p) != "alice,bob" || p.Total != 7 {
 			t.Errorf("after an insert: %s, total %d", names(p), p.Total)
 		}
 
@@ -174,19 +178,22 @@ func TestChildren(t *testing.T) {
 		}
 		unknown := uuid.Must(uuid.NewV7())
 		for what, id := range map[string]uuid.UUID{"erin": erin.ID, "deleted bob": bob.ID, "admin client": AdminClientID, "unknown": unknown} {
-			if _, err := s.Children(ctx, staff.ID, FindQuery{Everywhere: true, Limit: 2, After: &id}); !errors.Is(err, ErrUnknownCursor) {
+			if _, err := s.Find(ctx, ObjectQuery{Parent: &staff.ID, Allowed: Unrestricted(), Limit: 2, After: &id}); !errors.Is(err, ErrUnknownCursor) {
 				t.Errorf("after %s: %v", what, err)
 			}
 		}
 
-		// A reach holding one sub-folder: that one alone, counted alone.
-		reach := Reach{Prefixes: []string{eng.Path}, Up: []uuid.UUID{RootID, staff.ID}}
-		if p := page(FindQuery{Reach: reach, Limit: 50}); names(p) != "engineering" || p.Total != 1 || p.Next != nil {
+		// A condition holding one sub-folder (a range and the folders above it): that one alone,
+		// counted alone.
+		cond := &Condition{SQL: "o.path >= ? AND o.path < ? OR o.id IN ?", Args: []any{eng.Path, PathEnd(eng.Path), []uuid.UUID{RootID, staff.ID}}}
+		if p := page(ObjectQuery{Allowed: cond, Limit: 50}); names(p) != "engineering" || p.Total != 1 || p.Next != nil {
 			t.Errorf("one folder: %s, total %d, next %v", names(p), p.Total, p.Next)
 		}
-		// The empty reach lists nothing.
-		if p := page(FindQuery{Limit: 50}); len(p.Items) != 0 || p.Total != 0 {
-			t.Errorf("empty reach: %s, total %d", names(p), p.Total)
+		// No entry lists nothing; nor does an empty condition.
+		for _, c := range []*Condition{{SQL: "1 = 0"}, {SQL: ""}, {SQL: "  "}} {
+			if p := page(ObjectQuery{Allowed: c, Limit: 50}); len(p.Items) != 0 || p.Total != 0 {
+				t.Errorf("condition %q: %s, total %d", c.SQL, names(p), p.Total)
+			}
 		}
 
 		// Every page size walks the same listing, clients included, with the same total: the cursor
@@ -194,12 +201,12 @@ func TestChildren(t *testing.T) {
 		if _, _, err := s.CreateClient(ctx, carol, staff.ID, ClientInput{Slug: "wiki", Name: "Wiki", GrantTypes: []string{GrantClientCredentials}, Confidential: true}); err != nil {
 			t.Fatal(err)
 		}
-		whole := page(FindQuery{Everywhere: true, Limit: 200})
+		whole := page(ObjectQuery{Limit: 200})
 		if names(whole) != "admin,engineering,sales,alice,carol,staff-all,wiki" || whole.Next != nil || whole.Total != 7 {
 			t.Fatalf("whole: %s, next %v, total %d", names(whole), whole.Next, whole.Total)
 		}
 		for limit := 1; limit <= 8; limit++ {
-			q := FindQuery{Everywhere: true, Limit: limit}
+			q := ObjectQuery{Limit: limit}
 			var all []string
 			for n := 0; ; n++ {
 				p := page(q)

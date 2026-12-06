@@ -168,9 +168,6 @@ func parsePHC(s string) (params, error) {
 	return p, nil
 }
 
-// PasswordRules is the one line that states the rules for a new password, shown before typing.
-const PasswordRules = "At least 8 characters. Not your name or email."
-
 // CheckNew applies the rules for a new password of the user named username with the address
 // email: 8 to 1024 characters, and not the username, the email or the email's local part,
 // compared after NFC and case folding. Existing passwords are never checked against them.

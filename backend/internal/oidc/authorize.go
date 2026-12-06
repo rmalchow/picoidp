@@ -2,7 +2,6 @@ package oidc
 
 import (
 	"context"
-	"crypto/rand"
 	"errors"
 	"net/url"
 	"slices"
@@ -13,7 +12,9 @@ import (
 	"github.com/google/uuid"
 
 	"gitlab.rand0m.me/share/idp/backend/internal/auth"
+	"gitlab.rand0m.me/share/idp/backend/internal/db"
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
+	"gitlab.rand0m.me/share/idp/backend/internal/kek"
 )
 
 // maxCanonical bounds the request carried through /login, which accepts return targets of at
@@ -104,11 +105,24 @@ func validChallenge(v string) bool {
 	return err == nil
 }
 
+// repeated reports a parameter given more than once (RFC 6749 section 3.1).
+func repeated(q url.Values) bool {
+	for _, v := range q {
+		if len(v) > 1 {
+			return true
+		}
+	}
+	return false
+}
+
 // Identify finds the client and redirect URI of an authorization request: ok when client_id names a
 // client (the built-in admin client included) and redirect_uri is one of its registered redirect URIs,
-// compared exactly. Nothing else of the request is checked. It is step 1 of Authorize, and what the
+// compared exactly, neither given twice. Nothing else of the request is checked. It is step 1 of Authorize, and what the
 // sign-in pages' client band shows (signin-client-chip design.md Decision 2).
 func (s *Service) Identify(ctx context.Context, q url.Values) (directory.Client, bool, error) {
+	if len(q["client_id"]) > 1 || len(q["redirect_uri"]) > 1 {
+		return directory.Client{}, false, nil
+	}
 	c, err := s.Client(ctx, q.Get("client_id"))
 	if errors.Is(err, directory.ErrNotFound) {
 		return directory.Client{}, false, nil
@@ -146,6 +160,10 @@ func (s *Service) Authorize(ctx context.Context, q url.Values, sess *auth.Sessio
 	r.promptNone, r.promptLogin = slices.Contains(prompts, "none"), slices.Contains(prompts, "login")
 	r.mfa = slices.Contains(strings.Fields(q.Get("acr_values")), "mfa")
 	switch {
+	case repeated(q):
+		return r.fail(s.issuer, "invalid_request", "parameters must not repeat"), nil
+	case q.Has("response_mode") && q.Get("response_mode") != "query":
+		return r.fail(s.issuer, "invalid_request", "response_mode must be query"), nil
 	case q.Get("response_type") != "code":
 		return r.fail(s.issuer, "unsupported_response_type", ""), nil
 	case !c.Allows(directory.GrantAuthorizationCode):
@@ -280,20 +298,14 @@ func (s *Service) Authorize(ctx context.Context, q url.Values, sess *auth.Sessio
 	return Result{Outcome: Redirect, URL: withParams(r.redirectURI, kv...), ClientName: c.Name}, nil
 }
 
-func randomToken() string {
-	b := make([]byte, 32)
-	_, _ = rand.Read(b)
-	return b64.EncodeToString(b)
-}
-
 // issueCode stores a new grant holding the code, valid for 60 seconds.
 func (s *Service) issueCode(ctx context.Context, r *authRequest, sess *auth.Session) (string, error) {
-	code := randomToken()
+	code := kek.Token()
 	now := s.ts()
 	g := grant{
 		ID: uuid.Must(uuid.NewV7()), ClientID: r.client.ID, UserID: sess.UserID, SessionID: sess.ID,
 		Scope: r.scope, Nonce: r.nonce, RedirectURI: r.redirectURI, CodeChallenge: r.challenge,
-		CodeHash: hash(code), AuthTime: utc(sess.AuthTime), AMR: sess.AMR, Factors: sess.Factors,
+		CodeHash: hash(code), AuthTime: db.UTC(sess.AuthTime), AMR: sess.AMR, Factors: sess.Factors,
 		ExpiresAt: now.Add(codeTTL), MaxExpiresAt: now.Add(codeTTL), CreatedAt: now, UpdatedAt: now,
 	}
 	return code, s.db.WithContext(ctx).Create(&g).Error

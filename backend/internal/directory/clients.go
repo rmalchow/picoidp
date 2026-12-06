@@ -1,11 +1,8 @@
 package directory
 
 import (
-	"cmp"
 	"context"
-	"crypto/rand"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"net"
@@ -17,14 +14,11 @@ import (
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 
 	"gitlab.rand0m.me/share/idp/backend/internal/applogos"
 	"gitlab.rand0m.me/share/idp/backend/internal/db"
+	"gitlab.rand0m.me/share/idp/backend/internal/kek"
 )
-
-// KindClient is an OIDC client (a relying party), a directory object like a user or group.
-const KindClient = "client"
 
 // Grant types a client may be allowed, in their canonical order.
 const (
@@ -47,31 +41,32 @@ const (
 )
 
 // Client is an OIDC client. Slug is the protocol's client_id; ID is the object id. Slug and
-// Confidential are fixed at creation.
+// Confidential are fixed at creation. Assembled by the loaders (objects.go).
 type Client struct {
-	ID             uuid.UUID `gorm:"column:id;primaryKey"`
-	FolderID       uuid.UUID `gorm:"column:folder_id"`
-	Slug           string    `gorm:"column:slug"`
-	Name           string    `gorm:"column:name"`
-	NameKey        string    `gorm:"column:name_key"` // Key(Name), for search
-	Confidential   bool      `gorm:"column:confidential"`
-	SecretHash     *string   `gorm:"column:secret_hash"`
-	RedirectURIs   []string  `gorm:"column:redirect_uris;serializer:json"`
-	PostLogoutURIs []string  `gorm:"column:post_logout_uris;serializer:json"`
-	GrantTypes     string    `gorm:"column:grant_types"` // space-separated, canonical order
-	LaunchURL      string    `gorm:"column:launch_url"`
-	SendGroups     bool      `gorm:"column:send_groups"`   // groups scope gives the listed groups
-	GroupsFormat   string    `gorm:"column:groups_format"` // "name" or "path"
-	AccessTokenTTL *int      `gorm:"column:access_token_ttl"`
-	OnlineTTL      *int      `gorm:"column:online_ttl"`
-	OfflineIdleTTL *int      `gorm:"column:offline_idle_ttl"`
-	OfflineMaxTTL  *int      `gorm:"column:offline_max_ttl"`
-	Logo           string    `gorm:"column:logo"` // "", a built-in logo's name, or LogoUpload + digest
-	CreatedAt      time.Time `gorm:"column:created_at"`
-	UpdatedAt      time.Time `gorm:"column:updated_at"`
+	ID             uuid.UUID
+	FolderID       uuid.UUID
+	Path           string
+	Slug           string
+	Name           string
+	NameKey        string // Key(Name), for search
+	Confidential   bool
+	SecretHash     *string
+	RedirectURIs   []string
+	PostLogoutURIs []string
+	GrantTypes     string // space-separated, canonical order
+	LaunchURL      string
+	SendGroups     bool   // groups scope gives the listed groups
+	GroupsFormat   string // "name" or "path"
+	AccessTokenTTL *int
+	OnlineTTL      *int
+	OfflineIdleTTL *int
+	OfflineMaxTTL  *int
+	Logo           string // "", a built-in logo's name, or LogoUpload + digest
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
 }
 
-func (Client) TableName() string { return "clients" }
+func (Client) TableName() string { return "use directory loaders: Client" }
 
 // LogoUpload prefixes the digest of an uploaded logo in Client.Logo; LogoUploadMarker is how the
 // admin API names an upload.
@@ -112,13 +107,12 @@ func (ClientLogo) TableName() string { return "client_logos" }
 func (c Client) Allows(gt string) bool { return slices.Contains(strings.Fields(c.GrantTypes), gt) }
 
 // ClientPrincipal lists a user, group or folder on a client: the client admits that user, the
-// group's members, or the users at or below that folder. PrincipalID has no foreign key; the
-// deletes of users, groups and folders remove their rows (unadmit).
+// group's members, or the users at or below that folder. Deleting the principal deletes the row
+// (a cascade; recordUnadmit records it first).
 type ClientPrincipal struct {
-	ClientID      uuid.UUID `gorm:"column:client_id;primaryKey"`
-	PrincipalID   uuid.UUID `gorm:"column:principal_id;primaryKey"`
-	PrincipalKind string    `gorm:"column:principal_kind"`
-	CreatedAt     time.Time `gorm:"column:created_at"`
+	ClientID    uuid.UUID `gorm:"column:client_id;primaryKey"`
+	PrincipalID uuid.UUID `gorm:"column:principal_id;primaryKey"`
+	CreatedAt   time.Time `gorm:"column:created_at"`
 }
 
 func (ClientPrincipal) TableName() string { return "client_principals" }
@@ -169,9 +163,7 @@ func ClientSecretHash(secret string) string {
 }
 
 func newSecret() (secret, hash string) {
-	b := make([]byte, 32)
-	_, _ = rand.Read(b)
-	secret = base64.RawURLEncoding.EncodeToString(b)
+	secret = kek.Token()
 	return secret, ClientSecretHash(secret)
 }
 
@@ -300,10 +292,10 @@ func validateClient(c *Client) error {
 	return nil
 }
 
-// clientSettingsCols are the columns UpdateClient writes.
+// clientSettingsCols are the client-row columns UpdateClient writes; the slug never changes.
 var clientSettingsCols = []string{
-	"name", "name_key", "redirect_uris", "post_logout_uris", "grant_types", "launch_url", "send_groups",
-	"groups_format", "access_token_ttl", "online_ttl", "offline_idle_ttl", "offline_max_ttl", "logo", "updated_at",
+	"redirect_uris", "post_logout_uris", "grant_types", "send_groups",
+	"groups_format", "access_token_ttl", "online_ttl", "offline_idle_ttl", "offline_max_ttl",
 }
 
 func clientAttrs(c *Client) map[string]any {
@@ -331,20 +323,11 @@ func or(v, def string) string {
 	return v
 }
 
-func slugConflict(tx *gorm.DB, c *Client) error {
-	if found, err := exists(tx, &Client{}, "slug = ? AND id <> ?", c.Slug, c.ID); err != nil {
-		return err
-	} else if found {
-		return &ConflictError{Field: "client_id"}
-	}
-	return nil
-}
-
-// CreateClient creates a client in folderID. For a confidential client it returns the secret,
-// which is stored only as a hash and shown nowhere else.
-func (s *Service) CreateClient(ctx context.Context, actor Actor, folderID uuid.UUID, in ClientInput) (Client, string, error) {
+// newClient builds a new client in folderID from in, validated, a confidential one with a new
+// secret (returned; only its hash is kept), without times and path.
+func newClient(id, folderID uuid.UUID, in ClientInput) (Client, string, error) {
 	c := Client{
-		ID: uuid.Must(uuid.NewV7()), FolderID: folderID, Slug: in.Slug, Name: in.Name, NameKey: db.Key(in.Name),
+		ID: id, FolderID: folderID, Slug: in.Slug, Name: in.Name, NameKey: db.Key(in.Name),
 		Confidential: in.Confidential,
 		RedirectURIs: orEmpty(in.RedirectURIs), PostLogoutURIs: orEmpty(in.PostLogoutURIs),
 		GrantTypes: canonicalGrantTypes(in.GrantTypes), LaunchURL: in.LaunchURL,
@@ -364,17 +347,28 @@ func (s *Service) CreateClient(ctx context.Context, actor Actor, folderID uuid.U
 		secret, h = newSecret()
 		c.SecretHash = &h
 	}
-	err := s.write(ctx, actor, ErrNotFound, func(tx *gorm.DB) error {
-		var f Folder
-		if err := take(tx, &f, folderID); err != nil {
+	return c, secret, nil
+}
+
+// CreateClient creates a client in folderID. For a confidential client it returns the secret,
+// which is stored only as a hash and shown nowhere else.
+func (s *Service) CreateClient(ctx context.Context, actor Actor, folderID uuid.UUID, in ClientInput) (Client, string, error) {
+	c, secret, err := newClient(uuid.Must(uuid.NewV7()), folderID, in)
+	if err != nil {
+		return Client{}, "", err
+	}
+	err = s.write(ctx, actor, ErrNotFound, func(tx *gorm.DB) error {
+		f, err := loadFolder(tx, folderID)
+		if err != nil {
 			return err
 		}
-		if err := slugConflict(tx, &c); err != nil {
+		if err := taken(tx, "client_id", KindClientN, nil, c.Slug, c.ID); err != nil {
 			return err
 		}
 		c.CreatedAt = s.ts()
 		c.UpdatedAt = c.CreatedAt
-		if err := tx.Create(&c).Error; err != nil {
+		c.Path = LeafPath(f.Path, c.ID)
+		if err := insert(tx, clientObject(&c), ptr(clientKind(&c))); err != nil {
 			return err
 		}
 		d := clientAttrs(&c)
@@ -395,7 +389,8 @@ func (s *Service) UpdateClient(ctx context.Context, actor Actor, id uuid.UUID, p
 		// included, from this read, so a concurrent logo upload must not be overwritten with the
 		// value read before it (client-logos design.md Decision 1); and a plain read first would
 		// fix MariaDB's snapshot (see DeleteClient).
-		if err := takeClient(tx.Clauses(clause.Locking{Strength: "UPDATE"}), &c, id); err != nil {
+		var err error
+		if c, err = lockClientRow(tx, id); err != nil {
 			return err
 		}
 		if p.Slug != nil && *p.Slug != c.Slug {
@@ -455,7 +450,16 @@ func (s *Service) UpdateClient(ctx context.Context, actor Actor, id uuid.UUID, p
 			return err
 		}
 		c.NameKey, c.UpdatedAt = db.Key(c.Name), s.ts()
-		if err := tx.Model(&Client{}).Where("id = ?", c.ID).Select(clientSettingsCols).Updates(&c).Error; err != nil {
+		if err := updateObject(tx, c.ID, map[string]any{
+			"display_name": c.Name, "display_key": c.NameKey, "address": c.LaunchURL, "logo": c.Logo, "updated_at": c.UpdatedAt,
+		}); err != nil {
+			return err
+		}
+		if err := tx.Model(&clientRow{}).Where("id = ?", c.ID).Select(clientSettingsCols).Updates(&clientRow{
+			RedirectURIs: c.RedirectURIs, PostLogoutURIs: c.PostLogoutURIs, GrantTypes: c.GrantTypes, SendGroups: c.SendGroups,
+			GroupsFormat: c.GroupsFormat, AccessTokenTTL: c.AccessTokenTTL, OnlineTTL: c.OnlineTTL,
+			OfflineIdleTTL: c.OfflineIdleTTL, OfflineMaxTTL: c.OfflineMaxTTL,
+		}).Error; err != nil {
 			return err
 		}
 		return s.record(tx, actor, "client.update", c.ID, KindClient, nil, map[string]any{
@@ -515,7 +519,8 @@ func (s *Service) oldLogo(tx *gorm.DB, c *Client) (any, error) {
 func (s *Service) SetClientLogoImage(ctx context.Context, actor Actor, id uuid.UUID, img ThemeImage) (Client, error) {
 	var c Client
 	err := s.write(ctx, actor, ErrNotFound, func(tx *gorm.DB) error {
-		if err := takeClient(tx.Clauses(clause.Locking{Strength: "UPDATE"}), &c, id); err != nil {
+		var err error
+		if c, err = lockClientRow(tx, id); err != nil {
 			return err
 		}
 		old, err := s.oldLogo(tx, &c)
@@ -529,8 +534,7 @@ func (s *Service) SetClientLogoImage(ctx context.Context, actor Actor, id uuid.U
 		if err := tx.Create(&ClientLogo{ClientID: id, ContentType: img.ContentType, Data: img.Data, Digest: img.Digest, UpdatedAt: c.UpdatedAt}).Error; err != nil {
 			return err
 		}
-		if err := tx.Model(&Client{}).Where("id = ?", id).
-			Updates(map[string]any{"logo": c.Logo, "updated_at": c.UpdatedAt}).Error; err != nil {
+		if err := updateObject(tx, id, map[string]any{"logo": c.Logo, "updated_at": c.UpdatedAt}); err != nil {
 			return err
 		}
 		return s.record(tx, actor, "client.update", c.ID, KindClient, nil, map[string]any{
@@ -556,8 +560,8 @@ func (s *Service) ClientLogo(ctx context.Context, id uuid.UUID) (ClientLogo, err
 		return ClientLogo{}, ErrNotFound
 	}
 	err := s.db.WithContext(ctx).Table("client_logos").
-		Select("client_logos.*, clients.logo AS logo").
-		Joins("JOIN clients ON clients.id = client_logos.client_id").
+		Select("client_logos.*, o.logo AS logo").
+		Joins("JOIN directory_objects o ON o.id = client_logos.client_id").
 		Where("client_logos.client_id = ?", id).Take(&row).Error
 	if err != nil {
 		return ClientLogo{}, mapErr(err, ErrNotFound)
@@ -577,24 +581,17 @@ func (s *Service) DeleteClient(ctx context.Context, actor Actor, id uuid.UUID) e
 		}
 		// A locking read: a plain one would fix MariaDB's snapshot here, and the settings row a
 		// theme write commits while this waits for the client's lock would then fail the delete
-		// below with "record has changed since last read".
-		var c Client
-		if err := takeClient(tx.Clauses(clause.Locking{Strength: "UPDATE"}), &c, id); err != nil {
+		// below with "record has changed since last read". It is also deleteObject's row lock.
+		c, err := lockClientRow(tx, id)
+		if err != nil {
 			return err
 		}
-		if err := tx.Delete(&Client{}, "id = ?", id).Error; err != nil {
+		if err := s.remove(tx, actor, Object{ID: c.ID, Kind: KindClient, Name: c.Slug}, clientAttrs(&c)); err != nil {
 			return err
 		}
 		// Its settings go with it, recorded by client.delete alone (no foreign key: login-theming
 		// design.md Decision 1).
-		if err := tx.Delete(&Settings{}, "id = ?", id).Error; err != nil {
-			return err
-		}
-		d := clientAttrs(&c)
-		if err := s.deleted(tx, id, d); err != nil {
-			return err
-		}
-		return s.record(tx, actor, "client.delete", c.ID, KindClient, nil, d)
+		return tx.Delete(&Settings{}, "id = ?", id).Error
 	})
 }
 
@@ -602,15 +599,17 @@ func (s *Service) DeleteClient(ctx context.Context, actor Actor, id uuid.UUID) e
 func (s *Service) RotateClientSecret(ctx context.Context, actor Actor, id uuid.UUID) (string, error) {
 	secret, h := newSecret()
 	err := s.write(ctx, actor, ErrNotFound, func(tx *gorm.DB) error {
-		var c Client
-		if err := takeClient(tx, &c, id); err != nil {
+		c, err := loadClient(tx, id)
+		if err != nil {
 			return err
 		}
 		if !c.Confidential {
 			return invalid("confidential", "a public client has no secret")
 		}
-		if err := tx.Model(&Client{}).Where("id = ?", id).
-			Updates(map[string]any{"secret_hash": h, "updated_at": s.ts()}).Error; err != nil {
+		if err := tx.Model(&clientRow{}).Where("id = ?", id).Update("secret_hash", h).Error; err != nil {
+			return err
+		}
+		if err := updateObject(tx, id, map[string]any{"updated_at": s.ts()}); err != nil {
 			return err
 		}
 		return s.record(tx, actor, "client.secret.rotate", c.ID, KindClient, nil, map[string]any{
@@ -633,13 +632,13 @@ func principalRef(o Object) map[string]any {
 // principal is invalid on principal_id.
 func (s *Service) AddClientPrincipal(ctx context.Context, actor Actor, clientID, principalID uuid.UUID) error {
 	return s.write(ctx, actor, ErrNotFound, func(tx *gorm.DB) error {
-		// The tree lock first: principal_id has no foreign key, so no add may commit after a
-		// concurrent delete of the principal has unadmitted it (design.md Decision 8).
+		// The tree lock first (design.md Decision 8; object-query keeps it, follow-up
+		// fk-tree-lock-scope): no add commits between a concurrent delete's record and its delete.
 		if err := LockTree(tx); err != nil {
 			return err
 		}
-		var c Client
-		if err := takeClient(tx, &c, clientID); err != nil {
+		c, err := loadClient(tx, clientID)
+		if err != nil {
 			return err
 		}
 		if principalID == AdminClientID {
@@ -655,7 +654,7 @@ func (s *Service) AddClientPrincipal(ctx context.Context, actor Actor, clientID,
 		if found, err := exists(tx, &ClientPrincipal{}, "client_id = ? AND principal_id = ?", clientID, principalID); err != nil || found {
 			return err
 		}
-		if err := tx.Create(&ClientPrincipal{ClientID: clientID, PrincipalID: principalID, PrincipalKind: o.Kind, CreatedAt: s.ts()}).Error; err != nil {
+		if err := tx.Create(&ClientPrincipal{ClientID: clientID, PrincipalID: principalID, CreatedAt: s.ts()}).Error; err != nil {
 			return err
 		}
 		return s.record(tx, actor, "client.principals", c.ID, KindClient, &o.ID, map[string]any{
@@ -670,18 +669,16 @@ func (s *Service) RemoveClientPrincipal(ctx context.Context, actor Actor, client
 		if err := LockTree(tx); err != nil {
 			return err
 		}
-		var c Client
-		if err := takeClient(tx, &c, clientID); err != nil {
+		c, err := loadClient(tx, clientID)
+		if err != nil {
 			return err
 		}
 		var cp ClientPrincipal
 		if err := tx.Where("client_id = ? AND principal_id = ?", clientID, principalID).Take(&cp).Error; err != nil {
 			return err // ErrRecordNotFound maps to ErrNotFound
 		}
-		o, err := Locate(tx, principalID)
-		if errors.Is(err, ErrNotFound) {
-			o = Object{ID: principalID, Kind: cp.PrincipalKind} // a stray row; take it off all the same
-		} else if err != nil {
+		o, err := Locate(tx, principalID) // the key keeps the principal while it is listed
+		if err != nil {
 			return err
 		}
 		if err := tx.Delete(&ClientPrincipal{}, "client_id = ? AND principal_id = ?", clientID, principalID).Error; err != nil {
@@ -695,11 +692,7 @@ func (s *Service) RemoveClientPrincipal(ctx context.Context, actor Actor, client
 
 // Client returns one client.
 func (s *Service) Client(ctx context.Context, id uuid.UUID) (Client, error) {
-	var c Client
-	if id == AdminClientID {
-		return c, ErrNotFound
-	}
-	return c, take(s.db.WithContext(ctx), &c, id)
+	return loadClient(s.db.WithContext(ctx), id)
 }
 
 // ClientBySlug finds a client by its client_id.
@@ -707,61 +700,22 @@ func (s *Service) ClientBySlug(ctx context.Context, slug string) (Client, error)
 	if slug == "" || len(slug) > MaxSlug || unstorable(slug) {
 		return Client{}, ErrNotFound // no client has such a slug; nothing is sent to the database
 	}
-	var c Client
-	err := s.db.WithContext(ctx).Where("slug = ? AND id <> ?", slug, AdminClientID).Take(&c).Error
-	return c, mapErr(err, ErrNotFound)
+	return one(loadClients(objects(s.db.WithContext(ctx)).Where("o.kind = ? AND o.name_unique = ?", KindClientN, slug)))
 }
 
-// ClientPrincipals returns a client's principals with their kind, name and path (Locate's:
-// a folder's own path, a user's or group's LeafPath): folders, then groups, then users, each by
-// name.
-func (s *Service) ClientPrincipals(ctx context.Context, clientID uuid.UUID) ([]Object, error) {
-	tx := s.db.WithContext(ctx)
-	var ids []uuid.UUID
-	if err := tx.Model(&ClientPrincipal{}).Where("client_id = ?", clientID).Pluck("principal_id", &ids).Error; err != nil {
-		return nil, err
-	}
-	out := make([]Object, 0, len(ids))
-	for _, id := range ids {
-		o, err := Locate(tx, id)
-		if errors.Is(err, ErrNotFound) {
-			continue // deleted concurrently; its row goes with that delete
-		} else if err != nil {
-			return nil, err
-		}
-		out = append(out, o)
-	}
-	rank := map[string]int{KindFolder: 0, KindGroup: 1, KindUser: 2}
-	slices.SortFunc(out, func(a, b Object) int {
-		return cmp.Or(cmp.Compare(rank[a.Kind], rank[b.Kind]), cmp.Compare(a.Name, b.Name), cmp.Compare(a.ID.String(), b.ID.String()))
-	})
-	return out, nil
-}
-
-// FolderLine returns the ids of the folders from the root down to folderID, both included, read
-// from the folder's materialized path.
-func FolderLine(tx *gorm.DB, folderID uuid.UUID) ([]uuid.UUID, error) {
-	var f Folder
-	if err := take(tx, &f, folderID); err != nil {
-		return nil, err
-	}
-	return PathIDs(f.Path)
-}
-
-// unadmit removes a user, group or folder being deleted from every client listing it, recording
-// one client.principals event per client. An emptied list admits nobody.
-func (s *Service) unadmit(tx *gorm.DB, actor Actor, id uuid.UUID, kind, name string) error {
-	var cs []Client
-	if err := tx.Where("id IN (?)", tx.Model(&ClientPrincipal{}).Select("client_id").Where("principal_id = ?", id)).Find(&cs).Error; err != nil {
-		return err
-	}
-	if err := tx.Delete(&ClientPrincipal{}, "principal_id = ?", id).Error; err != nil {
+// recordUnadmit records, before a user, group or folder is deleted, its removal from every client
+// listing it: one client.principals event per client. The delete's cascade removes the rows
+// (object-query design.md Decision 5). An emptied list admits nobody.
+func (s *Service) recordUnadmit(tx *gorm.DB, actor Actor, id uuid.UUID, kind, name string) error {
+	var cs []objectRow
+	if err := tx.Select("id", "name").Where("id IN (?)", tx.Model(&ClientPrincipal{}).Select("client_id").Where("principal_id = ?", id)).
+		Order("id").Find(&cs).Error; err != nil {
 		return err
 	}
 	o := Object{ID: id, Kind: kind, Name: name}
 	for _, c := range cs {
 		if err := s.record(tx, actor, "client.principals", c.ID, KindClient, &o.ID, map[string]any{
-			"client_id": c.Slug, "added": []any{}, "removed": []any{principalRef(o)}, "reason": kind + " deleted",
+			"client_id": c.Name, "added": []any{}, "removed": []any{principalRef(o)}, "reason": kind + " deleted",
 		}); err != nil {
 			return err
 		}
@@ -769,10 +723,11 @@ func (s *Service) unadmit(tx *gorm.DB, actor Actor, id uuid.UUID, kind, name str
 	return nil
 }
 
-// takeClient reads one client by id; the reserved row of the built-in admin client is ErrNotFound.
-func takeClient(tx *gorm.DB, c *Client, id uuid.UUID) error {
-	if id == AdminClientID {
-		return ErrNotFound
+// lockClientRow reads a client with a row lock on its common row; ErrNotFound for none and for the
+// admin client.
+func lockClientRow(tx *gorm.DB, id uuid.UUID) (Client, error) {
+	if _, err := lockAs(tx, id, KindClientN); err != nil {
+		return Client{}, err
 	}
-	return take(tx, c, id)
+	return loadClient(tx, id)
 }

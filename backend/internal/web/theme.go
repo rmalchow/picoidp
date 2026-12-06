@@ -27,16 +27,20 @@ const (
 
 // pageTheme is what the templates show of the merged theme (login-theming design.md Decision 6).
 type pageTheme struct {
-	Wordmark string // never empty: the theme's, else "PicoIDP"
-	Heading  string // never empty: the theme's, else "Sign in"
-	Message  string // "" for none
-	Logo     string // "/theme/{key}/logo?v=…", "" for none
-	CSS      string // "/theme/{key}.css?v=…", "" when the merged theme has neither accent nor background
-	Accent   bool   // body class "accent"
-	Backdrop bool   // body class "backdrop"
+	Wordmark     string // never empty: the theme's, else "PicoIDP"; the title and the logo's text alternative
+	WordmarkText string // the theme's own wordmark, shown as text beside the logo; "" when the theme sets none
+	Heading      string // never empty: the theme's, else "Sign in"
+	Message      string // "" for none
+	Logo         string // "/theme/{key}/logo?v=…", "" for none
+	CSS          string // "/theme/{key}.css?v=…", "" when the merged theme has no accent, background or font of its own
+	FontPreload  string // the head font's latin slice under /static/fonts/, preloaded (theme-fonts)
+	Accent       bool   // body class "accent"
+	Backdrop     bool   // body class "backdrop"
 }
 
-func builtinTheme() pageTheme { return pageTheme{Wordmark: builtinWordmark, Heading: builtinHeading} }
+func builtinTheme() pageTheme {
+	return pageTheme{Wordmark: builtinWordmark, Heading: builtinHeading, FontPreload: fontPreload[""]}
+}
 
 // themeKey spells a settings id in a theme URL: "default" for the default's.
 func themeKey(id uuid.UUID) string {
@@ -66,6 +70,7 @@ func version(digest string) string { return digest[:min(16, len(digest))] }
 // the row that holds them.
 type mergedTheme struct {
 	wordmark, heading, message, accent string
+	font                               string // "noto-sans", else "" (Roboto Condensed, the built-in head)
 	logoKey, logoDigest                string
 	backgroundKey, backgroundDigest    string
 	cssKey                             string // the stylesheet's key: the client's when it has a theme, else default
@@ -92,7 +97,7 @@ func (h *handler) merge(ctx context.Context, def, own directory.Settings) merged
 		name string
 		v    *string
 	}{
-		{"wordmark", &o.Wordmark}, {"heading", &o.Heading}, {"message", &o.Message}, {"accent", &o.Accent},
+		{"wordmark", &o.Wordmark}, {"heading", &o.Heading}, {"message", &o.Message}, {"accent", &o.Accent}, {"font", &o.Font},
 		{"logo", &o.LogoDigest}, {"background", &o.BackgroundDigest},
 	} {
 		if d.IsLocked(f.name) {
@@ -102,6 +107,11 @@ func (h *handler) merge(ctx context.Context, def, own directory.Settings) merged
 	m := mergedTheme{
 		wordmark: pick(o.Wordmark, d.Wordmark), heading: pick(o.Heading, d.Heading),
 		message: pick(o.Message, d.Message), accent: pick(o.Accent, d.Accent), cssKey: "default",
+	}
+	// Only Noto Sans changes the stylesheet; roboto-condensed, the built-in head, and a value that is no
+	// font (a hand-edited row) write nothing.
+	if pick(o.Font, d.Font) == "noto-sans" {
+		m.font = "noto-sans"
 	}
 	if stored {
 		m.cssKey = themeKey(own.ID)
@@ -157,6 +167,9 @@ func (m mergedTheme) css() string {
 	}
 	if u := m.backgroundURL(); u != "" {
 		b.WriteString(`  --backdrop: url("` + u + "\");\n")
+	}
+	if m.font == "noto-sans" { // the head of fonts.css's --font-sans (theme-fonts design.md Decision 1)
+		b.WriteString("  --font: 'Noto Sans';\n")
 	}
 	b.WriteString("}\n")
 	return b.String()
@@ -254,14 +267,15 @@ func digestOf(s string) string {
 func (m mergedTheme) page() pageTheme {
 	p := builtinTheme()
 	if m.wordmark != "" {
-		p.Wordmark = m.wordmark
+		p.Wordmark, p.WordmarkText = m.wordmark, m.wordmark
 	}
 	if m.heading != "" {
 		p.Heading = m.heading
 	}
 	p.Message, p.Logo = m.message, m.logoURL()
 	p.Accent, p.Backdrop = m.accent != "", m.backgroundDigest != ""
-	if p.Accent || p.Backdrop {
+	p.FontPreload = fontPreload[m.font]
+	if p.Accent || p.Backdrop || m.font != "" {
 		p.CSS = "/theme/" + m.cssKey + ".css?v=" + version(digestOf(m.css()))
 	}
 	return p
@@ -375,6 +389,27 @@ func (h *handler) pageTheme(r *http.Request, v *view) pageTheme {
 		return builtinTheme()
 	}
 	return h.merge(r.Context(), def, own).page()
+}
+
+// brandOut is the default theme's brand, for the top bars of the profile and admin apps
+// (apps-use-theme): its wordmark ("" when unset) and its logo's URL (null without one). The apps
+// draw the built-in mark without a logo, and the wordmark beside the logo or mark when set (one-top-bar).
+type brandOut struct {
+	Wordmark string  `json:"wordmark"`
+	LogoURL  *string `json:"logo_url"`
+}
+
+func (h *handler) brand(ctx context.Context) (brandOut, error) {
+	def, _, err := h.dir.PageSettings(ctx, "")
+	if err != nil {
+		return brandOut{}, err
+	}
+	m := h.merge(ctx, def, directory.Settings{})
+	out := brandOut{Wordmark: m.wordmark}
+	if u := m.logoURL(); u != "" {
+		out.LogoURL = &u
+	}
+	return out, nil
 }
 
 // cacheFor sets the caching headers of a theme file whose content has digest: a year when the

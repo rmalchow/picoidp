@@ -88,7 +88,7 @@ func TestSignupTemplates(t *testing.T) {
 		// The code is in the body only: a subject shows on a lock screen. No link.
 		{Code, "Your sign-in code for " + issuer,
 			map[string]string{"Name": "Bob", "Issuer": issuer, "Code": "482913"},
-			[]string{"Hello Bob,", "someone asked to sign in as you", "Your code is 482913", "valid for 10 minutes",
+			[]string{"Hello Bob,", "you (or someone else) asked to sign in to your account", "Your code is 482913", "valid for 10 minutes",
 				"Ignore this mail if it wasn't you"}},
 		{Welcome, "Your account on " + issuer,
 			map[string]string{"Name": "Dave", "Username": "dave", "Issuer": issuer, "Link": issuer + "/login"},

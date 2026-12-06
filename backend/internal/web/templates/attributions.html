@@ -31,13 +31,18 @@ Logos marked "unaltered" are drawn exactly as published, on a white background, 
 </tbody>
 </table>
 
-<h2 id="font">Font</h2>
-<p>Roboto Condensed, Copyright 2011 Google Inc., SIL Open Font License 1.1, from <code>@fontsource-variable/roboto-condensed</code> 5.3.0:
-the copy these pages use, and the copies bundled into the web apps.</p>
-<details><summary>Licence text</summary><pre>{{.Font}}</pre></details>
+<h2 id="font">Fonts</h2>
+<p>The fonts the sign-in pages, the web apps and the documentation use, served by the idp from one copy (only the upright slices named in <a href="/static/fonts/fonts.css"><code>fonts.css</code></a>, unaltered), each under the SIL Open Font License 1.1:</p>
+<ul>
+{{- range .Fonts}}
+<li>{{.Family}}, {{.Copyright}}, from <code>{{.Package}}</code> {{.Version}}.
+<details><summary>Licence text</summary><pre>{{.Text}}</pre></details></li>
+{{- end}}
+</ul>
 
 <h2 id="icons">UI icons</h2>
-<p><a href="https://lucide.dev">Lucide</a> 1.70.0, ISC licence: the sign-in pages draw its <code>plug</code> icon for an application without a logo;
+<p><a href="https://lucide.dev">Lucide</a> 1.70.0, ISC licence: the sign-in pages draw its <code>plug</code> icon for an application without a logo, its <code>copy</code> icon on the recovery codes page,
+and its <code>chevron-down</code>, <code>user</code> and <code>log-out</code> icons in the account menu;
 the web apps use it too, and their package lists below carry its licence again.</p>
 <details><summary>Licence text</summary><pre>{{.Icons}}</pre></details>
 <p>The GitHub mark in the web apps' footer is Simple Icons' <a href="https://github.com/simple-icons/simple-icons/blob/{{.SimpleIcons}}/icons/github.svg">github</a> icon,

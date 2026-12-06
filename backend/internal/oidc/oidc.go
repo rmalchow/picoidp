@@ -18,6 +18,7 @@ import (
 	"gorm.io/gorm"
 
 	"gitlab.rand0m.me/share/idp/backend/internal/auth"
+	"gitlab.rand0m.me/share/idp/backend/internal/db"
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
 	"gitlab.rand0m.me/share/idp/backend/internal/kek"
 )
@@ -52,9 +53,9 @@ type Service struct {
 const AdminClientSlug = "idp-admin"
 
 // New returns the provider for issuer (IDP_BASE_URL) with the built-in admin client, whose
-// callback is on adminURL (IDP_ADMIN_URL), or on the issuer when that is "". It installs the
-// directory's EndGrants hook (an inactive user's sign-ins end for good) and EndPasswordlessGrants
-// hook (passkey sign-in switched off), auth's SessionRotated hook (signing in again as the same user
+// callback is on adminURL (IDP_ADMIN_URL), or on the issuer when that is "". It subscribes to the
+// directory's UserInactive (an inactive user's sign-ins end for good) and PasswordlessOff (passkey
+// sign-in switched off), and installs auth's SessionRotated hook (signing in again as the same user
 // keeps the browser's sign-ins) and auth's CredentialChanged hook (any password or factor change
 // revokes the user's offline sign-ins and admin sessions, but those of the session making the
 // change that stays).
@@ -74,17 +75,17 @@ func New(gdb *gorm.DB, dir *directory.Service, authn *auth.Service, keys *kek.Ke
 		GrantTypes: directory.GrantAuthorizationCode, SendGroups: true, GroupsFormat: "name",
 	}
 	s.discovery = discoveryDocument(issuer)
-	dir.EndGrants = func(tx *gorm.DB, userID uuid.UUID) error {
+	dir.UserInactive = append(dir.UserInactive, func(tx *gorm.DB, userID uuid.UUID) error {
 		return tx.Where("user_id = ?", userID).Delete(&grant{}).Error
-	}
-	// A grant's methods start with pwd exactly when its session was made with the password.
-	dir.EndPasswordlessGrants = func(tx *gorm.DB) error {
+	})
+	// A grant's factors start with the password exactly when its session was made with it.
+	dir.PasswordlessOff = append(dir.PasswordlessOff, func(tx *gorm.DB) error {
 		return tx.Where("factors NOT LIKE ?", directory.FactorPassword+"%").Delete(&grant{}).Error
-	}
+	})
 	if authn != nil {
 		authn.SessionRotated = func(tx *gorm.DB, oldID, newID, userID uuid.UUID) error {
 			return tx.Model(&grant{}).Where("session_id = ? AND user_id = ?", oldID, userID).
-				Updates(map[string]any{"session_id": newID, "updated_at": utc(s.now())}).Error
+				Updates(map[string]any{"session_id": newID, "updated_at": db.UTC(s.now())}).Error
 		}
 		authn.CredentialChanged = func(tx *gorm.DB, userID uuid.UUID, keep *uuid.UUID) error {
 			var gs []grant
@@ -121,12 +122,7 @@ func (s *Service) Client(ctx context.Context, clientID string) (directory.Client
 	return s.dir.ClientBySlug(ctx, clientID)
 }
 
-// Issuer is the issuer URL.
-func (s *Service) Issuer() string { return s.issuer }
-
-func utc(t time.Time) time.Time { return t.UTC().Truncate(time.Microsecond) }
-
-func (s *Service) ts() time.Time { return utc(s.now()) }
+func (s *Service) ts() time.Time { return db.UTC(s.now()) }
 
 func hash(v string) string {
 	h := sha256.Sum256([]byte(v))

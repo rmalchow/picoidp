@@ -315,15 +315,12 @@ func (s *seeder) folder(path string) (uuid.UUID, error) {
 	if err != nil {
 		return uuid.Nil, err
 	}
-	children, err := s.dir.SubFolders(s.ctx, parent)
-	if err != nil {
-		return uuid.Nil, err
-	}
-	i := slices.IndexFunc(children, func(f directory.Folder) bool { return f.NameKey == db.Key(name) })
 	var id uuid.UUID
-	if i >= 0 {
-		id = children[i].ID
+	if f, err := directory.SubFolder(s.gdb.WithContext(s.ctx), parent, name); err == nil {
+		id = f.ID
 		s.existing++
+	} else if !errors.Is(err, directory.ErrNotFound) {
+		return uuid.Nil, err
 	} else {
 		f, err := s.dir.CreateFolder(s.ctx, directory.System, parent, name)
 		if err != nil {
@@ -364,13 +361,15 @@ func (s *seeder) person(p person) error {
 
 // group finds a group by its exact name anywhere (group names are unique); ErrNotFound if none.
 func (s *seeder) group(name string) (uuid.UUID, error) {
-	page, err := s.dir.Find(s.ctx, directory.FindQuery{Kind: directory.KindGroup, Q: name, Everywhere: true, Limit: 200})
+	page, err := s.dir.Find(s.ctx, directory.ObjectQuery{
+		Kinds: []string{directory.KindGroup}, Q: name, Allowed: directory.Unrestricted(), Limit: 200,
+	})
 	if err != nil {
 		return uuid.Nil, err
 	}
 	for _, it := range page.Items {
-		if g := it.Row.(directory.Group); g.NameKey == db.Key(name) {
-			return g.ID, nil
+		if db.Key(it.Name) == db.Key(name) {
+			return it.ID, nil
 		}
 	}
 	return uuid.Nil, directory.ErrNotFound
@@ -487,7 +486,7 @@ func (s *seeder) client(c client) error {
 	default:
 		return err
 	}
-	have, err := s.dir.ClientPrincipals(s.ctx, cl.ID)
+	have, err := s.dir.Find(s.ctx, directory.ObjectQuery{PrincipalOf: &cl.ID, Allowed: directory.Unrestricted(), Limit: 500})
 	if err != nil {
 		return err
 	}
@@ -496,7 +495,7 @@ func (s *seeder) client(c client) error {
 		if err != nil {
 			return err
 		}
-		if slices.ContainsFunc(have, func(o directory.Object) bool { return o.ID == id }) {
+		if slices.ContainsFunc(have.Items, func(o directory.Item) bool { return o.ID == id }) {
 			s.existing++
 			continue
 		}

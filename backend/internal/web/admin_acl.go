@@ -189,7 +189,7 @@ func (h *handler) effective(w http.ResponseWriter, r *http.Request, a adm) {
 		}
 		if id != user {
 			u, err := h.dir.Locate(ctx, id)
-			readable, cerr := h.usable(ctx, a, access.Read, id)
+			readable, cerr := h.access.Can(ctx, a.id(), access.Read, id)
 			if cerr != nil {
 				h.adminFail(w, r, cerr)
 				return

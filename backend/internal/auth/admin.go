@@ -45,7 +45,8 @@ func (s *Service) DeletePassword(ctx context.Context, actor directory.Actor, use
 		if res.RowsAffected != 1 {
 			return ErrNoPassword
 		}
-		if err := tx.Model(&directory.User{}).Where("id = ?", userID).Update("code_window_until", s.ts().Add(directory.CodeWindow)).Error; err != nil {
+		window := s.ts().Add(directory.CodeWindow)
+		if err := directory.SetCodeWindow(tx, userID, &window); err != nil {
 			return err
 		}
 		if err := s.endOthers(tx, userID, nil); err != nil {

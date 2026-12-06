@@ -22,3 +22,14 @@ func TestImplications(t *testing.T) {
 		t.Error("unknown permission parsed")
 	}
 }
+
+// implying(p) is every permission whose closure holds p: the oracles' reading of the entries.
+func implying(p Permission) []Permission {
+	var out []Permission
+	for _, q := range all {
+		if closure(q).Has(p) {
+			out = append(out, q)
+		}
+	}
+	return out
+}

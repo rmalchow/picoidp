@@ -8,7 +8,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/google/uuid"
 
@@ -45,12 +44,18 @@ func (h *handler) adminSession(w http.ResponseWriter, r *http.Request, a adm) {
 	}
 	// Each root with the folders above it, from the root down ([] for the root folder), as
 	// objectOf gives them: all of them, since read extends upwards (read-upwards Decision 6).
-	roots, err := h.listOf(ctx, a, items)
+	roots, err := h.objectsOf(ctx, a, items)
+	if err != nil {
+		h.adminFail(w, r, err)
+		return
+	}
+	brand, err := h.brand(ctx)
 	if err != nil {
 		h.adminFail(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
+		"brand": brand,
 		"user": map[string]any{
 			"id": a.user.ID, "username": a.user.Username, "display_name": a.user.DisplayName,
 			"avatar_url": avatarURL(a.user.ID, digest),
@@ -59,45 +64,6 @@ func (h *handler) adminSession(w http.ResponseWriter, r *http.Request, a adm) {
 		"profile_url": h.baseURL + "/profile/",
 		"version":     h.version,
 	})
-}
-
-// children is GET /api/folders/{id}/children: a page of the folder's readable objects, filtered
-// by the caller's read reach in SQL (folder-children-pagination design.md Decisions 3, 6).
-func (h *handler) children(w http.ResponseWriter, r *http.Request, a adm) {
-	obj, _, ok := h.target(w, r, a, "id", directory.KindFolder)
-	if !ok {
-		return
-	}
-	after, limit, ok := pageParams(w, r)
-	if !ok {
-		return
-	}
-	ctx := r.Context()
-	reach, err := h.access.Reach(ctx, a.id(), access.Read)
-	if err != nil {
-		h.adminFail(w, r, err)
-		return
-	}
-	page, err := h.dir.Children(ctx, obj.ID, directory.FindQuery{Reach: reach, After: after, Limit: limit})
-	if errors.Is(err, directory.ErrUnknownCursor) {
-		badParam(w, "after")
-		return
-	}
-	if err != nil {
-		h.adminFail(w, r, err)
-		return
-	}
-	perms, err := h.access.Effective(ctx, a.id(), itemPaths(page.Items))
-	if err != nil {
-		h.adminFail(w, r, err)
-		return
-	}
-	out, err := h.objectsOf(ctx, page.Items, perms)
-	if err != nil {
-		h.adminFail(w, r, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": out, "next": page.Next, "total": page.Total})
 }
 
 func (h *handler) getObject(w http.ResponseWriter, r *http.Request, a adm) {
@@ -355,134 +321,128 @@ func (h *handler) moveObject(w http.ResponseWriter, r *http.Request, a adm) {
 	h.writeObject(w, r, a, obj.ID, http.StatusOK, nil)
 }
 
-// findQuery reads search's parameters but under, which names a folder search resolves; it
-// answers 400 itself. The permission is read unless the query names another.
-func findQuery(w http.ResponseWriter, r *http.Request) (directory.FindQuery, access.Permission, bool) {
+// objectQuery reads search's parameters (object-query design.md Decision 16); it answers 400
+// (malformed, out of range, given twice) and 403 (a named object missing, unreadable or of the
+// wrong kind) itself. The permission is read unless the query names another. scope is the path of
+// the folder that parent or under confines the listing to, "" for none.
+func (h *handler) objectQuery(w http.ResponseWriter, r *http.Request, a adm) (q directory.ObjectQuery, p access.Permission, scope string, ok bool) {
 	v := r.URL.Query()
-	fq := directory.FindQuery{Q: v.Get("q"), Kind: v.Get("kind"), Limit: searchLimit}
-	fail := func(name string) (directory.FindQuery, access.Permission, bool) {
+	fail := func(name string) (directory.ObjectQuery, access.Permission, string, bool) {
 		badParam(w, name)
-		return directory.FindQuery{}, "", false
+		return directory.ObjectQuery{}, "", "", false
 	}
-	if fq.Kind != "" && !contains([]string{directory.KindFolder, directory.KindUser, directory.KindGroup, directory.KindClient}, fq.Kind) {
-		return fail("kind")
+	no := func() (directory.ObjectQuery, access.Permission, string, bool) {
+		return directory.ObjectQuery{}, "", "", false
 	}
-	if n := utf8.RuneCountInString(fq.Q); n > 100 || (fq.Kind == "" && n < 2) {
-		return fail("q")
+	if !single(w, v, "kind", "id") {
+		return no()
 	}
-	switch v.Get("inactive") {
-	case "", "0":
-	case "1":
-		fq.Inactive = true
-	default:
-		return fail("inactive")
+	if q.Kinds, ok = kindsParam(w, v); !ok {
+		return no()
 	}
-	switch v.Get("awaiting") {
-	case "", "0":
-	case "1":
-		// Only the users awaiting approval, whatever inactive says (self-signup Decision 15).
-		if fq.Kind != directory.KindUser {
-			return fail("awaiting")
+	if len(v["id"]) > 100 {
+		return fail("id")
+	}
+	for _, s := range v["id"] {
+		id, err := uuid.Parse(s)
+		if err != nil {
+			return fail("id")
 		}
-		fq.Awaiting = true
-	default:
-		return fail("awaiting")
+		q.IDs = append(q.IDs, id)
 	}
-	p := access.Read
+	if q.Q, ok = textParam(w, v); !ok {
+		return no()
+	}
+	var inactive, awaiting bool
+	if !flagParam(w, v, "inactive", &inactive) || !flagParam(w, v, "awaiting", &awaiting) {
+		return no()
+	}
+	switch {
+	case awaiting: // wins over inactive (Decision 9)
+		q.Users = directory.UsersAwaiting
+	case inactive:
+		q.Users = directory.UsersAll
+	default:
+		q.Users = directory.UsersActive
+	}
+	p = access.Read
 	if s := v.Get("permission"); s != "" {
 		if p = access.Permission(s); !p.Valid() {
 			return fail("permission")
 		}
 	}
-	if fq.Kind == "" && (v.Has("after") || v.Has("limit")) {
-		if !v.Has("after") {
-			return fail("limit")
-		}
-		return fail("after")
+	if q.After, q.Limit, ok = pageParams(w, v, 0); !ok {
+		return no()
 	}
-	if s := v.Get("after"); s != "" {
+	// The named objects: each must exist, be readable and be of the parameter's kind, else 403 alike.
+	ctx := r.Context()
+	for _, n := range []struct {
+		name, kind string
+		set        func(directory.Object)
+	}{
+		{"under", directory.KindFolder, func(o directory.Object) { q.Under = o.Path }},
+		{"parent", directory.KindFolder, func(o directory.Object) { q.Parent, scope = &o.ID, o.Path }},
+		{"member_of", directory.KindGroup, func(o directory.Object) { q.MemberOf = &o.ID }},
+		{"member", directory.KindUser, func(o directory.Object) { q.Member = &o.ID }},
+		{"principal_of", directory.KindClient, func(o directory.Object) { q.PrincipalOf = &o.ID }},
+	} {
+		s := v.Get(n.name)
+		if s == "" {
+			continue
+		}
 		id, err := uuid.Parse(s)
 		if err != nil {
-			return fail("after")
+			return fail(n.name)
 		}
-		fq.After = &id
-	}
-	if s := v.Get("limit"); s != "" {
-		n, err := strconv.Atoi(s)
-		if err != nil || n < 0 || n > 200 {
-			return fail("limit")
+		o, err := h.dir.Locate(ctx, id)
+		if errors.Is(err, directory.ErrNotFound) {
+			forbidden(w)
+			return no()
+		} else if err != nil {
+			h.adminFail(w, r, err)
+			return no()
 		}
-		fq.Limit = n
+		if ok, err := h.access.Can(ctx, a.id(), access.Read, id); err != nil {
+			h.adminFail(w, r, err)
+			return no()
+		} else if !ok || o.Kind != n.kind {
+			forbidden(w)
+			return no()
+		}
+		n.set(o)
 	}
-	return fq, p, true
+	if scope == "" {
+		scope = q.Under
+	}
+	return q, p, scope, true
 }
 
-// search is GET /api/search (admin-ux design.md Decision 5): objects the caller holds a
-// permission on (read by default), filtered in SQL by the caller's reach. Without kind a ranked
-// mix of every kind, at most 50; with kind a page by the listing cursor, with the total.
+// search is GET /api/search (object-query design.md Decision 16): a page of the objects the
+// caller holds a permission on (read by default), every filter mixable, the access condition in
+// SQL; always {items, next, total}.
 func (h *handler) search(w http.ResponseWriter, r *http.Request, a adm) {
-	fq, p, ok := findQuery(w, r)
+	q, p, scope, ok := h.objectQuery(w, r, a)
 	if !ok {
 		return
 	}
 	ctx := r.Context()
-	if s := r.URL.Query().Get("under"); s != "" {
-		// A folder named in a query parameter: missing, unreadable or not a folder is 403 alike.
-		id, err := uuid.Parse(s)
-		if err != nil {
-			badParam(w, "under")
-			return
-		}
-		f, err := h.dir.Locate(ctx, id)
-		if errors.Is(err, directory.ErrNotFound) {
-			forbidden(w)
-			return
-		} else if err != nil {
-			h.adminFail(w, r, err)
-			return
-		}
-		if ok, err := h.usable(ctx, a, access.Read, id); err != nil {
-			h.adminFail(w, r, err)
-			return
-		} else if !ok || f.Kind != directory.KindFolder {
-			forbidden(w)
-			return
-		}
-		fq.Under = f.Path
-	}
-	var err error
-	if fq.Reach, err = h.access.Reach(ctx, a.id(), p); err != nil {
-		h.adminFail(w, r, err)
-		return
-	}
-	if fq.Kind == "" {
-		items, err := h.dir.Search(ctx, fq)
-		if err != nil {
-			h.adminFail(w, r, err)
-			return
-		}
-		out, err := h.listOf(ctx, a, items)
-		if err != nil {
-			h.adminFail(w, r, err)
-			return
-		}
-		writeJSON(w, http.StatusOK, map[string]any{"items": out})
-		return
-	}
-	page, err := h.dir.Find(ctx, fq)
-	if errors.Is(err, directory.ErrUnknownCursor) {
-		badParam(w, "after")
-		return
-	} else if err != nil {
-		h.adminFail(w, r, err)
-		return
-	}
-	out, err := h.listOf(ctx, a, page.Items)
+	g, err := h.access.Grants(ctx, a.id())
 	if err != nil {
 		h.adminFail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": out, "next": page.Next, "total": page.Total})
+	q.Allowed = g.Scoped(p, false, scope)
+	page, err := h.dir.Find(ctx, q)
+	if err != nil {
+		h.adminFail(w, r, err)
+		return
+	}
+	out, err := h.rowsOf(ctx, a, page.Items)
+	if err != nil {
+		h.adminFail(w, r, err)
+		return
+	}
+	writePage(w, out, page.Next, page.Total)
 }
 
 type eventOut struct {
@@ -605,7 +565,7 @@ func (h *handler) audit(w http.ResponseWriter, r *http.Request, a adm) {
 	instance, err := h.access.CanRecursively(ctx, a.id(), access.Admin, directory.RootID)
 	ok = instance
 	if err == nil && object != nil {
-		ok, err = h.usable(ctx, a, access.Read, *object)
+		ok, err = h.access.Can(ctx, a.id(), access.Read, *object)
 	}
 	if err != nil {
 		h.adminFail(w, r, err)

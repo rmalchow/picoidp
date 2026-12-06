@@ -2,7 +2,6 @@ package access
 
 import (
 	"context"
-	"errors"
 	"sync"
 	"time"
 
@@ -55,36 +54,30 @@ func (s *Service) principals(ctx context.Context, userID uuid.UUID) ([]uuid.UUID
 }
 
 // expand computes the principal set of userID inside tx: the user, its groups at now (direct
-// memberships), and every folder on the path of the user and of each group. A user that does
-// not exist has the empty set.
+// memberships), and every folder on the path of the user and of each group: the segments of
+// their stored paths but the last (object-query design.md Decision 12). A user that does not exist
+// has the empty set.
 func expand(tx *gorm.DB, userID uuid.UUID, now time.Time) ([]uuid.UUID, error) {
-	var u directory.User
-	err := tx.Select("id", "folder_id").Where("id = ?", userID).Take(&u).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, nil
-	} else if err != nil {
+	var paths []string
+	if err := tx.Table("directory_objects").Where("id = ? AND kind = ?", userID, directory.KindUserN).Pluck("path", &paths).Error; err != nil {
 		return nil, err
+	}
+	if len(paths) == 0 {
+		return nil, nil
 	}
 	groups, err := directory.GroupsOfTx(tx, userID, now)
 	if err != nil {
 		return nil, err
 	}
 	ids := []uuid.UUID{userID}
-	folderIDs := []uuid.UUID{u.FolderID}
+	seen := map[uuid.UUID]bool{userID: true}
 	for _, g := range groups {
 		ids = append(ids, g.ID)
-		folderIDs = append(folderIDs, g.FolderID)
-	}
-	var paths []string
-	if err := tx.Model(&directory.Folder{}).Where("id IN ?", folderIDs).Pluck("path", &paths).Error; err != nil {
-		return nil, err
-	}
-	seen := map[uuid.UUID]bool{}
-	for _, id := range ids {
-		seen[id] = true
+		seen[g.ID] = true
+		paths = append(paths, g.Path)
 	}
 	for _, p := range paths {
-		pids, err := directory.PathIDs(p)
+		pids, err := directory.FolderIDs(p)
 		if err != nil {
 			return nil, err
 		}

@@ -2,9 +2,7 @@ package auth
 
 import (
 	"context"
-	"crypto/rand"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -93,43 +91,39 @@ type Service struct {
 	approvalMails approvalMails
 }
 
-// New returns the service and sets dir's EndSessions hook, so that disabling a user ends
-// their sessions and mail codes, its EndPasswordlessSessions hook (a session's methods start with
-// pwd exactly when it was made with the password), and its EmailChanged hook, so that an email
-// change ends the user's mail codes.
+// New returns the service and subscribes to dir's UserInactive (disabling a user ends their
+// sessions and mail codes) and PasswordlessOff (a session's factors start with the password
+// exactly when it was made with it), and sets its EmailChanged hook, so that an email change ends
+// the user's mail codes.
 func New(gdb *gorm.DB, dir *directory.Service, hasher *Hasher, mailer Mailer, cfg Config, log *slog.Logger) *Service {
 	wa, err := newWebAuthn(cfg.BaseURL)
 	if err != nil {
 		panic(fmt.Sprintf("webauthn for %s: %v", cfg.BaseURL, err)) // config validated the URL
 	}
 	s := &Service{db: gdb, dir: dir, hasher: hasher, throttle: NewThrottle(), mailer: mailer, cfg: cfg, log: log, now: time.Now, wa: wa}
-	dir.EndSessions = func(tx *gorm.DB, userID uuid.UUID) error {
+	dir.UserInactive = append(dir.UserInactive, func(tx *gorm.DB, userID uuid.UUID) error {
 		if err := endCodes(tx, userID); err != nil {
 			return err
 		}
 		return tx.Where("user_id = ?", userID).Delete(&Session{}).Error
-	}
-	dir.EndPasswordlessSessions = func(tx *gorm.DB) error {
+	})
+	dir.PasswordlessOff = append(dir.PasswordlessOff, func(tx *gorm.DB) error {
 		// Factors list the password first, when it was used.
 		return tx.Where("factors NOT LIKE ?", directory.FactorPassword+"%").Delete(&Session{}).Error
-	}
+	})
 	dir.EmailChanged = endCodes
 	return s
 }
 
-func utc(t time.Time) time.Time { return t.UTC().Truncate(time.Microsecond) }
-
 // ts is the current time in the storage convention.
-func (s *Service) ts() time.Time { return utc(s.now()) }
+func (s *Service) ts() time.Time { return db.UTC(s.now()) }
 
 // url is an absolute URL on the idp, built from IDP_BASE_URL.
 func (s *Service) url(pathAndQuery string) string { return s.cfg.BaseURL + pathAndQuery }
 
 // newToken returns 256 random bits in base64url and the hex SHA-256 under which it is stored.
 func newToken() (token, hash string) {
-	b := make([]byte, 32)
-	_, _ = rand.Read(b)
-	token = base64.RawURLEncoding.EncodeToString(b)
+	token = kek.Token()
 	return token, tokenHash(token)
 }
 
@@ -331,11 +325,11 @@ func (s *Service) completeLogin(ctx context.Context, u directory.User, stamp str
 		ip = requester.Addr.Unmap().WithZone("").String()
 	}
 	sess := Session{
-		ID: uuid.Must(uuid.NewV7()), TokenHash: th, UserID: u.ID, AuthTime: utc(authTime), AMR: amr, Factors: m.Factors,
+		ID: uuid.Must(uuid.NewV7()), TokenHash: th, UserID: u.ID, AuthTime: db.UTC(authTime), AMR: amr, Factors: m.Factors,
 		LastSeenAt: now, ExpiresAt: now.Add(s.cfg.MaxAge), IP: ip, UserAgent: string(ua),
 	}
 	if !m.ProvedAt.IsZero() {
-		p := utc(m.ProvedAt)
+		p := db.UTC(m.ProvedAt)
 		sess.ProvedAt = &p
 	}
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {

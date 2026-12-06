@@ -25,6 +25,7 @@ type Theme struct {
 	Heading          string `gorm:"column:heading"`
 	Message          string `gorm:"column:message"` // may hold "\n"
 	Accent           string `gorm:"column:accent"`  // "#rrggbb", lower case
+	Font             string `gorm:"column:font"`    // one of Fonts
 	LogoType         string `gorm:"column:logo_type"`
 	LogoDigest       string `gorm:"column:logo_digest"`
 	BackgroundType   string `gorm:"column:background_type"`
@@ -41,13 +42,17 @@ func (t Theme) IsZero() bool { return t == Theme{} }
 // ThemePatch changes the non-nil fields; "" makes a field inherit again. Overridable, the
 // default's only, replaces the fields clients may override when non-nil.
 type ThemePatch struct {
-	Wordmark, Heading, Message, Accent *string
-	Overridable                        *[]string
+	Wordmark, Heading, Message, Accent, Font *string
+	Overridable                              *[]string
 }
 
 // ThemeFields are the theme's field names, in canonical order: the API's field names and the
 // names in the default's lists of fields clients may or may not override.
-var ThemeFields = []string{"wordmark", "heading", "message", "accent", "logo", "background"}
+var ThemeFields = []string{"wordmark", "heading", "message", "accent", "font", "logo", "background"}
+
+// Fonts are the values of a theme's font (theme-fonts design.md Decision 7): the built-in Roboto
+// Condensed, stored so that a client can return to it under a default of Noto Sans, and Noto Sans.
+var Fonts = []string{"roboto-condensed", "noto-sans"}
 
 // LockedList is the default's theme fields clients may not override (empty, never nil).
 func (t Theme) LockedList() []string {
@@ -158,6 +163,15 @@ func NormalizeThemeText(field, v string) (string, error) {
 	return "", invalid(field, "not a theme text")
 }
 
+// NormalizeFont accepts "" or one of Fonts.
+func NormalizeFont(v string) (string, error) {
+	v = strings.TrimSpace(v)
+	if v != "" && !slices.Contains(Fonts, v) {
+		return "", invalid("font", "must be one of "+strings.Join(Fonts, ", "))
+	}
+	return v, nil
+}
+
 // NormalizeAccent is the admin API's accent rule, for settings configuration.
 func NormalizeAccent(v string) (string, error) { return normalizeAccent(v) }
 
@@ -210,6 +224,13 @@ func (p ThemePatch) normalize() (ThemePatch, error) {
 			return out, err
 		}
 		out.Accent = &v
+	}
+	if p.Font != nil {
+		v, err := NormalizeFont(*p.Font)
+		if err != nil {
+			return out, err
+		}
+		out.Font = &v
 	}
 	return out, nil
 }

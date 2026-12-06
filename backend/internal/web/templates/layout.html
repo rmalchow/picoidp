@@ -6,27 +6,46 @@
 <meta name="color-scheme" content="light dark">
 {{with .Refresh}}<meta http-equiv="refresh" content="0;url={{.}}">
 {{end}}<title>{{block "title" .}}idp{{end}}</title>
-<link rel="preload" href="/static/roboto-condensed.woff2" as="font" type="font/woff2" crossorigin>
+{{with .Theme.FontPreload}}<link rel="preload" href="{{.}}" as="font" type="font/woff2" crossorigin>{{end}}
+<link rel="stylesheet" href="/static/fonts/fonts.css">
 <link rel="stylesheet" href="/static/idp.css">
 {{- with .Theme.CSS}}
 <link rel="stylesheet" href="{{.}}">{{end}}
 <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
 </head>
 <body class="{{block "page" .}}auth{{end}}{{if .Theme.Accent}} accent{{end}}{{if .Theme.Backdrop}} backdrop{{end}}">
+{{/* The top bar: the apps' kit top bar (frontend/projects/kit/src/top-bar.ts), drawn again from the same tokens (one-top-bar). */ -}}
 <header class="top">
-  <a class="brand" href="/" aria-label="{{.Theme.Wordmark}} home">{{if .Theme.Logo}}<img class="brand-logo" src="{{.Theme.Logo}}" alt="{{.Theme.Wordmark}}">{{else}}{{/* The built-in logo: docs/brand/builtin-logo.svg, verbatim (check.sh). */}}<svg class="brand-logo builtin" viewBox="12 9.422 23.136 23.136" fill="currentColor" aria-hidden="true" focusable="false"><path fill-rule="evenodd" d="M15 9.422H32.136A3 3 0 0 1 35.136 12.422V29.557A3 3 0 0 1 32.136 32.557H15A3 3 0 0 1 12 29.557V12.422A3 3 0 0 1 15 9.422ZM20.168 13.574H26.968A1.4 1.4 0 0 1 28.368 14.974V14.974A1.4 1.4 0 0 1 26.968 16.374H20.168A1.4 1.4 0 0 1 18.768 14.974V14.974A1.4 1.4 0 0 1 20.168 13.574Z"/></svg>{{end}}</a>
-  {{with .SignedIn}}<nav><a href="/profile/">{{.User.DisplayName}}</a><a href="/logout">Sign out</a></nav>{{end}}
+  <a class="brand" href="/" aria-label="{{.Theme.Wordmark}} home">{{if .Theme.Logo}}<img class="brand-logo" src="{{.Theme.Logo}}" alt="{{.Theme.Wordmark}}">{{else}}{{/* The built-in logo: docs/brand/builtin-logo.svg, verbatim (check.sh). */}}<svg class="brand-logo builtin" viewBox="12 9.422 23.136 23.136" fill="currentColor" aria-hidden="true" focusable="false"><path fill-rule="evenodd" d="M15 9.422H32.136A3 3 0 0 1 35.136 12.422V29.557A3 3 0 0 1 32.136 32.557H15A3 3 0 0 1 12 29.557V12.422A3 3 0 0 1 15 9.422ZM20.168 13.574H26.968A1.4 1.4 0 0 1 28.368 14.974V14.974A1.4 1.4 0 0 1 26.968 16.374H20.168A1.4 1.4 0 0 1 18.768 14.974V14.974A1.4 1.4 0 0 1 20.168 13.574Z"/></svg>{{end}}{{with .Theme.WordmarkText}}<span class="wordmark">{{.}}</span>{{end}}</a>
+{{- with .SignedIn}}
+  {{/* The account menu, as the apps' user menu, without script: <details>. The icons: Lucide 1.70.0 "chevron-down", "user", "log-out", verbatim (ISC; credited on /attributions). */}}<details class="account">
+    <summary aria-label="{{.User.DisplayName}}, account menu"><span class="avatar">{{with $.Avatar}}<img src="{{.}}" alt="">{{else}}<span aria-hidden="true">{{$.Initials}}</span>{{end}}</span><span class="name">{{.User.DisplayName}}</span><svg class="caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg></summary>
+    <nav class="menu" aria-label="{{.User.DisplayName}}">
+      <a href="/profile/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg> My profile</a>
+      <hr>
+      <a href="/logout"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/></svg> Sign out</a>
+    </nav>
+  </details>
+{{- end}}
 </header>
 <main class="card">
 {{- with .Client}}
 <p class="client-band"><span class="client-logo{{if not .Logo}} none{{end}}" aria-hidden="true">{{if .Logo}}<img src="{{.Logo}}" alt="">{{else}}{{/* The generic application icon: Lucide 1.70.0 "plug", verbatim (ISC; credited on /attributions), as the apps' <idp-app-logo>. */}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M12 22v-5"/><path d="M15 8V2"/><path d="M17 8a1 1 0 0 1 1 1v4a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1z"/><path d="M9 8V2"/></svg>{{end}}</span><span class="client-name"><span class="visually-hidden">{{.Lead}}</span> {{.Name}}</span></p>
-{{- end}}
-{{- block "messages" .}}
-{{if .Error}}<p class="msg msg-error" role="alert">{{.Error}}</p>{{end}}
-{{if .Notice}}<p class="msg msg-notice" role="status">{{.Notice}}</p>{{end}}
 {{- end}}
 {{template "content" .}}
 </main>
 </body>
 </html>
 {{end}}
+{{/* A page's error and notice, which every page places after its heading and lede (one-top-bar):
+     the error names its subject after it, and the field the error is about (.Field) points here. */}}
+{{define "messages"}}
+{{- if .Error}}<p class="msg msg-error" id="error" role="alert">{{.Error}}</p>
+{{end}}{{if .Notice}}<p class="msg msg-notice" role="status">{{.Notice}}</p>
+{{end}}{{end}}
+{{/* An input's marks when the page's error is about it: {{template "invalid" (eq $.Field "code")}}. */}}
+{{define "invalid"}}{{if .}} aria-invalid="true" aria-describedby="error"{{end}}{{end}}
+{{/* The way back to the sign-in page, keeping a return target (none: no parameter). */}}
+{{define "login-href"}}/login{{with .}}?return={{.}}{{end}}{{end}}
+{{/* Where Cancel leads: the return target, else My profile. */}}
+{{define "cancel-href"}}{{with .}}{{.}}{{else}}/profile/{{end}}{{end}}

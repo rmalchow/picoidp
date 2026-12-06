@@ -7,41 +7,30 @@ import (
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
+
+	"gitlab.rand0m.me/share/idp/backend/internal/db"
 )
 
-// notExpired restricts a membership query to rows still valid at now.
-func notExpired(q *gorm.DB, now time.Time) *gorm.DB {
-	return q.Where("(expires_at IS NULL OR expires_at > ?)", utc(now))
+// CurrentMembership is the condition "membership row m is current at now", for the alias m: it
+// has not expired (object-query design.md Decision 15). Every reader of current memberships uses
+// it; the readers of every row of a pair (AddMember, RemoveMember, the delete counts, the purge)
+// do not.
+func CurrentMembership(m string, now time.Time) (string, []any) {
+	return "(" + m + ".expires_at IS NULL OR " + m + ".expires_at > ?)", []any{db.UTC(now)}
 }
 
-// member is the user of a membership, as the audit names it.
-type member struct {
-	id   uuid.UUID
-	kind string
-	name string
-}
-
-// loadMember loads the user memberID; any other kind of object is refused naming member_id,
+// loadMember locates the user memberID; any other kind of object is refused naming member_id,
 // the request body's key.
-func loadMember(tx *gorm.DB, id uuid.UUID) (member, error) {
-	k, err := kind(tx, id)
-	if err != nil {
-		return member{}, err
+func loadMember(tx *gorm.DB, id uuid.UUID) (Object, error) {
+	o, err := Locate(tx, id)
+	if err == nil && o.Kind != KindUser {
+		err = &InvalidError{Field: "member_id", Reason: "must be a user"}
 	}
-	if k != KindUser {
-		return member{}, &InvalidError{Field: "member_id", Reason: "must be a user"}
-	}
-	var u User
-	err = take(tx, &u, id)
-	return member{id, k, u.Username}, err
+	return o, err
 }
 
-func membershipDetail(g Group, m member, ms Membership) map[string]any {
-	return map[string]any{
-		"group":      ref(g.ID, g.Name),
-		"member":     map[string]any{"id": m.id, "kind": m.kind, "name": m.name},
-		"expires_at": ms.ExpiresAt, "note": ms.Note,
-	}
+func membershipDetail(g Group, m Object, ms Membership) map[string]any {
+	return map[string]any{"group": ref(g.ID, g.Name), "member": principalRef(m), "expires_at": ms.ExpiresAt, "note": ms.Note}
 }
 
 // AddMember puts the user memberID into groupID. If it is already a member, the membership's
@@ -56,8 +45,8 @@ func (s *Service) AddMember(ctx context.Context, actor Actor, groupID, memberID 
 		if err := LockTree(tx); err != nil {
 			return err
 		}
-		var g Group
-		if err := take(tx, &g, groupID); err != nil {
+		g, err := loadGroup(tx, groupID)
+		if err != nil {
 			return err
 		}
 		m, err := loadMember(tx, memberID)
@@ -75,13 +64,13 @@ func (s *Service) AddMember(ctx context.Context, actor Actor, groupID, memberID 
 			}).Error; err != nil {
 				return err
 			}
-			return s.record(tx, actor, "membership.update", g.ID, KindGroup, &m.id, membershipDetail(g, m, ms))
+			return s.record(tx, actor, "membership.update", g.ID, KindGroup, &m.ID, membershipDetail(g, m, ms))
 		case errors.Is(err, gorm.ErrRecordNotFound):
-			ms = Membership{ID: uuid.Must(uuid.NewV7()), GroupID: groupID, MemberUserID: m.id, ExpiresAt: utcPtr(expiresAt), Note: note, CreatedAt: now, UpdatedAt: now}
+			ms = Membership{ID: uuid.Must(uuid.NewV7()), GroupID: groupID, MemberUserID: m.ID, ExpiresAt: utcPtr(expiresAt), Note: note, CreatedAt: now, UpdatedAt: now}
 			if err := tx.Create(&ms).Error; err != nil {
 				return err
 			}
-			return s.record(tx, actor, "membership.add", g.ID, KindGroup, &m.id, membershipDetail(g, m, ms))
+			return s.record(tx, actor, "membership.add", g.ID, KindGroup, &m.ID, membershipDetail(g, m, ms))
 		default:
 			return err
 		}
@@ -91,8 +80,8 @@ func (s *Service) AddMember(ctx context.Context, actor Actor, groupID, memberID 
 // RemoveMember deletes memberID's membership in groupID.
 func (s *Service) RemoveMember(ctx context.Context, actor Actor, groupID, memberID uuid.UUID) error {
 	return s.write(ctx, actor, ErrNotFound, func(tx *gorm.DB) error {
-		var g Group
-		if err := take(tx, &g, groupID); err != nil {
+		g, err := loadGroup(tx, groupID)
+		if err != nil {
 			return err
 		}
 		m, err := loadMember(tx, memberID)
@@ -106,33 +95,14 @@ func (s *Service) RemoveMember(ctx context.Context, actor Actor, groupID, member
 		if err := tx.Delete(&Membership{}, "id = ?", ms.ID).Error; err != nil {
 			return err
 		}
-		return s.record(tx, actor, "membership.remove", g.ID, KindGroup, &m.id, membershipDetail(g, m, ms))
+		return s.record(tx, actor, "membership.remove", g.ID, KindGroup, &m.ID, membershipDetail(g, m, ms))
 	})
 }
 
-// GroupsOf returns the groups userID is a member of at now, by name. Groups do not nest: this
-// is one lookup.
-func (s *Service) GroupsOf(ctx context.Context, userID uuid.UUID, now time.Time) ([]Group, error) {
-	return GroupsOfTx(s.db.WithContext(ctx), userID, now)
-}
-
-// GroupsOfTx is GroupsOf inside tx, for callers that need the memberships as their own
-// transaction sees them (access-control's grant rule).
+// GroupsOfTx returns the groups userID is a member of at now, by name, inside tx (groups do not
+// nest: one lookup).
 func GroupsOfTx(tx *gorm.DB, userID uuid.UUID, now time.Time) ([]Group, error) {
-	var gs []Group
-	err := tx.Model(&Group{}).
-		Joins("JOIN memberships ON memberships.group_id = user_groups.id").
-		Where("memberships.member_user_id = ?", userID).
-		Where("(memberships.expires_at IS NULL OR memberships.expires_at > ?)", utc(now)).
-		Order("user_groups.name_key").Find(&gs).Error
-	return gs, err
-}
-
-func groupsByID(tx *gorm.DB, ids []uuid.UUID) ([]Group, error) {
-	var gs []Group
-	if len(ids) == 0 {
-		return gs, nil
-	}
-	err := tx.Where("id IN ?", ids).Order("name_key").Find(&gs).Error
-	return gs, err
+	cur, args := CurrentMembership("m", now)
+	return loadGroups(objects(tx).Joins("JOIN memberships m ON m.group_id = o.id").
+		Where("m.member_user_id = ?", userID).Where(cur, args...).Order("o.name_key"))
 }

@@ -1,7 +1,6 @@
 package web
 
 import (
-	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
@@ -11,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"gitlab.rand0m.me/share/idp/backend/internal/kek"
 	"gitlab.rand0m.me/share/idp/backend/internal/oidc"
 )
 
@@ -28,7 +28,7 @@ const (
 	adminDefault     = "/admin/"
 	adminEntry       = "/admin/login"
 	msgAdminFailed   = "Signing in to the administration failed."
-	msgAdminLeft     = "You have left the administration. You are still signed in to your account."
+	msgAdminLeft     = "You are signed out."
 	restartMark      = ".r"
 )
 
@@ -39,12 +39,6 @@ type adminFlow struct {
 }
 
 var b64 = base64.RawURLEncoding
-
-func random32() string {
-	b := make([]byte, 32)
-	_, _ = rand.Read(b)
-	return b64.EncodeToString(b)
-}
 
 // mountAdminHost adds the admin host's own routes: / and the admin API.
 func (h *handler) mountAdminHost(mux *http.ServeMux) {
@@ -108,7 +102,7 @@ func (h *handler) toAdminHost(w http.ResponseWriter, r *http.Request) {
 // adminLogin is GET /admin/login: the authorization-code flow with PKCE against the base host, for
 // the built-in admin client.
 func (h *handler) adminLogin(w http.ResponseWriter, r *http.Request) {
-	f := adminFlow{State: random32(), Verifier: random32(), Return: safeReturnOr(r.URL.Query().Get("return"), adminDefault)}
+	f := adminFlow{State: kek.Token(), Verifier: kek.Token(), Return: safeReturnOr(r.URL.Query().Get("return"), adminDefault)}
 	if r.URL.Query().Get("restart") == "1" {
 		f.State += restartMark
 	}
@@ -117,8 +111,7 @@ func (h *handler) adminLogin(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: adminFlowPrefix + f.State[:8], Value: sealed, Path: "/", MaxAge: int(adminFlowTTL.Seconds()),
-		Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+	cookie(w, adminFlowPrefix+f.State[:8], sealed, int(adminFlowTTL.Seconds()), http.SameSiteLaxMode)
 	challenge := sha256.Sum256([]byte(f.Verifier))
 	redirect(w, h.baseURL+"/oauth2/authorize?"+url.Values{
 		"response_type": {"code"}, "client_id": {oidc.AdminClientSlug}, "redirect_uri": {oidc.AdminCallback(h.adminOrigin())},
@@ -155,7 +148,7 @@ func (h *handler) adminCallback(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	cookie, err := h.oidc.AdminSignIn(r.Context(), q.Get("code"), f.Verifier)
+	session, err := h.oidc.AdminSignIn(r.Context(), q.Get("code"), f.Verifier)
 	if errors.Is(err, oidc.ErrAdminSignIn) {
 		failed()
 		return
@@ -170,14 +163,14 @@ func (h *handler) adminCallback(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	setAdminCookie(w, cookie)
-	http.SetCookie(w, &http.Cookie{Name: name, Value: "", Path: "/", MaxAge: -1, Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+	setAdminCookie(w, session)
+	cookie(w, name, "", -1, http.SameSiteLaxMode)
 	redirect(w, f.Return)
 }
 
-// adminLogout is POST /admin/logout: it ends the admin session only and clears the proof of the
-// idp session it was made from, so that entering again asks for a factor (rework-sign-in §5). The
-// idp session stays.
+// adminLogout is POST /admin/logout, a complete sign-out: it ends the admin session and the idp
+// session it was made from (My profile included). On one host it clears both cookies; on its own
+// admin host it cannot reach the base host's cookie, whose session is gone all the same.
 func (h *handler) adminLogout(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie(adminCookie); err == nil && c.Value != "" && h.oidc != nil {
 		if err := h.oidc.AdminSignOut(r.Context(), c.Value); err != nil {
@@ -186,7 +179,10 @@ func (h *handler) adminLogout(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	clearAdminCookie(w)
-	h.render(w, r, http.StatusOK, "notice", &view{Notice: msgAdminLeft, Link: adminDefault, LinkText: "Enter the administration again"})
+	if h.adminOrigin() == h.baseURL {
+		clearCookie(w)
+	}
+	h.render(w, r, http.StatusOK, "notice", &view{Notice: msgAdminLeft, Link: adminDefault, LinkText: "Sign in again"})
 }
 
 // adminOrigin is the origin that serves the admin app: IDP_ADMIN_URL, else the base URL.

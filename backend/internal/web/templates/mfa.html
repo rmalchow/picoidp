@@ -4,12 +4,19 @@
 {{define "content"}}
 <h1>Confirm it's you</h1>
 {{if .StepUp}}<p>{{.Requires}} requires {{if .MFA.PasskeyOnly}}a passkey{{else}}two-step sign-in{{end}}.</p>
-{{end}}{{with .MFA}}
+{{end}}{{template "messages" .}}{{with .MFA}}
 {{if .None}}<p class="msg msg-error">None of your second factors is accepted here. Ask an administrator.</p>
-{{end}}{{if .TOTP}}
+{{end}}{{if $.UseRecovery}}
+<form method="post" action="/login/mfa">
+  <input type="hidden" name="method" value="recovery">{{template "stepup" $}}
+  <label><span>Recovery code</span> <input name="code" autocomplete="off" autocapitalize="off" spellcheck="false"{{template "invalid" (eq $.Field "code")}} required autofocus></label>
+  <button type="submit">Verify</button>
+</form>
+{{if or .TOTP .Passkey}}<p class="aside"><a href="/login/mfa{{if $.StepUp}}?return={{$.Return}}{{end}}">Use {{if .TOTP}}your authenticator app{{else}}a passkey{{end}} instead</a></p>
+{{end}}{{else}}{{if .TOTP}}
 <form method="post" action="/login/mfa">
   <input type="hidden" name="method" value="totp">{{template "stepup" $}}
-  <label><span>Code from your authenticator app</span> <input name="code" autocomplete="one-time-code" inputmode="numeric" maxlength="7" required autofocus></label>
+  <label><span>Code from your authenticator app</span> <input name="code" autocomplete="one-time-code" inputmode="numeric" maxlength="7" placeholder="6 digits"{{template "invalid" (eq $.Field "code")}} required autofocus></label>
   <button type="submit">Verify</button>
 </form>
 {{end}}{{if and (not $.StepUp) .PasskeyOnly}}
@@ -24,18 +31,10 @@
   <p class="msg msg-error" data-passkey-error hidden></p>
 </form>
 {{end}}
-{{if .Recovery}}
-<details class="recovery"{{if not (or .TOTP .Passkey)}} open{{end}}>
-  <summary>Use a recovery code</summary>
-  <form method="post" action="/login/mfa">
-    <input type="hidden" name="method" value="recovery">{{template "stepup" $}}
-    <label><span>Recovery code</span> <input name="code" autocomplete="off" autocapitalize="off" spellcheck="false" required></label>
-    <button type="submit">Verify</button>
-  </form>
-</details>
+{{if .Recovery}}<p class="aside"><a href="/login/mfa?use=recovery{{if $.StepUp}}&amp;return={{$.Return}}{{end}}">Use a recovery code</a></p>
+{{end}}{{end}}
 {{end}}
-{{end}}
-{{if .StepUp}}<p class="aside"><a href="/login?return={{.Return}}">Sign in again</a></p>
+{{if .StepUp}}<p class="aside"><a href="{{template "login-href" .Return}}">Sign in again</a></p>
 {{else}}<p class="aside"><a href="/login">Cancel</a></p>
 {{end}}<script src="/static/passkey.js" defer></script>
 {{end}}

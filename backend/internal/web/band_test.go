@@ -354,8 +354,13 @@ func TestBandLookupError(t *testing.T) {
 			Log: log, Profile: testApp}).Base(mux)
 		var fail atomic.Bool
 		if err := gdb.Callback().Query().Before("gorm:query").Register("test:fail-clients", func(db *gorm.DB) {
-			if fail.Load() && db.Statement.Table == "clients" {
-				_ = db.AddError(errors.New("clients unreadable"))
+			if !fail.Load() {
+				return
+			}
+			for _, j := range db.Statement.Joins { // the loaders join the kind row: "JOIN clients k …"
+				if strings.Contains(j.Name, "JOIN clients ") {
+					_ = db.AddError(errors.New("clients unreadable"))
+				}
 			}
 		}); err != nil {
 			t.Fatal(err)

@@ -20,7 +20,7 @@ func (h *handler) renderMFA(w http.ResponseWriter, r *http.Request, st *state, s
 	case err != nil:
 		h.fail(w, r, err)
 	default:
-		h.render(w, r, status, "mfa", &view{st: st, MFA: &p, Passkey: p.Passkey, Error: msg})
+		h.render(w, r, status, "mfa", &view{st: st, MFA: &p, Passkey: p.Passkey, Error: msg, Field: codeField(r, msg), UseRecovery: useRecovery(r, p)})
 	}
 }
 
@@ -72,7 +72,26 @@ func (h *handler) renderStepUp(w http.ResponseWriter, r *http.Request, st *state
 		return
 	}
 	p.Return = target
-	h.render(w, r, status, "mfa", &view{st: st, MFA: &p, Passkey: p.Passkey, Error: msg, Return: target, StepUp: true, Requires: requirer(target)})
+	h.render(w, r, status, "mfa", &view{st: st, MFA: &p, Passkey: p.Passkey, Error: msg, Field: codeField(r, msg), Return: target, StepUp: true,
+		Requires: requirer(target), UseRecovery: useRecovery(r, p)})
+}
+
+// codeField is the input an error of the second-factor page is about: the code field, after a
+// refused code (an authenticator or recovery code); none after a refused passkey.
+func codeField(r *http.Request, msg string) string {
+	if msg == "" || r.PostFormValue("method") == "passkey" {
+		return ""
+	}
+	return "code"
+}
+
+// useRecovery decides whether the second-factor page shows the recovery-code form in place of the
+// others: asked for (?use=recovery, or a recovery code just posted), or the only factor there is.
+func useRecovery(r *http.Request, p auth.Pending) bool {
+	if !p.Recovery {
+		return false
+	}
+	return r.URL.Query().Get("use") == "recovery" || r.PostFormValue("method") == "recovery" || (!p.TOTP && p.Passkey == nil)
 }
 
 func (h *handler) mfaForm(w http.ResponseWriter, r *http.Request, st *state) {

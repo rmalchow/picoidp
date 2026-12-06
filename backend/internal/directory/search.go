@@ -1,7 +1,6 @@
 package directory
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -10,565 +9,548 @@ import (
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 
 	"gitlab.rand0m.me/share/idp/backend/internal/db"
 )
 
-// Reach is where a caller holds a permission, in the terms SQL can filter on (admin-ux design.md
-// Decision 5): an object is in it when its path starts with one of Prefixes (the paths of folders
-// carrying a recursive entry), its id is in IDs (targets of non-recursive entries), or it is a
-// folder whose id is in Up (the folders above every target; read only). The empty Reach holds
-// nothing.
-type Reach struct {
-	Prefixes []string
-	IDs      []uuid.UUID
-	Up       []uuid.UUID
-}
-
 // idChunk bounds the ids of one IN list.
 const idChunk = 500
 
-// kindSpec names a kind's table and its key columns ("" where the kind has none): name is what
-// ranks 0 and 1 and the order compare, email rank 2, display rank 3, desc only matches.
-type kindSpec struct {
-	kind, table                string
-	name, email, display, desc string
+// UserState narrows the user rows of a listing; other kinds pass (object-query design.md
+// Decision 9).
+type UserState int
+
+const (
+	UsersAll      UserState = iota // every user
+	UsersActive                    // enabled, approved and not expired (User.Active)
+	UsersAwaiting                  // awaiting approval
+)
+
+// Condition is an SQL boolean over the row alias "o" (directory_objects), with its arguments: the
+// access condition package access renders (Decision 11). A Condition may use o.id, o.kind and
+// o.path. Its SQL is always bracketed by the builder; empty SQL is "1 = 0", never "no condition".
+type Condition struct {
+	SQL  string
+	Args []any
 }
 
-var specs = map[string]kindSpec{
-	KindFolder: {KindFolder, "folders", "name_key", "", "", ""},
-	KindUser:   {KindUser, "users", "username_key", "email_key", "display_name_key", ""},
-	KindGroup:  {KindGroup, "user_groups", "name_key", "", "", "description_key"},
-	KindClient: {KindClient, "clients", "slug", "", "name_key", ""},
+var unrestricted = &Condition{SQL: "1 = 1"}
+
+// Unrestricted is the one Condition that applies no access condition: for trusted callers only
+// (directory's own helpers, access's root short-cut, the dev seed). No HTTP handler names it.
+func Unrestricted() *Condition { return unrestricted }
+
+// ObjectQuery selects directory objects of every kind from the common table, one statement with
+// no join (Decision 9). Every set field narrows; all combine. Kinds empty: every kind. Q is folded
+// and contained in the name, display name or description key, or starts the email key. Under is a
+// folder's path: objects below it. Parent: the folder's direct children. MemberOf: users currently
+// in that group; Member: groups that user currently is in; PrincipalOf: the objects that client
+// lists. Users narrows user rows only. Allowed is required: the caller's access condition, or
+// Unrestricted(). After is the last id of the previous page; Limit 0 counts only. The built-in
+// admin client is never selected.
+type ObjectQuery struct {
+	Kinds       []string
+	IDs         []uuid.UUID
+	Q           string
+	Under       string
+	Parent      *uuid.UUID
+	MemberOf    *uuid.UUID
+	Member      *uuid.UUID
+	PrincipalOf *uuid.UUID
+	Users       UserState
+	Allowed     *Condition
+	After       *uuid.UUID
+	Limit       int
 }
 
-// kinds is the order of a search's kinds, for ties.
-var kinds = []string{KindFolder, KindUser, KindGroup, KindClient}
-
-// inReach is the SQL condition "the row is in reach" for a row of spec whose columns are prefixed
-// by col ("" or "users."), with its arguments. The empty Reach gives a condition no row meets.
-func inReach(spec kindSpec, col string, reach Reach) (string, []any) {
-	var parts []string
-	var args []any
-	if len(reach.Prefixes) > 0 {
-		likes := make([]string, len(reach.Prefixes))
-		for i, p := range reach.Prefixes {
-			// Paths hold only hex, '-' and '/': the pattern needs no escaping.
-			likes[i] = "path LIKE ?"
-			args = append(args, p+"%")
-		}
-		if spec.kind == KindFolder {
-			for i := range likes {
-				likes[i] = col + likes[i]
-			}
-			parts = append(parts, strings.Join(likes, " OR "))
-		} else {
-			parts = append(parts, col+"folder_id IN (SELECT id FROM folders WHERE "+strings.Join(likes, " OR ")+")")
-		}
-	}
-	ids := reach.IDs
-	if spec.kind == KindFolder {
-		ids = append(slices.Clone(ids), reach.Up...)
-	}
-	for chunk := range slices.Chunk(ids, idChunk) {
-		parts = append(parts, col+"id IN ?")
-		args = append(args, chunk)
-	}
-	if len(parts) == 0 {
-		return "1 = 0", nil
-	}
-	return "(" + strings.Join(parts, " OR ") + ")", args
+// Record is a directory object's list record, its common row: everything a listing searches,
+// ranks and shows (Decision 1). Kind-only fields are zero for other kinds.
+type Record struct {
+	Object
+	DisplayName   string // a user's display name, a client's name
+	Description   string // a group's description
+	Address       string // a user's email, a client's launch URL
+	Enabled       bool
+	ApprovedAt    *time.Time
+	ExpiresAt     *time.Time
+	EmailVerified bool
+	Logo          string // a client's logo, as Client.Logo
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
 }
+
+// Active is User.Active on the record.
+func (r Record) Active(now time.Time) bool {
+	return User{Enabled: r.Enabled, ApprovedAt: r.ApprovedAt, ExpiresAt: r.ExpiresAt}.Active(now)
+}
+
+func (r objectRow) record() Record {
+	return Record{
+		Object: r.object(), DisplayName: str(r.DisplayName), Description: str(r.Description), Address: str(r.Address),
+		Enabled: boolOf(r.Enabled), ApprovedAt: utcPtr(r.ApprovedAt), ExpiresAt: utcPtr(r.ExpiresAt),
+		EmailVerified: boolOf(r.EmailVerified), Logo: str(r.Logo), CreatedAt: db.UTC(r.CreatedAt), UpdatedAt: db.UTC(r.UpdatedAt),
+	}
+}
+
+// Item is an object's list record and, from Service.Item only, a user's or client's assembled
+// object (whose kind row holds more than the record); listings leave both nil.
+type Item struct {
+	Record
+	User   *User
+	Client *Client
+}
+
+// Page is one page of a listing.
+type Page = Rows[Item]
+
+// ErrUnknownCursor is an After that names no row the same query without it would list.
+var ErrUnknownCursor = errors.New("unknown cursor")
+
+// errNoAccess is an ObjectQuery without Allowed: a programming error, not "find nothing".
+var errNoAccess = errors.New("directory: ObjectQuery without Allowed")
 
 // escapeLike escapes a folded key for LIKE with '!' as the escape character.
 func escapeLike(k string) string {
 	return strings.NewReplacer("!", "!!", "%", "!%", "_", "!_").Replace(k)
 }
 
-// likePattern is a substring LIKE pattern for the folded q, with '!' as the escape character.
-func likePattern(q string) string { return "%" + escapeLike(db.Key(q)) + "%" }
+// qCondition is Q's condition on the common keys: contained in the name, display or description
+// key, or starting the email key (address_key is NULL but for users). A NULL key matches no LIKE.
+func qCondition(k string) (string, []any) {
+	sub, pre := "%"+escapeLike(k)+"%", escapeLike(k)+"%"
+	return "o.name_key LIKE ? ESCAPE '!' OR o.display_key LIKE ? ESCAPE '!' OR o.description_key LIKE ? ESCAPE '!' " +
+		"OR o.address_key LIKE ? ESCAPE '!'", []any{sub, sub, sub, pre}
+}
 
-// prefixPattern is a prefix LIKE pattern for the folded q: emails match from their start only, so
-// that a query does not find every address of a shared domain.
-func prefixPattern(q string) string { return escapeLike(db.Key(q)) + "%" }
-
-// rankSQL is the rank of a row of spec for the folded query k (Decision 5's table: 0 name equals
-// k, 1 name starts with k, 2 email starts with k, 3 display name starts with k, 4 anything else),
-// as SQL with its arguments. rankOf computes the same in Go.
-func rankSQL(spec kindSpec, k string) (string, []any) {
+// rankSQL is the rank of a row for the folded query k: 0 name equals k, 1 name starts with k, 2
+// email starts with k, 3 display name starts with k, 4 anything else (Decision 10).
+func rankSQL(k string) (string, []any) {
 	pre := escapeLike(k) + "%"
-	sql := "CASE WHEN " + spec.name + " = ? THEN 0 WHEN " + spec.name + " LIKE ? ESCAPE '!' THEN 1"
-	args := []any{k, pre}
-	if spec.email != "" {
-		sql += " WHEN " + spec.email + " LIKE ? ESCAPE '!' THEN 2"
-		args = append(args, pre)
-	}
-	if spec.display != "" {
-		sql += " WHEN " + spec.display + " LIKE ? ESCAPE '!' THEN 3"
-		args = append(args, pre)
-	}
-	return sql + " ELSE 4 END", args
+	return "CASE WHEN o.name_key = ? THEN 0 WHEN o.name_key LIKE ? ESCAPE '!' THEN 1 " +
+		"WHEN o.address_key LIKE ? ESCAPE '!' THEN 2 WHEN o.display_key LIKE ? ESCAPE '!' THEN 3 ELSE 4 END", []any{k, pre, pre, pre}
 }
 
-// keysOf returns the name, email and display-name keys of an item's row.
-func keysOf(it Item) (name, email, display string) {
-	switch r := it.Row.(type) {
-	case Folder:
-		return r.NameKey, "", ""
-	case User:
-		return r.UsernameKey, r.EmailKey, r.DisplayNameKey
-	case Group:
-		return r.NameKey, "", ""
-	case Client:
-		return r.Slug, "", r.NameKey
-	}
-	return "", "", ""
+// sqlParts is a conjunction under construction: every fragment bracketed, unconditionally
+// (review C1: GORM brackets a Where only when it sees " OR " or " AND " with single spaces).
+type sqlParts struct {
+	parts []string
+	args  []any
 }
 
-// rankOf is rankSQL in Go, for the cursor and for merging kinds; 0 when k is empty.
-func rankOf(it Item, k string) int {
-	if k == "" {
-		return 0
+func (p *sqlParts) add(sql string, args ...any) {
+	if strings.TrimSpace(sql) == "" {
+		sql = "1 = 0"
 	}
-	name, email, display := keysOf(it)
-	switch {
-	case name == k:
-		return 0
-	case strings.HasPrefix(name, k):
-		return 1
-	case email != "" && strings.HasPrefix(email, k):
-		return 2
-	case display != "" && strings.HasPrefix(display, k):
-		return 3
-	}
-	return 4
+	p.parts = append(p.parts, "("+sql+")")
+	p.args = append(p.args, args...)
 }
 
-// FindQuery selects objects of one kind (Decision 5). Q is contained in the name, display-name or
-// description key, or starts the email key. Only objects in Reach are found, unless Everywhere,
-// which only trusted callers (the dev seed) set: no HTTP handler does. Under is a folder's path:
-// only objects in it or below (folders: below it). Parent, when set, keeps only the direct
-// children of that folder: folders whose parent it is, other kinds whose folder it is. Users are
-// active ones unless Inactive; only those awaiting approval with Awaiting, whatever Inactive says.
-// After is the last id of the previous page; Limit 0 counts only.
-type FindQuery struct {
-	Kind       string
-	Q          string
-	Reach      Reach
-	Everywhere bool
-	Under      string
-	Parent     *uuid.UUID
-	Inactive   bool
-	Awaiting   bool
-	After      *uuid.UUID
-	Limit      int
-}
+func (p *sqlParts) sql() string { return strings.Join(p.parts, " AND ") }
 
-// Page is one page of a listing: Next is the id to pass as After for the following page, nil
-// on the last; Total counts every match.
-type Page struct {
-	Items []Item
-	Next  *uuid.UUID
-	Total int64
-}
+// clone is a copy that adds without touching p.
+func (p sqlParts) clone() sqlParts { return sqlParts{slices.Clone(p.parts), slices.Clone(p.args)} }
 
-// ErrUnknownCursor is an After that names no row the same query without it would list.
-var ErrUnknownCursor = errors.New("unknown cursor")
-
-// filtered is the query of q's kind with every filter but the cursor.
-func (s *Service) filtered(tx *gorm.DB, spec kindSpec, q FindQuery) *gorm.DB {
-	f := tx.Table(spec.table)
-	if !q.Everywhere {
-		sql, args := inReach(spec, "", q.Reach)
-		f = f.Where(sql, args...)
+// where is q's conjunction without the cursor. With filter the kinds are a row filter
+// ("o.kind + 0"), not an index range: see kindFilter.
+func (q ObjectQuery) where(now time.Time, filter bool) (sqlParts, error) {
+	var p sqlParts
+	if q.Allowed == nil {
+		return p, errNoAccess
 	}
-	if q.Q != "" {
-		p := likePattern(q.Q)
-		var ors []string
-		var args []any
-		for _, c := range []string{spec.name, spec.email, spec.display, spec.desc} {
-			if c != "" {
-				ors = append(ors, c+" LIKE ? ESCAPE '!'")
-				if c == spec.email {
-					args = append(args, prefixPattern(q.Q))
-				} else {
-					args = append(args, p)
-				}
-			}
+	if len(q.IDs) > idChunk {
+		return p, &InvalidError{Field: "id", Reason: "too many"}
+	}
+	p.add("o.id <> ?", AdminClientID)
+	if len(q.Kinds) > 0 && len(q.Kinds) < len(objectKinds) {
+		ns, err := kindNumbers(q.Kinds)
+		if err != nil {
+			return p, err
 		}
-		f = f.Where("("+strings.Join(ors, " OR ")+")", args...)
+		if filter {
+			p.add("o.kind + 0 IN ?", ns)
+		} else {
+			p.add("o.kind IN ?", ns)
+		}
+	}
+	if q.IDs != nil {
+		if len(q.IDs) == 0 {
+			p.add("1 = 0")
+		} else {
+			p.add("o.id IN ?", q.IDs)
+		}
+	}
+	if k := db.Key(q.Q); k != "" {
+		sql, args := qCondition(k)
+		p.add(sql, args...)
 	}
 	if q.Under != "" {
-		if spec.kind == KindFolder {
-			f = f.Where("path LIKE ? AND path <> ?", q.Under+"%", q.Under)
-		} else {
-			f = f.Where("folder_id IN (SELECT id FROM folders WHERE path LIKE ?)", q.Under+"%")
+		ids, err := PathIDs(q.Under)
+		if err != nil {
+			return p, err
 		}
+		p.add("o.path >= ? AND o.path < ? AND o.id <> ?", q.Under, PathEnd(q.Under), ids[len(ids)-1])
 	}
 	if q.Parent != nil {
-		if spec.kind == KindFolder {
-			f = f.Where("parent_id = ?", *q.Parent)
-		} else {
-			f = f.Where("folder_id = ?", *q.Parent)
-		}
+		p.add("o.parent_id = ?", *q.Parent)
 	}
-	switch spec.kind {
-	case KindUser:
-		switch {
-		case q.Awaiting:
-			f = f.Where("approved_at IS NULL")
-		case !q.Inactive:
-			f = f.Where("enabled = ? AND approved_at IS NOT NULL AND (expires_at IS NULL OR expires_at > ?)", true, s.ts())
-		}
-	case KindClient:
-		f = f.Where("id <> ?", AdminClientID)
+	cur, curArgs := CurrentMembership("m", now)
+	if q.MemberOf != nil {
+		p.add("o.id IN (SELECT m.member_user_id FROM memberships m WHERE m.group_id = ? AND "+cur+")", append([]any{*q.MemberOf}, curArgs...)...)
 	}
-	return f
+	if q.Member != nil {
+		p.add("o.id IN (SELECT m.group_id FROM memberships m WHERE m.member_user_id = ? AND "+cur+")", append([]any{*q.Member}, curArgs...)...)
+	}
+	if q.PrincipalOf != nil {
+		p.add("o.id IN (SELECT cp.principal_id FROM client_principals cp WHERE cp.client_id = ?)", *q.PrincipalOf)
+	}
+	switch q.Users {
+	case UsersActive:
+		active, args := ActiveUser("o", now)
+		p.add("o.kind <> ? OR "+active, append([]any{KindUserN}, args...)...)
+	case UsersAwaiting:
+		p.add("o.kind <> ? OR o.approved_at IS NULL", KindUserN)
+	}
+	if q.Allowed != unrestricted {
+		p.add(q.Allowed.SQL, q.Allowed.Args...)
+	}
+	return p, nil
 }
 
-// Find returns a page of the objects q selects, by rank (with a Q), then name key, then id.
-func (s *Service) Find(ctx context.Context, q FindQuery) (Page, error) {
-	tx := s.db.WithContext(ctx)
-	spec, ok := specs[q.Kind]
-	if !ok {
-		return Page{}, &InvalidError{Field: "kind", Reason: "unknown kind"}
+// Query is q's statement without the cursor, order and limit: the common table aliased o,
+// filtered, for callers that select from it themselves (access's checks).
+func Query(tx *gorm.DB, q ObjectQuery, now time.Time) (*gorm.DB, error) {
+	p, err := q.where(now, false)
+	if err != nil {
+		return nil, err
 	}
-	var page Page
-	if err := s.filtered(tx, spec, q).Count(&page.Total).Error; err != nil {
+	return objects(tx).Where(p.sql(), p.args...), nil
+}
+
+// Readable returns which of ids the condition allows (a relation listing's unreadable rows).
+func (s *Service) Readable(ctx context.Context, allowed *Condition, ids []uuid.UUID) (map[uuid.UUID]bool, error) {
+	out := map[uuid.UUID]bool{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	q, err := Query(s.db.WithContext(ctx), ObjectQuery{IDs: ids, Allowed: allowed}, s.now())
+	if err != nil {
+		return nil, err
+	}
+	var got []uuid.UUID
+	if err := q.Pluck("o.id", &got).Error; err != nil {
+		return nil, err
+	}
+	for _, id := range got {
+		out[id] = true
+	}
+	return out, nil
+}
+
+// Find returns a page of the objects q selects: without Q by kind (folders, users, groups,
+// clients), name key and id; with Q by rank, name key, kind and id (Decision 10). One count.
+func (s *Service) Find(ctx context.Context, q ObjectQuery) (Page, error) {
+	return find(s.db.WithContext(ctx), q, s.now())
+}
+
+// sortable is the size of a result the page statement may sort rather than read in order.
+const sortable = 1000
+
+// kindFilter decides how the kinds are rendered (o.kind IN ?, an index range on (kind, name_key,
+// id), or o.kind + 0 IN ?, a row filter). The index serves the page's order, so the planner
+// likes it, and without statistics SQLite takes "kind = 1" for a handful of rows: a caller who
+// reads few users then walks every user. The kind is therefore a row filter when q is set (no
+// index serves LIKE '%k%'; MariaDB would otherwise fetch nearly every row through the index, 3×
+// slower than a scan), for the count of a restricted listing (the order does not matter), and
+// for its page when the count says the result is small enough to sort (total ≤ sortable,
+// total < 0 for the count itself). A wide listing keeps the index: reading users in order and
+// stopping after a page beats sorting most of them.
+func kindFilter(q ObjectQuery, total int64) bool {
+	return db.Key(q.Q) != "" || (q.Allowed != unrestricted && total <= sortable)
+}
+
+func find(tx *gorm.DB, q ObjectQuery, now time.Time) (Page, error) {
+	if k := db.Key(q.Q); k != "" && q.Limit > 0 {
+		return findRanked(tx, q, now, k)
+	}
+	c, err := q.where(now, kindFilter(q, -1))
+	if err != nil {
 		return Page{}, err
 	}
-	page.Items = []Item{}
-	if q.Limit <= 0 {
+	page := Page{Items: []Item{}}
+	if err := objects(tx).Where(c.sql(), c.args...).Count(&page.Total).Error; err != nil {
+		return Page{}, err
+	}
+	if q.Limit <= 0 || page.Total == 0 {
 		return page, nil
 	}
-	k := db.Key(q.Q)
-	rank, rankArgs := "", []any(nil)
-	if k != "" {
-		rank, rankArgs = rankSQL(spec, k)
+	p, err := q.where(now, kindFilter(q, page.Total))
+	if err != nil {
+		return Page{}, err
 	}
-	rows := s.filtered(tx, spec, q)
+	rows := p.clone()
 	if q.After != nil {
-		cur, err := s.load(tx, spec, s.filtered(tx, spec, q).Where("id = ?", *q.After))
-		if err != nil {
+		var cur []struct {
+			Kind    int    `gorm:"column:kind"`
+			NameKey string `gorm:"column:name_key"`
+		}
+		c := p.clone()
+		c.add("o.id = ?", *q.After)
+		if err := objects(tx).Select("o.kind, o.name_key").Where(c.sql(), c.args...).Find(&cur).Error; err != nil {
 			return Page{}, err
 		}
 		if len(cur) == 0 {
 			return Page{}, ErrUnknownCursor
 		}
-		key, _, _ := keysOf(cur[0])
-		if rank == "" {
-			rows = rows.Where("("+spec.name+" > ? OR ("+spec.name+" = ? AND id > ?))", key, key, cur[0].ID)
-		} else {
-			r := rankOf(cur[0], k)
-			var args []any
-			args = append(append(args, rankArgs...), r)
-			args = append(append(args, rankArgs...), r, key)
-			args = append(append(args, rankArgs...), r, key, cur[0].ID)
-			rows = rows.Where("(("+rank+") > ? OR (("+rank+") = ? AND "+spec.name+" > ?) OR (("+rank+") = ? AND "+
-				spec.name+" = ? AND id > ?))", args...)
-		}
+		kc, nc, id := cur[0].Kind, cur[0].NameKey, *q.After
+		rows.add("o.kind > ? OR (o.kind = ? AND (o.name_key > ? OR (o.name_key = ? AND o.id > ?)))", kc, kc, nc, nc, id)
 	}
-	order := clause.OrderBy{Expression: clause.Expr{SQL: spec.name + ", id", WithoutParentheses: true}}
-	if rank != "" {
-		order = clause.OrderBy{Expression: clause.Expr{SQL: rank + ", " + spec.name + ", id", Vars: rankArgs, WithoutParentheses: true}}
-	}
-	items, err := s.load(tx, spec, rows.Clauses(order).Limit(q.Limit+1))
-	if err != nil {
+	var rs []objectRow
+	if err := objects(tx).Where(rows.sql(), rows.args...).Select("o.*").Order("o.kind, o.name_key, o.id").
+		Limit(q.Limit + 1).Find(&rs).Error; err != nil {
 		return Page{}, err
 	}
-	if len(items) > q.Limit {
-		items = items[:q.Limit]
-		next := items[len(items)-1].ID
-		page.Next = &next
-	}
-	page.Items = items
+	fill(&page, rs, q.Limit)
 	return page, nil
 }
 
-// Search finds objects of every kind matching q.Q, at most q.Limit, merged by rank, name key and
-// id; users of every state. Each kind is read with q's filters (Find's), so the reach and the
-// ranking are Find's.
-func (s *Service) Search(ctx context.Context, q FindQuery) ([]Item, error) {
-	k := db.Key(q.Q)
-	type ranked struct {
-		Item
-		rank int
-		key  string
-		kind int
-	}
-	var all []ranked
-	for i, kind := range kinds {
-		kq := q
-		kq.Kind, kq.Inactive, kq.After = kind, true, nil
-		page, err := s.Find(ctx, kq)
-		if err != nil {
-			return nil, err
-		}
-		for _, it := range page.Items {
-			key, _, _ := keysOf(it)
-			all = append(all, ranked{it, rankOf(it, k), key, i})
-		}
-	}
-	slices.SortStableFunc(all, func(a, b ranked) int {
-		return cmp.Or(cmp.Compare(a.rank, b.rank), cmp.Compare(a.key, b.key), cmp.Compare(a.kind, b.kind))
-	})
-	out := make([]Item, 0, min(len(all), q.Limit))
-	for _, r := range all {
-		if len(out) == q.Limit {
-			break
-		}
-		out = append(out, r.Item)
-	}
-	return out, nil
-}
-
-// load runs q (on spec's table) into rows of spec's kind and returns them as items.
-func (s *Service) load(tx *gorm.DB, spec kindSpec, q *gorm.DB) ([]Item, error) {
-	var (
-		fs []Folder
-		us []User
-		gs []Group
-		cs []Client
-	)
-	var dst any
-	switch spec.kind {
-	case KindFolder:
-		dst = &fs
-	case KindUser:
-		dst = &us
-	case KindGroup:
-		dst = &gs
-	default:
-		dst = &cs
-	}
-	if err := q.Find(dst).Error; err != nil {
-		return nil, err
-	}
-	var folderIDs []uuid.UUID
-	for _, u := range us {
-		folderIDs = append(folderIDs, u.FolderID)
-	}
-	for _, g := range gs {
-		folderIDs = append(folderIDs, g.FolderID)
-	}
-	for _, c := range cs {
-		folderIDs = append(folderIDs, c.FolderID)
-	}
-	paths, err := folderPaths(tx, folderIDs)
+// findRanked is find with q: every row of the kinds is tested anyway (no index serves
+// LIKE '%k%'), so the page and the count come from one pass, the count as a window over the
+// filtered rows and the cursor applied outside it. Only a page past the last row (empty, with a
+// cursor) counts again.
+func findRanked(tx *gorm.DB, q ObjectQuery, now time.Time, k string) (Page, error) {
+	p, err := q.where(now, true)
 	if err != nil {
-		return nil, err
+		return Page{}, err
 	}
-	// items() puts kinds in a fixed order; a load is one kind, so the query's order stays.
-	return items(fs, us, gs, cs, paths), nil
+	rank, rankArgs := rankSQL(k)
+	var after sqlParts
+	if q.After != nil {
+		var cur []struct {
+			Kind    int    `gorm:"column:kind"`
+			NameKey string `gorm:"column:name_key"`
+			QRank   int    `gorm:"column:q_rank"`
+		}
+		c := p.clone()
+		c.add("o.id = ?", *q.After)
+		if err := objects(tx).Select("o.kind, o.name_key, "+rank+" AS q_rank", rankArgs...).Where(c.sql(), c.args...).
+			Find(&cur).Error; err != nil {
+			return Page{}, err
+		}
+		if len(cur) == 0 {
+			return Page{}, ErrUnknownCursor
+		}
+		r, kc, nc, id := cur[0].QRank, cur[0].Kind, cur[0].NameKey, *q.After
+		after.add("o.q_rank > ? OR (o.q_rank = ? AND (o.name_key > ? OR (o.name_key = ? AND "+
+			"(o.kind > ? OR (o.kind = ? AND o.id > ?)))))", r, r, nc, nc, kc, kc, id)
+	}
+	// The window runs over the narrow columns only; the page's rows are read after the limit.
+	inner := objects(tx).Select("o.id, o.kind, o.name_key, "+rank+" AS q_rank, COUNT(*) OVER () AS q_total", rankArgs...).
+		Where(p.sql(), p.args...)
+	limited := tx.Table("(?) o", inner)
+	if len(after.parts) > 0 {
+		limited = limited.Where(after.sql(), after.args...)
+	}
+	limited = limited.Order("o.q_rank, o.name_key, o.kind, o.id").Limit(q.Limit + 1)
+	var rs []struct {
+		Obj    objectRow `gorm:"embedded"`
+		QTotal int64     `gorm:"column:q_total"`
+	}
+	if err := tx.Table("(?) x", limited).Joins("JOIN directory_objects o ON o.id = x.id").Select("o.*, x.q_total").
+		Order("x.q_rank, x.name_key, x.kind, x.id").Find(&rs).Error; err != nil {
+		return Page{}, err
+	}
+	page := Page{Items: []Item{}}
+	if len(rs) == 0 {
+		if q.After == nil {
+			return page, nil
+		}
+		err := objects(tx).Where(p.sql(), p.args...).Count(&page.Total).Error
+		return page, err
+	}
+	page.Total = rs[0].QTotal
+	objs := make([]objectRow, len(rs))
+	for i, r := range rs {
+		objs[i] = r.Obj
+	}
+	fill(&page, objs, q.Limit)
+	return page, nil
 }
 
-// folderPaths returns the path of each of the folders.
-func folderPaths(tx *gorm.DB, ids []uuid.UUID) (map[uuid.UUID]string, error) {
-	paths := map[uuid.UUID]string{}
-	for chunk := range slices.Chunk(ids, idChunk) {
-		var fs []Folder
-		if err := tx.Select("id", "path").Where("id IN ?", chunk).Find(&fs).Error; err != nil {
-			return nil, err
-		}
-		for _, f := range fs {
-			paths[f.ID] = f.Path
-		}
+// fill puts rs, fetched with one row more than limit, into p's items and its next cursor.
+func fill(p *Page, rs []objectRow, limit int) {
+	if len(rs) > limit {
+		rs = rs[:limit]
+		next := rs[len(rs)-1].ID
+		p.Next = &next
 	}
-	return paths, nil
+	for _, r := range rs {
+		p.Items = append(p.Items, Item{Record: r.record()})
+	}
 }
 
-// Items returns the objects with the given ids that exist, with their rows, by id. The reserved
-// admin client is none of them.
+// Items returns the list records of the objects among ids that exist, by id, one read per 500
+// ids. The reserved admin client is none of them.
 func (s *Service) Items(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]Item, error) {
 	tx := s.db.WithContext(ctx)
 	out := map[uuid.UUID]Item{}
 	for chunk := range slices.Chunk(ids, idChunk) {
-		for _, kind := range kinds {
-			spec := specs[kind]
-			q := tx.Table(spec.table).Where("id IN ?", chunk)
-			if kind == KindClient {
-				q = q.Where("id <> ?", AdminClientID)
-			}
-			its, err := s.load(tx, spec, q)
-			if err != nil {
-				return nil, err
-			}
-			for _, it := range its {
-				out[it.ID] = it
-			}
+		page, err := find(tx, ObjectQuery{IDs: chunk, Allowed: Unrestricted(), Limit: len(chunk)}, s.now())
+		if err != nil {
+			return nil, err
+		}
+		for _, it := range page.Items {
+			out[it.ID] = it
 		}
 	}
 	return out, nil
 }
 
-// MemberQuery selects entries of a members or memberships listing (Decision 9). Q matches the
-// name key of every entry, and the other search keys (email and display name, or description) of
-// the entries in ReadReach only, so that the filter tells nothing about an unreadable entry
-// beyond its name. Expiring keeps memberships with an expiry. After is the last entry's id of the
-// previous page.
-type MemberQuery struct {
-	Q         string
-	Expiring  bool
-	ReadReach Reach
-	After     *uuid.UUID
-	Limit     int
+// MappingQuery selects rows of a relation (Decision 17): the memberships of Group or of User, or
+// a client's principals. Q keeps rows whose related object matches it as the search matches and
+// that Read (the caller's read condition, required with Q) allows; Expiring keeps memberships with
+// an expiry; Kinds keeps principals of those kinds. Newest first; After is the cursor (a
+// membership id, a principal id); Limit 0 counts only.
+type MappingQuery struct {
+	Group, User *uuid.UUID
+	Q           string
+	Read        *Condition
+	Expiring    bool
+	Kinds       []string
+	After       *uuid.UUID
+	Limit       int
 }
 
-// MemberEntry is one membership seen from one side: ID is the member (members) or the group
-// (memberships).
-type MemberEntry struct {
-	ID        uuid.UUID
-	ExpiresAt *time.Time
-	Note      string
-}
-
-// MemberList is a page of MemberEntry, as Page.
-type MemberList struct {
-	Items []MemberEntry
+// Rows is one page of a listing: Next is the id to pass as After for the following page, nil on
+// the last; Total counts every match.
+type Rows[T any] struct {
+	Items []T
 	Next  *uuid.UUID
 	Total int64
 }
 
-// MemberPage returns the unexpired members of a group, by username key, then id.
-func (s *Service) MemberPage(ctx context.Context, groupID uuid.UUID, q MemberQuery) (MemberList, error) {
-	tx := s.db.WithContext(ctx)
-	var g Group
-	if err := take(tx, &g, groupID); err != nil {
-		return MemberList{}, err
-	}
-	return s.relationPage(tx, specs[KindUser], "member_user_id", "group_id", groupID, q)
+// ClientPrincipalRow is one row of a client's principals, the principal's kind from its common row.
+type ClientPrincipalRow struct {
+	ClientID      uuid.UUID `gorm:"column:client_id"`
+	PrincipalID   uuid.UUID `gorm:"column:principal_id"`
+	PrincipalKind string    `gorm:"-"`
+	Kind          int       `gorm:"column:kind"`
+	CreatedAt     time.Time `gorm:"column:created_at"`
 }
 
-// MembershipPage returns the unexpired memberships of a user, by group name key, then id.
-func (s *Service) MembershipPage(ctx context.Context, userID uuid.UUID, q MemberQuery) (MemberList, error) {
-	tx := s.db.WithContext(ctx)
-	var u User
-	if err := take(tx, &u, userID); err != nil {
-		return MemberList{}, err
+// related adds Q's join of the related object's common row (alias o, joined on col) and its
+// conditions, and the kinds of that object.
+func (q MappingQuery) related(f *gorm.DB, p *sqlParts, col string) (*gorm.DB, error) {
+	k := db.Key(q.Q)
+	if k != "" && q.Read == nil {
+		return nil, errNoAccess
 	}
-	return s.relationPage(tx, specs[KindGroup], "group_id", "member_user_id", userID, q)
+	if k == "" && len(q.Kinds) == 0 {
+		return f, nil
+	}
+	if len(q.Kinds) > 0 {
+		ns, err := kindNumbers(q.Kinds)
+		if err != nil {
+			return nil, err
+		}
+		p.add("o.kind IN ?", ns)
+	}
+	if k != "" {
+		sql, args := qCondition(k)
+		p.add(sql, args...)
+		if q.Read != unrestricted {
+			p.add(q.Read.SQL, q.Read.Args...)
+		}
+	}
+	return f.Joins("JOIN directory_objects o ON o.id = " + col), nil
 }
 
-// relationPage lists the rows of other's table joined to the memberships whose own column is id.
-func (s *Service) relationPage(tx *gorm.DB, other kindSpec, join, own string, id uuid.UUID, q MemberQuery) (MemberList, error) {
-	t := other.table + "."
-	filtered := func() *gorm.DB {
-		f := tx.Table("memberships").Joins("JOIN "+other.table+" ON "+t+"id = memberships."+join).
-			Where("memberships."+own+" = ?", id).
-			Where("(memberships.expires_at IS NULL OR memberships.expires_at > ?)", s.ts())
-		if q.Expiring {
-			f = f.Where("memberships.expires_at IS NOT NULL")
-		}
-		if q.Q != "" {
-			p := likePattern(q.Q)
-			var extra []string
-			var extraArgs []any
-			for _, c := range []string{other.email, other.display, other.desc} {
-				if c != "" {
-					extra = append(extra, t+c+" LIKE ? ESCAPE '!'")
-					if c == other.email {
-						extraArgs = append(extraArgs, prefixPattern(q.Q))
-					} else {
-						extraArgs = append(extraArgs, p)
-					}
-				}
-			}
-			in, inArgs := inReach(other, t, q.ReadReach)
-			args := append([]any{p}, inArgs...)
-			f = f.Where("("+t+other.name+" LIKE ? ESCAPE '!' OR ("+in+" AND ("+strings.Join(extra, " OR ")+")))",
-				append(args, extraArgs...)...)
-		}
-		return f
+// newestFirst pages base, filtered by p, newest first by (created, key) (Decision 17): the count,
+// the cursor row under the same filter (ErrUnknownCursor when none), limit+1 rows from it. sel
+// selects a row; at gives a row's created and key.
+func newestFirst[T any](base *gorm.DB, p sqlParts, sel, created, key string, after *uuid.UUID, limit int,
+	at func(T) (time.Time, uuid.UUID)) (Rows[T], error) {
+	out := Rows[T]{Items: []T{}}
+	if err := base.Session(&gorm.Session{}).Where(p.sql(), p.args...).Count(&out.Total).Error; err != nil {
+		return out, err
 	}
-	type row struct {
-		ID        uuid.UUID  `gorm:"column:id"`
-		Skey      string     `gorm:"column:skey"`
-		ExpiresAt *time.Time `gorm:"column:expires_at"`
-		Note      string     `gorm:"column:note"`
-	}
-	sel := t + "id AS id, " + t + other.name + " AS skey, memberships.expires_at AS expires_at, memberships.note AS note"
-	var out MemberList
-	if err := filtered().Count(&out.Total).Error; err != nil {
-		return MemberList{}, err
-	}
-	out.Items = []MemberEntry{}
-	if q.Limit <= 0 {
+	if limit <= 0 || out.Total == 0 {
 		return out, nil
 	}
-	rows := filtered()
-	if q.After != nil {
-		var cur []row
-		if err := filtered().Select(sel).Where(t+"id = ?", *q.After).Scan(&cur).Error; err != nil {
-			return MemberList{}, err
+	if after != nil {
+		var c []T
+		cp := p.clone()
+		cp.add(key+" = ?", *after)
+		if err := base.Session(&gorm.Session{}).Select(sel).Where(cp.sql(), cp.args...).Find(&c).Error; err != nil {
+			return out, err
 		}
-		if len(cur) == 0 {
-			return MemberList{}, ErrUnknownCursor
+		if len(c) == 0 {
+			return out, ErrUnknownCursor
 		}
-		c := cur[0]
-		rows = rows.Where("("+t+other.name+" > ? OR ("+t+other.name+" = ? AND "+t+"id > ?))", c.Skey, c.Skey, c.ID)
+		t, id := at(c[0])
+		p.add(created+" < ? OR ("+created+" = ? AND "+key+" < ?)", t, t, id)
 	}
-	var rs []row
-	if err := rows.Select(sel).Order(t + other.name + ", " + t + "id").Limit(q.Limit + 1).Scan(&rs).Error; err != nil {
-		return MemberList{}, err
+	var rs []T
+	if err := base.Select(sel).Where(p.sql(), p.args...).Order(created + " DESC, " + key + " DESC").
+		Limit(limit + 1).Find(&rs).Error; err != nil {
+		return out, err
 	}
-	if len(rs) > q.Limit {
-		rs = rs[:q.Limit]
-		next := rs[len(rs)-1].ID
+	if len(rs) > limit {
+		rs = rs[:limit]
+		_, next := at(rs[len(rs)-1])
 		out.Next = &next
 	}
-	for _, r := range rs {
-		out.Items = append(out.Items, MemberEntry{ID: r.ID, ExpiresAt: utcPtr(r.ExpiresAt), Note: r.Note})
-	}
+	out.Items = rs
 	return out, nil
 }
 
-// FillSearchKeys computes the search keys (migration 00012) of rows that have a value but an
-// empty key: the rows written before the migration. Batches of 500; each row by a conditional
-// update, so a value changed meanwhile (by a writer that set its own key) keeps that key. It
-// returns the number of rows filled; a second run fills none.
-func (s *Service) FillSearchKeys(ctx context.Context) (int64, error) {
-	tx := s.db.WithContext(ctx)
-	var n int64
-	for _, c := range []struct{ table, value, key string }{
-		{"users", "display_name", "display_name_key"},
-		{"user_groups", "description", "description_key"},
-		{"clients", "name", "name_key"},
-	} {
-		var after *uuid.UUID
-		for {
-			var rows []struct {
-				ID uuid.UUID `gorm:"column:id"`
-				V  string    `gorm:"column:v"`
-			}
-			q := tx.Table(c.table).Select("id, " + c.value + " AS v").Where(c.key + " = '' AND " + c.value + " <> ''")
-			if c.table == "clients" {
-				q = q.Where("id <> ?", AdminClientID) // the reserved row is no directory object
-			}
-			if after != nil {
-				q = q.Where("id > ?", *after)
-			}
-			if err := q.Order("id").Limit(idChunk).Scan(&rows).Error; err != nil {
-				return n, err
-			}
-			for _, r := range rows {
-				done, err := fillKey(tx, c.table, c.value, c.key, r.ID, r.V)
-				if err != nil {
-					return n, err
-				}
-				n += done
-			}
-			if len(rows) < idChunk {
-				break
-			}
-			after = &rows[len(rows)-1].ID
-		}
+// MembershipRows returns a page of the current memberships of q.Group (members) or of q.User
+// (memberships), newest first by (created_at, id).
+func (s *Service) MembershipRows(ctx context.Context, q MappingQuery) (Rows[Membership], error) {
+	var p sqlParts
+	other := "m.group_id"
+	switch {
+	case q.Group != nil:
+		p.add("m.group_id = ?", *q.Group)
+		other = "m.member_user_id"
+	case q.User != nil:
+		p.add("m.member_user_id = ?", *q.User)
+	default:
+		return Rows[Membership]{}, errors.New("directory: MembershipRows without an anchor")
 	}
-	return n, nil
+	cur, curArgs := CurrentMembership("m", s.now())
+	p.add(cur, curArgs...)
+	if q.Expiring {
+		p.add("m.expires_at IS NOT NULL")
+	}
+	base, err := q.related(s.db.WithContext(ctx).Table("memberships m"), &p, other)
+	if err != nil {
+		return Rows[Membership]{}, err
+	}
+	out, err := newestFirst(base, p, "m.*", "m.created_at", "m.id", q.After, q.Limit,
+		func(m Membership) (time.Time, uuid.UUID) { return m.CreatedAt, m.ID })
+	for i, m := range out.Items {
+		out.Items[i].ExpiresAt, out.Items[i].CreatedAt, out.Items[i].UpdatedAt = utcPtr(m.ExpiresAt), db.UTC(m.CreatedAt), db.UTC(m.UpdatedAt)
+	}
+	return out, err
 }
 
-// fillKey sets the key of row id to Key(v), only while its key is empty and its value still v.
-func fillKey(tx *gorm.DB, table, value, key string, id uuid.UUID, v string) (int64, error) {
-	res := tx.Table(table).Where("id = ? AND "+key+" = '' AND "+value+" = ?", id, v).Update(key, db.Key(v))
-	return res.RowsAffected, res.Error
+// ClientPrincipalRows returns a page of a client's principals, newest first by (created_at,
+// principal_id).
+func (s *Service) ClientPrincipalRows(ctx context.Context, clientID uuid.UUID, q MappingQuery) (Rows[ClientPrincipalRow], error) {
+	var p sqlParts
+	p.add("cp.client_id = ?", clientID)
+	base, err := q.related(s.db.WithContext(ctx).Table("client_principals cp"), &p, "cp.principal_id")
+	if err != nil {
+		return Rows[ClientPrincipalRow]{}, err
+	}
+	if len(q.Kinds) == 0 && db.Key(q.Q) == "" {
+		base = base.Joins("JOIN directory_objects o ON o.id = cp.principal_id") // for the kind
+	}
+	out, err := newestFirst(base, p, "cp.client_id, cp.principal_id, o.kind, cp.created_at", "cp.created_at",
+		"cp.principal_id", q.After, q.Limit,
+		func(r ClientPrincipalRow) (time.Time, uuid.UUID) { return r.CreatedAt, r.PrincipalID })
+	for i, r := range out.Items {
+		out.Items[i].PrincipalKind, out.Items[i].CreatedAt = KindName(r.Kind), db.UTC(r.CreatedAt)
+	}
+	return out, err
 }

@@ -1,7 +1,7 @@
 {{define "subject"}}Your sign-in code for {{.Issuer}}{{end}}
 {{define "body"}}Hello {{.Name}},
 
-someone asked to sign in as you on {{.Issuer}}.
+you (or someone else) asked to sign in to your account on {{.Issuer}}.
 
 Your code is {{.Code}}
 

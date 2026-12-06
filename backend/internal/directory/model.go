@@ -5,7 +5,7 @@
 // images in theme.go and image.go, sign-in and sign-up policy in policy.go, values fixed by
 // configuration in configured.go), lookups by id, page and search (browse.go, search.go), and
 // the audit trail of every write (model.go). Not here: credentials and sessions (package auth,
-// which also writes users.password_hash), grants and signing keys (oidc), ACL entries (access).
+// which owns users.password_hash; only the dev seed's Bulk writes it here), grants and signing keys (oidc), ACL entries (access).
 // Every write goes through Service, in one transaction with its audit event, which keeps the
 // tree's paths, the memberships and the audit record consistent. The service trusts its
 // caller: permission checks are package access's.
@@ -17,76 +17,89 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"gitlab.rand0m.me/share/idp/backend/internal/db"
 )
 
 // RootID is the root folder's fixed id, created by the migration.
 var RootID = uuid.MustParse("00000000-0000-0000-0000-000000000001")
 
-// AdminClientID is the id of the reserved clients row (migration 00008) under which the built-in
-// admin client's sign-ins are stored. It is not a directory object: Locate, Kind, Client,
+// AdminClientID is the id of the reserved client rows (the baseline migration) under which the
+// built-in admin client's sign-ins are stored. It is not a directory object: Locate, Client,
 // ClientBySlug, listings and search never return it.
 var AdminClientID = uuid.MustParse("00000000-0000-0000-0000-000000000002")
 
 // MaxDepth is the deepest a folder may sit, the root counting as 1.
 const MaxDepth = 16
 
-// Kinds of object, as stored in audit_events.target_kind and returned by Service.Kind.
+// Kinds of object, as stored in audit_events.target_kind and named by the API, and the numbers
+// directory_objects.kind stores for them, in the listing order (the baselines' name_unique column
+// relies on them too).
 const (
 	KindFolder = "folder"
 	KindUser   = "user"
 	KindGroup  = "group"
+	KindClient = "client" // an OIDC client (a relying party)
+
+	KindFolderN = 0
+	KindUserN   = 1
+	KindGroupN  = 2
+	KindClientN = 3
 )
 
-// Folder is a node of the tree. Path is "/<root-id>/…/<own-id>/", derived from ParentID.
+// Folder is a node of the tree. Path is "/<root-id>/…/<own-id>/", derived from ParentID. Like
+// User, Group and Client it is assembled by the loaders of objects.go from its rows; its
+// TableName names no table, so that a GORM query through it fails loudly.
 type Folder struct {
-	ID        uuid.UUID  `gorm:"column:id;primaryKey"`
-	ParentID  *uuid.UUID `gorm:"column:parent_id"`
-	Path      string     `gorm:"column:path"`
-	Name      string     `gorm:"column:name"`
-	NameKey   string     `gorm:"column:name_key"`
-	CreatedAt time.Time  `gorm:"column:created_at"`
-	UpdatedAt time.Time  `gorm:"column:updated_at"`
+	ID        uuid.UUID
+	ParentID  *uuid.UUID
+	Path      string
+	Name      string
+	NameKey   string
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
-func (Folder) TableName() string { return "folders" }
+func (Folder) TableName() string { return "use directory loaders: Folder" }
 
 // Depth is the number of folders from the root down to f, both included.
 func (f Folder) Depth() int { return len(f.Path) / pathSegment }
 
-// User is a person or technical account.
+// User is a person or technical account. FolderID is its folder, Path its own full path.
 type User struct {
-	ID          uuid.UUID `gorm:"column:id;primaryKey"`
-	FolderID    uuid.UUID `gorm:"column:folder_id"`
-	Username    string    `gorm:"column:username"`
-	UsernameKey string    `gorm:"column:username_key"`
-	Email       string    `gorm:"column:email"`
-	EmailKey    string    `gorm:"column:email_key"`
-	DisplayName string    `gorm:"column:display_name"`
+	ID          uuid.UUID
+	FolderID    uuid.UUID
+	Path        string
+	Username    string
+	UsernameKey string
+	Email       string
+	EmailKey    string
+	DisplayName string
 	// DisplayNameKey is Key(DisplayName), for search (never unique).
-	DisplayNameKey string     `gorm:"column:display_name_key"`
-	GivenName      string     `gorm:"column:given_name"`
-	FamilyName     string     `gorm:"column:family_name"`
-	Enabled        bool       `gorm:"column:enabled"`
-	ExpiresAt      *time.Time `gorm:"column:expires_at"`
+	DisplayNameKey string
+	GivenName      string
+	FamilyName     string
+	Enabled        bool
+	ExpiresAt      *time.Time
 	// ApprovedAt is when the user was approved; nil while the user awaits approval (signed up
 	// into a scope that requires it). Every other creation approves at once.
-	ApprovedAt *time.Time `gorm:"column:approved_at"`
+	ApprovedAt *time.Time
 	// EmailVerified: the current address was proven to receive mail (a sign-up link, a reset
 	// link, a verification code or link). Cleared by every change of Email.
-	EmailVerified bool `gorm:"column:email_verified"`
+	EmailVerified bool
 	// CodeWindowUntil: until when the address, set by an administrator, may receive sign-in codes
 	// while unverified (sign-in-by-code design.md); nil for none. Opened by an administrator's
 	// creation, email change and "Send sign-in" (CodeWindow from then).
-	CodeWindowUntil *time.Time `gorm:"column:code_window_until"`
-	CreatedAt       time.Time  `gorm:"column:created_at"`
-	UpdatedAt       time.Time  `gorm:"column:updated_at"`
+	CodeWindowUntil *time.Time
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
 }
 
 // CodeWindow is how long an address an administrator set may receive sign-in codes while
 // unverified.
 const CodeWindow = 7 * 24 * time.Hour
 
-func (User) TableName() string { return "users" }
+func (User) TableName() string { return "use directory loaders: User" }
 
 // Active reports whether the user is enabled, approved and not expired at now: the one rule
 // of who may be let in (self-signup design.md Decision 4).
@@ -94,23 +107,31 @@ func (u User) Active(now time.Time) bool {
 	return u.Enabled && u.ApprovedAt != nil && (u.ExpiresAt == nil || u.ExpiresAt.After(now))
 }
 
+// ActiveUser is Active as SQL on the user row at alias o, with its arguments: the one fragment of
+// the rule (as CurrentMembership is of a membership's). The caller guards the kind.
+func ActiveUser(o string, now time.Time) (string, []any) {
+	return "(" + o + ".enabled = ? AND " + o + ".approved_at IS NOT NULL AND (" + o + ".expires_at IS NULL OR " +
+		o + ".expires_at > ?))", []any{true, db.UTC(now)}
+}
+
 // Awaiting reports a user awaiting approval.
 func (u User) Awaiting() bool { return u.ApprovedAt == nil }
 
-// Group is a set of users and groups. Its name is unique across the directory.
+// Group is a set of users. Its name is unique across the directory.
 type Group struct {
-	ID          uuid.UUID `gorm:"column:id;primaryKey"`
-	FolderID    uuid.UUID `gorm:"column:folder_id"`
-	Name        string    `gorm:"column:name"`
-	NameKey     string    `gorm:"column:name_key"`
-	Description string    `gorm:"column:description"`
+	ID          uuid.UUID
+	FolderID    uuid.UUID
+	Path        string
+	Name        string
+	NameKey     string
+	Description string
 	// DescriptionKey is Key(Description), for search.
-	DescriptionKey string    `gorm:"column:description_key"`
-	CreatedAt      time.Time `gorm:"column:created_at"`
-	UpdatedAt      time.Time `gorm:"column:updated_at"`
+	DescriptionKey string
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
 }
 
-func (Group) TableName() string { return "user_groups" }
+func (Group) TableName() string { return "use directory loaders: Group" }
 
 // Membership puts one user into a group.
 type Membership struct {

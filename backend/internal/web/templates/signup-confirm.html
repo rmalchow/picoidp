@@ -1,7 +1,7 @@
 {{define "title"}}Create an account · {{.Theme.Wordmark}}{{end}}
 {{define "content"}}
 <h1>Create an account</h1>
-{{- with .Signup}}
+{{template "messages" .}}{{- with .Signup}}
 <p class="lede">Create the account <strong>{{.Username}}</strong> ({{.Email}})? Next you choose its password.</p>
 <form method="post" action="/signup/verify">
   <input type="hidden" name="token" value="{{.Token}}">

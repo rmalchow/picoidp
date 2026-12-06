@@ -4,6 +4,8 @@ import (
 	"context"
 	"time"
 
+	"gitlab.rand0m.me/share/idp/backend/internal/db"
+	"gitlab.rand0m.me/share/idp/backend/internal/directory"
 	"gitlab.rand0m.me/share/idp/backend/internal/stats"
 )
 
@@ -11,7 +13,7 @@ import (
 // included), expired mail codes, expired pending sign-ups and
 // sign-in statistics older than 13 months. It returns the number of rows deleted.
 func (s *Service) PurgeExpired(ctx context.Context, now time.Time) (int64, error) {
-	now = utc(now)
+	now = db.UTC(now)
 	gdb := s.db.WithContext(ctx)
 	var n int64
 	res := gdb.Where("expires_at < ? OR last_seen_at < ?", now, now.Add(-s.cfg.IdleTimeout)).Delete(&Session{})
@@ -19,7 +21,9 @@ func (s *Service) PurgeExpired(ctx context.Context, now time.Time) (int64, error
 		return n, res.Error
 	}
 	n += res.RowsAffected
-	res = gdb.Where("user_id IN (SELECT id FROM users WHERE enabled = ? OR approved_at IS NULL OR (expires_at IS NOT NULL AND expires_at <= ?))", false, now).Delete(&Session{})
+	active, args := directory.ActiveUser("o", now)
+	res = gdb.Where("user_id IN (SELECT o.id FROM directory_objects o WHERE o.kind = ? AND NOT "+active+")",
+		append([]any{directory.KindUserN}, args...)...).Delete(&Session{})
 	if res.Error != nil {
 		return n, res.Error
 	}

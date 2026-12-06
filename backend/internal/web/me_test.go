@@ -74,7 +74,7 @@ func TestMe(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := gdb.Table("users").Where("id = ?", u.ID).Updates(map[string]any{"password_hash": hash, "email_verified": true}).Error; err != nil {
+			if err := ready(gdb, hash, "id = ?", u.ID); err != nil {
 				t.Fatal(err)
 			}
 			users[name] = u
@@ -121,7 +121,7 @@ func TestMe(t *testing.T) {
 		if p := decodeBody[profileOut](t, s.call(t, "GET", "/api/me", alice, "", nil)); !p.EmailVerified {
 			t.Errorf("verified alice: %+v", p)
 		}
-		if err := gdb.Model(&directory.User{}).Where("id = ?", users["bob"].ID).Update("email_verified", false).Error; err != nil {
+		if err := gdb.Table("directory_objects").Where("id = ?", users["bob"].ID).Update("email_verified", false).Error; err != nil {
 			t.Fatal(err)
 		}
 		if p := decodeBody[profileOut](t, s.call(t, "GET", "/api/me", bob, "", nil)); p.EmailVerified {

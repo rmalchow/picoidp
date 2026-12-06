@@ -3,115 +3,41 @@ package directory
 import (
 	"context"
 	"errors"
-	"slices"
 	"time"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
-// Item is an object with its row: a Folder, User, Group or Client.
-type Item struct {
-	Object
-	Row any
-}
-
 // Locate finds any object by id; ErrNotFound if it is none (the reserved admin client included).
 func (s *Service) Locate(ctx context.Context, id uuid.UUID) (Object, error) {
 	return Locate(s.db.WithContext(ctx), id)
 }
 
-// Item returns one object with its row.
+// Item returns one object: its list record and, for a user or client, its assembled object, the
+// common row and its kind row.
 func (s *Service) Item(ctx context.Context, id uuid.UUID) (Item, error) {
 	tx := s.db.WithContext(ctx)
-	o, err := Locate(tx, id)
-	if err != nil {
-		return Item{}, err
+	if id == AdminClientID {
+		return Item{}, ErrNotFound
 	}
-	var row any
-	switch o.Kind {
-	case KindFolder:
-		var f Folder
-		err = take(tx, &f, id)
-		row = f
-	case KindUser:
-		var u User
-		err = take(tx, &u, id)
-		row = u
-	case KindGroup:
-		var g Group
-		err = take(tx, &g, id)
-		row = g
-	default:
-		var c Client
-		err = takeClient(tx, &c, id)
-		row = c
+	var r objectRow
+	if err := tx.Where("id = ?", id).Take(&r).Error; err != nil {
+		return Item{}, mapErr(err, ErrNotFound)
 	}
-	return Item{Object: o, Row: row}, err
-}
-
-// Children returns a page of what the folder holds, as Find does for one kind: its folders, users
-// (of every state), groups and clients, in that order, each kind by its name key, then id. One
-// cursor runs across the kinds; q's Reach (or Everywhere), After and Limit apply, Kind, Parent and
-// Inactive are set here. ErrUnknownCursor when After names no object of the listing.
-func (s *Service) Children(ctx context.Context, folderID uuid.UUID, q FindQuery) (Page, error) {
-	q.Parent, q.Inactive, q.Awaiting, q.Q, q.Under = &folderID, true, false, "", ""
-	ci := 0 // the kind the cursor is in
-	if q.After != nil {
-		o, err := s.Locate(ctx, *q.After)
-		if errors.Is(err, ErrNotFound) {
-			return Page{}, ErrUnknownCursor
-		} else if err != nil {
-			return Page{}, err
-		}
-		ci = slices.Index(kinds, o.Kind)
+	it := Item{Record: r.record()}
+	var err error
+	switch r.Kind {
+	case KindUserN:
+		var k userRow
+		err = tx.Where("id = ?", id).Take(&k).Error
+		it.User = ptr(r.user(k))
+	case KindClientN:
+		var k clientRow
+		err = tx.Where("id = ?", id).Take(&k).Error
+		it.Client = ptr(r.client(k))
 	}
-	page := Page{Items: []Item{}}
-	need, more := q.Limit, false
-	for i, kind := range kinds {
-		kq := q
-		kq.Kind, kq.After = kind, nil
-		switch {
-		case i < ci, need <= 0: // before the cursor's kind, or the page is full: counted only
-			kq.Limit = 0
-		default:
-			kq.Limit = need
-			if i == ci {
-				kq.After = q.After // Find refuses an After outside the listing
-			}
-		}
-		p, err := s.Find(ctx, kq)
-		if err != nil {
-			return Page{}, err
-		}
-		page.Total += p.Total
-		page.Items = append(page.Items, p.Items...)
-		need -= len(p.Items)
-		more = more || p.Next != nil || (i > ci && kq.Limit == 0 && p.Total > 0)
-	}
-	if more && len(page.Items) > 0 {
-		next := page.Items[len(page.Items)-1].ID
-		page.Next = &next
-	}
-	return page, nil
-}
-
-// items puts rows into one list, folders first; paths has the path of every leaf's folder.
-func items(fs []Folder, us []User, gs []Group, cs []Client, paths map[uuid.UUID]string) []Item {
-	out := make([]Item, 0, len(fs)+len(us)+len(gs)+len(cs))
-	for _, f := range fs {
-		out = append(out, Item{Object{ID: f.ID, Kind: KindFolder, Name: f.Name, Path: f.Path}, f})
-	}
-	for _, u := range us {
-		out = append(out, Item{Object{ID: u.ID, Kind: KindUser, Name: u.Username, Path: LeafPath(paths[u.FolderID], u.ID)}, u})
-	}
-	for _, g := range gs {
-		out = append(out, Item{Object{ID: g.ID, Kind: KindGroup, Name: g.Name, Path: LeafPath(paths[g.FolderID], g.ID)}, g})
-	}
-	for _, c := range cs {
-		out = append(out, Item{Object{ID: c.ID, Kind: KindClient, Name: c.Slug, Path: LeafPath(paths[c.FolderID], c.ID)}, c})
-	}
-	return out
+	return it, mapErr(err, ErrNotFound)
 }
 
 // ErrUnknownEvent is an audit cursor that names no event.

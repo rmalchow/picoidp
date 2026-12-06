@@ -84,6 +84,12 @@ func (s *Service) EndSessionGrants(ctx context.Context, sessionID uuid.UUID) err
 	return s.db.WithContext(ctx).Where("session_id = ?", sessionID).Delete(&grant{}).Error
 }
 
+// EndClientGrants revokes the sign-ins of one client made in a session: an application signing
+// the user out while the idp session stays.
+func (s *Service) EndClientGrants(ctx context.Context, sessionID, clientID uuid.UUID) error {
+	return s.db.WithContext(ctx).Where("session_id = ? AND client_id = ?", sessionID, clientID).Delete(&grant{}).Error
+}
+
 // consume runs a conditional update and reports whether exactly one row changed.
 func consume(res *gorm.DB) (bool, error) {
 	return res.RowsAffected == 1, res.Error

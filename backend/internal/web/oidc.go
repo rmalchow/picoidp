@@ -111,9 +111,8 @@ func (h *handler) rpLogout(w http.ResponseWriter, r *http.Request, st *state) {
 		return
 	}
 	// 1. Which client?
-	hintSID := ""
 	if hint != "" {
-		aud, sid, err := h.oidc.LogoutHint(r.Context(), hint)
+		aud, err := h.oidc.LogoutHint(r.Context(), hint)
 		if errors.Is(err, oidc.ErrInvalidToken) || (err == nil && clientID != "" && clientID != aud) {
 			// Nothing verified names the client: the default theme.
 			h.render(w, r, http.StatusBadRequest, "notice", &view{st: st, Notice: msgBadLogout, client: new(string)})
@@ -122,7 +121,7 @@ func (h *handler) rpLogout(w http.ResponseWriter, r *http.Request, st *state) {
 			h.fail(w, r, err)
 			return
 		}
-		clientID, hintSID = aud, sid
+		clientID = aud
 	}
 	themed := &clientID // the verified audience, else the given client_id
 	// 2. Where to go after?
@@ -145,23 +144,45 @@ func (h *handler) rpLogout(w http.ResponseWriter, r *http.Request, st *state) {
 			target += sep + url.Values{"state": {state}}.Encode()
 		}
 	}
-	// 3. Confirm or not?
+	// 3. Ask, always: sign out of the idp, or, for a named client, stay signed in and leave only
+	// that application (rp-logout-asks).
 	if st.cur == nil {
 		redirect(w, target)
 		return
 	}
-	if r.Method == http.MethodPost {
-		if !h.signedIn(w, r, st) {
-			return
-		}
-	} else if hintSID == "" || hintSID != st.cur.Session.ID.String() {
+	if r.Method != http.MethodPost {
 		hidden := map[string]string{}
 		for k, v := range map[string]string{"id_token_hint": hint, "client_id": clientID, "post_logout_redirect_uri": after, "state": state} {
 			if v != "" {
 				hidden[k] = v
 			}
 		}
-		h.render(w, r, http.StatusOK, "logout", &view{st: st, Action: "/oauth2/logout", Hidden: hidden, client: themed})
+		v := &view{st: st, Action: "/oauth2/logout", Hidden: hidden, client: themed}
+		if clientID != "" {
+			if c, err := h.dir.ClientBySlug(r.Context(), clientID); err == nil {
+				v.Leaving = c.Name
+			} else if !errors.Is(err, directory.ErrNotFound) {
+				h.fail(w, r, err)
+				return
+			}
+		}
+		h.render(w, r, http.StatusOK, "logout", v)
+		return
+	}
+	if !h.signedIn(w, r, st) {
+		return
+	}
+	if r.PostFormValue("stay") != "" && clientID != "" {
+		c, err := h.dir.ClientBySlug(r.Context(), clientID)
+		if err == nil {
+			err = h.oidc.EndClientGrants(r.Context(), st.cur.Session.ID, c.ID)
+		}
+		if err != nil && !errors.Is(err, directory.ErrNotFound) {
+			h.fail(w, r, err)
+			return
+		}
+		// On to My profile, whose apps the user goes on with; the application is left already.
+		redirect(w, "/profile/")
 		return
 	}
 	// 4. End: the session and every sign-in made in it.

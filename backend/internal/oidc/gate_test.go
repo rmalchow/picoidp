@@ -40,9 +40,9 @@ func (f *fx) user(folderID uuid.UUID, name string) directory.User {
 // list replaces c's principals with ids.
 func (f *fx) list(c directory.Client, ids ...uuid.UUID) {
 	f.t.Helper()
-	ps, err := f.dir.ClientPrincipals(ctx, c.ID)
+	ps, err := f.dir.Find(ctx, directory.ObjectQuery{PrincipalOf: &c.ID, Allowed: directory.Unrestricted(), Limit: 500})
 	f.must(err)
-	for _, p := range ps {
+	for _, p := range ps.Items {
 		f.must(f.dir.RemoveClientPrincipal(ctx, directory.System, c.ID, p.ID))
 	}
 	for _, id := range ids {

@@ -46,6 +46,7 @@ func TestAttributionsPage(t *testing.T) {
 				">Go standard library</a>",
 				// The fonts and the UI icons with their licence texts.
 				"SIL OPEN FONT LICENSE", "Copyright (c) 2026 Lucide Icons and Contributors",
+				"Noto Sans SC, Google Inc., from <code>@fontsource-variable/noto-sans-sc</code> 5.3.2", "Noto Sans Hebrew, Copyright 2024 The Noto Project Authors",
 			} {
 				if !strings.Contains(b, s) {
 					t.Errorf("%s: page lacks %q", host, s)

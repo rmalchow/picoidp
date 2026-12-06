@@ -9,10 +9,11 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"gitlab.rand0m.me/share/idp/backend/internal/db"
 	"gorm.io/gorm"
 )
 
-func newClient(t *testing.T, s *Service, slug string) Client {
+func addClient(t *testing.T, s *Service, slug string) Client {
 	t.Helper()
 	c, _, err := s.CreateClient(ctx, carol, RootID, ClientInput{Slug: slug, Name: slug, GrantTypes: []string{"authorization_code"},
 		RedirectURIs: []string{"https://" + slug + ".example.org/cb"}})
@@ -47,7 +48,7 @@ func storedRow(t *testing.T, gdb *gorm.DB, id uuid.UUID) Settings {
 	if len(rows) == 0 {
 		return Settings{}
 	}
-	rows[0].UpdatedAt = utc(rows[0].UpdatedAt)
+	rows[0].UpdatedAt = db.UTC(rows[0].UpdatedAt)
 	return rows[0]
 }
 
@@ -74,8 +75,8 @@ func TestConfigure(t *testing.T) {
 	each(t, func(t *testing.T, s *Service, gdb *gorm.DB) {
 		var logs bytes.Buffer
 		s.log = slog.New(slog.NewTextHandler(&logs, nil))
-		crm := newClient(t, s, "crm")
-		wiki := newClient(t, s, "wiki")
+		crm := addClient(t, s, "crm")
+		wiki := addClient(t, s, "wiki")
 		signups := must[Folder](t)(s.CreateFolder(ctx, carol, RootID, "signups"))
 		// The stored default names an existing folder and opens sign-up.
 		must[Settings](t)(s.UpdatePolicy(ctx, carol, PolicyPatch{AllowSignup: change(bp(true)), SignupFolderID: change(&signups.ID)}, nil))
@@ -145,7 +146,7 @@ func TestConfigure(t *testing.T) {
 			t.Errorf("Configured(wiki): %v", got)
 		}
 		// A client created after Configure gets nothing.
-		later := newClient(t, s, "later")
+		later := addClient(t, s, "later")
 		if _, own, found, _ := s.SettingsPair(ctx, later.ID); found || own.Theme.Heading != "" {
 			t.Errorf("later by id: %+v", own)
 		}
@@ -162,7 +163,7 @@ func TestConfigure(t *testing.T) {
 		if _, own := must2(t)(s.PageSettings(ctx, "crm")); own.Theme.Heading != "" {
 			t.Errorf("deleted crm by slug: %+v", own)
 		}
-		crm2 := newClient(t, s, "crm")
+		crm2 := addClient(t, s, "crm")
 		if _, own, found, _ := s.SettingsPair(ctx, crm2.ID); found || own.Theme.Heading != "" {
 			t.Errorf("recreated crm by id: %+v", own)
 		}
@@ -178,8 +179,8 @@ func TestConfigure(t *testing.T) {
 
 func TestConfiguredReads(t *testing.T) {
 	each(t, func(t *testing.T, s *Service, gdb *gorm.DB) {
-		crm := newClient(t, s, "crm")
-		wiki := newClient(t, s, "wiki")
+		crm := addClient(t, s, "crm")
+		wiki := addClient(t, s, "wiki")
 		signups := must[Folder](t)(s.CreateFolder(ctx, carol, RootID, "signups"))
 		other := must[Folder](t)(s.CreateFolder(ctx, carol, RootID, "other"))
 		storedLogo := must[ThemeImage](t)(NormalizeLogo(ctx, pngBytes(t, testImage(100, 50))))
@@ -288,7 +289,7 @@ func TestConfiguredReads(t *testing.T) {
 
 func TestConfiguredWrites(t *testing.T) {
 	each(t, func(t *testing.T, s *Service, gdb *gorm.DB) {
-		crm := newClient(t, s, "crm")
+		crm := addClient(t, s, "crm")
 		logo := must[ThemeImage](t)(NormalizeLogo(ctx, pngBytes(t, testImage(100, 50))))
 		must[Settings](t)(s.UpdateTheme(ctx, carol, DefaultSettingsID, ThemePatch{Accent: sp("#c2410c")}))
 		must[Settings](t)(s.UpdatePolicy(ctx, carol, PolicyPatch{SecondFactors: change(msp())}, nil))

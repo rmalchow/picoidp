@@ -84,8 +84,17 @@ func (s *Service) host() string {
 
 // newTOTP makes a new seed for u, sealed with bind (its flow).
 func (s *Service) newTOTP(u directory.User, bind totpState) (TOTPSetup, error) {
-	seed := make([]byte, seedBytes)
-	_, _ = rand.Read(seed)
+	bind.Seed = make([]byte, seedBytes)
+	_, _ = rand.Read(bind.Seed)
+	state, err := s.cfg.Keys.Seal("totp-enrol", bind, stateTTL)
+	if err != nil {
+		return TOTPSetup{}, err
+	}
+	return s.totpSetup(u, bind.Seed, state)
+}
+
+// totpSetup is the set-up of seed for u: its key, URI and QR code, with its sealed state.
+func (s *Service) totpSetup(u directory.User, seed []byte, state string) (TOTPSetup, error) {
 	secret := b32.EncodeToString(seed)
 	host := s.host()
 	uri := "otpauth://totp/" + url.PathEscape(host) + ":" + url.PathEscape(u.Username) +
@@ -95,11 +104,6 @@ func (s *Service) newTOTP(u directory.User, bind totpState) (TOTPSetup, error) {
 		return TOTPSetup{}, err
 	}
 	code.Scale = 4
-	bind.Seed = seed
-	state, err := s.cfg.Keys.Seal("totp-enrol", bind, stateTTL)
-	if err != nil {
-		return TOTPSetup{}, err
-	}
 	return TOTPSetup{
 		Secret: secret, URI: uri, State: state,
 		QR: "data:image/png;base64," + base64.StdEncoding.EncodeToString(code.PNG()),

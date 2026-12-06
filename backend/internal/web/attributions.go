@@ -15,8 +15,8 @@ import (
 type attributionsView struct {
 	Logos       []logoCredit
 	SimpleIcons string
-	Font        string // the OFL text of Roboto Condensed
-	Icons       string // the ISC text of Lucide, whose plug the sign-in pages draw
+	Fonts       []fontCredit // the fonts of static/fonts, each with its OFL text
+	Icons       string       // the ISC text of Lucide, whose plug the sign-in pages draw
 	Apps        []appList
 	Modules     []notices.Module
 }
@@ -123,10 +123,11 @@ func credit(l applogos.Logo, simpleIcons string) logoCredit {
 // attributionsPage serves GET /attributions on one host: apps are the app lists this host links.
 func (h *handler) attributionsPage(apps []appList) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		v := &attributionsView{SimpleIcons: applogos.SimpleIcons(), Font: fontLicence, Icons: iconLicence, Apps: apps, Modules: notices.Modules()}
+		v := &attributionsView{SimpleIcons: applogos.SimpleIcons(), Fonts: fontCredits, Icons: iconLicence, Apps: apps, Modules: notices.Modules()}
 		for _, l := range applogos.Logos() {
 			v.Logos = append(v.Logos, credit(l, v.SimpleIcons))
 		}
+		// The same page for every visitor: no session looked up, so no account menu.
 		h.render(w, r, http.StatusOK, "attributions", &view{Attributions: v})
 	}
 }

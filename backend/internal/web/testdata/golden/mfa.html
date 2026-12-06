@@ -5,25 +5,23 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title>Confirm it's you · PicoIDP</title>
-<link rel="preload" href="/static/roboto-condensed.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/static/fonts/roboto-condensed-latin.8d230115.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/fonts/fonts.css">
 <link rel="stylesheet" href="/static/idp.css">
 <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
 </head>
 <body class="auth">
 <header class="top">
   <a class="brand" href="/" aria-label="PicoIDP home"><svg class="brand-logo builtin" viewBox="12 9.422 23.136 23.136" fill="currentColor" aria-hidden="true" focusable="false"><path fill-rule="evenodd" d="M15 9.422H32.136A3 3 0 0 1 35.136 12.422V29.557A3 3 0 0 1 32.136 32.557H15A3 3 0 0 1 12 29.557V12.422A3 3 0 0 1 15 9.422ZM20.168 13.574H26.968A1.4 1.4 0 0 1 28.368 14.974V14.974A1.4 1.4 0 0 1 26.968 16.374H20.168A1.4 1.4 0 0 1 18.768 14.974V14.974A1.4 1.4 0 0 1 20.168 13.574Z"/></svg></a>
-  
 </header>
 <main class="card">
-
-
 
 <h1>Confirm it's you</h1>
 
 
 <form method="post" action="/login/mfa">
   <input type="hidden" name="method" value="totp">
-  <label><span>Code from your authenticator app</span> <input name="code" autocomplete="one-time-code" inputmode="numeric" maxlength="7" required autofocus></label>
+  <label><span>Code from your authenticator app</span> <input name="code" autocomplete="one-time-code" inputmode="numeric" maxlength="7" placeholder="6 digits" required autofocus></label>
   <button type="submit">Verify</button>
 </form>
 
@@ -37,15 +35,7 @@
   <p class="msg msg-error" data-passkey-error hidden></p>
 </form>
 
-
-<details class="recovery">
-  <summary>Use a recovery code</summary>
-  <form method="post" action="/login/mfa">
-    <input type="hidden" name="method" value="recovery">
-    <label><span>Recovery code</span> <input name="code" autocomplete="off" autocapitalize="off" spellcheck="false" required></label>
-    <button type="submit">Verify</button>
-  </form>
-</details>
+<p class="aside"><a href="/login/mfa?use=recovery">Use a recovery code</a></p>
 
 
 <p class="aside"><a href="/login">Cancel</a></p>

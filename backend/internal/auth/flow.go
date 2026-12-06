@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
+	"gitlab.rand0m.me/share/idp/backend/internal/db"
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
 )
 
@@ -189,7 +190,8 @@ func stampAndHash(tx *gorm.DB, userID uuid.UUID) (string, string, error) {
 		PasswordHash *string `gorm:"column:password_hash"`
 		Email        string  `gorm:"column:email"`
 	}
-	if err := tx.Table("users").Select("password_hash, email").Where("id = ?", userID).Take(&row).Error; err != nil {
+	if err := tx.Table("users k").Joins("JOIN directory_objects o ON o.id = k.id").
+		Select("k.password_hash, o.address AS email").Where("k.id = ?", userID).Take(&row).Error; err != nil {
 		return "", "", err
 	}
 	var totp []time.Time
@@ -217,7 +219,7 @@ func stampAndHash(tx *gorm.DB, userID uuid.UUID) (string, string, error) {
 	}
 	field(row.Email)
 	for _, t := range totp {
-		field("t" + utc(t).Format(time.RFC3339Nano))
+		field("t" + db.UTC(t).Format(time.RFC3339Nano))
 	}
 	for _, k := range keys {
 		field("k" + k)
@@ -240,11 +242,13 @@ func (s *Service) stampMatches(tx *gorm.DB, userID uuid.UUID, want string) error
 }
 
 // FlowPage is what a page of the flow shows: its return target, on the code page the code's
-// purpose, on the new-password page the username (for password managers), and whether an
-// enrolment link started it for the signed-in user ("Cancel" rather than "Not you?").
+// purpose and whether "Forgot your password?" asked for it (Reset), on the new-password page the
+// username (for password managers), and whether an enrolment link started it for the signed-in
+// user ("Cancel" rather than "Not you?").
 type FlowPage struct {
 	Return  string
 	Purpose string
+	Reset   bool
 	Name    string
 	Locked  bool
 }

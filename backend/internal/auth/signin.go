@@ -31,29 +31,27 @@ const (
 // signInUser is the one lookup of the first page: the user, whether they have a password and
 // whether they have a passkey.
 type signInUser struct {
-	directory.User `gorm:"embedded"`
-	HasPassword    bool `gorm:"column:has_password"`
-	HasPasskey     bool `gorm:"column:has_passkey"`
+	directory.User
+	HasPassword bool
+	HasPasskey  bool
 }
 
 // lookup is the first page's one query, the same for every name: a name that cannot name a user
 // (empty, over-long, not storable) is looked up as one that matches none. nil for no user.
 func (s *Service) lookup(ctx context.Context, login string) (*signInUser, error) {
-	key, col := "", "username_key"
+	key, cond := "", "o.name_unique = ?"
 	if login != "" && utf8.RuneCountInString(login) <= directory.MaxLogin && utf8.ValidString(login) && strings.IndexByte(login, 0) < 0 {
 		key = db.Key(login)
 		if strings.Contains(login, "@") {
-			col = "email_key"
+			cond = "o.address_key = ?"
 		}
 	}
-	var rows []signInUser
-	err := s.db.WithContext(ctx).Table("users").
-		Select("users.*, (users.password_hash IS NOT NULL) AS has_password, EXISTS (SELECT 1 FROM passkeys WHERE passkeys.user_id = users.id) AS has_passkey").
-		Where("users."+col+" = ?", key).Limit(1).Find(&rows).Error
-	if err != nil || len(rows) == 0 {
+	u, hasPassword, hasPasskey, found, err := directory.SignInUser(s.db.WithContext(ctx),
+		"EXISTS (SELECT 1 FROM passkeys WHERE passkeys.user_id = o.id)", cond, key)
+	if err != nil || !found {
 		return nil, err
 	}
-	return &rows[0], nil
+	return &signInUser{User: u, HasPassword: hasPassword, HasPasskey: hasPasskey}, nil
 }
 
 // noFirstFactor: no password, and no passkey while passkeys may sign in on their own.
@@ -214,7 +212,7 @@ func (s *Service) goSignInCode(ctx context.Context, st flowState, requester Requ
 // CodePage describes the code page of a flow waiting for a code.
 func (s *Service) CodePage(ctx context.Context, flow string) (FlowPage, error) {
 	st, _, err := s.openFlow(ctx, flow, flowCode)
-	return FlowPage{Return: st.R, Purpose: st.P}, err
+	return FlowPage{Return: st.R, Purpose: st.P, Reset: st.G}, err
 }
 
 // ResendCode sends the flow a new code under the same rules and caps as the first; the answer is
@@ -354,7 +352,7 @@ func (s *Service) SetNewPassword(ctx context.Context, flow, password string, req
 // writePassword writes the user's password hash and ends the user's sessions but keep, every
 // sign-in made with offline_access and the user's mail codes, and records the write.
 func (s *Service) writePassword(tx *gorm.DB, u directory.User, hash *string, keep *uuid.UUID, via string) error {
-	if err := tx.Model(&credential{}).Where("id = ?", u.ID).Update("password_hash", hash).Error; err != nil {
+	if err := SetPasswordHash(tx, u.ID, hash); err != nil {
 		return err
 	}
 	if err := s.endOthers(tx, u.ID, keep); err != nil {

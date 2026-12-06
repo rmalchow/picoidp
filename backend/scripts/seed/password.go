@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -90,20 +91,11 @@ func (p *password) check(username, email string) error {
 	return nil
 }
 
-// credential is the seed's view of a users row's password hash (auth's is unexported).
-type credential struct {
-	ID           uuid.UUID `gorm:"column:id;primaryKey"`
-	PasswordHash *string   `gorm:"column:password_hash"`
-}
-
-func (credential) TableName() string { return "users" }
-
 // adminMembers are the users directly in the group admins: the bootstrap admin, and whoever else.
 func (s *seeder) adminMembers(admins uuid.UUID) ([]directory.User, error) {
-	var us []directory.User
-	err := s.gdb.WithContext(s.ctx).Where("id IN (?)",
-		s.gdb.Model(&directory.Membership{}).Select("member_user_id").Where("group_id = ? AND member_user_id IS NOT NULL", admins)).
-		Order("username_key").Find(&us).Error
+	us, err := directory.UsersWhere(s.gdb.WithContext(s.ctx), "o.id IN (?)",
+		s.gdb.Model(&directory.Membership{}).Select("member_user_id").Where("group_id = ?", admins))
+	slices.SortFunc(us, func(a, b directory.User) int { return strings.Compare(a.UsernameKey, b.UsernameKey) })
 	return us, err
 }
 
@@ -140,26 +132,26 @@ func (s *seeder) checkPasswords(admins []directory.User) error {
 
 // setPassword gives u the password and marks its email verified, unless both hold already.
 func (s *seeder) setPassword(u directory.User) error {
-	var c credential
-	if err := s.gdb.WithContext(s.ctx).Where("id = ?", u.ID).Take(&c).Error; err != nil {
+	old, err := auth.PasswordHash(s.gdb.WithContext(s.ctx), u.ID)
+	if err != nil {
 		return err
 	}
 	same := false
-	if c.PasswordHash != nil {
-		ok, rehash, _ := s.pw.hasher.Verify(s.ctx, s.pw.of(u.Username), *c.PasswordHash)
+	if old != nil {
+		ok, rehash, _ := s.pw.hasher.Verify(s.ctx, s.pw.of(u.Username), *old)
 		same = ok && !rehash
 	}
 	if same && u.EmailVerified {
 		s.existing++
 		return nil
 	}
-	err := s.gdb.WithContext(s.ctx).Transaction(func(tx *gorm.DB) error {
+	err = s.gdb.WithContext(s.ctx).Transaction(func(tx *gorm.DB) error {
 		if !same {
 			h, err := s.pw.hasher.Hash(s.ctx, s.pw.of(u.Username))
 			if err != nil {
 				return err
 			}
-			if err := tx.Model(&credential{}).Where("id = ?", u.ID).Update("password_hash", h).Error; err != nil {
+			if err := auth.SetPasswordHash(tx, u.ID, &h); err != nil {
 				return err
 			}
 			if err := s.dir.Record(tx, directory.System, "user.password.set", u.ID, directory.KindUser, nil, map[string]any{"via": "seed"}); err != nil {
@@ -167,7 +159,7 @@ func (s *seeder) setPassword(u directory.User) error {
 			}
 		}
 		if !u.EmailVerified {
-			if err := tx.Model(&directory.User{}).Where("id = ?", u.ID).Update("email_verified", true).Error; err != nil {
+			if _, err := directory.MarkEmailVerified(tx, u.ID, u.Email); err != nil {
 				return err
 			}
 			return s.dir.Record(tx, directory.System, "user.email.verified", u.ID, directory.KindUser, nil,

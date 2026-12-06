@@ -29,9 +29,8 @@ var implies = map[Permission][]Permission{
 }
 
 var (
-	bits      = map[Permission]Set{}          // the bit of each permission
-	closures  = map[Permission]Set{}          // closure(p): everything holding p gives, p included
-	implyings = map[Permission][]Permission{} // implying(p): every permission whose closure holds p
+	bits     = map[Permission]Set{} // the bit of each permission
+	closures = map[Permission]Set{} // closure(p): everything holding p gives, p included
 )
 
 func init() {
@@ -53,17 +52,9 @@ func init() {
 		walk(p)
 		closures[p] = s
 	}
-	for _, p := range all {
-		for _, q := range all {
-			if closures[q].Has(p) {
-				implyings[p] = append(implyings[p], q)
-			}
-		}
-	}
 }
 
-func closure(p Permission) Set           { return closures[p] }
-func implying(p Permission) []Permission { return implyings[p] }
+func closure(p Permission) Set { return closures[p] }
 
 // Valid reports whether p is one of the eight permissions.
 func (p Permission) Valid() bool { _, ok := bits[p]; return ok }

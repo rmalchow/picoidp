@@ -1,10 +1,17 @@
 {{define "title"}}{{if .Enrol.Codes}}Save your recovery codes{{else}}Passkey added{{end}} · {{.Theme.Wordmark}}{{end}}
 {{define "content"}}
 {{if .Enrol.Codes}}<h1>Save your recovery codes</h1>
-<p class="lede">Each works once if you lose your factor.</p>
-<pre class="codes">{{range .Enrol.Codes}}{{.}}
+<p class="lede">Each works once, in place of your phone or key if you lose it.</p>
+{{template "messages" .}}<pre class="codes" id="codes">{{range .Enrol.Codes}}{{.}}
 {{end}}</pre>
-{{else}}<h1>Passkey added</h1>
+{{/* Shown by recovery.js where the clipboard can be written. The icon: Lucide 1.70.0 "copy", verbatim (ISC; credited on /attributions). */}}<button type="button" class="secondary copy" data-copy="codes" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg> <span aria-live="polite">Copy</span></button>
 {{end}}{{if .Enrol.PINHint}}<p class="msg msg-notice" role="status">Added as a second factor. To sign in with this key alone, give it a PIN.</p>
-{{end}}<a class="button" href="{{.Return}}">{{if .Enrol.Codes}}I saved them{{else}}Continue{{end}}</a>
-{{end}}
+{{end}}{{if .Enrol.Codes}}{{/* The way on stays a disabled button until the box is ticked: CSS alone (idp.css, .saved). */}}<div class="saved">
+<input type="checkbox" id="saved">
+<label for="saved" id="saved-label">Yes, I stored these safely</label>
+<button type="button" class="saved-off" disabled aria-describedby="saved-label">I saved them</button>
+<a class="button saved-on" href="{{.Return}}">I saved them</a>
+</div>
+<script src="/static/recovery.js" defer></script>
+{{else}}<a class="button" href="{{.Return}}">Continue</a>
+{{end}}{{end}}

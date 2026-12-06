@@ -43,7 +43,7 @@ func TestStatisticsAPI(t *testing.T) {
 			t.Fatal(err)
 		}
 		hash, _ := auth.NewHasher(bytes.Repeat([]byte("p"), 32), nil).Hash(ctx, testPassword)
-		if err := gdb.Table("users").Where("id = ?", walter.ID).Updates(map[string]any{"password_hash": hash, "email_verified": true}).Error; err != nil {
+		if err := ready(gdb, hash, "id = ?", walter.ID); err != nil {
 			t.Fatal(err)
 		}
 		f.grant(directory.RootID, walter.ID, access.Read, true)

@@ -4,7 +4,6 @@ import (
 	"context"
 	"slices"
 
-	"github.com/google/uuid"
 	"gorm.io/gorm"
 
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
@@ -62,58 +61,22 @@ func groupsClaim(tx *gorm.DB, c directory.Client, groups []directory.Group) ([]s
 		slices.Sort(out)
 		return out, nil
 	}
-	folderIDs := map[uuid.UUID]bool{}
+	// The names of every folder on the groups' paths, read in one statement; the root is left out.
+	paths := make([]string, len(groups))
+	for i, g := range groups {
+		paths[i] = g.Path
+	}
+	names, err := directory.PathNames(tx, paths)
+	if err != nil {
+		return nil, err
+	}
 	for _, g := range groups {
-		folderIDs[g.FolderID] = true
-	}
-	var folders []directory.Folder
-	if len(folderIDs) > 0 {
-		if err := tx.Where("id IN ?", mapKeys(folderIDs)).Find(&folders).Error; err != nil {
-			return nil, err
-		}
-	}
-	// The names of every folder on the paths, the root excluded.
-	below := map[uuid.UUID][]uuid.UUID{}
-	need := map[uuid.UUID]bool{}
-	for _, f := range folders {
-		ids, err := directory.PathIDs(f.Path)
+		p, err := directory.NamedPath(names, g.Path)
 		if err != nil {
 			return nil, err
 		}
-		below[f.ID] = ids[1:]
-		for _, id := range ids[1:] {
-			need[id] = true
-		}
-	}
-	names := map[uuid.UUID]string{}
-	if len(need) > 0 {
-		var all []directory.Folder
-		if err := tx.Where("id IN ?", mapKeys(need)).Find(&all).Error; err != nil {
-			return nil, err
-		}
-		for _, f := range all {
-			names[f.ID] = f.Name
-		}
-	}
-	paths := map[uuid.UUID]string{}
-	for _, f := range folders {
-		p := ""
-		for _, id := range below[f.ID] {
-			p += "/" + names[id]
-		}
-		paths[f.ID] = p
-	}
-	for _, g := range groups {
-		out = append(out, paths[g.FolderID]+"/"+g.Name)
+		out = append(out, p+"/"+g.Name)
 	}
 	slices.Sort(out)
 	return out, nil
-}
-
-func mapKeys(m map[uuid.UUID]bool) []uuid.UUID {
-	out := make([]uuid.UUID, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	return out
 }

@@ -30,6 +30,12 @@ func TestThemePatch(t *testing.T) {
 	if got := ok(ThemePatch{Accent: s("")}); *got.Accent != "" {
 		t.Errorf("empty accent %q", *got.Accent)
 	}
+	if got := ok(ThemePatch{Font: s("noto-sans")}); *got.Font != "noto-sans" {
+		t.Errorf("font %q", *got.Font)
+	}
+	if got := ok(ThemePatch{Font: s("roboto-condensed")}); *got.Font != "roboto-condensed" {
+		t.Errorf("font %q", *got.Font)
+	}
 	if got := ok(ThemePatch{Wordmark: s(strings.Repeat("é", 40))}); *got.Wordmark != strings.Repeat("é", 40) {
 		t.Error("40 characters")
 	}
@@ -47,6 +53,8 @@ func TestThemePatch(t *testing.T) {
 		field string
 	}{
 		{ThemePatch{Accent: s("#c40")}, "accent"},
+		{ThemePatch{Font: s("comic-sans")}, "font"},
+		{ThemePatch{Font: s("Noto Sans")}, "font"},
 		{ThemePatch{Accent: s("orange")}, "accent"},
 		{ThemePatch{Accent: s("rgb(1,2,3)")}, "accent"},
 		{ThemePatch{Wordmark: s(strings.Repeat("é", 41))}, "wordmark"},

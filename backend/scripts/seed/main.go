@@ -10,6 +10,9 @@
 //
 // The database must have been migrated and bootstrapped by the idp. IDP_DATABASE_URL names it;
 // SEED_DOMAIN is the email domain (the dev stack's BASE_DOMAIN).
+//
+// SEED_MODE=customers builds a large directory instead (customers.go): SEED_CUSTOMERS customers
+// (100) with SEED_USERS people (20,000) between them, written in bulk, once.
 package main
 
 import (
@@ -48,7 +51,23 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	mode, err := seedMode()
+	if err != nil {
+		return err
+	}
 	dir := directory.New(gdb, log)
+	if mode == "customers" {
+		cfg, err := customersConfigOf(os.Getenv)
+		if err != nil {
+			return err
+		}
+		n, err := seedCustomers(context.Background(), gdb, dir, cfg, domain, pw, os.Stdout)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("created %d\n", n)
+		return nil
+	}
 	acc := access.New(gdb, dir)
 	created, existing, err := apply(context.Background(), gdb, dir, acc, domain, pw, os.Stdout)
 	if err != nil {

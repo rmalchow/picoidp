@@ -144,7 +144,7 @@ func (h *handler) addClientPrincipal(w http.ResponseWriter, r *http.Request, a a
 	if !decode(w, r, &in) || !need(w, set, access.Write) {
 		return
 	}
-	if ok, err := h.usable(r.Context(), a, access.Read, in.PrincipalID); err != nil {
+	if ok, err := h.access.Can(r.Context(), a.id(), access.Read, in.PrincipalID); err != nil {
 		h.adminFail(w, r, err)
 		return
 	} else if !ok {

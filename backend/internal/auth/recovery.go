@@ -135,12 +135,6 @@ func (s *Service) SessionProved(ctx context.Context, id uuid.UUID) (bool, error)
 	return s.provedNow(ss[0].ProvedAt), nil
 }
 
-// ClearProof forgets the session's last proof, so that nothing made from a proof (an admin
-// session) is made again without a new one: the admin sign-out.
-func (s *Service) ClearProof(ctx context.Context, id uuid.UUID) error {
-	return s.db.WithContext(ctx).Model(&Session{}).Where("id = ?", id).Update("proved_at", nil).Error
-}
-
 // factorRemoved is what removing a factor in My profile does besides the removal (rework-sign-in
 // §9 req. 15): the recovery codes go with the last second factor, and the other sessions of cur's
 // user, every sign-in made with offline_access and the user's mail codes end. The caller mails

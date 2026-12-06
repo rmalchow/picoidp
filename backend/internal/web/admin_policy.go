@@ -173,7 +173,7 @@ func (h *handler) patchPolicy(w http.ResponseWriter, r *http.Request, a adm) {
 			return
 		}
 		if ok {
-			if ok, err = h.usable(r.Context(), a, access.Create, *f); err != nil {
+			if ok, err = h.access.Can(r.Context(), a.id(), access.Create, *f); err != nil {
 				h.adminFail(w, r, err)
 				return
 			}

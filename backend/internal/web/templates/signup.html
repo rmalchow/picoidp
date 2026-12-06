@@ -2,14 +2,14 @@
 {{define "content"}}
 <h1>Create an account</h1>
 <p class="lede">We email you a link. It leads you to choose a password.</p>
-{{- with .Signup}}
+{{template "messages" .}}{{- with .Signup}}
 <form method="post" action="/signup">
   <input type="hidden" name="return" value="{{$.Return}}">
-  <label><span>Username</span> <input name="username" value="{{.Username}}" autocomplete="username" maxlength="64" required autofocus>{{with index .Errors "username"}}<em class="field-error" role="alert">{{.}}</em>{{end}}</label>
-  <label><span>Email</span> <input type="email" name="email" value="{{.Email}}" autocomplete="email" maxlength="254" required>{{with index .Errors "email"}}<em class="field-error" role="alert">{{.}}{{if $.Signup.EmailTaken}} <a href="/login?return={{$.Return}}">Sign in</a>{{end}}</em>{{end}}</label>
-  <label><span>Display name (optional)</span> <input name="display_name" value="{{.DisplayName}}" autocomplete="name" maxlength="128">{{with index .Errors "display_name"}}<em class="field-error" role="alert">{{.}}</em>{{end}}</label>
+  <label><span>Username</span> <input name="username" value="{{.Username}}" autocomplete="username" maxlength="64"{{if index .Errors "username"}} aria-invalid="true" aria-describedby="username-error"{{end}} required autofocus>{{with index .Errors "username"}}<em class="field-error" id="username-error" role="alert">{{.}}</em>{{end}}</label>
+  <label><span>Email</span> <input type="email" name="email" value="{{.Email}}" autocomplete="email" maxlength="254"{{if index .Errors "email"}} aria-invalid="true" aria-describedby="email-error"{{end}} required>{{with index .Errors "email"}}<em class="field-error" id="email-error" role="alert">{{.}}{{if $.Signup.EmailTaken}} <a href="{{template "login-href" $.Return}}">Sign in</a>{{end}}</em>{{end}}</label>
+  <label><span>Display name (optional)</span> <input name="display_name" value="{{.DisplayName}}" autocomplete="name" maxlength="128"{{if index .Errors "display_name"}} aria-invalid="true" aria-describedby="display_name-error"{{end}}>{{with index .Errors "display_name"}}<em class="field-error" id="display_name-error" role="alert">{{.}}</em>{{end}}</label>
   <button type="submit">Create account</button>
 </form>
 {{- end}}
-<p class="aside"><a href="/login?return={{.Return}}">Back to sign in</a></p>
+<p class="aside"><a href="{{template "login-href" .Return}}">Back to sign in</a></p>
 {{end}}

@@ -19,7 +19,7 @@ const pw = "correct horse battery"
 // unverify clears alice's verified flag, as an administrator's change would.
 func (f *fixture) unverify(t *testing.T) {
 	t.Helper()
-	if err := f.gdb.Model(&directory.User{}).Where("id = ?", f.alice.ID).Update("email_verified", false).Error; err != nil {
+	if err := f.gdb.Table("directory_objects").Where("id = ?", f.alice.ID).Update("email_verified", false).Error; err != nil {
 		t.Fatal(err)
 	}
 }

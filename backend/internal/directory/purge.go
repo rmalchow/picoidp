@@ -6,13 +6,15 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+
+	"gitlab.rand0m.me/share/idp/backend/internal/db"
 )
 
 // PurgeExpired deletes the memberships expired at now and records one membership.expire event
 // for each row it actually deleted. A membership renewed in the meantime survives. It returns
 // the number deleted.
 func (s *Service) PurgeExpired(ctx context.Context, now time.Time) (int, error) {
-	now = utc(now)
+	now = db.UTC(now)
 	var rows []Membership
 	if err := s.db.WithContext(ctx).Where("expires_at <= ?", now).Find(&rows).Error; err != nil {
 		return 0, err
@@ -21,8 +23,8 @@ func (s *Service) PurgeExpired(ctx context.Context, now time.Time) (int, error) 
 	for _, ms := range rows {
 		deleted := false
 		err := s.write(ctx, System, ErrNotFound, func(tx *gorm.DB) error {
-			var g Group
-			if err := take(tx, &g, ms.GroupID); err != nil {
+			g, err := loadGroup(tx, ms.GroupID)
+			if err != nil {
 				return err
 			}
 			m, err := loadMember(tx, ms.MemberUserID)
@@ -34,7 +36,7 @@ func (s *Service) PurgeExpired(ctx context.Context, now time.Time) (int, error) 
 				return res.Error
 			}
 			deleted = true
-			return s.record(tx, System, "membership.expire", g.ID, KindGroup, &m.id, membershipDetail(g, m, ms))
+			return s.record(tx, System, "membership.expire", g.ID, KindGroup, &m.ID, membershipDetail(g, m, ms))
 		})
 		switch {
 		case errors.Is(err, ErrNotFound):

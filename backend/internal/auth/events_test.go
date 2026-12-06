@@ -135,13 +135,13 @@ func TestSignInEventsPassword(t *testing.T) {
 func TestSignInEventsInactive(t *testing.T) {
 	each(t, func(t *testing.T, f *fixture) {
 		f.counting()
-		if err := f.gdb.Model(&directory.User{}).Where("id = ?", f.alice.ID).Update("approved_at", nil).Error; err != nil {
+		if err := f.gdb.Table("directory_objects").Where("id = ?", f.alice.ID).Update("approved_at", nil).Error; err != nil {
 			t.Fatal(err)
 		}
 		if _, err := f.s.Login(ctx, "", "alice", pw, "", requester, ""); !errors.Is(err, ErrAwaitingApproval) {
 			t.Fatal(err)
 		}
-		if err := f.gdb.Model(&directory.User{}).Where("id = ?", f.alice.ID).Update("enabled", false).Error; err != nil {
+		if err := f.gdb.Table("directory_objects").Where("id = ?", f.alice.ID).Update("enabled", false).Error; err != nil {
 			t.Fatal(err)
 		}
 		if _, err := f.s.Login(ctx, "", "alice", pw, "", requester, ""); !errors.Is(err, ErrBadCredentials) {

@@ -46,9 +46,6 @@ func New(key []byte) *Keyring {
 	return &Keyring{key: key, kid: hex.EncodeToString(m.Sum(nil)[:4]), now: time.Now}
 }
 
-// KID names the key without revealing it.
-func (k *Keyring) KID() string { return k.kid }
-
 func (k *Keyring) subkey(purpose string) []byte {
 	b, err := hkdf.Key(sha256.New, k.key, nil, purpose, 32)
 	if err != nil {
@@ -140,4 +137,12 @@ func (k *Keyring) Open(purpose, token string, v any) error {
 		return ErrInvalid
 	}
 	return nil
+}
+
+// Token returns 256 random bits in base64url: every bearer token, code, state and secret the idp
+// hands out has this form.
+func Token() string {
+	b := make([]byte, 32)
+	_, _ = rand.Read(b)
+	return base64.RawURLEncoding.EncodeToString(b)
 }

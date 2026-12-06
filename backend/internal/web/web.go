@@ -21,6 +21,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"gitlab.rand0m.me/share/idp/backend/internal/access"
 	"gitlab.rand0m.me/share/idp/backend/internal/auth"
@@ -35,12 +36,12 @@ const cookieName = "__Host-idp_session"
 
 const csp = "default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; frame-ancestors 'none'"
 
-// cspScripts is the policy of the pages that carry the passkey script: csp plus the idp's own
-// scripts, no inline script.
+// cspScripts is the policy of the pages that carry the passkey script or the recovery codes'
+// copy script: csp plus the idp's own scripts, no inline script.
 const cspScripts = csp + "; script-src 'self'"
 
 // scripted are the templates rendered with cspScripts, whichever route and status renders them.
-var scripted = map[string]bool{"login": true, "login-password": true, "mfa": true, "enrol-passkey": true}
+var scripted = map[string]bool{"login": true, "login-password": true, "mfa": true, "enrol-passkey": true, "recovery": true}
 
 //go:embed templates/*.html
 var templateFS embed.FS
@@ -51,25 +52,17 @@ var stylesheet []byte
 //go:embed static/passkey.js
 var passkeyScript []byte
 
+//go:embed static/recovery.js
+var recoveryScript []byte
+
 // The punch mark (docs/brand/favicon.svg), as the pages' and the apps' icon; also at /favicon.ico, which browsers ask for
 // on pages without an icon link (SVG: every current browser takes it there).
 //
 //go:embed static/favicon.svg
 var favicon []byte
 
-// Roboto Condensed, variable weight, latin subset (@fontsource-variable/roboto-condensed 5.3.0,
-// SIL OFL 1.1: static/roboto-condensed-OFL.txt). Self-hosted: the pages make no outside requests.
-//
-//go:embed static/roboto-condensed.woff2
-var font []byte
-
-// The font's licence, shown on /attributions: the OFL asks that it accompany the font.
-//
-//go:embed static/roboto-condensed-OFL.txt
-var fontLicence string
-
 // Lucide's licence (the ISC part of its LICENSE, 1.70.0), shown on /attributions: the sign-in
-// pages draw its plug icon inline, also in a binary built without the web apps.
+// pages draw its plug, copy and account-menu icons inline, also in a binary built without the web apps.
 //
 //go:embed static/lucide-ISC.txt
 var iconLicence string
@@ -245,32 +238,23 @@ func (h *handler) mountShared(mux *http.ServeMux, adminHost bool) {
 	mux.HandleFunc("GET /theme/{name}", h.themeStylesheet)
 	mux.HandleFunc("GET /theme/{key}/logo", h.themeImage("logo"))
 	mux.HandleFunc("GET /theme/{key}/background", h.themeImage("background"))
-	mux.HandleFunc("GET /static/idp.css", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "text/css; charset=utf-8")
-		w.Header().Set("Cache-Control", "no-cache")
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		_, _ = w.Write(stylesheet)
-	})
-	mux.HandleFunc("GET /static/passkey.js", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-		w.Header().Set("Cache-Control", "no-cache")
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		_, _ = w.Write(passkeyScript)
-	})
-	icon := func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "image/svg+xml")
-		w.Header().Set("Cache-Control", "public, max-age=604800")
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		_, _ = w.Write(favicon)
+	// The embedded static files: the stylesheet and scripts revalidated, the icon cached; the fonts
+	// (fonts.go) under /static/fonts/.
+	static := func(contentType, cache string, body []byte) http.HandlerFunc {
+		return func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", contentType)
+			w.Header().Set("Cache-Control", cache)
+			w.Header().Set("X-Content-Type-Options", "nosniff")
+			_, _ = w.Write(body)
+		}
 	}
-	mux.HandleFunc("GET /static/favicon.svg", icon)
-	mux.HandleFunc("GET /favicon.ico", icon)
-	mux.HandleFunc("GET /static/roboto-condensed.woff2", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "font/woff2")
-		w.Header().Set("Cache-Control", "public, max-age=604800")
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		_, _ = w.Write(font)
-	})
+	const week = "public, max-age=604800"
+	mux.HandleFunc("GET /static/idp.css", static("text/css; charset=utf-8", "no-cache", stylesheet))
+	mux.HandleFunc("GET /static/passkey.js", static("text/javascript; charset=utf-8", "no-cache", passkeyScript))
+	mux.HandleFunc("GET /static/recovery.js", static("text/javascript; charset=utf-8", "no-cache", recoveryScript))
+	mux.HandleFunc("GET /static/favicon.svg", static("image/svg+xml", week, favicon))
+	mux.HandleFunc("GET /favicon.ico", static("image/svg+xml", week, favicon))
+	mux.HandleFunc("GET /static/fonts/{file}", fontFile)
 }
 
 // page sets the page headers and looks the session up before calling fn.
@@ -287,7 +271,8 @@ func (h *handler) page(fn func(http.ResponseWriter, *http.Request, *state)) http
 			h.fail(w, r, err)
 			return
 		}
-		fn(w, r, st)
+		// Carried for render: every page drawn for a signed-in user shows the account menu.
+		fn(w, r.WithContext(context.WithValue(r.Context(), stateKey{}, st)), st)
 	})
 }
 
@@ -303,6 +288,9 @@ func readForm(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxFormBody)
 	_ = r.ParseForm()
 }
+
+// stateKey carries a page request's state in its context (page), for render.
+type stateKey struct{}
 
 // lookup finds the request's session, clearing a cookie that names no valid session.
 func (h *handler) lookup(w http.ResponseWriter, r *http.Request) (*state, error) {
@@ -337,8 +325,14 @@ func (h *handler) gate(w http.ResponseWriter, r *http.Request) bool {
 	return true
 }
 
+// cookie sets a cookie the way the idp sets every one: host-wide, Secure, HttpOnly; maxAge as
+// http.Cookie's (0 for the browser session, -1 deletes it).
+func cookie(w http.ResponseWriter, name, value string, maxAge int, same http.SameSite) {
+	http.SetCookie(w, &http.Cookie{Name: name, Value: value, Path: "/", MaxAge: maxAge, Secure: true, HttpOnly: true, SameSite: same})
+}
+
 func setCookie(w http.ResponseWriter, value string) {
-	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: value, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+	cookie(w, cookieName, value, 0, http.SameSiteLaxMode)
 }
 
 // The pending sign-in flow, from the first page's name to the session (sign-in-by-code design.md
@@ -346,7 +340,7 @@ func setCookie(w http.ResponseWriter, value string) {
 const signInCookie = "__Host-idp_signin"
 
 func setSignIn(w http.ResponseWriter, value string) {
-	http.SetCookie(w, &http.Cookie{Name: signInCookie, Value: value, Path: "/", MaxAge: int(auth.FlowTTL.Seconds()), Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+	cookie(w, signInCookie, value, int(auth.FlowTTL.Seconds()), http.SameSiteLaxMode)
 }
 
 // flowOf is the request's sign-in flow cookie, "" for none.
@@ -357,13 +351,9 @@ func flowOf(r *http.Request) string {
 	return ""
 }
 
-func clearSignIn(w http.ResponseWriter) {
-	http.SetCookie(w, &http.Cookie{Name: signInCookie, Value: "", Path: "/", MaxAge: -1, Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
-}
+func clearSignIn(w http.ResponseWriter) { cookie(w, signInCookie, "", -1, http.SameSiteLaxMode) }
 
-func clearCookie(w http.ResponseWriter) {
-	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: "", Path: "/", MaxAge: -1, Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
-}
+func clearCookie(w http.ResponseWriter) { cookie(w, cookieName, "", -1, http.SameSiteLaxMode) }
 
 // view is the data of every template.
 type view struct {
@@ -371,11 +361,14 @@ type view struct {
 	Passkey      *auth.PasskeyOptions // the passkey form's request options and state, nil for none
 	PasskeyHint  string               // sign-in page: why the passkey sign-in requires user verification
 	MFA          *auth.Pending        // the second-factor page's factors
+	Leaving      string               // the RP-initiated logout's client, by name: offers to stay signed in
+	UseRecovery  bool                 // the second-factor page shows the recovery-code form instead of the others
 	Flow         *auth.FlowPage       // the code, new-password and enrolment pages: the flow's return target
 	Enrol        *enrolView           // the enrolment pages
 	EnrolWish    string               // sign-in page of an enrolment link: what it adds (auth.Enrol*)
 	Locked       bool                 // sign-in pages of an enrolment link with a session: the name is the session's
 	Error        string
+	Field        string // the input the Error is about, marked invalid; "" for none
 	Notice       string
 	Return       string
 	Login        string
@@ -391,6 +384,7 @@ type view struct {
 	Attributions *attributionsView // the attributions page
 	Theme        pageTheme         // filled by render
 	Client       *clientBand       // the band naming the client at the top of the card, nil for none (filled by render)
+	Avatar       string            // the signed-in user's avatar URL, "" for the initials (filled by render)
 
 	client  *string // when not nil, the client_id whose theme the page shows ("": the default)
 	builtin bool    // the error page: the built-in look, no lookup
@@ -404,12 +398,31 @@ type clientBand struct {
 	Logo string // host-relative logo URL, "" for the generic icon
 }
 
-// SignedIn is the user shown in the header, nil when signed out.
+// SignedIn is the user shown in the top bar's account menu, nil when signed out.
 func (v *view) SignedIn() *auth.Current {
 	if v.st == nil {
 		return nil
 	}
 	return v.st.cur
+}
+
+// Initials are what the account menu shows without an avatar, as the apps' <idp-avatar>: the
+// first letters of the display name's first and last word ("Frank R. Weiss": FW).
+func (v *view) Initials() string {
+	cur := v.SignedIn()
+	if cur == nil {
+		return ""
+	}
+	w := strings.Fields(cur.User.DisplayName)
+	if len(w) > 1 {
+		w = []string{w[0], w[len(w)-1]}
+	}
+	var b strings.Builder
+	for _, x := range w {
+		r, _ := utf8.DecodeRuneInString(x)
+		b.WriteString(strings.ToUpper(string(r)))
+	}
+	return b.String()
 }
 
 // CSRF is the form token of the request's session.
@@ -424,8 +437,20 @@ func (h *handler) render(w http.ResponseWriter, r *http.Request, status int, nam
 	if scripted[name] {
 		w.Header().Set("Content-Security-Policy", cspScripts)
 	}
+	if v.st == nil {
+		v.st, _ = r.Context().Value(stateKey{}).(*state)
+	}
 	v.Theme = h.pageTheme(r, v)
 	v.Client = h.clientBand(r, v)
+	if cur := v.SignedIn(); cur != nil && !v.builtin {
+		// The picture is decoration: without it (and on the error page, which looks nothing up) the
+		// menu shows the initials, and the page still renders.
+		u, err := h.avatarURL(r.Context(), cur.User.ID)
+		if err != nil {
+			h.log.WarnContext(r.Context(), "avatar not looked up", "error", err)
+		}
+		v.Avatar = u
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	if err := pages[name].ExecuteTemplate(w, "layout", v); err != nil {
@@ -458,7 +483,15 @@ func (h *handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 func (h *handler) throttled(w http.ResponseWriter, r *http.Request, st *state, wait time.Duration) {
 	secs := int(math.Ceil(wait.Seconds()))
 	w.Header().Set("Retry-After", strconv.Itoa(secs))
-	h.notice(w, r, st, http.StatusTooManyRequests, "Too many attempts. Try again in "+strconv.Itoa(secs)+" seconds.")
+	h.notice(w, r, st, http.StatusTooManyRequests, "Too many attempts. Try again in "+seconds(secs)+".")
+}
+
+// seconds spells n seconds for a message: "1 second", "30 seconds".
+func seconds(n int) string {
+	if n == 1 {
+		return "1 second"
+	}
+	return strconv.Itoa(n) + " seconds"
 }
 
 func (h *handler) requester(r *http.Request) auth.Requester {

@@ -150,9 +150,9 @@ func (s *Service) AdminReplaced(ctx context.Context, cookie string) error {
 	return s.deleteGrant(ctx, g.ID)
 }
 
-// AdminSignOut ends the admin session a cookie value names, valid or not, and clears the proof of
-// the idp session it was made from, so that nobody enters again without a new one; the idp session
-// itself stays (rework-sign-in §5).
+// AdminSignOut is the admin app's sign-out: a complete one. It ends the admin session a cookie
+// value names, valid or not, and the idp session it was made from, and with it My profile and every
+// other admin session made from that session.
 func (s *Service) AdminSignOut(ctx context.Context, cookie string) error {
 	g, err := s.adminGrant(ctx, cookie)
 	if err != nil || g == nil {
@@ -161,5 +161,5 @@ func (s *Service) AdminSignOut(ctx context.Context, cookie string) error {
 	if err := s.deleteGrant(ctx, g.ID); err != nil {
 		return err
 	}
-	return s.auth.ClearProof(ctx, g.SessionID)
+	return s.auth.Logout(ctx, g.SessionID)
 }

@@ -5,7 +5,7 @@ the binary and applied at start, before the listener opens (`internal/db.Migrate
 applied versions in its table `goose_db_version`.
 
 ```
-sqlite/00001_init.sql      postgres/00001_init.sql      mysql/00001_init.sql      no-op (SELECT 1)
+sqlite/00001_baseline.sql  postgres/00001_baseline.sql  mysql/00001_baseline.sql  the whole schema, the root folder, the admin client
 sqlite/00002_….sql         postgres/00002_….sql         mysql/00002_….sql         the next change
 ```
 
@@ -22,9 +22,12 @@ sqlite/00002_….sql         postgres/00002_….sql         mysql/00002_….sql 
   longer expects.
 - **Locking.** On PostgreSQL (advisory session lock) and MariaDB (goose's lock table `goose_lock`) two
   replicas starting at once apply each migration once. SQLite is one file on one host and takes none.
-- `00001_init.sql` does nothing on purpose: `go:embed` refuses an empty directory and goose's provider
-  refuses an empty set, and with it the whole path (embed, provider, version table, newer-schema check)
-  runs from the very first start.
+- **The series restarted at 0.3.0.** `00001_baseline.sql` is the whole schema as of 0.3.0 (the common
+  table `directory_objects` and the kind tables, object-query); the 29 migrations of 0.1–0.2.x are gone.
+  A database created by 0.2.x or earlier is **refused** before goose runs, untouched, with a message
+  saying to recreate it empty (`internal/db.Migrate`): it has applied versions in `goose_db_version`
+  but no `directory_objects` table, which is the marker the check relies on. Never drop or rename
+  `directory_objects` without moving that check.
 
 ## Go migrations
 
@@ -33,14 +36,12 @@ cannot do**: generated ids (SQLite has no UUID function), per-dialect string fun
 `CONCAT()`), graph walks. Schema changes stay in SQL files, where the three dialects are reviewed
 side by side.
 
-- They live in this package (`flatten.go`) and are returned by `Go(gdb)`;
-  `internal/db.Migrate` registers them with goose itself (`goose.WithGoMigrations`), so no caller can
-  run the SQL files without them. goose runs Go and SQL migrations in one version sequence, under the
-  same lock and in the same `goose_db_version` table.
+- They live in this package and are returned by `Go(gdb)`; `internal/db.Migrate` registers them with
+  goose itself (`goose.WithGoMigrations`), so no caller can run the SQL files without them. goose runs
+  Go and SQL migrations in one version sequence, under the same lock and in the same
+  `goose_db_version` table. **There are none at present** (the old series' two went with it).
 - **Version numbers are shared with the SQL files.** A Go migration's version has no file in any
-  dialect directory: 10 is `flatten.go` (flat-groups: nested groups replaced by direct memberships),
-  and the next SQL file is `00011`; 29 is `codewindow.go` (sign-in code windows for users left
-  without a way in by 00024), and the next SQL file is `00030`.
+  dialect directory; the next SQL file skips it.
 - **Frozen like an SQL file once shipped.** It uses its own row structs (never the stores' models,
   which follow the current schema) and only `Raw`/`Exec` with explicit columns: no hooks,
   associations or `Save`, so a GORM upgrade does not change what it does. It runs in goose's
@@ -51,14 +52,13 @@ side by side.
 **MariaDB files with several DDL statements must be re-runnable.** MariaDB commits every DDL
 statement at once, so goose's transaction does not protect such a file: a failure halfway leaves the
 statements before it applied and the version unrecorded, and the next start runs the file again. Write
-it to survive that: `DROP TABLE IF EXISTS` of every temporary table first, swap a rebuilt table in
-with one atomic `RENAME TABLE old TO old_x, new TO old`, and name foreign keys (`CONSTRAINT
+it to survive that: `CREATE TABLE IF NOT EXISTS` with every index inline (or `CREATE INDEX IF NOT
+EXISTS`), `ADD CONSTRAINT … FOREIGN KEY IF NOT EXISTS`, rows by `INSERT … SELECT … FROM DUAL WHERE NOT
+EXISTS`, `DROP TABLE IF EXISTS` of every temporary table first, a rebuilt table swapped in with one
+atomic `RENAME TABLE old TO old_x, new TO old`, and foreign keys named (`CONSTRAINT
 <table>_<column>_fk`), since InnoDB's generated names are known to nobody and constraint names are
-database-wide. `mysql/00011_flat_memberships.sql` is the example: it starts by dropping a leftover
-`memberships_flat`, a leftover `memberships_nested` (the old table after a completed swap: the copy
-is already in place) and the named foreign keys of a completed rebuild, so a rerun from any point
-ends in the same table. A `memberships_nested` found while idp is not starting therefore needs no
-action; the next start drops it.
+database-wide. `mysql/00001_baseline.sql` is the example: a rerun from any point ends in the same
+schema.
 
 ## Conventions
 
@@ -73,39 +73,44 @@ databases.
 | Short text | `TEXT` | `VARCHAR(n)` (indexed columns need a length) | `TEXT` | `string` |
 | Structured data | `TEXT` | `TEXT` | `TEXT` | JSON encoded in Go; no JSON operators in SQL |
 | Case-insensitive uniqueness | a separate `*_key` column holding the normalised value, with a plain `UNIQUE` index | same | same | `db.Key(s)`: Unicode NFC, then full case folding, before every write and lookup |
+| Generated columns | `GENERATED ALWAYS AS (…) STORED` | `AS (…) PERSISTENT` | `GENERATED ALWAYS AS (…) STORED` | never written by Go; used where a `UNIQUE` index must skip some rows (`directory_objects.name_unique`: `NULL` for folders) |
+| Paths (`directory_objects.path`) | `TEXT COLLATE "C"` | `VARCHAR(640)` (the table's binary collation) | `TEXT` (binary by default) | compared in byte order: "at or below X" is `path >= X AND path < directory.PathEnd(X)`, served by the `UNIQUE (path)` index |
 | Table collation (MariaDB) | – | `ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_nopad_bin` on every table | – | comparisons are exact everywhere, trailing spaces included |
 | Identifiers | no word reserved in *any* of the three dialects | e.g. `recursive`, `key`, `rank`, `order` are out | | |
 | Consume once | `UPDATE … SET used_at = ? WHERE id = ? AND used_at IS NULL`, then require `RowsAffected == 1` | same | same | never SELECT-then-UPDATE |
 | Queries | portable SQL or GORM's builder | | | no upserts, `ILIKE`, `\|\|`/`CONCAT`, `RETURNING`; where dialects differ, the work moves into Go (e.g. compute prefixes in Go and query `IN (…)` instead of `LIKE prefix \|\| '%'`). One exception: the statistics add to `event_counts` with GORM's `clause.OnConflict` (`count = event_counts.count + n`), which GORM renders per dialect; adding is what lets several instances count into one row (`internal/stats`) |
 
-An example, the shape of a first table:
+An example, the shape of a table (cut down from the baseline):
 
 ```sql
--- postgres/00002_directory.sql
-CREATE TABLE users (
-  id            UUID PRIMARY KEY,
-  username      TEXT NOT NULL,
-  username_key  TEXT NOT NULL UNIQUE,     -- db.Key(username)
-  enabled       BOOLEAN NOT NULL,
-  created_at    TIMESTAMPTZ NOT NULL
+-- postgres
+CREATE TABLE objects (
+  id          UUID PRIMARY KEY,
+  path        TEXT COLLATE "C" NOT NULL UNIQUE,  -- compared in byte order
+  name        TEXT NOT NULL,
+  name_key    TEXT NOT NULL,                     -- db.Key(name)
+  enabled     BOOLEAN,
+  created_at  TIMESTAMPTZ NOT NULL
 );
 
--- mysql/00002_directory.sql
-CREATE TABLE users (
-  id            CHAR(36) PRIMARY KEY,
-  username      VARCHAR(255) NOT NULL,
-  username_key  VARCHAR(255) NOT NULL UNIQUE,
-  enabled       BOOLEAN NOT NULL,
-  created_at    DATETIME(6) NOT NULL
+-- mysql
+CREATE TABLE IF NOT EXISTS objects (
+  id          CHAR(36) PRIMARY KEY,
+  path        VARCHAR(640) NOT NULL UNIQUE,      -- binary through the table's collation
+  name        VARCHAR(255) NOT NULL,
+  name_key    VARCHAR(255) NOT NULL,
+  enabled     BOOLEAN,
+  created_at  DATETIME(6) NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_nopad_bin;
 
--- sqlite/00002_directory.sql
-CREATE TABLE users (
-  id            TEXT PRIMARY KEY,
-  username      TEXT NOT NULL,
-  username_key  TEXT NOT NULL UNIQUE,
-  enabled       INTEGER NOT NULL,
-  created_at    DATETIME NOT NULL
+-- sqlite
+CREATE TABLE objects (
+  id          TEXT PRIMARY KEY,
+  path        TEXT NOT NULL UNIQUE,
+  name        TEXT NOT NULL,
+  name_key    TEXT NOT NULL,
+  enabled     INTEGER,
+  created_at  DATETIME NOT NULL
 );
 ```
 

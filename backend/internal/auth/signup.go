@@ -378,19 +378,15 @@ func (s *Service) mailApprovers(u directory.User, folder directory.Folder) {
 
 // folderPath names a folder by its path from the root ("/signups", "/" for the root).
 func (s *Service) folderPath(ctx context.Context, f directory.Folder) (string, error) {
-	ids, err := directory.PathIDs(f.Path)
+	if f.ID == directory.RootID {
+		return "/", nil
+	}
+	names, err := s.dir.PathNames(ctx, []string{f.Path})
 	if err != nil {
 		return "", err
 	}
-	names, err := s.dir.FolderNames(ctx, ids)
-	if err != nil {
-		return "", err
-	}
-	parts := make([]string, 0, len(ids))
-	for _, id := range ids[1:] {
-		parts = append(parts, names[id])
-	}
-	return "/" + strings.Join(parts, "/"), nil
+	p, err := directory.NamedPath(names, f.Path)
+	return p + "/" + f.Name, err
 }
 
 // SendApproved mails u that they may sign in, in the background, when u is active (Decision 11):

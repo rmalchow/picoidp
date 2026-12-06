@@ -29,12 +29,13 @@ type themeImageOut struct {
 	ContentType string `json:"content_type"`
 }
 
-// themeValues are a theme's six values: "" and null where it inherits.
+// themeValues are a theme's seven values: "" and null where it inherits.
 type themeValues struct {
 	Wordmark   string         `json:"wordmark"`
 	Heading    string         `json:"heading"`
 	Message    string         `json:"message"`
 	Accent     string         `json:"accent"`
+	Font       string         `json:"font"`
 	Logo       *themeImageOut `json:"logo"`
 	Background *themeImageOut `json:"background"`
 }
@@ -64,7 +65,7 @@ type clientThemeOut struct {
 // valuesOf are st's theme values.
 func valuesOf(st directory.Settings) themeValues {
 	t := st.Theme
-	out := themeValues{Wordmark: t.Wordmark, Heading: t.Heading, Message: t.Message, Accent: t.Accent}
+	out := themeValues{Wordmark: t.Wordmark, Heading: t.Heading, Message: t.Message, Accent: t.Accent, Font: t.Font}
 	image := func(which string) *themeImageOut {
 		ct, digest := t.Image(which)
 		if digest == "" {
@@ -158,6 +159,7 @@ func (h *handler) patchTheme(w http.ResponseWriter, r *http.Request, a adm) {
 		Heading     optional[string]   `json:"heading"`
 		Message     optional[string]   `json:"message"`
 		Accent      optional[string]   `json:"accent"`
+		Font        optional[string]   `json:"font"`
 		Overridable optional[[]string] `json:"overridable"`
 	}
 	if !decode(w, r, &in) {
@@ -175,6 +177,7 @@ func (h *handler) patchTheme(w http.ResponseWriter, r *http.Request, a adm) {
 	}{
 		{"wordmark", in.Wordmark, &p.Wordmark}, {"heading", in.Heading, &p.Heading},
 		{"message", in.Message, &p.Message}, {"accent", in.Accent, &p.Accent},
+		{"font", in.Font, &p.Font},
 	} {
 		if f.in.set && f.in.value == nil {
 			badParam(w, f.name) // "" is the one spelling of "inherit"

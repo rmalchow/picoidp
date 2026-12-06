@@ -7,9 +7,9 @@ import (
 )
 
 // A materialized path names an object by the ids from the root folder down to it, each followed
-// by a slash: "/<root-id>/…/<own-id>/". A folder's path ends with its own id; a user's, group's or
-// client's with its own id after its folder's path (LeafPath). This file is the one place that
-// builds and takes apart that format.
+// by a slash: "/<root-id>/…/<own-id>/", stored for every object (directory_objects.path): a user's,
+// group's or client's path is its folder's path plus its own id (LeafPath). This file is the one
+// place that builds and takes apart that format.
 
 // pathSegment is the length of one segment of a materialized path: a UUID and its slash.
 const pathSegment = 36 + 1
@@ -43,3 +43,17 @@ func PathIDs(path string) ([]uuid.UUID, error) {
 	}
 	return out, nil
 }
+
+// FolderIDs is PathIDs without the last id: the folders above the object at path, root first.
+func FolderIDs(path string) ([]uuid.UUID, error) {
+	ids, err := PathIDs(path)
+	if err != nil {
+		return nil, err
+	}
+	return ids[:len(ids)-1], nil
+}
+
+// PathEnd is the exclusive upper bound of the paths at or below path: path with its last '/' as
+// '0'. Under a binary collation ('/' sorts directly before '0') "p >= path AND p < PathEnd(path)"
+// is "p starts with path" (object-query design.md Decision 2).
+func PathEnd(path string) string { return path[:len(path)-1] + "0" }

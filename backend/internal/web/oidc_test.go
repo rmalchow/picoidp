@@ -63,7 +63,7 @@ func newOIDCFixture(t *testing.T, gdb *gorm.DB) *oidcFixture {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := gdb.Table("users").Where("id = ?", u.ID).Updates(map[string]any{"password_hash": hash, "email_verified": true}).Error; err != nil {
+		if err := ready(gdb, hash, "id = ?", u.ID); err != nil {
 			t.Fatal(err)
 		}
 		f.users[name] = u
@@ -157,6 +157,18 @@ func TestOIDCEndpoints(t *testing.T) {
 		u := location(t, f.do(t, "GET", authorizeURL("code_challenge", ""), "", nil))
 		if u.Host != "wiki.example.org" || u.Query().Get("error") != "invalid_request" || u.Query().Get("state") != "xyz" {
 			t.Errorf("missing PKCE: %s", u)
+		}
+		for name, raw := range map[string]string{
+			"repeated scope": authorizeURL() + "&scope=openid",
+			"response_mode":  authorizeURL("response_mode", "form_post"),
+		} {
+			u = location(t, f.do(t, "GET", raw, "", nil))
+			if u.Host != "wiki.example.org" || u.Query().Get("error") != "invalid_request" || u.Query().Get("state") != "xyz" {
+				t.Errorf("%s: %s", name, u)
+			}
+		}
+		if resp := f.do(t, "GET", authorizeURL()+"&client_id=wiki", "", nil); resp.StatusCode != 400 || resp.Header.Get("Location") != "" {
+			t.Errorf("repeated client_id: %d %q", resp.StatusCode, resp.Header.Get("Location"))
 		}
 		u = location(t, f.do(t, "GET", authorizeURL(), "", nil))
 		if u.Path != "/login" || !strings.HasPrefix(u.Query().Get("return"), "/oauth2/authorize?") {
@@ -274,17 +286,42 @@ func TestOIDCGateAndLogout(t *testing.T) {
 		if resp := f.do(t, "GET", "/oauth2/logout", cookie, nil); resp.StatusCode != 200 || !strings.Contains(body(resp), `action="/oauth2/logout"`) {
 			t.Errorf("no hint: %d", resp.StatusCode)
 		}
-		// With the current session's hint: ended at once, sign-ins revoked, back to the client.
+		// With a hint the provider asks too: sign out of the idp, or stay signed in.
 		q := url.Values{"id_token_hint": {hint}, "post_logout_redirect_uri": {rpAfter}, "state": {"abc"}}
-		u := location(t, f.do(t, "GET", "/oauth2/logout?"+q.Encode(), cookie, nil))
-		if u.String() != rpAfter+"?state=abc" {
+		if b := body(f.do(t, "GET", "/oauth2/logout?"+q.Encode(), cookie, nil)); !strings.Contains(b, "Also sign out of") ||
+			!strings.Contains(b, `name="stay"`) {
+			t.Errorf("hint: %s", b)
+		}
+		refreshed := func(tr map[string]any) any {
+			_, m := f.token(t, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {tr["refresh_token"].(string)}}, f.secret)
+			return m["error"]
+		}
+		// Stay signed in: on to My profile, the session stays, that client's sign-ins end.
+		form := url.Values{"csrf": {csrfToken(cookie)}, "stay": {"1"}}
+		for k, v := range q {
+			form[k] = v
+		}
+		if u := location(t, f.do(t, "POST", "/oauth2/logout", cookie, form)); u.String() != "/profile/" {
+			t.Errorf("stay redirect: %s", u)
+		}
+		if cur, _ := f.a.Session(ctx, cookie); cur == nil {
+			t.Error("session ended although staying")
+		}
+		if e := refreshed(tr); e != "invalid_grant" {
+			t.Errorf("refresh after leaving the client: %v", e)
+		}
+		// Sign out: ended, sign-ins revoked, back to the client.
+		tr = f.signIn(t, cookie)
+		form.Del("stay")
+		form.Set("id_token_hint", tr["id_token"].(string))
+		if u := location(t, f.do(t, "POST", "/oauth2/logout", cookie, form)); u.String() != rpAfter+"?state=abc" {
 			t.Errorf("logout redirect: %s", u)
 		}
 		if cur, _ := f.a.Session(ctx, cookie); cur != nil {
 			t.Error("session survived the logout")
 		}
-		if _, m := f.token(t, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {tr["refresh_token"].(string)}}, f.secret); m["error"] != "invalid_grant" {
-			t.Errorf("refresh after logout: %v", m)
+		if e := refreshed(tr); e != "invalid_grant" {
+			t.Errorf("refresh after logout: %v", e)
 		}
 	})
 }

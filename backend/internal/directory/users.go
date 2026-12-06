@@ -36,8 +36,7 @@ type UserPatch struct {
 
 // User returns one user.
 func (s *Service) User(ctx context.Context, id uuid.UUID) (User, error) {
-	var u User
-	return u, take(s.db.WithContext(ctx), &u, id)
+	return loadUser(s.db.WithContext(ctx), id)
 }
 
 // UserByLogin finds a user by email when login contains "@", otherwise by username, both
@@ -47,13 +46,13 @@ func (s *Service) UserByLogin(ctx context.Context, login string) (User, error) {
 	if login == "" || utf8.RuneCountInString(login) > MaxLogin || unstorable(login) {
 		return User{}, ErrNotFound // nothing that names no user is folded or sent to the database
 	}
-	col := "username_key"
+	q := objects(s.db.WithContext(ctx))
 	if strings.Contains(login, "@") {
-		col = "email_key"
+		q = q.Where("o.address_key = ?", db.Key(login))
+	} else {
+		q = q.Where("o.kind = ? AND o.name_unique = ?", KindUserN, db.Key(login))
 	}
-	var u User
-	err := s.db.WithContext(ctx).Where(col+" = ?", db.Key(login)).Take(&u).Error
-	return u, mapErr(err, ErrNotFound)
+	return one(loadUsers(q))
 }
 
 func validateUser(u *User) error {
@@ -74,16 +73,13 @@ func validateUser(u *User) error {
 
 // userConflict looks up the username and email keys among other users.
 func userConflict(tx *gorm.DB, u *User) error {
-	for _, c := range []struct{ field, col, key string }{
-		{"username", "username_key", u.UsernameKey}, {"email", "email_key", u.EmailKey},
-	} {
-		if found, err := exists(tx, &User{}, c.col+" = ? AND id <> ?", c.key, u.ID); err != nil {
-			return err
-		} else if found {
-			return &ConflictError{Field: c.field}
-		}
+	if err := taken(tx, "username", KindUserN, nil, u.UsernameKey, u.ID); err != nil {
+		return err
 	}
-	return nil
+	if found, err := exists(tx, &objectRow{}, "address_key = ? AND id <> ?", u.EmailKey, u.ID); err != nil || !found {
+		return err
+	}
+	return &ConflictError{Field: "email"}
 }
 
 func userAttrs(u *User) map[string]any {
@@ -118,8 +114,8 @@ func (s *Service) CreateUser(ctx context.Context, actor Actor, folderID uuid.UUI
 		return User{}, err
 	}
 	err = s.write(ctx, actor, ErrNotFound, func(tx *gorm.DB) error {
-		var f Folder
-		if err := take(tx, &f, folderID); err != nil {
+		f, err := loadFolder(tx, folderID)
+		if err != nil {
 			return err
 		}
 		if err := userConflict(tx, &u); err != nil {
@@ -130,7 +126,8 @@ func (s *Service) CreateUser(ctx context.Context, actor Actor, folderID uuid.UUI
 		u.ApprovedAt = &u.CreatedAt
 		window := u.CreatedAt.Add(CodeWindow)
 		u.CodeWindowUntil = &window
-		if err := tx.Create(&u).Error; err != nil {
+		u.Path = LeafPath(f.Path, u.ID)
+		if err := insertUser(tx, &u); err != nil {
 			return err
 		}
 		return s.record(tx, actor, "user.create", u.ID, KindUser, nil, userAttrs(&u))
@@ -156,11 +153,11 @@ func (s *Service) SignUpUser(ctx context.Context, id, folderID uuid.UUID, in Use
 	}
 	actor := Actor{ID: id, Name: u.Username}
 	err = s.write(ctx, actor, ErrNotFound, func(tx *gorm.DB) error {
-		var f Folder
-		if err := take(tx, &f, folderID); err != nil {
+		f, err := loadFolder(tx, folderID)
+		if err != nil {
 			return err
 		}
-		if found, err := exists(tx, &User{}, "id = ?", id); err != nil {
+		if found, err := exists(tx, &objectRow{}, "id = ?", id); err != nil {
 			return err
 		} else if found {
 			return &ConflictError{}
@@ -174,7 +171,8 @@ func (s *Service) SignUpUser(ctx context.Context, id, folderID uuid.UUID, in Use
 			u.ApprovedAt = &u.CreatedAt
 		}
 		u.EmailVerified = true
-		if err := tx.Create(&u).Error; err != nil {
+		u.Path = LeafPath(f.Path, u.ID)
+		if err := insertUser(tx, &u); err != nil {
 			return err
 		}
 		d := userAttrs(&u)
@@ -203,12 +201,13 @@ func (s *Service) ApproveUser(ctx context.Context, actor Actor, id uuid.UUID) (U
 	var u User
 	err := s.write(ctx, actor, ErrNotFound, func(tx *gorm.DB) error {
 		now := s.ts()
-		res := tx.Model(&User{}).Where("id = ? AND approved_at IS NULL", id).
+		res := tx.Model(&objectRow{}).Where("id = ? AND kind = ? AND approved_at IS NULL", id, KindUserN).
 			Updates(map[string]any{"approved_at": now, "updated_at": now})
 		if res.Error != nil {
 			return res.Error
 		}
-		if err := take(tx, &u, id); err != nil {
+		var err error
+		if u, err = loadUser(tx, id); err != nil {
 			return err
 		}
 		if res.RowsAffected != 1 {
@@ -234,7 +233,8 @@ func (s *Service) UserCreated(ctx context.Context, id uuid.UUID) (bool, error) {
 func (s *Service) UpdateUser(ctx context.Context, actor Actor, id uuid.UUID, p UserPatch) (User, error) {
 	var u User
 	err := s.write(ctx, actor, ErrNotFound, func(tx *gorm.DB) error {
-		if err := take(tx, &u, id); err != nil {
+		var err error
+		if u, err = loadUser(tx, id); err != nil {
 			return err
 		}
 		wasActive := u.Active(s.now())
@@ -276,10 +276,11 @@ func (s *Service) UpdateUser(ctx context.Context, actor Actor, id uuid.UUID, p U
 		}
 		u.UpdatedAt = s.ts()
 		cols := map[string]any{
-			"username": u.Username, "username_key": u.UsernameKey, "email": u.Email, "email_key": u.EmailKey,
-			"display_name": u.DisplayName, "display_name_key": u.DisplayNameKey, "given_name": u.GivenName, "family_name": u.FamilyName,
+			"name": u.Username, "name_key": u.UsernameKey, "address": u.Email, "address_key": u.EmailKey,
+			"display_name": u.DisplayName, "display_key": u.DisplayNameKey,
 			"enabled": u.Enabled, "expires_at": u.ExpiresAt, "updated_at": u.UpdatedAt,
 		}
+		kindCols := map[string]any{"given_name": u.GivenName, "family_name": u.FamilyName}
 		_, emailChanged := changes["email"]
 		if emailChanged {
 			// Only with the address: an unrelated change must not write back a flag that a
@@ -288,19 +289,17 @@ func (s *Service) UpdateUser(ctx context.Context, actor Actor, id uuid.UUID, p U
 			cols["email_verified"] = false
 			window := u.UpdatedAt.Add(CodeWindow) // an administrator set the address
 			u.CodeWindowUntil = &window
-			cols["code_window_until"] = window
+			kindCols["code_window_until"] = window
 		}
-		if err := tx.Model(&User{}).Where("id = ?", u.ID).Updates(cols).Error; err != nil {
+		if err := updateObject(tx, u.ID, cols); err != nil {
+			return err
+		}
+		if err := tx.Model(&userRow{}).Where("id = ?", u.ID).Updates(kindCols).Error; err != nil {
 			return err
 		}
 		if !wasActive || !u.Active(s.now()) {
-			if s.EndSessions != nil {
-				if err := s.EndSessions(tx, u.ID); err != nil {
-					return err
-				}
-			}
-			if s.EndGrants != nil {
-				if err := s.EndGrants(tx, u.ID); err != nil {
+			for _, end := range s.UserInactive {
+				if err := end(tx, u.ID); err != nil {
 					return err
 				}
 			}
@@ -320,32 +319,28 @@ func (s *Service) UpdateUser(ctx context.Context, actor Actor, id uuid.UUID, p U
 	return u, nil
 }
 
-// DeleteUser deletes a user and, through the foreign keys, its memberships.
+// DeleteUser deletes a user and, through the foreign keys, its memberships, ACL entries and
+// admissions, recorded as before (object-query design.md Decision 5).
 func (s *Service) DeleteUser(ctx context.Context, actor Actor, id uuid.UUID) error {
 	return s.write(ctx, actor, ErrNotFound, func(tx *gorm.DB) error {
 		// The tree lock, so that no grant naming the user commits after its entries are gone.
 		if err := LockTree(tx); err != nil {
 			return err
 		}
-		var u User
-		if err := take(tx, &u, id); err != nil {
+		r, err := lockAs(tx, id, KindUserN)
+		if err != nil {
+			return err
+		}
+		u, err := loadUser(tx, id) // the kind row too: the detail names the given and family name
+		if err != nil {
 			return err
 		}
 		var n int64
 		if err := tx.Model(&Membership{}).Where("member_user_id = ?", id).Count(&n).Error; err != nil {
 			return err
 		}
-		if err := s.unadmit(tx, actor, u.ID, KindUser, u.Username); err != nil {
-			return err
-		}
-		if err := tx.Delete(&User{}, "id = ?", id).Error; err != nil {
-			return err
-		}
 		d := userAttrs(&u)
 		d["memberships_removed"] = n
-		if err := s.deleted(tx, id, d); err != nil {
-			return err
-		}
-		return s.record(tx, actor, "user.delete", u.ID, KindUser, nil, d)
+		return s.remove(tx, actor, r.object(), d)
 	})
 }

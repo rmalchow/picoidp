@@ -1,7 +1,6 @@
 package directory
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"slices"
@@ -10,47 +9,9 @@ import (
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
-
-	"gitlab.rand0m.me/share/idp/backend/internal/db"
-	"gitlab.rand0m.me/share/idp/backend/internal/db/dbtest"
 )
 
 func idp(id uuid.UUID) *uuid.UUID { return &id }
-
-func TestSignupMigration(t *testing.T) {
-	dbtest.EachUpTo(t, 15, func(t *testing.T, gdb *gorm.DB) {
-		created := time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)
-		id := uuid.Must(uuid.NewV7())
-		if err := gdb.Exec(`INSERT INTO users (id, folder_id, username, username_key, email, email_key, display_name,
-			display_name_key, given_name, family_name, enabled, created_at, updated_at)
-			VALUES (?, ?, 'old', 'old', 'old@example.org', 'old@example.org', 'old', 'old', '', '', ?, ?, ?)`,
-			id, RootID, true, created, created).Error; err != nil {
-			t.Fatal(err)
-		}
-		if err := gdb.Exec(`INSERT INTO settings (id, wordmark, heading, message, accent, logo_type, logo_digest,
-			background_type, background_digest, require_mfa, overridable, updated_at)
-			VALUES (?, 'ACME', '', '', '', '', '', '', '', ?, 'require_mfa', ?)`, DefaultSettingsID, true, created).Error; err != nil {
-			t.Fatal(err)
-		}
-		if err := db.Migrate(context.Background(), gdb); err != nil {
-			t.Fatal(err)
-		}
-		var u User
-		if err := gdb.Where("id = ?", id).Take(&u).Error; err != nil {
-			t.Fatal(err)
-		}
-		if u.ApprovedAt == nil || !u.ApprovedAt.Equal(created) || !u.Active(created.Add(time.Hour)) {
-			t.Errorf("not backfilled: %v", u.ApprovedAt)
-		}
-		var st Settings
-		if err := gdb.Select(settingsCols).Where("id = ?", DefaultSettingsID).Take(&st).Error; err != nil {
-			t.Fatal(err)
-		}
-		if p := st.Policy; p.AllowSignup != nil || p.RequireApproval != nil || p.SignupFolderID != nil || p.SecondFactors != nil {
-			t.Errorf("after 00016: %+v", p)
-		}
-	})
-}
 
 func TestSignUpSettings(t *testing.T) {
 	each(t, func(t *testing.T, s *Service, gdb *gorm.DB) {
@@ -142,7 +103,7 @@ func TestSignUpUser(t *testing.T) {
 		var inThen bool
 		nina, err := s.SignUpUser(ctx, id, signups.ID, in, true, func(tx *gorm.DB, u User) error {
 			var n int64
-			tx.Model(&User{}).Where("id = ?", u.ID).Count(&n)
+			tx.Model(&objectRow{}).Where("id = ? AND kind = ?", u.ID, KindUserN).Count(&n)
 			inThen = n == 1
 			return nil
 		})
@@ -232,9 +193,9 @@ func TestApproveUser(t *testing.T) {
 	each(t, func(t *testing.T, s *Service, gdb *gorm.DB) {
 		nina := must[User](t)(s.SignUpUser(ctx, uuid.Must(uuid.NewV7()), RootID, UserInput{Username: "nina", Email: "nina@example.org"}, true, nil))
 		// Hidden from the default list, shown by Awaiting.
-		find := func(q FindQuery) string {
+		find := func(st UserState) string {
 			t.Helper()
-			q.Kind, q.Everywhere, q.Limit = KindUser, true, 50
+			q := ObjectQuery{Kinds: []string{KindUser}, Users: st, Allowed: Unrestricted(), Limit: 50}
 			return itemNames(must[Page](t)(s.Find(ctx, q)).Items)
 		}
 		must[User](t)(s.CreateUser(ctx, carol, RootID, user("alice")))
@@ -242,16 +203,13 @@ func TestApproveUser(t *testing.T) {
 		past := s.now().Add(-time.Hour)
 		yusuf.ExpiresAt = &past
 		must[User](t)(s.CreateUser(ctx, carol, RootID, yusuf))
-		if got := find(FindQuery{}); got != "alice" {
+		if got := find(UsersActive); got != "alice" {
 			t.Errorf("active: %s", got)
 		}
-		if got := find(FindQuery{Awaiting: true}); got != "nina" {
+		if got := find(UsersAwaiting); got != "nina" {
 			t.Errorf("awaiting: %s", got)
 		}
-		if got := find(FindQuery{Awaiting: true, Inactive: true}); got != "nina" {
-			t.Errorf("awaiting, inactive: %s", got)
-		}
-		if got := find(FindQuery{Inactive: true}); got != "alice,nina,yusuf" {
+		if got := find(UsersAll); got != "alice,nina,yusuf" {
 			t.Errorf("inactive: %s", got)
 		}
 		// Avatar of an awaiting user: not served.
@@ -320,7 +278,7 @@ func TestSignupClients(t *testing.T) {
 		above := mk("above", people.ID)
 		mk("group", sales.ID)
 		mk("sibling", sibling.ID)
-		if err := gdb.Create(&ClientPrincipal{ClientID: AdminClientID, PrincipalID: RootID, PrincipalKind: KindFolder, CreatedAt: s.ts()}).Error; err != nil {
+		if err := gdb.Create(&ClientPrincipal{ClientID: AdminClientID, PrincipalID: RootID, CreatedAt: s.ts()}).Error; err != nil {
 			t.Fatal(err)
 		}
 		got := must[[]uuid.UUID](t)(s.SignupClients(ctx, signups.ID))

@@ -23,7 +23,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/pressly/goose/v3"
 	"gorm.io/gorm"
 
 	"gitlab.rand0m.me/share/idp/backend/internal/db"
@@ -51,41 +50,25 @@ var servers = map[string]server{
 	},
 }
 
-// Each runs fn as the subtests sqlite, postgres and mysql, each on its own fresh database.
+// Each runs fn as the subtests sqlite, postgres and mysql, each on its own fresh database, and
+// then, unless fn failed or skipped, checks the directory's consistency (Consistent).
 func Each(t *testing.T, fn func(t *testing.T, db *gorm.DB)) {
 	t.Helper()
 	for _, dialect := range migrations.Dialects {
 		t.Run(dialect, func(t *testing.T) {
-			fn(t, fresh(t, dialect))
+			gdb := fresh(t, dialect)
+			fn(t, gdb)
+			Consistent(t, gdb)
 		})
 	}
 }
 
-// EachUpTo runs fn like Each, but on a database migrated only up to version, so that a test can
-// insert rows in an older schema and then apply the rest with db.Migrate. Its provider holds the
-// Go migrations too, so "up to version" includes the Go steps below it.
-func EachUpTo(t *testing.T, version int64, fn func(t *testing.T, db *gorm.DB)) {
+// EachEmpty runs fn like Each, but on a database without any migration (the migration tests).
+func EachEmpty(t *testing.T, fn func(t *testing.T, db *gorm.DB)) {
 	t.Helper()
 	for _, dialect := range migrations.Dialects {
 		t.Run(dialect, func(t *testing.T) {
-			gdb := empty(t, dialect)
-			fsys, err := migrations.FS(dialect)
-			if err != nil {
-				t.Fatal(err)
-			}
-			sqlDB, err := gdb.DB()
-			if err != nil {
-				t.Fatal(err)
-			}
-			d := map[string]goose.Dialect{"sqlite": goose.DialectSQLite3, "postgres": goose.DialectPostgres, "mysql": goose.DialectMySQL}[dialect]
-			p, err := goose.NewProvider(d, sqlDB, fsys, goose.WithGoMigrations(migrations.Go(gdb)...))
-			if err != nil {
-				t.Fatal(err)
-			}
-			if _, err := p.UpTo(context.Background(), version); err != nil {
-				t.Fatal(err)
-			}
-			fn(t, gdb)
+			fn(t, empty(t, dialect))
 		})
 	}
 }
@@ -168,6 +151,47 @@ func closeDB(t *testing.T, gdb *gorm.DB) {
 	if sqlDB, err := gdb.DB(); err == nil {
 		if err := sqlDB.Close(); err != nil {
 			t.Error(err)
+		}
+	}
+}
+
+// Consistent fails t unless every directory object has exactly one kind row, the one of its kind,
+// and every path is its parent's path plus its own id (object-query design.md Decision 3). A
+// write path that forgets one of the two rows fails the test that exercises it.
+func Consistent(t *testing.T, gdb *gorm.DB) {
+	t.Helper()
+	var n int64
+	q := `SELECT COUNT(*) FROM directory_objects o WHERE o.kind NOT IN (0, 1, 2, 3)
+		OR (o.kind = 0) <> EXISTS (SELECT 1 FROM folders k WHERE k.id = o.id)
+		OR (o.kind = 1) <> EXISTS (SELECT 1 FROM users k WHERE k.id = o.id)
+		OR (o.kind = 2) <> EXISTS (SELECT 1 FROM user_groups k WHERE k.id = o.id)
+		OR (o.kind = 3) <> EXISTS (SELECT 1 FROM clients k WHERE k.id = o.id)`
+	if err := gdb.Raw(q).Scan(&n).Error; err != nil {
+		t.Fatalf("consistency: %v", err)
+	}
+	if n > 0 {
+		t.Errorf("consistency: %d directory objects without exactly one kind row of their kind", n)
+	}
+	type row struct {
+		ID       string  `gorm:"column:id"`
+		ParentID *string `gorm:"column:parent_id"`
+		Path     string  `gorm:"column:path"`
+	}
+	var rows []row
+	if err := gdb.Raw("SELECT id, parent_id, path FROM directory_objects").Scan(&rows).Error; err != nil {
+		t.Fatalf("consistency: %v", err)
+	}
+	paths := make(map[string]string, len(rows))
+	for _, r := range rows {
+		paths[r.ID] = r.Path
+	}
+	for _, r := range rows {
+		want := "/" + r.ID + "/"
+		if r.ParentID != nil {
+			want = paths[*r.ParentID] + r.ID + "/"
+		}
+		if r.Path != want {
+			t.Errorf("consistency: object %s has the path %s, want %s", r.ID, r.Path, want)
 		}
 	}
 }

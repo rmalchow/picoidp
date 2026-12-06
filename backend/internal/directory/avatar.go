@@ -5,14 +5,12 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"image/jpeg"
 	"image/png"
 	"time"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 )
 
 // Avatar limits (design.md Decision 6 of the profile change).
@@ -60,21 +58,10 @@ func NormalizeAvatar(data []byte) (Avatar, error) {
 	return a, nil
 }
 
-// lockUser takes a row lock on the user, ErrNotFound if there is none. SQLite drops FOR UPDATE;
-// its transactions are serialised by BEGIN IMMEDIATE.
-func lockUser(tx *gorm.DB, id uuid.UUID) (User, error) {
-	var u User
-	err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id", "username").Where("id = ?", id).Take(&u).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return u, ErrNotFound
-	}
-	return u, err
-}
-
 // SetAvatar replaces the user's avatar with a, which NormalizeAvatar produced.
 func (s *Service) SetAvatar(ctx context.Context, actor Actor, userID uuid.UUID, a Avatar) error {
 	return s.write(ctx, actor, ErrNotFound, func(tx *gorm.DB) error {
-		u, err := lockUser(tx, userID)
+		r, err := lockAs(tx, userID, KindUserN)
 		if err != nil {
 			return err
 		}
@@ -85,11 +72,11 @@ func (s *Service) SetAvatar(ctx context.Context, actor Actor, userID uuid.UUID, 
 		if err := tx.Create(&a).Error; err != nil {
 			return err
 		}
-		if err := tx.Model(&User{}).Where("id = ?", userID).Update("updated_at", a.UpdatedAt).Error; err != nil {
+		if err := updateObject(tx, userID, map[string]any{"updated_at": a.UpdatedAt}); err != nil {
 			return err
 		}
 		return s.record(tx, actor, "user.avatar.set", userID, KindUser, nil, map[string]any{
-			"username": u.Username, "content_type": a.ContentType, "bytes": len(a.Data),
+			"username": r.Name, "content_type": a.ContentType, "bytes": len(a.Data),
 			"width": a.Width, "height": a.Height,
 		})
 	})
@@ -98,7 +85,7 @@ func (s *Service) SetAvatar(ctx context.Context, actor Actor, userID uuid.UUID, 
 // RemoveAvatar removes the user's avatar; removing none is a no-op without an event.
 func (s *Service) RemoveAvatar(ctx context.Context, actor Actor, userID uuid.UUID) error {
 	return s.write(ctx, actor, ErrNotFound, func(tx *gorm.DB) error {
-		u, err := lockUser(tx, userID)
+		r, err := lockAs(tx, userID, KindUserN)
 		if err != nil {
 			return err
 		}
@@ -106,10 +93,10 @@ func (s *Service) RemoveAvatar(ctx context.Context, actor Actor, userID uuid.UUI
 		if res.Error != nil || res.RowsAffected == 0 {
 			return res.Error
 		}
-		if err := tx.Model(&User{}).Where("id = ?", userID).Update("updated_at", s.ts()).Error; err != nil {
+		if err := updateObject(tx, userID, map[string]any{"updated_at": s.ts()}); err != nil {
 			return err
 		}
-		return s.record(tx, actor, "user.avatar.remove", userID, KindUser, nil, map[string]any{"username": u.Username})
+		return s.record(tx, actor, "user.avatar.remove", userID, KindUser, nil, map[string]any{"username": r.Name})
 	})
 }
 
@@ -123,8 +110,8 @@ func (s *Service) Avatar(ctx context.Context, userID uuid.UUID) (Avatar, error) 
 		ApprovedAt *time.Time `gorm:"column:approved_at"`
 	}
 	err := s.db.WithContext(ctx).Table("avatars").
-		Select("avatars.*, users.enabled AS enabled, users.expires_at AS expires_at, users.approved_at AS approved_at").
-		Joins("JOIN users ON users.id = avatars.user_id").
+		Select("avatars.*, o.enabled AS enabled, o.expires_at AS expires_at, o.approved_at AS approved_at").
+		Joins("JOIN directory_objects o ON o.id = avatars.user_id").
 		Where("avatars.user_id = ?", userID).Take(&row).Error
 	if err != nil {
 		return Avatar{}, mapErr(err, ErrNotFound)

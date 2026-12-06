@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"html"
 	"net/http"
 	"net/url"
 	"strings"
@@ -17,15 +18,15 @@ import (
 // setVerified writes a user's verified flag directly.
 func (f *mfaFixture) setVerified(t *testing.T, name string, v bool) {
 	t.Helper()
-	if err := f.gdb.Model(&directory.User{}).Where("id = ?", f.users[name].ID).Update("email_verified", v).Error; err != nil {
+	if err := f.gdb.Table("directory_objects").Where("id = ?", f.users[name].ID).Update("email_verified", v).Error; err != nil {
 		t.Fatal(err)
 	}
 }
 
 func (f *mfaFixture) isVerified(t *testing.T, name string) bool {
 	t.Helper()
-	var u directory.User
-	if err := f.gdb.Where("id = ?", f.users[name].ID).Take(&u).Error; err != nil {
+	u, err := directory.LoadUser(f.gdb, f.users[name].ID)
+	if err != nil {
 		t.Fatal(err)
 	}
 	return u.EmailVerified
@@ -97,7 +98,8 @@ func TestCodePages(t *testing.T) {
 			t.Errorf("new password page: %d\n%s", resp.StatusCode, b)
 		}
 		resp = f.send(t, "POST", "/login/password-new", url.Values{"new": {"carl horse battery"}, "repeat": {"other"}}, []*http.Cookie{next})
-		if resp.StatusCode != 400 || !strings.Contains(body(resp), msgMismatch) {
+		if b := body(resp); resp.StatusCode != 400 || !strings.Contains(b, html.EscapeString(msgMismatch)) ||
+			!strings.Contains(b, `name="repeat" autocomplete="new-password" minlength="8" maxlength="1024" aria-invalid="true" aria-describedby="error"`) {
 			t.Errorf("mismatch: %d", resp.StatusCode)
 		}
 		pw := "carl horse battery"

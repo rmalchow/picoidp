@@ -66,7 +66,7 @@ func newMFAFixture(t *testing.T, gdb *gorm.DB) *mfaFixture {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := gdb.Table("users").Where("id = ?", u.ID).Updates(map[string]any{"password_hash": hash, "email_verified": true}).Error; err != nil {
+		if err := ready(gdb, hash, "id = ?", u.ID); err != nil {
 			t.Fatal(err)
 		}
 		f.users[name] = u
@@ -164,6 +164,25 @@ func TestSecondFactorPages(t *testing.T) {
 		if b := body(resp); resp.StatusCode != 200 || !strings.Contains(b, `name="method" value="totp"`) || !strings.Contains(b, "Use a recovery code") ||
 			strings.Contains(b, `value="passkey"`) || !strings.Contains(resp.Header.Get("Content-Security-Policy"), "script-src 'self'") {
 			t.Errorf("mfa page: %d %s", resp.StatusCode, b)
+		}
+		// The recovery-code form replaces the authenticator's, asked for or after a wrong recovery code.
+		for _, tc := range []struct {
+			name, method string
+			form         url.Values
+			status       int
+		}{
+			{"asked for", "GET", nil, 200},
+			{"wrong recovery code", "POST", url.Values{"method": {"recovery"}, "code": {"nope-nope"}}, 401},
+		} {
+			path := "/login/mfa?use=recovery"
+			if tc.method == "POST" {
+				path = "/login/mfa"
+			}
+			resp := f.send(t, tc.method, path, tc.form, []*http.Cookie{p})
+			if b := body(resp); resp.StatusCode != tc.status || !strings.Contains(b, `name="method" value="recovery"`) ||
+				strings.Contains(b, `name="method" value="totp"`) || !strings.Contains(b, "Use your authenticator app instead") {
+				t.Errorf("%s: %d %s", tc.name, resp.StatusCode, b)
+			}
 		}
 
 		resp = f.send(t, "POST", "/login/mfa", url.Values{"method": {"totp"}, "code": {"abcdef"}}, []*http.Cookie{p})

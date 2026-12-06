@@ -2,6 +2,7 @@ package access
 
 import (
 	"context"
+	"strings"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -20,68 +21,72 @@ func (s *Service) Holders(ctx context.Context, p Permission, objectID uuid.UUID)
 	if err != nil {
 		return nil, err
 	}
-	tx := s.db.WithContext(ctx)
-	now := s.ts()
-	members := func(q *gorm.DB) *gorm.DB {
-		return tx.Model(&directory.Membership{}).Select("member_user_id").
-			Where("group_id IN (?)", q).
-			Where("(expires_at IS NULL OR expires_at > ?)", now)
-	}
-	seen := map[uuid.UUID]bool{}
-	var candidates []uuid.UUID
-	add := func(ids []uuid.UUID) {
-		for _, id := range ids {
-			if !seen[id] {
-				seen[id] = true
-				candidates = append(candidates, id)
-			}
-		}
-	}
+	var users, groups, folders []uuid.UUID
 	for _, e := range entries {
 		if !closure(e.Permission).Has(p) {
 			continue
 		}
-		var ids []uuid.UUID
 		switch e.PrincipalKind {
 		case directory.KindUser:
-			ids = []uuid.UUID{e.PrincipalID}
+			users = append(users, e.PrincipalID)
 		case directory.KindGroup:
-			if err := members(tx.Model(&directory.Group{}).Select("id").Where("id = ?", e.PrincipalID)).
-				Pluck("member_user_id", &ids).Error; err != nil {
-				return nil, err
-			}
+			groups = append(groups, e.PrincipalID)
 		case directory.KindFolder:
-			var paths []string
-			if err := tx.Model(&directory.Folder{}).Where("id = ?", e.PrincipalID).Pluck("path", &paths).Error; err != nil {
-				return nil, err
-			}
-			if len(paths) == 0 {
-				continue
-			}
-			// Paths hold only lowercase hex, '-' and '/': the prefix needs no escaping.
-			below := tx.Model(&directory.Folder{}).Select("id").Where("path LIKE ?", paths[0]+"%")
-			if err := tx.Model(&directory.User{}).Where("folder_id IN (?)", below).Pluck("id", &ids).Error; err != nil {
-				return nil, err
-			}
-			var viaGroups []uuid.UUID
-			if err := members(tx.Model(&directory.Group{}).Select("id").Where("folder_id IN (?)", below)).
-				Pluck("member_user_id", &viaGroups).Error; err != nil {
-				return nil, err
-			}
-			ids = append(ids, viaGroups...)
+			folders = append(folders, e.PrincipalID)
 		}
-		add(ids)
 	}
-	out := []uuid.UUID{}
-	for start := 0; start < len(candidates); start += effectiveChunk {
-		chunk := candidates[start:min(start+effectiveChunk, len(candidates))]
-		var users []directory.User
-		if err := tx.Where("id IN ?", chunk).Find(&users).Error; err != nil {
+	tx := s.db.WithContext(ctx)
+	var paths []string
+	if len(folders) > 0 {
+		if err := tx.Table("directory_objects").Where("id IN ? AND kind = ?", folders, directory.KindFolderN).
+			Pluck("path", &paths).Error; err != nil {
 			return nil, err
 		}
-		for _, u := range users {
-			if u.Active(s.now()) {
-				out = append(out, u.ID)
+	}
+	// below is "the row at alias x lies in one of the folders", with its arguments.
+	below := func(x string) (string, []any) {
+		var parts []string
+		var args []any
+		for _, f := range paths {
+			parts = append(parts, "("+x+".path >= ? AND "+x+".path < ?)")
+			args = append(args, f, directory.PathEnd(f))
+		}
+		return "(" + strings.Join(parts, " OR ") + ")", args
+	}
+	// Each statement keeps only the active users. The kind is a row filter there ("+ 0"): the
+	// planner must reach the rows through the id, the path or the membership, never through an
+	// index on (kind, …) that walks every user.
+	state, stateArgs := directory.ActiveUser("o", s.now())
+	active, activeArgs := "o.kind + 0 = ? AND "+state, append([]any{directory.KindUserN}, stateArgs...)
+	cur, curArgs := directory.CurrentMembership("m", s.now())
+	members := func() *gorm.DB {
+		return tx.Table("memberships m").Joins("JOIN directory_objects o ON o.id = m.member_user_id").Where(cur, curArgs...)
+	}
+	var queries []*gorm.DB
+	if len(users) > 0 {
+		queries = append(queries, tx.Table("directory_objects o").Where("o.id IN ?", users))
+	}
+	if len(paths) > 0 {
+		users, usersArgs := below("o")
+		groups, groupsArgs := below("g")
+		queries = append(queries, tx.Table("directory_objects o").Where(users, usersArgs...),
+			members().Joins("JOIN directory_objects g ON g.id = m.group_id").
+				Where("g.kind = ? AND "+groups, append([]any{directory.KindGroupN}, groupsArgs...)...))
+	}
+	if len(groups) > 0 {
+		queries = append(queries, members().Where("m.group_id IN ?", groups))
+	}
+	seen := map[uuid.UUID]bool{}
+	out := []uuid.UUID{}
+	for _, q := range queries {
+		var ids []uuid.UUID
+		if err := q.Where(active, activeArgs...).Pluck("o.id", &ids).Error; err != nil {
+			return nil, err
+		}
+		for _, id := range ids {
+			if !seen[id] {
+				seen[id] = true
+				out = append(out, id)
 			}
 		}
 	}

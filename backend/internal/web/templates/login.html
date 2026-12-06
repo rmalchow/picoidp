@@ -1,9 +1,17 @@
-{{define "title"}}Sign in · {{.Theme.Wordmark}}{{end}}
+{{define "title"}}{{with .EnrolWish}}{{template "wish" .}}{{else}}Sign in{{end}} · {{.Theme.Wordmark}}{{end}}
+{{/* An enrolment link says what it is for, not the sign-in page's greeting (enrol-in-sign-in-only). */}}
+{{define "wish"}}{{if eq . "password"}}Change your password{{else if eq . "totp"}}Add an authenticator app{{else if eq . "passkey"}}Add a passkey{{else if eq . "second-factor"}}Set up two-step sign-in{{else}}Confirm it's you{{end}}{{end}}
 {{define "content"}}
+{{- if .EnrolWish}}
+<h1>{{template "wish" .EnrolWish}}</h1>
+{{- if ne .EnrolWish "proof"}}
+<p class="lede">First confirm it's you.</p>{{end}}
+{{- else}}
 <h1>{{.Theme.Heading}}</h1>
 {{- with .Theme.Message}}
 <p class="lede message">{{.}}</p>{{end}}
-<form method="post" action="/login">
+{{- end}}
+{{template "messages" .}}<form method="post" action="/login">
   <input type="hidden" name="return" value="{{.Return}}">
 {{- with .EnrolWish}}
   <input type="hidden" name="enrol" value="{{.}}">{{end}}
@@ -11,10 +19,10 @@
   <p class="lede">{{.Login}} · <a href="{{with .Return}}{{.}}{{else}}/profile/{{end}}">Cancel</a></p>
   <input type="hidden" name="login" value="{{.Login}}">
 {{- else}}
-  <label><span>Username or email</span> <input name="login" value="{{.Login}}" autocomplete="username" maxlength="254" required autofocus></label>
+  <label><span>Username or email</span> <input name="login" value="{{.Login}}" autocomplete="username" maxlength="254"{{template "invalid" (eq .Field "login")}} required autofocus></label>
 {{- end}}
   <button type="submit">Continue</button>
 </form>
-{{template "passkey" .}}{{with .Signup}}
-<p class="aside">No account? <a href="{{.Link}}">Create one</a></p>{{end}}
+{{template "passkey" .}}{{if not .EnrolWish}}{{with .Signup}}
+<p class="aside">No account? <a href="{{.Link}}">Create one</a></p>{{end}}{{end}}
 {{end}}

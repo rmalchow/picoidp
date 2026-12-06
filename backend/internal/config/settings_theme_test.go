@@ -12,7 +12,7 @@ func TestSettingsThemeOverridable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d := c.Settings.Default; d.Settings.Theme.Locked != "message accent logo background" || d.Source["theme_overridable"] != "IDP_SETTINGS_FILE" ||
+	if d := c.Settings.Default; d.Settings.Theme.Locked != "message accent font logo background" || d.Source["theme_overridable"] != "IDP_SETTINGS_FILE" ||
 		d.Source["overridable"] != "" {
 		t.Errorf("from the file: %q %v", d.Settings.Theme.Locked, d.Source)
 	}
@@ -25,11 +25,11 @@ func TestSettingsThemeOverridable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d := c.Settings.Default; d.Settings.Theme.Locked != "wordmark accent logo background" || d.Source["theme_overridable"] != "IDP_SETTING_THEME_OVERRIDABLE" {
+	if d := c.Settings.Default; d.Settings.Theme.Locked != "wordmark accent font logo background" || d.Source["theme_overridable"] != "IDP_SETTING_THEME_OVERRIDABLE" {
 		t.Errorf("by variable: %q %v", d.Settings.Theme.Locked, d.Source)
 	}
 	c, err = loadFile(t, "default:\n  theme_overridable: [wordmark]\n", "IDP_SETTING_THEME_OVERRIDABLE=")
-	if err != nil || c.Settings.Default.Source["theme_overridable"] != "IDP_SETTINGS_FILE" || c.Settings.Default.Settings.Theme.Locked != "heading message accent logo background" {
+	if err != nil || c.Settings.Default.Source["theme_overridable"] != "IDP_SETTINGS_FILE" || c.Settings.Default.Settings.Theme.Locked != "heading message accent font logo background" {
 		t.Errorf("empty variable: %v %+v", err, c)
 	}
 	if c, err := loadFile(t, "", "IDP_SETTING_THEME_OVERRIDABLE="); err != nil || c.Settings != nil {
@@ -38,7 +38,7 @@ func TestSettingsThemeOverridable(t *testing.T) {
 
 	// The empty list locks every theme field.
 	c, err = loadFile(t, "default:\n  theme_overridable: []\n")
-	if err != nil || c.Settings.Default.Source["theme_overridable"] == "" || c.Settings.Default.Settings.Theme.Locked != "wordmark heading message accent logo background" {
+	if err != nil || c.Settings.Default.Source["theme_overridable"] == "" || c.Settings.Default.Settings.Theme.Locked != "wordmark heading message accent font logo background" {
 		t.Errorf("empty list: %v %+v", err, c)
 	}
 

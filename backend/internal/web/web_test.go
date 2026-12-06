@@ -168,8 +168,10 @@ func TestPages(t *testing.T) {
 		if resp := s.do(t, "GET", "/account", cookie, nil); resp.StatusCode != 303 || resp.Header.Get("Location") != "/profile/" {
 			t.Errorf("GET /account → %d %q", resp.StatusCode, resp.Header.Get("Location"))
 		}
-		if b := body(s.do(t, "GET", "/login", cookie, nil)); !strings.Contains(b, `href="/profile/">`+alice.DisplayName) {
-			t.Error("header lacks the profile link")
+		// Signed in, the top bar carries the account menu (one-top-bar).
+		if b := body(s.do(t, "GET", "/login", cookie, nil)); !strings.Contains(b, `<span class="name">`+alice.DisplayName+`</span>`) ||
+			!strings.Contains(b, `<a href="/profile/">`) || !strings.Contains(b, `<a href="/logout">`) {
+			t.Error("top bar lacks the account menu")
 		}
 
 		// A post carrying a session but no token signs in again and rotates.

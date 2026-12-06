@@ -14,7 +14,6 @@ import (
 	"github.com/google/uuid"
 
 	"gitlab.rand0m.me/share/idp/backend/internal/access"
-	"gitlab.rand0m.me/share/idp/backend/internal/auth"
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
 )
 
@@ -22,12 +21,10 @@ import (
 const adminCookie = "__Host-idp_admin"
 
 func setAdminCookie(w http.ResponseWriter, value string) {
-	http.SetCookie(w, &http.Cookie{Name: adminCookie, Value: value, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	cookie(w, adminCookie, value, 0, http.SameSiteStrictMode)
 }
 
-func clearAdminCookie(w http.ResponseWriter) {
-	http.SetCookie(w, &http.Cookie{Name: adminCookie, Value: "", Path: "/", MaxAge: -1, Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-}
+func clearAdminCookie(w http.ResponseWriter) { cookie(w, adminCookie, "", -1, http.SameSiteStrictMode) }
 
 // adm is a request of the admin API: its caller, and the factor kinds of the sign-in its admin
 // session was made from.
@@ -89,7 +86,6 @@ func (h *handler) adminAPI(fn func(http.ResponseWriter, *http.Request, adm)) htt
 func (h *handler) mountAdminAPI(mux *http.ServeMux) {
 	for pattern, fn := range map[string]func(http.ResponseWriter, *http.Request, adm){
 		"GET /api/session":                                h.adminSession,
-		"GET /api/folders/{id}/children":                  h.children,
 		"GET /api/objects/{id}":                           h.getObject,
 		"PATCH /api/objects/{id}":                         h.patchObject,
 		"DELETE /api/objects/{id}":                        h.deleteObject,
@@ -117,6 +113,7 @@ func (h *handler) mountAdminAPI(mux *http.ServeMux) {
 		"DELETE /api/users/{id}/avatar":                   h.removeUserAvatar,
 		"POST /api/clients/{id}/secret":                   h.rotateSecret,
 		"PUT /api/clients/{id}/logo":                      h.putClientLogo,
+		"GET /api/clients/{id}/principals":                h.clientPrincipals,
 		"POST /api/clients/{id}/principals":               h.addClientPrincipal,
 		"DELETE /api/clients/{id}/principals/{principal}": h.removeClientPrincipal,
 		"GET /api/theme":                                  h.getTheme,
@@ -167,6 +164,8 @@ func (h *handler) adminFail(w http.ResponseWriter, r *http.Request, err error) {
 		apiError(w, http.StatusConflict, "not_awaiting", err.Error(), "")
 	case errors.Is(err, directory.ErrTooDeep):
 		apiError(w, http.StatusUnprocessableEntity, "too_deep", err.Error(), "")
+	case errors.Is(err, directory.ErrUnknownCursor): // a listing's after names no row it lists
+		badParam(w, "after")
 	default:
 		h.apiFail(w, r, err)
 	}
@@ -209,20 +208,11 @@ func (h *handler) targetOf(w http.ResponseWriter, r *http.Request, a adm, id uui
 		return obj, 0, false
 	}
 	set := perms[obj.Path]
-	if !set.Has(access.Read) || (len(kinds) > 0 && !contains(kinds, obj.Kind)) {
+	if !set.Has(access.Read) || (len(kinds) > 0 && !slices.Contains(kinds, obj.Kind)) {
 		notFound(w)
 		return obj, 0, false
 	}
 	return obj, set, true
-}
-
-func contains(vs []string, v string) bool {
-	for _, x := range vs {
-		if x == v {
-			return true
-		}
-	}
-	return false
 }
 
 // need answers 403 unless set has p.
@@ -232,12 +222,6 @@ func need(w http.ResponseWriter, set access.Set, p access.Permission) bool {
 		return false
 	}
 	return true
-}
-
-// usable reports whether the caller holds p on an object named in a body or query; a missing
-// object is not usable (design.md Decision 8).
-func (h *handler) usable(ctx context.Context, a adm, p access.Permission, id uuid.UUID) (bool, error) {
-	return h.access.Can(ctx, a.id(), p, id)
 }
 
 // ref is how a response names a related object.
@@ -255,14 +239,38 @@ func avatarURL(id uuid.UUID, digest string) *string {
 	return &u
 }
 
-// objectsOf renders items with the caller's permissions (perms, by path) on each
-// (design.md Decision 10).
-func (h *handler) objectsOf(ctx context.Context, items []directory.Item, perms map[string]access.Set) ([]map[string]any, error) {
+// rowsOf renders objects by their list records (object-query design.md Decisions 1, 16): id,
+// kind, name and the caller's permissions always (empty when it holds none); the readable folders
+// above and the listed attributes only when the caller can read the object. Batched: one
+// Effective, one folder-name read, and per page the users' avatar digests and second factors.
+func (h *handler) rowsOf(ctx context.Context, a adm, items []directory.Item) ([]map[string]any, error) {
+	var paths []string
+	seen := map[string]bool{}
+	for _, it := range items {
+		for _, p := range append(directory.Ancestors(it.Path), it.Path) {
+			if !seen[p] {
+				seen[p] = true
+				paths = append(paths, p)
+			}
+		}
+	}
+	perms, err := h.access.Effective(ctx, a.id(), paths)
+	if err != nil {
+		return nil, err
+	}
+	var readable []string
 	var userIDs []uuid.UUID
 	for _, it := range items {
-		if it.Kind == directory.KindUser {
-			userIDs = append(userIDs, it.ID)
+		if perms[it.Path].Has(access.Read) {
+			readable = append(readable, it.Path)
+			if it.Kind == directory.KindUser {
+				userIDs = append(userIDs, it.ID)
+			}
 		}
+	}
+	names, err := h.dir.PathNames(ctx, readable)
+	if err != nil {
+		return nil, err
 	}
 	digests, err := h.dir.AvatarDigests(ctx, userIDs)
 	if err != nil {
@@ -272,49 +280,36 @@ func (h *handler) objectsOf(ctx context.Context, items []directory.Item, perms m
 	if err != nil {
 		return nil, err
 	}
-	passwords, err := h.auth.WithPassword(ctx, userIDs)
-	if err != nil {
-		return nil, err
-	}
 	now := time.Now()
 	out := make([]map[string]any, 0, len(items))
 	for _, it := range items {
-		o := map[string]any{
-			"id": it.ID, "kind": it.Kind, "name": it.Name, "permissions": perms[it.Path].List(),
-		}
-		switch row := it.Row.(type) {
-		case directory.Folder:
-			o["folder_id"], o["created_at"], o["updated_at"] = row.ParentID, row.CreatedAt, row.UpdatedAt
-		case directory.User:
-			o["folder_id"], o["created_at"], o["updated_at"] = row.FolderID, row.CreatedAt, row.UpdatedAt
-			userShown(o, row, digests[row.ID], factors[row.ID], now)
-			o["username"], o["given_name"], o["family_name"] = row.Username, row.GivenName, row.FamilyName
-			o["second_factor"] = factors[row.ID].Any()
-			o["has_password"], o["code_window_until"] = passwords[row.ID], row.CodeWindowUntil
-		case directory.Group:
-			o["folder_id"], o["created_at"], o["updated_at"] = row.FolderID, row.CreatedAt, row.UpdatedAt
-			o["description"] = row.Description
-		case directory.Client:
-			o["folder_id"], o["created_at"], o["updated_at"] = row.FolderID, row.CreatedAt, row.UpdatedAt
-			o["client_id"], o["display_name"], o["confidential"] = row.Slug, row.Name, row.Confidential
-			o["redirect_uris"], o["post_logout_redirect_uris"] = row.RedirectURIs, row.PostLogoutURIs
-			o["grant_types"], o["launch_url"] = strings.Fields(row.GrantTypes), row.LaunchURL
-			o["send_groups"], o["groups_format"] = row.SendGroups, row.GroupsFormat
-			o["access_token_ttl"], o["online_ttl"] = row.AccessTokenTTL, row.OnlineTTL
-			o["offline_idle_ttl"], o["offline_max_ttl"] = row.OfflineIdleTTL, row.OfflineMaxTTL
-			o["logo"], o["logo_url"] = row.LogoName(), clientLogoURL(row.ID, row.Logo)
-		}
+		set := perms[it.Path]
+		o := map[string]any{"id": it.ID, "kind": it.Kind, "name": it.Name, "permissions": set.List()}
 		out = append(out, o)
+		if !set.Has(access.Read) {
+			continue
+		}
+		if o["path"], err = pathRefs(it.Path, perms, names); err != nil {
+			return nil, err
+		}
+		o["folder_id"], o["created_at"], o["updated_at"] = it.ParentID, it.CreatedAt, it.UpdatedAt
+		if it.ID == directory.RootID {
+			o["folder_id"] = nil
+		}
+		switch it.Kind {
+		case directory.KindUser:
+			f := factors[it.ID]
+			o["username"], o["email"], o["email_verified"], o["display_name"] = it.Name, it.Address, it.EmailVerified, it.DisplayName
+			o["avatar_url"], o["factors"], o["second_factor"] = avatarURL(it.ID, digests[it.ID]), f, f.Any()
+			o["enabled"], o["expires_at"], o["active"], o["approved_at"] = it.Enabled, it.ExpiresAt, it.Active(now), it.ApprovedAt
+		case directory.KindGroup:
+			o["description"] = it.Description
+		case directory.KindClient:
+			o["client_id"], o["display_name"], o["launch_url"] = it.Name, it.DisplayName, it.Address
+			o["logo"], o["logo_url"] = directory.Client{Logo: it.Logo}.LogoName(), clientLogoURL(it.ID, it.Logo)
+		}
 	}
 	return out, nil
-}
-
-// userShown adds the keys a user shows both as a listed object and as a reference: email and
-// whether it is verified, display name, avatar, state and factors.
-func userShown(o map[string]any, u directory.User, digest string, f auth.Factors, now time.Time) {
-	o["email"], o["email_verified"], o["display_name"] = u.Email, u.EmailVerified, u.DisplayName
-	o["avatar_url"], o["factors"] = avatarURL(u.ID, digest), f
-	o["enabled"], o["expires_at"], o["active"], o["approved_at"] = u.Enabled, u.ExpiresAt, u.Active(now), u.ApprovedAt
 }
 
 // pathRefs names the readable folders above the object at path, root first; names holds the
@@ -328,54 +323,6 @@ func pathRefs(path string, perms map[string]access.Set, names map[uuid.UUID]stri
 	for i, p := range directory.Ancestors(path) {
 		if perms[p].Has(access.Read) {
 			out = append(out, ref{ID: ids[i], Name: names[ids[i]]})
-		}
-	}
-	return out, nil
-}
-
-// itemPaths is the path of each item.
-func itemPaths(items []directory.Item) []string {
-	paths := make([]string, len(items))
-	for i, it := range items {
-		paths[i] = it.Path
-	}
-	return paths
-}
-
-// withAncestors returns paths followed by the paths of the folders above each, without repeats.
-func withAncestors(paths []string) []string {
-	seen := map[string]bool{}
-	var out []string
-	for _, p := range paths {
-		for _, q := range append(directory.Ancestors(p), p) {
-			if !seen[q] {
-				seen[q] = true
-				out = append(out, q)
-			}
-		}
-	}
-	return out
-}
-
-// listOf renders a page of listed objects (all readable: the listing's reach saw to that)
-// with the caller's permissions and the readable folders above each (admin-ux Decision 5).
-func (h *handler) listOf(ctx context.Context, a adm, items []directory.Item) ([]map[string]any, error) {
-	all := withAncestors(itemPaths(items))
-	perms, err := h.access.Effective(ctx, a.id(), all)
-	if err != nil {
-		return nil, err
-	}
-	out, err := h.objectsOf(ctx, items, perms)
-	if err != nil {
-		return nil, err
-	}
-	names, err := h.folderNames(ctx, all)
-	if err != nil {
-		return nil, err
-	}
-	for i, it := range items {
-		if out[i]["path"], err = pathRefs(it.Path, perms, names); err != nil {
-			return nil, err
 		}
 	}
 	return out, nil
@@ -397,113 +344,71 @@ func (r refs) of(id uuid.UUID, kind, name string) map[string]any {
 	return o
 }
 
-// refsOf renders the existing objects among ids as references: id, kind, name and the caller's
-// permissions always (empty when unreadable); the readable folders above and the displayed
-// attributes (a user's email and whether it is verified, display name, avatar, state and factors, a group's description, a client's
-// display name and logo URL) only when the caller can read the object. Batched: one lookup per
-// kind, one Effective, one folder-name and one avatar query.
+// refsOf renders the existing objects among ids as references, through rowsOf.
 func (h *handler) refsOf(ctx context.Context, a adm, ids []uuid.UUID) (refs, error) {
 	its, err := h.dir.Items(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
-	all := withAncestors(itemPaths(slices.Collect(maps.Values(its))))
-	perms, err := h.access.Effective(ctx, a.id(), all)
+	items := slices.Collect(maps.Values(its))
+	rows, err := h.rowsOf(ctx, a, items)
 	if err != nil {
 		return nil, err
 	}
-	var named []string
-	var userIDs []uuid.UUID
-	for _, it := range its {
-		if perms[it.Path].Has(access.Read) {
-			named = append(named, directory.Ancestors(it.Path)...)
-			if it.Kind == directory.KindUser {
-				userIDs = append(userIDs, it.ID)
-			}
-		}
-	}
-	names, err := h.folderNames(ctx, named)
-	if err != nil {
-		return nil, err
-	}
-	digests, err := h.dir.AvatarDigests(ctx, userIDs)
-	if err != nil {
-		return nil, err
-	}
-	factors, err := h.auth.SecondFactors(ctx, userIDs)
-	if err != nil {
-		return nil, err
-	}
-	now := time.Now()
 	out := refs{}
-	for id, it := range its {
-		set := perms[it.Path]
-		o := map[string]any{"id": it.ID, "kind": it.Kind, "name": it.Name, "permissions": set.List()}
-		if set.Has(access.Read) {
-			if o["path"], err = pathRefs(it.Path, perms, names); err != nil {
-				return nil, err
-			}
-			switch row := it.Row.(type) {
-			case directory.User:
-				userShown(o, row, digests[row.ID], factors[row.ID], now)
-			case directory.Group:
-				o["description"] = row.Description
-			case directory.Client:
-				o["display_name"], o["logo_url"] = row.Name, clientLogoURL(row.ID, row.Logo)
-			}
+	for i, it := range items {
+		out[it.ID] = rows[i]
+	}
+	return out, nil
+}
+
+// objectsOf renders whole objects (Service.Item's, User or Client set): the list row of rowsOf and every
+// attribute of the object's kind (GET /api/objects/{id}, the session's roots).
+func (h *handler) objectsOf(ctx context.Context, a adm, items []directory.Item) ([]map[string]any, error) {
+	out, err := h.rowsOf(ctx, a, items)
+	if err != nil {
+		return nil, err
+	}
+	var userIDs []uuid.UUID
+	for _, it := range items {
+		if it.Kind == directory.KindUser {
+			userIDs = append(userIDs, it.ID)
 		}
-		out[id] = o
+	}
+	passwords, err := h.auth.WithPassword(ctx, userIDs)
+	if err != nil {
+		return nil, err
+	}
+	for i, it := range items {
+		o := out[i]
+		if u := it.User; u != nil {
+			o["given_name"], o["family_name"] = u.GivenName, u.FamilyName
+			o["has_password"], o["code_window_until"] = passwords[u.ID], u.CodeWindowUntil
+		}
+		if row := it.Client; row != nil {
+			o["confidential"] = row.Confidential
+			o["redirect_uris"], o["post_logout_redirect_uris"] = row.RedirectURIs, row.PostLogoutURIs
+			o["grant_types"], o["send_groups"], o["groups_format"] = strings.Fields(row.GrantTypes), row.SendGroups, row.GroupsFormat
+			o["access_token_ttl"], o["online_ttl"] = row.AccessTokenTTL, row.OnlineTTL
+			o["offline_idle_ttl"], o["offline_max_ttl"] = row.OfflineIdleTTL, row.OfflineMaxTTL
+		}
 	}
 	return out, nil
 }
 
 // objectOf is one object with its permissions and the folders above it, from the root down;
-// extra fields (a client's secret) are added beside them. A client carries its principals as
-// references (admin-ux Decision 12).
+// extra fields (a client's secret) are added beside them. A client's principals are listed by
+// GET /api/clients/{id}/principals, not embedded (object-query design.md Decision 17).
 func (h *handler) objectOf(ctx context.Context, a adm, id uuid.UUID) (map[string]any, error) {
 	it, err := h.dir.Item(ctx, id)
 	if err != nil {
 		return nil, err
 	}
-	objs, err := h.listOf(ctx, a, []directory.Item{it})
+	objs, err := h.objectsOf(ctx, a, []directory.Item{it})
 	if err != nil {
 		return nil, err
 	}
-	if it.Kind == directory.KindClient {
-		// A client's principals, in single-object answers only (client-admission design.md
-		// Decision 9).
-		principals, err := h.dir.ClientPrincipals(ctx, id)
-		if err != nil {
-			return nil, err
-		}
-		ids := make([]uuid.UUID, len(principals))
-		for i, p := range principals {
-			ids[i] = p.ID
-		}
-		rs, err := h.refsOf(ctx, a, ids)
-		if err != nil {
-			return nil, err
-		}
-		out := make([]map[string]any, 0, len(principals))
-		for _, p := range principals {
-			out = append(out, rs.of(p.ID, p.Kind, p.Name))
-		}
-		objs[0]["principals"] = out
-	}
 	return objs[0], nil
-}
-
-// folderNames names the folders at the given paths, in one query.
-func (h *handler) folderNames(ctx context.Context, paths []string) (map[uuid.UUID]string, error) {
-	ids := make([]uuid.UUID, 0, len(paths))
-	for _, p := range paths {
-		pids, err := directory.PathIDs(p)
-		if err != nil {
-			return nil, err
-		}
-		ids = append(ids, pids[len(pids)-1])
-	}
-	return h.dir.FolderNames(ctx, ids)
 }
 
 func (h *handler) writeObject(w http.ResponseWriter, r *http.Request, a adm, id uuid.UUID, status int, extra map[string]any) {

@@ -1,16 +1,6 @@
 /* The idp's one stylesheet: the server-rendered sign-in pages. Tokens follow the
    shared UI kit (katalog's _tokens.scss), as plain custom properties; legible without it. */
 
-@font-face {
-  font-family: 'Roboto Condensed';
-  font-style: normal;
-  font-weight: 100 900;
-  font-display: swap;
-  src: url(/static/roboto-condensed.woff2) format('woff2');
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308,
-    U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
-
 :root {
   color-scheme: light dark;
   --color-bg: #f6f7f9;
@@ -27,6 +17,8 @@
   --color-primary-subtle: #eaf2fb;
   --color-link: #0b5cad;
   --color-focus: rgb(11 92 173 / 0.28);
+  --color-surface-raised: #ffffff;
+  --color-topbar-bg: #ffffff;
   --tone-ok: #1e7d3a;
   --tone-ok-bg: #ecf7ef;
   --tone-bad: #c22f2f;
@@ -35,12 +27,15 @@
   --tone-info-bg: #eaf2fb;
   --glow: rgb(11 92 173 / 0.09);
   --shadow-card: 0 1px 2px rgb(22 26 32 / 0.04), 0 8px 28px rgb(22 26 32 / 0.08);
+  --shadow-pop: 0 4px 8px rgb(22 26 32 / 0.06), 0 12px 32px rgb(22 26 32 / 0.12);
+  /* An uploaded logo's plate: none in light, a light one in dark (the page colour logos are made for). */
+  --logo-plate: transparent;
+  --logo-plate-padding: 0;
   /* Text on accent fills, and accent-coloured text on the accent's tint; body.accent sets them
      for a themed accent. Here they equal the built-in palette's values, in both schemes. */
   --color-on-primary: var(--color-text-inverse);
   --color-on-subtle: var(--color-link);
 
-  --font-sans: 'Roboto Condensed', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --font-size-xs: 0.8125rem;
   --font-size-s: 0.875rem;
   --font-size-m: 0.9375rem;
@@ -56,7 +51,12 @@
   --radius-s: 3px;
   --radius-m: 6px;
   --radius-l: 12px;
+  --radius-pill: 999px;
   --field-height: 2.75rem;
+  /* The top bar, the same as the apps' (one-top-bar); check.sh holds these to the kit's values. */
+  --topbar-height: 3.25rem;
+  --topbar-logo-max-height: 2rem;
+  --topbar-logo-max-width: 10rem;
   --transition-fast: 120ms ease-out;
 }
 
@@ -76,6 +76,8 @@
     --color-primary-subtle: #16243a;
     --color-link: #7ab4ff;
     --color-focus: rgb(122 180 255 / 0.35);
+    --color-surface-raised: #1b2028;
+    --color-topbar-bg: #161a20;
     --tone-ok: #5cc47a;
     --tone-ok-bg: #15301f;
     --tone-bad: #f07070;
@@ -84,43 +86,55 @@
     --tone-info-bg: #16243a;
     --glow: rgb(122 180 255 / 0.07);
     --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3), 0 12px 32px rgb(0 0 0 / 0.35);
+    --shadow-pop: 0 8px 28px rgb(0 0 0 / 0.5);
+    --logo-plate: #f6f7f9;
+    --logo-plate-padding: 0.25rem 0.5rem;
   }
 }
 
-/* Page */
+/* Page: the top bar across the window, the card centred below it */
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 body {
+  --page-pad: var(--space-4); /* the card's least distance from the window's sides */
   margin: 0;
   min-height: 100vh;
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: var(--space-6) var(--space-4) 12vh;
-  font: 400 var(--font-size-m)/1.5 var(--font-sans);
+  padding: 0 0 12vh;
+  font: 400 var(--font-size-m)/1.5 var(--font-sans, system-ui, sans-serif); /* --font-sans: /static/fonts/fonts.css (theme-fonts) */
   color: var(--color-text);
   background:
     radial-gradient(60rem 30rem at 50% -10rem, var(--glow), transparent 70%),
     var(--color-bg);
   -webkit-font-smoothing: antialiased;
 }
+/* The sign-in card in the middle of the space below the bar; a wide page (attributions) at its top. */
 body.auth > .card { margin-block: auto; }
 
-/* Header: the wordmark, and the signed-in user's links */
+/* The top bar: the apps' (frontend/projects/kit/src/top-bar.ts, brand-mark.ts, user-menu.ts), drawn
+   again from the same tokens (one-top-bar): opaque, full width, the brand left, the account menu right. */
 .top {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-4);
+  gap: var(--space-3);
   align-self: stretch;
-  margin: calc(-1 * var(--space-3)) 0 var(--space-5);
+  flex: none;
+  height: var(--topbar-height);
+  margin-bottom: var(--space-6);
+  padding: 0 var(--space-4);
+  background: var(--color-topbar-bg);
+  border-bottom: 1px solid var(--color-border);
 }
 .brand {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  font-size: var(--font-size-xl);
+  min-width: 0;
+  font-size: var(--font-size-l);
   font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1;
@@ -128,19 +142,64 @@ body.auth > .card { margin-block: auto; }
   text-decoration: none;
   border-radius: var(--radius-m);
 }
-.brand-logo { display: block; width: auto; height: auto; max-width: 12.5rem; max-height: 2.5rem; }
+.brand-logo {
+  display: block; flex: none; width: auto; height: auto;
+  max-width: var(--topbar-logo-max-width); max-height: var(--topbar-logo-max-height);
+}
+.brand-logo:not(.builtin) { padding: var(--logo-plate-padding); border-radius: var(--radius-m); background: var(--logo-plate); }
 /* The built-in logo (docs/brand/builtin-logo.svg), inline in currentColor: the link shade of the accent,
-   which keeps 3:1 against the page in both schemes (builtin-logo design.md Decision 3). */
-.brand-logo.builtin { color: var(--color-link); height: 2rem; width: auto; aspect-ratio: 1; flex: none; }
-.top nav { display: flex; gap: var(--space-4); font-size: var(--font-size-s); }
-.top nav a { color: var(--color-text-muted); text-decoration: none; font-weight: 500; }
-.top nav a:hover { color: var(--color-text); }
+   which keeps 3:1 against the bar in both schemes (builtin-logo design.md Decision 3). */
+.brand-logo.builtin { color: var(--color-link); height: 1.5rem; aspect-ratio: 1; }
+.wordmark { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* The account menu: a <details>, so that it opens without script. */
+.account { position: relative; flex: none; }
+.account > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 2.25rem;
+  padding: 0 var(--space-2) 0 var(--space-1);
+  border-radius: var(--radius-pill);
+  font-weight: 500;
+  list-style: none;
+  cursor: pointer;
+}
+.account > summary::-webkit-details-marker { display: none; }
+.account > summary:hover, .account[open] > summary { background: var(--color-surface-hover); }
+.avatar {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 1.75rem; height: 1.75rem; border-radius: 50%; overflow: hidden;
+  font-size: var(--font-size-xs); font-weight: 600;
+  color: var(--color-link); background: var(--color-primary-subtle);
+}
+.avatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.caret { width: 0.9em; height: 0.9em; color: var(--color-text-muted); }
+.menu {
+  position: absolute; top: calc(100% + var(--space-2)); right: 0; z-index: 40;
+  min-width: 13rem; max-width: calc(100vw - 2 * var(--space-3)); padding: var(--space-1);
+  background: var(--color-surface-raised); border: 1px solid var(--color-border);
+  border-radius: var(--radius-l); box-shadow: var(--shadow-pop);
+}
+.menu a {
+  display: flex; align-items: center; gap: var(--space-3);
+  min-height: 2.25rem; padding: 0 var(--space-3); border-radius: var(--radius-m);
+  color: var(--color-text); text-decoration: none;
+}
+.menu a:hover, .menu a:focus-visible { background: var(--color-surface-hover); box-shadow: none; }
+.menu svg { flex: none; width: 1.1em; height: 1.1em; color: var(--color-text-muted); }
+.menu hr { height: 1px; margin: var(--space-1) var(--space-2); border: 0; background: var(--color-border); }
+@media (max-width: 48rem) { .account .name, .caret { display: none; } .account > summary { padding: 0; } }
+@media (max-width: 40rem) {
+  .top { gap: var(--space-2); padding: 0 var(--space-3); }
+  .wordmark { display: none; }
+}
 
 /* The card */
 .card {
   --card-pad-y: var(--space-6); /* custom properties, so the client band can cancel them */
   --card-pad-x: var(--space-6);
-  width: 100%;
+  width: calc(100% - 2 * var(--page-pad));
   max-width: 25rem;
   padding: var(--card-pad-y) var(--card-pad-x);
   background: var(--color-surface);
@@ -148,8 +207,11 @@ body.auth > .card { margin-block: auto; }
   border-radius: var(--radius-l);
   box-shadow: var(--shadow-card);
 }
+/* A phone: the card right under the bar, so that nothing moves when an error appears. */
 @media (max-width: 30rem) {
-  body { padding: var(--space-5) var(--space-3) var(--space-6); }
+  body { --page-pad: var(--space-3); padding-bottom: var(--space-6); }
+  .top { margin-bottom: var(--space-5); }
+  body.auth > .card { margin-block: 0; }
   .card { --card-pad-y: var(--space-5); --card-pad-x: var(--space-4); }
 }
 
@@ -260,6 +322,8 @@ input:not([type=hidden]):focus {
   border-color: var(--color-link);
   box-shadow: 0 0 0 3px var(--color-focus);
 }
+/* The field an error is about (the error's aria-describedby): red, also hovered and focused. */
+input:not([type=hidden])[aria-invalid=true] { border-color: var(--tone-bad); }
 button, .button {
   display: inline-flex;
   align-items: center;
@@ -351,8 +415,6 @@ button.secondary { color: var(--color-on-subtle); background: var(--color-primar
 button.secondary:hover { background: var(--color-primary-subtle); box-shadow: inset 0 0 0 1px var(--color-on-subtle); }
 button:disabled { opacity: 0.6; cursor: default; }
 .passkey .msg { margin-top: var(--space-3); }
-.recovery { margin-top: var(--space-5); }
-.recovery summary { cursor: pointer; color: var(--color-link); font-weight: 500; font-size: var(--font-size-s); margin-bottom: var(--space-3); }
 /* The enrolment pages (enrolment-in-sign-in): the chooser's buttons, the authenticator's QR code
    and key, the recovery codes. */
 .choices { display: grid; gap: var(--space-3); }
@@ -362,6 +424,16 @@ button:disabled { opacity: 0.6; cursor: default; }
 .key summary { cursor: pointer; color: var(--color-link); font-size: var(--font-size-s); margin-bottom: var(--space-3); }
 .key code, .codes { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
 .codes { columns: 2; margin: 0 0 var(--space-4); padding: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-s, 4px); }
+.copy { gap: var(--space-2); margin: 0 0 var(--space-4); }
+.copy svg { width: 1.1em; height: 1.1em; }
+/* The way on after the recovery codes (enrol-in-sign-in-only): a disabled button until the box
+   before it is ticked, then the link; no script. */
+.saved { display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: var(--space-2); }
+.saved input[type=checkbox] { width: 1.1rem; height: 1.1rem; margin: 0; padding: 0; accent-color: var(--color-primary); }
+.saved label { margin: 0; font-weight: 500; }
+.saved .button, .saved button { grid-column: 1 / -1; }
+.saved .saved-on, .saved input:checked ~ .saved-off { display: none; }
+.saved input:checked ~ .saved-on { display: inline-flex; }
 
 /* A theme (login-theming design.md Decision 7). /theme/{key}.css sets --accent and --backdrop,
    and the shades web/theme.go derives from the accent (accent-any-colour design.md Decision 1):
@@ -390,8 +462,8 @@ body.accent {
     --color-on-subtle: var(--color-link);
   }
 }
-/* A background image fills the page behind the card; in dark mode a scrim darkens it, and the
-   header, which sits on the image, gets a plate. */
+/* A background image fills the page behind the card; in dark mode a scrim darkens it. The top bar
+   stays opaque over it (one-top-bar). */
 body.backdrop {
   background:
     var(--scrim, linear-gradient(transparent, transparent)),
@@ -400,11 +472,6 @@ body.backdrop {
 }
 @media (prefers-color-scheme: dark) {
   body.backdrop { --scrim: linear-gradient(rgb(0 0 0 / 0.55), rgb(0 0 0 / 0.55)); }
-}
-body.backdrop .top {
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-l);
-  background: color-mix(in srgb, var(--color-surface) 85%, transparent);
 }
 
 /* The attributions page (third-party-notices design.md Decision 8): a wide column, compact tables,
@@ -416,7 +483,8 @@ body.doc > .card { max-width: 64rem; }
 .credits th { color: var(--color-text-muted); font-weight: 600; }
 .credits td.logo { white-space: nowrap; }
 .credits td.logo img { width: 1.5rem; height: 1.5rem; vertical-align: middle; margin-right: var(--space-1); }
-.credits td { overflow-wrap: anywhere; }
+/* Names break only between words; URLs and long credits anywhere. */
+.credits td:not(.logo) { overflow-wrap: anywhere; }
 .doc details { margin: var(--space-2) 0 var(--space-4); }
 .doc summary { cursor: pointer; color: var(--color-link); font-weight: 500; }
 .doc pre {

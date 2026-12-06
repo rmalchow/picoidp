@@ -5,18 +5,24 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title>Sign out · PicoIDP</title>
-<link rel="preload" href="/static/roboto-condensed.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/static/fonts/roboto-condensed-latin.8d230115.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/fonts/fonts.css">
 <link rel="stylesheet" href="/static/idp.css">
 <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
 </head>
 <body class="auth">
 <header class="top">
   <a class="brand" href="/" aria-label="PicoIDP home"><svg class="brand-logo builtin" viewBox="12 9.422 23.136 23.136" fill="currentColor" aria-hidden="true" focusable="false"><path fill-rule="evenodd" d="M15 9.422H32.136A3 3 0 0 1 35.136 12.422V29.557A3 3 0 0 1 32.136 32.557H15A3 3 0 0 1 12 29.557V12.422A3 3 0 0 1 15 9.422ZM20.168 13.574H26.968A1.4 1.4 0 0 1 28.368 14.974V14.974A1.4 1.4 0 0 1 26.968 16.374H20.168A1.4 1.4 0 0 1 18.768 14.974V14.974A1.4 1.4 0 0 1 20.168 13.574Z"/></svg></a>
-  <nav><a href="/profile/">Alice Example</a><a href="/logout">Sign out</a></nav>
+  <details class="account">
+    <summary aria-label="Alice Example, account menu"><span class="avatar"><span aria-hidden="true">AE</span></span><span class="name">Alice Example</span><svg class="caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg></summary>
+    <nav class="menu" aria-label="Alice Example">
+      <a href="/profile/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg> My profile</a>
+      <hr>
+      <a href="/logout"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/></svg> Sign out</a>
+    </nav>
+  </details>
 </header>
 <main class="card">
-
-
 
 <h1>Sign out?</h1>
 <p class="lede">This ends your session in this browser.</p>
@@ -25,7 +31,7 @@
   <input type="hidden" name="client_id" value="crm">
   <input type="hidden" name="state" value="s">
   <button type="submit">Sign out</button>
-</form>
+  </form>
 <p class="aside"><a href="/">Cancel</a></p>
 
 </main>

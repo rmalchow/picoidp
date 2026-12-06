@@ -41,8 +41,8 @@ func TestHolders(t *testing.T) {
 		if _, err := f.dir.UpdateUser(ctx, f.root, f.carol.ID, directory.UserPatch{Enabled: new(bool)}); err != nil {
 			t.Fatal(err)
 		}
-		var users []directory.User
-		if err := gdb.Find(&users).Error; err != nil {
+		users, err := directory.UsersWhere(gdb, "1 = 1")
+		if err != nil {
 			t.Fatal(err)
 		}
 		dave := f.user(f.tools.ID, "dave")

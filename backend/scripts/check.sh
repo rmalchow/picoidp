@@ -19,11 +19,42 @@ go mod tidy -diff
 # it compiles: a dependency change without `go generate ./internal/notices` fails here, as does a
 # module whose licence is not recognised (third-party-notices design.md Decision 6).
 go run ./internal/notices/gen -check
-# The built-in logo is inlined in four places; each must hold docs/brand/builtin-logo.svg's
-# shape lines verbatim (builtin-logo design.md Decision 1a).
+# The built-in logo is inlined in three places (the apps' copy is the kit's BrandMark); each must
+# hold docs/brand/builtin-logo.svg's shape lines verbatim (builtin-logo design.md Decision 1a). The
+# favicon is served from one copy of docs/brand/favicon.svg.
 grep -E '^<(path|rect) ' ../docs/brand/builtin-logo.svg | while IFS= read -r shape; do
-	for f in internal/web/templates/layout.html ../frontend/projects/kit/src/top-bar.ts \
-		../frontend/projects/admin/src/app/sidebar.ts ../frontend/projects/admin/src/app/theme-preview.ts; do
+	for f in internal/web/templates/layout.html ../frontend/projects/kit/src/brand-mark.ts ../docs/site/src/layouts/Page.astro; do
 		grep -qF -- "$shape" "$f" || { echo "built-in logo: $f differs from docs/brand/builtin-logo.svg"; exit 1; }
 	done
+done
+cmp -s ../docs/brand/favicon.svg internal/web/static/favicon.svg || { echo "favicon: internal/web/static/favicon.svg differs from docs/brand/favicon.svg"; exit 1; }
+# The sign-in pages' generic application icon is Lucide's "plug" of the version the apps carry.
+lucide=$(sed -n 's/^ *"lucide": "\([^"]*\)".*/\1/p' ../frontend/package.json)
+grep -qF "Lucide $lucide \"plug\"" internal/web/templates/layout.html || { echo "app icon: layout.html's Lucide plug is not lucide $lucide (frontend/package.json)"; exit 1; }
+# idp.css copies the kit's design tokens as plain values: each token of its light :root and dark
+# block that _tokens.scss defines for the same colour scheme must carry the kit's value, the palette
+# and the accent fallbacks resolved. Apart on purpose: the card's radius and shadow, and the text on primary fills (the inverse text colour, the same value).
+tokens=../frontend/projects/kit/src/styles/_tokens.scss
+palette=$(sed -n 's/^ *\(--\(white\|gray-[0-9]*\|blue-[0-9]*\|green-[0-9]*\|red-[0-9]*\)\): \(#[0-9a-f]*\);$/s|var(\1)|\3|g/p' "$tokens")
+# The kit's tokens of one scheme: dark is its dark mixin, light the rest.
+kit() {
+	sed -e "$palette" -e 's/var(--a[a-z-]*, \(.*\));$/\1;/' "$tokens" |
+		awk -v want="$1" '/^@mixin dark/ { d = 1 } d && /^}/ { d = 0; next } (d ? "dark" : "light") == want && /^ *--[a-z0-9-]+: .*;$/ { sub(/^ */, ""); print }'
+}
+kit_light=$(kit light)
+kit_dark=$(kit dark)
+awk '/^@media \(prefers-color-scheme: dark\)/ { d = 1 } d && /^}/ { exit } /^ *--[a-z0-9-]+: .*;$/ { sub(/^ */, ""); print (d ? "dark " : "light ") $0 }' internal/web/static/idp.css |
+	while read -r scheme line; do
+		name=${line%%:*}
+		case $name in --radius-l | --shadow-card | --color-on-primary) continue ;; esac
+		if [ "$scheme" = dark ]; then kit=$kit_dark; else kit=$kit_light; fi
+		printf '%s\n' "$kit" | grep -q -- "^$name:" || continue
+		printf '%s\n' "$kit" | grep -qxF -- "$line" || { echo "design tokens: idp.css ($scheme) $line differs from the kit's _tokens.scss"; exit 1; }
+	done
+# The top bar is one written spec drawn twice, by the sign-in pages (idp.css) and the apps (the kit;
+# one-top-bar): the tokens it is drawn from must be in both files, so that the comparison above holds them.
+for name in --topbar-height --topbar-logo-max-height --topbar-logo-max-width --color-topbar-bg --color-border \
+	--color-surface-hover --color-surface-raised --shadow-pop --logo-plate --logo-plate-padding --radius-pill; do
+	grep -q -- "^ *$name: " internal/web/static/idp.css || { echo "top bar: idp.css lacks $name"; exit 1; }
+	grep -q -- "^ *$name: " ../frontend/projects/kit/src/styles/_tokens.scss || { echo "top bar: _tokens.scss lacks $name"; exit 1; }
 done

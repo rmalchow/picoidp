@@ -1,47 +1,18 @@
 package directory
 
 import (
-	"context"
 	"encoding/json"
 	"testing"
-	"time"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
-
-	"gitlab.rand0m.me/share/idp/backend/internal/db"
-	"gitlab.rand0m.me/share/idp/backend/internal/db/dbtest"
 )
-
-// TestEmailVerifiedMigration: users that exist at the upgrade start unverified.
-func TestEmailVerifiedMigration(t *testing.T) {
-	dbtest.EachUpTo(t, 17, func(t *testing.T, gdb *gorm.DB) {
-		created := time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)
-		id := uuid.Must(uuid.NewV7())
-		if err := gdb.Exec(`INSERT INTO users (id, folder_id, username, username_key, email, email_key, display_name,
-			display_name_key, given_name, family_name, enabled, approved_at, created_at, updated_at)
-			VALUES (?, ?, 'old', 'old', 'old@example.org', 'old@example.org', 'old', 'old', '', '', ?, ?, ?, ?)`,
-			id, RootID, true, created, created, created).Error; err != nil {
-			t.Fatal(err)
-		}
-		if err := db.Migrate(context.Background(), gdb); err != nil {
-			t.Fatal(err)
-		}
-		var u User
-		if err := gdb.Where("id = ?", id).Take(&u).Error; err != nil {
-			t.Fatal(err)
-		}
-		if u.EmailVerified {
-			t.Error("existing user verified by the migration")
-		}
-	})
-}
 
 func TestEmailVerifiedFlag(t *testing.T) {
 	each(t, func(t *testing.T, s *Service, gdb *gorm.DB) {
 		reload := func(id uuid.UUID) User { return must[User](t)(s.User(ctx, id)) }
 		setVerified := func(id uuid.UUID) {
-			if err := gdb.Model(&User{}).Where("id = ?", id).Update("email_verified", true).Error; err != nil {
+			if err := gdb.Model(&objectRow{}).Where("id = ?", id).Update("email_verified", true).Error; err != nil {
 				t.Fatal(err)
 			}
 		}

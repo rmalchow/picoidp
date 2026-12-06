@@ -127,14 +127,6 @@ func run(ctx context.Context, environ []string, out io.Writer) int {
 			log.Info("welcome email queued", "username", u.Username)
 		}
 	}
-	// The search keys of rows written before migration 00012, before the listener opens; a no-op
-	// once they are filled.
-	if n, err := dir.FillSearchKeys(ctx); err != nil {
-		log.Error("cannot fill the search keys", "error", err)
-		return 1
-	} else if n > 0 {
-		log.Info("search keys filled", "rows", n)
-	}
 	// The configured settings, before anything else reads the settings: the purges and the
 	// listener start after it (settings-provisioning design.md Decision 1).
 	if err := dir.Configure(ctx, cfg.Settings); err != nil {

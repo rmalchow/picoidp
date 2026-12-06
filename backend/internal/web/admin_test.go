@@ -107,7 +107,7 @@ func newAdminFixture(t *testing.T, gdb *gorm.DB, adminURL string) *adminFixture 
 		return u
 	}
 	f.alice, f.carol, f.erin = mk(f.eng.ID, "alice"), mk(f.eng.ID, "carol"), mk(f.apps.ID, "erin")
-	must(gdb.Table("users").Where("username IN ?", []string{"admin", "alice", "carol", "erin"}).Updates(map[string]any{"password_hash": hash, "email_verified": true}).Error)
+	must(ready(gdb, hash, "kind = 1 AND name IN ?", []string{"admin", "alice", "carol", "erin"}))
 	// No second factor on: the tests sign in with the password alone unless they set their own.
 	setSecondFactors(t, f.dir)
 
@@ -269,7 +269,7 @@ func TestAdminAPI(t *testing.T) {
 		}
 
 		// Listing: permissions on each; the unreadable erin left out of apps.
-		resp := f.req("GET", h, "/api/folders/"+f.eng.ID.String()+"/children", nil, carol)
+		resp := f.req("GET", h, "/api/search?inactive=1&parent="+f.eng.ID.String(), nil, carol)
 		items := jsonOf(t, resp)["items"].([]any)
 		if len(items) != 2 || resp.Header.Get("Cache-Control") != "no-store" {
 			t.Fatalf("eng: %v", items)
@@ -277,7 +277,7 @@ func TestAdminAPI(t *testing.T) {
 		if p := items[0].(map[string]any)["permissions"].([]any); len(p) != 2 || p[0] != "read" || p[1] != "credentials" {
 			t.Errorf("alice's permissions for carol: %v", p)
 		}
-		if items := jsonOf(t, f.req("GET", h, "/api/folders/"+f.apps.ID.String()+"/children", nil, carol))["items"].([]any); len(items) != 0 {
+		if items := jsonOf(t, f.req("GET", h, "/api/search?inactive=1&parent="+f.apps.ID.String(), nil, carol))["items"].([]any); len(items) != 0 {
 			t.Errorf("apps for carol: %v", items)
 		}
 
@@ -450,8 +450,8 @@ func TestAdminAPI(t *testing.T) {
 		if items := jsonOf(t, f.req("GET", h, "/api/search?q=ALI", nil, carol))["items"].([]any); len(items) != 1 {
 			t.Errorf("search: %v", items)
 		}
-		if resp := f.req("GET", h, "/api/search?q=a", nil, carol); resp.StatusCode != 400 {
-			t.Errorf("short query: %d", resp.StatusCode)
+		if resp := f.req("GET", h, "/api/search?q="+strings.Repeat("a", 101), nil, carol); resp.StatusCode != 400 {
+			t.Errorf("long query: %d", resp.StatusCode)
 		}
 
 		// Own email: refused on /api/me, changed through the admin API with the same session by
@@ -619,12 +619,13 @@ func TestAdminHost(t *testing.T) {
 		if resp := f.req("GET", adminHost, "/api/session", nil, admins[0]); resp.StatusCode != 401 {
 			t.Errorf("admin API after the admin sign-out: %d", resp.StatusCode)
 		}
-		if resp := f.req("GET", baseHost, "/api/me", nil, alice); resp.StatusCode != 200 {
+		// A complete sign-out: the base session ended too, and entering again is a new sign-in.
+		if resp := f.req("GET", baseHost, "/api/me", nil, alice); resp.StatusCode != 401 {
 			t.Errorf("base session after the admin sign-out: %d", resp.StatusCode)
 		}
 		_, loc = start("/admin/")
 		if resp := f.req("GET", baseHost, loc.RequestURI(), nil, alice); resp.StatusCode != 303 ||
-			!strings.HasPrefix(resp.Header.Get("Location"), "/login?enrol=proof&return=%2Foauth2%2Fauthorize") {
+			!strings.HasPrefix(resp.Header.Get("Location"), "/login?return=%2Foauth2%2Fauthorize") {
 			t.Errorf("entry after the admin sign-out: %d %s", resp.StatusCode, resp.Header.Get("Location"))
 		}
 
@@ -691,11 +692,11 @@ func TestAdminAppOneHost(t *testing.T) {
 		if resp.StatusCode != 200 || c == nil || c.SameSite != http.SameSiteStrictMode || !c.HttpOnly || !c.Secure || c.Domain != "" {
 			t.Errorf("admin sign-out: %d %+v", resp.StatusCode, c)
 		}
-		if resp := f.req("GET", baseHost, "/api/me", nil, idp); resp.StatusCode != 200 {
+		if resp := f.req("GET", baseHost, "/api/me", nil, idp); resp.StatusCode != 401 {
 			t.Errorf("idp session after the admin sign-out: %d", resp.StatusCode)
 		}
-		if f.enter(idp) != "" {
-			t.Error("entered again without a proof")
+		if c := cookieOf(resp, cookieName); c == nil || c.MaxAge >= 0 {
+			t.Errorf("idp cookie not cleared on one host: %+v", c)
 		}
 	})
 }
@@ -795,7 +796,7 @@ func TestAdminClientPrincipals(t *testing.T) {
 		resp := f.req("POST", h, "/api/folders/"+f.apps.ID.String()+"/clients", map[string]any{
 			"client_id": "wiki", "display_name": "Wiki", "confidential": true, "grant_types": []string{"client_credentials"}}, admin)
 		created := jsonOf(t, resp)
-		if resp.StatusCode != 201 || created["principals"] == nil || len(created["principals"].([]any)) != 0 || created["restricted"] != nil {
+		if _, has := created["principals"]; resp.StatusCode != 201 || has || created["restricted"] != nil {
 			t.Fatalf("create: %d %v", resp.StatusCode, created)
 		}
 		cid := created["id"].(string)
@@ -805,12 +806,29 @@ func TestAdminClientPrincipals(t *testing.T) {
 		add := func(id string, cookie string) *http.Response {
 			return f.req("POST", h, principals, map[string]any{"principal_id": id}, cookie)
 		}
-		list := func(o map[string]any) []string {
-			var out []string
-			for _, p := range o["principals"].([]any) {
-				out = append(out, p.(map[string]any)["name"].(string))
+		// rows lists the principal rows as "kind:id" (GET /api/clients/{id}/principals), newest first.
+		rows := func(cookie, query string) ([]string, map[string]any) {
+			t.Helper()
+			resp := f.req("GET", h, principals+query, nil, cookie)
+			if resp.StatusCode != 200 {
+				t.Fatalf("principals%s: %d", query, resp.StatusCode)
 			}
-			return out
+			o := jsonOf(t, resp)
+			var out []string
+			for _, r := range o["items"].([]any) {
+				r := r.(map[string]any)
+				if _, has := r["name"]; has || r["client_id"] != cid || r["created_at"] == nil {
+					t.Errorf("principal row: %v", r)
+				}
+				out = append(out, r["principal_kind"].(string)+":"+r["principal_id"].(string))
+			}
+			return out, o
+		}
+		row := func(kind string, id uuid.UUID) string { return kind + ":" + id.String() }
+		isClient := func(resp *http.Response) bool {
+			o := jsonOf(t, resp)
+			_, has := o["principals"]
+			return o["id"] == cid && !has
 		}
 		events := func(related uuid.UUID) int64 {
 			var n int64
@@ -826,19 +844,24 @@ func TestAdminClientPrincipals(t *testing.T) {
 		f.grant(uuid.MustParse(cid), f.erin.ID, access.Read, false)
 
 		// A folder: its path is the folders above it.
-		resp = add(f.eng.ID.String(), admin)
-		o := jsonOf(t, resp)
-		ps, _ := o["principals"].([]any)
-		if resp.StatusCode != 200 || len(ps) != 1 {
-			t.Fatalf("add eng: %d %v", resp.StatusCode, o)
+		// Principal added: the answer is the client; the listing names eng by id and kind.
+		if resp = add(f.eng.ID.String(), admin); resp.StatusCode != 200 || !isClient(resp) {
+			t.Fatalf("add eng: %d", resp.StatusCode)
 		}
-		p := ps[0].(map[string]any)
-		if p["kind"] != "folder" || p["name"] != "eng" || !equalNames(p["path"], "/", "staff") {
-			t.Errorf("eng principal: %v", p)
+		if got, o := rows(admin, ""); strings.Join(got, ",") != row("folder", f.eng.ID) || o["total"] != float64(1) || o["next"] != nil {
+			t.Errorf("after eng: %v %v", got, o)
 		}
-		// Again: 200, unchanged, still one event.
-		if resp := add(f.eng.ID.String(), admin); resp.StatusCode != 200 || len(list(jsonOf(t, resp))) != 1 || events(f.eng.ID) != 1 {
+		// Resolved through the search: its path is the folders above it.
+		if p := jsonOf(t, f.req("GET", h, "/api/search?id="+f.eng.ID.String()+"&inactive=1", nil, carol))["items"].([]any); len(p) != 1 ||
+			!equalNames(p[0].(map[string]any)["path"], "/", "staff") {
+			t.Errorf("eng for carol: %v", p)
+		}
+		// Added twice: 200, unchanged, still one event.
+		if resp := add(f.eng.ID.String(), admin); resp.StatusCode != 200 || events(f.eng.ID) != 1 {
 			t.Errorf("add eng again: %d, %d events", resp.StatusCode, events(f.eng.ID))
+		}
+		if got, _ := rows(admin, ""); len(got) != 1 {
+			t.Errorf("eng listed twice: %v", got)
 		}
 		// The group wiki, which carol cannot read: 403 for her, no path in what she sees.
 		if resp := add(f.wiki.ID.String(), carol); resp.StatusCode != 403 {
@@ -850,18 +873,57 @@ func TestAdminClientPrincipals(t *testing.T) {
 		if resp := add(f.wiki.ID.String(), admin); resp.StatusCode != 200 {
 			t.Fatalf("admin adds wiki: %d", resp.StatusCode)
 		}
-		seen := jsonOf(t, f.req("GET", h, "/api/objects/"+cid, nil, carol))
-		for _, p := range seen["principals"].([]any) {
-			p := p.(map[string]any)
-			if _, has := p["path"]; (p["name"] == "wiki") == has {
-				t.Errorf("carol sees %v", p)
-			}
-			if p["name"] == "eng" && !equalNames(p["path"], "/", "staff") {
-				t.Errorf("eng's path for carol: %v", p["path"])
-			}
+		// Principals listed, readable or not: wiki (added last) first, by id and kind only.
+		if got, o := rows(carol, ""); strings.Join(got, ",") != row("group", f.wiki.ID)+","+row("folder", f.eng.ID) || o["total"] != float64(2) {
+			t.Errorf("principals for carol: %v %v", got, o)
 		}
-		// Listings do not carry principals.
-		for _, it := range jsonOf(t, f.req("GET", h, "/api/folders/"+f.apps.ID.String()+"/children", nil, admin))["items"].([]any) {
+		// Filtered by text: wiki matches, but carol cannot read it; the admin can.
+		if got, o := rows(carol, "?q=wik"); len(got) != 0 || o["total"] != float64(0) {
+			t.Errorf("q=wik for carol: %v", got)
+		}
+		if got, _ := rows(admin, "?q=wik"); strings.Join(got, ",") != row("group", f.wiki.ID) {
+			t.Errorf("q=wik for admin: %v", got)
+		}
+		// kind, repeatable; a bad kind is 400.
+		if got, _ := rows(admin, "?kind=folder"); strings.Join(got, ",") != row("folder", f.eng.ID) {
+			t.Errorf("kind=folder: %v", got)
+		}
+		if got, _ := rows(admin, "?kind=folder&kind=group"); len(got) != 2 {
+			t.Errorf("kind=folder&kind=group: %v", got)
+		}
+		if resp := f.req("GET", h, principals+"?kind=team", nil, admin); resp.StatusCode != 400 {
+			t.Errorf("kind=team: %d", resp.StatusCode)
+		}
+		// Paged by the principal's id; an unknown cursor is 400.
+		got, o := rows(admin, "?limit=1")
+		if len(got) != 1 || o["next"] != f.wiki.ID.String() || o["total"] != float64(2) {
+			t.Errorf("page 1: %v %v", got, o)
+		}
+		if got, o := rows(admin, "?limit=1&after="+f.wiki.ID.String()); strings.Join(got, ",") != row("folder", f.eng.ID) || o["next"] != nil {
+			t.Errorf("page 2: %v %v", got, o)
+		}
+		if resp := f.req("GET", h, principals+"?after="+f.alice.ID.String(), nil, admin); resp.StatusCode != 400 {
+			t.Errorf("unknown cursor: %d", resp.StatusCode)
+		}
+		// Readable only: erin reads the client, carol cannot read finance's client.
+		if got, _ := rows(erin, ""); len(got) != 2 {
+			t.Errorf("principals for erin: %v", got)
+		}
+		if resp := f.req("GET", h, "/api/clients/"+other["id"].(string)+"/principals", nil, carol); resp.StatusCode != 404 {
+			t.Errorf("principals of an unreadable client: %d", resp.StatusCode)
+		}
+		// The search's principal_of: readable principals only, neither listed nor counted otherwise.
+		if p := jsonOf(t, f.req("GET", h, "/api/search?principal_of="+cid, nil, carol)); !equalNames(p["items"], "eng") || p["total"] != float64(1) {
+			t.Errorf("principal_of for carol: %v", p)
+		}
+		if p := jsonOf(t, f.req("GET", h, "/api/search?principal_of="+cid+"&kind=group&q=wik", nil, admin)); !equalNames(p["items"], "wiki") {
+			t.Errorf("principal_of&kind=group&q=wik: %v", p)
+		}
+		// The client carries no principals, neither as an object nor listed.
+		if o := jsonOf(t, f.req("GET", h, "/api/objects/"+cid, nil, carol)); o["principals"] != nil {
+			t.Errorf("principals in the object: %v", o["principals"])
+		}
+		for _, it := range jsonOf(t, f.req("GET", h, "/api/search?parent="+f.apps.ID.String(), nil, admin))["items"].([]any) {
 			if _, has := it.(map[string]any)["principals"]; has {
 				t.Errorf("principals in a listing: %v", it)
 			}
@@ -884,9 +946,11 @@ func TestAdminClientPrincipals(t *testing.T) {
 		if resp := add(f.staff.ID.String(), admin); resp.StatusCode != 200 {
 			t.Errorf("admin adds staff: %d", resp.StatusCode)
 		}
-		resp = f.req("DELETE", h, principals+"/"+f.wiki.ID.String(), nil, carol)
-		if got := list(jsonOf(t, resp)); resp.StatusCode != 200 || strings.Join(got, ",") != "eng,staff" {
-			t.Errorf("after both: %d %v", resp.StatusCode, got)
+		if resp = f.req("DELETE", h, principals+"/"+f.wiki.ID.String(), nil, carol); resp.StatusCode != 200 || !isClient(resp) {
+			t.Errorf("carol removes wiki: %d", resp.StatusCode)
+		}
+		if got, _ := rows(admin, ""); strings.Join(got, ",") != row("folder", f.staff.ID)+","+row("folder", f.eng.ID) {
+			t.Errorf("after both: %v", got)
 		}
 		if resp := f.req("DELETE", h, principals+"/"+f.wiki.ID.String(), nil, carol); resp.StatusCode != 404 {
 			t.Errorf("remove unlisted: %d", resp.StatusCode)
@@ -929,9 +993,9 @@ func TestReadUpwardsAPI(t *testing.T) {
 			folder uuid.UUID
 			want   string
 		}{{directory.RootID, "staff"}, {f.staff.ID, "eng"}} {
-			items := jsonOf(t, f.req("GET", h, "/api/folders/"+c.folder.String()+"/children", nil, carol))["items"]
-			if !equalNames(items, c.want) {
-				t.Errorf("children of %s: %v", c.want, names(items))
+			p := jsonOf(t, f.req("GET", h, "/api/search?inactive=1&parent="+c.folder.String(), nil, carol))
+			if !equalNames(p["items"], c.want) || p["total"] != float64(1) || p["next"] != nil {
+				t.Errorf("children of %s: %v", c.want, p)
 			}
 		}
 		if o := jsonOf(t, f.req("GET", h, obj(f.staff.ID), nil, carol)); !equalNames(o["path"], "/") || len(o["permissions"].([]any)) != 1 {
@@ -979,8 +1043,12 @@ func TestReadUpwardsAPI(t *testing.T) {
 		cid := uuid.MustParse(client["id"].(string))
 		f.grant(cid, f.erin.ID, access.Write, false)
 		resp = f.req("POST", h, "/api/clients/"+cid.String()+"/principals", map[string]any{"principal_id": directory.RootID}, erin)
-		if o := jsonOf(t, resp); resp.StatusCode != 200 || !equalNames(o["principals"], "/") {
-			t.Errorf("erin admits the root folder: %d %v", resp.StatusCode, o)
+		if resp.StatusCode != 200 {
+			t.Errorf("erin admits the root folder: %d", resp.StatusCode)
+		}
+		if p := jsonOf(t, f.req("GET", h, "/api/clients/"+cid.String()+"/principals", nil, erin))["items"].([]any); len(p) != 1 ||
+			p[0].(map[string]any)["principal_id"] != directory.RootID.String() {
+			t.Errorf("tool's principals: %v", p)
 		}
 
 		// Audit of a folder above: its own events, not a sibling's.
@@ -1074,8 +1142,18 @@ func TestAdminUX(t *testing.T) {
 		}{
 			{"/api/search?kind=user&after=" + f.erin.ID.String(), carol, 400, "after"},
 			{"/api/search?kind=user&after=" + uuid.Must(uuid.NewV7()).String(), carol, 400, "after"},
-			{"/api/search?q=ali&after=" + f.alice.ID.String(), admin, 400, "after"},
-			{"/api/search?q=ali&limit=5", admin, 400, "limit"},
+			{"/api/search?q=ali&after=" + f.erin.ID.String(), admin, 400, "after"},
+			{"/api/search?parent=" + f.staff.ID.String() + "&parent=" + f.apps.ID.String(), admin, 400, "parent"},
+			{"/api/search?q=a&q=b", admin, 400, "q"},
+			{"/api/search?kind=user&kind=person", admin, 400, "kind"},
+			{"/api/search?id=x", admin, 400, "id"},
+			{"/api/search?id=" + strings.Repeat(f.alice.ID.String()+"&id=", 100) + f.alice.ID.String(), admin, 400, "id"},
+			{"/api/search?limit=-1", admin, 400, "limit"},
+			{"/api/search?member_of=" + f.alice.ID.String(), admin, 403, ""},
+			{"/api/search?member=" + f.wiki.ID.String(), admin, 403, ""},
+			{"/api/search?principal_of=" + f.wiki.ID.String(), admin, 403, ""},
+			{"/api/search?parent=" + f.alice.ID.String(), admin, 403, ""},
+			{"/api/search?parent=" + f.finance.ID.String(), carol, 403, ""},
 			{"/api/search?kind=user&limit=201", admin, 400, "limit"},
 			{"/api/search?kind=person", admin, 400, "kind"},
 			{"/api/search?kind=group&permission=owner", admin, 400, "permission"},
@@ -1106,43 +1184,62 @@ func TestAdminUX(t *testing.T) {
 			}
 		}
 		members := "/api/groups/" + f.wiki.ID.String() + "/members"
+		// rowsOf is the member ids of a page of membership rows, checking each row's shape: erin,
+		// whom carol cannot read, comes without the note.
+		memberIDs := func(p map[string]any) []string {
+			var out []string
+			for _, r := range p["items"].([]any) {
+				r := r.(map[string]any)
+				readable := r["member_user_id"] != f.erin.ID.String()
+				if r["id"] == nil || r["group_id"] != f.wiki.ID.String() || r["created_at"] == nil ||
+					(readable && (len(r) != 6 || r["note"] != "n")) || (!readable && (len(r) != 5 || r["note"] != nil)) {
+					t.Errorf("membership row: %v", r)
+				}
+				out = append(out, r["member_user_id"].(string))
+			}
+			return out
+		}
+		// Newest first: erin, carol, then alice.
 		p = ok(members+"?limit=2", carol)
-		if items := p["items"].([]any); len(items) != 2 || p["total"] != float64(3) || p["next"] != f.carol.ID.String() {
+		if got := memberIDs(p); strings.Join(got, ",") != f.erin.ID.String()+","+f.carol.ID.String() || p["total"] != float64(3) || p["next"] == nil {
 			t.Fatalf("members page 1: %v", p)
 		}
-		p = ok(members+"?limit=2&after="+f.carol.ID.String(), carol)
-		items := p["items"].([]any)
-		if len(items) != 1 || p["next"] != nil {
+		p = ok(members+"?limit=2&after="+p["next"].(string), carol)
+		if got := memberIDs(p); strings.Join(got, ",") != f.alice.ID.String() || p["next"] != nil {
 			t.Fatalf("members page 2: %v", p)
 		}
-		// erin lies in apps, which carol cannot read: named only.
-		if m := items[0].(map[string]any)["member"].(map[string]any); m["name"] != "erin" || m["email"] != nil || m["path"] != nil || len(m["permissions"].([]any)) != 0 || m["kind"] != "user" {
-			t.Errorf("unreadable member: %v", m)
+		// erin lies in apps, which carol cannot read: her row names her by id only, and resolving
+		// the page through the search returns the readable members alone.
+		resolved := ok("/api/search?inactive=1&limit=3&id="+f.erin.ID.String()+"&id="+f.carol.ID.String()+"&id="+f.alice.ID.String(), carol)
+		if !equalNames(resolved["items"], "alice", "carol") || resolved["total"] != float64(2) {
+			t.Errorf("resolved members: %v", resolved)
 		}
-		if m := ok(members+"?limit=1", carol)["items"].([]any)[0].(map[string]any)["member"].(map[string]any); m["email"] != "alice@example.org" || !equalNames(m["path"], "/", "staff", "eng") || m["display_name"] != smith {
+		if m := resolved["items"].([]any)[0].(map[string]any); m["email"] != "alice@example.org" || !equalNames(m["path"], "/", "staff", "eng") || m["display_name"] != smith {
 			t.Errorf("readable member: %v", m)
 		}
-		if p := ok(members+"?expiring=1", carol); len(p["items"].([]any)) != 1 || p["total"] != float64(1) {
+		if p := ok(members+"?expiring=1", carol); strings.Join(memberIDs(p), ",") != f.alice.ID.String() || p["total"] != float64(1) {
 			t.Errorf("expiring: %v", p)
 		}
-		if p := ok(members+"?q=erin@example", carol); len(p["items"].([]any)) != 0 {
-			t.Errorf("q on an unreadable email: %v", p)
+		for q, want := range map[string]int{"erin@example": 0, "erin": 0, "alice@example": 1, "": 3} {
+			if p := ok(members+"?q="+q, carol); len(p["items"].([]any)) != want || p["total"] != float64(want) {
+				t.Errorf("q=%s: %v", q, p)
+			}
 		}
-		if p := ok(members+"?q=erin", carol); len(p["items"].([]any)) != 1 {
-			t.Errorf("q on an unreadable name: %v", p)
-		}
-		if p := ok(members+"?q=alice@example", carol); len(p["items"].([]any)) != 1 {
-			t.Errorf("q on a readable email: %v", p)
+		if p := ok(members+"?q=erin", admin); len(p["items"].([]any)) != 1 {
+			t.Errorf("q=erin for admin: %v", p)
 		}
 		if code, v := get(members+"?after="+f.root.ID.String(), carol); code != 400 || v["field"] != "after" {
 			t.Errorf("members cursor of a non-member: %d %v", code, v)
 		}
-		// Memberships: the paged shape, the group as a reference.
+		if code, v := get(members+"?expiring=1&expiring=1", carol); code != 400 || v["field"] != "expiring" {
+			t.Errorf("expiring twice: %d %v", code, v)
+		}
+		// Memberships: rows naming the group by id.
 		p = ok("/api/principals/"+f.alice.ID.String()+"/memberships", carol)
-		if items := p["items"].([]any); len(items) != 1 || p["total"] != float64(1) || p["next"] != nil {
+		if items := p["items"].([]any); len(items) != 1 || p["total"] != float64(1) || p["next"] != nil ||
+			items[0].(map[string]any)["member_user_id"] != f.alice.ID.String() || items[0].(map[string]any)["group"] != nil ||
+			items[0].(map[string]any)["note"] != "n" {
 			t.Errorf("alice's memberships: %v", p)
-		} else if g := items[0].(map[string]any)["group"].(map[string]any); g["name"] != "wiki" || g["kind"] != "group" || !equalStrings(g["permissions"], "read", "members") {
-			t.Errorf("membership group: %v", g)
 		}
 
 		// Principal ACL: eng-admins holds write on eng and admin on the root; alice is a member.
@@ -1160,7 +1257,7 @@ func TestAdminUX(t *testing.T) {
 		if items := ok(acl(engAdmins.ID), admin)["items"].([]any); len(items) != 2 {
 			t.Errorf("admin sees: %v", items)
 		}
-		items = ok(acl(engAdmins.ID), erin)["items"].([]any)
+		items := ok(acl(engAdmins.ID), erin)["items"].([]any)
 		if len(items) != 1 {
 			t.Fatalf("erin sees: %v", items)
 		}
@@ -1321,7 +1418,7 @@ func TestAdminHostPolicy(t *testing.T) {
 		if resp.StatusCode != 200 {
 			t.Errorf("logout: %d", resp.StatusCode)
 		}
-		if resp := f.req("GET", baseHost, "/api/me", nil, alice); resp.StatusCode != 200 {
+		if resp := f.req("GET", baseHost, "/api/me", nil, alice); resp.StatusCode != 401 {
 			t.Errorf("idp session after the admin sign-out: %d", resp.StatusCode)
 		}
 		var n int64
@@ -1351,7 +1448,7 @@ func TestApproveAdmin(t *testing.T) {
 		if m := jsonOf(t, f.req("GET", h, "/api/objects/"+f.alice.ID.String(), nil, admin)); m["approved_at"] == nil {
 			t.Errorf("alice without approved_at: %v", m)
 		}
-		// Search: hidden by default, alone with awaiting=1; awaiting with another kind is 400.
+		// Search: hidden by default, alone with awaiting=1 (inactive or not); other kinds stay.
 		names := func(m map[string]any) []string {
 			var out []string
 			items, _ := m["items"].([]any)
@@ -1366,10 +1463,14 @@ func TestApproveAdmin(t *testing.T) {
 		if got := names(jsonOf(t, f.req("GET", h, "/api/search?kind=user&awaiting=1&inactive=1", nil, admin))); !slices.Equal(got, []string{"nina"}) {
 			t.Errorf("awaiting list: %v", got)
 		}
-		for _, q := range []string{"kind=group&awaiting=1", "q=ni&awaiting=1", "kind=user&awaiting=2"} {
-			if resp := f.req("GET", h, "/api/search?"+q, nil, admin); resp.StatusCode != 400 {
-				t.Errorf("%s: %d", q, resp.StatusCode)
-			}
+		if got := names(jsonOf(t, f.req("GET", h, "/api/search?kind=user&awaiting=1&inactive=0", nil, admin))); !slices.Equal(got, []string{"nina"}) {
+			t.Errorf("awaiting without inactive: %v", got)
+		}
+		if got := names(jsonOf(t, f.req("GET", h, "/api/search?kind=user&kind=group&awaiting=1", nil, admin))); !slices.Equal(got, []string{"nina", "admins", "wiki"}) {
+			t.Errorf("awaiting with groups: %v", got)
+		}
+		if resp := f.req("GET", h, "/api/search?kind=user&awaiting=2", nil, admin); resp.StatusCode != 400 {
+			t.Errorf("awaiting=2: %d", resp.StatusCode)
 		}
 
 		// carol holds only read: 403, still awaiting.
@@ -1440,7 +1541,7 @@ func TestUserFactors(t *testing.T) {
 		}
 		check("object", string(b))
 
-		resp = f.req("GET", h, "/api/folders/"+f.eng.ID.String()+"/children", nil, carol)
+		resp = f.req("GET", h, "/api/search?inactive=1&parent="+f.eng.ID.String(), nil, carol)
 		b, _ = io.ReadAll(resp.Body)
 		var kids struct{ Items []map[string]any }
 		_ = json.Unmarshal(b, &kids)
@@ -1455,29 +1556,21 @@ func TestUserFactors(t *testing.T) {
 		}
 		check("children", string(b))
 
+		// Members: rows by id; the factors come with the resolving search, readable members only.
 		resp = f.req("GET", h, "/api/groups/"+f.wiki.ID.String()+"/members", nil, carol)
 		b, _ = io.ReadAll(resp.Body)
-		var members struct {
-			Items []struct{ Member map[string]any }
-		}
-		_ = json.Unmarshal(b, &members)
-		if len(members.Items) != 2 {
-			t.Fatalf("members: %s", b)
-		}
-		for _, m := range members.Items {
-			got, has := m.Member["factors"]
-			switch m.Member["id"] {
-			case f.alice.ID.String():
-				if fmt.Sprint(got) != want {
-					t.Errorf("alice as member: %v", got)
-				}
-			case f.erin.ID.String(): // unreadable to carol
-				if has {
-					t.Errorf("erin as member carries factors: %v", got)
-				}
-			}
-		}
 		check("members", string(b))
+		if strings.Contains(string(b), "factors") {
+			t.Errorf("members carry factors: %s", b)
+		}
+		resp = f.req("GET", h, "/api/search?inactive=1&id="+f.alice.ID.String()+"&id="+f.erin.ID.String(), nil, carol)
+		b, _ = io.ReadAll(resp.Body)
+		var resolved struct{ Items []map[string]any }
+		_ = json.Unmarshal(b, &resolved)
+		if len(resolved.Items) != 1 || resolved.Items[0]["id"] != f.alice.ID.String() || fmt.Sprint(resolved.Items[0]["factors"]) != want {
+			t.Errorf("resolved members: %s", b) // erin, unreadable to carol, is absent
+		}
+		check("resolved members", string(b))
 	})
 }
 
@@ -1504,7 +1597,7 @@ func TestUserEmailVerified(t *testing.T) {
 		if o := jsonOf(t, f.req("GET", h, "/api/objects/"+f.alice.ID.String(), nil, admin)); o["email_verified"] != true {
 			t.Errorf("alice: %v", o["email_verified"])
 		}
-		resp := f.req("GET", h, "/api/folders/"+f.eng.ID.String()+"/children", nil, admin)
+		resp := f.req("GET", h, "/api/search?inactive=1&parent="+f.eng.ID.String(), nil, admin)
 		var kids struct{ Items []map[string]any }
 		_ = json.NewDecoder(resp.Body).Decode(&kids)
 		for _, it := range kids.Items {
@@ -1512,17 +1605,15 @@ func TestUserEmailVerified(t *testing.T) {
 				t.Errorf("children: %s %v", it["name"], it["email_verified"])
 			}
 		}
-		resp = f.req("GET", h, "/api/groups/"+f.wiki.ID.String()+"/members", nil, admin)
-		var members struct {
-			Items []struct{ Member map[string]any }
-		}
+		resp = f.req("GET", h, "/api/search?member_of="+f.wiki.ID.String(), nil, admin)
+		var members struct{ Items []map[string]any }
 		_ = json.NewDecoder(resp.Body).Decode(&members)
 		if len(members.Items) != 2 {
 			t.Fatalf("members: %v", members)
 		}
 		for _, m := range members.Items {
-			if m.Member["email_verified"] != (m.Member["id"] != dave.ID.String()) {
-				t.Errorf("member %v: %v", m.Member["name"], m.Member["email_verified"])
+			if m["email_verified"] != (m["id"] != dave.ID.String()) {
+				t.Errorf("member %v: %v", m["name"], m["email_verified"])
 			}
 		}
 
@@ -1569,7 +1660,7 @@ func TestFolderChildren(t *testing.T) {
 		f.grant(f.apps.ID, f.carol.ID, access.Read, false)
 		children := func(folder uuid.UUID, query, cookie string) (int, map[string]any) {
 			t.Helper()
-			resp := f.req("GET", h, "/api/folders/"+folder.String()+"/children"+query, nil, cookie)
+			resp := f.req("GET", h, "/api/search?inactive=1&parent="+folder.String()+strings.Replace(query, "?", "&", 1), nil, cookie)
 			return resp.StatusCode, jsonOf(t, resp)
 		}
 		mk := func(folder uuid.UUID, name string, enabled bool) directory.User {
@@ -1597,6 +1688,10 @@ func TestFolderChildren(t *testing.T) {
 		for i := range 60 {
 			mk(f.finance.ID, fmt.Sprintf("f%02d", i), true)
 		}
+		// The default page: users active by default, as inactive=1 lists them all here.
+		if p := jsonOf(t, f.req("GET", h, "/api/search?parent="+f.finance.ID.String(), nil, admin)); len(p["items"].([]any)) != 50 || p["total"] != float64(60) || p["next"] == nil {
+			t.Errorf("finance without inactive: %v %v", len(p["items"].([]any)), p["total"])
+		}
 		code, p := children(f.finance.ID, "", admin)
 		if items := names(p["items"]); code != 200 || len(items) != 50 || items[0] != "f00" || items[49] != "f49" || p["next"] == nil || p["total"] != float64(60) {
 			t.Errorf("finance: %d %v %v %v", code, len(items), p["next"], p["total"])
@@ -1613,7 +1708,7 @@ func TestFolderChildren(t *testing.T) {
 		}
 		mk(f.eng.ID, "dave", false)
 		nina := mk(f.eng.ID, "nina", true)
-		if err := gdb.Table("users").Where("id = ?", nina.ID).Update("approved_at", nil).Error; err != nil {
+		if err := gdb.Table("directory_objects").Where("id = ?", nina.ID).Update("approved_at", nil).Error; err != nil {
 			t.Fatal(err)
 		}
 		if _, err := f.dir.CreateGroup(ctx, f.root, f.eng.ID, "oncall", ""); err != nil {
@@ -1638,7 +1733,7 @@ func TestFolderChildren(t *testing.T) {
 
 		// Refusals, each naming its parameter.
 		for _, c := range []struct{ query, cookie, field string }{
-			{"?limit=0", admin, "limit"}, {"?limit=201", admin, "limit"}, {"?limit=x", admin, "limit"},
+			{"?limit=-1", admin, "limit"}, {"?limit=201", admin, "limit"}, {"?limit=x", admin, "limit"},
 			{"?after=x", admin, "after"},
 			{"?after=" + f.erin.ID.String(), admin, "after"},               // another folder
 			{"?after=" + uuid.Must(uuid.NewV7()).String(), admin, "after"}, // nothing
@@ -1654,6 +1749,25 @@ func TestFolderChildren(t *testing.T) {
 		}
 		if code, v := children(f.staff.ID, "?after="+s0.ID.String(), carol); code != 400 || v["field"] != "after" {
 			t.Errorf("staff after an unreadable user for carol: %d %v", code, v)
+		}
+		// limit=0: the total alone.
+		if code, p := children(f.eng.ID, "?limit=0", admin); code != 200 || len(p["items"].([]any)) != 0 || p["total"] != float64(6) {
+			t.Errorf("eng limit=0: %d %v", code, p)
+		}
+		// Child moved between pages: the cursor names alice, moved to apps since.
+		_, p = children(f.eng.ID, "?limit=2", admin)
+		if p["next"] != f.alice.ID.String() {
+			t.Fatalf("eng next: %v", p["next"])
+		}
+		if err := f.dir.Move(ctx, f.root, f.alice.ID, f.apps.ID); err != nil {
+			t.Fatal(err)
+		}
+		if code, v := children(f.eng.ID, "?limit=2&after="+f.alice.ID.String(), admin); code != 400 || v["field"] != "after" {
+			t.Errorf("after a moved child: %d %v", code, v)
+		}
+		// The children endpoint is gone.
+		if resp := f.req("GET", h, "/api/folders/"+f.eng.ID.String()+"/children", nil, admin); resp.StatusCode != 404 {
+			t.Errorf("children endpoint: %d", resp.StatusCode)
 		}
 	})
 }
@@ -1926,4 +2040,13 @@ func TestAdminGateKeepsQuery(t *testing.T) {
 			t.Errorf("gate: %d %s", resp.StatusCode, resp.Header.Get("Location"))
 		}
 	})
+}
+
+// ready gives the users whose common row matches cond the password hash and a verified email.
+func ready(gdb *gorm.DB, hash, cond string, args ...any) error {
+	ids := gdb.Table("directory_objects").Select("id").Where(cond, args...)
+	if err := gdb.Table("users").Where("id IN (?)", ids).Update("password_hash", hash).Error; err != nil {
+		return err
+	}
+	return gdb.Table("directory_objects").Where(cond, args...).Update("email_verified", true).Error
 }

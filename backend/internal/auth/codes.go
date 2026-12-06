@@ -198,7 +198,8 @@ func (s *Service) checkCode(ctx context.Context, st flowState, purpose, code str
 			return nil
 		}
 		c := rows[0]
-		if err := tx.Where("id = ?", c.UserID).Take(&u).Error; err != nil {
+		var err error
+		if u, err = directory.LoadUser(tx, c.UserID); err != nil {
 			return err
 		}
 		stamp, err := stampOf(tx, c.UserID)
@@ -260,13 +261,12 @@ func endCodes(tx *gorm.DB, userID uuid.UUID) error {
 // markVerified marks the user's email verified, provided it is still email, as one
 // compare-and-set, and records user.email.verified when the flag changed.
 func (s *Service) markVerified(tx *gorm.DB, userID uuid.UUID, email, via string) error {
-	res := tx.Model(&directory.User{}).Where("id = ? AND email = ? AND email_verified = ?", userID, email, false).
-		Update("email_verified", true)
-	if res.Error != nil || res.RowsAffected != 1 {
-		return res.Error
+	changed, err := directory.MarkEmailVerified(tx, userID, email)
+	if err != nil || !changed {
+		return err
 	}
-	var u directory.User
-	if err := tx.Where("id = ?", userID).Take(&u).Error; err != nil {
+	u, err := directory.LoadUser(tx, userID)
+	if err != nil {
 		return err
 	}
 	return s.dir.Record(tx, actorOf(u), "user.email.verified", u.ID, directory.KindUser, nil,

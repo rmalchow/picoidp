@@ -35,7 +35,7 @@ type ConfiguredScope struct {
 // line lists them. theme_overridable, the theme's list of fields clients may override, keeps its
 // configuration name here and in Source (theming-follow-default design.md Decision 4); the theme
 // answer reports it under overridable. The sign-in setting's fields are the default's only.
-var ConfiguredFields = []string{"wordmark", "heading", "message", "accent", "logo", "background",
+var ConfiguredFields = []string{"wordmark", "heading", "message", "accent", "font", "logo", "background",
 	"second_factors", "passkey_sign_in", "allow_signup", "require_approval", "signup_folder_id", "theme_overridable"}
 
 // ConfiguredError refuses a write giving a configured field another value than the configured one.
@@ -149,6 +149,7 @@ func (sc ConfiguredScope) apply(st *Settings) {
 	}{
 		{"wordmark", &st.Theme.Wordmark, &c.Theme.Wordmark}, {"heading", &st.Theme.Heading, &c.Theme.Heading},
 		{"message", &st.Theme.Message, &c.Theme.Message}, {"accent", &st.Theme.Accent, &c.Theme.Accent},
+		{"font", &st.Theme.Font, &c.Theme.Font},
 		{"theme_overridable", &st.Theme.Locked, &c.Theme.Locked}, // stored negatively, as the column
 	} {
 		if sc.has(f.name) {
@@ -197,6 +198,7 @@ func (sc ConfiguredScope) themeConfigured(p *ThemePatch, locked **string) error 
 	}{
 		{"wordmark", &p.Wordmark, c.Wordmark}, {"heading", &p.Heading, c.Heading},
 		{"message", &p.Message, c.Message}, {"accent", &p.Accent, c.Accent},
+		{"font", &p.Font, c.Font},
 	} {
 		if *f.v == nil || !sc.has(f.name) {
 			continue

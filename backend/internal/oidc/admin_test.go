@@ -87,8 +87,7 @@ func TestAdminSession(t *testing.T) {
 }
 
 // TestAdminEntry: an admin session is made only from a proof within auth.ProofWindow, ends after
-// AdminIdle without a use and AdminMax after it was made, and its sign-out clears the proof
-// (rework-sign-in §5).
+// AdminIdle without a use and AdminMax after it was made, and its sign-out is a complete one.
 func TestAdminEntry(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
 		f := setup(t, gdb)
@@ -100,7 +99,7 @@ func TestAdminEntry(t *testing.T) {
 		code := f.code(admin, sess, "openid") // the password sign-in of a user without a second factor is the proof
 
 		// The proof gone between the authorization and the exchange: refused, the grant gone.
-		if err := f.a.ClearProof(ctx, sess.ID); err != nil {
+		if err := gdb.Model(&auth.Session{}).Where("id = ?", sess.ID).Update("proved_at", nil).Error; err != nil {
 			t.Fatal(err)
 		}
 		if _, err := f.s.AdminSignIn(ctx, code, verifier); !errors.Is(err, ErrAdminSignIn) {
@@ -166,7 +165,7 @@ func TestAdminEntry(t *testing.T) {
 			t.Error("valid after eight hours")
 		}
 
-		// Sign-out: the admin session ends, the idp session stays, its proof is gone.
+		// Sign-out: the admin session ends, and the idp session with it.
 		*f.clock = time.Now()
 		_, sess = f.login("")
 		cookie, err = f.s.AdminSignIn(ctx, f.code(admin, sess, "openid"), verifier)
@@ -179,11 +178,8 @@ func TestAdminEntry(t *testing.T) {
 		if as, _, _ := f.s.AdminSession(ctx, cookie); as != nil {
 			t.Error("valid after the sign-out")
 		}
-		if ok, err := f.a.SessionValid(ctx, sess.ID); !ok || err != nil {
+		if ok, err := f.a.SessionValid(ctx, sess.ID); ok || err != nil {
 			t.Errorf("idp session after the admin sign-out: %v %v", ok, err)
-		}
-		if res := f.authorize(admin, sess); res.Outcome != Proof {
-			t.Errorf("entry after the sign-out: %+v", res)
 		}
 	})
 }

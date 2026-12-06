@@ -8,6 +8,9 @@ import (
 	"embed"
 	"fmt"
 	"io/fs"
+
+	"github.com/pressly/goose/v3"
+	"gorm.io/gorm"
 )
 
 //go:embed sqlite/*.sql postgres/*.sql mysql/*.sql
@@ -25,3 +28,8 @@ func FS(dialect string) (fs.FS, error) {
 	}
 	return nil, fmt.Errorf("migrations: unknown dialect %q", dialect)
 }
+
+// Go returns the Go migrations, which goose runs in one version sequence with the SQL files of
+// FS (README.md, "Go migrations"). None since the series restarted with the 0.3.0 baseline; gdb
+// is what a future one binds goose's transaction to.
+func Go(gdb *gorm.DB) []*goose.Migration { return nil }

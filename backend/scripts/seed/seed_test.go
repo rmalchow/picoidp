@@ -13,6 +13,7 @@ import (
 	"gorm.io/gorm"
 
 	"gitlab.rand0m.me/share/idp/backend/internal/access"
+	"gitlab.rand0m.me/share/idp/backend/internal/auth"
 	"gitlab.rand0m.me/share/idp/backend/internal/db/dbtest"
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
 )
@@ -55,7 +56,7 @@ func TestSeed(t *testing.T) {
 		if err != nil || alice.FolderID != elsewhere.ID || alice.Email != "alice@elsewhere.org" {
 			t.Errorf("alice moved or changed: %+v %v", alice, err)
 		}
-		groups, err := dir.GroupsOf(ctx, alice.ID, time.Now())
+		groups, err := directory.GroupsOfTx(gdb.WithContext(ctx), alice.ID, time.Now())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -67,8 +68,8 @@ func TestSeed(t *testing.T) {
 			t.Errorf("alice's groups: %v", names)
 		}
 		var users, withPassword int64
-		gdb.Model(&directory.User{}).Count(&users)
-		gdb.Model(&directory.User{}).Where("password_hash IS NOT NULL").Count(&withPassword)
+		gdb.Table("directory_objects").Where("kind = 1").Count(&users)
+		gdb.Table("users").Where("password_hash IS NOT NULL").Count(&withPassword)
 		if users != 26 || withPassword != 0 {
 			t.Errorf("%d users, %d with a password", users, withPassword)
 		}
@@ -90,7 +91,7 @@ func TestSeed(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if ps, err := dir.ClientPrincipals(ctx, wiki.ID); err != nil || len(ps) != 2 {
+		if ps, err := dir.Find(ctx, directory.ObjectQuery{PrincipalOf: &wiki.ID, Allowed: directory.Unrestricted(), Limit: 10}); err != nil || ps.Total != 2 {
 			t.Errorf("wiki's principals: %v %v", ps, err)
 		}
 		// The worked example's themes.
@@ -148,13 +149,13 @@ func TestSeed(t *testing.T) {
 		if err != nil || set != 26 {
 			t.Errorf("password run: created %d, %v", set, err)
 		}
-		gdb.Model(&directory.User{}).Where("password_hash IS NOT NULL AND email_verified = ?", true).Count(&withPassword)
+		gdb.Table("users k").Joins("JOIN directory_objects o ON o.id = k.id").
+			Where("k.password_hash IS NOT NULL AND o.email_verified = ?", true).Count(&withPassword)
 		if withPassword != 26 {
 			t.Errorf("%d users with a password and a verified email", withPassword)
 		}
-		var c credential
-		gdb.Where("id = ?", alice.ID).Take(&c)
-		if ok, _, err := pw.hasher.Verify(ctx, "demo-password-1", *c.PasswordHash); !ok || err != nil {
+		h, _ := auth.PasswordHash(gdb, alice.ID)
+		if ok, _, err := pw.hasher.Verify(ctx, "demo-password-1", *h); !ok || err != nil {
 			t.Errorf("alice's password: %v %v", ok, err)
 		}
 		gdb.Model(&directory.AuditEvent{}).Count(&events)
@@ -185,15 +186,13 @@ func TestSeed(t *testing.T) {
 		if set, _, err := apply(ctx, gdb, dir, acc, "example.org", pw, io.Discard); err != nil || set != 1 {
 			t.Errorf("override run: created %d, %v", set, err)
 		}
-		c = credential{}
-		gdb.Where("id = ?", alice.ID).Take(&c)
-		if ok, _, _ := pw.hasher.Verify(ctx, "alice-own-pw-9", *c.PasswordHash); !ok {
+		h, _ = auth.PasswordHash(gdb, alice.ID)
+		if ok, _, _ := pw.hasher.Verify(ctx, "alice-own-pw-9", *h); !ok {
 			t.Error("alice's own password not set")
 		}
 		bob, _ = dir.UserByLogin(ctx, "bob")
-		var bc credential
-		gdb.Where("id = ?", bob.ID).Take(&bc)
-		if ok, _, _ := pw.hasher.Verify(ctx, "demo-password-1", *bc.PasswordHash); !ok {
+		h, _ = auth.PasswordHash(gdb, bob.ID)
+		if ok, _, _ := pw.hasher.Verify(ctx, "demo-password-1", *h); !ok {
 			t.Error("bob lost the shared password")
 		}
 	})

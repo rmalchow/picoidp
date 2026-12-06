@@ -15,6 +15,7 @@ import (
 	"gorm.io/gorm"
 
 	"gitlab.rand0m.me/share/idp/backend/internal/access"
+	"gitlab.rand0m.me/share/idp/backend/internal/db"
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
 	"gitlab.rand0m.me/share/idp/backend/internal/mail"
 )
@@ -202,7 +203,7 @@ func TestSignUpMailCap(t *testing.T) {
 func (f *signupFixture) pending(t *testing.T, row pendingSignup, expires time.Time) string {
 	t.Helper()
 	token, th := newToken()
-	row.ID, row.TokenHash, row.CreatedAt, row.ExpiresAt = uuid.Must(uuid.NewV7()), th, utc(expires.Add(-SignupTTL)), utc(expires)
+	row.ID, row.TokenHash, row.CreatedAt, row.ExpiresAt = uuid.Must(uuid.NewV7()), th, db.UTC(expires.Add(-SignupTTL)), db.UTC(expires)
 	if err := f.gdb.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}

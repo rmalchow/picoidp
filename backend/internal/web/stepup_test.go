@@ -50,7 +50,7 @@ func TestStepUpPages(t *testing.T) {
 		}
 		page := body(f.do(t, "GET", u.RequestURI(), cookie, nil))
 		if !strings.Contains(page, "This application requires two-step sign-in.") || !strings.Contains(page, `value="totp"`) ||
-			!strings.Contains(page, `value="recovery"`) || strings.Contains(page, `href="/profile/security"`) ||
+			!strings.Contains(page, `href="/login/mfa?use=recovery&amp;return=`) || strings.Contains(page, `href="/profile/security"`) ||
 			!strings.Contains(page, `name="return" value="`) || !strings.Contains(page, ">Sign in again</a>") {
 			t.Errorf("page: %s", page)
 		}

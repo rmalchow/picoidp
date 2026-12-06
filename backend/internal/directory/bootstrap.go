@@ -25,7 +25,7 @@ func (s *Service) Bootstrap(ctx context.Context, username, email string) (uuid.U
 		if err := LockTree(tx); err != nil {
 			return err
 		}
-		if has, err := exists(tx, &User{}, "1 = 1"); err != nil {
+		if has, err := exists(tx, &objectRow{}, "kind = ?", KindUserN); err != nil {
 			return err
 		} else if has {
 			if username != "" {
@@ -38,23 +38,27 @@ func (s *Service) Bootstrap(ctx context.Context, username, email string) (uuid.U
 			return nil
 		}
 		now := s.ts()
+		root, err := loadFolder(tx, RootID)
+		if err != nil {
+			return err
+		}
+		id := uuid.Must(uuid.NewV7())
 		u := User{
-			ID: uuid.Must(uuid.NewV7()), FolderID: RootID,
+			ID: id, FolderID: RootID, Path: LeafPath(root.Path, id),
 			Username: username, UsernameKey: db.Key(username), Email: email, EmailKey: db.Key(email),
 			DisplayName: username, DisplayNameKey: db.Key(username), Enabled: true, ApprovedAt: &now, CreatedAt: now, UpdatedAt: now,
 		}
 		if err := validateUser(&u); err != nil {
 			return err
 		}
-		var g Group
-		err := tx.Where("name_key = ?", db.Key(adminsGroup)).Take(&g).Error
+		g, err := one(loadGroups(objects(tx).Where("o.name_key = ?", db.Key(adminsGroup))))
 		switch {
-		case errors.Is(err, gorm.ErrRecordNotFound):
-			g = Group{
-				ID: uuid.Must(uuid.NewV7()), FolderID: RootID, Name: adminsGroup, NameKey: db.Key(adminsGroup),
-				Description: "Administrators of this idp", DescriptionKey: db.Key("Administrators of this idp"), CreatedAt: now, UpdatedAt: now,
+		case errors.Is(err, ErrNotFound):
+			if g, err = newGroup(uuid.Must(uuid.NewV7()), RootID, adminsGroup, "Administrators of this idp"); err != nil {
+				return err
 			}
-			if err := tx.Create(&g).Error; err != nil {
+			g.Path, g.CreatedAt, g.UpdatedAt = LeafPath(root.Path, g.ID), now, now
+			if err := insert(tx, groupObject(&g), &groupRow{ID: g.ID}); err != nil {
 				return err
 			}
 		case err != nil:
@@ -62,7 +66,7 @@ func (s *Service) Bootstrap(ctx context.Context, username, email string) (uuid.U
 		case g.FolderID != RootID:
 			return fmt.Errorf("a group named %q exists outside the root folder; rename or move it", g.Name)
 		}
-		if err := tx.Create(&u).Error; err != nil {
+		if err := insertUser(tx, &u); err != nil {
 			return err
 		}
 		ms := Membership{ID: uuid.Must(uuid.NewV7()), GroupID: g.ID, MemberUserID: u.ID, CreatedAt: now, UpdatedAt: now}

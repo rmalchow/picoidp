@@ -10,15 +10,20 @@ import (
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
 )
 
-// mayWrite reports whether principals hold acl and p on the object at path, recursively when
-// recursive is set.
-func mayWrite(tx *gorm.DB, principals []uuid.UUID, p Permission, path string, recursive bool) (bool, error) {
-	for _, q := range []Permission{ACL, p} {
-		if ok, err := holds(tx, principals, q, path, recursive); err != nil || !ok {
-			return false, err
-		}
+// mayWrite reports whether g holds acl and p on targetID, recursively when recursive is set: two
+// conditions AND-ed in one statement.
+func (s *Service) mayWrite(tx *gorm.DB, g Grants, p Permission, targetID uuid.UUID, recursive bool) (bool, error) {
+	return s.holds(tx, and(g.Condition(ACL, recursive), g.Condition(p, recursive)), targetID)
+}
+
+// txGrants reads the actor's grants inside tx, the principal set uncached: the granting rule
+// decides on what its own transaction sees.
+func (s *Service) txGrants(tx *gorm.DB, userID uuid.UUID) (Grants, error) {
+	principals, err := expand(tx, userID, s.now())
+	if err != nil {
+		return Grants{}, err
 	}
-	return true, nil
+	return readGrants(tx, principals)
 }
 
 // Grant gives principalID permission p on targetID, recursively when inherit is set (folders
@@ -27,8 +32,8 @@ func mayWrite(tx *gorm.DB, principals []uuid.UUID, p Permission, path string, re
 // the actor may not use. Granting an existing entry again changes only its inherit flag.
 func (s *Service) Grant(ctx context.Context, actor directory.Actor, targetID, principalID uuid.UUID, p Permission, inherit bool) (Entry, error) {
 	var e Entry
-	if !p.Valid() {
-		return e, &directory.InvalidError{Field: "permission", Reason: "unknown permission"}
+	if _, err := Parse(string(p)); err != nil {
+		return e, err
 	}
 	if actor.ID == uuid.Nil {
 		return e, ErrForbidden
@@ -37,34 +42,24 @@ func (s *Service) Grant(ctx context.Context, actor directory.Actor, targetID, pr
 		if err := directory.LockTree(tx); err != nil {
 			return err
 		}
-		principals, err := expand(tx, actor.ID, s.now())
+		g, err := s.txGrants(tx, actor.ID)
 		if err != nil {
 			return err
 		}
-		target, err := directory.Locate(tx, targetID)
-		if errors.Is(err, directory.ErrNotFound) {
-			return ErrForbidden
-		} else if err != nil {
-			return err
-		}
-		if ok, err := mayWrite(tx, principals, p, target.Path, false); err != nil {
+		// 403 before 422, so that the kind of a target the actor may not use is not revealed; a
+		// missing target is not held.
+		if ok, err := s.mayWrite(tx, g, p, targetID, false); err != nil {
 			return err
 		} else if !ok {
 			return ErrForbidden
 		}
-		if inherit && target.Kind != directory.KindFolder {
-			return &directory.InvalidError{Field: "inherit", Reason: "only a folder can be granted recursively"}
-		}
-		principal, err := directory.Locate(tx, principalID)
+		target, principal, err := entryObjects(tx, targetID, principalID, inherit)
 		if errors.Is(err, directory.ErrNotFound) {
 			return ErrForbidden
 		} else if err != nil {
 			return err
 		}
-		if principal.Kind != directory.KindUser && principal.Kind != directory.KindGroup && principal.Kind != directory.KindFolder {
-			return &directory.InvalidError{Field: "principal", Reason: "must be a user, a group or a folder"}
-		}
-		if ok, err := holds(tx, principals, Read, principal.Path, false); err != nil {
+		if ok, err := s.holds(tx, g.Condition(Read, false), principalID); err != nil {
 			return err
 		} else if !ok {
 			return ErrForbidden
@@ -74,16 +69,35 @@ func (s *Service) Grant(ctx context.Context, actor directory.Actor, targetID, pr
 			return err
 		}
 		if inherit || (found && existing.Inherit) {
-			if ok, err := mayWrite(tx, principals, p, target.Path, true); err != nil {
+			if ok, err := s.mayWrite(tx, g, p, targetID, true); err != nil {
 				return err
 			} else if !ok {
 				return ErrForbidden
 			}
 		}
-		e, err = s.put(tx, actor, target, principal, p, inherit)
+		e, err = s.put(tx, actor, target, principal, p, inherit, existing, found)
 		return err
 	})
 	return e, err
+}
+
+// entryObjects locates an entry's target and principal and applies the shape rules of an entry:
+// inherit only on a folder; a user, a group or a folder as principal.
+func entryObjects(tx *gorm.DB, targetID, principalID uuid.UUID, inherit bool) (target, principal directory.Object, err error) {
+	if target, err = directory.Locate(tx, targetID); err != nil {
+		return
+	}
+	if inherit && target.Kind != directory.KindFolder {
+		err = &directory.InvalidError{Field: "inherit", Reason: "only a folder can be granted recursively"}
+		return
+	}
+	if principal, err = directory.Locate(tx, principalID); err != nil {
+		return
+	}
+	if principal.Kind == directory.KindClient {
+		err = &directory.InvalidError{Field: "principal", Reason: "must be a user, a group or a folder"}
+	}
+	return
 }
 
 // Revoke deletes the entry entryID. The actor needs acl and the entry's permission on its target,
@@ -96,17 +110,19 @@ func (s *Service) Revoke(ctx context.Context, actor directory.Actor, entryID uui
 		if err := directory.LockTree(tx); err != nil {
 			return err
 		}
-		var e Entry
-		if err := tx.Where("id = ?", entryID).Take(&e).Error; errors.Is(err, gorm.ErrRecordNotFound) {
-			return directory.ErrNotFound
-		} else if err != nil {
-			return err
-		}
-		principals, err := expand(tx, actor.ID, s.now())
+		es, err := readEntries(tx, "e.id = ?", entryID)
 		if err != nil {
 			return err
 		}
-		if ok, err := mayWrite(tx, principals, e.Permission, e.TargetPath, e.Inherit); err != nil {
+		if len(es) == 0 {
+			return directory.ErrNotFound
+		}
+		e := es[0]
+		g, err := s.txGrants(tx, actor.ID)
+		if err != nil {
+			return err
+		}
+		if ok, err := s.mayWrite(tx, g, e.Permission, e.TargetID, e.Inherit); err != nil {
 			return err
 		} else if !ok {
 			return ErrForbidden
@@ -115,7 +131,6 @@ func (s *Service) Revoke(ctx context.Context, actor directory.Actor, entryID uui
 			return err
 		}
 		target, principal := named(tx, e.TargetID), named(tx, e.PrincipalID)
-		principal.Kind = e.PrincipalKind
 		return s.dir.Record(tx, actor, "acl.revoke", e.TargetID, target.Kind, &e.PrincipalID,
 			detail(e, target, principal, e.Inherit))
 	})
@@ -148,14 +163,10 @@ func detail(e Entry, target, principal directory.Object, inherit any) map[string
 	}
 }
 
-// put is the insert-or-update of an entry, done as read-then-write under the tree lock: a new
-// triple is inserted, an existing one with the other inherit flag updated, an identical one left
-// alone without an event.
-func (s *Service) put(tx *gorm.DB, actor directory.Actor, target, principal directory.Object, p Permission, inherit bool) (Entry, error) {
-	e, found, err := find(tx, target.ID, principal.ID, p)
-	if err != nil {
-		return e, err
-	}
+// put is the insert-or-update of an entry, done as read-then-write under the tree lock (e and
+// found: the triple's entry as find read it): a new triple is inserted, an existing one with the
+// other inherit flag updated, an identical one left alone without an event.
+func (s *Service) put(tx *gorm.DB, actor directory.Actor, target, principal directory.Object, p Permission, inherit bool, e Entry, found bool) (Entry, error) {
 	now := s.ts()
 	var inh any = inherit
 	switch {
@@ -170,36 +181,23 @@ func (s *Service) put(tx *gorm.DB, actor directory.Actor, target, principal dire
 		}
 	default:
 		e = Entry{
-			ID: uuid.Must(uuid.NewV7()), TargetID: target.ID, TargetPath: target.Path, Inherit: inherit,
-			PrincipalID: principal.ID, PrincipalKind: principal.Kind, Permission: p, CreatedAt: now, UpdatedAt: now,
+			ID: uuid.Must(uuid.NewV7()), TargetID: target.ID, Inherit: inherit,
+			PrincipalID: principal.ID, Permission: p, CreatedAt: now, UpdatedAt: now,
 		}
 		if err := tx.Create(&e).Error; err != nil {
 			return e, err
 		}
+		e.TargetPath, e.PrincipalKind = target.Path, principal.Kind
 	}
 	return e, s.dir.Record(tx, actor, "acl.grant", target.ID, target.Kind, &principal.ID, detail(e, target, principal, inh))
 }
 
-// moved is directory's ACL.Moved hook: entries targeting the moved object or anything below it
-// get the new path prefix.
-func (s *Service) moved(tx *gorm.DB, oldPath, newPath string) error {
-	var rows []Entry
-	if err := tx.Select("id", "target_path").Where("target_path LIKE ?", oldPath+"%").Find(&rows).Error; err != nil {
-		return err
-	}
-	for _, r := range rows {
-		if err := tx.Model(&Entry{}).Where("id = ?", r.ID).
-			Update("target_path", newPath+r.TargetPath[len(oldPath):]).Error; err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// deleted is directory's ACL.Deleted hook: the entries naming id as target or principal go.
-func (s *Service) deleted(tx *gorm.DB, id uuid.UUID) (int64, error) {
-	res := tx.Where("target_id = ? OR principal_id = ?", id, id).Delete(&Entry{})
-	return res.RowsAffected, res.Error
+// deleting is directory's ACL.Deleting hook: the number of entries naming id as target or
+// principal, which the delete then cascades (object-query design.md Decision 5).
+func (s *Service) deleting(tx *gorm.DB, id uuid.UUID) (int64, error) {
+	var n int64
+	err := tx.Model(&Entry{}).Where("target_id = ? OR principal_id = ?", id, id).Count(&n).Error
+	return n, err
 }
 
 // GrantAsSystem gives principalID permission p on targetID as directory.System, without the
@@ -220,24 +218,18 @@ func (s *Service) GrantAsSystem(ctx context.Context, targetID, principalID uuid.
 
 // grantAsSystem is GrantAsSystem inside tx, which holds the tree lock.
 func (s *Service) grantAsSystem(tx *gorm.DB, targetID, principalID uuid.UUID, p Permission, inherit bool) (Entry, error) {
-	if !p.Valid() {
-		return Entry{}, &directory.InvalidError{Field: "permission", Reason: "unknown permission"}
+	if _, err := Parse(string(p)); err != nil {
+		return Entry{}, err
 	}
-	target, err := directory.Locate(tx, targetID)
+	target, principal, err := entryObjects(tx, targetID, principalID, inherit)
 	if err != nil {
 		return Entry{}, err
 	}
-	if inherit && target.Kind != directory.KindFolder {
-		return Entry{}, &directory.InvalidError{Field: "inherit", Reason: "only a folder can be granted recursively"}
-	}
-	principal, err := directory.Locate(tx, principalID)
+	e, found, err := find(tx, targetID, principalID, p)
 	if err != nil {
-		return Entry{}, err
+		return e, err
 	}
-	if principal.Kind != directory.KindUser && principal.Kind != directory.KindGroup && principal.Kind != directory.KindFolder {
-		return Entry{}, &directory.InvalidError{Field: "principal", Reason: "must be a user, a group or a folder"}
-	}
-	return s.put(tx, directory.System, target, principal, p, inherit)
+	return s.put(tx, directory.System, target, principal, p, inherit, e, found)
 }
 
 // bootstrapped is directory's ACL.Bootstrapped hook: the admins group gets admin on the root,

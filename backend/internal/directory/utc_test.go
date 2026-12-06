@@ -46,12 +46,12 @@ func TestExpiryBoundary(t *testing.T) {
 				at     time.Time
 				counts bool
 			}{{before, true}, {T, false}} {
-				gs := must[[]Group](t)(s.GroupsOf(ctx, u.ID, c.at))
+				gs := must[[]Group](t)(GroupsOfTx(s.db, u.ID, c.at))
 				if (len(gs) == 1) != c.counts {
 					t.Errorf("membership at %v: %d groups", c.at, len(gs))
 				}
 				s.now = func() time.Time { return c.at }
-				p := must[Page](t)(s.Find(ctx, FindQuery{Kind: KindUser, Q: "zoe", Everywhere: true, Limit: 50}))
+				p := must[Page](t)(s.Find(ctx, ObjectQuery{Kinds: []string{KindUser}, Q: "zoe", Users: UsersActive, Allowed: Unrestricted(), Limit: 50}))
 				if (len(p.Items) == 1) != c.counts {
 					t.Errorf("active search at %v: %d users", c.at, len(p.Items))
 				}

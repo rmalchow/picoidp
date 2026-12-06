@@ -23,7 +23,7 @@ func (s *Service) SendSignIn(ctx context.Context, actor directory.Actor, userID 
 	}
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		window := s.ts().Add(directory.CodeWindow)
-		if err := tx.Model(&directory.User{}).Where("id = ?", userID).Update("code_window_until", window).Error; err != nil {
+		if err := directory.SetCodeWindow(tx, userID, &window); err != nil {
 			return err
 		}
 		return s.dir.Record(tx, actor, "user.signin.mail", userID, directory.KindUser, nil, map[string]any{"username": u.Username})

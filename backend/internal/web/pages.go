@@ -14,7 +14,7 @@ const (
 	msgBadCredentials = "Wrong username or password."
 	msgInvalidLink    = "This link is invalid or has expired."
 	msgFormExpired    = "This form has expired. Reload the page and try again."
-	msgMismatch       = "The two new passwords differ."
+	msgMismatch       = "The passwords don't match."
 	msgWrongFactor    = "That code or passkey was not accepted."
 	msgPasskeyFailed  = "This passkey could not be used to sign in."
 	// The passkey sign-in's hint (passkey-signin-mfa design.md Decision 2): the one text of a
@@ -188,8 +188,9 @@ func (h *handler) checkPassword(w http.ResponseWriter, r *http.Request, st *stat
 	case errors.Is(err, auth.ErrAwaitingApproval):
 		h.notice(w, r, st, http.StatusForbidden, msgAwaiting)
 	case errors.Is(err, auth.ErrBadCredentials):
-		v := &view{st: st, Error: msgBadCredentials, Login: within(login, directory.MaxLogin), Return: ret}
+		v := &view{st: st, Error: msgBadCredentials, Field: "password", Login: within(login, directory.MaxLogin), Return: ret}
 		if page == "login" {
+			v.Field = "login"
 			h.renderLogin(w, r, http.StatusUnauthorized, v)
 		} else {
 			v.Locked = h.auth.SignInLocked(flowOf(r))

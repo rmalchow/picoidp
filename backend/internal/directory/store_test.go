@@ -64,8 +64,10 @@ func user(name string) UserInput {
 func TestDuplicateKeyTranslated(t *testing.T) {
 	each(t, func(t *testing.T, s *Service, gdb *gorm.DB) {
 		u := must[User](t)(s.CreateUser(ctx, carol, RootID, user("alice")))
-		u.ID, u.Email, u.EmailKey = uuid.Must(uuid.NewV7()), "other@example.org", "other@example.org"
-		if err := gdb.Create(&u).Error; !errors.Is(err, gorm.ErrDuplicatedKey) {
+		id := uuid.Must(uuid.NewV7())
+		r := objectRow{ID: id, Kind: KindUserN, ParentID: &RootID, Path: LeafPath("/"+RootID.String()+"/", id), Name: u.Username,
+			NameKey: u.UsernameKey, CreatedAt: s.ts(), UpdatedAt: s.ts()}
+		if err := gdb.Create(&r).Error; !errors.Is(err, gorm.ErrDuplicatedKey) {
 			t.Errorf("got %v, want gorm.ErrDuplicatedKey", err)
 		}
 	})
@@ -135,16 +137,22 @@ func TestMove(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		// Every path equals the walk of parent_id.
-		var all []Folder
+		// Every path, the leaves' included, equals the walk of parent_id: the move rewrote alice's.
+		var all []objectRow
 		if err := gdb.Find(&all).Error; err != nil {
 			t.Fatal(err)
 		}
-		byID := map[uuid.UUID]Folder{}
+		byID := map[uuid.UUID]objectRow{}
 		for _, f := range all {
 			byID[f.ID] = f
 		}
+		if a := byID[alice.ID]; a.Path != LeafPath(apps.Path+eng.ID.String()+"/", alice.ID) {
+			t.Errorf("alice's path: %s", a.Path)
+		}
 		for _, f := range all {
+			if f.ID == AdminClientID {
+				continue
+			}
 			want := "/" + f.ID.String() + "/"
 			for p := f.ParentID; p != nil; p = byID[*p].ParentID {
 				want = "/" + p.String() + want
@@ -152,7 +160,7 @@ func TestMove(t *testing.T) {
 			if f.Path != want {
 				t.Errorf("%s: path %s, walk %s", f.Name, f.Path, want)
 			}
-			if f.Name != "staff" && f.Name != "/" && f.Name != "apps" && !strings.HasPrefix(f.Path, apps.Path) {
+			if f.Name != "staff" && f.Name != "/" && f.Name != "apps" && f.Kind == KindFolderN && !strings.HasPrefix(f.Path, apps.Path) {
 				t.Errorf("%s not below apps", f.Name)
 			}
 		}
@@ -242,12 +250,12 @@ func TestMemberships(t *testing.T) {
 		if err := s.AddMember(ctx, carol, editors.ID, alice.ID, nil, ""); err != nil {
 			t.Fatal(err)
 		}
-		gs := must[[]Group](t)(s.GroupsOf(ctx, alice.ID, now))
+		gs := must[[]Group](t)(GroupsOfTx(s.db, alice.ID, now))
 		if len(gs) != 2 || gs[0].ID != leads.ID || gs[1].ID != editors.ID {
 			t.Errorf("GroupsOf: %+v", gs)
 		}
-		ms := must[MemberList](t)(s.MemberPage(ctx, editors.ID, MemberQuery{Limit: 50})).Items
-		if len(ms) != 1 || ms[0].ID != alice.ID {
+		ms := must[Rows[Membership]](t)(s.MembershipRows(ctx, MappingQuery{Group: &editors.ID, Limit: 50})).Items
+		if len(ms) != 1 || ms[0].MemberUserID != alice.ID {
 			t.Errorf("Memberships: %+v", ms)
 		}
 
@@ -260,11 +268,11 @@ func TestMemberships(t *testing.T) {
 		for _, id := range []uuid.UUID{leads.ID, editors.ID, folder.ID, client.ID} {
 			wantInvalid(t, s.AddMember(ctx, carol, editors.ID, id, nil, ""), "member_id")
 		}
-		if ms := must[MemberList](t)(s.MemberPage(ctx, editors.ID, MemberQuery{Limit: 50})).Items; len(ms) != 1 {
+		if ms := must[Rows[Membership]](t)(s.MembershipRows(ctx, MappingQuery{Group: &editors.ID, Limit: 50})).Items; len(ms) != 1 {
 			t.Errorf("refused member written: %+v", ms)
 		}
 		// Membership passes through no other group.
-		if gs := must[[]Group](t)(s.GroupsOf(ctx, alice.ID, now)); len(gs) != 2 {
+		if gs := must[[]Group](t)(GroupsOfTx(s.db, alice.ID, now)); len(gs) != 2 {
 			t.Errorf("GroupsOf: %+v", gs)
 		}
 		if err := s.RemoveMember(ctx, carol, editors.ID, alice.ID); err != nil {
@@ -276,7 +284,7 @@ func TestMemberships(t *testing.T) {
 		if err := s.AddMember(ctx, carol, leads.ID, alice.ID, &yesterday, "until yesterday"); err != nil {
 			t.Fatal(err)
 		}
-		if gs := must[[]Group](t)(s.GroupsOf(ctx, alice.ID, now)); len(gs) != 0 {
+		if gs := must[[]Group](t)(GroupsOfTx(s.db, alice.ID, now)); len(gs) != 0 {
 			t.Errorf("expired membership still counts: %+v", gs)
 		}
 		if err := s.AddMember(ctx, carol, leads.ID, alice.ID, nil, ""); err != nil {
@@ -325,9 +333,9 @@ func TestBootstrap(t *testing.T) {
 	each(t, func(t *testing.T, s *Service, gdb *gorm.DB) {
 		gid := must[uuid.UUID](t)(s.Bootstrap(ctx, "admin", "admin@example.org"))
 		admin := must[User](t)(s.UserByLogin(ctx, "admin"))
-		ml, err := s.MemberPage(ctx, gid, MemberQuery{Limit: 50})
+		ml, err := s.MembershipRows(ctx, MappingQuery{Group: &gid, Limit: 50})
 		ms := ml.Items
-		if err != nil || len(ms) != 1 || ms[0].ID != admin.ID || admin.FolderID != RootID || admin.DisplayNameKey != "admin" {
+		if err != nil || len(ms) != 1 || ms[0].MemberUserID != admin.ID || admin.FolderID != RootID || admin.DisplayNameKey != "admin" {
 			t.Errorf("bootstrap: %v %+v", err, ms)
 		}
 		if evs := events(t, gdb, "directory.bootstrap"); len(evs) != 1 || evs[0].ActorID != nil || *evs[0].RelatedID != gid {
@@ -337,7 +345,7 @@ func TestBootstrap(t *testing.T) {
 			t.Error("second bootstrap created something")
 		}
 		var n int64
-		gdb.Model(&User{}).Count(&n)
+		gdb.Model(&objectRow{}).Where("kind = ?", KindUserN).Count(&n)
 		if n != 1 {
 			t.Errorf("%d users", n)
 		}
@@ -349,7 +357,7 @@ func TestBootstrap(t *testing.T) {
 			t.Errorf("got %v", err)
 		}
 		var n int64
-		gdb.Model(&User{}).Count(&n)
+		gdb.Model(&objectRow{}).Where("kind = ?", KindUserN).Count(&n)
 		if n != 0 {
 			t.Errorf("%d users created", n)
 		}
@@ -441,7 +449,7 @@ func TestClients(t *testing.T) {
 		if err := s.DeleteGroup(ctx, carol, g.ID); err != nil {
 			t.Fatal(err)
 		}
-		if ps := must[[]Object](t)(s.ClientPrincipals(ctx, c.ID)); len(ps) != 0 {
+		if ps := principalsOf(t, s, c.ID); len(ps) != 0 {
 			t.Errorf("after group delete: %v", ps)
 		}
 		if ev := events(t, gdb, "client.principals"); len(ev) != 2 || !strings.Contains(ev[0].Detail+ev[1].Detail, "group deleted") {
@@ -469,14 +477,11 @@ func TestClientPrincipals(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if ps := must[[]Object](t)(s.ClientPrincipals(ctx, c.ID)); len(ps) != 0 {
+		if ps := principalsOf(t, s, c.ID); len(ps) != 0 {
 			t.Errorf("new client lists %v", ps)
 		}
 		staff := must[Folder](t)(s.CreateFolder(ctx, carol, RootID, "staff"))
 		eng := must[Folder](t)(s.CreateFolder(ctx, carol, staff.ID, "engineering"))
-		if line, err := FolderLine(gdb, eng.ID); err != nil || len(line) != 3 || line[0] != RootID || line[1] != staff.ID || line[2] != eng.ID {
-			t.Errorf("FolderLine: %v %v", line, err)
-		}
 		alice := must[User](t)(s.CreateUser(ctx, carol, eng.ID, user("alice")))
 		editors := must[Group](t)(s.CreateGroup(ctx, carol, staff.ID, "wiki-editors", ""))
 
@@ -507,8 +512,8 @@ func TestClientPrincipals(t *testing.T) {
 				t.Errorf("add %s: %+v", p.name, ev)
 			}
 		}
-		ps := must[[]Object](t)(s.ClientPrincipals(ctx, c.ID))
-		if len(ps) != 3 || ps[0].ID != eng.ID || ps[1].ID != editors.ID || ps[2].ID != alice.ID || ps[0].Path != eng.Path || ps[2].Path != LeafPath(eng.Path, alice.ID) {
+		ps := principalsOf(t, s, c.ID) // in listing order: folders, users, groups
+		if len(ps) != 3 || ps[0].ID != eng.ID || ps[1].ID != alice.ID || ps[2].ID != editors.ID || ps[0].Path != eng.Path || ps[1].Path != LeafPath(eng.Path, alice.ID) {
 			t.Errorf("principals: %+v", ps)
 		}
 		// Adding again changes nothing and records nothing.
@@ -561,7 +566,7 @@ func TestClientPrincipals(t *testing.T) {
 			}
 		}
 		for _, cl := range []uuid.UUID{c.ID, crm.ID} {
-			ps := must[[]Object](t)(s.ClientPrincipals(ctx, cl))
+			ps := principalsOf(t, s, cl)
 			if cl == c.ID && (len(ps) != 1 || ps[0].ID != eng.ID) || cl == crm.ID && len(ps) != 0 {
 				t.Errorf("after deletes: %+v", ps)
 			}
@@ -606,6 +611,12 @@ func TestClientPrincipalsConcurrent(t *testing.T) {
 }
 
 func sp(v string) *string { return &v }
+
+// principalsOf lists a client's principals, every one, in listing order.
+func principalsOf(t *testing.T, s *Service, clientID uuid.UUID) []Item {
+	t.Helper()
+	return must[Page](t)(s.Find(ctx, ObjectQuery{PrincipalOf: &clientID, Allowed: Unrestricted(), Limit: 500})).Items
+}
 
 // settingsRows counts the settings rows stored for id.
 func settingsRows(t *testing.T, gdb *gorm.DB, id uuid.UUID) int64 {

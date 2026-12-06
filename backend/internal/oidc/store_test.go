@@ -73,7 +73,10 @@ func setup(t *testing.T, gdb *gorm.DB) *fx {
 		t.Fatal(err)
 	}
 	h, _ := hasher.Hash(ctx, password)
-	if err := gdb.Table("users").Where("id = ?", f.alice.ID).Updates(map[string]any{"password_hash": h, "email_verified": true}).Error; err != nil {
+	if err := gdb.Table("directory_objects").Where("id = ?", f.alice.ID).Update("email_verified", true).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := gdb.Table("users").Where("id = ?", f.alice.ID).Update("password_hash", h).Error; err != nil {
 		t.Fatal(err)
 	}
 	f.wiki, f.secret = f.client(directory.ClientInput{Slug: "wiki", Name: "Team wiki", Confidential: true,
@@ -390,7 +393,7 @@ func TestCredentialChange(t *testing.T) {
 
 		offline = f.tokens(f.wiki, s1, "openid offline_access").RefreshToken
 		// A password set through Forgot's mail code.
-		if err := gdb.Model(&directory.User{}).Where("id = ?", f.alice.ID).Update("email_verified", true).Error; err != nil {
+		if err := gdb.Table("directory_objects").Where("id = ?", f.alice.ID).Update("email_verified", true).Error; err != nil {
 			t.Fatal(err)
 		}
 		out, err := f.a.StartSignIn(ctx, "alice", "/profile/", auth.Requester{})

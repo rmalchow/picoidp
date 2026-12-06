@@ -102,6 +102,7 @@ usage: development/dev <command>
   ui-check              frontend build and unit tests, documentation build (frontend/scripts/check.sh),
                         as CI runs them
   seed                  add the sample directory (25 people, groups, grants, clients); rerunnable
+                        (SEED_MODE=customers: 100 customers, 20,000 users, once)
 USAGE
 }
 
@@ -196,9 +197,23 @@ ui-check)
 seed)
 	prepare
 	# backend/scripts/seed: the database must be migrated and bootstrapped (dev up once).
+	# SEED_MODE, SEED_CUSTOMERS, SEED_USERS and SEED_PASSWORD are passed on from the caller's
+	# environment when set; SEED_PASSWORD takes the idp's pepper along (docs/development.md).
+	set --
+	for v in SEED_MODE SEED_CUSTOMERS SEED_USERS SEED_PASSWORD; do
+		if eval "[ -n \"\${$v:-}\" ]"; then
+			export "$v"
+			set -- "$@" -e "$v"
+		fi
+	done
+	if [ -n "${SEED_PASSWORD:-}" ]; then
+		IDP_PASSWORD_PEPPER=$(setting IDP_PASSWORD_PEPPER '')
+		export IDP_PASSWORD_PEPPER
+		set -- "$@" -e IDP_PASSWORD_PEPPER
+	fi
 	compose --profile tools run --rm --no-deps \
 		-e IDP_DATABASE_URL="$DEV_DATABASE_URL" -e SEED_DOMAIN="$(setting BASE_DOMAIN idp.acmealias.org)" \
-		tools go run ./scripts/seed
+		"$@" tools go run ./scripts/seed
 	;;
 help | -h | --help)
 	usage

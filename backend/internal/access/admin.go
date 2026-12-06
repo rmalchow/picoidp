@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
-	"gorm.io/gorm"
 
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
 )
@@ -15,27 +14,23 @@ import (
 // Roots returns the targets of the entries of the user's principals that do not lie below the
 // target of such an entry that is recursive: where browsing starts. Sorted by path.
 func (s *Service) Roots(ctx context.Context, userID uuid.UUID) ([]uuid.UUID, error) {
-	principals, err := s.principals(ctx, userID)
-	if err != nil || len(principals) == 0 {
+	g, err := s.Grants(ctx, userID)
+	if err != nil {
 		return nil, err
 	}
-	var rows []Entry
-	if err := s.db.WithContext(ctx).Select("target_id", "target_path", "inherit").
-		Where("principal_id IN ?", principals).Find(&rows).Error; err != nil {
-		return nil, err
-	}
+	rows := slices.Clone(g.entries)
 	var recursive []string
 	for _, r := range rows {
-		if r.Inherit {
-			recursive = append(recursive, r.TargetPath)
+		if r.inherit {
+			recursive = append(recursive, r.path)
 		}
 	}
-	slices.SortFunc(rows, func(a, b Entry) int { return strings.Compare(a.TargetPath, b.TargetPath) })
+	slices.SortFunc(rows, func(a, b grant) int { return strings.Compare(a.path, b.path) })
 	var out []uuid.UUID
 	for _, r := range rows {
-		below := slices.ContainsFunc(recursive, func(p string) bool { return r.TargetPath != p && strings.HasPrefix(r.TargetPath, p) })
-		if !below && !slices.Contains(out, r.TargetID) {
-			out = append(out, r.TargetID)
+		below := slices.ContainsFunc(recursive, func(p string) bool { return r.path != p && strings.HasPrefix(r.path, p) })
+		if !below && !slices.Contains(out, r.target) {
+			out = append(out, r.target)
 		}
 	}
 	return out, nil
@@ -44,18 +39,11 @@ func (s *Service) Roots(ctx context.Context, userID uuid.UUID) ([]uuid.UUID, err
 // CanRecursively reports whether the user holds p on targetID through a recursive entry on it or
 // an ancestor. A missing object gives false.
 func (s *Service) CanRecursively(ctx context.Context, userID uuid.UUID, p Permission, targetID uuid.UUID) (bool, error) {
-	tx := s.db.WithContext(ctx)
-	obj, err := directory.Locate(tx, targetID)
-	if errors.Is(err, directory.ErrNotFound) {
-		return false, nil
-	} else if err != nil {
-		return false, err
-	}
-	principals, err := s.principals(ctx, userID)
+	g, err := s.Grants(ctx, userID)
 	if err != nil {
 		return false, err
 	}
-	return holds(tx, principals, p, obj.Path, true)
+	return s.holds(s.db.WithContext(ctx), g.Condition(p, true), targetID)
 }
 
 // CanMove reports whether the user may move objectID into the folder destID: admin on the
@@ -75,14 +63,14 @@ func (s *Service) CanMove(ctx context.Context, userID, objectID, destID uuid.UUI
 	} else if err != nil {
 		return false, err
 	}
-	principals, err := s.principals(ctx, userID)
+	g, err := s.Grants(ctx, userID)
 	if err != nil {
 		return false, err
 	}
-	if ok, err := holds(tx, principals, Admin, obj.Path, obj.Kind == directory.KindFolder); err != nil || !ok {
+	if ok, err := s.holds(tx, g.Condition(Admin, obj.Kind == directory.KindFolder), objectID); err != nil || !ok {
 		return false, err
 	}
-	return holds(tx, principals, Create, dest.Path, false)
+	return s.holds(tx, g.Condition(Create, false), destID)
 }
 
 // EntriesFor returns the entries applying to targetID that come from the user's principals: why
@@ -101,55 +89,14 @@ func (s *Service) EntriesFor(ctx context.Context, userID, targetID uuid.UUID) ([
 
 // Entry returns one ACL entry; directory.ErrNotFound when there is none.
 func (s *Service) Entry(ctx context.Context, id uuid.UUID) (Entry, error) {
-	var e Entry
-	err := s.db.WithContext(ctx).Where("id = ?", id).Take(&e).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return e, directory.ErrNotFound
+	es, err := readEntries(s.db.WithContext(ctx), "e.id = ?", id)
+	if err != nil {
+		return Entry{}, err
 	}
-	return e, err
-}
-
-// Reach returns where the user holds p, for filtering in SQL (admin-ux design.md Decision 5):
-// the paths of the recursive entries of the user's principals whose permission implies p, the
-// targets of the non-recursive ones, and for read the folders above the target of every entry
-// (read extends upwards; no other permission does). The same rule as Can and Effective.
-func (s *Service) Reach(ctx context.Context, userID uuid.UUID, p Permission) (directory.Reach, error) {
-	var reach directory.Reach
-	principals, err := s.principals(ctx, userID)
-	if err != nil || len(principals) == 0 {
-		return reach, err
+	if len(es) == 0 {
+		return Entry{}, directory.ErrNotFound
 	}
-	var rows []Entry
-	if err := s.db.WithContext(ctx).Select("target_id", "target_path", "inherit", "permission").
-		Where("principal_id IN ?", principals).Find(&rows).Error; err != nil {
-		return reach, err
-	}
-	seenPath, seenID, seenUp := map[string]bool{}, map[uuid.UUID]bool{}, map[uuid.UUID]bool{}
-	for _, r := range rows {
-		if closure(r.Permission).Has(p) {
-			switch {
-			case r.Inherit && !seenPath[r.TargetPath]:
-				seenPath[r.TargetPath] = true
-				reach.Prefixes = append(reach.Prefixes, r.TargetPath)
-			case !r.Inherit && !seenID[r.TargetID]:
-				seenID[r.TargetID] = true
-				reach.IDs = append(reach.IDs, r.TargetID)
-			}
-		}
-		if p == Read {
-			ids, err := directory.PathIDs(r.TargetPath)
-			if err != nil {
-				return directory.Reach{}, err
-			}
-			for _, id := range ids[:len(ids)-1] {
-				if !seenUp[id] {
-					seenUp[id] = true
-					reach.Up = append(reach.Up, id)
-				}
-			}
-		}
-	}
-	return reach, nil
+	return es[0], nil
 }
 
 // StandsFor returns the principals other than objectID whose entries apply through it
@@ -167,22 +114,18 @@ func (s *Service) StandsFor(ctx context.Context, objectID uuid.UUID) ([]uuid.UUI
 		ids, err := expand(tx, objectID, s.now())
 		return slices.DeleteFunc(ids, func(id uuid.UUID) bool { return id == objectID }), err
 	case directory.KindGroup, directory.KindFolder:
-		ids, err := directory.PathIDs(obj.Path)
-		if err != nil {
-			return nil, err
-		}
-		return ids[:len(ids)-1], nil
+		return directory.FolderIDs(obj.Path)
 	}
 	return nil, directory.ErrNotFound
 }
 
 // EntriesOf returns the entries naming any of principalIDs, by target path, then permission.
 func (s *Service) EntriesOf(ctx context.Context, principalIDs []uuid.UUID) ([]Entry, error) {
-	var rows []Entry
 	if len(principalIDs) == 0 {
-		return rows, nil
+		return []Entry{}, nil
 	}
-	if err := s.db.WithContext(ctx).Where("principal_id IN ?", principalIDs).Find(&rows).Error; err != nil {
+	rows, err := readEntries(s.db.WithContext(ctx), "e.principal_id IN ?", principalIDs)
+	if err != nil {
 		return nil, err
 	}
 	slices.SortFunc(rows, func(a, b Entry) int {

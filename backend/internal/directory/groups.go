@@ -15,12 +15,6 @@ type GroupPatch struct {
 	Description *string
 }
 
-// Group returns one group.
-func (s *Service) Group(ctx context.Context, id uuid.UUID) (Group, error) {
-	var g Group
-	return g, take(s.db.WithContext(ctx), &g, id)
-}
-
 func validateGroup(g *Group) error {
 	if err := validateName("name", g.Name, false); err != nil {
 		return err
@@ -28,27 +22,24 @@ func validateGroup(g *Group) error {
 	return validateLong("description", g.Description)
 }
 
-func groupConflict(tx *gorm.DB, g *Group) error {
-	if found, err := exists(tx, &Group{}, "name_key = ? AND id <> ?", g.NameKey, g.ID); err != nil {
-		return err
-	} else if found {
-		return &ConflictError{Field: "name"}
-	}
-	return nil
+// newGroup builds a new group in folderID, validated, without times and path.
+func newGroup(id, folderID uuid.UUID, name, description string) (Group, error) {
+	g := Group{ID: id, FolderID: folderID, Name: name, NameKey: db.Key(name), Description: description, DescriptionKey: db.Key(description)}
+	return g, validateGroup(&g)
 }
 
 // CreateGroup creates a group in folderID. Group names are unique across the directory.
 func (s *Service) CreateGroup(ctx context.Context, actor Actor, folderID uuid.UUID, name, description string) (Group, error) {
-	g := Group{ID: uuid.Must(uuid.NewV7()), FolderID: folderID, Name: name, NameKey: db.Key(name), Description: description, DescriptionKey: db.Key(description)}
-	if err := validateGroup(&g); err != nil {
+	g, err := newGroup(uuid.Must(uuid.NewV7()), folderID, name, description)
+	if err != nil {
 		return Group{}, err
 	}
-	err := s.write(ctx, actor, ErrNotFound, func(tx *gorm.DB) error {
-		var f Folder
-		if err := take(tx, &f, folderID); err != nil {
+	err = s.write(ctx, actor, ErrNotFound, func(tx *gorm.DB) error {
+		f, err := loadFolder(tx, folderID)
+		if err != nil {
 			return err
 		}
-		return s.insertGroup(tx, actor, &g, f)
+		return s.createGroup(tx, actor, &g, f)
 	})
 	if err != nil {
 		return Group{}, err
@@ -56,13 +47,14 @@ func (s *Service) CreateGroup(ctx context.Context, actor Actor, folderID uuid.UU
 	return g, nil
 }
 
-func (s *Service) insertGroup(tx *gorm.DB, actor Actor, g *Group, f Folder) error {
-	if err := groupConflict(tx, g); err != nil {
+func (s *Service) createGroup(tx *gorm.DB, actor Actor, g *Group, f Folder) error {
+	if err := taken(tx, "name", KindGroupN, nil, g.NameKey, g.ID); err != nil {
 		return err
 	}
 	g.CreatedAt = s.ts()
 	g.UpdatedAt = g.CreatedAt
-	if err := tx.Create(g).Error; err != nil {
+	g.Path = LeafPath(f.Path, g.ID)
+	if err := insert(tx, groupObject(g), &groupRow{ID: g.ID}); err != nil {
 		return err
 	}
 	return s.record(tx, actor, "group.create", g.ID, KindGroup, nil, map[string]any{
@@ -74,7 +66,8 @@ func (s *Service) insertGroup(tx *gorm.DB, actor Actor, g *Group, f Folder) erro
 func (s *Service) UpdateGroup(ctx context.Context, actor Actor, id uuid.UUID, p GroupPatch) (Group, error) {
 	var g Group
 	err := s.write(ctx, actor, ErrNotFound, func(tx *gorm.DB) error {
-		if err := take(tx, &g, id); err != nil {
+		var err error
+		if g, err = loadGroup(tx, id); err != nil {
 			return err
 		}
 		changes := map[string][2]any{}
@@ -93,13 +86,13 @@ func (s *Service) UpdateGroup(ctx context.Context, actor Actor, id uuid.UUID, p 
 			return err
 		}
 		g.NameKey, g.DescriptionKey = db.Key(g.Name), db.Key(g.Description)
-		if err := groupConflict(tx, &g); err != nil {
+		if err := taken(tx, "name", KindGroupN, nil, g.NameKey, g.ID); err != nil {
 			return err
 		}
 		g.UpdatedAt = s.ts()
-		if err := tx.Model(&Group{}).Where("id = ?", g.ID).Updates(map[string]any{
+		if err := updateObject(tx, g.ID, map[string]any{
 			"name": g.Name, "name_key": g.NameKey, "description": g.Description, "description_key": g.DescriptionKey, "updated_at": g.UpdatedAt,
-		}).Error; err != nil {
+		}); err != nil {
 			return err
 		}
 		return s.record(tx, actor, "group.update", g.ID, KindGroup, nil, map[string]any{
@@ -119,26 +112,17 @@ func (s *Service) DeleteGroup(ctx context.Context, actor Actor, id uuid.UUID) er
 		if err := LockTree(tx); err != nil {
 			return err
 		}
-		var g Group
-		if err := take(tx, &g, id); err != nil {
+		r, err := lockAs(tx, id, KindGroupN)
+		if err != nil {
 			return err
 		}
 		var n int64
 		if err := tx.Model(&Membership{}).Where("group_id = ?", id).Count(&n).Error; err != nil {
 			return err
 		}
-		if err := s.unadmit(tx, actor, g.ID, KindGroup, g.Name); err != nil {
-			return err
-		}
-		if err := tx.Delete(&Group{}, "id = ?", id).Error; err != nil {
-			return err
-		}
-		d := map[string]any{
+		g := r.group()
+		return s.remove(tx, actor, r.object(), map[string]any{
 			"name": g.Name, "description": g.Description, "folder_id": g.FolderID, "memberships_removed": n,
-		}
-		if err := s.deleted(tx, id, d); err != nil {
-			return err
-		}
-		return s.record(tx, actor, "group.delete", g.ID, KindGroup, nil, d)
+		})
 	})
 }

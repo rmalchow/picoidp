@@ -203,7 +203,7 @@ func TestPolicySignupAdmin(t *testing.T) {
 			}
 		}
 		// idp-admin never listed.
-		if err := gdb.Exec("INSERT INTO client_principals (client_id, principal_id, principal_kind, created_at) VALUES (?, ?, 'folder', ?)",
+		if err := gdb.Exec("INSERT INTO client_principals (client_id, principal_id, created_at) VALUES (?, ?, ?)",
 			directory.AdminClientID, directory.RootID, time.Now().UTC()).Error; err != nil {
 			t.Fatal(err)
 		}

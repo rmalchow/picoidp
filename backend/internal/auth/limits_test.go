@@ -18,12 +18,16 @@ import (
 func statements(t *testing.T, gdb *gorm.DB) func(table string) int64 {
 	t.Helper()
 	var mu = map[string]*atomic.Int64{}
-	for _, tbl := range []string{"users", "totp_secrets", "recovery_codes", "mail_codes", "passkeys"} {
+	for _, tbl := range []string{"users", "directory_objects", "totp_secrets", "recovery_codes", "mail_codes", "passkeys"} {
 		mu[tbl] = &atomic.Int64{}
 	}
 	name := "test:statements_" + uuid.NewString()
 	count := func(db *gorm.DB) {
-		if n := mu[db.Statement.Table]; n != nil {
+		tbl := db.Statement.Table
+		if e := db.Statement.TableExpr; e != nil && len(strings.Fields(e.SQL)) > 0 {
+			tbl = strings.Fields(e.SQL)[0] // "directory_objects o"
+		}
+		if n := mu[tbl]; n != nil {
 			n.Add(1)
 		}
 	}
@@ -85,7 +89,7 @@ func TestLoginLimits(t *testing.T) {
 				t.Errorf("account key %.20q… kept for an empty or over-long name", k)
 			}
 		}
-		if got := n("users"); got != 0 {
+		if got := n("users") + n("directory_objects"); got != 0 {
 			t.Errorf("%d user statements for an empty or over-long name", got)
 		}
 
@@ -95,7 +99,7 @@ func TestLoginLimits(t *testing.T) {
 		if _, err := f.s.Login(ctx, "", "alice", over, "/", addrN(20), ""); !errors.Is(err, ErrBadCredentials) {
 			t.Errorf("over-long password: %v", err)
 		}
-		if got := n("users"); got != 1 {
+		if got := n("users") + n("directory_objects"); got != 1 {
 			t.Errorf("%d user statements for an over-long password, want 1 (the lookup)", got)
 		}
 		if got := f.accountKeys()["login:alice"]; got != 1 {

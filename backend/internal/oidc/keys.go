@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
+	"gitlab.rand0m.me/share/idp/backend/internal/db"
 	"gitlab.rand0m.me/share/idp/backend/internal/kek"
 )
 
@@ -127,10 +128,10 @@ func (s *Service) Maintain(ctx context.Context) error {
 		}
 	}
 	gdb := s.db.WithContext(ctx)
-	if err := gdb.Where("window_start < ?", utc(now.Add(-keyWindow-publishLate))).Delete(&signingKey{}).Error; err != nil {
+	if err := gdb.Where("window_start < ?", db.UTC(now.Add(-keyWindow-publishLate))).Delete(&signingKey{}).Error; err != nil {
 		return err
 	}
-	if err := gdb.Where("expires_at <= ?", utc(now)).Delete(&grant{}).Error; err != nil {
+	if err := gdb.Where("expires_at <= ?", db.UTC(now)).Delete(&grant{}).Error; err != nil {
 		return err
 	}
 	// Load at once, so that a current key that does not decrypt refuses the start.
@@ -183,7 +184,7 @@ func (s *Service) keyset(ctx context.Context, force bool) (*keyCache, error) {
 func (s *Service) loadKeys(ctx context.Context, now time.Time) (*keyCache, error) {
 	var rows []signingKey
 	err := s.db.WithContext(ctx).
-		Where("window_start <= ? AND window_start >= ?", utc(now.Add(publishEarly)), utc(now.Add(-keyWindow-publishLate))).
+		Where("window_start <= ? AND window_start >= ?", db.UTC(now.Add(publishEarly)), db.UTC(now.Add(-keyWindow-publishLate))).
 		Order("window_start").Find(&rows).Error
 	if err != nil {
 		return nil, err

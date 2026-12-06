@@ -246,7 +246,7 @@ func TestSettingsWithOtherErrors(t *testing.T) {
 func TestSettingVariables(t *testing.T) {
 	c, err := loadFile(t, "default:\n  second_factors: []\n  accent: \"#0b5cad\"\n",
 		"IDP_SETTING_SECOND_FACTORS=passkey, totp", "IDP_SETTING_ACCENT=", "IDP_SETTING_WORDMARK=ACME",
-		"IDP_SETTING_HEADING=Welcome", "IDP_SETTING_MESSAGE=Line one\nLine two", "IDP_SETTING_PASSKEY_SIGN_IN=false",
+		"IDP_SETTING_HEADING=Welcome", "IDP_SETTING_MESSAGE=Line one\nLine two", "IDP_SETTING_FONT=noto-sans", "IDP_SETTING_PASSKEY_SIGN_IN=false",
 		"IDP_SETTING_ALLOW_SIGNUP=true", "IDP_SETTING_REQUIRE_APPROVAL=true", "IDP_SETTING_SIGNUP_FOLDER=/signups",
 		"IDP_SETTING_FOO=")
 	if err != nil {
@@ -255,6 +255,9 @@ func TestSettingVariables(t *testing.T) {
 	d := c.Settings.Default
 	if *d.Settings.Policy.SecondFactors != "totp,passkey" || d.Source["second_factors"] != "IDP_SETTING_SECOND_FACTORS" {
 		t.Errorf("variable over the file: %+v", d)
+	}
+	if d.Settings.Theme.Font != "noto-sans" || d.Source["font"] != "IDP_SETTING_FONT" {
+		t.Errorf("font: %+v", d)
 	}
 	if d.Settings.Theme.Accent != "#0b5cad" || d.Source["accent"] != "IDP_SETTINGS_FILE" {
 		t.Errorf("empty variable: %+v", d)
@@ -283,6 +286,7 @@ func TestSettingVariables(t *testing.T) {
 		{"IDP_SETTING_PASSKEY_KEY=none", "IDP_SETTING_PASSKEY_KEY: unknown setting"},
 		{"IDP_SETTING_second_factors=none", "IDP_SETTING_second_factors: unknown setting"},
 		{"IDP_SETTING_ACCENT=#f59e0", "IDP_SETTING_ACCENT: must be # followed by six hexadecimal digits"},
+		{"IDP_SETTING_FONT=serif", "IDP_SETTING_FONT: must be one of roboto-condensed, noto-sans"},
 		{"IDP_SETTING_LOGO=logo.png", "IDP_SETTING_LOGO: must be an absolute path"},
 		{"IDP_SETTING_SIGNUP_FOLDER=signups", "IDP_SETTING_SIGNUP_FOLDER: must be a folder path"},
 	} {

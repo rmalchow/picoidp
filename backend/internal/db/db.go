@@ -181,7 +181,7 @@ func Open(t Target, log *slog.Logger) (*gorm.DB, error) {
 	gdb, err := gorm.Open(d, &gorm.Config{
 		Logger: gormLogger{log},
 		// GORM's default is local time; the conventions want UTC microseconds everywhere.
-		NowFunc: func() time.Time { return time.Now().UTC().Truncate(time.Microsecond) },
+		NowFunc: func() time.Time { return UTC(time.Now()) },
 		// Unique and foreign-key violations become gorm.ErrDuplicatedKey and
 		// gorm.ErrForeignKeyViolated on every dialect, and the logged error no longer
 		// carries the offending value (MariaDB's "Duplicate entry 'x' …").
@@ -250,3 +250,7 @@ func (l gormLogger) Trace(ctx context.Context, begin time.Time, fc func() (strin
 func (gormLogger) ParamsFilter(_ context.Context, sql string, _ ...any) (string, []any) {
 	return sql, nil
 }
+
+// UTC is t in the storage convention of every timestamp: UTC, truncated to microseconds (the
+// finest that all three dialects keep).
+func UTC(t time.Time) time.Time { return t.UTC().Truncate(time.Microsecond) }

@@ -13,7 +13,7 @@ func ring(b byte) *Keyring { return New(bytes.Repeat([]byte{b}, 32)) }
 func TestEncrypt(t *testing.T) {
 	k := ring(1)
 	v := k.Encrypt(TOTPSeed, []byte("seed"), []byte("totp:alice"))
-	if !strings.HasPrefix(v, k.KID()+".") || strings.Contains(v, "seed") {
+	if !strings.HasPrefix(v, k.kid+".") || strings.Contains(v, "seed") {
 		t.Fatalf("format: %s", v)
 	}
 	if b, err := k.Decrypt(TOTPSeed, v, []byte("totp:alice")); err != nil || string(b) != "seed" {
@@ -32,7 +32,7 @@ func TestEncrypt(t *testing.T) {
 	}
 	other := ring(2)
 	_, err := other.Decrypt(TOTPSeed, v, []byte("totp:alice"))
-	if err == nil || !strings.Contains(err.Error(), k.KID()) {
+	if err == nil || !strings.Contains(err.Error(), k.kid) {
 		t.Errorf("other key: %v", err)
 	}
 }

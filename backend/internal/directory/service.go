@@ -12,6 +12,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"gitlab.rand0m.me/share/idp/backend/internal/clientaddr"
+	"gitlab.rand0m.me/share/idp/backend/internal/db"
 )
 
 // Service is the directory. Every write runs in one transaction together with its audit event.
@@ -24,30 +25,25 @@ type Service struct {
 	// Configure before the Service is shared, never written again.
 	conf *overlay
 
-	// EndSessions, when set (by auth.New), deletes the user's sessions inside UpdateUser's
-	// transaction whenever the user is inactive before or after the update.
-	EndSessions func(tx *gorm.DB, userID uuid.UUID) error
+	// UserInactive's subscribers (auth.New: the user's sessions and mail codes end; oidc.New: their
+	// sign-ins to clients end) run inside UpdateUser's transaction whenever the user is inactive
+	// before or after the update.
+	UserInactive []func(tx *gorm.DB, userID uuid.UUID) error
+
+	// PasswordlessOff's subscribers (auth.New, oidc.New) end every session and every grant made
+	// without a password, inside UpdatePolicy's transaction when passkey sign-in is switched off.
+	PasswordlessOff []func(tx *gorm.DB) error
 
 	// EmailChanged, when set (by auth.New), is called inside UpdateUser's transaction when the
 	// user's email changes; auth ends the user's mail codes.
 	EmailChanged func(tx *gorm.DB, userID uuid.UUID) error
 
-	// EndGrants, when set (by oidc.New), deletes the user's sign-ins to clients, under the same
-	// condition and in the same transaction as EndSessions.
-	EndGrants func(tx *gorm.DB, userID uuid.UUID) error
-
-	// EndPasswordlessSessions (set by auth.New) and EndPasswordlessGrants (set by oidc.New) end
-	// every session and every grant made without a password, inside UpdatePolicy's transaction
-	// when passkey sign-in is switched off.
-	EndPasswordlessSessions, EndPasswordlessGrants func(tx *gorm.DB) error
-
-	// ACL, set by access.New, keeps ACL entries in step with directory writes, inside their
-	// transaction. Unset (directory's own tests), the writes leave ACL entries alone.
+	// ACL, set by access.New, lets access take part in directory writes, inside their
+	// transaction. Unset (directory's own tests), the writes leave ACL entries to the cascades.
 	ACL struct {
-		// Moved rewrites the target paths starting with oldPath to start with newPath.
-		Moved func(tx *gorm.DB, oldPath, newPath string) error
-		// Deleted removes the entries naming id as target or principal, returning their count.
-		Deleted func(tx *gorm.DB, id uuid.UUID) (int64, error)
+		// Deleting counts the entries naming id as target or principal, before the delete
+		// cascades them (object-query design.md Decision 5).
+		Deleting func(tx *gorm.DB, id uuid.UUID) (int64, error)
 		// Bootstrapped grants the bootstrap's admins group admin on the root, recursively.
 		Bootstrapped func(tx *gorm.DB, groupID uuid.UUID) error
 	}
@@ -59,15 +55,13 @@ func New(db *gorm.DB, log *slog.Logger) *Service {
 }
 
 // ts is the current time in the storage convention: UTC, microseconds.
-func (s *Service) ts() time.Time { return utc(s.now()) }
-
-func utc(t time.Time) time.Time { return t.UTC().Truncate(time.Microsecond) }
+func (s *Service) ts() time.Time { return db.UTC(s.now()) }
 
 func utcPtr(t *time.Time) *time.Time {
 	if t == nil {
 		return nil
 	}
-	n := utc(*t)
+	n := db.UTC(*t)
 	return &n
 }
 
@@ -95,12 +89,15 @@ func mapErr(err error, fk error) error {
 	return err
 }
 
-// LockTree takes the tree lock: a row lock on the root folder. It must be the first statement
-// of its transaction (design.md Decision 5). SQLite drops FOR UPDATE; its transactions are
-// serialised by BEGIN IMMEDIATE.
+// lockUpdate is SELECT … FOR UPDATE. SQLite drops it; its transactions are serialised by BEGIN
+// IMMEDIATE.
+var lockUpdate = clause.Locking{Strength: "UPDATE"}
+
+// LockTree takes the tree lock: a row lock on the root folder's common row. It must be the first
+// statement of its transaction (design.md Decision 5).
 func LockTree(tx *gorm.DB) error {
-	var root Folder
-	return tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id").Where("id = ?", RootID).Take(&root).Error
+	var root objectRow
+	return tx.Clauses(lockUpdate).Select("id").Where("id = ?", RootID).Take(&root).Error
 }
 
 // record writes one audit event. detail is built from explicit fields by the caller, never by
@@ -144,30 +141,13 @@ func (s *Service) Record(tx *gorm.DB, actor Actor, action string, target uuid.UU
 	return s.record(tx, actor, action, target, kind, related, detail)
 }
 
-// moved calls the ACL.Moved hook when set.
-func (s *Service) moved(tx *gorm.DB, oldPath, newPath string) error {
-	if s.ACL.Moved == nil {
+// deleting calls the ACL.Deleting hook when set and puts the count into the audit detail d.
+func (s *Service) deleting(tx *gorm.DB, id uuid.UUID, d map[string]any) error {
+	if s.ACL.Deleting == nil {
 		return nil
 	}
-	return s.ACL.Moved(tx, oldPath, newPath)
-}
-
-// deleted calls the ACL.Deleted hook when set and puts the count into the audit detail d.
-func (s *Service) deleted(tx *gorm.DB, id uuid.UUID, d map[string]any) error {
-	if s.ACL.Deleted == nil {
-		return nil
-	}
-	n, err := s.ACL.Deleted(tx, id)
+	n, err := s.ACL.Deleting(tx, id)
 	d["acl_entries_removed"] = n
-	return err
-}
-
-// take reads one row by id into dst, ErrNotFound if there is none.
-func take(tx *gorm.DB, dst any, id uuid.UUID) error {
-	err := tx.Where("id = ?", id).Take(dst).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return ErrNotFound
-	}
 	return err
 }
 
@@ -178,62 +158,57 @@ func exists(tx *gorm.DB, model any, query string, args ...any) (bool, error) {
 	return n > 0, err
 }
 
-// Kind reports whether id is a folder, user, group or client.
-func (s *Service) Kind(ctx context.Context, id uuid.UUID) (string, error) {
-	return kind(s.db.WithContext(ctx), id)
+// taken refuses key as the name key of another object (not id) of kind, in parent when set: the
+// pre-check that names the field, which mapErr cannot (the unique indexes are the backstop).
+func taken(tx *gorm.DB, field string, kind int, parent *uuid.UUID, key string, id uuid.UUID) error {
+	cond, args := "kind = ? AND name_key = ? AND id <> ?", []any{kind, key, id}
+	if parent != nil {
+		cond, args = "parent_id = ? AND "+cond, append([]any{*parent}, args...)
+	}
+	if found, err := exists(tx, &objectRow{}, cond, args...); err != nil || !found {
+		return err
+	}
+	return &ConflictError{Field: field}
 }
 
-func kind(tx *gorm.DB, id uuid.UUID) (string, error) {
-	if id == AdminClientID {
-		return "", ErrNotFound
-	}
-	for _, k := range []struct {
-		model any
-		kind  string
-	}{{&Folder{}, KindFolder}, {&User{}, KindUser}, {&Group{}, KindGroup}, {&Client{}, KindClient}} {
-		ok, err := exists(tx, k.model, "id = ?", id)
-		if err != nil {
-			return "", err
-		}
-		if ok {
-			return k.kind, nil
+// remove is every delete's tail (object-query design.md Decision 5), after the caller locked o and
+// put what it counts into the audit detail d: the client lists o leaves are recorded (a client is
+// on none), its ACL entries counted, o deleted with its cascades, the delete recorded.
+func (s *Service) remove(tx *gorm.DB, actor Actor, o Object, d map[string]any) error {
+	if o.Kind != KindClient {
+		if err := s.recordUnadmit(tx, actor, o.ID, o.Kind, o.Name); err != nil {
+			return err
 		}
 	}
-	return "", ErrNotFound
+	if err := s.deleting(tx, o.ID, d); err != nil {
+		return err
+	}
+	if err := deleteObject(tx, o.ID); err != nil {
+		return err
+	}
+	return s.record(tx, actor, o.Kind+".delete", o.ID, o.Kind, nil, d)
 }
 
-// Object is an object's kind, name and path. A user's, group's or client's path is its folder's
-// path plus its own id (LeafPath); a client's name is its client_id.
+// Object is an object's kind, name, path and folder (uuid.Nil for the root): its common row. A
+// client's name is its client_id.
 type Object struct {
 	ID               uuid.UUID
 	Kind, Name, Path string
+	ParentID         uuid.UUID
 }
 
-// Locate finds id among folders, users, groups and clients inside tx. ErrNotFound if it is none of them.
+// Locate reads id's common row inside tx: one primary-key lookup. ErrNotFound if it names no
+// object (the reserved admin client included).
 func Locate(tx *gorm.DB, id uuid.UUID) (Object, error) {
 	if id == AdminClientID {
 		return Object{}, ErrNotFound
 	}
-	var f Folder
-	err := tx.Where("id = ?", id).Take(&f).Error
-	if err == nil {
-		return Object{ID: id, Kind: KindFolder, Name: f.Name, Path: f.Path}, nil
-	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
-		return Object{}, err
+	var r objectRow
+	err := tx.Select("id", "kind", "name", "path", "parent_id").Where("id = ?", id).Take(&r).Error
+	if err != nil {
+		return Object{}, mapErr(err, ErrNotFound)
 	}
-	for _, k := range []struct{ kind, table, name string }{
-		{KindUser, "users", "username"}, {KindGroup, "user_groups", "name"}, {KindClient, "clients", "slug"},
-	} {
-		var row struct{ Name, Path string }
-		err := tx.Table(k.table+" o").Select("o."+k.name+" AS name, folders.path AS path").
-			Joins("JOIN folders ON folders.id = o.folder_id").Where("o.id = ?", id).Take(&row).Error
-		if err == nil {
-			return Object{ID: id, Kind: k.kind, Name: row.Name, Path: LeafPath(row.Path, id)}, nil
-		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
-			return Object{}, err
-		}
-	}
-	return Object{}, ErrNotFound
+	return r.object(), nil
 }
 
 // ref is how audit details name an object.

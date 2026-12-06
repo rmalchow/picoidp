@@ -1,0 +1,37 @@
+[
+  {
+    "family": "Roboto Condensed",
+    "package": "@fontsource-variable/roboto-condensed",
+    "version": "5.3.0",
+    "licence": "roboto-condensed-OFL.txt",
+    "copyright": "Copyright 2011 Google Inc. All Rights Reserved. RobotoCondensed-Italic[wght].ttf: Copyright 2011 Google Inc. All Rights Reserved."
+  },
+  {
+    "family": "Noto Sans",
+    "package": "@fontsource-variable/noto-sans",
+    "version": "5.3.1",
+    "licence": "noto-sans-OFL.txt",
+    "copyright": "Copyright 2022 The Noto Project Authors (https://github.com/notofonts/latin-greek-cyrillic) NotoSans-Italic[wdth,wght].ttf: Copyright 2022 The Noto Project Authors (https://github.com/notofonts/latin-greek-cyrillic)"
+  },
+  {
+    "family": "Noto Sans Hebrew",
+    "package": "@fontsource-variable/noto-sans-hebrew",
+    "version": "5.3.1",
+    "licence": "noto-sans-hebrew-OFL.txt",
+    "copyright": "Copyright 2024 The Noto Project Authors (https://github.com/notofonts/hebrew)"
+  },
+  {
+    "family": "Noto Sans SC",
+    "package": "@fontsource-variable/noto-sans-sc",
+    "version": "5.3.2",
+    "licence": "noto-sans-sc-OFL.txt",
+    "copyright": "Google Inc."
+  },
+  {
+    "family": "Noto Sans TC",
+    "package": "@fontsource-variable/noto-sans-tc",
+    "version": "5.3.2",
+    "licence": "noto-sans-tc-OFL.txt",
+    "copyright": "Google Inc."
+  }
+]

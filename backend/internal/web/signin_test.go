@@ -72,7 +72,9 @@ func TestIdentifierFirst(t *testing.T) {
 		// A wrong password answers the password page again, for a known and an unknown name.
 		for _, c := range []*http.Cookie{alice, nobody} {
 			resp := f.send(t, "POST", "/login/password", url.Values{"password": {"wrong horse battery"}, "return": {"/profile/"}}, []*http.Cookie{c})
-			if b := body(resp); resp.StatusCode != 401 || !strings.Contains(b, msgBadCredentials) || !strings.Contains(b, "Enter your password") {
+			// The error below the heading, the password field marked (one-top-bar).
+			if b := body(resp); resp.StatusCode != 401 || !strings.Contains(b, msgBadCredentials) || !strings.Contains(b, "Enter your password") ||
+				!strings.Contains(b, `autocomplete="current-password" aria-invalid="true" aria-describedby="error"`) || strings.Index(b, `id="error"`) < strings.Index(b, "<h1>") {
 				t.Errorf("wrong password: %d\n%s", resp.StatusCode, b)
 			}
 		}

@@ -97,6 +97,12 @@ func TestThemeCSS(t *testing.T) {
 			":root {\n  --accent: #0b5cad;\n  --accent-on: #ffffff;\n  --accent-hover: #094a8a;\n  --accent-text: #0b5cad;\n" +
 				"  --accent-text-dark: #6095ca;\n  --backdrop: url(\"/theme/default/background?v=e4e4e4e4e4e4e4e4\");\n}\n"},
 		{"hand-edited accent", directory.Theme{Accent: "red;}"}, directory.Theme{}, ":root {\n}\n"},
+		// The font (theme-fonts): Noto Sans heads the stack; roboto-condensed, the built-in head, writes
+		// nothing, also over a default of Noto Sans; a locked font is the default's.
+		{"font", directory.Theme{}, directory.Theme{Font: "noto-sans"}, ":root {\n  --font: 'Noto Sans';\n}\n"},
+		{"font back to Roboto", directory.Theme{Font: "noto-sans"}, directory.Theme{Font: "roboto-condensed"}, ":root {\n}\n"},
+		{"font locked", directory.Theme{Font: "noto-sans", Locked: "font"}, directory.Theme{Font: "roboto-condensed"}, ":root {\n  --font: 'Noto Sans';\n}\n"},
+		{"hand-edited font", directory.Theme{Font: "x;}"}, directory.Theme{}, ":root {\n}\n"},
 	} {
 		m := h.merge(context.Background(), directory.Settings{Theme: c.def}, directory.Settings{ID: crm, Theme: c.own})
 		if got := m.css(); got != c.want {
@@ -297,18 +303,18 @@ func TestThemedPages(t *testing.T) {
 			t.Errorf("logout page: %q", resp.Header.Get("Content-Security-Policy"))
 		}
 
-		// Without a logo: the built-in logo alone, the wordmark only as label and title.
+		// Without a logo: the built-in logo, the wordmark beside it as escaped text (one-top-bar).
 		if _, err := f.dir.SetThemeImage(ctx, directory.System, directory.DefaultSettingsID, "logo", nil); err != nil {
 			t.Fatal(err)
 		}
 		wants("no logo", body(f.do(t, "GET", "/logout", bob, nil)), "default",
-			`aria-label="&lt;b&gt;ACME&lt;/b&gt; home"`, `<svg class="brand-logo builtin"`, `</svg></a>`)
+			`aria-label="&lt;b&gt;ACME&lt;/b&gt; home"`, `<svg class="brand-logo builtin"`, `</svg><span class="wordmark">&lt;b&gt;ACME&lt;/b&gt;</span></a>`)
 		// crm without a logo: the built-in logo, coloured through crm's accent stylesheet.
 		if _, err := f.dir.SetThemeImage(ctx, directory.System, f.crm.ID, "logo", nil); err != nil {
 			t.Fatal(err)
 		}
 		wants("no logo, crm", body(f.do(t, "GET", "/login?return="+url.QueryEscape(crmAuth), "", nil)), crm,
-			`<body class="auth accent">`, `<svg class="brand-logo builtin"`, `</svg></a>`, `href="/theme/`+crm+`.css?v=`)
+			`<body class="auth accent">`, `<svg class="brand-logo builtin"`, `</svg><span class="wordmark">`, `href="/theme/`+crm+`.css?v=`)
 
 		// Themes that cannot be read: the built-in look, status 200.
 		failing := func(db *gorm.DB) {

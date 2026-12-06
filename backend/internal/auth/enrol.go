@@ -267,6 +267,34 @@ func (s *Service) BeginEnrolTOTP(ctx context.Context, flow string) (TOTPSetup, F
 	return setup, FlowPage{Return: st.R, Locked: st.X != uuid.Nil}, err
 }
 
+// RetryEnrolTOTP is the set-up of state again after a wrong code (enrol-in-sign-in-only
+// design.md): the same seed, and state itself, not sealed anew, so that its lifetime still counts
+// from the first page. A state no longer valid for the flow is ErrInvalidState.
+func (s *Service) RetryEnrolTOTP(ctx context.Context, flow, state string) (TOTPSetup, FlowPage, error) {
+	st, u, _, err := s.enrolStep(ctx, flow, KindTOTP)
+	if errors.Is(err, errNotOffered) {
+		err = ErrPendingInvalid
+	}
+	if err != nil {
+		return TOTPSetup{}, FlowPage{}, err
+	}
+	seed, err := s.openTOTPState(st, state)
+	if err != nil {
+		return TOTPSetup{}, FlowPage{}, err
+	}
+	setup, err := s.totpSetup(u, seed, state)
+	return setup, FlowPage{Return: st.R, Locked: st.X != uuid.Nil}, err
+}
+
+// openTOTPState is the seed of a set-up state sealed for the flow st; ErrInvalidState otherwise.
+func (s *Service) openTOTPState(st flowState, state string) ([]byte, error) {
+	var ts totpState
+	if err := s.cfg.Keys.Open("totp-enrol", state, &ts); err != nil || ts.Flow != st.F || ts.Flow == uuid.Nil || len(ts.Seed) != seedBytes {
+		return nil, ErrInvalidState
+	}
+	return ts.Seed, nil
+}
+
 // EnrolTOTP stores the seed of state once code is right for it and completes the sign-in. A new
 // authenticator replaces the user's TOTP secret. In the session's transaction, provided the
 // credential stamp still matches: the secret is stored, every session of the user and every
@@ -281,11 +309,11 @@ func (s *Service) EnrolTOTP(ctx context.Context, flow, state, code string, reque
 	if err != nil {
 		return Enrolled{}, st.R, err
 	}
-	var ts totpState
-	if err := s.cfg.Keys.Open("totp-enrol", state, &ts); err != nil || ts.Flow != st.F || ts.Flow == uuid.Nil || len(ts.Seed) != seedBytes {
-		return Enrolled{}, st.R, ErrInvalidState
+	seed, err := s.openTOTPState(st, state)
+	if err != nil {
+		return Enrolled{}, st.R, err
 	}
-	step := matchStep(ts.Seed, code, s.now(), -1)
+	step := matchStep(seed, code, s.now(), -1)
 	if step < 0 {
 		return Enrolled{}, st.R, ErrWrongCode
 	}
@@ -306,7 +334,7 @@ func (s *Service) EnrolTOTP(ctx context.Context, flow, state, code string, reque
 				return err
 			}
 		}
-		row := totpSecret{UserID: u.ID, Secret: s.cfg.Keys.Encrypt(kek.TOTPSeed, ts.Seed, totpAAD(u.ID)), LastStep: step, CreatedAt: s.ts()}
+		row := totpSecret{UserID: u.ID, Secret: s.cfg.Keys.Encrypt(kek.TOTPSeed, seed, totpAAD(u.ID)), LastStep: step, CreatedAt: s.ts()}
 		if err := tx.Create(&row).Error; err != nil {
 			return err
 		}

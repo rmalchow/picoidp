@@ -2,7 +2,7 @@ package directory
 
 import (
 	"context"
-	"errors"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -13,8 +13,7 @@ import (
 
 // Folder returns one folder.
 func (s *Service) Folder(ctx context.Context, id uuid.UUID) (Folder, error) {
-	var f Folder
-	return f, take(s.db.WithContext(ctx), &f, id)
+	return loadFolder(s.db.WithContext(ctx), id)
 }
 
 // FolderByPath returns the folder a path from the root names: "/" the root, "/people/signups"
@@ -23,76 +22,113 @@ func (s *Service) Folder(ctx context.Context, id uuid.UUID) (Folder, error) {
 // folder. The path's syntax is the caller's to check.
 func (s *Service) FolderByPath(ctx context.Context, path string) (Folder, error) {
 	tx := s.db.WithContext(ctx)
-	var f Folder
-	if err := take(tx, &f, RootID); err != nil {
+	f, err := loadFolder(tx, RootID)
+	if err != nil {
 		return f, err
 	}
 	for seg := range strings.SplitSeq(strings.Trim(path, "/"), "/") {
 		if seg == "" {
 			continue
 		}
-		var next Folder
-		err := tx.Where("parent_id = ? AND name_key = ?", f.ID, db.Key(seg)).Take(&next).Error
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return Folder{}, ErrNotFound
-		} else if err != nil {
+		if f, err = SubFolder(tx, f.ID, seg); err != nil {
 			return Folder{}, err
 		}
-		f = next
 	}
 	return f, nil
 }
 
-// SubFolders returns the folders directly below folderID, by name.
-func (s *Service) SubFolders(ctx context.Context, folderID uuid.UUID) ([]Folder, error) {
-	var fs []Folder
-	err := s.db.WithContext(ctx).Where("parent_id = ?", folderID).Order("name_key").Find(&fs).Error
-	return fs, err
+// SubFolder returns the folder named name (by its key) directly in parentID; ErrNotFound if none.
+func SubFolder(tx *gorm.DB, parentID uuid.UUID, name string) (Folder, error) {
+	return one(loadFolders(objects(tx).Where("o.parent_id = ? AND o.kind = ? AND o.name_key = ?", parentID, KindFolderN, db.Key(name))))
 }
 
-// FolderNames returns the names of the folders among ids, by id.
-func (s *Service) FolderNames(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]string, error) {
+func folderNames(tx *gorm.DB, ids []uuid.UUID) (map[uuid.UUID]string, error) {
 	out := map[uuid.UUID]string{}
-	if len(ids) == 0 {
-		return out, nil
-	}
-	var fs []Folder
-	if err := s.db.WithContext(ctx).Select("id", "name").Where("id IN ?", ids).Find(&fs).Error; err != nil {
-		return nil, err
-	}
-	for _, f := range fs {
-		out[f.ID] = f.Name
+	for chunk := range slices.Chunk(ids, idChunk) {
+		var rows []objectRow
+		if err := tx.Select("id", "name").Where("id IN ? AND kind = ?", chunk, KindFolderN).Find(&rows).Error; err != nil {
+			return nil, err
+		}
+		for _, r := range rows {
+			out[r.ID] = r.Name
+		}
 	}
 	return out, nil
+}
+
+// PathNames is PathNames on the service's database.
+func (s *Service) PathNames(ctx context.Context, paths []string) (map[uuid.UUID]string, error) {
+	return PathNames(s.db.WithContext(ctx), paths)
+}
+
+// PathNames names the folders of the given paths (every segment but each path's last), by id,
+// in one read per 500 folders: the folder lines of listed objects.
+func PathNames(tx *gorm.DB, paths []string) (map[uuid.UUID]string, error) {
+	seen := map[uuid.UUID]bool{}
+	var ids []uuid.UUID
+	for _, p := range paths {
+		pids, err := FolderIDs(p)
+		if err != nil {
+			return nil, err
+		}
+		for _, id := range pids {
+			if !seen[id] {
+				seen[id] = true
+				ids = append(ids, id)
+			}
+		}
+	}
+	return folderNames(tx, ids)
+}
+
+// NamedPath names, with PathNames' names, the folders between the root and the object at path:
+// "/staff/engineering" for an object in engineering below staff below the root, "" for one in the
+// root (and for the root).
+func NamedPath(names map[uuid.UUID]string, path string) (string, error) {
+	ids, err := FolderIDs(path)
+	if err != nil || len(ids) == 0 {
+		return "", err
+	}
+	var b strings.Builder
+	for _, id := range ids[1:] {
+		b.WriteString("/" + names[id])
+	}
+	return b.String(), nil
+}
+
+// newFolder builds a new folder named name in parent, validated, without times.
+func newFolder(parent Folder, name string) (Folder, error) {
+	if err := validateName("name", name, true); err != nil {
+		return Folder{}, err
+	}
+	if parent.Depth() >= MaxDepth {
+		return Folder{}, ErrTooDeep
+	}
+	f := Folder{ID: uuid.Must(uuid.NewV7()), ParentID: &parent.ID, Name: name, NameKey: db.Key(name)}
+	f.Path = LeafPath(parent.Path, f.ID)
+	return f, nil
 }
 
 // CreateFolder creates a folder named name below parentID.
 func (s *Service) CreateFolder(ctx context.Context, actor Actor, parentID uuid.UUID, name string) (Folder, error) {
 	var f Folder
-	if err := validateName("name", name, true); err != nil {
-		return f, err
-	}
 	err := s.write(ctx, actor, ErrNotFound, func(tx *gorm.DB) error {
 		if err := LockTree(tx); err != nil {
 			return err
 		}
-		var parent Folder
-		if err := take(tx, &parent, parentID); err != nil {
+		parent, err := loadFolder(tx, parentID)
+		if err != nil {
 			return err
 		}
-		if parent.Depth() >= MaxDepth {
-			return ErrTooDeep
-		}
-		key := db.Key(name)
-		if clash, err := exists(tx, &Folder{}, "parent_id = ? AND name_key = ?", parentID, key); err != nil {
+		if f, err = newFolder(parent, name); err != nil {
 			return err
-		} else if clash {
-			return &ConflictError{Field: "name"}
 		}
-		now := s.ts()
-		f = Folder{ID: uuid.Must(uuid.NewV7()), ParentID: &parent.ID, Name: name, NameKey: key, CreatedAt: now, UpdatedAt: now}
-		f.Path = LeafPath(parent.Path, f.ID)
-		if err := tx.Create(&f).Error; err != nil {
+		if err := taken(tx, "name", KindFolderN, &parentID, f.NameKey, f.ID); err != nil {
+			return err
+		}
+		f.CreatedAt = s.ts()
+		f.UpdatedAt = f.CreatedAt
+		if err := insert(tx, folderObject(&f), &folderRow{ID: f.ID}); err != nil {
 			return err
 		}
 		return s.record(tx, actor, "folder.create", f.ID, KindFolder, nil, map[string]any{
@@ -112,22 +148,20 @@ func (s *Service) UpdateFolder(ctx context.Context, actor Actor, id uuid.UUID, n
 		return f, err
 	}
 	err := s.write(ctx, actor, ErrNotFound, func(tx *gorm.DB) error {
-		if err := take(tx, &f, id); err != nil {
+		var err error
+		if f, err = loadFolder(tx, id); err != nil {
 			return err
 		}
 		if f.Name == name {
 			return nil
 		}
 		key := db.Key(name)
-		if clash, err := exists(tx, &Folder{}, "parent_id = ? AND name_key = ? AND id <> ?", f.ParentID, key, f.ID); err != nil {
+		if err := taken(tx, "name", KindFolderN, f.ParentID, key, f.ID); err != nil {
 			return err
-		} else if clash {
-			return &ConflictError{Field: "name"}
 		}
 		old := f.Name
 		f.Name, f.NameKey, f.UpdatedAt = name, key, s.ts()
-		if err := tx.Model(&Folder{}).Where("id = ?", f.ID).
-			Updates(map[string]any{"name": f.Name, "name_key": f.NameKey, "updated_at": f.UpdatedAt}).Error; err != nil {
+		if err := updateObject(tx, f.ID, map[string]any{"name": f.Name, "name_key": f.NameKey, "updated_at": f.UpdatedAt}); err != nil {
 			return err
 		}
 		return s.record(tx, actor, "folder.update", f.ID, KindFolder, nil, map[string]any{
@@ -146,31 +180,17 @@ func (s *Service) DeleteFolder(ctx context.Context, actor Actor, id uuid.UUID) e
 		if err := LockTree(tx); err != nil {
 			return err
 		}
-		var f Folder
-		if err := take(tx, &f, id); err != nil {
+		r, err := lockAs(tx, id, KindFolderN)
+		if err != nil {
 			return err
 		}
-		for _, c := range []struct {
-			model any
-			q     string
-		}{{&Folder{}, "parent_id = ?"}, {&User{}, "folder_id = ?"}, {&Group{}, "folder_id = ?"}, {&Client{}, "folder_id = ?"}} {
-			if found, err := exists(tx, c.model, c.q, id); err != nil {
-				return err
-			} else if found {
-				return ErrNotEmpty
-			}
-		}
-		if err := s.unadmit(tx, actor, f.ID, KindFolder, f.Name); err != nil {
+		// The parent key refuses it too; the check gives the error before anything is recorded.
+		if found, err := exists(tx, &objectRow{}, "parent_id = ?", id); err != nil {
 			return err
+		} else if found {
+			return ErrNotEmpty
 		}
-		if err := tx.Delete(&Folder{}, "id = ?", id).Error; err != nil {
-			return err
-		}
-		d := map[string]any{"name": f.Name, "path": f.Path, "parent_id": f.ParentID}
-		if err := s.deleted(tx, id, d); err != nil {
-			return err
-		}
-		return s.record(tx, actor, "folder.delete", f.ID, KindFolder, nil, d)
+		return s.remove(tx, actor, r.object(), map[string]any{"name": r.Name, "path": r.Path, "parent_id": r.ParentID})
 	})
 }
 
@@ -185,106 +205,53 @@ func (s *Service) Move(ctx context.Context, actor Actor, id, folderID uuid.UUID)
 		if err := LockTree(tx); err != nil {
 			return err
 		}
-		k, err := kind(tx, id)
+		o, err := Locate(tx, id)
 		if err != nil {
 			return err
 		}
-		var to Folder
-		if err := take(tx, &to, folderID); err != nil {
+		to, err := loadFolder(tx, folderID)
+		if err != nil || o.ParentID == to.ID {
 			return err
 		}
-		switch k {
-		case KindUser:
-			var u User
-			if err := take(tx, &u, id); err != nil {
+		if o.Kind == KindFolder {
+			if err := s.fitsIn(tx, o, to); err != nil {
 				return err
 			}
-			return s.moveLeaf(tx, actor, &User{}, KindUser, id, u.Username, u.FolderID, to)
-		case KindGroup:
-			var g Group
-			if err := take(tx, &g, id); err != nil {
-				return err
-			}
-			return s.moveLeaf(tx, actor, &Group{}, KindGroup, id, g.Name, g.FolderID, to)
-		case KindClient:
-			var c Client
-			if err := takeClient(tx, &c, id); err != nil {
-				return err
-			}
-			return s.moveLeaf(tx, actor, &Client{}, KindClient, id, c.Slug, c.FolderID, to)
 		}
-		return s.moveFolder(tx, actor, id, to)
+		from, err := loadFolder(tx, o.ParentID)
+		if err != nil {
+			return err
+		}
+		if err := updateObject(tx, o.ID, map[string]any{"parent_id": to.ID, "updated_at": s.ts()}); err != nil {
+			return err
+		}
+		// The paths at and below o's (for a leaf its own alone: paths are unique) in one statement
+		// (object-query design.md Decision 2). The old prefix starts with the root's id, which
+		// occurs nowhere else in a path: REPLACE rewrites the prefix only, in all three dialects.
+		if err := tx.Exec("UPDATE directory_objects SET path = REPLACE(path, ?, ?) WHERE path >= ? AND path < ?",
+			o.Path, LeafPath(to.Path, o.ID), o.Path, PathEnd(o.Path)).Error; err != nil {
+			return err
+		}
+		return s.record(tx, actor, o.Kind+".move", o.ID, o.Kind, nil, map[string]any{
+			"name": o.Name, "from": ref(from.ID, from.Name), "to": ref(to.ID, to.Name),
+		})
 	})
 }
 
-// moveLeaf moves a user, group or client: only folder_id changes.
-func (s *Service) moveLeaf(tx *gorm.DB, actor Actor, model any, kind string, id uuid.UUID, name string, fromID uuid.UUID, to Folder) error {
-	if fromID == to.ID {
-		return nil
-	}
-	var from Folder
-	if err := take(tx, &from, fromID); err != nil {
-		return err
-	}
-	if err := tx.Model(model).Where("id = ?", id).
-		Updates(map[string]any{"folder_id": to.ID, "updated_at": s.ts()}).Error; err != nil {
-		return err
-	}
-	if err := s.moved(tx, LeafPath(from.Path, id), LeafPath(to.Path, id)); err != nil {
-		return err
-	}
-	return s.record(tx, actor, kind+".move", id, kind, nil, map[string]any{
-		"name": name, "from": ref(from.ID, from.Name), "to": ref(to.ID, to.Name),
-	})
-}
-
-// moveFolder re-parents a folder and rewrites its subtree's paths.
-func (s *Service) moveFolder(tx *gorm.DB, actor Actor, id uuid.UUID, to Folder) error {
-	var f Folder
-	if err := take(tx, &f, id); err != nil {
-		return err
-	}
-	if *f.ParentID == to.ID {
-		return nil
-	}
-	if strings.HasPrefix(to.Path, f.Path) {
+// fitsIn refuses to move the folder o into to when to lies below o, when the subtree would sit
+// too deep, or when to holds a folder of o's name.
+func (s *Service) fitsIn(tx *gorm.DB, o Object, to Folder) error {
+	if strings.HasPrefix(to.Path, o.Path) {
 		return ErrCycle
 	}
-	var subtree []Folder
-	if err := tx.Where("path LIKE ?", f.Path+"%").Find(&subtree).Error; err != nil {
+	var deepest []string
+	if err := tx.Model(&objectRow{}).Where("path >= ? AND path < ? AND kind = ?", o.Path, PathEnd(o.Path), KindFolderN).
+		Order("LENGTH(path) DESC").Limit(1).Pluck("path", &deepest).Error; err != nil {
 		return err
 	}
-	height := 0
-	for _, c := range subtree {
-		height = max(height, c.Depth()-f.Depth()+1)
-	}
+	height := len(deepest[0])/pathSegment - len(o.Path)/pathSegment + 1
 	if to.Depth()+height > MaxDepth {
 		return ErrTooDeep
 	}
-	if clash, err := exists(tx, &Folder{}, "parent_id = ? AND name_key = ? AND id <> ?", to.ID, f.NameKey, f.ID); err != nil {
-		return err
-	} else if clash {
-		return &ConflictError{Field: "name"}
-	}
-	var from Folder
-	if err := take(tx, &from, *f.ParentID); err != nil {
-		return err
-	}
-	now := s.ts()
-	newPrefix := LeafPath(to.Path, f.ID)
-	for _, c := range subtree {
-		upd := map[string]any{"path": newPrefix + c.Path[len(f.Path):], "updated_at": now}
-		if c.ID == f.ID {
-			upd["parent_id"] = to.ID
-		}
-		if err := tx.Model(&Folder{}).Where("id = ?", c.ID).Updates(upd).Error; err != nil {
-			return err
-		}
-	}
-	if err := s.moved(tx, f.Path, newPrefix); err != nil {
-		return err
-	}
-	return s.record(tx, actor, "folder.move", f.ID, KindFolder, nil, map[string]any{
-		"name": f.Name, "from": ref(from.ID, from.Name), "to": ref(to.ID, to.Name),
-	})
+	return taken(tx, "name", KindFolderN, &to.ID, db.Key(o.Name), o.ID)
 }

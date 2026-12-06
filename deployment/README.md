@@ -67,6 +67,11 @@ is `accent:` followed by a comment; write `accent: "#0b5cad"`.
   upgrade, back up the database and stop every running replica**: the lock protects starts only,
   and a replica of the old version still running breaks (and may break the migration) once a
   migration changes a table it reads.
+- **Upgrading to 0.3.0: a fresh database is required.** The migrations restart with one baseline;
+  a database created by 0.2.x or earlier is refused at start, untouched, and 0.2.x refuses a 0.3.0
+  database. Recreate it empty and set the directory up again: see the
+  [upgrade notes](/docs/admin/operations/#upgrade-notes). The notes below concern upgrades between
+  0.x releases before 0.3.0 (migration numbers of the old series).
 - **Upgrading to client admission by principals** (migration 00009): a client now admits exactly
   the users, groups and folders listed under "Who may sign in". Clients that were open (every
   active user) list the root folder `/`, which admits the same; restricted clients keep their
@@ -104,7 +109,8 @@ is `accent:` followed by a comment; write `accent: "#0b5cad"`.
   links mailed before the upgrade stop working (they are bound to the address they went to, which
   old rows do not record); users ask again. Rollback: restore the backup taken before the upgrade
   and run the previous image; the previous image alone refuses schema version 18.
-- **Upgrading to paged folder listings** (no migration): `GET /api/folders/{id}/children` answers
+- **Upgrading to paged folder listings** (no migration; the endpoint is removed in 0.3.0, use
+  `GET /api/search?parent={id}&inactive=1`): `GET /api/folders/{id}/children` answers
   one page, 50 children by default (`limit` up to 200), with `next` and `total`, like the other admin
   listings; children come folders first, then users, groups and clients, each by name. A script that
   read the whole folder from `items` must follow `next` (pass it back as `after`) until it is `null`.
@@ -285,10 +291,9 @@ is `accent:` followed by a comment; write `accent: "#0b5cad"`.
   administrator disabled): nothing in idp prevents it, and the bootstrap runs only on an empty
   directory. Recover in SQL by granting a known, enabled user `admin` on the root, recursively
   (`TRUE` instead of `1` on PostgreSQL):
-  `INSERT INTO acl_entries (id, target_id, target_path, inherit, principal_id, principal_kind,
-  permission, created_at, updated_at) VALUES ('<new uuid>', '00000000-0000-0000-0000-000000000001',
-  '/00000000-0000-0000-0000-000000000001/', 1, '<user id>', 'user', 'admin', CURRENT_TIMESTAMP,
-  CURRENT_TIMESTAMP);`
+  `INSERT INTO acl_entries (id, target_id, inherit, principal_id, permission, created_at,
+  updated_at) VALUES ('<new uuid>', '00000000-0000-0000-0000-000000000001', 1, '<user id>', 'admin',
+  CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);`
 - **Signing keys** (RSA-2048, rotated every 30 days on a schedule every replica computes from the
   clock) are stored encrypted under `IDP_KEY_ENCRYPTION_KEY`, which therefore protects them as well:
   back it up. idp refuses to start when the current key does not decrypt (the message names the key

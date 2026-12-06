@@ -23,6 +23,7 @@ func (f *fixture) needing(n directory.Need) {
 // enrolTOTPInFlow adds an authenticator in a flow waiting at its enrolment step.
 func (f *fixture) enrolTOTPInFlow(t *testing.T, flow string) Enrolled {
 	t.Helper()
+	before := f.count(t, &totpSecret{})
 	setup, _, err := f.s.BeginEnrolTOTP(ctx, flow)
 	if err != nil {
 		t.Fatal(err)
@@ -33,6 +34,14 @@ func (f *fixture) enrolTOTPInFlow(t *testing.T, flow string) Enrolled {
 	}
 	if _, _, err := f.s.EnrolTOTP(ctx, flow, setup.State, "000000x", requester, ""); !errors.Is(err, ErrWrongCode) {
 		t.Errorf("wrong code: %v", err)
+	}
+	// After a wrong code the same set-up, its state not sealed anew; nothing stored yet.
+	again, _, err := f.s.RetryEnrolTOTP(ctx, flow, setup.State)
+	if err != nil || again.Secret != setup.Secret || again.State != setup.State || again.QR != setup.QR {
+		t.Errorf("retry: %v", err)
+	}
+	if n := f.count(t, &totpSecret{}); n != before {
+		t.Errorf("secrets before its code: %d, %d before", n, before)
 	}
 	out, _, err := f.s.EnrolTOTP(ctx, flow, setup.State, hotp(seed, uint64(totpStepAt(*f.clock))), requester, "")
 	if err != nil || out.Cookie == "" {
@@ -85,6 +94,40 @@ func TestEnrolSecondFactor(t *testing.T) {
 		// The flow is spent.
 		if _, _, err := f.s.BeginEnrolTOTP(ctx, o.Flow); !errors.Is(err, ErrPendingInvalid) {
 			t.Errorf("flow after the enrolment: %v", err)
+		}
+	})
+}
+
+// TestEnrolTOTPRetry: a set-up state serves only its own flow, and none once the secret is stored.
+func TestEnrolTOTPRetry(t *testing.T) {
+	each(t, func(t *testing.T, f *fixture) {
+		f.needing(directory.NeedSetting)
+		atEnrol := func() string {
+			o, err := f.s.Login(ctx, "", "alice", pw, "/oauth2/authorize?client_id=crm", requester, "")
+			if err != nil || o.Next != NextCode {
+				t.Fatalf("password: %+v %v", o, err)
+			}
+			o, _, err = f.s.EnterCode(ctx, o.Flow, f.lastCode(t), requester, "")
+			if err != nil || o.Next != NextEnrol {
+				t.Fatalf("confirm: %+v %v", o, err)
+			}
+			*f.clock = f.clock.Add(time.Minute)
+			return o.Flow
+		}
+		one, two := atEnrol(), atEnrol()
+		setup, _, err := f.s.BeginEnrolTOTP(ctx, two)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := f.s.RetryEnrolTOTP(ctx, one, setup.State); !errors.Is(err, ErrInvalidState) {
+			t.Errorf("another flow's state: %v", err)
+		}
+		if _, _, err := f.s.RetryEnrolTOTP(ctx, one, "x"); !errors.Is(err, ErrInvalidState) {
+			t.Errorf("no state: %v", err)
+		}
+		f.enrolTOTPInFlow(t, two)
+		if _, _, err := f.s.RetryEnrolTOTP(ctx, two, setup.State); !errors.Is(err, ErrPendingInvalid) {
+			t.Errorf("after the secret was stored: %v", err)
 		}
 	})
 }

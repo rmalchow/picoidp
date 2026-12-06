@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
+	"gitlab.rand0m.me/share/idp/backend/internal/kek"
 )
 
 // protoError is an OAuth error answer.
@@ -233,7 +234,7 @@ func (s *Service) clientCredentials(ctx context.Context, c directory.Client) (to
 	ttl := accessTTL(c)
 	at, err := s.signToken(ctx, typAccess, claims{
 		Iss: s.issuer, Sub: c.ID.String(), Aud: c.Slug, Iat: now.Unix(), Exp: now.Add(ttl).Unix(),
-		ClientID: c.Slug, Scope: &empty, JTI: randomToken(),
+		ClientID: c.Slug, Scope: &empty, JTI: kek.Token(),
 	}, nil)
 	if err != nil {
 		return tokenResponse{}, err
@@ -254,7 +255,7 @@ func (s *Service) userTokens(ctx context.Context, c directory.Client, g grant, s
 		AuthTime: g.AuthTime.Unix(), AMR: strings.Fields(g.AMR), ACR: g.acr(pol), SID: g.SessionID.String(),
 	}
 	access := base
-	access.ClientID, access.Scope, access.JTI = c.Slug, &scope, randomToken()
+	access.ClientID, access.Scope, access.JTI = c.Slug, &scope, kek.Token()
 	at, err := s.signToken(ctx, typAccess, access, nil)
 	if err != nil {
 		return tokenResponse{}, err
@@ -389,11 +390,11 @@ func (s *Service) Introspect(ctx context.Context, caller directory.Client, t str
 var ErrInvalidToken = errToken
 
 // LogoutHint verifies an id_token_hint: an ID token signed by a published key of the idp,
-// expired or not. It returns the client id (aud) and the session id (sid) it names.
-func (s *Service) LogoutHint(ctx context.Context, hint string) (clientID, sid string, err error) {
+// expired or not. It returns the client id (aud) it names.
+func (s *Service) LogoutHint(ctx context.Context, hint string) (clientID string, err error) {
 	cl, err := s.verifyToken(ctx, hint, typID, true)
 	if err != nil {
-		return "", "", err
+		return "", err
 	}
-	return cl.Aud, cl.SID, nil
+	return cl.Aud, nil
 }

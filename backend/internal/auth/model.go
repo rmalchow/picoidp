@@ -1,5 +1,6 @@
 // Package auth is sign-in: password hashing, the sign-in throttle, browser sessions, the
-// sign-in flow and its mail codes. It writes the users.password_hash column, which directory never touches.
+// sign-in flow and its mail codes. It owns the users.password_hash column: directory writes it only
+// in the dev seed's bulk batch (directory.Bulk).
 package auth
 
 import (
@@ -15,13 +16,31 @@ import (
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
 )
 
-// credential is auth's narrow view of a users row: the password hash only.
+// credential is auth's narrow view of a user's kind row (users): the password hash only.
 type credential struct {
 	ID           uuid.UUID `gorm:"column:id;primaryKey"`
 	PasswordHash *string   `gorm:"column:password_hash"`
 }
 
 func (credential) TableName() string { return "users" }
+
+// SetPasswordHash writes the user's password hash (nil: none) inside tx: every password write
+// but the bulk batch's. Like a credential change it leaves the user's updated_at alone.
+func SetPasswordHash(tx *gorm.DB, userID uuid.UUID, hash *string) error {
+	return tx.Model(&credential{}).Where("id = ?", userID).Update("password_hash", hash).Error
+}
+
+// PasswordHash reads the user's password hash inside tx, nil when none; directory.ErrNotFound
+// for no user.
+func PasswordHash(tx *gorm.DB, userID uuid.UUID) (*string, error) {
+	var c credential
+	if err := tx.Where("id = ?", userID).Take(&c).Error; errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, directory.ErrNotFound
+	} else if err != nil {
+		return nil, err
+	}
+	return c.PasswordHash, nil
+}
 
 // Session is one signed-in browser. The cookie value itself is never stored, only its hash.
 type Session struct {
@@ -137,9 +156,9 @@ func (s *Service) EnrolmentCounts(ctx context.Context) (Enrolment, error) {
 		N    int64
 	}
 	err := s.db.WithContext(ctx).Raw(`SELECT t, p, COUNT(*) AS n FROM (SELECT
-		EXISTS (SELECT 1 FROM totp_secrets WHERE totp_secrets.user_id = users.id) AS t,
-		EXISTS (SELECT 1 FROM passkeys WHERE passkeys.user_id = users.id) AS p
-		FROM users WHERE enabled = ?) x GROUP BY t, p`, true).Scan(&rows).Error
+		EXISTS (SELECT 1 FROM totp_secrets WHERE totp_secrets.user_id = o.id) AS t,
+		EXISTS (SELECT 1 FROM passkeys WHERE passkeys.user_id = o.id) AS p
+		FROM directory_objects o WHERE o.kind = ? AND o.enabled = ?) x GROUP BY t, p`, directory.KindUserN, true).Scan(&rows).Error
 	var out Enrolment
 	for _, r := range rows {
 		switch {

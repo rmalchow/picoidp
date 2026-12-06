@@ -34,6 +34,7 @@ const (
 const (
 	kText = iota
 	kAccent
+	kFont
 	kImage
 	kBool
 	kFolder
@@ -50,7 +51,7 @@ type settingField struct {
 
 var settingFields = []settingField{
 	{"wordmark", "wordmark", kText}, {"heading", "heading", kText}, {"message", "message", kText},
-	{"accent", "accent", kAccent}, {"logo", "logo", kImage}, {"background", "background", kImage},
+	{"accent", "accent", kAccent}, {"font", "font", kFont}, {"logo", "logo", kImage}, {"background", "background", kImage},
 	{"second_factors", "second_factors", kMethods}, {"passkey_sign_in", "passkey_sign_in", kBool},
 	{"allow_signup", "allow_signup", kBool}, {"require_approval", "require_approval", kBool},
 	{"signup_folder", "signup_folder_id", kFolder},
@@ -374,6 +375,12 @@ func (r *settingsReader) set(sc *directory.ConfiguredScope, api string, kind int
 			return fail(reason(err))
 		}
 		st.Theme.Accent = v
+	case kFont:
+		v, err := directory.NormalizeFont(val.(string))
+		if err != nil {
+			return fail(reason(err))
+		}
+		st.Theme.Font = v
 	case kImage:
 		img, msg := r.image(val.(string), api)
 		if img == nil {

@@ -11,7 +11,7 @@ import (
 const (
 	msgCodeWrong  = "That code was not accepted."
 	msgCodeEmpty  = "Enter the code from the mail."
-	msgCodeResent = "If a mail can go out, a new code is on its way."
+	msgCodeResent = "If we can reach your address, a new code is on its way (at most one a minute, a few a day). Use the newest code you got, and check your spam folder."
 )
 
 // renderCode renders /login/code, "Check your email", for the browser's flow; without a valid one
@@ -69,7 +69,7 @@ func (h *handler) code(w http.ResponseWriter, r *http.Request, st *state) {
 		if strings.TrimSpace(code) == "" {
 			msg = msgCodeEmpty
 		}
-		h.renderCode(w, r, st, http.StatusUnauthorized, &view{Error: msg})
+		h.renderCode(w, r, st, http.StatusUnauthorized, &view{Error: msg, Field: "code"})
 	case err != nil:
 		h.fail(w, r, err)
 	default:
@@ -101,14 +101,14 @@ func (h *handler) newPasswordForm(w http.ResponseWriter, r *http.Request, st *st
 func (h *handler) newPassword(w http.ResponseWriter, r *http.Request, st *state) {
 	pw := r.PostFormValue("new")
 	if pw != r.PostFormValue("repeat") {
-		h.renderNewPassword(w, r, st, http.StatusBadRequest, &view{Error: msgMismatch})
+		h.renderNewPassword(w, r, st, http.StatusBadRequest, &view{Error: msgMismatch, Field: "repeat"})
 		return
 	}
 	out, ret, err := h.auth.SetNewPassword(r.Context(), flowOf(r), pw, h.requester(r), sessionOf(r))
 	var pe *auth.PasswordError
 	switch {
 	case errors.As(err, &pe):
-		h.renderNewPassword(w, r, st, http.StatusBadRequest, &view{Error: pe.Reason})
+		h.renderNewPassword(w, r, st, http.StatusBadRequest, &view{Error: pe.Reason, Field: "new"})
 	case errors.Is(err, auth.ErrPendingInvalid):
 		h.flowEnded(w, ret)
 	case err != nil:
