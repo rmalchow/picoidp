@@ -377,12 +377,10 @@ a.chip-name:hover { color: var(--color-link); text-decoration: underline; }
 .acl-may { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; min-width: 0; }
 .acl-arrow { color: var(--color-text-muted); display: flex; justify-content: center; }
 .acl-act { display: flex; justify-content: flex-end; }
-.acl-self { color: var(--color-text-muted); font-style: italic; }
-.acl-via { color: var(--color-text-muted); font-size: var(--font-size-s); }
 .rec { display: inline-flex; align-items: center; gap: 0.2rem; color: var(--color-text-muted); font-size: var(--font-size-xs); white-space: nowrap; }
 .acl-grant { background: var(--color-surface-sunken); border-top: 1px solid var(--color-border); padding-top: var(--space-4); padding-bottom: var(--space-4); }
 .acl-grant:hover { background: var(--color-surface-sunken); }
-.acl-grant .acl-self, .acl-grant .acl-arrow { min-height: var(--control-height); display: flex; align-items: center; }
+.acl-grant .acl-who, .acl-grant .acl-on, .acl-grant .acl-arrow { min-height: var(--control-height); display: flex; align-items: center; }
 .acl-row.confirm { grid-template-columns: 1fr; display: block; }
 @media (max-width: 48rem) {
   .acl-grid { display: block; }

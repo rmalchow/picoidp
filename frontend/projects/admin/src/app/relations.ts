@@ -66,12 +66,13 @@ const DELAY = 250;
       <ul class="rows">
         @for (r of paging.items(); track other(r).id) {
           <li class="row">
-            <idp-chip [obj]="other(r)" />
-            <span class="row-meta">
-              @if (r.note) { <span class="note">{{ r.note }}</span> }
-              @if (r.expires_at) { <span class="pill warn"><idp-icon name="clock" /> until {{ day(r.expires_at) }}</span> }
+            <idp-chip [obj]="other(r)">
               @for (p of factorPills(other(r)); track p) { <span class="pill">{{ p }}</span> }
               @if (unverified(other(r))) { <span class="pill warn" [title]="unverifiedPill.why">{{ unverifiedPill.text }}</span> }
+            </idp-chip>
+            <span class="row-meta entry">
+              @if (r.expires_at) { <span class="pill warn"><idp-icon name="clock" /> until {{ day(r.expires_at) }}</span> }
+              @if (r.note) { <span class="note">{{ r.note }}</span> }
             </span>
             @if (mayChange(r)) {
               <span class="row-actions">
@@ -135,6 +136,11 @@ const DELAY = 250;
     .chosen { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
     .chosen li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: 0 0 0 var(--space-2); border-radius: var(--radius-m); background: var(--color-surface-sunken); }
     .row-meta { flex: 0 1 18rem; }
+    /* The entry's own data: the expiry, then the note on its own line. */
+    .entry { flex-direction: column; align-items: flex-end; }
+    /* A long note wraps as a left-aligned block within the column, not ragged on the left. */
+    .entry .note { max-width: 100%; text-align: left; overflow-wrap: anywhere; }
+    @media (max-width: 48rem) { .entry { align-items: flex-start; } }
     .row:has(+ .renew-edit) .row-actions { opacity: 1; }
     .renew-edit > .inline-form { margin-top: var(--space-1); }
     .renew-edit > .inline-form > .kit-field-error { margin: 0; }

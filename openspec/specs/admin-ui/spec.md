@@ -590,7 +590,7 @@ tiles' place when none does, and SHALL clear the field on Escape.
 ### Requirement: Members and memberships
 The Attributes section of a group SHALL list its members, and that of a user the groups the user is a
 member of, each in pages by the admin API's cursor, searchable, filterable to entries with an expiry, and
-showing each entry's expiry and note, and a member's TOTP, number of passkeys and, when its email is not verified, an "Unverified" mark. The list SHALL end with a row adding entries. Adding a member SHALL
+showing each entry's expiry with its note below it, apart from the member, and on a member itself its TOTP, number of passkeys and, when its email is not verified, an "Unverified" mark. The list SHALL end with a row adding entries. Adding a member SHALL
 offer users only. Adding a user to groups SHALL be offered, with one optional expiry date and note for all
 of them, when the caller holds `members` on a group, offering only such groups the user is not already a
 member of. Several members or groups SHALL be addable at once, each refusal reported. Adding, renewing and
@@ -598,6 +598,10 @@ removing a member SHALL be confirmed by a notice. Renewing an entry SHALL open i
 row directly below the entry, at most one at a time, opening another closing the first; the edit row SHALL
 take the focus, show the entry's errors, close when the entry leaves the shown page, and close on Cancel or
 Escape, the focus returning to the entry's Renew button, or to the list's filter field when the entry is gone.
+
+#### Scenario: Member and entry kept apart
+- **WHEN** the member list of `sales-team` shows erin, who has a passkey, with an expiry and the note "Temporary"
+- **THEN** "Passkey" is shown on erin, and "until" with the date is shown beside her with "Temporary" on the line below
 
 #### Scenario: Add to group
 - **WHEN** ivan, holding `read` on frank and `members` on the groups `engineering` and `eng-admins` and on no other group, adds frank to a group from frank's memberships list
@@ -643,20 +647,35 @@ Escape, the focus returning to the entry's Renew button, or to the list's filter
 The Access section SHALL offer an Incoming view, listing the entries that apply to the object, when the
 caller holds `acl` on it, and, for a user, group or folder, an Outgoing view, listing the entries naming the
 object as principal and those naming what the object stands for (for a user its principals under
-access-control other than itself, for a group or folder the folders above it), each of the latter marked
+access-control other than itself, for a group or folder the folders above it), each of the latter listed
 with the group or folder it is held through, on targets the caller holds `acl` on. The Outgoing view SHALL
 be offered when the caller holds `acl` on any object, and the Access section only when one of its views is.
 The view SHALL be part of the URL. Each entry SHALL be shown in a row of principal, permissions and target,
-in that order: the entries of one principal on one target that agree in recursion and inheritance SHALL
-share a row, each permission revocable on its own, the recursion stated once; an inherited entry SHALL name
-the folder it targets and lead to that folder's Access section instead of offering revocation. The last
-row, aligned to the same columns, SHALL be a grant row that fixes the target to the object in the Incoming
-view and the principal to the object in the Outgoing view, lets the other be picked, and grants one or more
-permissions at once, recursively only on a folder, stating for each what it allows and implies and
-reporting each refusal. The Incoming view SHALL show, on request, the permissions a chosen user holds on
-the object with the entries granting them, in the same row layout, and, when `read` is held without an
-entry giving it, that it comes from objects below. Showing an entry or its revocation SHALL not move the
-other rows. The section SHALL fit a 390 px wide viewport without horizontal scrolling.
+in that order, the object itself marked as such where it is the principal or the target: the entries
+of one principal on one target that agree in recursion and inheritance SHALL share a row, each permission
+revocable on its own, the recursion stated once; an inherited entry SHALL name the folder it targets and
+lead to that folder's Access section instead of offering revocation. The last row, aligned to the same
+columns, SHALL be a grant row that shows the object from the start as the target in the Incoming view and as
+the principal in the Outgoing view, takes the other side in its own column, and grants one or more
+permissions at once, recursively only on a folder, stating for each what it allows and implies and reporting
+each refusal. Grant SHALL be enabled only for a valid entry, a principal that is a user, group or folder and
+at least one permission the caller holds on the target together with `acl`, and the row SHALL otherwise say
+what is missing. The Incoming view SHALL show, on request, the permissions a chosen user holds on the object
+with the entries granting them, in the same row layout, and, when `read` is held without an entry giving it,
+that it comes from objects below. Showing an entry or its revocation SHALL not move the other rows. The
+section SHALL fit a 390 px wide viewport without horizontal scrolling.
+
+#### Scenario: Direct entry in the Outgoing view
+- **WHEN** an administrator opens erin's Outgoing view, while erin holds `admin` recursively on `staff/sales` through an entry naming her and `read` through the group `sales`
+- **THEN** the `admin` row shows erin's chip marked "this user" and the `read` row shows the group `sales`
+
+#### Scenario: Grant row before the pick
+- **WHEN** an administrator opens the Outgoing view of erin
+- **THEN** the grant row shows erin in the principal column and a search for the target in the target column, and permissions can be chosen only once a target is picked
+
+#### Scenario: Grant needs a permission
+- **WHEN** an administrator in the Incoming view of `staff/sales` picks the group `sales` and ticks nothing
+- **THEN** Grant is disabled and the row says a permission is missing
 
 #### Scenario: Read from below explained
 - **WHEN** an administrator checks bob on `staff` while bob's principals hold entries only on `staff/engineering`
@@ -672,7 +691,7 @@ other rows. The section SHALL fit a 390 px wide viewport without horizontal scro
 
 #### Scenario: Held through a group
 - **WHEN** an administrator opens bob's Outgoing view, while bob is a member of `eng-admins`, which holds `write` and `credentials` recursively on `staff/engineering`
-- **THEN** both entries are listed for bob in one row, marked via `eng-admins`, without anything to ask for them
+- **THEN** both entries are listed for bob in one row, with `eng-admins` as principal, without anything to ask for them
 
 #### Scenario: One row per principal and target
 - **WHEN** the Incoming view of `staff/engineering` lists the recursive entries `write` and `credentials` of `eng-admins` on it

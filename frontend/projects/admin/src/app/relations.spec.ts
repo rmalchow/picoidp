@@ -47,13 +47,23 @@ describe('Relations add row', () => {
   it("shows a member's factor kinds", async () => {
     const walter = { id: 'w', kind: 'user', name: 'walter', permissions: ['read'], factors: { totp: true, passkeys: 2 } };
     const { el } = await setup([{ member: walter, expires_at: null, note: '' }]);
-    expect([...el.querySelectorAll('.rows .row-meta .pill')].map((p) => p.textContent!.trim())).toEqual(['TOTP', 'Passkey ×2']);
+    expect([...el.querySelectorAll('.rows idp-chip .pill')].map((p) => p.textContent!.trim())).toEqual(['TOTP', 'Passkey ×2']);
+  });
+
+  it("keeps the member's pills on its chip and the entry's expiry and note in the entry column", async () => {
+    const erin = { id: 'e', kind: 'user', name: 'erin', permissions: ['read'], factors: { totp: false, passkeys: 1 } };
+    const { el } = await setup([{ member: erin, expires_at: '2027-03-31T23:59:59Z', note: 'Temporary' }]);
+    const row = el.querySelector('.rows .row')!;
+    expect([...row.querySelectorAll('idp-chip .pill')].map((p) => p.textContent!.trim())).toEqual(['Passkey']);
+    const entry = row.querySelector('.row-meta.entry')!;
+    expect([...entry.children].map((c) => c.textContent!.trim())).toEqual([expect.stringMatching(/^until /), 'Temporary']);
+    expect(entry.textContent).not.toContain('Passkey');
   });
 
   it('marks a member whose email is not verified', async () => {
     const xena = { id: 'x', kind: 'user', name: 'xena', permissions: ['read'], factors: { totp: true, passkeys: 0 }, email_verified: false };
     const { el } = await setup([{ member: xena, expires_at: null, note: '' }]);
-    expect([...el.querySelectorAll('.rows .row-meta .pill')].map((p) => p.textContent!.trim())).toEqual(['TOTP', 'Unverified']);
+    expect([...el.querySelectorAll('.rows idp-chip .pill')].map((p) => p.textContent!.trim())).toEqual(['TOTP', 'Unverified']);
   });
 
   it('fetches members with the page size', async () => {

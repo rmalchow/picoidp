@@ -84,7 +84,9 @@ export function revokeQuestion(e: AclEntry): string {
               @if (current() === 'incoming') {
                 <idp-chip [obj]="g.principal" />
               } @else if (g.via; as via) {
-                <span class="acl-via">via</span> <idp-chip [obj]="via" />
+                <idp-chip [obj]="via" />
+              } @else {
+                <idp-chip [obj]="obj()" [link]="false"><span class="pill">this {{ obj().kind }}</span></idp-chip>
               }
             </div>
             <div class="acl-may" role="cell">
@@ -101,7 +103,7 @@ export function revokeQuestion(e: AclEntry): string {
             </div>
             <div class="acl-arrow" aria-hidden="true"><idp-icon name="arrow-right" /></div>
             <div class="acl-on" role="cell">
-              @if (g.target.id === obj().id) { <span class="acl-self">this {{ obj().kind }}</span> } @else { <idp-chip [obj]="g.target" /> }
+              @if (g.target.id === obj().id) { <idp-chip [obj]="obj()" [link]="false"><span class="pill">this {{ obj().kind }}</span></idp-chip> } @else { <idp-chip [obj]="g.target" /> }
             </div>
             <div class="acl-act" role="cell">
               @if (current() === 'incoming' && g.inherited) {
@@ -156,7 +158,7 @@ export function revokeQuestion(e: AclEntry): string {
                     @if (g.recursive) { <span class="below-tag"><idp-icon name="corner-down-right" /> below</span> }
                   </div>
                   <div class="acl-arrow" aria-hidden="true"><idp-icon name="arrow-right" /></div>
-                  <div class="acl-on">@if (g.target.id === obj().id) { <span class="acl-self">this {{ obj().kind }}</span> } @else { <idp-chip [obj]="g.target" /> }</div>
+                  <div class="acl-on">@if (g.target.id === obj().id) { <idp-chip [obj]="obj()" [link]="false"><span class="pill">this {{ obj().kind }}</span></idp-chip> } @else { <idp-chip [obj]="g.target" /> }</div>
                   <div class="acl-act"></div>
                 </div>
               }
