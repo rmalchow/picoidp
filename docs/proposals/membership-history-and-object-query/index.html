@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Membership History and One Object Query</title>
+<link rel="stylesheet" href="../proposal.css">
+</head>
+<body>
+<main>
+<p class="back"><a href="../index.html">← Proposals in shaping</a></p>
+<h1>Membership history and one object query</h1>
+<p class="status">Shaping · started 2026-12-05 · split not written yet (<code>changes.html</code> follows once the proposal is cleaned)</p>
+<div class="banner">
+  Shaping proposal. It has no authority. Keep it brief: only <em>Proposed solution</em> may grow.
+  Once the shape is clear, split it into OpenSpec changes, then move it to
+  <code>docs/proposals/archive/</code>.
+</div>
+
+<h2>Goal</h2>
+<ul>
+  <li><strong>A · Membership history.</strong> A group membership is kept when it ends instead of being
+    deleted. "alice was in <code>wiki-editors</code> from March to May, and again since October" can be
+    read from the directory itself, not pieced together from the audit log.</li>
+  <li><strong>B · One object query.</strong> Every listing of directory objects in the admin API goes through
+    <code>GET /api/search</code> and one repository query, with the caller's reach (the access filter)
+    applied in that one place. <code>GET /api/folders/{id}/children</code> goes away; the search gains
+    relation filters (children of a folder, parent of an object, members of a group, groups of a user).</li>
+  <li>Order: A before B. B's member filters read "current members", which A defines.</li>
+  <li>Not a goal: answering "who could do what at time T" (§C, rejected). History of ACL entries
+    (they are still deleted on revoke; see Open).</li>
+</ul>
+
+<h2>Affected components</h2>
+<ul>
+  <li><strong>Components:</strong>
+    <ul>
+      <li>backend <code>internal/directory</code>: <code>model.go</code> (<code>Membership</code>),
+        <code>memberships.go</code> (<code>AddMember</code>, <code>RemoveMember</code>,
+        <code>GroupsOfTx</code>), <code>purge.go</code> (<code>PurgeExpired</code>),
+        <code>search.go</code> (<code>FindQuery</code>, <code>filtered</code>, <code>Find</code>,
+        <code>Search</code>, <code>MemberQuery</code>, <code>relationPage</code>),
+        <code>browse.go</code> (<code>Children</code>), <code>users.go</code> / <code>groups.go</code>
+        (delete counts), <code>bootstrap.go</code>.</li>
+      <li>backend <code>internal/access</code>: <code>holders.go</code> (<code>Holders</code>, its own
+        membership subquery); <code>principals.go</code> / <code>admin.go</code> / <code>grant.go</code>
+        through <code>GroupsOfTx</code>.</li>
+      <li>backend <code>internal/oidc</code>: <code>gate.go</code> (<code>Admitted</code>,
+        <code>Applications</code>) through <code>GroupsOfTx</code>.</li>
+      <li>backend <code>internal/web</code>: <code>admin_objects.go</code> (<code>children</code>,
+        <code>findQuery</code>, <code>search</code>), <code>admin_members.go</code>
+        (<code>memberQuery</code>, <code>relations</code>), <code>admin.go</code> (routes).</li>
+      <li>backend <code>migrations/{sqlite,postgres,mysql}/00022_membership_history.sql</code> (A);
+        <code>scripts/seed/plan.go</code> uses <code>AddMember</code> and <code>Find</code> unchanged.</li>
+      <li>admin app (<code>frontend/projects/admin/src/app</code>): <code>admin-api.ts</code>
+        (<code>children()</code>, <code>search()</code>, <code>SearchQuery</code>,
+        <code>RelationQuery</code>, <code>Member</code>, <code>Membership</code>),
+        <code>relations.ts</code> (history toggle), <code>folder-attrs.ts</code> and
+        <code>tree-store.ts</code> (switch to search; the Move dialog's picker browses through
+        <code>TreeStore</code>).</li>
+      <li>specs: <code>directory</code> (Memberships, Membership expiry), <code>admin-api</code> (Browsing,
+        Memberships over the API, Search, Operation permissions table).</li>
+    </ul></li>
+  <li><strong>Outside this repo:</strong> none. The admin API has no external consumers, so removing
+    <code>/children</code> needs no deprecation period.</li>
+</ul>
+
+<h2>New entities and API surfaces</h2>
+<ul>
+  <li>Columns <code>memberships.added_at</code> (not null) and <code>memberships.removed_at</code>
+    (null while active). The unique <code>(group_id, member_user_id)</code> becomes "unique among active
+    rows" (§A2).</li>
+  <li><code>GET /api/groups/{id}/members</code>, <code>GET /api/principals/{id}/memberships</code>: a
+    parameter to include ended rows (name and default open); each entry gains <code>added_at</code>,
+    <code>removed_at</code>.</li>
+  <li><code>GET /api/search</code> gains <code>parentId</code>, <code>childId</code>,
+    <code>memberOfId</code>, <code>memberId</code> (names open: the API's other parameters are single
+    lowercase words).</li>
+  <li>Removed: <code>GET /api/folders/{id}/children</code>.</li>
+  <li>Repository: <code>directory.FindQuery</code> grows into the one object query (working name
+    <code>directory.ObjectQuery</code>); <code>Service.Children</code> folds into <code>Find</code>.</li>
+  <li>No new table, setting, dependency or UI page.</li>
+</ul>
+
+<h2>Additional deployments</h2>
+<ul>
+  <li>None.</li>
+</ul>
+
+<h2>Integration tasks</h2>
+<ul>
+  <li>Migration 00022 in all three dialects, kept in step; the store tests (<code>development/dev test</code>)
+    run it against SQLite, PostgreSQL and MariaDB, including on a database that has memberships.</li>
+  <li>Docs: the admin page on groups (history), the API notes on search parameters.</li>
+</ul>
+
+<h2>Proposed solution</h2>
+
+<h3>A1 · Today: one row per group and user, deleted on removal</h3>
+<ul>
+  <li><code>directory.Membership</code> (<code>backend/internal/directory/model.go</code>) is
+    <code>id, group_id, member_user_id, expires_at, note, created_at, updated_at</code>, with
+    <code>UNIQUE (group_id, member_user_id)</code> in all three dialects (migration 00011).</li>
+  <li><code>AddMember</code> on an existing row is a <em>renewal</em>: it overwrites
+    <code>expires_at</code> and <code>note</code> in place (audit <code>membership.update</code>), even when
+    the row had already expired and was only waiting for the purge.</li>
+  <li><code>RemoveMember</code> deletes the row (audit <code>membership.remove</code>);
+    <code>PurgeExpired</code> deletes expired rows daily (audit <code>membership.expire</code>). Deleting
+    a user or group deletes its rows by <code>ON DELETE CASCADE</code>.</li>
+  <li>So the only record of a past membership is the audit trail. ACL entries
+    (<code>internal/access</code>) behave the same way: revoke deletes the entry.</li>
+</ul>
+
+<h3>A2 · Proposed: a membership row is a period</h3>
+<ul>
+  <li>A row is one continuous period of membership: <code>added_at</code> when it began,
+    <code>removed_at</code> when it ended (null while it has not). <em>Active</em> means
+    <code>removed_at IS NULL</code>; <em>current</em> means active and not expired at now
+    (<code>expires_at IS NULL OR expires_at &gt; now</code>), which is what every check reads.</li>
+  <li>Removing a member sets <code>removed_at</code> instead of deleting. Adding the same user again
+    after that creates a <em>new</em> row. At most one active row per (group, user).</li>
+  <li>Renewing a current membership stays an in-place update of <code>expires_at</code> and
+    <code>note</code> (<code>membership.update</code>): the period did not end.</li>
+  <li>Adding a user whose active row has <em>expired but is not purged yet</em>: that period really ended
+    at <code>expires_at</code>, so the row is ended with <code>removed_at = expires_at</code> and a new row
+    is created (<code>membership.add</code>). This changes today's "Renewal" scenario in
+    <code>openspec/specs/directory</code>, which promises one row. (Open: or keep renewing in place.)</li>
+  <li>The purge job ends instead of deleting: <code>removed_at = expires_at</code>, not the time the
+    job happened to run, so history is exact even if the job was down for a week. It still records
+    <code>membership.expire</code> once per row.</li>
+  <li><code>RemoveMember</code> on an active but expired row ends it at <code>expires_at</code> too
+    (the member was already gone; the removal only tidies up).</li>
+  <li>Deleting a user or group still cascades: its history goes with it; the audit trail keeps the
+    events. (Open: keep.) The <code>memberships_removed</code> count in the <code>user.delete</code> /
+    <code>group.delete</code> details counts active rows only.</li>
+</ul>
+<p>Worked example, alice (<code>u-a</code>) in <code>wiki-editors</code> (<code>g-w</code>):</p>
+<table>
+  <tr><th>Step</th><th>Rows after the step</th><th>Audit</th></tr>
+  <tr><td>2026-03-01 added</td><td>#1 added 03-01, removed —</td><td><code>membership.add</code></td></tr>
+  <tr><td>2026-04-10 renewed, expiry 05-31</td><td>#1 added 03-01, expires 05-31, removed —</td><td><code>membership.update</code></td></tr>
+  <tr><td>2026-06-01 purge job runs</td><td>#1 added 03-01, removed 05-31</td><td><code>membership.expire</code></td></tr>
+  <tr><td>2026-10-02 added again</td><td>#1 as before; #2 added 10-02, removed —</td><td><code>membership.add</code></td></tr>
+  <tr><td>2026-11-20 removed</td><td>#1; #2 added 10-02, removed 11-20</td><td><code>membership.remove</code></td></tr>
+</table>
+<p>Today, after the last step there would be no row at all.</p>
+
+<h3>A3 · One active row per (group, user), in three dialects</h3>
+<ul>
+  <li><strong>SQLite, PostgreSQL:</strong> a partial unique index replaces the table's UNIQUE:
+    <pre><code>CREATE UNIQUE INDEX memberships_active ON memberships (group_id, member_user_id)
+  WHERE removed_at IS NULL;</code></pre>
+    SQLite cannot drop a table-level UNIQUE in place, so its migration rebuilds the table (as 00011 and
+    00019 did). PostgreSQL drops the unnamed constraint (default name
+    <code>memberships_group_id_member_user_id_key</code>, to be checked).</li>
+  <li><strong>MariaDB has no partial index.</strong> Options:
+    <ol>
+      <li><em>Generated column</em> (proposed):
+        <code>active_user CHAR(36) AS (IF(removed_at IS NULL, member_user_id, NULL)) PERSISTENT</code>
+        and <code>UNIQUE (group_id, active_user)</code>. A unique index admits any number of NULLs, so
+        ended rows never collide; an active row carries the user id and collides with a second active
+        one. MariaDB 11 (the dev stack's <code>mariadb:11</code>) indexes generated columns. The column
+        exists only in the MariaDB schema; GORM never reads or writes it. The existing unique index also
+        serves the foreign key on <code>group_id</code>, so the new index is created before the old one
+        is dropped. DDL commits at once in MariaDB, so the file is re-runnable like
+        <code>mysql/00011_flat_memberships.sql</code>.</li>
+      <li><em>Sentinel instead of NULL</em>: <code>removed_at NOT NULL DEFAULT '9999-12-31'</code> and
+        <code>UNIQUE (group_id, member_user_id, removed_at)</code>, the same in all three dialects. One
+        schema, but every reader must know the sentinel, and "active" stops reading as
+        <code>IS NULL</code>.</li>
+      <li><em>Application only</em>: <code>AddMember</code> already takes <code>LockTree</code> first,
+        which serialises membership writes; MariaDB would rely on that and a store test. Rejected: the
+        other two dialects would have a guarantee MariaDB lacks, and the spec's "concurrent additions
+        result in one membership" would rest on a lock nobody sees from the schema.</li>
+    </ol></li>
+  <li>Migration of existing rows: every row becomes active with <code>added_at = created_at</code>.
+    Rows already expired but not purged stay active-and-expired; the next purge ends them at their
+    <code>expires_at</code>.</li>
+  <li>Indexes: <code>memberships_user</code> and <code>memberships_expiry</code> stay; the partial /
+    generated unique index serves the "current members of a group" lookups.</li>
+  <li class="rejected">Rejected: a separate <code>membership_history</code> table that ended rows move
+    into. Current reads would need no change at all, which is its real appeal; but every history listing
+    becomes a UNION of two tables with the same shape, kept in step in three dialects, and a row changes
+    table (and possibly id) when it ends.</li>
+</ul>
+
+<h3>A4 · Every "current" read, enumerated</h3>
+<p>All of these filter on expiry today and must add <code>removed_at IS NULL</code>. Proposed: one
+helper (the existing, unused <code>notExpired</code> in <code>memberships.go</code> becomes
+<code>current(q, now)</code>) so the rule is written once.</p>
+<table>
+  <tr><th>Call site</th><th>What it answers</th><th>Reached from</th></tr>
+  <tr><td><code>directory.GroupsOfTx</code> (<code>memberships.go</code>)</td><td>the user's groups at now</td>
+    <td><code>access.expand</code> → principal set, cached (<code>principals.go</code>), hence every
+      <code>Can</code>, <code>Reach</code>, <code>Effective</code>; <code>access.StandsFor</code>
+      (<code>admin.go</code>); grant/revoke checks (<code>grant.go</code>);
+      <code>oidc.Admitted</code> (client gate, <code>groups</code> claim);
+      <code>oidc.Applications</code> (My apps, <code>/api/applications</code>)</td></tr>
+  <tr><td><code>access.Holders</code>, its <code>members</code> subquery (<code>holders.go</code>)</td>
+    <td>users holding a permission, via groups</td><td>sign-up approvers (<code>cmd/idp/main.go</code>,
+      <code>Holders(access.Write, …)</code>)</td></tr>
+  <tr><td><code>directory.relationPage</code> (<code>search.go</code>)</td><td>members / memberships
+      listings and their <code>total</code> (the "n members" count in the admin app)</td>
+    <td><code>MemberPage</code>, <code>MembershipPage</code> → <code>GET /api/groups/{id}/members</code>,
+      <code>GET /api/principals/{id}/memberships</code></td></tr>
+  <tr><td><code>AddMember</code>, <code>RemoveMember</code></td><td>the row to renew or end</td>
+    <td>write paths: look up the active row, not any row</td></tr>
+  <tr><td><code>PurgeExpired</code></td><td>expired rows to end</td><td>only active rows; ended rows
+      are never touched again</td></tr>
+  <tr><td><code>DeleteUser</code>, <code>DeleteGroup</code></td><td><code>memberships_removed</code>
+      in the audit detail</td><td>count active rows</td></tr>
+</table>
+<ul>
+  <li>Search (<code>FindQuery</code>) does not read memberships today; it will with B's member filters,
+    which read current rows only.</li>
+  <li>No other reader: a grep for <code>memberships</code>, <code>member_user_id</code> and
+    <code>Membership</code> over <code>internal/</code> and <code>cmd/</code> finds only the above (and
+    <code>bootstrap.go</code>, which creates a row and must set <code>added_at</code>).</li>
+</ul>
+
+<h3>A5 · History over the API</h3>
+<ul>
+  <li><code>GET /api/groups/{id}/members</code> and <code>GET /api/principals/{id}/memberships</code>
+    stay, and are where history is read. A parameter (working name <code>ended=1</code>) includes ended
+    rows and expired ones; without it the listings are what they are today.</li>
+  <li>Entries gain <code>added_at</code> and <code>removed_at</code>; an expired, not yet purged row shows
+    <code>removed_at</code> as its <code>expires_at</code> (the same as after the purge), so the purge's
+    timing is invisible.</li>
+  <li>The cursor: today <code>after</code> is the other side's id (a member or a group), unique in the
+    listing. With history a user can appear several times, so the cursor becomes the membership row's id
+    and the order name, then <code>added_at</code> descending, then row id. Entries gain an
+    <code>id</code> (the row) for that.</li>
+  <li><code>DELETE /api/groups/{id}/members/{member}</code> keeps addressing by member id: there is at
+    most one active row to end.</li>
+  <li>Admin app: <code>relations.ts</code> gets a "Show ended" toggle; ended rows are greyed with their
+    period. <code>loadCurrentGroups</code> (the picker's "groups the user is not in") keeps reading
+    current rows only.</li>
+</ul>
+
+<h3>B1 · Today: a search and a separate children listing</h3>
+<ul>
+  <li><code>GET /api/search</code> (<code>web.search</code> → <code>directory.Find</code> or
+    <code>directory.Search</code>) takes <code>q</code>, <code>kind</code>, <code>inactive</code>,
+    <code>awaiting</code>, <code>under</code>, <code>permission</code>, <code>after</code>,
+    <code>limit</code>. Without <code>kind</code> it is a ranked mix of at most 50, unpaged; with
+    <code>kind</code> a page with a total.</li>
+  <li><code>GET /api/folders/{id}/children</code> (<code>web.children</code> →
+    <code>directory.Children</code>) is a paged listing across kinds, folders first, one cursor
+    (change folder-children-pagination). It already builds on the same query:
+    <code>Children</code> calls <code>Find</code> once per kind with <code>FindQuery.Parent</code> set.</li>
+  <li>The reach is already in the query object and enforced in the repository:
+    <code>FindQuery.Reach</code> is turned into SQL by <code>inReach</code> inside
+    <code>Service.filtered</code>, and an empty Reach finds nothing (fail-closed). The handler only
+    computes it (<code>h.access.Reach(ctx, caller, permission)</code>), because <code>access</code> sits
+    above <code>directory</code>. B keeps exactly that split and puts every new filter beside it.</li>
+</ul>
+
+<h3>B2 · Proposed: one query object, four relation filters</h3>
+<table>
+  <tr><th>Parameter</th><th>Returns</th><th>Repository field</th><th>Admin app caller</th></tr>
+  <tr><td><code>parentId</code></td><td>the folder's direct children; paged, folders first then users,
+      groups, clients (today's <code>/children</code> order), reach applied</td>
+    <td><code>Parent</code> (exists)</td><td><code>folder-attrs.ts</code> (folder page),
+      <code>tree-store.ts</code> (folder tree, hence the Move dialog's picker)</td></tr>
+  <tr><td><code>childId</code></td><td>the folder holding the object (zero or one item)</td>
+    <td><code>Child</code></td><td>none today: breadcrumbs come from the <code>path</code> every object
+      already carries</td></tr>
+  <tr><td><code>memberOfId</code></td><td>current members of the group (users), readable ones only</td>
+    <td><code>MemberOf</code></td><td>none required; a full user list of a group with permissions</td></tr>
+  <tr><td><code>memberId</code></td><td>groups the user is currently in, readable ones only</td>
+    <td><code>Member</code></td><td>could replace <code>loadCurrentGroups</code>'s paging loop</td></tr>
+</table>
+<ul>
+  <li><code>directory.FindQuery</code> becomes <code>directory.ObjectQuery</code> with <code>Parent</code>,
+    <code>Child</code>, <code>MemberOf</code>, <code>Member</code> beside <code>Reach</code>,
+    <code>Under</code>, <code>Q</code>, <code>Kind</code> and the user-state flags. All are applied in
+    <code>filtered</code>; the handler parses, resolves and checks the named object, computes the reach
+    and passes it in. Nothing is filtered after the query.</li>
+  <li><code>Service.Children</code>'s cross-kind cursor moves into <code>Find</code> for "no kind,
+    with <code>Parent</code>"; <code>Children</code> and <code>web.children</code> are deleted, and the
+    route with them.</li>
+  <li>The object a filter names must be readable by the caller, as <code>under</code> already demands:
+    missing, unreadable or of the wrong kind answers 403 alike (today <code>/children</code> answers 404
+    for a missing folder).</li>
+  <li><code>memberOfId</code> vs. <code>/members</code>: the search lists only members the caller can
+    read and counts only those; <code>/members</code> lists every member, unreadable ones as bare
+    references (admin-ux Decision 9), and history. Both stay; they answer different questions.</li>
+</ul>
+<p>Before and after, the folder page asking for its second page:</p>
+<pre><code>GET /api/folders/0193…e1/children?after=0193…7c&amp;limit=50          (today)
+GET /api/search?parentId=0193…e1&amp;after=0193…7c&amp;limit=50           (proposed)
+→ {"items": [...], "next": "0193…9a", "total": 312}               (unchanged)</code></pre>
+
+<h3>B3 · Allowed combinations (to be settled)</h3>
+<p>A starting point for the owner to cut down or widen:</p>
+<table>
+  <tr><th>Combination</th><th>Proposed</th><th>Why</th></tr>
+  <tr><td>two relation filters at once</td><td>400</td><td>no caller; keeps the SQL one join deep</td></tr>
+  <tr><td><code>parentId</code> without <code>kind</code></td><td>allowed, paged across kinds</td>
+    <td>the one exception to "without <code>kind</code>, no <code>after</code>/<code>limit</code>"; it is
+      <code>/children</code></td></tr>
+  <tr><td><code>parentId</code> without <code>kind</code>, with <code>q</code></td><td>400</td>
+    <td>a ranked cross-kind cursor is new work; <code>parentId</code> with <code>kind</code> and
+      <code>q</code> works already</td></tr>
+  <tr><td><code>parentId</code> with <code>under</code></td><td>400</td><td>redundant</td></tr>
+  <tr><td><code>memberOfId</code> with <code>kind</code> other than <code>user</code>;
+      <code>memberId</code> with <code>kind</code> other than <code>group</code></td><td>400</td>
+    <td>groups hold users only</td></tr>
+  <tr><td><code>memberOfId</code> / <code>memberId</code> without <code>kind</code></td>
+    <td><code>kind</code> implied</td><td>so paging works</td></tr>
+  <tr><td><code>childId</code> with <code>after</code>, <code>limit</code>, <code>q</code></td>
+    <td>400</td><td>one item at most</td></tr>
+  <tr><td>any filter with <code>permission</code>, <code>inactive</code>, <code>awaiting</code></td>
+    <td>allowed</td><td>they are filters on the same rows</td></tr>
+</table>
+
+<h3>C · Rejected: a point-in-time <code>at</code> parameter</h3>
+<ul class="rejected">
+  <li>The idea: <code>at=2026-06-15T10:00Z</code> on access and search endpoints to answer "who could
+    read <code>staff/engineering</code> then", once memberships carry history.</li>
+  <li>Correct answers need history for <em>every</em> fact access depends on: memberships, ACL entries,
+    user enabled / approved / expiry, client principals (who may sign in), the sign-in policy, and the
+    folder structure itself. A folder move rewrites the materialized <code>path</code> of everything
+    below it, and inheritance is read from those paths, so a past answer needs path history or a replay
+    of events.</li>
+  <li>A partial version (memberships and ACL entries only) would give answers that look authoritative
+    and are wrong whenever anything else changed in between: worse than no answer for an access
+    question.</li>
+  <li>Against "when in doubt, leave it out": many tables to version, for a question asked rarely.</li>
+  <li>Cheaper alternatives, noted, not proposed: a future-only "at" derived from
+    <code>expires_at</code> ("who will still be in this group on 2027-01-31"); past questions answered
+    from the audit trail, which already records every write.</li>
+</ul>
+
+<h3>Split (draft, for <code>changes.html</code>)</h3>
+<ul>
+  <li><strong>membership-history</strong> (A): one full-lane change: migration in three dialects, every
+    read path of A4, the two listings, <code>relations.ts</code>.</li>
+  <li><strong>object-query</strong> (B), after A: one full-lane change, about the size of
+    folder-children-pagination: <code>ObjectQuery</code>, the four filters, removing
+    <code>/children</code>, <code>folder-attrs.ts</code> and <code>tree-store.ts</code>.</li>
+</ul>
+
+<div class="open">
+<h2>Open</h2>
+<ul>
+  <li>History parameter on <code>/members</code> and <code>/memberships</code>: name (<code>ended</code>?)
+    and default (current only, as today, or history by default)?</li>
+  <li>Adding a user whose membership expired but is not purged: end the old row and open a new one
+    (proposed; changes the spec's "Renewal" scenario), or renew in place as today?</li>
+  <li><code>added_at</code> equals <code>created_at</code> for every row the new code writes: keep both,
+    or let <code>created_at</code> be the start of the period?</li>
+  <li>MariaDB: generated column (proposed), sentinel, or application only?</li>
+  <li>Deleting a user or group: history cascades away with it (proposed), or is kept with a dangling id?</li>
+  <li>Search parameter names: <code>parentId</code> etc. as decided, or <code>parent</code>,
+    <code>child</code>, <code>member_of</code>, <code>member</code> to match <code>under</code> and the
+    API's snake_case?</li>
+  <li><code>childId</code> has no caller: breadcrumbs already come from each object's <code>path</code>,
+    so an <code>ancestors</code> filter would have none either. Keep <code>childId</code>, swap it for
+    <code>ancestors</code>, or drop both until a caller appears?</li>
+  <li>The combination table (B3): which rows to keep, widen or refuse.</li>
+  <li>ACL entries: same treatment (end instead of delete) in a later change, or never?</li>
+</ul>
+</div>
+</main>
+</body>
+</html>

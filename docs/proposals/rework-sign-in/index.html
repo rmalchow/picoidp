@@ -1,0 +1,596 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rework Sign-In</title>
+<link rel="stylesheet" href="../proposal.css">
+<style>
+/* Mock-ups of pages and app sections; scoped to this proposal. */
+.mocks { display: flex; flex-wrap: wrap; gap: 14px; margin: .8em 0 1.2em; align-items: flex-start; }
+.mock { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; width: 255px;
+  font-size: .84rem; line-height: 1.4; background: var(--bg); }
+.mock.wide { width: 100%; }
+.mock .cap { color: var(--muted); font-size: .75rem; margin: -2px 0 8px; font-family: ui-monospace, monospace; }
+.mock h4 { margin: 0 0 8px; font-size: 1.02rem; }
+.mock .lbl { display: block; font-size: .78rem; color: var(--muted); margin-top: 6px; }
+.mock .in { border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; background: var(--code-bg); min-height: 1.9em; } .mock .in.empty { color: var(--muted); }
+.mock .btn { display: inline-block; border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; margin: 8px 6px 0 0; font-size: .8rem; }
+.mock .btn.pri { background: var(--accent); border-color: var(--accent); color: #fff; } .mock .btn.full { display: block; text-align: center; margin-right: 0; }
+.mock .btn.danger { border-color: #c2410c; color: #c2410c; }
+.mock .or { text-align: center; color: var(--muted); font-size: .75rem; margin: 8px 0 0; }
+.mock .aside { font-size: .78rem; margin: 8px 0 0; color: var(--accent); } .mock .note { font-size: .78rem; color: var(--muted); margin: 6px 0 0; }
+.mock .msg { border-radius: 6px; padding: 5px 8px; margin: 6px 0; font-size: .8rem; background: var(--open-bg); }
+.mock .pill { display: inline-block; border: 1px solid var(--line); border-radius: 999px; padding: 0 8px; font-size: .74rem; margin-right: 4px; }
+.mock .pill.two { border-color: #1f8a4c; color: #1f8a4c; }
+.mock .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px dashed var(--line); } .mock .row:last-child { border-bottom: 0; }
+.mock .dialog { border: 2px solid var(--line); border-radius: 8px; padding: 8px 10px; margin-top: 10px; }
+.mock .qr { width: 84px; height: 84px; margin: 6px 0; background: repeating-linear-gradient(45deg, var(--fg) 0 3px, var(--bg) 3px 7px); opacity: .5; border-radius: 4px; }
+.mock .codes { font-family: ui-monospace, monospace; font-size: .8rem; columns: 2; background: var(--code-bg); border-radius: 6px; padding: 6px 8px; }
+.mock .bar { display: inline-flex; border: 1px solid var(--line); border-radius: 5px; overflow: hidden; margin: 4px 0; }
+.mock .bar span { padding: 3px 12px; font-size: .78rem; border-right: 1px solid var(--line); }
+.mock .bar span:last-child { border-right: 0; }
+.mock .bar span.on { background: var(--accent); color: #fff; }
+.leak { color: #c2410c; font-weight: 600; } .ok { color: #1f8a4c; font-weight: 600; }
+@media (prefers-color-scheme: dark) { .leak { color: #ff8a5c; } .ok { color: #5fd08f; } .mock .btn.danger { color: #ff8a5c; border-color: #ff8a5c; } }
+.verdict { border: 2px solid var(--accent); border-radius: 8px; padding: 8px 14px; margin: 1em 0; } .verdict p { margin: .35em 0; }
+figure { margin: 1em 0; } figcaption { color: var(--muted); font-size: .85rem; margin-top: 4px; }
+svg .b { fill: none; stroke: currentColor; } svg .k { fill: none; stroke: #c2410c; stroke-width: 2; } svg .g { fill: none; stroke: #1f8a4c; stroke-width: 2; }
+svg text { fill: currentColor; } svg .t { font-weight: 600; text-anchor: middle; } svg .s { font-size: 11px; text-anchor: middle; fill-opacity: .75; }
+svg .l { font-size: 11px; fill-opacity: .8; } svg .a { stroke: currentColor; fill: none; marker-end: url(#ah); } svg .d { stroke-dasharray: 5 4; }
+</style>
+</head>
+<body>
+<main>
+<p class="back"><a href="../index.html">← Proposals in shaping</a></p>
+<h1>Rework sign-in</h1>
+<p class="status">Shaping · started 2026-12-06 ·
+  reviewed once; findings folded in; review in the session scratchpad · split drafted in §11</p>
+<div class="banner">
+  Shaping proposal. It has no authority. Keep it brief: only <em>Proposed solution</em> may grow.
+  Once the shape is clear, split it into OpenSpec changes, then move it to
+  <code>docs/proposals/archive/</code>.
+</div>
+
+<h2>Goal</h2>
+<ul>
+  <li>The owner: <em>"one single 'sign in' config that applies to all … for N clients, the number of settings forms
+    goes from '3+N' to '1' … ALL enrollment should happen during the login flow, not from the profile … i can go in
+    with an email ONLY, then enroll a password, a passkey, a TOTP"</em>.</li>
+  <li><strong>One sign-in setting</strong> for the whole server, one sorted bar: Password · Password + second factor ·
+    Passkey. No per-client, admin or profile settings.</li>
+  <li><strong>One sign-in flow</strong>: name → password, or a mail code for accounts without one → every factor you
+    already hold → enrol what the setting needs and you lack → done. Forgot password, new accounts and email
+    verification are the same flow.</li>
+  <li><strong>My profile shows and removes, never enrols.</strong> Adding a factor or changing the password is a link
+    into the flow.</li>
+  <li><strong>Small admin session</strong>: own cookie, 1 h idle, one sign-out, entry asks one held factor.</li>
+  <li>Not goals: per-application strength in the idp; signing in by mail alone; self-deletion of a password; an
+    upgrade path (no production deployments exist).</li>
+</ul>
+
+<h2>Affected components</h2>
+<ul>
+  <li><strong>backend <code>internal/auth</code></strong>: flow steps (name, password, code, held factor, enrol,
+    recovery codes) on one pending-flow cookie; mail codes; levels from factors; password rules; throttle keys.</li>
+  <li><strong>backend <code>internal/web</code></strong>: <code>login.html</code> split into name and password, new
+    <code>code.html</code>, <code>password-new.html</code>, <code>enrol*.html</code>, <code>recovery.html</code> (client
+    band and theming on all); <code>/password/*</code> and <code>/login/email</code> retired; <code>me_mfa.go</code>,
+    <code>me.go</code> lose enrolment and password change; <code>admin_creds.go</code>; <code>adminhost.go</code>.</li>
+  <li><strong>backend <code>internal/oidc</code></strong>: one level for authorization, code exchange, refresh,
+    introspection and the admin session; <code>acr_values=mfa</code>; <code>idp-admin</code> entry proof.</li>
+  <li><strong>backend <code>internal/directory</code></strong>, <strong>migrations</strong> (three dialects),
+    <code>internal/mail</code> (code, welcome, sign-in-changed), <code>internal/config</code>
+    (<code>IDP_SETTING_SIGN_IN</code>).</li>
+  <li><strong>admin app</strong>: Settings › Sign-in (bar and sign-up), client Sign-in tab removed, user page, audit list,
+    admin session. <strong>profile app</strong>: <code>security.ts</code>, <code>mfa.ts</code> become list + remove.</li>
+  <li><strong>Specs</strong>: <code>authentication</code>, <code>oidc</code>, <code>profile</code>, <code>signup</code>,
+    <code>admin-api</code>, <code>platform</code>, <code>directory</code>, <code>admin-ui</code>, <code>theming</code>
+    (login pages), <code>statistics</code> (if it counts methods). <strong>Docs</strong>: <code>sign-in-policy.md</code>,
+    <code>signing-in.md</code>, <code>troubleshooting.md</code>, <code>configuration.md</code>.</li>
+  <li><strong>Outside this repo</strong>: none.</li>
+</ul>
+
+<h2>New entities and API surfaces</h2>
+<ul>
+  <li>Setting <code>passkey_sign_in</code> (boolean, same policy object, <code>IDP_SETTING_PASSKEY_SIGN_IN</code>).</li>
+  <li>Setting <code>sign_in</code>: <code>password</code> | <code>second-factor</code> | <code>passkey</code>
+    (<code>IDP_SETTING_SIGN_IN</code>, settings file <code>default: {sign_in: …}</code>). Dropped by a migration:
+    <code>require_mfa</code>, <code>require_passkey</code>, the four <code>passkey_*</code> uses, their per-client
+    columns and override flags. Sign-up (<code>allow_signup</code>, <code>require_approval</code>, sign-up folder)
+    becomes server-wide too: its per-client values and override flags are dropped, <code>/api/clients/{id}/policy</code>
+    and the settings file's per-client policy fields go (client theming stays).</li>
+  <li>Table <code>mail_codes</code> (one row per pending flow). Columns <code>users.code_window_until</code>;
+    <code>sessions.level</code>, <code>sessions.proved_at</code>; <code>grants.level</code> (levels NOT NULL, no default).</li>
+  <li>Pages: <code>POST /login</code> (name), <code>/login/password</code>, <code>/login/code</code>,
+    <code>/login/mfa</code> (held factor, also step-up and proof), <code>/login/password-new</code>,
+    <code>/login/enrol</code>, <code>/login?enrol=password|second-factor|passkey&amp;return=…</code>. Retired:
+    <code>/password/forgot</code>, <code>/password/reset</code>, <code>/login/email</code>.</li>
+  <li>Self-service API: enrolment and <code>POST /api/me/password</code> retired; removals stay.</li>
+  <li>Admin API: <code>POST /api/users/{id}/sign-in-mail</code> replaces <code>…/password-reset</code>;
+    <code>DELETE /api/users/{id}/password</code>; email change needs <code>credentials</code>; <code>/api/policy</code>
+    gains <code>sign_in</code>; <code>idp-admin</code> admin session in both layouts.</li>
+  <li>Audit: <code>signin.code.send</code> <code>{"purpose":…}</code>, <code>user.password.set</code>
+    <code>{"via":"enrol"|"code"}</code>, <code>user.password.remove</code>.</li>
+</ul>
+
+<h2>Additional deployments</h2>
+<ul><li>None. SMTP is already required.</li></ul>
+
+<h2>Integration tasks</h2>
+<ul>
+  <li>Password managers: hidden <code>autocomplete="username"</code> on the password page,
+    <code>autocomplete="new-password"</code> on new passwords. Check Firefox, Chrome, one manager.</li>
+  <li>Browser check (Chrome, Edge, Firefox) of the PIN hint.</li>
+  <li>Docs for relying parties: check <code>acr</code>; <code>mfa</code> may come from a mailbox plus an enrolment.</li>
+  <li>e2e: dave from email only to a second factor; alice's forgotten password; an unknown name; profile removal.</li>
+</ul>
+
+<h2>Proposed solution</h2>
+
+<div class="verdict">
+  <p><strong>One setting. One flow. Enrol only after proving everything you hold. My profile only removes.</strong></p>
+  <p>Cost: an application stricter than the rest can no longer be configured in the idp; it can only ask for a
+    second factor with <code>acr_values=mfa</code>.</p>
+</div>
+
+<h3>1 · One sign-in setting</h3>
+<table>
+  <tr><th>Bar</th><th>Accepted (every bar also accepts everything to its right)</th></tr>
+  <tr><td>Password</td><td>a password</td></tr>
+  <tr><td>+ Second factor</td><td>a password and an authenticator code, a recovery code or any passkey</td></tr>
+  <tr><td>Passkey</td><td>a password and any passkey, or a passkey with PIN, fingerprint or face alone (only while
+    passkeys may sign in alone)</td></tr>
+</table>
+<ul>
+  <li>A sign-in's <strong>level</strong> is the highest bar it completes, stored on the session and its grants. A
+    touch-only passkey alone completes none: it never signs in alone.</li>
+  <li><strong>Per client</strong>: only <code>acr_values=mfa</code> (anywhere in the space-separated list), honoured as
+    "at least + Second factor"; it makes a password-only user enrol, like a raised bar. <code>acr</code> is
+    <code>mfa</code> at that level or above, else <code>pwd</code>; <code>amr</code> after a code sign-in is
+    <code>["pwd"]</code> (decided). With the built-in bar at + Second factor, <code>acr_values=mfa</code> matters only
+    where an operator lowers the bar to Password; no other value is honoured (decided). The request travels through the browser, so the application must check
+    <code>acr</code>. UserInfo is not judged again (access tokens live 5 minutes).</li>
+  <li><strong>Lost</strong>: "hr needs a passkey, wiki a password" and "admins need more than users".</li>
+  <li><strong>Built-in bar: + Second factor</strong> (decided). The bootstrap administrator's first sign-in: name →
+    code → choose a password → add a second factor → recovery codes.</li>
+  <li><strong>Sign-up is server-wide</strong> too, "all the same process" (decided): one set of sign-up settings on the
+    same page; the sign-up form takes name, email and display name, no password (decided), keeps its 24-hour link, and
+    the link leads into the flow's enrolment.</li>
+  <li><strong>"Passkeys can sign in on their own"</strong>, one checkbox under the bar (built-in off, decided). Off: no
+    passkey button on page 1 or 2; a passkey (with PIN or not) counts only after the password; the Passkey bar means
+    password + passkey; enrolment always includes a password; no PIN hint. Switching it off ends every session and grant
+    made without a password; their users' next sign-in is "Check your email" → choose a password, and a user whose mail
+    does not work waits for an administrator to fix the address and send a sign-in.</li>
+  <li><strong>Changing the bar or the checkbox</strong>: <code>PATCH /api/policy</code> refuses a setting the caller's
+    own session would not meet ("sign in at that level first"); so switching passkeys off from a passkey-alone session
+    is refused: it would end the caller's own session. The way back is <code>IDP_SETTING_SIGN_IN</code>, named on the page; it also
+    rescues password-only users when mail is down.</li>
+  <li><strong>No upgrade path</strong>: no production deployments exist; old sign-in settings and client policy columns
+    are removed, and their keys are unknown settings. Today's rule stays: an unknown <code>IDP_SETTING_*</code> with a
+    value or an unknown settings-file key refuses the start, naming it; <code>IDP_PASSKEY_LEVEL</code> becomes an unknown
+    variable, which only warns. The migration drops the old columns and ends every session and grant.</li>
+</ul>
+
+<h3>2 · The sign-in flow</h3>
+<figure>
+<svg viewBox="0 0 820 590" width="100%" role="img" aria-labelledby="fat fad" font-family="system-ui, sans-serif" font-size="13">
+  <title id="fat">The whole sign-in flow</title>
+  <desc id="fad">Name first. Every name gets the password page except accounts without a first factor, which get Check your email. Then one held second factor, a mail code where needed, enrolment of what the setting requires, recovery codes on the first second factor, and back to the application.</desc>
+  <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+  <rect class="b" x="300" y="10" width="220" height="44" rx="8"/><text class="t" x="410" y="30">1 · Your name</text><text class="s" x="410" y="46">username or email</text>
+  <rect class="b" x="590" y="10" width="210" height="44" rx="8"/><text class="t" x="695" y="30">Sign in with a passkey</text><text class="s" x="695" y="46">only if passkeys may sign in alone</text>
+  <rect class="b" x="40" y="110" width="230" height="44" rx="8"/><text class="t" x="155" y="130">2 · Password</text><text class="s" x="155" y="146">every other name, unknown ones too</text>
+  <rect class="b" x="550" y="110" width="250" height="44" rx="8"/><text class="t" x="675" y="130">2 · Check your email</text><text class="s" x="675" y="146">no first factor (or forgot)</text>
+  <rect class="b" x="300" y="200" width="220" height="50" rx="8"/><text class="t" x="410" y="221">3 · What you hold</text><text class="s" x="410" y="238">one second factor, if you have one</text>
+  <rect class="b" x="300" y="290" width="220" height="50" rx="8"/><text class="t" x="410" y="311">Confirm by mail code</text><text class="s" x="410" y="328">only where * applies, once per flow</text>
+  <rect class="b" x="300" y="380" width="220" height="50" rx="8"/><text class="t" x="410" y="401">4 · Add what is required</text><text class="s" x="410" y="418">password · second factor · passkey</text>
+  <rect class="b" x="300" y="465" width="220" height="40" rx="8"/><text class="t" x="410" y="483">Recovery codes</text><text class="s" x="410" y="498">with the first second factor</text>
+  <rect class="g" x="300" y="535" width="220" height="40" rx="8"/><text class="t" x="410" y="560">Done → back to the app</text>
+  <path class="a" d="M360 54 L190 108"/><text class="l" x="200" y="78">any name</text>
+  <path class="a" d="M460 54 L640 108"/><text class="l" x="600" y="74">no first factor</text>
+  <path class="a" d="M180 154 L350 198"/><text class="l" x="290" y="172">password ✓</text>
+  <path class="a d" d="M270 132 L548 132"/><text class="l" x="330" y="125">Forgot your password?</text>
+  <path class="a" d="M650 154 L470 198"/><text class="l" x="580" y="186">code ✓</text>
+  <path class="a" d="M800 32 H812 V315 H522"/><text class="l" x="740" y="308">PIN ✓</text>
+  <path class="a" d="M410 250 V288"/><path class="a" d="M410 340 V378"/><path class="a" d="M410 430 V463"/><path class="a" d="M410 505 V533"/>
+  <path class="a d" d="M300 225 H30 V555 H298"/><text class="l" x="40" y="400">nothing to add</text>
+  <text class="l" x="40" y="170">unknown name: always "wrong password"</text>
+  <text class="l" x="540" y="390">* unverified address, first second factor</text>
+  <text class="l" x="540" y="405">after a password alone, or a recovery code</text>
+  <text class="l" x="540" y="430">Forgot: the new password is chosen here,</text>
+  <text class="l" x="540" y="445">after what you hold was proved</text>
+</svg>
+<figcaption>(a) One flow for signing in, forgot password, new accounts, email verification and enrolment links.</figcaption>
+</figure>
+<ul>
+  <li><strong>Page 1</strong> asks the name: the same work for every name (one query: user, has password, has passkey,
+    code window), counted on its own client-address key (30 a minute), apart from password and code keys. A touch-only
+    passkey answer on page 1 continues to that user's password page.</li>
+  <li><strong>Page 2 is the password page</strong> for every name, the same in content, cookie size and timing; its
+    passkey button runs page 1's ceremony. Exception: an active account <strong>without a first factor</strong> (no
+    password, and no passkey while passkeys may sign in alone) whose address may receive <code>sign-in</code> codes (§3)
+    gets "Check your email". <span class="leak">That tells anyone the account exists and has no password</span>, until
+    it has one; for an unverified address at most its 7-day window.</li>
+  <li><strong>Step 3, always</strong>: a user holding a TOTP secret or a passkey proves one (or a recovery code); if
+    one of their factors reaches the bar, it must be that one. Kinds only, never user-given names.</li>
+  <li><strong>Step 4, enrolment</strong>, only after steps 2–3: what the bar needs and the user lacks, as choices.</li>
+  <li><strong>The key property</strong>: enrolment happens only after the user proved everything they hold. Whoever
+    has only the password can no longer add their own passkey.</li>
+  <li><strong>Confirm code</strong> before step 4 when the address is unverified, when a user who proved only a
+    password enrols a first second factor, or after a recovery code; once per flow, skipped if the flow already used
+    a code. Cost: one mail, rarely.</li>
+  <li><strong>Forgot your password?</strong> leads to "Check your email" for every name (a mail only for a real
+    account with a verified address), then step 3, then a new password. Return target kept; the reset link retired.</li>
+  <li><strong>Email verification</strong>: a correct code verifies the address; the separate step and its link go.</li>
+  <li><strong>Lost factor</strong>: a recovery code passes step 3, then the confirm code, then step 4 offers a
+    replacement ("Not now" when the bar is met). A new authenticator replaces the old TOTP secret. A lost passkey is
+    never removed automatically (decided); My profile removes it, the recovery code plus confirm counting as proof for 5 minutes.</li>
+  <li><strong>Pending flow</strong>: one encrypted cookie of fixed size, 15 minutes from its last step, no session.
+    It carries a stamp of the password hash, the factor set and the email; any change of those, or the user going
+    inactive, ends it, and every write is conditional on the stamp.</li>
+  <li><strong>Enrolment links</strong>: <code>/login?enrol=password|second-factor|passkey&amp;return=/profile/security</code>
+    runs the flow with the name locked to the session's user ("Cancel", not "Not you?"), asks steps 2–3 always, then
+    the chosen enrolment, then replaces the session as a sign-in does.</li>
+  <li><strong>Every change ends the rest</strong>: a password set or deleted, a factor added, replaced or removed, by
+    anyone, ends the user's other sessions and <code>offline_access</code> sign-ins, except the session doing it, and
+    mails the user "Your sign-in settings changed".</li>
+  <li>While passkeys may sign in alone, accounts with a passkey but no password get the password page and use the
+    passkey button; with a touch-only key, "Forgot your password?".</li>
+</ul>
+
+<h4>Forgot password</h4>
+<figure>
+<svg viewBox="0 0 820 150" width="100%" role="img" aria-labelledby="fbt fbd" font-family="system-ui, sans-serif" font-size="13">
+  <title id="fbt">Forgot password</title>
+  <desc id="fbd">Password page, Forgot your password, Check your email for every name, what you hold, a new password, done with the return target kept.</desc>
+  <rect class="b" x="10" y="30" width="130" height="44" rx="8"/><text class="t" x="75" y="57">Password page</text>
+  <rect class="b" x="175" y="30" width="150" height="44" rx="8"/><text class="t" x="250" y="57">Check your email</text>
+  <rect class="b" x="360" y="30" width="140" height="44" rx="8"/><text class="t" x="430" y="57">What you hold</text>
+  <rect class="b" x="535" y="30" width="140" height="44" rx="8"/><text class="t" x="605" y="57">New password</text>
+  <rect class="g" x="710" y="30" width="100" height="44" rx="8"/><text class="t" x="760" y="57">Done</text>
+  <path class="a" d="M140 52 H173"/><path class="a" d="M325 52 H358"/><path class="a" d="M500 52 H533"/><path class="a" d="M675 52 H708"/>
+  <text class="l" x="10" y="20">"Forgot your password?"</text><text class="l" x="335" y="20">code ✓</text><text class="l" x="505" y="20">factor ✓</text><text class="l" x="680" y="20">rules ✓</text>
+  <text class="s" x="250" y="96">same page for every name;</text><text class="s" x="250" y="110">mail only to a verified address</text>
+  <text class="s" x="430" y="96">TOTP, passkey or recovery;</text><text class="s" x="430" y="110">skipped if none held</text>
+  <text class="s" x="605" y="96">stored only now;</text><text class="s" x="605" y="110">other sessions end</text>
+  <text class="s" x="760" y="96">return target kept</text>
+</svg>
+<figcaption>(b) The mailbox alone resets a password, as today; it never passes a held factor.</figcaption>
+</figure>
+
+<h4>New account from an email only</h4>
+<figure>
+<svg viewBox="0 0 820 230" width="100%" role="img" aria-labelledby="fct fcd" font-family="system-ui, sans-serif" font-size="13">
+  <title id="fct">A new account from an email address only</title>
+  <desc id="fcd">An administrator creates dave with an email only; the welcome mail carries no secret; dave types his name, gets a code, and enrols what the setting requires. Self sign-up confirms the address by its link and goes straight to enrolment.</desc>
+  <rect class="b" x="10" y="20" width="170" height="44" rx="8"/><text class="t" x="95" y="40">Admin creates dave</text><text class="s" x="95" y="56">email only</text>
+  <rect class="b" x="210" y="20" width="190" height="44" rx="8"/><text class="t" x="305" y="40">Welcome mail</text><text class="s" x="305" y="56">"sign in at …", no secret</text>
+  <rect class="b" x="430" y="20" width="120" height="44" rx="8"/><text class="t" x="490" y="47">Name: dave</text>
+  <rect class="b" x="580" y="20" width="230" height="44" rx="8"/><text class="t" x="695" y="40">Check your email</text><text class="s" x="695" y="56">code verifies the address</text>
+  <rect class="b" x="10" y="110" width="170" height="44" rx="8"/><text class="t" x="95" y="130">Self sign-up</text><text class="s" x="95" y="146">name, email, no password</text>
+  <rect class="b" x="210" y="110" width="190" height="44" rx="8"/><text class="t" x="305" y="130">Sign-up link</text><text class="s" x="305" y="146">account created, verified</text>
+  <rect class="b" x="580" y="110" width="230" height="44" rx="8"/><text class="t" x="695" y="130">Add what is required</text><text class="s" x="695" y="146">password, then factor · codes</text>
+  <rect class="g" x="580" y="180" width="230" height="36" rx="8"/><text class="t" x="695" y="203">Done → back to the app</text>
+  <path class="a" d="M180 42 H208"/><path class="a" d="M400 42 H428"/><path class="a" d="M550 42 H578"/>
+  <path class="a" d="M180 132 H208"/><path class="a" d="M400 132 H578"/><path class="a" d="M695 64 V108"/><path class="a" d="M695 154 V178"/>
+  <text class="l" x="10" y="190">Unverified and 7 days passed: the password page (no leak),</text>
+  <text class="l" x="10" y="206">until an administrator sends a sign-in mail again.</text>
+</svg>
+<figcaption>(c) No secret in any mailbox before the user asks for a code. The bootstrap administrator is dave, exempt from the window until a first password.</figcaption>
+</figure>
+
+<h3>3 · The mail code</h3>
+<ul>
+  <li>Six digits, stored as an HMAC under a key derived from the key encryption key, over code, purpose, user,
+    address and the pending flow that asked for it; valid 10 minutes; used once by a conditional update. Each flow has
+    its own code, so a stranger's flow never blocks the user's own.</li>
+  <li><strong>Two purposes, never cross-accepted</strong>:
+    <ul>
+      <li><code>sign-in</code>: anyone typing the name can trigger it ("Check your email", or Forgot). Sent to a
+        verified address; for an account without a first factor also to an unverified one within 7 days of
+        an administrator setting it (creation, email change, password deletion, "Send sign-in"). The bootstrap user is
+        exempt while their address equals <code>IDP_BOOTSTRAP_ADMIN_EMAIL</code> and they have no password.</li>
+      <li><code>confirm</code>: only after step 2 (and 3) passed; to the address as it is. A new flow replaces it.</li>
+    </ul></li>
+  <li><strong>Send limits, per purpose</strong>: <code>sign-in</code> 1 a minute and 5 a day per user and client
+    address, 20 a day per user, 10 an hour per client address; <code>confirm</code> 1 a minute and 10 a day per user.
+    Anonymous sends never touch the confirm caps. The page is the same whether a mail went out.</li>
+  <li><strong>Guesses</strong>: 5 wrong entries end that flow's code only; wrong entries also count on the key
+    <code>code:&lt;name as entered&gt;:&lt;client address&gt;</code>, never the TOTP key. Bound: 20 codes × 5 guesses a
+    day, about 10⁻⁴ per day for a 6-digit code. Limit: an attacker with many client addresses can use up the 20 a day
+    and delay a user's code by a day; he never gets the account.</li>
+  <li><strong>Mail</strong>: no code in the subject, no link. "Someone asked to sign in as you. Your code is …. Ignore
+    this mail if it wasn't you." Never logged.</li>
+  <li><strong>Ended</strong> with its flow, by a password write or removal, a factor change, an email change, the user
+    going inactive. Audit: <code>signin.code.send</code> <code>{"purpose":…}</code>, no code; wrong entries as
+    <code>signin.failure</code> step <code>code</code>.</li>
+  <li><strong>Mail code as a second factor: dropped.</strong> It was meant to rescue users stranded without an
+    enrolled factor; enrolment in the flow removes the stranding.</li>
+</ul>
+
+<h3>4 · My profile shows and removes</h3>
+<ul>
+  <li>Reachable with any session that has a level. Security lists what you hold, one chip each; "Change password" and
+    "Add a passkey or authenticator" are links into the flow (§2).</li>
+  <li><strong>Removing</strong> a factor of your own, or a new set of recovery codes, needs a held second factor used
+    within the last 5 minutes (<code>sessions.proved_at</code>); otherwise "Confirm it's you" runs step 3 and returns.
+    A user without a second factor has nothing to remove: no mail code in My profile.</li>
+  <li>Removing what the bar requires: one line at the button, "Your next sign-in asks you to add one."</li>
+  <li><strong>Other people</strong>: admin app, <code>credentials</code> on the user (decided): remove second factors,
+    delete the password (never your own), send a sign-in mail, change the email. The user is told by mail; an email
+    change also tells the old address.</li>
+</ul>
+
+<h3>5 · The admin app</h3>
+<ul>
+  <li>Own session in both layouts: cookie <code>__Host-idp_admin</code> (<code>SameSite=Strict</code>), made by
+    <code>idp-admin</code>; the admin API reads only it, and judges its level against the bar on every request.</li>
+  <li>Ends at 1 h without a user request, 8 h after entry, with its idp session, when the user goes inactive, or on
+    any password or factor change.</li>
+  <li><strong>Entry</strong> needs a held-factor proof within 5 minutes (a password for users without a second
+    factor), enforced by the server whatever the request says: direct right after a sign-in, later one factor.</li>
+  <li>One "Sign out": ends the admin session and clears the idp session's <code>proved_at</code>, so nobody re-enters
+    silently. Signing out of the idp ends both.</li>
+  <li>On one host, a script on the base origin still reaches both cookies; <code>IDP_ADMIN_URL</code> isolates the admin.</li>
+</ul>
+
+<h3>6 · Words</h3>
+<ul>
+  <li>Password rules before typing: "At least 8 characters. Not your name or email."
+    Enforced on the server on every path, case-insensitive after NFC. No common-password list (decided).
+    Existing shorter passwords keep working.</li>
+  <li>Audit codes in words: <code>pwd</code> Password · <code>pwd otp mfa</code> Password + authenticator code ·
+    <code>pwd hwk mfa</code> Password + passkey · <code>hwk mfa</code> with <code>key-uv</code>/<code>synced-uv</code>
+    Passkey with PIN · <code>hwk</code> with <code>key</code> Passkey, touch only · recovery Recovery code.</li>
+</ul>
+
+<h4>Sign-in pages</h4>
+<div class="mocks">
+  <div class="mock"><div class="cap">GET /login · page 1</div><h4>Sign in</h4>
+    <span class="lbl">Username or email</span><div class="in">alice</div><span class="btn pri full">Continue</span>
+    <p class="or">or</p><span class="btn full">Sign in with a passkey</span>
+    <p class="note">No passkey button when passkeys cannot sign in alone.</p></div>
+  <div class="mock"><div class="cap">page 2 · password</div><h4>Enter your password</h4>
+    <p class="note">alice · <span class="aside">Not you?</span></p><span class="lbl">Password</span><div class="in empty"></div>
+    <span class="btn pri full">Sign in</span><p class="aside">Forgot your password?</p>
+    <p class="note ok">The same for every name.</p></div>
+  <div class="mock"><div class="cap">page 2 · no password · or forgot</div><h4>Check your email</h4>
+    <p>Enter the code we sent. Valid for 10 minutes.</p><span class="lbl">Code</span><div class="in empty">6 digits</div>
+    <span class="btn pri full">Continue</span></div>
+  <div class="mock"><div class="cap">step 3 · what you hold</div><h4>Confirm it's you</h4>
+    <span class="lbl">Authenticator code</span><div class="in empty">6 digits</div><span class="btn pri full">Continue</span>
+    <p class="or">or</p><span class="btn full">Use a passkey</span><p class="aside">Use a recovery code</p></div>
+  <div class="mock"><div class="cap">step 4 · chooser</div><h4>Add a second factor</h4>
+    <p class="note">This server requires a second factor.</p>
+    <span class="btn pri full">Add an authenticator app</span><span class="btn full">Add a passkey</span></div>
+  <div class="mock"><div class="cap">step 4 · new password</div><h4>Choose a password</h4>
+    <p class="note">At least 8 characters. Not your name or email.</p>
+    <span class="lbl">New password</span><div class="in empty"></div><span class="lbl">Repeat</span><div class="in empty"></div>
+    <span class="btn pri full">Continue</span></div>
+  <div class="mock"><div class="cap">step 4 · authenticator</div><h4>Add an authenticator app</h4>
+    <p class="note">Scan, then enter the code it shows.</p><div class="qr"></div><p class="aside">Can't scan? Show the key</p>
+    <span class="lbl">Code</span><div class="in empty">6 digits</div><span class="btn pri full">Continue</span></div>
+  <div class="mock"><div class="cap">step 4 · passkey, key answered without PIN</div><h4>Add a passkey</h4>
+    <span class="lbl">Name</span><div class="in">YubiKey 5</div>
+    <div class="msg">Added as a second factor. To sign in with this key alone, give it a PIN.</div>
+    <p class="note">The PIN line is shown only while passkeys may sign in alone.</p>
+    <span class="btn pri full">Continue</span></div>
+  <div class="mock"><div class="cap">after the first second factor</div><h4>Save your recovery codes</h4>
+    <p class="note">Each works once if you lose your factor.</p>
+    <div class="codes">7KQ2-9FXM<br>P3DW-4HNA<br>…<br>ZT8C-2LQE</div>
+    <span class="btn">Download</span><span class="btn">Copy</span><span class="btn pri full">I saved them</span></div>
+</div>
+
+<h4>Settings, My profile, the admin user page</h4>
+<div class="mocks">
+  <div class="mock wide"><div class="cap">/admin/settings/sign-in</div><h4>Sign-in</h4>
+    <span class="bar"><span class="on">Password</span><span class="on">+ Second factor</span><span>Passkey</span></span>
+    <p class="note">Accepted: password with an authenticator code or any passkey, or a passkey with PIN alone.</p>
+    <p class="note">☐ Passkeys can sign in on their own (built-in off)</p>
+    <p class="note">Only a bar your own sign-in meets. Way back: <code>IDP_SETTING_SIGN_IN</code>.</p>
+    <div class="row"><span>Sign-up <span class="pill">open</span> <span class="pill">needs approval</span></span><span class="note">New users land in /people/new</span></div></div>
+  <div class="mock wide"><div class="cap">/profile/security</div>
+    <div class="row"><span>Password <span class="pill">set</span></span><span class="aside">Change password</span></div>
+    <div class="row"><span>Authenticator app <span class="pill">second factor</span></span><span class="btn danger">Remove</span></div>
+    <div class="row"><span>MacBook <span class="pill two">counts as two factors</span></span><span class="btn danger">Remove</span></div>
+    <div class="row"><span>YubiKey 5 <span class="pill">second factor</span> <span class="note">To sign in with this key alone, give it a PIN.</span></span><span class="btn danger">Remove</span></div>
+    <div class="row"><span>Recovery codes <span class="pill">8 left</span></span><span class="btn">New set</span></div>
+    <p class="aside">Add a passkey or authenticator</p>
+    <div class="dialog"><strong>Remove Authenticator app?</strong>
+      <p class="note">Confirm it's you first: your passkey or authenticator code.</p>
+      <span class="btn">Cancel</span><span class="btn pri">Confirm and remove</span></div></div>
+  <div class="mock wide"><div class="cap">/admin/objects/{dave} · Sign-in</div>
+    <div class="row"><span>Email dave@example.org <span class="pill">unverified · codes until 12-13</span></span><span class="btn">Change…</span></div>
+    <div class="row"><span>Password <span class="pill">set</span></span><span class="btn danger">Delete password…</span></div>
+    <div class="row"><span>Second factors <span class="pill">authenticator, 1 passkey, 8 codes</span></span><span class="btn danger">Remove…</span></div>
+    <div class="row"><span>Send sign-in <span class="note">"Sign in at …", no code; reopens the 7-day window.</span></span><span class="btn">Send</span></div></div>
+</div>
+
+<h3>7 · Threat model</h3>
+<table>
+  <tr><th>Attacker has</th><th>Gets</th></tr>
+  <tr><td>A list of names</td><td>The same password page and work for every name, throttled per client address.
+    <span class="leak">Names without a first factor show "Check your email"</span>, until they have a password.</td></tr>
+  <tr><td>alice's password (she holds TOTP)</td><td class="ok">Stops at step 3.</td></tr>
+  <tr><td>bob's password (password only)</td><td>Password bar: in, as today. Higher bar: <span class="ok">stops at the
+    confirm code</span>.</td></tr>
+  <tr><td>A password and one recovery code</td><td>Passes step 3, <span class="ok">stops at the confirm code</span>.</td></tr>
+  <tr><td>A mailbox</td><td>Forgot → code, then <span class="ok">stops at any held factor</span>. Password-only
+    accounts: new password, in, as today's reset; the user is mailed and every other session ends.</td></tr>
+  <tr><td>Password and mailbox of a password-only user</td><td>In, and enrols his own factor. Not new: both are all the
+    user had. <code>acr</code> <code>mfa</code> then rests on the mailbox (documented).</td></tr>
+  <tr><td>A session cookie</td><td>Applications until the session ends; <span class="ok">no removal, enrolment or
+    admin entry</span> without a held factor within 5 minutes.</td></tr>
+  <tr><td>A typo address set by an administrator</td><td>Codes only for an account with no password and no passkey,
+    within 7 days; never Forgot (verified only). <code>confirm</code> codes are useless without the password.</td></tr>
+  <tr><td>Many client addresses</td><td>Can use up a user's 20 codes a day: a delay, never the account.</td></tr>
+  <tr><td><code>write</code> on dave (dora)</td><td class="ok">Cannot change his email.</td></tr>
+  <tr><td><code>credentials</code> on dave (carol)</td><td><span class="leak">Email to hers → delete password → type dave's
+    name, take the code, enrol: full takeover in three steps</span>, as with today's reset; dave and his old address are told (accepted, decided).</td></tr>
+  <tr><td>Control of the browser request</td><td>Can drop <code>acr_values=mfa</code>; the application's
+    <code>acr</code> check refuses the token.</td></tr>
+</table>
+<figure>
+<svg viewBox="0 0 820 300" width="100%" role="img" aria-labelledby="fdt fdd" font-family="system-ui, sans-serif" font-size="13">
+  <title id="fdt">The attacker's view</title>
+  <desc id="fdd">With a password only, the attacker stops at the held factor or the confirm code. With a mailbox only, he resets the password and stops at any held factor. With a cookie only, he uses applications but cannot remove, enrol or enter the admin.</desc>
+  <text class="t" x="70" y="47">Password</text><text class="t" x="70" y="63">only</text>
+  <rect class="g" x="150" y="25" width="150" height="40" rx="8"/><text class="t" x="225" y="50">Password ✓</text>
+  <rect class="k" x="340" y="25" width="200" height="40" rx="8"/><text class="t" x="440" y="50">What you hold ✗</text>
+  <rect class="k" x="580" y="25" width="230" height="40" rx="8"/><text class="t" x="695" y="50">Add first factor: code ✗</text>
+  <path class="a" d="M300 45 H338"/><path class="a d" d="M540 45 H578"/>
+  <text class="l" x="150" y="85">alice (TOTP) stops at step 3; bob (password only) stops at the confirm code.</text>
+  <text class="t" x="70" y="137">Mailbox</text><text class="t" x="70" y="153">only</text>
+  <rect class="g" x="150" y="115" width="150" height="40" rx="8"/><text class="t" x="225" y="140">Forgot → code ✓</text>
+  <rect class="k" x="340" y="115" width="200" height="40" rx="8"/><text class="t" x="440" y="140">What you hold ✗</text>
+  <rect class="b" x="580" y="115" width="230" height="40" rx="8"/><text class="t" x="695" y="140">New password</text>
+  <path class="a" d="M300 135 H338"/><path class="a d" d="M540 135 H578"/>
+  <text class="l" x="150" y="175">Password-only accounts: new password, in (today's reset). dave: in, within his window.</text>
+  <text class="t" x="70" y="227">Cookie</text><text class="t" x="70" y="243">only</text>
+  <rect class="g" x="150" y="205" width="150" height="40" rx="8"/><text class="t" x="225" y="230">Applications ✓</text>
+  <rect class="k" x="320" y="205" width="150" height="40" rx="8"/><text class="t" x="395" y="230">Remove ✗</text>
+  <rect class="k" x="490" y="205" width="150" height="40" rx="8"/><text class="t" x="565" y="230">Enrol ✗</text>
+  <rect class="k" x="660" y="205" width="150" height="40" rx="8"/><text class="t" x="735" y="230">Admin entry ✗</text>
+  <text class="l" x="150" y="265">Until the session ends. Removal and admin entry need a held factor within 5 minutes;</text>
+  <text class="l" x="150" y="281">enrolment runs the flow, which asks everything held.</text>
+</svg>
+<figcaption>(d) Green: what the attacker gets. Red: where he stops.</figcaption>
+</figure>
+
+<h3>8 · Holes found, and their fix</h3>
+<ul>
+  <li>Forgot chose the new password before held factors: the password is stored only after step 3.</li>
+  <li>Passkey-only accounts would get "Check your email" on every typed name: any passkey sends to the password page.</li>
+  <li>One code purpose let a <code>confirm</code> code to a typo address work on Forgot: two purposes, never
+    cross-accepted; Forgot only to verified addresses, the 7-day window only for accounts without password or passkey.</li>
+  <li>Shared caps and per-user guess keys let a stranger block a user's code for days: codes per flow, caps per purpose
+    and per (user, client address), guesses per flow and per (name, address).</li>
+  <li><code>acr_values</code> is editable in the browser: only the application's <code>acr</code> check enforces it.</li>
+  <li>A fresh admin entry, or one right after "Sign out", would be silent: entry needs a proof within 5 minutes, and
+    sign-out clears it.</li>
+  <li>A pending flow outliving a password change: the flow carries a credential stamp.</li>
+  <li>Removing a password, or enrolling, left a thief's other sessions and refresh tokens alive: every credential
+    change ends them.</li>
+  <li>Password + one recovery code could silently replace every factor: a confirm code after a recovery code, and a
+    mail on every change.</li>
+  <li>A sole administrator could raise the bar to a passkey she cannot make: the PATCH needs a session at that level.</li>
+  <li>Today's 5-minute pending sign-in cannot hold a code and an enrolment: 15 minutes from the last step.</li>
+</ul>
+
+<h3>9 · Security requirements for the spec deltas</h3>
+<ol>
+  <li>Page 1 does the same work for every name and counts every post on its own client-address key (30 a minute).</li>
+  <li><code>POST /login</code> answers every name with the same password page in content, cookie size and timing,
+    except an active account without a first factor (no password, and no passkey while passkeys may sign in alone)
+    whose address may receive <code>sign-in</code> codes.</li>
+  <li>A name posted with a password to an account without one answers as a wrong password and sends nothing.</li>
+  <li>"Forgot your password?" answers every name with the same code page; a mail goes only to a verified address.</li>
+  <li>A user holding a TOTP secret or passkey proves one (one that reaches the bar, if held) before any session,
+    enrolment or password write in that flow; a passkey with user verification proves both factors.</li>
+  <li>The pending flow carries a credential stamp; a changed stamp or an inactive user ends it, and no write happens
+    unless the stamp still matches and every earlier step passed.</li>
+  <li>A <code>confirm</code> code is required before enrolment when the address is unverified, when a user who proved
+    only a password enrols a first second factor, and after a recovery code, unless the flow already used a code.</li>
+  <li>A sign-in's level is computed from the factors checked and stored on the session and its grants; a touch-only
+    passkey alone has no level; no judgement reads <code>amr</code>.</li>
+  <li>Authorization, code exchange, refresh, introspection and every admin request judge the stored level against the
+    bar, raised to + Second factor by <code>mfa</code> in <code>acr_values</code>; <code>acr</code> is <code>mfa</code>
+    exactly at that level or above; <code>amr</code> after a code sign-in is <code>["pwd"]</code>.</li>
+  <li><code>PATCH /api/policy</code> refuses a bar the caller's session does not meet.</li>
+  <li>Mail codes: six digits, HMAC, 10 minutes, bound to the flow that asked, single use by conditional update,
+    purposes never cross-accepted; no code in the subject, no link, never logged; each send audited with its purpose.</li>
+  <li>Send caps as §3, per purpose; the answer is identical whether a mail was sent.</li>
+  <li>5 wrong entries end that flow's code; wrong entries count on the name-and-address key, never the TOTP key.</li>
+  <li><code>sign-in</code> codes go to a verified address, or, for an account without a first factor, to an
+    unverified one within 7 days of an administrator setting it; the bootstrap exemption as §3. A correct code verifies
+    the address.</li>
+  <li>Every password set or deleted and every factor added, replaced or removed ends the user's other sessions and
+    <code>offline_access</code> sign-ins, except the session doing it, and mails the user.</li>
+  <li>The self-service API enrols nothing and changes no password. Removing a factor or issuing recovery codes needs a
+    held second factor (or a recovery code plus confirm) used within 5 minutes.</li>
+  <li>An admin session is created only from a held-factor proof within 5 minutes, whatever the request says; admin
+    sign-out clears that proof; the session ends after 1 h idle, 8 h, with its idp session, on inactivity and on any
+    credential change.</li>
+  <li>Deleting a password, removing factors, changing an email or sending a sign-in mail for another user need
+    <code>credentials</code>; the first is refused on oneself; an email change also notifies the old address.</li>
+  <li>New passwords: at least 8 characters, not the name, email or its local part (case-insensitive); never echoed or logged.</li>
+  <li>While <code>passkey_sign_in</code> is off, no page offers passkey sign-in, a passkey answer without a password
+    completes no sign-in, the Passkey bar needs a password and a passkey, and enrolment always includes a password.</li>
+  <li>Switching <code>passkey_sign_in</code> off ends every session and grant made without a password, and is refused
+    when the caller's own session is one of them.</li>
+</ol>
+
+<h3>10 · Variants considered and rejected</h3>
+<ul class="rejected">
+  <li><strong>Per-place levels</strong> (applications, administration, My profile, each client): 3+N forms, a lock,
+    lock-out guards and break-glass, for a homelab that wants one answer.</li>
+  <li><strong>The factor grid</strong> and the <strong>four passkey uses</strong>: not monotone, unmeetable states,
+    and a security-key/synced split resting on the authenticator's own claim.</li>
+  <li><strong>Mail code as a second factor</strong>: only rescued users stranded without a factor; enrolment in the
+    flow does that.</li>
+  <li><strong>One form with "Email me a link"</strong>: no enumeration, but the owner wants name first; a link opens in
+    the mail reader's browser and loses the return target.</li>
+  <li><strong>Every admin entry a full new sign-in</strong>: replaced the browser's SSO session and asked the password
+    again for no gain over one held factor.</li>
+  <li><strong>Enrolment in My profile</strong>: whoever had the password added their own passkey.</li>
+  <li><strong>One code per user, never replaced while valid</strong>: a stranger's request blocked the user's own.</li>
+  <li><strong>"Also remove second factors" in the delete dialog</strong>, <strong>"Sign out everywhere"</strong> in the
+    admin menu, an <code>admin.signout</code> event: "Remove…" is one row below; My profile and <code>/logout</code>
+    already sign out everywhere; a sign-out changes nothing to audit.</li>
+  <li><strong>Masked address</strong> on the code page: tells the domain.</li>
+  <li><strong>A common-password list</strong> (embedded, or the HIBP range API): the owner wants no blocklist.</li>
+  <li><strong>Per-client sign-up</strong>: the owner wants one process for everything.</li>
+</ul>
+
+<h3>11 · Split, strictly in series (full: <a href="changes.html">changes.html</a>)</h3>
+<table>
+  <tr><th>#</th><th>Change</th><th>Carries</th></tr>
+  <tr><td>1</td><td><code>email-change-needs-credentials</code></td><td>email change needs <code>credentials</code>;
+    notice to the old address; req. 18 (email part)</td></tr>
+  <tr><td>2</td><td><code>password-rules</code></td><td>§6 rules; req. 19</td></tr>
+  <tr><td>3</td><td><code>identifier-first-sign-in</code></td><td>page 1, password page, page-1 key, same work, fixed
+    cookie size; req. 1–3</td></tr>
+  <tr><td>4</td><td><code>one-sign-in-setting</code></td><td>§1: the bar, stored levels, <code>acr_values=mfa</code>,
+    the PATCH check, the passkey checkbox (and hiding the passkey button), columns dropped, client policies gone,
+    sign-up server-wide, Settings page. Until 8, a session below the bar still
+    reaches My profile and enrols there; passkey registration no longer depends on passkey uses. Req. 8–10, 20, 21</td></tr>
+  <tr><td>5</td><td><code>sign-in-by-code</code></td><td>§3 and the code paths of §2: pending flow with stamp, step 3
+    before any password write, new-password page, check-your-email, Forgot, verification by code, "Send sign-in"
+    replacing the reset (endpoint and button), welcome and bootstrap mails, the sign-in-changed mail and revocation for
+    password writes, client band and theming on the new pages; retires <code>/password/*</code> and
+    <code>/login/email</code>. Req. 4–6, 11–15</td></tr>
+  <tr><td>6</td><td><code>admin-credential-actions</code></td><td>delete password, user page; req. 15 and 18 for
+    administrator actions</td></tr>
+  <tr><td>7</td><td><code>enrolment-in-sign-in</code></td><td>step 4, confirm before enrolment, recovery codes, lost
+    factor, enrolment links, PIN hint, <code>proved_at</code>; req. 7, 15 for enrolment</td></tr>
+  <tr><td>8</td><td><code>profile-show-remove</code></td><td>§4: list, chips, removal with proof, links; req. 16</td></tr>
+  <tr><td>9</td><td><code>email-only-sign-up</code></td><td>sign-up form without password; the link leads into
+    enrolment</td></tr>
+  <tr><td>10</td><td><code>admin-session</code></td><td>§5; req. 17</td></tr>
+  <tr><td>11</td><td><code>audit-factor-words</code></td><td>§6 words, statistics if it counts methods (fast lane)</td></tr>
+</table>
+<ul>
+  <li>Each change depends on the one before it and ships without an insecure or lock-out state: Forgot lands with its
+    held-factor step and new-password page; the reset is replaced in the same change that retires it.</li>
+  <li>Between 4 and 8, My profile still enrols as today; the key property holds from 8.</li>
+  <li>All full lane except 11.</li>
+</ul>
+
+<div class="open">
+<h2>Open</h2>
+<ol>
+  <li>None.</li>
+</ol>
+<p>Decided by the owner: server-wide sign-up; no password on the sign-up form; the numbers of §3–§5; built-in bar
+  + Second factor; only <code>acr_values=mfa</code>; lost passkeys never removed automatically; no "Also remove second
+  factors"; <code>amr</code> <code>["pwd"]</code> after a code; minimum 8, no common-password list; <code>credentials</code> gates removing another user's factors,
+  deleting their password and sending a sign-in (carol's three steps accepted: folder-scoped, and the user is mailed);
+  "Passkeys can sign in on their own" built-in off.</p>
+</div>
+
+<h2>Reviews</h2>
+<p>Reviewed once; findings folded in; review in the session scratchpad.</p>
+</main>
+</body>
+</html>
