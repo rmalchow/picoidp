@@ -3,7 +3,8 @@
 // rerunnable: whatever exists is used where it is and left unchanged. Every write is audited as
 // the system. Without SEED_PASSWORD nobody gets a password (sign in through "Forgot password" and
 // the mail in mailpit); with it, every seeded person and the admins' direct members (the bootstrap
-// admin) get it and their email is marked verified, which needs the idp's IDP_PASSWORD_PEPPER.
+// admin) get it and their email is marked verified, which needs the idp's IDP_PASSWORD_PEPPER;
+// SEED_PASSWORD_<USERNAME> gives one of them its own password instead.
 // Development and demo only: `development/dev seed` runs it, the picoidp-rp image carries it as
 // /seed; the release image never contains it.
 //
@@ -43,7 +44,7 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	pw, err := newPassword(os.Getenv("SEED_PASSWORD"), os.Getenv("IDP_PASSWORD_PEPPER"))
+	pw, err := newPassword(os.Getenv("SEED_PASSWORD"), overrides(os.Environ()), os.Getenv("IDP_PASSWORD_PEPPER"))
 	if err != nil {
 		return err
 	}

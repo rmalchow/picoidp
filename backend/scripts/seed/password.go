@@ -16,25 +16,63 @@ import (
 
 // password is SEED_PASSWORD with a hasher under the idp's pepper: every seeded person and every
 // direct member of admins (the bootstrap admin) gets it, and their email is marked verified, so
-// a demo can sign in without mail round trips. nil: nobody gets a password.
+// a demo can sign in without mail round trips. SEED_PASSWORD_<USERNAME> (the username upper-cased)
+// gives that one user its own password instead. nil: nobody gets a password.
 type password struct {
 	value  string
+	own    map[string]string // lower-cased username → its own password
 	hasher *auth.Hasher
+}
+
+// overridePrefix starts the per-user variables, e.g. SEED_PASSWORD_ALICE.
+const overridePrefix = "SEED_PASSWORD_"
+
+// overrides reads SEED_PASSWORD_<USERNAME> from environ ("KEY=value" entries), keyed by the
+// lower-cased username; empty values are ignored.
+func overrides(environ []string) map[string]string {
+	own := map[string]string{}
+	for _, kv := range environ {
+		k, v, _ := strings.Cut(kv, "=")
+		if name, ok := strings.CutPrefix(k, overridePrefix); ok && name != "" && v != "" {
+			own[strings.ToLower(name)] = v
+		}
+	}
+	return own
+}
+
+// of is the password user username gets.
+func (p *password) of(username string) string {
+	if v, ok := p.own[strings.ToLower(username)]; ok {
+		return v
+	}
+	return p.value
+}
+
+// name is the variable a user's password comes from, for messages.
+func (p *password) name(username string) string {
+	if _, ok := p.own[strings.ToLower(username)]; ok {
+		return overridePrefix + strings.ToUpper(username)
+	}
+	return "SEED_PASSWORD"
 }
 
 // minPassword is the coming rule's minimum (8), stricter than today's auth.MinPasswordLen.
 const minPassword = 8
 
-// newPassword pairs SEED_PASSWORD with IDP_PASSWORD_PEPPER, decoded as the idp decodes it.
-func newPassword(value, pepper string) (*password, error) {
+// newPassword pairs SEED_PASSWORD (and the per-user overrides, which need it) with
+// IDP_PASSWORD_PEPPER, decoded as the idp decodes it.
+func newPassword(value string, own map[string]string, pepper string) (*password, error) {
 	if value == "" {
+		if len(own) > 0 {
+			return nil, errors.New("SEED_PASSWORD_<USERNAME> needs SEED_PASSWORD for everyone else")
+		}
 		return nil, nil
 	}
 	p := decodePepper(pepper)
 	if p == nil {
 		return nil, errors.New("SEED_PASSWORD needs IDP_PASSWORD_PEPPER, the idp's own (base64 of at least 32 bytes)")
 	}
-	return &password{value: value, hasher: auth.NewHasher(p, nil)}, nil
+	return &password{value: value, own: own, hasher: auth.NewHasher(p, nil)}, nil
 }
 
 // decodePepper mirrors internal/config: standard or URL-safe base64, padded or not, ≥ 32 bytes.
@@ -51,16 +89,17 @@ func decodePepper(v string) []byte {
 // auth.MaxPasswordLen, and not the username, the email or the email's local part (ignoring case).
 // The message never quotes the password.
 func (p *password) check(username, email string) error {
-	switch n := utf8.RuneCountInString(p.value); {
+	value, name := p.of(username), p.name(username)
+	switch n := utf8.RuneCountInString(value); {
 	case n < minPassword:
-		return fmt.Errorf("SEED_PASSWORD must be at least %d characters long", minPassword)
+		return fmt.Errorf("%s must be at least %d characters long", name, minPassword)
 	case n > auth.MaxPasswordLen:
-		return fmt.Errorf("SEED_PASSWORD must be at most %d characters long", auth.MaxPasswordLen)
+		return fmt.Errorf("%s must be at most %d characters long", name, auth.MaxPasswordLen)
 	}
 	local, _, _ := strings.Cut(email, "@")
 	for _, v := range []string{username, email, local} {
-		if v != "" && strings.EqualFold(p.value, v) {
-			return fmt.Errorf("SEED_PASSWORD must not equal the username, the email or the email's local part of user %s", username)
+		if v != "" && strings.EqualFold(value, v) {
+			return fmt.Errorf("%s must not equal the username, the email or the email's local part of user %s", name, username)
 		}
 	}
 	return nil
@@ -86,7 +125,9 @@ func (s *seeder) adminMembers(admins uuid.UUID) ([]directory.User, error) {
 // checkPasswords refuses the password before anything is written if it fails the rule for any
 // user it would be set on: the seeded people (as they are, or as they will be) and the admins.
 func (s *seeder) checkPasswords(admins []directory.User) error {
+	targets := map[string]bool{}
 	for _, p := range s.people() {
+		targets[strings.ToLower(p.username)] = true
 		email := p.username + "@" + s.domain
 		if u, err := s.dir.UserByLogin(s.ctx, p.username); err == nil {
 			email = u.Email
@@ -98,8 +139,15 @@ func (s *seeder) checkPasswords(admins []directory.User) error {
 		}
 	}
 	for _, u := range admins {
+		targets[strings.ToLower(u.Username)] = true
 		if err := s.pw.check(u.Username, u.Email); err != nil {
 			return err
+		}
+	}
+	// An override for nobody the seed sets a password on is a typo: refuse rather than ignore it.
+	for name := range s.pw.own {
+		if !targets[name] {
+			return fmt.Errorf("%s%s names no seeded person and no member of admins", overridePrefix, strings.ToUpper(name))
 		}
 	}
 	return nil
@@ -113,7 +161,7 @@ func (s *seeder) setPassword(u directory.User) error {
 	}
 	same := false
 	if c.PasswordHash != nil {
-		ok, rehash, _ := s.pw.hasher.Verify(s.ctx, s.pw.value, *c.PasswordHash)
+		ok, rehash, _ := s.pw.hasher.Verify(s.ctx, s.pw.of(u.Username), *c.PasswordHash)
 		same = ok && !rehash
 	}
 	if same && u.EmailVerified {
@@ -122,7 +170,7 @@ func (s *seeder) setPassword(u directory.User) error {
 	}
 	err := s.gdb.WithContext(s.ctx).Transaction(func(tx *gorm.DB) error {
 		if !same {
-			h, err := s.pw.hasher.Hash(s.ctx, s.pw.value)
+			h, err := s.pw.hasher.Hash(s.ctx, s.pw.of(u.Username))
 			if err != nil {
 				return err
 			}

@@ -132,12 +132,12 @@ func TestSeed(t *testing.T) {
 
 		// SEED_PASSWORD: refused before any write when it breaks the coming rule for anyone.
 		pepper := base64.StdEncoding.EncodeToString(make([]byte, 32))
-		if _, err := newPassword("long enough", "short"); err == nil {
+		if _, err := newPassword("long enough", nil, "short"); err == nil {
 			t.Error("accepted a bad pepper")
 		}
 		gdb.Model(&directory.AuditEvent{}).Count(&events)
 		for _, bad := range []string{"seven77", "ALICE@elsewhere.org", "bob@example.org", "admin@example.org", "e2e-admin"} {
-			pw, err := newPassword(bad, pepper)
+			pw, err := newPassword(bad, nil, pepper)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -150,7 +150,7 @@ func TestSeed(t *testing.T) {
 			t.Errorf("a refused password wrote %d events", after-events)
 		}
 		// A good one goes to all 26 (25 people, the bootstrap admin), with their emails verified; a rerun changes nothing.
-		pw, err := newPassword("demo-password-1", pepper)
+		pw, err := newPassword("demo-password-1", nil, pepper)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -174,6 +174,37 @@ func TestSeed(t *testing.T) {
 		gdb.Model(&directory.AuditEvent{}).Count(&after)
 		if after != events {
 			t.Errorf("password rerun wrote %d events", after-events)
+		}
+
+		// SEED_PASSWORD_<USERNAME>: alice gets her own, everyone else keeps SEED_PASSWORD.
+		own := overrides([]string{"SEED_PASSWORD_ALICE=alice-own-pw-9", "SEED_PASSWORD_=x", "OTHER=y"})
+		if len(own) != 1 || own["alice"] != "alice-own-pw-9" {
+			t.Fatalf("overrides: %v", own)
+		}
+		if _, err := newPassword("", own, pepper); err == nil {
+			t.Error("accepted overrides without SEED_PASSWORD")
+		}
+		for name, bad := range map[string]string{"alice": "Alice", "nobody": "long enough 1"} {
+			pw, _ := newPassword("demo-password-1", map[string]string{name: bad}, pepper)
+			if _, _, err := apply(ctx, gdb, dir, acc, "example.org", pw, io.Discard); err == nil ||
+				!strings.Contains(err.Error(), "SEED_PASSWORD_"+strings.ToUpper(name)) {
+				t.Errorf("override %s: %v", name, err)
+			}
+		}
+		pw, _ = newPassword("demo-password-1", own, pepper)
+		if set, _, err := apply(ctx, gdb, dir, acc, "example.org", pw, io.Discard); err != nil || set != 1 {
+			t.Errorf("override run: created %d, %v", set, err)
+		}
+		c = credential{}
+		gdb.Where("id = ?", alice.ID).Take(&c)
+		if ok, _, _ := pw.hasher.Verify(ctx, "alice-own-pw-9", *c.PasswordHash); !ok {
+			t.Error("alice's own password not set")
+		}
+		bob, _ = dir.UserByLogin(ctx, "bob")
+		var bc credential
+		gdb.Where("id = ?", bob.ID).Take(&bc)
+		if ok, _, _ := pw.hasher.Verify(ctx, "demo-password-1", *bc.PasswordHash); !ok {
+			t.Error("bob lost the shared password")
 		}
 	})
 }

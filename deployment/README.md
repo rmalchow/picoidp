@@ -338,5 +338,8 @@ docker run --rm --entrypoint /seed -v <volume>:/data \
   be at least 8 characters and not equal (ignoring case) any of their usernames, emails or email
   local parts; the seed refuses it otherwise, before writing anything. Unset: nobody gets a password.
   With it, the dev-only test account `e2e-admin` is not created: the bootstrap admin administers.
+- `SEED_PASSWORD_<USERNAME>` (optional, needs `SEED_PASSWORD`): that user's own password instead, e.g.
+  `SEED_PASSWORD_ADMIN`, `SEED_PASSWORD_ALICE` (the username upper-cased). Same rule; a variable naming
+  nobody the seed sets a password on is refused.
 - `IDP_PASSWORD_PEPPER`: required with `SEED_PASSWORD`, and exactly the idp's, or no password works.
   `IDP_KEY_ENCRYPTION_KEY` is not needed.
