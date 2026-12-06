@@ -579,19 +579,19 @@ func (s *seeder) policy() error {
 	return nil
 }
 
-// drawLogo is a 480×120 logo: a rounded square in c with a white ring, and bars standing in for
-// a name, on transparent ground.
+// drawLogo is a 480×120 logo for the example brands: a disc in c with a white triangle pointing
+// up, and bars standing in for a name, on transparent ground. Nothing like PicoIDP's own mark.
 func drawLogo(c color.RGBA, bars int) image.Image {
 	img := image.NewNRGBA(image.Rect(0, 0, 480, 120))
 	for y := range 120 {
 		for x := range 120 {
 			dx, dy := float64(x)-59.5, float64(y)-59.5
-			ax, ay := math.Abs(dx), math.Abs(dy)
-			if ax > 48 || ay > 48 || (ax > 36 && ay > 36 && math.Hypot(ax-36, ay-36) > 12) {
-				continue // outside the rounded square
+			if math.Hypot(dx, dy) > 50 {
+				continue // outside the disc
 			}
 			img.Set(x, y, c)
-			if r := math.Hypot(dx, dy); r > 18 && r < 30 {
+			// The triangle: apex at (59.5, 30), base from y 80, half width growing 0.6 per pixel down.
+			if dy > -29.5 && dy < 20.5 && math.Abs(dx) < (dy+29.5)*0.6 {
 				img.Set(x, y, color.White)
 			}
 		}
