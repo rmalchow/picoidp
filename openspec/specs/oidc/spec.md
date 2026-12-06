@@ -64,7 +64,8 @@ exact strings with the client's registered redirect URIs. An unknown client, or 
 redirect URI, SHALL be answered with an error page and never with a redirect. Every other problem SHALL be
 answered by redirecting to the redirect URI with `error`, the request's `state` and `iss`: a response type
 other than `code`, a scope without `openid`, a missing code challenge or a method other than `S256`, a
-client not allowed `authorization_code`, a request object, and a request too long to survive the sign-in.
+client not allowed `authorization_code`, a request object, a parameter given more than once, a
+`response_mode` other than `query`, and a request too long to survive the sign-in.
 Unknown scopes SHALL be ignored; `offline_access` SHALL be dropped unless the client is allowed
 `refresh_token`. There SHALL be no consent step.
 
@@ -79,6 +80,14 @@ Unknown scopes SHALL be ignored; `offline_access` SHALL be dropped unless the cl
 #### Scenario: Unknown scope
 - **WHEN** the client `wiki` requests `openid email calendar`
 - **THEN** the authorization proceeds with the scopes `openid email`
+
+#### Scenario: Repeated parameter
+- **WHEN** the client `wiki` is requested with `scope` given twice and `state=xyz`
+- **THEN** the response redirects to the redirect URI with `error=invalid_request` and `state=xyz`
+
+#### Scenario: Unsupported response mode
+- **WHEN** the client `wiki` is requested with `response_mode=form_post`
+- **THEN** the response redirects to the redirect URI with `error=invalid_request`
 
 ### Requirement: Sign-in for authorization
 An authorization request SHALL need what the sign-in setting requires and, when `acr_values` contains
@@ -427,14 +436,20 @@ by the request's own limits alone. A post-logout redirect URI SHALL be honoured 
 the hint or by `client_id`, which SHALL agree when both are given; otherwise the response SHALL be an error
 page and nothing SHALL end. An ID token hint SHALL be accepted only when signed by a published key of the
 idp, expired or not; a hint that is not accepted SHALL be answered with an error page, and nothing SHALL
-end. When the hint names the current session, the session SHALL end without asking;
-otherwise a signed-in user SHALL be asked to confirm with a form protected like every sign-out form.
-Ending SHALL delete the session, revoke every sign-in made in it, clear the session cookie and redirect to
-the post-logout redirect URI with `state`, or to `/login` without one.
+end. A signed-in user SHALL always be asked, with a form protected like every sign-out form, hint or no hint:
+to sign out, and, when the request names a client, to stay signed in. Signing out SHALL delete the
+session, revoke every sign-in made in it and clear the session cookie; staying signed in SHALL revoke
+only the named client's sign-ins made in the session, keep the session and redirect to My profile
+(`/profile/`). Signing out SHALL then redirect to the post-logout redirect URI with `state`, or to
+`/login` without one.
 
 #### Scenario: Logout with a hint
-- **WHEN** `wiki` sends alice to `/oauth2/logout` with an ID token of her current session, its registered post-logout URI and `state=abc`
+- **WHEN** `wiki` sends alice to `/oauth2/logout` with an ID token of her current session, its registered post-logout URI and `state=abc`, and she chooses "Sign out"
 - **THEN** her session ends, `wiki`'s refresh token from that session is refused, and the response redirects to that URI with `state=abc`
+
+#### Scenario: Stay signed in
+- **WHEN** `wiki` sends alice to `/oauth2/logout` with an ID token of her current session and its registered post-logout URI, and she chooses "Stay signed in"
+- **THEN** her session remains and `crm` lets her in without a sign-in, `wiki`'s refresh token from that session is refused, and the response redirects to `/profile/`
 
 #### Scenario: Unregistered post-logout URI
 - **WHEN** a logout request names `post_logout_redirect_uri=https://evil.example/`
@@ -514,7 +529,7 @@ as well.
 
 #### Scenario: Profile short of the setting
 - **WHEN** a second factor is required and bob, who has no second factor, signs in with his password at `/login?return=/profile/security`
-- **THEN** bob reaches `/profile/security`, whose "Add an authenticator app" links to `/login?enrol=totp`
+- **THEN** bob reaches `/profile/security` without adding a second factor, Security offers none to add, and his authorization for crm afterwards links to `/login?enrol=second-factor`
 
 #### Scenario: Refresh after a method was switched off
 - **WHEN** alice signed in to crm with `offline_access` with her password and TOTP code, and `second_factors` is then set to `[passkey]`

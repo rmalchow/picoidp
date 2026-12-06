@@ -204,7 +204,8 @@ deleted; the others SHALL be deleted by a periodic purge.
 The page a sign-in returns to SHALL be taken from the `return` parameter only when it is a path on the
 idp's own origin: starting with a single `/`, without scheme or host, and containing no backslash, no dot
 segment and no control character, whether raw or percent-decoded. Any other value SHALL be replaced by
-`/profile/`. The redirect SHALL carry the accepted value unchanged.
+`/profile/`. The redirect SHALL carry the accepted value unchanged. A link from a sign-in page back
+to `/login` SHALL carry `return` only when the page has a target.
 
 #### Scenario: Foreign target
 - **WHEN** `/login?return=//evil.example/` is signed in through
@@ -217,6 +218,10 @@ segment and no control character, whether raw or percent-decoded. Any other valu
 #### Scenario: Own path with a query
 - **WHEN** `/login?return=/oauth2/authorize?client_id=wiki` is signed in through
 - **THEN** the response redirects to `/oauth2/authorize?client_id=wiki`
+
+#### Scenario: No target, no parameter
+- **WHEN** `/signup` is opened without `return`
+- **THEN** its "Back to sign in" link points at `/login`
 
 ### Requirement: Root page
 `GET /` SHALL redirect to `/profile/` when the request carries a valid session and to `/login`
@@ -243,7 +248,7 @@ host, and redirect to `/login`.
 Every write of a password hash (change, a password chosen after a sign-in code or by an enrolment link, rehash, sign-up) SHALL record an audit event in the same
 transaction, naming the user and how the password was set, and SHALL NOT include the hash or the
 password. An administrator's deletion of a password SHALL be recorded as `user.password.remove`, naming
-the administrator as actor.
+the administrator as actor. A password write SHALL NOT change the user's `updated_at`.
 
 #### Scenario: Code recorded
 - **WHEN** alice chooses a new password after "Forgot your password?" and its code
@@ -252,6 +257,10 @@ the administrator as actor.
 #### Scenario: Sign-up recorded
 - **WHEN** nina's account is created from her sign-up link
 - **THEN** a `user.password.set` event targets nina with detail `{"via":"signup"}`
+
+#### Scenario: User not touched
+- **WHEN** alice's password is set, by alice after a sign-in code or by the dev seed
+- **THEN** alice's `updated_at` is what it was before
 
 ### Requirement: Bootstrap administrator's password
 When the bootstrap creates the first administrator, the binary SHALL email that user a welcome naming
@@ -404,9 +413,11 @@ SHALL be logged without codes, tokens, links carrying them, or SMTP credentials.
 ### Requirement: Page responses
 Every server-rendered page SHALL be sent with `Cache-Control: no-store`, `Referrer-Policy: no-referrer`,
 `X-Content-Type-Options: nosniff` and a Content-Security-Policy allowing only the idp's own stylesheets,
-images and fonts, no inline style and no framing. It SHALL allow no scripts, except that the sign-in page
-and the second-factor page SHALL allow scripts from the idp itself, and no inline script. Without scripts,
-every sign-in method except passkeys SHALL work.
+images and fonts, no inline style and no framing. It SHALL allow no scripts, except that the pages
+offering a passkey and the recovery codes page SHALL allow scripts from the idp itself, and no inline
+script. Without scripts, every
+sign-in method except passkeys SHALL work, and the recovery codes page SHALL work except its copy
+button, which SHALL then not be shown.
 
 #### Scenario: Code page
 - **WHEN** `/login/code` is served
@@ -415,6 +426,10 @@ every sign-in method except passkeys SHALL work.
 #### Scenario: Sign-in page
 - **WHEN** `/login` is served
 - **THEN** its Content-Security-Policy contains `script-src 'self'` and no `'unsafe-inline'`
+
+#### Scenario: Recovery codes page
+- **WHEN** the recovery codes are shown after a first second factor
+- **THEN** the page's Content-Security-Policy contains `script-src 'self'` and no `'unsafe-inline'`, and its copy button is hidden until the script shows it
 
 #### Scenario: Themed sign-in page
 - **WHEN** `/login` is served with a theme that sets an accent, a logo and a background
@@ -426,7 +441,9 @@ password check or `sign-in` code of such a user, the pending sign-in flow SHALL 
 holding the return target. `/login/mfa` SHALL offer the user's factors of the second-factor methods
 switched on, a TOTP code and every passkey; where the user holds none of those, every factor they hold;
 and a recovery code while any remains. Where it offers passkeys but not the TOTP secret the user holds,
-it SHALL say that the server accepts only a passkey there. A factor it does not offer SHALL be refused
+it SHALL say that the server accepts only a passkey there. The recovery-code form SHALL be shown in
+place of the other forms, not beside them: when asked for (`?use=recovery`), after a wrong recovery
+code, and when it is the only factor offered; the page SHALL link from one view to the other. A factor it does not offer SHALL be refused
 as wrong. A correct factor SHALL, after a sign-in code, continue with the new-password step, and
 otherwise continue with the confirm code, the enrolment step or the session as those require, adding
 the kind `totp`, `recovery` or `passkey`. A wrong factor SHALL be answered with 401 and no session. A
@@ -473,6 +490,10 @@ otherwise redirect to `/login`.
 #### Scenario: Recovery code
 - **WHEN** alice, whose email is verified, after her password posts a recovery code to `/login/mfa`
 - **THEN** no session is created, a `confirm` code is mailed and the response redirects to `/login/code`
+
+#### Scenario: Recovery code in place of the authenticator
+- **WHEN** alice, who has a TOTP secret and recovery codes, follows "Use a recovery code" on `/login/mfa`
+- **THEN** the page shows the recovery-code form alone, with one Verify button, and a link back to the authenticator app
 
 ### Requirement: Passkey sign-in
 `/login` and `/login/password` SHALL offer signing in with a passkey without a username or password while
@@ -563,7 +584,11 @@ one whose flag is on.
 ### Requirement: TOTP
 A user SHALL have at most one TOTP secret: 160 random bits, used with HMAC-SHA1, six digits and 30-second
 steps (RFC 6238), stored only encrypted under the key encryption key and bound to its user. A secret SHALL
-take effect only once a correct code for it has been entered. A code SHALL be accepted for the current
+take effect only once a correct code for it has been entered. A secret being set up SHALL be carried
+only in a set-up state sealed for 5 minutes and bound to its sign-in flow. A wrong code SHALL show the
+same secret again without extending those 5 minutes; a posted state no longer valid SHALL be answered
+with a new secret, saying that the QR code is new. The page SHALL name what an authenticator app is
+and show the key as text in groups of four characters. A code SHALL be accepted for the current
 step and the one before and after, and only for a step later than the last one accepted for the user, so
 that no code is accepted twice, also not by concurrent requests.
 
@@ -578,6 +603,18 @@ that no code is accepted twice, also not by concurrent requests.
 #### Scenario: Stored form
 - **WHEN** the `totp_secrets` table is read
 - **THEN** no column holds the seed in plain text
+
+#### Scenario: Wrong code keeps the QR code
+- **WHEN** bob, adding an authenticator app, posts a wrong code and then the current code of the secret first shown
+- **THEN** the first answer is 401 showing the same key and set-up state and storing no secret, and the second adds that secret
+
+#### Scenario: Expired set-up
+- **WHEN** bob posts a code 6 minutes after the authenticator page was shown
+- **THEN** the answer shows a new key and says the set-up expired and the QR code is new
+
+#### Scenario: State dead after success
+- **WHEN** bob's set-up state and flow cookie are posted again after his authenticator was added
+- **THEN** nothing is stored and the browser is sent to `/login`
 
 ### Requirement: Passkeys
 Passkeys SHALL be registered for the issuer's host name, without port, as relying party ID, as
@@ -618,7 +655,9 @@ SHALL be refused, and a passkey's last use SHALL be recorded.
 ### Requirement: Recovery codes
 Recovery codes SHALL be issued in sets of ten, each of 50 random bits, stored only as an HMAC-SHA256 under
 a key derived from the key encryption key, and shown only in the response that issued them, in the sign-in flow on a page of their own after the factor
-was added. A set SHALL be
+was added. That page SHALL offer copying all ten codes, one per line, with a button where the browser
+allows it, and SHALL let the user go on only once the box "Yes, I stored these safely" is ticked, also
+without scripts. A set SHALL be
 issued when a user without a second factor adds one, and SHALL replace any previous set when issued on
 request. A code SHALL be usable once, in place of another factor at the second-factor step; case, spaces
 and hyphens SHALL be ignored on entry. Removing a user's last second factor SHALL delete their recovery
@@ -631,6 +670,10 @@ codes. A user's TOTP secret, passkeys and recovery codes SHALL be deleted with t
 #### Scenario: Last factor removed
 - **WHEN** alice removes her TOTP secret while she has no passkey
 - **THEN** her recovery codes are deleted and `/login` no longer asks her for a second factor
+
+#### Scenario: Stored before going on
+- **WHEN** bob's recovery codes are shown after his first authenticator app
+- **THEN** the page offers "Copy" and a box "Yes, I stored these safely", and its way on is disabled until the box is ticked
 
 ### Requirement: Second-factor changes audited
 Every addition, renaming and removal of a TOTP secret or passkey and every issue of recovery codes SHALL
@@ -932,7 +975,11 @@ SHALL NOT be logged. Each send SHALL record a `signin.code.send` event naming it
 
 ### Requirement: Code step
 `/login/code` SHALL say "Check your email" and that the code is valid for 10 minutes, without naming the
-address, and SHALL take the code, offer sending a new code and offer a way back to `/login`. It SHALL
+address, and SHALL say why the code is asked by what asked for it, never by anything about the account
+beyond what the page sequence already showed: to reset the password after "Forgot your password?",
+that the account has no password yet for another `sign-in` code, to make sure it is the user for a
+`confirm` code, and as the second step for a `second-factor` code. It SHALL take
+the code, offer sending a new code and offer a way back to `/login`. It SHALL
 work without scripts. An empty code SHALL be answered with 401 and not counted. A wrong code SHALL be
 answered with 401 and no session. A correct `sign-in` code SHALL continue with the second-factor step for
 a user with a second factor and otherwise with the new-password step; a correct `confirm` code SHALL
@@ -955,6 +1002,14 @@ from one client address it SHALL start nothing.
 - **WHEN** carl was mailed a `second-factor` code, `mail` is switched off, and carl posts the code
 - **THEN** no session is created and he is sent to `/login`
 
+#### Scenario: Why the code, after Forgot
+- **WHEN** "Forgot your password?" is pressed for `alice` and for a name no account has
+- **THEN** both code pages say "To reset your password, enter the code we sent. Valid for 10 minutes."
+
+#### Scenario: New code notice
+- **WHEN** carl asks for a new code, whether or not a mail goes out
+- **THEN** the page says "If we can reach your address, a new code is on its way (at most one a minute, a few a day). Use the newest code you got, and check your spam folder."
+
 ### Requirement: Forgot password
 "Forgot your password?" on `/login/password` SHALL be a form posted to `/login/forgot`, counted per client
 address under the sign-in throttle, and SHALL answer every name alike, in content, flow cookie size and
@@ -973,7 +1028,7 @@ password is written; the new-password step SHALL follow.
 ### Requirement: New password step
 `/login/password-new` SHALL be reached only after a correct `sign-in` code, or the password of an
 enrolment link naming `password`, and the second-factor step when the user has a second factor. It SHALL
-say "Choose a password", state the password rules, and hold the username in a hidden field with
+say "Choose a password", show the user's username, state the password rules, and hold the username in a hidden field with
 `autocomplete="username"` and two password fields with `autocomplete="new-password"`. A password the
 rules accept and repeated alike SHALL be written, add the kind `password` and the method `pwd`, and
 the sign-in SHALL continue with the enrolment step where it applies, else complete with the methods
@@ -987,6 +1042,10 @@ with 400 and write nothing.
 #### Scenario: Mismatch
 - **WHEN** carl posts two different passwords
 - **THEN** the response is 400 and no password is written
+
+#### Scenario: Username shown
+- **WHEN** bea, who signed in for the first time with her email address, reaches "Choose a password"
+- **THEN** the page says "Your username is bea.tanaka133."
 
 ### Requirement: Email verification by code
 A user's address SHALL become verified only through a sign-up link or a correct mail code. A sign-in
@@ -1050,7 +1109,9 @@ when the setting is met. A password SHALL be added first where an enrolment link
 the user has none and `passkey_sign_in` is off or the user has no passkey. Nothing SHALL be enrolled
 before every earlier step passed. The choices SHALL be posted, never followed by a link. A new
 authenticator SHALL replace the user's TOTP secret; a passkey SHALL never be removed by the flow.
-Adding a factor SHALL create the session with the factor's kind added, recording the factor as
+The step SHALL name what it adds in its page title and heading alike, in plain words ("Set up two-step
+sign-in", "Add a passkey"); declining an optional replacement ("Skip, sign me in") and ending the
+sign-in ("Stop signing in") SHALL be labelled apart. Adding a factor SHALL create the session with the factor's kind added, recording the factor as
 proved; the user's first second factor SHALL issue a set of recovery codes, shown once after it. A
 passkey added without user verification SHALL be followed by the advice to give the key a PIN to sign
 in with it alone, only while `passkey_sign_in` is on.
@@ -1081,7 +1142,7 @@ in with it alone, only while `passkey_sign_in` is on.
 
 #### Scenario: Replacement after a recovery code
 - **WHEN** `second_factors` is `[totp, passkey]` and alice signs in with her password, a recovery code and the confirm code
-- **THEN** the sign-in offers a new authenticator app or a passkey and "Not now", and a new authenticator replaces her old TOTP secret
+- **THEN** the sign-in offers a new authenticator app or a passkey, "Skip, sign me in" and "Stop signing in", and a new authenticator replaces her old TOTP secret
 
 #### Scenario: PIN hint
 - **WHEN** `passkey_sign_in` is on and alice adds a security key that answers without user verification
@@ -1118,7 +1179,9 @@ once the user chooses an authenticator app or a passkey.
 ### Requirement: Enrolment links
 `GET /login?enrol=` with `password`, `totp`, `passkey`, `second-factor` or `proof` SHALL serve the first
 sign-in page and change nothing; with a session it SHALL show the session's user's name with "Cancel" in place of
-the name field. Its form SHALL start a sign-in that asks the first factor and every held factor as
+the name field. In place of the sign-in page's heading, message and sign-up link it SHALL say what the
+link is for ("Change your password", "Confirm it's you", …) and, unless it only proves, that the user
+confirms it is them first. Its form SHALL start a sign-in that asks the first factor and every held factor as
 always, then adds what the link names where its method is on, then replaces the session as a sign-in
 does. `proof` ("Confirm it's you") SHALL add nothing beyond what the sign-in itself requires: the new
 session records the held factor proved; after a recovery code, the time of the `confirm` code that
@@ -1144,4 +1207,53 @@ password or passkey SHALL be refused as a wrong one.
 #### Scenario: Confirm it's you
 - **WHEN** alice, signed in with her password alone, follows `/login?enrol=proof&return=/profile/security` and posts her password and her authenticator's code
 - **THEN** nothing is enrolled, and the response redirects to `/profile/security` with a new session recording the code as proved
+
+#### Scenario: Says what it is for
+- **WHEN** alice, signed in, opens `/login?enrol=password&return=/profile/security` while sign-up is open and a theme sets a heading and a message
+- **THEN** the page says "Change your password" and "First confirm it's you.", without the theme's heading and message and without "No account? Create one"
+
+### Requirement: Page top bar
+Every server-rendered page SHALL begin with a top bar across the window's full width, drawn to the same
+written values as the profile and admin apps' top bar: height, padding, bottom border, opaque background,
+no shadow. Its left SHALL hold the brand the theming capability defines, linking to `/`. When a page of the
+sign-in flow is rendered for a request with a valid session, or for the session the response starts, its
+right SHALL hold
+the user's avatar, or else their initials, and display name as one control that opens, without script, a
+menu offering "My profile" (`/profile/`) and "Sign out" (`/logout`); otherwise, and on the attributions page,
+which is the same for every visitor, the right SHALL be empty. The
+card SHALL stay below the bar, the client band inside the card; on a narrow window the card SHALL start
+directly below the bar.
+
+#### Scenario: Signed out
+- **WHEN** `/login` is served to a request without a session
+- **THEN** the top bar holds the brand and no account menu
+
+#### Scenario: Signed in
+- **WHEN** alice, signed in, opens `/logout`
+- **THEN** the top bar's right holds her avatar or initials and display name, opening a menu with "My profile" and "Sign out"
+
+#### Scenario: Session started by the page's response
+- **WHEN** bob completes his first authenticator in a sign-in and is shown his recovery codes
+- **THEN** that page carries the account menu
+
+#### Scenario: Phone
+- **WHEN** `/login` is shown 390 pixels wide
+- **THEN** the card starts directly below the top bar, not centred in the window
+
+### Requirement: Form errors
+A page's error SHALL be shown below its heading and introduction, above its form. When the error is about
+one input, that input SHALL be marked invalid to assistive technology, described by the error, and drawn
+with the error colour.
+
+#### Scenario: Wrong password
+- **WHEN** alice posts a wrong password on `/login/password`
+- **THEN** "Wrong username or password." stands below the heading, and the password field carries `aria-invalid="true"` and points to the error
+
+#### Scenario: Passwords differ
+- **WHEN** a new password and its repetition differ on `/login/password-new`
+- **THEN** the error stands below the heading and the repetition field is marked invalid
+
+#### Scenario: Error not about a field
+- **WHEN** a passkey is refused on the second-factor page
+- **THEN** the error stands below the heading and no field is marked invalid
 

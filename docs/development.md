@@ -34,6 +34,11 @@ its own data set; nothing is copied between databases. `dev reset` deletes the d
 only (`development/data/sqlite/`, or the `idp_postgres` / `idp_mariadb` volume). `dev down` stops every
 database, whichever `DEV_DB` started it.
 
+**After pulling 0.3.0 (object-query):** the migrations restarted with one baseline, and a database
+created by 0.2.x or earlier is refused at start ("database was created by PicoIDP 0.2.x or earlier").
+Run `development/dev reset` once for each `DEV_DB` you use, then `development/dev up` and
+`development/dev seed`.
+
 SQLite is the default because it needs no extra container and is what most small deployments run.
 It serialises writers, which is fine for one instance; deployments that need more run PostgreSQL.
 
@@ -82,8 +87,8 @@ code mailed to mailpit (https://mail.$BASE_DOMAIN), then you choose a password; 
 "Forgot your password?" with `admin` mails a code the same way (the address is verified by then).
 
 `dev up` likewise generates `IDP_KEY_ENCRYPTION_KEY` once (it encrypts TOTP secrets and keys the
-recovery codes; changing it makes both stop working). Second factors are added in the sign-in itself
-(`/login?enrol=…`, which the profile app's Security section links to), never in the profile app. Passkeys work only on `https://www.$BASE_DOMAIN`, the host of `IDP_BASE_URL`: WebAuthn binds
+recovery codes; changing it makes both stop working). Second factors are added in the sign-in itself,
+when it asks for one, never in the profile app (which links only `/login?enrol=password` and `…=proof`). Passkeys work only on `https://www.$BASE_DOMAIN`, the host of `IDP_BASE_URL`: WebAuthn binds
 them to that host name, so the `www.idp.localhost` alias cannot create or use them.
 
 How users sign in is one server-wide setting (admin app, Settings › Sign-in): the second factors
@@ -100,7 +105,7 @@ blocked. The tests use the
 software authenticator in `backend/internal/auth/authtest`. `IDP_PASSKEY_LEVEL` and the old
 `IDP_SETTING_REQUIRE_*` / `IDP_SETTING_PASSKEY_KEY*` variables and `IDP_SETTING_SIGN_IN` are gone:
 remove them from an old `development/.env` (a removed `IDP_SETTING_*` with a value stops the start;
-`IDP_SETTING_SECOND_FACTORS` replaces the last). The upgrading migration (00028) ends every session, so sign in again after pulling it. Details: `deployment/README.md`.
+`IDP_SETTING_SECOND_FACTORS` replaces the last). Details: `deployment/README.md`.
 
 The idp trusts `X-Forwarded-For` from the private ranges (`IDP_TRUSTED_PROXIES`), so the sign-in
 throttle and the session list in the profile app see the browser's address behind Traefik. Once signed
@@ -172,7 +177,7 @@ used where it is and left unchanged, existing memberships, entries and admission
 second run creates nothing. Every write is audited as `system`. The last line counts what was created
 and what existed.
 
-**Signing in.** The seed sets no password, and its users' addresses are not verified; for 7 days
+**Signing in.** Without `SEED_PASSWORD` (below) the seed sets no password, and its users' addresses are not verified; for 7 days
 after seeding they may receive sign-in codes. Sign in as the user, take the code from mailpit
 (https://mail.$BASE_DOMAIN) and choose a password; the code verifies the address too. After the 7
 days, sign in as `admin`, open the user's page and use **Send sign-in** first. Accounts worth trying in the
@@ -185,6 +190,41 @@ admin app:
 | ivan | `members` on two groups only |
 | walter | an auditor: `read` on everything |
 | peggy (or any support member) | `credentials` across `staff` |
+
+**Signing in with a password.** `SEED_PASSWORD=… development/dev seed` gives every seeded person
+and the admins' direct members (the bootstrap admin) that password and marks their email verified;
+`dev seed` passes the idp's `IDP_PASSWORD_PEPPER` from `development/.env` along. The password must
+pass the idp's rule for every one of them (not a username or email), or the seed stops before
+writing anything.
+
+### Customers: a large directory
+
+`SEED_MODE=customers development/dev seed` builds a directory for trying the admin app and the
+listings at size, instead of the sample above (run both, in either order, to have both):
+
+- a root folder `Customers` with one folder per customer (`acme-0001`, `globex-0002`, …), each
+  holding the folders `users`, `groups` and `clients`;
+- `SEED_USERS` people (default 20,000) spread over `SEED_CUSTOMERS` customers (default 100), a few
+  big customers and many small ones, at least 5 each; usernames like `anna.schmidt042`, emails
+  `<username>@<customer>.$BASE_DOMAIN`;
+- about one group per five people per customer (`acme-0001-staff`, `acme-0001-engineering`, …,
+  `acme-0001-team-17`): the first holds about 60% of the customer's people, the k-th about 60%/k;
+- one or two clients per customer (`acme-0001-portal`, `acme-0001-crm`) admitting the biggest group
+  and up to two others;
+- per customer a delegated administrator `admin.<customer>` (in its `users` folder) holding
+  `write`, `members` and `credentials` recursively on the customer's folder.
+
+Names and sizes come from a fixed random seed: every run on an empty database builds the same
+directory (the ids aside). It is written in bulk, multi-row inserts in one transaction (about 5 s
+for the defaults on SQLite and PostgreSQL, 2 s on MariaDB), and audited by **one** event, the
+`folder.create` of `Customers`, whose detail counts what was created; the objects have no events of
+their own. It runs **once**: when a root folder `Customers` exists, it does nothing (delete the
+folder's contents, or `development/dev reset`, to build it again).
+
+With `SEED_PASSWORD` every customer user, the delegates included, gets that password and a verified
+email; it is hashed once and the hash shared, since hashing 20,000 times would take minutes.
+`SEED_PASSWORD_<USERNAME>` is refused in this mode. Without it, the users sign in by the code mailed
+to mailpit, as above.
 
 ## Preconfigured settings
 
@@ -330,7 +370,12 @@ include path; it is source, not a library.
   Node. The release image builds the app in its own Node stage (`deployment/Dockerfile`). Air ignores
   `internal/spa/dist`, so a local `ng build` does not restart the dev binary; it does not reload the
   embedded build either (restart the idp service to serve a new local build on port 8380).
-- **Checks.** `development/dev ui-check` runs `frontend/scripts/check.sh` (`npm ci` when needed,
+- **Fonts.** The apps bundle no font: they link the idp's `/static/fonts/fonts.css`, as the sign-in
+  pages and the docs do. `backend/internal/web/static/fonts/` is generated from the
+  `@fontsource-variable/*` packages by `npm run fonts` (in `frontend/`, `scripts/fonts.mjs`) and
+  committed, so a binary built without Node still has its fonts; run it after bumping a font package.
+  `ui-check` fails when the directory differs from a fresh generation.
+- **Checks.** `development/dev ui-check` runs `frontend/scripts/check.sh` (`npm ci` when needed, the fonts' freshness,
   `ng build` and `ng test --watch=false` (vitest) of both apps) in the profile-ui image; CI's
   `frontend:check` job runs the same script.
 

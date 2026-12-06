@@ -30,8 +30,7 @@ after the upgrade is lost.
 
 On MariaDB, DDL statements commit immediately, so a migration interrupted halfway (a crash, a
 killed container) leaves part of it applied without recording its version. The migrations are written
-to be re-run safely: just start again. Leftover tables such as `memberships_nested` found outside a
-start need no action.
+to be re-run safely: just start again.
 
 Applied versions are recorded in the table `goose_db_version`:
 
@@ -41,7 +40,8 @@ SELECT version_id, is_applied, tstamp FROM goose_db_version ORDER BY id DESC LIM
 
 ### Upgrade notes
 
-Behaviour changes an operator must act on, oldest first:
+Behaviour changes an operator must act on, oldest first. **0.3.0 starts a new migration series**
+(the last row): the rows above it describe upgrades between 0.x releases before it.
 
 | Change | Migration | What to check |
 |---|---|---|
@@ -64,7 +64,8 @@ Behaviour changes an operator must act on, oldest first:
 | Enrolment in sign-in | 00025 | New column `sessions.proved_at`. Sign-ins now enrol what the sign-in setting needs and the user lacks (a second factor, a passkey) before the session; a recovery code leads to a mailed confirm code and an offer to replace the lost factor. |
 | My profile shows and removes | 00026 | New column `passkeys.user_verified` (false for existing passkeys until their next use with PIN, fingerprint or face). My profile no longer adds factors or changes the password (links into the sign-in instead); removing a factor or a new set of recovery codes needs a second factor used within 5 minutes. |
 | Email-only sign-up | 00027 | Drops `pending_signups.password_hash`. The sign-up form takes no password; the link creates the account and the user chooses a password in the sign-in that follows. A pending sign-up made before keeps working that way. |
-| Sign-in methods | 00028 | The bar is replaced by switches: "Passkey alone" (unchanged) and the second factors that count, any of authenticator app, passkey and code by mail (`IDP_SETTING_SECOND_FACTORS=totp,passkey,mail` or `none`; settings file `second_factors: [totp, passkey]` or `[]`). Sessions and application sign-ins store the kinds of factor a sign-in proved, judged against the switches as they are now. There is no upgrade path: the migration drops `settings.sign_in`, adds `settings.second_factors` (built-in: authenticator app and passkey) and **ends every session and application sign-in**: everyone signs in again. Remove `IDP_SETTING_SIGN_IN` and the settings-file key `sign_in` (they stop the start) and set `IDP_SETTING_SECOND_FACTORS` / `second_factors` instead if the setting is configured. `/login/mfa/cancel` and "Lost your passkey?" are gone. See [How strongly users sign in](/docs/admin/configuration/#how-strongly-users-sign-in). |
+| Sign-in methods | 00028 (old series) | The bar is replaced by switches: "Passkey alone" (unchanged) and the second factors that count, any of authenticator app, passkey and code by mail (`IDP_SETTING_SECOND_FACTORS=totp,passkey,mail` or `none`; settings file `second_factors: [totp, passkey]` or `[]`). Sessions and application sign-ins store the kinds of factor a sign-in proved, judged against the switches as they are now. There is no upgrade path: the migration drops `settings.sign_in`, adds `settings.second_factors` (built-in: authenticator app and passkey) and **ends every session and application sign-in**: everyone signs in again. Remove `IDP_SETTING_SIGN_IN` and the settings-file key `sign_in` (they stop the start) and set `IDP_SETTING_SECOND_FACTORS` / `second_factors` instead if the setting is configured. `/login/mfa/cancel` and "Lost your passkey?" are gone. See [How strongly users sign in](/docs/admin/configuration/#how-strongly-users-sign-in). |
+| New schema baseline (0.3.0) | 00001 (new series) | **A fresh database is required.** 0.3.0 restarts the migrations with one baseline (every object in one table, `directory_objects`). A database created by 0.2.x or earlier is **refused at start**, untouched (`database was created by PicoIDP 0.2.x or earlier (schema version N): … recreate the database empty`); there is no upgrade path and **no downgrade**: 0.2.x refuses a 0.3.0 database. Recreate it empty: SQLite, stop and remove the database file (and its `-wal`/`-shm`); PostgreSQL, `DROP DATABASE` and `CREATE DATABASE` owned by the idp's user; MariaDB, `DROP DATABASE` and `CREATE DATABASE … CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin`. Then start 0.3.0 once and set up the directory again (the bootstrap admin is created as on a first install). Admin API changes, for scripts using it: `GET /api/folders/{id}/children` is removed (use `GET /api/search?parent={id}&inactive=1`); a client no longer carries `principals` (use `GET /api/clients/{id}/principals`); members and memberships return rows without names, newest first (resolve with `GET /api/search?id=…`); `/api/search` always pages (`{items, next, total}`), `kind` and `id` are repeatable, and its items carry the list attributes only (full attributes from `GET /api/objects/{id}`). |
 
 ## Backups
 

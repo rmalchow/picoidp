@@ -312,8 +312,10 @@ The app SHALL edit every client setting the admin API exposes in one section, gr
 URLs, Protocol and Lifetimes in that order, keep the client id and confidentiality read-only after
 creation, show the launch URL as a link opening in a new browsing context, and change the client's
 principals as their own operation, offering users, groups and folders. The principals SHALL be listed under
-"Who may sign in" as entity chips, the list ending with a row adding a principal. A client without
-principals SHALL be shown as admitting nobody. Protocol SHALL hold two rows, the grant types and
+"Who may sign in" as entity chips in a paged list, newest first, filterable by kind and by text, the list
+ending with a row adding a principal that offers no principal already listed; a principal the caller
+cannot read SHALL be shown by its kind alone, as not readable, and SHALL be removable like any other. A client without principals SHALL be shown as
+admitting nobody. Protocol SHALL hold two rows, the grant types and
 the groups claim, each with its label beside its controls and both labels in one column. The grant types
 SHALL be shown as one row of toggles, one per grant type, in the same places whether viewed or edited; a grant type the client
 cannot be given SHALL be shown, in both modes, as a disabled toggle whose reason is both shown on pointing
@@ -380,6 +382,14 @@ of a PNG, JPEG or WebP image.
 - **WHEN** carol, holding `read` but not `write` on `wiki`, opens `wiki`
 - **THEN** she sees its logo and is offered no way to change it
 
+#### Scenario: Principals filtered
+- **WHEN** an administrator on page 2 of the principals of `intranet` chooses the kind group and types `eng`
+- **THEN** the first page of the readable groups among its principals whose names contain `eng` is shown
+
+#### Scenario: Unreadable principal shown and removed
+- **WHEN** carol, holding `write` on `wiki` and `read` on `staff/engineering` but not on `wiki-editors`, opens `wiki`, which lists both, and removes the principal she cannot read
+- **THEN** "Who may sign in" showed `staff/engineering` and a group she cannot read, without its name, and afterwards lists only `staff/engineering`
+
 ### Requirement: Search and object picking
 The app SHALL offer a search over the admin API's search from every view, showing matches while the
 administrator types and all results under `/admin/search?q=`, linking each result to its object, and SHALL
@@ -395,8 +405,10 @@ offer it, and the tree SHALL show it as not pickable. The folder tree SHALL show
 opened folder, however many objects of other kinds that folder holds. A picker SHALL offer results as soon as its field
 takes the focus, before any typing. Results SHALL float over the page without moving it, and SHALL close on
 Escape, when the focus leaves the field and on a click outside them. A folder tree opened on request SHALL
-float and close in the same way; a picker that opens with its tree shown SHALL show it in place. Objects
-picked for one operation SHALL be shown above the picker's field.
+float and close in the same way; a picker that opens with its tree shown SHALL show it in place. A folder
+of the tree whose sub-folders cannot be loaded SHALL close again, the error shown in the tree. Objects
+picked for one operation SHALL be shown above the picker's field. A search or filter field the API answers
+SHALL take at most 100 characters, the API's limit for `q`.
 
 #### Scenario: Search by email
 - **WHEN** an administrator searches for `alice@acme`
@@ -445,6 +457,14 @@ picked for one operation SHALL be shown above the picker's field.
 #### Scenario: Slash with a menu open
 - **WHEN** an administrator has opened an object's actions menu and presses "/"
 - **THEN** the top-bar search does not take the focus
+
+#### Scenario: Folder that cannot be opened
+- **WHEN** an administrator opens `staff` in the folder tree and loading its sub-folders fails
+- **THEN** `staff` is shown closed again and the tree shows the error
+
+#### Scenario: Search text at the limit
+- **WHEN** an administrator types a 101st character into the top-bar search
+- **THEN** the field keeps the first 100 characters
 
 ### Requirement: Audit log in the app
 The app SHALL show an object's audit events in its Audit section and the whole directory's under
@@ -615,11 +635,14 @@ tiles' place when none does, and SHALL clear the field on Escape.
 
 ### Requirement: Members and memberships
 The Attributes section of a group SHALL list its members, and that of a user the groups the user is a
-member of, each in pages by the admin API's cursor, searchable, filterable to entries with an expiry, and
-showing each entry's expiry with its note below it, apart from the member, and on a member itself its TOTP, number of passkeys and, when its email is not verified, an "Unverified" mark. The list SHALL end with a row adding entries. Adding a member SHALL
+member of, each in pages by the admin API's cursor, newest first, searchable, filterable to entries with an
+expiry, and showing each entry's expiry with its note below it, apart from the member; a member or group
+the caller cannot read SHALL be shown by its kind alone, as not readable, offering only its removal where
+the caller may remove it; on a readable member itself the app SHALL show its TOTP, number of passkeys and, when its email is not verified, an "Unverified" mark. The list SHALL end with a row adding entries. Adding a member SHALL
 offer users only. Adding a user to groups SHALL be offered, with one optional expiry date and note for all
 of them, when the caller holds `members` on a group, offering only such groups the user is not already a
-member of. Several members or groups SHALL be addable at once, each refusal reported. Adding, renewing and
+member of at the time of asking, and a member picker SHALL offer only users not already members, however
+many the list holds. Several members or groups SHALL be addable at once, each refusal reported. Adding, renewing and
 removing a member SHALL be confirmed by a notice. Renewing an entry SHALL open its expiry and note in an edit
 row directly below the entry, at most one at a time, opening another closing the first; the edit row SHALL
 take the focus, show the entry's errors, close when the entry leaves the shown page, and close on Cancel or
@@ -640,6 +663,14 @@ Escape, the focus returning to the entry's Renew button, or to the list's filter
 #### Scenario: Current groups not offered
 - **WHEN** ivan, holding `members` on `engineering` and `eng-admins`, opens the row adding bob to groups, bob being a member of both
 - **THEN** no group is offered
+
+#### Scenario: A group just left is offered again
+- **WHEN** ivan, holding `members` on `engineering` and `eng-admins`, removes frank from `eng-admins` in frank's memberships and then opens the row adding frank to groups, frank still being a member of `engineering`
+- **THEN** `eng-admins` is offered and `engineering` is not
+
+#### Scenario: Members on any page not offered
+- **WHEN** an administrator opens the row adding members to `all-staff`, whose 250 members are the first 250 of 260 users by name
+- **THEN** the picker offers the 10 users who are not members and none of the 250
 
 #### Scenario: Expiring members
 - **WHEN** an administrator filters the members of `wiki-editors`, whose members are alice, carol, uma and zoe, zoe until 2027-02-28, to entries with an expiry
@@ -668,6 +699,10 @@ Escape, the focus returning to the entry's Renew button, or to the list's filter
 #### Scenario: Escape closes the renew row
 - **WHEN** an administrator presses Escape in the row renewing zoe
 - **THEN** the row closes, nothing is changed, and zoe's Renew button has the focus
+
+#### Scenario: Unreadable member
+- **WHEN** bob, holding `members` on `wiki-editors` but not `read` on uma, opens `wiki-editors`
+- **THEN** uma's entry shows a user he cannot read, without her name, with its expiry and note, and a Remove action and no Renew action
 
 ### Requirement: Access section
 The Access section SHALL offer an Incoming view, listing the entries that apply to the object, when the
@@ -757,8 +792,8 @@ A failed action SHALL be reported next to the form or row that failed, not as a 
 - **THEN** only the notice of the save is shown
 
 ### Requirement: Paged lists
-Every list that grows with the directory SHALL be shown one page at a time. Deviation: a client's
-principals and the Access section's entries, which the admin API returns whole, are shown whole. A paged list SHALL
+Every list that grows with the directory SHALL be shown one page at a time. Deviation: the Access
+section's entries, which the admin API returns whole, are shown whole. A paged list SHALL
 request from the admin API only the page it shows. A paged list SHALL be navigated with one pager at the end of its toolbar, after the list's
 filters: the page size, previous, the previous page's number, the current page's number, the next page's
 number, and next, in this order. The page sizes SHALL be 10, 25, 50 and 100, 25 by default, and SHALL be
@@ -785,6 +820,10 @@ or a filter SHALL return to the first page. Every control of the pager SHALL car
 #### Scenario: Large folder
 - **WHEN** an administrator opens a folder holding 60 users
 - **THEN** the app requests one page of 25 of its children and shows them as 1–25 of 60
+
+#### Scenario: Many principals
+- **WHEN** an administrator opens a client that lists 60 principals
+- **THEN** the app requests one page of 25 of them and shows them as 1–25 of 60
 
 ### Requirement: Attribute display
 An object's attributes SHALL be shown in the same layout whether viewed or edited: every field SHALL keep
@@ -867,14 +906,15 @@ editing the default theme. `/admin/settings`, and a tab the page does not offer,
 
 ### Requirement: Theme editing
 The default theme's Theming section and a client's Theming section SHALL show and edit the theme's
-wordmark, heading, message, accent, logo and background, each as one row of a label and its field, the
+wordmark, heading, message, accent, font, logo and background, each as one row of a label and its field, the
 same controls in the same places whether viewed or edited, read-only outside editing, so that switching
 modes moves nothing. Every change, images included, SHALL be made through an edit that is saved or
 cancelled as a whole: a save SHALL send only what differs from the theme as loaded, and a cancel SHALL
 discard everything not yet stored, images included. The message SHALL be edited on several lines; the accent
 SHALL be edited both as its hexadecimal text and through a colour picker offering preset colours and the
-browser's full colour choice, a click on a preset choosing it and closing the picker. On the default,
-an empty text or accent SHALL show the built-in value as its placeholder, an empty accent's swatch
+browser's full colour choice, a click on a preset choosing it and closing the picker; the font SHALL
+be chosen among the fonts the idp offers, each option named and drawn in its font. On the default,
+an empty text or accent SHALL show the built-in value as its placeholder, an empty font Roboto Condensed as the built-in choice, an empty accent's swatch
 that colour marked as not the theme's own. On a client, a field that inherits, a locked one included,
 SHALL show the value that applies instead, the default's or the built-in one, as its value, in a look
 distinct from an own value's: a dashed outline with muted text and background, an accent's swatch and
@@ -944,7 +984,11 @@ SHALL be read-only for a caller without `write` on the theme's object.
 
 #### Scenario: Override column
 - **WHEN** the Settings page's Theming tab is opened
-- **THEN** a header row reads "Clients may override" over one column of six toggles, one per field, the logo's and the background's in line with the texts'
+- **THEN** a header row reads "Clients may override" over one column of seven toggles, one per field, the logo's and the background's in line with the texts'
+
+#### Scenario: Font chosen
+- **WHEN** an administrator edits the default's Theming section, chooses Noto Sans and saves
+- **THEN** `PATCH /api/theme` is sent with `{"font": "noto-sans"}`
 
 #### Scenario: Override switched off
 - **WHEN** an administrator edits the default's Theming section, switches off "Clients may override" for the logo and saves
@@ -1036,10 +1080,11 @@ SHALL be read-only for a caller without `write` on the theme's object.
 
 ### Requirement: Theme preview
 Each Theming section SHALL show a static preview of the theme as the sign-in page would apply it, drawn by
-the app from the values, not by embedding a page of the sign-in flow: the logo, or else the built-in logo
-drawn in the shade of the accent that the light-scheme sign-in page draws it in; the heading; the message with its line
+the app from the values, not by embedding a page of the sign-in flow: the opaque top bar with the logo, or
+else the built-in logo drawn in the shade of the accent that the light-scheme sign-in page draws it in, and
+beside it the wordmark when a theme sets one; the heading; the message with its line
 breaks; a button filled with the accent, with the text colour the accent contrast rule gives;
-the background; the page title the wordmark gives; and, in a client's preview only, the client band at the
+the background; the page's text in the theme's font; the page title the wordmark gives; and, in a client's preview only, the client band at the
 top of the card with the client's stored logo, or the generic application icon, and display name. A client's preview SHALL merge its theme over the
 default theme and the built-in look field by field, taking a field the default does not let clients
 override from the default. While the theme is edited, the preview SHALL show the edited values, picked
@@ -1048,15 +1093,19 @@ are, the preview as wide as the fields, its page keeping its proportions as it s
 
 #### Scenario: Merged preview
 - **WHEN** the default theme has the wordmark `ACME`, the message `Use your company account.` and a logo, and crm's theme has the heading `Sign in to Sales CRM`, the accent `#c2410c` and its own logo
-- **THEN** crm's preview shows crm's logo, `Sign in to Sales CRM`, `Use your company account.`, a button filled with `#c2410c`, and the title `Sign in · ACME`
+- **THEN** crm's preview shows crm's logo with `ACME` beside it, `Sign in to Sales CRM`, `Use your company account.`, a button filled with `#c2410c`, and the title `Sign in · ACME`
 
 #### Scenario: Locked field previewed
 - **WHEN** the case above holds except that the default does not let clients override the logo
 - **THEN** crm's preview shows the default's logo
 
+#### Scenario: Wordmark previewed
+- **WHEN** the default theme has only the wordmark `ACME` and the Settings page is opened
+- **THEN** the preview's top bar shows the built-in logo and `ACME` beside it
+
 #### Scenario: Nothing stored
 - **WHEN** no theme is stored and the Settings page is opened
-- **THEN** the preview's header shows the built-in logo in `#0b5cad` and not the word `PicoIDP`, and the preview shows the heading `Sign in`, no message, a button filled with `#0b5cad`, and the title `Sign in · PicoIDP`
+- **THEN** the preview's top bar shows the built-in logo in `#0b5cad` and not the word `PicoIDP`, and the preview shows the heading `Sign in`, no message, a button filled with `#0b5cad`, and the title `Sign in · PicoIDP`
 
 #### Scenario: Edited values previewed
 - **WHEN** an administrator editing crm's theme types the heading `CRM sign-in` without saving
@@ -1072,7 +1121,7 @@ are, the preview as wide as the fields, its page keeping its proportions as it s
 
 #### Scenario: No embedded page
 - **WHEN** a Theming section is shown
-- **THEN** the preview contains no frame and loads nothing but the theme's images, images picked in the edit and, in a client's preview, the client's logo
+- **THEN** the preview contains no frame and loads nothing but the theme's images, images picked in the edit, the files of the idp's font stylesheet and, in a client's preview, the client's logo
 
 #### Scenario: Light accent previewed
 - **WHEN** neither the default theme nor crm's has a logo and an administrator editing crm's theme types the accent `#f59e0b`
@@ -1081,6 +1130,10 @@ are, the preview as wide as the fields, its page keeping its proportions as it s
 #### Scenario: Client band previewed
 - **WHEN** crm, named `Sales CRM` with the built-in logo `odoo`, has its Theming section opened, and the Settings page's Theming tab is opened
 - **THEN** crm's preview begins its card with a band showing that logo and `Sales CRM` above the heading, and the default theme's preview shows no band
+
+#### Scenario: Font previewed
+- **WHEN** the default theme's font is Roboto Condensed and an administrator editing crm's theme chooses Noto Sans without saving
+- **THEN** crm's preview draws its heading, message and button in Noto Sans, and the default's preview stays in Roboto Condensed
 
 ### Requirement: Sign-in policy editing
 The Sign-in tab of the Settings page SHALL show the sign-in setting in two sections, "Sign-in" and
@@ -1177,7 +1230,8 @@ are drawn, from the default theme's effective accent, through the theme styleshe
 the shades and the text colour on fills the idp derives there, none stored. Without an effective default accent,
 every colour of the app SHALL be the built-in one. In both colour schemes, text drawn in or on a shade of
 the accent SHALL have a contrast of at least 4.5:1, and a graphic at least 3:1, against what it is drawn
-on. A changed accent SHALL apply at the app's next load.
+on. A changed accent SHALL apply at the app's next load. The top bar, and the drawer head on a narrow
+window, SHALL show the default theme's brand as the profile app's top bar does.
 
 #### Scenario: Accent set
 - **WHEN** the default theme's accent is `#c64600` and the admin app is opened in the light colour scheme
@@ -1199,9 +1253,13 @@ on. A changed accent SHALL apply at the app's next load.
 - **WHEN** `IDP_SETTING_ACCENT=#0f766e` is set and the admin app is opened
 - **THEN** its primary buttons are filled with `#0f766e` in the light scheme
 
-#### Scenario: Profile app unaffected
-- **WHEN** the default theme's accent is `#c64600` and the profile app is opened
-- **THEN** the profile app's colours are the built-in ones
+#### Scenario: Theme logo in the admin top bar
+- **WHEN** the default theme has the wordmark `ACME` and a logo, and an administrator opens the admin app
+- **THEN** the top bar shows that logo with the text alternative `ACME`, the text `ACME` beside it, and "Administration"
+
+#### Scenario: Built-in logo without a brand
+- **WHEN** the default theme sets neither a wordmark nor a logo
+- **THEN** the admin app's top bar shows the built-in logo, named `PicoIDP`, and no wordmark
 
 ### Requirement: Sign-in statistics
 For a caller offered the whole directory's audit log, the Overview SHALL show a card with the numbers

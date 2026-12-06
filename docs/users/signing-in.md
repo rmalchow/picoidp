@@ -55,9 +55,12 @@ field for it:
   used a **recovery code**, or you chose **Email me a code instead** (see [Adding a factor while signing in](#adding-a-factor-while-signing-in)).
 
 The code is valid for **10 minutes**, works once, and only in the browser that asked for it: a code
-from a sign-in started elsewhere is not accepted. **Send a new code** sends another (at most one per
-minute and a few a day; only the newest works). The page says the same whether or not a mail went
-out. After five wrong entries the code stops working; ask for a new one. The mail has no link, only
+from a sign-in started elsewhere is not accepted. The page's first line says why (to reset your
+password, no password yet, to make sure it's you, or your second step); it never shows the address.
+**Send a new code** sends another (at most one per minute and a few a day; only the newest works).
+The page says the same whether or not a mail went out: "If we can reach your address, a new code is
+on its way (at most one a minute, a few a day). Use the newest code you got, and check your spam
+folder." After five wrong entries the code stops working; ask for a new one. The mail has no link, only
 the code ("Someone asked to sign in as you … Your code is …").
 
 ### Confirming your email address
@@ -103,7 +106,7 @@ confirms the address as well.
 A new account created by an administrator has no password yet. You get a mail "Your account on …"
 telling you where to sign in; it contains no link to click with a secret in it. Sign in with your
 username or address: instead of the password page you get **Check your email**, enter the code, then
-**Choose a password** ("At least 8 characters. Not your name or email.") and you are signed in. This
+**Choose a password** (it also tells you your username) ("At least 8 characters. Not your name or email.") and you are signed in. This
 also confirms your address. Codes go to an unconfirmed address only for **7 days** after your
 administrator set it; after that, ask them to use **Send sign-in**, which sends the mail again and
 opens another 7 days.
@@ -112,15 +115,18 @@ opens another 7 days.
 
 What the idp requires (a second factor, or a passkey; see [Sign-in policy](/docs/users/sign-in-policy/))
 is added **during the sign-in**, after you have proved everything you already hold: your password (or
-a mailed code), then your authenticator or passkey if you have one. Only then does **Add a second
-factor** (or **Add a passkey**) offer what is missing, only the methods your administrators have
+a mailed code), then your authenticator or passkey if you have one. Only then does **Set up two-step
+sign-in** (or **Add a passkey**) offer what is missing, only the methods your administrators have
 switched on:
 
-1. **Add an authenticator app**: scan the QR code (or "Can't scan? Show the key"), enter the code the
-   app shows, **Continue**.
+1. **Add an authenticator app**: scan the QR code (or "Can't scan? Show the key", shown in groups of
+   four letters; type them with or without the spaces), enter the code the
+   app shows, **Continue**. A mistyped code keeps the same QR code: just enter the app's current code.
+   Only after 5 minutes does the page show a new QR code, and says so: delete the entry you added in
+   your app and scan the new one.
 2. **Add a passkey**: give it a name ("YubiKey 5"), **Add a passkey**, follow your browser.
-3. If it is your **first** second factor, **Save your recovery codes** shows ten codes once. Copy them
-   somewhere safe, then **I saved them**.
+3. If it is your **first** second factor, **Save your recovery codes** shows ten codes once. **Copy**
+   them (or select them) somewhere safe, tick **Yes, I stored these safely**, then **I saved them**.
 
 Where your administrators allow codes by mail and you hold neither an authenticator app nor a
 passkey, **Email me a code instead** under those choices mails you a six-digit code; typing it
@@ -137,22 +143,23 @@ you "Your sign-in settings changed". A thief who has only your password stops at
 or at the mailed code; he cannot add a passkey of his own.
 
 **Lost your phone or key?** Use a recovery code at "Confirm it's you". After the mailed code the
-sign-in offers to add a replacement; **Not now** skips it when the idp does not require one. A new
+sign-in offers to set up your new phone or key; **Skip, sign me in** skips it when the idp does not require one (**Stop signing in** ends the sign-in instead). A new
 authenticator app replaces the old one. A lost passkey is never removed for you: remove it in My
 profile.
 
-**Adding on purpose.** A link `/login?enrol=password`, `…?enrol=totp` or `…?enrol=passkey` (My
-profile's **Change password**, **Add an authenticator app** and **Add a passkey**) runs the same
-sign-in for your own account: the page shows your name with **Cancel**, asks your password and second
-factor, then sets the new password or adds the factor, and takes you back. `…?enrol=proof` (My
-profile's **Confirm it's you**) adds nothing: it only proves your second factor again. Opening the
-link changes nothing until you continue.
+**Adding on purpose.** A link `/login?enrol=password` (My profile's **Change password**),
+`…?enrol=passkey` or `…?enrol=second-factor` (the page an application shows when it needs more than
+your sign-in has) runs the same sign-in for your own account: the page says what it is for ("Change your password", "Confirm it's
+you"), shows your name with **Cancel**, asks your password and second factor, then sets the new password or adds the factor, and
+takes you back. `…?enrol=proof` (My profile's **Confirm it's you**) adds nothing: it only proves your
+second factor again. Opening the link changes nothing until you continue. My profile itself offers
+no way to add a second factor: you add one when a sign-in asks for it.
 
 ## Two-step sign-in
 
 Two-step sign-in means that after your password you also prove you hold something: your phone or a
-security key. My profile › Security lists what you have, one line each; adding goes through the
-sign-in ([Adding a factor while signing in](#adding-a-factor-while-signing-in)). You can use any
+security key. My profile › Security lists what you have, one line each; second factors are added
+only when a sign-in asks for one ([Adding a factor while signing in](#adding-a-factor-while-signing-in)). You can use any
 combination of:
 
 | Factor | What it is | Good for |
@@ -163,15 +170,15 @@ combination of:
 
 ### Authenticator app
 
-**Add an authenticator app** in My profile › Security runs the sign-in for your account and then
-shows the QR code; enter the code the app shows. You can have one authenticator app at a time:
-**Replace** on its line (for example for a new phone) adds a new one in its place.
+The sign-in shows the QR code when it asks you to add a second factor; enter the code the app shows.
+You can have one authenticator app at a time. For a new phone, **Remove** the old one in My profile
+(or use a recovery code at the second step): the next sign-in that needs a second factor offers to
+add one, and after a recovery code the sign-in offers a replacement right away.
 
 ### Passkeys
 
-**Add a passkey** in My profile › Security runs the sign-in for your account, then asks a name you
-will recognise ("MacBook", "YubiKey blue") and your browser's prompts. You can have up to 20 and
-rename or remove them in My profile.
+When a sign-in asks you to add a passkey, it asks a name you will recognise ("MacBook", "YubiKey
+blue") and your browser's prompts. You can have up to 20 and rename or remove them in My profile.
 
 Each passkey's line says what it counts as: **two factors** when it has answered with its PIN,
 fingerprint or face (it can sign in on its own, where your administrators allow that), **second
@@ -188,7 +195,8 @@ A passkey works in two ways:
 ### Recovery codes
 
 When you add your **first** second factor, you receive ten recovery codes. They are shown **once**;
-copy or download them and keep them somewhere safe, away from your phone. Each code works once, in
+copy (or, in My profile, download) them and keep them somewhere safe, away from your phone. The page
+lets you go on only once you tick **Yes, I stored these safely**. Each code works once, in
 place of your app or passkey at the second step. Spaces, dashes and upper/lower case do not matter
 when typing one.
 
@@ -203,7 +211,7 @@ how many unused codes you have left.
   you** link: it runs the sign-in for your account, asks your password and second factor, and brings
   you back to Security, where you then have 5 minutes. Renaming a passkey needs no proof.
 - If you remove the last factor of a method the idp has switched on (for example your only
-  authenticator app), the button says "Your next sign-in asks you to add one."
+  authenticator app), the button says "Your next sign-in to an application asks you to add one."
 - Every removal signs out your other sessions, ends applications' long-lived access, and mails you
   "Your sign-in settings changed". The session you removed it from stays.
 - Removing your **last** second factor also deletes your recovery codes.
@@ -225,8 +233,8 @@ the same for every application, and an application may ask for two-step sign-in 
 | You hold neither an authenticator app nor a passkey, and codes by mail are allowed | After your password, **Email me a code instead** appears under "Add an authenticator app" and "Add a passkey". The code (at most one a minute, ten a day) counts as your second factor for this sign-in. |
 | You do not have the required factor at all | When you sign in, the sign-in asks you to add it before taking you on. Already signed in, a page says a second factor (or a passkey) is needed, with a link that runs the sign-in for your account and adds it. |
 
-My profile itself never demands a second factor, so you can always get in; what you add there runs
-through the sign-in.
+My profile itself never demands a second factor, so you can always get in; it adds none either: the
+next sign-in to an application that needs one asks you to add it.
 
 ## Sessions
 
@@ -295,9 +303,8 @@ narrow screen). Nothing changes until you click **Edit**, and nothing is sent un
 
 **How you sign in** lists what you hold, one line each with what it counts as: your password
 (**Change password**), your authenticator app, each passkey, and how many recovery codes are left.
-Below them, **Add an authenticator app** and **Add a passkey**, each shown only while your
-administrators accept that method (the same goes for **Replace** on the app's line). Every change of password or new
-factor is a link into the sign-in; My profile itself only removes, renames passkeys and issues new
+There is nothing to add here: second factors are added when a sign-in asks for one. **Change
+password** is a link into the sign-in; My profile itself only removes, renames passkeys and issues new
 recovery codes (see [Removing, and "Confirm it's you"](#removing-and-confirm-its-you)). Below that,
 your **Sessions**, as described above.
 

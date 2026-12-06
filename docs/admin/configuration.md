@@ -98,7 +98,7 @@ the password.
   users sign in with their password next time.
 - The idp asks the browser for user verification as follows: **required** for a passkey sign-in
   without a password, **discouraged** at the second-factor step (a touch is enough there),
-  **preferred** when a passkey is registered. Registering a passkey in My profile does not depend on
+  **preferred** when a passkey is registered. Adding a passkey in the sign-in does not depend on
   either setting.
 
 Each sign-in stores the **kinds of factor** it proved (`password`, `totp`, `recovery`, `passkey`,
@@ -127,8 +127,7 @@ See [Applications](/docs/users/applications/#what-the-application-learns-about-a
 **Upgrading:** `IDP_SETTING_SIGN_IN` and the settings-file key `sign_in` (the former bar
 `password` · `second-factor` · `passkey`) are gone; with a value they stop the start (`unknown
 setting`). Replace them with `IDP_SETTING_SECOND_FACTORS` / `second_factors`. There is no upgrade
-path: migration 00028 ends every session and application sign-in, so everyone signs in again, and
-the stored setting starts from the built-in. The older `require_mfa`, `require_passkey`, the four
+path: the stored setting starts from the built-in. The older `require_mfa`, `require_passkey`, the four
 passkey kinds (`passkey_key_uv` … `passkey_synced`) and per-client sign-in and sign-up settings were
 removed earlier and stop the start too; `IDP_PASSKEY_LEVEL` is an unknown variable and only warns.
 Set the sign-in setting again in the admin app or in the configuration.
@@ -159,6 +158,7 @@ Details: [Mail](/docs/admin/mail/).
 | `IDP_SETTINGS_FILE` | none | Path of a YAML file fixing the sign-in and sign-up settings and the default theme, and theme fields per client. At most 64 KiB, read once at start. |
 | `IDP_SETTING_WORDMARK`, `IDP_SETTING_HEADING`, `IDP_SETTING_MESSAGE` | none | Texts of the default theme. |
 | `IDP_SETTING_ACCENT` | none | The default accent colour, `#rrggbb` (quote it in YAML/compose files). |
+| `IDP_SETTING_FONT` | none | The default font: `roboto-condensed` or `noto-sans`. |
 | `IDP_SETTING_LOGO`, `IDP_SETTING_BACKGROUND` | none | Absolute paths of image files (PNG, JPEG or WebP, at most 2 MiB). |
 | `IDP_SETTING_SECOND_FACTORS` | none | The second factors that count: a comma list of `totp`, `passkey`, `mail`, or `none` for none ([how strongly users sign in](#how-strongly-users-sign-in)). Also the way back when administrators are locked out. |
 | `IDP_SETTING_PASSKEY_SIGN_IN`, `IDP_SETTING_ALLOW_SIGNUP`, `IDP_SETTING_REQUIRE_APPROVAL` | none | Exactly `true` or `false`. |

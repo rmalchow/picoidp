@@ -11,7 +11,11 @@ including the entry page's own file name and directories of the build, SHALL be 
 entry page when the request carries a valid session, and SHALL redirect to `/login` with that path as the
 return target otherwise; directory listings SHALL NOT be served. The app SHALL offer exactly three sections, each under its own path: My
 apps (`/profile/apps`, the default, listing the user's applications), Profile (`/profile/profile`) and
-Security (`/profile/security`). It SHALL contain no administration functions. The top bar SHALL show the
+Security (`/profile/security`). It SHALL contain no administration functions. Its primary colour SHALL
+follow the default theme's accent as the admin app's does. The top bar SHALL show the default theme's brand
+as the sign-in pages' top bar shows a theme's: always a logo, the theme's, its text alternative the wordmark
+or else `PicoIDP`, or else the built-in logo; beside it the wordmark as text only when the theme sets one,
+hidden on a narrow window; in the dark colour scheme a theme's logo on a light plate. The top bar SHALL show the
 user's avatar and display name as one button that opens a menu offering, in this order, "Administration"
 linking to the profile's `admin_url` and carrying the picked theme, only when the profile carries one, a
 switch to the other colour theme labelled by the theme it switches to, and, set apart and last, "Sign
@@ -51,6 +55,26 @@ return target.
 #### Scenario: No administration item
 - **WHEN** alice, whose `GET /api/me` carries no `admin_url`, opens the profile app's user menu
 - **THEN** the menu offers the theme switch and "Sign out" and no link to the admin app
+
+#### Scenario: Theme logo in the top bar
+- **WHEN** the default theme has the wordmark `ACME` and a logo, and alice opens the profile app
+- **THEN** the top bar shows that logo with the text alternative `ACME` and the text `ACME` beside it, and not the built-in logo
+
+#### Scenario: Wordmark without a logo
+- **WHEN** the default theme has the wordmark `ACME` and no logo, and alice opens the profile app
+- **THEN** the top bar shows the built-in logo and the text `ACME` beside it
+
+#### Scenario: Logo without a wordmark
+- **WHEN** the default theme has a logo and no wordmark, and alice opens the profile app
+- **THEN** the top bar shows that logo with the text alternative `PicoIDP` and no text beside it
+
+#### Scenario: Nothing set
+- **WHEN** the default theme sets neither a wordmark nor a logo, and alice opens the profile app
+- **THEN** the top bar shows the built-in logo, named `PicoIDP`, and no text beside it
+
+#### Scenario: Accent in the profile app
+- **WHEN** the default theme's accent is `#c64600` and alice opens the profile app in the light colour scheme
+- **THEN** its primary buttons are filled with `#c64600`
 
 ### Requirement: Profile app responses
 Every response of the profile app SHALL carry `X-Content-Type-Options: nosniff`, `Referrer-Policy:
@@ -105,7 +129,8 @@ be bounded by its own rules.
 
 ### Requirement: Own profile
 `GET /api/me` SHALL return the caller's id, username, email, whether the email is verified, display name, given name, family name, the
-URL of their avatar or none, the list of fields the caller may change, and the server's version; that list SHALL NOT contain
+URL of their avatar or none, the list of fields the caller may change, the server's version, and `brand`: the default
+theme's wordmark (empty when unset) and the URL of its logo (none without one); that list SHALL NOT contain
 the email. It SHALL also return
 `admin_url`, the absolute URL of the admin app, when the caller holds at least one ACL entry through any of
 their principals, and SHALL omit it otherwise. `PATCH /api/me` SHALL apply the
@@ -146,6 +171,10 @@ recorded with the caller as actor and SHALL return the updated profile.
 #### Scenario: Version
 - **WHEN** the server was built as `v0.2.1` and alice requests `GET /api/me`
 - **THEN** the response carries `version` `v0.2.1`
+
+#### Scenario: Brand
+- **WHEN** the default theme has the wordmark `ACME` and a logo, and alice requests `GET /api/me`
+- **THEN** the response carries `brand` with `wordmark` `ACME` and a `logo_url` under `/theme/default/logo` with a version parameter
 
 ### Requirement: Own avatar
 `PUT /api/me/avatar` SHALL take an image as the request body, declared by its content type, and store it as
@@ -212,13 +241,13 @@ user verification, the number of the caller's unused recovery codes, the sign-in
 SHALL list what the caller holds, one line each with a chip naming what it counts as: the password
 (`set` or `not set`), the authenticator app (`second factor`), each passkey (`two factors` when it ever
 answered with user verification, `second factor` otherwise, with the advice to give it a PIN to sign in
-with it alone while `passkey_sign_in` is on) and the recovery codes (how many are left). "Change password",
-"Add an authenticator app" (or "Replace" on the authenticator's line) and "Add a passkey" SHALL be links
-to the sign-in flow's enrolment links returning to `/profile/security`, the latter two only while their
-method is switched on. The section SHALL offer removing
+with it alone while `passkey_sign_in` is on) and the recovery codes (how many are left). "Change password"
+SHALL be a link to the sign-in flow's enrolment link `password` returning to `/profile/security`. The
+section SHALL NOT offer adding or replacing a second factor: second factors are added where a sign-in
+asks for one. The section SHALL offer removing
 the TOTP secret and each passkey, renaming passkeys and issuing new recovery codes. Removing the caller's last
 factor of the methods switched on, while a second factor of those is required, SHALL show, at the
-confirmation, the line "Your next sign-in asks you to add one."
+confirmation, the line "Your next sign-in to an application asks you to add one."
 
 #### Scenario: Nothing set up
 - **WHEN** bob, who has only a password, requests `GET /api/me/mfa`
@@ -229,16 +258,16 @@ confirmation, the line "Your next sign-in asks you to add one."
 - **THEN** Security shows `second factor` for the app, `two factors` for `MacBook`, and `second factor` for `YubiKey 5` with "To sign in with this key alone, give it a PIN."
 
 #### Scenario: Links into the flow
-- **WHEN** alice presses "Add a passkey" in Security
-- **THEN** the browser opens `/login?enrol=passkey&return=%2Fprofile%2Fsecurity`
+- **WHEN** alice presses "Change password" in Security
+- **THEN** the browser opens `/login?enrol=password&return=%2Fprofile%2Fsecurity`
 
 #### Scenario: Removing the last factor that counts
 - **WHEN** `second_factors` is `[totp, passkey]` and alice, whose only second factor is her authenticator app, asks to remove it
-- **THEN** the confirmation says "Your next sign-in asks you to add one."
+- **THEN** the confirmation says "Your next sign-in to an application asks you to add one."
 
-#### Scenario: Method switched off
-- **WHEN** `second_factors` is `[passkey]` and alice opens Security
-- **THEN** no "Add an authenticator app" or "Replace" is offered, and "Add a passkey" is
+#### Scenario: Nothing to add
+- **WHEN** `second_factors` is `[totp, passkey]` and bob, who has only a password, or alice, who has an authenticator app, opens Security
+- **THEN** no "Add an authenticator app", "Add a passkey" or "Replace" is offered
 
 ### Requirement: Passkey management
 `PATCH /api/me/mfa/passkeys/{id}` SHALL rename and `DELETE /api/me/mfa/passkeys/{id}` SHALL remove a
@@ -259,11 +288,16 @@ previous set, and return it; without a second factor it SHALL be refused with 40
 SHALL need a recent proof and SHALL end the caller's other sessions as a removal does. The Security
 section SHALL list the sessions anew after a removal or a new set.
 Recovery codes SHALL appear only in the response that issued them; `GET /api/me/mfa` SHALL return only their
-number. The app SHALL show issued codes once, with a way to copy and to download them.
+number. The app SHALL show issued codes once, with a way to copy them, one per line, and to download
+them, and SHALL let them be closed only once the box "Yes, I stored these safely" is ticked.
 
 #### Scenario: New set
 - **WHEN** alice, who has used three of her codes, issues a new set with a recent proof
 - **THEN** the response carries ten codes, none of her old codes works any more, and `GET /api/me/mfa` reports ten
+
+#### Scenario: Closing the new set
+- **WHEN** alice's new set is shown in Security
+- **THEN** "I have saved them" is disabled until she ticks "Yes, I stored these safely"
 
 ### Requirement: My applications
 `GET /api/me/applications` SHALL list the clients that have a launch URL and that the client gate admits

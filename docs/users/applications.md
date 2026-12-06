@@ -162,6 +162,10 @@ introspects a token, not only at sign-in. Removing alice from `wiki-editors`, mo
 listed folder, disabling her, or letting her membership expire cuts her off at the application's next
 refresh (within minutes, given the 5-minute default access token).
 
+The list shows the newest principal first, one page at a time, and can be filtered by kind (users,
+groups, folders) and by text. A principal you cannot read is shown by its kind alone, marked **not
+readable**, without a name; the text filter never matches it, and you can still remove it.
+
 Adding a principal needs `write` on the client and `read` on the principal; removing one needs only
 `write`. Each addition and removal is recorded in the audit log as "Who may sign in changed".
 
@@ -234,10 +238,18 @@ filter field, matching the typed text anywhere in the name or the launch URL, ig
 
 ## Signing out of an application
 
-An application can send the user to the idp's logout endpoint to sign out of the idp as well. If it
-names a post-logout redirect URI, that URI must be registered on the client. Signing out ends the
-user's idp session and every sign-in made in it; applications that hold an `offline_access` refresh
-token keep working, because offline sign-ins outlive the session by design.
+An application can send the user to the idp's logout endpoint when it signs them out. If it names a
+post-logout redirect URI, that URI must be registered on the client. The idp always asks, so that
+leaving one application does not end the sign-in to all of them ("I'm done in the wiki, now I'll go on
+in the CRM"):
+
+- **Sign out** ends the user's idp session and every sign-in made in it.
+- **Stay signed in** (offered when the request names the application) ends only that application's
+  sign-ins made in the session; the idp session and every other application stay, and the browser
+  goes on to My profile, where My apps opens the next one.
+
+Signing out sends the browser back to the post-logout redirect URI. Applications that hold an
+`offline_access` refresh token keep working, because offline sign-ins outlive the session by design.
 
 ## The built-in admin client
 

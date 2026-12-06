@@ -43,7 +43,7 @@ Setting a sign-up folder needs `create` on that folder, besides `write` on the r
    again at sign-in, and applications see `email_verified: true`.
    - Without approval: the sign-in continues for the new account: **Choose a password** ("At least 8
      characters. Not your name or email."), then whatever the [sign-in setting](/docs/users/sign-in-policy/)
-     requires (with the built-in second factors: **Add a second factor**, an authenticator app or a
+     requires (with the built-in second factors: **Set up two-step sign-in**, an authenticator app or a
      passkey, and the recovery codes), then the user is signed in and sent back to the application.
      No further code is mailed: the link already proved the address. If the user stops halfway,
      the account exists without a password; the next sign-in mails a code and asks for one.

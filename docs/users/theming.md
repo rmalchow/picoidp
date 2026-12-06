@@ -1,22 +1,32 @@
 ---
 title: "Theming"
-description: "Branding the sign-in pages: wordmark, heading, message, accent colour, logo and background, by default and per application."
+description: "Branding the sign-in pages: wordmark, heading, message, accent colour, font, logo and background, by default and per application."
 order: 9
 ---
 
 ## What can be themed
 
 Theming changes the look of the idp's **sign-in pages**: sign-in, the second step, sign-up, password
-reset, sign-out, and the error and notice pages. It does not change My profile or the admin app.
+reset, sign-out, and the error and notice pages. The default theme also brands My profile and the admin app:
+their accent, their font and their top bar's logo and wordmark (from their next load). The sign-in pages and the apps
+share one top bar: the logo on the left (on a phone the logo alone), and once signed in the account menu on the right.
 
 | Field | Where it shows | Rules |
 |---|---|---|
-| Wordmark | Every page title (`Sign in · ACME`) and the header logo's text alternative; not shown as text | Plain text, one line, at most 40 characters |
+| Wordmark | Every page title (`Sign in · ACME`), the top bar logo's text alternative, and text beside the logo in the top bar (not on a phone). The default theme's wordmark also shows in the apps' top bar | Plain text, one line, at most 40 characters |
 | Heading | Replaces "Sign in" on the sign-in page | Plain text, one line, at most 80 characters |
 | Message | Under the heading on the sign-in page, line breaks kept | Plain text, at most 500 characters |
-| Accent | Buttons, links and the focus ring; lighter and darker shades are derived from it. The default theme's accent also colours the administration (from its next load), not My profile | `#` and six hex digits; any colour |
-| Logo | The page header, in place of the built-in logo; the wordmark is its text alternative. My apps and the admin Overview show the client's own [logo](/docs/users/applications/#logo) instead | PNG, JPEG or WebP, upload ≤ 2 MiB; scaled down to fit 512 × 128 |
+| Accent | Buttons, links and the focus ring; lighter and darker shades are derived from it. The default theme's accent also colours My profile and the administration (from their next load) | `#` and six hex digits; any colour |
+| Font | The text of every page: **Roboto Condensed** (the built-in font) or **Noto Sans**, wider and rounder. The default theme's font is also the apps' | One of the two |
+| Logo | The top bar, in place of the built-in logo, at most 2rem high and 10rem wide; in dark mode on a light plate. The default theme's logo also heads the apps' top bar. My apps and the admin Overview show the client's own [logo](/docs/users/applications/#logo) instead | PNG, JPEG or WebP, upload ≤ 2 MiB; scaled down to fit 512 × 128 |
 | Background | Fills the page behind the sign-in card (darkened in dark mode) | PNG, JPEG or WebP, upload ≤ 2 MiB; scaled down to fit 2560 × 1600, stored as JPEG |
+
+**Languages.** Both fonts cover Latin (with Central European and Vietnamese letters), Cyrillic and
+Greek. Hebrew is drawn in Noto Sans Hebrew and Chinese in Noto Sans SC (Simplified) and TC
+(Traditional) whichever font is chosen; a browser downloads only the parts of the fonts a page shows,
+so an English page loads no Hebrew or Chinese font. Shared Chinese characters are drawn in their
+Simplified forms. Japanese text uses Noto Sans SC too (Chinese glyph forms); Korean and other scripts
+use the system's fonts.
 
 Texts are always shown as text: `<b>ACME</b>` appears literally, with the angle brackets. Invisible
 formatting characters (such as right-to-left overrides) are refused.
@@ -31,9 +41,10 @@ Without any theme, the pages show the built-in look: the built-in logo (a rounde
 and three bars, a placeholder for your own), the heading "Sign in", the accent `#0b5cad`, and the title
 `Sign in · PicoIDP`.
 
-**Without a logo the header shows the built-in logo, never the wordmark as text.** It is drawn in the
-accent's text shade (above), so a client with its own accent gets the logo in its colour.
-To show your name in the header, upload a logo. The built-in logo is also available as an SVG in any
+**The top bar always shows a logo: yours, else the built-in one; the wordmark beside it only when you
+set one.** Without either, the bar shows the built-in logo alone, never the word PicoIDP. The built-in logo
+is drawn in the accent's text shade (above), so a client with its own accent gets the logo in its colour.
+The bar stays opaque over a background image. The built-in logo is also available as an SVG in any
 colour: `docs/brand/builtin-logo.svg` in the repository, drawn in `currentColor`.
 
 ## Default theme and client themes

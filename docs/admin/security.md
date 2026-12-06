@@ -187,8 +187,8 @@ reads only that cookie, never the idp session.
   when the user becomes inactive, and on any password or factor change of the user.
 - Every admin request checks its factor kinds against the sign-in setting in force.
 - The cookie is `SameSite=Strict`: no other site can make the browser send it, not even with a link.
-- The admin app's **Sign out** ends the admin session and clears the proof, so nobody at the same
-  browser re-enters without a factor. Signing out of the idp ends both.
+- The admin app's **Sign out** is a complete sign-out: it ends the admin session and the idp session
+  it was made from, so My profile is signed out too. Signing out in My profile ends both as well.
 
 **One host** (`IDP_BASE_URL` only): simple, but a script running on the base host's origin (an XSS)
 still reaches both cookies' requests, and the admin app is reachable wherever the sign-in pages are.

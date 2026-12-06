@@ -5,15 +5,6 @@
  * docs-site design.md Decision 5).
  */
 
-/* The idp serves the font on every host (backend/internal/web, mountShared). */
-@font-face {
-  font-family: 'Roboto Condensed Variable';
-  font-style: normal;
-  font-weight: 100 900;
-  font-display: swap;
-  src: url('/static/roboto-condensed.woff2') format('woff2');
-}
-
 :root {
   color-scheme: light dark;
   --white: #ffffff;
@@ -48,7 +39,6 @@
   --shadow-card: 0 1px 2px rgb(22 26 32 / 0.04), 0 4px 12px rgb(22 26 32 / 0.04);
   --card-border: transparent;
 
-  --font-sans: 'Roboto Condensed Variable', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
   --font-size-xs: 0.8125rem;
   --font-size-s: 0.875rem;
@@ -100,7 +90,7 @@ body {
   margin: 0;
   background: var(--color-bg);
   color: var(--color-text);
-  font-family: var(--font-sans);
+  font-family: var(--font-sans, system-ui, sans-serif); /* the idp's /static/fonts/fonts.css (theme-fonts) */
   font-size: var(--font-size-m);
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;

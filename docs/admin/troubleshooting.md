@@ -112,7 +112,7 @@ factors on the user's page.
 Settings › Sign-in if passkeys should sign in alone.
 
 **Everyone had to sign in again after the upgrade.** Expected: the upgrade to the sign-in switches
-(migration 00028) ends every session and application sign-in. Switching "Passkey alone" off does the
+(0.2.1) ended every session and application sign-in. Switching "Passkey alone" off does the
 same for sign-ins made with a passkey alone.
 
 **A user cannot sign in and their account "awaits approval".** A signed-up account under
@@ -192,7 +192,7 @@ verified address; a sign-in with a mailed code verifies it, so it normally is. S
   SQLite):
 
   ```sql
-  UPDATE users SET email_verified = TRUE WHERE username = 'admin';
+  UPDATE directory_objects SET email_verified = TRUE WHERE kind = 1 AND name_key = 'admin';
   ```
 
   Do this only for an address you know is the administrator's own: whoever reads mail there can set
@@ -209,7 +209,7 @@ again. If no other administrator exists:
 
 ```sql
 -- find the user
-SELECT id, username, enabled FROM users WHERE username = 'admin';
+SELECT id, name, enabled FROM directory_objects WHERE kind = 1 AND name_key = 'admin';
 -- remove their second factors
 DELETE FROM totp_secrets   WHERE user_id = '<user id>';
 DELETE FROM passkeys       WHERE user_id = '<user id>';
@@ -237,14 +237,12 @@ administrator disabled). Grant a known, enabled user `admin` recursively on the 
 a UUID for the new entry (`uuidgen`), and on PostgreSQL write `TRUE` instead of `1`:
 
 ```sql
-INSERT INTO acl_entries (id, target_id, target_path, inherit, principal_id, principal_kind,
-                         permission, created_at, updated_at)
-VALUES ('<new uuid>', '00000000-0000-0000-0000-000000000001',
-        '/00000000-0000-0000-0000-000000000001/', 1, '<user id>', 'user', 'admin',
+INSERT INTO acl_entries (id, target_id, inherit, principal_id, permission, created_at, updated_at)
+VALUES ('<new uuid>', '00000000-0000-0000-0000-000000000001', 1, '<user id>', 'admin',
         CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 ```
 
-A disabled user is re-enabled with `UPDATE users SET enabled = 1 WHERE id = '<user id>';` (`TRUE` on
+A disabled user is re-enabled with `UPDATE directory_objects SET enabled = 1 WHERE id = '<user id>';` (`TRUE` on
 PostgreSQL). ACL changes take effect at once.
 
 **The admin host redirects in a loop or answers 404 for `/api/…`.** The proxy rewrites the `Host`

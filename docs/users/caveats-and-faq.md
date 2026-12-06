@@ -105,8 +105,8 @@ order: 12
 **Someone lost their phone and cannot sign in. What do I do?**
 If they have recovery codes, they use one at the second step. Otherwise, someone with `credentials`
 on the user opens the user, chooses **Remove second factors**, and the user signs in with the password;
-the sign-in asks them to add a new factor while a second factor is switched on (otherwise **Add an authenticator
-app** in My profile). If they also forgot the password, they then use "Forgot your password?" (it
+the sign-in asks them to add a new factor while a second factor is switched on (otherwise they add one the
+next time a sign-in asks for it). If they also forgot the password, they then use "Forgot your password?" (it
 needs a confirmed address).
 
 **How do I sign someone out of everything right now?**
@@ -159,8 +159,8 @@ clients' Who may sign in lists are gone; the audit log records what was there, s
 
 **Do I need two-step sign-in?**
 Unless your administrators switched every second factor off, yes; and an application may ask for it
-itself. You will be told when. It is a good idea
-anyway: **Add an authenticator app** or **Add a passkey** in My profile › Security.
+itself. You will be told when: the sign-in asks you to add one, and that is the only place to add
+one (My profile lists and removes them).
 
 **I have a passkey. Do I still need my password?**
 Usually yes: unless your administrators let passkeys sign in on their own, a passkey is the second

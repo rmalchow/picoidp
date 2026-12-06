@@ -229,8 +229,9 @@ the finance tool means requiring them for everyone.
 "Passkey alone" off, so a sign-in is a password and then a passkey. Optionally shorten finance-tool's **access token** and **online
 session** lifetimes, and do not give it `refresh_token`, so that every access goes back to the idp.
 
-**Before switching the authenticator app off**: make sure every user, and every administrator, has registered a passkey
-in My profile › Security. Open a group or the Users list: each user shows "TOTP" and "Passkey" (or
+**Before switching the authenticator app off**: make sure every user, and every administrator, has registered a passkey:
+send them the link `/login?enrol=passkey` on the idp (My profile has no "Add a passkey"), which asks
+for their password and authenticator code and then adds one. Open a group or the Users list: each user shows "TOTP" and "Passkey" (or
 "Passkey ×2"), so a user without a "Passkey" mark is the one to talk to; while you edit, the
 setting counts the users who would need to add another factor. Your own change is refused until your
 own sign-in used a passkey.

@@ -68,7 +68,10 @@ SHALL be refused at start. Every migration and every store test SHALL pass on al
 The binary SHALL bring the database schema to its own version at start, before serving, with migrations
 embedded in the binary. Every migration SHALL exist for all three databases under the same version
 number and name. Concurrent starts against one database SHALL NOT apply a migration twice. When the
-database carries a schema version newer than the binary knows, the binary SHALL refuse to start.
+database carries a schema version newer than the binary knows, the binary SHALL refuse to start. When the
+database carries a schema created by a migration series older than the binary's first migration, the
+binary SHALL refuse to start and SHALL state that the database must be recreated empty; it SHALL NOT
+change such a database.
 
 #### Scenario: Fresh database
 - **WHEN** the binary starts against an empty database
@@ -77,6 +80,10 @@ database carries a schema version newer than the binary knows, the binary SHALL 
 #### Scenario: Older binary against a newer schema
 - **WHEN** the database's schema version is higher than the newest migration in the binary
 - **THEN** the binary refuses to start and names both versions
+
+#### Scenario: Database from an earlier migration series
+- **WHEN** the binary starts against a database created by PicoIDP 0.2.1, whatever its schema version
+- **THEN** the binary refuses to start, states that the database must be recreated empty, and leaves the database unchanged
 
 #### Scenario: Migration missing for one database
 - **WHEN** a migration exists for PostgreSQL but not for SQLite
@@ -168,7 +175,7 @@ The binary SHALL carry the production build of every web app and of the document
 it and serve them without files on disk. A binary built without an app's or the site's build SHALL still
 compile, and SHALL answer that build's paths with 503 and a message naming the missing build. The release
 image SHALL be built with every app's build and the site's, and SHALL fail to build when one of them does
-not build.
+not build. The apps SHALL link the pages' icon, `/static/favicon.svg`, and carry no copy of it.
 
 #### Scenario: Build without the frontend
 - **WHEN** `backend/scripts/check.sh` builds `cmd/idp` on a checkout where no app has been built
@@ -181,6 +188,10 @@ not build.
 #### Scenario: Release image
 - **WHEN** the release image runs and a signed-in user requests `/profile/`
 - **THEN** the response is the profile app's entry page, served from the binary
+
+#### Scenario: App icon
+- **WHEN** the admin app's entry page is served at `/admin/`
+- **THEN** its icon link resolves to `/static/favicon.svg`, and the admin app's build holds no `favicon.svg`
 
 ### Requirement: Key encryption key
 `IDP_KEY_ENCRYPTION_KEY` SHALL be required and SHALL be base64 decoding to exactly 32 bytes. Every secret
@@ -524,7 +535,8 @@ script and no inline style.
 
 ### Requirement: Times in UTC
 The binary SHALL store, compare, compute and serialise times only as instants in UTC, with the same
-results whatever the host's time zone and on all three databases. The admin and profile APIs SHALL
+results whatever the host's time zone and on all three databases, and SHALL keep them to the
+microsecond, the finest precision all three databases store. The admin and profile APIs SHALL
 answer every time field as RFC 3339 in UTC with `Z`, and SHALL accept a time only as RFC 3339 with an
 explicit offset, as the instant it denotes; any other value SHALL be refused with 400 naming the field.
 Log timestamps SHALL be in UTC. Pages and emails rendered by the binary SHALL NOT show dates or times;
@@ -550,6 +562,10 @@ apps, in the browser's time zone.
 #### Scenario: Log timestamps
 - **WHEN** the binary runs with `TZ=Europe/Berlin` and logs a line
 - **THEN** the line's time is in UTC
+
+#### Scenario: Microseconds on every database
+- **WHEN** a membership is given the expiry `2027-01-31T21:59:59.123456789Z`
+- **THEN** every later read of it gives `2027-01-31T21:59:59.123456Z`, on every database
 
 ### Requirement: Recorded client address
 `IDP_AUDIT_CLIENT_ADDRESS` SHALL be `full`, `truncated` or `none`, default `full`, and SHALL govern the

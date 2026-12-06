@@ -179,10 +179,13 @@ Clients:
 
 ## Members and memberships
 
-A group's Attributes list its members; a user's Attributes list the groups they are in. Both lists are
-searchable, can be filtered to entries with an expiry, and end with a row for adding. A member you can
-read shows its second factors ("TOTP", "Passkey ×2") and, when its address is not confirmed,
-**Unverified**.
+A group's Attributes list its members; a user's Attributes list the groups they are in. Both lists
+show the newest entry first, are searchable, can be filtered to entries with an expiry, and end with a
+row for adding. A member you can read shows its second factors ("TOTP", "Passkey ×2") and, when its
+address is not confirmed, **Unverified**. An entry whose user or group you cannot read is shown by its
+kind alone, marked **not readable**, without a name; you can still remove it where you may remove
+members, but not renew it. The search matches only entries you can read. The same holds for a
+client's **Who may sign in** list.
 
 - On a group: pick one or more users (only users are offered), optionally set an **expiry date** and a
   **note** for all of them, and Add. Needs `members` on the group and `read` on each user.

@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenSpec Changes · Membership History and One Object Query</title>
+<link rel="stylesheet" href="../proposal.css">
+</head>
+<body>
+<main>
+<p class="back"><a href="index.html">← Membership history and one object query</a></p>
+<h1>OpenSpec changes</h1>
+<p class="status">Split of <a href="index.html">Membership history and one object query</a> · 2026-12-06</p>
+<div class="banner">
+  Shaping proposal. It has no authority. Where this page and the <a href="index.html">index</a> disagree,
+  the index wins — except the order and the scope of B, which the owner changed on 2026-12-06 and which
+  this page records (the index still reads "A before B" and B's combination table B3).
+</div>
+
+<h2>What this page is</h2>
+<ul>
+  <li>The split of this proposal into two OpenSpec changes, with what each carries.</li>
+  <li>The proposal transitions completely only when both are proposed and archived; until
+    <code>membership-history</code> exists, the folder stays in <code>docs/proposals/</code>.</li>
+</ul>
+
+<h2>Recommended order</h2>
+<pre>
+object-query  ──▶  membership-history
+</pre>
+<table>
+  <tr><th>Wave</th><th>Changes</th><th>Notes</th></tr>
+  <tr><td>1</td><td>B1 <code>object-query</code></td><td>Proposed 2026-12-06 (<code>openspec/changes/object-query/</code>).</td></tr>
+  <tr><td>2</td><td>A1 <code>membership-history</code></td><td>Still to be proposed, after B1 is archived.</td></tr>
+</table>
+<ul>
+  <li><strong>B before A, reversed from the index.</strong> The index ordered A first because B's member
+    filters read "current members", which A redefines. The owner reversed it: B now puts the
+    current-membership condition into <em>one</em> function (<code>directory.CurrentMembership</code>)
+    used by every reader (principal expansion, members listings, the new <code>member_of</code> /
+    <code>member</code> filters, <code>access.Holders</code>). A then extends that one place with
+    <code>removed_at IS NULL</code> instead of hunting down the call sites of index §A4, which B has
+    already reduced to one. B also turns the members and memberships listings into paged membership
+    rows ordered newest first, which is the shape A's history rows need.</li>
+  <li><strong>B restarts the migrations, A builds on it.</strong> Since the owner's decision of
+    2026-12-06 B carries a fresh baseline (<code>00001_baseline.sql</code> per dialect, old databases
+    refused) and real foreign keys to a common table <code>directory_objects</code>. A then adds the
+    first migration after the baseline (<code>00002</code>) to one table, <code>memberships</code>,
+    whose keys to <code>users</code> and <code>user_groups</code> already cascade; A's open point
+    "deleting a user or group: history cascades or stays" becomes a choice about one existing key
+    instead of hand-written cleanups, and B's mapping-row indexes
+    (<code>memberships (group_id, created_at, id)</code>, <code>(member_user_id, created_at, id)</code>)
+    are the ones A's history listings page on. If A came first, it would write a migration of the old
+    series that B's baseline then throws away.</li>
+</ul>
+
+<h2>B — one object query</h2>
+
+<div class="chg">
+<h3>B1 · <code>object-query</code></h3>
+<dl>
+  <dt>Why</dt><dd>Listings and access decisions run through several parallel implementations; filters
+    cannot be combined, and the per-object check, effective permissions and the listing's reach can
+    drift apart.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li>A real common table <code>directory_objects</code>, the <em>list record</em>: id, kind, parent
+      folder, full path, name, display name, description, address (email or launch URL), their folded
+      keys, a user's state, a client's logo — everything a list searches, ranks and shows. Lists read it
+      alone; a single object is its common row plus its kind row (class-table inheritance). Uniqueness
+      moves with the columns (a generated column for names, since MariaDB has no partial indexes). Real
+      foreign keys from
+      <code>acl_entries</code> and <code>client_principals</code>, cascading where code cleans up by
+      hand today, the audit events still written; <code>target_path</code> and the
+      <code>principal_kind</code> copies dropped.</li>
+    <li>A fresh migration baseline (<code>00001</code> per dialect, the Go migrations gone), released as
+      0.3.0; a 0.2.x database is refused at start with a message to recreate it. No upgrade path and no
+      downgrade: there are no deployments.</li>
+    <li><code>directory.ObjectQuery</code> (renamed <code>FindQuery</code>): one SELECT on the common
+      table (no view, no per-kind union: both measured or reviewed and rejected), one order and one
+      cursor across kinds; every filter mixable;
+      <code>kind</code> and <code>id</code> repeatable; relation filters <code>parent</code>,
+      <code>member_of</code>, <code>member</code>, <code>principal_of</code>; every search paged; a
+      performance gate on 20,000 users, three databases.</li>
+    <li>One access shape: a condition built in Go from the caller's entries (read once per request,
+      <code>acl_entries</code> joined with the targets' paths): path ranges for recursive entries, ids for
+      the others, the folders above each target for read, a short-cut for a recursive entry on the root.
+      Used by search, counts, <code>Can</code> (<code>id = X</code> and the condition),
+      <code>Effective</code> and the granting rule; <code>Reach</code> and <code>holds</code> removed. The
+      per-row <code>EXISTS</code> of the previous draft measured 290–470 ms for an administrator's count
+      and stays only as a second oracle in an equivalence test (condition = <code>EXISTS</code> = old
+      code, three databases).</li>
+    <li>What the structure makes simpler, only where the change forces it (design.md Decision 22):
+      the code is touched anyway — one-query <code>Locate</code>, the emptiness check, the move code,
+      the key back-fill, <code>expand</code>, <code>Holders</code>, the seed's lookups — or the
+      search-item shape break reaches it — one renderer for listed objects and references
+      (<code>rowsOf</code>) and one list-row type in the admin app. The rest goes to the follow-ups
+      below.</li>
+    <li>Relation listings as mapping rows, newest first: members, memberships and the new
+      <code>GET /api/clients/{id}/principals</code>; related objects by id and kind only (names of
+      unreadable objects no longer exposed); the admin app resolves each page with
+      <code>search?id=…</code>.</li>
+    <li><code>GET /api/folders/{id}/children</code> removed; a client no longer embeds
+      <code>principals</code>; the folder page and tree list through the search.</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>MODIFIED <code>admin-api</code> (incl. Memberships over the API) · MODIFIED
+    <code>admin-ui</code> (incl. Members and memberships) · MODIFIED <code>access-control</code>
+    (Effective permissions) · MODIFIED <code>platform</code> (Schema migrations: old series refused)</dd>
+  <dt>Depends on</dt><dd>none</dd>
+  <dt>Carries</dt><dd>Goal B; §B1, §B2 (with the owner's names <code>parent</code>,
+    <code>member_of</code>, <code>member</code>, plus <code>principal_of</code>; <code>childId</code>
+    dropped); §B3 superseded by "all mixable"; the entities "search parameters", "removed /children",
+    "ObjectQuery"; the current-membership helper of §A4 (as one function, not yet with
+    <code>removed_at</code>).</dd>
+  <dt>Settles</dt><dd>Open: search parameter names (snake_case); <code>childId</code> (dropped: no
+    caller); the combination table (all mixable). Its own open points: the performance budget
+    numbers (incl. the large folder move and the ranked search on MariaDB); newest-first order of
+    relation rows (design.md Open Questions). Release 0.3.0 is settled.</dd>
+</dl>
+</div>
+
+<h2>Follow-ups split out of B1</h2>
+<p>Simplifications the common table, full paths and real keys allow, but that B1 does not need to stay
+reviewable (design.md Decision 22). Each is a small change of its own, after B1; none blocks A1.</p>
+<table>
+  <tr><th>Change</th><th>Carries</th></tr>
+  <tr><td><code>oidc-common-rows</code></td><td>The gate's <code>principalIDs</code>, <code>Admitted</code>, <code>Applications</code> and <code>FolderLine</code> read the folder line from the user's path.</td></tr>
+  <tr><td><code>path-names</code></td><td>The groups claim (path format) and sign-up's <code>folderPath</code> on the <code>directory.PathNames</code> helper B1 introduces for the admin API.</td></tr>
+  <tr><td><code>audit-one-lookup</code></td><td>The audit listing filters and renders its targets with one lookup instead of a <code>Locate</code> per target plus a second permission read.</td></tr>
+  <tr><td><code>kind-scoped-checks</code></td><td>The <code>?user=</code> effective-permissions view and the sign-up folder check as one kind-scoped access check.</td></tr>
+  <tr><td><code>session-batching</code></td><td>The admin session's roots in one read, the profile's "has any root" as one existence query, the admin app's <code>holdsAclAnywhere</code> as one search.</td></tr>
+  <tr><td><code>fk-tree-lock-scope</code></td><td>Which deletes still need the tree lock once foreign keys refuse concurrent inserts (lock order on PostgreSQL and MariaDB).</td></tr>
+  <tr><td><code>picker-one-search</code></td><td>One cross-kind picker request, if one kind crowding out the others can be solved.</td></tr>
+  <tr><td><code>purge-batch</code> (optional)</td><td><code>PurgeExpired</code> in one join.</td></tr>
+</table>
+
+<h2>A — membership history</h2>
+
+<div class="chg">
+<h3>A1 · <code>membership-history</code></h3>
+<dl>
+  <dt>Why</dt><dd>A membership that ends is deleted; its history survives only in the audit trail.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li><code>memberships.added_at</code>, <code>removed_at</code>; one active row per (group, user)
+      in three dialects (§A3); the first migration after B1's baseline.</li>
+    <li>Removal and purge end rows instead of deleting (§A2); the current-membership function of B1
+      gains <code>removed_at IS NULL</code>.</li>
+    <li>The members and memberships listings (membership rows since B1) can include ended rows (§A5);
+      <code>relations.ts</code> history toggle.</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>MODIFIED <code>directory</code> (Memberships, Membership expiry) · MODIFIED
+    <code>admin-api</code> (Memberships over the API) · MODIFIED <code>admin-ui</code> (Members and
+    memberships)</dd>
+  <dt>Depends on</dt><dd>B1 (the one current-membership predicate; the migration baseline and the
+    real foreign keys it builds on)</dd>
+  <dt>Carries</dt><dd>Goal A; §A1–§A5; the columns of "New entities"; §C (rejected <code>at</code>,
+    recorded in its design.md).</dd>
+  <dt>Settles</dt><dd>Open: the history parameter's name and default; renewal of an expired, unpurged
+    membership; <code>added_at</code> vs <code>created_at</code>; MariaDB uniqueness (generated column,
+    sentinel or application); cascade on delete; ACL entries' history (later change or never).</dd>
+</dl>
+</div>
+
+<h2>Coverage check</h2>
+<table>
+  <tr><th>Proposal part</th><th>Carried by</th></tr>
+  <tr><td>Goal A</td><td>A1</td></tr>
+  <tr><td>Goal B</td><td>B1</td></tr>
+  <tr><td>Affected components: directory search/browse, web handlers, admin-api.ts, folder-attrs.ts, tree-store.ts</td><td>B1</td></tr>
+  <tr><td>Affected components: memberships.go, purge.go, users.go/groups.go delete counts, bootstrap.go, relations.ts, migration</td><td>A1</td></tr>
+  <tr><td>Affected components: access holders/principals/grant via GroupsOfTx; oidc gate</td><td>B1 (one predicate), A1 (its new condition)</td></tr>
+  <tr><td>New entities: <code>added_at</code>, <code>removed_at</code>, history parameter</td><td>A1</td></tr>
+  <tr><td>New entities: search parameters, removed <code>/children</code>, <code>ObjectQuery</code></td><td>B1</td></tr>
+  <tr><td>Integration tasks: migration in three dialects, store tests, docs</td><td>B1 (the baseline in three dialects, store tests, performance gate, docs), A1 (its migration, the first after the baseline)</td></tr>
+  <tr><td>§A1–§A5</td><td>A1</td></tr>
+  <tr><td>§B1, §B2, §B3</td><td>B1 (§B3 superseded by "all mixable")</td></tr>
+  <tr><td>§C rejected <code>at</code></td><td>A1 records it in its design.md</td></tr>
+</table>
+
+<div class="open">
+<h2>Open, and who settles it</h2>
+<table>
+  <tr><th>Open question (index Open list)</th><th>Settled by</th></tr>
+  <tr><td>History parameter on /members and /memberships: name and default</td><td>A1</td></tr>
+  <tr><td>Renewal of an expired, unpurged membership</td><td>A1</td></tr>
+  <tr><td><code>added_at</code> vs <code>created_at</code></td><td>A1</td></tr>
+  <tr><td>MariaDB: generated column, sentinel or application only</td><td>A1</td></tr>
+  <tr><td>Deleting a user or group: history cascades or stays</td><td>A1 (one existing cascading key since B1)</td></tr>
+  <tr><td>Search parameter names</td><td>B1: <code>parent</code>, <code>member_of</code>, <code>member</code>, <code>principal_of</code> (settled)</td></tr>
+  <tr><td><code>childId</code> / ancestors</td><td>B1: dropped, no caller (settled)</td></tr>
+  <tr><td>The combination table (B3)</td><td>B1: all mixable (settled by the owner)</td></tr>
+  <tr><td>ACL entries: end instead of delete</td><td>A1 (defer explicitly, or a later change)</td></tr>
+</table>
+</div>
+</main>
+</body>
+</html>

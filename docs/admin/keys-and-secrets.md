@@ -126,7 +126,7 @@ Do it only when the key is compromised, and plan for the consequences below.
    "Something went wrong" (logged as `request failed` with `totp secret of user <id>: encrypted
    under key …`). Users who also have a passkey can use it instead. For the others, an
    administrator holding `credentials` on them removes their second factors in the admin app
-   (`DELETE /api/users/{id}/mfa`, audited), and the users enrol again in My profile. To do it for
+   (`DELETE /api/users/{id}/mfa`, audited), and the users enrol again at their next sign-in that asks for a second factor. To do it for
    everyone at once (not audited, and it leaves those users with password-only sign-in until they
    re-enrol):
 

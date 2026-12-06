@@ -69,5 +69,5 @@ Each logo's source and licence is recorded in `backend/internal/applogos/logos.j
 trademarks of their respective owners. Their use here identifies the applications and implies no
 endorsement.
 
-All third-party credits (logos, font, icons, the web apps' packages, the Go modules) are on the running
+All third-party credits (logos, fonts, icons, the web apps' packages, the Go modules) are on the running
 idp's `/attributions` page, linked from the footer of both web apps.

@@ -4,6 +4,71 @@ All notable changes to PicoIDP are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - 2026-12-06
+
+### Upgrade notes
+
+- **A fresh database is required.** The migrations restart with one baseline schema. A database
+  created by 0.2.x or earlier is refused at start, untouched, with a message saying so; there is no
+  upgrade path. Recreate the database empty (see the upgrade notes in the operations docs) and set
+  the directory up again.
+- **No downgrade:** 0.2.x refuses a database created by 0.3.0.
+- **Admin API changes** (the admin app is updated; only scripts using the API are affected):
+  - `GET /api/folders/{id}/children` is removed: use `GET /api/search?parent={id}&inactive=1`.
+  - A client no longer carries `principals`: use the new `GET /api/clients/{id}/principals` (rows
+    with the principal's id, kind and when it was added; `kind` and `q` filters; paged).
+  - `GET /api/groups/{id}/members` and `GET /api/principals/{id}/memberships` return membership rows
+    (`id`, `group_id`, `member_user_id`, `expires_at`, `note`, `created_at`) without names, newest
+    first; resolve them with `GET /api/search?id=…&id=…&inactive=1`.
+  - `GET /api/search` always pages (`{items, next, total}`, `limit` 0–200, default 50); `kind` and
+    `id` are repeatable; `parent`, `member_of`, `member` and `principal_of` are new; every filter
+    combines with every other; items carry the list attributes only (full attributes from
+    `GET /api/objects/{id}`).
+
+### Added
+
+- A theme's **font**: Roboto Condensed (built-in) or Noto Sans, set per theme like the accent
+  (`IDP_SETTING_FONT`, `font` in the settings file and the theme API). Hebrew and Chinese (Simplified
+  and Traditional) are drawn in Noto Sans Hebrew, SC and TC whichever font is chosen; the sign-in
+  pages now carry Roboto Condensed's Central European, Cyrillic, Greek and Vietnamese letters too. One
+  copy of the fonts is served under `/static/fonts/` to the pages, the apps and the documentation; a
+  browser fetches only the parts a page shows. The binary grows by about 9 MiB.
+
+### Changed
+
+- Every directory object is stored in one table, so listings, search and access checks are one
+  query each, every search filter combines with every other, and the access rules are applied in
+  SQL on every database.
+- Group members, a user's memberships and an application's "Who may sign in" list newest first,
+  page, and filter by text; entries the administrator cannot read are shown by kind and a short id,
+  without their name, and can still be removed.
+- The sign-in pages carry the apps' top bar: opaque (also over a background image), the logo always
+  and the theme's wordmark beside it when one is set, an uploaded logo on a light plate in dark mode,
+  and once signed in the account menu on every page. The apps follow the same brand rule. Sign-in
+  errors stand below the heading and mark the field they are about.
+- My profile and the admin app use the default theme's accent, logo, wordmark and font; the PicoIDP
+  look is only the fallback.
+- Second factors are added only in the sign-in (when it asks for one); My profile no longer offers
+  "Add an authenticator app", "Replace" or "Add a passkey". `/login?enrol=…` links still work.
+- Setting up an authenticator app: a wrong code keeps the same QR code, so the entry already scanned
+  still works; the secret is stored only after a correct code.
+- Recovery codes get a Copy button and a "Yes, I stored these safely" box that must be ticked before
+  continuing, in the sign-in and in My profile.
+- The second-factor page shows the recovery-code form in place of the authenticator's, not beside it.
+- "Check your email" says why a code was sent (never the address); the resend notice is clearer.
+- Signing out of the admin app is a complete sign-out: it ends the idp session too, My profile
+  included.
+- An application's sign-out through `/oauth2/logout` always asks: "Sign out" ends the idp session as
+  before; "Stay signed in" ends only that application's sign-ins and goes on to My profile.
+- Plainer wording across the sign-in and the mails ("factor" is gone; "1 second"; "The passwords
+  don't match."); "Change password" and "Confirm it's you" say what they are for.
+
+### Security
+
+- `/oauth2/authorize` refuses a parameter given more than once and a `response_mode` other than
+  `query`, instead of ignoring them.
+- Membership rows no longer carry their note when the caller cannot read the member.
+
 ## [0.2.1] - 2026-12-06
 
 ### Upgrade notes
