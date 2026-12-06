@@ -6,18 +6,18 @@
 #   check    every pipeline: the same scripts `development/dev check` / `dev test` / `dev ui-check`
 #            run locally (backend/scripts/*.sh, frontend/scripts/check.sh), plus
 #            `openspec validate --strict --all`.
-#   publish  after every check passed, deployment/build.sh builds the image (deployment/Dockerfile,
-#            on the ci-tools image); it pushes only on main (MRs build
-#            without pushing). All build logic lives in that script; this job only supplies tag and
+#   publish  after every check passed, deployment/build.sh builds the images (deployment/Dockerfile,
+#            on the ci-tools image): picoidp and the demo relying party picoidp-rp (TARGET=rp); it
+#            pushes only on main (MRs build without pushing). All build logic lives in that script; this job only supplies tag and
 #            push flags.
 #
-# Tags pushed by "images" (harbor.rand0m.me/public/picoidp):
+# Tags pushed by "images" (harbor.rand0m.me/public/picoidp and …/picoidp-rp):
 #   :<CI_COMMIT_SHORT_SHA>   always
 #   :latest                  default branch only
 #   :<tag>                   added by "release" (below)
 #
 #   release  release tags only, and the only job of their pipeline: adds the tag (:v0.1.1) to the
-#            image main already built and pushed for that commit (:<short sha>). Nothing is rebuilt,
+#            images main already built and pushed for that commit (:<short sha>). Nothing is rebuilt,
 #            so a release is exactly the tested build; tag a commit only after its main pipeline
 #            pushed the image.
 #
@@ -135,7 +135,7 @@ openspec:validate:
   script:
     - npx -y @fission-ai/openspec@1.5.0 validate --all --strict
 
-# The image, through the one build definition: deployment/build.sh builds deployment/Dockerfile,
+# The images, through the one build definition: deployment/build.sh builds deployment/Dockerfile,
 # which compiles in its own build stage. So this job needs only docker, buildx and git, which
 # the shared ci-tools image ships. build.sh refuses to push from a dirty tree.
 images:
@@ -161,9 +161,10 @@ images:
     - if [ "$PUSH" = 1 ]; then cp "$CONFIG_JSON" ~/.docker/config.json; fi
   script:
     - deployment/build.sh
+    - TARGET=rp deployment/build.sh
 
 
-# A release: the tag is a second name for the commit's image. imagetools copies the manifest in
+# A release: the tag is a second name for the commit's images. imagetools copies the manifest in
 # the registry (no pull, no build). The binary's version string stays the short SHA.
 release:
   stage: release
@@ -173,12 +174,16 @@ release:
   rules:
     - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
   variables:
-    IMAGE: harbor.rand0m.me/public/picoidp
+    REGISTRY: harbor.rand0m.me/public
   before_script:
     - mkdir -p ~/.docker
     - cp "$CONFIG_JSON" ~/.docker/config.json
   script:
     - |
-      docker buildx imagetools inspect "$IMAGE:$CI_COMMIT_SHORT_SHA" >/dev/null || {
-        echo "no $IMAGE:$CI_COMMIT_SHORT_SHA - tag a commit whose main pipeline pushed its image"; exit 1; }
-    - docker buildx imagetools create -t "$IMAGE:$CI_COMMIT_TAG" "$IMAGE:$CI_COMMIT_SHORT_SHA"
+      for image in "$REGISTRY/picoidp" "$REGISTRY/picoidp-rp"; do
+        docker buildx imagetools inspect "$image:$CI_COMMIT_SHORT_SHA" >/dev/null || {
+          echo "no $image:$CI_COMMIT_SHORT_SHA - tag a commit whose main pipeline pushed its images"; exit 1; }
+      done
+      for image in "$REGISTRY/picoidp" "$REGISTRY/picoidp-rp"; do
+        docker buildx imagetools create -t "$image:$CI_COMMIT_TAG" "$image:$CI_COMMIT_SHORT_SHA"
+      done

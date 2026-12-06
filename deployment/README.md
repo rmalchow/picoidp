@@ -313,7 +313,7 @@ is `accent:` followed by a comment; write `accent: "#0b5cad"`.
 ## Demo relying party image (not for production)
 
 `harbor.rand0m.me/public/picoidp-rp:<tag>` and `:latest`, built by `TARGET=rp deployment/build.sh`
-(same knobs and tags as above; CI does not build it): distroless static, nonroot (65532), entrypoint
+(same knobs and tags as above; CI builds and releases it beside picoidp): distroless static, nonroot (65532), entrypoint
 `/rp` (`backend/cmd/rp`), plus the seed as `/seed` (`backend/scripts/seed`). For demo stacks that
 share the idp's SQLite volume; it writes to the idp's database directly.
 

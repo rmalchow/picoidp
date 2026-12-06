@@ -24,8 +24,8 @@ import (
 //
 // Held recursively keeps the ranges only. No entry: "1 = 0", fail closed.
 //
-// The invariant the condition relies on, enforced by Grant and grantAsSystem and asserted by the
-// equivalence test: inherit is set only on folder targets. A recursive entry on a leaf would render
+// The invariant the condition relies on, enforced by Grant and grantAsSystem: inherit is set only
+// on folder targets. A recursive entry on a leaf would render
 // a range covering the leaf alone, which a non-recursive entry does too.
 
 // grant is one entry of the caller's principals, with its target's kind and path.

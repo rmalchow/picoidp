@@ -20,7 +20,7 @@
 #                     production runs CI-built images of committed source only.
 #   DRY_RUN     1 = print what would be built and pushed, then exit
 #   TARGET      idp = the production image picoidp (default); rp = the demo relying party
-#               image picoidp-rp (backend/cmd/rp, with the seed as /seed). CI builds idp only.
+#               image picoidp-rp (backend/cmd/rp, with the seed as /seed). CI builds both.
 #
 # The compiling happens in deployment/Dockerfile's build stage, so the only tools needed
 # here are git (for the clean-tree check) and docker with BuildKit.

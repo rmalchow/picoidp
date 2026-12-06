@@ -23,7 +23,7 @@ func TestImplications(t *testing.T) {
 	}
 }
 
-// implying(p) is every permission whose closure holds p: the oracles' reading of the entries.
+// implying(p) is every permission whose closure holds p.
 func implying(p Permission) []Permission {
 	var out []Permission
 	for _, q := range all {

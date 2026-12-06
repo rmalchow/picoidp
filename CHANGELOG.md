@@ -33,6 +33,8 @@ All notable changes to PicoIDP are recorded here. The format follows
   pages now carry Roboto Condensed's Central European, Cyrillic, Greek and Vietnamese letters too. One
   copy of the fonts is served under `/static/fonts/` to the pages, the apps and the documentation; a
   browser fetches only the parts a page shows. The binary grows by about 9 MiB.
+- The demo relying party image `picoidp-rp` is built, pushed and release-tagged by CI beside
+  `picoidp`, with the same tags.
 
 ### Changed
 
