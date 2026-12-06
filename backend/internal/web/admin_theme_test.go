@@ -24,11 +24,7 @@ func (f *adminFixture) upload(method, host, target, ct string, body []byte, cook
 	f.t.Helper()
 	r := httptest.NewRequest(method, "https://"+host+target, bytes.NewReader(body))
 	r.Header.Set("Content-Type", ct)
-	for _, c := range cookies {
-		if name, value, ok := strings.Cut(c, "="); ok && value != "" {
-			r.AddCookie(&http.Cookie{Name: name, Value: value})
-		}
-	}
+	addCookies(r, cookies...)
 	w := httptest.NewRecorder()
 	f.handler.ServeHTTP(w, r)
 	return w.Result()
@@ -222,8 +218,8 @@ func TestThemeFilesOnAdminHost(t *testing.T) {
 			}
 		}
 		// The admin host's own sign-out page wears the default theme.
-		if b := body(f.req("GET", adminHost, "/logout", nil)); !strings.Contains(b, `src="/theme/default/logo?v=`+logo.Digest[:16]+`"`) {
-			t.Errorf("admin host /logout:\n%s", b)
+		if b := body(f.req("POST", adminHost, "/admin/logout", nil)); !strings.Contains(b, `src="/theme/default/logo?v=`+logo.Digest[:16]+`"`) {
+			t.Errorf("admin host /admin/logout:\n%s", b)
 		}
 	})
 }
@@ -233,11 +229,7 @@ func (f *adminFixture) putUnread(host, target, ct string, cookies ...string) *ht
 	f.t.Helper()
 	r := httptest.NewRequest("PUT", "https://"+host+target, failReader{f.t})
 	r.Header.Set("Content-Type", ct)
-	for _, c := range cookies {
-		if name, value, ok := strings.Cut(c, "="); ok && value != "" {
-			r.AddCookie(&http.Cookie{Name: name, Value: value})
-		}
-	}
+	addCookies(r, cookies...)
 	w := httptest.NewRecorder()
 	f.handler.ServeHTTP(w, r)
 	return w.Result()

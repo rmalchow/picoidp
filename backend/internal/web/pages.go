@@ -1,9 +1,9 @@
 package web
 
 import (
-	"context"
 	"errors"
 	"net/http"
+	"net/url"
 	"unicode/utf8"
 
 	"gitlab.rand0m.me/share/idp/backend/internal/auth"
@@ -12,22 +12,15 @@ import (
 
 const (
 	msgBadCredentials = "Wrong username or password."
-	msgForgotSent     = "If the account exists, an email is on its way."
 	msgInvalidLink    = "This link is invalid or has expired."
-	msgPasswordSet    = "Your password has been set. Sign in with it."
 	msgFormExpired    = "This form has expired. Reload the page and try again."
 	msgMismatch       = "The two new passwords differ."
 	msgWrongFactor    = "That code or passkey was not accepted."
 	msgPasskeyFailed  = "This passkey could not be used to sign in."
-	// After requirer(ret) (passkey-signin-mfa design.md Decisions 2 and 4): the passkey sign-in's
-	// hint where ret demands a second factor, and the notices for a session that falls short. The
-	// hint is the one text of a refused answer and of a browser that produced none (passkey.js),
-	// e.g. a security key without a PIN asked for user verification; msgSetPIN says what to do
-	// about such a key, naming no vendor's tool.
-	msgSetPIN         = " If your security key has no PIN, set one in your browser's or system's security key settings, or sign in with your password."
-	msgPasskeyTwoStep = " requires two-step sign-in: use a passkey with its PIN or biometric." + msgSetPIN
-	msgShortUV        = " requires two-step sign-in, and you signed in with a passkey without its PIN or biometric. Sign in again with your passkey and its PIN or biometric." + msgSetPIN
-	msgShortAlone     = " does not accept a sign-in with this passkey alone. Sign in again."
+	// The passkey sign-in's hint (passkey-signin-mfa design.md Decision 2): the one text of a
+	// refused answer and of a browser that produced none (passkey.js), e.g. a security key
+	// without a PIN; it names no vendor's tool.
+	msgPasskeyHint = "A passkey signs in on its own only with its PIN or biometric. If your security key has no PIN, set one in your browser's or system's security key settings, or sign in with your password."
 )
 
 // within is v when it has at most max characters, otherwise empty: a page shows input back only
@@ -47,59 +40,147 @@ func (h *handler) root(w http.ResponseWriter, _ *http.Request, st *state) {
 	redirect(w, "/login")
 }
 
+// loginForm is GET /login. With enrol=password|totp|passkey|second-factor it is an enrolment
+// link's first page (enrolment-in-sign-in design.md): the same page, posting the wish; with a
+// session the name is the session's and cannot be changed. The GET changes nothing.
 func (h *handler) loginForm(w http.ResponseWriter, r *http.Request, st *state) {
 	v := &view{st: st, Return: safeReturn(r.URL.Query().Get("return"))}
-	if r.URL.Query().Has("reset") {
-		v.Notice = msgPasswordSet
-	} else {
-		n, err := h.shortfall(r.Context(), st.cur, v.Return)
-		if err != nil {
-			h.fail(w, r, err)
-			return
+	if wish := r.URL.Query().Get("enrol"); auth.EnrolWish(wish) {
+		v.EnrolWish = wish
+		if st.cur != nil {
+			v.Locked, v.Login = true, st.cur.User.Username
 		}
-		v.Notice = n
 	}
 	h.renderLogin(w, r, http.StatusOK, v)
 }
 
-// renderLogin renders the sign-in page with fresh passkey options: also after a failure, so that
-// the passkey button keeps working. Where the passkey uses that govern the return target let no
-// kind of passkey sign in, the page has no button. Where the return target demands a second
-// factor, the passkey form carries the hint, and a refused passkey answer's error says it too:
-// one text per return target, never depending on the answer (passkey-signin-mfa design.md
-// Decision 2).
+// renderLogin renders the first sign-in page (the name) with fresh passkey options: also after a
+// failure, so that the passkey button keeps working. While passkeys may not sign in on their own,
+// the page has no button.
 func (h *handler) renderLogin(w http.ResponseWriter, r *http.Request, status int, v *view) {
-	d, err := h.passkeyDemand(r.Context(), v.Return)
+	h.withPasskey(r, v)
+	v.Signup = h.signupLink(r, v.Return)
+	h.render(w, r, status, "login", v)
+}
+
+// renderPassword renders the password page for the name of the first page, the same page for
+// every name, with the first page's passkey sign-in.
+func (h *handler) renderPassword(w http.ResponseWriter, r *http.Request, status int, v *view) {
+	h.withPasskey(r, v)
+	h.render(w, r, status, "login-password", v)
+}
+
+// withPasskey adds the passkey sign-in and its hint to a sign-in page's view, while passkeys may
+// sign in on their own; a refused passkey answer's error says the hint too.
+func (h *handler) withPasskey(r *http.Request, v *view) {
+	po, err := h.auth.LoginPasskeyOptions(r.Context())
 	if err == nil {
-		var po auth.PasskeyOptions
-		if po, err = h.auth.LoginPasskeyOptions(d); err == nil {
-			v.Passkey = &po
-		}
-		if d.TwoFactors() {
-			v.PasskeyHint = requirer(v.Return) + msgPasskeyTwoStep
-			if v.Error == msgPasskeyFailed {
-				v.Error += " " + v.PasskeyHint
-			}
+		v.Passkey, v.PasskeyHint = &po, msgPasskeyHint
+		if v.Error == msgPasskeyFailed {
+			v.Error += " " + msgPasskeyHint
 		}
 	}
 	if err != nil && !errors.Is(err, auth.ErrPasskeyOff) { // ErrPasskeyOff: not offered here
 		h.log.ErrorContext(r.Context(), "passkey options", "error", err)
 	}
-	v.Signup = h.signupLink(r, v.Return)
-	h.render(w, r, status, "login", v)
 }
 
+// login is POST /login. The first page posts the name alone: it starts the sign-in flow, whose
+// cookie holds the name, and the password page follows, the same for every name; an active
+// account without a first factor whose address may receive sign-in codes gets "Check your email"
+// instead. A name posted together with a password (a password manager filling one form, a client
+// of the old form) is checked at once, as on the password page.
 func (h *handler) login(w http.ResponseWriter, r *http.Request, st *state) {
-	login, password, ret := r.PostFormValue("login"), r.PostFormValue("password"), safeReturn(r.PostFormValue("return"))
+	ret := safeReturn(r.PostFormValue("return"))
+	if r.PostForm.Has("password") {
+		h.checkPassword(w, r, st, r.PostFormValue("login"), "login")
+		return
+	}
+	var out auth.Outcome
+	var err error
+	if wish := r.PostFormValue("enrol"); auth.EnrolWish(wish) {
+		var cur *auth.Current
+		if st.cur != nil {
+			cur = st.cur
+		}
+		out, err = h.auth.StartEnrolment(r.Context(), cur, r.PostFormValue("login"), wish, ret, h.requester(r))
+	} else {
+		out, err = h.auth.StartSignIn(r.Context(), r.PostFormValue("login"), ret, h.requester(r))
+	}
+	var th *auth.ThrottledError
+	switch {
+	case errors.As(err, &th):
+		h.throttled(w, r, st, th.RetryAfter)
+	case err != nil:
+		h.fail(w, r, err)
+	default:
+		h.continueFlow(w, out, ret)
+	}
+}
+
+// continueFlow answers a step of the sign-in flow: the session and the return target, or the flow
+// cookie and its next page (the password page carrying the return target; the other pages read it
+// from the flow).
+func (h *handler) continueFlow(w http.ResponseWriter, out auth.Outcome, ret string) {
+	if out.Cookie != "" {
+		clearSignIn(w)
+		setCookie(w, out.Cookie)
+		redirect(w, safeReturn(ret))
+		return
+	}
+	setSignIn(w, out.Flow)
+	if out.Next == auth.NextPassword {
+		redirect(w, out.Next+"?return="+url.QueryEscape(ret))
+		return
+	}
+	redirect(w, out.Next)
+}
+
+// flowEnded answers a step whose flow is missing, expired or void: the flow cookie goes and the
+// browser starts again at the first page.
+func (h *handler) flowEnded(w http.ResponseWriter, ret string) {
+	clearSignIn(w)
+	redirect(w, "/login?return="+url.QueryEscape(safeReturn(ret)))
+}
+
+// signInName is the name the first page sealed; without one (none, expired) the request is
+// sent back to the first page and false returned.
+func (h *handler) signInName(w http.ResponseWriter, r *http.Request) (string, bool) {
+	name, ok := h.auth.SignInName(flowOf(r))
+	if !ok {
+		redirect(w, "/login?return="+url.QueryEscape(safeReturn(r.FormValue("return"))))
+	}
+	return name, ok
+}
+
+// passwordForm is GET /login/password: the password page for the first page's name.
+func (h *handler) passwordForm(w http.ResponseWriter, r *http.Request, st *state) {
+	name, ok := h.signInName(w, r)
+	if !ok {
+		return
+	}
+	h.renderPassword(w, r, http.StatusOK, &view{st: st, Login: within(name, directory.MaxLogin), Return: safeReturn(r.URL.Query().Get("return")),
+		Locked: h.auth.SignInLocked(flowOf(r))})
+}
+
+// password is POST /login/password: the password for the first page's name.
+func (h *handler) password(w http.ResponseWriter, r *http.Request, st *state) {
+	name, ok := h.signInName(w, r)
+	if !ok {
+		return
+	}
+	h.checkPassword(w, r, st, name, "login-password")
+}
+
+// checkPassword checks the posted password for login; a wrong one renders page (the first
+// page or the password page) again. Every other answer is the same from both.
+func (h *handler) checkPassword(w http.ResponseWriter, r *http.Request, st *state, login, page string) {
+	password, ret := r.PostFormValue("password"), safeReturn(r.PostFormValue("return"))
 	prev := ""
 	if c, err := r.Cookie(cookieName); err == nil {
 		prev = c.Value
 	}
-	passkeyOnly := func(ctx context.Context) (directory.SignInPolicy, bool, error) {
-		pol, governed, err := h.returnPolicy(ctx, ret)
-		return pol, governed && pol.RequirePasskey, err
-	}
-	out, err := h.auth.Login(r.Context(), login, password, ret, h.requester(r), prev, passkeyOnly)
+	out, err := h.auth.Login(r.Context(), flowOf(r), login, password, ret, h.requester(r), prev)
 	var th *auth.ThrottledError
 	switch {
 	case errors.As(err, &th):
@@ -107,17 +188,17 @@ func (h *handler) login(w http.ResponseWriter, r *http.Request, st *state) {
 	case errors.Is(err, auth.ErrAwaitingApproval):
 		h.notice(w, r, st, http.StatusForbidden, msgAwaiting)
 	case errors.Is(err, auth.ErrBadCredentials):
-		h.renderLogin(w, r, http.StatusUnauthorized, &view{st: st, Error: msgBadCredentials, Login: within(login, directory.MaxLogin), Return: ret})
+		v := &view{st: st, Error: msgBadCredentials, Login: within(login, directory.MaxLogin), Return: ret}
+		if page == "login" {
+			h.renderLogin(w, r, http.StatusUnauthorized, v)
+		} else {
+			v.Locked = h.auth.SignInLocked(flowOf(r))
+			h.renderPassword(w, r, http.StatusUnauthorized, v)
+		}
 	case err != nil:
 		h.fail(w, r, err)
-	case out.Pending != "":
-		setPending(w, out.Pending)
-		redirect(w, "/login/mfa")
-	case out.Verify != "":
-		startVerify(w, out.Verify)
 	default:
-		setCookie(w, out.Cookie)
-		redirect(w, ret)
+		h.continueFlow(w, out, ret)
 	}
 }
 
@@ -152,57 +233,25 @@ func (h *handler) logout(w http.ResponseWriter, r *http.Request, st *state) {
 		return
 	}
 	clearCookie(w)
+	clearAdminCookie(w) // its admin session ended with the idp session (one host)
 	redirect(w, "/login")
 }
 
-func (h *handler) forgotForm(w http.ResponseWriter, r *http.Request, st *state) {
-	h.render(w, r, http.StatusOK, "forgot", &view{st: st})
-}
-
+// forgot is POST /login/forgot, "Forgot your password?" on the password page: the code page for
+// every name; a code is mailed only to a verified address.
 func (h *handler) forgot(w http.ResponseWriter, r *http.Request, st *state) {
-	err := h.auth.RequestReset(r.Context(), r.PostFormValue("login"), h.requester(r))
+	ret := safeReturn(r.PostFormValue("return"))
+	out, err := h.auth.Forgot(r.Context(), flowOf(r), ret, h.requester(r))
 	var th *auth.ThrottledError
-	if errors.As(err, &th) {
-		h.throttled(w, r, st, th.RetryAfter)
-		return
-	}
-	h.notice(w, r, st, http.StatusOK, msgForgotSent)
-}
-
-func (h *handler) invalidLink(w http.ResponseWriter, r *http.Request, st *state) {
-	h.render(w, r, http.StatusOK, "notice", &view{st: st, Notice: msgInvalidLink, Link: "/password/forgot", LinkText: "Request a new link"})
-}
-
-func (h *handler) resetForm(w http.ResponseWriter, r *http.Request, st *state) {
-	token := r.URL.Query().Get("token")
-	if !h.auth.ValidResetToken(r.Context(), token) {
-		h.invalidLink(w, r, st)
-		return
-	}
-	h.render(w, r, http.StatusOK, "reset", &view{st: st, Token: token})
-}
-
-func (h *handler) reset(w http.ResponseWriter, r *http.Request, st *state) {
-	token, pw := r.PostFormValue("token"), r.PostFormValue("new")
-	if len(token) > auth.MaxLinkToken { // invalid whatever the passwords, and never written back
-		h.invalidLink(w, r, st)
-		return
-	}
-	if pw != r.PostFormValue("repeat") {
-		h.render(w, r, http.StatusBadRequest, "reset", &view{st: st, Token: token, Error: msgMismatch})
-		return
-	}
-	err := h.auth.ResetPassword(r.Context(), token, pw)
-	var pe *auth.PasswordError
 	switch {
-	case errors.As(err, &pe):
-		h.render(w, r, http.StatusBadRequest, "reset", &view{st: st, Token: token, Error: pe.Reason})
-	case errors.Is(err, auth.ErrInvalidToken):
-		h.invalidLink(w, r, st)
+	case errors.Is(err, auth.ErrPendingInvalid):
+		h.flowEnded(w, ret)
+	case errors.As(err, &th):
+		h.throttled(w, r, st, th.RetryAfter)
 	case err != nil:
 		h.fail(w, r, err)
 	default:
-		redirect(w, "/login?reset=1")
+		h.continueFlow(w, out, ret)
 	}
 }
 

@@ -50,7 +50,7 @@ function changeText(v: unknown): string {
 /** The coded values of sign-in events' details, in words (sign-in-statistics design Decision 12); others pass through. */
 const WORDS: Record<string, Record<string, string>> = {
   step: {
-    password: 'Password', passkey: 'Passkey', second_factor: 'Second factor', email_code: 'Email code',
+    password: 'Password', passkey: 'Passkey', second_factor: 'Second factor', code: 'Mail code',
     password_reset: 'Password reset', signup: 'Sign-up', signup_confirm: 'Sign-up confirmation', password_change: 'Password change',
   },
   reason: { unknown: 'Unknown name', password: 'Wrong password', inactive: 'Account disabled or expired', awaiting_approval: 'Awaiting approval' },
@@ -58,16 +58,51 @@ const WORDS: Record<string, Record<string, string>> = {
   by: { account: 'Account name', address: 'Client address' },
 };
 
+/** A sign-in's factor kinds (the detail's `factors`), each in words (audit-factor-words). */
+export const FACTOR_WORDS: Record<string, string> = {
+  password: 'Password', totp: 'Authenticator code', recovery: 'Recovery code', passkey: 'Passkey',
+  passkey_alone: 'Passkey with PIN', mail: 'Code by mail',
+};
+
+/** A passkey answer's kind (the detail's `passkeys`): with user verification or touch only. */
+function passkeyWords(kinds: string): string {
+  return kinds.split(/[ ,]+/).filter(Boolean).every((k) => k.endsWith('-uv')) ? 'Passkey with PIN' : 'Passkey, touch only';
+}
+
+/**
+ * A sign-in's methods (`amr`, older events' only record of how) in words: `pwd` Password, `otp`
+ * Authenticator code, `hwk` after the password Passkey, alone Passkey with PIN or Passkey, touch only
+ * by its `passkeys` kind, `mail` Code by mail; `mfa` adds nothing.
+ */
+function methodWords(amr: string, passkeys: unknown): string {
+  const m = new Set(amr.split(' ').filter(Boolean));
+  const out: string[] = [];
+  if (m.has('pwd')) out.push('Password');
+  if (m.has('otp')) out.push('Authenticator code');
+  if (m.has('recovery')) out.push('Recovery code');
+  if (m.has('hwk')) out.push(m.has('pwd') ? 'Passkey' : typeof passkeys === 'string' ? passkeyWords(passkeys) : 'Passkey');
+  if (m.has('mail')) out.push('Code by mail');
+  for (const x of m) if (!['pwd', 'otp', 'recovery', 'hwk', 'mail', 'mfa'].includes(x)) out.push(x);
+  return out.join(' + ') || amr;
+}
+
 /**
  * An event's detail as lines: one per field in the detail's order; references as chips; `changes` and
  * any other [old, new] pair as "old → new"; null, "", [] and {} dropped; ids shortened; the coded values
- * of sign-in events in words; the client address, where given, last.
+ * of sign-in events in words, the sign-in methods and factor kinds included; the client address, where
+ * given, last.
  */
 export function detailLines(detail: Record<string, unknown> | null, clientAddr?: string): DetailLine[] {
   const out: DetailLine[] = [];
   for (const [key, v] of Object.entries(detail ?? {})) {
     if (empty(v)) continue;
-    if (typeof v === 'string' && WORDS[key]?.[v]) {
+    if (key === 'factors' && typeof v === 'string') {
+      out.push({ key, text: v.split(' ').filter(Boolean).map((k) => FACTOR_WORDS[k] ?? k).join(' + ') });
+    } else if (key === 'amr' && typeof v === 'string') {
+      out.push({ key, text: methodWords(v, detail?.['passkeys']) });
+    } else if (key === 'passkeys' && typeof v === 'string') {
+      out.push({ key, text: passkeyWords(v) });
+    } else if (typeof v === 'string' && WORDS[key]?.[v]) {
       out.push({ key, text: WORDS[key][v] });
     } else if (key === 'changes' && typeof v === 'object' && !Array.isArray(v)) {
       for (const [k, pair] of Object.entries(v as Record<string, unknown>)) {
@@ -94,13 +129,13 @@ const NOUN: Record<string, string> = {
   acl: 'Access', membership: 'Membership', user: 'User', group: 'Group', folder: 'Folder', client: 'Client',
   'client.principals': 'Who may sign in', 'client.groups': 'Client groups', 'client.secret': 'Secret',
   'user.avatar': 'Picture', 'user.email': 'Email', 'user.password': 'Password', 'user.password.reset': 'Password reset', 'user.mfa': 'Second factors',
-  directory: 'Directory', policy: 'Sign-in policy', theme: 'Theme', signin: 'Sign-in',
+  directory: 'Directory', policy: 'Sign-in policy', theme: 'Theme', signin: 'Sign-in', 'signin.code': 'Sign-in code', 'user.signin': 'Sign-in mail',
 };
 const VERB: Record<string, string> = {
   create: 'created', delete: 'deleted', update: 'changed', move: 'moved', add: 'added', remove: 'removed', expire: 'expired',
   grant: 'granted', revoke: 'revoked', set: 'set', rotate: 'rotated', request: 'requested', bootstrap: 'set up',
   principals: 'changed', groups: 'changed', approve: 'approved', verified: 'verified',
-  success: 'succeeded', failure: 'failed', throttled: 'refused (too many attempts)',
+  success: 'succeeded', failure: 'failed', throttled: 'refused (too many attempts)', send: 'sent', mail: 'sent',
 };
 const PLUS = new Set(['create', 'add', 'grant', 'set', 'bootstrap', 'approve', 'verified']);
 const MINUS = new Set(['delete', 'remove', 'revoke', 'expire']);

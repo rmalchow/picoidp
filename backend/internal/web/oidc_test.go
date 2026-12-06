@@ -79,6 +79,9 @@ func newOIDCFixture(t *testing.T, gdb *gorm.DB) *oidcFixture {
 	if err := f.dir.AddClientPrincipal(ctx, directory.System, f.wiki.ID, directory.RootID); err != nil {
 		t.Fatal(err)
 	}
+	f.mfaFixture.dir = f.dir
+	// No second factor on: the tests sign in with the password alone unless they set their own.
+	setSecondFactors(t, f.dir)
 	return f
 }
 
@@ -318,15 +321,15 @@ func TestApplications(t *testing.T) {
 	})
 }
 
-// The worked trace of sign-in-policy design.md Decision 5, with passkey-matrix's step-up: wiki
-// requires a passkey; alice, signed in with a TOTP code, adds her passkey on the step-up and gets
-// a code; bob, without a passkey, gets the page pointing to his profile.
+// The worked trace of the step-up: only Passkey is on; alice, signed in with a TOTP code, adds her passkey on the step-up and gets
+// a code; bob, without a passkey, gets the page offering to add one.
 func TestPolicyPasskeyTrace(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
 		f := newOIDCFixture(t, gdb)
 		amr := func(cookie, v string) {
 			t.Helper()
-			if err := gdb.Model(&auth.Session{}).Where("id = ?", f.session(t, cookie).Session.ID).Update("amr", v).Error; err != nil {
+			if err := gdb.Model(&auth.Session{}).Where("id = ?", f.session(t, cookie).Session.ID).
+				Updates(map[string]any{"amr": v, "factors": "password totp"}).Error; err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -334,8 +337,7 @@ func TestPolicyPasskeyTrace(t *testing.T) {
 		f.enrolTOTP(t, cookie)
 		k := f.addPasskey(t, cookie)
 		amr(cookie, "pwd otp mfa")
-		setPolicy(t, f.dir, directory.DefaultSettingsID, directory.PolicyPatch{Overridable: &[]string{"require_mfa", "require_passkey"}})
-		setPolicy(t, f.dir, f.wiki.ID, directory.PolicyPatch{RequirePasskey: on()})
+		setSecondFactors(t, f.dir, "passkey")
 
 		// 1. Authorize: the session lacks a passkey, alice has one → the step-up, keeping her
 		// session (passkey-matrix design.md Decision 8).
@@ -344,11 +346,12 @@ func TestPolicyPasskeyTrace(t *testing.T) {
 		if u.Path != "/login/mfa" || !strings.HasPrefix(ret, "/oauth2/authorize?") {
 			t.Fatalf("step 1: %s", u)
 		}
-		// 2. The step-up page: only her passkey, and the way back to /login.
+		// 2. The step-up page: only her passkey, and the way back to /login ("Lost your passkey?"
+		// is gone, sign-in-methods).
 		resp := f.do(t, "GET", u.RequestURI(), cookie, nil)
 		page := body(resp)
 		if resp.StatusCode != 200 || strings.Contains(page, `value="totp"`) || strings.Contains(page, `value="recovery"`) ||
-			!strings.Contains(page, "This application requires a passkey.") || !strings.Contains(page, `href="/profile/security"`) ||
+			!strings.Contains(page, "This application requires a passkey.") || strings.Contains(page, `href="/profile/security"`) ||
 			!strings.Contains(page, `href="/login?return=%2foauth2%2fauthorize`) {
 			t.Fatalf("step 2: %d %s", resp.StatusCode, page)
 		}
@@ -361,7 +364,7 @@ func TestPolicyPasskeyTrace(t *testing.T) {
 		if resp.StatusCode != 303 || resp.Header.Get("Location") != ret || next == "" || next == cookie {
 			t.Fatalf("step 3: %d %q", resp.StatusCode, resp.Header.Get("Location"))
 		}
-		if s := f.session(t, next).Session; s.AMR != "pwd otp hwk mfa" || s.Passkeys != "key-uv" || !s.AuthTime.Equal(before.AuthTime) {
+		if s := f.session(t, next).Session; s.AMR != "pwd otp hwk mfa" || s.Factors != "password totp passkey" || !s.AuthTime.Equal(before.AuthTime) {
 			t.Errorf("stepped up: %+v", s)
 		}
 		// 4. The code.
@@ -378,8 +381,8 @@ func TestPolicyPasskeyTrace(t *testing.T) {
 		f.enrolTOTP(t, bob)
 		amr(bob, "pwd otp mfa")
 		resp = f.do(t, "GET", authorizeURL(), bob, nil)
-		if b := body(resp); resp.StatusCode != 403 || !strings.Contains(b, "Team wiki requires a passkey. Add a passkey in your profile.") ||
-			!strings.Contains(b, `href="/profile/security">Add a passkey</a>`) {
+		if b := body(resp); resp.StatusCode != 403 || !strings.Contains(b, "Team wiki requires a passkey. Add one.") ||
+			!strings.Contains(b, `href="/login?enrol=passkey&amp;return=%2Foauth2%2Fauthorize%3F`) || !strings.Contains(b, `>Add a passkey</a>`) {
 			t.Errorf("bob: %d %s", resp.StatusCode, b)
 		}
 	})
@@ -394,4 +397,21 @@ func passkeyForm(t *testing.T, page string) (state, options string) {
 		t.Fatalf("no passkey form: %s", page)
 	}
 	return html.UnescapeString(st[1]), html.UnescapeString(op[1])
+}
+
+// TestSecondFactorWays: the no-factor notice names what is switched on (review M1).
+func TestSecondFactorWays(t *testing.T) {
+	for _, c := range []struct {
+		on   []string
+		want string
+	}{
+		{[]string{"totp", "passkey"}, "Add an authenticator app or a passkey."},
+		{[]string{"totp"}, "Add an authenticator app."},
+		{[]string{"passkey", "mail"}, "Add a passkey, or use a code by mail."},
+		{[]string{"mail"}, "Use a code by mail."},
+	} {
+		if got := secondFactorWays(directory.SignInPolicy{SecondFactors: c.on}); got != c.want {
+			t.Errorf("%v: %q", c.on, got)
+		}
+	}
 }

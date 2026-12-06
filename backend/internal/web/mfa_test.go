@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/google/uuid"
+	"github.com/go-webauthn/webauthn/protocol"
 	"gorm.io/gorm"
 
 	"gitlab.rand0m.me/share/idp/backend/internal/access"
@@ -45,6 +45,7 @@ func totpCode(t *testing.T, secret string, offset int64) string {
 type mfaFixture struct {
 	*site
 	a     *auth.Service
+	dir   *directory.Service
 	gdb   *gorm.DB
 	users map[string]directory.User
 }
@@ -54,9 +55,10 @@ func newMFAFixture(t *testing.T, gdb *gorm.DB) *mfaFixture {
 	log := slog.New(slog.DiscardHandler)
 	dir := directory.New(gdb, log)
 	hasher := auth.NewHasher(bytes.Repeat([]byte("p"), 32), nil)
-	a := auth.New(gdb, dir, hasher, &recorder{},
+	rec := &recorder{}
+	a := auth.New(gdb, dir, hasher, rec,
 		auth.Config{BaseURL: "https://www.idp.acmealias.org", IdleTimeout: 8 * time.Hour, MaxAge: 168 * time.Hour, Keys: testKeys}, log)
-	f := &mfaFixture{site: &site{mux: http.NewServeMux()}, a: a, gdb: gdb, users: map[string]directory.User{}}
+	f := &mfaFixture{site: &site{mux: http.NewServeMux(), mail: rec}, a: a, dir: dir, gdb: gdb, users: map[string]directory.User{}}
 	Mount(Deps{Auth: a, Dir: dir, Access: access.New(gdb, dir), Log: log, Profile: testApp}).Base(f.mux)
 	hash, _ := hasher.Hash(ctx, testPassword)
 	for _, name := range []string{"alice", "bob"} {
@@ -120,20 +122,15 @@ func (f *mfaFixture) login(t *testing.T, name string) string {
 	return c
 }
 
-// enrolTOTP sets alice's TOTP up through the service and returns the secret and her codes.
+// enrolTOTP gives the session's user a TOTP secret through the service, its current step used,
+// and returns the secret and the recovery codes.
 func (f *mfaFixture) enrolTOTP(t *testing.T, cookie string) (string, []string) {
 	t.Helper()
-	ctx := context.Background()
-	cur := f.session(t, cookie)
-	setup, err := f.a.BeginTOTP(ctx, cur)
+	secret, codes, err := f.a.AddTOTPForTest(context.Background(), f.session(t, cookie).User)
 	if err != nil {
 		t.Fatal(err)
 	}
-	codes, err := f.a.ConfirmTOTP(ctx, cur, setup.State, totpCode(t, setup.Secret, 0))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return setup.Secret, codes
+	return secret, codes
 }
 
 func TestSecondFactorPages(t *testing.T) {
@@ -141,7 +138,7 @@ func TestSecondFactorPages(t *testing.T) {
 		f := newMFAFixture(t, gdb)
 
 		// Without a second factor: as before.
-		if s := f.session(t, f.login(t, "bob")).Session; s.AMR != "pwd" || s.ACR() != "pwd" {
+		if s := f.session(t, f.login(t, "bob")).Session; s.AMR != "pwd" || s.Factors != "password" {
 			t.Errorf("bob: %q", s.AMR)
 		}
 
@@ -149,11 +146,11 @@ func TestSecondFactorPages(t *testing.T) {
 		pwForm := url.Values{"login": {"alice"}, "password": {testPassword}, "return": {"/profile/security"}}
 		pendingLogin := func() *http.Cookie {
 			resp := f.do(t, "POST", "/login", "", pwForm)
-			p := cookieOf(resp, pendingCookie)
+			p := cookieOf(resp, signInCookie)
 			if resp.StatusCode != 303 || resp.Header.Get("Location") != "/login/mfa" || p == nil || sessionCookie(resp) != "" {
 				t.Fatalf("password step: %d %q", resp.StatusCode, resp.Header.Get("Location"))
 			}
-			if p.MaxAge != 300 || !p.HttpOnly || !p.Secure || p.Path != "/" {
+			if p.MaxAge != 900 || !p.HttpOnly || !p.Secure || p.Path != "/" {
 				t.Errorf("pending cookie: %+v", p)
 			}
 			return p
@@ -189,20 +186,22 @@ func TestSecondFactorPages(t *testing.T) {
 		if resp.StatusCode != 303 || resp.Header.Get("Location") != "/profile/security" || c == "" {
 			t.Fatalf("totp: %d %q", resp.StatusCode, resp.Header.Get("Location"))
 		}
-		if cl := cookieOf(resp, pendingCookie); cl == nil || cl.MaxAge >= 0 {
+		if cl := cookieOf(resp, signInCookie); cl == nil || cl.MaxAge >= 0 {
 			t.Error("pending cookie not cleared")
 		}
-		if s := f.session(t, c).Session; s.AMR != "pwd otp mfa" || s.ACR() != "mfa" {
+		if s := f.session(t, c).Session; s.AMR != "pwd otp mfa" || s.Factors != "password totp" {
 			t.Errorf("amr %q", s.AMR)
 		}
 
 		p = pendingLogin()
+		// A recovery code leads to a confirm code before the offer of a replacement.
 		resp = f.send(t, "POST", "/login/mfa", url.Values{"method": {"recovery"}, "code": {codes[0]}}, []*http.Cookie{p})
-		if c := sessionCookie(resp); resp.StatusCode != 303 || c == "" || f.session(t, c).Session.AMR != "pwd otp mfa" {
-			t.Errorf("recovery: %d", resp.StatusCode)
+		if resp.StatusCode != 303 || resp.Header.Get("Location") != "/login/code" || sessionCookie(resp) != "" {
+			t.Errorf("recovery: %d %q", resp.StatusCode, resp.Header.Get("Location"))
 		}
 
-		// The passkey sign-in on /login.
+		// The passkey sign-in on /login, while passkey sign-in is on.
+		setPasskeySignIn(t, f.dir, true)
 		resp = f.do(t, "GET", "/login?return=/profile/security", "", nil)
 		b := body(resp)
 		if !strings.Contains(resp.Header.Get("Content-Security-Policy"), "script-src 'self'") || strings.Contains(resp.Header.Get("Content-Security-Policy"), "unsafe-inline") ||
@@ -213,9 +212,6 @@ func TestSecondFactorPages(t *testing.T) {
 		if resp.StatusCode != 401 || !strings.Contains(resp.Header.Get("Content-Security-Policy"), "script-src 'self'") {
 			t.Errorf("401 login CSP: %q", resp.Header.Get("Content-Security-Policy"))
 		}
-		if resp := f.do(t, "GET", "/password/forgot", "", nil); strings.Contains(resp.Header.Get("Content-Security-Policy"), "script-src") {
-			t.Error("forgot page allows scripts")
-		}
 		resp = f.do(t, "POST", "/login/passkey", "", url.Values{"state": {"x"}, "credential": {`{"id":"x"}`}, "return": {"/profile/"}})
 		if resp.StatusCode != 401 || sessionCookie(resp) != "" {
 			t.Errorf("garbage passkey: %d", resp.StatusCode)
@@ -223,8 +219,8 @@ func TestSecondFactorPages(t *testing.T) {
 	})
 }
 
-// Where the default's passkey uses let no kind sign in, /login offers no passkey sign-in and logs
-// nothing for it, and an answer posted all the same is answered like a garbage one.
+// While passkey sign-in is off (the built-in), /login offers no passkey sign-in and logs nothing
+// for it, and an answer posted all the same is answered like a garbage one.
 func TestLoginPasskeyOff(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
 		var logs bytes.Buffer
@@ -235,21 +231,27 @@ func TestLoginPasskeyOff(t *testing.T) {
 		a := auth.New(gdb, dir, hasher, &recorder{}, cfg, log)
 		s := &site{mux: http.NewServeMux()}
 		Mount(Deps{Auth: a, Dir: dir, Access: access.New(gdb, dir), Log: log, Profile: testApp}).Base(s.mux)
-		setPolicy(t, dir, directory.DefaultSettingsID, uses("second-factor", "none", "second-factor", "second-factor"))
 
 		resp := s.do(t, "GET", "/login", "", nil)
-		if b := body(resp); resp.StatusCode != 200 || strings.Contains(b, `action="/login/passkey"`) || strings.Contains(b, "passkey.js") {
+		if b := body(resp); resp.StatusCode != 200 || strings.Contains(b, `action="/login/passkey"`) || strings.Contains(b, "passkey.js") ||
+			strings.Contains(b, "data-passkey-hint=") {
 			t.Errorf("login page: %d %s", resp.StatusCode, b)
 		}
 		if logs.Len() != 0 {
 			t.Errorf("logged: %s", logs.String())
 		}
 
-		// A state sealed by the same keys under uses that offer passkey sign-in.
-		po, err := a.LoginPasskeyOptions(auth.Demand{Policy: directory.EffectivePolicy(directory.Settings{}, directory.Settings{})})
+		// A state sealed by the same keys while passkey sign-in was on.
+		setPasskeySignIn(t, dir, true)
+		if b := body(s.do(t, "GET", "/login", "", nil)); !strings.Contains(b, `action="/login/passkey"`) || !strings.Contains(b, "data-passkey-hint=") {
+			t.Errorf("login page while on: %s", b)
+		}
+		po, err := a.LoginPasskeyOptions(context.Background())
 		if err != nil {
 			t.Fatal(err)
 		}
+		setPasskeySignIn(t, dir, false)
+		logs.Reset()
 		form := func(state string) url.Values {
 			return url.Values{"state": {state}, "credential": {`{"id":"x"}`}, "return": {"/profile/"}}
 		}
@@ -265,102 +267,78 @@ func TestLoginPasskeyOff(t *testing.T) {
 	})
 }
 
-// uses is a policy patch of the passkey uses in the order key-uv key synced-uv synced; "" unsets.
-func uses(u ...string) directory.PolicyPatch {
-	var p directory.PolicyPatch
-	for i, n := range u {
-		p.Passkeys[i] = directory.Change[string]{Set: true, Value: new(n)}
-		if n == "" {
-			p.Passkeys[i].Value = nil
-		}
+// setSecondFactors sets the server-wide second-factor methods (none without an argument).
+func setSecondFactors(t *testing.T, dir *directory.Service, ms ...string) {
+	t.Helper()
+	if ms == nil {
+		ms = []string{}
 	}
-	return p
+	setPolicy(t, dir, directory.PolicyPatch{SecondFactors: directory.Change[[]string]{Set: true, Value: &ms}})
 }
 
-// defaultOf is the PolicyOf of a return target no policy governs.
-func defaultOf(gdb *gorm.DB) auth.PolicyOf {
-	dir := directory.New(gdb, slog.New(slog.DiscardHandler))
-	return func(ctx context.Context, _ string) (directory.SignInPolicy, error) {
-		return dir.PolicyFor(ctx, directory.DefaultSettingsID)
-	}
+// setPasskeySignIn switches the server-wide passkey sign-in on or off.
+func setPasskeySignIn(t *testing.T, dir *directory.Service, on bool) {
+	t.Helper()
+	setPolicy(t, dir, directory.PolicyPatch{PasskeySignIn: directory.Change[bool]{Set: true, Value: &on}})
 }
 
 // addPasskey registers a software passkey for the session's user through the service.
 func (f *mfaFixture) addPasskey(t *testing.T, cookie string) *authtest.SoftKey {
 	t.Helper()
-	ctx := context.Background()
-	cur := f.session(t, cookie)
-	opts, state, err := f.a.BeginPasskeyRegistration(ctx, cur)
-	if err != nil {
-		t.Fatal(err)
-	}
 	k := authtest.NewSoftKey(t)
-	if _, _, err := f.a.FinishPasskeyRegistration(ctx, cur, "Key", state, k.Register(opts, true)); err != nil {
+	if _, _, err := f.a.AddPasskeyForTest(context.Background(), f.session(t, cookie).User, "Key", func(opts *protocol.CredentialCreation) []byte {
+		return k.Register(opts, true)
+	}); err != nil {
 		t.Fatal(err)
 	}
 	return k
 }
 
-// setPolicy writes a sign-in policy patch for id.
-func setPolicy(t *testing.T, dir *directory.Service, id uuid.UUID, p directory.PolicyPatch) {
+// setPolicy writes a patch of the sign-in setting.
+func setPolicy(t *testing.T, dir *directory.Service, p directory.PolicyPatch) {
 	t.Helper()
-	if _, _, err := dir.UpdatePolicy(context.Background(), directory.System, id, p); err != nil {
+	if _, err := dir.UpdatePolicy(context.Background(), directory.System, p, nil); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func on() directory.Change[bool] { return directory.Change[bool]{Set: true, Value: new(true)} }
 
-// The passkey-only second-factor step (sign-in-policy design.md Decision 6).
+// The held-factor step offers the factors of a method switched on (rework-sign-in §9 req. 5),
+// wherever the sign-in goes; the user's recovery codes stay offered.
 func TestPasskeyOnlyStep(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
 		f := newOIDCFixture(t, gdb)
 		cookie := f.login(t, "alice")
 		secret, _ := f.enrolTOTP(t, cookie)
 		f.addPasskey(t, cookie)
-		setPolicy(t, f.dir, directory.DefaultSettingsID, directory.PolicyPatch{Overridable: &[]string{"require_passkey"}})
-		setPolicy(t, f.dir, f.wiki.ID, directory.PolicyPatch{RequirePasskey: on()})
+		setSecondFactors(t, f.dir, "passkey")
 
 		pending := func(ret string) *http.Cookie {
 			t.Helper()
 			resp := f.do(t, "POST", "/login", "", url.Values{"login": {"alice"}, "password": {testPassword}, "return": {ret}})
-			p := cookieOf(resp, pendingCookie)
+			p := cookieOf(resp, signInCookie)
 			if resp.StatusCode != 303 || p == nil {
 				t.Fatalf("password step: %d", resp.StatusCode)
 			}
 			return p
 		}
-		p := pending(authorizeURL())
-		resp := f.send(t, "GET", "/login/mfa", nil, []*http.Cookie{p})
-		b := body(resp)
-		if resp.StatusCode != 200 || !strings.Contains(b, "This application requires a passkey.") || !strings.Contains(b, `value="passkey"`) ||
-			strings.Contains(b, `name="code"`) || strings.Contains(b, "Use a recovery code") ||
-			!strings.Contains(b, `href="/login/mfa/cancel">Lost your passkey? Sign in to My profile with another factor</a>`) {
-			t.Errorf("passkey-only page: %d %s", resp.StatusCode, b)
+		for _, ret := range []string{authorizeURL(), "/profile/"} {
+			p := pending(ret)
+			resp := f.send(t, "GET", "/login/mfa", nil, []*http.Cookie{p})
+			b := body(resp)
+			if resp.StatusCode != 200 || !strings.Contains(b, "This server accepts only a passkey here.") || !strings.Contains(b, `value="passkey"`) ||
+				strings.Contains(b, `name="code" autocomplete="one-time-code"`) || !strings.Contains(b, "Use a recovery code") ||
+				strings.Contains(b, "/login/mfa/cancel") {
+				t.Errorf("%s: passkey-only page: %d %s", ret, resp.StatusCode, b)
+			}
+			resp = f.send(t, "POST", "/login/mfa", url.Values{"method": {"totp"}, "code": {totpCode(t, secret, 1)}}, []*http.Cookie{p})
+			if resp.StatusCode != 401 || sessionCookie(resp) != "" {
+				t.Errorf("%s: code where only a passkey counts: %d", ret, resp.StatusCode)
+			}
 		}
-		resp = f.send(t, "POST", "/login/mfa", url.Values{"method": {"totp"}, "code": {totpCode(t, secret, 1)}}, []*http.Cookie{p})
-		if resp.StatusCode != 401 || sessionCookie(resp) != "" {
-			t.Errorf("code where a passkey is required: %d", resp.StatusCode)
-		}
-
-		// The way out.
-		resp = f.send(t, "GET", "/login/mfa/cancel", nil, []*http.Cookie{p})
-		if resp.StatusCode != 303 || resp.Header.Get("Location") != "/login?return=/profile/security" {
-			t.Errorf("way out: %d %q", resp.StatusCode, resp.Header.Get("Location"))
-		}
-		if c := cookieOf(resp, pendingCookie); c == nil || c.MaxAge >= 0 {
-			t.Error("pending cookie not cleared")
-		}
-
-		// The default requires a passkey: the profile is not governed, the admin app is.
-		setPolicy(t, f.dir, directory.DefaultSettingsID, directory.PolicyPatch{RequirePasskey: on()})
-		b = body(f.send(t, "GET", "/login/mfa", nil, []*http.Cookie{pending("/profile/")}))
-		if !strings.Contains(b, `value="totp"`) || !strings.Contains(b, `value="passkey"`) || strings.Contains(b, "requires a passkey") {
-			t.Errorf("profile sign-in: %s", b)
-		}
-		b = body(f.send(t, "GET", "/login/mfa", nil, []*http.Cookie{pending("/admin/objects")}))
-		if !strings.Contains(b, "The administration requires a passkey.") || strings.Contains(b, `value="totp"`) {
-			t.Errorf("admin sign-in: %s", b)
+		if resp := f.send(t, "GET", "/login/mfa/cancel", nil, nil); resp.StatusCode != 404 && resp.StatusCode != 405 {
+			t.Errorf("the old way out: %d", resp.StatusCode)
 		}
 	})
 }

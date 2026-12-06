@@ -18,7 +18,7 @@ import (
 func statements(t *testing.T, gdb *gorm.DB) func(table string) int64 {
 	t.Helper()
 	var mu = map[string]*atomic.Int64{}
-	for _, tbl := range []string{"users", "totp_secrets", "recovery_codes", "email_verifications", "passkeys"} {
+	for _, tbl := range []string{"users", "totp_secrets", "recovery_codes", "mail_codes", "passkeys"} {
 		mu[tbl] = &atomic.Int64{}
 	}
 	name := "test:statements_" + uuid.NewString()
@@ -73,7 +73,7 @@ func TestLoginLimits(t *testing.T) {
 		long := strings.Repeat("é", directory.MaxLogin+46) // 300 characters
 		for i, name := range []string{long, ""} {
 			cl := addrN(10 + i)
-			if _, err := f.s.Login(ctx, name, "correct horse battery", "/", cl, "", nil); !errors.Is(err, ErrBadCredentials) {
+			if _, err := f.s.Login(ctx, "", name, "correct horse battery", "/", cl, ""); !errors.Is(err, ErrBadCredentials) {
 				t.Errorf("name of %d characters: %v", len(name), err)
 			}
 			if got := f.addressCount(AddrKey(cl.Addr)); got != 1 {
@@ -92,7 +92,7 @@ func TestLoginLimits(t *testing.T) {
 		// An over-long password with alice's name: wrong, counted on her name; her name is looked
 		// up (the failure targets her, sign-in-statistics), her stored hash is not read.
 		over := strings.Repeat("x", MaxPasswordLen+1)
-		if _, err := f.s.Login(ctx, "alice", over, "/", addrN(20), "", nil); !errors.Is(err, ErrBadCredentials) {
+		if _, err := f.s.Login(ctx, "", "alice", over, "/", addrN(20), ""); !errors.Is(err, ErrBadCredentials) {
 			t.Errorf("over-long password: %v", err)
 		}
 		if got := n("users"); got != 1 {
@@ -102,43 +102,28 @@ func TestLoginLimits(t *testing.T) {
 			t.Errorf("login:alice counted %d times", got)
 		}
 		for i := range 4 {
-			if _, err := f.s.Login(ctx, "alice", "wrong", "/", addrN(21+i), "", nil); !errors.Is(err, ErrBadCredentials) {
+			if _, err := f.s.Login(ctx, "", "alice", "wrong", "/", addrN(21+i), ""); !errors.Is(err, ErrBadCredentials) {
 				t.Fatal(err)
 			}
 		}
 		var th *ThrottledError
-		if _, err := f.s.Login(ctx, "alice", over, "/", addrN(30), "", nil); !errors.As(err, &th) {
+		if _, err := f.s.Login(ctx, "", "alice", over, "/", addrN(30), ""); !errors.As(err, &th) {
 			t.Errorf("sixth attempt, over-long password: %v, want throttled", err)
 		}
 	})
 }
 
-func TestChangePasswordLimit(t *testing.T) {
+func TestForgotLimit(t *testing.T) {
 	each(t, func(t *testing.T, f *fixture) {
-		cur := f.current(t)
-		n := statements(t, f.gdb)
-		err := f.s.ChangePassword(ctx, cur, strings.Repeat("x", 2000), "new horse battery", requester)
-		if !errors.Is(err, ErrBadCredentials) {
-			t.Errorf("over-long current password: %v", err)
-		}
-		if got := n("users"); got != 0 {
-			t.Errorf("stored password read %d times", got)
-		}
-		if got := f.accountKeys()["user:"+f.alice.ID.String()]; got != 1 {
-			t.Errorf("counted %d times", got)
-		}
-		f.login(t, "correct horse battery")
-	})
-}
-
-func TestResetRequestLimit(t *testing.T) {
-	each(t, func(t *testing.T, f *fixture) {
-		n := statements(t, f.gdb)
-		if err := f.s.RequestReset(ctx, strings.Repeat("a", directory.MaxLogin+1), addrN(40)); err != nil {
+		out, err := f.s.StartSignIn(ctx, strings.Repeat("a", directory.MaxLogin+1), "", addrN(40))
+		if err != nil {
 			t.Fatal(err)
 		}
-		if got := n("users"); got != 0 || len(f.mail.sent) != 0 {
-			t.Errorf("%d user statements, %d mails", got, len(f.mail.sent))
+		if _, err := f.s.Forgot(ctx, out.Flow, "", addrN(40)); err != nil {
+			t.Fatal(err)
+		}
+		if len(f.mail.sent) != 0 {
+			t.Errorf("%d mails", len(f.mail.sent))
 		}
 		if got := f.addressCount("forgot:" + AddrKey(addrN(40).Addr)); got != 1 {
 			t.Errorf("address counted %d times", got)
@@ -149,18 +134,20 @@ func TestResetRequestLimit(t *testing.T) {
 func TestSecondFactorLimits(t *testing.T) {
 	each(t, func(t *testing.T, f *fixture) {
 		f.enrolTOTP(t, f.current(t))
-		o, err := f.s.Login(ctx, "alice", "correct horse battery", "/", requester, "", nil)
-		if err != nil || o.Pending == "" {
+		o, err := f.s.Login(ctx, "", "alice", "correct horse battery", "/", requester, "")
+		if err != nil || o.Flow == "" {
 			t.Fatal(o, err)
 		}
 		n := statements(t, f.gdb)
 		for _, m := range []string{MethodRecovery, MethodTOTP} {
-			_, _, err := f.s.SecondFactor(ctx, o.Pending, Factor{Method: m, Code: strings.Repeat("a", 1000)}, requester, "", f.defaultOf)
+			_, _, err := f.s.SecondFactor(ctx, o.Flow, Factor{Method: m, Code: strings.Repeat("a", 1000)}, requester, "")
 			if !errors.Is(err, ErrWrongCode) {
 				t.Errorf("%s: %v", m, err)
 			}
 		}
-		if a, b := n("recovery_codes"), n("totp_secrets"); a != 0 || b != 0 {
+		// The only TOTP statements are the flow's credential-stamp checks (created_at, no
+		// secret), one per attempt.
+		if a, b := n("recovery_codes"), n("totp_secrets"); a != 0 || b != 2 {
 			t.Errorf("%d recovery code and %d TOTP statements", a, b)
 		}
 		if got := f.accountKeys()["mfa:"+f.alice.ID.String()]; got != 2 {
@@ -172,28 +159,34 @@ func TestSecondFactorLimits(t *testing.T) {
 
 		// An over-long passkey answer is refused before it is parsed.
 		big := []byte(`{"id":"` + strings.Repeat("A", maxCredential) + `"}`)
-		if _, _, err := f.s.SecondFactor(ctx, o.Pending, Factor{Method: MethodPasskey, Credential: big}, requester, "", f.defaultOf); !errors.Is(err, ErrWrongCode) {
+		if _, _, err := f.s.SecondFactor(ctx, o.Flow, Factor{Method: MethodPasskey, Credential: big}, requester, ""); !errors.Is(err, ErrWrongCode) {
 			t.Errorf("over-long second-factor passkey answer: %v", err)
 		}
-		if _, err := f.s.PasskeyLogin(ctx, "", big, "/", addrN(50), "", f.defaultDemand); !errors.Is(err, ErrWrongCode) {
+		if _, err := f.s.PasskeyLogin(ctx, "", "", big, "/", addrN(50), ""); !errors.Is(err, ErrWrongCode) {
 			t.Errorf("over-long passkey sign-in: %v", err)
 		}
 	})
 }
 
-func TestVerifyCodeLimit(t *testing.T) {
+func TestCodeLimit(t *testing.T) {
 	each(t, func(t *testing.T, f *fixture) {
 		f.unverify(t)
-		pending := f.pendingVerify(t, requester)
+		out, err := f.s.Login(ctx, "", "alice", pw, "", requester, "")
+		if err != nil || out.Next != NextCode {
+			t.Fatal(out, err)
+		}
 		n := statements(t, f.gdb)
-		if _, _, err := f.s.VerifyCode(ctx, pending, strings.Repeat("1", 1000), requester, ""); !errors.Is(err, ErrWrongCode) {
+		if _, _, err := f.s.EnterCode(ctx, out.Flow, strings.Repeat("1", 1000), requester, ""); !errors.Is(err, ErrWrongCode) {
 			t.Errorf("over-long code: %v", err)
 		}
-		if got := n("email_verifications"); got != 0 {
-			t.Errorf("%d verification statements", got)
+		if got := n("mail_codes"); got != 0 {
+			t.Errorf("%d mail code statements", got)
 		}
-		if got := f.accountKeys()["mfa:email:"+f.alice.ID.String()]; got != 1 {
-			t.Errorf("email-code count %d", got)
+		if got := f.accountKeys()["code:alice:"+AddrKey(requester.Addr)]; got != 1 {
+			t.Errorf("code count %d", got)
+		}
+		if got := f.accountKeys()["mfa:"+f.alice.ID.String()]; got != 0 {
+			t.Errorf("second-factor count %d", got)
 		}
 	})
 }
@@ -222,13 +215,5 @@ func TestSignUpLimits(t *testing.T) {
 			}
 		}
 
-		// The confirmation's password: an over-long one is wrong, without a hash.
-		token := f.signUp(t, ninaForm())
-		if res := f.complete(t, token, strings.Repeat("x", MaxPasswordLen+1)); res.Status != SignUpWrongPassword {
-			t.Errorf("over-long confirmation password: %v", res.Status)
-		}
-		if res := f.complete(t, token, ninaPassword); res.Status != SignUpCreated {
-			t.Errorf("then the right one: %v", res.Status)
-		}
 	})
 }

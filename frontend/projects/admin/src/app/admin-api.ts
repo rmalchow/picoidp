@@ -78,6 +78,10 @@ export interface UserObj extends Common {
   factors: Factors;
   /** Whether the current email was confirmed (a link or code mailed to it was used); read-only. */
   email_verified: boolean;
+  /** Whether the user has a password (a listed object only). */
+  has_password?: boolean;
+  /** Until when an unverified address may receive sign-in codes; `null` for none (a listed object only). */
+  code_window_until?: string | null;
 }
 
 export interface GroupObj extends Common {
@@ -120,6 +124,8 @@ export interface Session {
   /** Where the caller's delegation starts, each with `path`: the folders above it ([] for the root folder). */
   roots: DirObject[];
   profile_url: string;
+  /** The server's build version, for the footer. */
+  version: string;
 }
 
 /** A page of a cursor listing: `next` is the cursor of the following page, null at the end. */
@@ -256,59 +262,50 @@ export type ThemeText = 'wordmark' | 'heading' | 'message' | 'accent';
 export type ThemeImageField = 'logo' | 'background';
 export type ThemeField = ThemeText | ThemeImageField;
 
-/** A sign-in policy field (sign-in-policy design Decision 10, self-signup Decision 14, passkey-matrix Decision 1). */
-export type PolicyField =
-  | 'require_mfa' | 'require_passkey' | PasskeyField | 'allow_signup' | 'require_approval' | 'signup_folder_id';
-export const POLICY_FIELDS: readonly PolicyField[] = [
-  'require_mfa', 'require_passkey', 'passkey_key_uv', 'passkey_key', 'passkey_synced_uv', 'passkey_synced',
-  'allow_signup', 'require_approval', 'signup_folder_id',
-];
-/** The passkey table's fields, one per kind of passkey answer (passkey-matrix design Decision 1). */
-export type PasskeyField = 'passkey_key_uv' | 'passkey_key' | 'passkey_synced_uv' | 'passkey_synced';
-export const PASSKEY_FIELDS: readonly PasskeyField[] = ['passkey_key_uv', 'passkey_key', 'passkey_synced_uv', 'passkey_synced'];
-/** What a kind of passkey answer may do. */
-export type PasskeyUse = 'sign-in' | 'second-factor' | 'none';
-/** The boolean fields; `signup_folder_id` is a folder id, the passkey fields are uses. */
-export type BoolPolicyField = Exclude<PolicyField, 'signup_folder_id' | PasskeyField>;
+/** A second-factor method of the sign-in setting. */
+export type SecondFactor = 'totp' | 'passkey' | 'mail';
+/** Every second-factor method, in canonical order: lists of them are always built in this order. */
+export const SECOND_FACTORS: readonly SecondFactor[] = ['totp', 'passkey', 'mail'];
 
-/** The policy's own values: booleans, uses, and the sign-up folder's id; `null` where unset. */
-export type PolicyValues = Record<BoolPolicyField, boolean | null> & Record<PasskeyField, PasskeyUse | null> & { signup_folder_id: string | null };
+/** A field of the server-wide sign-in setting. */
+export type PolicyField = 'second_factors' | 'passkey_sign_in' | 'allow_signup' | 'require_approval' | 'signup_folder_id';
+export const POLICY_FIELDS: readonly PolicyField[] = ['second_factors', 'passkey_sign_in', 'allow_signup', 'require_approval', 'signup_folder_id'];
 
-/** What applies, field by field (a passkey requirement's implied MFA not folded in). */
-export type EffectivePolicy = Record<BoolPolicyField, boolean> & Record<PasskeyField, PasskeyUse> & { signup_folder_id: string | null };
+/** What applies, the built-ins included. */
+export interface EffectivePolicy {
+  /** The second-factor methods that count; while any, every sign-in needs one; empty: the password alone suffices. */
+  second_factors: SecondFactor[];
+  passkey_sign_in: boolean;
+  allow_signup: boolean;
+  require_approval: boolean;
+  signup_folder_id: string | null;
+}
 
-/** What the sign-up fields of a policy answer name: the folders (absent: deleted) and the admitting clients. */
-interface PolicyRefs {
+/** Enabled users counted by the second factors they hold (an authenticator app, a passkey). */
+export interface Enrolment {
+  totp_only: number;
+  passkey_only: number;
+  both: number;
+  none: number;
+}
+
+/** The setting's own values: `null` where unset (the built-in). */
+export type PolicyValues = { [F in keyof EffectivePolicy]: EffectivePolicy[F] | null };
+
+/** The server-wide sign-in setting (GET /api/policy). */
+export interface Policy extends PolicyValues {
+  effective: EffectivePolicy;
   /** The fields fixed by configuration, with their source: `IDP_SETTINGS_FILE` or the variable's name. */
-  configured: Partial<Record<PolicyField | 'overridable', string>>;
+  configured: Partial<Record<PolicyField, string>>;
   /** The clients admitting users of the effective sign-up folder (empty without an existing one). */
   signup_clients: Ref[];
   /** The existing folders the answer names, by id; a folder id not here names a deleted folder. */
   refs: Record<string, Ref>;
+  enrolment: Enrolment;
 }
 
-/** The default sign-in policy (GET /api/policy): own values, `null` where unset (the built-in). */
-export interface DefaultPolicy extends PolicyValues, PolicyRefs {
-  /** The fields clients may override. */
-  overridable: PolicyField[];
-  /** What applies, the built-ins included. */
-  effective: EffectivePolicy;
-}
-
-/** A client's sign-in policy (GET /api/clients/{id}/policy): own values, `null` where it follows the default. */
-export interface ClientPolicy extends PolicyValues, PolicyRefs {
-  /** The fields the client may not override. */
-  locked: PolicyField[];
-  /** What applies, field by field. */
-  effective: EffectivePolicy;
-  /** What the default applies: the "Default" choice of each field. */
-  default: EffectivePolicy;
-  /** Whether the client's principals admit users of the effective sign-up folder; null without one. */
-  signup_admitted: boolean | null;
-}
-
-/** A policy write: `null` unsets; `overridable` (the default only) replaces the list. */
-export type PolicyPatch = Partial<PolicyValues> & { overridable?: PolicyField[] };
+/** A write of the setting: `null` unsets. */
+export type PolicyPatch = Partial<PolicyValues>;
 
 /** A created object; a confidential client carries its secret once. */
 export type Created = DirObject & { secret?: string };
@@ -438,13 +435,19 @@ export class AdminApi {
     return this.get<Effective>(`/api/objects/${enc(id)}/effective`, userId ? { user: userId } : undefined);
   }
 
-  async passwordReset(id: string): Promise<void> {
-    await firstValueFrom(this.http.post(`/api/users/${enc(id)}/password-reset`, null));
+  /** "Send sign-in": mails the user where to sign in (no secret) and opens their address to sign-in codes for 7 days. */
+  async sendSignIn(id: string): Promise<void> {
+    await firstValueFrom(this.http.post(`/api/users/${enc(id)}/sign-in-mail`, null));
   }
 
   /** Approves a user awaiting approval; 409 `not_awaiting` when approved already. */
   approve(id: string): Promise<UserObj> {
     return firstValueFrom(this.http.post<UserObj>(`/api/users/${enc(id)}/approve`, null));
+  }
+
+  /** Deletes another user's password (never the caller's own: 409 `own_password`); their sessions end and they are mailed. */
+  async deletePassword(id: string): Promise<void> {
+    await firstValueFrom(this.http.delete(`/api/users/${enc(id)}/password`));
   }
 
   async removeMfa(id: string): Promise<void> {
@@ -514,13 +517,13 @@ export class AdminApi {
     return firstValueFrom(this.http.delete<LoginTheme>(`${this.themePath(id)}/${which}`));
   }
 
-  /** The default's policy for `null`, else the client's (an object id). */
-  policy(id: string | null): Promise<DefaultPolicy | ClientPolicy> {
-    return this.get(id === null ? '/api/policy' : `/api/clients/${enc(id)}/policy`);
+  /** The server-wide sign-in setting. */
+  policy(): Promise<Policy> {
+    return this.get('/api/policy');
   }
 
-  patchPolicy(id: string | null, body: PolicyPatch): Promise<DefaultPolicy | ClientPolicy> {
-    return firstValueFrom(this.http.patch<DefaultPolicy | ClientPolicy>(id === null ? '/api/policy' : `/api/clients/${enc(id)}/policy`, body));
+  patchPolicy(body: PolicyPatch): Promise<Policy> {
+    return firstValueFrom(this.http.patch<Policy>('/api/policy', body));
   }
 
   /** The caller's own applications, the list My apps shows. */

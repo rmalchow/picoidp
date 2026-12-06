@@ -1,7 +1,11 @@
-import { provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { TestBed } from '@angular/core/testing';
-import { Mfa, groupSecret, recoveryCodesText } from './mfa';
+import type { MfaOverview } from './me-api';
+import { enrolLink, provedAt, recoveryCodesText, requiredBySetting } from './mfa';
+
+function overview(over: Partial<MfaOverview> = {}): MfaOverview {
+  return { password: true, totp: null, passkeys: [], recovery_codes: 0, second_factors: ['totp', 'passkey'], passkey_sign_in: false, ...over };
+}
+
+const key = (id: string) => ({ id, name: id, created_at: '2026-12-01T10:00:00Z', last_used_at: null, two_factors: false });
 
 describe('recoveryCodesText', () => {
   it('lists every code on its own line', () => {
@@ -10,33 +14,41 @@ describe('recoveryCodesText', () => {
   });
 });
 
-describe('groupSecret', () => {
-  it('groups a secret in fours', () => {
-    expect(groupSecret('JBSWY3DPEHPK3PXPJB')).toBe('JBSW Y3DP EHPK 3PXP JB');
+describe('enrolLink', () => {
+  it('links into the sign-in flow and back to Security', () => {
+    expect(enrolLink('totp')).toBe('/login?enrol=totp&return=%2Fprofile%2Fsecurity');
+    expect(enrolLink('proof')).toBe('/login?enrol=proof&return=%2Fprofile%2Fsecurity');
   });
 });
 
-describe('Mfa', () => {
-  it('says passkeys are turned off, offers no Add, and keeps the passkeys listed and removable', async () => {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
-    const fixture = TestBed.createComponent(Mfa);
-    const http = TestBed.inject(HttpTestingController);
-    const overview = { totp: null, passkeys: [{ id: 'p1', name: 'YubiKey', created_at: '2026-12-01T00:00:00Z', last_used_at: null }], recovery_codes: 10 };
-    http.expectOne('/api/me/mfa').flush(overview);
-    await fixture.whenStable();
-    fixture.detectChanges();
-    const el = fixture.nativeElement as HTMLElement;
-    const c = fixture.componentInstance as unknown as { openAdd(): void; addPasskey(e: Event): Promise<void> };
-    c.openAdd();
-    const done = c.addPasskey(new Event('submit'));
-    http.expectOne('/api/me/mfa/passkeys/options').flush({ error: 'passkeys_off', message: 'passkeys are turned off' }, { status: 409, statusText: 'Conflict' });
-    await new Promise((r) => setTimeout(r));
-    http.expectOne('/api/me/mfa').flush(overview);
-    await done;
-    fixture.detectChanges();
-    expect(el.textContent).toContain('Passkeys are turned off on this server.');
-    expect([...el.querySelectorAll('button')].some((b) => b.textContent!.includes('Add a passkey'))).toBe(false);
-    expect(el.textContent).toContain('YubiKey');
-    expect([...el.querySelectorAll('button')].some((b) => b.textContent!.includes('Remove'))).toBe(true);
+describe('requiredBySetting', () => {
+  const totp = { created_at: '2026-12-01T10:00:00Z' };
+
+  it('warns when the last factor of an enabled method goes', () => {
+    expect(requiredBySetting(overview({ totp }), 'totp')).toBe(true);
+    expect(requiredBySetting(overview({ passkeys: [key('a')] }), 'a')).toBe(true);
+    expect(requiredBySetting(overview({ totp, passkeys: [key('a')] }), 'totp')).toBe(false);
+    expect(requiredBySetting(overview({ passkeys: [key('a'), key('b')] }), 'a')).toBe(false);
+  });
+
+  it('counts only factors of enabled methods', () => {
+    const m = overview({ second_factors: ['passkey'], totp, passkeys: [key('a')] });
+    expect(requiredBySetting(m, 'a')).toBe(true); // the authenticator app left does not count
+    expect(requiredBySetting(m, 'totp')).toBe(false); // its method is off: removing it changes nothing
+    expect(requiredBySetting(overview({ second_factors: ['totp', 'mail'], totp, passkeys: [key('a')] }), 'totp')).toBe(true);
+  });
+
+  it('never warns while no second factor is required', () => {
+    expect(requiredBySetting(overview({ second_factors: [], totp, passkeys: [key('a')] }), 'a')).toBe(false);
+    expect(requiredBySetting(overview({ second_factors: [], totp }), 'totp')).toBe(false);
+  });
+});
+
+describe('provedAt', () => {
+  it('is true only before proved_until', () => {
+    const now = Date.parse('2026-12-06T12:00:00Z');
+    expect(provedAt(overview(), now)).toBe(false);
+    expect(provedAt(overview({ proved_until: '2026-12-06T12:03:00Z' }), now)).toBe(true);
+    expect(provedAt(overview({ proved_until: '2026-12-06T11:59:00Z' }), now)).toBe(false);
   });
 });

@@ -97,7 +97,7 @@ func (h *handler) themeOf(id uuid.UUID, def, own directory.Settings) any {
 
 var (
 	themeFields  = directory.ThemeFields
-	policyFields = append(slices.Clone(directory.PolicyFields), "overridable")
+	policyFields = directory.PolicyFields
 )
 
 // configured is the configured fields among fields of id's scope, with their sources: a theme

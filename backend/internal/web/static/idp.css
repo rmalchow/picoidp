@@ -131,7 +131,7 @@ body.auth > .card { margin-block: auto; }
 .brand-logo { display: block; width: auto; height: auto; max-width: 12.5rem; max-height: 2.5rem; }
 /* The built-in logo (docs/brand/builtin-logo.svg), inline in currentColor: the link shade of the accent,
    which keeps 3:1 against the page in both schemes (builtin-logo design.md Decision 3). */
-.brand-logo.builtin { color: var(--color-link); height: 2rem; width: auto; aspect-ratio: 220 / 100; flex: none; }
+.brand-logo.builtin { color: var(--color-link); height: 2rem; width: auto; aspect-ratio: 1; flex: none; }
 .top nav { display: flex; gap: var(--space-4); font-size: var(--font-size-s); }
 .top nav a { color: var(--color-text-muted); text-decoration: none; font-weight: 500; }
 .top nav a:hover { color: var(--color-text); }
@@ -221,6 +221,13 @@ a:hover { text-decoration-thickness: 2px; }
 }
 .aside a { text-decoration: none; font-weight: 500; }
 .aside a:hover { text-decoration: underline; }
+/* A post that reads as a link ("Forgot your password?" starts a mail code: not a GET). */
+.aside button.link, .choices button.link {
+  display: inline; width: auto; height: auto; margin: 0; padding: 0;
+  font-size: inherit; font-weight: 500; letter-spacing: normal;
+  color: var(--color-link); background: none; border-radius: var(--radius-s);
+}
+.aside button.link:hover, .choices button.link:hover { background: none; text-decoration: underline; }
 
 /* Forms */
 form { margin: 0; }
@@ -231,6 +238,7 @@ label > span {
   font-size: var(--font-size-s);
   font-weight: 600;
 }
+.field-hint { display: block; margin-top: var(--space-1); font-size: var(--font-size-s); color: var(--color-text-muted); }
 .field-error { display: block; margin-top: var(--space-1); font-style: normal; font-size: var(--font-size-s); color: var(--tone-bad); }
 input:not([type=hidden]) {
   display: block;
@@ -345,6 +353,15 @@ button:disabled { opacity: 0.6; cursor: default; }
 .passkey .msg { margin-top: var(--space-3); }
 .recovery { margin-top: var(--space-5); }
 .recovery summary { cursor: pointer; color: var(--color-link); font-weight: 500; font-size: var(--font-size-s); margin-bottom: var(--space-3); }
+/* The enrolment pages (enrolment-in-sign-in): the chooser's buttons, the authenticator's QR code
+   and key, the recovery codes. */
+.choices { display: grid; gap: var(--space-3); }
+.choices button.link { justify-self: center; }
+.button.secondary { color: var(--color-on-subtle); background: var(--color-primary-subtle); }
+.qr { display: block; margin: 0 auto var(--space-3); background: #fff; padding: var(--space-2); border-radius: var(--radius-s, 4px); }
+.key summary { cursor: pointer; color: var(--color-link); font-size: var(--font-size-s); margin-bottom: var(--space-3); }
+.key code, .codes { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
+.codes { columns: 2; margin: 0 0 var(--space-4); padding: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-s, 4px); }
 
 /* A theme (login-theming design.md Decision 7). /theme/{key}.css sets --accent and --backdrop,
    and the shades web/theme.go derives from the accent (accent-any-colour design.md Decision 1):

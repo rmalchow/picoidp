@@ -13,9 +13,9 @@ operator:
 
 | The idp takes care of | You take care of |
 |---|---|
-| Password hashing (Argon2id + pepper), hashed session/refresh/reset tokens and client secrets, encrypted TOTP secrets and signing keys | Keeping the pepper, the key encryption key and backups away from the same people and places |
+| Password hashing (Argon2id + pepper), hashed session/refresh tokens, mail codes and client secrets, encrypted TOTP secrets and signing keys | Keeping the pepper, the key encryption key and backups away from the same people and places |
 | Strict CSP, `nosniff`, `no-referrer`, `no-store`, no framing | TLS and HSTS at the proxy |
-| Throttling password, code, passkey, reset and sign-up attempts per account and per client address | `IDP_TRUSTED_PROXIES`, so client addresses are real |
+| Throttling password, code, passkey, mail-code and sign-up attempts, capping code mails, per account and per client address | `IDP_TRUSTED_PROXIES`, so client addresses are real |
 | Cross-origin checks on every state-changing request | Not exposing the admin app more widely than needed |
 | An audit event for every directory write, in the same transaction | Shipping and keeping logs; the audit trail lives only in the database |
 | No secrets in logs | Access to the host, the Docker socket and the environment |
@@ -27,7 +27,8 @@ Assume someone obtains a copy of the database but not the environment:
 | Table | Stored as | Usable by the thief? |
 |---|---|---|
 | `users.password_hash` | Argon2id over HMAC with the pepper | No offline guessing without the pepper |
-| `sessions`, `grants` (refresh tokens, codes), `password_resets` | SHA-256 of 256-bit random values | No |
+| `sessions`, `grants` (refresh tokens, codes) | SHA-256 of 256-bit random values | No |
+| `mail_codes` | HMAC under a key derived from the key encryption key, valid 10 minutes | No |
 | `clients.secret_hash` | SHA-256 of a 256-bit secret | No |
 | `totp_secrets`, `signing_keys` | AES-256-GCM under the key encryption key | No, without the key |
 | `recovery_codes` | HMAC under a key derived from the key encryption key | No |
@@ -49,7 +50,7 @@ the pepper, every client secret, and sign everyone out.
 
 | Response | Content-Security-Policy |
 |---|---|
-| Sign-in, reset, sign-up, notice pages | `default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; frame-ancestors 'none'` |
+| Sign-in, code, new-password, sign-up, notice pages | `default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; frame-ancestors 'none'` |
 | `/login`, `/login/mfa` (passkey script) | the above plus `script-src 'self'` |
 | Profile and admin apps | `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'` |
 | Avatars, theme images | `default-src 'none'; sandbox` |
@@ -69,21 +70,21 @@ the pepper, every client secret, and sign everyone out.
 | Cookie | Host | Purpose | Lifetime |
 |---|---|---|---|
 | `__Host-idp_session` | base host | the idp session | idle `IDP_SESSION_IDLE_TIMEOUT` (8h), at most `IDP_SESSION_MAX_AGE` (168h) |
-| `__Host-idp_mfa` | base host | pending second-factor step, encrypted, no server state | 5 minutes |
-| `__Host-idp_admin` | admin host | the admin session (separate admin host only) | at most 8 hours, ends with the idp session |
-| `__Host-idp_admin_flow_…` | admin host | state of one admin sign-in flow, encrypted | 10 minutes |
+| `__Host-idp_signin` | base host | the pending sign-in flow (name, steps passed, credential stamp), encrypted; its mail code is the only server state | 15 minutes from its last step |
+| `__Host-idp_admin` | admin host, or the base host without `IDP_ADMIN_URL` | the admin session | 1 hour without a request, at most 8 hours; ends with the idp session, on any password or factor change (a removal in My profile keeps the one of the browser making it), at sign-out and when the browser enters again |
+| `__Host-idp_admin_flow_…` | same as `__Host-idp_admin` | state of one admin entry flow, encrypted | 10 minutes |
 
-All are host-only, `Path=/`, `Secure`, `HttpOnly`, `SameSite=Lax`. Cookie values are 256 random
-bits; the database stores only their SHA-256.
+All are host-only, `Path=/`, `Secure`, `HttpOnly`; `__Host-idp_admin` is `SameSite=Strict`, the others
+`SameSite=Lax`. Cookie values are 256 random bits; the database stores only their SHA-256.
 
-An admin sign-in that outlives its flow cookie (a sign-in page left open longer than 10 minutes) is
+An admin entry that outlives its flow cookie (a sign-in page left open longer than 10 minutes) is
 restarted once automatically and returns to `/admin/`; nothing is redeemed without the cookie.
 
 Sessions end on idle timeout, maximum age, sign-out, or when the user is disabled, expires or is
 deleted, and they do not come back when the user is re-enabled. Refresh tokens without
 `offline_access` die with the session; with `offline_access` they survive it (30 days after last use,
-at most 90 days) but not a disabled user, nor a credential change: a password reset, a password
-change and setting up the first second factor also revoke every `offline_access` refresh token of
+at most 90 days) but not a disabled user, nor a credential change: every password set (a mailed code
+or a change in My profile) and setting up the first second factor also revoke every `offline_access` refresh token of
 the user, those of the browser the change was made in included. Online refresh tokens keep depending
 on their session only. Shorten `IDP_SESSION_MAX_AGE` (e.g. `24h`) if shared or
 unmanaged devices are common among your users.
@@ -96,8 +97,22 @@ default), but userinfo and introspection re-check the user and the client at eve
 For a **single user**, changing their password is their own remedy after a compromise: it ends their
 other sessions and every long-lived application sign-in. A change keeps the browser it is made in, so
 it helps only from a browser the intruder no longer holds: if in doubt, sign out there and change the
-password from another browser, or use **Forgot your password?**, which ends every session.
+password from another browser, or use **Forgot your password?**, which ends every earlier session.
 `DELETE FROM grants;` stays the way to do it for everyone at once.
+
+**Accepted limits.** Known and left as they are:
+
+- The code page answers a little faster when no code exists for the flow, so timing it can hint
+  whether "Forgot your password?" found an active account with a verified address. Forgot's
+  throttle and the 5 tries per code slow this down.
+- A captured `__Host-idp_signin` cookie can be replayed until it expires (15 minutes after its last
+  step), like any stolen cookie; a password or factor change voids it at once.
+- An administrator acting on **their own** account through the admin API (removing their second
+  factors, changing their email) needs no fresh proof, unlike My profile: the admin session itself
+  was entered with one, at most 8 hours ago.
+- Introspection of an access token (a JWT) checks the user and the client, not the sign-in it came
+  from: after a sign-in setting is raised, access tokens already issued stay active until they
+  expire (5 minutes by default); refresh tokens are refused at once.
 
 ## Throttling and the client address
 
@@ -107,9 +122,9 @@ until a delay has passed, starting at one second and doubling:
 
 | Counted per | Cap of the delay |
 |---|---|
-| account name as typed (sign-in), password change, sign-up email address | 1 minute |
+| account name as typed (sign-in), account name as typed with the client address (mail codes), sign-up email address | 1 minute |
 | user's second-factor attempts (TOTP, recovery codes) | 15 minutes; forgotten only after a success or 24 hours |
-| client address (sign-in, second factor, passkey, reset requests, sign-up, sign-up confirmation) | 15 minutes |
+| client address (sign-in, second factor, passkey, mail codes, sign-up) | 15 minutes |
 
 IPv6 addresses are counted per /64. Counts live in memory, per process.
 
@@ -161,17 +176,27 @@ section sees the events without it. The access log keeps addresses as long as yo
 
 The admin app is the most valuable target. Two layouts (see [Overview](/docs/admin/overview/#base-host-and-admin-host)):
 
-**One host** (`IDP_BASE_URL` only): the admin API accepts the ordinary idp session. Simple, but any
-XSS or session theft on the base host's origin reaches the admin API, and the admin app is reachable
-wherever the sign-in pages are.
+In both layouts the admin app has a session of its own, `__Host-idp_admin`, made through an
+authorization-code flow with PKCE of the built-in client `idp-admin` (`/admin/login`). The admin API
+reads only that cookie, never the idp session.
+
+- Entering needs a factor the user holds, proved within the last 5 minutes (a password for users
+  without a second factor), checked by the server at the authorization and again at the code
+  exchange. Right after a sign-in that is the sign-in itself; later it is "Confirm it's you".
+- The admin session ends after 1 hour without a request, 8 hours after entry, with its idp session,
+  when the user becomes inactive, and on any password or factor change of the user.
+- Every admin request checks its factor kinds against the sign-in setting in force.
+- The cookie is `SameSite=Strict`: no other site can make the browser send it, not even with a link.
+- The admin app's **Sign out** ends the admin session and clears the proof, so nobody at the same
+  browser re-enters without a factor. Signing out of the idp ends both.
+
+**One host** (`IDP_BASE_URL` only): simple, but a script running on the base host's origin (an XSS)
+still reaches both cookies' requests, and the admin app is reachable wherever the sign-in pages are.
 
 **Separate admin host** (`IDP_ADMIN_URL` set), recommended for anything beyond a trial:
 
 - The admin app and admin API exist only on the admin host; the base host answers the admin API with
-  404.
-- The admin host has its own session (`__Host-idp_admin`), obtained through a full authorization-code
-  flow with PKCE (built-in client `idp-admin`), valid at most 8 hours and only while the idp session
-  lives. The idp session cookie is never read or set on the admin host.
+  404. The idp session cookie is never read or set on the admin host.
 - State-changing admin API requests are refused when the browser marks them as cross-origin **or
   same-site**, so pages on the base host or other subdomains cannot drive the admin API.
 - You can restrict the admin host at the proxy (VPN, office addresses, client certificates) without
@@ -182,25 +207,30 @@ port, and the idp refuses an admin URL on the base URL's host.
 
 ### MFA for administrators
 
-The admin app is governed by the **default** sign-in policy (never a client's override), in both
-layouts. A session that does not meet it is not an admin caller (the admin API answers 401) but is
-not ended, so the user can still reach My profile to enrol a factor.
+The admin app is governed by the one server-wide sign-in setting, the same as every application, in
+both layouts. There is no separate setting for administrators. A session that does not meet it is not
+an admin caller (the admin API answers 401) but is not ended, so the user can still reach My profile to set
+up a factor.
 
-- Set `require_mfa` on the default, in the admin app (Settings → Sign-in) or pinned by
-  `IDP_SETTING_REQUIRE_MFA=true`. If some applications must not require MFA, make `require_mfa`
-  overridable and switch it off on those clients.
-- `require_passkey` on the default makes the admin app phishing-resistant, but also applies to every
-  client that does not override it.
-- Enrol a second factor for the bootstrap administrator before switching either on; a configured
-  (pinned) value cannot be undone from the app. See
+- Keep at least one second factor on (the built-in: authenticator app and passkey), in the admin
+  app (Settings › Sign-in) or pinned by `IDP_SETTING_SECOND_FACTORS`. Switching them all off lets
+  administrators in with a password alone too.
+- Only Passkey on, with "Passkey alone" off, means password plus passkey: phishing-resistant for the
+  second step, and still two factors.
+- Code by mail is the weakest second factor: whoever reads the mailbox can also reset the password.
+  Leave it off unless users cannot hold anything better.
+- Set up a second factor for the bootstrap administrator before changing the second factors. The
+  admin app refuses second factors your own sign-in does not meet; a configured (pinned) value is not
+  checked that way. The way back is `IDP_SETTING_SECOND_FACTORS` set to methods the administrators
+  hold (or `none`) and a restart; see
   [Troubleshooting](/docs/admin/troubleshooting/#locked-out-of-the-admin-app).
-- The passkey table (Settings → Sign-in strength) weakens this where it lets a kind without PIN or
-  biometrics sign in: such a key alone gives a `pwd`-level session, which does not satisfy
-  `require_mfa`, but without `require_mfa` it reaches the admin app. My profile and the admin app on
-  the base host are judged by the default's table.
-- The kind of a passkey (security key or synced) is what the authenticator says about itself: the
-  idp does not verify the device (no attestation). A table that trusts security keys more than synced
-  passkeys protects against a taken-over cloud account, not against a user who wants to cheat.
+- "Passkey alone" lets a passkey with PIN, fingerprint or face sign in alone, counting as both
+  factors, the admin app included. A passkey only touched never signs in alone. Whether a
+  passkey is a security key or synced to a cloud account is not considered (the idp does not verify
+  the device; there is no attestation).
+- An application needing a second factor while every second factor is off asks with
+  `acr_values=mfa` and must check `acr` in the ID token itself (and `amr` for `otp` or `hwk` if a
+  mailed code is not enough); see [Applications](#applications-clients).
 
 ### Delegation pitfalls
 
@@ -208,27 +238,32 @@ Permissions can be delegated per folder. Some grants are stronger than they look
 [user documentation](/docs/users/permissions/) explains them, in short:
 
 - `members` on a group is as strong as the group (the holder can add themselves).
-- `write` plus `credentials` on a user is acting as that user (change the email, send the reset).
+- `write` plus `credentials` on a user **is** taking that account over: see "What remains" below.
 - `create` in a folder hands a new user everything that folder and its ancestors hold as principals.
 - `acl` on a folder lets the holder grant rights on it to the folders above it, up to the root
   folder, which means everybody.
-- `write` on a user lets them change that user's email address in the admin app (My profile never
-  changes it). A changed address is **unverified**: the `email_verified` claim says `false`, the
-  user's next sign-in asks for a code or link mailed to the new address, and `/password/forgot`
-  mails nothing there. So `write` alone no longer leads to a takeover through the public password
-  reset, and a user with `write` on **themselves** can no longer claim an address towards
-  applications that trust `email_verified` (applications that ignore the claim still believe any
-  address).
-- **What remains: the verification link works on any device.** A delegate holding `write` on alice
-  can set alice's address to one the delegate reads, and wait. When alice next signs in (with her
-  correct password and second factor, within the 30 minutes of the pending verification), the
-  verification mail goes to the delegate, who confirms its link; the address is then verified and
-  `/password/forgot` for alice mails the delegate. Alice sees the foreign domain on the page
-  (`d***@evil.example`) and cannot finish her own sign-in; the address change (`user.update`) and the
-  verification (`user.email.verified`, `"via": "link"`) are both in the audit log. Treat `write` on
-  a user as close to taking that account over: grant it only to people you would trust with the
-  account, and look into a `user.email.verified` by link that follows an address change by someone
-  other than the user.
+- `write` plus `credentials` on a user lets them change that user's email address in the admin app
+  (My profile never changes it). A changed address is **unverified**: the `email_verified` claim
+  says `false`, the user's next sign-in asks, after the password, for a code mailed to the new
+  address, and "Forgot your password?" mails nothing there. The address change **alone** therefore
+  does not take over an account with a password, and a user changing **their own** address cannot
+  claim it towards applications that trust `email_verified` (applications that ignore the claim
+  still believe any address).
+- **What remains.** A mail code works only in the browser whose sign-in asked for it, so the
+  confirm code alice's next sign-in mails to an address the delegate set is of no use to the
+  delegate; alice cannot finish her sign-in until the address is fixed. An account **without a
+  password** is different: an address an administrator set may receive sign-in codes for 7 days, so
+  whoever set it can type the user's name, enter the code and choose the password. The address
+  change (`user.update`), the code (`signin.code.send`) and the password (`user.password.set`,
+  `"via": "code"`) are all in the audit log.
+- **`write` + `credentials` on a user takes the account over**, password or not, in four steps the
+  admin API allows: delete the user's password (`user.password.remove`), remove the user's second
+  factors (`user.mfa.totp.remove`, `user.mfa.passkey.remove`), change the email to an address the
+  delegate reads (`user.update` with the email), and sign in by code at that address within 7 days
+  (`signin.code.send`, then `user.password.set` with `"via": "code"`). The user is mailed at the old
+  address at each of the first three steps, but nothing stops the chain. Grant `credentials` on a
+  user only to people you would trust with the account, and look into those events in that order
+  by someone other than the user.
 
 ### No administrator left
 
@@ -252,7 +287,7 @@ means anyone on the internet can create an account. Before you do:
 - The admin app shows "Users who sign up can sign in to: …" for the default, and warns on a client
   whose principals do not admit the sign-up folder. Check that list after every change to principals.
 - **Require approval** (`require_approval`) unless open registration is the point. Accounts awaiting
-  approval cannot sign in or reset their password. Approvers are the active holders of recursive
+  approval cannot sign in or set a new password by code. Approvers are the active holders of recursive
   `write` on the new user, mailed at most once an hour each. Reject = delete the user; block = disable
   it (keeps the username and address taken).
 - Sign-up does not reveal whether an address is registered, creates no account and reserves no
@@ -262,8 +297,7 @@ means anyone on the internet can create an account. Before you do:
   and the 30-mails-per-minute cap limit abuse as a mail cannon (see [Mail](/docs/admin/mail/#sign-up-and-mail-abuse)).
 - There is no CAPTCHA. A determined attacker can still create accounts at the throttle's pace;
   approval is the control against that.
-- Per-client sign-up (a client's own `allow_signup` and folder) is possible only for fields the
-  default makes overridable.
+- Sign-up is server-wide: one switch, one folder, one approval setting for every application.
 
 ## Applications (clients)
 
@@ -275,19 +309,25 @@ means anyone on the internet can create an account. Before you do:
 - There is no consent screen: admitted users are signed in to the client directly. Register only
   applications you trust.
 - Client secrets are shown once. Rotate them in the admin app when someone who saw them leaves.
+- The sign-in setting is server-wide; an application cannot be made stricter in the idp. One that
+  needs a second factor sends `acr_values=mfa` and **must** check that the ID token's `acr` is `mfa`:
+  the request travels through the browser, and a user can strip the parameter. While Code by mail is
+  on, `mfa` may rest on a mailbox (`amr` `["pwd","mail"]`); an application that needs a factor on a
+  device checks `amr` for `otp` or `hwk`.
 
 ## Audit trail
 
 Every directory write (users, groups, folders, memberships, ACL entries, clients and their secrets
-and principals, theme and policy changes, password sets and resets, second-factor changes, sign-ups,
+and principals, theme and policy changes, password sets, sign-in mails, second-factor changes, sign-ups,
 approvals) records an event in `audit_events` in the same transaction: no write without its event.
 Events name the actor (a user, or `system` for the bootstrap, membership expiry and migrations), the
 target and a JSON detail without secrets, and keep the actor's name after the actor is deleted.
 Administrators read it in the admin app and through the admin API, limited to what they may read.
 
 Sign-ins are audited too: every completed sign-in (`signin.success`), every failed password,
-passkey, second-factor or email-code check (`signin.failure`), the first throttle refusal of each
-episode (`signin.throttled`) and every self-service reset request (`user.password.reset.request`).
+passkey, second-factor or mail-code check (`signin.failure`), the first throttle refusal of each
+episode (`signin.throttled`), every code mailed (`signin.code.send`, with its purpose, never the
+code) and every self-service reset request (`user.password.reset.request`).
 A failure has the actor `anonymous` and targets the user the entered name resolves to; for a name
 that matches nobody it has no target and the entered text is **not** stored (people type passwords
 into the name field). Codes, passwords, tokens and links are never recorded. Events recorded while
@@ -297,8 +337,7 @@ months in `event_counts` for the sign-in statistics on the admin app's Overview.
 Limits to know:
 
 - **Not audited:** sign-outs and token issuance (those appear only in the request log as paths and
-  statuses); a wrong current password when a signed-in user changes it (its throttle refusals are);
-  preconfigured settings (they are deployment); changes made directly in SQL.
+  statuses); preconfigured settings (they are deployment); changes made directly in SQL.
 - **No retention:** events are never purged; the table only grows. Plan for it in backups, and
   delete old events in SQL yourself if a retention period applies to you.
 - **Not tamper-proof:** anyone with write access to the database can change it. Ship backups or a
@@ -308,13 +347,13 @@ Limits to know:
 
 - One access-log line per request: method, path, status, duration, request id and the client
   address as `IDP_AUDIT_CLIENT_ADDRESS` chooses. **Query strings are never logged**, because
-  authorization codes, `state` and reset tokens travel in them.
+  authorization codes and `state` travel in them.
 - Refused token requests are logged without any request value except a client id that resolved to
   an existing client and a supported grant type.
 - Passwords, codes, tokens, links carrying tokens, keys, cookies and the passwords inside
   `IDP_DATABASE_URL` and `IDP_SMTP_URL` are never logged. At `debug`, SQL is logged without parameter
   values.
-- Logs do contain user ids, usernames (e.g. `set-password email queued`), client ids and the paths
+- Logs do contain user ids, usernames (e.g. `welcome email queued`), client ids and the paths
   users visit: personal data, handle them like the database.
 - An unknown `IDP_*` variable is logged by **name only**, in case a secret was pasted into the wrong
   variable.
@@ -346,10 +385,11 @@ key encryption key **apart from them** (see [Keys and secrets](/docs/admin/keys-
 - [ ] The proxy keeps the `Host` header and appends `X-Forwarded-For`; `IDP_TRUSTED_PROXIES` lists
       exactly the proxy.
 - [ ] `IDP_ADMIN_URL` set to a separate host; that host restricted at the proxy where possible.
-- [ ] The default sign-in policy requires MFA (or a passkey) and every administrator has a second
-      factor; at least two administrators exist.
-- [ ] The default's passkey table left at the built-ins (PIN-less passkeys only as second factor)
-      unless you understand the trade-off; `IDP_PASSKEY_LEVEL` removed after upgrading.
+- [ ] At least one second factor is on (the built-in: authenticator app and passkey), every
+      administrator has a second factor, and at least two administrators exist.
+- [ ] "Passkey alone" left off unless you want passwordless sign-in; Code by mail left off unless
+      users cannot hold an app or passkey; `IDP_PASSKEY_LEVEL`, `IDP_SETTING_SIGN_IN` and the old
+      `IDP_SETTING_REQUIRE_*` / `IDP_SETTING_PASSKEY_KEY*` variables removed after upgrading.
 - [ ] Pepper and key encryption key generated with `openssl rand -base64 32`, stored outside the
       compose file, backed up apart from the database.
 - [ ] Database backups encrypted and tested by a restore.
@@ -358,7 +398,7 @@ key encryption key **apart from them** (see [Keys and secrets](/docs/admin/keys-
 - [ ] Sign-up closed, or open with approval into a folder whose ancestors grant nothing unintended.
 - [ ] Clients list only the principals they need; no client lists `/` by accident.
 - [ ] `write` on users granted only to people you would trust with those accounts (an address they
-      set can be verified through the next sign-in's link, see Delegation pitfalls); applications
+      set receives the sign-in codes of a user without a password, see Delegation pitfalls); applications
       that link accounts by email check `email_verified`.
 - [ ] Image pinned to a SHA tag; upgrades follow the [upgrade procedure](/docs/admin/operations/#upgrades).
 - [ ] Logs shipped and retained according to your privacy rules.

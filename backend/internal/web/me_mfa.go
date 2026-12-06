@@ -1,7 +1,6 @@
 package web
 
 import (
-	"encoding/json"
 	"net/http"
 	"time"
 
@@ -10,30 +9,22 @@ import (
 	"gitlab.rand0m.me/share/idp/backend/internal/auth"
 )
 
-// recentAuth is how recently a session must have authenticated to change second factors
-// (design.md Decision 11).
-const recentAuth = 15 * time.Minute
-
-// recent answers 403 reauth_required unless the caller's session authenticated recently.
-func recent(fn func(http.ResponseWriter, *http.Request, me)) func(http.ResponseWriter, *http.Request, me) {
-	return func(w http.ResponseWriter, r *http.Request, m me) {
-		if time.Since(m.cur.Session.AuthTime) > recentAuth {
-			apiError(w, http.StatusForbidden, "reauth_required", "sign in again to change this", "")
-			return
-		}
-		fn(w, r, m)
-	}
-}
+// My profile shows and removes (profile-show-remove design.md): it lists what the user holds and
+// removes a factor or issues new recovery codes after a recent proof (auth.Proved); it enrols
+// nothing. Adding a factor or changing the password is a link into the sign-in flow.
 
 type passkeyOut struct {
 	ID         uuid.UUID  `json:"id"`
 	Name       string     `json:"name"`
 	CreatedAt  time.Time  `json:"created_at"`
 	LastUsedAt *time.Time `json:"last_used_at"`
+	// TwoFactors: the passkey answered with user verification (a PIN, fingerprint or face) at
+	// least once, so it counts as both factors.
+	TwoFactors bool `json:"two_factors"`
 }
 
 func passkeyOf(p auth.Passkey) passkeyOut {
-	return passkeyOut{ID: p.ID, Name: p.Name, CreatedAt: p.CreatedAt, LastUsedAt: p.LastUsedAt}
+	return passkeyOut{ID: p.ID, Name: p.Name, CreatedAt: p.CreatedAt, LastUsedAt: p.LastUsedAt, TwoFactors: p.UserVerified}
 }
 
 type totpOut struct {
@@ -48,6 +39,10 @@ func codesOf(codes []string) []string {
 	return codes
 }
 
+// getMFA is GET /api/me/mfa: whether the caller has a password, the TOTP secret, the passkeys,
+// the number of recovery codes left, the sign-in setting the removals are judged against (the
+// second-factor methods switched on, whether passkeys may sign in on their own), and until when the session's last proof lets
+// it remove (absent without one).
 func (h *handler) getMFA(w http.ResponseWriter, r *http.Request, m me) {
 	ctx, uid := r.Context(), m.cur.User.ID
 	created, err := h.auth.TOTPCreatedAt(ctx, uid)
@@ -65,77 +60,44 @@ func (h *handler) getMFA(w http.ResponseWriter, r *http.Request, m me) {
 		h.apiFail(w, r, err)
 		return
 	}
+	pw, err := h.auth.WithPassword(ctx, []uuid.UUID{uid})
+	if err != nil {
+		h.apiFail(w, r, err)
+		return
+	}
+	pol, err := h.dir.Policy(ctx)
+	if err != nil {
+		h.apiFail(w, r, err)
+		return
+	}
 	out := struct {
+		Password      bool         `json:"password"`
 		TOTP          *totpOut     `json:"totp"`
 		Passkeys      []passkeyOut `json:"passkeys"`
 		RecoveryCodes int          `json:"recovery_codes"`
-	}{Passkeys: []passkeyOut{}, RecoveryCodes: left}
+		SecondFactors []string     `json:"second_factors"`
+		PasskeySignIn bool         `json:"passkey_sign_in"`
+		ProvedUntil   *time.Time   `json:"proved_until,omitempty"`
+	}{Password: pw[uid], Passkeys: []passkeyOut{}, RecoveryCodes: left, SecondFactors: pol.SecondFactors, PasskeySignIn: pol.PasskeySignIn}
 	if created != nil {
 		out.TOTP = &totpOut{CreatedAt: *created}
 	}
 	for _, p := range keys {
 		out.Passkeys = append(out.Passkeys, passkeyOf(p))
 	}
+	if h.auth.Proved(m.cur) {
+		until := m.cur.Session.ProvedAt.Add(auth.ProofWindow)
+		out.ProvedUntil = &until
+	}
 	writeJSON(w, http.StatusOK, out)
 }
 
-func (h *handler) beginTOTP(w http.ResponseWriter, r *http.Request, m me) {
-	setup, err := h.auth.BeginTOTP(r.Context(), m.cur)
-	if err != nil {
-		h.apiFail(w, r, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, setup)
-}
-
-func (h *handler) confirmTOTP(w http.ResponseWriter, r *http.Request, m me) {
-	var in struct {
-		State string `json:"state"`
-		Code  string `json:"code"`
-	}
-	if !decode(w, r, &in) {
-		return
-	}
-	codes, err := h.auth.ConfirmTOTP(r.Context(), m.cur, in.State, in.Code)
-	if err != nil {
-		h.apiFail(w, r, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"recovery_codes": codesOf(codes)})
-}
-
 func (h *handler) deleteTOTP(w http.ResponseWriter, r *http.Request, m me) {
-	if err := h.auth.RemoveTOTP(r.Context(), m.actor(), m.cur.User.ID); err != nil {
+	if err := h.auth.RemoveTOTP(r.Context(), m.cur); err != nil {
 		h.apiFail(w, r, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
-}
-
-func (h *handler) passkeyOptions(w http.ResponseWriter, r *http.Request, m me) {
-	opts, state, err := h.auth.BeginPasskeyRegistration(r.Context(), m.cur)
-	if err != nil {
-		h.apiFail(w, r, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"options": opts, "state": state})
-}
-
-func (h *handler) addPasskey(w http.ResponseWriter, r *http.Request, m me) {
-	var in struct {
-		Name       string          `json:"name"`
-		State      string          `json:"state"`
-		Credential json.RawMessage `json:"credential"`
-	}
-	if !decode(w, r, &in) {
-		return
-	}
-	p, codes, err := h.auth.FinishPasskeyRegistration(r.Context(), m.cur, in.Name, in.State, in.Credential)
-	if err != nil {
-		h.apiFail(w, r, err)
-		return
-	}
-	writeJSON(w, http.StatusCreated, map[string]any{"passkey": passkeyOf(p), "recovery_codes": codesOf(codes)})
 }
 
 func (h *handler) renamePasskey(w http.ResponseWriter, r *http.Request, m me) {
@@ -159,13 +121,15 @@ func (h *handler) renamePasskey(w http.ResponseWriter, r *http.Request, m me) {
 }
 
 // deletePasskey removes one of the caller's passkeys; an unparsable or foreign id removes
-// nothing and answers the same.
+// nothing and answers the same, after the same proof.
 func (h *handler) deletePasskey(w http.ResponseWriter, r *http.Request, m me) {
-	if id, err := uuid.Parse(r.PathValue("id")); err == nil {
-		if err := h.auth.RemovePasskey(r.Context(), m.actor(), m.cur.User.ID, id); err != nil {
-			h.apiFail(w, r, err)
-			return
-		}
+	id, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		id = uuid.Nil
+	}
+	if err := h.auth.RemovePasskey(r.Context(), m.cur, id); err != nil {
+		h.apiFail(w, r, err)
+		return
 	}
 	w.WriteHeader(http.StatusNoContent)
 }

@@ -1,18 +1,21 @@
 package web
 
 import (
+	"errors"
 	"net/http"
 	"time"
 
 	"github.com/google/uuid"
 
 	"gitlab.rand0m.me/share/idp/backend/internal/access"
+	"gitlab.rand0m.me/share/idp/backend/internal/auth"
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
 )
 
-// passwordReset is POST /api/users/{id}/password-reset: the user gets the email, the caller never
-// sees the link (design.md Decision 14).
-func (h *handler) passwordReset(w http.ResponseWriter, r *http.Request, a adm) {
+// sendSignIn is POST /api/users/{id}/sign-in-mail, "Send sign-in": the user's address may receive
+// sign-in codes for seven days and the user is mailed where to sign in; no secret travels
+// (sign-in-by-code design.md Decision 9). Credentials on the user; an inactive user is 409.
+func (h *handler) sendSignIn(w http.ResponseWriter, r *http.Request, a adm) {
 	obj, set, ok := h.target(w, r, a, "id", directory.KindUser)
 	if !ok || !need(w, set, access.Credentials) {
 		return
@@ -26,7 +29,7 @@ func (h *handler) passwordReset(w http.ResponseWriter, r *http.Request, a adm) {
 		apiError(w, http.StatusConflict, "inactive", "the user is disabled, expired or awaiting approval", "")
 		return
 	}
-	if err := h.auth.SendReset(r.Context(), a.actor(), u.ID); err != nil {
+	if err := h.auth.SendSignIn(r.Context(), a.actor(), u.ID); err != nil {
 		h.adminFail(w, r, err)
 		return
 	}
@@ -50,7 +53,29 @@ func (h *handler) approveUser(w http.ResponseWriter, r *http.Request, a adm) {
 	h.writeObject(w, r, a, u.ID, http.StatusOK, nil)
 }
 
-// removeMFA is DELETE /api/users/{id}/mfa: TOTP, passkeys and recovery codes, at once.
+// deletePassword is DELETE /api/users/{id}/password (admin-credential-actions design.md):
+// credentials on the user, never the caller's own (409 own_password); a user without a password
+// is 409 no_password.
+func (h *handler) deletePassword(w http.ResponseWriter, r *http.Request, a adm) {
+	obj, set, ok := h.target(w, r, a, "id", directory.KindUser)
+	if !ok || !need(w, set, access.Credentials) {
+		return
+	}
+	err := h.auth.DeletePassword(r.Context(), a.actor(), obj.ID)
+	switch {
+	case errors.Is(err, auth.ErrOwnPassword):
+		apiError(w, http.StatusConflict, "own_password", "you cannot delete your own password", "")
+	case errors.Is(err, auth.ErrNoPassword):
+		apiError(w, http.StatusConflict, "no_password", "the user has no password", "")
+	case err != nil:
+		h.adminFail(w, r, err)
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+// removeMFA is DELETE /api/users/{id}/mfa: TOTP, passkeys and recovery codes, at once; the
+// user's sessions and offline sign-ins end and the user is mailed.
 func (h *handler) removeMFA(w http.ResponseWriter, r *http.Request, a adm) {
 	obj, set, ok := h.target(w, r, a, "id", directory.KindUser)
 	if !ok || !need(w, set, access.Credentials) {

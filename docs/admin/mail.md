@@ -7,7 +7,7 @@ order: 6
 ## Setting up SMTP
 
 Mail is **required**: `IDP_SMTP_URL` must be set, and several flows have no other channel (the
-first administrator's password, password resets, sign-up links). Three forms:
+first administrator's first sign-in, sign-in codes, forgotten passwords, sign-up links). Three forms:
 
 | URL | Transport | Default port |
 |---|---|---|
@@ -26,8 +26,8 @@ first administrator's password, password resets, sign-up links). Three forms:
 
 The idp does **not** test the connection at start; it logs only
 `mail server=mail.example.org:465 tls=implicit`. The first real email shows whether it works. Test
-right after deployment with `/password/forgot` for your own account (once your address is verified:
-the set-password link from the first start verifies it).
+right after deployment: the first administrator's welcome mail and first sign-in code are the first
+real emails; later, "Forgot your password?" for your own account (your address is verified by then).
 
 ## What the idp sends
 
@@ -36,24 +36,27 @@ without rebuilding). Every message names the issuer (`IDP_BASE_URL`).
 
 | Template | Subject | Sent when | To |
 |---|---|---|---|
-| `set-password` | Your account on `<issuer>` | The bootstrap creates the first administrator, or an administrator sends a password reset to a user who has no password yet | the user |
-| `reset` | Reset your password | `/password/forgot` for an active user whose address is verified, or an administrator sends a password reset (audited as `user.password.reset.request`) | the user |
-| `verify-email` | Confirm your address for `<issuer>` | A user whose address is not verified signs in, or asks for a new message on `/login/email`; carries a six-digit code and a link | the user |
+| `code` | Your sign-in code for `<issuer>` | A sign-in asks for a code: an account without a password, "Forgot your password?" (verified addresses only), or a user whose address is not verified after their password; or **Send a new code** on that page. Carries a six-digit code, no link (audited as `signin.code.send`) | the user |
+| `welcome` | Your account on `<issuer>` | The bootstrap creates the first administrator, an administrator creates a user (when the caller holds `credentials`), or an administrator uses **Send sign-in**; says where to sign in, carries no secret | the user |
+| `signin-changed` | Your sign-in settings on `<issuer>` changed | A password was set: through a mailed code, or changed in My profile | the user |
+| `email-changed` | Your email address on `<issuer>` was changed | An administrator changed the user's email | the old address |
 | `signup-verify` | Confirm your address for `<issuer>` | Someone submits the sign-up form | the address entered |
 | `signup-approval` | A new account awaits your approval | A signed-up account awaits approval | every active user holding `write` on the new user |
 | `signup-approved` | Your account on `<issuer>` has been approved | An administrator approves an account | the approved user, if active |
 
-Links in reset and set-password mails are valid for 30 minutes and usable once, as are the code and
-link of a verification mail; sign-up links for 24 hours. Links and codes are never logged.
+Sign-in codes are valid for 10 minutes, usable once and only in the browser whose sign-in asked for
+them; sign-up links for 24 hours. No mail but the sign-up one carries a link with a secret. Links and
+codes are never logged, and a code is never in the subject.
 
 How sending behaves:
 
 - **In the background.** Sending never delays the page that caused it, and a failure is never shown
-  to the visitor (the forgot-password page answers the same either way, so it cannot be used to probe
-  for accounts).
+  to the visitor (the code page answers the same whether or not a mail went out, so it cannot be used
+  to probe for accounts).
 - **Mail is on the sign-in path.** A user whose address is not verified cannot finish signing in
-  without the verification mail: an SMTP outage stops those sign-ins (verified users are not
-  affected). After upgrading to email verification every existing user is unverified once.
+  without the code mail, nor can a user without a password: an SMTP outage stops those sign-ins
+  (verified users with a password are not affected). After upgrading to email verification every
+  existing user is unverified once.
 - **No retry, no queue.** A message that fails is logged as `mail not sent` with the template, the
   user id and the server's error (recipient address removed for sign-up mails), and dropped. Each
   delivery attempt has a 30-second limit.
@@ -70,11 +73,12 @@ The idp is a low-volume transactional sender; most delivery problems are about t
   that is the case.
 - Each message carries a `Message-ID` on the domain of `IDP_BASE_URL`.
 - Mail gateways that "pre-click" links are harmless: opening a sign-up link creates nothing (the
-  account is created only by "Create account" with the password chosen at sign-up), and a reset link
-  is only consumed when a new password is submitted; a verification link asks for "Confirm address"
-  before it verifies anything.
-- Reset mails are limited to one per user per minute, whoever asks; a user who clicks "send" twice
-  gets one mail and the newest link is the only valid one. Verification mails follow the same rule.
+  account is created only by "Create account" with the password chosen at sign-up), and no other mail
+  carries a link with a secret.
+- Code mails are capped, and over a cap nothing is sent (logged as `mail code not sent: send limit`):
+  sign-in codes 1 a minute and 5 a day per user and client address, 20 a day per user, 10 an hour
+  per client address; confirm codes (email verification after the password) 1 a minute and 10 a day
+  per user. Only the newest code of a sign-in is valid.
 
 ## Sign-up and mail abuse
 

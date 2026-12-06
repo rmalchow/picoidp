@@ -1,0 +1,16 @@
+{{define "title"}}Add an authenticator app · {{.Theme.Wordmark}}{{end}}
+{{define "content"}}{{with .Enrol.Setup}}
+<h1>Add an authenticator app</h1>
+<p class="lede">Scan, then enter the code it shows.</p>
+<img class="qr" src="{{.QR}}" alt="QR code of the authenticator key" width="164" height="164">
+<details class="key">
+  <summary>Can't scan? Show the key</summary>
+  <p><code>{{.Secret}}</code></p>
+</details>
+<form method="post" action="/login/enrol/totp">
+  <input type="hidden" name="state" value="{{.State}}">
+  <label><span>Code</span> <input name="code" autocomplete="one-time-code" inputmode="numeric" maxlength="7" placeholder="6 digits" required autofocus></label>
+  <button type="submit">Continue</button>
+</form>
+{{end}}<p class="aside"><a href="/login/enrol">Back</a></p>
+{{end}}

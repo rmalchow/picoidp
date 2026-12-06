@@ -2,7 +2,9 @@
 {{define "body"}}Hello {{.Name}},
 
 your account "{{.Username}}" on {{.Issuer}} has been approved.
-You can sign in now:
+You can sign in now with your username or this address. If you have
+no password yet, the sign-in sends a code to this address and then asks
+you to choose one:
 
 {{.Link}}
 {{end}}

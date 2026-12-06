@@ -38,16 +38,19 @@ Some ground rules:
 | Permission | Lets you | Also gives you |
 |---|---|---|
 | `read` | See the object; on a folder, see what is in it. Read its audit events. On a user: which second factors it has (TOTP, number of passkeys). | — |
-| `write` | Change the object's attributes. On a user: disable/enable, set expiry, approve a sign-up, remove the picture. On a client: its settings, who may sign in, its theme and sign-in policy. On the root folder: the Settings page (default policy and theme). | `read` |
+| `write` | Change the object's attributes. On a user: disable/enable, set expiry, approve a sign-up, remove the picture. On a client: its settings, who may sign in, its theme. On the root folder: the Settings page (the sign-in and sign-up settings and the default theme). | `read` |
 | `members` | Add, renew and remove members of a group. | `read` |
 | `create` | Create folders, users, groups and clients inside a folder; be the destination of a move; choose a folder as a sign-up folder. | `read` |
 | `delete` | Delete the object. | `write`, `read` |
-| `credentials` | On a user: send a password-reset email, remove the user's second factors. On a client: rotate its secret. | `read` |
+| `credentials` | On a user: send sign-in mails, delete the user's password, remove the user's second factors, and, together with `write`, change the user's email. On a client: rotate its secret. | `read` |
 | `acl` | See the object's access entries; grant and revoke entries on it, but only for permissions you hold there yourself. | `read` |
 | `admin` | Everything above, plus **moving** objects. On the root folder and below: the whole-directory audit log. | all others |
 
-Read the "Also gives you" column carefully. `delete` gives `write`: whoever may delete a user may also
-change their email. `members` does not give `write`, so a group's member manager cannot rename the
+Read the "Also gives you" column carefully. `delete` gives `write`, but changing another user's
+email needs `credentials` as well: the address is where sign-in codes go, so whoever may redirect it
+may take the account over. Together, `write` and `credentials` on a user are the account: delete
+the password, remove the second factors, change the email and sign in by code there. The old address
+is told of each step. `members` does not give `write`, so a group's member manager cannot rename the
 group. `admin` is the only way to move things.
 
 What each permission does **on which kind of object** matters too; `members` on a folder, for example,
@@ -56,11 +59,11 @@ does nothing for the folder itself, but held recursively it covers every group i
 | | Folder | User | Group | Client |
 |---|---|---|---|---|
 | `read` | see it and list its contents | see the user | see the group and its members | see settings and who may sign in |
-| `write` | rename | edit, disable, set expiry, approve | rename, describe | edit settings, principals, theme, sign-in policy |
+| `write` | rename | edit, disable, set expiry, approve | rename, describe | edit settings, principals, theme |
 | `members` | (via recursion: groups inside) | — | manage members | — |
 | `create` | create inside; move into | — | — | — |
 | `delete` | delete (only if empty) | delete | delete | delete |
-| `credentials` | (via recursion: users and clients inside) | password reset, remove second factors | — | rotate secret |
+| `credentials` | (via recursion: users and clients inside) | send sign-in mails, delete the password, remove second factors, change the email (with `write`) | — | rotate secret |
 | `acl` | manage its entries | manage its entries | manage its entries | manage its entries |
 | `admin` | all, and move | all, and move | all, and move | all, and move |
 
@@ -72,7 +75,7 @@ An entry on a folder is either **for that folder alone** or **for that folder an
 - `dave` holds `create` on `apps`, **not recursive**: he may create objects directly in `apps`, but not
   in `apps/tools`. He cannot even see the users he creates there, because `create` on the folder gives
   `read` on the folder only, not on its contents.
-- `carol` holds `credentials` on `staff/engineering`, **recursive**: she may send password resets to
+- `carol` holds `credentials` on `staff/engineering`, **recursive**: she may send sign-in mails to
   `alice`, `bob` and every other user in `staff/engineering` and in any folder below it, including
   users added or moved there later.
 
@@ -201,7 +204,7 @@ The sidebar's **Audit log** appears only for whoever holds `admin` on the root f
 | You want… | Grant |
 |---|---|
 | A department head to manage everything in their department | `admin` on `staff/<dept>`, recursive, to them or to a group like `<dept>-admins` |
-| The helpdesk to reset passwords for all staff | `credentials` on `staff`, recursive, to the group `support` |
+| The helpdesk to send sign-in mails and remove second factors for all staff | `credentials` on `staff`, recursive, to the group `support` |
 | A team lead to manage one group's members | `members` on that group (not recursive), and `read` on the folder holding the users they will add |
 | An auditor to look at everything | `read` on the root folder, recursive |
 | Someone to approve self-registered users | `write` on the sign-up folder, recursive |

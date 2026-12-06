@@ -123,3 +123,30 @@ func TestThrottleTwoKeys(t *testing.T) {
 	}
 	check("both, account new", "login:carol", "203.0.113.7", ms(200), true, true)
 }
+
+func TestRate(t *testing.T) {
+	th := NewThrottle()
+	now := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
+	for i := range 30 {
+		if w, _ := th.Rate("name:198.51.100.9", 30, time.Minute, now.Add(time.Duration(i)*time.Second)); w != 0 {
+			t.Fatalf("post %d refused", i+1)
+		}
+	}
+	w, first := th.Rate("name:198.51.100.9", 30, time.Minute, now.Add(40*time.Second))
+	if w != 20*time.Second || !first {
+		t.Errorf("31st: wait %v, first %v", w, first)
+	}
+	if _, first := th.Rate("name:198.51.100.9", 30, time.Minute, now.Add(41*time.Second)); first {
+		t.Error("second refusal reported as first")
+	}
+	if w, _ := th.Rate("name:198.51.100.10", 30, time.Minute, now.Add(41*time.Second)); w != 0 {
+		t.Error("another address refused")
+	}
+	if w, _ := th.Rate("name:198.51.100.9", 30, time.Minute, now.Add(time.Minute)); w != 0 {
+		t.Errorf("next window: wait %v", w)
+	}
+	// Attempt's counters are untouched.
+	if len(th.accounts) != 0 || len(th.addresses) != 0 {
+		t.Errorf("Rate counted on Attempt's keys")
+	}
+}

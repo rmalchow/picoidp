@@ -16,6 +16,8 @@ export interface Profile {
   editable: string[];
   /** The admin app's URL, present when the user holds any ACL entry. */
   admin_url?: string;
+  /** The server's build version, for the footer. */
+  version: string;
 }
 
 export type ProfileField = 'username' | 'email' | 'display_name' | 'given_name' | 'family_name';
@@ -30,11 +32,17 @@ export interface SessionInfo {
   current: boolean;
 }
 
-/** GET /api/me/mfa. */
+/** GET /api/me/mfa: what the caller holds, and the sign-in setting removals are judged against. */
 export interface MfaOverview {
+  password: boolean;
   totp: { created_at: string } | null;
   passkeys: PasskeyInfo[];
   recovery_codes: number;
+  /** The second-factor methods that count, in canonical order (totp, passkey, mail); empty: the password alone suffices. */
+  second_factors: string[];
+  passkey_sign_in: boolean;
+  /** Until when the session's last proof of a held factor lets it remove; absent without one. */
+  proved_until?: string;
 }
 
 export interface PasskeyInfo {
@@ -42,14 +50,8 @@ export interface PasskeyInfo {
   name: string;
   created_at: string;
   last_used_at: string | null;
-}
-
-/** POST /api/me/mfa/totp: a new secret, not stored until confirmed. */
-export interface TotpSetup {
-  secret: string;
-  uri: string;
-  qr: string;
-  state: string;
+  /** It answered with a PIN, fingerprint or face at least once: it counts as two factors. */
+  two_factors: boolean;
 }
 
 /** GET /api/me/applications, one entry: a client the user may open. */
@@ -89,10 +91,6 @@ export class MeApi {
     await this.load();
   }
 
-  async changePassword(current: string, next: string): Promise<void> {
-    await firstValueFrom(this.http.post('/api/me/password', { current, new: next }));
-  }
-
   applications(): Promise<Application[]> {
     return firstValueFrom(this.http.get<Application[]>('/api/me/applications'));
   }
@@ -109,28 +107,8 @@ export class MeApi {
     return firstValueFrom(this.http.get<MfaOverview>('/api/me/mfa'));
   }
 
-  beginTotp(): Promise<TotpSetup> {
-    return firstValueFrom(this.http.post<TotpSetup>('/api/me/mfa/totp', null));
-  }
-
-  /** Stores the secret of state; returns the recovery codes when a set was issued (else empty). */
-  async confirmTotp(state: string, code: string): Promise<string[]> {
-    const r = await firstValueFrom(this.http.post<{ recovery_codes: string[] }>('/api/me/mfa/totp/confirm', { state, code }));
-    return r.recovery_codes;
-  }
-
   async removeTotp(): Promise<void> {
     await firstValueFrom(this.http.delete('/api/me/mfa/totp'));
-  }
-
-  passkeyOptions(): Promise<{ options: { publicKey: unknown }; state: string }> {
-    return firstValueFrom(this.http.post<{ options: { publicKey: unknown }; state: string }>('/api/me/mfa/passkeys/options', null));
-  }
-
-  addPasskey(name: string, state: string, credential: unknown): Promise<{ passkey: PasskeyInfo; recovery_codes: string[] }> {
-    return firstValueFrom(
-      this.http.post<{ passkey: PasskeyInfo; recovery_codes: string[] }>('/api/me/mfa/passkeys', { name, state, credential }),
-    );
   }
 
   renamePasskey(id: string, name: string): Promise<PasskeyInfo> {

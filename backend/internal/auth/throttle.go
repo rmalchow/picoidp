@@ -32,7 +32,15 @@ type Throttle struct {
 	mu        sync.Mutex
 	accounts  map[string]*counter
 	addresses map[string]*counter
+	windows   map[string]*window
 	swept     time.Time
+}
+
+// window counts the attempts of a key that Rate limits in one fixed window.
+type window struct {
+	n        int
+	until    time.Time // the window's end
+	reported bool      // a refusal in this window has been reported
 }
 
 type counter struct {
@@ -44,7 +52,7 @@ type counter struct {
 }
 
 func NewThrottle() *Throttle {
-	return &Throttle{accounts: map[string]*counter{}, addresses: map[string]*counter{}}
+	return &Throttle{accounts: map[string]*counter{}, addresses: map[string]*counter{}, windows: map[string]*window{}}
 }
 
 func delay(n int, limit time.Duration) time.Duration {
@@ -116,6 +124,29 @@ func (t *Throttle) Attempt(account, addr string, now time.Time) (retryAfter time
 	return 0, false, false
 }
 
+// Rate admits at most limit attempts of key per fixed window of length per, counting each
+// admitted one at once; a refused one waits for the window's end. first is true for the first
+// refusal of a window. Unlike Attempt, a success takes nothing back.
+func (t *Throttle) Rate(key string, limit int, per time.Duration, now time.Time) (retryAfter time.Duration, first bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if now.Sub(t.swept) >= time.Minute {
+		t.sweep(now)
+	}
+	w := t.windows[key]
+	if w == nil || !now.Before(w.until) {
+		w = &window{until: now.Add(per)}
+		t.windows[key] = w
+	}
+	if w.n >= limit {
+		first = !w.reported
+		w.reported = true
+		return w.until.Sub(now), first
+	}
+	w.n++
+	return 0, false
+}
+
 // Succeeded takes an admitted attempt back: the account counter is deleted, the address
 // counter's increment undone.
 func (t *Throttle) Succeeded(account, addr string) {
@@ -146,4 +177,42 @@ func (t *Throttle) sweep(now time.Time) {
 			delete(t.addresses, k)
 		}
 	}
+	for k, w := range t.windows {
+		if !now.Before(w.until) {
+			delete(t.windows, k)
+		}
+	}
+}
+
+// RateKey is one fixed-window limit of RateAll: at most Limit per window of length Per.
+type RateKey struct {
+	Key   string
+	Limit int
+	Per   time.Duration
+}
+
+// RateAll admits an event only when every key is under its limit, and then counts it on every
+// key; a refusal counts on none. It reports whether the event was admitted.
+func (t *Throttle) RateAll(keys []RateKey, now time.Time) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if now.Sub(t.swept) >= time.Minute {
+		t.sweep(now)
+	}
+	ws := make([]*window, len(keys))
+	for i, k := range keys {
+		w := t.windows[k.Key]
+		if w == nil || !now.Before(w.until) {
+			w = &window{until: now.Add(k.Per)}
+		}
+		if w.n >= k.Limit {
+			return false
+		}
+		ws[i] = w
+	}
+	for i, k := range keys {
+		ws[i].n++
+		t.windows[k.Key] = ws[i]
+	}
+	return true
 }

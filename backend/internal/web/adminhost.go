@@ -14,17 +14,21 @@ import (
 	"gitlab.rand0m.me/share/idp/backend/internal/oidc"
 )
 
-// The separate admin host's sign-in flow (admin-api design.md Decision 5): one cookie per flow,
-// named by the first 8 characters of its state, sealed for 10 minutes. A callback that finds no
-// valid flow cookie restarts the flow once; the restarted flow's state ends in restartMark, which
-// the base host echoes, so a second failure ends at the error page even without cookies
-// (admin-flow-restart design.md Decisions 1, 2).
+// The admin app's entry (admin-api design.md Decision 5, admin-session design.md Decision 1): an
+// authorization-code flow of the built-in admin client against the base host, the same in both
+// layouts, under /admin/login on the origin that serves the admin app. One cookie per flow, named
+// by the first 8 characters of its state, sealed for 10 minutes. A callback that finds no valid flow
+// cookie restarts the flow once; the restarted flow's state ends in restartMark, which the base
+// host echoes, so a second failure ends at the error page even without cookies (admin-flow-restart
+// design.md Decisions 1, 2).
 const (
 	adminFlowPrefix  = "__Host-idp_admin_flow_"
 	adminFlowTTL     = 10 * time.Minute
 	adminFlowPurpose = "idp/admin-flow"
 	adminDefault     = "/admin/"
+	adminEntry       = "/admin/login"
 	msgAdminFailed   = "Signing in to the administration failed."
+	msgAdminLeft     = "You have left the administration. You are still signed in to your account."
 	restartMark      = ".r"
 )
 
@@ -42,20 +46,21 @@ func random32() string {
 	return b64.EncodeToString(b)
 }
 
-// mountAdminHost adds the admin host's own routes: its sign-in and sign-out, / and the admin API.
+// mountAdminHost adds the admin host's own routes: / and the admin API.
 func (h *handler) mountAdminHost(mux *http.ServeMux) {
-	cop := http.NewCrossOriginProtection()
-	mux.Handle("GET /login", h.plain(h.adminLogin))
-	mux.Handle("GET /login/callback", h.plain(h.adminCallback))
-	mux.Handle("GET /logout", h.plain(func(w http.ResponseWriter, r *http.Request) {
-		h.render(w, r, http.StatusOK, "logout", &view{})
-	}))
-	mux.Handle("POST /logout", cop.Handler(h.plain(h.adminLogout)))
 	mux.Handle("GET /{$}", h.plain(func(w http.ResponseWriter, _ *http.Request) { redirect(w, adminDefault) }))
 	h.mountAdminAPI(mux)
 }
 
-// plain sets the page headers; the admin host never reads the idp session cookie.
+// mountAdminEntry adds the admin app's entry and sign-out on the origin that serves it.
+func (h *handler) mountAdminEntry(mux *http.ServeMux) {
+	cop := http.NewCrossOriginProtection()
+	mux.Handle("GET "+adminEntry, h.plain(h.adminLogin))
+	mux.Handle("GET "+adminEntry+"/callback", h.plain(h.adminCallback))
+	mux.Handle("POST /admin/logout", cop.Handler(h.plain(h.adminLogout)))
+}
+
+// plain sets the page headers; the admin entry never reads the idp session cookie.
 func (h *handler) plain(fn http.HandlerFunc) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hd := w.Header()
@@ -68,19 +73,30 @@ func (h *handler) plain(fn http.HandlerFunc) http.Handler {
 	})
 }
 
-// adminGate lets a request with an admin session through to the admin app and starts the
-// sign-in for any other.
+// adminGate lets a request with an admin session through to the admin app and starts the entry
+// for any other. The admin cookie is SameSite=Strict, so a navigation that arrives from another
+// site (a link in a mail, the base host of the separate layout after the callback) does not carry
+// it: such a request is answered by a page that loads the same address again from this origin,
+// which does (admin-session design.md Decision 3).
 func (h *handler) adminGate(w http.ResponseWriter, r *http.Request) bool {
 	u, err := h.caller(w, r)
 	if err != nil {
 		h.fail(w, r, err)
 		return false
 	}
-	if u == nil {
-		redirect(w, "/login?return="+strings.ReplaceAll(url.QueryEscape(r.URL.Path), "%2F", "/"))
+	if u != nil {
+		return true
+	}
+	if _, err := r.Cookie(adminCookie); err != nil && r.Header.Get("Sec-Fetch-Site") == "cross-site" {
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Content-Security-Policy", csp)
+		self := r.URL.RequestURI()
+		h.render(w, r, http.StatusOK, "notice", &view{Notice: "Opening the administration…", Link: self, LinkText: "Continue", Refresh: self})
 		return false
 	}
-	return true
+	// The whole path with its query, so that a deep link keeps its filters (review L8).
+	redirect(w, adminEntry+"?return="+strings.ReplaceAll(url.QueryEscape(r.URL.RequestURI()), "%2F", "/"))
+	return false
 }
 
 // toAdminHost answers /admin… on the base host of the separate layout: 308 to the admin host.
@@ -89,8 +105,8 @@ func (h *handler) toAdminHost(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusPermanentRedirect)
 }
 
-// adminLogin is GET /login on the admin host: the authorization-code flow with PKCE against the
-// base host, for the built-in admin client.
+// adminLogin is GET /admin/login: the authorization-code flow with PKCE against the base host, for
+// the built-in admin client.
 func (h *handler) adminLogin(w http.ResponseWriter, r *http.Request) {
 	f := adminFlow{State: random32(), Verifier: random32(), Return: safeReturnOr(r.URL.Query().Get("return"), adminDefault)}
 	if r.URL.Query().Get("restart") == "1" {
@@ -105,20 +121,20 @@ func (h *handler) adminLogin(w http.ResponseWriter, r *http.Request) {
 		Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
 	challenge := sha256.Sum256([]byte(f.Verifier))
 	redirect(w, h.baseURL+"/oauth2/authorize?"+url.Values{
-		"response_type": {"code"}, "client_id": {oidc.AdminClientSlug}, "redirect_uri": {oidc.AdminCallback(h.adminURL)},
+		"response_type": {"code"}, "client_id": {oidc.AdminClientSlug}, "redirect_uri": {oidc.AdminCallback(h.adminOrigin())},
 		"scope": {"openid"}, "state": {f.State}, "code_challenge": {b64.EncodeToString(challenge[:])},
 		"code_challenge_method": {"S256"},
 	}.Encode())
 }
 
-// adminCallback is GET /login/callback: the flow's own cookie, its state and the issuer must
+// adminCallback is GET /admin/login/callback: the flow's own cookie, its state and the issuer must
 // match before the code is redeemed. A well-formed response (no error, our issuer) without a
-// valid flow cookie redeems nothing and restarts the sign-in once (/login?restart=1); any other
+// valid flow cookie redeems nothing and restarts the sign-in once (/admin/login?restart=1); any other
 // failure, and a restarted flow failing again, sets nothing and offers to start again.
 func (h *handler) adminCallback(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	failed := func() {
-		h.render(w, r, http.StatusBadRequest, "notice", &view{Notice: msgAdminFailed, Link: "/login?return=" + adminDefault, LinkText: "Try again"})
+		h.render(w, r, http.StatusBadRequest, "notice", &view{Notice: msgAdminFailed, Link: adminEntry + "?return=" + adminDefault, LinkText: "Try again"})
 	}
 	if q.Has("error") || q.Get("iss") != h.baseURL {
 		failed()
@@ -135,7 +151,7 @@ func (h *handler) adminCallback(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(state, restartMark) {
 			failed()
 		} else {
-			redirect(w, "/login?restart=1")
+			redirect(w, adminEntry+"?restart=1")
 		}
 		return
 	}
@@ -147,31 +163,36 @@ func (h *handler) adminCallback(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
+	if c, err := r.Cookie(adminCookie); err == nil && c.Value != "" {
+		// The browser's previous admin session ends with its cookie (review L3).
+		if err := h.oidc.AdminReplaced(r.Context(), c.Value); err != nil {
+			h.fail(w, r, err)
+			return
+		}
+	}
 	setAdminCookie(w, cookie)
 	http.SetCookie(w, &http.Cookie{Name: name, Value: "", Path: "/", MaxAge: -1, Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
 	redirect(w, f.Return)
 }
 
-// adminLogout is POST /logout on the admin host: it ends the idp session the admin session was
-// signed in through, and with it every sign-in made in it (design.md Decision 7).
+// adminLogout is POST /admin/logout: it ends the admin session only and clears the proof of the
+// idp session it was made from, so that entering again asks for a factor (rework-sign-in §5). The
+// idp session stays.
 func (h *handler) adminLogout(w http.ResponseWriter, r *http.Request) {
-	if c, err := r.Cookie(adminCookie); err == nil && c.Value != "" {
-		as, _, err := h.oidc.AdminSession(r.Context(), c.Value) // whether it meets the policy or not
-		if err != nil {
+	if c, err := r.Cookie(adminCookie); err == nil && c.Value != "" && h.oidc != nil {
+		if err := h.oidc.AdminSignOut(r.Context(), c.Value); err != nil {
 			h.fail(w, r, err)
 			return
 		}
-		if as != nil {
-			if err := h.oidc.EndSessionGrants(r.Context(), as.SessionID); err != nil {
-				h.fail(w, r, err)
-				return
-			}
-			if err := h.auth.Logout(r.Context(), as.SessionID); err != nil {
-				h.fail(w, r, err)
-				return
-			}
-		}
 	}
 	clearAdminCookie(w)
-	redirect(w, adminDefault)
+	h.render(w, r, http.StatusOK, "notice", &view{Notice: msgAdminLeft, Link: adminDefault, LinkText: "Enter the administration again"})
+}
+
+// adminOrigin is the origin that serves the admin app: IDP_ADMIN_URL, else the base URL.
+func (h *handler) adminOrigin() string {
+	if h.adminURL != "" {
+		return h.adminURL
+	}
+	return h.baseURL
 }

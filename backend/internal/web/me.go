@@ -40,19 +40,14 @@ func (h *handler) mountAPI(mux *http.ServeMux) {
 		"PATCH /api/me":                h.patchMe,
 		"PUT /api/me/avatar":           h.putAvatar,
 		"DELETE /api/me/avatar":        h.deleteAvatar,
-		"POST /api/me/password":        h.changePassword,
 		"GET /api/me/sessions":         h.sessions,
 		"DELETE /api/me/sessions/{id}": h.endSession,
 
-		"GET /api/me/mfa":                   h.getMFA,
-		"POST /api/me/mfa/totp":             recent(h.beginTOTP),
-		"POST /api/me/mfa/totp/confirm":     recent(h.confirmTOTP),
-		"DELETE /api/me/mfa/totp":           recent(h.deleteTOTP),
-		"POST /api/me/mfa/passkeys/options": recent(h.passkeyOptions),
-		"POST /api/me/mfa/passkeys":         recent(h.addPasskey),
-		"PATCH /api/me/mfa/passkeys/{id}":   h.renamePasskey,
-		"DELETE /api/me/mfa/passkeys/{id}":  recent(h.deletePasskey),
-		"POST /api/me/mfa/recovery-codes":   recent(h.issueRecoveryCodes),
+		"GET /api/me/mfa":                  h.getMFA,
+		"DELETE /api/me/mfa/totp":          h.deleteTOTP,
+		"PATCH /api/me/mfa/passkeys/{id}":  h.renamePasskey,
+		"DELETE /api/me/mfa/passkeys/{id}": h.deletePasskey,
+		"POST /api/me/mfa/recovery-codes":  h.issueRecoveryCodes,
 	} {
 		mux.Handle(pattern, cop.Handler(h.api(fn)))
 	}
@@ -61,8 +56,9 @@ func (h *handler) mountAPI(mux *http.ServeMux) {
 	}
 }
 
-// api sets the API headers and requires a valid session that My profile accepts, answering 401
-// without one.
+// api sets the API headers and requires a valid session, answering 401 without one. My profile
+// accepts any session (profile-show-remove design.md): every session has a first factor, and the API
+// enrols nothing, so the sign-in setting does not govern it.
 func (h *handler) api(fn func(http.ResponseWriter, *http.Request, me)) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
@@ -71,18 +67,6 @@ func (h *handler) api(fn func(http.ResponseWriter, *http.Request, me)) http.Hand
 		if err != nil {
 			h.apiFail(w, r, err)
 			return
-		}
-		if st.cur != nil {
-			// A session whose first factor does not count under the default's passkey uses is
-			// no session here, and is kept (passkey-matrix design.md Decision 5).
-			ok, err := h.profileSession(r.Context(), st.cur)
-			if err != nil {
-				h.apiFail(w, r, err)
-				return
-			}
-			if !ok {
-				st.cur = nil
-			}
 		}
 		if st.cur == nil {
 			apiError(w, http.StatusUnauthorized, "unauthenticated", "sign in first", "")
@@ -113,7 +97,6 @@ func (h *handler) apiFail(w http.ResponseWriter, r *http.Request, err error) {
 	var (
 		inv  *directory.InvalidError
 		conf *directory.ConflictError
-		pe   *auth.PasswordError
 		th   *auth.ThrottledError
 	)
 	switch {
@@ -121,25 +104,11 @@ func (h *handler) apiFail(w http.ResponseWriter, r *http.Request, err error) {
 		apiError(w, http.StatusUnprocessableEntity, "invalid", inv.Reason, inv.Field)
 	case errors.As(err, &conf):
 		apiError(w, http.StatusConflict, "conflict", conf.Error(), conf.Field)
-	case errors.As(err, &pe):
-		apiError(w, http.StatusUnprocessableEntity, "invalid", pe.Reason, "new")
 	case errors.As(err, &th):
 		w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(th.RetryAfter.Seconds()))))
 		apiError(w, http.StatusTooManyRequests, "throttled", "too many attempts, try again later", "")
-	case errors.Is(err, auth.ErrBadCredentials):
-		apiError(w, http.StatusBadRequest, "wrong_password", "the current password is wrong", "current")
-	case errors.Is(err, auth.ErrWrongCode):
-		apiError(w, http.StatusBadRequest, "wrong_code", "the code is wrong", "code")
-	case errors.Is(err, auth.ErrInvalidState):
-		apiError(w, http.StatusBadRequest, "invalid_state", err.Error(), "")
-	case errors.Is(err, auth.ErrPasskeyFailed):
-		apiError(w, http.StatusBadRequest, "passkey_failed", err.Error(), "")
-	case errors.Is(err, auth.ErrTOTPExists):
-		apiError(w, http.StatusConflict, "totp_exists", err.Error(), "")
-	case errors.Is(err, auth.ErrPasskeysOff):
-		apiError(w, http.StatusConflict, "passkeys_off", err.Error(), "")
-	case errors.Is(err, auth.ErrTooManyPasskeys):
-		apiError(w, http.StatusConflict, "too_many", "at most 20 passkeys", "")
+	case errors.Is(err, auth.ErrProofRequired):
+		apiError(w, http.StatusForbidden, "proof_required", "confirm it's you first: your passkey or authenticator code", "")
 	case errors.Is(err, auth.ErrNoSecondFactor):
 		apiError(w, http.StatusConflict, "no_second_factor", err.Error(), "")
 	case errors.Is(err, auth.ErrNotFound):
@@ -199,13 +168,14 @@ type profileOut struct {
 	AvatarURL     *string   `json:"avatar_url"`
 	Editable      []string  `json:"editable"`
 	AdminURL      string    `json:"admin_url,omitempty"` // only for a user holding some ACL entry
+	Version       string    `json:"version"`             // the build's, for the footer
 }
 
 func (h *handler) profileOf(ctx context.Context, u directory.User) (profileOut, error) {
 	p := profileOut{
 		ID: u.ID, Username: u.Username, Email: u.Email, EmailVerified: u.EmailVerified,
 		DisplayName: u.DisplayName, GivenName: u.GivenName, FamilyName: u.FamilyName,
-		Editable: []string{"display_name", "given_name", "family_name"},
+		Editable: []string{"display_name", "given_name", "family_name"}, Version: h.version,
 	}
 	digest, err := h.dir.AvatarDigest(ctx, u.ID)
 	if err != nil {
@@ -350,21 +320,6 @@ func (h *handler) changeAvatar(ctx context.Context, m me, fn func(directory.Acto
 		return errors.New("own avatar refused")
 	}
 	return fn(m.actor())
-}
-
-func (h *handler) changePassword(w http.ResponseWriter, r *http.Request, m me) {
-	var in struct {
-		Current string `json:"current"`
-		New     string `json:"new"`
-	}
-	if !decode(w, r, &in) {
-		return
-	}
-	if err := h.auth.ChangePassword(r.Context(), m.cur, in.Current, in.New, h.requester(r)); err != nil {
-		h.apiFail(w, r, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
 }
 
 type sessionOut struct {

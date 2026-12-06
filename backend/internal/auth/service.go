@@ -38,6 +38,10 @@ type Config struct {
 	IdleTimeout time.Duration // IDP_SESSION_IDLE_TIMEOUT
 	MaxAge      time.Duration // IDP_SESSION_MAX_AGE
 	Keys        *kek.Keyring  // IDP_KEY_ENCRYPTION_KEY
+	// BootstrapEmail is IDP_BOOTSTRAP_ADMIN_EMAIL: the bootstrap user (BootstrapUser), while at
+	// that address and without a password, may receive sign-in codes while it is unverified
+	// (sign-in-by-code design.md Decision 3).
+	BootstrapEmail string
 }
 
 // Requester is what a request tells about the browser.
@@ -67,15 +71,20 @@ type Service struct {
 	// SessionRotated, when set (by oidc.New), is called inside completeLogin's transaction when a
 	// browser signs in again as the same user: its previous session oldID is replaced by newID.
 	SessionRotated func(tx *gorm.DB, oldID, newID, userID uuid.UUID) error
-	// CredentialChanged, when set (by oidc.New), is called inside the transaction of a password
-	// reset, a password change and the adding of a user's first second factor.
-	CredentialChanged func(tx *gorm.DB, userID uuid.UUID) error
-	// SignUpScope, set by web.Mount, is the client_id of a return target's sign-up scope ("" for
-	// the default). Unset, every sign-up is the default's.
-	SignUpScope func(ret string) string
+	// CredentialChanged, when set (by oidc.New), is called inside the transaction of every password
+	// write and factor change; keep, when not nil, is the session that makes the change and stays.
+	CredentialChanged func(tx *gorm.DB, userID uuid.UUID, keep *uuid.UUID) error
+	// BootstrapUser, set by main, is the user IDP_BOOTSTRAP_ADMIN_USERNAME names; only that user
+	// has the bootstrap exemption, never another account that later gets its address (review L8).
+	BootstrapUser uuid.UUID
 	// Approvers, set by main to access.Holders(write), lists the active users who may approve
 	// the new user userID (self-signup design.md Decision 10). Unset, nobody is mailed.
 	Approvers func(ctx context.Context, userID uuid.UUID) ([]uuid.UUID, error)
+	// Need, set by the web layer, is what a sign-in for the return target ret needs: the sign-in
+	// setting, with mfa demanded by acr_values, for what the setting governs, else NeedNone. The
+	// enrolment step adds what it needs and the user lacks (enrolment-in-sign-in design.md).
+	// Unset, nothing is needed.
+	Need func(ctx context.Context, ret string) (directory.Need, error)
 	// Stats, set by main, counts sign-in events per hour (sign-in-statistics design.md
 	// Decision 5). Unset (nil), nothing is counted.
 	Stats *stats.Counter
@@ -85,8 +94,9 @@ type Service struct {
 }
 
 // New returns the service and sets dir's EndSessions hook, so that disabling a user ends
-// their sessions, and its EmailChanged hook, so that an email change voids a pending reset and
-// a pending email verification.
+// their sessions and mail codes, its EndPasswordlessSessions hook (a session's methods start with
+// pwd exactly when it was made with the password), and its EmailChanged hook, so that an email
+// change ends the user's mail codes.
 func New(gdb *gorm.DB, dir *directory.Service, hasher *Hasher, mailer Mailer, cfg Config, log *slog.Logger) *Service {
 	wa, err := newWebAuthn(cfg.BaseURL)
 	if err != nil {
@@ -94,14 +104,16 @@ func New(gdb *gorm.DB, dir *directory.Service, hasher *Hasher, mailer Mailer, cf
 	}
 	s := &Service{db: gdb, dir: dir, hasher: hasher, throttle: NewThrottle(), mailer: mailer, cfg: cfg, log: log, now: time.Now, wa: wa}
 	dir.EndSessions = func(tx *gorm.DB, userID uuid.UUID) error {
-		return tx.Where("user_id = ?", userID).Delete(&Session{}).Error
-	}
-	dir.EmailChanged = func(tx *gorm.DB, userID uuid.UUID) error {
-		if err := tx.Where("user_id = ?", userID).Delete(&passwordReset{}).Error; err != nil {
+		if err := endCodes(tx, userID); err != nil {
 			return err
 		}
-		return tx.Where("user_id = ?", userID).Delete(&emailVerification{}).Error
+		return tx.Where("user_id = ?", userID).Delete(&Session{}).Error
 	}
+	dir.EndPasswordlessSessions = func(tx *gorm.DB) error {
+		// Factors list the password first, when it was used.
+		return tx.Where("factors NOT LIKE ?", directory.FactorPassword+"%").Delete(&Session{}).Error
+	}
+	dir.EmailChanged = endCodes
 	return s
 }
 
@@ -140,25 +152,22 @@ func storedHash(tx *gorm.DB, userID uuid.UUID) (string, error) {
 	return *c.PasswordHash, nil
 }
 
-// Outcome is a successful sign-in step: a new session's cookie; or, for a user with a second
-// factor after the password, the sealed pending sign-in that the second-factor step continues;
-// or, for a user whose email is not verified, the sealed pending verification that the email
-// verification step continues (email-verification design.md Decision 3).
+// Outcome is a successful sign-in step: a new session's cookie; or the sealed flow and the page
+// that continues it (Next*).
 type Outcome struct {
-	Cookie  string
-	Pending string
-	Verify  string
+	Cookie string
+	Flow   string
+	Next   string
 }
 
-// Login checks a username or email and password. For a user without a second factor it creates
-// a new session, ending the one the request carried (prevCookie, "" if none); for one with a
-// second factor it returns a pending sign-in that remembers ret, completed only by a passkey when
-// passkeyOnly (asked only then, may be nil) reports that ret's sign-in policy requires one and
-// the user has a passkey whose use under that policy reaches second factor (sign-in-policy
-// design.md Decision 6, passkey-matrix design.md Decision 5). Every failure is
-// ErrBadCredentials and costs one Argon2id run; a throttled attempt is a *ThrottledError and
-// costs none.
-func (s *Service) Login(ctx context.Context, login, password, ret string, requester Requester, prevCookie string, passkeyOnly func(context.Context) (pol directory.SignInPolicy, required bool, err error)) (Outcome, error) {
+// Login checks a username or email and password. For a user without a second factor the flow
+// continues as finish decides; for one with a second factor it continues at the held-factor step,
+// remembering ret. Every failure is ErrBadCredentials and costs one
+// Argon2id run; a throttled attempt is a *ThrottledError and costs none. flow, the name step's
+// flow ("" for none), carries an enrolment link's wish and signed-in user: another user's right
+// password is a failure.
+func (s *Service) Login(ctx context.Context, flow, login, password, ret string, requester Requester, prevCookie string) (Outcome, error) {
+	carry := s.carried(flow)
 	// Lengths first (request-limits design Decision 3): an empty or over-long name names no
 	// account, so it is counted on the address only and never folded; an over-long password is a
 	// wrong one, counted on the name like any other. Neither is folded, hashed or (the name) looked
@@ -210,6 +219,9 @@ func (s *Service) Login(ctx context.Context, login, password, ret string, reques
 	// Active minus approval, written out: the one place that tells an awaiting user apart
 	// (self-signup design.md Decision 12), and only after the right password.
 	now := s.now()
+	if carry.X != uuid.Nil && known && u.ID != carry.X {
+		ok = false
+	}
 	if !ok || !u.Enabled || (u.ExpiresAt != nil && !u.ExpiresAt.After(now)) {
 		// One event for known and unknown names alike; an unknown name is not recorded.
 		var target *directory.User
@@ -235,28 +247,28 @@ func (s *Service) Login(ctx context.Context, login, password, ret string, reques
 	if rehash {
 		hash = s.rehash(ctx, u, password, hash)
 	}
-	fp := sha256.Sum256([]byte(hash))
-	has, err := HasSecondFactor(s.db.WithContext(ctx), u.ID)
+	gdb := s.db.WithContext(ctx)
+	stamp, cur, err := stampAndHash(gdb, u.ID)
+	if err != nil {
+		return Outcome{}, err
+	}
+	if cur != hash {
+		return Outcome{}, ErrBadCredentials // the password changed since it was checked
+	}
+	st := flowState{
+		F: uuid.Must(uuid.NewV7()), N: padName(login), U: u.ID, S: stamp, V: viaPassword, R: ret,
+		A: "pwd", L: directory.FactorPassword, T: s.ts().UnixMicro(), E: carry.E, X: carry.X,
+	}
+	has, err := HasSecondFactor(gdb, u.ID)
 	if err != nil {
 		return Outcome{}, err
 	}
 	if has {
-		st := pendingState{User: u.ID, FP: fp[:], Return: ret}
-		if passkeyOnly != nil {
-			pol, required, err := passkeyOnly(ctx)
-			if err != nil {
-				return Outcome{}, err
-			}
-			if required {
-				if st.Passkey, err = s.HasFactor(ctx, u.ID, pol, true); err != nil {
-					return Outcome{}, err
-				}
-			}
-		}
-		p, err := s.cfg.Keys.Seal(pendingPurpose, st, PendingTTL)
-		return Outcome{Pending: p}, err
+		st.K = flowHeld
+		tok, err := s.sealFlow(st)
+		return Outcome{Flow: tok, Next: NextHeld}, err
 	}
-	return s.finish(ctx, u, &fp, methods{AMR: "pwd"}, ret, requester, prevCookie)
+	return s.finish(ctx, u, st, requester, prevCookie)
 }
 
 // rehash replaces old with a hash under the current pepper and parameters, unless the stored
@@ -285,23 +297,27 @@ func (s *Service) rehash(ctx context.Context, u directory.User, password, old st
 	return old
 }
 
-// methods are how a sign-in authenticated: the methods (amr), the kinds of its passkey answers,
-// and whether it is a step-up of an existing session.
+// methods are how a sign-in authenticated: the methods (amr), the kind of its passkey answer
+// (for the sign-in event only), the factor kinds it proved, and whether it is a step-up of an
+// existing session.
 type methods struct {
 	AMR, Passkeys string
+	Factors       directory.Factors
 	StepUp        bool
+	ProvedAt      time.Time // when a held factor was last proved or enrolled; zero for never
 }
 
-// errNoKind refuses a session naming a passkey without its kind: no code path may create one
-// (passkey-matrix design.md Decision 7).
-var errNoKind = errors.New("auth: a passkey sign-in without the passkey's kind")
+// errNoFirstFactor refuses a session without a password or a passkey alone among its factor
+// kinds: no code path may create one (sign-in-methods design.md Decision 2).
+var errNoFirstFactor = errors.New("auth: a sign-in without a first factor")
 
 // completeLogin creates the session of a user who authenticated with m at authTime, provided
-// their password hash still has the fingerprint fp (SHA-256 of the hash verified); a nil fp is
-// no check (a passkey alone, design.md Decision 3; a step-up). It deletes the session of prevCookie.
-func (s *Service) completeLogin(ctx context.Context, u directory.User, fp *[32]byte, m methods, authTime time.Time, requester Requester, prevCookie string) (string, error) {
-	if hasMethod(m.AMR, "hwk") && m.Passkeys == "" {
-		return "", errNoKind
+// their credential stamp is still stamp ("" is no check: a step-up, a sign-up), the user's row
+// locked first; before, when not nil, runs first in the same transaction (a password write). It
+// deletes the session of prevCookie. A changed stamp is ErrBadCredentials.
+func (s *Service) completeLogin(ctx context.Context, u directory.User, stamp string, m methods, authTime time.Time, requester Requester, prevCookie string, before func(tx *gorm.DB) error) (string, error) {
+	if !m.Factors.FirstFactor() {
+		return "", errNoFirstFactor
 	}
 	amr := m.AMR
 	token, th := newToken()
@@ -315,15 +331,27 @@ func (s *Service) completeLogin(ctx context.Context, u directory.User, fp *[32]b
 		ip = requester.Addr.Unmap().WithZone("").String()
 	}
 	sess := Session{
-		ID: uuid.Must(uuid.NewV7()), TokenHash: th, UserID: u.ID, AuthTime: utc(authTime), AMR: amr, Passkeys: m.Passkeys,
+		ID: uuid.Must(uuid.NewV7()), TokenHash: th, UserID: u.ID, AuthTime: utc(authTime), AMR: amr, Factors: m.Factors,
 		LastSeenAt: now, ExpiresAt: now.Add(s.cfg.MaxAge), IP: ip, UserAgent: string(ua),
 	}
+	if !m.ProvedAt.IsZero() {
+		p := utc(m.ProvedAt)
+		sess.ProvedAt = &p
+	}
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if fp != nil {
-			if h, err := storedHash(tx, u.ID); err != nil {
+		if stamp != "" {
+			if err := lockUser(tx, u.ID); err != nil {
 				return err
-			} else if sha256.Sum256([]byte(h)) != *fp {
+			}
+			if err := s.stampMatches(tx, u.ID, stamp); errors.Is(err, ErrPendingInvalid) {
 				return ErrBadCredentials
+			} else if err != nil {
+				return err
+			}
+		}
+		if before != nil {
+			if err := before(tx); err != nil {
+				return err
 			}
 		}
 		var prev []Session
@@ -341,7 +369,7 @@ func (s *Service) completeLogin(ctx context.Context, u directory.User, fp *[32]b
 			return err
 		}
 		// A session never exists without its event (sign-in-statistics design.md Decision 2).
-		detail := map[string]any{"amr": amr}
+		detail := map[string]any{"amr": amr, "factors": string(m.Factors)}
 		if m.Passkeys != "" {
 			detail["passkeys"] = m.Passkeys
 		}
@@ -445,61 +473,9 @@ func (s *Service) EndSession(ctx context.Context, userID, sessionID uuid.UUID) e
 
 // credentialChanged calls the CredentialChanged hook when it is set; unset (auth without oidc, as
 // in auth's own tests), it does nothing.
-func (s *Service) credentialChanged(tx *gorm.DB, userID uuid.UUID) error {
+func (s *Service) credentialChanged(tx *gorm.DB, userID uuid.UUID, keep *uuid.UUID) error {
 	if s.CredentialChanged == nil {
 		return nil
 	}
-	return s.CredentialChanged(tx, userID)
-}
-
-// ChangePassword sets a new password for the signed-in user after checking the current one
-// (through the throttle). It ends the user's other sessions, their offline sign-ins to clients
-// (those made in the current session included) and their pending reset link.
-func (s *Service) ChangePassword(ctx context.Context, cur *Current, current, newPassword string, requester Requester) error {
-	if err := CheckNew(newPassword); err != nil {
-		return err
-	}
-	acct, addr := "user:"+cur.User.ID.String(), AddrKey(requester.Addr)
-	if err := s.admit(ctx, stepPasswordChange, acct, addr, userOf(cur.User)); err != nil {
-		return err
-	}
-	if utf8.RuneCountInString(current) > MaxPasswordLen {
-		return ErrBadCredentials // no stored password is that long; the row is not read
-	}
-	old, err := storedHash(s.db.WithContext(ctx), cur.User.ID)
-	if err != nil {
-		return err
-	}
-	ok, _, err := s.hasher.Verify(ctx, current, old)
-	if err != nil && !errors.Is(err, ErrUnknownPepper) {
-		return err
-	}
-	if !ok {
-		return ErrBadCredentials
-	}
-	s.throttle.Succeeded(acct, addr)
-	h, err := s.hasher.Hash(ctx, newPassword)
-	if err != nil {
-		return err
-	}
-	u := cur.User
-	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		res := tx.Model(&credential{}).Where("id = ? AND password_hash = ?", u.ID, old).Update("password_hash", h)
-		if res.Error != nil {
-			return res.Error
-		}
-		if res.RowsAffected != 1 {
-			return ErrBadCredentials
-		}
-		if err := tx.Where("user_id = ? AND id <> ?", u.ID, cur.Session.ID).Delete(&Session{}).Error; err != nil {
-			return err
-		}
-		if err := s.credentialChanged(tx, u.ID); err != nil {
-			return err
-		}
-		if err := tx.Where("user_id = ?", u.ID).Delete(&passwordReset{}).Error; err != nil {
-			return err
-		}
-		return s.dir.Record(tx, actorOf(u), "user.password.set", u.ID, directory.KindUser, nil, map[string]any{"via": "change"})
-	})
+	return s.CredentialChanged(tx, userID, keep)
 }

@@ -34,6 +34,19 @@ describe('UserMenu (kit)', () => {
     expect(el.querySelector('button[role=menuitem]')!.textContent!.trim()).toBe('Light mode');
   });
 
+  it('posts Sign out to the given action, else links the confirmation page', () => {
+    const { fixture, el, button } = setup();
+    button.click();
+    fixture.detectChanges();
+    expect(el.querySelector('a[href="/logout"]')).not.toBeNull();
+    fixture.componentRef.setInput('signOutAction', '/admin/logout');
+    fixture.detectChanges();
+    const form = el.querySelector<HTMLFormElement>('form')!;
+    expect(form.getAttribute('method')).toBe('post');
+    expect(form.getAttribute('action')).toBe('/admin/logout');
+    expect(el.querySelector('a[href="/logout"]')).toBeNull();
+  });
+
   it('Escape closes and returns the focus to the button', () => {
     const { fixture, el, button } = setup();
     button.click();

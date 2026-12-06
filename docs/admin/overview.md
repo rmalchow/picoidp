@@ -16,7 +16,7 @@ The binary serves, on one plain-HTTP listener (`IDP_LISTEN_ADDR`, default `:8080
 | Surface | Paths | Who uses it |
 |---|---|---|
 | OpenID Connect provider | `/.well-known/openid-configuration`, `/oauth2/authorize`, `/oauth2/token`, `/oauth2/jwks`, `/oauth2/userinfo`, `/oauth2/revoke`, `/oauth2/introspect`, `/oauth2/logout` | Applications (relying parties) |
-| Sign-in pages (server-rendered, no framework) | `/login`, `/login/mfa` (also the step-up of a signed-in session), `/login/passkey`, `/login/email`, `/login/email/verify`, `/logout`, `/password/forgot`, `/password/reset`, `/signup`, `/signup/verify` | Every user |
+| Sign-in pages (server-rendered, no framework) | `/login`, `/login/password`, `/login/forgot`, `/login/code`, `/login/password-new`, `/login/mfa` (also the step-up of a signed-in session), `/login/passkey`, `/logout`, `/signup`, `/signup/verify` | Every user |
 | My profile app (Angular, embedded) and its API | `/profile/`, `/api/me/…` | Every user |
 | Admin app (Angular, embedded) and the admin API | `/admin/`, `/api/…` (except `/api/me/…`) | Administrators and delegates |
 | Theme files, avatars, static assets | `/theme/…`, `/avatars/{id}`, `/static/…` | Browsers |
@@ -47,11 +47,12 @@ The admin app can live in one of two layouts:
 
 | Layout | Configuration | Where the admin app is | How admins sign in |
 |---|---|---|---|
-| One host | `IDP_BASE_URL` only | `https://idp.example.com/admin/`, admin API under `/api/` | The ordinary idp session cookie |
-| Separate admin host | `IDP_BASE_URL` and `IDP_ADMIN_URL=https://admin.idp.example.com` | Only on the admin host; the base host answers the admin API with 404 and redirects `/admin…` there | An authorization-code flow with PKCE through the built-in client `idp-admin`, giving a separate admin session cookie (at most 8 hours) |
+| One host | `IDP_BASE_URL` only | `https://idp.example.com/admin/`, admin API under `/api/` | An admin session of its own, made by an authorization-code flow with PKCE through the built-in client `idp-admin` |
+| Separate admin host | `IDP_BASE_URL` and `IDP_ADMIN_URL=https://admin.idp.example.com` | Only on the admin host; the base host answers the admin API with 404 and redirects `/admin…` there | The same, on the admin host |
 
-The profile app and `/api/me/…` always stay on the base host. Signing out on either host ends both
-sessions. The separate host is the stronger layout; see
+The admin session needs a factor proved within 5 minutes to start, ends after an hour without use
+and after 8 hours at most. The profile app and `/api/me/…` always stay on the base host. Signing out
+of the idp ends both sessions; the admin app's own Sign out ends only the admin session. The separate host is the stronger layout; see
 [Security considerations](/docs/admin/security/#the-admin-app) for why.
 
 ## Databases

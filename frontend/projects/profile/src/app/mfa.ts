@@ -1,30 +1,53 @@
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { GO_TO, Icon, apiError } from '@idp/kit';
-import { MeApi, type MfaOverview, type PasskeyInfo, type TotpSetup } from './me-api';
-import { createPasskey, passkeysSupported } from './webauthn';
+import { ChangeDetectionStrategy, Component, computed, inject, output, signal } from '@angular/core';
+import { Icon, apiError } from '@idp/kit';
+import { MeApi, type MfaOverview, type PasskeyInfo } from './me-api';
 
 /** Where an action was taken, so that its message shows next to it. */
 type Part = 'totp' | 'passkeys' | 'codes';
+
+/** What an enrolment link of the sign-in flow adds; proof adds nothing and proves a held factor again. */
+export type EnrolWish = 'password' | 'totp' | 'passkey' | 'proof';
+
+/** The sign-in flow's link that adds what (or proves a held factor) and returns to the Security section. */
+export function enrolLink(what: EnrolWish): string {
+  return '/login?enrol=' + what + '&return=' + encodeURIComponent('/profile/security');
+}
 
 /** The text of the downloaded recovery codes file: one code per line. */
 export function recoveryCodesText(codes: string[]): string {
   return codes.join('\n') + '\n';
 }
 
-/** A base32 secret in groups of four, for typing. */
-export function groupSecret(secret: string): string {
-  return secret.match(/.{1,4}/g)?.join(' ') ?? '';
+/**
+ * Whether removing what ('totp' or a passkey id) leaves the user without a factor of a method the
+ * sign-in setting accepts, so that the next sign-in asks to add one: only when the removed factor's
+ * method is enabled and nothing else held is (TOTP while 'totp' is on, any passkey while 'passkey' is).
+ */
+export function requiredBySetting(m: MfaOverview, what: string): boolean {
+  const on = (method: string) => m.second_factors.includes(method);
+  if (!on(what === 'totp' ? 'totp' : 'passkey')) return false;
+  const totp = what !== 'totp' && !!m.totp;
+  const passkeys = m.passkeys.some((p) => p.id !== what);
+  return !(totp && on('totp')) && !(passkeys && on('passkey'));
 }
 
-/** Two-step sign-in: authenticator app, passkeys and recovery codes of the caller. */
+/** Whether the overview's proof still lets this session remove, at now. */
+export function provedAt(m: MfaOverview, now: number): boolean {
+  return !!m.proved_until && Date.parse(m.proved_until) > now;
+}
+
+/**
+ * Two-step sign-in in My profile: what the caller holds, one chip each, with removal and new
+ * recovery codes after a recent proof. Adding goes through the sign-in flow.
+ */
 @Component({
   selector: 'idp-mfa',
   imports: [DatePipe, NgTemplateOutlet, Icon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="kit-section">
-      <div class="kit-section-head"><h2>Two-step sign-in</h2></div>
+      <div class="kit-section-head"><h2>How you sign in</h2></div>
       @if (loadError(); as e) { <p class="kit-msg bad" role="alert">{{ e }}</p> }
 
       @if (codes(); as c) {
@@ -40,123 +63,95 @@ export function groupSecret(secret: string): string {
       }
 
       @if (mfa(); as m) {
-        <div class="factor">
-          <div class="kit-section-head">
-            <h3>Authenticator app</h3>
+        <ul class="rows">
+          <li>
+            <div>
+              <strong>Password</strong>
+              <span class="tag">{{ m.password ? 'set' : 'not set' }}</span>
+            </div>
             <div class="kit-form-actions">
-              @if (m.totp) {
-                @if (confirming() !== 'totp') {
-                  <button type="button" class="danger" (click)="ask('totp')" [disabled]="busy()"><idp-icon name="delete" /> Remove</button>
-                }
-              } @else if (!setup()) {
-                <button type="button" (click)="beginTotp()" [disabled]="busy()"><idp-icon name="shield" /> Set up</button>
-              }
+              <a class="button" [href]="link('password')"><idp-icon name="key" /> {{ m.password ? 'Change password' : 'Choose a password' }}</a>
             </div>
-          </div>
-          @if (fault()?.part === 'totp') { <ng-container [ngTemplateOutlet]="faultBox" /> }
-          @if (m.totp) {
-            <p class="muted">Set up {{ m.totp.created_at | date: 'mediumDate' }}.</p>
-            @if (confirming() === 'totp') { <ng-container [ngTemplateOutlet]="confirmBox" [ngTemplateOutletContext]="{ $implicit: 'totp' }" /> }
-          } @else if (setup(); as s) {
-            <div class="setup">
-              <img [src]="s.qr" width="200" height="200" alt="QR code for your authenticator app" />
-              <form class="kit-form" (submit)="confirmTotp($event, s)">
-                <p>Scan the code with your authenticator app, or enter this key: <code class="secret">{{ group(s.secret) }}</code></p>
-                <div>
-                  <label for="totp-code">Code from the app</label>
-                  <input id="totp-code" inputmode="numeric" autocomplete="one-time-code" required (input)="code = value($event)" />
-                </div>
-                <div class="kit-form-actions">
-                  <button type="submit" class="primary" [disabled]="busy()">Confirm</button>
-                  <button type="button" (click)="setup.set(null)">Cancel</button>
-                </div>
-              </form>
-            </div>
-          } @else {
-            <p class="muted">Not set up.</p>
-          }
-        </div>
+          </li>
 
-        <div class="factor">
-          <div class="kit-section-head">
-            <h3>Passkeys</h3>
-            @if (!adding() && !passkeysOff()) {
-              <div class="kit-form-actions">
-                <button type="button" (click)="openAdd()" [disabled]="busy() || !supported"><idp-icon name="passkey" /> Add a passkey</button>
-              </div>
-            }
-          </div>
-          <p class="muted">Which passkeys count, and whether they sign you in on their own, depends on this server's settings.</p>
-          @if (!supported) { <p class="muted">This browser cannot create passkeys.</p> }
-          @if (fault()?.part === 'passkeys') { <ng-container [ngTemplateOutlet]="faultBox" /> }
-          @if (adding()) {
-            <form class="kit-form" (submit)="addPasskey($event)">
+          @if (m.totp; as t) {
+            <li>
               <div>
-                <label for="passkey-name">Name</label>
-                <input id="passkey-name" maxlength="64" required [value]="name" (input)="name = value($event)" />
+                <strong>Authenticator app</strong>
+                <span class="tag">second factor</span>
+                <div class="muted small">set up {{ t.created_at | date: 'mediumDate' }}</div>
               </div>
-              <div class="kit-form-actions">
-                <button type="submit" class="primary" [disabled]="busy()">Add</button>
-                <button type="button" (click)="adding.set(false)">Cancel</button>
-              </div>
-            </form>
+              @if (confirming() !== 'totp') {
+                <div class="kit-form-actions">
+                  @if (enabled('totp')) { <a class="button" [href]="link('totp')"><idp-icon name="shield" /> Replace</a> }
+                  <button type="button" class="danger" (click)="ask('totp')" [disabled]="busy()"><idp-icon name="delete" /> Remove</button>
+                </div>
+              }
+              @if (fault()?.part === 'totp') { <ng-container [ngTemplateOutlet]="faultBox" /> }
+              @if (confirming() === 'totp') { <ng-container [ngTemplateOutlet]="confirmBox" [ngTemplateOutletContext]="{ $implicit: 'totp' }" /> }
+            </li>
           }
-          @if (m.passkeys.length === 0) { <p class="muted">None.</p> }
-          <ul class="rows">
-            @for (p of m.passkeys; track p.id) {
-              <li>
-                @if (renaming() === p.id) {
-                  <form class="rename" (submit)="rename($event, p)">
-                    <label class="visually-hidden" [for]="'rename-' + p.id">Name</label>
-                    <input [id]="'rename-' + p.id" maxlength="64" required [value]="p.name" (input)="name = value($event)" />
-                    <button type="submit" class="primary" [disabled]="busy()"><idp-icon name="check" /> Save</button>
-                    <button type="button" (click)="renaming.set(null)">Cancel</button>
-                  </form>
-                } @else {
-                  <div>
-                    <strong>{{ p.name }}</strong>
-                    <div class="muted small">
-                      added {{ p.created_at | date: 'mediumDate' }}
-                      @if (p.last_used_at) { · used {{ p.last_used_at | date: 'mediumDate' }} }
-                    </div>
-                  </div>
-                  @if (confirming() !== p.id) {
-                    <div class="kit-form-actions">
-                      <button type="button" (click)="openRename(p)" [disabled]="busy()"><idp-icon name="edit" /> Rename</button>
-                      <button type="button" class="danger" (click)="ask(p.id)" [disabled]="busy()"><idp-icon name="delete" /> Remove</button>
-                    </div>
-                  }
-                }
-                @if (confirming() === p.id) { <ng-container [ngTemplateOutlet]="confirmBox" [ngTemplateOutletContext]="{ $implicit: p.id }" /> }
-              </li>
-            }
-          </ul>
-        </div>
 
-        <div class="factor">
-          <div class="kit-section-head">
-            <h3>Recovery codes</h3>
-            @if (hasFactor()) {
-              <div class="kit-form-actions">
-                <button type="button" (click)="newCodes()" [disabled]="busy()"><idp-icon name="key" /> Generate new codes</button>
+          @for (p of m.passkeys; track p.id) {
+            <li>
+              @if (renaming() === p.id) {
+                <form class="rename" (submit)="rename($event, p)">
+                  <label class="visually-hidden" [for]="'rename-' + p.id">Name</label>
+                  <input [id]="'rename-' + p.id" maxlength="64" required [value]="p.name" (input)="name = value($event)" />
+                  <button type="submit" class="primary" [disabled]="busy()"><idp-icon name="check" /> Save</button>
+                  <button type="button" (click)="renaming.set(null)">Cancel</button>
+                </form>
+              } @else {
+                <div>
+                  <strong>{{ p.name }}</strong>
+                  <span class="tag">{{ p.two_factors ? 'two factors' : 'second factor' }}</span>
+                  <div class="muted small">
+                    passkey, added {{ p.created_at | date: 'mediumDate' }}
+                    @if (p.last_used_at) { · used {{ p.last_used_at | date: 'mediumDate' }} }
+                  </div>
+                  @if (!p.two_factors && m.passkey_sign_in) { <div class="muted small">To sign in with this key alone, give it a PIN.</div> }
+                </div>
+                @if (confirming() !== p.id) {
+                  <div class="kit-form-actions">
+                    <button type="button" (click)="openRename(p)" [disabled]="busy()"><idp-icon name="edit" /> Rename</button>
+                    <button type="button" class="danger" (click)="ask(p.id)" [disabled]="busy()"><idp-icon name="delete" /> Remove</button>
+                  </div>
+                }
+              }
+              @if (fault()?.part === 'passkeys' && faultFor() === p.id) { <ng-container [ngTemplateOutlet]="faultBox" /> }
+              @if (confirming() === p.id) { <ng-container [ngTemplateOutlet]="confirmBox" [ngTemplateOutletContext]="{ $implicit: p.id }" /> }
+            </li>
+          }
+
+          @if (hasFactor()) {
+            <li>
+              <div>
+                <strong>Recovery codes</strong>
+                <span class="tag">{{ m.recovery_codes }} left</span>
+                <div class="muted small">Each works once if you lose your second factor. A new set replaces the old one.</div>
               </div>
-            }
-          </div>
-          @if (fault()?.part === 'codes') { <ng-container [ngTemplateOutlet]="faultBox" /> }
-          <p class="muted">
-            @if (hasFactor()) { {{ m.recovery_codes }} of 10 left. A new set replaces the old one. }
-            @else { Issued with your first second factor. }
-          </p>
+              <div class="kit-form-actions">
+                <button type="button" (click)="newCodes()" [disabled]="busy()"><idp-icon name="key" /> New set</button>
+              </div>
+              @if (fault()?.part === 'codes') { <ng-container [ngTemplateOutlet]="faultBox" /> }
+            </li>
+          }
+        </ul>
+
+        <div class="kit-form-actions add">
+          @if (!m.totp && enabled('totp')) { <a class="button" [href]="link('totp')"><idp-icon name="shield" /> Add an authenticator app</a> }
+          @if (enabled('passkey')) { <a class="button" [href]="link('passkey')"><idp-icon name="passkey" /> Add a passkey</a> }
         </div>
+        <p class="muted small">Adding a factor or changing the password asks for what you already hold first, then returns here.</p>
       }
     </section>
 
     <ng-template #faultBox>
       @if (fault(); as f) {
         <div class="kit-msg bad" role="alert">
-          @if (f.reauth) {
-            For your security, sign in again to change this.
-            <button type="button" (click)="signInAgain()">Sign in again</button>
+          @if (f.proof) {
+            Confirm it's you first: your passkey or authenticator code.
+            <a [href]="link('proof')">Confirm it's you</a>
           } @else {
             {{ f.message }}
           }
@@ -169,19 +164,21 @@ export function groupSecret(secret: string): string {
         <span>
           Remove this {{ what === 'totp' ? 'authenticator app' : 'passkey' }}?
           @if (lastFactor()) { It is your last second factor: your recovery codes go too. }
+          @if (required(what)) { <strong>Your next sign-in asks you to add one.</strong> }
+          @if (!proved()) { <br />Confirm it's you first: your passkey or authenticator code. }
         </span>
         <div class="kit-form-actions">
-          <button type="button" class="danger" (click)="remove(what)" [disabled]="busy()"><idp-icon name="delete" /> Remove</button>
+          @if (proved()) {
+            <button type="button" class="danger" (click)="remove(what)" [disabled]="busy()"><idp-icon name="delete" /> Remove</button>
+          } @else {
+            <a class="button danger" [href]="link('proof')">Confirm it's you</a>
+          }
           <button type="button" (click)="confirming.set(null)">Cancel</button>
         </div>
       </div>
     </ng-template>
   `,
   styles: `
-    h3 { margin: 0; font-size: var(--font-size-m); }
-    .factor { padding: var(--space-3) 0; border-top: 1px solid var(--color-border); }
-    .factor:first-of-type { border-top: 0; }
-    .factor p { margin: var(--space-2) 0 0; }
     .rows { list-style: none; margin: 0; padding: 0; }
     .rows li {
       display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3);
@@ -190,9 +187,11 @@ export function groupSecret(secret: string): string {
     .rows li:last-child { border-bottom: 0; }
     .rename { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
     .small { font-size: var(--font-size-s); }
-    .setup { display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: flex-start; margin-top: var(--space-3); }
-    .setup img { image-rendering: pixelated; background: #fff; border-radius: var(--radius-s); }
-    .secret { overflow-wrap: anywhere; }
+    .tag {
+      margin-left: var(--space-2); padding: 0 var(--space-2); font-size: var(--font-size-xs);
+      color: var(--color-primary-text); background: var(--color-primary-subtle); border-radius: var(--radius-s);
+    }
+    .add { margin-top: var(--space-3); }
     .confirm {
       display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3);
       width: 100%; margin-top: var(--space-2);
@@ -210,22 +209,20 @@ export function groupSecret(secret: string): string {
 })
 export class Mfa {
   private readonly me = inject(MeApi);
-  private readonly go = inject(GO_TO);
-  protected readonly supported = passkeysSupported();
+  /** A removal or a new set of recovery codes, which ends the other sessions. */
+  readonly changed = output<void>();
   protected readonly mfa = signal<MfaOverview | null>(null);
   protected readonly loadError = signal<string | null>(null);
   protected readonly busy = signal(false);
-  protected readonly setup = signal<TotpSetup | null>(null);
-  protected readonly adding = signal(false);
   protected readonly renaming = signal<string | null>(null);
   /** 'totp' or a passkey id whose removal awaits confirmation. */
   protected readonly confirming = signal<string | null>(null);
   /** Recovery codes just issued: shown once, then dropped. */
   protected readonly codes = signal<string[] | null>(null);
   protected readonly copied = signal(false);
-  protected readonly fault = signal<{ part: Part; message: string; reauth: boolean } | null>(null);
-  /** The server accepts no passkey at all (passkey-matrix design Decision 14): no Add, the list stays. */
-  protected readonly passkeysOff = signal(false);
+  protected readonly fault = signal<{ part: Part; message: string; proof: boolean } | null>(null);
+  /** The passkey a passkeys fault belongs to. */
+  protected readonly faultFor = signal<string | null>(null);
   protected readonly hasFactor = computed(() => {
     const m = this.mfa();
     return !!m && (!!m.totp || m.passkeys.length > 0);
@@ -234,8 +231,7 @@ export class Mfa {
     const m = this.mfa();
     return !!m && (m.totp ? 1 : 0) + m.passkeys.length === 1;
   });
-  protected readonly group = groupSecret;
-  protected code = '';
+  protected readonly link = enrolLink;
   protected name = '';
 
   constructor() {
@@ -246,50 +242,24 @@ export class Mfa {
     return (e.target as HTMLInputElement).value;
   }
 
+  protected proved(): boolean {
+    const m = this.mfa();
+    return !!m && provedAt(m, Date.now());
+  }
+
+  protected required(what: string): boolean {
+    const m = this.mfa();
+    return !!m && requiredBySetting(m, what);
+  }
+
+  /** Whether the sign-in setting accepts a second factor of this method, so that it may be added. */
+  protected enabled(method: string): boolean {
+    return !!this.mfa()?.second_factors.includes(method);
+  }
+
   protected ask(what: string): void {
     this.fault.set(null);
     this.confirming.set(what);
-  }
-
-  protected signInAgain(): void {
-    this.go('/login?return=' + encodeURIComponent('/profile/security'));
-  }
-
-  protected beginTotp(): Promise<void> {
-    return this.run('totp', async () => {
-      this.code = '';
-      this.setup.set(await this.me.beginTotp());
-    });
-  }
-
-  protected confirmTotp(e: Event, s: TotpSetup): Promise<void> {
-    e.preventDefault();
-    return this.run('totp', async () => {
-      this.shown(await this.me.confirmTotp(s.state, this.code));
-      this.setup.set(null);
-    });
-  }
-
-  protected openAdd(): void {
-    this.fault.set(null);
-    this.name = 'Passkey';
-    this.adding.set(true);
-  }
-
-  protected addPasskey(e: Event): Promise<void> {
-    e.preventDefault();
-    return this.run('passkeys', async () => {
-      const { options, state } = await this.me.passkeyOptions();
-      let credential: unknown;
-      try {
-        credential = await createPasskey(options);
-      } catch {
-        throw new Error('No passkey was created. Some security keys need a PIN set first.');
-      }
-      const r = await this.me.addPasskey(this.name, state, credential);
-      this.shown(r.recovery_codes);
-      this.adding.set(false);
-    });
   }
 
   protected openRename(p: PasskeyInfo): void {
@@ -300,21 +270,27 @@ export class Mfa {
 
   protected rename(e: Event, p: PasskeyInfo): Promise<void> {
     e.preventDefault();
-    return this.run('passkeys', async () => {
+    return this.run('passkeys', p.id, async () => {
       await this.me.renamePasskey(p.id, this.name);
       this.renaming.set(null);
     });
   }
 
   protected remove(what: string): Promise<void> {
-    return this.run(what === 'totp' ? 'totp' : 'passkeys', async () => {
+    return this.run(what === 'totp' ? 'totp' : 'passkeys', what, async () => {
       await (what === 'totp' ? this.me.removeTotp() : this.me.removePasskey(what));
       this.confirming.set(null);
+      this.changed.emit();
     });
   }
 
   protected newCodes(): Promise<void> {
-    return this.run('codes', async () => this.shown(await this.me.newRecoveryCodes()));
+    return this.run('codes', null, async () => {
+      const codes = await this.me.newRecoveryCodes();
+      this.copied.set(false);
+      this.codes.set(codes);
+      this.changed.emit();
+    });
   }
 
   protected async copy(codes: string[]): Promise<void> {
@@ -331,38 +307,17 @@ export class Mfa {
     URL.revokeObjectURL(url);
   }
 
-  private shown(codes: string[]): void {
-    if (codes.length > 0) {
-      this.copied.set(false);
-      this.codes.set(codes);
-    }
-  }
-
-  /** Runs an action of part, shows its failure there, and reloads the overview afterwards. */
-  private async run(part: Part, fn: () => Promise<void>): Promise<void> {
+  /** Runs an action of part (for the passkey id when given), shows its failure there, and reloads the overview afterwards. */
+  private async run(part: Part, id: string | null, fn: () => Promise<void>): Promise<void> {
     this.busy.set(true);
     this.fault.set(null);
+    this.faultFor.set(id);
     try {
       await fn();
     } catch (err) {
       const a = apiError(err);
-      const message =
-        err instanceof Error && !('status' in err)
-          ? err.message
-          : a.error === 'wrong_code'
-            ? 'The code is wrong. Check the time on your device and try the next code.'
-            : a.error === 'invalid_state'
-              ? 'This took too long. Please start again.'
-              : a.error === 'passkey_failed'
-                ? 'The passkey could not be verified.'
-                : a.error === 'passkeys_off'
-                  ? 'Passkeys are turned off on this server.'
-                  : a.message;
-      if (a.error === 'passkeys_off') {
-        this.passkeysOff.set(true);
-        this.adding.set(false);
-      }
-      this.fault.set({ part, message, reauth: a.error === 'reauth_required' });
+      this.confirming.set(null);
+      this.fault.set({ part, message: a.message, proof: a.error === 'proof_required' });
     } finally {
       await this.load();
       this.busy.set(false);

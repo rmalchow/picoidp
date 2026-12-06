@@ -8,7 +8,7 @@ order: 5
 
 | Secret | Where it lives | Protects | Rotation | If lost |
 |---|---|---|---|---|
-| `IDP_PASSWORD_PEPPER` | environment | every password hash | supported, gradual (`IDP_PASSWORD_PEPPER_PREVIOUS`) | no password verifies; users reset by email |
+| `IDP_PASSWORD_PEPPER` | environment | every password hash | supported, gradual (`IDP_PASSWORD_PEPPER_PREVIOUS`) | no password verifies; users set a new one by mailed code |
 | `IDP_KEY_ENCRYPTION_KEY` | environment | TOTP secrets, signing keys, recovery-code hashes, sealed tokens | **not supported in place** | TOTP and recovery codes stop working; signing keys must be deleted |
 | Signing keys | database, encrypted under the key encryption key | ID and access tokens | automatic, every 30 days | covered by the key encryption key |
 | Client secrets | database, SHA-256 hash only | confidential clients | per client in the admin app | rotate the client's secret |
@@ -36,9 +36,10 @@ not).
 
 **If it is lost:** no stored password verifies any more. Users are told their password is wrong,
 and the failure is logged as an error naming the user (`password hash names an unknown pepper`).
-Every user whose address is verified can recover through `/password/forgot`, as long as mail
-works; for the others an administrator sends a password reset from the admin app (its use verifies
-the address). Passkey sign-in keeps working. Pending sign-ups hold a hash under the old pepper and their links are answered as invalid.
+Every user whose address is verified can recover through "Forgot your password?" on the password
+page, as long as mail works. A user whose address is not verified cannot: mark the address verified
+in SQL (see [Troubleshooting](/docs/admin/troubleshooting/#locked-out-of-the-admin-app)) once you
+are sure it is theirs. Passkey sign-in keeps working. Pending sign-ups hold a hash under the old pepper and their links are answered as invalid.
 
 **Pending sign-ups are personal data.** `pending_signups` holds the username, address, display name and
 password hash of every emailed sign-up until its link expires (24 hours; the hourly purge deletes
@@ -68,11 +69,11 @@ Database backups keep these rows past the 24 hours.
 
    Simpler: set a password for a test user after the rotation and read the new `pid=` from its hash;
    everything else is old.
-5. Remove `IDP_PASSWORD_PEPPER_PREVIOUS` and restart. The users left behind reset their password by
-   email (or an administrator sends them the reset from the admin app).
+5. Remove `IDP_PASSWORD_PEPPER_PREVIOUS` and restart. The users left behind set a new password with
+   "Forgot your password?" (a mailed code; verified addresses only).
 
 Rotate when the pepper may have leaked (an environment dump, a leaked `.env`, a former operator), not
-on a timer: the rotation is cheap for you but costs a password reset for every user who does not sign
+on a timer: the rotation is cheap for you but costs a forgotten-password round for every user who does not sign
 in during the overlap.
 
 ## The key encryption key
@@ -90,13 +91,12 @@ It protects:
 | TOTP secrets | `totp_secrets.secret` | until removed |
 | Signing keys (private part) | `signing_keys.private_key` | about 38 days each |
 | Recovery codes (as HMAC under a derived key) | `recovery_codes` | until used or replaced |
-| Pending second-factor step | cookie `__Host-idp_mfa` | 5 minutes |
-| Pending email verification | cookie `__Host-idp_verify` | 30 minutes |
-| Email verification codes (as HMAC under a derived key) | `email_verifications.code_hash` | 30 minutes |
+| Pending sign-in flow (name, steps passed, credential stamp) | cookie `__Host-idp_signin` | 15 minutes from its last step |
+| Mail codes (as HMAC under a derived key) | `mail_codes.code_hash` | 10 minutes |
 | Passkey ceremony state, TOTP enrolment state, admin sign-in flow state | cookies / form fields | minutes |
 
 It does **not** protect passwords (that is the pepper), passkeys (only public keys are stored),
-sessions, refresh tokens, reset tokens, email verification links and client secrets (stored as
+sessions, refresh tokens, sign-up link tokens and client secrets (stored as
 SHA-256 hashes, nothing to decrypt).
 
 **Generate:** `openssl rand -base64 32`. It must decode to exactly 32 bytes.
@@ -135,11 +135,11 @@ Do it only when the key is compromised, and plan for the consequences below.
    DELETE FROM recovery_codes;
    ```
 
-3. **Pending email verifications** (cookie and code) stop working; the link in the mail still does,
-   and signing in again sends a new code.
+3. **Mail codes already sent** stop working (their sign-in flow cookie no longer opens and their
+   hash no longer matches); signing in again sends a new code.
 4. **Recovery codes stop matching.** They are simply refused as wrong. Users issue a new set in My
    profile once signed in.
-5. **In-flight tokens expire harmlessly:** pending second-factor steps (sign in again), admin
+5. **In-flight tokens expire harmlessly:** pending sign-in flows (sign in again), admin
    sign-in flows (restarted once by themselves). Sign-up links are not sealed and keep working.
 6. Passwords, passkeys, sessions, refresh tokens and client secrets are unaffected.
 

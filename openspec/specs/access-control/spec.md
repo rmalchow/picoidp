@@ -94,8 +94,9 @@ SHALL NOT count as holding a permission.
 ### Requirement: Self-service profile
 A user SHALL be allowed to change their own display name, given name, family name and avatar without
 any ACL entry. Any other change to a user, the user's own username and email included, SHALL require
-`write` on that user. A user's email SHALL be changed only through the admin API; the self-service API
-SHALL NOT change it, whatever the user holds. Being the user SHALL confer no other right.
+`write` on that user; a change of another user's email SHALL require `credentials` on that user as
+well. A user's email SHALL be changed only through the admin API; the self-service API SHALL NOT change
+it, whatever the user holds. Being the user SHALL confer no other right.
 
 #### Scenario: Own display name
 - **WHEN** `alice`, holding no entry, changes her own display name
@@ -116,6 +117,14 @@ SHALL NOT change it, whatever the user holds. Being the user SHALL confer no oth
 #### Scenario: Another user's display name
 - **WHEN** `alice`, holding no entry on `bob`, changes `bob`'s display name
 - **THEN** the change is refused
+
+#### Scenario: Another user's email with write only
+- **WHEN** `dora`, holding `write` but not `credentials` on `dave`, changes `dave`'s email
+- **THEN** the change is refused and `dave`'s email is unchanged
+
+#### Scenario: Another user's email with credentials
+- **WHEN** `carol`, holding `write` and `credentials` on `dave`, changes `dave`'s email
+- **THEN** the change is allowed
 
 ### Requirement: Effective permissions
 For any set of objects the system SHALL report, per object, the full set of permissions a user holds on

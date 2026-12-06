@@ -1,0 +1,9 @@
+{{define "subject"}}Your sign-in code for {{.Issuer}}{{end}}
+{{define "body"}}Hello {{.Name}},
+
+someone asked to sign in as you on {{.Issuer}}.
+
+Your code is {{.Code}}
+
+It is valid for 10 minutes. Ignore this mail if it wasn't you.
+{{end}}

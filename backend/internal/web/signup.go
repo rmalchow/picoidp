@@ -16,10 +16,8 @@ const (
 	msgSignupClosed    = "Creating an account is not offered here."
 	msgSignupNoLonger  = "Creating an account is no longer offered here. Nothing was created."
 	msgSignupExists    = "Your account has been created already."
-	msgSignupMismatch  = "The two passwords differ."
 	msgUsernameTaken   = "This username is taken."
 	msgEmailTaken      = "This address already has an account."
-	msgWrongPassword   = "Wrong password."
 	msgAwaiting        = "Your account awaits approval. You will get an email once it has been approved."
 	msgCreatedAwaiting = "Your account has been created and awaits approval. You will get an email once it has been approved."
 )
@@ -34,9 +32,6 @@ type signupView struct {
 	Token                        string
 }
 
-// signupScope is the client_id of a (safe) return target's sign-up scope: the theming rule.
-func signupScope(ret string) string { return authorizeClient(safeReturn(ret)) }
-
 // withReturn is path with the return target as its query, "" leaving it out.
 func withReturn(path, ret string) string {
 	if ret == "" {
@@ -45,10 +40,10 @@ func withReturn(path, ret string) string {
 	return path + "?return=" + url.QueryEscape(ret)
 }
 
-// signupLink is the /login page's link to the form when sign-up is open for ret's scope, ""
+// signupLink is the /login page's link to the form when sign-up is open, ""
 // otherwise (also when the settings cannot be read: logged, the page still works).
 func (h *handler) signupLink(r *http.Request, ret string) *signupView {
-	su, err := h.dir.SignUpFor(r.Context(), signupScope(ret))
+	su, err := h.dir.SignUpSettings(r.Context())
 	if err != nil {
 		h.log.ErrorContext(r.Context(), "sign-up settings not read", "error", err)
 		return nil
@@ -61,7 +56,7 @@ func (h *handler) signupLink(r *http.Request, ret string) *signupView {
 
 func (h *handler) signupForm(w http.ResponseWriter, r *http.Request, st *state) {
 	ret := safeReturn(r.URL.Query().Get("return"))
-	su, err := h.dir.SignUpFor(r.Context(), signupScope(ret))
+	su, err := h.dir.SignUpSettings(r.Context())
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -83,7 +78,7 @@ func (h *handler) signup(w http.ResponseWriter, r *http.Request, st *state) {
 	ret := safeReturn(r.PostFormValue("return"))
 	f := auth.SignUpForm{
 		Username: r.PostFormValue("username"), Email: r.PostFormValue("email"), DisplayName: r.PostFormValue("display_name"),
-		Password: r.PostFormValue("new"), Repeat: r.PostFormValue("repeat"), Return: ret,
+		Return: ret,
 	}
 	err := h.auth.RequestSignUp(r.Context(), f, h.requester(r))
 	// A value over its maximum is not kept, whichever field was refused (request-limits Decision 7).
@@ -92,7 +87,6 @@ func (h *handler) signup(w http.ResponseWriter, r *http.Request, st *state) {
 	var (
 		th *auth.ThrottledError
 		ie *directory.InvalidError
-		pe *auth.PasswordError
 		ce *directory.ConflictError
 	)
 	switch {
@@ -104,10 +98,6 @@ func (h *handler) signup(w http.ResponseWriter, r *http.Request, st *state) {
 		return
 	case errors.As(err, &ie):
 		form.Errors[ie.Field] = fieldMessage(ie.Reason)
-	case errors.As(err, &pe):
-		form.Errors["password"] = pe.Reason
-	case errors.Is(err, auth.ErrPasswordMismatch):
-		form.Errors["repeat"] = msgSignupMismatch
 	case errors.As(err, &ce) && ce.Field == "username":
 		form.Errors["username"] = msgUsernameTaken
 	case err != nil:
@@ -130,22 +120,16 @@ func (h *handler) signupVerifyForm(w http.ResponseWriter, r *http.Request, st *s
 	h.signupOutcome(w, r, st, res, token, http.StatusOK)
 }
 
+// signupVerify is POST /signup/verify: the account is created, and without approval the sign-in
+// flow continues at "Choose a password" (email-only-sign-up design.md).
 func (h *handler) signupVerify(w http.ResponseWriter, r *http.Request, st *state) {
 	token := r.PostFormValue("token")
-	prev := ""
-	if c, err := r.Cookie(cookieName); err == nil {
-		prev = c.Value
-	}
-	res, err := h.auth.CompleteSignUp(r.Context(), token, r.PostFormValue("password"), h.requester(r), prev)
-	var th *auth.ThrottledError
-	switch {
-	case errors.As(err, &th):
-		h.throttled(w, r, st, th.RetryAfter)
-	case err != nil:
+	res, err := h.auth.CompleteSignUp(r.Context(), token)
+	if err != nil {
 		h.fail(w, r, err)
-	default:
-		h.signupOutcome(w, r, st, res, token, http.StatusBadRequest)
+		return
 	}
+	h.signupOutcome(w, r, st, res, token, http.StatusBadRequest)
 }
 
 // signupOutcome answers a sign-up link's state (design.md Decision 8's table), in the theme of
@@ -176,19 +160,14 @@ func (h *handler) signupOutcome(w http.ResponseWriter, r *http.Request, st *stat
 		}
 		v.Return, v.Signup = safeReturn(ret), form
 		h.render(w, r, refused, "signup", v)
-	case auth.SignUpReady, auth.SignUpWrongPassword:
+	case auth.SignUpReady:
 		v.Signup = &signupView{Username: res.Username, Email: res.Email, Token: token}
-		status := http.StatusOK
-		if res.Status == auth.SignUpWrongPassword {
-			v.Error, status = msgWrongPassword, http.StatusBadRequest
-		}
-		h.render(w, r, status, "signup-confirm", v)
+		h.render(w, r, http.StatusOK, "signup-confirm", v)
 	case auth.SignUpAwaiting:
 		v.Notice = msgCreatedAwaiting
 		h.render(w, r, http.StatusOK, "notice", v)
 	case auth.SignUpCreated:
-		setCookie(w, res.Cookie)
-		redirect(w, safeReturn(ret))
+		h.continueFlow(w, auth.Outcome{Flow: res.Flow, Next: auth.NextNewPassword}, ret)
 	default:
 		h.fail(w, r, errors.New("unknown sign-up outcome"))
 	}

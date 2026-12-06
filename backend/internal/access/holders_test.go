@@ -28,7 +28,7 @@ func TestHolders(t *testing.T) {
 		if err := gdb.Exec("UPDATE memberships SET expires_at = ? WHERE member_user_id = ?", time.Now().Add(-time.Hour).UTC(), f.bob.ID).Error; err != nil {
 			t.Fatal(err)
 		}
-		nina, err := f.dir.SignUpUser(ctx, uuid.Must(uuid.NewV7()), f.eng.ID, directory.UserInput{Username: "nina", Email: "nina@example.org"}, true, "", nil)
+		nina, err := f.dir.SignUpUser(ctx, uuid.Must(uuid.NewV7()), f.eng.ID, directory.UserInput{Username: "nina", Email: "nina@example.org"}, true, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

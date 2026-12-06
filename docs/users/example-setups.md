@@ -30,19 +30,19 @@ Nobody else needs any entry: everyone else only signs in.
 |---|---|
 | wiki, grafana, nextcloud | folder `team` |
 
-**Settings**: default policy "Require MFA: on", not overridable. Sign-up off.
+**Settings**: second factors Authenticator app and Passkey (the built-in). Sign-up off.
 
 **Upsides**
 
 - Minimal to run: a new colleague is one user created in `team`, and they can sign in everywhere.
 - Leaving is one action: disable the user, and every application and session is cut off at once.
-- MFA everywhere with one switch, and the admin app is covered by the same switch.
+- A second factor everywhere with one setting, the admin app included.
 
 **Downsides**
 
 - No differentiation: everyone can use every application. As soon as one application is for some
   people only, you need a group (move to setup 2's pattern for that application).
-- With MFA required from day one, every new user must set up an authenticator app or passkey before
+- With a second factor required from day one, every new user must set up an authenticator app or passkey before
   their first application works. My profile is exempt, so they can, but tell them.
 - Two people hold `admin` over everything. That is fine at this size; it does not scale to "the
   team lead of X manages X".
@@ -61,8 +61,8 @@ passwords for all staff; HR handles joiners and leavers.
 |---|---|
 | `admins · admin · /` and below | full administrators |
 | `eng-admins · write · staff/engineering` and below | engineering admins edit their people (disable, expiry, names) |
-| `eng-admins · credentials · staff/engineering` and below | … and help them with passwords and lost phones |
-| `support · credentials · staff` and below | helpdesk: password resets and removing second factors for all staff |
+| `eng-admins · credentials · staff/engineering` and below | … and help them with sign-in mails and lost phones |
+| `support · credentials · staff` and below | helpdesk: sign-in mails and removing second factors for all staff |
 | `uma · write · staff` and below | HR: edit, disable and set expiry for all staff |
 | `ivan · members · engineering` and `ivan · members · eng-admins` | a team lead manages two groups' membership |
 | `engineering · read · staff/engineering` and below (likewise per department) | everyone can look up their colleagues in the admin app |
@@ -94,8 +94,8 @@ passwords for all staff; HR handles joiners and leavers.
   folders. A user in `staff/sales` who is not in the group `sales` is not in the CRM. Where you can,
   admit the **folder** instead (`crm` admits `staff/sales`), and keep groups for cross-cutting sets.
   But note that only groups appear in the groups claim.
-- `uma · write · staff` lets HR change any staff member's email address, which is also where password
-  reset links go. That is a lot of trust; it is inherent in `write`.
+- `uma · write · staff` lets HR change any staff member's email address, which is also where sign-in
+  codes go. That is a lot of trust; it is inherent in `write`.
 - Group `wiki-editors` sits in `staff`. Its members count as the folder `staff` for access entries.
   Nothing here grants to the folder `staff`, but the day someone does, contractors in `wiki-editors`
   receive it too (see setup 3).
@@ -159,21 +159,29 @@ same idp for internal applications that customers must never reach.
 |---|---|
 | `portal-team · write · customers` and below | the portal team approves, disables and edits customers, and is emailed about new sign-ups |
 | `portal-team · credentials · customers` and below | … and helps customers with passwords |
-| `portal-team · write · portal` | the portal team edits the portal client: its settings, theme and Sign-in tab |
-| `portal-team · create · customers/pending` (not recursive) | lets the portal team pick this folder as sign-up folder on `portal`'s Sign-in tab |
+| `portal-team · write · portal` | the portal team edits the portal client: its settings and theme |
 
 `portal-team` is a group sitting in `staff`.
 
-**Applications and policy**
+**Applications and settings**
 
-| Client | Who may sign in | Sign-in tab |
-|---|---|---|
-| portal | folder `customers`, group `portal-team` | Allow sign-up **on**, Require approval **on**, Sign-up folder `customers/pending` |
-| wiki, crm | `staff`, groups as in setup 2 | — |
+| Client | Who may sign in |
+|---|---|
+| portal | folder `customers`, group `portal-team` |
+| wiki, crm | `staff`, groups as in setup 2 |
 
-The default policy lets clients override Allow sign-up, Require approval and Sign-up folder, and has
-Allow sign-up **off**. So only someone arriving from the portal sees "Create one"; the sign-in page
-for the wiki and My profile does not.
+**Settings › Sign-in** (set by an administrator of the root folder): Allow sign-up **on**, Require
+approval **on**, Sign-up folder `customers/pending`. Sign-up is server-wide, so every sign-in page
+offers "Create one", the wiki's too; but a new account sits in `customers/pending`, which only the
+portal admits. Someone who signs up from the wiki's sign-in page gets an account that cannot sign in
+to the wiki.
+
+The sign-in setting is server-wide too: customers need the same second factor as staff (with the
+built-in, an authenticator app or passkey, added during their first sign-in). Switching on **Code by
+mail** lets customers without either use a code mailed after the password instead; that is weaker,
+since the mailbox also resets the password. If customers should sign in with a password alone, every
+second factor must be switched off for everyone; the wiki and crm then ask for a second factor
+themselves (`acr_values=mfa`) and check `acr`.
 
 Give the portal its own theme so customers see the portal's brand.
 
@@ -196,54 +204,58 @@ Give the portal its own theme so customers see the portal's brand.
   persistent "no".
 - Without approval (Require approval off), anyone with a working email address gets in at once.
   Combine that only with an application that is fine with that.
+- Sign-up and the sign-in setting cannot differ between the portal and the internal applications:
+  "Create one" shows everywhere, and customers are held to the staff's second factors (or staff to the
+  customers').
 - Customers' email addresses are verified by the sign-up link, so they arrive with `email_verified:
-  true`. Users an administrator typed in are `false` until their first sign-in or password reset
+  true`. Users an administrator typed in are `false` until their first sign-in (a mailed code)
   confirms the address; a portal that requires a verified address refuses them until then.
 
-## 5. Internal application requiring passkeys
+## 5. Passkeys required
 
 A finance or production-access tool where a stolen password, or even a phished authenticator code,
-must not be enough.
+must not be enough. The sign-in setting is one for the whole server, so requiring passkeys for
+the finance tool means requiring them for everyone.
 
 ![Folder tree of setup 5: the root folder holds the client finance-tool and the folder staff, with the folder finance holding the users walter and xena and the group finance](./example-setups-finance-tool.svg)
 
-**Applications and policy**
+**Applications and settings**
 
-| Client | Who may sign in | Sign-in tab |
-|---|---|---|
-| finance-tool | group `finance` | Require passkey **on** (own value) |
+| Client | Who may sign in |
+|---|---|
+| finance-tool | group `finance` |
 
-Default policy: Require MFA on, clients may override Require passkey. Optionally shorten
-finance-tool's **access token** and **online session** lifetimes, and do not give it `refresh_token`,
-so that every access goes back to the idp.
+**Settings › Sign-in**: second factor **Passkey** only (Authenticator app and Code by mail off);
+"Passkey alone" off, so a sign-in is a password and then a passkey. Optionally shorten finance-tool's **access token** and **online
+session** lifetimes, and do not give it `refresh_token`, so that every access goes back to the idp.
 
-**Before switching it on**: make sure walter and xena have registered passkeys in My profile ›
-Security. Open the group `finance`: each member shows "TOTP" and "Passkey" (or "Passkey ×2"), so a
-member without a "Passkey" mark is the one to talk to. The mark means a passkey is registered; where
-the passkey table does not accept its kind (say, a key without PIN set to "Not accepted"), it may
-still not count, so ask anyone in doubt to try a sign-in.
+**Before switching the authenticator app off**: make sure every user, and every administrator, has registered a passkey
+in My profile › Security. Open a group or the Users list: each user shows "TOTP" and "Passkey" (or
+"Passkey ×2"), so a user without a "Passkey" mark is the one to talk to; while you edit, the
+setting counts the users who would need to add another factor. Your own change is refused until your
+own sign-in used a passkey.
 
 **Upsides**
 
 - Passkeys cannot be phished: they only answer the real idp's address.
-- Existing sign-ins to finance-tool made with password and app code are refused at the next refresh
-  once the policy is on; nobody keeps a weaker sign-in.
-- Other applications keep their own, lighter rules; users only meet the passkey requirement where it
-  matters.
-- "Lost your passkey?" leads to My profile with other factors, so a user can register a new passkey
-  without an administrator, as long as they still have their authenticator app or recovery codes.
+- Existing sign-ins made with password and app code are refused at the next refresh once the
+  authenticator app is switched off; nobody keeps a weaker sign-in.
+- Any passkey counts, security key or synced, with or without PIN: after the password it is the
+  second factor.
+- A user who lost their passkey uses a recovery code at the second step and registers a new passkey
+  in the same sign-in, without an administrator, as long as recovery codes remain.
 
 **Downsides**
 
-- A user without a passkey is stopped with a page linking to My profile. Plan the rollout.
+- Everyone meets the passkey requirement, not only the finance team: the idp cannot require a passkey
+  for one application and less for the others. If that matters more, keep the authenticator app
+  on too; finance-tool can then only ask for a second factor (`acr_values=mfa`, checking
+  `acr`, or `amr` for `hwk`), not for a passkey.
+- A user without a passkey is asked to add one at their next sign-in, and cannot go on without. Plan
+  the rollout.
 - If someone loses all their passkeys and has no other factor, an administrator with `credentials`
   must remove their second factors; they then register a new passkey.
-- Which passkeys count is the passkey table of the policy. With the built-ins, a key **without** a
-  PIN works as a second step after the password, which satisfies "Require passkey", but not for
-  passwordless sign-in. If finance-tool should accept only security keys, make the passkey kinds
-  overridable on the default and set both synced kinds to "Not accepted" on finance-tool.
-- Requiring a passkey on the **default** would also apply to the admin app at once; keep it per client
-  unless that is what you want.
+- The admin app follows the same setting at once.
 
 ## Choosing between folders and groups
 

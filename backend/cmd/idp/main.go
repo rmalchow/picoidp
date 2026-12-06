@@ -90,7 +90,7 @@ func run(ctx context.Context, environ []string, out io.Writer) int {
 	keys := kek.New(cfg.KeyEncryptionKey)
 	authn := auth.New(gdb, dir, auth.NewHasher(cfg.PasswordPepper, cfg.PasswordPepperPrevious), mailer, auth.Config{
 		BaseURL: cfg.BaseURL, AdminURL: cfg.AdminURL, IdleTimeout: cfg.SessionIdleTimeout, MaxAge: cfg.SessionMaxAge,
-		Keys: keys,
+		Keys: keys, BootstrapEmail: cfg.BootstrapEmail,
 	}, log)
 	// Sign-in statistics, gathered in memory and flushed every minute (sign-in-statistics
 	// design.md Decision 5).
@@ -108,15 +108,23 @@ func run(ctx context.Context, environ []string, out io.Writer) int {
 		log.Error("cannot prepare the signing keys", "error", err)
 		return 1
 	}
-	if groupID, err := dir.Bootstrap(ctx, cfg.BootstrapUsername, cfg.BootstrapEmail); err != nil {
+	groupID, err := dir.Bootstrap(ctx, cfg.BootstrapUsername, cfg.BootstrapEmail)
+	if err != nil {
 		log.Error("cannot start", "error", err)
 		return 1
-	} else if groupID != uuid.Nil {
+	}
+	if cfg.BootstrapUsername != "" {
+		// The bootstrap exemption belongs to this user only (review L8).
+		if u, err := dir.UserByLogin(ctx, cfg.BootstrapUsername); err == nil {
+			authn.BootstrapUser = u.ID
+		}
+	}
+	if groupID != uuid.Nil {
 		if u, err := dir.UserByLogin(ctx, cfg.BootstrapUsername); err != nil {
-			log.Error("set-password email not sent", "error", err)
+			log.Error("welcome email not sent", "error", err)
 		} else {
-			authn.SendSetPassword(u)
-			log.Info("set-password email queued", "username", u.Username)
+			authn.SendWelcome(u)
+			log.Info("welcome email queued", "username", u.Username)
 		}
 	}
 	// The search keys of rows written before migration 00012, before the listener opens; a no-op
@@ -133,16 +141,11 @@ func run(ctx context.Context, environ []string, out io.Writer) int {
 		log.Error("cannot configure the settings", "error", err)
 		return 1
 	}
-	// The former IDP_PASSKEY_LEVEL: carried into the default's passkey uses once, then warned
-	// about at every start until removed (passkey-matrix design.md Decision 10).
-	if cfg.PasskeyLevel != "" {
-		migrated, err := dir.MigratePasskeyLevel(ctx, cfg.PasskeyLevel)
-		if err != nil {
-			log.Error("cannot migrate IDP_PASSKEY_LEVEL", "error", err)
-			return 1
-		}
-		log.Warn("IDP_PASSKEY_LEVEL is no longer used: the passkey table of the default sign-in policy decides; remove the variable",
-			"migrated", migrated)
+	// Passkeys may not sign in on their own (the built-in, or configured so): no session or grant
+	// made without a password survives the start (one-sign-in-setting design.md Decision 5).
+	if err := dir.EndPasswordlessIfOff(ctx); err != nil {
+		log.Error("cannot end password-less sign-ins", "error", err)
+		return 1
 	}
 	// The purges stop with their context; waiting for them keeps the pool open until they have.
 	purgeCtx, stopPurge := context.WithCancel(ctx)
@@ -171,7 +174,7 @@ func run(ctx context.Context, environ []string, out io.Writer) int {
 	log.Info("listening", "addr", ln.Addr().String())
 	pages := web.Mount(web.Deps{
 		Auth: authn, Dir: dir, Access: acl, OIDC: provider, TrustedProxies: cfg.TrustedProxies, Log: log,
-		BaseURL: cfg.BaseURL, AdminURL: cfg.AdminURL, Keys: keys,
+		BaseURL: cfg.BaseURL, AdminURL: cfg.AdminURL, Keys: keys, Version: version,
 	})
 	srv := server.New(sqlDB, log, cfg.AdminHost(),
 		[]func(*http.ServeMux){provider.Mount, pages.Base}, []func(*http.ServeMux){pages.Admin},

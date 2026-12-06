@@ -277,13 +277,13 @@ func pageClient(r *http.Request, v *view) string {
 		return *v.client
 	case v.MFA != nil: // /login/mfa: the opened pending sign-in
 		return authorizeClient(v.MFA.Return)
-	case v.Verify != nil: // /login/email: the opened pending verification
-		return authorizeClient(v.Verify.Return)
+	case v.Flow != nil: // /login/code, /login/password-new: the opened flow
+		return authorizeClient(v.Flow.Return)
 	case r.URL.Path == "/oauth2/authorize":
 		return r.URL.Query().Get("client_id")
 	case r.URL.Path == "/oauth2/logout": // the confirmation form's hidden client_id
 		return r.FormValue("client_id")
-	case r.URL.Path == "/login", r.URL.Path == "/login/passkey", r.URL.Path == "/signup":
+	case r.URL.Path == "/login", r.URL.Path == "/login/password", r.URL.Path == "/login/passkey", r.URL.Path == "/signup":
 		return authorizeClient(safeReturn(r.FormValue("return")))
 	}
 	return ""
@@ -320,11 +320,11 @@ func pageRequest(r *http.Request, v *view) string {
 		return ""
 	case v.MFA != nil: // /login/mfa: the pending sign-in, or the step-up's target
 		return v.MFA.Return
-	case v.Verify != nil: // /login/email: the pending verification
-		return v.Verify.Return
+	case v.Flow != nil: // /login/code, /login/password-new: the flow
+		return v.Flow.Return
 	case r.URL.Path == "/oauth2/authorize":
 		return "/oauth2/authorize?" + r.URL.RawQuery
-	case r.URL.Path == "/login", r.URL.Path == "/login/passkey", r.URL.Path == "/signup":
+	case r.URL.Path == "/login", r.URL.Path == "/login/password", r.URL.Path == "/login/passkey", r.URL.Path == "/signup":
 		return safeReturn(r.FormValue("return"))
 	case r.URL.Path == "/signup/verify": // the pending sign-up's stored return target
 		return v.Return

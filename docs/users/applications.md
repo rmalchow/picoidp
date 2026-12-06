@@ -101,13 +101,27 @@ The claims are fixed per scope; there is no per-client mapping.
 |---|---|
 | `openid` (required) | `sub`, the user's permanent id (a UUID; it does not change when the username does) |
 | `profile` | `name`, `preferred_username` (the username), `given_name` and `family_name` when set, `picture` (URL of the avatar) when the user has one |
-| `email` | `email`, `email_verified` (`true` only once the current address was confirmed: by sign-up, a password reset link, or the code or link at sign-in; `false` again after it changes) |
+| `email` | `email`, `email_verified` (`true` only once the current address was confirmed: by sign-up, or by a code mailed at sign-in; `false` again after it changes) |
 | `groups` | `groups`, as above |
 | `offline_access` | no claim; asks for a long-lived refresh token (only when the client is allowed `refresh_token`) |
 
 Unknown scopes are ignored. Tokens also say **how** the user signed in: `amr` (for example
-`["pwd","otp","mfa"]` or `["hwk","mfa"]`) and `acr` (`pwd` or `mfa`). An application can demand a
-second factor by sending `acr_values=mfa`.
+`["pwd","otp","mfa"]`, `["pwd","mail"]` or `["hwk","mfa"]`) and `acr`: `mfa` when the sign-in used a
+second factor that the [sign-in setting](/docs/users/sign-in-policy/) counts now, or a passkey alone,
+otherwise `pwd`.
+
+How users must sign in is one setting for the whole server; a client has no sign-in setting of its
+own. An application that needs a second factor even while the server has every second factor switched
+off sends `acr_values=mfa` (anywhere in the space-separated list); the idp then asks the user for a
+second factor they hold (or sends them to set one up). No other value is honoured. If every second
+factor and "Passkey alone" are off, such a request is answered `error=access_denied` ("no second
+factor is enabled on this server") without the user seeing anything.
+
+> **Caveat:** The request travels through the user's browser, so a user can remove `acr_values`
+> from it. An application that needs a second factor **must check `acr` in the ID token** itself
+> and refuse anything but `mfa`. Note also that `mfa` may rest on a mailbox while "Code by mail" is
+> on: the code is mailed, and whoever controls the mailbox can also set a new password with "Forgot
+> your password?". An application that needs a factor on a device checks `amr` for `otp` or `hwk`.
 
 ### Lifetimes
 
@@ -200,12 +214,12 @@ sends a user to sign in, and on the further pages of that sign-in (second step, 
 sign-up). The rest of the sign-in page's look is the [login theme](/docs/users/theming/)'s, whose own
 logo, the operator's, stays in the page header and can be set per client.
 
-## Theming and sign-in tabs
+## Theming tab
 
-Each client can have its own look on the sign-in pages ([Theming](/docs/users/theming/)) and its own
-rules for how strongly users must sign in, and whether people may register themselves
-([Sign-in policy](/docs/users/sign-in-policy/), [Self sign-up](/docs/users/self-sign-up/)). Both need
-`write` on the client to change and `read` to view.
+Each client can have its own look on the sign-in pages ([Theming](/docs/users/theming/)); changing it
+needs `write` on the client, viewing it `read`. How strongly users sign in and whether people may
+register themselves are server-wide, the same for every client
+([Sign-in policy](/docs/users/sign-in-policy/), [Self sign-up](/docs/users/self-sign-up/)).
 
 ## My apps
 
@@ -229,7 +243,7 @@ token keep working, because offline sign-ins outlive the session by design.
 
 When the operator runs the admin app on its own address, the idp has a built-in client `idp-admin` that
 the admin app uses to sign you in. It admits every active user (the admin app then shows each person
-only what their access entries allow), follows the default sign-in policy, and is not part of the
+only what their access entries allow), follows the sign-in setting like every client, and is not part of the
 directory: you will not find it under Clients and cannot change it. Its sign-in page shows no
 application at the top of the card, as when the admin app shares the idp's address.
 

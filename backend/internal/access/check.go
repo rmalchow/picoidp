@@ -71,14 +71,20 @@ func selfFields(p directory.UserPatch) bool {
 }
 
 // CanUpdateUser reports whether actor may apply p to the user userID: always when actor is that
-// user and p sets only self-service fields, otherwise exactly when actor holds write on the user.
-// directory.System is never the user and holds nothing.
+// user and p sets only self-service fields, otherwise exactly when actor holds write on the user,
+// and, to change another user's email, credentials on it as well. directory.System is never the
+// user and holds nothing.
 func (s *Service) CanUpdateUser(ctx context.Context, actor directory.Actor, userID uuid.UUID, p directory.UserPatch) (bool, error) {
 	if actor.ID == uuid.Nil {
 		return false, nil
 	}
 	if actor.ID == userID && selfFields(p) {
 		return true, nil
+	}
+	if p.Email != nil && actor.ID != userID {
+		if ok, err := s.Can(ctx, actor.ID, Credentials, userID); err != nil || !ok {
+			return false, err
+		}
 	}
 	return s.Can(ctx, actor.ID, Write, userID)
 }

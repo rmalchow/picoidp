@@ -5,7 +5,7 @@ someone, hopefully you, asked to create an account on
 {{.Issuer}} with this address.
 
 To confirm your address and create the account, open this link within
-24 hours:
+24 hours. You then choose your password:
 
 {{.Link}}
 

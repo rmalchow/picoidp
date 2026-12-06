@@ -1,0 +1,8 @@
+{{define "subject"}}Your email address on {{.Issuer}} was changed{{end}}
+{{define "body"}}Hello {{.Name}},
+
+the email address of your account "{{.Username}}" on {{.Issuer}} was
+changed. This address no longer receives its mail.
+
+If you did not expect this, tell your administrator.
+{{end}}

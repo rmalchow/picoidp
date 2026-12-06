@@ -1,7 +1,8 @@
 // Command seed fills a development database with a sample directory (admin-ux design.md
 // Decision 16): folders, 25 people, groups with memberships, ACL entries and two clients. It is
 // rerunnable: whatever exists is used where it is and left unchanged. Every write is audited as
-// the system; nobody gets a password (sign in through "Forgot password" and the mail in mailpit).
+// the system; nobody gets a password (for 7 days, sign in by the code mailed to mailpit; after that
+// an administrator's Send sign-in first).
 // Development only: `development/dev seed` runs it; the release image never contains it.
 //
 // The database must have been migrated and bootstrapped by the idp. IDP_DATABASE_URL names it;

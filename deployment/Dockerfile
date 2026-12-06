@@ -48,7 +48,7 @@ COPY backend/ ./
 COPY --from=uibuild /src/backend/internal/spa/dist ./internal/spa/dist
 COPY --from=docsbuild /src/backend/internal/docs/dist ./internal/docs/dist
 RUN --mount=type=cache,target=/root/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
-	GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w -X main.version=$VERSION" -o /out/idp ./cmd/idp
+	GOOS=$TARGETOS GOARCH=$TARGETARCH go build -tags release -trimpath -ldflags="-s -w -X main.version=$VERSION" -o /out/idp ./cmd/idp
 # The run-time directories, created here because distroless has no mkdir.
 RUN mkdir -p /out/data /out/config
 

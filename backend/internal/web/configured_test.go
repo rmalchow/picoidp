@@ -45,10 +45,8 @@ func TestConfiguredAdmin(t *testing.T) {
 		ctx := context.Background()
 		h := baseHost
 		admin := f.login("admin")
-		// Signed in with a second factor: the configured require_mfa governs this API too.
-		if err := gdb.Table("sessions").Where("1 = 1").Update("amr", "pwd otp mfa").Error; err != nil {
-			t.Fatal(err)
-		}
+		// Signed in with a second factor: the configured switches govern this API too.
+		f.signedInAs(admin, "pwd otp mfa", "password totp")
 		mk := func(slug string) directory.Client {
 			c, _, err := f.dir.CreateClient(ctx, f.root, directory.RootID, directory.ClientInput{
 				Slug: slug, Name: slug, GrantTypes: []string{"authorization_code"}, RedirectURIs: []string{"https://" + slug + ".example.org/cb"}})
@@ -58,26 +56,25 @@ func TestConfiguredAdmin(t *testing.T) {
 			return c
 		}
 		crm, notes := mk("crm"), mk("notes")
-		crmTheme, crmPol := "/api/clients/"+crm.ID.String()+"/theme", "/api/clients/"+crm.ID.String()+"/policy"
+		crmTheme := "/api/clients/" + crm.ID.String() + "/theme"
 		s := func(v string) *string { return &v }
 		// Stored values that differ from the configured ones.
 		if _, err := f.dir.UpdateTheme(ctx, f.root, directory.DefaultSettingsID, directory.ThemePatch{Accent: s("#c2410c")}); err != nil {
 			t.Fatal(err)
 		}
-		setPolicy(t, f.dir, directory.DefaultSettingsID, directory.PolicyPatch{Overridable: &[]string{"require_mfa", "require_passkey"}})
-		setPolicy(t, f.dir, crm.ID, directory.PolicyPatch{RequireMFA: directory.Change[bool]{Set: true, Value: bv(false)}})
+		setPasskeySignIn(t, f.dir, false)
 		logo := logoPNG(t, 200, 50, color.RGBA{11, 92, 173, 255})
 		configureDir(t, f.dir, &directory.Configured{
 			Default: directory.ConfiguredScope{
 				Settings: directory.Settings{Theme: directory.Theme{Accent: "#0b5cad", Wordmark: "ACME"},
-					Policy: directory.Policy{RequireMFA: bv(true), Overridable: "require_passkey"}},
+					Policy: directory.Policy{SecondFactors: s("totp,passkey"), PasskeySignIn: bv(true)}},
 				Logo: &logo, SignupFolder: "/nowhere",
 				Source: map[string]string{"accent": "IDP_SETTING_ACCENT", "wordmark": file, "logo": file,
-					"require_mfa": "IDP_SETTING_REQUIRE_MFA", "overridable": file, "signup_folder_id": file},
+					"second_factors": "IDP_SETTING_SECOND_FACTORS", "passkey_sign_in": file, "signup_folder_id": file},
 			},
 			Clients: map[string]directory.ConfiguredScope{
-				"crm": {Settings: directory.Settings{Theme: directory.Theme{Heading: "Sign in to Sales CRM"},
-					Policy: directory.Policy{RequirePasskey: bv(true)}}, Source: map[string]string{"heading": file, "require_passkey": file}},
+				"crm": {Settings: directory.Settings{Theme: directory.Theme{Heading: "Sign in to Sales CRM"}},
+					Source: map[string]string{"heading": file}},
 			},
 		})
 		conflict := func(name string, resp *http.Response, field string) {
@@ -113,20 +110,14 @@ func TestConfiguredAdmin(t *testing.T) {
 		}
 		configured("crm theme", m, map[string]string{"heading": file})
 		configured("notes theme", jsonOf(t, f.req("GET", h, "/api/clients/"+notes.ID.String()+"/theme", nil, admin)), map[string]string{})
-		polOf := map[string]string{"require_mfa": "IDP_SETTING_REQUIRE_MFA", "overridable": file, "signup_folder_id": file}
+		polOf := map[string]string{"second_factors": "IDP_SETTING_SECOND_FACTORS", "passkey_sign_in": file, "signup_folder_id": file}
 		m = jsonOf(t, f.req("GET", h, "/api/policy", nil, admin))
-		if m["require_mfa"] != true || !equalStrings(m["overridable"], "require_passkey") || m["signup_folder_id"] != nil ||
-			len(m["refs"].(map[string]any)) != 0 {
+		eff, _ := m["effective"].(map[string]any)
+		if !sameList(m["second_factors"], "totp", "passkey") || m["passkey_sign_in"] != true || m["signup_folder_id"] != nil ||
+			!sameList(eff["second_factors"], "totp", "passkey") || eff["passkey_sign_in"] != true || len(m["refs"].(map[string]any)) != 0 {
 			t.Errorf("default policy: %v", m)
 		}
 		configured("default policy", m, polOf)
-		m = jsonOf(t, f.req("GET", h, crmPol, nil, admin))
-		eff := m["effective"].(map[string]any)
-		if m["require_passkey"] != true || m["require_mfa"] != false || eff["require_mfa"] != true || eff["signup_folder_id"] != nil ||
-			m["signup_folder_id"] != nil || !equalStrings(m["locked"], "require_mfa", "passkey_key_uv", "passkey_key", "passkey_synced_uv", "passkey_synced", "allow_signup", "require_approval", "signup_folder_id") {
-			t.Errorf("crm policy: %v", m)
-		}
-		configured("crm policy", m, map[string]string{"require_passkey": file})
 
 		// Theme writes.
 		events := func() int64 {
@@ -140,8 +131,7 @@ func TestConfiguredAdmin(t *testing.T) {
 		conflict("crm heading", f.req("PATCH", h, crmTheme, map[string]any{"heading": "CRM", "accent": "#c2410c"}, admin), "heading")
 		r := httptest.NewRequest("PUT", "https://"+h+"/api/theme/logo", failReader{t})
 		r.Header.Set("Content-Type", "image/png")
-		name, value, _ := strings.Cut(admin, "=")
-		r.AddCookie(&http.Cookie{Name: name, Value: value})
+		addCookies(r, admin)
 		w := httptest.NewRecorder()
 		f.handler.ServeHTTP(w, r)
 		conflict("logo put", w.Result(), "logo")
@@ -177,36 +167,23 @@ func TestConfiguredAdmin(t *testing.T) {
 
 		// Policy writes.
 		before = events()
-		conflict("require_mfa off", f.req("PATCH", h, "/api/policy", map[string]any{"require_mfa": false}, admin), "require_mfa")
-		conflict("require_mfa null", f.req("PATCH", h, "/api/policy", map[string]any{"require_mfa": nil}, admin), "require_mfa")
-		conflict("overridable", f.req("PATCH", h, "/api/policy", map[string]any{"overridable": []string{"require_passkey", "allow_signup"}}, admin), "overridable")
+		conflict("second_factors other", f.req("PATCH", h, "/api/policy", map[string]any{"second_factors": []string{"totp"}}, admin), "second_factors")
+		conflict("second_factors null", f.req("PATCH", h, "/api/policy", map[string]any{"second_factors": nil}, admin), "second_factors")
+		conflict("passkey off", f.req("PATCH", h, "/api/policy", map[string]any{"passkey_sign_in": false}, admin), "passkey_sign_in")
 		conflict("folder", f.req("PATCH", h, "/api/policy", map[string]any{"signup_folder_id": f.staff.ID}, admin), "signup_folder_id")
-		conflict("crm passkey null", f.req("PATCH", h, crmPol, map[string]any{"require_passkey": nil}, admin), "require_passkey")
-		if code, fd, _ := errOf(t, f.req("PATCH", h, crmPol, map[string]any{"require_mfa": true}, admin)); code != "locked" || fd != "require_mfa" {
-			t.Errorf("configured lock: %s %s", code, fd)
-		}
 		if n := events(); n != before {
 			t.Errorf("refused policy writes recorded %d events", n-before)
 		}
-		resp = f.req("PATCH", h, "/api/policy", map[string]any{"require_mfa": true, "signup_folder_id": nil, "require_approval": true,
-			"overridable": []string{"require_passkey"}}, admin)
+		resp = f.req("PATCH", h, "/api/policy", map[string]any{"second_factors": []string{"passkey", "totp"}, "signup_folder_id": nil, "require_approval": true}, admin)
 		m = jsonOf(t, resp)
-		if resp.StatusCode != 200 || m["require_approval"] != true || m["require_mfa"] != true || m["signup_folder_id"] != nil ||
-			!equalStrings(m["overridable"], "require_passkey") || len(m["refs"].(map[string]any)) != 0 {
+		if resp.StatusCode != 200 || m["require_approval"] != true || !sameList(m["second_factors"], "totp", "passkey") || m["signup_folder_id"] != nil ||
+			len(m["refs"].(map[string]any)) != 0 {
 			t.Errorf("missing folder sent back: %d %v", resp.StatusCode, m)
 		}
 		configured("default policy answer", m, polOf)
 		if n := events(); n != before+1 {
 			t.Errorf("policy write: %d events", n-before)
 		}
-		resp = f.req("PATCH", h, crmPol, map[string]any{"require_mfa": nil}, admin)
-		m = jsonOf(t, resp)
-		eff, _ = m["effective"].(map[string]any)
-		if resp.StatusCode != 200 || m["require_mfa"] != nil || eff["require_mfa"] != true || eff["require_passkey"] != true ||
-			!equalStrings(m["locked"], "require_mfa", "passkey_key_uv", "passkey_key", "passkey_synced_uv", "passkey_synced", "allow_signup", "require_approval", "signup_folder_id") {
-			t.Errorf("crm policy answer: %d %v", resp.StatusCode, m)
-		}
-		configured("crm policy answer", m, map[string]string{"require_passkey": file})
 	})
 }
 
@@ -235,10 +212,11 @@ func TestConfiguredPages(t *testing.T) {
 		}
 
 		logo := logoPNG(t, 300, 80, color.RGBA{194, 65, 12, 255})
+		secondFactor := "totp,passkey"
 		configureDir(t, f.dir, &directory.Configured{
 			Default: directory.ConfiguredScope{
-				Settings: directory.Settings{Theme: directory.Theme{Accent: "#0b5cad", Wordmark: "ACME"}, Policy: directory.Policy{RequireMFA: bv(true)}},
-				Source:   map[string]string{"accent": file, "wordmark": file, "require_mfa": "IDP_SETTING_REQUIRE_MFA"},
+				Settings: directory.Settings{Theme: directory.Theme{Accent: "#0b5cad", Wordmark: "ACME"}, Policy: directory.Policy{SecondFactors: &secondFactor}},
+				Source:   map[string]string{"accent": file, "wordmark": file, "second_factors": "IDP_SETTING_SECOND_FACTORS"},
 			},
 			Clients: map[string]directory.ConfiguredScope{
 				"crm": {Settings: directory.Settings{Theme: directory.Theme{Heading: "Sign in to Sales CRM"}}, Logo: &logo,
@@ -270,9 +248,9 @@ func TestConfiguredPages(t *testing.T) {
 			t.Errorf("default logo: %d", resp.StatusCode)
 		}
 
-		// The configured require_mfa: the same password session is sent to the step-up.
+		// The configured second factors: the same password session is sent to the step-up.
 		if u := location(t, f.do(t, "GET", crmAuth, alice, nil)); u.Path != "/login/mfa" || u.Query().Get("code") != "" {
-			t.Errorf("configured require_mfa: %s", u)
+			t.Errorf("configured second_factors: %s", u)
 		}
 
 		// crm deleted: its theme files are gone.

@@ -1,0 +1,126 @@
+package web
+
+import (
+	"errors"
+	"net/http"
+	"strings"
+
+	"gitlab.rand0m.me/share/idp/backend/internal/auth"
+)
+
+const (
+	msgCodeWrong  = "That code was not accepted."
+	msgCodeEmpty  = "Enter the code from the mail."
+	msgCodeResent = "If a mail can go out, a new code is on its way."
+)
+
+// renderCode renders /login/code, "Check your email", for the browser's flow; without a valid one
+// it sends the browser to /login.
+func (h *handler) renderCode(w http.ResponseWriter, r *http.Request, st *state, status int, v *view) {
+	p, err := h.auth.CodePage(r.Context(), flowOf(r))
+	switch {
+	case errors.Is(err, auth.ErrPendingInvalid):
+		h.flowEnded(w, "")
+	case err != nil:
+		h.fail(w, r, err)
+	default:
+		v.st, v.Flow = st, &p
+		h.render(w, r, status, "code", v)
+	}
+}
+
+func (h *handler) codeForm(w http.ResponseWriter, r *http.Request, st *state) {
+	h.renderCode(w, r, st, http.StatusOK, &view{})
+}
+
+// code is POST /login/code: the mail code, or a request for a new one.
+func (h *handler) code(w http.ResponseWriter, r *http.Request, st *state) {
+	flow := flowOf(r)
+	if r.PostFormValue("resend") != "" {
+		err := h.auth.ResendCode(r.Context(), flow, h.requester(r))
+		switch {
+		case errors.Is(err, auth.ErrPendingInvalid):
+			h.flowEnded(w, "")
+		case err != nil:
+			h.fail(w, r, err)
+		default:
+			h.renderCode(w, r, st, http.StatusOK, &view{Notice: msgCodeResent})
+		}
+		return
+	}
+	page, err := h.auth.CodePage(r.Context(), flow)
+	if errors.Is(err, auth.ErrPendingInvalid) {
+		h.flowEnded(w, "")
+		return
+	} else if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	code := r.PostFormValue("code")
+	out, ret, err := h.auth.EnterCode(r.Context(), flow, code, h.requester(r), sessionOf(r))
+	var th *auth.ThrottledError
+	switch {
+	case errors.As(err, &th):
+		h.throttled(w, r, st, th.RetryAfter)
+	case errors.Is(err, auth.ErrPendingInvalid):
+		h.flowEnded(w, page.Return)
+	case errors.Is(err, auth.ErrWrongCode):
+		msg := msgCodeWrong
+		if strings.TrimSpace(code) == "" {
+			msg = msgCodeEmpty
+		}
+		h.renderCode(w, r, st, http.StatusUnauthorized, &view{Error: msg})
+	case err != nil:
+		h.fail(w, r, err)
+	default:
+		h.continueFlow(w, out, ret)
+	}
+}
+
+// renderNewPassword renders /login/password-new for the browser's flow; without a valid one it
+// sends the browser to /login.
+func (h *handler) renderNewPassword(w http.ResponseWriter, r *http.Request, st *state, status int, v *view) {
+	p, err := h.auth.NewPasswordPage(r.Context(), flowOf(r))
+	switch {
+	case errors.Is(err, auth.ErrPendingInvalid):
+		h.flowEnded(w, "")
+	case err != nil:
+		h.fail(w, r, err)
+	default:
+		v.st, v.Flow, v.Login = st, &p, p.Name
+		h.render(w, r, status, "password-new", v)
+	}
+}
+
+func (h *handler) newPasswordForm(w http.ResponseWriter, r *http.Request, st *state) {
+	h.renderNewPassword(w, r, st, http.StatusOK, &view{})
+}
+
+// newPassword is POST /login/password-new: the flow's new password; the flow continues (a factor
+// to enrol) or the sign-in completes.
+func (h *handler) newPassword(w http.ResponseWriter, r *http.Request, st *state) {
+	pw := r.PostFormValue("new")
+	if pw != r.PostFormValue("repeat") {
+		h.renderNewPassword(w, r, st, http.StatusBadRequest, &view{Error: msgMismatch})
+		return
+	}
+	out, ret, err := h.auth.SetNewPassword(r.Context(), flowOf(r), pw, h.requester(r), sessionOf(r))
+	var pe *auth.PasswordError
+	switch {
+	case errors.As(err, &pe):
+		h.renderNewPassword(w, r, st, http.StatusBadRequest, &view{Error: pe.Reason})
+	case errors.Is(err, auth.ErrPendingInvalid):
+		h.flowEnded(w, ret)
+	case err != nil:
+		h.fail(w, r, err)
+	default:
+		h.continueFlow(w, out, ret)
+	}
+}
+
+func sessionOf(r *http.Request) string {
+	if c, err := r.Cookie(cookieName); err == nil {
+		return c.Value
+	}
+	return ""
+}

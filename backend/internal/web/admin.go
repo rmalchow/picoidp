@@ -18,43 +18,35 @@ import (
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
 )
 
-// adminCookie names the admin session on a separate admin host (admin-api design.md Decision 6).
+// adminCookie names the admin session, in both layouts (admin-session design.md Decision 1).
 const adminCookie = "__Host-idp_admin"
 
 func setAdminCookie(w http.ResponseWriter, value string) {
-	http.SetCookie(w, &http.Cookie{Name: adminCookie, Value: value, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+	http.SetCookie(w, &http.Cookie{Name: adminCookie, Value: value, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
 }
 
 func clearAdminCookie(w http.ResponseWriter) {
-	http.SetCookie(w, &http.Cookie{Name: adminCookie, Value: "", Path: "/", MaxAge: -1, Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+	http.SetCookie(w, &http.Cookie{Name: adminCookie, Value: "", Path: "/", MaxAge: -1, Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
 }
 
-// adm is a request of the admin API: its caller.
-type adm struct{ user directory.User }
+// adm is a request of the admin API: its caller, and the factor kinds of the sign-in its admin
+// session was made from.
+type adm struct {
+	user    directory.User
+	factors directory.Factors
+}
 
 func (a adm) id() uuid.UUID { return a.user.ID }
 
 func (a adm) actor() directory.Actor { return directory.Actor{ID: a.user.ID, Name: a.user.Username} }
 
-// caller finds the user an admin request acts for: the idp session's in the one-host layout, the
-// admin session's on the admin host, whose cookie is cleared when it names nothing valid. nil
-// when there is none.
-func (h *handler) caller(w http.ResponseWriter, r *http.Request) (*directory.User, error) {
-	if h.adminURL == "" {
-		st, err := h.lookup(w, r)
-		if err != nil || st.cur == nil {
-			return nil, err
-		}
-		// A session that does not meet the default's sign-in policy is no caller, and kept:
-		// the profile accepts it (sign-in-policy design.md Decision 8).
-		pol, err := h.dir.PolicyFor(r.Context(), directory.DefaultSettingsID)
-		if err != nil || !auth.Meets(st.cur.Session.AMR, st.cur.Session.Passkeys, pol, false) {
-			return nil, err
-		}
-		return &st.cur.User, nil
-	}
+// caller finds the caller of an admin request from the admin session cookie alone, in both
+// layouts; the idp session cookie is never read for it. A cookie that names nothing valid is
+// cleared. nil when there is none, and for an admin session whose stored factor kinds do not meet
+// the sign-in setting: that one is kept (sign-in-policy design.md Decision 8).
+func (h *handler) caller(w http.ResponseWriter, r *http.Request) (*adm, error) {
 	c, err := r.Cookie(adminCookie)
-	if err != nil || c.Value == "" {
+	if err != nil || c.Value == "" || h.oidc == nil {
 		return nil, nil
 	}
 	as, meets, err := h.oidc.AdminSession(r.Context(), c.Value)
@@ -66,10 +58,9 @@ func (h *handler) caller(w http.ResponseWriter, r *http.Request) (*directory.Use
 		return nil, nil
 	}
 	if !meets {
-		// Kept: signing in again replaces it, and sign-out still finds it.
 		return nil, nil
 	}
-	return &as.User, nil
+	return &adm{user: as.User, factors: as.Factors}, nil
 }
 
 // adminAPI sets the API headers, refuses cross-origin writes and requires a caller.
@@ -81,16 +72,16 @@ func (h *handler) adminAPI(fn func(http.ResponseWriter, *http.Request, adm)) htt
 	return cop.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		u, err := h.caller(w, r)
+		a, err := h.caller(w, r)
 		if err != nil {
 			h.adminFail(w, r, err)
 			return
 		}
-		if u == nil {
+		if a == nil {
 			apiError(w, http.StatusUnauthorized, "unauthenticated", "sign in first", "")
 			return
 		}
-		fn(w, r, adm{user: *u})
+		fn(w, r, *a)
 	}))
 }
 
@@ -119,9 +110,10 @@ func (h *handler) mountAdminAPI(mux *http.ServeMux) {
 		"POST /api/objects/{id}/acl":                      h.grant,
 		"DELETE /api/objects/{id}/acl/{entry}":            h.revoke,
 		"GET /api/objects/{id}/effective":                 h.effective,
-		"POST /api/users/{id}/password-reset":             h.passwordReset,
+		"POST /api/users/{id}/sign-in-mail":               h.sendSignIn,
 		"POST /api/users/{id}/approve":                    h.approveUser,
 		"DELETE /api/users/{id}/mfa":                      h.removeMFA,
+		"DELETE /api/users/{id}/password":                 h.deletePassword,
 		"DELETE /api/users/{id}/avatar":                   h.removeUserAvatar,
 		"POST /api/clients/{id}/secret":                   h.rotateSecret,
 		"PUT /api/clients/{id}/logo":                      h.putClientLogo,
@@ -141,8 +133,6 @@ func (h *handler) mountAdminAPI(mux *http.ServeMux) {
 		"DELETE /api/clients/{id}/theme/background":       h.deleteThemeImage("background"),
 		"GET /api/policy":                                 h.getPolicy,
 		"PATCH /api/policy":                               h.patchPolicy,
-		"GET /api/clients/{id}/policy":                    h.getPolicy,
-		"PATCH /api/clients/{id}/policy":                  h.patchPolicy,
 	} {
 		mux.Handle(pattern, h.adminAPI(fn))
 	}
@@ -282,6 +272,10 @@ func (h *handler) objectsOf(ctx context.Context, items []directory.Item, perms m
 	if err != nil {
 		return nil, err
 	}
+	passwords, err := h.auth.WithPassword(ctx, userIDs)
+	if err != nil {
+		return nil, err
+	}
 	now := time.Now()
 	out := make([]map[string]any, 0, len(items))
 	for _, it := range items {
@@ -296,6 +290,7 @@ func (h *handler) objectsOf(ctx context.Context, items []directory.Item, perms m
 			userShown(o, row, digests[row.ID], factors[row.ID], now)
 			o["username"], o["given_name"], o["family_name"] = row.Username, row.GivenName, row.FamilyName
 			o["second_factor"] = factors[row.ID].Any()
+			o["has_password"], o["code_window_until"] = passwords[row.ID], row.CodeWindowUntil
 		case directory.Group:
 			o["folder_id"], o["created_at"], o["updated_at"] = row.FolderID, row.CreatedAt, row.UpdatedAt
 			o["description"] = row.Description

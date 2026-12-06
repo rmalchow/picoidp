@@ -20,7 +20,7 @@ openspec/           specs and changes
 ```
 
 - One binary, `backend/cmd/idp`. It serves the OIDC endpoints, the server-rendered sign-in flow
-  (`/login`, `/login/mfa`, `/logout`, `/password/…`; `html/template`, no framework, JavaScript only for
+  (`/login`, `/login/code`, `/login/mfa`, `/login/enrol`, `/logout`, …; `html/template`, no framework, JavaScript only for
   passkeys), the profile app under `/profile` with its self-service API `/api/me/…` (always on the
   base host), and the admin app under `/admin` with the admin API under the rest of `/api`.
 - Persistence: GORM over three dialects, `sqlite` (pure Go, no cgo), `postgres`, `mysql` (MariaDB).

@@ -27,6 +27,7 @@ import (
 	"gitlab.rand0m.me/share/idp/backend/internal/db/dbtest"
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
 	"gitlab.rand0m.me/share/idp/backend/internal/docs"
+	"gitlab.rand0m.me/share/idp/backend/internal/mail"
 	"gitlab.rand0m.me/share/idp/backend/internal/oidc"
 	"gitlab.rand0m.me/share/idp/backend/internal/server"
 )
@@ -59,13 +60,18 @@ type adminFixture struct {
 	wiki               directory.Group
 	// serve builds a server of the fixture's mounts with another log and client address mode.
 	serve func(log *slog.Logger, mode clientaddr.Mode) http.Handler
+	// entryHost serves the admin app: the admin host, or the base host in the one-host layout.
+	entryHost string
 }
 
 func newAdminFixture(t *testing.T, gdb *gorm.DB, adminURL string) *adminFixture {
 	t.Helper()
 	ctx := context.Background()
 	log := slog.New(slog.DiscardHandler)
-	f := &adminFixture{t: t, gdb: gdb, mail: &recorder{}}
+	f := &adminFixture{t: t, gdb: gdb, mail: &recorder{}, entryHost: baseHost}
+	if adminURL != "" {
+		f.entryHost = adminHost
+	}
 	f.dir = directory.New(gdb, log)
 	f.acl = access.New(gdb, f.dir)
 	hasher := auth.NewHasher(bytes.Repeat([]byte("p"), 32), nil)
@@ -102,9 +108,11 @@ func newAdminFixture(t *testing.T, gdb *gorm.DB, adminURL string) *adminFixture 
 	}
 	f.alice, f.carol, f.erin = mk(f.eng.ID, "alice"), mk(f.eng.ID, "carol"), mk(f.apps.ID, "erin")
 	must(gdb.Table("users").Where("username IN ?", []string{"admin", "alice", "carol", "erin"}).Updates(map[string]any{"password_hash": hash, "email_verified": true}).Error)
+	// No second factor on: the tests sign in with the password alone unless they set their own.
+	setSecondFactors(t, f.dir)
 
 	pages := Mount(Deps{Auth: f.a, Dir: f.dir, Access: f.acl, OIDC: provider, Log: log, Profile: testApp, Admin: testApp, Docs: testDocs,
-		BaseURL: testIssuer, AdminURL: adminURL, Keys: testKeys})
+		BaseURL: testIssuer, AdminURL: adminURL, Keys: testKeys, Version: "v0.2.1"})
 	sqlDB, err := gdb.DB()
 	must(err)
 	f.serve = func(log *slog.Logger, mode clientaddr.Mode) http.Handler {
@@ -141,18 +149,37 @@ func (f *adminFixture) req(method, host, target string, body any, cookies ...str
 	if body != nil {
 		r.Header.Set("Content-Type", "application/json")
 	}
-	for _, c := range cookies {
-		if name, value, ok := strings.Cut(c, "="); ok && value != "" {
-			r.AddCookie(&http.Cookie{Name: name, Value: value})
-		}
-	}
+	addCookies(r, cookies...)
 	w := httptest.NewRecorder()
 	f.handler.ServeHTTP(w, r)
 	return w.Result()
 }
 
-// login signs name in on the base host and returns the session cookie as name=value.
+// addCookies adds cookies given as name=value, several joined by "; " as login returns them.
+func addCookies(r *http.Request, cookies ...string) {
+	for _, cs := range cookies {
+		for c := range strings.SplitSeq(cs, "; ") {
+			if name, value, ok := strings.Cut(c, "="); ok && value != "" {
+				r.AddCookie(&http.Cookie{Name: name, Value: value})
+			}
+		}
+	}
+}
+
+// login signs name in on the base host and enters the administration with that session. It
+// returns the session cookie as name=value, followed by "; " and the admin session cookie when
+// the entry succeeded (it does not when the session does not meet the setting).
 func (f *adminFixture) login(name string) string {
+	f.t.Helper()
+	idp := f.signIn(name)
+	if admin := f.enter(idp); admin != "" {
+		return idp + "; " + admin
+	}
+	return idp
+}
+
+// signIn signs name in on the base host and returns the session cookie as name=value.
+func (f *adminFixture) signIn(name string) string {
 	f.t.Helper()
 	r := httptest.NewRequest("POST", "https://"+baseHost+"/login", strings.NewReader(url.Values{"login": {name}, "password": {testPassword}}.Encode()))
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -163,6 +190,31 @@ func (f *adminFixture) login(name string) string {
 		f.t.Fatalf("%s not signed in", name)
 	}
 	return cookieName + "=" + c
+}
+
+// enter runs the admin entry (/admin/login, the base host's authorization, the callback) with the
+// idp session cookie idp and returns the admin session cookie as name=value, "" when none was set.
+// enter runs the admin entry for the idp session cookie idp; the callback also carries the
+// browser's current admin cookie, when given.
+func (f *adminFixture) enter(idp string, current ...string) string {
+	f.t.Helper()
+	resp := f.req("GET", f.entryHost, adminEntry+"?return=/admin/", nil)
+	loc, err := url.Parse(resp.Header.Get("Location"))
+	if resp.StatusCode != 303 || err != nil || loc.Query().Get("state") == "" {
+		f.t.Fatalf("admin entry: %d %s", resp.StatusCode, resp.Header.Get("Location"))
+	}
+	name := adminFlowPrefix + loc.Query().Get("state")[:8]
+	flow, _ := cookieValue(resp, name)
+	resp = f.req("GET", baseHost, loc.RequestURI(), nil, idp)
+	cb, _ := url.Parse(resp.Header.Get("Location"))
+	if resp.StatusCode != 303 || cb == nil || cb.Query().Get("code") == "" {
+		return ""
+	}
+	v, ok := cookieValue(f.req("GET", f.entryHost, cb.RequestURI(), nil, strings.Join(append([]string{name + "=" + flow}, current...), "; ")), adminCookie)
+	if !ok || v == "" {
+		return ""
+	}
+	return adminCookie + "=" + v
 }
 
 func cookieValue(resp *http.Response, name string) (string, bool) {
@@ -202,8 +254,8 @@ func TestAdminAPI(t *testing.T) {
 		f.grant(f.apps.ID, f.carol.ID, access.Read, false)
 		f.grant(f.wiki.ID, f.carol.ID, access.Members, false)
 
-		if p := jsonOf(t, f.req("GET", h, "/api/me", nil, admin)); p["admin_url"] != testIssuer+"/admin/" {
-			t.Errorf("admin's admin_url: %v", p["admin_url"])
+		if p := jsonOf(t, f.req("GET", h, "/api/me", nil, admin)); p["admin_url"] != testIssuer+"/admin/" || p["version"] != "v0.2.1" {
+			t.Errorf("admin's admin_url, version: %v %v", p["admin_url"], p["version"])
 		}
 		if p := jsonOf(t, f.req("GET", h, "/api/me", nil, alice)); p["admin_url"] != nil {
 			t.Errorf("alice's admin_url: %v", p["admin_url"])
@@ -212,8 +264,8 @@ func TestAdminAPI(t *testing.T) {
 			t.Errorf("no session: %d", resp.StatusCode)
 		}
 		s := jsonOf(t, f.req("GET", h, "/api/session", nil, carol))
-		if got := names(s["roots"]); len(got) != 3 || s["profile_url"] != testIssuer+"/profile/" {
-			t.Errorf("carol's session: %v %v", got, s["profile_url"])
+		if got := names(s["roots"]); len(got) != 3 || s["profile_url"] != testIssuer+"/profile/" || s["version"] != "v0.2.1" {
+			t.Errorf("carol's session: %v %v %v", got, s["profile_url"], s["version"])
 		}
 
 		// Listing: permissions on each; the unreadable erin left out of apps.
@@ -339,14 +391,17 @@ func TestAdminAPI(t *testing.T) {
 			t.Errorf("why carol may: %v", eff)
 		}
 
-		// Credentials: the reset is audited with carol as actor, the link never in the answer.
-		resp = f.req("POST", h, "/api/users/"+f.alice.ID.String()+"/password-reset", nil, carol)
-		if b := body(resp); resp.StatusCode != 202 || strings.Contains(b, "token") || len(f.mail.sent) != 1 {
-			t.Errorf("reset: %d %s, %d mails", resp.StatusCode, b, len(f.mail.sent))
+		// Credentials: "Send sign-in" is audited with carol as actor and mails no secret.
+		resp = f.req("POST", h, "/api/users/"+f.alice.ID.String()+"/sign-in-mail", nil, carol)
+		if b := body(resp); resp.StatusCode != 202 || len(f.mail.sent) != 1 || f.mail.sent[0].Data["Code"] != "" {
+			t.Errorf("send sign-in: %d %s, %d mails", resp.StatusCode, b, len(f.mail.sent))
 		}
 		ev = directory.AuditEvent{}
-		if err := gdb.Where("action = ? AND target_id = ?", "user.password.reset.request", f.alice.ID).Take(&ev).Error; err != nil || ev.ActorName != "carol" {
-			t.Errorf("reset event: %+v %v", ev, err)
+		if err := gdb.Where("action = ? AND target_id = ?", "user.signin.mail", f.alice.ID).Take(&ev).Error; err != nil || ev.ActorName != "carol" {
+			t.Errorf("send sign-in event: %+v %v", ev, err)
+		}
+		if resp := f.req("POST", h, "/api/users/"+f.alice.ID.String()+"/password-reset", nil, carol); resp.StatusCode != 404 && resp.StatusCode != 405 {
+			t.Errorf("retired password-reset: %d", resp.StatusCode)
 		}
 		if resp := f.req("DELETE", h, "/api/users/"+f.alice.ID.String()+"/mfa", nil, carol); resp.StatusCode != 204 {
 			t.Errorf("remove second factors: %d", resp.StatusCode)
@@ -416,7 +471,41 @@ func TestAdminAPI(t *testing.T) {
 		if err := gdb.Where("action = ? AND target_id = ? AND actor_name = ?", "user.update", f.alice.ID, "alice").Take(&ev).Error; err != nil {
 			t.Errorf("own email event: %v", err)
 		}
+		if !mailedTo(f.mail, "alice@example.org", mail.EmailChanged) {
+			t.Errorf("own email: no notice to the old address")
+		}
+
+		// Another user's email needs credentials on top of write; the old address is told.
+		f.grant(f.erin.ID, f.carol.ID, access.Write, false)
+		if resp := f.req("PATCH", h, obj(f.erin.ID), map[string]any{"display_name": "Erin E."}, carol); resp.StatusCode != 200 {
+			t.Errorf("erin's display name with write: %d", resp.StatusCode)
+		}
+		if resp := f.req("PATCH", h, obj(f.erin.ID), map[string]any{"email": "erin.e@example.org"}, carol); resp.StatusCode != 403 {
+			t.Errorf("erin's email with write only: %d", resp.StatusCode)
+		}
+		if mailedTo(f.mail, "erin@example.org", mail.EmailChanged) {
+			t.Errorf("refused email change: notice sent")
+		}
+		f.grant(f.erin.ID, f.carol.ID, access.Credentials, false)
+		if resp := f.req("PATCH", h, obj(f.erin.ID), map[string]any{"email": "erin.e@example.org"}, carol); resp.StatusCode != 200 {
+			t.Errorf("erin's email with write and credentials: %d", resp.StatusCode)
+		}
+		if !mailedTo(f.mail, "erin@example.org", mail.EmailChanged) || mailedTo(f.mail, "erin.e@example.org", mail.EmailChanged) {
+			t.Errorf("email change notice: %v", f.mail.sent)
+		}
 	})
+}
+
+// mailedTo reports whether rec holds a message of template to address.
+func mailedTo(rec *recorder, to, template string) bool {
+	rec.mu.Lock()
+	defer rec.mu.Unlock()
+	for _, m := range rec.sent {
+		if m.To == to && m.Template == template {
+			return true
+		}
+	}
+	return false
 }
 
 func TestAdminHost(t *testing.T) {
@@ -445,13 +534,13 @@ func TestAdminHost(t *testing.T) {
 		if resp := f.req("GET", baseHost, "/admin/folders?x=1", nil); resp.StatusCode != 308 || resp.Header.Get("Location") != testAdminURL+"/admin/folders" {
 			t.Errorf("/admin on the base host: %d %s", resp.StatusCode, resp.Header.Get("Location"))
 		}
-		if resp := f.req("GET", adminHost, "/admin/folders", nil); resp.Header.Get("Location") != "/login?return=/admin/folders" {
+		if resp := f.req("GET", adminHost, "/admin/folders", nil); resp.Header.Get("Location") != "/admin/login?return=/admin/folders" {
 			t.Errorf("admin app signed out: %d %s", resp.StatusCode, resp.Header.Get("Location"))
 		}
 
 		// start begins a flow and returns the flow cookie and the authorize URL.
 		start := func(ret string) (string, *url.URL) {
-			resp := f.req("GET", adminHost, "/login?return="+url.QueryEscape(ret), nil)
+			resp := f.req("GET", adminHost, adminEntry+"?return="+url.QueryEscape(ret), nil)
 			loc, _ := url.Parse(resp.Header.Get("Location"))
 			if resp.StatusCode != 303 || loc.Host != baseHost || loc.Query().Get("client_id") != "idp-admin" {
 				t.Fatalf("start: %d %s", resp.StatusCode, loc)
@@ -479,12 +568,12 @@ func TestAdminHost(t *testing.T) {
 		cb := authorize(loc)
 		q := cb.Query()
 		q.Set("state", q.Get("state")[:8]+"tampered")
-		resp := f.req("GET", adminHost, "/login/callback?"+q.Encode(), nil, flow)
-		if _, set := cookieValue(resp, adminCookie); resp.StatusCode != 303 || set || resp.Header.Get("Location") != "/login?restart=1" {
+		resp := f.req("GET", adminHost, "/admin/login/callback?"+q.Encode(), nil, flow)
+		if _, set := cookieValue(resp, adminCookie); resp.StatusCode != 303 || set || resp.Header.Get("Location") != "/admin/login?restart=1" {
 			t.Errorf("wrong state: %d %s", resp.StatusCode, resp.Header.Get("Location"))
 		}
 		q.Set("state", q.Get("state")+restartMark)
-		resp = f.req("GET", adminHost, "/login/callback?"+q.Encode(), nil, flow)
+		resp = f.req("GET", adminHost, "/admin/login/callback?"+q.Encode(), nil, flow)
 		if _, set := cookieValue(resp, adminCookie); resp.StatusCode != 400 || set {
 			t.Errorf("wrong marked state: %d", resp.StatusCode)
 		}
@@ -517,27 +606,30 @@ func TestAdminHost(t *testing.T) {
 			t.Errorf("admin app: %d", resp.StatusCode)
 		}
 
-		// Sign-out on the admin host ends both sessions.
-		if resp := f.req("GET", adminHost, "/logout", nil, admins[0]); resp.StatusCode != 200 {
-			t.Errorf("logout form: %d", resp.StatusCode)
-		}
-		if resp := f.req("GET", adminHost, "/api/session", nil, admins[0]); resp.StatusCode != 200 {
-			t.Errorf("GET /logout ended the session: %d", resp.StatusCode)
+		// Admin sign-out ends that admin session only and clears the proof: the idp session stays,
+		// and entering again asks to confirm it's you (rework-sign-in §5).
+		if resp := f.req("GET", adminHost, "/logout", nil, admins[0]); resp.StatusCode != 404 {
+			t.Errorf("GET /logout on the admin host: %d", resp.StatusCode)
 		}
 		// With a body over the form cap (request-limits): the sign-out needs no field.
-		resp = f.req("POST", adminHost, "/logout", strings.Repeat("x", maxFormBody+1), admins[0])
-		if resp.StatusCode != 303 || resp.Header.Get("Location") != "/admin/" {
+		resp = f.req("POST", adminHost, "/admin/logout", strings.Repeat("x", maxFormBody+1), admins[0])
+		if _, cleared := cookieValue(resp, adminCookie); resp.StatusCode != 200 || !cleared {
 			t.Errorf("logout: %d", resp.StatusCode)
 		}
-		if resp := f.req("GET", adminHost, "/api/session", nil, admins[1]); resp.StatusCode != 401 {
+		if resp := f.req("GET", adminHost, "/api/session", nil, admins[0]); resp.StatusCode != 401 {
 			t.Errorf("admin API after the admin sign-out: %d", resp.StatusCode)
 		}
-		if resp := f.req("GET", baseHost, "/api/me", nil, alice); resp.StatusCode != 401 {
+		if resp := f.req("GET", baseHost, "/api/me", nil, alice); resp.StatusCode != 200 {
 			t.Errorf("base session after the admin sign-out: %d", resp.StatusCode)
+		}
+		_, loc = start("/admin/")
+		if resp := f.req("GET", baseHost, loc.RequestURI(), nil, alice); resp.StatusCode != 303 ||
+			!strings.HasPrefix(resp.Header.Get("Location"), "/login?enrol=proof&return=%2Foauth2%2Fauthorize") {
+			t.Errorf("entry after the admin sign-out: %d %s", resp.StatusCode, resp.Header.Get("Location"))
 		}
 
 		// Sign-out on the base host ends the admin session.
-		alice = f.login("alice")
+		alice = f.signIn("alice")
 		flow, loc = start("/admin/")
 		resp = f.req("GET", adminHost, authorize(loc).RequestURI(), nil, flow)
 		v, _ := cookieValue(resp, adminCookie)
@@ -558,20 +650,139 @@ func TestAdminHost(t *testing.T) {
 	})
 }
 
-// TestAdminAppOneHost: without an admin URL the base host serves the admin app behind the idp session.
+// TestAdminAppOneHost: without an admin URL the base host serves the admin app behind the admin
+// session, entered as on a separate host; the idp session alone opens nothing.
 func TestAdminAppOneHost(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
 		f := newAdminFixture(t, gdb, "")
 		deep := "/admin/objects/" + f.alice.ID.String() + "/access"
-		if resp := f.req("GET", baseHost, deep, nil); resp.StatusCode != 303 || resp.Header.Get("Location") != "/login?return="+deep {
+		if resp := f.req("GET", baseHost, deep, nil); resp.StatusCode != 303 || resp.Header.Get("Location") != "/admin/login?return="+deep {
 			t.Errorf("signed out: %d %s", resp.StatusCode, resp.Header.Get("Location"))
 		}
-		alice := f.login("alice")
-		if resp := f.req("GET", baseHost, deep, nil, alice); resp.StatusCode != 200 || resp.Header.Get("Cache-Control") != "no-store" {
-			t.Errorf("signed in: %d %s", resp.StatusCode, resp.Header.Get("Cache-Control"))
+		idp := f.signIn("alice")
+		if resp := f.req("GET", baseHost, deep, nil, idp); resp.StatusCode != 303 || resp.Header.Get("Location") != "/admin/login?return="+deep {
+			t.Errorf("idp session only: %d %s", resp.StatusCode, resp.Header.Get("Location"))
 		}
-		if resp := f.req("GET", baseHost, "/admin/chunk-AAAAAAAA.js", nil, alice); resp.StatusCode != 404 {
+		if resp := f.req("GET", baseHost, "/api/session", nil, idp); resp.StatusCode != 401 {
+			t.Errorf("admin API with the idp session only: %d", resp.StatusCode)
+		}
+		admin := f.enter(idp)
+		if admin == "" {
+			t.Fatal("no admin session")
+		}
+		if resp := f.req("GET", baseHost, deep, nil, admin); resp.StatusCode != 200 || resp.Header.Get("Cache-Control") != "no-store" {
+			t.Errorf("entered: %d %s", resp.StatusCode, resp.Header.Get("Cache-Control"))
+		}
+		if resp := f.req("GET", baseHost, "/admin/chunk-AAAAAAAA.js", nil, admin); resp.StatusCode != 404 {
 			t.Errorf("stale asset: %d", resp.StatusCode)
+		}
+		// A navigation from another site carries no SameSite=Strict cookie: the page loads the
+		// address again from this origin.
+		r := httptest.NewRequest("GET", "https://"+baseHost+deep, nil)
+		r.Header.Set("Sec-Fetch-Site", "cross-site")
+		w := httptest.NewRecorder()
+		f.handler.ServeHTTP(w, r)
+		if b := w.Body.String(); w.Code != 200 || !strings.Contains(b, `<meta http-equiv="refresh" content="0;url=`+deep+`">`) {
+			t.Errorf("cross-site navigation: %d %s", w.Code, b)
+		}
+		// The cookie: Strict, host-only, HttpOnly.
+		resp := f.req("POST", baseHost, "/admin/logout", nil, admin)
+		c := cookieOf(resp, adminCookie)
+		if resp.StatusCode != 200 || c == nil || c.SameSite != http.SameSiteStrictMode || !c.HttpOnly || !c.Secure || c.Domain != "" {
+			t.Errorf("admin sign-out: %d %+v", resp.StatusCode, c)
+		}
+		if resp := f.req("GET", baseHost, "/api/me", nil, idp); resp.StatusCode != 200 {
+			t.Errorf("idp session after the admin sign-out: %d", resp.StatusCode)
+		}
+		if f.enter(idp) != "" {
+			t.Error("entered again without a proof")
+		}
+	})
+}
+
+// TestAdminSessionEnds: an admin session ends after an hour without a request, eight hours after
+// it was made, and on any credential change (rework-sign-in §5).
+func TestAdminSessionEnds(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := newAdminFixture(t, gdb, "")
+		ctx := context.Background()
+		valid := func(c string) bool {
+			return f.req("GET", baseHost, "/api/session", nil, c).StatusCode == 200
+		}
+		grants := gdb.Table("grants").Where("client_id = ?", directory.AdminClientID)
+
+		admin := f.login("admin")
+		if !valid(admin) {
+			t.Fatal("no admin session")
+		}
+		if err := grants.Session(&gorm.Session{}).Update("expires_at", time.Now().UTC().Add(-time.Second)).Error; err != nil {
+			t.Fatal(err)
+		}
+		if valid(admin) {
+			t.Error("idle hour: still valid")
+		}
+
+		admin = f.login("admin")
+		if err := grants.Session(&gorm.Session{}).Updates(map[string]any{"expires_at": time.Now().UTC().Add(30 * time.Second),
+			"max_expires_at": time.Now().UTC().Add(2 * time.Minute)}).Error; err != nil {
+			t.Fatal(err)
+		}
+		if !valid(admin) {
+			t.Fatal("before the end")
+		}
+		var g struct{ ExpiresAt, MaxExpiresAt time.Time }
+		if err := grants.Session(&gorm.Session{}).Select("expires_at", "max_expires_at").Order("created_at DESC").Take(&g).Error; err != nil || !g.ExpiresAt.Equal(g.MaxExpiresAt) {
+			t.Errorf("the idle end moved on, capped at the eight hours: %v %v %v", err, g.ExpiresAt, g.MaxExpiresAt)
+		}
+
+		// A removal in My profile keeps the admin session made from the session that removes (which
+		// itself stays); any other credential change ends it.
+		idp := f.signIn("alice")
+		if _, _, err := f.a.AddTOTPForTest(ctx, f.alice); err != nil {
+			t.Fatal(err)
+		}
+		alice := f.enter(idp)
+		if !valid(alice) {
+			t.Fatal("alice: no admin session")
+		}
+		cur, err := f.a.Session(ctx, strings.TrimPrefix(idp, cookieName+"="))
+		if err != nil || cur == nil {
+			t.Fatal(err)
+		}
+		if err := f.a.RemoveTOTP(ctx, cur); err != nil {
+			t.Fatal(err)
+		}
+		if !valid(alice) {
+			t.Error("after a removal in My profile from its session: ended")
+		}
+		if resp := f.req("GET", baseHost, "/api/me", nil, idp); resp.StatusCode != 200 {
+			t.Errorf("the session that made the change: %d", resp.StatusCode)
+		}
+		if err := f.a.DeletePassword(ctx, f.root, f.alice.ID); err != nil {
+			t.Fatal(err)
+		}
+		if valid(alice) {
+			t.Error("after an administrator's change: still valid")
+		}
+	})
+}
+
+// TestAdminReentry: entering again ends the browser's previous admin session (review L3); signing
+// out ends the current one.
+func TestAdminReentry(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := newAdminFixture(t, gdb, "")
+		valid := func(c string) bool {
+			return f.req("GET", baseHost, "/api/session", nil, c).StatusCode == 200
+		}
+		idp := f.signIn("admin")
+		first := f.enter(idp)
+		if !valid(first) {
+			t.Fatal("no admin session")
+		}
+		second := f.enter(idp, first)
+		if second == "" || !valid(second) || valid(first) {
+			t.Errorf("entering again: new valid %v, old valid %v", valid(second), valid(first))
 		}
 	})
 }
@@ -1018,88 +1229,77 @@ func TestAdminUX(t *testing.T) {
 	})
 }
 
-// The administration follows the default's sign-in policy without an admin URL (sign-in-policy
-// design.md Decision 8); the profile does not.
+// The administration follows the sign-in setting without an admin URL; the profile does not.
 func TestAdminPolicyOneHost(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
 		f := newAdminFixture(t, gdb, "")
 		ctx := context.Background()
-		alice, carol := f.login("alice"), f.login("carol")
-		cur, err := f.a.Session(ctx, strings.TrimPrefix(alice, cookieName+"="))
-		if err != nil || cur == nil {
+		alice, carol := f.login("alice"), f.signIn("carol")
+		if _, _, err := f.a.AddTOTPForTest(ctx, f.alice); err != nil {
 			t.Fatal(err)
 		}
-		setup, err := f.a.BeginTOTP(ctx, cur)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := f.a.ConfirmTOTP(ctx, cur, setup.State, totpCode(t, setup.Secret, 0)); err != nil {
-			t.Fatal(err)
-		}
-		crm, _, err := f.dir.CreateClient(ctx, f.root, directory.RootID, directory.ClientInput{
-			Slug: "crm", Name: "CRM", GrantTypes: []string{"authorization_code"}, RedirectURIs: []string{"https://crm.example.org/cb"}})
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		// Overrides are ignored: crm requires MFA, the default does not.
-		setPolicy(t, f.dir, directory.DefaultSettingsID, directory.PolicyPatch{Overridable: &[]string{"require_mfa"}})
-		setPolicy(t, f.dir, crm.ID, directory.PolicyPatch{RequireMFA: on()})
 		if resp := f.req("GET", baseHost, "/api/session", nil, alice); resp.StatusCode != 200 {
-			t.Errorf("overrides reached the admin app: %d", resp.StatusCode)
+			t.Errorf("meeting the setting: %d", resp.StatusCode)
 		}
 
-		// The default requires MFA: no caller, the session kept for the profile.
-		setPolicy(t, f.dir, directory.DefaultSettingsID, directory.PolicyPatch{RequireMFA: on()})
+		// The built-in second factors: no caller, the idp session kept for the profile.
+		setSecondFactors(t, f.dir, "totp", "passkey")
 		if resp := f.req("GET", baseHost, "/api/session", nil, alice); resp.StatusCode != 401 {
-			t.Errorf("pwd session as caller: %d", resp.StatusCode)
+			t.Errorf("pwd admin session as caller: %d", resp.StatusCode)
 		}
 		if resp := f.req("GET", baseHost, "/api/me", nil, alice); resp.StatusCode != 200 {
 			t.Errorf("profile after the 401: %d", resp.StatusCode)
 		}
-		// alice has a factor: the step-up (passkey-matrix design.md Decision 8). carol has none:
-		// the page.
-		if resp := f.req("GET", baseHost, "/admin/", nil, alice); resp.StatusCode != 303 || resp.Header.Get("Location") != "/login/mfa?return=/admin/" {
+		// Entering again: alice has a factor, the step-up (passkey-matrix design.md Decision 8);
+		// carol has none, the page linking to the enrolment.
+		start := func() *url.URL {
+			resp := f.req("GET", baseHost, "/admin/", nil, alice)
+			if resp.StatusCode != 303 || resp.Header.Get("Location") != adminEntry+"?return=/admin/" {
+				t.Fatalf("gate: %d %s", resp.StatusCode, resp.Header.Get("Location"))
+			}
+			loc, _ := url.Parse(f.req("GET", baseHost, adminEntry+"?return=/admin/", nil).Header.Get("Location"))
+			return loc
+		}
+		if resp := f.req("GET", baseHost, start().RequestURI(), nil, alice); resp.StatusCode != 303 || !strings.HasPrefix(resp.Header.Get("Location"), "/login/mfa?return=") {
 			t.Errorf("alice: %d %s", resp.StatusCode, resp.Header.Get("Location"))
 		}
-		// A synced passkey alone without verification, which the default does not let sign in
-		// (made before the use was lowered): back through /login.
-		if err := gdb.Model(&auth.Session{}).Where("id = ?", cur.Session.ID).Updates(map[string]any{"amr": "hwk", "passkeys": "synced"}).Error; err != nil {
-			t.Fatal(err)
-		}
-		if resp := f.req("GET", baseHost, "/admin/", nil, alice); resp.StatusCode != 303 || resp.Header.Get("Location") != "/login?return=/admin/" {
-			t.Errorf("passkey alone: %d %s", resp.StatusCode, resp.Header.Get("Location"))
-		}
-		if err := gdb.Model(&auth.Session{}).Where("id = ?", cur.Session.ID).Updates(map[string]any{"amr": "pwd", "passkeys": ""}).Error; err != nil {
-			t.Fatal(err)
-		}
-		resp := f.req("GET", baseHost, "/admin/objects", nil, carol)
+		resp := f.req("GET", baseHost, start().RequestURI(), nil, carol)
 		var b bytes.Buffer
 		_, _ = b.ReadFrom(resp.Body)
-		if resp.StatusCode != 403 || !strings.Contains(b.String(), "The administration requires two-step sign-in.") ||
-			!strings.Contains(b.String(), `href="/profile/security"`) || resp.Header.Get("Cache-Control") != "no-store" {
+		if resp.StatusCode != 403 || !strings.Contains(b.String(), "requires two-step sign-in.") ||
+			!strings.Contains(b.String(), `href="/login?enrol=second-factor&amp;return=%2Foauth2%2Fauthorize`) {
 			t.Errorf("carol: %d %s", resp.StatusCode, b.String())
 		}
-		// A session with a second factor passes.
-		if err := gdb.Model(&auth.Session{}).Where("id = ?", cur.Session.ID).Update("amr", "pwd otp mfa").Error; err != nil {
+		// An admin session made with a second factor passes, and is checked on every request.
+		idp, _, _ := strings.Cut(alice, "; ")
+		cur, err := f.a.Session(ctx, strings.TrimPrefix(idp, cookieName+"="))
+		if err != nil || cur == nil {
 			t.Fatal(err)
 		}
-		if resp := f.req("GET", baseHost, "/admin/", nil, alice); resp.StatusCode != 200 {
-			t.Errorf("mfa session: %d", resp.StatusCode)
+		if err := gdb.Model(&auth.Session{}).Where("id = ?", cur.Session.ID).Updates(map[string]any{"amr": "pwd otp mfa", "factors": "password totp"}).Error; err != nil {
+			t.Fatal(err)
 		}
-		if resp := f.req("GET", baseHost, "/api/session", nil, alice); resp.StatusCode != 200 {
-			t.Errorf("mfa session as caller: %d", resp.StatusCode)
+		admin := f.enter(idp)
+		if resp := f.req("GET", baseHost, "/admin/", nil, admin); resp.StatusCode != 200 {
+			t.Errorf("mfa admin session: %d", resp.StatusCode)
+		}
+		if resp := f.req("GET", baseHost, "/api/session", nil, admin); resp.StatusCode != 200 {
+			t.Errorf("mfa admin session as caller: %d", resp.StatusCode)
+		}
+		setSecondFactors(t, f.dir, "passkey")
+		if resp := f.req("GET", baseHost, "/api/session", nil, admin); resp.StatusCode != 401 {
+			t.Errorf("after switching the authenticator app off: %d", resp.StatusCode)
 		}
 	})
 }
 
-// On the admin host, an admin session that fails a tightened default is refused, and sign-out
-// still ends the idp session and its sign-ins.
+// On the admin host, an admin session short of the setting is refused, and its sign-out ends
+// the admin session only.
 func TestAdminHostPolicy(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
 		f := newAdminFixture(t, gdb, testAdminURL)
-		alice := f.login("alice")
-		resp := f.req("GET", adminHost, "/login?return=/admin/", nil)
+		alice := f.signIn("alice")
+		resp := f.req("GET", adminHost, adminEntry+"?return=/admin/", nil)
 		loc, _ := url.Parse(resp.Header.Get("Location"))
 		name := adminFlowPrefix + loc.Query().Get("state")[:8]
 		flow, _ := cookieValue(resp, name)
@@ -1113,15 +1313,15 @@ func TestAdminHostPolicy(t *testing.T) {
 			t.Fatalf("admin session: %d", resp.StatusCode)
 		}
 
-		setPolicy(t, f.dir, directory.DefaultSettingsID, directory.PolicyPatch{RequireMFA: on()})
+		setSecondFactors(t, f.dir, "totp", "passkey")
 		if resp := f.req("GET", adminHost, "/api/session", nil, session); resp.StatusCode != 401 {
-			t.Errorf("after tightening: %d", resp.StatusCode)
+			t.Errorf("after raising: %d", resp.StatusCode)
 		}
-		resp = f.req("POST", adminHost, "/logout", nil, session)
-		if resp.StatusCode != 303 {
+		resp = f.req("POST", adminHost, "/admin/logout", nil, session)
+		if resp.StatusCode != 200 {
 			t.Errorf("logout: %d", resp.StatusCode)
 		}
-		if resp := f.req("GET", baseHost, "/api/me", nil, alice); resp.StatusCode != 401 {
+		if resp := f.req("GET", baseHost, "/api/me", nil, alice); resp.StatusCode != 200 {
 			t.Errorf("idp session after the admin sign-out: %d", resp.StatusCode)
 		}
 		var n int64
@@ -1137,7 +1337,7 @@ func TestApproveAdmin(t *testing.T) {
 		ctx := context.Background()
 		h := baseHost
 		admin, carol := f.login("admin"), f.login("carol")
-		nina, err := f.dir.SignUpUser(ctx, uuid.Must(uuid.NewV7()), f.eng.ID, directory.UserInput{Username: "nina", Email: "nina@example.org", DisplayName: "Nina Ruiz"}, true, "", nil)
+		nina, err := f.dir.SignUpUser(ctx, uuid.Must(uuid.NewV7()), f.eng.ID, directory.UserInput{Username: "nina", Email: "nina@example.org", DisplayName: "Nina Ruiz"}, true, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1344,16 +1544,16 @@ func TestUserEmailVerified(t *testing.T) {
 			t.Error("user created with email_verified in the body")
 		}
 
-		// write alone sends no reset; credentials does, to the unverified address.
+		// write alone sends no sign-in; credentials does, to the unverified address.
 		f.grant(f.eng.ID, f.carol.ID, access.Write, true)
 		carol := f.login("carol")
-		reset := "/api/users/" + dave.ID.String() + "/password-reset"
-		if resp := f.req("POST", h, reset, nil, carol); resp.StatusCode != 403 || len(f.mail.sent) != 0 {
-			t.Errorf("reset with write only: %d, %d mails", resp.StatusCode, len(f.mail.sent))
+		send := "/api/users/" + dave.ID.String() + "/sign-in-mail"
+		if resp := f.req("POST", h, send, nil, carol); resp.StatusCode != 403 || len(f.mail.sent) != 0 {
+			t.Errorf("send sign-in with write only: %d, %d mails", resp.StatusCode, len(f.mail.sent))
 		}
 		f.grant(f.eng.ID, f.carol.ID, access.Credentials, true)
-		if resp := f.req("POST", h, reset, nil, carol); resp.StatusCode != 202 || len(f.mail.sent) != 1 || f.mail.sent[0].To != "dave@example.org" {
-			t.Errorf("reset with credentials: %d, %d mails", resp.StatusCode, len(f.mail.sent))
+		if resp := f.req("POST", h, send, nil, carol); resp.StatusCode != 202 || len(f.mail.sent) != 1 || f.mail.sent[0].To != "dave@example.org" {
+			t.Errorf("send sign-in with credentials: %d, %d mails", resp.StatusCode, len(f.mail.sent))
 		}
 	})
 }
@@ -1480,7 +1680,7 @@ func TestAdminFlowRestart(t *testing.T) {
 		f := newAdminFixture(t, gdb, testAdminURL)
 		alice, carol := f.login("alice"), f.login("carol")
 
-		// start begins a flow (target is /login or /login?restart=1) and returns the flow
+		// start begins a flow (target is /admin/login or /admin/login?restart=1) and returns the flow
 		// cookie and the authorize URL.
 		start := func(target string) (string, *url.URL) {
 			t.Helper()
@@ -1546,7 +1746,7 @@ func TestAdminFlowRestart(t *testing.T) {
 		restarts := func(paths []string) int {
 			n := 0
 			for _, p := range paths {
-				if p == "/login?restart=1" {
+				if p == "/admin/login?restart=1" {
 					n++
 				}
 			}
@@ -1554,16 +1754,16 @@ func TestAdminFlowRestart(t *testing.T) {
 		}
 
 		// Expired flow cookie: the callback arrives without it and the sign-in restarts.
-		_, loc := start("/login?return=/admin/folders")
+		_, loc := start("/admin/login?return=/admin/folders")
 		cb := authorize(loc, alice)
 		resp := f.req("GET", adminHost, cb.RequestURI(), nil)
-		if _, set := cookieValue(resp, adminCookie); resp.StatusCode != 303 || set || resp.Header.Get("Location") != "/login?restart=1" {
+		if _, set := cookieValue(resp, adminCookie); resp.StatusCode != 303 || set || resp.Header.Get("Location") != "/admin/login?restart=1" {
 			t.Fatalf("expired flow: %d %s", resp.StatusCode, resp.Header.Get("Location"))
 		}
 		if len(resp.Cookies()) != 0 {
 			t.Errorf("restart set cookies: %v", resp.Cookies())
 		}
-		flow, loc2 := start("/login?restart=1")
+		flow, loc2 := start("/admin/login?restart=1")
 		if !strings.HasSuffix(loc2.Query().Get("state"), restartMark) {
 			t.Errorf("restarted state: %s", loc2.Query().Get("state"))
 		}
@@ -1581,23 +1781,23 @@ func TestAdminFlowRestart(t *testing.T) {
 		}
 
 		// Cookies blocked on the admin host: exactly one restart, then the error page.
-		resp, paths, _ := browse("/login", alice, false)
+		resp, paths, _ := browse("/admin/login", alice, false)
 		body, _ := io.ReadAll(resp.Body)
 		if resp.StatusCode != 400 || resp.Header.Get("Location") != "" || !strings.Contains(string(body), msgAdminFailed) || restarts(paths) != 1 {
 			t.Errorf("cookies blocked: %d %v", resp.StatusCode, paths)
 		}
 
 		// Forged callback (login CSRF): carol's code and state with alice's cookies only.
-		carolFlow, carolLoc := start("/login")
+		carolFlow, carolLoc := start("/admin/login")
 		carolCB := authorize(carolLoc, carol)
 		resp = f.req("GET", adminHost, carolCB.RequestURI(), nil, alice)
-		if _, set := cookieValue(resp, adminCookie); resp.StatusCode != 303 || set || resp.Header.Get("Location") != "/login?restart=1" {
+		if _, set := cookieValue(resp, adminCookie); resp.StatusCode != 303 || set || resp.Header.Get("Location") != "/admin/login?restart=1" {
 			t.Fatalf("forged callback: %d %s", resp.StatusCode, resp.Header.Get("Location"))
 		}
 		if codeUsed(t, gdb, carolCB.Query().Get("code")) {
 			t.Error("forged callback: carol's code redeemed")
 		}
-		resp, paths, jar := browse("/login?restart=1", alice, true)
+		resp, paths, jar := browse("/admin/login?restart=1", alice, true)
 		if resp.StatusCode != 200 || jar[adminCookie] == "" || restarts(paths) != 1 {
 			t.Fatalf("after the forged callback: %d %v", resp.StatusCode, paths)
 		}
@@ -1612,7 +1812,7 @@ func TestAdminFlowRestart(t *testing.T) {
 		}
 
 		// Refusals and a wrong issuer stay the error page; an unreadable cookie restarts.
-		_, loc = start("/login")
+		_, loc = start("/admin/login")
 		state := loc.Query().Get("state")
 		for _, x := range []struct {
 			name, query string
@@ -1621,7 +1821,7 @@ func TestAdminFlowRestart(t *testing.T) {
 			{"error", url.Values{"error": {"access_denied"}, "state": {state}, "iss": {testIssuer}}.Encode(), 400},
 			{"wrong iss", url.Values{"code": {"x"}, "state": {state}, "iss": {"https://other.example"}}.Encode(), 400},
 		} {
-			if resp := f.req("GET", adminHost, "/login/callback?"+x.query, nil); resp.StatusCode != x.want {
+			if resp := f.req("GET", adminHost, "/admin/login/callback?"+x.query, nil); resp.StatusCode != x.want {
 				t.Errorf("%s: %d", x.name, resp.StatusCode)
 			}
 		}
@@ -1629,9 +1829,9 @@ func TestAdminFlowRestart(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		resp = f.req("GET", adminHost, "/login/callback?"+url.Values{"code": {"x"}, "state": {state}, "iss": {testIssuer}}.Encode(), nil,
+		resp = f.req("GET", adminHost, "/admin/login/callback?"+url.Values{"code": {"x"}, "state": {state}, "iss": {testIssuer}}.Encode(), nil,
 			adminFlowPrefix+state[:8]+"="+foreign)
-		if _, set := cookieValue(resp, adminCookie); resp.StatusCode != 303 || set || resp.Header.Get("Location") != "/login?restart=1" {
+		if _, set := cookieValue(resp, adminCookie); resp.StatusCode != 303 || set || resp.Header.Get("Location") != "/admin/login?restart=1" {
 			t.Errorf("unreadable cookie: %d %s", resp.StatusCode, resp.Header.Get("Location"))
 		}
 
@@ -1640,7 +1840,7 @@ func TestAdminFlowRestart(t *testing.T) {
 		for _, x := range []struct {
 			target string
 			want   int
-		}{{"/login", 303}, {"/login?restart=1", 400}} {
+		}{{"/admin/login", 303}, {"/admin/login?restart=1", 400}} {
 			_, loc := start(x.target)
 			cb := authorize(loc, alice)
 			st := cb.Query().Get("state")
@@ -1659,7 +1859,7 @@ func TestAdminFlowRestart(t *testing.T) {
 
 		// A valid flow whose code AdminSignIn refuses (replayed after use) is the error page, not a
 		// restart (design Decision 5), for an unmarked and a marked flow alike.
-		for _, target := range []string{"/login", "/login?restart=1"} {
+		for _, target := range []string{"/admin/login", "/admin/login?restart=1"} {
 			flow, loc := start(target)
 			cb := authorize(loc, alice)
 			if resp := f.req("GET", adminHost, cb.RequestURI(), nil, flow); resp.StatusCode != 303 {
@@ -1669,6 +1869,61 @@ func TestAdminFlowRestart(t *testing.T) {
 			if _, set := cookieValue(resp, adminCookie); resp.StatusCode != 400 || set {
 				t.Errorf("replayed code %s: %d %s", target, resp.StatusCode, resp.Header.Get("Location"))
 			}
+		}
+	})
+}
+
+// TestAdminDeletePassword: DELETE /api/users/{id}/password needs credentials on the user, is
+// refused on the caller's own, ends the user's sessions, mails the user, and is 409 once none is
+// left; the user object tells whether a password is set.
+func TestAdminDeletePassword(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := newAdminFixture(t, gdb, "")
+		admin, carol, erin, alice := f.login("admin"), f.login("carol"), f.login("erin"), f.login("alice")
+		h := baseHost
+		path := "/api/users/" + f.alice.ID.String() + "/password"
+		f.grant(f.eng.ID, f.erin.ID, access.Write, true)
+		f.grant(f.eng.ID, f.carol.ID, access.Credentials, true)
+		if o := jsonOf(t, f.req("GET", h, "/api/objects/"+f.alice.ID.String(), nil, admin)); o["has_password"] != true {
+			t.Errorf("has_password: %v", o["has_password"])
+		}
+		if resp := f.req("DELETE", h, path, nil, erin); resp.StatusCode != 403 {
+			t.Errorf("write only: %d", resp.StatusCode)
+		}
+		if resp := f.req("DELETE", h, "/api/users/"+f.root.ID.String()+"/password", nil, admin); resp.StatusCode != 409 {
+			t.Errorf("own password: %d", resp.StatusCode)
+		}
+		n0 := len(f.mail.sent)
+		if resp := f.req("DELETE", h, path, nil, carol); resp.StatusCode != 204 {
+			t.Fatalf("delete: %d %s", resp.StatusCode, body(resp))
+		}
+		if len(f.mail.sent) != n0+1 || f.mail.sent[n0].To != f.alice.Email {
+			t.Errorf("mails: %+v", f.mail.sent[n0:])
+		}
+		if resp := f.req("GET", h, "/api/session", nil, alice); resp.StatusCode != 401 {
+			t.Errorf("alice's session after the deletion: %d", resp.StatusCode)
+		}
+		var ev directory.AuditEvent
+		if err := gdb.Where("action = ? AND target_id = ?", "user.password.remove", f.alice.ID).Take(&ev).Error; err != nil || ev.ActorName != "carol" {
+			t.Errorf("event: %+v %v", ev, err)
+		}
+		o := jsonOf(t, f.req("GET", h, "/api/objects/"+f.alice.ID.String(), nil, admin))
+		if o["has_password"] != false || o["code_window_until"] == nil {
+			t.Errorf("after: has_password %v, code_window_until %v", o["has_password"], o["code_window_until"])
+		}
+		if resp := f.req("DELETE", h, path, nil, carol); resp.StatusCode != 409 {
+			t.Errorf("again: %d", resp.StatusCode)
+		}
+	})
+}
+
+// TestAdminGateKeepsQuery: the admin entry returns to the whole deep link, its query included.
+func TestAdminGateKeepsQuery(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := newAdminFixture(t, gdb, "")
+		resp := f.req("GET", baseHost, "/admin/audit?from=2026-12-01&kind=user", nil)
+		if want := adminEntry + "?return=/admin/audit%3Ffrom%3D2026-12-01%26kind%3Duser"; resp.StatusCode != 303 || resp.Header.Get("Location") != want {
+			t.Errorf("gate: %d %s", resp.StatusCode, resp.Header.Get("Location"))
 		}
 	})
 }

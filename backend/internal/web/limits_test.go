@@ -17,6 +17,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/go-webauthn/webauthn/protocol"
 	"gorm.io/gorm"
 
 	"gitlab.rand0m.me/share/idp/backend/internal/auth/authtest"
@@ -49,15 +50,17 @@ func TestFormBodyCap(t *testing.T) {
 		empty := f.do(t, "POST", "/login", "", url.Values{"login": {""}, "password": {""}})
 		want := body(empty)
 
-		// 1 MiB to /login: at most the cap read, the page of an empty (unknown) name.
+		// 1 MiB to /login: at most the cap read, a form without fields: the first page's answer to an
+		// empty (unknown) name.
+		emptyName := f.do(t, "POST", "/login", "", url.Values{"login": {""}})
 		cb := &countingBody{r: strings.NewReader("login=" + strings.Repeat("a", 1<<20) + "&password=x")}
 		r := httptest.NewRequest("POST", "/login", nil)
 		r.Body = cb
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		w := httptest.NewRecorder()
 		f.mux.ServeHTTP(w, r)
-		if resp := w.Result(); resp.StatusCode != 401 || !sameLogin(body(resp), want) || sessionCookie(resp) != "" {
-			t.Errorf("1 MiB sign-in: %d", resp.StatusCode)
+		if resp := w.Result(); resp.StatusCode != 303 || resp.Header.Get("Location") != emptyName.Header.Get("Location") || sessionCookie(resp) != "" {
+			t.Errorf("1 MiB sign-in: %d %s", resp.StatusCode, resp.Header.Get("Location"))
 		}
 		if cb.n > maxFormBody+1 {
 			t.Errorf("read %d bytes of the body", cb.n)
@@ -73,10 +76,12 @@ func TestFormBodyCap(t *testing.T) {
 		// Over-cap bodies on the other forms: each form's ordinary answer to missing input.
 		alice := f.login(t, "alice")
 		f.enrolTOTP(t, alice)
-		pending := cookieOf(f.do(t, "POST", "/login", "", url.Values{"login": {"alice"}, "password": {testPassword}}), pendingCookie)
+		pending := cookieOf(f.do(t, "POST", "/login", "", url.Values{"login": {"alice"}, "password": {testPassword}}), signInCookie)
 		if pending == nil {
 			t.Fatal("no pending sign-in")
 		}
+		f.setVerified(t, "bob", false)
+		confirm := toCodeStep(t, f.do(t, "POST", "/login", "", url.Values{"login": {"bob"}, "password": {testPassword}}))
 		for _, c := range []struct {
 			target  string
 			form    url.Values
@@ -85,8 +90,7 @@ func TestFormBodyCap(t *testing.T) {
 			text    string
 		}{
 			{"/login/mfa", over("code"), []*http.Cookie{pending}, 401, msgWrongFactor},
-			{"/password/reset", over("token"), nil, 400, "The password must be at least"},
-			{"/password/forgot", over("login"), nil, 200, msgForgotSent},
+			{"/login/code", over("code"), []*http.Cookie{confirm}, 401, msgCodeEmpty},
 			{"/logout", over("csrf"), []*http.Cookie{{Name: cookieName, Value: alice}}, 403, msgFormExpired},
 			{"/login/passkey", over("credential"), nil, 401, msgPasskeyFailed},
 		} {
@@ -96,13 +100,6 @@ func TestFormBodyCap(t *testing.T) {
 			}
 		}
 		f.session(t, alice) // the over-cap sign-out ended nothing
-
-		// A reset token over its maximum: the invalid-link page, the token not written back.
-		tok := strings.Repeat("t", 1000)
-		resp = f.do(t, "POST", "/password/reset", "", url.Values{"token": {tok}, "new": {"one password"}, "repeat": {"two passwords"}})
-		if b := body(resp); !strings.Contains(b, msgInvalidLink) || strings.Contains(b, tok) {
-			t.Errorf("over-long reset token: %d", resp.StatusCode)
-		}
 	})
 }
 
@@ -126,13 +123,15 @@ func TestFormBodyCapClosesConnection(t *testing.T) {
 		f := newMFAFixture(t, gdb)
 		srv := httptest.NewServer(f.mux)
 		defer srv.Close()
-		resp, err := http.Post(srv.URL+"/login", "application/x-www-form-urlencoded",
+		// The first page's redirect is not followed: its answer is the one of the over-cap post.
+		client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+		resp, err := client.Post(srv.URL+"/login", "application/x-www-form-urlencoded",
 			strings.NewReader("login="+strings.Repeat("a", 1<<20)))
 		if err != nil {
 			t.Fatal(err)
 		}
 		defer func() { _ = resp.Body.Close() }()
-		if resp.StatusCode != 401 || !resp.Close {
+		if resp.StatusCode != 303 || !resp.Close {
 			t.Errorf("status %d, connection closed %v", resp.StatusCode, resp.Close)
 		}
 	})
@@ -162,7 +161,8 @@ func TestFormMultipart(t *testing.T) {
 		r.Header.Set("Content-Type", mw.FormDataContentType())
 		w := httptest.NewRecorder()
 		f.mux.ServeHTTP(w, r)
-		if resp := w.Result(); resp.StatusCode != 401 || sessionCookie(resp) != "" {
+		// Read as a form without fields: the first page's answer, no session.
+		if resp := w.Result(); resp.StatusCode != 303 || sessionCookie(resp) != "" {
 			t.Errorf("multipart sign-in: %d", resp.StatusCode)
 		}
 		if files, _ := filepath.Glob(filepath.Join(tmp, "multipart-*")); len(files) != 0 {
@@ -212,20 +212,17 @@ func TestPasskeyWorstCase(t *testing.T) {
 		cur := f.session(t, f.login(t, "alice"))
 		var k *authtest.SoftKey
 		for i := range 20 {
-			opts, state, err := f.a.BeginPasskeyRegistration(ctx, cur)
-			if err != nil {
-				t.Fatal(err)
-			}
 			k = authtest.NewSoftKeyID(t, 1023)
-			if _, _, err := f.a.FinishPasskeyRegistration(ctx, cur, fmt.Sprintf("Key %d", i), state, k.Register(opts, true)); err != nil {
+			register := func(opts *protocol.CredentialCreation) []byte { return k.Register(opts, true) }
+			if _, _, err := f.a.AddPasskeyForTest(ctx, cur.User, fmt.Sprintf("Key %d", i), register); err != nil {
 				t.Fatalf("key %d: %v", i, err)
 			}
 		}
-		p := cookieOf(f.do(t, "POST", "/login", "", url.Values{"login": {"alice"}, "password": {testPassword}}), pendingCookie)
+		p := cookieOf(f.do(t, "POST", "/login", "", url.Values{"login": {"alice"}, "password": {testPassword}}), signInCookie)
 		if p == nil {
 			t.Fatal("no pending sign-in")
 		}
-		pend, err := f.a.PendingSignIn(ctx, p.Value, defaultOf(f.gdb))
+		pend, err := f.a.PendingSignIn(ctx, p.Value)
 		if err != nil || pend.Passkey == nil {
 			t.Fatalf("%+v %v", pend, err)
 		}
@@ -302,8 +299,7 @@ func TestJSONLimits(t *testing.T) {
 		}
 		r := httptest.NewRequest("PUT", "https://"+baseHost+"/api/me/avatar", bytes.NewReader(b.Bytes()))
 		r.Header.Set("Content-Type", "image/png")
-		name, value, _ := strings.Cut(alice, "=")
-		r.AddCookie(&http.Cookie{Name: name, Value: value})
+		addCookies(r, alice)
 		w := httptest.NewRecorder()
 		f.handler.ServeHTTP(w, r)
 		if w.Code != 204 {

@@ -40,15 +40,16 @@ func TestPageClient(t *testing.T) {
 		{"GET", "/login?return=" + q("//evil/oauth2/authorize?client_id=crm"), nil, view{}, ""},
 		{"GET", "/login?return=" + q("/oauth2/authorize/../x?client_id=crm"), nil, view{}, ""},
 		{"POST", "/login", url.Values{"return": {crmAuth}}, view{}, "crm"},
+		{"GET", "/login/password?return=" + q(crmAuth), nil, view{}, "crm"},
+		{"POST", "/login/password", url.Values{"return": {crmAuth}}, view{}, "crm"},
 		{"POST", "/login/passkey", url.Values{"return": {crmAuth}}, view{}, "crm"},
-		{"GET", "/password/forgot?return=" + q(crmAuth), nil, view{}, ""},
-		{"GET", "/password/reset?return=" + q(crmAuth), nil, view{}, ""},
 		{"GET", "/logout?return=" + q(crmAuth), nil, view{}, ""},
 		{"GET", "/login/mfa", nil, view{MFA: &auth.Pending{Return: crmAuth}}, "crm"},
 		{"GET", "/login/mfa", nil, view{MFA: &auth.Pending{Return: "/profile/"}}, ""},
-		{"GET", "/login/email", nil, view{Verify: &auth.PendingVerify{Return: crmAuth}}, "crm"},
-		{"GET", "/login/email", nil, view{Verify: &auth.PendingVerify{Return: "/profile/"}}, ""},
-		{"GET", "/login/email/verify?return=" + q(crmAuth), nil, view{}, ""},
+		{"GET", "/login/code", nil, view{Flow: &auth.FlowPage{Return: crmAuth}}, "crm"},
+		{"GET", "/login/code", nil, view{Flow: &auth.FlowPage{Return: "/profile/"}}, ""},
+		{"GET", "/login/password-new", nil, view{Flow: &auth.FlowPage{Return: crmAuth}}, "crm"},
+		{"GET", "/login/code?return=" + q(crmAuth), nil, view{}, ""},
 		{"GET", "/oauth2/authorize?client_id=crm", nil, view{}, "crm"},
 		{"GET", "/oauth2/logout?client_id=crm", nil, view{}, "crm"},
 		{"POST", "/oauth2/logout", url.Values{"client_id": {"crm"}}, view{}, "crm"},
@@ -215,8 +216,6 @@ func TestThemedPages(t *testing.T) {
 		wants("profile", body(f.do(t, "GET", "/login?return=/profile/", "", nil)), "default",
 			"<h1>Sign in to ACME</h1>", `src="/theme/default/logo?v=`)
 		wants("unknown client", body(f.do(t, "GET", "/login?return="+url.QueryEscape(authorizeURL("client_id", "nope")), "", nil)), "default")
-		wants("forgot", body(f.do(t, "GET", "/password/forgot?return="+url.QueryEscape(crmAuth), "", nil)), "default",
-			"<title>Forgot password · ACME</title>")
 
 		// A failed password re-renders crm's page.
 		resp = f.do(t, "POST", "/login", "", url.Values{"login": {"alice"}, "password": {"wrong"}, "return": {crmAuth}})
@@ -255,7 +254,7 @@ func TestThemedPages(t *testing.T) {
 		// The second factor: crm's look from the pending sign-in, the 429 the default's.
 		f.enrolTOTP(t, f.login(t, "alice"))
 		resp = f.do(t, "POST", "/login", "", url.Values{"login": {"alice"}, "password": {testPassword}, "return": {crmAuth}})
-		p := cookieOf(resp, pendingCookie)
+		p := cookieOf(resp, signInCookie)
 		if p == nil {
 			t.Fatal("no pending sign-in")
 		}
@@ -282,12 +281,12 @@ func TestThemedPages(t *testing.T) {
 		if _, err := f.dir.UpdateTheme(ctx, directory.System, directory.DefaultSettingsID, directory.ThemePatch{Wordmark: &mark}); err != nil {
 			t.Fatal(err)
 		}
-		page := body(f.do(t, "GET", "/password/forgot", "", nil))
-		wants("escaped", page, "default", "Forgot password · &lt;b&gt;ACME&lt;/b&gt;", `alt="&lt;b&gt;ACME&lt;/b&gt;"`)
+		page := body(f.do(t, "GET", "/logout", bob, nil))
+		wants("escaped", page, "default", "Sign out · &lt;b&gt;ACME&lt;/b&gt;", `alt="&lt;b&gt;ACME&lt;/b&gt;"`)
 		if strings.Contains(page, mark) || strings.Contains(page, "builtin") {
 			t.Errorf("markup or built-in logo on the page:\n%s", page)
 		}
-		for _, target := range []string{"/login", "/password/forgot", "/login?return=" + url.QueryEscape(authorizeURL())} {
+		for _, target := range []string{"/login", "/login?return=" + url.QueryEscape(authorizeURL())} {
 			resp := f.do(t, "GET", target, "", nil)
 			if want := map[bool]string{true: cspScripts, false: csp}[strings.HasPrefix(target, "/login")]; resp.Header.Get("Content-Security-Policy") != want {
 				t.Errorf("%s: CSP %q", target, resp.Header.Get("Content-Security-Policy"))
@@ -302,7 +301,7 @@ func TestThemedPages(t *testing.T) {
 		if _, err := f.dir.SetThemeImage(ctx, directory.System, directory.DefaultSettingsID, "logo", nil); err != nil {
 			t.Fatal(err)
 		}
-		wants("no logo", body(f.do(t, "GET", "/password/forgot", "", nil)), "default",
+		wants("no logo", body(f.do(t, "GET", "/logout", bob, nil)), "default",
 			`aria-label="&lt;b&gt;ACME&lt;/b&gt; home"`, `<svg class="brand-logo builtin"`, `</svg></a>`)
 		// crm without a logo: the built-in logo, coloured through crm's accent stylesheet.
 		if _, err := f.dir.SetThemeImage(ctx, directory.System, f.crm.ID, "logo", nil); err != nil {

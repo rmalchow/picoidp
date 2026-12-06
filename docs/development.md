@@ -75,29 +75,32 @@ compiles, and probes during that window don't count as failures.
 
 `dev up` generates `IDP_PASSWORD_PEPPER` once into `development/.env` (never committed); changing it
 later makes every dev password stop working. A fresh database gets the administrator `admin`
-(`admin@$BASE_DOMAIN`), who has no password yet: the idp emails a set-password link on that first
-start. Open mailpit (https://mail.$BASE_DOMAIN), follow the link within 30 minutes, choose a password,
-and sign in at https://www.$BASE_DOMAIN/login; using the link also verifies `admin`'s address. On an
-existing database, `/password/forgot` with `admin` works once that address is verified (a sign-in
-since the upgrade to email verification did it). If the first link expired unused, `/password/forgot`
-sends nothing: `development/dev reset` starts over with an empty database, or mark the address
-verified in SQL as in `docs/admin/troubleshooting.md` ("Locked out of the admin app").
+(`admin@$BASE_DOMAIN`), who has no password yet: the idp mails a welcome (no secret) on that
+first start. Sign in at https://www.$BASE_DOMAIN/login as `admin`: "Check your email" asks for the
+code mailed to mailpit (https://mail.$BASE_DOMAIN), then you choose a password; this also verifies
+`admin`'s address. Until `admin` has a password this works every time, nothing expires. Later,
+"Forgot your password?" with `admin` mails a code the same way (the address is verified by then).
 
 `dev up` likewise generates `IDP_KEY_ENCRYPTION_KEY` once (it encrypts TOTP secrets and keys the
-recovery codes; changing it makes both stop working). Second factors are set up in the profile app under
-Security. Passkeys work only on `https://www.$BASE_DOMAIN`, the host of `IDP_BASE_URL`: WebAuthn binds
+recovery codes; changing it makes both stop working). Second factors are added in the sign-in itself
+(`/login?enrol=…`, which the profile app's Security section links to), never in the profile app. Passkeys work only on `https://www.$BASE_DOMAIN`, the host of `IDP_BASE_URL`: WebAuthn binds
 them to that host name, so the `www.idp.localhost` alias cannot create or use them.
 
-Which passkeys count is the passkey table of the sign-in policy (admin app, Settings → Sign-in
-strength; per client where overridable): security key or synced passkey, each with or without PIN or
-biometrics, may sign in alone, serve as second factor, or not count. The built-ins let a passkey with
-PIN or biometrics sign in alone and one without serve as second factor. The kind comes from the
-authenticator's backup-eligible flag: a hardware key reports 0, Chrome's and iCloud's synced passkeys
-1. The tests use the software authenticator in `backend/internal/auth/authtest` (`BackupEligible`
-sets the flag). A password session that a client's table or `acr_values=mfa` finds too weak is sent
-to `/login/mfa?return=…` (the step-up) to add a factor. The former `IDP_PASSKEY_LEVEL` is migrated
-once and then only warned about; remove it from an old `development/.env`. Details:
-`deployment/README.md`.
+How users sign in is one server-wide setting (admin app, Settings › Sign-in): the second factors
+that count, `second_factors`, any of `totp`, `passkey`, `mail` (built-in `totp` and `passkey`;
+while any is on, every sign-in needs one), and "Passkey alone" (`passkey_sign_in`, built-in off).
+Off, every passkey counts only after the password and the sign-in pages show no passkey button; on,
+a passkey with user verification signs in alone and counts as both factors. Code by mail is offered
+only to users holding no TOTP secret or passkey of a method switched on; its mails land in mailpit. Each sign-in stores
+the kinds of factor it proved on the session and its grants, judged against the switches as they are
+now. A session that does not meet them (or has no second factor when the client sent
+`acr_values=mfa`) is sent to `/login/mfa?return=…` (the step-up) to prove a factor it holds, or, holding
+none that counts, offered `/login?enrol=second-factor&return=…` to add one; My profile is never
+blocked. The tests use the
+software authenticator in `backend/internal/auth/authtest`. `IDP_PASSKEY_LEVEL` and the old
+`IDP_SETTING_REQUIRE_*` / `IDP_SETTING_PASSKEY_KEY*` variables and `IDP_SETTING_SIGN_IN` are gone:
+remove them from an old `development/.env` (a removed `IDP_SETTING_*` with a value stops the start;
+`IDP_SETTING_SECOND_FACTORS` replaces the last). The upgrading migration (00028) ends every session, so sign in again after pulling it. Details: `deployment/README.md`.
 
 The idp trusts `X-Forwarded-For` from the private ranges (`IDP_TRUSTED_PROXIES`), so the sign-in
 throttle and the session list in the profile app see the browser's address behind Traefik. Once signed
@@ -109,21 +112,22 @@ The dev stack runs the separate-host layout: `IDP_ADMIN_URL` is `https://admin.$
 admin app (`/admin/`) and the admin API (`/api/…` except `/api/me/…`) live; the base host
 (`www.`) answers 404 for the admin API and redirects `/admin…` there. Cookies are host-only, so
 `admin.` signs in like any application: opening https://admin.$BASE_DOMAIN/admin/ goes through
-`/login` on `admin.`, the authorization endpoint on `www.` (with the built-in client `idp-admin`,
-which is not a directory object) and back to `/login/callback`, which sets `__Host-idp_admin`.
-Signed in on `www.` already, this is a few redirects without a form. "Sign out" on `admin.`
-(`/logout`, confirmed) ends the `www.` session too; signing out on `www.` ends the admin session.
+`/admin/login` on `admin.`, the authorization endpoint on `www.` (with the built-in client `idp-admin`,
+which is not a directory object) and back to `/admin/login/callback`, which sets `__Host-idp_admin`.
+Signed in on `www.` within the last 5 minutes, this is a few redirects without a form; later the
+authorization asks to confirm it's you first. "Sign out" in the admin app (`POST /admin/logout`) ends
+the admin session only; signing out on `www.` ends both.
 
-In the dev stack `admin.$BASE_DOMAIN/admin…` is served by `admin-ui` (`ng serve admin`, live reload);
-the rest of `admin.` (`/api`, `/login`, `/login/callback`, `/logout`, `/avatars`) by the idp. `ng serve`
-has no session gate: signed out, the app shell flashes up, its `GET /api/session` answers 401 and the
-app sends the browser to `/login` on `admin.`. The profile app shows "Administration" (to
-`https://admin.$BASE_DOMAIN/admin/`) to every user holding an ACL entry.
+In the dev stack `admin.$BASE_DOMAIN/admin…` is served by `admin-ui` (`ng serve admin`, live reload),
+except `/admin/login…` and `/admin/logout`; those and the rest of `admin.` (`/api`, `/avatars`) are
+served by the idp. `ng serve` has no session gate: signed out, the app shell flashes up, its
+`GET /api/session` answers 401 and the app sends the browser to `/admin/login`. The profile app shows
+"Administration" (to `https://admin.$BASE_DOMAIN/admin/`) to every user holding an ACL entry.
 
 **Trying the one-host layout.** Comment out `IDP_ADMIN_URL` in the `idp` service of
 `development/docker-compose.yml`, build the admin app (`development/dev ui-check`, or
-`ng build admin` in `frontend/`) and run `development/dev up`, which recreates the idp service. https://www.$BASE_DOMAIN/admin/ is then the embedded build served by the binary behind the
-idp session (there is no `ng serve` route for `/admin` on `www.`).
+`ng build admin` in `frontend/`) and run `development/dev up`, which recreates the idp service. https://www.$BASE_DOMAIN/admin/ is then the embedded build served by the binary, entered the same
+way through `/admin/login` on `www.` (there is no `ng serve` route for `/admin` on `www.`).
 
 ## Sample directory: `dev seed`
 
@@ -150,31 +154,28 @@ migrates nor bootstraps, and stops with "start the idp first (no group admins)" 
   See them at `/login?return=/oauth2/authorize?client_id=crm` (or `wiki`), and plain `/login`;
   edit them in the admin app at `/admin/settings` (the default) and on the Theming tab of `crm` and
   `wiki`. A theme that has anything set is left as it is.
-- the sign-in policy: the default lets clients override both fields and requires nothing; `crm`
-  requires a passkey. See it at `/login?return=/oauth2/authorize?client_id=crm`: after the password,
-  a user with a passkey is offered only the passkey. Change it in the admin app on `/admin/settings`
-  (the default) and on the Sign-in tab of `crm`, or through `/api/policy` and
-  `/api/clients/{id}/policy`. A policy that has anything set is left as it is (a default stored by
-  an older seed keeps its overridable list; the seed then skips wiki's sign-up and says so).
-- sign-up on `wiki`: an empty folder `signups` at the root, `wiki` with "Allow sign-up" and "Require
-  approval" on and `signups` as its sign-up folder, and uma `write` on `signups` (recursive), so uma
+- sign-up: an empty folder `signups` at the root, the server-wide sign-up settings with "Allow
+  sign-up" and "Require approval" on and `signups` as the sign-up folder (left as they are if
+  anything is stored already), and uma `write` on `signups` (recursive), so uma
   approves (as do `admin` and `e2e-admin` through `admins`). Try it: open
   `/login?return=/oauth2/authorize?client_id=wiki`, follow "No account? Create one", fill the form,
-  open the verification mail in mailpit (https://mail.$BASE_DOMAIN), confirm with the password, then
+  open the verification mail in mailpit (https://mail.$BASE_DOMAIN), follow its link and choose a
+  password, then
   find the approval mail to uma and approve on the user's page in the admin app (Users → "Awaiting
   approval"). wiki still refuses the new user on purpose: its "Who may sign in" (`staff`,
-  `wiki-editors`) does not admit `signups`, which wiki's Sign-in tab warns about; add `signups` there
-  to let sign-ups in.
+  `wiki-editors`) does not admit `signups` (Settings › Sign-in lists the clients that do); add
+  `signups` there to let sign-ups in. The seed leaves the second factors at their built-in,
+  `totp` and `passkey`; change them on `/admin/settings` or through `PATCH /api/policy`.
 
 **Rerunning** is safe: whatever exists (looked up by username, group name, client id, folder name) is
 used where it is and left unchanged, existing memberships, entries and admissions are skipped, and a
 second run creates nothing. Every write is audited as `system`. The last line counts what was created
 and what existed.
 
-**Signing in.** The seed sets no password, and its users' addresses are not verified, so
-`/password/forgot` sends them nothing. Sign in as `admin`, open the user's page and use **Send
-password reset**, then open the mail in mailpit (https://mail.$BASE_DOMAIN); setting the password
-through that link verifies the address too. Accounts worth trying in the
+**Signing in.** The seed sets no password, and its users' addresses are not verified; for 7 days
+after seeding they may receive sign-in codes. Sign in as the user, take the code from mailpit
+(https://mail.$BASE_DOMAIN) and choose a password; the code verifies the address too. After the 7
+days, sign in as `admin`, open the user's page and use **Send sign-in** first. Accounts worth trying in the
 admin app:
 
 | Account | What it shows |
@@ -187,14 +188,14 @@ admin app:
 
 ## Preconfigured settings
 
-Theme and sign-in policy fields can be fixed by configuration (deployment/README.md, "Preconfigured
-settings"). The idp service passes two variables from `development/.env`, both empty by default
-(nothing configured): `IDP_SETTINGS_FILE` and `IDP_SETTING_REQUIRE_MFA`. To try them, uncomment the
+Theme, sign-in and sign-up settings can be fixed by configuration (deployment/README.md,
+"Preconfigured settings"). The idp service passes two variables from `development/.env`, both empty
+by default (nothing configured): `IDP_SETTINGS_FILE` and `IDP_SETTING_SECOND_FACTORS`. To try them, uncomment the
 lines in `.env`:
 
 ```sh
 IDP_SETTINGS_FILE=/app/deployment/settings.example.yaml   # the repository is mounted at /app
-IDP_SETTING_REQUIRE_MFA=true
+IDP_SETTING_SECOND_FACTORS=passkey
 ```
 
 and run `development/dev up`, which recreates the idp service. The start log shows a line
@@ -204,7 +205,9 @@ admin API answers 409 `configured` to a change. Uncomment the example's `clients
 seed's `crm`) to see a client's configured fields; copy the file elsewhere under the repository to
 experiment without touching the example. Other `IDP_SETTING_*` variables (`IDP_SETTING_ACCENT`, …)
 are tried by adding them to the idp service's `environment` in `development/docker-compose.yml` by
-hand. Mind that a configured `require_mfa` or `require_passkey` applies to the admin app at once.
+hand. Mind that configured second factors apply to the admin app at once;
+`IDP_SETTING_SECOND_FACTORS` set to what you hold (or `none`) is also the way back if a setting
+locks you out.
 
 **The seed does not see the configuration.** It runs as its own program on the store, without the
 idp's configuration, so it is never refused: what it writes to a configured field is stored and stays
@@ -250,7 +253,9 @@ no `/etc/hosts` entries are needed. The apex has no DNS record, so there is no a
 
 Routing is on docker labels in `development/docker-compose.yml`: Traefik reads them through the docker
 socket and reaches the containers on the compose network. Labels, not a dynamic file, because the file
-provider does not interpolate `${BASE_DOMAIN}` and labels do.
+provider does not interpolate `${BASE_DOMAIN}` and labels do. After a change to the compose file (a
+new router, say), run `development/dev up`: it recreates the services whose definition changed, and
+until then the old routes stay (a missing `idp-admin-entry` router leaves `/admin/login` to `ng serve`).
 
 The certificate is one Let's Encrypt certificate for `$BASE_DOMAIN` plus `*.$BASE_DOMAIN`, via DNS-01
 with lego's `httpreq` provider, requested once by the default TLS store on the traefik container's

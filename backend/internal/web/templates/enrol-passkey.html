@@ -1,0 +1,14 @@
+{{define "title"}}Add a passkey · {{.Theme.Wordmark}}{{end}}
+{{define "content"}}
+<h1>Add a passkey</h1>
+{{with .Enrol.Create}}<form method="post" action="/login/enrol/passkey" class="passkey" data-passkey-create="{{.JSON}}" hidden>
+  <input type="hidden" name="state" value="{{.State}}">
+  <input type="hidden" name="credential" value="">
+  <label><span>Name</span> <input name="name" maxlength="64" placeholder="YubiKey 5" required autofocus></label>
+  <button type="button">Add a passkey</button>
+  <p class="msg msg-error" data-passkey-error hidden></p>
+</form>
+<noscript><p class="msg msg-error">Adding a passkey needs JavaScript.</p></noscript>
+{{end}}<p class="aside"><a href="/login/enrol">Back</a></p>
+<script src="/static/passkey.js" defer></script>
+{{end}}

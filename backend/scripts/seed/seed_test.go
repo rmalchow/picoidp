@@ -105,27 +105,18 @@ func TestSeed(t *testing.T) {
 		if st, err := dir.Settings(ctx, wiki.ID); err != nil || st.Theme.BackgroundType != "image/jpeg" || st.Theme.Accent != "" {
 			t.Errorf("wiki's theme: %+v %v", st.Theme, err)
 		}
-		// The worked example's sign-in policy: crm requires a passkey.
-		if p, err := dir.PolicyFor(ctx, crm.ID); err != nil || !p.RequirePasskey || p.RequireMFA {
-			t.Errorf("crm's policy: %+v %v", p, err)
+		// The sign-in setting: the built-in second factors.
+		if p, err := dir.Policy(ctx); err != nil || !slices.Equal(p.SecondFactors, directory.BuiltinSecondFactors) || p.PasskeySignIn {
+			t.Errorf("sign-in setting: %+v %v", p, err)
 		}
-		if p, err := dir.PolicyFor(ctx, wiki.ID); err != nil || p.MFA() {
-			t.Errorf("wiki's policy: %+v %v", p, err)
-		}
-		// The sign-up example: wiki opens sign-up into signups with approval; uma approves.
-		su, err := dir.SignUpFor(ctx, "wiki")
+		// The sign-up example: sign-up open into signups with approval; uma approves.
+		su, err := dir.SignUpSettings(ctx)
 		if err != nil || !su.Open || !su.Approval || su.Folder.Name != "signups" || su.Folder.ParentID == nil || *su.Folder.ParentID != directory.RootID {
-			t.Errorf("wiki's sign-up: %+v %v", su, err)
-		}
-		if su, _ := dir.SignUpFor(ctx, ""); su.Open {
-			t.Errorf("the default's sign-up is open: %+v", su)
+			t.Errorf("sign-up: %+v %v", su, err)
 		}
 		uma, _ := dir.UserByLogin(ctx, "uma")
 		if ok, err := acc.CanRecursively(ctx, uma.ID, access.Write, su.Folder.ID); !ok || err != nil {
 			t.Errorf("uma's write on signups: %v %v", ok, err)
-		}
-		if def, _ := dir.Settings(ctx, directory.DefaultSettingsID); !slices.Equal(def.Policy.OverridableList(), directory.PolicyFields) {
-			t.Errorf("overridable: %v", def.Policy.OverridableList())
 		}
 	})
 }

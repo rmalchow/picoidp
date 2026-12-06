@@ -86,21 +86,25 @@ var templateFS embed.FS
 
 // Templates of the messages.
 const (
-	Reset       = "reset"
-	SetPassword = "set-password"
+	// Code: Name, Issuer, Code (a mail code; never in the subject).
+	Code = "code"
+	// Welcome: Name, Username, Issuer, Link (the sign-in page); no secret.
+	Welcome = "welcome"
+	// SignInChanged: Name, Username, Issuer.
+	SignInChanged = "signin-changed"
 	// SignupVerify carries only Issuer and Link: nothing the person signing up typed.
 	SignupVerify = "signup-verify"
 	// SignupApproval: Name (the approver), NewName, Username, Email, Folder, Issuer, Link, ListLink.
 	SignupApproval = "signup-approval"
 	// SignupApproved: Name, Username, Issuer, Link.
 	SignupApproved = "signup-approved"
-	// VerifyEmail: Name, Issuer, Code, Link (the email verification step).
-	VerifyEmail = "verify-email"
+	// EmailChanged: Name, Username, Issuer; sent to the old address, never naming the new one.
+	EmailChanged = "email-changed"
 )
 
 var templates = func() map[string]*template.Template {
 	m := map[string]*template.Template{}
-	for _, name := range []string{Reset, SetPassword, SignupVerify, SignupApproval, SignupApproved, VerifyEmail} {
+	for _, name := range []string{Code, Welcome, SignInChanged, SignupVerify, SignupApproval, SignupApproved, EmailChanged} {
 		m[name] = template.Must(template.ParseFS(templateFS, "templates/"+name+".txt"))
 	}
 	return m

@@ -73,10 +73,18 @@ type User struct {
 	ApprovedAt *time.Time `gorm:"column:approved_at"`
 	// EmailVerified: the current address was proven to receive mail (a sign-up link, a reset
 	// link, a verification code or link). Cleared by every change of Email.
-	EmailVerified bool      `gorm:"column:email_verified"`
-	CreatedAt     time.Time `gorm:"column:created_at"`
-	UpdatedAt     time.Time `gorm:"column:updated_at"`
+	EmailVerified bool `gorm:"column:email_verified"`
+	// CodeWindowUntil: until when the address, set by an administrator, may receive sign-in codes
+	// while unverified (sign-in-by-code design.md); nil for none. Opened by an administrator's
+	// creation, email change and "Send sign-in" (CodeWindow from then).
+	CodeWindowUntil *time.Time `gorm:"column:code_window_until"`
+	CreatedAt       time.Time  `gorm:"column:created_at"`
+	UpdatedAt       time.Time  `gorm:"column:updated_at"`
 }
+
+// CodeWindow is how long an address an administrator set may receive sign-in codes while
+// unverified.
+const CodeWindow = 7 * 24 * time.Hour
 
 func (User) TableName() string { return "users" }
 

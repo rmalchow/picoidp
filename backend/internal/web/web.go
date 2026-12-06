@@ -40,7 +40,7 @@ const csp = "default-src 'none'; style-src 'self'; img-src 'self'; font-src 'sel
 const cspScripts = csp + "; script-src 'self'"
 
 // scripted are the templates rendered with cspScripts, whichever route and status renders them.
-var scripted = map[string]bool{"login": true, "mfa": true}
+var scripted = map[string]bool{"login": true, "login-password": true, "mfa": true, "enrol-passkey": true}
 
 //go:embed templates/*.html
 var templateFS embed.FS
@@ -51,7 +51,7 @@ var stylesheet []byte
 //go:embed static/passkey.js
 var passkeyScript []byte
 
-// The keyhole mark, as the pages' and the apps' icon; also at /favicon.ico, which browsers ask for
+// The punch mark (docs/brand/favicon.svg), as the pages' and the apps' icon; also at /favicon.ico, which browsers ask for
 // on pages without an icon link (SVG: every current browser takes it there).
 //
 //go:embed static/favicon.svg
@@ -77,8 +77,13 @@ var iconLicence string
 // pages are parsed once, at start: a broken template stops the binary, not a request.
 var pages = func() map[string]*template.Template {
 	m := map[string]*template.Template{}
-	for _, name := range []string{"login", "mfa", "logout", "forgot", "reset", "notice", "signup", "signup-confirm", "email", "email-verify", "attributions"} {
-		m[name] = template.Must(template.ParseFS(templateFS, "templates/layout.html", "templates/"+name+".html"))
+	for _, name := range []string{"login", "login-password", "mfa", "logout", "code", "password-new", "notice", "signup", "signup-confirm", "attributions",
+		"enrol", "enrol-totp", "enrol-passkey", "recovery"} {
+		files := []string{"templates/layout.html", "templates/" + name + ".html"}
+		if name == "login" || name == "login-password" {
+			files = append(files, "templates/passkey-signin.html") // the sign-in pages' passkey form
+		}
+		m[name] = template.Must(template.ParseFS(templateFS, files...))
 	}
 	return m
 }()
@@ -97,6 +102,7 @@ type Deps struct {
 	// Profile and Admin are the apps' builds, Docs the documentation site's; nil means the one
 	// embedded in the binary, if any.
 	Profile, Admin, Docs fs.FS
+	Version              string // the build's version, shown in the apps' footer
 }
 
 type handler struct {
@@ -109,6 +115,7 @@ type handler struct {
 	keys   *kek.Keyring
 
 	baseURL, adminURL string
+	version           string
 
 	profileBuilt, adminBuilt bool // the apps' builds are in the binary (or Deps)
 }
@@ -132,9 +139,8 @@ type Mounts struct {
 func Mount(d Deps) Mounts {
 	// A sign-up's scope is its return target's client, as the page's theme (self-signup
 	// design.md Decision 3).
-	d.Auth.SignUpScope = signupScope
 	h := &handler{auth: d.Auth, dir: d.Dir, access: d.Access, oidc: d.OIDC, ip: &clientIP{trusted: d.TrustedProxies, log: d.Log}, log: d.Log,
-		keys: d.Keys, baseURL: d.BaseURL, adminURL: d.AdminURL}
+		keys: d.Keys, baseURL: d.BaseURL, adminURL: d.AdminURL, version: d.Version}
 	profile, admin := d.Profile, d.Admin
 	if profile == nil {
 		profile, _ = spa.App("profile")
@@ -143,6 +149,9 @@ func Mount(d Deps) Mounts {
 		admin, _ = spa.App("admin")
 	}
 	h.profileBuilt, h.adminBuilt = profile != nil, admin != nil
+	if d.Auth != nil {
+		d.Auth.Need = h.needFor
+	}
 	site := d.Docs
 	if site == nil {
 		site, _ = docs.Site()
@@ -150,28 +159,32 @@ func Mount(d Deps) Mounts {
 	m := Mounts{ClientAddr: h.ip.of, Base: func(mux *http.ServeMux) {
 		cop := http.NewCrossOriginProtection()
 		routes := map[string]func(http.ResponseWriter, *http.Request, *state){
-			"GET /{$}":                 h.root,
-			"GET /login":               h.loginForm,
-			"POST /login":              h.login,
-			"GET /logout":              h.logoutForm,
-			"POST /logout":             h.logout,
-			"GET /password/forgot":     h.forgotForm,
-			"POST /password/forgot":    h.forgot,
-			"GET /password/reset":      h.resetForm,
-			"POST /password/reset":     h.reset,
-			"GET /account":             h.account,
-			"GET /login/mfa":           h.mfaForm,
-			"POST /login/mfa":          h.mfa,
-			"GET /login/mfa/cancel":    h.mfaCancel,
-			"POST /login/passkey":      h.passkeyLogin,
-			"GET /login/email":         h.emailForm,
-			"POST /login/email":        h.email,
-			"GET /login/email/verify":  h.emailVerifyForm,
-			"POST /login/email/verify": h.emailVerify,
-			"GET /signup":              h.signupForm,
-			"POST /signup":             h.signup,
-			"GET /signup/verify":       h.signupVerifyForm,
-			"POST /signup/verify":      h.signupVerify,
+			"GET /{$}":                  h.root,
+			"GET /login":                h.loginForm,
+			"POST /login":               h.login,
+			"GET /login/password":       h.passwordForm,
+			"POST /login/password":      h.password,
+			"GET /logout":               h.logoutForm,
+			"POST /logout":              h.logout,
+			"POST /login/forgot":        h.forgot,
+			"GET /login/code":           h.codeForm,
+			"POST /login/code":          h.code,
+			"GET /login/password-new":   h.newPasswordForm,
+			"POST /login/password-new":  h.newPassword,
+			"GET /account":              h.account,
+			"GET /login/mfa":            h.mfaForm,
+			"POST /login/mfa":           h.mfa,
+			"POST /login/passkey":       h.passkeyLogin,
+			"GET /login/enrol":          h.enrolForm,
+			"POST /login/enrol":         h.enrolSkip,
+			"GET /login/enrol/totp":     h.enrolTOTPForm,
+			"POST /login/enrol/totp":    h.enrolTOTP,
+			"GET /login/enrol/passkey":  h.enrolPasskeyForm,
+			"POST /login/enrol/passkey": h.enrolPasskey,
+			"GET /signup":               h.signupForm,
+			"POST /signup":              h.signup,
+			"GET /signup/verify":        h.signupVerifyForm,
+			"POST /signup/verify":       h.signupVerify,
 		}
 		if h.oidc != nil {
 			routes["GET /oauth2/authorize"] = h.authorize
@@ -187,7 +200,8 @@ func Mount(d Deps) Mounts {
 		docs.Mount(mux, site)
 		if h.adminURL == "" {
 			h.mountAdminAPI(mux)
-			h.mountAdminApp(mux, admin, h.adminGateOneHost)
+			h.mountAdminEntry(mux)
+			h.mountAdminApp(mux, admin, h.adminGate)
 		} else {
 			// The admin app lives on the admin host (design.md Decision 18).
 			mux.HandleFunc("GET /admin", h.toAdminHost)
@@ -198,6 +212,7 @@ func Mount(d Deps) Mounts {
 	if h.adminURL != "" {
 		m.Admin = func(mux *http.ServeMux) {
 			h.mountAdminHost(mux)
+			h.mountAdminEntry(mux)
 			h.mountAdminApp(mux, admin, h.adminGate)
 			h.mountShared(mux, true)
 		}
@@ -307,24 +322,13 @@ func (h *handler) lookup(w http.ResponseWriter, r *http.Request) (*state, error)
 }
 
 // gate lets a signed-in request through to the profile app's entry page and sends any other to
-// the sign-in page, returning to the requested path. A session whose first factor does not count
-// under the default's passkey uses counts as none here, and is kept (passkey-matrix design.md
-// Decision 5).
+// the sign-in page, returning to the requested path. Every session has a first factor, and any
+// reaches My profile (one-sign-in-setting design.md Decision 7).
 func (h *handler) gate(w http.ResponseWriter, r *http.Request) bool {
 	st, err := h.lookup(w, r)
 	if err != nil {
 		h.fail(w, r, err)
 		return false
-	}
-	if st.cur != nil {
-		ok, err := h.profileSession(r.Context(), st.cur)
-		if err != nil {
-			h.fail(w, r, err)
-			return false
-		}
-		if !ok {
-			st.cur = nil
-		}
 	}
 	if st.cur == nil {
 		redirect(w, "/login?return="+strings.ReplaceAll(url.QueryEscape(r.URL.Path), "%2F", "/"))
@@ -337,15 +341,24 @@ func setCookie(w http.ResponseWriter, value string) {
 	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: value, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
 }
 
-// The pending sign-in between password and second factor (design.md Decision 3).
-const pendingCookie = "__Host-idp_mfa"
+// The pending sign-in flow, from the first page's name to the session (sign-in-by-code design.md
+// Decision 1).
+const signInCookie = "__Host-idp_signin"
 
-func setPending(w http.ResponseWriter, value string) {
-	http.SetCookie(w, &http.Cookie{Name: pendingCookie, Value: value, Path: "/", MaxAge: int(auth.PendingTTL.Seconds()), Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+func setSignIn(w http.ResponseWriter, value string) {
+	http.SetCookie(w, &http.Cookie{Name: signInCookie, Value: value, Path: "/", MaxAge: int(auth.FlowTTL.Seconds()), Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
 }
 
-func clearPending(w http.ResponseWriter) {
-	http.SetCookie(w, &http.Cookie{Name: pendingCookie, Value: "", Path: "/", MaxAge: -1, Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+// flowOf is the request's sign-in flow cookie, "" for none.
+func flowOf(r *http.Request) string {
+	if c, err := r.Cookie(signInCookie); err == nil {
+		return c.Value
+	}
+	return ""
+}
+
+func clearSignIn(w http.ResponseWriter) {
+	http.SetCookie(w, &http.Cookie{Name: signInCookie, Value: "", Path: "/", MaxAge: -1, Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
 }
 
 func clearCookie(w http.ResponseWriter) {
@@ -356,9 +369,12 @@ func clearCookie(w http.ResponseWriter) {
 type view struct {
 	st           *state
 	Passkey      *auth.PasskeyOptions // the passkey form's request options and state, nil for none
-	PasskeyHint  string               // sign-in page: why the passkey sign-in requires user verification, "" for no hint
+	PasskeyHint  string               // sign-in page: why the passkey sign-in requires user verification
 	MFA          *auth.Pending        // the second-factor page's factors
-	Verify       *auth.PendingVerify  // the email verification page's masked address and return target
+	Flow         *auth.FlowPage       // the code, new-password and enrolment pages: the flow's return target
+	Enrol        *enrolView           // the enrolment pages
+	EnrolWish    string               // sign-in page of an enrolment link: what it adds (auth.Enrol*)
+	Locked       bool                 // sign-in pages of an enrolment link with a session: the name is the session's
 	Error        string
 	Notice       string
 	Return       string
@@ -366,6 +382,7 @@ type view struct {
 	Token        string
 	Link         string // notice page: a follow-up link
 	LinkText     string
+	Refresh      string            // notice page: a same-origin address the page loads at once
 	Action       string            // sign-out form: the action, "" for /logout
 	Hidden       map[string]string // sign-out form: hidden fields (RP-initiated logout)
 	Requires     string            // second-factor page: who requires the passkey ("This application"), or the factor of a step-up
@@ -423,6 +440,11 @@ func (h *handler) notice(w http.ResponseWriter, r *http.Request, st *state, stat
 func (h *handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	if r.Context().Err() != nil && errors.Is(err, context.Canceled) {
 		return // the client is gone
+	}
+	if errors.Is(err, auth.ErrReturnTooLong) {
+		// A crafted link, never one the idp makes: refused, not an error of ours.
+		h.render(w, r, http.StatusBadRequest, "notice", &view{Notice: msgReturnTooLong, Link: "/login", LinkText: "Sign in"})
+		return
 	}
 	h.log.ErrorContext(r.Context(), "request failed", "path", r.URL.Path, "method", r.Method, "error", err)
 	// The request id, set by the server's middleware; no full stop after it, so a copied id is exact.

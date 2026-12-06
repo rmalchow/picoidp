@@ -11,7 +11,7 @@ describe('App', () => {
     const fixture = TestBed.createComponent(App);
     TestBed.inject(HttpTestingController)
       .expectOne('/api/session')
-      .flush({ user: { id: '1', username: 'erika', display_name: 'Erika Admin', avatar_url: null }, roots: [], profile_url: profileUrl });
+      .flush({ user: { id: '1', username: 'erika', display_name: 'Erika Admin', avatar_url: null }, roots: [], profile_url: profileUrl, version: 'v0.2.1' });
     await fixture.whenStable();
     fixture.detectChanges();
     return fixture.nativeElement as HTMLElement;
@@ -20,9 +20,10 @@ describe('App', () => {
   const footerLinks = (el: HTMLElement) =>
     [...el.querySelectorAll<HTMLAnchorElement>('main > idp-footer a')].map((a) => [a.textContent!.trim(), a.getAttribute('href')]);
 
-  it('ends the view with Documentation on the base host, GitHub and Attributions on the admin host', async () => {
+  it('ends the view with PicoIDP and the version, Documentation on the base host, GitHub and Attributions on the admin host', async () => {
     const el = await render('https://www.idp.acmealias.org/profile/');
     expect(el.querySelector('main')!.lastElementChild!.tagName).toBe('IDP-FOOTER');
+    expect(el.querySelector('main > idp-footer')!.firstElementChild!.textContent!.trim()).toBe('PicoIDP v0.2.1');
     expect(footerLinks(el)).toEqual([
       ['Documentation', 'https://www.idp.acmealias.org/docs/'],
       ['GitHub', 'https://github.com/rmalchow/picoidp'],

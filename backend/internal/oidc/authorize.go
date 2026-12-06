@@ -32,14 +32,19 @@ const (
 	// SignIn: send the browser to /login with Result.URL (the canonical request) as return target.
 	SignIn
 	// StepUp: send the browser to the step-up, /login/mfa, with Result.URL (the canonical request
-	// and its max_age) as return target: the session holds the password and the user has a factor
-	// that would meet the request (passkey-matrix design.md Decision 8).
+	// and its max_age) as return target: the session falls short and the user has a factor that
+	// would raise it (passkey-matrix design.md Decision 8).
 	StepUp
 	// SecondFactorNeeded: the request demands a second factor (a passkey, when Result.Passkey)
-	// the user does not have.
+	// the user does not have; the way on is an enrolment link back to Result.URL, the canonical
+	// request (enrolment-in-sign-in design.md).
 	SecondFactorNeeded
 	// Denied: the gate refuses the user; a 403 page offering to sign out.
 	Denied
+	// Proof: the built-in admin client's request from a session without a held-factor proof
+	// within auth.ProofWindow; the way on is the "Confirm it's you" link back to Result.URL
+	// (admin-session design.md Decision 2).
+	Proof
 	// Redirect: to Result.URL, the client's redirect URI with a code or an error.
 	Redirect
 )
@@ -187,33 +192,43 @@ func (s *Service) Authorize(ctx context.Context, q url.Values, sess *auth.Sessio
 		stepUpURL = "/oauth2/authorize?" + canon.Encode()
 	}
 
+	// mfa that nothing could meet is refused without asking the user (sign-in-methods design.md
+	// Decision 7).
+	need := directory.NeedSetting
+	if r.mfa {
+		need = directory.NeedMFA
+		pol, err := s.dir.Policy(ctx)
+		if err != nil {
+			return Result{}, err
+		}
+		if pol.Unmeetable(need) {
+			return r.fail(s.issuer, "access_denied", "no second factor is enabled on this server"), nil
+		}
+	}
+
 	// 3. Sign-in needed?
 	now := s.now()
 	signIn := sess == nil || r.promptLogin
 	if !signIn && r.maxAge >= 0 {
 		signIn = r.maxAge == 0 || int64(now.Sub(sess.AuthTime)/time.Second) > int64(r.maxAge)
 	}
-	// The policy is read only when it can matter: a session, and no sign-in forced anyway
-	// (sign-in-policy design.md Decision 5). idp-admin gets the default's. Every session is
-	// judged, since its first factor must count under the client's passkey uses
-	// (passkey-matrix design.md Decisions 8, 9).
+	// The setting is read only when it can matter: a session, and no sign-in forced anyway
+	// (sign-in-policy design.md Decision 5). The session's stored factor kinds are judged against
+	// the switches in force and mfa from acr_values (sign-in-methods design.md Decision 3). A
+	// session that falls short steps up when its user holds a factor that counts.
 	stepUp, needFactor, wantPasskey := false, false, false
 	if !signIn {
-		pol, err := s.dir.PolicyFor(ctx, c.ID)
+		pol, err := s.dir.Policy(ctx)
 		if err != nil {
 			return Result{}, err
 		}
-		wantPasskey = pol.RequirePasskey
-		if !auth.Meets(sess.AMR, sess.Passkeys, pol, r.mfa) {
-			if !auth.HasPassword(sess.AMR) {
-				signIn = true
-			} else {
-				ok, err := s.auth.HasFactor(ctx, sess.UserID, pol, wantPasskey)
-				if err != nil {
-					return Result{}, err
-				}
-				stepUp, needFactor = ok, !ok
+		wantPasskey = slices.Equal(pol.SecondFactors, []string{directory.MethodPasskey})
+		if !pol.Meets(sess.Factors, need) {
+			ok, err := s.auth.HasFactor(ctx, sess.UserID, pol)
+			if err != nil {
+				return Result{}, err
 			}
+			stepUp, needFactor = ok, !ok
 		}
 	}
 	switch {
@@ -224,7 +239,7 @@ func (s *Service) Authorize(ctx context.Context, q url.Values, sess *auth.Sessio
 	case stepUp:
 		return Result{Outcome: StepUp, URL: stepUpURL, ClientName: c.Name}, nil
 	case needFactor:
-		return Result{Outcome: SecondFactorNeeded, ClientName: c.Name, Passkey: wantPasskey}, nil
+		return Result{Outcome: SecondFactorNeeded, URL: r.canonical, ClientName: c.Name, Passkey: wantPasskey}, nil
 	}
 
 	// 4. The gate.
@@ -239,7 +254,21 @@ func (s *Service) Authorize(ctx context.Context, q url.Values, sess *auth.Sessio
 		return Result{Outcome: Denied, ClientName: c.Name}, nil
 	}
 
-	// 5. The code.
+	// 5. The admin session needs a fresh proof, whatever the request says.
+	if c.ID == directory.AdminClientID {
+		proved, err := s.auth.SessionProved(ctx, sess.ID)
+		if err != nil {
+			return Result{}, err
+		}
+		if !proved {
+			if r.promptNone {
+				return r.fail(s.issuer, "login_required", ""), nil
+			}
+			return Result{Outcome: Proof, URL: r.canonical, ClientName: c.Name}, nil
+		}
+	}
+
+	// 6. The code.
 	code, err := s.issueCode(ctx, r, sess)
 	if err != nil {
 		return Result{}, err
@@ -264,7 +293,7 @@ func (s *Service) issueCode(ctx context.Context, r *authRequest, sess *auth.Sess
 	g := grant{
 		ID: uuid.Must(uuid.NewV7()), ClientID: r.client.ID, UserID: sess.UserID, SessionID: sess.ID,
 		Scope: r.scope, Nonce: r.nonce, RedirectURI: r.redirectURI, CodeChallenge: r.challenge,
-		CodeHash: hash(code), AuthTime: utc(sess.AuthTime), AMR: sess.AMR, Passkeys: sess.Passkeys,
+		CodeHash: hash(code), AuthTime: utc(sess.AuthTime), AMR: sess.AMR, Factors: sess.Factors,
 		ExpiresAt: now.Add(codeTTL), MaxExpiresAt: now.Add(codeTTL), CreatedAt: now, UpdatedAt: now,
 	}
 	return code, s.db.WithContext(ctx).Create(&g).Error

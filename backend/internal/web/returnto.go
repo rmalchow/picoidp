@@ -8,8 +8,8 @@ import (
 
 const defaultReturn = "/profile/"
 
-// maxReturn bounds a return target, so that the pending sign-in cookie carrying it stays well
-// under the 4 KB browsers keep per cookie (mfa design.md Decision 3).
+// maxReturn bounds a return target anywhere; the sign-in flow, whose cookie must stay under the
+// 4 KB a browser keeps, bounds it tighter (auth.MaxFlowReturn) and refuses a longer one.
 const maxReturn = 2048
 
 // safeReturn accepts v as a return target only when it is a path on the idp's own origin

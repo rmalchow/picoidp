@@ -37,7 +37,7 @@ func TestDefaults(t *testing.T) {
 	}
 	if c.SessionIdleTimeout != 8*time.Hour || c.SessionMaxAge != 168*time.Hour || c.TrustedProxies != nil ||
 		c.MailFrom.Address != "noreply@www.idp.acmealias.org" || len(c.PasswordPepper) != 32 || c.PasswordPepperPrevious != nil ||
-		len(c.KeyEncryptionKey) != 32 || c.PasskeyLevel != "" || c.AuditClientAddress != clientaddr.Full {
+		len(c.KeyEncryptionKey) != 32 || c.AuditClientAddress != clientaddr.Full {
 		t.Errorf("login defaults: %+v", c)
 	}
 	if !slices.Equal(unknown, []string{"IDP_LISTEN_ADRR"}) {
@@ -46,14 +46,14 @@ func TestDefaults(t *testing.T) {
 }
 
 func TestSettings(t *testing.T) {
-	// IDP_PASSKEY_LEVEL is a former setting: read for its one-time migration, and not reported
-	// as unknown (passkey-matrix design.md Decision 10).
+	// IDP_PASSKEY_LEVEL is a former setting: an unknown variable, reported and otherwise ignored
+	// (one-sign-in-setting).
 	c, unknown, err := Load(with("IDP_LISTEN_ADDR=127.0.0.1:9000", "IDP_LOG_FORMAT=text", "IDP_LOG_LEVEL=debug", "IDP_SHUTDOWN_GRACE=3s", "IDP_PASSKEY_LEVEL=sign-in"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if c.ListenAddr != "127.0.0.1:9000" || c.LogFormat != "text" || c.LogLevel != slog.LevelDebug || c.ShutdownGrace != 3*time.Second ||
-		c.PasskeyLevel != "sign-in" || len(unknown) != 0 {
+		!slices.Equal(unknown, []string{"IDP_PASSKEY_LEVEL"}) {
 		t.Errorf("got %+v, unknown %v", c, unknown)
 	}
 }
@@ -103,7 +103,6 @@ func TestInvalid(t *testing.T) {
 		{"idle longer than max age", with("IDP_SESSION_IDLE_TIMEOUT=200h"), []string{"IDP_SESSION_IDLE_TIMEOUT:"}},
 		{"trusted proxies", with("IDP_TRUSTED_PROXIES=10.0.0.0/8,junk"), []string{"IDP_TRUSTED_PROXIES:"}},
 		{"audit client address", with("IDP_AUDIT_CLIENT_ADDRESS=hashed"), []string{"IDP_AUDIT_CLIENT_ADDRESS: must be full, truncated or none"}},
-		{"passkey level", with("IDP_PASSKEY_LEVEL=pin"), []string{"IDP_PASSKEY_LEVEL: must be none, second-factor or sign-in"}},
 		{"negative grace", with("IDP_SHUTDOWN_GRACE=-1s"), []string{"IDP_SHUTDOWN_GRACE:"}},
 		{"several at once", []string{"IDP_LOG_FORMAT=yaml", "IDP_SHUTDOWN_GRACE=x"}, []string{"IDP_BASE_URL: required", "IDP_DATABASE_URL: required", "IDP_LOG_FORMAT:", "IDP_SHUTDOWN_GRACE:"}},
 	}

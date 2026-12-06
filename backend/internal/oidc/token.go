@@ -129,7 +129,7 @@ func (s *Service) exchangeCode(ctx context.Context, c directory.Client, form url
 		return tokenResponse{}, s.revoke(ctx, c, g, invalidGrant("no access"))
 	}
 	if !meets {
-		return tokenResponse{}, invalidGrant("the sign-in does not meet the client's sign-in policy")
+		return tokenResponse{}, invalidGrant("the sign-in does not meet the sign-in setting")
 	}
 	var refresh string
 	var refreshHash *string
@@ -212,7 +212,7 @@ func (s *Service) refresh(ctx context.Context, c directory.Client, form url.Valu
 		return tokenResponse{}, s.revoke(ctx, c, g, invalidGrant("the sign-in has ended"))
 	}
 	if !meets {
-		return tokenResponse{}, invalidGrant("the sign-in does not meet the client's sign-in policy")
+		return tokenResponse{}, invalidGrant("the sign-in does not meet the sign-in setting")
 	}
 	next := newRefreshToken(g.ID)
 	exp, _ := refreshExpiry(c, g, now)
@@ -243,11 +243,15 @@ func (s *Service) clientCredentials(ctx context.Context, c directory.Client) (to
 
 // userTokens issues the access and ID tokens of grant g for scope.
 func (s *Service) userTokens(ctx context.Context, c directory.Client, g grant, scope string, u directory.User, groups []directory.Group, refresh string) (tokenResponse, error) {
+	pol, err := s.dir.Policy(ctx)
+	if err != nil {
+		return tokenResponse{}, err
+	}
 	now := s.now()
 	ttl := accessTTL(c)
 	base := claims{
 		Iss: s.issuer, Sub: u.ID.String(), Aud: c.Slug, Iat: now.Unix(), Exp: now.Add(ttl).Unix(),
-		AuthTime: g.AuthTime.Unix(), AMR: strings.Fields(g.AMR), ACR: acr(g.AMR), SID: g.SessionID.String(),
+		AuthTime: g.AuthTime.Unix(), AMR: strings.Fields(g.AMR), ACR: g.acr(pol), SID: g.SessionID.String(),
 	}
 	access := base
 	access.ClientID, access.Scope, access.JTI = c.Slug, &scope, randomToken()

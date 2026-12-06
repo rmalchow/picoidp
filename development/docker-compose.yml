@@ -86,11 +86,12 @@ services:
       # Preconfigured settings, from development/.env; empty configures nothing. Other
       # IDP_SETTING_* variables are tried by adding them here (docs/development.md).
       IDP_SETTINGS_FILE: ${IDP_SETTINGS_FILE:-}
-      IDP_SETTING_REQUIRE_MFA: ${IDP_SETTING_REQUIRE_MFA:-}
+      IDP_SETTING_SECOND_FACTORS: ${IDP_SETTING_SECOND_FACTORS:-}
     ports:
       - "127.0.0.1:${DEV_IDP_PORT:-8380}:8080"
     # Everything on www except /profile (the profile-ui service), and everything on admin except
-    # /admin (the admin-ui service). www.idp.localhost is
+    # /admin (the admin-ui service) but for the admin entry, /admin/login… and /admin/logout
+    # (router idp-admin-entry, priority 200 over admin-ui's 100). www.idp.localhost is
     # for browser automation, which resolves *.localhost to 127.0.0.1 without DNS (Traefik's
     # self-signed default certificate there). URLs idp emits keep IDP_BASE_URL either way.
     # Traefik passes the original Host, by which idp tells the admin host from the base host.
@@ -111,6 +112,11 @@ services:
       - "traefik.http.routers.idp-admin-theme.middlewares=idp-admin-theme-strip"
       - "traefik.http.routers.idp-admin-theme.service=idp"
       - "traefik.http.middlewares.idp-admin-theme-strip.stripprefix.prefixes=/admin"
+      # The admin entry and sign-out live under /admin but belong to the idp, not to ng serve.
+      - "traefik.http.routers.idp-admin-entry.rule=Host(`admin.${BASE_DOMAIN}`) && (PathPrefix(`/admin/login`) || Path(`/admin/logout`))"
+      - "traefik.http.routers.idp-admin-entry.priority=200"
+      - "traefik.http.routers.idp-admin-entry.tls=true"
+      - "traefik.http.routers.idp-admin-entry.service=idp"
       - "traefik.http.services.idp.loadbalancer.server.port=8080"
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/readyz"]
@@ -175,8 +181,8 @@ services:
 
   # The admin app (project `admin`) with hot reload, at https://admin.${BASE_DOMAIN}/admin/: the
   # separate-host layout (IDP_ADMIN_URL on the idp service). Like profile-ui: /admin goes to
-  # ng serve, everything else on admin (/api, /login, /login/callback, /logout, /avatars) stays
-  # with the idp. Signed out, the app's 401 handling starts the sign-in through /login.
+  # ng serve, except the entry (/admin/login…, /admin/logout); everything else on admin (/api,
+  # /avatars) stays with the idp. Signed out, the app's 401 handling starts the entry.
   admin-ui:
     <<: *ui-service
     ports:

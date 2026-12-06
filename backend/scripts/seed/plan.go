@@ -151,23 +151,14 @@ var themes = []theme{
 	{"wiki", "", "", "", "", nil, drawBackdrop},
 }
 
-// policy is sign-in-policy's worked example (design.md Decision 14): the default lets clients
-// override every field and sets nothing; crm requires a passkey; wiki opens sign-up into the
-// folder signups with approval (self-signup design.md Decision 18). Client "" is the default.
-type policy struct {
-	client       string
-	patch        directory.PolicyPatch
-	signupFolder string // a folder path set as signup_folder_id; "" for none
-}
-
-var policies = func() []policy {
+// signUp is the sign-in setting's example (self-signup design.md Decision 18,
+// one-sign-in-setting): the built-in second factors, and sign-up open into the folder signups with approval.
+var signUp = func() directory.PolicyPatch {
 	on := directory.Change[bool]{Set: true, Value: new(true)}
-	return []policy{
-		{"", directory.PolicyPatch{Overridable: &directory.PolicyFields}, ""},
-		{"crm", directory.PolicyPatch{RequirePasskey: on}, ""},
-		{"wiki", directory.PolicyPatch{AllowSignup: on, RequireApproval: on}, "signups"},
-	}
+	return directory.PolicyPatch{AllowSignup: on, RequireApproval: on}
 }()
+
+const signUpFolder = "signups"
 
 // seeder applies the plan, counting what it created and what it found.
 type seeder struct {
@@ -246,10 +237,8 @@ func apply(ctx context.Context, gdb *gorm.DB, dir *directory.Service, acc *acces
 			return s.created, s.existing, fmt.Errorf("theme %q: %w", th.client, err)
 		}
 	}
-	for _, p := range policies {
-		if err := s.policy(p); err != nil {
-			return s.created, s.existing, fmt.Errorf("policy %q: %w", p.client, err)
-		}
+	if err := s.policy(); err != nil {
+		return s.created, s.existing, fmt.Errorf("sign-in setting: %w", err)
 	}
 	return s.created, s.existing, nil
 }
@@ -507,18 +496,10 @@ func (s *seeder) theme(th theme) error {
 	return nil
 }
 
-// policy sets a sign-in policy that does not exist yet; one that has anything stored is left as
-// it is.
-func (s *seeder) policy(p policy) error {
-	id, name := directory.DefaultSettingsID, "default"
-	if p.client != "" {
-		cl, err := s.dir.ClientBySlug(s.ctx, p.client)
-		if err != nil {
-			return err
-		}
-		id, name = cl.ID, p.client
-	}
-	st, err := s.dir.Settings(s.ctx, id)
+// policy sets the sign-in setting when nothing of it is stored; one that has anything stored is
+// left as it is.
+func (s *seeder) policy() error {
+	st, err := s.dir.Settings(s.ctx, directory.DefaultSettingsID)
 	if err != nil {
 		return err
 	}
@@ -526,25 +507,16 @@ func (s *seeder) policy(p policy) error {
 		s.existing++
 		return nil
 	}
-	patch := p.patch
-	if p.signupFolder != "" {
-		f, err := s.folder(p.signupFolder)
-		if err != nil {
-			return err
-		}
-		patch.SignupFolderID = directory.Change[uuid.UUID]{Set: true, Value: &f}
-	}
-	_, _, err = s.dir.UpdatePolicy(s.ctx, directory.System, id, patch)
-	var locked *directory.LockedError
-	if errors.As(err, &locked) {
-		// A default stored before this seed knew the field: left as it is, and so is the client.
-		fmt.Fprintf(s.out, "skipped sign-in policy %s: %s is locked by the stored default\n", name, locked.Field)
-		s.existing++
-		return nil
-	} else if err != nil {
+	patch := signUp
+	f, err := s.folder(signUpFolder)
+	if err != nil {
 		return err
 	}
-	s.made("sign-in policy %s", name)
+	patch.SignupFolderID = directory.Change[uuid.UUID]{Set: true, Value: &f}
+	if _, err := s.dir.UpdatePolicy(s.ctx, directory.System, patch, nil); err != nil {
+		return err
+	}
+	s.made("sign-in setting")
 	return nil
 }
 

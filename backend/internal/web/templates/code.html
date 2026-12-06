@@ -1,0 +1,14 @@
+{{define "title"}}Check your email · {{.Theme.Wordmark}}{{end}}
+{{define "content"}}
+<h1>Check your email</h1>
+<p class="lede">Enter the code we sent. Valid for 10 minutes.</p>
+<form method="post" action="/login/code">
+  <label><span>Code</span> <input name="code" autocomplete="one-time-code" inputmode="numeric" maxlength="7" placeholder="6 digits" required autofocus></label>
+  <button type="submit">Continue</button>
+</form>
+<form method="post" action="/login/code">
+  <input type="hidden" name="resend" value="1">
+  <button type="submit" class="secondary">Send a new code</button>
+</form>
+<p class="aside"><a href="/login{{with .Flow}}{{with .Return}}?return={{.}}{{end}}{{end}}">Cancel</a></p>
+{{end}}

@@ -17,7 +17,7 @@ order: 12
   [Permissions](/docs/users/permissions/#principals).
 - **The root folder as principal means everyone**, including self-registered users.
 - **`delete` includes `write`.** Whoever may delete a user may change their email address, which is
-  where password-reset links go.
+  where sign-in codes go.
 - **Only `admin` moves.** Neither `write` nor `create` + `delete` let you move an object.
 - **`members` is not enough to add someone**: you also need `read` on the user you add.
 - **Users hold nothing on themselves.** Changing their own username needs an explicit `write` on
@@ -38,8 +38,8 @@ order: 12
 - **Client id and public/confidential never change.** A mistake means a new client.
 - **Secret rotation is immediate**, with no grace period.
 - **Anyone with `write` on a client decides who may sign in to it**, including adding the root folder.
-- **`email_verified` is `false` until the user confirmed the address** (at sign-up, by a password
-  reset link, or by the code or link at their next sign-in), also right after an administrator
+- **`email_verified` is `false` until the user confirmed the address** (at sign-up, or by a code
+  mailed at sign-in), also right after an administrator
   changed it, and for every user once after the upgrade to email verification. Applications that
   refuse unverified addresses refuse those users until their next sign-in.
 - **No consent screen, no per-client claim mapping, no SAML.**
@@ -50,11 +50,13 @@ order: 12
   user signs in again. The same holds when an account expires.
 - **Administrators cannot end a single session of another user.** Disabling the user ends all of
   them; disable and re-enable to "sign someone out everywhere".
-- **Administrators cannot set a password.** They can only send a reset email, so a working mail
-  setup is required; a user with no reachable email cannot be helped except by changing the email
-  (`write`) and sending a reset.
-- **Changing or resetting your password ends long-lived application sign-ins** (`offline_access`),
-  including those made in the browser you changed it in, and so does setting up your first second
+- **Administrators cannot set a password.** They can only send a sign-in mail (**Send sign-in**),
+  which lets a user who has no password yet choose one by a mailed code. A user who forgot their
+  password uses "Forgot your password?", which mails a code only to a confirmed address; a working
+  mail setup is required either way.
+- **Setting a password ends your other sessions and long-lived application sign-ins**
+  (`offline_access`), whether changed in My profile or chosen after a mailed code, including
+  application sign-ins made in the browser you set it in, and so does setting up your first second
   factor: mobile apps and sync clients must be signed in again afterwards.
 - **Pictures, theme images and stylesheets are public**: fetchable without signing in by anyone who
   knows the address.
@@ -62,14 +64,27 @@ order: 12
   zone; an administrator elsewhere sees the same moment, which may fall on another date for them.
 - **The audit log records changes, not sign-ins.**
 
-### Policies and sign-up
+### Sign-in setting and sign-up
 
-- **The default sign-in policy also governs the admin app, at once.** Switching on Require MFA or
-  Require passkey there, or lowering a passkey kind, sends every administrator without that factor
-  to My profile first. Check
-  their pages first: a "Passkey" mark beside the name shows who has one.
-- **A locked field keeps the client's own value.** It springs back into effect if the lock is lifted.
-  Use **Clear** to remove it.
+- **One sign-in setting for everything.** It applies to every application, My profile and the
+  admin app alike. "hr needs a passkey, the wiki a password" or "administrators need more than
+  users" cannot be configured. An application stricter than the rest sends `acr_values=mfa` and
+  must check `acr` in the ID token itself, since a user can strip the parameter from the request.
+- **`mfa` can rest on a mailbox.** While Code by mail is on, a code mailed after the password counts
+  as a second factor, and whoever reads that mailbox can also reset the password. An application
+  that needs a factor on a device checks `amr` for `otp` or `hwk`.
+- **Switching a method off counts at once.** Sessions and application sign-ins that rested on it stop
+  counting (refreshes fail until the user signs in again with an enabled factor), the admin app
+  included. Every administrator without an enabled factor is asked to add one. Check their pages
+  beforehand: "TOTP" and "Passkey" marks show who has what, and the editor counts the users who
+  would need another factor. Your own change is refused unless your sign-in already meets the new
+  setting; if administrators are locked out anyway, the operator sets `IDP_SETTING_SECOND_FACTORS`
+  and restarts.
+- **Passkeys:** a security key without a PIN never signs in alone. With "Passkey alone" off (the
+  built-in), every passkey is a second factor after the password. Whether a
+  passkey is a security key or synced to a cloud account no longer matters.
+- **Switching "Passkey alone" off ends sessions**: every session and application
+  sign-in made without a password ends at once.
 - **Sign-up needs an existing folder.** If the folder is deleted, sign-up closes; it does not fall
   back to another folder.
 - **New sign-ups get whatever the sign-up folder and the folders above it get**: applications that
@@ -78,6 +93,8 @@ order: 12
   block.
 - **Approvers are emailed at most once an hour each.** Check the Awaiting approval filter rather than
   relying on one email per sign-up.
+- **Sign-up is server-wide.** There is no per-application sign-up; keep an application away from
+  new sign-ups by not listing the sign-up folder (or a folder above it) under its Who may sign in.
 - **Settings fixed by the operator's configuration cannot be changed in the admin app**, and are not
   in the audit log.
 
@@ -87,9 +104,10 @@ order: 12
 
 **Someone lost their phone and cannot sign in. What do I do?**
 If they have recovery codes, they use one at the second step. Otherwise, someone with `credentials`
-on the user opens the user, chooses **Remove second factors**, and the user signs in with the password
-alone and sets up a new factor in My profile. If they also forgot the password, send a password reset
-too.
+on the user opens the user, chooses **Remove second factors**, and the user signs in with the password;
+the sign-in asks them to add a new factor while a second factor is switched on (otherwise **Add an authenticator
+app** in My profile). If they also forgot the password, they then use "Forgot your password?" (it
+needs a confirmed address).
 
 **How do I sign someone out of everything right now?**
 Disable the user (actions menu › Disable…). All their sessions and application sign-ins end at once.
@@ -118,7 +136,8 @@ Delegated administrators see their objects' own Audit tabs instead.
 **Someone is in the group, so why can't they sign in to the application?**
 Check, in order: is the group listed under the client's Who may sign in; has the membership expired
 (the members list shows expiries); is the user active (not disabled, expired or awaiting approval);
-does the client's sign-in policy require a factor the user lacks (they see a page saying so).
+does the sign-in setting (or the application's `acr_values=mfa`) require a factor the user lacks
+(they see a page saying so).
 
 **A user was moved and lost access to an application. Why?**
 The application admitted the folder they used to sit in. Admission follows the user's current folder.
@@ -139,26 +158,31 @@ clients' Who may sign in lists are gone; the audit log records what was there, s
 ### For users
 
 **Do I need two-step sign-in?**
-Only if your administrators or an application require it; you will be told when. It is a good idea
-anyway: set up an authenticator app or a passkey in My profile › Security.
+Unless your administrators switched every second factor off, yes; and an application may ask for it
+itself. You will be told when. It is a good idea
+anyway: **Add an authenticator app** or **Add a passkey** in My profile › Security.
 
 **I have a passkey. Do I still need my password?**
-Not for signing in with "Sign in with a passkey". Keep the password anyway: it is the way back if
-your passkeys are lost, and some security keys without a PIN may only work as a second step.
+Usually yes: unless your administrators let passkeys sign in on their own, a passkey is the second
+step after your password. Where they do, "Sign in with a passkey" with its PIN, fingerprint or face
+needs no password. Keep the password anyway: it is the way back if your passkeys are lost, and a
+security key without a PIN only ever works as a second step.
 
 **My security key works in Firefox but Chrome says "Your device can't be used with this site".**
 Chrome and other Chromium browsers only look up a passkey stored on a security key when the key has
 a PIN; without one, "Sign in with a passkey" finds nothing. Sign in with your password and use the
 key as the second step, which works in every browser, or set a PIN on the key (in Chrome: Settings ›
-Privacy and security › Security › Manage security keys). With a PIN the key also signs in alone and
-counts as both steps where two-step sign-in is required.
+Privacy and security › Security › Manage security keys). With a PIN the key also signs in alone,
+where passkeys may sign in on their own, and then counts as both steps.
 
 **I lost my recovery codes but still have my phone.**
-Sign in, open My profile › Security › Recovery codes and issue a new set. The old codes stop working.
+Sign in with your second factor, open My profile › Security and press **New set** on the recovery
+codes line. The old codes stop working.
 
-**Why must I sign in again to change two-step settings?**
-Adding or removing a factor needs a sign-in from the last 15 minutes, so that someone at an unlocked
-computer cannot quietly add their own phone.
+**Why must I confirm it's me to remove a factor?**
+Removing a factor or issuing new recovery codes needs your second factor used within the last 5
+minutes, so that someone at an unlocked computer cannot quietly remove yours. Adding one always runs
+through the sign-in, which asks your password and second factor first.
 
 **Why don't I see an application in My apps?**
 It is listed only if it has a start address configured and you are allowed to sign in to it.
@@ -170,15 +194,16 @@ it.
 
 **Why am I asked to confirm my address?**
 Your email address has not been confirmed since it was last set: an administrator created your
-account or changed your address, or the idp was upgraded. The idp sends password resets only to
-confirmed addresses, and tells applications whether yours is. Enter the code from the message or
-follow its link once; see [Confirming your email address](/docs/users/signing-in/#confirming-your-email-address).
+account or changed your address, or the idp was upgraded. "Forgot your password?" mails a code only to
+confirmed addresses, and the idp tells applications whether yours is. Enter the code from the
+message once; see [Confirming your email address](/docs/users/signing-in/#confirming-your-email-address).
 
 **Can I delete my account?**
 Not yourself. Ask an administrator.
 
-**I didn't get the password reset email.**
-Check your spam folder. Only one email is sent per minute, and only the newest link works. The page
-does not say whether the account exists, so also check that you typed the right username or address.
-No mail is sent to an address that was never confirmed: sign in once (which confirms it), or ask an
-administrator to send you a reset.
+**I didn't get the code.**
+Check your spam folder. At most one code is sent per minute, a few a day, and only the newest one
+works, in the browser that asked for it. The page does not say whether the account exists, so also
+check that you typed the right username or address. "Forgot your password?" sends nothing to an
+address that was never confirmed; a new account's unconfirmed address gets codes only for 7 days
+after an administrator set it: ask an administrator to use **Send sign-in**.

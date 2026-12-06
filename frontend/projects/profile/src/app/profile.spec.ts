@@ -10,7 +10,7 @@ function render(editable: string[], emailVerified = true) {
   TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
   const profile: Profile = {
     id: 'a', username: 'alice', email: 'alice@example.org', email_verified: emailVerified,
-    display_name: 'Alice', given_name: 'Alice', family_name: 'Smith', avatar_url: null, editable,
+    display_name: 'Alice', given_name: 'Alice', family_name: 'Smith', avatar_url: null, editable, version: 'dev',
   };
   TestBed.inject(MeApi).profile.set(profile);
   const fixture = TestBed.createComponent(ProfileSection);

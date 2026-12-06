@@ -18,10 +18,10 @@ lists `email_verified true → false` among its changes when the old address was
 | Memberships | added, changed (renewed), removed, expired |
 | Access | granted, revoked (with principal, permission, target, recursion) |
 | Clients | who may sign in changed, secret rotated |
-| Users | approved; email verified (with how: sign-up, reset, code or link; the address was proven to receive mail, nothing more); picture set or removed; password set (with how: reset, change, sign-up, …); password reset requested; authenticator app added or removed; passkey added, renamed or removed; recovery codes issued |
+| Users | approved; email verified (with how: sign-up or a mailed code; the address was proven to receive mail, nothing more); picture set or removed; password set (with how: a mailed code, change, sign-up, …); sign-in mail sent by an administrator ("Send sign-in"); password removed by an administrator; password reset requested; authenticator app added or removed; passkey added, renamed or removed; recovery codes issued |
 | Settings | sign-in policy changed, theme changed |
 | Directory | set up (the first start) |
-| Sign-ins | succeeded, failed, refused (too many attempts); password reset requested from the sign-in page |
+| Sign-ins | succeeded, failed, refused (too many attempts); sign-in code mailed; password reset requested from the sign-in page |
 
 Changes made by the idp itself, such as a membership expiring overnight or the first administrator
 being created, name **the system** as actor. Changes users make to themselves in My profile name the
@@ -36,10 +36,11 @@ Besides changes, the log records how people get in:
 
 | Action | When | Target | Actor | Detail |
 |---|---|---|---|---|
-| Sign-in succeeded | a session was created, by any method | the user | the user | the methods used, e.g. `pwd otp mfa` |
-| Sign-in failed | a wrong password, passkey, second factor or email code | the user the attempt names, or none | anonymous | the step; for a password the reason (unknown name, wrong password, account disabled or expired, awaiting approval); for a second factor the factor |
-| Sign-in refused (too many attempts) | the first refusal after a run of failures; later refusals in the same delay are only counted | the user the attempt names, or none | anonymous (the user, for a password change) | the step, `by` (whether the account name or the client address is cooling down) and `retry_after` in seconds |
-| Password reset requested | "Forgot password" was submitted | the user the name resolves to, or none | anonymous | `via: forgot` (an administrator's request has the username instead) |
+| Sign-in succeeded | a session was created, by any method | the user | the user | how, in words: the factors (e.g. "Password + Authenticator code", "Passkey with PIN", "Password + Code by mail"), the methods (older events have only these, read the same way) and, for a passkey, "Passkey with PIN" or "Passkey, touch only" |
+| Sign-in failed | a wrong password, passkey, second factor or mailed code | the user the attempt names, or none | anonymous | the step; for a password the reason (unknown name, wrong password, account disabled or expired, awaiting approval); for a second factor the factor |
+| Sign-in refused (too many attempts) | the first refusal after a run of failures; later refusals in the same delay are only counted | the user the attempt names, or none | anonymous | the step, `by` (whether the account name or the client address is cooling down) and `retry_after` in seconds |
+| Sign-in code sent | a code was mailed (never the code itself) | the user | anonymous for a sign-in code; the user for a confirm code (after their password) | `purpose`: `sign-in` (asked by typing the name, or by "Forgot your password?") or `confirm` (email verification) |
+| Password reset requested | "Forgot your password?" was submitted | the user the name resolves to, or none | anonymous | `via: forgot` |
 
 - **Anonymous** is the actor of an attempt by someone not signed in. A failed attempt "on alice" is not
   alice acting, so she is the target, not the actor. Anonymous is shown without a chip and is never

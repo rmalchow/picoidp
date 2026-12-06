@@ -69,14 +69,13 @@ describe('tabs and Access views', () => {
 
   it('a client has Incoming only, and only with acl', () => {
     expect(accessViews(folder(['read', 'acl'], 'client'), true)).toEqual(['incoming']);
-    expect(tabsOf(folder(['read'], 'client'), true)).toEqual(['attributes', 'theming', 'sign-in', 'audit']);
+    expect(tabsOf(folder(['read'], 'client'), true)).toEqual(['attributes', 'theming', 'audit']);
   });
 
   it('Theming for a client only, before Audit', () => {
-    expect(tabsOf(folder(['read', 'acl'], 'client'))).toEqual(['attributes', 'access', 'theming', 'sign-in', 'audit']);
-    expect(tabsOf(folder(['read'], 'client'))).toEqual(['attributes', 'theming', 'sign-in', 'audit']);
+    expect(tabsOf(folder(['read', 'acl'], 'client'))).toEqual(['attributes', 'access', 'theming', 'audit']);
+    expect(tabsOf(folder(['read'], 'client'))).toEqual(['attributes', 'theming', 'audit']);
     expect(tabsOf(folder(['read', 'acl'], 'user'))).not.toContain('theming');
-    expect(tabsOf(folder(['read', 'acl'], 'user'))).not.toContain('sign-in');
   });
 });
 
@@ -97,7 +96,7 @@ describe('words for people', () => {
   it('the Overview states what a delegation allows and does not', () => {
     const bob = folder(['read', 'write', 'credentials']);
     expect(scopeSentence(bob)).toBe(
-      'You can see and change everything in this folder, and send password resets and remove second factors. ' +
+      'You can see and change everything in this folder, and send sign-in mails and remove second factors. ' +
         'You cannot create, delete or move objects, manage group members or grant access.',
     );
     expect(scopeSentence({ ...folder(['read', 'admin']), folder_id: null })).toBe('You can do everything in the whole directory.');

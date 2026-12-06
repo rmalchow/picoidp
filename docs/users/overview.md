@@ -47,8 +47,8 @@ idp's directory.
 ## Signing in, in one paragraph
 
 You sign in with your **username or email address** and your **password**. If you have set up
-two-step sign-in (an authenticator app or a passkey), you are asked for that next. You can also sign in
-with a **passkey alone**, without typing a username. Once signed in, you have a **session** in that
+two-step sign-in (an authenticator app or a passkey), you are asked for that next. Where your
+administrators allow it, you can also sign in with a **passkey alone**, without typing a username. Once signed in, you have a **session** in that
 browser: opening another application that uses the idp does not ask again, unless that application
 demands more (for example a second factor you have not used yet in this session). Details:
 [Signing in and My profile](/docs/users/signing-in/).

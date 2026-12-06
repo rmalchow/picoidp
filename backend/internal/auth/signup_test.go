@@ -42,9 +42,9 @@ func signupEach(t *testing.T, approval bool, fn func(t *testing.T, f *signupFixt
 		if sf.signups, err = f.dir.CreateFolder(ctx, sf.admin, directory.RootID, "signups"); err != nil {
 			t.Fatal(err)
 		}
-		if _, _, err := f.dir.UpdatePolicy(ctx, sf.admin, directory.DefaultSettingsID, directory.PolicyPatch{
+		if _, err := f.dir.UpdatePolicy(ctx, sf.admin, directory.PolicyPatch{
 			AllowSignup: setBool(true), RequireApproval: setBool(approval), SignupFolderID: setID(&sf.signups.ID),
-		}); err != nil {
+		}, nil); err != nil {
 			t.Fatal(err)
 		}
 		fn(t, sf)
@@ -57,8 +57,7 @@ func setID(v *uuid.UUID) directory.Change[uuid.UUID] {
 }
 
 func ninaForm() SignUpForm {
-	return SignUpForm{Username: "nina", Email: "nina@example.org", DisplayName: "Nina Ruiz",
-		Password: ninaPassword, Repeat: ninaPassword, Return: "/profile/"}
+	return SignUpForm{Username: "nina", Email: "nina@example.org", DisplayName: "Nina Ruiz", Return: "/profile/"}
 }
 
 func addrN(i int) Requester {
@@ -78,9 +77,9 @@ func (f *signupFixture) signUp(t *testing.T, form SignUpForm) string {
 	return f.mail.token(t)
 }
 
-func (f *signupFixture) complete(t *testing.T, token, pw string) SignUpResult {
+func (f *signupFixture) complete(t *testing.T, token string) SignUpResult {
 	t.Helper()
-	res, err := f.s.CompleteSignUp(ctx, token, pw, f.fresh(), "")
+	res, err := f.s.CompleteSignUp(ctx, token)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,11 +97,6 @@ func TestSignUpRequest(t *testing.T) {
 				var ie *directory.InvalidError
 				return errors.As(err, &ie) && ie.Field == "username"
 			}},
-			"short password": {func(s *SignUpForm) { s.Password, s.Repeat = "abc", "abc" }, func(err error) bool {
-				var pe *PasswordError
-				return errors.As(err, &pe)
-			}},
-			"mismatch": {func(s *SignUpForm) { s.Repeat = "other horse" }, func(err error) bool { return errors.Is(err, ErrPasswordMismatch) }},
 			"taken": {func(s *SignUpForm) { s.Username = "ALICE" }, func(err error) bool {
 				var ce *directory.ConflictError
 				return errors.As(err, &ce) && ce.Field == "username"
@@ -143,7 +137,7 @@ func TestSignUpRequest(t *testing.T) {
 		}
 
 		// Closed: 403 path, nothing sent.
-		if _, _, err := f.dir.UpdatePolicy(ctx, f.admin, directory.DefaultSettingsID, directory.PolicyPatch{AllowSignup: setBool(false)}); err != nil {
+		if _, err := f.dir.UpdatePolicy(ctx, f.admin, directory.PolicyPatch{AllowSignup: setBool(false)}, nil); err != nil {
 			t.Fatal(err)
 		}
 		if err := f.s.RequestSignUp(ctx, ninaForm(), addrN(3)); !errors.Is(err, ErrSignupClosed) || len(f.mail.sent) != 1 {
@@ -170,7 +164,7 @@ func TestSignUpThrottle(t *testing.T) {
 			form.Email = fmt.Sprintf("n%d@example.org", i)
 			_ = f.s.RequestSignUp(ctx, form, requester)
 		}
-		if _, err := f.s.Login(ctx, "alice", "correct horse battery", "/profile/", requester, "", nil); err != nil {
+		if _, err := f.s.Login(ctx, "", "alice", "correct horse battery", "/profile/", requester, ""); err != nil {
 			t.Errorf("sign-in after sign-ups: %v", err)
 		}
 	})
@@ -237,8 +231,8 @@ func TestSignUpToken(t *testing.T) {
 		}
 		st := rows[0]
 		raw, _ := json.Marshal(st)
-		if strings.Contains(string(raw), ninaPassword) || strings.Contains(string(raw), token) || !strings.HasPrefix(st.PasswordHash, "$argon2id$") {
-			t.Errorf("password or token stored: %s", raw)
+		if strings.Contains(string(raw), token) {
+			t.Errorf("token stored: %s", raw)
 		}
 		if st.ID.Version() != 7 || st.Username != "nina" || st.DisplayName != "Nina Ruiz" || st.ReturnTarget != "/profile/" ||
 			st.TokenHash != tokenHash(token) || !st.ExpiresAt.Equal(st.CreatedAt.Add(SignupTTL)) {
@@ -246,7 +240,7 @@ func TestSignUpToken(t *testing.T) {
 		}
 		// Expired: the same token 24 hours on.
 		*f.clock = f.clock.Add(SignupTTL)
-		if r := f.complete(t, token, ninaPassword); r.Status != SignUpInvalid {
+		if r := f.complete(t, token); r.Status != SignUpInvalid {
 			t.Errorf("expired: %+v", r)
 		}
 		if r, _ := f.s.OpenSignUp(ctx, token); r.Status != SignUpInvalid {
@@ -294,57 +288,63 @@ func TestSignUpComplete(t *testing.T) {
 		if r, err := f.s.OpenSignUp(ctx, token); err != nil || r.Status != SignUpReady || r.Username != "nina" || r.Email != "nina@example.org" {
 			t.Errorf("open: %+v %v", r, err)
 		}
-		// Wrong password: nothing, then throttled.
-		for range 5 {
-			if r := f.complete(t, token, "wrong horse"); r.Status != SignUpWrongPassword {
-				t.Errorf("wrong password: %+v", r)
-			}
-		}
-		var th *ThrottledError
-		if _, err := f.s.CompleteSignUp(ctx, token, ninaPassword, f.fresh(), ""); !errors.As(err, &th) {
-			t.Errorf("sixth: %v", err)
-		}
 		if _, err := f.dir.UserByLogin(ctx, "nina"); !errors.Is(err, directory.ErrNotFound) {
-			t.Error("created by a wrong password")
+			t.Error("created by opening the link")
 		}
-		*f.clock = f.clock.Add(2 * time.Minute)
 
-		// Created and signed in; the previous session ended.
+		// Created, without a password; the flow continues at "Choose a password".
 		prev := f.login(t, "correct horse battery")
-		res, err := f.s.CompleteSignUp(ctx, token, ninaPassword, f.fresh(), prev)
-		if err != nil || res.Status != SignUpCreated || res.Cookie == "" || res.Return != "/profile/" {
+		res, err := f.s.CompleteSignUp(ctx, token)
+		if err != nil || res.Status != SignUpCreated || res.Flow == "" || res.Return != "/profile/" {
 			t.Fatalf("complete: %+v %v", res, err)
+		}
+		nina, err := f.dir.UserByLogin(ctx, "nina")
+		if err != nil || nina.FolderID != f.signups.ID || !nina.EmailVerified || !nina.Active(f.s.now()) {
+			t.Fatalf("nina: %+v %v", nina, err)
+		}
+		if h, _ := storedHash(f.gdb, nina.ID); h != "" {
+			t.Error("a password before the flow chose one")
+		}
+		if p, err := f.s.NewPasswordPage(ctx, res.Flow); err != nil || p.Name != "nina" || p.Return != "/profile/" {
+			t.Errorf("new-password page: %+v %v", p, err)
+		}
+		// Her password, then the session (the setting needs nothing here), the previous session ended;
+		// no confirm code: the link proved the address.
+		n := len(f.mail.sent)
+		out, ret, err := f.s.SetNewPassword(ctx, res.Flow, ninaPassword, requester, prev)
+		if err != nil || out.Cookie == "" || ret != "/profile/" {
+			t.Fatalf("new password: %+v %q %v", out, ret, err)
+		}
+		for _, m := range f.mail.sent[n:] {
+			if m.Template == mail.Code {
+				t.Error("a confirm code after the sign-up link")
+			}
 		}
 		if f.valid(t, prev) {
 			t.Error("previous session kept")
 		}
-		cur, _ := f.s.Session(ctx, res.Cookie)
-		if cur == nil || cur.User.Username != "nina" || cur.Session.AMR != "pwd" || cur.User.FolderID != f.signups.ID || !cur.User.Active(f.s.now()) {
+		cur, _ := f.s.Session(ctx, out.Cookie)
+		if cur == nil || cur.User.ID != nina.ID || cur.Session.AMR != "pwd" || cur.Session.Factors != "password" {
 			t.Errorf("session: %+v", cur)
 		}
 		var evs []directory.AuditEvent
-		f.gdb.Where("target_id = ? AND action IN ?", cur.User.ID, []string{"user.create", "user.password.set"}).Find(&evs)
+		f.gdb.Where("target_id = ? AND action IN ?", nina.ID, []string{"user.create", "user.password.set"}).Find(&evs)
 		if len(evs) != 2 || evs[0].ActorName != "nina" || evs[1].ActorName != "nina" || !slices.ContainsFunc(evs, func(e directory.AuditEvent) bool {
-			return e.Detail == `{"via":"signup"}`
+			return e.Action == "user.password.set" && e.Detail == `{"via":"signup"}`
 		}) {
 			t.Errorf("events: %+v", evs)
 		}
-		// The sign-up link proved her address: verified, and she signs in with her password
-		// without the email verification step.
-		if !cur.User.EmailVerified {
-			t.Error("signed-up user unverified")
-		}
-		if o, err := f.s.Login(ctx, "nina", ninaPassword, "/profile/", requester, "", nil); err != nil || o.Cookie == "" {
+		if o, err := f.s.Login(ctx, "", "nina", ninaPassword, "/profile/", requester, ""); err != nil || o.Cookie == "" {
 			t.Errorf("sign-in: %+v %v", o, err)
 		}
 		// Replays: again, and after deletion.
-		if r := f.complete(t, token, ninaPassword); r.Status != SignUpExists {
+		if r := f.complete(t, token); r.Status != SignUpExists {
 			t.Errorf("again: %+v", r)
 		}
 		if err := f.dir.DeleteUser(ctx, f.admin, cur.User.ID); err != nil {
 			t.Fatal(err)
 		}
-		if r := f.complete(t, token, ninaPassword); r.Status != SignUpExists {
+		if r := f.complete(t, token); r.Status != SignUpExists {
 			t.Errorf("after rejection: %+v", r)
 		}
 		if strings.Contains(f.log.String(), token) {
@@ -357,10 +357,10 @@ func TestSignUpReplays(t *testing.T) {
 	signupEach(t, false, func(t *testing.T, f *signupFixture) {
 		// Two links for the same person: the second finds the account (#4).
 		first, second := f.signUp(t, ninaForm()), f.signUp(t, ninaForm())
-		if r := f.complete(t, first, ninaPassword); r.Status != SignUpCreated {
+		if r := f.complete(t, first); r.Status != SignUpCreated {
 			t.Fatalf("first: %+v", r)
 		}
-		if r := f.complete(t, second, ninaPassword); r.Status != SignUpExists {
+		if r := f.complete(t, second); r.Status != SignUpExists {
 			t.Errorf("second link: %+v", r)
 		}
 		// Username taken by someone else meanwhile.
@@ -370,7 +370,7 @@ func TestSignUpReplays(t *testing.T) {
 		if _, err := f.dir.CreateUser(ctx, f.admin, directory.RootID, directory.UserInput{Username: "omar", Email: "other@example.org", Enabled: true}); err != nil {
 			t.Fatal(err)
 		}
-		for _, r := range []SignUpResult{must(f.s.OpenSignUp(ctx, omar)), f.complete(t, omar, ninaPassword)} {
+		for _, r := range []SignUpResult{must(f.s.OpenSignUp(ctx, omar)), f.complete(t, omar)} {
 			if r.Status != SignUpTaken || r.Field != "username" || r.Email != "omar@example.org" {
 				t.Errorf("taken username: %+v", r)
 			}
@@ -381,55 +381,46 @@ func TestSignUpReplays(t *testing.T) {
 		if _, err := f.dir.CreateUser(ctx, f.admin, directory.RootID, directory.UserInput{Username: "patricia", Email: "PAT@example.org", Enabled: true}); err != nil {
 			t.Fatal(err)
 		}
-		if r := f.complete(t, pat, ninaPassword); r.Status != SignUpTaken || r.Field != "email" {
+		if r := f.complete(t, pat); r.Status != SignUpTaken || r.Field != "email" {
 			t.Errorf("taken email: %+v", r)
 		}
 		// Switched off, folder deleted.
 		form.Username, form.Email = "quinn", "quinn@example.org"
 		quinn := f.signUp(t, form)
-		if _, _, err := f.dir.UpdatePolicy(ctx, f.admin, directory.DefaultSettingsID, directory.PolicyPatch{AllowSignup: setBool(false)}); err != nil {
+		if _, err := f.dir.UpdatePolicy(ctx, f.admin, directory.PolicyPatch{AllowSignup: setBool(false)}, nil); err != nil {
 			t.Fatal(err)
 		}
-		if r := f.complete(t, quinn, ninaPassword); r.Status != SignUpClosed {
+		if r := f.complete(t, quinn); r.Status != SignUpClosed {
 			t.Errorf("switched off: %+v", r)
 		}
-		if _, _, err := f.dir.UpdatePolicy(ctx, f.admin, directory.DefaultSettingsID, directory.PolicyPatch{AllowSignup: setBool(true)}); err != nil {
+		if _, err := f.dir.UpdatePolicy(ctx, f.admin, directory.PolicyPatch{AllowSignup: setBool(true)}, nil); err != nil {
 			t.Fatal(err)
 		}
 		other, _ := f.dir.CreateFolder(ctx, f.admin, directory.RootID, "other")
-		if _, _, err := f.dir.UpdatePolicy(ctx, f.admin, directory.DefaultSettingsID, directory.PolicyPatch{SignupFolderID: setID(&other.ID)}); err != nil {
+		if _, err := f.dir.UpdatePolicy(ctx, f.admin, directory.PolicyPatch{SignupFolderID: setID(&other.ID)}, nil); err != nil {
 			t.Fatal(err)
 		}
 		if err := f.dir.DeleteFolder(ctx, f.admin, other.ID); err != nil {
 			t.Fatal(err)
 		}
-		if r := f.complete(t, quinn, ninaPassword); r.Status != SignUpClosed {
+		if r := f.complete(t, quinn); r.Status != SignUpClosed {
 			t.Errorf("folder deleted: %+v", r)
 		}
 		// Altered by one character; 25 hours later.
-		if _, _, err := f.dir.UpdatePolicy(ctx, f.admin, directory.DefaultSettingsID, directory.PolicyPatch{SignupFolderID: setID(&f.signups.ID)}); err != nil {
+		if _, err := f.dir.UpdatePolicy(ctx, f.admin, directory.PolicyPatch{SignupFolderID: setID(&f.signups.ID)}, nil); err != nil {
 			t.Fatal(err)
 		}
 		alt := []byte(quinn)
 		alt[len(alt)/2] ^= 1
-		if r := f.complete(t, string(alt), ninaPassword); r.Status != SignUpInvalid {
+		if r := f.complete(t, string(alt)); r.Status != SignUpInvalid {
 			t.Errorf("altered: %+v", r)
 		}
 		// A token no pending sign-up has.
-		if r := f.complete(t, strings.Repeat("A", signupTokenLen), ninaPassword); r.Status != SignUpInvalid {
+		if r := f.complete(t, strings.Repeat("A", signupTokenLen)); r.Status != SignUpInvalid {
 			t.Errorf("unknown token: %+v", r)
 		}
-		// A hash under an unknown pepper.
-		hb, _ := NewHasher(pepperB, nil).Hash(ctx, ninaPassword)
-		unknown := f.pending(t, pendingSignup{Username: "ursula", Email: "u@example.org", DisplayName: "u", PasswordHash: hb}, f.s.now().Add(time.Hour))
-		if r := f.complete(t, unknown, ninaPassword); r.Status != SignUpInvalid {
-			t.Errorf("unknown pepper POST: %+v", r)
-		}
-		if r := must(f.s.OpenSignUp(ctx, unknown)); r.Status != SignUpInvalid {
-			t.Errorf("unknown pepper GET: %+v", r)
-		}
 		// The quinn link works again once open (expiry: TestSignUpToken).
-		if r := f.complete(t, quinn, ninaPassword); r.Status != SignUpCreated {
+		if r := f.complete(t, quinn); r.Status != SignUpCreated {
 			t.Errorf("reopened: %+v", r)
 		}
 	})
@@ -456,8 +447,8 @@ func TestSignUpApproval(t *testing.T) {
 		}
 		token := f.signUp(t, ninaForm())
 		before := len(f.mail.sent)
-		res := f.complete(t, token, ninaPassword)
-		if res.Status != SignUpAwaiting || res.Cookie != "" {
+		res := f.complete(t, token)
+		if res.Status != SignUpAwaiting || res.Flow != "" {
 			t.Fatalf("awaiting: %+v", res)
 		}
 		if n := f.count(t, &Session{}); n != 0 {
@@ -474,30 +465,32 @@ func TestSignUpApproval(t *testing.T) {
 			d["ListLink"] != "https://www.idp.acmealias.org/admin/users?awaiting=1" {
 			t.Errorf("approval data: %+v", d)
 		}
-		// Sign-in: awaiting only with the right password.
-		if _, err := f.s.Login(ctx, "nina", ninaPassword, "/profile/", requester, "", nil); !errors.Is(err, ErrAwaitingApproval) {
-			t.Errorf("awaiting sign-in: %v", err)
+		// Sign-in while awaiting: no password yet, and no sign-in code until approved.
+		if o, err := f.s.StartSignIn(ctx, "nina", "", addrN(97)); err != nil || o.Next != NextPassword || len(f.mail.sent) != before+1 {
+			t.Errorf("awaiting sign-in: %+v %v", o, err)
 		}
-		if _, err := f.s.Login(ctx, "nina", "wrong horse", "/profile/", requester, "", nil); !errors.Is(err, ErrBadCredentials) {
-			t.Errorf("awaiting, wrong password: %v", err)
+		if _, err := f.s.Login(ctx, "", "nina", "wrong horse", "/profile/", requester, ""); !errors.Is(err, ErrBadCredentials) {
+			t.Errorf("awaiting, a password: %v", err)
 		}
 		// Forgot password: nothing for an awaiting user.
 		n := len(f.mail.sent)
-		_ = f.s.RequestReset(ctx, "nina", addrN(99))
+		if out, err := f.s.StartSignIn(ctx, "nina", "", addrN(99)); err == nil {
+			_, _ = f.s.Forgot(ctx, out.Flow, "", addrN(99))
+		}
 		if len(f.mail.sent) != n {
 			t.Error("reset mail to an awaiting user")
 		}
 		// A session inserted by hand is deleted on use, and purged.
 		cookie, th := newToken()
 		now := f.s.ts()
-		if err := f.gdb.Create(&Session{ID: uuid.Must(uuid.NewV7()), TokenHash: th, UserID: nina.ID, AuthTime: now, AMR: "pwd",
+		if err := f.gdb.Create(&Session{ID: uuid.Must(uuid.NewV7()), TokenHash: th, UserID: nina.ID, AuthTime: now, AMR: "pwd", Factors: "password",
 			LastSeenAt: now, ExpiresAt: now.Add(time.Hour)}).Error; err != nil {
 			t.Fatal(err)
 		}
 		if f.valid(t, cookie) || f.count(t, &Session{}) != 0 {
 			t.Error("awaiting user's session kept")
 		}
-		f.gdb.Create(&Session{ID: uuid.Must(uuid.NewV7()), TokenHash: th, UserID: nina.ID, AuthTime: now, AMR: "pwd", LastSeenAt: now, ExpiresAt: now.Add(time.Hour)})
+		f.gdb.Create(&Session{ID: uuid.Must(uuid.NewV7()), TokenHash: th, UserID: nina.ID, AuthTime: now, AMR: "pwd", Factors: "password", LastSeenAt: now, ExpiresAt: now.Add(time.Hour)})
 		if _, err := f.s.PurgeExpired(ctx, f.s.now()); err != nil || f.count(t, &Session{}) != 0 {
 			t.Errorf("purge kept the awaiting user's session: %v", err)
 		}
@@ -506,7 +499,7 @@ func TestSignUpApproval(t *testing.T) {
 		form := ninaForm()
 		form.Username, form.Email = "omar", "omar@example.org"
 		n = len(f.mail.sent)
-		if r := f.complete(t, f.signUp(t, form), ninaPassword); r.Status != SignUpAwaiting {
+		if r := f.complete(t, f.signUp(t, form)); r.Status != SignUpAwaiting {
 			t.Fatal(r)
 		}
 		if len(f.mail.sent) != n+1 {
@@ -518,7 +511,7 @@ func TestSignUpApproval(t *testing.T) {
 		if _, err := f.dir.UpdateUser(ctx, f.admin, nina.ID, directory.UserPatch{Enabled: &disabled}); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := f.s.Login(ctx, "nina", ninaPassword, "/profile/", requester, "", nil); !errors.Is(err, ErrBadCredentials) {
+		if _, err := f.s.Login(ctx, "", "nina", ninaPassword, "/profile/", requester, ""); !errors.Is(err, ErrBadCredentials) {
 			t.Errorf("disabled awaiting: %v", err)
 		}
 		// SendApproved: not to a disabled user, to an active one.
@@ -535,13 +528,17 @@ func TestSignUpApproval(t *testing.T) {
 			f.mail.sent[n].Data["Link"] != "https://www.idp.acmealias.org/login" {
 			t.Errorf("approved mail: %+v", f.mail.sent[n:])
 		}
+		// Approved: his first sign-in is a sign-in code, then a password.
+		if o, err := f.s.StartSignIn(ctx, "omar", "/profile/", addrN(98)); err != nil || o.Next != NextCode {
+			t.Errorf("approved user's sign-in: %+v %v", o, err)
+		}
 
 		// Nobody holds write: a warning naming the user.
 		if err := f.gdb.Where("principal_id = ?", uma.ID).Delete(&access.Entry{}).Error; err != nil {
 			t.Fatal(err)
 		}
 		form.Username, form.Email = "rita", "rita@example.org"
-		if r := f.complete(t, f.signUp(t, form), ninaPassword); r.Status != SignUpAwaiting {
+		if r := f.complete(t, f.signUp(t, form)); r.Status != SignUpAwaiting {
 			t.Fatal(r)
 		}
 		rita, _ := f.dir.UserByLogin(ctx, "rita")
@@ -557,8 +554,8 @@ func TestSignUpApproval(t *testing.T) {
 func TestSignUpPurge(t *testing.T) {
 	signupEach(t, false, func(t *testing.T, f *signupFixture) {
 		now := f.s.now()
-		f.pending(t, pendingSignup{Username: "old", Email: "old@example.org", DisplayName: "old", PasswordHash: "h"}, now.Add(-time.Minute))
-		f.pending(t, pendingSignup{Username: "new", Email: "new@example.org", DisplayName: "new", PasswordHash: "h"}, now.Add(time.Hour))
+		f.pending(t, pendingSignup{Username: "old", Email: "old@example.org", DisplayName: "old"}, now.Add(-time.Minute))
+		f.pending(t, pendingSignup{Username: "new", Email: "new@example.org", DisplayName: "new"}, now.Add(time.Hour))
 		if n, err := f.s.PurgeExpired(ctx, now); err != nil || n != 1 {
 			t.Errorf("purge: %d %v", n, err)
 		}

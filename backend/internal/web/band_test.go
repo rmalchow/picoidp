@@ -49,9 +49,9 @@ func newBandFixture(t *testing.T, gdb *gorm.DB) *bandFixture {
 		t.Fatal(err)
 	}
 	root := directory.RootID
-	if _, _, err := f.dir.UpdatePolicy(ctx, directory.System, directory.DefaultSettingsID, directory.PolicyPatch{
-		AllowSignup: on(), SignupFolderID: directory.Change[uuid.UUID]{Set: true, Value: &root}, Overridable: &directory.PolicyFields,
-	}); err != nil {
+	if _, err := f.dir.UpdatePolicy(ctx, directory.System, directory.PolicyPatch{
+		AllowSignup: on(), SignupFolderID: directory.Change[uuid.UUID]{Set: true, Value: &root},
+	}, nil); err != nil {
 		t.Fatal(err)
 	}
 	return f
@@ -140,24 +140,16 @@ func TestBandLaterPages(t *testing.T) {
 		// alice: second factor pending.
 		f.enrolTOTP(t, f.login(t, "alice"))
 		resp := f.do(t, "POST", "/login", "", url.Values{"login": {"alice"}, "password": {testPassword}, "return": {jellyfinAuth()}})
-		p := cookieOf(resp, pendingCookie)
+		p := cookieOf(resp, signInCookie)
 		if resp.StatusCode != 303 || resp.Header.Get("Location") != "/login/mfa" || p == nil {
 			t.Fatalf("password step: %d %q", resp.StatusCode, resp.Header.Get("Location"))
 		}
 		wantBand(t, "/login/mfa", body(f.send(t, "GET", "/login/mfa", nil, []*http.Cookie{p})), "Signing in to", "Jellyfin")
 
-		// bob: email verification pending.
+		// bob: his address is not verified, a confirm code is pending.
 		f.setVerified(t, "bob", false)
-		v := toEmailStep(t, f.do(t, "POST", "/login", "", url.Values{"login": {"bob"}, "password": {testPassword}, "return": {jellyfinAuth()}}))
-		wantBand(t, "/login/email", body(f.send(t, "GET", "/login/email", nil, []*http.Cookie{v})), "Signing in to", "Jellyfin")
-		// The page the verification link opens: none.
-		_, link := f.verifyMail(t)
-		resp = f.do(t, "GET", link, "", nil)
-		if page := body(resp); resp.StatusCode != 200 {
-			t.Errorf("link page: %d", resp.StatusCode)
-		} else {
-			wantNoBand(t, "email verification link", page)
-		}
+		v := toCodeStep(t, f.do(t, "POST", "/login", "", url.Values{"login": {"bob"}, "password": {testPassword}, "return": {jellyfinAuth()}}))
+		wantBand(t, "/login/code", body(f.send(t, "GET", "/login/code", nil, []*http.Cookie{v})), "Signing in to", "Jellyfin")
 	})
 }
 
@@ -181,6 +173,14 @@ func TestBandSignupPages(t *testing.T) {
 		}
 		// "Signing in to" on the sign-in page of the same request.
 		wantBand(t, "/login", body(f.do(t, "GET", loginFor(jellyfinAuth()), "", nil)), "Signing in to", "Jellyfin")
+		// And on the password page that follows the first page.
+		resp = f.do(t, "POST", "/login", "", url.Values{"login": {"alice"}, "return": {jellyfinAuth()}})
+		name := cookieOf(resp, signInCookie)
+		if resp.StatusCode != 303 || name == nil {
+			t.Fatalf("first page: %d", resp.StatusCode)
+		}
+		page := body(f.do(t, "GET", resp.Header.Get("Location"), "", nil, "Cookie", signInCookie+"="+name.Value))
+		wantBand(t, "/login/password", page, "Signing in to", "Jellyfin")
 	})
 }
 
@@ -190,7 +190,6 @@ func TestBandPagesWithout(t *testing.T) {
 		for _, target := range []string{
 			"/login",
 			loginFor("/profile/"),
-			"/password/forgot?return=" + url.QueryEscape(jellyfinAuth()),
 		} {
 			resp := f.do(t, "GET", target, "", nil)
 			if page := body(resp); resp.StatusCode != 200 {
@@ -235,7 +234,7 @@ func TestBandErrorPage(t *testing.T) {
 func TestBandAdminClient(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
 		f := newAdminFixture(t, gdb, "https://"+adminHost)
-		ret := "/oauth2/authorize?" + url.Values{"client_id": {oidc.AdminClientSlug}, "redirect_uri": {"https://" + adminHost + "/login/callback"},
+		ret := "/oauth2/authorize?" + url.Values{"client_id": {oidc.AdminClientSlug}, "redirect_uri": {"https://" + adminHost + "/admin/login/callback"},
 			"response_type": {"code"}, "scope": {"openid"}, "state": {"s"}}.Encode()
 		resp := f.req("GET", baseHost, loginFor(ret), nil)
 		if page := body(resp); resp.StatusCode != 200 {
@@ -250,7 +249,7 @@ func TestBandClientChangedDuringFlow(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
 		f := newBandFixture(t, gdb)
 		f.enrolTOTP(t, f.login(t, "alice"))
-		p := cookieOf(f.do(t, "POST", "/login", "", url.Values{"login": {"alice"}, "password": {testPassword}, "return": {jellyfinAuth()}}), pendingCookie)
+		p := cookieOf(f.do(t, "POST", "/login", "", url.Values{"login": {"alice"}, "password": {testPassword}, "return": {jellyfinAuth()}}), signInCookie)
 		if p == nil {
 			t.Fatal("no pending sign-in")
 		}
@@ -365,7 +364,7 @@ func TestBandLookupError(t *testing.T) {
 		w := httptest.NewRecorder()
 		mux.ServeHTTP(w, httptest.NewRequest("GET", loginFor(jellyfinAuth()), nil))
 		fail.Store(false)
-		if w.Code != 200 || !strings.Contains(w.Body.String(), `name="password"`) {
+		if w.Code != 200 || !strings.Contains(w.Body.String(), `name="login"`) {
 			t.Fatalf("page not served: %d", w.Code)
 		}
 		wantNoBand(t, "lookup error", w.Body.String())
@@ -388,7 +387,7 @@ func TestBandStepUp(t *testing.T) {
 		f := newBandFixture(t, gdb)
 		cookie := f.login(t, "alice")
 		f.enrolTOTP(t, cookie)
-		setPolicy(t, f.dir, f.jellyfin.ID, directory.PolicyPatch{RequireMFA: on()})
+		setSecondFactors(t, f.dir, "totp", "passkey")
 		u := location(t, f.do(t, "GET", jellyfinAuth(), cookie, nil))
 		if u.Path != "/login/mfa" || u.Query().Get("return") == "" {
 			t.Fatalf("authorize: %s", u)

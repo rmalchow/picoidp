@@ -36,36 +36,36 @@ in the same transaction.
 - **THEN** it is refused with 413 and the object is unchanged
 
 ### Requirement: Caller
-Without `IDP_ADMIN_URL`, the caller SHALL be the user of the request's idp session, provided that session
-meets the default's sign-in policy; a session that does not SHALL be answered as no caller, and SHALL NOT
-be ended. On the admin host, the
-caller SHALL be the user of the request's admin session, provided its methods meet the default's
-sign-in policy, and the idp session cookie SHALL be neither read
-nor set there. A cookie that names no valid session SHALL be cleared.
+In both layouts, the caller SHALL be the user of the request's admin session, provided its stored
+factor kinds meet the sign-in setting at the time of the request; the idp session cookie SHALL NOT make
+anyone the caller, and on the admin host it SHALL be neither read nor set. An admin session that does
+not meet the setting SHALL be answered as no caller and SHALL NOT be ended by that. A cookie that names
+no valid admin session SHALL be cleared.
 
 #### Scenario: One host
-- **WHEN** `IDP_ADMIN_URL` is unset and alice's browser sends her idp session cookie to `GET /api/session`
+- **WHEN** `IDP_ADMIN_URL` is unset and alice's browser sends her admin session cookie to `GET /api/session`
 - **THEN** the response names alice
 
+#### Scenario: Idp session alone
+- **WHEN** `IDP_ADMIN_URL` is unset and alice's browser sends only her idp session cookie to `GET /api/session`
+- **THEN** it is answered with 401
+
 #### Scenario: Ended admin session
-- **WHEN** a request on the admin host carries an admin session cookie whose admin session has ended
+- **WHEN** a request carries an admin session cookie whose admin session has ended
 - **THEN** it is answered with 401 and the cookie is cleared
 
-#### Scenario: One host, policy not met
-- **WHEN** `IDP_ADMIN_URL` is unset, the default requires a second factor, and alice's idp session's level is `pwd`
+#### Scenario: Setting not met
+- **WHEN** a second factor is required and alice's admin session's factors are `password`
 - **THEN** `GET /api/session` is answered with 401, and her idp session remains valid for the profile app
 
-#### Scenario: One host, overrides ignored
-- **WHEN** `IDP_ADMIN_URL` is unset, the default lets clients override `require_mfa` and sets it off, crm sets it on, and alice's idp session's level is `pwd`
-- **THEN** `GET /api/session` names alice
-
 ### Requirement: Built-in admin client
-While `IDP_ADMIN_URL` is set, the idp SHALL have a built-in public client `idp-admin` that admits every
-active user, is allowed only `authorization_code`, and has `<admin URL>/login/callback` as its only
-redirect URI and no post-logout redirect URI. It SHALL be known to the authorization endpoint only; the
-token, revocation, introspection and logout endpoints SHALL treat it as an unknown client. It SHALL NOT be a directory object: no listing, search, read, write, move, delete or
-ACL entry SHALL reach it. The client id `idp-admin` SHALL NOT be available to directory clients. Without
-`IDP_ADMIN_URL` the client SHALL NOT exist.
+The idp SHALL have a built-in public client `idp-admin` that admits every active user, is allowed only
+`authorization_code`, and has `<admin origin>/admin/login/callback` as its only redirect URI, where the
+admin origin is `IDP_ADMIN_URL`, or `IDP_BASE_URL` while that is unset, and no post-logout redirect URI.
+It SHALL be known to the authorization endpoint only; the token, revocation, introspection and logout
+endpoints SHALL treat it as an unknown client. It SHALL NOT be a directory object: no listing, search,
+read, write, move, delete or ACL entry SHALL reach it. The client id `idp-admin` SHALL NOT be available
+to directory clients.
 
 #### Scenario: Not at the token endpoint
 - **WHEN** a request to `/oauth2/token` names `client_id=idp-admin`
@@ -80,102 +80,62 @@ ACL entry SHALL reach it. The client id `idp-admin` SHALL NOT be available to di
 - **THEN** the creation is refused as a conflict on the client id
 
 #### Scenario: One host
-- **WHEN** `IDP_ADMIN_URL` is unset and `/oauth2/authorize` names `client_id=idp-admin`
-- **THEN** the response is the error page for an invalid request
-
-### Requirement: Admin sign-in on a separate host
-On the admin host, `GET /login` SHALL start an authorization-code flow with PKCE (`S256`) and a random
-`state` for the built-in admin client against the base host's `/oauth2/authorize`, keeping the state, the
-code verifier and the return target only in a host-only cookie valid for at most 10 minutes, one cookie
-per flow so that concurrent flows do not disturb each other. The return
-target SHALL obey the rule for sign-in return targets, with `/admin/` as the default. `GET /login/callback`
-SHALL accept a response only when the cookie of its flow is present and valid, its `state` equals the response's and
-`iss` equals the issuer; it SHALL then redeem the code within the binary, set the admin session cookie,
-clear that flow's cookie and redirect to the return target. A callback whose response carries no `error`
-and whose `iss` equals the issuer, but which has no valid flow cookie with its `state`, SHALL redeem
-nothing, set no cookie and start a new sign-in with the default return target, unless its flow was itself
-started this way; a flow started this way SHALL be recognisable from its response alone, without
-cookies. Every other failed callback, including one of a restarted flow, SHALL set no session and SHALL
-answer with a page offering to start again.
-
-#### Scenario: Signed in on the base host
-- **WHEN** alice, signed in on the base host, opens `/admin/` on the admin host
-- **THEN** after redirects through the base host's `/oauth2/authorize`, without a form, her browser holds an admin session and is back at `/admin/`
-
-#### Scenario: State mismatch
-- **WHEN** `/login/callback` arrives with a valid code and a `state` other than the flow cookie's
-- **THEN** no admin session is set and the code is not redeemed
-
-#### Scenario: Two tabs
-- **WHEN** two admin tabs start the sign-in at the same time and both reach `/login/callback`
-- **THEN** both callbacks succeed
-
-#### Scenario: Foreign return target
-- **WHEN** `/login?return=//evil.example/` is followed on the admin host through a successful sign-in
-- **THEN** the browser ends at `/admin/`
-
-#### Scenario: Flow cookie expired
-- **WHEN** alice starts the admin sign-in at 09:07, completes the base host's sign-in at 10:44, and her browser reaches `/login/callback` without the flow cookie
-- **THEN** after redirects through the admin host's `/login` and the base host's `/oauth2/authorize`, without a form, her browser holds an admin session and is at `/admin/`
-
-#### Scenario: Cookies blocked
-- **WHEN** alice, signed in on the base host, starts the admin sign-in in a browser that keeps no cookies for the admin host
-- **THEN** after one restart the callback answers with the page offering to start again, and no further redirect follows
-
-#### Scenario: Forged callback
-- **WHEN** alice's browser is sent to `/login/callback` with mallory's code and a `state` of no flow of alice's
-- **THEN** mallory's code is not redeemed, no admin session is set, and the browser is sent to start a new sign-in
-
-#### Scenario: Refused at the base host
-- **WHEN** `/login/callback` arrives with `error=access_denied` and no flow cookie
-- **THEN** the response is the page offering to start again
+- **WHEN** `IDP_ADMIN_URL` is unset
+- **THEN** the redirect URI of `idp-admin` is `<IDP_BASE_URL>/admin/login/callback`
 
 ### Requirement: Admin session
 An admin session SHALL be identified by a cookie `__Host-idp_admin` (host-only, `Path=/`, Secure,
-HttpOnly, SameSite=Lax) holding 256 random bits, stored only as a hash. It SHALL be valid only while the
-idp session it was signed in through is valid, while its user is active, and for at most 8 hours after
-sign-in; it SHALL end with that idp session, whichever way that session ends, and SHALL NOT become valid
-again. Each use of an admin session SHALL count as a use of that idp session. Its code SHALL be usable
-once. An admin session whose methods do not meet the default's sign-in policy SHALL NOT make its user
-the caller, and SHALL NOT be ended or revoked by that.
+HttpOnly, SameSite=Strict) holding 256 random bits, stored only as a hash, and SHALL be made only by
+redeeming a code of the built-in admin client whose idp session proved a factor its user holds within
+the last 5 minutes. It SHALL record the factor kinds of the sign-in it was made from. It SHALL end after
+1 hour without a request, 8 hours after it was made, with the idp session it was made from, whichever
+way that session ends, when its user is no longer active, when the browser holding it enters the
+administration again, and when a password of its user is set or deleted or a factor added, replaced or
+removed, or recovery codes issued, whoever does it and from whichever session, except that a change in
+My profile keeps the admin sessions made from the idp session making it; it SHALL NOT become valid
+again. Each use of an admin session SHALL count as a use of that idp session. Its code
+SHALL be usable once. An admin session whose factor kinds do not meet the setting SHALL NOT make its
+user the caller, and SHALL NOT be ended or revoked by that.
 
 #### Scenario: Signed out on the base host
 - **WHEN** alice signs out on the base host while she has an admin session
 - **THEN** her next admin API request is answered with 401
 
 #### Scenario: Busy in the admin app
-- **WHEN** alice uses only the admin host for longer than `IDP_SESSION_IDLE_TIMEOUT`, with requests less than a minute apart
+- **WHEN** alice uses only the admin app for longer than `IDP_SESSION_IDLE_TIMEOUT`, with requests less than a minute apart, within 8 hours of entering
 - **THEN** her idp session and her admin session are both still valid
 
-#### Scenario: Eight hours
-- **WHEN** an admin session was signed in 8 hours ago
+#### Scenario: An hour away
+- **WHEN** alice's admin session made no request for an hour
 - **THEN** a request carrying it is answered with 401
 
-#### Scenario: Default tightened
-- **WHEN** alice's admin session was signed in with the methods `pwd`, and the default then requires a second factor
+#### Scenario: Eight hours
+- **WHEN** an admin session was made 8 hours ago
+- **THEN** a request carrying it is answered with 401
+
+#### Scenario: Method switched off
+- **WHEN** alice's admin session was made from her password and TOTP code, and `second_factors` is then set to `[passkey]`
 - **THEN** her next admin API request is answered with 401
 
-#### Scenario: Sign-out after the default tightened
-- **WHEN** alice's admin session fails the tightened default and she confirms "Sign out" on the admin host
-- **THEN** her idp session has ended and every sign-in made in it is revoked
+#### Scenario: Factor removed in My profile
+- **WHEN** alice removes her authenticator app in My profile, from the idp session her admin session was made from
+- **THEN** her admin session and her idp session remain
 
-### Requirement: Admin sign-out on a separate host
-On the admin host, `GET /logout` SHALL show a confirmation form and SHALL end nothing. `POST /logout`,
-refused when cross-origin as admin API writes are, SHALL end the idp session the request's admin session
-was signed in through, and with it every sign-in bound to that session, clear the admin session cookie and
-redirect to `/admin/`. It SHALL do so whether or not the browser still holds the base host's cookie.
+#### Scenario: Factor removed by an administrator
+- **WHEN** carol removes alice's second factors while alice has an admin session
+- **THEN** alice's admin session has ended
 
-#### Scenario: Sign-out
-- **WHEN** alice confirms "Sign out" on the admin host
-- **THEN** her idp session and her admin session have ended, and her browser is sent to `/admin/`, which leads to the base host's sign-in page
+#### Scenario: Entered again
+- **WHEN** alice's browser holds an admin session and enters the administration again
+- **THEN** the earlier admin session has ended
 
-#### Scenario: Sign-out by link
-- **WHEN** a page on another site embeds `<img src="https://admin…/logout">` while alice has an admin session
-- **THEN** both her sessions remain
+#### Scenario: Proof too old
+- **WHEN** alice's idp session last proved a factor 6 minutes ago and a code of `idp-admin` issued earlier is redeemed
+- **THEN** no admin session is made
 
 ### Requirement: Caller identity
 `GET /api/session` SHALL return the caller's id, username, display name and avatar URL, the absolute URL of
-the profile app, and the caller's roots: every object targeted by an ACL entry of one of the caller's
+the profile app, the server's version, and the caller's roots: every object targeted by an ACL entry of one of the caller's
 principals that does not lie below the target of such an entry that is recursive, each with the folders
 above it, from the root down.
 
@@ -190,6 +150,10 @@ above it, from the root down.
 #### Scenario: Roots located
 - **WHEN** bob, whose principals hold entries only on `staff/engineering`, requests `GET /api/session`
 - **THEN** his one root is `engineering`, with the root folder and `staff` above it
+
+#### Scenario: Version
+- **WHEN** the server was built as `v0.2.1` and an administrator requests `GET /api/session`
+- **THEN** the response carries `version` `v0.2.1`
 
 ### Requirement: Visibility
 An object named in the request path that the caller does not hold `read` on SHALL be answered with 404,
@@ -235,6 +199,7 @@ request:
 | Read an object, list a folder's children, a group's members, a user's memberships, an object's audit events | `read` on the object |
 | List a principal's ACL entries | `read` on the principal; only entries on targets the caller holds `acl` on are listed |
 | Change an object's attributes | `write` on it; for a user, the self-service rule of access-control |
+| Change another user's email | in addition, `credentials` on the user |
 | Add a principal to a client | `write` on the client and `read` on the principal |
 | Remove a principal from a client | `write` on the client |
 | Create an object | `create` on the folder |
@@ -244,7 +209,7 @@ request:
 | Remove a member | `members` on the group |
 | List an object's ACL entries, or a user's permissions on it with the entries granting them | `acl` on the object, and `read` on that user unless it is the caller |
 | Grant or revoke an ACL entry | the granting rule of access-control |
-| Send a password reset, remove a user's second factors | `credentials` on the user |
+| Send a sign-in, remove a user's second factors, delete another user's password | `credentials` on the user |
 | Approve a user | `write` on the user |
 | Remove a user's avatar | `write` on the user, or being that user |
 | Rotate a client's secret | `credentials` on the client |
@@ -254,11 +219,9 @@ request:
 | Change the default theme or its images | `write` on the root folder |
 | Read a client's theme | `read` on the client |
 | Change a client's theme or its images | `write` on the client |
-| Read the default sign-in policy | `read` on the root folder |
-| Change the default sign-in policy | `write` on the root folder |
-| Read a client's sign-in policy | `read` on the client |
-| Change a client's sign-in policy | `write` on the client |
-| Set a sign-up folder, on the default or a client | in addition, `create` on that folder (else 422 naming `signup_folder_id`) |
+| Read the sign-in setting | `read` on the root folder |
+| Change the sign-in setting | `write` on the root folder |
+| Set a sign-up folder | in addition, `create` on that folder (else 422 naming `signup_folder_id`) |
 
 #### Scenario: Move without recursive admin
 - **WHEN** frank holds a non-recursive `admin` on the folder `tools` in the root folder and a recursive `admin` on `apps`, and moves `tools` into `apps`
@@ -292,13 +255,17 @@ request:
 - **WHEN** carol, who cannot read crm, requests `PATCH /api/clients/{crm}/theme`
 - **THEN** the response is 404, as for an id that names nothing
 
-#### Scenario: Default sign-in policy by a delegate
-- **WHEN** carol, holding entries only below `staff`, reads the default sign-in policy and then patches it
+#### Scenario: Sign-in setting by a delegate
+- **WHEN** carol, holding entries only below `staff`, reads the sign-in setting and then patches it
 - **THEN** the read succeeds and the patch is refused with 403
 
 #### Scenario: Statistics by a delegate
 - **WHEN** walter, holding only `read` recursively on the root folder, requests `GET /api/statistics`
 - **THEN** the response is 403
+
+#### Scenario: Email change by a delegate with write
+- **WHEN** dora, holding `write` but not `credentials` on dave, sends `PATCH /api/objects/{dave}` with a new email
+- **THEN** the response is 403 and dave's email is unchanged; the same request changing only his display name succeeds
 
 ### Requirement: Browsing
 `GET /api/folders/{id}/children` SHALL list the folder's readable child folders, users, groups and
@@ -477,29 +444,55 @@ without any of those entries giving it.
 - **THEN** the response is 404
 
 ### Requirement: User credentials over the API
-`POST /api/users/{id}/password-reset` SHALL email the user a link to set a new password, worded for a
-first password when the user has none, under the reset rules, whether or not the user's email is verified; for an inactive user it SHALL be
-refused with 409. It SHALL require `credentials` on the user; `write` alone SHALL NOT suffice. `DELETE /api/users/{id}/mfa` SHALL remove the user's TOTP secret, passkeys and recovery codes in one
-transaction, each removal audited as when the user removes it. `DELETE /api/users/{id}/avatar` SHALL
-remove the user's avatar. The administrator SHALL never receive a reset link or token. A reset requested
-through the API SHALL be recorded in the audit trail with the caller as actor before the email is queued,
-also when the one-email-per-minute rule suppresses the email.
+`POST /api/users/{id}/sign-in-mail` ("Send sign-in") SHALL mail the user where to sign in, carrying no
+code, link token or other secret, and SHALL open the user's code window, whether or not the user's email
+is verified; for an inactive user it SHALL be refused with 409. It SHALL require `credentials` on the user; `write` alone SHALL NOT suffice. `DELETE /api/users/{id}/password` SHALL delete the user's password, SHALL be refused with 409 for the
+caller's own user and for a user without a password, SHALL open the user's code window, and SHALL be
+recorded as `user.password.remove` with the caller as actor. `DELETE /api/users/{id}/mfa` SHALL remove the user's TOTP secret, passkeys and recovery codes in one
+transaction, each removal audited as when the user removes it. Deleting a password and removing second
+factors SHALL each require `credentials` on the user, SHALL end, in the same transaction, every session of
+the user, every application sign-in of the user made with `offline_access` and the user's mail codes, and
+SHALL mail the user that the sign-in settings changed. A user object SHALL tell whether the user has a
+password and until when the code window is open. `DELETE /api/users/{id}/avatar` SHALL
+remove the user's avatar. The administrator SHALL never receive a code or token. A sign-in sent
+through the API SHALL be recorded as `user.signin.mail` with the caller as actor before the email is
+queued.
 
-#### Scenario: Reset requested
-- **WHEN** carol, holding `credentials` on alice, requests a password reset for alice
-- **THEN** the response is 202 without a link, alice receives a reset email, and a `user.password.reset.request` event names carol as actor
+#### Scenario: Sign-in sent
+- **WHEN** carol, holding `credentials` on alice, sends alice a sign-in
+- **THEN** the response is 202 without a code or link, alice receives a mail naming `/login`, and a `user.signin.mail` event names carol as actor
 
 #### Scenario: Second factors removed
 - **WHEN** an administrator removes the second factors of alice, who has a TOTP secret and two passkeys
 - **THEN** alice has none, her recovery codes are gone, and three removal events name the administrator as actor
 
-#### Scenario: Reset with write only
-- **WHEN** dora, holding `write` but not `credentials` on alice, requests a password reset for alice
+#### Scenario: Sign-in with write only
+- **WHEN** dora, holding `write` but not `credentials` on alice, sends alice a sign-in
 - **THEN** the response is 403 and no email is sent
 
-#### Scenario: Reset to an unverified address
-- **WHEN** carol, holding `credentials` on dave, whose email is not verified, requests a password reset for dave
-- **THEN** the response is 202 and dave receives a reset email
+#### Scenario: Sign-in to an unverified address
+- **WHEN** carol, holding `credentials` on dave, whose email is not verified and who has no password, sends dave a sign-in
+- **THEN** the response is 202, dave receives the mail, and for 7 days posting `dave` alone to `/login` mails him a `sign-in` code
+
+#### Scenario: Retired endpoint
+- **WHEN** `POST /api/users/{id}/password-reset` is requested
+- **THEN** the response is 404 or 405
+
+#### Scenario: Password deleted
+- **WHEN** carol, holding `credentials` on alice, who is signed in and has `offline_access` in `wiki`, deletes alice's password
+- **THEN** the response is 204, alice's session ends, `wiki`'s next refresh is refused with `invalid_grant`, alice is mailed that her sign-in settings changed, a `user.password.remove` event names carol as actor, and alice's next sign-in without a passkey is "Check your email"
+
+#### Scenario: Own password
+- **WHEN** an administrator deletes her own password
+- **THEN** the response is 409 and the password is unchanged
+
+#### Scenario: Password deletion with write only
+- **WHEN** dora, holding `write` but not `credentials` on alice, deletes alice's password
+- **THEN** the response is 403 and the password is unchanged
+
+#### Scenario: Removal ends sessions
+- **WHEN** carol removes the second factors of alice, who is signed in
+- **THEN** alice's session ends and alice is mailed that her sign-in settings changed
 
 ### Requirement: Client administration
 Creating a confidential client and `POST /api/clients/{id}/secret` SHALL return the client's new secret
@@ -790,129 +783,93 @@ values and fields included. A path id that names no client SHALL be answered wit
 - **THEN** the response is 409 naming `logo` and the body is not read
 
 ### Requirement: Sign-in policy administration
-`GET /api/policy` SHALL return the default sign-in policy: each field's own value, `null` where unset,
-each field's effective value, and the fields clients may override. `GET /api/clients/{id}/policy` SHALL
-return the client's own values, `null` where unset, the fields it may not override, each field's
-effective value, the default's effective value of each field, and whether the
-client's principals admit users of its effective sign-up folder, by listing it or a folder above it. Both
-SHALL list, as related objects, the clients other than the built-in admin client whose principals list
-the effective sign-up folder or a folder above it, none where there is no existing effective folder. Both
-SHALL name every existing folder they refer to as a related object; a sign-up folder that does not
+`GET /api/policy` SHALL return the sign-in setting: each field's stored value, `null` where unset, each
+field's effective value, built-ins and configured values included, `second_factors` as a list; the
+number of enabled users by the second factors they hold, as `enrolment` with `totp_only`,
+`passkey_only`, `both` and `none`; the clients other than the built-in admin client whose principals
+list the effective sign-up folder or a folder above it, none where there is no existing effective
+folder; and every existing folder it refers to as a related object. A sign-up folder that does not
 exist SHALL be given by its id alone, and a configured one that was not found as `null` wherever it is
-given, naming no related object. Both SHALL name
-the policy's configured fields, `overridable` included, each with its source: `IDP_SETTINGS_FILE` or the
-variable's name. `PATCH` of either
-SHALL change the fields the body names, `null` unsetting a field, and the default's `PATCH` SHALL also
-replace the overridable fields, given as a list of field names. A sign-up folder SHALL be given as a
-folder id; one that is not a folder on which the caller holds `create` SHALL be refused with 422 naming
-`signup_folder_id`. A passkey use other than `sign-in`, `second-factor`, `none` or `null` SHALL be
-refused with 422 naming the field. An `overridable` list naming a field that
-is not a policy field SHALL be refused with 422 naming `overridable`; a client's `PATCH` naming
-`overridable` SHALL be refused with 400. Giving a configured field, `overridable` included, another value
-than the configured one, `null` included unless the configured sign-up folder was not found, SHALL be
-refused with 409 naming the field and saying it is set by configuration, and nothing SHALL change. Otherwise, setting a client's field that the client may not
-override to a value other than its current one SHALL be refused with 409 naming the field, and nothing SHALL change;
-unsetting it SHALL be accepted. Every write SHALL answer
-with the resulting policy as `GET` would, configured values and fields included. A path id that names no client SHALL be answered with 404. Every change SHALL
-record one `policy.update` event in the same transaction, targeting the client for a client's policy and
-the root folder for the default, naming each changed field with its old and new value; a change that
-changes nothing SHALL record nothing.
+given, naming no related object. It SHALL name the configured fields, each with its source:
+`IDP_SETTINGS_FILE` or the variable's name. `PATCH /api/policy` SHALL change the fields the body names,
+`null` unsetting a field. A `second_factors` that is not a list naming `totp`, `passkey` and `mail`
+each at most once, or `null`, SHALL be refused with 422 naming `second_factors`; the empty list SHALL
+switch every second factor off. A sign-up folder SHALL be given as a folder id; one that is not a
+folder on which the caller holds `create` SHALL be refused with 422 naming `signup_folder_id`. Giving a
+configured field another value than the configured one, `null` included unless the configured sign-up
+folder was not found, SHALL be refused with 409 naming the field and saying it is set by
+configuration. A change after which the caller's own sign-in would not meet the effective setting
+SHALL be refused with 403 naming `second_factors`, and one after which passkeys could not sign in on
+their own while the caller's sign-in was made without a password SHALL be refused with 403 naming
+`passkey_sign_in`, each saying to sign in with what that setting accepts first. A refused change SHALL
+change nothing. Every write SHALL answer with the resulting setting as `GET` would. Every change SHALL
+record one `policy.update` event in the same transaction, targeting the root folder and naming each
+changed field with its old and new value; a change that changes nothing SHALL record nothing. There
+SHALL be no sign-in setting of a client.
 
-#### Scenario: Default read
-- **WHEN** an administrator holding `read` on the root folder requests `GET /api/policy` while the default requires a second factor and lets clients override it
-- **THEN** the response holds `require_mfa` true, `require_passkey` null and the overridable fields `require_mfa`
+#### Scenario: Nothing stored
+- **WHEN** nothing is stored or configured and an administrator holding `read` on the root folder requests `GET /api/policy`
+- **THEN** the response holds `second_factors` and `passkey_sign_in` null and gives their effective values `["totp","passkey"]` and false
 
-#### Scenario: Client read with a locked value
-- **WHEN** the default requires a second factor and does not let clients override it, crm's own `require_mfa` is false, and an administrator holding `read` on crm requests `GET /api/clients/{crm}/policy`
-- **THEN** the response holds `require_mfa` false, lists `require_mfa` as not overridable, and gives its effective value as true
+#### Scenario: Enrolment counts
+- **WHEN** of the enabled users, three hold only a TOTP secret, two only passkeys, one both and four neither, and a disabled user holds a TOTP secret
+- **THEN** `GET /api/policy` gives `enrolment` `{"totp_only": 3, "passkey_only": 2, "both": 1, "none": 4}`
 
-#### Scenario: Built-in passkey uses read
-- **WHEN** the default sets no passkey use and an administrator holding `read` on the root folder requests `GET /api/policy`
-- **THEN** the response holds `passkey_key` null and gives its effective value as `second-factor`
+#### Scenario: Methods changed
+- **WHEN** alice, holding `write` on the root folder and a session of `password passkey`, patches the setting with `{"second_factors": ["passkey", "mail"]}`
+- **THEN** the response gives `second_factors` `["passkey","mail"]`, and a `policy.update` event names alice, targets the root folder and records `second_factors` null → `["passkey","mail"]`
 
-#### Scenario: Passkey use overridden
-- **WHEN** the default lets clients override `passkey_synced_uv`, and an administrator holding `write` on hr patches hr's policy with `{"passkey_synced_uv": "second-factor"}`
-- **THEN** the response gives `passkey_synced_uv` as hr's own and effective value `second-factor`, and a `policy.update` event records `passkey_synced_uv` null → `second-factor`
+#### Scenario: Setting the caller would not meet
+- **WHEN** bob, holding `write` on the root folder and a session of `password totp`, patches the setting with `{"second_factors": ["passkey"]}`
+- **THEN** the response is 403 naming `second_factors`, and the setting is unchanged
 
-#### Scenario: Unknown passkey use
-- **WHEN** an administrator holding `write` on the root folder patches the default with `{"passkey_key": "always"}`
-- **THEN** the response is 422 naming `passkey_key`, and the default is unchanged
+#### Scenario: Passkey sign-in switched off from a passwordless session
+- **WHEN** `passkey_sign_in` is on, and alice, holding `write` on the root folder and a session made with her passkey alone, patches the setting with `{"passkey_sign_in": false}`
+- **THEN** the response is 403 naming `passkey_sign_in`, and the setting is unchanged
 
-#### Scenario: Locked field refused
-- **WHEN** an administrator holding `write` on crm patches crm's policy with `{"require_mfa": true}` while the default does not let clients override `require_mfa`
-- **THEN** the response is 409 naming `require_mfa`, and crm's policy is unchanged
+#### Scenario: Unknown method
+- **WHEN** an administrator holding `write` on the root folder patches the setting with `{"second_factors": ["sms"]}`
+- **THEN** the response is 422 naming `second_factors`, and the setting is unchanged
 
-#### Scenario: Locked value cleared
-- **WHEN** crm keeps its own `require_mfa` false while the default does not let clients override it, and an administrator holding `write` on crm patches crm's policy with `{"require_mfa": null}`
-- **THEN** the response is 200, and crm stores no own `require_mfa`
+#### Scenario: Former field
+- **WHEN** an administrator patches the setting with `{"sign_in": "password"}`
+- **THEN** the response is 400, and the setting is unchanged
 
-#### Scenario: Unknown overridable field
-- **WHEN** an administrator holding `write` on the root folder patches the default with `{"overridable": ["require_mfa", "colour"]}`
-- **THEN** the response is 422 naming `overridable`, and the default is unchanged
-
-#### Scenario: Overridable not on a client
-- **WHEN** an administrator patches crm's policy with `{"overridable": []}`
-- **THEN** the response is 400
-
-#### Scenario: Change audited
-- **WHEN** carol, holding `write` on crm, sets crm's `require_passkey` from unset to true
-- **THEN** a `policy.update` event names carol as actor, targets crm and records `require_passkey` null → true
-
-#### Scenario: Not a client
-- **WHEN** an administrator holding `admin` on the root folder requests `GET /api/clients/{alice}/policy` for the user alice
+#### Scenario: No client path
+- **WHEN** an administrator requests `GET /api/clients/{crm}/policy`
 - **THEN** the response is 404
 
 #### Scenario: Sign-up folder set
-- **WHEN** an administrator holding `write` on crm and `create` on `crm-signups` patches crm's policy with `{"allow_signup": true, "signup_folder_id": "<crm-signups>"}` while the default lets clients override both
-- **THEN** the response gives both as crm's own and effective values and names `crm-signups` as a related object
+- **WHEN** an administrator holding `write` on the root folder and `create` on `signups` patches the setting with `{"allow_signup": true, "signup_folder_id": "<signups>"}`
+- **THEN** the response gives both as stored and effective values and names `signups` as a related object
 
 #### Scenario: Sign-up folder without create
-- **WHEN** an administrator holding `write` on crm but not `create` on `staff` patches crm's policy with `{"signup_folder_id": "<staff>"}`
-- **THEN** the response is 422 naming `signup_folder_id`, and crm's policy is unchanged
-
-#### Scenario: Sign-up folder not admitted
-- **WHEN** crm's effective sign-up folder is `signups` and crm's principals are the groups `sales` and `finance`
-- **THEN** crm's policy answer says that its principals do not admit users of its sign-up folder
+- **WHEN** an administrator holding `write` on the root folder but not `create` on `staff` patches the setting with `{"signup_folder_id": "<staff>"}`
+- **THEN** the response is 422 naming `signup_folder_id`, and the setting is unchanged
 
 #### Scenario: Clients admitting sign-ups
-- **WHEN** the default's effective sign-up folder is `/people/signups`, wiki's principals list the folder `/people`, and crm's are the group `sales`
+- **WHEN** the effective sign-up folder is `/people/signups`, wiki's principals list the folder `/people`, and crm's are the group `sales`
 - **THEN** `GET /api/policy` lists wiki and not crm as the clients admitting users of the sign-up folder
 
 #### Scenario: Deleted sign-up folder
-- **WHEN** the default's sign-up folder was deleted and `GET /api/policy` is requested
+- **WHEN** the sign-up folder was deleted and `GET /api/policy` is requested
 - **THEN** the response gives the folder's id and names no related object for it
 
 #### Scenario: Configured fields reported
-- **WHEN** `IDP_SETTING_REQUIRE_MFA=true` is set, the settings file sets `default.overridable: [require_mfa]`, and `GET /api/policy` is requested
-- **THEN** the response holds `require_mfa` true and the overridable fields `require_mfa`, and names `IDP_SETTING_REQUIRE_MFA` as the source of `require_mfa` and `IDP_SETTINGS_FILE` as that of `overridable`
+- **WHEN** `IDP_SETTING_SECOND_FACTORS=passkey` is set and `GET /api/policy` is requested
+- **THEN** the response gives `second_factors` `["passkey"]` and names `IDP_SETTING_SECOND_FACTORS` as its source
 
 #### Scenario: Configured field refused
-- **WHEN** `IDP_SETTING_REQUIRE_MFA=true` is set and an administrator holding `write` on the root folder patches the default with `{"require_mfa": false}`
-- **THEN** the response is 409 naming `require_mfa` and saying it is set by configuration, and the default is unchanged
-
-#### Scenario: Configured field unset refused
-- **WHEN** the settings file sets `clients.crm.require_passkey: true` and an administrator holding `write` on crm patches crm's policy with `{"require_passkey": null}`
-- **THEN** the response is 409 naming `require_passkey`, and crm's policy is unchanged
-
-#### Scenario: Configured overridable refused
-- **WHEN** the settings file sets `default.overridable: [require_mfa]` and an administrator patches the default with `{"overridable": ["require_mfa", "allow_signup"]}`
-- **THEN** the response is 409 naming `overridable`
-
-#### Scenario: Configured lock governs
-- **WHEN** the settings file sets `default.overridable: []` while the stored list holds `require_mfa`, and an administrator holding `write` on crm patches crm's policy with `{"require_mfa": true}`
-- **THEN** the response is 409 naming `require_mfa`, and crm's policy is unchanged
+- **WHEN** `IDP_SETTING_SECOND_FACTORS=passkey` is set and an administrator holding `write` on the root folder patches the setting with `{"second_factors": ["totp"]}`
+- **THEN** the response is 409 naming `second_factors` and saying it is set by configuration, and the setting is unchanged
 
 #### Scenario: Configured folder not found
 - **WHEN** the settings file sets `default.signup_folder: /people/signups` and no such folder existed at start
 - **THEN** `GET /api/policy` gives `signup_folder_id` as `null`, names no related object for it, and names `IDP_SETTINGS_FILE` as its source
 
 #### Scenario: Missing configured folder sent back
-- **WHEN** the configured sign-up folder of the case above was not found, and an administrator holding `write` on the root folder patches the default with `{"signup_folder_id": null, "require_approval": true}`
+- **WHEN** the configured sign-up folder of the case above was not found, and an administrator holding `write` on the root folder patches the setting with `{"signup_folder_id": null, "require_approval": true}`
 - **THEN** the response is 200 and `require_approval` is stored
-
-#### Scenario: Policy write answer
-- **WHEN** the settings file sets `default.overridable: []`, and an administrator holding `write` on crm patches crm's policy with `{"require_mfa": null}`
-- **THEN** the response lists every policy field as not overridable, names no configured field of crm, and gives the effective values with the default's configured values
 
 ### Requirement: User approval over the API
 `POST /api/users/{id}/approve` SHALL approve a user awaiting approval and answer with the user; a user not
@@ -995,4 +952,81 @@ answer with the client. A body over 2 MiB SHALL be refused with 413 and an image
 #### Scenario: Logo in references
 - **WHEN** an administrator holding `read` on `jellyfin`, which has the built-in logo `jellyfin`, reads an audit page with a `client.update` event targeting it
 - **THEN** the event's target reference carries `"logo_url": "/static/app-logos/jellyfin.svg"`
+
+### Requirement: Admin entry
+`GET /admin/login` SHALL start, on the origin that serves the admin app (`IDP_ADMIN_URL`, else
+`IDP_BASE_URL`), an authorization-code flow with PKCE (`S256`) and a random `state` for the built-in admin
+client against the base host's `/oauth2/authorize`, keeping the state, the code verifier and the return
+target only in a host-only cookie valid for at most 10 minutes, one cookie per flow so that concurrent
+flows do not disturb each other. The return target SHALL obey the rule for sign-in return targets, with
+`/admin/` as the default. `GET /admin/login/callback` SHALL accept a response only when the cookie of
+its flow is present and valid, its `state` equals the response's and `iss` equals the issuer; it SHALL
+then redeem the code within the binary, set the admin session cookie, clear that flow's cookie and
+redirect to the return target. A callback whose response carries no `error` and whose `iss` equals the
+issuer, but which has no valid flow cookie with its `state`, SHALL redeem nothing, set no cookie and
+start a new entry with the default return target, unless its flow was itself started this way; a flow
+started this way SHALL be recognisable from its response alone, without cookies. Every other failed
+callback, including one of a restarted flow, SHALL set no session and SHALL answer with a page offering
+to start again. A request for the admin app without a valid admin session SHALL be sent to
+`/admin/login` with its path as the return target, except that a navigation the browser marks as
+cross-site and that carries no admin cookie SHALL be answered with a page that loads the same address
+again from the admin origin.
+
+#### Scenario: Signed in on the base host
+- **WHEN** alice, who signed in on the base host a minute ago, opens `/admin/` on the admin host
+- **THEN** after redirects through the base host's `/oauth2/authorize`, without a form, her browser holds an admin session and is back at `/admin/`
+
+#### Scenario: One host
+- **WHEN** `IDP_ADMIN_URL` is unset and alice, holding only an idp session, opens `/admin/users`
+- **THEN** she is sent to `/admin/login?return=/admin/users`, and from there through the same flow
+
+#### Scenario: State mismatch
+- **WHEN** `/admin/login/callback` arrives with a valid code and a `state` other than the flow cookie's
+- **THEN** no admin session is set and the code is not redeemed
+
+#### Scenario: Two tabs
+- **WHEN** two admin tabs start the entry at the same time and both reach `/admin/login/callback`
+- **THEN** both callbacks succeed
+
+#### Scenario: Foreign return target
+- **WHEN** `/admin/login?return=//evil.example/` is followed through a successful entry
+- **THEN** the browser ends at `/admin/`
+
+#### Scenario: Flow cookie expired
+- **WHEN** alice starts the entry at 09:07, completes the base host's sign-in at 10:44, and her browser reaches `/admin/login/callback` without the flow cookie
+- **THEN** after redirects through `/admin/login` and the base host's `/oauth2/authorize`, without a form, her browser holds an admin session and is at `/admin/`
+
+#### Scenario: Cookies blocked
+- **WHEN** alice starts the entry in a browser that keeps no cookies for the admin origin
+- **THEN** after one restart the callback answers with the page offering to start again, and no further redirect follows
+
+#### Scenario: Forged callback
+- **WHEN** alice's browser is sent to `/admin/login/callback` with mallory's code and a `state` of no flow of alice's
+- **THEN** mallory's code is not redeemed, no admin session is set, and the browser is sent to start a new entry
+
+#### Scenario: Refused at the base host
+- **WHEN** `/admin/login/callback` arrives with `error=access_denied` and no flow cookie
+- **THEN** the response is the page offering to start again
+
+#### Scenario: Link from a mail
+- **WHEN** alice, holding an admin session, follows a link to `/admin/objects/{id}/attributes` from her mail client's web page
+- **THEN** the response is a page that loads `/admin/objects/{id}/attributes` again, which then shows the app
+
+### Requirement: Admin sign-out
+`POST /admin/logout`, refused when cross-origin as admin API writes are, SHALL end the request's admin
+session, clear the proof of a held factor recorded on the idp session it was made from, clear the admin
+session cookie and answer with a page saying so and linking back to `/admin/`. It SHALL NOT end the idp
+session. Ending the idp session SHALL end every admin session made from it.
+
+#### Scenario: Sign-out
+- **WHEN** alice chooses "Sign out" in the admin app
+- **THEN** her admin session has ended, her idp session and My profile still work, and entering the admin app again asks her to confirm it's you
+
+#### Scenario: Sign-out by link
+- **WHEN** a page on another site embeds `<img src="https://admin…/admin/logout">` while alice has an admin session
+- **THEN** her admin session remains
+
+#### Scenario: Signed out of the idp
+- **WHEN** alice signs out on the base host while she has an admin session
+- **THEN** her next admin API request is answered with 401
 

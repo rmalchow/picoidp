@@ -9,8 +9,8 @@
 # Quote a value starting with "#": in YAML, `accent: #0b5cad` is `accent:` followed by a comment.
 #
 # The default's scalar fields can also be set by IDP_SETTING_<FIELD> variables (IDP_SETTING_ACCENT,
-# IDP_SETTING_REQUIRE_MFA, IDP_SETTING_OVERRIDABLE=require_mfa,signup_folder, …), which win over
-# this file. See deployment/README.md.
+# IDP_SETTING_SECOND_FACTORS=totp,passkey, IDP_SETTING_THEME_OVERRIDABLE=wordmark,heading, …), which win over this file.
+# See deployment/README.md.
 
 default:
   # The sign-in pages' theme: texts, accent (any #rrggbb; text colours on it are derived), images.
@@ -22,33 +22,33 @@ default:
   # Images: absolute paths, read and normalised once at start (PNG, JPEG or WebP, at most 2 MiB).
   # logo: /config/logo.png
   # background: /config/background.jpg
-
-  # The sign-in policy.
-  require_mfa: false                 # true: a second factor for every sign-in, the admin app included
-  require_passkey: false             # the second factor must be a passkey (implies require_mfa)
-  # Which passkeys count, by kind: sign-in (alone, or as second factor), second-factor, or none.
-  # "key" is a hardware key (not backup-eligible), "synced" a synced passkey; "-uv" with PIN or
-  # biometrics. Left out, the built-ins apply: sign-in, second-factor, sign-in, second-factor.
-  # passkey_key_uv: sign-in
-  # passkey_key: second-factor
-  # passkey_synced_uv: sign-in
-  # passkey_synced: second-factor
-  allow_signup: false                # open self sign-up
-  require_approval: true             # signed-up accounts wait for an administrator's approval
-  signup_folder: /signups            # a folder path from the root ("/" is the root folder)
-  # The policy fields clients may set for themselves; [] fixes "none".
-  overridable: [require_mfa, require_passkey, allow_signup, signup_folder]
   # The theme fields clients may set for themselves; [] fixes "none". Left out, every theme field
   # is overridable unless an administrator locks it in the admin app.
   # theme_overridable: [wordmark, heading, message, accent, logo, background]
 
-# Per client, by client id. `crm` and `/signups` are names from the dev seed: use your own. A client
-# id that names no client is logged as a warning and skipped; it applies after a restart once the
-# client exists. A client may set only the policy fields `overridable` lists, and (when it is set)
-# the theme fields `theme_overridable` lists.
+  # Sign-in, one setting for every application, My profile and the admin app. The second factors
+  # that count, any of:
+  #   totp     an authenticator app (recovery codes count only while it is on)
+  #   passkey  any passkey, after the password
+  #   mail     a six-digit code mailed after the password, for users holding no app and no passkey
+  #            (weakest: whoever reads the mailbox can also reset the password)
+  # While any is on, every sign-in needs one; [] means a password alone. Built-in: [totp, passkey].
+  # Applications may still ask for a second factor with acr_values=mfa. The way back after a
+  # lock-out: IDP_SETTING_SECOND_FACTORS set to methods the administrators hold, or none.
+  second_factors: [totp, passkey]
+  passkey_sign_in: false             # true: a passkey with PIN or biometrics signs in alone
+
+  # Self sign-up, server-wide.
+  allow_signup: false                # open self sign-up
+  require_approval: true             # signed-up accounts wait for an administrator's approval
+  signup_folder: /signups            # a folder path from the root ("/" is the root folder)
+
+# Per client, by client id: theme fields only (sign-in and sign-up are server-wide). `crm` is a
+# name from the dev seed: use your own. A client id that names no client is logged as a warning and
+# skipped; it applies after a restart once the client exists. When theme_overridable is set, a
+# client may set only the fields it lists.
 # clients:
 #   crm:
 #     heading: Sign in to Sales CRM
 #     accent: "#c2410c"
 #     # logo: /config/crm-logo.png
-#     require_passkey: true

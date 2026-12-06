@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 
 	"gitlab.rand0m.me/share/idp/backend/internal/db/dbtest"
@@ -103,7 +104,7 @@ func (f *fixture) setPassword(t *testing.T, h *Hasher, pw string) {
 
 func (f *fixture) login(t *testing.T, pw string) string {
 	t.Helper()
-	o, err := f.s.Login(ctx, "alice@example.org", pw, "/profile/", requester, "", nil)
+	o, err := f.s.Login(ctx, "", "alice@example.org", pw, "/profile/", requester, "")
 	if err != nil || o.Cookie == "" {
 		t.Fatal(o, err)
 	}
@@ -130,8 +131,14 @@ func (f *fixture) count(t *testing.T, model any) int64 {
 
 func (f *fixture) events(t *testing.T, via string) int {
 	t.Helper()
+	return f.eventsFor(t, f.alice.ID, via)
+}
+
+// eventsFor counts the user.password.set events of user id with via.
+func (f *fixture) eventsFor(t *testing.T, id uuid.UUID, via string) int {
+	t.Helper()
 	var evs []directory.AuditEvent
-	if err := f.gdb.Where("action = ? AND target_id = ?", "user.password.set", f.alice.ID).Find(&evs).Error; err != nil {
+	if err := f.gdb.Where("action = ? AND target_id = ?", "user.password.set", id).Find(&evs).Error; err != nil {
 		t.Fatal(err)
 	}
 	n := 0
@@ -154,19 +161,19 @@ func TestLogin(t *testing.T) {
 			t.Error("the stored hash is the cookie")
 		}
 		// Signing in again rotates: the old session is gone.
-		o, err := f.s.Login(ctx, "alice", "correct horse battery", "/profile/", requester, cookie, nil)
+		o, err := f.s.Login(ctx, "", "alice", "correct horse battery", "/profile/", requester, cookie)
 		again := o.Cookie
 		if err != nil || again == cookie || f.valid(t, cookie) || !f.valid(t, again) {
 			t.Errorf("rotation: %v", err)
 		}
 
-		_, wrong := f.s.Login(ctx, "alice", "wrong horse battery", "/", requester, "", nil)
+		_, wrong := f.s.Login(ctx, "", "alice", "wrong horse battery", "/", requester, "")
 		disabled := false
 		if _, err := f.dir.UpdateUser(ctx, directory.System, f.alice.ID, directory.UserPatch{Enabled: &disabled}); err != nil {
 			t.Fatal(err)
 		}
-		_, inactive := f.s.Login(ctx, "alice", "correct horse battery", "/", requester, "", nil)
-		_, unknown := f.s.Login(ctx, "bob", "correct horse battery", "/", requester, "", nil)
+		_, inactive := f.s.Login(ctx, "", "alice", "correct horse battery", "/", requester, "")
+		_, unknown := f.s.Login(ctx, "", "bob", "correct horse battery", "/", requester, "")
 		for _, err := range []error{wrong, inactive, unknown} {
 			if !errors.Is(err, ErrBadCredentials) {
 				t.Errorf("got %v, want ErrBadCredentials", err)
@@ -184,80 +191,6 @@ func TestIdleSession(t *testing.T) {
 		}
 		if n := f.count(t, &Session{}); n != 0 {
 			t.Errorf("%d sessions left", n)
-		}
-	})
-}
-
-func TestChangePassword(t *testing.T) {
-	each(t, func(t *testing.T, f *fixture) {
-		others := []string{f.login(t, "correct horse battery"), f.login(t, "correct horse battery")}
-		cookie := f.login(t, "correct horse battery")
-		cur, _ := f.s.Session(ctx, cookie)
-		if err := f.s.ChangePassword(ctx, cur, "wrong horse battery", "new horse battery", requester); !errors.Is(err, ErrBadCredentials) {
-			t.Errorf("wrong current password: %v", err)
-		}
-		if err := f.s.ChangePassword(ctx, cur, "correct horse battery", "new horse battery", requester); err != nil {
-			t.Fatal(err)
-		}
-		if f.valid(t, others[0]) || f.valid(t, others[1]) || !f.valid(t, cookie) {
-			t.Error("other sessions not ended, or the current one ended")
-		}
-		if f.events(t, "change") != 1 {
-			t.Error("no user.password.set event")
-		}
-		f.login(t, "new horse battery")
-	})
-}
-
-func TestReset(t *testing.T) {
-	each(t, func(t *testing.T, f *fixture) {
-		cookie := f.login(t, "correct horse battery")
-		if err := f.s.RequestReset(ctx, "alice", requester); err != nil {
-			t.Fatal(err)
-		}
-		first := f.mail.token(t)
-		*f.clock = f.clock.Add(2 * time.Minute)
-		if err := f.s.RequestReset(ctx, "Alice@example.org", requester); err != nil {
-			t.Fatal(err)
-		}
-		second := f.mail.token(t)
-		if first == second || f.s.ValidResetToken(ctx, first) {
-			t.Error("the first token still works")
-		}
-		if err := f.s.ResetPassword(ctx, second, "reset horse battery"); err != nil {
-			t.Fatal(err)
-		}
-		if err := f.s.ResetPassword(ctx, second, "other horse battery"); !errors.Is(err, ErrInvalidToken) {
-			t.Errorf("second use: %v", err)
-		}
-		if f.valid(t, cookie) {
-			t.Error("session survived the reset")
-		}
-		if f.events(t, "reset") != 1 {
-			t.Error("no reset event")
-		}
-		f.login(t, "reset horse battery")
-		// Unknown names send nothing.
-		n := len(f.mail.sent)
-		_ = f.s.RequestReset(ctx, "nobody@example.org", requester)
-		if len(f.mail.sent) != n {
-			t.Error("mail sent for an unknown address")
-		}
-	})
-}
-
-func TestEmailChangeVoidsReset(t *testing.T) {
-	each(t, func(t *testing.T, f *fixture) {
-		if err := f.s.RequestReset(ctx, "alice", requester); err != nil {
-			t.Fatal(err)
-		}
-		token := f.mail.token(t)
-		email := "alice.new@example.org"
-		if _, err := f.dir.UpdateUser(ctx, directory.System, f.alice.ID, directory.UserPatch{Email: &email}); err != nil {
-			t.Fatal(err)
-		}
-		if f.s.ValidResetToken(ctx, token) {
-			t.Error("reset link still valid after the email changed")
 		}
 	})
 }
@@ -287,20 +220,6 @@ func TestRehash(t *testing.T) {
 		}
 		if f.events(t, "rehash") != 1 {
 			t.Error("no rehash event")
-		}
-	})
-}
-
-func TestSendSetPassword(t *testing.T) {
-	each(t, func(t *testing.T, f *fixture) {
-		f.s.SendSetPassword(f.alice)
-		m := f.mail.sent[0]
-		if m.Template != mail.SetPassword || m.To != "Alice@Example.org" ||
-			!strings.HasPrefix(m.Data["Link"], "https://www.idp.acmealias.org/password/reset?token=") {
-			t.Errorf("mail %+v", m)
-		}
-		if strings.Contains(f.log.String(), f.mail.token(t)) {
-			t.Errorf("log contains the token:\n%s", f.log)
 		}
 	})
 }

@@ -33,8 +33,16 @@ const (
 
 type nomail struct{}
 
-func (nomail) Go(job func(context.Context))             { job(context.Background()) }
-func (nomail) Send(context.Context, mail.Message) error { return nil }
+// lastCode is the code of the last mail code sent, for the tests that complete a code flow.
+var lastCode string
+
+func (nomail) Go(job func(context.Context)) { job(context.Background()) }
+func (nomail) Send(_ context.Context, m mail.Message) error {
+	if c := m.Data["Code"]; c != "" {
+		lastCode = c
+	}
+	return nil
+}
 
 type fx struct {
 	t      *testing.T
@@ -73,6 +81,9 @@ func setup(t *testing.T, gdb *gorm.DB) *fx {
 	if err := dir.AddClientPrincipal(ctx, directory.System, f.wiki.ID, directory.RootID); err != nil {
 		t.Fatal(err)
 	}
+	// No second factor on: the tests sign alice in with her password alone; the levels'
+	// tests (policy_test.go) set their own.
+	f.setSecondFactors()
 	// The service's clock starts after the client exists: a token issued before the client's
 	// creation second is refused (tokenClient), and the setup may cross a second.
 	*f.clock = time.Now()
@@ -91,7 +102,7 @@ func (f *fx) client(in directory.ClientInput) (directory.Client, string) {
 // login signs alice in through auth, replacing the session of prev, and returns the cookie and session.
 func (f *fx) login(prev string) (string, *auth.Session) {
 	f.t.Helper()
-	out, err := f.a.Login(ctx, "alice", password, "", auth.Requester{}, prev, nil)
+	out, err := f.a.Login(ctx, "", "alice", password, "", auth.Requester{}, prev)
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -348,8 +359,9 @@ func TestOnlineOffline(t *testing.T) {
 	})
 }
 
-// TestCredentialChange: a password change and a password reset revoke the user's offline sign-ins,
-// the current session's included; the online sign-in of the session that stays keeps working.
+// TestCredentialChange: a factor removed in My profile and a password reset revoke the user's
+// offline sign-ins, the current session's included; the online sign-in of the session that stays
+// keeps working.
 func TestCredentialChange(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
 		f := setup(t, gdb)
@@ -361,26 +373,38 @@ func TestCredentialChange(t *testing.T) {
 		if err != nil || cur == nil {
 			t.Fatal("no session", err)
 		}
-		if err := f.a.ChangePassword(ctx, cur, password, "a quite different passphrase", auth.Requester{}); err != nil {
+		if _, _, err := f.a.AddTOTPForTest(ctx, cur.User); err != nil {
+			t.Fatal(err)
+		}
+		proved := time.Now()
+		cur.Session.ProvedAt = &proved
+		if err := f.a.RemoveTOTP(ctx, cur); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := f.refresh(f.wiki, offline); errCode(err) != "invalid_grant" {
-			t.Errorf("offline grant after password change: %v", err)
+			t.Errorf("offline grant after the removal: %v", err)
 		}
 		if _, err := f.refresh(f.wiki, online); err != nil {
-			t.Errorf("online grant of the staying session after password change: %v", err)
+			t.Errorf("online grant of the staying session after the removal: %v", err)
 		}
 
 		offline = f.tokens(f.wiki, s1, "openid offline_access").RefreshToken
-		const token = "reset-token-for-the-test"
-		now := time.Now().UTC()
-		if err := gdb.Table("password_resets").Create(map[string]any{
-			"id": uuid.New(), "user_id": f.alice.ID, "email": f.alice.Email, "token_hash": hash(token),
-			"created_at": now, "expires_at": now.Add(time.Hour),
-		}).Error; err != nil {
+		// A password set through Forgot's mail code.
+		if err := gdb.Model(&directory.User{}).Where("id = ?", f.alice.ID).Update("email_verified", true).Error; err != nil {
 			t.Fatal(err)
 		}
-		if err := f.a.ResetPassword(ctx, token, "yet another fine passphrase"); err != nil {
+		out, err := f.a.StartSignIn(ctx, "alice", "/profile/", auth.Requester{})
+		if err == nil {
+			out, err = f.a.Forgot(ctx, out.Flow, "/profile/", auth.Requester{})
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		next, _, err := f.a.EnterCode(ctx, out.Flow, lastCode, auth.Requester{}, "")
+		if err != nil || next.Next != auth.NextNewPassword {
+			t.Fatal(next, err)
+		}
+		if _, _, err := f.a.SetNewPassword(ctx, next.Flow, "yet another fine passphrase", auth.Requester{}, ""); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := f.refresh(f.wiki, offline); errCode(err) != "invalid_grant" {
@@ -472,33 +496,6 @@ func TestClientCredentials(t *testing.T) {
 		pub, _ := f.client(directory.ClientInput{Slug: "spa", Name: "SPA", GrantTypes: []string{"authorization_code"}, RedirectURIs: []string{"http://localhost:3000/cb"}})
 		if _, err := f.s.token(ctx, pub, url.Values{"grant_type": {"client_credentials"}}); errCode(err) != "unauthorized_client" {
 			t.Errorf("public client: %v", err)
-		}
-	})
-}
-
-// A session from a passkey alone without user verification (amr hwk) is level pwd: its tokens
-// say so, and a request demanding mfa sends it back to sign-in when the user has a second factor.
-func TestTouchOnlyPasskeySession(t *testing.T) {
-	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
-		f := setup(t, gdb)
-		_, sess := f.login("")
-		if err := gdb.Model(&auth.Session{}).Where("id = ?", sess.ID).Update("amr", "hwk").Error; err != nil {
-			t.Fatal(err)
-		}
-		sess.AMR = "hwk"
-		id := uuid.Must(uuid.NewV7())
-		if err := gdb.Create(&auth.Passkey{ID: id, UserID: f.alice.ID, Name: "Key", CredentialID: id.String(), CredentialKey: id.String(),
-			PublicKey: []byte{1}, CreatedAt: time.Now().UTC()}).Error; err != nil {
-			t.Fatal(err)
-		}
-		tok := payload(t, f.tokens(f.wiki, sess, "openid").IDToken)
-		if amr, _ := tok["amr"].([]any); len(amr) != 1 || amr[0] != "hwk" || tok["acr"] != "pwd" {
-			t.Errorf("id token: amr %v acr %v", tok["amr"], tok["acr"])
-		}
-		res, err := f.s.Authorize(ctx, url.Values{"client_id": {"wiki"}, "redirect_uri": {callback}, "response_type": {"code"},
-			"scope": {"openid"}, "code_challenge": {s256(verifier)}, "code_challenge_method": {"S256"}, "acr_values": {"mfa"}}, sess)
-		if err != nil || res.Outcome != SignIn {
-			t.Errorf("acr_values=mfa: %+v %v", res, err)
 		}
 	})
 }

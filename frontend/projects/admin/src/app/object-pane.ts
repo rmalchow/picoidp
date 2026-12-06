@@ -11,12 +11,11 @@ import { FolderAttrs } from './folder-attrs';
 import { GroupAttrs } from './group-attrs';
 import { ObjectActions } from './object-actions';
 import { KIND_ICON, type Tab, UNVERIFIED, accessViews, can, displayName, factorPills, tabsOf, unverified } from './rules';
-import { PolicyEditor } from './policy-editor';
 import { ThemeEditor } from './theme-editor';
 import { TreeStore } from './tree-store';
 import { UserAttrs } from './user-attrs';
 
-const LABEL: Record<Tab, string> = { attributes: 'Attributes', access: 'Access', theming: 'Theming', 'sign-in': 'Sign-in', audit: 'Audit' };
+const LABEL: Record<Tab, string> = { attributes: 'Attributes', access: 'Access', theming: 'Theming', audit: 'Audit' };
 
 /**
  * objects/:id/:tab (design Decision 8): breadcrumb, header (kind circle, avatar or app logo, name, status marks,
@@ -24,7 +23,7 @@ const LABEL: Record<Tab, string> = { attributes: 'Attributes', access: 'Access',
  */
 @Component({
   selector: 'idp-object-pane',
-  imports: [Access, AppLogo, AuditList, Avatar, ClientEditor, FolderAttrs, GroupAttrs, Icon, ObjectActions, PageHead, PolicyEditor, RouterLink, ThemeEditor, UserAttrs],
+  imports: [Access, AppLogo, AuditList, Avatar, ClientEditor, FolderAttrs, GroupAttrs, Icon, ObjectActions, PageHead, RouterLink, ThemeEditor, UserAttrs],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="content">
@@ -97,11 +96,6 @@ const LABEL: Record<Tab, string> = { attributes: 'Attributes', access: 'Access',
           @case ('theming') {
             @if (o.kind === 'client') {
               <section class="kit-section"><idp-theme-editor [client]="$any(o)" [editable]="canWrite()" /></section>
-            }
-          }
-          @case ('sign-in') {
-            @if (o.kind === 'client') {
-              <idp-policy-editor [client]="$any(o)" [editable]="canWrite()" />
             }
           }
           @case ('audit') { <section class="card flush"><idp-audit-list [object]="o.id" /></section> }

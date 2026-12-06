@@ -1,152 +1,194 @@
 ---
 title: "Sign-in policy"
-description: "Requiring two-step sign-in or passkeys, for all applications or per application, and how the default, overrides and locks interact."
+description: "The one sign-in setting for the whole server: which second factors count, whether a passkey signs in alone, and what applications can still ask for."
 order: 7
 ---
 
-## What a sign-in policy is
+## One setting for the whole server
 
-A sign-in policy says how strongly a user must have signed in before an application gets them. There
-is one **default** policy, edited on **Settings** (needs `write` on the root folder), and each
-client can have its **own**, on the client's **Sign-in** tab (needs `write` on the client). Both pages
-show it in two sections, **Sign-in strength** and **Sign-up**, each with its own Edit, Save and
-Cancel.
+How users must sign in is **one setting**, the same for every application, My profile and the admin
+app. It is edited on **Settings › Sign-in** (needs `write` on the root folder). Clients have no
+sign-in setting of their own.
 
-A policy has these fields:
+The setting is two rows of switches:
 
-In the admin app, Require MFA and Require passkey are one row, **Required sign-in**: Password
-(neither), TOTP (Require MFA), Passkey (Require passkey, which implies Require MFA); "Clients may
-override" on that row covers both fields. TOTP is met by more than an authenticator app's code: a
-passkey used as second factor or a recovery code after the password, or a passkey with PIN or
-biometrics signing in alone, satisfies it too.
+| Row | Switch | Built-in | What it does |
+|---|---|---|---|
+| **First factor** | **Password** | always on | Cannot be switched off. |
+| | **Passkey alone** | off | A passkey used with its PIN, fingerprint or face signs in on its own, without a password. |
+| **Second factor** | **Authenticator app** | on | A six-digit code from an app (TOTP); recovery codes count with it. |
+| | **Passkey** | on | Any passkey, after the password. |
+| | **Code by mail** | off | A six-digit code mailed after the password, for users who hold no other factor. |
 
-| Field | Meaning |
+While **any** second factor is on, every sign-in needs one of them: there is no separate "required"
+switch and no optional second factor. With all three off, a password alone gets in. To require a
+passkey, switch on only **Passkey**.
+
+### What gets in
+
+Below the switches, a table shows what each way of signing in gets under the setting. With the
+built-in setting:
+
+| Signing in with | Gets in |
 |---|---|
-| Require MFA | The user must have signed in with a second factor (authenticator app, passkey, or a recovery code). |
-| Require passkey | The user must have used a passkey, either as the second step or on its own. Implies Require MFA. |
-| Which passkeys count | For each of four kinds of passkey (security key or synced passkey, each with or without PIN or biometrics): **Sign-in** (signs in alone, and serves as second factor), **Second factor** (only after the password), or **Not accepted**. See below. |
-| Allow sign-up, Require approval, Sign-up folder | Self-registration; see [Self sign-up](/docs/users/self-sign-up/). |
+| Password | ✗ then adds a second factor |
+| Password + authenticator code (or recovery code) | ✓ |
+| Password + passkey | ✓ |
+| Password + code by mail | — off |
+| Passkey with PIN, alone | — off |
 
-Each field is **on**, **off**, or **unset**. An unset field on the default counts as off; an unset
-field on a client follows the default. The passkey kinds are the exception: unset on the default, they
-take the built-ins (with PIN or biometrics: Sign-in; without: Second factor).
+While you edit, a line says how many users would need to add another factor under the new setting
+("3 users would need to add another factor"): enabled users who hold none of the methods you leave on.
 
-### Which passkeys count
+### Passkey alone
 
-A passkey is a **security key** when the authenticator says its passkey cannot be copied (a YubiKey,
-say), and **synced** when it is kept in a password manager or cloud account (iCloud Keychain, Google
-Password Manager). The idp takes the authenticator's word for it; it does not check the device. Each
-use of a passkey also either carries **user verification** (PIN, fingerprint, face) or not.
+- **Off**: the sign-in pages show no "Sign in with a passkey". Every passkey, with PIN or not, counts
+  only after the password, as a second factor (while **Passkey** is on in the second row).
+- **On**: a passkey used with PIN, fingerprint or face (user verification) signs in alone and counts
+  as **both factors**: it gets in whatever the second row says. A passkey you only touch (a security
+  key without a PIN) never signs in alone; it still works after the password.
 
-Example: the default keeps the built-ins, and `hr` sets "Synced passkey, PIN or biometrics" to
-Second factor. Then a phone passkey with fingerprint signs in alone to every application except hr;
-for hr, it counts only after the password. A PIN or biometrics never makes a passkey count for less
-than the same kind without, whatever the table says.
+Whether a passkey is a security key or synced to a cloud account (iCloud Keychain, Google Password
+Manager) makes no difference.
 
-The table in force when the passkey is used decides: the client's for signing in to it, the
-default's for anything else, including My profile.
+Switching **Passkey alone** off ends every session and application sign-in made without a password:
+those users sign in with their password next time.
 
-A passkey used alone **without** PIN or biometrics is one factor, even where its kind is Sign-in. Where
-Require MFA (or Require passkey) applies, or the application asks for two-step sign-in itself
-(`acr_values=mfa`), signing in with a passkey therefore asks for its PIN or biometric, and a passkey
-that cannot give one (a security key without a PIN) can only be used after the password there. My
-profile is not affected: a kind without PIN or biometrics at Sign-in still signs in to it alone. The
-policy panel warns about this under "Which passkeys count" whenever such a kind is at Sign-in while
-two-step sign-in is required (for a client, by the values that apply to it).
+### Code by mail
 
-## Default, override and lock
+With **Code by mail** on, a user who holds **no** authenticator app and **no** passkey sees **Email
+me a code instead** under "Add an authenticator app" and "Add a passkey" after the password. A
+six-digit code goes to their address; typing it finishes the sign-in. It is never offered instead of
+a factor the user holds. At most one code a minute and ten a day per user.
 
-For each field, the default also says whether **clients may override** it. A client's effective value
-is worked out like this:
+> **Caveat:** Code by mail is the weakest second factor: whoever reads the user's mailbox can also
+> reset the password, and then has both. The editor says so under the switches. Use it where a second
+> factor on a device is not realistic, not as the only protection for administrators.
 
-![Which value applies: if the default does not let clients override the field, the default's value ("Locked by the default"); if it does, the client's value when the client sets one, otherwise the default's value (marked "default")](./sign-in-policy-resolution.svg)
+## How a sign-in is judged
 
-Worked examples with the default "Require MFA: off, clients may override":
+Each sign-in records **what it proved**: `password`, `totp` (authenticator code), `recovery`
+(recovery code), `passkey` (after the password), `passkey_alone`, or `mail` (code by mail). Those
+kinds are stored with the session and with every application sign-in made from it.
 
-| Client | Own value | Effective |
-|---|---|---|
-| `crm` | on | **on**: crm demands a second factor, other clients do not |
-| `wiki` | (unset) | off, following the default |
+Nothing is decided once and kept: whenever an application signs someone in, exchanges a code,
+refreshes its tokens or checks a token, and on every request of the admin app, the stored kinds are
+compared with the switches **as they are now**. Switching a method off makes its factors stop counting
+at once; switching it back on makes them count again.
 
-Now the default is changed to "Require MFA: on" and **no longer overridable**:
+### A worked example
 
-| Client | Own value | Effective |
-|---|---|---|
-| `crm` | on | on |
-| `wiki` | off (set earlier) | **on**: locked by the default. wiki's own "off" is kept but has no effect; the Sign-in tab shows it as such and offers **Clear**. |
+The setting is the built-in: Authenticator app and Passkey on, Code by mail off.
 
-If the default later lets clients override again, wiki's kept "off" applies once more. Clearing it
-in between avoids that surprise.
+1. `alice` signs in to the wiki with her password and her authenticator code. Her session and the
+   wiki's sign-in store `password` and `totp`. She also has a passkey.
+2. An administrator switches **Authenticator app** off, leaving only Passkey.
+3. Half an hour later the wiki refreshes its tokens. `totp` no longer counts, so the refresh is
+   refused (`invalid_grant`) and the wiki sends her to sign in. Her sign-in is not deleted: had the
+   administrator switched the app back on first, the refresh would have worked again.
+4. The idp still knows her password from the session; it asks only for her passkey ("Confirm it's
+   you", the **step-up**), says "This server accepts only a passkey here.", and takes her back.
 
-A client can loosen as well as tighten: with "Require MFA: on, clients may override" on the default,
-a client may set its own "off". Lock the field if that should not be possible.
-
-## What the policy applies to
-
-| Where | Which policy |
-|---|---|
-| Signing in to an application | that client's effective policy |
-| The admin app | the **default** policy, always; client overrides are ignored |
-| My profile | **none** of Require MFA and Require passkey; the default's passkey table |
-
-My profile is deliberately exempt from the requirements, so that a user who has no second factor can
-still sign in, open Security and set one up. Its sign-in must still count under the default's passkey
-table: a passkey only a client's looser table lets sign in alone does not open My profile.
+Had `alice` no passkey, step 4 would ask for her authenticator code anyway (a factor you hold is
+never skipped) and then ask her to **add a passkey** before taking her on.
 
 ### What users see
 
-Suppose `crm` requires a passkey.
+Suppose the setting is the built-in.
 
-- `alice` has a passkey and an authenticator app. After her password, the second step offers only her
-  passkey and says "CRM requires a passkey".
-- `bob` has only an authenticator app. He completes the second step with it, and then crm's sign-in
-  shows a page saying crm needs a passkey, linking to My profile › Security. Once he adds a passkey he
-  can sign in.
-- `carol` signed in to the wiki earlier with password and app code. When she opens crm, she is asked
-  only for the passkey ("Confirm it's you", the **step-up**), not for her password again. Her session
-  keeps its original sign-in time, so an application asking for a recent sign-in (`max_age`) still
-  gets a fresh password, and she does not lose her wiki sign-in.
-- `dave` signed in with a passkey alone. Where the application wants more than that passkey gives,
-  he is sent to the sign-in page: a session without the password cannot be topped up.
+- `bob` has only a password. After it, the sign-in asks him to add an authenticator app or a passkey
+  (with a code mailed to him first), then takes him on.
+- `carol` signed in with a password while every second factor was off, and the setting has changed
+  since. When she opens an application, she is asked only for her second factor (the step-up), not
+  for her password again. Her session keeps its original sign-in time, so an application asking for a
+  recent sign-in (`max_age`) still gets a fresh password.
+- `dave` signed in with a passkey and its PIN alone, with **Passkey alone** on. That meets any
+  setting. When an administrator switches Passkey alone off, his session ends; he signs in with his
+  password and then the passkey.
 
-Applications can also ask for a second factor themselves (`acr_values=mfa`), independently of the
-policy.
+A user who does not meet the setting and signs in to an application or the admin app **adds an
+enabled factor during that sign-in**, after proving everything they already hold (see
+[Signing in](/docs/users/signing-in/#adding-a-factor-while-signing-in)). Only switched-on methods are
+offered. **My profile** is not held to the setting: it opens with any session, and only removes;
+adding there is a link into the sign-in, and it shows only the methods that are on.
 
-### Policies apply to running sign-ins
+Recovery codes count only while **Authenticator app** is on.
 
-The policy is checked not only at sign-in but every time an application exchanges a code or refreshes
-its tokens. If you switch crm to "Require passkey", users who signed in to crm with password and app
-code are refused at crm's next refresh and must sign in again with a passkey. Likewise, lowering a
-passkey kind refuses the sign-ins made with that kind at the next refresh. Their sign-in is not
-deleted: if you relax the policy again before it expires, it works again. Sign-ins made before the
-passkey table existed are judged by how they were made (password, second factor, passkey) only.
+## What an application can still ask for
 
-## Changing the default affects the admin app at once
+An application cannot be made stricter in the idp. It can only ask for **a second factor** by
+sending `acr_values=mfa`. That matters only while every second factor is off: the user is then asked
+for a factor they hold, or to add one, as if a second factor were required for that sign-in. No other
+value is honoured. If every second factor **and** Passkey alone are off, there is nothing to ask for:
+the application gets `error=access_denied` ("no second factor is enabled on this server") without the
+user seeing anything.
 
-Because the admin app follows the default, switching on **Require MFA** or **Require passkey** on the
-default, or lowering a passkey kind, applies to every administrator, including you, at once. The app asks you to confirm this
-before saving. After saving:
+The ID token says what the sign-in was:
 
-- administrators who have the factor are asked for it ("Confirm it's you");
-- administrators without it are shown a page linking to My profile › Security; they can enrol there
-  (My profile does not require it) and come back.
+| Signed in with | `acr` | `amr` |
+|---|---|---|
+| Password alone, or a code mailed instead of a password ("Check your email") | `pwd` | `["pwd"]` |
+| Password + authenticator code | `mfa` | `["pwd","otp","mfa"]` |
+| Password + passkey | `mfa` | `["pwd","hwk","mfa"]` |
+| Password + code by mail | `mfa` | `["pwd","mail"]` |
+| Passkey with PIN, alone | `mfa` | `["hwk","mfa"]` |
 
-Nobody is locked out for good, but expect a round of "why must I sign in again?". Tell your
-administrators beforehand, and make sure they have set up a factor first.
+`acr` is `mfa` exactly when the sign-in used a second factor that counts **now**, or a passkey alone;
+otherwise `pwd`. UserInfo is not judged again.
+
+> **Caveat:** An application that needs a second factor must check `acr` in the ID token itself: the
+> request travels through the browser, and a user can remove `acr_values=mfa` from it. And while Code
+> by mail is on, `mfa` may rest on a mailbox; an application that needs a device factor checks `amr`
+> for `otp` or `hwk`. See [Applications](/docs/users/applications/#what-the-application-learns-about-a-user).
+
+What the one setting cannot express:
+
+- different methods for different applications ("hr needs a passkey, the wiki a password");
+- stricter rules for administrators than for other users ("admins need more than users").
+
+An application stricter than the rest asks with `acr_values=mfa` and checks `acr` (or `amr`).
+
+## Changing the setting affects you at once
+
+The admin app follows the same setting. The editor says "Only a setting your own sign-in meets. Way
+back: `IDP_SETTING_SECOND_FACTORS`.": saving second factors your own current sign-in would not meet is
+refused ("sign in with what that setting accepts first"), for example switching off Authenticator app
+while you signed in with your password and authenticator code. So is switching Passkey alone off while
+you signed in with a passkey alone (that would end your own session). Sign in with what the new
+setting accepts first, then change it.
+
+Other administrators may still not meet the new setting:
+
+- those who hold an enabled factor are asked for it ("Confirm it's you");
+- those without one are shown a page whose link runs the sign-in for their account and adds the
+  factor, then brings them back.
+
+Tell your administrators beforehand, and make sure they have set up a factor first. If everyone is
+locked out anyway, the operator sets `IDP_SETTING_SECOND_FACTORS` to methods the administrators hold
+(or `none`) and restarts; while it is set, the setting shows locked in the editor. Removing it and
+restarting lets the stored value apply again.
+
+## Sign-up
+
+Self sign-up (allow sign-up, require approval, the sign-up folder) is on the same page and is
+server-wide too: one set of settings for every application. See
+[Self sign-up](/docs/users/self-sign-up/).
 
 ## Settings fixed by configuration
 
-Your operator can fix any policy field in the idp's configuration (for example
-`IDP_SETTING_REQUIRE_MFA=true`, or a settings file). Such a field shows its value with a lock, names
-where it is set, and cannot be changed in the admin app until the operator removes it from the
-configuration; the value stored in the admin app then applies again. Configured values are not
-recorded in the audit log. See the [deployment documentation](/docs/admin/).
+Your operator can fix the second factors, Passkey alone and the sign-up settings in the idp's
+configuration (for example `IDP_SETTING_SECOND_FACTORS=passkey`, or a settings file). Such a setting
+shows a lock pill naming where it is set, and cannot be changed in the admin app until the operator
+removes it from the configuration; the value stored in the admin app then applies again. Configured
+values are not recorded in the audit log. See the
+[deployment documentation](/docs/admin/configuration/#how-strongly-users-sign-in).
 
 ## Changes are recorded
 
-Every change of a policy is recorded in the audit log as "Sign-in policy changed", on the client for
-a client's policy and on the root folder for the default, with each field's old and new value.
+Every change of the sign-in or sign-up settings is recorded in the audit log as "Sign-in policy
+changed", on the root folder, with each field's old and new value.
 
-> **Caveat:** "Require passkey" without a passkey at hand is a hard stop for that application. Before
-> requiring passkeys for an application, check that the people who use it have registered one; the
-> admin app shows a "2FA" mark on users with any second factor, but does not say which kind.
+> **Caveat:** Requiring a passkey (only **Passkey** on) is a hard stop for anyone who cannot hold a
+> passkey. Before switching methods off, check that people have registered what stays on: the editor
+> counts who would need to add another factor, and the admin app shows "TOTP" and "Passkey" marks on
+> users with second factors.

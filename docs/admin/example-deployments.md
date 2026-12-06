@@ -90,8 +90,7 @@ services:
       IDP_SMTP_URL: ${IDP_SMTP_URL:?}
       IDP_MAIL_FROM: "Example sign-in <noreply@example.com>"
       IDP_TRUSTED_PROXIES: 10.20.0.0/24        # the proxy network's subnet, nothing wider
-      IDP_SETTING_REQUIRE_MFA: "true"          # admins (and all clients by default) need a second factor
-      IDP_SETTING_OVERRIDABLE: "require_mfa, require_passkey"
+      IDP_SETTING_SECOND_FACTORS: totp,passkey # pinned: everyone, admins included, needs a second factor
     networks: [proxy]
     labels:
       - "traefik.enable=true"
@@ -119,8 +118,8 @@ in on the base host and are sent back with an admin session of at most 8 hours.
 
 Bootstrap: add the two `IDP_BOOTSTRAP_ADMIN_*` variables for the first start, with one replica, then
 remove them. Enrol a second factor for the first administrator right after setting the password:
-with `IDP_SETTING_REQUIRE_MFA=true` the admin app refuses sessions without one (My profile stays
-reachable to enrol it).
+with `IDP_SETTING_SECOND_FACTORS=totp,passkey` the admin app refuses sessions without one (its page
+links into a sign-in that adds one; My profile stays reachable).
 
 Upgrades: scale to zero, back up with `pg_dump`, change the tag, start one replica, then scale up
 ([Operations](/docs/admin/operations/#upgrades)).
@@ -131,7 +130,8 @@ Upgrades: scale to zero, back up with `pg_dump`, change the tag, start one repli
   PostgreSQL or in encrypted cookies, no sticky sessions needed.
 - The admin app has its own origin, its own short session and an IP allow-list, independent of the
   public sign-in pages.
-- MFA for administrators is pinned by the deployment, not a click away.
+- The second factor, for administrators and everyone else, is pinned by the deployment, not a click
+  away.
 
 **Downsides**
 
@@ -142,8 +142,8 @@ Upgrades: scale to zero, back up with `pg_dump`, change the tag, start one repli
 
 ## 3. Immutable configuration: everything from a settings file
 
-For setups where every change goes through git and review: branding and policy live in the
-repository, administrators manage only the directory and clients.
+For setups where every change goes through git and review: branding and the sign-in settings live in
+the repository, administrators manage only the directory and clients.
 
 ```text
 deploy/
@@ -166,18 +166,15 @@ default:
   accent: "#0b5cad"
   logo: /config/branding/logo.png
   background: /config/branding/background.jpg
-  require_mfa: true
-  require_passkey: false
+  second_factors: [passkey]      # a password and a passkey, for everyone
+  passkey_sign_in: false
   allow_signup: false
   require_approval: true
-  overridable: [require_passkey]
 
 clients:
-  wiki:
+  wiki:                          # per client: theme fields only
     heading: Sign in to the wiki
     logo: /config/branding/wiki-logo.png
-  payroll:
-    require_passkey: true
 ```
 
 ```yaml
@@ -205,13 +202,15 @@ unquoted colour, a logo over 2 MiB) stops the start with the key and its line, s
 starting the same image against a scratch SQLite database with the same file. The start log's
 `settings configured` line shows what is pinned.
 
-The clients `wiki` and `payroll` must exist (created in the admin app); until they do, their entries
-are skipped with a warning, and a restart picks them up.
+The client `wiki` must exist (created in the admin app); until it does, its entry is skipped with a
+warning, and a restart picks it up. The sign-in setting applies to every client alike: stricter rules for one
+application (`payroll` needing a passkey while the wiki takes less) cannot be configured; that
+application can only ask for a second factor with `acr_values=mfa` and check `acr`.
 
 **Upsides**
 
-- Branding and security policy are reviewed, versioned and reproducible; no administrator can weaken
-  MFA or open sign-up.
+- Branding and the sign-in setting are reviewed, versioned and reproducible; no administrator can
+  weaken the second factors or open sign-up.
 - The admin app shows the pinned fields locked with their source, so nobody wonders why a change does
   not stick.
 - Nothing about it lands in the database: removing a key restores what administrators had set.
@@ -222,7 +221,7 @@ are skipped with a warning, and a restart picks them up.
 - Configured changes are not in the idp's audit trail: git is the audit trail.
 - Client ids and folder paths are resolved at start only; renaming a folder or creating a client
   needs a restart to take effect for the configuration.
-- Variables configure only the default; per-client settings need the file.
+- Variables configure only the default; per-client theme fields need the file.
 
 ## 4. Public service with self sign-up
 
@@ -238,13 +237,12 @@ default:
   allow_signup: true
   signup_folder: /members
   require_approval: false        # open registration; set true to moderate
-  require_mfa: true              # the default, which also governs the admin app
-  overridable: [require_mfa, require_passkey]
+  second_factors: [totp, passkey] # one setting for members, staff and the admin app
+  passkey_sign_in: true          # members may sign in with a passkey alone
 
 clients:
   forum:
     heading: Join the forum
-    require_mfa: false           # members may use a password alone here
 ```
 
 ```yaml
@@ -259,19 +257,24 @@ clients:
       # … secrets as above
 ```
 
-What happens: `/login` offers "Sign up"; the form mails a link valid for 24 hours; confirming it with
-the chosen password creates the user in `/members` and signs them in. They can use every client that
+What happens: `/login` offers "Sign up"; the form (name, email, display name) mails a link valid for
+24 hours; confirming it creates the user in `/members`, who then chooses a password and adds what the
+sign-in setting requires in the same sign-in. They can use every client that
 lists `/members` or `/` under "Who may sign in", and hold every ACL entry granted to those folders:
 here only `forum`. Staff clients list `/staff` or groups, never `/`.
 
-The default requires a second factor, which also governs the admin app and every staff client;
-only `forum` overrides it, so members can sign in with a password alone there. Members who want a
-second factor enrol one in My profile, which no policy blocks.
+The sign-in setting is one for everyone: the admin app, every staff client and `forum` alike. A new member
+adds an authenticator app or a passkey right after choosing the password, before `forum` lets them
+in; afterwards a passkey with PIN or
+fingerprint signs them in alone. A forum that should take a password alone is only possible by
+switching every second factor off (`second_factors: []`) for everyone, administrators included.
+Adding `mail` lets members without an app or passkey use a code mailed to them instead, at the cost
+that the mailbox then guards both the password reset and the second factor.
 
 **Upsides**
 
-- No account administration for ordinary users; the idp handles verification mail, password resets
-  and second factors.
+- No account administration for ordinary users; the idp handles verification mail, forgotten passwords
+  (by mailed code) and second factors.
 - Sign-up neither reveals which addresses are registered nor stores anything before confirmation.
 - Abuse is limited: throttling per address and per email address, 30 verification mails per minute,
   nothing user-typed in the mails.
@@ -280,7 +283,8 @@ second factor enrol one in My profile, which no policy blocks.
 
 - Anyone can create accounts; there is no CAPTCHA. Turn on `require_approval` if that matters, at
   the cost of moderation work (approvers are mailed at most hourly, without retry).
-- The admin app's MFA requirement comes from the same default as every client's; the split above
-  depends on `require_mfa` staying overridable and on each public client switching it off.
+- One sign-in setting for members and administrators: members cannot be let in with less than administrators,
+  so every member must set up a second factor.
 - The directory fills with inactive accounts; there is no automatic clean-up of unused users.
-- Mail deliverability becomes critical: sign-up and password resets depend on it entirely.
+- Mail deliverability becomes critical: sign-up, sign-in codes and forgotten passwords depend on it
+  entirely.

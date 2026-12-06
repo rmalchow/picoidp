@@ -1,12 +1,11 @@
-// Package auth is sign-in: password hashing, the sign-in throttle, browser sessions and
-// password resets. It writes the users.password_hash column, which directory never touches.
+// Package auth is sign-in: password hashing, the sign-in throttle, browser sessions, the
+// sign-in flow and its mail codes. It writes the users.password_hash column, which directory never touches.
 package auth
 
 import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -30,26 +29,20 @@ type Session struct {
 	TokenHash string    `gorm:"column:token_hash"`
 	UserID    uuid.UUID `gorm:"column:user_id"`
 	AuthTime  time.Time `gorm:"column:auth_time"`
-	AMR       string    `gorm:"column:amr"` // space-separated: "pwd", "pwd otp mfa", "pwd hwk mfa", "hwk mfa", "hwk" (a passkey alone without user verification); after a step-up the union, e.g. "pwd otp hwk mfa"
-	// Passkeys are the kinds of the passkey answers it was signed in with, space-separated in
-	// the order key-uv key synced-uv synced; "" for none, and on rows from before passkey-matrix
-	// (judged by AMR alone, passkey-matrix design.md Decision 7).
-	Passkeys   string    `gorm:"column:passkeys"`
-	LastSeenAt time.Time `gorm:"column:last_seen_at"`
-	ExpiresAt  time.Time `gorm:"column:expires_at"`
-	IP         string    `gorm:"column:ip"`
-	UserAgent  string    `gorm:"column:user_agent"`
+	AMR       string    `gorm:"column:amr"` // space-separated: "pwd", "pwd otp mfa", "pwd hwk mfa", "hwk mfa" (a passkey alone with user verification); after a step-up the union, e.g. "pwd otp hwk mfa"
+	// Factors are the factor kinds the sign-in proved: what every judgement of the session
+	// compares with the switches in force (sign-in-methods design.md Decision 2), never AMR.
+	Factors directory.Factors `gorm:"column:factors"`
+	// ProvedAt is when the sign-in, or its last step-up, last proved a factor the user holds or
+	// enrolled one (enrolment-in-sign-in design.md); nil for none.
+	ProvedAt   *time.Time `gorm:"column:proved_at"`
+	LastSeenAt time.Time  `gorm:"column:last_seen_at"`
+	ExpiresAt  time.Time  `gorm:"column:expires_at"`
+	IP         string     `gorm:"column:ip"`
+	UserAgent  string     `gorm:"column:user_agent"`
 }
 
 func (Session) TableName() string { return "sessions" }
-
-// ACR is the session's authentication level: "mfa" when its methods contain mfa, else "pwd".
-func (s Session) ACR() string {
-	if strings.Contains(" "+s.AMR+" ", " mfa ") {
-		return "mfa"
-	}
-	return "pwd"
-}
 
 // totpSecret is a user's confirmed TOTP seed, encrypted under the key encryption key.
 type totpSecret struct {
@@ -83,6 +76,7 @@ type Passkey struct {
 	Transports     string     `gorm:"column:transports"`
 	BackupEligible bool       `gorm:"column:backup_eligible"`
 	BackupState    bool       `gorm:"column:backup_state"`
+	UserVerified   bool       `gorm:"column:user_verified"` // answered with user verification at least once: shown only
 	CreatedAt      time.Time  `gorm:"column:created_at"`
 	LastUsedAt     *time.Time `gorm:"column:last_used_at"`
 }
@@ -110,90 +104,56 @@ func HasPasskey(tx *gorm.DB, userID uuid.UUID) (bool, error) {
 	return n > 0, err
 }
 
-// HasFactor reports whether the user has a factor that would meet a demand under pol
-// (passkey-matrix design.md Decision 8): a passkey whose answer with user verification counts as
-// second factor under pol's passkey uses, or, unless passkey (a passkey is demanded), a TOTP
-// secret. Recovery codes exist only beside one of these and do not count by themselves.
-func (s *Service) HasFactor(ctx context.Context, userID uuid.UUID, pol directory.SignInPolicy, passkey bool) (bool, error) {
+// HasFactor reports whether the user holds a factor of a method pol has on, which would make a
+// password sign-in meet it: a TOTP secret while the authenticator app is on, a passkey while
+// Passkey is. Recovery codes exist only beside one of these and do not count by themselves.
+func (s *Service) HasFactor(ctx context.Context, userID uuid.UUID, pol directory.SignInPolicy) (bool, error) {
 	gdb := s.db.WithContext(ctx)
-	if !passkey {
+	if pol.On(directory.MethodTOTP) {
 		var n int64
 		if err := gdb.Model(&totpSecret{}).Where("user_id = ?", userID).Limit(1).Count(&n).Error; err != nil || n > 0 {
 			return n > 0, err
 		}
 	}
-	keys, err := passkeysOf(gdb, userID)
-	if err != nil {
-		return false, err
+	if !pol.On(directory.MethodPasskey) {
+		return false, nil
 	}
-	for _, p := range keys {
-		if accepts(pol, kindOf(p, true), ceremonySecondFactor) {
-			return true, nil
-		}
-	}
-	return false, nil
+	return HasPasskey(gdb, userID)
 }
 
-func hasMethod(amr, m string) bool { return strings.Contains(" "+amr+" ", " "+m+" ") }
-
-// HasPassword reports a sign-in whose methods include the password: one that can step up.
-func HasPassword(amr string) bool { return hasMethod(amr, "pwd") }
-
-// proofs is what a sign-in with the methods amr and the passkey kinds passkeys proves under
-// pol's passkey uses (passkey-matrix design.md Decision 9): whether a first factor counts, how
-// many factors count (at most two), and whether a passkey counts. The password, a TOTP and a
-// recovery code always count; a passkey after the password counts where its kind's use is at
-// least second factor; a passkey alone where it is sign-in, as two factors with user
-// verification. A sign-in naming a passkey without recording a kind (from before passkey-matrix)
-// is judged by its methods alone, as before.
-func proofs(amr, passkeys string, pol directory.SignInPolicy) (first bool, factors int, passkey bool) {
-	kinds := directory.ParseKinds(passkeys)
-	if hasMethod(amr, "hwk") && len(kinds) == 0 {
-		if hasMethod(amr, "mfa") {
-			return true, 2, true
-		}
-		return true, 1, true
-	}
-	if hasMethod(amr, "pwd") {
-		first, factors = true, 1
-		if hasMethod(amr, "otp") {
-			factors = 2
-		}
-		for _, k := range kinds {
-			if pol.Use(k) >= directory.UseSecondFactor {
-				factors, passkey = 2, true
-			}
-		}
-		return first, factors, passkey
-	}
-	for _, k := range kinds {
-		if pol.Use(k) == directory.UseSignIn {
-			first, passkey = true, true
-			if k.UV() {
-				factors = 2
-			} else {
-				factors = max(factors, 1)
-			}
-		}
-	}
-	return first, factors, passkey
+// Enrolment counts the enabled users by the second factors they hold (sign-in-methods design.md
+// Decision 6): a TOTP secret only, passkeys only, both, none.
+type Enrolment struct {
+	TOTPOnly    int64 `json:"totp_only"`
+	PasskeyOnly int64 `json:"passkey_only"`
+	Both        int64 `json:"both"`
+	None        int64 `json:"none"`
 }
 
-// FirstFactor reports whether a sign-in with the methods amr and the passkey kinds passkeys has a
-// first factor that counts under pol's passkey uses: what My profile asks of a session under the
-// default's (passkey-matrix design.md Decision 5).
-func FirstFactor(amr, passkeys string, pol directory.SignInPolicy) bool {
-	first, _, _ := proofs(amr, passkeys, pol)
-	return first
-}
-
-// Meets reports whether a sign-in with the methods amr and the passkey kinds passkeys meets pol,
-// with a second factor demanded on top when mfa (acr_values=mfa): a first factor that counts, two
-// factors where a second factor is demanded, and a passkey where pol requires one (passkey-matrix
-// design.md Decision 9; a passkey requirement implies a second factor).
-func Meets(amr, passkeys string, pol directory.SignInPolicy, mfa bool) bool {
-	first, factors, passkey := proofs(amr, passkeys, pol)
-	return first && (factors >= 2 || !(mfa || pol.MFA())) && (passkey || !pol.RequirePasskey)
+// EnrolmentCounts counts the enabled users by the second factors they hold. One query.
+func (s *Service) EnrolmentCounts(ctx context.Context) (Enrolment, error) {
+	var rows []struct {
+		T, P bool
+		N    int64
+	}
+	err := s.db.WithContext(ctx).Raw(`SELECT t, p, COUNT(*) AS n FROM (SELECT
+		EXISTS (SELECT 1 FROM totp_secrets WHERE totp_secrets.user_id = users.id) AS t,
+		EXISTS (SELECT 1 FROM passkeys WHERE passkeys.user_id = users.id) AS p
+		FROM users WHERE enabled = ?) x GROUP BY t, p`, true).Scan(&rows).Error
+	var out Enrolment
+	for _, r := range rows {
+		switch {
+		case r.T && r.P:
+			out.Both += r.N
+		case r.T:
+			out.TOTPOnly += r.N
+		case r.P:
+			out.PasskeyOnly += r.N
+		default:
+			out.None += r.N
+		}
+	}
+	return out, err
 }
 
 // lockUser locks the user's row until the transaction ends, so that factor changes of one user
@@ -205,34 +165,6 @@ func lockUser(tx *gorm.DB, userID uuid.UUID) error {
 	return tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", userID).Take(&credential{}).Error
 }
 
-// passwordReset is the one pending reset token of a user. Email is the address it was mailed
-// to: the token works only while the user still has it (email-verification design.md Decision 16).
-type passwordReset struct {
-	ID        uuid.UUID `gorm:"column:id;primaryKey"`
-	UserID    uuid.UUID `gorm:"column:user_id"`
-	Email     string    `gorm:"column:email"`
-	TokenHash string    `gorm:"column:token_hash"`
-	CreatedAt time.Time `gorm:"column:created_at"`
-	ExpiresAt time.Time `gorm:"column:expires_at"`
-}
-
-func (passwordReset) TableName() string { return "password_resets" }
-
-// emailVerification is the one pending verification code-and-link pair of a user
-// (email-verification design.md Decisions 1, 5, 16): the code as an HMAC bound to the user, the
-// link token as its SHA-256, and the address both were mailed to.
-type emailVerification struct {
-	ID        uuid.UUID `gorm:"column:id;primaryKey"`
-	UserID    uuid.UUID `gorm:"column:user_id"`
-	Email     string    `gorm:"column:email"`
-	CodeHash  string    `gorm:"column:code_hash"`
-	TokenHash string    `gorm:"column:token_hash"`
-	CreatedAt time.Time `gorm:"column:created_at"`
-	ExpiresAt time.Time `gorm:"column:expires_at"`
-}
-
-func (emailVerification) TableName() string { return "email_verifications" }
-
 // pendingSignup is an emailed sign-up waiting for its link (signup-opaque-link design.md
 // Decision 1): what the form gave, the password as its stored hash, and the hash of the token.
 type pendingSignup struct {
@@ -241,7 +173,6 @@ type pendingSignup struct {
 	Username     string    `gorm:"column:username"`
 	Email        string    `gorm:"column:email"`
 	DisplayName  string    `gorm:"column:display_name"`
-	PasswordHash string    `gorm:"column:password_hash"`
 	ReturnTarget string    `gorm:"column:return_target"`
 	CreatedAt    time.Time `gorm:"column:created_at"`
 	ExpiresAt    time.Time `gorm:"column:expires_at"`
@@ -254,27 +185,29 @@ var (
 	ErrBadCredentials = errors.New("wrong username or password")
 	// ErrAwaitingApproval is the right password of an enabled, unexpired user awaiting approval.
 	ErrAwaitingApproval = errors.New("the account awaits approval")
-	// ErrInvalidToken is a reset token that is unknown, used, replaced, expired, or whose user is inactive.
+	// ErrInvalidToken is a sign-up link that is unknown, used, expired or void.
 	ErrInvalidToken = errors.New("the link is invalid or has expired")
 	// ErrWrongCode is a second factor that was not accepted: a wrong or replayed code, a
 	// passkey answer that does not verify.
 	ErrWrongCode = errors.New("that code or passkey was not accepted")
-	// ErrPendingInvalid is a pending sign-in that is missing, expired, altered or void.
+	// ErrPendingInvalid is a sign-in flow that is missing, expired, altered or void (a changed
+	// credential stamp, an inactive user, a mail code that ended).
 	ErrPendingInvalid = errors.New("the sign-in has expired")
+	// ErrReturnTooLong: a flow's return target would push its cookie past what browsers keep.
+	ErrReturnTooLong = errors.New("the return target is too long")
 	// ErrInvalidState is a ceremony or set-up state that is expired, altered or for another session.
 	ErrInvalidState = errors.New("the set-up has expired, start again")
-	// ErrTOTPExists is a TOTP set-up while the user has a secret.
-	ErrTOTPExists = errors.New("an authenticator app is already set up")
 	// ErrPasskeyFailed is a passkey registration whose answer does not verify.
 	ErrPasskeyFailed = errors.New("the passkey could not be registered")
-	// ErrPasskeyOff is passwordless sign-in where the passkey uses let no kind of answer sign in.
+	// ErrPasskeyOff is passwordless sign-in while passkeys may not sign in on their own.
 	ErrPasskeyOff = errors.New("passkey sign-in is not offered")
-	// ErrPasskeysOff is a passkey registration where the default accepts no kind of answer.
-	ErrPasskeysOff = errors.New("passkeys are turned off")
 	// ErrTooManyPasskeys is a registration beyond MaxPasskeys.
 	ErrTooManyPasskeys = errors.New("too many passkeys")
 	// ErrNoSecondFactor is issuing recovery codes without a second factor.
 	ErrNoSecondFactor = errors.New("set up a second factor first")
+	// ErrProofRequired is a removal or a new set of recovery codes in My profile without a held
+	// factor proved within ProofWindow.
+	ErrProofRequired = errors.New("confirm it's you first")
 	// ErrNotFound is a passkey id that is not the caller's.
 	ErrNotFound = errors.New("not found")
 )

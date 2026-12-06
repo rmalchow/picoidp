@@ -110,7 +110,8 @@ func newUser(id, folderID uuid.UUID, in UserInput) (User, error) {
 	}, nil
 }
 
-// CreateUser creates a user in folderID, approved at its creation.
+// CreateUser creates a user in folderID, approved at its creation, its address open to sign-in
+// codes for CodeWindow.
 func (s *Service) CreateUser(ctx context.Context, actor Actor, folderID uuid.UUID, in UserInput) (User, error) {
 	u, err := newUser(uuid.Must(uuid.NewV7()), folderID, in)
 	if err != nil {
@@ -127,6 +128,8 @@ func (s *Service) CreateUser(ctx context.Context, actor Actor, folderID uuid.UUI
 		u.CreatedAt = s.ts()
 		u.UpdatedAt = u.CreatedAt
 		u.ApprovedAt = &u.CreatedAt
+		window := u.CreatedAt.Add(CodeWindow)
+		u.CodeWindowUntil = &window
 		if err := tx.Create(&u).Error; err != nil {
 			return err
 		}
@@ -141,11 +144,11 @@ func (s *Service) CreateUser(ctx context.Context, actor Actor, folderID uuid.UUI
 // SignUpUser creates a user who signed up (self-signup design.md Decision 9): id from the link,
 // in folderID, enabled, approved now unless awaiting, its email verified (the sign-up link was
 // mailed there), the user as actor of user.create (detail: the attributes, "via": "signup",
-// "client_id", "awaiting") and of user.email.verified, and then, in the same transaction, then
+// "awaiting") and of user.email.verified, and then, in the same transaction, then
 // (auth's password hash). A taken username or email, or the id already used, is a
 // *ConflictError; a folder that does not exist is ErrNotFound.
 func (s *Service) SignUpUser(ctx context.Context, id, folderID uuid.UUID, in UserInput, awaiting bool,
-	slug string, then func(tx *gorm.DB, u User) error) (User, error) {
+	then func(tx *gorm.DB, u User) error) (User, error) {
 	in.Enabled, in.ExpiresAt, in.GivenName, in.FamilyName = true, nil, "", ""
 	u, err := newUser(id, folderID, in)
 	if err != nil {
@@ -175,7 +178,7 @@ func (s *Service) SignUpUser(ctx context.Context, id, folderID uuid.UUID, in Use
 			return err
 		}
 		d := userAttrs(&u)
-		d["via"], d["client_id"], d["awaiting"] = "signup", slug, awaiting
+		d["via"], d["awaiting"] = "signup", awaiting
 		if err := s.record(tx, actor, "user.create", u.ID, KindUser, nil, d); err != nil {
 			return err
 		}
@@ -283,6 +286,9 @@ func (s *Service) UpdateUser(ctx context.Context, actor Actor, id uuid.UUID, p U
 			// verification set since the row was read (email-verification design.md Decision 16).
 			u.EmailVerified = false
 			cols["email_verified"] = false
+			window := u.UpdatedAt.Add(CodeWindow) // an administrator set the address
+			u.CodeWindowUntil = &window
+			cols["code_window_until"] = window
 		}
 		if err := tx.Model(&User{}).Where("id = ?", u.ID).Updates(cols).Error; err != nil {
 			return err

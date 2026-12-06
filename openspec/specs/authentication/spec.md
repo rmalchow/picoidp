@@ -7,13 +7,30 @@ How users prove their identity to the idp: password storage and verification, se
 A user SHALL have at most one password, stored only as an Argon2id hash (m=19456 KiB, t=2, p=1) of
 HMAC-SHA256 of the password keyed with the pepper, in PHC string format naming the pepper by an id
 derived from it. A user without a stored hash SHALL NOT be able to sign in with a password. A new
-password SHALL be at least 6 and at most 1024 characters long, with no composition rules. When a
+password SHALL be at least 8 and at most 1024 characters long, and SHALL NOT equal the user's username,
+email or the email's local part, compared after Unicode NFC normalisation and case folding; there SHALL
+be no composition rules and no list of common passwords. These rules SHALL be enforced by the server on
+every path that sets a password, and every form that takes a new password SHALL state them, as one line,
+before the password is typed. A stored password SHALL NOT be checked against them: a shorter password set
+earlier keeps working. When a
 sign-in succeeds against a hash made with other parameters or another pepper than the current ones, the
 hash SHALL be replaced by one made with the current ones, unless the stored hash changed in the meantime.
 
 #### Scenario: Short password
-- **WHEN** a user sets the password `horse` (5 characters)
+- **WHEN** a user sets the password `horse12` (7 characters)
 - **THEN** it is refused, naming the minimum length
+
+#### Scenario: Password is the email's local part
+- **WHEN** alice, whose email is `Alice.Smith@example.org`, sets the password `alice.smith`
+- **THEN** it is refused, saying it must not be her name or email
+
+#### Scenario: Rules before typing
+- **WHEN** a user opens a form that sets a new password
+- **THEN** it states "At least 8 characters. Not your name or email." before the password field is filled
+
+#### Scenario: Older short password
+- **WHEN** bob signs in with the 6-character password he set before these rules
+- **THEN** the sign-in succeeds
 
 #### Scenario: Stored form
 - **WHEN** a user sets a password
@@ -38,18 +55,32 @@ failure, and be logged as an error naming the user, not the hash.
 - **THEN** the binary refuses to start, naming the variable and not its value
 
 ### Requirement: Sign-in
-`GET /login` SHALL show a form taking a username or email and a password, and the passkey sign-in.
-`POST /login` SHALL succeed only for an active user whose password matches. Every failure (unknown name,
-wrong password, inactive user, no password set) SHALL produce the same response and SHALL take comparable
-time, except that a user awaiting approval who is enabled and not expired and whose password matches
-SHALL be answered with 403 and a page saying that the account awaits approval, and SHALL get no session. A name
-or password over its maximum under the form request limits SHALL be such a failure, decided without
-looking the name up. A
-successful sign-in of a user without a second factor SHALL complete the sign-in. A successful password
-check of a user with a second factor SHALL create no session and SHALL continue with the second-factor
-step. Completing a sign-in SHALL, for a user whose email is verified, create a new session, end the
+Signing in SHALL ask for the name first. `GET /login` SHALL show a form taking only a username or email,
+and, while passkeys can sign in on their own, the passkey sign-in. `POST /login` with a name and no password SHALL be counted on the first page's own limit of the sign-in
+throttle, SHALL look the name up alike for every name, and SHALL start a pending sign-in flow holding
+the name. For an active account without a first factor, one with no password and no passkey that may
+sign in on its own, whose address may receive sign-in codes, it SHALL continue with the code step for a
+`sign-in` code. Every other name SHALL be answered alike, in content, flow cookie size and timing: a
+redirect to `/login/password` carrying the return target.
+`GET /login/password` SHALL show the same page for every name but for the name itself: the name with a
+link back to the first page ("Not you?"), a hidden field holding the name with
+`autocomplete="username"`, a password field, the passkey sign-in on the same condition, and "Forgot your password?". Without a
+valid pending sign-in flow at that step, `/login/password` SHALL redirect to `/login` with the return target. `POST
+/login/password` SHALL check the password for the cookie's name, and `POST /login` with a name and a
+password together SHALL check that password for that name. A password check SHALL succeed only for an
+active user whose password matches. Every failure (unknown name, wrong password, inactive user, no
+password set) SHALL produce the same response, the page the password was posted from with the same
+message, and SHALL take comparable time, except that a user awaiting approval who is enabled and not
+expired and whose password matches SHALL be answered with 403 and a page saying that the account
+awaits approval, and SHALL get no session. A name posted with a password to an account without one
+SHALL be such a failure and SHALL send nothing. A name or password over its maximum under the form
+request limits SHALL be such a failure, decided without looking the name up; a name over its maximum
+posted alone SHALL be held as an empty name. A successful password check of a user without a second
+factor SHALL complete the sign-in. A successful password check of a user with a second factor SHALL
+create no session and SHALL continue with the second-factor step. Every completed sign-in SHALL clear
+the flow cookie. Completing a sign-in SHALL, for a user whose email is verified, create a new session, end the
 session the request carried if any, and redirect to the return target; for a user whose email is not
-verified it SHALL create no session and SHALL continue with the email verification step.
+verified it SHALL create no session and SHALL continue with the code step for a `confirm` code.
 
 #### Scenario: Sign-in by email
 - **WHEN** alice, who has no second factor and a verified email, posts `Alice@Example.org` and her password to `/login`
@@ -69,7 +100,7 @@ verified it SHALL create no session and SHALL continue with the email verificati
 
 #### Scenario: Email not verified
 - **WHEN** bob, who has no second factor and whose email is not verified, posts his correct password to `/login`
-- **THEN** no session is created and the response redirects to `/login/email`
+- **THEN** no session is created, a `confirm` code is mailed to bob and the response redirects to `/login/code`
 
 #### Scenario: Awaiting approval
 - **WHEN** nina, who awaits approval, posts her correct password to `/login`
@@ -87,15 +118,55 @@ verified it SHALL create no session and SHALL continue with the email verificati
 - **WHEN** alice's username and a password of 1025 characters are posted to `/login`
 - **THEN** the response is the same as for a wrong password, the attempt counts against `alice` like a wrong password, and no session is created
 
+#### Scenario: Name first
+- **WHEN** `alice` alone is posted to `/login` with the return target `/profile/`
+- **THEN** a flow cookie is set and the response redirects to `/login/password?return=%2Fprofile%2F`
+
+#### Scenario: Same answer for every name
+- **WHEN** `alice`, `nobody` and a name of 254 characters are each posted alone to `/login`
+- **THEN** the three responses have the same status and redirect, and their flow cookies have the same length
+
+#### Scenario: Password page
+- **WHEN** the password page is served for `alice` and for `nobody`
+- **THEN** both pages are the same but for the name, and each holds the name in a hidden field with `autocomplete="username"` and offers "Not you?"
+
+#### Scenario: Password on the second page
+- **WHEN** alice, who has no second factor and a verified email, posts her password to `/login/password` with her flow cookie
+- **THEN** a new session cookie is set, the flow cookie is cleared and the response redirects to the return target
+
+#### Scenario: Wrong password on the second page
+- **WHEN** a wrong password is posted to `/login/password` for `alice`, and any password for `nobody`
+- **THEN** both are answered with the password page and the same message, with status 401
+
+#### Scenario: No name
+- **WHEN** `/login/password?return=%2Fprofile%2F` is requested without a flow cookie, or with an expired one
+- **THEN** the response redirects to `/login?return=%2Fprofile%2F`
+
+#### Scenario: Account without a password
+- **WHEN** `carl`, who has no password, and any password are posted together to `/login`
+- **THEN** the response is the same as for a wrong password and no email is sent
+
+#### Scenario: No first factor
+- **WHEN** `carl`, an active user an administrator created yesterday without a password, is posted alone to `/login`
+- **THEN** a `sign-in` code is mailed to carl and the response redirects to `/login/code`
+
+#### Scenario: No first factor, address not usable
+- **WHEN** `carl` is posted alone to `/login` ten days after he was created, his address unverified, no sign-in sent since
+- **THEN** the response is the one `nobody` gets and no email is sent
+
 ### Requirement: Sessions
 A session SHALL be identified by a cookie `__Host-idp_session` (host-only, `Path=/`, Secure, HttpOnly,
 SameSite=Lax) holding 256 random bits; the database SHALL store only its SHA-256 hash. A session SHALL
-record the user, the authentication time, the authentication methods and, for the user's own overview,
-the client address and user agent. A session SHALL end when it has been idle longer than
-`IDP_SESSION_IDLE_TIMEOUT` (default 8h), when `IDP_SESSION_MAX_AGE` (default 168h) has passed since
-authentication, when its user is no longer active, or when its user is deleted; a session ended this way
-SHALL NOT become valid again when the user is re-enabled. A session found ended on use SHALL be deleted;
-the others SHALL be deleted by a periodic purge.
+record the user, the authentication time, the authentication methods, the factor kinds of the sign-in
+under the `oidc` sign-in policy, when the sign-in or its last step-up last proved or enrolled a factor
+the user holds (for a user holding no second factor, the time of the sign-in's last factor; a recovery
+code only together with the mail code its flow used, and never in a step-up) and, for
+the user's own overview, the client address and user agent. A session SHALL end when it has been idle
+longer than `IDP_SESSION_IDLE_TIMEOUT` (default 8h), when `IDP_SESSION_MAX_AGE` (default 168h) has
+passed since authentication, when its user is no longer active, when its user is deleted, or when it
+was made without a password and passkeys may no longer sign in on their own; a session ended this way
+SHALL NOT become valid again when the user is re-enabled. A session found ended on use SHALL be
+deleted; the others SHALL be deleted by a periodic purge.
 
 #### Scenario: Idle timeout
 - **WHEN** a session was last used 9 hours ago with the default settings
@@ -112,6 +183,22 @@ the others SHALL be deleted by a periodic purge.
 #### Scenario: Stolen database
 - **WHEN** the `sessions` table is read
 - **THEN** no column holds a value that is accepted as a session cookie
+
+#### Scenario: Factor kinds recorded
+- **WHEN** alice signs in with her password and the current code of her authenticator app
+- **THEN** her session records the factors `password totp`
+
+#### Scenario: Proof recorded
+- **WHEN** alice signs in with her password and her authenticator's code
+- **THEN** her session records when the code was checked
+
+#### Scenario: Proof without a second factor
+- **WHEN** bob, who holds no second factor, signs in with his password
+- **THEN** his session records when the password was checked
+
+#### Scenario: Recovery code alone proves nothing
+- **WHEN** alice, whose session proved nothing recently, completes a step-up with a recovery code
+- **THEN** the new session records no proof
 
 ### Requirement: Return target
 The page a sign-in returns to SHALL be taken from the `return` parameter only when it is a path on the
@@ -144,103 +231,64 @@ otherwise.
 - **THEN** the response redirects to `/profile/`
 
 ### Requirement: Sign-out
-`GET /logout` SHALL show a confirmation form; `POST /logout` SHALL end the request's session, clear the
-cookie and redirect to `/login`.
+`GET /logout` SHALL show a confirmation form; `POST /logout` SHALL end the request's session, and with
+it every admin session made from it, clear the session cookie and the admin session cookie of the base
+host, and redirect to `/login`.
 
 #### Scenario: Sign-out
 - **WHEN** a signed-in user posts the sign-out form
 - **THEN** the session no longer exists and the cookie is cleared
 
-### Requirement: Password reset
-`/password/forgot` SHALL take a username or email and SHALL answer identically whether or not it names an
-active user, and whether or not that user's email is verified, in content and in timing. For an active
-user whose email is verified it SHALL email a link to `/password/reset` carrying a 256-bit token stored
-only as its SHA-256 hash, valid for 30 minutes, usable once and only while the user is active; for any
-other it SHALL send nothing. A user SHALL have at most one valid token: a new one replaces the old. A
-token SHALL be usable only while the user's email is the address it was sent to, and a change of the
-user's email address SHALL invalidate the pending token. At most one reset email per user
-SHALL be sent per minute, whoever requests it. Setting a password through the link SHALL end every
-session of the user and every application sign-in of the user made with `offline_access`, and SHALL mark
-the user's email verified. The same email SHALL be sendable on behalf of an administrator, whether or not the user's email is verified, who never sees the token or the
-password.
-
-#### Scenario: Unknown address
-- **WHEN** `nobody@example.org` is submitted to `/password/forgot`
-- **THEN** the page is the same as for a known address and no email is sent
-
-#### Scenario: Unverified address
-- **WHEN** `bob`, whose email is not verified, is submitted to `/password/forgot`
-- **THEN** the page is the same as for a verified address and no email is sent
-
-#### Scenario: Token used twice
-- **WHEN** a reset link sets a password and is then submitted again
-- **THEN** the second submission is refused as an invalid or expired link
-
-#### Scenario: Disabled user's link
-- **WHEN** alice is disabled after requesting a reset and the link is then submitted
-- **THEN** it is refused as an invalid or expired link
-
-#### Scenario: Replaced token
-- **WHEN** alice requests two resets two minutes apart
-- **THEN** only the link in the second email works
-
-#### Scenario: Email changed
-- **WHEN** alice's email is changed after she requested a reset and the link is then submitted
-- **THEN** it is refused as an invalid or expired link
-
-#### Scenario: Link sent to a former address
-- **WHEN** a reset link of alice's was sent to `alice@example.org`, her email is now `dora@evil.example`, and the link is submitted
-- **THEN** it is refused as an invalid or expired link, and her email stays unverified
-
-#### Scenario: Reset verifies
-- **WHEN** an administrator sends bob, whose email is not verified, a password reset and bob sets a password through its link
-- **THEN** bob's email is verified
-
-#### Scenario: Reset ends offline sign-ins
-- **WHEN** alice signed in to `wiki` with `offline_access` and then sets a password through a reset link
-- **THEN** `wiki`'s next refresh is refused with `invalid_grant`
-
 ### Requirement: Password writes audited
-Every write of a password hash (change, reset, rehash, sign-up) SHALL record an audit event in the same
+Every write of a password hash (change, a password chosen after a sign-in code or by an enrolment link, rehash, sign-up) SHALL record an audit event in the same
 transaction, naming the user and how the password was set, and SHALL NOT include the hash or the
-password.
+password. An administrator's deletion of a password SHALL be recorded as `user.password.remove`, naming
+the administrator as actor.
 
-#### Scenario: Reset recorded
-- **WHEN** alice sets a password through a reset link
-- **THEN** a `user.password.set` event targets alice with detail `{"via":"reset"}`
+#### Scenario: Code recorded
+- **WHEN** alice chooses a new password after "Forgot your password?" and its code
+- **THEN** a `user.password.set` event targets alice with detail `{"via":"code"}`
 
 #### Scenario: Sign-up recorded
 - **WHEN** nina's account is created from her sign-up link
 - **THEN** a `user.password.set` event targets nina with detail `{"via":"signup"}`
 
 ### Requirement: Bootstrap administrator's password
-When the bootstrap creates the first administrator, the binary SHALL email that user a set-password link
-with the properties of a reset link. The link SHALL NOT be logged. A failure to send SHALL be logged and
-SHALL NOT stop the binary.
+When the bootstrap creates the first administrator, the binary SHALL email that user a welcome naming
+the sign-in page and carrying no code, token or other secret. While that account, the one the bootstrap
+username names, has no password and its address is the bootstrap address, that address SHALL be able to
+receive `sign-in` codes whether or not it is verified; no other account SHALL be. A failure to send SHALL
+be logged and SHALL NOT stop the binary.
 
 #### Scenario: First start
 - **WHEN** the binary starts against an empty database with the bootstrap settings
-- **THEN** an email to the bootstrap address carries a `/password/reset` link and the log does not contain its token
+- **THEN** an email to the bootstrap address names `/login` and carries no secret, and posting the bootstrap username to `/login` mails it a `sign-in` code
+
+#### Scenario: Another account at the bootstrap address
+- **WHEN** the bootstrap administrator's address was changed and carl, created later without a password, has the old bootstrap address, unverified, and no open code window
+- **THEN** posting `carl` to `/login` mails nothing
 
 ### Requirement: Sign-in throttle
 Sign-in attempts SHALL be counted in memory per account name as entered and per client address, TOTP and
-recovery-code attempts per user and per client address, email verification codes per user and per client
-address, passkey answers per client address, the
-current-password checks of a password change per user and per client address, sign-up requests per
-email address as entered and per client address, and the password checks of a sign-up confirmation per
-token identifier and per client address, the client-address counts of sign-up and its confirmation being
-kept apart from those of sign-in; password-reset requests SHALL be counted per client address. An empty
+recovery-code attempts per user and per client address, mail code entries per name as entered together
+with the client address, passkey answers per client address, and sign-up requests per
+email address as entered and per client address, the client-address count of sign-up being
+kept apart from those of sign-in; "Forgot your password?" requests SHALL be counted per client address. Posts of a name alone to the first sign-in
+page SHALL be counted per client address on a count of their own, apart from every other count: at most
+30 SHALL be admitted in a minute, counted from the first, and a further one SHALL be refused with 429 until
+that minute has passed; this count SHALL never be taken back by a success and SHALL NOT delay a password,
+code or passkey check. An empty
 account name or sign-up email address, or one over its maximum under the form request limits, SHALL be
 counted per client address only. An attempt SHALL be counted when it is admitted, so that concurrent attempts cannot pass
 together. After five counted failures of a key, the next attempt on it SHALL be refused without checking
 the password, code or passkey, and without sending any email, with status 429, until a delay has passed
 since the last counted attempt: one second after the fifth, doubling with each further one, up to one
-minute for an account name, a password change or a sign-up's email address, and fifteen minutes for a
-user's second-factor count, a user's email-code count and an address. A success SHALL clear the count of
+minute for an account name, a mail code's name or a sign-up's email address, and
+fifteen minutes for a user's second-factor count and an address. A success SHALL clear the count of
 the key it succeeded on and SHALL NOT add to the address's; a correct password of a user awaiting approval SHALL count as a
 success; a correct password SHALL NOT clear the user's second-factor count; every admitted sign-up
-request SHALL count as a failure. A user's second-factor count and email-code count SHALL be kept apart
-and each forgotten only on a success on it or 24 hours after its last counted attempt; any other count
+request SHALL count as a failure. A user's second-factor count SHALL be forgotten only on a success on it or
+24 hours after its last counted attempt; any other count
 SHALL be forgotten fifteen minutes after its delay has run out. Accounts SHALL NOT be locked.
 
 #### Scenario: Sixth attempt too soon
@@ -263,12 +311,8 @@ SHALL be forgotten fifteen minutes after its delay has run out. Accounts SHALL N
 - **WHEN** an hour after ten wrong TOTP codes for alice another wrong code arrives, and then another at once
 - **THEN** the second is refused with 429
 
-#### Scenario: Email-code guesses
-- **WHEN** a sixth email verification code for bob arrives at `/login/email` within one second of the fifth wrong one
-- **THEN** it is refused with 429 without the code being checked
-
-#### Scenario: Second factor does not clear the email-code count
-- **WHEN** bob, after five wrong email verification codes, signs in again with his password and TOTP code and posts another code within one second of the fifth wrong one
+#### Scenario: Mail code guesses
+- **WHEN** a sixth code for `bob` arrives at `/login/code` from one client address within one second of the fifth wrong one
 - **THEN** it is refused with 429 without the code being checked
 
 #### Scenario: Sign-up mails to one address
@@ -282,6 +326,10 @@ SHALL be forgotten fifteen minutes after its delay has run out. Accounts SHALL N
 #### Scenario: Over-long names are not keys
 - **WHEN** fifty sign-ins with fifty different names of 300 characters arrive from one client address
 - **THEN** those admitted are counted on that address only, and no account name count holds any of the names
+
+#### Scenario: First page limit
+- **WHEN** a 31st name is posted alone to `/login` from one client address within a minute of the first
+- **THEN** it is refused with 429 and a `Retry-After` header, and alice's correct password posted from that address to `/login/password` still signs her in
 
 ### Requirement: Client address
 The client address SHALL be the connection's peer address, unless the peer is in `IDP_TRUSTED_PROXIES`
@@ -313,9 +361,8 @@ process.
 Every request with a method other than GET, HEAD or OPTIONS to the pages SHALL be refused with 403 when
 the browser marks it as cross-origin (`Sec-Fetch-Site`, or `Origin` not matching the host). The form that
 acts on the session (sign-out) SHALL also carry a token bound to that session, and SHALL be refused with
-403 without a matching one. The sign-in, second-factor, passkey sign-in, email verification,
-password-reset and sign-up forms, the confirmation of an email verification link and of a sign-up link
-included, SHALL be protected by the cross-origin check only, whether or not the request carries a
+403 without a matching one. The sign-in, second-factor, passkey sign-in, code, "Forgot your
+password?", new-password and sign-up forms, the confirmation of a sign-up link included, SHALL be protected by the cross-origin check only, whether or not the request carries a
 session.
 
 #### Scenario: Cross-site post
@@ -327,7 +374,7 @@ session.
 - **THEN** it is refused with 403 and no session is created
 
 #### Scenario: Cross-site email code
-- **WHEN** `POST /login/email` arrives with a valid pending verification, the correct code and `Sec-Fetch-Site: cross-site`
+- **WHEN** `POST /login/code` arrives with a valid pending sign-in flow, the correct code and `Sec-Fetch-Site: cross-site`
 - **THEN** it is refused with 403, no session is created and the email stays unverified
 
 #### Scenario: Missing form token
@@ -344,15 +391,15 @@ TLS, `smtp://` for STARTTLS, which SHALL be required unless the URL carries `?tl
 together with credentials SHALL be refused at start. The sender SHALL be `IDP_MAIL_FROM`, by default
 `noreply@` followed by the host name of `IDP_BASE_URL` without port. Messages SHALL be plain text from templates embedded
 in the binary. Sending SHALL NOT delay the response to the request that caused it. Messages and errors
-SHALL be logged without tokens, links carrying them, or SMTP credentials.
+SHALL be logged without codes, tokens, links carrying them, or SMTP credentials.
 
 #### Scenario: Plain text with credentials
 - **WHEN** `IDP_SMTP_URL` is `smtp://idp:s3cret@mail.example.org:587?tls=none`
 - **THEN** the binary refuses to start, naming `IDP_SMTP_URL` and not `s3cret`
 
 #### Scenario: Server down
-- **WHEN** a reset email cannot be delivered
-- **THEN** the forgot-password page answers as usual and the error is logged without the link
+- **WHEN** a mail carrying a sign-in code cannot be delivered
+- **THEN** "Forgot your password?" answers as usual and the error is logged without the code
 
 ### Requirement: Page responses
 Every server-rendered page SHALL be sent with `Cache-Control: no-store`, `Referrer-Policy: no-referrer`,
@@ -361,8 +408,8 @@ images and fonts, no inline style and no framing. It SHALL allow no scripts, exc
 and the second-factor page SHALL allow scripts from the idp itself, and no inline script. Without scripts,
 every sign-in method except passkeys SHALL work.
 
-#### Scenario: Reset page
-- **WHEN** `/password/reset?token=…` is served
+#### Scenario: Code page
+- **WHEN** `/login/code` is served
 - **THEN** the response carries `Referrer-Policy: no-referrer` and `Cache-Control: no-store`, and its Content-Security-Policy allows no script
 
 #### Scenario: Sign-in page
@@ -375,134 +422,102 @@ every sign-in method except passkeys SHALL work.
 
 ### Requirement: Second-factor step
 A user SHALL have a second factor when they have a TOTP secret or at least one passkey. After a successful
-password check of such a user, the response SHALL set a pending sign-in cookie `__Host-idp_mfa`
-(host-only, `Path=/`, Secure, HttpOnly, SameSite=Lax) and redirect to `/login/mfa`. The cookie SHALL be
-encrypted and authenticated under the key encryption key, SHALL name the user, the password hash that was
-verified, the return target and whether only a passkey completes it, and SHALL expire five minutes after
-the password check; no session or other server-side state SHALL exist for it. Only a passkey SHALL
-complete it when, at the password check, the sign-in policy that governs the return target requires a
-passkey and the user has a passkey whose use under it reaches second factor; the policy that governs a
-return target SHALL be, for an authorization request, the effective policy of the client it names, or
-the default's when it names no directory client; for a path of the admin app on the same host, the
-default's; and for any other, none. `/login/mfa` SHALL offer exactly the factors the user has: a TOTP
-code, the passkeys the passkey uses let it offer, a recovery code while any remains; where that is none,
-it SHALL say that none of the user's second factors is accepted there and offer only the way out to
-`/login`; where only a passkey
-completes the sign-in, it SHALL offer only those passkeys, say that the application requires one (the
-administration, for a path of the admin app), refuse any other factor as wrong, and offer a way out that
-ends the pending sign-in and leads to `/login` with `/profile/security` as return target. A correct
-factor SHALL clear the pending cookie and complete the sign-in as sign-in does. A wrong factor SHALL be
-answered with 401 and no session. A pending sign-in that is missing, expired or altered, whose user is no
-longer active, or whose user's password changed since SHALL create no session; `GET /login/mfa` without
-a valid pending sign-in SHALL serve the step-up where it applies, and SHALL otherwise redirect to
-`/login`.
+password check or `sign-in` code of such a user, the pending sign-in flow SHALL continue at `/login/mfa`,
+holding the return target. `/login/mfa` SHALL offer the user's factors of the second-factor methods
+switched on, a TOTP code and every passkey; where the user holds none of those, every factor they hold;
+and a recovery code while any remains. Where it offers passkeys but not the TOTP secret the user holds,
+it SHALL say that the server accepts only a passkey there. A factor it does not offer SHALL be refused
+as wrong. A correct factor SHALL, after a sign-in code, continue with the new-password step, and
+otherwise continue with the confirm code, the enrolment step or the session as those require, adding
+the kind `totp`, `recovery` or `passkey`. A wrong factor SHALL be answered with 401 and no session. A
+pending sign-in flow not valid under the pending sign-in flow rules SHALL create no session;
+`GET /login/mfa` without a valid pending sign-in SHALL serve the step-up where it applies, and SHALL
+otherwise redirect to `/login`.
 
 #### Scenario: TOTP accepted
 - **WHEN** alice, whose email is verified, after her password posts the current code of her authenticator app to `/login/mfa`
-- **THEN** a session is created, the pending cookie is cleared and the response redirects to the return target
+- **THEN** a session is created, the flow cookie is cleared and the response redirects to the return target
 
 #### Scenario: TOTP accepted, email not verified
 - **WHEN** carl, whose email is not verified, after his password posts the current code of his authenticator app to `/login/mfa`
-- **THEN** no session is created, the pending cookie is cleared and the response redirects to `/login/email`
+- **THEN** no session is created, a `confirm` code is mailed to carl and the response redirects to `/login/code`
 
 #### Scenario: Wrong code
 - **WHEN** alice posts a wrong code to `/login/mfa`
 - **THEN** the response is 401 and no session is created
 
 #### Scenario: Expired
-- **WHEN** alice posts a correct code six minutes after her password
+- **WHEN** alice posts a correct code sixteen minutes after her password
 - **THEN** no session is created and she is sent to `/login`
 
-#### Scenario: Password reset meanwhile
-- **WHEN** alice's password is reset between her password step and her correct code
+#### Scenario: Password changed meanwhile
+- **WHEN** alice's password is changed between her password step and her correct code
 - **THEN** no session is created
 
 #### Scenario: Passkey only
-- **WHEN** crm's effective policy requires a passkey, and alice, who has a passkey and a TOTP secret, posts her password to `/login?return=/oauth2/authorize?client_id=crm…`
-- **THEN** `/login/mfa` offers only her passkey and says that the application requires one
+- **WHEN** `second_factors` is `[passkey]`, and alice, who has a passkey and a TOTP secret, posts her password
+- **THEN** `/login/mfa` offers her passkey and her recovery codes, not her TOTP code, and says that the server accepts only a passkey there
 
-#### Scenario: Code refused where a passkey is required
-- **WHEN** alice's pending sign-in can be completed only by a passkey and she posts the current code of her authenticator app to `/login/mfa`
+#### Scenario: Code refused where it is off
+- **WHEN** `second_factors` is `[passkey]` and alice, who has a passkey and a TOTP secret, posts the current code of her authenticator app to `/login/mfa`
 - **THEN** the response is 401 and no session is created
 
-#### Scenario: No passkey to require
-- **WHEN** crm's effective policy requires a passkey, and bob, who has only a TOTP secret, posts his password to `/login?return=/oauth2/authorize?client_id=crm…`
-- **THEN** `/login/mfa` offers his TOTP code, and after it crm's authorization answers with the page saying that crm needs a passkey
+#### Scenario: Only a factor of a method switched off
+- **WHEN** `second_factors` is `[passkey]`, and bob, who has only a TOTP secret, posts his password
+- **THEN** `/login/mfa` offers his TOTP code, and after it the sign-in offers only adding a passkey
 
-#### Scenario: Passkey not accepted by the client
-- **WHEN** crm requires a passkey and accepts synced passkeys in no use, and dave, who has a synced passkey and a TOTP secret, posts his password to `/login?return=/oauth2/authorize?client_id=crm…`
-- **THEN** `/login/mfa` offers his TOTP code and no passkey
+#### Scenario: Security key touched only
+- **WHEN** `second_factors` is `[totp, passkey]`, and dave, whose only second factor is a security key without a PIN, answers `/login/mfa` by touching it
+- **THEN** a session of `password passkey` is created
 
-#### Scenario: No factor accepted
-- **WHEN** the default's `passkey_key_uv` and `passkey_key` are `none`, and bob, whose only second factor is a security key and who has no recovery code left, posts his password to `/login?return=/profile/`
-- **THEN** `/login/mfa` offers no factor and says that none of his second factors is accepted
-
-#### Scenario: Lost passkey
-- **WHEN** alice's pending sign-in can be completed only by a passkey and she follows "Lost your passkey?" on `/login/mfa`
-- **THEN** the pending cookie is cleared and the response redirects to `/login?return=/profile/security`
-
-#### Scenario: Profile sign-in unaffected
-- **WHEN** the default requires a passkey and alice, who has a passkey and a TOTP secret, posts her password to `/login?return=/profile/`
-- **THEN** `/login/mfa` offers her TOTP code and her passkey
+#### Scenario: Recovery code
+- **WHEN** alice, whose email is verified, after her password posts a recovery code to `/login/mfa`
+- **THEN** no session is created, a `confirm` code is mailed and the response redirects to `/login/code`
 
 ### Requirement: Passkey sign-in
-`/login` SHALL offer signing in with a passkey without a username or password where the passkey uses
-that govern its return target let some kind of answer sign in. The idp SHALL accept the passkey's answer
-only for a challenge it issued within the last five minutes, for its own relying party ID and origin,
-from a passkey registered to an active user, when the answer's use under the passkey uses that govern
-the return target it is posted with is sign-in, and when the session it would create meets what that
-return target demands, as the step-up decides it, by the sign-in policy in force when the answer
-arrives; a target that no sign-in policy governs SHALL demand nothing beyond a first factor. Acceptance
-SHALL complete the sign-in as sign-in does, without the password and without the second-factor step,
-with the return target the sign-in page was opened with. Every failure for the same return target SHALL
-produce the same response and create no session. Where the return target demands a second factor, that
-response, and the page's message when the browser reports that no passkey answered, SHALL say in the
-same words that two-step sign-in is required, that a passkey with user verification or the password
-meets it, and that a security key without a PIN needs one set in the browser's or system's security
-key settings, naming no vendor's tool.
+`/login` and `/login/password` SHALL offer signing in with a passkey without a username or password while
+`passkey_sign_in` is on, and only then. The idp SHALL accept the passkey's answer only for a challenge it
+issued within the last five minutes, for its own relying party ID and origin, from a passkey registered to
+an active user, when the answer carries user verification, and when `passkey_sign_in` is on when the
+answer arrives, decided before any use of the passkey is recorded. Acceptance SHALL complete the sign-in
+as sign-in does, with the factor kind `passkey_alone`, without the password and without the
+second-factor step, with the return target the sign-in page was opened with. Every failure SHALL
+produce the same response and create no session. That response, and the page's message when the
+browser reports that no passkey answered, SHALL say that a passkey signs in on its own only with its
+PIN or biometric, and that a security key without a PIN needs one set in the browser's or system's
+security key settings or the password instead, naming no vendor's tool; the page SHALL say the same
+under the passkey sign-in.
 
 #### Scenario: Passwordless
-- **WHEN** no sign-in policy sets a passkey use, alice chooses "Sign in with a passkey" on `/login` and her device signs the challenge with user verification
-- **THEN** a session is created whose methods are `hwk mfa`
+- **WHEN** `passkey_sign_in` is on, alice chooses "Sign in with a passkey" on `/login` and her device signs the challenge with user verification
+- **THEN** a session is created whose methods are `hwk mfa` and whose factors are `passkey_alone`
 
 #### Scenario: Passwordless without user verification
-- **WHEN** crm's effective `passkey_key` is `sign-in`, crm demands no second factor, and alice's security key signs the challenge of `/login?return=/oauth2/authorize?client_id=crm…` without user verification
-- **THEN** a session is created whose methods are `hwk`, whose passkey kinds are `key`, and whose level is `pwd`
-
-#### Scenario: Without user verification where a second factor is demanded
-- **WHEN** wiki's effective policy requires a second factor and lets `key` sign in, and alice's security key signs the challenge of `/login?return=/oauth2/authorize?client_id=wiki…` without user verification
-- **THEN** the response is 401, no session is created, the passkey's last use is not recorded, and the page says that the application requires two-step sign-in and that a passkey with its PIN or biometric or the password meets it and that a security key without a PIN needs one set
+- **WHEN** `passkey_sign_in` is on and alice's security key signs the challenge of `/login` without user verification
+- **THEN** the response is 401, no session is created, the passkey's last use is not recorded, and the page says that a passkey signs in on its own only with its PIN or biometric and that a security key without a PIN needs one set
 
 #### Scenario: Browser refuses a security key without a PIN
-- **WHEN** wiki's effective policy requires a second factor, and the browser reports on `/login?return=/oauth2/authorize?client_id=wiki…` that no passkey answered, as for a security key without a PIN asked for user verification
-- **THEN** the page says that no passkey was used, followed by the text a refused answer for that return target gets after its first sentence
+- **WHEN** `passkey_sign_in` is on and the browser reports on `/login` that no passkey answered, as for a security key without a PIN asked for user verification
+- **THEN** the page says that no passkey was used, followed by the same text
 
-#### Scenario: With user verification where a second factor is demanded
-- **WHEN** the same alice's security key signs that challenge with its PIN
-- **THEN** a session is created whose methods are `hwk mfa` and whose passkey kinds are `key-uv`, and the response redirects to wiki's authorization request
-
-#### Scenario: Second factor demanded after the challenge
-- **WHEN** a passwordless challenge for wiki's request was issued while wiki demanded no second factor, wiki's policy then requires one, and alice's security key answers without user verification
+#### Scenario: Switched off after the challenge
+- **WHEN** a passwordless challenge was issued while `passkey_sign_in` was on, it is then switched off, and alice's synced passkey answers with user verification
 - **THEN** no session is created and the passkey's last use is not recorded
 
-#### Scenario: Profile demands only a first factor
-- **WHEN** the default requires a second factor and lets `key` sign in, and alice's security key signs the challenge of `/login?return=/profile/` without user verification
-- **THEN** a session is created whose methods are `hwk` and the response redirects to `/profile/`
-
 #### Scenario: Passwordless, email not verified
-- **WHEN** carl, whose email is not verified, signs in with his passkey
-- **THEN** no session is created and the response redirects to `/login/email`
+- **WHEN** `passkey_sign_in` is on and carl, whose email is not verified, signs in with his passkey
+- **THEN** no session is created, a `confirm` code is mailed to carl and the response redirects to `/login/code`
 
 #### Scenario: Not offered
-- **WHEN** the default sets every passkey use to `second-factor` or `none` and `/login` is served
+- **WHEN** `passkey_sign_in` is off and `/login` is served
 - **THEN** it offers no passkey sign-in
 
 #### Scenario: Posted while not offered
-- **WHEN** the default sets every passkey use to `second-factor` or `none` and a passkey answer is posted to `/login/passkey`
+- **WHEN** `passkey_sign_in` is off and a passkey answer is posted to `/login/passkey`
 - **THEN** the response is the same as for an unknown passkey and no session is created
 
 #### Scenario: Return target kept
-- **WHEN** alice signs in with a passkey on `/login?return=/profile/security`
+- **WHEN** `passkey_sign_in` is on and alice signs in with a passkey on `/login?return=/profile/security`
 - **THEN** the response redirects to `/profile/security`
 
 #### Scenario: Disabled user's passkey
@@ -511,29 +526,39 @@ key settings, naming no vendor's tool.
 
 ### Requirement: Authentication methods
 A session SHALL record the methods its user signed in with: `pwd` for a password alone; `pwd otp mfa` for
-a password and a TOTP or recovery code; `pwd hwk mfa` for a password and a passkey; `hwk mfa` for a passkey
-alone whose answer carried user verification; `hwk` for a passkey alone whose answer did not; after a
-step-up, the methods of the session stepped up and of the factor added, with `mfa`, in the order `pwd`,
-`otp`, `hwk`, `mfa`. A session SHALL also record the kind of each passkey answer it was signed in with:
-`key-uv`, `key`, `synced-uv` or `synced`. The session's authentication level SHALL be `mfa` when its
-methods contain `mfa`, and `pwd` otherwise. A completed sign-in's audit event SHALL name the methods and
-the passkey kinds.
+a password and a TOTP or recovery code; `pwd hwk mfa` for a password and a passkey; `pwd mail` for a
+password and a mailed second-factor code; a password chosen after a sign-in code counting as a
+password; `hwk mfa` for a passkey alone, which signs in only with user verification; after a step-up,
+the methods of the session stepped up and of the factor added, with `mfa`, in the order `pwd`, `otp`,
+`hwk`, `mail`, `mfa`. The methods SHALL be shown and put into tokens, and SHALL decide nothing but
+which sessions and grants were made without a password. A completed sign-in's audit event SHALL name
+the methods, the factor kinds and, for a passkey answer, its kind: `key-uv`, `key`, `synced-uv` or
+`synced`, a security key being a passkey whose stored backup-eligible flag is off and a synced passkey
+one whose flag is on.
 
 #### Scenario: Password only
-- **WHEN** a user without a second factor signs in with the password
-- **THEN** the session's methods are `pwd`, it records no passkey kind, and its level is `pwd`
+- **WHEN** a user without a second factor signs in with the password while no second factor is on
+- **THEN** the session's methods are `pwd` and its factors `password`
+
+#### Scenario: Password chosen after a code
+- **WHEN** carl, who has no second factor, chooses a password after a sign-in code while no second factor is on
+- **THEN** the session's methods are `pwd` and its factors `password`
 
 #### Scenario: Recovery code
 - **WHEN** alice completes the second-factor step with a recovery code
-- **THEN** the session's methods are `pwd otp mfa` and its level is `mfa`
+- **THEN** the session's methods are `pwd otp mfa` and its factors `password recovery`
+
+#### Scenario: Code by mail
+- **WHEN** `second_factors` is `[mail]` and carl, who has no TOTP secret and no passkey, enters the mailed second-factor code after his password
+- **THEN** the session's methods are `pwd mail` and its factors `password mail`
 
 #### Scenario: Security key as second factor
 - **WHEN** alice completes the second-factor step with her security key touched without user verification
-- **THEN** the session's methods are `pwd hwk mfa` and its passkey kinds `key`
+- **THEN** the session's methods are `pwd hwk mfa`, its factors `password passkey`, and the `signin.success` event records the passkey kind `key`
 
 #### Scenario: Passkey added by a step-up
 - **WHEN** alice's session's methods are `pwd otp mfa` and she completes a step-up with her synced passkey with user verification
-- **THEN** the new session's methods are `pwd otp hwk mfa` and its passkey kinds `synced-uv`
+- **THEN** the new session's methods are `pwd otp hwk mfa`, its factors `password totp passkey`, and the `signin.success` event records the passkey kind `synced-uv`
 
 ### Requirement: TOTP
 A user SHALL have at most one TOTP secret: 160 random bits, used with HMAC-SHA1, six digits and 30-second
@@ -556,25 +581,23 @@ that no code is accepted twice, also not by concurrent requests.
 
 ### Requirement: Passkeys
 Passkeys SHALL be registered for the issuer's host name, without port, as relying party ID, as
-discoverable credentials, with no attestation checked. Registration SHALL accept an answer whose use
-under the default's passkey uses is not none, and SHALL NOT be offered where the default's use of every
-kind is none. The idp SHALL store per passkey a name of 1 to 64 characters, the credential id, the public
-key, the signature counter and the backup flags, and SHALL NOT store any private key. A user SHALL have
+discoverable credentials, with no attestation checked. Registration SHALL accept every answer, with or
+without user verification. The user verification requested of the authenticator SHALL be `required` for
+the passkey sign-in, `discouraged` at the second-factor step and the step-up, and `preferred` at
+registration. The idp SHALL store per passkey a name of 1 to 64 characters, the credential id, the public
+key, the signature counter, the backup flags and whether it ever answered with user verification (at
+registration or any later use; shown only, never judged), and SHALL NOT store any private key. A user SHALL have
 at most 20 passkeys. A credential id SHALL be registered at most once. An answer whose backup-eligible
 flag differs from the stored one, or whose signature counter does not exceed a non-zero stored counter,
 SHALL be refused, and a passkey's last use SHALL be recorded.
 
 #### Scenario: Security key without a PIN
-- **WHEN** no sign-in policy sets a passkey use and alice registers a security key that answers without user verification
-- **THEN** the passkey is registered, the second-factor step requests `discouraged` and accepts it, and passwordless sign-in refuses it
+- **WHEN** alice registers a security key that answers without user verification
+- **THEN** the passkey is registered, the second-factor step requests `discouraged` and accepts it, and the passkey sign-in refuses it
 
-#### Scenario: Strict default
-- **WHEN** the default's `passkey_key` is `none` and a security key's registration answer lacks user verification
-- **THEN** it is refused
-
-#### Scenario: Strict default at the second-factor step
-- **WHEN** the default's `passkey_key` is `none` and alice answers the second-factor step of a sign-in to My profile with a security key without user verification
-- **THEN** the answer is refused and no session is created
+#### Scenario: User verification requested
+- **WHEN** `passkey_sign_in` is on and `/login` is served
+- **THEN** its passkey sign-in requests user verification as `required`
 
 #### Scenario: Kind changed
 - **WHEN** a passkey stored as a security key answers with the backup-eligible flag set
@@ -588,9 +611,14 @@ SHALL be refused, and a passkey's last use SHALL be recorded.
 - **WHEN** alice, who has 20 passkeys, starts registering another
 - **THEN** it is refused
 
+#### Scenario: User verification remembered
+- **WHEN** alice registers a security key that answers without user verification, and later signs in with it and its PIN alone while `passkey_sign_in` is on
+- **THEN** the passkey is recorded as having answered with user verification
+
 ### Requirement: Recovery codes
 Recovery codes SHALL be issued in sets of ten, each of 50 random bits, stored only as an HMAC-SHA256 under
-a key derived from the key encryption key, and shown only in the response that issued them. A set SHALL be
+a key derived from the key encryption key, and shown only in the response that issued them, in the sign-in flow on a page of their own after the factor
+was added. A set SHALL be
 issued when a user without a second factor adds one, and SHALL replace any previous set when issued on
 request. A code SHALL be usable once, in place of another factor at the second-factor step; case, spaces
 and hyphens SHALL be ignored on entry. Removing a user's last second factor SHALL delete their recovery
@@ -613,121 +641,17 @@ credential id or key.
 - **WHEN** alice registers a passkey named `MacBook`
 - **THEN** a `user.mfa.passkey.add` event targets alice with the name `MacBook` and without key material
 
-### Requirement: Email verification step
-The email verification step SHALL set a pending verification cookie `__Host-idp_verify` (host-only,
-`Path=/`, Secure, HttpOnly, SameSite=Lax) and redirect to `/login/email`. The cookie SHALL be encrypted
-and authenticated under the key encryption key, SHALL name the user, the password hash that was verified
-if a password was, the authentication methods and passkey kinds of the sign-in and the return target, and SHALL expire 30
-minutes after it was set; no session SHALL exist for it. Entering the step SHALL send the user a
-verification email under the verification rules. `/login/email` SHALL say that a message was sent to the
-user's address, shown masked, and SHALL offer entering the code from it, following its link instead, and
-sending a new message. A correct code SHALL mark the email verified, clear the pending cookie and create
-the session as sign-in does, with the methods and passkey kinds the cookie names and, as its authentication time, the time
-the sign-in's last factor was checked, then redirect to the return target; a pending verification whose
-user's email is already verified SHALL be completed that way without a code. A wrong code SHALL be
-answered with 401 and no session; continuing without a code while the email is unverified SHALL be
-answered likewise and SHALL NOT count as a code attempt. A pending verification that is missing, expired
-or altered, whose user is no longer active, or whose user's password changed since a verified password
-SHALL create no session; `GET /login/email` without a valid pending verification SHALL redirect to
-`/login`. The step SHALL work without scripts.
-
-#### Scenario: Code accepted
-- **WHEN** bob, after his password, posts the code from his verification email to `/login/email`
-- **THEN** his email is verified, a session with the methods `pwd` is created, the pending cookie is cleared and the response redirects to the return target
-
-#### Scenario: Address masked
-- **WHEN** bob, whose email is `bob@example.org`, reaches `/login/email`
-- **THEN** the page names `b***@example.org` and not `bob@example.org`
-
-#### Scenario: Wrong code
-- **WHEN** bob posts a wrong code to `/login/email`
-- **THEN** the response is 401, no session is created and his email stays unverified
-
-#### Scenario: Authentication time kept
-- **WHEN** bob posts his password at 10:00 and the code from his verification email at 10:25
-- **THEN** the session's authentication time is 10:00
-
-#### Scenario: Continue without a code
-- **WHEN** bob, whose email is not verified, continues `/login/email` without a code six times within a second
-- **THEN** each answer is 401, none is 429, and his email-code count is unchanged
-
-#### Scenario: Verified elsewhere
-- **WHEN** bob followed the link of his verification email on his phone, and then continues `/login/email` on his laptop without a code
-- **THEN** a session is created on the laptop and the response redirects to the return target
-
-#### Scenario: Expired
-- **WHEN** bob posts his correct code 31 minutes after his password
-- **THEN** no session is created and he is sent to `/login`
-
-#### Scenario: No scripts
-- **WHEN** `/login/email` is served
-- **THEN** its Content-Security-Policy allows no script
-
-#### Scenario: Passkey kind kept
-- **WHEN** carl, whose email is not verified, signs in with his synced passkey with user verification and then posts the code from his verification email
-- **THEN** the session's methods are `hwk mfa` and its passkey kinds `synced-uv`
-
-### Requirement: Email verification message
-A verification email SHALL carry a six-digit numeric code and a link to `/login/email/verify` carrying a
-256-bit token, and no value entered by anyone but an administrator or the user. The code SHALL be stored only as an
-HMAC under a key derived from the key encryption key, bound to the user, the token only as its SHA-256
-hash. Both SHALL be valid for 30 minutes, SHALL be used up together by the first successful use of either,
-and SHALL be valid only while the user is active and its email is the address they were sent to. A user SHALL have at most one
-valid pair: a new one replaces the old. At most one verification email per user SHALL be sent per minute,
-whoever causes it. The code, the token and the link SHALL NOT be logged.
-
-#### Scenario: Resend within a minute
-- **WHEN** bob asks for a new message 20 seconds after the first was sent
-- **THEN** no email is sent and the first code and link stay valid
-
-#### Scenario: Replaced
-- **WHEN** bob asks for a new message two minutes after the first was sent
-- **THEN** only the code and link of the second message work
-
-#### Scenario: Email changed
-- **WHEN** an administrator changes bob's email after his verification email was sent
-- **THEN** its code and its link are refused
-
-#### Scenario: Stored form
-- **WHEN** the table holding pending verifications is read
-- **THEN** no column holds the code or the token in plain text
-
-### Requirement: Email verification link
-`GET /login/email/verify` SHALL show, for a usable link, a form confirming the address, and SHALL change
-nothing; `POST /login/email/verify` SHALL mark the user's email verified and use up the code and link.
-Then, when the browser holds a valid pending verification of the same user, it SHALL complete it as a
-correct code does; otherwise it SHALL answer with a page saying that the address is verified, leading to
-`/login`, with the return target of the browser's pending verification of that user when there is one. A
-link that is unknown, expired, used, or whose user is inactive or has another email since SHALL be
-answered with a page saying that the link is invalid or has expired.
-
-#### Scenario: Link opened by a mail scanner
-- **WHEN** a mail gateway requests bob's verification link with `GET`
-- **THEN** his email stays unverified and the link stays usable
-
-#### Scenario: Same browser
-- **WHEN** bob, holding a valid pending verification, confirms the link of his verification email in the same browser
-- **THEN** his email is verified, a session is created and the response redirects to the return target
-
-#### Scenario: Other device
-- **WHEN** bob confirms the link of his verification email on a device without his pending verification
-- **THEN** his email is verified, no session is created, and the page says so and leads to `/login`
-
-#### Scenario: Link used twice
-- **WHEN** bob confirms his link a second time
-- **THEN** the page says the link is invalid or has expired
-
 ### Requirement: Email verification audited
 Every change of a user's email from unverified to verified SHALL record a `user.email.verified` event in
-the same transaction, naming the user, the user as actor, and how it was verified: `signup`, `reset`,
-`code` or `link`. The event SHALL NOT contain a code, token or link.
+the same transaction, naming the user, the user as actor, and how it was verified: `signup` or
+`code`. The event SHALL NOT contain a code, token or link.
 
 #### Scenario: Verified by code
-- **WHEN** bob enters the correct code at `/login/email`
+- **WHEN** bob enters the correct code at `/login/code`
 - **THEN** a `user.email.verified` event targets bob with detail `{"via":"code"}`
 
 #### Scenario: Already verified
-- **WHEN** alice, whose email is verified, sets a password through a reset link
+- **WHEN** alice, whose email is verified, chooses a password after a sign-in code
 - **THEN** no `user.email.verified` event is recorded
 
 ### Requirement: Form request limits
@@ -753,13 +677,13 @@ be shown back on any page.
 - **WHEN** a recovery code of 1 000 characters is posted to `/login/mfa` with a valid pending sign-in
 - **THEN** it is refused as a wrong code, counted on the user's second-factor count, and none of the user's recovery codes is looked up
 
-#### Scenario: Over-long reset token
-- **WHEN** `/password/reset` is posted with a token of 1 000 characters and two different new passwords
-- **THEN** the page says the link is invalid or has expired, does not contain the token, and no reset is looked up
+#### Scenario: Over-long mail code
+- **WHEN** a code of 1 000 characters is posted to `/login/code` with a valid pending sign-in flow
+- **THEN** it is refused as a wrong code, counted on the name's code count, and no code is compared
 
-#### Scenario: Over-long forgot-password name
-- **WHEN** a name of 300 characters is posted to `/password/forgot`
-- **THEN** the page is the same as for any other name and no user is looked up
+#### Scenario: Over-long name and "Forgot your password?"
+- **WHEN** a name of 300 characters is posted alone to `/login` and "Forgot your password?" is then chosen
+- **THEN** both pages are the same as for any other name and no email is sent
 
 #### Scenario: Largest passkey answer
 - **WHEN** alice, who has 20 passkeys each with a credential id of 1023 bytes, answers the second-factor step with one of them
@@ -767,17 +691,18 @@ be shown back on any page.
 
 ### Requirement: Sign-in events audited
 The binary SHALL record an audit event for every completed sign-in (`signin.success`), every failed
-password, passkey, second-factor or email verification code check of an attempt the throttle admitted
-(`signin.failure`), every self-service password-reset request the throttle admitted
+password, passkey, second-factor or mail code check of an attempt the throttle admitted
+(`signin.failure`), every "Forgot your password?" request the throttle admitted
 (`user.password.reset.request`), and a refusal by the throttle (`signin.throttled`) when one of the keys
 refusing it has not been refused since its last admitted attempt. Input refused before the throttle is
 asked SHALL record nothing. An event SHALL target the user when the entered name, the pending sign-in,
-the passkey or the session resolves to one, and SHALL have no target otherwise. Its actor SHALL be the user for a completed sign-in and for a
+the passkey or the session resolves to one, and SHALL have no target otherwise; a refusal of the first
+sign-in page, whose name is never looked up, SHALL have no target and SHALL name the step `password`. Its actor SHALL be the user for a completed sign-in and for a
 signed-in user's own request, and anonymous otherwise. Its detail SHALL name the step and MAY name the
 reason or the factor; it SHALL NOT contain the entered name, a password, code, token, link or cookie.
 A completed sign-in's event SHALL be recorded in the transaction that creates the session; any other
 event that cannot be recorded SHALL be logged and SHALL NOT change the response. Recording SHALL NOT
-make the responses or their timing differ where the sign-in and reset rules require them to be the
+make the responses or their timing differ where the sign-in and "Forgot your password?" rules require them to be the
 same.
 
 #### Scenario: Wrong password
@@ -797,125 +722,59 @@ same.
 - **THEN** a `signin.failure` event targets alice with the step `second_factor` and does not contain the code
 
 #### Scenario: Wrong email code
-- **WHEN** bob posts a wrong code to `/login/email`
-- **THEN** a `signin.failure` event targets bob with the step `email_code`
+- **WHEN** bob posts a wrong code to `/login/code`
+- **THEN** a `signin.failure` event targets bob with the step `code`
 
 #### Scenario: Throttle refusals recorded once
 - **WHEN** ten sign-ins for `alice` are refused with 429 within the delay after her fifth failure
 - **THEN** one `signin.throttled` event targets alice
 
 #### Scenario: Self-service reset request
-- **WHEN** `alice` is submitted to `/password/forgot`
+- **WHEN** alice chooses "Forgot your password?" on the password page for `alice`
 - **THEN** a `user.password.reset.request` event targets alice with an anonymous actor and `{"via":"forgot"}`, and the page is the same as for an unknown name
 
 #### Scenario: Refused before the throttle
-- **WHEN** bob posts an empty code to `/login/email` twenty times
+- **WHEN** bob posts an empty code to `/login/code` twenty times
 - **THEN** no `signin.failure` event is recorded for these posts
-
-### Requirement: Passkey use
-A passkey SHALL be a security key when its stored backup-eligible flag is off and a synced passkey when
-it is on; the flag SHALL be the one the authenticator gave at registration, unchecked by attestation, so
-that the kind is the authenticator's own claim. An answer of a passkey SHALL be of its passkey's kind,
-with or without user verification by that answer's signed authenticator data. The sign-in policy's
-passkey uses SHALL give each of the four kinds of answer a use: sign-in, second factor or none, in
-descending order; an answer with user verification SHALL count at least as much as an answer of the
-same passkey without. The passkey uses that govern a ceremony SHALL be those of the sign-in policy that
-governs its return target, the default's where none governs it; registration SHALL be governed by the
-default's. An answer SHALL be accepted only when its use reaches the ceremony's need: sign-in for
-passwordless sign-in, second factor for the second-factor step and the step-up, and any use other than
-none for registration; the idp SHALL decide by the passkey uses in force when the answer arrives,
-before recording any use of the passkey, resetting any failure count or creating a session. A ceremony
-SHALL offer only passkeys whose answer with user verification would reach its need, and SHALL NOT be
-offered where none would. The user verification requested of the authenticator SHALL be `required`
-where no offered kind reaches the need without user verification, and for passwordless sign-in where
-its return target demands a second factor; `discouraged` at the second-factor step and the step-up
-where every offered passkey reaches it without; and `preferred` otherwise.
-
-#### Scenario: Built-in uses
-- **WHEN** no sign-in policy sets a passkey use and alice's security key answers the passwordless sign-in without user verification
-- **THEN** the answer is refused, and the same key's answer at the second-factor step is accepted
-
-#### Scenario: Synced passkey only as second factor for a client
-- **WHEN** hr's effective `passkey_synced_uv` is `second-factor`, and alice's synced passkey answers with user verification on `/login?return=/oauth2/authorize?client_id=hr…`
-- **THEN** the answer is refused as for an unknown passkey, and no session is created
-
-#### Scenario: Not offered where nothing qualifies
-- **WHEN** wiki's effective `passkey_key_uv` and `passkey_key` are `none`, and bob, whose only passkey is a security key, reaches the second-factor step of a sign-in to wiki
-- **THEN** the step offers no passkey
-
-#### Scenario: Verification never counts less
-- **WHEN** the default's `passkey_key` is `sign-in` and its `passkey_key_uv` is `second-factor`, and alice's security key answers the passwordless sign-in with user verification
-- **THEN** the answer is accepted
-
-#### Scenario: Use lowered after the challenge
-- **WHEN** a passwordless challenge was issued while the default's `passkey_synced_uv` was `sign-in`, it is then set to `second-factor`, and alice's synced passkey answers with user verification
-- **THEN** no session is created and the passkey's last use is not recorded
-
-#### Scenario: Verification required where a second factor is demanded
-- **WHEN** the default and wiki both require a second factor and let `key` and `key-uv` sign in
-- **THEN** the passkey sign-in of `/login?return=/oauth2/authorize?client_id=wiki…` and of `/login?return=/admin/` requests user verification as `required`, and that of `/login?return=/profile/` as `preferred`
-
-#### Scenario: Verification required by the request
-- **WHEN** crm demands no second factor, its effective `passkey_key` is `sign-in`, and its authorization request carries `acr_values=mfa`
-- **THEN** the passkey sign-in of `/login` with that request as return target requests user verification as `required`
-
-#### Scenario: Touch only where enough
-- **WHEN** the default sets no passkey use and alice, whose passkeys are a security key and a synced passkey, reaches the second-factor step of a sign-in to My profile
-- **THEN** both passkeys are offered and user verification is requested as `discouraged`
-
-#### Scenario: Configured use
-- **WHEN** the binary starts with `IDP_SETTING_PASSKEY_SYNCED=none` and alice answers the second-factor step of a sign-in to My profile with her synced passkey without user verification
-- **THEN** the answer is refused and no session is created
-
-#### Scenario: Configured use refused
-- **WHEN** the settings file sets `default.passkey_key: always`
-- **THEN** the binary refuses to start and the message names `default.passkey_key`
 
 ### Requirement: Step-up
 `GET /login/mfa` with a valid session, a `return` target and no valid pending sign-in SHALL serve the
-step-up for that target, taken under the return target rules. What the target demands SHALL be what the sign-in policy that governs it
-demands, with, for an authorization request carrying `acr_values=mfa`, a second factor. Where no policy
-governs the target or the session meets the demand, the response SHALL redirect to the target; where the
-session does not hold the password, to `/login` with the target as return target. Otherwise the page
-SHALL offer exactly the user's factors that would meet the demand: a TOTP code and a recovery code while
-any remains, except where a passkey is demanded, and the passkeys whose use reaches second factor; it
-SHALL say what the application requires, naming the administration for the admin app's target on either
-host, and SHALL offer signing in again through `/login` and, where only a passkey is offered, a link to
-`/profile/security`. `POST /login/mfa` SHALL decide the demand
-again in the same way. A correct factor SHALL complete the step-up by a new session of the same user
-with the old session's authentication time, its methods and passkey kinds those of the old session
-together with the factor's, replacing the old session as a sign-in does, and SHALL redirect to the
-target. A passkey answer SHALL be accepted only for a challenge the step-up issued to that session. A
-wrong factor SHALL be answered with 401 and change nothing. The step-up SHALL be throttled,
-counted and audited as the second-factor step; a completed step-up SHALL be counted and audited as a
-completed sign-in, its event marked as a step-up.
+step-up for that target, taken under the return target rules. What the target needs SHALL be, for an
+authorization request, what the `oidc` sign-in policy requires with `mfa` from its `acr_values`, and for
+any other, nothing. Where the target needs nothing or the
+session's stored factor kinds meet it, the response SHALL redirect to the target. Otherwise the page
+SHALL offer exactly the user's factors that would count: a TOTP code and a recovery code while any
+remains, while `totp` is on, and the passkeys, while `passkey` is on; where the user has none, the
+response SHALL redirect to the target. It SHALL say what the application requires, a passkey where it
+offers only passkeys, naming the administration for the built-in admin client's authorization request, and SHALL
+offer signing in again through `/login`. `POST /login/mfa` SHALL decide what is needed again in the
+same way. A correct factor SHALL complete the step-up by a new session of the same user with the old
+session's authentication time, its methods those of the old session together with the factor's, and
+its factor kinds the old session's with the factor's kind added, replacing the old session as a
+sign-in does, and SHALL redirect to the target. The step-up SHALL require the old session to hold
+`password`. A passkey answer SHALL be accepted only for a challenge the step-up issued to that
+session. A wrong factor SHALL be answered with 401 and change nothing. The step-up SHALL be
+throttled, counted and audited as the second-factor step; a completed step-up SHALL be counted and
+audited as a completed sign-in, its event marked as a step-up.
 
 #### Scenario: Second factor added
-- **WHEN** crm's effective policy requires a second factor, alice's session's methods are `pwd`, and she posts the current code of her authenticator app to the step-up for crm's authorization request
-- **THEN** her session is replaced by one with the methods `pwd otp mfa` and the same authentication time, and the response redirects to the authorization request
+- **WHEN** a second factor is required, alice's session's factors are `password`, and she posts the current code of her authenticator app to the step-up for crm's authorization request
+- **THEN** her session is replaced by one with the methods `pwd otp mfa`, the factors `password totp` and the same authentication time, and the response redirects to the authorization request
 
-#### Scenario: Only qualifying passkeys
-- **WHEN** hr requires a passkey and does not accept synced passkeys in any use, and alice, holding a session with the methods `pwd` and having a synced passkey and a security key, opens the step-up for hr
-- **THEN** the page offers only her security key
+#### Scenario: Only factors that count
+- **WHEN** `second_factors` is `[passkey]`, and alice, holding a session of `password totp` and having a TOTP secret and a security key, opens the step-up for crm
+- **THEN** the page offers only her security key, and a posted TOTP code is answered with 401
 
 #### Scenario: Wrong code
 - **WHEN** alice posts a wrong code to the step-up
 - **THEN** the response is 401 and her session is unchanged
 
 #### Scenario: Nothing to step up
-- **WHEN** alice's session meets crm's policy and she opens `/login/mfa?return=/oauth2/authorize?client_id=crm…`
+- **WHEN** alice's session meets the setting and she opens `/login/mfa?return=/oauth2/authorize?client_id=crm…`
 - **THEN** the response redirects to the authorization request
 
-#### Scenario: Passkey alone cannot step up
-- **WHEN** alice's session's methods are `hwk mfa` from a synced passkey that hr accepts only as second factor, and she opens the step-up for hr
-- **THEN** the response redirects to `/login` with hr's authorization request as return target
-
-#### Scenario: Passkey without user verification cannot step up
-- **WHEN** wiki's effective policy requires a second factor and lets `key` sign in, and alice, holding a session with the methods `hwk` and the passkey kinds `key`, opens the step-up for wiki's request with `max_age=3600`
-- **THEN** the response redirects to `/login` with that request as return target, and that page says that two-step sign-in is required and requests user verification as `required` for its passkey sign-in
-
 #### Scenario: Administration on the admin host
-- **WHEN** `IDP_ADMIN_URL` is set, the default requires a second factor, and alice, holding a session with the methods `pwd` and having a TOTP secret, opens the step-up for the built-in admin client's authorization request
+- **WHEN** `IDP_ADMIN_URL` is set, a second factor is required, and alice, holding a session of `password` and having a TOTP secret, opens the step-up for the built-in admin client's authorization request
 - **THEN** the page says that the administration requires two-step sign-in
 
 #### Scenario: Sign-ins kept
@@ -928,29 +787,11 @@ completed sign-in, its event marked as a step-up.
 
 #### Scenario: Step-up audited
 - **WHEN** alice completes a step-up with her passkey
-- **THEN** one `signin.success` event targets alice, records the methods and passkey kinds of the new session and marks it as a step-up
+- **THEN** one `signin.success` event targets alice, records the methods and factor kinds of the new session and the passkey kind, and marks it as a step-up
 
-### Requirement: Former passkey level setting
-`IDP_PASSKEY_LEVEL` SHALL configure nothing but SHALL still be validated: a value other than `none`,
-`second-factor` or `sign-in` SHALL refuse the start naming it. When it is set and neither the stored
-default nor configuration sets any passkey use, the binary SHALL, at start and once, store in the default
-the uses that value stands for — `none`: second factor with user verification and none without;
-`second-factor`: sign-in with user verification and second factor without; `sign-in`: sign-in for all
-four — recording one `policy.update` event by the system. Whenever it is set, the binary SHALL log a
-warning naming `IDP_PASSKEY_LEVEL` and saying that it is no longer used, in place of the warning about
-unknown variables.
-
-#### Scenario: Migrated once
-- **WHEN** the binary starts with `IDP_PASSKEY_LEVEL=none` and the stored default sets no passkey use
-- **THEN** the default's `passkey_key_uv` and `passkey_synced_uv` are `second-factor` and its `passkey_key` and `passkey_synced` are `none`, one `policy.update` event records it, and a warning names `IDP_PASSKEY_LEVEL`
-
-#### Scenario: Not migrated over a stored table
-- **WHEN** the default's `passkey_synced` was set to `none` in the admin app and the binary restarts with `IDP_PASSKEY_LEVEL=sign-in`
-- **THEN** the default's passkey uses are unchanged, no event is recorded, and a warning names `IDP_PASSKEY_LEVEL`
-
-#### Scenario: Invalid former level
-- **WHEN** the binary starts with `IDP_PASSKEY_LEVEL=pin`
-- **THEN** it exits non-zero and the message names `IDP_PASSKEY_LEVEL`
+#### Scenario: Admin path not a target
+- **WHEN** alice, holding a session of `password` while a second factor is required, opens `/login/mfa?return=/admin/`
+- **THEN** the response redirects to `/admin/`
 
 ### Requirement: Client band
 A page of the sign-in flow SHALL begin its card, above everything else in it, with a band naming the
@@ -981,7 +822,7 @@ Content-Security-Policy.
 - **THEN** the page shows no band, and the second page still shows jellyfin's theme
 
 #### Scenario: Later pages of the flow
-- **WHEN** alice signs in from jellyfin's validated request and is sent to `/login/mfa`, bob is sent to `/login/email` from it, or carol's session is stepped up at `/login/mfa?return=` that request
+- **WHEN** alice signs in from jellyfin's validated request and is sent to `/login/mfa`, bob is sent to `/login/code` or `/login/password-new` from it, or carol's session is stepped up at `/login/mfa?return=` that request
 - **THEN** that page shows the band for `Jellyfin`, read as "Signing in to Jellyfin"
 
 #### Scenario: Sign-up pages
@@ -989,11 +830,11 @@ Content-Security-Policy.
 - **THEN** both pages show the band for `Jellyfin`, read as "Creating an account for Jellyfin"
 
 #### Scenario: Pages without a band
-- **WHEN** `/login` without a return target, `/login?return=/profile/`, `/password/forgot?return=/oauth2/authorize?client_id=jellyfin…`, the page an email verification link opens, or the sign-out confirmation for jellyfin is served
+- **WHEN** `/login` without a return target, `/login?return=/profile/`, or the sign-out confirmation for jellyfin is served
 - **THEN** the page shows no band
 
 #### Scenario: Built-in admin client
-- **WHEN** `IDP_ADMIN_URL` is set and the admin app's sign-in serves `/login?return=/oauth2/authorize?client_id=idp-admin&redirect_uri=…/login/callback…`
+- **WHEN** `IDP_ADMIN_URL` is set and the admin app's sign-in serves `/login?return=/oauth2/authorize?client_id=idp-admin&redirect_uri=…/admin/login/callback…`
 - **THEN** the page shows no band
 
 #### Scenario: Client changed during the flow
@@ -1008,41 +849,299 @@ Content-Security-Policy.
 - **WHEN** a client is named `<b>Wiki</b>` followed by 110 more characters and its sign-in page is served
 - **THEN** the band shows the characters `<b>Wiki</b>` literally on one line ending in an ellipsis, and the full name is in the page's text
 
-### Requirement: Sign-in page for a session that falls short
-`GET /login` SHALL say above the form why a browser whose valid session does not hold the password is
-asked to sign in, when that session does not meet what the return target demands, as the step-up
-decides it, naming the administration for the admin app's target and the application otherwise: where a second factor is
-demanded and a passkey of the session would sign in under the target's passkey uses with user
-verification, that two-step sign-in is required, that a passkey with user verification or the password meets it, and that a security
-key without a PIN needs one set; otherwise, that the
-session's passkey is not accepted alone. A target that no sign-in policy governs, a session that meets
-the demand and a session that holds the password SHALL get no such text. The session SHALL be kept.
+### Requirement: Email change notice
+When a user's email is changed, the idp SHALL mail the old address that the account's email was changed,
+without naming the new address. A refused change SHALL send nothing.
 
-#### Scenario: Passkey without user verification for a client requiring a second factor
-- **WHEN** wiki's effective policy requires a second factor and lets `key` sign in, and alice, holding a session with the methods `hwk` and the passkey kinds `key`, opens `/login?return=/oauth2/authorize?client_id=wiki…`
-- **THEN** the page says that the application requires two-step sign-in and that a passkey with its PIN or biometric or the password meets it, and her session remains valid
+#### Scenario: Old address told
+- **WHEN** carol changes dave's email from `dave@example.org` to `dave@acmealias.org`
+- **THEN** `dave@example.org` receives a mail saying the address of dave's account was changed, which does not contain `dave@acmealias.org`
 
-#### Scenario: Admin app after a profile sign-in without user verification
-- **WHEN** `IDP_ADMIN_URL` is unset, the default requires a second factor and lets `key` sign in, and alice, signed in to My profile with her security key without user verification, is sent from `/admin/` to `/login?return=/admin/`
-- **THEN** the page says that the administration requires two-step sign-in
+#### Scenario: Refused change
+- **WHEN** dora's change of dave's email is refused
+- **THEN** no mail is sent
 
-#### Scenario: Admin host
-- **WHEN** `IDP_ADMIN_URL` is set, the default requires a second factor, and alice's session with the methods `hwk` and the passkey kinds `key` reaches `/login` with the built-in admin client's authorization request as return target
-- **THEN** the page says that the administration requires two-step sign-in
+### Requirement: Pending sign-in flow
+A sign-in SHALL keep its progress in one cookie `__Host-idp_signin` (host-only, `Path=/`, Secure,
+HttpOnly, SameSite=Lax), encrypted and authenticated under the key encryption key, with no server-side
+state but its mail code. The flow SHALL hold the name as entered, the step it waits for and the return
+target and, once a step proved the user, the user and the user's credential stamp: a digest of the
+password hash, the email address, the TOTP secret and the passkeys. It SHALL expire 15 minutes after its
+last step. Its steps SHALL be taken only in their order. A flow whose user is no longer active or whose
+credential stamp changed SHALL end, and a page of the flow without a valid flow at its step SHALL clear the
+cookie and redirect to `/login`. No write SHALL happen in a flow unless the stamp still matches and
+every earlier step passed. A completed sign-in SHALL clear the cookie. A return target longer than 1024
+bytes as the flow holds it SHALL be refused with 400 where a flow would carry it, setting no cookie.
 
-#### Scenario: Passkey accepted alone only with user verification
-- **WHEN** wiki's effective policy requires a second factor, its `passkey_key` is `second-factor` and its `passkey_key_uv` is `sign-in`, and alice, holding a session with the methods `hwk` and the passkey kinds `key` from My profile, opens `/login` with wiki's authorization request as return target
-- **THEN** the page says that the application requires two-step sign-in and that a passkey with its PIN or biometric or the password meets it
+#### Scenario: Credential changed meanwhile
+- **WHEN** carl passes the code step, a passkey is then added to his account, and he posts a new password
+- **THEN** no password is written, no session is created and the response redirects to `/login`
 
-#### Scenario: Passkey not accepted alone
-- **WHEN** hr's effective `passkey_synced_uv` is `second-factor` and alice, holding a session with the methods `hwk mfa` and the passkey kinds `synced-uv`, opens `/login` with hr's authorization request as return target
-- **THEN** the page says that her passkey is not accepted alone by the application
+#### Scenario: Step skipped
+- **WHEN** a flow waiting for a code is posted to `/login/password-new`
+- **THEN** no password is written and the response redirects to `/login`
 
-#### Scenario: Forced sign-in without a shortfall
-- **WHEN** alice's session with the methods `hwk mfa` and the passkey kinds `key-uv` meets wiki's policy and wiki's request carries `prompt=login`
-- **THEN** `/login` shows no such text
+#### Scenario: Idle flow
+- **WHEN** carl posts the correct code sixteen minutes after his name
+- **THEN** no session is created and the response redirects to `/login`
 
-#### Scenario: Profile
-- **WHEN** alice, holding a session with the methods `hwk` and the passkey kinds `key`, opens `/login?return=/profile/`
-- **THEN** the page shows no such text
+#### Scenario: Return target too long
+- **WHEN** a password is posted for an application whose return target holds 600 `&` characters
+- **THEN** the response is 400, says the link is too long, and sets no flow cookie
+
+### Requirement: Mail code
+A mail code SHALL be six random digits, mailed to the user's address and stored only as an HMAC under a
+key derived from the key encryption key, bound to the flow that asked for it, its purpose, the user and
+the address. It SHALL be valid for 10 minutes, only for that flow and its purpose (`sign-in`, `confirm`
+or `second-factor`, never one in place of another), only while the user is active, the address is the
+one it was sent to and the user's credential stamp is unchanged. A flow SHALL hold at most one code: a
+new one replaces it. A correct code SHALL be used up by a conditional update, so that it is accepted
+once, and SHALL mark the address verified. Every entry SHALL be counted before the code is compared,
+so that at most five entries are ever compared, parallel ones included; the fifth wrong entry SHALL end
+the flow's code. A change of
+the user's address, a password write and the ending of the user's sessions SHALL end the user's codes.
+Sends SHALL be capped: `sign-in` codes at one a minute and five a day per user and client address,
+twenty a day per user and ten an hour per client address; `confirm` and `second-factor` codes each at
+one a minute and ten a day per user. A capped send SHALL send nothing and leave the response
+unchanged. The mail SHALL carry the code in its body only, not in its subject, and no link; the code
+SHALL NOT be logged. Each send SHALL record a `signin.code.send` event naming its purpose.
+
+#### Scenario: Used once
+- **WHEN** carl's correct code is posted twice in parallel
+- **THEN** one post is accepted and the other is refused as a wrong code
+
+#### Scenario: Purposes kept apart
+- **WHEN** a `sign-in` code is posted to a flow waiting for a `confirm` or `second-factor` code
+- **THEN** it is refused as a wrong code
+
+#### Scenario: Fifth wrong entry
+- **WHEN** carl posts five wrong codes and then the correct one after the throttle's delay
+- **THEN** the correct one is refused as a wrong code
+
+#### Scenario: Resend within a minute
+- **WHEN** carl asks for a new code 20 seconds after the first was sent
+- **THEN** the page is the same as when a mail is sent, no email is sent and the first code stays valid
+
+#### Scenario: Stored form
+- **WHEN** the table holding mail codes is read
+- **THEN** no column holds a code in plain text
+
+#### Scenario: Parallel wrong entries
+- **WHEN** fifteen wrong codes for carl's flow are posted at once from fifteen addresses
+- **THEN** at most five are compared and carl's code is ended
+
+### Requirement: Code step
+`/login/code` SHALL say "Check your email" and that the code is valid for 10 minutes, without naming the
+address, and SHALL take the code, offer sending a new code and offer a way back to `/login`. It SHALL
+work without scripts. An empty code SHALL be answered with 401 and not counted. A wrong code SHALL be
+answered with 401 and no session. A correct `sign-in` code SHALL continue with the second-factor step for
+a user with a second factor and otherwise with the new-password step; a correct `confirm` code SHALL
+complete the sign-in with the methods and factor kinds of the flow's earlier steps; a correct
+`second-factor` code SHALL add the kind `mail` and the method `mail` and complete the sign-in. A
+`second-factor` code SHALL be refused, and the flow ended, while `mail` is off, and a flow of a passkey
+alone SHALL end at its `confirm` code while passkeys cannot sign in on their own. Sending a new code
+SHALL answer with the same page and notice whether or not a mail went out; beyond 30 requests a minute
+from one client address it SHALL start nothing.
+
+#### Scenario: Code then new password
+- **WHEN** carl, who has no password and no second factor, posts the correct `sign-in` code
+- **THEN** his email is verified and the response redirects to `/login/password-new`
+
+#### Scenario: Code then held factor
+- **WHEN** alice, who has a TOTP secret, posts the correct code after "Forgot your password?"
+- **THEN** no password is written and the response redirects to `/login/mfa`
+
+#### Scenario: Code by mail switched off meanwhile
+- **WHEN** carl was mailed a `second-factor` code, `mail` is switched off, and carl posts the code
+- **THEN** no session is created and he is sent to `/login`
+
+### Requirement: Forgot password
+"Forgot your password?" on `/login/password` SHALL be a form posted to `/login/forgot`, counted per client
+address under the sign-in throttle, and SHALL answer every name alike, in content, flow cookie size and
+timing, with the code step for a `sign-in` code. A code SHALL be mailed only to an active user's verified
+address. A user with a second factor SHALL pass the second-factor step after the code and before any
+password is written; the new-password step SHALL follow.
+
+#### Scenario: Unknown name
+- **WHEN** "Forgot your password?" is chosen for `nobody` and for `alice`
+- **THEN** both answers redirect to `/login/code` with flow cookies of the same length, and only alice is mailed
+
+#### Scenario: Unverified address
+- **WHEN** "Forgot your password?" is chosen for `bob`, whose email is not verified
+- **THEN** the answer is the same and no email is sent
+
+### Requirement: New password step
+`/login/password-new` SHALL be reached only after a correct `sign-in` code, or the password of an
+enrolment link naming `password`, and the second-factor step when the user has a second factor. It SHALL
+say "Choose a password", state the password rules, and hold the username in a hidden field with
+`autocomplete="username"` and two password fields with `autocomplete="new-password"`. A password the
+rules accept and repeated alike SHALL be written, add the kind `password` and the method `pwd`, and
+the sign-in SHALL continue with the enrolment step where it applies, else complete with the methods
+and factor kinds of the factors checked. A mismatch or a password the rules refuse SHALL be answered
+with 400 and write nothing.
+
+#### Scenario: Password chosen
+- **WHEN** no second factor is on and carl, after his code, posts `carl horse battery` twice
+- **THEN** his password is set, a session with the methods `pwd` and the factors `password` is created and the response redirects to the return target
+
+#### Scenario: Mismatch
+- **WHEN** carl posts two different passwords
+- **THEN** the response is 400 and no password is written
+
+### Requirement: Email verification by code
+A user's address SHALL become verified only through a sign-up link or a correct mail code. A sign-in
+completed for a user whose address is not verified SHALL create no session, mail a `confirm` code and
+continue with the code step. For a flow begun by a passkey alone, the code SHALL be accepted only while
+passkeys may sign in on their own, decided before the code is used.
+
+#### Scenario: Verified by the code
+- **WHEN** bob, whose email is not verified, posts his password and then the `confirm` code
+- **THEN** his email is verified and a session with the methods `pwd` is created
+
+#### Scenario: Passkey alone switched off
+- **WHEN** carl signed in with his passkey alone, `passkey_sign_in` is then switched off, and he posts the `confirm` code
+- **THEN** no session is created, the code stays unused and his email stays unverified
+
+### Requirement: Code window
+A user's unverified address SHALL be able to receive `sign-in` codes, while the account has no password,
+for 7 days after an administrator created the user, changed the user's email or sent the user a sign-in.
+"Forgot your password?" SHALL mail only verified addresses.
+
+#### Scenario: Window opened by Send sign-in
+- **WHEN** carl was created ten days ago, his address unverified, and an administrator sends him a sign-in
+- **THEN** posting `carl` alone to `/login` mails him a `sign-in` code
+
+### Requirement: Password set ends other sign-ins
+A password chosen in the sign-in flow, a factor added or replaced in the sign-in flow, a factor removed or a set of recovery codes issued in My profile, and an administrator's deletion of a password or removal of second factors SHALL end the user's other sessions, every
+application sign-in of the user made with `offline_access`, and the user's mail codes, and SHALL mail the
+user that the sign-in settings changed, naming no secret. The session making the change, or the session
+the sign-in creates, SHALL stay; an administrator's change keeps no session of the user. A removal that
+removes nothing SHALL end nothing and mail nothing.
+
+#### Scenario: Forgot ends other sessions
+- **WHEN** alice, signed in on her laptop and with `offline_access` in `wiki`, chooses a new password after "Forgot your password?" on her phone
+- **THEN** the laptop's session ends, `wiki`'s next refresh is refused with `invalid_grant`, the phone holds a session, and alice is mailed that her sign-in settings changed
+
+#### Scenario: Administrator deletes the password
+- **WHEN** carol deletes the password of alice, who is signed in on her laptop
+- **THEN** the laptop's session ends and alice is mailed that her sign-in settings changed
+
+#### Scenario: Factor added ends other sessions
+- **WHEN** alice, signed in on her laptop, adds a passkey in a sign-in on her phone
+- **THEN** the laptop's session ends, the phone holds a session, and alice is mailed that her sign-in settings changed
+
+#### Scenario: Removal in My profile
+- **WHEN** alice, signed in on her laptop, removes her authenticator app in My profile on her phone with a recent proof
+- **THEN** the laptop's session ends, the phone's session stays, and alice is mailed that her sign-in settings changed
+
+#### Scenario: New recovery codes
+- **WHEN** alice, signed in on her laptop, issues a new set of recovery codes in My profile on her phone with a recent proof
+- **THEN** the laptop's session ends, the phone's session stays, and alice is mailed that her sign-in settings changed
+
+### Requirement: Enrolment step
+After the first factor, every factor the user holds and a password the flow asks for, a sign-in SHALL
+add, before its session, a second factor where the flow's factor kinds do not meet what its return
+target needs: a choice among the second-factor methods switched on of an authenticator app and a
+passkey, and, while `mail` is on and the user holds no TOTP secret and no passkey of a method switched
+on, "Email me a code instead", which mails a `second-factor` code and completes the sign-in with it. It SHALL also add what
+an enrolment link names while that method is on, `second-factor` offering the same choices, and after
+a recovery code SHALL offer a replacement among the methods switched on, which the user MAY decline
+when the setting is met. A password SHALL be added first where an enrolment link names it, or where
+the user has none and `passkey_sign_in` is off or the user has no passkey. Nothing SHALL be enrolled
+before every earlier step passed. The choices SHALL be posted, never followed by a link. A new
+authenticator SHALL replace the user's TOTP secret; a passkey SHALL never be removed by the flow.
+Adding a factor SHALL create the session with the factor's kind added, recording the factor as
+proved; the user's first second factor SHALL issue a set of recovery codes, shown once after it. A
+passkey added without user verification SHALL be followed by the advice to give the key a PIN to sign
+in with it alone, only while `passkey_sign_in` is on.
+
+#### Scenario: Second factor required
+- **WHEN** `second_factors` is `[totp, passkey]` and alice, who has only a password and a verified address, signs in for crm and passes the confirm code
+- **THEN** the sign-in offers an authenticator app or a passkey, creates no session before one is added, and after her authenticator's code creates a session of `password totp` and shows ten recovery codes
+
+#### Scenario: Only a passkey on
+- **WHEN** `second_factors` is `[passkey]` and bob, who has a password and a TOTP secret, signs in for crm with both
+- **THEN** the sign-in says that the server requires a passkey and offers only adding one
+
+#### Scenario: Code by mail offered
+- **WHEN** `second_factors` is `[totp, mail]` and carl, who has only a password and a verified address, posts his password
+- **THEN** the sign-in offers an authenticator app and "Email me a code instead", mails nothing yet, and choosing the mail code mails a `second-factor` code and redirects to `/login/code`
+
+#### Scenario: Code by mail not offered to a holder
+- **WHEN** `second_factors` is `[totp, mail]` and bob, who has only a password and a TOTP secret, signs in with his password and code
+- **THEN** a session is created without an enrolment, and the mail code is offered nowhere in the sign-in
+
+#### Scenario: Code by mail offered to a holder of a factor switched off
+- **WHEN** `second_factors` is `[passkey, mail]` and bob, who has only a TOTP secret, signs in for crm with his password and code
+- **THEN** the sign-in offers adding a passkey and "Email me a code instead", and the mailed code completes a session of `password totp mail`
+
+#### Scenario: Nothing to add
+- **WHEN** a second factor is required and alice, who has a TOTP secret, signs in with her password and code while `totp` is on
+- **THEN** a session is created without an enrolment
+
+#### Scenario: Replacement after a recovery code
+- **WHEN** `second_factors` is `[totp, passkey]` and alice signs in with her password, a recovery code and the confirm code
+- **THEN** the sign-in offers a new authenticator app or a passkey and "Not now", and a new authenticator replaces her old TOTP secret
+
+#### Scenario: PIN hint
+- **WHEN** `passkey_sign_in` is on and alice adds a security key that answers without user verification
+- **THEN** the sign-in says the key was added as a second factor and that it signs in alone only with a PIN
+
+#### Scenario: No PIN hint while passkeys may not sign in alone
+- **WHEN** `passkey_sign_in` is off and alice adds the same key
+- **THEN** no PIN advice is shown
+
+### Requirement: Confirm code before enrolment
+A sign-in SHALL require a correct `confirm` code before its enrolment step when the address is not
+verified and when a user who proved only a password is about to add a first second factor, and, after a
+recovery code, before its session, its password write or its enrolment step, whatever the sign-in
+adds; unless the flow already used a mail code. Where "Email me a code instead" is among the
+choices, the `confirm` code a first second factor after a password alone requires SHALL be sent only
+once the user chooses an authenticator app or a passkey.
+
+#### Scenario: Password alone, first factor
+- **WHEN** `second_factors` is `[totp, passkey]` and alice, who has only a password, posts her password
+- **THEN** a `confirm` code is mailed and nothing is offered for enrolment until it is entered
+
+#### Scenario: Deferred while a mail code is offered
+- **WHEN** `second_factors` is `[totp, mail]`, carl, who has only a password and a verified address, posts his password and chooses "Add an authenticator app"
+- **THEN** a `confirm` code is mailed then, and the authenticator app is offered after it
+
+#### Scenario: After a sign-in code
+- **WHEN** carl, without a password, passes the `sign-in` code and chooses a password, and a second factor is required
+- **THEN** the enrolment step follows without a further code
+
+#### Scenario: Recovery code with nothing to add
+- **WHEN** `second_factors` is empty, alice holds a TOTP secret, and she follows `/login?enrol=password` and posts her password and a recovery code
+- **THEN** a `confirm` code is mailed and no password can be chosen before it is entered
+
+### Requirement: Enrolment links
+`GET /login?enrol=` with `password`, `totp`, `passkey`, `second-factor` or `proof` SHALL serve the first
+sign-in page and change nothing; with a session it SHALL show the session's user's name with "Cancel" in place of
+the name field. Its form SHALL start a sign-in that asks the first factor and every held factor as
+always, then adds what the link names where its method is on, then replaces the session as a sign-in
+does. `proof` ("Confirm it's you") SHALL add nothing beyond what the sign-in itself requires: the new
+session records the held factor proved; after a recovery code, the time of the `confirm` code that
+followed it. With a session, the flow SHALL be completed only by that user: another user's correct
+password or passkey SHALL be refused as a wrong one.
+
+#### Scenario: Change password
+- **WHEN** alice, signed in, opens `/login?enrol=password&return=/profile/security` and posts her password and new password
+- **THEN** her password is replaced, recorded with `{"via":"enrol"}`, and the response redirects to `/profile/security` with a new session
+
+#### Scenario: Locked to the signed-in user
+- **WHEN** alice's enrolment flow receives bob's correct password
+- **THEN** the answer is that of a wrong password
+
+#### Scenario: GET changes nothing
+- **WHEN** a signed-in browser opens `/login?enrol=totp`
+- **THEN** no flow cookie is set and nothing is written
+
+#### Scenario: Method switched off
+- **WHEN** `second_factors` is `[passkey]` and alice, signed in, follows `/login?enrol=totp` and posts her password and her passkey
+- **THEN** no authenticator app is enrolled
+
+#### Scenario: Confirm it's you
+- **WHEN** alice, signed in with her password alone, follows `/login?enrol=proof&return=/profile/security` and posts her password and her authenticator's code
+- **THEN** nothing is enrolled, and the response redirects to `/profile/security` with a new session recording the code as proved
 

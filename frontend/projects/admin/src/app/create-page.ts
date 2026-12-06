@@ -137,7 +137,7 @@ export function bodyOf(kind: Kind, v: Values): { body: Record<string, unknown> }
           </form>
           <div class="foot">
             @if (kind() === 'user') {
-              <idp-toggle [checked]="sendLink()" [disabled]="!folder()" (changed)="sendLink.set($event)">Email the new user a link to set a password</idp-toggle>
+              <idp-toggle [checked]="sendLink()" [disabled]="!folder()" (changed)="sendLink.set($event)">Email the new user where to sign in</idp-toggle>
             }
             <span class="grow"></span>
             <div class="form-foot">
@@ -280,15 +280,15 @@ export class CreatePage {
     }
   }
 
-  /** The set-password email for a new user, when the caller may send it; what to tell about it. */
+  /** The sign-in mail for a new user ("Send sign-in"), when the caller may send it; what to tell about it. */
   private async link(c: Created): Promise<string> {
     if (c.kind !== 'user') return '';
-    if (!can(c, 'credentials')) return `Ask an administrator with credentials on ${c.name} to send the set-password email.`;
+    if (!can(c, 'credentials')) return `Ask an administrator with credentials on ${c.name} to send the sign-in mail.`;
     try {
-      await this.api.passwordReset(c.id);
+      await this.api.sendSignIn(c.id);
       return '';
     } catch (err) {
-      return `The set-password email to ${c.email} could not be sent: ${apiError(err).message}`;
+      return `The sign-in mail to ${c.email} could not be sent: ${apiError(err).message}`;
     }
   }
 

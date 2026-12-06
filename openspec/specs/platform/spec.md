@@ -282,42 +282,61 @@ host in both layouts.
 ### Requirement: Settings configuration
 `IDP_SETTINGS_FILE` SHALL be optional and, when set, SHALL name a YAML file holding at most the keys
 `default`, mapping fields of the default's settings to values, and `clients`, mapping client ids to the
-fields of that client's settings. A field SHALL be any theme or sign-in policy field, under its API name,
-except that the sign-up folder SHALL be `signup_folder`, given as an absolute folder path from the root
-folder, that `overridable` SHALL be allowed on the default only, naming policy fields by these same
-names, and that `theme_overridable` SHALL be allowed on the default only, naming the theme fields clients
-may override. Every scalar field of the default SHALL also be configurable by the variable `IDP_SETTING_`
-followed by the field's name in upper case, `overridable` and `theme_overridable` as comma-separated
-lists; a variable SHALL take precedence over the file, and an empty variable SHALL configure nothing. A
-logo or background SHALL be given as an absolute path to an image file. The file and the variables SHALL be read once, at start; an empty mapping SHALL configure nothing.
-The binary SHALL refuse to start, naming `IDP_SETTINGS_FILE`, when the file it names does not exist,
-cannot be read, is not a regular file or is larger than 64 KiB. It SHALL refuse to start, naming the
-key, on a file that is not one valid YAML document, an anchor, alias, merge key or explicit tag, a key it
-does not know, a duplicate key, `null` for a value, a boolean other than `true` or `false`, a text given
-as another type, a value or image the theme and policy rules refuse, a malformed client id or folder
-path, the built-in admin client's id, a theme field in `overridable` or a policy field in
-`theme_overridable`, and a client field the default's configured `overridable` or `theme_overridable`
-does not let clients override. Messages about the file SHALL NOT quote its content other than key paths, line
-numbers and the value of a known setting being refused. A client id that names
-no client SHALL be logged as a warning and its fields skipped; a folder path that names no folder SHALL
-be logged as a warning and configure a folder that does not exist. Configuration SHALL NOT create, change
-or delete clients, users, groups or folders.
+fields of that client's settings. A field of the default SHALL be any theme field or field of the sign-in
+setting, under its API name, except that the sign-up folder SHALL be `signup_folder`, given as an
+absolute folder path from the root folder, `second_factors` a list of methods, `[]` for none, and
+`theme_overridable`, naming the theme fields clients may override; a field of a client SHALL be a theme field. Every scalar field of the default SHALL also be
+configurable by the variable `IDP_SETTING_` followed by the field's name in upper case,
+`theme_overridable` and `second_factors` as a comma-separated list, `second_factors` also as `none`
+for the empty list; a variable SHALL take precedence over the file, and an
+empty variable SHALL configure nothing. A logo or background SHALL be given as an absolute path to an
+image file. The file and the variables SHALL be read once, at start; an empty mapping SHALL configure
+nothing. The binary SHALL refuse to start, naming `IDP_SETTINGS_FILE`, when the file it names does not
+exist, cannot be read, is not a regular file or is larger than 64 KiB. It SHALL refuse to start, naming
+the key, on a file that is not one valid YAML document, an anchor, alias, merge key or explicit tag, a key
+it does not know, a duplicate key, `null` for a value, a boolean other than `true` or `false`, a text
+given as another type, a value or image the theme and sign-in setting rules refuse, a malformed client id
+or folder path, the built-in admin client's id, a field of the sign-in setting or `theme_overridable`
+under a client, saying that it is server-wide, a field in `theme_overridable` that is not a theme field,
+and a client field the default's configured `theme_overridable` does not let clients override; it SHALL
+refuse to start, naming the variable, on a variable `IDP_SETTING_…` naming no field or a value those rules
+refuse. Messages about the file SHALL NOT quote its content other than key paths, line numbers and the
+value of a known setting being refused. A client id that names no client SHALL be logged as a warning and
+its fields skipped; a folder path that names no folder SHALL be logged as a warning and configure a
+folder that does not exist. Configuration SHALL NOT create, change or delete clients, users, groups or
+folders.
 
 #### Scenario: Default from the file
-- **WHEN** the settings file sets `default.require_mfa: true` and `default.wordmark: ACME`
-- **THEN** the default requires a second factor and every page's title ends in `· ACME`
+- **WHEN** the settings file sets `default.second_factors: [passkey]` and `default.wordmark: ACME`
+- **THEN** the passkey is the only second factor on and every page's title ends in `· ACME`
 
 #### Scenario: Variable over the file
-- **WHEN** the settings file sets `default.require_mfa: false` and `IDP_SETTING_REQUIRE_MFA=true` is set
-- **THEN** the default requires a second factor
+- **WHEN** the settings file sets `default.second_factors: []` and `IDP_SETTING_SECOND_FACTORS=totp,mail` is set
+- **THEN** the authenticator app and code by mail are the second factors on
+
+#### Scenario: No second factor by variable
+- **WHEN** `IDP_SETTING_SECOND_FACTORS=none` is set
+- **THEN** no second factor is on and a password alone signs in
+
+#### Scenario: Passkey sign-in by variable
+- **WHEN** `IDP_SETTING_PASSKEY_SIGN_IN=true` is set
+- **THEN** passkeys can sign in on their own
+
+#### Scenario: Unknown method
+- **WHEN** `IDP_SETTING_SECOND_FACTORS=sms` is set
+- **THEN** the binary refuses to start and the message names `IDP_SETTING_SECOND_FACTORS`
+
+#### Scenario: Removed setting by variable
+- **WHEN** `IDP_SETTING_SIGN_IN=passkey` is set
+- **THEN** the binary refuses to start and the message names `IDP_SETTING_SIGN_IN`
+
+#### Scenario: Former field by variable
+- **WHEN** `IDP_SETTING_REQUIRE_MFA=true` is set
+- **THEN** the binary refuses to start and the message names `IDP_SETTING_REQUIRE_MFA`
 
 #### Scenario: Empty variable
 - **WHEN** the settings file sets `default.accent: "#0b5cad"` and `IDP_SETTING_ACCENT` is set to the empty string
 - **THEN** the default's accent is `#0b5cad`
-
-#### Scenario: Overridable by variable
-- **WHEN** `IDP_SETTING_OVERRIDABLE=require_mfa, signup_folder` is set
-- **THEN** clients may override exactly `require_mfa` and `signup_folder_id`
 
 #### Scenario: Theme overrides from the file
 - **WHEN** the settings file sets `default.theme_overridable: [wordmark, heading]`
@@ -327,9 +346,9 @@ or delete clients, users, groups or folders.
 - **WHEN** `IDP_SETTING_THEME_OVERRIDABLE=heading, message` is set
 - **THEN** clients may override exactly the heading and the message of the theme
 
-#### Scenario: Theme field in the policy list
-- **WHEN** the settings file sets `default.overridable: [require_mfa, logo]`
-- **THEN** the binary refuses to start and the message names `default.overridable` and `theme_overridable`
+#### Scenario: Sign-in field in the theme list
+- **WHEN** the settings file sets `default.theme_overridable: [heading, second_factors]`
+- **THEN** the binary refuses to start and the message names `default.theme_overridable`
 
 #### Scenario: Settings file missing
 - **WHEN** `IDP_SETTINGS_FILE=/etc/idp/settings.yaml` is set and no such file exists
@@ -352,12 +371,12 @@ or delete clients, users, groups or folders.
 - **THEN** the binary starts and nothing is configured for crm
 
 #### Scenario: Unknown key
-- **WHEN** the settings file sets `default.requre_mfa: true`
-- **THEN** the binary refuses to start and the message names `default.requre_mfa`
+- **WHEN** the settings file sets `default.require_mfa: true`
+- **THEN** the binary refuses to start and the message names `default.require_mfa`
 
 #### Scenario: Boolean spelt yes
-- **WHEN** the settings file sets `clients.crm.allow_signup: yes`
-- **THEN** the binary refuses to start and the message names `clients.crm.allow_signup`
+- **WHEN** the settings file sets `default.allow_signup: yes`
+- **THEN** the binary refuses to start and the message names `default.allow_signup`
 
 #### Scenario: Light accent configured
 - **WHEN** `IDP_SETTING_ACCENT=#f59e0b` is set
@@ -375,17 +394,13 @@ or delete clients, users, groups or folders.
 - **WHEN** the settings file sets `default.logo` to a 2000×400 PNG
 - **THEN** `/theme/default/logo` serves a PNG of 512×102 pixels
 
-#### Scenario: Overridable on a client
-- **WHEN** the settings file sets `clients.crm.overridable: [require_mfa]`
-- **THEN** the binary refuses to start and the message names `clients.crm.overridable`
+#### Scenario: Sign-in field on a client
+- **WHEN** the settings file sets `clients.crm.allow_signup: true`
+- **THEN** the binary refuses to start, and the message names `clients.crm.allow_signup` and says that it is server-wide
 
 #### Scenario: Theme overrides on a client
 - **WHEN** the settings file sets `clients.crm.theme_overridable: [heading]`
 - **THEN** the binary refuses to start and the message names `clients.crm.theme_overridable`
-
-#### Scenario: Client value under a configured lock
-- **WHEN** the settings file sets `default.overridable: [require_mfa]` and `clients.crm.allow_signup: true`
-- **THEN** the binary refuses to start and the message names `clients.crm.allow_signup`
 
 #### Scenario: Client theme value under a configured lock
 - **WHEN** the settings file sets `default.theme_overridable: [heading]` and `clients.crm.logo`
@@ -401,11 +416,11 @@ or delete clients, users, groups or folders.
 
 #### Scenario: Folder by path
 - **WHEN** the settings file sets `default.signup_folder: /people/signups` and that folder exists
-- **THEN** the default's sign-up folder is that folder
+- **THEN** the sign-up folder is that folder
 
 #### Scenario: Folder not found
 - **WHEN** the settings file sets `default.allow_signup: true` and `default.signup_folder: /people/signups`, no such folder exists, and the stored default names the folder `signups`
-- **THEN** the binary starts, logs a warning naming `default.signup_folder`, and sign-up is closed for the default
+- **THEN** the binary starts, logs a warning naming `default.signup_folder`, and sign-up is closed
 
 #### Scenario: Image read once
 - **WHEN** the file named by `default.logo` is replaced while the binary runs
@@ -435,13 +450,9 @@ that apply. Configured values SHALL NOT be recorded in the audit trail.
 - **WHEN** the settings file sets `clients.crm.heading`, and crm is deleted while the binary runs
 - **THEN** `/theme/{crm}.css` answers 404
 
-#### Scenario: Policy decision
-- **WHEN** the stored default sets `require_mfa` off and `IDP_SETTING_REQUIRE_MFA=true` is set
-- **THEN** an authorization for a client without an own `require_mfa` demands a second factor
-
-#### Scenario: Configured overridable list
-- **WHEN** the settings file sets `default.overridable: []`, and crm's stored own `require_mfa` is off while the stored default lets clients override it
-- **THEN** crm's effective `require_mfa` is the default's
+#### Scenario: Sign-in decision
+- **WHEN** the stored `second_factors` is empty and `IDP_SETTING_SECOND_FACTORS=totp` is set
+- **THEN** an authorization from a session of `password` needs a second factor
 
 #### Scenario: Stored value returns
 - **WHEN** the default's accent was stored as `#c2410c`, then configured as `#0b5cad`, and the binary restarts without it configured

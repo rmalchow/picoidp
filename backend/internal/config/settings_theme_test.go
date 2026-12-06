@@ -50,16 +50,15 @@ func TestSettingsThemeOverridable(t *testing.T) {
 }
 
 func TestSettingsThemeOverridableRefused(t *testing.T) {
-	// Theme field in the policy list, and the other way round.
-	wantIn(t, refused(t, "default:\n  overridable: [require_mfa, logo]\n"),
-		"line 2: default.overridable: logo is a theming field; list it in theme_overridable")
-	wantIn(t, refused(t, "default:\n  theme_overridable: [heading, require_mfa]\n"),
-		"line 2: default.theme_overridable: require_mfa is a policy field; list it in overridable")
+	// The former policy list is no setting; a sign-in field is no theme field.
+	wantIn(t, refused(t, "default:\n  overridable: [logo]\n"), "line 2: default.overridable: unknown setting")
+	wantIn(t, refused(t, "default:\n  theme_overridable: [heading, second_factors]\n"),
+		"line 2: default.theme_overridable: unknown theme field second_factors")
 	wantIn(t, refused(t, "default:\n  theme_overridable: [heading, title]\n"), "default.theme_overridable: unknown theme field title")
 	wantIn(t, refused(t, "default:\n  theme_overridable: heading\n"), "default.theme_overridable: must be a list of theme fields")
 
 	// Theme overrides on a client.
-	wantIn(t, refused(t, "clients:\n  crm:\n    theme_overridable: [heading]\n"), "line 3: clients.crm.theme_overridable")
+	wantIn(t, refused(t, "clients:\n  crm:\n    theme_overridable: [heading]\n"), "line 3: clients.crm.theme_overridable: server-wide: set it under default")
 
 	// Client theme value under a configured lock: a text and an image.
 	wantIn(t, refused(t, "default:\n  theme_overridable: [heading]\nclients:\n  crm:\n    accent: \"#c2410c\"\n"),
@@ -75,7 +74,7 @@ func TestSettingsThemeOverridableRefused(t *testing.T) {
 	for _, c := range []struct{ env, want string }{
 		{"IDP_SETTING_THEME_OVERRIDABLE=heading,,message", "IDP_SETTING_THEME_OVERRIDABLE: must be theme field names separated by commas, without an empty item"},
 		{"IDP_SETTING_THEME_OVERRIDABLE=heading,", "IDP_SETTING_THEME_OVERRIDABLE: must be theme field names separated by commas, without an empty item"},
-		{"IDP_SETTING_THEME_OVERRIDABLE=require_mfa", "IDP_SETTING_THEME_OVERRIDABLE: require_mfa is a policy field; list it in overridable"},
+		{"IDP_SETTING_THEME_OVERRIDABLE=allow_signup", "IDP_SETTING_THEME_OVERRIDABLE: unknown theme field allow_signup"},
 		{"IDP_SETTING_THEME_OVERRIDABLE=title", "IDP_SETTING_THEME_OVERRIDABLE: unknown theme field title"},
 	} {
 		_, _, err := Load(with(c.env))

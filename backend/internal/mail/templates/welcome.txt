@@ -1,0 +1,10 @@
+{{define "subject"}}Your account on {{.Issuer}}{{end}}
+{{define "body"}}Hello {{.Name}},
+
+your account "{{.Username}}" on {{.Issuer}} is ready: sign in at
+
+{{.Link}}
+
+with your username or this email address. The sign-in sends a code to this
+address; then you choose your password.
+{{end}}

@@ -48,8 +48,8 @@ const topics: Record<'users' | 'admin', Topic[]> = {
       slug: 'sign-in-policy',
       title: 'Requiring stronger sign-in',
       text: [
-        'Require two-step sign-in or a passkey for every application or for single ones.',
-        'The default applies everywhere, including the admin app; clients may override it only where the default allows.',
+        'One setting for the whole server: which second factors count (authenticator app, passkey, code by mail), and whether a passkey signs in alone.',
+        'It applies everywhere, including the admin app; an application can only ask for a second factor itself.',
       ],
     },
     {
@@ -90,7 +90,7 @@ const topics: Record<'users' | 'admin', Topic[]> = {
       slug: 'preconfigured-settings',
       title: 'Preconfigured settings',
       text: [
-        'Fix theming and sign-in policy in a YAML file or IDP_SETTING_* variables, so they come with the deployment rather than the database.',
+        'Fix theming, sign-in and sign-up settings in a YAML file or IDP_SETTING_* variables, so they come with the deployment rather than the database.',
         'Configured values win at every read and cannot be changed in the admin app.',
       ],
     },

@@ -23,7 +23,7 @@ order: 3
 - An **unknown `IDP_*` variable** is logged as a warning by name (`unknown setting, ignored`) and
   otherwise ignored; this catches typos such as `IDP_LISTEN_ADRR`. Exception: an unknown
   `IDP_SETTING_*` variable with a non-empty value **stops the start**, because a typo there
-  (`IDP_SETTING_REQUIRE_MFAA=true`) would silently leave a security switch off.
+  (`IDP_SETTING_SIGNIN=passkey`) would silently leave a security switch at its built-in value.
 - An empty variable counts as unset: its default applies.
 - Configuration is read once. Every change needs a restart.
 - Durations are Go durations: `90s`, `15m`, `8h`, `168h` (there is no `d` unit).
@@ -50,7 +50,7 @@ order: 3
 | Variable | Default | Meaning |
 |---|---|---|
 | `IDP_BOOTSTRAP_ADMIN_USERNAME` | none | Username of the first administrator, created only when the directory has no users. Must pass the directory's username rules. |
-| `IDP_BOOTSTRAP_ADMIN_EMAIL` | none | Their email address; the set-password link goes there. Both variables or neither. |
+| `IDP_BOOTSTRAP_ADMIN_EMAIL` | none | Their email address; the welcome mail and their first sign-in code go there. Both variables or neither. |
 
 See [Installation](/docs/admin/installation/#first-start-and-the-first-administrator).
 
@@ -63,57 +63,75 @@ See [Installation](/docs/admin/installation/#first-start-and-the-first-administr
 | `IDP_KEY_ENCRYPTION_KEY` | none | **yes** | **Secret.** Base64 of **exactly** 32 random bytes: `openssl rand -base64 32`. Encrypts TOTP secrets, signing keys, keys the recovery-code hashes, and seals short-lived tokens (pending second-factor step, passkey and admin sign-in state). |
 | `IDP_SESSION_IDLE_TIMEOUT` | `8h` | no | A browser session unused this long ends. Must not exceed `IDP_SESSION_MAX_AGE`. |
 | `IDP_SESSION_MAX_AGE` | `168h` | no | A browser session ends this long after sign-in, used or not. |
-| `IDP_PASSKEY_LEVEL` | none | no | **No longer used.** Carried once into the default's passkey table, then warned about at every start; remove it. See below. |
 
 What each secret protects and how to rotate it: [Keys and secrets](/docs/admin/keys-and-secrets/).
 
-### Which passkeys count
+### How strongly users sign in
 
-Which passkeys count is part of the sign-in policy, not a variable: the passkey table under
-Settings → Sign-in strength in the admin app (and on a client's page where the default lets clients
-override it), or the `passkey_*` fields of the [settings file](/docs/admin/preconfigured-settings/).
-A passkey is one of four kinds: a **security key** or a **synced passkey**, each answering **with**
-user verification (PIN, fingerprint, face) or without. Each kind may **sign in** alone (and also
-serve as second factor), serve as **second factor** after the password, or **not count**.
+How users must sign in is a setting, not a variable of its own: **Settings › Sign-in** in the
+admin app, or `IDP_SETTING_SECOND_FACTORS` and `IDP_SETTING_PASSKEY_SIGN_IN` below (or
+`second_factors` and `passkey_sign_in` in the [settings file](/docs/admin/preconfigured-settings/)).
+It is one setting for the whole server: every application, My profile and the admin app are judged
+by the same switches.
 
-| Kind | Field | Built-in |
-|---|---|---|
-| Security key, with PIN or biometrics | `passkey_key_uv` | sign-in |
-| Security key | `passkey_key` | second factor |
-| Synced passkey, with PIN or biometrics | `passkey_synced_uv` | sign-in |
-| Synced passkey | `passkey_synced` | second factor |
+| Switch | Value | Built-in | Meaning |
+|---|---|---|---|
+| Password | none | always on | The first factor; cannot be switched off. |
+| Passkey alone | `passkey_sign_in` | `false` | A passkey with PIN, fingerprint or face signs in alone and counts as both factors. |
+| Authenticator app | `totp` in `second_factors` | on | A TOTP code after the password; recovery codes count only while this is on. |
+| Passkey | `passkey` in `second_factors` | on | Any passkey after the password. |
+| Code by mail | `mail` in `second_factors` | off | A six-digit code mailed after the password, offered only to users holding no TOTP secret or passkey of a method switched on; at most 1 a minute and 10 a day per user. |
 
-- The kind is what the authenticator **says** about itself (its backup-eligible flag): the idp does
-  not verify the device. A table that trusts security keys more than synced passkeys protects
-  against a taken-over cloud account, not against a user who wants to cheat.
-- An answer with PIN or biometrics never counts less than the same kind without: if the table says
-  `passkey_key: sign-in` and `passkey_key_uv: second-factor`, a key with PIN signs in too.
-- The table in force when the answer arrives decides: the client's effective table for a sign-in
-  to a client, the default's for anything else. **My profile** is always judged by the default's
-  table, so a session signed in with a passkey only a client's looser table accepts must sign in
-  again there.
-- `amr` and `acr` are unchanged and describe the session, not the client's table: a passkey alone
-  with PIN gives `hwk mfa` (`acr` `mfa`), without it `hwk` (`acr` `pwd`); password plus passkey is
-  `pwd hwk mfa`.
-- A password session that does not meet a client's policy (or `acr_values=mfa`) is sent to the
-  step-up page (`/login/mfa`) to add a second factor, keeping its sign-in time.
+While **any** second factor is on, every sign-in needs one of them; with none on
+(`IDP_SETTING_SECOND_FACTORS=none`, `second_factors: []`), a password alone gets in. Requiring a
+passkey means only `passkey`. Code by mail is the weakest: whoever reads the mailbox can also reset
+the password.
 
-> **Warning:** Setting a kind to "not accepted" after users registered such passkeys locks those
-> passkeys out of the second-factor step. Their owners must use a TOTP code or a recovery code; where
-> they have neither, the page says "None of your second factors is accepted here" and an
-> administrator removes their second factors. Where every kind is "not accepted", no passkey can be
-> added.
+`passkey_sign_in` ("Passkey alone"):
 
-> **Warning:** letting a kind without PIN sign in lets a stolen key of that kind sign in on its own.
-> Clients that ask for `acr_values=mfa` still won't get `mfa` for it, but within the 15 minutes after
-> such a sign-in the session may change the user's second factors and, for an administrator, use the
-> admin app (unless the default sign-in policy requires MFA).
+- `false`: the sign-in pages show no "Sign in with a passkey"; every passkey, with PIN or not, counts
+  only after the password.
+- `true`: a passkey answering with user verification (PIN, fingerprint, face) signs in alone and gets
+  in whatever `second_factors` says. A passkey only touched (a security key without PIN) never signs
+  in alone. Whether a passkey is a security key or synced to a cloud account plays no part.
+- Switching it from `true` to `false` ends every session and sign-in made without a password; those
+  users sign in with their password next time.
+- The idp asks the browser for user verification as follows: **required** for a passkey sign-in
+  without a password, **discouraged** at the second-factor step (a touch is enough there),
+  **preferred** when a passkey is registered. Registering a passkey in My profile does not depend on
+  either setting.
 
-**Upgrading:** `IDP_PASSKEY_LEVEL` was replaced by this table. While it is set, each start logs a
-warning, and when none of the default's four passkey fields is set (stored or configured), it writes
-the values the level stood for, once (`none`: second factor / not accepted / second factor / not
-accepted; `second-factor`: the built-ins; `sign-in`: sign-in everywhere). Remove the variable
-afterwards: while it is set, resetting all four fields brings its values back at the next start.
+Each sign-in stores the **kinds of factor** it proved (`password`, `totp`, `recovery`, `passkey`,
+`passkey_alone`, `mail`) on the session and on every application sign-in made from it.
+Authorization, code exchange, refresh, introspection and every admin request compare those kinds
+with the switches **as they are now**. Switching a method off makes its factors stop counting at
+once: a refresh resting on them is refused with `invalid_grant` (the grant is kept, and works again if
+the method is switched back on). A session that does not meet the setting still opens My profile; for
+an application or the admin app it is sent to the second step (`/login/mfa`), which offers the user's
+factors of switched-on methods (or, holding none of those, every factor they hold) and then asks them
+to add an enabled one, keeping the session's sign-in time.
+
+Applications have no setting of their own. One may ask for a second factor with `acr_values=mfa`,
+which matters only while every second factor is off; with every second factor and `passkey_sign_in`
+off, such a request is answered `error=access_denied`. The ID token's `acr` is `mfa` when the sign-in
+used a second factor that counts now, or a passkey alone, else `pwd`; while Code by mail is on, `mfa`
+may rest on a mailbox, so an application that needs a device factor checks `amr` for `otp` or `hwk`.
+See [Applications](/docs/users/applications/#what-the-application-learns-about-a-user).
+
+> **Warning:** Saving second factors in the admin app is refused while your own sign-in would not
+> meet them ("sign in with what that setting accepts first"), so you cannot lock yourself out from
+> the page. If administrators are locked out anyway (for example by a configured value), set
+> `IDP_SETTING_SECOND_FACTORS` to methods they hold (or `none`) and restart; see
+> [Troubleshooting](/docs/admin/troubleshooting/).
+
+**Upgrading:** `IDP_SETTING_SIGN_IN` and the settings-file key `sign_in` (the former bar
+`password` · `second-factor` · `passkey`) are gone; with a value they stop the start (`unknown
+setting`). Replace them with `IDP_SETTING_SECOND_FACTORS` / `second_factors`. There is no upgrade
+path: migration 00028 ends every session and application sign-in, so everyone signs in again, and
+the stored setting starts from the built-in. The older `require_mfa`, `require_passkey`, the four
+passkey kinds (`passkey_key_uv` … `passkey_synced`) and per-client sign-in and sign-up settings were
+removed earlier and stop the start too; `IDP_PASSKEY_LEVEL` is an unknown variable and only warns.
+Set the sign-in setting again in the admin app or in the configuration.
 
 Passkeys are bound to the **host name of `IDP_BASE_URL`** (the WebAuthn relying-party id, without
 port). Changing that host makes every registered passkey unusable.
@@ -138,14 +156,13 @@ Details: [Mail](/docs/admin/mail/).
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `IDP_SETTINGS_FILE` | none | Path of a YAML file fixing theme and sign-in policy fields for the default and per client. At most 64 KiB, read once at start. |
+| `IDP_SETTINGS_FILE` | none | Path of a YAML file fixing the sign-in and sign-up settings and the default theme, and theme fields per client. At most 64 KiB, read once at start. |
 | `IDP_SETTING_WORDMARK`, `IDP_SETTING_HEADING`, `IDP_SETTING_MESSAGE` | none | Texts of the default theme. |
 | `IDP_SETTING_ACCENT` | none | The default accent colour, `#rrggbb` (quote it in YAML/compose files). |
 | `IDP_SETTING_LOGO`, `IDP_SETTING_BACKGROUND` | none | Absolute paths of image files (PNG, JPEG or WebP, at most 2 MiB). |
-| `IDP_SETTING_REQUIRE_MFA`, `IDP_SETTING_REQUIRE_PASSKEY`, `IDP_SETTING_ALLOW_SIGNUP`, `IDP_SETTING_REQUIRE_APPROVAL` | none | Exactly `true` or `false`. |
-| `IDP_SETTING_PASSKEY_KEY_UV`, `IDP_SETTING_PASSKEY_KEY`, `IDP_SETTING_PASSKEY_SYNCED_UV`, `IDP_SETTING_PASSKEY_SYNCED` | none | `sign-in`, `second-factor` or `none`: [which passkeys count](#which-passkeys-count). |
+| `IDP_SETTING_SECOND_FACTORS` | none | The second factors that count: a comma list of `totp`, `passkey`, `mail`, or `none` for none ([how strongly users sign in](#how-strongly-users-sign-in)). Also the way back when administrators are locked out. |
+| `IDP_SETTING_PASSKEY_SIGN_IN`, `IDP_SETTING_ALLOW_SIGNUP`, `IDP_SETTING_REQUIRE_APPROVAL` | none | Exactly `true` or `false`. |
 | `IDP_SETTING_SIGNUP_FOLDER` | none | A folder path from the root, e.g. `/signups`. |
-| `IDP_SETTING_OVERRIDABLE` | none | Comma-separated policy fields clients may override, e.g. `require_mfa, signup_folder`. |
 | `IDP_SETTING_THEME_OVERRIDABLE` | none | Comma-separated theme fields clients may override, e.g. `wordmark, heading, message`; unset, every theme field is overridable unless an administrator locks it. |
 
 A variable wins over the file; an empty variable configures nothing. Semantics, errors and caveats:
@@ -161,14 +178,15 @@ These are fixed in the binary; they are listed so you don't look for a variable:
 | Authorization code | 60 seconds, single use |
 | Refresh token without `offline_access` | while the idp session lives, at most 8 hours |
 | Refresh token with `offline_access` | 30 days after last use, at most 90 days |
-| Admin session (separate admin host) | at most 8 hours, ends with the idp session |
-| Password reset / set-password link | 30 minutes |
+| Admin session | 1 hour without a request, at most 8 hours; ends with the idp session and on any password or factor change; entry needs a factor proved within 5 minutes |
+| Mail code (sign-in, forgotten password, email verification) | 6 digits, 10 minutes, single use |
+| Unverified address set by an administrator may receive sign-in codes | 7 days from setting it (or **Send sign-in**) |
 | Sign-up link | 24 hours |
-| Pending second-factor step | 5 minutes |
-| Recent authentication for changing second factors | 15 minutes |
+| Pending sign-in (name, second factor, code, new password) | 15 minutes from its last step |
+| Proof of a held factor for removing one in My profile | 5 minutes |
 | Signing keys | RSA-2048, RS256, a new key every 30 days |
 | Password hashing | Argon2id m=19456 KiB, t=2, p=1 over HMAC-SHA256 with the pepper |
-| Minimum password length | 6 characters, maximum 1024, no composition rules |
+| New passwords | 8 to 1024 characters, not the username, the email or its local part; no composition rules, no blocklist; older shorter passwords keep working |
 | Sign-up mail cap | 30 verification mails per minute (per process) |
 | Database connections | at most 16 per process |
 

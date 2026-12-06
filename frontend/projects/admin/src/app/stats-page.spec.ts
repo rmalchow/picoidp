@@ -26,7 +26,7 @@ const below = { id: 'eng', kind: 'folder', name: 'engineering', folder_id: 'staf
 
 async function setup(url: string, roots: DirObject[]) {
   const api = {
-    session: signal({ user: { id: 'u', username: 'admin', display_name: '', avatar_url: null }, roots, profile_url: '' }),
+    session: signal({ user: { id: 'u', username: 'admin', display_name: '', avatar_url: null }, roots, profile_url: '', version: 'dev' }),
     statistics: vi.fn(async (o: { bucket?: string }) => (o.bucket === 'day' ? stats({}, 30) : stats({ 'password/failure': Object.assign(new Array(25).fill(0), { 3: 2 }) }))),
     search: vi.fn(async () => ({ items: [], next: null, total: 0 })),
     audit: vi.fn(async () => ({ items: [], next: null })),

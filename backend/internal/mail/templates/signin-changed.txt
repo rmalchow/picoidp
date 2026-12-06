@@ -1,0 +1,8 @@
+{{define "subject"}}Your sign-in settings on {{.Issuer}} changed{{end}}
+{{define "body"}}Hello {{.Name}},
+
+the sign-in settings of your account "{{.Username}}" on {{.Issuer}} changed.
+Every other session of the account has been signed out.
+
+If this wasn't you, tell your administrator.
+{{end}}

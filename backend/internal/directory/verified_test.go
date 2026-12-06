@@ -63,7 +63,7 @@ func TestEmailVerifiedFlag(t *testing.T) {
 		}
 
 		// Signed up: verified, audited in the same transaction.
-		nina := must[User](t)(s.SignUpUser(ctx, uuid.Must(uuid.NewV7()), RootID, UserInput{Username: "nina", Email: "nina@example.org"}, false, "", nil))
+		nina := must[User](t)(s.SignUpUser(ctx, uuid.Must(uuid.NewV7()), RootID, UserInput{Username: "nina", Email: "nina@example.org"}, false, nil))
 		if !nina.EmailVerified || !reload(nina.ID).EmailVerified {
 			t.Error("signed-up user unverified")
 		}

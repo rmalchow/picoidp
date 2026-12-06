@@ -16,7 +16,7 @@ export const PERMISSIONS: readonly { p: Permission; meaning: string; includes: s
   { p: 'members', meaning: 'add and remove group members', includes: 'includes read' },
   { p: 'create', meaning: 'create objects in a folder', includes: 'includes read' },
   { p: 'delete', meaning: 'delete it', includes: 'includes write and read' },
-  { p: 'credentials', meaning: 'send password resets, remove second factors, rotate client secrets', includes: 'includes read' },
+  { p: 'credentials', meaning: 'send sign-in mails, remove second factors, rotate client secrets', includes: 'includes read' },
   { p: 'acl', meaning: 'grant and revoke access, only permissions you hold yourself', includes: 'includes read' },
   { p: 'admin', meaning: 'everything above, and move objects', includes: '' },
 ];
@@ -77,7 +77,7 @@ export function administers(roots: readonly { permissions?: Permission[] }[]): b
   return roots.some((r) => (r.permissions ?? []).some((p) => p !== 'read'));
 }
 
-export type Tab = 'attributes' | 'access' | 'theming' | 'sign-in' | 'audit';
+export type Tab = 'attributes' | 'access' | 'theming' | 'audit';
 export type AccessView = 'incoming' | 'outgoing';
 
 /**
@@ -91,11 +91,11 @@ export function accessViews(obj: DirObject, aclAnywhere: boolean | null): Access
   return views;
 }
 
-/** The sections obj offers (design Decision 8): Access when a view is offered, Theming and Sign-in for a client. */
+/** The sections obj offers (design Decision 8): Access when a view is offered, Theming for a client. */
 export function tabsOf(obj: DirObject, aclAnywhere: boolean | null = false): Tab[] {
   const tabs: Tab[] = ['attributes'];
   if (accessViews(obj, aclAnywhere).length) tabs.push('access');
-  if (obj.kind === 'client') tabs.push('theming', 'sign-in');
+  if (obj.kind === 'client') tabs.push('theming');
   tabs.push('audit');
   return tabs;
 }
@@ -169,7 +169,7 @@ export function scopeSentence(root: Pick<DirObject, 'kind' | 'permissions' | 'fo
     look.length ? `${words(look)} ${root.kind === 'folder' ? `everything in ${where}` : where}` : '',
     has('create') ? 'create objects' : '',
     has('members') ? 'add and remove group members' : '',
-    has('credentials') ? 'send password resets and remove second factors' : '',
+    has('credentials') ? 'send sign-in mails and remove second factors' : '',
     has('acl') ? 'grant and revoke access' : '',
   ].filter(Boolean);
   const objects = [!has('create') && 'create', !has('delete') && 'delete', 'move'].filter((x): x is string => !!x);

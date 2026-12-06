@@ -1,0 +1,415 @@
+package auth
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"slices"
+	"time"
+
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+
+	"gitlab.rand0m.me/share/idp/backend/internal/directory"
+	"gitlab.rand0m.me/share/idp/backend/internal/kek"
+)
+
+// Enrolment in the sign-in flow (enrolment-in-sign-in design.md): after the first factor and
+// every factor the user holds, the flow adds what the sign-in setting needs and the user lacks,
+// and what an enrolment link asks for; a confirm code comes first where it is due. Enrolment
+// happens nowhere else in the flow: whoever has only the password stops at the held factor or the
+// confirm code before anything is added.
+
+// Kinds of factor the enrolment step offers.
+const (
+	KindTOTP    = "totp"
+	KindPasskey = "passkey"
+	KindMail    = "mail" // "Email me a code instead": Code by mail as the second factor
+)
+
+var errNotOffered = errors.New("auth: this enrolment is not offered")
+
+// enrolPlan is what a flow adds before its session.
+type enrolPlan struct {
+	Password    bool     // a password first
+	Kinds       []string // the factors offered, one of which is added (or, for mail, used)
+	Optional    bool     // "Not now": a replacement after a recovery code where the setting is met
+	Required    bool     // the flow's factors do not meet what its return target needs
+	OnlyPasskey bool     // Passkey is the only second-factor method on
+	first       bool     // the user holds no TOTP secret and no passkey
+	noneCounts  bool     // the user holds no TOTP secret or passkey of a method switched on
+}
+
+// Any reports a factor to add.
+func (p enrolPlan) Any() bool { return len(p.Kinds) > 0 }
+
+// withPassword reports a flow whose factors so far are the password alone.
+func withPassword(st flowState) bool { return st.L == directory.FactorPassword }
+
+// confirm reports a confirm code due before the session or the enrolment (rework-sign-in §9 req.
+// 7): an unverified address; a recovery code, whatever follows it; a first second factor after a
+// password alone, unless the choice includes a mail code (then the confirm code waits for the
+// choice: deferred). Never twice, and never after a sign-in code: the flow already used a code.
+func (p enrolPlan) confirm(u directory.User, st flowState) bool {
+	switch {
+	case st.C:
+		return false
+	case !u.EmailVerified, st.Y:
+		return true // a recovery code: always, before a session or any write
+	case !p.Any():
+		return false
+	}
+	return p.first && withPassword(st) && !slices.Contains(p.Kinds, KindMail)
+}
+
+// deferred reports the confirm code due once the user, offered a mail code too, chooses an
+// authenticator app or a passkey instead.
+func (p enrolPlan) deferred(st flowState) bool {
+	return !st.C && p.first && withPassword(st) && slices.Contains(p.Kinds, KindMail)
+}
+
+// required is what the return target ret needs: the Need hook's answer (set by the web layer:
+// the setting, with mfa from acr_values, for what the setting governs), NeedNone without the hook.
+func (s *Service) required(ctx context.Context, ret string) (directory.Need, error) {
+	if s.Need == nil {
+		return directory.NeedNone, nil
+	}
+	return s.Need(ctx, ret)
+}
+
+// plan decides what the flow st of u adds (sign-in-methods design.md Decision 4): a password when
+// an enrolment link asks for one, or when the user has none and passkeys may not sign in on their
+// own (or the user has no passkey); what an enrolment link asks for, of the methods switched on (a mail code too
+// for "second-factor", on the terms below);
+// when the flow's factors do not meet what the return target needs, a factor of a method
+// switched on, or a mail code where Code by mail is on and the user holds no TOTP secret and no
+// passkey of a method switched on (one holding only factors switched off would be stuck
+// otherwise); and after a recovery code, a replacement, optional when the setting is met.
+func (s *Service) plan(ctx context.Context, u directory.User, st flowState) (enrolPlan, error) {
+	var p enrolPlan
+	gdb := s.db.WithContext(ctx)
+	hash, err := storedHash(gdb, u.ID)
+	if err != nil {
+		return p, err
+	}
+	var totp int64
+	if err := gdb.Model(&totpSecret{}).Where("user_id = ?", u.ID).Count(&totp).Error; err != nil {
+		return p, err
+	}
+	keys, err := HasPasskey(gdb, u.ID)
+	if err != nil {
+		return p, err
+	}
+	pol, err := s.dir.Policy(ctx)
+	if err != nil {
+		return p, err
+	}
+	need, err := s.required(ctx, st.R)
+	if err != nil {
+		return p, err
+	}
+	p.first = totp == 0 && !keys
+	p.noneCounts = !(totp > 0 && pol.On(directory.MethodTOTP)) && !(keys && pol.On(directory.MethodPasskey))
+	p.Password = st.E == EnrolPassword || (hash == "" && (!pol.PasskeySignIn || !keys))
+	p.OnlyPasskey = slices.Equal(pol.SecondFactors, []string{directory.MethodPasskey})
+	var enabled, wish []string
+	for _, k := range []string{KindTOTP, KindPasskey} {
+		if pol.On(k) {
+			enabled = append(enabled, k)
+		}
+	}
+	switch st.E {
+	case EnrolTOTP, EnrolPasskey:
+		if pol.On(st.E) {
+			wish = []string{st.E}
+		}
+	case EnrolSecondFactor:
+		wish = slices.Clone(enabled)
+		if pol.On(directory.MethodMail) && p.noneCounts {
+			wish = append(wish, KindMail)
+		}
+	}
+	factors := directory.Factors(st.L)
+	if p.Password {
+		factors = factors.With(directory.FactorPassword) // added first
+	}
+	switch {
+	case len(wish) > 0:
+		p.Kinds = wish
+	case !pol.Meets(factors, need):
+		p.Kinds, p.Required = slices.Clone(enabled), true
+		if pol.On(directory.MethodMail) && p.noneCounts {
+			p.Kinds = append(p.Kinds, KindMail)
+		}
+	case st.Y:
+		p.Kinds, p.Optional = enabled, true
+	}
+	return p, nil
+}
+
+// EnrolPage is what the enrolment step shows: the factors offered, whether "Not now" is, whether
+// the setting requires what is offered (only a passkey, when OnlyPasskey), and the flow's return
+// target.
+type EnrolPage struct {
+	FlowPage
+	TOTP, Passkey, Mail bool
+	Optional            bool
+	Required            bool
+	OnlyPasskey         bool
+}
+
+// enrolStep opens a flow waiting for its enrolment, with its plan; kind, when not "", must be
+// offered, and an authenticator app or a passkey not while a deferred confirm code is due.
+func (s *Service) enrolStep(ctx context.Context, flow, kind string) (flowState, directory.User, enrolPlan, error) {
+	st, u, pl, err := s.enrolChoice(ctx, flow, kind)
+	if err == nil && kind != "" && kind != KindMail && pl.deferred(st) {
+		err = errNotOffered
+	}
+	return st, u, pl, err
+}
+
+// enrolChoice is enrolStep without the deferred confirm code.
+func (s *Service) enrolChoice(ctx context.Context, flow, kind string) (flowState, directory.User, enrolPlan, error) {
+	st, u, err := s.openFlow(ctx, flow, flowEnrol)
+	if err != nil {
+		return st, u, enrolPlan{}, err
+	}
+	pl, err := s.plan(ctx, u, st)
+	if err != nil {
+		return st, u, pl, err
+	}
+	if pl.Password || !pl.Any() || (kind != "" && !slices.Contains(pl.Kinds, kind)) {
+		return st, u, pl, errNotOffered
+	}
+	return st, u, pl, nil
+}
+
+// Enrolment describes the enrolment step of a flow for /login/enrol. A flow that has nothing to
+// enrol (any more) is ErrPendingInvalid.
+func (s *Service) Enrolment(ctx context.Context, flow string) (EnrolPage, error) {
+	st, _, pl, err := s.enrolChoice(ctx, flow, "")
+	if errors.Is(err, errNotOffered) {
+		return EnrolPage{}, ErrPendingInvalid
+	}
+	return EnrolPage{
+		FlowPage: FlowPage{Return: st.R, Locked: st.X != uuid.Nil},
+		TOTP:     slices.Contains(pl.Kinds, KindTOTP), Passkey: slices.Contains(pl.Kinds, KindPasskey),
+		Mail: slices.Contains(pl.Kinds, KindMail), Optional: pl.Optional, Required: pl.Required, OnlyPasskey: pl.OnlyPasskey,
+	}, err
+}
+
+// ChooseEnrolment is a choice on the enrolment step's chooser (kind totp, passkey or mail). A
+// mail code is sent and the flow waits for it (purpose second-factor). An authenticator app or a
+// passkey continues at its page, after a confirm code where one waited for the choice; the choice
+// is kept in the flow. It returns the outcome and the return target.
+func (s *Service) ChooseEnrolment(ctx context.Context, flow, kind string, requester Requester) (Outcome, string, error) {
+	st, u, pl, err := s.enrolChoice(ctx, flow, kind)
+	if errors.Is(err, errNotOffered) {
+		err = ErrPendingInvalid
+	}
+	if err != nil {
+		return Outcome{}, st.R, err
+	}
+	next := NextEnrol + "/" + kind
+	switch {
+	case kind == KindMail:
+		st.K, st.P, st.G = flowCode, PurposeSecondFactor, false
+		s.goSendCode(ctx, u, st.F, PurposeSecondFactor, requester)
+		next = NextCode
+	case pl.deferred(st):
+		st.E = kind
+		st.K, st.P, st.G = flowCode, PurposeConfirm, false
+		s.goSendCode(ctx, u, st.F, PurposeConfirm, requester)
+		next = NextCode
+	default:
+		st.E = kind
+	}
+	tok, err := s.sealFlow(st)
+	return Outcome{Flow: tok, Next: next}, st.R, err
+}
+
+// SkipEnrolment is "Not now" at an optional enrolment: the sign-in completes as it is.
+func (s *Service) SkipEnrolment(ctx context.Context, flow string, requester Requester, prevCookie string) (string, string, error) {
+	st, u, pl, err := s.enrolChoice(ctx, flow, "")
+	if errors.Is(err, errNotOffered) || (err == nil && !pl.Optional) {
+		return "", st.R, ErrPendingInvalid
+	}
+	if err != nil {
+		return "", st.R, err
+	}
+	cookie, err := s.completeLogin(ctx, u, st.S, st.methods(), time.UnixMicro(st.T), requester, prevCookie, nil)
+	if errors.Is(err, ErrBadCredentials) {
+		err = ErrPendingInvalid
+	}
+	return cookie, st.R, err
+}
+
+// Enrolled is a completed enrolment: the new session's cookie, the recovery codes when the
+// factor was the user's first second factor, and whether to show the PIN hint (a passkey answer
+// without user verification while passkeys may sign in on their own).
+type Enrolled struct {
+	Cookie  string
+	Codes   []string
+	PINHint bool
+}
+
+// BeginEnrolTOTP makes a new TOTP seed for a flow whose enrolment offers an authenticator app,
+// bound to the flow; it stores nothing.
+func (s *Service) BeginEnrolTOTP(ctx context.Context, flow string) (TOTPSetup, FlowPage, error) {
+	st, u, _, err := s.enrolStep(ctx, flow, KindTOTP)
+	if errors.Is(err, errNotOffered) {
+		err = ErrPendingInvalid
+	}
+	if err != nil {
+		return TOTPSetup{}, FlowPage{}, err
+	}
+	setup, err := s.newTOTP(u, totpState{Flow: st.F})
+	return setup, FlowPage{Return: st.R, Locked: st.X != uuid.Nil}, err
+}
+
+// EnrolTOTP stores the seed of state once code is right for it and completes the sign-in. A new
+// authenticator replaces the user's TOTP secret. In the session's transaction, provided the
+// credential stamp still matches: the secret is stored, every session of the user and every
+// sign-in made with offline_access ends, the user's mail codes end, the change is audited and,
+// for a first second factor, recovery codes are issued. The user is then mailed. A wrong code is
+// ErrWrongCode; an expired set-up ErrInvalidState.
+func (s *Service) EnrolTOTP(ctx context.Context, flow, state, code string, requester Requester, prevCookie string) (Enrolled, string, error) {
+	st, u, _, err := s.enrolStep(ctx, flow, KindTOTP)
+	if errors.Is(err, errNotOffered) {
+		err = ErrPendingInvalid
+	}
+	if err != nil {
+		return Enrolled{}, st.R, err
+	}
+	var ts totpState
+	if err := s.cfg.Keys.Open("totp-enrol", state, &ts); err != nil || ts.Flow != st.F || ts.Flow == uuid.Nil || len(ts.Seed) != seedBytes {
+		return Enrolled{}, st.R, ErrInvalidState
+	}
+	step := matchStep(ts.Seed, code, s.now(), -1)
+	if step < 0 {
+		return Enrolled{}, st.R, ErrWrongCode
+	}
+	m := enrolled(st, "otp", directory.FactorTOTP, s.ts())
+	var codes []string
+	cookie, err := s.completeLogin(ctx, u, st.S, m, s.ts(), requester, prevCookie, func(tx *gorm.DB) error {
+		first, err := HasSecondFactor(tx, u.ID)
+		if err != nil {
+			return err
+		}
+		first = !first
+		res := tx.Where("user_id = ?", u.ID).Delete(&totpSecret{})
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected > 0 {
+			if err := s.dir.Record(tx, actorOf(u), "user.mfa.totp.remove", u.ID, directory.KindUser, nil, map[string]any{"replaced": true}); err != nil {
+				return err
+			}
+		}
+		row := totpSecret{UserID: u.ID, Secret: s.cfg.Keys.Encrypt(kek.TOTPSeed, ts.Seed, totpAAD(u.ID)), LastStep: step, CreatedAt: s.ts()}
+		if err := tx.Create(&row).Error; err != nil {
+			return err
+		}
+		if err := s.dir.Record(tx, actorOf(u), "user.mfa.totp.add", u.ID, directory.KindUser, nil, nil); err != nil {
+			return err
+		}
+		codes, err = s.factorAdded(tx, u, first)
+		return err
+	})
+	if errors.Is(err, ErrBadCredentials) {
+		err = ErrPendingInvalid
+	}
+	if err != nil {
+		return Enrolled{}, st.R, err
+	}
+	s.SettingsChanged(u)
+	return Enrolled{Cookie: cookie, Codes: codes}, st.R, nil
+}
+
+// PasskeyCreation is a registration's options for navigator.credentials.create, as JSON, and
+// their sealed state.
+type PasskeyCreation struct {
+	JSON  string
+	State string
+}
+
+// BeginEnrolPasskey returns registration options for a flow whose enrolment offers a passkey,
+// bound to the flow.
+func (s *Service) BeginEnrolPasskey(ctx context.Context, flow string) (PasskeyCreation, FlowPage, error) {
+	st, u, _, err := s.enrolStep(ctx, flow, KindPasskey)
+	if errors.Is(err, errNotOffered) {
+		err = ErrPendingInvalid
+	}
+	if err != nil {
+		return PasskeyCreation{}, FlowPage{}, err
+	}
+	opts, state, err := s.beginRegistration(ctx, u, registerState{Flow: st.F})
+	if err != nil {
+		return PasskeyCreation{}, FlowPage{}, err
+	}
+	b, err := json.Marshal(opts.Response)
+	return PasskeyCreation{JSON: string(b), State: state}, FlowPage{Return: st.R, Locked: st.X != uuid.Nil}, err
+}
+
+// EnrolPasskey verifies the browser's answer to state, stores the passkey named name and
+// completes the sign-in, as EnrolTOTP does. Lost passkeys are never removed here.
+func (s *Service) EnrolPasskey(ctx context.Context, flow, name, state string, credential []byte, requester Requester, prevCookie string) (Enrolled, string, error) {
+	st, u, _, err := s.enrolStep(ctx, flow, KindPasskey)
+	if errors.Is(err, errNotOffered) {
+		err = ErrPendingInvalid
+	}
+	if err != nil {
+		return Enrolled{}, st.R, err
+	}
+	p, uv, err := s.verifyRegistration(ctx, u, registerState{Flow: st.F}, name, state, credential)
+	if err != nil {
+		return Enrolled{}, st.R, err
+	}
+	pol, err := s.dir.Policy(ctx)
+	if err != nil {
+		return Enrolled{}, st.R, err
+	}
+	m := enrolled(st, "hwk", directory.FactorPasskey, s.ts())
+	m.Passkeys = kindOf(p, uv).String()
+	var codes []string
+	cookie, err := s.completeLogin(ctx, u, st.S, m, s.ts(), requester, prevCookie, func(tx *gorm.DB) error {
+		first, err := s.storePasskey(ctx, tx, u, p)
+		if err != nil {
+			return err
+		}
+		codes, err = s.factorAdded(tx, u, first)
+		return err
+	})
+	if errors.Is(err, ErrBadCredentials) {
+		err = ErrPendingInvalid
+	}
+	if err != nil {
+		return Enrolled{}, st.R, err
+	}
+	s.SettingsChanged(u)
+	return Enrolled{Cookie: cookie, Codes: codes, PINHint: pol.PasskeySignIn && !uv}, st.R, nil
+}
+
+// enrolled are the methods of a flow st after enrolling a factor of method (otp or hwk) of the
+// kind given: the factor was proved by its enrolment, at now.
+func enrolled(st flowState, method, kind string, now time.Time) methods {
+	m := st.methods()
+	m.AMR = unionMethods(st.A, method, "mfa")
+	m.Factors = m.Factors.With(kind)
+	m.ProvedAt = now
+	return m
+}
+
+// factorAdded is what adding a factor in the flow does besides storing it (rework-sign-in §9 req.
+// 15): every session of the user and every sign-in made with offline_access ends (the session
+// the enrolment creates follows), the user's mail codes end, and for a first second factor a set
+// of recovery codes is issued and returned.
+func (s *Service) factorAdded(tx *gorm.DB, u directory.User, first bool) ([]string, error) {
+	if err := s.endOthers(tx, u.ID, nil); err != nil {
+		return nil, err
+	}
+	if !first {
+		return nil, nil
+	}
+	return s.issueRecoveryCodes(tx, u)
+}

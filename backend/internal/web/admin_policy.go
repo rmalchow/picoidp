@@ -8,63 +8,35 @@ import (
 	"github.com/google/uuid"
 
 	"gitlab.rand0m.me/share/idp/backend/internal/access"
+	"gitlab.rand0m.me/share/idp/backend/internal/auth"
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
 )
 
-// The admin API of the sign-in policy (sign-in-policy design.md Decision 10): the default's at
-// /api/policy, checked on the root folder, and a client's at /api/clients/{id}/policy, checked on
-// the client. The sign-up fields (self-signup design.md Decision 14) name folders, which the
-// answer carries as refs, and the clients admitting users of the effective sign-up folder. The
-// passkey uses (passkey-matrix design.md Decision 12) are four more fields; both answers give the
-// effective values, the default's built-ins included, and a client's also the default's effective
-// values, which its editor names as the "Default" choice.
+// The admin API of the sign-in setting (one-sign-in-setting design.md Decision 1): /api/policy,
+// checked on the root folder. The sign-up fields (self-signup design.md Decision 14) name folders,
+// which the answer carries as refs, and the clients admitting users of the effective sign-up
+// folder. The answer gives the stored values and the effective ones, built-ins included, and the
+// enabled users by the second factors they hold (sign-in-methods design.md Decision 6).
 
 type effectivePolicyOut struct {
-	RequireMFA      bool       `json:"require_mfa"`
-	RequirePasskey  bool       `json:"require_passkey"`
-	PasskeyKeyUV    string     `json:"passkey_key_uv"`
-	PasskeyKey      string     `json:"passkey_key"`
-	PasskeySyncedUV string     `json:"passkey_synced_uv"`
-	PasskeySynced   string     `json:"passkey_synced"`
+	SecondFactors   []string   `json:"second_factors"`
+	PasskeySignIn   bool       `json:"passkey_sign_in"`
 	AllowSignup     bool       `json:"allow_signup"`
 	RequireApproval bool       `json:"require_approval"`
 	SignupFolderID  *uuid.UUID `json:"signup_folder_id"`
 }
 
-type defaultPolicyOut struct {
-	RequireMFA      *bool                        `json:"require_mfa"`
-	RequirePasskey  *bool                        `json:"require_passkey"`
-	PasskeyKeyUV    *string                      `json:"passkey_key_uv"`
-	PasskeyKey      *string                      `json:"passkey_key"`
-	PasskeySyncedUV *string                      `json:"passkey_synced_uv"`
-	PasskeySynced   *string                      `json:"passkey_synced"`
+type policyOut struct {
+	SecondFactors   []string                     `json:"second_factors"` // null: unset
+	PasskeySignIn   *bool                        `json:"passkey_sign_in"`
 	AllowSignup     *bool                        `json:"allow_signup"`
 	RequireApproval *bool                        `json:"require_approval"`
 	SignupFolderID  *uuid.UUID                   `json:"signup_folder_id"`
-	Overridable     []string                     `json:"overridable"`
 	Effective       effectivePolicyOut           `json:"effective"`
 	Configured      map[string]string            `json:"configured"`
 	SignupClients   []map[string]any             `json:"signup_clients"`
 	Refs            map[uuid.UUID]map[string]any `json:"refs"`
-}
-
-type clientPolicyOut struct {
-	RequireMFA      *bool                        `json:"require_mfa"`
-	RequirePasskey  *bool                        `json:"require_passkey"`
-	PasskeyKeyUV    *string                      `json:"passkey_key_uv"`
-	PasskeyKey      *string                      `json:"passkey_key"`
-	PasskeySyncedUV *string                      `json:"passkey_synced_uv"`
-	PasskeySynced   *string                      `json:"passkey_synced"`
-	AllowSignup     *bool                        `json:"allow_signup"`
-	RequireApproval *bool                        `json:"require_approval"`
-	SignupFolderID  *uuid.UUID                   `json:"signup_folder_id"`
-	Locked          []string                     `json:"locked"`
-	Effective       effectivePolicyOut           `json:"effective"`
-	Default         effectivePolicyOut           `json:"default"`
-	Configured      map[string]string            `json:"configured"`
-	SignupAdmitted  *bool                        `json:"signup_admitted"`
-	SignupClients   []map[string]any             `json:"signup_clients"`
-	Refs            map[uuid.UUID]map[string]any `json:"refs"`
+	Enrolment       auth.Enrolment               `json:"enrolment"`
 }
 
 // existing is a sign-up folder id as the answers give it: the nil UUID, a configured folder
@@ -76,38 +48,38 @@ func existing(f *uuid.UUID) *uuid.UUID {
 	return f
 }
 
-// policyOf is the answer for id from the default's settings and id's own, as read
-// (configured values laid over).
-func (h *handler) policyOf(ctx context.Context, a adm, id uuid.UUID, def, own directory.Settings) (any, error) {
-	e := directory.EffectivePolicy(def, own)
+// policyOf is the answer from the default's settings as read (configured values laid over).
+func (h *handler) policyOf(ctx context.Context, a adm, def directory.Settings) (policyOut, error) {
+	e := directory.EffectivePolicy(def)
 	e.SignupFolderID = existing(e.SignupFolderID)
-	def.Policy.SignupFolderID, own.Policy.SignupFolderID = existing(def.Policy.SignupFolderID), existing(own.Policy.SignupFolderID)
+	p := def.Policy
+	p.SignupFolderID = existing(p.SignupFolderID)
 	// The clients admitting users of the effective sign-up folder, when it exists.
 	clients := []uuid.UUID{}
-	var admitted *bool
+	var ids []uuid.UUID
 	if f := e.SignupFolderID; f != nil {
+		ids = append(ids, *f)
 		switch _, err := h.dir.Folder(ctx, *f); {
 		case errors.Is(err, directory.ErrNotFound):
 		case err != nil:
-			return nil, err
+			return policyOut{}, err
 		default:
 			if clients, err = h.dir.SignupClients(ctx, *f); err != nil {
-				return nil, err
+				return policyOut{}, err
 			}
-			in := contains(uuidStrings(clients), id.String())
-			admitted = &in
-		}
-	}
-	// The folders named: own, effective, and the default's.
-	var ids []uuid.UUID
-	for _, f := range []*uuid.UUID{own.Policy.SignupFolderID, e.SignupFolderID, def.Policy.SignupFolderID} {
-		if f != nil {
-			ids = append(ids, *f)
 		}
 	}
 	rs, err := h.refsOf(ctx, a, append(ids, clients...))
 	if err != nil {
-		return nil, err
+		return policyOut{}, err
+	}
+	counts, err := h.auth.EnrolmentCounts(ctx)
+	if err != nil {
+		return policyOut{}, err
+	}
+	var own []string // null while unset
+	if v := p.SecondFactors; v != nil {
+		own = directory.EffectivePolicy(directory.Settings{Policy: directory.Policy{SecondFactors: v}}).SecondFactors
 	}
 	folders := map[uuid.UUID]map[string]any{}
 	for _, f := range ids {
@@ -121,53 +93,26 @@ func (h *handler) policyOf(ctx context.Context, a adm, id uuid.UUID, def, own di
 			clientRefs = append(clientRefs, o)
 		}
 	}
-	eff := effectiveOf(e)
-	if id == directory.DefaultSettingsID {
-		p := def.Policy
-		return defaultPolicyOut{
-			RequireMFA: p.RequireMFA, RequirePasskey: p.RequirePasskey,
-			PasskeyKeyUV: p.PasskeyKeyUV, PasskeyKey: p.PasskeyKey, PasskeySyncedUV: p.PasskeySyncedUV, PasskeySynced: p.PasskeySynced,
-			AllowSignup: p.AllowSignup, RequireApproval: p.RequireApproval, SignupFolderID: p.SignupFolderID,
-			Overridable: p.OverridableList(), Effective: eff, Configured: h.configured(id, policyFields),
-			SignupClients: clientRefs, Refs: folders,
-		}, nil
-	}
-	p := own.Policy
-	return clientPolicyOut{
-		RequireMFA: p.RequireMFA, RequirePasskey: p.RequirePasskey,
-		PasskeyKeyUV: p.PasskeyKeyUV, PasskeyKey: p.PasskeyKey, PasskeySyncedUV: p.PasskeySyncedUV, PasskeySynced: p.PasskeySynced,
-		AllowSignup: p.AllowSignup, RequireApproval: p.RequireApproval, SignupFolderID: p.SignupFolderID,
-		Locked: directory.Locked(def), Effective: eff, Default: effectiveOf(directory.EffectivePolicy(def, directory.Settings{})),
-		Configured: h.configured(id, policyFields), SignupAdmitted: admitted, SignupClients: clientRefs, Refs: folders,
+	return policyOut{
+		SecondFactors: own, PasskeySignIn: p.PasskeySignIn, AllowSignup: p.AllowSignup,
+		RequireApproval: p.RequireApproval, SignupFolderID: p.SignupFolderID,
+		Effective: effectivePolicyOut{
+			SecondFactors: e.SecondFactors, PasskeySignIn: e.PasskeySignIn, AllowSignup: e.AllowSignup,
+			RequireApproval: e.RequireApproval, SignupFolderID: e.SignupFolderID,
+		},
+		Configured: h.configured(directory.DefaultSettingsID, policyFields), SignupClients: clientRefs, Refs: folders,
+		Enrolment: counts,
 	}, nil
 }
 
-// effectiveOf is an effective policy as the answers give it.
-func effectiveOf(e directory.SignInPolicy) effectivePolicyOut {
-	return effectivePolicyOut{
-		RequireMFA: e.RequireMFA, RequirePasskey: e.RequirePasskey,
-		PasskeyKeyUV: e.Passkeys[directory.KindKeyUV].String(), PasskeyKey: e.Passkeys[directory.KindKey].String(),
-		PasskeySyncedUV: e.Passkeys[directory.KindSyncedUV].String(), PasskeySynced: e.Passkeys[directory.KindSynced].String(),
-		AllowSignup: e.AllowSignup, RequireApproval: e.RequireApproval, SignupFolderID: existing(e.SignupFolderID),
-	}
-}
-
-func uuidStrings(ids []uuid.UUID) []string {
-	out := make([]string, len(ids))
-	for i, id := range ids {
-		out[i] = id.String()
-	}
-	return out
-}
-
-// writePolicy answers with id's policy as read, after a write too.
-func (h *handler) writePolicy(w http.ResponseWriter, r *http.Request, a adm, id uuid.UUID) {
-	def, own, _, err := h.dir.SettingsPair(r.Context(), id)
+// writePolicy answers with the sign-in setting as read, after a write too.
+func (h *handler) writePolicy(w http.ResponseWriter, r *http.Request, a adm) {
+	def, err := h.dir.Settings(r.Context(), directory.DefaultSettingsID)
 	if err != nil {
 		h.adminFail(w, r, err)
 		return
 	}
-	ans, err := h.policyOf(r.Context(), a, id, def, own)
+	ans, err := h.policyOf(r.Context(), a, def)
 	if err != nil {
 		h.adminFail(w, r, err)
 		return
@@ -176,35 +121,46 @@ func (h *handler) writePolicy(w http.ResponseWriter, r *http.Request, a adm, id 
 }
 
 func (h *handler) getPolicy(w http.ResponseWriter, r *http.Request, a adm) {
-	id, ok := h.settingsTarget(w, r, a, access.Read)
-	if !ok {
+	if _, ok := h.settingsTarget(w, r, a, access.Read); !ok {
 		return
 	}
-	h.writePolicy(w, r, a, id)
+	h.writePolicy(w, r, a)
+}
+
+// settingError refuses a sign-in setting the caller's own sign-in would not meet.
+type settingError struct{ field string }
+
+func (e *settingError) Error() string {
+	return e.field + ": sign in with what that setting accepts first"
+}
+
+// allowFor is the check of a write by a (sign-in-methods design.md Decision 8): a's own sign-in
+// must meet the setting after it, and passkey sign-in may not be switched off from a sign-in made
+// without a password, which it would end.
+func allowFor(a adm) func(directory.SignInPolicy) error {
+	return func(after directory.SignInPolicy) error {
+		switch {
+		case !after.PasskeySignIn && !a.factors.Has(directory.FactorPassword):
+			return &settingError{"passkey_sign_in"}
+		case !after.Meets(a.factors, directory.NeedSetting):
+			return &settingError{"second_factors"}
+		}
+		return nil
+	}
 }
 
 func (h *handler) patchPolicy(w http.ResponseWriter, r *http.Request, a adm) {
-	id, ok := h.settingsTarget(w, r, a, access.Write)
-	if !ok {
+	if _, ok := h.settingsTarget(w, r, a, access.Write); !ok {
 		return
 	}
 	var in struct {
-		RequireMFA      optional[bool]      `json:"require_mfa"`
-		RequirePasskey  optional[bool]      `json:"require_passkey"`
-		PasskeyKeyUV    optional[string]    `json:"passkey_key_uv"`
-		PasskeyKey      optional[string]    `json:"passkey_key"`
-		PasskeySyncedUV optional[string]    `json:"passkey_synced_uv"`
-		PasskeySynced   optional[string]    `json:"passkey_synced"`
+		SecondFactors   optional[[]string]  `json:"second_factors"`
+		PasskeySignIn   optional[bool]      `json:"passkey_sign_in"`
 		AllowSignup     optional[bool]      `json:"allow_signup"`
 		RequireApproval optional[bool]      `json:"require_approval"`
 		SignupFolderID  optional[uuid.UUID] `json:"signup_folder_id"`
-		Overridable     optional[[]string]  `json:"overridable"`
 	}
 	if !decode(w, r, &in) {
-		return
-	}
-	if in.Overridable.set && (id != directory.DefaultSettingsID || in.Overridable.value == nil) {
-		badParam(w, "overridable") // a client has none; [] is the one spelling of "none"
 		return
 	}
 	// A sign-up folder must be one the caller could create users in (Decision 14): a missing
@@ -228,15 +184,18 @@ func (h *handler) patchPolicy(w http.ResponseWriter, r *http.Request, a adm) {
 		}
 	}
 	p := directory.PolicyPatch{
-		RequireMFA: in.RequireMFA.patch(), RequirePasskey: in.RequirePasskey.patch(),
+		SecondFactors: in.SecondFactors.patch(), PasskeySignIn: in.PasskeySignIn.patch(),
 		AllowSignup: in.AllowSignup.patch(), RequireApproval: in.RequireApproval.patch(),
-		Passkeys: [4]directory.Change[string]{directory.KindKeyUV: in.PasskeyKeyUV.patch(), directory.KindKey: in.PasskeyKey.patch(),
-			directory.KindSyncedUV: in.PasskeySyncedUV.patch(), directory.KindSynced: in.PasskeySynced.patch()},
-		SignupFolderID: in.SignupFolderID.patch(), Overridable: in.Overridable.value,
+		SignupFolderID: in.SignupFolderID.patch(),
 	}
-	if _, _, err := h.dir.UpdatePolicy(r.Context(), a.actor(), id, p); err != nil {
+	_, err := h.dir.UpdatePolicy(r.Context(), a.actor(), p, allowFor(a))
+	var le *settingError
+	switch {
+	case errors.As(err, &le):
+		apiError(w, http.StatusForbidden, "forbidden", "sign in with what that setting accepts first", le.field)
+	case err != nil:
 		h.adminFail(w, r, err)
-		return
+	default:
+		h.writePolicy(w, r, a)
 	}
-	h.writePolicy(w, r, a, id)
 }

@@ -40,21 +40,24 @@ Configuration is environment variables only:
 | `IDP_LOG_FORMAT` | `json` | `json` or `text`. |
 | `IDP_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error`. |
 | `IDP_SHUTDOWN_GRACE` | `10s` | How long requests in flight get after SIGTERM; requests still running then are cut off and idp exits 1. |
-| `IDP_PASSWORD_PEPPER` | required | Secret mixed into every password hash: base64 of at least 32 bytes (`openssl rand -base64 32`). **Back it up with the database**: without it no stored password can be verified (users can still reset theirs by email). |
-| `IDP_PASSWORD_PEPPER_PREVIOUS` | none | The old pepper during a rotation: hashes made with it still verify and are replaced at the user's next sign-in. Remove it once users have signed in; the rest reset by email. |
+| `IDP_PASSWORD_PEPPER` | required | Secret mixed into every password hash: base64 of at least 32 bytes (`openssl rand -base64 32`). **Back it up with the database**: without it no stored password can be verified (users with a verified address can set a new one with a mailed code). |
+| `IDP_PASSWORD_PEPPER_PREVIOUS` | none | The old pepper during a rotation: hashes made with it still verify and are replaced at the user's next sign-in. Remove it once users have signed in; the rest set a new password with "Forgot your password?". |
 | `IDP_KEY_ENCRYPTION_KEY` | required | Key under which idp encrypts the secrets it must read back (TOTP secrets, the key of the recovery-code hashes, short-lived sealed tokens): base64 of exactly 32 bytes (`openssl rand -base64 32`). **Back it up with the database**: without it every TOTP secret and recovery code stops working (passkeys and passwords keep working). Set it before upgrading to a version that requires it. |
 | `IDP_SESSION_IDLE_TIMEOUT` | `8h` | A session unused this long ends. Go duration, not longer than the maximum age. |
 | `IDP_SESSION_MAX_AGE` | `168h` | A session ends this long after sign-in, used or not. |
 | `IDP_TRUSTED_PROXIES` | empty | Comma-separated addresses or CIDR prefixes of the reverse proxies whose `X-Forwarded-For` is believed. **Required behind a proxy**: left empty, every client looks like the proxy, and the sign-in throttle makes everyone wait for one guesser. idp warns once when it sees the header with this empty. |
-| `IDP_SMTP_URL` | required | Mail server for password-reset emails: `smtps://user:password@mail.example.org` (implicit TLS, port 465), `smtp://user:password@mail.example.org:587` (STARTTLS, required), or `smtp://relay:25?tls=none` (plain text, no credentials allowed). |
+| `IDP_SMTP_URL` | required | Mail server for sign-in codes and the other emails: `smtps://user:password@mail.example.org` (implicit TLS, port 465), `smtp://user:password@mail.example.org:587` (STARTTLS, required), or `smtp://relay:25?tls=none` (plain text, no credentials allowed). |
 | `IDP_MAIL_FROM` | `noreply@<host of IDP_BASE_URL>` | Sender address, e.g. `idp <noreply@example.org>`. |
-| `IDP_SETTINGS_FILE` | none | A YAML file of preconfigured theme and sign-in policy settings, the default's and per client; `settings.example.yaml` shows every key. Read once at start; see "Preconfigured settings" below. |
-| `IDP_SETTING_<FIELD>` | none | One field of the default's settings, overriding the file: `IDP_SETTING_WORDMARK`, `…_HEADING`, `…_MESSAGE`, `…_ACCENT`, `…_LOGO`, `…_BACKGROUND` (absolute paths), `…_REQUIRE_MFA`, `…_REQUIRE_PASSKEY`, `…_ALLOW_SIGNUP`, `…_REQUIRE_APPROVAL` (exactly `true` or `false`), `…_PASSKEY_KEY_UV`, `…_PASSKEY_KEY`, `…_PASSKEY_SYNCED_UV`, `…_PASSKEY_SYNCED` (`sign-in`, `second-factor` or `none`), `…_SIGNUP_FOLDER` (a folder path such as `/signups`), `…_OVERRIDABLE` (comma-separated policy fields, e.g. `require_mfa, signup_folder`). Empty means unset. |
+| `IDP_SETTINGS_FILE` | none | A YAML file of preconfigured settings: the sign-in setting and sign-up (server-wide) and the theme (the default's and per client); `settings.example.yaml` shows every key. Read once at start; see "Preconfigured settings" below. |
+| `IDP_SETTING_<FIELD>` | none | One field of the default's settings, overriding the file: `IDP_SETTING_WORDMARK`, `…_HEADING`, `…_MESSAGE`, `…_ACCENT`, `…_LOGO`, `…_BACKGROUND` (absolute paths), `…_SECOND_FACTORS` (comma-separated `totp`, `passkey`, `mail`, or `none`), `…_PASSKEY_SIGN_IN`, `…_ALLOW_SIGNUP`, `…_REQUIRE_APPROVAL` (exactly `true` or `false`), `…_SIGNUP_FOLDER` (a folder path such as `/signups`), `…_THEME_OVERRIDABLE` (comma-separated theme fields). Empty means unset. |
 
 An invalid configuration stops the start with one message naming every offending variable (and, for
 the settings file, every offending key). An unknown `IDP_*` variable is logged as a warning (by name),
 which catches typos; an unknown `IDP_SETTING_*` variable with a value stops the start instead, since a
-typo there (`IDP_SETTING_REQUIRE_MFAA=true`) would silently leave a security switch off. YAML values
+typo there (`IDP_SETTING_SIGNIN=passkey`) would silently leave a security switch at its built-in
+value. The removed sign-in variables (`IDP_SETTING_REQUIRE_MFA`, `…_REQUIRE_PASSKEY`,
+`…_PASSKEY_KEY_UV`, `…_PASSKEY_KEY`, `…_PASSKEY_SYNCED_UV`, `…_PASSKEY_SYNCED`, `…_OVERRIDABLE`)
+stop it the same way; `IDP_PASSKEY_LEVEL` is now an unknown variable and only warns. YAML values
 starting with `#` must be quoted, in the settings file and in compose files alike: `accent: #0b5cad`
 is `accent:` followed by a comment; write `accent: "#0b5cad"`.
 
@@ -92,12 +95,12 @@ is `accent:` followed by a comment; write `accent: "#0b5cad"`.
   gives the user's groups listed under "Who may sign in"; off, no `groups` claim. Clients that had
   `all` now get only their listed groups: list the groups they need before upgrading.
 - **Upgrading to email verification** (migration 00018): every existing user starts with an
-  **unverified** email address. Their sessions go on; their next sign-in ends at `/login/email`,
-  which mails a code and a link to the address (so a broken SMTP setting now stops those sign-ins).
-  Until then `/password/forgot` sends them nothing, and the `email_verified` claim is `false`.
+  **unverified** email address. Their sessions go on; their next sign-in asks for a code
+  mailed to the address (so a broken SMTP setting now stops those sign-ins).
+  Until then "Forgot your password?" sends them nothing, and the `email_verified` claim is `false`.
   **Sign in as an administrator once right after upgrading**: an administrator who forgets the
-  password before that can only be helped by another administrator's password reset, or by the SQL
-  recovery in [Troubleshooting](/docs/admin/troubleshooting/#locked-out-of-the-admin-app). Reset
+  password before that can only be helped by the SQL recovery in
+  [Troubleshooting](/docs/admin/troubleshooting/#locked-out-of-the-admin-app). Reset
   links mailed before the upgrade stop working (they are bound to the address they went to, which
   old rows do not record); users ask again. Rollback: restore the backup taken before the upgrade
   and run the previous image; the previous image alone refuses schema version 18.
@@ -105,6 +108,15 @@ is `accent:` followed by a comment; write `accent: "#0b5cad"`.
   one page, 50 children by default (`limit` up to 200), with `next` and `total`, like the other admin
   listings; children come folders first, then users, groups and clients, each by name. A script that
   read the whole folder from `items` must follow `next` (pass it back as `after`) until it is `null`.
+- **Upgrading to sign-in by code** (migration 00024): no mail carries a link with a secret any more.
+  A user without a password, a user who pressed "Forgot your password?" (verified addresses only)
+  and a user confirming an unverified address get a six-digit code by mail (10 minutes, only in the
+  browser that asked). `/password/forgot`, `/password/reset` and `/login/email` are gone, and so are
+  reset and set-password links mailed before the upgrade (their tables are dropped). The admin API
+  `POST /api/users/{id}/password-reset` is replaced by `POST /api/users/{id}/sign-in-mail`
+  ("Send sign-in": the welcome mail, no secret); the mail templates are now `code`, `welcome` and
+  `signin-changed`. Every password set ends the user's other sessions and `offline_access`
+  sign-ins.
 - **Health:** `GET /livez` (process up) and `GET /readyz` (database
   answers; 503 otherwise).
 - **SQLite** serialises writers: fine for one instance and a few thousand users. Run more than one
@@ -115,42 +127,19 @@ is `accent:` followed by a comment; write `accent: "#0b5cad"`.
   host's routes by `Host`, and a rewritten one sends admin traffic to the base host's routes, where
   the admin API is 404 and `/admin` redirects to itself.
 - **First administrator:** on the first start against an empty database, `IDP_BOOTSTRAP_ADMIN_USERNAME`
-  and `IDP_BOOTSTRAP_ADMIN_EMAIL` create the administrator, who receives an email with a link to set
-  a password (valid 30 minutes) and is never logged. Using it also verifies the address. If it
-  expires unused, `/password/forgot` sends nothing (the address is not verified yet): start over
-  with an empty database, or see [Troubleshooting](/docs/admin/troubleshooting/#locked-out-of-the-admin-app).
+  and `IDP_BOOTSTRAP_ADMIN_EMAIL` create the administrator, who receives a welcome mail (no secret).
+  Their first sign-in mails a six-digit code to that address; after it they choose a password, which
+  also verifies the address. Until that user has a password, the bootstrap address receives sign-in
+  codes every time: a missed code is fixed by signing in again.
 - **Passkeys** are bound to the host name of `IDP_BASE_URL` (the WebAuthn relying-party id).
   Changing that host makes every registered passkey unusable: users sign in with password and their
   other second factor or a recovery code, remove the dead passkeys and add new ones.
-- **Which passkeys count** is part of the sign-in policy (admin app, Settings → Sign-in strength;
-  per client where the default lets clients override it), by kind of passkey: a security key or a
-  synced passkey (the authenticator's backup-eligible flag), each with or without user verification
-  (PIN, biometrics). Each kind may sign in alone (`sign-in`), serve as second factor after the
-  password (`second-factor`), or not count (`none`). The built-ins:
-
-  | kind | use |
-  |---|---|
-  | security key with PIN or biometrics (`passkey_key_uv`) | `sign-in` |
-  | security key without (`passkey_key`) | `second-factor` |
-  | synced passkey with PIN or biometrics (`passkey_synced_uv`) | `sign-in` |
-  | synced passkey without (`passkey_synced`) | `second-factor` |
-
-  The kind is what the authenticator says about itself; idp does not verify the device. An answer
-  with user verification never counts less than the same kind without it. See
-  [Sign-in policy](/docs/admin/configuration/#which-passkeys-count).
-- **Upgrading from `IDP_PASSKEY_LEVEL`.** The variable is no longer used. While it is set, each start
-  logs a warning (`IDP_PASSKEY_LEVEL is no longer used: …`), and when none of the default's four
-  passkey uses is set, stored or configured, it writes the uses the level stood for once, as one
-  `policy.update` by the system:
-
-  | `IDP_PASSKEY_LEVEL` | key with PIN | key | synced with PIN | synced |
-  |---|---|---|---|---|
-  | `none` | `second-factor` | `none` | `second-factor` | `none` |
-  | `second-factor` | `sign-in` | `second-factor` | `sign-in` | `second-factor` |
-  | `sign-in` | `sign-in` | `sign-in` | `sign-in` | `sign-in` |
-
-  Then remove the variable. Until you do, resetting all four uses to the built-ins brings its values
-  back at the next start. A value other than these three still stops the start.
+- **Passkeys signing in alone** is the setting "Passkey alone"
+  (`passkey_sign_in`, built-in off). Off, every passkey counts only after the password and the
+  sign-in pages offer no passkey button. On, a passkey answering with user verification (PIN,
+  biometrics) signs in alone and counts as both factors; one without never does. Whether a passkey is a
+  security key or synced plays no part. See
+  [Sign-in policy](/docs/admin/configuration/#how-strongly-users-sign-in).
 - **OpenID Connect.** The issuer is `IDP_BASE_URL`; clients configure themselves from
   `<issuer>/.well-known/openid-configuration`. Endpoints: `/oauth2/authorize`, `/oauth2/token`,
   `/oauth2/jwks`, `/oauth2/userinfo`, `/oauth2/revoke`, `/oauth2/introspect`, `/oauth2/logout`
@@ -167,7 +156,7 @@ is `accent:` followed by a comment; write `accent: "#0b5cad"`.
   (not a directory object; the client id is reserved). Signing out on either host ends both.
 - **The admin API** is JSON under `/api/` (except `/api/me/…`), authenticated by the browser's
   session cookie (no tokens): browse and edit folders, users, groups and clients, memberships, ACL
-  entries, password resets, second factors, client secrets and who may sign in (users, groups, folders), search and the audit
+  entries, sign-in mails, second factors, client secrets and who may sign in (users, groups, folders), search and the audit
   trail. Every request is checked against the caller's ACL entries; an object the caller cannot
   read is answered 404, like one that does not exist; whoever can read an object can also read the
   folders above it (their attributes, not their other contents); every write is audited with the caller as
@@ -183,47 +172,61 @@ is `accent:` followed by a comment; write `accent: "#0b5cad"`.
   re-encoded and scaled down) live in the database, so backups grow by them; the pages load them
   and a generated stylesheet from `/theme/…` on the idp itself, so the Content-Security-Policy
   stays as strict as before.
-- **Sign-in policy** (migration 00015, the same `settings` table). "Require MFA" makes every
-  sign-in to an application include a second factor (an authenticator code, a recovery code or a
-  passkey); "Require passkey" makes that second factor a passkey (and so implies MFA). Both exist
-  once as the default and once per client; the default also says, per field, whether clients may
-  override it, and a client's own value for a field it may not override is kept but has no effect.
-  Set on Settings (`/admin/settings`, needs `write` on the root folder) and on a client's Sign-in tab
-  (needs `write` on the client), or through `/api/policy` and `/api/clients/{id}/policy`. The
-  default also governs the admin app (in both layouts, never a client's override); My profile is
-  never affected, so users can always enrol the factor they are asked for. A change takes effect at
-  the next sign-in and at the next token refresh: a refresh or code exchange of a sign-in that no
-  longer meets the policy is refused (the sign-in is kept and works again if the policy is relaxed).
-  Ways back in:
-  1. no second factor yet: the "requires two-step sign-in" page links to `/profile/security`;
-  2. lost passkey: "Lost your passkey?" on the passkey step leads to a profile sign-in, where an
-     authenticator code or a recovery code completes it, and a new passkey can be registered;
-  3. no administrator can register a passkey while the default requires one: unset it in the
-     database, `UPDATE settings SET require_passkey = NULL WHERE id =
-     '00000000-0000-0000-0000-000000000000'` (`require_mfa` likewise).
-  What a passkey requirement proves is possession of a passkey registered to the user, not how it
-  was registered: any session with a second factor can register one in the profile, and a user
-  without any factor enrols the first one from a password-only session (trust on first use).
+- **Sign-in setting** (the `settings` table). Two rows of switches for the whole server: the
+  first factor is the password (always) and, with `passkey_sign_in`, a passkey with user
+  verification alone; the second factors that count are `second_factors`, any of `totp`
+  (authenticator app; recovery codes count with it), `passkey` and `mail` (a six-digit code mailed
+  after the password, offered only to users holding no TOTP secret or passkey of a method switched
+  on; 1 a minute, 10 a
+  day per user). Built-in: `totp` and `passkey`. While any is on, every sign-in needs one; with none,
+  a password alone gets in. There is no per-client setting and no separate setting for the admin app.
+  Each sign-in stores the kinds of factor it proved (`password`, `totp`, `recovery`, `passkey`,
+  `passkey_alone`, `mail`) on the session and on every grant made from it; authorization, code
+  exchange, refresh, introspection and every admin request compare them with the switches as they
+  are now, so switching a method off makes its factors stop counting at once (refreshes are refused
+  with `invalid_grant`, the grants kept, and count again if it is switched back on). A session that
+  does not meet the setting still reaches My profile; for an application or the admin app it is sent
+  to the second step (`/login/mfa`), which offers held factors of switched-on methods (else every held
+  factor) and then enrols an enabled one. Set on Settings › Sign-in (`/admin/settings`, needs `write`
+  on the root folder) or through `PATCH /api/policy`, which refuses (403) second factors the caller's
+  own sign-in would not meet ("sign in with what that setting accepts first"), and
+  `passkey_sign_in=false` from a passwordless session. `GET /api/policy` also returns `enrolment`
+  (`totp_only`, `passkey_only`, `both`, `none`: counts of enabled users), from which the editor says
+  how many users would need to add another factor. Switching `passkey_sign_in` off ends every
+  session and grant made without a password.
+  - **Per application** only `acr_values=mfa` is honoured: it demands a second factor, which matters
+    only while every second factor is off; with every second factor and `passkey_sign_in` off, it is
+    answered `error=access_denied` ("no second factor is enabled on this server"). The ID token's
+    `acr` is `mfa` exactly when the sign-in used a second factor that counts now, or a passkey alone,
+    else `pwd`; `amr` names the methods (`["pwd","mail"]` for a mailed code, no `mfa` marker). The
+    request passes through the browser, so a relying party that needs a second factor must check
+    `acr` itself; while Code by mail is on, `mfa` may rest on a mailbox, so one that needs a device
+    factor checks `amr` for `otp` or `hwk`. UserInfo is not judged again.
+  - **Way back in** when administrators are locked out: `IDP_SETTING_SECOND_FACTORS` set to methods
+    they hold (or `none`) and a restart; remove it and restart to let the stored value apply again.
+  - **Upgrading** to the switches (migration 00028; no upgrade path): drops `settings.sign_in`, adds
+    `settings.second_factors` and ends every session and grant: everyone signs in again. Remove
+    `IDP_SETTING_SIGN_IN` and the settings-file key `sign_in`: they stop the start.
+  - **Upgrading** to the earlier one sign-in setting (migration 00023, no upgrade path): it
+    dropped `require_mfa`, `require_passkey`, the four passkey uses, the override flags and every
+    per-client sign-in and sign-up column, and ended every session and grant. `/api/clients/{id}/policy`
+    is gone.
 - **Sign-up** (migration 00016, the same `settings` table). "Allow sign-up", "Require approval" and
-  "Sign-up folder" are three more fields of the sign-in policy, with the same default, per-client
-  override and lock, set in the same places (Settings → Sign-in, a client's Sign-in tab, the policy
-  API). Sign-up is open for a page exactly when its effective "Allow sign-up" is on **and** its
-  effective sign-up folder exists: with no folder, or a deleted one, nobody can sign up there (a
-  deleted folder is not replaced by the default's). The page's scope is the client of its return
-  target (an authorization request), else the default; `idp-admin` follows the default. Setting a
-  folder needs `create` on it.
+  "Sign-up folder" are server-wide settings beside the sign-in setting (Settings › Sign-in,
+  `/api/policy`); there is no per-client sign-up. Sign-up is open exactly when "Allow sign-up" is
+  on **and** the sign-up folder exists: with no folder, or a deleted one, nobody can sign up.
+  Setting a folder needs `create` on it.
   - **What a new user can reach.** Sign-up writes no ACL entry and no membership: a new user holds
     exactly what the sign-up folder and the folders above it hold as principals, ACL entries and
-    client admission alike. The Sign-in section shows the clients admitting them as "Users who sign
-    up can sign in to: …", and a client's section warns when its "Who may sign in" does not admit
-    the sign-up folder (add the folder, or one above it, to let sign-ups in).
+    client admission alike. The Sign-up section shows the clients admitting them as "Users who sign
+    up can sign in to: …".
   - **The link.** `/signup` mails a link valid for 24 hours; no account exists before it is used,
     and the address is never looked up at submit. Opening the link creates nothing (mail gateways
     scan links): only "Create account" with the password chosen at sign-up does. At most 30
     verification mails a minute are sent in total; beyond that the form answers as always and a
     warning is logged (without the address).
   - **Approval.** With "Require approval", the account awaits approval: it cannot sign in (its
-    owner is told so after the right password) or reset its password. The approvers are the active
+    owner is told so after the right password) or set a new password by code. The approvers are the active
     holders of `write` on the new user (recursive `write` on the sign-up folder or above), with no
     cap on recipients, each mailed at most once an hour; when nobody holds it, a warning
     `signup awaits approval, no approver` is logged. Mail is not retried: the Users list's
@@ -231,8 +234,9 @@ is `accent:` followed by a comment; write `accent: "#0b5cad"`.
     is then mailed that they may sign in. **Reject** = delete the user (the same link cannot create
     it again, but the person may sign up anew); **block** = disable the user, which keeps the
     username and email taken.
-- **Preconfigured settings** (`IDP_SETTINGS_FILE`, `IDP_SETTING_*`; no migration). Any theme or
-  sign-in policy field, the default's and per client (by client id, in the file only), can be fixed
+- **Preconfigured settings** (`IDP_SETTINGS_FILE`, `IDP_SETTING_*`; no migration). The sign-in and
+  sign-up settings and any theme field, the default's and per client (theme only, by client id, in
+  the file only), can be fixed
   by configuration. A configured value is **authoritative**: it applies wherever the setting is read,
   the admin app shows the field locked with its source ("Set by the settings file", "Set by
   configuration (IDP_SETTING_ACCENT)"), and the admin API refuses to change it (409 `configured`).
@@ -242,11 +246,12 @@ is `accent:` followed by a comment; write `accent: "#0b5cad"`.
   - **What stops the start**: a file that is missing, unreadable, not a regular file or over
     64 KiB; invalid YAML or more than one document; an unknown or duplicate key, `null`, a boolean
     other than `true`/`false`, anchors, aliases, merge keys or tags; any value or image the admin API
-    would refuse; a malformed client id or folder path, `idp-admin`; a client field that the
-    configured `overridable` does not let clients override. Messages name the key and its line,
+    would refuse; a malformed client id or folder path, `idp-admin`; a removed sign-in key or a sign-in or sign-up
+    key under a client; a client theme field that the configured `theme_overridable` does not let
+    clients override. Messages name the key and its line,
     never the file's content.
   - **What only warns**: a client id that names no client (its entry is skipped) and a folder path
-    that names no folder (sign-up stays closed for that scope; the stored folder does not take its
+    that names no folder (sign-up stays closed; the stored folder does not take its
     place). Both are resolved once at start: a client created or a folder renamed later is picked up
     at the next restart.
   - **Stored values are kept.** Nothing is written to the database at start and nothing is deleted;
@@ -255,14 +260,17 @@ is `accent:` followed by a comment; write `accent: "#0b5cad"`.
     configured fields per scope, so two logs show what was released.
   - **Nothing is audited**: configuration is the deployment, not an action through idp; keep its
     history with the deployment's files.
-  - **A configured default policy applies to the administration at once**, as a stored one does:
-    `IDP_SETTING_REQUIRE_PASSKEY=true` locks administrators without a passkey out of the admin app at
-    the next start, and nobody can switch it off in the app. Enrol a passkey in My profile (always
-    reachable), or remove the setting and restart.
+  - **Configured second factors apply to the administration at once**, as stored ones do:
+    `IDP_SETTING_SECOND_FACTORS=passkey` keeps administrators without a passkey out of the admin app
+    from the next start, and nobody can change it in the app. The admin app's page links into a
+    sign-in that adds a passkey; otherwise change the setting and restart.
 - **Delegation advice.** The meanings of the permissions make some grants stronger than they look:
   - `members` on a group is as strong as the group: the holder can add themselves. Delegate it only
     on groups whose rights the delegate may have.
-  - `write` + `credentials` on a user is acting as that user (change the email, send the reset).
+  - `write` + `credentials` on a user is taking the account over: delete its password, remove its
+    second factors, change its email, then sign in by code at the new address. The old address is
+    mailed at each step, but nothing stops it; watch `user.password.remove`, `user.mfa.*.remove`,
+    `user.update` and `user.password.set` `{"via":"code"}`.
   - `create` in a folder (or `admin` on a user plus `create` on a destination) hands out whatever
     that folder and its ancestors hold as principals: a new user created there counts as a member
     of them. Grant folders as principals only rights that everyone who may create in them may have.
@@ -288,11 +296,11 @@ is `accent:` followed by a comment; write `accent: "#0b5cad"`.
   `DELETE FROM signing_keys;` and start; idp makes a new key, clients fetch the new JWKS when they meet
   its unknown key id, and refresh tokens keep working (they are stored as hashes, not encrypted).
   Never delete the rows because one replica was started with a wrong key: fix that replica's setting.
-- **`email_verified`** is the user's flag: true once a sign-up link, a password-reset link, or the
-  code or link of the email verification step (`/login/email`, at sign-in) proved the current
-  address receives mail; false after every change of the address (only administrators change it).
+- **`email_verified`** is the user's flag: true once a sign-up link or a code mailed at sign-in
+  (a sign-in code, or the confirm code after the password) proved the current address receives
+  mail; false after every change of the address (only administrators change it).
   A sign-in of an unverified user creates no session until the address is verified, and
-  `/password/forgot` mails only verified addresses. Nobody can set the flag by hand.
+  "Forgot your password?" mails only verified addresses. Nobody can set the flag by hand.
 - **A user locked out of their second factor** (lost device and recovery codes): after verifying who
   they are, an administrator holding `credentials` on them removes their second factors
   (`DELETE /api/users/{id}/mfa`, audited); they then sign in with their password alone.

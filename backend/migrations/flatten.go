@@ -29,6 +29,11 @@ func Go(gdb *gorm.DB) []*goose.Migration {
 			s.Statement.ConnPool = tx
 			return flatten(s, time.Now())
 		}}, nil),
+		goose.NewGoMigration(29, &goose.GoFunc{RunTx: func(ctx context.Context, tx *sql.Tx) error {
+			s := gdb.Session(&gorm.Session{NewDB: true, Context: ctx})
+			s.Statement.ConnPool = tx
+			return openCodeWindows(s, time.Now())
+		}}, nil),
 	}
 }
 

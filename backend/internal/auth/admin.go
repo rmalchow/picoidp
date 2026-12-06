@@ -1,0 +1,131 @@
+package auth
+
+import (
+	"context"
+	"errors"
+
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+
+	"gitlab.rand0m.me/share/idp/backend/internal/directory"
+)
+
+// An administrator's actions on another user's sign-in (admin-credential-actions design.md):
+// delete the password, remove the second factors. Each ends every session of the user, every
+// sign-in made with offline_access and the user's mail codes in its transaction, and mails the
+// user that their sign-in settings changed after the commit.
+
+var (
+	// ErrOwnPassword is an administrator deleting their own password.
+	ErrOwnPassword = errors.New("you cannot delete your own password")
+	// ErrNoPassword is deleting the password of a user who has none.
+	ErrNoPassword = errors.New("the user has no password")
+)
+
+// DeletePassword deletes the password of the user userID on behalf of an administrator (actor),
+// never the actor's own. The user's address may receive sign-in codes for directory.CodeWindow
+// from now, verified or not, so that their next sign-in is "Check your email" when they have no
+// other first factor. Recorded as user.password.remove with the administrator as actor.
+func (s *Service) DeletePassword(ctx context.Context, actor directory.Actor, userID uuid.UUID) error {
+	if actor.ID == userID {
+		return ErrOwnPassword
+	}
+	u, err := s.dir.User(ctx, userID)
+	if err != nil {
+		return err
+	}
+	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := lockUser(tx, userID); err != nil {
+			return err
+		}
+		res := tx.Model(&credential{}).Where("id = ? AND password_hash IS NOT NULL", userID).Update("password_hash", nil)
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected != 1 {
+			return ErrNoPassword
+		}
+		if err := tx.Model(&directory.User{}).Where("id = ?", userID).Update("code_window_until", s.ts().Add(directory.CodeWindow)).Error; err != nil {
+			return err
+		}
+		if err := s.endOthers(tx, userID, nil); err != nil {
+			return err
+		}
+		return s.dir.Record(tx, actor, "user.password.remove", userID, directory.KindUser, nil, nil)
+	})
+	if err != nil {
+		return err
+	}
+	s.SettingsChanged(u)
+	return nil
+}
+
+// RemoveSecondFactors deletes the user's TOTP secret, every passkey and the recovery codes in one
+// transaction, on behalf of an administrator (actor), recording each removal as the user's own
+// removal would be recorded. A user without any is left alone and not mailed.
+func (s *Service) RemoveSecondFactors(ctx context.Context, actor directory.Actor, userID uuid.UUID) error {
+	u, err := s.dir.User(ctx, userID)
+	if err != nil {
+		return err
+	}
+	removed := false
+	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := lockUser(tx, userID); err != nil {
+			return err
+		}
+		res := tx.Where("user_id = ?", userID).Delete(&totpSecret{})
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected > 0 {
+			removed = true
+			if err := s.dir.Record(tx, actor, "user.mfa.totp.remove", userID, directory.KindUser, nil, nil); err != nil {
+				return err
+			}
+		}
+		ps, err := passkeysOf(tx, userID)
+		if err != nil {
+			return err
+		}
+		for _, p := range ps {
+			removed = true
+			if err := tx.Where("id = ?", p.ID).Delete(&Passkey{}).Error; err != nil {
+				return err
+			}
+			if err := s.dir.Record(tx, actor, "user.mfa.passkey.remove", userID, directory.KindUser, nil,
+				map[string]any{"passkey": p.ID.String(), "name": p.Name}); err != nil {
+				return err
+			}
+		}
+		if err := tx.Where("user_id = ?", userID).Delete(&recoveryCode{}).Error; err != nil {
+			return err
+		}
+		if !removed {
+			return nil
+		}
+		return s.endOthers(tx, userID, nil)
+	})
+	if err != nil {
+		return err
+	}
+	if removed {
+		s.SettingsChanged(u)
+	}
+	return nil
+}
+
+// WithPassword reports which of the users have a password.
+func (s *Service) WithPassword(ctx context.Context, userIDs []uuid.UUID) (map[uuid.UUID]bool, error) {
+	out := map[uuid.UUID]bool{}
+	if len(userIDs) == 0 {
+		return out, nil
+	}
+	var ids []uuid.UUID
+	if err := s.db.WithContext(ctx).Model(&credential{}).Where("id IN ? AND password_hash IS NOT NULL", userIDs).Pluck("id", &ids).Error; err != nil {
+		return nil, err
+	}
+	for _, id := range ids {
+		out[id] = true
+	}
+	return out, nil
+}

@@ -17,8 +17,9 @@ import (
 var DefaultSettingsID = uuid.Nil
 
 // Settings is one scope's row of the settings table: the default's, or one client's. Its groups
-// of columns inherit field by field from the default's row: the login theme and the sign-in
-// policy (later changes add theirs to the same row, login-theming design.md Decision 15).
+// of columns: the login theme, which a client's row inherits field by field from the default's,
+// and the sign-in setting, which only the default's row carries (login-theming design.md
+// Decision 15, one-sign-in-setting design.md Decision 1).
 type Settings struct {
 	ID        uuid.UUID `gorm:"column:id;primaryKey"`
 	Theme     Theme     `gorm:"embedded"`
@@ -33,8 +34,8 @@ func (s Settings) IsZero() bool { return s.Theme.IsZero() && s.Policy.IsZero() }
 
 // settingsCols are every column but the images' bytes, which are megabytes.
 var settingsCols = []string{"id", "wordmark", "heading", "message", "accent", "logo_type", "logo_digest",
-	"background_type", "background_digest", "theme_locked", "require_mfa", "require_passkey", "passkey_key_uv", "passkey_key",
-	"passkey_synced_uv", "passkey_synced", "allow_signup", "require_approval", "signup_folder_id", "overridable", "updated_at"}
+	"background_type", "background_digest", "theme_locked", "second_factors", "passkey_sign_in", "allow_signup", "require_approval",
+	"signup_folder_id", "updated_at"}
 
 // readSettings is the one read path of the settings: the default's row and, when clientID or
 // slug names one, a directory client's row (never the admin client's), without image bytes. A
@@ -347,8 +348,8 @@ func (s *Service) UpdateTheme(ctx context.Context, actor Actor, id uuid.UUID, p 
 	return st, nil
 }
 
-// defaultLocks reads the default's theme inside a client's write, without a lock (as
-// UpdatePolicy reads the default's policy: the check is a courtesy, merge is the enforcement),
+// defaultLocks reads the default's theme inside a client's write, without a lock (the check is a
+// courtesy, merge is the enforcement),
 // with a configured theme_overridable laid over: the locks merge applies. Only Locked matters.
 func (s *Service) defaultLocks(tx *gorm.DB) (Theme, error) {
 	var rows []Settings
@@ -447,3 +448,8 @@ func (s *Service) SetThemeImage(ctx context.Context, actor Actor, id uuid.UUID, 
 	}
 	return st, nil
 }
+
+// LockedError refuses setting a theme field the default does not let clients override.
+type LockedError struct{ Field string }
+
+func (e *LockedError) Error() string { return e.Field + ": locked by the default" }

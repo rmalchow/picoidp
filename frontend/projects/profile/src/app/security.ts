@@ -5,42 +5,14 @@ import { MeApi, type SessionInfo } from './me-api';
 import { Mfa } from './mfa';
 import { describeUserAgent } from './user-agent';
 
-/** Security: password change, two-step sign-in and the user's own sessions. */
+/** Security: what the user signs in with (password, two-step sign-in) and the user's own sessions. */
 @Component({
   selector: 'idp-security',
   imports: [DatePipe, Icon, Mfa],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'kit-stack' },
   template: `
-    <section class="kit-section">
-      <h2>Password</h2>
-      @if (pwDone()) { <p class="kit-msg ok" role="status">Your password has been changed. Your other sessions and applications' long-lived sign-ins have ended.</p> }
-      @if (!pwOpen()) {
-        <button type="button" (click)="openPassword()"><idp-icon name="key" /> Change password</button>
-      } @else {
-        @if (pwError(); as e) { <p class="kit-msg bad" role="alert">{{ e }}</p> }
-        <form class="kit-form" (submit)="changePassword($event)">
-          <div>
-            <label for="current">Current password</label>
-            <input id="current" type="password" autocomplete="current-password" required (input)="current = value($event)" />
-          </div>
-          <div>
-            <label for="new">New password</label>
-            <input id="new" type="password" autocomplete="new-password" required (input)="next = value($event)" />
-          </div>
-          <div>
-            <label for="repeat">Repeat the new password</label>
-            <input id="repeat" type="password" autocomplete="new-password" required (input)="repeat = value($event)" />
-          </div>
-          <div class="kit-form-actions">
-            <button type="submit" class="primary" [disabled]="busy()">Change password</button>
-            <button type="button" (click)="pwOpen.set(false)">Cancel</button>
-          </div>
-        </form>
-      }
-    </section>
-
-    <idp-mfa />
+    <idp-mfa (changed)="loadSessions()" />
 
     <section class="kit-section">
       <h2>Sessions</h2>
@@ -79,54 +51,10 @@ export class Security {
   protected readonly sessions = signal<SessionInfo[]>([]);
   protected readonly sessionsError = signal<string | null>(null);
   protected readonly busy = signal(false);
-  protected readonly pwOpen = signal(false);
-  protected readonly pwDone = signal(false);
-  protected readonly pwError = signal<string | null>(null);
-  protected current = '';
-  protected next = '';
-  protected repeat = '';
   protected readonly describe = describeUserAgent;
 
   constructor() {
     void this.loadSessions();
-  }
-
-  protected value(e: Event): string {
-    return (e.target as HTMLInputElement).value;
-  }
-
-  protected openPassword(): void {
-    this.pwDone.set(false);
-    this.pwError.set(null);
-    this.current = this.next = this.repeat = '';
-    this.pwOpen.set(true);
-  }
-
-  protected async changePassword(e: Event): Promise<void> {
-    e.preventDefault();
-    if (this.next !== this.repeat) {
-      this.pwError.set('The two new passwords differ.');
-      return;
-    }
-    this.busy.set(true);
-    this.pwError.set(null);
-    try {
-      await this.me.changePassword(this.current, this.next);
-      this.pwOpen.set(false);
-      this.pwDone.set(true);
-      await this.loadSessions();
-    } catch (err) {
-      const a = apiError(err);
-      this.pwError.set(
-        a.error === 'wrong_password'
-          ? 'The current password is wrong.'
-          : a.error === 'throttled'
-            ? `Too many attempts. Try again in ${a.retryAfter ?? 60} seconds.`
-            : a.message,
-      );
-    } finally {
-      this.busy.set(false);
-    }
   }
 
   protected async end(s: SessionInfo): Promise<void> {
@@ -145,7 +73,7 @@ export class Security {
     }
   }
 
-  private async loadSessions(): Promise<void> {
+  protected async loadSessions(): Promise<void> {
     try {
       this.sessions.set(await this.me.sessions());
       this.sessionsError.set(null);

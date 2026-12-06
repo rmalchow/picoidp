@@ -103,12 +103,12 @@ func TestSettingsNoSecretsQuoted(t *testing.T) {
 		"PASSWORD=s3cret\nTOKEN=s3cret\n",
 		"database_password: s3cret\n",
 		"default:\n  database_password: s3cret\n",
-		"default:\n  require_mfa: s3cret\n",
+		"default:\n  passkey_sign_in: s3cret\n",
 		"default:\n  wordmark: [s3cret]\n",
 		"default: {wordmark: 's3cret\n",
 		"key: \"s3cret\n",
-		"default:\n  overridable: s3cret\n",
-		"default:\n  require_mfa: true\n---\npassword: s3cret\n",
+		"default:\n  theme_overridable: s3cret\n",
+		"default:\n  allow_signup: true\n---\npassword: s3cret\n",
 	} {
 		msg := refused(t, content)
 		if strings.Contains(msg, "s3cret") {
@@ -136,19 +136,27 @@ func TestSettingsStrictness(t *testing.T) {
 		{"default:\n  <<: {wordmark: A}\n", []string{"line 2: default: merge keys are not supported"}},
 		{"default:\n  wordmark: !!str ACME\n", []string{"line 2: default.wordmark: tags are not supported"}},
 		{"default:\n  wordmark: !secret ACME\n", []string{"default.wordmark: tags are not supported"}},
-		{"default:\n  require_mfa:\n", []string{"line 2: default.require_mfa: no value", `quote a value starting with "#"`}},
+		{"default:\n  second_factors:\n", []string{"line 2: default.second_factors: no value", `quote a value starting with "#"`}},
 		{"default:\n  heading: ~\n", []string{"default.heading: no value"}},
 		{"default:\n  accent: #0b5cad\n", []string{"line 2: default.accent: no value", `"#"`}},
-		{"clients:\n  crm:\n    allow_signup: yes\n", []string{"line 3: clients.crm.allow_signup: must be true or false"}},
-		{"default:\n  require_mfa: \"true\"\n", []string{"default.require_mfa: must be true or false"}},
-		{"default:\n  require_mfa: True\n", []string{"default.require_mfa: must be true or false"}},
+		{"default:\n  allow_signup: yes\n", []string{"line 2: default.allow_signup: must be true or false"}},
+		{"default:\n  passkey_sign_in: \"true\"\n", []string{"default.passkey_sign_in: must be true or false"}},
+		{"default:\n  passkey_sign_in: True\n", []string{"default.passkey_sign_in: must be true or false"}},
+		{"default:\n  second_factors: [totp, sms]\n", []string{"line 2: default.second_factors: must name totp, passkey or mail, each once"}},
+		{"default:\n  second_factors: [totp, totp]\n", []string{"default.second_factors: must name totp, passkey or mail, each once"}},
+		{"default:\n  second_factors: totp\n", []string{"default.second_factors: must be a list of methods"}},
+		{"default:\n  second_factors: none\n", []string{"default.second_factors: must be a list of methods"}},
+		{"default:\n  sign_in: passkey\n", []string{"line 2: default.sign_in: unknown setting"}},
 		{"default:\n  wordmark: 2026\n", []string{"line 2: default.wordmark: must be a text"}},
 		{"default:\n  heading: true\n", []string{"default.heading: must be a text"}},
-		{"clients:\n  crm:\n    overridable: [require_mfa]\n", []string{"line 3: clients.crm.overridable: only the default has overridable fields"}},
-		{"default:\n  overridable: [accent]\n", []string{"default.overridable: accent is a theming field"}},
-		{"default:\n  overridable: [require_mfa, colour]\n", []string{"default.overridable: unknown policy field colour"}},
-		{"default:\n  overridable: [signup_folder_id]\n", []string{"unknown policy field signup_folder_id"}},
-		{"default:\n  overridable: require_mfa\n", []string{"default.overridable: must be a list"}},
+		{"clients:\n  crm:\n    second_factors: []\n", []string{"line 3: clients.crm.second_factors: server-wide: set it under default"}},
+		{"clients:\n  crm:\n    passkey_sign_in: true\n", []string{"line 3: clients.crm.passkey_sign_in: server-wide: set it under default"}},
+		{"clients:\n  crm:\n    allow_signup: true\n", []string{"line 3: clients.crm.allow_signup: server-wide: set it under default"}},
+		{"clients:\n  crm:\n    signup_folder: /\n", []string{"line 3: clients.crm.signup_folder: server-wide: set it under default"}},
+		{"default:\n  require_mfa: true\n", []string{"line 2: default.require_mfa: unknown setting"}},
+		{"default:\n  require_passkey: true\n", []string{"default.require_passkey: unknown setting"}},
+		{"default:\n  overridable: [allow_signup]\n", []string{"default.overridable: unknown setting"}},
+		{"default:\n  passkey_key_uv: sign-in\n", []string{"default.passkey_key_uv: unknown setting"}},
 		{"clients:\n  idp-admin:\n    heading: x\n", []string{"line 2: clients.idp-admin: the built-in admin client"}},
 		{"clients:\n  CRM:\n    heading: x\n", []string{"line 2: clients.CRM: not a valid client id"}},
 		{"clients:\n  crm portal:\n    heading: x\n", []string{"clients.crm portal: not a valid client id"}},
@@ -162,8 +170,6 @@ func TestSettingsStrictness(t *testing.T) {
 		{"default:\n  heading: \"Sign in\\nnow\"\n", []string{"default.heading: must be one line"}},
 		{"default:\n  wordmark: " + strings.Repeat("x", 41) + "\n", []string{"default.wordmark: must be at most 40 characters"}},
 		{"default: [a]\n", []string{"line 1: default: must be a mapping"}},
-		{"default:\n  overridable: [require_mfa]\nclients:\n  crm:\n    allow_signup: true\n",
-			[]string{"line 5: clients.crm.allow_signup: the default does not let clients override allow_signup"}},
 	} {
 		msg := refused(t, c.content)
 		wantIn(t, msg, c.want...)
@@ -181,16 +187,16 @@ func TestSettingsValues(t *testing.T) {
     Use your
     company account.
   accent: "#0B5CAD"
-  require_mfa: true
+  second_factors: [mail, totp]
+  passkey_sign_in: true
   allow_signup: false
   signup_folder: /people/signups
-  overridable: [signup_folder, require_mfa, require_mfa]
 clients:
   123:
     heading: Numbers
   crm:
-    require_mfa: false
-    signup_folder: /
+    heading: CRM
+    accent: "#c2410c"
   empty:
 `)
 	if err != nil {
@@ -199,13 +205,13 @@ clients:
 	s := c.Settings
 	d := s.Default
 	if d.Settings.Theme.Wordmark != "ACME" || d.Settings.Theme.Heading != "" || d.Settings.Theme.Message != "Use your\ncompany account." ||
-		d.Settings.Theme.Accent != "#0b5cad" || *d.Settings.Policy.RequireMFA != true || *d.Settings.Policy.AllowSignup != false ||
-		d.SignupFolder != "/people/signups" || d.Settings.Policy.Overridable != "require_mfa signup_folder_id" {
+		d.Settings.Theme.Accent != "#0b5cad" || *d.Settings.Policy.SecondFactors != "totp,mail" || !*d.Settings.Policy.PasskeySignIn ||
+		*d.Settings.Policy.AllowSignup != false || d.SignupFolder != "/people/signups" {
 		t.Errorf("default: %+v", d)
 	}
 	want := map[string]string{"wordmark": "IDP_SETTINGS_FILE", "heading": "IDP_SETTINGS_FILE", "message": "IDP_SETTINGS_FILE",
-		"accent": "IDP_SETTINGS_FILE", "require_mfa": "IDP_SETTINGS_FILE", "allow_signup": "IDP_SETTINGS_FILE",
-		"signup_folder_id": "IDP_SETTINGS_FILE", "overridable": "IDP_SETTINGS_FILE"}
+		"accent": "IDP_SETTINGS_FILE", "second_factors": "IDP_SETTINGS_FILE", "passkey_sign_in": "IDP_SETTINGS_FILE",
+		"allow_signup": "IDP_SETTINGS_FILE", "signup_folder_id": "IDP_SETTINGS_FILE"}
 	if len(d.Source) != len(want) {
 		t.Errorf("sources %v", d.Source)
 	}
@@ -217,17 +223,12 @@ clients:
 	if n := s.Clients["123"]; n.Settings.Theme.Heading != "Numbers" {
 		t.Errorf("123: %+v", n)
 	}
-	if crm := s.Clients["crm"]; *crm.Settings.Policy.RequireMFA != false || crm.SignupFolder != "/" || len(crm.Source) != 2 {
+	if crm := s.Clients["crm"]; crm.Settings.Theme.Heading != "CRM" || crm.Settings.Theme.Accent != "#c2410c" || !crm.Settings.Policy.IsZero() ||
+		len(crm.Source) != 2 {
 		t.Errorf("crm: %+v", crm)
 	}
 	if e := s.Clients["empty"]; len(e.Source) != 0 {
 		t.Errorf("empty: %+v", e)
-	}
-
-	// overridable: [] fixes "nothing"; the empty list is configured.
-	c, err = loadFile(t, "default:\n  overridable: []\n")
-	if err != nil || c.Settings.Default.Source["overridable"] == "" || c.Settings.Default.Settings.Policy.Overridable != "" {
-		t.Errorf("empty overridable: %v %+v", err, c)
 	}
 }
 
@@ -243,41 +244,44 @@ func TestSettingsWithOtherErrors(t *testing.T) {
 }
 
 func TestSettingVariables(t *testing.T) {
-	c, err := loadFile(t, "default:\n  require_mfa: false\n  accent: \"#0b5cad\"\n",
-		"IDP_SETTING_REQUIRE_MFA=true", "IDP_SETTING_ACCENT=", "IDP_SETTING_WORDMARK=ACME",
-		"IDP_SETTING_HEADING=Welcome", "IDP_SETTING_MESSAGE=Line one\nLine two", "IDP_SETTING_REQUIRE_PASSKEY=false",
+	c, err := loadFile(t, "default:\n  second_factors: []\n  accent: \"#0b5cad\"\n",
+		"IDP_SETTING_SECOND_FACTORS=passkey, totp", "IDP_SETTING_ACCENT=", "IDP_SETTING_WORDMARK=ACME",
+		"IDP_SETTING_HEADING=Welcome", "IDP_SETTING_MESSAGE=Line one\nLine two", "IDP_SETTING_PASSKEY_SIGN_IN=false",
 		"IDP_SETTING_ALLOW_SIGNUP=true", "IDP_SETTING_REQUIRE_APPROVAL=true", "IDP_SETTING_SIGNUP_FOLDER=/signups",
-		"IDP_SETTING_OVERRIDABLE=require_mfa, signup_folder ,allow_signup", "IDP_SETTING_FOO=")
+		"IDP_SETTING_FOO=")
 	if err != nil {
 		t.Fatal(err)
 	}
 	d := c.Settings.Default
-	if !*d.Settings.Policy.RequireMFA || d.Source["require_mfa"] != "IDP_SETTING_REQUIRE_MFA" {
+	if *d.Settings.Policy.SecondFactors != "totp,passkey" || d.Source["second_factors"] != "IDP_SETTING_SECOND_FACTORS" {
 		t.Errorf("variable over the file: %+v", d)
 	}
 	if d.Settings.Theme.Accent != "#0b5cad" || d.Source["accent"] != "IDP_SETTINGS_FILE" {
 		t.Errorf("empty variable: %+v", d)
 	}
+	if c, err := loadFile(t, "default:\n  second_factors: [totp]\n", "IDP_SETTING_SECOND_FACTORS=none"); err != nil ||
+		*c.Settings.Default.Settings.Policy.SecondFactors != "" {
+		t.Errorf("none: %v", err)
+	}
 	if d.Settings.Theme.Message != "Line one\nLine two" || d.Settings.Theme.Wordmark != "ACME" || d.Settings.Theme.Heading != "Welcome" ||
-		*d.Settings.Policy.RequirePasskey || !*d.Settings.Policy.AllowSignup || !*d.Settings.Policy.RequireApproval ||
+		*d.Settings.Policy.PasskeySignIn || !*d.Settings.Policy.AllowSignup || !*d.Settings.Policy.RequireApproval ||
 		d.SignupFolder != "/signups" || d.Source["signup_folder_id"] != "IDP_SETTING_SIGNUP_FOLDER" {
 		t.Errorf("variables: %+v", d)
-	}
-	if d.Settings.Policy.Overridable != "require_mfa allow_signup signup_folder_id" || d.Source["overridable"] != "IDP_SETTING_OVERRIDABLE" {
-		t.Errorf("overridable: %q", d.Settings.Policy.Overridable)
 	}
 
 	for _, c := range []struct {
 		env  string
 		want string
 	}{
-		{"IDP_SETTING_REQUIRE_MFA=TRUE", "IDP_SETTING_REQUIRE_MFA: must be true or false"},
-		{"IDP_SETTING_REQUIRE_MFA=1", "IDP_SETTING_REQUIRE_MFA: must be true or false"},
-		{"IDP_SETTING_OVERRIDABLE=require_mfa,,allow_signup", "IDP_SETTING_OVERRIDABLE: must be policy field names"},
-		{"IDP_SETTING_OVERRIDABLE=require_mfa,", "IDP_SETTING_OVERRIDABLE: must be policy field names"},
-		{"IDP_SETTING_OVERRIDABLE=accent", "IDP_SETTING_OVERRIDABLE: accent is a theming field"},
-		{"IDP_SETTING_REQUIRE_MFAA=true", "IDP_SETTING_REQUIRE_MFAA: unknown setting"},
-		{"IDP_SETTING_require_mfa=true", "IDP_SETTING_require_mfa: unknown setting"},
+		{"IDP_SETTING_PASSKEY_SIGN_IN=TRUE", "IDP_SETTING_PASSKEY_SIGN_IN: must be true or false"},
+		{"IDP_SETTING_PASSKEY_SIGN_IN=1", "IDP_SETTING_PASSKEY_SIGN_IN: must be true or false"},
+		{"IDP_SETTING_SECOND_FACTORS=totp,sms", "IDP_SETTING_SECOND_FACTORS: must name totp, passkey or mail, each once"},
+		{"IDP_SETTING_SECOND_FACTORS=totp,", "IDP_SETTING_SECOND_FACTORS: must name totp, passkey or mail, each once"},
+		{"IDP_SETTING_SIGN_IN=passkey", "IDP_SETTING_SIGN_IN: unknown setting"},
+		{"IDP_SETTING_REQUIRE_MFA=true", "IDP_SETTING_REQUIRE_MFA: unknown setting"},
+		{"IDP_SETTING_OVERRIDABLE=allow_signup", "IDP_SETTING_OVERRIDABLE: unknown setting"},
+		{"IDP_SETTING_PASSKEY_KEY=none", "IDP_SETTING_PASSKEY_KEY: unknown setting"},
+		{"IDP_SETTING_second_factors=none", "IDP_SETTING_second_factors: unknown setting"},
 		{"IDP_SETTING_ACCENT=#f59e0", "IDP_SETTING_ACCENT: must be # followed by six hexadecimal digits"},
 		{"IDP_SETTING_LOGO=logo.png", "IDP_SETTING_LOGO: must be an absolute path"},
 		{"IDP_SETTING_SIGNUP_FOLDER=signups", "IDP_SETTING_SIGNUP_FOLDER: must be a folder path"},
@@ -295,10 +299,6 @@ func TestSettingVariables(t *testing.T) {
 	if _, unknown, err := Load(with("IDP_SETTING_FOO=")); err != nil || len(unknown) != 0 {
 		t.Errorf("empty unknown: %v %v", err, unknown)
 	}
-
-	// A variable's lock contradicting the file's client.
-	wantIn(t, refused(t, "clients:\n  crm:\n    allow_signup: true\n", "IDP_SETTING_OVERRIDABLE=require_mfa"),
-		"line 3: clients.crm.allow_signup: the default does not let clients override allow_signup")
 }
 
 func pngFile(t *testing.T, dir, name string, w, h int) string {
@@ -387,30 +387,4 @@ func pngHeader(w, h int) []byte {
 	be(20, h)
 	be(29, int(crc32.ChecksumIEEE(data[12:29])))
 	return data
-}
-
-// TestSettingsPasskeyUses is the configuration of the passkey uses (passkey-matrix design.md
-// Decision 11): by file and by variable, refused unless one of the three uses, overridable by name.
-func TestSettingsPasskeyUses(t *testing.T) {
-	c, err := loadFile(t, "default:\n  passkey_key: none\n  overridable: [passkey_synced_uv]\nclients:\n  hr:\n    passkey_synced_uv: second-factor\n",
-		"IDP_SETTING_PASSKEY_SYNCED=none")
-	if err != nil {
-		t.Fatal(err)
-	}
-	d := c.Settings.Default
-	if p := d.Settings.Policy; p.PasskeyKey == nil || *p.PasskeyKey != "none" || p.PasskeySynced == nil || *p.PasskeySynced != "none" ||
-		p.PasskeyKeyUV != nil || p.PasskeySyncedUV != nil || p.Overridable != "passkey_synced_uv" {
-		t.Errorf("default: %+v", p)
-	}
-	if d.Source["passkey_key"] != "IDP_SETTINGS_FILE" || d.Source["passkey_synced"] != "IDP_SETTING_PASSKEY_SYNCED" {
-		t.Errorf("sources: %v", d.Source)
-	}
-	if v := c.Settings.Clients["hr"].Settings.Policy.PasskeySyncedUV; v == nil || *v != "second-factor" {
-		t.Errorf("client: %v", v)
-	}
-	wantIn(t, refused(t, "default:\n  passkey_key: always\n"), "IDP_SETTINGS_FILE: line 2: default.passkey_key: must be sign-in, second-factor or none")
-	wantIn(t, refused(t, "", "IDP_SETTING_PASSKEY_KEY_UV=pin"), "IDP_SETTING_PASSKEY_KEY_UV: must be sign-in, second-factor or none")
-	wantIn(t, refused(t, "default:\n  passkey_key: true\n"), "default.passkey_key: must be a text")
-	wantIn(t, refused(t, "default:\n  overridable: [passkey_key]\nclients:\n  hr:\n    passkey_synced: none\n"),
-		"clients.hr.passkey_synced: the default does not let clients override passkey_synced")
 }

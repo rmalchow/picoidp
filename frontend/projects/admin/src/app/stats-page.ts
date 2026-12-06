@@ -26,8 +26,8 @@ export function periodQuery(key: string, now: Date): { bucket: 'hour' | 'day'; f
 }
 
 const STEPS: Record<string, string> = {
-  signin: 'Sign-in (session)', password: 'Password', passkey: 'Passkey', second_factor: 'Second factor', email_code: 'Email code',
-  password_reset: 'Password reset', signup: 'Sign-up', signup_confirm: 'Sign-up confirmation', password_change: 'Password change',
+  signin: 'Sign-in (session)', password: 'Password', passkey: 'Passkey', second_factor: 'Second factor', code: 'Mail code',
+  password_reset: 'Password reset', signup: 'Sign-up',
 };
 export const OUTCOMES = [
   { key: 'success', label: 'Success' },

@@ -17,14 +17,12 @@ import (
 
 // Steps, the statistics' metrics and the events' detail "step".
 const (
-	stepPassword       = "password"
-	stepPasskey        = "passkey"
-	stepSecondFactor   = "second_factor"
-	stepEmailCode      = "email_code"
-	stepPasswordReset  = "password_reset"
-	stepSignUp         = "signup"
-	stepSignUpConfirm  = "signup_confirm"
-	stepPasswordChange = "password_change"
+	stepPassword      = "password"
+	stepPasskey       = "passkey"
+	stepSecondFactor  = "second_factor"
+	stepCode          = "code"
+	stepPasswordReset = "password_reset"
+	stepSignUp        = "signup"
 )
 
 // count adds one event of step and outcome to the statistics.
@@ -57,8 +55,7 @@ func (s *Service) failed(ctx context.Context, step string, u *directory.User, de
 
 // admit asks the throttle about acct and addr for step. A refusal is counted and returned as a
 // *ThrottledError; the first of an episode is recorded as signin.throttled, targeting the user
-// subject names (asked only then; nil for none). The actor is the user for a password change,
-// whose caller is signed in, and anonymous otherwise.
+// subject names (asked only then; nil for none), with an anonymous actor.
 func (s *Service) admit(ctx context.Context, step, acct, addr string, subject func() *directory.User) error {
 	wait, first, byAccount := s.throttle.Attempt(acct, addr, s.now())
 	if wait <= 0 {
@@ -74,11 +71,7 @@ func (s *Service) admit(ctx context.Context, step, acct, addr string, subject fu
 		if byAccount {
 			by = "account"
 		}
-		actor := directory.Anonymous
-		if step == stepPasswordChange && u != nil {
-			actor = actorOf(*u)
-		}
-		s.event(ctx, actor, "signin.throttled", u,
+		s.event(ctx, directory.Anonymous, "signin.throttled", u,
 			map[string]any{"step": step, "by": by, "retry_after": int64((wait + time.Second - 1) / time.Second)})
 	}
 	return &ThrottledError{wait}

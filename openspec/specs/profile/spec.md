@@ -66,7 +66,8 @@ be cacheable for a year as immutable.
 
 ### Requirement: Self-service API
 Every endpoint under `/api/me/` SHALL act only on the user of the request's session, identified by the
-session cookie alone, and SHALL answer 401 without a valid session. Responses SHALL be JSON with
+session cookie alone, and SHALL answer 401 without a valid session. It SHALL accept any valid session,
+whatever its factor kinds. It SHALL enrol no factor and SHALL change no password. Responses SHALL be JSON with
 `Cache-Control: no-store`; errors of the defined endpoints SHALL carry a machine-readable code and, for a refused value, the field
 name. A request with a method other than GET, HEAD or OPTIONS SHALL be refused with 403 when the browser
 marks it as cross-origin. A request body SHALL be accepted only with the content type the endpoint
@@ -83,16 +84,28 @@ be bounded by its own rules.
 - **THEN** it is refused with 403 and nothing changes
 
 #### Scenario: Form post
-- **WHEN** `POST /api/me/password` arrives with `Content-Type: application/x-www-form-urlencoded`
-- **THEN** it is refused with 415 and the password is unchanged
+- **WHEN** `PATCH /api/me` arrives with `Content-Type: application/x-www-form-urlencoded`
+- **THEN** it is refused with 415 and the profile is unchanged
 
 #### Scenario: Oversized JSON body
 - **WHEN** `PATCH /api/me` arrives with a JSON body of 100 KiB
 - **THEN** it is refused with 413 and the profile is unchanged
 
+#### Scenario: No password change
+- **WHEN** alice posts her current and a new password to `POST /api/me/password`
+- **THEN** the request is not answered with success and her password is unchanged
+
+#### Scenario: No enrolment
+- **WHEN** alice posts to `POST /api/me/mfa/totp` or `POST /api/me/mfa/passkeys/options`
+- **THEN** the request is not answered with success and nothing is stored
+
+#### Scenario: Short of the setting
+- **WHEN** a second factor is required and bob, who has only a password, signs in at `/login?return=/profile/security`
+- **THEN** his session is accepted by `GET /api/me/mfa`
+
 ### Requirement: Own profile
 `GET /api/me` SHALL return the caller's id, username, email, whether the email is verified, display name, given name, family name, the
-URL of their avatar or none, and the list of fields the caller may change; that list SHALL NOT contain
+URL of their avatar or none, the list of fields the caller may change, and the server's version; that list SHALL NOT contain
 the email. It SHALL also return
 `admin_url`, the absolute URL of the admin app, when the caller holds at least one ACL entry through any of
 their principals, and SHALL omit it otherwise. `PATCH /api/me` SHALL apply the
@@ -129,6 +142,10 @@ recorded with the caller as actor and SHALL return the updated profile.
 #### Scenario: No entries
 - **WHEN** `alice`'s principals hold no ACL entry
 - **THEN** her `GET /api/me` carries no `admin_url`
+
+#### Scenario: Version
+- **WHEN** the server was built as `v0.2.1` and alice requests `GET /api/me`
+- **THEN** the response carries `version` `v0.2.1`
 
 ### Requirement: Own avatar
 `PUT /api/me/avatar` SHALL take an image as the request body, declared by its content type, and store it as
@@ -168,30 +185,6 @@ avatar SHALL NOT change when the image changes, and a query string SHALL NOT cha
 - **WHEN** `GET /avatars/{id}` names a disabled user who has an avatar
 - **THEN** the response is 404
 
-### Requirement: Password change
-`POST /api/me/password` SHALL change the caller's password. It SHALL require the current password, which
-SHALL be checked through the sign-in throttle; a wrong current password SHALL be refused with a distinct
-error code and change nothing. A current password over 1024 characters SHALL be such a wrong one,
-refused without the stored password being read. A new password SHALL obey the password rules. A change SHALL end every other
-session of the caller and every application sign-in of the caller made with `offline_access`, including
-those made in the current session, invalidate any pending reset link, and keep the current session.
-
-#### Scenario: Wrong current password
-- **WHEN** alice posts a password change with a wrong current password
-- **THEN** the change is refused and her password and sessions are unchanged
-
-#### Scenario: Password changed
-- **WHEN** alice changes her password while she has two other sessions
-- **THEN** the other two sessions end and the current one stays
-
-#### Scenario: Throttled
-- **WHEN** alice posts a sixth password change within one second of her fifth wrong current password
-- **THEN** it is refused with 429 and a `Retry-After` header
-
-#### Scenario: Over-long current password
-- **WHEN** alice posts a password change with a current password of 2000 characters
-- **THEN** it is refused as a wrong current password, counted by the throttle, and her password is unchanged
-
 ### Requirement: Own sessions
 `GET /api/me/sessions` SHALL list the caller's sessions with id, authentication time, last use, client
 address and user agent, marking the current one. `DELETE /api/me/sessions/{id}` SHALL end that session when
@@ -212,87 +205,64 @@ than the raw user agent.
 - **THEN** the Security section shows it as `Firefox 161 on Linux`
 
 ### Requirement: Second factors overview
-`GET /api/me/mfa` SHALL return whether the caller has a TOTP secret and since when, the caller's passkeys
-with id, name, creation and last use, and the number of the caller's unused recovery codes. The Security
-section SHALL show the same and offer setting up and removing TOTP, adding, renaming and removing
-passkeys, and issuing new recovery codes.
+`GET /api/me/mfa` SHALL return whether the caller has a password, whether the caller has a TOTP secret
+and since when, the caller's passkeys with id, name, creation, last use and whether it ever answered with
+user verification, the number of the caller's unused recovery codes, the sign-in setting's effective
+`second_factors` and `passkey_sign_in`, and, while the session's proof is recent, until when it is. The Security section
+SHALL list what the caller holds, one line each with a chip naming what it counts as: the password
+(`set` or `not set`), the authenticator app (`second factor`), each passkey (`two factors` when it ever
+answered with user verification, `second factor` otherwise, with the advice to give it a PIN to sign in
+with it alone while `passkey_sign_in` is on) and the recovery codes (how many are left). "Change password",
+"Add an authenticator app" (or "Replace" on the authenticator's line) and "Add a passkey" SHALL be links
+to the sign-in flow's enrolment links returning to `/profile/security`, the latter two only while their
+method is switched on. The section SHALL offer removing
+the TOTP secret and each passkey, renaming passkeys and issuing new recovery codes. Removing the caller's last
+factor of the methods switched on, while a second factor of those is required, SHALL show, at the
+confirmation, the line "Your next sign-in asks you to add one."
 
 #### Scenario: Nothing set up
-- **WHEN** a user without second factors requests `GET /api/me/mfa`
-- **THEN** the response names no TOTP secret, no passkeys and zero recovery codes
+- **WHEN** bob, who has only a password, requests `GET /api/me/mfa`
+- **THEN** the response names his password as set, no TOTP secret, no passkeys and zero recovery codes
 
-### Requirement: Recent authentication
-Setting up or removing a TOTP secret, registering or removing a passkey and issuing recovery codes SHALL be
-refused with 403 and the code `reauth_required` unless the caller's session authenticated within the last
-15 minutes. The app SHALL then offer to sign in again, returning to `/profile/security`. Adding a second
-factor while the caller has none SHALL end every other session of the caller and every application
-sign-in of the caller made with `offline_access`, including those made in the current session.
+#### Scenario: Chips
+- **WHEN** alice has an authenticator app, a passkey `MacBook` that answered with its fingerprint and a security key `YubiKey 5` only ever touched, and `passkey_sign_in` is on
+- **THEN** Security shows `second factor` for the app, `two factors` for `MacBook`, and `second factor` for `YubiKey 5` with "To sign in with this key alone, give it a PIN."
 
-#### Scenario: Old session
-- **WHEN** alice, whose session authenticated two hours ago, deletes her TOTP secret
-- **THEN** the request is refused with 403 `reauth_required` and the secret remains
+#### Scenario: Links into the flow
+- **WHEN** alice presses "Add a passkey" in Security
+- **THEN** the browser opens `/login?enrol=passkey&return=%2Fprofile%2Fsecurity`
 
-#### Scenario: First factor ends other sessions
-- **WHEN** alice, signed in on two devices with her password, sets up TOTP on one of them
-- **THEN** her session on the other device no longer exists and the session she used remains
+#### Scenario: Removing the last factor that counts
+- **WHEN** `second_factors` is `[totp, passkey]` and alice, whose only second factor is her authenticator app, asks to remove it
+- **THEN** the confirmation says "Your next sign-in asks you to add one."
 
-#### Scenario: First factor ends offline sign-ins
-- **WHEN** alice, signed in to `wiki` with `offline_access` from her current session, sets up TOTP in that session
-- **THEN** `wiki`'s next refresh is refused with `invalid_grant`
-
-#### Scenario: Renaming allowed
-- **WHEN** alice, whose session authenticated two hours ago, renames a passkey
-- **THEN** the name changes
-
-### Requirement: TOTP set-up
-`POST /api/me/mfa/totp` SHALL answer a new secret as base32 text, as an `otpauth://` URI and as a QR code
-image, with a sealed state bound to the caller's session and valid for five minutes, and SHALL store
-nothing. `POST /api/me/mfa/totp/confirm` with that state and a code SHALL store the secret when the code is
-correct for it, return the recovery codes when a set was issued, and refuse a wrong code with 400
-`wrong_code`. Both SHALL be refused with 409 while the caller has a TOTP secret. `DELETE /api/me/mfa/totp`
-SHALL remove the caller's secret.
-
-#### Scenario: First factor
-- **WHEN** alice, without second factors, confirms a new TOTP secret with a correct code
-- **THEN** the secret is stored and the response carries ten recovery codes
-
-#### Scenario: State from another session
-- **WHEN** a state issued to one of alice's sessions is confirmed from another of her sessions
-- **THEN** it is refused and nothing is stored
+#### Scenario: Method switched off
+- **WHEN** `second_factors` is `[passkey]` and alice opens Security
+- **THEN** no "Add an authenticator app" or "Replace" is offered, and "Add a passkey" is
 
 ### Requirement: Passkey management
-`POST /api/me/mfa/passkeys/options` SHALL answer registration options for the caller, excluding the
-caller's existing passkeys, with a sealed state bound to the caller's session and valid for five minutes,
-and SHALL be refused with 409 `passkeys_off` where the default sign-in policy accepts no kind of passkey
-answer in any use. `POST /api/me/mfa/passkeys` with a name, that state and the browser's answer SHALL
-register the passkey and return it, with the recovery codes when a set was issued; an answer that fails
-verification or that the default's passkey uses do not accept SHALL be refused with 400
-`passkey_failed`. `PATCH /api/me/mfa/passkeys/{id}` SHALL rename and `DELETE /api/me/mfa/passkeys/{id}`
-SHALL remove a passkey of the caller's, and SHALL leave another user's passkey unchanged. The app SHALL
-run the registration through the browser's credential API and SHALL not offer it where the browser
-lacks that API; on `passkeys_off` it SHALL say that passkeys are turned off and SHALL keep the caller's
-existing passkeys listed and removable.
-
-#### Scenario: Garbage answer
-- **WHEN** alice posts a registration whose credential is not a valid WebAuthn answer to the state's challenge
-- **THEN** it is refused with 400 `passkey_failed` and no passkey is stored
+`PATCH /api/me/mfa/passkeys/{id}` SHALL rename and `DELETE /api/me/mfa/passkeys/{id}` SHALL remove a
+passkey of the caller's, and SHALL leave another user's passkey unchanged. `DELETE /api/me/mfa/totp` SHALL
+remove the caller's TOTP secret. Renaming SHALL need no proof.
 
 #### Scenario: Foreign passkey
-- **WHEN** alice deletes `/api/me/mfa/passkeys/{id}` with the id of bob's passkey
+- **WHEN** alice, with a recent proof, deletes `/api/me/mfa/passkeys/{id}` with the id of bob's passkey
 - **THEN** bob's passkey is unchanged
 
-#### Scenario: Passkeys turned off
-- **WHEN** the default sets every passkey use to `none` and alice asks for registration options
-- **THEN** the response is 409 `passkeys_off`, and My profile says that passkeys are turned off and still lists her passkeys
+#### Scenario: Renaming allowed
+- **WHEN** alice, whose session proved no held factor, renames a passkey
+- **THEN** the name changes
 
 ### Requirement: Recovery codes over the API
 `POST /api/me/mfa/recovery-codes` SHALL issue a new set of recovery codes for the caller, replacing the
-previous set, and return it; without a second factor it SHALL be refused with 409 `no_second_factor`.
+previous set, and return it; without a second factor it SHALL be refused with 409 `no_second_factor`. It
+SHALL need a recent proof and SHALL end the caller's other sessions as a removal does. The Security
+section SHALL list the sessions anew after a removal or a new set.
 Recovery codes SHALL appear only in the response that issued them; `GET /api/me/mfa` SHALL return only their
 number. The app SHALL show issued codes once, with a way to copy and to download them.
 
 #### Scenario: New set
-- **WHEN** alice, who has used three of her codes, issues a new set
+- **WHEN** alice, who has used three of her codes, issues a new set with a recent proof
 - **THEN** the response carries ten codes, none of her old codes works any more, and `GET /api/me/mfa` reports ten
 
 ### Requirement: My applications
@@ -392,7 +362,8 @@ not applied still pending.
 - **THEN** the Edit action is offered, and in edit mode only the picture can be changed
 
 ### Requirement: Attributions link
-Every section of the profile app SHALL end with a footer holding in this order a link "Documentation" to
+Every section of the profile app SHALL end with a footer holding in this order "PicoIDP" followed by the
+server's version, a link "Documentation" to
 `/docs/`, a link "GitHub" with the GitHub mark to the project's public repository opening in a new
 browsing context without opener or referrer, and a link "Attributions" to `/attributions`.
 The footer SHALL sit at the bottom of the window when the content is shorter than the window, and
@@ -400,10 +371,41 @@ after the content, at least a fixed gap below it, when the content is longer; it
 content.
 
 #### Scenario: Footer in My apps
-- **WHEN** alice opens `/profile/apps`
-- **THEN** the section ends with "Documentation" linking `/docs/`, "GitHub" linking `https://github.com/rmalchow/picoidp`, and "Attributions" linking `/attributions`
+- **WHEN** alice opens `/profile/apps` on a server whose version is `v0.2.1`
+- **THEN** the section ends with "PicoIDP v0.2.1", "Documentation" linking `/docs/`, "GitHub" linking `https://github.com/rmalchow/picoidp`, and "Attributions" linking `/attributions`
 
 #### Scenario: Short section
 - **WHEN** alice opens a section whose content is shorter than the window
 - **THEN** the footer sits at the bottom of the window, not directly under the content
+
+### Requirement: Removal after a recent proof
+Removing a TOTP secret or a passkey and issuing recovery codes over the self-service API SHALL be refused
+with 403 and the code `proof_required` unless the caller's session proved a factor the user holds (a TOTP
+code, a passkey, or a recovery code followed by a `confirm` code), or enrolled one, within the last 5
+minutes. The app SHALL then offer "Confirm it's you", a link to `/login?enrol=proof` returning to
+`/profile/security`. A removal SHALL end every other session of the caller, every application sign-in of
+the caller made with `offline_access`, including those made in the current session, and the caller's mail
+codes, SHALL keep the current session and the admin sessions made from it, and SHALL mail the caller
+that the sign-in settings changed;
+removing the last second factor SHALL also delete the recovery codes.
+
+#### Scenario: No proof
+- **WHEN** alice, signed in with her password alone, deletes her TOTP secret
+- **THEN** the request is refused with 403 `proof_required` and the secret remains
+
+#### Scenario: Proof too old
+- **WHEN** alice's session proved her authenticator's code six minutes ago and she removes a passkey
+- **THEN** the request is refused with 403 `proof_required`
+
+#### Scenario: Removal ends other sessions
+- **WHEN** alice, signed in on two devices, removes a passkey on one of them four minutes after proving her authenticator's code there
+- **THEN** the passkey is gone, her session on the other device no longer exists, the session she used remains, and she is mailed that her sign-in settings changed
+
+#### Scenario: Removal ends offline sign-ins
+- **WHEN** alice, signed in to `wiki` with `offline_access` from her current session, removes her TOTP secret with a recent proof
+- **THEN** `wiki`'s next refresh is refused with `invalid_grant`
+
+#### Scenario: Confirm it's you
+- **WHEN** alice's removal is refused with `proof_required`
+- **THEN** Security offers "Confirm it's you" linking to `/login?enrol=proof&return=%2Fprofile%2Fsecurity`
 

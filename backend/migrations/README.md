@@ -39,7 +39,8 @@ side by side.
   same lock and in the same `goose_db_version` table.
 - **Version numbers are shared with the SQL files.** A Go migration's version has no file in any
   dialect directory: 10 is `flatten.go` (flat-groups: nested groups replaced by direct memberships),
-  and the next SQL file is `00011`.
+  and the next SQL file is `00011`; 29 is `codewindow.go` (sign-in code windows for users left
+  without a way in by 00024), and the next SQL file is `00030`.
 - **Frozen like an SQL file once shipped.** It uses its own row structs (never the stores' models,
   which follow the current schema) and only `Raw`/`Exec` with explicit columns: no hooks,
   associations or `Save`, so a GORM upgrade does not change what it does. It runs in goose's

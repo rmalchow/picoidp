@@ -31,43 +31,37 @@ const (
 	approvalMailGap = time.Hour
 )
 
-// signupState is a pending sign-up as the flow uses it: what the user typed, the password only
-// as the hash it will be stored as, and the id the user will get.
+// signupState is a pending sign-up as the flow uses it: what the user typed and the id the user
+// will get. No password: the user chooses it in the sign-in flow after the link
+// (email-only-sign-up design.md).
 type signupState struct {
 	ID          uuid.UUID `json:"id"`
 	Username    string
 	Email       string
 	DisplayName string
-	Hash        string
 	Return      string
 }
 
 // SignUpForm is a posted sign-up form. Return is the page's return target as posted.
 type SignUpForm struct {
 	Username, Email, DisplayName string
-	Password, Repeat             string
 	Return                       string
 }
 
-var (
-	// ErrSignupClosed is a sign-up while sign-up is closed for the scope.
-	ErrSignupClosed = errors.New("creating an account is not offered here")
-	// ErrPasswordMismatch is a sign-up whose two passwords differ.
-	ErrPasswordMismatch = errors.New("the two passwords differ")
-)
+// ErrSignupClosed is a sign-up while sign-up is closed for the scope.
+var ErrSignupClosed = errors.New("creating an account is not offered here")
 
 // SignUpStatus is what a sign-up link leads to (Decision 8's table).
 type SignUpStatus int
 
 const (
-	SignUpInvalid       SignUpStatus = iota // #1: unknown, altered or expired token, unknown pepper
-	SignUpExists                            // #2, #4: created already
-	SignUpClosed                            // #3: sign-up closed for the scope now
-	SignUpTaken                             // #5: username or email of another user (Field)
-	SignUpReady                             // #6 on GET: the confirmation
-	SignUpWrongPassword                     // #1b: the password does not match the stored hash
-	SignUpCreated                           // created and signed in (Cookie)
-	SignUpAwaiting                          // created, awaiting approval
+	SignUpInvalid  SignUpStatus = iota // #1: unknown, altered or expired token
+	SignUpExists                       // #2, #4: created already
+	SignUpClosed                       // #3: sign-up closed for the scope now
+	SignUpTaken                        // #5: username or email of another user (Field)
+	SignUpReady                        // #6 on GET: the confirmation
+	SignUpCreated                      // created; the sign-in flow continues at a new password (Flow)
+	SignUpAwaiting                     // created, awaiting approval
 )
 
 // SignUpResult is the outcome of opening or confirming a sign-up link. The typed values are
@@ -78,7 +72,7 @@ type SignUpResult struct {
 	Username, Email, DisplayName string
 	Return                       string
 	Field                        string // SignUpTaken: "username" or "email"
-	Cookie                       string // SignUpCreated
+	Flow                         string // SignUpCreated: the sign-in flow's cookie, waiting at NextNewPassword
 }
 
 // signupMails is the instance-wide cap of verification mails: a fixed one-minute window, one
@@ -132,18 +126,9 @@ func (a *approvalMails) take(approver uuid.UUID, now time.Time) bool {
 	return true
 }
 
-// signUpScope is the client_id of ret's sign-up scope ("" for the default).
-func (s *Service) signUpScope(ret string) string {
-	if s.SignUpScope == nil {
-		return ""
-	}
-	return s.SignUpScope(ret)
-}
-
 // RequestSignUp handles a posted sign-up form (Decision 5): throttle (every admitted request
-// counts, none is taken back), open for the scope (ErrSignupClosed), the directory's rules
-// (*directory.InvalidError), the password rules (*PasswordError, ErrPasswordMismatch), a taken
-// username (*directory.ConflictError on username); then, in the background and only if the
+// counts, none is taken back), open (ErrSignupClosed), the directory's rules
+// (*directory.InvalidError), a taken username (*directory.ConflictError on username); then, in the background and only if the
 // instance-wide cap allows, the pending sign-up is stored and its link mailed (signup-opaque-link
 // design.md Decision 2). The address is never looked up.
 func (s *Service) RequestSignUp(ctx context.Context, f SignUpForm, requester Requester) error {
@@ -156,7 +141,7 @@ func (s *Service) RequestSignUp(ctx context.Context, f SignUpForm, requester Req
 	if err := s.admit(ctx, stepSignUp, acct, "signup:"+AddrKey(requester.Addr), nil); err != nil {
 		return err
 	}
-	su, err := s.dir.SignUpFor(ctx, s.signUpScope(f.Return))
+	su, err := s.dir.SignUpSettings(ctx)
 	if err != nil {
 		return err
 	}
@@ -167,20 +152,10 @@ func (s *Service) RequestSignUp(ctx context.Context, f SignUpForm, requester Req
 	if err := directory.ValidateUserInput(in); err != nil {
 		return err
 	}
-	if err := CheckNew(f.Password); err != nil {
-		return err
-	}
-	if f.Password != f.Repeat {
-		return ErrPasswordMismatch
-	}
 	switch _, err := s.dir.UserByLogin(ctx, f.Username); {
 	case err == nil:
 		return &directory.ConflictError{Field: "username"}
 	case !errors.Is(err, directory.ErrNotFound):
-		return err
-	}
-	hash, err := s.hasher.Hash(ctx, f.Password)
-	if err != nil {
 		return err
 	}
 	display := f.DisplayName
@@ -189,7 +164,7 @@ func (s *Service) RequestSignUp(ctx context.Context, f SignUpForm, requester Req
 	}
 	row := pendingSignup{
 		ID: uuid.Must(uuid.NewV7()), Username: f.Username, Email: f.Email, DisplayName: display,
-		PasswordHash: hash, ReturnTarget: f.Return,
+		ReturnTarget: f.Return,
 	}
 	to := f.Email
 	s.mailer.Go(func(ctx context.Context) {
@@ -225,8 +200,7 @@ func (s *Service) RequestSignUp(ctx context.Context, f SignUpForm, requester Req
 }
 
 // openSignUp looks a sign-up token up (signup-opaque-link design.md Decision 3): ok false for an
-// unknown, altered or expired token and for a hash under an unknown pepper, which only the
-// caller's Verify finds (or Hasher.knows); any other failure is an error.
+// unknown, altered or expired token; any other failure is an error.
 func (s *Service) openSignUp(ctx context.Context, token string) (signupState, bool, error) {
 	if len(token) != signupTokenLen {
 		return signupState{}, false, nil
@@ -239,16 +213,12 @@ func (s *Service) openSignUp(ctx context.Context, token string) (signupState, bo
 	case err != nil:
 		return signupState{}, false, err
 	}
-	if !s.hasher.knows(row.PasswordHash) {
-		s.log.InfoContext(ctx, "signup link refused", "reason", ErrUnknownPepper.Error())
-		return signupState{}, false, nil
-	}
 	return signupState{ID: row.ID, Username: row.Username, Email: row.Email, DisplayName: row.DisplayName,
-		Hash: row.PasswordHash, Return: row.ReturnTarget}, true, nil
+		Return: row.ReturnTarget}, true, nil
 }
 
 // signUpCheck runs checks #2 to #5 of Decision 8 on the current state and returns the result
-// with SignUpReady when nothing stands in the way, together with the scope's sign-up.
+// with SignUpReady when nothing stands in the way, together with the sign-up.
 func (s *Service) signUpCheck(ctx context.Context, st signupState) (SignUpResult, directory.SignUp, error) {
 	res := SignUpResult{Username: st.Username, Email: st.Email, DisplayName: st.DisplayName, Return: st.Return}
 	if used, err := s.dir.UserCreated(ctx, st.ID); err != nil {
@@ -257,7 +227,7 @@ func (s *Service) signUpCheck(ctx context.Context, st signupState) (SignUpResult
 		res.Status = SignUpExists
 		return res, directory.SignUp{}, nil
 	}
-	su, err := s.dir.SignUpFor(ctx, s.signUpScope(st.Return))
+	su, err := s.dir.SignUpSettings(ctx)
 	if err != nil {
 		return res, su, err
 	}
@@ -298,35 +268,17 @@ func (s *Service) OpenSignUp(ctx context.Context, token string) (SignUpResult, e
 	return res, err
 }
 
-// CompleteSignUp is POST /signup/verify (Decisions 8, 9): the token, then the password against
-// the stored hash (throttled per token id and address), then the checks on the current state,
-// then the user created in one transaction with the password hash. Without approval the user is
-// signed in (amr pwd, prevCookie's session ended); with approval the approvers are mailed in the
-// background. A throttled attempt is a *ThrottledError.
-func (s *Service) CompleteSignUp(ctx context.Context, token, password string, requester Requester, prevCookie string) (SignUpResult, error) {
+// CompleteSignUp is POST /signup/verify (Decision 8; email-only-sign-up design.md): the token,
+// then the checks on the current state, then the user created in one transaction, without a
+// password and with the address verified. With approval the approvers are mailed in the
+// background and the user signs in once approved (a sign-in code, then a password). Without, the
+// link having proved the mailbox as a sign-in code would, the sign-in flow starts for the new
+// user at the new password, then continues as any sign-in: what the sign-in setting requires, then the session.
+func (s *Service) CompleteSignUp(ctx context.Context, token string) (SignUpResult, error) {
 	st, ok, err := s.openSignUp(ctx, token)
 	if err != nil || !ok {
 		return SignUpResult{Status: SignUpInvalid}, err
 	}
-	acct, addr := "signup-verify:"+st.ID.String(), "signup:"+AddrKey(requester.Addr)
-	if err := s.admit(ctx, stepSignUpConfirm, acct, addr, nil); err != nil {
-		return SignUpResult{}, err
-	}
-	match, err := false, error(nil)
-	if utf8.RuneCountInString(password) <= MaxPasswordLen { // a longer one cannot match: not hashed
-		match, _, err = s.hasher.Verify(ctx, password, st.Hash)
-	}
-	switch {
-	case errors.Is(err, ErrUnknownPepper):
-		s.log.InfoContext(ctx, "signup link refused", "reason", err.Error())
-		return SignUpResult{Status: SignUpInvalid}, nil
-	case err != nil:
-		return SignUpResult{}, err
-	case !match:
-		return SignUpResult{Status: SignUpWrongPassword, Username: st.Username, Email: st.Email,
-			DisplayName: st.DisplayName, Return: st.Return}, nil
-	}
-	s.throttle.Succeeded(acct, addr)
 	for attempt := 0; ; attempt++ {
 		res, su, err := s.signUpCheck(ctx, st)
 		if err != nil || res.Status != SignUpReady {
@@ -334,12 +286,7 @@ func (s *Service) CompleteSignUp(ctx context.Context, token, password string, re
 		}
 		u, err := s.dir.SignUpUser(ctx, st.ID, su.Folder.ID, directory.UserInput{
 			Username: st.Username, Email: st.Email, DisplayName: st.DisplayName,
-		}, su.Approval, su.ClientID, func(tx *gorm.DB, u directory.User) error {
-			if err := tx.Model(&credential{}).Where("id = ?", u.ID).Update("password_hash", st.Hash).Error; err != nil {
-				return err
-			}
-			return s.dir.Record(tx, actorOf(u), "user.password.set", u.ID, directory.KindUser, nil, map[string]any{"via": "signup"})
-		})
+		}, su.Approval, nil)
 		if errors.Is(err, directory.ErrConflict) || errors.Is(err, directory.ErrNotFound) {
 			// A double submit, a name taken or the folder deleted since the checks: the
 			// checks again say which (Decision 8); a second race is an error.
@@ -359,8 +306,15 @@ func (s *Service) CompleteSignUp(ctx context.Context, token, password string, re
 			res.Status = SignUpAwaiting
 			return res, nil
 		}
-		res.Cookie, err = s.completeLogin(ctx, u, nil, methods{AMR: "pwd"}, s.ts(), requester, prevCookie)
+		stamp, err := stampOf(s.db.WithContext(ctx), u.ID)
 		if err != nil {
+			return res, err
+		}
+		fs := flowState{
+			F: uuid.Must(uuid.NewV7()), N: padName(u.Username), U: u.ID, S: stamp, K: flowNewPassword,
+			V: viaSignup, C: true, R: st.Return, T: s.ts().UnixMicro(),
+		}
+		if res.Flow, err = s.sealFlow(fs); err != nil {
 			return res, err
 		}
 		res.Status = SignUpCreated
@@ -454,5 +408,27 @@ func (s *Service) SendApproved(u directory.User) {
 			return
 		}
 		s.log.Info("mail sent", "template", mail.SignupApproved, "user_id", u.ID)
+	})
+}
+
+// SendEmailChanged tells the old address of u (the user as it was before the change) that the
+// account's email was changed; the new address is not named.
+func (s *Service) SendEmailChanged(u directory.User) {
+	if u.Email == "" {
+		return
+	}
+	name := u.DisplayName
+	if name == "" {
+		name = u.Username
+	}
+	s.mailer.Go(func(ctx context.Context) {
+		err := s.mailer.Send(ctx, mail.Message{To: u.Email, Template: mail.EmailChanged, Data: map[string]string{
+			"Name": name, "Username": u.Username, "Issuer": s.cfg.BaseURL,
+		}})
+		if err != nil {
+			s.log.Error("mail not sent", "template", mail.EmailChanged, "user_id", u.ID, "error", err)
+			return
+		}
+		s.log.Info("mail sent", "template", mail.EmailChanged, "user_id", u.ID)
 	})
 }

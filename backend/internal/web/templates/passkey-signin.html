@@ -1,0 +1,11 @@
+{{define "passkey"}}{{with .Passkey}}
+<form method="post" action="/login/passkey" class="passkey" data-passkey="{{.JSON}}"{{with $.PasskeyHint}} data-passkey-hint="{{.}}"{{end}} hidden>
+  <input type="hidden" name="return" value="{{$.Return}}">
+  <input type="hidden" name="state" value="{{.State}}">
+  <input type="hidden" name="credential" value="">
+  <p class="or"><span>or</span></p>
+  <button type="button" class="secondary">Sign in with a passkey</button>
+  <p class="msg msg-error" data-passkey-error hidden></p>
+</form>
+<script src="/static/passkey.js" defer></script>
+{{end}}{{end}}

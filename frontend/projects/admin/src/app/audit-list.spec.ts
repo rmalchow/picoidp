@@ -147,11 +147,43 @@ describe('AuditList time filter', () => {
 });
 
 describe('detailLines', () => {
+  it('names sign-in methods and factor kinds in words', () => {
+    expect(detailLines({ amr: 'pwd otp mfa', factors: 'password totp' })).toEqual([
+      { key: 'amr', text: 'Password + Authenticator code' },
+      { key: 'factors', text: 'Password + Authenticator code' },
+    ]);
+    expect(detailLines({ factors: 'password mail' })).toEqual([{ key: 'factors', text: 'Password + Code by mail' }]);
+    expect(detailLines({ factors: 'passkey_alone' })).toEqual([{ key: 'factors', text: 'Passkey with PIN' }]);
+    expect(detailLines({ factors: 'password recovery' })).toEqual([{ key: 'factors', text: 'Password + Recovery code' }]);
+    expect(detailLines({ factors: 'password passkey', passkeys: 'key' })).toEqual([
+      { key: 'factors', text: 'Password + Passkey' },
+      { key: 'passkeys', text: 'Passkey, touch only' },
+    ]);
+  });
+
+  it('names older events\' methods in words by their passkey kind', () => {
+    expect(detailLines({ amr: 'pwd' })).toEqual([{ key: 'amr', text: 'Password' }]);
+    expect(detailLines({ amr: 'pwd hwk mfa', passkeys: 'synced' })).toEqual([
+      { key: 'amr', text: 'Password + Passkey' },
+      { key: 'passkeys', text: 'Passkey, touch only' },
+    ]);
+    expect(detailLines({ amr: 'hwk mfa', passkeys: 'key-uv' })).toEqual([
+      { key: 'amr', text: 'Passkey with PIN' },
+      { key: 'passkeys', text: 'Passkey with PIN' },
+    ]);
+    expect(detailLines({ amr: 'hwk', passkeys: 'key' })).toEqual([
+      { key: 'amr', text: 'Passkey, touch only' },
+      { key: 'passkeys', text: 'Passkey, touch only' },
+    ]);
+  });
+
   it('names the sign-in events and their coded values in words, the address last', () => {
     expect(actionLabel('signin.success')).toEqual({ text: 'Sign-in succeeded', tone: '' });
     expect(actionLabel('signin.failure')).toEqual({ text: 'Sign-in failed', tone: '' });
     expect(actionLabel('signin.throttled')).toEqual({ text: 'Sign-in refused (too many attempts)', tone: '' });
     expect(actionLabel('user.password.reset.request').text).toBe('Password reset requested');
+    expect(actionLabel('signin.code.send').text).toBe('Sign-in code sent');
+    expect(actionLabel('user.signin.mail').text).toBe('Sign-in mail sent');
     expect(detailLines({ step: 'second_factor', factor: 'totp' }, '2001:db8:1::/48')).toEqual([
       { key: 'step', text: 'Second factor' },
       { key: 'factor', text: 'Authenticator code' },
@@ -196,17 +228,19 @@ describe('detailLines', () => {
     expect(subject({ action: 'client.principals', detail: { added: [{ id: 'f', kind: 'group', name: 'finance' }], removed: [] } })).toBe('+ finance');
   });
 
-  it('shows a sign-in policy change: nulls, lists of names, an empty list as none', () => {
-    const lines = detailLines({
-      policy: 'default',
-      changes: { require_mfa: [null, true], overridable: [[], ['require_mfa', 'require_passkey']] },
-    });
-    expect(lines).toEqual([
-      { key: 'policy', text: 'default' },
-      { key: 'require_mfa', from: '—', to: 'true' },
-      { key: 'overridable', from: 'none', to: 'require_mfa, require_passkey' },
+  it('shows a sign-in setting change: nulls as a dash, the second factors as a list', () => {
+    expect(detailLines({ changes: { second_factors: [null, ['totp', 'mail']], passkey_sign_in: [true, null], allow_signup: [false, true] } })).toEqual([
+      { key: 'second_factors', from: '—', to: 'totp, mail' },
+      { key: 'passkey_sign_in', from: 'true', to: '—' },
+      { key: 'allow_signup', from: 'false', to: 'true' },
     ]);
     expect(actionLabel('policy.update').text).toBe('Sign-in policy changed');
+  });
+
+  it('shows a theme change: lists of names, an empty list as none', () => {
+    expect(detailLines({ changes: { overridable: [[], ['heading', 'accent']] } })).toEqual([
+      { key: 'overridable', from: 'none', to: 'heading, accent' },
+    ]);
     expect(actionLabel('theme.update').text).toBe('Theme changed');
   });
 

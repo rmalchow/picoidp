@@ -9,13 +9,21 @@ order: 4
 Open `/admin/` on your idp (for example `https://www.idp.acmealias.org/admin/`), or choose
 **Administration** in the menu under your picture and name in My profile, which appears once you hold
 at least one access entry. If your operator runs the admin app on its own address (for example
-`https://admin.idp.acmealias.org/admin/`), the link takes you there; you sign in once on the idp and
-the admin app picks up that sign-in.
+`https://admin.idp.acmealias.org/admin/`), the link takes you there.
 
-The admin app follows the default [sign-in policy](/docs/users/sign-in-policy/). If the default
-requires a second factor or a passkey and your current sign-in does not meet it, you are asked for
-that factor ("Confirm it's you"), or, if you have not set one up yet, shown a page linking to
-`/profile/security` to do so.
+The admin app has a session of its own, separate from your idp sign-in. Entering it needs a factor
+you hold, proved within the last 5 minutes: right after signing in you go straight in; later you are
+asked for your authenticator code or passkey once more ("Confirm it's you"), or your password if you
+have no second factor. The admin session ends after an hour without activity, 8 hours after you
+entered, when you sign out of the idp, and whenever a password or second factor of yours changes.
+If it ends while you are editing, the page keeps what you typed and offers to enter again in a new
+tab; come back and save again.
+
+The admin app follows the server's one [sign-in setting](/docs/users/sign-in-policy/), like every
+application. If it requires a second factor or a passkey and your current sign-in does not meet it,
+you are asked for
+that factor ("Confirm it's you"), or, if you have not set one up yet, shown a page with a link that
+runs the sign-in for your account and adds it.
 
 Everything the admin app shows and offers is decided by your [permissions](/docs/users/permissions/).
 Buttons for things you may not do are not shown. Someone without any access entry sees "there is
@@ -37,26 +45,22 @@ nothing this account may administer" and a link back to My profile.
   "Passkey ×2"), and **Unverified** when the user's email address is not confirmed. Search text and filters are part of the address, so you can bookmark
   `/admin/users?awaiting=1`.
 - **Administration › Audit log**: the whole directory's history; only for `admin` on the root folder.
-- **Administration › Settings**: the default sign-in policy, in two sections (**Sign-in strength**:
-  Required sign-in and which passkeys count; **Sign-up**), each with its own Edit, and the default
-  theme; only for `write` on the root folder. Each section is laid out in bands: the explanation in
+- **Administration › Settings**: the server's sign-in setting and sign-up, and the default theme;
+  only for `write` on the root folder. **Sign-in** shows two rows of switches: **First factor**
+  (Password, always on; **Passkey alone**) and **Second factor** (Authenticator app, Passkey, Code
+  by mail; required for everyone while any is on), a table
+  "Signing in with" listing each way of signing in and whether it gets in, and, while editing, how many users would
+  need to add another factor and the note "Only a setting your own sign-in meets. Way back:
+  `IDP_SETTING_SECOND_FACTORS`."; a configured field shows a lock pill. Then the sign-up settings ([Sign-in policy](/docs/users/sign-in-policy/),
+  [Self sign-up](/docs/users/self-sign-up/)). Each section is laid out in bands: the explanation in
   the left third, the rows it explains in the right two thirds (stacked, explanation first, when the
-  panel is narrow). Sign-in strength has two bands, Required sign-in and **Which passkeys count**;
-  Sign-up has one, its notes and warnings above its rows. The same toggles and bars show in reading
-  (greyed) and editing, so nothing moves when you click Edit. **Required sign-in** is one bar,
-  Password → TOTP → Passkey (Require MFA and Require passkey of the policy); each passkey kind is a
-  bar, Not accepted → Second factor → Sign-in, filled up to the chosen step; every bar has its step
-  names above it. All rows of the panel share one set of columns, so the "Clients may override"
-  column of toggles, which says which rows clients may set, lines up across bands and sections. The
-  default theme's **Theming** panel has the same column, one toggle for each of its six fields, images
-  included; a client's Theming tab shows its own values, empty fields following the default (its value
-  in grey), a reset button on an own value and a lock on a field the default does not let clients
-  override ([Theming](/docs/users/theming/#editing-a-theme)). A
-  client's Sign-in tab has the same two sections with two underlined column groups, **Default** (the
-  default's value, greyed) and **This client**, their bars of equal width: there an empty outline
-  means "use the default" (a click on a toggle cycles use default → off → on; a bar has a small
-  outline after it for "use default"), and an outline with a lock means the default does not let
-  clients set that row.
+  panel is narrow), and each has its own Edit. The same controls show in reading (greyed) and
+  editing, so nothing moves when you click Edit. The default theme's **Theming** panel has a
+  "Clients may override" column, one toggle for each of its six fields, images included; a client's
+  Theming tab shows its own values, empty fields following the default (its value in grey), a reset
+  button on an own value and a lock on a field the default does not let clients override
+  ([Theming](/docs/users/theming/#editing-a-theme)). Clients have no sign-in or sign-up settings of
+  their own.
 - **Search** in the top bar finds folders, users, groups and clients by name, username, display name,
   description, client id, or by the start of an email address. Type at least two characters. Press
   <kbd>/</kbd> anywhere (outside a text field, an open menu or a dialog) to jump to it.
@@ -70,7 +74,7 @@ of **successful** sign-ins, **failed** sign-ins (wrong password or passkey), **s
 and **refused (429)** (attempts the throttle turned away) in the last 24 hours, with a small chart per
 hour. **Details** opens `/admin/statistics`, with a choice of 24 hours, 7 days, 30 days or 13 months,
 a larger chart and a table with the totals of every counted step (sign-in, password, passkey, second
-factor, email code, password reset, sign-up, password change) and outcome for the period. 24 hours
+factor, mail code, password reset, sign-up) and outcome for the period. 24 hours
 and 7 days are shown per hour in your local time; 30 days and 13 months per day, and those days are
 **UTC days**.
 
@@ -84,10 +88,9 @@ Every object has a page at `/admin/objects/{id}/…` with these tabs, as far as 
 
 | Tab | Folder | User | Group | Client | Needs |
 |---|---|---|---|---|---|
-| Attributes | name; its contents | identity, account, second factor, memberships | name, description, members | settings, logo, who may sign in, secret | `read` |
+| Attributes | name; its contents | identity, account, sign-in (email, password, second factors), memberships | name, description, members | settings, logo, who may sign in, secret | `read` |
 | Access | ✓ | ✓ | ✓ | ✓ | `acl` on the object (Incoming), or on anything (Outgoing) |
 | Theming | | | | ✓ | `read` (`write` to change) |
-| Sign-in | | | | ✓ | `read` (`write` to change) |
 | Audit | ✓ | ✓ | ✓ | ✓ | `read` |
 
 The **actions menu** in the page head holds Move, Delete and Disable/Enable (users). A user awaiting
@@ -113,7 +116,7 @@ folder). The create page:
 | Kind | Asked for at creation |
 |---|---|
 | Folder | name |
-| User | email, username, display name, given name, family name, and whether to send a set-password email |
+| User | email, username, display name, given name, family name, and whether to send the sign-in mail |
 | Group | name, description |
 | Client | client id, display name, public or confidential |
 
@@ -121,9 +124,11 @@ For a new user, the username, display name, given name and family name are guess
 while you type: `dave.miller@acmealias.org` fills `dave.miller`, `dave.miller`, `dave` and `miller`.
 A field you type into yourself stops following the email.
 
-A new user has **no password**. Tick the set-password email and the user receives a link to choose one
-(valid 30 minutes; they can always request a new one with "Forgot your password?"). Sending it needs
-`credentials` on the new user; if you lack it, the app says so and someone else has to send it.
+A new user has **no password**. Leave the mail switched on and the user receives the sign-in mail
+("Your account on …"): where to sign in, no link with a secret. At their first sign-in the idp mails
+them a code, then they choose a password; their address may receive such codes for 7 days. Sending
+it needs `credentials` on the new user; if you lack it, the app says so and someone else has to send
+it (**Send sign-in**).
 
 A new **confidential** client's secret is shown once, on the create page, until you press Continue.
 Copy it then; it cannot be shown again (only replaced, see [Applications](/docs/users/applications/#secrets)).
@@ -139,22 +144,30 @@ at the field.
 
 Users:
 
+- **Email**: changing another user's email needs `credentials` on the user as well as `write`;
+  without it the field is shown but not edited. Your own needs `write` alone. The old address gets a
+  mail saying the address was changed, without naming the new one.
 - **Disable / Enable** (actions menu, needs `write`): disabling ends the user's sessions and
   application sign-ins at once.
 - **Expires**: a date; the account stops working at the end of that day in your browser's time zone. Clear it for "never".
-- **Second factor** section: shows whether the user has enrolled one, and which: "TOTP" for an
-  authenticator app, "Passkey ×2" for two passkeys (the same marks sit beside the name). You never see
-  the factors themselves, the passkeys' names or the recovery codes. With `credentials`, you can
-  **remove second factors** (authenticator app, all passkeys and recovery codes at once), for a user
-  who lost their phone.
 - **Unverified** (beside the name and beside Email): the address has not been confirmed since it was
   last set. Every user created in the admin app starts so, and changing an address makes it so. The
-  user confirms it at their next sign-in (a code or link mailed to it), or by using a password reset
-  link. There is no way to mark an address verified by hand: that would let whoever may change an
+  user confirms it at their next sign-in (a code mailed to it). There is no way to mark an address verified by hand: that would let whoever may change an
   address also make the idp vouch for it.
-- **Send password reset** (needs `credentials`): emails the user a link, whether or not the address
-  is verified, and using the link verifies it. You never see the link or the password; there is no way
-  to set a user's password directly. Refused for an inactive user.
+- **Sign-in** section: one row each for the email (unverified, and until when it may receive sign-in
+  codes), the password (set or none), the second factors and Send sign-in. You never see the factors
+  themselves, the passkeys' names, the recovery codes, a code or the password; there is no way to set
+  a user's password directly. With `credentials` on the user:
+  - **Delete password…**: for a password that leaked. The user's sessions and application sign-ins
+    end, they are mailed "Your sign-in settings changed", and their address may receive sign-in codes
+    for 7 days (verified or not). Without a passkey that may sign in alone, their next sign-in is
+    "Check your email", then they choose a new password. Never your own password.
+  - **Remove…** (second factors): the authenticator app, all passkeys and the recovery codes at once,
+    for a user who lost their phone. Their sessions and application sign-ins end and they are mailed.
+  - **Send sign-in**: mails the user where to sign in (no code, no link with a secret) and lets an
+    unverified address receive sign-in codes for another 7 days. It helps a user who has no password
+    yet; a user who forgot theirs uses "Forgot your password?", which needs a verified address.
+    Refused for an inactive user.
 - **Remove picture** (needs `write`).
 - **Approve** (needs `write`), for self-registered users; see [Self sign-up](/docs/users/self-sign-up/).
 
@@ -210,5 +223,6 @@ The grant form only offers permissions you hold on the target, and only targets 
 ## Your own account in the admin app
 
 The top bar shows your picture and name. Its menu offers **My profile**, a light/dark switch (which
-carries over to My profile), and **Sign out**. On a separate admin address, Sign out ends your idp
-session at once; otherwise it leads to the sign-out confirmation page.
+carries over to My profile), and **Sign out**. Sign out leaves the administration only: your idp
+sign-in and My profile stay, and entering the admin app again asks you to confirm it's you. To end
+everything, sign out in My profile.

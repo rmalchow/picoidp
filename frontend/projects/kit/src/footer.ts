@@ -2,13 +2,15 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 
 /**
  * <idp-footer />: one muted line at the end of an app's content (third-party-notices design Decision 9
- * and its amendment): Documentation, GitHub, Attributions. Plain links: each leaves the app. The GitHub
+ * and its amendment): PicoIDP and the server's version, Documentation, GitHub, Attributions. Plain links: each leaves the app. The GitHub
  * mark is Simple Icons' `github` path (CC0), inline in currentColor.
  */
 @Component({
   selector: 'idp-footer',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
+    <span class="product">PicoIDP{{ version() ? ' ' + version() : '' }}</span>
+    <span aria-hidden="true">·</span>
     <a [href]="docsHref()">Documentation</a>
     <span aria-hidden="true">·</span>
     <a href="https://github.com/rmalchow/picoidp" target="_blank" rel="noopener noreferrer">
@@ -27,4 +29,6 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 export class Footer {
   /** The documentation site: /docs/ on the base host (from the admin host, an absolute URL there). */
   readonly docsHref = input('/docs/');
+  /** The server's build version ("dev" in development); empty until it is known. */
+  readonly version = input('');
 }

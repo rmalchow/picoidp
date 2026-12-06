@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
@@ -14,44 +15,29 @@ import (
 
 const stepUpPurpose = "passkey-stepup"
 
-// Demand is what a return target demands of a session: what its governing sign-in policy
-// demands and, when MFA (an authorization request with acr_values=mfa), a second factor.
-type Demand struct {
-	Policy directory.SignInPolicy
-	MFA    bool
-}
-
-// Met reports whether the session meets d.
-func (d Demand) Met(sess Session) bool { return Meets(sess.AMR, sess.Passkeys, d.Policy, d.MFA) }
-
-// TwoFactors reports whether d demands a second factor: by its policy (Require MFA or Require
-// passkey) or by the request (acr_values=mfa).
-func (d Demand) TwoFactors() bool { return d.MFA || d.Policy.MFA() }
-
-// DemandOf gives the demand of the return target ret for the passwordless sign-in
-// (passkey-signin-mfa design.md Decision 1): the governing policy and acr_values=mfa; for a
-// target no policy governs (My profile, no return), the default's passkey uses with nothing
-// required, so that only the first factor counts. web provides it.
-type DemandOf func(ctx context.Context, ret string) (Demand, error)
-
-// StepUpFactors describes the step-up of cur to d for the second-factor page: the factors of cur's
-// user that would meet d, with fresh passkey options bound to cur's session.
-func (s *Service) StepUpFactors(ctx context.Context, cur *Current, d Demand) (Pending, error) {
-	out, err := s.factors(ctx, cur.User, d.Policy, d.Policy.RequirePasskey, stepUpPurpose, assertState{Session: cur.Session.ID})
-	out.PasskeyOnly = d.Policy.RequirePasskey
-	return out, err
-}
-
-// StepUp tops up cur, whose cookie is cookie, with the factor f to meet d. A correct factor
-// replaces the session by a new one of the same user with the old authentication time, the
-// methods and passkey kinds of both, and returns its cookie; the old session's sign-ins move to
-// it as on any sign-in in the same browser. A wrong factor is ErrWrongCode and changes nothing; a
-// session without the password cannot step up (ErrPendingInvalid); a throttled attempt is a
-// *ThrottledError. Throttled, counted and audited as the second-factor step.
-func (s *Service) StepUp(ctx context.Context, cur *Current, cookie string, d Demand, f Factor, requester Requester) (string, error) {
-	if !HasPassword(cur.Session.AMR) {
-		return "", ErrPendingInvalid
+// StepUpFactors describes the step-up of cur for the second-factor page: the factors of cur's
+// user that count under the sign-in setting in force (those of a method switched on), with fresh
+// passkey options bound to cur's session.
+func (s *Service) StepUpFactors(ctx context.Context, cur *Current) (Pending, error) {
+	pol, err := s.dir.Policy(ctx)
+	if err != nil {
+		return Pending{}, err
 	}
+	o, err := s.held(ctx, cur.User.ID, pol, true)
+	if err != nil {
+		return Pending{}, err
+	}
+	return s.factors(ctx, cur.User, o, stepUpPurpose, assertState{Session: cur.Session.ID})
+}
+
+// StepUp tops up cur, whose cookie is cookie, with the factor f, one that counts under the
+// sign-in setting in force. A correct factor replaces the session by a new one of the same user
+// with the old authentication time, the methods and factor kinds of both, and returns its
+// cookie; the old session's sign-ins move to it as on any sign-in in the same browser. A wrong
+// factor, or one that does not count, is ErrWrongCode and changes nothing; a throttled attempt is
+// a *ThrottledError. Throttled, counted and audited as the second-factor step. Only a session
+// holding the password steps up.
+func (s *Service) StepUp(ctx context.Context, cur *Current, cookie string, f Factor, requester Requester) (string, error) {
 	u := cur.User
 	acct, addr := "", AddrKey(requester.Addr)
 	if f.Method != MethodPasskey {
@@ -64,7 +50,15 @@ func (s *Service) StepUp(ctx context.Context, cur *Current, cookie string, d Dem
 		s.failed(ctx, stepSecondFactor, &u, map[string]any{"factor": factorName(f.Method)})
 		return "", ErrWrongCode
 	}
-	if d.Policy.RequirePasskey && f.Method != MethodPasskey {
+	pol, err := s.dir.Policy(ctx)
+	if err != nil {
+		return "", err
+	}
+	o, err := s.held(ctx, u.ID, pol, true)
+	if err != nil {
+		return "", err
+	}
+	if !o.accepts(f.Method) || !cur.Session.Factors.Has(directory.FactorPassword) {
 		return wrong() // refused before any code is checked: no recovery code is used up
 	}
 	if f.Method != MethodPasskey && utf8.RuneCountInString(f.Code) > maxCode {
@@ -72,9 +66,9 @@ func (s *Service) StepUp(ctx context.Context, cur *Current, cookie string, d Dem
 	}
 	var (
 		ok     bool
-		err    error
 		method string
-		kinds  = directory.ParseKinds(cur.Session.Passkeys)
+		kinds  string
+		kind   = directory.FactorTOTP
 	)
 	gdb := s.db.WithContext(ctx)
 	switch f.Method {
@@ -83,11 +77,11 @@ func (s *Service) StepUp(ctx context.Context, cur *Current, cookie string, d Dem
 		method = "otp"
 	case MethodRecovery:
 		ok, err = s.useRecoveryCode(gdb, u.ID, f.Code)
-		method = "otp"
+		method, kind = "otp", directory.FactorRecovery
 	case MethodPasskey:
-		var kind directory.PasskeyKind
-		kind, ok, err = s.checkPasskey(ctx, u, stepUpPurpose, assertState{Session: cur.Session.ID}, f.State, f.Credential, d.Policy)
-		method, kinds = "hwk", append(kinds, kind)
+		var pk directory.PasskeyKind
+		pk, ok, err = s.checkPasskey(ctx, u, stepUpPurpose, assertState{Session: cur.Session.ID}, f.State, f.Credential)
+		method, kinds, kind = "hwk", pk.String(), directory.FactorPasskey
 	}
 	if err != nil {
 		return "", err
@@ -97,15 +91,23 @@ func (s *Service) StepUp(ctx context.Context, cur *Current, cookie string, d Dem
 	}
 	s.throttle.Succeeded(acct, addr)
 	s.count(stepSecondFactor, "success")
-	m := methods{AMR: unionMethods(cur.Session.AMR, method, "mfa"), Passkeys: directory.FormatKinds(kinds...), StepUp: true}
-	return s.completeLogin(ctx, u, nil, m, cur.Session.AuthTime, requester, cookie)
+	m := methods{AMR: unionMethods(cur.Session.AMR, method, "mfa"), Passkeys: kinds, Factors: cur.Session.Factors.With(kind), StepUp: true, ProvedAt: s.ts()}
+	if f.Method == MethodRecovery {
+		// A recovery code alone proves nothing (it needs a confirm code, which the step-up does
+		// not ask): the session keeps the proof it had.
+		m.ProvedAt = time.Time{}
+		if p := cur.Session.ProvedAt; p != nil {
+			m.ProvedAt = *p
+		}
+	}
+	return s.completeLogin(ctx, u, "", m, cur.Session.AuthTime, requester, cookie, nil)
 }
 
-// unionMethods is the methods of amr and more, each once, in the order pwd otp hwk mfa.
+// unionMethods is the methods of amr and more, each once, in the order pwd otp hwk mail mfa.
 func unionMethods(amr string, more ...string) string {
 	all := " " + amr + " " + strings.Join(more, " ") + " "
 	var out []string
-	for _, m := range []string{"pwd", "otp", "hwk", "mfa"} {
+	for _, m := range []string{"pwd", "otp", "hwk", "mail", "mfa"} {
 		if strings.Contains(all, " "+m+" ") {
 			out = append(out, m)
 		}

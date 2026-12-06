@@ -33,11 +33,10 @@ type ConfiguredScope struct {
 
 // ConfiguredFields are the API's names of the configurable fields, in the order the start's log
 // line lists them. theme_overridable, the theme's list of fields clients may override, keeps its
-// configuration name here and in Source: "overridable" is the policy's (theming-follow-default
-// design.md Decision 4); the theme answer reports it under overridable.
+// configuration name here and in Source (theming-follow-default design.md Decision 4); the theme
+// answer reports it under overridable. The sign-in setting's fields are the default's only.
 var ConfiguredFields = []string{"wordmark", "heading", "message", "accent", "logo", "background",
-	"require_mfa", "require_passkey", "passkey_key_uv", "passkey_key", "passkey_synced_uv", "passkey_synced",
-	"allow_signup", "require_approval", "signup_folder_id", "overridable", "theme_overridable"}
+	"second_factors", "passkey_sign_in", "allow_signup", "require_approval", "signup_folder_id", "theme_overridable"}
 
 // ConfiguredError refuses a write giving a configured field another value than the configured one.
 type ConfiguredError struct{ Field string }
@@ -150,7 +149,6 @@ func (sc ConfiguredScope) apply(st *Settings) {
 	}{
 		{"wordmark", &st.Theme.Wordmark, &c.Theme.Wordmark}, {"heading", &st.Theme.Heading, &c.Theme.Heading},
 		{"message", &st.Theme.Message, &c.Theme.Message}, {"accent", &st.Theme.Accent, &c.Theme.Accent},
-		{"overridable", &st.Policy.Overridable, &c.Policy.Overridable},
 		{"theme_overridable", &st.Theme.Locked, &c.Theme.Locked}, // stored negatively, as the column
 	} {
 		if sc.has(f.name) {
@@ -168,10 +166,8 @@ func (sc ConfiguredScope) apply(st *Settings) {
 			*st.Policy.Field(f) = *c.Policy.Field(f)
 		}
 	}
-	for k, name := range PasskeyFields {
-		if sc.has(name) {
-			*st.Policy.passkey(PasskeyKind(k)) = c.Policy.Passkey(PasskeyKind(k))
-		}
+	if sc.has("second_factors") {
+		st.Policy.SecondFactors = c.Policy.SecondFactors
 	}
 	if sc.has("signup_folder_id") {
 		st.Policy.SignupFolderID = c.Policy.SignupFolderID
@@ -219,11 +215,16 @@ func (sc ConfiguredScope) themeConfigured(p *ThemePatch, locked **string) error 
 	return nil
 }
 
-// policyConfigured is themeConfigured for a policy patch; ovr is the patch's canonical
-// overridable list (nil when not given). null equals a configured sign-up folder that was not
-// found: that is how the answers show it.
-func (sc ConfiguredScope) policyConfigured(p *PolicyPatch, ovr **string) error {
+// policyConfigured is themeConfigured for a policy patch. null equals a configured sign-up folder
+// that was not found: that is how the answers show it.
+func (sc ConfiguredScope) policyConfigured(p *PolicyPatch) error {
 	c := sc.Settings.Policy
+	if p.SecondFactors.Set && sc.has("second_factors") {
+		if !eqStr(storedFactors(p.SecondFactors.Value), c.SecondFactors) {
+			return &ConfiguredError{Field: "second_factors"}
+		}
+		p.SecondFactors.Set = false
+	}
 	for _, name := range policyBools {
 		f := p.field(name)
 		if !f.Set || !sc.has(name) {
@@ -234,14 +235,6 @@ func (sc ConfiguredScope) policyConfigured(p *PolicyPatch, ovr **string) error {
 		}
 		f.Set = false
 	}
-	for k, name := range PasskeyFields {
-		if v := &p.Passkeys[k]; v.Set && sc.has(name) {
-			if !eqStr(v.Value, c.Passkey(PasskeyKind(k))) {
-				return &ConfiguredError{Field: name}
-			}
-			v.Set = false
-		}
-	}
 	if p.SignupFolderID.Set && sc.has("signup_folder_id") {
 		v, cf := p.SignupFolderID.Value, c.SignupFolderID
 		missing := cf != nil && *cf == uuid.Nil
@@ -249,12 +242,6 @@ func (sc ConfiguredScope) policyConfigured(p *PolicyPatch, ovr **string) error {
 			return &ConfiguredError{Field: "signup_folder_id"}
 		}
 		p.SignupFolderID.Set = false
-	}
-	if *ovr != nil && sc.has("overridable") {
-		if **ovr != c.Overridable {
-			return &ConfiguredError{Field: "overridable"}
-		}
-		*ovr = nil
 	}
 	return nil
 }

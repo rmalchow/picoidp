@@ -1,0 +1,15 @@
+{{define "title"}}Add a sign-in factor · {{.Theme.Wordmark}}{{end}}
+{{define "content"}}{{with .Enrol}}
+<h1>{{if and .Passkey (not .TOTP) (not .Mail)}}Add a passkey{{else}}Add a second factor{{end}}</h1>
+{{if .Optional}}<p class="lede">You used a recovery code. Replace the factor you lost.</p>
+{{else if .Required}}<p class="lede">This server requires {{if .OnlyPasskey}}a passkey{{else}}a second factor{{end}}.</p>
+{{end}}<form method="post" action="/login/enrol" class="choices">
+{{if .TOTP}}  <button type="submit" name="choice" value="totp">Add an authenticator app</button>
+{{end}}{{if .Passkey}}  <button type="submit" name="choice" value="passkey"{{if .TOTP}} class="secondary"{{end}}>Add a passkey</button>
+{{end}}{{if .Mail}}  <button type="submit" name="choice" value="mail" class="link">Email me a code instead</button>
+{{end}}</form>
+{{if .Optional}}<form method="post" action="/login/enrol" class="aside">
+  <button type="submit" class="link">Not now</button>
+</form>
+{{end}}<p class="aside"><a href="{{if .Locked}}{{with .Return}}{{.}}{{else}}/profile/{{end}}{{else}}/login{{with .Return}}?return={{.}}{{end}}{{end}}">Cancel</a></p>
+{{end}}{{end}}

@@ -44,8 +44,8 @@ export interface TopBarUser {
           @if (theme.mode() === 'dark') { <idp-icon name="sun" /> Light mode } @else { <idp-icon name="moon" /> Dark mode }
         </button>
         <div class="sep" role="separator"></div>
-        @if (signOutPost()) {
-          <form method="post" action="/logout"><button type="submit" role="menuitem"><idp-icon name="logout" /> Sign out</button></form>
+        @if (signOutAction()) {
+          <form method="post" [action]="signOutAction()"><button type="submit" role="menuitem"><idp-icon name="logout" /> Sign out</button></form>
         } @else {
           <a role="menuitem" href="/logout"><idp-icon name="logout" /> Sign out</a>
         }
@@ -88,10 +88,10 @@ export class UserMenu {
   /** Where "Administration" leads; empty: no such item (the admin app, or no ACL entry). */
   readonly adminHref = input('');
   /**
-   * Sign out at once by posting to /logout (the admin host, whose sign-out is protected by the
-   * same-origin check); otherwise a link to the confirmation page.
+   * Sign out at once by posting to this address (the admin app's own sign-out, protected by the
+   * same-origin check); empty: a link to the confirmation page /logout.
    */
-  readonly signOutPost = input(false);
+  readonly signOutAction = input('');
   protected readonly theme = inject(Theme);
   protected readonly open = signal(false);
   private readonly button = viewChild.required<ElementRef<HTMLButtonElement>>('button');

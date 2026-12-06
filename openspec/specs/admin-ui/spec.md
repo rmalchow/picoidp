@@ -8,26 +8,23 @@ The admin app SHALL be served under `/admin/` on the host the layout assigns it 
 file of the app's build other than its entry page SHALL be answered with that file without a session. A
 path whose last segment has a file extension and that names no such file SHALL be answered with 404. Any
 other path under `/admin/` SHALL be answered with the app's entry page when the request carries a valid
-session of the admin API's caller, and SHALL redirect to `/login` on the same host with that path as the
-return target otherwise, except that, without `IDP_ADMIN_URL`, a valid idp session that holds the
-password and does not meet the default's sign-in policy SHALL be sent to the step-up, `/login/mfa` with
-that path as return target, when its user has a factor that would meet it, and SHALL otherwise be
-answered with the page saying that the administration needs a second factor, or a passkey where the
-default requires one, linking to `/profile/security`. Every response of the app SHALL carry the headers the profile app's responses
-carry. One build of the app SHALL serve both layouts: every URL the app requests or links to on its own host
-SHALL be host-relative, and its only absolute link SHALL be the profile app's URL as the admin API returns
-it.
+admin session of the admin API's caller, and SHALL otherwise start the admin entry, `/admin/login` on
+the same host with that path and its query as the return target, in both layouts; a session that falls short of the
+sign-in setting is stepped up, or sent to the enrolment, by the authorization of that entry. Every
+response of the app SHALL carry the headers the profile app's responses carry. One build of the app
+SHALL serve both layouts: every URL the app requests or links to on its own host SHALL be
+host-relative, and its only absolute link SHALL be the profile app's URL as the admin API returns it.
 
 #### Scenario: Deep link while signed out
-- **WHEN** `IDP_ADMIN_URL` is unset and `GET /admin/objects/{id}/access` arrives without a session
-- **THEN** the response redirects to `/login?return=/admin/objects/{id}/access`
+- **WHEN** `IDP_ADMIN_URL` is unset and `GET /admin/objects/{id}/access` arrives without an admin session
+- **THEN** the response redirects to `/admin/login?return=/admin/objects/{id}/access`
 
 #### Scenario: Deep link on the admin host
 - **WHEN** `IDP_ADMIN_URL` is set and `GET /admin/objects/{id}/access` arrives on the admin host without an admin session
-- **THEN** the response redirects to the admin host's `/login?return=/admin/objects/{id}/access`
+- **THEN** the response redirects to the admin host's `/admin/login?return=/admin/objects/{id}/access`
 
 #### Scenario: Signed in
-- **WHEN** a request for `/admin/objects/{id}/access` carries a valid session of the admin API's caller
+- **WHEN** a request for `/admin/objects/{id}/access` carries a valid admin session of the admin API's caller
 - **THEN** the response is the app's entry page with `Cache-Control: no-store`
 
 #### Scenario: Stale asset
@@ -38,39 +35,43 @@ it.
 - **WHEN** the same release image runs once with `IDP_ADMIN_URL` unset and once with it set
 - **THEN** the admin app works at `<base URL>/admin/` in the first and at `<admin URL>/admin/` in the second
 
-#### Scenario: One host, second factor to be entered
-- **WHEN** `IDP_ADMIN_URL` is unset, the default requires a second factor, and alice, who has a TOTP secret, opens `/admin/` with a session whose methods are `pwd`
-- **THEN** the response redirects to the step-up `/login/mfa?return=/admin/`, and after her code the admin app is served
+#### Scenario: Second factor to be entered
+- **WHEN** `second_factors` is `[totp, passkey]`, and alice, who has a TOTP secret, enters the admin app with an idp session of `password`
+- **THEN** the entry's authorization sends her to the step-up, and after her code the admin app is served
 
-#### Scenario: One host, no second factor yet
-- **WHEN** `IDP_ADMIN_URL` is unset, the default requires a second factor, and bob, who has none, opens `/admin/` with a valid session
-- **THEN** the response is the page saying that the administration needs a second factor, linking to `/profile/security`
+#### Scenario: No second factor yet
+- **WHEN** `second_factors` is `[totp, passkey]`, and bob, who has none, enters the admin app with a valid idp session
+- **THEN** the response is the page saying that the administration needs a second factor, linking to the enrolment link adding one with the entry's authorization as return target
 
-#### Scenario: One host, passkey sign-in not counted
-- **WHEN** `IDP_ADMIN_URL` is unset, the default's `passkey_synced` is `second-factor`, and alice opens `/admin/` with a session whose methods are `hwk` from her synced passkey, made before that use was lowered
-- **THEN** the response redirects to `/login?return=/admin/`
+#### Scenario: After a passwordless profile sign-in
+- **WHEN** `passkey_sign_in` is on, and alice, an administrator, signed in to My profile with her security key and its PIN a minute ago
+- **THEN** `/admin/` serves the admin app after the entry's redirects, without a form, whatever second factors are on
 
-#### Scenario: One host, after a profile sign-in with user verification
-- **WHEN** `IDP_ADMIN_URL` is unset, the default requires a second factor and lets `key` and `key-uv` sign in, and alice, an administrator, signed in to My profile with her security key and its PIN
-- **THEN** `/admin/` serves the admin app without a further sign-in
-
-#### Scenario: One host, after a profile sign-in without user verification
-- **WHEN** in the same setting alice signed in to My profile with her security key without user verification and opens `/admin/`
-- **THEN** the response redirects to `/login?return=/admin/`, whose page says that the administration requires two-step sign-in and whose passkey sign-in requests user verification as `required`, and after she signs in there with the key and its PIN the admin app is served
+#### Scenario: Deep link keeps its query
+- **WHEN** `GET /admin/audit?from=2026-12-01` arrives without an admin session
+- **THEN** the response redirects to `/admin/login` with the return target `/admin/audit?from=2026-12-01`
 
 ### Requirement: Admin app session handling
-When the admin API answers 401, the app SHALL send the browser to `/login` on its own host with the current
-path as the return target. The top bar SHALL show the caller's avatar and display name as one button that
-opens a menu offering, in this order, "My profile" linking to the profile app, a switch to the other colour
-theme labelled by the theme it switches to, and, set apart and last, "Sign out". On an admin host of its
-own, "Sign out" SHALL end the session at once by posting to `/logout` on that host; otherwise it SHALL link
-to `/logout`. Until the user picks a theme the app SHALL follow the system's; a link to the profile app SHALL
-carry the picked theme, and a theme carried by a link from the profile app SHALL be adopted and kept. The
-menu SHALL be operable by keyboard and SHALL close on Escape and on a click outside it.
+When the admin API answers a read with 401, the app SHALL send the browser to `/admin/login` on its own
+origin with the current path as the return target, but not twice within 15 seconds: then it SHALL
+instead say that the administration could not be entered and offer to try again. When it answers a write with 401, the app SHALL
+keep the page and anything entered in it, and SHALL show a notice that the administration session has
+ended with a link that enters the administration again in a new tab; the notice SHALL go once a later
+request succeeds. The top bar SHALL show the caller's avatar and display name as one button that opens
+a menu offering, in this order, "My profile" linking to the profile app, a switch to the other colour
+theme labelled by the theme it switches to, and, set apart and last, "Sign out", which SHALL end the
+admin session at once by posting to `/admin/logout` on the app's own origin, in both layouts. Until the
+user picks a theme the app SHALL follow the system's; a link to the profile app SHALL carry the picked
+theme, and a theme carried by a link from the profile app SHALL be adopted and kept. The menu SHALL be
+operable by keyboard and SHALL close on Escape and on a click outside it.
 
 #### Scenario: Session ended elsewhere
-- **WHEN** alice signs out on the base host while the admin app is open on `/admin/objects/{id}/access`, and then reloads or acts on that view
-- **THEN** the browser is sent to `/login?return=/admin/objects/{id}/access`
+- **WHEN** alice signs out on the base host while the admin app is open on `/admin/objects/{id}/access`, and then reloads that view
+- **THEN** the browser is sent to `/admin/login?return=/admin/objects/{id}/access`
+
+#### Scenario: Unsaved form kept
+- **WHEN** alice's admin session ended an hour ago and she saves an edited display name
+- **THEN** the page and her edit stay, a notice offers to enter the administration again in a new tab, and saving again after that succeeds and removes the notice
 
 #### Scenario: Profile link on a separate host
 - **WHEN** the admin app runs on `https://admin.idp.acmealias.org` with `IDP_BASE_URL` `https://www.idp.acmealias.org`
@@ -80,9 +81,9 @@ menu SHALL be operable by keyboard and SHALL close on Escape and on a click outs
 - **WHEN** an administrator who has not picked a theme, on a system in light mode, opens the menu and chooses "Dark mode"
 - **THEN** the app turns dark, keeps dark on the next visit, and the menu then offers "Light mode"
 
-#### Scenario: One-click sign-out on the admin host
-- **WHEN** an administrator on `https://admin.idp.acmealias.org` chooses "Sign out" in the menu
-- **THEN** the session ends without a confirmation page and the browser is sent to sign in again
+#### Scenario: One-click sign-out
+- **WHEN** an administrator chooses "Sign out" in the menu, on one host or on an admin host of its own
+- **THEN** the admin session ends without a confirmation page, and the idp session stays
 
 #### Scenario: Theme carried to the profile app
 - **WHEN** an administrator who picked the dark theme follows "My profile" to `https://www.idp.acmealias.org/profile/`
@@ -91,6 +92,10 @@ menu SHALL be operable by keyboard and SHALL close on Escape and on a click outs
 #### Scenario: Escape closes the menu
 - **WHEN** the menu is open and the administrator presses Escape
 - **THEN** the menu closes and the focus returns to the menu button
+
+#### Scenario: Entry without a session
+- **WHEN** the admin app is sent to `/admin/login`, comes back, and its next read is again answered with 401 within 15 seconds
+- **THEN** the browser stays on the page, which says that the administration could not be entered
 
 ### Requirement: Directory browser
 The app SHALL offer a sidebar with Overview, Users, Groups, Clients and Folders and, under the heading
@@ -101,7 +106,7 @@ height holding a breadcrumb row, a headline carrying the icon of its kind or vie
 generic application icon when it has none), a line below it and a
 tab bar, each row kept, empty, when the page has nothing for it, also while its data loads. Each object SHALL be
 shown under `/admin/objects/{id}/{section}` with these sections: Attributes for every kind; Access, as the
-Access section requires; Theming and Sign-in for a client; and Audit, in that order. The Attributes section of a group SHALL list its members, that of a user
+Access section requires; Theming for a client; and Audit, in that order. The Attributes section of a group SHALL list its members, that of a user
 its memberships, and that of a folder its readable children of every kind in one paged list, ending, when
 the caller holds `create` on the folder, with a "New" menu listing the kinds, each opening the create page
 of its kind with that folder preselected. A folder page
@@ -138,7 +143,7 @@ link to the profile app.
 
 #### Scenario: Client sections
 - **WHEN** an administrator holding `read` but not `acl` on the client `crm` opens it
-- **THEN** its sections are Attributes, Theming, Sign-in and Audit, in that order
+- **THEN** its sections are Attributes, Theming and Audit, in that order
 
 #### Scenario: No Theming for a user
 - **WHEN** an administrator opens `/admin/objects/{alice}/theming`
@@ -160,10 +165,13 @@ link to the profile app.
 The app SHALL offer an operation on an object only when the object's effective permissions, as the admin API
 returns them, contain every permission the admin API requires on that object for the operation; a
 permission to grant and an entry to revoke count as required on the entry's target, read from the target's
-permissions as the API returns them. The app SHALL NOT derive permissions itself. A refusal by the admin API
+permissions as the API returns them. Another user's email SHALL be editable only when the user's permissions
+contain `credentials`; without it the email SHALL be shown read-only, saying that changing it needs
+`credentials`. Deleting a password SHALL be offered only for a user who has one and who is not the
+caller. The app SHALL NOT derive permissions itself. A refusal by the admin API
 SHALL be shown beside the action, naming the field when the answer names one, and SHALL leave the shown
 object unchanged. Deleting, moving, removing a member, revoking an entry, removing an admitted principal,
-removing second factors, an avatar or a theme image, and rotating a secret SHALL require a confirmation.
+removing second factors, deleting a password, removing an avatar or a theme image, and rotating a secret SHALL require a confirmation.
 Deleting an object SHALL be confirmed inline in the object's actions menu, which SHALL state the
 consequence of deleting an object of its kind; the menu's other actions SHALL be confirmed in a dialog.
 Such a dialog, and the inline delete confirmation, SHALL take the keyboard focus when it opens, on its first
@@ -172,7 +180,7 @@ focus to the control that opened it, or to the actions menu's button when that c
 
 #### Scenario: Read-only delegation
 - **WHEN** carol holds `credentials` and `read` on alice
-- **THEN** alice's Attributes section offers sending a password reset and removing second factors, and offers neither editing, deleting nor moving
+- **THEN** alice's Attributes section offers sending a sign-in, removing second factors and deleting her password, and offers neither editing, deleting nor moving
 
 #### Scenario: acl without admin
 - **WHEN** erin, holding `acl` but not `admin` on `apps`, opens the Incoming view of `apps`
@@ -202,6 +210,14 @@ focus to the control that opened it, or to the actions menu's button when that c
 - **WHEN** an administrator holding `write` on nina, who is disabled, presses Enter on "Enable…" beside her state, then Escape
 - **THEN** the dialog's "Enable" takes the focus, and Escape closes the dialog and returns the focus to "Enable…"
 
+#### Scenario: Email without credentials
+- **WHEN** dora, holding `write` but not `credentials` on dave, edits dave's attributes
+- **THEN** his display name can be changed and his email is shown read-only, saying it needs credentials on the user
+
+#### Scenario: Own password not offered
+- **WHEN** an administrator holding `credentials` on herself opens her own user
+- **THEN** her Sign-in section shows that a password is set and offers no deletion
+
 ### Requirement: Object editing
 The app SHALL create folders, users, groups and clients one at a time, on the create page of their kind
 under `/admin/{users,groups,clients,folders}/new`, titled after the kind, and SHALL change, move and delete
@@ -214,7 +230,7 @@ until the administrator types into it. Creating SHALL open the new object's page
 cannot read SHALL instead be named as created in a notice, with the list of its kind shown. A refusal SHALL
 keep the form as filled, naming the field when the answer names one. A change SHALL send only the fields
 that differ from the object as loaded, a cleared optional value as `null`. After creating a user, the app
-SHALL request the set-password email when the administrator asked for it and the created user's permissions
+SHALL send the user a sign-in when the administrator asked for it and the created user's permissions
 contain `credentials`, and SHALL say so when they do not. A user SHALL be disabled and enabled from the
 object's actions, with a confirmation, when the caller holds `write` on it. Members, which are users, SHALL
 be picked among users only and added with an optional expiry and note, renewed and removed. A user's state
@@ -263,9 +279,9 @@ confirmation naming the user, when the caller holds `write` on it, whatever othe
 - **WHEN** an administrator chooses User in the "New" menu at the end of the children of `staff`
 - **THEN** `/admin/users/new?folder={staff}` opens with `staff` picked
 
-#### Scenario: New user with set-password email
-- **WHEN** an administrator holding `admin` recursively on `staff` creates the user `dave` there with the set-password email requested
-- **THEN** `dave` exists and receives a set-password email
+#### Scenario: New user with a sign-in mail
+- **WHEN** an administrator holding `admin` recursively on `staff` creates the user `dave` there with the sign-in mail requested
+- **THEN** `dave` exists and receives a sign-in mail
 
 #### Scenario: Created object not readable
 - **WHEN** frank, holding a non-recursive `create` and `read` on `contractors`, creates the user `eve` there
@@ -444,7 +460,9 @@ API returns it, SHALL be one of these lines. A target that no longer exists SHAL
 the name the event recorded; an event without a target SHALL show none, and an anonymous actor SHALL be
 named as such. The link to the whole directory's log SHALL be offered only when a root of the caller is
 the root folder with `admin` among its permissions; `/admin/audit` SHALL lead any other caller to the
-Overview. An action SHALL be named in words and marked as adding, removing or changing.
+Overview. An action SHALL be named in words and marked as adding, removing or changing. A sign-in's
+factor kinds and methods, and the kind of its passkey answer, SHALL be shown in words, older events'
+methods included.
 
 #### Scenario: Whole log refused
 - **WHEN** walter, holding only `read` on the root folder, opens `/admin/audit`
@@ -477,6 +495,14 @@ Overview. An action SHALL be named in words and marked as adding, removing or ch
 #### Scenario: Failed sign-in shown
 - **WHEN** the whole log lists a `signin.failure` event for a name that matched no user, recorded from `203.0.113.7`
 - **THEN** its row names an anonymous actor, the action as a failed sign-in, and no target, and its detail shows `203.0.113.7`
+
+#### Scenario: Sign-in in words
+- **WHEN** the detail of a `signin.success` event with `{"amr": "pwd otp mfa", "factors": "password totp"}` is opened
+- **THEN** both lines read "Password + Authenticator code"
+
+#### Scenario: Older passkey sign-in
+- **WHEN** the detail of an older `signin.success` event with `{"amr": "hwk mfa", "passkeys": "key-uv"}` is opened
+- **THEN** its methods read "Passkey with PIN"
 
 ### Requirement: Entity chip
 Wherever the app names a directory object, it SHALL show it as an entity chip: the user's avatar, a
@@ -727,7 +753,7 @@ A failed action SHALL be reported next to the form or row that failed, not as a 
 - **THEN** the notice is no longer shown
 
 #### Scenario: Next action
-- **WHEN** bob sends frank a password reset, sees the notice, and then saves a change to frank's display name
+- **WHEN** bob sends frank a sign-in, sees the notice, and then saves a change to frank's display name
 - **THEN** only the notice of the save is shown
 
 ### Requirement: Paged lists
@@ -770,8 +796,10 @@ SHALL be shown faded in text and outline, apart both from an enabled control and
 read-only. A list of values SHALL be shown one value per row beside its label; editing SHALL offer
 removing each row and SHALL end the list with a row adding a value. A user's attributes SHALL be grouped
 under Identity and Account. Whether a user has a second factor SHALL be shown as a mark beside the user's
-name and in a Second factor section of its own, each also showing whether the user has TOTP and how many
-passkeys. A user whose email is not verified SHALL carry an "Unverified" mark beside
+name and in the user's Sign-in section, each also showing whether the user has TOTP and how many
+passkeys. The Sign-in section SHALL show one row each for the email (whether it is verified and, while
+the code window is open, until when), the password (set or none), the second factors, and, for a user
+without a password, sending a sign-in, each row carrying its action. A user whose email is not verified SHALL carry an "Unverified" mark beside
 its name and beside its email; the app SHALL offer no way to mark an email verified.
 
 #### Scenario: Nothing moves on edit
@@ -792,11 +820,11 @@ its name and beside its email; the app SHALL offer no way to mark an email verif
 
 #### Scenario: Second factor shown
 - **WHEN** an administrator opens nina, who has enrolled an authenticator app
-- **THEN** nina's name carries a 2FA mark and her Second factor section states that a second factor is enrolled
+- **THEN** nina's name carries a 2FA mark and her Sign-in section states that a second factor is enrolled
 
 #### Scenario: Factors told apart
 - **WHEN** an administrator opens walter, who has an authenticator app and two passkeys
-- **THEN** his name carries the marks 2FA, TOTP and Passkey ×2, and his Second factor section names an authenticator app and 2 passkeys
+- **THEN** his name carries the marks 2FA, TOTP and Passkey ×2, and his Sign-in section names an authenticator app and 2 passkeys
 
 #### Scenario: Unverified email
 - **WHEN** an administrator holding `write` on dave, whose email is not verified, opens and edits dave
@@ -813,18 +841,17 @@ its name and beside its email; the app SHALL offer no way to mark an email verif
 ### Requirement: Settings page
 The app SHALL offer a Settings page, and its sidebar entry, only when a root of the caller is the root
 folder with `write` among its permissions; every Settings path SHALL lead any other caller to the
-Overview. The page SHALL open with the page head of every page and SHALL show its settings as tabs, as a
-client's page does, each under `/admin/settings/{tab}` with its own editing: Sign-in, editing the default
-sign-in policy, then Theming, editing the default theme. `/admin/settings`, and a tab the page does not
-offer, SHALL open Sign-in.
+Overview. The page SHALL open with the page head of every page and SHALL show its settings as tabs, each
+under `/admin/settings/{tab}` with its own editing: Sign-in, editing the sign-in setting, then Theming,
+editing the default theme. `/admin/settings`, and a tab the page does not offer, SHALL open Sign-in.
 
 #### Scenario: Root-folder writer
 - **WHEN** tess, holding only `write` on the root folder, opens the admin app and chooses Settings
-- **THEN** the sidebar lists Settings under "Administration" and no Audit log, and `/admin/settings/sign-in` shows the tabs Sign-in and Theming with the default sign-in policy
+- **THEN** the sidebar lists Settings under "Administration" and no Audit log, and `/admin/settings/sign-in` shows the tabs Sign-in and Theming with the sign-in setting
 
 #### Scenario: Theming tab
 - **WHEN** tess chooses the Theming tab on the Settings page
-- **THEN** `/admin/settings/theming` shows the default theme and no sign-in policy
+- **THEN** `/admin/settings/theming` shows the default theme and no sign-in setting
 
 #### Scenario: Settings path without a tab
 - **WHEN** tess opens `/admin/settings`
@@ -861,7 +888,7 @@ it inherit again, an emptied field being saved as an empty string and an emptied
 the place right of the fields SHALL be kept for that control and the lock, so that neither shifts a
 field. The
 default's rows SHALL carry a column of toggles headed "Clients may override", one per field, under one
-header row as the Sign-in panel's, saved with the section. On a client, a field the default does not let
+header row, saved with the section. On a client, a field the default does not let
 clients override SHALL be shown disabled in the inherited look with a lock right of it, SHALL show a kept own value as having
 no effect and, while editing, SHALL offer to clear that value unless it is configured. Uploading and
 removing a logo or background SHALL be offered only while editing, a picked image being shown at once and
@@ -1056,155 +1083,72 @@ are, the preview as wide as the fields, its page keeping its proportions as it s
 - **THEN** crm's preview begins its card with a band showing that logo and `Sales CRM` above the heading, and the default theme's preview shows no band
 
 ### Requirement: Sign-in policy editing
-The default's sign-in policy and a client's SHALL each be shown in two sections, "Sign-in strength",
-holding Required sign-in and the passkey table, and "Sign-up", holding Allow sign-up, Require approval
-and the sign-up folder, each edited through an edit that is saved or cancelled as a whole, a save
-sending only that section's fields that differ from the policy as loaded. Each section SHALL be shown
-as bands: Sign-in strength as one band for Required sign-in and one, headed "Which passkeys count",
-for the passkey table, and Sign-up as one band. Each band SHALL carry its explanation, saying what its
-rows govern and what their steps mean, in its left third, and its rows, each a label and its
-controls, in its right two thirds; where the panel is too narrow for both, the explanation SHALL be
-shown above the rows. The rows of every band of a page SHALL share one set of columns, so that each
-column lines up across all bands and both sections. The same controls SHALL be shown in the same
-places outside and during editing, disabled outside editing, so that switching modes moves nothing: a
-boolean as a toggle; Required sign-in, which shows Require MFA and Require passkey as one row, as a
-bar of the steps Password, TOTP and Passkey; and each of the four kinds of passkey answer as a bar of
-the steps Not accepted, Second factor and Sign-in; a bar filled from its first step up to the chosen
-one and choosing the step clicked, its steps named above its column. Choosing Password SHALL set
-neither requirement, TOTP `require_mfa` alone, and Passkey both; the explanation of Required sign-in
-SHALL say that a passkey used as second factor also satisfies TOTP. The default's rows SHALL have a
-value column and a column of toggles headed "Clients may override", the one of Required sign-in naming
-both of its fields, with no mark for a built-in value. A client's rows SHALL have a column "Default",
-always disabled, showing the default's effective values, and a column "This client" whose controls
-also have a state following the default, shown as an empty outline and saved as `null` (for Required
-sign-in, both fields `null`): a toggle cycling through following the default, off and on, and a bar
-with a separate control to follow the default; a row the default does not let clients override,
-Required sign-in where it does not let them override either of its fields, SHALL be shown as the
-empty outline with a lock and SHALL NOT be changeable, SHALL show a kept own value as having no
-effect and, to a caller with `write`, SHALL offer to clear that value unless it is configured. Every
-such control SHALL have an accessible name and announce its state, a bar being a radio group. The
-panel SHALL NOT scroll inside. Saving the default with Required sign-in raised or a passkey use
-lowered SHALL first ask for confirmation that it applies to the administration at once and may
-require signing in again. A configured field SHALL show its value with a lock, marked as set by
-configuration and naming the variable or the settings file, in a disabled control, and SHALL never be
-sent; a configured `overridable` SHALL fix the whole "Clients may override" column the same way; a
-section whose fields are all configured SHALL offer no edit. The sign-up folder SHALL be shown as the
-folder, as none, or as deleted, and SHALL be picked among the folders on which the caller holds
-`create`; on the default it SHALL be clearable, and on a client clearing it SHALL follow the default.
-The Sign-up section SHALL warn when sign-up is effectively on without an existing sign-up folder,
-SHALL on a client warn when its principals do not admit users of its effective sign-up folder, and
+The Sign-in tab of the Settings page SHALL show the sign-in setting in two sections, "Sign-in" and
+"Sign-up", each edited through an edit that is saved or cancelled as a whole, one section at a time, a
+save sending only that section's fields that differ from the setting as loaded. The same controls SHALL
+be shown in the same places outside and during editing, disabled outside editing. Sign-in SHALL hold
+two rows of toggles: "First factor", with Password always on and not editable and "Passkey alone"
+(`passkey_sign_in`); and "Second factor", with Authenticator app, Passkey and Code by mail
+(`second_factors`). Each control SHALL show the value
+that applies, the built-in one where nothing is stored. Below the rows, a table SHALL say, for each
+way of signing in (password; password and authenticator or recovery code; password and passkey;
+password and code by mail; passkey alone), whether it gets in, following the values being edited.
+While Sign-in is edited, the section SHALL say how many enabled users would need to add another factor
+under the edited switches compared with those loaded, from `enrolment`, when any would, and a line SHALL
+say that only a setting the caller's own sign-in meets can be saved, naming
+`IDP_SETTING_SECOND_FACTORS` as the way back. The sign-up booleans SHALL be toggles. A configured field
+SHALL show its value with a lock pill, marked as set by configuration and naming the variable or the
+settings file, in a disabled control, and SHALL never be sent; a section whose fields are all
+configured SHALL offer no edit. The sign-up folder SHALL be shown as the folder, as none, or as
+deleted, SHALL be picked among the folders on which the caller holds `create`, and SHALL be clearable.
+The Sign-up section SHALL warn when sign-up is effectively on without an existing sign-up folder, and
 SHALL name, while sign-up is effectively on, the clients that admit users of the effective sign-up
-folder; these warnings and that note SHALL stand above the band's rows, in its right two thirds. The
-"Which passkeys count" band SHALL warn below its rows, outside and during editing and following the
-values being edited, when the Required sign-in that applies demands a second factor and a kind of
-passkey answer without user verification is at Sign-in in the uses that apply, that such a passkey
-alone cannot meet two-step sign-in; on a client, the values that apply SHALL be its own where it sets
-them and may, the default's otherwise. A refusal SHALL be shown at the field it
-names; both sections SHALL be read-only for a caller without `write` on the policy's object.
+folder. A refusal SHALL be shown at the field it names; both sections SHALL be read-only for a caller
+without `write` on the root folder.
 
-#### Scenario: Passkey without user verification at Sign-in under two-step sign-in
-- **WHEN** the default requires a second factor and an administrator editing its Sign-in strength chooses Sign-in for the security key row without verification
-- **THEN** the band warns at once that such a passkey alone cannot meet two-step sign-in, and the warning goes when Required sign-in is set to Password
+#### Scenario: Built-in values shown
+- **WHEN** nothing is stored or configured and the Settings page is opened
+- **THEN** Authenticator app and Passkey are on, Code by mail and Passkey alone are off, and the table says that a password alone does not get in but adds a second factor, and that a password with an authenticator code or a passkey gets in
 
-#### Scenario: Warning by the inherited values
-- **WHEN** the default requires a second factor and lets `synced` sign in, and crm sets neither, and crm's Sign-in strength section is opened
-- **THEN** it shows the warning without being edited
+#### Scenario: Table follows the edit
+- **WHEN** an administrator edits Sign-in and switches off Authenticator app and Passkey
+- **THEN** the table says that a password alone gets in, before anything is saved
+
+#### Scenario: Users who would need another factor
+- **WHEN** `enrolment` gives `totp_only` 12, and an administrator edits Sign-in and switches off Authenticator app
+- **THEN** the section says "12 users would need to add another factor."
 
 #### Scenario: Only the changed field
-- **WHEN** an administrator on the Settings page edits Sign-in strength, switches on "Clients may override" for Required sign-in and saves
-- **THEN** `PATCH /api/policy` is sent with the overridable fields alone, naming `require_mfa` and `require_passkey`
+- **WHEN** an administrator edits Sign-in, switches on Code by mail and saves
+- **THEN** `PATCH /api/policy` is sent with `{"second_factors": ["totp", "passkey", "mail"]}`
 
 #### Scenario: Same controls in both modes
-- **WHEN** the Settings page is opened and an administrator then edits Sign-in strength
-- **THEN** the same toggles and bars are shown in the same places before and after, disabled before
+- **WHEN** the Settings page is opened and an administrator then edits Sign-in
+- **THEN** the same toggles are shown in the same places before and after, disabled before
 
-#### Scenario: Explanation beside the controls
-- **WHEN** the Settings page is opened in a window wide enough for both
-- **THEN** each band's explanation is shown in its left third, beside the band's rows
+#### Scenario: Setting the caller would not meet
+- **WHEN** an administrator whose session's factors are `password totp` switches off Authenticator app and saves
+- **THEN** the refusal is shown at the second factors, and Sign-in stays being edited
 
-#### Scenario: Override column lined up
-- **WHEN** the Settings page is opened
-- **THEN** the "Clients may override" toggles of Required sign-in, of the passkey rows and of the Sign-up rows stand in one column
-
-#### Scenario: Narrow panel
-- **WHEN** a client's Sign-in tab is opened in a pane too narrow for the thirds
-- **THEN** each band's explanation is shown above its rows, and nothing scrolls inside the panel
-
-#### Scenario: Required sign-in steps named
-- **WHEN** the Settings page is opened
-- **THEN** the Required sign-in bar's steps are named Password, TOTP and Passkey above it, and its explanation says that a passkey used as second factor also satisfies TOTP
-
-#### Scenario: Built-in value shown
-- **WHEN** the default sets no `require_mfa` and no `passkey_key`, and the Settings page is opened
-- **THEN** Required sign-in is filled up to Password and the security key row without verification up to Second factor, neither marked as built-in
-
-#### Scenario: Default followed
-- **WHEN** the default requires a second factor and lets clients override Required sign-in, crm sets nothing, and crm's Sign-in strength section is opened
-- **THEN** the Default column's bar is filled up to TOTP and crm's own bar is an empty outline announced as following the default
-
-#### Scenario: Own value saved
-- **WHEN** an administrator holding `write` on crm edits Sign-in strength, chooses Passkey in crm's own Required sign-in and saves
-- **THEN** `PATCH /api/clients/{crm}/policy` is sent with `{"require_mfa": true, "require_passkey": true}`
-
-#### Scenario: Back to the default
-- **WHEN** crm's own Allow sign-up is on, and an administrator clicks it once and saves
-- **THEN** `PATCH /api/clients/{crm}/policy` is sent with `{"allow_signup": null}`
-
-#### Scenario: Passkey use chosen
-- **WHEN** the default lets clients override `passkey_synced_uv`, and an administrator holding `write` on hr chooses Second factor in the synced passkey row with verification and saves
-- **THEN** `PATCH /api/clients/{hr}/policy` is sent with `{"passkey_synced_uv": "second-factor"}`
-
-#### Scenario: Locked field
-- **WHEN** the default requires a second factor without letting clients override it, crm's own `require_mfa` is off, and an administrator holding `write` on crm edits crm's Sign-in strength section
-- **THEN** crm's own Required sign-in is an outline with a lock that cannot be changed, and crm's own value is shown as having no effect
-
-#### Scenario: Confirmation on the default
-- **WHEN** an administrator raises the default's Required sign-in to Passkey and saves
-- **THEN** nothing is sent until the administrator confirms that it applies to the administration at once
-
-#### Scenario: Confirmation for a lowered use
-- **WHEN** an administrator changes the default's synced passkey row with verification from Sign-in to Second factor and saves
-- **THEN** nothing is sent until the administrator confirms
-
-#### Scenario: Locked value cleared
-- **WHEN** crm keeps its own `require_mfa` off while Required sign-in is locked, and an administrator holding `write` on crm chooses "Clear" on that row
-- **THEN** `PATCH /api/clients/{crm}/policy` is sent with `{"require_mfa": null}`, and the row no longer shows a kept value
-
-#### Scenario: Read-only policy
-- **WHEN** carol, holding `read` but not `write` on crm, opens its Sign-in strength and Sign-up sections
+#### Scenario: Read-only setting
+- **WHEN** walter, holding `read` but not `write` on the root folder, sees the sign-in setting
 - **THEN** its values are shown in disabled controls and no editing is offered
 
 #### Scenario: Sign-up folder picked
-- **WHEN** an administrator edits the default's Sign-up section, picks the folder `signups` and saves
+- **WHEN** an administrator edits Sign-up, picks the folder `signups` and saves
 - **THEN** `PATCH /api/policy` is sent with `{"signup_folder_id": "<signups>"}`
 
-#### Scenario: Sign-up on without a confirmation
-- **WHEN** an administrator switches on the default's Allow sign-up and saves
-- **THEN** `PATCH /api/policy` is sent without a confirmation being asked
-
-#### Scenario: Not admitted
-- **WHEN** wiki's effective Allow sign-up is on, its effective sign-up folder is `signups`, and wiki's principals do not admit users of `signups`
-- **THEN** wiki's Sign-up section warns that users who sign up cannot sign in to wiki
-
 #### Scenario: Clients named
-- **WHEN** the default's Allow sign-up is on, its sign-up folder is `/people/signups`, and wiki's principals list `/people`
-- **THEN** the default's Sign-up section says, above its rows, that users who sign up can sign in to wiki
+- **WHEN** sign-up is on, its folder is `/people/signups`, and wiki's principals list `/people`
+- **THEN** the Sign-up section says that users who sign up can sign in to wiki
 
 #### Scenario: Sign-up without folder
-- **WHEN** the default's Allow sign-up is on and its sign-up folder was deleted
+- **WHEN** sign-up is on and its sign-up folder was deleted
 - **THEN** the folder is shown as deleted and the Sign-up section warns that nobody can sign up
 
-#### Scenario: Configured requirement
-- **WHEN** `IDP_SETTING_REQUIRE_MFA=true` is set and an administrator holding `write` on the root folder edits the default's Sign-in strength section
-- **THEN** Required sign-in shows its value disabled with a lock, marked as set by `IDP_SETTING_REQUIRE_MFA`
-
-#### Scenario: Configured overridable
-- **WHEN** the settings file sets `default.overridable` and the default's sections are edited
-- **THEN** no "Clients may override" toggle can be changed, and the column is marked as set by the settings file
-
-#### Scenario: Configured client value under a lock
-- **WHEN** the settings file sets `clients.crm.allow_signup: true` while the stored default does not let clients override `allow_signup`, and an administrator holding `write` on crm opens its Sign-up section
-- **THEN** crm's own Allow sign-up is an outline with a lock, crm's value on is shown as having no effect and as set by the settings file, and no "Clear" is offered
+#### Scenario: Configured second factors
+- **WHEN** `IDP_SETTING_SECOND_FACTORS=passkey` is set and an administrator holding `write` on the root folder opens the Sign-in tab
+- **THEN** only Passkey is on among the second factors, disabled, with a lock pill marked as set by `IDP_SETTING_SECOND_FACTORS`
 
 ### Requirement: Dates in the browser's time zone
 The app SHALL show times and dates in the browser's time zone, times found in an audit event's detail
@@ -1280,7 +1224,8 @@ shown. `/admin/statistics` SHALL lead any other caller to the Overview.
 - **THEN** no statistics are shown, and `/admin/statistics` shows the Overview
 
 ### Requirement: Attributions link
-Every view of the admin app SHALL end, in the content column, with a footer holding in this order a link
+Every view of the admin app SHALL end, in the content column, with a footer holding in this order
+"PicoIDP" followed by the server's version, a link
 "Documentation" to the documentation site on the base host, a link "GitHub" with the GitHub mark to the
 project's public repository opening in a new browsing context without opener or referrer, and a link
 "Attributions" to `/attributions` on the app's own host.
@@ -1289,8 +1234,8 @@ after the content, at least a fixed gap below it, when the content is longer; it
 content.
 
 #### Scenario: Footer on the admin host
-- **WHEN** `IDP_ADMIN_URL` is set and an administrator opens any view of the admin app
-- **THEN** the view ends with "Documentation" linking `/docs/` on the base host, "GitHub" linking `https://github.com/rmalchow/picoidp`, and "Attributions" linking `/attributions` on the admin host
+- **WHEN** `IDP_ADMIN_URL` is set and an administrator opens any view of the admin app on a server whose version is `v0.2.1`
+- **THEN** the view ends with "PicoIDP v0.2.1", "Documentation" linking `/docs/` on the base host, "GitHub" linking `https://github.com/rmalchow/picoidp`, and "Attributions" linking `/attributions` on the admin host
 
 #### Scenario: Long view
 - **WHEN** an administrator opens a view longer than the window, such as the audit log

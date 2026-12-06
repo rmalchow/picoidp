@@ -5,6 +5,7 @@ import { filter } from 'rxjs';
 import { AdminApi } from './admin-api';
 import { LiveSearch } from './live-search';
 import { Notices } from './notices';
+import { Reentry } from './reentry';
 import { holdsWholeDirectory, writesRootFolder } from './rules';
 import { Sidebar } from './sidebar';
 
@@ -15,18 +16,31 @@ import { Sidebar } from './sidebar';
   imports: [Footer, Icon, LiveSearch, RouterOutlet, Sidebar, TopBar],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <idp-top-bar href="/admin/" sub="Administration" [user]="api.session()?.user ?? null" [profileHref]="api.session()?.profile_url ?? ''" [signOutPost]="ownHost()">
+    <idp-top-bar href="/admin/" sub="Administration" [user]="api.session()?.user ?? null" [profileHref]="api.session()?.profile_url ?? ''" signOutAction="/admin/logout">
       <button leading type="button" class="icon-btn menu-btn" aria-label="Sections" aria-controls="sidebar" [attr.aria-expanded]="drawer()" (click)="drawer.set(!drawer())">
         <idp-icon name="menu" />
       </button>
       <idp-live-search role="search" />
     </idp-top-bar>
+    @if (reentry.failed()) {
+      <p class="reentry" role="alert">
+        <idp-icon name="lock" />
+        <span>The administration could not be entered: the sign-in came back without an administration session.
+          <a [href]="reentry.href">Try again</a>, or reload the page later.</span>
+      </p>
+    } @else if (reentry.needed()) {
+      <p class="reentry" role="alert">
+        <idp-icon name="lock" />
+        <span>Your administration session has ended. What you entered is still here:
+          <a [href]="reentry.href" target="_blank" rel="noopener">enter the administration again</a> in a new tab, then come back and save again.</span>
+      </p>
+    }
     <div class="shell" [class.drawer-open]="drawer()">
       <idp-sidebar id="sidebar" class="side" [audit]="fullAudit()" [settings]="settings()" (close)="drawer.set(false)" />
       <div class="scrim" (click)="drawer.set(false)"></div>
       <main>
         <div class="view"><router-outlet /></div>
-        <idp-footer [docsHref]="docsHref()" />
+        <idp-footer [docsHref]="docsHref()" [version]="api.session()?.version ?? ''" />
       </main>
     </div>
     <div class="toast-region" role="status" aria-live="polite">
@@ -44,6 +58,11 @@ import { Sidebar } from './sidebar';
        comes last, at the window's bottom on a short page and after the content on a long one. */
     :host { display: flex; flex-direction: column; min-height: 100dvh; }
     idp-top-bar { flex: none; }
+    .reentry {
+      display: flex; align-items: center; gap: var(--space-2); margin: 0; padding: var(--space-2) var(--space-4);
+      color: var(--tone-warn); background: var(--tone-warn-bg); border-bottom: 1px solid var(--color-border);
+    }
+    .reentry > idp-icon { flex: none; }
     .menu-btn { display: none; margin-left: calc(-1 * var(--space-2)); }
     .shell { flex: 1; display: grid; grid-template-columns: var(--sidebar-width) minmax(0, 1fr); }
     .side { background: var(--color-surface-sunken); border-right: 1px solid var(--color-border); }
@@ -77,12 +96,13 @@ import { Sidebar } from './sidebar';
 export class App {
   protected readonly api = inject(AdminApi);
   protected readonly notices = inject(Notices);
+  protected readonly reentry = inject(Reentry);
   protected readonly drawer = signal(false);
   /** The whole directory's audit log: a root is the root folder with admin (admin-ui "Audit log in the app"). */
   protected readonly fullAudit = computed(() => holdsWholeDirectory(this.api.session()?.roots ?? []));
   /** The Settings page: a root is the root folder with write (admin-ui "Settings page"). */
   protected readonly settings = computed(() => writesRootFolder(this.api.session()?.roots ?? []));
-  /** The admin app has a host of its own (the profile is elsewhere): its sign-out needs no confirmation page. */
+  /** The admin app has a host of its own (the profile is elsewhere). */
   protected readonly ownHost = computed(() => {
     const p = this.api.session()?.profile_url;
     return !!p && new URL(p, location.href).origin !== location.origin;
@@ -96,7 +116,7 @@ export class App {
 
   constructor() {
     inject(Theme); // applies the stored theme
-    this.api.loadSession().catch(() => undefined); // a 401 goes to /login through the interceptor
+    this.api.loadSession().catch(() => undefined); // a 401 goes to the admin entry through the interceptor
     inject(Router)
       .events.pipe(filter((e) => e instanceof NavigationEnd))
       .subscribe(() => this.drawer.set(false));

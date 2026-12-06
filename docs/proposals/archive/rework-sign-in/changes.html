@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenSpec Changes</title>
+<link rel="stylesheet" href="../proposal.css">
+</head>
+<body>
+<main>
+<p class="back"><a href="index.html">← Rework sign-in</a></p>
+<h1>OpenSpec changes</h1>
+<p class="status">Split of <a href="index.html">Rework sign-in</a> · 2026-12-06</p>
+<div class="banner">
+  Shaping proposal. It has no authority. Where this page and the <a href="index.html">index</a> disagree,
+  the index wins.
+</div>
+
+<h2>What this page is</h2>
+<ul>
+  <li>The split of the proposal into twelve OpenSpec changes, strictly in series: each is proposed after the one
+    before is archived, and none leaves an insecure or lock-out state behind.</li>
+  <li>Requirement numbers ("req. n") refer to §9 of the proposal.</li>
+  <li>No open questions remain; every decision is listed under the change that carries it.</li>
+  <li>External prerequisites: none.</li>
+</ul>
+
+<h2>Recommended order</h2>
+<svg viewBox="0 0 940 70" width="100%" role="img" aria-label="Twelve changes in series" font-family="system-ui, sans-serif" font-size="11">
+  <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="currentColor"/></marker></defs>
+  <g fill="none" stroke="currentColor" stroke-opacity=".5"><rect x="4" y="18" width="62" height="34" rx="6"/><rect x="82" y="18" width="62" height="34" rx="6"/><rect x="160" y="18" width="62" height="34" rx="6"/><rect x="238" y="18" width="62" height="34" rx="6"/><rect x="316" y="18" width="62" height="34" rx="6"/><rect x="394" y="18" width="62" height="34" rx="6"/><rect x="472" y="18" width="62" height="34" rx="6"/><rect x="550" y="18" width="62" height="34" rx="6"/><rect x="628" y="18" width="62" height="34" rx="6"/><rect x="706" y="18" width="62" height="34" rx="6"/><rect x="784" y="18" width="62" height="34" rx="6"/><rect x="862" y="18" width="62" height="34" rx="6" stroke-dasharray="4 3"/></g>
+  <g stroke="currentColor" stroke-opacity=".6" marker-end="url(#ah)"><path d="M66 35 H80"/><path d="M144 35 H158"/><path d="M222 35 H236"/><path d="M300 35 H314"/><path d="M378 35 H392"/><path d="M456 35 H470"/><path d="M534 35 H548"/><path d="M612 35 H626"/><path d="M690 35 H704"/><path d="M768 35 H782"/><path d="M846 35 H860"/></g>
+  <g fill="currentColor" text-anchor="middle"><text x="35" y="39">1 email</text><text x="113" y="39">2 pw rules</text><text x="191" y="39">3 name first</text><text x="269" y="39">4 one bar</text><text x="347" y="39">5 by code</text><text x="425" y="39">6 admin acts</text><text x="503" y="39">7 enrol</text><text x="581" y="39">8 profile</text><text x="659" y="39">9 sign-up</text><text x="737" y="39">10 methods</text><text x="815" y="39">11 admin s.</text><text x="893" y="39">12 words</text></g>
+  <text x="4" y="66" fill="currentColor" fill-opacity=".7">Strictly in series. 1–7 (A1–C1) are implemented with the bar; 10 (E1) replaces it by switches. Dashed: fast lane.</text>
+</svg>
+<table>
+  <tr><th>Step</th><th>Change</th><th>Notes</th></tr>
+  <tr><td>1–3</td><td>A1, A2, A3</td><td>Independent of each other in content; kept in series per the working rules.</td></tr>
+  <tr><td>4</td><td>B1</td><td>Until C3, My profile still enrols as today.</td></tr>
+  <tr><td>5–6</td><td>B2, B3</td><td>B2 replaces the reset in the change that retires it.</td></tr>
+  <tr><td>7–9</td><td>C1, C2, C3</td><td>"Enrol only in the sign-in flow" holds from C2.</td></tr>
+  <tr><td>10</td><td>E1</td><td>Replaces B1's bar by the switches of mockup C3.</td></tr>
+  <tr><td>11–12</td><td>D1, D2</td><td>D2 is the fast lane.</td></tr>
+</table>
+<ul>
+  <li>Each change is proposed once its predecessor is archived, so the specs it MODIFIES are current.</li>
+</ul>
+
+<h2>A — groundwork</h2>
+
+<div class="chg">
+<h3>A1 · <code>email-change-needs-credentials</code></h3>
+<dl>
+  <dt>Why</dt><dd>A delegate with only <code>write</code> can redirect a user's mail today; every later change sends codes there.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li>Changing another user's email needs <code>credentials</code> on the user.</li>
+    <li>The old address is told of the change.</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>MODIFIED <code>admin-api</code> · <code>admin-ui</code> · <code>authentication</code> (email delivery)</dd>
+  <dt>Depends on</dt><dd>none</dd>
+  <dt>Carries</dt><dd>req. 18 (email part); threat model row "delegate with write".</dd>
+  <dt>Settles</dt><dd>—</dd>
+</dl>
+</div>
+
+<div class="chg">
+<h3>A2 · <code>password-rules</code></h3>
+<dl>
+  <dt>Why</dt><dd>"123456" is accepted, and the rules appear only after the mistake.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li>At least 8 characters; not the name, email or its local part (case-insensitive, after NFC); on every path.</li>
+    <li>Rules shown before typing, one line. Existing shorter passwords keep working.</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>MODIFIED <code>authentication</code> · <code>profile</code> · <code>admin-api</code></dd>
+  <dt>Depends on</dt><dd>A1</dd>
+  <dt>Carries</dt><dd>§6 password rules; req. 19; rejected variant "common-password list".</dd>
+  <dt>Settles</dt><dd>decided: minimum 8, no blocklist.</dd>
+</dl>
+</div>
+
+<div class="chg">
+<h3>A3 · <code>identifier-first-sign-in</code></h3>
+<dl>
+  <dt>Why</dt><dd>The code paths need a name before the password; the page must not tell which names exist.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li>Page 1: name and "Sign in with a passkey"; page 2: the same password page for every name, with "Not you?".</li>
+    <li>Page 1's own client-address throttle key, the same work for every name, a fixed-size pending cookie.</li>
+    <li>Hidden <code>autocomplete="username"</code> on page 2.</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>MODIFIED <code>authentication</code> · <code>theming</code> (client band on page 2)</dd>
+  <dt>Depends on</dt><dd>A2</dd>
+  <dt>Carries</dt><dd>§2 pages 1–2; req. 1–3; flow (a) top; sketches page 1 and password page; integration task
+    "password managers".</dd>
+  <dt>Settles</dt><dd>—</dd>
+</dl>
+</div>
+
+<h2>B — one setting, codes, administrator actions</h2>
+
+<div class="chg">
+<h3>B1 · <code>one-sign-in-setting</code></h3>
+<dl>
+  <dt>Why</dt><dd>3 + N policy forms become one bar.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li>The bar (Password · + Second factor · Passkey), built-in + Second factor; <code>acr_values=mfa</code> the
+      only per-client lever.</li>
+    <li>"Passkeys can sign in on their own", built-in off; off hides the passkey button and needs a password first.</li>
+    <li>Stored levels on sessions and grants; every judgement reads the level, never <code>amr</code>.</li>
+    <li><code>PATCH /api/policy</code> refuses a setting the caller's own session would not meet.</li>
+    <li>Client policies, passkey uses and per-client sign-up go; sign-up is server-wide. No upgrade path: the migration
+      drops the old columns and ends every session and grant; old keys are unknown settings.</li>
+    <li>My profile still enrols until C3; passkey registration no longer reads passkey uses.</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>MODIFIED <code>oidc</code> · <code>authentication</code> · <code>admin-api</code> · <code>admin-ui</code>
+    · <code>signup</code> · <code>profile</code> · <code>platform</code> (settings)</dd>
+  <dt>Depends on</dt><dd>A3</dd>
+  <dt>Carries</dt><dd>§1; req. 8–10, 20, 21; Settings › Sign-in sketch; integration task "docs for relying parties";
+    rejected variants per-place levels, factor grid, per-client sign-up.</dd>
+  <dt>Settles</dt><dd>decided: built-in bar + Second factor; only <code>acr_values=mfa</code>; passkey sign-in built-in off;
+    server-wide sign-up.</dd>
+</dl>
+</div>
+
+<div class="chg">
+<h3>B2 · <code>sign-in-by-code</code></h3>
+<dl>
+  <dt>Why</dt><dd>One mechanism for accounts without a password, Forgot and email verification, keeping the return target.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li>The mail code (§3): purposes, binding to the flow, caps, guesses, 7-day window, bootstrap exemption.</li>
+    <li>Pending flow with a credential stamp, 15 minutes; held factor before any password write; new-password page.</li>
+    <li>"Check your email", Forgot by code, verification by code; "Send sign-in" replaces the reset (endpoint and
+      button); welcome and bootstrap mails without secrets.</li>
+    <li>Revocation and "sign-in settings changed" mail for every password write.</li>
+    <li>Retires <code>/password/*</code> and <code>/login/email</code>.</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>MODIFIED <code>authentication</code> · <code>admin-api</code> · <code>admin-ui</code> ·
+    <code>platform</code> (bootstrap) · <code>theming</code></dd>
+  <dt>Depends on</dt><dd>B1</dd>
+  <dt>Carries</dt><dd>§2 code paths, §3; req. 4–6, 11–15 (password writes); flows (b), (c); sketches check your email,
+    choose a password; rejected variants single form with "email me a link", mail code as second factor.</dd>
+  <dt>Settles</dt><dd>decided: the numbers of §3; <code>amr</code> <code>["pwd"]</code> after a code.</dd>
+</dl>
+</div>
+
+<div class="chg">
+<h3>B3 · <code>admin-credential-actions</code></h3>
+<dl>
+  <dt>Why</dt><dd>An administrator can stop a leaked password without disabling the account.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li>Delete password (never one's own), remove factors, send a sign-in; all need <code>credentials</code>, end
+      the user's sessions and mail the user.</li>
+    <li>Admin user page with those actions.</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>MODIFIED <code>admin-api</code> · <code>admin-ui</code> · <code>authentication</code></dd>
+  <dt>Depends on</dt><dd>B2</dd>
+  <dt>Carries</dt><dd>req. 15 and 18 for administrator actions; admin user page sketch; threat model "carol's three
+    steps"; rejected variant "also remove second factors".</dd>
+  <dt>Settles</dt><dd>decided: <code>credentials</code>, not <code>admin</code>.</dd>
+</dl>
+</div>
+
+<h2>C — enrolment moves into sign-in</h2>
+
+<div class="chg">
+<h3>C1 · <code>enrolment-in-sign-in</code></h3>
+<dl>
+  <dt>Why</dt><dd>Enrolment only after proving everything held removes "password thief adds a passkey".</dd>
+  <dt>What changes</dt><dd><ul>
+    <li>Step 4: enrol what the bar needs; confirm code where §9 req. 7 says; recovery codes on the first second factor.</li>
+    <li>Lost factor via recovery code then replacement; lost passkeys never removed automatically.</li>
+    <li><code>/login?enrol=…</code> links; PIN hint while passkeys may sign in alone; <code>proved_at</code>.</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>MODIFIED <code>authentication</code> · <code>oidc</code></dd>
+  <dt>Depends on</dt><dd>B3</dd>
+  <dt>Carries</dt><dd>§2 steps 3–5; req. 7, 15 (enrolment); flow (a) bottom, (d); sketches held factor, chooser, TOTP,
+    passkey, recovery codes; integration task "browser check of the PIN hint".</dd>
+  <dt>Settles</dt><dd>decided: lost passkeys never removed automatically.</dd>
+</dl>
+</div>
+
+<div class="chg">
+<h3>C2 · <code>profile-show-remove</code></h3>
+<dl>
+  <dt>Why</dt><dd>My profile stops being a place where a password alone can add factors.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li>Lists factors with one chip each; removal and new recovery codes need a held factor within 5 minutes.</li>
+    <li>"Change password" and "Add …" link into the sign-in flow; the self-service API enrols nothing.</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>MODIFIED <code>profile</code> · <code>authentication</code></dd>
+  <dt>Depends on</dt><dd>C1</dd>
+  <dt>Carries</dt><dd>§4; req. 16; My profile › Security sketch; rejected variant "profile enrolment".</dd>
+  <dt>Settles</dt><dd>—</dd>
+</dl>
+</div>
+
+<div class="chg">
+<h3>C3 · <code>email-only-sign-up</code></h3>
+<dl>
+  <dt>Why</dt><dd>Sign-up asks only what is needed; the password comes from the flow.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li>Form: name, email, display name. The 24-hour link leads into enrolment.</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>MODIFIED <code>signup</code></dd>
+  <dt>Depends on</dt><dd>C2</dd>
+  <dt>Carries</dt><dd>§2 new accounts (self sign-up part); flow (c) sign-up branch.</dd>
+  <dt>Settles</dt><dd>decided: keep the link, no password field.</dd>
+</dl>
+</div>
+
+<h2>E — sign-in methods</h2>
+
+<div class="chg">
+<h3>E1 · <code>sign-in-methods</code></h3>
+<dl>
+  <dt>Why</dt><dd>The owner wants to pick methods one by one, not rank them on a bar; "Require a passkey" becomes "only
+    Passkey on", and Code by mail can stand in for users who hold nothing.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li>Policy <code>second_factors</code> (<code>totp</code>, <code>passkey</code>, <code>mail</code>; built-in the
+      first two) replaces <code>sign_in</code>; <code>passkey_sign_in</code> stays; <code>IDP_SETTING_SECOND_FACTORS</code>
+      (<code>none</code> for empty). Any second factor on = required; all off = password alone.</li>
+    <li>Sessions and grants store factor kinds instead of a level; every judgement compares them with the current
+      switches; turning a method off stops its factors counting at once.</li>
+    <li>C1's "what is required" becomes "an enabled second factor"; step 3 asks one of an enabled method if held.</li>
+    <li>Code by mail as a second factor: B2's mail codes with a third purpose <code>second-factor</code>, never
+      cross-accepted, own caps; only for users holding no factor; <code>acr</code> <code>mfa</code>,
+      <code>amr</code> <code>["pwd","mail"]</code>.</li>
+    <li><code>mfa</code> in <code>acr_values</code> with nothing enabled (Passkey alone off too): <code>access_denied</code>.</li>
+    <li>Editor in mockup C3's layout with the "what gets in" table and the count from <code>enrolment</code> in
+      <code>GET /api/policy</code>; the PATCH refuses a setting the caller's own session would not meet.</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>MODIFIED <code>oidc</code> · <code>authentication</code> · <code>admin-api</code> ·
+    <code>admin-ui</code> · <code>platform</code> (settings)</dd>
+  <dt>Depends on</dt><dd>C3</dd>
+  <dt>Carries</dt><dd>§1; req. 5, 8–10, 22–25; Settings › Sign-in sketch and the chooser's mail line; threat rows
+    "bob's password", "held factor of a method switched off"; rejected variants "the sorted bar", "Required as its own
+    switch", "a mail code instead of a held factor".</dd>
+  <dt>Settles</dt><dd>decided: switches (mockup C3) with the built-ins above; any on = required, the optional second
+    factor lost; Code by mail counts as <code>mfa</code> with <code>amr</code> <code>["pwd","mail"]</code>;
+    <code>acr_values=mfa</code> with nothing enabled refused.</dd>
+</dl>
+</div>
+
+<h2>D — admin session, words</h2>
+
+<div class="chg">
+<h3>D1 · <code>admin-session</code></h3>
+<dl>
+  <dt>Why</dt><dd>An unattended or stolen idp session should not mean an open admin app.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li>Own cookie; entry needs a held-factor proof within 5 minutes; 1 h idle, 8 h; own sign-out clears the proof.</li>
+    <li>Factors checked against the setting on every admin request.</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>MODIFIED <code>oidc</code> · <code>admin-api</code> · <code>admin-ui</code> · <code>authentication</code></dd>
+  <dt>Depends on</dt><dd>E1</dd>
+  <dt>Carries</dt><dd>§5; req. 17; rejected variants full re-sign-in on every entry, "sign out everywhere".</dd>
+  <dt>Settles</dt><dd>decided: the numbers of §5.</dd>
+</dl>
+</div>
+
+<div class="chg">
+<h3>D2 · <code>audit-factor-words</code> (fast lane)</h3>
+<dl>
+  <dt>Why</dt><dd>Raw codes such as <code>pwd otp mfa</code> mean nothing to a reader.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li>Audit list and statistics show methods and passkey kinds in words (§6).</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>MODIFIED <code>admin-ui</code> · <code>statistics</code> (if it names methods)</dd>
+  <dt>Depends on</dt><dd>D1</dd>
+  <dt>Carries</dt><dd>§6 audit words.</dd>
+  <dt>Settles</dt><dd>—</dd>
+</dl>
+</div>
+
+<h2>Coverage check</h2>
+<table>
+  <tr><th>Proposal part</th><th>Carried by</th></tr>
+  <tr><td>Goal</td><td>B1, E1 (one setting), C1–C2 (enrolment in the flow), B2 (email only), D1</td></tr>
+  <tr><td>Affected components</td><td>spread as listed under each change's Specs</td></tr>
+  <tr><td>New entities: policy fields, factor kinds, pending flow, mail codes, <code>proved_at</code>, admin cookie, enrolment counts</td><td>B1/E1, E1 (B1's levels), B2, B2/E1, C1, D1, E1</td></tr>
+  <tr><td>Integration tasks: password managers · PIN hint check · relying-party docs · e2e</td><td>A3 · C1 · B1 · each change its own part</td></tr>
+  <tr><td>§1 One sign-in setting</td><td>B1 (sign-up, passkey checkbox), E1 (switches)</td></tr>
+  <tr><td>§2 The sign-in flow</td><td>A3 (pages 1–2), B2 (code paths), C1 (steps 3–5), C3 (sign-up)</td></tr>
+  <tr><td>§3 The mail code</td><td>B2; <code>second-factor</code> purpose E1</td></tr>
+  <tr><td>§4 My profile</td><td>C2</td></tr>
+  <tr><td>§5 The admin app</td><td>D1</td></tr>
+  <tr><td>§6 Words</td><td>A2 (password rules), D2 (audit words)</td></tr>
+  <tr><td>§7 Threat model, §8 holes found</td><td>the change carrying each row's requirement</td></tr>
+  <tr><td>§9 req. 1–21</td><td>1–3 A3 · 4, 6 B2 · 5 B2, reworded by E1 · 7 C1 · 8–10 B1, replaced by E1 · 11–14 B2 · 15 B2/B3/C1 · 16 C2 · 17 D1 · 18 A1/B3 · 19 A2 · 20–21 B1 · 22–25 E1</td></tr>
+  <tr><td>§10 Rejected variants</td><td>recorded in the design of the change named above; the rest archived with the proposal</td></tr>
+</table>
+
+<div class="open">
+<h2>Open, and who settles it</h2>
+<table>
+  <tr><th>Open question (index Open list)</th><th>Settled by</th></tr>
+  <tr><td>None: every question is decided (see each change's Settles).</td><td>—</td></tr>
+</table>
+</div>
+</main>
+</body>
+</html>

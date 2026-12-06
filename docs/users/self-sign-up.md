@@ -7,9 +7,9 @@ order: 8
 ## Overview
 
 Self sign-up lets people create their own account from the sign-in page, instead of waiting for an
-administrator. It is **off** unless you switch it on. It is configured with three fields of the
-[sign-in policy](/docs/users/sign-in-policy/), on the default (Settings › Sign-up) or per client
-(the client's Sign-in tab):
+administrator. It is **off** unless you switch it on. It is configured with three server-wide
+settings on **Settings › Sign-in**, beside the [sign-in setting](/docs/users/sign-in-policy/); they
+are the same for every application:
 
 | Field | Meaning |
 |---|---|
@@ -17,47 +17,38 @@ administrator. It is **off** unless you switch it on. It is configured with thre
 | Sign-up folder | The folder new accounts are created in. Required: without an existing folder, sign-up stays closed. |
 | Require approval | Whether a new account must be approved by an administrator before it can sign in. |
 
-Like the other policy fields, each can be set on the default, overridden by a client if the default
-allows it, or locked by the default.
+Sign-up is **open** exactly when **Allow sign-up** is on and the **sign-up folder** exists. Then
+every sign-in page offers it, whichever application sent the user (or none). There are no
+per-client sign-up settings: an application that should not take strangers simply does not list the
+sign-up folder under Who may sign in (see [What a new user can reach](#what-a-new-user-can-reach)).
 
-Sign-up is **open** for a page exactly when the effective **Allow sign-up** is on and the effective
-**sign-up folder** exists.
-
-## Which settings apply
-
-The sign-in page knows which application sent the user (from the return address). If it is a
-client, that client's effective settings apply; otherwise (someone signing in to My profile, or to
-the admin app) the default's.
-
-Example: the default lets clients override all sign-up fields and leaves sign-up off. The client
-`crm` sets Allow sign-up on and its own folder `crm-signups`.
-
-| User arrives from | Sign-up offered? | Account created in |
-|---|---|---|
-| crm | yes | `crm-signups` |
-| the wiki (no own setting) | no | — |
-| My profile | no | — |
-
-Setting a sign-up folder needs `create` on that folder, besides `write` on the policy's object.
+Setting a sign-up folder needs `create` on that folder, besides `write` on the root folder.
 
 ## The flow, step by step
 
-![The sign-up flow: /login, "Create one", the /signup form, the "Check your email" page; the email link (valid 24 hours) opens /signup/verify, where the user confirms with their password. Without approval the account is created and the user signed in and sent back to the application; with approval the account is created and awaits approval, approvers are emailed, and once an administrator approves the user is emailed "you may sign in"](./self-sign-up-flow.svg)
+![The sign-up flow: /login, "Create one", the /signup form, the "Check your email" page; the email link (valid 24 hours) opens /signup/verify, where the user confirms the account. Without approval the account is created, the user chooses a password, adds what the sign-in setting requires and is sent back to the application; with approval the account is created and awaits approval, approvers are emailed, and once an administrator approves the user is emailed "you may sign in"](./self-sign-up-flow.svg)
 
-1. **The form** asks for a username, an email address, an optional display name (defaults to the
-   username) and the password twice. The usual rules apply: unique username, valid email, password
-   of at least 6 characters.
+1. **The form** asks for a username, an email address and an optional display name (defaults to the
+   username). No password: that comes after the link (step 4). The usual rules apply: unique
+   username, valid email.
 2. **Nothing is stored yet.** The idp emails a link to the address and shows a page saying so. It says
    the same thing whether or not the address already belongs to someone, so the form cannot be used to
    find out who has an account. The email contains nothing the visitor typed except inside the link.
-3. **The link** is valid for **24 hours**. Opening it shows a confirmation form that asks for the
-   password chosen in step 1. Merely opening the link creates nothing (mail scanners that follow links
-   do no harm), and someone who intercepts the link cannot use it without the password.
+3. **The link** is valid for **24 hours**. Opening it shows "Create the account nina
+   (nina@example.org)?" with a **Create account** button. Merely opening the link creates nothing
+   (mail scanners that follow links do no harm). The link is as good as the mailbox it went to: whoever
+   reads that mailbox can use it, as with a "Forgot your password?" code.
 4. **Confirming creates the account**, enabled, in the sign-up folder that applies **at that moment**,
    with its email address **verified** (the link proved it): the user is never asked to confirm it
    again at sign-in, and applications see `email_verified: true`.
-   - Without approval: the user is signed in and sent back to the application.
-   - With approval: the page says the account awaits approval; no session is created.
+   - Without approval: the sign-in continues for the new account: **Choose a password** ("At least 8
+     characters. Not your name or email."), then whatever the [sign-in setting](/docs/users/sign-in-policy/)
+     requires (with the built-in second factors: **Add a second factor**, an authenticator app or a
+     passkey, and the recovery codes), then the user is signed in and sent back to the application.
+     No further code is mailed: the link already proved the address. If the user stops halfway,
+     the account exists without a password; the next sign-in mails a code and asks for one.
+   - With approval: the page says the account awaits approval; no session is created, and no
+     password yet.
 
 If something changed in between, the confirmation says so: the username was taken meanwhile (the form
 comes back to choose another), the account was already created ("account exists, sign in"), or sign-up
@@ -65,8 +56,10 @@ was switched off ("sign-up is not offered").
 
 ## Approval
 
-A user awaiting approval is **not active**: signing in with the correct password shows "your account
-awaits approval" instead of signing in. A wrong password gets the usual failure.
+A user awaiting approval is **not active** and has no password yet: the sign-in page gets nowhere
+(no code is mailed to an inactive account). Once approved, the user is mailed that they may sign in;
+their first sign-in mails a code to their (verified) address, then asks them to choose a password and
+add what the sign-in setting requires.
 
 **Who is asked.** When an account is created awaiting approval, every active user holding `write` on
 the new user is emailed its name, email, folder and a link to it in the admin app. In practice: the
@@ -97,11 +90,10 @@ user sitting in the sign-up folder would have:
 - **Access entries** whose principal is the sign-up folder or a folder above it, the root folder
   included.
 
-The Sign-in sections help: they name the clients that admit users of the effective sign-up folder,
-warn on a client whose own list does not admit them ("users who sign up cannot sign in to …"), and
-warn when sign-up is on but the folder is missing or deleted.
+The Sign-up section helps: it names the clients that admit users of the sign-up folder ("Users who
+sign up can sign in to: …"), and warns when sign-up is on but the folder is missing or deleted.
 
-Example with the folder layout `/people/signups` as the default's sign-up folder:
+Example with the folder layout `/people/signups` as the sign-up folder:
 
 | Client's Who may sign in | Does a new sign-up get in? |
 |---|---|
@@ -118,13 +110,12 @@ approval.
 
 ## Deleted or missing sign-up folder
 
-If the sign-up folder is deleted, sign-up closes for every scope that uses it, and the Sign-in section
-shows the folder as deleted and warns that nobody can sign up. It does **not** fall back to the
-default's folder or anyone else's. Pick a new folder to reopen it.
+If the sign-up folder is deleted, sign-up closes, and the Sign-up section shows the folder as deleted
+and warns that nobody can sign up. It does **not** fall back to another folder. Pick a new folder to
+reopen it.
 
 ## Abuse limits
 
 - Sign-up requests are throttled per email address and per network address, like sign-in.
 - The idp sends at most 30 sign-up emails per minute in total; beyond that, requests are answered as
   usual but no email goes out.
-- The confirmation's password check is throttled per link.

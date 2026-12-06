@@ -73,8 +73,8 @@ type TOTPSetup struct {
 }
 
 type totpState struct {
-	Seed    []byte    `json:"seed"`
-	Session uuid.UUID `json:"session"`
+	Seed []byte    `json:"seed"`
+	Flow uuid.UUID `json:"flow"` // the sign-in flow's enrolment: the flow
 }
 
 func (s *Service) host() string {
@@ -82,26 +82,21 @@ func (s *Service) host() string {
 	return u.Hostname()
 }
 
-// BeginTOTP makes a new seed for the caller and stores nothing.
-func (s *Service) BeginTOTP(ctx context.Context, cur *Current) (TOTPSetup, error) {
-	var n int64
-	if err := s.db.WithContext(ctx).Model(&totpSecret{}).Where("user_id = ?", cur.User.ID).Count(&n).Error; err != nil {
-		return TOTPSetup{}, err
-	} else if n > 0 {
-		return TOTPSetup{}, ErrTOTPExists
-	}
+// newTOTP makes a new seed for u, sealed with bind (its flow).
+func (s *Service) newTOTP(u directory.User, bind totpState) (TOTPSetup, error) {
 	seed := make([]byte, seedBytes)
 	_, _ = rand.Read(seed)
 	secret := b32.EncodeToString(seed)
 	host := s.host()
-	uri := "otpauth://totp/" + url.PathEscape(host) + ":" + url.PathEscape(cur.User.Username) +
+	uri := "otpauth://totp/" + url.PathEscape(host) + ":" + url.PathEscape(u.Username) +
 		"?" + url.Values{"secret": {secret}, "issuer": {host}}.Encode()
 	code, err := qr.Encode(uri, qr.M)
 	if err != nil {
 		return TOTPSetup{}, err
 	}
 	code.Scale = 4
-	state, err := s.cfg.Keys.Seal("totp-enrol", totpState{Seed: seed, Session: cur.Session.ID}, stateTTL)
+	bind.Seed = seed
+	state, err := s.cfg.Keys.Seal("totp-enrol", bind, stateTTL)
 	if err != nil {
 		return TOTPSetup{}, err
 	}
@@ -109,51 +104,6 @@ func (s *Service) BeginTOTP(ctx context.Context, cur *Current) (TOTPSetup, error
 		Secret: secret, URI: uri, State: state,
 		QR: "data:image/png;base64," + base64.StdEncoding.EncodeToString(code.PNG()),
 	}, nil
-}
-
-// ConfirmTOTP stores the seed of state once code is right for it. It returns the recovery codes
-// when a set was issued (the user had no second factor), and then ends the user's other sessions.
-func (s *Service) ConfirmTOTP(ctx context.Context, cur *Current, state, code string) ([]string, error) {
-	var st totpState
-	if err := s.cfg.Keys.Open("totp-enrol", state, &st); err != nil || st.Session != cur.Session.ID || len(st.Seed) != seedBytes {
-		return nil, ErrInvalidState
-	}
-	step := matchStep(st.Seed, code, s.now(), -1)
-	if step < 0 {
-		return nil, ErrWrongCode
-	}
-	u := cur.User
-	var codes []string
-	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := lockUser(tx, u.ID); err != nil {
-			return err
-		}
-		var n int64
-		if err := tx.Model(&totpSecret{}).Where("user_id = ?", u.ID).Count(&n).Error; err != nil {
-			return err
-		} else if n > 0 {
-			return ErrTOTPExists
-		}
-		first, err := HasSecondFactor(tx, u.ID)
-		if err != nil {
-			return err
-		}
-		row := totpSecret{UserID: u.ID, Secret: s.cfg.Keys.Encrypt(kek.TOTPSeed, st.Seed, totpAAD(u.ID)), LastStep: step, CreatedAt: s.ts()}
-		if err := tx.Create(&row).Error; err != nil {
-			return s.duplicate(ctx, err, &totpSecret{}, "user_id = ?", u.ID, ErrTOTPExists)
-		}
-		if err := s.dir.Record(tx, actorOf(u), "user.mfa.totp.add", u.ID, directory.KindUser, nil, nil); err != nil {
-			return err
-		}
-		if !first {
-			codes, err = s.firstFactor(tx, cur)
-		}
-		return err
-	})
-	if err != nil {
-		return nil, err
-	}
-	return codes, nil
 }
 
 // duplicate turns an insert error into dup when a row matching where exists after all (a
@@ -164,19 +114,6 @@ func (s *Service) duplicate(ctx context.Context, err error, model any, where str
 		return dup
 	}
 	return err
-}
-
-// firstFactor is what adding a user's first second factor does: a set of recovery codes, every
-// other session of the user ended (design.md Decision 11) and every offline sign-in of the user to
-// clients revoked, the current session's included.
-func (s *Service) firstFactor(tx *gorm.DB, cur *Current) ([]string, error) {
-	if err := tx.Where("user_id = ? AND id <> ?", cur.User.ID, cur.Session.ID).Delete(&Session{}).Error; err != nil {
-		return nil, err
-	}
-	if err := s.credentialChanged(tx, cur.User.ID); err != nil {
-		return nil, err
-	}
-	return s.issueRecoveryCodes(tx, cur.User)
 }
 
 // TOTPCreatedAt is when the user's TOTP secret was set up, nil when there is none.
@@ -191,21 +128,31 @@ func (s *Service) TOTPCreatedAt(ctx context.Context, userID uuid.UUID) (*time.Ti
 	return &row.CreatedAt, nil
 }
 
-// RemoveTOTP deletes the user's TOTP secret, and the recovery codes with the last factor.
-func (s *Service) RemoveTOTP(ctx context.Context, actor directory.Actor, userID uuid.UUID) error {
-	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := lockUser(tx, userID); err != nil {
+// RemoveTOTP deletes the TOTP secret of cur's user from My profile, and the recovery codes with
+// the last second factor, as RemovePasskey does.
+func (s *Service) RemoveTOTP(ctx context.Context, cur *Current) error {
+	if !s.Proved(cur) {
+		return ErrProofRequired
+	}
+	u, removed := cur.User, false
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := lockUser(tx, u.ID); err != nil {
 			return err
 		}
-		res := tx.Where("user_id = ?", userID).Delete(&totpSecret{})
+		res := tx.Where("user_id = ?", u.ID).Delete(&totpSecret{})
 		if res.Error != nil || res.RowsAffected == 0 {
 			return res.Error
 		}
-		if err := s.dir.Record(tx, actor, "user.mfa.totp.remove", userID, directory.KindUser, nil, nil); err != nil {
+		removed = true
+		if err := s.dir.Record(tx, actorOf(u), "user.mfa.totp.remove", u.ID, directory.KindUser, nil, nil); err != nil {
 			return err
 		}
-		return factorRemoved(tx, userID)
+		return s.factorRemoved(tx, cur)
 	})
+	if err == nil && removed {
+		s.SettingsChanged(u)
+	}
+	return err
 }
 
 // checkTOTP accepts code for the user once: the step it matched is recorded by a conditional

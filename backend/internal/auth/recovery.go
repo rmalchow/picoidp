@@ -6,6 +6,7 @@ import (
 	"encoding/base32"
 	"encoding/hex"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -61,9 +62,14 @@ func (s *Service) issueRecoveryCodes(tx *gorm.DB, u directory.User) ([]string, e
 	return codes, nil
 }
 
-// IssueRecoveryCodes replaces the caller's recovery codes; without a second factor it is
-// ErrNoSecondFactor.
+// IssueRecoveryCodes replaces the caller's recovery codes from My profile; it needs a recent proof
+// (ErrProofRequired), and without a second factor it is ErrNoSecondFactor. Like every factor
+// change it ends the caller's other sessions, offline sign-ins and mail codes, and mails the
+// caller (review L5).
 func (s *Service) IssueRecoveryCodes(ctx context.Context, cur *Current) ([]string, error) {
+	if !s.Proved(cur) {
+		return nil, ErrProofRequired
+	}
 	var codes []string
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := lockUser(tx, cur.User.ID); err != nil {
@@ -76,10 +82,16 @@ func (s *Service) IssueRecoveryCodes(ctx context.Context, cur *Current) ([]strin
 		if !has {
 			return ErrNoSecondFactor
 		}
-		codes, err = s.issueRecoveryCodes(tx, cur.User)
-		return err
+		if codes, err = s.issueRecoveryCodes(tx, cur.User); err != nil {
+			return err
+		}
+		return s.endOthers(tx, cur.User.ID, &cur.Session.ID)
 	})
-	return codes, err
+	if err != nil {
+		return nil, err
+	}
+	s.SettingsChanged(cur.User)
+	return codes, nil
 }
 
 // useRecoveryCode consumes one of the user's codes; false when it is none of them.
@@ -98,11 +110,50 @@ func (s *Service) RecoveryCodesLeft(ctx context.Context, userID uuid.UUID) (int,
 	return int(n), err
 }
 
-// factorRemoved deletes the user's recovery codes once no second factor is left.
-func factorRemoved(tx *gorm.DB, userID uuid.UUID) error {
-	has, err := HasSecondFactor(tx, userID)
-	if err != nil || has {
+// ProofWindow is how long a proof of a held factor lets My profile remove a factor or issue
+// recovery codes (rework-sign-in §4).
+const ProofWindow = 5 * time.Minute
+
+// Proved reports whether cur's session proved a factor its user holds, or enrolled one, within
+// ProofWindow: a TOTP code or a passkey, or a recovery code followed by a confirm code, at a
+// sign-in, a step-up or a "Confirm it's you" link.
+func (s *Service) Proved(cur *Current) bool {
+	return s.provedNow(cur.Session.ProvedAt)
+}
+
+func (s *Service) provedNow(p *time.Time) bool {
+	return p != nil && !s.now().After(p.Add(ProofWindow))
+}
+
+// SessionProved is Proved for the session id: false for a session that is gone. The admin
+// session is made only from a session that passes it (admin-session design.md).
+func (s *Service) SessionProved(ctx context.Context, id uuid.UUID) (bool, error) {
+	var ss []Session
+	if err := s.db.WithContext(ctx).Select("id", "proved_at").Where("id = ?", id).Limit(1).Find(&ss).Error; err != nil || len(ss) == 0 {
+		return false, err
+	}
+	return s.provedNow(ss[0].ProvedAt), nil
+}
+
+// ClearProof forgets the session's last proof, so that nothing made from a proof (an admin
+// session) is made again without a new one: the admin sign-out.
+func (s *Service) ClearProof(ctx context.Context, id uuid.UUID) error {
+	return s.db.WithContext(ctx).Model(&Session{}).Where("id = ?", id).Update("proved_at", nil).Error
+}
+
+// factorRemoved is what removing a factor in My profile does besides the removal (rework-sign-in
+// §9 req. 15): the recovery codes go with the last second factor, and the other sessions of cur's
+// user, every sign-in made with offline_access and the user's mail codes end. The caller mails
+// SettingsChanged after the commit.
+func (s *Service) factorRemoved(tx *gorm.DB, cur *Current) error {
+	has, err := HasSecondFactor(tx, cur.User.ID)
+	if err != nil {
 		return err
 	}
-	return tx.Where("user_id = ?", userID).Delete(&recoveryCode{}).Error
+	if !has {
+		if err := tx.Where("user_id = ?", cur.User.ID).Delete(&recoveryCode{}).Error; err != nil {
+			return err
+		}
+	}
+	return s.endOthers(tx, cur.User.ID, &cur.Session.ID)
 }

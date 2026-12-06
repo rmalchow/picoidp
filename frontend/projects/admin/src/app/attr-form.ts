@@ -113,121 +113,125 @@ function toApi(f: Field, v: FormValue): unknown {
     @if (generalError(); as e) { <p class="kit-msg bad" role="alert">{{ e }}</p> }
     <!-- One layout in both modes: every field keeps its cell, its label and a box of the same height;
          editing swaps the box's content for a control, nothing moves. -->
-    <form [id]="formId" novalidate (submit)="save($event)">
-      @for (g of groups(); track $index) {
-        @if (g.name) { <h3 class="adm-group">{{ g.name }}</h3> }
-        <div class="adm-fields">
-          @for (f of shownFields(g.fields); track f.key) {
-            @let edit = editing() && !f.readonly;
-            @let split = f.type === 'lines' || f.type === 'multi' || !!f.link || !!f.pair;
-            <div [class.split]="split" [class.wide]="!!f.wide">
-              <label class="adm-label" [attr.for]="edit && f.type !== 'multi' && f.type !== 'lines' ? formId + f.key : null">{{ f.label }}@if (f.required && editing()) {<span class="req" aria-hidden="true">*</span>}@if (f.mark?.(values()); as m) { <span [class]="'pill mark ' + m.tone" [attr.title]="m.why">{{ m.text }}</span>}</label>
-              <div class="adm-ctl">
-                @if (edit) {
-                  @switch (f.type) {
-                    @case ('toggle') {
-                      <div class="adm-pair">
-                        <div class="adm-box"><idp-toggle [checked]="!!form()[f.key]" [label]="f.toggleLabel ?? f.label" (changed)="setFlag(f.key, $event)">{{ f.toggleText }}</idp-toggle></div>
-                        @if (pairOf(f); as c) {
-                          <select [id]="formId + c.key" [attr.aria-label]="c.label" [value]="form()[c.key]" [disabled]="!!c.disabled?.(form())" (change)="setText(c.key, $event)">
-                            @for (o of c.options; track o.value) { <option [value]="o.value" [selected]="form()[c.key] === o.value">{{ o.label }}</option> }
-                          </select>
-                        }
-                      </div>
-                    }
-                    @case ('lines') {
-                      @for (l of asList(form()[f.key]); track $index; let i = $index) {
-                        <div class="adm-line">
-                          <input type="text" [value]="l" [attr.aria-label]="f.label + ' ' + (i + 1)" (input)="setLine(f.key, i, $event)" />
-                          <button type="button" class="icon-btn" [attr.aria-label]="'Remove ' + l" title="Remove" (click)="removeLine(f.key, i)"><idp-icon name="x" /></button>
+    <!-- An owner's lead column beside the fields (a user's picture), as My profile lays it out. -->
+    <div class="body">
+      <div class="lead"><ng-content select="[lead]" /></div>
+      <form [id]="formId" novalidate (submit)="save($event)">
+        @for (g of groups(); track $index) {
+          @if (g.name) { <h3 class="adm-group">{{ g.name }}</h3> }
+          <div class="adm-fields">
+            @for (f of shownFields(g.fields); track f.key) {
+              @let edit = editing() && !f.readonly;
+              @let split = f.type === 'lines' || f.type === 'multi' || !!f.link || !!f.pair;
+              <div [class.split]="split" [class.wide]="!!f.wide">
+                <label class="adm-label" [attr.for]="edit && f.type !== 'multi' && f.type !== 'lines' ? formId + f.key : null">{{ f.label }}@if (f.required && editing()) {<span class="req" aria-hidden="true">*</span>}@if (f.mark?.(values()); as m) { <span [class]="'pill mark ' + m.tone" [attr.title]="m.why">{{ m.text }}</span>}</label>
+                <div class="adm-ctl">
+                  @if (edit) {
+                    @switch (f.type) {
+                      @case ('toggle') {
+                        <div class="adm-pair">
+                          <div class="adm-box"><idp-toggle [checked]="!!form()[f.key]" [label]="f.toggleLabel ?? f.label" (changed)="setFlag(f.key, $event)">{{ f.toggleText }}</idp-toggle></div>
+                          @if (pairOf(f); as c) {
+                            <select [id]="formId + c.key" [attr.aria-label]="c.label" [value]="form()[c.key]" [disabled]="!!c.disabled?.(form())" (change)="setText(c.key, $event)">
+                              @for (o of c.options; track o.value) { <option [value]="o.value" [selected]="form()[c.key] === o.value">{{ o.label }}</option> }
+                            </select>
+                          }
                         </div>
                       }
-                      <div class="adm-line">
-                        <input type="text" [id]="formId + f.key" placeholder="Add…" [attr.aria-label]="'Add to ' + f.label" [value]="pending()[f.key] ?? ''"
-                          [attr.aria-invalid]="fieldError(f.key) ? true : null" (input)="setPending(f.key, $event)" (keydown.enter)="$event.preventDefault(); addLine(f.key)" />
-                        <button type="button" class="icon-btn" [attr.aria-label]="'Add to ' + f.label" title="Add" (click)="addLine(f.key)"><idp-icon name="plus" /></button>
-                      </div>
-                    }
-                    @case ('select') {
-                      <select [id]="formId + f.key" [value]="form()[f.key]" [disabled]="!!f.disabled?.(form())" (change)="setText(f.key, $event)">
-                        @for (o of f.options; track o.value) { <option [value]="o.value" [selected]="form()[f.key] === o.value">{{ o.label }}</option> }
-                      </select>
-                    }
-                    @case ('multi') {
-                      <div class="adm-checks" role="group" [attr.aria-label]="f.label">
-                        @for (o of f.options; track o.value) {
-                          @if (o.off?.(form()); as why) {
-                            <div class="adm-box" [attr.title]="why"><idp-toggle [checked]="has(f.key, o.value)" [disabled]="true" [label]="o.label + ': ' + why">{{ o.label }}</idp-toggle></div>
-                          } @else {
-                            <div class="adm-box"><idp-toggle [checked]="has(f.key, o.value)" (changed)="toggle(f.key, o.value, $event)">{{ o.label }}</idp-toggle></div>
+                      @case ('lines') {
+                        @for (l of asList(form()[f.key]); track $index; let i = $index) {
+                          <div class="adm-line">
+                            <input type="text" [value]="l" [attr.aria-label]="f.label + ' ' + (i + 1)" (input)="setLine(f.key, i, $event)" />
+                            <button type="button" class="icon-btn" [attr.aria-label]="'Remove ' + l" title="Remove" (click)="removeLine(f.key, i)"><idp-icon name="x" /></button>
+                          </div>
+                        }
+                        <div class="adm-line">
+                          <input type="text" [id]="formId + f.key" placeholder="Add…" [attr.aria-label]="'Add to ' + f.label" [value]="pending()[f.key] ?? ''"
+                            [attr.aria-invalid]="fieldError(f.key) ? true : null" (input)="setPending(f.key, $event)" (keydown.enter)="$event.preventDefault(); addLine(f.key)" />
+                          <button type="button" class="icon-btn" [attr.aria-label]="'Add to ' + f.label" title="Add" (click)="addLine(f.key)"><idp-icon name="plus" /></button>
+                        </div>
+                      }
+                      @case ('select') {
+                        <select [id]="formId + f.key" [value]="form()[f.key]" [disabled]="!!f.disabled?.(form())" (change)="setText(f.key, $event)">
+                          @for (o of f.options; track o.value) { <option [value]="o.value" [selected]="form()[f.key] === o.value">{{ o.label }}</option> }
+                        </select>
+                      }
+                      @case ('multi') {
+                        <div class="adm-checks" role="group" [attr.aria-label]="f.label">
+                          @for (o of f.options; track o.value) {
+                            @if (o.off?.(form()); as why) {
+                              <div class="adm-box" [attr.title]="why"><idp-toggle [checked]="has(f.key, o.value)" [disabled]="true" [label]="o.label + ': ' + why">{{ o.label }}</idp-toggle></div>
+                            } @else {
+                              <div class="adm-box"><idp-toggle [checked]="has(f.key, o.value)" (changed)="toggle(f.key, o.value, $event)">{{ o.label }}</idp-toggle></div>
+                            }
                           }
-                        }
-                      </div>
-                    }
-                    @default {
-                      <input
-                        [id]="formId + f.key"
-                        [required]="!!f.required"
-                        [type]="f.type === 'datetime' ? 'datetime-local' : f.type === 'date' ? 'date' : f.type === 'seconds' ? 'number' : f.type === 'email' ? 'email' : 'text'"
-                        [value]="form()[f.key]"
-                        [attr.placeholder]="f.placeholder || null"
-                        [attr.aria-invalid]="fieldError(f.key) ? true : null"
-                        (input)="setText(f.key, $event)"
-                      />
-                    }
-                  }
-                } @else {
-                  @switch (f.type) {
-                    @case ('toggle') {
-                      <div class="adm-pair">
-                        <div class="adm-box"><idp-toggle [checked]="!!value(f)" [readonly]="true" [label]="f.toggleLabel ?? f.label">{{ f.toggleText }}</idp-toggle></div>
-                        @if (pairOf(f); as c) {
-                          <div class="adm-box out" [class.dim]="!!c.disabled?.(form())" [attr.aria-label]="c.label"><span class="adm-text">{{ optionLabel(c) }}</span></div>
-                        }
-                      </div>
-                    }
-                    @case ('state') {
-                      @let s = state(f);
-                      <div class="adm-box"><span [class]="'pill ' + s.tone" [attr.title]="s.why">{{ s.text }}</span></div>
-                    }
-                    @case ('lines') {
-                      @for (l of asList(value(f)); track $index) {
-                        <div class="adm-line"><div class="adm-box out" [attr.title]="l"><span class="adm-text">{{ l }}</span></div></div>
-                      } @empty {
-                        <div class="adm-line"><div class="adm-box out">—</div></div>
+                        </div>
+                      }
+                      @default {
+                        <input
+                          [id]="formId + f.key"
+                          [required]="!!f.required"
+                          [type]="f.type === 'datetime' ? 'datetime-local' : f.type === 'date' ? 'date' : f.type === 'seconds' ? 'number' : f.type === 'email' ? 'email' : 'text'"
+                          [value]="form()[f.key]"
+                          [attr.placeholder]="f.placeholder || null"
+                          [attr.aria-invalid]="fieldError(f.key) ? true : null"
+                          (input)="setText(f.key, $event)"
+                        />
                       }
                     }
-                    @case ('multi') {
-                      <div class="adm-checks" role="group" [attr.aria-label]="f.label">
-                        @for (o of f.options; track o.value) {
-                          @if (o.off?.(form()); as why) {
-                            <div class="adm-box" [attr.title]="why"><idp-toggle [checked]="asList(value(f)).includes(o.value)" [disabled]="true" [label]="o.label + ': ' + why">{{ o.label }}</idp-toggle></div>
-                          } @else {
-                            <div class="adm-box"><idp-toggle [checked]="asList(value(f)).includes(o.value)" [readonly]="true">{{ o.label }}</idp-toggle></div>
+                  } @else {
+                    @switch (f.type) {
+                      @case ('toggle') {
+                        <div class="adm-pair">
+                          <div class="adm-box"><idp-toggle [checked]="!!value(f)" [readonly]="true" [label]="f.toggleLabel ?? f.label">{{ f.toggleText }}</idp-toggle></div>
+                          @if (pairOf(f); as c) {
+                            <div class="adm-box out" [class.dim]="!!c.disabled?.(form())" [attr.aria-label]="c.label"><span class="adm-text">{{ optionLabel(c) }}</span></div>
                           }
+                        </div>
+                      }
+                      @case ('state') {
+                        @let s = state(f);
+                        <div class="adm-box"><span [class]="'pill ' + s.tone" [attr.title]="s.why">{{ s.text }}</span></div>
+                      }
+                      @case ('lines') {
+                        @for (l of asList(value(f)); track $index) {
+                          <div class="adm-line"><div class="adm-box out" [attr.title]="l"><span class="adm-text">{{ l }}</span></div></div>
+                        } @empty {
+                          <div class="adm-line"><div class="adm-box out">—</div></div>
                         }
-                      </div>
-                    }
-                    @default {
-                      <div class="adm-box out" [class.dim]="!!f.disabled?.(form())" [attr.title]="text(f)">
-                        @if (f.link && value(f)) {
-                          <a class="ext adm-text" [href]="asString(value(f))" target="_blank" rel="noopener noreferrer">{{ value(f) }} <idp-icon name="external-link" /></a>
-                        } @else {
-                          <span class="adm-text">{{ text(f) }}</span>
-                        }
-                      </div>
+                      }
+                      @case ('multi') {
+                        <div class="adm-checks" role="group" [attr.aria-label]="f.label">
+                          @for (o of f.options; track o.value) {
+                            @if (o.off?.(form()); as why) {
+                              <div class="adm-box" [attr.title]="why"><idp-toggle [checked]="asList(value(f)).includes(o.value)" [disabled]="true" [label]="o.label + ': ' + why">{{ o.label }}</idp-toggle></div>
+                            } @else {
+                              <div class="adm-box"><idp-toggle [checked]="asList(value(f)).includes(o.value)" [readonly]="true">{{ o.label }}</idp-toggle></div>
+                            }
+                          }
+                        </div>
+                      }
+                      @default {
+                        <div class="adm-box out" [class.dim]="!!f.disabled?.(form())" [attr.title]="text(f)">
+                          @if (f.link && value(f)) {
+                            <a class="ext adm-text" [href]="asString(value(f))" target="_blank" rel="noopener noreferrer">{{ value(f) }} <idp-icon name="external-link" /></a>
+                          } @else {
+                            <span class="adm-text">{{ text(f) }}</span>
+                          }
+                        </div>
+                      }
                     }
                   }
-                }
-                @if (fieldError(f.key); as m) { <div class="kit-field-error">{{ m }}</div> }
-                @if (pairOf(f); as c) { @if (fieldError(c.key); as m) { <div class="kit-field-error">{{ m }}</div> } }
-                @if (f.hint) { <div class="muted hint">{{ f.hint }}</div> }
+                  @if (fieldError(f.key); as m) { <div class="kit-field-error">{{ m }}</div> }
+                  @if (pairOf(f); as c) { @if (fieldError(c.key); as m) { <div class="kit-field-error">{{ m }}</div> } }
+                  @if (f.hint) { <div class="muted hint">{{ f.hint }}</div> }
+                </div>
               </div>
-            </div>
-          }
-        </div>
-      }
-    </form>
+            }
+          </div>
+        }
+      </form>
+    </div>
   `,
   styles: `
     /* Colours, border and the disabled look come from the kit (_forms.scss); here only the width. */
@@ -239,7 +243,13 @@ function toApi(f: Field, v: FormValue): unknown {
     .adm-pair { display: flex; align-items: center; gap: var(--space-3); }
     .adm-pair > .adm-box:first-child { flex: none; }
     .adm-pair > :nth-child(2) { flex: 1; min-width: 0; }
-    form { display: flex; flex-direction: column; gap: var(--space-4); }
+    form { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+    /* With a lead (a user's picture): the form takes two thirds, the lead the right third. */
+    .body { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--space-5); align-items: start; }
+    .lead { order: 2; }
+    .lead:empty { display: none; }
+    .body:has(> .lead:empty) { grid-template-columns: minmax(0, 1fr); }
+    @media (max-width: 40rem) { .body { grid-template-columns: minmax(0, 1fr); } .lead { order: 0; } }
     /* Groups read as blocks: a rule and air above each further heading, the heading close to its fields. */
     .adm-group { margin-bottom: calc(-1 * var(--space-2)); }
     .adm-group:not(:first-child) { margin-top: calc(var(--space-2) + var(--space-3)); padding-top: var(--space-3); border-top: 1px solid var(--color-border);
@@ -276,7 +286,8 @@ export class AttrForm {
   readonly changed = output<DirObject>();
 
   protected readonly formId = `attrs-${++AttrForm.seq}-`;
-  protected readonly editing = signal(false);
+  /** In edit mode; read by owners whose lead column has edit-only actions (a user's Remove picture). */
+  readonly editing = signal(false);
   protected readonly busy = signal(false);
   protected readonly error = signal<ApiError | null>(null);
   private readonly draft = signal<Record<string, FormValue> | null>(null);

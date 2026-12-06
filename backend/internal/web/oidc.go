@@ -15,8 +15,9 @@ import (
 )
 
 const (
-	msgBadAuthorize = "This sign-in link is invalid."
-	msgBadLogout    = "This sign-out link is invalid."
+	msgBadAuthorize  = "This sign-in link is invalid."
+	msgReturnTooLong = "This sign-in link is too long. Go back to the application and start again."
+	msgBadLogout     = "This sign-out link is invalid."
 )
 
 // authorize is GET /oauth2/authorize: every protocol decision is oidc's (design.md Decision 6).
@@ -38,13 +39,22 @@ func (h *handler) authorize(w http.ResponseWriter, r *http.Request, st *state) {
 	case oidc.StepUp:
 		redirect(w, "/login/mfa?return="+url.QueryEscape(res.URL))
 	case oidc.SecondFactorNeeded:
+		// The way on is an enrolment link back to the request (enrolment-in-sign-in design.md).
+		pol, err := h.dir.Policy(r.Context())
+		if err != nil {
+			h.fail(w, r, err)
+			return
+		}
 		v := &view{st: st,
-			Notice: res.ClientName + " requires two-step sign-in. Set up an authenticator app or a passkey in your profile.",
-			Link:   "/profile/security", LinkText: "Set up two-step sign-in"}
+			Notice: res.ClientName + " requires two-step sign-in. " + secondFactorWays(pol),
+			Link:   enrolLink(auth.EnrolSecondFactor, res.URL), LinkText: "Set up two-step sign-in"}
 		if res.Passkey {
-			v.Notice, v.LinkText = res.ClientName+" requires a passkey. Add a passkey in your profile.", "Add a passkey"
+			v.Notice, v.Link, v.LinkText = res.ClientName+" requires a passkey. Add one.", enrolLink(auth.EnrolPasskey, res.URL), "Add a passkey"
 		}
 		h.render(w, r, http.StatusForbidden, "notice", v)
+	case oidc.Proof:
+		// The admin entry needs a fresh proof: "Confirm it's you", back to the request.
+		redirect(w, enrolLink(auth.EnrolProof, res.URL))
 	case oidc.Denied:
 		h.render(w, r, http.StatusForbidden, "notice", &view{st: st,
 			Notice: "You have no access to " + res.ClientName + ". If you are signed in with the wrong account, sign out and try again.",
@@ -53,6 +63,36 @@ func (h *handler) authorize(w http.ResponseWriter, r *http.Request, st *state) {
 		w.Header().Set("Location", res.URL)
 		w.WriteHeader(http.StatusSeeOther)
 	}
+}
+
+// secondFactorWays says what the second-factor methods switched on offer, as a sentence.
+func secondFactorWays(pol directory.SignInPolicy) string {
+	var add []string
+	if pol.On(directory.MethodTOTP) {
+		add = append(add, "an authenticator app")
+	}
+	if pol.On(directory.MethodPasskey) {
+		add = append(add, "a passkey")
+	}
+	out := ""
+	if len(add) > 0 {
+		out = "Add " + strings.Join(add, " or ")
+	}
+	if pol.On(directory.MethodMail) {
+		if out == "" {
+			return "Use a code by mail."
+		}
+		out += ", or use a code by mail"
+	}
+	if out == "" {
+		return ""
+	}
+	return out + "."
+}
+
+// enrolLink is the enrolment link adding wish and returning to ret.
+func enrolLink(wish, ret string) string {
+	return "/login?enrol=" + wish + "&return=" + url.QueryEscape(ret)
 }
 
 // rpLogout is GET and POST /oauth2/logout, RP-initiated logout (design.md Decision 14).

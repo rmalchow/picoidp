@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Settings › Sign-in: mockups</title>
+<style>
+  :root { --accent: #1d6b57; --ink: #1d2327; --muted: #5f6b72; --line: #e3e6e8; --bg: #f4f5f6; --card: #fff; --soft: #eef1f2; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, sans-serif; color: var(--ink); background: var(--bg); }
+  main { max-width: 1060px; margin: 0 auto; padding: 24px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .lead { color: var(--muted); margin: 0 0 24px; }
+  .variant { margin: 0 0 40px; }
+  .variant > h2 { font-size: 15px; margin: 0 0 4px; }
+  .variant > p.why { color: var(--muted); margin: 0 0 10px; }
+  .tabs { display: flex; gap: 24px; border-bottom: 1px solid var(--line); margin-bottom: 16px; }
+  .tabs span { padding: 8px 4px; color: var(--muted); font-weight: 600; }
+  .tabs .cur { color: var(--accent); border-bottom: 2px solid var(--accent); }
+  .card { background: var(--card); border-radius: 10px; padding: 20px 24px; margin-bottom: 14px; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+  .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+  .head h3 { margin: 0; font-size: 16px; }
+  .btn { border: 1px solid #b9c0c4; border-radius: 6px; padding: 6px 14px; background: #fff; font-weight: 600; font-size: 13px; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .muted { color: var(--muted); }
+  .small { font-size: 12.5px; }
+  code { font: 12.5px ui-monospace, monospace; background: var(--soft); padding: 1px 4px; border-radius: 4px; }
+  /* bands */
+  .band { display: grid; grid-template-columns: 260px 1fr; gap: 28px; padding: 6px 0; }
+  .band + .band { border-top: 1px solid var(--line); padding-top: 16px; margin-top: 10px; }
+  .row { display: grid; grid-template-columns: 200px 1fr; align-items: start; gap: 16px; padding: 8px 0; }
+  .row > .lbl { padding-top: 1px; }
+  .row + .row { border-top: 1px dashed var(--line); }
+  .lbl { font-weight: 600; }
+  /* step bar */
+  .steps { display: inline-flex; border-radius: 999px; overflow: hidden; border: 1px solid var(--line); }
+  .steps span { padding: 6px 16px; font-weight: 600; font-size: 13px; color: var(--muted); background: #fff; }
+  .steps span.on { background: var(--accent); color: #fff; }
+  .steps span.on + span.on { border-left: 1px solid rgba(255,255,255,.35); }
+  /* toggle */
+  .tg { display: inline-flex; align-items: center; gap: 10px; }
+  .tg i { width: 34px; height: 20px; border-radius: 999px; background: #c9cfd2; position: relative; display: inline-block; }
+  .tg i::after { content: ""; position: absolute; width: 16px; height: 16px; border-radius: 50%; background: #fff; top: 2px; left: 2px; }
+  .tg.on i { background: var(--accent); }
+  .tg.on i::after { left: 16px; }
+  /* level cards */
+  .levels { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .level { border: 1.5px solid var(--line); border-radius: 10px; padding: 14px; position: relative; }
+  .level.sel { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(29,107,87,.12); }
+  .level .t { font-weight: 700; margin-bottom: 2px; }
+  .level .k { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+  .level ul { margin: 8px 0 0; padding: 0; list-style: none; font-size: 13px; }
+  .level li { padding: 2px 0; }
+  .level .radio { position: absolute; right: 12px; top: 12px; width: 16px; height: 16px; border-radius: 50%; border: 2px solid #b9c0c4; }
+  .level.sel .radio { border: 5px solid var(--accent); }
+  /* matrix */
+  table.who { border-collapse: collapse; width: 100%; font-size: 13px; }
+  table.who th, table.who td { padding: 7px 10px; border-bottom: 1px solid var(--line); text-align: left; }
+  table.who th { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 600; }
+  .ok { color: #1d7a3e; font-weight: 700; }
+  .no { color: #a33b2f; font-weight: 700; }
+  .chip { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; background: var(--soft); color: var(--muted); }
+  .chip.two { background: #e2f1ea; color: #1d6b57; }
+  /* sentence */
+  .sentence { font-size: 16px; line-height: 2.2; }
+  .select { display: inline-block; border: 1.5px solid var(--accent); border-radius: 6px; padding: 2px 10px; font-weight: 700; color: var(--accent); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .note { border-left: 3px solid var(--accent); background: #f1f7f5; padding: 8px 12px; border-radius: 0 6px 6px 0; font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+<h1>Settings › Sign-in: four mockups</h1>
+<p class="lead">The same content (bar, "passkeys alone" switch, sign-up) presented four ways, shown in reading mode. Pick one, or mix and match.</p>
+
+<!-- A ----------------------------------------------------------------- -->
+<section class="variant">
+  <h2>A · Bands, as before</h2>
+  <p class="why">The previous design: explanation on the left, labelled rows on the right, a filled bar. Calm and familiar; text stays short.</p>
+  <div class="tabs"><span class="cur">Sign-in</span><span>Theming</span></div>
+  <div class="card">
+    <div class="head"><h3>Sign-in</h3><span class="btn">✎ Edit</span></div>
+    <div class="band">
+      <div class="muted small">What every sign-in must include: for applications, the administration and My profile.</div>
+      <div>
+        <div class="row">
+          <div class="lbl">Required sign-in</div>
+          <div>
+            <span class="steps"><span class="on">Password</span><span class="on">+ Second factor</span><span>Passkey</span></span>
+            <div class="muted small" style="margin-top:6px">Accepted: password + authenticator code, password + passkey, or a recovery code.</div>
+          </div>
+        </div>
+        <div class="row">
+          <div class="lbl">Passkeys sign in alone</div>
+          <div><span class="tg"><i></i><span class="muted">Off: a passkey always comes after the password</span></span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="head"><h3>Sign-up</h3><span class="btn">✎ Edit</span></div>
+    <div class="band">
+      <div class="muted small">Whether people can create their own account.</div>
+      <div>
+        <div class="row"><div class="lbl">Sign-up open</div><div><span class="tg"><i></i></span></div></div>
+        <div class="row"><div class="lbl">Needs approval</div><div><span class="tg on"><i></i></span></div></div>
+        <div class="row"><div class="lbl">New accounts in</div><div><span class="chip">📁 signups</span></div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- B ----------------------------------------------------------------- -->
+<section class="variant">
+  <h2>B · Three level cards</h2>
+  <p class="why">Each level is a card saying exactly what gets in; the chosen one is highlighted. Nothing to decode; costs some height.</p>
+  <div class="tabs"><span class="cur">Sign-in</span><span>Theming</span></div>
+  <div class="card">
+    <div class="head"><h3>Every sign-in needs</h3><span class="btn">✎ Edit</span></div>
+    <div class="levels">
+      <div class="level"><span class="radio"></span><div class="k">Level 1</div><div class="t">A password</div>
+        <ul><li>Password</li><li class="muted">anything below also works</li></ul></div>
+      <div class="level sel"><span class="radio"></span><div class="k">Level 2</div><div class="t">Two factors</div>
+        <ul><li>Password + authenticator code</li><li>Password + passkey</li><li>Password + recovery code</li></ul></div>
+      <div class="level"><span class="radio"></span><div class="k">Level 3</div><div class="t">A passkey</div>
+        <ul><li>Password + passkey</li><li class="muted">phishing-resistant</li></ul></div>
+    </div>
+    <div class="row" style="margin-top:12px;border-top:1px solid var(--line)">
+      <div class="lbl">Passkeys sign in alone</div>
+      <div><span class="tg"><i></i><span class="muted">Off</span></span></div>
+    </div>
+  </div>
+</section>
+
+<!-- C ----------------------------------------------------------------- -->
+<section class="variant">
+  <h2>C · Bar + "what gets in" table</h2>
+  <p class="why">The bar stays the control; a small table below shows each way of signing in with ✓/✗ and updates while editing. Explains by example instead of text.</p>
+  <div class="tabs"><span class="cur">Sign-in</span><span>Theming</span></div>
+  <div class="card">
+    <div class="head"><h3>Sign-in</h3><span class="btn">✎ Edit</span></div>
+    <div style="display:flex;gap:24px;align-items:center;margin-bottom:14px">
+      <span class="steps"><span class="on">Password</span><span class="on">+ Second factor</span><span>Passkey</span></span>
+      <span class="tg"><i></i><span>Passkeys sign in alone</span></span>
+    </div>
+    <table class="who">
+      <tr><th>Signing in with</th><th>Counts as</th><th>Gets in</th></tr>
+      <tr><td>Password</td><td><span class="chip">one factor</span></td><td class="no">✗</td></tr>
+      <tr><td>Password + authenticator code</td><td><span class="chip two">two factors</span></td><td class="ok">✓</td></tr>
+      <tr><td>Password + passkey</td><td><span class="chip two">two factors</span></td><td class="ok">✓</td></tr>
+      <tr><td>Passkey with PIN, alone</td><td><span class="chip two">two factors</span></td><td class="muted">— switched off</td></tr>
+    </table>
+  </div>
+</section>
+
+<!-- C2 ---------------------------------------------------------------- -->
+<section class="variant">
+  <h2>C2 · Bar + allowed methods + "what gets in"</h2>
+  <p class="why">C with the methods as switches: which may start a sign-in, which may be the second step. The table follows the switches and the bar.</p>
+  <div class="tabs"><span class="cur">Sign-in</span><span>Theming</span></div>
+  <div class="card">
+    <div class="head"><h3>Sign-in</h3><span class="btn">✎ Edit</span></div>
+    <div class="row">
+      <div class="lbl">Required</div>
+      <div><span class="steps"><span class="on">One factor</span><span class="on">Two factors</span><span>Passkey</span></span></div>
+    </div>
+    <div class="row">
+      <div class="lbl">First factor</div>
+      <div style="display:flex;gap:22px;flex-wrap:wrap">
+        <span class="tg on"><i></i><span>Password <span class="muted small">(always)</span></span></span>
+        <span class="tg"><i></i><span>Passkey alone</span></span>
+      </div>
+    </div>
+    <div class="row">
+      <div class="lbl">Second factor</div>
+      <div style="display:flex;gap:22px;flex-wrap:wrap">
+        <span class="tg on"><i></i><span>Authenticator app</span></span>
+        <span class="tg on"><i></i><span>Passkey</span></span>
+        <span class="tg"><i></i><span>Code by mail</span></span>
+      </div>
+    </div>
+    <table class="who" style="margin-top:12px">
+      <tr><th>Signing in with</th><th>Counts as</th><th>Gets in</th></tr>
+      <tr><td>Password</td><td><span class="chip">one factor</span></td><td class="no">✗ needs two</td></tr>
+      <tr><td>Password + authenticator code</td><td><span class="chip two">two factors</span></td><td class="ok">✓</td></tr>
+      <tr><td>Password + passkey</td><td><span class="chip two">two factors</span></td><td class="ok">✓</td></tr>
+      <tr><td>Password + code by mail</td><td><span class="chip two">two factors</span></td><td class="muted">— switched off</td></tr>
+      <tr><td>Passkey with PIN, alone</td><td><span class="chip two">two factors</span></td><td class="muted">— switched off</td></tr>
+      <tr><td>Recovery code</td><td colspan="2" class="muted small">stands in for the authenticator app or a passkey</td></tr>
+    </table>
+    <p class="muted small" style="margin:10px 0 0">Code by mail: whoever reads the mailbox can also reset the password, so it guards against a leaked password only.</p>
+  </div>
+</section>
+
+<!-- C3 ---------------------------------------------------------------- -->
+<section class="variant">
+  <h2>C3 · Two rows of switches + "what gets in"</h2>
+  <p class="why">No bar: any second factor switched on makes the second step required. All off: the password alone.</p>
+  <div class="tabs"><span class="cur">Sign-in</span><span>Theming</span></div>
+  <div class="card">
+    <div class="head"><h3>Sign-in</h3><span class="btn">✎ Edit</span></div>
+    <div class="row">
+      <div class="lbl">First factor</div>
+      <div style="display:flex;gap:22px;flex-wrap:wrap">
+        <span class="tg on"><i></i><span>Password <span class="muted small">(always)</span></span></span>
+        <span class="tg"><i></i><span>Passkey alone</span></span>
+      </div>
+    </div>
+    <div class="row">
+      <div class="lbl">Second factor</div>
+      <div>
+        <div style="display:flex;gap:22px;flex-wrap:wrap">
+          <span class="tg on"><i></i><span>Authenticator app</span></span>
+          <span class="tg on"><i></i><span>Passkey</span></span>
+          <span class="tg"><i></i><span>Code by mail</span></span>
+        </div>
+        <div class="muted small" style="margin-top:6px">Required for everyone while any is on.</div>
+      </div>
+    </div>
+    <table class="who" style="margin-top:12px">
+      <tr><th>Signing in with</th><th>Gets in</th></tr>
+      <tr><td>Password</td><td class="no">✗ then adds a second factor</td></tr>
+      <tr><td>Password + authenticator code (or recovery code)</td><td class="ok">✓</td></tr>
+      <tr><td>Password + passkey</td><td class="ok">✓</td></tr>
+      <tr><td>Password + code by mail</td><td class="muted">— off</td></tr>
+      <tr><td>Passkey with PIN, alone</td><td class="muted">— off</td></tr>
+    </table>
+  </div>
+</section>
+
+<!-- D ----------------------------------------------------------------- -->
+<section class="variant">
+  <h2>D · One sentence</h2>
+  <p class="why">The whole setting reads as a sentence with two inline choices. Shortest; works best when there are few options, which is now the case.</p>
+  <div class="tabs"><span class="cur">Sign-in</span><span>Theming</span></div>
+  <div class="card">
+    <div class="head"><h3>Sign-in</h3><span class="btn">✎ Edit</span></div>
+    <div class="sentence">
+      Every sign-in needs <span class="select">a password + a second factor ▾</span>.<br>
+      Passkeys <span class="select">only after the password ▾</span>.
+    </div>
+    <div class="note" style="margin-top:10px">Second factor: an authenticator code, a passkey or a recovery code.</div>
+  </div>
+  <div class="card">
+    <div class="head"><h3>Sign-up</h3><span class="btn">✎ Edit</span></div>
+    <div class="sentence">
+      People <span class="select">cannot ▾</span> create their own account.
+    </div>
+  </div>
+</section>
+
+<section class="variant">
+  <h2>Shared, whichever you pick</h2>
+  <ul class="small">
+    <li>Reading and editing show the same controls in the same places (disabled vs. enabled).</li>
+    <li>While editing, one muted line: "You can only pick a level your own sign-in meets. Set back with <code>IDP_SETTING_SIGN_IN</code>."</li>
+    <li>A value fixed by configuration shows a 🔒 pill instead of an editable control.</li>
+  </ul>
+</section>
+</main>
+</body>
+</html>

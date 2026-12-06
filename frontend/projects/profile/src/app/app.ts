@@ -19,7 +19,7 @@ import { MeApi } from './me-api';
         </nav>
         <router-outlet />
       </div>
-      <idp-footer />
+      <idp-footer [version]="me.profile()?.version ?? ''" />
     </main>
   `,
   styles: `

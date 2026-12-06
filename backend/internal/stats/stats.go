@@ -28,11 +28,9 @@ var All = []Series{
 	{"password", "success"}, {"password", "failure"}, {"password", "throttled"},
 	{"passkey", "success"}, {"passkey", "failure"}, {"passkey", "throttled"},
 	{"second_factor", "success"}, {"second_factor", "failure"}, {"second_factor", "throttled"},
-	{"email_code", "success"}, {"email_code", "failure"}, {"email_code", "throttled"},
+	{"code", "success"}, {"code", "failure"}, {"code", "throttled"},
 	{"password_reset", "requested"}, {"password_reset", "throttled"},
 	{"signup", "throttled"},
-	{"signup_confirm", "throttled"},
-	{"password_change", "throttled"},
 }
 
 // Bucket is the size of a returned value: an hour or a UTC day.

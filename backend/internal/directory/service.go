@@ -29,12 +29,17 @@ type Service struct {
 	EndSessions func(tx *gorm.DB, userID uuid.UUID) error
 
 	// EmailChanged, when set (by auth.New), is called inside UpdateUser's transaction when the
-	// user's email changes; auth deletes the pending password-reset token.
+	// user's email changes; auth ends the user's mail codes.
 	EmailChanged func(tx *gorm.DB, userID uuid.UUID) error
 
 	// EndGrants, when set (by oidc.New), deletes the user's sign-ins to clients, under the same
 	// condition and in the same transaction as EndSessions.
 	EndGrants func(tx *gorm.DB, userID uuid.UUID) error
+
+	// EndPasswordlessSessions (set by auth.New) and EndPasswordlessGrants (set by oidc.New) end
+	// every session and every grant made without a password, inside UpdatePolicy's transaction
+	// when passkey sign-in is switched off.
+	EndPasswordlessSessions, EndPasswordlessGrants func(tx *gorm.DB) error
 
 	// ACL, set by access.New, keeps ACL entries in step with directory writes, inside their
 	// transaction. Unset (directory's own tests), the writes leave ACL entries alone.

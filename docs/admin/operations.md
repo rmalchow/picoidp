@@ -50,7 +50,7 @@ Behaviour changes an operator must act on, oldest first:
 | Read upwards | none | Whoever can read an object can read the folders above it (name, timestamps, own audit events). Delegates now see `/` and the path down, and may name those folders as principals. |
 | "Send groups claim" | 00013 | `groups_claim` became the toggle `send_groups`, on for existing clients. Clients that had `all` now receive only the groups listed under "Who may sign in": list them before upgrading. |
 | Theming | 00014 | New table `settings`; theme images are stored in the database, so backups grow. |
-| Sign-in policy | 00015 | Policy fields in `settings`. The default policy also governs the admin app. |
+| Sign-in policy | 00015 | Policy fields in `settings`. The default policy also governs the admin app. Replaced by the one sign-in setting (00023). |
 | Self sign-up | 00016 | `users.approved_at`; existing users are marked approved. Sign-up stays closed until configured. |
 | Short sign-up links | 00017 | New table `pending_signups`; sign-up links are short random tokens. Links mailed before the upgrade stop working ("invalid or has expired"): those users sign up again. |
 | Times in UTC | none | The process runs in UTC: `TZ` is ignored and log timestamps are UTC. A PostgreSQL URL with `TimeZone=` is refused at start: remove the parameter. |
@@ -59,6 +59,12 @@ Behaviour changes an operator must act on, oldest first:
 | Sign-in statistics | 00019 | Sign-ins (successful, failed, throttled) and self-service reset requests are now audit events, and the access log line gains `client`; both record the client address in full unless `IDP_AUDIT_CLIENT_ADDRESS` says otherwise: **set it before upgrading** if addresses must not be kept. New table `event_counts`. `audit_events.target_id` becomes nullable and gains `client_addr`: SQLite rebuilds the table, and some MariaDB versions copy it, at the first start, which takes a moment on a large trail. |
 | Database connections | none | At most 16 connections per replica: check that the database's `max_connections` covers replicas × 16. A MariaDB URL with a character set or collation variable (`character_set_*`, `collation_*`) is refused at start: remove it. |
 | Log correlation | none | `refresh token reused, sign-in revoked` is now `sign-in revoked` with `reason="refresh token already used"`: an alert on the old message should match `msg="sign-in revoked"` with that reason. Every line of a request now carries `request_id`; abandoned requests log status 499. |
+| One sign-in setting | 00023 | One server-wide bar (`password`, `second-factor`, `passkey`) and "Passkeys can sign in on their own" replace Require MFA, Require passkey, the passkey table and every per-client sign-in and sign-up setting; there is no upgrade path. The migration drops the old columns and **ends every session and application sign-in**: everyone signs in again. Remove `IDP_SETTING_REQUIRE_MFA`, `…_REQUIRE_PASSKEY`, `…_PASSKEY_KEY_UV`, `…_PASSKEY_KEY`, `…_PASSKEY_SYNCED_UV`, `…_PASSKEY_SYNCED`, `…_OVERRIDABLE` and the matching settings-file keys (they stop the start) and `IDP_PASSKEY_LEVEL` (it warns); set the sign-in setting again. See [How strongly users sign in](/docs/admin/configuration/#how-strongly-users-sign-in). |
+| Sign-in by code | 00024 | Reset links, set-password links and the email verification code-and-link are retired with their tables (`password_resets`, `email_verifications`); new table `mail_codes`, `users.code_window_until`. Links mailed before the upgrade stop working, and sign-ins in progress start over: users without a password, or who forgot it, now get a six-digit code by mail at sign-in. The mail templates are now `code`, `welcome` and `signin-changed` (adjust alerts on `reset`, `set-password`, `verify-email`); the admin API `POST /api/users/{id}/password-reset` is replaced by `POST /api/users/{id}/sign-in-mail`. The wrong-code step and statistics metric `email_code` is now `code`; older events keep the old value. See [Mail](/docs/admin/mail/). |
+| Enrolment in sign-in | 00025 | New column `sessions.proved_at`. Sign-ins now enrol what the sign-in setting needs and the user lacks (a second factor, a passkey) before the session; a recovery code leads to a mailed confirm code and an offer to replace the lost factor. |
+| My profile shows and removes | 00026 | New column `passkeys.user_verified` (false for existing passkeys until their next use with PIN, fingerprint or face). My profile no longer adds factors or changes the password (links into the sign-in instead); removing a factor or a new set of recovery codes needs a second factor used within 5 minutes. |
+| Email-only sign-up | 00027 | Drops `pending_signups.password_hash`. The sign-up form takes no password; the link creates the account and the user chooses a password in the sign-in that follows. A pending sign-up made before keeps working that way. |
+| Sign-in methods | 00028 | The bar is replaced by switches: "Passkey alone" (unchanged) and the second factors that count, any of authenticator app, passkey and code by mail (`IDP_SETTING_SECOND_FACTORS=totp,passkey,mail` or `none`; settings file `second_factors: [totp, passkey]` or `[]`). Sessions and application sign-ins store the kinds of factor a sign-in proved, judged against the switches as they are now. There is no upgrade path: the migration drops `settings.sign_in`, adds `settings.second_factors` (built-in: authenticator app and passkey) and **ends every session and application sign-in**: everyone signs in again. Remove `IDP_SETTING_SIGN_IN` and the settings-file key `sign_in` (they stop the start) and set `IDP_SETTING_SECOND_FACTORS` / `second_factors` instead if the setting is configured. `/login/mfa/cancel` and "Lost your passkey?" are gone. See [How strongly users sign in](/docs/admin/configuration/#how-strongly-users-sign-in). |
 
 ## Backups
 
@@ -131,7 +137,7 @@ mariadb -h db -u idp -p idp < idp-2026-12-04.sql
 - Start the **same image version** the backup was made with, or a newer one (which migrates). An
   older one refuses to start.
 - Use the pepper and key encryption key that were current when the backup was made.
-- Sessions, refresh tokens and reset links are restored as they were: sign-ins made after the backup
+- Sessions, refresh tokens and mail codes are restored as they were: sign-ins made after the backup
   are gone, older ones may come back. If the restore follows a compromise, sign everyone out
   (`DELETE FROM sessions; DELETE FROM grants;`).
 - Signing keys created after the backup are gone; the idp creates what is missing at start. Clients
@@ -220,7 +226,7 @@ Four jobs run inside every process; nothing needs scheduling from outside.
 
 | Job | Interval | Does |
 |---|---|---|
-| Session purge | at start, then hourly | Deletes ended sessions (expired, idle, or of a disabled, expired or unapproved user), expired reset tokens, expired pending sign-ups and sign-in statistics of hours that began more than 13 months ago. |
+| Session purge | at start, then hourly | Deletes ended sessions (expired, idle, or of a disabled, expired or unapproved user), expired mail codes, expired pending sign-ups and sign-in statistics of hours that began more than 13 months ago. |
 | Statistics flush | every minute, and at shutdown | Adds the sign-in counts gathered in memory to `event_counts`. Every instance adds to the same hourly rows; a process killed without SIGTERM loses at most a minute of counts. |
 | Membership purge | at start, then daily | Deletes expired group memberships, each audited as `membership.expire` with actor `system`. Until then expired memberships already count as absent. |
 | Signing-key maintenance | hourly (and at start) | Creates the current and the next window's key, deletes keys past their publication, deletes ended sign-ins (`grants`). |

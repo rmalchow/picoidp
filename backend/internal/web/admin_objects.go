@@ -57,6 +57,7 @@ func (h *handler) adminSession(w http.ResponseWriter, r *http.Request, a adm) {
 		},
 		"roots":       roots,
 		"profile_url": h.baseURL + "/profile/",
+		"version":     h.version,
 	})
 }
 
@@ -201,7 +202,9 @@ func (h *handler) patchObject(w http.ResponseWriter, r *http.Request, a adm) {
 			forbidden(w)
 			return
 		}
-		_, err = h.dir.UpdateUser(ctx, actor, obj.ID, p)
+		if _, err = h.dir.UpdateUser(ctx, actor, obj.ID, p); err == nil && p.Email != nil {
+			h.auth.SendEmailChanged(u) // to the old address
+		}
 	case directory.KindGroup:
 		var in groupIn
 		if !decode(w, r, &in) || !need(w, set, access.Write) {

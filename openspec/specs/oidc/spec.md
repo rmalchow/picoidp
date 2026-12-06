@@ -81,22 +81,24 @@ Unknown scopes SHALL be ignored; `offline_access` SHALL be dropped unless the cl
 - **THEN** the authorization proceeds with the scopes `openid email`
 
 ### Requirement: Sign-in for authorization
-An authorization request SHALL demand a second factor when `acr_values` contains `mfa` or the client's
-effective sign-in policy requires a second factor, and SHALL demand a passkey when that policy requires a
-passkey. It SHALL send the browser to `/login`, with the request as return target, when the
-request carries no valid session; when `prompt=login` is given; when `max_age` is given and more whole
-seconds have passed since the session authenticated than it allows, `max_age=0` always; and when the
-session does not meet what the request demands and does not hold the password. When the session holds
-the password, does not meet what the request demands, and the user has a factor that would meet it, it
+An authorization request SHALL need what the sign-in setting requires and, when `acr_values` contains
+`mfa`, a second factor; no other `acr_values` value SHALL be honoured. A request with `mfa` while no
+second factor is on and passkeys cannot sign in on their own SHALL be answered by a redirect with
+`error=access_denied`, saying that no second factor is enabled on this server, before any other
+check. It SHALL send the browser to `/login`, with the request as return target, when the request
+carries no valid session; when `prompt=login` is given; and when `max_age` is given and more whole
+seconds have passed since the session authenticated than it allows, `max_age=0` always. When the
+session's stored factor kinds do not meet the need and the user holds a factor that would count, it
 SHALL send the browser to the step-up, `/login/mfa` with the request as return target, `max_age`
-included, since the step-up keeps the session's authentication time. The return target of `/login` SHALL
-carry neither `prompt=login` nor `max_age`, which the sign-in satisfies. When the session
-holds the password, does not meet what the request demands and the user has no such factor, the
-response SHALL be a page saying that the application needs a second factor, or a passkey where a
-passkey is demanded, linking to `/profile/security`, without redirecting. With `prompt=none`, every case
-that would need the browser SHALL instead redirect with `error=login_required`; `prompt=none` combined
-with another value SHALL be refused as `invalid_request`; other `prompt` values SHALL be ignored. An
-admitted request SHALL redirect with `code`, `state` and `iss`.
+included, since the step-up keeps the session's authentication time. The return target of `/login`
+SHALL carry neither `prompt=login` nor `max_age`, which the sign-in satisfies. When the session does
+not meet the need and the user holds no such factor, the response SHALL be a page saying that the
+application needs a second factor, or a passkey where the passkey is the only second factor on,
+linking to the enrolment link adding it with the request as return target, without redirecting.
+With `prompt=none`, every case that would need the browser SHALL instead redirect with
+`error=login_required`; `prompt=none` combined with another value SHALL be refused as
+`invalid_request`; other `prompt` values SHALL be ignored. An admitted request SHALL redirect with
+`code`, `state` and `iss`.
 
 #### Scenario: Not signed in
 - **WHEN** a browser without a session requests an authorization for the client `wiki`
@@ -114,52 +116,44 @@ admitted request SHALL redirect with `code`, `state` and `iss`.
 - **WHEN** a signed-in browser requests an authorization with `max_age=0`
 - **THEN** the response redirects to `/login` with a return target without `max_age`, and after the sign-in a code is issued
 
-#### Scenario: Second factor demanded
-- **WHEN** alice has a TOTP secret, her session's methods are `pwd`, and the request carries `acr_values=mfa`
-- **THEN** the response redirects to `/login/mfa?return=/oauth2/authorize?…`, and after her code the code is issued with `acr` `mfa`
+#### Scenario: Second factor asked by the request
+- **WHEN** `second_factors` is `[totp]`, alice holds a session of `password totp`, and the request carries `acr_values=mfa`
+- **THEN** a code is issued with `acr` `mfa` without a form
 
-#### Scenario: Second factor demanded after a touch-only passkey sign-in
-- **WHEN** alice's session comes from her security key alone without user verification, which the default lets sign in, and the request carries `acr_values=mfa`
-- **THEN** the response redirects to `/login`
+#### Scenario: Second factor asked while none is on
+- **WHEN** `second_factors` is empty, `passkey_sign_in` is off, and a request for wiki carries `acr_values=mfa`
+- **THEN** the response redirects to the redirect URI with `error=access_denied`, and no page is shown
 
-#### Scenario: Passkey sign-in for a client requiring a second factor
-- **WHEN** wiki's effective policy requires a second factor and lets `key` sign in, a browser without a session requests an authorization for wiki, and alice signs in on `/login` with her security key and its PIN
-- **THEN** the authorization request that follows issues a code with `acr` `mfa` without sending the browser to `/login` again
+#### Scenario: Passkey alone meets mfa while none is on
+- **WHEN** `second_factors` is empty, `passkey_sign_in` is on, alice's session comes from her passkey alone, and the request carries `acr_values=mfa`
+- **THEN** a code is issued with `acr` `mfa`
 
-#### Scenario: No loop without user verification
-- **WHEN** in the same setting alice's security key answers on `/login` without user verification
-- **THEN** no session is created, the browser is not sent on to the authorization request, and the page says that two-step sign-in is required
+#### Scenario: Other acr_values ignored
+- **WHEN** `second_factors` is empty, alice holds a session of `password`, and the request carries `acr_values=urn:example:loa:3`
+- **THEN** a code is issued with `acr` `pwd`
 
-#### Scenario: Second factor demanded from a user without one
-- **WHEN** bob has no second factor and the request carries `acr_values=mfa`
-- **THEN** the response is a page linking to `/profile/security` and no code is issued
+#### Scenario: Second factor asked from a user without one
+- **WHEN** bob has no second factor, his session's factors are `password`, and the request carries `acr_values=mfa` while `second_factors` is `[totp, passkey]`
+- **THEN** the response is a page linking to `/login?enrol=second-factor` with the request as return target, and no code is issued
 
-#### Scenario: Second factor demanded by the policy
-- **WHEN** crm's effective policy requires a second factor, alice has a TOTP secret and her session's methods are `pwd`, and the request carries no `acr_values`
+#### Scenario: Second factor needed by the setting
+- **WHEN** `second_factors` is `[totp, passkey]`, alice has a TOTP secret and her session's factors are `password`, and the request carries no `acr_values`
 - **THEN** the response redirects to the step-up, and after her code the code is issued with `acr` `mfa`
 
 #### Scenario: Step-up within max_age
-- **WHEN** crm's effective policy requires a second factor, alice's session's methods are `pwd` and it authenticated 50 minutes ago, the request carries `max_age=3600`, and she completes the step-up 15 minutes later
+- **WHEN** a second factor is required, alice's session's factors are `password` and it authenticated 50 minutes ago, the request carries `max_age=3600`, and she completes the step-up 15 minutes later
 - **THEN** the step-up returns to the request with `max_age=3600`, and the response then redirects to `/login`
 
-#### Scenario: Passkey demanded after a TOTP sign-in
-- **WHEN** crm's effective policy requires a passkey, alice has a passkey and a TOTP secret, and her session's methods are `pwd otp mfa`
+#### Scenario: Method switched off
+- **WHEN** `second_factors` is `[passkey]`, and alice, who has a passkey and a TOTP secret, holds a session of `password totp`
 - **THEN** the response redirects to the step-up, which offers only her passkey
 
-#### Scenario: Passkey demanded from a user without one
-- **WHEN** crm's effective policy requires a passkey, and bob, who has only a TOTP secret, holds a session with the methods `pwd otp mfa`
-- **THEN** the response is a page saying that crm needs a passkey, linking to `/profile/security`, and no code is issued
+#### Scenario: Passkey needed from a user without one
+- **WHEN** `second_factors` is `[passkey]`, and bob, who has only a TOTP secret and holds a session of `password totp`, requests an authorization for crm
+- **THEN** the response is a page saying that crm needs a passkey, linking to `/login?enrol=passkey` with the request as return target, and no code is issued
 
-#### Scenario: Passkey session meets both
-- **WHEN** crm's effective policy requires a passkey and alice's session's methods are `hwk mfa` from a passkey whose use under crm's policy is sign-in
-- **THEN** a code is issued without a form
-
-#### Scenario: Passkey sign-in not counted by the client
-- **WHEN** alice's session's methods are `hwk mfa` from her synced passkey, and hr's effective `passkey_synced_uv` is `second-factor`
-- **THEN** the response redirects to `/login` with hr's request as return target
-
-#### Scenario: Silent check against the policy
-- **WHEN** crm's effective policy requires a second factor, alice's session's methods are `pwd`, and the request carries `prompt=none`
+#### Scenario: Silent check against the setting
+- **WHEN** a second factor is required, alice's session's factors are `password`, and the request carries `prompt=none`
 - **THEN** the response redirects to the redirect URI with `error=login_required`
 
 ### Requirement: Client gate
@@ -252,8 +246,7 @@ sign-in's original `auth_time`, `amr`, `acr` and `sid`. A `scope` parameter on a
 tokens' scope and SHALL be refused with `invalid_scope` if it names a scope not granted. When the browser
 signs in again as the same user, the sign-ins made in its previous session SHALL belong to the new session.
 When a user becomes inactive, every sign-in of that user SHALL be revoked and SHALL NOT become valid again
-when the user is re-enabled. A password reset, a password change and the adding of a user's first second
-factor SHALL revoke every sign-in of that user made with `offline_access`, including those made in a session
+when the user is re-enabled. Every new password, every deletion of a password and every factor added, replaced or removed SHALL revoke every sign-in of that user made with `offline_access`, including those made in a session
 that stays; the user's other sign-ins SHALL keep depending only on their session. Ended sign-ins SHALL be deleted by a periodic purge.
 
 #### Scenario: Rotation
@@ -280,8 +273,8 @@ that stays; the user's other sign-ins SHALL keep depending only on their session
 - **WHEN** alice signed in to `wiki` with `offline_access`, and her account is disabled and then re-enabled
 - **THEN** `wiki`'s next refresh is refused with `invalid_grant`
 
-#### Scenario: Password change ends offline sign-ins
-- **WHEN** alice signed in to `wiki` with `offline_access` and to `grafana` without it, both in her current session, and then changes her password in that session
+#### Scenario: Factor removal ends offline sign-ins
+- **WHEN** alice signed in to `wiki` with `offline_access` and to `grafana` without it, both in her current session, and then removes her authenticator app in My profile in that session
 - **THEN** `wiki`'s next refresh is refused with `invalid_grant`, and `grafana`'s next refresh succeeds
 
 ### Requirement: Client credentials
@@ -301,18 +294,28 @@ refused with `unauthorized_client`.
 Access tokens and ID tokens SHALL be JWTs signed with RS256 by the current signing key and naming its key
 id. They SHALL be valid for 5 minutes unless the client sets another lifetime. Every token issued for a
 user SHALL carry `iss`, `sub` (the user's id), `aud` (the client id), `iat`, `exp`, and the sign-in's
-`auth_time`, `amr`, `acr` and `sid`, `amr` being the session's methods and `acr` its level. An ID token
-SHALL carry the authorization request's `nonce`, when it had one, and the claims of the granted scopes.
-An access token SHALL carry `client_id`, `scope` and a unique `jti`, with the header type `at+jwt`. No
-token SHALL carry the session's passkey kinds.
+`auth_time`, `amr`, `acr` and `sid`, `amr` being the session's methods and `acr` `mfa` when, under the
+sign-in setting at issue time, the sign-in used a second factor that counts or a passkey alone, and
+`pwd` otherwise. An ID token SHALL carry the authorization request's `nonce`, when it had one, and the
+claims of the granted scopes. An access token SHALL carry `client_id`, `scope` and a unique `jti`,
+with the header type `at+jwt`. No token SHALL carry the kind of a passkey answer or the factor kinds by
+their names.
 
 #### Scenario: Sign-in with a passkey
-- **WHEN** alice signed in to the idp with a passkey whose answer carried user verification and a code is exchanged for her
+- **WHEN** `passkey_sign_in` is on, alice signed in to the idp with a passkey whose answer carried user verification, and a code is exchanged for her
 - **THEN** the ID token carries `amr` `["hwk","mfa"]` and `acr` `mfa`
 
-#### Scenario: Sign-in with a passkey without user verification
-- **WHEN** crm's effective `passkey_key` is `sign-in`, alice signed in to crm with her security key alone without user verification, and a code is exchanged for her
-- **THEN** the ID token carries `amr` `["hwk"]` and `acr` `pwd`
+#### Scenario: Password and a touched security key
+- **WHEN** the passkey is on as a second factor, alice signed in with her password and her security key touched without user verification, and a code is exchanged for her
+- **THEN** the ID token carries `amr` `["pwd","hwk","mfa"]` and `acr` `mfa`
+
+#### Scenario: Password alone
+- **WHEN** `second_factors` is empty, alice signed in with her password alone, and a code is exchanged for her
+- **THEN** the ID token carries `amr` `["pwd"]` and `acr` `pwd`
+
+#### Scenario: Code by mail
+- **WHEN** `second_factors` is `[mail]` and alice signed in with her password and a mailed code
+- **THEN** the ID token carries `amr` `["pwd","mail"]` and `acr` `mfa`
 
 #### Scenario: After a step-up
 - **WHEN** alice signed in with her password, completed a step-up with her TOTP code, and a code is exchanged for her
@@ -471,101 +474,75 @@ and logout endpoints SHALL answer with the headers of the server-rendered pages.
 - **THEN** it is refused with 400 and `invalid_request`, and no client is looked up
 
 ### Requirement: Sign-in policy
-The idp SHALL keep one default sign-in policy and at most one per client, each with the fields
-`require_mfa` and `require_passkey`, each true, false or unset; the passkey uses `passkey_key_uv`,
-`passkey_key`, `passkey_synced_uv` and `passkey_synced`, for an answer of a security key or a synced
-passkey with or without user verification, each `sign-in`, `second-factor`, `none` or unset; and the
-sign-up fields of the `signup` capability. The default SHALL also name the fields that clients may
-override. A client's effective value of a field SHALL be the default's value when the default does not
-let clients override that field, else the client's own value when set, else the default's value; an
-unset value of the default SHALL count as its built-in value: false for a boolean, no folder for the
-sign-up folder, `sign-in` for `passkey_key_uv` and `passkey_synced_uv`, and `second-factor` for
-`passkey_key` and `passkey_synced`. A client's own value of a field it may not override SHALL be kept
-and SHALL have no effect. Requiring a passkey SHALL imply requiring a second factor. The built-in client
-`idp-admin` SHALL have the default's values and SHALL have none of its own. Under a policy, a sign-in's
-password, TOTP and recovery code SHALL count; a passkey used after the password SHALL count where the use
-of its recorded kind is `second-factor` or `sign-in`; and a passkey used alone SHALL count where its use
-is `sign-in`, as two factors with user verification and as one without. A sign-in SHALL meet a policy
-when what counts includes a first factor, two factors where a second factor is required, and a passkey
-where a passkey is required; a sign-in whose methods name a passkey and that records no passkey kind
-SHALL instead meet it when its level is `mfa` where a second factor is required and its methods contain
-`hwk` where a passkey is required. The policy SHALL govern authorizations and the admin app; the profile
-app and its API SHALL accept any valid session whose first factor counts under the default's passkey
-uses, and SHALL treat any other as no session. A code exchange or a refresh of a sign-in that does not
-meet its client's effective policy at that time SHALL be refused with `invalid_grant` without revoking
-the sign-in, and introspecting the refresh token of such a sign-in SHALL answer `{"active": false}`.
-
-#### Scenario: Overridable, client on
-- **WHEN** the default sets `require_mfa` off and lets clients override it, and crm sets it on
-- **THEN** crm's effective `require_mfa` is on
-
-#### Scenario: Overridable, client off
-- **WHEN** the default sets `require_mfa` on and lets clients override it, and crm sets it off
-- **THEN** crm's effective `require_mfa` is off
-
-#### Scenario: Locked
-- **WHEN** crm set `require_mfa` off while the default let it, and the default, set to on, then stops letting clients override it
-- **THEN** crm's effective `require_mfa` is on, and crm's own value off is still stored
-
-#### Scenario: Lock lifted again
-- **WHEN** the default lets clients override `require_mfa` again after the locked case above
-- **THEN** crm's effective `require_mfa` is off
+The idp SHALL keep one server-wide sign-in setting, with no per-client values: `second_factors`, the
+second-factor methods switched on, a set of `totp` (authenticator app), `passkey` and `mail` (code by
+mail), built-in `totp` and `passkey`; `passkey_sign_in`, whether passkeys can sign in on their own,
+built-in false; and the sign-up fields of the `signup` capability. The password SHALL always be on as
+a first factor. A sign-in SHALL store with its session and every grant made from it the kinds of
+factor it checked: `password`; `totp`; `recovery` for a recovery code; `passkey` for a passkey after
+the password; `passkey_alone` for a passkey alone whose answer carried user verification while
+`passkey_sign_in` is on; and `mail` for a mailed second-factor code. A passkey alone without user
+verification SHALL create no session, and no session or grant SHALL be stored without `password` or
+`passkey_alone`. A kind SHALL count while its method is on: `totp` and `recovery` while `totp` is,
+`passkey` while `passkey` is, `mail` while `mail` is. Every judgement of a sign-in SHALL compare its
+stored kinds with the setting at that time and SHALL NOT read its methods: `passkey_alone` meets the
+setting and `mfa` while `passkey_sign_in` is on; otherwise a sign-in without `password` meets nothing;
+one with a kind that counts meets the setting and `mfa`; one with none meets the setting only while
+no second factor is on, and never `mfa`. The setting SHALL govern authorizations, the built-in client
+`idp-admin` and the admin app; the profile app and its API SHALL accept any valid session. A code
+exchange or a refresh of a sign-in that does not meet the setting at that time SHALL be refused with
+`invalid_grant` without revoking the sign-in, and introspecting the refresh token of such a sign-in
+SHALL answer `{"active": false}`. Switching `passkey_sign_in` off SHALL end, in the same transaction,
+every session and grant made without a password; while it is off, the binary SHALL end them at start
+as well.
 
 #### Scenario: Nothing set
-- **WHEN** neither the default nor crm sets anything
-- **THEN** crm's effective `require_mfa` and `require_passkey` are off, its `passkey_key_uv` and `passkey_synced_uv` are `sign-in`, and its `passkey_key` and `passkey_synced` are `second-factor`
+- **WHEN** no sign-in setting is stored or configured
+- **THEN** the authenticator app and the passkey are on as second factors, code by mail is off, and passkeys cannot sign in on their own
 
-#### Scenario: Passkey use overridden
-- **WHEN** the default lets clients override `passkey_synced_uv`, and hr sets it to `second-factor`
-- **THEN** hr's effective `passkey_synced_uv` is `second-factor` and wiki's is `sign-in`
+#### Scenario: Kinds stored
+- **WHEN** alice signs in with her password alone, then with her password and an authenticator code, then with her password and her security key touched without user verification
+- **THEN** the sessions' factors are `password`, `password totp` and `password passkey`
 
-#### Scenario: The admin client ignores overrides
-- **WHEN** the default sets `require_mfa` on and lets clients override it, and crm sets it off
-- **THEN** crm's effective `require_mfa` is off and `idp-admin`'s is on
+#### Scenario: Passkey alone with user verification
+- **WHEN** `passkey_sign_in` is on and alice signs in with her synced passkey alone and its biometric
+- **THEN** the session's factors are `passkey_alone`
 
-#### Scenario: Passkey alone demands a second factor
-- **WHEN** crm's effective `require_passkey` is on and its effective `require_mfa` is off, and alice's session's methods are `pwd`
-- **THEN** her authorization for crm is not answered with a code until she has added a passkey as second factor
+#### Scenario: Only a passkey counts
+- **WHEN** `second_factors` is `[passkey]`, `passkey_sign_in` is off, and alice holds a session of `password passkey`
+- **THEN** her authorization for crm is answered with a code
 
-#### Scenario: Passkey not counted
-- **WHEN** crm requires a passkey, its effective `passkey_synced` is `none`, and alice's session's methods are `pwd hwk mfa` with the passkey kinds `synced`
-- **THEN** her session does not meet crm's policy
+#### Scenario: Profile short of the setting
+- **WHEN** a second factor is required and bob, who has no second factor, signs in with his password at `/login?return=/profile/security`
+- **THEN** bob reaches `/profile/security`, whose "Add an authenticator app" links to `/login?enrol=totp`
 
-#### Scenario: Profile exempt
-- **WHEN** the default requires a second factor and bob, who has none, signs in with his password at `/login?return=/profile/security`
-- **THEN** bob reaches `/profile/security` and can enrol a second factor
-
-#### Scenario: Profile under the default's passkey uses
-- **WHEN** crm's effective `passkey_key` is `sign-in`, the default's is `second-factor`, and alice, signed in to crm with her security key alone without user verification, opens `/profile/security`
-- **THEN** the response redirects to `/login?return=/profile/security`, and her session remains valid for crm
-
-#### Scenario: Refresh after the policy tightened
-- **WHEN** alice signed in to crm with `offline_access` and the methods `pwd otp mfa`, and crm's effective policy then requires a passkey
+#### Scenario: Refresh after a method was switched off
+- **WHEN** alice signed in to crm with `offline_access` with her password and TOTP code, and `second_factors` is then set to `[passkey]`
 - **THEN** crm's next refresh is refused with `invalid_grant`, and introspecting its refresh token answers `{"active": false}`
 
-#### Scenario: Policy relaxed again
-- **WHEN** the policy of the case above is relaxed again before the refresh token expires
+#### Scenario: Method switched on again
+- **WHEN** `second_factors` of the case above is set back to `[totp, passkey]` before the refresh token expires
 - **THEN** crm's next refresh with that token succeeds
 
-#### Scenario: Refresh after a passkey use lowered
-- **WHEN** alice signed in to hr with `offline_access`, the methods `hwk mfa` and the passkey kinds `synced-uv`, and hr's effective `passkey_synced_uv` is then set to `second-factor`
-- **THEN** hr's next refresh is refused with `invalid_grant`
+#### Scenario: Recovery codes follow the authenticator app
+- **WHEN** alice holds a session of `password recovery`, and `second_factors` is set to `[passkey, mail]`
+- **THEN** her session no longer meets the setting
 
 #### Scenario: Code in flight
-- **WHEN** a code is issued to crm for a session with the methods `pwd`, and crm's effective policy requires a second factor before the code is exchanged
+- **WHEN** a code is issued to crm for a session of `password` while `second_factors` is empty, and `second_factors` is set to `[totp]` before the code is exchanged
 - **THEN** the exchange is refused with `invalid_grant`
 
-#### Scenario: Refresh that still meets the policy
-- **WHEN** alice signed in to crm with the methods `pwd hwk mfa` and the passkey kinds `key`, and crm's effective policy then requires a passkey
-- **THEN** crm's next refresh succeeds
+#### Scenario: Passkey sign-in switched off
+- **WHEN** alice holds a session made with her passkey alone and a refresh token of crm made in it, bob a session of his password and his passkey, and an administrator switches `passkey_sign_in` off
+- **THEN** alice's session and crm's refresh token have ended, and bob's session is still valid
 
-#### Scenario: Sign-in without recorded kinds
-- **WHEN** alice holds a sign-in of crm with the methods `pwd hwk mfa` and no passkey kinds, and crm's effective `passkey_key` and `passkey_synced` are `none`
-- **THEN** crm's next refresh succeeds
+#### Scenario: Switched off by configuration
+- **WHEN** the stored `passkey_sign_in` is on, alice holds a session made with her passkey alone, and the binary restarts with `IDP_SETTING_PASSKEY_SIGN_IN=false`
+- **THEN** alice's session has ended
 
-#### Scenario: Sign-up field locked
-- **WHEN** the default sets `allow_signup` off without letting clients override it, and crm keeps its own `allow_signup` on
-- **THEN** crm's effective `allow_signup` is off
+#### Scenario: Methods not judged
+- **WHEN** alice's session's methods are `pwd hwk mfa` and its factors `password passkey`, and `second_factors` is `[totp]`
+- **THEN** her session does not meet the setting
 
 ### Requirement: Refused token requests
 A refused token request SHALL be logged with its error code, its reason, its grant type when that is
@@ -704,4 +681,23 @@ version parameter derived from its content; a client without a logo SHALL have n
 #### Scenario: Built-in client at the upload path
 - **WHEN** `GET /client-logos/{jellyfin}` is requested while `jellyfin` has the built-in logo `jellyfin`
 - **THEN** the response is 404
+
+### Requirement: Built-in admin client needs a recent proof
+The authorization endpoint SHALL issue no code for the built-in client `idp-admin` to a session that
+meets the sign-in setting but proved no factor its user holds within the last 5 minutes: it SHALL send
+the browser to "Confirm it's you" (`/login?enrol=proof`) with the canonical request as the return
+target, or, with `prompt=none`, answer `login_required` on the redirect URI. Other clients SHALL NOT ask
+for it.
+
+#### Scenario: Right after a sign-in
+- **WHEN** alice signed in with her password and authenticator code 2 minutes ago and requests an authorization for `idp-admin`
+- **THEN** a code is issued
+
+#### Scenario: Later
+- **WHEN** alice's session last proved a factor 20 minutes ago and she requests an authorization for `idp-admin`
+- **THEN** no code is issued and the browser is sent to `/login?enrol=proof&return=%2Foauth2%2Fauthorize%3F…`
+
+#### Scenario: Other clients
+- **WHEN** the same session requests an authorization for `wiki`
+- **THEN** a code is issued
 

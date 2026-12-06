@@ -37,9 +37,9 @@ func TestParseURL(t *testing.T) {
 
 func TestBuild(t *testing.T) {
 	m := New(Server{}, &mail.Address{Name: "idp", Address: "noreply@www.idp.acmealias.org"}, "www.idp.acmealias.org")
-	link := "https://www.idp.acmealias.org/password/reset?token=abc-DEF_123"
-	b, err := m.build(Message{To: "alice@example.org", Template: Reset, Data: map[string]string{
-		"Name": "Alice", "Issuer": "https://www.idp.acmealias.org", "Link": link,
+	link := "https://www.idp.acmealias.org/login"
+	b, err := m.build(Message{To: "alice@example.org", Template: Welcome, Data: map[string]string{
+		"Name": "Alice", "Username": "alice", "Issuer": "https://www.idp.acmealias.org", "Link": link,
 	}}, time.Now())
 	if err != nil {
 		t.Fatal(err)
@@ -50,7 +50,7 @@ func TestBuild(t *testing.T) {
 	}
 	for k, want := range map[string]string{
 		"From": `"idp" <noreply@www.idp.acmealias.org>`, "To": "<alice@example.org>",
-		"Subject": "Reset your password", "Content-Transfer-Encoding": "quoted-printable",
+		"Subject": "Your account on https://www.idp.acmealias.org", "Content-Transfer-Encoding": "quoted-printable",
 	} {
 		if got := msg.Header.Get(k); got != want {
 			t.Errorf("%s = %q, want %q", k, got, want)
@@ -85,11 +85,20 @@ func TestSignupTemplates(t *testing.T) {
 		{SignupApproved, "Your account on " + issuer + " has been approved",
 			map[string]string{"Name": "Nina Ruiz", "Username": "nina", "Issuer": issuer, "Link": issuer + "/login"},
 			[]string{"Hello Nina Ruiz,", `your account "nina"`, "You can sign in now", issuer + "/login"}},
-		// The code is in the body only: a subject shows on a lock screen.
-		{VerifyEmail, "Confirm your address for " + issuer,
-			map[string]string{"Name": "Bob", "Issuer": issuer, "Code": "482913", "Link": issuer + "/login/email/verify?token=AQ8x"},
-			[]string{"Hello Bob,", "Your code: 482913", "/login/email/verify?token=AQ8x", "within 30 minutes",
-				"If you did not just sign in"}},
+		// The code is in the body only: a subject shows on a lock screen. No link.
+		{Code, "Your sign-in code for " + issuer,
+			map[string]string{"Name": "Bob", "Issuer": issuer, "Code": "482913"},
+			[]string{"Hello Bob,", "someone asked to sign in as you", "Your code is 482913", "valid for 10 minutes",
+				"Ignore this mail if it wasn't you"}},
+		{Welcome, "Your account on " + issuer,
+			map[string]string{"Name": "Dave", "Username": "dave", "Issuer": issuer, "Link": issuer + "/login"},
+			[]string{"Hello Dave,", `your account "dave"`, "is ready: sign in at", issuer + "/login"}},
+		{SignInChanged, "Your sign-in settings on " + issuer + " changed",
+			map[string]string{"Name": "Bob", "Username": "bob", "Issuer": issuer},
+			[]string{"Hello Bob,", `your account "bob"`, "Every other session", "tell your administrator"}},
+		{EmailChanged, "Your email address on " + issuer + " was changed",
+			map[string]string{"Name": "Bob", "Username": "bob", "Issuer": issuer},
+			[]string{"Hello Bob,", `your account "bob"`, "no longer receives", "tell your administrator"}},
 	} {
 		b, err := m.build(Message{To: "x@example.org", Template: tt.template, Data: tt.data}, time.Now())
 		if err != nil {

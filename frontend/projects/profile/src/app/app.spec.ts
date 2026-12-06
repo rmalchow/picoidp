@@ -10,7 +10,7 @@ describe('App', () => {
     const fixture = TestBed.createComponent(App);
     TestBed.inject(HttpTestingController)
       .expectOne('/api/me')
-      .flush({ id: '1', username: 'carol', email: '', display_name: 'Carol', given_name: '', family_name: '', avatar_url: null, editable: [], admin_url: adminUrl });
+      .flush({ id: '1', username: 'carol', email: '', display_name: 'Carol', given_name: '', family_name: '', avatar_url: null, editable: [], admin_url: adminUrl, version: 'v0.2.1' });
     await fixture.whenStable();
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
@@ -33,9 +33,10 @@ describe('App', () => {
     expect(adminItem(el)).toBeUndefined();
   });
 
-  it('ends the section with Documentation, GitHub and Attributions', async () => {
+  it('ends the section with PicoIDP and the version, Documentation, GitHub and Attributions', async () => {
     const el = await render();
     expect(el.querySelector('main')!.lastElementChild!.tagName).toBe('IDP-FOOTER');
+    expect(el.querySelector('idp-footer')!.firstElementChild!.textContent!.trim()).toBe('PicoIDP v0.2.1');
     const links = [...el.querySelectorAll<HTMLAnchorElement>('idp-footer a')].map((a) => [a.textContent!.trim(), a.getAttribute('href')]);
     expect(links).toEqual([
       ['Documentation', '/docs/'],

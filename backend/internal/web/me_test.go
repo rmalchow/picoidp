@@ -175,20 +175,18 @@ func TestMe(t *testing.T) {
 			t.Errorf("taken username: %d", resp.StatusCode)
 		}
 
-		// Password.
+		// The password is not changed here: the endpoint is gone (a link into the sign-in flow
+		// instead), and a form post is refused by type.
 		body, _ := json.Marshal(map[string]string{"current": pw, "new": "new horse battery"})
-		if resp := s.call(t, "POST", "/api/me/password", alice, "application/x-www-form-urlencoded", body); resp.StatusCode != 415 {
+		if resp := s.call(t, "POST", "/api/me/password", alice, js, body); resp.StatusCode < 400 {
+			t.Errorf("password change over the API: %d", resp.StatusCode)
+		}
+		if resp := s.call(t, "PATCH", "/api/me", alice, "application/x-www-form-urlencoded", []byte("display_name=x")); resp.StatusCode != 415 {
 			t.Errorf("form post: %d", resp.StatusCode)
 		}
-		wrong, _ := json.Marshal(map[string]string{"current": "wrong horse battery", "new": "new horse battery"})
-		if resp := s.call(t, "POST", "/api/me/password", alice, js, wrong); resp.StatusCode != 400 || decodeBody[apiErr](t, resp).Error != "wrong_password" {
-			t.Errorf("wrong current password: %d", resp.StatusCode)
-		}
-		if resp := s.call(t, "POST", "/api/me/password", alice, js, body); resp.StatusCode != 204 {
-			t.Errorf("password change: %d", resp.StatusCode)
-		}
-		if resp := s.call(t, "GET", "/api/me", aliceOther, "", nil); resp.StatusCode != 401 {
-			t.Errorf("other session survived: %d", resp.StatusCode)
+		login("alice") // the old password still signs in
+		if resp := s.call(t, "GET", "/api/me", aliceOther, "", nil); resp.StatusCode != 200 {
+			t.Errorf("other session ended: %d", resp.StatusCode)
 		}
 
 		// Sessions: bob's id ends nothing; her own current one clears the cookie (below).

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -103,23 +104,30 @@ func TestPages(t *testing.T) {
 			auth.Config{BaseURL: "https://www.idp.acmealias.org", IdleTimeout: 8 * time.Hour, MaxAge: 168 * time.Hour, Keys: testKeys}, log)
 		s := &site{mux: http.NewServeMux(), mail: rec}
 		Mount(Deps{Auth: a, Dir: dir, Access: access.New(gdb, dir), Log: log, Profile: testApp}).Base(s.mux)
+		// No second factor on: this walks the plain sign-in; a sign-in to an application would
+		// otherwise go on to enrol one (enrol_test.go).
+		setSecondFactors(t, dir)
 
-		// alice's address is not verified: forgot sends nothing, with the same answer.
-		resp := s.do(t, "POST", "/password/forgot", "", url.Values{"login": {"alice"}})
-		known := body(resp)
-		if resp.StatusCode != 200 || len(rec.sent) != 0 {
-			t.Fatalf("forgot, unverified: %d, %d mails", resp.StatusCode, len(rec.sent))
+		// alice was just created by an administrator: no password, an unverified address in its
+		// window. Her first sign-in is a mail code, then her password.
+		resp := s.do(t, "POST", "/login", "", url.Values{"login": {"alice"}})
+		flow := cookieOf(resp, signInCookie)
+		if resp.StatusCode != 303 || resp.Header.Get("Location") != "/login/code" || flow == nil || len(rec.sent) != 1 {
+			t.Fatalf("first page: %d %q, %d mails", resp.StatusCode, resp.Header.Get("Location"), len(rec.sent))
 		}
-		if b := body(s.do(t, "POST", "/password/forgot", "", url.Values{"login": {"nobody@example.org"}})); b != known {
-			t.Error("forgot answers differently for an unknown name")
+		withFlow := func(method, target string, form url.Values, c *http.Cookie) *http.Response {
+			r := httptest.NewRequest(method, target, strings.NewReader(form.Encode()))
+			r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			r.AddCookie(c)
+			w := httptest.NewRecorder()
+			s.mux.ServeHTTP(w, r)
+			return w.Result()
 		}
-		// Set alice's password through an administrator's reset and the reset page, which
-		// verifies her address.
-		if err := a.SendReset(ctx, directory.System, alice.ID); err != nil || len(rec.sent) != 1 {
-			t.Fatalf("admin reset: %v, %d mails", err, len(rec.sent))
+		resp = withFlow("POST", "/login/code", url.Values{"code": {rec.sent[0].Data["Code"]}}, flow)
+		if flow = cookieOf(resp, signInCookie); resp.Header.Get("Location") != "/login/password-new" || flow == nil {
+			t.Fatalf("code: %d %q", resp.StatusCode, resp.Header.Get("Location"))
 		}
-		link, _ := url.Parse(rec.sent[0].Data["Link"])
-		resp = s.do(t, "GET", link.RequestURI(), "", nil)
+		resp = withFlow("GET", "/login/password-new", url.Values{}, flow)
 		for k, want := range map[string]string{
 			"Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": csp,
 		} {
@@ -128,17 +136,12 @@ func TestPages(t *testing.T) {
 			}
 		}
 		pw := "correct horse battery"
-		token := link.Query().Get("token")
-		resp = s.do(t, "POST", "/password/reset", "", url.Values{"token": {token}, "new": {pw}, "repeat": {pw}})
-		if resp.StatusCode != 303 || resp.Header.Get("Location") != "/login?reset=1" {
-			t.Fatalf("reset: %d %s", resp.StatusCode, body(resp))
+		resp = withFlow("POST", "/login/password-new", url.Values{"new": {pw}, "repeat": {pw}}, flow)
+		if resp.StatusCode != 303 || resp.Header.Get("Location") != "/profile/" || sessionCookie(resp) == "" {
+			t.Fatalf("new password: %d %s", resp.StatusCode, body(resp))
 		}
 		if u, _ := dir.User(ctx, alice.ID); !u.EmailVerified {
-			t.Error("reset did not verify the address")
-		}
-		// Verified now: forgot sends, with the same answer.
-		if b := body(s.do(t, "POST", "/password/forgot", "", url.Values{"login": {"alice"}})); b != known || len(rec.sent) != 2 {
-			t.Errorf("forgot, verified: %d mails, same answer %v", len(rec.sent), b == known)
+			t.Error("the code did not verify the address")
 		}
 
 		if resp := s.do(t, "GET", "/", "", nil); resp.Header.Get("Location") != "/login" {
@@ -153,8 +156,11 @@ func TestPages(t *testing.T) {
 		if resp.StatusCode != 303 || resp.Header.Get("Location") != "/oauth2/authorize?client_id=wiki" || cookie == "" {
 			t.Fatalf("sign-in: %d %q", resp.StatusCode, resp.Header.Get("Location"))
 		}
-		if !strings.Contains(resp.Header.Get("Set-Cookie"), "__Host-idp_session=") || !strings.Contains(resp.Header.Get("Set-Cookie"), "HttpOnly; Secure; SameSite=Lax") {
-			t.Errorf("cookie: %s", resp.Header.Get("Set-Cookie"))
+		// The flow cookie is cleared first; the session cookie follows.
+		if sc := resp.Header.Values("Set-Cookie"); !slices.ContainsFunc(sc, func(c string) bool {
+			return strings.HasPrefix(c, "__Host-idp_session=") && strings.Contains(c, "HttpOnly; Secure; SameSite=Lax")
+		}) {
+			t.Errorf("cookie: %s", sc)
 		}
 		if resp := s.do(t, "GET", "/", cookie, nil); resp.Header.Get("Location") != "/profile/" {
 			t.Errorf("GET / signed in → %q", resp.Header.Get("Location"))

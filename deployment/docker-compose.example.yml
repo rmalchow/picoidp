@@ -36,11 +36,13 @@ services:
       # Optional: IDP_MAIL_FROM (default noreply@idp.example.com), IDP_SESSION_IDLE_TIMEOUT (8h),
       # IDP_SESSION_MAX_AGE (168h), IDP_PASSWORD_PEPPER_PREVIOUS (during a pepper rotation),
       # IDP_AUDIT_CLIENT_ADDRESS (full; truncated or none to keep less of the client address).
-      # Optional: preconfigured theme and sign-in policy settings (see settings.example.yaml and
+      # Optional: preconfigured sign-in, sign-up and theme settings (see settings.example.yaml and
       # deployment/README.md), with the volume line below; a variable fixes one field of the default.
+      # IDP_SETTING_SECOND_FACTORS (comma list of totp, passkey, mail; or none) is also the way back
+      # when the administrators are locked out by the sign-in setting.
       # Quote values starting with "#", e.g. IDP_SETTING_ACCENT: "#0b5cad".
       # IDP_SETTINGS_FILE: /config/settings.yaml
-      # IDP_SETTING_REQUIRE_MFA: "true"
+      # IDP_SETTING_SECOND_FACTORS: totp,passkey
     volumes:
       - idp:/data
       # - ./settings.yaml:/config/settings.yaml:ro

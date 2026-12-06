@@ -18,7 +18,7 @@ func TestIdentify(t *testing.T) {
 			ok                          bool
 		}{
 			{"registered pair", "wiki", callback, true},
-			{"admin client", AdminClientSlug, adminURL + "/login/callback", true},
+			{"admin client", AdminClientSlug, adminURL + "/admin/login/callback", true},
 			{"unknown client", "payroll", callback, false},
 			{"missing redirect_uri", "wiki", "", false},
 			{"foreign redirect_uri", "wiki", "https://evil.example/cb", false},

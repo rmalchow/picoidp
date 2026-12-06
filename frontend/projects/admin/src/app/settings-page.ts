@@ -8,8 +8,8 @@ import { writesRootFolder } from './rules';
 import { ThemeEditor } from './theme-editor';
 
 /**
- * /admin/settings/{sign-in,theming}: the idp's default settings, one tab each, as a client's page has
- * them: the default sign-in policy, and the default login theme.
+ * /admin/settings/{sign-in,theming}: the idp's settings, one tab each:
+ * the server-wide sign-in setting, and the default login theme.
  */
 @Component({
   selector: 'idp-settings-page',
@@ -30,7 +30,7 @@ import { ThemeEditor } from './theme-editor';
       @if (current() === 'theming') {
         <section class="kit-section"><idp-theme-editor [client]="null" [editable]="writes()" /></section>
       } @else {
-        <idp-policy-editor [client]="null" [editable]="writes()" />
+        <idp-policy-editor [editable]="writes()" />
       }
     </div>
   `,

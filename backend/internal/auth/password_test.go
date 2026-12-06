@@ -43,10 +43,25 @@ func TestHasher(t *testing.T) {
 }
 
 func TestCheckNew(t *testing.T) {
-	if err := CheckNew("horse"); err == nil || !strings.Contains(err.Error(), "6") {
-		t.Errorf("5 characters: %v", err)
+	const name, email = "alice", "Alice.Smith@example.org"
+	for _, c := range []struct{ pw, want string }{
+		{"horse12", "8"},                 // 7 characters
+		{"horse123", ""},                 // 8 characters
+		{"ALICE", "8"},                   // short first
+		{"ALICEALICE", ""},               // not the name
+		{"alice.smith", "name or email"}, // the local part, case-insensitive
+		{"alice.smith@EXAMPLE.org", "name or email"},
+	} {
+		err := CheckNew(c.pw, name, email)
+		if (err == nil) != (c.want == "") || (err != nil && !strings.Contains(err.Error(), c.want)) {
+			t.Errorf("%q: %v, want %q", c.pw, err, c.want)
+		}
 	}
-	if err := CheckNew("horses"); err != nil {
-		t.Errorf("6 characters: %v", err)
+	if err := CheckNew("alicealice", "alicealice", email); err == nil {
+		t.Errorf("the username: accepted")
+	}
+	// NFC: a decomposed é equals the composed one.
+	if err := CheckNew("re\u0301mi-dupont", "rémi-dupont", "r@example.org"); err == nil {
+		t.Errorf("the username, decomposed: accepted")
 	}
 }

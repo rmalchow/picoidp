@@ -16,6 +16,8 @@ import (
 	"unicode/utf8"
 
 	"golang.org/x/crypto/argon2"
+
+	"gitlab.rand0m.me/share/idp/backend/internal/db"
 )
 
 // Argon2id parameters of new hashes (design.md Decision 2).
@@ -26,7 +28,7 @@ const (
 	keyLen       = 32
 	saltLen      = 16
 
-	MinPasswordLen = 6
+	MinPasswordLen = 8
 	MaxPasswordLen = 1024
 )
 
@@ -63,14 +65,6 @@ func NewHasher(current, previous []byte) *Hasher {
 	}
 	h.dummy = d
 	return h
-}
-
-// knows reports whether stored is a PHC string under the current or the previous pepper, without
-// an Argon2id run.
-func (h *Hasher) knows(stored string) bool {
-	p, err := parsePHC(stored)
-	_, known := h.peppers[p.pid]
-	return err == nil && known
 }
 
 func pepperID(p []byte) string {
@@ -174,13 +168,25 @@ func parsePHC(s string) (params, error) {
 	return p, nil
 }
 
-// CheckNew applies the rules for a new password: 12 to 1024 characters, nothing else.
-func CheckNew(pw string) error {
+// PasswordRules is the one line that states the rules for a new password, shown before typing.
+const PasswordRules = "At least 8 characters. Not your name or email."
+
+// CheckNew applies the rules for a new password of the user named username with the address
+// email: 8 to 1024 characters, and not the username, the email or the email's local part,
+// compared after NFC and case folding. Existing passwords are never checked against them.
+func CheckNew(pw, username, email string) error {
 	switch n := utf8.RuneCountInString(pw); {
 	case n < MinPasswordLen:
 		return &PasswordError{fmt.Sprintf("The password must be at least %d characters long.", MinPasswordLen)}
 	case n > MaxPasswordLen:
 		return &PasswordError{fmt.Sprintf("The password must be at most %d characters long.", MaxPasswordLen)}
+	}
+	local, _, _ := strings.Cut(email, "@")
+	k := db.Key(pw)
+	for _, v := range []string{username, email, local} {
+		if v != "" && k == db.Key(v) {
+			return &PasswordError{"The password must not be your name or email."}
+		}
 	}
 	return nil
 }

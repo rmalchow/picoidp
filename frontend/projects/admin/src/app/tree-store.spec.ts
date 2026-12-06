@@ -16,7 +16,7 @@ function store(roots: DirObject[]) {
     total: 1,
   }));
   const object = vi.fn(async (id: string) => f(id));
-  const session = signal<Session | null>({ user: { id: 'b', username: 'bob', display_name: 'Bob', avatar_url: null }, roots, profile_url: '' });
+  const session = signal<Session | null>({ user: { id: 'b', username: 'bob', display_name: 'Bob', avatar_url: null }, roots, profile_url: '', version: 'dev' });
   TestBed.configureTestingModule({ providers: [{ provide: AdminApi, useValue: { session, children, object } }] });
   return { store: TestBed.inject(TreeStore), children, object };
 }

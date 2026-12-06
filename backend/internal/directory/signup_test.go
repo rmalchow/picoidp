@@ -46,104 +46,39 @@ func TestSignupMigration(t *testing.T) {
 		if err := gdb.Select(settingsCols).Where("id = ?", DefaultSettingsID).Take(&st).Error; err != nil {
 			t.Fatal(err)
 		}
-		if p := st.Policy; p.AllowSignup != nil || p.RequireApproval != nil || p.SignupFolderID != nil || p.RequireMFA == nil {
+		if p := st.Policy; p.AllowSignup != nil || p.RequireApproval != nil || p.SignupFolderID != nil || p.SecondFactors != nil {
 			t.Errorf("after 00016: %+v", p)
 		}
 	})
 }
 
-// TestEffectiveSignup drives the rows of self-signup design.md Decision 2 (pure: no database,
-// so "deleted" is SignUpFor's concern and not shown here).
-func TestEffectiveSignup(t *testing.T) {
-	on, off := bp(true), bp(false)
-	S, C := idp(uuid.Must(uuid.NewV7())), idp(uuid.Must(uuid.NewV7()))
-	type row struct {
-		name                string
-		defAllow, defAppr   *bool
-		defFolder           *uuid.UUID
-		ovr                 string
-		ownAllow, ownAppr   *bool
-		ownFolder           *uuid.UUID
-		wantAllow, wantAppr bool
-		wantFolder          *uuid.UUID
-	}
-	for _, r := range []row{
-		{"1", nil, nil, nil, "", nil, nil, nil, false, false, nil},
-		{"2", on, on, S, "", nil, nil, nil, true, true, S},
-		{"3", nil, nil, nil, "allow_signup signup_folder_id", on, nil, C, true, false, C},
-		{"4", on, nil, S, "allow_signup", off, nil, nil, false, false, S},
-		{"5", nil, on, S, "allow_signup", on, off, C, true, true, S},
-		{"6", on, nil, S, "signup_folder_id", nil, nil, C, true, false, C},
-		{"7", on, nil, S, "", nil, nil, nil, true, false, S},
-		{"8", on, nil, nil, "", nil, nil, nil, true, false, nil},
-	} {
-		def := Settings{Policy: Policy{AllowSignup: r.defAllow, RequireApproval: r.defAppr, SignupFolderID: r.defFolder, Overridable: r.ovr}}
-		own := Settings{Policy: Policy{AllowSignup: r.ownAllow, RequireApproval: r.ownAppr, SignupFolderID: r.ownFolder}}
-		got := EffectivePolicy(def, own)
-		if got.AllowSignup != r.wantAllow || got.RequireApproval != r.wantAppr || !eqUUID(got.SignupFolderID, r.wantFolder) {
-			t.Errorf("row %s: %+v", r.name, got)
-		}
-	}
-	// idp-admin: never an own row.
-	if got := EffectivePolicy(Settings{Policy: Policy{AllowSignup: on, RequireApproval: on, SignupFolderID: S, Overridable: "allow_signup"}}, Settings{}); !got.AllowSignup || !got.RequireApproval || got.SignupFolderID != S {
-		t.Errorf("idp-admin: %+v", got)
-	}
-}
-
-func TestSignUpFor(t *testing.T) {
+func TestSignUpSettings(t *testing.T) {
 	each(t, func(t *testing.T, s *Service, gdb *gorm.DB) {
-		crm := must[Client](t)(func() (Client, error) {
-			c, _, err := s.CreateClient(ctx, carol, RootID, ClientInput{Slug: "crm", Name: "CRM", GrantTypes: []string{"authorization_code"}, RedirectURIs: []string{"https://crm.example.org/cb"}})
-			return c, err
-		}())
 		signups := must[Folder](t)(s.CreateFolder(ctx, carol, RootID, "signups"))
-		crmSignups := must[Folder](t)(s.CreateFolder(ctx, carol, RootID, "crm-signups"))
-		su := func(slug string) SignUp { t.Helper(); return must[SignUp](t)(s.SignUpFor(ctx, slug)) }
+		su := func() SignUp { t.Helper(); return must[SignUp](t)(s.SignUpSettings(ctx)) }
 
-		// Nothing set: closed everywhere; crm without a row is still the scope crm.
-		if g := su("crm"); g.Open || g.ClientID != "crm" {
+		// Nothing set: closed.
+		if g := su(); g.Open || g.Approval {
 			t.Errorf("nothing set: %+v", g)
 		}
-		if g := su("nope"); g.Open || g.ClientID != "" {
-			t.Errorf("unknown: %+v", g)
-		}
-		if g := su("idp-admin"); g.ClientID != "" {
-			t.Errorf("idp-admin: %+v", g)
-		}
 		// On without a folder: closed.
-		must2(t)(s.UpdatePolicy(ctx, carol, DefaultSettingsID, PolicyPatch{AllowSignup: change(bp(true))}))
-		if g := su(""); g.Open {
+		must[Settings](t)(s.UpdatePolicy(ctx, carol, PolicyPatch{AllowSignup: change(bp(true))}, nil))
+		if g := su(); g.Open {
 			t.Errorf("no folder: %+v", g)
 		}
-		// With a folder and approval: open for the default, the unknown client, idp-admin and crm.
-		must2(t)(s.UpdatePolicy(ctx, carol, DefaultSettingsID, PolicyPatch{SignupFolderID: change(&signups.ID), RequireApproval: change(bp(true))}))
-		for _, slug := range []string{"", "nope", "idp-admin", "crm"} {
-			if g := su(slug); !g.Open || g.Folder.ID != signups.ID || !g.Approval {
-				t.Errorf("%q: %+v", slug, g)
-			}
+		// With a folder and approval: open.
+		must[Settings](t)(s.UpdatePolicy(ctx, carol, PolicyPatch{SignupFolderID: change(&signups.ID), RequireApproval: change(bp(true))}, nil))
+		if g := su(); !g.Open || g.Folder.ID != signups.ID || !g.Approval {
+			t.Errorf("open: %+v", g)
 		}
-		// Locked folder: crm's own folder kept but ignored.
-		must2(t)(s.UpdatePolicy(ctx, carol, DefaultSettingsID, PolicyPatch{Overridable: &[]string{"signup_folder_id"}}))
-		must2(t)(s.UpdatePolicy(ctx, carol, crm.ID, PolicyPatch{SignupFolderID: change(&crmSignups.ID)}))
-		if g := su("crm"); g.Folder.ID != crmSignups.ID || g.ClientID != "crm" {
-			t.Errorf("crm's folder: %+v", g)
-		}
-		must2(t)(s.UpdatePolicy(ctx, carol, DefaultSettingsID, PolicyPatch{Overridable: &[]string{}}))
-		if g := su("crm"); g.Folder.ID != signups.ID {
-			t.Errorf("locked folder: %+v", g)
-		}
-		// Deleted folder (a dangling id): closed for its scopes, not replaced.
-		must2(t)(s.UpdatePolicy(ctx, carol, DefaultSettingsID, PolicyPatch{Overridable: &[]string{"signup_folder_id"}}))
-		if err := s.DeleteFolder(ctx, carol, crmSignups.ID); err != nil {
+		// Deleted folder (a dangling id): closed, the id kept.
+		if err := s.DeleteFolder(ctx, carol, signups.ID); err != nil {
 			t.Fatal(err)
 		}
-		if g := su("crm"); g.Open {
+		if g := su(); g.Open {
 			t.Errorf("deleted folder: %+v", g)
 		}
-		if g := su(""); !g.Open {
-			t.Errorf("default after crm's folder deleted: %+v", g)
-		}
-		if st := must[Settings](t)(s.Settings(ctx, crm.ID)); st.Policy.SignupFolderID == nil || *st.Policy.SignupFolderID != crmSignups.ID {
+		if st := must[Settings](t)(s.Settings(ctx, DefaultSettingsID)); st.Policy.SignupFolderID == nil || *st.Policy.SignupFolderID != signups.ID {
 			t.Errorf("dangling id not kept: %+v", st.Policy)
 		}
 	})
@@ -151,19 +86,13 @@ func TestSignUpFor(t *testing.T) {
 
 func TestUpdatePolicySignup(t *testing.T) {
 	each(t, func(t *testing.T, s *Service, gdb *gorm.DB) {
-		crm, _, err := s.CreateClient(ctx, carol, RootID, wiki())
-		if err != nil {
-			t.Fatal(err)
-		}
 		signups := must[Folder](t)(s.CreateFolder(ctx, carol, RootID, "signups"))
-		other := must[Folder](t)(s.CreateFolder(ctx, carol, RootID, "other"))
 		alice := must[User](t)(s.CreateUser(ctx, carol, RootID, user("alice")))
 
-		def, _ := must2(t)(s.UpdatePolicy(ctx, carol, DefaultSettingsID, PolicyPatch{
+		def := must[Settings](t)(s.UpdatePolicy(ctx, carol, PolicyPatch{
 			AllowSignup: change(bp(true)), RequireApproval: change(bp(false)), SignupFolderID: change(&signups.ID),
-			Overridable: &[]string{"signup_folder_id", "allow_signup", "require_approval"},
-		}))
-		if p := def.Policy; !*p.AllowSignup || *p.RequireApproval || *p.SignupFolderID != signups.ID || p.Overridable != "allow_signup require_approval signup_folder_id" {
+		}, nil))
+		if p := def.Policy; !*p.AllowSignup || *p.RequireApproval || *p.SignupFolderID != signups.ID {
 			t.Errorf("set: %+v", p)
 		}
 		evs := events(t, gdb, "policy.update")
@@ -176,35 +105,13 @@ func TestUpdatePolicySignup(t *testing.T) {
 		}
 
 		// Not a folder, missing: refused naming the field.
-		_, _, err = s.UpdatePolicy(ctx, carol, DefaultSettingsID, PolicyPatch{SignupFolderID: change(&alice.ID)})
+		_, err := s.UpdatePolicy(ctx, carol, PolicyPatch{SignupFolderID: change(&alice.ID)}, nil)
 		wantInvalid(t, err, "signup_folder_id")
-		_, _, err = s.UpdatePolicy(ctx, carol, DefaultSettingsID, PolicyPatch{SignupFolderID: change(idp(uuid.Must(uuid.NewV7())))})
+		_, err = s.UpdatePolicy(ctx, carol, PolicyPatch{SignupFolderID: change(idp(uuid.Must(uuid.NewV7())))}, nil)
 		wantInvalid(t, err, "signup_folder_id")
 
-		// Client: own values, then unset.
-		_, own := must2(t)(s.UpdatePolicy(ctx, carol, crm.ID, PolicyPatch{SignupFolderID: change(&other.ID), AllowSignup: change(bp(false))}))
-		if *own.Policy.SignupFolderID != other.ID || *own.Policy.AllowSignup {
-			t.Errorf("client: %+v", own.Policy)
-		}
-		_, own = must2(t)(s.UpdatePolicy(ctx, carol, crm.ID, PolicyPatch{SignupFolderID: change[uuid.UUID](nil), AllowSignup: change[bool](nil)}))
-		if !own.Policy.IsZero() || settingsRows(t, gdb, crm.ID) != 0 {
-			t.Errorf("unset: %+v", own.Policy)
-		}
-		// Locked: 409 path for each sign-up field.
-		must2(t)(s.UpdatePolicy(ctx, carol, DefaultSettingsID, PolicyPatch{Overridable: &[]string{}}))
-		for name, p := range map[string]PolicyPatch{
-			"allow_signup":     {AllowSignup: change(bp(true))},
-			"require_approval": {RequireApproval: change(bp(true))},
-			"signup_folder_id": {SignupFolderID: change(&other.ID)},
-		} {
-			_, _, err := s.UpdatePolicy(ctx, carol, crm.ID, p)
-			var le *LockedError
-			if !errors.As(err, &le) || le.Field != name {
-				t.Errorf("%s locked: %v", name, err)
-			}
-		}
-		// Unset on the default.
-		def, _ = must2(t)(s.UpdatePolicy(ctx, carol, DefaultSettingsID, PolicyPatch{SignupFolderID: change[uuid.UUID](nil)}))
+		// Unset.
+		def = must[Settings](t)(s.UpdatePolicy(ctx, carol, PolicyPatch{SignupFolderID: change[uuid.UUID](nil)}, nil))
 		if def.Policy.SignupFolderID != nil {
 			t.Errorf("default unset: %+v", def.Policy)
 		}
@@ -233,7 +140,7 @@ func TestSignUpUser(t *testing.T) {
 		in := UserInput{Username: "nina", Email: "nina@example.org", DisplayName: "Nina Ruiz"}
 		id := uuid.Must(uuid.NewV7())
 		var inThen bool
-		nina, err := s.SignUpUser(ctx, id, signups.ID, in, true, "crm", func(tx *gorm.DB, u User) error {
+		nina, err := s.SignUpUser(ctx, id, signups.ID, in, true, func(tx *gorm.DB, u User) error {
 			var n int64
 			tx.Model(&User{}).Where("id = ?", u.ID).Count(&n)
 			inThen = n == 1
@@ -249,18 +156,18 @@ func TestSignUpUser(t *testing.T) {
 		last := ev[len(ev)-1]
 		var d map[string]any
 		_ = json.Unmarshal([]byte(last.Detail), &d)
-		if last.ActorID == nil || *last.ActorID != id || last.ActorName != "nina" || d["via"] != "signup" || d["client_id"] != "crm" || d["awaiting"] != true {
+		if last.ActorID == nil || *last.ActorID != id || last.ActorName != "nina" || d["via"] != "signup" || d["awaiting"] != true {
 			t.Errorf("event: %+v %s", last, last.Detail)
 		}
 		// Approved at creation.
-		omar := must[User](t)(s.SignUpUser(ctx, uuid.Must(uuid.NewV7()), signups.ID, UserInput{Username: "omar", Email: "omar@example.org"}, false, "", nil))
+		omar := must[User](t)(s.SignUpUser(ctx, uuid.Must(uuid.NewV7()), signups.ID, UserInput{Username: "omar", Email: "omar@example.org"}, false, nil))
 		if omar.Awaiting() || !omar.Active(s.now()) || omar.DisplayName != "omar" {
 			t.Errorf("approved: %+v", omar)
 		}
 		// then fails: nothing left.
 		before := len(events(t, gdb, "user.create"))
 		pid := uuid.Must(uuid.NewV7())
-		_, err = s.SignUpUser(ctx, pid, signups.ID, UserInput{Username: "pat", Email: "pat@example.org"}, false, "", func(*gorm.DB, User) error {
+		_, err = s.SignUpUser(ctx, pid, signups.ID, UserInput{Username: "pat", Email: "pat@example.org"}, false, func(*gorm.DB, User) error {
 			return errors.New("boom")
 		})
 		if err == nil {
@@ -270,9 +177,9 @@ func TestSignUpUser(t *testing.T) {
 			t.Errorf("then failed but user or event left: %v", err)
 		}
 		// The same id again, a taken username, a deleted folder.
-		_, err = s.SignUpUser(ctx, id, signups.ID, UserInput{Username: "nina2", Email: "nina2@example.org"}, false, "", nil)
+		_, err = s.SignUpUser(ctx, id, signups.ID, UserInput{Username: "nina2", Email: "nina2@example.org"}, false, nil)
 		wantErr(t, err, ErrConflict)
-		_, err = s.SignUpUser(ctx, uuid.Must(uuid.NewV7()), signups.ID, UserInput{Username: "NINA", Email: "x@example.org"}, false, "", nil)
+		_, err = s.SignUpUser(ctx, uuid.Must(uuid.NewV7()), signups.ID, UserInput{Username: "NINA", Email: "x@example.org"}, false, nil)
 		var ce *ConflictError
 		if !errors.As(err, &ce) || ce.Field != "username" {
 			t.Errorf("taken username: %v", err)
@@ -281,9 +188,9 @@ func TestSignUpUser(t *testing.T) {
 		if err := s.DeleteFolder(ctx, carol, gone.ID); err != nil {
 			t.Fatal(err)
 		}
-		_, err = s.SignUpUser(ctx, uuid.Must(uuid.NewV7()), gone.ID, UserInput{Username: "quinn", Email: "quinn@example.org"}, false, "", nil)
+		_, err = s.SignUpUser(ctx, uuid.Must(uuid.NewV7()), gone.ID, UserInput{Username: "quinn", Email: "quinn@example.org"}, false, nil)
 		wantErr(t, err, ErrNotFound)
-		_, err = s.SignUpUser(ctx, uuid.Must(uuid.NewV7()), signups.ID, UserInput{Username: "a@b", Email: "ab@example.org"}, false, "", nil)
+		_, err = s.SignUpUser(ctx, uuid.Must(uuid.NewV7()), signups.ID, UserInput{Username: "a@b", Email: "ab@example.org"}, false, nil)
 		wantInvalid(t, err, "username")
 
 		// UserCreated survives the deletion.
@@ -323,7 +230,7 @@ func TestValidateUserInput(t *testing.T) {
 
 func TestApproveUser(t *testing.T) {
 	each(t, func(t *testing.T, s *Service, gdb *gorm.DB) {
-		nina := must[User](t)(s.SignUpUser(ctx, uuid.Must(uuid.NewV7()), RootID, UserInput{Username: "nina", Email: "nina@example.org"}, true, "", nil))
+		nina := must[User](t)(s.SignUpUser(ctx, uuid.Must(uuid.NewV7()), RootID, UserInput{Username: "nina", Email: "nina@example.org"}, true, nil))
 		// Hidden from the default list, shown by Awaiting.
 		find := func(q FindQuery) string {
 			t.Helper()

@@ -1,0 +1,10 @@
+{{define "title"}}{{if .Enrol.Codes}}Save your recovery codes{{else}}Passkey added{{end}} · {{.Theme.Wordmark}}{{end}}
+{{define "content"}}
+{{if .Enrol.Codes}}<h1>Save your recovery codes</h1>
+<p class="lede">Each works once if you lose your factor.</p>
+<pre class="codes">{{range .Enrol.Codes}}{{.}}
+{{end}}</pre>
+{{else}}<h1>Passkey added</h1>
+{{end}}{{if .Enrol.PINHint}}<p class="msg msg-notice" role="status">Added as a second factor. To sign in with this key alone, give it a PIN.</p>
+{{end}}<a class="button" href="{{.Return}}">{{if .Enrol.Codes}}I saved them{{else}}Continue{{end}}</a>
+{{end}}

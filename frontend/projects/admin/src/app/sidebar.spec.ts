@@ -44,7 +44,7 @@ describe('rootGuard', () => {
     ({ id: 'root', kind: 'folder', name: '/', folder_id: null, permissions, created_at: '', updated_at: '' }) as DirObject;
 
   async function run(rule: typeof writesRootFolder, permissions: Permission[]) {
-    const session = signal({ user: {} as never, roots: [root(permissions)], profile_url: '' });
+    const session = signal({ user: {} as never, roots: [root(permissions)], profile_url: '', version: 'dev' });
     TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: AdminApi, useValue: { session } }] });
     const out = await TestBed.runInInjectionContext(() => rootGuard(rule)({} as never, {} as never) as Promise<boolean | UrlTree>);
     return out instanceof UrlTree ? TestBed.inject(Router).serializeUrl(out) : out;
