@@ -1,14 +1,14 @@
 # Quickstart: PicoIDP with Docker Compose
 
-You need a host name with TLS in front (any reverse proxy) and an SMTP server: password resets and
-the first administrator's set-password link go out by mail.
+You need a host name with TLS in front (any reverse proxy) and an SMTP server: sign-in codes (the
+first administrator's first sign-in, forgotten passwords) go out by mail.
 
 `compose.yml`:
 
 ```yaml
 services:
   idp:
-    image: harbor.rand0m.me/public/picoidp:v0.2.0
+    image: harbor.rand0m.me/public/picoidp:v0.2.1
     restart: unless-stopped
     environment:
       IDP_BASE_URL: https://idp.example.com          # the issuer: scheme and host, no path
@@ -43,8 +43,8 @@ Then:
 
 1. `docker compose up -d`. Migrations run at start; `GET /readyz` answers `200` once it is up.
 2. Point the reverse proxy for `https://idp.example.com` at `127.0.0.1:8080`.
-3. Open the mail sent to the admin address, set a password, sign in at
-   `https://idp.example.com/admin/`.
+3. Open `https://idp.example.com/admin/` and sign in as `admin`: the idp mails a code to the admin
+   address; enter it, choose a password, and you are signed in.
 4. Create a client for each application (a folder's New ▾ → Client), list who may sign in to it, and give the
    application `https://idp.example.com` as its issuer; it finds everything else in
    `/.well-known/openid-configuration`.

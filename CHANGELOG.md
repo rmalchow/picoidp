@@ -4,6 +4,53 @@ All notable changes to PicoIDP are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.2.1] - 2026-12-06
+
+### Upgrade notes
+
+PicoIDP has no production deployments yet, so this release breaks compatibility on purpose and has
+no upgrade path for the old sign-in settings. Back up the database first: the previous version
+refuses the new schema.
+
+- **Migrations 00023 to 00028 and one Go migration (00029) run automatically at the first start.**
+  The per-client and default sign-in policies are replaced by one server-wide setting; stored
+  per-client sign-in and sign-up values are dropped.
+- **Removed settings, now refused at start as unknown:** `IDP_SETTING_REQUIRE_MFA`,
+  `IDP_SETTING_REQUIRE_PASSKEY`, `IDP_SETTING_OVERRIDABLE`, `IDP_SETTING_PASSKEY_*`,
+  `IDP_SETTING_SIGN_IN`, and the matching settings-file fields. `IDP_PASSKEY_LEVEL` is ignored with
+  a warning: remove it.
+- **New settings:** `IDP_SETTING_SECOND_FACTORS` (`totp`, `passkey`, `mail`, any combination, or
+  `none`; built-in `totp,passkey`) and `IDP_SETTING_PASSKEY_SIGN_IN` (built-in `false`), also as
+  `second_factors` and `passkey_sign_in` in the settings file.
+- **A second factor is required by default.** Users without one are asked to add one at their next
+  sign-in. Set `IDP_SETTING_SECOND_FACTORS=none` to sign in with a password alone.
+- **Working mail delivery is needed** for sign-in codes, accounts without a password and code by
+  mail.
+
+### Changed
+
+- One sign-in setting for the whole server, shown in the admin app as two rows of switches: first
+  factor (password always, passkey alone) and second factor (authenticator app, passkey, code by
+  mail). An application can still ask for two-step sign-in with `acr_values=mfa`.
+- Identifier-first sign-in: the username first, then the password or a code sent by mail. An
+  account without a password signs in with the mailed code and sets one afterwards.
+- Every second factor is enrolled during sign-in; My profile only shows and removes them, and
+  removing needs a recent proof. A recovery code alone is no longer such a proof.
+- Self sign-up asks only for an email address; the password is set during the first sign-in.
+- Passwords need at least 8 characters and must not equal the username or email.
+- Administrators with `credentials` on a user can delete the password, remove the second factors
+  and send a sign-in mail; each ends the user's sessions and mails the user.
+- The admin app has its own short session: 1 hour idle, 8 hours at most, and entry needs a factor
+  proved within the last 5 minutes.
+- The audit trail names the factors a sign-in used.
+- New PicoIDP logo and favicon; the apps' footers show "PicoIDP" and the server's version.
+- Admin app layout: the user's picture sits beside the user's fields, the Sign-in settings line up.
+
+### Fixed
+
+- The admin app no longer reloads in a loop when entering it fails; it offers "Try again".
+- Mail codes count wrong guesses correctly under parallel requests on every database.
+
 ## [0.2.0] - 2026-12-05
 
 ### Upgrade notes

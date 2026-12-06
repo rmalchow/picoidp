@@ -10,8 +10,8 @@ order: 2
   another site). Optionally a second one for the admin app, e.g. `admin.idp.example.com`.
 - A reverse proxy that terminates TLS for that name. The idp itself speaks plain HTTP only and
   refuses an `https`-less `IDP_BASE_URL` unless the host is `localhost` or a loopback address.
-- An SMTP server the idp may send through. It is **required**: the first administrator receives
-  their set-password link by email, and password resets and sign-up links travel by email. See
+- An SMTP server the idp may send through. It is **required**: the first administrator's first sign-in
+  needs a code sent by email, and so do forgotten passwords; sign-up links travel by email too. See
   [Mail](/docs/admin/mail/).
 - A database: a volume for SQLite, or a PostgreSQL or MariaDB 10.11+ database.
 - `openssl` (or any other source of random bytes) to generate two secrets.
@@ -25,7 +25,7 @@ harbor.rand0m.me/public/picoidp:<tag>
 ```
 
 - Tags: the short commit SHA of the build (CI tags every pushed build), `latest` for the newest
-  build of main, and the version for releases (`v0.2.0`), which names the same image
+  build of main, and the version for releases (`v0.2.1`), which names the same image
   as that commit's SHA tag. Pin a SHA tag
   in production so an upgrade is a deliberate change of one line.
 - Contents: the static `idp` binary (built with `CGO_ENABLED=0`) on distroless
@@ -119,7 +119,7 @@ starting            version=… base_url=https://idp.example.com admin_url=
 database            dialect=sqlite name=/data/idp.db
 database schema up to date
 mail                server=mail.example.com:465 tls=implicit
-set-password email queued   username=admin
+welcome email queued   username=admin
 listening           addr=[::]:8080
 ```
 
@@ -132,13 +132,15 @@ What happens:
    `admins` in the root folder, makes the user a member, and grants `admins` the permission `admin`
    recursively on the root folder. The event `directory.bootstrap` is recorded with the actor
    `system`.
-4. The new administrator is emailed a link to `/password/reset` to choose a password. The link is
-   valid for **30 minutes** and is never logged; using it also verifies the address. If it expires
-   unused, `/password/forgot` does not help (it mails only verified addresses): empty the database
-   and start again, or see [Troubleshooting](/docs/admin/troubleshooting/#locked-out-of-the-admin-app).
+4. The new administrator is mailed a welcome ("Your account on `<issuer>`") saying where to sign
+   in. It carries no link with a secret and nothing expires.
 
-Then sign in at `https://idp.example.com/admin/` (or on the admin host), and continue in the admin
-app; the [user documentation](/docs/users/) explains folders, permissions and clients.
+Then open `https://idp.example.com/admin/` (or the admin host) and sign in with the username or
+address: as the account has no password, the idp shows "Check your email" and mails a six-digit code
+(valid 10 minutes, only in this browser). Enter it, choose a password, and you are signed in; the
+code also verifies the address. Until a password is set, the bootstrap address receives sign-in
+codes every time, so a missed or expired code is fixed by simply signing in again. Continue in the
+admin app; the [user documentation](/docs/users/) explains folders, permissions and clients.
 
 Good to know about the bootstrap:
 
@@ -152,7 +154,8 @@ Good to know about the bootstrap:
   start stop.
 - There is no command-line way to set a password: the first administrator **depends on mail**. If
   your real SMTP server is not ready yet, point `IDP_SMTP_URL` at a mail catcher for the first start
-  (for example Mailpit with `smtp://mailpit:1025?tls=none`), take the link from there, then switch.
+  (for example Mailpit with `smtp://mailpit:1025?tls=none`), sign in with the code from there and
+  choose a password, then switch.
 
 ## Reverse proxy and TLS
 
