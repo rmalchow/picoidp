@@ -8,7 +8,9 @@ package access
 // predicate of exists_test.go; the directory, the questions and the comparison stayed.
 //
 // IDP_EQUIV_SEEDS (comma-separated integers) adds seeds to the fixed one; a failure names its
-// seed.
+// seed. The race detector makes it take longer than CI's timeout (it asks millions of questions,
+// with no concurrency of its own to check): it is skipped under -race unless IDP_EQUIV_SEEDS is
+// set; run it with go test -run TestEquivalence ./internal/access.
 
 import (
 	"fmt"
@@ -49,6 +51,9 @@ func equivSeeds(t *testing.T) []uint64 {
 }
 
 func TestEquivalence(t *testing.T) {
+	if raceOn && os.Getenv("IDP_EQUIV_SEEDS") == "" {
+		t.Skip("slow under the race detector; run without -race, or set IDP_EQUIV_SEEDS")
+	}
 	for _, seed := range equivSeeds(t) {
 		t.Run(fmt.Sprint("seed=", seed), func(t *testing.T) {
 			dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
