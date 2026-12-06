@@ -86,7 +86,7 @@ func (s *seeder) adminMembers(admins uuid.UUID) ([]directory.User, error) {
 // checkPasswords refuses the password before anything is written if it fails the rule for any
 // user it would be set on: the seeded people (as they are, or as they will be) and the admins.
 func (s *seeder) checkPasswords(admins []directory.User) error {
-	for _, p := range people {
+	for _, p := range s.people() {
 		email := p.username + "@" + s.domain
 		if u, err := s.dir.UserByLogin(s.ctx, p.username); err == nil {
 			email = u.Email

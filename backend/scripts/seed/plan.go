@@ -87,7 +87,28 @@ var people = []person{
 	{"contractors", "yusuf", "Yusuf Demir", "2027-03-31"},
 	{"contractors", "zoe", "Zoe Martin", "2027-06-30"},
 	{"contractors", "quentin", "Quentin Blake", ""},
-	{"", "e2e-admin", "E2E Admin", ""},
+	{"", testAccount, "E2E Admin", ""},
+}
+
+// testAccount is the dev stack's full administrator for browser test runs. A seed with
+// SEED_PASSWORD (a public demo) leaves it out: there the bootstrap admin is the administrator.
+const testAccount = "e2e-admin"
+
+// demo reports whether this seed sets passwords, as for a public demo.
+func (s *seeder) demo() bool { return s.pw != nil }
+
+// people is the seeded people this run creates: all of them, without testAccount in a demo.
+func (s *seeder) people() []person {
+	if !s.demo() {
+		return people
+	}
+	var out []person
+	for _, p := range people {
+		if p.username != testAccount {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // everyone in folder, as memberships without expiry.
@@ -230,7 +251,7 @@ func apply(ctx context.Context, gdb *gorm.DB, dir *directory.Service, acc *acces
 	if _, err := s.folder("signups"); err != nil {
 		return s.created, s.existing, fmt.Errorf("folder signups: %w", err)
 	}
-	for _, p := range people {
+	for _, p := range s.people() {
 		if err := s.person(p); err != nil {
 			return s.created, s.existing, fmt.Errorf("user %s: %w", p.username, err)
 		}
@@ -240,8 +261,10 @@ func apply(ctx context.Context, gdb *gorm.DB, dir *directory.Service, acc *acces
 			return s.created, s.existing, fmt.Errorf("group %s: %w", g.name, err)
 		}
 	}
-	if err := s.member(admins, "admins", membership{username: "e2e-admin"}); err != nil {
-		return s.created, s.existing, err
+	if !s.demo() {
+		if err := s.member(admins, "admins", membership{username: testAccount}); err != nil {
+			return s.created, s.existing, err
+		}
 	}
 	for _, g := range grants {
 		if err := s.grant(g); err != nil {
@@ -265,7 +288,7 @@ func apply(ctx context.Context, gdb *gorm.DB, dir *directory.Service, acc *acces
 	}
 	if pw != nil {
 		var us []directory.User
-		for _, p := range people {
+		for _, p := range s.people() {
 			u, err := dir.UserByLogin(ctx, p.username)
 			if err != nil {
 				return s.created, s.existing, fmt.Errorf("user %s: %w", p.username, err)
