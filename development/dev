@@ -22,7 +22,7 @@ export DEV_UID DEV_GID IDP_DEV_CACHE IDP_GO_DEV_IMAGE
 compose() { docker compose -f "$dev/docker-compose.yml" "$@"; }
 
 # Every profile, for commands that must reach every service (down, reset).
-all_profiles="--profile postgres --profile mariadb --profile tools --profile rp"
+all_profiles="--profile postgres --profile mariadb --profile tools"
 
 # setting NAME DEFAULT: a value from development/.env.
 setting() {
@@ -101,8 +101,6 @@ usage: development/dev <command>
   check                 the structural checks, as CI runs them
   ui-check              frontend build and unit tests, documentation build (frontend/scripts/check.sh),
                         as CI runs them
-  rp                    start the development relying party: client dev-rp at https://rp.$BASE_DOMAIN,
-                        client wiki at https://wiki.$BASE_DOMAIN
   seed                  add the sample directory (25 people, groups, grants, clients); rerunnable
 USAGE
 }
@@ -150,6 +148,7 @@ status)
 	postgres) echo "database  postgres://$(setting DEV_POSTGRES_USER idp)@127.0.0.1:$(setting DEV_POSTGRES_PORT 5462)/$(setting DEV_POSTGRES_DB idp)   (password in development/.env)" ;;
 	mariadb) echo "database  mysql://$(setting DEV_MARIADB_USER idp)@127.0.0.1:$(setting DEV_MARIADB_PORT 3316)/$(setting DEV_MARIADB_DB idp)   (password in development/.env)" ;;
 	esac
+	echo "rp        https://rp.$domain   (client dev-rp; wiki: https://wiki.$domain)"
 	echo "mail      https://mail.$domain   (also http://127.0.0.1:8390)"
 	echo "traefik   http://127.0.0.1:8395/dashboard/"
 	;;
@@ -193,13 +192,6 @@ ui-check)
 	# documentation site's node_modules, shared with the docs service's astro dev.
 	compose run --rm --no-deps --label traefik.enable=false profile-ui sh -c \
 		"flock /cache/npm/install.lock sh -c '[ node_modules/.package-lock.json -nt package-lock.json ] || npm ci --no-audit --no-fund; cd ../docs/site && { [ node_modules/.package-lock.json -nt package-lock.json ] || npm ci --no-audit --no-fund; }' && exec sh scripts/check.sh"
-	;;
-rp)
-	prepare
-	# The rp profile beside DEV_DB's, so the idp service it depends on keeps its database.
-	compose --profile rp ${COMPOSE_PROFILES:+--profile "$COMPOSE_PROFILES"} up -d rp wiki
-	echo "dev-rp starting (it compiles first) at https://rp.$(setting BASE_DOMAIN idp.acmealias.org)"
-	echo "wiki (the same RP as client wiki) at https://wiki.$(setting BASE_DOMAIN idp.acmealias.org)"
 	;;
 seed)
 	prepare

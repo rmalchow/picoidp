@@ -171,7 +171,7 @@ is `accent:` followed by a comment; write `accent: "#0b5cad"`.
   trail. Every request is checked against the caller's ACL entries; an object the caller cannot
   read is answered 404, like one that does not exist; whoever can read an object can also read the
   folders above it (their attributes, not their other contents); every write is audited with the caller as
-  actor. Clients are created there (the development relying party, `development/dev rp`, registers
+  actor. Clients are created there (the development relying party, started by `development/dev up`, registers
   itself through code).
 - **Theming** (migration 00014, table `settings`). The sign-in pages can carry a wordmark, a
   heading, a message, an accent colour, a logo and a background: one default theme, and one per

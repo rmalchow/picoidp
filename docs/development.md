@@ -49,8 +49,8 @@ It serialises writers, which is fine for one instance; deployments that need mor
 | `postgres` | 5462 | profile `postgres`, development database (named volume) |
 | `mariadb` | 3316 | profile `mariadb`, development database (named volume) |
 | `postgres-test`, `mariadb-test` | 5463, 3317 | profile `tools`, tmpfs, durability off, 500 connections; started by `dev test` only |
-| `rp` | none (Traefik only) | profile `rp`, started by `dev rp`: the development relying party at `https://rp.$BASE_DOMAIN` |
-| `wiki` | none (Traefik only) | profile `rp`, started by `dev rp`: the same RP as client `wiki` at `https://wiki.$BASE_DOMAIN` |
+| `rp` | none (Traefik only) | always started: the development relying party at `https://rp.$BASE_DOMAIN` |
+| `wiki` | none (Traefik only) | always started: the same RP as client `wiki` at `https://wiki.$BASE_DOMAIN` |
 | `tools` | none | profile `tools`: one-off runs of `backend/scripts/*.sh` (and `sqlite3` for `dev db`) |
 | `traefik` | :443, dashboard 127.0.0.1:8395 | `https://www.$BASE_DOMAIN` |
 
@@ -210,9 +210,9 @@ hand. Mind that a configured `require_mfa` or `require_passkey` applies to the a
 idp's configuration, so it is never refused: what it writes to a configured field is stored and stays
 hidden behind the configured value until the configuration drops that field.
 
-## Trying OIDC: `dev rp`
+## Trying OIDC: the development relying party
 
-`development/dev rp` starts `backend/cmd/rp`, a tiny OpenID Connect client, at
+`development/dev up` always starts `backend/cmd/rp`, a tiny OpenID Connect client, at
 https://rp.$BASE_DOMAIN (it compiles first; `dev logs rp`). At start it registers itself in the
 development database as the confidential client `dev-rp` (in the root folder and admitting the root
 folder, so every active user may sign in; redirect URI `https://rp.$BASE_DOMAIN/callback`, all three

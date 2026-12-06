@@ -222,14 +222,13 @@ services:
       - "traefik.http.routers.docs.service=docs"
       - "traefik.http.services.docs.loadbalancer.server.port=4430"
 
-  # The development relying party (backend/cmd/rp), started by `dev rp` (profile rp), at
+  # The development relying party (backend/cmd/rp), started by `dev up` with the rest of the stack, at
   # https://rp.${BASE_DOMAIN}. It registers itself as the client dev-rp in the development
   # database and rotates its secret at every start, keeping it in memory. Browser URLs use the
   # issuer; token, JWKS, userinfo and revocation calls go to the idp service directly, because
   # inside a container www.${BASE_DOMAIN} resolves to the container itself.
   rp:
     <<: *go-service
-    profiles: [rp]
     command: go run ./cmd/rp
     environment:
       <<: *go-env
@@ -253,7 +252,6 @@ services:
   # itself and rotates wiki's secret; wiki's "Who may sign in" stays the seed's. Not a wiki.
   wiki:
     <<: *go-service
-    profiles: [rp]
     command: go run ./cmd/rp
     environment:
       <<: *go-env
