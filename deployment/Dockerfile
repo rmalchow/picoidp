@@ -52,8 +52,33 @@ RUN --mount=type=cache,target=/root/go/pkg/mod --mount=type=cache,target=/root/.
 # The run-time directories, created here because distroless has no mkdir.
 RUN mkdir -p /out/data /out/config
 
+# The demo relying party image (target rp, TARGET=rp deployment/build.sh): backend/cmd/rp as the
+# entrypoint and backend/scripts/seed as /seed, for demo stacks that share the idp's SQLite volume.
+# Never part of the release image; needs neither the web apps nor the documentation.
+FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS rpbuild
+ARG TARGETOS=linux TARGETARCH=amd64
+ENV CGO_ENABLED=0 GOFLAGS=-buildvcs=false GOTOOLCHAIN=local
+WORKDIR /src
+COPY backend/go.mod backend/go.sum ./
+RUN --mount=type=cache,target=/root/go/pkg/mod go mod download
+COPY backend/ ./
+RUN --mount=type=cache,target=/root/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
+	GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /out/rp ./cmd/rp && \
+	GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /out/seed ./scripts/seed
+RUN mkdir -p /out/data
+
+FROM gcr.io/distroless/static-debian12:nonroot AS rp
+COPY --from=rpbuild /out/rp /rp
+COPY --from=rpbuild /out/seed /seed
+COPY --from=rpbuild --chown=65532:65532 /out/data /data
+ENV RP_LISTEN_ADDR=:8080 IDP_DATABASE_URL=sqlite:/data/idp.db
+USER 65532:65532
+EXPOSE 8080
+ENTRYPOINT ["/rp"]
+
 # Assembly: the binary and two empty directories. Ownership is set on copy, so a fresh named
-# volume on /data inherits it and SQLite can create its file.
+# volume on /data inherits it and SQLite can create its file. The last stage, so the default
+# target.
 FROM gcr.io/distroless/static-debian12:nonroot AS idp
 COPY --from=gobuild /out/idp /idp
 COPY --from=gobuild --chown=65532:65532 /out/data /data

@@ -2,9 +2,11 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
 	"io"
 	"log/slog"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -21,7 +23,7 @@ func TestSeed(t *testing.T) {
 		log := slog.New(slog.DiscardHandler)
 		dir := directory.New(gdb, log)
 		acc := access.New(gdb, dir)
-		if _, _, err := apply(ctx, gdb, dir, acc, "example.org", io.Discard); err == nil {
+		if _, _, err := apply(ctx, gdb, dir, acc, "example.org", nil, io.Discard); err == nil {
 			t.Error("applied without the bootstrap")
 		}
 		if _, err := dir.Bootstrap(ctx, "admin", "admin@example.org"); err != nil {
@@ -36,13 +38,13 @@ func TestSeed(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		created, existing, err := apply(ctx, gdb, dir, acc, "example.org", io.Discard)
+		created, existing, err := apply(ctx, gdb, dir, acc, "example.org", nil, io.Discard)
 		if err != nil || created == 0 || existing != 1 { // alice
 			t.Fatalf("first run: created %d, existing %d, %v", created, existing, err)
 		}
 		var events int64
 		gdb.Model(&directory.AuditEvent{}).Count(&events)
-		again, existing2, err := apply(ctx, gdb, dir, acc, "example.org", io.Discard)
+		again, existing2, err := apply(ctx, gdb, dir, acc, "example.org", nil, io.Discard)
 		var after int64
 		gdb.Model(&directory.AuditEvent{}).Count(&after)
 		if err != nil || again != 0 || existing2 != created+existing || after != events {
@@ -126,6 +128,52 @@ func TestSeed(t *testing.T) {
 		}
 		if def, _ := dir.Settings(ctx, directory.DefaultSettingsID); !slices.Equal(def.Policy.OverridableList(), directory.PolicyFields) {
 			t.Errorf("overridable: %v", def.Policy.OverridableList())
+		}
+
+		// SEED_PASSWORD: refused before any write when it breaks the coming rule for anyone.
+		pepper := base64.StdEncoding.EncodeToString(make([]byte, 32))
+		if _, err := newPassword("long enough", "short"); err == nil {
+			t.Error("accepted a bad pepper")
+		}
+		gdb.Model(&directory.AuditEvent{}).Count(&events)
+		for _, bad := range []string{"seven77", "ALICE@elsewhere.org", "bob@example.org", "admin@example.org", "e2e-admin"} {
+			pw, err := newPassword(bad, pepper)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, _, err := apply(ctx, gdb, dir, acc, "example.org", pw, io.Discard); err == nil || !strings.Contains(err.Error(), "SEED_PASSWORD") {
+				t.Errorf("password %q: %v", bad, err)
+			}
+		}
+		gdb.Model(&directory.AuditEvent{}).Count(&after)
+		if after != events {
+			t.Errorf("a refused password wrote %d events", after-events)
+		}
+		// A good one goes to all 26 (25 people, the bootstrap admin), with their emails verified; a rerun changes nothing.
+		pw, err := newPassword("demo-password-1", pepper)
+		if err != nil {
+			t.Fatal(err)
+		}
+		set, _, err := apply(ctx, gdb, dir, acc, "example.org", pw, io.Discard)
+		if err != nil || set != 26 {
+			t.Errorf("password run: created %d, %v", set, err)
+		}
+		gdb.Model(&directory.User{}).Where("password_hash IS NOT NULL AND email_verified = ?", true).Count(&withPassword)
+		if withPassword != 26 {
+			t.Errorf("%d users with a password and a verified email", withPassword)
+		}
+		var c credential
+		gdb.Where("id = ?", alice.ID).Take(&c)
+		if ok, _, err := pw.hasher.Verify(ctx, "demo-password-1", *c.PasswordHash); !ok || err != nil {
+			t.Errorf("alice's password: %v %v", ok, err)
+		}
+		gdb.Model(&directory.AuditEvent{}).Count(&events)
+		if again, _, err := apply(ctx, gdb, dir, acc, "example.org", pw, io.Discard); err != nil || again != 0 {
+			t.Errorf("password rerun: created %d, %v", again, err)
+		}
+		gdb.Model(&directory.AuditEvent{}).Count(&after)
+		if after != events {
+			t.Errorf("password rerun wrote %d events", after-events)
 		}
 	})
 }

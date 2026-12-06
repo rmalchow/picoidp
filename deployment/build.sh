@@ -1,6 +1,7 @@
 #!/bin/sh
-# Build (and optionally push) the production image. One build definition: CI
-# (.gitlab-ci.yml, job "images") calls this script, and so do you.
+# Build (and optionally push) the production image (or, with TARGET=rp, the demo RP
+# image). One build definition: CI (.gitlab-ci.yml, job "images") calls this script,
+# and so do you.
 #
 #   deployment/build.sh                 # build, tag :<TAG> + :latest
 #   PUSH=1 deployment/build.sh          # build + push (refused on a dirty tree)
@@ -18,6 +19,8 @@
 #                     tell). Without it PUSH=1 on a dirty tree stops before building:
 #                     production runs CI-built images of committed source only.
 #   DRY_RUN     1 = print what would be built and pushed, then exit
+#   TARGET      idp = the production image picoidp (default); rp = the demo relying party
+#               image picoidp-rp (backend/cmd/rp, with the seed as /seed). CI builds idp only.
 #
 # The compiling happens in deployment/Dockerfile's build stage, so the only tools needed
 # here are git (for the clean-tree check) and docker with BuildKit.
@@ -26,6 +29,12 @@ set -eu
 repo_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$repo_root"
 
+TARGET=${TARGET:-idp}
+case $TARGET in
+idp) name=picoidp ;;
+rp) name=picoidp-rp ;;
+*) echo "TARGET must be idp or rp" >&2; exit 2 ;;
+esac
 REGISTRY=${REGISTRY:-harbor.rand0m.me/public}
 PUSH=${PUSH:-0}
 LATEST=${LATEST:-1}
@@ -66,7 +75,7 @@ all_tags=$TAG
 if [ "$LATEST" = 1 ]; then all_tags="$all_tags latest"; fi
 for t in $EXTRA_TAGS; do all_tags="$all_tags $t"; done
 
-img="$REGISTRY/picoidp"
+img="$REGISTRY/$name"
 if [ "$DRY_RUN" = 1 ]; then
 	echo "dry run: TAG=$TAG push=$PUSH dirty=$([ -n "$dirty" ] && echo yes || echo no)"
 	for tag in $all_tags; do echo "  $img:$tag"; done
@@ -77,7 +86,7 @@ tags=""
 for tag in $all_tags; do tags="$tags -t $img:$tag"; done
 echo "==> $img:$TAG"
 # shellcheck disable=SC2086 # tags is an intentional word list
-DOCKER_BUILDKIT=1 docker build --pull -f deployment/Dockerfile --build-arg VERSION="$TAG" $tags .
+DOCKER_BUILDKIT=1 docker build --pull -f deployment/Dockerfile --target "$TARGET" --build-arg VERSION="$TAG" $tags .
 if [ "$PUSH" = 1 ]; then
 	for tag in $all_tags; do docker push "$img:$tag"; done
 fi

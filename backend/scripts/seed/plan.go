@@ -176,6 +176,7 @@ type seeder struct {
 	dir               *directory.Service
 	acc               *access.Service
 	domain            string
+	pw                *password // nil: nobody gets a password
 	out               io.Writer
 	created, existing int
 	folders           map[string]uuid.UUID
@@ -200,14 +201,25 @@ func date(v string) *time.Time {
 
 // apply runs the plan as the system and returns how many objects, memberships, entries and
 // admissions it created and how many it found existing. It requires the bootstrap's group admins.
-func apply(ctx context.Context, gdb *gorm.DB, dir *directory.Service, acc *access.Service, domain string, out io.Writer) (int, int, error) {
-	s := &seeder{ctx: ctx, gdb: gdb, dir: dir, acc: acc, domain: domain, out: out,
+// With pw, the seeded people and the admins' direct members get the password (password.go),
+// which is checked against every one of them before anything is written.
+func apply(ctx context.Context, gdb *gorm.DB, dir *directory.Service, acc *access.Service, domain string, pw *password, out io.Writer) (int, int, error) {
+	s := &seeder{ctx: ctx, gdb: gdb, dir: dir, acc: acc, domain: domain, pw: pw, out: out,
 		folders: map[string]uuid.UUID{"": directory.RootID}, ids: map[ref]uuid.UUID{}}
 	admins, err := s.group("admins")
 	if errors.Is(err, directory.ErrNotFound) {
 		return 0, 0, errors.New("start the idp first (no group admins)")
 	} else if err != nil {
 		return 0, 0, err
+	}
+	if pw != nil {
+		members, err := s.adminMembers(admins)
+		if err != nil {
+			return 0, 0, err
+		}
+		if err := s.checkPasswords(members); err != nil {
+			return 0, 0, err
+		}
 	}
 	for _, p := range people {
 		if _, err := s.folder(p.folder); err != nil {
@@ -249,6 +261,30 @@ func apply(ctx context.Context, gdb *gorm.DB, dir *directory.Service, acc *acces
 	for _, p := range policies {
 		if err := s.policy(p); err != nil {
 			return s.created, s.existing, fmt.Errorf("policy %q: %w", p.client, err)
+		}
+	}
+	if pw != nil {
+		var us []directory.User
+		for _, p := range people {
+			u, err := dir.UserByLogin(ctx, p.username)
+			if err != nil {
+				return s.created, s.existing, fmt.Errorf("user %s: %w", p.username, err)
+			}
+			us = append(us, u)
+		}
+		members, err := s.adminMembers(admins)
+		if err != nil {
+			return s.created, s.existing, err
+		}
+		done := map[uuid.UUID]bool{}
+		for _, u := range append(us, members...) {
+			if done[u.ID] {
+				continue
+			}
+			done[u.ID] = true
+			if err := s.setPassword(u); err != nil {
+				return s.created, s.existing, fmt.Errorf("password for %s: %w", u.Username, err)
+			}
 		}
 	}
 	return s.created, s.existing, nil

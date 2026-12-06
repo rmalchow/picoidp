@@ -249,7 +249,8 @@ services:
 
   # A second instance of the same RP as the seed's client wiki, at https://wiki.${BASE_DOMAIN},
   # so wiki's sign-up can be tried end to end. It points wiki's redirect and logout URIs at
-  # itself and rotates wiki's secret; wiki's "Who may sign in" stays the seed's. Not a wiki.
+  # itself and rotates wiki's secret; wiki's "Who may sign in" stays the seed's. It looks like a
+  # wiki (backend/cmd/rp/ui.go); the pages are fixed samples.
   wiki:
     <<: *go-service
     command: go run ./cmd/rp
