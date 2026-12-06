@@ -9,7 +9,7 @@ import { MeApi } from './me-api';
   imports: [RouterOutlet, RouterLink, RouterLinkActive, Footer, Icon, TopBar],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <idp-top-bar href="/profile/" [user]="me.profile()" [adminHref]="me.profile()?.admin_url ?? ''" />
+    <idp-top-bar href="/profile/" [brand]="me.profile()?.brand ?? null" [user]="me.profile()" [adminHref]="me.profile()?.admin_url ?? ''" />
     <main>
       <div class="view">
         <nav class="kit-tabs" aria-label="Sections">

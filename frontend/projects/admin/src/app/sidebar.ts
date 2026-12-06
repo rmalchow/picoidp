@@ -1,9 +1,10 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink } from '@angular/router';
-import { Icon, type IconName } from '@idp/kit';
+import { Brand, Icon, type IconName } from '@idp/kit';
 import { filter, map } from 'rxjs';
 import { AdminApi, type Kind } from './admin-api';
+import { KIND_ICON, PLURAL, TITLE } from './rules';
 
 type Section = 'overview' | 'users' | 'groups' | 'clients' | 'folders' | 'audit' | 'settings';
 
@@ -15,14 +16,9 @@ interface Item {
   kind?: Kind;
 }
 
-const DIRECTORY: readonly Item[] = [
-  { id: 'users', label: 'Users', icon: 'user', link: '/users', kind: 'user' },
-  { id: 'groups', label: 'Groups', icon: 'users', link: '/groups', kind: 'group' },
-  { id: 'clients', label: 'Clients', icon: 'app', link: '/clients', kind: 'client' },
-  { id: 'folders', label: 'Folders', icon: 'folder', link: '/folders', kind: 'folder' },
-];
-
-const BY_KIND: Record<Kind, Section> = { user: 'users', group: 'groups', client: 'clients', folder: 'folders' };
+const DIRECTORY: readonly Item[] = (['user', 'group', 'client', 'folder'] as const).map((kind) => ({
+  id: PLURAL[kind] as Section, label: TITLE[kind], icon: KIND_ICON[kind], link: '/' + PLURAL[kind], kind,
+}));
 
 /** The section a URL belongs to: by its first segment, an object page by the object's kind. */
 export function sectionOf(url: string, viewing: Kind | null): Section | null {
@@ -38,7 +34,7 @@ export function sectionOf(url: string, viewing: Kind | null): Section | null {
     case 'settings':
       return first;
     case 'objects':
-      return viewing ? BY_KIND[viewing] : null;
+      return viewing ? (PLURAL[viewing] as Section) : null;
     default:
       return null;
   }
@@ -47,11 +43,11 @@ export function sectionOf(url: string, viewing: Kind | null): Section | null {
 /** The sidebar (design Decision 1): Overview, the directory's sections, and the audit log and Settings when offered. */
 @Component({
   selector: 'idp-sidebar',
-  imports: [Icon, RouterLink],
+  imports: [Brand, Icon, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="drawer-head">
-      <span class="brand" role="img" aria-label="PicoIDP"><svg class="brand-mark" viewBox="12 9.422 23.136 23.136" fill="currentColor" aria-hidden="true" focusable="false"><path fill-rule="evenodd" d="M15 9.422H32.136A3 3 0 0 1 35.136 12.422V29.557A3 3 0 0 1 32.136 32.557H15A3 3 0 0 1 12 29.557V12.422A3 3 0 0 1 15 9.422ZM20.168 13.574H26.968A1.4 1.4 0 0 1 28.368 14.974V14.974A1.4 1.4 0 0 1 26.968 16.374H20.168A1.4 1.4 0 0 1 18.768 14.974V14.974A1.4 1.4 0 0 1 20.168 13.574Z"/></svg></span>
+      <span class="brand" role="img" [attr.aria-label]="api.session()?.brand?.wordmark || 'PicoIDP'"><idp-brand [brand]="api.session()?.brand ?? null" /></span>
       <button type="button" class="icon-btn" aria-label="Close sections" title="Close" (click)="close.emit()"><idp-icon name="x" /></button>
     </div>
     <nav aria-label="Sections">
@@ -83,8 +79,6 @@ export function sectionOf(url: string, viewing: Kind | null): Section | null {
     :host { display: block; padding: var(--space-4) var(--space-3); }
     .drawer-head { display: none; align-items: center; justify-content: space-between; padding: 0 0 var(--space-3) var(--space-3); margin-bottom: var(--space-2); border-bottom: 1px solid var(--color-border); }
     .brand { display: inline-flex; align-items: center; gap: var(--space-2); font-weight: 700; font-size: var(--font-size-l); letter-spacing: -0.02em; }
-    /* The built-in logo (docs/brand/builtin-logo.svg, verbatim: check.sh), as in the kit's top bar. */
-    .brand-mark { display: block; height: 1.5rem; width: auto; aspect-ratio: 1; flex: none; color: var(--color-primary); }
     @media (max-width: 48rem) { .drawer-head { display: flex; } }
     nav { display: flex; flex-direction: column; gap: 2px; }
     .label {
@@ -102,7 +96,7 @@ export function sectionOf(url: string, viewing: Kind | null): Section | null {
   `,
 })
 export class Sidebar {
-  private readonly api = inject(AdminApi);
+  protected readonly api = inject(AdminApi);
   /** Whether the whole directory's audit log is offered. */
   readonly audit = input(false);
   /** Whether the Settings page is offered (write on the root folder). */

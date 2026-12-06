@@ -45,6 +45,10 @@
   --tone-info: var(--blue-600);
   --tone-info-bg: var(--blue-50);
   --color-topbar-bg: var(--white);
+  // An uploaded logo's plate in the top bar: none in light, a light one in dark (the page colour
+  // logos are made for; one-top-bar). backend/internal/web/static/idp.css carries the same values.
+  --logo-plate: transparent;
+  --logo-plate-padding: 0;
   --shadow-1: 0 1px 2px rgb(22 26 32 / 0.08);
   --shadow-section: 0 1px 2px rgb(22 26 32 / 0.04), 0 1px 3px rgb(22 26 32 / 0.06);
   --shadow-card: 0 1px 2px rgb(22 26 32 / 0.04), 0 4px 12px rgb(22 26 32 / 0.04);
@@ -88,6 +92,8 @@
   --tone-info: #7ab4ff;
   --tone-info-bg: #16243a;
   --color-topbar-bg: #161a20;
+  --logo-plate: #f6f7f9;
+  --logo-plate-padding: 0.25rem 0.5rem;
   --shadow-1: 0 1px 2px rgb(0 0 0 / 0.4);
   --shadow-section: 0 1px 2px rgb(0 0 0 / 0.3);
   --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3);
@@ -121,8 +127,8 @@
 
   @include light;
 
-  // Condensed reads smaller, so the scale is one step up (body 15px).
-  --font-sans: 'Roboto Condensed Variable', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  // Condensed reads smaller, so the scale is one step up (body 15px). The font stack, --font-sans, is
+  // the idp's /static/fonts/fonts.css, which both apps link (theme-fonts).
   --font-size-xs: 0.8125rem;
   --font-size-s: 0.875rem;
   --font-size-m: 0.9375rem;
@@ -144,6 +150,8 @@
   --radius-pill: 999px;
   --control-height: 2rem;
   --topbar-height: 3.25rem;
+  --topbar-logo-max-height: 2rem;
+  --topbar-logo-max-width: 10rem;
   --content-max-width: 52rem;
   --section-padding: 1rem;
   --section-gap: var(--space-5);

@@ -6,10 +6,13 @@ import { MeApi, type MfaOverview, type PasskeyInfo } from './me-api';
 /** Where an action was taken, so that its message shows next to it. */
 type Part = 'totp' | 'passkeys' | 'codes';
 
-/** What an enrolment link of the sign-in flow adds; proof adds nothing and proves a held factor again. */
-export type EnrolWish = 'password' | 'totp' | 'passkey' | 'proof';
+/**
+ * What an enrolment link of My profile asks the sign-in flow for: a new password, or proof (nothing
+ * added, a held factor proved again). Second factors are added only where a sign-in asks for one.
+ */
+export type EnrolWish = 'password' | 'proof';
 
-/** The sign-in flow's link that adds what (or proves a held factor) and returns to the Security section. */
+/** The sign-in flow's link that sets a password (or proves a held factor) and returns to the Security section. */
 export function enrolLink(what: EnrolWish): string {
   return '/login?enrol=' + what + '&return=' + encodeURIComponent('/profile/security');
 }
@@ -39,7 +42,7 @@ export function provedAt(m: MfaOverview, now: number): boolean {
 
 /**
  * Two-step sign-in in My profile: what the caller holds, one chip each, with removal and new
- * recovery codes after a recent proof. Adding goes through the sign-in flow.
+ * recovery codes after a recent proof. Second factors are added only in the sign-in flow.
  */
 @Component({
   selector: 'idp-mfa',
@@ -52,12 +55,15 @@ export function provedAt(m: MfaOverview, now: number): boolean {
 
       @if (codes(); as c) {
         <div class="codes" role="status">
-          <p><strong>Your recovery codes.</strong> Each works once, in place of your second factor. Save them now: they will not be shown again.</p>
+          <p><strong>Your recovery codes.</strong> Each works once, in place of your phone or key if you lose it. Save them now: they will not be shown again.</p>
           <ul>@for (code of c; track code) { <li><code>{{ code }}</code></li> }</ul>
           <div class="kit-form-actions">
             <button type="button" (click)="copy(c)"><idp-icon name="copy" /> {{ copied() ? 'Copied' : 'Copy' }}</button>
             <button type="button" (click)="download(c)"><idp-icon name="download" /> Download</button>
-            <button type="button" class="primary" (click)="codes.set(null)"><idp-icon name="check" /> I have saved them</button>
+          </div>
+          <label class="stored"><input type="checkbox" [checked]="stored()" (change)="stored.set(checked($event))" /> Yes, I stored these safely</label>
+          <div class="kit-form-actions">
+            <button type="button" class="primary" [disabled]="!stored()" (click)="codes.set(null)"><idp-icon name="check" /> I have saved them</button>
           </div>
         </div>
       }
@@ -83,7 +89,6 @@ export function provedAt(m: MfaOverview, now: number): boolean {
               </div>
               @if (confirming() !== 'totp') {
                 <div class="kit-form-actions">
-                  @if (enabled('totp')) { <a class="button" [href]="link('totp')"><idp-icon name="shield" /> Replace</a> }
                   <button type="button" class="danger" (click)="ask('totp')" [disabled]="busy()"><idp-icon name="delete" /> Remove</button>
                 </div>
               }
@@ -128,7 +133,7 @@ export function provedAt(m: MfaOverview, now: number): boolean {
               <div>
                 <strong>Recovery codes</strong>
                 <span class="tag">{{ m.recovery_codes }} left</span>
-                <div class="muted small">Each works once if you lose your second factor. A new set replaces the old one.</div>
+                <div class="muted small">Each works once if you lose your phone or key. A new set replaces the old one.</div>
               </div>
               <div class="kit-form-actions">
                 <button type="button" (click)="newCodes()" [disabled]="busy()"><idp-icon name="key" /> New set</button>
@@ -137,12 +142,7 @@ export function provedAt(m: MfaOverview, now: number): boolean {
             </li>
           }
         </ul>
-
-        <div class="kit-form-actions add">
-          @if (!m.totp && enabled('totp')) { <a class="button" [href]="link('totp')"><idp-icon name="shield" /> Add an authenticator app</a> }
-          @if (enabled('passkey')) { <a class="button" [href]="link('passkey')"><idp-icon name="passkey" /> Add a passkey</a> }
-        </div>
-        <p class="muted small">Adding a factor or changing the password asks for what you already hold first, then returns here.</p>
+        <p class="muted small foot">We'll ask you to sign in again first, then bring you back here.</p>
       }
     </section>
 
@@ -164,7 +164,7 @@ export function provedAt(m: MfaOverview, now: number): boolean {
         <span>
           Remove this {{ what === 'totp' ? 'authenticator app' : 'passkey' }}?
           @if (lastFactor()) { It is your last second factor: your recovery codes go too. }
-          @if (required(what)) { <strong>Your next sign-in asks you to add one.</strong> }
+          @if (required(what)) { <strong>Your next sign-in to an application asks you to add one.</strong> }
           @if (!proved()) { <br />Confirm it's you first: your passkey or authenticator code. }
         </span>
         <div class="kit-form-actions">
@@ -191,7 +191,7 @@ export function provedAt(m: MfaOverview, now: number): boolean {
       margin-left: var(--space-2); padding: 0 var(--space-2); font-size: var(--font-size-xs);
       color: var(--color-primary-text); background: var(--color-primary-subtle); border-radius: var(--radius-s);
     }
-    .add { margin-top: var(--space-3); }
+    .foot { margin-top: var(--space-3); }
     .confirm {
       display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3);
       width: 100%; margin-top: var(--space-2);
@@ -201,6 +201,7 @@ export function provedAt(m: MfaOverview, now: number): boolean {
       border: 1px solid var(--color-border-strong); border-radius: var(--radius-m);
     }
     .codes p { margin: 0 0 var(--space-2); }
+    .stored { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-3) 0 0; }
     .codes ul {
       list-style: none; margin: 0 0 var(--space-3); padding: 0;
       display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: var(--space-1) var(--space-3);
@@ -220,6 +221,8 @@ export class Mfa {
   /** Recovery codes just issued: shown once, then dropped. */
   protected readonly codes = signal<string[] | null>(null);
   protected readonly copied = signal(false);
+  /** "Yes, I stored these safely" is ticked for the codes shown. */
+  protected readonly stored = signal(false);
   protected readonly fault = signal<{ part: Part; message: string; proof: boolean } | null>(null);
   /** The passkey a passkeys fault belongs to. */
   protected readonly faultFor = signal<string | null>(null);
@@ -242,6 +245,10 @@ export class Mfa {
     return (e.target as HTMLInputElement).value;
   }
 
+  protected checked(e: Event): boolean {
+    return (e.target as HTMLInputElement).checked;
+  }
+
   protected proved(): boolean {
     const m = this.mfa();
     return !!m && provedAt(m, Date.now());
@@ -250,11 +257,6 @@ export class Mfa {
   protected required(what: string): boolean {
     const m = this.mfa();
     return !!m && requiredBySetting(m, what);
-  }
-
-  /** Whether the sign-in setting accepts a second factor of this method, so that it may be added. */
-  protected enabled(method: string): boolean {
-    return !!this.mfa()?.second_factors.includes(method);
   }
 
   protected ask(what: string): void {
@@ -288,6 +290,7 @@ export class Mfa {
     return this.run('codes', null, async () => {
       const codes = await this.me.newRecoveryCodes();
       this.copied.set(false);
+      this.stored.set(false);
       this.codes.set(codes);
       this.changed.emit();
     });

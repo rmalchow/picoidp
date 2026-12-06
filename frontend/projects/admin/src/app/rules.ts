@@ -58,9 +58,16 @@ export function revocable(entry: AclEntry): boolean {
   return !entry.inherited && can(entry.target, 'acl') && can(entry.target, entry.permission);
 }
 
+type Root = Pick<DirObject, 'kind' | 'folder_id' | 'permissions'>;
+
+/** The root folder, when it is among the caller's roots. */
+export function rootFolder(roots: readonly Root[]): Root | undefined {
+  return roots.find((r) => r.kind === 'folder' && r.folder_id === null);
+}
+
 /** Whether a root is the root folder with admin: the whole directory, its audit log included. */
-export function holdsWholeDirectory(roots: readonly Pick<DirObject, 'kind' | 'folder_id' | 'permissions'>[]): boolean {
-  return roots.some((r) => r.kind === 'folder' && r.folder_id === null && can(r, 'admin'));
+export function holdsWholeDirectory(roots: readonly Root[]): boolean {
+  return can(rootFolder(roots), 'admin');
 }
 
 /**
@@ -68,8 +75,8 @@ export function holdsWholeDirectory(roots: readonly Pick<DirObject, 'kind' | 'fo
  * and the Settings page is offered. Write on the root folder comes only from an entry on it, so it is
  * then always a root (admin-theming-ui design Decision 2).
  */
-export function writesRootFolder(roots: readonly Pick<DirObject, 'kind' | 'folder_id' | 'permissions'>[]): boolean {
-  return roots.some((r) => r.kind === 'folder' && r.folder_id === null && can(r, 'write'));
+export function writesRootFolder(roots: readonly Root[]): boolean {
+  return can(rootFolder(roots), 'write');
 }
 
 /** Whether the roots carry more than `read`: the caller administers, rather than only sees, something. */
@@ -101,9 +108,22 @@ export function tabsOf(obj: DirObject, aclAnywhere: boolean | null = false): Tab
 }
 
 export const KIND_ICON: Record<Kind, IconName> = { folder: 'folder', user: 'user', group: 'users', client: 'app' };
+/** The sign-in steps (the statistics' metrics, the sign-in events' detail `step`) in words. */
+export const STEPS: Record<string, string> = {
+  signin: 'Sign-in (session)', password: 'Password', passkey: 'Passkey', second_factor: 'Second factor', code: 'Mail code',
+  password_reset: 'Password reset', signup: 'Sign-up',
+};
+/** The kinds, in the order the app lists them. */
+export const KINDS: readonly Kind[] = ['folder', 'user', 'group', 'client'];
+/** Each kind's plural: its list's path and the API's collection. */
+export const PLURAL: Record<Kind, string> = { folder: 'folders', user: 'users', group: 'groups', client: 'clients' };
+/** Each kind's list title. */
+export const TITLE: Record<Kind, string> = { folder: 'Folders', user: 'Users', group: 'Groups', client: 'Clients' };
 
 /** An object's name for people: the root folder (the only folder named `/`) is "Directory". */
-export function displayName(o: { name?: string; kind?: Kind }): string {
+export function displayName(o: { id?: string | null; name?: string; kind?: Kind }): string {
+  // A reference without a name (a mapping row's unreadable side): its kind and a shortened id.
+  if (o.name === undefined && o.id) return `${o.kind ?? 'object'} ${o.id.slice(0, 8)}`;
   return o.name === '/' && (o.kind === 'folder' || o.kind === undefined) ? 'Directory' : (o.name ?? '');
 }
 

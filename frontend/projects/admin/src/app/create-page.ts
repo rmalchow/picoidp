@@ -2,11 +2,11 @@ import { PageHead } from './page-head';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { Icon, Toggle, apiError } from '@idp/kit';
-import { AdminApi, type Created, type DirObject, type Kind } from './admin-api';
+import { AdminApi, type Created, type Kind, type ListObj } from './admin-api';
 import { Chip } from './chip';
 import { Notices } from './notices';
 import { Picker } from './picker';
-import { KIND_ICON, can, displayName } from './rules';
+import { KIND_ICON, PLURAL, TITLE, can, displayName } from './rules';
 import { SecretBox } from './secret-box';
 import { TreeStore } from './tree-store';
 
@@ -45,9 +45,6 @@ export const CREATE_FIELDS: Record<Kind, readonly CreateField[]> = {
 };
 
 const DEFAULTS: Partial<Record<Kind, Record<string, unknown>>> = { client: { grant_types: ['authorization_code', 'refresh_token'] } };
-const PLURAL: Record<Kind, string> = { user: 'users', group: 'groups', client: 'clients', folder: 'folders' };
-const TITLE: Record<Kind, string> = { user: 'Users', group: 'Groups', client: 'Clients', folder: 'Folders' };
-const NOUN: Record<Kind, string> = { user: 'user', group: 'group', client: 'client', folder: 'folder' };
 
 export type Values = Record<string, string | boolean>;
 
@@ -95,7 +92,7 @@ export function bodyOf(kind: Kind, v: Values): { body: Record<string, unknown> }
         <a [routerLink]="['/', plural()]">{{ title() }}</a><idp-icon class="sep" name="chevron-right" />
         <span aria-current="page">New</span>
       </nav>
-      <div class="page-title"><span class="big-ico" [class]="'big-ico k-' + kind()" aria-hidden="true"><idp-icon [name]="icon()" /></span><h1>New {{ noun() }}</h1></div>
+      <div class="page-title"><span class="big-ico" [class]="'big-ico k-' + kind()" aria-hidden="true"><idp-icon [name]="icon()" /></span><h1>New {{ kind() }}</h1></div>
     </idp-page-head>
     <div class="kit-stack">
       @if (secret(); as s) {
@@ -177,7 +174,7 @@ export class CreatePage {
   readonly kind = input.required<Kind>();
   /** `?folder=`: the folder to start with. */
   readonly folderId = input<string>(undefined, { alias: 'folder' });
-  protected readonly folder = signal<DirObject | null>(null);
+  protected readonly folder = signal<ListObj | null>(null);
   protected readonly folderError = signal<string | null>(null);
   protected readonly v = signal<Values>({});
   protected readonly error = signal<string | null>(null);
@@ -189,7 +186,6 @@ export class CreatePage {
   protected readonly sendLink = signal(true);
   protected readonly fields = computed(() => CREATE_FIELDS[this.kind()]);
   protected readonly plural = computed(() => PLURAL[this.kind()]);
-  protected readonly noun = computed(() => NOUN[this.kind()]);
   protected readonly title = computed(() => TITLE[this.kind()]);
   protected readonly icon = computed(() => KIND_ICON[this.kind()]);
   /** Fields typed into: an email no longer overwrites them with its guess. */

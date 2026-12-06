@@ -34,12 +34,12 @@ const chip = (el: HTMLElement, text: string) => [...el.querySelectorAll<HTMLButt
 describe('ObjectList', () => {
   it('filters users awaiting approval by the URL, hiding Include inactive meanwhile', async () => {
     const { harness, api, el, router } = await setup('/users');
-    expect(api.search).toHaveBeenLastCalledWith('', expect.objectContaining({ kind: 'user', awaiting: false }));
+    expect(api.search).toHaveBeenLastCalledWith('', expect.objectContaining({ kinds: ['user'], awaiting: false }));
     expect(chip(el, 'Include inactive')).toBeTruthy();
     chip(el, 'Awaiting approval')!.click();
     await settle(harness);
     expect(router.url).toBe('/users?awaiting=1');
-    expect(api.search).toHaveBeenLastCalledWith('', expect.objectContaining({ kind: 'user', awaiting: true }));
+    expect(api.search).toHaveBeenLastCalledWith('', expect.objectContaining({ kinds: ['user'], awaiting: true }));
     expect(chip(el, 'Awaiting approval')!.getAttribute('aria-pressed')).toBe('true');
     expect(chip(el, 'Include inactive')).toBeUndefined();
     expect(el.textContent).toContain('Awaiting approval');

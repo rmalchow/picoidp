@@ -4,6 +4,13 @@
 set -eu
 cd "$(dirname "$0")/.."
 [ node_modules/.package-lock.json -nt package-lock.json ] || npm ci --no-audit --no-fund
+# The fonts the binary serves (backend/internal/web/static/fonts) are generated from the font
+# packages and committed (theme-fonts design Decision 4): a package bump without npm run fonts, or a
+# hand edit, fails here.
+fonts=$(mktemp -d)
+trap 'rm -rf "$fonts"' EXIT
+node scripts/fonts.mjs "$fonts/out" >/dev/null
+diff -r "$fonts/out" ../backend/internal/web/static/fonts >/dev/null || { echo "fonts: backend/internal/web/static/fonts is stale: run npm run fonts in frontend/" >&2; exit 1; }
 # Each production build carries Angular's package licence list, which /attributions links
 # (third-party-notices design.md Decision 7): a build without it fails, naming the app.
 for app in profile admin; do

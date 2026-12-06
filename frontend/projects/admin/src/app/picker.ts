@@ -1,15 +1,16 @@
 import {
-  ChangeDetectionStrategy, Component, DestroyRef, type ElementRef, afterNextRender, computed, inject, input, linkedSignal, output, signal, viewChild,
+  ChangeDetectionStrategy, Component, type ElementRef, afterNextRender, computed, inject, input, linkedSignal, output, signal, viewChild,
 } from '@angular/core';
-import { Icon, apiError } from '@idp/kit';
-import { AdminApi, type DirObject, type Kind, type Permission } from './admin-api';
+import { Dismiss, Icon, apiError } from '@idp/kit';
+import { AdminApi, type Kind, type ListObj, type Permission, type SearchQuery } from './admin-api';
+import { debounced } from './debounce';
 import { Chip } from './chip';
-import { Dismiss } from './dismiss';
 import { Tree } from './tree';
 import { TreeStore } from './tree-store';
 
-const DELAY = 250;
 const SHOWN = 20;
+/** With listedIn: at most this many pages of 100 candidates per kind. */
+const PAGES = 5;
 const KIND_ORDER: Record<Kind, number> = { folder: 0, group: 1, user: 2, client: 3 };
 
 /** Results in the server's order, but objects of the same name together and in one kind order (folder, group, user, client). */
@@ -33,9 +34,9 @@ export function kindSorted<T extends { name: string; kind: Kind }>(items: readon
   template: `
     <label class="visually-hidden" [for]="fieldId">{{ label() }}</label>
     <div class="bar">
-      <div class="search-field">
+      <div class="kit-search search-field">
         <idp-icon name="search" />
-        <input #field [id]="fieldId" type="search" autocomplete="off" [value]="q()" (input)="type($event)" (focus)="focused()" [placeholder]="placeholder() || label()" />
+        <input #field [id]="fieldId" type="search" maxlength="100" autocomplete="off" [value]="q()" (input)="type($event)" (focus)="focused()" [placeholder]="placeholder() || label()" />
         @if (asked()) {
           <ul class="results">
             @for (o of results(); track o.id) {
@@ -91,6 +92,12 @@ export class Picker {
   readonly refusal = input('You may not pick this folder');
   /** Ids not to offer. */
   readonly exclude = input<readonly string[]>([]);
+  /**
+   * The related objects not to offer, on every page of their list (a client's principals, a group's members, a user's
+   * groups): which of the candidates this filter lists (`principal_of`, `member_of`, `member`) is asked after each page
+   * of them (object-query Decision 17).
+   */
+  readonly listedIn = input<Pick<SearchQuery, 'principal_of' | 'member_of' | 'member'> | null>(null);
   /** Offer "Browse" (the folder tree) when folders may be picked. */
   readonly browsable = input(true);
   /** The tree open from the start (the move dialog). */
@@ -102,10 +109,10 @@ export class Picker {
   /** Several picks in a row: after a pick the field empties and the results stay open. */
   readonly multi = input(false);
   private readonly field = viewChild.required<ElementRef<HTMLInputElement>>('field');
-  readonly picked = output<DirObject>();
+  readonly picked = output<ListObj>();
   protected readonly fieldId = `picker-${++Picker.seq}`;
   protected readonly q = signal('');
-  private readonly found = signal<DirObject[]>([]);
+  private readonly found = signal<ListObj[]>([]);
   protected readonly asked = signal(false);
   protected readonly results = computed(() => {
     const ex = new Set(this.exclude());
@@ -116,11 +123,10 @@ export class Picker {
   protected readonly browsing = linkedSignal(() => this.browse());
   /** Starts as the store's tree is open, so the way down to the caller's roots is shown. */
   protected readonly expanded = signal<ReadonlySet<string>>(new Set(this.store.expanded()));
-  private timer: ReturnType<typeof setTimeout> | undefined;
   private seq = 0;
+  private readonly debounce = debounced((q: string) => this.run(q));
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => clearTimeout(this.timer));
     inject(Dismiss).dismissed.subscribe(() => {
       if (this.asked()) this.close();
       if (!this.browse()) this.browsing.set(false);
@@ -131,9 +137,9 @@ export class Picker {
   }
 
   /** A pick: emitted; the field empties and the results close (stay, emptied, for `multi`). */
-  protected choose(o: DirObject): void {
+  protected choose(o: ListObj): void {
     this.picked.emit(o);
-    clearTimeout(this.timer);
+    this.debounce.cancel();
     this.q.set('');
     this.seq++;
     this.searching.set(false);
@@ -147,7 +153,7 @@ export class Picker {
   }
 
   protected close(): void {
-    clearTimeout(this.timer);
+    this.debounce.cancel();
     this.seq++;
     this.searching.set(false);
     this.found.set([]);
@@ -161,9 +167,8 @@ export class Picker {
   protected type(e: Event): void {
     const q = (e.target as HTMLInputElement).value;
     this.q.set(q);
-    clearTimeout(this.timer);
     this.searching.set(true);
-    this.timer = setTimeout(() => this.run(q.trim()), DELAY);
+    this.debounce.call(q.trim());
   }
 
   private async run(q: string): Promise<void> {
@@ -172,10 +177,28 @@ export class Picker {
     try {
       this.error.set(null);
       const need = this.need() === 'read' ? undefined : this.need();
-      const limit = SHOWN + this.exclude().length;
-      const pages = await Promise.all(this.kinds().map((kind) => this.api.search(q, { kind, inactive: kind === 'user', permission: need, limit })));
+      const of = this.listedIn();
+      const want = SHOWN + this.exclude().length;
+      const pages = await Promise.all(
+        this.kinds().map(async (kind) => {
+          const inactive = kind === 'user';
+          // listedIn: a page of candidates, then which of them the list names (`id` takes at most 100), exact at
+          // any list size; further pages while too few are left.
+          const out: ListObj[] = [];
+          let after: string | undefined;
+          let n = 0;
+          do {
+            const page = await this.api.search(q, { kinds: [kind], inactive, permission: need, after, limit: of ? 100 : Math.min(200, want) });
+            const ids = page.items.map((o) => o.id);
+            const listed = of && ids.length ? (await this.api.search('', { ...of, ids, kinds: [kind], inactive, limit: ids.length })).items.map((o) => o.id) : [];
+            out.push(...page.items.filter((o) => !listed.includes(o.id)));
+            after = page.next ?? undefined;
+          } while (of && after && out.length < want && ++n < PAGES);
+          return out;
+        }),
+      );
       if (seq !== this.seq) return;
-      const items = pages.flatMap((p) => p.items);
+      const items = pages.flat();
       this.found.set(pages.length > 1 ? items.sort((a, b) => a.name.localeCompare(b.name)) : items);
       this.asked.set(true);
     } catch (err) {

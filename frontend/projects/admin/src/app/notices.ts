@@ -1,5 +1,6 @@
 import { DestroyRef, Injectable, inject, signal } from '@angular/core';
 import { NavigationEnd, Router } from '@angular/router';
+import { apiError } from '@idp/kit';
 import { filter } from 'rxjs';
 
 /** How long a notice stays, in ms. */
@@ -52,5 +53,31 @@ export class Notices {
       this.carried = false;
       this.message.set(null);
     }, NOTICE_MS);
+  }
+}
+
+/**
+ * A view's actions (design Decision 15), created in a field initialiser: `run` clears the notice and the error,
+ * is `busy` while fn runs, and puts a failure's message in `error`, beside the form, or hands it to `fail`
+ * (which then leaves `error` alone). It answers whether fn succeeded.
+ */
+export class Action {
+  private readonly notices = inject(Notices);
+  readonly busy = signal(false);
+  readonly error = signal<string | null>(null);
+
+  async run(fn: () => Promise<unknown>, fail?: (message: string) => void): Promise<boolean> {
+    this.notices.clear();
+    this.busy.set(true);
+    if (!fail) this.error.set(null);
+    try {
+      await fn();
+      return true;
+    } catch (err) {
+      (fail ?? ((m) => this.error.set(m)))(apiError(err).message);
+      return false;
+    } finally {
+      this.busy.set(false);
+    }
   }
 }

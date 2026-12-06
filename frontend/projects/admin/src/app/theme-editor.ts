@@ -1,9 +1,8 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
-import { type ApiError, Icon, Toggle, apiError } from '@idp/kit';
+import { type ApiError, Dismiss, Icon, Toggle, apiError } from '@idp/kit';
 import { AdminApi, type ClientObj, type LoginTheme, type ThemeField, type ThemeImage, type ThemeImageField, type ThemeText, type ThemeValuesOf } from './admin-api';
-import { Dismiss } from './dismiss';
-import { BUILT_IN, THEME_TEXTS, type ThemeValues, applied, isHex, normalAccent } from './login-theme';
+import { BUILT_IN, FONTS, THEME_TEXTS, fontStack, type ThemeValues, applied, isHex, normalAccent } from './login-theme';
 import { Notices } from './notices';
 import { patchOf } from './rules';
 import { ThemePreview } from './theme-preview';
@@ -13,10 +12,11 @@ const LABEL: Record<ThemeField, string> = {
   heading: 'Heading',
   message: 'Message',
   accent: 'Accent',
+  font: 'Font',
   logo: 'Logo',
   background: 'Background',
 };
-const FIELDS: readonly ThemeField[] = ['wordmark', 'heading', 'message', 'accent', 'logo', 'background'];
+const FIELDS: readonly ThemeField[] = ['wordmark', 'heading', 'message', 'accent', 'font', 'logo', 'background'];
 const IMAGES: readonly ThemeImageField[] = ['logo', 'background'];
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 /** The image endpoints' body limit (admin-api "Theme administration"), checked when a file is picked. */
@@ -31,7 +31,7 @@ const PRESETS = [
 type Staged = { file: File; url: string } | 'remove';
 
 function valuesOf(t: LoginTheme | null): ThemeValues {
-  return { wordmark: t?.wordmark ?? '', heading: t?.heading ?? '', message: t?.message ?? '', accent: t?.accent ?? '' };
+  return { wordmark: t?.wordmark ?? '', heading: t?.heading ?? '', message: t?.message ?? '', accent: t?.accent ?? '', font: t?.font ?? '' };
 }
 
 /** Same members, any order. */
@@ -124,6 +124,16 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
                       }
                       <input type="text" [id]="uid + k" aria-label="Accent hex" [class.inh]="inh" [attr.aria-description]="desc" [value]="shownValue(k)" [attr.placeholder]="placeholder(k)" [readOnly]="ro()"
                         [disabled]="off" [attr.aria-invalid]="fieldError(k) ? true : null" [attr.aria-describedby]="conf ? uid + 'tag-' + k : null" (input)="set(k, $event)" (blur)="leave(k)" />
+                    </div>
+                  }
+                  @case ('font') {
+                    <!-- Two choices, each named and drawn in its font (theme-fonts); on the default, Roboto Condensed is the built-in one, sent as ''. -->
+                    <div class="fonts" role="radiogroup" [attr.aria-label]="label[k]" [id]="uid + k" [class.inh]="inh" [attr.aria-description]="desc"
+                      [attr.aria-describedby]="conf ? uid + 'tag-' + k : null">
+                      @for (o of fonts; track o.value) {
+                        <button type="button" role="radio" [attr.aria-checked]="fontShown() === o.value" [class.on]="fontShown() === o.value"
+                          [style.font-family]="stack(o.value)" [disabled]="ro() || off" (click)="pickFont(o.value)">{{ o.family }}</button>
+                      }
                     </div>
                   }
                   @default {
@@ -238,6 +248,14 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
     textarea:focus { outline: none; border-color: var(--color-primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 30%, transparent); }
     textarea:disabled { color: var(--color-disabled-text); background-color: var(--color-disabled-bg); border-color: var(--color-disabled-border); cursor: not-allowed; }
     .accent { position: relative; display: flex; gap: var(--space-2); }
+    /* The font choice: two options, each in its font (theme-fonts). */
+    .fonts { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--color-border); border-radius: var(--radius-pill, 999px); background: var(--color-surface-hover); }
+    .fonts button { border: 0; border-radius: var(--radius-pill, 999px); padding: 0.3rem 0.9rem; background: transparent; color: var(--color-text-muted); font-size: var(--font-size-m); }
+    .fonts button.on { background: var(--color-surface-raised); color: var(--color-text); box-shadow: var(--shadow-1); }
+    .fonts button:disabled { cursor: default; }
+    .fonts button.on:disabled { color: var(--color-text); }
+    .fonts.inh { border-style: dashed; }
+    .fonts.inh button.on { color: var(--color-text-muted); box-shadow: none; }
     .accent input { flex: 1 1 auto; min-width: 0; }
     idp-icon.lock { width: 1rem; height: 1rem; color: var(--color-text-muted); }
     .pill idp-icon.lock { width: 0.75rem; height: 0.75rem; margin-right: var(--space-1); vertical-align: -0.1em; }
@@ -287,6 +305,8 @@ export class ThemeEditor {
   protected readonly texts = THEME_TEXTS;
   protected readonly images = IMAGES;
   protected readonly presets = PRESETS;
+  protected readonly fonts = FONTS;
+  protected readonly stack = fontStack;
 
   /** Loading is keyed on this (design Decision 13): another client's id resets the editor. */
   private readonly id = computed(() => this.client()?.id ?? null);
@@ -529,6 +549,16 @@ export class ThemeEditor {
    */
   protected leave(k: ThemeText): void {
     if (this.client() && this.editing() && this.form()[k] === '') this.typed.update((t) => t.filter((x) => x !== k));
+  }
+
+  /** The font a choice shows as chosen: the own, inherited or built-in one. */
+  protected fontShown(): string {
+    return this.shownValue('font') || BUILT_IN.font;
+  }
+
+  /** A font chosen: on the default the built-in Roboto Condensed is '' (nothing of the theme's own). */
+  protected pickFont(v: string): void {
+    this.setValue('font', !this.client() && v === BUILT_IN.font ? '' : v);
   }
 
   /** A preset: sets the field and closes the picker. */

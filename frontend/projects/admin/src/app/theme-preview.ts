@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-import { AppLogo } from '@idp/kit';
-import { type AppliedTheme, isHex } from './login-theme';
+import { AppLogo, BrandMark } from '@idp/kit';
+import { type AppliedTheme, fontStack, isHex } from './login-theme';
 
 /** The client band of a client's preview: the client's stored display name and logo URL. */
 export interface PreviewBand {
@@ -10,7 +10,8 @@ export interface PreviewBand {
 
 /**
  * <idp-theme-preview [theme]="applied">: a static picture of /login under a theme (admin-theming-ui
- * design Decision 9): the tab title, the header (logo, or mark and wordmark), the card with heading,
+ * design Decision 9): the tab title, the top bar (the logo or the built-in mark, and the wordmark a theme
+ * sets beside it, as the page's opaque bar draws them; one-top-bar), the card with heading,
  * message, a field and the button in the accent, the background. Drawn from the values, never a frame;
  * nothing in it is focusable. Fixed light colours from static/idp.css's light palette, not the admin
  * app's tokens, which follow the admin's own light or dark mode. The button's text and the built-in
@@ -21,10 +22,10 @@ export interface PreviewBand {
 @Component({
   selector: 'idp-theme-preview',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [AppLogo],
+  imports: [AppLogo, BrandMark],
   template: `
     <figure>
-      <div class="frame" role="img" aria-label="Preview of the sign-in page" [style.--accent]="theme().accent"
+      <div class="frame" role="img" aria-label="Preview of the sign-in page" [style.font-family]="font()" [style.--accent]="theme().accent"
         [style.--accent-on]="shades()?.on" [style.--accent-text]="shades()?.text">
         <div class="tab"><span class="dot" aria-hidden="true"></span><span class="title">{{ title() }}</span></div>
         <div class="page" [class.backdrop]="!!theme().background" [style.background-image]="bg()">
@@ -32,8 +33,9 @@ export interface PreviewBand {
             @if (theme().logo; as l) {
               <img class="logo" [src]="l.url" [alt]="theme().wordmark" />
             } @else {
-              <svg class="builtin" viewBox="12 9.422 23.136 23.136" fill="currentColor" aria-hidden="true" focusable="false"><path fill-rule="evenodd" d="M15 9.422H32.136A3 3 0 0 1 35.136 12.422V29.557A3 3 0 0 1 32.136 32.557H15A3 3 0 0 1 12 29.557V12.422A3 3 0 0 1 15 9.422ZM20.168 13.574H26.968A1.4 1.4 0 0 1 28.368 14.974V14.974A1.4 1.4 0 0 1 26.968 16.374H20.168A1.4 1.4 0 0 1 18.768 14.974V14.974A1.4 1.4 0 0 1 20.168 13.574Z"/></svg>
+              <idp-brand-mark class="builtin" />
             }
+            @if (theme().wordmarkText; as w) { <span class="wordmark">{{ w }}</span> }
           </div>
           <div class="card">
             @if (band(); as b) {
@@ -59,11 +61,12 @@ export interface PreviewBand {
     .dot { width: 0.6rem; height: 0.6rem; border-radius: 2px; background: #868f9c; flex: none; }
     .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .page { aspect-ratio: 16 / 10; display: flex; flex-direction: column; background: #f6f7f9 center / cover no-repeat; }
-    .top { display: flex; align-items: center; height: 2.75rem; padding: 0 0.9rem; flex: none; }
-    .backdrop .top { background: rgb(255 255 255 / 0.85); }
-    .logo { display: block; max-height: 1.75rem; max-width: 9rem; }
-    /* The built-in logo (docs/brand/builtin-logo.svg, verbatim: check.sh), the page's 2rem at 1.75/2.5. */
-    .builtin { display: block; height: 1.5rem; width: auto; aspect-ratio: 1; flex: none; color: var(--accent-text, var(--accent)); }
+    /* The top bar (idp.css .top), opaque over a background too, at 2.75/3.25 of the page's. */
+    .top { display: flex; align-items: center; gap: 0.4rem; height: 2.75rem; padding: 0 0.9rem; flex: none; background: #ffffff; border-bottom: 1px solid #dde1e7; }
+    .logo { display: block; max-height: 1.7rem; max-width: 8.5rem; }
+    .wordmark { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; font-size: 0.9rem; letter-spacing: -0.02em; }
+    /* The built-in logo, the page's 2rem at 1.75/2.5, in the page's link shade. */
+    .builtin { color: var(--accent-text, var(--accent)); }
     .card {
       display: flex; flex-direction: column; gap: 0.45rem; width: min(15rem, 70%); margin: auto; padding: 0.9rem 1rem;
       background: #ffffff; border: 1px solid #dde1e7; border-radius: 8px; box-shadow: 0 1px 3px rgb(0 0 0 / 0.08);
@@ -88,6 +91,8 @@ export class ThemePreview {
   /** The client band, in a client's preview only; null for the default theme's. */
   readonly band = input<PreviewBand | null>(null);
   protected readonly shades = computed(() => accentShades(this.theme().accent));
+  /** The page's font stack, the theme's font at its head, as /static/fonts/fonts.css gives the sign-in page (theme-fonts). */
+  protected readonly font = computed(() => fontStack(this.theme().font));
   /** The tab title /login has: "Sign in · <wordmark>". */
   protected readonly title = computed(() => `Sign in · ${this.theme().wordmark}`);
   protected readonly bg = computed(() => {

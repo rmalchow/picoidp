@@ -2,12 +2,13 @@ import { ChangeDetectionStrategy, Component, computed, input, signal } from '@an
 import { AppLogo } from './app-logo';
 import { APP_FILTER_ABOVE, AppFilter, filterApps } from './search-key';
 
-/** An application as both apps' lists carry it (GET /api/applications, GET /api/me/applications). */
-export interface LaunchApp {
+/** One of the caller's applications, a client they may open (GET /api/applications, GET /api/me/applications). */
+export interface Application {
   client_id: string;
   name: string;
   launch_url: string;
-  logo_url?: string | null;
+  /** The client's logo (built-in or uploaded), host-relative; absent when it has none. */
+  logo_url?: string;
 }
 
 /**
@@ -75,7 +76,7 @@ export interface LaunchApp {
 })
 export class AppTiles {
   readonly heading = input.required<string>();
-  readonly apps = input<readonly LaunchApp[] | null>(null);
+  readonly apps = input<readonly Application[] | null>(null);
   /** "/" focuses the filter (where nothing else on the page takes it). */
   readonly shortcut = input(false);
   readonly empty = input('No applications available.');

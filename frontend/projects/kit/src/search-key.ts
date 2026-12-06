@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, Directive, ElementRef, inject, input, model } from '@angular/core';
+import { ChangeDetectionStrategy, Component, Directive, ElementRef, booleanAttribute, inject, input, model } from '@angular/core';
 import { Icon } from './icon';
 
 /** What may take a typed "/": a field, or an open dialog or pop-up menu, which owns the keyboard. */
@@ -9,20 +9,21 @@ const DIALOG = 'dialog[open], [role="dialog"], [role="alertdialog"], [aria-modal
  * Whether a keydown is the page's search shortcut: a bare "/" (Shift allowed, as some layouts need it),
  * not typed into a field and not while a dialog or a pop-up menu (rendered only while open) is open.
  */
-export function isSearchKey(e: KeyboardEvent): boolean {
+function isSearchKey(e: KeyboardEvent): boolean {
   if (e.key !== '/' || e.ctrlKey || e.altKey || e.metaKey || e.isComposing || e.defaultPrevented) return false;
   const t = e.target instanceof Element ? e.target : null;
   if (t && (t.closest(TYPING) || (t as HTMLElement).isContentEditable)) return false;
   return !document.querySelector(DIALOG);
 }
 
-/** <input idpSearchKey>: "/" on the page (see isSearchKey) focuses this field instead of being typed. */
+/** <input idpSearchKey>: "/" on the page (see isSearchKey) focuses this field instead of being typed; `[idpSearchKey]="false"`: not. */
 @Directive({ selector: '[idpSearchKey]', host: { '(document:keydown)': 'key($event)' } })
 export class SearchKey {
   private readonly el = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  readonly idpSearchKey = input(true, { transform: booleanAttribute });
 
   protected key(e: KeyboardEvent): void {
-    if (!isSearchKey(e) || !this.el.isConnected) return;
+    if (!this.idpSearchKey() || !isSearchKey(e) || !this.el.isConnected) return;
     e.preventDefault();
     this.el.focus();
   }
@@ -48,24 +49,17 @@ let next = 0;
   selector: 'idp-app-filter',
   imports: [Icon, SearchKey],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { class: 'kit-search' },
   template: `
     <label class="visually-hidden" [for]="id">Filter applications</label>
-    <idp-icon class="glass" name="search" />
-    @if (shortcut()) {
-      <input idpSearchKey class="keyed" [id]="id" type="search" placeholder="Filter applications" autocomplete="off" [value]="query()"
-        (input)="query.set($any($event.target).value)" (keydown.escape)="clear($event)" />
-      <kbd class="kit-key" aria-hidden="true">/</kbd>
-    } @else {
-      <input [id]="id" type="search" placeholder="Filter applications" autocomplete="off" [value]="query()"
-        (input)="query.set($any($event.target).value)" (keydown.escape)="clear($event)" />
-    }
+    <idp-icon name="search" />
+    <input [idpSearchKey]="shortcut()" [class.keyed]="shortcut()" [id]="id" type="search" placeholder="Filter applications" autocomplete="off" [value]="query()"
+      (input)="query.set($any($event.target).value)" (keydown.escape)="clear($event)" />
+    @if (shortcut()) { <kbd class="kit-key" aria-hidden="true">/</kbd> }
   `,
   styles: `
-    :host { position: relative; display: block; flex: 0 1 16rem; min-width: 10rem; }
-    .glass { position: absolute; left: var(--space-3); top: 50%; transform: translateY(-50%); color: var(--color-text-muted); pointer-events: none; }
-    input { height: 2.25rem; width: 100%; padding-left: 2.25rem; border-radius: var(--radius-pill); background: var(--color-surface-sunken); border-color: var(--color-border); }
-    .kit-key { position: absolute; right: var(--space-3); top: 50%; transform: translateY(-50%); pointer-events: none; }
-    input:focus ~ .kit-key, input:not(:placeholder-shown) ~ .kit-key { display: none; }
+    :host { display: block; flex: 0 1 16rem; min-width: 10rem; }
+    input { height: 2.25rem; }
     @media (hover: hover) { input.keyed:placeholder-shown:not(:focus) { padding-right: 2.5rem; } }
   `,
 })

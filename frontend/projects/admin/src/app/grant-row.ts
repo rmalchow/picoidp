@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { Icon, Toggle, apiError } from '@idp/kit';
-import { AdminApi, type DirObject, type Permission, type Ref } from './admin-api';
+import { AdminApi, type DirObject, type ListObj, type Permission, type Ref } from './admin-api';
 import { Chip } from './chip';
 import { Notices } from './notices';
 import { Picker } from './picker';
@@ -105,7 +105,7 @@ export class GrantRow {
   readonly view = input.required<AccessView>();
   readonly granted = output<void>();
   /** The picked side: the principal (Incoming) or the target (Outgoing). */
-  protected readonly other = signal<DirObject | null>(null);
+  protected readonly other = signal<ListObj | null>(null);
   protected readonly ticked = signal<Permission[]>([]);
   protected readonly recursive = signal(false);
   protected readonly choosing = signal(false);
@@ -113,7 +113,7 @@ export class GrantRow {
   protected readonly errors = signal<string[]>([]);
   protected readonly includedBy = includedBy;
   protected readonly principal = computed<Ref | null>(() => (this.view() === 'incoming' ? this.other() : this.obj()));
-  protected readonly target = computed<DirObject | null>(() => (this.view() === 'incoming' ? this.obj() : this.other()));
+  protected readonly target = computed<ListObj | null>(() => (this.view() === 'incoming' ? this.obj() : this.other()));
   /** Why the entry cannot be granted yet; null when it is a valid ACL entry. */
   protected readonly problem = computed<string | null>(() => {
     const p = this.principal();
@@ -166,7 +166,7 @@ export class GrantRow {
     return (e.target as HTMLInputElement).checked;
   }
 
-  protected pick(o: DirObject): void {
+  protected pick(o: ListObj): void {
     this.other.set(o);
     if (this.view() === 'outgoing') {
       const ok = grantable(o);

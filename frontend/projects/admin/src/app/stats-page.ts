@@ -4,6 +4,7 @@ import { Icon } from '@idp/kit';
 import { AdminApi, type Statistics } from './admin-api';
 import { type ChartLine, LineChart } from './line-chart';
 import { PageHead } from './page-head';
+import { STEPS } from './rules';
 import { figureLines, total } from './stats-card';
 
 /** The periods of the view (sign-in-statistics design Decision 11): hourly up to a week, daily (UTC days) beyond. */
@@ -25,10 +26,6 @@ export function periodQuery(key: string, now: Date): { bucket: 'hour' | 'day'; f
   return { bucket: p.bucket, from: from.toISOString(), to: now.toISOString() };
 }
 
-const STEPS: Record<string, string> = {
-  signin: 'Sign-in (session)', password: 'Password', passkey: 'Passkey', second_factor: 'Second factor', code: 'Mail code',
-  password_reset: 'Password reset', signup: 'Sign-up',
-};
 export const OUTCOMES = [
   { key: 'success', label: 'Success' },
   { key: 'failure', label: 'Failure' },

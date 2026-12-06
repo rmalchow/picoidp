@@ -3,7 +3,8 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import type { AuditEvent } from './admin-api';
-import { AuditList, actionLabel, detailLines, localDay, range, subject } from './audit-list';
+import { AuditList, actionLabel, detailLines, range, subject } from './audit-list';
+import { day } from './rules';
 
 function ev(id: string): AuditEvent {
   return { id, occurred_at: '2026-12-01T10:00:00Z', actor: { id: null, name: 'system' }, action: 'user.update', target: { id: 'alice', kind: 'user', name: 'alice' }, related_id: null, detail: { name: id } };
@@ -135,11 +136,11 @@ describe('AuditList time filter', () => {
     req.flush({ items: [], next: null });
     expect(Math.abs(Date.parse(since) - (Date.now() - 7 * 24 * 3600_000))).toBeLessThan(60_000); // exact, not a day
     expect([from.disabled, to.disabled]).toEqual([true, true]);
-    expect(from.value).toBe(localDay(new Date(Date.now() - 7 * 24 * 3600_000)));
-    expect(to.value).toBe(localDay(new Date()));
+    expect(from.value).toBe(day(new Date(Date.now() - 7 * 24 * 3600_000).toISOString()));
+    expect(to.value).toBe(day(new Date().toISOString()));
     pick('custom');
     http.expectOne((r) => r.url === '/api/audit' && r.params.has('until')).flush({ items: [], next: null });
-    expect([from.disabled, to.disabled, to.value]).toEqual([false, false, localDay(new Date())]);
+    expect([from.disabled, to.disabled, to.value]).toEqual([false, false, day(new Date().toISOString())]);
     pick('any');
     http.expectOne((r) => r.url === '/api/audit' && !r.params.has('since')).flush({ items: [], next: null });
     expect([from.disabled, from.value, to.value]).toEqual([true, '', '']);

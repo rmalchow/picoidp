@@ -1,13 +1,13 @@
 import { ChangeDetectionStrategy, Component, ElementRef, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Icon } from '@idp/kit';
-import { AdminApi, type DirObject, type FolderObj, type Kind } from './admin-api';
+import { AdminApi, type DirObject, type FolderObj, type Kind, type ListObj } from './admin-api';
 import { AttrForm } from './attr-form';
 import { Chip } from './chip';
 import { FOLDER_FIELDS } from './fields';
 import { Pager } from './pager';
 import { Paging } from './paging';
-import { KIND_ICON, can } from './rules';
+import { KINDS, KIND_ICON, PLURAL, can } from './rules';
 
 /**
  * A folder's Attributes (design Decision 6), as the other kinds': its name, then its children in one
@@ -71,9 +71,9 @@ export class FolderAttrs {
   readonly changed = output<DirObject>();
   protected readonly fields = FOLDER_FIELDS;
   protected readonly can = can;
-  protected readonly kinds: Kind[] = ['folder', 'user', 'group', 'client'];
-  protected readonly paging = new Paging<DirObject>();
-  protected readonly plural: Record<Kind, string> = { folder: 'folders', user: 'users', group: 'groups', client: 'clients' };
+  protected readonly kinds = KINDS;
+  protected readonly paging = new Paging<ListObj>();
+  protected readonly plural = PLURAL;
   protected readonly title: Record<Kind, string> = { folder: 'Folder', user: 'User', group: 'Group', client: 'Client' };
   protected readonly icon = KIND_ICON;
   /** The "New ▾" menu: one entry per kind, each to its create page with this folder preselected. */
@@ -87,7 +87,7 @@ export class FolderAttrs {
   constructor() {
     effect(() => {
       const id = this.obj().id;
-      untracked(() => void this.paging.load((cursor, limit) => this.api.children(id, cursor, limit)));
+      untracked(() => void this.paging.load((after, limit) => this.api.search('', { parent: id, inactive: true, after, limit })));
     });
   }
 }

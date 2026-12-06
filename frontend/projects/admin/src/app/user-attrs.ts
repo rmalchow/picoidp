@@ -1,18 +1,18 @@
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
-import { Icon, apiError, initials } from '@idp/kit';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
+import { Avatar, Icon } from '@idp/kit';
 import { AdminApi, type DirObject, type UserObj } from './admin-api';
 import { AttrForm } from './attr-form';
 import { Confirm } from './confirm';
 import { USER_FIELDS } from './fields';
-import { Notices } from './notices';
+import { Action, Notices } from './notices';
 import { Relations } from './relations';
 import { UNVERIFIED, can, factorPills, factorWords } from './rules';
 
 /** A user's Attributes (design Decision 8): identity and account fields (Approve… in their header while awaiting approval), the Sign-in section (email state, password, second factors, Send sign-in; admin-credential-actions), memberships. */
 @Component({
   selector: 'idp-user-attrs',
-  imports: [AttrForm, Confirm, DatePipe, Icon, Relations],
+  imports: [AttrForm, Avatar, Confirm, DatePipe, Icon, Relations],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'kit-stack' },
   template: `
@@ -22,13 +22,9 @@ import { UNVERIFIED, can, factorPills, factorWords } from './rules';
           <button type="button" class="primary" (click)="approve.emit()"><idp-icon name="check" /> Approve…</button>
         }
         <div lead class="picture">
-          @if (obj().avatar_url; as src) {
-            <img class="avatar" [src]="src" [alt]="'Picture of ' + obj().name" />
-            @if (form.editing()) {
-              <idp-confirm label="Remove picture" icon="delete" [busy]="busy()" [question]="'Remove the picture of ' + obj().name + '?'" (confirmed)="removeAvatar()" />
-            }
-          } @else {
-            <span class="avatar initials" aria-hidden="true">{{ initialsOf() }}</span>
+          <idp-avatar class="avatar" [name]="obj().display_name || obj().name" [src]="obj().avatar_url" [alt]="'Picture of ' + obj().name" />
+          @if (obj().avatar_url && form.editing()) {
+            <idp-confirm label="Remove picture" icon="delete" [busy]="busy()" [question]="'Remove the picture of ' + obj().name + '?'" (confirmed)="removeAvatar()" />
           }
         </div>
       </idp-attr-form>
@@ -95,12 +91,7 @@ import { UNVERIFIED, can, factorPills, factorWords } from './rules';
     @media (max-width: 40rem) { .signin li { grid-template-columns: minmax(0, 1fr) auto; } .what { grid-column: 1 / -1; } }
     /* The picture in the right third, beside the fields. */
     .picture { display: flex; flex-direction: column; align-items: center; gap: var(--space-3); padding-top: var(--space-4); }
-    .avatar { width: 9rem; height: 9rem; border-radius: 50%; object-fit: cover; flex: none; }
-    .initials {
-      display: inline-flex; align-items: center; justify-content: center;
-      font-size: var(--font-size-xl); font-weight: 600;
-      color: var(--color-primary-text); background: var(--color-primary-subtle);
-    }
+    .avatar { width: 9rem; height: 9rem; font-size: var(--font-size-xl); }
   `,
 })
 export class UserAttrs {
@@ -120,10 +111,10 @@ export class UserAttrs {
   protected readonly factorPills = factorPills;
   protected readonly factorWords = factorWords;
   protected readonly unverifiedPill = UNVERIFIED;
-  protected readonly busy = signal(false);
-  protected readonly initialsOf = computed(() => initials(this.obj().display_name || this.obj().name));
+  private readonly action = new Action();
+  protected readonly busy = this.action.busy;
   /** A failed action's message, in the Sign-in section. */
-  protected readonly error = signal<string | null>(null);
+  protected readonly error = this.action.error;
   /** The user is the caller: their own password is never deleted here. */
   protected readonly self = computed(() => this.api.session()?.user.id === this.obj().id);
   /** The end of the code window while it is open. */
@@ -149,17 +140,10 @@ export class UserAttrs {
   }
 
   private async run(fn: () => Promise<void>, done: string): Promise<void> {
-    this.notices.clear();
-    this.busy.set(true);
-    this.error.set(null);
-    try {
+    await this.action.run(async () => {
       await fn();
       this.notices.say(done);
       this.changed.emit(await this.api.object(this.obj().id));
-    } catch (err) {
-      this.error.set(apiError(err).message);
-    } finally {
-      this.busy.set(false);
-    }
+    });
   }
 }

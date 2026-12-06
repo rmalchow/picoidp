@@ -1,8 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
-import { AppLogo, Icon, apiError } from '@idp/kit';
+import { AppLogo, Icon } from '@idp/kit';
 import { AdminApi, type ClientObj } from './admin-api';
 import { APP_LOGOS } from './app-logos';
-import { Notices } from './notices';
+import { Action, Notices } from './notices';
 import { can } from './rules';
 
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
@@ -83,9 +83,10 @@ export class ClientLogo {
   readonly changed = output<ClientObj>();
   protected readonly can = can;
   protected readonly open = signal(false);
-  protected readonly busy = signal(false);
+  private readonly action = new Action();
+  protected readonly busy = this.action.busy;
   protected readonly query = signal('');
-  protected readonly error = signal<string | null>(null);
+  protected readonly error = this.action.error;
 
   /** The built-in logos whose title or name contains the search, case ignored. */
   protected readonly shown = computed(() => {
@@ -122,16 +123,9 @@ export class ClientLogo {
 
   /** One logo write; the client it answers with replaces the editor's. The panel stays open. */
   private async apply(op: () => Promise<ClientObj>, done: string): Promise<void> {
-    this.notices.clear();
-    this.busy.set(true);
-    this.error.set(null);
-    try {
+    await this.action.run(async () => {
       this.changed.emit(await op());
       this.notices.say(done);
-    } catch (err) {
-      this.error.set(apiError(err).message);
-    } finally {
-      this.busy.set(false);
-    }
+    });
   }
 }

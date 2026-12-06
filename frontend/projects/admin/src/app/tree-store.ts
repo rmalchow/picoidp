@@ -1,5 +1,5 @@
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
-import { AdminApi, type DirObject } from './admin-api';
+import { AdminApi, type ListObj } from './admin-api';
 
 /**
  * The picker's folder tree (design Decision 5): it starts at the root folder (`top`), which every caller
@@ -11,13 +11,13 @@ export class TreeStore {
   private readonly api = inject(AdminApi);
   readonly roots = computed(() => this.api.session()?.roots ?? []);
   /** The root folder; null without roots (nothing to administer). */
-  readonly top = signal<DirObject | null>(null);
+  readonly top = signal<ListObj | null>(null);
   /** The tree's top level: the root folder, or nothing. */
   readonly nodes = computed(() => {
     const t = this.top();
     return t ? [t] : [];
   });
-  readonly children = signal<ReadonlyMap<string, DirObject[]>>(new Map());
+  readonly children = signal<ReadonlyMap<string, ListObj[]>>(new Map());
   readonly expanded = signal<ReadonlySet<string>>(new Set());
 
   constructor() {
@@ -28,7 +28,7 @@ export class TreeStore {
   }
 
   /** Sets the top from the first root's path (or the root itself when it is the root folder) and opens the way to each root. */
-  async start(roots: readonly DirObject[]): Promise<void> {
+  async start(roots: readonly ListObj[]): Promise<void> {
     const first = roots[0];
     if (!first) {
       this.top.set(null);
@@ -40,21 +40,17 @@ export class TreeStore {
     for (const r of roots) for (const p of r.path ?? []) await this.expand(p.id);
   }
 
-  /**
-   * Loads a folder's sub-folders (once, until invalidated): folders come first in the listing, so pages
-   * are requested until one holds another kind or none follows (folder-children-pagination Decision 7).
-   */
-  async load(id: string, force = false): Promise<DirObject[]> {
+  /** Loads a folder's sub-folders (once, until invalidated): its folder children, page after page. */
+  async load(id: string, force = false): Promise<ListObj[]> {
     const have = this.children().get(id);
     if (have && !force) return have;
-    const folders: DirObject[] = [];
+    const folders: ListObj[] = [];
     let after: string | undefined;
-    for (;;) {
-      const page = await this.api.children(id, after);
-      folders.push(...page.items.filter((o) => o.kind === 'folder'));
-      if (!page.next || page.items.some((o) => o.kind !== 'folder')) break;
-      after = page.next;
-    }
+    do {
+      const page = await this.api.search('', { parent: id, kinds: ['folder'], after, limit: 200 });
+      folders.push(...page.items);
+      after = page.next ?? undefined;
+    } while (after);
     this.children.update((m) => new Map(m).set(id, folders));
     return folders;
   }
@@ -62,22 +58,6 @@ export class TreeStore {
   async expand(id: string): Promise<void> {
     this.expanded.update((s) => new Set(s).add(id));
     await this.load(id);
-  }
-
-  collapse(id: string): void {
-    this.expanded.update((s) => {
-      const n = new Set(s);
-      n.delete(id);
-      return n;
-    });
-  }
-
-  toggle(id: string): Promise<void> {
-    if (this.expanded().has(id)) {
-      this.collapse(id);
-      return Promise.resolve();
-    }
-    return this.expand(id);
   }
 
   /** Reloads the given folders where loaded (a never-loaded folder costs nothing). */

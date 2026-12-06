@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
-import { AppTiles, apiError } from '@idp/kit';
-import { Application, MeApi } from './me-api';
+import { type Application, AppTiles, apiError } from '@idp/kit';
+import { MeApi } from './me-api';
 
 /**
  * My apps: the applications the user may open, from GET /api/me/applications, as the admin Overview's

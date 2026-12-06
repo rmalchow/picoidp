@@ -64,6 +64,7 @@ export function marksOf(o: Ref): Mark[] {
             {{ m.text }}
           </span>
         }
+        @if (nameless()) { <span class="pill muted">not readable</span> }
         <ng-content />
       </span>
       @if (pathShown(); as path) {
@@ -105,6 +106,8 @@ export class Chip {
     return displayName({ name: o.name ?? o.id.slice(0, 8), kind: this.kind() });
   });
   protected readonly unreadable = computed(() => !this.obj().deleted && !can(this.obj(), 'read'));
+  /** A reference by id and kind alone (a mapping row's side the caller cannot read): no name to show. */
+  protected readonly nameless = computed(() => this.unreadable() && this.obj().name === undefined);
   protected readonly linked = computed(() => this.link() && !this.obj().deleted && can(this.obj(), 'read'));
   protected readonly marks = computed(() => marksOf(this.obj()));
   protected readonly shownMarks = computed(() => (this.showMarks() ? this.marks() : []));

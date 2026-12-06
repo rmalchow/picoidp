@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, inject, input, output, signal } from '@angular/core';
 import { Icon, apiError } from '@idp/kit';
-import { AdminApi, type DirObject } from './admin-api';
-import { Notices } from './notices';
+import { AdminApi, type DirObject, type ListObj } from './admin-api';
+import { Action, Notices } from './notices';
 import { Picker } from './picker';
 import { can, displayName } from './rules';
 
@@ -126,13 +126,14 @@ export class ObjectActions {
     return !!o.expires_at && new Date(o.expires_at).getTime() < Date.now();
   });
   protected readonly email = computed(() => (this.obj() as { email?: string }).email ?? '');
-  protected readonly dest = signal<DirObject | null>(null);
-  protected readonly busy = signal(false);
-  protected readonly error = signal<string | null>(null);
+  protected readonly dest = signal<ListObj | null>(null);
+  private readonly action = new Action();
+  protected readonly busy = this.action.busy;
+  protected readonly error = this.action.error;
   protected readonly name = computed(() => displayName(this.obj()));
   protected readonly consequence = computed(() => CONSEQUENCE[this.obj().kind]);
 
-  protected folderName(f: DirObject): string {
+  protected folderName(f: ListObj): string {
     return displayName(f);
   }
 
@@ -164,7 +165,7 @@ export class ObjectActions {
     this.focusInto('[role="menu"] button.danger');
   }
 
-  protected pick(d: DirObject): void {
+  protected pick(d: ListObj): void {
     this.dest.set(d);
     this.focusInto('.dialog button.primary');
   }
@@ -208,7 +209,7 @@ export class ObjectActions {
     if ((this.menu() || this.mode()) && !this.host.contains(e.target as Node)) this.close();
   }
 
-  protected async move(d: DirObject): Promise<void> {
+  protected async move(d: ListObj): Promise<void> {
     await this.run(async () => {
       this.changed.emit(await this.api.move(this.obj().id, d.id));
       this.notices.say(`Moved ${this.name()} to ${displayName(d)}.`);
@@ -226,30 +227,21 @@ export class ObjectActions {
   protected async approve(): Promise<void> {
     const id = this.obj().id;
     const name = this.name();
-    this.notices.clear();
-    this.busy.set(true);
-    this.error.set(null);
-    try {
-      const u = await this.api.approve(id);
-      this.changed.emit(u);
-      this.notices.say(u.active ? `Approved ${name}. They have been sent an email.` : `Approved ${name}.`);
-      this.done();
-    } catch (err) {
-      const e = apiError(err);
-      if (e.status !== 409) {
-        this.error.set(e.message);
-        return;
-      }
+    await this.run(async () => {
       try {
-        this.changed.emit(await this.api.object(id));
-      } catch {
-        // the notice below still holds; the page shows what it had
+        const u = await this.api.approve(id);
+        this.changed.emit(u);
+        this.notices.say(u.active ? `Approved ${name}. They have been sent an email.` : `Approved ${name}.`);
+      } catch (err) {
+        if (apiError(err).status !== 409) throw err;
+        try {
+          this.changed.emit(await this.api.object(id));
+        } catch {
+          // the notice below still holds; the page shows what it had
+        }
+        this.notices.say(`${name} is no longer awaiting approval.`);
       }
-      this.notices.say(`${name} is no longer awaiting approval.`);
-      this.done();
-    } finally {
-      this.busy.set(false);
-    }
+    });
   }
 
   protected async remove(): Promise<void> {
@@ -262,16 +254,6 @@ export class ObjectActions {
   }
 
   private async run(fn: () => Promise<void>): Promise<void> {
-    this.notices.clear();
-    this.busy.set(true);
-    this.error.set(null);
-    try {
-      await fn();
-      this.done();
-    } catch (err) {
-      this.error.set(apiError(err).message);
-    } finally {
-      this.busy.set(false);
-    }
+    if (await this.action.run(fn)) this.done();
   }
 }

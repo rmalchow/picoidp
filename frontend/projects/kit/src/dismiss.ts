@@ -1,7 +1,7 @@
 import { Directive, ElementRef, inject, output } from '@angular/core';
 
 /**
- * Closes a search's results popup: `dismissed` fires on a pointerdown outside the host (the field and its
+ * Closes a popup (a search's results, a field's search): `dismissed` fires on a pointerdown outside the host (the field and its
  * popup), on Escape, and when focus moves out of the host (Tab). A focus loss to nowhere is left to the
  * pointerdown, so a click on a result inside the popup still lands.
  */

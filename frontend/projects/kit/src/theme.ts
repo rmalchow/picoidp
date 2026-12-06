@@ -1,6 +1,6 @@
 import { Injectable, computed, signal } from '@angular/core';
 
-export type ThemeMode = 'light' | 'dark';
+type ThemeMode = 'light' | 'dark';
 
 const KEY = 'idp.theme';
 /** The query parameter a link to the other app carries the pick in (the apps live on two hosts). */

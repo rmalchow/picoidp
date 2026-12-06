@@ -7,7 +7,7 @@ import { holdsWholeDirectory, writesRootFolder } from './rules';
 import { Sidebar, sectionOf } from './sidebar';
 
 function render(audit: boolean, settings: boolean): HTMLElement {
-  TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: AdminApi, useValue: { viewing: signal(null) } }] });
+  TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: AdminApi, useValue: { viewing: signal(null), session: signal(null) } }] });
   const fixture = TestBed.createComponent(Sidebar);
   fixture.componentRef.setInput('audit', audit);
   fixture.componentRef.setInput('settings', settings);

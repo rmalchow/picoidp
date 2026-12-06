@@ -56,7 +56,7 @@ describe('LiveSearch', () => {
     type('ad');
     type('adm'); // only the last keystroke is searched
     await pause();
-    http.expectOne('/api/search?q=adm').flush({ items: [alice, admins] });
+    http.expectOne('/api/search?q=adm&inactive=1&limit=8').flush({ items: [alice, admins] });
     await new Promise((r) => setTimeout(r)); // the search's promise chain settles
     await fixture.whenStable();
     fixture.detectChanges();
@@ -80,6 +80,6 @@ describe('LiveSearch', () => {
     key('Enter');
     expect(nav).toHaveBeenCalledWith(['/search'], { queryParams: { q: 'alice' } });
     await pause();
-    http.expectNone('/api/search?q=alice'); // the pending search was dropped
+    http.expectNone((r) => r.url === '/api/search' && r.params.get('q') === 'alice'); // the pending search was dropped
   });
 });

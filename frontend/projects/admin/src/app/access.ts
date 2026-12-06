@@ -1,10 +1,10 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Icon, apiError } from '@idp/kit';
-import { type AclEntry, AdminApi, type DirObject, type Effective, type Ref } from './admin-api';
+import { type AclEntry, AdminApi, type DirObject, type Effective, type ListObj, type Ref } from './admin-api';
 import { Chip } from './chip';
 import { GrantRow } from './grant-row';
-import { Notices } from './notices';
+import { Action, Notices } from './notices';
 import { Picker } from './picker';
 import { type AccessView, PERMISSIONS, displayName, grantable, revocable } from './rules';
 
@@ -207,7 +207,8 @@ export class Access {
   protected readonly loading = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly rowError = signal<{ id: string; message: string } | null>(null);
-  protected readonly busy = signal(false);
+  private readonly action = new Action();
+  protected readonly busy = this.action.busy;
   protected readonly asking = signal<string | null>(null);
   protected readonly mayGrant = computed(() => (this.current() === 'incoming' ? grantable(this.obj()).length > 0 : true));
   protected readonly checked_ = signal<{ user: Ref; result: Effective } | null>(null);
@@ -248,23 +249,17 @@ export class Access {
   }
 
   protected async revoke(e: AclEntry): Promise<void> {
-    this.notices.clear();
-    this.busy.set(true);
     this.rowError.set(null);
-    try {
+    await this.action.run(async () => {
       await this.api.revoke(e.target.id, e.id);
       this.asking.set(null);
       this.notices.say(`Revoked ${e.permission}${e.recursive ? ' (and below)' : ''} on ${displayName(e.target)} from ${displayName(e.principal)}.`);
       await this.load();
-    } catch (err) {
-      this.asking.set(null);
-      this.rowError.set({ id: e.id, message: apiError(err).message });
-    } finally {
-      this.busy.set(false);
-    }
+    }, (message) => this.rowError.set({ id: e.id, message }));
+    this.asking.set(null);
   }
 
-  protected async check(user: DirObject): Promise<void> {
+  protected async check(user: ListObj): Promise<void> {
     this.checkError.set(null);
     try {
       this.checked_.set({ user, result: await this.api.effective(this.obj().id, user.id) });

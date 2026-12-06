@@ -1,5 +1,8 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
 import type { MfaOverview } from './me-api';
-import { enrolLink, provedAt, recoveryCodesText, requiredBySetting } from './mfa';
+import { Mfa, enrolLink, provedAt, recoveryCodesText, requiredBySetting } from './mfa';
 
 function overview(over: Partial<MfaOverview> = {}): MfaOverview {
   return { password: true, totp: null, passkeys: [], recovery_codes: 0, second_factors: ['totp', 'passkey'], passkey_sign_in: false, ...over };
@@ -16,7 +19,7 @@ describe('recoveryCodesText', () => {
 
 describe('enrolLink', () => {
   it('links into the sign-in flow and back to Security', () => {
-    expect(enrolLink('totp')).toBe('/login?enrol=totp&return=%2Fprofile%2Fsecurity');
+    expect(enrolLink('password')).toBe('/login?enrol=password&return=%2Fprofile%2Fsecurity');
     expect(enrolLink('proof')).toBe('/login?enrol=proof&return=%2Fprofile%2Fsecurity');
   });
 });
@@ -50,5 +53,51 @@ describe('provedAt', () => {
     expect(provedAt(overview(), now)).toBe(false);
     expect(provedAt(overview({ proved_until: '2026-12-06T12:03:00Z' }), now)).toBe(true);
     expect(provedAt(overview({ proved_until: '2026-12-06T11:59:00Z' }), now)).toBe(false);
+  });
+});
+
+describe('Mfa', () => {
+  async function shown(m: MfaOverview) {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    const fixture = TestBed.createComponent(Mfa);
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne('/api/me/mfa').flush(m);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    return { fixture, http, el: fixture.nativeElement as HTMLElement };
+  }
+
+  it('offers no second factor to add or replace: the sign-in adds them', async () => {
+    for (const m of [overview(), overview({ totp: { created_at: '2026-12-01T10:00:00Z' }, passkeys: [key('a')] })]) {
+      TestBed.resetTestingModule();
+      const { el } = await shown(m);
+      const text = el.textContent ?? '';
+      expect(text).not.toContain('Add an authenticator app');
+      expect(text).not.toContain('Add a passkey');
+      expect(text).not.toContain('Replace');
+      const links = Array.from(el.querySelectorAll('a')).map((a) => a.getAttribute('href'));
+      expect(links).toEqual([enrolLink('password')]);
+    }
+  });
+
+  it('closes a new set of recovery codes only once they are stored', async () => {
+    const { fixture, http, el } = await shown(overview({ totp: { created_at: '2026-12-01T10:00:00Z' }, recovery_codes: 7 }));
+    (Array.from(el.querySelectorAll('button')).find((b) => b.textContent?.includes('New set')) as HTMLButtonElement).click();
+    http.expectOne('/api/me/mfa/recovery-codes').flush({ recovery_codes: ['k3m7p-x2r6q', 'abcde-fghij'] });
+    await fixture.whenStable();
+    http.expectOne('/api/me/mfa').flush(overview({ totp: { created_at: '2026-12-01T10:00:00Z' }, recovery_codes: 2 }));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const close = () => Array.from(el.querySelectorAll('button')).find((b) => b.textContent?.includes('I have saved them')) as HTMLButtonElement;
+    expect(el.textContent).toContain('Yes, I stored these safely');
+    expect(close().disabled).toBe(true);
+    const box = el.querySelector('.stored input') as HTMLInputElement;
+    box.checked = true;
+    box.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(close().disabled).toBe(false);
+    close().click();
+    fixture.detectChanges();
+    expect(el.textContent).not.toContain('Yes, I stored these safely');
   });
 });

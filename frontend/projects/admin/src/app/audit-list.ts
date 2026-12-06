@@ -5,7 +5,7 @@ import { AdminApi, type AuditEvent, type Kind, type Ref } from './admin-api';
 import { Chip } from './chip';
 import { Pager } from './pager';
 import { Paging } from './paging';
-import { INSTANT, displayName, localTime } from './rules';
+import { INSTANT, STEPS, day, displayName, localTime } from './rules';
 
 /** One line of an event's detail (design Decision 13). */
 export interface DetailLine {
@@ -49,10 +49,7 @@ function changeText(v: unknown): string {
 
 /** The coded values of sign-in events' details, in words (sign-in-statistics design Decision 12); others pass through. */
 const WORDS: Record<string, Record<string, string>> = {
-  step: {
-    password: 'Password', passkey: 'Passkey', second_factor: 'Second factor', code: 'Mail code',
-    password_reset: 'Password reset', signup: 'Sign-up', signup_confirm: 'Sign-up confirmation', password_change: 'Password change',
-  },
+  step: STEPS,
   reason: { unknown: 'Unknown name', password: 'Wrong password', inactive: 'Account disabled or expired', awaiting_approval: 'Awaiting approval' },
   factor: { totp: 'Authenticator code', recovery: 'Recovery code', passkey: 'Passkey', other: 'Other' },
   by: { account: 'Account name', address: 'Client address' },
@@ -77,12 +74,11 @@ function passkeyWords(kinds: string): string {
 function methodWords(amr: string, passkeys: unknown): string {
   const m = new Set(amr.split(' ').filter(Boolean));
   const out: string[] = [];
-  if (m.has('pwd')) out.push('Password');
-  if (m.has('otp')) out.push('Authenticator code');
-  if (m.has('recovery')) out.push('Recovery code');
-  if (m.has('hwk')) out.push(m.has('pwd') ? 'Passkey' : typeof passkeys === 'string' ? passkeyWords(passkeys) : 'Passkey');
-  if (m.has('mail')) out.push('Code by mail');
-  for (const x of m) if (!['pwd', 'otp', 'recovery', 'hwk', 'mail', 'mfa'].includes(x)) out.push(x);
+  if (m.has('pwd')) out.push(FACTOR_WORDS['password']);
+  if (m.has('otp')) out.push(FACTOR_WORDS['totp']);
+  if (m.has('hwk')) out.push(!m.has('pwd') && typeof passkeys === 'string' ? passkeyWords(passkeys) : FACTOR_WORDS['passkey']);
+  if (m.has('mail')) out.push(FACTOR_WORDS['mail']);
+  for (const x of m) if (!['pwd', 'otp', 'hwk', 'mail', 'mfa'].includes(x)) out.push(x);
   return out.join(' + ') || amr;
 }
 
@@ -180,18 +176,13 @@ const PRESETS = [
  * The audit query's time range: "any" is open; a preset reaches back from now; "custom" spans local days,
  * `from` from its start, `to` up to its end (the next day's start, as `until` is exclusive), unset ends open.
  */
-/** A time's local day, as a date input shows it: 2026-12-04. */
-export function localDay(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-
 export function range(preset: string, from: string, to: string, now: Date): { since?: string; until?: string } {
   const p = PRESETS.find((x) => x.key === preset);
   if (p?.hours) return { since: new Date(now.getTime() - p.hours * 3600_000).toISOString() };
   if (preset !== 'custom') return {};
   const local = (d: string, plus = 0) => {
-    const [y, m, day] = d.split('-').map(Number);
-    return new Date(y, m - 1, day + plus).toISOString();
+    const [y, m, n] = d.split('-').map(Number);
+    return new Date(y, m - 1, n + plus).toISOString();
   };
   return { since: from ? local(from) : undefined, until: to ? local(to, 1) : undefined };
 }
@@ -371,8 +362,8 @@ export class AuditList {
       this.from.set('');
       this.to.set('');
     } else if (p?.hours) {
-      this.from.set(localDay(new Date(now.getTime() - p.hours * 3600_000)));
-      this.to.set(localDay(now));
+      this.from.set(day(new Date(now.getTime() - p.hours * 3600_000).toISOString()));
+      this.to.set(day(now.toISOString()));
     }
     this.preset.set(key);
   }

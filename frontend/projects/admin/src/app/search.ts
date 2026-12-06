@@ -1,7 +1,7 @@
 import { PageHead } from './page-head';
 import { ChangeDetectionStrategy, Component, effect, inject, input, signal } from '@angular/core';
 import { Icon, apiError } from '@idp/kit';
-import { AdminApi, type DirObject } from './admin-api';
+import { AdminApi, type ListObj } from './admin-api';
 import { Chip } from './chip';
 
 const LIMIT = 50;
@@ -40,7 +40,7 @@ export class Search {
   private readonly api = inject(AdminApi);
   readonly q = input<string>();
   protected readonly limit = LIMIT;
-  protected readonly items = signal<DirObject[] | null>(null);
+  protected readonly items = signal<ListObj[] | null>(null);
   protected readonly error = signal<string | null>(null);
 
   constructor() {
@@ -49,7 +49,7 @@ export class Search {
       this.items.set(null);
       this.error.set(null);
       if (q.length < 2) return;
-      this.api.search(q).then(
+      this.api.search(q, { inactive: true, limit: LIMIT }).then(
         (p) => this.q()?.trim() === q && this.items.set(p.items),
         (err) => this.error.set(apiError(err).message),
       );

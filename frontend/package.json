@@ -6,7 +6,8 @@
   "scripts": {
     "ng": "ng",
     "build": "ng build profile && ng build admin",
-    "test": "ng test profile --watch=false && ng test admin --watch=false"
+    "test": "ng test profile --watch=false && ng test admin --watch=false",
+    "fonts": "node scripts/fonts.mjs ../backend/internal/web/static/fonts"
   },
   "dependencies": {
     "@angular/common": "~22.3.0",
@@ -14,7 +15,6 @@
     "@angular/core": "~22.3.0",
     "@angular/platform-browser": "~22.3.0",
     "@angular/router": "~22.3.0",
-    "@fontsource-variable/roboto-condensed": "5.3.0",
     "lucide": "1.70.0",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0"
@@ -23,6 +23,11 @@
     "@angular/build": "~22.3.0",
     "@angular/cli": "~22.3.0",
     "@angular/compiler-cli": "~22.3.0",
+    "@fontsource-variable/noto-sans": "5.3.1",
+    "@fontsource-variable/noto-sans-hebrew": "5.3.1",
+    "@fontsource-variable/noto-sans-sc": "5.3.2",
+    "@fontsource-variable/noto-sans-tc": "5.3.2",
+    "@fontsource-variable/roboto-condensed": "5.3.0",
     "jsdom": "^31.0.0",
     "typescript": "~6.0.2",
     "vitest": "^5.0.0"

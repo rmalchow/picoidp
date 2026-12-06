@@ -2,13 +2,3 @@
 @use 'base';
 @use 'forms';
 @use 'tabs';
-
-// A link into the sign-in flow that looks like a button (Security: change password, add, confirm it's you).
-a.button {
-  display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); white-space: nowrap;
-  min-height: var(--control-height); padding: 0 var(--space-3); font-weight: 500; line-height: 1;
-  color: var(--color-text); text-decoration: none;
-  background: var(--color-surface); border: 1px solid var(--color-border-strong); border-radius: var(--radius-m);
-  &:hover { background: var(--color-surface-hover); color: var(--color-text); }
-  &.danger { color: var(--color-danger); &:hover { background: var(--color-danger-subtle); } }
-}

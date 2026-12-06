@@ -12,7 +12,7 @@ const sales = o('sales', 'folder', ['read', 'admin', 'acl']);
 function setup(obj: DirObject, view: AccessView) {
   const grant = vi.fn(async () => undefined);
   const empty = vi.fn(async () => ({ items: [], next: null, total: 0 }));
-  TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: AdminApi, useValue: { session: signal(null), grant, search: empty, children: empty, object: vi.fn() } }] });
+  TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: AdminApi, useValue: { session: signal(null), grant, search: empty, object: vi.fn() } }] });
   const fixture = TestBed.createComponent(GrantRow);
   fixture.componentRef.setInput('obj', obj);
   fixture.componentRef.setInput('view', view);

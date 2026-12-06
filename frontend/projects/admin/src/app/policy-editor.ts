@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { type ApiError, Icon, Toggle, apiError } from '@idp/kit';
 import {
-  AdminApi, type DirObject, type EffectivePolicy, type Enrolment, POLICY_FIELDS, type Policy, type PolicyField, type PolicyPatch, type PolicyValues,
+  AdminApi, type EffectivePolicy, type ListObj, type Enrolment, POLICY_FIELDS, type Policy, type PolicyField, type PolicyPatch, type PolicyValues,
   type Ref, SECOND_FACTORS, type SecondFactor,
 } from './admin-api';
 import { Chip } from './chip';
@@ -345,7 +345,7 @@ export class PolicyEditor {
     return id === null ? null : (this.picked()[id] ?? this.loaded()?.refs?.[id] ?? null);
   }
 
-  protected setFolder(o: DirObject): void {
+  protected setFolder(o: ListObj): void {
     this.picked.set({ ...this.picked(), [o.id]: o as Ref });
     this.set({ signup_folder_id: o.id });
   }

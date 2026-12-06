@@ -1,22 +1,20 @@
 import { PageHead } from './page-head';
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, linkedSignal, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, linkedSignal, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { Icon } from '@idp/kit';
-import { AdminApi, type DirObject, type Kind } from './admin-api';
+import { AdminApi, type Kind, type ListObj } from './admin-api';
+import { debounced } from './debounce';
 import { Chip, marksOf } from './chip';
 import { Pager } from './pager';
 import { Paging } from './paging';
-import { KIND_ICON, UNVERIFIED, displayName, factorPills, unverified } from './rules';
+import { KIND_ICON, PLURAL, TITLE, UNVERIFIED, displayName, factorPills, unverified } from './rules';
 
-const PLURAL: Record<Kind, string> = { user: 'users', group: 'groups', client: 'clients', folder: 'folders' };
-const TITLE: Record<Kind, string> = { user: 'Users', group: 'Groups', client: 'Clients', folder: 'Folders' };
 const PLACEHOLDER: Record<Kind, string> = {
   user: 'Search by username, email or name…',
   group: 'Search by name or description…',
   client: 'Search by client id or name…',
   folder: 'Search by name…',
 };
-const DELAY = 250;
 
 /**
  * /users, /groups, /clients, /folders (design Decision 4): one list page, the kind from the route's data.
@@ -42,9 +40,9 @@ const DELAY = 250;
     </idp-page-head>
     <section class="card flush">
       <div class="toolbar">
-        <div class="search-field">
+        <div class="kit-search search-field">
           <idp-icon name="search" />
-          <input type="search" autocomplete="off" [attr.aria-label]="'Search ' + plural()" [placeholder]="placeholder()" [value]="text()" (input)="type($event)" />
+          <input type="search" maxlength="100" autocomplete="off" [attr.aria-label]="'Search ' + plural()" [placeholder]="placeholder()" [value]="text()" (input)="type($event)" />
         </div>
         @if (kind() === 'user') {
           <button type="button" class="toggle-chip" [attr.aria-pressed]="awaiting() === '1'" (click)="setParams({ awaiting: awaiting() === '1' ? null : '1' })">Awaiting approval</button>
@@ -113,7 +111,7 @@ export class ObjectList {
   readonly inactive = input<string>();
   readonly awaiting = input<string>();
 
-  protected readonly paging = new Paging<DirObject>();
+  protected readonly paging = new Paging<ListObj>();
   protected readonly text = linkedSignal(() => this.q() ?? '');
   /** "New …" only when the caller may create in some folder. */
   protected readonly mayCreate = signal(false);
@@ -126,23 +124,22 @@ export class ObjectList {
   protected readonly placeholder = computed(() => PLACEHOLDER[this.kind()]);
   protected readonly icon = computed(() => KIND_ICON[this.kind()]);
   protected readonly filtered = computed(() => !!this.q());
+  private readonly debounce = debounced((v: string) => this.setParams({ q: v.trim() || null }));
   protected readonly countText = computed(() => {
     const n = this.paging.total();
     if (n == null) return ' ';
     const what = n === 1 ? this.kind() : this.plural();
     return this.filtered() ? `${n} ${what} match` : `${n} ${what}`;
   });
-  private timer: ReturnType<typeof setTimeout> | undefined;
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => clearTimeout(this.timer));
     void this.api.createsAnywhere().then((b) => this.mayCreate.set(b));
     effect(() => {
       const kind = this.kind();
       const q = (this.q() ?? '').trim();
       const inactive = this.inactive() === '1';
       const awaiting = kind === 'user' && this.awaiting() === '1';
-      untracked(() => void this.paging.load((after, limit) => this.api.search(q, { kind, inactive, awaiting, after, limit })));
+      untracked(() => void this.paging.load((after, limit) => this.api.search(q, { kinds: [kind], inactive, awaiting, after, limit })));
     });
   }
 
@@ -153,8 +150,7 @@ export class ObjectList {
   protected type(e: Event): void {
     const v = (e.target as HTMLInputElement).value;
     this.text.set(v);
-    clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.setParams({ q: v.trim() || null }), DELAY);
+    this.debounce.call(v);
   }
 
   protected setParams(p: Record<string, string | null>): void {

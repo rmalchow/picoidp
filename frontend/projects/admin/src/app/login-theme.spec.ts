@@ -1,7 +1,7 @@
 import type { LoginTheme } from './admin-api';
-import { BUILT_IN, applied, isHex, normalAccent } from './login-theme';
+import { BUILT_IN, applied, fontStack, isHex, normalAccent } from './login-theme';
 
-const empty: LoginTheme = { wordmark: '', heading: '', message: '', accent: '', logo: null, background: null, updated_at: null, configured: {} };
+const empty: LoginTheme = { wordmark: '', heading: '', message: '', accent: '', font: '', logo: null, background: null, updated_at: null, configured: {} };
 const acmeLogo = { url: '/theme/00000000-0000-0000-0000-000000000000/logo?v=1', content_type: 'image/png' };
 const crmLogo = { url: '/theme/crm-id/logo?v=2', content_type: 'image/png' };
 const def: LoginTheme = { ...empty, wordmark: 'ACME', heading: 'Sign in to ACME', message: 'Use your company account.', accent: '#0b5cad', logo: acmeLogo };
@@ -9,33 +9,45 @@ const crm: LoginTheme = { ...empty, heading: 'Sign in to Sales CRM', accent: '#c
 
 describe('login theme', () => {
   it('pins the built-in look of the sign-in pages', () => {
-    expect(BUILT_IN).toEqual({ wordmark: 'PicoIDP', heading: 'Sign in', message: '', accent: '#0b5cad' });
+    expect(BUILT_IN).toEqual({ wordmark: 'PicoIDP', heading: 'Sign in', message: '', accent: '#0b5cad', font: 'roboto-condensed' });
   });
 
   it('merges a client over the default over the built-in look, field by field', () => {
     expect(applied(def, crm)).toEqual({
       wordmark: 'ACME',
+      wordmarkText: 'ACME',
       heading: 'Sign in to Sales CRM',
       message: 'Use your company account.',
       accent: '#c2410c',
+      font: 'roboto-condensed',
       logo: crmLogo,
       background: null,
     });
-    expect(applied(empty)).toEqual({ ...BUILT_IN, logo: null, background: null });
+    expect(applied(empty)).toEqual({ ...BUILT_IN, wordmarkText: '', logo: null, background: null });
     expect(applied(empty, { ...empty, background: acmeLogo }).background).toBe(acmeLogo);
   });
 
   it("takes the default's value for a locked field, even where the client sets one", () => {
     expect(applied(def, crm, ['logo', 'accent'])).toEqual({
       wordmark: 'ACME',
+      wordmarkText: 'ACME',
       heading: 'Sign in to Sales CRM',
       message: 'Use your company account.',
       accent: '#0b5cad',
+      font: 'roboto-condensed',
       logo: acmeLogo,
       background: null,
     });
     // Locked where the default sets nothing either: the built-in look, not the client's value.
-    expect(applied(empty, crm, ['heading', 'logo'])).toEqual({ ...BUILT_IN, accent: '#c2410c', logo: null, background: null });
+    expect(applied(empty, crm, ['heading', 'logo'])).toEqual({ ...BUILT_IN, wordmarkText: '', accent: '#c2410c', logo: null, background: null });
+  });
+
+  it('merges the font and gives its stack', () => {
+    expect(applied({ ...def, font: 'noto-sans' }, crm).font).toBe('noto-sans');
+    expect(applied({ ...def, font: 'noto-sans' }, { ...crm, font: 'roboto-condensed' }).font).toBe('roboto-condensed');
+    expect(applied({ ...def, font: 'noto-sans' }, { ...crm, font: 'roboto-condensed' }, ['font']).font).toBe('noto-sans');
+    expect(fontStack('noto-sans')).toBe("'Noto Sans', 'Noto Sans Hebrew', 'Noto Sans SC', 'Noto Sans TC', system-ui, sans-serif");
+    expect(fontStack('')).toMatch(/^'Roboto Condensed', /);
   });
 
   it('tells a usable hex colour, and normalises what is sent', () => {

@@ -91,17 +91,9 @@ button.primary, a.button.primary {
   color: var(--color-on-primary); background: var(--color-primary-fill); border: 1px solid var(--color-primary-fill);
   &:hover { color: var(--color-on-primary); background: var(--color-primary-fill-hover); border-color: var(--color-primary-fill-hover); }
 }
-a.button {
-  display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); white-space: nowrap;
-  min-height: var(--control-height); padding: 0 var(--space-3); font-weight: 500; line-height: 1;
-  color: var(--color-text); text-decoration: none;
-  background: var(--color-surface); border: 1px solid var(--color-border-strong); border-radius: var(--radius-m);
-  &:hover { background: var(--color-surface-hover); color: var(--color-text); }
-}
 button.primary:disabled, a.button.primary[aria-disabled='true'] {
   color: var(--color-disabled-text); background: var(--color-disabled-bg); border-color: var(--color-disabled-border); cursor: not-allowed;
 }
-button.ghost, a.button.ghost { border-color: transparent; background: transparent; &:hover { background: var(--color-surface-hover); } }
 .icon-btn {
   width: var(--control-height); min-height: var(--control-height); padding: 0; flex: none;
   color: var(--color-text-muted); background: transparent; border-color: transparent; border-radius: var(--radius-m);
@@ -277,11 +269,7 @@ a.chip-name:hover { color: var(--color-link); text-decoration: underline; }
 }
 // One height for every control in a toolbar: inputs (dates included), selects, buttons, the pager's.
 .toolbar :is(input, select, button) { box-sizing: border-box; height: var(--control-height); min-height: var(--control-height); }
-.search-field {
-  position: relative; flex: 1 1 16rem; min-width: 0; max-width: 28rem;
-  > idp-icon { position: absolute; left: var(--space-3); top: 50%; transform: translateY(-50%); color: var(--color-text-muted); pointer-events: none; }
-  > input { padding-left: 2.25rem; border-radius: var(--radius-pill); background: var(--color-surface-sunken); border-color: var(--color-border); }
-}
+.search-field { flex: 1 1 16rem; min-width: 0; max-width: 28rem; }
 .toggle-chip {
   min-height: var(--control-height); padding: 0 var(--space-3); gap: var(--space-1); border-radius: var(--radius-pill);
   font-size: var(--font-size-s); font-weight: 500; color: var(--color-text-muted); background: transparent; border: 1px solid var(--color-border-strong);

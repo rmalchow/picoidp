@@ -1,6 +1,8 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
+import type { Application, ThemeBrand } from '@idp/kit';
 import { firstValueFrom } from 'rxjs';
+import { KINDS, PLURAL } from './rules';
 
 export type Kind = 'folder' | 'user' | 'group' | 'client';
 export type Permission = 'read' | 'write' | 'members' | 'create' | 'delete' | 'credentials' | 'acl' | 'admin';
@@ -108,15 +110,20 @@ export interface ClientObj extends Common {
   logo: string;
   /** Host-relative URL of the logo, `null` without one. */
   logo_url: string | null;
-  /** Who may sign in; only on GET /api/objects/{id} and writes to the client. */
-  principals: Principal[];
 }
-
-/** A client's principal, a reference. */
-export type Principal = Ref & { kind: 'user' | 'group' | 'folder' };
 
 /** An object of the directory as the admin API renders it, with the caller's permissions on it. */
 export type DirObject = FolderObj | UserObj | GroupObj | ClientObj;
+
+/**
+ * An object as a listing returns it (GET /api/search, design Decision 18): its list record, permissions and
+ * folders above, not every attribute; those come from GET /api/objects/{id} (a DirObject).
+ */
+export type ListObj =
+  | FolderObj
+  | Omit<UserObj, 'given_name' | 'family_name' | 'code_window_until'>
+  | GroupObj
+  | (Pick<ClientObj, keyof Common | 'kind' | 'client_id' | 'display_name' | 'launch_url' | 'logo' | 'logo_url'>);
 
 /** GET /api/session. */
 export interface Session {
@@ -126,6 +133,8 @@ export interface Session {
   profile_url: string;
   /** The server's build version, for the footer. */
   version: string;
+  /** The default theme's brand, for the top bar. */
+  brand?: ThemeBrand;
 }
 
 /** A page of a cursor listing: `next` is the cursor of the following page, null at the end. */
@@ -135,17 +144,29 @@ export interface Page<T> {
   total?: number;
 }
 
-/** A row of a group's members or of a user's memberships. */
-export interface Member {
-  member: Ref;
+/** A membership, a row of a group's members or of a user's memberships, newest first; it names its user and group by id only. */
+export interface Membership {
+  id: string;
+  group_id: string;
+  member_user_id: string;
   expires_at: string | null;
-  note: string;
+  /** Absent when the caller cannot read the row's other side. */
+  note?: string;
+  created_at: string;
 }
 
-export interface Membership {
-  group: Ref;
-  expires_at: string | null;
-  note: string;
+/** A row of a client's principals (GET /api/clients/{id}/principals), newest first; it names the principal by id and kind only. */
+export interface ClientPrincipal {
+  client_id: string;
+  principal_id: string;
+  principal_kind: 'user' | 'group' | 'folder';
+  created_at: string;
+}
+
+/** A mapping row with its other side: the object when the caller can read it, else a reference by id and kind alone. */
+export interface Resolved<R> {
+  row: R;
+  other: Ref;
 }
 
 /** Query of GET /api/groups/{id}/members and GET /api/principals/{id}/memberships. */
@@ -156,9 +177,14 @@ export interface RelationQuery {
   limit?: number;
 }
 
-/** Query of GET /api/search; `after` and `limit` only with `kind`. */
+/** Query of GET /api/search; every field narrows the listing, all combinable (design Decision 16). */
 export interface SearchQuery {
-  kind?: Kind;
+  kinds?: Kind[];
+  ids?: string[];
+  parent?: string;
+  member_of?: string;
+  member?: string;
+  principal_of?: string;
   inactive?: boolean;
   /** Users only: only those awaiting approval, whatever `inactive` says. */
   awaiting?: boolean;
@@ -215,15 +241,6 @@ export interface Statistics {
   series: StatSeries[];
 }
 
-/** One of the caller's applications (GET /api/applications), as My apps lists it. */
-export interface Application {
-  client_id: string;
-  name: string;
-  launch_url: string;
-  /** The client's logo (built-in or uploaded), host-relative; absent when it has none. */
-  logo_url?: string;
-}
-
 /** A stored theme image: its host-relative URL (versioned by digest) and type. */
 export interface ThemeImage {
   url: string;
@@ -239,6 +256,8 @@ export interface LoginTheme {
   heading: string;
   message: string;
   accent: string;
+  /** `roboto-condensed` or `noto-sans`; '' inherits (theme-fonts). */
+  font: string;
   logo: ThemeImage | null;
   background: ThemeImage | null;
   updated_at: string | null;
@@ -258,7 +277,8 @@ export interface LoginTheme {
 /** A theme's six values, as the default's values in a client's answer. */
 export type ThemeValuesOf = Pick<LoginTheme, ThemeText | ThemeImageField>;
 
-export type ThemeText = 'wordmark' | 'heading' | 'message' | 'accent';
+/** The theme's string fields: the texts, the accent and the font. */
+export type ThemeText = 'wordmark' | 'heading' | 'message' | 'accent' | 'font';
 export type ThemeImageField = 'logo' | 'background';
 export type ThemeField = ThemeText | ThemeImageField;
 
@@ -310,16 +330,20 @@ export type PolicyPatch = Partial<PolicyValues>;
 /** A created object; a confidential client carries its secret once. */
 export type Created = DirObject & { secret?: string };
 
-const PLURAL: Record<Kind, string> = { folder: 'folders', user: 'users', group: 'groups', client: 'clients' };
-
 const enc = encodeURIComponent;
 
-function relationParams(q: RelationQuery): Record<string, string> {
-  const p: Record<string, string> = {};
-  if (q.q) p['q'] = q.q;
-  if (q.expiring) p['expiring'] = '1';
-  if (q.after) p['after'] = q.after;
-  if (q.limit) p['limit'] = String(q.limit);
+/**
+ * A query object as request parameters: each field under its name (`kinds` as `kind`, `ids` as `id`), an array
+ * repeated, `true` as `1`; undefined, null, false, empty strings and empty arrays left out (0 is sent).
+ */
+const PARAM: Record<string, string> = { kinds: 'kind', ids: 'id' };
+
+function params(q: object): Record<string, string | string[]> {
+  const p: Record<string, string | string[]> = {};
+  for (const [k, v] of Object.entries(q)) {
+    if (v == null || v === false || v === '' || (Array.isArray(v) && !v.length)) continue;
+    p[PARAM[k] ?? k] = Array.isArray(v) ? v.map(String) : v === true ? '1' : String(v);
+  }
   return p;
 }
 
@@ -333,12 +357,14 @@ export class AdminApi {
   private aclAnywhere?: Promise<boolean>;
   private createAnywhere?: Promise<boolean>;
 
-  private get<T>(url: string, params?: Record<string, string>): Promise<T> {
+  private get<T>(url: string, params?: Record<string, string | string[]>): Promise<T> {
     return firstValueFrom(this.http.get<T>(url, { params: params ? new HttpParams({ fromObject: params }) : undefined }));
   }
 
+  /** Loads the session; what was asked once per session (holdsAclAnywhere, createsAnywhere) is asked anew. */
   async loadSession(): Promise<Session> {
     const s = await this.get<Session>('/api/session');
+    this.aclAnywhere = this.createAnywhere = undefined;
     this.session.set(s);
     return s;
   }
@@ -346,8 +372,8 @@ export class AdminApi {
   /** Whether the caller holds `acl` on any object (asked once per session, design Decision 8). */
   holdsAclAnywhere(): Promise<boolean> {
     this.aclAnywhere ??= Promise.all(
-      (['folder', 'user', 'group', 'client'] as Kind[]).map((kind) =>
-        this.search('', { kind, permission: 'acl', inactive: kind === 'user', limit: 0 }).then((p) => p.total ?? 0),
+      KINDS.map((kind) =>
+        this.search('', { kinds: [kind], permission: 'acl', inactive: kind === 'user', limit: 0 }).then((p) => p.total ?? 0),
       ),
     ).then(
       (totals) => totals.some((n) => n > 0),
@@ -361,7 +387,7 @@ export class AdminApi {
 
   /** Whether the caller may create in some folder (asked once per session): "New …" is offered only then. */
   createsAnywhere(): Promise<boolean> {
-    this.createAnywhere ??= this.search('', { kind: 'folder', permission: 'create', limit: 0 }).then(
+    this.createAnywhere ??= this.search('', { kinds: ['folder'], permission: 'create', limit: 0 }).then(
       (p) => (p.total ?? 0) > 0,
       () => {
         this.createAnywhere = undefined;
@@ -369,11 +395,6 @@ export class AdminApi {
       },
     );
     return this.createAnywhere;
-  }
-
-  /** One page of a folder's readable children: folders, users, groups, clients, each kind by name. */
-  children(id: string, after?: string, limit?: number): Promise<Page<DirObject>> {
-    return this.get<Page<DirObject>>(`/api/folders/${enc(id)}/children`, relationParams({ after, limit }));
   }
 
   object(id: string): Promise<DirObject> {
@@ -396,8 +417,8 @@ export class AdminApi {
     await firstValueFrom(this.http.delete(`/api/objects/${enc(id)}`));
   }
 
-  members(id: string, q: RelationQuery = {}): Promise<Page<Member>> {
-    return this.get<Page<Member>>(`/api/groups/${enc(id)}/members`, relationParams(q));
+  members(id: string, q: RelationQuery = {}): Promise<Page<Membership>> {
+    return this.get<Page<Membership>>(`/api/groups/${enc(id)}/members`, params(q));
   }
 
   async addMember(id: string, memberId: string, expiresAt: string | null, note: string): Promise<void> {
@@ -409,7 +430,7 @@ export class AdminApi {
   }
 
   memberships(id: string, q: RelationQuery = {}): Promise<Page<Membership>> {
-    return this.get<Page<Membership>>(`/api/principals/${enc(id)}/memberships`, relationParams(q));
+    return this.get<Page<Membership>>(`/api/principals/${enc(id)}/memberships`, params(q));
   }
 
   async acl(id: string): Promise<AclEntry[]> {
@@ -462,6 +483,11 @@ export class AdminApi {
     return (await firstValueFrom(this.http.post<{ secret: string }>(`/api/clients/${enc(id)}/secret`, null))).secret;
   }
 
+  /** One page of a client's principals, newest first; `kinds` and `q` narrow it (`q` to readable principals). */
+  clientPrincipals(id: string, q: RelationQuery & { kinds?: Kind[] } = {}): Promise<Page<ClientPrincipal>> {
+    return this.get<Page<ClientPrincipal>>(`/api/clients/${enc(id)}/principals`, params(q));
+  }
+
   addClientPrincipal(id: string, principalId: string): Promise<ClientObj> {
     return firstValueFrom(this.http.post<ClientObj>(`/api/clients/${enc(id)}/principals`, { principal_id: principalId }));
   }
@@ -470,18 +496,9 @@ export class AdminApi {
     return firstValueFrom(this.http.delete<ClientObj>(`/api/clients/${enc(id)}/principals/${enc(principalId)}`));
   }
 
-  /** Without `kind`: at most 50 of every kind, unpaged (q 2+ characters); with `kind`: a page and the total. */
-  search(q: string, opts: SearchQuery = {}): Promise<Page<DirObject>> {
-    const params: Record<string, string> = {};
-    if (q) params['q'] = q;
-    if (opts.kind) params['kind'] = opts.kind;
-    if (opts.inactive) params['inactive'] = '1';
-    if (opts.awaiting) params['awaiting'] = '1';
-    if (opts.under) params['under'] = opts.under;
-    if (opts.permission) params['permission'] = opts.permission;
-    if (opts.after) params['after'] = opts.after;
-    if (opts.limit != null) params['limit'] = String(opts.limit);
-    return this.get<Page<DirObject>>('/api/search', params);
+  /** A page of the readable objects matching q and opts, with the total; `limit` 50 when not given. */
+  search(q: string, opts: SearchQuery = {}): Promise<Page<ListObj>> {
+    return this.get<Page<ListObj>>('/api/search', params({ q, ...opts }));
   }
 
   /** The theme's base path: the default's for `null`, else the client's (an object id). */
@@ -533,21 +550,32 @@ export class AdminApi {
 
   /** The sign-in statistics; without options the last 24 hours in hourly buckets. */
   statistics(opts: { bucket?: 'hour' | 'day'; from?: string; to?: string } = {}): Promise<Statistics> {
-    const params: Record<string, string> = {};
-    if (opts.bucket) params['bucket'] = opts.bucket;
-    if (opts.from) params['from'] = opts.from;
-    if (opts.to) params['to'] = opts.to;
-    return this.get<Statistics>('/api/statistics', params);
+    return this.get<Statistics>('/api/statistics', params(opts));
   }
 
   /** `since` (inclusive) and `until` (exclusive): RFC 3339 times. */
   audit(opts: { object?: string; before?: string; since?: string; until?: string; limit?: number } = {}): Promise<Page<AuditEvent>> {
-    const params: Record<string, string> = {};
-    if (opts.object) params['object'] = opts.object;
-    if (opts.before) params['before'] = opts.before;
-    if (opts.since) params['since'] = opts.since;
-    if (opts.until) params['until'] = opts.until;
-    if (opts.limit) params['limit'] = String(opts.limit);
-    return this.get<Page<AuditEvent>>('/api/audit', params);
+    return this.get<Page<AuditEvent>>('/api/audit', params(opts));
   }
+}
+
+/** The readable objects among ids, by id, in one search per 100 ids (inactive users included); an id not in the map is unreadable or gone. */
+export async function resolve(api: Pick<AdminApi, 'search'>, ids: readonly string[]): Promise<Map<string, ListObj>> {
+  const all = [...new Set(ids)];
+  const out = new Map<string, ListObj>();
+  for (let i = 0; i < all.length; i += 100) {
+    const chunk = all.slice(i, i + 100);
+    for (const o of (await api.search('', { ids: chunk, inactive: true, limit: chunk.length })).items) out.set(o.id, o);
+  }
+  return out;
+}
+
+/** A page of mapping rows with each row's other side resolved: one search per page (object-query Decision 17). */
+export async function resolved<R>(api: Pick<AdminApi, 'search'>, page: Page<R>, other: (r: R) => { id: string; kind: Kind }): Promise<Page<Resolved<R>>> {
+  const objs = await resolve(api, page.items.map((r) => other(r).id));
+  const items = page.items.map((row) => {
+    const o = other(row);
+    return { row, other: objs.get(o.id) ?? { id: o.id, kind: o.kind, permissions: [] } };
+  });
+  return { ...page, items };
 }

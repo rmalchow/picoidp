@@ -6,7 +6,12 @@
   <base href="/profile/">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <!-- The server's icon, /static/favicon.svg on both hosts; relative, as ng serve prefixes a root-relative link with the base href. -->
+  <link rel="icon" type="image/svg+xml" href="../static/favicon.svg">
+  <!-- The idp's fonts and the font stack (--font-sans), one copy for the pages, the apps and the docs (theme-fonts); relative for ng serve. -->
+  <link rel="stylesheet" href="../static/fonts/fonts.css">
+  <!-- The default theme's accent, which the kit's primary colours follow; relative for the same reason. -->
+  <link rel="stylesheet" href="../theme/default.css">
 </head>
 <body>
   <idp-root></idp-root>

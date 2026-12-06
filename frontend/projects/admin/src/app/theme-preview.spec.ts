@@ -3,7 +3,7 @@ import { BUILT_IN, applied } from './login-theme';
 import type { LoginTheme } from './admin-api';
 import { type PreviewBand, ThemePreview } from './theme-preview';
 
-const empty: LoginTheme = { wordmark: '', heading: '', message: '', accent: '', logo: null, background: null, updated_at: null, configured: {} };
+const empty: LoginTheme = { wordmark: '', heading: '', message: '', accent: '', font: '', logo: null, background: null, updated_at: null, configured: {} };
 const crmLogo = { url: '/theme/crm-id/logo?v=2', content_type: 'image/png' };
 
 function render(theme: ReturnType<typeof applied>, band: PreviewBand | null = null): HTMLElement {
@@ -21,7 +21,8 @@ describe('ThemePreview', () => {
     const img = el.querySelector<HTMLImageElement>('img.logo')!;
     expect(img.getAttribute('src')).toBe(crmLogo.url);
     expect(img.alt).toBe('ACME');
-    expect(el.querySelector('svg.builtin')).toBeNull();
+    expect(el.querySelector('idp-brand-mark.builtin')).toBeNull();
+    expect(el.querySelector('.top .wordmark')!.textContent).toBe('ACME');
     expect(el.querySelector('.heading')!.textContent).toBe('Sign in to Sales CRM');
     expect(el.querySelector('.message')!.textContent).toBe('Use your company account.');
     expect(el.querySelector('.title')!.textContent).toBe('Sign in · ACME');
@@ -31,12 +32,19 @@ describe('ThemePreview', () => {
   it('shows the built-in look when nothing is stored', () => {
     const el = render(applied(empty));
     const top = el.querySelector('.top')!;
-    expect(top.querySelector('svg.builtin')).not.toBeNull();
+    expect(top.querySelector('idp-brand-mark.builtin')).not.toBeNull();
     expect(top.textContent).not.toContain('PicoIDP');
+    expect(top.querySelector('.wordmark')).toBeNull();
     expect(el.querySelector('.title')!.textContent).toBe('Sign in · PicoIDP');
     expect(el.querySelector('.heading')!.textContent).toBe('Sign in');
     expect(el.querySelector('.message')).toBeNull();
     expect(el.querySelector<HTMLElement>('.frame')!.style.getPropertyValue('--accent')).toBe(BUILT_IN.accent);
+  });
+
+  it('shows the built-in mark and the wordmark when a theme sets only the wordmark', () => {
+    const top = render(applied({ ...empty, wordmark: 'ACME' })).querySelector('.top')!;
+    expect(top.querySelector('idp-brand-mark.builtin')).not.toBeNull();
+    expect(top.querySelector('.wordmark')!.textContent).toBe('ACME');
   });
 
   it('keeps line breaks of the message and shows the background', () => {

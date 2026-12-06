@@ -34,14 +34,7 @@
                 "projects/kit/src/styles"
               ]
             },
-            "assets": [
-              {
-                "glob": "**/*",
-                "input": "projects/profile/public"
-              }
-            ],
             "styles": [
-              "@fontsource-variable/roboto-condensed/wght.css",
               "projects/profile/src/styles.scss"
             ]
           },
@@ -129,14 +122,7 @@
                 "projects/kit/src/styles"
               ]
             },
-            "assets": [
-              {
-                "glob": "**/*",
-                "input": "projects/admin/public"
-              }
-            ],
             "styles": [
-              "@fontsource-variable/roboto-condensed/wght.css",
               "projects/admin/src/styles.scss"
             ]
           },

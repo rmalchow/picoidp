@@ -1,16 +1,18 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { Icon, apiError } from '@idp/kit';
-import { AdminApi, type GroupObj, type Member, type Membership, type Ref, type UserObj } from './admin-api';
+import { AdminApi, type GroupObj, type Membership, type Ref, type Resolved, type UserObj, resolved } from './admin-api';
+import { debounced } from './debounce';
 import { Chip } from './chip';
 import { Confirm } from './confirm';
-import { Notices } from './notices';
+import { Action, Notices } from './notices';
 import { Pager } from './pager';
 import { Paging } from './paging';
 import { Picker } from './picker';
 import { UNVERIFIED, can, day, displayName, factorPills, fromDateInput, unverified, words } from './rules';
 
-type Row = Member | Membership;
+/** A membership row with its other side: the member (members) or the group (memberships), resolved when readable. */
+type Row = Resolved<Membership>;
 type Mode = 'members' | 'memberships';
 
 interface Form {
@@ -22,11 +24,11 @@ interface Form {
   note: string;
 }
 
-const DELAY = 250;
 
 /**
- * A group's Members or a user's Memberships on the Attributes page (design Decision 9): filter,
- * "Expiring only", numbered pages, renew and remove, and as the list's last row the add row: users (members)
+ * A group's Members or a user's Memberships on the Attributes page (design Decision 9): membership rows,
+ * newest first, each page's other sides resolved with one search (object-query Decision 17; one the caller
+ * cannot read is shown by kind alone, offering only Remove); filter, "Expiring only", numbered pages, renew and remove, and as the list's last row the add row: users (members)
  * or groups with `members` the user is not in (memberships), then expiry and note; each confirmed by a notice.
  * Renew edits a row in place: expiry and note open in a row inserted below it, one at a time, closing when
  * the row leaves the shown page (filter, "Expiring only", paging).
@@ -55,9 +57,9 @@ const DELAY = 250;
         </div>
       </ng-template>
       <div class="toolbar">
-        <div class="search-field">
+        <div class="kit-search search-field">
           <idp-icon name="search" />
-          <input type="search" autocomplete="off" [attr.aria-label]="members() ? 'Filter members' : 'Filter groups'" [placeholder]="members() ? 'Filter members…' : 'Filter groups…'" [value]="q()" (input)="type($event)" />
+          <input type="search" maxlength="100" autocomplete="off" [attr.aria-label]="members() ? 'Filter members' : 'Filter groups'" [placeholder]="members() ? 'Filter members…' : 'Filter groups…'" [value]="q()" (input)="type($event)" />
         </div>
         <button type="button" class="toggle-chip" [attr.aria-pressed]="expiring()" (click)="expiring.set(!expiring()); reload()"><idp-icon name="clock" /> Expiring only</button>
         <idp-pager [paging]="paging" />
@@ -71,12 +73,14 @@ const DELAY = 250;
               @if (unverified(other(r))) { <span class="pill warn" [title]="unverifiedPill.why">{{ unverifiedPill.text }}</span> }
             </idp-chip>
             <span class="row-meta entry">
-              @if (r.expires_at) { <span class="pill warn"><idp-icon name="clock" /> until {{ day(r.expires_at) }}</span> }
-              @if (r.note) { <span class="note">{{ r.note }}</span> }
+              @if (r.row.expires_at) { <span class="pill warn"><idp-icon name="clock" /> until {{ day(r.row.expires_at) }}</span> }
+              @if (r.row.note) { <span class="note">{{ r.row.note }}</span> }
             </span>
             @if (mayChange(r)) {
               <span class="row-actions">
-                <button type="button" class="icon-btn" [disabled]="busy()" title="Renew" [attr.aria-label]="'Renew ' + label(r)" [attr.aria-expanded]="renewing() === other(r).id" [attr.data-renew]="other(r).id" (click)="open(r)"><idp-icon name="refresh" /></button>
+                @if (can(other(r), 'read')) {
+                  <button type="button" class="icon-btn" [disabled]="busy()" title="Renew" [attr.aria-label]="'Renew ' + label(r)" [attr.aria-expanded]="renewing() === other(r).id" [attr.data-renew]="other(r).id" (click)="open(r)"><idp-icon name="refresh" /></button>
+                }
                 <idp-confirm [iconOnly]="true" icon="x" label="Remove" confirmLabel="Remove" [busy]="busy()" [question]="question(r)" (confirmed)="remove(r)" />
               </span>
             }
@@ -112,9 +116,9 @@ const DELAY = 250;
             }
           }
           @if (members()) {
-            <idp-picker label="Add members" placeholder="Add…" [kinds]="['user']" [exclude]="excluded()" [multi]="true" (picked)="choose($event)" />
+            <idp-picker label="Add members" placeholder="Add…" [kinds]="['user']" [exclude]="excluded()" [listedIn]="{ member_of: obj().id }" [multi]="true" (picked)="choose($event)" />
           } @else {
-            <idp-picker label="Add to groups" placeholder="Add…" [kinds]="['group']" need="members" [exclude]="excluded()" [multi]="true"
+            <idp-picker label="Add to groups" placeholder="Add…" [kinds]="['group']" need="members" [exclude]="excluded()" [listedIn]="{ member: obj().id }" [multi]="true"
               emptyText="No other group you may add members to." (picked)="choose($event)" />
           }
           @if (form(); as f) {
@@ -158,7 +162,8 @@ export class Relations {
   protected readonly paging = new Paging<Row>();
   protected readonly q = signal('');
   protected readonly expiring = signal(false);
-  protected readonly busy = signal(false);
+  private readonly action = new Action();
+  protected readonly busy = this.action.busy;
   protected readonly form = signal<Form | null>(null);
   protected readonly formErrors = signal<string[]>([]);
   protected readonly rowError = signal<{ id: string; message: string } | null>(null);
@@ -169,31 +174,26 @@ export class Relations {
   });
   /** Memberships: the caller holds `members` on some group. */
   private readonly managesGroups = signal(false);
-  /** Memberships: every group the user is in, for the "Add to group" picker to leave out. */
-  protected readonly currentGroups = signal<string[]>([]);
   protected readonly members = computed(() => this.mode() === 'members');
   protected readonly name = computed(() => displayName(this.obj()));
   protected readonly mayAdd = computed(() => (this.members() ? can(this.obj(), 'members') : this.managesGroups()));
   protected readonly filtered = computed(() => !!this.q().trim() || this.expiring());
   protected readonly loadedIds = computed(() => this.paging.items().map((r) => this.other(r).id));
-  /** Not offered by the picker: present relations and those already chosen. */
-  protected readonly excluded = computed(() => [
-    ...(this.members() ? this.loadedIds() : this.currentGroups()),
-    ...(this.form()?.others.map((o) => o.id) ?? []),
-  ]);
+  /** Not offered by the picker besides what `listedIn` lists: the shown relations and those already chosen. */
+  protected readonly excluded = computed(() => [...this.loadedIds(), ...(this.form()?.others.map((o) => o.id) ?? [])]);
   protected readonly countText = computed(() => {
     const n = this.paging.total() ?? 0;
     const what = this.members() ? (n === 1 ? 'member' : 'members') : n === 1 ? 'group' : 'groups';
     return `${n} ${what}${this.filtered() ? ' match' : ''}`;
   });
   protected readonly day = day;
+  protected readonly can = can;
   protected readonly factorPills = factorPills;
   protected readonly unverified = unverified;
   protected readonly unverifiedPill = UNVERIFIED;
-  private timer: ReturnType<typeof setTimeout> | undefined;
+  private readonly debounce = debounced(() => this.reload());
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => clearTimeout(this.timer));
     // An edit row whose row left the shown page closes rather than lingering unseen.
     effect(() => {
       const id = this.renewing();
@@ -210,11 +210,9 @@ export class Relations {
         this.managesGroups.set(false);
         this.reload();
         if (mode === 'memberships') {
-          this.api.search('', { kind: 'group', permission: 'members', limit: 0 }).then(
+          this.api.search('', { kinds: ['group'], permission: 'members', limit: 0 }).then(
             (p) => {
-              if (this.obj().id !== id || !p.total) return;
-              this.managesGroups.set(true);
-              void this.loadCurrentGroups();
+              if (this.obj().id === id) this.managesGroups.set(!!p.total);
             },
             () => undefined,
           );
@@ -224,7 +222,7 @@ export class Relations {
   }
 
   protected other(r: Row): Ref {
-    return 'member' in r ? r.member : r.group;
+    return r.other;
   }
 
   protected label(r: Row): string {
@@ -280,15 +278,16 @@ export class Relations {
     const id = this.obj().id;
     const q = this.q().trim();
     const expiring = this.expiring();
-    void this.paging.load((after, limit) =>
-      this.members() ? this.api.members(id, { q, expiring, after, limit }) : this.api.memberships(id, { q, expiring, after, limit }),
-    );
+    const members = this.members();
+    void this.paging.load(async (after, limit) => {
+      const page = await (members ? this.api.members(id, { q, expiring, after, limit }) : this.api.memberships(id, { q, expiring, after, limit }));
+      return resolved(this.api, page, (m) => (members ? { id: m.member_user_id, kind: 'user' } : { id: m.group_id, kind: 'group' }));
+    });
   }
 
   protected type(e: Event): void {
     this.q.set(this.value(e));
-    clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.reload(), DELAY);
+    this.debounce.call();
   }
 
   protected patch(p: Partial<Form>): void {
@@ -304,7 +303,7 @@ export class Relations {
     this.notices.clear();
     this.formErrors.set([]);
     this.rowError.set(null);
-    this.form.set({ renew: true, others: [this.other(r)], expires: day(r.expires_at), note: r.note });
+    this.form.set({ renew: true, others: [this.other(r)], expires: day(r.row.expires_at), note: r.row.note ?? '' });
     afterNextRender(() => this.host.querySelector<HTMLElement>(`#${this.id}-exp`)?.focus(), { injector: this.injector });
   }
 
@@ -326,22 +325,6 @@ export class Relations {
   private focusBack(id: string): void {
     const btn = this.host.querySelector<HTMLElement>(`button[data-renew="${id}"]`);
     (btn ?? this.host.querySelector<HTMLElement>('.toolbar input[type="search"]'))?.focus();
-  }
-
-  /** All of the user's groups (a user is in few), so the picker offers only groups the user is not in. */
-  private async loadCurrentGroups(): Promise<void> {
-    const ids: string[] = [];
-    let after: string | undefined;
-    try {
-      do {
-        const p = await this.api.memberships(this.obj().id, { after, limit: 200 });
-        ids.push(...p.items.map((m) => m.group.id));
-        after = p.next ?? undefined;
-      } while (after);
-      this.currentGroups.set(ids);
-    } catch {
-      this.currentGroups.set(this.loadedIds());
-    }
   }
 
   /** The group and the member of a form or row, by mode. */
@@ -390,7 +373,6 @@ export class Relations {
           ),
         );
       }
-      if (!this.members()) this.currentGroups.update((ids) => [...ids, ...done.map((o) => o.id)]);
     }
     if (failed.length) {
       this.formErrors.set(failed);
@@ -404,19 +386,13 @@ export class Relations {
 
   protected async remove(r: Row): Promise<void> {
     const { group, member } = this.pair(this.other(r));
-    this.notices.clear();
-    this.busy.set(true);
     this.rowError.set(null);
-    try {
+    await this.action.run(async () => {
       await this.api.removeMember(group.id, member.id);
       this.notices.say(`Removed ${displayName(member)} from ${displayName(group)}.`);
       if (this.renewing() === this.other(r).id) this.form.set(null);
       void this.paging.reload();
-    } catch (err) {
-      this.rowError.set({ id: this.other(r).id, message: apiError(err).message });
-    } finally {
-      this.busy.set(false);
-    }
+    }, (message) => this.rowError.set({ id: this.other(r).id, message }));
   }
 }
 

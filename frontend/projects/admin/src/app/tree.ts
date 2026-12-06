@@ -1,12 +1,13 @@
-import { ChangeDetectionStrategy, Component, type WritableSignal, inject, input, output } from '@angular/core';
-import { Icon } from '@idp/kit';
-import type { DirObject, Permission } from './admin-api';
+import { ChangeDetectionStrategy, Component, type WritableSignal, inject, input, output, signal } from '@angular/core';
+import { Icon, apiError } from '@idp/kit';
+import type { ListObj, Permission } from './admin-api';
 import { can, displayName } from './rules';
 import { TreeStore } from './tree-store';
 
 /**
- * <idp-tree [nodes]="…" [expanded]="…" (picked)="…" />: the picker's folder browser, one level per
- * component, recursing into expanded folders. Folders lacking `need` are shown but not pickable.
+ * <idp-tree [nodes]="…" [expanded]="…" (picked)="…" />: the picker's folder browser (nodes: folders), one level per
+ * component, recursing into expanded folders. Folders lacking `need` are shown but not pickable. A folder
+ * whose sub-folders fail to load closes again, the error shown below its level.
  */
 @Component({
   selector: 'idp-tree',
@@ -14,7 +15,7 @@ import { TreeStore } from './tree-store';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ul role="group">
-      @for (n of folders(); track n.id) {
+      @for (n of nodes(); track n.id) {
         <li>
           <div class="trow">
             <button type="button" class="twist" [attr.aria-expanded]="open(n.id)" [attr.aria-label]="(open(n.id) ? 'Collapse ' : 'Expand ') + name(n)" (click)="toggle(n.id)">
@@ -32,6 +33,7 @@ import { TreeStore } from './tree-store';
         </li>
       }
     </ul>
+    @if (error(); as e) { <p class="kit-msg bad" role="alert">{{ e }}</p> }
   `,
   styles: `
     ul { list-style: none; margin: 0; padding: 0 0 0 var(--space-4); }
@@ -50,23 +52,20 @@ import { TreeStore } from './tree-store';
 })
 export class Tree {
   protected readonly store = inject(TreeStore);
-  readonly nodes = input.required<readonly DirObject[]>();
+  readonly nodes = input.required<readonly ListObj[]>();
   /** The picker's own expansion state, so browsing does not change the folder pages' tree. */
   readonly expanded = input.required<WritableSignal<ReadonlySet<string>>>();
   /** The permission a pickable folder must carry. */
   readonly need = input<Permission>('read');
   readonly refusal = input('You may not pick this folder');
-  readonly picked = output<DirObject>();
+  readonly picked = output<ListObj>();
+  protected readonly error = signal<string | null>(null);
 
-  protected folders(): readonly DirObject[] {
-    return this.nodes().filter((n) => n.kind === 'folder');
-  }
-
-  protected name(n: DirObject): string {
+  protected name(n: ListObj): string {
     return displayName(n);
   }
 
-  protected pickable(n: DirObject): boolean {
+  protected pickable(n: ListObj): boolean {
     return can(n, this.need());
   }
 
@@ -79,7 +78,11 @@ export class Tree {
     const next = new Set(own());
     if (!next.delete(id)) {
       next.add(id);
-      void this.store.load(id).catch(() => undefined);
+      this.error.set(null);
+      this.store.load(id).catch((err) => {
+        this.error.set(apiError(err).message);
+        own.update((s) => new Set([...s].filter((x) => x !== id)));
+      });
     }
     own.set(next);
   }

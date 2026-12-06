@@ -1,13 +1,13 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
 /** The initials of a display name's first and last word ("Frank R. Weiss": FW), for a missing avatar. */
-export function initials(name: string): string {
+function initials(name: string): string {
   const w = name.split(/\s+/).filter(Boolean);
   const pick = w.length > 1 ? [w[0], w[w.length - 1]] : w;
   return pick.map((x) => [...x][0].toUpperCase()).join('');
 }
 
-/** <idp-avatar [name]="…" [src]="…" />: the picture, or the initials of the name. Size by the host's font size. */
+/** <idp-avatar [name]="…" [src]="…" />: the picture, or the initials of the name; 1.75rem unless the caller sets width, height and font-size. */
 @Component({
   selector: 'idp-avatar',
   changeDetection: ChangeDetectionStrategy.OnPush,

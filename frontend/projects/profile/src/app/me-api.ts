@@ -1,5 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
+import type { Application, ThemeBrand } from '@idp/kit';
 import { firstValueFrom } from 'rxjs';
 
 /** GET /api/me. */
@@ -18,6 +19,8 @@ export interface Profile {
   admin_url?: string;
   /** The server's build version, for the footer. */
   version: string;
+  /** The default theme's brand, for the top bar. */
+  brand?: ThemeBrand;
 }
 
 export type ProfileField = 'username' | 'email' | 'display_name' | 'given_name' | 'family_name';
@@ -52,15 +55,6 @@ export interface PasskeyInfo {
   last_used_at: string | null;
   /** It answered with a PIN, fingerprint or face at least once: it counts as two factors. */
   two_factors: boolean;
-}
-
-/** GET /api/me/applications, one entry: a client the user may open. */
-export interface Application {
-  client_id: string;
-  name: string;
-  launch_url: string;
-  /** The client's logo (built-in or uploaded), host-relative; absent when it has none. */
-  logo_url?: string;
 }
 
 /** The self-service API under /api/me, and the caller's profile as the app knows it. */

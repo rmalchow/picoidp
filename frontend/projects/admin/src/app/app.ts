@@ -16,7 +16,7 @@ import { Sidebar } from './sidebar';
   imports: [Footer, Icon, LiveSearch, RouterOutlet, Sidebar, TopBar],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <idp-top-bar href="/admin/" sub="Administration" [user]="api.session()?.user ?? null" [profileHref]="api.session()?.profile_url ?? ''" signOutAction="/admin/logout">
+    <idp-top-bar href="/admin/" sub="Administration" [brand]="api.session()?.brand ?? null" [user]="api.session()?.user ?? null" [profileHref]="api.session()?.profile_url ?? ''" signOutAction="/admin/logout">
       <button leading type="button" class="icon-btn menu-btn" aria-label="Sections" aria-controls="sidebar" [attr.aria-expanded]="drawer()" (click)="drawer.set(!drawer())">
         <idp-icon name="menu" />
       </button>

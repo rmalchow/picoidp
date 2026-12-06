@@ -1,11 +1,11 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { fromEvent, map, of, startWith } from 'rxjs';
 import { Router } from '@angular/router';
-import { Icon, SearchKey, apiError } from '@idp/kit';
+import { Dismiss, Icon, SearchKey, apiError } from '@idp/kit';
 import { Chip } from './chip';
-import { Dismiss } from './dismiss';
-import { AdminApi, type DirObject } from './admin-api';
+import { AdminApi, type ListObj } from './admin-api';
+import { debounced } from './debounce';
 
 function narrowQuery() {
   if (typeof matchMedia !== 'function') return of(false);
@@ -15,7 +15,6 @@ function narrowQuery() {
 
 /** How many matches the dropdown shows; the rest are on the search page. */
 export const SHOWN = 8;
-const DELAY = 250;
 
 /**
  * The top bar's search (design Decision 11): matches in a dropdown while typing, after 2 characters
@@ -26,14 +25,16 @@ const DELAY = 250;
   selector: 'idp-live-search',
   imports: [Chip, Icon, SearchKey],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { class: 'kit-search' },
   hostDirectives: [Dismiss],
   template: `
     <label for="top-search" class="visually-hidden">Search</label>
-    <idp-icon class="glass" name="search" />
+    <idp-icon name="search" />
     <input
       idpSearchKey
       id="top-search"
       type="search"
+      maxlength="100"
       [placeholder]="narrow() ? 'Search…' : 'Search users, groups, clients…'"
       autocomplete="off"
       role="combobox"
@@ -83,11 +84,8 @@ const DELAY = 250;
     }
   `,
   styles: `
-    :host { position: relative; display: block; flex: 0 1 26rem; min-width: 6rem; margin-right: auto; margin-left: var(--space-6); }
-    .glass { position: absolute; left: var(--space-3); top: 50%; transform: translateY(-50%); color: var(--color-text-muted); pointer-events: none; }
-    .kit-key { position: absolute; right: var(--space-3); top: 50%; transform: translateY(-50%); pointer-events: none; }
-    input:focus ~ .kit-key, input:not(:placeholder-shown) ~ .kit-key { display: none; }
-    input { height: 2.25rem; width: 100%; padding-left: 2.25rem; border-radius: var(--radius-pill); background: var(--color-surface-sunken); border-color: var(--color-border); }
+    :host { display: block; flex: 0 1 26rem; min-width: 6rem; margin-right: auto; margin-left: var(--space-6); }
+    input { height: 2.25rem; }
     @media (hover: hover) and (min-width: 30.0625rem) { input:placeholder-shown:not(:focus) { padding-right: 2.5rem; } }
     @media (max-width: 30rem) { .kit-key { display: none; } }
     ul {
@@ -113,17 +111,16 @@ export class LiveSearch {
   protected readonly q = signal('');
   /** Below 30rem the placeholder is short. */
   protected readonly narrow = toSignal(narrowQuery(), { initialValue: false });
-  private readonly found = signal<DirObject[]>([]);
+  private readonly found = signal<ListObj[]>([]);
   protected readonly shown = computed(() => this.found().slice(0, SHOWN));
   protected readonly searching = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly open = signal(false);
   /** The highlighted option: a match, shown().length for "All results", -1 for none. */
   protected readonly active = signal(-1);
-  private timer: ReturnType<typeof setTimeout> | undefined;
+  private readonly debounce = debounced((q: string) => this.lookUp(q));
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => clearTimeout(this.timer));
     inject(Dismiss).dismissed.subscribe(() => {
       this.open.set(false);
       this.active.set(-1);
@@ -134,30 +131,32 @@ export class LiveSearch {
     const q = (e.target as HTMLInputElement).value;
     this.q.set(q);
     this.active.set(-1);
-    clearTimeout(this.timer);
+    this.debounce.cancel();
     if (q.trim().length < 2) {
       this.found.set([]);
       this.open.set(false);
       return;
     }
     this.searching.set(true);
-    this.timer = setTimeout(async () => {
-      try {
-        const items = (await this.api.search(q.trim())).items;
-        if (this.q() !== q) return; // a later keystroke owns the dropdown
-        this.error.set(null);
-        this.found.set(items);
-      } catch (err) {
-        if (this.q() !== q) return;
-        this.found.set([]);
-        this.error.set(apiError(err).message);
-      } finally {
-        if (this.q() === q) {
-          this.searching.set(false);
-          this.open.set(true);
-        }
+    this.debounce.call(q);
+  }
+
+  private async lookUp(q: string): Promise<void> {
+    try {
+      const items = (await this.api.search(q.trim(), { inactive: true, limit: SHOWN })).items;
+      if (this.q() !== q) return; // a later keystroke owns the dropdown
+      this.error.set(null);
+      this.found.set(items);
+    } catch (err) {
+      if (this.q() !== q) return;
+      this.found.set([]);
+      this.error.set(apiError(err).message);
+    } finally {
+      if (this.q() === q) {
+        this.searching.set(false);
+        this.open.set(true);
       }
-    }, DELAY);
+    }
   }
 
   protected key(e: KeyboardEvent): void {
@@ -195,7 +194,7 @@ export class LiveSearch {
     if (this.q().trim().length >= 2 && !this.searching()) this.open.set(true);
   }
 
-  protected go(o: DirObject): void {
+  protected go(o: ListObj): void {
     this.close();
     void this.router.navigate(['/objects', o.id, 'attributes']);
   }
@@ -207,7 +206,7 @@ export class LiveSearch {
   }
 
   private close(): void {
-    clearTimeout(this.timer);
+    this.debounce.cancel();
     this.q.set('');
     this.found.set([]);
     this.error.set(null);

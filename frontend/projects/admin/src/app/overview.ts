@@ -1,12 +1,12 @@
 import { PageHead } from './page-head';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { AppTiles, Icon, type IconName } from '@idp/kit';
-import { AdminApi, type Application, type Kind } from './admin-api';
+import { type Application, AppTiles, Icon, type IconName } from '@idp/kit';
+import { AdminApi, type Kind } from './admin-api';
 import { AuditList } from './audit-list';
 import { Chip } from './chip';
 import { StatsCard } from './stats-card';
-import { administers, holdsWholeDirectory, scopeSentence } from './rules';
+import { administers, holdsWholeDirectory, rootFolder, scopeSentence } from './rules';
 
 interface Tile {
   kind: Kind;
@@ -125,7 +125,7 @@ export class Overview {
   protected readonly full = computed(() => holdsWholeDirectory(this.api.session()?.roots ?? []));
   /** Read only (an auditor): the wording says "look at", not "administer" (by the permissions held). */
   protected readonly admin = computed(() => administers(this.api.session()?.roots ?? []));
-  protected readonly seesAll = computed(() => (this.api.session()?.roots ?? []).some((r) => r.kind === 'folder' && r.folder_id === null));
+  protected readonly seesAll = computed(() => !!rootFolder(this.api.session()?.roots ?? []));
   protected readonly sentence = scopeSentence;
   /** The caller's applications; empty when there are none or they cannot be read (the section is left out). */
   protected readonly apps = signal<Application[]>([]);
@@ -141,7 +141,7 @@ export class Overview {
         const above = new Set(roots.flatMap((r) => (r.path ?? []).map((p) => p.id)));
         for (const r of roots) above.delete(r.id);
         for (const t of TILES) {
-          this.api.search('', { kind: t.kind, limit: 0 }).then(
+          this.api.search('', { kinds: [t.kind], limit: 0 }).then(
             (p) => this.counts.update((c) => ({ ...c, [t.kind]: Math.max(0, (p.total ?? 0) - (t.kind === 'folder' ? above.size : 0)) })),
             () => undefined,
           );

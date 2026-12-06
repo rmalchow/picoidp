@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
-import { type ApiError, Icon, apiError, initials } from '@idp/kit';
+import { type ApiError, Avatar, Icon, apiError } from '@idp/kit';
 import { MeApi, type ProfileField } from './me-api';
 
 const FIELDS: { key: ProfileField; label: string; autocomplete: string }[] = [
@@ -26,7 +26,7 @@ type Pending = null | { blob: Blob; url: string } | 'removed';
  */
 @Component({
   selector: 'idp-profile',
-  imports: [Icon],
+  imports: [Avatar, Icon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'kit-stack' },
   template: `
@@ -47,11 +47,7 @@ type Pending = null | { blob: Blob; url: string } | 'removed';
         @if (topError(); as e) { <p class="kit-msg bad" role="alert">{{ e.message }}</p> }
         <div class="body">
           <div class="picture">
-            @if (shownAvatar(); as src) {
-              <img class="avatar" [src]="src" alt="Your picture" />
-            } @else {
-              <span class="avatar initials" aria-hidden="true">{{ initialsOf() }}</span>
-            }
+            <idp-avatar class="avatar" [name]="me.profile()?.display_name ?? ''" [src]="shownAvatar()" alt="Your picture" />
             @if (editing()) {
               <div class="picture-edit">
                 <label
@@ -74,7 +70,7 @@ type Pending = null | { blob: Blob; url: string } | 'removed';
           </div>
           <form id="names" class="fields" (submit)="save($event)">
             @for (f of fields; track f.key) {
-              <div>
+              <div [class.wide]="f.key === 'email'">
                 @if (editing() && editable(f.key)) {
                   <label [for]="f.key">{{ f.label }}</label>
                   <input
@@ -84,7 +80,7 @@ type Pending = null | { blob: Blob; url: string } | 'removed';
                     [attr.aria-invalid]="formError()?.field === f.key || null"
                     (input)="set(f.key, $event)"
                   />
-                  @if (formError()?.field === f.key) { <div class="kit-field-error">{{ formError()!.message }}</div> }
+                  @if (formError()?.field === f.key) { <div class="kit-field-error">{{ fieldMessage(f.label, formError()!.message) }}</div> }
                 } @else {
                   <div class="field-label">{{ f.label }}</div>
                   <div class="field-value">
@@ -106,25 +102,18 @@ type Pending = null | { blob: Blob; url: string } | 'removed';
   styles: `
     :host { container-type: inline-size; }
     .state {
-      display: inline-block; margin-left: var(--space-2); padding: 0 0.5rem; border-radius: var(--radius-pill);
+      display: inline-block; flex: none; white-space: nowrap; margin-left: var(--space-2); padding: 0 0.5rem; border-radius: var(--radius-pill);
       font-size: var(--font-size-xs); font-weight: 500; line-height: 1.5; vertical-align: middle;
       &.ok { color: var(--tone-ok); background: var(--tone-ok-bg); }
       &.warn { color: var(--tone-warn); background: var(--tone-warn-bg); }
     }
     /* The header's actions keep their size when Edit turns into Save / Cancel (as in the admin Sign-in panel). */
     .actions { min-width: 12rem; min-height: var(--control-height); justify-content: flex-end; align-items: center; }
-    button.ghost { border-color: transparent; background: transparent; }
-    button.ghost:hover:not(:disabled) { background: var(--color-surface-hover); }
     .body { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-5); align-items: start; }
     /* Fixed width, so the names do not shift sideways when Edit is clicked. */
     .picture { width: 9rem; display: flex; flex-direction: column; align-items: center; gap: var(--space-3); }
     .picture-edit { display: flex; flex-direction: column; gap: var(--space-2); width: 100%; }
-    .avatar { width: 6rem; height: 6rem; border-radius: 50%; object-fit: cover; flex: none; }
-    .initials {
-      display: inline-flex; align-items: center; justify-content: center;
-      font-size: var(--font-size-xl); font-weight: 600;
-      color: var(--color-primary-text); background: var(--color-primary-subtle);
-    }
+    .avatar { width: 6rem; height: 6rem; font-size: var(--font-size-xl); }
     .drop {
       display: flex; flex-direction: column; align-items: center; gap: var(--space-1); margin: 0;
       padding: var(--space-3) var(--space-2); text-align: center;
@@ -141,6 +130,9 @@ type Pending = null | { blob: Blob; url: string } | 'removed';
     .fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: var(--space-4) var(--space-5); }
     .field-label { font-size: var(--font-size-s); font-weight: 500; color: var(--color-text-muted); margin-bottom: var(--space-1); }
     .field-value { min-height: var(--control-height); display: flex; align-items: center; overflow-wrap: anywhere; }
+    /* The email gets the whole row and never breaks; it scrolls on a phone narrower than the address. */
+    .wide { grid-column: 1 / -1; }
+    .wide .field-value { overflow-wrap: normal; white-space: nowrap; overflow-x: auto; }
     /* Narrow: the picture above the names, laid out as a row. */
     @container (max-width: 34rem) {
       .body { grid-template-columns: minmax(0, 1fr); }
@@ -159,6 +151,11 @@ export class ProfileSection {
   protected readonly dragging = signal(false);
   /** The one error of the section: a field error goes under its field, any other above the form. */
   protected readonly formError = signal<ApiError | null>(null);
+
+  /** A field's API message as a sentence: the API answers with short codes such as "required". */
+  protected fieldMessage(label: string, message: string): string {
+    return message === 'required' ? `Enter ${/^[aeiou]/i.test(label) ? 'an' : 'a'} ${label.toLowerCase()}.` : message;
+  }
   /** Changed only through setPending(), which frees the previous preview's object URL. */
   private readonly pending = signal<Pending>(null);
   /** The error shown above the form: any not shown under a name input, e.g. the avatar's `field: "avatar"`. */
@@ -166,7 +163,6 @@ export class ProfileSection {
     const e = this.formError();
     return e && !(e.field && this.editing() && this.editable(e.field as ProfileField)) ? e : null;
   });
-  protected readonly initialsOf = computed(() => initials(this.me.profile()?.display_name ?? ''));
   /** The picture shown: the pending preview, nothing when removed, else the server's. */
   protected readonly shownAvatar = computed(() => {
     const pd = this.pending();

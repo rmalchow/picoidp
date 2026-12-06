@@ -1,6 +1,6 @@
-import { ChangeDetectionStrategy, Component, ElementRef, inject, input, output, signal } from '@angular/core';
-import { Icon } from '@idp/kit';
-import type { DirObject, Permission, Ref } from './admin-api';
+import { ChangeDetectionStrategy, Component, inject, input, output, signal } from '@angular/core';
+import { Dismiss, Icon } from '@idp/kit';
+import type { ListObj, Permission, Ref } from './admin-api';
 import { Chip } from './chip';
 import { Picker } from './picker';
 
@@ -9,13 +9,13 @@ import { Picker } from './picker';
  * selected" whose results (folders only, floating, no tree) open on focus; set, it shows the folder in
  * the same box with × to clear it, and a click on the box searches for another. `readonly`: the same
  * box showing the folder, or `placeholder` without one, with nothing to click (a value shown, not
- * edited, in the place and size the field takes while editing).
+ * edited, in the place and size the field takes while editing). A click outside, Escape or Tab away ends a search (Dismiss).
  */
 @Component({
   selector: 'idp-folder-field',
   imports: [Chip, Icon, Picker],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { '(focusout)': 'out($event)', '(document:pointerdown)': 'pointer($event)', '(keydown.escape)': 'searching.set(false)' },
+  hostDirectives: [Dismiss],
   template: `
     @if (readonly()) {
       <div class="box ro" role="group" [attr.aria-label]="label() + ': ' + (value()?.name ?? placeholder())">
@@ -57,25 +57,17 @@ export class FolderField {
   readonly refusal = input('You may not pick this folder');
   readonly readonly = input(false);
   readonly placeholder = input('No folder selected');
-  readonly picked = output<DirObject>();
+  readonly picked = output<ListObj>();
   readonly cleared = output<void>();
   /** Searching for another folder while one is set; ends with a pick or when focus leaves. */
   protected readonly searching = signal(false);
 
-  protected pick(o: DirObject): void {
+  constructor() {
+    inject(Dismiss).dismissed.subscribe(() => this.searching.set(false));
+  }
+
+  protected pick(o: ListObj): void {
     this.searching.set(false);
     this.picked.emit(o);
-  }
-
-  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
-
-  /** Tab away: a focus loss to nowhere (the box giving way to the search) is left to the pointer. */
-  protected out(e: FocusEvent): void {
-    const to = e.relatedTarget as Node | null;
-    if (to && !this.host.contains(to)) this.searching.set(false);
-  }
-
-  protected pointer(e: Event): void {
-    if (this.searching() && !this.host.contains(e.target as Node)) this.searching.set(false);
   }
 }
