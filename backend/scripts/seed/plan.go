@@ -87,7 +87,28 @@ var people = []person{
 	{"contractors", "yusuf", "Yusuf Demir", "2027-03-31"},
 	{"contractors", "zoe", "Zoe Martin", "2027-06-30"},
 	{"contractors", "quentin", "Quentin Blake", ""},
-	{"", "e2e-admin", "E2E Admin", ""},
+	{"", testAccount, "E2E Admin", ""},
+}
+
+// testAccount is the dev stack's full administrator for browser test runs. A seed with
+// SEED_PASSWORD (a public demo) leaves it out: there the bootstrap admin is the administrator.
+const testAccount = "e2e-admin"
+
+// demo reports whether this seed sets passwords, as for a public demo.
+func (s *seeder) demo() bool { return s.pw != nil }
+
+// people is the seeded people this run creates: all of them, without testAccount in a demo.
+func (s *seeder) people() []person {
+	if !s.demo() {
+		return people
+	}
+	var out []person
+	for _, p := range people {
+		if p.username != testAccount {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // everyone in folder, as memberships without expiry.
@@ -167,6 +188,7 @@ type seeder struct {
 	dir               *directory.Service
 	acc               *access.Service
 	domain            string
+	pw                *password // nil: nobody gets a password
 	out               io.Writer
 	created, existing int
 	folders           map[string]uuid.UUID
@@ -191,14 +213,25 @@ func date(v string) *time.Time {
 
 // apply runs the plan as the system and returns how many objects, memberships, entries and
 // admissions it created and how many it found existing. It requires the bootstrap's group admins.
-func apply(ctx context.Context, gdb *gorm.DB, dir *directory.Service, acc *access.Service, domain string, out io.Writer) (int, int, error) {
-	s := &seeder{ctx: ctx, gdb: gdb, dir: dir, acc: acc, domain: domain, out: out,
+// With pw, the seeded people and the admins' direct members get the password (password.go),
+// which is checked against every one of them before anything is written.
+func apply(ctx context.Context, gdb *gorm.DB, dir *directory.Service, acc *access.Service, domain string, pw *password, out io.Writer) (int, int, error) {
+	s := &seeder{ctx: ctx, gdb: gdb, dir: dir, acc: acc, domain: domain, pw: pw, out: out,
 		folders: map[string]uuid.UUID{"": directory.RootID}, ids: map[ref]uuid.UUID{}}
 	admins, err := s.group("admins")
 	if errors.Is(err, directory.ErrNotFound) {
 		return 0, 0, errors.New("start the idp first (no group admins)")
 	} else if err != nil {
 		return 0, 0, err
+	}
+	if pw != nil {
+		members, err := s.adminMembers(admins)
+		if err != nil {
+			return 0, 0, err
+		}
+		if err := s.checkPasswords(members); err != nil {
+			return 0, 0, err
+		}
 	}
 	for _, p := range people {
 		if _, err := s.folder(p.folder); err != nil {
@@ -209,7 +242,7 @@ func apply(ctx context.Context, gdb *gorm.DB, dir *directory.Service, acc *acces
 	if _, err := s.folder("signups"); err != nil {
 		return s.created, s.existing, fmt.Errorf("folder signups: %w", err)
 	}
-	for _, p := range people {
+	for _, p := range s.people() {
 		if err := s.person(p); err != nil {
 			return s.created, s.existing, fmt.Errorf("user %s: %w", p.username, err)
 		}
@@ -219,8 +252,10 @@ func apply(ctx context.Context, gdb *gorm.DB, dir *directory.Service, acc *acces
 			return s.created, s.existing, fmt.Errorf("group %s: %w", g.name, err)
 		}
 	}
-	if err := s.member(admins, "admins", membership{username: "e2e-admin"}); err != nil {
-		return s.created, s.existing, err
+	if !s.demo() {
+		if err := s.member(admins, "admins", membership{username: testAccount}); err != nil {
+			return s.created, s.existing, err
+		}
 	}
 	for _, g := range grants {
 		if err := s.grant(g); err != nil {
@@ -239,6 +274,30 @@ func apply(ctx context.Context, gdb *gorm.DB, dir *directory.Service, acc *acces
 	}
 	if err := s.policy(); err != nil {
 		return s.created, s.existing, fmt.Errorf("sign-in setting: %w", err)
+	}
+	if pw != nil {
+		var us []directory.User
+		for _, p := range s.people() {
+			u, err := dir.UserByLogin(ctx, p.username)
+			if err != nil {
+				return s.created, s.existing, fmt.Errorf("user %s: %w", p.username, err)
+			}
+			us = append(us, u)
+		}
+		members, err := s.adminMembers(admins)
+		if err != nil {
+			return s.created, s.existing, err
+		}
+		done := map[uuid.UUID]bool{}
+		for _, u := range append(us, members...) {
+			if done[u.ID] {
+				continue
+			}
+			done[u.ID] = true
+			if err := s.setPassword(u); err != nil {
+				return s.created, s.existing, fmt.Errorf("password for %s: %w", u.Username, err)
+			}
+		}
 	}
 	return s.created, s.existing, nil
 }

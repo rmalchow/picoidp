@@ -1,9 +1,12 @@
 // Command seed fills a development database with a sample directory (admin-ux design.md
 // Decision 16): folders, 25 people, groups with memberships, ACL entries and two clients. It is
 // rerunnable: whatever exists is used where it is and left unchanged. Every write is audited as
-// the system; nobody gets a password (for 7 days, sign in by the code mailed to mailpit; after that
-// an administrator's Send sign-in first).
-// Development only: `development/dev seed` runs it; the release image never contains it.
+// the system. Without SEED_PASSWORD nobody gets a password (for 7 days, sign in by the code mailed
+// to mailpit; after that an administrator's Send sign-in first); with it, every seeded person and the
+// admins' direct members (the bootstrap admin) get it and their email is marked verified, which needs
+// the idp's IDP_PASSWORD_PEPPER; SEED_PASSWORD_<USERNAME> gives one of them its own password instead.
+// Development and demo only: `development/dev seed` runs it, the picoidp-rp image carries it as
+// /seed; the release image never contains it.
 //
 // The database must have been migrated and bootstrapped by the idp. IDP_DATABASE_URL names it;
 // SEED_DOMAIN is the email domain (the dev stack's BASE_DOMAIN).
@@ -41,9 +44,13 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	pw, err := newPassword(os.Getenv("SEED_PASSWORD"), overrides(os.Environ()), os.Getenv("IDP_PASSWORD_PEPPER"))
+	if err != nil {
+		return err
+	}
 	dir := directory.New(gdb, log)
 	acc := access.New(gdb, dir)
-	created, existing, err := apply(context.Background(), gdb, dir, acc, domain, os.Stdout)
+	created, existing, err := apply(context.Background(), gdb, dir, acc, domain, pw, os.Stdout)
 	if err != nil {
 		return err
 	}

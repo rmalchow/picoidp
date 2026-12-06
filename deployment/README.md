@@ -304,3 +304,50 @@ is `accent:` followed by a comment; write `accent: "#0b5cad"`.
 - **A user locked out of their second factor** (lost device and recovery codes): after verifying who
   they are, an administrator holding `credentials` on them removes their second factors
   (`DELETE /api/users/{id}/mfa`, audited); they then sign in with their password alone.
+
+## Demo relying party image (not for production)
+
+`harbor.rand0m.me/public/picoidp-rp:<tag>` and `:latest`, built by `TARGET=rp deployment/build.sh`
+(same knobs and tags as above; CI does not build it): distroless static, nonroot (65532), entrypoint
+`/rp` (`backend/cmd/rp`), plus the seed as `/seed` (`backend/scripts/seed`). For demo stacks that
+share the idp's SQLite volume; it writes to the idp's database directly.
+
+**`/rp`** registers itself as the client `RP_CLIENT_ID` at start (creates it if missing, admitting
+the root folder; otherwise keeps who may sign in), points its redirect URI at `RP_URL/callback` and
+its post-logout URI at `RP_URL/`, and rotates the client secret, kept in memory only: run one
+instance per client id. Its look follows the client id: `wiki` a company wiki (groups shown as
+roles), `crm` a sales pipeline, anything else (`dev-rp`) the token inspector. Each page keeps the
+technical view in a "What the app received" panel. No scripts, no external assets; strict CSP.
+
+| Variable | |
+|---|---|
+| `RP_ISSUER` | required: the idp's base URL (`IDP_BASE_URL`), checked against `iss` |
+| `RP_URL` | required: this app's own public URL, no trailing slash |
+| `RP_BACKCHANNEL_URL` | where token, JWKS, userinfo and revocation calls go, e.g. `http://idp:8080` (default `RP_ISSUER`) |
+| `RP_CLIENT_ID` | default `dev-rp` |
+| `RP_NAME`, `RP_ACCENT` | optional: display name; accent colour as `#rgb` or `#rrggbb` |
+| `IDP_DATABASE_URL` | default `sqlite:/data/idp.db` |
+| `RP_LISTEN_ADDR` | default `:8080` |
+
+**`/seed`** adds the sample directory (25 people, groups, grants, the clients `wiki` and `crm` with
+their themes and sign-in policies; `crm` requires a passkey). The idp must have migrated and
+bootstrapped the database first. Rerunnable: what exists is left as it is.
+
+```sh
+docker run --rm --entrypoint /seed -v <volume>:/data \
+  -e SEED_DOMAIN=example.org -e SEED_PASSWORD=… -e IDP_PASSWORD_PEPPER=… \
+  harbor.rand0m.me/public/picoidp-rp:<tag>
+```
+
+- `IDP_DATABASE_URL`: default `sqlite:/data/idp.db`.
+- `SEED_DOMAIN`: the people's email domain (`<username>@SEED_DOMAIN`).
+- `SEED_PASSWORD` (optional): every seeded person and every direct member of `admins` (the bootstrap
+  admin) gets this password and a verified email, so they sign in without a mail round trip. It must
+  be at least 8 characters and not equal (ignoring case) any of their usernames, emails or email
+  local parts; the seed refuses it otherwise, before writing anything. Unset: nobody gets a password.
+  With it, the dev-only test account `e2e-admin` is not created: the bootstrap admin administers.
+- `SEED_PASSWORD_<USERNAME>` (optional, needs `SEED_PASSWORD`): that user's own password instead, e.g.
+  `SEED_PASSWORD_ADMIN`, `SEED_PASSWORD_ALICE` (the username upper-cased). Same rule; a variable naming
+  nobody the seed sets a password on is refused.
+- `IDP_PASSWORD_PEPPER`: required with `SEED_PASSWORD`, and exactly the idp's, or no password works.
+  `IDP_KEY_ENCRYPTION_KEY` is not needed.
