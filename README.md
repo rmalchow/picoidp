@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/pico-logo-dark.svg">
-    <img src="docs/brand/pico-logo.svg" alt="PicoIDP" width="360">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/picoidp-punch-lockup-dark.svg">
+    <img src="docs/brand/picoidp-punch-lockup.svg" alt="PicoIDP" width="320">
   </picture>
 </p>
 

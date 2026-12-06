@@ -32,7 +32,7 @@ export interface PreviewBand {
             @if (theme().logo; as l) {
               <img class="logo" [src]="l.url" [alt]="theme().wordmark" />
             } @else {
-              <svg class="builtin" viewBox="0 0 220 100" fill="currentColor" aria-hidden="true" focusable="false"><path fill-rule="evenodd" d="M12.5 0h75a12.5 12.5 0 0 1 12.5 12.5v75a12.5 12.5 0 0 1-12.5 12.5h-75A12.5 12.5 0 0 1 0 87.5v-75A12.5 12.5 0 0 1 12.5 0zM50 18.75a31.25 31.25 0 1 0 0 62.5a31.25 31.25 0 1 0 0-62.5zM50 31.25a18.75 18.75 0 1 1 0 37.5a18.75 18.75 0 1 1 0-37.5z"/><rect x="120" y="0" width="100" height="25" rx="10"/><rect x="120" y="37.5" width="90" height="25" rx="10"/><rect x="120" y="75" width="60" height="25" rx="10"/></svg>
+              <svg class="builtin" viewBox="12 9.422 23.136 23.136" fill="currentColor" aria-hidden="true" focusable="false"><path fill-rule="evenodd" d="M15 9.422H32.136A3 3 0 0 1 35.136 12.422V29.557A3 3 0 0 1 32.136 32.557H15A3 3 0 0 1 12 29.557V12.422A3 3 0 0 1 15 9.422ZM20.168 13.574H26.968A1.4 1.4 0 0 1 28.368 14.974V14.974A1.4 1.4 0 0 1 26.968 16.374H20.168A1.4 1.4 0 0 1 18.768 14.974V14.974A1.4 1.4 0 0 1 20.168 13.574Z"/></svg>
             }
           </div>
           <div class="card">
@@ -63,7 +63,7 @@ export interface PreviewBand {
     .backdrop .top { background: rgb(255 255 255 / 0.85); }
     .logo { display: block; max-height: 1.75rem; max-width: 9rem; }
     /* The built-in logo (docs/brand/builtin-logo.svg, verbatim: check.sh), the page's 2rem at 1.75/2.5. */
-    .builtin { display: block; height: 1.4rem; width: auto; aspect-ratio: 220 / 100; flex: none; color: var(--accent-text, var(--accent)); }
+    .builtin { display: block; height: 1.5rem; width: auto; aspect-ratio: 1; flex: none; color: var(--accent-text, var(--accent)); }
     .card {
       display: flex; flex-direction: column; gap: 0.45rem; width: min(15rem, 70%); margin: auto; padding: 0.9rem 1rem;
       background: #ffffff; border: 1px solid #dde1e7; border-radius: 8px; box-shadow: 0 1px 3px rgb(0 0 0 / 0.08);
