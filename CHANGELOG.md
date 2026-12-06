@@ -4,6 +4,15 @@ All notable changes to PicoIDP are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.3.1] - 2026-12-06
+
+### Fixed
+
+- "Set up two-step sign-in" (shown when a client or the admin app needs a second factor the user
+  lacks) offered "Email me a code instead", but after the code it came back to the same page. The
+  mailed code now completes the sign-in while Code by mail is on; while it is off, the option is not
+  shown.
+
 ## [0.3.0] - 2026-12-06
 
 ### Upgrade notes

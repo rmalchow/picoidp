@@ -8,7 +8,7 @@ first administrator's first sign-in, forgotten passwords) go out by mail.
 ```yaml
 services:
   idp:
-    image: harbor.rand0m.me/public/picoidp:v0.3.0
+    image: harbor.rand0m.me/public/picoidp:v0.3.1
     restart: unless-stopped
     environment:
       IDP_BASE_URL: https://idp.example.com          # the issuer: scheme and host, no path
