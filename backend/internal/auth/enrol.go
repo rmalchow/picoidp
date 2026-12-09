@@ -43,8 +43,10 @@ type enrolPlan struct {
 }
 
 // Unavailable reports a flow that does not meet its requirement and has nothing to offer: it ends
-// without a session (sign-in-requirement design.md Decision 7).
-func (p enrolPlan) Unavailable() bool { return p.Required && !p.Password && !p.Any() }
+// without a session (sign-in-requirement design.md Decision 7). A password the flow would add
+// first does not change that (the requirement was judged with it), so the flow ends before the
+// new-password step, which would end the user's sessions for nothing.
+func (p enrolPlan) Unavailable() bool { return p.Required && !p.Any() }
 
 // Any reports a factor to add.
 func (p enrolPlan) Any() bool { return len(p.Kinds) > 0 }
@@ -131,8 +133,18 @@ func (s *Service) plan(ctx context.Context, u directory.User, st flowState) (enr
 	if err != nil {
 		return p, err
 	}
+	// A passkey counts only as the requirement counts it: where it asks user verification, only a
+	// key that has answered with it (sign-in-requirement design.md Decision 8).
+	countingKeys := keys
+	if keys && req.UV {
+		var n int64
+		if err := gdb.Model(&Passkey{}).Where("user_id = ? AND user_verified = ?", u.ID, true).Limit(1).Count(&n).Error; err != nil {
+			return p, err
+		}
+		countingKeys = n > 0
+	}
 	p.first = totp == 0 && !keys
-	p.noneCounts = !(totp > 0 && req.Has(directory.MethodTOTP)) && !(keys && req.Has(directory.MethodPasskey))
+	p.noneCounts = !(totp > 0 && req.Has(directory.MethodTOTP)) && !(countingKeys && req.Has(directory.MethodPasskey))
 	p.Password = st.E == EnrolPassword || (hash == "" && (!req.PasskeyAlone || !keys))
 	p.OnlyPasskey = slices.Equal(req.Methods, []string{directory.MethodPasskey})
 	p.UV = req.UV

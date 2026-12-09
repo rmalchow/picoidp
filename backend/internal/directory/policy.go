@@ -3,8 +3,10 @@ package directory
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"slices"
 	"strings"
+	"sync/atomic"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -333,6 +335,43 @@ func boolOr(b *bool, def bool) bool {
 
 // methodsOr is the stored list v, or def when v is unset or not a stored list (the writes refuse
 // such a list).
+// UnreadableMethod stands for a stored list of methods that could not be read: no method is named
+// so, so the list shares none with the server's and the requirement it tightens is unmeetable.
+const UnreadableMethod = "unreadable"
+
+// Unreadable is the list of methods a stored text that cannot be read gives.
+func Unreadable() []string { return []string{UnreadableMethod} }
+
+// unreadableLog is where an unreadable stored list is reported (the directory's logger once New
+// ran).
+var unreadableLog atomic.Pointer[slog.Logger]
+
+// unreadable logs a stored list of methods that could not be read: where, never its text.
+func unreadable(column string, args ...any) {
+	l := unreadableLog.Load()
+	if l == nil {
+		l = slog.Default()
+	}
+	l.Warn("stored second-factor methods unreadable; they count nothing", append([]any{"column", column}, args...)...)
+}
+
+// strictMethods reads a stored list of methods that tightens another (the admin app's): nil while
+// unset or empty (the server's), Unreadable for a text it cannot read.
+func strictMethods(v *string, column string) []string {
+	if v == nil {
+		return nil
+	}
+	ms, ok := SplitMethods(*v)
+	if !ok {
+		unreadable(column)
+		return Unreadable()
+	}
+	if len(ms) == 0 {
+		return nil
+	}
+	return ms
+}
+
 func methodsOr(v *string, def []string) []string {
 	if v != nil {
 		if ms, ok := SplitMethods(*v); ok {
@@ -356,7 +395,7 @@ func EffectivePolicy(def Settings) SignInPolicy {
 		MailFallback:                 boolOr(p.MailFallback, false),
 		AdminRequireSecondFactor:     boolOr(p.AdminRequireSecondFactor, true),
 		AdminRequirement: ClientRequirement{
-			Methods:            methodsOr(p.AdminSecondFactorMethods, nil),
+			Methods:            strictMethods(p.AdminSecondFactorMethods, "settings.admin_second_factor_methods"),
 			RequireUV:          boolOr(p.AdminRequireUserVerification, false),
 			RefusePasskeyAlone: boolOr(p.AdminRefusePasskeyAlone, false),
 			RefuseMailFallback: boolOr(p.AdminRefuseMailFallback, false),
@@ -629,7 +668,7 @@ func (s *Service) CheckMeetable(ctx context.Context) error {
 		}
 	}
 	msg := "the sign-in setting leaves " + strings.Join(which, " and ") + " requirement unmeetable " +
-		"(a second factor required, but no method, no passkey alone and no mail fallback, or the admin app's methods none of the server's)"
+		"(a second factor required, but no method, no passkey alone and no mail fallback, the admin app's methods none of the server's, or a stored list of methods that cannot be read)"
 	if len(named) > 0 {
 		msg += "; configured: " + strings.Join(named, ", ")
 	}

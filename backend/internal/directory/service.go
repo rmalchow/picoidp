@@ -51,6 +51,9 @@ type Service struct {
 
 // New returns the directory service on db. log receives the bootstrap and purge messages.
 func New(db *gorm.DB, log *slog.Logger) *Service {
+	if log != nil {
+		unreadableLog.Store(log)
+	}
 	return &Service{db: db, log: log, now: time.Now}
 }
 

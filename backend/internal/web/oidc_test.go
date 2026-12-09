@@ -414,12 +414,38 @@ func TestPolicyPasskeyTrace(t *testing.T) {
 		}
 
 		// bob: TOTP only.
-		f.enrolTOTP(t, bob)
+		bobSecret, _ := f.enrolTOTP(t, bob)
 		amr(bob, "pwd otp mfa")
 		resp = f.do(t, "GET", authorizeURL(), bob, nil)
 		if b := body(resp); resp.StatusCode != 403 || !strings.Contains(b, "Team wiki requires a passkey. Add one.") ||
 			!strings.Contains(b, `href="/login?enrol=passkey&amp;return=%2Foauth2%2Fauthorize%3F`) || !strings.Contains(b, `>Add a passkey</a>`) {
 			t.Errorf("bob: %d %s", resp.StatusCode, b)
+		}
+		// With the mail fallback on, the link leads to the chooser: the passkey, and "Email me a
+		// code instead" as a fresh sign-in would offer (bob's TOTP does not count here).
+		setSecondFactors(t, f.dir, "passkey", "mail")
+		b := body(f.do(t, "GET", authorizeURL(), bob, nil))
+		m := regexp.MustCompile(`href="/login\?enrol=second-factor&amp;return=([^"]*)"`).FindStringSubmatch(b)
+		if m == nil || !strings.Contains(b, "Team wiki requires a passkey. Add one.") {
+			t.Fatalf("bob with the fallback: %s", b)
+		}
+		back, _ := url.QueryUnescape(html.UnescapeString(m[1]))
+		resp = f.do(t, "POST", "/login", "", url.Values{"login": {"bob"}, "password": {testPassword}, "enrol": {"second-factor"}, "return": {back}})
+		p := cookieOf(resp, signInCookie)
+		if resp.StatusCode != 303 || resp.Header.Get("Location") != "/login/mfa" || p == nil {
+			t.Fatalf("bob's password: %d %q", resp.StatusCode, resp.Header.Get("Location"))
+		}
+		// He proves what he holds, then chooses.
+		resp = f.send(t, "POST", "/login/mfa", url.Values{"method": {"totp"}, "code": {totpCode(t, bobSecret, 1)}}, []*http.Cookie{p})
+		if resp.StatusCode != 303 || resp.Header.Get("Location") != "/login/enrol" {
+			t.Fatalf("bob's code: %d %q", resp.StatusCode, resp.Header.Get("Location"))
+		}
+		if c := cookieOf(resp, signInCookie); c != nil {
+			p = c
+		}
+		if page := body(f.send(t, "GET", "/login/enrol", nil, []*http.Cookie{p})); !strings.Contains(page, "Email me a code instead") ||
+			!strings.Contains(page, `value="passkey"`) || strings.Contains(page, `value="totp"`) {
+			t.Errorf("bob's chooser: %s", page)
 		}
 	})
 }

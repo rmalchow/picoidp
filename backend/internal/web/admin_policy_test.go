@@ -47,6 +47,13 @@ func TestPolicyAdmin(t *testing.T) {
 				t.Errorf("%s: %s, want %s", name, b, js)
 			}
 		}
+		unmeetable := func(name string, body any, field string) {
+			t.Helper()
+			resp := f.req("PATCH", h, "/api/policy", body, admin)
+			if code, fd, msg := errOf(t, resp); resp.StatusCode != 403 || code != "forbidden" || fd != field || msg != "nobody could sign in to the admin app with that setting" {
+				t.Errorf("%s: %d %s %s %s", name, resp.StatusCode, code, fd, msg)
+			}
+		}
 		forbidden := func(name string, body any, field string) {
 			t.Helper()
 			resp := f.req("PATCH", h, "/api/policy", body, admin)
@@ -93,7 +100,7 @@ func TestPolicyAdmin(t *testing.T) {
 		// A setting the caller's own admin session would not meet: refused, nothing changed.
 		before := len(events())
 		forbidden("above the password", map[string]any{"second_factor_required": true, "second_factor_methods": []string{"totp", "passkey"}}, "second_factor_methods")
-		forbidden("required, no method changed", map[string]any{"second_factor_required": true}, "second_factor_required")
+		unmeetable("required, no method", map[string]any{"second_factor_required": true}, "second_factor_required")
 		if n := len(events()); n != before {
 			t.Errorf("refused write recorded %d events", n-before)
 		}
@@ -111,6 +118,10 @@ func TestPolicyAdmin(t *testing.T) {
 			t.Errorf("audit: %s %s", e.ActorName, e.Detail)
 		}
 		forbidden("without the caller's method", map[string]any{"second_factor_methods": []string{"passkey"}}, "second_factor_methods")
+		// With the break-glass set, the admin app would accept the password alone, but the API never
+		// leaves a requirement the next start without the variable would refuse.
+		unmeetable("nothing left once the break-glass goes", map[string]any{"second_factor_required": false, "second_factor_methods": []string{}}, "second_factor_methods")
+		unmeetable("admin app disjoint", map[string]any{"second_factor_methods": []string{"totp"}, "admin_second_factor_methods": []string{"passkey"}}, "second_factor_methods")
 		forbidden("admin app without the caller's method", map[string]any{"admin_second_factor_methods": []string{"passkey"}}, "admin_second_factor_methods")
 
 		// carol, with the password alone, is no caller any more, and My profile, which follows

@@ -440,7 +440,9 @@ export class AttrForm {
   }
 
   protected toggle(key: string, v: string, on: boolean): void {
-    const list = (this.form()[key] as string[]).filter((x) => x !== v);
+    // Only values the field offers: a stored one it cannot name (an unreadable list) goes on a change.
+    const known = this.fields().find((f) => f.key === key)?.options?.map((o) => o.value);
+    const list = (this.form()[key] as string[]).filter((x) => x !== v && (!known || known.includes(x)));
     this.set(key, on ? [...list, v] : list);
   }
 

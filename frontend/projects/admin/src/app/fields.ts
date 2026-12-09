@@ -61,7 +61,11 @@ function server(v: Record<string, unknown>): ServerRequirement {
 const METHODS: Field['options'] = (['totp', 'passkey'] as const).map((m) => ({
   value: m,
   label: m === 'totp' ? 'Authenticator app' : 'Passkey',
-  off: (v: Record<string, unknown>) => (server(v)?.second_factor_methods.includes(m) === false ? 'Not offered by the server' : null),
+  // Disabled only while off: a stored method the server no longer offers can still be switched off.
+  off: (v: Record<string, unknown>) =>
+    server(v)?.second_factor_methods.includes(m) === false && !((v['second_factor_methods'] as string[] | undefined) ?? []).includes(m)
+      ? 'Not offered by the server'
+      : null,
 }));
 
 /** A client's sign-in requirement: what it adds to the server's setting (sign-in-requirement Decision 4). */

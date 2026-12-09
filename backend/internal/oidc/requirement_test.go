@@ -173,3 +173,41 @@ func TestAdminRequiresSecondFactor(t *testing.T) {
 		}
 	})
 }
+
+// TestAdminBreakGlass: with IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR=false the admin app accepts
+// what the server's floor accepts: a password alone while the floor requires no second factor, a
+// factor of the server's methods while it does.
+func TestAdminBreakGlass(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := setup(t, gdb)
+		f.setSecondFactors("totp", "passkey")
+		off := false
+		f.setPolicy(directory.PolicyPatch{SecondFactorRequired: directory.Change[bool]{Set: true, Value: &off}})
+		f.adminRequires(false)
+		admin, err := f.s.Client(ctx, AdminClientSlug)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, sess := f.login("")
+		pwd := f.withFactors(sess, "pwd", "password")
+		if res := f.authorize(admin, pwd); res.Outcome != Redirect {
+			t.Fatalf("admin, password alone: %+v", res)
+		}
+		cookie, err := f.s.AdminSignIn(ctx, f.code(admin, pwd, "openid"), verifier)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if as, meets, err := f.s.AdminSession(ctx, cookie); err != nil || as == nil || !meets {
+			t.Errorf("admin session with the password: %+v %v %v", as, meets, err)
+		}
+		// The floor requires a second factor again: the admin app with it.
+		on := true
+		f.setPolicy(directory.PolicyPatch{SecondFactorRequired: directory.Change[bool]{Set: true, Value: &on}})
+		if res := f.authorize(admin, pwd); res.Outcome == Redirect {
+			t.Errorf("admin, password alone, floor requiring: %+v", res)
+		}
+		if res := f.authorize(admin, f.withFactors(sess, "pwd otp mfa", "password totp")); res.Outcome != Redirect {
+			t.Errorf("admin with totp: %+v", res)
+		}
+	})
+}

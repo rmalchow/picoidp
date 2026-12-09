@@ -156,6 +156,53 @@ describe('AttrForm', () => {
       expect(sw(el, 'Refuse a passkey alone').disabled).toBe(false);
     });
 
+    it('lets a stored method the server no longer offers be switched off, never on again', async () => {
+      const obj = gitlab({ second_factor_methods: ['passkey'] }, { second_factor_methods: ['totp'] });
+      const patch = vi.fn(async (_id: string, body: object) => ({ ...obj, ...body }));
+      TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: AdminApi, useValue: { session: signal(null), patch } }] });
+      const fixture = TestBed.createComponent(AttrForm);
+      fixture.componentRef.setInput('title', 'Client');
+      fixture.componentRef.setInput('fields', CLIENT_FIELDS);
+      fixture.componentRef.setInput('obj', obj);
+      fixture.componentRef.setInput('editable', true);
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+      [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent!.includes('Edit'))!.click();
+      fixture.detectChanges();
+      const passkey = () => [...el.querySelectorAll<HTMLInputElement>('.adm-checks[aria-label="Methods"] input[role=switch]')][1];
+      expect(passkey().checked).toBe(true);
+      expect(passkey().disabled).toBe(false);
+      passkey().click();
+      fixture.detectChanges();
+      expect(passkey().disabled).toBe(true); // off now: the server does not offer it
+      el.querySelector('form')!.dispatchEvent(new Event('submit'));
+      await fixture.whenStable();
+      expect(patch).toHaveBeenCalledWith('c', { second_factor_methods: [] });
+    });
+
+    it('lets the stored method be swapped for one the server offers', async () => {
+      const obj = gitlab({ second_factor_methods: ['passkey'] }, { second_factor_methods: ['totp'] });
+      const patch = vi.fn(async (_id: string, body: object) => ({ ...obj, ...body }));
+      TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: AdminApi, useValue: { session: signal(null), patch } }] });
+      const fixture = TestBed.createComponent(AttrForm);
+      fixture.componentRef.setInput('title', 'Client');
+      fixture.componentRef.setInput('fields', CLIENT_FIELDS);
+      fixture.componentRef.setInput('obj', obj);
+      fixture.componentRef.setInput('editable', true);
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+      [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent!.includes('Edit'))!.click();
+      fixture.detectChanges();
+      const sws = () => [...el.querySelectorAll<HTMLInputElement>('.adm-checks[aria-label="Methods"] input[role=switch]')];
+      sws()[1].click(); // Passkey off
+      fixture.detectChanges();
+      sws()[0].click(); // Authenticator app on
+      fixture.detectChanges();
+      el.querySelector('form')!.dispatchEvent(new Event('submit'));
+      await fixture.whenStable();
+      expect(patch).toHaveBeenCalledWith('c', { second_factor_methods: ['totp'] });
+    });
+
     it('warns of a stored method the server no longer offers', () => {
       const { el } = render(CLIENT_FIELDS, gitlab({ second_factor_methods: ['passkey'] }, { second_factor_methods: ['totp'] }));
       const mark = el.querySelector<HTMLElement>('.adm-label .pill.warn')!;

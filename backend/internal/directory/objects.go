@@ -160,9 +160,15 @@ func (r objectRow) group() Group {
 		CreatedAt: db.UTC(r.CreatedAt), UpdatedAt: db.UTC(r.UpdatedAt)}
 }
 
-// storedClientMethods reads a client's second_factor_methods column: nil for the server's.
-func storedClientMethods(v string) []string {
-	if ms, ok := SplitMethods(v); ok && len(ms) > 0 {
+// storedClientMethods reads a client's second_factor_methods column: nil for the server's. A text
+// it cannot read counts nothing (Unreadable), never the server's: strict, and logged.
+func storedClientMethods(slug, v string) []string {
+	ms, ok := SplitMethods(v)
+	if !ok {
+		unreadable("clients.second_factor_methods", "client_id", slug)
+		return Unreadable()
+	}
+	if len(ms) > 0 {
 		return ms
 	}
 	return nil
@@ -177,7 +183,7 @@ func (r objectRow) client(k clientRow) Client {
 		OnlineTTL: k.OnlineTTL, OfflineIdleTTL: k.OfflineIdleTTL, OfflineMaxTTL: k.OfflineMaxTTL,
 		Logo: str(r.Logo), CreatedAt: db.UTC(r.CreatedAt), UpdatedAt: db.UTC(r.UpdatedAt),
 		Req: ClientRequirement{
-			RequireSecondFactor: k.RequireSecondFactor, Methods: storedClientMethods(k.SecondFactorMethods),
+			RequireSecondFactor: k.RequireSecondFactor, Methods: storedClientMethods(r.Name, k.SecondFactorMethods),
 			RequireUV: k.RequireUserVerification, RefusePasskeyAlone: k.RefusePasskeyAlone, RefuseMailFallback: k.RefuseMailFallback,
 		},
 	}

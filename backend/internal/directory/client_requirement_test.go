@@ -1,6 +1,7 @@
 package directory
 
 import (
+	"log/slog"
 	"reflect"
 	"slices"
 	"strings"
@@ -141,6 +142,47 @@ func TestCheckMeetable(t *testing.T) {
 		// Never stored, never patched.
 		if st := storedRow(t, gdb, DefaultSettingsID); st.Policy.AdminRequireSecondFactor != nil {
 			t.Error("admin_require_second_factor stored")
+		}
+	})
+}
+
+// TestUnreadableMethods: a stored list of methods that cannot be read counts nothing (strict),
+// never the server's: the client's and the admin app's requirement become unmeetable, and it is
+// logged without its text.
+func TestUnreadableMethods(t *testing.T) {
+	each(t, func(t *testing.T, s *Service, gdb *gorm.DB) {
+		var logs strings.Builder
+		s = New(gdb, slog.New(slog.NewTextHandler(&logs, nil)))
+		in := ClientInput{Slug: "harbor", Name: "Harbor", GrantTypes: []string{GrantAuthorizationCode},
+			RedirectURIs: []string{"https://harbor.example.org/cb"}}
+		harbor := must3(t)(s.CreateClient(ctx, carol, RootID, in))
+		if err := gdb.Table("clients").Where("id = ?", harbor.ID).Update("second_factor_methods", "sms,secret-x").Error; err != nil {
+			t.Fatal(err)
+		}
+		c := must[Client](t)(s.Client(ctx, harbor.ID))
+		p := must[SignInPolicy](t)(s.Policy(ctx))
+		if r := p.For(c.Req); !r.Unmeetable() || r.Meets("password totp") {
+			t.Errorf("unreadable client list: %+v", r)
+		}
+		if !strings.Contains(logs.String(), "column=clients.second_factor_methods client_id=harbor") || strings.Contains(logs.String(), "secret-x") {
+			t.Errorf("log: %s", logs.String())
+		}
+		// A write of a readable list repairs it.
+		must[Client](t)(s.UpdateClient(ctx, carol, harbor.ID, ClientPatch{SecondFactorMethods: msp("totp")}))
+		if c := must[Client](t)(s.Client(ctx, harbor.ID)); p.For(c.Req).Unmeetable() {
+			t.Errorf("after repair: %+v", c.Req)
+		}
+
+		must[Settings](t)(s.UpdatePolicy(ctx, carol, PolicyPatch{AdminSecondFactorMethods: change(msp("totp"))}, nil)) // the row exists
+		if err := gdb.Table("settings").Where("id = ?", DefaultSettingsID).Update("admin_second_factor_methods", "nonsense").Error; err != nil {
+			t.Fatal(err)
+		}
+		p = must[SignInPolicy](t)(s.Policy(ctx))
+		if !p.Admin().Unmeetable() || p.Floor().Unmeetable() {
+			t.Errorf("unreadable admin list: %+v", p.Admin())
+		}
+		if !strings.Contains(logs.String(), "column=settings.admin_second_factor_methods") {
+			t.Errorf("log: %s", logs.String())
 		}
 	})
 }

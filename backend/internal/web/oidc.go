@@ -50,6 +50,11 @@ func (h *handler) authorize(w http.ResponseWriter, r *http.Request, st *state) {
 			Link:   enrolLink(auth.EnrolSecondFactor, res.URL), LinkText: "Set up two-step sign-in"}
 		if res.Passkey {
 			v.Notice, v.Link, v.LinkText = res.ClientName+" requires a passkey. Add one.", enrolLink(auth.EnrolPasskey, res.URL), "Add a passkey"
+			if req.MailFallback {
+				// The chooser: a passkey, and "Email me a code instead" for a user holding nothing
+				// that counts, as a fresh sign-in would offer.
+				v.Link = enrolLink(auth.EnrolSecondFactor, res.URL)
+			}
 		}
 		h.render(w, r, http.StatusForbidden, "notice", v)
 	case oidc.Proof:

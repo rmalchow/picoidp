@@ -292,9 +292,24 @@ func (s *Service) EnterCode(ctx context.Context, flow, code string, requester Re
 	st.K = flowNewPassword
 	if has {
 		next, st.K = NextHeld, flowHeld
+	} else if out, done, err := s.unavailableBeforePassword(ctx, u, st); done || err != nil {
+		return out, st.R, err
 	}
 	tok, err := s.sealFlow(st)
 	return Outcome{Flow: tok, Next: next}, st.R, err
+}
+
+// unavailableBeforePassword ends a flow headed for a new password whose target's requirement the
+// sign-in could not meet even with it: no session, and none ended by setting a password for
+// nothing (sign-in-requirement design.md Decision 7).
+func (s *Service) unavailableBeforePassword(ctx context.Context, u directory.User, st flowState) (Outcome, bool, error) {
+	probe := st
+	probe.E = EnrolPassword // judged as it will be: with the password
+	pl, err := s.plan(ctx, u, probe)
+	if err != nil || !pl.Unavailable() {
+		return Outcome{}, false, err
+	}
+	return Outcome{Next: NextUnavailable}, true, nil
 }
 
 // NewPasswordPage describes the new-password page of a flow waiting for one.

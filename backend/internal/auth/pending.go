@@ -211,6 +211,9 @@ func (s *Service) SecondFactor(ctx context.Context, flow string, f Factor, reque
 		st.H = st.T
 	}
 	if st.V == viaCode {
+		if out, done, err := s.unavailableBeforePassword(ctx, u, st); done || err != nil {
+			return out, st.R, err
+		}
 		st.K = flowNewPassword
 		tok, err := s.sealFlow(st)
 		return Outcome{Flow: tok, Next: NextNewPassword}, st.R, err

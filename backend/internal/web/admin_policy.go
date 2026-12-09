@@ -172,11 +172,36 @@ func (h *handler) getPolicy(w http.ResponseWriter, r *http.Request, a adm) {
 	h.writePolicy(w, r, a)
 }
 
-// settingError refuses a sign-in setting the caller's own sign-in would not meet.
-type settingError struct{ field string }
+// settingError refuses a sign-in setting the caller's own sign-in would not meet, or, with
+// unmeetable, one that nobody could meet.
+type settingError struct {
+	field      string
+	unmeetable bool
+}
 
 func (e *settingError) Error() string {
-	return e.field + ": sign in with what that setting accepts first"
+	return e.field + ": " + e.message()
+}
+
+func (e *settingError) message() string {
+	if e.unmeetable {
+		return "nobody could sign in to the admin app with that setting"
+	}
+	return "sign in with what that setting accepts first"
+}
+
+// firstChanged is the field a refusal names: the first changed one of lockoutFields, else the
+// first changed one.
+func firstChanged(changed []string) string {
+	for _, f := range lockoutFields {
+		if slices.Contains(changed, f) {
+			return f
+		}
+	}
+	if len(changed) > 0 {
+		return changed[0]
+	}
+	return "second_factor_methods"
 }
 
 // lockoutFields are the fields a refusal of the self-lockout check names, in API order: the
@@ -190,25 +215,27 @@ var lockoutFields = []string{"second_factor_methods", "second_factor_user_verifi
 // that would no longer count, else the first changed field of lockoutFields.
 func allowFor(a adm, changed []string) func(directory.SignInPolicy) error {
 	return func(after directory.SignInPolicy) error {
+		// The API never leaves the admin app's requirement unmeetable, judged as if the break-glass
+		// were gone: otherwise the next start without the variable is refused (Decision 9). The
+		// floor is covered too: an unmeetable floor leaves the admin app unmeetable.
+		if len(changed) > 0 {
+			forced := after
+			forced.AdminRequireSecondFactor = true
+			if forced.Admin().Unmeetable() {
+				return &settingError{field: firstChanged(changed), unmeetable: true}
+			}
+		}
 		req := after.Admin()
 		if req.Meets(a.factors) {
 			return nil
 		}
 		if a.factors.Has(directory.FactorPasskeyAlone) && !req.PasskeyAlone {
 			if !after.PasskeyFirstFactor {
-				return &settingError{"passkey_first_factor"}
+				return &settingError{field: "passkey_first_factor"}
 			}
-			return &settingError{"admin_refuse_passkey_alone"}
+			return &settingError{field: "admin_refuse_passkey_alone"}
 		}
-		for _, f := range lockoutFields {
-			if slices.Contains(changed, f) {
-				return &settingError{f}
-			}
-		}
-		if len(changed) > 0 {
-			return &settingError{changed[0]}
-		}
-		return &settingError{"second_factor_methods"}
+		return &settingError{field: firstChanged(changed)}
 	}
 }
 
@@ -287,7 +314,7 @@ func (h *handler) patchPolicy(w http.ResponseWriter, r *http.Request, a adm) {
 	var le *settingError
 	switch {
 	case errors.As(err, &le):
-		apiError(w, http.StatusForbidden, "forbidden", "sign in with what that setting accepts first", le.field)
+		apiError(w, http.StatusForbidden, "forbidden", le.message(), le.field)
 	case err != nil:
 		h.adminFail(w, r, err)
 	default:
