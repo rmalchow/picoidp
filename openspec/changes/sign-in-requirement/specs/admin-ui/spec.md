@@ -157,16 +157,18 @@ save sending only that section's fields that differ from the setting as loaded. 
 be shown in the same places outside and during editing, disabled outside editing. Sign-in SHALL hold
 two rows of toggles: "First factor", with Password always on and not editable and "Passkey alone"
 (`passkey_first_factor`); and "Second factor", with Required (`second_factor_required`), Authenticator
-app and Passkey (`second_factor_methods`), and "Email a code to users without one" (`mail_fallback`).
+app and Passkey (`second_factor_methods`), "Passkeys only with PIN or biometric"
+(`second_factor_user_verification`) and "Email a code to users without one" (`mail_fallback`).
 Each control SHALL show the value that applies, the built-in one where nothing is stored. Below the
 rows, a table SHALL say, for each way of signing in (password; password and authenticator or recovery
-code; password and passkey; password and code by mail, for a user holding no other factor; passkey
+code; password and passkey; password and code by mail, for a user holding no factor that counts; passkey
 alone), whether it gets in where an application adds nothing, following the values being edited.
-Admin app SHALL show "Second factor" as required, on and not editable, and toggles for its methods
+Admin app SHALL show "Second factor" as required, on and never editable, or, where configuration set
+`admin_require_second_factor` false, off with a lock pill naming its source, and toggles for its methods
 (`admin_second_factor_methods`, none on meaning the server's), passkeys only with a PIN or biometric
 (`admin_require_user_verification`), refusing a passkey alone (`admin_refuse_passkey_alone`) and
 refusing the mail code (`admin_refuse_mail_fallback`), each shown disabled with the reason where the
-server does not offer it.
+server does not offer or already enforces it.
 While Sign-in is edited, the section SHALL say how many enabled users would need to add another factor
 under the edited switches compared with those loaded, from `enrolment`, when any would, and a line SHALL
 say that only a setting the caller's own sign-in meets can be saved, naming

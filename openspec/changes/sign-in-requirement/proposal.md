@@ -39,7 +39,7 @@ and §6, carried here as change S1 of its `changes.html`):
   instead of a new sign-in. **Enrolment**: a sign-in adds a factor the user did not hold yet ("Set up
   two-step sign-in").
 
-### The server setting: four fields instead of two
+### The server setting: five fields instead of two
 
 `second_factors` and `passkey_sign_in` go. In their place:
 
@@ -48,29 +48,38 @@ and §6, carried here as change S1 of its `changes.html`):
 | `passkey_first_factor` | bool | false | A passkey with PIN or biometric signs in on its own and counts as two factors (was `passkey_sign_in`). |
 | `second_factor_required` | bool | true | Every sign-in needs a second factor. |
 | `second_factor_methods` | subset of `totp`, `passkey` | both | What users may enrol, and what counts as a second factor. Empty: nobody can enrol one. |
-| `mail_fallback` | bool | false | A user holding **no** TOTP secret and **no** passkey may pass a second-factor requirement with a mailed code. |
+| `second_factor_user_verification` | bool | false | A passkey counts as second factor only when it answered with PIN or biometric. |
+| `mail_fallback` | bool | false | A user holding **no factor that counts** for the target may pass a second-factor requirement with a mailed code ("only if nothing else is available"). |
 
 They are nullable columns on the default's settings row, as today: `NULL` means "the built-in value",
 so a fresh install behaves exactly as today's built-in (`second_factors` unset = `[totp, passkey]` =
 required). They are configurable like every sign-in field: `IDP_SETTING_PASSKEY_FIRST_FACTOR`,
 `IDP_SETTING_SECOND_FACTOR_REQUIRED`, `IDP_SETTING_SECOND_FACTOR_METHODS` (`totp,passkey` or `none`),
-`IDP_SETTING_MAIL_FALLBACK`, and the same names in `IDP_SETTINGS_FILE`.
+`IDP_SETTING_SECOND_FACTOR_USER_VERIFICATION`, `IDP_SETTING_MAIL_FALLBACK`, and the same names in
+`IDP_SETTINGS_FILE`. A configuration that would leave the server's or the admin app's requirement
+unmeetable (a second factor required, but no method, no passkey alone and no mail fallback) refuses
+the start rather than locking everybody out.
 
 **Stored values carry over** in the migration, row by row:
 
 | Stored today | After the upgrade |
 |---|---|
-| `second_factors` NULL | all three new fields NULL (built-in: required, `[totp, passkey]`, no fallback) |
+| `second_factors` NULL | the new fields NULL (built-in: required, `[totp, passkey]`, no fallback) |
 | `second_factors` `''` (none) | `second_factor_required` false, `second_factor_methods` `totp,passkey`, `mail_fallback` false |
 | `second_factors` `totp,passkey` | required true, methods `totp,passkey`, fallback false |
 | `second_factors` `totp,mail` | required true, methods `totp`, fallback **true** |
 | `second_factors` `mail` | required true, methods `''`, fallback true |
 | `passkey_sign_in` x | `passkey_first_factor` x |
+| (nothing) | `second_factor_user_verification` NULL (built-in: off) |
 
-One behaviour changes for `mail` users: a user who holds TOTP or a passkey can no longer pass with a
-mail code. That is the point of "fallback". The old variables `IDP_SETTING_SECOND_FACTORS` and
-`IDP_SETTING_PASSKEY_SIGN_IN` (and the file keys) refuse the start, naming their replacements, the way
-the earlier removed sign-in variables do (`deployment/README.md`).
+Nobody loses a way in: on a stored `mail` setting, bob, who holds only a TOTP secret that no longer
+counts (no method is on), is asked his code and then offered the mail code, the admin app included. The
+migration is split in two (`00003` adds and fills, `00004` drops the old columns) and is safe to re-run
+on MariaDB. The old variables `IDP_SETTING_SECOND_FACTORS` and `IDP_SETTING_PASSKEY_SIGN_IN` (and the
+file keys) refuse the start, the way the earlier removed sign-in variables do (`deployment/README.md`),
+with the replacement spelled out: `IDP_SETTING_SECOND_FACTORS=none` → set
+`IDP_SETTING_SECOND_FACTOR_REQUIRED=false`; `=totp,mail` → `…_REQUIRED=true`, `…_METHODS=totp`,
+`IDP_SETTING_MAIL_FALLBACK=true`; and so on.
 
 ### Each application can tighten, never loosen
 
@@ -80,7 +89,7 @@ Five new columns on `clients` (`backend/internal/directory/clients.go`):
 |---|---|---|
 | `require_second_factor` | false | needs a second factor even when the server does not |
 | `second_factor_methods` | `''` = the server's | only these of the server's methods count here |
-| `require_user_verification` | false | a passkey counts only if it answered with PIN or biometric |
+| `require_user_verification` | false | a passkey counts only if it answered with PIN or biometric (where the server does not already ask it) |
 | `refuse_passkey_alone` | false | a passkey-alone sign-in must sign in again with the password here |
 | `refuse_mail_fallback` | false | users holding nothing must enrol a real factor here |
 
@@ -111,8 +120,11 @@ on top of the client's requirement.
 
 ### The two built-in applications
 
-- **The admin app** always requires a second factor, whatever the server says, and keeps "Confirm it's
-  you" within 5 minutes. An administrator can make it stricter, not looser, through four new fields of
+- **The admin app** requires a second factor, whatever the server says, and keeps "Confirm it's you"
+  within 5 minutes. The only way to switch that off is the break-glass field
+  `admin_require_second_factor`, built-in true and settable **only by configuration**
+  (`IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR=false`), never through the API or the app: the documented
+  way back in when every administrator has lost their factor. An administrator can make it stricter, not looser, through four new fields of
   the sign-in setting: `admin_second_factor_methods`, `admin_require_user_verification`,
   `admin_refuse_passkey_alone`, `admin_refuse_mail_fallback` (the same meaning as the client columns).
   They live on the settings page, are configurable by `IDP_SETTING_ADMIN_…`, and the existing rule "a
@@ -134,10 +146,19 @@ enrolment adds one that counts. Worked example, Harbor counts only passkeys:
 | bob: TOTP only | his TOTP code | "Add a passkey", then in |
 | carl: nothing | (skipped) | "Add a passkey" (and "Email me a code instead" while the fallback applies) |
 
+Harbor narrowing its methods **without** requiring a second factor still asks alice her passkey, not her
+TOTP code; bob, holding nothing, gets in on his password. A Harbor whose own method list shares nothing
+with the server's (it says `[passkey]`, the server now offers only `totp`) is unmeetable: its
+authorization answers `access_denied`, rather than quietly accepting less. And a sign-in that cannot
+meet its target and has nothing left to offer ends on a short page saying this account cannot sign in
+there, with no session.
+
 ### The mail code, only as a fallback
 
-"Email me a code instead" is offered on the enrolment page only to a user holding no TOTP secret and no
-passkey, while `mail_fallback` is on and the target does not refuse it. A `sign-in` or `confirm` code
+"Email me a code instead" is offered on the enrolment page, beside the enrolment choices, only to a user
+holding no factor that counts for the target, while `mail_fallback` is on and the target does not refuse
+it. bob, whose only factor is a TOTP secret where crm counts only passkeys, has nothing else available
+and may use it; alice, holding a passkey, is asked her passkey and never offered it. A `sign-in` or `confirm` code
 accepted in the same flow less than 5 minutes ago still stands in for it, exactly as
 `2026-12-09-mail-code-carries-over` made it (one mail per flow).
 
@@ -145,16 +166,21 @@ accepted in the same flow less than 5 minutes ago still stands in for it, exactl
 
 To judge `require_user_verification` at a refresh, the grant has to remember whether the passkey
 answered with PIN or biometric. A new factor kind `passkey_uv` is stored *besides* `passkey` when it
-did: `password passkey passkey_uv`. Older sessions simply lack it and count as "not verified".
+did: `password passkey passkey_uv`. Older sessions simply lack it and count as "not verified". The
+sign-in's second-factor step asks passkeys with user verification `preferred`: a PIN-less security key
+still answers by touch, and where verification is required the sign-in then offers adding a passkey
+that verifies, instead of leaving the user at a browser PIN prompt. The step-up and registration ask
+`required` where verification is required.
 
 ### Admin API and admin app
 
-- `GET`/`PATCH /api/policy`: the four server fields and the four `admin_*` fields replace
-  `second_factors` and `passkey_sign_in`.
+- `GET`/`PATCH /api/policy`: the five server fields and the four `admin_*` fields replace
+  `second_factors` and `passkey_sign_in`; `admin_require_second_factor` is reported (with its configured
+  source) and refused with 409 when written.
 - Client answers and writes: the five requirement fields, plus a read-only `server_requirement` so the
   editor can show which toggles the server already enforces.
-- Settings › Sign-in: "Second factor" row becomes Required · Authenticator app · Passkey · "Email a code
-  to users without one"; a new section "Admin app" with its four toggles and Required shown on and
+- Settings › Sign-in: "Second factor" row becomes Required · Authenticator app · Passkey · "Passkeys
+  only with PIN or biometric" · "Email a code to users without one"; a new section "Admin app" with its four toggles and Required shown on and
   locked.
 - Client editor: a new group "Sign-in requirement" between Protocol and Lifetimes.
 
@@ -168,7 +194,8 @@ None.
 
 - `oidc`: the sign-in policy (new fields, `passkey_uv`, judging the effective requirement), a new
   requirement for the effective requirement itself, sign-in for authorization, token format (`acr` per
-  client), the admin client's recent proof (wording).
+  client), refresh tokens (`acr` under the client's requirement at the refresh), the admin client's
+  recent proof (wording).
 - `directory`: a new requirement for the client's sign-in requirement columns.
 - `authentication`: sign-in, sessions, second-factor step, passkey sign-in, authentication methods,
   passkeys (user verification at registration), step-up, code step, new password step, email
@@ -176,6 +203,7 @@ None.
 - `admin-api`: caller, admin session, client administration, sign-in policy administration.
 - `admin-ui`: admin app gate, client editor, sign-in policy editing.
 - `platform`: settings configuration, configured settings.
+- `signup`: account creation (enrols what the return target's effective requirement asks).
 - `profile`: self-service API (judged by the server setting), second factors overview.
 
 ## Impact
@@ -183,14 +211,16 @@ None.
 - Backend: `internal/directory` (policy, settings, configured, clients), `internal/config`,
   `internal/auth` (signin, enrol, stepup, pending, passkeys, model, flow), `internal/oidc` (authorize,
   grants, admin, token), `internal/web` (policy, enrol, mfa, admin_policy, admin_objects, gate, me_mfa,
-  templates `mfa.html`, `enrol.html`), migration `00003_sign_in_requirement` in sqlite, postgres, mysql.
+  templates `mfa.html`, `enrol.html`, a short "cannot sign in here" page), migrations
+  `00003_sign_in_requirement` and `00004_drop_second_factors` in sqlite, postgres, mysql.
 - Frontend: admin `policy-editor.ts`, `client-editor.ts`, `admin-api.ts`; profile `me-api.ts`, `mfa.ts`.
 - Docs: `docs/users/sign-in-policy.md`, `signing-in.md`, `applications.md`, `admin-app.md`,
   `caveats-and-faq.md`; `docs/admin/configuration.md`, `preconfigured-settings.md`, `troubleshooting.md`;
   `deployment/README.md`, `settings.example.yaml`, `docker-compose.example.yml`; CHANGELOG.
 - Sessions and grants are **not** ended by the upgrade; they are judged against the new rules from the
   first request on.
-- **Integration (id.rand0m.me)**: after the upgrade, set `require_second_factor` on the clients that
-  should have it (the admin app has it built in), and replace any `IDP_SETTING_SECOND_FACTORS` /
-  `IDP_SETTING_PASSKEY_SIGN_IN` in its environment before starting the new image, or it will refuse to
-  start.
+- **Integration (id.rand0m.me)**: its sign-in setting is stored, not configured, so no environment
+  renames are needed. Before the upgrade, back up `data/`; read `settings.second_factors` from the
+  backup copy to know what the migration will translate; make sure the owner holds a factor that counts
+  for the admin app (it now requires one). After the upgrade, set `require_second_factor` on the clients
+  that should have it.

@@ -22,8 +22,14 @@ or folder path, the built-in admin client's id, a field of the sign-in setting o
 under a client, saying that it is server-wide, a field in `theme_overridable` that is not a theme field,
 and a client field the default's configured `theme_overridable` does not let clients override; it SHALL
 refuse to start, naming the variable, on a variable `IDP_SETTING_…` naming no field or a value those rules
-refuse. The former fields `second_factors` and `passkey_sign_in`, in the file and as variables, SHALL
-refuse the start like any unknown field, the message naming the fields that replaced them. Messages about the file SHALL NOT quote its content other than key paths, line numbers and the
+refuse. The field `admin_require_second_factor` SHALL be configurable only, never stored or written
+through the binary. The former fields `second_factors` and `passkey_sign_in`, in the file and as
+variables, SHALL refuse the start like any unknown field, the message spelling out the replacement of
+the value given: `none` or `[]` as `second_factor_required` false; a list as `second_factor_required`
+true and `second_factor_methods` the list without `mail`, with `mail_fallback` true where it named
+`mail`; `passkey_sign_in` as `passkey_first_factor`. The binary SHALL refuse to start, naming the
+configured sign-in fields, when the setting that applies, configured values laid over the stored ones,
+makes the server's or the admin app's requirement unmeetable. Messages about the file SHALL NOT quote its content other than key paths, line numbers and the
 value of a known setting being refused. A client id that names no client SHALL be logged as a warning and
 its fields skipped; a folder path that names no folder SHALL be logged as a warning and configure a
 folder that does not exist. Configuration SHALL NOT create, change or delete clients, users, groups or
@@ -43,7 +49,23 @@ folders.
 
 #### Scenario: Mail fallback by variable
 - **WHEN** `IDP_SETTING_MAIL_FALLBACK=true` is set
-- **THEN** a user holding no TOTP secret and no passkey may pass a second-factor requirement with a mailed code
+- **THEN** a user holding no factor that counts for the target may pass a second-factor requirement with a mailed code
+
+#### Scenario: User verification by variable
+- **WHEN** `IDP_SETTING_SECOND_FACTOR_USER_VERIFICATION=true` is set
+- **THEN** a passkey counts as second factor only when it answered with PIN or biometric
+
+#### Scenario: Break-glass for the admin app
+- **WHEN** `IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR=false` is set and `second_factor_required` is off
+- **THEN** the admin app accepts a password alone, and the admin API refuses any write of `admin_require_second_factor`
+
+#### Scenario: Unmeetable floor refused
+- **WHEN** `IDP_SETTING_SECOND_FACTOR_METHODS=none` is set while `second_factor_required` is on and neither `passkey_first_factor` nor `mail_fallback` is on
+- **THEN** the binary refuses to start, naming `IDP_SETTING_SECOND_FACTOR_METHODS`
+
+#### Scenario: Unmeetable admin app refused
+- **WHEN** the settings file sets `default.admin_second_factor_methods: [passkey]` and `IDP_SETTING_SECOND_FACTOR_METHODS=totp` is set
+- **THEN** the binary refuses to start, naming both
 
 #### Scenario: Passkey sign-in by variable
 - **WHEN** `IDP_SETTING_PASSKEY_FIRST_FACTOR=true` is set
@@ -59,11 +81,15 @@ folders.
 
 #### Scenario: Former field by variable after the upgrade
 - **WHEN** `IDP_SETTING_SECOND_FACTORS=totp,passkey` is set
-- **THEN** the binary refuses to start, and the message names `IDP_SETTING_SECOND_FACTORS` and the fields `second_factor_required`, `second_factor_methods` and `mail_fallback`
+- **THEN** the binary refuses to start, and the message says to set `IDP_SETTING_SECOND_FACTOR_REQUIRED=true` and `IDP_SETTING_SECOND_FACTOR_METHODS=totp,passkey` instead
+
+#### Scenario: No second factor by the former variable
+- **WHEN** `IDP_SETTING_SECOND_FACTORS=none` is set
+- **THEN** the binary refuses to start, and the message says to set `IDP_SETTING_SECOND_FACTOR_REQUIRED=false` instead
 
 #### Scenario: Former field in the file after the upgrade
 - **WHEN** the settings file sets `default.passkey_sign_in: true`
-- **THEN** the binary refuses to start, and the message names `default.passkey_sign_in` and `passkey_first_factor`
+- **THEN** the binary refuses to start, and the message says to set `default.passkey_first_factor: true` instead
 
 #### Scenario: Removed setting by variable
 - **WHEN** `IDP_SETTING_SIGN_IN=passkey` is set

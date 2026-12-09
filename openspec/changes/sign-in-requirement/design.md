@@ -37,39 +37,58 @@ consent (S6). No new table. No change to how factors are proved.
 
 ## Decisions
 
-### Decision 1: four nullable columns replace `second_factors` and `passkey_sign_in`
+### Decision 1: five nullable columns replace `second_factors` and `passkey_sign_in`
 
-The settings row gets `passkey_first_factor`, `second_factor_required`, `mail_fallback` (booleans,
-`INTEGER` in SQLite, `BOOLEAN` in PostgreSQL and MariaDB) and `second_factor_methods` (text, the same
-comma-separated canonical form `second_factors` used, now only `totp` and `passkey`). `NULL` keeps
-meaning "built-in", so `GET /api/policy` keeps its shape: stored value (or `null`), effective value,
-configured source.
+The settings row gets `passkey_first_factor`, `second_factor_required`,
+`second_factor_user_verification`, `mail_fallback` (booleans, `INTEGER` holding 0 or 1 in SQLite,
+`BOOLEAN` in PostgreSQL and MariaDB) and `second_factor_methods` (text, the same comma-separated
+canonical form `second_factors` used, now only `totp` and `passkey`). `NULL` keeps meaning "built-in",
+so `GET /api/policy` keeps its shape: stored value (or `null`), effective value, configured source.
+
+`second_factor_user_verification` is the server-level form of the client's `require_user_verification`:
+"a passkey counts as second factor only when it answered with PIN or biometric". It is built-in false
+(today's behaviour: a touched security key counts). Clients and the admin app can switch it on for
+themselves, never off where the server has it on.
 
 Built-ins are chosen so that a fresh install, and every row that stored nothing, behaves exactly as
-today's built-in `second_factors` unset: required, `[totp, passkey]`, no mail, no passkey alone.
+today's built-in `second_factors` unset: required, `[totp, passkey]`, any passkey answer, no mail, no
+passkey alone.
 
 Rejected:
 
 - **Keep `second_factors` and add `second_factor_required`.** Then `mail` stays a method beside `totp`
   and `passkey`, and "required: false, methods: [totp, mail]" means… what, exactly? The owner wants the
-  mail code to be a different kind of thing (a fallback for users holding nothing), not a third method;
-  a separate boolean says so.
+  mail code to be a different kind of thing (a fallback where nothing else is available), not a third
+  method; a separate boolean says so.
 - **Keep "any method on = required" (no `second_factor_required`).** Today "no second factor" is the
   empty list, which also means "nobody can enrol one". The redesign needs "not required, but users may
   enrol TOTP or a passkey, and once they do it is asked" (§3). That needs required and methods apart.
 - **Translate the old variables** (`IDP_SETTING_SECOND_FACTORS=totp,mail` → three new fields) at start.
-  Two spellings of one setting forever, and a config file that silently means something subtly different
-  (holders of TOTP lose the mail code). Refusing the start with a message naming the replacements is
-  what the earlier removed variables do (`deployment/README.md`, "removed sign-in variables … stop it the
-  same way"), and an operator reads it once.
+  Two spellings of one setting forever. Instead the start is refused, as the earlier removed variables
+  do (`deployment/README.md`, "removed sign-in variables … stop it the same way"), and the message spells
+  out the replacement **of the value given**, so the operator copies it rather than works it out:
 
-### Decision 2: the migration translates stored rows in SQL, one CASE over the canonical forms
+  | Given | Message says to set |
+  |---|---|
+  | `IDP_SETTING_SECOND_FACTORS=none` (file: `[]`) | `IDP_SETTING_SECOND_FACTOR_REQUIRED=false` |
+  | `IDP_SETTING_SECOND_FACTORS=totp,passkey` | `IDP_SETTING_SECOND_FACTOR_REQUIRED=true`, `IDP_SETTING_SECOND_FACTOR_METHODS=totp,passkey` |
+  | `IDP_SETTING_SECOND_FACTORS=totp,mail` | `…_REQUIRED=true`, `…_METHODS=totp`, `IDP_SETTING_MAIL_FALLBACK=true` |
+  | `IDP_SETTING_SECOND_FACTORS=mail` | `…_REQUIRED=true`, `…_METHODS=none`, `…_MAIL_FALLBACK=true` |
+  | `IDP_SETTING_PASSKEY_SIGN_IN=x` | `IDP_SETTING_PASSKEY_FIRST_FACTOR=x` |
 
-`second_factors` is only ever written in canonical order (`ParseSecondFactors`), so it holds one of
-eight values: `NULL`, `''`, `totp`, `passkey`, `mail`, `totp,passkey`, `totp,mail`, `passkey,mail`,
-`totp,passkey,mail`. The migration `00003_sign_in_requirement.sql` (same name in `sqlite/`, `postgres/`,
-`mysql/`) adds the new columns, fills them with `CASE` expressions over those values, then drops the old
-two columns:
+**An unmeetable configuration refuses the start.** A requirement is unmeetable when it requires a
+second factor and nothing can satisfy it (Decision 4). Through the API that state cannot be reached for
+the server or the admin app (the self-lockout check, Decision 9), but configured values bypass the API.
+So at start, after `Configure` lays the configured values over the stored ones, the binary checks
+`pol.Floor()` and `pol.Admin()` and refuses to start when either is unmeetable, naming the configured
+sign-in fields. Better a clear refusal than an idp that starts and lets nobody in.
+
+### Decision 2: the migration translates stored rows in SQL, re-runnable, and drops later
+
+`second_factors` is only ever written in canonical order (`ParseSecondFactors`), so it is `NULL` or one
+of eight texts: `''`, `totp`, `passkey`, `mail`, `totp,passkey`, `totp,mail`, `passkey,mail`,
+`totp,passkey,mail`. Migration `00003_sign_in_requirement.sql` (same name in `sqlite/`, `postgres/`,
+`mysql/`) adds the new columns and fills them with `CASE` expressions over those values:
 
 | `second_factors` | `second_factor_required` | `second_factor_methods` | `mail_fallback` |
 |---|---|---|---|
@@ -78,14 +97,29 @@ two columns:
 | `totp` / `passkey` / `totp,passkey` | true | same | false |
 | `totp,mail` / `passkey,mail` / `totp,passkey,mail` | true | without `,mail` | true |
 | `mail` | true | `''` | true |
+| anything else (cannot occur) | `NULL` | `NULL` | `NULL` |
 
-and `passkey_first_factor = passkey_sign_in`. The `''` row follows the owner's rule ("no second factor"
-becomes required: false, methods [totp, passkey]): an administrator who switched second factors off
-did not mean "nobody may ever enrol one".
+Every `CASE` ends in `ELSE NULL`: a value the code never writes falls back to the built-in, which is
+strict (required), rather than to something looser. `passkey_first_factor = passkey_sign_in`;
+`second_factor_user_verification` and the `admin_*` columns stay `NULL`. In SQLite the booleans are
+written as `0`/`1`.
+
+The `''` row follows the owner's rule ("no second factor" becomes required: false, methods
+[totp, passkey]): an administrator who switched second factors off did not mean "nobody may ever enrol
+one".
 
 The `mail`-only row becomes "required, no method, fallback on". Users holding nothing pass by mail, as
-today; a user who holds a TOTP secret is asked for it and then can enrol nothing, which is today's
-"accepted edge case" of `2026-12-06-sign-in-methods` Decision 7, unchanged.
+today. A user holding only a TOTP secret is asked for it (it is all they hold, Decision 7), it does not
+count (no method), so they hold no factor that counts and are offered the mail code (Decision 8): they
+still get in, the admin app included (its requirement is meetable through the fallback). A store/flow
+test covers exactly this case (tasks 1.4, 4.9).
+
+**Re-run safety.** MariaDB DDL is not transactional: a migration that fails half way leaves the columns
+it added. So the MariaDB and PostgreSQL files use `ADD COLUMN IF NOT EXISTS`, the `UPDATE`s read only
+the old columns and are idempotent, and the old columns are dropped in a **separate, later migration**
+`00004_drop_second_factors.sql` (all three dialects, `DROP COLUMN IF EXISTS` where the dialect has it).
+A failed 00003 can simply run again; 00004 runs only after 00003 is recorded. SQLite runs each
+migration in a transaction and needs neither. A test runs 00003 twice on MariaDB (tasks 1.5).
 
 Sessions and grants are **not** ended. Their stored kinds are judged against the new rules from the
 first request on; that is what "store kinds, judge now" (sign-in-methods Decision 2) buys. The only
@@ -127,14 +161,15 @@ Today's three-valued `Need` cannot say "passkey only, with PIN, no mail". It bec
 type Requirement struct {
 	SecondFactor bool     // a second factor is required
 	Methods      []string // methods whose factors count: server's ∩ application's
-	UV           bool     // a passkey counts only with passkey_uv
+	UV           bool     // a passkey counts only with passkey_uv: server's OR application's
+	Disjoint     bool     // the application named methods, none of which the server offers
 	PasskeyAlone bool     // passkey_alone counts as both factors
 	MailFallback bool     // mail counts
 }
 
 func (p SignInPolicy) Floor() Requirement                    // My profile and every non-authorization target
 func (p SignInPolicy) For(c ClientRequirement) Requirement   // a directory client
-func (p SignInPolicy) Admin() Requirement                    // idp-admin: For(p.AdminRequirement) with SecondFactor forced on
+func (p SignInPolicy) Admin() Requirement                    // idp-admin: For(p.AdminRequirement), SecondFactor on unless admin_require_second_factor=false
 func (r Requirement) WithMFA() Requirement                   // acr_values=mfa: SecondFactor = true
 func (r Requirement) Counts(f Factors) bool
 func (r Requirement) Meets(f Factors) bool
@@ -162,18 +197,32 @@ The rule inside `Meets` is today's, generalised:
 4. otherwise a kind must count: `totp` or `recovery` with `totp` in `r.Methods`; `passkey` with
    `passkey` in `r.Methods` and, under `r.UV`, `passkey_uv` too; `mail` under `r.MailFallback`.
 
-`Unmeetable` is "a second factor required, no method, no passkey alone, no mail fallback": the
-authorization answers `access_denied` before any page, as for today's unmeetable `mfa`, now also for a
-client whose methods the server no longer offers (Decision 3).
+`Unmeetable` is true in two cases. (a) A second factor is required and there is no method, no passkey
+alone and no mail fallback. (b) The application named methods of its own (a non-empty list) and none of
+them is among the server's (`Disjoint`), whatever the fallback, passkey alone or "required" say: the
+administrator asked for "passkeys only here", the server no longer offers passkeys, and quietly letting
+a mail code or a password through instead would loosen what the application asked for. The
+authorization answers `access_denied` before any page, as for today's unmeetable `mfa`.
 
-Where each judgement gets its requirement:
+A client that narrows methods **without** requiring a second factor still gets only its methods offered
+at the second-factor step and counted for `acr`: Harbor with `second_factor_methods: [passkey]` and no
+`require_second_factor` asks alice her passkey, not her TOTP code, and lets bob, who holds nothing, in
+on his password.
 
-- `oidc.Authorize`: it already holds the client `c` and reads the policy; `req := pol.For(c.Req)`, or
-  `pol.Admin()` for `idp-admin`, then `WithMFA()` when `r.mfa`. No extra query.
-- `oidc.grantAlive` (code exchange, refresh, introspection): it holds the client; `pol.For(c.Req)`. The
-  request's `mfa` is still not stored on the grant: it was checked when the code was issued, and `acr`
-  tells the relying party (sign-in-methods Decision 3, unchanged).
+Where each judgement gets its requirement. One helper in `oidc`, `requirementFor(pol, c)`, returns
+`pol.Admin()` when `c.ID == directory.AdminClientID` and `pol.For(c.Req)` otherwise, so that no caller
+can forget the admin case:
+
+- `oidc.Authorize`: it already holds the client `c` and reads the policy; `requirementFor(pol, c)`,
+  then `WithMFA()` when `r.mfa`. No extra query.
+- `oidc.grantAlive` (code exchange, refresh, introspection, and `AdminSignIn`'s code redemption):
+  `requirementFor(pol, c)`. The request's `mfa` is still not stored on the grant: it was checked when
+  the code was issued, and `acr` tells the relying party (sign-in-methods Decision 3, unchanged).
+- `acr` in `userTokens` (every token issue, refreshes included) and in `Introspect`:
+  `requirementFor(pol, c).ACR(g.Factors)`, so a refreshed token carries the `acr` of the client's
+  requirement at that time (oidc › Refresh tokens and Token format say the same).
 - `oidc.AdminSession` and the one-host admin gate: `pol.Admin()`.
+- A unit test pins `requirementFor` on the admin client id, a directory client and an unknown id.
 - `auth.Service.Need` (the hook the web layer sets, used by the enrolment plan) becomes
   `Requirement func(ctx, ret) (directory.Requirement, error)`. `web.needOf(ret)` becomes
   `requirementOf(ctx, ret)`: for an authorization request it now looks the client up by `client_id`
@@ -196,14 +245,23 @@ editor or ACL reaches it (admin-api › Built-in admin client).
 
 Chosen: four nullable columns on the default's settings row, next to the server fields, named
 `admin_second_factor_methods`, `admin_require_user_verification`, `admin_refuse_passkey_alone`,
-`admin_refuse_mail_fallback`; built-in "the server's methods" and false. `require_second_factor` has no
-field: it is always on for the admin app. `SignInPolicy.Admin()` builds the requirement from them with
-`SecondFactor` forced on. They ride on everything the sign-in setting already has: one read per request
+`admin_refuse_mail_fallback`; built-in "the server's methods" and false. `SignInPolicy.Admin()` builds
+the requirement from them with `SecondFactor` on.
+
+**Break-glass: `admin_require_second_factor`.** Built-in true, and settable **only by configuration**
+(`IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR=false` or `admin_require_second_factor: false` in the
+settings file), never stored, never written through the API (409 "set only by configuration") or the
+app (shown locked). It exists for one situation: every administrator lost their second factor. Set it
+to false (and, if needed, `IDP_SETTING_SECOND_FACTOR_REQUIRED=false`), restart, enter the admin app on a
+password, repair, remove the variable, restart. It is the documented way back in
+(`deployment/README.md`, `docs/admin/troubleshooting.md`). An API-writable "off" switch would let any
+administrator, or anyone holding one admin session, loosen the administration; a variable needs the
+deployment. They ride on everything the sign-in setting already has: one read per request
 (the same row `Policy` already reads, so the admin judgement costs no query), `policy.update` audit,
 `IDP_SETTING_ADMIN_…` configuration with lock pills and 409, and the self-lockout check (Decision 9).
 That last point matters most: an administrator who tightens the admin app to "passkey only" and then
-loses the passkey gets back in with `IDP_SETTING_ADMIN_SECOND_FACTOR_METHODS=totp`, the same "way back"
-the deployment README already documents for `second_factors`.
+loses the passkey gets back in with `IDP_SETTING_ADMIN_SECOND_FACTOR_METHODS=totp`, or, holding nothing
+at all, with the break-glass variable above.
 
 Rejected:
 
@@ -261,16 +319,42 @@ Worked example, Harbor `second_factor_methods: [passkey]`, server `[totp, passke
 | bob (TOTP) | TOTP, recovery codes | `password totp` | enrolment: "Add a passkey" |
 | alice, for wiki | TOTP or passkey, her pick | `password totp` | in |
 
-Where the requirement asks user verification and a second factor, the passkey is requested with
-`userVerification: "required"` (today always `discouraged` at that step), so that an answer can count.
+The second-factor step requests passkeys with `userVerification: "preferred"` (today `discouraged`):
+a passkey with a PIN or fingerprint then usually verifies, and its answer gets `passkey_uv`; a security
+key without a PIN still answers by touch and is accepted as the held factor, without `passkey_uv`.
+Where the requirement asks user verification, such an answer does not count, and the sign-in continues
+with the enrolment step, which offers adding a passkey that verifies (registration then requests
+`required` and refuses an answer without it) or an authenticator app where `totp` counts. Rejected:
+`required` at this step: a user whose only factor is a PIN-less key would be stuck at the browser's
+"set a PIN" prompt instead of being led to add something that counts. The step-up keeps `required`
+where verification is asked, since its whole purpose is to produce a factor that counts.
 
-### Decision 8: the mail fallback is offered by holdings, judged by switches
+**Nothing to offer.** If, after the held factor, the flow does not meet the requirement and the
+enrolment step has nothing to offer (no method the user may add, no mail fallback for them), the sign-in
+must not fall through to creating a session anyway, which `auth/signin.go`'s `finish()` does today when
+the enrolment plan comes back empty. It shows a short page instead, saying that this account cannot sign
+in to the application (the owner's rule: the situation says it, few words), with a way back to
+`/login`, and creates no session.
 
-"Email me a code instead" is offered only to a user holding no TOTP secret and no passkey **of any
-method**. Today the rule is "no factor of a method switched on" (scenario "Code by mail offered to a
-holder of a factor switched off"); the owner's "only as a fallback … once they hold TOTP or a passkey,
-the fallback no longer applies" is stricter, and this change follows it: bob, holding a TOTP secret
-where only passkeys count, adds a passkey.
+### Decision 8: the mail fallback is offered when nothing that counts is held, judged by switches
+
+"Email me a code instead" is offered to a user who holds **no factor that counts for the target's
+requirement**: the owner's "only if nothing else is available". A user whose only factor belongs to a
+switched-off or excluded method has nothing else available, so they may use the mail code; a user who
+holds a factor that counts is asked for it and never offered the mail code. The enrolment page still
+offers enrolment first, with "Email me a code instead" beside it. Worked example, crm counts only
+passkeys, `mail_fallback` on:
+
+| User | Holds | Mail code offered? |
+|---|---|---|
+| carl | nothing | yes, beside "Add a passkey" |
+| bob | TOTP only (does not count for crm) | yes, beside "Add a passkey"; session `password totp mail` |
+| alice | TOTP and a passkey | no: her passkey is asked and counts |
+
+This keeps today's rule ("no factor of a method switched on", scenario "Code by mail offered to a holder
+of a factor switched off") and generalises "switched on" to "counts for this target". Rejected: "no
+TOTP and no passkey of any method", which would strand bob on a server or client that no longer counts
+his only factor, and which made the stored `mail`-only setting (Decision 2) lock TOTP holders out.
 
 At judgement time (refresh, admin requests), `mail` counts while `r.MailFallback`, without asking what
 the user holds now. Rejected: **re-checking holdings at every refresh**. One more query on the hottest
@@ -282,13 +366,16 @@ path, for a case already covered: adding a factor ends the user's offline grants
 `PATCH /api/policy` today refuses with 403 a change after which the caller's own admin session would not
 meet the setting. The caller is always an admin session, so the check becomes: compute `pol.Admin()`
 after the change; refuse if the caller's stored kinds do not meet it. This covers the server fields
-(narrowing `second_factor_methods`, switching `mail_fallback` or `passkey_first_factor` off) and the
-four `admin_*` fields with one rule. The field named is `passkey_first_factor` or
+(narrowing `second_factor_methods`, switching `second_factor_user_verification` on, switching
+`mail_fallback` or `passkey_first_factor` off) and the four `admin_*` fields with one rule. Because the
+caller's session must meet the admin requirement afterwards, the API can never make the floor or the
+admin requirement unmeetable; only configuration can, and that refuses the start (Decision 1). The field named is `passkey_first_factor` or
 `admin_refuse_passkey_alone` when the caller signed in with a passkey alone and that would stop
 counting, otherwise the first changed second-factor field in API order, so that the editor can show the
 refusal at a field that was actually changed.
 
-`second_factor_required` cannot lock the caller out: the admin app requires a second factor anyway.
+`second_factor_required` cannot lock the caller out: the admin app requires a second factor anyway
+(unless the break-glass variable says otherwise, in which case nothing is tighter for the caller).
 
 ### Decision 10: `passkey_uv`, stored besides `passkey`
 
@@ -346,25 +433,25 @@ text). Wording beyond that is change S4's.
   asks for a factor" sees users asked to add one on their next profile sign-in. That is the proposal's
   intent; CHANGELOG and `docs/users/sign-in-policy.md` say it.
 - **The admin app now requires a second factor even with `second_factor_required` off.** Administrators
-  of such a deployment are asked to add one at their next admin entry. If `second_factor_methods` is
-  empty and neither passkey alone nor mail fallback is on, the admin app is unmeetable: the way back is
-  `IDP_SETTING_SECOND_FACTOR_METHODS=totp,passkey`. The self-lockout check prevents reaching that state
-  through the API.
-- **Mail fallback is stricter than today's mail method** for holders of a switched-off factor
-  (Decision 8).
-- **Old variables refuse the start.** id.rand0m.me must update its environment before upgrading
-  (integration task).
+  of such a deployment are asked to add one at their next admin entry. An administrator holding nothing
+  at all gets back in with `IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR=false` (Decision 5). A configuration
+  that makes the floor or the admin app unmeetable refuses the start (Decision 1); the API cannot reach
+  that state (Decision 9).
+- **Old variables refuse the start**, with the replacement spelled out. Deployments that set them must
+  update their environment before upgrading. (id.rand0m.me sets none: its setting is stored.)
 - One more indexed query (client by `client_id`) in flow steps that judge a return target.
 
 ## Migration Plan
 
-1. Deploy: migration 00003 runs at start (goose, up only), translating stored values (Decision 2).
+1. Back up the database. Deploy: migrations 00003 (add and fill) and 00004 (drop the old columns) run
+   at start (goose, up only); 00003 is safe to re-run on MariaDB (Decision 2).
 2. Operator: replace `IDP_SETTING_SECOND_FACTORS` / `IDP_SETTING_PASSKEY_SIGN_IN` (and file keys) by the
-   new fields before starting; the binary names them if forgotten.
-3. Operator: set `require_second_factor` on the clients that should insist on one.
-4. No rollback migration (house rule: up only); rolling back means restoring the database backup.
+   new fields before starting, if any are set; the binary spells out the replacement if forgotten.
+3. Operator: make sure every administrator holds a factor that counts for the admin app.
+4. Operator: set `require_second_factor` on the clients that should insist on one.
+5. No rollback migration (house rule: up only); rolling back means restoring the database backup.
 
 ## Open Questions
 
-None from the owner. Reviewer attention is asked for Decision 8 (stricter mail fallback than today) and
-Decision 6 (My profile judged, with its effect on the built-in floor).
+None from the owner. Reviewer attention is asked for Decision 6 (My profile judged, with its effect on
+the built-in floor) and Decision 5 (the configuration-only break-glass field).

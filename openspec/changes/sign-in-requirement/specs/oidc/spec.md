@@ -5,16 +5,20 @@ Every target of a sign-in SHALL have an effective requirement: the server's sign
 by the application, never loosened. For a directory client it SHALL be: a second factor required
 while `second_factor_required` or the client's `require_second_factor` is on; as methods, the server's
 `second_factor_methods`, narrowed to the client's `second_factor_methods` when that is not empty;
-user verification asked of a passkey while the client's `require_user_verification` is on; a passkey
-alone accepted while `passkey_first_factor` is on and the client's `refuse_passkey_alone` is off; and
-the mail fallback accepted while `mail_fallback` is on and the client's `refuse_mail_fallback` is off.
-The built-in admin client `idp-admin`, and with it the admin app, SHALL always require a second factor
-and SHALL be tightened in the same way by the setting's fields `admin_second_factor_methods`,
-`admin_require_user_verification`, `admin_refuse_passkey_alone` and `admin_refuse_mail_fallback`.
-My profile, its API and every return target of the sign-in flow that is not an authorization request
-SHALL have the server's setting itself as requirement. An authorization request with `mfa` in
-`acr_values` SHALL additionally require a second factor. A requirement that requires a second factor
-while it has no method, accepts no passkey alone and accepts no mail fallback SHALL be unmeetable.
+user verification asked of a passkey while `second_factor_user_verification` or the client's
+`require_user_verification` is on; a passkey alone accepted while `passkey_first_factor` is on and the
+client's `refuse_passkey_alone` is off; and the mail fallback accepted while `mail_fallback` is on and
+the client's `refuse_mail_fallback` is off. The built-in admin client `idp-admin`, and with it the
+admin app, SHALL require a second factor unless `admin_require_second_factor`, which only configuration
+sets, is false, and SHALL be tightened in the same way by the setting's fields
+`admin_second_factor_methods`, `admin_require_user_verification`, `admin_refuse_passkey_alone` and
+`admin_refuse_mail_fallback`. My profile, its API and every return target of the sign-in flow that is
+not an authorization request SHALL have the server's setting itself as requirement. An authorization
+request with `mfa` in `acr_values` SHALL additionally require a second factor. A requirement SHALL be
+unmeetable when it requires a second factor while it has no method, accepts no passkey alone and
+accepts no mail fallback, and, whatever else it accepts, when the application's own non-empty method
+list shares no method with the server's. A client that narrows the methods without requiring a second
+factor SHALL have only its methods offered and counted.
 
 #### Scenario: Application stricter than the server
 - **WHEN** `second_factor_required` is off, GitLab has `require_second_factor` on, and bob holds a session of `password`
@@ -49,8 +53,16 @@ while it has no method, accepts no passkey alone and accepts no mail fallback SH
 - **THEN** the sign-in adds a second factor before it creates his session
 
 #### Scenario: Unmeetable after the server narrowed
-- **WHEN** Harbor's `second_factor_methods` is `[passkey]`, Harbor requires a second factor, `passkey_first_factor` and `mail_fallback` are off, and `second_factor_methods` is set to `[totp]`
+- **WHEN** Harbor's `second_factor_methods` is `[passkey]`, `mail_fallback` is on, and the server's `second_factor_methods` is set to `[totp]`
 - **THEN** Harbor's effective requirement is unmeetable
+
+#### Scenario: Server asks user verification
+- **WHEN** `second_factor_user_verification` is on, a second factor is required, and alice holds a session of `password passkey`
+- **THEN** her session meets neither My profile's nor wiki's requirement, and a session of `password passkey passkey_uv` meets both
+
+#### Scenario: Break-glass for the admin app
+- **WHEN** `IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR=false` is set, `second_factor_required` is off, and alice holds a session of `password`
+- **THEN** her session meets the admin app's requirement
 
 ## MODIFIED Requirements
 
@@ -95,7 +107,7 @@ redirect with `code`, `state` and `iss`.
 - **THEN** a code is issued with `acr` `mfa` without a form
 
 #### Scenario: Second factor asked while none is possible
-- **WHEN** `second_factor_methods` is empty, `passkey_first_factor` and `mail_fallback` are off, and a request for wiki carries `acr_values=mfa`
+- **WHEN** `second_factor_required` is off, `second_factor_methods` is empty, `passkey_first_factor` and `mail_fallback` are off, and a request for wiki carries `acr_values=mfa`
 - **THEN** the response redirects to the redirect URI with `error=access_denied`, and no page is shown
 
 #### Scenario: Passkey alone meets mfa while no method is on
@@ -166,7 +178,7 @@ of a passkey answer or the factor kinds by their names.
 - **THEN** the ID token carries `amr` `["pwd"]` and `acr` `pwd`
 
 #### Scenario: Code by mail
-- **WHEN** `mail_fallback` is on and carl, who holds no TOTP secret and no passkey, signed in with his password and a mailed code
+- **WHEN** `mail_fallback` is on and carl, who holds no second factor, signed in with his password and a mailed code
 - **THEN** the ID token carries `amr` `["pwd","mail"]` and `acr` `mfa`
 
 #### Scenario: acr per client
@@ -186,9 +198,11 @@ The idp SHALL keep one server-wide sign-in setting: `passkey_first_factor`, whet
 answer carries user verification signs in on its own, built-in false; `second_factor_required`, whether
 every sign-in needs a second factor, built-in true; `second_factor_methods`, the second-factor methods
 users may enrol and that count, a set of `totp` (authenticator app) and `passkey`, built-in both;
-`mail_fallback`, whether a mailed code stands in as second factor for a user holding no TOTP secret
-and no passkey, built-in false; the admin app's fields of the effective sign-in requirement, built-in
-the server's methods and nothing refused; and the sign-up fields of the `signup` capability. The
+`second_factor_user_verification`, whether a passkey counts as second factor only with user
+verification, built-in false; `mail_fallback`, whether a mailed code stands in as second factor for a
+user holding no factor that counts for the target, built-in false; the admin app's fields of the
+effective sign-in requirement, built-in a second factor required, the server's methods and nothing
+else, `admin_require_second_factor` set only by configuration; and the sign-up fields of the `signup` capability. The
 password SHALL always be on as a first factor. A sign-in SHALL store with its session and every grant
 made from it the kinds of factor it checked: `password`; `totp`; `recovery` for a recovery code;
 `passkey` for a passkey after the password, with `passkey_uv` besides when that answer carried user
@@ -214,7 +228,7 @@ unset.
 
 #### Scenario: Nothing set
 - **WHEN** no sign-in setting is stored or configured
-- **THEN** a second factor is required, the authenticator app and the passkey count, there is no mail fallback, passkeys cannot sign in on their own, and the admin app adds nothing to requiring a second factor
+- **THEN** a second factor is required, the authenticator app and the passkey count with or without user verification, there is no mail fallback, passkeys cannot sign in on their own, and the admin app adds nothing to requiring a second factor
 
 #### Scenario: Kinds stored
 - **WHEN** alice signs in with her password alone, then with her password and an authenticator code, then with her password and her security key touched without user verification, then with her password and her synced passkey and its fingerprint
@@ -266,7 +280,11 @@ unset.
 
 #### Scenario: Setting carried over
 - **WHEN** the stored setting held `second_factors` `totp,mail` and `passkey_sign_in` true before the upgrade
-- **THEN** afterwards `second_factor_required` is on, `second_factor_methods` is `[totp]`, `mail_fallback` is on and `passkey_first_factor` is on
+- **THEN** afterwards `second_factor_required` is on, `second_factor_methods` is `[totp]`, `mail_fallback` is on, `passkey_first_factor` is on and `second_factor_user_verification` is unset
+
+#### Scenario: Mail-only setting carried over
+- **WHEN** the stored setting held `second_factors` `mail` before the upgrade, and bob, an administrator who holds only a TOTP secret, signs in for wiki and enters the admin app 2 minutes later
+- **THEN** the sign-in asks his TOTP code, offers "Email me a code instead" since no method counts, completes with a session of `password totp mail`, and the admin app is then served without another form
 
 #### Scenario: No second factor carried over
 - **WHEN** the stored setting held an empty `second_factors` before the upgrade
@@ -290,3 +308,46 @@ Other clients SHALL NOT ask for it.
 #### Scenario: Other clients
 - **WHEN** the same session requests an authorization for `wiki`
 - **THEN** a code is issued
+
+### Requirement: Refresh tokens
+A refresh token SHALL be opaque, carry 256 random bits and be stored only as a hash. Every use SHALL return
+a new refresh token and end the one used. Presenting a refresh token that has been replaced SHALL be
+refused with `invalid_grant` and SHALL revoke the sign-in's current refresh token. A sign-in without
+`offline_access` SHALL keep its refresh token only while the idp session it was issued in is valid, and at
+most 8 hours after the sign-in; one with `offline_access` SHALL keep it for 30 days after its last use and at
+most 90 days after the code exchange. A refresh SHALL issue an access token and an ID token carrying the
+sign-in's original `auth_time`, `amr` and `sid`, and the `acr` the token format computes under the
+client's effective requirement at the time of the refresh. A `scope` parameter on a refresh SHALL narrow the new
+tokens' scope and SHALL be refused with `invalid_scope` if it names a scope not granted. When the browser
+signs in again as the same user, the sign-ins made in its previous session SHALL belong to the new session.
+When a user becomes inactive, every sign-in of that user SHALL be revoked and SHALL NOT become valid again
+when the user is re-enabled. Every new password, every deletion of a password and every factor added, replaced or removed SHALL revoke every sign-in of that user made with `offline_access`, including those made in a session
+that stays; the user's other sign-ins SHALL keep depending only on their session. Ended sign-ins SHALL be deleted by a periodic purge.
+
+#### Scenario: Rotation
+- **WHEN** the client `wiki` refreshes with its refresh token
+- **THEN** the response carries a new refresh token, and the one used is refused afterwards
+
+#### Scenario: Replayed refresh token
+- **WHEN** an old refresh token of a sign-in is presented after it was rotated
+- **THEN** it is refused, and the sign-in's current refresh token is refused as well
+
+#### Scenario: Online sign-in ends with the session
+- **WHEN** alice signed in to `wiki` without `offline_access` and then signs out of the idp
+- **THEN** `wiki`'s next refresh is refused with `invalid_grant`
+
+#### Scenario: Offline sign-in outlives the session
+- **WHEN** alice signed in to `wiki` with `offline_access` and then signs out of the idp
+- **THEN** `wiki`'s next refresh succeeds
+
+#### Scenario: Step-up for one app keeps another app's online sign-in
+- **WHEN** alice is signed in to `wiki` without `offline_access`, and `grafana` sends her through `/login` again with `acr_values=mfa`
+- **THEN** `wiki`'s next refresh succeeds
+
+#### Scenario: Re-enabled user's offline sign-in stays revoked
+- **WHEN** alice signed in to `wiki` with `offline_access`, and her account is disabled and then re-enabled
+- **THEN** `wiki`'s next refresh is refused with `invalid_grant`
+
+#### Scenario: Factor removal ends offline sign-ins
+- **WHEN** alice signed in to `wiki` with `offline_access` and to `grafana` without it, both in her current session, and then removes her authenticator app in My profile in that session
+- **THEN** `wiki`'s next refresh is refused with `invalid_grant`, and `grafana`'s next refresh succeeds

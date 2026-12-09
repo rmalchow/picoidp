@@ -158,8 +158,9 @@ factor. `/login/mfa` SHALL ask one factor, the user's pick among those it offers
 the methods of the return target's effective requirement, a TOTP code and every passkey; where the user
 holds none of those, every factor they hold; and a recovery code while any remains. Where it offers
 passkeys but not the TOTP secret the user holds, it SHALL say that only a passkey is accepted there. It
-SHALL request user verification of a passkey as `required` where that requirement asks a second factor
-with user verification, and as `discouraged` otherwise. The recovery-code form SHALL be shown in
+SHALL request user verification of a passkey as `preferred`; an answer without it SHALL be accepted as
+the held factor without the kind `passkey_uv`, and where the requirement asks user verification the
+sign-in SHALL continue with the enrolment step. The recovery-code form SHALL be shown in
 place of the other forms, not beside them: when asked for (`?use=recovery`), after a wrong recovery
 code, and when it is the only factor offered; the page SHALL link from one view to the other. A factor it does not offer SHALL be refused
 as wrong. A correct factor SHALL, after a sign-in code, continue with the new-password step, and
@@ -212,7 +213,11 @@ otherwise redirect to `/login`.
 
 #### Scenario: User verification asked
 - **WHEN** GitLab requires a second factor and user verification, and alice answers `/login/mfa` for GitLab with her passkey and its PIN
-- **THEN** the passkey was asked with user verification `required`, and the session's factors are `password passkey passkey_uv`
+- **THEN** the passkey was asked with user verification `preferred`, and the session's factors are `password passkey passkey_uv`
+
+#### Scenario: Touched where verification is required
+- **WHEN** GitLab requires a second factor and user verification, and dave, whose only second factor is a security key without a PIN, answers `/login/mfa` for GitLab by touching it
+- **THEN** the answer is accepted without `passkey_uv`, and the sign-in continues with adding a passkey that answers with user verification, or an authenticator app where `totp` counts
 
 #### Scenario: Security key touched only
 - **WHEN** `second_factor_methods` is `[totp, passkey]`, and dave, whose only second factor is a security key without a PIN, answers `/login/mfa` by touching it
@@ -307,7 +312,7 @@ one whose flag is on.
 - **THEN** the session's methods are `pwd otp mfa` and its factors `password recovery`
 
 #### Scenario: Code by mail
-- **WHEN** a second factor is required, `mail_fallback` is on, and carl, who has no TOTP secret and no passkey, enters the mailed second-factor code after his password
+- **WHEN** a second factor is required, `mail_fallback` is on, and carl, who holds no second factor, enters the mailed second-factor code after his password
 - **THEN** the session's methods are `pwd mail` and its factors `password mail`
 
 #### Scenario: Security key as second factor
@@ -324,8 +329,8 @@ discoverable credentials, with no attestation checked. Registration SHALL accept
 without user verification, except in a sign-in whose return target's effective requirement asks user
 verification of a passkey, where an answer without it SHALL be refused and nothing registered. The user
 verification requested of the authenticator SHALL be `required` for the passkey sign-in and, where the
-return target's requirement asks a second factor with user verification, at the second-factor step, the
-step-up and registration; otherwise `discouraged` at the second-factor step and the step-up, and
+return target's requirement asks a second factor with user verification, at the step-up and
+registration; `preferred` at the second-factor step; and otherwise `discouraged` at the step-up and
 `preferred` at registration. The idp SHALL store per passkey a name of 1 to 64 characters, the credential id, the public
 key, the signature counter, the backup flags and whether it ever answered with user verification (at
 registration or any later use; shown only, never judged), and SHALL NOT store any private key. A user SHALL have
@@ -335,7 +340,7 @@ SHALL be refused, and a passkey's last use SHALL be recorded.
 
 #### Scenario: Security key without a PIN
 - **WHEN** alice registers a security key that answers without user verification
-- **THEN** the passkey is registered, the second-factor step requests `discouraged` and accepts it, and the passkey sign-in refuses it
+- **THEN** the passkey is registered, the second-factor step requests `preferred` and accepts it, and the passkey sign-in refuses it
 
 #### Scenario: User verification requested
 - **WHEN** `passkey_first_factor` is on and `/login` is served
@@ -498,7 +503,7 @@ A sign-in SHALL add, after the first factor, the held factor the second-factor s
 password the flow asks for, and before its session, a second factor where the flow's factor kinds do not meet the
 effective requirement of its return target: a choice among the requirement's methods of an
 authenticator app and a passkey, the passkey with user verification where the requirement asks it,
-and, while the requirement accepts the mail fallback and the user holds no TOTP secret and no passkey,
+and, while the requirement accepts the mail fallback and the user holds no factor that counts for it,
 "Email me a code instead", which mails a `second-factor` code and completes the sign-in with it, unless
 a recent mail code counts in its place. It SHALL also add what an enrolment link names while that
 method is among the server's `second_factor_methods`, `second-factor` offering the same choices as a
@@ -513,7 +518,9 @@ passkey"); declining an optional replacement ("Skip, sign me in") and ending the
 signing in") SHALL be labelled apart. Adding a factor SHALL create the session with the factor's kind
 added, recording the factor as proved; the user's first second factor SHALL issue a set of recovery
 codes, shown once after it. A passkey added without user verification SHALL be followed by the advice
-to give the key a PIN to sign in with it alone, only while `passkey_first_factor` is on.
+to give the key a PIN to sign in with it alone, only while `passkey_first_factor` is on. A sign-in whose
+flow does not meet the requirement and has nothing to offer SHALL create no session and SHALL show a
+short page saying that this account cannot sign in to the application, with a way back to `/login`.
 
 #### Scenario: Second factor required
 - **WHEN** a second factor is required with `second_factor_methods` `[totp, passkey]`, and alice, who has only a password and a verified address, signs in for crm and passes the confirm code
@@ -539,9 +546,13 @@ to give the key a PIN to sign in with it alone, only while `passkey_first_factor
 - **WHEN** a second factor is required with `second_factor_methods` `[totp]`, `mail_fallback` is on, and bob, who has only a password and a TOTP secret, signs in with his password and code
 - **THEN** a session is created without an enrolment, and the mail code is offered nowhere in the sign-in
 
-#### Scenario: Code by mail not offered to a holder of a factor that does not count
+#### Scenario: Code by mail offered to a holder of a factor that does not count
 - **WHEN** a second factor is required with `second_factor_methods` `[passkey]`, `mail_fallback` is on, and bob, who has only a TOTP secret, signs in for crm with his password and code
-- **THEN** the sign-in offers adding a passkey and no "Email me a code instead"
+- **THEN** the sign-in offers adding a passkey first and "Email me a code instead", and the mailed code completes a session of `password totp mail`
+
+#### Scenario: Nothing to offer
+- **WHEN** `second_factor_methods` is empty, `mail_fallback` is on, GitLab requires a second factor and refuses the mail fallback, and carl, who has only a password and a verified address, signs in for GitLab
+- **THEN** no session is created and the page says that carl's account cannot sign in to GitLab
 
 #### Scenario: Mail fallback refused by the application
 - **WHEN** `mail_fallback` is on, GitLab requires a second factor and has `refuse_mail_fallback` on, and carl, who has only a password and a verified address, signs in for GitLab
@@ -571,7 +582,7 @@ to give the key a PIN to sign in with it alone, only while `passkey_first_factor
 A sign-in SHALL require a correct `confirm` code before its enrolment step when the address is not
 verified and when a user who proved only a password is about to add a first second factor, and, after a
 recovery code, before its session, its password write or its enrolment step, whatever the sign-in
-adds; unless the flow already used a mail code. Where "Email me a code instead" is among the
+adds; unless the flow accepted a mail code within the last 5 minutes. Where "Email me a code instead" is among the
 choices, the `confirm` code a first second factor after a password alone requires SHALL be sent only
 once the user chooses an authenticator app or a passkey.
 
@@ -586,6 +597,10 @@ once the user chooses an authenticator app or a passkey.
 #### Scenario: After a sign-in code
 - **WHEN** a second factor is required with `second_factor_methods` `[totp, passkey]`, and carl, without a password, passes the `sign-in` code and chooses a password
 - **THEN** the enrolment step follows without a further code
+
+#### Scenario: Code older than 5 minutes
+- **WHEN** the same carl chooses his password 7 minutes after his `sign-in` code and picks an authenticator app
+- **THEN** a `confirm` code is mailed before the authenticator app is offered
 
 #### Scenario: Recovery code with nothing to add
 - **WHEN** no second factor is required, alice holds a TOTP secret, and she follows `/login?enrol=password` and posts her password and a recovery code

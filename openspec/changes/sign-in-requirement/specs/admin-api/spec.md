@@ -81,8 +81,8 @@ A client SHALL carry its sign-in requirement as `require_second_factor`, `second
 list, `[]` for the server's), `require_user_verification`, `refuse_passkey_alone` and
 `refuse_mail_fallback`, settable on creation and by update; a refused value SHALL be answered with 422
 naming the field. Every client answer SHALL also carry `server_requirement`, the effective values of
-`second_factor_required`, `second_factor_methods`, `passkey_first_factor` and `mail_fallback` at the
-time of the answer, whatever the caller may read of the sign-in setting.
+`second_factor_required`, `second_factor_methods`, `second_factor_user_verification`,
+`passkey_first_factor` and `mail_fallback` at the time of the answer, whatever the caller may read of the sign-in setting.
 `GET /api/clients/{id}/principals` SHALL list the client's principals as rows, each with the principal's
 id and kind and when it was added, newest first, paged by the listing cursor with `after` naming a
 principal, as `{items, next, total}`; `kind`, repeatable, SHALL keep principals of those kinds, and `q`
@@ -158,7 +158,9 @@ given, naming no related object. It SHALL name the configured fields, each with 
 `null` unsetting a field. A `second_factor_methods` or `admin_second_factor_methods` that is not a list
 naming `totp` and `passkey` each at most once, or `null`, SHALL be refused with 422 naming the field;
 the empty `second_factor_methods` SHALL leave users no method to enrol, and the empty
-`admin_second_factor_methods` SHALL mean the server's methods. A sign-up folder SHALL be given as a folder id; one that is not a
+`admin_second_factor_methods` SHALL mean the server's methods. `admin_require_second_factor` SHALL be
+given with its effective value and its configured source, never a stored one, and any write naming it
+SHALL be refused with 409 saying it is set only by configuration. A sign-up folder SHALL be given as a folder id; one that is not a
 folder on which the caller holds `create` SHALL be refused with 422 naming `signup_folder_id`. Giving a
 configured field another value than the configured one, `null` included unless the configured sign-up
 folder was not found, SHALL be refused with 409 naming the field and saying it is set by
@@ -166,8 +168,8 @@ configuration. A change after which the caller's admin session would not meet th
 requirement SHALL be refused with 403, saying to sign in with what that setting accepts first: naming
 `passkey_first_factor` or `admin_refuse_passkey_alone` where the session was made with a passkey alone
 and a passkey alone would no longer be accepted, and otherwise the first changed field among
-`second_factor_methods`, `mail_fallback`, `admin_second_factor_methods`,
-`admin_require_user_verification` and `admin_refuse_mail_fallback`. A refused change SHALL
+`second_factor_methods`, `second_factor_user_verification`, `mail_fallback`,
+`admin_second_factor_methods`, `admin_require_user_verification` and `admin_refuse_mail_fallback`. A refused change SHALL
 change nothing. Every write SHALL answer with the resulting setting as `GET` would. Every change SHALL
 record one `policy.update` event in the same transaction, targeting the root folder and naming each
 changed field with its old and new value; a change that changes nothing SHALL record nothing. There
@@ -175,7 +177,11 @@ SHALL be no sign-in setting of a client; a client's own requirement is part of t
 
 #### Scenario: Nothing stored
 - **WHEN** nothing is stored or configured and an administrator holding `read` on the root folder requests `GET /api/policy`
-- **THEN** the response holds every sign-in field null and gives the effective values `second_factor_required` true, `second_factor_methods` `["totp","passkey"]`, `mail_fallback` false, `passkey_first_factor` false and `admin_second_factor_methods` `[]`
+- **THEN** the response holds every stored sign-in field null and gives the effective values `second_factor_required` true, `second_factor_methods` `["totp","passkey"]`, `second_factor_user_verification` false, `mail_fallback` false, `passkey_first_factor` false, `admin_require_second_factor` true and `admin_second_factor_methods` `[]`
+
+#### Scenario: Break-glass field not writable
+- **WHEN** an administrator holding `write` on the root folder patches the setting with `{"admin_require_second_factor": false}`
+- **THEN** the response is 409 naming `admin_require_second_factor` and saying it is set only by configuration, and the setting is unchanged
 
 #### Scenario: Enrolment counts
 - **WHEN** of the enabled users, three hold only a TOTP secret, two only passkeys, one both and four neither, and a disabled user holds a TOTP secret
