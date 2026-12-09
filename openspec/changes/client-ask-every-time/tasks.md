@@ -9,7 +9,7 @@
 ## 2. Backend
 
 - [ ] 2.1 Client model and admin API: `ask_every_time` read, create (default false), update
-- [ ] 2.2 Authorize: step 4 (design.md Decision 1) for `ask_every_time` or `prompt=select_account`; `prompt=none` → `account_selection_required`; skipped for `idp-admin` and when the chosen mark matches session and request
+- [ ] 2.2 Authorize: step 4 (design.md Decision 1) for `ask_every_time` or `prompt=select_account`; `prompt=none` → `account_selection_required`; skipped for `idp-admin` and when the chosen mark matches the session's user and the request
 - [ ] 2.3 `choose-account.html` and `POST /oauth2/choose`: session-bound CSRF token, the request sealed and bound to the session; Continue sets the chosen mark and answers as authorize with the choice answered; "Use a different account" restores any valid aside session first, then sets `__Host-idp_aside` (Path=/, 1 h, sealed cookie value + request digest) and redirects to `/login`
 - [ ] 2.4 Route `checkPassword` through `sessionOf`; `sessionOf` returns empty while a valid aside cookie holds the request's session cookie and the flow's return target is the aside request; any other completion drops the aside cookie
 - [ ] 2.5 "Remember me in this browser" on the name, password, passkey and sign-up forms, only while an aside cookie matches the return target; a ticked post drops the aside cookie at once
