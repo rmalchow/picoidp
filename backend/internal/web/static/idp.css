@@ -441,7 +441,7 @@ label > span .icon { color: var(--color-text-muted); }
 .remembered button.who > .icon { margin-left: auto; color: var(--color-text-muted); }
 .remembered button.forget {
   width: 2.75rem; height: 100%; margin: 0; padding: 0;
-  color: var(--color-text-muted); background: none; border: 1px solid var(--color-border); border-radius: var(--radius-l);
+  color: var(--color-text-muted); background: none; border: none; border-radius: var(--radius-l);
 }
 .remembered button.forget:hover { color: var(--tone-bad); background: var(--color-surface-hover); }
 .remembered > form:last-child { display: flex; }
