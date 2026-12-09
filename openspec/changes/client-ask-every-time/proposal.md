@@ -75,10 +75,11 @@ rows). Implement and archive `client-consent` first.
 - `backend/internal/oidc`: the client model, the authorize path, and logout by the hint's `sid`.
 - `backend/internal/web`:
   - `choose-account.html` and `POST /oauth2/choose`
-  - two short cookies: `__Host-idp_aside`, alice's session kept aside, and `__Host-idp_chosen`, the
-    mark that a request was answered
-  - one restore middleware
-  - the `prevCookie` read
+  - three short sealed cookies: `__Host-idp_aside` (alice's session kept aside), `__Host-idp_chosen`
+    (the mark that a request was answered) and `__Host-idp_parked` (sessions this browser left behind,
+    for RP-initiated logout)
+  - restore in the page entry points, for top-level navigations only
+  - the previous-session read, unified in `sessionOf`
   - the "Remember me in this browser" checkbox on the sign-in page
 - `frontend`: the admin client editor row.
 - Docs: `docs/users/applications.md`, `docs/users/signing-in.md` and the admin docs on clients.

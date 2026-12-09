@@ -104,7 +104,8 @@ verified it SHALL create no session and SHALL continue with the code step for a 
 ### Requirement: Sign-out
 `GET /logout` SHALL show a confirmation form; `POST /logout` SHALL end the request's session, and with
 it every admin session made from it, clear the session cookie and the admin session cookie of the base
-host, or restore a session an account choice kept aside, and redirect to `/login`.
+host, and, where a session is kept aside, restore it in place of clearing the session cookie, and
+redirect to `/login`.
 
 #### Scenario: Sign-out
 - **WHEN** a signed-in user posts the sign-out form

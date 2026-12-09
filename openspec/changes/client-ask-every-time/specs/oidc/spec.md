@@ -6,21 +6,13 @@ when it arrives with a valid session that neither `prompt=login` nor `max_age` s
 first show "Continue as" naming the session's user by display name and username, with "Continue" and
 "Use a different account", before the second-factor need, the client gate or consent are judged. The
 choice SHALL be one form posted to `POST /oauth2/choose`, carrying the request sealed by the idp and bound
-to the session, and protected like the sign-out form. The choice SHALL be shown at most once for one
-request in one browser: a sign-in completed for an authorization request, and an answered choice, SHALL
-mark that request as chosen for the resulting session, and a request so marked SHALL NOT show it again.
-"Continue" SHALL be answered as the authorization request would be answered with the choice taken as
-answered. "Use a different account" SHALL keep the request's session aside, sealed and bound to the
-request, and SHALL send the browser to the sign-in with the request as return target; the sign-in there
-SHALL NOT end the session kept aside and SHALL NOT be locked to its user, and every later page of that
-authorization SHALL act on the new session. That sign-in SHALL offer "Remember me in this browser",
-off by default; when it is ticked, the completed sign-in SHALL replace the session kept aside as any
-sign-in replaces the session it carries, and nothing SHALL be restored. The session kept aside SHALL be restored as the browser's
-session, the new session staying valid but no longer held, when the authorization ends in a redirect to
-the client, when the browser signs out, and on any request outside the sign-in pages and the
-authorization, consent and choice endpoints; a session kept aside that is no longer valid SHALL be
-dropped instead. With `prompt=none`, a request that would show the choice SHALL redirect with
-`error=account_selection_required`. The built-in client `idp-admin` SHALL never show it.
+to the session, protected like the sign-out form. A sign-in completed for an authorization request, a
+step-up completed for one, and an answered choice SHALL mark that request as chosen for that user in
+that browser, and a request so marked SHALL NOT show the choice again. "Continue" SHALL be answered as
+the authorization request would be answered with the choice taken as answered; "Use a different account"
+SHALL keep the session aside as the session kept aside requirement says. With `prompt=none`, a request
+that would show the choice SHALL redirect with `error=account_selection_required`. The built-in client
+`idp-admin` SHALL never show it.
 
 #### Scenario: Asked although signed in
 - **WHEN** `harbor` asks every time and alice, holding a valid session, is sent to it
@@ -33,34 +25,6 @@ dropped instead. With `prompt=none`, a request that would show the choice SHALL 
 #### Scenario: Not asked again after a step-up
 - **WHEN** a second factor is required, alice holds a session of `password`, chooses "Continue" for `harbor`, and completes the step-up
 - **THEN** a code is issued without the choice being shown again
-
-#### Scenario: Different account
-- **WHEN** alice chooses "Use a different account" and signs in as `deploy-bot`
-- **THEN** a code is issued for `deploy-bot`, the browser holds alice's session again with its cookie value unchanged, and `/profile/` shows alice
-
-#### Scenario: Different account remembered
-- **WHEN** alice chooses "Use a different account", ticks "Remember me in this browser" and signs in as `deploy-bot`
-- **THEN** a code is issued for `deploy-bot`, alice's session has ended, and the next authorization for `harbor` offers "Continue as" `deploy-bot`
-
-#### Scenario: Offered again next time
-- **WHEN** alice chose "Use a different account" for `harbor` and signed in as `deploy-bot` without ticking "Remember me in this browser", and later `harbor` is opened again
-- **THEN** the choice offers "Continue as Alice Smith (alice)"
-
-#### Scenario: Different account, alice kept valid
-- **WHEN** the sign-in as `deploy-bot` of the case above completes
-- **THEN** alice's next authorization for `wiki`, which does not ask every time, issues a code for alice without a sign-in
-
-#### Scenario: Different account needs a second factor
-- **WHEN** a second factor is required, alice chooses "Use a different account" for `harbor`, and `deploy-bot` signs in with his password and authenticator code
-- **THEN** the code is issued for `deploy-bot` and alice's session is restored
-
-#### Scenario: Different account not admitted
-- **WHEN** `harbor` does not admit `carol`, and alice chooses "Use a different account" and signs in as `carol`
-- **THEN** the 403 page is shown for `carol`, and opening `/profile/` afterwards shows alice
-
-#### Scenario: Consent for the other account
-- **WHEN** `harbor` asks every time and is not implicit, and alice chooses "Use a different account", signs in as `deploy-bot` and chooses Allow
-- **THEN** the consent is stored for `deploy-bot`, the code is issued for `deploy-bot`, and the choice is not shown again
 
 #### Scenario: No session
 - **WHEN** `harbor` asks every time and a browser without a session is sent to it
@@ -76,7 +40,67 @@ dropped instead. With `prompt=none`, a request that would show the choice SHALL 
 
 #### Scenario: Before the gate
 - **WHEN** `harbor` asks every time, does not admit alice, and admits `deploy-bot`
-- **THEN** alice sees the choice and not the 403 page, and "Use a different account" as `deploy-bot` issues a code for `deploy-bot`
+- **THEN** alice sees the choice and not the 403 page
+
+### Requirement: Session kept aside
+"Use a different account" SHALL keep the browser's session aside, sealed and bound to the authorization
+request, and SHALL send the browser to the sign-in with that request as return target; a valid session
+already kept aside SHALL NOT be replaced. A sign-in whose return target is that request SHALL NOT end the
+session kept aside and SHALL NOT be locked to its user; any other sign-in SHALL drop it and replace the
+browser's session as always. The sign-in pages for that request, sign-up included, SHALL offer "Remember
+me in this browser", off by default; posting a form with it ticked SHALL drop the session kept aside, so
+that the sign-in replaces it. While it is kept aside, the pages of that authorization SHALL act on the
+browser's new session, and a step-up SHALL never consult the session kept aside. The session kept aside
+SHALL be restored as the browser's session when that authorization ends in a redirect to the client;
+before an authorization, consent or choice request for another authorization is answered; and on any
+page navigation outside the sign-in pages, the sign-out page and those endpoints. Requests for files,
+images and the API SHALL leave it aside. Sign-out during the swap SHALL end the browser's new session
+and then restore the session kept aside. A restored session that is no longer valid SHALL be dropped
+instead. The new session SHALL stay valid but no longer held by the browser.
+
+#### Scenario: Different account
+- **WHEN** alice chooses "Use a different account" and signs in as `deploy-bot`
+- **THEN** a code is issued for `deploy-bot`, the browser holds alice's session again with its cookie value unchanged, and `/profile/` shows alice
+
+#### Scenario: Offered again next time
+- **WHEN** alice signed in as `deploy-bot` that way without ticking "Remember me in this browser", and later `harbor` is opened again
+- **THEN** the choice offers "Continue as Alice Smith (alice)"
+
+#### Scenario: Different account remembered
+- **WHEN** alice chooses "Use a different account", ticks "Remember me in this browser" and signs in as `deploy-bot`
+- **THEN** a code is issued for `deploy-bot`, alice's session has ended, and the next authorization for `harbor` offers "Continue as" `deploy-bot`
+
+#### Scenario: Files of the sign-in leave it aside
+- **WHEN** after "Use a different account" the sign-in page, its style sheet, its fonts and the client logo are loaded
+- **THEN** alice's session stays aside and the browser's session is unchanged
+
+#### Scenario: Second factor and consent for the other account
+- **WHEN** a second factor is required, `harbor` is not implicit, and `deploy-bot` signs in with his password and authenticator code and chooses Allow
+- **THEN** the consent is stored for `deploy-bot`, the code is issued for `deploy-bot`, and alice's session is restored
+
+#### Scenario: Not admitted, then elsewhere
+- **WHEN** `harbor` does not admit `carol`, alice chooses "Use a different account" and signs in as `carol`, and then opens `/profile/`
+- **THEN** the 403 page was shown for `carol`, and `/profile/` shows alice
+
+#### Scenario: Sign-out during the swap
+- **WHEN** `carol`'s 403 page is shown after "Use a different account" and the user signs out from it
+- **THEN** `carol`'s session ends and the browser holds alice's session again
+
+#### Scenario: Another application meanwhile
+- **WHEN** `deploy-bot`'s consent page for `harbor` is open after "Use a different account", and `wiki` sends the browser to `/oauth2/authorize`
+- **THEN** alice's session is restored first, and `wiki` gets a code for alice
+
+#### Scenario: Asked again while swapped
+- **WHEN** after "Use a different account" for `harbor`, `harbor` is opened in a second tab and "Use a different account" is chosen there
+- **THEN** alice's session is restored first and kept aside again, and `deploy-bot`'s session is not kept aside in its place
+
+#### Scenario: Other sign-in drops it
+- **WHEN** after "Use a different account" the user opens `/login?return=/profile/` and signs in as bob
+- **THEN** alice's session is ended as by any sign-in, and `/profile/` shows bob
+
+#### Scenario: Alice kept valid
+- **WHEN** the sign-in as `deploy-bot` completes without "Remember me in this browser"
+- **THEN** alice's next authorization for `wiki`, which does not ask every time, issues a code for alice without a sign-in
 
 ## MODIFIED Requirements
 
@@ -302,9 +326,10 @@ to sign out, and, when the request names a client, to stay signed in. Signing ou
 session, revoke every sign-in made in it and clear the session cookie; staying signed in SHALL revoke
 only the named client's sign-ins made in the session, keep the session and redirect to My profile
 (`/profile/`). Signing out SHALL then redirect to the post-logout redirect URI with `state`, or to
-`/login` without one. When the accepted hint names, by its `sid`, a valid session of its subject other
-than the request's session, the question and both answers SHALL concern that session instead, and the
-request's session and its cookie SHALL stay unchanged.
+`/login` without one. When the accepted hint's `sid` names a valid session this
+browser left behind by restoring a session kept aside, the question and both answers SHALL concern that
+session instead, and the request's session and its cookie SHALL stay unchanged; any other hint SHALL
+leave the question on the request's session.
 
 #### Scenario: Logout with a hint
 - **WHEN** `wiki` sends alice to `/oauth2/logout` with an ID token of her current session, its registered post-logout URI and `state=abc`, and she chooses "Sign out"
