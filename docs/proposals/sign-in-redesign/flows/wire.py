@@ -131,23 +131,25 @@ c = Card("Second factor, TOTP")
 c.band()
 c.chip(76)
 c.icon_text(20, 140, "📱", "")
+c.text(52, 139, "Code from your app", 13, 1, "start", "600")
 c.boxes(160)
 c.button(220, "→")
 c.add(f'<text x="150" y="290" font-size="18" text-anchor="middle" fill="currentColor" fill-opacity=".7">🔑   ⋯</text>')
 page("Second factor (one, the user's pick)", c, [
-    "The phone icon plus six boxes means \"enter your app's code\". No heading needed.",
+    "The phone icon, \"Code from your app\", six boxes.",
     "Below it, icons for the user's other held factors (🔑 passkey, ⋯ recovery code). Tapping one switches to it.",
     "Only factors the user holds are shown. A user with one factor sees no switcher."])
 
 c = Card("Mail code")
 c.band()
 c.chip(76)
-c.add(f'<text x="150" y="150" font-size="34" text-anchor="middle" fill="currentColor">✉</text>')
-c.boxes(170)
-c.button(230, "→")
-c.add(f'<text x="150" y="300" font-size="16" text-anchor="middle" fill="currentColor" fill-opacity=".7">↻</text>')
+c.add(f'<text x="150" y="146" font-size="30" text-anchor="middle" fill="currentColor">✉</text>')
+c.text(150, 164, "Check your mail", 14, 1, "middle", "600")
+c.boxes(178)
+c.button(236, "→")
+c.add(f'<text x="150" y="304" font-size="16" text-anchor="middle" fill="currentColor" fill-opacity=".7">↻</text>')
 page("Mail code", c, [
-    "An envelope plus six boxes. The \"why\" sentences of today (\"to reset your password…\") go. The user knows why: they just pressed the thing that sent it.",
+    "An envelope, \"Check your mail\", six boxes. That heading is the whole explanation. The \"why\" sentences of today (\"to reset your password…\") go: the user just pressed the thing that sent it.",
     "↻ sends a new code. After a send, the icon briefly turns into ✓."])
 
 c = Card("New password")
@@ -164,13 +166,14 @@ page("Choose a password", c, [
 c = Card("Enrol")
 c.band()
 c.chip(76)
-c.add(f'<text x="150" y="134" font-size="24" text-anchor="middle" fill="currentColor">🛡</text>')
-c.tile(20, 152, "📱", "App")
-c.tile(155, 152, "🔑", "Passkey")
+c.add(f'<text x="150" y="132" font-size="22" text-anchor="middle" fill="currentColor">🛡</text>')
+c.text(150, 146, "Add a second factor", 13, 1, "middle", "600")
+c.tile(20, 158, "📱", "App")
+c.tile(155, 158, "🔑", "Passkey")
 c.text(150, 280, "✉  Email me a code", 11, .7, "middle")
 c.text(150, 330, "✕", 13, .6, "middle")
 page("Add a second factor", c, [
-    "A shield, then two tiles to pick from. \"App\" and \"Passkey\" are the only words.",
+    "A shield, a short heading, two tiles to pick from.",
     "The mail fallback is a quiet link, shown only where allowed.",
     "✕ stops signing in."])
 
@@ -237,15 +240,17 @@ OUT.write_text(f"""<!doctype html>
   <li><strong>One question per page.</strong> The controls on it are the question.</li>
   <li><strong>Show the thing, not a sentence about it.</strong> The account is a card with avatar and name.
     The application is its band. A code is six boxes. A factor is its icon.</li>
-  <li><strong>Words are labels</strong>, one to three of them. No explanatory paragraphs, no "why"
-    sentences. Explanation appears only when something went wrong, at the place it went wrong.</li>
+  <li><strong>Few words, and the clearest ones.</strong> A short heading is often the clearest thing on
+    the page: "Check your mail" says it all. Explanations are allowed, but adding more rarely makes a page
+    clearer. No paragraphs, no "why" sentences; more detail only when something went wrong, at the place
+    it went wrong.</li>
   <li><strong>Icons carry accessible names</strong> (× is "Forget alice on this browser", ‹ is "Not alice?",
     ↻ is "Send a new code"). Screen readers get the words the eye does not need.</li>
   <li><strong>Same place, same meaning:</strong> the primary action is always the full-width button under
     the input. Going back is always the chip at the top.</li>
-  <li><strong>Consequence for the specs:</strong> today's required page sentences ("Check your email",
-    "Valid for 10 minutes", the code step's "why" lines, "First confirm it's you.") are revised by the
-    split. They become accessible names, or wording for the error state.</li>
+  <li><strong>Consequence for the specs:</strong> short headings such as "Check your mail" stay. The
+    sentences piled on them ("Valid for 10 minutes", the code step's "why" lines) are revised by the split,
+    into the error state or an accessible name.</li>
 </ul>
 <h2>Pages</h2>
 <div class="wfs">
