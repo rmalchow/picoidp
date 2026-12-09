@@ -201,10 +201,13 @@ by the application. Each field can only tighten:</p>
     sign-in cannot be used, and the password page is shown (accepted by the owner).
   </li>
   <li><strong>The sign-in page shows the remembered sign-in</strong> above the name field, as "Continue as
-    alice" with a <strong>Forget</strong> button. Continue resumes it by signature. Forget ends it, and
-    the page shows the name field alone.</li>
+    alice". Continue resumes it by signature.</li>
+  <li><strong>Every page that shows the remembered entry</strong> (the sign-in page, the account choice)
+    shows it with an <strong>×</strong> icon button beside it, always. It is no word: the accessible name is
+    "Forget alice on this browser". It ends the remembered sign-in, and the page shows the name field
+    alone (owner, 2026-12-09).</li>
   <li><strong>"Sign out"</strong> in an application ends that application's sign-in (and its grants) and
-    lands on the sign-in page. There the remembered entry offers Continue or Forget (owner, 2026-12-09).
+    lands on the sign-in page, where the remembered entry offers Continue and its ×.
     My profile › Security also offers "Forget this browser".</li>
   <li><strong>What that buys:</strong>
     <ul>
@@ -237,7 +240,7 @@ by the application. Each field can only tighten:</p>
 <h3>5. Account choice and consent</h3>
 <ul>
   <li><strong>"Ask every time"</strong> (per client, or <code>prompt=select_account</code>) offers
-    "Continue as alice" (the remembered sign-in, resumed by signature) and "Use another account". Without
+    "Continue as alice" with its × (the remembered sign-in, resumed by signature) and "Use another account". Without
     a remembered sign-in, there is no choice: the sign-in page.</li>
   <li><strong>Use another account</strong> signs in normally:
     <ul>
@@ -246,8 +249,8 @@ by the application. Each field can only tighten:</p>
       <li>with it ticked, the other account becomes the remembered one</li>
     </ul>
     Nothing is swapped or restored.</li>
-  <li><strong>"Forget"</strong> on the chooser, on the sign-in page and in My profile ends the remembered
-    sign-in.</li>
+  <li><strong>The × beside the remembered entry</strong> (chooser, sign-in page) and "Forget this browser"
+    in My profile end the remembered sign-in.</li>
   <li><strong>Consent</strong> per client and user, with the client switch "implicit consent", comes after
     the upgrade and before the code. It is reshaped from <code>client-consent</code>, keeping its review
     fixes: effective scopes, checked at use, the session-bound form.</li>

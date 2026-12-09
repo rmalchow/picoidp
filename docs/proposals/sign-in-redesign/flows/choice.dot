@@ -2,10 +2,10 @@ digraph G {
 graph [rankdir=TB, fontname="Helvetica", fontsize=11, nodesep=0.28, ranksep=0.32, bgcolor="transparent", pad=0.1];
 node [shape=box, style="rounded", fontname="Helvetica", fontsize=11, color="#8a93a3", margin="0.18,0.06"];
 edge [fontname="Helvetica", fontsize=10, color="#8a93a3", arrowsize=0.7];
-list [label="Choose an account\nContinue as alice · Use another account", style="rounded,bold"];
+list [label="Choose an account\nContinue as alice × · Use another account", style="rounded,bold"];
 cont [label="Continue as alice"];
 sig [label="resume alice for this app (flow 14)", style="rounded,dashed", color="#2f5fd0", fontcolor="#2f5fd0"];
-forget [label="Forget alice"];
+forget [label="× beside alice"];
 other [label="Use another account"];
 end1 [label="alice's remembered sign-in ends"];
 signin [label="Sign-in (flow 2)\nreturn = this request", style="rounded,dashed", color="#2f5fd0", fontcolor="#2f5fd0"];
