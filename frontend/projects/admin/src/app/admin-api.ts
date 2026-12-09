@@ -102,6 +102,8 @@ export interface ClientObj extends Common {
   launch_url: string;
   send_groups: boolean;
   groups_format: 'name' | 'path';
+  /** Every authorization request asks which account to use (the account choice). */
+  ask_every_time: boolean;
   access_token_ttl: number | null;
   online_ttl: number | null;
   offline_idle_ttl: number | null;

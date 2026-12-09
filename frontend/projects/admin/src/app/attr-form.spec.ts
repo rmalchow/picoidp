@@ -111,6 +111,40 @@ describe('AttrForm', () => {
     expect(select.disabled).toBe(false);
   });
 
+  it('holds the account choice as the third Protocol row, "Ask every time" in the same place viewed and edited, sent only when changed (Ask every time edited)', async () => {
+    const harbor = { id: 'c', client_id: 'harbor', confidential: true, redirect_uris: [], post_logout_redirect_uris: [], grant_types: [], send_groups: true, groups_format: 'name', ask_every_time: false };
+    const patch = vi.fn(async (_id: string, body: object) => ({ ...harbor, ...body }));
+    TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: AdminApi, useValue: { session: signal(null), patch } }] });
+    const fixture = TestBed.createComponent(AttrForm);
+    fixture.componentRef.setInput('title', 'Client');
+    fixture.componentRef.setInput('fields', CLIENT_FIELDS);
+    fixture.componentRef.setInput('obj', harbor);
+    fixture.componentRef.setInput('editable', true);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const protocol = () => {
+      const group = [...el.querySelectorAll('.adm-group')].find((h) => h.textContent === 'Protocol')!;
+      return [...group.nextElementSibling!.querySelectorAll(':scope > div')].map((d) => d.querySelector('.adm-label')!.textContent!.trim());
+    };
+    const ask = () => el.querySelector<HTMLInputElement>('input[role=switch][aria-label="Ask every time"]')!;
+    const cellOf = () => ask().closest('.adm-fields > div')!;
+    expect(protocol()).toEqual(['Grant types', 'Groups claim', 'Account choice']);
+    expect(cellOf().textContent).toContain('Ask every time');
+    expect(cellOf().classList.contains('split')).toBe(true); // label beside the switch, as the rows above
+    expect(ask().checked).toBe(false);
+    const before = [...el.querySelectorAll('.adm-fields > div')].indexOf(cellOf());
+    [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent!.includes('Edit'))!.click();
+    fixture.detectChanges();
+    expect(protocol()).toEqual(['Grant types', 'Groups claim', 'Account choice']);
+    expect([...el.querySelectorAll('.adm-fields > div')].indexOf(cellOf())).toBe(before);
+    expect(ask().disabled).toBe(false);
+    ask().click();
+    fixture.detectChanges();
+    el.querySelector('form')!.dispatchEvent(new Event('submit'));
+    await fixture.whenStable();
+    expect(patch).toHaveBeenCalledWith('c', { ask_every_time: true });
+  });
+
   describe('client sign-in requirement', () => {
     const SERVER = { second_factor_required: false, second_factor_methods: ['totp', 'passkey'], second_factor_user_verification: false, passkey_first_factor: true, mail_fallback: true };
     const gitlab = (over: object = {}, server: object = {}) => ({

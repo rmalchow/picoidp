@@ -31,6 +31,8 @@ export interface Field {
   link?: boolean;
   /** A whole row of its group to itself. */
   wide?: boolean;
+  /** Its label beside its control, in the label column, as the rows of lists and pairs. */
+  beside?: boolean;
   /** The heading of the group the field opens (fields after it belong to it until the next one). */
   group?: string;
   /**
@@ -130,7 +132,7 @@ function toApi(f: Field, v: FormValue): unknown {
           <div class="adm-fields">
             @for (f of shownFields(g.fields); track f.key) {
               @let edit = editing() && !f.readonly;
-              @let split = f.type === 'lines' || f.type === 'multi' || !!f.link || !!f.pair;
+              @let split = f.type === 'lines' || f.type === 'multi' || !!f.link || !!f.pair || !!f.beside;
               <div [class.split]="split" [class.wide]="!!f.wide">
                 <label class="adm-label" [attr.for]="edit && f.type !== 'multi' && f.type !== 'lines' ? formId + f.key : null">{{ f.label }}@if (f.required && editing()) {<span class="req" aria-hidden="true">*</span>}@if (f.mark?.(values()); as m) { <span [class]="'pill mark ' + m.tone" [attr.title]="m.why">{{ m.text }}</span>}</label>
                 <div class="adm-ctl">
