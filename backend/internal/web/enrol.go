@@ -44,7 +44,7 @@ func (h *handler) enrolForm(w http.ResponseWriter, r *http.Request, st *state) {
 	p, err := h.auth.Enrolment(r.Context(), flowOf(r))
 	switch {
 	case errors.Is(err, auth.ErrPendingInvalid):
-		h.flowEnded(w, "")
+		h.flowEnded(w, r, "")
 	case err != nil:
 		h.fail(w, r, err)
 	default:
@@ -59,7 +59,7 @@ func (h *handler) enrolSkip(w http.ResponseWriter, r *http.Request, _ *state) {
 		out, ret, err := h.auth.ChooseEnrolment(r.Context(), flowOf(r), choice, h.requester(r))
 		switch {
 		case errors.Is(err, auth.ErrPendingInvalid):
-			h.flowEnded(w, ret)
+			h.flowEnded(w, r, ret)
 		case err != nil:
 			h.fail(w, r, err)
 		default:
@@ -70,7 +70,7 @@ func (h *handler) enrolSkip(w http.ResponseWriter, r *http.Request, _ *state) {
 	out, ret, err := h.auth.SkipEnrolment(r.Context(), flowOf(r), h.requester(r), sessionOf(r))
 	switch {
 	case errors.Is(err, auth.ErrPendingInvalid):
-		h.flowEnded(w, ret)
+		h.flowEnded(w, r, ret)
 	case err != nil:
 		h.fail(w, r, err)
 	default:
@@ -98,7 +98,7 @@ func (h *handler) retryTOTP(w http.ResponseWriter, r *http.Request, st *state, s
 func (h *handler) showTOTP(w http.ResponseWriter, r *http.Request, st *state, status int, msg string, setup auth.TOTPSetup, p auth.FlowPage, err error) {
 	switch {
 	case errors.Is(err, auth.ErrPendingInvalid):
-		h.flowEnded(w, "")
+		h.flowEnded(w, r, "")
 	case err != nil:
 		h.fail(w, r, err)
 	default:
@@ -140,7 +140,7 @@ func (h *handler) enrolTOTP(w http.ResponseWriter, r *http.Request, st *state) {
 	case errors.Is(err, auth.ErrInvalidState):
 		h.renderTOTP(w, r, st, http.StatusBadRequest, msgEnrolNewQR)
 	case errors.Is(err, auth.ErrPendingInvalid):
-		h.flowEnded(w, ret)
+		h.flowEnded(w, r, ret)
 	case err != nil:
 		h.fail(w, r, err)
 	default:
@@ -153,7 +153,7 @@ func (h *handler) renderPasskeyEnrol(w http.ResponseWriter, r *http.Request, st 
 	c, p, err := h.auth.BeginEnrolPasskey(r.Context(), flowOf(r))
 	switch {
 	case errors.Is(err, auth.ErrPendingInvalid):
-		h.flowEnded(w, "")
+		h.flowEnded(w, r, "")
 	case errors.Is(err, auth.ErrTooManyPasskeys):
 		h.notice(w, r, st, http.StatusConflict, "You have the most passkeys allowed. Remove one in your profile first.")
 	case err != nil:
@@ -182,7 +182,7 @@ func (h *handler) enrolPasskey(w http.ResponseWriter, r *http.Request, st *state
 	case errors.Is(err, auth.ErrTooManyPasskeys):
 		h.notice(w, r, st, http.StatusConflict, "You have the most passkeys allowed. Remove one in your profile first.")
 	case errors.Is(err, auth.ErrPendingInvalid):
-		h.flowEnded(w, ret)
+		h.flowEnded(w, r, ret)
 	case err != nil:
 		h.fail(w, r, err)
 	default:

@@ -31,7 +31,7 @@ var All = []Series{
 	{"code", "success"}, {"code", "failure"}, {"code", "throttled"},
 	{"password_reset", "requested"}, {"password_reset", "throttled"},
 	{"signup", "throttled"},
-	{"resume", "success"}, {"resume", "failure"}, // a remembered sign-in resumed, or its signature refused (remember-me)
+	{"resume", "success"}, {"resume", "failure"}, {"resume", "throttled"}, // a remembered sign-in resumed, or its signature refused (remember-me)
 }
 
 // Bucket is the size of a returned value: an hour or a UTC day.

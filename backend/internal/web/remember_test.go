@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -439,6 +440,130 @@ func TestRememberProfileAPI(t *testing.T) {
 		}
 		if evs := f.events(t, "remember.forget"); len(evs) != 2 || !strings.Contains(evs[1].Detail, `"via":"profile"`) {
 			t.Errorf("forget events: %+v", evs)
+		}
+	})
+}
+
+// expireFlow replaces the browser's flow cookie with the same flow, expired.
+func (b *tab) expireFlow() {
+	b.t.Helper()
+	c := b.jar[signInCookie]
+	if c == nil {
+		b.t.Fatal("no flow cookie")
+	}
+	var v map[string]json.RawMessage
+	if err := testKeys.OpenStale("signin-flow", c.Value, &v); err != nil {
+		b.t.Fatal(err)
+	}
+	old, err := testKeys.Seal("signin-flow", v, -time.Minute)
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	b.jar[signInCookie] = &http.Cookie{Name: signInCookie, Value: old}
+}
+
+// TestRememberFlowEnded: a flow that expires sends the browser back to the first page with
+// noresume=1, and prompt=login for a forced one, never into a silent resume (review M1).
+func TestRememberFlowEnded(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := newOIDCFixture(t, gdb)
+		b := f.browser(t)
+		b.remember("alice", "/profile/")
+		b.restart()
+		// A forced sign-in for wiki: the chip back keeps it forced; expired, the flow lands forced.
+		u := location(t, b.send("GET", authorizeURL("prompt", "login"), nil))
+		ret := u.Query().Get("return")
+		resp := b.send("POST", "/login", url.Values{"login": {"alice"}, "prompt": {"login"}, "return": {ret}})
+		next := resp.Header.Get("Location")
+		page := body(b.send("GET", next, nil))
+		if !strings.Contains(page, `href="/login?noresume=1&amp;prompt=login&amp;return=`) {
+			t.Errorf("forced chip: %s", page)
+		}
+		b.expireFlow()
+		u = location(t, b.send("POST", "/login/password", url.Values{"password": {testPassword}, "return": {ret}}))
+		if u.Path != "/login" || u.Query().Get("noresume") != "1" || u.Query().Get("prompt") != "login" || u.Query().Get("return") != ret {
+			t.Fatalf("forced flow expired: %s", u)
+		}
+		if resp := b.send("GET", u.String(), nil); resp.StatusCode != 200 || strings.Contains(body(resp), "/login/continue") {
+			t.Errorf("forced landing: %d", resp.StatusCode)
+		}
+		// "Forgot your password?" of an expired flow: the same landing.
+		b.send("POST", "/login", url.Values{"login": {"alice"}, "prompt": {"login"}, "return": {ret}})
+		b.expireFlow()
+		if u := location(t, b.send("POST", "/login/forgot", url.Values{"return": {ret}})); u.Query().Get("noresume") != "1" || u.Query().Get("prompt") != "login" {
+			t.Errorf("forgot with an expired flow: %s", u)
+		}
+
+		// bob remembered; alice signs in as herself, her flow expires: no resume as bob.
+		c := f.browser(t)
+		c.remember("bob", "/profile/")
+		c.restart()
+		c.send("POST", "/login", url.Values{"login": {"alice"}, "return": {"/profile/"}})
+		c.expireFlow()
+		u = location(t, c.send("POST", "/login/password", url.Values{"password": {testPassword}, "return": {"/profile/"}}))
+		if u.Query().Get("noresume") != "1" || u.Query().Has("prompt") {
+			t.Fatalf("alice's flow expired: %s", u)
+		}
+		resp = c.send("GET", u.String(), nil)
+		if resp.StatusCode != 200 || !strings.Contains(body(resp), `aria-label="Continue as bob"`) || c.value(cookieName) != "" {
+			t.Errorf("landing after alice's flow: %d %s", resp.StatusCode, resp.Header.Get("Location"))
+		}
+	})
+}
+
+// TestRememberMoreFlows: a user without a password (carl) is remembered from the new-password page;
+// the flow cookie is as long for a name that exists as for one that does not, with the choice; an
+// unverified email's Continue leads to the password page.
+func TestRememberMoreFlows(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := newOIDCFixture(t, gdb)
+		carl, err := f.dir.CreateUser(context.Background(), directory.System, directory.RootID, directory.UserInput{Username: "carl", Email: "carl@example.org", Enabled: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		b := f.browser(t)
+		resp := b.send("POST", "/login", url.Values{"login": {"carl"}, "return": {"/profile/"}, "remember": {"1"}, "remember_key": {b.spki()}})
+		if loc := resp.Header.Get("Location"); !strings.HasPrefix(loc, "/login/code") {
+			t.Fatalf("carl: %s", loc)
+		}
+		sent := f.mail.sent
+		resp = b.send("POST", "/login/code", url.Values{"code": {sent[len(sent)-1].Data["Code"]}})
+		if loc := resp.Header.Get("Location"); loc != "/login/password-new" {
+			t.Fatalf("code: %s", loc)
+		}
+		page := body(b.send("GET", "/login/password-new", nil))
+		if !strings.Contains(page, `name="remember" value="1" checked`) {
+			t.Errorf("box not ticked on password-new: %s", page)
+		}
+		resp = b.send("POST", "/login/password-new", url.Values{"new": {"carl-Pw-0123"}, "repeat": {"carl-Pw-0123"}, "remember": {"1"}})
+		if cookieOf(resp, rememberCookieName) == nil || f.rememberedRows(t) != 1 {
+			t.Errorf("carl not remembered: %s", resp.Header.Get("Location"))
+		}
+		var row auth.Remembered
+		if err := gdb.Where("user_id = ?", carl.ID).Take(&row).Error; err != nil || row.Factors != "password" {
+			t.Errorf("carl's row: %+v %v", row, err)
+		}
+
+		// Flow cookies of equal length, with the choice and a key.
+		lengths := map[string]int{}
+		for _, name := range []string{"alice", "nobody-at-all"} {
+			c := f.browser(t)
+			r := c.send("POST", "/login", url.Values{"login": {name}, "return": {"/profile/"}, "remember": {"1"}, "remember_key": {b.spki()}})
+			lengths[name] = len(cookieOf(r, signInCookie).Value)
+		}
+		if lengths["alice"] != lengths["nobody-at-all"] {
+			t.Errorf("flow cookie lengths: %v", lengths)
+		}
+
+		// Unverified email: the card, Continue leads to the password page, the row kept.
+		a := f.browser(t)
+		a.remember("alice", "/profile/")
+		a.restart()
+		gdb.Table("directory_objects").Where("id = ?", f.users["alice"].ID).Update("email_verified", false)
+		page = body(a.send("GET", "/login?return=%2Fprofile%2F", nil))
+		resp = a.send("POST", "/login/continue", url.Values{"return": {"/profile/"}, "csrf": {match(t, reContinue, page)}})
+		if loc := resp.Header.Get("Location"); !strings.HasPrefix(loc, "/login/password") || a.value(rememberCookieName) == "" {
+			t.Errorf("unverified Continue: %d %s", resp.StatusCode, loc)
 		}
 	})
 }

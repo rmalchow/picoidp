@@ -235,7 +235,7 @@ func (s *Service) Enrolment(ctx context.Context, flow string) (EnrolPage, error)
 		return EnrolPage{}, ErrPendingInvalid
 	}
 	return EnrolPage{
-		FlowPage: FlowPage{Return: st.R, Locked: st.X != uuid.Nil},
+		FlowPage: FlowPage{Return: st.R, Forced: st.O, Locked: st.X != uuid.Nil},
 		TOTP:     slices.Contains(pl.Kinds, KindTOTP), Passkey: slices.Contains(pl.Kinds, KindPasskey),
 		Mail: slices.Contains(pl.Kinds, KindMail), Optional: pl.Optional, Required: pl.Required, OnlyPasskey: pl.OnlyPasskey,
 	}, err
@@ -308,7 +308,7 @@ func (s *Service) BeginEnrolTOTP(ctx context.Context, flow string) (TOTPSetup, F
 		return TOTPSetup{}, FlowPage{}, err
 	}
 	setup, err := s.newTOTP(u, totpState{Flow: st.F})
-	return setup, FlowPage{Return: st.R, Locked: st.X != uuid.Nil}, err
+	return setup, FlowPage{Return: st.R, Forced: st.O, Locked: st.X != uuid.Nil}, err
 }
 
 // RetryEnrolTOTP is the set-up of state again after a wrong code (enrol-in-sign-in-only
@@ -327,7 +327,7 @@ func (s *Service) RetryEnrolTOTP(ctx context.Context, flow, state string) (TOTPS
 		return TOTPSetup{}, FlowPage{}, err
 	}
 	setup, err := s.totpSetup(u, seed, state)
-	return setup, FlowPage{Return: st.R, Locked: st.X != uuid.Nil}, err
+	return setup, FlowPage{Return: st.R, Forced: st.O, Locked: st.X != uuid.Nil}, err
 }
 
 // openTOTPState is the seed of a set-up state sealed for the flow st; ErrInvalidState otherwise.
@@ -424,7 +424,7 @@ func (s *Service) BeginEnrolPasskey(ctx context.Context, flow string) (PasskeyCr
 		return PasskeyCreation{}, FlowPage{}, err
 	}
 	b, err := json.Marshal(opts.Response)
-	return PasskeyCreation{JSON: string(b), State: state}, FlowPage{Return: st.R, Locked: st.X != uuid.Nil}, err
+	return PasskeyCreation{JSON: string(b), State: state}, FlowPage{Return: st.R, Forced: st.O, Locked: st.X != uuid.Nil}, err
 }
 
 // EnrolPasskey verifies the browser's answer to state, stores the passkey named name and

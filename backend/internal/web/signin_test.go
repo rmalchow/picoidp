@@ -65,7 +65,7 @@ func TestIdentifierFirst(t *testing.T) {
 
 		// No first page: back to it.
 		resp := f.send(t, "GET", "/login/password?return=%2Fprofile%2F", nil, nil)
-		if resp.StatusCode != 303 || resp.Header.Get("Location") != "/login?return=%2Fprofile%2F" {
+		if resp.StatusCode != 303 || resp.Header.Get("Location") != "/login?noresume=1&return=%2Fprofile%2F" {
 			t.Errorf("without a name: %d %s", resp.StatusCode, resp.Header.Get("Location"))
 		}
 

@@ -11,5 +11,5 @@
 {{if .Optional}}<form method="post" action="/login/enrol" class="aside">
   <button type="submit" class="link">Skip, sign me in</button>
 </form>
-{{end}}<p class="aside"><a href="{{if .Locked}}{{with .Return}}{{.}}{{else}}/profile/{{end}}{{else}}{{back .Return false}}{{end}}">{{if .Optional}}Stop signing in{{else}}Cancel{{end}}</a></p>
+{{end}}<p class="aside"><a href="{{if .Locked}}{{with .Return}}{{.}}{{else}}/profile/{{end}}{{else}}{{back .Return .Forced}}{{end}}">{{if .Optional}}Stop signing in{{else}}Cancel{{end}}</a></p>
 {{end}}{{end}}

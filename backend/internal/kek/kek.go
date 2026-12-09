@@ -144,6 +144,23 @@ func (k *Keyring) Open(purpose, token string, v any) error {
 	return nil
 }
 
+// OpenStale is Open without the expiry check: for reading what an expired sealed value said where
+// nothing is granted by it (the sign-in flow's flags for its links back to the first page).
+func (k *Keyring) OpenStale(purpose, token string, v any) error {
+	b, err := k.Decrypt(sealed, token, []byte(purpose))
+	if err != nil {
+		return err
+	}
+	var env envelope
+	if err := json.Unmarshal(b, &env); err != nil {
+		return ErrInvalid
+	}
+	if err := json.Unmarshal(env.V, v); err != nil {
+		return ErrInvalid
+	}
+	return nil
+}
+
 // Token returns 256 random bits in base64url: every bearer token, code, state and secret the idp
 // hands out has this form.
 func Token() string {

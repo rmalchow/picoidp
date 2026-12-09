@@ -21,7 +21,7 @@ func (h *handler) renderCode(w http.ResponseWriter, r *http.Request, st *state, 
 	p, err := h.auth.CodePage(r.Context(), flowOf(r))
 	switch {
 	case errors.Is(err, auth.ErrPendingInvalid):
-		h.flowEnded(w, "")
+		h.flowEnded(w, r, "")
 	case err != nil:
 		h.fail(w, r, err)
 	default:
@@ -41,7 +41,7 @@ func (h *handler) code(w http.ResponseWriter, r *http.Request, st *state) {
 		err := h.auth.ResendCode(r.Context(), flow, h.requester(r))
 		switch {
 		case errors.Is(err, auth.ErrPendingInvalid):
-			h.flowEnded(w, "")
+			h.flowEnded(w, r, "")
 		case err != nil:
 			h.fail(w, r, err)
 		default:
@@ -51,7 +51,7 @@ func (h *handler) code(w http.ResponseWriter, r *http.Request, st *state) {
 	}
 	page, err := h.auth.CodePage(r.Context(), flow)
 	if errors.Is(err, auth.ErrPendingInvalid) {
-		h.flowEnded(w, "")
+		h.flowEnded(w, r, "")
 		return
 	} else if err != nil {
 		h.fail(w, r, err)
@@ -64,7 +64,7 @@ func (h *handler) code(w http.ResponseWriter, r *http.Request, st *state) {
 	case errors.As(err, &th):
 		h.throttled(w, r, st, th.RetryAfter)
 	case errors.Is(err, auth.ErrPendingInvalid):
-		h.flowEnded(w, page.Return)
+		h.flowEnded(w, r, page.Return)
 	case errors.Is(err, auth.ErrWrongCode):
 		msg := msgCodeWrong
 		if strings.TrimSpace(code) == "" {
@@ -84,7 +84,7 @@ func (h *handler) renderNewPassword(w http.ResponseWriter, r *http.Request, st *
 	p, err := h.auth.NewPasswordPage(r.Context(), flowOf(r))
 	switch {
 	case errors.Is(err, auth.ErrPendingInvalid):
-		h.flowEnded(w, "")
+		h.flowEnded(w, r, "")
 	case err != nil:
 		h.fail(w, r, err)
 	default:
@@ -120,7 +120,7 @@ func (h *handler) newPassword(w http.ResponseWriter, r *http.Request, st *state)
 	case errors.As(err, &pe):
 		h.renderNewPassword(w, r, st, http.StatusBadRequest, &view{Error: pe.Reason, Field: "new"})
 	case errors.Is(err, auth.ErrPendingInvalid):
-		h.flowEnded(w, ret)
+		h.flowEnded(w, r, ret)
 	case err != nil:
 		h.fail(w, r, err)
 	default:

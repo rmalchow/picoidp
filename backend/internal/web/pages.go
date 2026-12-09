@@ -198,10 +198,11 @@ func (h *handler) continueFlow(w http.ResponseWriter, out auth.Outcome, ret stri
 }
 
 // flowEnded answers a step whose flow is missing, expired or void: the flow cookie goes and the
-// browser starts again at the first page.
-func (h *handler) flowEnded(w http.ResponseWriter, ret string) {
+// browser starts again at the first page, which never resumes the remembered sign-in by itself
+// there and stays forced for a forced flow (remember-me design.md Decision 7).
+func (h *handler) flowEnded(w http.ResponseWriter, r *http.Request, ret string) {
 	clearSignIn(w)
-	redirect(w, "/login?return="+url.QueryEscape(safeReturn(ret)))
+	redirect(w, backToLogin(safeReturn(ret), h.auth.Flags(flowOf(r)).Forced))
 }
 
 // signInName is the name the first page sealed; without one (none, expired) the request is
@@ -209,7 +210,7 @@ func (h *handler) flowEnded(w http.ResponseWriter, ret string) {
 func (h *handler) signInName(w http.ResponseWriter, r *http.Request) (string, bool) {
 	name, ok := h.auth.SignInName(flowOf(r))
 	if !ok {
-		redirect(w, "/login?return="+url.QueryEscape(safeReturn(r.FormValue("return"))))
+		redirect(w, backToLogin(safeReturn(r.FormValue("return")), h.auth.Flags(flowOf(r)).Forced))
 	}
 	return name, ok
 }
@@ -338,7 +339,7 @@ func (h *handler) forgot(w http.ResponseWriter, r *http.Request, st *state) {
 	var th *auth.ThrottledError
 	switch {
 	case errors.Is(err, auth.ErrPendingInvalid):
-		h.flowEnded(w, ret)
+		h.flowEnded(w, r, ret)
 	case errors.As(err, &th):
 		h.throttled(w, r, st, th.RetryAfter)
 	case err != nil:

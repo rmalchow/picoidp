@@ -23,6 +23,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"gitlab.rand0m.me/share/idp/backend/internal/clientaddr"
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
 )
 
@@ -294,8 +295,11 @@ func TestRememberReplaced(t *testing.T) {
 			t.Errorf("events: %+v", evs)
 		}
 		amr, factors := withoutMail("pwd mail mfa", "password mail")
-		if amr != "pwd" && amr != "pwd mfa" || factors != "password" {
+		if amr != "pwd" || factors != "password" {
 			t.Errorf("without mail: %q %q", amr, factors)
+		}
+		if amr, factors := withoutMail("pwd otp mail mfa", "password totp mail"); amr != "pwd otp mfa" || factors != "password totp" {
+			t.Errorf("without mail, TOTP kept: %q %q", amr, factors)
 		}
 		tok, err := f.s.sealFlow(flowState{B: true, Q: []byte{1}, O: true})
 		if err != nil {
@@ -467,6 +471,7 @@ func TestResumeRefused(t *testing.T) {
 // or a forced sign-in where those fail (tasks 2.14).
 func TestResumeConditions(t *testing.T) {
 	each(t, func(t *testing.T, f *fixture) {
+		f.counting()
 		f.remembering(t)
 		f.bob(t)
 		key := newBrowserKey(t)
@@ -539,6 +544,9 @@ func TestResumeConditions(t *testing.T) {
 		var th *ThrottledError
 		if _, err := f.s.Resume(ctx, req, "", "stale", "", wikiReturn); !errors.As(err, &th) {
 			t.Errorf("61st post: %v", err)
+		}
+		if c := f.counts(t); c["resume/throttled"] != 1 {
+			t.Errorf("counts: %v", c)
 		}
 		if n, e := decide("", wikiReturn, false), decide("", wikiReturn, true); n != ResumeLogin || e != ResumeChallenge {
 			t.Errorf("exhausted: %d %d", n, e)
@@ -689,6 +697,191 @@ func TestRememberUpgrade(t *testing.T) {
 		})
 		if err != nil || f.row(t, *req.Remembered).Factors != "password totp" {
 			t.Errorf("bob's upgrade touched alice's row: %v", err)
+		}
+	})
+}
+
+// TestResumeRechecks: the post re-checks what the page decided: an email no longer verified and My
+// profile's floor raised lead to the password page, the row kept; the resumed session holds no
+// recent proof, so a removal in My profile asks for one (review L1, L2).
+func TestResumeRechecks(t *testing.T) {
+	each(t, func(t *testing.T, f *fixture) {
+		f.counting()
+		f.secondFactors(t)
+		key := newBrowserKey(t)
+		o, req := f.rememberMe(t, "alice", "/profile/", key, "")
+		f.enrolTOTP(t, f.cur(t, o.Cookie))
+		id := *req.Remembered
+		post := func() Resumed {
+			t.Helper()
+			d, err := f.s.StartResume(ctx, req, "", "/profile/", true)
+			if err != nil || d.Next != ResumeChallenge {
+				t.Fatalf("start: %+v %v", d, err)
+			}
+			r, err := f.s.Resume(ctx, req, "", d.Challenge, key.sign(t, d.Challenge, id), "/profile/")
+			if err != nil {
+				t.Fatal(err)
+			}
+			return r
+		}
+		// Unverified between the page and the post.
+		d, _ := f.s.StartResume(ctx, req, "", "/profile/", true)
+		f.gdb.Table("directory_objects").Where("id = ?", f.alice.ID).Update("email_verified", false)
+		if r, _ := f.s.Resume(ctx, req, "", d.Challenge, key.sign(t, d.Challenge, id), "/profile/"); r.Next != ResumePassword || r.Clear || f.row(t, id) == nil {
+			t.Errorf("unverified at the post: %+v", r)
+		}
+		f.gdb.Table("directory_objects").Where("id = ?", f.alice.ID).Update("email_verified", true)
+		// The floor raised between the page and the post.
+		d, _ = f.s.StartResume(ctx, req, "", "/profile/", true)
+		f.secondFactors(t, "totp")
+		if r, _ := f.s.Resume(ctx, req, "", d.Challenge, key.sign(t, d.Challenge, id), "/profile/"); r.Next != ResumePassword || f.row(t, id) == nil {
+			t.Errorf("floor raised at the post: %+v", r)
+		}
+		f.secondFactors(t)
+		// A row with a recent proof time: the resumed session has none.
+		now := f.s.ts()
+		f.gdb.Model(&Remembered{}).Where("id = ?", id).Update("proved_at", now)
+		r := post()
+		cur := f.cur(t, r.Cookie)
+		if r.Next != ResumeDone || cur.Session.ProvedAt != nil || f.s.Proved(cur) {
+			t.Fatalf("resumed: %+v %+v", r, cur.Session)
+		}
+		if err := f.s.RemoveTOTP(ctx, cur); !errors.Is(err, ErrProofRequired) {
+			t.Errorf("removal after a resume: %v", err)
+		}
+		if c := f.counts(t); c["signin/success"] != 1 || c["resume/success"] != 1 {
+			t.Errorf("counts: %v", c)
+		}
+	})
+}
+
+// TestRememberUpgradeThroughStepUp: a step-up in the remembered browser writes the gained kind into
+// the row, the next resume brings it; a mail code is never written back.
+func TestRememberUpgradeThroughStepUp(t *testing.T) {
+	each(t, func(t *testing.T, f *fixture) {
+		f.remembering(t)
+		key := newBrowserKey(t)
+		o, req := f.rememberMe(t, "alice", "/profile/", key, "")
+		seed, _ := f.enrolTOTP(t, f.cur(t, o.Cookie))
+		cur := f.cur(t, o.Cookie)
+		*f.clock = f.clock.Add(time.Minute)
+		if _, err := f.s.StepUp(ctx, cur, o.Cookie, "", Factor{Method: MethodTOTP, Code: f.code(seed, 0)}, req); err != nil {
+			t.Fatal(err)
+		}
+		row := f.row(t, *req.Remembered)
+		if row.Factors != "password totp" || !strings.Contains(row.AMR, "otp") {
+			t.Fatalf("written back: %+v", row)
+		}
+		r, err := f.resumeOf(t, req, "", wikiReturn, key)
+		if err != nil || r.Next != ResumeDone {
+			t.Fatal(r, err)
+		}
+		if s := f.sessionOf(t, r.Cookie, f.s.mustApp(t, wikiReturn)); s == nil || s.Factors != "password totp" {
+			t.Errorf("resumed session: %+v", s)
+		}
+		// Mail alone gained: nothing written.
+		err = f.gdb.Transaction(func(tx *gorm.DB) error {
+			return f.s.upgradeRemembered(tx, f.alice, req, methods{AMR: "mail mfa", Factors: "mail"})
+		})
+		if err != nil || f.row(t, *req.Remembered).Factors != "password totp" {
+			t.Errorf("mail written back: %v %+v", err, f.row(t, *req.Remembered))
+		}
+		// A session with a mail code: remembered without it.
+		var made Remembered
+		err = f.gdb.Transaction(func(tx *gorm.DB) error {
+			c, err := f.s.makeRemembered(tx, f.alice, Session{AMR: "pwd mail mfa", Factors: "password mail", AuthTime: f.s.ts()}, b64(t, key.spki(t)), Requester{}, "profile")
+			if err != nil || c == "" {
+				return errors.New("no row")
+			}
+			return tx.Where("id = ?", *f.s.OpenRemembered(c)).Take(&made).Error
+		})
+		if err != nil || made.Factors != "password" || made.AMR != "pwd" {
+			t.Errorf("mail fallback remembered: %+v %v", made, err)
+		}
+	})
+}
+
+// TestRememberSliding: every resume moves the end to 7 days later; there is no maximum age.
+func TestRememberSliding(t *testing.T) {
+	each(t, func(t *testing.T, f *fixture) {
+		f.remembering(t)
+		key := newBrowserKey(t)
+		_, req := f.rememberMe(t, "alice", "/profile/", key, "")
+		made := f.row(t, *req.Remembered)
+		for range 4 {
+			*f.clock = f.clock.Add(6 * 24 * time.Hour)
+			r, err := f.resumeOf(t, req, "", wikiReturn, key)
+			if err != nil || r.Next != ResumeDone {
+				t.Fatalf("resume after %s: %+v %v", f.clock.Sub(made.CreatedAt), r, err)
+			}
+			f.gdb.Where("user_id = ?", f.alice.ID).Delete(&Session{})
+		}
+		row := f.row(t, *req.Remembered)
+		if !row.ExpiresAt.Equal(f.s.ts().Add(RememberTTL)) || !row.AuthTime.Equal(made.AuthTime) {
+			t.Errorf("slid: %+v", row)
+		}
+		// 7 days without use: gone.
+		*f.clock = f.clock.Add(RememberTTL + time.Second)
+		if v, _ := f.s.Remembered(ctx, req.Remembered); v != nil {
+			t.Error("valid after 7 days unused")
+		}
+	})
+}
+
+// TestRememberPasskeySignIn: a passkey sign-in carries the choice of the first page.
+func TestRememberPasskeySignIn(t *testing.T) {
+	each(t, func(t *testing.T, f *fixture) {
+		f.passkeySignIn(t, true)
+		k, _, err := f.registerKind(t, f.current(t), true, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		po, err := f.s.LoginPasskeyOptions(ctx, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := requester
+		req.Choice = Choice{Remember: true, Key: newBrowserKey(t).spki(t)}
+		out, err := f.s.PasskeyLogin(ctx, "", po.State, k.Assert(po.JSON, true), "/profile/", req, "")
+		if err != nil || out.Cookie == "" || out.Remember == "" {
+			t.Fatalf("passkey: %+v %v", out, err)
+		}
+		row := f.row(t, *f.s.OpenRemembered(out.Remember))
+		if row == nil || !row.Factors.Has(directory.FactorPasskeyAlone) {
+			t.Errorf("row: %+v", row)
+		}
+	})
+}
+
+// TestRememberAuditAddress: the events carry the client address the request's context gives, none
+// where IDP_AUDIT_CLIENT_ADDRESS=none gives none.
+func TestRememberAuditAddress(t *testing.T) {
+	each(t, func(t *testing.T, f *fixture) {
+		for _, addr := range []string{"203.0.113.7", ""} {
+			c := clientaddr.With(ctx, addr)
+			r := requester
+			r.Choice = Choice{Remember: true, Key: newBrowserKey(t).spki(t)}
+			if _, err := f.s.Login(c, "", "alice", "correct horse battery", "/profile/", r, ""); err != nil {
+				t.Fatal(err)
+			}
+			evs := f.action(t, "remember.create")
+			got := evs[len(evs)-1].ClientAddr
+			if addr == "" && got != nil || addr != "" && (got == nil || *got != addr) {
+				t.Errorf("address %q: %v", addr, got)
+			}
+		}
+	})
+}
+
+// TestForgetDeletedUser: × for a user deleted meanwhile ends nothing more and fails nothing.
+func TestForgetDeletedUser(t *testing.T) {
+	each(t, func(t *testing.T, f *fixture) {
+		_, req := f.rememberMe(t, "alice", "/profile/", newBrowserKey(t), "")
+		if err := f.dir.DeleteUser(ctx, directory.System, f.alice.ID); err != nil {
+			t.Fatal(err)
+		}
+		if fg, err := f.s.Forget(ctx, req, "", "page"); err != nil || len(fg.Sessions) != 0 {
+			t.Errorf("forget: %+v %v", fg, err)
 		}
 	})
 }

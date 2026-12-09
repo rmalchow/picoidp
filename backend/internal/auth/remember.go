@@ -165,10 +165,11 @@ type FlowFlags struct {
 	Forced   bool
 }
 
-// Flags reads the flags of an open flow; zero for none.
+// Flags reads the flags of a flow, also an expired one (they grant nothing; they keep the way
+// back to the first page forced); zero for none.
 func (s *Service) Flags(token string) FlowFlags {
 	var st flowState
-	if token == "" || s.cfg.Keys.Open(flowPurpose, token, &st) != nil {
+	if token == "" || s.cfg.Keys.OpenStale(flowPurpose, token, &st) != nil {
 		return FlowFlags{}
 	}
 	return FlowFlags{Remember: st.B, Link: st.E != "" || st.X != uuid.Nil, Forced: st.O}
@@ -281,9 +282,17 @@ func withoutMail(amr string, f directory.Factors) (string, directory.Factors) {
 			kinds = append(kinds, k)
 		}
 	}
+	// "mfa" stays only while a kind besides the password does: a mail fallback's "mfa" was the
+	// mail's.
+	second := false
+	for _, k := range kinds {
+		if k != directory.FactorPassword {
+			second = true
+		}
+	}
 	var ms []string
 	for m := range strings.FieldsSeq(amr) {
-		if m != "mail" {
+		if m != "mail" && (m != "mfa" || second) {
 			ms = append(ms, m)
 		}
 	}
@@ -519,13 +528,9 @@ func (s *Service) DecideResume(ctx context.Context, requester Requester, cookie,
 		out.Next = ResumeStepUp
 		return out, nil
 	}
-	short := false
-	if app == AppProfile {
-		pol, err := s.dir.Policy(ctx)
-		if err != nil {
-			return out, err
-		}
-		short = !pol.Floor().Meets(v.Row.Factors)
+	short, err := s.shortOfProfileFloor(ctx, v, ret)
+	if err != nil {
+		return out, err
 	}
 	if !v.Resumable || short {
 		if !explicit {
@@ -548,6 +553,20 @@ func (s *Service) DecideResume(ctx context.Context, requester Requester, cookie,
 	}
 	out.Next = ResumeChallenge
 	return out, nil
+}
+
+// shortOfProfileFloor reports whether ret is My profile's and the remembered sign-in's factor kinds
+// do not meet the server's sign-in setting.
+func (s *Service) shortOfProfileFloor(ctx context.Context, v *RememberedView, ret string) (bool, error) {
+	app, err := s.appOf(ctx, ret)
+	if err != nil || app != AppProfile {
+		return false, err
+	}
+	pol, err := s.dir.Policy(ctx)
+	if err != nil {
+		return false, err
+	}
+	return !pol.Floor().Meets(v.Row.Factors), nil
 }
 
 // StartResume is DecideResume with the challenge issued where it decides one: 256 random bits,
@@ -601,6 +620,7 @@ const SignatureNone = "nokey"
 // the count is a *ThrottledError.
 func (s *Service) Resume(ctx context.Context, requester Requester, cookie, challenge, signature, ret string) (Resumed, error) {
 	if wait, _ := s.throttle.Rate("resume:"+AddrKey(requester.Addr), ResumeRate, time.Minute, s.now()); wait > 0 {
+		s.count(stepResume, "throttled")
 		return Resumed{}, &ThrottledError{wait}
 	}
 	if requester.Remembered == nil {
@@ -634,6 +654,16 @@ func (s *Service) Resume(ctx context.Context, requester Requester, cookie, chall
 		}
 		return Resumed{Next: ResumePassword, Flow: flow, Clear: clear}, err
 	}
+	// What the page decided may have changed since: an email no longer verified, My profile's
+	// floor raised. Then the password page, the row kept (design.md Decision 7).
+	if !v.Resumable {
+		return toPassword(false)
+	}
+	if short, err := s.shortOfProfileFloor(ctx, v, ret); err != nil {
+		return Resumed{}, err
+	} else if short {
+		return toPassword(false)
+	}
 	if signature == "" {
 		return toPassword(false)
 	}
@@ -655,10 +685,9 @@ func (s *Service) Resume(ctx context.Context, requester Requester, cookie, chall
 		s.count(stepResume, "failure")
 		return toPassword(true)
 	}
+	// No proof time: a recent proof stays with the application it was given for (design.md
+	// Decision 10); after a resume "Confirm it's you" asks.
 	m := methods{AMR: v.Row.AMR, Factors: v.Row.Factors}
-	if v.Row.ProvedAt != nil {
-		m.ProvedAt = *v.Row.ProvedAt
-	}
 	row := v.Row
 	in, err := s.completeLogin(ctx, v.User, "", m, v.Row.AuthTime, ret, requester, cookie, nil, rememberOpts{resume: &row})
 	switch {
@@ -696,14 +725,18 @@ func (s *Service) Forget(ctx context.Context, requester Requester, cookie, via s
 		if err := tx.Where("id = ?", rows[0].ID).Delete(&Remembered{}).Error; err != nil {
 			return err
 		}
-		u, err := s.dir.User(ctx, out.UserID)
-		if err != nil {
-			return err
-		}
 		if th := cookieHash(cookie); th != "" {
 			if err := tx.Model(&Session{}).Where("token_hash = ? AND user_id = ?", th, out.UserID).Pluck("id", &out.Sessions).Error; err != nil {
 				return err
 			}
+		}
+		// The user, read in this transaction: one deleted meanwhile took the row with it, and
+		// there is nobody to record it for.
+		u, err := directory.LoadUser(tx, out.UserID)
+		if errors.Is(err, directory.ErrNotFound) {
+			return nil
+		} else if err != nil {
+			return err
 		}
 		return s.dir.Record(tx, actorOf(u), "remember.forget", u.ID, directory.KindUser, nil, map[string]any{"via": via})
 	})
