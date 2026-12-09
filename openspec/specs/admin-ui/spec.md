@@ -10,7 +10,7 @@ path whose last segment has a file extension and that names no such file SHALL b
 other path under `/admin/` SHALL be answered with the app's entry page when the request carries a valid
 admin session of the admin API's caller, and SHALL otherwise start the admin entry, `/admin/login` on
 the same host with that path and its query as the return target, in both layouts; a session that falls short of the
-sign-in setting is stepped up, or sent to the enrolment, by the authorization of that entry. Every
+admin app's effective requirement is stepped up, or sent to the enrolment, by the authorization of that entry. Every
 response of the app SHALL carry the headers the profile app's responses carry. One build of the app
 SHALL serve both layouts: every URL the app requests or links to on its own host SHALL be
 host-relative, and its only absolute link SHALL be the profile app's URL as the admin API returns it.
@@ -36,16 +36,16 @@ host-relative, and its only absolute link SHALL be the profile app's URL as the 
 - **THEN** the admin app works at `<base URL>/admin/` in the first and at `<admin URL>/admin/` in the second
 
 #### Scenario: Second factor to be entered
-- **WHEN** `second_factors` is `[totp, passkey]`, and alice, who has a TOTP secret, enters the admin app with an idp session of `password`
+- **WHEN** the server requires no second factor, and alice, who has a TOTP secret, enters the admin app with an idp session of `password`
 - **THEN** the entry's authorization sends her to the step-up, and after her code the admin app is served
 
 #### Scenario: No second factor yet
-- **WHEN** `second_factors` is `[totp, passkey]`, and bob, who has none, enters the admin app with a valid idp session
+- **WHEN** `second_factor_methods` is `[totp, passkey]`, and bob, who has none, enters the admin app with a valid idp session
 - **THEN** the response is the page saying that the administration needs a second factor, linking to the enrolment link adding one with the entry's authorization as return target
 
 #### Scenario: After a passwordless profile sign-in
-- **WHEN** `passkey_sign_in` is on, and alice, an administrator, signed in to My profile with her security key and its PIN a minute ago
-- **THEN** `/admin/` serves the admin app after the entry's redirects, without a form, whatever second factors are on
+- **WHEN** `passkey_first_factor` is on, `admin_refuse_passkey_alone` is off, and alice, an administrator, signed in to My profile with her security key and its PIN a minute ago
+- **THEN** `/admin/` serves the admin app after the entry's redirects, without a form, whatever second-factor methods are on
 
 #### Scenario: Deep link keeps its query
 - **WHEN** `GET /admin/audit?from=2026-12-01` arrives without an admin session
@@ -309,7 +309,7 @@ confirmation naming the user, when the caller holds `write` on it, whatever othe
 
 ### Requirement: Client editor
 The app SHALL edit every client setting the admin API exposes in one section, grouped under Identity,
-URLs, Protocol and Lifetimes in that order, keep the client id and confidentiality read-only after
+URLs, Protocol, Sign-in requirement and Lifetimes in that order, keep the client id and confidentiality read-only after
 creation, show the launch URL as a link opening in a new browsing context, and change the client's
 principals as their own operation, offering users, groups and folders. The principals SHALL be listed under
 "Who may sign in" as entity chips in a paged list, newest first, filterable by kind and by text, the list
@@ -320,6 +320,13 @@ the groups claim, each with its label beside its controls and both labels in one
 SHALL be shown as one row of toggles, one per grant type, in the same places whether viewed or edited; a grant type the client
 cannot be given SHALL be shown, in both modes, as a disabled toggle whose reason is both shown on pointing
 and part of its accessible name.
+Sign-in requirement SHALL hold toggles for requiring a second factor, the second-factor methods
+(Authenticator app, Passkey; none on meaning the server's), passkeys only with a PIN or biometric,
+refusing a passkey alone and refusing the mail code, in the same places whether viewed or edited. A
+toggle whose effect the server already enforces, by the client's `server_requirement`, SHALL be shown
+on and disabled with that reason, and a method or refusal the server does not offer SHALL be shown off
+and disabled with that reason, each reason both shown on pointing and part of its accessible name. A
+stored method the server no longer allows SHALL be shown with a warning that it no longer counts.
 The device authorization grant SHALL be shown among them as not supported. Whether the client sends the groups claim SHALL be a
 toggle sharing one field with the groups format, the format disabled while the toggle is off. A client secret returned on creation or rotation SHALL be
 shown once with a warning that it cannot be shown again, and SHALL be kept only in the view that shows it:
@@ -332,7 +339,7 @@ of a PNG, JPEG or WebP image.
 
 #### Scenario: Settings grouped
 - **WHEN** the client `wiki` is opened
-- **THEN** Identity holds the client id, display name and confidentiality; URLs the launch URL, redirect URIs and post-logout redirect URIs; Protocol the grant types and, in one field, the groups claim toggle and format, each row labelled beside its controls; Lifetimes the four lifetimes
+- **THEN** Identity holds the client id, display name and confidentiality; URLs the launch URL, redirect URIs and post-logout redirect URIs; Protocol the grant types and, in one field, the groups claim toggle and format, each row labelled beside its controls; Sign-in requirement its five settings; Lifetimes the four lifetimes
 
 #### Scenario: Grant types in one row
 - **WHEN** an administrator holding `write` on the confidential client `wiki` chooses to edit it
@@ -373,6 +380,18 @@ of a PNG, JPEG or WebP image.
 #### Scenario: Groups not sent
 - **WHEN** an administrator edits the client `wiki` and switches off "Send groups claim"
 - **THEN** the groups format beside it is disabled, and saving sends `{"send_groups": false}`
+
+#### Scenario: Requirement edited
+- **WHEN** an administrator edits GitLab, switches on "Require a second factor" and the Passkey method, and saves
+- **THEN** the update sends `{"require_second_factor": true, "second_factor_methods": ["passkey"]}`
+
+#### Scenario: Already required by the server
+- **WHEN** the server requires a second factor and an administrator edits Harbor
+- **THEN** "Require a second factor" is shown on and disabled, named as required by the server
+
+#### Scenario: Method the server does not offer
+- **WHEN** the server's `second_factor_methods` is `[totp]` and an administrator edits Harbor
+- **THEN** the Passkey method is shown off and disabled, named as not offered by the server, and refusing the mail code is disabled while the server offers no mail fallback
 
 #### Scenario: Logo searched and picked
 - **WHEN** an administrator holding `write` on `ha` opens its logo choice, types `home` and picks Home Assistant
@@ -1136,20 +1155,29 @@ are, the preview as wide as the fields, its page keeping its proportions as it s
 - **THEN** crm's preview draws its heading, message and button in Noto Sans, and the default's preview stays in Roboto Condensed
 
 ### Requirement: Sign-in policy editing
-The Sign-in tab of the Settings page SHALL show the sign-in setting in two sections, "Sign-in" and
-"Sign-up", each edited through an edit that is saved or cancelled as a whole, one section at a time, a
+The Sign-in tab of the Settings page SHALL show the sign-in setting in three sections, "Sign-in", "Admin
+app" and "Sign-up", each edited through an edit that is saved or cancelled as a whole, one section at a time, a
 save sending only that section's fields that differ from the setting as loaded. The same controls SHALL
 be shown in the same places outside and during editing, disabled outside editing. Sign-in SHALL hold
 two rows of toggles: "First factor", with Password always on and not editable and "Passkey alone"
-(`passkey_sign_in`); and "Second factor", with Authenticator app, Passkey and Code by mail
-(`second_factors`). Each control SHALL show the value
-that applies, the built-in one where nothing is stored. Below the rows, a table SHALL say, for each
-way of signing in (password; password and authenticator or recovery code; password and passkey;
-password and code by mail; passkey alone), whether it gets in, following the values being edited.
+(`passkey_first_factor`); and "Second factor", with Required (`second_factor_required`), Authenticator
+app and Passkey (`second_factor_methods`), "Passkeys only with PIN or biometric"
+(`second_factor_user_verification`) and "Email a code to users without one" (`mail_fallback`).
+Each control SHALL show the value that applies, the built-in one where nothing is stored. Below the
+rows, a table SHALL say, for each way of signing in (password; password and authenticator or recovery
+code; password and passkey; password and code by mail, for a user holding no factor that counts; passkey
+alone), whether it gets in where an application adds nothing, following the values being edited.
+Admin app SHALL show "Second factor" as required, on and never editable, or, where configuration set
+`admin_require_second_factor` false, off with a lock pill naming its source, and toggles for its methods
+(`admin_second_factor_methods`, none on meaning the server's), passkeys only with a PIN or biometric
+(`admin_require_user_verification`), refusing a passkey alone (`admin_refuse_passkey_alone`) and
+refusing the mail code (`admin_refuse_mail_fallback`), each shown disabled with the reason where the
+server does not offer or already enforces it.
 While Sign-in is edited, the section SHALL say how many enabled users would need to add another factor
 under the edited switches compared with those loaded, from `enrolment`, when any would, and a line SHALL
 say that only a setting the caller's own sign-in meets can be saved, naming
-`IDP_SETTING_SECOND_FACTORS` as the way back. The sign-up booleans SHALL be toggles. A configured field
+`IDP_SETTING_SECOND_FACTOR_METHODS` and `IDP_SETTING_ADMIN_SECOND_FACTOR_METHODS` as the way back; the
+same line SHALL stand in Admin app while it is edited. The sign-up booleans SHALL be toggles. A configured field
 SHALL show its value with a lock pill, marked as set by configuration and naming the variable or the
 settings file, in a disabled control, and SHALL never be sent; a section whose fields are all
 configured SHALL offer no edit. The sign-up folder SHALL be shown as the folder, as none, or as
@@ -1161,10 +1189,10 @@ without `write` on the root folder.
 
 #### Scenario: Built-in values shown
 - **WHEN** nothing is stored or configured and the Settings page is opened
-- **THEN** Authenticator app and Passkey are on, Code by mail and Passkey alone are off, and the table says that a password alone does not get in but adds a second factor, and that a password with an authenticator code or a passkey gets in
+- **THEN** Required, Authenticator app and Passkey are on, the mail code and Passkey alone are off, and the table says that a password alone does not get in but adds a second factor, and that a password with an authenticator code or a passkey gets in
 
 #### Scenario: Table follows the edit
-- **WHEN** an administrator edits Sign-in and switches off Authenticator app and Passkey
+- **WHEN** an administrator edits Sign-in and switches off Required
 - **THEN** the table says that a password alone gets in, before anything is saved
 
 #### Scenario: Users who would need another factor
@@ -1172,8 +1200,8 @@ without `write` on the root folder.
 - **THEN** the section says "12 users would need to add another factor."
 
 #### Scenario: Only the changed field
-- **WHEN** an administrator edits Sign-in, switches on Code by mail and saves
-- **THEN** `PATCH /api/policy` is sent with `{"second_factors": ["totp", "passkey", "mail"]}`
+- **WHEN** an administrator edits Sign-in, switches on "Email a code to users without one" and saves
+- **THEN** `PATCH /api/policy` is sent with `{"mail_fallback": true}`
 
 #### Scenario: Same controls in both modes
 - **WHEN** the Settings page is opened and an administrator then edits Sign-in
@@ -1182,6 +1210,10 @@ without `write` on the root folder.
 #### Scenario: Setting the caller would not meet
 - **WHEN** an administrator whose session's factors are `password totp` switches off Authenticator app and saves
 - **THEN** the refusal is shown at the second factors, and Sign-in stays being edited
+
+#### Scenario: Admin app made stricter
+- **WHEN** an administrator edits Admin app, switches on only Passkey among its methods and saves
+- **THEN** `PATCH /api/policy` is sent with `{"admin_second_factor_methods": ["passkey"]}`, and Required stays on and not editable
 
 #### Scenario: Read-only setting
 - **WHEN** walter, holding `read` but not `write` on the root folder, sees the sign-in setting
@@ -1200,8 +1232,8 @@ without `write` on the root folder.
 - **THEN** the folder is shown as deleted and the Sign-up section warns that nobody can sign up
 
 #### Scenario: Configured second factors
-- **WHEN** `IDP_SETTING_SECOND_FACTORS=passkey` is set and an administrator holding `write` on the root folder opens the Sign-in tab
-- **THEN** only Passkey is on among the second factors, disabled, with a lock pill marked as set by `IDP_SETTING_SECOND_FACTORS`
+- **WHEN** `IDP_SETTING_SECOND_FACTOR_METHODS=passkey` is set and an administrator holding `write` on the root folder opens the Sign-in tab
+- **THEN** only Passkey is on among the second-factor methods, disabled, with a lock pill marked as set by `IDP_SETTING_SECOND_FACTOR_METHODS`
 
 ### Requirement: Dates in the browser's time zone
 The app SHALL show times and dates in the browser's time zone, times found in an audit event's detail

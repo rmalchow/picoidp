@@ -114,8 +114,8 @@ without a password and with its email verified, in one transaction with its audi
 and record that it signed up and that its email was verified by the sign-up. Where the effective `require_approval` is false, the user SHALL be
 approved at creation and the response SHALL continue in the sign-in flow for the user at the choice of a
 new password, the email step counting as done and the pending sign-up's return target as the flow's,
-so that the session is created only once the password is set and what the sign-in setting requires is
-enrolled; the password set there SHALL be audited with the detail `{"via":"signup"}`. Where it is
+so that the session is created only once the password is set and what the return target's effective
+requirement asks is enrolled; the password set there SHALL be audited with the detail `{"via":"signup"}`. Where it is
 true, the user SHALL await approval and the response SHALL be
 a page saying so.
 
@@ -128,7 +128,7 @@ a page saying so.
 - **THEN** nina exists in the sign-up folder, approved, with her email verified and no password, no session is created yet, and the browser is sent to choose a new password in the sign-in flow without being asked for a mail code
 
 #### Scenario: Sign-in after the password
-- **WHEN** nina, sent on from her link while the sign-in setting requires a second factor, chooses a password
+- **WHEN** nina, sent on from her link with GitLab's authorization request as return target while GitLab requires a second factor, chooses a password
 - **THEN** she is asked to enrol a second factor, and once enrolled the browser holds a session of nina and is sent to the return target
 
 #### Scenario: Created awaiting approval
