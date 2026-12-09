@@ -69,68 +69,117 @@ What each secret protects and how to rotate it: [Keys and secrets](/docs/admin/k
 ### How strongly users sign in
 
 How users must sign in is a setting, not a variable of its own: **Settings › Sign-in** in the
-admin app, or `IDP_SETTING_SECOND_FACTORS` and `IDP_SETTING_PASSKEY_SIGN_IN` below (or
-`second_factors` and `passkey_sign_in` in the [settings file](/docs/admin/preconfigured-settings/)).
-It is one setting for the whole server: every application, My profile and the admin app are judged
-by the same switches.
+admin app, or the `IDP_SETTING_…` variables below (or the same field names in the
+[settings file](/docs/admin/preconfigured-settings/)). The server's setting is the **floor**: every
+application, My profile and the admin app start from it. Each client can only **tighten** it, in its
+own sign-in requirement in the admin app (never by configuration); the admin app always requires a
+second factor and has fields of its own. Users' view of the same:
+[Sign-in policy](/docs/users/sign-in-policy/).
 
-| Switch | Value | Built-in | Meaning |
+| Switch | Field | Built-in | Meaning |
 |---|---|---|---|
 | Password | none | always on | The first factor; cannot be switched off. |
-| Passkey alone | `passkey_sign_in` | `false` | A passkey with PIN, fingerprint or face signs in alone and counts as both factors. |
-| Authenticator app | `totp` in `second_factors` | on | A TOTP code after the password; recovery codes count only while this is on. |
-| Passkey | `passkey` in `second_factors` | on | Any passkey after the password. |
-| Code by mail | `mail` in `second_factors` | off | A six-digit code mailed after the password, offered only to users holding no TOTP secret or passkey of a method switched on; at most 1 a minute and 10 a day per user. |
+| Passkey alone | `passkey_first_factor` | `false` | A passkey with PIN, fingerprint or face signs in alone and counts as both factors. |
+| Required | `second_factor_required` | `true` | Every sign-in needs a second factor. |
+| Authenticator app, Passkey | `second_factor_methods` | `totp,passkey` | The methods users may enrol and that count as second factor; recovery codes count with `totp`. `none` (file: `[]`): nobody can enrol one. |
+| Passkeys only with PIN or biometric | `second_factor_user_verification` | `false` | A passkey counts as second factor only when it answered with user verification. |
+| Email a code to users without one | `mail_fallback` | `false` | A user holding **no factor that counts** for the target may pass a second-factor requirement with a six-digit code mailed after the password; at most 1 a minute and 10 a day per user. |
 
-While **any** second factor is on, every sign-in needs one of them; with none on
-(`IDP_SETTING_SECOND_FACTORS=none`, `second_factors: []`), a password alone gets in. Requiring a
-passkey means only `passkey`. Code by mail is the weakest: whoever reads the mailbox can also reset
-the password.
+The admin app's fields (Settings › Sign-in › Admin app) only tighten, for the admin app alone:
 
-`passkey_sign_in` ("Passkey alone"):
+| Field | Built-in | Meaning |
+|---|---|---|
+| `admin_second_factor_methods` | empty: the server's | Only these of the server's methods count for the admin app. |
+| `admin_require_user_verification` | `false` | A passkey counts for the admin app only with user verification. |
+| `admin_refuse_passkey_alone` | `false` | A passkey-alone session signs in again with the password before entering the admin app. |
+| `admin_refuse_mail_fallback` | `false` | The mail code does not count for the admin app. |
+| `admin_require_second_factor` | `true` | **Configuration only** (break-glass): the admin app requires a second factor. Never stored; the admin API refuses writing it with 409. Set it to `false` only to get back in, see [Troubleshooting](/docs/admin/troubleshooting/#locked-out-of-the-admin-app). |
+
+**Required** and the methods are separate: with `second_factor_required=false` and both methods on, a
+password alone gets in for a user without a second factor, while a user who enrolled one is still
+asked for it at every sign-in. Code by mail is the weakest: whoever reads the mailbox can also reset
+the password; it is offered only to users holding nothing that counts, never instead of a factor
+they hold.
+
+`passkey_first_factor` ("Passkey alone"):
 
 - `false`: the sign-in pages show no "Sign in with a passkey"; every passkey, with PIN or not, counts
   only after the password.
 - `true`: a passkey answering with user verification (PIN, fingerprint, face) signs in alone and gets
-  in whatever `second_factors` says. A passkey only touched (a security key without PIN) never signs
-  in alone. Whether a passkey is a security key or synced to a cloud account plays no part.
+  in wherever the target accepts a passkey alone (a client or the admin app can refuse it). A passkey
+  only touched (a security key without PIN) never signs in alone. Whether a passkey is a security key
+  or synced to a cloud account plays no part.
 - Switching it from `true` to `false` ends every session and sign-in made without a password; those
   users sign in with their password next time.
 - The idp asks the browser for user verification as follows: **required** for a passkey sign-in
-  without a password, **discouraged** at the second-factor step (a touch is enough there),
-  **preferred** when a passkey is registered. Adding a passkey in the sign-in does not depend on
-  either setting.
+  without a password; **preferred** at the second-factor step (a touch is still accepted there as the
+  user's held factor; an answer with verification is recorded as `passkey_uv`); **required** at
+  registration and step-up where the target requires verification, **preferred** otherwise.
 
 Each sign-in stores the **kinds of factor** it proved (`password`, `totp`, `recovery`, `passkey`,
-`passkey_alone`, `mail`) on the session and on every application sign-in made from it.
-Authorization, code exchange, refresh, introspection and every admin request compare those kinds
-with the switches **as they are now**. Switching a method off makes its factors stop counting at
-once: a refresh resting on them is refused with `invalid_grant` (the grant is kept, and works again if
-the method is switched back on). A session that does not meet the setting still opens My profile; for
-an application or the admin app it is sent to the second step (`/login/mfa`), which offers the user's
-factors of switched-on methods (or, holding none of those, every factor they hold) and then asks them
-to add an enabled one, keeping the session's sign-in time.
+`passkey_uv` besides `passkey` when the passkey verified, `passkey_alone`, `mail`) on the session and
+on every application sign-in made from it. Authorization, code exchange, refresh, introspection, every
+admin request and every My profile request compare those kinds with the **effective requirement** of
+their target **as it is now**: the server's fields tightened by the client's (or the admin app's).
+Switching a method off, or tightening a client, makes factors stop counting at once: a refresh resting
+on them is refused with `invalid_grant` (the grant is kept, and works again if the change is undone).
+A session that does not meet the requirement is sent to the second step (`/login/mfa`) for an
+application or the admin app, which offers the user's factors of the methods that count (or, holding
+none of those, every factor they hold) and then asks them to add one that counts, keeping the
+session's sign-in time; My profile answers 401 and the profile app sends the browser to sign in. A
+sign-in that cannot meet its target and has nothing to offer ends on "Can't sign in to …"
+(`/login/unavailable`) without a session. A client whose own methods share none with the server's is
+unmeetable: its authorizations are answered `error=access_denied` ("no second factor is enabled for
+this application").
 
-Applications have no setting of their own. One may ask for a second factor with `acr_values=mfa`,
-which matters only while every second factor is off; with every second factor and `passkey_sign_in`
-off, such a request is answered `error=access_denied`. The ID token's `acr` is `mfa` when the sign-in
-used a second factor that counts now, or a passkey alone, else `pwd`; while Code by mail is on, `mfa`
-may rest on a mailbox, so an application that needs a device factor checks `amr` for `otp` or `hwk`.
-See [Applications](/docs/users/applications/#what-the-application-learns-about-a-user).
+An application may also ask for a second factor in one request with `acr_values=mfa`; if nothing could
+satisfy it, the request is answered `error=access_denied`. The ID token's `acr` is computed per client,
+under that client's requirement when the token is issued (refreshes included): `mfa` when the sign-in
+used a second factor that counts there, or a passkey alone accepted there, else `pwd`. The mail code
+gives `mfa` only where the mail fallback applies, so an application that needs a device factor refuses
+the code by mail or checks `amr` for `otp` or `hwk`. See
+[Applications](/docs/users/applications/#what-the-application-learns-about-a-user).
 
-> **Warning:** Saving second factors in the admin app is refused while your own sign-in would not
-> meet them ("sign in with what that setting accepts first"), so you cannot lock yourself out from
-> the page. If administrators are locked out anyway (for example by a configured value), set
-> `IDP_SETTING_SECOND_FACTORS` to methods they hold (or `none`) and restart; see
-> [Troubleshooting](/docs/admin/troubleshooting/).
+**A configured setting nobody could meet refuses the start.** If the configured values, laid over the
+stored ones, leave the server's or the admin app's requirement unmeetable (a second factor required,
+but no method, no passkey alone and no mail fallback; or admin app methods none of the server's), the
+idp logs `cannot start` with `the sign-in setting leaves … requirement unmeetable …; configured: …`
+naming the configured variables, and exits with status 1. Through the admin app that state cannot be
+reached.
 
-**Upgrading:** `IDP_SETTING_SIGN_IN` and the settings-file key `sign_in` (the former bar
-`password` · `second-factor` · `passkey`) are gone; with a value they stop the start (`unknown
-setting`). Replace them with `IDP_SETTING_SECOND_FACTORS` / `second_factors`. There is no upgrade
-path: the stored setting starts from the built-in. The older `require_mfa`, `require_passkey`, the four
-passkey kinds (`passkey_key_uv` … `passkey_synced`) and per-client sign-in and sign-up settings were
-removed earlier and stop the start too; `IDP_PASSKEY_LEVEL` is an unknown variable and only warns.
-Set the sign-in setting again in the admin app or in the configuration.
+> **Warning:** Saving a sign-in change in the admin app is refused while your own admin session would
+> not meet the admin app's requirement afterwards ("sign in with what that setting accepts first"), so
+> you cannot lock yourself out from the page. If administrators are locked out anyway (for example by
+> a configured value, or because they lost their factors), set
+> `IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR=false` (plus `IDP_SETTING_SECOND_FACTOR_METHODS` /
+> `IDP_SETTING_ADMIN_SECOND_FACTOR_METHODS` where the methods are the problem), restart, repair the
+> setting in the admin app, remove the variables and restart again; see
+> [Troubleshooting](/docs/admin/troubleshooting/#locked-out-of-the-admin-app).
+
+**Upgrading:** `IDP_SETTING_SECOND_FACTORS` and `IDP_SETTING_PASSKEY_SIGN_IN` (settings file:
+`default.second_factors`, `default.passkey_sign_in`) are gone. With a value they stop the start, and
+the message spells out the replacement of the value given:
+
+| Former | Set instead |
+|---|---|
+| `IDP_SETTING_SECOND_FACTORS=none` | `IDP_SETTING_SECOND_FACTOR_REQUIRED=false` |
+| `IDP_SETTING_SECOND_FACTORS=totp,passkey` | `IDP_SETTING_SECOND_FACTOR_REQUIRED=true` and `IDP_SETTING_SECOND_FACTOR_METHODS=totp,passkey` |
+| `IDP_SETTING_SECOND_FACTORS=totp,mail` | `IDP_SETTING_SECOND_FACTOR_REQUIRED=true`, `IDP_SETTING_SECOND_FACTOR_METHODS=totp` and `IDP_SETTING_MAIL_FALLBACK=true` |
+| `IDP_SETTING_SECOND_FACTORS=mail` | `IDP_SETTING_SECOND_FACTOR_REQUIRED=true`, `IDP_SETTING_SECOND_FACTOR_METHODS=none` and `IDP_SETTING_MAIL_FALLBACK=true` |
+| `IDP_SETTING_PASSKEY_SIGN_IN=x` | `IDP_SETTING_PASSKEY_FIRST_FACTOR=x` |
+
+A setting **stored** in the admin app is carried over by the upgrade's migration, nothing to do: an
+empty `second_factors` becomes Required off with both methods; any other list becomes Required on,
+its methods without `mail`, and the mail fallback on exactly where it named `mail`;
+`passkey_sign_in` becomes `passkey_first_factor`. Sessions and application sign-ins are kept. Before
+upgrading, make sure every administrator holds a factor that counts for the admin app, which now
+requires one even where the server does not; after it, switch on **Require** on the clients that
+should keep insisting on a second factor if the server's floor is off.
+
+The older `IDP_SETTING_SIGN_IN` / `sign_in`, `require_mfa`, `require_passkey`, the four passkey kinds
+(`passkey_key_uv` … `passkey_synced`) and per-client sign-in and sign-up settings in the settings file
+were removed earlier and stop the start too (`unknown setting`); `IDP_PASSKEY_LEVEL` is an unknown
+variable and only warns.
 
 Passkeys are bound to the **host name of `IDP_BASE_URL`** (the WebAuthn relying-party id, without
 port). Changing that host makes every registered passkey unusable.
@@ -160,8 +209,12 @@ Details: [Mail](/docs/admin/mail/).
 | `IDP_SETTING_ACCENT` | none | The default accent colour, `#rrggbb` (quote it in YAML/compose files). |
 | `IDP_SETTING_FONT` | none | The default font: `roboto-condensed` or `noto-sans`. |
 | `IDP_SETTING_LOGO`, `IDP_SETTING_BACKGROUND` | none | Absolute paths of image files (PNG, JPEG or WebP, at most 2 MiB). |
-| `IDP_SETTING_SECOND_FACTORS` | none | The second factors that count: a comma list of `totp`, `passkey`, `mail`, or `none` for none ([how strongly users sign in](#how-strongly-users-sign-in)). Also the way back when administrators are locked out. |
-| `IDP_SETTING_PASSKEY_SIGN_IN`, `IDP_SETTING_ALLOW_SIGNUP`, `IDP_SETTING_REQUIRE_APPROVAL` | none | Exactly `true` or `false`. |
+| `IDP_SETTING_SECOND_FACTOR_METHODS` | none | The second-factor methods users may enrol and that count: a comma list of `totp`, `passkey`, or `none` for none ([how strongly users sign in](#how-strongly-users-sign-in)). |
+| `IDP_SETTING_ADMIN_SECOND_FACTOR_METHODS` | none | The methods that count for the admin app, a comma list of `totp`, `passkey`; unset, the server's. One the server does not offer does not count. |
+| `IDP_SETTING_SECOND_FACTOR_REQUIRED`, `IDP_SETTING_SECOND_FACTOR_USER_VERIFICATION`, `IDP_SETTING_MAIL_FALLBACK`, `IDP_SETTING_PASSKEY_FIRST_FACTOR` | none | Exactly `true` or `false`. |
+| `IDP_SETTING_ADMIN_REQUIRE_USER_VERIFICATION`, `IDP_SETTING_ADMIN_REFUSE_PASSKEY_ALONE`, `IDP_SETTING_ADMIN_REFUSE_MAIL_FALLBACK` | none | Exactly `true` or `false`; they only tighten the admin app. |
+| `IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR` | none (`true`) | Break-glass, configuration only: `false` lets the admin app accept what the server's floor accepts. The way back when administrators are locked out; remove it once repaired. |
+| `IDP_SETTING_ALLOW_SIGNUP`, `IDP_SETTING_REQUIRE_APPROVAL` | none | Exactly `true` or `false`. |
 | `IDP_SETTING_SIGNUP_FOLDER` | none | A folder path from the root, e.g. `/signups`. |
 | `IDP_SETTING_THEME_OVERRIDABLE` | none | Comma-separated theme fields clients may override, e.g. `wordmark, heading, message`; unset, every theme field is overridable unless an administrator locks it. |
 

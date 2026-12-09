@@ -38,11 +38,15 @@ services:
       # IDP_AUDIT_CLIENT_ADDRESS (full; truncated or none to keep less of the client address).
       # Optional: preconfigured sign-in, sign-up and theme settings (see settings.example.yaml and
       # deployment/README.md), with the volume line below; a variable fixes one field of the default.
-      # IDP_SETTING_SECOND_FACTORS (comma list of totp, passkey, mail; or none) is also the way back
-      # when the administrators are locked out by the sign-in setting.
+      # IDP_SETTING_SECOND_FACTOR_REQUIRED (true/false) and IDP_SETTING_SECOND_FACTOR_METHODS (comma
+      # list of totp, passkey; or none) set the server's floor; IDP_SETTING_MAIL_FALLBACK=true mails a
+      # code to users holding no factor that counts. The admin app always requires a second factor;
+      # IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR: "false" is the way back in when the administrators are
+      # locked out (remove it once repaired).
       # Quote values starting with "#", e.g. IDP_SETTING_ACCENT: "#0b5cad".
       # IDP_SETTINGS_FILE: /config/settings.yaml
-      # IDP_SETTING_SECOND_FACTORS: totp,passkey
+      # IDP_SETTING_SECOND_FACTOR_REQUIRED: "true"
+      # IDP_SETTING_SECOND_FACTOR_METHODS: totp,passkey
     volumes:
       - idp:/data
       # - ./settings.yaml:/config/settings.yaml:ro

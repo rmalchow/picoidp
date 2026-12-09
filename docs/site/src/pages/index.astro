@@ -48,8 +48,8 @@ const topics: Record<'users' | 'admin', Topic[]> = {
       slug: 'sign-in-policy',
       title: 'Requiring stronger sign-in',
       text: [
-        'One setting for the whole server: which second factors count (authenticator app, passkey, code by mail), and whether a passkey signs in alone.',
-        'It applies everywhere, including the admin app; an application can only ask for a second factor itself.',
+        'The server sets the floor: whether a second factor is required, which methods count, the mail code as a fallback, and whether a passkey signs in alone.',
+        'Each application can only tighten it, and the admin app always requires a second factor.',
       ],
     },
     {

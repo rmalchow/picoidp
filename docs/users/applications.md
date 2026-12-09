@@ -45,7 +45,8 @@ id and moving the configuration over.
 
 ## Settings on the Attributes tab
 
-The settings are grouped under **Identity**, **URLs**, **Protocol** and **Lifetimes**.
+The settings are grouped under **Identity**, **URLs**, **Protocol**, **Sign-in requirement** and
+**Lifetimes**.
 
 ### URLs
 
@@ -107,21 +108,64 @@ The claims are fixed per scope; there is no per-client mapping.
 
 Unknown scopes are ignored. Tokens also say **how** the user signed in: `amr` (for example
 `["pwd","otp","mfa"]`, `["pwd","mail"]` or `["hwk","mfa"]`) and `acr`: `mfa` when the sign-in used a
-second factor that the [sign-in setting](/docs/users/sign-in-policy/) counts now, or a passkey alone,
-otherwise `pwd`.
+second factor that counts **for this client** now (under the server's
+[sign-in setting](/docs/users/sign-in-policy/) and the client's own sign-in requirement), or a passkey
+alone this client accepts, otherwise `pwd`. `acr` is worked out again at every refresh, so the same
+sign-in can give the wiki `mfa` and a client that counts only passkeys `pwd`.
 
-How users must sign in is one setting for the whole server; a client has no sign-in setting of its
-own. An application that needs a second factor even while the server has every second factor switched
-off sends `acr_values=mfa` (anywhere in the space-separated list); the idp then asks the user for a
-second factor they hold (or sends them to set one up). No other value is honoured. If every second
-factor and "Passkey alone" are off, such a request is answered `error=access_denied` ("no second
-factor is enabled on this server") without the user seeing anything.
+An application can also ask for a second factor in a single request by sending `acr_values=mfa`
+(anywhere in the space-separated list); the idp then asks the user for a second factor they hold (or
+sends them to set one up), on top of what the client requires anyway. No other value is honoured. If
+nothing can satisfy it (no method, no passkey alone, no mail fallback), such a request is answered
+`error=access_denied` without the user seeing anything.
 
 > **Caveat:** The request travels through the user's browser, so a user can remove `acr_values`
-> from it. An application that needs a second factor **must check `acr` in the ID token** itself
-> and refuse anything but `mfa`. Note also that `mfa` may rest on a mailbox while "Code by mail" is
-> on: the code is mailed, and whoever controls the mailbox can also set a new password with "Forgot
-> your password?". An application that needs a factor on a device checks `amr` for `otp` or `hwk`.
+> from it. To insist on a second factor, switch on **Require** under
+> [Sign-in requirement](#sign-in-requirement): the idp then enforces it at every sign-in and refresh.
+> An application relying on `acr_values=mfa` instead **must check `acr` in the ID token** itself and
+> refuse anything but `mfa`. Note also that `mfa` may rest on a mailbox where the mail fallback
+> applies: the code is mailed, and whoever controls the mailbox can also set a new password with
+> "Forgot your password?". An application that needs a factor on a device refuses the code by mail,
+> or checks `amr` for `otp` or `hwk`.
+
+### Sign-in requirement
+
+How strongly users must sign in starts from the server's setting, the **floor** (see
+[Sign-in policy](/docs/users/sign-in-policy/)). Each client can add to it, never take away:
+
+| Setting | Off (default) | On |
+|---|---|---|
+| **Second factor: Require** | the server decides | every sign-in to this client needs a second factor, even when the server does not require one |
+| **Methods** (Authenticator app, Passkey) | none on: the server's methods count | only these of the server's methods count here |
+| **Passkeys: Only with PIN or biometric** | a touched passkey counts | a passkey counts here only when it answered with its PIN, fingerprint or face |
+| **Passkey alone: Refuse** | a passkey alone gets in, where the server allows it | a passkey-alone sign-in signs in again with the password before entering |
+| **Code by mail: Refuse** | the mail code stands in for users holding nothing that counts, where the server offers it | users without a factor must set one up for this client |
+
+A toggle the server already enforces is shown on and disabled, with the reason ("Required by the
+server"); a method or refusal the server does not offer is shown off and disabled ("Not offered by the
+server", "Passkeys do not sign in alone on this server"). Point at it, or listen to its name, to read
+the reason.
+
+A worked example, the server requiring no second factor and offering both methods:
+
+- the photo viewer adds nothing: a password gets in (but a user who set up a second factor is still
+  asked for it);
+- GitLab switches on **Require**: users without a factor add one when they next sign in to GitLab;
+- Harbor switches on **Require** and only **Passkey**: alice, who holds an authenticator app and a
+  passkey, is asked only her passkey there; bob, who holds only an authenticator app, is asked his
+  code and then asked to add a passkey.
+
+Saving a method the server does not offer is refused. If the server later stops offering a method a
+client names, the client keeps it, the editor marks it **No longer counts**, and a client left with
+none of the server's methods cannot be signed in to at all: its authorization requests are answered
+`error=access_denied` ("no second factor is enabled for this application"). Edit its methods.
+
+Tightening a client takes effect at once: sign-ins that no longer meet it are refused at the
+application's next code exchange or refresh (`invalid_grant`), and the user signs in again with what
+the client now asks. The API answer of a client carries the server's part read-only, as
+`server_requirement`; the client's own fields are `require_second_factor`, `second_factor_methods`
+(`[]` for the server's), `require_user_verification`, `refuse_passkey_alone` and
+`refuse_mail_fallback`.
 
 ### Lifetimes
 
@@ -221,9 +265,10 @@ logo, the operator's, stays in the page header and can be set per client.
 ## Theming tab
 
 Each client can have its own look on the sign-in pages ([Theming](/docs/users/theming/)); changing it
-needs `write` on the client, viewing it `read`. How strongly users sign in and whether people may
-register themselves are server-wide, the same for every client
-([Sign-in policy](/docs/users/sign-in-policy/), [Self sign-up](/docs/users/self-sign-up/)).
+needs `write` on the client, viewing it `read`. Whether people may register themselves is
+server-wide, the same for every client ([Self sign-up](/docs/users/self-sign-up/)); how strongly they
+sign in starts from the server's setting, which a client can only tighten on its Attributes tab
+([Sign-in requirement](#sign-in-requirement)).
 
 ## My apps
 
@@ -255,11 +300,12 @@ Signing out sends the browser back to the post-logout redirect URI. Applications
 
 When the operator runs the admin app on its own address, the idp has a built-in client `idp-admin` that
 the admin app uses to sign you in. It admits every active user (the admin app then shows each person
-only what their access entries allow), follows the sign-in setting like every client, and is not part of the
+only what their access entries allow), requires a second factor even when the server does not (its own section on **Settings › Sign-in**,
+see [Sign-in policy](/docs/users/sign-in-policy/#the-admin-app)), and is not part of the
 directory: you will not find it under Clients and cannot change it. Its sign-in page shows no
 application at the top of the card, as when the admin app shares the idp's address.
 
 ## Deleting a client
 
 Deleting a client (needs `delete`) revokes every sign-in to it at once, and deletes its theme and its
-sign-in policy. The client id becomes free again.
+sign-in requirement. The client id becomes free again.

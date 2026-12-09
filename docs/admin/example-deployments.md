@@ -90,7 +90,7 @@ services:
       IDP_SMTP_URL: ${IDP_SMTP_URL:?}
       IDP_MAIL_FROM: "Example sign-in <noreply@example.com>"
       IDP_TRUSTED_PROXIES: 10.20.0.0/24        # the proxy network's subnet, nothing wider
-      IDP_SETTING_SECOND_FACTORS: totp,passkey # pinned: everyone, admins included, needs a second factor
+      IDP_SETTING_SECOND_FACTOR_REQUIRED: "true" # pinned: everyone needs a second factor (the admin app always does)
     networks: [proxy]
     labels:
       - "traefik.enable=true"
@@ -118,8 +118,8 @@ in on the base host and are sent back with an admin session of at most 8 hours.
 
 Bootstrap: add the two `IDP_BOOTSTRAP_ADMIN_*` variables for the first start, with one replica, then
 remove them. Enrol a second factor for the first administrator right after setting the password:
-with `IDP_SETTING_SECOND_FACTORS=totp,passkey` the admin app refuses sessions without one (its page
-links into a sign-in that adds one; My profile stays reachable).
+the admin app requires one in any case, and with `IDP_SETTING_SECOND_FACTOR_REQUIRED=true` My profile
+and every application do too (the sign-in adds one before it lets anyone in).
 
 Upgrades: scale to zero, back up with `pg_dump`, change the tag, start one replica, then scale up
 ([Operations](/docs/admin/operations/#upgrades)).
@@ -166,8 +166,10 @@ default:
   accent: "#0b5cad"
   logo: /config/branding/logo.png
   background: /config/branding/background.jpg
-  second_factors: [passkey]      # a password and a passkey, for everyone
-  passkey_sign_in: false
+  second_factor_required: true   # a password and a passkey, for everyone
+  second_factor_methods: [passkey]
+  mail_fallback: false
+  passkey_first_factor: false
   allow_signup: false
   require_approval: true
 
@@ -203,14 +205,15 @@ starting the same image against a scratch SQLite database with the same file. Th
 `settings configured` line shows what is pinned.
 
 The client `wiki` must exist (created in the admin app); until it does, its entry is skipped with a
-warning, and a restart picks it up. The sign-in setting applies to every client alike: stricter rules for one
-application (`payroll` needing a passkey while the wiki takes less) cannot be configured; that
-application can only ask for a second factor with `acr_values=mfa` and check `acr`.
+warning, and a restart picks it up. The file pins the server's floor; a client can only be made
+stricter, and only in the admin app (its **Sign-in requirement**), never from this file: with a floor
+of "Required, authenticator app or passkey", `payroll` can still be set to count only passkeys while the
+wiki takes either.
 
 **Upsides**
 
-- Branding and the sign-in setting are reviewed, versioned and reproducible; no administrator can
-  weaken the second factors or open sign-up.
+- Branding and the sign-in floor are reviewed, versioned and reproducible; no administrator can
+  weaken the second factors or open sign-up (they can still tighten individual clients).
 - The admin app shows the pinned fields locked with their source, so nobody wonders why a change does
   not stick.
 - Nothing about it lands in the database: removing a key restores what administrators had set.
@@ -237,8 +240,9 @@ default:
   allow_signup: true
   signup_folder: /members
   require_approval: false        # open registration; set true to moderate
-  second_factors: [totp, passkey] # one setting for members, staff and the admin app
-  passkey_sign_in: true          # members may sign in with a passkey alone
+  second_factor_required: false  # the floor: members get in on a password
+  second_factor_methods: [totp, passkey]  # but may set up a second factor, then always asked
+  passkey_first_factor: true     # members may sign in with a passkey alone
 
 clients:
   forum:
@@ -263,13 +267,13 @@ sign-in setting requires in the same sign-in. They can use every client that
 lists `/members` or `/` under "Who may sign in", and hold every ACL entry granted to those folders:
 here only `forum`. Staff clients list `/staff` or groups, never `/`.
 
-The sign-in setting is one for everyone: the admin app, every staff client and `forum` alike. A new member
-adds an authenticator app or a passkey right after choosing the password, before `forum` lets them
-in; afterwards a passkey with PIN or
-fingerprint signs them in alone. A forum that should take a password alone is only possible by
-switching every second factor off (`second_factors: []`) for everyone, administrators included.
-Adding `mail` lets members without an app or passkey use a code mailed to them instead, at the cost
-that the mailbox then guards both the password reset and the second factor.
+The server's floor is the members' rule: a new member gets into `forum` on a password, and may set
+up an authenticator app or a passkey, which is then asked at every sign-in (a passkey with PIN or
+fingerprint signs them in alone). The admin app requires a second factor anyway, and every staff
+client switches on **Require** in its sign-in requirement (in the admin app). `mail_fallback: true`
+would let users without an app or passkey pass a required second factor with a code mailed to them,
+at the cost that the mailbox then guards both the password reset and the second factor; staff clients
+can refuse it (**Code by mail: Refuse**).
 
 **Upsides**
 
@@ -283,8 +287,9 @@ that the mailbox then guards both the password reset and the second factor.
 
 - Anyone can create accounts; there is no CAPTCHA. Turn on `require_approval` if that matters, at
   the cost of moderation work (approvers are mailed at most hourly, without retry).
-- One sign-in setting for members and administrators: members cannot be let in with less than administrators,
-  so every member must set up a second factor.
+- Every staff client must have **Require** switched on by hand: a new staff client forgotten that way
+  takes a password alone. (Turning the floor on instead would make every member set up a second
+  factor.)
 - The directory fills with inactive accounts; there is no automatic clean-up of unused users.
 - Mail deliverability becomes critical: sign-up, sign-in codes and forgotten passwords depend on it
   entirely.

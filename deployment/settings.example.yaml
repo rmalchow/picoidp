@@ -9,7 +9,7 @@
 # Quote a value starting with "#": in YAML, `accent: #0b5cad` is `accent:` followed by a comment.
 #
 # The default's scalar fields can also be set by IDP_SETTING_<FIELD> variables (IDP_SETTING_ACCENT,
-# IDP_SETTING_SECOND_FACTORS=totp,passkey, IDP_SETTING_THEME_OVERRIDABLE=wordmark,heading, …), which win over this file.
+# IDP_SETTING_SECOND_FACTOR_METHODS=totp,passkey, IDP_SETTING_THEME_OVERRIDABLE=wordmark,heading, …), which win over this file.
 # See deployment/README.md.
 
 default:
@@ -26,24 +26,37 @@ default:
   # is overridable unless an administrator locks it in the admin app.
   # theme_overridable: [wordmark, heading, message, accent, logo, background]
 
-  # Sign-in, one setting for every application, My profile and the admin app. The second factors
-  # that count, any of:
+  # Sign-in: the server's floor, for every application, My profile and the admin app. Each client
+  # can only tighten it, in the admin app's client editor (never here).
+  second_factor_required: true       # every sign-in needs a second factor
+  # The second-factor methods users may enrol and that count, any of:
   #   totp     an authenticator app (recovery codes count only while it is on)
-  #   passkey  any passkey, after the password
-  #   mail     a six-digit code mailed after the password, for users holding no app and no passkey
-  #            (weakest: whoever reads the mailbox can also reset the password)
-  # While any is on, every sign-in needs one; [] means a password alone. Built-in: [totp, passkey].
-  # Applications may still ask for a second factor with acr_values=mfa. The way back after a
-  # lock-out: IDP_SETTING_SECOND_FACTORS set to methods the administrators hold, or none.
-  second_factors: [totp, passkey]
-  passkey_sign_in: false             # true: a passkey with PIN or biometrics signs in alone
+  #   passkey  a passkey, after the password
+  # [] means nobody can enrol one. Built-in: [totp, passkey].
+  second_factor_methods: [totp, passkey]
+  second_factor_user_verification: false  # true: a passkey counts only with PIN or biometrics
+  # true: users holding no factor that counts may pass with a code mailed after the password
+  # (weakest: whoever reads the mailbox can also reset the password).
+  mail_fallback: false
+  passkey_first_factor: false        # true: a passkey with PIN or biometrics signs in alone
+
+  # The admin app always requires a second factor; these only tighten it.
+  # admin_second_factor_methods: [passkey]   # [] (built-in): the server's methods
+  # admin_require_user_verification: true
+  # admin_refuse_passkey_alone: true
+  # admin_refuse_mail_fallback: true
+  # The way back in after a lock-out (configuration only, remove once repaired):
+  #   admin_require_second_factor: false
+  # A setting nobody could meet (a second factor required, but no method, no passkey alone and no
+  # mail fallback) refuses the start.
 
   # Self sign-up, server-wide.
   allow_signup: false                # open self sign-up
   require_approval: true             # signed-up accounts wait for an administrator's approval
   signup_folder: /signups            # a folder path from the root ("/" is the root folder)
 
-# Per client, by client id: theme fields only (sign-in and sign-up are server-wide). `crm` is a
+# Per client, by client id: theme fields only (sign-up is server-wide; a client's sign-in
+# requirement is edited in the admin app). `crm` is a
 # name from the dev seed: use your own. A client id that names no client is logged as a warning and
 # skipped; it applies after a restart once the client exists. When theme_overridable is set, a
 # client may set only the fields it lists.

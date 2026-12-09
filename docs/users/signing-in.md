@@ -24,10 +24,12 @@ shows when the password is refused. The first page can be sent 30 times a minute
 address; after that it says "Too many attempts" until the minute is over. The name is remembered for
 15 minutes; after that the second page sends you back to the first.
 
-If you have set up two-step sign-in, the next page ("Confirm it's you") asks for your second factor.
-If the application needs something you do not have yet, the sign-in then asks you to **add it**
-(see [Adding a factor while signing in](#adding-a-factor-while-signing-in)). After that you are sent
-back to the application that asked.
+If you have set up two-step sign-in, the next page ("Confirm it's you") asks for your second factor,
+**at every sign-in**, also where neither the idp nor the application requires one: once you hold a
+factor, your password alone never gets you in. You pick one of the factors you hold. If the
+application needs something you do not have yet, the sign-in then asks you to **add it** (see
+[Adding a factor while signing in](#adding-a-factor-while-signing-in)). After that you are sent back
+to the application that asked.
 
 When an application sent you, the top of the sign-in card shows **that application's logo and name**
 (for example Jellyfin's logo and "Jellyfin"), and keeps showing it on the second step, the code
@@ -113,11 +115,11 @@ opens another 7 days.
 
 ## Adding a factor while signing in
 
-What the idp requires (a second factor, or a passkey; see [Sign-in policy](/docs/users/sign-in-policy/))
-is added **during the sign-in**, after you have proved everything you already hold: your password (or
-a mailed code), then your authenticator or passkey if you have one. Only then does **Set up two-step
-sign-in** (or **Add a passkey**) offer what is missing, only the methods your administrators have
-switched on:
+What the idp or the application you sign in to requires (a second factor, a passkey, or a passkey
+with PIN or biometric; see [Sign-in policy](/docs/users/sign-in-policy/)) is added **during the
+sign-in**, after you have proved everything you already hold: your password (or a mailed code), then
+your authenticator or passkey if you have one. Only then does **Set up two-step sign-in** (or **Add a
+passkey**) offer what is missing, only the methods that count for that application:
 
 1. **Add an authenticator app**: scan the QR code (or "Can't scan? Show the key", shown in groups of
    four letters; type them with or without the spaces), enter the code the
@@ -128,9 +130,12 @@ switched on:
 3. If it is your **first** second factor, **Save your recovery codes** shows ten codes once. **Copy**
    them (or select them) somewhere safe, tick **Yes, I stored these safely**, then **I saved them**.
 
-Where your administrators allow codes by mail and you hold neither an authenticator app nor a
-passkey, **Email me a code instead** under those choices mails you a six-digit code; typing it
-finishes this sign-in without adding anything, and your next sign-in offers the same choice again.
+Where your administrators allow codes by mail, the application does not refuse them, and you hold
+**nothing that counts** for that application (no factor at all, or only one it does not accept, for
+example an authenticator app where only passkeys count), **Email me a code instead** beside those
+choices mails you a six-digit code; typing it finishes this sign-in without adding anything, and your
+next sign-in offers the same choice again. It is never offered when you hold a factor that counts:
+that factor is asked instead.
 If this sign-in already mailed you a code that you typed less than 5 minutes ago (the code for an
 account without a password, or the one confirming your address), that code counts instead: the
 sign-in simply finishes, without a second mail. It does not count once you have picked an
@@ -145,6 +150,14 @@ does not ask again.
 Every factor added signs out your other sessions, ends applications' long-lived access, and mails
 you "Your sign-in settings changed". A thief who has only your password stops at your second factor
 or at the mailed code; he cannot add a passkey of his own.
+
+### When you can't sign in to an application
+
+If the application needs a second factor, you do not have one that counts there, and the sign-in has
+nothing it could offer you to add (no method the application and the idp both accept, no code by mail
+for you), the sign-in stops on a short page: **Can't sign in to GitLab** (the application's name),
+with **Back to sign-in**. You are not signed in. Nothing you do in the sign-in changes this: ask an
+administrator. Other applications may still let you in.
 
 **Lost your phone or key?** Use a recovery code at "Confirm it's you". After the mailed code the
 sign-in offers to set up your new phone or key; **Skip, sign me in** skips it when the idp does not require one (**Stop signing in** ends the sign-in instead). A new
@@ -183,6 +196,10 @@ add one, and after a recovery code the sign-in offers a replacement right away.
 
 When a sign-in asks you to add a passkey, it asks a name you will recognise ("MacBook", "YubiKey
 blue") and your browser's prompts. You can have up to 20 and rename or remove them in My profile.
+
+When a passkey is asked as your second step, your browser is asked for its PIN, fingerprint or face
+where the passkey has one ("preferred"); a security key without a PIN is simply touched. Where an
+application accepts only a passkey with PIN or biometric, adding a passkey for it insists on that.
 
 Each passkey's line says what it counts as: **two factors** when it has answered with its PIN,
 fingerprint or face (it can sign in on its own, where your administrators allow that), **second
@@ -225,20 +242,26 @@ how many unused codes you have left.
 
 ## When an application demands more
 
-The idp may require two-step sign-in, or a passkey when that is the only second factor it accepts,
-the same for every application, and an application may ask for two-step sign-in itself; see
-[Sign-in policy](/docs/users/sign-in-policy/). What you see:
+The idp may require two-step sign-in everywhere, and each application may ask for more on top: a
+second factor where the idp asks none, only a passkey, or a passkey with PIN or biometric; see
+[Sign-in policy](/docs/users/sign-in-policy/). The admin app always requires a second factor. What
+you see:
 
 | Situation | What happens |
 |---|---|
 | You have the required factor but did not use it in this session | "Confirm it's you" asks only for the second factor (the **step-up**), not for your password again, then takes you on. "Sign in again" there starts over instead. |
-| A passkey is required and you have one | The second step offers **only** your passkey (and your recovery codes, if any remain) and says "This server accepts only a passkey here." If you lost your passkey, use a recovery code there, then add a new passkey in the same sign-in. |
-| The idp no longer accepts the factor you hold (its method was switched off) | The second step still asks for it (a factor you hold is never skipped), then asks you to add one the idp accepts. |
-| You hold neither an authenticator app nor a passkey, and codes by mail are allowed | After your password, **Email me a code instead** appears under "Add an authenticator app" and "Add a passkey". The code (at most one a minute, ten a day) counts as your second factor for this sign-in. A code you typed in this sign-in less than 5 minutes ago counts the same way, so no second mail is sent. |
+| A passkey is required and you have one | The second step offers **only** your passkey (and your recovery codes, if any remain) and says "Only a passkey is accepted here." If you lost your passkey, use a recovery code there, then add a new passkey in the same sign-in. |
+| The application does not accept the factor you hold (its method was switched off, or the application counts only another one) | The second step still asks for it (a factor you hold is never skipped), then asks you to add one that counts there. |
+| A passkey with PIN or biometric is required, and yours is a security key you only touch | The touch is accepted as the factor you hold; the sign-in then asks you to add a passkey that answers with PIN, fingerprint or face (or an authenticator app, where that counts). |
+| You hold nothing that counts there, and codes by mail are allowed for it | After your password, **Email me a code instead** appears beside "Add an authenticator app" and "Add a passkey". The code (at most one a minute, ten a day) counts as your second factor for this sign-in. A code you typed in this sign-in less than 5 minutes ago counts the same way, so no second mail is sent. |
 | You do not have the required factor at all | When you sign in, the sign-in asks you to add it before taking you on. Already signed in, a page says a second factor (or a passkey) is needed, with a link that runs the sign-in for your account and adds it. |
+| Nothing you could add would count there | **Can't sign in to …**, see [above](#when-you-cant-sign-in-to-an-application). |
 
-My profile itself never demands a second factor, so you can always get in; it adds none either: the
-next sign-in to an application that needs one asks you to add it.
+**My profile** follows the idp's own setting, not any application's. Where the idp requires a second
+factor, signing in to My profile asks you to add one if you have none; where it does not, a password
+gets you in. If the setting was raised after you signed in, My profile sends you to sign in again
+(your applications keep working until they ask themselves). My profile adds no factor itself: the
+sign-in does.
 
 ## Sessions
 

@@ -66,20 +66,35 @@ order: 12
 
 ### Sign-in setting and sign-up
 
-- **One sign-in setting for everything.** It applies to every application, My profile and the
-  admin app alike. "hr needs a passkey, the wiki a password" or "administrators need more than
-  users" cannot be configured. An application stricter than the rest sends `acr_values=mfa` and
-  must check `acr` in the ID token itself, since a user can strip the parameter from the request.
-- **`mfa` can rest on a mailbox.** While Code by mail is on, a code mailed after the password counts
-  as a second factor, and whoever reads that mailbox can also reset the password. An application
-  that needs a factor on a device checks `amr` for `otp` or `hwk`.
-- **Switching a method off counts at once.** Sessions and application sign-ins that rested on it stop
-  counting (refreshes fail until the user signs in again with an enabled factor), the admin app
-  included. Every administrator without an enabled factor is asked to add one. Check their pages
-  beforehand: "TOTP" and "Passkey" marks show who has what, and the editor counts the users who
+- **The server's setting is a floor; applications can only tighten it.** A client can require a
+  second factor, count only passkeys, insist on PIN or biometric, refuse a passkey alone or refuse
+  the mail code, never loosen what the server asks. "The photo viewer on a password, GitLab with a
+  second factor" works; "everyone needs a second factor except the photo viewer" does not: switch
+  **Required** off on the server and on **Require** for each application that needs it.
+- **The admin app always requires a second factor**, even when the server does not. Only the
+  operator can switch that off (`IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR=false`), as the way back in.
+- **My profile follows the server's setting.** With **Required** on, a user without a second factor
+  adds one when signing in to My profile, and a session made before the setting was raised is sent to
+  sign in again there.
+- **A factor you hold is always asked**, also where nothing requires one: a user who set up an
+  authenticator app never gets in on the password alone.
+- **`mfa` can rest on a mailbox.** Where the mail fallback applies, a code mailed after the password
+  counts as a second factor for users holding nothing that counts, and whoever reads that mailbox can
+  also reset the password. An application that needs a factor on a device refuses the code by mail,
+  or checks `amr` for `otp` or `hwk`.
+- **`acr_values=mfa` can be stripped.** An application relying on it rather than on its own
+  **Require** must check `acr` in the ID token itself.
+- **Switching a method off counts at once**, and so does tightening an application. Sessions and
+  application sign-ins that rested on a factor that no longer counts are refused at their next
+  refresh until the user signs in again with one that counts, the admin app included. Every
+  administrator without a factor that counts for the admin app is asked to add one. Check their
+  pages beforehand: "TOTP" and "Passkey" marks show who has what, and the editor counts the users who
   would need another factor. Your own change is refused unless your sign-in already meets the new
-  setting; if administrators are locked out anyway, the operator sets `IDP_SETTING_SECOND_FACTORS`
-  and restarts.
+  setting; if administrators are locked out anyway, the operator sets
+  `IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR=false` and restarts (see
+  [Troubleshooting](/docs/admin/troubleshooting/)).
+- **An application no method can meet is closed.** If a client counts only passkeys and the server
+  stops offering passkeys, nobody can sign in to it (`access_denied`) until its methods are edited.
 - **Passkeys:** a security key without a PIN never signs in alone. With "Passkey alone" off (the
   built-in), every passkey is a second factor after the password. Whether a
   passkey is a security key or synced to a cloud account no longer matters.
@@ -105,8 +120,8 @@ order: 12
 **Someone lost their phone and cannot sign in. What do I do?**
 If they have recovery codes, they use one at the second step. Otherwise, someone with `credentials`
 on the user opens the user, chooses **Remove second factors**, and the user signs in with the password;
-the sign-in asks them to add a new factor while a second factor is switched on (otherwise they add one the
-next time a sign-in asks for it). If they also forgot the password, they then use "Forgot your password?" (it
+the sign-in asks them to add a new factor where the server or the application requires one (otherwise they
+add one the next time a sign-in asks for it). Administrators always add one, since the admin app requires it. If they also forgot the password, they then use "Forgot your password?" (it
 needs a confirmed address).
 
 **How do I sign someone out of everything right now?**
@@ -136,8 +151,9 @@ Delegated administrators see their objects' own Audit tabs instead.
 **Someone is in the group, so why can't they sign in to the application?**
 Check, in order: is the group listed under the client's Who may sign in; has the membership expired
 (the members list shows expiries); is the user active (not disabled, expired or awaiting approval);
-does the sign-in setting (or the application's `acr_values=mfa`) require a factor the user lacks
-(they see a page saying so).
+does the server's setting or the client's sign-in requirement (or the application's `acr_values=mfa`)
+require a factor the user lacks (they see a page saying so, or **Can't sign in to …** when nothing
+they could add would count there).
 
 **A user was moved and lost access to an application. Why?**
 The application admitted the folder they used to sit in. Admission follows the user's current folder.
@@ -158,8 +174,8 @@ clients' Who may sign in lists are gone; the audit log records what was there, s
 ### For users
 
 **Do I need two-step sign-in?**
-Unless your administrators switched every second factor off, yes; and an application may ask for it
-itself. You will be told when: the sign-in asks you to add one, and that is the only place to add
+Unless your administrators switched **Required** off, yes; and even then an application may require
+it, and once you have set one up you are asked for it at every sign-in. You will be told when: the sign-in asks you to add one, and that is the only place to add
 one (My profile lists and removes them).
 
 **I have a passkey. Do I still need my password?**
@@ -183,6 +199,12 @@ codes line. The old codes stop working.
 Removing a factor or issuing new recovery codes needs your second factor used within the last 5
 minutes, so that someone at an unlocked computer cannot quietly remove yours. Adding one always runs
 through the sign-in, which asks your password and second factor first.
+
+**What does "Can't sign in to …" mean?**
+That application asks for a second factor that your account cannot give and cannot add there (for
+example the application refuses the code by mail and the server lets nobody set up an authenticator
+app or a passkey). Nothing you can do in the sign-in changes that; ask an administrator. **Back to
+sign-in** starts over, for example for another application.
 
 **Why don't I see an application in My apps?**
 It is listed only if it has a start address configured and you are allowed to sign in to it.

@@ -6,7 +6,74 @@ All notable changes to PicoIDP are recorded here. The format follows
 
 ## [Unreleased]
 
+### Upgrade notes
+
+- **The sign-in variables are renamed.** `IDP_SETTING_SECOND_FACTORS` and
+  `IDP_SETTING_PASSKEY_SIGN_IN` (settings file: `default.second_factors`, `default.passkey_sign_in`)
+  now refuse the start, and the message spells out the replacement of the value given:
+  `IDP_SETTING_SECOND_FACTORS=none` becomes `IDP_SETTING_SECOND_FACTOR_REQUIRED=false`;
+  `=totp,passkey` becomes `IDP_SETTING_SECOND_FACTOR_REQUIRED=true` and
+  `IDP_SETTING_SECOND_FACTOR_METHODS=totp,passkey`; `=totp,mail` becomes
+  `IDP_SETTING_SECOND_FACTOR_REQUIRED=true`, `IDP_SETTING_SECOND_FACTOR_METHODS=totp` and
+  `IDP_SETTING_MAIL_FALLBACK=true`; `IDP_SETTING_PASSKEY_SIGN_IN` becomes
+  `IDP_SETTING_PASSKEY_FIRST_FACTOR`. A setting stored in the admin app is carried over by the
+  migration; nothing to do for it. Sessions and application sign-ins are kept.
+- **Make sure every administrator holds a second factor that counts for the admin app before
+  upgrading**: the admin app now requires one even where the server does not. Those without one are
+  asked to add one at their next entry.
+- **If the server requires no second factor**, switch on the new **Require** (`require_second_factor`)
+  on the clients that should keep insisting on one: `acr_values=mfa` still works, but a client's own
+  requirement is enforced by the idp.
+- A configured sign-in setting that nobody could meet (a second factor required, but no method, no
+  passkey alone and no mail fallback) now refuses the start, naming the configured variables.
+
+### Added
+
+- **Per-application sign-in requirement**: a client can tighten the server's setting, never loosen
+  it. New client fields `require_second_factor`, `second_factor_methods` (empty: the server's; each
+  must be among the server's), `require_user_verification`, `refuse_passkey_alone` and
+  `refuse_mail_fallback`, edited in the client editor's new group "Sign-in requirement" (between
+  Protocol and Lifetimes); toggles the server already enforces or does not offer are shown disabled
+  with the reason. Client answers carry the server's part read-only as `server_requirement`. A
+  client whose methods share none with the server's is refused with `access_denied` ("no second
+  factor is enabled for this application").
+- **"Passkeys only with PIN or biometric"**: `second_factor_user_verification` on the server, and the
+  same per client and for the admin app. A passkey answer with user verification is recorded as the
+  new factor kind `passkey_uv`.
+- **Admin app section** on Settings › Sign-in: the admin app always requires a second factor (shown
+  on and locked), and can be tightened by `admin_second_factor_methods`,
+  `admin_require_user_verification`, `admin_refuse_passkey_alone` and `admin_refuse_mail_fallback`
+  (also as `IDP_SETTING_ADMIN_…`).
+- **Break-glass** `IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR=false` (settings file:
+  `default.admin_require_second_factor`), configuration only; the admin API refuses writing it with
+  409. It is the documented way back in when every administrator lost their factor; remove it once
+  repaired.
+- **"Can't sign in to …"** (`/login/unavailable`): a sign-in that does not meet the application's
+  requirement and has nothing left to offer ends on this page, with "Back to sign-in", instead of
+  creating a session.
+
 ### Changed
+
+- **The sign-in setting is split**: `second_factors` and `passkey_sign_in` become
+  `second_factor_required` (built-in on), `second_factor_methods` (`totp`, `passkey`; built-in both),
+  `second_factor_user_verification`, `mail_fallback` and `passkey_first_factor`. Settings › Sign-in
+  shows them as "First factor" (Password, Passkey alone) and "Second factor" (Required, Authenticator
+  app, Passkey, Passkeys only with PIN or biometric, Email a code to users without one). Requiring a
+  second factor and the methods users may enrol are now separate: with Required off, users may still
+  enrol one, and are then asked for it at every sign-in.
+- **The admin app requires a second factor** even when the server does not.
+- **My profile follows the server's setting**: with a second factor required, a user without one adds
+  one when signing in to My profile, and a session short of the setting is sent to sign in again
+  there (the session is kept). Before, My profile accepted any session.
+- **The mail code is only a fallback**: `mail` is no longer a method. "Email me a code instead" is
+  offered only to a user holding no factor that counts for the application at hand, while
+  `mail_fallback` is on and the application does not refuse it, never instead of a factor they hold.
+- `acr` is computed per client, under that client's requirement when the token is issued (refreshes
+  included); the mail code gives `mfa` only where the mail fallback applies.
+- Passkeys are asked for user verification `preferred` at the second-factor step (was `discouraged`);
+  registration and step-up ask `required` where verification is required.
+- The second-factor and step-up pages say "Only a passkey is accepted here." (was "This server
+  accepts only a passkey here."), since the narrowing may come from the application.
 
 - Every email was rewritten in a warmer, more helpful tone: each greets the person, says what
   happened and what to do next, and offers a calm way out if it wasn't them. Several subjects

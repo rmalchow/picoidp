@@ -7,10 +7,12 @@ order: 4
 ## What it is for
 
 Theme (wordmark, heading, message, accent, logo, background, which theme fields clients may
-override), sign-in (which second factors count, whether a passkey signs in alone) and sign-up (allow sign-up,
-require approval, sign-up folder) are normally set by administrators in the admin app (Settings, and
-each client's Theming tab) and stored in the `settings` table. Sign-in and sign-up are server-wide;
-only the theme has per-client fields. What these settings mean for users is in the
+override), sign-in (whether a second factor is required, which methods count, the mail fallback, whether a
+passkey signs in alone, and the admin app's own requirement) and sign-up (allow sign-up, require
+approval, sign-up folder) are normally set by administrators in the admin app (Settings, and each
+client's Theming tab) and stored in the `settings` table. Only the theme has per-client fields here: a
+client's own sign-in requirement (which can only tighten the server's) is edited in the client editor
+and is never configured. What these settings mean for users is in the
 [user documentation](/docs/users/sign-in-policy/).
 
 An operator can instead **fix** any of these fields by configuration:
@@ -19,7 +21,7 @@ An operator can instead **fix** any of these fields by configuration:
 - `IDP_SETTING_<FIELD>`: one variable per scalar field of the **default** (not per client).
 
 Use it when the deployment should decide, not the administrators: a security baseline
-(`second_factors: [passkey]`) that no administrator can weaken, branding kept in the same repository as
+(`second_factor_methods: [passkey]`) that no administrator can weaken, branding kept in the same repository as
 the compose file, or an immutable, reproducible setup.
 
 ## The rules in one place
@@ -27,7 +29,7 @@ the compose file, or an immutable, reproducible setup.
 | Rule | What it means |
 |---|---|
 | **Authoritative** | A configured value wins over the stored one wherever settings are read. The admin app shows the field locked with its source ("Set by the settings file", "Set by configuration (IDP_SETTING_ACCENT)"); the admin API refuses to change it with 409 `configured`. |
-| **Variables win over the file** | `IDP_SETTING_SECOND_FACTORS=none` beats `second_factors: [passkey]` in the file. An empty variable configures nothing (the file's value, if any, applies). |
+| **Variables win over the file** | `IDP_SETTING_SECOND_FACTOR_METHODS=totp,passkey` beats `second_factor_methods: [passkey]` in the file. An empty variable configures nothing (the file's value, if any, applies). |
 | **Read once, at start** | A changed file, image or variable applies after a restart. Images are read, validated and normalised at start and then held in memory: replacing the file on disk changes nothing until the restart. |
 | **Stored values are kept** | Nothing is written to the database at start, nothing deleted. A configured field hides its stored value; remove the field from the configuration and restart, and the stored value (possibly stale) applies again. |
 | **Not audited** | Configuration is the deployment, not an action through the idp. Keep its history with your deployment files (git). |
@@ -52,9 +54,19 @@ default:
   logo: /config/logo.png            # absolute path; PNG, JPEG or WebP, at most 2 MiB
   background: /config/background.jpg
 
-  # Sign-in, for every application, My profile and the admin app alike.
-  second_factors: [totp, passkey]    # any of totp, passkey, mail; [] for none (password alone)
-  passkey_sign_in: false             # passkeys with PIN, fingerprint or face may sign in alone
+  # Sign-in: the server's floor, for every application, My profile and the admin app.
+  second_factor_required: true       # every sign-in needs a second factor
+  second_factor_methods: [totp, passkey]  # what users may enrol and what counts; [] for none
+  second_factor_user_verification: false  # a passkey counts only with PIN or biometric
+  mail_fallback: false               # a mailed code for users holding nothing that counts
+  passkey_first_factor: false        # passkeys with PIN, fingerprint or face may sign in alone
+
+  # The admin app: always requires a second factor; these only tighten it.
+  # admin_second_factor_methods: [passkey]   # [] (built-in): the server's methods
+  # admin_require_user_verification: true
+  # admin_refuse_passkey_alone: true
+  # admin_refuse_mail_fallback: true
+  # admin_require_second_factor: false       # break-glass only, see Troubleshooting
 
   # Self sign-up, server-wide.
   allow_signup: false                # self sign-up
@@ -80,8 +92,12 @@ Keys:
 | `accent` | `"#rrggbb"` | yes | yes, if overridable |
 | `logo`, `background` | absolute file path | yes | yes, if overridable |
 | `theme_overridable` | list of the six theme field names | yes | **no** |
-| `second_factors` | list of `totp`, `passkey`, `mail`, each once; `[]` for none ([how strongly users sign in](/docs/admin/configuration/#how-strongly-users-sign-in)) | yes | **no** |
-| `passkey_sign_in`, `allow_signup`, `require_approval` | `true` / `false` | yes | **no** |
+| `second_factor_methods` | list of `totp`, `passkey`, each once; `[]` for none ([how strongly users sign in](/docs/admin/configuration/#how-strongly-users-sign-in)) | yes | **no** |
+| `admin_second_factor_methods` | list of `totp`, `passkey`, each once; `[]` for the server's | yes | **no** |
+| `second_factor_required`, `second_factor_user_verification`, `mail_fallback`, `passkey_first_factor` | `true` / `false` | yes | **no** |
+| `admin_require_user_verification`, `admin_refuse_passkey_alone`, `admin_refuse_mail_fallback` | `true` / `false` | yes | **no** |
+| `admin_require_second_factor` | `true` / `false`; configuration only, never stored (the break-glass) | yes | **no** |
+| `allow_signup`, `require_approval` | `true` / `false` | yes | **no** |
 | `signup_folder` | folder path such as `/people/signups` | yes | **no** |
 
 Images are normalised as uploads are: a logo is scaled down to fit 512×128 pixels, a background to
@@ -109,6 +125,9 @@ Each of these **stops the start**, naming the key and its line:
 - an unknown key (`sign_inn`) or a duplicate key, including the removed sign-in keys (`require_mfa`,
   `require_passkey`, `passkey_key_uv`, `passkey_key`, `passkey_synced_uv`, `passkey_synced`,
   `overridable`) and any sign-in or sign-up key under a client;
+- the former `second_factors` and `passkey_sign_in`, with the replacement of the value given spelled
+  out (`default.second_factors: replaced: set default.second_factor_required: true,
+  default.second_factor_methods: [totp] and default.mail_fallback: true instead`);
 - `null`, or a key with no value;
 - a boolean other than `true`/`false` (`yes`, `on`, `True` are refused);
 - anchors, aliases, merge keys (`<<`) and tags (`!!str`);
@@ -149,8 +168,13 @@ IDP_SETTING_MESSAGE="Use your company account."
 IDP_SETTING_ACCENT="#0b5cad"
 IDP_SETTING_LOGO=/config/logo.png
 IDP_SETTING_BACKGROUND=/config/background.jpg
-IDP_SETTING_SECOND_FACTORS=totp,passkey
-IDP_SETTING_PASSKEY_SIGN_IN=false
+IDP_SETTING_SECOND_FACTOR_REQUIRED=true
+IDP_SETTING_SECOND_FACTOR_METHODS=totp,passkey
+IDP_SETTING_SECOND_FACTOR_USER_VERIFICATION=false
+IDP_SETTING_MAIL_FALLBACK=false
+IDP_SETTING_PASSKEY_FIRST_FACTOR=false
+IDP_SETTING_ADMIN_SECOND_FACTOR_METHODS=passkey
+IDP_SETTING_ADMIN_REFUSE_MAIL_FALLBACK=true
 IDP_SETTING_ALLOW_SIGNUP=false
 IDP_SETTING_REQUIRE_APPROVAL=true
 IDP_SETTING_SIGNUP_FOLDER=/signups
@@ -164,25 +188,43 @@ Differences from the file:
   `wordmark: ""`), and `IDP_SETTING_THEME_OVERRIDABLE` cannot fix "no field overridable" (the file
   can: `theme_overridable: []`).
 - `IDP_SETTING_THEME_OVERRIDABLE` is comma-separated; an empty item (`wordmark,,accent`) is refused.
-- `IDP_SETTING_SECOND_FACTORS` is comma-separated too (`totp,passkey,mail`); since an empty variable
-  configures nothing, "no second factor" is written `none`.
+- `IDP_SETTING_SECOND_FACTOR_METHODS` and `IDP_SETTING_ADMIN_SECOND_FACTOR_METHODS` are
+  comma-separated too (`totp,passkey`); since an empty variable configures nothing, "no method" is
+  written `IDP_SETTING_SECOND_FACTOR_METHODS=none`. `mail` is not a method: use
+  `IDP_SETTING_MAIL_FALLBACK=true`.
 - Names are exact and upper-case. An unknown `IDP_SETTING_*` variable with a value stops the start
   (`IDP_SETTING_SIGNIN: unknown setting`), and so does a removed one (`IDP_SETTING_REQUIRE_MFA`,
   `IDP_SETTING_REQUIRE_PASSKEY`, `IDP_SETTING_PASSKEY_KEY_UV`, `IDP_SETTING_PASSKEY_KEY`,
   `IDP_SETTING_PASSKEY_SYNCED_UV`, `IDP_SETTING_PASSKEY_SYNCED`, `IDP_SETTING_OVERRIDABLE`,
-  `IDP_SETTING_SIGN_IN`; in the file, `sign_in`).
+  `IDP_SETTING_SIGN_IN`; in the file, `sign_in`). The former `IDP_SETTING_SECOND_FACTORS` and
+  `IDP_SETTING_PASSKEY_SIGN_IN` stop it too, the message saying what to set instead
+  (`IDP_SETTING_SECOND_FACTORS: replaced: set IDP_SETTING_SECOND_FACTOR_REQUIRED=false instead` for
+  `none`); see [Upgrading](/docs/admin/configuration/#how-strongly-users-sign-in).
 
 ## Caveats
 
-**Configured second factors apply to the administrators at once.** The sign-in setting also governs
-the admin app. With `IDP_SETTING_SECOND_FACTORS=passkey`, every administrator without a passkey is
-stopped at the next start (the admin entry says "PicoIDP administration requires a passkey. Add
-one.", or, to one who holds a passkey but did not use it, asks for it), and nobody can change it in
-the app. The page's **Add a passkey** runs the sign-in for their account and adds one; otherwise change
-the setting and restart. `IDP_SETTING_SECOND_FACTORS` set to methods the administrators hold (or
-`none`) is also the way back when they are locked out by a setting saved in the admin app.
+**Configured methods apply to the administrators at once.** The admin app requires a second factor
+of the server's methods (narrowed by `admin_second_factor_methods`). With
+`IDP_SETTING_SECOND_FACTOR_METHODS=passkey` or `IDP_SETTING_ADMIN_SECOND_FACTOR_METHODS=passkey`,
+every administrator without a passkey is stopped after the next start (the admin entry says
+"Administration requires a passkey. Add one.", or, to one who holds a passkey but did not
+use it, asks for it), and nobody can change it in the app. The page's **Add a passkey** runs the
+sign-in for their account and adds one; otherwise change the configuration and restart.
 
-**Switching `passkey_sign_in` to `false` ends sessions.** Switched off here or in the admin app,
+**A configuration nobody could meet refuses the start.** A second factor required (by
+`second_factor_required`, or always by the admin app) with no method, no passkey alone and no mail
+fallback, or admin app methods none of which the server offers, stops the start with `cannot start`
+and `the sign-in setting leaves … requirement unmeetable`, naming the configured fields. Example:
+`default.admin_second_factor_methods: [passkey]` in the file and
+`IDP_SETTING_SECOND_FACTOR_METHODS=totp`.
+
+**The way back in.** When administrators are locked out (by a setting saved in the admin app, by
+configuration, or because they lost their factors), set `IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR=false`
+(plus `IDP_SETTING_SECOND_FACTOR_METHODS` / `IDP_SETTING_ADMIN_SECOND_FACTOR_METHODS` to methods they
+hold, where the methods are the problem), restart, repair the setting in the admin app, remove the
+variables and restart. See [Troubleshooting](/docs/admin/troubleshooting/#locked-out-of-the-admin-app).
+
+**Switching `passkey_first_factor` to `false` ends sessions.** Switched off here or in the admin app,
 every session and application sign-in made with a passkey alone ends; those users sign in with
 their password next time.
 
@@ -206,10 +248,13 @@ a field brings the stored value back, which may be old. Check the admin app afte
 default:
   wordmark: ACME
   accent: "#0b5cad"
-  second_factors: [totp, passkey]
-  passkey_sign_in: false
+  second_factor_required: true
+  second_factor_methods: [totp, passkey]
+  mail_fallback: false
+  passkey_first_factor: false
   allow_signup: false
 ```
 
-Administrators can still theme individual clients, but nobody can change the second factors, let passkeys sign
-in alone or open sign-up without a change to this file and a restart.
+Administrators can still theme individual clients and tighten a client's sign-in requirement, but
+nobody can drop the server's second factor, change its methods, turn on the mail fallback, let
+passkeys sign in alone or open sign-up without a change to this file and a restart.
