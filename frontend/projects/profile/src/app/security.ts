@@ -1,13 +1,13 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { GO_TO, Icon, apiError } from '@idp/kit';
-import { MeApi, type SessionInfo } from './me-api';
+import { MeApi, type RememberedInfo, type SessionInfo } from './me-api';
 import { Mfa } from './mfa';
 import { describeUserAgent } from './user-agent';
 
 /**
- * Security: what the user signs in with (password, two-step sign-in) and the user's sign-ins, one
- * per application and browser.
+ * Security: what the user signs in with (password, two-step sign-in) and the user's sign-ins: the
+ * browsers that remember them, then one session per application and browser.
  */
 @Component({
   selector: 'idp-security',
@@ -21,6 +21,17 @@ import { describeUserAgent } from './user-agent';
       <h2>Sign-ins</h2>
       @if (sessionsError(); as e) { <p class="kit-msg bad" role="alert">{{ e }}</p> }
       <ul class="sessions">
+        @for (r of remembered(); track r.id) {
+          <li class="remembered">
+            <div>
+              <strong>Remembered</strong>
+              @if (r.this_browser) { <span class="tag">This browser</span> }
+              <div>{{ describe(r.user_agent) }}</div>
+              <div class="muted small">{{ r.ip }} · until {{ r.expires_at | date: 'mediumDate' }}</div>
+            </div>
+            <button type="button" (click)="forget(r)" [disabled]="busy()"><idp-icon name="x" /> {{ r.this_browser ? 'Forget this browser' : 'Forget' }}</button>
+          </li>
+        }
         @for (s of sessions(); track s.id) {
           <li>
             <div>
@@ -53,6 +64,7 @@ export class Security {
   private readonly me = inject(MeApi);
   private readonly go = inject(GO_TO);
   protected readonly sessions = signal<SessionInfo[]>([]);
+  protected readonly remembered = signal<RememberedInfo[]>([]);
   protected readonly sessionsError = signal<string | null>(null);
   protected readonly busy = signal(false);
   protected readonly describe = describeUserAgent;
@@ -66,7 +78,24 @@ export class Security {
     try {
       await this.me.endSession(s.id);
       if (s.current) {
-        this.go('/login');
+        this.go('/login?noresume=1');
+        return;
+      }
+      await this.loadSessions();
+    } catch (err) {
+      this.sessionsError.set(apiError(err).message);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  /** Forgets a remembered sign-in; this browser's ends its sessions here too, so on to sign in. */
+  protected async forget(r: RememberedInfo): Promise<void> {
+    this.busy.set(true);
+    try {
+      await this.me.forgetRemembered(r.id);
+      if (r.this_browser) {
+        this.go('/login?noresume=1');
         return;
       }
       await this.loadSessions();
@@ -79,7 +108,9 @@ export class Security {
 
   protected async loadSessions(): Promise<void> {
     try {
-      this.sessions.set(await this.me.sessions());
+      const [remembered, sessions] = await Promise.all([this.me.remembered(), this.me.sessions()]);
+      this.remembered.set(remembered);
+      this.sessions.set(sessions);
       this.sessionsError.set(null);
     } catch (err) {
       this.sessionsError.set(apiError(err).message);

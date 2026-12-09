@@ -42,6 +42,19 @@ export interface SessionInfo {
   this_browser: boolean;
 }
 
+/** GET /api/me/remembered, one entry: a browser that remembers the user's sign-in ("Remember me"). */
+export interface RememberedInfo {
+  id: string;
+  created_at: string;
+  last_used_at: string;
+  /** Seven days after the last use: the browser asks again after this. */
+  expires_at: string;
+  ip: string;
+  user_agent: string;
+  /** The browser this request comes from. */
+  this_browser: boolean;
+}
+
 /** GET /api/me/mfa: what the caller holds, and the sign-in setting removals are judged against. */
 export interface MfaOverview {
   password: boolean;
@@ -107,6 +120,15 @@ export class MeApi {
 
   async endSession(id: string): Promise<void> {
     await firstValueFrom(this.http.delete('/api/me/sessions/' + encodeURIComponent(id)));
+  }
+
+  remembered(): Promise<RememberedInfo[]> {
+    return firstValueFrom(this.http.get<RememberedInfo[]>('/api/me/remembered'));
+  }
+
+  /** Forgets a remembered sign-in; this browser's also ends its sessions in this browser. */
+  async forgetRemembered(id: string): Promise<void> {
+    await firstValueFrom(this.http.delete('/api/me/remembered/' + encodeURIComponent(id)));
   }
 
   mfa(): Promise<MfaOverview> {

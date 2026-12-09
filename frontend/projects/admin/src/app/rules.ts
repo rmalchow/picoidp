@@ -111,7 +111,7 @@ export const KIND_ICON: Record<Kind, IconName> = { folder: 'folder', user: 'user
 /** The sign-in steps (the statistics' metrics, the sign-in events' detail `step`) in words. */
 export const STEPS: Record<string, string> = {
   signin: 'Sign-in (session)', password: 'Password', passkey: 'Passkey', second_factor: 'Second factor', code: 'Mail code',
-  password_reset: 'Password reset', signup: 'Sign-up',
+  password_reset: 'Password reset', signup: 'Sign-up', resume: 'Resumed',
 };
 /** The kinds, in the order the app lists them. */
 export const KINDS: readonly Kind[] = ['folder', 'user', 'group', 'client'];
