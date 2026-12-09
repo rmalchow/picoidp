@@ -284,8 +284,7 @@ filter field, matching the typed text anywhere in the name or the launch URL, ig
 ## Signing out of an application
 
 A sign-in is for one application: each application has its own session in the browser, and signing
-in to one does not sign the user in to another (there is no single sign-on between applications until
-a "Remember me" choice exists).
+in to one does not sign the user in to another, unless the user ticked **Remember me** (see below).
 
 An application can send the user to the idp's logout endpoint (`/oauth2/logout`) when it signs them
 out. If it names a post-logout redirect URI, that URI must be registered on the client. The request
@@ -302,6 +301,23 @@ hint or `client_id`) ends nothing and goes straight to the post-logout redirect 
 sign-in page without one.
 Refresh tokens with `offline_access` that the application holds from other sessions keep working,
 because offline sign-ins outlive their session by design.
+
+### Remembered browsers
+
+A user who ticked **Remember me** is let into an application without a sign-in page, as long as the
+browser proves it holds its key (see [Remember me](/docs/users/signing-in/#remember-me)). What that
+means for an application:
+
+- **`prompt=none`** answers `login_required` whenever the browser holds no session for the client,
+  remembered or not: the resume is a page with a script. An application that checks silently at load
+  then makes its normal redirect, which resumes without a click.
+- **`prompt=login`** and **`max_age`** are never satisfied by a remembered browser: `prompt=login`, and
+  a `max_age` older than the remembered sign-in, always ask for the password (or passkey).
+- **`auth_time`** in the ID token is when the user really signed in, not when the browser was let in,
+  so it can be days old. An application that cares about the age uses `max_age` or reads `auth_time`.
+- **Signing out and redirecting back**: an application that sends the user to `/oauth2/authorize`
+  right after its own sign-out finds a remembered user let straight back in. The idp's own sign-out
+  pages never do this (they land on the sign-in page with the card); users press × to be forgotten.
 
 ## The built-in admin client
 

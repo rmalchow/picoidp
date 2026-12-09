@@ -41,6 +41,9 @@ Besides changes, the log records how people get in:
 | Sign-in refused (too many attempts) | the first refusal after a run of failures; later refusals in the same delay are only counted | the user the attempt names, or none | anonymous | the step, `by` (whether the account name or the client address is cooling down) and `retry_after` in seconds |
 | Sign-in code sent | a code was mailed (never the code itself) | the user | anonymous for a sign-in code; the user for a confirm code (after their password) | `purpose`: `sign-in` (asked by typing the name, or by "Forgot your password?") or `confirm` (email verification) |
 | Password reset requested | "Forgot your password?" was submitted | the user the name resolves to, or none | anonymous | `via: forgot` |
+| Remembered sign-in created | a sign-in with **Remember me** ticked | the user | the user | `app`, the application signed in to; `replaced: true` when the browser remembered someone (else) before |
+| Remembered sign-in resumed | a remembered browser was let into an application without a password | the user | the user | `app`. A resume is **not** a "Sign-in succeeded": the sign-in it continues was recorded when it was made |
+| Remembered sign-in forgotten | × on the sign-in page (`via: page`), Forget in My profile (`via: profile`), or a browser that could not prove it holds the key (`via: signature`: the remembered cookie was copied, or the browser lost its key) | the user | the user; anonymous for `via: signature` | `via` |
 
 - **Anonymous** is the actor of an attempt by someone not signed in. A failed attempt "on alice" is not
   alice acting, so she is the target, not the actor. Anonymous is shown without a chip and is never

@@ -70,6 +70,7 @@ the pepper, every client secret, and sign everyone out.
 | Cookie | Host | Purpose | Lifetime |
 |---|---|---|---|
 | `__Host-idp_session` | base host | the browser token: names the browser and so every session it holds, one per application | each session: idle `IDP_SESSION_IDLE_TIMEOUT` (8h), at most `IDP_SESSION_MAX_AGE` (168h) |
+| `__Host-idp_remember` | base host | "Remember me": names the browser's remembered sign-in, encrypted; opens nothing without the browser's key | 7 days, renewed at every use |
 | `__Host-idp_signin` | base host | the pending sign-in flow (name, steps passed, credential stamp), encrypted; its mail code is the only server state | 15 minutes from its last step |
 | `__Host-idp_admin` | admin host, or the base host without `IDP_ADMIN_URL` | the admin session | 1 hour without a request, at most 8 hours; ends with the admin app's session, on any password or factor change (one made in the admin app's own sign-in keeps it), at sign-out and when the browser enters again |
 | `__Host-idp_admin_flow_…` | same as `__Host-idp_admin` | state of one admin entry flow, encrypted | 10 minutes |
@@ -105,8 +106,40 @@ the user, those of the browser the change was made in included. Online refresh t
 on their session only. Shorten `IDP_SESSION_MAX_AGE` (e.g. `24h`) if shared or
 unmanaged devices are common among your users.
 
-**Sign everyone out** (after a compromise): `DELETE FROM sessions;` ends every session of every
-browser and every admin session and every online refresh token; `DELETE FROM grants;` additionally revokes every refresh
+**Remembered sign-ins ("Remember me").** A user who ticks the box makes their browser remembered for
+7 days after its last use: a sign-in to another application, or after the browser was closed, then
+needs no password. The browser holds a P-256 key made with WebCrypto, **not extractable**, in its site
+storage; the idp stores its public key, and the `__Host-idp_remember` cookie names the row. To be let
+in, the browser signs a challenge (32 random bytes, valid 2 minutes, usable once, bound to the row and
+the target) on the page `/login/resume`. The session made carries the factors and the `auth_time` of
+the original sign-in, without a mailed code; one per browser, at most 20 per user (the least recently
+used goes).
+
+| Threat | Outcome |
+|---|---|
+| remembered cookie copied to another machine | worthless: without the key the resume page posts no valid signature, which **ends** the remembered sign-in (audited `remember.forget`, `via: signature`); without scripts it gets the password page |
+| remembered cookie forged | refused: it is sealed under the key encryption key |
+| database stolen | public keys and hashed challenges only |
+| a script injected into the idp's origin (XSS) | can resume while it runs: non-extractable stops copying the key, not using it. The defence is the CSP (scripts only from `'self'`), as for the session cookie |
+| local malware | out of scope; "Forget" or a password change from another device |
+| a stolen or replayed challenge | useless: signed by the key, single use, 2 minutes |
+| a site posting to the resume or forget forms | refused: cross-site posts are refused, the card forms carry tokens bound to the row |
+
+**No maximum age.** A browser used at least once a week stays remembered indefinitely, with the
+original `auth_time` in its tokens. Applications that need a recent sign-in send `max_age` (or
+`prompt=login`): neither is ever satisfied by a remembered browser. Never let in automatically: the
+admin app (the user presses the card, and its own requirement applies), a browser where another user
+is signed in, a sign-out landing.
+
+Remembered sign-ins end at the user's ×, at "Forget" in My profile, after 7 days unused, at a
+credential change (password set, factor added or removed: all but the browser making the change), when
+the user is disabled, expires or is deleted (not revived), and, for those made with a passkey alone,
+when passkeys may no longer sign in on their own. **Administrators** end a user's remembered sign-ins
+by disabling the account or removing their credentials (second factors, a new password through
+"Forgot your password?"); `DELETE FROM remembered_sign_ins;` ends every one.
+
+**Sign everyone out** (after a compromise): `DELETE FROM sessions; DELETE FROM remembered_sign_ins;` ends every
+session and remembered sign-in of every browser and every admin session and every online refresh token; `DELETE FROM grants;` additionally revokes every refresh
 token, offline ones included. Access tokens already issued stay valid until they expire (5 minutes by
 default), but userinfo and introspection re-check the user and the client at every call.
 

@@ -277,8 +277,8 @@ asks you to sign in again, even while My profile is open in the next tab. A morn
 | open Grafana from the wiki | the sign-in page for Grafana |
 | sign out in the wiki | "Sign out of Wiki?"; My profile and Grafana stay signed in |
 
-This is on purpose: signing in to change your picture does not sign you in to everything else. A later
-"Remember me" choice will let one sign-in open several applications.
+This is on purpose: signing in to change your picture does not sign you in to everything else, unless
+you tick **Remember me** (next section).
 
 A session ends:
 
@@ -298,11 +298,66 @@ Your operator may have chosen other times than the defaults.
 > **Shared computer:** signing out ends one application. To leave nothing behind, sign out of each,
 > or close the browser.
 
+### Remember me
+
+Below the password field there is a **Remember me** box (also on the first page, and on the page where
+you choose a new password). Tick it, and this browser remembers your sign-in for **7 days after you
+last used it**: the wiki, Grafana or My profile then open without asking, for as long as you keep
+coming back within a week. The same week with the box ticked:
+
+| You | What you see |
+|---|---|
+| open My profile, sign in with Remember me ticked | the sign-in page; then My profile |
+| close the browser, open it again, open the wiki | a short "Sign in" page with your name, then the wiki |
+| open the admin app | the sign-in page with your name on a card: press it to continue |
+| nothing for 8 days | the sign-in page; the browser forgot you |
+
+What it remembers is **one browser**, and it cannot be copied: when you tick the box, the browser makes
+a key that never leaves it (WebCrypto, kept in the browser's site storage). The page appears only where
+the browser can keep such a key; without JavaScript, or in a browser that refuses site storage, there
+is no box. Whatever you sign in with counts again when the browser remembers you: a sign-in with your
+password and authenticator app opens applications that need both. A code by email is not remembered.
+
+The sign-in page of a remembered browser shows your name on a **card** above the name field:
+
+- **press the card** to continue as you;
+- **×** beside it forgets you on this browser: the browser stops remembering you, and every
+  application you are signed in to in this browser signs out;
+- type another name in the field below to sign in as someone else (with Remember me ticked, the browser
+  then remembers that person instead of you).
+
+The page continues by itself, without the card, when an application sent you and nothing speaks
+against it. It shows the card instead:
+
+- for the admin app, always;
+- after you signed out (of an application or of My profile), so that signing out does not sign you
+  straight back in;
+- when someone else is signed in in this browser, or you are already signed in to that application;
+- when the application asks for a fresh sign-in (it says "sign in again" in its own way), or for a
+  sign-in more recent than yours; pressing the card then asks for your password;
+- for My profile, when the server requires more than you signed in with: pressing the card then asks
+  for your password;
+- when this network address tried too often in the last minute.
+
+Your browser forgets you, and the next sign-in asks for your password again, when: you press × or
+**Forget this browser**; 7 days pass without use; your password is changed or a factor is added or
+removed in another browser (the browser where you made the change keeps remembering you); your account
+is disabled or expires; the email address of your account is not confirmed; you clear the browser's
+site data (cookies or storage) for the idp.
+
+> **Shared computer:** do not tick Remember me. If you did, press × on the sign-in page, or
+> **Forget this browser** in My profile, before you leave.
+
 My profile › Security › **Sign-ins** lists your sessions, one per application and browser, each named
 by its application ("My profile", "Administration", an application's name), with the browser and
 system in words ("Firefox 161 on Linux"), the network address, and when it signed in and was last
 used. Those of the browser you are using are marked **This browser**. **End** signs that application
 out in that browser; ending My profile's session of this browser signs you out here.
+
+Above them, one **Remembered** entry for each browser that remembers you, with the browser and
+system and the date it forgets you if unused. **Forget this browser** on this browser's entry works
+like × on the sign-in page; **Forget** on another browser's makes that browser ask for your password
+next time.
 
 > **Caveat:** Applications that asked for long-lived access (`offline_access`, typical for mobile
 > apps and sync clients) keep working after their session runs out. Signing out of the application,

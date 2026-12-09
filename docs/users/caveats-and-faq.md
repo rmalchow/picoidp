@@ -193,6 +193,23 @@ key as the second step, which works in every browser, or set a PIN on the key (i
 Privacy and security › Security › Manage security keys). With a PIN the key also signs in alone,
 where passkeys may sign in on their own, and then counts as both steps.
 
+**Why does the wiki open without asking, but the admin app shows my card?**
+Remember me lets applications in without a page in between, but never the admin app: there you press
+your card, and the admin app then asks for a second factor if your sign-in had none. The card also
+appears after you signed out, and when someone else is signed in in this browser (see
+[Remember me](/docs/users/signing-in/#remember-me)).
+
+**Why was I asked for my password although I ticked Remember me?**
+The browser no longer holds what it needs, or the idp stopped trusting it: you cleared the browser's
+site data, or its key is gone; JavaScript is off; it is another browser or another browser profile;
+more than 7 days passed without use; your password was changed or a factor added or removed in another
+browser; your email address is not confirmed yet. Tick the box again when you sign in.
+
+**I signed out of an application and it signed me straight back in.**
+Some applications send you to the idp right after their own sign-out, and a remembered browser then
+continues by itself. Press × on the sign-in page, or **Forget this browser** in My profile ›
+Security, to make the browser forget you.
+
 **I lost my recovery codes but still have my phone.**
 Sign in with your second factor, open My profile › Security and press **New set** on the recovery
 codes line. The old codes stop working.

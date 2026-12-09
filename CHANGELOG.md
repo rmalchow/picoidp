@@ -35,8 +35,21 @@ All notable changes to PicoIDP are recorded here. The format follows
   administration's); otherwise the administration asks for a sign-in once. On MariaDB the migration
   is safe to re-run after a failure half way.
 
+- **Remembered sign-ins** (migration `00006_remembered_sign_ins`): two new tables. Nothing is
+  remembered until users tick **Remember me**; nobody is signed out by the upgrade.
+
 ### Added
 
+- **"Remember me"** on the sign-in pages: a browser that ticks it is remembered for 7 days after its
+  last use, so other applications, and the same ones after the browser was closed, open without a
+  password. It is bound to the browser by a non-extractable WebCrypto key (`/static/remember.js`), so
+  a copied cookie opens nothing; one per browser, at most 20 per user. The sign-in page shows the
+  remembered account as a card (press it to continue, × to forget it on this browser) and continues
+  by itself through the new page `/login/resume` when an application sent the browser and nothing
+  speaks against it (never for the admin app, after a sign-out, or while another user is signed in).
+  My profile › Security › Sign-ins lists the remembering browsers with **Forget this browser** and
+  **Forget** (`GET /api/me/remembered`, `DELETE /api/me/remembered/{id}`). Audit events
+  `remember.create`, `remember.resume`, `remember.forget`; statistics step `resume` ("Resumed").
 - **Per-application sign-in requirement**: a client can tighten the server's setting, never loosen
   it. New client fields `require_second_factor`, `second_factor_methods` (empty: the server's; each
   must be among the server's), `require_user_verification`, `refuse_passkey_alone` and
@@ -62,6 +75,14 @@ All notable changes to PicoIDP are recorded here. The format follows
 
 ### Changed
 
+- Credential changes, and an administrator's removal of a user's credentials, also end the user's
+  remembered sign-ins (all but the browser making the change; the administrator's, all).
+- Forced sign-ins (`prompt=login`, `max_age=0`, a `max_age` the session exceeds, a passkey-alone session
+  the application refuses) now land on `/login?prompt=login&return=…`; a request without a session for
+  the client keeps its `max_age` in the return target.
+- Sign-out landings (`/logout`, RP-initiated logout without a post-logout URI) and the sign-in flow's
+  links back to the first page carry `noresume=1`: they show the remembered account but never let it
+  in by themselves. My profile goes there after "End" on its own session.
 - **The sign-in setting is split**: `second_factors` and `passkey_sign_in` become
   `second_factor_required` (built-in on), `second_factor_methods` (`totp`, `passkey`; built-in both),
   `second_factor_user_verification`, `mail_fallback` and `passkey_first_factor`. Settings › Sign-in
