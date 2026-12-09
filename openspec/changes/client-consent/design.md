@@ -527,14 +527,29 @@ browsers, factors.
 ### 15. Storing under concurrency
 
 Two tabs of alice allow Notes at the same moment, one for `openid email`, one for `openid profile`.
-The store first **locks the user's row** (`SELECT … FOR UPDATE` on `users`, the `lockUser` pattern
-of `backend/internal/auth/model.go`; SQLite's immediate transaction already holds the write lock),
-then reads the consent row, computes the union in Go, and inserts or updates it. The second
+The store first **locks the user's row**: `SELECT id FROM directory_objects WHERE id = <alice's id>
+AND kind = <user> FOR UPDATE` (`lockUserRow` in `backend/internal/directory/consents.go`; every user
+has exactly one row in `directory_objects`, the table that holds every folder, user, group and client;
+SQLite's immediate transaction already holds the write lock, so the clause is dropped there). It then
+reads the consent row, computes the union in Go, and inserts or updates it. The second
 transaction waits on the user's row, then finds the first one's result. Result: `email openid
 profile`, two `consent.grant` events, nothing lost, and no primary-key race on the first insert, since
 the lock is on a row that always exists. Revoke takes the same lock before deleting the consent and
 the grants, so a Revoke and an Allow of the same user never interleave. No upsert, per the
 conventions table.
+
+**Lock order.** Every transaction that touches consents takes the user's `directory_objects` row
+first, then the `consents` row, then (a revoke, or a code issued together with its consent) rows of
+`grants`. One order everywhere means two such transactions never wait on each other in a cycle.
+
+**The union is judged again inside the transaction.** The authorization reads the stored consent
+before its transaction, to decide whether to show the page. Between that read and the lock, a Revoke
+in another tab can delete it: alice had `openid groups` stored, the client has since switched "Send
+groups claim" on, her sealed page showed `openid profile`, and stored ∪ shown covered `openid profile
+groups` when read. If the Revoke lands first, the union under the lock is `openid profile` alone. So
+`StoreConsent` returns the stored set after the union and the authorization checks it covers the
+effective scopes inside the transaction; when it does not, the transaction rolls back (no consent, no
+code) and the consent page is shown again.
 
 ## Risks / Trade-offs
 

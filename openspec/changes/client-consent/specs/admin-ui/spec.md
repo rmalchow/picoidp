@@ -11,7 +11,8 @@ cannot read SHALL be shown by its kind alone, as not readable, and SHALL be remo
 admitting nobody. Protocol SHALL hold four rows, the grant types,
 the groups claim, the account choice and the consent, each with its label beside its controls and the
 labels in one column. The account choice SHALL be one toggle, "Ask every time", and the consent one
-toggle, "Implicit consent", off on the create page, each in the same place whether viewed or edited. The grant types
+toggle, "Implicit consent", each in the same place whether viewed or edited; the create page SHALL hold
+no Protocol rows, so a client just created SHALL show both toggles off. The grant types
 SHALL be shown as one row of toggles, one per grant type, in the same places whether viewed or edited; a grant type the client
 cannot be given SHALL be shown, in both modes, as a disabled toggle whose reason is both shown on pointing
 and part of its accessible name.

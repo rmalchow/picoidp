@@ -45,7 +45,9 @@ All notable changes to PicoIDP are recorded here. The format follows
   **New clients ask** by default (admin API `implicit_consent` defaults to `false`; provisioning
   scripts creating clients that should not ask send `true`). **Switching an existing client off
   implicit** asks its users at their next sign-in and refuses their existing refresh tokens
-  (`invalid_grant`) until they allow it. Safe to re-run on MariaDB.
+  (`invalid_grant`) until they allow it. Likewise **switching "Send groups claim" on** for a client
+  that asks adds `groups` to what its users must have allowed: their refresh tokens are refused until
+  they allow it again. Safe to re-run on MariaDB.
 
 ### Added
 
