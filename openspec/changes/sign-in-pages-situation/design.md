@@ -166,13 +166,16 @@ disc with the initial and the name. Rendered for the password page of `alice` wi
 <a class="chip" href="/login?return=%2fprofile%2f" aria-label="Not alice?"><svg …chevron-left… aria-hidden="true"></svg><span class="avatar" aria-hidden="true">A</span><span class="chip-name">alice</span></a>
 ```
 
-- **Where it leads**: exactly where the replaced link led on that page, so behaviour does not change:
-  password page `login-href` (locked: `cancel-href`), code page `/login` with the flow's target,
-  second-factor page `/login`, new-password page `login-href` of the flow's target, enrolment link
-  `cancel-href`.
+- **Where it leads**: where the replaced link led on that page: password page `login-href`, code page
+  `/login` with the flow's target, second-factor page `/login`, new-password page `login-href` of the
+  flow's target. In an enrolment link of a signed-in user (a *locked* flow, `flowState.X` set), every
+  chip leads to `cancel-href`, the return target, as the password page's "Cancel" already did; the code
+  and second-factor pages used to send such a flow to `/login` instead, which this change aligns
+  (review finding). `FlowPage.Locked` and `Pending.Locked` carry it.
+- **Without a name** (a name over its maximum is held as empty), the chip shows "Back" and no disc.
 - **Accessible name**: "Not alice?" where the old link said "Not you?" or "Cancel" to `/login`; "Cancel,
   alice" where the old link said "Cancel" to the return target (an enrolment link for the signed-in
-  user). Both contain the visible name, so speech input ("click alice") still finds it (WCAG 2.5.3,
+  user, on every page of its flow). Both contain the visible name, so speech input ("click alice") still finds it (WCAG 2.5.3,
   label in name).
 - **Initial, not avatar**: the password page must be the same for every name but the name itself
   (the "Sign-in" requirement: the same answer for `alice` and `nobody`). An avatar would tell that the

@@ -297,6 +297,23 @@ session for another application SHALL neither lock the flow nor be changed by it
 - **WHEN** alice's browser holds only her session for wiki and opens `/login?enrol=password&return=/profile/security`
 - **THEN** the page shows the name field, not alice's chip
 
+### Requirement: Form errors
+A page's error SHALL be shown below its heading, above its form. When the error is about
+one input, that input SHALL be marked invalid to assistive technology, described by the error, and drawn
+with the error colour.
+
+#### Scenario: Wrong password
+- **WHEN** alice posts a wrong password on `/login/password`
+- **THEN** "Wrong username or password." stands below the heading, and the password field carries `aria-invalid="true"` and points to the error
+
+#### Scenario: Passwords differ
+- **WHEN** a new password and its repetition differ on `/login/password-new`
+- **THEN** the error stands below the heading and the repetition field is marked invalid
+
+#### Scenario: Error not about a field
+- **WHEN** a passkey is refused on the second-factor page
+- **THEN** the error stands below the heading and no field is marked invalid
+
 ## ADDED Requirements
 
 ### Requirement: Sign-in page wording
@@ -306,7 +323,8 @@ one short sentence for what the page cannot show (that only a passkey is accepte
 is left out, what an application requires of a signed-in user). A page that continues a flow for a
 known name SHALL show that name at the top of the card as a chip, a link holding the name's initial and
 the name, leading where the page's way back leads, which it replaces, and named to assistive technology
-by "Not" and the name, or "Cancel" and the name where the way back is "Cancel". Every icon SHALL be
+by "Not" and the name, or "Cancel" and the name where the way back leaves for the return target (an
+enrolment link of a signed-in user); a chip without a name SHALL read "Back". Every icon SHALL be
 hidden from assistive technology beside visible words, or carry an accessible name of its own. Further
 detail SHALL be given only in the page's error or notice, or in an accessible name where assistive
 technology needs words the eye does not. The primary action SHALL be the full-width button under the
@@ -319,6 +337,14 @@ input.
 #### Scenario: Locked name
 - **WHEN** alice, signed in, opens `/login?enrol=totp&return=/profile/security`
 - **THEN** the chip shows `alice`, leads to `/profile/security` and is read as "Cancel, alice"
+
+#### Scenario: Locked name on later pages
+- **WHEN** alice, signed in and holding a TOTP secret, follows `/login?enrol=password&return=/profile/security` and reaches `/login/mfa` after her password, or bob, signed in with his password alone and holding no second factor, follows `/login?enrol=totp&return=/profile/security` and reaches `/login/code` for the confirm code
+- **THEN** that page's chip leads to `/profile/security` and is read as "Cancel, alice" or "Cancel, bob"
+
+#### Scenario: Name not held
+- **WHEN** the password page is served for a name over its maximum, held as an empty name
+- **THEN** its chip shows "Back" and no initial, and leads to `/login`
 
 #### Scenario: No explanation under the heading
 - **WHEN** the authenticator app's set-up page is served
