@@ -25,14 +25,21 @@ export interface Profile {
 
 export type ProfileField = 'username' | 'email' | 'display_name' | 'given_name' | 'family_name';
 
-/** GET /api/me/sessions, one entry. */
+/** GET /api/me/sessions, one entry: the user's session for one application in one browser. */
 export interface SessionInfo {
   id: string;
+  /** 'profile', or the object id of the client the session is for. */
+  app: string;
+  /** The application's name: "My profile", "Administration" or the client's name. */
+  app_name: string;
   auth_time: string;
   last_seen_at: string;
   ip: string;
   user_agent: string;
+  /** The session this request is made with (My profile's in this browser). */
   current: boolean;
+  /** The session belongs to this browser, whichever application it is for. */
+  this_browser: boolean;
 }
 
 /** GET /api/me/mfa: what the caller holds, and the sign-in setting removals are judged against. */

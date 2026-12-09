@@ -5,7 +5,10 @@ import { MeApi, type SessionInfo } from './me-api';
 import { Mfa } from './mfa';
 import { describeUserAgent } from './user-agent';
 
-/** Security: what the user signs in with (password, two-step sign-in) and the user's own sessions. */
+/**
+ * Security: what the user signs in with (password, two-step sign-in) and the user's sign-ins, one
+ * per application and browser.
+ */
 @Component({
   selector: 'idp-security',
   imports: [DatePipe, Icon, Mfa],
@@ -15,14 +18,15 @@ import { describeUserAgent } from './user-agent';
     <idp-mfa (changed)="loadSessions()" />
 
     <section class="kit-section">
-      <h2>Sessions</h2>
+      <h2>Sign-ins</h2>
       @if (sessionsError(); as e) { <p class="kit-msg bad" role="alert">{{ e }}</p> }
       <ul class="sessions">
         @for (s of sessions(); track s.id) {
           <li>
             <div>
-              <strong>{{ describe(s.user_agent) }}</strong>
-              @if (s.current) { <span class="tag">This session</span> }
+              <strong>{{ s.app_name || s.app }}</strong>
+              @if (s.this_browser) { <span class="tag">This browser</span> }
+              <div>{{ describe(s.user_agent) }}</div>
               <div class="muted small">{{ s.ip }} · signed in {{ s.auth_time | date: 'medium' }} · last seen {{ s.last_seen_at | date: 'medium' }}</div>
             </div>
             <button type="button" (click)="end(s)" [disabled]="busy()"><idp-icon name="x" /> End</button>
