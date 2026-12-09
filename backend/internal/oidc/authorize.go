@@ -2,6 +2,7 @@ package oidc
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/url"
 	"slices"
@@ -200,6 +201,21 @@ func (s *Service) Authorize(ctx context.Context, q url.Values, sessionFor func(a
 		}
 		r.maxAge = n
 	}
+	// The client's effective requirement, with mfa from acr_values; one that nothing could meet
+	// is refused without asking the user (sign-in-requirement design.md Decision 4), before any
+	// other check, the lengths below included.
+	pol, err := s.dir.Policy(ctx)
+	if err != nil {
+		return Result{}, err
+	}
+	req := requirementFor(pol, c)
+	if r.mfa {
+		req = req.WithMFA()
+	}
+	if req.Unmeetable() {
+		return r.fail(s.issuer, "access_denied", "no second factor is enabled for this application"), nil
+	}
+
 	r.challenge = q.Get("code_challenge")
 	r.asks = asks(c, prompts)
 	var canon url.Values
@@ -217,22 +233,8 @@ func (s *Service) Authorize(ctx context.Context, q url.Values, sessionFor func(a
 	// A request that asks comes back with a mark: its longest return target, with max_age and
 	// the mark, must fit the return target's bound, or the request would be lost after the
 	// answer (account-choice design.md, Risks).
-	if r.asks && len(stepUpURL)+markRoom > maxCanonical {
+	if r.asks && (len(stepUpURL)+markRoom > maxCanonical || !fitsFlow(stepUpURL)) {
 		return r.fail(s.issuer, "invalid_request", "request too long"), nil
-	}
-
-	// The client's effective requirement, with mfa from acr_values; one that nothing could meet
-	// is refused without asking the user (sign-in-requirement design.md Decision 4).
-	pol, err := s.dir.Policy(ctx)
-	if err != nil {
-		return Result{}, err
-	}
-	req := requirementFor(pol, c)
-	if r.mfa {
-		req = req.WithMFA()
-	}
-	if req.Unmeetable() {
-		return r.fail(s.issuer, "access_denied", "no second factor is enabled for this application"), nil
 	}
 
 	// 3. Sign-in needed? Forced, the sign-in page shows no remembered account; without a session,
@@ -351,4 +353,13 @@ func (s *Service) issueCode(ctx context.Context, r *authRequest, sess *auth.Sess
 		ExpiresAt: now.Add(codeTTL), MaxExpiresAt: now.Add(codeTTL), CreatedAt: now, UpdatedAt: now,
 	}
 	return code, s.db.WithContext(ctx).Create(&g).Error
+}
+
+// fitsFlow reports whether the return target ret, with a mark added, fits a sign-in flow's bound
+// on its return target as the flow's JSON holds it (auth.MaxFlowReturn): the sign-in after the
+// account choice ("Another account") carries the marked target in its flow.
+func fitsFlow(ret string) bool {
+	param := "&" + ChoiceParam + "="
+	j, err := json.Marshal(ret + param + strings.Repeat("0", markRoom-len(param)))
+	return err == nil && len(j) <= auth.MaxFlowReturn
 }

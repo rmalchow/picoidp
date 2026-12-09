@@ -346,9 +346,9 @@ again.
 - **`prompt=none select_account`** together is `invalid_request`, as `none` with any other value.
 - **`prompt=login`** and **`max_age`** still force a sign-in; the name typed there is the choice, so
   the user is not asked twice.
-- **Very long requests** (with their `max_age`, over about 1980 characters) are refused at once with
-  `invalid_request` and "request too long": after the choice the request must still fit the
-  2048-character limit of a return target.
+- **Very long requests** are refused at once with `invalid_request` and "request too long": after
+  the choice the request, with its `max_age`, must still fit the sign-in's limit on where to return
+  to, about 950 characters (each `&` counts as 6).
 - The idp adds a parameter `idp_chosen` to the request while the user's browser goes through the
   sign-in pages. It is never sent to the application, and an application cannot make one.
 

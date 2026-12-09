@@ -1,6 +1,7 @@
 package oidc
 
 import (
+	"context"
 	"encoding/json"
 	"net/url"
 	"strconv"
@@ -245,31 +246,60 @@ func TestChoiceLengthBound(t *testing.T) {
 		harbor, _ := f.client(directory.ClientInput{Slug: "harbor", Name: "Harbor", GrantTypes: []string{"authorization_code"},
 			RedirectURIs: []string{"https://harbor.example.org/cb"}, AskEveryTime: &on})
 		_, sess := f.login("")
+		// The bound that binds: the marked return target as a sign-in flow's JSON holds it
+		// (auth.MaxFlowReturn, & taking 6 bytes there), within the 2048 of a return target.
+		flowLen := func(ret string) int {
+			j, _ := json.Marshal(ret)
+			return len(j)
+		}
 		sized := func(total int) url.Values {
 			q := request(harbor, "max_age", "3600", "acr_values", "x")
 			_, canon := canonicalOf(q)
 			canon.Set("max_age", "3600")
-			base := len("/oauth2/authorize?"+canon.Encode()) + markRoom
+			base := flowLen("/oauth2/authorize?"+canon.Encode()+"&"+ChoiceParam+"=") + markRoom - len("&"+ChoiceParam+"=")
 			q.Set("acr_values", "x"+strings.Repeat("a", total-base))
 			return q
 		}
-		q := sized(2048)
+		q := sized(auth.MaxFlowReturn)
 		res := f.decide(q, sess)
-		toLogin(t, "2048", res, false)
+		toLogin(t, "at the bound", res, false)
 		back := f.marked(queryOf(t, res.URL), f.alice)
-		if n := len("/oauth2/authorize?" + back.Encode()); n != 2048 {
-			t.Errorf("marked return target %d bytes, want 2048", n)
+		if n := flowLen("/oauth2/authorize?" + back.Encode()); n != auth.MaxFlowReturn {
+			t.Errorf("marked return target %d bytes in the flow, want %d", n, auth.MaxFlowReturn)
 		}
-		redirectErr(t, "2049", f.decide(sized(2049), sess), "invalid_request")
-		if res := f.decide(sized(2049), sess); !strings.Contains(queryOf(t, res.URL).Get("error_description"), "too long") {
-			t.Errorf("2049: %s", res.URL)
+		over := sized(auth.MaxFlowReturn + 1)
+		over.Set("state", "xyz") // one byte longer still
+		q.Set("state", "xyz")
+		// The scenario "No room for the mark": 2050 bytes with max_age and the mark.
+		huge := request(harbor, "max_age", "3600", "state", "xyz")
+		huge.Set("acr_values", "x")
+		_, hc := canonicalOf(huge)
+		hc.Set("max_age", "3600")
+		huge.Set("acr_values", "x"+strings.Repeat("a", 2050-len("/oauth2/authorize?"+hc.Encode())-markRoom))
+		if res := f.decide(huge, sess); queryOf(t, res.URL).Get("error") != "invalid_request" || queryOf(t, res.URL).Get("state") != "xyz" {
+			t.Errorf("2050 bytes: %+v", res)
 		}
+		if res := f.decide(over, sess); res.Outcome != Redirect || queryOf(t, res.URL).Get("error") != "invalid_request" ||
+			!strings.Contains(queryOf(t, res.URL).Get("error_description"), "too long") || queryOf(t, res.URL).Get("state") != q.Get("state") {
+			t.Errorf("over the bound: %+v", res)
+		}
+		// An unmeetable requirement wins over the length: refused access_denied, not too long.
+		ms := []string{"passkey"}
+		f.setSecondFactors("totp", "passkey")
+		if _, err := f.dir.UpdateClient(context.Background(), directory.System, harbor.ID, directory.ClientPatch{SecondFactorMethods: &ms}); err != nil {
+			t.Fatal(err)
+		}
+		f.setSecondFactors("totp", "mail")
+		if res := f.decide(over, sess); queryOf(t, res.URL).Get("error") != "access_denied" {
+			t.Errorf("unmeetable and too long: %+v", res)
+		}
+		f.setSecondFactors()
 		// The same request for a client that does not ask is not bound by the mark.
-		w := sized(2049)
+		w := over
 		w.Set("client_id", f.wiki.Slug)
 		w.Set("redirect_uri", f.wiki.RedirectURIs[0])
 		if res := f.decide(w, sess); res.Outcome != Redirect || queryOf(t, res.URL).Get("code") == "" {
-			t.Errorf("wiki at 2049: %+v", res)
+			t.Errorf("wiki over the bound: %+v", res)
 		}
 	})
 }
