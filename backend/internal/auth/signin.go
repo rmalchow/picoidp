@@ -262,6 +262,9 @@ func (s *Service) EnterCode(ctx context.Context, flow, code string, requester Re
 		return Outcome{}, "", err
 	}
 	st.C = true
+	if st.P != PurposeSecondFactor {
+		st.M = s.ts().UnixMicro()
+	}
 	if st.P == PurposeSecondFactor {
 		st.A, st.L = unionMethods(st.A, "mail"), string(directory.Factors(st.L).With(directory.FactorMail))
 		out, err := s.finish(ctx, u, st, requester, prevCookie)
@@ -389,6 +392,12 @@ func (s *Service) finish(ctx context.Context, u directory.User, st flowState, re
 	pl, err := s.plan(ctx, u, st)
 	if err != nil {
 		return Outcome{}, err
+	}
+	if s.recentCodeCounts(st, pl) {
+		// mail-code-carries-over: the code this flow accepted moments ago stands in for "Email me a
+		// code instead"; no second mail to the same mailbox. The proof time stays as it is.
+		st.A, st.L = unionMethods(st.A, "mail"), string(directory.Factors(st.L).With(directory.FactorMail))
+		pl = enrolPlan{}
 	}
 	switch {
 	case pl.confirm(u, st):

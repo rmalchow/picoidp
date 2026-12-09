@@ -16,6 +16,9 @@ All notable changes to PicoIDP are recorded here. The format follows
 
 ### Fixed
 
+- A sign-in no longer mails a second code to the same mailbox: where codes by mail are a second
+  factor, a sign-in or confirm code typed in the same sign-in less than 5 minutes earlier counts as
+  that second factor, unless the user already picked an authenticator app or a passkey.
 - The sign-in code mail greeted a user without a display name with "Hello ,".
 
 ## [0.3.1] - 2026-12-06

@@ -131,6 +131,10 @@ switched on:
 Where your administrators allow codes by mail and you hold neither an authenticator app nor a
 passkey, **Email me a code instead** under those choices mails you a six-digit code; typing it
 finishes this sign-in without adding anything, and your next sign-in offers the same choice again.
+If this sign-in already mailed you a code that you typed less than 5 minutes ago (the code for an
+account without a password, or the one confirming your address), that code counts instead: the
+sign-in simply finishes, without a second mail. It does not count once you have picked an
+authenticator app or a passkey.
 
 Before anything is added, **Check your email** may ask for a code: when your address is not confirmed,
 when you signed in with your password alone and are adding your first second factor, or after you
@@ -230,7 +234,7 @@ the same for every application, and an application may ask for two-step sign-in 
 | You have the required factor but did not use it in this session | "Confirm it's you" asks only for the second factor (the **step-up**), not for your password again, then takes you on. "Sign in again" there starts over instead. |
 | A passkey is required and you have one | The second step offers **only** your passkey (and your recovery codes, if any remain) and says "This server accepts only a passkey here." If you lost your passkey, use a recovery code there, then add a new passkey in the same sign-in. |
 | The idp no longer accepts the factor you hold (its method was switched off) | The second step still asks for it (a factor you hold is never skipped), then asks you to add one the idp accepts. |
-| You hold neither an authenticator app nor a passkey, and codes by mail are allowed | After your password, **Email me a code instead** appears under "Add an authenticator app" and "Add a passkey". The code (at most one a minute, ten a day) counts as your second factor for this sign-in. |
+| You hold neither an authenticator app nor a passkey, and codes by mail are allowed | After your password, **Email me a code instead** appears under "Add an authenticator app" and "Add a passkey". The code (at most one a minute, ten a day) counts as your second factor for this sign-in. A code you typed in this sign-in less than 5 minutes ago counts the same way, so no second mail is sent. |
 | You do not have the required factor at all | When you sign in, the sign-in asks you to add it before taking you on. Already signed in, a page says a second factor (or a passkey) is needed, with a link that runs the sign-in for your account and adds it. |
 
 My profile itself never demands a second factor, so you can always get in; it adds none either: the

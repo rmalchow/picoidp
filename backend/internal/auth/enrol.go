@@ -68,6 +68,19 @@ func (p enrolPlan) deferred(st flowState) bool {
 	return !st.C && p.first && withPassword(st) && slices.Contains(p.Kinds, KindMail)
 }
 
+// RecentCodeWindow bounds how long a code accepted in the flow counts as the mail second factor.
+const RecentCodeWindow = 5 * time.Minute
+
+// recentCodeCounts reports a sign-in or confirm code accepted in this flow, within RecentCodeWindow,
+// standing in for "Email me a code instead" (mail-code-carries-over): only where the enrolment step
+// would offer it because the need is unmet, before the user chose a factor, outside enrolment links
+// but proof, and not after a recovery code.
+func (s *Service) recentCodeCounts(st flowState, p enrolPlan) bool {
+	return st.M != 0 && p.Required && !p.Password && slices.Contains(p.Kinds, KindMail) &&
+		(st.E == "" || st.E == EnrolProof) && !st.Y &&
+		s.ts().Sub(time.UnixMicro(st.M)) < RecentCodeWindow
+}
+
 // required is what the return target ret needs: the Need hook's answer (set by the web layer:
 // the setting, with mfa from acr_values, for what the setting governs), NeedNone without the hook.
 func (s *Service) required(ctx context.Context, ret string) (directory.Need, error) {

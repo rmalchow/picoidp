@@ -93,6 +93,7 @@ type flowState struct {
 	C bool      `json:"c"` // the flow used a mail code (sign-in or confirm)
 	Y bool      `json:"y"` // the held-factor step passed with a recovery code
 	H int64     `json:"h"` // when a held factor was last proved or enrolled, Unix microseconds; 0 for never
+	M int64     `json:"m"` // when a sign-in or confirm code was accepted in this flow, Unix microseconds; 0 for none
 }
 
 func padName(login string) []byte {
