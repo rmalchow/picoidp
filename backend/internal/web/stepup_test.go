@@ -1,7 +1,6 @@
 package web
 
 import (
-	"context"
 	"net/http"
 	"net/url"
 	"strings"
@@ -9,8 +8,8 @@ import (
 
 	"gorm.io/gorm"
 
+	"gitlab.rand0m.me/share/idp/backend/internal/auth"
 	"gitlab.rand0m.me/share/idp/backend/internal/db/dbtest"
-	"gitlab.rand0m.me/share/idp/backend/internal/directory"
 )
 
 // TestStepUpPages is the step-up through the pages: a password session, once the authenticator
@@ -19,24 +18,19 @@ import (
 func TestStepUpPages(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
 		f := newOIDCFixture(t, gdb)
-		cookie := f.login(t, "alice")
+		wikiApp := f.wiki.ID.String()
+		// Signed in to My profile and to wiki, with the password alone.
+		cookie := f.loginFor(t, "alice", authorizeURL(), f.login(t, "alice"))
 		secret, _ := f.enrolTOTP(t, cookie)
-		// A code-flow sign-in of wiki made in this session.
+		// A code-flow sign-in of wiki made in wiki's session.
 		rt, _ := f.signIn(t, cookie)["refresh_token"].(string)
-		before := f.session(t, cookie).Session
+		before := f.sessionFor(t, cookie, wikiApp).Session
+		other := f.login(t, "bob") // signed in to My profile only
 		setSecondFactors(t, f.dir, "totp")
 
-		// crm's request (asking for mfa too) needs a second factor.
-		crm, _, err := f.dir.CreateClient(context.Background(), directory.System, directory.RootID, directory.ClientInput{
-			Slug: "crm", Name: "CRM", GrantTypes: []string{"authorization_code"}, RedirectURIs: []string{"https://crm.example.org/cb"}})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := f.dir.AddClientPrincipal(context.Background(), directory.System, crm.ID, directory.RootID); err != nil {
-			t.Fatal(err)
-		}
+		// wiki's request, asking for mfa too, needs a second factor.
 		crmURL := func(extra ...string) string {
-			return authorizeURL(append([]string{"client_id", "crm", "redirect_uri", "https://crm.example.org/cb", "acr_values", "mfa"}, extra...)...)
+			return authorizeURL(append([]string{"acr_values", "mfa"}, extra...)...)
 		}
 
 		// prompt=none: still login_required.
@@ -71,12 +65,17 @@ func TestStepUpPages(t *testing.T) {
 		if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != ret || next == "" {
 			t.Fatalf("step-up: %d %s", resp.StatusCode, resp.Header.Get("Location"))
 		}
-		s := f.session(t, next).Session
-		if s.AMR != "pwd otp mfa" || s.Factors != "password totp" || !s.AuthTime.Equal(before.AuthTime) {
+		// The same session, its id and authentication time kept, under a new browser token; My
+		// profile's session moved with it, not stepped up.
+		s := f.sessionFor(t, next, wikiApp).Session
+		if s.AMR != "pwd otp mfa" || s.Factors != "password totp" || !s.AuthTime.Equal(before.AuthTime) || s.ID != before.ID {
 			t.Errorf("session: %+v", s)
 		}
-		if cur, _ := f.a.Session(context.Background(), cookie); cur != nil {
-			t.Error("old session kept")
+		if f.holds(t, cookie, wikiApp) || f.holds(t, cookie, auth.AppProfile) {
+			t.Error("the old browser token still names a session")
+		}
+		if p := f.session(t, next).Session; p.Factors != "password" {
+			t.Errorf("My profile's session stepped up too: %+v", p)
 		}
 		// The request, with max_age, now gets a code; wiki's earlier sign-in, with the password
 		// alone, does not meet the setting.
@@ -87,15 +86,26 @@ func TestStepUpPages(t *testing.T) {
 			t.Errorf("refresh after the step-up: %d %v", resp.StatusCode, m)
 		}
 
-		// The return target is taken under the return target rules.
-		if u := location(t, f.do(t, "GET", "/login/mfa?return="+url.QueryEscape("//evil.example/"), next, nil)); u.String() != "/profile/" {
-			t.Errorf("open redirect: %s", u)
+		// The return target is taken under the return target rules: My profile's step-up, whose
+		// session (the password alone) falls short of the setting now.
+		if resp := f.do(t, "GET", "/login/mfa?return="+url.QueryEscape("//evil.example/"), next, nil); resp.StatusCode != http.StatusOK ||
+			!strings.Contains(body(resp), `name="return" value="/profile/"`) {
+			t.Errorf("open redirect: %d %s", resp.StatusCode, resp.Header.Get("Location"))
 		}
-		// Without a session, or without a return target: /login.
-		for _, c := range []struct{ target, cookie string }{{"/login/mfa?return=/admin/", ""}, {"/login/mfa", next}} {
-			if u := location(t, f.do(t, "GET", c.target, c.cookie, nil)); u.String() != "/login" {
+		// Without a session for the target's application: its sign-in; without a target: /login.
+		for _, c := range []struct{ target, cookie, want string }{
+			{"/login/mfa?return=/admin/", "", "/login?return=%2Fadmin%2F"},
+			{"/login/mfa", next, "/login"},
+		} {
+			if u := location(t, f.do(t, "GET", c.target, c.cookie, nil)); u.String() != c.want {
 				t.Errorf("%s: %s", c.target, u)
 			}
+		}
+		// My profile's session alone does not step up for wiki (per-app-sign-ins design.md
+		// Decision 10).
+		if u := location(t, f.do(t, "GET", "/login/mfa?return="+url.QueryEscape(authorizeURL()), other, nil)); u.Path != "/login" ||
+			u.Query().Get("return") != authorizeURL() {
+			t.Errorf("no session for wiki: %s", u)
 		}
 	})
 }
@@ -104,7 +114,7 @@ func TestStepUpPages(t *testing.T) {
 func TestStepUpNoFactor(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
 		f := newOIDCFixture(t, gdb)
-		bob := f.login(t, "bob")
+		bob := f.loginFor(t, "bob", authorizeURL(), "")
 		f.enrolTOTP(t, bob)
 		setSecondFactors(t, f.dir, "passkey")
 		ret := authorizeURL()
@@ -122,7 +132,7 @@ func TestStepUpNoFactor(t *testing.T) {
 func TestProfileShortOfSetting(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
 		f := newOIDCFixture(t, gdb)
-		cookie := f.login(t, "alice")
+		cookie := f.loginFor(t, "alice", authorizeURL(), f.login(t, "alice"))
 		setSecondFactors(t, f.dir, "passkey")
 		if resp := f.do(t, "GET", "/profile/security", cookie, nil); resp.StatusCode != http.StatusOK {
 			t.Errorf("profile: %d", resp.StatusCode)

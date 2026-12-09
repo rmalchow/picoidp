@@ -265,11 +265,27 @@ func TestOIDCGateAndLogout(t *testing.T) {
 		if err := f.dir.AddClientPrincipal(ctx, directory.System, f.wiki.ID, editors.ID); err != nil {
 			t.Fatal(err)
 		}
-		if resp := f.do(t, "GET", authorizeURL(), f.login(t, "bob"), nil); resp.StatusCode != 403 || !strings.Contains(body(resp), "/logout") {
-			t.Errorf("not admitted: %d", resp.StatusCode)
+		// bob, refused by the gate: the page signs him out of wiki only, back to wiki's sign-in.
+		wikiApp := f.wiki.ID.String()
+		bob := f.loginFor(t, "bob", authorizeURL(), f.login(t, "bob"))
+		resp := f.do(t, "GET", authorizeURL(), bob, nil)
+		b := body(resp)
+		m := regexp.MustCompile(`href="(/logout\?return=[^"]+)"`).FindStringSubmatch(b)
+		if resp.StatusCode != 403 || m == nil {
+			t.Fatalf("not admitted: %d %s", resp.StatusCode, b)
+		}
+		out := html.UnescapeString(m[1])
+		if b := body(f.do(t, "GET", out, bob, nil)); !strings.Contains(b, "Sign out of Team wiki?") || !strings.Contains(b, ">Cancel<") ||
+			strings.Contains(b, "This ends your session") {
+			t.Errorf("sign-out of wiki: %s", b)
+		}
+		ret, _ := url.Parse(out)
+		u := location(t, f.do(t, "POST", "/logout", bob, url.Values{"csrf": {csrfToken(bob)}, "return": {ret.Query().Get("return")}}))
+		if u.Path != "/login" || !strings.HasPrefix(u.Query().Get("return"), "/oauth2/authorize?") || f.holds(t, bob, wikiApp) || !f.holds(t, bob, auth.AppProfile) {
+			t.Errorf("signed out of wiki: %s, wiki %v, My profile %v", u, f.holds(t, bob, wikiApp), f.holds(t, bob, auth.AppProfile))
 		}
 
-		cookie := f.login(t, "alice")
+		cookie := f.loginFor(t, "alice", authorizeURL(), f.login(t, "alice"))
 		tr := f.signIn(t, cookie)
 		hint := tr["id_token"].(string)
 		// Unregistered post-logout URI, or a hint with a bad signature: an error page, the session stays.
@@ -281,47 +297,69 @@ func TestOIDCGateAndLogout(t *testing.T) {
 				t.Errorf("bad logout: %d", resp.StatusCode)
 			}
 		}
-		f.session(t, cookie)
-		// Without a hint: a confirmation page.
-		if resp := f.do(t, "GET", "/oauth2/logout", cookie, nil); resp.StatusCode != 200 || !strings.Contains(body(resp), `action="/oauth2/logout"`) {
-			t.Errorf("no hint: %d", resp.StatusCode)
+		f.sessionFor(t, cookie, wikiApp)
+		// Naming nothing: nothing ends, no form.
+		if u := location(t, f.do(t, "GET", "/oauth2/logout", cookie, nil)); u.String() != "/login" || !f.holds(t, cookie, wikiApp) {
+			t.Errorf("nothing named: %s", u)
 		}
-		// With a hint the provider asks too: sign out of the idp, or stay signed in.
+		// A crafted link naming the client: the confirmation, nothing ended yet.
+		if resp := f.do(t, "GET", "/oauth2/logout?client_id=wiki", cookie, nil); resp.StatusCode != 200 ||
+			!strings.Contains(body(resp), "Sign out of Team wiki?") || !f.holds(t, cookie, wikiApp) {
+			t.Errorf("client_id only: %d", resp.StatusCode)
+		}
+		// With a hint: "Sign out of Team wiki?", Sign out or Cancel.
 		q := url.Values{"id_token_hint": {hint}, "post_logout_redirect_uri": {rpAfter}, "state": {"abc"}}
-		if b := body(f.do(t, "GET", "/oauth2/logout?"+q.Encode(), cookie, nil)); !strings.Contains(b, "Also sign out of") ||
-			!strings.Contains(b, `name="stay"`) {
+		if b := body(f.do(t, "GET", "/oauth2/logout?"+q.Encode(), cookie, nil)); !strings.Contains(b, "Sign out of Team wiki?") ||
+			!strings.Contains(b, `name="cancel"`) || strings.Contains(b, "Stay signed in") || strings.Contains(b, "Also sign out") {
 			t.Errorf("hint: %s", b)
 		}
 		refreshed := func(tr map[string]any) any {
 			_, m := f.token(t, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {tr["refresh_token"].(string)}}, f.secret)
+			if rt, ok := m["refresh_token"].(string); ok {
+				tr["refresh_token"] = rt
+			}
 			return m["error"]
 		}
-		// Stay signed in: on to My profile, the session stays, that client's sign-ins end.
-		form := url.Values{"csrf": {csrfToken(cookie)}, "stay": {"1"}}
+		// Cancel: nothing ends, back to the application with its state.
+		form := url.Values{"csrf": {csrfToken(cookie)}, "cancel": {"1"}}
 		for k, v := range q {
 			form[k] = v
 		}
-		if u := location(t, f.do(t, "POST", "/oauth2/logout", cookie, form)); u.String() != "/profile/" {
-			t.Errorf("stay redirect: %s", u)
-		}
-		if cur, _ := f.a.Session(ctx, cookie); cur == nil {
-			t.Error("session ended although staying")
-		}
-		if e := refreshed(tr); e != "invalid_grant" {
-			t.Errorf("refresh after leaving the client: %v", e)
-		}
-		// Sign out: ended, sign-ins revoked, back to the client.
-		tr = f.signIn(t, cookie)
-		form.Del("stay")
-		form.Set("id_token_hint", tr["id_token"].(string))
 		if u := location(t, f.do(t, "POST", "/oauth2/logout", cookie, form)); u.String() != rpAfter+"?state=abc" {
+			t.Errorf("cancel redirect: %s", u)
+		}
+		if !f.holds(t, cookie, wikiApp) {
+			t.Error("wiki's session ended although cancelled")
+		}
+		if e := refreshed(tr); e != nil {
+			t.Errorf("refresh after cancelling: %v", e)
+		}
+		// Sign out: wiki's session and its sign-ins end, My profile's stays, back to the client.
+		form.Del("cancel")
+		resp = f.do(t, "POST", "/oauth2/logout", cookie, form)
+		if u := location(t, resp); u.String() != rpAfter+"?state=abc" {
 			t.Errorf("logout redirect: %s", u)
 		}
-		if cur, _ := f.a.Session(ctx, cookie); cur != nil {
-			t.Error("session survived the logout")
+		if f.holds(t, cookie, wikiApp) || !f.holds(t, cookie, auth.AppProfile) {
+			t.Error("logout: wiki's session survived, or My profile's ended")
+		}
+		if c := cookieOf(resp, cookieName); c != nil {
+			t.Errorf("cookie touched while My profile's session remains: %+v", c)
 		}
 		if e := refreshed(tr); e != "invalid_grant" {
 			t.Errorf("refresh after logout: %v", e)
+		}
+		// The hint now names a session the browser no longer holds: nothing asked, back to the client.
+		if u := location(t, f.do(t, "GET", "/oauth2/logout?"+q.Encode(), cookie, nil)); u.String() != rpAfter+"?state=abc" {
+			t.Errorf("hint of an ended session: %s", u)
+		}
+		// Signing out of My profile, the last session: the cookie goes.
+		resp = f.do(t, "POST", "/logout", cookie, url.Values{"csrf": {csrfToken(cookie)}})
+		if u := location(t, resp); u.String() != "/login" || f.holds(t, cookie, auth.AppProfile) {
+			t.Errorf("last sign-out: %s", u)
+		}
+		if c := cookieOf(resp, cookieName); c == nil || c.MaxAge >= 0 {
+			t.Errorf("cookie not cleared after the last session: %+v", c)
 		}
 	})
 }
@@ -363,14 +401,15 @@ func TestApplications(t *testing.T) {
 func TestPolicyPasskeyTrace(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
 		f := newOIDCFixture(t, gdb)
+		wikiApp := f.wiki.ID.String()
 		amr := func(cookie, v string) {
 			t.Helper()
-			if err := gdb.Model(&auth.Session{}).Where("id = ?", f.session(t, cookie).Session.ID).
+			if err := gdb.Model(&auth.Session{}).Where("id = ?", f.sessionFor(t, cookie, wikiApp).Session.ID).
 				Updates(map[string]any{"amr": v, "factors": "password totp"}).Error; err != nil {
 				t.Fatal(err)
 			}
 		}
-		cookie, bob := f.login(t, "alice"), f.login(t, "bob")
+		cookie, bob := f.loginFor(t, "alice", authorizeURL(), ""), f.loginFor(t, "bob", authorizeURL(), "")
 		f.enrolTOTP(t, cookie)
 		k := f.addPasskey(t, cookie)
 		amr(cookie, "pwd otp mfa")
@@ -394,14 +433,14 @@ func TestPolicyPasskeyTrace(t *testing.T) {
 		}
 		// 3. The passkey.
 		state, opts := passkeyForm(t, page)
-		before := f.session(t, cookie).Session
+		before := f.sessionFor(t, cookie, wikiApp).Session
 		resp = f.do(t, "POST", "/login/mfa", cookie, url.Values{"method": {"passkey"}, "state": {state},
 			"credential": {string(k.Assert(opts, true))}, "return": {ret}})
 		next := sessionCookie(resp)
 		if resp.StatusCode != 303 || resp.Header.Get("Location") != ret || next == "" || next == cookie {
 			t.Fatalf("step 3: %d %q", resp.StatusCode, resp.Header.Get("Location"))
 		}
-		if s := f.session(t, next).Session; s.AMR != "pwd otp hwk mfa" || s.Factors != "password totp passkey passkey_uv" || !s.AuthTime.Equal(before.AuthTime) {
+		if s := f.sessionFor(t, next, wikiApp).Session; s.AMR != "pwd otp hwk mfa" || s.Factors != "password totp passkey passkey_uv" || !s.AuthTime.Equal(before.AuthTime) {
 			t.Errorf("stepped up: %+v", s)
 		}
 		// 4. The code.

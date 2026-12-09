@@ -151,6 +151,16 @@ func (s *Service) SignInName(token string) (string, bool) {
 	return st.name(), true
 }
 
+// FlowReturn is the return target an open sign-in flow carries, "" for none: what the pages of a
+// flow that carry no return target of their own act for (per-app-sign-ins design.md Decision 5).
+func (s *Service) FlowReturn(token string) string {
+	var st flowState
+	if token == "" || s.cfg.Keys.Open(flowPurpose, token, &st) != nil {
+		return ""
+	}
+	return st.R
+}
+
 // Forgot is "Forgot your password?" on the password page of the flow: the same code page for
 // every name, counted per client address; in the background, the request is audited as
 // user.password.reset.request and a sign-in code is mailed only to an active user's verified
@@ -321,7 +331,8 @@ func (s *Service) NewPasswordPage(ctx context.Context, flow string) (FlowPage, e
 // SetNewPassword sets the password of a flow that passed its first factor (a sign-in code, or the
 // password of an enrolment link) and every factor its user holds, then continues as finish does:
 // in one transaction, provided the credential stamp still matches, the password is written, every
-// session of the user and every sign-in made with offline_access ends, the user's mail codes end
+// session of the user but the browser's valid one for the flow's application and every sign-in
+// made with offline_access ends, the user's mail codes end
 // and the write is audited (via code after a sign-in code, else enrol). The user is then mailed
 // that their sign-in settings changed. A password the rules refuse is a *PasswordError.
 func (s *Service) SetNewPassword(ctx context.Context, flow, password string, requester Requester, prevCookie string) (Outcome, string, error) {
@@ -343,6 +354,10 @@ func (s *Service) SetNewPassword(ctx context.Context, flow, password string, req
 	case viaSignup:
 		via = "signup"
 	}
+	app, err := s.appOf(ctx, st.R)
+	if err != nil {
+		return Outcome{}, st.R, err
+	}
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := lockUser(tx, u.ID); err != nil {
 			return err
@@ -350,7 +365,14 @@ func (s *Service) SetNewPassword(ctx context.Context, flow, password string, req
 		if err := s.stampMatches(tx, u.ID, st.S); err != nil {
 			return err
 		}
-		if err := s.writePassword(tx, u, &h, nil, via); err != nil {
+		// The browser's valid session of this user for the flow's application stays, as the
+		// session the sign-in then updates (per-app-sign-ins design.md Decision 4); every other
+		// session of the user ends.
+		keep, err := s.kept(tx, prevCookie, app, u.ID)
+		if err != nil {
+			return err
+		}
+		if err := s.writePassword(tx, u, &h, keep, via); err != nil {
 			return err
 		}
 		st.S, err = stampOf(tx, u.ID)
@@ -380,8 +402,25 @@ func (s *Service) writePassword(tx *gorm.DB, u directory.User, hash *string, kee
 	return s.dir.Record(tx, actorOf(u), "user.password.set", u.ID, directory.KindUser, nil, map[string]any{"via": via})
 }
 
+// kept is the id of the browser's valid session of the user for app, nil for none.
+func (s *Service) kept(tx *gorm.DB, cookie, app string, userID uuid.UUID) (*uuid.UUID, error) {
+	th := cookieHash(cookie)
+	if th == "" {
+		return nil, nil
+	}
+	var rows []Session
+	if err := tx.Where("token_hash = ? AND app = ? AND user_id = ?", th, app, userID).Limit(1).Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 || !s.alive(rows[0], s.ts()) {
+		return nil, nil
+	}
+	return &rows[0].ID, nil
+}
+
 // endOthers is what every credential change does besides the change (rework-sign-in §9 req. 15):
-// the user's sessions but keep (nil: all) end, every sign-in made with offline_access is revoked
+// the user's sessions but keep (nil: all), those of keep's browser for other applications
+// included (per-app-sign-ins design.md Decision 11), end, every sign-in made with offline_access is revoked
 // and the user's mail codes end. The caller mails SettingsChanged after the commit.
 func (s *Service) endOthers(tx *gorm.DB, userID uuid.UUID, keep *uuid.UUID) error {
 	q := tx.Where("user_id = ?", userID)
@@ -448,7 +487,7 @@ func (s *Service) finish(ctx context.Context, u directory.User, st flowState, re
 			st.H = st.T
 		}
 	}
-	cookie, err := s.completeLogin(ctx, u, st.S, st.methods(), time.UnixMicro(st.T), requester, prevCookie, nil)
+	cookie, err := s.completeLogin(ctx, u, st.S, st.methods(), time.UnixMicro(st.T), st.R, requester, prevCookie, nil)
 	if errors.Is(err, ErrBadCredentials) {
 		return Outcome{}, ErrPendingInvalid
 	}

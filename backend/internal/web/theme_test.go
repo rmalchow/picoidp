@@ -231,15 +231,18 @@ func TestThemedPages(t *testing.T) {
 		wants("401", body(resp), crm, "Sign in to Sales CRM")
 
 		// The authorization's own notice: crm admits nobody.
-		bob := f.login(t, "bob")
+		bob := f.loginFor(t, "bob", crmAuth, "")
 		resp = f.do(t, "GET", crmAuth, bob, nil)
 		if resp.StatusCode != 403 {
 			t.Errorf("denied: %d", resp.StatusCode)
 		}
 		wants("denied", body(resp), crm, "no access to Sales CRM")
 
-		// RP-initiated logout: a verified hint names wiki; a refused one names nothing.
-		hint := f.signIn(t, f.login(t, "bob"))["id_token"].(string) // another session than bob's
+		// RP-initiated logout: a verified hint names bob's session for wiki; a refused one names
+		// nothing.
+		bob = f.loginFor(t, "bob", authorizeURL(), bob)
+		hint := f.signIn(t, bob)["id_token"].(string)
+		bob = f.loginFor(t, "bob", "", bob) // and to My profile, for /logout below
 		q := url.Values{"id_token_hint": {hint}}
 		wants("logout confirmation", body(f.do(t, "GET", "/oauth2/logout?"+q.Encode(), bob, nil)), wiki,
 			`action="/oauth2/logout"`, `body class="auth accent backdrop"`)

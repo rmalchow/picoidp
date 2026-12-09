@@ -199,12 +199,16 @@ func (h *handler) enrolled(w http.ResponseWriter, r *http.Request, out auth.Enro
 	}
 	// The page is drawn for the session this answer starts, not the request's: its account menu.
 	// The menu is not worth the codes, shown only here: a failed lookup draws the page without it.
-	cur, err := h.auth.Session(r.Context(), out.Cookie)
+	app, err := h.appOf(r.Context(), safeReturn(ret))
+	var cur *auth.Current
+	if err == nil {
+		cur, err = h.auth.Session(r.Context(), out.Cookie, app)
+	}
 	if err != nil {
 		h.log.WarnContext(r.Context(), "new session not looked up for the account menu", "error", err)
 	}
 	clearSignIn(w)
 	setCookie(w, out.Cookie)
-	h.render(w, r, http.StatusOK, "recovery", &view{st: &state{cookie: out.Cookie, cur: cur}, Return: safeReturn(ret),
+	h.render(w, r, http.StatusOK, "recovery", &view{st: &state{cookie: out.Cookie, app: app, cur: cur}, Return: safeReturn(ret),
 		Flow: &auth.FlowPage{Return: ret}, Enrol: &enrolView{Codes: out.Codes, PINHint: out.PINHint}})
 }

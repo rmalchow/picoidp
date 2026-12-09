@@ -23,6 +23,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/google/uuid"
+
 	"gitlab.rand0m.me/share/idp/backend/internal/access"
 	"gitlab.rand0m.me/share/idp/backend/internal/auth"
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
@@ -113,10 +115,12 @@ type handler struct {
 	profileBuilt, adminBuilt bool // the apps' builds are in the binary (or Deps)
 }
 
-// state is what the middleware found out about a request.
+// state is what the middleware found out about a request (per-app-sign-ins design.md Decisions 2,
+// 5): the browser token and the browser's session for the application the page acts for.
 type state struct {
-	cookie string        // the raw session cookie, "" when none or no longer valid
-	cur    *auth.Current // the valid session, nil when signed out
+	cookie string        // the raw browser token (the session cookie), "" when none
+	app    string        // the application the page acts for: auth.AppProfile or a client's object id; "" for none yet
+	cur    *auth.Current // the browser's valid session for app, nil when there is none
 }
 
 // Mounts are the routes of each host: Base for the base host, Admin for the admin host (nil in
@@ -144,6 +148,7 @@ func Mount(d Deps) Mounts {
 	h.profileBuilt, h.adminBuilt = profile != nil, admin != nil
 	if d.Auth != nil {
 		d.Auth.Requirement = h.requirementOf
+		d.Auth.App = h.appOf
 	}
 	site := d.Docs
 	if site == nil {
@@ -267,7 +272,14 @@ func (h *handler) page(fn func(http.ResponseWriter, *http.Request, *state)) http
 		hd.Set("X-Content-Type-Options", "nosniff")
 		hd.Set("Content-Security-Policy", csp)
 		readForm(w, r)
-		st, err := h.lookup(w, r)
+		app, err := h.pageApp(r)
+		if err != nil {
+			// The page is served as for a browser without a session for it: it opens and ends
+			// nothing. Only the error is logged, never the return target (it carries state).
+			h.log.WarnContext(r.Context(), "page application not read", "error", err)
+			app = ""
+		}
+		st, err := h.lookup(r, app)
 		if err != nil {
 			h.fail(w, r, err)
 			return
@@ -293,28 +305,64 @@ func readForm(w http.ResponseWriter, r *http.Request) {
 // stateKey carries a page request's state in its context (page), for render.
 type stateKey struct{}
 
-// lookup finds the request's session, clearing a cookie that names no valid session.
-func (h *handler) lookup(w http.ResponseWriter, r *http.Request) (*state, error) {
-	st := &state{}
+// pageApp is the application a page acts for (per-app-sign-ins design.md Decision 5): My profile
+// for /; for the sign-in pages, the step-up, the enrolment pages and /logout the application of
+// their return target, the request's own (query or form) or else the open sign-in flow's; "" for
+// the authorization endpoint and RP-initiated logout, which look up the session of the client
+// they name themselves.
+func (h *handler) pageApp(r *http.Request) (string, error) {
+	switch r.URL.Path {
+	case "/":
+		return auth.AppProfile, nil
+	case "/oauth2/authorize", "/oauth2/logout":
+		return "", nil
+	}
+	ret := r.Form.Get("return")
+	if ret == "" {
+		ret = h.auth.FlowReturn(flowOf(r))
+	}
+	return h.appOf(r.Context(), safeReturn(ret))
+}
+
+// lookup finds the browser's session for app ("": none looked up). A cookie that names no valid
+// session is ignored, never cleared: it opens nothing, and the next sign-in replaces it.
+func (h *handler) lookup(r *http.Request, app string) (*state, error) {
+	st := &state{app: app}
 	if c, err := r.Cookie(cookieName); err == nil && c.Value != "" {
-		cur, err := h.auth.Session(r.Context(), c.Value)
-		if err != nil {
-			return nil, err
-		}
-		if cur == nil {
-			clearCookie(w)
-		} else {
-			st.cookie, st.cur = c.Value, cur
+		st.cookie = c.Value
+		if app != "" {
+			cur, err := h.auth.Session(r.Context(), c.Value, app)
+			if err != nil {
+				return nil, err
+			}
+			st.cur = cur
 		}
 	}
 	return st, nil
 }
 
-// gate lets a signed-in request through to the profile app's entry page and sends any other to
-// the sign-in page, returning to the requested path. Every session has a first factor, and any
-// reaches My profile (one-sign-in-setting design.md Decision 7).
+// signOut is every explicit end of one of the user's sessions: the session and every grant made
+// in it (per-app-sign-ins design.md Decision 9). It reports whether the browser of cookie still
+// holds a valid session, so that the caller clears the cookie only when it holds none.
+func (h *handler) signOut(r *http.Request, userID, sessionID uuid.UUID, cookie string) (bool, error) {
+	var err error
+	if h.oidc != nil {
+		err = h.oidc.EndSession(r.Context(), userID, sessionID)
+	} else {
+		err = h.auth.EndSession(r.Context(), userID, sessionID)
+	}
+	if err != nil {
+		return false, err
+	}
+	return h.auth.BrowserHasSession(r.Context(), cookie)
+}
+
+// gate lets a request of a browser holding a session for My profile through to the profile app's
+// entry page and sends any other to the sign-in page, returning to the requested path. Every
+// session has a first factor (one-sign-in-setting design.md Decision 7); a session for another
+// application counts for nothing here.
 func (h *handler) gate(w http.ResponseWriter, r *http.Request) bool {
-	st, err := h.lookup(w, r)
+	st, err := h.lookup(r, auth.AppProfile)
 	if err != nil {
 		h.fail(w, r, err)
 		return false
@@ -362,7 +410,8 @@ type view struct {
 	Passkey      *auth.PasskeyOptions // the passkey form's request options and state, nil for none
 	PasskeyHint  string               // sign-in page: why the passkey sign-in requires user verification
 	MFA          *auth.Pending        // the second-factor page's factors
-	Leaving      string               // the RP-initiated logout's client, by name: offers to stay signed in
+	Leaving      string               // sign-out confirmation: the application signed out of, by name
+	Cancel       string               // sign-out confirmation of /logout: where "Cancel" leads; "" for RP-initiated logout's submit
 	UseRecovery  bool                 // the second-factor page shows the recovery-code form instead of the others
 	Flow         *auth.FlowPage       // the code, new-password and enrolment pages: the flow's return target
 	Enrol        *enrolView           // the enrolment pages
@@ -426,7 +475,21 @@ func (v *view) Initials() string {
 	return b.String()
 }
 
-// CSRF is the form token of the request's session.
+// SignOutURL is where the top bar's "Sign out" leads: /logout for the page's return target, the
+// application whose session the menu shows; plain /logout (My profile) for any target but an
+// authorization request, which alone names another application.
+func (v *view) SignOutURL() string {
+	ret := v.Return
+	if ret == "" && v.Flow != nil {
+		ret = v.Flow.Return
+	}
+	if _, ok := authorizeQuery(ret); !ok {
+		return "/logout"
+	}
+	return "/logout?return=" + url.QueryEscape(ret)
+}
+
+// CSRF is the form token bound to the browser token, the same for every application's form.
 func (v *view) CSRF() string {
 	if v.st == nil || v.st.cookie == "" {
 		return ""

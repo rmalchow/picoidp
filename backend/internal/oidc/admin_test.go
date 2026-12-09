@@ -58,8 +58,8 @@ func TestAdminSession(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		// Ending the idp session's sign-ins ends the admin session.
-		if err := f.s.EndSessionGrants(ctx, sess.ID); err != nil {
+		// Ending the session it was made from ends the admin session.
+		if err := f.s.EndSession(ctx, f.alice.ID, sess.ID); err != nil {
 			t.Fatal(err)
 		}
 		if as, _, err := f.s.AdminSession(ctx, cookie); as != nil || err != nil {

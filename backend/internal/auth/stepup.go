@@ -30,10 +30,11 @@ func (s *Service) StepUpFactors(ctx context.Context, cur *Current, ret string) (
 	return s.factors(ctx, cur.User, o, stepUpPurpose, assertState{Session: cur.Session.ID})
 }
 
-// StepUp tops up cur, whose cookie is cookie, with the factor f, one that counts for the
-// requirement of the return target ret. A correct factor replaces the session by a new one of the same user
-// with the old authentication time, the methods and factor kinds of both, and returns its
-// cookie; the old session's sign-ins move to it as on any sign-in in the same browser. A wrong
+// StepUp tops up cur, the browser's session for the application of the return target ret, whose
+// cookie is cookie, with the factor f, one that counts for ret's requirement. A correct factor
+// updates the session in place (per-app-sign-ins design.md Decision 4): same id, so its sign-ins
+// stay, the old authentication time, the methods and factor kinds of both; the browser gets a new
+// token, as on a sign-in, which is returned. A wrong
 // factor, or one that does not count, is ErrWrongCode and changes nothing; a throttled attempt is
 // a *ThrottledError. Throttled, counted and audited as the second-factor step. Only a session
 // holding the password steps up.
@@ -104,7 +105,7 @@ func (s *Service) StepUp(ctx context.Context, cur *Current, cookie, ret string, 
 			m.ProvedAt = *p
 		}
 	}
-	return s.completeLogin(ctx, u, "", m, cur.Session.AuthTime, requester, cookie, nil)
+	return s.completeLogin(ctx, u, "", m, cur.Session.AuthTime, ret, requester, cookie, nil)
 }
 
 // unionMethods is the methods of amr and more, each once, in the order pwd otp hwk mail mfa.

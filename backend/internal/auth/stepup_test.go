@@ -9,7 +9,7 @@ import (
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
 )
 
-// TestStepUp: the factor tops the session up into a new one with the old authentication time,
+// TestStepUp: the factor tops the session up in place, its id and authentication time kept,
 // the union of the methods and of the factor kinds.
 func TestStepUp(t *testing.T) {
 	each(t, func(t *testing.T, f *fixture) {
@@ -61,7 +61,8 @@ func TestStepUp(t *testing.T) {
 			t.Errorf("a pending sign-in's challenge: %v", err)
 		}
 
-		// The code: a new session, same authentication time, the methods combined.
+		// The code: the same session, its id and authentication time kept, the methods combined,
+		// under a new browser token (per-app-sign-ins design.md Decision 4).
 		*f.clock = f.clock.Add(60 * time.Second)
 		before := f.signins(t)
 		next, err := f.s.StepUp(ctx, cur, cookie, "", Factor{Method: MethodTOTP, Code: f.code(seed, 0)}, requester)
@@ -69,7 +70,7 @@ func TestStepUp(t *testing.T) {
 			t.Fatal(err)
 		}
 		s := f.cur(t, next).Session
-		if f.valid(t, cookie) || s.AMR != "pwd otp mfa" || s.Factors != "password totp" || !s.AuthTime.Equal(cur.Session.AuthTime) || s.ID == cur.Session.ID {
+		if f.valid(t, cookie) || s.AMR != "pwd otp mfa" || s.Factors != "password totp" || !s.AuthTime.Equal(cur.Session.AuthTime) || s.ID != cur.Session.ID {
 			t.Errorf("stepped up: %+v", s)
 		}
 		evs := f.signins(t)

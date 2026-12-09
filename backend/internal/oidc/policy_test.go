@@ -98,7 +98,7 @@ func (f *fx) authorize(c directory.Client, sess *auth.Session, extra ...string) 
 	for i := 0; i+1 < len(extra); i += 2 {
 		q.Set(extra[i], extra[i+1])
 	}
-	res, err := f.s.Authorize(ctx, q, sess)
+	res, err := f.s.Authorize(ctx, q, anyApp(sess))
 	if err != nil {
 		f.t.Fatal(err)
 	}

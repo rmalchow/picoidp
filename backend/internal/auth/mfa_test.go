@@ -24,7 +24,7 @@ func TestHOTPVector(t *testing.T) {
 // current signs alice in and returns her session.
 func (f *fixture) current(t *testing.T) *Current {
 	t.Helper()
-	cur, err := f.s.Session(ctx, f.login(t, "correct horse battery"))
+	cur, err := f.s.Session(ctx, f.login(t, "correct horse battery"), AppProfile)
 	if err != nil || cur == nil {
 		t.Fatal(cur, err)
 	}
@@ -68,7 +68,7 @@ func (f *fixture) code(seed []byte, offset int64) string {
 
 func (f *fixture) cur(t *testing.T, cookie string) *Current {
 	t.Helper()
-	cur, err := f.s.Session(ctx, cookie)
+	cur, err := f.s.Session(ctx, cookie, AppProfile)
 	if err != nil || cur == nil {
 		t.Fatal(cur, err)
 	}

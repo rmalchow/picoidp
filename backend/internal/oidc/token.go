@@ -390,11 +390,11 @@ func (s *Service) Introspect(ctx context.Context, caller directory.Client, t str
 var ErrInvalidToken = errToken
 
 // LogoutHint verifies an id_token_hint: an ID token signed by a published key of the idp,
-// expired or not. It returns the client id (aud) it names.
-func (s *Service) LogoutHint(ctx context.Context, hint string) (clientID string, err error) {
+// expired or not. It returns the client id (aud) and the session (sid) it names.
+func (s *Service) LogoutHint(ctx context.Context, hint string) (clientID, sid string, err error) {
 	cl, err := s.verifyToken(ctx, hint, typID, true)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
-	return cl.Aud, nil
+	return cl.Aud, cl.SID, nil
 }

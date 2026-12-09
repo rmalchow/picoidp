@@ -5,8 +5,10 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha1"
+	"crypto/sha256"
 	"encoding/base32"
 	"encoding/binary"
+	"encoding/hex"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -114,18 +116,62 @@ func cookieOf(resp *http.Response, name string) *http.Cookie {
 	return nil
 }
 
+// session is the browser's session for My profile.
 func (f *mfaFixture) session(t *testing.T, cookie string) *auth.Current {
 	t.Helper()
-	cur, err := f.a.Session(context.Background(), cookie)
+	return f.sessionFor(t, cookie, auth.AppProfile)
+}
+
+// sessionFor is the browser's session for the application app.
+func (f *mfaFixture) sessionFor(t *testing.T, cookie, app string) *auth.Current {
+	t.Helper()
+	cur, err := f.a.Session(context.Background(), cookie, app)
 	if err != nil || cur == nil {
-		t.Fatalf("no session: %v", err)
+		t.Fatalf("no session for %s: %v", app, err)
 	}
 	return cur
 }
 
+// userOf is the user of the browser's sessions, whichever applications they are for.
+func (f *mfaFixture) userOf(t *testing.T, cookie string) directory.User {
+	t.Helper()
+	sum := sha256.Sum256([]byte(cookie))
+	var s auth.Session
+	if err := f.gdb.Where("token_hash = ?", hex.EncodeToString(sum[:])).Take(&s).Error; err != nil {
+		t.Fatalf("no session of the browser: %v", err)
+	}
+	u, err := f.dir.User(context.Background(), s.UserID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return u
+}
+
+// holds reports whether the browser of cookie holds a valid session for app.
+func (f *mfaFixture) holds(t *testing.T, cookie, app string) bool {
+	t.Helper()
+	cur, err := f.a.Session(context.Background(), cookie, app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cur != nil
+}
+
+// login signs name in for My profile in a browser without a session.
 func (f *mfaFixture) login(t *testing.T, name string) string {
 	t.Helper()
-	c := sessionCookie(f.do(t, "POST", "/login", "", url.Values{"login": {name}, "password": {testPassword}}))
+	return f.loginFor(t, name, "", "")
+}
+
+// loginFor signs name in with the password for the return target ret ("": My profile) in the
+// browser of cookie ("" for none) and returns the new browser token.
+func (f *mfaFixture) loginFor(t *testing.T, name, ret, cookie string) string {
+	t.Helper()
+	form := url.Values{"login": {name}, "password": {testPassword}}
+	if ret != "" {
+		form.Set("return", ret)
+	}
+	c := sessionCookie(f.do(t, "POST", "/login", cookie, form))
 	if c == "" {
 		t.Fatalf("%s not signed in", name)
 	}
@@ -136,7 +182,7 @@ func (f *mfaFixture) login(t *testing.T, name string) string {
 // and returns the secret and the recovery codes.
 func (f *mfaFixture) enrolTOTP(t *testing.T, cookie string) (string, []string) {
 	t.Helper()
-	secret, codes, err := f.a.AddTOTPForTest(context.Background(), f.session(t, cookie).User)
+	secret, codes, err := f.a.AddTOTPForTest(context.Background(), f.userOf(t, cookie))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -338,7 +384,7 @@ func adminRequires(t *testing.T, dir *directory.Service, on bool) {
 func (f *mfaFixture) addPasskey(t *testing.T, cookie string) *authtest.SoftKey {
 	t.Helper()
 	k := authtest.NewSoftKey(t)
-	if _, _, err := f.a.AddPasskeyForTest(context.Background(), f.session(t, cookie).User, "Key", func(opts *protocol.CredentialCreation) []byte {
+	if _, _, err := f.a.AddPasskeyForTest(context.Background(), f.userOf(t, cookie), "Key", func(opts *protocol.CredentialCreation) []byte {
 		return k.Register(opts, true)
 	}); err != nil {
 		t.Fatal(err)

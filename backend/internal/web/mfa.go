@@ -3,6 +3,7 @@ package web
 import (
 	"errors"
 	"net/http"
+	"net/url"
 
 	"gitlab.rand0m.me/share/idp/backend/internal/auth"
 	"gitlab.rand0m.me/share/idp/backend/internal/oidc"
@@ -38,11 +39,17 @@ func requirer(ret string) string {
 // otherwise it has answered (a redirect to ret, which the session's stored factor kinds meet or
 // which nothing governs; or the failure).
 func (h *handler) stepUpTarget(w http.ResponseWriter, r *http.Request, st *state, ret string) (target string, ok bool) {
-	if st.cur == nil || ret == "" {
+	if ret == "" {
 		redirect(w, "/login")
 		return "", false
 	}
 	target = safeReturn(ret)
+	if st.cur == nil {
+		// No session for the target's application: sign in for it (per-app-sign-ins design.md
+		// Decision 10); another application's session is neither stepped up nor consulted.
+		redirect(w, "/login?return="+url.QueryEscape(target))
+		return "", false
+	}
 	req, err := h.requirementOf(r.Context(), target)
 	switch {
 	case err != nil:

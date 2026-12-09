@@ -246,9 +246,9 @@ func TestThemeFilesOnAdminHost(t *testing.T) {
 				t.Errorf("%s on the admin host: %d", target, resp.StatusCode)
 			}
 		}
-		// The admin host's own sign-out page wears the default theme.
-		if b := body(f.req("POST", adminHost, "/admin/logout", nil)); !strings.Contains(b, `src="/theme/default/logo?v=`+logo.Digest[:16]+`"`) {
-			t.Errorf("admin host /admin/logout:\n%s", b)
+		// The admin host's own pages (here the entry's failure page) wear the default theme.
+		if b := body(f.req("GET", adminHost, "/admin/login/callback?error=access_denied", nil)); !strings.Contains(b, `src="/theme/default/logo?v=`+logo.Digest[:16]+`"`) {
+			t.Errorf("admin host /admin/login/callback:\n%s", b)
 		}
 	})
 }

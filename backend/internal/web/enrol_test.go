@@ -90,8 +90,9 @@ func TestEnrolPages(t *testing.T) {
 		if resp.StatusCode != 200 || c == "" || !strings.Contains(page, "Save your recovery codes") || !strings.Contains(page, `href="/oauth2/authorize?client_id=crm"`) {
 			t.Fatalf("recovery codes: %d %s", resp.StatusCode, page)
 		}
-		// Drawn for the session the answer starts: the account menu (one-top-bar).
-		if !strings.Contains(page, `<details class="account">`) || !strings.Contains(page, `<a href="/logout">`) {
+		// Drawn for the session the answer starts: the account menu (one-top-bar), its "Sign out"
+		// for the page's return target.
+		if !strings.Contains(page, `<details class="account">`) || !strings.Contains(page, `<a href="/logout?return=%2Foauth2%2Fauthorize%3Fclient_id%3Dcrm">`) {
 			t.Errorf("recovery page without the account menu: %s", page)
 		}
 		if s := f.session(t, c).Session; s.Factors != "password totp" || s.ProvedAt == nil {

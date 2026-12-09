@@ -168,55 +168,83 @@ func addCookies(r *http.Request, cookies ...string) {
 	}
 }
 
-// login signs name in on the base host and enters the administration with that session. It
-// returns the session cookie as name=value, followed by "; " and the admin session cookie when
-// the entry succeeded (it does not when the session does not meet the setting).
+// login signs name in on the base host (My profile) and enters the administration, signing in
+// for the admin app on the way (per-app-sign-ins: the admin app asks its own sign-in). It returns
+// the session cookie as name=value, naming both sessions, followed by "; " and the admin session
+// cookie when the entry succeeded (it does not when the session does not meet the setting).
 func (f *adminFixture) login(name string) string {
 	f.t.Helper()
-	idp := f.signIn(name)
-	if admin := f.enter(idp); admin != "" {
+	idp, admin := f.enterAs(name, f.signIn(name))
+	if admin != "" {
 		return idp + "; " + admin
 	}
 	return idp
 }
 
-// signIn signs name in on the base host and returns the session cookie as name=value.
+// signIn signs name in on the base host for My profile and returns the session cookie as
+// name=value.
 func (f *adminFixture) signIn(name string) string {
 	f.t.Helper()
-	r := httptest.NewRequest("POST", "https://"+baseHost+"/login", strings.NewReader(url.Values{"login": {name}, "password": {testPassword}}.Encode()))
+	return f.signInFor(name, "", "")
+}
+
+// signInFor signs name in on the base host for the return target ret ("": My profile) in the
+// browser of the session cookie idp (name=value, "" for none) and returns the new session cookie
+// as name=value.
+func (f *adminFixture) signInFor(name, ret, idp string) string {
+	f.t.Helper()
+	form := url.Values{"login": {name}, "password": {testPassword}}
+	if ret != "" {
+		form.Set("return", ret)
+	}
+	r := httptest.NewRequest("POST", "https://"+baseHost+"/login", strings.NewReader(form.Encode()))
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	addCookies(r, idp)
 	w := httptest.NewRecorder()
 	f.handler.ServeHTTP(w, r)
 	c := sessionCookie(w.Result())
 	if c == "" {
-		f.t.Fatalf("%s not signed in", name)
+		f.t.Fatalf("%s not signed in: %d %s", name, w.Code, w.Header().Get("Location"))
 	}
 	return cookieName + "=" + c
 }
 
 // enter runs the admin entry (/admin/login, the base host's authorization, the callback) with the
-// idp session cookie idp and returns the admin session cookie as name=value, "" when none was set.
-// enter runs the admin entry for the idp session cookie idp; the callback also carries the
+// idp session cookie idp and returns the admin session cookie as name=value, "" when none was set
+// (no session for the admin app in idp's browser included); the callback also carries the
 // browser's current admin cookie, when given.
 func (f *adminFixture) enter(idp string, current ...string) string {
+	f.t.Helper()
+	_, admin := f.enterAs("", idp, current...)
+	return admin
+}
+
+// enterAs is enter that, when the authorization asks for a sign-in (the browser holds no session
+// for the admin app), signs name in there with the password and goes on. It returns the browser's
+// session cookie afterwards (a sign-in issues a new browser token) and the admin session cookie.
+func (f *adminFixture) enterAs(name, idp string, current ...string) (string, string) {
 	f.t.Helper()
 	resp := f.req("GET", f.entryHost, adminEntry+"?return=/admin/", nil)
 	loc, err := url.Parse(resp.Header.Get("Location"))
 	if resp.StatusCode != 303 || err != nil || loc.Query().Get("state") == "" {
 		f.t.Fatalf("admin entry: %d %s", resp.StatusCode, resp.Header.Get("Location"))
 	}
-	name := adminFlowPrefix + loc.Query().Get("state")[:8]
-	flow, _ := cookieValue(resp, name)
+	flowName := adminFlowPrefix + loc.Query().Get("state")[:8]
+	flow, _ := cookieValue(resp, flowName)
 	resp = f.req("GET", baseHost, loc.RequestURI(), nil, idp)
+	if name != "" && resp.StatusCode == 303 && strings.HasPrefix(resp.Header.Get("Location"), "/login?") {
+		idp = f.signInFor(name, loc.RequestURI(), idp)
+		resp = f.req("GET", baseHost, loc.RequestURI(), nil, idp)
+	}
 	cb, _ := url.Parse(resp.Header.Get("Location"))
 	if resp.StatusCode != 303 || cb == nil || cb.Query().Get("code") == "" {
-		return ""
+		return idp, ""
 	}
-	v, ok := cookieValue(f.req("GET", f.entryHost, cb.RequestURI(), nil, strings.Join(append([]string{name + "=" + flow}, current...), "; ")), adminCookie)
+	v, ok := cookieValue(f.req("GET", f.entryHost, cb.RequestURI(), nil, strings.Join(append([]string{flowName + "=" + flow}, current...), "; ")), adminCookie)
 	if !ok || v == "" {
-		return ""
+		return idp, ""
 	}
-	return adminCookie + "=" + v
+	return idp, adminCookie + "=" + v
 }
 
 func cookieValue(resp *http.Response, name string) (string, bool) {
@@ -608,40 +636,42 @@ func TestAdminHost(t *testing.T) {
 			t.Errorf("admin app: %d", resp.StatusCode)
 		}
 
-		// Admin sign-out ends that admin session only and clears the proof: the idp session stays,
-		// and entering again asks to confirm it's you (rework-sign-in §5).
+		// Admin sign-out ends the admin session and the admin app's session, and lands on the admin
+		// entry, which leads to the sign-in page; My profile's session stays (per-app-sign-ins
+		// design.md Decision 8).
 		if resp := f.req("GET", adminHost, "/logout", nil, admins[0]); resp.StatusCode != 404 {
 			t.Errorf("GET /logout on the admin host: %d", resp.StatusCode)
 		}
 		// With a body over the form cap (request-limits): the sign-out needs no field.
 		resp = f.req("POST", adminHost, "/admin/logout", strings.Repeat("x", maxFormBody+1), admins[0])
-		if _, cleared := cookieValue(resp, adminCookie); resp.StatusCode != 200 || !cleared {
-			t.Errorf("logout: %d", resp.StatusCode)
+		if _, cleared := cookieValue(resp, adminCookie); resp.StatusCode != 303 || resp.Header.Get("Location") != adminEntry || !cleared {
+			t.Errorf("logout: %d %s", resp.StatusCode, resp.Header.Get("Location"))
+		}
+		if c := cookieOf(resp, cookieName); c != nil {
+			t.Errorf("the idp cookie touched by the admin sign-out: %+v", c)
 		}
 		if resp := f.req("GET", adminHost, "/api/session", nil, admins[0]); resp.StatusCode != 401 {
 			t.Errorf("admin API after the admin sign-out: %d", resp.StatusCode)
 		}
-		// A complete sign-out: the base session ended too, and entering again is a new sign-in.
-		if resp := f.req("GET", baseHost, "/api/me", nil, alice); resp.StatusCode != 401 {
-			t.Errorf("base session after the admin sign-out: %d", resp.StatusCode)
+		if resp := f.req("GET", baseHost, "/api/me", nil, alice); resp.StatusCode != 200 {
+			t.Errorf("My profile after the admin sign-out: %d", resp.StatusCode)
 		}
+		// Entering again is a new sign-in for the administration.
 		_, loc = start("/admin/")
 		if resp := f.req("GET", baseHost, loc.RequestURI(), nil, alice); resp.StatusCode != 303 ||
 			!strings.HasPrefix(resp.Header.Get("Location"), "/login?return=%2Foauth2%2Fauthorize") {
 			t.Errorf("entry after the admin sign-out: %d %s", resp.StatusCode, resp.Header.Get("Location"))
 		}
 
-		// Sign-out on the base host ends the admin session.
-		alice = f.signIn("alice")
-		flow, loc = start("/admin/")
-		resp = f.req("GET", adminHost, authorize(loc).RequestURI(), nil, flow)
-		v, _ := cookieValue(resp, adminCookie)
-		session := adminCookie + "=" + v
+		// Signing out of the admin app on the base host (/logout with the admin app's request as
+		// return target) ends the admin session.
+		idp, _, _ := strings.Cut(alice, "; ")
+		idp, session := f.enterAs("alice", idp)
 		if resp := f.req("GET", adminHost, "/api/session", nil, session); resp.StatusCode != 200 {
 			t.Fatalf("second admin session: %d", resp.StatusCode)
 		}
-		raw := strings.TrimPrefix(alice, cookieName+"=")
-		r := httptest.NewRequest("POST", "https://"+baseHost+"/logout", strings.NewReader(url.Values{"csrf": {csrfToken(raw)}}.Encode()))
+		raw := strings.TrimPrefix(idp, cookieName+"=")
+		r := httptest.NewRequest("POST", "https://"+baseHost+"/logout", strings.NewReader(url.Values{"csrf": {csrfToken(raw)}, "return": {loc.RequestURI()}}.Encode()))
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		r.AddCookie(&http.Cookie{Name: cookieName, Value: raw})
 		f.handler.ServeHTTP(httptest.NewRecorder(), r)
@@ -669,7 +699,11 @@ func TestAdminAppOneHost(t *testing.T) {
 		if resp := f.req("GET", baseHost, "/api/session", nil, idp); resp.StatusCode != 401 {
 			t.Errorf("admin API with the idp session only: %d", resp.StatusCode)
 		}
-		admin := f.enter(idp)
+		// My profile's session does not enter the administration: the entry asks a sign-in.
+		if admin := f.enter(idp); admin != "" {
+			t.Error("entered with My profile's session")
+		}
+		idp, admin := f.enterAs("alice", idp)
 		if admin == "" {
 			t.Fatal("no admin session")
 		}
@@ -688,17 +722,22 @@ func TestAdminAppOneHost(t *testing.T) {
 		if b := w.Body.String(); w.Code != 200 || !strings.Contains(b, `<meta http-equiv="refresh" content="0;url=`+deep+`">`) {
 			t.Errorf("cross-site navigation: %d %s", w.Code, b)
 		}
-		// The cookie: Strict, host-only, HttpOnly.
-		resp := f.req("POST", baseHost, "/admin/logout", nil, admin)
+		// The cookie: Strict, host-only, HttpOnly. The sign-out ends the administration only and
+		// lands on the entry; My profile's session and the idp cookie stay.
+		resp := f.req("POST", baseHost, "/admin/logout", nil, admin, idp)
 		c := cookieOf(resp, adminCookie)
-		if resp.StatusCode != 200 || c == nil || c.SameSite != http.SameSiteStrictMode || !c.HttpOnly || !c.Secure || c.Domain != "" {
+		if resp.StatusCode != 303 || resp.Header.Get("Location") != adminEntry || c == nil || c.SameSite != http.SameSiteStrictMode || !c.HttpOnly || !c.Secure || c.Domain != "" {
 			t.Errorf("admin sign-out: %d %+v", resp.StatusCode, c)
 		}
-		if resp := f.req("GET", baseHost, "/api/me", nil, idp); resp.StatusCode != 401 {
-			t.Errorf("idp session after the admin sign-out: %d", resp.StatusCode)
+		if resp := f.req("GET", baseHost, "/api/me", nil, idp); resp.StatusCode != 200 {
+			t.Errorf("My profile after the admin sign-out: %d", resp.StatusCode)
 		}
-		if c := cookieOf(resp, cookieName); c == nil || c.MaxAge >= 0 {
-			t.Errorf("idp cookie not cleared on one host: %+v", c)
+		if c := cookieOf(resp, cookieName); c != nil {
+			t.Errorf("idp cookie touched on one host: %+v", c)
+		}
+		// The entry it lands on leads to the sign-in page for the administration.
+		if admin := f.enter(idp); admin != "" {
+			t.Error("entered again without signing in")
 		}
 	})
 }
@@ -738,28 +777,35 @@ func TestAdminSessionEnds(t *testing.T) {
 			t.Errorf("the idle end moved on, capped at the eight hours: %v %v %v", err, g.ExpiresAt, g.MaxExpiresAt)
 		}
 
-		// A removal in My profile keeps the admin session made from the session that removes (which
-		// itself stays); any other credential change ends it.
-		idp := f.signIn("alice")
-		if _, _, err := f.a.AddTOTPForTest(ctx, f.alice); err != nil {
-			t.Fatal(err)
-		}
-		alice := f.enter(idp)
+		// A removal in My profile ends the admin session too: it was made from the admin app's
+		// session, another session of alice's in the same browser (per-app-sign-ins design.md
+		// Decision 11). The session that removes stays. Any other credential change ends it as well.
+		idp, alice := f.enterAs("alice", f.signIn("alice"))
 		if !valid(alice) {
 			t.Fatal("alice: no admin session")
 		}
-		cur, err := f.a.Session(ctx, strings.TrimPrefix(idp, cookieName+"="))
+		if _, _, err := f.a.AddTOTPForTest(ctx, f.alice); err != nil {
+			t.Fatal(err)
+		}
+		cur, err := f.a.Session(ctx, strings.TrimPrefix(idp, cookieName+"="), auth.AppProfile)
 		if err != nil || cur == nil {
 			t.Fatal(err)
 		}
 		if err := f.a.RemoveTOTP(ctx, cur); err != nil {
 			t.Fatal(err)
 		}
-		if !valid(alice) {
-			t.Error("after a removal in My profile from its session: ended")
+		if valid(alice) {
+			t.Error("after a removal in My profile: the admin session is still valid")
+		}
+		if held, _ := f.a.Session(ctx, strings.TrimPrefix(idp, cookieName+"="), directory.AdminClientID.String()); held != nil {
+			t.Error("after a removal in My profile: the admin app's session is still valid")
 		}
 		if resp := f.req("GET", baseHost, "/api/me", nil, idp); resp.StatusCode != 200 {
 			t.Errorf("the session that made the change: %d", resp.StatusCode)
+		}
+		idp, alice = f.enterAs("alice", idp)
+		if !valid(alice) {
+			t.Fatal("alice: no admin session after entering again")
 		}
 		if err := f.a.DeletePassword(ctx, f.root, f.alice.ID); err != nil {
 			t.Fatal(err)
@@ -778,8 +824,7 @@ func TestAdminReentry(t *testing.T) {
 		valid := func(c string) bool {
 			return f.req("GET", baseHost, "/api/session", nil, c).StatusCode == 200
 		}
-		idp := f.signIn("admin")
-		first := f.enter(idp)
+		idp, first := f.enterAs("admin", f.signIn("admin"))
 		if !valid(first) {
 			t.Fatal("no admin session")
 		}
@@ -1333,7 +1378,7 @@ func TestAdminPolicyOneHost(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
 		f := newAdminFixture(t, gdb, "")
 		ctx := context.Background()
-		alice, carol := f.login("alice"), f.signIn("carol")
+		alice, carol := f.login("alice"), f.login("carol")
 		if _, _, err := f.a.AddTOTPForTest(ctx, f.alice); err != nil {
 			t.Fatal(err)
 		}
@@ -1371,14 +1416,9 @@ func TestAdminPolicyOneHost(t *testing.T) {
 			t.Errorf("carol: %d %s", resp.StatusCode, b.String())
 		}
 		// An admin session made with a second factor passes, and is checked on every request.
+		// (Both of the browser's sessions, My profile's and the admin app's, as if signed in so.)
 		idp, _, _ := strings.Cut(alice, "; ")
-		cur, err := f.a.Session(ctx, strings.TrimPrefix(idp, cookieName+"="))
-		if err != nil || cur == nil {
-			t.Fatal(err)
-		}
-		if err := gdb.Model(&auth.Session{}).Where("id = ?", cur.Session.ID).Updates(map[string]any{"amr": "pwd otp mfa", "factors": "password totp"}).Error; err != nil {
-			t.Fatal(err)
-		}
+		f.signedInAs(idp, "pwd otp mfa", "password totp")
 		admin := f.enter(idp)
 		if resp := f.req("GET", baseHost, "/admin/", nil, admin); resp.StatusCode != 200 {
 			t.Errorf("mfa admin session: %d", resp.StatusCode)
@@ -1407,17 +1447,10 @@ func TestAdminPolicyOneHost(t *testing.T) {
 func TestAdminHostPolicy(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
 		f := newAdminFixture(t, gdb, testAdminURL)
-		alice := f.signIn("alice")
-		resp := f.req("GET", adminHost, adminEntry+"?return=/admin/", nil)
-		loc, _ := url.Parse(resp.Header.Get("Location"))
-		name := adminFlowPrefix + loc.Query().Get("state")[:8]
-		flow, _ := cookieValue(resp, name)
-		cb, _ := url.Parse(f.req("GET", baseHost, loc.RequestURI(), nil, alice).Header.Get("Location"))
-		v, ok := cookieValue(f.req("GET", adminHost, cb.RequestURI(), nil, name+"="+flow), adminCookie)
-		if !ok {
+		alice, session := f.enterAs("alice", f.signIn("alice"))
+		if session == "" {
 			t.Fatal("no admin session")
 		}
-		session := adminCookie + "=" + v
 		if resp := f.req("GET", adminHost, "/api/session", nil, session); resp.StatusCode != 200 {
 			t.Fatalf("admin session: %d", resp.StatusCode)
 		}
@@ -1426,12 +1459,16 @@ func TestAdminHostPolicy(t *testing.T) {
 		if resp := f.req("GET", adminHost, "/api/session", nil, session); resp.StatusCode != 401 {
 			t.Errorf("after raising: %d", resp.StatusCode)
 		}
-		resp = f.req("POST", adminHost, "/admin/logout", nil, session)
-		if resp.StatusCode != 200 {
-			t.Errorf("logout: %d", resp.StatusCode)
+		resp := f.req("POST", adminHost, "/admin/logout", nil, session)
+		if resp.StatusCode != 303 || resp.Header.Get("Location") != adminEntry {
+			t.Errorf("logout: %d %s", resp.StatusCode, resp.Header.Get("Location"))
 		}
-		if resp := f.req("GET", baseHost, "/api/me", nil, alice); resp.StatusCode != 401 {
-			t.Errorf("idp session after the admin sign-out: %d", resp.StatusCode)
+		raw := strings.TrimPrefix(alice, cookieName+"=")
+		if cur, _ := f.a.Session(context.Background(), raw, directory.AdminClientID.String()); cur != nil {
+			t.Error("the admin app's session after the admin sign-out")
+		}
+		if cur, _ := f.a.Session(context.Background(), raw, auth.AppProfile); cur == nil {
+			t.Error("My profile's session ended by the admin sign-out")
 		}
 		var n int64
 		if err := gdb.Table("grants").Count(&n).Error; err != nil || n != 0 {

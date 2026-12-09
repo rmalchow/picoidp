@@ -24,15 +24,14 @@
 </header>
 <main class="card">
 
-<h1>Sign out?</h1>
-<p class="lede">This ends your session in this browser.</p>
+<h1>Sign out of CRM?</h1>
 <form method="post" action="/oauth2/logout">
   <input type="hidden" name="csrf" value="_qqc1V0qloY8_pu8QT2tMmruuSIij-4i7bz4NiVGA8U">
   <input type="hidden" name="client_id" value="crm">
   <input type="hidden" name="state" value="s">
   <button type="submit">Sign out</button>
+  <button type="submit" name="cancel" value="1" class="secondary">Cancel</button>
   </form>
-<p class="aside"><a href="/">Cancel</a></p>
 
 </main>
 </body>

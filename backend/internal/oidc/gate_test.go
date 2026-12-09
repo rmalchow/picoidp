@@ -147,7 +147,7 @@ func TestMoveAdmission(t *testing.T) {
 			t.Helper()
 			_, sess := f.login("")
 			res, err := f.s.Authorize(ctx, url.Values{"client_id": {c.Slug}, "redirect_uri": {c.RedirectURIs[0]}, "response_type": {"code"},
-				"scope": {"openid"}, "code_challenge": {s256(verifier)}, "code_challenge_method": {"S256"}}, sess)
+				"scope": {"openid"}, "code_challenge": {s256(verifier)}, "code_challenge_method": {"S256"}}, anyApp(sess))
 			f.must(err)
 			return res.Outcome
 		}

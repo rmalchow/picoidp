@@ -32,6 +32,7 @@ func within(v string, max int) string {
 	return v
 }
 
+// root is GET /: My profile when the browser holds a session for it, else the sign-in page.
 func (h *handler) root(w http.ResponseWriter, _ *http.Request, st *state) {
 	if st.cur != nil {
 		redirect(w, "/profile/")
@@ -228,39 +229,73 @@ func (h *handler) checkPassword(w http.ResponseWriter, r *http.Request, st *stat
 	}
 }
 
+// logoutTarget is /logout's return target, "" for none: the application signed out of is that
+// target's, My profile's without one (per-app-sign-ins design.md Decision 9).
+func logoutTarget(r *http.Request) string {
+	if v := r.FormValue("return"); v != "" {
+		return safeReturn(v)
+	}
+	return ""
+}
+
+// signInAgain is the sign-in page for the return target ret ("" for none).
+func signInAgain(ret string) string {
+	if ret == "" {
+		return "/login"
+	}
+	return "/login?return=" + url.QueryEscape(ret)
+}
+
+// logoutForm is GET /logout: "Sign out of {application}?" for the browser's session for the
+// return target's application; without one, the sign-in page for that target.
 func (h *handler) logoutForm(w http.ResponseWriter, r *http.Request, st *state) {
+	ret := logoutTarget(r)
 	if st.cur == nil {
-		redirect(w, "/login")
+		redirect(w, signInAgain(ret))
 		return
 	}
-	h.render(w, r, http.StatusOK, "logout", &view{st: st})
-}
-
-// signedIn checks a post that acts on the session: without a session it redirects to the
-// sign-in page, without the session's form token it refuses with 403.
-func (h *handler) signedIn(w http.ResponseWriter, r *http.Request, st *state) bool {
-	if st.cur == nil {
-		redirect(w, "/login")
-		return false
-	}
-	if !csrfOK(r, st.cookie) {
-		h.notice(w, r, st, http.StatusForbidden, msgFormExpired)
-		return false
-	}
-	return true
-}
-
-func (h *handler) logout(w http.ResponseWriter, r *http.Request, st *state) {
-	if !h.signedIn(w, r, st) {
-		return
-	}
-	if err := h.auth.Logout(r.Context(), st.cur.Session.ID); err != nil {
+	name, err := h.appName(r.Context(), st.app)
+	if err != nil {
 		h.fail(w, r, err)
 		return
 	}
-	clearCookie(w)
-	clearAdminCookie(w) // its admin session ended with the idp session (one host)
-	redirect(w, "/login")
+	cancel := ret
+	if cancel == "" {
+		cancel = "/"
+	}
+	v := &view{st: st, Leaving: name, Return: ret, Cancel: cancel}
+	if ret != "" {
+		v.Hidden = map[string]string{"return": ret}
+	}
+	h.render(w, r, http.StatusOK, "logout", v)
+}
+
+// logout is POST /logout: it ends the browser's session for the return target's application and
+// every grant made in it, an admin session included, and lands on the sign-in page for that
+// target. The browser's sessions for other applications stay; the cookie is cleared only when
+// none remains.
+func (h *handler) logout(w http.ResponseWriter, r *http.Request, st *state) {
+	ret := logoutTarget(r)
+	if st.cur == nil {
+		redirect(w, signInAgain(ret))
+		return
+	}
+	if !csrfOK(r, st.cookie) {
+		h.notice(w, r, st, http.StatusForbidden, msgFormExpired)
+		return
+	}
+	holds, err := h.signOut(r, st.cur.User.ID, st.cur.Session.ID, st.cookie)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	if !holds {
+		clearCookie(w)
+	}
+	if st.app == directory.AdminClientID.String() {
+		clearAdminCookie(w) // its admin session ended with the admin app's session (one host)
+	}
+	redirect(w, signInAgain(ret))
 }
 
 // forgot is POST /login/forgot, "Forgot your password?" on the password page: the code page for

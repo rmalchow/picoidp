@@ -16,21 +16,31 @@ import (
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
 )
 
-// signedInAs rewrites the session of cookie (name=value) as if signed in with amr and the factor
-// kinds fs.
+// signedInAs rewrites the browser's sessions of cookie (name=value), My profile's and the admin
+// app's, as if signed in with amr and the factor kinds fs.
 func (f *adminFixture) signedInAs(cookie, amr string, fs directory.Factors) {
 	f.t.Helper()
 	idp, _, _ := strings.Cut(cookie, "; ")
-	cur, err := f.a.Session(context.Background(), strings.TrimPrefix(idp, cookieName+"="))
-	if err != nil || cur == nil {
-		f.t.Fatal("no session", err)
+	found := false
+	for _, app := range []string{auth.AppProfile, directory.AdminClientID.String()} {
+		cur, err := f.a.Session(context.Background(), strings.TrimPrefix(idp, cookieName+"="), app)
+		if err != nil {
+			f.t.Fatal(err)
+		}
+		if cur == nil {
+			continue
+		}
+		found = true
+		if err := f.gdb.Model(&auth.Session{}).Where("id = ?", cur.Session.ID).Updates(map[string]any{"amr": amr, "factors": fs}).Error; err != nil {
+			f.t.Fatal(err)
+		}
+		// and the admin sessions made from it, which keep the factor kinds of their sign-in
+		if err := f.gdb.Table("grants").Where("session_id = ?", cur.Session.ID).Updates(map[string]any{"amr": amr, "factors": fs}).Error; err != nil {
+			f.t.Fatal(err)
+		}
 	}
-	if err := f.gdb.Model(&auth.Session{}).Where("id = ?", cur.Session.ID).Updates(map[string]any{"amr": amr, "factors": fs}).Error; err != nil {
-		f.t.Fatal(err)
-	}
-	// and the admin sessions made from it, which keep the factor kinds of their sign-in
-	if err := f.gdb.Table("grants").Where("session_id = ?", cur.Session.ID).Updates(map[string]any{"amr": amr, "factors": fs}).Error; err != nil {
-		f.t.Fatal(err)
+	if !found {
+		f.t.Fatal("no session")
 	}
 }
 

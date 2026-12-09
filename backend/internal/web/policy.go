@@ -6,6 +6,9 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/google/uuid"
+
+	"gitlab.rand0m.me/share/idp/backend/internal/auth"
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
 	"gitlab.rand0m.me/share/idp/backend/internal/oidc"
 )
@@ -43,4 +46,48 @@ func (h *handler) requirementOf(ctx context.Context, ret string) (directory.Requ
 		req = req.WithMFA()
 	}
 	return req, nil
+}
+
+// appOf is the application of a return target (per-app-sign-ins design.md Decision 5): for an
+// authorization request of a known client that client's object id, directory.AdminClientID for
+// the built-in admin client; My profile (auth.AppProfile) for every other target, an unknown
+// client's request included, which the authorization endpoint refuses before it ever sends a
+// browser to sign in.
+func (h *handler) appOf(ctx context.Context, ret string) (string, error) {
+	q, ok := authorizeQuery(ret)
+	if !ok || q.Get("client_id") == "" || len(q["client_id"]) > 1 {
+		return auth.AppProfile, nil
+	}
+	if slug := q.Get("client_id"); slug == oidc.AdminClientSlug {
+		return directory.AdminClientID.String(), nil
+	}
+	c, err := h.dir.ClientBySlug(ctx, q.Get("client_id"))
+	switch {
+	case errors.Is(err, directory.ErrNotFound):
+		return auth.AppProfile, nil
+	case err != nil:
+		return "", err
+	}
+	return c.ID.String(), nil
+}
+
+// appName is the application's name as the pages and My profile show it: "My profile", the
+// built-in admin client's display name ("Administration"), or the client's display name; "" for
+// a client that no longer exists.
+func (h *handler) appName(ctx context.Context, app string) (string, error) {
+	switch app {
+	case auth.AppProfile:
+		return "My profile", nil
+	case directory.AdminClientID.String():
+		return oidc.AdminClientName, nil
+	}
+	id, err := uuid.Parse(app)
+	if err != nil {
+		return "", nil
+	}
+	c, err := h.dir.Client(ctx, id)
+	if errors.Is(err, directory.ErrNotFound) {
+		return "", nil
+	}
+	return c.Name, err
 }

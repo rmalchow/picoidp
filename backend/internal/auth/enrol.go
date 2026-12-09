@@ -280,7 +280,7 @@ func (s *Service) SkipEnrolment(ctx context.Context, flow string, requester Requ
 	if err != nil {
 		return "", st.R, err
 	}
-	cookie, err := s.completeLogin(ctx, u, st.S, st.methods(), time.UnixMicro(st.T), requester, prevCookie, nil)
+	cookie, err := s.completeLogin(ctx, u, st.S, st.methods(), time.UnixMicro(st.T), st.R, requester, prevCookie, nil)
 	if errors.Is(err, ErrBadCredentials) {
 		err = ErrPendingInvalid
 	}
@@ -362,7 +362,7 @@ func (s *Service) EnrolTOTP(ctx context.Context, flow, state, code string, reque
 	}
 	m := enrolled(st, "otp", directory.FactorTOTP, s.ts())
 	var codes []string
-	cookie, err := s.completeLogin(ctx, u, st.S, m, s.ts(), requester, prevCookie, func(tx *gorm.DB) error {
+	cookie, err := s.completeLogin(ctx, u, st.S, m, s.ts(), st.R, requester, prevCookie, func(tx *gorm.DB, keep *uuid.UUID) error {
 		first, err := HasSecondFactor(tx, u.ID)
 		if err != nil {
 			return err
@@ -384,7 +384,7 @@ func (s *Service) EnrolTOTP(ctx context.Context, flow, state, code string, reque
 		if err := s.dir.Record(tx, actorOf(u), "user.mfa.totp.add", u.ID, directory.KindUser, nil, nil); err != nil {
 			return err
 		}
-		codes, err = s.factorAdded(tx, u, first)
+		codes, err = s.factorAdded(tx, u, first, keep)
 		return err
 	})
 	if errors.Is(err, ErrBadCredentials) {
@@ -454,12 +454,12 @@ func (s *Service) EnrolPasskey(ctx context.Context, flow, name, state string, cr
 	}
 	m.Passkeys = kindOf(p, uv).String()
 	var codes []string
-	cookie, err := s.completeLogin(ctx, u, st.S, m, s.ts(), requester, prevCookie, func(tx *gorm.DB) error {
+	cookie, err := s.completeLogin(ctx, u, st.S, m, s.ts(), st.R, requester, prevCookie, func(tx *gorm.DB, keep *uuid.UUID) error {
 		first, err := s.storePasskey(ctx, tx, u, p)
 		if err != nil {
 			return err
 		}
-		codes, err = s.factorAdded(tx, u, first)
+		codes, err = s.factorAdded(tx, u, first, keep)
 		return err
 	})
 	if errors.Is(err, ErrBadCredentials) {
@@ -483,11 +483,12 @@ func enrolled(st flowState, method, kind string, now time.Time) methods {
 }
 
 // factorAdded is what adding a factor in the flow does besides storing it (rework-sign-in §9 req.
-// 15): every session of the user and every sign-in made with offline_access ends (the session
-// the enrolment creates follows), the user's mail codes end, and for a first second factor a set
-// of recovery codes is issued and returned.
-func (s *Service) factorAdded(tx *gorm.DB, u directory.User, first bool) ([]string, error) {
-	if err := s.endOthers(tx, u.ID, nil); err != nil {
+// 15): every session of the user but keep (the browser's session the enrolment updates, nil for
+// none: the session it creates follows), those of the same browser for other applications
+// included, and every sign-in made with offline_access end, the user's mail codes end, and for a
+// first second factor a set of recovery codes is issued and returned.
+func (s *Service) factorAdded(tx *gorm.DB, u directory.User, first bool, keep *uuid.UUID) ([]string, error) {
+	if err := s.endOthers(tx, u.ID, keep); err != nil {
 		return nil, err
 	}
 	if !first {

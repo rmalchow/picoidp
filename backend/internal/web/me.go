@@ -21,8 +21,12 @@ import (
 // maxJSON caps the JSON request bodies of the self-service API.
 const maxJSON = 64 << 10
 
-// me is a request of the self-service API: the caller's valid session.
-type me struct{ cur *auth.Current }
+// me is a request of the self-service API: the caller's valid session for My profile and the
+// browser token that names it.
+type me struct {
+	cur    *auth.Current
+	cookie string
+}
 
 func (m me) actor() directory.Actor {
 	return directory.Actor{ID: m.cur.User.ID, Name: m.cur.User.Username}
@@ -63,7 +67,7 @@ func (h *handler) api(fn func(http.ResponseWriter, *http.Request, me)) http.Hand
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		st, err := h.lookup(w, r)
+		st, err := h.lookup(r, auth.AppProfile)
 		if err != nil {
 			h.apiFail(w, r, err)
 			return
@@ -81,7 +85,7 @@ func (h *handler) api(fn func(http.ResponseWriter, *http.Request, me)) http.Hand
 			apiError(w, http.StatusUnauthorized, "unauthenticated", "sign in again", "")
 			return
 		}
-		fn(w, r, me{cur: st.cur})
+		fn(w, r, me{cur: st.cur, cookie: st.cookie})
 	})
 }
 
@@ -345,39 +349,60 @@ func (h *handler) changeAvatar(ctx context.Context, m me, fn func(directory.Acto
 }
 
 type sessionOut struct {
-	ID         uuid.UUID `json:"id"`
-	AuthTime   time.Time `json:"auth_time"`
-	LastSeenAt time.Time `json:"last_seen_at"`
-	IP         string    `json:"ip"`
-	UserAgent  string    `json:"user_agent"`
-	Current    bool      `json:"current"`
+	ID          uuid.UUID `json:"id"`
+	App         string    `json:"app"`      // "profile", "admin", or the client's client id
+	AppName     string    `json:"app_name"` // "My profile", "Administration", or the client's display name
+	AuthTime    time.Time `json:"auth_time"`
+	LastSeenAt  time.Time `json:"last_seen_at"`
+	IP          string    `json:"ip"`
+	UserAgent   string    `json:"user_agent"`
+	Current     bool      `json:"current"`      // My profile's session of this browser, the request's
+	ThisBrowser bool      `json:"this_browser"` // held by the requesting browser (the same browser token)
 }
 
+// sessions lists the caller's sessions, one per application and browser (per-app-sign-ins
+// design.md Decision 12). Which are this browser's is told from the token hash, which never
+// leaves the server.
 func (h *handler) sessions(w http.ResponseWriter, r *http.Request, m me) {
 	list, err := h.auth.Sessions(r.Context(), m.cur.User.ID)
 	if err != nil {
 		h.apiFail(w, r, err)
 		return
 	}
+	type named struct{ app, name string }
+	names := map[string]named{}
 	out := make([]sessionOut, 0, len(list))
 	for _, s := range list {
+		n, ok := names[s.App]
+		if !ok {
+			if n.app, err = h.auth.AppLabel(r.Context(), s.App); err == nil {
+				n.name, err = h.appName(r.Context(), s.App)
+			}
+			if err != nil {
+				h.apiFail(w, r, err)
+				return
+			}
+			names[s.App] = n
+		}
 		out = append(out, sessionOut{
-			ID: s.ID, AuthTime: s.AuthTime, LastSeenAt: s.LastSeenAt, IP: s.IP, UserAgent: s.UserAgent,
-			Current: s.ID == m.cur.Session.ID,
+			ID: s.ID, App: n.app, AppName: n.name, AuthTime: s.AuthTime, LastSeenAt: s.LastSeenAt, IP: s.IP, UserAgent: s.UserAgent,
+			Current: s.ID == m.cur.Session.ID, ThisBrowser: s.TokenHash == m.cur.Session.TokenHash,
 		})
 	}
 	writeJSON(w, http.StatusOK, out)
 }
 
-// endSession ends one of the caller's sessions; an unparsable or foreign id ends nothing and
-// answers the same.
+// endSession ends one of the caller's sessions and every sign-in made in it, an admin session
+// included; an unparsable or foreign id ends nothing and answers the same. Ending the current
+// session clears the cookie when the browser then holds no valid session.
 func (h *handler) endSession(w http.ResponseWriter, r *http.Request, m me) {
 	if id, err := uuid.Parse(r.PathValue("id")); err == nil {
-		if err := h.auth.EndSession(r.Context(), m.cur.User.ID, id); err != nil {
+		holds, err := h.signOut(r, m.cur.User.ID, id, m.cookie)
+		if err != nil {
 			h.apiFail(w, r, err)
 			return
 		}
-		if id == m.cur.Session.ID {
+		if id == m.cur.Session.ID && !holds {
 			clearCookie(w)
 		}
 	}

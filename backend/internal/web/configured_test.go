@@ -206,9 +206,9 @@ func TestConfiguredPages(t *testing.T) {
 		if _, err := f.dir.UpdateTheme(ctx, directory.System, directory.DefaultSettingsID, directory.ThemePatch{Accent: &accent}); err != nil {
 			t.Fatal(err)
 		}
-		alice := f.login(t, "alice")
-		f.enrolTOTP(t, alice)
 		crmAuth := authorizeURL("client_id", "crm", "redirect_uri", "https://crm.example.org/cb")
+		alice := f.loginFor(t, "alice", crmAuth, f.login(t, "alice"))
+		f.enrolTOTP(t, alice)
 		// Before: a password session gets a code.
 		if u := location(t, f.do(t, "GET", crmAuth, alice, nil)); u.Query().Get("code") == "" {
 			t.Fatalf("unconfigured: %s", u)

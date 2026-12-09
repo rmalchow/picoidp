@@ -110,11 +110,18 @@ func (f *fx) login(prev string) (string, *auth.Session) {
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	cur, err := f.a.Session(ctx, out.Cookie)
+	cur, err := f.a.Session(ctx, out.Cookie, auth.AppProfile)
 	if err != nil || cur == nil {
 		f.t.Fatal("no session", err)
 	}
 	return out.Cookie, &cur.Session
+}
+
+// anyApp is the session lookup of an authorization request that answers sess whatever the
+// application: for the tests of the protocol's decisions, where which application a session is
+// for does not matter. The web layer's lookup answers only the browser's session for the client.
+func anyApp(sess *auth.Session) func(string) (*auth.Session, error) {
+	return func(string) (*auth.Session, error) { return sess, nil }
 }
 
 const verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
@@ -125,7 +132,7 @@ func (f *fx) code(c directory.Client, sess *auth.Session, scope string) string {
 	res, err := f.s.Authorize(ctx, url.Values{
 		"client_id": {c.Slug}, "redirect_uri": {c.RedirectURIs[0]}, "response_type": {"code"}, "scope": {scope},
 		"code_challenge": {s256(verifier)}, "code_challenge_method": {"S256"}, "nonce": {"n-0S6_WzA2Mj"}, "state": {"xyz"},
-	}, sess)
+	}, anyApp(sess))
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -324,8 +331,12 @@ func TestOnlineOffline(t *testing.T) {
 		online := f.tokens(f.wiki, s1, "openid").RefreshToken
 		offline := f.tokens(f.wiki, s1, "openid offline_access").RefreshToken
 
-		// Signing in again as alice moves both sign-ins to the new session.
+		// Signing in again as alice keeps the session's id, and its sign-ins with it
+		// (per-app-sign-ins design.md Decision 4).
 		_, s2 := f.login(cookie)
+		if s2.ID != s1.ID {
+			t.Errorf("signing in again made a new session %s, want %s", s2.ID, s1.ID)
+		}
 		tr, err := f.refresh(f.wiki, online)
 		if err != nil {
 			t.Fatalf("online grant after re-authentication: %v", err)
@@ -334,10 +345,10 @@ func TestOnlineOffline(t *testing.T) {
 		var n int64
 		gdb.Model(&grant{}).Where("session_id = ?", s2.ID).Count(&n)
 		if n != 2 {
-			t.Errorf("%d grants moved to the new session", n)
+			t.Errorf("%d grants with the session", n)
 		}
 
-		// Signing out ends the online grant only.
+		// The session running out (here: deleted as the purge does) ends the online grant only.
 		if err := f.a.Logout(ctx, s2.ID); err != nil {
 			t.Fatal(err)
 		}
@@ -373,7 +384,7 @@ func TestCredentialChange(t *testing.T) {
 		online := f.tokens(f.wiki, s1, "openid").RefreshToken
 		offline := f.tokens(f.wiki, s1, "openid offline_access").RefreshToken
 
-		cur, err := f.a.Session(ctx, cookie)
+		cur, err := f.a.Session(ctx, cookie, auth.AppProfile)
 		if err != nil || cur == nil {
 			t.Fatal("no session", err)
 		}
@@ -439,7 +450,7 @@ func TestGateAndGroups(t *testing.T) {
 			t.Fatal(err)
 		}
 		res, err := f.s.Authorize(ctx, url.Values{"client_id": {"wiki"}, "redirect_uri": {callback}, "response_type": {"code"},
-			"scope": {"openid"}, "code_challenge": {s256(verifier)}, "code_challenge_method": {"S256"}}, sess)
+			"scope": {"openid"}, "code_challenge": {s256(verifier)}, "code_challenge_method": {"S256"}}, anyApp(sess))
 		if err != nil || res.Outcome != Denied {
 			t.Errorf("empty list: %+v %v", res, err)
 		}

@@ -40,7 +40,8 @@ const (
 	// the user does not have; the way on is an enrolment link back to Result.URL, the canonical
 	// request (enrolment-in-sign-in design.md).
 	SecondFactorNeeded
-	// Denied: the gate refuses the user; a 403 page offering to sign out.
+	// Denied: the gate refuses the user; a 403 page offering to sign out of the client, with
+	// Result.URL (the canonical request) as the sign-out's return target.
 	Denied
 	// Proof: the built-in admin client's request from a session without a held-factor proof
 	// within auth.ProofWindow; the way on is the "Confirm it's you" link back to Result.URL
@@ -135,15 +136,21 @@ func (s *Service) Identify(ctx context.Context, q url.Values) (directory.Client,
 	return c, true, nil
 }
 
-// Authorize decides an authorization request (design.md Decision 6) for the browser's session
-// sess (nil when signed out), issuing a code when everything holds.
-func (s *Service) Authorize(ctx context.Context, q url.Values, sess *auth.Session) (Result, error) {
+// Authorize decides an authorization request (design.md Decision 6), issuing a code when
+// everything holds. sessionFor returns the browser's valid session for an application (nil for
+// none); the request judges only the one for its client, asked once the client is known
+// (per-app-sign-ins design.md Decision 5).
+func (s *Service) Authorize(ctx context.Context, q url.Values, sessionFor func(app string) (*auth.Session, error)) (Result, error) {
 	// 1. Client and redirect URI: until both are known good, never redirect.
 	c, known, err := s.Identify(ctx, q)
 	if err != nil {
 		return Result{}, err
 	} else if !known {
 		return Result{Outcome: Invalid}, nil
+	}
+	sess, err := sessionFor(c.ID.String())
+	if err != nil {
+		return Result{}, err
 	}
 	r := &authRequest{client: c, redirectURI: q.Get("redirect_uri"), state: q.Get("state"), nonce: q.Get("nonce"), maxAge: -1}
 
@@ -269,7 +276,7 @@ func (s *Service) Authorize(ctx context.Context, q url.Values, sess *auth.Sessio
 		if r.promptNone {
 			return r.fail(s.issuer, "access_denied", ""), nil
 		}
-		return Result{Outcome: Denied, ClientName: c.Name}, nil
+		return Result{Outcome: Denied, URL: r.canonical, ClientName: c.Name}, nil
 	}
 
 	// 5. The admin session needs a fresh proof, whatever the request says.

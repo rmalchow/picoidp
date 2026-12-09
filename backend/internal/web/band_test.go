@@ -199,7 +199,7 @@ func TestBandPagesWithout(t *testing.T) {
 			}
 		}
 		// The sign-out confirmation for jellyfin.
-		resp := f.do(t, "GET", "/oauth2/logout?client_id=jellyfin", f.login(t, "bob"), nil)
+		resp := f.do(t, "GET", "/oauth2/logout?client_id=jellyfin", f.loginFor(t, "bob", jellyfinAuth(), ""), nil)
 		if page := body(resp); resp.StatusCode != 200 || !strings.Contains(page, `action="/oauth2/logout"`) {
 			t.Errorf("sign-out confirmation: %d", resp.StatusCode)
 		} else {
@@ -333,7 +333,7 @@ func TestBandDeniedPage(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
 		f := newBandFixture(t, gdb)
 		crmAuth := authorizeURL("client_id", "crm", "redirect_uri", "https://crm.example.org/cb")
-		resp := f.do(t, "GET", crmAuth, f.login(t, "alice"), nil)
+		resp := f.do(t, "GET", crmAuth, f.loginFor(t, "alice", crmAuth, ""), nil)
 		page := body(resp)
 		if resp.StatusCode != 403 || !strings.Contains(page, "You have no access to Sales CRM") {
 			t.Fatalf("denied: %d\n%s", resp.StatusCode, page)
@@ -390,7 +390,7 @@ func TestBandLookupError(t *testing.T) {
 func TestBandStepUp(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
 		f := newBandFixture(t, gdb)
-		cookie := f.login(t, "alice")
+		cookie := f.loginFor(t, "alice", jellyfinAuth(), "")
 		f.enrolTOTP(t, cookie)
 		setSecondFactors(t, f.dir, "totp", "passkey")
 		u := location(t, f.do(t, "GET", jellyfinAuth(), cookie, nil))
