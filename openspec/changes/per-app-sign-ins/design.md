@@ -120,8 +120,17 @@ GET /api/me/sessions         → sessions WHERE user_id = alice;  this_browser =
 ```
 
 `auth.Service.Session(ctx, cookie)` becomes `Session(ctx, cookie, app)`; `handler.lookup(w, r)` becomes
-`lookup(w, r, app)`. The cookie is cleared only when it names no valid session for **any** application
-(one extra `SELECT 1 … LIMIT 1` on the rare path where the app's own session is missing).
+`lookup(w, r, app)`. `lookup` never clears the cookie (review L2): a value naming no valid session is
+harmless (it opens nothing, and the CSRF token bound to it guards nothing of value), and the next sign-in
+overwrites it. Clearing it would need to know that the value names nothing for *any* application, one
+more query on a path that gains nothing. Only an explicit end (sign-out, "End", RP-initiated logout)
+clears the cookie, and only when the browser then holds no valid session.
+
+The sign-out forms' CSRF token (`csrfOK(r, st.cookie)`) stays derived from the cookie value, so it is
+bound to the browser token and shared by every application's form in that browser. Because every
+sign-in issues a new token (Decision 3), a sign-out form loaded before a sign-in in another tab is stale
+afterwards and is refused as an expired form ("This form has expired"); reloading it works. That is the
+same as today, when any sign-in replaced the session the token was bound to.
 
 Rejected alternatives:
 
@@ -148,10 +157,20 @@ S3's remembered sign-in, which is bound to a browser key.
 ### Decision 3: every sign-in and step-up issues a new browser token
 
 `completeLogin` and the step-up generate a new token T′ and, in the same transaction, move the browser's
-other sessions to it (`UPDATE sessions SET token_hash = H(T′) WHERE token_hash = H(T)`), then set the
-cookie to T′. The old value names nothing afterwards. This keeps today's guarantee against session
+other sessions **of the same user** to it (`UPDATE sessions SET token_hash = H(T′) WHERE token_hash =
+H(T) AND user_id = ?`), delete the browser's sessions of **any other user** (`DELETE … WHERE token_hash =
+H(T) AND user_id <> ?`, nothing else revoked: their online grants die with them, their offline grants stay
+as on any expiry), then set the cookie to T′. The old value names nothing afterwards. This keeps today's guarantee against session
 fixation (a value planted in a browser before a sign-in is worthless after it), which the scenario
 "Session rotated" already demands.
+
+**Why other users' sessions end (review H1).** A shared PC: bob signed in to the wiki at 09:00 and walked
+away without signing out. At 10:00 alice signs in to My profile in the same browser. Had bob's wiki session
+moved to the new token, alice could open the wiki *as bob* without a form. So her sign-in ends it: alice
+opening the wiki gets the sign-in page. One browser therefore holds the sessions of one user at a time.
+What this does not cover: bob leaving his wiki session and nobody signing in after him; it lives until it
+idles out (8 h) or the browser closes, as today's shared session did. S3's remembered sign-in and its ×
+("Forget alice on this browser") come later; a user on a shared machine closes the browser.
 
 Two tabs signing in to two applications at the same moment: tab A moves the rows to T₁, tab B, still
 carrying T, finds no rows to move and starts T₂; the cookie set last wins and the other tab's new session
@@ -161,15 +180,26 @@ completed within the same instant in one browser, and costs one more sign-in; no
 ### Decision 4: a session keeps its id while the same user signs in again for the same application
 
 Today a re-sign-in or step-up creates a new row and `SessionRotated` moves the grants to it. After this
-change the row is **updated in place** when the browser already holds a session of the same user for
-the same application:
+change the row is **updated in place** when the browser already holds a **valid** session of the same
+user for the same application. A session that is no longer valid (idled out, past its maximum age, its
+user inactive, made without a password while passkeys may no longer sign in alone) is deleted and a new
+row made (review L3): an ended session never becomes valid again, whatever signs in after it.
 
 | Event in browser T for app wiki | Today | After this change |
 |---|---|---|
 | alice signs in again (`prompt=login`, `max_age`) | new row, grants moved | same row: new `auth_time`, `amr`, `factors`, `proved_at`, `expires_at`, `last_seen_at`; new token |
 | alice steps up (`/login/mfa`) | new row, old `auth_time`, grants moved | same row: methods and factors added, `auth_time` kept; new token |
-| alice "Confirm it's you" (`/login?enrol=proof`) | new row | same row, `proved_at` set; new token |
-| bob signs in for wiki | alice's row deleted, new row | alice's row for wiki deleted, new row for bob; alice's other rows untouched |
+| alice "Confirm it's you" (`/login?enrol=proof`) | new row | same row, updated as a sign-in (below); new token |
+| alice signs in for wiki after her wiki session idled out | new row | the ended row deleted, new row |
+| bob signs in for wiki | alice's row deleted, new row | every row of alice in this browser deleted, new row for bob (Decision 3) |
+
+**"Confirm it's you" is a sign-in, not a step-up** (review L5). The current Enrolment links requirement
+already says its form starts a sign-in (first factor and one held factor) that then makes the session "as
+a sign-in does", so it is the first row of the table: same id, `auth_time` the time of its last factor,
+`amr` and `factors` those of this sign-in, `proved_at` set. Keeping the old `auth_time` with a union of
+factors, as a step-up does, would understate a full re-authentication (an application's `max_age` would
+see an older time than the user just proved) and would need the enrolment flow to know it is "only"
+proving. The step-up stays the one path that keeps `auth_time`.
 
 What it buys: the `sid` in the wiki's ID tokens (the session id) stays the same through step-ups and
 re-sign-ins, so RP-initiated logout can find the session by `sid` (Decision 9) without a chain of
@@ -291,9 +321,8 @@ wiki's sign-in page, where he can use the right account.
 | neither | none |
 
 When the browser holds the named session: "Sign out of Harbor?" with **Sign out** (the session and every
-grant made in it end; redirect to the post-logout URI with `state`, or `/login`) and **Stay signed in**
-(the client's grants made in it are revoked, the session stays, so Harbor's next sign-in is silent;
-redirect to the post-logout URI with `state`, or `/profile/`). When it does not (a hint from another
+grant made in it end; redirect to the post-logout URI with `state`, or `/login`) and **Cancel** (nothing
+ends; redirect to the post-logout URI with `state`, or `/profile/`). When it does not (a hint from another
 browser, a session that already ended, another user signed in since): nothing ends, redirect to the
 post-logout URI or `/login` without a form. The other applications' sessions are never touched.
 `LogoutHint` returns the audience and the `sid`.
@@ -301,12 +330,15 @@ post-logout URI or `/login` without a form. The other applications' sessions are
 Thanks to Decision 4, a hint issued before a step-up still names the session. Thanks to the per-session
 check, a leaked ID token of alice's cannot end bob's session in another browser.
 
-Why "Stay signed in" changes meaning. Today it meant "leave Harbor but stay signed in to the idp (for
-the other applications)". After this change there is no "signed in to the idp" beyond Harbor's own
-session, so it means "leave Harbor's tokens but keep Harbor's session here": the next "Log in" in Harbor
-needs no password. Today's redirect to `/profile/` would, for most users, now land on a sign-in page for
-My profile; it goes to Harbor's post-logout URI instead when one is given, which is "back to the app"
-(flow 11).
+**The confirmation stays; "Stay signed in" becomes "Cancel"** (settled here, review M3). The question
+itself stays, as `rp-logout-asks` decided: without it any site could sign a user out of an application
+with a crafted link (`/oauth2/logout?client_id=wiki`), and with a hint it would only take a leaked ID token.
+"Stay signed in" meant "leave Harbor but stay signed in to the idp for the other applications". After this
+change there is no "signed in to the idp" beyond Harbor's own session, so the only remaining choice is to
+not sign out: Cancel ends nothing, and goes to Harbor's post-logout URI when one is given ("back to the
+app", flow 11), else to `/profile/` as today. Rejected: keep "Stay signed in" as "revoke Harbor's tokens
+but keep its session"; two buttons that both look like leaving, distinguished by a subtlety users cannot
+see.
 
 Rejected: **a request without hint and `client_id` signs the browser out of everything.** It would be a
 browser-wide sign-out reachable by any site's link (behind one confirmation), the only place left with
@@ -318,6 +350,13 @@ it end, offline ones included. A session that idles out or reaches its maximum a
 grants (they depend on it) and leaves its offline grants, as today. Today `/logout` and "End" left offline
 grants alive while RP-initiated logout revoked them; with one application per session, signing out of the
 wiki and keeping the wiki's offline refresh token would contradict "Sign out".
+
+Limit, recorded (review L6): "the grants made in it" are those whose `session_id` is the ended session. An
+offline grant of the same application made in an *earlier* session of that browser (before the browser
+was closed, or before the session idled out and a new one was made) is anchored to that earlier id and
+survives "Sign out"; it ends as offline grants do (30 days idle, 90 days, a credential change, "My
+applications"). Revoking every grant of the user for the application on sign-out was rejected: it would
+also sign out the same application on the user's other devices.
 
 ### Decision 10: step-up, enrolment and "Confirm it's you" act on the target's session
 
@@ -430,6 +469,15 @@ The file, per dialect (goose, `-- +goose Up` only, identical names):
   migration completes (it runs before the listener opens), so a re-run from any point gives the same
   rows.
 
+One consequence for up to 8 hours (review L4): a migrated session that served several applications keeps
+the other applications' online grants (s2's wiki grant, now anchored to grafana's session) until they end,
+so signing out of grafana there also ends the wiki's online grant, and RP-initiated logout from the wiki
+with that grant's ID token names a session the browser holds only for grafana and therefore ends nothing.
+Online grants last at most 8 h, so the edge disappears on its own.
+
+The SQLite rebuild copies the table exactly, `CHECK (factors <> '')` and the foreign key included; only
+`app` and the unique key differ.
+
 The `DEFAULT 'profile'` stays on the column; Go always writes `app`. Existing cookies keep working: their
 hash is the `token_hash` the row already has, now read together with its `app`.
 
@@ -454,6 +502,8 @@ it beyond keeping that one entry point.
 - **Online grants idle with their own session** (Decision 13); an application left alone for 8 h needs a
   sign-in, which its online refresh token's own 8 h maximum already required.
 - **Two concurrent sign-ins in one browser** can orphan one (Decision 3), as today.
+- **A session left behind on a shared browser** lives until idle or browser close unless someone signs in
+  after it (Decision 3).
 
 ## Migration Plan
 
@@ -465,10 +515,7 @@ it beyond keeping that one entry point.
 
 ## Open Questions
 
-None for the owner. Two points a reviewer may want to weigh:
+None for the owner. One point a reviewer may want to weigh:
 
-- "Stay signed in" in RP-initiated logout now keeps the client's session and redirects to its
-  post-logout URI (Decision 9). If the confirmation should become a plain "Sign out of Harbor?" with
-  "Sign out" and "Cancel", that is a small wording change in S4.
 - My profile's "Sign-ins" shows one entry per application and browser; with many applications the list
   grows. A collapse per application can follow if it proves long in practice.

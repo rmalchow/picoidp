@@ -25,8 +25,8 @@ posted alone SHALL be held as an empty name. A successful password check of a us
 factor SHALL complete the sign-in. A successful password check of a user with a second factor SHALL
 create no session and SHALL continue with the second-factor step. Every completed sign-in SHALL clear
 the flow cookie. Completing a sign-in SHALL, for a user whose email is verified, make the browser's
-session for the return target's application under the session rules, leave the browser's sessions for
-other applications as they are, and redirect to the return target; for a user whose email is not
+session for the return target's application under the session rules, keep the browser's sessions of
+the same user for other applications, end those of other users, and redirect to the return target; for a user whose email is not
 verified it SHALL create no session and SHALL continue with the code step for a `confirm` code.
 
 #### Scenario: Sign-in by email
@@ -114,10 +114,11 @@ A browser SHALL be identified by a cookie `__Host-idp_session` (host-only, `Path
 SameSite=Lax, without an expiry, so that it ends with the browser) holding 256 random bits, the browser
 token; the database SHALL store only its SHA-256 hash, with each of the browser's sessions. A browser
 SHALL hold at most one session per application. Every completed sign-in and step-up SHALL issue a new
-browser token, under which the browser's other sessions SHALL stay valid, and the previous token SHALL
-name no session afterwards. A sign-in or step-up of the user a session belongs to, for its application
-in its browser, SHALL keep the session's id; a sign-in of another user SHALL end the browser's session
-for that application and make a new one. A session SHALL record its application, the user, the authentication time, the authentication methods, the factor kinds of the sign-in
+browser token, under which the browser's other valid sessions of the same user SHALL stay valid; the
+browser's sessions of any other user SHALL end, and the previous token SHALL name no session afterwards.
+A sign-in or step-up of the user a valid session belongs to, for its application in its browser, SHALL
+keep the session's id; any other sign-in for that application SHALL end the browser's session for it, if
+any, and make a new one. A session SHALL record its application, the user, the authentication time, the authentication methods, the factor kinds of the sign-in
 under the `oidc` sign-in policy, when the sign-in or its last step-up last proved or enrolled a factor
 the user holds (for a user holding no second factor, the time of the sign-in's last factor; a recovery
 code only together with the mail code its flow used, and never in a step-up) and, for
@@ -127,7 +128,8 @@ passed since authentication, when its user is no longer active, when its user is
 client is deleted, or when it was made without a password and passkeys may no longer sign in on their
 own; a session ended this way SHALL NOT become valid again when the user is re-enabled. Each session's
 idle time SHALL be counted from its own last use. A session found ended on use SHALL be deleted; the
-others SHALL be deleted by a periodic purge. A cookie that names no valid session SHALL be cleared.
+others SHALL be deleted by a periodic purge. A cookie that names no valid session SHALL be ignored, not
+cleared; the next sign-in replaces it.
 
 #### Scenario: Idle timeout
 - **WHEN** a session was last used 9 hours ago with the default settings
@@ -169,9 +171,13 @@ others SHALL be deleted by a periodic purge. A cookie that names no valid sessio
 - **WHEN** carol deletes the client `wiki` while alice's browser holds a session for it
 - **THEN** that session no longer exists and alice's session for My profile is valid
 
-#### Scenario: Another user for one application
-- **WHEN** alice's browser holds her session for My profile and bob signs in in that browser at wiki's authorization request
-- **THEN** the browser holds alice's session for My profile and bob's session for wiki
+#### Scenario: Another user on a shared browser
+- **WHEN** bob left his session for wiki in a shared browser, and alice signs in there at `/login?return=/profile/`
+- **THEN** bob's session for wiki no longer exists, the browser holds alice's session for My profile, and alice opening wiki gets the sign-in page
+
+#### Scenario: Ended session not revived
+- **WHEN** alice's session for wiki in her browser idled out, and she signs in for wiki there again
+- **THEN** the browser holds a new session for wiki with a new id
 
 ### Requirement: Root page
 `GET /` SHALL redirect to `/profile/` when the browser holds a valid session for My profile and to
@@ -380,7 +386,7 @@ session for another application SHALL neither lock the flow nor be changed by it
 
 #### Scenario: Change password
 - **WHEN** alice, signed in, opens `/login?enrol=password&return=/profile/security` and posts her password and new password
-- **THEN** her password is replaced, recorded with `{"via":"enrol"}`, and the response redirects to `/profile/security` under a new browser token, her session for My profile keeping its id
+- **THEN** her password is replaced, recorded with `{"via":"enrol"}`, and the response redirects to `/profile/security` under a new browser token
 
 #### Scenario: Locked to the signed-in user
 - **WHEN** alice's enrolment flow receives bob's correct password
@@ -439,6 +445,40 @@ directly below the bar.
 - **WHEN** `/login` is shown 390 pixels wide
 - **THEN** the card starts directly below the top bar, not centred in the window
 
+
+### Requirement: Cross-site request forgery
+Every request with a method other than GET, HEAD or OPTIONS to the pages SHALL be refused with 403 when
+the browser marks it as cross-origin (`Sec-Fetch-Site`, or `Origin` not matching the host). The form that
+acts on a session (sign-out) SHALL also carry a token bound to the browser token, the same for the forms
+of every application in that browser, and SHALL be refused with 403 without a matching one; a form
+loaded before a sign-in in another tab issued a new browser token SHALL be refused that way, as an
+expired form. The sign-in, second-factor, passkey sign-in, code, "Forgot your
+password?", new-password and sign-up forms, the confirmation of a sign-up link included, SHALL be protected by the cross-origin check only, whether or not the request carries a
+session.
+
+#### Scenario: Cross-site post
+- **WHEN** `POST /login` arrives with `Sec-Fetch-Site: cross-site`
+- **THEN** it is refused with 403
+
+#### Scenario: Cross-site second factor
+- **WHEN** `POST /login/mfa` arrives with a valid pending sign-in and `Sec-Fetch-Site: cross-site`
+- **THEN** it is refused with 403 and no session is created
+
+#### Scenario: Cross-site email code
+- **WHEN** `POST /login/code` arrives with a valid pending sign-in flow, the correct code and `Sec-Fetch-Site: cross-site`
+- **THEN** it is refused with 403, no session is created and the email stays unverified
+
+#### Scenario: Missing form token
+- **WHEN** a signed-in user's `POST /logout` carries no CSRF token
+- **THEN** it is refused with 403 and the session still exists
+
+#### Scenario: Cross-site sign-up confirmation
+- **WHEN** `POST /signup/verify` arrives with a valid token and `Sec-Fetch-Site: cross-site`
+- **THEN** it is refused with 403, and no user and no session are created
+
+#### Scenario: Form older than another tab's sign-in
+- **WHEN** alice opens the sign-out form of My profile, signs in for wiki in another tab, and then posts the first form
+- **THEN** it is refused with 403 as an expired form and her session for My profile still exists
 
 ## ADDED Requirements
 

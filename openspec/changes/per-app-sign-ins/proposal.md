@@ -61,7 +61,9 @@ The cookie keeps its name and its attributes (host-only, Secure, HttpOnly, SameS
 the browser). Its value becomes the browser token; each session stores the token's hash next to its
 `app`, unique together. A browser signed in to My profile and the wiki has two rows with the same
 `token_hash` and different `app`. Every sign-in and step-up issues a fresh token and moves the
-browser's other sessions to it in the same transaction, so an old cookie value never works again.
+browser's other sessions of the same user to it in the same transaction, so an old cookie value never
+works again. Sessions of another user in that browser end: alice signing in on a shared PC where bob
+left the wiki open does not inherit bob's wiki.
 
 ### A session keeps its id while the same user signs in again for the same application
 
@@ -80,7 +82,8 @@ browser replaces the session.
   session, and lands on the sign-in page for the administration. My profile stays signed in. (Today it
   ends the shared session, My profile included.)
 - **RP-initiated logout** (`/oauth2/logout?id_token_hint=…`) ends the session the hint's `sid` names,
-  when this browser holds it, after the user confirms "Sign out of Harbor?". Without a hint, `client_id`
+  when this browser holds it, after the user confirms "Sign out of Harbor?" ("Sign out" or "Cancel";
+  "Stay signed in" goes, since there is no idp-wide sign-in left to stay in). Without a hint, `client_id`
   names the browser's session for that client. A request naming nothing ends nothing.
 - Ending a session on purpose (any of the above, or "End" in My profile) also revokes every grant made
   in it, offline ones included. A session that simply runs out (idle, maximum age) leaves its offline
@@ -132,10 +135,13 @@ None.
   application), removal after a recent proof.
 - `admin-api`: caller (wording), admin session (made from and ending with the admin app's session; no
   My profile exception), admin entry, admin sign-out (the admin app only, lands on the sign-in page).
+- `platform`: host routing (scenario "One host": `/api/session` needs the admin session; an idp session
+  alone is 401, as the admin-api Caller requirement says).
 - `admin-ui`: admin app (entering needs a session for the admin app, not My profile's), admin app
   session handling ("Sign out" lands on the sign-in page, My profile stays).
 
-`platform` is unaffected: no setting, no new cookie, no new endpoint.
+No setting, no new cookie, no new endpoint. The `authentication` delta also modifies Cross-site request
+forgery (the sign-out form's token is bound to the browser token).
 
 ## Impact
 

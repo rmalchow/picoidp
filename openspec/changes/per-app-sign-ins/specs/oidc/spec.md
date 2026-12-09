@@ -149,7 +149,7 @@ that stays; the user's other sign-ins SHALL keep depending only on their session
 - **THEN** `wiki`'s next refresh is refused with `invalid_grant`, and so is `grafana`'s, its session having ended with the removal
 
 #### Scenario: Online sign-in of the session that stays
-- **WHEN** alice holds an online sign-in of `wiki` made in her session for `wiki`, and signs in again for `wiki` in that browser, adding a passkey in that sign-in
+- **WHEN** alice holds an online sign-in of `wiki` made in her session for `wiki`, and signs in again for `wiki` in that browser, adding a passkey at that sign-in's enrolment step
 - **THEN** her session for `wiki` keeps its id, and `wiki`'s next refresh succeeds
 
 ### Requirement: RP-initiated logout
@@ -166,11 +166,10 @@ whose id is the hint's `sid`; without one, the browser's session for `client_id`
 no session the browser holds SHALL end nothing and SHALL redirect to the post-logout redirect URI with
 `state`, or to `/login` without one. When the browser holds the named session, the user SHALL always be
 asked, with a form protected like every sign-out form and headed by the question naming the client
-("Sign out of Harbor?"), to sign out or to stay signed in.
+("Sign out of Harbor?"), to sign out or to cancel.
 Signing out SHALL delete that session and revoke every sign-in made in it, and SHALL then redirect to
-the post-logout redirect URI with `state`, or to `/login` without one; staying signed in SHALL revoke
-only the client's sign-ins made in the session, keep the session, and redirect to the post-logout
-redirect URI with `state`, or to My profile (`/profile/`) without one. Neither SHALL touch the browser's
+the post-logout redirect URI with `state`, or to `/login` without one; cancelling SHALL end nothing and
+redirect to the post-logout redirect URI with `state`, or to My profile (`/profile/`) without one. Neither SHALL touch the browser's
 sessions for other applications; the session cookie SHALL be cleared only when the browser then holds
 no valid session.
 
@@ -178,9 +177,13 @@ no valid session.
 - **WHEN** `wiki` sends alice to `/oauth2/logout` with an ID token of her session for `wiki`, its registered post-logout URI and `state=abc`, and she chooses "Sign out"
 - **THEN** her session for `wiki` ends, `wiki`'s refresh token from that session is refused, her session for My profile is valid, and the response redirects to that URI with `state=abc`
 
-#### Scenario: Stay signed in
-- **WHEN** `wiki` sends alice to `/oauth2/logout` with an ID token of her session for `wiki` and its registered post-logout URI, and she chooses "Stay signed in"
-- **THEN** her session for `wiki` remains and `wiki`'s next authorization request issues a code without a form, `wiki`'s refresh token from that session is refused, and the response redirects to that URI
+#### Scenario: Cancel
+- **WHEN** `wiki` sends alice to `/oauth2/logout` with an ID token of her session for `wiki` and its registered post-logout URI, and she chooses "Cancel"
+- **THEN** her session for `wiki` and `wiki`'s refresh token from it remain, and the response redirects to that URI
+
+#### Scenario: Crafted logout link
+- **WHEN** a page on another site sends alice's browser to `/oauth2/logout?client_id=wiki`
+- **THEN** the response is the confirmation page, and her session for `wiki` remains until she chooses "Sign out"
 
 #### Scenario: Hint after a step-up
 - **WHEN** alice's session for `wiki` was stepped up after the ID token was issued, and `wiki` sends her to `/oauth2/logout` with that ID token
