@@ -162,8 +162,8 @@ tightened by the client. Each field can only tighten:</p>
     one, and it carries remembered entries, the idp goes through <code>/login/resume</code>:
     <ul>
       <li>it issues a single-use challenge</li>
-      <li>the page's script signs <code>challenge:entry-id</code> automatically (with scripts off, a
-        "Continue" button)</li>
+      <li>the page's script signs <code>challenge:entry-id</code> automatically (with scripts off, the
+        password page for that user)</li>
       <li>a valid signature gives a new temporary sign-in with the entry's user, factor kinds and
         authentication time, and the remembered expiry slides (30 days, at most 90 after the
         authentication)</li>
@@ -256,9 +256,8 @@ a cleaner model, which is also the reference SSO's:</p>
     passkey as first factor, or demand a sign-in fresher than N minutes (as <code>idp-admin</code>
     does)?</li>
   <li><strong>Held factor of a switched-off method:</strong> still asked (as today), or ignored?</li>
-  <li><strong>Resume with scripts off:</strong> a "Continue" button that still signs is impossible
-    without scripts. Without JavaScript the remembered entry cannot be used, and the password page is
-    shown. Acceptable?</li>
+  <li><strong>Resume with scripts off:</strong> signing needs JavaScript. Without it the remembered entry
+    cannot be used, and the password page is shown. Acceptable?</li>
   <li><strong>Without remember me:</strong> a browser-session cookie with an 8h idle timeout, as written,
     or no idp session at all (a one-off sign-in for that application only)?</li>
 </ul>

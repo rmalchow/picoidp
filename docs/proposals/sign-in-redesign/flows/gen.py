@@ -528,7 +528,7 @@ signs a single-use challenge. The same design is in the owner's reference SSO
 (<code>RememberKey</code>, <code>remember.js</code>).</p>""",
 r"""
 need [label="a request needs a sign-in;\nno temporary one, remembered cookie present"];
-page :page /login/resume\n(signs automatically;\nwith scripts off: a Continue button)
+page :page /login/resume\n(signs automatically;\nscripts off: password page)
 ch [label="server issues a single-use challenge\nbound to this browser's remembered list"];
 sign [label="browser signs\nchallenge : sign-in id\nwith its IndexedDB key"];
 ok :q signature valid for\nthat sign-in's stored key,\nsign-in still valid?
