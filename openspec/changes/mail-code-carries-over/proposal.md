@@ -37,6 +37,9 @@ still ignores it.
   shown and no second mail is sent.
 - After 5 minutes the flow behaves exactly as today. That is the owner's bound: a mailbox proof older than
   that is not reused.
+- The rule applies only where the enrolment step would offer "Email me a code instead", and only before
+  the user has chosen anything there. Someone who clicked "Add an authenticator app" and then got the
+  confirm code still gets the authenticator setup.
 - **Unchanged:**
   - A factor the user *holds* (authenticator app, passkey) is still asked at the second-factor step.
   - An enrolment link that asks for a second factor (`/login?enrol=second-factor`) still offers the
@@ -51,7 +54,11 @@ still ignores it.
 
 - `authentication`:
   - new requirement Recent mail code counts
-  - Code step and New password step name the added kind where they say how the sign-in completes
+  - Enrolment step: "Email me a code instead" unless a recent code counts in its place
+  - Code step: a `confirm` code continues with the enrolment step where it applies (the old text said it
+    always completes the sign-in, which the code never did)
+  - Confirm code before enrolment: the scenario "After a sign-in code" now pins `second_factors` to
+    `[totp, passkey]`, so it no longer contradicts the new rule
 
 ## Impact
 
