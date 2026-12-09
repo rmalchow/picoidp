@@ -137,6 +137,11 @@ is `accent:` followed by a comment; write `accent: "#0b5cad"`.
   ("Send sign-in": the welcome mail, no secret); the mail templates are now `code`, `welcome` and
   `signin-changed`. Every password set ends the user's other sessions and `offline_access`
   sign-ins.
+- **Upgrading to the account choice** (migration 00007): new column `clients.ask_every_time`, off
+  for every existing and new client, so nothing changes until an administrator switches **Ask every
+  time** on. Clients that send `prompt=select_account` (ignored until now) start getting the account
+  choice; discovery lists `select_account`. The migration is one idempotent statement, safe to re-run
+  on MariaDB.
 - **Health:** `GET /livez` (process up) and `GET /readyz` (database
   answers; 503 otherwise).
 - **SQLite** serialises writers: fine for one instance and a few thousand users. Run more than one

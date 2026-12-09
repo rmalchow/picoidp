@@ -184,6 +184,10 @@ Users:
 
 Clients:
 
+- **Account choice**, the third row of Protocol after Grant types and Groups claim: one toggle, **Ask
+  every time**, in the same place viewed and edited (saved with the rest under Edit/Save). On, every
+  sign-in to the client asks which account to use; see
+  [Applications](/docs/users/applications/#asking-which-account).
 - **Sign-in requirement**, a group of the client's settings between Protocol and Lifetimes (edited
   with the rest under Edit/Save): **Second factor** (Require), **Methods** (Authenticator app,
   Passkey; none on: the server's), **Passkeys** (Only with PIN or biometric), **Passkey alone**

@@ -37,9 +37,20 @@ All notable changes to PicoIDP are recorded here. The format follows
 
 - **Remembered sign-ins** (migration `00006_remembered_sign_ins`): two new tables. Nothing is
   remembered until users tick **Remember me**; nobody is signed out by the upgrade.
+- **Account choice** (migration `00007_ask_every_time`): new column `clients.ask_every_time`, off for
+  every client; nothing changes until an administrator switches it on. Clients that send
+  `prompt=select_account` start getting the account choice. Safe to re-run on MariaDB.
 
 ### Added
 
+- **Account choice**: a client set to **Ask every time** (`ask_every_time`, admin API and the client
+  editor's Protocol group), or any request with `prompt=select_account`, asks which account to use
+  before the idp uses a sign-in for it. The sign-in page then shows the remembered account's card,
+  the card of the account signed in to that application (new `POST /login/choose`), and **+ Another
+  account**, the sign-in page for that application with **Back** to the choice. The answer holds for
+  that request only (a signed `idp_chosen` parameter the idp adds to the return target on the user's
+  answer and never sends to the client); `prompt=none` answers `account_selection_required` or
+  `login_required`. Discovery lists `select_account` in `prompt_values_supported`.
 - **"Remember me"** on the sign-in pages: a browser that ticks it is remembered for 7 days after its
   last use, so other applications, and the same ones after the browser was closed, open without a
   password. It is bound to the browser by a non-extractable WebCrypto key (`/static/remember.js`), so
@@ -75,6 +86,7 @@ All notable changes to PicoIDP are recorded here. The format follows
 
 ### Changed
 
+- `prompt=select_account` is no longer ignored: the request asks which account to use (see Added).
 - Credential changes, and an administrator's removal of a user's credentials, also end the user's
   remembered sign-ins (all but the browser making the change; the administrator's, all).
 - Forced sign-ins (`prompt=login`, `max_age=0`, a `max_age` the session exceeds, a passkey-alone session

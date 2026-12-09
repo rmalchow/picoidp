@@ -94,6 +94,13 @@ folder adds no groups to the claim.
 > **Caveat:** To send a group to an application, you must list it as a principal, which also admits
 > its members. You cannot send a group "for information only" without letting its members sign in.
 
+**Account choice**: **Ask every time** (off by default) makes every sign-in to this application ask
+which account to use, as if the application sent `prompt=select_account` with every request. Turn it
+on for applications where people sometimes need another identity than the one their browser
+remembers: a registry where alice usually works as herself but now and then pushes as `deploy-bot`.
+What users see is described in [Applications that ask which account](/docs/users/signing-in/#applications-that-ask-which-account).
+Leave it off where nobody switches accounts: there it only adds a click.
+
 ### What the application learns about a user
 
 The claims are fixed per scope; there is no per-client mapping.
@@ -323,6 +330,27 @@ means for an application:
 - **Signing out and redirecting back**: an application that sends the user to `/oauth2/authorize`
   right after its own sign-out finds a remembered user let straight back in. The idp's own sign-out
   pages never do this (they land on the sign-in page with the card); users press × to be forgotten.
+
+### Asking which account
+
+An application asks which account to use when **Ask every time** is on, or when its authorization
+request carries `prompt=select_account` (OpenID Connect's standard value, listed in the discovery
+document's `prompt_values_supported`). The idp then shows the account choice before it uses any
+sign-in for the application; the user's answer holds for that request only, and the next request asks
+again.
+
+- **`prompt=none`** cannot show the choice: it answers `account_selection_required` when the browser
+  holds a session for the application, and `login_required` when it holds none (remembered or not) or
+  the sign-in would be forced. An application that renews silently should use refresh tokens
+  (`refresh_token` grant) instead of `prompt=none`.
+- **`prompt=none select_account`** together is `invalid_request`, as `none` with any other value.
+- **`prompt=login`** and **`max_age`** still force a sign-in; the name typed there is the choice, so
+  the user is not asked twice.
+- **Very long requests** (with their `max_age`, over about 1980 characters) are refused at once with
+  `invalid_request` and "request too long": after the choice the request must still fit the
+  2048-character limit of a return target.
+- The idp adds a parameter `idp_chosen` to the request while the user's browser goes through the
+  sign-in pages. It is never sent to the application, and an application cannot make one.
 
 ## The built-in admin client
 

@@ -330,6 +330,7 @@ The page continues by itself, without the card, when an application sent you and
 against it. It shows the card instead:
 
 - for the admin app, always;
+- for an application that asks which account to use: the account choice (next section);
 - after you signed out (of an application or of My profile), so that signing out does not sign you
   straight back in;
 - when someone else is signed in in this browser, or you are already signed in to that application;
@@ -367,6 +368,43 @@ next time.
 > or ending its entry in Sign-ins, ends the long-lived access made in that session too. It also stops
 > when a new password is set, when a factor is added or removed, or when an administrator disables
 > the account.
+
+### Applications that ask which account
+
+Some applications are set to **ask every time** (an administrator's choice, or the application asks
+for it itself). There the idp does not sign you in by itself, even when your browser remembers you or
+you are already signed in to that application: it shows the **account choice**, the application's name
+and one card per account this browser can continue as, then a dashed card **+ Another account**.
+
+| Your browser holds | The account choice shows |
+|---|---|
+| alice remembered | alice's card with its ×, + Another account |
+| alice remembered, deploy-bot signed in to this application | alice's card with its ×, deploy-bot's card, + Another account |
+| nobody remembered, bob signed in to this application | bob's card, + Another account |
+| nothing for this application (nobody remembered, or signed in elsewhere only) | no choice: the sign-in page |
+
+- **Press a card** to continue as that account. alice's card resumes her remembered sign-in (or uses
+  her session for this application); the card of the account signed in to this application uses that
+  session. If the application needs more (a second factor, a fresh sign-in), that follows as usual.
+- **+ Another account** opens the sign-in page for this application without any card, with **Back** at
+  the top to return to the choice. Sign in as anyone:
+  - without **Remember me**, the new sign-in is for this application only; the remembered account
+    (alice) stays remembered and is offered again next time;
+  - with **Remember me** ticked, the new account becomes the browser's remembered one and alice's
+    ends.
+- **×** forgets the remembered account, as on the sign-in page.
+
+You choose once per visit: after your choice, the second factor, an enrolment or "Confirm it's you"
+follow without asking again. The next time the application sends you to the idp, it asks again.
+
+One person per browser still holds: choosing another account ends the first account's sessions in
+this browser **when the new sign-in completes** (not when you open + Another account). Back in the
+wiki, alice then sees her card instead of the wiki; pressing it signs her back in, and ends the other
+account's sessions in turn.
+
+> The account choice guards against **mistakes** (continuing as yourself where you meant the service
+> account), not against another person at the same browser: anybody at your unlocked browser can press
+> your card. Against that, **Sign out** and **×** are the tools, as before.
 
 ## My profile
 

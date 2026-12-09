@@ -210,6 +210,13 @@ Some applications send you to the idp right after their own sign-out, and a reme
 continues by itself. Press × on the sign-in page, or **Forget this browser** in My profile ›
 Security, to make the browser forget you.
 
+**I used another account in Harbor, and the wiki then showed my card instead of opening.**
+One person is signed in per browser at a time. When the other account's sign-in in Harbor completed,
+your own sessions in this browser ended, and the browser does not let you back in by itself while
+someone else is signed in there. Press your card in the wiki: you continue as yourself, and the other
+account's sessions end in turn. Your browser still remembers you unless you ticked **Remember me** for
+the other account (see [Applications that ask which account](/docs/users/signing-in/#applications-that-ask-which-account)).
+
 **I lost my recovery codes but still have my phone.**
 Sign in with your second factor, open My profile › Security and press **New set** on the recovery
 codes line. The old codes stop working.
