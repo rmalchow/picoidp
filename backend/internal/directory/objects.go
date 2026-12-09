@@ -99,6 +99,7 @@ type clientRow struct {
 	GrantTypes     string    `gorm:"column:grant_types"`
 	SendGroups     bool      `gorm:"column:send_groups"`
 	GroupsFormat   string    `gorm:"column:groups_format"`
+	AskEveryTime   bool      `gorm:"column:ask_every_time"`
 	AccessTokenTTL *int      `gorm:"column:access_token_ttl"`
 	OnlineTTL      *int      `gorm:"column:online_ttl"`
 	OfflineIdleTTL *int      `gorm:"column:offline_idle_ttl"`
@@ -179,7 +180,7 @@ func (r objectRow) client(k clientRow) Client {
 		ID: r.ID, FolderID: uuidOf(r.ParentID), Path: r.Path, Slug: r.Name, Name: str(r.DisplayName), NameKey: str(r.DisplayKey),
 		Confidential: k.Confidential, SecretHash: k.SecretHash, RedirectURIs: orEmpty(k.RedirectURIs),
 		PostLogoutURIs: orEmpty(k.PostLogoutURIs), GrantTypes: k.GrantTypes, LaunchURL: str(r.Address),
-		SendGroups: k.SendGroups, GroupsFormat: k.GroupsFormat, AccessTokenTTL: k.AccessTokenTTL,
+		SendGroups: k.SendGroups, GroupsFormat: k.GroupsFormat, AskEveryTime: k.AskEveryTime, AccessTokenTTL: k.AccessTokenTTL,
 		OnlineTTL: k.OnlineTTL, OfflineIdleTTL: k.OfflineIdleTTL, OfflineMaxTTL: k.OfflineMaxTTL,
 		Logo: str(r.Logo), CreatedAt: db.UTC(r.CreatedAt), UpdatedAt: db.UTC(r.UpdatedAt),
 		Req: ClientRequirement{
@@ -246,7 +247,7 @@ func loadGroups(q *gorm.DB) ([]Group, error) {
 func loadClients(q *gorm.DB) ([]Client, error) {
 	var rows []clientJoin
 	if err := q.Select("o.*, k.confidential, k.secret_hash, k.redirect_uris, k.post_logout_uris, k.grant_types, "+
-		"k.send_groups, k.groups_format, k.access_token_ttl, k.online_ttl, k.offline_idle_ttl, k.offline_max_ttl, "+
+		"k.send_groups, k.groups_format, k.ask_every_time, k.access_token_ttl, k.online_ttl, k.offline_idle_ttl, k.offline_max_ttl, "+
 		"k.require_second_factor, k.second_factor_methods, k.require_user_verification, k.refuse_passkey_alone, k.refuse_mail_fallback").
 		Joins("JOIN clients k ON k.id = o.id").Where("o.kind = ? AND o.id <> ?", KindClientN, AdminClientID).
 		Find(&rows).Error; err != nil {
@@ -359,7 +360,7 @@ func clientKind(c *Client) clientRow {
 	return clientRow{
 		ID: c.ID, Confidential: c.Confidential, SecretHash: c.SecretHash, RedirectURIs: orEmpty(c.RedirectURIs),
 		PostLogoutURIs: orEmpty(c.PostLogoutURIs), GrantTypes: c.GrantTypes, SendGroups: c.SendGroups,
-		GroupsFormat: c.GroupsFormat, AccessTokenTTL: c.AccessTokenTTL, OnlineTTL: c.OnlineTTL,
+		GroupsFormat: c.GroupsFormat, AskEveryTime: c.AskEveryTime, AccessTokenTTL: c.AccessTokenTTL, OnlineTTL: c.OnlineTTL,
 		OfflineIdleTTL: c.OfflineIdleTTL, OfflineMaxTTL: c.OfflineMaxTTL,
 		RequireSecondFactor: c.Req.RequireSecondFactor, SecondFactorMethods: FormatMethods(c.Req.Methods),
 		RequireUserVerification: c.Req.RequireUV, RefusePasskeyAlone: c.Req.RefusePasskeyAlone,

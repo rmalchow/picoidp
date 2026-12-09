@@ -57,6 +57,7 @@ type Client struct {
 	LaunchURL      string
 	SendGroups     bool   // groups scope gives the listed groups
 	GroupsFormat   string // "name" or "path"
+	AskEveryTime   bool   // every authorization request asks for the account (account-choice)
 	AccessTokenTTL *int
 	OnlineTTL      *int
 	OfflineIdleTTL *int
@@ -118,8 +119,8 @@ type ClientPrincipal struct {
 
 func (ClientPrincipal) TableName() string { return "client_principals" }
 
-// ClientInput are the settings of a new client. Nil SendGroups means true, empty GroupsFormat
-// means "name"; nil lifetimes mean the defaults.
+// ClientInput are the settings of a new client. Nil SendGroups means true, nil AskEveryTime false,
+// empty GroupsFormat means "name"; nil lifetimes mean the defaults.
 type ClientInput struct {
 	Slug           string
 	Name           string
@@ -130,6 +131,7 @@ type ClientInput struct {
 	LaunchURL      string
 	SendGroups     *bool
 	GroupsFormat   string
+	AskEveryTime   *bool
 	Logo           string // "" or a built-in name; an upload is set after creation
 	AccessTokenTTL *int
 	OnlineTTL      *int
@@ -153,6 +155,7 @@ type ClientPatch struct {
 	LaunchURL      *string
 	SendGroups     *bool
 	GroupsFormat   *string
+	AskEveryTime   *bool
 	Logo           *string // "", a built-in name, or LogoUploadMarker (keeps an upload)
 	AccessTokenTTL Change[int]
 	OnlineTTL      Change[int]
@@ -302,7 +305,7 @@ func validateClient(c *Client) error {
 // clientSettingsCols are the client-row columns UpdateClient writes; the slug never changes.
 var clientSettingsCols = []string{
 	"redirect_uris", "post_logout_uris", "grant_types", "send_groups",
-	"groups_format", "access_token_ttl", "online_ttl", "offline_idle_ttl", "offline_max_ttl",
+	"groups_format", "ask_every_time", "access_token_ttl", "online_ttl", "offline_idle_ttl", "offline_max_ttl",
 	"require_second_factor", "second_factor_methods", "require_user_verification", "refuse_passkey_alone",
 	"refuse_mail_fallback",
 }
@@ -335,6 +338,7 @@ func clientAttrs(c *Client) map[string]any {
 		"client_id": c.Slug, "name": c.Name, "confidential": c.Confidential,
 		"redirect_uris": c.RedirectURIs, "post_logout_uris": c.PostLogoutURIs, "grant_types": c.GrantTypes,
 		"launch_url": c.LaunchURL, "send_groups": c.SendGroups, "groups_format": c.GroupsFormat,
+		"ask_every_time":   c.AskEveryTime,
 		"access_token_ttl": c.AccessTokenTTL, "online_ttl": c.OnlineTTL,
 		"offline_idle_ttl": c.OfflineIdleTTL, "offline_max_ttl": c.OfflineMaxTTL, "folder_id": c.FolderID,
 		"logo":                  c.LogoName(),
@@ -367,6 +371,7 @@ func newClient(id, folderID uuid.UUID, in ClientInput) (Client, string, error) {
 		RedirectURIs: orEmpty(in.RedirectURIs), PostLogoutURIs: orEmpty(in.PostLogoutURIs),
 		GrantTypes: canonicalGrantTypes(in.GrantTypes), LaunchURL: in.LaunchURL,
 		SendGroups: in.SendGroups == nil || *in.SendGroups, GroupsFormat: or(in.GroupsFormat, "name"),
+		AskEveryTime:   in.AskEveryTime != nil && *in.AskEveryTime,
 		AccessTokenTTL: in.AccessTokenTTL, OnlineTTL: in.OnlineTTL,
 		OfflineIdleTTL: in.OfflineIdleTTL, OfflineMaxTTL: in.OfflineMaxTTL, Logo: in.Logo,
 		Req: ClientRequirement{
@@ -476,6 +481,10 @@ func (s *Service) UpdateClient(ctx context.Context, actor Actor, id uuid.UUID, p
 			c.SendGroups = *p.SendGroups
 		}
 		setStr("groups_format", &c.GroupsFormat, p.GroupsFormat)
+		if p.AskEveryTime != nil && *p.AskEveryTime != c.AskEveryTime {
+			changes["ask_every_time"] = [2]any{c.AskEveryTime, *p.AskEveryTime}
+			c.AskEveryTime = *p.AskEveryTime
+		}
 		setTTL("access_token_ttl", &c.AccessTokenTTL, p.AccessTokenTTL)
 		setTTL("online_ttl", &c.OnlineTTL, p.OnlineTTL)
 		setTTL("offline_idle_ttl", &c.OfflineIdleTTL, p.OfflineIdleTTL)
@@ -520,7 +529,7 @@ func (s *Service) UpdateClient(ctx context.Context, actor Actor, id uuid.UUID, p
 		}
 		if err := tx.Model(&clientRow{}).Where("id = ?", c.ID).Select(clientSettingsCols).Updates(&clientRow{
 			RedirectURIs: c.RedirectURIs, PostLogoutURIs: c.PostLogoutURIs, GrantTypes: c.GrantTypes, SendGroups: c.SendGroups,
-			GroupsFormat: c.GroupsFormat, AccessTokenTTL: c.AccessTokenTTL, OnlineTTL: c.OnlineTTL,
+			GroupsFormat: c.GroupsFormat, AskEveryTime: c.AskEveryTime, AccessTokenTTL: c.AccessTokenTTL, OnlineTTL: c.OnlineTTL,
 			OfflineIdleTTL: c.OfflineIdleTTL, OfflineMaxTTL: c.OfflineMaxTTL,
 			RequireSecondFactor: c.Req.RequireSecondFactor, SecondFactorMethods: FormatMethods(c.Req.Methods),
 			RequireUserVerification: c.Req.RequireUV, RefusePasskeyAlone: c.Req.RefusePasskeyAlone,
