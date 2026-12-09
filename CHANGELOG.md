@@ -6,6 +6,21 @@ All notable changes to PicoIDP are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-09
+
+### Changed
+
+- The sign-in page of a remembered browser shows only the remembered account's card and **Use a
+  different account**, which opens the sign-in form without the card.
+
+### Fixed
+
+- **Upgrading SQLite to 0.4.0 in a read-only container failed** at migration 4 with `disk I/O error
+  (6410)`, restarting forever: dropping a column makes SQLite write a temporary file, and a read-only
+  root file system has no writable `/tmp`. SQLite now keeps
+  temporary data in memory. A 0.4.0 that stopped there continues when 0.4.1 starts; nothing was lost
+  (the failed migration rolled back). A `tmpfs: [/tmp]` added as a workaround can stay or go.
+
 ## [0.4.0] - 2026-12-09
 
 ### Upgrade notes

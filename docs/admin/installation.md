@@ -25,7 +25,7 @@ harbor.rand0m.me/public/picoidp:<tag>
 ```
 
 - Tags: the short commit SHA of the build (CI tags every pushed build), `latest` for the newest
-  build of main, and the version for releases (`v0.4.0`), which names the same image
+  build of main, and the version for releases (`v0.4.1`), which names the same image
   as that commit's SHA tag. Pin a SHA tag
   in production so an upgrade is a deliberate change of one line.
 - Contents: the static `idp` binary (built with `CGO_ENABLED=0`) on distroless
@@ -234,7 +234,8 @@ With nginx on the same host and the port bound to `127.0.0.1`, set `IDP_TRUSTED_
 
 **SQLite.** `sqlite:/data/idp.db` (also `sqlite:///data/idp.db`). The file is created
 on first start. The idp forces its own options (WAL journal, foreign keys on, a 5-second busy
-timeout, immediate write transactions), so the URL takes **no query parameters**, and in-memory
+timeout, immediate write transactions, temporary data in memory, so a read-only root file system
+needs no writable `/tmp`), so the URL takes **no query parameters**, and in-memory
 databases are refused. SQLite serialises writers: fine for one instance and thousands of users,
 wrong for several replicas. Keep the file on a local disk, not a network file system.
 
