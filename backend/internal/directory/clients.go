@@ -639,7 +639,7 @@ func (s *Service) ClientLogo(ctx context.Context, id uuid.UUID) (ClientLogo, err
 }
 
 // DeleteClient deletes a client, its settings and, through the foreign keys, its list of
-// principals and every sign-in to it.
+// principals and every sign-in to it; ClientRemoved's subscribers end its sessions.
 func (s *Service) DeleteClient(ctx context.Context, actor Actor, id uuid.UUID) error {
 	return s.write(ctx, actor, ErrNotFound, func(tx *gorm.DB) error {
 		if err := LockTree(tx); err != nil {
@@ -654,6 +654,11 @@ func (s *Service) DeleteClient(ctx context.Context, actor Actor, id uuid.UUID) e
 		}
 		if err := s.remove(tx, actor, Object{ID: c.ID, Kind: KindClient, Name: c.Slug}, clientAttrs(&c)); err != nil {
 			return err
+		}
+		for _, end := range s.ClientRemoved {
+			if err := end(tx, c.ID); err != nil {
+				return err
+			}
 		}
 		// Its settings go with it, recorded by client.delete alone (no foreign key: login-theming
 		// design.md Decision 1).

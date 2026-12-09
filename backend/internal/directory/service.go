@@ -30,6 +30,10 @@ type Service struct {
 	// before or after the update.
 	UserInactive []func(tx *gorm.DB, userID uuid.UUID) error
 
+	// ClientRemoved's subscribers (auth.New: the client's sessions end) run inside
+	// DeleteClient's transaction with the deleted client's id; an error rolls the deletion back.
+	ClientRemoved []func(tx *gorm.DB, clientID uuid.UUID) error
+
 	// PasswordlessOff's subscribers (auth.New, oidc.New) end every session and every grant made
 	// without a password, inside UpdatePolicy's transaction when passkey sign-in is switched off.
 	PasswordlessOff []func(tx *gorm.DB) error
