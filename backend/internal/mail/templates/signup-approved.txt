@@ -1,10 +1,15 @@
-{{define "subject"}}Your account on {{.Issuer}} has been approved{{end}}
-{{define "body"}}Hello {{.Name}},
+{{define "subject"}}Good news: your account on {{.Issuer}} has been approved{{end}}
+{{define "body"}}Hi {{.Name}},
 
-your account "{{.Username}}" on {{.Issuer}} has been approved.
-You can sign in now with your username or this address. If you have
-no password yet, the sign-in sends a code to this address and then asks
-you to choose one:
+Good news: your account "{{.Username}}" on {{.Issuer}} has been
+approved, and you can sign in now:
 
 {{.Link}}
+
+Use your username or this email address. If you don't have a password
+yet, we'll send a short code to this address first, and then you choose
+one.
+
+Welcome aboard,
+{{.Issuer}}
 {{end}}

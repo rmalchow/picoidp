@@ -1,8 +1,16 @@
-{{define "subject"}}Your sign-in settings on {{.Issuer}} changed{{end}}
-{{define "body"}}Hello {{.Name}},
+{{define "subject"}}Your sign-in settings on {{.Issuer}} were changed{{end}}
+{{define "body"}}Hi {{.Name}},
 
-the sign-in settings of your account "{{.Username}}" on {{.Issuer}} changed.
-Every other session of the account has been signed out.
+Just a quick note to let you know that the sign-in settings of your
+account "{{.Username}}" on {{.Issuer}} were changed, for example a new
+password or a second factor. To keep things safe, every other session
+of your account has been signed out.
 
-If this wasn't you, tell your administrator.
+Was that you? Then there's nothing more to do.
+
+If it wasn't you, please contact your administrator as soon as you
+can, so they can help you secure your account.
+
+All the best,
+{{.Issuer}}
 {{end}}

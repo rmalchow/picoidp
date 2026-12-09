@@ -50,7 +50,7 @@ func TestBuild(t *testing.T) {
 	}
 	for k, want := range map[string]string{
 		"From": `"idp" <noreply@www.idp.acmealias.org>`, "To": "<alice@example.org>",
-		"Subject": "Your account on https://www.idp.acmealias.org", "Content-Transfer-Encoding": "quoted-printable",
+		"Subject": "Welcome to https://www.idp.acmealias.org: your account is ready", "Content-Transfer-Encoding": "quoted-printable",
 	} {
 		if got := msg.Header.Get(k); got != want {
 			t.Errorf("%s = %q, want %q", k, got, want)
@@ -73,32 +73,36 @@ func TestSignupTemplates(t *testing.T) {
 		data              map[string]string
 		want              []string
 	}{
-		{SignupVerify, "Confirm your address for " + issuer,
+		{SignupVerify, "Please confirm your email address for " + issuer,
 			map[string]string{"Issuer": issuer, "Link": issuer + "/signup/verify?token=AQ8x"},
 			[]string{"Hello,\n", "/signup/verify?token=AQ8x", "within\n24 hours", "no account is created"}},
-		{SignupApproval, "A new account awaits your approval",
+		{SignupApproval, "A new account on " + issuer + " is waiting for your approval",
 			map[string]string{"Name": "Uma Lindqvist", "NewName": "Nina Ruiz", "Username": "nina", "Email": "nina@example.org",
 				"Folder": "/signups", "Issuer": issuer, "Link": "https://admin.idp.acmealias.org/admin/objects/x/attributes",
 				"ListLink": "https://admin.idp.acmealias.org/admin/users?awaiting=1"},
-			[]string{"Hello Uma Lindqvist,", "Nina Ruiz (username nina, nina@example.org)", "in the folder /signups",
+			[]string{"Hi Uma Lindqvist,", "Nina Ruiz (username nina,\nnina@example.org)", "in the folder\n/signups",
 				"/admin/objects/x/attributes", "There may be more", "/admin/users?awaiting=1"}},
-		{SignupApproved, "Your account on " + issuer + " has been approved",
+		{SignupApproved, "Good news: your account on " + issuer + " has been approved",
 			map[string]string{"Name": "Nina Ruiz", "Username": "nina", "Issuer": issuer, "Link": issuer + "/login"},
-			[]string{"Hello Nina Ruiz,", `your account "nina"`, "You can sign in now", issuer + "/login"}},
+			[]string{"Hi Nina Ruiz,", `your account "nina"`, "you can sign in now", issuer + "/login"}},
 		// The code is in the body only: a subject shows on a lock screen. No link.
 		{Code, "Your sign-in code for " + issuer,
 			map[string]string{"Name": "Bob", "Issuer": issuer, "Code": "482913"},
-			[]string{"Hello Bob,", "you (or someone else) asked to sign in to your account", "Your code is 482913", "valid for 10 minutes",
-				"Ignore this mail if it wasn't you"}},
-		{Welcome, "Your account on " + issuer,
+			[]string{"Hi Bob,", "the code you asked for", "    482913\n", "next 10 minutes",
+				"safely ignore this email"}},
+		// A user without a display name: the greeting stays well-formed.
+		{Code, "Your sign-in code for " + issuer,
+			map[string]string{"Name": "", "Issuer": issuer, "Code": "482913"},
+			[]string{"Hi,\n", "    482913\n"}},
+		{Welcome, "Welcome to " + issuer + ": your account is ready",
 			map[string]string{"Name": "Dave", "Username": "dave", "Issuer": issuer, "Link": issuer + "/login"},
-			[]string{"Hello Dave,", `your account "dave"`, "is ready: sign in at", issuer + "/login"}},
-		{SignInChanged, "Your sign-in settings on " + issuer + " changed",
+			[]string{"Hi Dave,", `Your account "dave"`, "start using it right away", issuer + "/login"}},
+		{SignInChanged, "Your sign-in settings on " + issuer + " were changed",
 			map[string]string{"Name": "Bob", "Username": "bob", "Issuer": issuer},
-			[]string{"Hello Bob,", `your account "bob"`, "Every other session", "tell your administrator"}},
-		{EmailChanged, "Your email address on " + issuer + " was changed",
+			[]string{"Hi Bob,", `account "bob"`, "every other session", "contact your administrator"}},
+		{EmailChanged, "The email address for your account on " + issuer + " was changed",
 			map[string]string{"Name": "Bob", "Username": "bob", "Issuer": issuer},
-			[]string{"Hello Bob,", `your account "bob"`, "no longer receives", "tell your administrator"}},
+			[]string{"Hi Bob,", `"bob" on`, "instead of this one", "your administrator"}},
 	} {
 		b, err := m.build(Message{To: "x@example.org", Template: tt.template, Data: tt.data}, time.Now())
 		if err != nil {

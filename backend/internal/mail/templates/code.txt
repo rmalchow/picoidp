@@ -1,9 +1,17 @@
 {{define "subject"}}Your sign-in code for {{.Issuer}}{{end}}
-{{define "body"}}Hello {{.Name}},
+{{define "body"}}Hi{{if .Name}} {{.Name}}{{end}},
 
-you (or someone else) asked to sign in to your account on {{.Issuer}}.
+Here is the code you asked for on {{.Issuer}}:
 
-Your code is {{.Code}}
+    {{.Code}}
 
-It is valid for 10 minutes. Ignore this mail if it wasn't you.
+Just enter it on the page that asked for it. It works once, for the
+next 10 minutes, and only in the browser where you requested it. If it
+runs out, that page can send you a fresh one.
+
+Didn't ask for a code? Then you can safely ignore this email: nothing
+changes on your account.
+
+All the best,
+{{.Issuer}}
 {{end}}

@@ -4,6 +4,20 @@ All notable changes to PicoIDP are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- Every email was rewritten in a warmer, more helpful tone: each greets the person, says what
+  happened and what to do next, and offers a calm way out if it wasn't them. Several subjects
+  changed (for example the welcome is now "Welcome to <issuer>: your account is ready"); see
+  `/docs/admin/mail/`. The sign-in code mail no longer says "asked to sign in" when the code is for
+  confirming an address or a second factor.
+
+### Fixed
+
+- The sign-in code mail greeted a user without a display name with "Hello ,".
+
 ## [0.3.1] - 2026-12-06
 
 ### Fixed

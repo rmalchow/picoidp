@@ -77,7 +77,7 @@ Example, as the development data sets it up:
 ### Which pages get a client's theme
 
 A page uses a client's theme when it is clearly part of signing in to that client: the sign-in page
-and the second step and the email confirmation ("Confirm your address") reached from that client's
+and the second step and the email confirmation ("Please confirm your email address") reached from that client's
 sign-in, sign-up started from it (including the page
 the emailed link opens), and the sign-out confirmation when the client sent the user there. Every other
 page uses the default theme; notably:

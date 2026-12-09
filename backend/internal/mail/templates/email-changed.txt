@@ -1,8 +1,15 @@
-{{define "subject"}}Your email address on {{.Issuer}} was changed{{end}}
-{{define "body"}}Hello {{.Name}},
+{{define "subject"}}The email address for your account on {{.Issuer}} was changed{{end}}
+{{define "body"}}Hi {{.Name}},
 
-the email address of your account "{{.Username}}" on {{.Issuer}} was
-changed. This address no longer receives its mail.
+We wanted to let you know that the email address of your account
+"{{.Username}}" on {{.Issuer}} has been changed. From now on, mail
+about your account goes to the new address instead of this one.
 
-If you did not expect this, tell your administrator.
+If you expected this, you're all set.
+
+If you didn't, please get in touch with your administrator, so they
+can check what happened and set things right.
+
+All the best,
+{{.Issuer}}
 {{end}}
