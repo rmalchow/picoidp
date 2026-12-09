@@ -983,7 +983,8 @@ the code, offer sending a new code and offer a way back to `/login`. It SHALL
 work without scripts. An empty code SHALL be answered with 401 and not counted. A wrong code SHALL be
 answered with 401 and no session. A correct `sign-in` code SHALL continue with the second-factor step for
 a user with a second factor and otherwise with the new-password step; a correct `confirm` code SHALL
-complete the sign-in with the methods and factor kinds of the flow's earlier steps; a correct
+continue with the enrolment step where it applies, else complete the sign-in with the methods and factor
+kinds of the flow's earlier steps; a correct
 `second-factor` code SHALL add the kind `mail` and the method `mail` and complete the sign-in. A
 `second-factor` code SHALL be refused, and the flow ended, while `mail` is off, and a flow of a passkey
 alone SHALL end at its `confirm` code while passkeys cannot sign in on their own. Sending a new code
@@ -1102,7 +1103,8 @@ After the first factor, every factor the user holds and a password the flow asks
 add, before its session, a second factor where the flow's factor kinds do not meet what its return
 target needs: a choice among the second-factor methods switched on of an authenticator app and a
 passkey, and, while `mail` is on and the user holds no TOTP secret and no passkey of a method switched
-on, "Email me a code instead", which mails a `second-factor` code and completes the sign-in with it. It SHALL also add what
+on, "Email me a code instead", which mails a `second-factor` code and completes the sign-in with it, unless a
+recent mail code counts in its place. It SHALL also add what
 an enrolment link names while that method is on, `second-factor` offering the same choices, and after
 a recovery code SHALL offer a replacement among the methods switched on, which the user MAY decline
 when the setting is met. A password SHALL be added first where an enrolment link names it, or where
@@ -1169,7 +1171,7 @@ once the user chooses an authenticator app or a passkey.
 - **THEN** a `confirm` code is mailed then, and the authenticator app is offered after it
 
 #### Scenario: After a sign-in code
-- **WHEN** carl, without a password, passes the `sign-in` code and chooses a password, and a second factor is required
+- **WHEN** `second_factors` is `[totp, passkey]`, and carl, without a password, passes the `sign-in` code and chooses a password
 - **THEN** the enrolment step follows without a further code
 
 #### Scenario: Recovery code with nothing to add
@@ -1256,4 +1258,54 @@ with the error colour.
 #### Scenario: Error not about a field
 - **WHEN** a passkey is refused on the second-factor page
 - **THEN** the error stands below the heading and no field is marked invalid
+
+### Requirement: Recent mail code counts
+A correct `sign-in` or `confirm` code accepted in the flow SHALL count as the second factor `mail` where
+the enrolment step would offer "Email me a code instead" because the flow's factor kinds do not meet what
+its return target needs, while `mail` is on, until 5 minutes after the code was accepted, and only while
+the user has chosen no factor to add, the flow follows no enrolment link but "Confirm it's you", and no
+recovery code was used in it: the
+sign-in SHALL then add the kind `mail` and the method `mail` and complete without the enrolment step and
+without mailing a `second-factor` code. A flow that has not accepted a code in it SHALL NOT count one.
+After 5 minutes the flow SHALL continue as it would without the code.
+
+#### Scenario: Password chosen after a sign-in code
+- **WHEN** `second_factors` is `[totp, mail]`, a second factor is required, and carl, who has no password and no second factor, posts his `sign-in` code and chooses a password 2 minutes later
+- **THEN** a session of `password mail` with the methods `pwd mail` is created, no enrolment is offered, and carl received one mail in the whole sign-in
+
+#### Scenario: Too late
+- **WHEN** the same carl chooses his password 6 minutes after his `sign-in` code
+- **THEN** the sign-in offers an authenticator app and "Email me a code instead", as without the earlier code
+
+#### Scenario: Confirm code then second factor
+- **WHEN** `second_factors` is `[totp, mail]`, a second factor is required, and bob, whose email is not verified and who has only a password, posts his password and then the `confirm` code
+- **THEN** a session of `password mail` is created and no `second-factor` code is mailed
+
+#### Scenario: Factor chosen before the code
+- **WHEN** `second_factors` is `[totp, mail]`, a second factor is required, and carl, who has a password and a verified address, posts his password, chooses "Add an authenticator app" and posts the `confirm` code
+- **THEN** the authenticator app is offered, and no session of `password mail` is created
+
+#### Scenario: Enrolment link
+- **WHEN** `second_factors` is `[totp, mail]` and carl, after a `sign-in` code and a new password, follows `/login?enrol=second-factor`
+- **THEN** the sign-in offers an authenticator app and "Email me a code instead"
+
+#### Scenario: Mail code switched off
+- **WHEN** `second_factors` is `[totp]`, a second factor is required, and carl posts his `sign-in` code and chooses a password
+- **THEN** the sign-in offers an authenticator app without a further code
+
+#### Scenario: Held factor still asked
+- **WHEN** `second_factors` is `[totp, mail]` and alice, who has a TOTP secret, posts the code after "Forgot your password?"
+- **THEN** the second-factor step still asks her authenticator's code
+
+#### Scenario: Nothing needed
+- **WHEN** `second_factors` is empty and carl posts his `sign-in` code and chooses a password
+- **THEN** a session of `password` is created, without the kind `mail`
+
+#### Scenario: After a recovery code
+- **WHEN** `second_factors` is `[passkey, mail]`, and bob, who has only a TOTP secret and recovery codes, posts his password, a recovery code and the `confirm` code
+- **THEN** the sign-in offers adding a passkey and "Email me a code instead"
+
+#### Scenario: Sign-up without a code
+- **WHEN** `second_factors` is `[totp, mail]`, a second factor is required, and nina completes her sign-up through its link
+- **THEN** the sign-in offers an authenticator app and "Email me a code instead"
 
