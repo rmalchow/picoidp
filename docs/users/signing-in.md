@@ -406,6 +406,30 @@ account's sessions in turn.
 > account), not against another person at the same browser: anybody at your unlocked browser can press
 > your card. Against that, **Sign out** and **×** are the tools, as before.
 
+### Allowing an application
+
+The first time you sign in to an application that asks for consent, the idp shows, after the sign-in
+and before handing you over: the application's name at the top, an arrow, your own card, and one row
+per thing the application will get:
+
+| Row | The application gets |
+|---|---|
+| Name | your display name, username, given and family name, and your picture |
+| Email | your email address and whether it is confirmed |
+| Groups | the groups of yours it lists |
+| Stay signed in | a token that keeps you signed in to it while you are away |
+
+Every application also gets your permanent id, which the card stands for. **Allow** sends you on and
+remembers your answer for this application, on every device; **Deny** sends you back to the
+application, which is told you refused, and remembers nothing.
+
+- You are asked again only when the application wants more than you allowed before, or asks to be
+  allowed again.
+- If the card shows somebody else (a shared browser), use **Sign out** in the menu at the top.
+- Applications your administrators set to *implicit consent* (usually the ones they run for you)
+  never ask.
+- Take an answer back under [Allowed apps](#allowed-apps).
+
 ## My profile
 
 My profile lives at `/profile/` and has three sections.
@@ -451,6 +475,15 @@ There is nothing to add here: second factors are added when a sign-in asks for o
 password** is a link into the sign-in; My profile itself only removes, renames passkeys and issues new
 recovery codes (see [Removing, and "Confirm it's you"](#removing-and-confirm-its-you)). Below that,
 your **Sign-ins**, as described above.
+
+#### Allowed apps
+
+The applications you allowed on the [consent page](#allowing-an-application), each with its logo, its
+name, an icon for each thing it gets (hover or a screen reader names them) and the date of your
+latest Allow that added something. **Revoke**, after a confirmation, takes the answer back: the
+application's sign-ins (and its refresh tokens) end at once, on every device, and the next time it
+sends you to the idp it asks again. Your sign-in at the idp itself stays (see **Sign-ins** to end
+that). Applications that never ask are not listed.
 
 ### Administration link
 

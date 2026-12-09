@@ -362,8 +362,10 @@ means anyone on the internet can create an account. Before you do:
   password grant.
 - A new client admits nobody until principals are listed. Listing the root folder `/` admits every
   active user.
-- There is no consent screen: admitted users are signed in to the client directly. Register only
-  applications you trust.
+- A new client asks each user for consent before it gets anything; clients that existed before the
+  consent upgrade, and any client with **Implicit consent** on, sign admitted users in directly.
+  Consent is no access control: who may sign in is the client's list. Register only applications
+  you trust, and keep **Implicit consent** for those you run yourself.
 - Client secrets are shown once. Rotate them in the admin app when someone who saw them leaves.
 - The server's sign-in setting is a floor; each client can only tighten it in its **Sign-in
   requirement** (require a second factor, count only some methods, require user verification, refuse

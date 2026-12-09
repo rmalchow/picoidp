@@ -40,8 +40,25 @@ All notable changes to PicoIDP are recorded here. The format follows
 - **Account choice** (migration `00007_ask_every_time`): new column `clients.ask_every_time`, off for
   every client; nothing changes until an administrator switches it on. Clients that send
   `prompt=select_account` start getting the account choice. Safe to re-run on MariaDB.
+- **Consent** (migration `00008_consent`): new column `clients.implicit_consent` and table
+  `consents`. Every client existing at the upgrade is set implicit, so nothing changes on upgrade.
+  **New clients ask** by default (admin API `implicit_consent` defaults to `false`; provisioning
+  scripts creating clients that should not ask send `true`). **Switching an existing client off
+  implicit** asks its users at their next sign-in and refuses their existing refresh tokens
+  (`invalid_grant`) until they allow it. Safe to re-run on MariaDB.
 
 ### Added
+
+- **Consent**: a client that asks (`implicit_consent` off) shows the consent page before its first
+  code for a user: the application's band, an arrow, the user's card, one row per thing it gets
+  (Name, Email, Groups, Stay signed in) and **Deny** / **Allow** (`POST /oauth2/consent`, a sealed
+  one-hour form bound to the browser's session). The answer is remembered per user and client and
+  asked again only when the application wants more; `prompt=consent` asks anyway, `prompt=none`
+  answers `consent_required`, and discovery lists `consent`. Consent is checked again at the code
+  exchange, every refresh, userinfo and introspection. **My profile › Security › Allowed apps** lists
+  the allowed applications with **Revoke**, which ends their sign-ins (`GET /api/me/consents`,
+  `DELETE /api/me/consents/{id}`). The client editor's Protocol group has the toggle **Implicit
+  consent**. Audit events `consent.grant` and `consent.revoke`.
 
 - **Account choice**: a client set to **Ask every time** (`ask_every_time`, admin API and the client
   editor's Protocol group), or any request with `prompt=select_account`, asks which account to use

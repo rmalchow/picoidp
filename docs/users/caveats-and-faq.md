@@ -42,7 +42,9 @@ order: 12
   mailed at sign-in), also right after an administrator
   changed it, and for every user once after the upgrade to email verification. Applications that
   refuse unverified addresses refuse those users until their next sign-in.
-- **No consent screen, no per-client claim mapping, no SAML.**
+- **No per-client claim mapping, no SAML.** A consent page exists, but clients that existed before
+  its upgrade never show it until an administrator switches their **Implicit consent** off
+  ([Applications](/docs/users/applications/#protocol)).
 
 ### Users and sessions
 

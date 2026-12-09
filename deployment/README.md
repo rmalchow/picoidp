@@ -142,6 +142,12 @@ is `accent:` followed by a comment; write `accent: "#0b5cad"`.
   time** on. Clients that send `prompt=select_account` (ignored until now) start getting the account
   choice; discovery lists `select_account`. The migration is one idempotent statement, safe to re-run
   on MariaDB.
+- **Upgrading to consent** (migration 00008): new client field `implicit_consent` and table
+  `consents`. Every client existing at the upgrade becomes implicit, so nothing changes on upgrade;
+  clients created afterwards ask their users on a consent page (the admin API's `implicit_consent`
+  defaults to `false`; send `true` from provisioning scripts that create clients you run yourself).
+  Switching an existing client to ask refuses its users' refresh tokens until they allow it. Safe to
+  re-run on MariaDB.
 - **Health:** `GET /livez` (process up) and `GET /readyz` (database
   answers; 503 otherwise).
 - **SQLite** serialises writers: fine for one instance and a few thousand users. Run more than one

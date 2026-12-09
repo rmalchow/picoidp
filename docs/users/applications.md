@@ -101,6 +101,30 @@ remembers: a registry where alice usually works as herself but now and then push
 What users see is described in [Applications that ask which account](/docs/users/signing-in/#applications-that-ask-which-account).
 Leave it off where nobody switches accounts: there it only adds a click.
 
+**Consent**: **Implicit consent** says whether the users of this application are asked what it gets.
+
+- **Off** (the default for a new client): the first time a user signs in to the application, the idp
+  shows the [consent page](/docs/users/signing-in/#allowing-an-application) with one row per thing the
+  application gets (Name, Email, Groups, Stay signed in) and asks **Allow** or **Deny**. The answer is
+  remembered per user and application; the user is asked again only when the application wants more
+  than they allowed (say it adds `offline_access`), or when it sends `prompt=consent`. Deny answers
+  the application `error=access_denied`.
+- **On**: nobody is asked, as for every client before this setting existed. Use it for applications
+  you run for your own people (GitLab, a team wiki), where the question would only add a click.
+- **Clients that existed before the upgrade** that brought this setting are **on**, so nothing changed
+  for their users. Switch one off on purpose.
+- **Switching an existing client off** asks each of its users at their next sign-in, and **refuses
+  their existing refresh tokens** (`invalid_grant`) until they have allowed it: a sign-in made without
+  consent does not quietly go on. Once a user allows the application, the same refresh token works
+  again. Userinfo and introspection of its access tokens answer as for an expired token meanwhile.
+- **Switching a client on** stops asking and checking; what users allowed stays stored and counts
+  again if you switch it off later.
+- The groups row counts only while **Send groups claim** is on: switching that on later asks users
+  again, and refuses existing refresh tokens that ask for `groups` until they allow it.
+
+Users see what they allowed, and take it back, in [My profile › Security › Allowed apps](/docs/users/signing-in/#allowed-apps).
+The built-in admin client never asks.
+
 ### What the application learns about a user
 
 The claims are fixed per scope; there is no per-client mapping.
@@ -351,6 +375,27 @@ again.
   to, about 950 characters (each `&` counts as 6).
 - The idp adds a parameter `idp_chosen` to the request while the user's browser goes through the
   sign-in pages. It is never sent to the application, and an application cannot make one.
+
+### Consent and `prompt`
+
+For a client with **Implicit consent** off:
+
+| Request | User allowed this before | User has not |
+|---|---|---|
+| no `prompt` | code | consent page |
+| `prompt=consent` | consent page | consent page |
+| `prompt=none` | code | `error=consent_required` |
+
+- The page comes last: after the account choice, the sign-in, a step-up and the check of **Who may
+  sign in**. A user the application does not admit sees the refusal, never the consent page.
+- `prompt=consent` on a client with **Implicit consent** on is not asked: its answer would change
+  nothing, since such a client never checks consent.
+- A single-page application that renews with `prompt=none` in a hidden frame gets `consent_required`
+  until the user has allowed it once in a full-page sign-in.
+- Consent is checked again at every use, not only at the sign-in: the code exchange and every refresh
+  answer `invalid_grant`, userinfo `401` and introspection `{"active": false}` while the user's
+  consent does not cover the token's scopes (they revoked it, or the client was switched to ask). An
+  access token the application checks on its own stays valid until it expires (5 minutes by default).
 
 ## The built-in admin client
 
