@@ -40,7 +40,7 @@ func newBandFixture(t *testing.T, gdb *gorm.DB) *bandFixture {
 	ctx := context.Background()
 	f := &bandFixture{themedFixture: newThemedFixture(t, gdb)}
 	var err error
-	if f.jellyfin, _, err = f.dir.CreateClient(ctx, directory.System, directory.RootID, directory.ClientInput{
+	if f.jellyfin, _, err = f.dir.CreateClient(ctx, directory.System, directory.RootID, directory.ClientInput{ImplicitConsent: implicitConsent,
 		Slug: "jellyfin", Name: "Jellyfin", Logo: "jellyfin", GrantTypes: []string{"authorization_code"}, RedirectURIs: []string{jellyfinCB},
 	}); err != nil {
 		t.Fatal(err)
@@ -315,7 +315,7 @@ func TestBandNameEscaped(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
 		f := newBandFixture(t, gdb)
 		name := "<b>Wiki</b>" + strings.Repeat("x", 110)
-		if _, _, err := f.dir.CreateClient(context.Background(), directory.System, directory.RootID, directory.ClientInput{
+		if _, _, err := f.dir.CreateClient(context.Background(), directory.System, directory.RootID, directory.ClientInput{ImplicitConsent: implicitConsent,
 			Slug: "long", Name: name, GrantTypes: []string{"authorization_code"}, RedirectURIs: []string{"https://long.example/cb"},
 		}); err != nil {
 			t.Fatal(err)

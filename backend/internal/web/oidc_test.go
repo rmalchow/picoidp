@@ -69,7 +69,7 @@ func newOIDCFixture(t *testing.T, gdb *gorm.DB) *oidcFixture {
 		f.users[name] = u
 	}
 	var err error
-	f.wiki, f.secret, err = f.dir.CreateClient(ctx, directory.System, directory.RootID, directory.ClientInput{
+	f.wiki, f.secret, err = f.dir.CreateClient(ctx, directory.System, directory.RootID, directory.ClientInput{ImplicitConsent: implicitConsent,
 		Slug: "wiki", Name: "Team wiki", Confidential: true, GrantTypes: []string{"authorization_code", "refresh_token"},
 		RedirectURIs: []string{rpCallback}, PostLogoutURIs: []string{rpAfter}, LaunchURL: rpAfter,
 	})

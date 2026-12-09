@@ -155,7 +155,7 @@ func newThemedFixture(t *testing.T, gdb *gorm.DB) *themedFixture {
 	ctx := context.Background()
 	f := &themedFixture{oidcFixture: newOIDCFixture(t, gdb)}
 	var err error
-	f.crm, _, err = f.dir.CreateClient(ctx, directory.System, directory.RootID, directory.ClientInput{
+	f.crm, _, err = f.dir.CreateClient(ctx, directory.System, directory.RootID, directory.ClientInput{ImplicitConsent: implicitConsent,
 		Slug: "crm", Name: "Sales CRM", GrantTypes: []string{"authorization_code"}, RedirectURIs: []string{"https://crm.example.org/cb"},
 	})
 	if err != nil {
@@ -418,7 +418,7 @@ func TestThemeFiles(t *testing.T) {
 		}
 
 		// 404s: a client without a theme, a missing image, malformed keys, the nil UUID spelled out.
-		other, _, err := f.dir.CreateClient(ctx, directory.System, directory.RootID, directory.ClientInput{
+		other, _, err := f.dir.CreateClient(ctx, directory.System, directory.RootID, directory.ClientInput{ImplicitConsent: implicitConsent,
 			Slug: "other", Name: "Other", GrantTypes: []string{"authorization_code"}, RedirectURIs: []string{"https://other.example.org/cb"}})
 		if err != nil {
 			t.Fatal(err)

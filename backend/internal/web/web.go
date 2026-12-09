@@ -79,7 +79,7 @@ var iconLicence string
 var pages = func() map[string]*template.Template {
 	m := map[string]*template.Template{}
 	for _, name := range []string{"login", "login-password", "mfa", "logout", "code", "password-new", "notice", "signup", "signup-confirm", "attributions",
-		"enrol", "enrol-totp", "enrol-passkey", "recovery", "unavailable", "resume"} {
+		"enrol", "enrol-totp", "enrol-passkey", "recovery", "unavailable", "resume", "consent"} {
 		files := []string{"templates/layout.html", "templates/" + name + ".html"}
 		if name == "login" || name == "login-password" {
 			files = append(files, "templates/passkey-signin.html") // the sign-in pages' passkey form
@@ -242,6 +242,7 @@ func Mount(d Deps) Mounts {
 			routes["GET /oauth2/authorize"] = h.authorize
 			routes["GET /oauth2/logout"] = h.rpLogout
 			routes["POST /oauth2/logout"] = h.rpLogout
+			routes["POST /oauth2/consent"] = h.consent
 		}
 		for pattern, fn := range routes {
 			mux.Handle(pattern, cop.Handler(h.page(fn)))
@@ -367,13 +368,13 @@ type stateKey struct{}
 // where the handler reads it (the posted form on a POST, the query otherwise), or else the open
 // sign-in flow's, whose session the top bar shows; for /logout the return target only, My
 // profile's without one: an open flow of another application never decides what a sign-out ends.
-// "" for the authorization endpoint and RP-initiated logout, which look up the session of the
-// client they name themselves.
+// "" for the authorization endpoint, the consent form and RP-initiated logout, which look up the
+// session of the client they name themselves.
 func (h *handler) pageApp(r *http.Request) (app, ret string, err error) {
 	switch r.URL.Path {
 	case "/":
 		return auth.AppProfile, "", nil
-	case "/oauth2/authorize", "/oauth2/logout":
+	case "/oauth2/authorize", "/oauth2/logout", "/oauth2/consent":
 		return "", "", nil
 	}
 	if r.Method == http.MethodPost {
@@ -522,6 +523,7 @@ type view struct {
 	Choice       bool              // sign-in page: the account choice, the cards in place of the name form (account-choice design.md Decision 3)
 	Session      *cardView         // the account choice: the user of the browser's session for the application, when not the remembered one
 	Attributions *attributionsView // the attributions page
+	Consent      *consentView      // the consent page
 	Theme        pageTheme         // filled by render
 	Client       *clientBand       // the band naming the client at the top of the card, nil for none (filled by render)
 	Avatar       string            // the signed-in user's avatar URL, "" for the initials (filled by render)

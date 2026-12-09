@@ -31,7 +31,7 @@ func harborURL(extra ...string) string {
 func withHarbor(t *testing.T, f *oidcFixture) directory.Client {
 	t.Helper()
 	on := true
-	h, _, err := f.dir.CreateClient(context.Background(), directory.System, directory.RootID, directory.ClientInput{
+	h, _, err := f.dir.CreateClient(context.Background(), directory.System, directory.RootID, directory.ClientInput{ImplicitConsent: implicitConsent,
 		Slug: "harbor", Name: "Harbor", GrantTypes: []string{"authorization_code"}, RedirectURIs: []string{harborCB}, AskEveryTime: &on})
 	if err != nil {
 		t.Fatal(err)

@@ -390,7 +390,7 @@ func (h *handler) objectsOf(ctx context.Context, a adm, items []directory.Item) 
 			o["confidential"] = row.Confidential
 			o["redirect_uris"], o["post_logout_redirect_uris"] = row.RedirectURIs, row.PostLogoutURIs
 			o["grant_types"], o["send_groups"], o["groups_format"] = strings.Fields(row.GrantTypes), row.SendGroups, row.GroupsFormat
-			o["ask_every_time"] = row.AskEveryTime
+			o["ask_every_time"], o["implicit_consent"] = row.AskEveryTime, row.ImplicitConsent
 			o["access_token_ttl"], o["online_ttl"] = row.AccessTokenTTL, row.OnlineTTL
 			o["offline_idle_ttl"], o["offline_max_ttl"] = row.OfflineIdleTTL, row.OfflineMaxTTL
 			req := row.Req

@@ -191,7 +191,7 @@ func TestPolicyAdmin(t *testing.T) {
 		}
 
 		// No client has a sign-in setting of its own.
-		crm, _, err := f.dir.CreateClient(context.Background(), f.root, directory.RootID, directory.ClientInput{
+		crm, _, err := f.dir.CreateClient(context.Background(), f.root, directory.RootID, directory.ClientInput{ImplicitConsent: implicitConsent,
 			Slug: "crm", Name: "crm", GrantTypes: []string{"authorization_code"}, RedirectURIs: []string{"https://crm.example.org/cb"}})
 		if err != nil {
 			t.Fatal(err)
@@ -212,7 +212,7 @@ func TestPolicySignupAdmin(t *testing.T) {
 		h := baseHost
 		admin := f.login("admin")
 		mk := func(slug string, principals ...uuid.UUID) directory.Client {
-			c, _, err := f.dir.CreateClient(ctx, f.root, directory.RootID, directory.ClientInput{
+			c, _, err := f.dir.CreateClient(ctx, f.root, directory.RootID, directory.ClientInput{ImplicitConsent: implicitConsent,
 				Slug: slug, Name: slug, GrantTypes: []string{"authorization_code"}, RedirectURIs: []string{"https://" + slug + ".example.org/cb"}})
 			if err != nil {
 				t.Fatal(err)

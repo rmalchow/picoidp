@@ -40,6 +40,60 @@ func (h *handler) authorize(w http.ResponseWriter, r *http.Request, st *state) {
 		h.fail(w, r, err)
 		return
 	}
+	h.answerAuthorization(w, r, st, res)
+}
+
+// consent is POST /oauth2/consent, the consent page's form (client-consent design.md Decision 8):
+// oidc judges it, given whether its form token matches the browser token, and its answer is rendered
+// as the authorization endpoint renders one. Pages answering it belong to the sealed request's client:
+// st.ret is that request, its mark included, for the band, the theme and the top bar.
+func (h *handler) consent(w http.ResponseWriter, r *http.Request, st *state) {
+	sessionFor := func(app string) (*auth.Session, error) {
+		cur, err := h.auth.Session(r.Context(), st.cookie, app)
+		if err != nil {
+			return nil, err
+		}
+		st.app, st.cur = app, cur
+		if cur == nil {
+			return nil, nil
+		}
+		return &cur.Session, nil
+	}
+	res, err := h.oidc.Answer(r.Context(), r.PostForm.Get("request"), csrfOK(r, st.cookie), sessionFor, r.PostForm.Get("answer"))
+	st.ret = res.Request
+	switch {
+	case errors.Is(err, oidc.ErrConsentForm):
+		h.notice(w, r, st, http.StatusForbidden, msgFormExpired)
+	case err != nil:
+		h.fail(w, r, err)
+	default:
+		h.answerAuthorization(w, r, st, res)
+	}
+}
+
+// consentView is what the consent page shows: the client's name, one row per effective scope but
+// openid, and the sealed form value.
+type consentView struct {
+	Client string
+	Rows   []consentRow
+	Form   string
+}
+
+// consentRow is one row of the consent page: its scope (for the icon), its words, and what assistive
+// technology reads.
+type consentRow struct{ Scope, Word, Label string }
+
+// consentRows are the rows of the consent page, in the order of the scopes (oidc's), openid without one.
+var consentRows = map[string]consentRow{
+	"profile":        {"profile", "Name", "Name, username and picture"},
+	"email":          {"email", "Email", "Email"},
+	"groups":         {"groups", "Groups", "Groups"},
+	"offline_access": {"offline_access", "Stay signed in", "Stay signed in while you are away"},
+}
+
+// answerAuthorization renders the answer to an authorization request: of GET /oauth2/authorize, or
+// of the consent form's post on the request it carries.
+func (h *handler) answerAuthorization(w http.ResponseWriter, r *http.Request, st *state, res oidc.Result) {
 	switch res.Outcome {
 	case oidc.Invalid:
 		h.notice(w, r, st, http.StatusBadRequest, msgBadAuthorize)
@@ -81,7 +135,15 @@ func (h *handler) authorize(w http.ResponseWriter, r *http.Request, st *state) {
 		h.render(w, r, http.StatusForbidden, "notice", &view{st: st, Return: res.URL, Denied: true,
 			Notice: "No access to " + res.ClientName,
 			Link:   "/logout?return=" + url.QueryEscape(res.URL), LinkText: "Sign out"})
-	default:
+	case oidc.Consent:
+		cv := &consentView{Client: res.ClientName, Form: res.Form}
+		for _, sc := range res.Scopes {
+			if row, ok := consentRows[sc]; ok {
+				cv.Rows = append(cv.Rows, row)
+			}
+		}
+		h.render(w, r, http.StatusOK, "consent", &view{st: st, Consent: cv})
+	default: // Redirect, and Retry: back to the request a stale consent form carries
 		w.Header().Set("Location", res.URL)
 		w.WriteHeader(http.StatusSeeOther)
 	}

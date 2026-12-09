@@ -60,7 +60,7 @@ func TestThemeAdmin(t *testing.T) {
 		h := baseHost
 		admin, carol, erin, alice := f.login("admin"), f.login("carol"), f.login("erin"), f.login("alice")
 		mk := func(slug string) directory.Client {
-			c, _, err := f.dir.CreateClient(ctx, f.root, directory.RootID, directory.ClientInput{
+			c, _, err := f.dir.CreateClient(ctx, f.root, directory.RootID, directory.ClientInput{ImplicitConsent: implicitConsent,
 				Slug: slug, Name: slug, GrantTypes: []string{"authorization_code"}, RedirectURIs: []string{"https://" + slug + ".example.org/cb"}})
 			if err != nil {
 				t.Fatal(err)
@@ -272,7 +272,7 @@ func TestThemeAdminLocks(t *testing.T) {
 		ctx := context.Background()
 		h := baseHost
 		admin, carol := f.login("admin"), f.login("carol")
-		crm, _, err := f.dir.CreateClient(ctx, f.root, directory.RootID, directory.ClientInput{
+		crm, _, err := f.dir.CreateClient(ctx, f.root, directory.RootID, directory.ClientInput{ImplicitConsent: implicitConsent,
 			Slug: "crm", Name: "crm", GrantTypes: []string{"authorization_code"}, RedirectURIs: []string{"https://crm.example.org/cb"}})
 		if err != nil {
 			t.Fatal(err)

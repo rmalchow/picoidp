@@ -75,7 +75,10 @@ func goldenViews() map[string]struct {
 		"login-choice-two":      {"login", &view{st: signedIn, Return: harborReq, Choice: true, Card: card, Session: bot, Client: harborBand}},
 		"login-choice-session":  {"login", &view{st: signedIn, Return: harborReq, Choice: true, Session: bot, Client: harborBand}},
 		"login-another":         {"login", &view{Return: harborReq, Forced: true, Another: true, Box: true, Client: harborBand}},
-		"unavailable":           {"unavailable", &view{Return: "/oauth2/authorize?client_id=wiki&state=x", Requires: "Team wiki"}},
+		"consent": {"consent", &view{st: signedIn, Client: &clientBand{Lead: "Signing in to", Name: "Notes"},
+			Consent: &consentView{Client: "Notes", Form: "fixed-form", Rows: []consentRow{consentRows["profile"], consentRows["email"], consentRows["groups"], consentRows["offline_access"]}}}},
+		"consent-openid": {"consent", &view{st: signedIn, Client: &clientBand{Lead: "Signing in to", Name: "Notes"}, Consent: &consentView{Client: "Notes", Form: "fixed-form"}}},
+		"unavailable":    {"unavailable", &view{Return: "/oauth2/authorize?client_id=wiki&state=x", Requires: "Team wiki"}},
 	}
 }
 

@@ -91,6 +91,9 @@ func TestSeed(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		if wiki.ImplicitConsent {
+			t.Error("the seed's wiki does not ask for consent")
+		}
 		if ps, err := dir.Find(ctx, directory.ObjectQuery{PrincipalOf: &wiki.ID, Allowed: directory.Unrestricted(), Limit: 10}); err != nil || ps.Total != 2 {
 			t.Errorf("wiki's principals: %v %v", ps, err)
 		}

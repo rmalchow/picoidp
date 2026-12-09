@@ -62,6 +62,8 @@ func (h *handler) mountAPI(mux *http.ServeMux) {
 	}
 	if h.oidc != nil {
 		mux.Handle("GET /api/me/applications", cop.Handler(h.api(h.applications)))
+		mux.Handle("GET /api/me/consents", cop.Handler(h.api(h.consents)))
+		mux.Handle("DELETE /api/me/consents/{id}", cop.Handler(h.api(h.revokeConsent)))
 	}
 }
 
@@ -469,4 +471,54 @@ func (h *handler) forgetRemembered(w http.ResponseWriter, r *http.Request, m me)
 		}
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// consentOut is one application the caller allowed, as "Allowed apps" lists it (client-consent
+// design.md Decision 11).
+type consentOut struct {
+	ID        uuid.UUID `json:"id"` // the client's object id
+	ClientID  string    `json:"client_id"`
+	Name      string    `json:"name"`
+	LogoURL   *string   `json:"logo_url,omitempty"`
+	Scopes    []string  `json:"scopes"`
+	GrantedAt time.Time `json:"granted_at"`
+}
+
+// consents is GET /api/me/consents: the caller's stored consents to clients that ask, by name. A
+// consent to a client now implicit is not listed: its Revoke would change nothing the user could see.
+func (h *handler) consents(w http.ResponseWriter, r *http.Request, m me) {
+	list, err := h.dir.ListConsents(r.Context(), m.cur.User.ID)
+	if err != nil {
+		h.apiFail(w, r, err)
+		return
+	}
+	out := []consentOut{}
+	for _, a := range list {
+		if a.Client.ImplicitConsent {
+			continue
+		}
+		out = append(out, consentOut{ID: a.Client.ID, ClientID: a.Client.Slug, Name: a.Client.Name,
+			LogoURL: clientLogoURL(a.Client.ID, a.Client.Logo), Scopes: a.Scope, GrantedAt: a.GrantedAt})
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// revokeConsent is DELETE /api/me/consents/{id}: the caller's consent to the client goes, with every
+// sign-in of the caller to it; the sessions stay (client-consent design.md Decision 10). 404 when
+// the caller holds no listed consent to it.
+func (h *handler) revokeConsent(w http.ResponseWriter, r *http.Request, m me) {
+	id, err := uuid.Parse(r.PathValue("id"))
+	if err == nil {
+		err = h.oidc.RevokeConsent(r.Context(), m.actor(), m.cur.User.ID, id)
+	} else {
+		err = directory.ErrNotFound
+	}
+	switch {
+	case errors.Is(err, directory.ErrNotFound):
+		apiError(w, http.StatusNotFound, "not_found", "no such allowed app", "")
+	case err != nil:
+		h.apiFail(w, r, err)
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
 }

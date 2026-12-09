@@ -48,7 +48,7 @@ func TestConfiguredAdmin(t *testing.T) {
 		// Signed in with a second factor: the configured switches govern this API too.
 		f.signedInAs(admin, "pwd otp mfa", "password totp")
 		mk := func(slug string) directory.Client {
-			c, _, err := f.dir.CreateClient(ctx, f.root, directory.RootID, directory.ClientInput{
+			c, _, err := f.dir.CreateClient(ctx, f.root, directory.RootID, directory.ClientInput{ImplicitConsent: implicitConsent,
 				Slug: slug, Name: slug, GrantTypes: []string{"authorization_code"}, RedirectURIs: []string{"https://" + slug + ".example.org/cb"}})
 			if err != nil {
 				t.Fatal(err)
@@ -194,7 +194,7 @@ func TestConfiguredPages(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
 		f := newOIDCFixture(t, gdb)
 		ctx := context.Background()
-		crm, _, err := f.dir.CreateClient(ctx, directory.System, directory.RootID, directory.ClientInput{
+		crm, _, err := f.dir.CreateClient(ctx, directory.System, directory.RootID, directory.ClientInput{ImplicitConsent: implicitConsent,
 			Slug: "crm", Name: "Sales CRM", GrantTypes: []string{"authorization_code"}, RedirectURIs: []string{"https://crm.example.org/cb"}})
 		if err != nil {
 			t.Fatal(err)
@@ -279,7 +279,7 @@ func TestConfiguredThemeOverridable(t *testing.T) {
 		ctx := context.Background()
 		h := baseHost
 		admin := f.login("admin")
-		crm, _, err := f.dir.CreateClient(ctx, f.root, directory.RootID, directory.ClientInput{
+		crm, _, err := f.dir.CreateClient(ctx, f.root, directory.RootID, directory.ClientInput{ImplicitConsent: implicitConsent,
 			Slug: "crm", Name: "crm", GrantTypes: []string{"authorization_code"}, RedirectURIs: []string{"https://crm.example.org/cb"}})
 		if err != nil {
 			t.Fatal(err)

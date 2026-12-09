@@ -78,7 +78,7 @@ func signupSetup(t *testing.T, gdb *gorm.DB, approval bool) *signupSite {
 	}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if s.crm, _, err = dir.CreateClient(ctx, s.admin, directory.RootID, directory.ClientInput{Slug: "crm", Name: "Sales CRM",
+	if s.crm, _, err = dir.CreateClient(ctx, s.admin, directory.RootID, directory.ClientInput{ImplicitConsent: implicitConsent, Slug: "crm", Name: "Sales CRM",
 		GrantTypes: []string{"authorization_code"}, RedirectURIs: []string{"https://crm.example.org/cb"}}); err != nil {
 		t.Fatal(err)
 	}

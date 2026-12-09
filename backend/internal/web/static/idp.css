@@ -420,6 +420,15 @@ label > span .icon { color: var(--color-text-muted); }
 .who strong { display: block; font-weight: 600; }
 .who-sub { display: block; font-size: var(--font-size-s); color: var(--color-text-muted); }
 
+/* The consent page (client-consent design.md Decision 7): band, arrow, card, one row per thing the
+   application gets, then Deny and Allow side by side across the card. */
+.consent-arrow { display: flex; justify-content: center; margin: 0 0 var(--space-3); color: var(--color-text-muted); }
+.consent-arrow .icon { width: 1.5rem; height: 1.5rem; }
+.consent-rows { display: grid; gap: var(--space-3); margin: 0 0 var(--space-5); padding: 0 var(--space-3); list-style: none; }
+.consent-rows li { display: flex; align-items: center; gap: var(--space-3); }
+.consent-rows .icon { color: var(--color-link); }
+.consent-answer { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
+
 /* The remembered account on the sign-in page (remember-me design.md Decision 8): the card is the
    Continue button, the × beside it forgets the account on this browser. */
 .remembered { display: flex; align-items: stretch; gap: var(--space-2); margin: 0 0 var(--space-5); }
