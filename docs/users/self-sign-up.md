@@ -13,7 +13,7 @@ are the same for every application:
 
 | Field | Meaning |
 |---|---|
-| Allow sign-up | Whether the sign-in page offers "No account? Create one". |
+| Allow sign-up | Whether the sign-in page offers "Create account". |
 | Sign-up folder | The folder new accounts are created in. Required: without an existing folder, sign-up stays closed. |
 | Require approval | Whether a new account must be approved by an administrator before it can sign in. |
 

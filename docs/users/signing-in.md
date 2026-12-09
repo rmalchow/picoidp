@@ -14,8 +14,8 @@ Signing in takes two pages:
 
 1. **Username or email**: either works. Anything with an `@` is treated as an email address. Upper or
    lower case does not matter. Press **Continue**.
-2. **Enter your password**: the page shows the name you typed, with **Not you?** to go back and type
-   another. Your password manager fills the password for that name. **Forgot your password?** is here.
+2. **Enter your password**: the name you typed sits at the top of the card, with its first letter in a
+   circle and a ‹ in front; press it to go back and type another (screen readers call it "Not alice?"). Your password manager fills the password for that name. **Forgot your password?** is here.
    (An account with no password yet gets **Check your email** here instead; see
    [Codes by email](#codes-by-email).)
 
@@ -57,12 +57,12 @@ field for it:
   used a **recovery code**, or you chose **Email me a code instead** (see [Adding a factor while signing in](#adding-a-factor-while-signing-in)).
 
 The code is valid for **10 minutes**, works once, and only in the browser that asked for it: a code
-from a sign-in started elsewhere is not accepted. The page's first line says why (to reset your
-password, no password yet, to make sure it's you, or your second step); it never shows the address.
+from a sign-in started elsewhere is not accepted. The page says only "Check your email", with the name
+you typed at the top: you just did what sent the code. It never shows the address, and only a refused
+code mentions the 10 minutes.
 **Send a new code** sends another (at most one per minute and a few a day; only the newest works).
 The page says the same whether or not a mail went out: "If we can reach your address, a new code is
-on its way (at most one a minute, a few a day). Use the newest code you got, and check your spam
-folder." After five wrong entries the code stops working; ask for a new one. The mail has no link, only
+on its way. Use the newest one." No mail? Check your spam folder. After five wrong entries the code stops working; ask for a new one. The mail has no link, only
 the code ("Someone asked to sign in as you … Your code is …").
 
 ### Confirming your email address
@@ -108,7 +108,7 @@ confirms the address as well.
 A new account created by an administrator has no password yet. You get a mail "Welcome to …: your account is ready"
 telling you where to sign in; it contains no link to click with a secret in it. Sign in with your
 username or address: instead of the password page you get **Check your email**, enter the code, then
-**Choose a password** (it also tells you your username) ("At least 8 characters. Not your name or email.") and you are signed in. This
+**Choose a password** (your username sits at the top of the card; the rule, "At least 8 characters. Not your name or email.", under the field) and you are signed in. This
 also confirms your address. Codes go to an unconfirmed address only for **7 days** after your
 administrator set it; after that, ask them to use **Send sign-in**, which sends the mail again and
 opens another 7 days.
@@ -363,7 +363,7 @@ offers **Administration** as its first item, which opens the admin app.
 
 ## New accounts by sign-up
 
-If your organisation lets people register themselves, the sign-in page shows "No account? Create one".
+If your organisation lets people register themselves, the sign-in page shows "Create account".
 The form asks only your username, email address and display name, and mails you a link valid for 24
 hours. The link creates the account and continues as a sign-in: **Choose a password**, then what the
 idp requires (see [Adding a factor while signing in](#adding-a-factor-while-signing-in)). See

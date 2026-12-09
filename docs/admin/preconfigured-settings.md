@@ -207,7 +207,7 @@ Differences from the file:
 of the server's methods (narrowed by `admin_second_factor_methods`). With
 `IDP_SETTING_SECOND_FACTOR_METHODS=passkey` or `IDP_SETTING_ADMIN_SECOND_FACTOR_METHODS=passkey`,
 every administrator without a passkey is stopped after the next start (the admin entry says
-"Administration requires a passkey. Add one.", or, to one who holds a passkey but did not
+"Administration requires a passkey.", or, to one who holds a passkey but did not
 use it, asks for it), and nobody can change it in the app. The page's **Add a passkey** runs the
 sign-in for their account and adds one; otherwise change the configuration and restart.
 

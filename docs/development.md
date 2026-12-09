@@ -170,7 +170,7 @@ migrates nor bootstraps, and stops with "start the idp first (no group admins)" 
   sign-up" and "Require approval" on and `signups` as the sign-up folder (left as they are if
   anything is stored already), and uma `write` on `signups` (recursive), so uma
   approves (as do `admin` and `e2e-admin` through `admins`). Try it: open
-  `/login?return=/oauth2/authorize?client_id=wiki`, follow "No account? Create one", fill the form,
+  `/login?return=/oauth2/authorize?client_id=wiki`, follow "Create account", fill the form,
   open the verification mail in mailpit (https://mail.$BASE_DOMAIN), follow its link and choose a
   password, then
   find the approval mail to uma and approve on the user's page in the admin app (Users → "Awaiting

@@ -105,6 +105,19 @@ All notable changes to PicoIDP are recorded here. The format follows
   **Sign-ins** per application ("This browser" replaces "This session"); `/api/me/sessions` entries
   gain `app`, `app_name` and `this_browser`.
 - Deleting a client ends its sessions.
+- **The sign-in pages say less and show more.** The grey sentences under the headings are gone:
+  "Check your email" no longer says why the code was sent or "Valid for 10 minutes" (a refused code
+  now says "A code is valid for 10 minutes."); enrolment links drop "First confirm it's you."; the
+  enrolment choice, the authenticator set-up, the recovery codes and sign-up drop their explanations.
+  The name being signed in sits at the top of the card as a chip (initial and name, ‹ to go back),
+  replacing "alice · Not you?", "Your username is …" and the bottom "Cancel"; the password rule is a
+  hint under the new password field. Code fields are drawn as codes ("6 digits" is read to screen
+  readers only), factors and pages carry icons, "No account? Create one" reads "Create account", and
+  "Send a new code" is a quiet link (its notice: "If we can reach your address, a new code is on its
+  way. Use the newest one."). The 403 page shows the refused account as a card, a no-entry sign and
+  "No access to Wiki"; the page for an application needing a second factor no longer lists the ways
+  ("Wiki requires two-step sign-in."). The sign-up sent page says "Check your email: <address>".
+  Forms, fields and ways back are unchanged; no new script.
 
 - Every email was rewritten in a warmer, more helpful tone: each greets the person, says what
   happened and what to do next, and offers a calm way out if it wasn't them. Several subjects
