@@ -20,6 +20,8 @@ All notable changes to PicoIDP are recorded here. The format follows
   factor, a sign-in or confirm code typed in the same sign-in less than 5 minutes earlier counts as
   that second factor, unless the user already picked an authenticator app or a passkey.
 - The sign-in code mail greeted a user without a display name with "Hello ,".
+- My profile and the administration no longer flash their page frame before sending a signed-out
+  browser to the sign-in: they show nothing until the signed-in user is known.
 
 ## [0.3.1] - 2026-12-06
 

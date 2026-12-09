@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { Footer, Icon, Theme, TopBar } from '@idp/kit';
@@ -16,6 +17,7 @@ import { Sidebar } from './sidebar';
   imports: [Footer, Icon, LiveSearch, RouterOutlet, Sidebar, TopBar],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
+    @if (ready() || reentry.failed()) {
     <idp-top-bar href="/admin/" sub="Administration" [brand]="api.session()?.brand ?? null" [user]="api.session()?.user ?? null" [profileHref]="api.session()?.profile_url ?? ''" signOutAction="/admin/logout">
       <button leading type="button" class="icon-btn menu-btn" aria-label="Sections" aria-controls="sidebar" [attr.aria-expanded]="drawer()" (click)="drawer.set(!drawer())">
         <idp-icon name="menu" />
@@ -52,6 +54,7 @@ import { Sidebar } from './sidebar';
         </div>
       }
     </div>
+    }
   `,
   styles: `
     /* Sticky footer: the shell fills the viewport, the routed view takes the free height, the footer
@@ -97,6 +100,9 @@ export class App {
   protected readonly api = inject(AdminApi);
   protected readonly notices = inject(Notices);
   protected readonly reentry = inject(Reentry);
+  /** Whether the shell may show: the session is known, or loading it failed for a reason other than a
+   * 401 (on a 401 the browser goes to the entry; if the entry failed, the shell shows its message). */
+  protected readonly ready = signal(false);
   protected readonly drawer = signal(false);
   /** The whole directory's audit log: a root is the root folder with admin (admin-ui "Audit log in the app"). */
   protected readonly fullAudit = computed(() => holdsWholeDirectory(this.api.session()?.roots ?? []));
@@ -116,7 +122,11 @@ export class App {
 
   constructor() {
     inject(Theme); // applies the stored theme
-    this.api.loadSession().catch(() => undefined); // a 401 goes to the admin entry through the interceptor
+    // A 401 goes to the admin entry through the interceptor, with nothing shown before it.
+    this.api.loadSession().then(
+      () => this.ready.set(true),
+      (e: unknown) => this.ready.set(!(e instanceof HttpErrorResponse && e.status === 401)),
+    );
     inject(Router)
       .events.pipe(filter((e) => e instanceof NavigationEnd))
       .subscribe(() => this.drawer.set(false));
