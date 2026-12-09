@@ -22,9 +22,9 @@ const mfa: MfaOverview = {
 describe('Security sign-ins', () => {
   const sessions = [
     entry({ id: 'p', current: true }),
-    entry({ id: 'a', app: '00000000-0000-0000-0000-000000000002', app_name: 'Administration' }),
-    entry({ id: 'w', app: '0193f1a0-0000-7000-8000-000000000001', app_name: 'Team wiki' }),
-    entry({ id: 'o', app: '0193f1a0-0000-7000-8000-000000000001', app_name: 'Team wiki', this_browser: false, ip: '198.51.100.9' }),
+    entry({ id: 'a', app: 'admin', app_name: 'Administration' }),
+    entry({ id: 'w', app: 'wiki', app_name: 'Team wiki' }),
+    entry({ id: 'o', app: 'wiki', app_name: 'Team wiki', this_browser: false, ip: '198.51.100.9' }),
   ];
 
   async function shown(go = vi.fn()) {

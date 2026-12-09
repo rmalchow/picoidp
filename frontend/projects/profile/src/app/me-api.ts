@@ -28,7 +28,7 @@ export type ProfileField = 'username' | 'email' | 'display_name' | 'given_name' 
 /** GET /api/me/sessions, one entry: the user's session for one application in one browser. */
 export interface SessionInfo {
   id: string;
-  /** 'profile', or the object id of the client the session is for. */
+  /** The application: 'profile' (My profile), 'admin' (the admin app) or the client's client_id. */
   app: string;
   /** The application's name: "My profile", "Administration" or the client's name. */
   app_name: string;

@@ -30,8 +30,10 @@ All notable changes to PicoIDP are recorded here. The format follows
   each for the application that last used it (My profile when it signed in to none); users are asked
   to sign in once more for the others. For up to 8 hours after the upgrade an application's online
   refresh tokens may stay anchored to another application's migrated session: its RP-initiated
-  logout can then end nothing, and signing out of that other application ends them. On MariaDB the
-  migration is safe to re-run after a failure half way.
+  logout can then end nothing, and signing out of that other application ends them. An open admin
+  session continues only when its session became the admin app's (its last sign-in was the
+  administration's); otherwise the administration asks for a sign-in once. On MariaDB the migration
+  is safe to re-run after a failure half way.
 
 ### Added
 

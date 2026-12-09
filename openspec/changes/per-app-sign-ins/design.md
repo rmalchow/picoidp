@@ -217,9 +217,24 @@ One function in the web layer, `appOf(ctx, ret) (string, error)`, next to S1's `
 | Request | Application |
 |---|---|
 | `/oauth2/authorize?client_id=X…` | client X (the admin app for `idp-admin`), looked up after `Identify` |
-| `/login…`, `/login/mfa`, `/login/code`, `/login/password-new`, `/login/enrol…`, `/signup…`, `/logout` | the application of the `return` target (in a flow: the flow's `R`) |
+| `/login…`, `/login/mfa`, `/login/code`, `/login/password-new`, `/login/enrol…`, `/signup…` | the application of the `return` target (without one, in a flow: the flow's `R`) |
+| `/logout` | the application of the `return` target; **My profile without one**, never the flow's `R` |
 | `/`, `/profile/…`, `/api/me/…` | My profile |
 | `/admin/…`, `/api/…` (admin API) | none: these read only the admin session cookie (unchanged) |
+
+The `return` target is read where the page's handler reads it: from the posted form on a POST, from the
+query string otherwise. A POST to `/logout?return=<wiki's request>` whose form carries no `return` acts
+on My profile, as its handler does; a query string cannot make the lookup pick another session than the
+one the handler then ends.
+
+Why `/logout` never falls back to the flow: alice is signed in to My profile; in another tab she has
+started signing in to the wiki and stopped at the second-factor page, so the browser holds a flow
+cookie whose `R` is the wiki's request. She chooses **Sign out** in My profile's menu, a bare
+`/logout`. Were the flow consulted, the page would look up her session for the wiki (she has none),
+find nothing, send her to `/login` and leave My profile signed in, without a word. The spec says
+"My profile's without one"; the flow decides only what the sign-in pages show in their top bar, and
+the menu's **Sign out** there carries that application's request as `return` explicitly (as do the
+authorization endpoint's own pages and the RP-initiated logout page, which show a client's session).
 
 The application of a return target: an authorization request naming a **known** client → that client;
 naming `idp-admin` → the admin app; anything else, including an authorization request naming an unknown

@@ -298,7 +298,8 @@ session for that application), otherwise by `client_id`. The idp asks **"Sign ou
   profile without one.
 
 A request naming no session the browser holds (signed out already, or a bare `/oauth2/logout` without
-hint or `client_id`) ends nothing and goes straight to the post-logout redirect URI, or to My profile.
+hint or `client_id`) ends nothing and goes straight to the post-logout redirect URI, or to the
+sign-in page without one.
 Refresh tokens with `offline_access` that the application holds from other sessions keep working,
 because offline sign-ins outlive their session by design.
 

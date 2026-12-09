@@ -81,7 +81,8 @@ All are host-only, `Path=/`, `Secure`, `HttpOnly`; `__Host-idp_admin` is `SameSi
 built-in client `idp-admin`) or one client. Each is a session of its own, stored with its application
 and the hash of the browser token, and idles and ends on its own; the authorization endpoint, My
 profile and the admin entry each use only the session for their application, so signing in to one
-does not open another. Every sign-in and "Confirm it's you" issues a new browser token: the same
+does not open another. Every sign-in, every step-up (a second factor added to a signed-in session)
+and "Confirm it's you" issues a new browser token: the same
 user's other sessions in that browser move to it, another user's sessions in that browser are deleted.
 A sign-out ends one application's session; the cookie is cleared once the browser holds none.
 
