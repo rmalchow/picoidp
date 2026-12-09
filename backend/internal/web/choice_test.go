@@ -90,6 +90,20 @@ func (b *tab) code(target string) {
 	}
 }
 
+// continueTo presses the remembered card on the account choice for ret and completes the resume:
+// the marked target, which issues a code.
+func (b *tab) continueTo(ret string) string {
+	b.t.Helper()
+	page := body(b.send("POST", "/login/continue", url.Values{"return": {ret}, "csrf": {match(b.t, reContinue, body(b.send("GET", loginPage(ret), nil)))}}))
+	target := match(b.t, reReturn, page)
+	challenge, id := match(b.t, reChallenge, page), match(b.t, reID, page)
+	if loc := b.send("POST", "/login/resume", url.Values{"return": {target}, "challenge": {challenge}, "signature": {b.sign(challenge, id)}}).Header.Get("Location"); loc != target {
+		b.t.Fatalf("resume: %s", loc)
+	}
+	b.code(target)
+	return target
+}
+
 // sameQuery reports whether two return targets carry the same parameters, in any order.
 func sameQuery(a, b string) bool {
 	ua, err1 := url.Parse(a)
@@ -152,6 +166,19 @@ func TestChoiceContinue(t *testing.T) {
 		target := match(t, reReturn, page)
 		if resp.StatusCode != 200 || !strings.Contains(page, "data-resume") || !strings.Contains(target, oidc.ChoiceParam+"=") {
 			t.Fatalf("Continue: %d %s", resp.StatusCode, page)
+		}
+		// A stale challenge: the marked target does not ask again, the resume page waits for a
+		// press; the unmarked request still asks.
+		if loc := b.send("POST", "/login/resume", url.Values{"return": {target}, "challenge": {"stale"}, "signature": {"x"}}).Header.Get("Location"); loc != "/login/resume?return="+url.QueryEscape(target)+"&retry=1" {
+			t.Fatalf("stale challenge: %s", loc)
+		}
+		resp = b.send("GET", "/login/resume?return="+url.QueryEscape(target)+"&retry=1", nil)
+		page = body(resp)
+		if resp.StatusCode != 200 || !strings.Contains(page, "data-manual") || html.UnescapeString(match(t, reReturn, page)) != target {
+			t.Fatalf("retry after Continue: %d %s %s", resp.StatusCode, resp.Header.Get("Location"), page)
+		}
+		if u := location(t, b.send("GET", "/login/resume?return="+url.QueryEscape(ret)+"&retry=1", nil)); u.String() != noResume(ret) {
+			t.Errorf("retry, unmarked: %s", u)
 		}
 		challenge, id := match(t, reChallenge, page), match(t, reID, page)
 		resp = b.send("POST", "/login/resume", url.Values{"return": {target}, "challenge": {challenge}, "signature": {b.sign(challenge, id)}})
@@ -272,6 +299,26 @@ func TestChoiceAnotherAccount(t *testing.T) {
 		if page := body(b.send("GET", "/login?prompt=login&return="+url.QueryEscape(ret), nil)); strings.Contains(page, `class="chip"`) || strings.Contains(page, "/login/continue") {
 			t.Errorf("forced page: %s", page)
 		}
+		// A failed passkey on "Another account" keeps the page: Back, no card; a forced page without
+		// another=1 stays forced (no card, no chip).
+		failed := func(extra url.Values) string {
+			form := url.Values{"state": {"x"}, "credential": {`{"id":"x"}`}, "return": {ret}, "prompt": {"login"}}
+			for k, v := range extra {
+				form[k] = v
+			}
+			resp := b.send("POST", "/login/passkey", form)
+			if resp.StatusCode != 401 {
+				t.Fatalf("failed passkey: %d", resp.StatusCode)
+			}
+			return body(resp)
+		}
+		if page := failed(url.Values{"another": {"1"}}); match(t, reChip, page) != noResume(ret) || strings.Contains(page, "/login/continue") ||
+			!strings.Contains(page, `<input type="hidden" name="another" value="1">`) {
+			t.Errorf("failed passkey on Another account: %s", page)
+		}
+		if page := failed(nil); strings.Contains(page, `class="chip"`) || strings.Contains(page, "/login/continue") {
+			t.Errorf("failed passkey on a forced page: %s", page)
+		}
 		// The name, then the password page's chip keeps another=1; that page has the Back chip again.
 		u := location(t, b.send("POST", "/login", url.Values{"login": {"bob"}, "return": {ret}, "prompt": {"login"}, "another": {"1"}}))
 		page = body(b.send("GET", u.String(), nil))
@@ -321,17 +368,23 @@ func TestChoiceAnotherAccount(t *testing.T) {
 func TestChoiceForgetAndForced(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
 		f := newOIDCFixture(t, gdb)
-		withHarbor(t, f)
+		harbor := withHarbor(t, f)
 		b := f.browser(t)
 		b.remember("alice", authorizeURL())
 		cookie := b.value(cookieName)
+		// alice holds sessions for the wiki and for Harbor.
+		b.continueTo(b.asked(harborURL("state", "s0")))
+		cookie = b.value(cookieName)
+		if !f.holds(t, cookie, f.wiki.ID.String()) || !f.holds(t, cookie, harbor.ID.String()) {
+			t.Fatal("alice without both sessions")
+		}
 
 		ret := b.asked(harborURL())
 		page := body(b.send("GET", loginPage(ret), nil))
 		if loc := b.send("POST", "/login/forget", url.Values{"return": {ret}, "csrf": {match(t, reForget, page)}}).Header.Get("Location"); loc != noResume(ret) {
 			t.Fatalf("×: %s", loc)
 		}
-		if f.rememberedRows(t) != 0 || f.holds(t, cookie, f.wiki.ID.String()) {
+		if f.rememberedRows(t) != 0 || f.holds(t, cookie, f.wiki.ID.String()) || f.holds(t, cookie, harbor.ID.String()) {
 			t.Error("× left alice's sign-ins")
 		}
 		isSignInPage(t, body(b.send("GET", noResume(ret), nil)))
@@ -396,9 +449,39 @@ func TestChoiceStepUpAndRefusal(t *testing.T) {
 		page = body(resp)
 		tu, _ := url.Parse(target)
 		mark := url.QueryEscape(oidc.ChoiceParam + "=" + tu.Query().Get(oidc.ChoiceParam))
+		markOf := func(target string) string {
+			tu, _ := url.Parse(target)
+			return url.QueryEscape(oidc.ChoiceParam + "=" + tu.Query().Get(oidc.ChoiceParam))
+		}
 		if resp.StatusCode != 403 || !strings.Contains(page, `href="/login?enrol=second-factor&amp;return=`) || !strings.Contains(page, mark) {
 			t.Errorf("enrolment page: %d %s", resp.StatusCode, page)
 		}
+
+		// The enrolment link to its end: bob's password, an authenticator, his recovery codes,
+		// whose Return carries a mark for him and issues a code.
+		link := html.UnescapeString(match(t, regexp.MustCompile(`href="(/login\?enrol=second-factor[^"]*)"`), page))
+		lu, _ := url.Parse(link)
+		resp = bb.send("POST", "/login", url.Values{"login": {"bob"}, "password": {testPassword}, "enrol": {"second-factor"}, "return": {lu.Query().Get("return")}})
+		if loc := resp.Header.Get("Location"); loc == "/login/code" { // the mailed confirm code first
+			resp = bb.send("POST", "/login/code", url.Values{"code": {f.lastCode(t)}})
+		}
+		if loc := resp.Header.Get("Location"); loc == "/login/enrol" {
+			resp = bb.send("POST", "/login/enrol", url.Values{"choice": {"totp"}})
+		}
+		if loc := resp.Header.Get("Location"); loc != "/login/enrol/totp" {
+			t.Fatalf("enrolment: %d %s", resp.StatusCode, loc)
+		}
+		page = body(bb.send("GET", "/login/enrol/totp", nil))
+		key := strings.ReplaceAll(match(t, regexp.MustCompile(`<code>([A-Z2-7 ]+)</code>`), page), " ", "")
+		resp = bb.send("POST", "/login/enrol/totp", url.Values{"state": {match(t, regexp.MustCompile(`name="state" value="([^"]+)"`), page)},
+			"code": {totpCode(t, key, 0)}})
+		page = body(resp)
+		done := html.UnescapeString(match(t, regexp.MustCompile(`class="button[^"]*" href="(/oauth2/authorize[^"]*)"`), page))
+		if resp.StatusCode != 200 || !strings.Contains(done, oidc.ChoiceParam+"=") {
+			t.Fatalf("recovery codes: %d %s", resp.StatusCode, page)
+		}
+		bb.code(done)
+		target = done
 
 		// Refused by the gate: the sign-out keeps the mark and lands on the sign-in page for it.
 		setSecondFactors(t, f.dir)
@@ -408,6 +491,7 @@ func TestChoiceStepUpAndRefusal(t *testing.T) {
 		if err := f.dir.RemoveClientPrincipal(context.Background(), directory.System, harbor.ID, directory.RootID); err != nil {
 			t.Fatal(err)
 		}
+		mark = markOf(target)
 		resp = bb.send("GET", target, nil)
 		page = body(resp)
 		if resp.StatusCode != 403 || !strings.Contains(page, ">Sign out</a>") || strings.Count(page, mark) < 2 {
@@ -515,5 +599,52 @@ func TestChoiceLastAnswerWins(t *testing.T) {
 		if f.userOf(t, b.value(cookieName)).Username != "bob" {
 			t.Error("not bob's browser")
 		}
+	})
+}
+
+// TestChoiceCompletions: the sign-ins that end elsewhere than the password page carry the mark
+// too: a code by mail for an account without a password, "Forgot your password?", a passkey alone.
+func TestChoiceCompletions(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := newOIDCFixture(t, gdb)
+		withHarbor(t, f)
+		ctx := context.Background()
+		if _, err := f.dir.CreateUser(ctx, directory.System, directory.RootID,
+			directory.UserInput{Username: "carl", Email: "carl@example.org", Enabled: true}); err != nil {
+			t.Fatal(err)
+		}
+		newPassword := func(b *tab, ret string) {
+			t.Helper()
+			if loc := b.send("POST", "/login/code", url.Values{"code": {f.lastCode(t)}}).Header.Get("Location"); loc != "/login/password-new" {
+				t.Fatalf("code: %s", loc)
+			}
+			pw := "a fresh horse battery"
+			b.code(marked(t, b.send("POST", "/login/password-new", url.Values{"new": {pw}, "repeat": {pw}}), ret))
+		}
+
+		// carl, without a password: a code by mail, his new password.
+		b := f.browser(t)
+		ret := b.asked(harborURL())
+		if loc := b.send("POST", "/login", url.Values{"login": {"carl"}, "return": {ret}}).Header.Get("Location"); loc != "/login/code" {
+			t.Fatalf("carl: %s", loc)
+		}
+		newPassword(b, ret)
+
+		// bob forgot his password.
+		b = f.browser(t)
+		ret = b.asked(harborURL())
+		b.send("POST", "/login", url.Values{"login": {"bob"}, "return": {ret}})
+		if loc := b.send("POST", "/login/forgot", url.Values{"return": {ret}}).Header.Get("Location"); loc != "/login/code" {
+			t.Fatalf("forgot: %s", loc)
+		}
+		newPassword(b, ret)
+
+		// alice with a passkey alone.
+		k := f.addPasskey(t, f.login(t, "alice"))
+		setPasskeySignIn(t, f.dir, true)
+		b = f.browser(t)
+		ret = b.asked(harborURL())
+		state, opts := passkeyForm(t, body(b.send("GET", loginPage(ret), nil)))
+		b.code(marked(t, b.send("POST", "/login/passkey", url.Values{"state": {state}, "credential": {string(k.Assert(opts, true))}, "return": {ret}}), ret))
 	})
 }

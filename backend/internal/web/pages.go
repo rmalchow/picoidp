@@ -176,7 +176,7 @@ func (h *handler) withSessionCard(r *http.Request, v *view) error {
 			return err
 		}
 	}
-	if cur == nil || (v.Card != nil && v.Card.Username == cur.User.Username) {
+	if cur == nil || (v.Card != nil && v.Card.userID == cur.User.ID) {
 		return nil
 	}
 	avatar, err := h.avatarURL(r.Context(), cur.User.ID)
@@ -187,7 +187,7 @@ func (h *handler) withSessionCard(r *http.Request, v *view) error {
 	if name == "" {
 		name = cur.User.Username
 	}
-	v.Session = &cardView{Username: cur.User.Username, DisplayName: name, Avatar: avatar}
+	v.Session = &cardView{userID: cur.User.ID, Username: cur.User.Username, DisplayName: name, Avatar: avatar}
 	return nil
 }
 

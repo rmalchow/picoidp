@@ -519,7 +519,9 @@ func (s *Service) DecideResume(ctx context.Context, requester Requester, cookie,
 			asks, err := s.Asks(ctx, ret)
 			if err != nil {
 				return out, err
-			} else if asks {
+			} else if asks && !(requester.Retry && s.Chosen != nil && s.Chosen(ret, v.User.ID)) {
+				// After a stale challenge on the target Continue marked, the answer stands: the
+				// resume page waits for Continue again rather than asking once more.
 				return login()
 			}
 		}

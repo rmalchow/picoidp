@@ -195,6 +195,7 @@ func Mount(d Deps) Mounts {
 		d.Auth.App = h.appOf
 		if d.OIDC != nil {
 			d.Auth.Asks = d.OIDC.Asks
+			d.Auth.Chosen = d.OIDC.Chosen
 		}
 	}
 	site := d.Docs

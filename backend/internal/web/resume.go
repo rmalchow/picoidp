@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"net/url"
 
+	"github.com/google/uuid"
+
 	"gitlab.rand0m.me/share/idp/backend/internal/auth"
 )
 
@@ -17,6 +19,8 @@ import (
 type cardView struct {
 	Username, DisplayName, Avatar string
 	Continue, Forget              string
+	// userID is the account's, which tells the remembered card and the session card apart.
+	userID uuid.UUID
 }
 
 // resumeView is the resume page's form: the remembered sign-in's id, which the script signs with
@@ -35,7 +39,7 @@ func (h *handler) card(r *http.Request, v *auth.RememberedView) *cardView {
 	if name == "" {
 		name = v.User.Username
 	}
-	return &cardView{Username: v.User.Username, DisplayName: name, Avatar: avatar,
+	return &cardView{userID: v.User.ID, Username: v.User.Username, DisplayName: name, Avatar: avatar,
 		Continue: h.auth.CardToken(v.Row.ID, auth.CardContinue), Forget: h.auth.CardToken(v.Row.ID, auth.CardForget)}
 }
 
@@ -76,7 +80,9 @@ func (h *handler) renderResume(w http.ResponseWriter, r *http.Request, st *state
 // that waits for "Continue".
 func (h *handler) resumeForm(w http.ResponseWriter, r *http.Request, st *state) {
 	ret := safeReturn(r.URL.Query().Get("return"))
-	d, err := h.auth.StartResume(r.Context(), h.requester(r), st.cookie, ret, false)
+	req := h.requester(r)
+	req.Retry = r.URL.Query().Get("retry") == "1"
+	d, err := h.auth.StartResume(r.Context(), req, st.cookie, ret, false)
 	if err != nil {
 		h.fail(w, r, err)
 		return

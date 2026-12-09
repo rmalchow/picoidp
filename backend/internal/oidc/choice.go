@@ -94,6 +94,19 @@ func (s *Service) WithChoice(ret string, userID uuid.UUID) string {
 	return u.String()
 }
 
+// Chosen reports whether the return target ret, an authorization request, carries a valid mark
+// for userID: the user's answer to its account choice.
+func (s *Service) Chosen(ret string, userID uuid.UUID) bool {
+	u, err := url.Parse(ret)
+	if err != nil || u.Path != "/oauth2/authorize" || u.Host != "" || u.Scheme != "" {
+		return false
+	}
+	q := u.Query()
+	v := q.Get(ChoiceParam)
+	canonical, _ := canonicalOf(q)
+	return v != "" && s.validMark(v, userID, canonical)
+}
+
 // asks reports whether a request of client c with the prompt values prompts asks for the account.
 func asks(c directory.Client, prompts []string) bool {
 	return c.AskEveryTime || slices.Contains(prompts, "select_account")

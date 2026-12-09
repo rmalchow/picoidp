@@ -50,6 +50,9 @@ type Requester struct {
 	UserAgent  string
 	Remembered *uuid.UUID
 	Choice     Choice
+	// Retry is the resume page after a stale challenge (GET /login/resume?retry=1): a target the
+	// user already answered the account choice of for the remembered user does not ask again.
+	Retry bool
 }
 
 // Current is a valid session together with its user, and the remembered sign-in the requesting
@@ -97,6 +100,9 @@ type Service struct {
 	// request that asks for the account (account-choice design.md Decision 8): the sign-in page
 	// never resumes the remembered sign-in by itself for it. Unset, no target asks.
 	Asks func(ctx context.Context, ret string) (bool, error)
+	// Chosen, set by the web layer, reports whether the return target ret carries a valid choice
+	// mark for userID (account-choice design.md Decision 4). Unset, none does.
+	Chosen func(ret string, userID uuid.UUID) bool
 	// Stats, set by main, counts sign-in events per hour (sign-in-statistics design.md
 	// Decision 5). Unset (nil), nothing is counted.
 	Stats *stats.Counter
