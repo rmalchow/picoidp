@@ -116,6 +116,19 @@ func (st flowState) name() string {
 	return string(st.N[2 : 2+n])
 }
 
+// shown is the name a page of the flow shows on its chip: the name as entered, whatever account it
+// names or none, so that it tells nothing the first page did not; the user's username when the flow
+// has none (a passkey alone), "" when neither.
+func (st flowState) shown(u directory.User) string {
+	if n := st.name(); n != "" {
+		return n
+	}
+	if st.U != uuid.Nil {
+		return u.Username
+	}
+	return ""
+}
+
 func (st flowState) methods() methods {
 	m := methods{AMR: st.A, Passkeys: st.W, Factors: directory.Factors(st.L)}
 	if st.H != 0 {

@@ -31,6 +31,7 @@ type Factor struct {
 // which does not count there.
 type Pending struct {
 	Return      string
+	Name        string // the name the page's chip shows (flowState.shown)
 	TOTP        bool
 	Recovery    bool
 	Passkey     *PasskeyOptions // nil without a passkey to offer
@@ -59,7 +60,7 @@ func (s *Service) PendingSignIn(ctx context.Context, flow string) (Pending, erro
 		return Pending{}, err
 	}
 	out, err := s.factors(ctx, u, o, "passkey-mfa", assertState{User: u.ID})
-	out.Return = st.R
+	out.Return, out.Name = st.R, st.shown(u)
 	return out, err
 }
 

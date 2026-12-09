@@ -131,7 +131,7 @@ func TestSignInFactors(t *testing.T) {
 			t.Fatal(err)
 		}
 		p, err := f.s.PendingSignIn(ctx, o.Flow)
-		if err != nil || p.Passkey == nil || p.PasskeyOnly {
+		if err != nil || p.Passkey == nil || p.PasskeyOnly || p.Name != "alice" {
 			t.Fatalf("pending: %+v %v", p, err)
 		}
 		if got := requestedUV(t, p.Passkey.JSON); got != string(protocol.VerificationPreferred) {

@@ -220,10 +220,11 @@ func (s *Service) goSignInCode(ctx context.Context, st flowState, requester Requ
 	})
 }
 
-// CodePage describes the code page of a flow waiting for a code.
+// CodePage describes the code page of a flow waiting for a code, with the name its chip shows
+// (sign-in-pages-situation design.md Decision 2).
 func (s *Service) CodePage(ctx context.Context, flow string) (FlowPage, error) {
-	st, _, err := s.openFlow(ctx, flow, flowCode)
-	return FlowPage{Return: st.R, Purpose: st.P, Reset: st.G}, err
+	st, u, err := s.openFlow(ctx, flow, flowCode)
+	return FlowPage{Return: st.R, Purpose: st.P, Reset: st.G, Name: st.shown(u)}, err
 }
 
 // ResendCode sends the flow a new code under the same rules and caps as the first; the answer is
