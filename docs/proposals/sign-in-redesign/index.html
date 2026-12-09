@@ -10,7 +10,7 @@
 <main>
 <p class="back"><a href="../index.html">← Proposals in shaping</a></p>
 <h1>Sign-in redesign: factors, per-application strictness, remember me</h1>
-<p class="status">Shaping · started 2026-12-09 · <a href="flows.html">every flow, as graphs</a> · OpenSpec changes: not split yet</p>
+<p class="status">Shaping · started 2026-12-09 · <a href="flows.html">every flow, as graphs</a> (14) · OpenSpec changes: not split yet</p>
 <div class="banner">
   Shaping proposal. It has no authority. Keep it brief: only <em>Proposed solution</em> may grow.
   Once the shape is clear, split it into OpenSpec changes, then move it to
@@ -66,8 +66,12 @@
   <li><strong>Per-client requirement</strong>, columns on <code>clients</code>, only ever stricter than the
     server: <code>require_second_factor</code>, <code>second_factor_methods</code> (a subset, or empty for
     "the server's") and <code>require_user_verification</code> (a passkey only with a PIN or biometric).</li>
-  <li><strong>Sessions:</strong> a <code>remembered</code> flag and a sliding expiry. With remember me the
-    cookie persists. Without it, it is a browser-session cookie.</li>
+  <li><strong>Remembered sign-ins</strong>, a new table: user, factor kinds, authentication time, sliding
+    expiry, and the <strong>public key of the browser</strong> (ECDSA P-256, SPKI). A persistent sealed cookie
+    lists this browser's entries. Sessions stay as today: temporary, with a browser-session cookie.</li>
+  <li><strong>Pages:</strong> <code>GET/POST /login/resume</code> (sign a challenge, get a temporary
+    sign-in), and a small script on the sign-in pages, the resume page and the account choice
+    (WebCrypto + IndexedDB). It is the second use of scripts on the sign-in pages after passkeys.</li>
   <li>Admin API: the setting and the client fields. Admin app: the settings page and the client editor's
     "Sign-in requirement" group.</li>
 </ul>
@@ -138,36 +142,70 @@ tightened by the client. Each field can only tighten:</p>
     is asked for her code at My profile too.</li>
 </ul>
 
-<h3>4. Remember me</h3>
+<h3>4. Remember me, bound to the browser</h3>
 <ul>
   <li><strong>Every sign-in page</strong> carries "Remember me" (off by default). It is the same checkbox
     whatever started the sign-in: My profile, an application, or the account choice.</li>
-  <li><strong>Off:</strong> the session cookie has no <code>Max-Age</code>, so it ends with the browser.
-    Idle timeout is as today (8h).</li>
-  <li><strong>On:</strong> the cookie persists, and the session has a <strong>sliding window</strong>:
-    every use extends it, for example by 30 days, up to an absolute maximum of, for example, 90 days.
-    It is a full, valid sign-in.</li>
-  <li><strong>Upgrade, not a new sign-in.</strong> When an application needs more than the session holds:
+  <li><strong>Every sign-in creates a temporary sign-in:</strong> today's session, with a cookie that has no
+    <code>Max-Age</code>, so it ends with the browser, and an 8h idle timeout.</li>
+  <li><strong>Ticked, it also creates a remembered sign-in</strong>, bound to the browser by a key:
     <ul>
-      <li>the user holds a factor that meets it: the step-up asks for that factor, and the session keeps
-        it (as today)</li>
-      <li>the user holds none: enrolment adds one, then the session holds it</li>
+      <li>Once per browser, the page creates a <em>non-extractable</em> ECDSA P-256 key pair with WebCrypto
+        and keeps it in IndexedDB. Scripts can sign with it, but nobody can read the private key out.</li>
+      <li>The public key is posted with the form and stored with the remembered sign-in.</li>
+      <li>Without WebCrypto or IndexedDB the box is disabled with "This browser cannot remember you", and
+        the sign-in is temporary only.</li>
+    </ul>
+  </li>
+  <li><strong>The remembered cookie alone signs in nobody.</strong> Otherwise it would be a bearer token
+    for up to 90 days (owner, 2026-12-09). When a request needs a sign-in, the browser holds no temporary
+    one, and it carries remembered entries, the idp goes through <code>/login/resume</code>:
+    <ul>
+      <li>it issues a single-use challenge</li>
+      <li>the page's script signs <code>challenge:entry-id</code> automatically (with scripts off, a
+        "Continue" button)</li>
+      <li>a valid signature gives a new temporary sign-in with the entry's user, factor kinds and
+        authentication time, and the remembered expiry slides (30 days, at most 90 after the
+        authentication)</li>
+      <li>an invalid or missing signature drops that entry from this browser and shows the password page
+        for that user, with the name filled in</li>
+    </ul>
+    The account choice signs the same way when "Continue as X" is clicked.
+  </li>
+  <li><strong>What that buys:</strong>
+    <ul>
+      <li>A copied cookie is worthless on another machine.</li>
+      <li>The only bearer token left is the temporary sign-in's cookie, which dies with the browser and
+        after 8h idle.</li>
+      <li>Stealing a remembered sign-in needs code running in the idp's origin (an XSS, which the pages'
+        strict CSP is there to prevent), or the machine itself.</li>
+    </ul>
+  </li>
+  <li><strong>Upgrade, not a new sign-in.</strong> When an application needs more than the sign-in holds:
+    <ul>
+      <li>the user holds a factor that meets it: the step-up asks for that factor</li>
+      <li>the user holds none: enrolment adds one</li>
       <li>the enrolment is confirmed by a mail code where today's rules ask for one (password alone,
         unverified address, after a recovery code), <strong>unless the flow already used a mail code
         within 5 minutes</strong> (carl: no password → mail code → new password → enrol TOTP, one mail in
         total)</li>
+      <li>the upgrade is written to the temporary sign-in <em>and</em> to its remembered entry, so the next
+        resume brings the new factor kinds along</li>
     </ul>
   </li>
-  <li><strong>An upgraded remembered session stays upgraded</strong>, keeping its factor kinds. The next
-    application with the same requirement asks nothing.</li>
+  <li class="rejected">Rejected: Device Bound Session Credentials (DBSC, the browser-native version of the
+    same idea). It is Chrome-only and still changing. It can replace the script later without changing the
+    model.</li>
+  <li class="rejected">Rejected: a long-lived session cookie alone. That is the bearer token this design
+    exists to avoid.</li>
 </ul>
 
 <h3>5. Account choice and consent, on top of remembered sign-ins</h3>
 <p>The swap-and-restore design existed because the browser could hold only one session. Remember me gives
 a cleaner model, which is also the reference SSO's:</p>
 <ul>
-  <li><strong>The browser holds up to N remembered sign-ins</strong> (for example 5), each a remembered
-    session. A sealed cookie lists their ids. A sign-in <em>without</em> remember me is the browser's
+  <li><strong>The browser holds up to N remembered sign-ins</strong> (for example 5), each bound to the
+    browser's key (§4). A sealed cookie lists their ids. A sign-in <em>without</em> remember me is the browser's
     temporary sign-in, and replaces only the previous temporary one.</li>
   <li><strong>"Ask every time"</strong> (per client, or <code>prompt=select_account</code>) shows the
     remembered sign-ins as "Continue as …", plus "Use another account". The other account signs in
@@ -218,6 +256,9 @@ a cleaner model, which is also the reference SSO's:</p>
     passkey as first factor, or demand a sign-in fresher than N minutes (as <code>idp-admin</code>
     does)?</li>
   <li><strong>Held factor of a switched-off method:</strong> still asked (as today), or ignored?</li>
+  <li><strong>Resume with scripts off:</strong> a "Continue" button that still signs is impossible
+    without scripts. Without JavaScript the remembered entry cannot be used, and the password page is
+    shown. Acceptable?</li>
   <li><strong>Without remember me:</strong> a browser-session cookie with an 8h idle timeout, as written,
     or no idp session at all (a one-off sign-in for that application only)?</li>
 </ul>

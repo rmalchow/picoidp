@@ -1,0 +1,23 @@
+digraph G {
+graph [rankdir=TB, fontname="Helvetica", fontsize=11, nodesep=0.28, ranksep=0.32, bgcolor="transparent", pad=0.1];
+node [shape=box, style="rounded", fontname="Helvetica", fontsize=11, color="#8a93a3", margin="0.18,0.06"];
+edge [fontname="Helvetica", fontsize=10, color="#8a93a3", arrowsize=0.7];
+need [label="a request needs a sign-in;\nno temporary one, remembered cookie present"];
+page [label="/login/resume\n(signs automatically;\nwith scripts off: a Continue button)", style="rounded,bold"];
+ch [label="server issues a single-use challenge\nbound to this browser's remembered list"];
+sign [label="browser signs\nchallenge : sign-in id\nwith its IndexedDB key"];
+ok [label="signature valid for\nthat sign-in's stored key,\nsign-in still valid?", shape=diamond, style="", margin="0.02,0.02", fontsize=10];
+tmp [label="new temporary sign-in\nsame user, factor kinds, auth time;\nremembered expiry slides", color="#2f8f4e", penwidth=1.6, fontcolor="#2f8f4e"];
+pw [label="password page for that user\n(name prefilled; factors as usual)", style="rounded,bold"];
+nokey [label="browser has\nno key at all?", shape=diamond, style="", margin="0.02,0.02", fontsize=10];
+drop [label="remembered entry dropped\nfrom this browser's list"];
+ret [label="back to the request\n(requirement, gate, consent as usual)"];
+
+need -> page -> ch -> sign -> ok
+ok -> tmp [label="yes"]
+ok -> nokey [label="no"]
+nokey -> drop [label="yes (storage cleared,\nother browser)"]
+nokey -> pw [label="no (wrong key)"]
+drop -> pw
+tmp -> ret
+}

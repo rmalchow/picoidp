@@ -56,10 +56,10 @@ v :q client and\nredirect_uri\nknown?
 errpage :no Error page\n(never a redirect)
 valid :q request\nvalid?
 errredir :no redirect to client\nerror=invalid_request
-sess :q browser holds\na sign-in?
+sess :q browser holds a\nsign-in (temporary, or\nremembered + its key)?
 plog :q prompt=login or\nmax_age exceeded?
 ask :q client asks every time\nor prompt=select_account?
-pick [label="Use the temporary sign-in,\nelse the last-used remembered one"];
+pick [label="Use the temporary sign-in,\nelse resume the last-used remembered one\n(browser key, flow 14)"];
 chooser :ref Account choice (flow 5)
 signin :ref Sign-in (flow 2)
 need [label="Effective requirement\n= server floor tightened by the client (flow 4)"];
@@ -146,8 +146,8 @@ verified :q address\nverified?
 mailC :mail confirm code\n(skipped if a mail code\nwas accepted ≤ 5 min ago)
 need :q flow's factors meet\nthe target's requirement?
 enrol :ref Enrolment (flow 7)
-remember :q Remember me\nticked?
-remS :ok remembered sign-in\npersistent cookie, sliding 30 d, max 90 d
+remember :q Remember me ticked\n(and the browser can\nhold a key)?
+remS :ok remembered sign-in\nbrowser key registered (WebCrypto),\nsliding 30 d, max 90 d\n+ a temporary sign-in for now
 tmpS :ok temporary sign-in\nbrowser-session cookie, 8 h idle
 ret [label="Return target\n(application request, My profile, …)", shape=box, style="rounded,filled", fillcolor="#2f8f4e22"];
 
@@ -263,6 +263,7 @@ A sign-in made from here returns to the same request and is not asked again.</p>
 r"""
 list :page Choose an account\nContinue as alice · Continue as deploy-bot\n· Use another account
 cont [label="Continue as X"];
+sig :ref resume X (flow 14)
 forget [label="Forget X"];
 other [label="Use another account"];
 end1 [label="X's sign-in ends"];
@@ -284,7 +285,7 @@ other -> signin
 signin -> rem
 rem -> add [label="yes"]
 rem -> tmp [label="no"]
-cont -> mark
+cont -> sig -> mark
 add -> mark
 tmp -> mark
 mark -> next
@@ -423,7 +424,7 @@ with the browser or its idle timeout. Credential changes end every other sign-in
 r"""
 mk [label="sign-in created\n(temporary or remembered)"];
 use [label="each use"];
-slide [label="remembered: expiry = min(now + 30 d, auth + 90 d)\ntemporary: idle 8 h, max 7 d, cookie dies with the browser"];
+slide [label="remembered: expiry = min(now + 30 d, auth + 90 d),\nslides only on a resume signed by its browser key\ntemporary: idle 8 h, cookie dies with the browser"];
 ended :no ended
 r1 [label="idle / max passed"];
 r2 [label="user disabled or deleted"];
@@ -515,6 +516,44 @@ pw -> done
 en -> done
 pr -> done
 """)
+
+# ---------------------------------------------------------------------------------------------
+flow("resume", "14. Resuming a remembered sign-in (browser key)",
+"""<p>The remembered cookie alone is <strong>not</strong> a sign-in. Otherwise it would be a bearer token
+valid for 90 days. Ticking "Remember me" makes the page create (once per browser) a <em>non-extractable</em>
+ECDSA P-256 key with WebCrypto, kept in IndexedDB. The public key is stored with the remembered sign-in.
+Scripts on the page can use the private key, but nobody can read it out, so copying the cookie to another
+machine gets nothing. The idp turns a remembered sign-in into a short temporary one only after the browser
+signs a single-use challenge. The same design is in the owner's reference SSO
+(<code>RememberKey</code>, <code>remember.js</code>).</p>""",
+r"""
+need [label="a request needs a sign-in;\nno temporary one, remembered cookie present"];
+page :page /login/resume\n(signs automatically;\nwith scripts off: a Continue button)
+ch [label="server issues a single-use challenge\nbound to this browser's remembered list"];
+sign [label="browser signs\nchallenge : sign-in id\nwith its IndexedDB key"];
+ok :q signature valid for\nthat sign-in's stored key,\nsign-in still valid?
+tmp :ok new temporary sign-in\nsame user, factor kinds, auth time;\nremembered expiry slides
+pw :page password page for that user\n(name prefilled; factors as usual)
+nokey :q browser has\nno key at all?
+drop [label="remembered entry dropped\nfrom this browser's list"];
+ret [label="back to the request\n(requirement, gate, consent as usual)"];
+
+need -> page -> ch -> sign -> ok
+ok -> tmp [label="yes"]
+ok -> nokey [label="no"]
+nokey -> drop [label="yes (storage cleared,\nother browser)"]
+nokey -> pw [label="no (wrong key)"]
+drop -> pw
+tmp -> ret
+""",
+"""<table>
+<tr><th>Case</th><th>Result</th></tr>
+<tr><td>alice reopens her laptop's browser after the weekend</td><td>the first request resumes silently (one redirect through <code>/login/resume</code>), new temporary sign-in</td></tr>
+<tr><td>the remembered cookie is copied to another machine</td><td>no key there: the entry is dropped, the password page for alice</td></tr>
+<tr><td>alice cleared her site data</td><td>cookie and key both gone: an ordinary sign-in</td></tr>
+<tr><td>browser without IndexedDB / WebCrypto (rare, some private modes)</td><td>"Remember me" is disabled with "This browser cannot remember you"; the sign-in is temporary</td></tr>
+<tr><td>Harbor asks every time; alice clicks "Continue as alice"</td><td>the choice signs the challenge for alice's entry; no extra page</td></tr>
+</table>""")
 
 # ---------------------------------------------------------------------------------------------
 for fid, *_rest, src, _c in [(f[0], f[1], f[2], f[3], f[4]) for f in FLOWS]:

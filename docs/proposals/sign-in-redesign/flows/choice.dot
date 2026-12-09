@@ -4,6 +4,7 @@ node [shape=box, style="rounded", fontname="Helvetica", fontsize=11, color="#8a9
 edge [fontname="Helvetica", fontsize=10, color="#8a93a3", arrowsize=0.7];
 list [label="Choose an account\nContinue as alice · Continue as deploy-bot\n· Use another account", style="rounded,bold"];
 cont [label="Continue as X"];
+sig [label="resume X (flow 14)", style="rounded,dashed", color="#2f5fd0", fontcolor="#2f5fd0"];
 forget [label="Forget X"];
 other [label="Use another account"];
 end1 [label="X's sign-in ends"];
@@ -25,7 +26,7 @@ other -> signin
 signin -> rem
 rem -> add [label="yes"]
 rem -> tmp [label="no"]
-cont -> mark
+cont -> sig -> mark
 add -> mark
 tmp -> mark
 mark -> next
