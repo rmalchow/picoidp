@@ -29,7 +29,7 @@ func (h *handler) authorize(w http.ResponseWriter, r *http.Request, st *state) {
 		if err != nil {
 			return nil, err
 		}
-		st.app, st.cur = app, cur
+		st.app, st.cur, st.ret = app, cur, r.URL.RequestURI()
 		if cur == nil {
 			return nil, nil
 		}
@@ -182,6 +182,7 @@ func (h *handler) rpLogout(w http.ResponseWriter, r *http.Request, st *state) {
 			}
 			if cur != nil && (hint == "" || cur.Session.ID.String() == sid) {
 				st.app, st.cur = c.ID.String(), cur
+				st.ret = "/oauth2/authorize?" + url.Values{"client_id": {c.Slug}}.Encode()
 			}
 		}
 	}

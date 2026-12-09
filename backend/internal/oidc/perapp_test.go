@@ -188,3 +188,53 @@ func TestAdminSignOutEndsAdminAppOnly(t *testing.T) {
 		}
 	})
 }
+
+// adminLogin signs alice in for the admin app in the browser of prev: the session an admin
+// session is made from.
+func (f *fx) adminLogin(prev string) (string, *auth.Session) {
+	f.t.Helper()
+	f.perApp()
+	return f.loginFor(AdminClientSlug, prev)
+}
+
+// TestAdminSessionAnchor: an admin session lives on the admin app's session only. My profile's
+// sign-out leaves it; one anchored to another application's session (as a migrated session can
+// be) is not found, and its sign-out leaves that session alone.
+func TestAdminSessionAnchor(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := setup(t, gdb)
+		f.perApp()
+		admin, err := f.s.Client(ctx, AdminClientSlug)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c, p := f.loginFor("", "")
+		_, a := f.loginFor(AdminClientSlug, c)
+		cookie, err := f.s.AdminSignIn(ctx, f.code(admin, a, "openid"), verifier)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := f.s.EndSession(ctx, f.alice.ID, p.ID); err != nil {
+			t.Fatal(err)
+		}
+		if as, _, err := f.s.AdminSession(ctx, cookie); as == nil || err != nil {
+			t.Errorf("admin session after My profile's sign-out: %v", err)
+		}
+
+		// Made from My profile's session (anyApp: what a migrated grant can point at).
+		_, p2 := f.loginFor("", "")
+		other, err := f.s.AdminSignIn(ctx, f.code(admin, p2, "openid"), verifier)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if as, _, _ := f.s.AdminSession(ctx, other); as != nil {
+			t.Error("admin session anchored to My profile's session found")
+		}
+		if err := f.s.AdminSignOut(ctx, other); err != nil {
+			t.Fatal(err)
+		}
+		if ok, _ := f.a.SessionValid(ctx, p2.ID); !ok {
+			t.Error("the admin sign-out ended My profile's session")
+		}
+	})
+}

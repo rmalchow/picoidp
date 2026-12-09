@@ -150,7 +150,7 @@ func TestAdminRequiresSecondFactor(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, sess := f.login("")
+		_, sess := f.adminLogin("")
 		if res := f.authorize(admin, f.withFactors(sess, "pwd", "password")); res.Outcome != SecondFactorNeeded {
 			t.Errorf("admin, password alone: %+v", res)
 		}
@@ -188,7 +188,7 @@ func TestAdminBreakGlass(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, sess := f.login("")
+		_, sess := f.adminLogin("")
 		pwd := f.withFactors(sess, "pwd", "password")
 		if res := f.authorize(admin, pwd); res.Outcome != Redirect {
 			t.Fatalf("admin, password alone: %+v", res)

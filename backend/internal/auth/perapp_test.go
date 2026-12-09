@@ -2,12 +2,15 @@ package auth
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/url"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
 )
@@ -284,4 +287,39 @@ func TestEnrolmentLockPerApplication(t *testing.T) {
 			t.Errorf("wiki's session changed by My profile's sign-in: %+v, was %+v", s, w)
 		}
 	})
+}
+
+// TestTwoTabsSignIn: a sign-in in another tab that moved the kept session to its own token while
+// this one ran (simulated inside this sign-in's transaction) keeps it; this sign-in makes a new
+// session under its own token instead of updating one its cookie would not name.
+func TestTwoTabsSignIn(t *testing.T) {
+	each(t, func(t *testing.T, f *fixture) {
+		f.perApp(t)
+		c := f.signIn(t, "alice", "/profile/", "")
+		first := f.sessionOf(t, c, AppProfile)
+		moved := hashOf("the other tab's token")
+		token, err := f.s.completeLogin(ctx, f.alice, "", methods{AMR: "pwd", Factors: "password"}, f.s.ts(), "/profile/", requester, c,
+			func(tx *gorm.DB, keep *uuid.UUID) error {
+				if keep == nil || *keep != first.ID {
+					t.Errorf("kept %v, want %s", keep, first.ID)
+				}
+				return tx.Model(&Session{}).Where("id = ?", first.ID).Update("token_hash", moved).Error
+			})
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := f.sessionOf(t, token, AppProfile)
+		if s == nil || s.ID == first.ID {
+			t.Errorf("this tab's session: %+v", s)
+		}
+		var other Session
+		if err := f.gdb.Where("id = ?", first.ID).Take(&other).Error; err != nil || other.TokenHash != moved {
+			t.Errorf("the other tab's session: %+v %v", other, err)
+		}
+	})
+}
+
+func hashOf(v string) string {
+	h := sha256.Sum256([]byte(v))
+	return hex.EncodeToString(h[:])
 }

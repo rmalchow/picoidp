@@ -349,7 +349,7 @@ func TestOnlineOffline(t *testing.T) {
 		}
 
 		// The session running out (here: deleted as the purge does) ends the online grant only.
-		if err := f.a.Logout(ctx, s2.ID); err != nil {
+		if err := gdb.Where("id = ?", s2.ID).Delete(&auth.Session{}).Error; err != nil {
 			t.Fatal(err)
 		}
 		if _, err := f.refresh(f.wiki, online); errCode(err) != "invalid_grant" {

@@ -277,7 +277,7 @@ func TestAdminSessionFactors(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, sess := f.login("")
+		_, sess := f.adminLogin("")
 		cookie, err := f.s.AdminSignIn(ctx, f.code(admin, sess, "openid"), verifier)
 		if err != nil {
 			t.Fatal(err)

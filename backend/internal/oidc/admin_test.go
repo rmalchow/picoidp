@@ -22,7 +22,7 @@ func TestAdminSession(t *testing.T) {
 		if err != nil || admin.RedirectURIs[0] != adminURL+"/admin/login/callback" {
 			t.Fatalf("built-in client: %+v %v", admin, err)
 		}
-		_, sess := f.login("")
+		_, sess := f.adminLogin("")
 		code := f.code(admin, sess, "openid")
 
 		// The wrong verifier ends the grant; a fresh code signs in.
@@ -95,7 +95,7 @@ func TestAdminEntry(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, sess := f.login("")
+		_, sess := f.adminLogin("")
 		code := f.code(admin, sess, "openid") // the password sign-in of a user without a second factor is the proof
 
 		// The proof gone between the authorization and the exchange: refused, the grant gone.
@@ -125,7 +125,7 @@ func TestAdminEntry(t *testing.T) {
 		}
 
 		// A fresh one: the admin session, an hour without use, eight hours at most.
-		_, sess = f.login("")
+		_, sess = f.adminLogin("")
 		cookie, err := f.s.AdminSignIn(ctx, f.code(admin, sess, "openid"), verifier)
 		if err != nil {
 			t.Fatal(err)
@@ -145,7 +145,7 @@ func TestAdminEntry(t *testing.T) {
 		}
 
 		*f.clock = time.Now()
-		_, sess = f.login("")
+		_, sess = f.adminLogin("")
 		cookie, err = f.s.AdminSignIn(ctx, f.code(admin, sess, "openid"), verifier)
 		if err != nil {
 			t.Fatal(err)
@@ -167,7 +167,7 @@ func TestAdminEntry(t *testing.T) {
 
 		// Sign-out: the admin session ends, and the idp session with it.
 		*f.clock = time.Now()
-		_, sess = f.login("")
+		_, sess = f.adminLogin("")
 		cookie, err = f.s.AdminSignIn(ctx, f.code(admin, sess, "openid"), verifier)
 		if err != nil {
 			t.Fatal(err)

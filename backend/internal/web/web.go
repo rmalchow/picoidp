@@ -121,6 +121,9 @@ type state struct {
 	cookie string        // the raw browser token (the session cookie), "" when none
 	app    string        // the application the page acts for: auth.AppProfile or a client's object id; "" for none yet
 	cur    *auth.Current // the browser's valid session for app, nil when there is none
+	// ret is a return target naming app (an authorization request of its client), "" for My
+	// profile: where the top bar's "Sign out" acts when the page has no return target of its own.
+	ret string
 }
 
 // Mounts are the routes of each host: Base for the base host, Admin for the admin host (nil in
@@ -272,17 +275,20 @@ func (h *handler) page(fn func(http.ResponseWriter, *http.Request, *state)) http
 		hd.Set("X-Content-Type-Options", "nosniff")
 		hd.Set("Content-Security-Policy", csp)
 		readForm(w, r)
-		app, err := h.pageApp(r)
+		app, ret, err := h.pageApp(r)
 		if err != nil {
 			// The page is served as for a browser without a session for it: it opens and ends
 			// nothing. Only the error is logged, never the return target (it carries state).
 			h.log.WarnContext(r.Context(), "page application not read", "error", err)
-			app = ""
+			app, ret = "", ""
 		}
 		st, err := h.lookup(r, app)
 		if err != nil {
 			h.fail(w, r, err)
 			return
+		}
+		if app != auth.AppProfile {
+			st.ret = ret
 		}
 		// Carried for render: every page drawn for a signed-in user shows the account menu.
 		fn(w, r.WithContext(context.WithValue(r.Context(), stateKey{}, st)), st)
@@ -305,23 +311,31 @@ func readForm(w http.ResponseWriter, r *http.Request) {
 // stateKey carries a page request's state in its context (page), for render.
 type stateKey struct{}
 
-// pageApp is the application a page acts for (per-app-sign-ins design.md Decision 5): My profile
-// for /; for the sign-in pages, the step-up, the enrolment pages and /logout the application of
-// their return target, the request's own (query or form) or else the open sign-in flow's; "" for
-// the authorization endpoint and RP-initiated logout, which look up the session of the client
-// they name themselves.
-func (h *handler) pageApp(r *http.Request) (string, error) {
+// pageApp is the application a page acts for, and the return target that names it (per-app-sign-ins
+// design.md Decision 5): My profile for /; for the sign-in pages their return target, read from
+// where the handler reads it (the posted form on a POST, the query otherwise), or else the open
+// sign-in flow's, whose session the top bar shows; for /logout the return target only, My
+// profile's without one: an open flow of another application never decides what a sign-out ends.
+// "" for the authorization endpoint and RP-initiated logout, which look up the session of the
+// client they name themselves.
+func (h *handler) pageApp(r *http.Request) (app, ret string, err error) {
 	switch r.URL.Path {
 	case "/":
-		return auth.AppProfile, nil
+		return auth.AppProfile, "", nil
 	case "/oauth2/authorize", "/oauth2/logout":
-		return "", nil
+		return "", "", nil
 	}
-	ret := r.Form.Get("return")
-	if ret == "" {
+	if r.Method == http.MethodPost {
+		ret = r.PostForm.Get("return")
+	} else {
+		ret = r.URL.Query().Get("return")
+	}
+	if ret == "" && r.URL.Path != "/logout" {
 		ret = h.auth.FlowReturn(flowOf(r))
 	}
-	return h.appOf(r.Context(), safeReturn(ret))
+	ret = safeReturn(ret)
+	app, err = h.appOf(r.Context(), ret)
+	return app, ret, err
 }
 
 // lookup finds the browser's session for app ("": none looked up). A cookie that names no valid
@@ -475,13 +489,17 @@ func (v *view) Initials() string {
 	return b.String()
 }
 
-// SignOutURL is where the top bar's "Sign out" leads: /logout for the page's return target, the
-// application whose session the menu shows; plain /logout (My profile) for any target but an
-// authorization request, which alone names another application.
+// SignOutURL is where the top bar's "Sign out" leads: /logout for the return target of the
+// application whose session the menu shows (the page's, the flow's, or the one the page was
+// looked up for); plain /logout (My profile) for any target but an authorization request, which
+// alone names another application.
 func (v *view) SignOutURL() string {
 	ret := v.Return
 	if ret == "" && v.Flow != nil {
 		ret = v.Flow.Return
+	}
+	if ret == "" && v.st != nil {
+		ret = v.st.ret
 	}
 	if _, ok := authorizeQuery(ret); !ok {
 		return "/logout"

@@ -442,23 +442,32 @@ func (s *Service) completeLogin(ctx context.Context, u directory.User, stamp str
 		}
 		made := false
 		if keep != nil {
-			upd := map[string]any{"amr": amr, "factors": m.Factors, "proved_at": sess.ProvedAt, "last_seen_at": now,
-				"ip": sess.IP, "user_agent": sess.UserAgent}
+			// Updated only while it is still under this browser's old or new token: a sign-in in
+			// another tab that moved it to its own token meanwhile keeps it, and this sign-in makes
+			// a new session under its token instead of updating one its cookie would not name.
+			upd := map[string]any{"token_hash": th, "amr": amr, "factors": m.Factors, "proved_at": sess.ProvedAt,
+				"last_seen_at": now, "ip": sess.IP, "user_agent": sess.UserAgent}
 			if !m.StepUp {
 				upd["auth_time"], upd["expires_at"] = sess.AuthTime, sess.ExpiresAt
 			}
-			if err := tx.Model(&Session{}).Where("id = ?", *keep).Updates(upd).Error; err != nil {
-				return err
+			res := tx.Model(&Session{}).Where("id = ? AND token_hash IN ?", *keep, []string{old, th}).Updates(upd)
+			if res.Error != nil {
+				return res.Error
 			}
-			var n int64
-			if err := tx.Model(&Session{}).Where("id = ?", *keep).Count(&n).Error; err != nil {
-				return err
+			made, sess.ID = res.RowsAffected == 1, *keep
+			if !made {
+				// MySQL counts changed rows, not matched ones: a row already holding every value
+				// (the same second) is still this browser's when it is under the new token now.
+				var n int64
+				if err := tx.Model(&Session{}).Where("id = ? AND token_hash = ?", *keep, th).Count(&n).Error; err != nil {
+					return err
+				}
+				made = n == 1
 			}
-			made, sess.ID = n == 1, *keep
 		}
 		if !made {
 			if keep != nil {
-				sess.ID = uuid.Must(uuid.NewV7()) // ended meanwhile by another request
+				sess.ID = uuid.Must(uuid.NewV7()) // ended or moved meanwhile by another request
 			}
 			if err := tx.Create(&sess).Error; err != nil {
 				return err
@@ -541,10 +550,18 @@ func (s *Service) BrowserHasSession(ctx context.Context, cookie string) (bool, e
 // (idle and absolute limits, user active), without touching it: a background check is not the
 // user being active.
 func (s *Service) SessionValid(ctx context.Context, id uuid.UUID) (bool, error) {
+	return s.sessionValid(ctx, id, "")
+}
+
+// sessionValid is SessionValid for a session of the application app ("": any).
+func (s *Service) sessionValid(ctx context.Context, id uuid.UUID, app string) (bool, error) {
 	var sess []Session
 	gdb := s.db.WithContext(ctx)
 	if err := gdb.Where("id = ?", id).Limit(1).Find(&sess).Error; err != nil || len(sess) == 0 {
 		return false, err
+	}
+	if app != "" && sess[0].App != app {
+		return false, nil
 	}
 	now := s.ts()
 	if !s.alive(sess[0], now) {
@@ -558,20 +575,16 @@ func (s *Service) SessionValid(ctx context.Context, id uuid.UUID) (bool, error) 
 }
 
 // UseSession is SessionValid for a use of the session by its user elsewhere (the admin host): it
-// checks the same rules and refreshes last_seen_at at most once a minute, as Session does.
-func (s *Service) UseSession(ctx context.Context, id uuid.UUID) (bool, error) {
-	ok, err := s.SessionValid(ctx, id)
+// checks the same rules, and that the session is for the application app, and refreshes
+// last_seen_at at most once a minute, as Session does.
+func (s *Service) UseSession(ctx context.Context, id uuid.UUID, app string) (bool, error) {
+	ok, err := s.sessionValid(ctx, id, app)
 	if err != nil || !ok {
 		return false, err
 	}
 	now := s.ts()
 	return true, s.db.WithContext(ctx).Model(&Session{}).
 		Where("id = ? AND last_seen_at <= ?", id, now.Add(-time.Minute)).Update("last_seen_at", now).Error
-}
-
-// Logout ends a session.
-func (s *Service) Logout(ctx context.Context, sessionID uuid.UUID) error {
-	return s.db.WithContext(ctx).Where("id = ?", sessionID).Delete(&Session{}).Error
 }
 
 // Sessions lists the user's sessions, for every application, newest first.
