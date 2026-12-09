@@ -84,8 +84,13 @@ type consentForm struct {
 	Scopes  []string  `json:"sc"`
 }
 
-// answered is a consent question taken as answered with Allow: the scopes the page showed.
-type answered struct{ shown []string }
+// answered is a consent question taken as answered with Allow: the scopes the page showed, and the
+// session and user the page was sealed for, which the browser's session must still be.
+type answered struct {
+	shown   []string
+	session uuid.UUID
+	user    uuid.UUID
+}
 
 // Answer judges a post of the consent form (design.md Decision 8): sealed is its request field,
 // csrfOK whether its form token matches the browser token, sessionFor the browser's session lookup
@@ -144,7 +149,7 @@ func (s *Service) Answer(ctx context.Context, sealed string, csrfOK bool, sessio
 		out.Request = form.Request
 		return out, nil
 	}
-	out, err := s.authorize(ctx, q, sessionFor, &answered{shown: form.Scopes})
+	out, err := s.authorize(ctx, q, sessionFor, &answered{shown: form.Scopes, session: form.Session, user: form.User})
 	out.Request = form.Request
 	return out, err
 }

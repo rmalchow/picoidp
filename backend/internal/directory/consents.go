@@ -43,9 +43,13 @@ func ConsentOf(tx *gorm.DB, userID, clientID uuid.UUID) (*Consent, error) {
 	return &c, nil
 }
 
-// lockUserRow locks the user's common row until tx ends, so that the consent stores and withdrawals
-// of one user run one after the other (design.md Decision 15); SQLite's immediate transaction
-// already holds the write lock. A user that does not exist is ErrNotFound.
+// lockUserRow locks the user's directory_objects row (kind user) until tx ends, so that the consent
+// stores and withdrawals of one user run one after the other (design.md Decision 15); SQLite's
+// immediate transaction already holds the write lock. A user that does not exist is ErrNotFound.
+//
+// Lock order: the user's row is taken first in a transaction that touches consents, before the
+// consents row and, in a revoke or a code issued with its consent, the grants rows. Every such
+// transaction takes them in this order, so two of them never wait on each other in a cycle.
 func lockUserRow(tx *gorm.DB, userID uuid.UUID) error {
 	var o objectRow
 	return mapErr(tx.Clauses(lockUpdate).Select("id").Where("id = ? AND kind = ?", userID, KindUserN).Take(&o).Error, ErrNotFound)
@@ -53,18 +57,18 @@ func lockUserRow(tx *gorm.DB, userID uuid.UUID) error {
 
 // StoreConsent adds scopes to the user's stored consent to the client, inside tx: the union of what
 // was stored and scopes, inserted when there was none and updated only when it grew, recorded then as
-// consent.grant with the scopes after and the scopes added. It reports whether the set grew. Nothing
-// is retried: the user's row lock serialises concurrent stores, so none is lost.
-func (s *Service) StoreConsent(tx *gorm.DB, actor Actor, userID, clientID uuid.UUID, scopes []string) (bool, error) {
+// consent.grant with the scopes after and the scopes added. It returns the stored set after the union
+// and whether it grew. Nothing is retried: the user's row lock serialises concurrent stores, so none is lost.
+func (s *Service) StoreConsent(tx *gorm.DB, actor Actor, userID, clientID uuid.UUID, scopes []string) ([]string, bool, error) {
 	if !actor.valid() {
-		return false, ErrNoActor
+		return nil, false, ErrNoActor
 	}
 	if err := lockUserRow(tx, userID); err != nil {
-		return false, err
+		return nil, false, err
 	}
 	cur, err := ConsentOf(tx, userID, clientID)
 	if err != nil {
-		return false, err
+		return nil, false, err
 	}
 	var have []string
 	if cur != nil {
@@ -79,7 +83,7 @@ func (s *Service) StoreConsent(tx *gorm.DB, actor Actor, userID, clientID uuid.U
 		}
 	}
 	if len(added) == 0 && cur != nil {
-		return false, nil
+		return have, false, nil
 	}
 	slices.Sort(union)
 	slices.Sort(added)
@@ -91,9 +95,9 @@ func (s *Service) StoreConsent(tx *gorm.DB, actor Actor, userID, clientID uuid.U
 			Updates(map[string]any{"scope": row.Scope, "granted_at": row.GrantedAt}).Error
 	}
 	if err != nil {
-		return false, mapErr(err, ErrNotFound)
+		return nil, false, mapErr(err, ErrNotFound)
 	}
-	return true, s.record(tx, actor, "consent.grant", userID, KindUser, &clientID,
+	return union, true, s.record(tx, actor, "consent.grant", userID, KindUser, &clientID,
 		map[string]any{"scope": row.Scope, "added": strings.Join(added, " ")})
 }
 

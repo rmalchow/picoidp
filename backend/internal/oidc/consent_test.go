@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 
 	"gitlab.rand0m.me/share/idp/backend/internal/auth"
@@ -460,5 +461,83 @@ func TestConsentNotLookedUp(t *testing.T) {
 			t.Errorf("introspection: %v %v", m, err)
 		}
 		isCode(t, "authorize", f.decide(request(f.wiki), sess))
+	})
+}
+
+// TestConsentAnswerBound: an answer counts only for the session and the user its page was sealed
+// for; without a session the request goes to the sign-in, storing nothing.
+func TestConsentAnswerBound(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := setup(t, gdb)
+		notes := f.asking("notes", directory.ClientInput{})
+		_, sess := f.login("")
+		q := request(notes)
+		f.page(q, sess, "openid")
+		ans := &answered{shown: []string{"openid"}, session: sess.ID, user: sess.UserID}
+		_, other := f.login("")
+		otherUser := *sess
+		otherUser.UserID = f.bobID(t)
+		for name, s := range map[string]*auth.Session{"other session": other, "other user": &otherUser} {
+			if _, err := f.s.authorize(ctx, q, anyApp(s), ans); !errors.Is(err, ErrConsentForm) {
+				t.Errorf("%s: %v, want ErrConsentForm", name, err)
+			}
+		}
+		res, err := f.s.authorize(ctx, q, anyApp(nil), ans)
+		if err != nil || res.Outcome != SignIn {
+			t.Errorf("no session: %+v %v, want the sign-in", res, err)
+		}
+		if f.stored(notes) != "" || f.grants() != 0 {
+			t.Error("stored or issued")
+		}
+		isCode(t, "the sealed session", must(f.s.authorize(ctx, q, anyApp(sess), ans)))
+	})
+}
+
+// bobID creates a user bob and returns his id.
+func (f *fx) bobID(t *testing.T) uuid.UUID {
+	t.Helper()
+	u, err := f.dir.CreateUser(ctx, directory.System, directory.RootID, directory.UserInput{Username: "bob", Email: "bob@example.org", Enabled: true})
+	f.must(err)
+	return u.ID
+}
+
+func must[T any](v T, err error) T {
+	if err != nil {
+		panic(err)
+	}
+	return v
+}
+
+// TestConsentStoreCovers: the union stored is judged inside the code's transaction; one that no
+// longer covers the effective scopes (the consent read before was revoked meanwhile) rolls back the
+// consent and the code alike.
+func TestConsentStoreCovers(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := setup(t, gdb)
+		notes := f.asking("notes", directory.ClientInput{})
+		_, sess := f.login("")
+		r := &authRequest{client: notes, redirectURI: notes.RedirectURIs[0], scope: "openid profile groups", challenge: strings.Repeat("a", 43)}
+		actor := directory.Actor{ID: f.alice.ID, Name: f.alice.Username}
+		eff := []string{"openid", "profile", "groups"}
+		// Read before: groups stored, the page showed openid profile; the revoke left nothing.
+		code, covered, err := f.s.codeWithConsent(ctx, r, sess, actor, []string{"openid", "profile"}, eff)
+		if err != nil || covered || code != "" {
+			t.Fatalf("not covered: %q %v %v", code, covered, err)
+		}
+		if f.stored(notes) != "" || f.grants() != 0 || len(f.events("consent.grant")) != 0 {
+			t.Error("the rolled-back transaction kept something")
+		}
+		// Stored still there: the union covers, consent and code are kept.
+		f.must(gdb.Transaction(func(tx *gorm.DB) error {
+			_, _, err := f.dir.StoreConsent(tx, actor, f.alice.ID, notes.ID, []string{"groups", "openid"})
+			return err
+		}))
+		code, covered, err = f.s.codeWithConsent(ctx, r, sess, actor, []string{"openid", "profile"}, eff)
+		if err != nil || !covered || code == "" {
+			t.Fatalf("covered: %v %v", covered, err)
+		}
+		if got := f.stored(notes); got != "groups openid profile" || f.grants() != 1 {
+			t.Errorf("stored %q, %d grants", got, f.grants())
+		}
 	})
 }

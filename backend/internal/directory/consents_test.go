@@ -23,7 +23,7 @@ func TestStoredConsents(t *testing.T) {
 			t.Helper()
 			var grew bool
 			if err := gdb.Transaction(func(tx *gorm.DB) (err error) {
-				grew, err = s.StoreConsent(tx, as, alice.ID, notes.ID, scopes)
+				_, grew, err = s.StoreConsent(tx, as, alice.ID, notes.ID, scopes)
 				return err
 			}); err != nil {
 				t.Fatal(err)
@@ -87,7 +87,7 @@ func TestStoredConsents(t *testing.T) {
 		store("openid")
 		bs := Actor{ID: bob.ID, Name: bob.Username}
 		if err := gdb.Transaction(func(tx *gorm.DB) error {
-			_, err := s.StoreConsent(tx, bs, bob.ID, notes.ID, []string{"openid"})
+			_, _, err := s.StoreConsent(tx, bs, bob.ID, notes.ID, []string{"openid"})
 			return err
 		}); err != nil {
 			t.Fatal(err)
@@ -123,7 +123,7 @@ func TestConcurrentConsentStores(t *testing.T) {
 				wg.Go(func() {
 					<-start
 					errs[i] = gdb.Transaction(func(tx *gorm.DB) error {
-						_, err := s.StoreConsent(tx, as, alice.ID, notes.ID, []string{"openid", sc})
+						_, _, err := s.StoreConsent(tx, as, alice.ID, notes.ID, []string{"openid", sc})
 						return err
 					})
 				})

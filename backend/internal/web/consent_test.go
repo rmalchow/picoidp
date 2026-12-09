@@ -475,3 +475,63 @@ func TestImplicitConsentAdmin(t *testing.T) {
 		}
 	})
 }
+
+// TestConsentExpiredForm: a page left open for 61 minutes, answered with a matching token, leads back
+// to the sealed request (303), max_age kept, without the mark; nothing is stored.
+func TestConsentExpiredForm(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := newOIDCFixture(t, gdb)
+		notes := withNotes(t, f, directory.ClientInput{})
+		b := f.browser(t)
+		req := notesURL("max_age", "86400")
+		b.send("POST", "/login", url.Values{"login": {"alice"}, "password": {testPassword}, "return": {req}})
+		_, csrf, sealed := b.consentPage(req)
+		// The same form as sealed 61 minutes ago (valid for 60), its request carrying a mark.
+		var form map[string]any
+		if err := testKeys.Open(kek.ConsentForm, sealed, &form); err != nil {
+			t.Fatal(err)
+		}
+		form["r"] = form["r"].(string) + "&" + oidc.ChoiceParam + "=mark"
+		old, err := testKeys.Seal(kek.ConsentForm, form, oidc.ConsentFormTTL-61*time.Minute)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, answer := range []string{"allow", "deny"} {
+			resp := b.post(csrf, old, answer)
+			u := location(t, resp)
+			if resp.StatusCode != 303 || u.Path != "/oauth2/authorize" || u.Query().Get("max_age") != "86400" || u.Query().Has(oidc.ChoiceParam) {
+				t.Errorf("%s on an expired form: %d %s", answer, resp.StatusCode, u)
+			}
+		}
+		if f.storedConsent(t, "alice", notes) != "" {
+			t.Error("an expired form stored a consent")
+		}
+	})
+}
+
+// TestConsentReplayedElsewhere: alice's sealed form posted from bob's browser, which holds no session
+// for notes and its own form token: Allow leads to the sign-in, Deny answers access_denied on the
+// registered redirect URI; nothing is stored.
+func TestConsentReplayedElsewhere(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := newOIDCFixture(t, gdb)
+		notes := withNotes(t, f, directory.ClientInput{})
+		a := f.browser(t)
+		req := notesURL()
+		a.send("POST", "/login", url.Values{"login": {"alice"}, "password": {testPassword}, "return": {req}})
+		_, _, sealed := a.consentPage(req)
+		b := f.browser(t)
+		b.send("POST", "/login", url.Values{"login": {"bob"}, "password": {testPassword}, "return": {"/profile/"}})
+		csrf := csrfToken(b.value(cookieName))
+		if u := location(t, b.post(csrf, sealed, "allow")); u.Path != "/login" {
+			t.Errorf("allow: %s, want the sign-in", u)
+		}
+		u := location(t, b.post(csrf, sealed, "deny"))
+		if !strings.HasPrefix(u.String(), notesCB+"?") || u.Query().Get("error") != "access_denied" || u.Query().Get("state") != "xyz" {
+			t.Errorf("deny: %s", u)
+		}
+		if f.storedConsent(t, "alice", notes) != "" || f.storedConsent(t, "bob", notes) != "" {
+			t.Error("a replayed form stored a consent")
+		}
+	})
+}

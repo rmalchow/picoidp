@@ -179,6 +179,11 @@ func (s *Service) authorize(ctx context.Context, q url.Values, sessionFor func(a
 	if err != nil {
 		return Result{}, err
 	}
+	// An answer counts only for the session and user its page was sealed for; without a session the
+	// request goes on to the sign-in as any other.
+	if ans != nil && sess != nil && (sess.ID != ans.session || sess.UserID != ans.user) {
+		return Result{}, ErrConsentForm
+	}
 	r := &authRequest{client: c, redirectURI: q.Get("redirect_uri"), state: q.Get("state"), nonce: q.Get("nonce"), maxAge: -1}
 
 	// 2. Everything else, answered on the redirect URI.
@@ -355,9 +360,9 @@ func (s *Service) authorize(ctx context.Context, q url.Values, sessionFor func(a
 	// 6. Consent, for a client that asks (client-consent design.md Decisions 3, 6): the page unless
 	// the stored consent covers the effective scopes and prompt has no consent; answered with Allow,
 	// the union of stored and shown is stored with the code when it covers them, else the page again.
-	var store []string
+	var store, eff []string
 	if asksConsent(c) {
-		eff := EffectiveScopes(c, r.scope)
+		eff = EffectiveScopes(c, r.scope)
 		stored, err := directory.ConsentOf(s.db.WithContext(ctx), sess.UserID, c.ID)
 		if err != nil {
 			return Result{}, err
@@ -381,26 +386,53 @@ func (s *Service) authorize(ctx context.Context, q url.Values, sessionFor func(a
 		}
 	}
 
-	// 7. The code, with the consent it was allowed under in the same transaction.
-	var code string
-	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if store != nil {
-			if _, err := s.dir.StoreConsent(tx, directory.Actor{ID: u.ID, Name: u.Username}, sess.UserID, c.ID, store); err != nil {
-				return err
-			}
-		}
-		var err error
-		code, err = s.issueCode(tx, r, sess)
-		return err
-	})
+	// 7. The code, with the consent it was allowed under in the same transaction. A consent revoked
+	// between the read above and the store leaves a union that may no longer cover: then nothing is
+	// kept and the page asks again.
+	code, covered, err := s.codeWithConsent(ctx, r, sess, directory.Actor{ID: u.ID, Name: u.Username}, store, eff)
 	if err != nil {
 		return Result{}, err
+	}
+	if !covered {
+		form, err := s.sealConsent(keep(stepUpURL), sess, eff)
+		if err != nil {
+			return Result{}, err
+		}
+		return Result{Outcome: Consent, ClientName: c.Name, Scopes: eff, Form: form}, nil
 	}
 	kv := []string{"code", code, "iss", s.issuer}
 	if r.state != "" {
 		kv = append(kv, "state", r.state)
 	}
 	return Result{Outcome: Redirect, URL: withParams(r.redirectURI, kv...), ClientName: c.Name}, nil
+}
+
+// errNotCovered rolls back a code whose stored consent no longer covers its effective scopes.
+var errNotCovered = errors.New("oidc: consent does not cover the request")
+
+// codeWithConsent issues the code in one transaction with storing the scopes store (none: nothing
+// stored) for the session's user and the request's client. The union stored is judged against eff
+// inside the transaction, under the user's row lock: when it does not cover it, the transaction rolls
+// back and covered is false.
+func (s *Service) codeWithConsent(ctx context.Context, r *authRequest, sess *auth.Session, actor directory.Actor, store, eff []string) (code string, covered bool, err error) {
+	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if store != nil {
+			union, _, err := s.dir.StoreConsent(tx, actor, sess.UserID, r.client.ID, store)
+			if err != nil {
+				return err
+			}
+			if !covers(union, eff) {
+				return errNotCovered
+			}
+		}
+		var err error
+		code, err = s.issueCode(tx, r, sess)
+		return err
+	})
+	if errors.Is(err, errNotCovered) {
+		return "", false, nil
+	}
+	return code, err == nil, err
 }
 
 // issueCode stores a new grant holding the code, valid for 60 seconds.
