@@ -62,8 +62,8 @@ the name. For an active account without a first factor, one with no password and
 sign in on its own for the return target, whose address may receive sign-in codes, it SHALL continue with the code step for a
 `sign-in` code. Every other name SHALL be answered alike, in content, flow cookie size and timing: a
 redirect to `/login/password` carrying the return target.
-`GET /login/password` SHALL show the same page for every name but for the name itself: the name with a
-link back to the first page ("Not you?"), a hidden field holding the name with
+`GET /login/password` SHALL show the same page for every name but for the name itself: the name as
+the chip of the sign-in page wording, leading back to the first page, a hidden field holding the name with
 `autocomplete="username"`, a password field, the passkey sign-in on the same condition, and "Forgot your password?". Without a
 valid pending sign-in flow at that step, `/login/password` SHALL redirect to `/login` with the return target. `POST
 /login/password` SHALL check the password for the cookie's name, and `POST /login` with a name and a
@@ -133,7 +133,7 @@ verified it SHALL create no session and SHALL continue with the code step for a 
 
 #### Scenario: Password page
 - **WHEN** the password page is served for `alice` and for `nobody`
-- **THEN** both pages are the same but for the name, and each holds the name in a hidden field with `autocomplete="username"` and offers "Not you?"
+- **THEN** both pages are the same but for the name, and each holds the name in a hidden field with `autocomplete="username"` and shows it as a chip leading back to `/login`, read by assistive technology as "Not alice?" and "Not nobody?"
 
 #### Scenario: Password on the second page
 - **WHEN** no second factor is required and alice, who has no second factor and a verified email, posts her password to `/login/password` with her flow cookie
@@ -1081,14 +1081,13 @@ SHALL NOT be logged. Each send SHALL record a `signin.code.send` event naming it
 - **THEN** at most five are compared and carl's code is ended
 
 ### Requirement: Code step
-`/login/code` SHALL say "Check your email" and that the code is valid for 10 minutes, without naming the
-address, and SHALL say why the code is asked by what asked for it, never by anything about the account
-beyond what the page sequence already showed: to reset the password after "Forgot your password?",
-that the account has no password yet for another `sign-in` code, to make sure it is the user for a
-`confirm` code, and as the second step for a `second-factor` code. It SHALL take
-the code, offer sending a new code and offer a way back to `/login`. It SHALL
-work without scripts. An empty code SHALL be answered with 401 and not counted. A wrong code SHALL be
-answered with 401 and no session. A correct `sign-in` code SHALL continue with the second-factor step for
+`/login/code` SHALL say "Check your email", without naming the address and without saying why the code
+is asked or how long it is valid, so that the page is the same whatever asked for the code and whether
+or not an account has the name. It SHALL take the code, offer sending a new code and offer a way back
+to `/login`: the flow's name as the chip of the sign-in page wording where the flow holds a name, and
+"Cancel" otherwise. It SHALL work without scripts. An empty code SHALL be answered with 401 and not
+counted. A wrong code SHALL be answered with 401, no session and an error saying that a code is valid
+for 10 minutes. A correct `sign-in` code SHALL continue with the second-factor step for
 a user with a second factor and otherwise with the new-password step; a correct `confirm` code SHALL
 continue with the enrolment step where it applies, else complete the sign-in with the methods and factor
 kinds of the flow's earlier steps; a correct
@@ -1111,13 +1110,17 @@ from one client address it SHALL start nothing.
 - **WHEN** carl was mailed a `second-factor` code, `mail_fallback` is switched off, and carl posts the code
 - **THEN** no session is created and he is sent to `/login`
 
-#### Scenario: Why the code, after Forgot
-- **WHEN** "Forgot your password?" is pressed for `alice` and for a name no account has
-- **THEN** both code pages say "To reset your password, enter the code we sent. Valid for 10 minutes."
+#### Scenario: Same page whatever asked for the code
+- **WHEN** "Forgot your password?" is pressed for `alice` and for a name no account has, and carl is mailed a `sign-in` code
+- **THEN** the three code pages say "Check your email" with no sentence under it, and differ only in the name on the chip
+
+#### Scenario: Wrong code
+- **WHEN** carl posts a wrong code to `/login/code`
+- **THEN** the response is 401 and the page says "That code was not accepted. A code is valid for 10 minutes.", the code field marked invalid
 
 #### Scenario: New code notice
 - **WHEN** carl asks for a new code, whether or not a mail goes out
-- **THEN** the page says "If we can reach your address, a new code is on its way (at most one a minute, a few a day). Use the newest code you got, and check your spam folder."
+- **THEN** the page says "If we can reach your address, a new code is on its way. Use the newest one."
 
 ### Requirement: Forgot password
 "Forgot your password?" on `/login/password` SHALL be a form posted to `/login/forgot`, counted per client
@@ -1137,7 +1140,8 @@ password is written; the new-password step SHALL follow.
 ### Requirement: New password step
 `/login/password-new` SHALL be reached only after a correct `sign-in` code, or the password of an
 enrolment link naming `password`, and the second-factor step when the user has a second factor. It SHALL
-say "Choose a password", show the user's username, state the password rules, and hold the username in a hidden field with
+say "Choose a password", show the user's username as the chip of the sign-in page wording, state the
+password rules as a hint under the new password field that describes the field, and hold the username in a hidden field with
 `autocomplete="username"` and two password fields with `autocomplete="new-password"`. A password the
 rules accept and repeated alike SHALL be written, add the kind `password` and the method `pwd`, and
 the sign-in SHALL continue with the enrolment step where it applies, else complete with the methods
@@ -1154,7 +1158,7 @@ with 400 and write nothing.
 
 #### Scenario: Username shown
 - **WHEN** bea, who signed in for the first time with her email address, reaches "Choose a password"
-- **THEN** the page says "Your username is bea.tanaka133."
+- **THEN** the page's chip shows `bea.tanaka133`, and the new password field is described by "At least 8 characters. Not your name or email."
 
 ### Requirement: Email verification by code
 A user's address SHALL become verified only through a sign-up link or a correct mail code. A sign-in
@@ -1245,7 +1249,7 @@ short page saying that this account cannot sign in to the application, with a wa
 
 #### Scenario: Only a passkey counts
 - **WHEN** a second factor is required with `second_factor_methods` `[passkey]`, and bob, who has a password and a TOTP secret, signs in for crm with both
-- **THEN** the sign-in says that a passkey is required and offers only adding one
+- **THEN** the enrolment page is headed "Add a passkey" and offers only adding one
 
 #### Scenario: Methods narrowed by the application
 - **WHEN** `second_factor_methods` is `[totp, passkey]`, Harbor requires a second factor with `second_factor_methods` `[passkey]`, and alice, who has only a password and a verified address, signs in for Harbor and passes the confirm code
@@ -1322,9 +1326,10 @@ once the user chooses an authenticator app or a passkey.
 ### Requirement: Enrolment links
 `GET /login?enrol=` with `password`, `totp`, `passkey`, `second-factor` or `proof` SHALL serve the first
 sign-in page and change nothing; while the browser holds a session for the return target's application
-it SHALL show that session's user's name with "Cancel" in place of the name field. In place of the sign-in page's heading, message and sign-up link it SHALL say what the
-link is for ("Change your password", "Confirm it's you", …) and, unless it only proves, that the user
-confirms it is them first. Its form SHALL start a sign-in that asks the first factor and one held factor as
+it SHALL show that session's user's name as the chip of the sign-in page wording, leading where
+"Cancel" leads, in place of the name field. In place of the sign-in page's heading, message and
+sign-up link its heading SHALL say what the link is for ("Change your password", "Confirm it's you",
+…), with no sentence under it. Its form SHALL start a sign-in that asks the first factor and one held factor as
 always, then adds what the link names where its method is among the server's `second_factor_methods`,
 then makes the session for the return target's application as a sign-in does. `proof` ("Confirm it's
 you") SHALL add nothing beyond what the sign-in itself requires: the session records the held factor
@@ -1355,11 +1360,11 @@ session for another application SHALL neither lock the flow nor be changed by it
 
 #### Scenario: Says what it is for
 - **WHEN** alice, signed in, opens `/login?enrol=password&return=/profile/security` while sign-up is open and a theme sets a heading and a message
-- **THEN** the page says "Change your password" and "First confirm it's you.", without the theme's heading and message and without "No account? Create one"
+- **THEN** the page is headed "Change your password" with no sentence under it, shows alice's chip read as "Cancel, alice", and has neither the theme's heading and message nor "Create account"
 
 #### Scenario: Session of another application
 - **WHEN** alice's browser holds only her session for wiki and opens `/login?enrol=password&return=/profile/security`
-- **THEN** the page shows the name field, not alice's name with "Cancel"
+- **THEN** the page shows the name field, not alice's chip
 
 ### Requirement: Page top bar
 Every server-rendered page SHALL begin with a top bar across the window's full width, drawn to the same
@@ -1395,7 +1400,7 @@ directly below the bar.
 - **THEN** the card starts directly below the top bar, not centred in the window
 
 ### Requirement: Form errors
-A page's error SHALL be shown below its heading and introduction, above its form. When the error is about
+A page's error SHALL be shown below its heading, above its form. When the error is about
 one input, that input SHALL be marked invalid to assistive technology, described by the error, and drawn
 with the error colour.
 
@@ -1490,4 +1495,50 @@ an application SHALL be treated as signed out there, whatever other sessions it 
 #### Scenario: Unknown client in the return target
 - **WHEN** alice signs in at `/login?return=/oauth2/authorize?client_id=nosuch…`
 - **THEN** the session made is for My profile
+
+### Requirement: Sign-in page wording
+The server-rendered sign-in, sign-up and notice pages SHALL say what is asked or shown by what they
+show: one heading, the controls of one question, and no explanatory sentence under the heading, except
+one short sentence for what the page cannot show (that only a passkey is accepted where a held factor
+is left out, what an application requires of a signed-in user). A page that continues a flow for a
+known name SHALL show that name at the top of the card as a chip, a link holding the name's initial and
+the name, leading where the page's way back leads, which it replaces, and named to assistive technology
+by "Not" and the name, or "Cancel" and the name where the way back leaves for the return target (an
+enrolment link of a signed-in user); a chip without a name SHALL read "Back". Every icon SHALL be
+hidden from assistive technology beside visible words, or carry an accessible name of its own. Further
+detail SHALL be given only in the page's error or notice, or in an accessible name where assistive
+technology needs words the eye does not. The primary action SHALL be the full-width button under the
+input.
+
+#### Scenario: Name as a chip
+- **WHEN** the password page is served for `alice` with the return target `/profile/`
+- **THEN** the card begins with a link to `/login?return=%2Fprofile%2F` showing `A` and `alice`, read as "Not alice?", and the page has no other link back to `/login`
+
+#### Scenario: Locked name
+- **WHEN** alice, signed in, opens `/login?enrol=totp&return=/profile/security`
+- **THEN** the chip shows `alice`, leads to `/profile/security` and is read as "Cancel, alice"
+
+#### Scenario: Locked name on later pages
+- **WHEN** alice, signed in and holding a TOTP secret, follows `/login?enrol=password&return=/profile/security` and reaches `/login/mfa` after her password, or bob, signed in with his password alone and holding no second factor, follows `/login?enrol=totp&return=/profile/security` and reaches `/login/code` for the confirm code
+- **THEN** that page's chip leads to `/profile/security` and is read as "Cancel, alice" or "Cancel, bob"
+
+#### Scenario: Name not held
+- **WHEN** the password page is served for a name over its maximum, held as an empty name
+- **THEN** its chip shows "Back" and no initial, and leads to `/login`
+
+#### Scenario: No explanation under the heading
+- **WHEN** the authenticator app's set-up page is served
+- **THEN** it shows the heading "Add an authenticator app", the QR code, the key behind "Can't scan? Show the key" and the field "Code from your app", and no sentence under the heading
+
+#### Scenario: Detail in the error
+- **WHEN** a wrong code is posted to `/login/code`
+- **THEN** the error, not the page before it, says that a code is valid for 10 minutes
+
+#### Scenario: Decorative icons
+- **WHEN** the code page is served
+- **THEN** its envelope icon is hidden from assistive technology, and the code field's accessible name is "Code, 6 digits"
+
+#### Scenario: Refused by an application
+- **WHEN** bob, signed in for wiki, is refused by wiki's client gate
+- **THEN** the 403 page shows a no-entry sign hidden from assistive technology, bob's avatar or initials with his display name and username, "No access to Team wiki" and "Sign out", and no further sentence
 
