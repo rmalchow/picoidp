@@ -9,7 +9,7 @@ The OpenID Connect provider: discovery and signing keys, client settings and aut
 type `code`, response mode `query`, the grant types `authorization_code`, `refresh_token` and
 `client_credentials`, the PKCE method `S256`, the signing algorithm `RS256`, the client authentication
 methods `client_secret_basic`, `client_secret_post` and `none`, the supported scopes, claims, `acr` values
-(`pwd`, `mfa`) and `prompt` values (`none`, `login`), the `iss` parameter in authorization responses, and
+(`pwd`, `mfa`) and `prompt` values (`none`, `login`, `select_account`), the `iss` parameter in authorization responses, and
 that neither request objects nor the claims parameter are supported.
 
 #### Scenario: Grant types
@@ -20,10 +20,14 @@ that neither request objects nor the claims parameter are supported.
 - **WHEN** `IDP_BASE_URL` is `https://www.idp.acmealias.org`
 - **THEN** `issuer` is `https://www.idp.acmealias.org` and every endpoint URL starts with it
 
+#### Scenario: Prompt values
+- **WHEN** the discovery document is requested
+- **THEN** `prompt_values_supported` is exactly `none`, `login` and `select_account`
+
 ### Requirement: Client settings
 A client SHALL be confidential or public, and SHALL carry redirect URIs, post-logout redirect URIs, its
-allowed grant types, an optional launch URL, an optional logo, a groups-claim mode and optional token
-lifetimes. Every
+allowed grant types, an optional launch URL, an optional logo, a groups-claim mode, whether it asks for the
+account at every authorization, and optional token lifetimes. Every
 redirect, post-logout and launch URL SHALL be an absolute URL without fragment, with scheme `https`, or
 `http` when the host is `localhost` or a loopback address. The allowed grant types SHALL be a non-empty
 subset of `authorization_code`, `refresh_token` and `client_credentials`; `refresh_token` SHALL require
@@ -95,7 +99,8 @@ included; no other `acr_values` value SHALL be honoured. A request whose require
 SHALL be answered by a redirect with `error=access_denied`, saying that no second factor is enabled
 for this application, before any other check. The session it judges SHALL be the browser's session for
 its client, the admin app's for `idp-admin`; the browser's sessions for other applications SHALL NOT
-count. It SHALL send the browser to `/login`, with the request as return target, when the browser holds
+count. A request that asks for the account SHALL be decided under the account choice for authorization
+before that session is used. It SHALL send the browser to `/login`, with the request as return target, when the browser holds
 no valid session for the client, where the `authentication` rules decide whether the browser's
 remembered sign-in is resumed. It SHALL force a sign-in, sending the browser to `/login` with
 `prompt=login` beside the request as return target, so that the sign-in page neither offers nor resumes
@@ -114,7 +119,8 @@ lead to the enrolment choice, which offers "Email me a code instead" beside the 
 holding no factor that counts, as a fresh sign-in would. With `prompt=none`, every case that would need the browser,
 a resume of a remembered sign-in included, SHALL instead redirect with `error=login_required`;
 `prompt=none` combined with another value SHALL be
-refused as `invalid_request`; other `prompt` values SHALL be ignored. An admitted request SHALL
+refused as `invalid_request`; `select_account` SHALL be honoured under the account choice for
+authorization; other `prompt` values SHALL be ignored. An admitted request SHALL
 redirect with `code`, `state` and `iss`.
 
 #### Scenario: Not signed in
@@ -892,4 +898,84 @@ factor SHALL have only its methods offered and counted.
 #### Scenario: Break-glass for the admin app
 - **WHEN** `IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR=false` is set, `second_factor_required` is off, and alice holds a session of `password`
 - **THEN** her session meets the admin app's requirement
+
+### Requirement: Account choice for authorization
+An authorization request SHALL ask for the account when its client has `ask_every_time` on or its
+`prompt` includes `select_account`. A request that asks SHALL be answered from the browser's session
+for its client only when it carries a valid choice mark for that session's user. Otherwise, once its
+requirement is found meetable, it SHALL send the browser to `/login` with the request as return
+target, keeping `max_age` as a sign-in without a session does, or, where the sign-in is forced, to
+`/login` with `prompt=login` and the request without `max_age` as return target; with `prompt=none`
+it SHALL instead redirect with `error=login_required` when the browser holds no valid session for the
+client or the sign-in would be forced, and with `error=account_selection_required` otherwise. A
+choice mark SHALL be the parameter `idp_chosen`, a value only the idp can make, bound to one user and
+to the request without `idp_chosen`, `prompt=login` and `max_age`, valid for one hour, and made only
+on the user's answer under the `authentication` capability; no response of the authorization endpoint
+SHALL make one. A mark that does not verify, has expired or names another user than the session's
+SHALL be treated as absent. A request answered on a valid mark SHALL be answered as a request that
+does not ask, and every return target it leads to (the step-up, an enrolment link, "Confirm it's
+you", the sign-out of the refusal page) SHALL keep the mark. A request that asks SHALL be refused with
+`invalid_request` ("request too long") when its return target with `max_age` and a mark, as the
+pending sign-in flow stores it (JSON), would exceed the flow's return limit of 1024 bytes. The mark
+SHALL NOT be sent to the client.
+
+#### Scenario: Asked although signed in
+- **WHEN** Harbor has `ask_every_time` on and alice's browser holds her valid session for Harbor, and Harbor requests an authorization
+- **THEN** the response redirects to `/login` with Harbor's request as return target, the return target carries no `idp_chosen`, and no code is issued
+
+#### Scenario: Asked by the request
+- **WHEN** wiki has `ask_every_time` off, alice's browser holds her valid session for wiki, and wiki requests an authorization with `prompt=select_account`
+- **THEN** the response redirects to `/login` with the request, `prompt=select_account` included, as return target
+
+#### Scenario: No mark without an answer
+- **WHEN** Harbor asks every time and its request is sent by a program without cookies, or by alice's browser holding her session for Harbor and her remembered cookie
+- **THEN** no response of the authorization endpoint, its redirect's `Location` included, carries `idp_chosen`
+
+#### Scenario: Not asked again
+- **WHEN** alice chose her card on the account choice for Harbor's request and the browser returns to that request with the mark made for her, holding her valid session for Harbor
+- **THEN** a code is issued without a form
+
+#### Scenario: Mark of another user
+- **WHEN** Harbor's request carries a valid mark made for alice and the browser's session for Harbor is deploy-bot's
+- **THEN** the mark is treated as absent and the response redirects to `/login` with the request
+
+#### Scenario: Not asked after a step-up
+- **WHEN** Harbor asks every time and requires a second factor, and alice, remembered with the factors `password`, presses her card on the account choice
+- **THEN** the request with her mark redirects to the step-up with a return target keeping the mark, and after her authenticator's code a code is issued without the account choice
+
+#### Scenario: A new request asks again
+- **WHEN** alice was given a code for Harbor after choosing her account, and Harbor then sends a new authorization request with another `state` and code challenge
+- **THEN** the response redirects to `/login` with the new request
+
+#### Scenario: Mark of another request
+- **WHEN** a mark made for alice and one request of Harbor is added to another request of Harbor while she holds her session for Harbor
+- **THEN** the mark is treated as absent and the response redirects to `/login`
+
+#### Scenario: Expired mark
+- **WHEN** the browser returns to Harbor's request with a mark made for alice 61 minutes ago
+- **THEN** the response redirects to `/login` with the request
+
+#### Scenario: Silent check, signed in
+- **WHEN** Harbor asks every time, alice's browser holds her valid session for Harbor, and Harbor requests an authorization with `prompt=none` and `state=xyz`
+- **THEN** the response redirects to the redirect URI with `error=account_selection_required` and `state=xyz`
+
+#### Scenario: Silent check, signed out
+- **WHEN** Harbor asks every time, alice is remembered, her browser holds no session for Harbor, and Harbor requests an authorization with `prompt=none`
+- **THEN** the response redirects to the redirect URI with `error=login_required`
+
+#### Scenario: select_account with none
+- **WHEN** wiki requests an authorization with `prompt=none select_account`
+- **THEN** the response redirects to the redirect URI with `error=invalid_request`
+
+#### Scenario: Forced sign-in that asks
+- **WHEN** Harbor asks every time and requests an authorization with `max_age=0`
+- **THEN** the response redirects to `/login` with `prompt=login` and a return target without `max_age`, and after the sign-in, which adds a mark for the user signed in, a code is issued without the account choice
+
+#### Scenario: No room for the mark
+- **WHEN** Harbor asks every time and requests an authorization whose return target with its `max_age` and a mark would be 1025 bytes long as the sign-in flow stores it, with `state=xyz`
+- **THEN** the response redirects to the redirect URI with `error=invalid_request` and `state=xyz`
+
+#### Scenario: Mark not sent to the client
+- **WHEN** the request with its mark issues a code
+- **THEN** the redirect to Harbor carries `code`, `state` and `iss`, and no `idp_chosen`
 

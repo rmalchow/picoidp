@@ -191,8 +191,8 @@ The top bar SHALL always show a logo: the theme's, or else the built-in logo dra
 accent. Beside it, it SHALL show the wordmark as text only when a theme sets one, and no text otherwise;
 on a narrow window the text SHALL be hidden. In the dark colour scheme a theme's logo SHALL be drawn on a
 light plate. The heading
-SHALL replace the sign-in page's heading, and the message SHALL be shown under it on the sign-in page,
-line breaks kept. The accent SHALL colour buttons, links and the focus ring, with the text colour the
+SHALL replace the sign-in page's heading, and the message SHALL be shown under it on the sign-in page, except in
+its account choice, line breaks kept. The accent SHALL colour buttons, links and the focus ring, with the text colour the
 accent contrast rule gives on accent fills in light and dark mode; other shades SHALL be derived from it,
 not stored, and text drawn in a shade of the accent SHALL have a contrast of at least 4.5:1, and a graphic
 drawn in a shade of the accent at least 3:1, against what it is drawn on. A background SHALL fill
@@ -245,6 +245,10 @@ SHALL be identical to the page without theming.
 #### Scenario: Client back to Roboto Condensed
 - **WHEN** the default theme has the font `noto-sans` and crm's theme the font `roboto-condensed`
 - **THEN** crm's sign-in page draws its text in Roboto Condensed and the default's pages in Noto Sans
+
+#### Scenario: No message in the account choice
+- **WHEN** the default theme has the message `Use your company account.` and the account choice is served for Harbor's request
+- **THEN** the page shows the heading and not the message
 
 ### Requirement: Theme files
 The idp SHALL serve without authentication, for `{key}` being `default` or a client's object id, the
