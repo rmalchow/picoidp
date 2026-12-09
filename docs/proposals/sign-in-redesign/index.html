@@ -197,8 +197,15 @@ by the application. Each field can only tighten:</p>
       <li>an invalid or missing signature drops the remembered entry and shows the password page with the
         name filled in</li>
     </ul>
-    Each application resumes once, silently, with one redirect.
+    Each application resumes once, silently, with one redirect. Without JavaScript the remembered
+    sign-in cannot be used, and the password page is shown (accepted by the owner).
   </li>
+  <li><strong>The sign-in page shows the remembered sign-in</strong> above the name field, as "Continue as
+    alice" with a <strong>Forget</strong> button. Continue resumes it by signature. Forget ends it, and
+    the page shows the name field alone.</li>
+  <li><strong>"Sign out"</strong> in an application ends that application's sign-in (and its grants) and
+    lands on the sign-in page. There the remembered entry offers Continue or Forget (owner, 2026-12-09).
+    My profile › Security also offers "Forget this browser".</li>
   <li><strong>What that buys:</strong>
     <ul>
       <li>A copied remembered cookie is worthless on another machine.</li>
@@ -239,7 +246,8 @@ by the application. Each field can only tighten:</p>
       <li>with it ticked, the other account becomes the remembered one</li>
     </ul>
     Nothing is swapped or restored.</li>
-  <li><strong>"Forget"</strong> on the chooser and in My profile ends the remembered sign-in.</li>
+  <li><strong>"Forget"</strong> on the chooser, on the sign-in page and in My profile ends the remembered
+    sign-in.</li>
   <li><strong>Consent</strong> per client and user, with the client switch "implicit consent", comes after
     the upgrade and before the code. It is reshaped from <code>client-consent</code>, keeping its review
     fixes: effective scopes, checked at use, the session-bound form.</li>
@@ -269,10 +277,7 @@ by the application. Each field can only tighten:</p>
 <div class="open">
 <h2>Open</h2>
 <ul>
-  <li><strong>Resume with scripts off:</strong> signing needs JavaScript. Without it the remembered sign-in
-    cannot be used, and the password page is shown. Acceptable?</li>
-  <li><strong>Sign-out:</strong> "Sign out" in an application's menu ends that application's sign-in.
-    Should it also offer "Forget me on this browser", or leave that to My profile and the chooser?</li>
+  <li>Nothing left from the owner's questions. Next: split into OpenSpec changes (<code>changes.html</code>).</li>
 </ul>
 </div>
 </main>

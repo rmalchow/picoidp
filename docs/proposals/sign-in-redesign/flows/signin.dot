@@ -2,8 +2,10 @@ digraph G {
 graph [rankdir=TB, fontname="Helvetica", fontsize=11, nodesep=0.28, ranksep=0.32, bgcolor="transparent", pad=0.1];
 node [shape=box, style="rounded", fontname="Helvetica", fontsize=11, color="#8a93a3", margin="0.18,0.06"];
 edge [fontname="Helvetica", fontsize=10, color="#8a93a3", arrowsize=0.7];
-login [label="/login\nname (+ passkey button\nif passkey_first_factor)", style="rounded,bold"];
+login [label="/login\n[remembered: Continue as alice · Forget]\nname (+ passkey button\nif passkey_first_factor)", style="rounded,bold"];
 pk [label="Passkey as first factor\n(with PIN / biometric)"];
+res [label="resume alice (flow 14)", style="rounded,dashed", color="#2f5fd0", fontcolor="#2f5fd0"];
+fgt [label="Forget: remembered sign-in ends,\npage shows the name field only"];
 which [label="account has a\nfirst factor?", shape=diamond, style="", margin="0.02,0.02", fontsize=10];
 mailS [label="sign-in code", shape=note, style="", color="#b7791f", fontcolor="#b7791f"];
 code [label="/login/code\nenter the code", style="rounded,bold"];
@@ -26,6 +28,9 @@ ret [label="Return target\n(application request, My profile, …)", shape=box, s
 
 login -> which [label="name"]
 login -> pk [label="passkey"]
+login -> res [label="Continue as alice"]
+login -> fgt [label="Forget"]
+fgt -> login
 which -> mailS [label="no password, no first-factor passkey,\naddress may get codes"]
 which -> pw [label="otherwise\n(and every unknown name)"]
 mailS -> code

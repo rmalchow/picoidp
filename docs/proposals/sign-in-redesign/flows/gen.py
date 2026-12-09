@@ -131,8 +131,10 @@ user holds</strong> (their pick, if they hold several), then whatever the target
 decides the kind of sign-in. Without it, the sign-in is valid <strong>only for the application it was
 made for</strong> (My profile and the admin app are applications too).</p>""",
 r"""
-login :page /login\nname (+ passkey button\nif passkey_first_factor)
+login :page /login\n[remembered: Continue as alice · Forget]\nname (+ passkey button\nif passkey_first_factor)
 pk [label="Passkey as first factor\n(with PIN / biometric)"];
+res :ref resume alice (flow 14)
+fgt [label="Forget: remembered sign-in ends,\npage shows the name field only"];
 which :q account has a\nfirst factor?
 mailS :mail sign-in code
 code :page /login/code\nenter the code
@@ -155,6 +157,9 @@ ret [label="Return target\n(application request, My profile, …)", shape=box, s
 
 login -> which [label="name"]
 login -> pk [label="passkey"]
+login -> res [label="Continue as alice"]
+login -> fgt [label="Forget"]
+fgt -> login
 which -> mailS [label="no password, no first-factor passkey,\naddress may get codes"]
 which -> pw [label="otherwise\n(and every unknown name)"]
 mailS -> code
@@ -192,6 +197,8 @@ tmpS -> ret
 <tr><td>dora: address not verified</td><td>name → password → confirm code → in</td></tr>
 <tr><td>erin: passkey with PIN, <code>passkey_first_factor</code> on</td><td>passkey button → in (two factors)</td></tr>
 <tr><td>alice lost her phone</td><td>name → password → recovery code → confirm code → offer of a replacement factor → in</td></tr>
+<tr><td>alice is remembered; she signed out of the wiki</td><td>/login shows "Continue as alice" with "Forget"; Continue resumes by signature, no password</td></tr>
+<tr><td>shared machine, alice is done</td><td>Forget on /login: the remembered sign-in ends</td></tr>
 <tr><td>unknown name</td><td>name → password page → "wrong password", exactly like a wrong password</td></tr>
 </table>""")
 
@@ -446,29 +453,32 @@ slide -> r1 [style=dashed]
 
 # ---------------------------------------------------------------------------------------------
 flow("signout", "11. Sign-out, Forget, and RP-initiated logout",
-"""<p>Sign-out acts on the sign-in in use; Forget on one listed sign-in. An application's logout with an
-ID token hint acts on the sign-in that token came from when this browser holds it, so leaving Harbor as
-deploy-bot never signs alice out.</p>""",
+"""<p>"Sign out" ends the sign-in of the application it is pressed in and lands on the sign-in page. There
+the remembered sign-in, if any, is shown as "Continue as alice" with a <strong>Forget</strong> button,
+which ends it. An application's own logout (with an ID token hint) acts on the sign-in that token came
+from, so leaving Harbor never touches My profile or the remembered sign-in.</p>""",
 r"""
-a [label="/logout (account menu of an app)"];
-b [label="Forget (chooser, My profile)"];
+a [label="Sign out (an app's account menu)"];
 c [label="Application sends\n/oauth2/logout?id_token_hint=…"];
-q1 :page Sign out of this app?\n(+ Forget me on this browser)
-e1 :ok that sign-in ends,\nits grants in applications too
-hint :q hint's sid is a sign-in\nthis browser holds?
-q2 :page Also sign out of Harbor?\nfor the hint's sign-in
-q3 :page Sign out? (the sign-in in use)
-stay [label="Stay signed in:\nonly Harbor's sign-ins in it end"];
+e1 [label="that app's sign-in ends,\nits grants too"];
+login :page /login\n[Continue as alice · Forget]\nname field
+fg :ok remembered sign-in ends\n(Forget)
+cont :ref resume alice (flow 14)
+q2 :page Sign out of Harbor?
+hint :q hint names a sign-in\nthis browser holds?
 out :ok that sign-in ends\nredirect post-logout URI
+stay [label="Stay signed in:\nnothing ends, back to the app"];
+prof [label="My profile › Security:\nForget this browser,\nend sign-ins"];
 
-a -> q1 -> e1
-b -> e1
+a -> e1 -> login
+login -> fg [label="Forget"]
+login -> cont [label="Continue"]
 c -> hint
 hint -> q2 [label="yes"]
-hint -> q3 [label="no"]
+hint -> login [label="no: nothing to end"]
 q2 -> out [label="Sign out"]
 q2 -> stay [label="Stay"]
-q3 -> out
+prof -> fg
 """)
 
 # ---------------------------------------------------------------------------------------------
