@@ -11,13 +11,14 @@ const source = readFileSync(new URL('../../backend/internal/web/static/remember.
 
 // An in-memory IndexedDB: one database of object stores of Maps; values kept by reference, as a
 // structured clone of a CryptoKey keeps the key.
-function fakeIndexedDB() {
+function fakeIndexedDB({ hang = false, racing = null } = {}) {
   const dbs = new Map();
   const later = (fn) => setTimeout(fn, 0);
   return {
     dbs,
     open(name) {
       const req = {};
+      if (hang) return req; // never answers
       later(() => {
         let fresh = false;
         if (!dbs.has(name)) {
@@ -35,9 +36,17 @@ function fakeIndexedDB() {
                 later(() => { r.result = stores.get(s).get(k); r.onsuccess && r.onsuccess(); });
                 return r;
               },
-              put(v, k) {
-                stores.get(s).set(k, v);
-                later(() => tx.oncomplete && tx.oncomplete());
+              // add: another tab's pair (racing) lands first, as in a race between two tabs.
+              add(v, k) {
+                const r = {};
+                if (racing && !stores.get(s).has(k)) stores.get(s).set(k, racing);
+                if (stores.get(s).has(k)) {
+                  later(() => { r.error = { name: 'ConstraintError' }; r.onerror && r.onerror({ preventDefault() {} }); });
+                } else {
+                  stores.get(s).set(k, v);
+                  later(() => tx.oncomplete && tx.oncomplete());
+                }
+                return r;
               },
             });
             return tx;
@@ -92,7 +101,7 @@ function page({ forms, box = null, resume = null, crypto = webcrypto, indexedDB 
     },
     querySelectorAll: (sel) => (sel === 'form' ? forms : []),
   };
-  const ctx = { document, TextEncoder, btoa, atob, Promise, setTimeout, Uint8Array };
+  const ctx = { document, TextEncoder, btoa, atob, Promise, setTimeout, clearTimeout, Uint8Array };
   if (crypto) ctx.crypto = crypto;
   if (indexedDB) ctx.indexedDB = indexedDB;
   ctx.window = ctx;
@@ -216,4 +225,72 @@ test('data-manual waits for the button', async () => {
   form.press();
   await settle(ctx);
   assert.ok(form.posted && fromB64u(form.posted.signature).length === 64);
+});
+
+test('an IndexedDB that never answers counts as none after 2 seconds', async () => {
+  const { ctx, label } = boxPage({ indexedDB: fakeIndexedDB({ hang: true }) });
+  const t0 = Date.now();
+  await settle(ctx);
+  assert.equal(label.hidden, true);
+  assert.ok(Date.now() - t0 >= 1900 && Date.now() - t0 < 4000);
+  const resume = resumePage({ indexedDB: fakeIndexedDB({ hang: true }) });
+  await settle(resume.ctx);
+  assert.equal(resume.form.button.hidden, false);
+  assert.equal(resume.form.posted, null);
+});
+
+test('submits are held only while the box is ticked and its key is on its way', async () => {
+  const { ctx, box, main } = boxPage();
+  main.press(); // before anything: unticked, posts at once
+  assert.ok(main.posted);
+  main.posted = null;
+  await settle(ctx);
+  box.toggle();
+  box.toggle(); // unticked again while the key is fetched: not held
+  main.press();
+  assert.ok(main.posted);
+  assert.equal(main.posted.remember_key, '');
+  main.posted = null;
+  box.toggle();
+  await settle(ctx);
+  main.press(); // ticked, key ready: not held
+  assert.ok(main.posted && main.posted.remember_key);
+});
+
+test('a key another tab stored first is used (ConstraintError)', async () => {
+  const theirs = await webcrypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+  const { ctx, box, main } = boxPage({ indexedDB: fakeIndexedDB({ racing: theirs }) });
+  await settle(ctx);
+  box.toggle();
+  await settle(ctx);
+  const want = Buffer.from(await webcrypto.subtle.exportKey('spki', theirs.publicKey)).toString('base64url');
+  assert.equal(main.elements.remember_key.value, want);
+});
+
+test('passkey.js waits for idpRemember.ready at most 2 seconds', async () => {
+  const passkey = readFileSync(new URL('../../backend/internal/web/static/passkey.js', import.meta.url), 'utf8');
+  const run = async (ready) => {
+    let click;
+    const form = fakeForm({ credential: {} });
+    form.dataset = { passkey: '{}' };
+    form.button = { addEventListener: (ev, fn) => { click = fn; } };
+    form.querySelector = (sel) => (sel === 'button' ? form.button : { hidden: true });
+    const document = { querySelectorAll: (sel) => (sel === 'form[data-passkey]' ? [form] : []) };
+    const ctx = {
+      document, setTimeout, Promise, JSON,
+      PublicKeyCredential: { parseRequestOptionsFromJSON: (o) => o },
+      navigator: { credentials: { get: async () => ({ toJSON: () => ({ id: 'x' }) }) } },
+      idpRemember: { ready },
+    };
+    ctx.window = ctx;
+    vm.createContext(ctx);
+    vm.runInContext(passkey, ctx);
+    const t0 = Date.now();
+    await click();
+    return { posted: form.posted, ms: Date.now() - t0 };
+  };
+  const quick = await run(Promise.resolve());
+  assert.ok(quick.posted && quick.ms < 500);
+  const stuck = await run(new Promise(() => {}));
+  assert.ok(stuck.posted && stuck.ms >= 1900 && stuck.ms < 4000);
 });

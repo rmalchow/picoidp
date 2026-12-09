@@ -8,22 +8,19 @@
   var DB = 'idp-remember';
   var STORE = 'keys';
   var KEY = 'browser';
+  // OPEN_WAIT bounds the opening of the key store: a browser whose IndexedDB never answers (blocked
+  // or broken) counts as one without a key store.
+  var OPEN_WAIT = 2000;
   var ready = Promise.resolve();
-  var pending = false;
-  // passkey.js awaits ready before it posts a passkey sign-in.
+  // passkey.js waits for ready (for a moment at most) before it posts a passkey sign-in.
   window.idpRemember = {
     get ready() {
       return ready;
     }
   };
   function track(p) {
-    var mine = p.then(function () {}, function () {}).then(function () {
-      if (ready === mine) {
-        pending = false;
-      }
-    });
+    var mine = p.then(function () {}, function () {});
     ready = mine;
-    pending = true;
     return mine;
   }
 
@@ -41,28 +38,46 @@
       r.onerror = function () { reject(r.error); };
     });
   }
-  // open is the key store, or null where the browser has no WebCrypto or no usable IndexedDB.
+  // open is the key store, or null where the browser has no WebCrypto, no usable IndexedDB, or an
+  // IndexedDB that does not answer within OPEN_WAIT.
   function open() {
     if (!window.crypto || !window.crypto.subtle || !window.indexedDB) {
       return Promise.resolve(null);
     }
+    var opened;
     try {
       var r = window.indexedDB.open(DB, 1);
       r.onupgradeneeded = function () { r.result.createObjectStore(STORE); };
-      return request(r).catch(function () { return null; });
+      opened = request(r).catch(function () { return null; });
     } catch (e) {
       return Promise.resolve(null);
     }
+    var timer;
+    var late = new Promise(function (resolve) { timer = setTimeout(function () { resolve(null); }, OPEN_WAIT); });
+    return Promise.race([opened, late]).then(function (d) {
+      clearTimeout(timer);
+      return d;
+    });
   }
   function load(db) {
     return request(db.transaction(STORE, 'readonly').objectStore(STORE).get(KEY));
   }
-  function save(db, pair) {
+  // add stores a new pair; where another tab stored one first (ConstraintError), that one is used.
+  function add(db, pair) {
     var tx = db.transaction(STORE, 'readwrite');
-    tx.objectStore(STORE).put(pair, KEY);
+    var r = tx.objectStore(STORE).add(pair, KEY);
     return new Promise(function (resolve, reject) {
-      tx.oncomplete = function () { resolve(); };
-      tx.onerror = function () { reject(tx.error); };
+      r.onerror = function (e) {
+        if (r.error && r.error.name === 'ConstraintError') {
+          if (e && e.preventDefault) {
+            e.preventDefault();
+          }
+          resolve(load(db));
+        } else {
+          reject(r.error);
+        }
+      };
+      tx.oncomplete = function () { resolve(pair); };
     });
   }
 
@@ -79,6 +94,7 @@
     var forms = document.querySelectorAll('form');
     var db = null;
     var spki = null;
+    var fetching = 0; // keys being got or made: a submit with the box ticked waits for them
     function fill(name, value) {
       forms.forEach(function (form) {
         var field = form.elements[name];
@@ -94,17 +110,18 @@
           var pair = await load(db);
           if (!pair) {
             pair = await window.crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
-            await save(db, pair);
+            pair = await add(db, pair);
           }
           return b64url(await window.crypto.subtle.exportKey('spki', pair.publicKey));
         })();
         spki.catch(function () { spki = null; });
       }
+      fetching++;
       return spki.then(function (v) {
         if (box.checked) {
           fill('remember_key', v);
         }
-      });
+      }).finally(function () { fetching--; });
     }
     function changed() {
       fill('remember', box.checked ? '1' : '');
@@ -116,7 +133,7 @@
     }
     forms.forEach(function (form) {
       form.addEventListener('submit', function (e) {
-        if (!pending) {
+        if (!box.checked || fetching === 0) {
           return;
         }
         e.preventDefault();

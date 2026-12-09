@@ -42,8 +42,11 @@
         var options = PKC.parseRequestOptionsFromJSON(JSON.parse(form.dataset.passkey));
         var credential = await navigator.credentials.get({ publicKey: options });
         form.elements.credential.value = JSON.stringify(credential.toJSON());
-        // "Remember me": the browser key reaches this form too, once it is ready (remember.js).
-        await (window.idpRemember && window.idpRemember.ready);
+        // "Remember me": the browser key reaches this form too, once it is ready (remember.js);
+        // a key store that does not answer holds the sign-in up for 2 seconds at most.
+        if (window.idpRemember) {
+          await Promise.race([window.idpRemember.ready, new Promise(function (r) { setTimeout(r, 2000); })]);
+        }
         form.submit();
       } catch (e) {
         error.textContent = 'No passkey was used. ' + (form.dataset.passkeyHint ||
