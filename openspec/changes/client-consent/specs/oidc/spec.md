@@ -9,13 +9,18 @@ ask for consent except one whose `implicit_consent` is on and the built-in clien
 effective scopes of a request or grant SHALL be its granted scopes without `groups` while the client
 does not send groups, judged on the client as it stands at that time. With `prompt=none`, a request
 that would be answered with the consent page SHALL instead redirect with `error=consent_required`.
-`POST /oauth2/consent` SHALL answer the request the page's form carries as the authorization endpoint
-would answer it at that time with the consent question answered: where that answer is a code, Allow
-SHALL, in one transaction, store for the user and the client the union of the stored scopes and the
-scopes the page showed and issue the code, or SHALL answer with the consent page again when that union
-does not cover the request's effective scopes; Deny SHALL leave the stored consent unchanged and
-redirect with `error=access_denied`, `state` and `iss`; every other answer (a sign-in, a step-up, an
-enrolment page, a refusal) SHALL be given unchanged and SHALL store nothing.
+Once a post to `POST /oauth2/consent` passes the checks of the consent page, Deny, and an answer that
+is missing or other than Allow, SHALL leave the stored consent unchanged and redirect to the sealed
+request's redirect URI, while its client still registers it, with `error=access_denied`, `state` and
+`iss`, without judging the request again. Allow SHALL be answered as the authorization endpoint would
+answer the sealed request, its `max_age` and choice mark included, at that time with the consent
+question answered: where that answer is a code, Allow SHALL, in one transaction, store for the user and
+the client the union of the stored scopes and the scopes the page showed and issue the code, or SHALL
+answer with the consent page again when that union does not cover the request's effective scopes;
+every other answer (a sign-in, a step-up, an enrolment page, a refusal) SHALL be given unchanged and
+SHALL store nothing. Deviation: `prompt=consent` SHALL NOT ask for a client whose consent is implicit
+or for `idp-admin`, although OIDC Core §3.1.2.1 says the provider SHOULD prompt; their stored consent
+is never checked, so an answer would have no lasting effect.
 
 #### Scenario: First authorization asks
 - **WHEN** `notes` asks for consent, alice has never allowed it, and she signs in for `openid profile email`
@@ -73,6 +78,14 @@ enrolment page, a refusal) SHALL be given unchanged and SHALL store nothing.
 - **WHEN** alice's session for `notes` idles out while her consent page is open, and she chooses Allow
 - **THEN** the response redirects to `/login` with the request as return target, and no consent is stored
 
+#### Scenario: max_age exceeded while the page was open
+- **WHEN** `notes` requests `openid email` with `max_age=600` from alice's session for `notes` that authenticated 5 minutes earlier, and she chooses Allow on the consent page 10 minutes later
+- **THEN** the response redirects to `/login` with `prompt=login` and the request without `max_age` as return target, and no consent is stored
+
+#### Scenario: Answer missing
+- **WHEN** a post to `/oauth2/consent` that passes the checks of the consent page carries no `answer`
+- **THEN** the response redirects to the redirect URI with `error=access_denied`, and no consent is stored
+
 #### Scenario: Gate refuses while the page was open
 - **WHEN** alice is removed from the group through which `notes` admits her while her consent page is open, and she chooses Allow
 - **THEN** the response is the 403 page and no consent is stored
@@ -90,11 +103,14 @@ enrolment page, a refusal) SHALL be given unchanged and SHALL store nothing.
 - **THEN** her stored consent is `email openid`, and her next authorization for `openid email` issues a code without the consent page
 
 ### Requirement: Consent at use
-A code exchange, a refresh, a userinfo request and an introspection SHALL, for a client that asks
-for consent, succeed only while the user's stored consent covers the grant's effective scopes, decided
-at that time. A refused code exchange or refresh SHALL be answered with `invalid_grant`, a
-refused userinfo request with 401 and `WWW-Authenticate: Bearer error="invalid_token"`, and a refused
-introspection with `{"active": false}`.
+A code exchange, a refresh, a userinfo request and an introspection SHALL, where the token's client
+asks for consent, succeed only while the user's stored consent for that client covers the token's
+effective scopes, decided at that time: for a code or a refresh token, its grant's client and scopes;
+for an access token, its audience and its `scope`, whichever client calls. A refused code exchange or
+refresh SHALL be answered with `invalid_grant`, a refused userinfo request with 401 and
+`WWW-Authenticate: Bearer error="invalid_token"`, and a refused introspection with
+`{"active": false}`. A refused refresh SHALL leave its grant unchanged, so that its refresh token works
+again once the stored consent covers it.
 
 #### Scenario: Revoked
 - **WHEN** alice holds a refresh token and an unexpired access token of `notes`, and revokes her consent to `notes`
@@ -103,6 +119,14 @@ introspection with `{"active": false}`.
 #### Scenario: Switched from implicit
 - **WHEN** bob holds a refresh token of `gitlab` made while `gitlab` was implicit, holds no consent to it, and `gitlab` is switched to ask
 - **THEN** `gitlab`'s next refresh with that token is refused with `invalid_grant`, and his next authorization for `gitlab` shows the consent page
+
+#### Scenario: Allowed afterwards
+- **WHEN** `gitlab`'s refresh of bob's token was refused for want of consent, and bob then signs in to `gitlab` and allows it
+- **THEN** `gitlab`'s next refresh with that same token succeeds
+
+#### Scenario: Another client introspects
+- **WHEN** alice revoked her consent to `notes`, and the confidential client `wiki-api`, whose consent is implicit, introspects her unexpired access token of `notes`
+- **THEN** the response is `{"active": false}`
 
 #### Scenario: Groups sent later
 - **WHEN** alice allowed `crm`, which does not send groups, `openid groups`, holds a refresh token of it, and `crm` is set to send groups
@@ -218,7 +242,8 @@ passkey is the requirement's only method, linking to the enrolment link adding i
 as return target, without redirecting; where the requirement allows the mail fallback, the link SHALL
 lead to the enrolment choice, which offers "Email me a code instead" beside the passkey to a user
 holding no factor that counts, as a fresh sign-in would. With `prompt=none`, every case that would need the browser,
-a resume of a remembered sign-in included, SHALL instead redirect with `error=login_required`;
+a resume of a remembered sign-in included, SHALL instead redirect with `error=login_required`, except
+the consent page, answered under the consent requirement;
 `prompt=none` combined with another value SHALL be
 refused as `invalid_request`; `select_account` SHALL be honoured under the account choice for
 authorization and `consent` under the consent requirement; other `prompt` values SHALL be ignored.

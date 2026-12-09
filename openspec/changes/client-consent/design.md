@@ -235,7 +235,8 @@ it's you" step and carries no `implicit_consent` field, as it carries no `ask_ev
   client the stored consent is never checked, so Allow would store a row that changes nothing, and
   Deny would refuse one request while the next request without `prompt=consent` gets a code. A
   question whose answer has no lasting effect is worse than none. The administrator who marked the
-  client implicit has answered for its users; the "SHOULD" leaves room for that.
+  client implicit has answered for its users; the "SHOULD" leaves room for that. The Consent
+  requirement records it as a "Deviation:" so it is not mistaken for an oversight.
 - **`prompt=none`** with the page due answers `consent_required` (OIDC Core §3.1.2.6) on the redirect
   URI. It comes after every other `prompt=none` error of Decision 3, so `login_required` still wins
   when there is no session.
@@ -273,7 +274,8 @@ Top to bottom:
    under the input": there is no input, and the question has two equal answers.
 
 A **heading** read only by assistive technology, "Allow Notes?", so that a screen reader announces the
-question the eye reads from the layout. No theme message, no sentence. The page top bar keeps its
+question the eye reads from the layout; the page's `<title>` is the same text, so the browser tab says
+it too. `authentication` › Sign-in page wording names this as part of the consent page's exception. No theme message, no sentence. The page top bar keeps its
 account menu (`authentication` › Page top bar), since the browser holds a session for Notes; its "Sign
 out" is the way out for a user who sees somebody else's card.
 
@@ -299,39 +301,76 @@ with three fields:
 
 - `csrf`: **the form token bound to the browser token**, the one the sign-out form and S5's session
   card carry (`authentication` › Cross-site request forgery). Every sign-in in another tab issues a
-  new browser token, so a consent page loaded before it is refused with 403 as an expired form.
+  new browser token, so the token of a consent page loaded before it no longer matches (see the
+  checks below for what follows).
 - `request`: **the authorization request, sealed** with `kek.Keyring.Seal` under a new purpose
   `idp/consent-form`, valid for one hour. Sealed means encrypted and authenticated: the browser
   carries it but can neither read nor change it. Inside:
-  - the canonical request as received, the choice mark `idp_chosen` included (Decision 13),
+  - the request the code's `stepUpURL` is built from: the canonical request **with its `max_age`**,
+    plus the choice mark `idp_chosen` when the request was answered on one (Decision 13). Not the
+    bare `canonicalOf()` value, which drops `max_age`: a page left open past `max_age` must lead to
+    a forced sign-in, not to a code,
   - the id of the session the page was shown to (the browser's session for the client) and its user,
   - the effective scopes the page showed.
-- `answer`: `allow` or `deny`, the button pressed.
+- `answer`: `allow` or `deny`, the button pressed. A missing or unknown value counts as Deny.
 
-The handler checks, in this order: cross-origin (403); `csrf` against the browser token (403, expired
-form); the seal opens, has not expired, and, while the browser holds a valid session for the client,
-names that session (403, expired form). Then it **answers as `GET /oauth2/authorize` would answer the
-sealed request right now, with the consent question taken as answered**. `Authorize` gets a parameter
-for that instead of a second code path, so every check runs again: client, redirect URI, session,
-`max_age`, requirement, gate, proof.
+The handler checks, in this order:
+
+| Check | Fails → |
+|---|---|
+| cross-origin (`Sec-Fetch-Site`, `Origin`) | 403 |
+| the seal authenticates (`kek.Open`, or else `kek.OpenStale` to tell "expired" from "forged") | forged, altered, other key or purpose: 403 |
+| the browser holds no valid session for the client other than the sealed one | 403 |
+| the seal has not expired | 303 to the sealed request (with `max_age`, without `idp_chosen`) |
+| `csrf` matches the browser token | while the browser's session for the client is still the sealed one: 303 as above; otherwise 403, expired form |
+
+`oidc.Service.Answer` maps every error of `kek.Open` that `OpenStale` does not explain as expiry to
+one `ErrConsentForm`, so no error text from the keyring reaches a page.
+
+**Why a 303 for the stale cases.** A seal that still authenticates was made by the idp for this very
+form; only its age or the browser token's rotation is wrong. alice who left the page open over lunch,
+or signed in to the wiki in another tab as herself, did nothing wrong. Sending her back to the request
+(`GET /oauth2/authorize?…`, with `max_age`, so a sign-in that is now too old is forced) re-asks the
+current question with a fresh form, and stores nothing. `idp_chosen` is dropped from that redirect:
+the redirect is not the user's answer to an account choice (`oidc` › Account choice for authorization:
+no response of the authorization flow makes a mark except on the user's answer), and a request that
+asks for the account simply asks again. Forged seals, a different session for the client, and a
+token mismatch with the sealed session gone stay 403: there the form is not alice's current one.
+
+**Deny** is answered as soon as these checks pass: redirect to the sealed redirect URI, while the client
+still registers it, with `error=access_denied`, `state` and `iss`. Nothing is stored and nothing taken
+away; a stored consent from earlier stays (Revoke in My profile is the way to take back). Deny does not
+re-run the authorization: refusing needs no session, gate or requirement, and re-running would turn a
+"no" into a sign-in page when the session ended meanwhile.
+
+**Allow** is answered **as `GET /oauth2/authorize` would answer the sealed request right now, with the
+consent question taken as answered**. `Authorize` gets a parameter for that instead of a second code
+path, so every check runs again: client, redirect URI, session, `max_age`, account choice mark,
+requirement, gate, proof.
 
 - That answer is **a code**:
   - **Allow**: when stored ∪ shown covers the request's effective scopes *now*, the union is stored,
     `consent.grant` recorded if it grew, and the code issued, all in one transaction. When it does
     not (an administrator switched "Send groups claim" on while the page was open), the answer is
     the consent page again, now with "Groups". Allow never stores a scope the user was not shown.
-  - **Deny**: redirect with `error=access_denied`, `state` and `iss`. Nothing stored, nothing taken
-    away: a stored consent from earlier stays. Deny answers this request; Revoke in My profile is the
-    way to take back.
-- That answer is **anything else**: the session ended (→ `/login` with the request), the requirement
-  tightened (→ step-up), the gate now refuses (→ 403 page). It is given as is, and nothing is stored.
+- That answer is **anything else**: the session ended (→ `/login` with the request), `max_age` passed
+  (→ `/login` with `prompt=login`), the requirement tightened (→ step-up), the gate now refuses (→ 403
+  page). It is given as is, and nothing is stored.
+
+**Pages answering the post** are pages of the sealed request's client: `pageApp` in
+`backend/internal/web/web.go` gives `/oauth2/consent` no application up front (like
+`/oauth2/authorize`), and the shared render sets the page's application and return target from the
+sealed request, its mark included, so the client band, the theme (`theming` › Theme of a page) and the
+top bar's account menu with its "Sign out" (`authentication` › Page top bar) are those of the request.
 
 **Two tabs**, the case the session binding is for. alice's consent page for Notes is open in tab 1. In
 tab 2 she signs in as bob (say, for wiki). That sign-in issued a new browser token, and ended alice's
 sessions in this browser (`authentication` › Sessions: another user's sign-in ends them). She presses
-Allow in tab 1: the `csrf` token was made for the old browser token, so the post is refused with 403,
-and nothing is stored for alice or for bob. Without the token, the seal's session id would catch it:
-the browser's session for Notes, if any, is no longer the sealed one.
+Allow in tab 1: the `csrf` token was made for the old browser token and the sealed session is gone, so
+the post is refused with 403, and nothing is stored for alice or for bob. Had bob signed in for Notes
+itself, the browser's session for Notes would be bob's, not the sealed one: 403 as well. Had she
+signed in to the wiki *as alice*, her session for Notes would still be the sealed one: a 303 back to
+the request, which asks her again with a fresh form.
 
 Rejected:
 
@@ -354,18 +393,33 @@ Consent joins them, for clients that ask:
 | Use | Consent no longer covers the grant's effective scopes |
 |---|---|
 | code exchange | `invalid_grant` (and, as for every failed exchange, the grant ends) |
-| refresh | `invalid_grant` |
+| refresh | `invalid_grant`; the grant stays |
 | userinfo | 401, `WWW-Authenticate: Bearer error="invalid_token"` |
 | introspection | `{"active": false}` |
 
-"Effective at that time": the grant's scopes minus `groups` while the client does not send groups, as
-the client stands now. Three cases this settles:
+**Whose consent, for which scopes.** For a code or refresh token: the grant's client and the grant's
+scopes. For an access token at userinfo or introspection: the token's **audience** (`aud`, the client
+it was issued to) and the token's own `scope` claim, whichever client calls. Introspection is open to
+every confidential client, so judging the *caller* would be wrong: `wiki-api` (implicit) introspecting
+alice's access token of Notes must see `{"active": false}` once alice revoked Notes, whatever
+`wiki-api`'s own setting. "Effective at that time": those scopes minus `groups` while that client
+does not send groups, as the client stands now.
+
+**A refused refresh keeps the grant.** The refusal says "not now", not "never": bob's GitLab grant
+refused because GitLab was switched to asking works again once bob allows GitLab at his next sign-in.
+Ending the grant on refusal would gain nothing (the refusal repeats until consent covers it) and would
+make the order of "refresh, then sign in" matter. A refused *code exchange* still ends its grant, as
+every failed exchange does (`oidc` › Authorization code); a code lives 60 seconds anyway. Revoke ends
+grants explicitly (Decision 10).
+
+Three cases this settles:
 
 - **Revoked.** Revoke ends the grants (Decision 10), so refresh stops anyway; the check makes
   userinfo and introspection stop *at once* for an access token Notes still holds, instead of after
   its 5 minutes.
 - **Switched from implicit.** bob's GitLab grant made last month has no consent behind it. GitLab's
-  next refresh is refused, and his next sign-in asks him (Decision 4).
+  next refresh is refused, and his next sign-in asks him (Decision 4). Once he allows, the old refresh
+  token works again.
 - **Groups switched on.** `crm`'s grant of `openid groups` was effectively `openid`; now it is
   effectively `openid groups`, which alice never allowed: refused until she is asked.
 
@@ -440,14 +494,21 @@ browsers, factors.
   is remembered; Notes, never allowed, sends her to the idp; `/login` resumes her silently; the
   request comes back and shows the consent page. Once allowed, the next resume for Notes leads
   straight to a code: "no page to click" (flow 1's first case) holds again.
-- **S5, account choice and its mark.** The sealed request carries the request as received, its
-  `idp_chosen` included, and the post re-judges it, so a mark made when alice pressed her card is
-  still honoured after Allow and the account choice is not shown a second time. Walk: Harbor asks
-  every time and asks for consent; alice presses her card; the request returns with her mark; the
-  consent page shows her card; Allow; the re-judged request is answered on the mark: a code. If she
-  leaves the consent page open for more than an hour, both the mark and the seal have expired: the post
-  is refused as an expired form, nothing is stored, and Harbor's next request starts with the account
-  choice again. The mark never reaches the client (`oidc` › Account choice for authorization).
+- **S5, account choice and its mark.** The sealed request carries the request with its `max_age` and
+  its `idp_chosen`, and Allow re-judges it, so a mark made when alice pressed her card is still
+  honoured after Allow and the account choice is not shown a second time. Walk: Harbor asks every time
+  and asks for consent; alice presses her card; the request returns with her mark; the consent page
+  shows her card; Allow; the re-judged request is answered on the mark: a code. The mark and the seal
+  each last one hour but start at different moments: the mark when she pressed her card, the seal
+  when the consent page was served, a little later. So:
+  - Allow within the hour of both: a code.
+  - Allow after the mark expired but within the seal's hour: the re-judged request has no valid mark,
+    so the answer is the account choice (`/login` with the request), a "something else" answer;
+    nothing stored. She presses her card again, and the consent page comes back.
+  - Allow after the seal expired (the mark has too, being older): a 303 to Harbor's request without
+    `idp_chosen` (Decision 8), which starts with the account choice again; nothing stored.
+
+  The mark never reaches the client (`oidc` › Account choice for authorization).
 - **S1, the upgrade.** Comes before the consent step (Decision 3). A step-up answered while the
   consent page's post re-judges the request (the requirement tightened meanwhile) is a "something
   else" answer of Decision 8: given as is, nothing stored, and the request asks for consent again
@@ -459,17 +520,21 @@ browsers, factors.
   beside it like "Ask every time", in the same place whether viewed or edited. Off by default on the
   create page.
 - The admin API carries `implicit_consent` on every client answer, `false` unless created with `true`,
-  settable on creation and update, recorded in `client.update` like the other settings.
+  settable on creation and update, recorded in `client.create`'s detail and in `client.update` like
+  the other settings.
 - No admin view of users' consents (Non-goals).
 
 ### 15. Storing under concurrency
 
 Two tabs of alice allow Notes at the same moment, one for `openid email`, one for `openid profile`.
-The store reads the row with `SELECT … FOR UPDATE` (on SQLite the immediate transaction holds the write
-lock, `backend/migrations/README.md`), computes the union in Go, and updates it. When there is no row
-yet, both may try to insert; the loser gets a primary-key conflict and retries the transaction once,
-now finding the row. Result: `email openid profile`, two `consent.grant` events, nothing lost. No
-upsert, per the conventions table.
+The store first **locks the user's row** (`SELECT … FOR UPDATE` on `users`, the `lockUser` pattern
+of `backend/internal/auth/model.go`; SQLite's immediate transaction already holds the write lock),
+then reads the consent row, computes the union in Go, and inserts or updates it. The second
+transaction waits on the user's row, then finds the first one's result. Result: `email openid
+profile`, two `consent.grant` events, nothing lost, and no primary-key race on the first insert, since
+the lock is on a row that always exists. Revoke takes the same lock before deleting the consent and
+the grants, so a Revoke and an Allow of the same user never interleave. No upsert, per the
+conventions table.
 
 ## Risks / Trade-offs
 
@@ -498,4 +563,7 @@ None for the owner. Points a reviewer may want to weigh, with the choice made:
 
 - `prompt=consent` on implicit clients is not asked (Decision 6).
 - Revoke keeps sessions (Decision 10).
-- The seal's one hour matches the choice mark's, so that both expire together (Decision 13).
+- The seal lasts one hour like the choice mark, but they start at different moments; Decision 13
+  walks through each order of expiry.
+- Stale forms whose seal still authenticates get a 303 back to the request rather than a 403
+  (Decision 8).

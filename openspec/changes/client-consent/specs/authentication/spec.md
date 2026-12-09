@@ -6,18 +6,21 @@ downward arrow hidden from assistive technology, the user's card (avatar or else
 name and username, no control), one row for each effective scope of the request except `openid`, in
 the order `profile`, `email`, `groups`, `offline_access`, each an icon hidden from assistive technology
 beside its words (Name, Email, Groups, Stay signed in), and one form with the buttons Deny and Allow
-side by side, Allow the primary. Its heading SHALL be read only by assistive technology, asking
-whether to allow the client by its name. It SHALL show no theme message and no other text. The form
-SHALL post to `POST /oauth2/consent` the form token bound to the browser token, the answer, and the
-authorization request sealed by the idp together with the session the page was shown to, that
-session's user and the effective scopes shown, valid for one hour. The post SHALL be refused with 403
-as an expired form, storing nothing, when its form token does not match, when the sealed value does
-not open or has expired, and when the browser holds a valid session for the request's client other
-than the sealed one.
+side by side, Allow the primary. Its heading, read only by assistive technology, and its title SHALL
+ask whether to allow the client by its name. It SHALL show no theme message and no other text. The
+form SHALL post to `POST /oauth2/consent` the form token bound to the browser token, the answer, and,
+sealed by the idp for one hour, the authorization request with its `max_age` and choice mark, the
+session the page was shown to, that session's user and the effective scopes shown. A post SHALL be
+refused with 403, storing nothing, when it is cross-origin, when its sealed value does not
+authenticate as one the idp sealed for this form, and when the browser holds a valid session for the
+request's client other than the sealed one. A post whose sealed value has expired, or whose form token
+does not match while the browser's valid session for the client is the sealed one, SHALL store
+nothing and redirect with 303 to the sealed request with its `max_age` and without its choice mark;
+any other post whose form token does not match SHALL be refused with 403 as an expired form.
 
 #### Scenario: Page in few words
 - **WHEN** the consent page is served for `notes`, named `Notes`, and alice, display name `Alice Smith`, for `openid profile email offline_access`, under a theme that sets a message
-- **THEN** the card shows the band for `Notes`, an arrow, alice's card with `Alice Smith` and `alice`, the rows Name, Email and Stay signed in in that order, Deny and Allow, a heading read only by assistive technology as "Allow Notes?", and no message and no other sentence
+- **THEN** the card shows the band for `Notes`, an arrow, alice's card with `Alice Smith` and `alice`, the rows Name, Email and Stay signed in in that order, Deny and Allow, a heading read only by assistive technology as "Allow Notes?", the title "Allow Notes?", and no message and no other sentence
 
 #### Scenario: openid alone
 - **WHEN** the consent page is served for a request of `notes` for `openid`
@@ -31,9 +34,17 @@ than the sealed one.
 - **WHEN** alice's consent page for `notes` is open in one tab, she signs in as bob in another, and then chooses Allow in the first
 - **THEN** the post is refused with 403, and no consent is stored for alice or bob
 
+#### Scenario: Token stale, session unchanged
+- **WHEN** alice's consent page for `notes` is open in one tab, she signs in as alice for wiki in another, and then chooses Allow in the first
+- **THEN** no consent is stored and the response redirects with 303 to `notes`'s request, which shows the consent page again
+
 #### Scenario: Expired form
-- **WHEN** alice chooses Allow on a consent page served 61 minutes earlier
-- **THEN** the post is refused with 403 as an expired form and no consent is stored
+- **WHEN** alice chooses Allow on a consent page served 61 minutes earlier for Harbor's request with `max_age=86400` and her choice mark
+- **THEN** no consent is stored and the response redirects with 303 to Harbor's request with `max_age=86400` and without `idp_chosen`
+
+#### Scenario: Forged seal
+- **WHEN** a same-origin post to `/oauth2/consent` with a matching form token carries a value sealed under another key
+- **THEN** it is refused with 403 and no consent is stored
 
 ## MODIFIED Requirements
 
@@ -43,7 +54,7 @@ the browser marks it as cross-origin (`Sec-Fetch-Site`, or `Origin` not matching
 act on a session (sign-out, the session card of the account choice, and the consent form) SHALL also carry a token bound
 to the browser token, the same for the forms of every application in that browser, and SHALL be refused with 403 without a matching one; a form
 loaded before a sign-in in another tab issued a new browser token SHALL be refused that way, as an
-expired form. The forms of the sign-in page's remembered account (Continue and forget) SHALL also
+expired form, except a consent form, which SHALL be answered as the consent page requirement says. The forms of the sign-in page's remembered account (Continue and forget) SHALL also
 carry a token bound to that remembered sign-in's id under a key of the idp, which stays valid while the
 remembered sign-in does, and SHALL be refused with 403 without a matching one. The sign-in,
 second-factor, passkey sign-in, code, "Forgot your
@@ -111,8 +122,8 @@ hidden from assistive technology beside visible words, or carry an accessible na
 detail SHALL be given only in the page's error or notice, or in an accessible name where assistive
 technology needs words the eye does not. The primary action SHALL be the full-width button under the
 input, except on the account choice, which has no input and no such button: its cards are its controls,
-and it SHALL NOT show the theme's message; and except on the consent page, which has no input and
-whose Deny and Allow share one row.
+and it SHALL NOT show the theme's message; and except on the consent page, which has no input,
+whose Deny and Allow share one row, and whose heading is read only by assistive technology.
 
 #### Scenario: Name as a chip
 - **WHEN** the password page is served for `alice` with the return target `/profile/`
@@ -213,3 +224,41 @@ Content-Security-Policy.
 #### Scenario: Consent pages
 - **WHEN** the consent page for jellyfin's validated request is served, and its post is answered with the 403 page because the gate now refuses
 - **THEN** both pages show the band for `Jellyfin`, read as "Signing in to Jellyfin"
+
+### Requirement: Page top bar
+Every server-rendered page SHALL begin with a top bar across the window's full width, drawn to the same
+written values as the profile and admin apps' top bar: height, padding, bottom border, opaque background,
+no shadow. Its left SHALL hold the brand the theming capability defines, linking to `/`. When a page of the
+sign-in flow is rendered for a browser holding a valid session for the page's application, that of its
+return target, that of the client of the request a consent form carries, or for the session the
+response makes, its right SHALL hold
+the user's avatar, or else their initials, and display name as one control that opens, without script, a
+menu offering "My profile" (`/profile/`) and "Sign out" (`/logout`, carrying the page's return target
+when it has one); otherwise, and on the attributions page,
+which is the same for every visitor, the right SHALL be empty. The
+card SHALL stay below the bar, the client band inside the card; on a narrow window the card SHALL start
+directly below the bar.
+
+#### Scenario: Signed out
+- **WHEN** `/login` is served to a request without a session
+- **THEN** the top bar holds the brand and no account menu
+
+#### Scenario: Signed in
+- **WHEN** alice, signed in to My profile, opens `/logout`
+- **THEN** the top bar's right holds her avatar or initials and display name, opening a menu with "My profile" and "Sign out"
+
+#### Scenario: Signed in to another application only
+- **WHEN** alice's browser holds only a session for wiki and opens `/login?return=/profile/`
+- **THEN** the top bar holds the brand and no account menu
+
+#### Scenario: Session started by the page's response
+- **WHEN** bob completes his first authenticator in a sign-in and is shown his recovery codes
+- **THEN** that page carries the account menu
+
+#### Scenario: Phone
+- **WHEN** `/login` is shown 390 pixels wide
+- **THEN** the card starts directly below the top bar, not centred in the window
+
+#### Scenario: Page answering the consent form
+- **WHEN** alice, holding a session for `notes`, chooses Allow on the consent page and the post is answered with the consent page again
+- **THEN** that page's top bar holds her account menu, its "Sign out" carrying `notes`'s request as return target

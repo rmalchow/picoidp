@@ -2,8 +2,9 @@
 
 ### Requirement: Client consent setting
 A client SHALL carry `implicit_consent`, whether its users are never asked for consent, false unless
-set; the schema migration that adds it SHALL set it on every client existing at that time. Changes
-SHALL be recorded in the client's `client.update` event like its other settings. The built-in admin
+set; the schema migration that adds it SHALL set it on every client existing at that time. It SHALL
+be recorded in the client's `client.create` event and its changes in `client.update`, like its other
+settings. The built-in admin
 client SHALL carry none: it never asks.
 
 #### Scenario: New client
@@ -14,14 +15,18 @@ client SHALL carry none: it never asks.
 - **WHEN** a database holding the clients `gitlab` and `harbor` is migrated to the schema that adds `implicit_consent`
 - **THEN** both have `implicit_consent` on, and a client created afterwards without naming it has it off
 
+#### Scenario: Recorded on creation
+- **WHEN** the client `notes` is created with `implicit_consent` on
+- **THEN** its `client.create` event records `implicit_consent` true
+
 #### Scenario: Switch audited
 - **WHEN** `gitlab`'s `implicit_consent` is switched off
 - **THEN** a `client.update` event records `implicit_consent` from true to false
 
 ### Requirement: Stored consents
 The directory SHALL store at most one consent per user and client: the consented scopes and when that
-set last grew. Storing a consent SHALL keep every scope stored before, and concurrent stores for the
-same user and client SHALL keep the union of all of them. A store that adds a scope SHALL be recorded
+set last grew. Storing a consent SHALL keep every scope stored before; stores and withdrawals for one user SHALL
+take effect one after the other, so that concurrent stores keep the union of all of them. A store that adds a scope SHALL be recorded
 as a `consent.grant` event with the scopes after and the scopes added; one that adds none SHALL change
 nothing and record nothing. Withdrawing a consent SHALL delete it and SHALL be recorded as a
 `consent.revoke` event with the scopes withdrawn. Both events SHALL name the user as actor and target

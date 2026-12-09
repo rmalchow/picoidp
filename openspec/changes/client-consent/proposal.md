@@ -99,7 +99,8 @@ its choice mark (S5).
 - **The form cannot be replayed or bent.** It carries the session-bound form token the sign-out form
   uses, and the authorization request **sealed** (encrypted and authenticated by the idp) together
   with the session it was shown to and the scopes it showed. The post can change neither the client
-  nor the scopes.
+  nor the scopes. A form that merely went stale (older than an hour, or the browser token rotated by
+  the same user's sign-in elsewhere) leads back to the request instead of an error page.
 - **My profile › Security › "Allowed apps"**: one entry per application the user allowed, its icons,
   the date, and **Revoke**. Revoke deletes the consent and ends every grant of that user to that
   application; the user's sessions stay, and the next sign-in to the application asks again.
@@ -128,8 +129,11 @@ None.
     pages), Account choice for authorization (the mark travels through the consent form).
 - `directory`: ADDED Client consent setting; ADDED Stored consents.
 - `authentication`: ADDED Consent page; MODIFIED Cross-site request forgery (the consent form carries
-  the browser-token form token), Sign-in page wording (the page's two buttons), Client band (shown on
-  pages answering the consent form).
+  the browser-token form token; a stale one with the session unchanged leads back to the request),
+  Sign-in page wording (the page's two buttons and screen-reader-only heading), Client band and Page
+  top bar (pages answering the consent form belong to the sealed request's client).
+- `theming`: MODIFIED Theme of a page (`/oauth2/consent` takes the theme of the sealed request's
+  client).
 - `profile`: ADDED Allowed applications.
 - `admin-api`: MODIFIED Client administration (`implicit_consent`).
 - `admin-ui`: MODIFIED Client editor (the fourth Protocol row).
