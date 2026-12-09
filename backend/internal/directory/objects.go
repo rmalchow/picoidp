@@ -103,6 +103,12 @@ type clientRow struct {
 	OnlineTTL      *int      `gorm:"column:online_ttl"`
 	OfflineIdleTTL *int      `gorm:"column:offline_idle_ttl"`
 	OfflineMaxTTL  *int      `gorm:"column:offline_max_ttl"`
+	// The client's sign-in requirement (sign-in-requirement design.md Decision 3).
+	RequireSecondFactor     bool   `gorm:"column:require_second_factor"`
+	SecondFactorMethods     string `gorm:"column:second_factor_methods"` // comma-separated; "" for the server's
+	RequireUserVerification bool   `gorm:"column:require_user_verification"`
+	RefusePasskeyAlone      bool   `gorm:"column:refuse_passkey_alone"`
+	RefuseMailFallback      bool   `gorm:"column:refuse_mail_fallback"`
 }
 
 func (clientRow) TableName() string { return "clients" }
@@ -154,6 +160,14 @@ func (r objectRow) group() Group {
 		CreatedAt: db.UTC(r.CreatedAt), UpdatedAt: db.UTC(r.UpdatedAt)}
 }
 
+// storedClientMethods reads a client's second_factor_methods column: nil for the server's.
+func storedClientMethods(v string) []string {
+	if ms, ok := SplitMethods(v); ok && len(ms) > 0 {
+		return ms
+	}
+	return nil
+}
+
 func (r objectRow) client(k clientRow) Client {
 	return Client{
 		ID: r.ID, FolderID: uuidOf(r.ParentID), Path: r.Path, Slug: r.Name, Name: str(r.DisplayName), NameKey: str(r.DisplayKey),
@@ -162,6 +176,10 @@ func (r objectRow) client(k clientRow) Client {
 		SendGroups: k.SendGroups, GroupsFormat: k.GroupsFormat, AccessTokenTTL: k.AccessTokenTTL,
 		OnlineTTL: k.OnlineTTL, OfflineIdleTTL: k.OfflineIdleTTL, OfflineMaxTTL: k.OfflineMaxTTL,
 		Logo: str(r.Logo), CreatedAt: db.UTC(r.CreatedAt), UpdatedAt: db.UTC(r.UpdatedAt),
+		Req: ClientRequirement{
+			RequireSecondFactor: k.RequireSecondFactor, Methods: storedClientMethods(k.SecondFactorMethods),
+			RequireUV: k.RequireUserVerification, RefusePasskeyAlone: k.RefusePasskeyAlone, RefuseMailFallback: k.RefuseMailFallback,
+		},
 	}
 }
 
@@ -222,7 +240,8 @@ func loadGroups(q *gorm.DB) ([]Group, error) {
 func loadClients(q *gorm.DB) ([]Client, error) {
 	var rows []clientJoin
 	if err := q.Select("o.*, k.confidential, k.secret_hash, k.redirect_uris, k.post_logout_uris, k.grant_types, "+
-		"k.send_groups, k.groups_format, k.access_token_ttl, k.online_ttl, k.offline_idle_ttl, k.offline_max_ttl").
+		"k.send_groups, k.groups_format, k.access_token_ttl, k.online_ttl, k.offline_idle_ttl, k.offline_max_ttl, "+
+		"k.require_second_factor, k.second_factor_methods, k.require_user_verification, k.refuse_passkey_alone, k.refuse_mail_fallback").
 		Joins("JOIN clients k ON k.id = o.id").Where("o.kind = ? AND o.id <> ?", KindClientN, AdminClientID).
 		Find(&rows).Error; err != nil {
 		return nil, err
@@ -336,6 +355,9 @@ func clientKind(c *Client) clientRow {
 		PostLogoutURIs: orEmpty(c.PostLogoutURIs), GrantTypes: c.GrantTypes, SendGroups: c.SendGroups,
 		GroupsFormat: c.GroupsFormat, AccessTokenTTL: c.AccessTokenTTL, OnlineTTL: c.OnlineTTL,
 		OfflineIdleTTL: c.OfflineIdleTTL, OfflineMaxTTL: c.OfflineMaxTTL,
+		RequireSecondFactor: c.Req.RequireSecondFactor, SecondFactorMethods: FormatMethods(c.Req.Methods),
+		RequireUserVerification: c.Req.RequireUV, RefusePasskeyAlone: c.Req.RefusePasskeyAlone,
+		RefuseMailFallback: c.Req.RefuseMailFallback,
 	}
 }
 

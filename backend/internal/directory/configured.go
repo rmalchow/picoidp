@@ -36,7 +36,10 @@ type ConfiguredScope struct {
 // configuration name here and in Source (theming-follow-default design.md Decision 4); the theme
 // answer reports it under overridable. The sign-in setting's fields are the default's only.
 var ConfiguredFields = []string{"wordmark", "heading", "message", "accent", "font", "logo", "background",
-	"second_factors", "passkey_sign_in", "allow_signup", "require_approval", "signup_folder_id", "theme_overridable"}
+	"passkey_first_factor", "second_factor_required", "second_factor_methods", "second_factor_user_verification",
+	"mail_fallback", "admin_require_second_factor", "admin_second_factor_methods", "admin_require_user_verification",
+	"admin_refuse_passkey_alone", "admin_refuse_mail_fallback", "allow_signup", "require_approval",
+	"signup_folder_id", "theme_overridable"}
 
 // ConfiguredError refuses a write giving a configured field another value than the configured one.
 type ConfiguredError struct{ Field string }
@@ -162,13 +165,15 @@ func (sc ConfiguredScope) apply(st *Settings) {
 	if sc.has("background") && sc.Background != nil {
 		st.Theme.BackgroundType, st.Theme.BackgroundDigest = sc.Background.ContentType, sc.Background.Digest
 	}
-	for _, f := range policyBools {
+	for _, f := range slices.Concat(policyBools, []string{"admin_require_second_factor"}) {
 		if sc.has(f) {
 			*st.Policy.Field(f) = *c.Policy.Field(f)
 		}
 	}
-	if sc.has("second_factors") {
-		st.Policy.SecondFactors = c.Policy.SecondFactors
+	for _, f := range policyLists {
+		if sc.has(f) {
+			*st.Policy.List(f) = *c.Policy.List(f)
+		}
 	}
 	if sc.has("signup_folder_id") {
 		st.Policy.SignupFolderID = c.Policy.SignupFolderID
@@ -221,11 +226,15 @@ func (sc ConfiguredScope) themeConfigured(p *ThemePatch, locked **string) error 
 // that was not found: that is how the answers show it.
 func (sc ConfiguredScope) policyConfigured(p *PolicyPatch) error {
 	c := sc.Settings.Policy
-	if p.SecondFactors.Set && sc.has("second_factors") {
-		if !eqStr(storedFactors(p.SecondFactors.Value), c.SecondFactors) {
-			return &ConfiguredError{Field: "second_factors"}
+	for _, name := range policyLists {
+		f := p.list(name)
+		if !f.Set || !sc.has(name) {
+			continue
 		}
-		p.SecondFactors.Set = false
+		if !eqStr(storedMethods(f.Value), *c.List(name)) {
+			return &ConfiguredError{Field: name}
+		}
+		f.Set = false
 	}
 	for _, name := range policyBools {
 		f := p.field(name)

@@ -108,8 +108,9 @@ func TestSeed(t *testing.T) {
 		if st, err := dir.Settings(ctx, wiki.ID); err != nil || st.Theme.BackgroundType != "image/jpeg" || st.Theme.Accent != "" {
 			t.Errorf("wiki's theme: %+v %v", st.Theme, err)
 		}
-		// The sign-in setting: the built-in second factors.
-		if p, err := dir.Policy(ctx); err != nil || !slices.Equal(p.SecondFactors, directory.BuiltinSecondFactors) || p.PasskeySignIn {
+		// The sign-in setting: the built-ins.
+		if p, err := dir.Policy(ctx); err != nil || !slices.Equal(p.SecondFactorMethods, []string{directory.MethodTOTP, directory.MethodPasskey}) ||
+			!p.SecondFactorRequired || p.MailFallback || p.PasskeyFirstFactor || !p.AdminRequireSecondFactor {
 			t.Errorf("sign-in setting: %+v %v", p, err)
 		}
 		// The sign-up example: sign-up open into signups with approval; uma approves.

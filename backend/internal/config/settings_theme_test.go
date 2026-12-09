@@ -52,8 +52,8 @@ func TestSettingsThemeOverridable(t *testing.T) {
 func TestSettingsThemeOverridableRefused(t *testing.T) {
 	// The former policy list is no setting; a sign-in field is no theme field.
 	wantIn(t, refused(t, "default:\n  overridable: [logo]\n"), "line 2: default.overridable: unknown setting")
-	wantIn(t, refused(t, "default:\n  theme_overridable: [heading, second_factors]\n"),
-		"line 2: default.theme_overridable: unknown theme field second_factors")
+	wantIn(t, refused(t, "default:\n  theme_overridable: [heading, second_factor_methods]\n"),
+		"line 2: default.theme_overridable: unknown theme field second_factor_methods")
 	wantIn(t, refused(t, "default:\n  theme_overridable: [heading, title]\n"), "default.theme_overridable: unknown theme field title")
 	wantIn(t, refused(t, "default:\n  theme_overridable: heading\n"), "default.theme_overridable: must be a list of theme fields")
 

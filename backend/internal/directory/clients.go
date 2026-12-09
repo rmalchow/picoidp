@@ -61,7 +61,8 @@ type Client struct {
 	OnlineTTL      *int
 	OfflineIdleTTL *int
 	OfflineMaxTTL  *int
-	Logo           string // "", a built-in logo's name, or LogoUpload + digest
+	Logo           string            // "", a built-in logo's name, or LogoUpload + digest
+	Req            ClientRequirement // its sign-in requirement; Methods nil for the server's
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
 }
@@ -134,6 +135,9 @@ type ClientInput struct {
 	OnlineTTL      *int
 	OfflineIdleTTL *int
 	OfflineMaxTTL  *int
+	// The sign-in requirement; SecondFactorMethods empty for the server's.
+	RequireSecondFactor, RequireUserVerification, RefusePasskeyAlone, RefuseMailFallback bool
+	SecondFactorMethods                                                                  []string
 }
 
 // ClientPatch changes the non-nil fields. Slug and Confidential cannot change: a patch that
@@ -154,6 +158,9 @@ type ClientPatch struct {
 	OnlineTTL      Change[int]
 	OfflineIdleTTL Change[int]
 	OfflineMaxTTL  Change[int]
+	// The sign-in requirement.
+	RequireSecondFactor, RequireUserVerification, RefusePasskeyAlone, RefuseMailFallback *bool
+	SecondFactorMethods                                                                  *[]string
 }
 
 // ClientSecretHash is how a client secret is stored and compared: hex SHA-256.
@@ -296,6 +303,31 @@ func validateClient(c *Client) error {
 var clientSettingsCols = []string{
 	"redirect_uris", "post_logout_uris", "grant_types", "send_groups",
 	"groups_format", "access_token_ttl", "online_ttl", "offline_idle_ttl", "offline_max_ttl",
+	"require_second_factor", "second_factor_methods", "require_user_verification", "refuse_passkey_alone",
+	"refuse_mail_fallback",
+}
+
+// clientMethods checks a client's second_factor_methods as written: known methods, each once,
+// every one among the server's effective methods at the time of the write, read in tx
+// (sign-in-requirement design.md Decision 3). It returns them in canonical order, nil for none.
+func (s *Service) clientMethods(tx *gorm.DB, ms []string) ([]string, error) {
+	out, ok := ParseMethods(ms)
+	if !ok {
+		return nil, invalid("second_factor_methods", "must name totp or passkey, each once")
+	}
+	if len(out) == 0 {
+		return nil, nil
+	}
+	pol, err := s.policyIn(tx)
+	if err != nil {
+		return nil, err
+	}
+	for _, m := range out {
+		if !pol.Allows(m) {
+			return nil, invalid("second_factor_methods", "the server does not offer "+m)
+		}
+	}
+	return out, nil
 }
 
 func clientAttrs(c *Client) map[string]any {
@@ -305,7 +337,10 @@ func clientAttrs(c *Client) map[string]any {
 		"launch_url": c.LaunchURL, "send_groups": c.SendGroups, "groups_format": c.GroupsFormat,
 		"access_token_ttl": c.AccessTokenTTL, "online_ttl": c.OnlineTTL,
 		"offline_idle_ttl": c.OfflineIdleTTL, "offline_max_ttl": c.OfflineMaxTTL, "folder_id": c.FolderID,
-		"logo": c.LogoName(),
+		"logo":                  c.LogoName(),
+		"require_second_factor": c.Req.RequireSecondFactor, "second_factor_methods": orEmpty(c.Req.Methods),
+		"require_user_verification": c.Req.RequireUV, "refuse_passkey_alone": c.Req.RefusePasskeyAlone,
+		"refuse_mail_fallback": c.Req.RefuseMailFallback,
 	}
 }
 
@@ -334,6 +369,10 @@ func newClient(id, folderID uuid.UUID, in ClientInput) (Client, string, error) {
 		SendGroups: in.SendGroups == nil || *in.SendGroups, GroupsFormat: or(in.GroupsFormat, "name"),
 		AccessTokenTTL: in.AccessTokenTTL, OnlineTTL: in.OnlineTTL,
 		OfflineIdleTTL: in.OfflineIdleTTL, OfflineMaxTTL: in.OfflineMaxTTL, Logo: in.Logo,
+		Req: ClientRequirement{
+			RequireSecondFactor: in.RequireSecondFactor, RequireUV: in.RequireUserVerification,
+			RefusePasskeyAlone: in.RefusePasskeyAlone, RefuseMailFallback: in.RefuseMailFallback,
+		},
 	}
 	if err := validateClient(&c); err != nil {
 		return Client{}, "", err
@@ -360,6 +399,9 @@ func (s *Service) CreateClient(ctx context.Context, actor Actor, folderID uuid.U
 	err = s.write(ctx, actor, ErrNotFound, func(tx *gorm.DB) error {
 		f, err := loadFolder(tx, folderID)
 		if err != nil {
+			return err
+		}
+		if c.Req.Methods, err = s.clientMethods(tx, in.SecondFactorMethods); err != nil {
 			return err
 		}
 		if err := taken(tx, "client_id", KindClientN, nil, c.Slug, c.ID); err != nil {
@@ -438,6 +480,27 @@ func (s *Service) UpdateClient(ctx context.Context, actor Actor, id uuid.UUID, p
 		setTTL("online_ttl", &c.OnlineTTL, p.OnlineTTL)
 		setTTL("offline_idle_ttl", &c.OfflineIdleTTL, p.OfflineIdleTTL)
 		setTTL("offline_max_ttl", &c.OfflineMaxTTL, p.OfflineMaxTTL)
+		setBool := func(name string, dst *bool, v *bool) {
+			if v != nil && *v != *dst {
+				changes[name] = [2]any{*dst, *v}
+				*dst = *v
+			}
+		}
+		setBool("require_second_factor", &c.Req.RequireSecondFactor, p.RequireSecondFactor)
+		setBool("require_user_verification", &c.Req.RequireUV, p.RequireUserVerification)
+		setBool("refuse_passkey_alone", &c.Req.RefusePasskeyAlone, p.RefusePasskeyAlone)
+		setBool("refuse_mail_fallback", &c.Req.RefuseMailFallback, p.RefuseMailFallback)
+		if v := p.SecondFactorMethods; v != nil {
+			// Checked only when changed: a stored method the server no longer offers is kept.
+			if ms, ok := ParseMethods(*v); !ok || !slices.Equal(ms, orEmpty(c.Req.Methods)) {
+				ms, err := s.clientMethods(tx, *v)
+				if err != nil {
+					return err
+				}
+				changes["second_factor_methods"] = [2]any{orEmpty(c.Req.Methods), orEmpty(ms)}
+				c.Req.Methods = ms
+			}
+		}
 		if p.Logo != nil {
 			if err := s.changeLogo(tx, &c, *p.Logo, changes); err != nil {
 				return err
@@ -459,6 +522,9 @@ func (s *Service) UpdateClient(ctx context.Context, actor Actor, id uuid.UUID, p
 			RedirectURIs: c.RedirectURIs, PostLogoutURIs: c.PostLogoutURIs, GrantTypes: c.GrantTypes, SendGroups: c.SendGroups,
 			GroupsFormat: c.GroupsFormat, AccessTokenTTL: c.AccessTokenTTL, OnlineTTL: c.OnlineTTL,
 			OfflineIdleTTL: c.OfflineIdleTTL, OfflineMaxTTL: c.OfflineMaxTTL,
+			RequireSecondFactor: c.Req.RequireSecondFactor, SecondFactorMethods: FormatMethods(c.Req.Methods),
+			RequireUserVerification: c.Req.RequireUV, RefusePasskeyAlone: c.Req.RefusePasskeyAlone,
+			RefuseMailFallback: c.Req.RefuseMailFallback,
 		}).Error; err != nil {
 			return err
 		}

@@ -191,7 +191,7 @@ func TestConfiguredReads(t *testing.T) {
 		must[Settings](t)(s.UpdateTheme(ctx, carol, DefaultSettingsID, ThemePatch{Wordmark: sp("Stored"), Heading: sp("Stored heading"),
 			Message: sp("Stored message"), Accent: sp("#c2410c")}))
 		must[Settings](t)(s.SetThemeImage(ctx, carol, DefaultSettingsID, "logo", &storedLogo))
-		must[Settings](t)(s.UpdatePolicy(ctx, carol, PolicyPatch{SecondFactors: change(msp()), PasskeySignIn: change(bp(false)),
+		must[Settings](t)(s.UpdatePolicy(ctx, carol, PolicyPatch{SecondFactorMethods: change(msp()), PasskeyFirstFactor: change(bp(false)),
 			AllowSignup: change(bp(false)), RequireApproval: change(bp(false)), SignupFolderID: change(&other.ID)}, nil))
 		storedDef := storedRow(t, gdb, DefaultSettingsID)
 
@@ -199,12 +199,12 @@ func TestConfiguredReads(t *testing.T) {
 			Default: ConfiguredScope{
 				Settings: Settings{
 					Theme:  Theme{Wordmark: "ACME", Heading: "", Message: "Hello\nthere", Accent: "#0b5cad"},
-					Policy: Policy{SecondFactors: sp("passkey"), PasskeySignIn: bp(true), AllowSignup: bp(true), RequireApproval: bp(true)},
+					Policy: Policy{SecondFactorMethods: sp("passkey"), PasskeyFirstFactor: bp(true), AllowSignup: bp(true), RequireApproval: bp(true)},
 				},
 				Logo: &confLogo, Background: &confBg, SignupFolder: "/signups",
 				Source: map[string]string{"wordmark": "IDP_SETTINGS_FILE", "heading": "IDP_SETTINGS_FILE", "message": "IDP_SETTINGS_FILE",
 					"accent": "IDP_SETTING_ACCENT", "logo": "IDP_SETTINGS_FILE", "background": "IDP_SETTINGS_FILE",
-					"second_factors": "IDP_SETTING_SECOND_FACTORS", "passkey_sign_in": "IDP_SETTINGS_FILE", "allow_signup": "IDP_SETTINGS_FILE",
+					"second_factor_methods": "IDP_SETTING_SECOND_FACTOR_METHODS", "passkey_first_factor": "IDP_SETTINGS_FILE", "allow_signup": "IDP_SETTINGS_FILE",
 					"require_approval": "IDP_SETTINGS_FILE", "signup_folder_id": "IDP_SETTINGS_FILE"},
 			},
 			Clients: map[string]ConfiguredScope{
@@ -218,7 +218,7 @@ func TestConfiguredReads(t *testing.T) {
 			d.Theme.LogoDigest != confLogo.Digest || d.Theme.BackgroundDigest != confBg.Digest || d.Theme.BackgroundType != "image/jpeg" {
 			t.Errorf("default theme: %+v", d.Theme)
 		}
-		if p := d.Policy; *p.SecondFactors != "passkey" || !*p.PasskeySignIn || !*p.AllowSignup || !*p.RequireApproval || *p.SignupFolderID != signups.ID {
+		if p := d.Policy; *p.SecondFactorMethods != "passkey" || !*p.PasskeyFirstFactor || !*p.AllowSignup || !*p.RequireApproval || *p.SignupFolderID != signups.ID {
 			t.Errorf("default policy: %+v", p)
 		}
 		// Images: digest and bytes from memory.
@@ -233,7 +233,7 @@ func TestConfiguredReads(t *testing.T) {
 			}
 		}
 		// The sign-in setting in force: the configured values over the stored ones.
-		if p := must[SignInPolicy](t)(s.Policy(ctx)); !slices.Equal(p.SecondFactors, []string{"passkey"}) || !p.PasskeySignIn || !p.AllowSignup || !p.RequireApproval ||
+		if p := must[SignInPolicy](t)(s.Policy(ctx)); !slices.Equal(p.SecondFactorMethods, []string{"passkey"}) || !p.PasskeyFirstFactor || !p.AllowSignup || !p.RequireApproval ||
 			*p.SignupFolderID != signups.ID {
 			t.Errorf("policy: %+v", p)
 		}
@@ -259,8 +259,8 @@ func TestConfiguredReads(t *testing.T) {
 			t.Error("a row was written for crm")
 		}
 		// The stored rows are untouched.
-		if got := storedRow(t, gdb, DefaultSettingsID); got.Theme != storedDef.Theme || *got.Policy.SecondFactors != "" ||
-			*got.Policy.PasskeySignIn || *got.Policy.SignupFolderID != other.ID {
+		if got := storedRow(t, gdb, DefaultSettingsID); got.Theme != storedDef.Theme || *got.Policy.SecondFactorMethods != "" ||
+			*got.Policy.PasskeyFirstFactor || *got.Policy.SignupFolderID != other.ID {
 			t.Errorf("stored default changed: %+v", got)
 		}
 		if _, own, found, _ := s.SettingsPair(ctx, wiki.ID); found || !own.IsZero() {
@@ -292,17 +292,17 @@ func TestConfiguredWrites(t *testing.T) {
 		crm := addClient(t, s, "crm")
 		logo := must[ThemeImage](t)(NormalizeLogo(ctx, pngBytes(t, testImage(100, 50))))
 		must[Settings](t)(s.UpdateTheme(ctx, carol, DefaultSettingsID, ThemePatch{Accent: sp("#c2410c")}))
-		must[Settings](t)(s.UpdatePolicy(ctx, carol, PolicyPatch{SecondFactors: change(msp())}, nil))
+		must[Settings](t)(s.UpdatePolicy(ctx, carol, PolicyPatch{SecondFactorMethods: change(msp())}, nil))
 		storedDef, storedCrm := storedRow(t, gdb, DefaultSettingsID), storedRow(t, gdb, crm.ID)
 		nEvents := func() int { return len(events(t, gdb, "theme.update")) + len(events(t, gdb, "policy.update")) }
 		before := nEvents()
 
 		configure(t, s, &Configured{
 			Default: ConfiguredScope{
-				Settings:     Settings{Theme: Theme{Accent: "#0b5cad"}, Policy: Policy{SecondFactors: sp("passkey"), PasskeySignIn: bp(true)}},
+				Settings:     Settings{Theme: Theme{Accent: "#0b5cad"}, Policy: Policy{SecondFactorMethods: sp("passkey"), PasskeyFirstFactor: bp(true)}},
 				Logo:         &logo,
 				SignupFolder: "/nowhere",
-				Source:       src("accent", "logo", "second_factors", "passkey_sign_in", "signup_folder_id"),
+				Source:       src("accent", "logo", "second_factor_methods", "passkey_first_factor", "signup_folder_id"),
 			},
 			Clients: map[string]ConfiguredScope{
 				"crm": {Settings: Settings{Theme: Theme{Heading: "Sign in to Sales CRM"}}, Source: src("heading")},
@@ -326,20 +326,20 @@ func TestConfiguredWrites(t *testing.T) {
 		conf(err, "logo")
 		_, err = s.SetThemeImage(ctx, carol, DefaultSettingsID, "logo", nil)
 		conf(err, "logo")
-		_, err = s.UpdatePolicy(ctx, carol, PolicyPatch{SecondFactors: change(msp()), RequireApproval: change(bp(true))}, nil)
-		conf(err, "second_factors")
-		_, err = s.UpdatePolicy(ctx, carol, PolicyPatch{SecondFactors: change[[]string](nil)}, nil)
-		conf(err, "second_factors")
-		_, err = s.UpdatePolicy(ctx, carol, PolicyPatch{PasskeySignIn: change(bp(false))}, nil)
-		conf(err, "passkey_sign_in")
+		_, err = s.UpdatePolicy(ctx, carol, PolicyPatch{SecondFactorMethods: change(msp()), RequireApproval: change(bp(true))}, nil)
+		conf(err, "second_factor_methods")
+		_, err = s.UpdatePolicy(ctx, carol, PolicyPatch{SecondFactorMethods: change[[]string](nil)}, nil)
+		conf(err, "second_factor_methods")
+		_, err = s.UpdatePolicy(ctx, carol, PolicyPatch{PasskeyFirstFactor: change(bp(false))}, nil)
+		conf(err, "passkey_first_factor")
 		other := must[Folder](t)(s.CreateFolder(ctx, carol, RootID, "other"))
 		_, err = s.UpdatePolicy(ctx, carol, PolicyPatch{SignupFolderID: change(&other.ID)}, nil)
 		conf(err, "signup_folder_id")
 		if nEvents() != before {
 			t.Errorf("refused writes recorded events")
 		}
-		if got := storedRow(t, gdb, DefaultSettingsID); got.Theme != storedDef.Theme || *got.Policy.SecondFactors != "" ||
-			got.Policy.PasskeySignIn != nil || got.Policy.RequireApproval != nil || got.Policy.SignupFolderID != nil {
+		if got := storedRow(t, gdb, DefaultSettingsID); got.Theme != storedDef.Theme || *got.Policy.SecondFactorMethods != "" ||
+			got.Policy.PasskeyFirstFactor != nil || got.Policy.RequireApproval != nil || got.Policy.SignupFolderID != nil {
 			t.Errorf("stored default changed: %+v", got)
 		}
 		if got := storedRow(t, gdb, crm.ID); got.Theme != storedCrm.Theme {
@@ -357,18 +357,18 @@ func TestConfiguredWrites(t *testing.T) {
 		}
 		// null for the configured folder that was not found counts as its value.
 		var allowed SignInPolicy
-		must[Settings](t)(s.UpdatePolicy(ctx, carol, PolicyPatch{SecondFactors: change(msp("passkey")), PasskeySignIn: change(bp(true)),
+		must[Settings](t)(s.UpdatePolicy(ctx, carol, PolicyPatch{SecondFactorMethods: change(msp("passkey")), PasskeyFirstFactor: change(bp(true)),
 			SignupFolderID: change[uuid.UUID](nil), RequireApproval: change(bp(true))}, func(after SignInPolicy) error { allowed = after; return nil }))
 		evs = events(t, gdb, "policy.update")
-		if d := evs[len(evs)-1].Detail; !strings.Contains(d, `"require_approval":[null,true]`) || strings.Contains(d, "second_factors") ||
+		if d := evs[len(evs)-1].Detail; !strings.Contains(d, `"require_approval":[null,true]`) || strings.Contains(d, "second_factor_methods") ||
 			strings.Contains(d, "signup_folder_id") {
 			t.Errorf("event: %s", d)
 		}
 		// allow sees the configured values laid over.
-		if !slices.Equal(allowed.SecondFactors, []string{"passkey"}) || !allowed.PasskeySignIn || !allowed.RequireApproval {
+		if !slices.Equal(allowed.SecondFactorMethods, []string{"passkey"}) || !allowed.PasskeyFirstFactor || !allowed.RequireApproval {
 			t.Errorf("allow saw %+v", allowed)
 		}
-		if got := storedRow(t, gdb, DefaultSettingsID); *got.Policy.SecondFactors != "" || got.Policy.PasskeySignIn != nil {
+		if got := storedRow(t, gdb, DefaultSettingsID); *got.Policy.SecondFactorMethods != "" || got.Policy.PasskeyFirstFactor != nil {
 			t.Errorf("configured value stored: %+v", got.Policy)
 		}
 
