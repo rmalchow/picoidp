@@ -8,7 +8,7 @@ The profile app SHALL be served under `/profile/`. A request for a regular file 
 than its entry page SHALL be answered with that file without a session. A path whose last segment has a
 file extension and that names no such file SHALL be answered with 404. Any other path under `/profile/`,
 including the entry page's own file name and directories of the build, SHALL be answered with the app's
-entry page when the request carries a valid session, and SHALL redirect to `/login` with that path as the
+entry page when the browser holds a valid session for My profile, and SHALL redirect to `/login` with that path as the
 return target otherwise; directory listings SHALL NOT be served. The app SHALL offer exactly three sections, each under its own path: My
 apps (`/profile/apps`, the default, listing the user's applications), Profile (`/profile/profile`) and
 Security (`/profile/security`). It SHALL contain no administration functions. Its primary colour SHALL
@@ -19,7 +19,7 @@ hidden on a narrow window; in the dark colour scheme a theme's logo on a light p
 user's avatar and display name as one button that opens a menu offering, in this order, "Administration"
 linking to the profile's `admin_url` and carrying the picked theme, only when the profile carries one, a
 switch to the other colour theme labelled by the theme it switches to, and, set apart and last, "Sign
-out"; the top bar SHALL hold no other link to the admin app. When the
+out", which ends the session for My profile and lands on the sign-in page; the top bar SHALL hold no other link to the admin app. When the
 self-service API answers 401, the app SHALL send the browser to `/login` with the current path as the
 return target.
 `GET /account` SHALL redirect to `/profile/`.
@@ -37,8 +37,12 @@ return target.
 - **THEN** the response is 404
 
 #### Scenario: Deep link while signed in
-- **WHEN** `GET /profile/security` arrives with a valid session cookie
+- **WHEN** `GET /profile/security` arrives from a browser holding a valid session for My profile
 - **THEN** the response is the app's entry page
+
+#### Scenario: Signed in to another application only
+- **WHEN** `GET /profile/security` arrives from a browser holding a valid session for wiki and none for My profile
+- **THEN** the response redirects to `/login?return=/profile/security`
 
 #### Scenario: Old account bookmark
 - **WHEN** `GET /account` arrives
@@ -89,8 +93,9 @@ be cacheable for a year as immutable.
 - **THEN** the response carries `Cache-Control: no-store` and a Content-Security-Policy containing `frame-ancestors 'none'`
 
 ### Requirement: Self-service API
-Every endpoint under `/api/me/` SHALL act only on the user of the request's session, identified by the
-session cookie alone, and SHALL answer 401 without a valid session. It SHALL accept a valid session
+Every endpoint under `/api/me/` SHALL act only on the user of the browser's session for My profile,
+identified by the session cookie alone, and SHALL answer 401 without a valid one; the browser's sessions
+for other applications SHALL NOT be used. It SHALL accept a valid session
 whose stored factor kinds meet My profile's effective requirement, the server's sign-in setting, and
 SHALL answer 401 to any other, without ending it. It SHALL enrol no factor and SHALL change no password. Responses SHALL be JSON with
 `Cache-Control: no-store`; errors of the defined endpoints SHALL carry a machine-readable code and, for a refused value, the field
@@ -102,6 +107,10 @@ be bounded by its own rules.
 
 #### Scenario: No session
 - **WHEN** `GET /api/me` arrives without a session cookie
+- **THEN** the response is 401 with a JSON error
+
+#### Scenario: Session of another application
+- **WHEN** `GET /api/me` arrives from a browser holding only a valid session for the admin app
 - **THEN** the response is 401 with a JSON error
 
 #### Scenario: Cross-site write
@@ -220,19 +229,32 @@ avatar SHALL NOT change when the image changes, and a query string SHALL NOT cha
 - **THEN** the response is 404
 
 ### Requirement: Own sessions
-`GET /api/me/sessions` SHALL list the caller's sessions with id, authentication time, last use, client
-address and user agent, marking the current one. `DELETE /api/me/sessions/{id}` SHALL end that session when
-it is the caller's, and SHALL leave another user's session unchanged. Ending the current session SHALL
-clear the session cookie. The app SHALL show each session's browser and operating system in words rather
-than the raw user agent.
+`GET /api/me/sessions` SHALL list the caller's sessions, for every application, each with id, its
+application (`app`: `profile`, `admin`, or the client's client id; and `app_name`, the application's
+display name), authentication time, last use, client address and user agent, marking the current one
+(My profile's in this browser) and every one held by the requesting browser. `DELETE
+/api/me/sessions/{id}` SHALL end that session when it is the caller's, revoking every sign-in made in
+it, an admin session included, and SHALL leave another user's session unchanged. Ending the current
+session SHALL clear the session cookie when the browser then holds no valid session. The Security
+section SHALL list the sessions under the heading "Sign-ins", each named by its application, with its
+browser and operating system in words rather than the raw user agent, those of this browser marked
+"This browser".
 
 #### Scenario: Foreign session id
 - **WHEN** alice deletes `/api/me/sessions/{id}` with the id of bob's session
 - **THEN** bob's session is unchanged
 
 #### Scenario: Ending the current session
-- **WHEN** alice deletes her current session
+- **WHEN** alice, whose browser holds only her session for My profile, deletes her current session
 - **THEN** the session no longer exists and the response clears the session cookie
+
+#### Scenario: One entry per application
+- **WHEN** alice's browser holds her sessions for My profile, the admin app and wiki, and she opens Security
+- **THEN** "Sign-ins" lists three entries named "My profile", "Administration" and wiki's name, each marked "This browser"
+
+#### Scenario: Ending an application's session
+- **WHEN** alice ends the entry for wiki, whose session holds a refresh token of wiki made with `offline_access`
+- **THEN** her session for wiki has ended, wiki's next refresh is refused with `invalid_grant`, and her session for My profile is valid
 
 #### Scenario: Readable browser
 - **WHEN** a session's user agent is `Mozilla/5.0 (X11; Linux x86_64; rv:161.0) Gecko/20100101 Firefox/161.0`
@@ -422,10 +444,10 @@ Removing a TOTP secret or a passkey and issuing recovery codes over the self-ser
 with 403 and the code `proof_required` unless the caller's session proved a factor the user holds (a TOTP
 code, a passkey, or a recovery code followed by a `confirm` code), or enrolled one, within the last 5
 minutes. The app SHALL then offer "Confirm it's you", a link to `/login?enrol=proof` returning to
-`/profile/security`. A removal SHALL end every other session of the caller, every application sign-in of
-the caller made with `offline_access`, including those made in the current session, and the caller's mail
-codes, SHALL keep the current session and the admin sessions made from it, and SHALL mail the caller
-that the sign-in settings changed;
+`/profile/security`. A removal SHALL end every other session of the caller, those of this browser for
+other applications and the admin sessions made from them included, every application sign-in of the
+caller made with `offline_access`, and the caller's mail codes, SHALL keep the current session, and
+SHALL mail the caller that the sign-in settings changed;
 removing the last second factor SHALL also delete the recovery codes.
 
 #### Scenario: No proof
@@ -440,8 +462,12 @@ removing the last second factor SHALL also delete the recovery codes.
 - **WHEN** alice, signed in on two devices, removes a passkey on one of them four minutes after proving her authenticator's code there
 - **THEN** the passkey is gone, her session on the other device no longer exists, the session she used remains, and she is mailed that her sign-in settings changed
 
+#### Scenario: Removal ends the browser's other applications
+- **WHEN** alice, whose browser also holds her session for the admin app, removes her authenticator app in My profile with a recent proof
+- **THEN** her session for the admin app and her admin session have ended, and her session for My profile remains
+
 #### Scenario: Removal ends offline sign-ins
-- **WHEN** alice, signed in to `wiki` with `offline_access` from her current session, removes her TOTP secret with a recent proof
+- **WHEN** alice, signed in to `wiki` with `offline_access`, removes her TOTP secret with a recent proof
 - **THEN** `wiki`'s next refresh is refused with `invalid_grant`
 
 #### Scenario: Confirm it's you

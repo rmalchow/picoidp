@@ -271,8 +271,12 @@ host in both layouts.
 - **THEN** the response redirects to `https://admin.idp.acmealias.org/admin/folders`
 
 #### Scenario: One host
-- **WHEN** `IDP_ADMIN_URL` is unset and `GET /api/session` arrives with a valid idp session
-- **THEN** the response names the session's user
+- **WHEN** `IDP_ADMIN_URL` is unset and `GET /api/session` arrives with a valid admin session
+- **THEN** the response names the admin session's user
+
+#### Scenario: One host, idp session alone
+- **WHEN** `IDP_ADMIN_URL` is unset and `GET /api/session` arrives with only a valid idp session cookie, whichever applications' sessions it names
+- **THEN** it is answered with 401
 
 #### Scenario: Health on the admin host
 - **WHEN** `IDP_ADMIN_URL` is set and `GET /readyz` arrives on the admin host while the database answers

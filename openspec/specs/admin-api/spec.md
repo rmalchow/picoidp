@@ -38,7 +38,7 @@ in the same transaction.
 ### Requirement: Caller
 In both layouts, the caller SHALL be the user of the request's admin session, provided its stored
 factor kinds meet the admin app's effective requirement at the time of the request; the idp session
-cookie SHALL NOT make anyone the caller, and on the admin host it SHALL be neither read nor set. An
+cookie, whichever sessions it names, the admin app's included, SHALL NOT make anyone the caller, and on the admin host it SHALL be neither read nor set. An
 admin session that does not meet that requirement SHALL be answered as no caller and SHALL NOT be ended by that. A cookie that names
 no valid admin session SHALL be cleared.
 
@@ -56,7 +56,7 @@ no valid admin session SHALL be cleared.
 
 #### Scenario: Requirement not met
 - **WHEN** alice's admin session's factors are `password totp`, and tess sets `admin_second_factor_methods` to `[passkey]`
-- **THEN** alice's next `GET /api/session` is answered with 401, and her idp session remains valid for the profile app
+- **THEN** alice's next `GET /api/session` is answered with 401, and neither her admin session nor her session for the admin app is ended by that
 
 ### Requirement: Built-in admin client
 The idp SHALL have a built-in public client `idp-admin` that admits every active user, is allowed only
@@ -86,24 +86,29 @@ to directory clients.
 ### Requirement: Admin session
 An admin session SHALL be identified by a cookie `__Host-idp_admin` (host-only, `Path=/`, Secure,
 HttpOnly, SameSite=Strict) holding 256 random bits, stored only as a hash, and SHALL be made only by
-redeeming a code of the built-in admin client whose idp session proved a factor its user holds within
-the last 5 minutes. It SHALL record the factor kinds of the sign-in it was made from. It SHALL end after
-1 hour without a request, 8 hours after it was made, with the idp session it was made from, whichever
-way that session ends, when its user is no longer active, when the browser holding it enters the
-administration again, and when a password of its user is set or deleted or a factor added, replaced or
-removed, or recovery codes issued, whoever does it and from whichever session, except that a change in
-My profile keeps the admin sessions made from the idp session making it; it SHALL NOT become valid
-again. Each use of an admin session SHALL count as a use of that idp session. Its code
+redeeming a code of the built-in admin client issued to the browser's session for the admin app, when
+that session proved a factor its user holds within the last 5 minutes. It SHALL record the factor kinds
+of the sign-in it was made from. It SHALL end after 1 hour without a request, 8 hours after it was made,
+with the admin app's session it was made from, whichever way that session ends, when its user is no
+longer active, when the browser holding it enters the administration again, and when a password of its
+user is set or deleted or a factor added, replaced or removed, or recovery codes issued, whoever does it
+and from whichever session; it SHALL NOT become valid again. The browser's sessions for other
+applications, My profile's included, SHALL neither keep it valid nor end it by ending. Each use of an
+admin session SHALL count as a use of the admin app's session it was made from. Its code
 SHALL be usable once. An admin session whose factor kinds do not meet the admin app's effective
 requirement SHALL NOT make its user the caller, and SHALL NOT be ended or revoked by that.
 
-#### Scenario: Signed out on the base host
-- **WHEN** alice signs out on the base host while she has an admin session
+#### Scenario: Admin app's session ended
+- **WHEN** alice ends her session for the admin app in My profile while she has an admin session
 - **THEN** her next admin API request is answered with 401
+
+#### Scenario: Signed out of My profile
+- **WHEN** alice signs out of My profile while she has an admin session
+- **THEN** her next admin API request is answered as before
 
 #### Scenario: Busy in the admin app
 - **WHEN** alice uses only the admin app for longer than `IDP_SESSION_IDLE_TIMEOUT`, with requests less than a minute apart, within 8 hours of entering
-- **THEN** her idp session and her admin session are both still valid
+- **THEN** her session for the admin app and her admin session are both still valid
 
 #### Scenario: An hour away
 - **WHEN** alice's admin session made no request for an hour
@@ -118,8 +123,8 @@ requirement SHALL NOT make its user the caller, and SHALL NOT be ended or revoke
 - **THEN** her next admin API request is answered with 401
 
 #### Scenario: Factor removed in My profile
-- **WHEN** alice removes her authenticator app in My profile, from the idp session her admin session was made from
-- **THEN** her admin session and her idp session remain
+- **WHEN** alice, whose browser holds sessions for My profile and for the admin app, removes her authenticator app in My profile
+- **THEN** her admin session and her session for the admin app have ended, and her session for My profile remains
 
 #### Scenario: Factor removed by an administrator
 - **WHEN** carol removes alice's second factors while alice has an admin session
@@ -130,7 +135,7 @@ requirement SHALL NOT make its user the caller, and SHALL NOT be ended or revoke
 - **THEN** the earlier admin session has ended
 
 #### Scenario: Proof too old
-- **WHEN** alice's idp session last proved a factor 6 minutes ago and a code of `idp-admin` issued earlier is redeemed
+- **WHEN** alice's session for the admin app last proved a factor 6 minutes ago and a code of `idp-admin` issued earlier is redeemed
 - **THEN** no admin session is made
 
 ### Requirement: Caller identity
@@ -1103,12 +1108,16 @@ to start again. A request for the admin app without a valid admin session SHALL 
 cross-site and that carries no admin cookie SHALL be answered with a page that loads the same address
 again from the admin origin.
 
-#### Scenario: Signed in on the base host
-- **WHEN** alice, who signed in on the base host a minute ago, opens `/admin/` on the admin host
+#### Scenario: Signed in for the administration on the base host
+- **WHEN** alice, whose browser signed in for the admin app on the base host a minute ago and holds no admin session, opens `/admin/` on the admin host
 - **THEN** after redirects through the base host's `/oauth2/authorize`, without a form, her browser holds an admin session and is back at `/admin/`
 
+#### Scenario: Signed in to My profile only
+- **WHEN** alice, whose browser holds a session for My profile and none for the admin app, opens `/admin/`
+- **THEN** after redirects through `/admin/login` and the base host's `/oauth2/authorize`, the browser is at the sign-in page whose return target is the admin app's authorization request
+
 #### Scenario: One host
-- **WHEN** `IDP_ADMIN_URL` is unset and alice, holding only an idp session, opens `/admin/users`
+- **WHEN** `IDP_ADMIN_URL` is unset and alice, holding no admin session, opens `/admin/users`
 - **THEN** she is sent to `/admin/login?return=/admin/users`, and from there through the same flow
 
 #### Scenario: State mismatch
@@ -1144,21 +1153,22 @@ again from the admin origin.
 - **THEN** the response is a page that loads `/admin/objects/{id}/attributes` again, which then shows the app
 
 ### Requirement: Admin sign-out
-`POST /admin/logout`, refused when cross-origin as admin API writes are, SHALL be a complete sign-out: it
-SHALL end the request's admin session and the idp session it was made from, clear the admin session
-cookie, clear the idp session cookie where both are on one host, and answer with a page saying that the
-user is signed out, linking to `/admin/`. Ending the idp session SHALL end every admin session made from
-it.
+`POST /admin/logout`, refused when cross-origin as admin API writes are, SHALL sign out of the admin
+app: it SHALL end the request's admin session and the admin app's session it was made from, revoking
+every sign-in made in that session, clear the admin session cookie, and redirect to the admin entry
+(`/admin/login`), which leads to the sign-in page for the administration. The browser's sessions for
+other applications, My profile's included, SHALL stay, and the idp session cookie SHALL NOT be cleared.
+Ending the admin app's session SHALL end every admin session made from it.
 
 #### Scenario: Sign-out
-- **WHEN** alice chooses "Sign out" in the admin app
-- **THEN** her admin session and her idp session have ended, My profile asks her to sign in, and entering the admin app again starts a new sign-in
+- **WHEN** alice, whose browser holds sessions for My profile and for the admin app, chooses "Sign out" in the admin app
+- **THEN** her admin session and her session for the admin app have ended, the browser is at the sign-in page whose return target is the admin app's authorization request, and My profile opens without a sign-in
 
 #### Scenario: Sign-out by link
 - **WHEN** a page on another site embeds `<img src="https://admin…/admin/logout">` while alice has an admin session
 - **THEN** her admin session remains
 
-#### Scenario: Signed out of the idp
-- **WHEN** alice signs out on the base host while she has an admin session
+#### Scenario: Signed out of the admin app on the base host
+- **WHEN** alice signs out at `/logout` with the admin app's authorization request as return target while she has an admin session
 - **THEN** her next admin API request is answered with 401
 

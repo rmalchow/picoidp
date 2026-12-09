@@ -78,8 +78,9 @@ request limits SHALL be such a failure, decided without looking the name up; a n
 posted alone SHALL be held as an empty name. A successful password check of a user without a second
 factor SHALL complete the sign-in. A successful password check of a user with a second factor SHALL
 create no session and SHALL continue with the second-factor step. Every completed sign-in SHALL clear
-the flow cookie. Completing a sign-in SHALL, for a user whose email is verified, create a new session, end the
-session the request carried if any, and redirect to the return target; for a user whose email is not
+the flow cookie. Completing a sign-in SHALL, for a user whose email is verified, make the browser's
+session for the return target's application under the session rules, keep the browser's sessions of
+the same user for other applications, end those of other users, and redirect to the return target; for a user whose email is not
 verified it SHALL create no session and SHALL continue with the code step for a `confirm` code.
 
 #### Scenario: Sign-in by email
@@ -91,8 +92,12 @@ verified it SHALL create no session and SHALL continue with the code step for a 
 - **THEN** the response is the same as for an unknown username and no session is created
 
 #### Scenario: Session rotated
-- **WHEN** a request carrying a valid session cookie signs in again
-- **THEN** the old session no longer exists and the response sets a different cookie value
+- **WHEN** alice's browser, holding her sessions for My profile and for wiki, signs in again at `/login?return=/profile/`
+- **THEN** the response sets a different cookie value, the previous value is accepted for nothing, and her session for wiki is valid under the new value
+
+#### Scenario: Sign-in for one application
+- **WHEN** bob, whose browser holds no session, signs in at `/login?return=/profile/`
+- **THEN** his browser holds a session for My profile and none for any other application
 
 #### Scenario: Second factor required
 - **WHEN** alice, who has a TOTP secret, posts her correct password to `/login`, also while no second factor is required
@@ -159,18 +164,26 @@ verified it SHALL create no session and SHALL continue with the code step for a 
 - **THEN** the response is the one `nobody` gets and no email is sent
 
 ### Requirement: Sessions
-A session SHALL be identified by a cookie `__Host-idp_session` (host-only, `Path=/`, Secure, HttpOnly,
-SameSite=Lax) holding 256 random bits; the database SHALL store only its SHA-256 hash. A session SHALL
-record the user, the authentication time, the authentication methods, the factor kinds of the sign-in
+A browser SHALL be identified by a cookie `__Host-idp_session` (host-only, `Path=/`, Secure, HttpOnly,
+SameSite=Lax, without an expiry, so that it ends with the browser) holding 256 random bits, the browser
+token; the database SHALL store only its SHA-256 hash, with each of the browser's sessions. A browser
+SHALL hold at most one session per application. Every completed sign-in and step-up SHALL issue a new
+browser token, under which the browser's other valid sessions of the same user SHALL stay valid; the
+browser's sessions of any other user SHALL end, and the previous token SHALL name no session afterwards.
+A sign-in or step-up of the user a valid session belongs to, for its application in its browser, SHALL
+keep the session's id; any other sign-in for that application SHALL end the browser's session for it, if
+any, and make a new one. A session SHALL record its application, the user, the authentication time, the authentication methods, the factor kinds of the sign-in
 under the `oidc` sign-in policy, when the sign-in or its last step-up last proved or enrolled a factor
 the user holds (for a user holding no second factor, the time of the sign-in's last factor; a recovery
 code only together with the mail code its flow used, and never in a step-up) and, for
 the user's own overview, the client address and user agent. A session SHALL end when it has been idle
 longer than `IDP_SESSION_IDLE_TIMEOUT` (default 8h), when `IDP_SESSION_MAX_AGE` (default 168h) has
-passed since authentication, when its user is no longer active, when its user is deleted, or when it
-was made without a password and passkeys may no longer sign in on their own; a session ended this way
-SHALL NOT become valid again when the user is re-enabled. A session found ended on use SHALL be
-deleted; the others SHALL be deleted by a periodic purge.
+passed since authentication, when its user is no longer active, when its user is deleted, when its
+client is deleted, or when it was made without a password and passkeys may no longer sign in on their
+own; a session ended this way SHALL NOT become valid again when the user is re-enabled. Each session's
+idle time SHALL be counted from its own last use. A session found ended on use SHALL be deleted; the
+others SHALL be deleted by a periodic purge. A cookie that names no valid session SHALL be ignored, not
+cleared; the next sign-in replaces it.
 
 #### Scenario: Idle timeout
 - **WHEN** a session was last used 9 hours ago with the default settings
@@ -202,7 +215,23 @@ deleted; the others SHALL be deleted by a periodic purge.
 
 #### Scenario: Recovery code alone proves nothing
 - **WHEN** alice, whose session proved nothing recently, completes a step-up with a recovery code
-- **THEN** the new session records no proof
+- **THEN** her session still records no recent proof
+
+#### Scenario: Idle counted per application
+- **WHEN** alice's browser holds sessions for My profile and for wiki, and only My profile is used for 9 hours
+- **THEN** her session for wiki has ended and her session for My profile is valid
+
+#### Scenario: Client deleted
+- **WHEN** carol deletes the client `wiki` while alice's browser holds a session for it
+- **THEN** that session no longer exists and alice's session for My profile is valid
+
+#### Scenario: Another user on a shared browser
+- **WHEN** bob left his session for wiki in a shared browser, and alice signs in there at `/login?return=/profile/`
+- **THEN** bob's session for wiki no longer exists, the browser holds alice's session for My profile, and alice opening wiki gets the sign-in page
+
+#### Scenario: Ended session not revived
+- **WHEN** alice's session for wiki in her browser idled out, and she signs in for wiki there again
+- **THEN** the browser holds a new session for wiki with a new id
 
 ### Requirement: Return target
 The page a sign-in returns to SHALL be taken from the `return` parameter only when it is a path on the
@@ -228,25 +257,48 @@ to `/login` SHALL carry `return` only when the page has a target.
 - **THEN** its "Back to sign in" link points at `/login`
 
 ### Requirement: Root page
-`GET /` SHALL redirect to `/profile/` when the request carries a valid session and to `/login`
-otherwise.
+`GET /` SHALL redirect to `/profile/` when the browser holds a valid session for My profile and to
+`/login` otherwise.
 
 #### Scenario: Not signed in
 - **WHEN** `GET /` arrives without a session cookie
 - **THEN** the response redirects to `/login`
 
 #### Scenario: Signed in
-- **WHEN** `GET /` arrives with a valid session cookie
+- **WHEN** `GET /` arrives from a browser holding a valid session for My profile
 - **THEN** the response redirects to `/profile/`
 
+#### Scenario: Signed in to another application only
+- **WHEN** `GET /` arrives from a browser holding only a session for wiki
+- **THEN** the response redirects to `/login`
+
 ### Requirement: Sign-out
-`GET /logout` SHALL show a confirmation form; `POST /logout` SHALL end the request's session, and with
-it every admin session made from it, clear the session cookie and the admin session cookie of the base
-host, and redirect to `/login`.
+`/logout` SHALL act on the browser's session for the application of its `return` target, taken under
+the return target rules, My profile's without one. `GET /logout` SHALL show a confirmation form headed
+by the question naming that application ("Sign out of My profile?", "Sign out of Wiki?"), with no
+further sentence, a "Sign out" button and "Cancel"; `POST
+/logout` SHALL end that session and revoke every grant made in it, an admin session included, SHALL
+clear the admin session cookie of the base host when the admin app's session ended, and SHALL redirect
+to `/login` carrying the return target. The browser's sessions for other applications SHALL stay; the
+session cookie SHALL be cleared only when the browser then holds no valid session. Without a session for
+that application, `GET` and `POST /logout` SHALL redirect to `/login` with the return target and end
+nothing.
 
 #### Scenario: Sign-out
-- **WHEN** a signed-in user posts the sign-out form
-- **THEN** the session no longer exists and the cookie is cleared
+- **WHEN** alice, whose browser holds sessions for My profile and for wiki, posts the sign-out form of `/logout`
+- **THEN** her session for My profile no longer exists, her session for wiki is valid, and the response redirects to `/login`
+
+#### Scenario: Sign-out of an application
+- **WHEN** bob, refused by wiki's client gate, follows "Sign out" to `/logout?return=` wiki's authorization request and posts the form
+- **THEN** his session for wiki and its grants have ended, his session for My profile is valid, and the response redirects to `/login` with wiki's request as return target
+
+#### Scenario: Confirmation names the application
+- **WHEN** alice opens `/logout?return=` the authorization request of the client named "Wiki"
+- **THEN** the page asks "Sign out of Wiki?" and offers "Sign out" and "Cancel", and says nothing more
+
+#### Scenario: Last session
+- **WHEN** alice, whose browser holds only her session for My profile, posts the sign-out form
+- **THEN** that session no longer exists and the session cookie is cleared
 
 ### Requirement: Password writes audited
 Every write of a password hash (change, a password chosen after a sign-in code or by an enrolment link, rehash, sign-up) SHALL record an audit event in the same
@@ -373,8 +425,10 @@ process.
 ### Requirement: Cross-site request forgery
 Every request with a method other than GET, HEAD or OPTIONS to the pages SHALL be refused with 403 when
 the browser marks it as cross-origin (`Sec-Fetch-Site`, or `Origin` not matching the host). The form that
-acts on the session (sign-out) SHALL also carry a token bound to that session, and SHALL be refused with
-403 without a matching one. The sign-in, second-factor, passkey sign-in, code, "Forgot your
+acts on a session (sign-out) SHALL also carry a token bound to the browser token, the same for the forms
+of every application in that browser, and SHALL be refused with 403 without a matching one; a form
+loaded before a sign-in in another tab issued a new browser token SHALL be refused that way, as an
+expired form. The sign-in, second-factor, passkey sign-in, code, "Forgot your
 password?", new-password and sign-up forms, the confirmation of a sign-up link included, SHALL be protected by the cross-origin check only, whether or not the request carries a
 session.
 
@@ -397,6 +451,10 @@ session.
 #### Scenario: Cross-site sign-up confirmation
 - **WHEN** `POST /signup/verify` arrives with a valid token and `Sec-Fetch-Site: cross-site`
 - **THEN** it is refused with 403, and no user and no session are created
+
+#### Scenario: Form older than another tab's sign-in
+- **WHEN** alice opens the sign-out form of My profile, signs in for wiki in another tab, and then posts the first form
+- **THEN** it is refused with 403 as an expired form and her session for My profile still exists
 
 ### Requirement: Email delivery
 Email SHALL be sent over SMTP to the server named by the required `IDP_SMTP_URL`: `smtps://` for implicit
@@ -781,7 +839,8 @@ the passkey or the session resolves to one, and SHALL have no target otherwise; 
 sign-in page, whose name is never looked up, SHALL have no target and SHALL name the step `password`. Its actor SHALL be the user for a completed sign-in and for a
 signed-in user's own request, and anonymous otherwise. Its detail SHALL name the step and MAY name the
 reason or the factor; it SHALL NOT contain the entered name, a password, code, token, link or cookie.
-A completed sign-in's event SHALL be recorded in the transaction that creates the session; any other
+A completed sign-in's detail SHALL name the application of its session: `profile`, `admin`, or the
+client's client id. A completed sign-in's event SHALL be recorded in the transaction that creates the session; any other
 event that cannot be recorded SHALL be logged and SHALL NOT change the response. Recording SHALL NOT
 make the responses or their timing differ where the sign-in and "Forgot your password?" rules require them to be the
 same.
@@ -795,8 +854,8 @@ same.
 - **THEN** a `signin.failure` event without target is recorded, and no event contains `hunter2`
 
 #### Scenario: Completed sign-in
-- **WHEN** alice signs in with her password and TOTP code
-- **THEN** one `signin.success` event targets alice, names her as actor and records the methods `pwd otp mfa`
+- **WHEN** alice signs in with her password and TOTP code at wiki's authorization request
+- **THEN** one `signin.success` event targets alice, names her as actor and records the methods `pwd otp mfa` and the application `wiki`
 
 #### Scenario: Wrong second factor
 - **WHEN** alice posts a wrong TOTP code to `/login/mfa`
@@ -819,8 +878,10 @@ same.
 - **THEN** no `signin.failure` event is recorded for these posts
 
 ### Requirement: Step-up
-`GET /login/mfa` with a valid session, a `return` target and no valid pending sign-in SHALL serve the
-step-up for that target, taken under the return target rules. What the target needs SHALL be its
+`GET /login/mfa` with a `return` target and no valid pending sign-in SHALL serve the step-up for that
+target, taken under the return target rules, of the browser's session for the target's application;
+the browser's sessions for other applications SHALL NOT be stepped up or consulted, and without a
+session for that application the response SHALL redirect to `/login` with the target. What the target needs SHALL be its
 effective requirement under the `oidc` capability: for an authorization request its client's, with
 `mfa` from its `acr_values`, and for any other target the server's sign-in setting. Where the session's
 stored factor kinds meet it, the response SHALL redirect to the target. Otherwise the page SHALL offer
@@ -830,18 +891,17 @@ verification `required` where the requirement asks it; where the user has none, 
 redirect to the target. It SHALL say what the application requires, a passkey where it
 offers only passkeys, naming the administration for the built-in admin client's authorization request, and SHALL
 offer signing in again through `/login`. `POST /login/mfa` SHALL decide what is needed again in the
-same way. A correct factor SHALL complete the step-up by a new session of the same user with the old
-session's authentication time, its methods those of the old session together with the factor's, and
-its factor kinds the old session's with the factor's kind added, replacing the old session as a
-sign-in does, and SHALL redirect to the target. The step-up SHALL require the old session to hold
-`password`. A passkey answer SHALL be accepted only for a challenge the step-up issued to that
+same way. A correct factor SHALL complete the step-up on the same session, keeping its id and its
+authentication time, its methods becoming those it held together with the factor's and its factor
+kinds those it held with the factor's kind added, under a new browser token as a sign-in issues, and
+SHALL redirect to the target. The step-up SHALL require the session to hold `password`. A passkey answer SHALL be accepted only for a challenge the step-up issued to that
 session. A wrong factor SHALL be answered with 401 and change nothing. The step-up SHALL be
 throttled, counted and audited as the second-factor step; a completed step-up SHALL be counted and
 audited as a completed sign-in, its event marked as a step-up.
 
 #### Scenario: Second factor added
 - **WHEN** crm requires a second factor, alice's session's factors are `password`, and she posts the current code of her authenticator app to the step-up for crm's authorization request
-- **THEN** her session is replaced by one with the methods `pwd otp mfa`, the factors `password totp` and the same authentication time, and the response redirects to the authorization request
+- **THEN** her session for crm keeps its id and the same authentication time and now has the methods `pwd otp mfa` and the factors `password totp`, and the response redirects to the authorization request
 
 #### Scenario: Only factors that count
 - **WHEN** crm requires a second factor with `second_factor_methods` `[passkey]`, and alice, holding a session of `password totp` and having a TOTP secret and a security key, opens the step-up for crm
@@ -859,9 +919,17 @@ audited as a completed sign-in, its event marked as a step-up.
 - **WHEN** `IDP_ADMIN_URL` is set, no second factor is required by the server, and alice, holding a session of `password` and having a TOTP secret, opens the step-up for the built-in admin client's authorization request
 - **THEN** the page says that the administration requires two-step sign-in
 
-#### Scenario: Sign-ins kept
-- **WHEN** alice holds a code-flow sign-in of wiki made in her session and completes a step-up for crm
-- **THEN** wiki's next refresh succeeds
+#### Scenario: Grants kept
+- **WHEN** alice holds a code-flow grant of crm made in her session for crm and completes a step-up for crm
+- **THEN** crm's next refresh succeeds, and its ID token carries the same `sid`
+
+#### Scenario: Other applications untouched
+- **WHEN** alice's browser holds sessions of `password` for My profile and for crm, and she completes a step-up for crm with her authenticator's code
+- **THEN** her session for My profile still has the factors `password`
+
+#### Scenario: No session for the target's application
+- **WHEN** alice's browser holds only a session for My profile and she opens `/login/mfa?return=` crm's authorization request
+- **THEN** the response redirects to `/login` with crm's request as return target
 
 #### Scenario: Passkey challenge of another session
 - **WHEN** alice posts to the step-up in one browser a passkey answer to a challenge the step-up issued to her session in another browser
@@ -869,10 +937,10 @@ audited as a completed sign-in, its event marked as a step-up.
 
 #### Scenario: Step-up audited
 - **WHEN** alice completes a step-up with her passkey
-- **THEN** one `signin.success` event targets alice, records the methods and factor kinds of the new session and the passkey kind, and marks it as a step-up
+- **THEN** one `signin.success` event targets alice, records the methods and factor kinds of the stepped-up session and the passkey kind, and marks it as a step-up
 
 #### Scenario: Other targets judged by the server's setting
-- **WHEN** alice, who has a TOTP secret, holds a session of `password` while the server requires no second factor, and opens `/login/mfa?return=/admin/`
+- **WHEN** alice, who has a TOTP secret, holds a session for My profile of `password` while the server requires no second factor, and opens `/login/mfa?return=/admin/`
 - **THEN** the response redirects to `/admin/`, whose entry's authorization judges the admin app's requirement
 
 ### Requirement: Client band
@@ -1112,10 +1180,11 @@ for 7 days after an administrator created the user, changed the user's email or 
 - **THEN** posting `carl` alone to `/login` mails him a `sign-in` code
 
 ### Requirement: Password set ends other sign-ins
-A password chosen in the sign-in flow, a factor added or replaced in the sign-in flow, a factor removed or a set of recovery codes issued in My profile, and an administrator's deletion of a password or removal of second factors SHALL end the user's other sessions, every
-application sign-in of the user made with `offline_access`, and the user's mail codes, and SHALL mail the
-user that the sign-in settings changed, naming no secret. The session making the change, or the session
-the sign-in creates, SHALL stay; an administrator's change keeps no session of the user. A removal that
+A password chosen in the sign-in flow, a factor added or replaced in the sign-in flow, a factor removed or a set of recovery codes issued in My profile, and an administrator's deletion of a password or removal of second factors SHALL end the user's other sessions, those of the
+same browser for other applications included, every grant of the user made with `offline_access`, and
+the user's mail codes, and SHALL mail the user that the sign-in settings changed, naming no secret. The
+session making the change, or the session the sign-in makes, SHALL stay; an administrator's change
+keeps no session of the user. A removal that
 removes nothing SHALL end nothing and mail nothing.
 
 #### Scenario: Forgot ends other sessions
@@ -1133,6 +1202,10 @@ removes nothing SHALL end nothing and mail nothing.
 #### Scenario: Removal in My profile
 - **WHEN** alice, signed in on her laptop, removes her authenticator app in My profile on her phone with a recent proof
 - **THEN** the laptop's session ends, the phone's session stays, and alice is mailed that her sign-in settings changed
+
+#### Scenario: Same browser, other application
+- **WHEN** alice, whose browser holds sessions for My profile and for the admin app, removes a passkey in My profile with a recent proof
+- **THEN** her session for My profile stays, and her session for the admin app and the admin session made from it have ended
 
 #### Scenario: New recovery codes
 - **WHEN** alice, signed in on her laptop, issues a new set of recovery codes in My profile on her phone with a recent proof
@@ -1248,20 +1321,21 @@ once the user chooses an authenticator app or a passkey.
 
 ### Requirement: Enrolment links
 `GET /login?enrol=` with `password`, `totp`, `passkey`, `second-factor` or `proof` SHALL serve the first
-sign-in page and change nothing; with a session it SHALL show the session's user's name with "Cancel" in place of
-the name field. In place of the sign-in page's heading, message and sign-up link it SHALL say what the
+sign-in page and change nothing; while the browser holds a session for the return target's application
+it SHALL show that session's user's name with "Cancel" in place of the name field. In place of the sign-in page's heading, message and sign-up link it SHALL say what the
 link is for ("Change your password", "Confirm it's you", …) and, unless it only proves, that the user
 confirms it is them first. Its form SHALL start a sign-in that asks the first factor and one held factor as
 always, then adds what the link names where its method is among the server's `second_factor_methods`,
-then replaces the session as a sign-in does. `proof` ("Confirm it's you") SHALL add nothing beyond what
-the sign-in itself requires: the new
-session records the held factor proved; after a recovery code, the time of the `confirm` code that
-followed it. With a session, the flow SHALL be completed only by that user: another user's correct
-password or passkey SHALL be refused as a wrong one.
+then makes the session for the return target's application as a sign-in does. `proof` ("Confirm it's
+you") SHALL add nothing beyond what the sign-in itself requires: the session records the held factor
+proved; after a recovery code, the time of the `confirm` code that
+followed it. With a session for the return target's application, the flow SHALL be completed only by
+that session's user: another user's correct password or passkey SHALL be refused as a wrong one. A
+session for another application SHALL neither lock the flow nor be changed by it.
 
 #### Scenario: Change password
 - **WHEN** alice, signed in, opens `/login?enrol=password&return=/profile/security` and posts her password and new password
-- **THEN** her password is replaced, recorded with `{"via":"enrol"}`, and the response redirects to `/profile/security` with a new session
+- **THEN** her password is replaced, recorded with `{"via":"enrol"}`, and the response redirects to `/profile/security` under a new browser token
 
 #### Scenario: Locked to the signed-in user
 - **WHEN** alice's enrolment flow receives bob's correct password
@@ -1277,20 +1351,25 @@ password or passkey SHALL be refused as a wrong one.
 
 #### Scenario: Confirm it's you
 - **WHEN** alice, signed in with her password alone, follows `/login?enrol=proof&return=/profile/security` and posts her password and her authenticator's code
-- **THEN** nothing is enrolled, and the response redirects to `/profile/security` with a new session recording the code as proved
+- **THEN** nothing is enrolled, and the response redirects to `/profile/security`, her session for My profile recording the code as proved
 
 #### Scenario: Says what it is for
 - **WHEN** alice, signed in, opens `/login?enrol=password&return=/profile/security` while sign-up is open and a theme sets a heading and a message
 - **THEN** the page says "Change your password" and "First confirm it's you.", without the theme's heading and message and without "No account? Create one"
 
+#### Scenario: Session of another application
+- **WHEN** alice's browser holds only her session for wiki and opens `/login?enrol=password&return=/profile/security`
+- **THEN** the page shows the name field, not alice's name with "Cancel"
+
 ### Requirement: Page top bar
 Every server-rendered page SHALL begin with a top bar across the window's full width, drawn to the same
 written values as the profile and admin apps' top bar: height, padding, bottom border, opaque background,
 no shadow. Its left SHALL hold the brand the theming capability defines, linking to `/`. When a page of the
-sign-in flow is rendered for a request with a valid session, or for the session the response starts, its
-right SHALL hold
+sign-in flow is rendered for a browser holding a valid session for the page's application, that of its
+return target, or for the session the response makes, its right SHALL hold
 the user's avatar, or else their initials, and display name as one control that opens, without script, a
-menu offering "My profile" (`/profile/`) and "Sign out" (`/logout`); otherwise, and on the attributions page,
+menu offering "My profile" (`/profile/`) and "Sign out" (`/logout`, carrying the page's return target
+when it has one); otherwise, and on the attributions page,
 which is the same for every visitor, the right SHALL be empty. The
 card SHALL stay below the bar, the client band inside the card; on a narrow window the card SHALL start
 directly below the bar.
@@ -1300,8 +1379,12 @@ directly below the bar.
 - **THEN** the top bar holds the brand and no account menu
 
 #### Scenario: Signed in
-- **WHEN** alice, signed in, opens `/logout`
+- **WHEN** alice, signed in to My profile, opens `/logout`
 - **THEN** the top bar's right holds her avatar or initials and display name, opening a menu with "My profile" and "Sign out"
+
+#### Scenario: Signed in to another application only
+- **WHEN** alice's browser holds only a session for wiki and opens `/login?return=/profile/`
+- **THEN** the top bar holds the brand and no account menu
 
 #### Scenario: Session started by the page's response
 - **WHEN** bob completes his first authenticator in a sign-in and is shown his recovery codes
@@ -1381,4 +1464,30 @@ After 5 minutes the flow SHALL continue as it would without the code.
 #### Scenario: Sign-up without a code
 - **WHEN** a second factor is required with `second_factor_methods` `[totp]`, `mail_fallback` is on, and nina completes her sign-up through its link
 - **THEN** the sign-in offers an authenticator app and "Email me a code instead"
+
+### Requirement: Session per application
+Every session SHALL be for exactly one application: a client, the admin app (the built-in client
+`idp-admin`), or My profile. The application of a return target SHALL be the client named by
+`client_id` when the target is an authorization request (`/oauth2/authorize?…`) of a known client, the
+admin app for `idp-admin`, and My profile for every other target. A sign-in, a step-up, an enrolment
+link and `/logout` SHALL act on the browser's session for the application of their return target;
+`/`, `/profile/` and `/api/me/` on the session for My profile; the authorization endpoint on the session
+for its client. A session SHALL NOT be used for another application: a browser without a session for
+an application SHALL be treated as signed out there, whatever other sessions it holds.
+
+#### Scenario: My profile does not open the wiki
+- **WHEN** bob signs in at `/login?return=/profile/` and then opens wiki, which sends him to `/oauth2/authorize?client_id=wiki…`
+- **THEN** the response redirects to `/login` with wiki's request as return target
+
+#### Scenario: Two applications, two sign-ins
+- **WHEN** bob then signs in at that page
+- **THEN** his browser holds a session for My profile and one for wiki, and wiki's next authorization request issues a code without a form
+
+#### Scenario: Administration is its own application
+- **WHEN** carol, holding a session for My profile, chooses "Administration" in My profile
+- **THEN** the admin app's entry leads to the sign-in page whose return target is the admin app's authorization request
+
+#### Scenario: Unknown client in the return target
+- **WHEN** alice signs in at `/login?return=/oauth2/authorize?client_id=nosuch…`
+- **THEN** the session made is for My profile
 

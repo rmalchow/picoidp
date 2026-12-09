@@ -36,16 +36,20 @@ host-relative, and its only absolute link SHALL be the profile app's URL as the 
 - **THEN** the admin app works at `<base URL>/admin/` in the first and at `<admin URL>/admin/` in the second
 
 #### Scenario: Second factor to be entered
-- **WHEN** the server requires no second factor, and alice, who has a TOTP secret, enters the admin app with an idp session of `password`
-- **THEN** the entry's authorization sends her to the step-up, and after her code the admin app is served
+- **WHEN** the server requires no second factor, and alice, who has a TOTP secret, enters the admin app while her browser holds a session for My profile only
+- **THEN** the entry's authorization sends her to the sign-in page, which asks her password and her code, and the admin app is then served
 
 #### Scenario: No second factor yet
-- **WHEN** `second_factor_methods` is `[totp, passkey]`, and bob, who has none, enters the admin app with a valid idp session
-- **THEN** the response is the page saying that the administration needs a second factor, linking to the enrolment link adding one with the entry's authorization as return target
+- **WHEN** `second_factor_methods` is `[totp, passkey]`, and bob, who has none, enters the admin app while his browser holds no session for it
+- **THEN** after his password the sign-in asks him to add an authenticator app or a passkey, and only then is the admin app served
 
-#### Scenario: After a passwordless profile sign-in
-- **WHEN** `passkey_first_factor` is on, `admin_refuse_passkey_alone` is off, and alice, an administrator, signed in to My profile with her security key and its PIN a minute ago
+#### Scenario: After a passwordless sign-in
+- **WHEN** `passkey_first_factor` is on, `admin_refuse_passkey_alone` is off, and alice, an administrator, signed in for the admin app with her security key and its PIN a minute ago and holds no admin session
 - **THEN** `/admin/` serves the admin app after the entry's redirects, without a form, whatever second-factor methods are on
+
+#### Scenario: Signed in to My profile only
+- **WHEN** alice signed in to My profile a minute ago and her browser holds no session for the admin app
+- **THEN** `/admin/` leads, after the entry's redirects, to the sign-in page
 
 #### Scenario: Deep link keeps its query
 - **WHEN** `GET /admin/audit?from=2026-12-01` arrives without an admin session
@@ -60,13 +64,14 @@ ended with a link that enters the administration again in a new tab; the notice 
 request succeeds. The top bar SHALL show the caller's avatar and display name as one button that opens
 a menu offering, in this order, "My profile" linking to the profile app, a switch to the other colour
 theme labelled by the theme it switches to, and, set apart and last, "Sign out", which SHALL end the
-admin session at once by posting to `/admin/logout` on the app's own origin, in both layouts. Until the
+admin session and the admin app's session at once by posting to `/admin/logout` on the app's own
+origin, in both layouts, and land on the sign-in page. Until the
 user picks a theme the app SHALL follow the system's; a link to the profile app SHALL carry the picked
 theme, and a theme carried by a link from the profile app SHALL be adopted and kept. The menu SHALL be
 operable by keyboard and SHALL close on Escape and on a click outside it.
 
 #### Scenario: Session ended elsewhere
-- **WHEN** alice signs out on the base host while the admin app is open on `/admin/objects/{id}/access`, and then reloads that view
+- **WHEN** alice ends her session for the admin app in My profile while the admin app is open on `/admin/objects/{id}/access`, and then reloads that view
 - **THEN** the browser is sent to `/admin/login?return=/admin/objects/{id}/access`
 
 #### Scenario: Unsaved form kept
@@ -83,7 +88,7 @@ operable by keyboard and SHALL close on Escape and on a click outside it.
 
 #### Scenario: One-click sign-out
 - **WHEN** an administrator chooses "Sign out" in the menu, on one host or on an admin host of its own
-- **THEN** the admin session ends without a confirmation page, and the idp session stays
+- **THEN** the admin session and the session for the admin app end without a confirmation page, the browser lands on the sign-in page whose return target is the admin app's authorization request, and the session for My profile stays
 
 #### Scenario: Theme carried to the profile app
 - **WHEN** an administrator who picked the dark theme follows "My profile" to `https://www.idp.acmealias.org/profile/`

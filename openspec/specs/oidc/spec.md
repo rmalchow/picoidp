@@ -93,8 +93,10 @@ Unknown scopes SHALL be ignored; `offline_access` SHALL be dropped unless the cl
 An authorization request SHALL need the effective requirement of its client, `mfa` in `acr_values`
 included; no other `acr_values` value SHALL be honoured. A request whose requirement is unmeetable
 SHALL be answered by a redirect with `error=access_denied`, saying that no second factor is enabled
-for this application, before any other check. It SHALL send the browser to `/login`, with the request
-as return target, when the request carries no valid session; when `prompt=login` is given; when
+for this application, before any other check. The session it judges SHALL be the browser's session for
+its client, the admin app's for `idp-admin`; the browser's sessions for other applications SHALL NOT
+count. It SHALL send the browser to `/login`, with the request as return target, when the browser holds
+no valid session for the client; when `prompt=login` is given; when
 `max_age` is given and more whole seconds have passed since the session authenticated than it allows,
 `max_age=0` always; and when the session was made with a passkey alone and the requirement accepts
 none. When the session's stored factor kinds do not meet the requirement and the user holds a factor
@@ -114,6 +116,10 @@ redirect with `code`, `state` and `iss`.
 #### Scenario: Not signed in
 - **WHEN** a browser without a session requests an authorization for the client `wiki`
 - **THEN** the response redirects to `/login?return=/oauth2/authorize?…` carrying the request
+
+#### Scenario: Signed in to another application only
+- **WHEN** bob's browser holds a valid session for My profile and none for wiki, and wiki requests an authorization
+- **THEN** the response redirects to `/login` with wiki's request as return target, and with `prompt=none` it redirects with `error=login_required`
 
 #### Scenario: Silent check while signed out
 - **WHEN** a browser without a session requests an authorization with `prompt=none` and `state=xyz`
@@ -266,13 +272,14 @@ token.
 A refresh token SHALL be opaque, carry 256 random bits and be stored only as a hash. Every use SHALL return
 a new refresh token and end the one used. Presenting a refresh token that has been replaced SHALL be
 refused with `invalid_grant` and SHALL revoke the sign-in's current refresh token. A sign-in without
-`offline_access` SHALL keep its refresh token only while the idp session it was issued in is valid, and at
-most 8 hours after the sign-in; one with `offline_access` SHALL keep it for 30 days after its last use and at
+`offline_access` SHALL keep its refresh token only while the session it was issued in, the browser's
+session for its client, is valid, and at most 8 hours after the sign-in; one with `offline_access` SHALL keep it for 30 days after its last use and at
 most 90 days after the code exchange. A refresh SHALL issue an access token and an ID token carrying the
 sign-in's original `auth_time`, `amr` and `sid`, and the `acr` the token format computes under the
 client's effective requirement at the time of the refresh. A `scope` parameter on a refresh SHALL narrow the new
-tokens' scope and SHALL be refused with `invalid_scope` if it names a scope not granted. When the browser
-signs in again as the same user, the sign-ins made in its previous session SHALL belong to the new session.
+tokens' scope and SHALL be refused with `invalid_scope` if it names a scope not granted. A session signed
+in again or stepped up by the same user keeps its id, so the sign-ins made in it SHALL stay with it and
+their `sid` SHALL stay the same.
 When a user becomes inactive, every sign-in of that user SHALL be revoked and SHALL NOT become valid again
 when the user is re-enabled. Every new password, every deletion of a password and every factor added, replaced or removed SHALL revoke every sign-in of that user made with `offline_access`, including those made in a session
 that stays; the user's other sign-ins SHALL keep depending only on their session. Ended sign-ins SHALL be deleted by a periodic purge.
@@ -286,15 +293,19 @@ that stays; the user's other sign-ins SHALL keep depending only on their session
 - **THEN** it is refused, and the sign-in's current refresh token is refused as well
 
 #### Scenario: Online sign-in ends with the session
-- **WHEN** alice signed in to `wiki` without `offline_access` and then signs out of the idp
+- **WHEN** alice signed in to `wiki` without `offline_access` and her session for `wiki` then ends after 8 idle hours
 - **THEN** `wiki`'s next refresh is refused with `invalid_grant`
 
 #### Scenario: Offline sign-in outlives the session
-- **WHEN** alice signed in to `wiki` with `offline_access` and then signs out of the idp
+- **WHEN** alice signed in to `wiki` with `offline_access` and her session for `wiki` then ends after 8 idle hours
+- **THEN** `wiki`'s next refresh succeeds
+
+#### Scenario: Signing out of My profile leaves the wiki
+- **WHEN** alice signed in to `wiki` without `offline_access` and then signs out of My profile
 - **THEN** `wiki`'s next refresh succeeds
 
 #### Scenario: Step-up for one app keeps another app's online sign-in
-- **WHEN** alice is signed in to `wiki` without `offline_access`, and `grafana` sends her through `/login` again with `acr_values=mfa`
+- **WHEN** alice is signed in to `wiki` without `offline_access`, and `grafana` sends her through `/login` and its step-up with `acr_values=mfa`
 - **THEN** `wiki`'s next refresh succeeds
 
 #### Scenario: Re-enabled user's offline sign-in stays revoked
@@ -302,8 +313,12 @@ that stays; the user's other sign-ins SHALL keep depending only on their session
 - **THEN** `wiki`'s next refresh is refused with `invalid_grant`
 
 #### Scenario: Factor removal ends offline sign-ins
-- **WHEN** alice signed in to `wiki` with `offline_access` and to `grafana` without it, both in her current session, and then removes her authenticator app in My profile in that session
-- **THEN** `wiki`'s next refresh is refused with `invalid_grant`, and `grafana`'s next refresh succeeds
+- **WHEN** alice signed in to `wiki` with `offline_access` and to `grafana` without it, and then removes her authenticator app in My profile
+- **THEN** `wiki`'s next refresh is refused with `invalid_grant`, and so is `grafana`'s, its session having ended with the removal
+
+#### Scenario: Online sign-in of the session that stays
+- **WHEN** alice holds an online sign-in of `wiki` made in her session for `wiki`, and signs in again for `wiki` in that browser, adding a passkey at that sign-in's enrolment step
+- **THEN** her session for `wiki` keeps its id, and `wiki`'s next refresh succeeds
 
 ### Requirement: Client credentials
 A confidential client allowed `client_credentials` SHALL obtain an access token for itself, whose subject
@@ -459,20 +474,37 @@ by the request's own limits alone. A post-logout redirect URI SHALL be honoured 
 the hint or by `client_id`, which SHALL agree when both are given; otherwise the response SHALL be an error
 page and nothing SHALL end. An ID token hint SHALL be accepted only when signed by a published key of the
 idp, expired or not; a hint that is not accepted SHALL be answered with an error page, and nothing SHALL
-end. A signed-in user SHALL always be asked, with a form protected like every sign-out form, hint or no hint:
-to sign out, and, when the request names a client, to stay signed in. Signing out SHALL delete the
-session, revoke every sign-in made in it and clear the session cookie; staying signed in SHALL revoke
-only the named client's sign-ins made in the session, keep the session and redirect to My profile
-(`/profile/`). Signing out SHALL then redirect to the post-logout redirect URI with `state`, or to
-`/login` without one.
+end. The request SHALL name a session: with a hint, the browser's session for the hint's audience
+whose id is the hint's `sid`; without one, the browser's session for `client_id`. A request that names
+no session the browser holds SHALL end nothing and SHALL redirect to the post-logout redirect URI with
+`state`, or to `/login` without one. When the browser holds the named session, the user SHALL always be
+asked, with a form protected like every sign-out form and headed by the question naming the client
+("Sign out of Harbor?"), to sign out or to cancel.
+Signing out SHALL delete that session and revoke every sign-in made in it, and SHALL then redirect to
+the post-logout redirect URI with `state`, or to `/login` without one; cancelling SHALL end nothing and
+redirect to the post-logout redirect URI with `state`, or to My profile (`/profile/`) without one. Neither SHALL touch the browser's
+sessions for other applications; the session cookie SHALL be cleared only when the browser then holds
+no valid session.
 
 #### Scenario: Logout with a hint
-- **WHEN** `wiki` sends alice to `/oauth2/logout` with an ID token of her current session, its registered post-logout URI and `state=abc`, and she chooses "Sign out"
-- **THEN** her session ends, `wiki`'s refresh token from that session is refused, and the response redirects to that URI with `state=abc`
+- **WHEN** `wiki` sends alice to `/oauth2/logout` with an ID token of her session for `wiki`, its registered post-logout URI and `state=abc`, and she chooses "Sign out"
+- **THEN** her session for `wiki` ends, `wiki`'s refresh token from that session is refused, her session for My profile is valid, and the response redirects to that URI with `state=abc`
 
-#### Scenario: Stay signed in
-- **WHEN** `wiki` sends alice to `/oauth2/logout` with an ID token of her current session and its registered post-logout URI, and she chooses "Stay signed in"
-- **THEN** her session remains and `crm` lets her in without a sign-in, `wiki`'s refresh token from that session is refused, and the response redirects to `/profile/`
+#### Scenario: Cancel
+- **WHEN** `wiki` sends alice to `/oauth2/logout` with an ID token of her session for `wiki` and its registered post-logout URI, and she chooses "Cancel"
+- **THEN** her session for `wiki` and `wiki`'s refresh token from it remain, and the response redirects to that URI
+
+#### Scenario: Crafted logout link
+- **WHEN** a page on another site sends alice's browser to `/oauth2/logout?client_id=wiki`
+- **THEN** the response is the confirmation page, and her session for `wiki` remains until she chooses "Sign out"
+
+#### Scenario: Hint after a step-up
+- **WHEN** alice's session for `wiki` was stepped up after the ID token was issued, and `wiki` sends her to `/oauth2/logout` with that ID token
+- **THEN** the hint names her session for `wiki`, and she is asked to sign out of `wiki`
+
+#### Scenario: Hint of a session the browser does not hold
+- **WHEN** `wiki` sends a browser to `/oauth2/logout` with an ID token whose `sid` names no session of that browser, and its registered post-logout URI
+- **THEN** nothing ends and the response redirects to that URI without a form
 
 #### Scenario: Unregistered post-logout URI
 - **WHEN** a logout request names `post_logout_redirect_uri=https://evil.example/`
@@ -483,8 +515,12 @@ only the named client's sign-ins made in the session, keep the session and redir
 - **THEN** the response is an error page and the session remains
 
 #### Scenario: No hint
-- **WHEN** a signed-in user opens `/oauth2/logout` without `id_token_hint`
-- **THEN** the response is a page asking to confirm the sign-out, and the session remains until confirmed
+- **WHEN** alice, whose browser holds a session for `wiki`, opens `/oauth2/logout?client_id=wiki` without `id_token_hint`
+- **THEN** the response is a page asking to confirm the sign-out of `wiki`, and the session remains until confirmed
+
+#### Scenario: Nothing named
+- **WHEN** a signed-in browser opens `/oauth2/logout` without `id_token_hint` and without `client_id`
+- **THEN** nothing ends and the response redirects to `/login`
 
 #### Scenario: Over-long client_id
 - **WHEN** a signed-in user opens `/oauth2/logout?client_id=` followed by 10 000 characters
@@ -601,7 +637,7 @@ unset.
 - **THEN** afterwards `second_factor_required` is on, `second_factor_methods` is `[totp]`, `mail_fallback` is on, `passkey_first_factor` is on and `second_factor_user_verification` is unset
 
 #### Scenario: Mail-only setting carried over
-- **WHEN** the stored setting held `second_factors` `mail` before the upgrade, and bob, an administrator who holds only a TOTP secret, signs in for wiki and enters the admin app 2 minutes later
+- **WHEN** the stored setting held `second_factors` `mail` before the upgrade, and bob, an administrator who holds only a TOTP secret, signs in for the admin app
 - **THEN** the sign-in asks his TOTP code, offers "Email me a code instead" since no method counts, completes with a session of `password totp mail`, and the admin app is then served without another form
 
 #### Scenario: No second factor carried over
@@ -747,22 +783,22 @@ version parameter derived from its content; a client without a logo SHALL have n
 - **THEN** the response is 404
 
 ### Requirement: Built-in admin client needs a recent proof
-The authorization endpoint SHALL issue no code for the built-in client `idp-admin` to a session that
-meets the admin app's effective requirement but proved no factor its user holds within the last 5
+The authorization endpoint SHALL issue no code for the built-in client `idp-admin` to the admin app's
+session when it meets the admin app's effective requirement but proved no factor its user holds within the last 5
 minutes: it SHALL send the browser to "Confirm it's you" (`/login?enrol=proof`) with the canonical
 request as the return target, or, with `prompt=none`, answer `login_required` on the redirect URI.
 Other clients SHALL NOT ask for it.
 
 #### Scenario: Right after a sign-in
-- **WHEN** alice signed in with her password and authenticator code 2 minutes ago and requests an authorization for `idp-admin`
+- **WHEN** alice signed in for the admin app with her password and authenticator code 2 minutes ago and requests an authorization for `idp-admin`
 - **THEN** a code is issued
 
 #### Scenario: Later
-- **WHEN** alice's session last proved a factor 20 minutes ago and she requests an authorization for `idp-admin`
+- **WHEN** alice's session for the admin app last proved a factor 20 minutes ago and she requests an authorization for `idp-admin`
 - **THEN** no code is issued and the browser is sent to `/login?enrol=proof&return=%2Foauth2%2Fauthorize%3F…`
 
 #### Scenario: Other clients
-- **WHEN** the same session requests an authorization for `wiki`
+- **WHEN** alice's session for `wiki` last proved a factor 20 minutes ago and she requests an authorization for `wiki`
 - **THEN** a code is issued
 
 ### Requirement: Effective sign-in requirement
