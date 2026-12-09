@@ -439,7 +439,8 @@ caller's own user and for a user without a password, SHALL open the user's code 
 recorded as `user.password.remove` with the caller as actor. `DELETE /api/users/{id}/mfa` SHALL remove the user's TOTP secret, passkeys and recovery codes in one
 transaction, each removal audited as when the user removes it. Deleting a password and removing second
 factors SHALL each require `credentials` on the user, SHALL end, in the same transaction, every session of
-the user, every application sign-in of the user made with `offline_access` and the user's mail codes, and
+the user, every remembered sign-in of the user, every application sign-in of the user made with
+`offline_access` and the user's mail codes, and
 SHALL mail the user that the sign-in settings changed. A user object SHALL tell whether the user has a
 password and until when the code window is open. `DELETE /api/users/{id}/avatar` SHALL
 remove the user's avatar. The administrator SHALL never receive a code or token. A sign-in sent
@@ -481,6 +482,10 @@ queued.
 #### Scenario: Removal ends sessions
 - **WHEN** carol removes the second factors of alice, who is signed in
 - **THEN** alice's session ends and alice is mailed that her sign-in settings changed
+
+#### Scenario: Removal ends remembered sign-ins
+- **WHEN** carol deletes the password of alice, who is remembered on her laptop
+- **THEN** alice's remembered sign-in has ended, and her laptop's next authorization request gets the sign-in page
 
 ### Requirement: Client administration
 Creating a confidential client and `POST /api/clients/{id}/secret` SHALL return the client's new secret

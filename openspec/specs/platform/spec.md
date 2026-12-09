@@ -619,7 +619,8 @@ apps, in the browser's time zone.
 `IDP_AUDIT_CLIENT_ADDRESS` SHALL be `full`, `truncated` or `none`, default `full`, and SHALL govern the
 form in which the client address is written to the access log and to audit events: `full` the address,
 `truncated` its IPv4 /24 or IPv6 /48 prefix, `none` nothing. Any other value SHALL be refused at start.
-The setting SHALL NOT change the address used by the throttle or recorded on a session.
+The setting SHALL NOT change the address used by the throttle or recorded on a session or a remembered
+sign-in.
 
 #### Scenario: Truncated IPv4
 - **WHEN** `IDP_AUDIT_CLIENT_ADDRESS` is `truncated` and a request arrives from `203.0.113.7`
@@ -636,6 +637,10 @@ The setting SHALL NOT change the address used by the throttle or recorded on a s
 #### Scenario: Invalid value
 - **WHEN** the binary starts with `IDP_AUDIT_CLIENT_ADDRESS=hashed`
 - **THEN** it exits non-zero and the message names `IDP_AUDIT_CLIENT_ADDRESS`
+
+#### Scenario: Remembered sign-in keeps the address
+- **WHEN** `IDP_AUDIT_CLIENT_ADDRESS` is `none` and alice signs in from `203.0.113.7` with "Remember me"
+- **THEN** her remembered sign-in in My profile shows `203.0.113.7`, and its `remember.create` event contains no `203.0.113`
 
 ### Requirement: Database connections
 Each running process SHALL hold at most 16 connections to the database at a time.

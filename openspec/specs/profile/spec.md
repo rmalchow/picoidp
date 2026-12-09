@@ -235,10 +235,11 @@ display name), authentication time, last use, client address and user agent, mar
 (My profile's in this browser) and every one held by the requesting browser. `DELETE
 /api/me/sessions/{id}` SHALL end that session when it is the caller's, revoking every sign-in made in
 it, an admin session included, and SHALL leave another user's session unchanged. Ending the current
-session SHALL clear the session cookie when the browser then holds no valid session. The Security
-section SHALL list the sessions under the heading "Sign-ins", each named by its application, with its
-browser and operating system in words rather than the raw user agent, those of this browser marked
-"This browser".
+session SHALL clear the session cookie when the browser then holds no valid session, and the app SHALL
+then go to `/login` with `noresume=1`, so that a remembered sign-in is offered but not resumed. The
+Security section SHALL list the sessions under the heading "Sign-ins", each named by its application,
+with its browser and operating system in words rather than the raw user agent, those of this browser
+marked "This browser".
 
 #### Scenario: Foreign session id
 - **WHEN** alice deletes `/api/me/sessions/{id}` with the id of bob's session
@@ -259,6 +260,10 @@ browser and operating system in words rather than the raw user agent, those of t
 #### Scenario: Readable browser
 - **WHEN** a session's user agent is `Mozilla/5.0 (X11; Linux x86_64; rv:161.0) Gecko/20100101 Firefox/161.0`
 - **THEN** the Security section shows it as `Firefox 161 on Linux`
+
+#### Scenario: Ending the current session while remembered
+- **WHEN** alice, remembered, ends her current session in Security
+- **THEN** the app goes to `/login` with `noresume=1`, which shows her card and does not resume
 
 ### Requirement: Second factors overview
 `GET /api/me/mfa` SHALL return whether the caller has a password, whether the caller has a TOTP secret
@@ -445,8 +450,10 @@ with 403 and the code `proof_required` unless the caller's session proved a fact
 code, a passkey, or a recovery code followed by a `confirm` code), or enrolled one, within the last 5
 minutes. The app SHALL then offer "Confirm it's you", a link to `/login?enrol=proof` returning to
 `/profile/security`. A removal SHALL end every other session of the caller, those of this browser for
-other applications and the admin sessions made from them included, every application sign-in of the
-caller made with `offline_access`, and the caller's mail codes, SHALL keep the current session, and
+other applications and the admin sessions made from them included, the caller's remembered sign-ins
+except the one this browser holds, every application sign-in of the
+caller made with `offline_access`, and the caller's mail codes, SHALL keep the current session and this
+browser's remembered sign-in, and
 SHALL mail the caller that the sign-in settings changed;
 removing the last second factor SHALL also delete the recovery codes.
 
@@ -473,4 +480,35 @@ removing the last second factor SHALL also delete the recovery codes.
 #### Scenario: Confirm it's you
 - **WHEN** alice's removal is refused with `proof_required`
 - **THEN** Security offers "Confirm it's you" linking to `/login?enrol=proof&return=%2Fprofile%2Fsecurity`
+
+#### Scenario: Removal forgets the other browsers
+- **WHEN** alice, remembered on her laptop and her phone, removes a passkey in My profile on her laptop with a recent proof
+- **THEN** her phone's remembered sign-in has ended and her laptop's is still valid
+
+### Requirement: Remembered sign-ins in My profile
+`GET /api/me/remembered` SHALL list the caller's remembered sign-ins, each with id, when it was made,
+last resumed and ends, client address and user agent, marking the one the requesting browser holds.
+`DELETE /api/me/remembered/{id}` SHALL end that remembered sign-in when it is the caller's and SHALL
+leave another user's unchanged; ending the one the requesting browser holds SHALL also end the caller's
+sessions in this browser and clear the cookies as forgetting on the sign-in page does, SHALL be
+audited as forgotten in My profile, and the app SHALL then go to `/login` with `noresume=1`. The Security section SHALL list the remembered sign-ins under
+"Sign-ins", before the sessions, each named "Remembered" with its browser and operating system in words
+and when it ends, the requesting browser's marked "This browser" and offering "Forget this browser",
+every other offering "Forget".
+
+#### Scenario: Listed
+- **WHEN** alice is remembered on her laptop's Firefox and on her phone's Safari, and opens Security on the laptop
+- **THEN** "Sign-ins" begins with two entries named "Remembered", `Firefox 161 on Linux` marked "This browser" with "Forget this browser", and `Safari 19 on iOS` with "Forget"
+
+#### Scenario: Forget another browser
+- **WHEN** alice chooses "Forget" on her phone's entry
+- **THEN** her phone's remembered sign-in has ended, and her laptop's remembered sign-in and her sessions on the laptop are valid
+
+#### Scenario: Forget this browser
+- **WHEN** alice chooses "Forget this browser" on her laptop
+- **THEN** her laptop's remembered sign-in and her sessions in that browser, My profile's included, have ended, both cookies are cleared, and the app goes to the sign-in page, which shows no remembered account
+
+#### Scenario: Foreign remembered sign-in
+- **WHEN** alice deletes `/api/me/remembered/{id}` with the id of bob's remembered sign-in
+- **THEN** bob's remembered sign-in is unchanged
 
