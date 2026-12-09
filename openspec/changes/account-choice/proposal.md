@@ -50,11 +50,14 @@ already serves **one application only** and leaves the remembered sign-in alone.
 - **Account choice**: the page shown for a request that asks. It is the sign-in page `/login` in a
   different view: the application's band, the account cards, and a dashed card "+ Another account",
   nothing else.
-- **Choice mark**: a short value `idp_chosen=…` that the idp adds to the request it sends to the
-  account choice. It says "this browser has been given the choice for this very request", so that
-  the request is not asked again when it comes back after a resume, a sign-in, a step-up or an
-  enrolment. Only the idp can make one (it is an HMAC under the key encryption key), it is bound to
-  the request's `state`, `nonce` and code challenge, and it is valid for one hour.
+- **Choice mark**: a short value `idp_chosen=…` that the idp adds to the request's return target
+  **when the user answers** the choice: pressing a card (a same-origin, token-bound form post), or
+  completing a sign-in for that request (typing a name is the choice). It says "in this browser,
+  *this user* was chosen for *this very request*", so that the request is not asked again when it
+  comes back after a resume, a step-up or an enrolment. Only the idp can make one (an HMAC under a
+  key derived from the key encryption key); it is bound to the chosen user's id and to the request's
+  `state`, `nonce` and code challenge, and it is valid for one hour. The authorization endpoint never
+  makes one: a client fetching its own request with `curl` finds no mark to copy.
 
 ### The page
 
@@ -69,20 +72,21 @@ alice is remembered. Harbor asks every time. She opens Harbor:
 │ │      alice                   │     │
 │ └──────────────────────────────┘     │
 │ ┌ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─┐     │
-│   +  Another account                 │   dashed card: a link to the sign-in page
+│   +  Another account                 │   dashed card: a link to the name page
 │ └ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─┘     │
 └──────────────────────────────────────┘
 ```
 
-No name field, no passkey button, no "Remember me", no sentence. The band already says which
+No name field, no passkey button, no "Remember me", no theme message, no sentence. The band already says which
 application asks; the cards say what can be chosen (the owner's rule "clear from the situation, few
 words", which S4 wrote into the requirement "Sign-in page wording").
 
 - **Continue as alice** (the card): S3's Continue, unchanged. It resumes alice's remembered sign-in
   for Harbor by signature; if the browser already holds alice's valid session for Harbor, it uses that
   session instead (through the step-up page, which passes straight on when nothing is missing).
-- **+ Another account**: the sign-in page for this request without the card (`/login?prompt=login`).
-  Without "Remember me" the new sign-in is for Harbor only, and alice stays remembered and is offered
+- **+ Another account**: the sign-in page for this request without the card
+  (`/login?prompt=login&another=1`), with a chip "Back" at the top leading to the choice again (the
+  owner's rule: the way back is the chip at the top). Without "Remember me" the new sign-in is for Harbor only, and alice stays remembered and is offered
   again next time. With "Remember me" ticked, the other account becomes the browser's remembered one
   and alice's ends (S3's rule).
 - **×**: S3's forget, unchanged: alice's remembered sign-in and her sessions in this browser end, and
@@ -96,8 +100,9 @@ A **new** authorization request from Harbor asks again.
 
 - The browser holds a valid **session for Harbor** (somebody signed in to Harbor earlier in this
   browser session, without "Remember me"): the account choice shows **that user's card** (no ×: there
-  is nothing remembered to forget) and "+ Another account". Without it, every re-authorization of
-  Harbor would ask for a password although the browser is signed in to Harbor.
+  is nothing remembered to forget; the card posts a token-bound form, like the remembered card) and
+  "+ Another account". The top bar already shows that user; without the switch the idp would use the
+  session silently, so offering it as a card is the cautious version of today, not a new exposure.
 - Nothing at all to offer: **the sign-in page**, as for any other request. Typing a name *is* the
   choice.
 
@@ -106,16 +111,18 @@ ago without "Remember me"), both cards are shown: alice's with its ×, then depl
 
 ### What the authorization endpoint does
 
-- A request that asks and carries no valid choice mark is **never answered from the session**, not
-  even a valid one: after the request's own checks it redirects to `/login` with the request plus a
-  fresh mark as return target. `/login` then shows the account choice, or the sign-in page when there
-  is nothing to offer.
-- A request that carries a valid mark is answered exactly as a request that does not ask, and every
-  page it sends the browser to (step-up, enrolment link, "Confirm it's you", the refusal page's sign-out)
-  keeps the mark in its return target.
+- A request that asks is answered from the browser's session for the client **only** when it carries
+  a valid choice mark **for that session's user**. Otherwise, after the request's own checks, it
+  redirects to `/login` with the request (no mark) as return target. `/login` then shows the account
+  choice, or the sign-in page when there is nothing to offer.
+- A request answered on a valid mark is answered exactly as a request that does not ask, and every
+  page it sends the browser to (step-up, enrolment link, "Confirm it's you", the refusal page's
+  sign-out) keeps the mark in its return target.
 - **Forced sign-ins** (`prompt=login`, `max_age` exceeded, `max_age=0`, a passkey alone the client
-  refuses) go to `/login?prompt=login` as today, with the mark added: the user types a name there,
-  which is the choice.
+  refuses) go to `/login?prompt=login` as today; the user types a name there, which is the choice, and
+  the completed sign-in adds the mark for that user.
+- A request that asks and whose return target, with `max_age` and a mark, would exceed the 2048 bytes
+  every return target is bounded by is refused at once with `invalid_request` ("request too long").
 - **`prompt=none`** (the silent check, no page allowed): a request that asks answers
   `account_selection_required` when the browser holds a session for the client, `login_required` when
   it holds none (remembered or not). `prompt=none select_account` together stays `invalid_request`, as
@@ -145,8 +152,10 @@ request. The card's Continue (a deliberate press) resumes as before.
 - **A separate page** `/oauth2/choose` or `/login/choose`: it would duplicate the card, its token-bound
   forms, the band and S3's decisions about remembered sign-ins, which already live in `/login`
   (design.md Decision 3).
-- **A cookie for the mark** (`__Host-idp_chosen` in the withdrawn change), a field in the pending
-  sign-in flow, a server table, a time window: design.md Decision 4.
+- **The authorization endpoint making the mark** (this change's first draft): the client could read
+  it from the endpoint's own redirect and skip the choice. A cookie for the mark (`__Host-idp_chosen`
+  in the withdrawn change), a field in the pending sign-in flow, a server table, a time window:
+  design.md Decision 4.
 
 ## Capabilities
 
@@ -161,8 +170,12 @@ None.
   authorization" (the choice comes before the session is used; `select_account` honoured).
 - `authentication`: added "Account choice on the sign-in page" (the view of `/login`); modified
   "Sign-in" (the name form is not shown in the account choice), "Resuming a remembered sign-in" (no
-  automatic resume for a request that asks; Continue unaffected), "Remembered account on the sign-in
-  page" (the card is also the first card of the account choice).
+  automatic resume for a request that asks, also before the "own session → step-up" exception;
+  Continue unaffected), "Remembered account on the sign-in page" (the card is also the first card of
+  the account choice), "Cross-site request forgery" (the session card's token), "Pending sign-in flow"
+  (`another=1` kept on the links back), "Sign-in page wording" (the account choice has no input, no
+  full-width button, no theme message).
+- `theming`: modified "Themed pages" (no theme message in the account choice).
 - `directory`: added "Client account choice" (the column, its default, its audit).
 - `admin-api`: modified "Client administration" (`ask_every_time`).
 - `admin-ui`: modified "Client editor" (the Protocol row "Ask every time").
@@ -170,15 +183,19 @@ None.
 ## Impact
 
 - Migration `00007_ask_every_time.sql` in `backend/migrations/{sqlite,postgres,mysql}/`: one column.
-- `backend/internal/directory` (`clients.go`: the field, input, update, audit), `backend/internal/oidc`
-  (`authorize.go`: the decision and the mark; `endpoints.go`: discovery; a helper telling whether a
-  return target asks), `backend/internal/auth` (`remember.go` `DecideResume`: one more automatic
-  condition, through a hook like the existing `App`), `backend/internal/web` (`pages.go`
-  `loginForm`/`renderLogin`: the account choice view; `oidc.go`: unchanged outcomes, the mark rides in
-  `Result.URL`; `admin_objects.go`: the API field; `templates/login.html` and `static/idp.css`: the
-  cards).
+- `backend/internal/directory` (`clients.go`, `objects.go`: the field, input, update, audit, the
+  listing columns), `backend/internal/kek` (the purpose `idp/account-chosen`), `backend/internal/oidc`
+  (`authorize.go`: the decision, verifying the mark, the length bound; `endpoints.go`: discovery; a
+  helper telling whether a return target asks and one making a mark), `backend/internal/auth`
+  (`remember.go` `DecideResume`: one more automatic condition, through a hook `Asks` wired in
+  `internal/web/web.go` beside `App`), `backend/internal/web` (`pages.go`: the account choice view,
+  the "Back" chip, the mark on sign-in completion; `resume.go`: the mark in `POST /login/continue`;
+  new `POST /login/choose`; `enrol.go`: the mark on an enrolment link's completion; `admin.go`,
+  `admin_objects.go`: the API field; `templates/login.html`, `login-password.html` and
+  `static/idp.css`).
 - Frontend admin app: `admin-api.ts`, `fields.ts`, `client-editor.ts` (the toggle), their specs.
 - Docs: `docs/users/signing-in.md`, `docs/users/applications.md`, `docs/users/caveats-and-faq.md`,
-  `docs/users/admin-app.md`; CHANGELOG.
+  `docs/users/admin-app.md`, `docs/admin/operations.md` (upgrade notes), `deployment/README.md`
+  (upgrade notes); CHANGELOG.
 - Users notice: applications set to "Ask every time" (none after the upgrade) show the account choice
   instead of signing in silently.

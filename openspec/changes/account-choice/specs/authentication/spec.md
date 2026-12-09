@@ -3,54 +3,72 @@
 ### Requirement: Account choice on the sign-in page
 `GET /login` SHALL show the account choice for a return target that asks for the account under the
 `oidc` account choice for authorization, without `prompt=login` and outside an enrolment link's flow,
-whenever it has an account to offer, in place of the name form, the passkey sign-in, "Remember me"
-and the sign-up link: first the card of the browser's valid remembered sign-in with its ×, under
-the rules on the remembered account on the sign-in page; then, when the browser holds a valid session
-for the target's application whose user is not the remembered one, that user's card, the avatar or
-else initial, display name and username, as a link to the return target named to assistive technology
-"Continue as" and the username, without ×; and last a card "Another account", a link to `/login`
-with `prompt=login` and the return target. The page SHALL keep its heading and SHALL add no sentence.
-Without an account to offer it SHALL be the sign-in page as for any other target.
+whenever it has an account to offer, in place of the name form, the passkey sign-in, "Remember me",
+the sign-up link and the theme's message: first the card of the browser's valid remembered sign-in
+with its ×, under the rules on the remembered account on the sign-in page; then, when the browser
+holds a valid session for the target's application whose user is not the remembered one, that user's
+card, the avatar or else initial, display name and username, as a button posting to `/login/choose`
+with the return target, named to assistive technology "Continue as" and the username, without ×; and
+last a card "Another account", a link to `/login` with `prompt=login`, `another=1` and the return
+target. The page SHALL keep its heading and SHALL add no sentence. Without an account to offer it
+SHALL be the sign-in page as for any other target. The sign-in page opened with `prompt=login` and
+`another=1` for a target that asks SHALL begin with a chip without a name, read "Back", leading to
+`/login` with the return target and `noresume=1`.
+The idp SHALL add a fresh choice mark to a return target that asks, replacing any it carries, only on
+the user's answer: `POST /login/continue`, for the remembered user, before it decides where the
+browser goes, so that every target it leads to, the resume's included, carries the mark;
+`POST /login/choose`, for the user of the browser's valid session for the target's application,
+redirecting to the target, or without such a session to `/login` with the target and `noresume=1`,
+adding nothing; and every completed sign-in and enrolment link, whichever step completes it, for the
+user signed in.
 
 #### Scenario: Account choice
-- **WHEN** Harbor asks every time, alice, display name `Alice Smith`, is remembered, and `/login` is served with Harbor's request and its mark as return target
-- **THEN** under Harbor's band the page shows alice's card, read as "Continue as alice", with its ×, read as "Forget alice on this browser", and a card "Another account" linking to `/login` with `prompt=login` and the same return target; it shows no name field, no passkey button, no "Remember me" and no sentence
+- **WHEN** Harbor asks every time, the theme has a message, alice, display name `Alice Smith`, is remembered, and `/login` is served with Harbor's request as return target
+- **THEN** under Harbor's band the page shows alice's card, read as "Continue as alice", with its ×, read as "Forget alice on this browser", and a card "Another account" linking to `/login` with `prompt=login`, `another=1` and the same return target; it shows no name field, no passkey button, no "Remember me", not the theme's message and no sentence
 
 #### Scenario: Continue as the remembered account
 - **WHEN** alice presses her card on that page while her browser holds no session for Harbor
-- **THEN** her remembered sign-in is resumed for Harbor, and Harbor's request with its mark issues a code without the account choice
+- **THEN** the resume page's return target is Harbor's request with a mark made for alice, her remembered sign-in is resumed for Harbor, and the request issues a code without the account choice
 
 #### Scenario: Continue with a session for the application
 - **WHEN** alice is remembered, her browser holds her valid session for Harbor meeting Harbor's requirement, and she presses her card on the account choice
-- **THEN** the response leads through `/login/mfa` to Harbor's request with its mark, which issues a code without a form
+- **THEN** the response leads through `/login/mfa` to Harbor's request with a mark made for alice, which issues a code without a form
+
+#### Scenario: Session card
+- **WHEN** Harbor asks every time, nobody is remembered in bob's browser, and it holds bob's valid session for Harbor
+- **THEN** Harbor's account choice shows bob's card without ×, posting to `/login/choose`, and "Another account"; pressing the card redirects to Harbor's request with a mark made for bob, which issues a code
+
+#### Scenario: Session card after the session ended
+- **WHEN** bob's session for Harbor ends while his card is shown, and he then presses it
+- **THEN** the response redirects to `/login` with Harbor's request and `noresume=1`, and the target carries no mark
+
+#### Scenario: Another account
+- **WHEN** alice follows "Another account" on Harbor's account choice
+- **THEN** the page shows the name field, no card, and at the top a chip read "Back" leading to `/login` with Harbor's request and `noresume=1`, which shows the account choice again
 
 #### Scenario: Another account for this application only
-- **WHEN** alice is remembered and holds a session for wiki, chooses "Another account" on Harbor's account choice, and signs in as `deploy-bot` without ticking "Remember me"
-- **THEN** the browser holds deploy-bot's session for Harbor, Harbor's request issues a code for deploy-bot, alice's session for wiki has ended, and alice's remembered sign-in is still valid
+- **WHEN** alice is remembered and holds a session for wiki, follows "Another account" on Harbor's account choice, and signs in as `deploy-bot` without ticking "Remember me"
+- **THEN** the sign-in redirects to Harbor's request with a mark made for deploy-bot, which issues a code for deploy-bot; the browser holds deploy-bot's session for Harbor, alice's session for wiki has ended, and alice's remembered sign-in is still valid
 
 #### Scenario: Two accounts offered
 - **WHEN** Harbor then sends a new authorization request while deploy-bot's session for Harbor is valid
-- **THEN** the account choice shows alice's card with its × first, then deploy-bot's card without ×, linking to Harbor's new request with its mark, then "Another account"
+- **THEN** the account choice shows alice's card with its × first, then deploy-bot's card without ×, then "Another account"
 
 #### Scenario: Another account remembered
-- **WHEN** alice is remembered, chooses "Another account" on Harbor's account choice, and signs in as `deploy-bot` with "Remember me" ticked
+- **WHEN** alice is remembered, follows "Another account" on Harbor's account choice, and signs in as `deploy-bot` with "Remember me" ticked
 - **THEN** alice's remembered sign-in has ended, deploy-bot's is the browser's, and Harbor's next account choice shows deploy-bot's card alone with its ×
 
 #### Scenario: Forget on the account choice
 - **WHEN** alice, remembered and holding sessions for wiki and Harbor, presses × on Harbor's account choice
 - **THEN** her remembered sign-in and both sessions have ended, and the page served next for Harbor's request is the sign-in page with the name field and no card
 
-#### Scenario: Session without a remembered sign-in
-- **WHEN** Harbor asks every time, nobody is remembered in bob's browser, and it holds bob's valid session for Harbor
-- **THEN** Harbor's account choice shows bob's card without ×, linking to Harbor's request with its mark, and "Another account"
-
 #### Scenario: Nothing to offer
 - **WHEN** Harbor asks every time, nobody is remembered in bob's browser, and it holds bob's session for My profile only
-- **THEN** `/login` with Harbor's request is the sign-in page with the name field
+- **THEN** `/login` with Harbor's request is the sign-in page with the name field and no chip
 
 #### Scenario: Forced sign-in shows no choice
-- **WHEN** alice is remembered and `/login?prompt=login` is served with Harbor's request and its mark
-- **THEN** the page shows the name field and no card
+- **WHEN** alice is remembered and `/login?prompt=login` is served with Harbor's request, without `another=1`
+- **THEN** the page shows the name field, no card and no chip
 
 ## MODIFIED Requirements
 
@@ -180,8 +198,9 @@ for the target's application; judged as a session for the target, the remembered
 force a sign-in under the `oidc` capability (the target's `max_age`, a passkey alone its requirement
 refuses) and, where the target is My profile, its factor kinds meet the server's sign-in setting; and the
 client address's resume count is not exhausted. `GET /login/resume` SHALL apply the same conditions,
-redirecting to `/login` with the target and `noresume=1` where one fails, except that a valid session
-of the remembered user for the target's application SHALL redirect to `/login/mfa` with the target.
+redirecting to `/login` with the target and `noresume=1` where one fails, the condition on the account
+choice included, except that, for a target that does not ask for the account, a valid session of the
+remembered user for the target's application SHALL redirect to `/login/mfa` with the target.
 The card's Continue (`POST /login/continue`) SHALL start a resume by the user's choice: it SHALL apply
 none of the conditions on another user's session, the admin app, the account choice and the resume
 count, and SHALL apply
@@ -290,6 +309,10 @@ make nothing and redirect to `/login` with the target and `noresume=1`.
 - **WHEN** alice is remembered, her browser holds no session, and she opens Harbor, which asks every time
 - **THEN** the sign-in page for Harbor's request shows the account choice and does not resume, and `GET /login/resume` with that request redirects to `/login` with `noresume=1`
 
+#### Scenario: Own session and an application that asks
+- **WHEN** alice is remembered, her browser holds her valid session for Harbor, which asks every time, and `GET /login/resume` is requested with Harbor's request
+- **THEN** the response redirects to `/login` with the request and `noresume=1`, not to `/login/mfa`
+
 ### Requirement: Remembered account on the sign-in page
 `GET /login`, except with `prompt=login` and in an enrolment link's flow, SHALL show, while the
 remembered cookie names a valid remembered sign-in, the remembered account above the name field, or first in the
@@ -304,8 +327,8 @@ session cookie, and SHALL redirect to `/login` with the return target and `nores
 remembered sign-in it SHALL end nothing and redirect the same way.
 
 #### Scenario: Card
-- **WHEN** alice, display name `Alice Smith`, is remembered and `/login?noresume=1` is served with Harbor's request as return target
-- **THEN** above the name field a card shows her initial or avatar, `Alice Smith` and `alice`, is a button posting to `/login/continue` with Harbor's request, and is read as "Continue as alice", and beside it an × is read as "Forget alice on this browser"
+- **WHEN** alice, display name `Alice Smith`, is remembered and `/login?noresume=1` is served with wiki's request as return target
+- **THEN** above the name field a card shows her initial or avatar, `Alice Smith` and `alice`, is a button posting to `/login/continue` with wiki's request, and is read as "Continue as alice", and beside it an × is read as "Forget alice on this browser"
 
 #### Scenario: Forget
 - **WHEN** alice presses × on that page
@@ -322,3 +345,150 @@ remembered sign-in it SHALL end nothing and redirect the same way.
 #### Scenario: Nothing remembered
 - **WHEN** `/login` is served to a browser without a valid remembered cookie
 - **THEN** the page shows no card and no ×
+
+### Requirement: Cross-site request forgery
+Every request with a method other than GET, HEAD or OPTIONS to the pages SHALL be refused with 403 when
+the browser marks it as cross-origin (`Sec-Fetch-Site`, or `Origin` not matching the host). The forms that
+act on a session (sign-out, and the session card of the account choice) SHALL also carry a token bound
+to the browser token, the same for the forms of every application in that browser, and SHALL be refused with 403 without a matching one; a form
+loaded before a sign-in in another tab issued a new browser token SHALL be refused that way, as an
+expired form. The forms of the sign-in page's remembered account (Continue and forget) SHALL also
+carry a token bound to that remembered sign-in's id under a key of the idp, which stays valid while the
+remembered sign-in does, and SHALL be refused with 403 without a matching one. The sign-in,
+second-factor, passkey sign-in, code, "Forgot your
+password?", new-password, resume and sign-up forms, the confirmation of a sign-up link included, SHALL be protected by the cross-origin check only, whether or not the request carries a
+session.
+
+#### Scenario: Cross-site post
+- **WHEN** `POST /login` arrives with `Sec-Fetch-Site: cross-site`
+- **THEN** it is refused with 403
+
+#### Scenario: Cross-site second factor
+- **WHEN** `POST /login/mfa` arrives with a valid pending sign-in and `Sec-Fetch-Site: cross-site`
+- **THEN** it is refused with 403 and no session is created
+
+#### Scenario: Cross-site email code
+- **WHEN** `POST /login/code` arrives with a valid pending sign-in flow, the correct code and `Sec-Fetch-Site: cross-site`
+- **THEN** it is refused with 403, no session is created and the email stays unverified
+
+#### Scenario: Missing form token
+- **WHEN** a signed-in user's `POST /logout` carries no CSRF token
+- **THEN** it is refused with 403 and the session still exists
+
+#### Scenario: Cross-site sign-up confirmation
+- **WHEN** `POST /signup/verify` arrives with a valid token and `Sec-Fetch-Site: cross-site`
+- **THEN** it is refused with 403, and no user and no session are created
+
+#### Scenario: Form older than another tab's sign-in
+- **WHEN** alice opens the sign-out form of My profile, signs in for wiki in another tab, and then posts the first form
+- **THEN** it is refused with 403 as an expired form and her session for My profile still exists
+
+#### Scenario: Cross-site resume
+- **WHEN** `POST /login/resume` arrives with a valid challenge and signature and `Sec-Fetch-Site: cross-site`
+- **THEN** it is refused with 403, no session is made and the challenge stays unused
+
+#### Scenario: Forget without its token
+- **WHEN** `POST /login/forget` arrives from the same origin with alice's remembered cookie and no matching token
+- **THEN** it is refused with 403 and her remembered sign-in is still valid
+
+#### Scenario: Forget after a resume in another tab
+- **WHEN** alice opens the sign-in page with her card, her remembered sign-in is resumed in another tab, and she then presses × on the first page
+- **THEN** her remembered sign-in is forgotten
+
+#### Scenario: Continue without its token
+- **WHEN** `POST /login/continue` arrives from the same origin with alice's remembered cookie and no matching token
+- **THEN** it is refused with 403 and no challenge is issued
+
+#### Scenario: Session card without its token
+- **WHEN** `POST /login/choose` arrives from the same origin with Harbor's request, from a browser holding bob's session for Harbor, and no matching token
+- **THEN** it is refused with 403 and no mark is made
+
+### Requirement: Pending sign-in flow
+A sign-in SHALL keep its progress in one cookie `__Host-idp_signin` (host-only, `Path=/`, Secure,
+HttpOnly, SameSite=Lax), encrypted and authenticated under the key encryption key, with no server-side
+state but its mail code. The flow SHALL hold the name as entered, the step it waits for, the return
+target, whether its first page was opened with `prompt=login` and with `another=1`, the "Remember me" choice with the
+browser's public key and, once a step proved the user, the user and the user's credential stamp: a digest of the
+password hash, the email address, the TOTP secret and the passkeys. It SHALL expire 15 minutes after its
+last step. Its steps SHALL be taken only in their order. A flow whose user is no longer active or whose
+credential stamp changed SHALL end, and a page of the flow without a valid flow at its step SHALL clear the
+cookie and redirect to `/login`. No write SHALL happen in a flow unless the stamp still matches and
+every earlier step passed. A completed sign-in SHALL clear the cookie. A return target longer than 1024
+bytes as the flow holds it SHALL be refused with 400 where a flow would carry it, setting no cookie.
+The flow's links back to `/login` SHALL carry `noresume=1`, `prompt=login` when its first page had
+it, and `another=1` when its first page had that.
+
+#### Scenario: Credential changed meanwhile
+- **WHEN** carl passes the code step, a passkey is then added to his account, and he posts a new password
+- **THEN** no password is written, no session is created and the response redirects to `/login`
+
+#### Scenario: Step skipped
+- **WHEN** a flow waiting for a code is posted to `/login/password-new`
+- **THEN** no password is written and the response redirects to `/login`
+
+#### Scenario: Idle flow
+- **WHEN** carl posts the correct code sixteen minutes after his name
+- **THEN** no session is created and the response redirects to `/login`
+
+#### Scenario: Return target too long
+- **WHEN** a password is posted for an application whose return target holds 600 `&` characters
+- **THEN** the response is 400, says the link is too long, and sets no flow cookie
+
+#### Scenario: Forced sign-in kept
+- **WHEN** alice, remembered, posts her name on `/login?prompt=login` with wiki's request as return target and follows the chip on the password page back
+- **THEN** the chip leads to `/login` with `prompt=login` and `noresume=1`, and that page shows no remembered account
+
+#### Scenario: Another account kept
+- **WHEN** alice follows "Another account" on Harbor's account choice, posts `deploy-bot`, and follows the chip on the password page back
+- **THEN** the chip leads to `/login` with `prompt=login`, `another=1` and `noresume=1`, and that page shows no card and the chip "Back" to the account choice
+
+### Requirement: Sign-in page wording
+The server-rendered sign-in, sign-up and notice pages SHALL say what is asked or shown by what they
+show: one heading, the controls of one question, and no explanatory sentence under the heading, except
+one short sentence for what the page cannot show (that only a passkey is accepted where a held factor
+is left out, what an application requires of a signed-in user). A page that continues a flow for a
+known name SHALL show that name at the top of the card as a chip, a link holding the name's initial and
+the name, leading where the page's way back leads, which it replaces, and named to assistive technology
+by "Not" and the name, or "Cancel" and the name where the way back leaves for the return target (an
+enrolment link of a signed-in user); a chip without a name SHALL read "Back". Every icon SHALL be
+hidden from assistive technology beside visible words, or carry an accessible name of its own. Further
+detail SHALL be given only in the page's error or notice, or in an accessible name where assistive
+technology needs words the eye does not. The primary action SHALL be the full-width button under the
+input, except on the account choice, which has no input and no such button: its cards are its controls,
+and it SHALL NOT show the theme's message.
+
+#### Scenario: Name as a chip
+- **WHEN** the password page is served for `alice` with the return target `/profile/`
+- **THEN** the card begins with a link to `/login?return=%2Fprofile%2F` showing `A` and `alice`, read as "Not alice?", and the page has no other link back to `/login`
+
+#### Scenario: Locked name
+- **WHEN** alice, signed in, opens `/login?enrol=totp&return=/profile/security`
+- **THEN** the chip shows `alice`, leads to `/profile/security` and is read as "Cancel, alice"
+
+#### Scenario: Locked name on later pages
+- **WHEN** alice, signed in and holding a TOTP secret, follows `/login?enrol=password&return=/profile/security` and reaches `/login/mfa` after her password, or bob, signed in with his password alone and holding no second factor, follows `/login?enrol=totp&return=/profile/security` and reaches `/login/code` for the confirm code
+- **THEN** that page's chip leads to `/profile/security` and is read as "Cancel, alice" or "Cancel, bob"
+
+#### Scenario: Name not held
+- **WHEN** the password page is served for a name over its maximum, held as an empty name
+- **THEN** its chip shows "Back" and no initial, and leads to `/login`
+
+#### Scenario: No explanation under the heading
+- **WHEN** the authenticator app's set-up page is served
+- **THEN** it shows the heading "Add an authenticator app", the QR code, the key behind "Can't scan? Show the key" and the field "Code from your app", and no sentence under the heading
+
+#### Scenario: Detail in the error
+- **WHEN** a wrong code is posted to `/login/code`
+- **THEN** the error, not the page before it, says that a code is valid for 10 minutes
+
+#### Scenario: Decorative icons
+- **WHEN** the code page is served
+- **THEN** its envelope icon is hidden from assistive technology, and the code field's accessible name is "Code, 6 digits"
+
+#### Scenario: Refused by an application
+- **WHEN** bob, signed in for wiki, is refused by wiki's client gate
+- **THEN** the 403 page shows a no-entry sign hidden from assistive technology, bob's avatar or initials with his display name and username, "No access to Team wiki" and "Sign out", and no further sentence
+
+#### Scenario: Account choice in few words
+- **WHEN** the account choice is served for Harbor's request with alice's card, under a theme that sets a message
+- **THEN** the page shows its heading, the card with its ×, the card "Another account", and no input, no full-width button, no message and no other sentence

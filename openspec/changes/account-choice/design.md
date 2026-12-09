@@ -48,31 +48,36 @@ Harbor asks every time. alice ticked "Remember me" last week. Monday morning:
 
 ```
 Harbor ─▶ GET /oauth2/authorize?client_id=harbor&state=s1&code_challenge=c1…
-          asks (ask_every_time), no idp_chosen
-       ◀─ 303 /login?return=/oauth2/authorize?client_id=harbor&state=s1&…&idp_chosen=1765353600.Xy…
+          asks (ask_every_time), no valid idp_chosen
+       ◀─ 303 /login?return=/oauth2/authorize?client_id=harbor&state=s1&…      (no mark: nobody answered)
        ─▶ GET /login?return=…                       asks: no silent resume; alice remembered
        ◀─ page: [Harbor] · alice's card (×) · "+ Another account"
 ```
 
-**Case A, "Continue as alice".** The card posts to `/login/continue` with the return target (mark
-included). S3 resumes her by signature for Harbor and redirects to the return target. The request now
-carries a valid mark, so it is answered as any request: her factors are `password`, Harbor requires a
-second factor, so the step-up follows, `/login/mfa?return=…&idp_chosen=…`. After her code the browser
-is back at the request, mark still there: code. One choice, one step-up, no second choice.
+**Case A, "Continue as alice".** The card posts to `/login/continue` (same-origin, with the card's
+token). Because the target asks, the handler first adds a mark **for alice** to it:
+`…&state=s1&…&idp_chosen=1765353600.Xy3kQ…`. S3 resumes her by signature for Harbor and redirects to
+that target. The request now carries a valid mark for the user of its session, so it is answered as
+any request: her factors are `password`, Harbor requires a second factor, so the step-up follows,
+`/login/mfa?return=…&idp_chosen=…`. After her code the browser is back at the request, mark still
+there: code. One choice, one step-up, no second choice.
 
-**Case B, "+ Another account".** The dashed card links to `/login?prompt=login&return=…&idp_chosen=…`:
-the sign-in page without the card. alice types `deploy-bot` and its password, leaves "Remember me"
-unticked. The sign-in completes for Harbor: deploy-bot's session for Harbor is made, alice's sessions
-in this browser (her wiki session from earlier) end (S2's other-user rule), her **remembered** sign-in
-stays (S3: only a sign-in *with* "Remember me" replaces it). The request with its mark: code for
-deploy-bot.
+**Case B, "+ Another account".** The dashed card links to
+`/login?prompt=login&another=1&return=…`: the name page without the card, a chip "Back" at its top
+leading to the choice. alice types `deploy-bot` and its password, leaves "Remember me" unticked. The
+sign-in completes for Harbor; because its target asks, the completion redirects to it with a mark
+**for deploy-bot**. deploy-bot's session for Harbor is made, alice's sessions in this browser (her
+wiki session from earlier) end (S2's other-user rule), her **remembered** sign-in stays (S3: only a
+sign-in *with* "Remember me" replaces it). The request with its mark: code for deploy-bot.
 
-Half an hour later Harbor re-authorizes (its own session timed out). New request, new `state`, so no
+Half an hour later Harbor re-authorizes (its own session timed out). New request, new `state`, no
 mark: asked again. The page now offers alice's card (remembered, with ×) and deploy-bot's card (the
-browser's session for Harbor, no ×), then "+ Another account".
+browser's session for Harbor, no ×), then "+ Another account". Pressing deploy-bot's card posts to
+`/login/choose`, which adds a mark for deploy-bot and redirects to the request: code.
 
 **Case C, ×.** alice's remembered sign-in and her sessions in this browser end; the browser lands on
-`/login?noresume=1&return=…&idp_chosen=…`. Nothing is left to offer, so it is the plain sign-in page.
+`/login?noresume=1&return=…`. Nothing is left to offer, so it is the plain sign-in page; the sign-in
+made there adds the mark for whoever signs in.
 
 ## Goals / Non-Goals
 
@@ -81,7 +86,7 @@ browser's session for Harbor, no ×), then "+ Another account".
 - One switch per client, and the standard `prompt=select_account` per request, that make the idp
   ask which account to use before it uses any sign-in for that client.
 - Using another account disturbs nothing that is remembered unless the user ticks "Remember me".
-- No new cookie, no new table, no new endpoint.
+- No new cookie and no new table; one new form endpoint, the session card's `POST /login/choose`.
 
 **Non-goals**
 
@@ -122,8 +127,8 @@ In `Authorize` the order becomes:
 1. client and redirect URI (never redirect before both are known good)
 2. the request's own validation
 3. an unmeetable requirement → `access_denied`, as today, before anything about the user
-4. **the account choice** (new): a request that asks and has no valid mark goes to `/login`, forced
-   or not, or answers `prompt=none` (Decision 7)
+4. **the account choice** (new): a request that asks and has no valid mark for its session's user
+   goes to `/login`, forced or not, or answers `prompt=none` (Decision 7)
 5. sign-in needed (no session, forced) as today
 6. step-up, enrolment page
 7. client gate
@@ -137,7 +142,8 @@ say so at once, not after a choice.
 
 A **forced** sign-in (prompt=login, `max_age=0`, `max_age` exceeded by the session, a passkey-alone
 session the client refuses) still goes to `/login?prompt=login`, the sign-in page without a card,
-with the mark added. The user types a name there; that is the choice. Showing the account choice
+without a mark. The user types a name there; that is the choice, and the completed sign-in adds
+the mark for that user (Decision 4). Showing the account choice
 first would offer a card that the forced sign-in cannot accept anyway.
 
 ### 3. The account choice is a view of `/login`, not a page of its own
@@ -147,18 +153,19 @@ me" and the sign-up link, the cards:
 
 ```
 <h1>Sign in</h1>                                     theme heading, unchanged
-<div class="remembered">                              S3's card, unchanged: Continue form + × form
-<a class="who" href="/oauth2/authorize?…&idp_chosen=…" aria-label="Continue as deploy-bot">
-                                                     session card (Decision 5), a plain link
-<a class="another" href="/login?prompt=login&return=…">+ Another account</a>
+<div class="remembered">                              S3's card: Continue form + × form
+<form method="post" action="/login/choose">            session card (Decision 5): return, csrf
+  <button class="who" aria-label="Continue as deploy-bot">…</button></form>
+<a class="another" href="/login?prompt=login&another=1&return=…">+ Another account</a>
                                                      dashed card, "+" hidden from assistive technology
 ```
 
 `/login` is already where S3 decides everything about the remembered sign-in: whether to resume,
 whether to draw the card, how the card's tokens and forms work, how × lands. It also draws the
 client band for an authorization return target. The account choice is "the same page with the name
-form folded behind a card", so it is a view of that page: no new route, no new template, no new
-form token.
+form folded behind a card", so it is a view of that page: no new page route, no new template. The
+only new route is the session card's form target, `POST /login/choose`, which reuses the browser-token
+form token of the sign-out forms.
 
 Rejected:
 
@@ -173,9 +180,14 @@ Rejected:
 
 Heading: the page keeps the theme's heading ("Sign in" by default). The wireframe shows none; the
 requirement "Sign-in page wording" asks for one heading per page, and adding "Choose an account"
-would be new words where the cards already say it. (Recorded as a doubt for the owner.)
+would be new words where the cards already say it. (Recorded as a doubt for the owner.) The theme's
+**message** (the lede sentence a theme may set under the heading, "Use your company account.") is
+**not** shown in the account choice: the owner wants few words there, and the message belongs to the
+page where a name is typed, which "+ Another account" opens. "Sign-in page wording" gets the
+exception (no input, no full-width button, no message) and "Themed pages" (theming) the same
+exception for the message.
 
-### 4. The choice mark: an HMAC parameter in the return target, made by the authorization endpoint
+### 4. The choice mark: an HMAC parameter in the return target, made only on the user's answer
 
 The mark has to survive everything a request goes through after the choice: a resume
 (`/login/continue` → `/login/resume` → back), a whole sign-in flow with mail codes and an enrolment,
@@ -189,59 +201,76 @@ target, as one more query parameter of the authorization request:
 ```
 
 - **Value**: `<expiry as Unix seconds>.<base64url of HMAC-SHA-256>`, about 56 bytes, the HMAC under a
-  key derived from the key encryption key for the purpose `account-chosen` (`kek.Keyring.HMAC`, as
-  the card tokens are made), over the expiry and `r.canonical`.
+  key derived from the key encryption key for a new purpose constant `kek.AccountChosen =
+  "idp/account-chosen"` (beside `RememberContinue` and `RememberForget` in `internal/kek/kek.go`), over
+  the expiry, the **chosen user's id** and `r.canonical`.
+- **Bound to the user**: `Authorize` accepts a mark only when the browser's valid session for the
+  client belongs to the user the mark names. A mark made for alice (she pressed her card) does not
+  let deploy-bot's session in Harbor through, and the reverse.
 - **Bound to the request**: `r.canonical` contains `state`, `nonce` and `code_challenge`, which a
   client makes new for every request. A mark of request s1 added to request s2 does not verify. It
-  does **not** contain `max_age` or `prompt=login`, which `Authorize` already strips from the forced
-  sign-in's return target, so the mark verifies on both the forced and the unforced way back.
+  does **not** contain `max_age` or `prompt=login`, so it verifies on both the forced and the unforced
+  way back.
 - **Valid for one hour**, then simply absent: the user is asked again. Harmless, and long enough for
   a sign-in with a mail code and an enrolment.
-- **Made by `Authorize`** whenever it sends a request that asks to `/login`, and only then; carried
-  by `Authorize` into every URL it produces from a request with a valid mark (`stepUpURL`,
-  `r.canonical` for the enrolment page, the proof link and the refusal page). `r.canonical` itself
-  never contains it, so it is never repeated.
-- **Never sent to the client**: the code redirect is built from `redirect_uri`, `code`, `state` and
-  `iss` only.
+- **Made only on the user's answer**, in three places, all of them same-origin posts:
+  1. `POST /login/continue` (the remembered card, token-bound to the remembered row), for the
+     remembered user, **before** it decides where to go, so every target it leads to carries it:
+     the resume page's form (and so the resume's completion), the step-up page for an existing
+     session, the password page for a remembered user who is not resumable, the forced sign-in page.
+  2. `POST /login/choose` (new: the session card, token-bound to the browser token like the sign-out
+     forms), for the user of the browser's valid session for the target's application.
+  3. **Every completed sign-in and enrolment link** whose return target asks (`continueFlow` in
+     `web/pages.go`, the enrolment completions in `web/enrol.go`), for the user who signed in. Typing a
+     name and proving it is the most deliberate answer there is; it also covers the forced sign-in,
+     the plain sign-in page when there was nothing to offer, and "+ Another account".
 
-The mark therefore means "this browser has been offered the choice for this request", not "the user
-pressed a particular button". That is enough: every way out of the choice (Continue, a session card,
-"+ Another account", ×) carries the return target, mark included, and none of them can reach the
-code without the user acting on the page. One place makes marks; nothing else has to know.
+  Each replaces any mark the target already carries, so the last answer wins: alice presses her card,
+  is sent to the password page (not resumable), follows the chip back and signs in as deploy-bot;
+  the completion's mark names deploy-bot.
+- **Carried by `Authorize`** into every URL it produces from a request answered on a valid mark
+  (`stepUpURL`, `r.canonical` for the enrolment page, the proof link and the refusal page).
+  `r.canonical` itself never contains it, so it is never repeated, and a mark that does not verify is
+  dropped on the way to `/login`.
+- **Never made by `Authorize`, never sent to the client**: the code redirect is built from
+  `redirect_uri`, `code`, `state` and `iss` only.
 
-**Two tabs.** alice opens Harbor in tab 1 (request s1, choice shown) and tab 2 (request s2, choice
-shown). Each tab's return target holds its own mark; finishing one does not affect the other. The
+**Two tabs.** alice opens Harbor in tab 1 (request s1) and tab 2 (request s2). Each tab's return
+target gets its own mark when she answers there; finishing one does not affect the other. The
 withdrawn change's single cookie could hold only one request and asked tab 1 again after tab 2.
+
+What the mark means: "in this browser, this user was chosen for this request, by a same-origin post
+or a completed sign-in". The client cannot obtain one: the authorization endpoint's own responses
+never carry it, and every place that makes one is a same-origin post refused cross-site (and, for
+the cards, refused without its token). A mark made in another browser names that browser's user; in
+the victim's browser it verifies only against a session of that same user, which the victim's
+browser does not hold.
 
 Rejected:
 
+- **The authorization endpoint making the mark when it sends the request to the choice** (this
+  change's first draft). The client, or anybody, can fetch its own authorization request with `curl`
+  from a browser profile's cookies or simply read the `Location` of the endpoint's 303 to `/login`,
+  take `idp_chosen` from it and send the browser straight back to the request with it, skipping the
+  administrator's switch. A mark must be the consequence of an answer, not of a question.
 - **A cookie `__Host-idp_chosen`** holding the user id and a request digest (the withdrawn change,
-  Decision 3). One cookie, one request (the two-tab problem above); one more cookie on every request
-  of the origin (a `__Host-` cookie must have `Path=/`, a point that change's review settled); and it
-  had to be set in four places (sign-in completion, step-up completion, enrolment completion,
-  Continue).
+  Decision 3). One cookie, one request (the two-tab problem above), and one more cookie on every
+  request of the origin (a `__Host-` cookie must have `Path=/`, a point that change's review
+  settled). Its places of setting were the same as here; the return target carries the mark to them
+  for free.
 - **A field in the pending sign-in flow** (`__Host-idp_signin`). The flow is created at `POST /login`
   and cleared when the sign-in completes, before the browser returns to the request; Continue as
-  alice (a resume) and a session card use no flow at all; the step-up of an existing session reads
-  no name. The flow never sees the request come back.
+  alice (a resume) and the session card use no flow at all. The flow never sees the request come
+  back.
 - **A server-side row** per choice: a table and a purge for something a signed URL parameter carries.
 - **"Skip the choice for a session authenticated less than 30 seconds ago"** (the withdrawn change's
   first draft): `auth_time` is the first factor's time, not the completion's, so a sign-in that waits
   for a mail code or an enrolment would be asked again. Its review rejected it; so does this one.
 - **Stripping `select_account` from the return target** instead of a mark: works for the parameter,
   not for the client switch, which is not in the request at all.
-- **An unsigned marker** (`chosen=1`): the client could add it itself and defeat the administrator's
-  switch.
-- **Minting the mark when the user answers** (at `/login/continue`, `/login/forget`, a new
-  `POST /login/another`, and the session card turned into a form): four places instead of one, and
-  "+ Another account" and the session card would have to become token-bound forms only to carry it.
-
-What the mark does not protect against: somebody who answers the choice in **their own** browser
-gets a mark for **their own** request (their `state`, their code challenge). Sending another person's
-browser to that request with that mark skips that person's choice, which yields exactly what a client
-without the switch would give, a code to the client's registered redirect URI, for a `state` the
-victim's client session does not hold. The choice is about not *accidentally* continuing as the
-wrong account; it is not an authentication factor, and the mark is not built to be one.
+- **An unsigned marker** (`chosen=1`): the client could add it itself and defeat the switch.
+- **A mark not bound to a user**: alice's answer would also let deploy-bot's session through if
+  another tab switched Harbor's session meanwhile.
 
 ### 5. Which cards: the remembered account, and the session's user for this application
 
@@ -258,19 +287,31 @@ password:
 | nobody remembered, no session                                  | none: the sign-in page                          |
 
 - **The remembered card** is S3's card, with its Continue (resume by signature, or the existing
-  session through the step-up page) and its ×. Nothing about it changes.
+  session through the step-up page) and its ×. The only change is that Continue adds the mark.
 - **The session card** is drawn for the user of the browser's valid session **for Harbor** when that
-  user is not the remembered one. It is a plain link to the return target: the request, mark
-  included, is then answered from that session. No token is needed, because the link does nothing the
-  browser could not already do by reloading the request it holds the mark for. It has no ×: nothing is
-  remembered, and ending a session is what "Sign out" does.
+  user is not the remembered one. It is a button in a form posting to `/login/choose` with the return
+  target and the form token bound to the browser token (the token the sign-out forms carry), so
+  only a deliberate press on this page answers. It has no ×: nothing is remembered, and ending a
+  session is what "Sign out" does.
 - Sessions for **other** applications do not count, as nowhere since S2.
 
 This answers the owner's open question ("no remembered sign-in, but a session for this app: the
-choice with that session's user, or the sign-in page?"): **the choice with that user's card.** The
-sign-in page would ask for a password every time Harbor re-authorizes within the same browser
-session (Harbor's own session expires, it sends the browser back), although the browser is signed in
-to Harbor; the per-application session would be worthless for every client that asks.
+choice with that session's user, or the sign-in page?"): **the choice with that user's card.** Why it
+is safe to offer:
+
+- The browser is signed in to Harbor as bob already; every page of the idp shows bob in its top bar
+  (requirement "Page top bar"). The card shows nothing the page does not show anyway.
+- Without the switch, the idp would use that session **silently** for Harbor's request. The card is
+  the cautious version of the status quo: the same session, used only after a press.
+- The sign-in page instead would ask for a password every time Harbor re-authorizes within the same
+  browser session (Harbor's own session expires, it sends the browser back), although the browser is
+  signed in to Harbor; the per-application session would be worthless for every client that asks.
+
+Said plainly: the account choice protects against **mistakes** (continuing as alice when deploy-bot
+was meant), not against **another person at the same browser**. Somebody who sits down at alice's
+unlocked, signed-in browser can press her card as easily as she can. What protects against that is
+"Sign out" (ends the application's session) and × (ends the remembered sign-in and her sessions in
+this browser), as S2 and S3 already say.
 
 Rejected:
 
@@ -280,19 +321,34 @@ Rejected:
   The owner's model says "alice stays remembered and offered next time".
 - **The remembered card only, ignoring sessions.** Then deploy-bot, signed in to Harbor ten minutes
   ago, must type his password at every re-authorization.
+- **The session card as a plain link to the request** (this change's first draft). With the mark
+  made only on an answer, a link cannot make one; and a GET that changes what the next request does
+  is the kind of thing the idp keeps behind same-origin posts.
 
-### 6. "+ Another account" is the forced sign-in page, `/login?prompt=login`
+### 6. "+ Another account" is the name page with a way back, `/login?prompt=login&another=1`
 
-The dashed card links to `/login?prompt=login&return=<request with mark>`. S3 already gave
-`prompt=login` on `/login` exactly the meaning wanted here: the sign-in page **without** the card and
-without any resume, and the pending flow remembers it so that the chip on the password page ("Not
-deploy-bot?") leads back to the same card-less page (`flow.O`, `Flags().Forced`). Nothing else in the
-flow reads it.
+The dashed card links to `/login?prompt=login&another=1&return=<request>`.
 
-Rejected: **a new parameter** (`other=1`) with the same meaning. It would need the same plumbing
-through the flow and its links back, for a name.
+- `prompt=login` gives the meaning S3 already defined on `/login`: the page **without** the card and
+  without any resume.
+- `another=1` adds the way back. The owner's rule since S4: going back is the chip at the top of the
+  card. This page begins with a chip without a name, read "Back" (the requirement "Sign-in page
+  wording" already defines a nameless chip that way), leading to `/login?noresume=1&return=<request>`,
+  the account choice again.
+- The pending flow keeps both, as it keeps `prompt=login` today (`flow.O`, `Flags().Forced`): the chip
+  on the password page ("Not deploy-bot?") leads to `/login?prompt=login&another=1&noresume=1&…`,
+  the name page with its "Back" chip.
 
-What the sign-in then does is S2 and S3, unchanged:
+Why a parameter of its own: a forced sign-in (`prompt=login` from the authorization endpoint because
+of `max_age` or `prompt=login`) must **not** get a "Back" chip to the choice. From the choice, alice's
+card would resume her for a return target that, by S3's design, no longer carries `max_age` or
+`prompt=login`, and the forced sign-in would be skipped by two clicks. `another=1` marks exactly the
+page reached from the dashed card.
+
+Rejected: **no way back** (the first draft); the browser's Back button works, but the owner's pages
+put the way back on the page.
+
+What the sign-in then does is S2 and S3, unchanged, plus the mark (Decision 4):
 
 - **Without "Remember me"**: a session for Harbor only. alice's remembered sign-in stays and is
   offered next time. S2's other-user rule ends alice's *sessions* in this browser when deploy-bot's
@@ -321,31 +377,38 @@ decided. The alternative, keeping both users' sessions, is the withdrawn swap (D
   a client that understands `account_selection_required` can do better with it.
 - Rejected: **letting `prompt=none` skip the choice.** Clients that try silently first (the usual
   pattern) would never ask.
-- **`prompt=login`, `max_age`**: forced sign-ins stay forced (Decision 2); the mark rides along, so
-  after the sign-in the request is not asked again.
+- **`prompt=login`, `max_age`**: forced sign-ins stay forced (Decision 2); the completed
+  sign-in adds the mark for its user, so the request is not asked again.
 
 ### 8. S3's silent resume never happens for a request that asks
 
 `DecideResume(…, explicit=false)` gains one condition: the target does not ask. It is reached through
 a hook on `auth.Service` like the existing `App` (which tells the application of a return target):
-`Asks(ctx, ret) (bool, error)`, provided by the oidc service, true for an authorization request of a
-known client with `ask_every_time` on or with `select_account` in its `prompt`. The mark plays no part
-here: a return target that asks asks, with or without one.
+`Asks(ctx, ret) (bool, error)`, true for an authorization request of a known client with
+`ask_every_time` on or with `select_account` in its `prompt`, mark or not. It is wired where `App` is
+wired, in `internal/web/web.go` (`d.Auth.App = h.appOf`), backed by the oidc service.
+
+**Order matters.** Today the automatic path has one exception: `GET /login/resume` with a valid
+session **of the remembered user** for the target's application goes to the step-up page
+(`ResumeStepUp`), not back to `/login`. For a target that asks, that exception would use alice's
+session without a choice. So the new condition sits in the `!explicit` block **before** the
+`cur.User.ID == v.User.ID → ResumeStepUp` check: a target that asks gets `ResumeLogin`, that is
+`/login?noresume=1`, the account choice. Continue (`explicit=true`) skips the condition, as it skips
+the ones about another user's session, the admin app and the throttle: pressing the card *is* the
+choice.
 
 So `/login` never redirects to `/login/resume` for Harbor, and a direct `GET /login/resume` for
-Harbor's request goes back to `/login?noresume=1`, as for every other failed condition. Continue
-(`explicit=true`) skips the condition, as it skips the ones about another user's session, the admin
-app and the throttle: pressing the card *is* the choice.
+Harbor's request goes back to `/login?noresume=1`, whatever sessions the browser holds.
 
 Where the request comes back to `/login` **after** the choice (the user pressed the browser's Back
-button to the request with its mark while holding no session for Harbor), `/login` shows the account
-choice again rather than resuming. Consistent: for a request that asks, `/login` is the account
-choice.
+button to the request while holding no session for Harbor), `/login` shows the account choice again
+rather than resuming. Consistent: for a request that asks, `/login` is the account choice.
 
 **The refusal page.** deploy-bot is not admitted to Harbor's request s1. The 403 page's "Sign out"
 goes to `/logout?return=<s1 with mark>`, which ends deploy-bot's session for Harbor and lands on
-`/login?noresume=1&return=<s1 with mark>`, the account choice again, now with alice's card. That is
-the wireframe's "way out … the same '+ Another account' card" without changing S4's page.
+`/login?noresume=1&return=<s1 with mark>`, the account choice again, now with alice's card; her
+press replaces the mark with one for her. That is the wireframe's "way out … the same '+ Another
+account' card" without changing S4's page.
 
 ### 9. What disappears from the withdrawn change, and why
 
@@ -375,7 +438,8 @@ the switch defaulting to off, and `idp-admin` having no switch.
 ### 10. Wording
 
 The page carries the heading it always has, the cards and two words of its own, "Another account",
-beside a "+" hidden from assistive technology. The remembered card keeps S3's accessible names
+beside a "+" hidden from assistive technology, and on the page behind it the nameless chip "Back"
+(Decision 6). No input, no full-width button, no theme message. The remembered card keeps S3's accessible names
 ("Continue as alice", "Forget alice on this browser"); the session card is read "Continue as
 deploy-bot". No sentence explains anything; the band says who asks. This follows "Sign-in page
 wording" (S4) and the wireframe ("That is the whole page").
@@ -396,25 +460,32 @@ client setting.
 - `clients.ask_every_time`, `BOOLEAN NOT NULL DEFAULT false` (SQLite `INTEGER NOT NULL DEFAULT 0`):
   every existing client keeps today's behaviour after the upgrade.
 - `directory.Client.AskEveryTime`, `ClientInput.AskEveryTime *bool`, the update input likewise, the
-  audit map of `client.update` gains `ask_every_time`.
-- Admin API: `ask_every_time` in every client answer, accepted on `POST /api/clients` and `PATCH`.
+  audit map of `client.update` gains `ask_every_time` (`clients.go`); the client row read by the
+  object listing and search carries it too (`objects.go`: the row struct, its mapping to `Client` and
+  back, and the selected column list).
+- Admin API: `ask_every_time` in every client answer, both where the client endpoints answer
+  (`admin_objects.go`) and where object rows are rendered (`admin.go`, beside `send_groups`),
+  accepted on `POST /api/clients` and `PATCH`.
 - Admin app client editor: Protocol gets a third row labelled "Account choice" holding one toggle,
   "Ask every time", in the same place viewed and edited (the editor's rule for toggles since
   `client-editor-layout`).
 
 ## Risks / Trade-offs
 
-- **Return target length.** The mark adds about 70 bytes (`&idp_chosen=` and the value) to the return
-  target, and about 90 once percent-encoded inside `return=`. The pending flow refuses a return target
-  over 1024 bytes "as the flow holds it" with 400. A request that was just under the limit fails with
-  the switch on. Clients with very long `state` values are the only ones near it; the error page says
-  the link is too long, as today.
+- **Return target length.** The mark adds about 70 bytes (`&idp_chosen=` and the value). Every return
+  target is bounded by 2048 bytes (`maxReturn`, `web/returnto.go`), and a target over it would be
+  replaced by `/profile/` after the user answered, losing the request. So `Authorize` refuses a request
+  that asks with `invalid_request` ("request too long") when its longest return target, the request
+  with `max_age` and room for a mark, would exceed 2048 bytes: the client hears about it at once,
+  before anybody chooses. The pending flow's own limit (1024 bytes "as the flow holds it", 400 with
+  "this sign-in link is too long") still applies to sign-ins and now meets the mark too; clients with
+  very long `state` values are the only ones near either.
 - **Ping-pong between two users** (Decision 6): every switch between alice and deploy-bot in one
   browser ends the other's sessions, and switching back costs one Continue (alice, remembered) or a
   password (deploy-bot, not remembered). That is S2's model; ticking "Remember me" for the account
   used more often is the lever.
-- **A mark obtained in another browser** skips the choice for that one request (Decision 4, last
-  paragraph). Accepted.
+- **Another person at the same browser** can press the card as the owner can (Decision 5). The
+  choice is against mistakes; "Sign out" and × are against other people.
 - **Back button to an old request**: a request with a mark older than an hour is asked again; one with
   a valid mark and no session shows the account choice again. Both harmless.
 

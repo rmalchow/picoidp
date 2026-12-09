@@ -2,47 +2,58 @@
 
 ### Requirement: Account choice for authorization
 An authorization request SHALL ask for the account when its client has `ask_every_time` on or its
-`prompt` includes `select_account`. A request that asks SHALL NOT use the browser's session for its
-client unless it carries a valid choice mark. Without one, once its requirement is found meetable, it
-SHALL send the browser to `/login` with the request and a new choice mark as return target, keeping
-`max_age` as a sign-in without a session does; where the sign-in is forced, to `/login` with
-`prompt=login` and the request without `max_age` and with the new mark as return target; and with
-`prompt=none` it SHALL instead redirect with `error=login_required` when the browser holds no valid
-session for the client or the sign-in would be forced, and with `error=account_selection_required`
-otherwise. A choice mark SHALL be the parameter `idp_chosen`, a value only the idp can make, bound to
-the request without `idp_chosen`, `prompt=login` and `max_age`, and valid for one hour; a mark that is
-not valid SHALL be treated as absent. A request carrying a valid mark SHALL be answered as a request
-that does not ask, and every return target it leads to (the sign-in, the step-up, an enrolment link,
-"Confirm it's you", the sign-out of the refusal page) SHALL keep the mark. The mark SHALL NOT be sent
-to the client.
+`prompt` includes `select_account`. A request that asks SHALL be answered from the browser's session
+for its client only when it carries a valid choice mark for that session's user. Otherwise, once its
+requirement is found meetable, it SHALL send the browser to `/login` with the request as return
+target, keeping `max_age` as a sign-in without a session does, or, where the sign-in is forced, to
+`/login` with `prompt=login` and the request without `max_age` as return target; with `prompt=none`
+it SHALL instead redirect with `error=login_required` when the browser holds no valid session for the
+client or the sign-in would be forced, and with `error=account_selection_required` otherwise. A
+choice mark SHALL be the parameter `idp_chosen`, a value only the idp can make, bound to one user and
+to the request without `idp_chosen`, `prompt=login` and `max_age`, valid for one hour, and made only
+on the user's answer under the `authentication` capability; no response of the authorization endpoint
+SHALL make one. A mark that does not verify, has expired or names another user than the session's
+SHALL be treated as absent. A request answered on a valid mark SHALL be answered as a request that
+does not ask, and every return target it leads to (the step-up, an enrolment link, "Confirm it's
+you", the sign-out of the refusal page) SHALL keep the mark. A request that asks SHALL be refused with
+`invalid_request` when its return target with `max_age` and a mark would exceed 2048 bytes. The mark
+SHALL NOT be sent to the client.
 
 #### Scenario: Asked although signed in
 - **WHEN** Harbor has `ask_every_time` on and alice's browser holds her valid session for Harbor, and Harbor requests an authorization
-- **THEN** the response redirects to `/login` with Harbor's request and an `idp_chosen` mark as return target, and no code is issued
+- **THEN** the response redirects to `/login` with Harbor's request as return target, the return target carries no `idp_chosen`, and no code is issued
 
 #### Scenario: Asked by the request
 - **WHEN** wiki has `ask_every_time` off, alice's browser holds her valid session for wiki, and wiki requests an authorization with `prompt=select_account`
-- **THEN** the response redirects to `/login` with the request, `prompt=select_account` included, and an `idp_chosen` mark as return target
+- **THEN** the response redirects to `/login` with the request, `prompt=select_account` included, as return target
+
+#### Scenario: No mark without an answer
+- **WHEN** Harbor asks every time and its request is sent by a program without cookies, or by alice's browser holding her session for Harbor and her remembered cookie
+- **THEN** no response of the authorization endpoint, its redirect's `Location` included, carries `idp_chosen`
 
 #### Scenario: Not asked again
-- **WHEN** alice chose her account for Harbor's request and the browser returns to that request with its mark, holding her valid session for Harbor
+- **WHEN** alice chose her card on the account choice for Harbor's request and the browser returns to that request with the mark made for her, holding her valid session for Harbor
 - **THEN** a code is issued without a form
 
+#### Scenario: Mark of another user
+- **WHEN** Harbor's request carries a valid mark made for alice and the browser's session for Harbor is deploy-bot's
+- **THEN** the mark is treated as absent and the response redirects to `/login` with the request
+
 #### Scenario: Not asked after a step-up
-- **WHEN** Harbor asks every time and requires a second factor, and alice, remembered with the factors `password`, continues as herself on the account choice
-- **THEN** the request with its mark redirects to the step-up with a return target keeping the mark, and after her authenticator's code a code is issued without the account choice
+- **WHEN** Harbor asks every time and requires a second factor, and alice, remembered with the factors `password`, presses her card on the account choice
+- **THEN** the request with her mark redirects to the step-up with a return target keeping the mark, and after her authenticator's code a code is issued without the account choice
 
 #### Scenario: A new request asks again
 - **WHEN** alice was given a code for Harbor after choosing her account, and Harbor then sends a new authorization request with another `state` and code challenge
-- **THEN** the response redirects to `/login` with the new request and a new mark
+- **THEN** the response redirects to `/login` with the new request
 
 #### Scenario: Mark of another request
-- **WHEN** a mark made for one request of Harbor is added to another request of Harbor
-- **THEN** the mark is treated as absent and the response redirects to `/login` with a new mark
+- **WHEN** a mark made for alice and one request of Harbor is added to another request of Harbor while she holds her session for Harbor
+- **THEN** the mark is treated as absent and the response redirects to `/login`
 
 #### Scenario: Expired mark
-- **WHEN** the browser returns to Harbor's request with a mark made 61 minutes ago
-- **THEN** the response redirects to `/login` with the request and a new mark
+- **WHEN** the browser returns to Harbor's request with a mark made for alice 61 minutes ago
+- **THEN** the response redirects to `/login` with the request
 
 #### Scenario: Silent check, signed in
 - **WHEN** Harbor asks every time, alice's browser holds her valid session for Harbor, and Harbor requests an authorization with `prompt=none` and `state=xyz`
@@ -58,7 +69,11 @@ to the client.
 
 #### Scenario: Forced sign-in that asks
 - **WHEN** Harbor asks every time and requests an authorization with `max_age=0`
-- **THEN** the response redirects to `/login` with `prompt=login` and a return target carrying a mark and no `max_age`, and after the sign-in a code is issued without the account choice
+- **THEN** the response redirects to `/login` with `prompt=login` and a return target without `max_age`, and after the sign-in, which adds a mark for the user signed in, a code is issued without the account choice
+
+#### Scenario: No room for the mark
+- **WHEN** Harbor asks every time and requests an authorization whose return target with its `max_age` and a mark would be 2050 bytes long, with `state=xyz`
+- **THEN** the response redirects to the redirect URI with `error=invalid_request` and `state=xyz`
 
 #### Scenario: Mark not sent to the client
 - **WHEN** the request with its mark issues a code
