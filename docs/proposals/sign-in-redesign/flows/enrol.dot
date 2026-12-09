@@ -3,7 +3,7 @@ graph [rankdir=TB, fontname="Helvetica", fontsize=11, nodesep=0.28, ranksep=0.32
 node [shape=box, style="rounded", fontname="Helvetica", fontsize=11, color="#8a93a3", margin="0.18,0.06"];
 edge [fontname="Helvetica", fontsize=10, color="#8a93a3", arrowsize=0.7];
 start [label="requirement not met,\nnothing held that would meet it"];
-conf [label="confirm code needed?\n(address unverified · only a password proved\nbefore a first factor · recovery code used)", shape=diamond, style="", margin="0.02,0.02", fontsize=10];
+conf [label="confirm code needed?\n(address unverified · only a password proved\nbefore a first factor · recovery code used;\nwith the mail fallback offered: only once\nTOTP or passkey is picked)", shape=diamond, style="", margin="0.02,0.02", fontsize=10];
 recent [label="mail code accepted\nin this flow ≤ 5 min ago?", shape=diamond, style="", margin="0.02,0.02", fontsize=10];
 mail [label="confirm code", shape=note, style="", color="#b7791f", fontcolor="#b7791f"];
 choice [label="Set up two-step sign-in\nthe effective methods\n(passkey with PIN if uv required)\n+ \"Email me a code instead\" if allowed", style="rounded,bold"];

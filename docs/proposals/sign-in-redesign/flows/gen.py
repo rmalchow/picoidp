@@ -332,7 +332,7 @@ accepted a mail code in the last 5 minutes</strong> (the owner's rule: one mail 
 the user holds no authenticator app and no passkey, and the application does not refuse it.</p>""",
 r"""
 start [label="requirement not met,\nnothing held that would meet it"];
-conf :q confirm code needed?\n(address unverified · only a password proved\nbefore a first factor · recovery code used)
+conf :q confirm code needed?\n(address unverified · only a password proved\nbefore a first factor · recovery code used;\nwith the mail fallback offered: only once\nTOTP or passkey is picked)
 recent :q mail code accepted\nin this flow ≤ 5 min ago?
 mail :mail confirm code
 choice :page Set up two-step sign-in\nthe effective methods\n(passkey with PIN if uv required)\n+ "Email me a code instead" if allowed
