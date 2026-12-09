@@ -11,12 +11,12 @@
 <h1>{{template "wish" .EnrolWish}}</h1>
 {{- else}}
 <h1>{{.Theme.Heading}}</h1>
-{{- if not .Choice}}{{with .Theme.Message}}
+{{- if not (or .Choice .Card)}}{{with .Theme.Message}}
 <p class="lede message">{{.}}</p>{{end}}{{end}}
 {{- end}}
 {{- with .Card}}
 {{/* The remembered account (remember-me design.md Decision 8): the card continues as it, the × forgets it; no
-     sentence. The name field below is another account. */}}
+     sentence. Outside the account choice the card is the page, with "Use a different account" to the name page. */}}
 <div class="remembered">
   <form method="post" action="/login/continue">
     <input type="hidden" name="return" value="{{$.Return}}">
@@ -41,6 +41,8 @@
 </form>
 {{- end}}
 <a class="another" href="{{.AnotherLink}}"><span class="avatar" aria-hidden="true">{{template "icon-plus"}}</span><span>Another account</span></a>
+{{- else if .Card}}
+{{template "messages" .}}<p class="aside"><a href="{{.OtherLink}}">Use a different account</a></p>
 {{- else}}
 {{template "messages" .}}<form method="post" action="/login">
   <input type="hidden" name="return" value="{{.Return}}">
