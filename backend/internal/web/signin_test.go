@@ -56,7 +56,7 @@ func TestIdentifierFirst(t *testing.T) {
 		pa := body(f.send(t, "GET", "/login/password?return=%2Fprofile%2F", nil, []*http.Cookie{alice}))
 		pn := body(f.send(t, "GET", "/login/password?return=%2Fprofile%2F", nil, []*http.Cookie{nobody}))
 		if !strings.Contains(pa, `<input type="text" name="username" value="alice" autocomplete="username" hidden>`) ||
-			!strings.Contains(pa, `<a class="chip" href="/login?return=%2fprofile%2f" aria-label="Not alice?">`) || !strings.Contains(pa, `name="password"`) {
+			!strings.Contains(pa, `<a class="chip" href="/login?noresume=1&amp;return=%2Fprofile%2F" aria-label="Not alice?">`) || !strings.Contains(pa, `name="password"`) {
 			t.Errorf("password page:\n%s", pa)
 		}
 		if stripPasskey(asNobody(pa)) != stripPasskey(pn) {

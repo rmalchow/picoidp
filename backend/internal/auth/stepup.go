@@ -97,6 +97,9 @@ func (s *Service) StepUp(ctx context.Context, cur *Current, cookie, ret string, 
 	s.throttle.Succeeded(acct, addr)
 	s.count(stepSecondFactor, "success")
 	m := methods{AMR: unionMethods(cur.Session.AMR, method, "mfa"), Passkeys: kinds, Factors: cur.Session.Factors.With(kind, uvKind), StepUp: true, ProvedAt: s.ts()}
+	// What the step-up gained reaches the browser's remembered sign-in of the same user
+	// (remember-me design.md Decision 10); the proof time stays with this application.
+	gained := methods{AMR: unionMethods(method, "mfa"), Factors: directory.Factors("").With(kind, uvKind)}
 	if f.Method == MethodRecovery {
 		// A recovery code alone proves nothing (it needs a confirm code, which the step-up does
 		// not ask): the session keeps the proof it had.
@@ -105,7 +108,8 @@ func (s *Service) StepUp(ctx context.Context, cur *Current, cookie, ret string, 
 			m.ProvedAt = *p
 		}
 	}
-	return s.completeLogin(ctx, u, "", m, cur.Session.AuthTime, ret, requester, cookie, nil)
+	in, err := s.completeLogin(ctx, u, "", m, cur.Session.AuthTime, ret, requester, cookie, nil, rememberOpts{upgrade: &gained})
+	return in.Cookie, err
 }
 
 // unionMethods is the methods of amr and more, each once, in the order pwd otp hwk mail mfa.

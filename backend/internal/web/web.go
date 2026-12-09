@@ -1,6 +1,7 @@
 // Package web is every browser-facing endpoint of the idp: the server-rendered pages (sign-in,
-// second factor, email verification, sign-out, password reset; html/template escapes every value; the one script,
-// for passkeys, only on the sign-in and second-factor pages), the public attributions page at
+// second factor, email verification, sign-out, password reset, the resume of a remembered sign-in;
+// html/template escapes every value; scripts only for passkeys, the recovery codes' copy button and
+// the browser key of "Remember me"), the public attributions page at
 // /attributions with its licence files, the profile app under /profile/,
 // its self-service JSON API under /api/me/, the public avatar URL, and the admin app under
 // /admin/ with the admin API under the rest of /api/, on the base host or on a separate admin
@@ -38,12 +39,14 @@ const cookieName = "__Host-idp_session"
 
 const csp = "default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; frame-ancestors 'none'"
 
-// cspScripts is the policy of the pages that carry the passkey script or the recovery codes'
-// copy script: csp plus the idp's own scripts, no inline script.
+// cspScripts is the policy of the pages that carry the passkey script, the recovery codes' copy
+// script or the browser key's script: csp plus the idp's own scripts, no inline script.
 const cspScripts = csp + "; script-src 'self'"
 
-// scripted are the templates rendered with cspScripts, whichever route and status renders them.
-var scripted = map[string]bool{"login": true, "login-password": true, "mfa": true, "enrol-passkey": true, "recovery": true}
+// scripted are the templates rendered with cspScripts, whichever route and status renders them:
+// the pages offering a passkey or "Remember me", the resume page and the recovery codes page.
+var scripted = map[string]bool{"login": true, "login-password": true, "mfa": true, "enrol-passkey": true, "recovery": true,
+	"password-new": true, "resume": true}
 
 //go:embed templates/*.html
 var templateFS embed.FS
@@ -56,6 +59,9 @@ var passkeyScript []byte
 
 //go:embed static/recovery.js
 var recoveryScript []byte
+
+//go:embed static/remember.js
+var rememberScript []byte
 
 // The punch mark (docs/brand/favicon.svg), as the pages' and the apps' icon; also at /favicon.ico, which browsers ask for
 // on pages without an icon link (SVG: every current browser takes it there).
@@ -73,7 +79,7 @@ var iconLicence string
 var pages = func() map[string]*template.Template {
 	m := map[string]*template.Template{}
 	for _, name := range []string{"login", "login-password", "mfa", "logout", "code", "password-new", "notice", "signup", "signup-confirm", "attributions",
-		"enrol", "enrol-totp", "enrol-passkey", "recovery", "unavailable"} {
+		"enrol", "enrol-totp", "enrol-passkey", "recovery", "unavailable", "resume"} {
 		files := []string{"templates/layout.html", "templates/" + name + ".html"}
 		if name == "login" || name == "login-password" {
 			files = append(files, "templates/passkey-signin.html") // the sign-in pages' passkey form
@@ -85,13 +91,29 @@ var pages = func() map[string]*template.Template {
 
 // pageFuncs are the templates' functions: initial is what a chip shows in its disc, the first letter
 // of a name, upper-cased (sign-in-pages-situation design.md Decision 2).
+// back is the flow's way back to the sign-in page: it never resumes the remembered sign-in behind
+// the user's back, keeps a forced sign-in forced, and keeps the return target (remember-me
+// design.md Decision 7).
 var pageFuncs = template.FuncMap{"initial": func(name string) string {
 	r, _ := utf8.DecodeRuneInString(name)
 	if r == utf8.RuneError {
 		return ""
 	}
 	return strings.ToUpper(string(r))
-}}
+}, "back": backToLogin}
+
+// backToLogin is the sign-in page for ret ("" for none) with noresume=1, and prompt=login when
+// forced.
+func backToLogin(ret string, forced bool) string {
+	v := "/login?noresume=1"
+	if forced {
+		v += "&prompt=login"
+	}
+	if ret != "" {
+		v += "&return=" + url.QueryEscape(ret)
+	}
+	return v
+}
 
 // Deps is what the pages and the self-service API need.
 type Deps struct {
@@ -134,6 +156,11 @@ type state struct {
 	// ret is a return target naming app (an authorization request of its client), "" for My
 	// profile: where the top bar's "Sign out" acts when the page has no return target of its own.
 	ret string
+	// remembered is the remembered sign-in the remembered cookie names (remember-me design.md
+	// Decision 2), nil for none or a value the idp did not seal; rememberRaw the cookie's value,
+	// "" for none, resent as it is when a resume renews it.
+	remembered  *uuid.UUID
+	rememberRaw string
 }
 
 // Mounts are the routes of each host: Base for the base host, Admin for the admin host (nil in
@@ -197,6 +224,10 @@ func Mount(d Deps) Mounts {
 			"POST /signup":              h.signup,
 			"GET /signup/verify":        h.signupVerifyForm,
 			"POST /signup/verify":       h.signupVerify,
+			"GET /login/resume":         h.resumeForm,
+			"POST /login/resume":        h.resume,
+			"POST /login/continue":      h.continueAs,
+			"POST /login/forget":        h.forget,
 		}
 		if h.oidc != nil {
 			routes["GET /oauth2/authorize"] = h.authorize
@@ -271,6 +302,7 @@ func (h *handler) mountShared(mux *http.ServeMux, adminHost bool) {
 	mux.HandleFunc("GET /static/idp.css", static("text/css; charset=utf-8", "no-cache", stylesheet))
 	mux.HandleFunc("GET /static/passkey.js", static("text/javascript; charset=utf-8", "no-cache", passkeyScript))
 	mux.HandleFunc("GET /static/recovery.js", static("text/javascript; charset=utf-8", "no-cache", recoveryScript))
+	mux.HandleFunc("GET /static/remember.js", static("text/javascript; charset=utf-8", "no-cache", rememberScript))
 	mux.HandleFunc("GET /static/favicon.svg", static("image/svg+xml", week, favicon))
 	mux.HandleFunc("GET /favicon.ico", static("image/svg+xml", week, favicon))
 	mux.HandleFunc("GET /static/fonts/{file}", fontFile)
@@ -352,6 +384,9 @@ func (h *handler) pageApp(r *http.Request) (app, ret string, err error) {
 // session is ignored, never cleared: it opens nothing, and the next sign-in replaces it.
 func (h *handler) lookup(r *http.Request, app string) (*state, error) {
 	st := &state{app: app}
+	if c, err := r.Cookie(rememberCookieName); err == nil && c.Value != "" {
+		st.rememberRaw, st.remembered = c.Value, h.auth.OpenRemembered(c.Value)
+	}
 	if c, err := r.Cookie(cookieName); err == nil && c.Value != "" {
 		st.cookie = c.Value
 		if app != "" {
@@ -408,6 +443,19 @@ func setCookie(w http.ResponseWriter, value string) {
 	cookie(w, cookieName, value, 0, http.SameSiteLaxMode)
 }
 
+// The remembered cookie names the browser's remembered sign-in, sealed; on its own it signs in
+// nobody (remember-me design.md Decision 2). Persistent, 7 days, renewed with the same value.
+const rememberCookieName = "__Host-idp_remember"
+
+// setRemember sets or renews the remembered cookie with value.
+func setRemember(w http.ResponseWriter, value string) {
+	cookie(w, rememberCookieName, value, int(auth.RememberTTL.Seconds()), http.SameSiteLaxMode)
+}
+
+func clearRemember(w http.ResponseWriter) {
+	cookie(w, rememberCookieName, "", -1, http.SameSiteLaxMode)
+}
+
 // The pending sign-in flow, from the first page's name to the session (sign-in-by-code design.md
 // Decision 1).
 const signInCookie = "__Host-idp_signin"
@@ -456,6 +504,11 @@ type view struct {
 	Requires     string            // second-factor page: who requires the passkey ("This application"), or the factor of a step-up; the "can't sign in" page: the application
 	StepUp       bool              // second-factor page: the step-up of a session, for Return
 	Signup       *signupView       // sign-in page: the link to sign up; sign-up pages: the form
+	Card         *cardView         // sign-in page: the remembered account; resume page: the same, without forms
+	Resume       *resumeView       // the resume page's form
+	Box          bool              // the page offers "Remember me" (remember-me design.md Decision 4)
+	Remember     bool              // "Remember me" is ticked: the flow holds the choice, or the post had it
+	Forced       bool              // the sign-in is forced (prompt=login): no card, and the flow's links back keep it
 	Attributions *attributionsView // the attributions page
 	Theme        pageTheme         // filled by render
 	Client       *clientBand       // the band naming the client at the top of the card, nil for none (filled by render)
@@ -533,6 +586,16 @@ func (h *handler) render(w http.ResponseWriter, r *http.Request, status int, nam
 	if v.st == nil {
 		v.st, _ = r.Context().Value(stateKey{}).(*state)
 	}
+	switch name {
+	case "login-password", "code", "password-new", "mfa":
+		// The flow's links back keep a forced sign-in forced (remember-me design.md Decision 12).
+		if f := h.auth.Flags(flowOf(r)); f.Forced {
+			v.Forced = true
+			if v.Flow != nil {
+				v.Flow.Forced = true
+			}
+		}
+	}
 	v.Theme = h.pageTheme(r, v)
 	v.Client = h.clientBand(r, v)
 	if cur := v.SignedIn(); cur != nil && !v.builtin {
@@ -587,6 +650,17 @@ func seconds(n int) string {
 	return strconv.Itoa(n) + " seconds"
 }
 
+// requester is what the request tells about the browser: its address and user agent, the
+// remembered sign-in its remembered cookie names, and on a post the "Remember me" choice of a
+// first-factor page (remember-me design.md Decision 4).
 func (h *handler) requester(r *http.Request) auth.Requester {
-	return auth.Requester{Addr: h.ip.of(r), UserAgent: r.UserAgent()}
+	req := auth.Requester{Addr: h.ip.of(r), UserAgent: r.UserAgent()}
+	if st, ok := r.Context().Value(stateKey{}).(*state); ok && st != nil {
+		req.Remembered = st.remembered
+	}
+	if r.Method == http.MethodPost {
+		req.Choice = auth.Choice{Remember: r.PostForm.Get("remember") != "", Key: r.PostForm.Get("remember_key"),
+			Forced: r.PostForm.Get("prompt") == "login"}
+	}
+	return req
 }

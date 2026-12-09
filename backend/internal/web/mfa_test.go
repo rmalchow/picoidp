@@ -219,7 +219,7 @@ func TestSecondFactorPages(t *testing.T) {
 		resp := f.send(t, "GET", "/login/mfa", nil, []*http.Cookie{p})
 		if b := body(resp); resp.StatusCode != 200 || !strings.Contains(b, `name="method" value="totp"`) || !strings.Contains(b, "Use a recovery code") ||
 			strings.Contains(b, `value="passkey"`) || !strings.Contains(resp.Header.Get("Content-Security-Policy"), "script-src 'self'") ||
-			!strings.Contains(b, `<a class="chip" href="/login" aria-label="Not alice?">`) || strings.Contains(b, `>Cancel</a>`) ||
+			!strings.Contains(b, `<a class="chip" href="/login?noresume=1" aria-label="Not alice?">`) || strings.Contains(b, `>Cancel</a>`) ||
 			!strings.Contains(b, `Code from your app<span class="visually-hidden">, 6 digits</span>`) {
 			t.Errorf("mfa page: %d %s", resp.StatusCode, b)
 		}

@@ -3,6 +3,9 @@
   <input type="hidden" name="return" value="{{$.Return}}">
   <input type="hidden" name="state" value="{{.State}}">
   <input type="hidden" name="credential" value="">
+{{- if $.Forced}}
+  <input type="hidden" name="prompt" value="login">{{end}}
+{{- template "remember-fields" $}}
   <p class="or"><span>or</span></p>
   <button type="button" class="secondary">{{template "icon-key-round"}} Sign in with a passkey</button>
   <p class="msg msg-error" data-passkey-error hidden></p>

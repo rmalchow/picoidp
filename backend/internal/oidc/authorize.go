@@ -57,6 +57,10 @@ type Result struct {
 	URL        string
 	ClientName string
 	Passkey    bool // SecondFactorNeeded: the factor missing is a passkey
+	// Forced, for SignIn: the sign-in is forced (prompt=login, max_age exceeded, a passkey alone
+	// the requirement refuses), so the sign-in page neither offers nor resumes the remembered
+	// sign-in (remember-me design.md Decision 12); URL then carries neither prompt=login nor max_age.
+	Forced bool
 }
 
 // authRequest is a validated authorization request.
@@ -231,17 +235,20 @@ func (s *Service) Authorize(ctx context.Context, q url.Values, sessionFor func(a
 		return r.fail(s.issuer, "access_denied", "no second factor is enabled for this application"), nil
 	}
 
-	// 3. Sign-in needed?
+	// 3. Sign-in needed? Forced, the sign-in page shows no remembered account; without a session,
+	// it decides whether the browser's remembered sign-in is resumed (remember-me design.md
+	// Decision 12), judging it against the request's max_age, which its return target keeps.
 	now := s.now()
-	signIn := sess == nil || r.promptLogin
-	if !signIn && r.maxAge >= 0 {
-		signIn = r.maxAge == 0 || int64(now.Sub(sess.AuthTime)/time.Second) > int64(r.maxAge)
+	forced := r.promptLogin || r.maxAge == 0 // max_age=0 always forces, with or without a session
+	if sess != nil && r.maxAge > 0 {
+		forced = forced || int64(now.Sub(sess.AuthTime)/time.Second) > int64(r.maxAge)
 	}
 	// A session made with a passkey alone that the requirement does not accept signs in again,
 	// with the password (sign-in-requirement design.md Decision 11).
-	if !signIn && sess.Factors.Has(directory.FactorPasskeyAlone) && !req.PasskeyAlone {
-		signIn = true
+	if sess != nil && sess.Factors.Has(directory.FactorPasskeyAlone) && !req.PasskeyAlone {
+		forced = true
 	}
+	signIn := sess == nil || forced
 	// The session's stored factor kinds are judged against the requirement (sign-in-methods
 	// design.md Decision 3). A session that falls short steps up when its user holds a factor of
 	// the requirement's methods.
@@ -259,8 +266,10 @@ func (s *Service) Authorize(ctx context.Context, q url.Values, sessionFor func(a
 	switch {
 	case (signIn || stepUp || needFactor) && r.promptNone:
 		return r.fail(s.issuer, "login_required", ""), nil
+	case forced:
+		return Result{Outcome: SignIn, URL: r.canonical, ClientName: c.Name, Forced: true}, nil
 	case signIn:
-		return Result{Outcome: SignIn, URL: r.canonical, ClientName: c.Name}, nil
+		return Result{Outcome: SignIn, URL: stepUpURL, ClientName: c.Name}, nil
 	case stepUp:
 		return Result{Outcome: StepUp, URL: stepUpURL, ClientName: c.Name}, nil
 	case needFactor:

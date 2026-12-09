@@ -95,6 +95,9 @@ type flowState struct {
 	Y bool      `json:"y"` // the held-factor step passed with a recovery code
 	H int64     `json:"h"` // when a held factor was last proved or enrolled, Unix microseconds; 0 for never
 	M int64     `json:"m"` // when a sign-in or confirm code was accepted in this flow, Unix microseconds; 0 for none
+	B bool      `json:"b"` // "Remember me" ticked (remember-me design.md Decision 4)
+	Q []byte    `json:"q"` // the browser key (SPKI, P-256) the choice will remember, checked when posted
+	O bool      `json:"o"` // the first page was opened with prompt=login: its links back keep it
 }
 
 func padName(login string) []byte {
@@ -182,13 +185,14 @@ func (s *Service) openFlow(ctx context.Context, token string, want ...int) (flow
 }
 
 // carried is what a flow passes on to the flow a first factor starts: an enrolment link's wish
-// and signed-in user. A missing or invalid token carries nothing.
+// and signed-in user, the "Remember me" choice with its key and the forced sign-in. A missing or
+// invalid token carries nothing.
 func (s *Service) carried(token string) flowState {
 	var st flowState
 	if token == "" || s.cfg.Keys.Open(flowPurpose, token, &st) != nil {
 		return flowState{}
 	}
-	return flowState{E: st.E, X: st.X}
+	return flowState{E: st.E, X: st.X, B: st.B, Q: st.Q, O: st.O}
 }
 
 // stampOf is the user's credential stamp: SHA-256 over the password hash, the email, the TOTP
@@ -262,6 +266,7 @@ func (s *Service) stampMatches(tx *gorm.DB, userID uuid.UUID, want string) error
 // user ("Cancel" rather than "Not you?").
 type FlowPage struct {
 	Return  string
+	Forced  bool // the first page was opened with prompt=login: the links back keep it
 	Purpose string
 	Reset   bool
 	Name    string

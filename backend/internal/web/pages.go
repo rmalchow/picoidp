@@ -43,24 +43,51 @@ func (h *handler) root(w http.ResponseWriter, _ *http.Request, st *state) {
 
 // loginForm is GET /login. With enrol=password|totp|passkey|second-factor it is an enrolment
 // link's first page (enrolment-in-sign-in design.md): the same page, posting the wish; with a
-// session the name is the session's and cannot be changed. The GET changes nothing.
+// session the name is the session's and cannot be changed. With prompt=login it is a forced
+// sign-in: no remembered account. Otherwise, with a return target and without noresume=1, it
+// starts the resume of the browser's remembered sign-in when nothing speaks against it
+// (remember-me design.md Decision 7), and shows its card when something does. The GET changes
+// nothing but the remembered cookie of no valid remembered sign-in, which it clears.
 func (h *handler) loginForm(w http.ResponseWriter, r *http.Request, st *state) {
-	v := &view{st: st, Return: safeReturn(r.URL.Query().Get("return"))}
-	if wish := r.URL.Query().Get("enrol"); auth.EnrolWish(wish) {
+	q := r.URL.Query()
+	v := &view{st: st, Return: safeReturn(q.Get("return")), Forced: q.Get("prompt") == "login"}
+	if wish := q.Get("enrol"); auth.EnrolWish(wish) {
 		v.EnrolWish = wish
 		if st.cur != nil {
 			v.Locked, v.Login = true, st.cur.User.Username
 		}
+	}
+	if q.Get("return") != "" && q.Get("noresume") != "1" && !v.Forced && q.Get("enrol") == "" && st.remembered != nil {
+		d, err := h.auth.DecideResume(r.Context(), h.requester(r), st.cookie, v.Return, false)
+		if err != nil {
+			h.fail(w, r, err)
+			return
+		}
+		if d.Next == auth.ResumeChallenge {
+			redirect(w, "/login/resume?return="+url.QueryEscape(v.Return))
+			return
+		}
+	}
+	if f := h.auth.Flags(flowOf(r)); !f.Link {
+		v.Remember = f.Remember
 	}
 	h.renderLogin(w, r, http.StatusOK, v)
 }
 
 // renderLogin renders the first sign-in page (the name) with fresh passkey options: also after a
 // failure, so that the passkey button keeps working. While passkeys may not sign in on their own,
-// the page has no button.
+// the page has no button. Outside an enrolment link and a forced sign-in it shows the remembered
+// account and offers "Remember me".
 func (h *handler) renderLogin(w http.ResponseWriter, r *http.Request, status int, v *view) {
 	h.withPasskey(r, v)
 	v.Signup = h.signupLink(r, v.Return)
+	v.Box = v.EnrolWish == ""
+	if v.EnrolWish == "" && !v.Forced {
+		if err := h.withCard(w, r, v); err != nil {
+			h.fail(w, r, err)
+			return
+		}
+	}
 	h.render(w, r, status, "login", v)
 }
 
@@ -68,6 +95,11 @@ func (h *handler) renderLogin(w http.ResponseWriter, r *http.Request, status int
 // every name, with the first page's passkey sign-in.
 func (h *handler) renderPassword(w http.ResponseWriter, r *http.Request, status int, v *view) {
 	h.withPasskey(r, v)
+	f := h.auth.Flags(flowOf(r))
+	v.Box = !f.Link && !v.Locked
+	if r.Method != http.MethodPost {
+		v.Remember = f.Remember
+	}
 	h.render(w, r, status, "login-password", v)
 }
 
@@ -146,6 +178,9 @@ func (h *handler) continueFlow(w http.ResponseWriter, out auth.Outcome, ret stri
 	if out.Cookie != "" {
 		clearSignIn(w)
 		setCookie(w, out.Cookie)
+		if out.Remember != "" {
+			setRemember(w, out.Remember) // the sign-in made the browser's remembered sign-in
+		}
 		redirect(w, safeReturn(ret))
 		return
 	}
@@ -214,7 +249,8 @@ func (h *handler) checkPassword(w http.ResponseWriter, r *http.Request, st *stat
 	case errors.Is(err, auth.ErrAwaitingApproval):
 		h.notice(w, r, st, http.StatusForbidden, msgAwaiting)
 	case errors.Is(err, auth.ErrBadCredentials):
-		v := &view{st: st, Error: msgBadCredentials, Field: "password", Login: within(login, directory.MaxLogin), Return: ret}
+		v := &view{st: st, Error: msgBadCredentials, Field: "password", Login: within(login, directory.MaxLogin), Return: ret,
+			Remember: r.PostForm.Get("remember") != "", Forced: r.PostForm.Get("prompt") == "login"}
 		if page == "login" {
 			v.Field = "login"
 			h.renderLogin(w, r, http.StatusUnauthorized, v)
@@ -238,13 +274,9 @@ func logoutTarget(r *http.Request) string {
 	return ""
 }
 
-// signInAgain is the sign-in page for the return target ret ("" for none).
-func signInAgain(ret string) string {
-	if ret == "" {
-		return "/login"
-	}
-	return "/login?return=" + url.QueryEscape(ret)
-}
+// signInAgain is the sign-in page after a sign-out for the return target ret ("" for none): it
+// offers the remembered account but never resumes it (remember-me design.md Decision 7).
+func signInAgain(ret string) string { return backToLogin(ret, false) }
 
 // logoutForm is GET /logout: "Sign out of {application}?" for the browser's session for the
 // return target's application; without one, the sign-in page for that target.

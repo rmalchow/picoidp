@@ -10,7 +10,8 @@ import (
 )
 
 // PurgeExpired deletes ended sessions (too old, idle, or of an inactive user, awaiting approval
-// included), expired mail codes, expired pending sign-ups and
+// included), expired mail codes, expired pending sign-ups, ended remembered sign-ins (expired, or
+// of an inactive or expired user) and their expired challenges, and
 // sign-in statistics older than 13 months. It returns the number of rows deleted.
 func (s *Service) PurgeExpired(ctx context.Context, now time.Time) (int64, error) {
 	now = db.UTC(now)
@@ -38,6 +39,11 @@ func (s *Service) PurgeExpired(ctx context.Context, now time.Time) (int64, error
 		return n, res.Error
 	}
 	n += res.RowsAffected
+	r, err := s.purgeRemembered(gdb, now)
+	if err != nil {
+		return n, err
+	}
+	n += r
 	m, err := s.Stats.Purge(ctx, now.AddDate(0, -stats.Retention, 0))
 	return n + m, err
 }

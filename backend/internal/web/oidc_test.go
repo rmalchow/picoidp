@@ -299,7 +299,7 @@ func TestOIDCGateAndLogout(t *testing.T) {
 		}
 		f.sessionFor(t, cookie, wikiApp)
 		// Naming nothing: nothing ends, no form.
-		if u := location(t, f.do(t, "GET", "/oauth2/logout", cookie, nil)); u.String() != "/login" || !f.holds(t, cookie, wikiApp) {
+		if u := location(t, f.do(t, "GET", "/oauth2/logout", cookie, nil)); u.String() != "/login?noresume=1" || !f.holds(t, cookie, wikiApp) {
 			t.Errorf("nothing named: %s", u)
 		}
 		// A crafted link naming the client: the confirmation, nothing ended yet.
@@ -355,7 +355,7 @@ func TestOIDCGateAndLogout(t *testing.T) {
 		}
 		// Signing out of My profile, the last session: the cookie goes.
 		resp = f.do(t, "POST", "/logout", cookie, url.Values{"csrf": {csrfToken(cookie)}})
-		if u := location(t, resp); u.String() != "/login" || f.holds(t, cookie, auth.AppProfile) {
+		if u := location(t, resp); u.String() != "/login?noresume=1" || f.holds(t, cookie, auth.AppProfile) {
 			t.Errorf("last sign-out: %s", u)
 		}
 		if c := cookieOf(resp, cookieName); c == nil || c.MaxAge >= 0 {

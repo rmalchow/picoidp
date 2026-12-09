@@ -25,6 +25,7 @@ func goldenViews() map[string]struct {
 		Session: auth.Session{ID: uuid.MustParse("0193a5c4-0000-7000-8000-000000000001")},
 		User:    directory.User{Username: "alice", DisplayName: "Alice Example"},
 	}}
+	card := &cardView{Username: "alice", DisplayName: "Alice Example", Continue: "fixed-continue", Forget: "fixed-forget"}
 	return map[string]struct {
 		page string
 		v    *view
@@ -61,6 +62,12 @@ func goldenViews() map[string]struct {
 		"password-new-hint":     {"password-new", &view{Flow: &auth.FlowPage{Return: "/profile/", Name: "bea.tanaka133"}, Login: "bea.tanaka133", Error: "The password must have at least 8 characters.", Field: "new"}},
 		"signup":                {"signup", &view{Return: "/profile/", Signup: &signupView{Errors: map[string]string{}}}},
 		"signup-confirm":        {"signup-confirm", &view{Signup: &signupView{Username: "nina", Email: "nina@example.org", Token: "fixed-token"}}},
+		"login-remembered":      {"login", &view{Return: "/oauth2/authorize?client_id=crm&state=x", Box: true, Card: card}},
+		"login-box":             {"login", &view{Return: "/profile/", Box: true, Remember: true, Passkey: pk, PasskeyHint: msgPasskeyHint}},
+		"login-password-box":    {"login-password", &view{Return: "/profile/", Box: true, Login: "alice"}},
+		"password-new-box":      {"password-new", &view{Flow: &auth.FlowPage{Return: "/profile/", Name: "carl"}, Login: "carl", Box: true}},
+		"resume":                {"resume", &view{Return: "/oauth2/authorize?client_id=crm&state=x", Card: card, Resume: &resumeView{ID: "0193a5c4-0000-7000-8000-0000000000aa", Challenge: "fixed-challenge"}}},
+		"resume-manual":         {"resume", &view{Return: "/profile/", Card: card, Resume: &resumeView{ID: "0193a5c4-0000-7000-8000-0000000000aa", Challenge: "fixed-challenge", Manual: true}}},
 		"unavailable":           {"unavailable", &view{Return: "/oauth2/authorize?client_id=wiki&state=x", Requires: "Team wiki"}},
 	}
 }

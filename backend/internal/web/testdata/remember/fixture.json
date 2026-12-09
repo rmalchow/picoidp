@@ -1,0 +1,10 @@
+{
+  "command": "node fixture.mjs (Node v24.22.3, WebCrypto): P-256 key, signature over challenge + \":\" + id",
+  "spki": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE-f_wXO2Om1D5U3v2w94vYgQIFoSiz4gMmMj_cdszvDd4eBMovUUFbJVL_0IlGo0zU3TqIcFPq7nTek5gTCOFZA",
+  "challenge": "Pc_-V44VzJwUbyVSH46j19eWNJjD8fGBc_-8HSoflUE",
+  "id": "2f4c8ff9-c6e7-4233-851e-0575e77e7b3e",
+  "signature": "fkCN9Lqk0LnDh0xB6MR6z6eSn0w9ghmo6F_bVd8NpIC1zJAj8z7JP6fwtO3aT7utfCKKu5mvBpNfx2QUs5MV4A",
+  "signature_uppercase_id": "62g_VLFPwWRwv247xofybbppiD6Zcuyl-N_dF3wtpSBCh899XhapFVRJ86l32C0lnCgHJQWuAsD4w1BEbDOxow",
+  "p384_spki": "MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAEjQQ0l1JKXP9rPiff-Qpi6Od23v840ZX4-b0E7seqleGgTmSOLG3UcQ4i_GQLiBwIV5rfVmbG2noKFfvTRP0pDVrESVAD_Tpq8CuIzoJAewDeWD6loB43D681kGL165pm",
+  "p384_signature": "bgx6D7HD7fahaHLa5xTjl174fyj_aRSlYgZsl6iDG_yu-yKQnD1MOfh_L0AJ07nxiyHfhS_fUNyqZpPD34Q0BQo6IGOmkOlQ7u6LlPwxYNz_mFEEjKAs39Oe1PZsSJMG"
+}

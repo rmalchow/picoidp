@@ -42,16 +42,23 @@ type Config struct {
 	BootstrapEmail string
 }
 
-// Requester is what a request tells about the browser.
+// Requester is what a request tells about the browser: its address and user agent, the remembered
+// sign-in its remembered cookie names (nil for none; remember-me design.md Decision 10), and what a
+// first-factor post chose about "Remember me" (Choice).
 type Requester struct {
-	Addr      netip.Addr
-	UserAgent string
+	Addr       netip.Addr
+	UserAgent  string
+	Remembered *uuid.UUID
+	Choice     Choice
 }
 
-// Current is a valid session together with its user.
+// Current is a valid session together with its user, and the remembered sign-in the requesting
+// browser's remembered cookie names (filled by the web layer, nil for none): a credential change
+// made in that browser keeps it.
 type Current struct {
-	Session Session
-	User    directory.User
+	Session    Session
+	User       directory.User
+	Remembered *uuid.UUID
 }
 
 // Service is sign-in, sessions and password resets.
@@ -108,10 +115,16 @@ func New(gdb *gorm.DB, dir *directory.Service, hasher *Hasher, mailer Mailer, cf
 		if err := endCodes(tx, userID); err != nil {
 			return err
 		}
+		if err := endRemembered(tx, userID, nil); err != nil {
+			return err
+		}
 		return tx.Where("user_id = ?", userID).Delete(&Session{}).Error
 	})
 	dir.PasswordlessOff = append(dir.PasswordlessOff, func(tx *gorm.DB) error {
 		// Factors list the password first, when it was used.
+		if err := tx.Where("factors NOT LIKE ?", directory.FactorPassword+"%").Delete(&Remembered{}).Error; err != nil {
+			return err
+		}
 		return tx.Where("factors NOT LIKE ?", directory.FactorPassword+"%").Delete(&Session{}).Error
 	})
 	dir.EmailChanged = endCodes
@@ -153,12 +166,14 @@ func storedHash(tx *gorm.DB, userID uuid.UUID) (string, error) {
 	return *c.PasswordHash, nil
 }
 
-// Outcome is a successful sign-in step: a new session's cookie; or the sealed flow and the page
-// that continues it (Next*).
+// Outcome is a successful sign-in step: a new session's cookie, and the remembered cookie when the
+// sign-in made the browser's remembered sign-in; or the sealed flow and the page that continues it
+// (Next*).
 type Outcome struct {
-	Cookie string
-	Flow   string
-	Next   string
+	Cookie   string
+	Remember string
+	Flow     string
+	Next     string
 }
 
 // Login checks a username or email and password. For a user without a second factor the flow
@@ -258,8 +273,9 @@ func (s *Service) Login(ctx context.Context, flow, login, password, ret string, 
 	}
 	st := flowState{
 		F: uuid.Must(uuid.NewV7()), N: padName(login), U: u.ID, S: stamp, V: viaPassword, R: ret,
-		A: "pwd", L: directory.FactorPassword, T: s.ts().UnixMicro(), E: carry.E, X: carry.X,
+		A: "pwd", L: directory.FactorPassword, T: s.ts().UnixMicro(), E: carry.E, X: carry.X, B: carry.B, Q: carry.Q, O: carry.O,
 	}
+	applyChoice(&st, requester.Choice)
 	has, err := HasSecondFactor(gdb, u.ID)
 	if err != nil {
 		return Outcome{}, err
@@ -368,15 +384,19 @@ func cookieHash(cookie string) string {
 // any other session for it there ends and a new one is made. The browser gets a new token, under
 // which its other sessions of the same user stay; its sessions of other users end. before, when
 // not nil, runs first in the same transaction (a credential write), told the session that stays
-// (nil: none yet). A changed stamp is ErrBadCredentials.
-func (s *Service) completeLogin(ctx context.Context, u directory.User, stamp string, m methods, authTime time.Time, ret string, requester Requester, prevCookie string, before func(tx *gorm.DB, keep *uuid.UUID) error) (string, error) {
+// (nil: none yet). A changed stamp is ErrBadCredentials. o says what the sign-in does with the
+// browser's remembered sign-in in the same transaction (remember-me design.md Decisions 4, 9, 10):
+// make it, write gained factor kinds into it, or, for a resume of it, slide it and record
+// remember.resume in place of signin.success.
+func (s *Service) completeLogin(ctx context.Context, u directory.User, stamp string, m methods, authTime time.Time, ret string, requester Requester, prevCookie string, before func(tx *gorm.DB, keep *uuid.UUID) error, o rememberOpts) (signedIn, error) {
 	if !m.Factors.FirstFactor() {
-		return "", errNoFirstFactor
+		return signedIn{}, errNoFirstFactor
 	}
 	app, err := s.appOf(ctx, ret)
 	if err != nil {
-		return "", err
+		return signedIn{}, err
 	}
+	var remember string
 	amr := m.AMR
 	token, th := newToken()
 	now := s.ts()
@@ -419,6 +439,10 @@ func (s *Service) completeLogin(ctx context.Context, u directory.User, stamp str
 		var keep *uuid.UUID
 		if len(existing) == 1 && existing[0].UserID == u.ID && s.alive(existing[0], now) {
 			keep = &existing[0].ID
+		}
+		if keep != nil && o.resume != nil {
+			// A resume never overwrites the remembered user's valid session (design.md Decision 5).
+			return errResumeStepUp
 		}
 		if before != nil {
 			if err := before(tx, keep); err != nil {
@@ -478,6 +502,13 @@ func (s *Service) completeLogin(ctx context.Context, u directory.User, stamp str
 		if err != nil {
 			return err
 		}
+		if o.resume != nil {
+			// A resume is not a sign-in (remember-me design.md Decision 9).
+			if err := s.slideRemembered(tx, *o.resume, sess); err != nil {
+				return err
+			}
+			return s.dir.Record(tx, actorOf(u), "remember.resume", u.ID, directory.KindUser, nil, map[string]any{"app": label})
+		}
 		detail := map[string]any{"amr": amr, "factors": string(m.Factors), "app": label}
 		if m.Passkeys != "" {
 			detail["passkeys"] = m.Passkeys
@@ -485,13 +516,33 @@ func (s *Service) completeLogin(ctx context.Context, u directory.User, stamp str
 		if m.StepUp {
 			detail["step_up"] = true
 		}
-		return s.dir.Record(tx, actorOf(u), "signin.success", u.ID, directory.KindUser, nil, detail)
+		if err := s.dir.Record(tx, actorOf(u), "signin.success", u.ID, directory.KindUser, nil, detail); err != nil {
+			return err
+		}
+		switch {
+		case o.key != nil:
+			remember, err = s.makeRemembered(tx, u, sess, o.key, requester, label)
+			return err
+		case o.upgrade != nil:
+			return s.upgradeRemembered(tx, u, requester, *o.upgrade)
+		}
+		return nil
 	})
 	if err != nil {
-		return "", err
+		return signedIn{}, err
 	}
-	s.count("signin", "success")
-	return token, nil
+	if o.resume != nil {
+		s.count(stepResume, "success")
+	} else {
+		s.count("signin", "success")
+	}
+	return signedIn{Cookie: token, Remember: remember}, nil
+}
+
+// signedIn is a completed sign-in: the new browser token and, when the sign-in made the browser's
+// remembered sign-in, its cookie value.
+type signedIn struct {
+	Cookie, Remember string
 }
 
 // Session returns the browser's valid session for the application app with its user, nil when

@@ -298,17 +298,17 @@ func TestTwoTabsSignIn(t *testing.T) {
 		c := f.signIn(t, "alice", "/profile/", "")
 		first := f.sessionOf(t, c, AppProfile)
 		moved := hashOf("the other tab's token")
-		token, err := f.s.completeLogin(ctx, f.alice, "", methods{AMR: "pwd", Factors: "password"}, f.s.ts(), "/profile/", requester, c,
+		in, err := f.s.completeLogin(ctx, f.alice, "", methods{AMR: "pwd", Factors: "password"}, f.s.ts(), "/profile/", requester, c,
 			func(tx *gorm.DB, keep *uuid.UUID) error {
 				if keep == nil || *keep != first.ID {
 					t.Errorf("kept %v, want %s", keep, first.ID)
 				}
 				return tx.Model(&Session{}).Where("id = ?", first.ID).Update("token_hash", moved).Error
-			})
+			}, rememberOpts{})
 		if err != nil {
 			t.Fatal(err)
 		}
-		s := f.sessionOf(t, token, AppProfile)
+		s := f.sessionOf(t, in.Cookie, AppProfile)
 		if s == nil || s.ID == first.ID {
 			t.Errorf("this tab's session: %+v", s)
 		}

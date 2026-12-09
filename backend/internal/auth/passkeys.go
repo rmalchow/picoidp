@@ -495,8 +495,9 @@ func (s *Service) PasskeyLogin(ctx context.Context, flow, state string, credenti
 	}
 	fs := flowState{
 		F: uuid.Must(uuid.NewV7()), N: padName(found.Username), U: found.ID, S: stamp, V: viaPasskey, R: ret,
-		A: m.AMR, W: m.Passkeys, L: string(m.Factors), T: s.ts().UnixMicro(), E: carry.E, X: carry.X,
+		A: m.AMR, W: m.Passkeys, L: string(m.Factors), T: s.ts().UnixMicro(), E: carry.E, X: carry.X, B: carry.B, Q: carry.Q, O: carry.O,
 	}
+	applyChoice(&fs, requester.Choice)
 	fs.H = fs.T
 	return s.finish(ctx, found, fs, requester, prevCookie)
 }

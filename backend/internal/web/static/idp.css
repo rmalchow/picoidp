@@ -420,6 +420,27 @@ label > span .icon { color: var(--color-text-muted); }
 .who strong { display: block; font-weight: 600; }
 .who-sub { display: block; font-size: var(--font-size-s); color: var(--color-text-muted); }
 
+/* The remembered account on the sign-in page (remember-me design.md Decision 8): the card is the
+   Continue button, the × beside it forgets the account on this browser. */
+.remembered { display: flex; align-items: stretch; gap: var(--space-2); margin: 0 0 var(--space-5); }
+.remembered > form:first-child { flex: 1; min-width: 0; }
+.remembered button.who {
+  width: 100%; height: auto; margin: 0;
+  font-weight: 400; letter-spacing: normal; color: var(--color-text); background: none;
+}
+.remembered button.who:hover { background: var(--color-surface-hover); }
+.remembered button.who > .icon { margin-left: auto; color: var(--color-text-muted); }
+.remembered button.forget {
+  width: 2.75rem; height: 100%; margin: 0; padding: 0;
+  color: var(--color-text-muted); background: none; border: 1px solid var(--color-border); border-radius: var(--radius-l);
+}
+.remembered button.forget:hover { color: var(--tone-bad); background: var(--color-surface-hover); }
+.remembered > form:last-child { display: flex; }
+/* "Remember me": a checkbox and its label on one line, shown by remember.js. */
+label.remember { display: flex; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-2); font-weight: 500; cursor: pointer; }
+label.remember > span { display: inline; margin: 0; font-size: inherit; font-weight: 500; }
+label.remember input[type=checkbox] { width: 1.1rem; height: 1.1rem; margin: 0; padding: 0; accent-color: var(--color-primary); }
+
 /* Messages: an error, or a notice */
 .msg {
   display: flex;

@@ -147,6 +147,15 @@ func (t *Throttle) Rate(key string, limit int, per time.Duration, now time.Time)
 	return 0, false
 }
 
+// Exhausted reports whether key has used up its limit in its current window of Rate, counting
+// nothing.
+func (t *Throttle) Exhausted(key string, limit int, now time.Time) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	w := t.windows[key]
+	return w != nil && now.Before(w.until) && w.n >= limit
+}
+
 // Succeeded takes an admitted attempt back: the account counter is deleted, the address
 // counter's increment undone.
 func (t *Throttle) Succeeded(account, addr string) {

@@ -23,6 +23,7 @@ const (
 	stepCode          = "code"
 	stepPasswordReset = "password_reset"
 	stepSignUp        = "signup"
+	stepResume        = "resume" // a resume of a remembered sign-in (remember-me design.md Decision 14)
 )
 
 // count adds one event of step and outcome to the statistics.

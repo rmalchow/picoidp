@@ -89,6 +89,15 @@ func (h *handler) renderNewPassword(w http.ResponseWriter, r *http.Request, st *
 		h.fail(w, r, err)
 	default:
 		v.st, v.Flow, v.Login = st, &p, p.Name
+		// "Remember me" here too: carl's first sign-in after a code, nina's after her sign-up link
+		// (remember-me design.md Decision 4); never in an enrolment link's flow.
+		f := h.auth.Flags(flowOf(r))
+		v.Box = !f.Link
+		if r.Method == http.MethodPost {
+			v.Remember = r.PostForm.Get("remember") != ""
+		} else {
+			v.Remember = f.Remember
+		}
 		h.render(w, r, status, "password-new", v)
 	}
 }

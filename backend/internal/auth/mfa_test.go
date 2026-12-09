@@ -136,7 +136,8 @@ func TestTOTP(t *testing.T) {
 		if p, err := f.s.Enrolment(ctx, c.Flow); err != nil || !p.Optional || !p.TOTP || !p.Passkey {
 			t.Errorf("replacement offered: %+v %v", p, err)
 		}
-		skipped, _, err := f.s.SkipEnrolment(ctx, c.Flow, requester, "")
+		out, _, err := f.s.SkipEnrolment(ctx, c.Flow, requester, "")
+		skipped := out.Cookie
 		if err != nil || f.cur(t, skipped).Session.AMR != "pwd otp mfa" || f.cur(t, skipped).Session.ProvedAt == nil {
 			t.Fatalf("not now: %v", err)
 		}

@@ -272,28 +272,29 @@ func (s *Service) ChooseEnrolment(ctx context.Context, flow, kind string, reques
 }
 
 // SkipEnrolment is "Not now" at an optional enrolment: the sign-in completes as it is.
-func (s *Service) SkipEnrolment(ctx context.Context, flow string, requester Requester, prevCookie string) (string, string, error) {
+func (s *Service) SkipEnrolment(ctx context.Context, flow string, requester Requester, prevCookie string) (Outcome, string, error) {
 	st, u, pl, err := s.enrolChoice(ctx, flow, "")
 	if errors.Is(err, errNotOffered) || (err == nil && !pl.Optional) {
-		return "", st.R, ErrPendingInvalid
+		return Outcome{}, st.R, ErrPendingInvalid
 	}
 	if err != nil {
-		return "", st.R, err
+		return Outcome{}, st.R, err
 	}
-	cookie, err := s.completeLogin(ctx, u, st.S, st.methods(), time.UnixMicro(st.T), st.R, requester, prevCookie, nil)
+	in, err := s.completeLogin(ctx, u, st.S, st.methods(), time.UnixMicro(st.T), st.R, requester, prevCookie, nil, st.remember())
 	if errors.Is(err, ErrBadCredentials) {
 		err = ErrPendingInvalid
 	}
-	return cookie, st.R, err
+	return Outcome{Cookie: in.Cookie, Remember: in.Remember}, st.R, err
 }
 
 // Enrolled is a completed enrolment: the new session's cookie, the recovery codes when the
 // factor was the user's first second factor, and whether to show the PIN hint (a passkey answer
 // without user verification while passkeys may sign in on their own).
 type Enrolled struct {
-	Cookie  string
-	Codes   []string
-	PINHint bool
+	Cookie   string
+	Remember string // the remembered cookie, when the sign-in made the browser's remembered sign-in
+	Codes    []string
+	PINHint  bool
 }
 
 // BeginEnrolTOTP makes a new TOTP seed for a flow whose enrolment offers an authenticator app,
@@ -362,7 +363,7 @@ func (s *Service) EnrolTOTP(ctx context.Context, flow, state, code string, reque
 	}
 	m := enrolled(st, "otp", directory.FactorTOTP, s.ts())
 	var codes []string
-	cookie, err := s.completeLogin(ctx, u, st.S, m, s.ts(), st.R, requester, prevCookie, func(tx *gorm.DB, keep *uuid.UUID) error {
+	in, err := s.completeLogin(ctx, u, st.S, m, s.ts(), st.R, requester, prevCookie, func(tx *gorm.DB, keep *uuid.UUID) error {
 		first, err := HasSecondFactor(tx, u.ID)
 		if err != nil {
 			return err
@@ -384,9 +385,9 @@ func (s *Service) EnrolTOTP(ctx context.Context, flow, state, code string, reque
 		if err := s.dir.Record(tx, actorOf(u), "user.mfa.totp.add", u.ID, directory.KindUser, nil, nil); err != nil {
 			return err
 		}
-		codes, err = s.factorAdded(tx, u, first, keep)
+		codes, err = s.factorAdded(tx, u, first, keep, requester.Remembered)
 		return err
-	})
+	}, st.added(m))
 	if errors.Is(err, ErrBadCredentials) {
 		err = ErrPendingInvalid
 	}
@@ -394,7 +395,7 @@ func (s *Service) EnrolTOTP(ctx context.Context, flow, state, code string, reque
 		return Enrolled{}, st.R, err
 	}
 	s.SettingsChanged(u)
-	return Enrolled{Cookie: cookie, Codes: codes}, st.R, nil
+	return Enrolled{Cookie: in.Cookie, Remember: in.Remember, Codes: codes}, st.R, nil
 }
 
 // PasskeyCreation is a registration's options for navigator.credentials.create, as JSON, and
@@ -454,14 +455,14 @@ func (s *Service) EnrolPasskey(ctx context.Context, flow, name, state string, cr
 	}
 	m.Passkeys = kindOf(p, uv).String()
 	var codes []string
-	cookie, err := s.completeLogin(ctx, u, st.S, m, s.ts(), st.R, requester, prevCookie, func(tx *gorm.DB, keep *uuid.UUID) error {
+	in, err := s.completeLogin(ctx, u, st.S, m, s.ts(), st.R, requester, prevCookie, func(tx *gorm.DB, keep *uuid.UUID) error {
 		first, err := s.storePasskey(ctx, tx, u, p)
 		if err != nil {
 			return err
 		}
-		codes, err = s.factorAdded(tx, u, first, keep)
+		codes, err = s.factorAdded(tx, u, first, keep, requester.Remembered)
 		return err
-	})
+	}, st.added(m))
 	if errors.Is(err, ErrBadCredentials) {
 		err = ErrPendingInvalid
 	}
@@ -469,7 +470,7 @@ func (s *Service) EnrolPasskey(ctx context.Context, flow, name, state string, cr
 		return Enrolled{}, st.R, err
 	}
 	s.SettingsChanged(u)
-	return Enrolled{Cookie: cookie, Codes: codes, PINHint: pol.PasskeyFirstFactor && !uv}, st.R, nil
+	return Enrolled{Cookie: in.Cookie, Remember: in.Remember, Codes: codes, PINHint: pol.PasskeyFirstFactor && !uv}, st.R, nil
 }
 
 // enrolled are the methods of a flow st after enrolling a factor of method (otp or hwk) of the
@@ -485,10 +486,11 @@ func enrolled(st flowState, method, kind string, now time.Time) methods {
 // factorAdded is what adding a factor in the flow does besides storing it (rework-sign-in §9 req.
 // 15): every session of the user but keep (the browser's session the enrolment updates, nil for
 // none: the session it creates follows), those of the same browser for other applications
-// included, and every sign-in made with offline_access end, the user's mail codes end, and for a
-// first second factor a set of recovery codes is issued and returned.
-func (s *Service) factorAdded(tx *gorm.DB, u directory.User, first bool, keep *uuid.UUID) ([]string, error) {
-	if err := s.endOthers(tx, u.ID, keep); err != nil {
+// included, the user's remembered sign-ins but keepRemembered (this browser's) and every sign-in
+// made with offline_access end, the user's mail codes end, and for a first second factor a set of
+// recovery codes is issued and returned.
+func (s *Service) factorAdded(tx *gorm.DB, u directory.User, first bool, keep, keepRemembered *uuid.UUID) ([]string, error) {
+	if err := s.endOthers(tx, u.ID, keep, keepRemembered); err != nil {
 		return nil, err
 	}
 	if !first {

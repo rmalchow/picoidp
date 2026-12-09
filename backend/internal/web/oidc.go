@@ -44,6 +44,11 @@ func (h *handler) authorize(w http.ResponseWriter, r *http.Request, st *state) {
 	case oidc.Invalid:
 		h.notice(w, r, st, http.StatusBadRequest, msgBadAuthorize)
 	case oidc.SignIn:
+		if res.Forced {
+			// No card and no resume: the user proves a factor now (remember-me design.md Decision 12).
+			redirect(w, "/login?prompt=login&return="+url.QueryEscape(res.URL))
+			return
+		}
 		redirect(w, "/login?return="+url.QueryEscape(res.URL))
 	case oidc.StepUp:
 		redirect(w, "/login/mfa?return="+url.QueryEscape(res.URL))
@@ -120,7 +125,8 @@ func (h *handler) rpLogout(w http.ResponseWriter, r *http.Request, st *state) {
 	}
 	themed := &clientID // the verified audience, else the given client_id
 	// 2. Where to go after?
-	target, back := "/login", "/profile/"
+	// The sign-in page after a sign-out offers the remembered account but never resumes it.
+	target, back := "/login?noresume=1", "/profile/"
 	if after != "" {
 		c, err := h.dir.ClientBySlug(r.Context(), clientID)
 		if errors.Is(err, directory.ErrNotFound) || (err == nil && !slices.Contains(c.PostLogoutURIs, after)) {

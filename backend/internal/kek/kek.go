@@ -25,7 +25,12 @@ const (
 	RecoveryCode = "idp/recovery-code"
 	MailCode     = "idp/mail-code"
 	SigningKey   = "idp/signing-key"
-	sealed       = "idp/sealed"
+	// The remembered cookie (the remembered sign-in's id, encrypted once) and the card's form
+	// tokens on the sign-in page, one per form (remember-me design.md Decision 2).
+	RememberCookie   = "idp/remember-cookie"
+	RememberContinue = "idp/remember-continue"
+	RememberForget   = "idp/remember-forget"
+	sealed           = "idp/sealed"
 )
 
 // ErrInvalid is a value that does not decrypt or open: altered, for another record or purpose,

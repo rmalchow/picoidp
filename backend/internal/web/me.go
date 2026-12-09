@@ -26,6 +26,8 @@ const maxJSON = 64 << 10
 type me struct {
 	cur    *auth.Current
 	cookie string
+	// remembered is the remembered sign-in the browser's remembered cookie names, nil for none.
+	remembered *uuid.UUID
 }
 
 func (m me) actor() directory.Actor {
@@ -46,6 +48,9 @@ func (h *handler) mountAPI(mux *http.ServeMux) {
 		"DELETE /api/me/avatar":        h.deleteAvatar,
 		"GET /api/me/sessions":         h.sessions,
 		"DELETE /api/me/sessions/{id}": h.endSession,
+
+		"GET /api/me/remembered":         h.rememberedList,
+		"DELETE /api/me/remembered/{id}": h.forgetRemembered,
 
 		"GET /api/me/mfa":                  h.getMFA,
 		"DELETE /api/me/mfa/totp":          h.deleteTOTP,
@@ -85,7 +90,10 @@ func (h *handler) api(fn func(http.ResponseWriter, *http.Request, me)) http.Hand
 			apiError(w, http.StatusUnauthorized, "unauthenticated", "sign in again", "")
 			return
 		}
-		fn(w, r, me{cur: st.cur, cookie: st.cookie})
+		// A credential change made here keeps this browser's remembered sign-in (remember-me
+		// design.md Decision 11).
+		st.cur.Remembered = st.remembered
+		fn(w, r, me{cur: st.cur, cookie: st.cookie, remembered: st.remembered})
 	})
 }
 
@@ -404,6 +412,60 @@ func (h *handler) endSession(w http.ResponseWriter, r *http.Request, m me) {
 		}
 		if id == m.cur.Session.ID && !holds {
 			clearCookie(w)
+		}
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+type rememberedOut struct {
+	ID          uuid.UUID `json:"id"`
+	CreatedAt   time.Time `json:"created_at"`
+	LastUsedAt  time.Time `json:"last_used_at"`
+	ExpiresAt   time.Time `json:"expires_at"`
+	IP          string    `json:"ip"`
+	UserAgent   string    `json:"user_agent"`
+	ThisBrowser bool      `json:"this_browser"` // the one the requesting browser's remembered cookie names
+}
+
+// rememberedList is GET /api/me/remembered: the caller's remembered sign-ins, one per browser that
+// remembers them (remember-me design.md Decision 13).
+func (h *handler) rememberedList(w http.ResponseWriter, r *http.Request, m me) {
+	list, err := h.auth.RememberedList(r.Context(), m.cur.User.ID)
+	if err != nil {
+		h.apiFail(w, r, err)
+		return
+	}
+	out := make([]rememberedOut, 0, len(list))
+	for _, x := range list {
+		out = append(out, rememberedOut{ID: x.ID, CreatedAt: x.CreatedAt, LastUsedAt: x.LastUsedAt, ExpiresAt: x.ExpiresAt,
+			IP: x.IP, UserAgent: x.UserAgent, ThisBrowser: m.remembered != nil && *m.remembered == x.ID})
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// forgetRemembered is DELETE /api/me/remembered/{id}. This browser's is "Forget this browser", as
+// the sign-in page's ×: the caller's sessions in this browser end too and the cookies are
+// cleared, so the app then goes to the sign-in page. Another browser's ends only that row; an
+// unparsable or foreign id ends nothing and answers the same.
+func (h *handler) forgetRemembered(w http.ResponseWriter, r *http.Request, m me) {
+	id, err := uuid.Parse(r.PathValue("id"))
+	switch {
+	case err != nil:
+	case m.remembered != nil && *m.remembered == id:
+		req := auth.Requester{Addr: h.ip.of(r), UserAgent: r.UserAgent(), Remembered: m.remembered}
+		if rv, err := h.auth.Remembered(r.Context(), m.remembered); err != nil {
+			h.apiFail(w, r, err)
+			return
+		} else if rv != nil && rv.User.ID == m.cur.User.ID {
+			if err := h.forgetBrowser(w, r, req, m.cookie, "profile"); err != nil {
+				h.apiFail(w, r, err)
+				return
+			}
+		}
+	default:
+		if _, err := h.auth.ForgetByID(r.Context(), m.cur.User, id); err != nil {
+			h.apiFail(w, r, err)
+			return
 		}
 	}
 	w.WriteHeader(http.StatusNoContent)

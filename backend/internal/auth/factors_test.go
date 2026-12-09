@@ -195,7 +195,7 @@ func TestSignInFactors(t *testing.T) {
 func TestNoFirstFactorRefused(t *testing.T) {
 	each(t, func(t *testing.T, f *fixture) {
 		for _, fs := range []directory.Factors{"", "totp", "mail"} {
-			if _, err := f.s.completeLogin(ctx, f.alice, "", methods{AMR: "pwd", Factors: fs}, f.s.ts(), "", requester, "", nil); !errors.Is(err, errNoFirstFactor) {
+			if _, err := f.s.completeLogin(ctx, f.alice, "", methods{AMR: "pwd", Factors: fs}, f.s.ts(), "", requester, "", nil, rememberOpts{}); !errors.Is(err, errNoFirstFactor) {
 				t.Errorf("factors %q: %v", fs, err)
 			}
 		}

@@ -29,7 +29,7 @@ func TestCodeReasons(t *testing.T) {
 		}
 		pu, pk := page(forgot("nobody")), page(forgot("alice"))
 		if !strings.Contains(pu, "<h1>Check your email</h1>\n<form") || strings.Contains(pu, "Valid for") || strings.Contains(pu, `class="lede"`) ||
-			!strings.Contains(pk, `<a class="chip" href="/login?return=%2fprofile%2f" aria-label="Not alice?">`) || pu != asNobody(pk) {
+			!strings.Contains(pk, `<a class="chip" href="/login?noresume=1&amp;return=%2Fprofile%2F" aria-label="Not alice?">`) || pu != asNobody(pk) {
 			t.Errorf("Forgot pages:\n%s\n%s", pu, pk)
 		}
 		if !strings.Contains(pu, `<span>Code<span class="visually-hidden">, 6 digits</span></span>`) || strings.Contains(pu, "placeholder") ||

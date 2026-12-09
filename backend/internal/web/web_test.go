@@ -129,7 +129,7 @@ func TestPages(t *testing.T) {
 		}
 		resp = withFlow("GET", "/login/password-new", url.Values{}, flow)
 		for k, want := range map[string]string{
-			"Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": csp,
+			"Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": cspScripts,
 		} {
 			if got := resp.Header.Get(k); got != want {
 				t.Errorf("%s = %q", k, got)
@@ -193,7 +193,7 @@ func TestPages(t *testing.T) {
 		}
 
 		resp = s.do(t, "POST", "/logout", rotated, url.Values{"csrf": {csrfToken(rotated)}})
-		if resp.StatusCode != 303 || resp.Header.Get("Location") != "/login" {
+		if resp.StatusCode != 303 || resp.Header.Get("Location") != "/login?noresume=1" {
 			t.Errorf("sign-out: %d", resp.StatusCode)
 		}
 		for target, want := range map[string]string{

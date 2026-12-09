@@ -1,7 +1,7 @@
 {{define "title"}}Check your email · {{.Theme.Wordmark}}{{end}}
 {{define "content"}}
 {{- with .Flow}}{{with .Name}}
-{{if $.Flow.Locked}}<a class="chip" href="{{template "cancel-href" $.Flow.Return}}" aria-label="Cancel, {{.}}">{{else}}<a class="chip" href="/login{{with $.Flow.Return}}?return={{.}}{{end}}" aria-label="Not {{.}}?">{{end}}{{template "chip-face" .}}</a>{{end}}{{end}}
+{{if $.Flow.Locked}}<a class="chip" href="{{template "cancel-href" $.Flow.Return}}" aria-label="Cancel, {{.}}">{{else}}<a class="chip" href="{{back $.Flow.Return $.Flow.Forced}}" aria-label="Not {{.}}?">{{end}}{{template "chip-face" .}}</a>{{end}}{{end}}
 <span class="mark" aria-hidden="true">{{template "icon-mail"}}</span>
 <h1>Check your email</h1>
 {{template "messages" .}}<form method="post" action="/login/code">
@@ -13,5 +13,5 @@
   <button type="submit" class="link">{{template "icon-rotate-cw"}} Send a new code</button>
 </form>
 {{- with .Flow}}{{if not .Name}}
-<p class="aside"><a href="/login{{with .Return}}?return={{.}}{{end}}">Cancel</a></p>{{end}}{{end}}
+<p class="aside"><a href="{{back .Return .Forced}}">Cancel</a></p>{{end}}{{end}}
 {{end}}

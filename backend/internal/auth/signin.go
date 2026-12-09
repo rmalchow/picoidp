@@ -125,6 +125,7 @@ func (s *Service) startFlow(ctx context.Context, login, ret string, requester Re
 		return Outcome{}, err
 	}
 	st := flowState{F: uuid.Must(uuid.NewV7()), N: padName(login), E: wish, X: lock}
+	applyChoice(&st, requester.Choice)
 	if u != nil && noFirstFactor(u, alone) && s.mayGetSignInCode(u, false) {
 		st.K, st.P, st.V, st.R = flowCode, PurposeSignIn, viaCode, ret
 		s.goSendCode(ctx, u.User, st.F, PurposeSignIn, requester)
@@ -182,6 +183,7 @@ func (s *Service) Forgot(ctx context.Context, flow, ret string, requester Reques
 		return Outcome{}, err
 	}
 	s.count(stepPasswordReset, "requested")
+	applyChoice(&st, requester.Choice)
 	st.K, st.P, st.G, st.V, st.R = flowCode, PurposeSignIn, true, viaCode, ret
 	s.goSignInCode(ctx, st, requester)
 	tok, err := s.sealFlow(st)
@@ -359,6 +361,7 @@ func (s *Service) SetNewPassword(ctx context.Context, flow, password string, req
 	if err != nil {
 		return Outcome{}, st.R, err
 	}
+	applyChoice(&st, requester.Choice)
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := lockUser(tx, u.ID); err != nil {
 			return err
@@ -373,7 +376,7 @@ func (s *Service) SetNewPassword(ctx context.Context, flow, password string, req
 		if err != nil {
 			return err
 		}
-		if err := s.writePassword(tx, u, &h, keep, via); err != nil {
+		if err := s.writePassword(tx, u, &h, keep, requester.Remembered, via); err != nil {
 			return err
 		}
 		st.S, err = stampOf(tx, u.ID)
@@ -391,13 +394,14 @@ func (s *Service) SetNewPassword(ctx context.Context, flow, password string, req
 	return out, st.R, err
 }
 
-// writePassword writes the user's password hash and ends the user's sessions but keep, every
-// sign-in made with offline_access and the user's mail codes, and records the write.
-func (s *Service) writePassword(tx *gorm.DB, u directory.User, hash *string, keep *uuid.UUID, via string) error {
+// writePassword writes the user's password hash and ends the user's sessions but keep, the
+// user's remembered sign-ins but keepRemembered, every sign-in made with offline_access and the
+// user's mail codes, and records the write.
+func (s *Service) writePassword(tx *gorm.DB, u directory.User, hash *string, keep, keepRemembered *uuid.UUID, via string) error {
 	if err := SetPasswordHash(tx, u.ID, hash); err != nil {
 		return err
 	}
-	if err := s.endOthers(tx, u.ID, keep); err != nil {
+	if err := s.endOthers(tx, u.ID, keep, keepRemembered); err != nil {
 		return err
 	}
 	return s.dir.Record(tx, actorOf(u), "user.password.set", u.ID, directory.KindUser, nil, map[string]any{"via": via})
@@ -421,9 +425,14 @@ func (s *Service) kept(tx *gorm.DB, cookie, app string, userID uuid.UUID) (*uuid
 
 // endOthers is what every credential change does besides the change (rework-sign-in §9 req. 15):
 // the user's sessions but keep (nil: all), those of keep's browser for other applications
-// included (per-app-sign-ins design.md Decision 11), end, every sign-in made with offline_access is revoked
-// and the user's mail codes end. The caller mails SettingsChanged after the commit.
-func (s *Service) endOthers(tx *gorm.DB, userID uuid.UUID, keep *uuid.UUID) error {
+// included (per-app-sign-ins design.md Decision 11), end, and so do the user's remembered sign-ins
+// but keepRemembered (the browser making the change; nil: all; remember-me design.md Decision 11);
+// every sign-in made with offline_access is revoked and the user's mail codes end. The caller
+// mails SettingsChanged after the commit.
+func (s *Service) endOthers(tx *gorm.DB, userID uuid.UUID, keep, keepRemembered *uuid.UUID) error {
+	if err := endRemembered(tx, userID, keepRemembered); err != nil {
+		return err
+	}
 	q := tx.Where("user_id = ?", userID)
 	if keep != nil {
 		q = q.Where("id <> ?", *keep)
@@ -488,9 +497,33 @@ func (s *Service) finish(ctx context.Context, u directory.User, st flowState, re
 			st.H = st.T
 		}
 	}
-	cookie, err := s.completeLogin(ctx, u, st.S, st.methods(), time.UnixMicro(st.T), st.R, requester, prevCookie, nil)
+	in, err := s.completeLogin(ctx, u, st.S, st.methods(), time.UnixMicro(st.T), st.R, requester, prevCookie, nil, st.remember())
 	if errors.Is(err, ErrBadCredentials) {
 		return Outcome{}, ErrPendingInvalid
 	}
-	return Outcome{Cookie: cookie}, err
+	return Outcome{Cookie: in.Cookie, Remember: in.Remember}, err
+}
+
+// remember is what completing the flow does with the browser's remembered sign-in: make it with
+// the flow's key when "Remember me" was chosen; for an enrolment link ("Confirm it's you"
+// included), write what it proved into the remembered sign-in of the same user (remember-me
+// design.md Decisions 4, 10); otherwise nothing.
+func (st flowState) remember() rememberOpts {
+	switch {
+	case st.B && st.Q != nil:
+		return rememberOpts{key: st.Q}
+	case st.E != "" || st.X != uuid.Nil:
+		m := st.methods()
+		return rememberOpts{upgrade: &m}
+	}
+	return rememberOpts{}
+}
+
+// added is remember for a sign-in that added a factor with the methods m: without "Remember me",
+// what it gained reaches the remembered sign-in of the same user.
+func (st flowState) added(m methods) rememberOpts {
+	if st.B && st.Q != nil {
+		return rememberOpts{key: st.Q}
+	}
+	return rememberOpts{upgrade: &m}
 }
