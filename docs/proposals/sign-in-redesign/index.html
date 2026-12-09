@@ -212,7 +212,9 @@ by the application. Each field can only tighten:</p>
   <li><strong>What that buys:</strong>
     <ul>
       <li>A copied remembered cookie is worthless on another machine.</li>
-      <li>A copied per-app cookie opens one application, until the browser closes or 8h idle.</li>
+      <li>The per-app sign-ins share one browser cookie (per-app cookies would gain nothing: the
+        <code>__Host-</code> prefix sends them all on every request). A copied cookie opens that browser's
+        signed-in applications until it is rotated by the next sign-in, the browser closes, or 8h idle.</li>
       <li>Stealing the remembered sign-in needs code running in the idp's origin (an XSS, which the pages'
         strict CSP is there to prevent), or the machine itself.</li>
     </ul>
