@@ -24,12 +24,11 @@
 </header>
 <main class="card">
 
+<a class="chip" href="/profile/security" aria-label="Cancel, alice"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m15 18-6-6 6-6"/></svg><span class="avatar" aria-hidden="true">A</span><span class="chip-name">alice</span></a>
 <h1>Change your password</h1>
-<p class="lede">First confirm it's you.</p>
 <form method="post" action="/login">
   <input type="hidden" name="return" value="/profile/security">
   <input type="hidden" name="enrol" value="password">
-  <p class="lede">alice · <a href="/profile/security">Cancel</a></p>
   <input type="hidden" name="login" value="alice">
   <button type="submit">Continue</button>
 </form>

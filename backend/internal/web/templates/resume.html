@@ -1,0 +1,17 @@
+{{define "title"}}Sign in · {{.Theme.Wordmark}}{{end}}
+{{/* The resume (remember-me design.md Decision 5): the remembered account, and a form that remember.js signs and posts
+     at once, hiding its button; without scripts the button posts it unsigned, which leads to the password page.
+     Served again after a stale challenge (data-manual), the script waits for the button. */}}
+{{define "content"}}
+<h1>{{.Theme.Heading}}</h1>
+{{- with .Card}}
+<p class="who">{{template "card-face" .}}</p>
+{{- end}}
+{{template "messages" .}}{{with .Resume}}<form method="post" action="/login/resume" data-resume data-id="{{.ID}}"{{if .Manual}} data-manual{{end}}>
+  <input type="hidden" name="return" value="{{$.Return}}">
+  <input type="hidden" name="challenge" value="{{.Challenge}}">
+  <input type="hidden" name="signature" value="">
+  <button type="submit">Continue</button>
+</form>
+<script src="/static/remember.js" defer></script>{{end}}
+{{end}}

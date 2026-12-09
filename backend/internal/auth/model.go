@@ -42,13 +42,21 @@ func PasswordHash(tx *gorm.DB, userID uuid.UUID) (*string, error) {
 	return c.PasswordHash, nil
 }
 
-// Session is one signed-in browser. The cookie value itself is never stored, only its hash.
+// AppProfile is the application of a session for My profile (/, /profile/, /api/me/).
+const AppProfile = "profile"
+
+// Session is one sign-in of one browser for one application (per-app-sign-ins design.md
+// Decisions 1, 2). The browser token, the cookie value, is never stored, only its hash, which every
+// session of that browser carries; (token_hash, app) is unique.
 type Session struct {
 	ID        uuid.UUID `gorm:"column:id;primaryKey"`
 	TokenHash string    `gorm:"column:token_hash"`
-	UserID    uuid.UUID `gorm:"column:user_id"`
-	AuthTime  time.Time `gorm:"column:auth_time"`
-	AMR       string    `gorm:"column:amr"` // space-separated: "pwd", "pwd otp mfa", "pwd hwk mfa", "hwk mfa" (a passkey alone with user verification); after a step-up the union, e.g. "pwd otp hwk mfa"
+	// App is the application the session is for: AppProfile, or a client's object id, for the
+	// admin app directory.AdminClientID (the reserved row of idp-admin).
+	App      string    `gorm:"column:app"`
+	UserID   uuid.UUID `gorm:"column:user_id"`
+	AuthTime time.Time `gorm:"column:auth_time"`
+	AMR      string    `gorm:"column:amr"` // space-separated: "pwd", "pwd otp mfa", "pwd hwk mfa", "hwk mfa" (a passkey alone with user verification); after a step-up the union, e.g. "pwd otp hwk mfa"
 	// Factors are the factor kinds the sign-in proved: what every judgement of the session
 	// compares with the switches in force (sign-in-methods design.md Decision 2), never AMR.
 	Factors directory.Factors `gorm:"column:factors"`
@@ -123,18 +131,18 @@ func HasPasskey(tx *gorm.DB, userID uuid.UUID) (bool, error) {
 	return n > 0, err
 }
 
-// HasFactor reports whether the user holds a factor of a method pol has on, which would make a
-// password sign-in meet it: a TOTP secret while the authenticator app is on, a passkey while
-// Passkey is. Recovery codes exist only beside one of these and do not count by themselves.
-func (s *Service) HasFactor(ctx context.Context, userID uuid.UUID, pol directory.SignInPolicy) (bool, error) {
+// HasFactor reports whether the user holds a factor of one of req's methods, which a step-up could
+// add: a TOTP secret while totp is among them, a passkey while passkey is. Recovery codes exist
+// only beside one of these and do not count by themselves.
+func (s *Service) HasFactor(ctx context.Context, userID uuid.UUID, req directory.Requirement) (bool, error) {
 	gdb := s.db.WithContext(ctx)
-	if pol.On(directory.MethodTOTP) {
+	if req.Has(directory.MethodTOTP) {
 		var n int64
 		if err := gdb.Model(&totpSecret{}).Where("user_id = ?", userID).Limit(1).Count(&n).Error; err != nil || n > 0 {
 			return n > 0, err
 		}
 	}
-	if !pol.On(directory.MethodPasskey) {
+	if !req.Has(directory.MethodPasskey) {
 		return false, nil
 	}
 	return HasPasskey(gdb, userID)

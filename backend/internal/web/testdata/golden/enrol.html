@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Set up two-step sign-in · PicoIDP</title>
+<link rel="preload" href="/static/fonts/roboto-condensed-latin.8d230115.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/fonts/fonts.css">
+<link rel="stylesheet" href="/static/idp.css">
+<link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+</head>
+<body class="auth">
+<header class="top">
+  <a class="brand" href="/" aria-label="PicoIDP home"><svg class="brand-logo builtin" viewBox="12 9.422 23.136 23.136" fill="currentColor" aria-hidden="true" focusable="false"><path fill-rule="evenodd" d="M15 9.422H32.136A3 3 0 0 1 35.136 12.422V29.557A3 3 0 0 1 32.136 32.557H15A3 3 0 0 1 12 29.557V12.422A3 3 0 0 1 15 9.422ZM20.168 13.574H26.968A1.4 1.4 0 0 1 28.368 14.974V14.974A1.4 1.4 0 0 1 26.968 16.374H20.168A1.4 1.4 0 0 1 18.768 14.974V14.974A1.4 1.4 0 0 1 20.168 13.574Z"/></svg></a>
+</header>
+<main class="card">
+
+<span class="mark" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg></span>
+<h1>Set up two-step sign-in</h1>
+<form method="post" action="/login/enrol" class="choices">
+  <button type="submit" name="choice" value="totp"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg> Add an authenticator app</button>
+  <button type="submit" name="choice" value="passkey" class="secondary"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/></svg> Add a passkey</button>
+  <button type="submit" name="choice" value="mail" class="link">Email me a code instead</button>
+</form>
+<p class="aside"><a href="/login?noresume=1&amp;return=%2Fprofile%2F">Cancel</a></p>
+
+</main>
+</body>
+</html>

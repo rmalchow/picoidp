@@ -111,7 +111,7 @@ func TestSignInEventsPassword(t *testing.T) {
 		wantEvent(t, evs[0], "signin.failure", "anonymous", &f.alice, `{"reason":"password","step":"password"}`)
 		wantEvent(t, evs[1], "signin.failure", "anonymous", nil, `{"reason":"unknown","step":"password"}`)
 		wantEvent(t, evs[2], "signin.failure", "anonymous", nil, `{"reason":"unknown","step":"password"}`)
-		wantEvent(t, evs[3], "signin.success", "alice", &f.alice, `{"amr":"pwd","factors":"password"}`)
+		wantEvent(t, evs[3], "signin.success", "alice", &f.alice, `{"amr":"pwd","app":"profile","factors":"password"}`)
 		if a := evs[0].ClientAddr; a == nil || *a != "203.0.113.7" {
 			t.Errorf("client address %v", a)
 		}
@@ -215,7 +215,7 @@ func TestSignInEventsSecondFactor(t *testing.T) {
 		evs = evs[len(evs)-3:]
 		wantEvent(t, evs[0], "signin.failure", "anonymous", &f.alice, `{"factor":"totp","step":"second_factor"}`)
 		wantEvent(t, evs[1], "signin.failure", "anonymous", &f.alice, `{"factor":"recovery","step":"second_factor"}`)
-		wantEvent(t, evs[2], "signin.success", "alice", &f.alice, `{"amr":"pwd otp mfa","factors":"password totp"}`)
+		wantEvent(t, evs[2], "signin.success", "alice", &f.alice, `{"amr":"pwd otp mfa","app":"profile","factors":"password totp"}`)
 		tr := f.trail(t)
 		for _, secret := range []string{wrong, codes[0], f.code(seed, 0)} {
 			if strings.Contains(tr, secret) {
@@ -264,7 +264,7 @@ func TestSignInEventsCode(t *testing.T) {
 		evs = evs[len(evs)-3:]
 		wantEvent(t, evs[0], "signin.code.send", "alice", &f.alice, `{"purpose":"confirm"}`)
 		wantEvent(t, evs[1], "signin.failure", "anonymous", &f.alice, `{"step":"code"}`)
-		wantEvent(t, evs[2], "signin.success", "alice", &f.alice, `{"amr":"pwd","factors":"password"}`)
+		wantEvent(t, evs[2], "signin.success", "alice", &f.alice, `{"amr":"pwd","app":"profile","factors":"password"}`)
 		if strings.Contains(f.trail(t), code) {
 			t.Error("trail contains the code")
 		}
@@ -279,7 +279,7 @@ func TestSignInEventsPasskey(t *testing.T) {
 	each(t, func(t *testing.T, f *fixture) {
 		f.counting()
 		f.passkeySignIn(t, true)
-		opts, err := f.s.LoginPasskeyOptions(ctx)
+		opts, err := f.s.LoginPasskeyOptions(ctx, "")
 		if err != nil {
 			t.Fatal(err)
 		}

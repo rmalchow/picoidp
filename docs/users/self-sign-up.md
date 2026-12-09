@@ -13,7 +13,7 @@ are the same for every application:
 
 | Field | Meaning |
 |---|---|
-| Allow sign-up | Whether the sign-in page offers "No account? Create one". |
+| Allow sign-up | Whether the sign-in page offers "Create account". |
 | Sign-up folder | The folder new accounts are created in. Required: without an existing folder, sign-up stays closed. |
 | Require approval | Whether a new account must be approved by an administrator before it can sign in. |
 
@@ -26,7 +26,7 @@ Setting a sign-up folder needs `create` on that folder, besides `write` on the r
 
 ## The flow, step by step
 
-![The sign-up flow: /login, "Create one", the /signup form, the "Check your email" page; the email link (valid 24 hours) opens /signup/verify, where the user confirms the account. Without approval the account is created, the user chooses a password, adds what the sign-in setting requires and is sent back to the application; with approval the account is created and awaits approval, approvers are emailed, and once an administrator approves the user is emailed "you may sign in"](./self-sign-up-flow.svg)
+![The sign-up flow: /login, "Create account", the /signup form, the "Check your email" page; the email link (valid 24 hours) opens /signup/verify, where the user confirms the account. Without approval the account is created, the user chooses a password, adds what the sign-in setting requires and is sent back to the application; with approval the account is created and awaits approval, approvers are emailed, and once an administrator approves the user is emailed "you may sign in"](./self-sign-up-flow.svg)
 
 1. **The form** asks for a username, an email address and an optional display name (defaults to the
    username). No password: that comes after the link (step 4). The usual rules apply: unique
@@ -34,8 +34,8 @@ Setting a sign-up folder needs `create` on that folder, besides `write` on the r
 2. **Nothing is stored yet.** The idp emails a link to the address and shows a page saying so. It says
    the same thing whether or not the address already belongs to someone, so the form cannot be used to
    find out who has an account. The email contains nothing the visitor typed except inside the link.
-3. **The link** is valid for **24 hours**. Opening it shows "Create the account nina
-   (nina@example.org)?" with a **Create account** button. Merely opening the link creates nothing
+3. **The link** is valid for **24 hours**. Opening it shows the account as a card (nina,
+   nina@example.org) with a **Create account** button. Merely opening the link creates nothing
    (mail scanners that follow links do no harm). The link is as good as the mailbox it went to: whoever
    reads that mailbox can use it, as with a "Forgot your password?" code.
 4. **Confirming creates the account**, enabled, in the sign-up folder that applies **at that moment**,

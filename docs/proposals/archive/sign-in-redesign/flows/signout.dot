@@ -1,0 +1,26 @@
+digraph G {
+graph [rankdir=TB, fontname="Helvetica", fontsize=11, nodesep=0.28, ranksep=0.32, bgcolor="transparent", pad=0.1];
+node [shape=box, style="rounded", fontname="Helvetica", fontsize=11, color="#8a93a3", margin="0.18,0.06"];
+edge [fontname="Helvetica", fontsize=10, color="#8a93a3", arrowsize=0.7];
+a [label="Sign out (an app's account menu)"];
+c [label="Application sends\n/oauth2/logout?id_token_hint=…"];
+e1 [label="that app's sign-in ends,\nits grants too"];
+login [label="/login\n[Continue as alice ×]\nname field", style="rounded,bold"];
+fg [label="remembered sign-in ends\n(×)", color="#2f8f4e", penwidth=1.6, fontcolor="#2f8f4e"];
+cont [label="resume alice (flow 14)", style="rounded,dashed", color="#2f5fd0", fontcolor="#2f5fd0"];
+q2 [label="Sign out of Harbor?", style="rounded,bold"];
+hint [label="hint names a sign-in\nthis browser holds?", shape=diamond, style="", margin="0.02,0.02", fontsize=10];
+out [label="that sign-in ends\nredirect post-logout URI", color="#2f8f4e", penwidth=1.6, fontcolor="#2f8f4e"];
+stay [label="Stay signed in:\nnothing ends, back to the app"];
+prof [label="My profile › Security:\nForget this browser,\nend sign-ins"];
+
+a -> e1 -> login
+login -> fg [label="×"]
+login -> cont [label="Continue"]
+c -> hint
+hint -> q2 [label="yes"]
+hint -> login [label="no: nothing to end"]
+q2 -> out [label="Sign out"]
+q2 -> stay [label="Stay"]
+prof -> fg
+}

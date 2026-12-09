@@ -78,7 +78,7 @@ func signupSetup(t *testing.T, gdb *gorm.DB, approval bool) *signupSite {
 	}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if s.crm, _, err = dir.CreateClient(ctx, s.admin, directory.RootID, directory.ClientInput{Slug: "crm", Name: "Sales CRM",
+	if s.crm, _, err = dir.CreateClient(ctx, s.admin, directory.RootID, directory.ClientInput{ImplicitConsent: implicitConsent, Slug: "crm", Name: "Sales CRM",
 		GrantTypes: []string{"authorization_code"}, RedirectURIs: []string{"https://crm.example.org/cb"}}); err != nil {
 		t.Fatal(err)
 	}
@@ -129,7 +129,7 @@ func TestSignupPages(t *testing.T) {
 
 		// The link on /login, with the return target; hidden when closed.
 		b := body(s.do(t, "GET", "/login?return="+url.QueryEscape(crmReturn), "", nil))
-		if !strings.Contains(b, `href="/signup?return=%2Foauth2%2Fauthorize%3Fclient_id%3Dcrm%26state%3Dx">Create one</a>`) {
+		if !strings.Contains(b, `href="/signup?return=%2Foauth2%2Fauthorize%3Fclient_id%3Dcrm%26state%3Dx">Create account</a>`) {
 			t.Errorf("no sign-up link:\n%s", b)
 		}
 		// The form: crm's theme, no script.
@@ -166,7 +166,7 @@ func TestSignupPages(t *testing.T) {
 		resp = s.post(t, "/signup", ninaValues(crmReturn))
 		fresh := body(resp)
 		if resp.StatusCode != 200 || strings.ReplaceAll(known, "uma@example.org", "nina@example.org") != fresh ||
-			!strings.Contains(fresh, "Check your email. We sent a link to nina@example.org; it works for 24 hours.") || len(s.mail.sent) != 2 {
+			!strings.Contains(fresh, "Check your email: nina@example.org") || len(s.mail.sent) != 2 {
 			t.Errorf("known address answered differently:\n%s\n%s", known, fresh)
 		}
 		link := s.lastLink(t)
@@ -174,7 +174,7 @@ func TestSignupPages(t *testing.T) {
 		// GET creates nothing, shows the account, in crm's theme.
 		resp = s.do(t, "GET", link, "", nil)
 		b = body(resp)
-		if resp.StatusCode != 200 || !strings.Contains(b, "Create the account <strong>nina</strong> (nina@example.org)?") ||
+		if resp.StatusCode != 200 || !strings.Contains(b, `<strong>nina</strong> <span class="who-sub">nina@example.org</span>`) ||
 			!strings.Contains(b, "· Sales CRM</title>") || strings.Contains(b, "<script") {
 			t.Errorf("confirmation: %d\n%s", resp.StatusCode, b)
 		}
@@ -245,7 +245,7 @@ func TestSignupPages(t *testing.T) {
 		if resp := s.do(t, "GET", "/signup?return=/profile/", "", nil); resp.StatusCode != 303 || resp.Header.Get("Location") != "/login?return=%2Fprofile%2F" {
 			t.Errorf("closed form: %d %q", resp.StatusCode, resp.Header.Get("Location"))
 		}
-		if b := body(s.do(t, "GET", "/login", "", nil)); strings.Contains(b, "Create one") {
+		if b := body(s.do(t, "GET", "/login", "", nil)); strings.Contains(b, `href="/signup`) || strings.Contains(b, ">Create account</a>") {
 			t.Error("link shown while closed")
 		}
 		v = ninaValues("/profile/")

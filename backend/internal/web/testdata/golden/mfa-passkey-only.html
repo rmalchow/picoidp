@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Confirm it's you · PicoIDP</title>
+<link rel="preload" href="/static/fonts/roboto-condensed-latin.8d230115.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/fonts/fonts.css">
+<link rel="stylesheet" href="/static/idp.css">
+<link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+</head>
+<body class="auth">
+<header class="top">
+  <a class="brand" href="/" aria-label="PicoIDP home"><svg class="brand-logo builtin" viewBox="12 9.422 23.136 23.136" fill="currentColor" aria-hidden="true" focusable="false"><path fill-rule="evenodd" d="M15 9.422H32.136A3 3 0 0 1 35.136 12.422V29.557A3 3 0 0 1 32.136 32.557H15A3 3 0 0 1 12 29.557V12.422A3 3 0 0 1 15 9.422ZM20.168 13.574H26.968A1.4 1.4 0 0 1 28.368 14.974V14.974A1.4 1.4 0 0 1 26.968 16.374H20.168A1.4 1.4 0 0 1 18.768 14.974V14.974A1.4 1.4 0 0 1 20.168 13.574Z"/></svg></a>
+</header>
+<main class="card">
+
+<a class="chip" href="/login?noresume=1" aria-label="Not alice?"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m15 18-6-6 6-6"/></svg><span class="avatar" aria-hidden="true">A</span><span class="chip-name">alice</span></a>
+<h1>Confirm it's you</h1>
+
+
+<p>Only a passkey is accepted here.</p>
+
+<form method="post" action="/login/mfa" class="passkey" data-passkey="{&#34;challenge&#34;:&#34;Y2hhbGxlbmdl&#34;,&#34;rpId&#34;:&#34;www.idp.acmealias.org&#34;}" hidden>
+  <input type="hidden" name="method" value="passkey">
+  <input type="hidden" name="state" value="fixed-state">
+  <input type="hidden" name="credential" value="">
+  
+  <button type="button"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/></svg> Use a passkey</button>
+  <p class="msg msg-error" data-passkey-error hidden></p>
+</form>
+
+<p class="aside"><a href="/login/mfa?use=recovery">Use a recovery code</a></p>
+
+
+<script src="/static/passkey.js" defer></script>
+
+</main>
+</body>
+</html>

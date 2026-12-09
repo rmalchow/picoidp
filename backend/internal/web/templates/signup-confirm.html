@@ -2,7 +2,7 @@
 {{define "content"}}
 <h1>Create an account</h1>
 {{template "messages" .}}{{- with .Signup}}
-<p class="lede">Create the account <strong>{{.Username}}</strong> ({{.Email}})? Next you choose its password.</p>
+<p class="who"><span class="avatar" aria-hidden="true">{{initial .Username}}</span><span><strong>{{.Username}}</strong> <span class="who-sub">{{.Email}}</span></span></p>
 <form method="post" action="/signup/verify">
   <input type="hidden" name="token" value="{{.Token}}">
   <button type="submit" autofocus>Create account</button>

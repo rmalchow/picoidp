@@ -6,7 +6,172 @@ All notable changes to PicoIDP are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-09
+
+### Upgrade notes
+
+- **The sign-in variables are renamed.** `IDP_SETTING_SECOND_FACTORS` and
+  `IDP_SETTING_PASSKEY_SIGN_IN` (settings file: `default.second_factors`, `default.passkey_sign_in`)
+  now refuse the start, and the message spells out the replacement of the value given:
+  `IDP_SETTING_SECOND_FACTORS=none` becomes `IDP_SETTING_SECOND_FACTOR_REQUIRED=false`;
+  `=totp,passkey` becomes `IDP_SETTING_SECOND_FACTOR_REQUIRED=true` and
+  `IDP_SETTING_SECOND_FACTOR_METHODS=totp,passkey`; `=totp,mail` becomes
+  `IDP_SETTING_SECOND_FACTOR_REQUIRED=true`, `IDP_SETTING_SECOND_FACTOR_METHODS=totp` and
+  `IDP_SETTING_MAIL_FALLBACK=true`; `IDP_SETTING_PASSKEY_SIGN_IN` becomes
+  `IDP_SETTING_PASSKEY_FIRST_FACTOR`. A setting stored in the admin app is carried over by the
+  migration; nothing to do for it. Sessions and application sign-ins are kept.
+- **Make sure every administrator holds a second factor that counts for the admin app before
+  upgrading**: the admin app now requires one even where the server does not. Those without one are
+  asked to add one at their next entry.
+- **If the server requires no second factor**, switch on the new **Require** (`require_second_factor`)
+  on the clients that should keep insisting on one: `acr_values=mfa` still works, but a client's own
+  requirement is enforced by the idp.
+- A configured sign-in setting that nobody could meet (a second factor required, but no method, no
+  passkey alone and no mail fallback) now refuses the start, naming the configured variables.
+- **Sessions per application** (migration `00005_per_app_sessions`): existing sessions are kept,
+  each for the application that last used it (My profile when it signed in to none); users are asked
+  to sign in once more for the others. For up to 8 hours after the upgrade an application's online
+  refresh tokens may stay anchored to another application's migrated session: its RP-initiated
+  logout can then end nothing, and signing out of that other application ends them. An open admin
+  session continues only when its session became the admin app's (its last sign-in was the
+  administration's); otherwise the administration asks for a sign-in once. On MariaDB the migration
+  is safe to re-run after a failure half way.
+
+- **Remembered sign-ins** (migration `00006_remembered_sign_ins`): two new tables. Nothing is
+  remembered until users tick **Remember me**; nobody is signed out by the upgrade.
+- **Account choice** (migration `00007_ask_every_time`): new column `clients.ask_every_time`, off for
+  every client; nothing changes until an administrator switches it on. Clients that send
+  `prompt=select_account` start getting the account choice. Safe to re-run on MariaDB.
+- **Consent** (migration `00008_consent`): new column `clients.implicit_consent` and table
+  `consents`. Every client existing at the upgrade is set implicit, so nothing changes on upgrade.
+  **New clients ask** by default (admin API `implicit_consent` defaults to `false`; provisioning
+  scripts creating clients that should not ask send `true`). **Switching an existing client off
+  implicit** asks its users at their next sign-in and refuses their existing refresh tokens
+  (`invalid_grant`) until they allow it. Likewise **switching "Send groups claim" on** for a client
+  that asks adds `groups` to what its users must have allowed: their refresh tokens are refused until
+  they allow it again. Safe to re-run on MariaDB.
+
+### Added
+
+- **Consent**: a client that asks (`implicit_consent` off) shows the consent page before its first
+  code for a user: the application's band, an arrow, the user's card, one row per thing it gets
+  (Name, Email, Groups, Stay signed in) and **Deny** / **Allow** (`POST /oauth2/consent`, a sealed
+  one-hour form bound to the browser's session). The answer is remembered per user and client and
+  asked again only when the application wants more; `prompt=consent` asks anyway, `prompt=none`
+  answers `consent_required`, and discovery lists `consent`. Consent is checked again at the code
+  exchange, every refresh, userinfo and introspection. **My profile › Security › Allowed apps** lists
+  the allowed applications with **Revoke**, which ends their sign-ins (`GET /api/me/consents`,
+  `DELETE /api/me/consents/{id}`). The client editor's Protocol group has the toggle **Implicit
+  consent**. Audit events `consent.grant` and `consent.revoke`.
+
+- **Account choice**: a client set to **Ask every time** (`ask_every_time`, admin API and the client
+  editor's Protocol group), or any request with `prompt=select_account`, asks which account to use
+  before the idp uses a sign-in for it. The sign-in page then shows the remembered account's card,
+  the card of the account signed in to that application (new `POST /login/choose`), and **+ Another
+  account**, the sign-in page for that application with **Back** to the choice. The answer holds for
+  that request only (a signed `idp_chosen` parameter the idp adds to the return target on the user's
+  answer and never sends to the client); `prompt=none` answers `account_selection_required` or
+  `login_required`. Discovery lists `select_account` in `prompt_values_supported`.
+- **"Remember me"** on the sign-in pages: a browser that ticks it is remembered for 7 days after its
+  last use, so other applications, and the same ones after the browser was closed, open without a
+  password. It is bound to the browser by a non-extractable WebCrypto key (`/static/remember.js`), so
+  a copied cookie opens nothing; one per browser, at most 20 per user. The sign-in page shows the
+  remembered account as a card (press it to continue, × to forget it on this browser) and continues
+  by itself through the new page `/login/resume` when an application sent the browser and nothing
+  speaks against it (never for the admin app, after a sign-out, or while another user is signed in).
+  My profile › Security › Sign-ins lists the remembering browsers with **Forget this browser** and
+  **Forget** (`GET /api/me/remembered`, `DELETE /api/me/remembered/{id}`). Audit events
+  `remember.create`, `remember.resume`, `remember.forget`; statistics step `resume` ("Resumed").
+- **Per-application sign-in requirement**: a client can tighten the server's setting, never loosen
+  it. New client fields `require_second_factor`, `second_factor_methods` (empty: the server's; each
+  must be among the server's), `require_user_verification`, `refuse_passkey_alone` and
+  `refuse_mail_fallback`, edited in the client editor's new group "Sign-in requirement" (between
+  Protocol and Lifetimes); toggles the server already enforces or does not offer are shown disabled
+  with the reason. Client answers carry the server's part read-only as `server_requirement`. A
+  client whose methods share none with the server's is refused with `access_denied` ("no second
+  factor is enabled for this application").
+- **"Passkeys only with PIN or biometric"**: `second_factor_user_verification` on the server, and the
+  same per client and for the admin app. A passkey answer with user verification is recorded as the
+  new factor kind `passkey_uv`.
+- **Admin app section** on Settings › Sign-in: the admin app always requires a second factor (shown
+  on and locked), and can be tightened by `admin_second_factor_methods`,
+  `admin_require_user_verification`, `admin_refuse_passkey_alone` and `admin_refuse_mail_fallback`
+  (also as `IDP_SETTING_ADMIN_…`).
+- **Break-glass** `IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR=false` (settings file:
+  `default.admin_require_second_factor`), configuration only; the admin API refuses writing it with
+  409. It is the documented way back in when every administrator lost their factor; remove it once
+  repaired.
+- **"Can't sign in to …"** (`/login/unavailable`): a sign-in that does not meet the application's
+  requirement and has nothing left to offer ends on this page, with "Back to sign-in", instead of
+  creating a session.
+
 ### Changed
+
+- `prompt=select_account` is no longer ignored: the request asks which account to use (see Added).
+- Credential changes, and an administrator's removal of a user's credentials, also end the user's
+  remembered sign-ins (all but the browser making the change; the administrator's, all).
+- Forced sign-ins (`prompt=login`, `max_age=0`, a `max_age` the session exceeds, a passkey-alone session
+  the application refuses) now land on `/login?prompt=login&return=…`; a request without a session for
+  the client keeps its `max_age` in the return target.
+- Sign-out landings (`/logout`, RP-initiated logout without a post-logout URI) and the sign-in flow's
+  links back to the first page carry `noresume=1`: they show the remembered account but never let it
+  in by themselves. My profile goes there after "End" on its own session.
+- **The sign-in setting is split**: `second_factors` and `passkey_sign_in` become
+  `second_factor_required` (built-in on), `second_factor_methods` (`totp`, `passkey`; built-in both),
+  `second_factor_user_verification`, `mail_fallback` and `passkey_first_factor`. Settings › Sign-in
+  shows them as "First factor" (Password, Passkey alone) and "Second factor" (Required, Authenticator
+  app, Passkey, Passkeys only with PIN or biometric, Email a code to users without one). Requiring a
+  second factor and the methods users may enrol are now separate: with Required off, users may still
+  enrol one, and are then asked for it at every sign-in.
+- **The admin app requires a second factor** even when the server does not.
+- **My profile follows the server's setting**: with a second factor required, a user without one adds
+  one when signing in to My profile, and a session short of the setting is sent to sign in again
+  there (the session is kept). Before, My profile accepted any session.
+- **The mail code is only a fallback**: `mail` is no longer a method. "Email me a code instead" is
+  offered only to a user holding no factor that counts for the application at hand, while
+  `mail_fallback` is on and the application does not refuse it, never instead of a factor they hold.
+- `acr` is computed per client, under that client's requirement when the token is issued (refreshes
+  included); the mail code gives `mfa` only where the mail fallback applies.
+- Passkeys are asked for user verification `preferred` at the second-factor step (was `discouraged`);
+  registration and step-up ask `required` where verification is required.
+- The second-factor and step-up pages say "Only a passkey is accepted here." (was "This server
+  accepts only a passkey here."), since the narrowing may come from the application.
+
+- **A sign-in is for one application.** My profile, the admin app and each client ask their own
+  sign-in in a browser; signing in to one no longer opens another (until a "Remember me" exists).
+  Each application's session idles on its own (8 h by default): its online refresh tokens and silent
+  (`prompt=none`) sign-ins end after 8 idle hours of *that* application's session, whatever My
+  profile does. Users who open several applications type their password once per application.
+- **Sign-out ends one application.** "Sign out" in My profile ends only My profile (on a shared
+  machine, close the browser). The admin app's "Sign out" ends only the administration, lands on the
+  sign-in page and keeps My profile. Signing in as another user in a browser ends the previous user's
+  sessions there.
+- **RP-initiated logout** ends the session named by the hint's `sid` (or by `client_id`) after "Sign
+  out of {application}?"; "Cancel" replaces "Stay signed in" and goes back to the post-logout URI
+  (with `state`) or My profile; a bare `/oauth2/logout` without hint or `client_id` ends nothing. An
+  explicit sign-out also revokes that application's `offline_access` refresh tokens made in that
+  session. The "no access" page signs out of that application only.
+- **Credential changes reach further in the browser**: adding or removing a factor, or setting a
+  password, during any application's sign-in or in My profile now also ends the same browser's other
+  applications' sessions (My profile, the admin session); the session it was done in stays.
+- **`signin.success` carries `app`** (`profile`, `admin` or the client's client id), and its count
+  rises: one per application signed in to, also in the statistics. My profile's Security lists
+  **Sign-ins** per application ("This browser" replaces "This session"); `/api/me/sessions` entries
+  gain `app`, `app_name` and `this_browser`.
+- Deleting a client ends its sessions.
+- **The sign-in pages say less and show more.** The grey sentences under the headings are gone:
+  "Check your email" no longer says why the code was sent or "Valid for 10 minutes" (a refused code
+  now says "A code is valid for 10 minutes."); enrolment links drop "First confirm it's you."; the
+  enrolment choice, the authenticator set-up, the recovery codes and sign-up drop their explanations.
+  The name being signed in sits at the top of the card as a chip (initial and name, ‹ to go back),
+  replacing "alice · Not you?", "Your username is …" and the bottom "Cancel"; the password rule is a
+  hint under the new password field. Code fields are drawn as codes ("6 digits" is read to screen
+  readers only), factors and pages carry icons, "No account? Create one" reads "Create account", and
+  "Send a new code" is a quiet link (its notice: "If we can reach your address, a new code is on its
+  way. Use the newest one."). The 403 page shows the refused account as a card, a no-entry sign and
+  "No access to Wiki"; the page for an application needing a second factor no longer lists the ways
+  ("Wiki requires two-step sign-in."). The sign-up sent page says "Check your email: <address>".
+  Forms, fields and ways back are unchanged; no new script.
 
 - Every email was rewritten in a warmer, more helpful tone: each greets the person, says what
   happened and what to do next, and offers a calm way out if it wasn't them. Several subjects
@@ -16,7 +181,12 @@ All notable changes to PicoIDP are recorded here. The format follows
 
 ### Fixed
 
+- A sign-in no longer mails a second code to the same mailbox: where codes by mail are a second
+  factor, a sign-in or confirm code typed in the same sign-in less than 5 minutes earlier counts as
+  that second factor, unless the user already picked an authenticator app or a passkey.
 - The sign-in code mail greeted a user without a display name with "Hello ,".
+- My profile and the administration no longer flash their page frame before sending a signed-out
+  browser to the sign-in: they show nothing until the signed-in user is known.
 
 ## [0.3.1] - 2026-12-06
 

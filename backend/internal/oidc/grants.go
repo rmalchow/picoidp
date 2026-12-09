@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
+	"gitlab.rand0m.me/share/idp/backend/internal/auth"
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
 )
 
@@ -43,8 +44,8 @@ func (s *Service) deleteGrant(ctx context.Context, id uuid.UUID) error {
 
 // grantAlive checks what every use of a grant checks: the user is active and admitted, and an
 // online grant's session is still valid (alive; when not, the grant is revoked); and the
-// grant's stored factor kinds meet the sign-in setting in force (meets; when not, the use is
-// refused but the grant kept, sign-in-methods design.md Decision 3). It returns the user and their groups.
+// grant's stored factor kinds meet the client's effective requirement now (meets; when not, the
+// use is refused but the grant kept, sign-in-requirement design.md Decision 4). It returns the user and their groups.
 func (s *Service) grantAlive(ctx context.Context, c directory.Client, g grant) (alive, meets bool, u directory.User, groups []directory.Group, err error) {
 	ok, u, groups, err := Admitted(s.db.WithContext(ctx), c, g.UserID, s.now())
 	if err != nil || !ok {
@@ -59,7 +60,7 @@ func (s *Service) grantAlive(ctx context.Context, c directory.Client, g grant) (
 	if err != nil {
 		return false, false, u, nil, err
 	}
-	return true, pol.Meets(g.Factors, directory.NeedSetting), u, groups, nil
+	return true, requirementFor(pol, c).Meets(g.Factors), u, groups, nil
 }
 
 // refreshExpiry is the end of a refresh token issued now for g.
@@ -79,15 +80,17 @@ func refreshExpiry(c directory.Client, g grant, now time.Time) (exp, maxExp time
 	return exp, maxExp
 }
 
-// EndSessionGrants revokes every sign-in made in a session (RP-initiated logout).
-func (s *Service) EndSessionGrants(ctx context.Context, sessionID uuid.UUID) error {
-	return s.db.WithContext(ctx).Where("session_id = ?", sessionID).Delete(&grant{}).Error
-}
-
-// EndClientGrants revokes the sign-ins of one client made in a session: an application signing
-// the user out while the idp session stays.
-func (s *Service) EndClientGrants(ctx context.Context, sessionID, clientID uuid.UUID) error {
-	return s.db.WithContext(ctx).Where("session_id = ? AND client_id = ?", sessionID, clientID).Delete(&grant{}).Error
+// EndSession is every explicit end of a session (per-app-sign-ins design.md Decision 9): the
+// user's session sessionID and every sign-in made in it, offline ones and admin sessions included,
+// end in one transaction. Another user's session id ends nothing and revokes nothing.
+func (s *Service) EndSession(ctx context.Context, userID, sessionID uuid.UUID) error {
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		ended, err := auth.DeleteSession(tx, userID, sessionID)
+		if err != nil || !ended {
+			return err
+		}
+		return tx.Where("session_id = ? AND user_id = ?", sessionID, userID).Delete(&grant{}).Error
+	})
 }
 
 // consume runs a conditional update and reports whether exactly one row changed.

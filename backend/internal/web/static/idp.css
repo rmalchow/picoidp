@@ -300,7 +300,9 @@ label > span {
   font-size: var(--font-size-s);
   font-weight: 600;
 }
-.field-hint { display: block; margin-top: var(--space-1); font-size: var(--font-size-s); color: var(--color-text-muted); }
+.field-hint { display: block; margin: var(--space-1) 0 0; font-size: var(--font-size-s); font-weight: 400; color: var(--color-text-muted); }
+/* A hint after its field's label (the field's aria-describedby): pulled up under the field. */
+label + .field-hint { margin: calc(var(--space-1) - var(--space-4)) 0 var(--space-4); }
 .field-error { display: block; margin-top: var(--space-1); font-style: normal; font-size: var(--font-size-s); color: var(--tone-bad); }
 input:not([type=hidden]) {
   display: block;
@@ -328,6 +330,7 @@ button, .button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: var(--space-2);
   width: 100%;
   height: var(--field-height);
   margin-top: var(--space-2);
@@ -348,6 +351,116 @@ button:hover, .button:hover { background: var(--color-primary-hover); text-decor
 button:active, .button:active { transform: translateY(1px); }
 :focus-visible { outline: none; box-shadow: 0 0 0 2px var(--color-surface), 0 0 0 5px var(--color-link); }
 a:focus-visible { border-radius: var(--radius-s); }
+
+/* A code field (mail code, authenticator code): one input drawn as a code, large, monospaced, spaced and
+   centred; the extra left padding balances the spacing after the last digit (sign-in-pages-situation
+   design.md Decision 4). */
+input.code {
+  height: 3.25rem;
+  padding-left: calc(var(--space-3) + 0.4em);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 1.5rem;
+  letter-spacing: 0.4em;
+  text-align: center;
+}
+
+/* Icons beside words (Lucide, inline, aria-hidden): the size of the text they sit in. */
+.icon { flex: none; width: 1.15em; height: 1.15em; vertical-align: -0.2em; }
+label > span .icon { color: var(--color-text-muted); }
+
+/* The chip: the name a flow is for, at the top of the card, and the way back (sign-in-pages-situation
+   design.md Decision 2). */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 100%;
+  margin: 0 0 var(--space-4);
+  padding: 0.1875rem var(--space-3) 0.1875rem var(--space-1);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  color: var(--color-text);
+  font-weight: 500;
+  text-decoration: none;
+}
+.chip:hover { background: var(--color-surface-hover); text-decoration: none; }
+.chip:focus-visible { border-radius: var(--radius-pill); }
+.chip .icon { color: var(--color-text-muted); }
+.chip-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* A page's mark: a decorative icon in a tinted disc above the heading; red for a refusal. */
+.mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 3rem;
+  height: 3rem;
+  margin: 0 0 var(--space-4);
+  border-radius: 50%;
+  color: var(--color-on-subtle);
+  background: var(--color-primary-subtle);
+}
+.mark .icon { width: 1.5rem; height: 1.5rem; }
+.mark.deny { color: var(--tone-bad); background: var(--tone-bad-bg); }
+.notice .mark { margin-inline: auto; }
+
+/* An account shown as a card: the refused account (403), the account a sign-up creates. */
+.who {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-5);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-l);
+  text-align: left;
+}
+.who .avatar { width: 2.5rem; height: 2.5rem; font-size: var(--font-size-m); }
+.who > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.who strong { display: block; font-weight: 600; }
+.who-sub { display: block; font-size: var(--font-size-s); color: var(--color-text-muted); }
+
+/* The consent page (client-consent design.md Decision 7): band, arrow, card, one row per thing the
+   application gets, then Deny and Allow side by side across the card. */
+.consent-arrow { display: flex; justify-content: center; margin: 0 0 var(--space-3); color: var(--color-text-muted); }
+.consent-arrow .icon { width: 1.5rem; height: 1.5rem; }
+.consent-rows { display: grid; gap: var(--space-3); margin: 0 0 var(--space-5); padding: 0 var(--space-3); list-style: none; }
+.consent-rows li { display: flex; align-items: center; gap: var(--space-3); }
+.consent-rows .icon { color: var(--color-link); }
+.consent-answer { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
+
+/* The remembered account on the sign-in page (remember-me design.md Decision 8): the card is the
+   Continue button, the × beside it forgets the account on this browser. */
+.remembered { display: flex; align-items: stretch; gap: var(--space-2); margin: 0 0 var(--space-5); }
+.remembered > form:first-child { flex: 1; min-width: 0; }
+.remembered button.who {
+  width: 100%; height: auto; margin: 0;
+  font-weight: 400; letter-spacing: normal; color: var(--color-text); background: none;
+}
+.remembered button.who:hover { background: var(--color-surface-hover); }
+.remembered button.who > .icon { margin-left: auto; color: var(--color-text-muted); }
+.remembered button.forget {
+  width: 2.75rem; height: 100%; margin: 0; padding: 0;
+  color: var(--color-text-muted); background: none; border: 1px solid var(--color-border); border-radius: var(--radius-l);
+}
+.remembered button.forget:hover { color: var(--tone-bad); background: var(--color-surface-hover); }
+.remembered > form:last-child { display: flex; }
+/* The account choice (account-choice design.md Decisions 3, 5): the remembered card, the session
+   card (the same card without ×, a form of its own) and the dashed "Another account", stacked. */
+.remembered:has(~ .another), .remembered.session { margin-bottom: var(--space-3); }
+.another {
+  display: flex; align-items: center; gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px dashed var(--color-border-strong); border-radius: var(--radius-l);
+  color: var(--color-text); font-weight: 500; text-decoration: none;
+}
+.another:hover { background: var(--color-surface-hover); text-decoration: none; }
+.another .avatar { width: 2.5rem; height: 2.5rem; }
+.another .avatar .icon { width: 1.25rem; height: 1.25rem; }
+/* "Remember me": a checkbox and its label on one line, shown by remember.js. */
+label.remember { display: flex; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-2); font-weight: 500; cursor: pointer; }
+label.remember > span { display: inline; margin: 0; font-size: inherit; font-weight: 500; }
+label.remember input[type=checkbox] { width: 1.1rem; height: 1.1rem; margin: 0; padding: 0; accent-color: var(--color-primary); }
 
 /* Messages: an error, or a notice */
 .msg {

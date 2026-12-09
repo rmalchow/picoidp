@@ -54,9 +54,10 @@ func (s *Service) lookup(ctx context.Context, login string) (*signInUser, error)
 	return &signInUser{User: u, HasPassword: hasPassword, HasPasskey: hasPasskey}, nil
 }
 
-// noFirstFactor: no password, and no passkey while passkeys may sign in on their own.
-func noFirstFactor(u *signInUser, pol directory.SignInPolicy) bool {
-	return !u.HasPassword && !(u.HasPasskey && pol.PasskeySignIn)
+// noFirstFactor: no password, and no passkey that may sign in on its own (alone: the return
+// target's requirement accepts a passkey alone).
+func noFirstFactor(u *signInUser, alone bool) bool {
+	return !u.HasPassword && !(u.HasPasskey && alone)
 }
 
 // mayGetSignInCode reports whether u's address may receive a sign-in code (Decision 3): an active
@@ -119,12 +120,13 @@ func (s *Service) startFlow(ctx context.Context, login, ret string, requester Re
 	if err != nil {
 		return Outcome{}, err
 	}
-	pol, err := s.dir.Policy(ctx)
+	alone, err := s.PasskeyAlone(ctx, ret)
 	if err != nil {
 		return Outcome{}, err
 	}
 	st := flowState{F: uuid.Must(uuid.NewV7()), N: padName(login), E: wish, X: lock}
-	if u != nil && noFirstFactor(u, pol) && s.mayGetSignInCode(u, false) {
+	applyChoice(&st, requester.Choice)
+	if u != nil && noFirstFactor(u, alone) && s.mayGetSignInCode(u, false) {
 		st.K, st.P, st.V, st.R = flowCode, PurposeSignIn, viaCode, ret
 		s.goSendCode(ctx, u.User, st.F, PurposeSignIn, requester)
 		tok, err := s.sealFlow(st)
@@ -150,6 +152,16 @@ func (s *Service) SignInName(token string) (string, bool) {
 	return st.name(), true
 }
 
+// FlowReturn is the return target an open sign-in flow carries, "" for none: what the pages of a
+// flow that carry no return target of their own act for (per-app-sign-ins design.md Decision 5).
+func (s *Service) FlowReturn(token string) string {
+	var st flowState
+	if token == "" || s.cfg.Keys.Open(flowPurpose, token, &st) != nil {
+		return ""
+	}
+	return st.R
+}
+
 // Forgot is "Forgot your password?" on the password page of the flow: the same code page for
 // every name, counted per client address; in the background, the request is audited as
 // user.password.reset.request and a sign-in code is mailed only to an active user's verified
@@ -171,6 +183,7 @@ func (s *Service) Forgot(ctx context.Context, flow, ret string, requester Reques
 		return Outcome{}, err
 	}
 	s.count(stepPasswordReset, "requested")
+	applyChoice(&st, requester.Choice)
 	st.K, st.P, st.G, st.V, st.R = flowCode, PurposeSignIn, true, viaCode, ret
 	s.goSignInCode(ctx, st, requester)
 	tok, err := s.sealFlow(st)
@@ -200,8 +213,8 @@ func (s *Service) goSignInCode(ctx context.Context, st flowState, requester Requ
 			return
 		}
 		if !st.G {
-			pol, err := s.dir.Policy(ctx)
-			if err != nil || !noFirstFactor(u, pol) {
+			alone, err := s.PasskeyAlone(ctx, st.R)
+			if err != nil || !noFirstFactor(u, alone) {
 				return
 			}
 		}
@@ -209,10 +222,11 @@ func (s *Service) goSignInCode(ctx context.Context, st flowState, requester Requ
 	})
 }
 
-// CodePage describes the code page of a flow waiting for a code.
+// CodePage describes the code page of a flow waiting for a code, with the name its chip shows
+// (sign-in-pages-situation design.md Decision 2).
 func (s *Service) CodePage(ctx context.Context, flow string) (FlowPage, error) {
-	st, _, err := s.openFlow(ctx, flow, flowCode)
-	return FlowPage{Return: st.R, Purpose: st.P, Reset: st.G}, err
+	st, u, err := s.openFlow(ctx, flow, flowCode)
+	return FlowPage{Return: st.R, Forced: st.O, Another: st.O && st.J, Purpose: st.P, Reset: st.G, Name: st.shown(u), Locked: st.X != uuid.Nil}, err
 }
 
 // ResendCode sends the flow a new code under the same rules and caps as the first; the answer is
@@ -235,8 +249,8 @@ func (s *Service) ResendCode(ctx context.Context, flow string, requester Request
 }
 
 // EnterCode checks the code of a flow waiting for one. A confirm code completes the sign-in the
-// flow holds. A second-factor code adds the factor mail and completes it too, while Code by mail is
-// on. A sign-in code proves the user: the flow continues at the held-factor step when the user
+// flow holds. A second-factor code adds the factor mail and completes it too, while the return
+// target's requirement accepts the mail fallback. A sign-in code proves the user: the flow continues at the held-factor step when the user
 // holds a TOTP secret or a passkey, else at the new password. A wrong code is ErrWrongCode; a flow
 // or code no longer valid is ErrPendingInvalid.
 func (s *Service) EnterCode(ctx context.Context, flow, code string, requester Requester, prevCookie string) (Outcome, string, error) {
@@ -245,15 +259,15 @@ func (s *Service) EnterCode(ctx context.Context, flow, code string, requester Re
 		return Outcome{}, "", err
 	}
 	if st.P != PurposeSignIn {
-		pol, err := s.dir.Policy(ctx)
+		req, pol, err := s.requirement(ctx, st.R)
 		if err != nil {
 			return Outcome{}, "", err
 		}
 		switch {
-		case !directory.Factors(st.L).Has(directory.FactorPassword) && !pol.PasskeySignIn:
+		case !directory.Factors(st.L).Has(directory.FactorPassword) && !pol.PasskeyFirstFactor:
 			// A passkey alone: void once passkeys may no longer sign in on their own.
 			return Outcome{}, "", ErrPendingInvalid
-		case st.P == PurposeSecondFactor && !pol.On(directory.MethodMail):
+		case st.P == PurposeSecondFactor && !req.MailFallback:
 			return Outcome{}, "", ErrPendingInvalid
 		}
 	}
@@ -262,6 +276,9 @@ func (s *Service) EnterCode(ctx context.Context, flow, code string, requester Re
 		return Outcome{}, "", err
 	}
 	st.C = true
+	if st.P != PurposeSecondFactor {
+		st.M = s.ts().UnixMicro()
+	}
 	if st.P == PurposeSecondFactor {
 		st.A, st.L = unionMethods(st.A, "mail"), string(directory.Factors(st.L).With(directory.FactorMail))
 		out, err := s.finish(ctx, u, st, requester, prevCookie)
@@ -288,21 +305,37 @@ func (s *Service) EnterCode(ctx context.Context, flow, code string, requester Re
 	st.K = flowNewPassword
 	if has {
 		next, st.K = NextHeld, flowHeld
+	} else if out, done, err := s.unavailableBeforePassword(ctx, u, st); done || err != nil {
+		return out, st.R, err
 	}
 	tok, err := s.sealFlow(st)
 	return Outcome{Flow: tok, Next: next}, st.R, err
 }
 
+// unavailableBeforePassword ends a flow headed for a new password whose target's requirement the
+// sign-in could not meet even with it: no session, and none ended by setting a password for
+// nothing (sign-in-requirement design.md Decision 7).
+func (s *Service) unavailableBeforePassword(ctx context.Context, u directory.User, st flowState) (Outcome, bool, error) {
+	probe := st
+	probe.E = EnrolPassword // judged as it will be: with the password
+	pl, err := s.plan(ctx, u, probe)
+	if err != nil || !pl.Unavailable() {
+		return Outcome{}, false, err
+	}
+	return Outcome{Next: NextUnavailable}, true, nil
+}
+
 // NewPasswordPage describes the new-password page of a flow waiting for one.
 func (s *Service) NewPasswordPage(ctx context.Context, flow string) (FlowPage, error) {
 	st, u, err := s.openFlow(ctx, flow, flowNewPassword)
-	return FlowPage{Return: st.R, Name: u.Username}, err
+	return FlowPage{Return: st.R, Forced: st.O, Another: st.O && st.J, Name: u.Username}, err
 }
 
 // SetNewPassword sets the password of a flow that passed its first factor (a sign-in code, or the
 // password of an enrolment link) and every factor its user holds, then continues as finish does:
 // in one transaction, provided the credential stamp still matches, the password is written, every
-// session of the user and every sign-in made with offline_access ends, the user's mail codes end
+// session of the user but the browser's valid one for the flow's application and every sign-in
+// made with offline_access ends, the user's mail codes end
 // and the write is audited (via code after a sign-in code, else enrol). The user is then mailed
 // that their sign-in settings changed. A password the rules refuse is a *PasswordError.
 func (s *Service) SetNewPassword(ctx context.Context, flow, password string, requester Requester, prevCookie string) (Outcome, string, error) {
@@ -324,6 +357,11 @@ func (s *Service) SetNewPassword(ctx context.Context, flow, password string, req
 	case viaSignup:
 		via = "signup"
 	}
+	app, err := s.appOf(ctx, st.R)
+	if err != nil {
+		return Outcome{}, st.R, err
+	}
+	applyChoice(&st, requester.Choice)
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := lockUser(tx, u.ID); err != nil {
 			return err
@@ -331,7 +369,14 @@ func (s *Service) SetNewPassword(ctx context.Context, flow, password string, req
 		if err := s.stampMatches(tx, u.ID, st.S); err != nil {
 			return err
 		}
-		if err := s.writePassword(tx, u, &h, nil, via); err != nil {
+		// The browser's valid session of this user for the flow's application stays, as the
+		// session the sign-in then updates (per-app-sign-ins design.md Decision 4); every other
+		// session of the user ends.
+		keep, err := s.kept(tx, prevCookie, app, u.ID)
+		if err != nil {
+			return err
+		}
+		if err := s.writePassword(tx, u, &h, keep, requester.Remembered, via); err != nil {
 			return err
 		}
 		st.S, err = stampOf(tx, u.ID)
@@ -349,22 +394,45 @@ func (s *Service) SetNewPassword(ctx context.Context, flow, password string, req
 	return out, st.R, err
 }
 
-// writePassword writes the user's password hash and ends the user's sessions but keep, every
-// sign-in made with offline_access and the user's mail codes, and records the write.
-func (s *Service) writePassword(tx *gorm.DB, u directory.User, hash *string, keep *uuid.UUID, via string) error {
+// writePassword writes the user's password hash and ends the user's sessions but keep, the
+// user's remembered sign-ins but keepRemembered, every sign-in made with offline_access and the
+// user's mail codes, and records the write.
+func (s *Service) writePassword(tx *gorm.DB, u directory.User, hash *string, keep, keepRemembered *uuid.UUID, via string) error {
 	if err := SetPasswordHash(tx, u.ID, hash); err != nil {
 		return err
 	}
-	if err := s.endOthers(tx, u.ID, keep); err != nil {
+	if err := s.endOthers(tx, u.ID, keep, keepRemembered); err != nil {
 		return err
 	}
 	return s.dir.Record(tx, actorOf(u), "user.password.set", u.ID, directory.KindUser, nil, map[string]any{"via": via})
 }
 
+// kept is the id of the browser's valid session of the user for app, nil for none.
+func (s *Service) kept(tx *gorm.DB, cookie, app string, userID uuid.UUID) (*uuid.UUID, error) {
+	th := cookieHash(cookie)
+	if th == "" {
+		return nil, nil
+	}
+	var rows []Session
+	if err := tx.Where("token_hash = ? AND app = ? AND user_id = ?", th, app, userID).Limit(1).Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 || !s.alive(rows[0], s.ts()) {
+		return nil, nil
+	}
+	return &rows[0].ID, nil
+}
+
 // endOthers is what every credential change does besides the change (rework-sign-in §9 req. 15):
-// the user's sessions but keep (nil: all) end, every sign-in made with offline_access is revoked
-// and the user's mail codes end. The caller mails SettingsChanged after the commit.
-func (s *Service) endOthers(tx *gorm.DB, userID uuid.UUID, keep *uuid.UUID) error {
+// the user's sessions but keep (nil: all), those of keep's browser for other applications
+// included (per-app-sign-ins design.md Decision 11), end, and so do the user's remembered sign-ins
+// but keepRemembered (the browser making the change; nil: all; remember-me design.md Decision 11);
+// every sign-in made with offline_access is revoked and the user's mail codes end. The caller
+// mails SettingsChanged after the commit.
+func (s *Service) endOthers(tx *gorm.DB, userID uuid.UUID, keep, keepRemembered *uuid.UUID) error {
+	if err := endRemembered(tx, userID, keepRemembered); err != nil {
+		return err
+	}
 	q := tx.Where("user_id = ?", userID)
 	if keep != nil {
 		q = q.Where("id <> ?", *keep)
@@ -390,7 +458,16 @@ func (s *Service) finish(ctx context.Context, u directory.User, st flowState, re
 	if err != nil {
 		return Outcome{}, err
 	}
+	if s.recentCodeCounts(st, pl) {
+		// mail-code-carries-over: the code this flow accepted moments ago stands in for "Email me a
+		// code instead"; no second mail to the same mailbox. The proof time stays as it is.
+		st.A, st.L = unionMethods(st.A, "mail"), string(directory.Factors(st.L).With(directory.FactorMail))
+		pl = enrolPlan{}
+	}
 	switch {
+	case pl.Unavailable():
+		// Nothing meets the target's requirement and nothing can be offered: no session.
+		return Outcome{Next: NextUnavailable}, nil
 	case pl.confirm(u, st):
 		st.K, st.P, st.G = flowCode, PurposeConfirm, false
 		s.goSendCode(ctx, u, st.F, PurposeConfirm, requester)
@@ -420,9 +497,33 @@ func (s *Service) finish(ctx context.Context, u directory.User, st flowState, re
 			st.H = st.T
 		}
 	}
-	cookie, err := s.completeLogin(ctx, u, st.S, st.methods(), time.UnixMicro(st.T), requester, prevCookie, nil)
+	in, err := s.completeLogin(ctx, u, st.S, st.methods(), time.UnixMicro(st.T), st.R, requester, prevCookie, nil, st.remember())
 	if errors.Is(err, ErrBadCredentials) {
 		return Outcome{}, ErrPendingInvalid
 	}
-	return Outcome{Cookie: cookie}, err
+	return Outcome{Cookie: in.Cookie, Remember: in.Remember}, err
+}
+
+// remember is what completing the flow does with the browser's remembered sign-in: make it with
+// the flow's key when "Remember me" was chosen; for an enrolment link ("Confirm it's you"
+// included), write what it proved into the remembered sign-in of the same user (remember-me
+// design.md Decisions 4, 10); otherwise nothing.
+func (st flowState) remember() rememberOpts {
+	switch {
+	case st.B && st.Q != nil:
+		return rememberOpts{key: st.Q}
+	case st.E != "" || st.X != uuid.Nil:
+		m := st.methods()
+		return rememberOpts{upgrade: &m}
+	}
+	return rememberOpts{}
+}
+
+// added is remember for a sign-in that added a factor with the methods m: without "Remember me",
+// what it gained reaches the remembered sign-in of the same user.
+func (st flowState) added(m methods) rememberOpts {
+	if st.B && st.Q != nil {
+		return rememberOpts{key: st.Q}
+	}
+	return rememberOpts{upgrade: &m}
 }

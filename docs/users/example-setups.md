@@ -42,8 +42,9 @@ Nobody else needs any entry: everyone else only signs in.
 
 - No differentiation: everyone can use every application. As soon as one application is for some
   people only, you need a group (move to setup 2's pattern for that application).
-- With a second factor required from day one, every new user must set up an authenticator app or passkey before
-  their first application works. My profile is exempt, so they can, but tell them.
+- With a second factor required from day one, every new user must set up an authenticator app or
+  passkey in their first sign-in, My profile included. The sign-in leads them through it, but tell
+  them.
 - Two people hold `admin` over everything. That is fine at this size; it does not scale to "the
   team lead of X manages X".
 
@@ -176,12 +177,14 @@ offers "Create one", the wiki's too; but a new account sits in `customers/pendin
 portal admits. Someone who signs up from the wiki's sign-in page gets an account that cannot sign in
 to the wiki.
 
-The sign-in setting is server-wide too: customers need the same second factor as staff (with the
-built-in, an authenticator app or passkey, added during their first sign-in). Switching on **Code by
-mail** lets customers without either use a code mailed after the password instead; that is weaker,
-since the mailbox also resets the password. If customers should sign in with a password alone, every
-second factor must be switched off for everyone; the wiki and crm then ask for a second factor
-themselves (`acr_values=mfa`) and check `acr`.
+The server's sign-in setting is the floor for customers and staff alike, and each application can
+only tighten it. If customers should get into the portal on a password alone, switch **Required** off
+on the server and switch on **Require** in the sign-in requirement of the wiki and crm: staff then add
+a second factor there, customers never need one for the portal (but are asked for one they set up).
+The admin app requires a second factor anyway. Switching on **Email a code to users without one**
+lets users without a factor pass a required second factor with a code mailed after the password;
+that is weaker, since the mailbox also resets the password, so the wiki and crm can refuse it
+(**Code by mail: Refuse**).
 
 Give the portal its own theme so customers see the portal's brand.
 
@@ -204,9 +207,10 @@ Give the portal its own theme so customers see the portal's brand.
   persistent "no".
 - Without approval (Require approval off), anyone with a working email address gets in at once.
   Combine that only with an application that is fine with that.
-- Sign-up and the sign-in setting cannot differ between the portal and the internal applications:
-  "Create one" shows everywhere, and customers are held to the staff's second factors (or staff to the
-  customers').
+- Sign-up cannot differ between the portal and the internal applications: "Create one" shows
+  everywhere.
+- With the floor off, every internal application must have **Require** switched on by hand; a new one
+  forgotten that way takes a password alone.
 - Customers' email addresses are verified by the sign-up link, so they arrive with `email_verified:
   true`. Users an administrator typed in are `false` until their first sign-in (a mailed code)
   confirms the address; a portal that requires a verified address refuses them until then.
@@ -214,8 +218,7 @@ Give the portal its own theme so customers see the portal's brand.
 ## 5. Passkeys required
 
 A finance or production-access tool where a stolen password, or even a phished authenticator code,
-must not be enough. The sign-in setting is one for the whole server, so requiring passkeys for
-the finance tool means requiring them for everyone.
+must not be enough, while the other applications keep taking an authenticator app.
 
 ![Folder tree of setup 5: the root folder holds the client finance-tool and the folder staff, with the folder finance holding the users walter and xena and the group finance](./example-setups-finance-tool.svg)
 
@@ -225,38 +228,40 @@ the finance tool means requiring them for everyone.
 |---|---|
 | finance-tool | group `finance` |
 
-**Settings › Sign-in**: second factor **Passkey** only (Authenticator app and Code by mail off);
-"Passkey alone" off, so a sign-in is a password and then a passkey. Optionally shorten finance-tool's **access token** and **online
-session** lifetimes, and do not give it `refresh_token`, so that every access goes back to the idp.
+**Settings › Sign-in**: the built-in (Required, Authenticator app and Passkey on, no mail code,
+"Passkey alone" off).
 
-**Before switching the authenticator app off**: make sure every user, and every administrator, has registered a passkey:
-send them the link `/login?enrol=passkey` on the idp (My profile has no "Add a passkey"), which asks
-for their password and authenticator code and then adds one. Open a group or the Users list: each user shows "TOTP" and "Passkey" (or
-"Passkey ×2"), so a user without a "Passkey" mark is the one to talk to; while you edit, the
-setting counts the users who would need to add another factor. Your own change is refused until your
-own sign-in used a passkey.
+**finance-tool › Sign-in requirement**: Second factor **Require**, Methods **Passkey** only, and
+optionally Passkeys **Only with PIN or biometric** and Code by mail **Refuse** (it is off on the
+server anyway). A sign-in to finance-tool is then a password and a passkey; an authenticator code
+does not count there. Optionally shorten finance-tool's **access token** and **online session**
+lifetimes, and do not give it `refresh_token`, so that every access goes back to the idp.
+
+**Before narrowing the methods**: make sure the finance team has registered a passkey: send them the
+link `/login?enrol=passkey` on the idp (My profile has no "Add a passkey"), which asks for their
+password and authenticator code and then adds one. Open the group `finance`: each member shows "TOTP"
+and "Passkey" (or "Passkey ×2"), so one without a "Passkey" mark is the one to talk to. A member
+without one is otherwise asked their authenticator code and then asked to add a passkey at their next
+sign-in to finance-tool.
 
 **Upsides**
 
 - Passkeys cannot be phished: they only answer the real idp's address.
-- Existing sign-ins made with password and app code are refused at the next refresh once the
-  authenticator app is switched off; nobody keeps a weaker sign-in.
-- Any passkey counts, security key or synced, with or without PIN: after the password it is the
-  second factor.
+- Only finance-tool insists on a passkey; the wiki and the rest keep accepting an authenticator app.
+- Existing finance-tool sign-ins made with password and app code are refused at the next refresh once
+  the methods are narrowed; nobody keeps a weaker sign-in there.
 - A user who lost their passkey uses a recovery code at the second step and registers a new passkey
   in the same sign-in, without an administrator, as long as recovery codes remain.
 
 **Downsides**
 
-- Everyone meets the passkey requirement, not only the finance team: the idp cannot require a passkey
-  for one application and less for the others. If that matters more, keep the authenticator app
-  on too; finance-tool can then only ask for a second factor (`acr_values=mfa`, checking
-  `acr`, or `amr` for `hwk`), not for a passkey.
-- A user without a passkey is asked to add one at their next sign-in, and cannot go on without. Plan
-  the rollout.
+- A member without a passkey cannot use finance-tool until they add one. Plan the rollout.
+- If the server later stops offering passkeys, finance-tool can no longer be signed in to at all
+  (`access_denied`) until its methods are edited.
 - If someone loses all their passkeys and has no other factor, an administrator with `credentials`
   must remove their second factors; they then register a new passkey.
-- The admin app follows the same setting at once.
+- To require passkeys for the administration too, set the Admin app's methods to **Passkey** only on
+  Settings › Sign-in.
 
 ## Choosing between folders and groups
 

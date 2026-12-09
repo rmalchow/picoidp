@@ -18,8 +18,8 @@ const (
 	msgSignupExists    = "Your account has been created already."
 	msgUsernameTaken   = "This username is taken."
 	msgEmailTaken      = "This address already has an account."
-	msgAwaiting        = "Your account awaits approval. You will get an email once it has been approved."
-	msgCreatedAwaiting = "Your account has been created and awaits approval. You will get an email once it has been approved."
+	msgAwaiting        = "Your account awaits approval. We will email you."
+	msgCreatedAwaiting = "Your account was created and awaits approval. We will email you."
 )
 
 // signupView is the sign-up part of a view: on /login the link to the form; on the form the
@@ -104,7 +104,7 @@ func (h *handler) signup(w http.ResponseWriter, r *http.Request, st *state) {
 		h.fail(w, r, err)
 		return
 	default:
-		h.notice(w, r, st, http.StatusOK, "Check your email. We sent a link to "+f.Email+"; it works for 24 hours.")
+		h.notice(w, r, st, http.StatusOK, "Check your email: "+f.Email)
 		return
 	}
 	h.render(w, r, http.StatusBadRequest, "signup", &view{st: st, Return: ret, Signup: form})
@@ -167,7 +167,7 @@ func (h *handler) signupOutcome(w http.ResponseWriter, r *http.Request, st *stat
 		v.Notice = msgCreatedAwaiting
 		h.render(w, r, http.StatusOK, "notice", v)
 	case auth.SignUpCreated:
-		h.continueFlow(w, auth.Outcome{Flow: res.Flow, Next: auth.NextNewPassword}, ret)
+		h.continueFlow(w, r, auth.Outcome{Flow: res.Flow, Next: auth.NextNewPassword}, ret)
 	default:
 		h.fail(w, r, errors.New("unknown sign-up outcome"))
 	}

@@ -24,8 +24,7 @@ The binary serves, on one plain-HTTP listener (`IDP_LISTEN_ADDR`, default `:8080
 | Documentation | `/docs/` | Operators and users |
 
 What is **not** there: no metrics endpoint, no command-line subcommands (the binary only serves), no
-LDAP/SAML, no federation with other identity providers, no consent screen, no per-client claim
-mapping. "When in doubt, leave it out" is a design rule of the project.
+LDAP/SAML, no federation with other identity providers, no per-client claim mapping. "When in doubt, leave it out" is a design rule of the project.
 
 ## Architecture
 

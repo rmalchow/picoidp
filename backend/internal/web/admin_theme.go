@@ -98,7 +98,7 @@ func (h *handler) themeOf(id uuid.UUID, def, own directory.Settings) any {
 
 var (
 	themeFields  = directory.ThemeFields
-	policyFields = directory.PolicyFields
+	policyFields = append(slices.Clone(directory.PolicyFields), "admin_require_second_factor")
 )
 
 // configured is the configured fields among fields of id's scope, with their sources: a theme

@@ -108,17 +108,20 @@ func run(log *slog.Logger) error {
 }
 
 // register ensures the client clientID, points its URIs at self and rotates its secret, which stays in memory only.
-// A client it creates is named name.
+// A client it creates is named name and never asks for consent.
 func register(ctx context.Context, dir *directory.Service, self, name string) (string, error) {
 	redirects, after := []string{self + "/callback"}, []string{self + "/"}
 	gts := []string{"authorization_code", "refresh_token", "client_credentials"}
 	launch := self + "/"
+	// Created implicit, so that the end-to-end runs driving it never meet the consent page; an
+	// existing one keeps its value (client-consent design.md Decision 4).
+	implicit := true
 	c, err := dir.ClientBySlug(ctx, clientID)
 	switch {
 	case errors.Is(err, directory.ErrNotFound):
 		c, _, err = dir.CreateClient(ctx, directory.System, directory.RootID, directory.ClientInput{
 			Slug: clientID, Name: name, Confidential: true, RedirectURIs: redirects,
-			PostLogoutURIs: after, GrantTypes: gts, LaunchURL: launch,
+			PostLogoutURIs: after, GrantTypes: gts, LaunchURL: launch, ImplicitConsent: &implicit,
 		})
 		if err == nil {
 			// A new client admits nobody; the RP's admits everyone under the root folder. An existing

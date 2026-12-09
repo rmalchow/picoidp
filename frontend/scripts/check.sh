@@ -11,6 +11,9 @@ fonts=$(mktemp -d)
 trap 'rm -rf "$fonts"' EXIT
 node scripts/fonts.mjs "$fonts/out" >/dev/null
 diff -r "$fonts/out" ../backend/internal/web/static/fonts >/dev/null || { echo "fonts: backend/internal/web/static/fonts is stale: run npm run fonts in frontend/" >&2; exit 1; }
+# The browser key script of "Remember me" (backend/internal/web/static/remember.js): Node's own
+# test runner, WebCrypto and a vm context, no dependency (remember-me design.md Decision 17).
+node --test scripts/remember.test.mjs
 # Each production build carries Angular's package licence list, which /attributions links
 # (third-party-notices design.md Decision 7): a build without it fails, naming the app.
 for app in profile admin; do

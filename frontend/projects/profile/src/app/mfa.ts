@@ -24,11 +24,12 @@ export function recoveryCodesText(codes: string[]): string {
 
 /**
  * Whether removing what ('totp' or a passkey id) leaves the user without a factor of a method the
- * sign-in setting accepts, so that the next sign-in asks to add one: only when the removed factor's
- * method is enabled and nothing else held is (TOTP while 'totp' is on, any passkey while 'passkey' is).
+ * server's setting counts, so that the next sign-in asks to add one: only while a second factor is
+ * required, the removed factor's method is among the server's, and nothing else held is.
  */
 export function requiredBySetting(m: MfaOverview, what: string): boolean {
-  const on = (method: string) => m.second_factors.includes(method);
+  if (!m.second_factor_required) return false;
+  const on = (method: string) => m.second_factor_methods.includes(method);
   if (!on(what === 'totp' ? 'totp' : 'passkey')) return false;
   const totp = what !== 'totp' && !!m.totp;
   const passkeys = m.passkeys.some((p) => p.id !== what);
@@ -114,7 +115,7 @@ export function provedAt(m: MfaOverview, now: number): boolean {
                     passkey, added {{ p.created_at | date: 'mediumDate' }}
                     @if (p.last_used_at) { · used {{ p.last_used_at | date: 'mediumDate' }} }
                   </div>
-                  @if (!p.two_factors && m.passkey_sign_in) { <div class="muted small">To sign in with this key alone, give it a PIN.</div> }
+                  @if (!p.two_factors && m.passkey_first_factor) { <div class="muted small">To sign in with this key alone, give it a PIN.</div> }
                 </div>
                 @if (confirming() !== p.id) {
                   <div class="kit-form-actions">

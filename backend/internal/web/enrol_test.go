@@ -1,6 +1,7 @@
 package web
 
 import (
+	"fmt"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -20,11 +21,12 @@ func TestEnrolPages(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
 		f := newMFAFixture(t, gdb)
 		alice := f.login(t, "alice")
+		setRequired(t, f.dir, true)
 
 		resp := f.do(t, "GET", "/login?enrol=totp&return=/profile/security", alice, nil)
 		page := body(resp)
 		if resp.StatusCode != 200 || cookieOf(resp, signInCookie) != nil || !strings.Contains(page, `name="enrol" value="totp"`) ||
-			!strings.Contains(page, `alice · <a href="/profile/security">Cancel</a>`) || strings.Contains(page, `name="login" value="alice" autocomplete`) {
+			!strings.Contains(page, `<a class="chip" href="/profile/security" aria-label="Cancel, alice">`) || strings.Contains(page, "First confirm") || strings.Contains(page, `name="login" value="alice" autocomplete`) {
 			t.Errorf("enrolment link: %d %s", resp.StatusCode, page)
 		}
 
@@ -39,7 +41,7 @@ func TestEnrolPages(t *testing.T) {
 		}
 		p = cookieOf(resp, signInCookie)
 		page = body(f.send(t, "GET", "/login/enrol", nil, []*http.Cookie{p}))
-		if !strings.Contains(page, "This server requires a second step after your password") || !strings.Contains(page, `name="choice" value="totp"`) ||
+		if !strings.Contains(page, "<h1>Set up two-step sign-in</h1>") || strings.Contains(page, `class="lede"`) || !strings.Contains(page, `name="choice" value="totp"`) ||
 			!strings.Contains(page, `name="choice" value="passkey"`) || strings.Contains(page, "Skip, sign me in") || strings.Contains(page, "Email me a code") {
 			t.Errorf("chooser: %s", page)
 		}
@@ -75,7 +77,7 @@ func TestEnrolPages(t *testing.T) {
 		}
 		// The error under the heading, the code field marked; signed out: no account menu (one-top-bar).
 		if h, e := strings.Index(page, "<h1>"), strings.Index(page, `class="msg msg-error"`); h < 0 || e < h ||
-			!strings.Contains(page, `name="code" autocomplete="one-time-code" inputmode="numeric" maxlength="7" placeholder="6 digits" aria-invalid="true" aria-describedby="error"`) ||
+			!strings.Contains(page, `<input class="code" name="code" autocomplete="one-time-code" inputmode="numeric" maxlength="7" aria-invalid="true" aria-describedby="error"`) ||
 			strings.Contains(page, `class="account"`) {
 			t.Errorf("wrong code marks: %s", page)
 		}
@@ -89,8 +91,9 @@ func TestEnrolPages(t *testing.T) {
 		if resp.StatusCode != 200 || c == "" || !strings.Contains(page, "Save your recovery codes") || !strings.Contains(page, `href="/oauth2/authorize?client_id=crm"`) {
 			t.Fatalf("recovery codes: %d %s", resp.StatusCode, page)
 		}
-		// Drawn for the session the answer starts: the account menu (one-top-bar).
-		if !strings.Contains(page, `<details class="account">`) || !strings.Contains(page, `<a href="/logout">`) {
+		// Drawn for the session the answer starts: the account menu (one-top-bar), its "Sign out"
+		// for the page's return target.
+		if !strings.Contains(page, `<details class="account">`) || !strings.Contains(page, `<a href="/logout?return=%2Foauth2%2Fauthorize%3Fclient_id%3Dcrm">`) {
 			t.Errorf("recovery page without the account menu: %s", page)
 		}
 		if s := f.session(t, c).Session; s.Factors != "password totp" || s.ProvedAt == nil {
@@ -155,6 +158,7 @@ func TestEnrolMailChoice(t *testing.T) {
 func TestLongReturn(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
 		f := newMFAFixture(t, gdb)
+		setRequired(t, f.dir, true)
 		long := "/oauth2/authorize?client_id=crm" + strings.Repeat("&", 600) // 3.6 KB in the flow's JSON
 		resp := f.do(t, "POST", "/login", "", url.Values{"login": {"bob"}, "password": {testPassword}, "return": {long}})
 		if resp.StatusCode != 400 || cookieOf(resp, signInCookie) != nil || !strings.Contains(body(resp), "too long") {
@@ -163,6 +167,32 @@ func TestLongReturn(t *testing.T) {
 		ok := "/oauth2/authorize?client_id=crm" + strings.Repeat("&", 100)
 		if resp := f.do(t, "POST", "/login", "", url.Values{"login": {"bob"}, "password": {testPassword}, "return": {ok}}); resp.StatusCode != 303 || cookieOf(resp, signInCookie) == nil {
 			t.Errorf("shorter return: %d", resp.StatusCode)
+		}
+	})
+}
+
+// TestLockedChip: in an enrolment link of a signed-in user, the second-factor and code pages' chip
+// is "Cancel" to the return target, as on the password page (sign-in-pages-situation).
+func TestLockedChip(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := newMFAFixture(t, gdb)
+		const want = `<a class="chip" href="/profile/security" aria-label="Cancel, %s">`
+		// step follows an enrolment link of the signed-in name up to the page after the password.
+		step := func(name, cookie, wish string) (string, *http.Response) {
+			sess := &http.Cookie{Name: cookieName, Value: cookie}
+			resp := f.send(t, "POST", "/login", url.Values{"login": {name}, "enrol": {wish}, "return": {"/profile/security"}}, []*http.Cookie{sess})
+			flow := cookieOf(resp, signInCookie)
+			resp = f.send(t, "POST", "/login/password", url.Values{"password": {testPassword}, "return": {"/profile/security"}}, []*http.Cookie{sess, flow})
+			next := resp.Header.Get("Location")
+			return next, f.send(t, "GET", next, nil, []*http.Cookie{sess, cookieOf(resp, signInCookie)})
+		}
+		alice := f.login(t, "alice")
+		f.enrolTOTP(t, alice)
+		if next, resp := step("alice", alice, "password"); next != "/login/mfa" || !strings.Contains(body(resp), fmt.Sprintf(want, "alice")) {
+			t.Errorf("mfa: %q", next)
+		}
+		if next, resp := step("bob", f.login(t, "bob"), "totp"); next != "/login/code" || !strings.Contains(body(resp), fmt.Sprintf(want, "bob")) {
+			t.Errorf("code: %q", next)
 		}
 	})
 }

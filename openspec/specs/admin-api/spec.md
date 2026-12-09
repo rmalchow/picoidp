@@ -37,9 +37,9 @@ in the same transaction.
 
 ### Requirement: Caller
 In both layouts, the caller SHALL be the user of the request's admin session, provided its stored
-factor kinds meet the sign-in setting at the time of the request; the idp session cookie SHALL NOT make
-anyone the caller, and on the admin host it SHALL be neither read nor set. An admin session that does
-not meet the setting SHALL be answered as no caller and SHALL NOT be ended by that. A cookie that names
+factor kinds meet the admin app's effective requirement at the time of the request; the idp session
+cookie, whichever sessions it names, the admin app's included, SHALL NOT make anyone the caller, and on the admin host it SHALL be neither read nor set. An
+admin session that does not meet that requirement SHALL be answered as no caller and SHALL NOT be ended by that. A cookie that names
 no valid admin session SHALL be cleared.
 
 #### Scenario: One host
@@ -54,9 +54,9 @@ no valid admin session SHALL be cleared.
 - **WHEN** a request carries an admin session cookie whose admin session has ended
 - **THEN** it is answered with 401 and the cookie is cleared
 
-#### Scenario: Setting not met
-- **WHEN** a second factor is required and alice's admin session's factors are `password`
-- **THEN** `GET /api/session` is answered with 401, and her idp session remains valid for the profile app
+#### Scenario: Requirement not met
+- **WHEN** alice's admin session's factors are `password totp`, and tess sets `admin_second_factor_methods` to `[passkey]`
+- **THEN** alice's next `GET /api/session` is answered with 401, and neither her admin session nor her session for the admin app is ended by that
 
 ### Requirement: Built-in admin client
 The idp SHALL have a built-in public client `idp-admin` that admits every active user, is allowed only
@@ -86,24 +86,29 @@ to directory clients.
 ### Requirement: Admin session
 An admin session SHALL be identified by a cookie `__Host-idp_admin` (host-only, `Path=/`, Secure,
 HttpOnly, SameSite=Strict) holding 256 random bits, stored only as a hash, and SHALL be made only by
-redeeming a code of the built-in admin client whose idp session proved a factor its user holds within
-the last 5 minutes. It SHALL record the factor kinds of the sign-in it was made from. It SHALL end after
-1 hour without a request, 8 hours after it was made, with the idp session it was made from, whichever
-way that session ends, when its user is no longer active, when the browser holding it enters the
-administration again, and when a password of its user is set or deleted or a factor added, replaced or
-removed, or recovery codes issued, whoever does it and from whichever session, except that a change in
-My profile keeps the admin sessions made from the idp session making it; it SHALL NOT become valid
-again. Each use of an admin session SHALL count as a use of that idp session. Its code
-SHALL be usable once. An admin session whose factor kinds do not meet the setting SHALL NOT make its
-user the caller, and SHALL NOT be ended or revoked by that.
+redeeming a code of the built-in admin client issued to the browser's session for the admin app, when
+that session proved a factor its user holds within the last 5 minutes. It SHALL record the factor kinds
+of the sign-in it was made from. It SHALL end after 1 hour without a request, 8 hours after it was made,
+with the admin app's session it was made from, whichever way that session ends, when its user is no
+longer active, when the browser holding it enters the administration again, and when a password of its
+user is set or deleted or a factor added, replaced or removed, or recovery codes issued, whoever does it
+and from whichever session; it SHALL NOT become valid again. The browser's sessions for other
+applications, My profile's included, SHALL neither keep it valid nor end it by ending. Each use of an
+admin session SHALL count as a use of the admin app's session it was made from. Its code
+SHALL be usable once. An admin session whose factor kinds do not meet the admin app's effective
+requirement SHALL NOT make its user the caller, and SHALL NOT be ended or revoked by that.
 
-#### Scenario: Signed out on the base host
-- **WHEN** alice signs out on the base host while she has an admin session
+#### Scenario: Admin app's session ended
+- **WHEN** alice ends her session for the admin app in My profile while she has an admin session
 - **THEN** her next admin API request is answered with 401
+
+#### Scenario: Signed out of My profile
+- **WHEN** alice signs out of My profile while she has an admin session
+- **THEN** her next admin API request is answered as before
 
 #### Scenario: Busy in the admin app
 - **WHEN** alice uses only the admin app for longer than `IDP_SESSION_IDLE_TIMEOUT`, with requests less than a minute apart, within 8 hours of entering
-- **THEN** her idp session and her admin session are both still valid
+- **THEN** her session for the admin app and her admin session are both still valid
 
 #### Scenario: An hour away
 - **WHEN** alice's admin session made no request for an hour
@@ -114,12 +119,12 @@ user the caller, and SHALL NOT be ended or revoked by that.
 - **THEN** a request carrying it is answered with 401
 
 #### Scenario: Method switched off
-- **WHEN** alice's admin session was made from her password and TOTP code, and `second_factors` is then set to `[passkey]`
+- **WHEN** alice's admin session was made from her password and TOTP code, and `second_factor_methods` is then set to `[passkey]`
 - **THEN** her next admin API request is answered with 401
 
 #### Scenario: Factor removed in My profile
-- **WHEN** alice removes her authenticator app in My profile, from the idp session her admin session was made from
-- **THEN** her admin session and her idp session remain
+- **WHEN** alice, whose browser holds sessions for My profile and for the admin app, removes her authenticator app in My profile
+- **THEN** her admin session and her session for the admin app have ended, and her session for My profile remains
 
 #### Scenario: Factor removed by an administrator
 - **WHEN** carol removes alice's second factors while alice has an admin session
@@ -130,7 +135,7 @@ user the caller, and SHALL NOT be ended or revoked by that.
 - **THEN** the earlier admin session has ended
 
 #### Scenario: Proof too old
-- **WHEN** alice's idp session last proved a factor 6 minutes ago and a code of `idp-admin` issued earlier is redeemed
+- **WHEN** alice's session for the admin app last proved a factor 6 minutes ago and a code of `idp-admin` issued earlier is redeemed
 - **THEN** no admin session is made
 
 ### Requirement: Caller identity
@@ -434,7 +439,8 @@ caller's own user and for a user without a password, SHALL open the user's code 
 recorded as `user.password.remove` with the caller as actor. `DELETE /api/users/{id}/mfa` SHALL remove the user's TOTP secret, passkeys and recovery codes in one
 transaction, each removal audited as when the user removes it. Deleting a password and removing second
 factors SHALL each require `credentials` on the user, SHALL end, in the same transaction, every session of
-the user, every application sign-in of the user made with `offline_access` and the user's mail codes, and
+the user, every remembered sign-in of the user, every application sign-in of the user made with
+`offline_access` and the user's mail codes, and
 SHALL mail the user that the sign-in settings changed. A user object SHALL tell whether the user has a
 password and until when the code window is open. `DELETE /api/users/{id}/avatar` SHALL
 remove the user's avatar. The administrator SHALL never receive a code or token. A sign-in sent
@@ -477,10 +483,24 @@ queued.
 - **WHEN** carol removes the second factors of alice, who is signed in
 - **THEN** alice's session ends and alice is mailed that her sign-in settings changed
 
+#### Scenario: Removal ends remembered sign-ins
+- **WHEN** carol deletes the password of alice, who is remembered on her laptop
+- **THEN** alice's remembered sign-in has ended, and her laptop's next authorization request gets the sign-in page
+
 ### Requirement: Client administration
 Creating a confidential client and `POST /api/clients/{id}/secret` SHALL return the client's new secret
 in that response only; rotating the secret of a public client SHALL be refused with 409.
 A client SHALL carry `send_groups`, whether it sends the groups claim, true unless created with `false`.
+A client SHALL carry `ask_every_time`, whether every authorization request for it asks for the
+account, false unless created with `true`, settable on creation and by update.
+A client SHALL carry `implicit_consent`, whether its users are never asked for consent, false unless
+created with `true`, settable on creation and by update.
+A client SHALL carry its sign-in requirement as `require_second_factor`, `second_factor_methods` (a
+list, `[]` for the server's), `require_user_verification`, `refuse_passkey_alone` and
+`refuse_mail_fallback`, settable on creation and by update; a refused value SHALL be answered with 422
+naming the field. Every client answer SHALL also carry `server_requirement`, the effective values of
+`second_factor_required`, `second_factor_methods`, `second_factor_user_verification`,
+`passkey_first_factor` and `mail_fallback` at the time of the answer, whatever the caller may read of the sign-in setting.
 `GET /api/clients/{id}/principals` SHALL list the client's principals as rows, each with the principal's
 id and kind and when it was added, newest first, paged by the listing cursor with `after` naming a
 principal, as `{items, next, total}`; `kind`, repeatable, SHALL keep principals of those kinds, and `q`
@@ -526,9 +546,37 @@ with 404 when it is not listed. Both SHALL answer with the client.
 - **WHEN** carol, as above, requests `GET /api/clients/{wiki}/principals?q=edit`
 - **THEN** no row is returned, since the only matching principal is one she cannot read
 
+#### Scenario: Requirement set
+- **WHEN** an administrator holding `write` on GitLab patches it with `{"require_second_factor": true, "second_factor_methods": ["passkey"]}` while the server's methods are `[totp, passkey]`
+- **THEN** the response gives both as sent, and a `client.update` event records both changes
+
+#### Scenario: Method the server does not allow
+- **WHEN** the server's `second_factor_methods` is `[totp]` and an administrator holding `write` on GitLab patches it with `{"second_factor_methods": ["passkey"]}`
+- **THEN** the response is 422 naming `second_factor_methods`, and GitLab is unchanged
+
+#### Scenario: Server's floor in the answer
+- **WHEN** carol, holding `read` on Harbor but not on the root folder, requests `GET` of Harbor while the server requires a second factor
+- **THEN** the answer's `server_requirement` gives `second_factor_required` true
+
 #### Scenario: Groups sent by default
 - **WHEN** an administrator creates the client `crm` without naming `send_groups`
 - **THEN** `GET` of `crm` answers `"send_groups": true`
+
+#### Scenario: Asks only when set
+- **WHEN** an administrator creates the client `crm` without naming `ask_every_time`
+- **THEN** `GET` of `crm` answers `"ask_every_time": false`
+
+#### Scenario: Ask every time set
+- **WHEN** an administrator holding `write` on Harbor patches it with `{"ask_every_time": true}`
+- **THEN** the response gives `"ask_every_time": true`, and a `client.update` event records the change
+
+#### Scenario: Consent asked unless set
+- **WHEN** an administrator creates the client `notes` without naming `implicit_consent`
+- **THEN** `GET` of `notes` answers `"implicit_consent": false`
+
+#### Scenario: Implicit consent set
+- **WHEN** an administrator holding `write` on `notes` patches it with `{"implicit_consent": true}`
+- **THEN** the response gives `"implicit_consent": true`, and a `client.update` event records the change
 
 ### Requirement: Search
 `GET /api/search` SHALL list the folders, users, groups and clients on which the caller holds
@@ -871,7 +919,8 @@ values and fields included. A path id that names no client SHALL be answered wit
 
 ### Requirement: Sign-in policy administration
 `GET /api/policy` SHALL return the sign-in setting: each field's stored value, `null` where unset, each
-field's effective value, built-ins and configured values included, `second_factors` as a list; the
+field's effective value, built-ins and configured values included, `second_factor_methods` and
+`admin_second_factor_methods` as lists; the
 number of enabled users by the second factors they hold, as `enrolment` with `totp_only`,
 `passkey_only`, `both` and `none`; the clients other than the built-in admin client whose principals
 list the effective sign-up folder or a folder above it, none where there is no existing effective
@@ -879,46 +928,71 @@ folder; and every existing folder it refers to as a related object. A sign-up fo
 exist SHALL be given by its id alone, and a configured one that was not found as `null` wherever it is
 given, naming no related object. It SHALL name the configured fields, each with its source:
 `IDP_SETTINGS_FILE` or the variable's name. `PATCH /api/policy` SHALL change the fields the body names,
-`null` unsetting a field. A `second_factors` that is not a list naming `totp`, `passkey` and `mail`
-each at most once, or `null`, SHALL be refused with 422 naming `second_factors`; the empty list SHALL
-switch every second factor off. A sign-up folder SHALL be given as a folder id; one that is not a
+`null` unsetting a field. A `second_factor_methods` or `admin_second_factor_methods` that is not a list
+naming `totp` and `passkey` each at most once, or `null`, SHALL be refused with 422 naming the field;
+the empty `second_factor_methods` SHALL leave users no method to enrol, and the empty
+`admin_second_factor_methods` SHALL mean the server's methods. `admin_require_second_factor` SHALL be
+given with its effective value and its configured source, never a stored one, and any write naming it
+SHALL be refused with 409 saying it is set only by configuration. A sign-up folder SHALL be given as a folder id; one that is not a
 folder on which the caller holds `create` SHALL be refused with 422 naming `signup_folder_id`. Giving a
 configured field another value than the configured one, `null` included unless the configured sign-up
 folder was not found, SHALL be refused with 409 naming the field and saying it is set by
-configuration. A change after which the caller's own sign-in would not meet the effective setting
-SHALL be refused with 403 naming `second_factors`, and one after which passkeys could not sign in on
-their own while the caller's sign-in was made without a password SHALL be refused with 403 naming
-`passkey_sign_in`, each saying to sign in with what that setting accepts first. A refused change SHALL
+configuration. A change after which the caller's admin session would not meet the admin app's effective
+requirement SHALL be refused with 403, saying to sign in with what that setting accepts first: naming
+`passkey_first_factor` or `admin_refuse_passkey_alone` where the session was made with a passkey alone
+and a passkey alone would no longer be accepted, and otherwise the first changed field among
+`second_factor_methods`, `second_factor_user_verification`, `mail_fallback`,
+`admin_second_factor_methods`, `admin_require_user_verification` and `admin_refuse_mail_fallback`. A refused change SHALL
 change nothing. Every write SHALL answer with the resulting setting as `GET` would. Every change SHALL
 record one `policy.update` event in the same transaction, targeting the root folder and naming each
 changed field with its old and new value; a change that changes nothing SHALL record nothing. There
-SHALL be no sign-in setting of a client.
+SHALL be no sign-in setting of a client; a client's own requirement is part of the client.
 
 #### Scenario: Nothing stored
 - **WHEN** nothing is stored or configured and an administrator holding `read` on the root folder requests `GET /api/policy`
-- **THEN** the response holds `second_factors` and `passkey_sign_in` null and gives their effective values `["totp","passkey"]` and false
+- **THEN** the response holds every stored sign-in field null and gives the effective values `second_factor_required` true, `second_factor_methods` `["totp","passkey"]`, `second_factor_user_verification` false, `mail_fallback` false, `passkey_first_factor` false, `admin_require_second_factor` true and `admin_second_factor_methods` `[]`
+
+#### Scenario: Break-glass field not writable
+- **WHEN** an administrator holding `write` on the root folder patches the setting with `{"admin_require_second_factor": false}`
+- **THEN** the response is 409 naming `admin_require_second_factor` and saying it is set only by configuration, and the setting is unchanged
 
 #### Scenario: Enrolment counts
 - **WHEN** of the enabled users, three hold only a TOTP secret, two only passkeys, one both and four neither, and a disabled user holds a TOTP secret
 - **THEN** `GET /api/policy` gives `enrolment` `{"totp_only": 3, "passkey_only": 2, "both": 1, "none": 4}`
 
 #### Scenario: Methods changed
-- **WHEN** alice, holding `write` on the root folder and a session of `password passkey`, patches the setting with `{"second_factors": ["passkey", "mail"]}`
-- **THEN** the response gives `second_factors` `["passkey","mail"]`, and a `policy.update` event names alice, targets the root folder and records `second_factors` null → `["passkey","mail"]`
+- **WHEN** alice, holding `write` on the root folder and a session of `password passkey`, patches the setting with `{"second_factor_methods": ["passkey"], "mail_fallback": true}`
+- **THEN** the response gives both, and a `policy.update` event names alice, targets the root folder and records `second_factor_methods` null → `["passkey"]` and `mail_fallback` null → true
 
 #### Scenario: Setting the caller would not meet
-- **WHEN** bob, holding `write` on the root folder and a session of `password totp`, patches the setting with `{"second_factors": ["passkey"]}`
-- **THEN** the response is 403 naming `second_factors`, and the setting is unchanged
+- **WHEN** bob, holding `write` on the root folder and a session of `password totp`, patches the setting with `{"second_factor_methods": ["passkey"]}`
+- **THEN** the response is 403 naming `second_factor_methods`, and the setting is unchanged
+
+#### Scenario: Admin app tightened past the caller
+- **WHEN** bob, holding `write` on the root folder and a session of `password totp`, patches the setting with `{"admin_second_factor_methods": ["passkey"]}`
+- **THEN** the response is 403 naming `admin_second_factor_methods`, and the setting is unchanged
+
+#### Scenario: Admin app tightened
+- **WHEN** alice, holding `write` on the root folder and a session of `password passkey passkey_uv`, patches the setting with `{"admin_second_factor_methods": ["passkey"], "admin_require_user_verification": true}`
+- **THEN** the response gives both, and the admin app counts only a passkey with user verification from then on
+
+#### Scenario: Requiring no second factor keeps the admin app's
+- **WHEN** an administrator patches the setting with `{"second_factor_required": false}`
+- **THEN** the change is stored, and the admin app still requires a second factor
 
 #### Scenario: Passkey sign-in switched off from a passwordless session
-- **WHEN** `passkey_sign_in` is on, and alice, holding `write` on the root folder and a session made with her passkey alone, patches the setting with `{"passkey_sign_in": false}`
-- **THEN** the response is 403 naming `passkey_sign_in`, and the setting is unchanged
+- **WHEN** `passkey_first_factor` is on, and alice, holding `write` on the root folder and a session made with her passkey alone, patches the setting with `{"passkey_first_factor": false}`
+- **THEN** the response is 403 naming `passkey_first_factor`, and the setting is unchanged
 
 #### Scenario: Unknown method
-- **WHEN** an administrator holding `write` on the root folder patches the setting with `{"second_factors": ["sms"]}`
-- **THEN** the response is 422 naming `second_factors`, and the setting is unchanged
+- **WHEN** an administrator holding `write` on the root folder patches the setting with `{"second_factor_methods": ["mail"]}`
+- **THEN** the response is 422 naming `second_factor_methods`, and the setting is unchanged
 
 #### Scenario: Former field
+- **WHEN** an administrator patches the setting with `{"second_factors": ["totp"]}`
+- **THEN** the response is 400, and the setting is unchanged
+
+#### Scenario: Older former field
 - **WHEN** an administrator patches the setting with `{"sign_in": "password"}`
 - **THEN** the response is 400, and the setting is unchanged
 
@@ -943,12 +1017,12 @@ SHALL be no sign-in setting of a client.
 - **THEN** the response gives the folder's id and names no related object for it
 
 #### Scenario: Configured fields reported
-- **WHEN** `IDP_SETTING_SECOND_FACTORS=passkey` is set and `GET /api/policy` is requested
-- **THEN** the response gives `second_factors` `["passkey"]` and names `IDP_SETTING_SECOND_FACTORS` as its source
+- **WHEN** `IDP_SETTING_SECOND_FACTOR_METHODS=passkey` is set and `GET /api/policy` is requested
+- **THEN** the response gives `second_factor_methods` `["passkey"]` and names `IDP_SETTING_SECOND_FACTOR_METHODS` as its source
 
 #### Scenario: Configured field refused
-- **WHEN** `IDP_SETTING_SECOND_FACTORS=passkey` is set and an administrator holding `write` on the root folder patches the setting with `{"second_factors": ["totp"]}`
-- **THEN** the response is 409 naming `second_factors` and saying it is set by configuration, and the setting is unchanged
+- **WHEN** `IDP_SETTING_SECOND_FACTOR_METHODS=passkey` is set and an administrator holding `write` on the root folder patches the setting with `{"second_factor_methods": ["totp"]}`
+- **THEN** the response is 409 naming `second_factor_methods` and saying it is set by configuration, and the setting is unchanged
 
 #### Scenario: Configured folder not found
 - **WHEN** the settings file sets `default.signup_folder: /people/signups` and no such folder existed at start
@@ -1059,12 +1133,16 @@ to start again. A request for the admin app without a valid admin session SHALL 
 cross-site and that carries no admin cookie SHALL be answered with a page that loads the same address
 again from the admin origin.
 
-#### Scenario: Signed in on the base host
-- **WHEN** alice, who signed in on the base host a minute ago, opens `/admin/` on the admin host
+#### Scenario: Signed in for the administration on the base host
+- **WHEN** alice, whose browser signed in for the admin app on the base host a minute ago and holds no admin session, opens `/admin/` on the admin host
 - **THEN** after redirects through the base host's `/oauth2/authorize`, without a form, her browser holds an admin session and is back at `/admin/`
 
+#### Scenario: Signed in to My profile only
+- **WHEN** alice, whose browser holds a session for My profile and none for the admin app, opens `/admin/`
+- **THEN** after redirects through `/admin/login` and the base host's `/oauth2/authorize`, the browser is at the sign-in page whose return target is the admin app's authorization request
+
 #### Scenario: One host
-- **WHEN** `IDP_ADMIN_URL` is unset and alice, holding only an idp session, opens `/admin/users`
+- **WHEN** `IDP_ADMIN_URL` is unset and alice, holding no admin session, opens `/admin/users`
 - **THEN** she is sent to `/admin/login?return=/admin/users`, and from there through the same flow
 
 #### Scenario: State mismatch
@@ -1100,21 +1178,22 @@ again from the admin origin.
 - **THEN** the response is a page that loads `/admin/objects/{id}/attributes` again, which then shows the app
 
 ### Requirement: Admin sign-out
-`POST /admin/logout`, refused when cross-origin as admin API writes are, SHALL be a complete sign-out: it
-SHALL end the request's admin session and the idp session it was made from, clear the admin session
-cookie, clear the idp session cookie where both are on one host, and answer with a page saying that the
-user is signed out, linking to `/admin/`. Ending the idp session SHALL end every admin session made from
-it.
+`POST /admin/logout`, refused when cross-origin as admin API writes are, SHALL sign out of the admin
+app: it SHALL end the request's admin session and the admin app's session it was made from, revoking
+every sign-in made in that session, clear the admin session cookie, and redirect to the admin entry
+(`/admin/login`), which leads to the sign-in page for the administration. The browser's sessions for
+other applications, My profile's included, SHALL stay, and the idp session cookie SHALL NOT be cleared.
+Ending the admin app's session SHALL end every admin session made from it.
 
 #### Scenario: Sign-out
-- **WHEN** alice chooses "Sign out" in the admin app
-- **THEN** her admin session and her idp session have ended, My profile asks her to sign in, and entering the admin app again starts a new sign-in
+- **WHEN** alice, whose browser holds sessions for My profile and for the admin app, chooses "Sign out" in the admin app
+- **THEN** her admin session and her session for the admin app have ended, the browser is at the sign-in page whose return target is the admin app's authorization request, and My profile opens without a sign-in
 
 #### Scenario: Sign-out by link
 - **WHEN** a page on another site embeds `<img src="https://admin…/admin/logout">` while alice has an admin session
 - **THEN** her admin session remains
 
-#### Scenario: Signed out of the idp
-- **WHEN** alice signs out on the base host while she has an admin session
+#### Scenario: Signed out of the admin app on the base host
+- **WHEN** alice signs out at `/logout` with the admin app's authorization request as return target while she has an admin session
 - **THEN** her next admin API request is answered with 401
 

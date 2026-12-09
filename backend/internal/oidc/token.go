@@ -25,6 +25,10 @@ type protoError struct {
 
 func (e *protoError) Error() string { return e.code + ": " + e.desc }
 
+// noConsent is the refusal of a code or refresh token whose grant the user's stored consent no
+// longer covers, logged as its reason under the refused token requests.
+const noConsent = "no consent covers the sign-in"
+
 func invalidGrant(desc string) error {
 	return &protoError{status: http.StatusBadRequest, code: "invalid_grant", desc: desc}
 }
@@ -132,6 +136,13 @@ func (s *Service) exchangeCode(ctx context.Context, c directory.Client, form url
 	if !meets {
 		return tokenResponse{}, invalidGrant("the sign-in does not meet the sign-in setting")
 	}
+	// Consent at use (client-consent design.md Decision 9): a refused exchange ends its grant, as
+	// every failed exchange does.
+	if ok, err := s.consented(gdb, c, g.UserID, g.Scope); err != nil {
+		return tokenResponse{}, err
+	} else if !ok {
+		return tokenResponse{}, s.revoke(ctx, c, g, invalidGrant(noConsent))
+	}
 	var refresh string
 	var refreshHash *string
 	exp, maxExp := now.Add(accessTTL(c)), now.Add(accessTTL(c))
@@ -215,6 +226,13 @@ func (s *Service) refresh(ctx context.Context, c directory.Client, form url.Valu
 	if !meets {
 		return tokenResponse{}, invalidGrant("the sign-in does not meet the sign-in setting")
 	}
+	// A refresh refused for want of consent keeps its grant: it works again once the stored
+	// consent covers it (client-consent design.md Decision 9).
+	if ok, err := s.consented(gdb, c, g.UserID, g.Scope); err != nil {
+		return tokenResponse{}, err
+	} else if !ok {
+		return tokenResponse{}, invalidGrant(noConsent)
+	}
 	next := newRefreshToken(g.ID)
 	exp, _ := refreshExpiry(c, g, now)
 	done, err := consume(gdb.Model(&grant{}).Where("id = ? AND refresh_hash = ? AND expires_at > ?", g.ID, hash(t), now).
@@ -252,7 +270,7 @@ func (s *Service) userTokens(ctx context.Context, c directory.Client, g grant, s
 	ttl := accessTTL(c)
 	base := claims{
 		Iss: s.issuer, Sub: u.ID.String(), Aud: c.Slug, Iat: now.Unix(), Exp: now.Add(ttl).Unix(),
-		AuthTime: g.AuthTime.Unix(), AMR: strings.Fields(g.AMR), ACR: g.acr(pol), SID: g.SessionID.String(),
+		AuthTime: g.AuthTime.Unix(), AMR: strings.Fields(g.AMR), ACR: g.acr(pol, c), SID: g.SessionID.String(),
 	}
 	access := base
 	access.ClientID, access.Scope, access.JTI = c.Slug, &scope, kek.Token()
@@ -313,6 +331,12 @@ func (s *Service) UserInfo(ctx context.Context, t string) (map[string]any, error
 	} else if !ok {
 		return nil, errToken
 	}
+	// Consent of the token's audience for the token's scope (client-consent design.md Decision 9).
+	if ok, err := s.consented(tx, c, userID, *cl.Scope); err != nil {
+		return nil, err
+	} else if !ok {
+		return nil, errToken
+	}
 	m, err := s.scopeClaims(ctx, tx, c, u, groups, *cl.Scope)
 	if err != nil {
 		return nil, err
@@ -363,6 +387,11 @@ func (s *Service) Introspect(ctx context.Context, caller directory.Client, t str
 		if ok, _, _, err := Admitted(s.db.WithContext(ctx), c, userID, s.now()); err != nil || !ok {
 			return nil, err
 		}
+		// The consent judged is the token's audience's, whichever client introspects
+		// (client-consent design.md Decision 9).
+		if ok, err := s.consented(s.db.WithContext(ctx), c, userID, scope); err != nil || !ok {
+			return nil, err
+		}
 		return active, nil
 	}
 	id, ok := parseRefreshToken(t)
@@ -380,6 +409,9 @@ func (s *Service) Introspect(ctx context.Context, caller directory.Client, t str
 	if ok, meets, _, _, err := s.grantAlive(ctx, caller, g); err != nil || !ok || !meets {
 		return nil, err
 	}
+	if ok, err := s.consented(s.db.WithContext(ctx), caller, g.UserID, g.Scope); err != nil || !ok {
+		return nil, err
+	}
 	return map[string]any{
 		"active": true, "sub": g.UserID.String(), "client_id": caller.Slug, "scope": g.Scope,
 		"exp": g.ExpiresAt.Unix(), "iat": g.UpdatedAt.Unix(), "token_type": "refresh_token",
@@ -390,11 +422,11 @@ func (s *Service) Introspect(ctx context.Context, caller directory.Client, t str
 var ErrInvalidToken = errToken
 
 // LogoutHint verifies an id_token_hint: an ID token signed by a published key of the idp,
-// expired or not. It returns the client id (aud) it names.
-func (s *Service) LogoutHint(ctx context.Context, hint string) (clientID string, err error) {
+// expired or not. It returns the client id (aud) and the session (sid) it names.
+func (s *Service) LogoutHint(ctx context.Context, hint string) (clientID, sid string, err error) {
 	cl, err := s.verifyToken(ctx, hint, typID, true)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
-	return cl.Aud, nil
+	return cl.Aud, cl.SID, nil
 }

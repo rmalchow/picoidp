@@ -1,0 +1,18 @@
+{{define "title"}}Allow {{.Consent.Client}}?{{end}}
+{{/* The consent page (client-consent design.md Decision 7): the band, an arrow, the user's card, one row per thing
+     the application gets, Deny and Allow. No sentence; the question is the heading read by assistive technology. */}}
+{{define "content"}}
+<h1 class="visually-hidden">Allow {{.Consent.Client}}?</h1>
+<span class="consent-arrow" aria-hidden="true">{{template "icon-arrow-down"}}</span>
+{{with .SignedIn}}<p class="who"><span class="avatar">{{with $.Avatar}}<img src="{{.}}" alt="">{{else}}<span aria-hidden="true">{{$.Initials}}</span>{{end}}</span><span><strong>{{.User.DisplayName}}</strong> <span class="who-sub">{{.User.Username}}</span></span></p>
+{{end}}{{with .Consent.Rows}}<ul class="consent-rows">
+{{range .}}  <li>{{template "scope-icon" .Scope}}<span aria-hidden="true">{{.Word}}</span><span class="visually-hidden">{{.Label}}</span></li>
+{{end}}</ul>
+{{end}}<form method="post" action="/oauth2/consent" class="consent-answer">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <input type="hidden" name="request" value="{{.Consent.Form}}">
+  <button type="submit" name="answer" value="deny" class="secondary">Deny</button>
+  <button type="submit" name="answer" value="allow">Allow</button>
+</form>
+{{end}}
+{{define "scope-icon"}}{{if eq . "profile"}}{{template "icon-user"}}{{else if eq . "email"}}{{template "icon-mail"}}{{else if eq . "groups"}}{{template "icon-users"}}{{else}}{{template "icon-rotate-cw"}}{{end}}{{end}}

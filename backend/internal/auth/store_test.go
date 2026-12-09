@@ -113,7 +113,7 @@ func (f *fixture) login(t *testing.T, pw string) string {
 
 func (f *fixture) valid(t *testing.T, cookie string) bool {
 	t.Helper()
-	cur, err := f.s.Session(ctx, cookie)
+	cur, err := f.s.Session(ctx, cookie, AppProfile)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +153,7 @@ func (f *fixture) eventsFor(t *testing.T, id uuid.UUID, via string) int {
 func TestLogin(t *testing.T) {
 	each(t, func(t *testing.T, f *fixture) {
 		cookie := f.login(t, "correct horse battery")
-		cur, err := f.s.Session(ctx, cookie)
+		cur, err := f.s.Session(ctx, cookie, AppProfile)
 		if err != nil || cur == nil || cur.User.ID != f.alice.ID || cur.Session.AMR != "pwd" || cur.Session.IP != "198.51.100.9" {
 			t.Fatalf("session: %+v %v", cur, err)
 		}

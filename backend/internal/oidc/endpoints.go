@@ -42,7 +42,7 @@ func discoveryDocument(issuer string) []byte {
 		"claims_supported": []string{"sub", "iss", "aud", "exp", "iat", "auth_time", "nonce", "amr", "acr", "sid",
 			"name", "preferred_username", "given_name", "family_name", "picture", "email", "email_verified", "groups"},
 		"acr_values_supported":                           []string{"pwd", "mfa"},
-		"prompt_values_supported":                        []string{"none", "login"},
+		"prompt_values_supported":                        []string{"none", "login", "select_account", "consent"},
 		"authorization_response_iss_parameter_supported": true,
 		"claims_parameter_supported":                     false,
 		"request_parameter_supported":                    false,

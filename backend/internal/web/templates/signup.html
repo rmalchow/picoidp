@@ -1,7 +1,6 @@
 {{define "title"}}Create an account · {{.Theme.Wordmark}}{{end}}
 {{define "content"}}
 <h1>Create an account</h1>
-<p class="lede">We email you a link. It leads you to choose a password.</p>
 {{template "messages" .}}{{- with .Signup}}
 <form method="post" action="/signup">
   <input type="hidden" name="return" value="{{$.Return}}">

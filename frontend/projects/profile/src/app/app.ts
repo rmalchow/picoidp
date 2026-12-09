@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { Footer, Icon, Theme, TopBar } from '@idp/kit';
 import { MeApi } from './me-api';
@@ -9,6 +10,7 @@ import { MeApi } from './me-api';
   imports: [RouterOutlet, RouterLink, RouterLinkActive, Footer, Icon, TopBar],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
+    @if (ready()) {
     <idp-top-bar href="/profile/" [brand]="me.profile()?.brand ?? null" [user]="me.profile()" [adminHref]="me.profile()?.admin_url ?? ''" />
     <main>
       <div class="view">
@@ -21,6 +23,7 @@ import { MeApi } from './me-api';
       </div>
       <idp-footer [version]="me.profile()?.version ?? ''" />
     </main>
+    }
   `,
   styles: `
     /* Sticky footer: the shell fills the viewport, the section takes the free height, the footer
@@ -35,7 +38,14 @@ export class App {
   protected readonly me = inject(MeApi);
   protected readonly theme = inject(Theme); // applies the stored (or carried) theme
 
+  /** Whether the shell may show: the profile is known, or loading it failed for a reason other than
+   * a 401. On a 401 the interceptor sends the browser to /login and nothing is shown before it. */
+  protected readonly ready = signal(false);
+
   constructor() {
-    this.me.load().catch(() => undefined); // a 401 goes to /login through the interceptor
+    this.me.load().then(
+      () => this.ready.set(true),
+      (e: unknown) => this.ready.set(!(e instanceof HttpErrorResponse && e.status === 401)),
+    );
   }
 }

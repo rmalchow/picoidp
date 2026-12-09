@@ -128,7 +128,8 @@ Every server-rendered page SHALL show the theme of the client it belongs to, mer
 the default theme: a field the client's theme sets SHALL win where the default lets clients override it,
 any other field SHALL be taken from the default theme, and one empty in both SHALL show the built-in
 look. A page SHALL belong to the client named by
-`client_id` on `/oauth2/authorize`; on `/oauth2/logout`, to the audience of a verified `id_token_hint`,
+`client_id` on `/oauth2/authorize`; on `/oauth2/consent`, to the `client_id` of the request its sealed
+value carries, when that value authenticates, expired or not; on `/oauth2/logout`, to the audience of a verified `id_token_hint`,
 else to its `client_id`, except a page refusing the hint; on `/login`, `/login/password` and `/login/passkey`, to the
 `client_id` of an accepted return target whose path is `/oauth2/authorize`; on `/signup`, likewise by its
 return target; on the second-factor, code and new-password pages, to that of the pending sign-in flow's return
@@ -185,14 +186,18 @@ an internal error, and a page whose themes cannot be read, SHALL be served in th
 - **WHEN** alice posts her name on `/login?return=/oauth2/authorize?client_id=crm` and is sent to `/login/password`
 - **THEN** `/login/password` shows crm's theme, and the band naming crm when the request is one crm registered
 
+#### Scenario: Consent post
+- **WHEN** alice chooses Allow on crm's consent page and the post is answered with the consent page again, or with the 403 page because the gate now refuses
+- **THEN** that page shows crm's theme
+
 ### Requirement: Themed pages
 The wordmark SHALL name every page in its title and SHALL be the text alternative of the top bar's logo.
 The top bar SHALL always show a logo: the theme's, or else the built-in logo drawn in a shade of the
 accent. Beside it, it SHALL show the wordmark as text only when a theme sets one, and no text otherwise;
 on a narrow window the text SHALL be hidden. In the dark colour scheme a theme's logo SHALL be drawn on a
 light plate. The heading
-SHALL replace the sign-in page's heading, and the message SHALL be shown under it on the sign-in page,
-line breaks kept. The accent SHALL colour buttons, links and the focus ring, with the text colour the
+SHALL replace the sign-in page's heading, and the message SHALL be shown under it on the sign-in page, except in
+its account choice, line breaks kept. The accent SHALL colour buttons, links and the focus ring, with the text colour the
 accent contrast rule gives on accent fills in light and dark mode; other shades SHALL be derived from it,
 not stored, and text drawn in a shade of the accent SHALL have a contrast of at least 4.5:1, and a graphic
 drawn in a shade of the accent at least 3:1, against what it is drawn on. A background SHALL fill
@@ -245,6 +250,10 @@ SHALL be identical to the page without theming.
 #### Scenario: Client back to Roboto Condensed
 - **WHEN** the default theme has the font `noto-sans` and crm's theme the font `roboto-condensed`
 - **THEN** crm's sign-in page draws its text in Roboto Condensed and the default's pages in Noto Sans
+
+#### Scenario: No message in the account choice
+- **WHEN** the default theme has the message `Use your company account.` and the account choice is served for Harbor's request
+- **THEN** the page shows the heading and not the message
 
 ### Requirement: Theme files
 The idp SHALL serve without authentication, for `{key}` being `default` or a client's object id, the

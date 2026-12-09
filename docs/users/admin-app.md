@@ -11,19 +11,24 @@ Open `/admin/` on your idp (for example `https://www.idp.acmealias.org/admin/`),
 at least one access entry. If your operator runs the admin app on its own address (for example
 `https://admin.idp.acmealias.org/admin/`), the link takes you there.
 
-The admin app has a session of its own, separate from your idp sign-in. Entering it needs a factor
-you hold, proved within the last 5 minutes: right after signing in you go straight in; later you are
-asked for your authenticator code or passkey once more ("Confirm it's you"), or your password if you
-have no second factor. The admin session ends after an hour without activity, 8 hours after you
-entered, when you sign out of the idp, and whenever a password or second factor of yours changes.
+The admin app is an application of its own: entering it asks you to **sign in for the
+administration**, even while My profile is open in that browser (the sign-in page names it). That
+sign-in is your recent proof, so you go straight in. Later, entering again needs a factor proved
+within the last 5 minutes: you are asked for your authenticator code or passkey once more ("Confirm
+it's you"), or your password if you have no second factor. The admin session ends after an hour
+without activity, 8 hours after you entered, when you sign out of it, and whenever a password or
+second factor of yours changes.
 If it ends while you are editing, the page keeps what you typed and offers to enter again in a new
 tab; come back and save again.
 
-The admin app follows the server's one [sign-in setting](/docs/users/sign-in-policy/), like every
-application. If it requires a second factor or a passkey and your current sign-in does not meet it,
-you are asked for
-that factor ("Confirm it's you"), or, if you have not set one up yet, shown a page with a link that
-runs the sign-in for your account and adds it.
+The admin app **always requires a second factor**, even when the server's
+[sign-in setting](/docs/users/sign-in-policy/) does not, and can be made stricter still in
+**Settings › Sign-in › Admin app** (see [The admin app](/docs/users/sign-in-policy/#the-admin-app)).
+If your current sign-in does not meet that, you are asked for a factor that counts ("Confirm it's
+you"), or, if you have not set one up yet, shown a page with a link that runs the sign-in for your
+account and adds it. Only the operator can switch the requirement off, with
+`IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR=false`, the way back in when every administrator lost their
+factor.
 
 Everything the admin app shows and offers is decided by your [permissions](/docs/users/permissions/).
 Buttons for things you may not do are not shown. Someone without any access entry sees "there is
@@ -45,22 +50,28 @@ nothing this account may administer" and a link back to My profile.
   "Passkey ×2"), and **Unverified** when the user's email address is not confirmed. Search text and filters are part of the address, so you can bookmark
   `/admin/users?awaiting=1`.
 - **Administration › Audit log**: the whole directory's history; only for `admin` on the root folder.
-- **Administration › Settings**: the server's sign-in setting and sign-up, and the default theme;
-  only for `write` on the root folder. **Sign-in** shows two rows of switches: **First factor**
-  (Password, always on; **Passkey alone**) and **Second factor** (Authenticator app, Passkey, Code
-  by mail; required for everyone while any is on), a table
-  "Signing in with" listing each way of signing in and whether it gets in, and, while editing, how many users would
-  need to add another factor and the note "Only a setting your own sign-in meets. Way back:
-  `IDP_SETTING_SECOND_FACTORS`."; a configured field shows a lock pill. Then the sign-up settings ([Sign-in policy](/docs/users/sign-in-policy/),
-  [Self sign-up](/docs/users/self-sign-up/)). Each section is laid out in bands: the explanation in
+- **Administration › Settings**: the server's sign-in setting, the admin app's own requirement and
+  sign-up, and the default theme; only for `write` on the root folder. **Sign-in** shows two rows of
+  switches: **First factor** (Password, always on; **Passkey alone**) and **Second factor**
+  (**Required**, Authenticator app, Passkey, **Passkeys only with PIN or biometric**, **Email a code
+  to users without one**), a table "Signing in with" listing each way of signing in and whether it
+  gets in where an application adds nothing, and, while editing, how many users would need to add
+  another factor. **Admin app** shows **Required** on and not editable (off, with a lock pill, only
+  when the operator turned it off by configuration), the methods that count for the admin app (none
+  on: the server's), **Passkeys only with PIN or biometric**, **Refuse passkey alone** and **Refuse
+  code by mail**; a switch the server already enforces or does not offer is disabled, with the reason
+  on pointing. While Sign-in or Admin app is edited, the note "Only a setting your own sign-in meets.
+  Way back: `IDP_SETTING_SECOND_FACTOR_METHODS`, `IDP_SETTING_ADMIN_SECOND_FACTOR_METHODS`." stands
+  below it. A configured field shows a lock pill. Then the sign-up settings
+  ([Sign-in policy](/docs/users/sign-in-policy/), [Self sign-up](/docs/users/self-sign-up/)). Each section is laid out in bands: the explanation in
   the left third, the rows it explains in the right two thirds (stacked, explanation first, when the
   panel is narrow), and each has its own Edit. The same controls show in reading (greyed) and
   editing, so nothing moves when you click Edit. The default theme's **Theming** panel has a
   "Clients may override" column, one toggle for each of its six fields, images included; a client's
   Theming tab shows its own values, empty fields following the default (its value in grey), a reset
   button on an own value and a lock on a field the default does not let clients override
-  ([Theming](/docs/users/theming/#editing-a-theme)). Clients have no sign-in or sign-up settings of
-  their own.
+  ([Theming](/docs/users/theming/#editing-a-theme)). Clients have no sign-up settings of their own;
+  their sign-in requirement is in the client editor (below).
 - **Search** in the top bar finds folders, users, groups and clients by name, username, display name,
   description, client id, or by the start of an email address. Type at least two characters. Press
   <kbd>/</kbd> anywhere (outside a text field, an open menu or a dialog) to jump to it.
@@ -173,6 +184,19 @@ Users:
 
 Clients:
 
+- **Account choice**, the third row of Protocol after Grant types and Groups claim: one toggle, **Ask
+  every time**, in the same place viewed and edited (saved with the rest under Edit/Save). On, every
+  sign-in to the client asks which account to use; see
+  [Applications](/docs/users/applications/#asking-which-account).
+- **Sign-in requirement**, a group of the client's settings between Protocol and Lifetimes (edited
+  with the rest under Edit/Save): **Second factor** (Require), **Methods** (Authenticator app,
+  Passkey; none on: the server's), **Passkeys** (Only with PIN or biometric), **Passkey alone**
+  (Refuse) and **Code by mail** (Refuse). Each only tightens the server's setting. A toggle the server
+  already enforces is shown on and disabled ("Required by the server"); a method or refusal the server
+  does not offer is shown off and disabled ("Not offered by the server", "Passkeys do not sign in alone
+  on this server"); the reason shows on pointing and is part of the toggle's accessible name. A stored
+  method the server no longer offers is marked **No longer counts**. See
+  [Applications](/docs/users/applications/#sign-in-requirement).
 - **Logo** card (needs `write` to change): **Change…** opens a searchable grid of "None" and the
   built-in logos, and **Upload image…** takes a PNG, JPEG or WebP. Each choice applies at once, without
   Edit/Save; see [Applications](/docs/users/applications/#logo).
@@ -226,6 +250,6 @@ The grant form only offers permissions you hold on the target, and only targets 
 ## Your own account in the admin app
 
 The top bar shows your picture and name. Its menu offers **My profile**, a light/dark switch (which
-carries over to My profile), and **Sign out**. Sign out leaves the administration only: your idp
-sign-in and My profile stay, and entering the admin app again asks you to confirm it's you. To end
-everything, sign out in My profile.
+carries over to My profile), and **Sign out**. Sign out ends the administration only and shows the
+sign-in page; My profile and your other applications stay signed in. Entering the admin app again is
+a new sign-in.

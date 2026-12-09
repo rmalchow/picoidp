@@ -62,6 +62,14 @@ describe('StatsPage', () => {
     expect(rows.find((r) => r.step === 'password_reset')!.cells).toEqual([null, null, 0, 3]);
   });
 
+  it('names the resume of a remembered sign-in "Resumed", with its success and failure', () => {
+    const resumed: Statistics = { ...stats({}, 2), series: [
+      { metric: 'resume', action: 'success', values: [4, 1] }, { metric: 'resume', action: 'failure', values: [0, 1] }] };
+    const row = totals(resumed).find((r) => r.step === 'resume')!;
+    expect(row.label).toBe('Resumed');
+    expect(row.cells).toEqual([5, 1, null, null]);
+  });
+
   it('shows the chart and totals of the chosen period, daily periods as UTC days', async () => {
     const { harness, api, el, router } = await setup('/statistics', [root(['read', 'write', 'admin'])]);
     expect(api.statistics).toHaveBeenLastCalledWith(expect.objectContaining({ bucket: 'hour' }));

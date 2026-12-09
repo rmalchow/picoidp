@@ -20,74 +20,133 @@ const (
 	msgBadLogout     = "This sign-out link is invalid."
 )
 
-// authorize is GET /oauth2/authorize: every protocol decision is oidc's (design.md Decision 6).
+// authorize is GET /oauth2/authorize: every protocol decision is oidc's (design.md Decision 6). It
+// judges only the browser's session for the request's client (per-app-sign-ins design.md
+// Decision 5), which the pages it renders show in their top bar.
 func (h *handler) authorize(w http.ResponseWriter, r *http.Request, st *state) {
-	var sess *auth.Session
-	if st.cur != nil {
-		sess = &st.cur.Session
+	sessionFor := func(app string) (*auth.Session, error) {
+		cur, err := h.auth.Session(r.Context(), st.cookie, app)
+		if err != nil {
+			return nil, err
+		}
+		st.app, st.cur, st.ret = app, cur, r.URL.RequestURI()
+		if cur == nil {
+			return nil, nil
+		}
+		return &cur.Session, nil
 	}
-	res, err := h.oidc.Authorize(r.Context(), r.URL.Query(), sess)
+	res, err := h.oidc.Authorize(r.Context(), r.URL.Query(), sessionFor)
 	if err != nil {
 		h.fail(w, r, err)
 		return
 	}
+	h.answerAuthorization(w, r, st, res)
+}
+
+// consent is POST /oauth2/consent, the consent page's form (client-consent design.md Decision 8):
+// oidc judges it, given whether its form token matches the browser token, and its answer is rendered
+// as the authorization endpoint renders one. Pages answering it belong to the sealed request's client:
+// st.ret is that request, its mark included, for the band, the theme and the top bar.
+func (h *handler) consent(w http.ResponseWriter, r *http.Request, st *state) {
+	sessionFor := func(app string) (*auth.Session, error) {
+		cur, err := h.auth.Session(r.Context(), st.cookie, app)
+		if err != nil {
+			return nil, err
+		}
+		st.app, st.cur = app, cur
+		if cur == nil {
+			return nil, nil
+		}
+		return &cur.Session, nil
+	}
+	res, err := h.oidc.Answer(r.Context(), r.PostForm.Get("request"), csrfOK(r, st.cookie), sessionFor, r.PostForm.Get("answer"))
+	st.ret = res.Request
+	switch {
+	case errors.Is(err, oidc.ErrConsentForm):
+		h.notice(w, r, st, http.StatusForbidden, msgFormExpired)
+	case err != nil:
+		h.fail(w, r, err)
+	default:
+		h.answerAuthorization(w, r, st, res)
+	}
+}
+
+// consentView is what the consent page shows: the client's name, one row per effective scope but
+// openid, and the sealed form value.
+type consentView struct {
+	Client string
+	Rows   []consentRow
+	Form   string
+}
+
+// consentRow is one row of the consent page: its scope (for the icon), its words, and what assistive
+// technology reads.
+type consentRow struct{ Scope, Word, Label string }
+
+// consentRows are the rows of the consent page, in the order of the scopes (oidc's), openid without one.
+var consentRows = map[string]consentRow{
+	"profile":        {"profile", "Name", "Name, username and picture"},
+	"email":          {"email", "Email", "Email"},
+	"groups":         {"groups", "Groups", "Groups"},
+	"offline_access": {"offline_access", "Stay signed in", "Stay signed in while you are away"},
+}
+
+// answerAuthorization renders the answer to an authorization request: of GET /oauth2/authorize, or
+// of the consent form's post on the request it carries.
+func (h *handler) answerAuthorization(w http.ResponseWriter, r *http.Request, st *state, res oidc.Result) {
 	switch res.Outcome {
 	case oidc.Invalid:
 		h.notice(w, r, st, http.StatusBadRequest, msgBadAuthorize)
 	case oidc.SignIn:
+		if res.Forced {
+			// No card and no resume: the user proves a factor now (remember-me design.md Decision 12).
+			redirect(w, "/login?prompt=login&return="+url.QueryEscape(res.URL))
+			return
+		}
 		redirect(w, "/login?return="+url.QueryEscape(res.URL))
 	case oidc.StepUp:
 		redirect(w, "/login/mfa?return="+url.QueryEscape(res.URL))
 	case oidc.SecondFactorNeeded:
 		// The way on is an enrolment link back to the request (enrolment-in-sign-in design.md).
-		pol, err := h.dir.Policy(r.Context())
+		req, err := h.requirementOf(r.Context(), res.URL)
 		if err != nil {
 			h.fail(w, r, err)
 			return
 		}
-		v := &view{st: st,
-			Notice: res.ClientName + " requires two-step sign-in. " + secondFactorWays(pol),
+		// What to add is the next page's choice, not a sentence here (sign-in-pages-situation).
+		v := &view{st: st, Return: res.URL,
+			Notice: res.ClientName + " requires two-step sign-in.",
 			Link:   enrolLink(auth.EnrolSecondFactor, res.URL), LinkText: "Set up two-step sign-in"}
 		if res.Passkey {
-			v.Notice, v.Link, v.LinkText = res.ClientName+" requires a passkey. Add one.", enrolLink(auth.EnrolPasskey, res.URL), "Add a passkey"
+			v.Notice, v.Link, v.LinkText = res.ClientName+" requires a passkey.", enrolLink(auth.EnrolPasskey, res.URL), "Add a passkey"
+			if req.MailFallback {
+				// The chooser: a passkey, and "Email me a code instead" for a user holding nothing
+				// that counts, as a fresh sign-in would offer.
+				v.Link = enrolLink(auth.EnrolSecondFactor, res.URL)
+			}
 		}
 		h.render(w, r, http.StatusForbidden, "notice", v)
 	case oidc.Proof:
 		// The admin entry needs a fresh proof: "Confirm it's you", back to the request.
 		redirect(w, enrolLink(auth.EnrolProof, res.URL))
 	case oidc.Denied:
-		h.render(w, r, http.StatusForbidden, "notice", &view{st: st,
-			Notice: "You have no access to " + res.ClientName + ". If you are signed in with the wrong account, sign out and try again.",
-			Link:   "/logout", LinkText: "Sign out"})
-	default:
+		// Signing out of this client only, back to its sign-in page, where another account can be used.
+		// The page shows the account refused instead of telling (sign-in-pages-situation design.md Decision 6).
+		h.render(w, r, http.StatusForbidden, "notice", &view{st: st, Return: res.URL, Denied: true,
+			Notice: "No access to " + res.ClientName,
+			Link:   "/logout?return=" + url.QueryEscape(res.URL), LinkText: "Sign out"})
+	case oidc.Consent:
+		cv := &consentView{Client: res.ClientName, Form: res.Form}
+		for _, sc := range res.Scopes {
+			if row, ok := consentRows[sc]; ok {
+				cv.Rows = append(cv.Rows, row)
+			}
+		}
+		h.render(w, r, http.StatusOK, "consent", &view{st: st, Consent: cv})
+	default: // Redirect, and Retry: back to the request a stale consent form carries
 		w.Header().Set("Location", res.URL)
 		w.WriteHeader(http.StatusSeeOther)
 	}
-}
-
-// secondFactorWays says what the second-factor methods switched on offer, as a sentence.
-func secondFactorWays(pol directory.SignInPolicy) string {
-	var add []string
-	if pol.On(directory.MethodTOTP) {
-		add = append(add, "an authenticator app")
-	}
-	if pol.On(directory.MethodPasskey) {
-		add = append(add, "a passkey")
-	}
-	out := ""
-	if len(add) > 0 {
-		out = "Add " + strings.Join(add, " or ")
-	}
-	if pol.On(directory.MethodMail) {
-		if out == "" {
-			return "Use a code by mail."
-		}
-		out += ", or use a code by mail"
-	}
-	if out == "" {
-		return ""
-	}
-	return out + "."
 }
 
 // enrolLink is the enrolment link adding wish and returning to ret.
@@ -95,7 +154,9 @@ func enrolLink(wish, ret string) string {
 	return "/login?enrol=" + wish + "&return=" + url.QueryEscape(ret)
 }
 
-// rpLogout is GET and POST /oauth2/logout, RP-initiated logout (design.md Decision 14).
+// rpLogout is GET and POST /oauth2/logout, RP-initiated logout (design.md Decision 14,
+// per-app-sign-ins design.md Decision 9): it names one session of the browser, by the hint's
+// audience and sid or else by client_id, and asks before it ends that session and its grants.
 func (h *handler) rpLogout(w http.ResponseWriter, r *http.Request, st *state) {
 	get := func(k string) string {
 		if r.Method == http.MethodPost {
@@ -110,9 +171,10 @@ func (h *handler) rpLogout(w http.ResponseWriter, r *http.Request, st *state) {
 		h.render(w, r, http.StatusBadRequest, "notice", &view{st: st, Notice: msgBadLogout, client: new(string)})
 		return
 	}
-	// 1. Which client?
+	// 1. Which client, and which session?
+	sid := ""
 	if hint != "" {
-		aud, err := h.oidc.LogoutHint(r.Context(), hint)
+		aud, hsid, err := h.oidc.LogoutHint(r.Context(), hint)
 		if errors.Is(err, oidc.ErrInvalidToken) || (err == nil && clientID != "" && clientID != aud) {
 			// Nothing verified names the client: the default theme.
 			h.render(w, r, http.StatusBadRequest, "notice", &view{st: st, Notice: msgBadLogout, client: new(string)})
@@ -121,11 +183,12 @@ func (h *handler) rpLogout(w http.ResponseWriter, r *http.Request, st *state) {
 			h.fail(w, r, err)
 			return
 		}
-		clientID = aud
+		clientID, sid = aud, hsid
 	}
 	themed := &clientID // the verified audience, else the given client_id
 	// 2. Where to go after?
-	target := "/login"
+	// The sign-in page after a sign-out offers the remembered account but never resumes it.
+	target, back := "/login?noresume=1", "/profile/"
 	if after != "" {
 		c, err := h.dir.ClientBySlug(r.Context(), clientID)
 		if errors.Is(err, directory.ErrNotFound) || (err == nil && !slices.Contains(c.PostLogoutURIs, after)) {
@@ -143,13 +206,35 @@ func (h *handler) rpLogout(w http.ResponseWriter, r *http.Request, st *state) {
 			}
 			target += sep + url.Values{"state": {state}}.Encode()
 		}
+		back = target
 	}
-	// 3. Ask, always: sign out of the idp, or, for a named client, stay signed in and leave only
-	// that application (rp-logout-asks).
+	// 3. The session named: the browser's session for the client, and with a hint only the one
+	// whose id is the hint's sid. Naming none the browser holds, nothing ends and nothing is asked.
+	var c directory.Client
+	if clientID != "" {
+		var err error
+		c, err = h.oidc.Client(r.Context(), clientID)
+		if err != nil && !errors.Is(err, directory.ErrNotFound) {
+			h.fail(w, r, err)
+			return
+		}
+		if err == nil {
+			cur, err := h.auth.Session(r.Context(), st.cookie, c.ID.String())
+			if err != nil {
+				h.fail(w, r, err)
+				return
+			}
+			if cur != nil && (hint == "" || cur.Session.ID.String() == sid) {
+				st.app, st.cur = c.ID.String(), cur
+				st.ret = "/oauth2/authorize?" + url.Values{"client_id": {c.Slug}}.Encode()
+			}
+		}
+	}
 	if st.cur == nil {
 		redirect(w, target)
 		return
 	}
+	// 4. Ask, always (rp-logout-asks): sign out of this application, or cancel.
 	if r.Method != http.MethodPost {
 		hidden := map[string]string{}
 		for k, v := range map[string]string{"id_token_hint": hint, "client_id": clientID, "post_logout_redirect_uri": after, "state": state} {
@@ -157,45 +242,27 @@ func (h *handler) rpLogout(w http.ResponseWriter, r *http.Request, st *state) {
 				hidden[k] = v
 			}
 		}
-		v := &view{st: st, Action: "/oauth2/logout", Hidden: hidden, client: themed}
-		if clientID != "" {
-			if c, err := h.dir.ClientBySlug(r.Context(), clientID); err == nil {
-				v.Leaving = c.Name
-			} else if !errors.Is(err, directory.ErrNotFound) {
-				h.fail(w, r, err)
-				return
-			}
-		}
-		h.render(w, r, http.StatusOK, "logout", v)
+		h.render(w, r, http.StatusOK, "logout", &view{st: st, Action: "/oauth2/logout", Hidden: hidden, client: themed, Leaving: c.Name})
 		return
 	}
-	if !h.signedIn(w, r, st) {
+	if r.PostFormValue("cancel") != "" {
+		// Nothing ends: back to the application, or to My profile.
+		redirect(w, back)
 		return
 	}
-	if r.PostFormValue("stay") != "" && clientID != "" {
-		c, err := h.dir.ClientBySlug(r.Context(), clientID)
-		if err == nil {
-			err = h.oidc.EndClientGrants(r.Context(), st.cur.Session.ID, c.ID)
-		}
-		if err != nil && !errors.Is(err, directory.ErrNotFound) {
-			h.fail(w, r, err)
-			return
-		}
-		// On to My profile, whose apps the user goes on with; the application is left already.
-		redirect(w, "/profile/")
+	if !csrfOK(r, st.cookie) {
+		h.notice(w, r, st, http.StatusForbidden, msgFormExpired)
 		return
 	}
-	// 4. End: the session and every sign-in made in it.
-	if err := h.oidc.EndSessionGrants(r.Context(), st.cur.Session.ID); err != nil {
+	// 5. End: the session and every sign-in made in it; the browser's other sessions stay.
+	holds, err := h.signOut(r, st.cur.User.ID, st.cur.Session.ID, st.cookie)
+	if err != nil {
 		h.fail(w, r, err)
 		return
 	}
-	if err := h.auth.Logout(r.Context(), st.cur.Session.ID); err != nil {
-		h.fail(w, r, err)
-		return
+	if !holds {
+		clearCookie(w)
 	}
-	clearCookie(w)
-	// 5. Redirect.
 	w.Header().Set("Location", target)
 	w.WriteHeader(http.StatusSeeOther)
 }

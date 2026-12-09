@@ -271,8 +271,12 @@ host in both layouts.
 - **THEN** the response redirects to `https://admin.idp.acmealias.org/admin/folders`
 
 #### Scenario: One host
-- **WHEN** `IDP_ADMIN_URL` is unset and `GET /api/session` arrives with a valid idp session
-- **THEN** the response names the session's user
+- **WHEN** `IDP_ADMIN_URL` is unset and `GET /api/session` arrives with a valid admin session
+- **THEN** the response names the admin session's user
+
+#### Scenario: One host, idp session alone
+- **WHEN** `IDP_ADMIN_URL` is unset and `GET /api/session` arrives with only a valid idp session cookie, whichever applications' sessions it names
+- **THEN** it is answered with 401
 
 #### Scenario: Health on the admin host
 - **WHEN** `IDP_ADMIN_URL` is set and `GET /readyz` arrives on the admin host while the database answers
@@ -295,11 +299,12 @@ host in both layouts.
 `default`, mapping fields of the default's settings to values, and `clients`, mapping client ids to the
 fields of that client's settings. A field of the default SHALL be any theme field or field of the sign-in
 setting, under its API name, except that the sign-up folder SHALL be `signup_folder`, given as an
-absolute folder path from the root folder, `second_factors` a list of methods, `[]` for none, and
+absolute folder path from the root folder, `second_factor_methods` and `admin_second_factor_methods`
+lists of methods, `[]` for none or, for the admin app, for the server's, and
 `theme_overridable`, naming the theme fields clients may override; a field of a client SHALL be a theme field. Every scalar field of the default SHALL also be
 configurable by the variable `IDP_SETTING_` followed by the field's name in upper case,
-`theme_overridable` and `second_factors` as a comma-separated list, `second_factors` also as `none`
-for the empty list; a variable SHALL take precedence over the file, and an
+`theme_overridable`, `second_factor_methods` and `admin_second_factor_methods` as a comma-separated
+list, `second_factor_methods` also as `none` for the empty list; a variable SHALL take precedence over the file, and an
 empty variable SHALL configure nothing. A logo or background SHALL be given as an absolute path to an
 image file. The file and the variables SHALL be read once, at start; an empty mapping SHALL configure
 nothing. The binary SHALL refuse to start, naming `IDP_SETTINGS_FILE`, when the file it names does not
@@ -311,31 +316,74 @@ or folder path, the built-in admin client's id, a field of the sign-in setting o
 under a client, saying that it is server-wide, a field in `theme_overridable` that is not a theme field,
 and a client field the default's configured `theme_overridable` does not let clients override; it SHALL
 refuse to start, naming the variable, on a variable `IDP_SETTING_…` naming no field or a value those rules
-refuse. Messages about the file SHALL NOT quote its content other than key paths, line numbers and the
+refuse. The field `admin_require_second_factor` SHALL be configurable only, never stored or written
+through the binary. The former fields `second_factors` and `passkey_sign_in`, in the file and as
+variables, SHALL refuse the start like any unknown field, the message spelling out the replacement of
+the value given: `none` or `[]` as `second_factor_required` false; a list as `second_factor_required`
+true and `second_factor_methods` the list without `mail`, with `mail_fallback` true where it named
+`mail`; `passkey_sign_in` as `passkey_first_factor`. The binary SHALL refuse to start, naming the
+configured sign-in fields, when the setting that applies, configured values laid over the stored ones,
+makes the server's or the admin app's requirement unmeetable. Messages about the file SHALL NOT quote its content other than key paths, line numbers and the
 value of a known setting being refused. A client id that names no client SHALL be logged as a warning and
 its fields skipped; a folder path that names no folder SHALL be logged as a warning and configure a
 folder that does not exist. Configuration SHALL NOT create, change or delete clients, users, groups or
 folders.
 
 #### Scenario: Default from the file
-- **WHEN** the settings file sets `default.second_factors: [passkey]` and `default.wordmark: ACME`
-- **THEN** the passkey is the only second factor on and every page's title ends in `· ACME`
+- **WHEN** the settings file sets `default.second_factor_methods: [passkey]` and `default.wordmark: ACME`
+- **THEN** the passkey is the only second-factor method and every page's title ends in `· ACME`
 
 #### Scenario: Variable over the file
-- **WHEN** the settings file sets `default.second_factors: []` and `IDP_SETTING_SECOND_FACTORS=totp,mail` is set
-- **THEN** the authenticator app and code by mail are the second factors on
+- **WHEN** the settings file sets `default.second_factor_methods: []` and `IDP_SETTING_SECOND_FACTOR_METHODS=totp,passkey` is set
+- **THEN** the authenticator app and the passkey are the second-factor methods
 
 #### Scenario: No second factor by variable
-- **WHEN** `IDP_SETTING_SECOND_FACTORS=none` is set
-- **THEN** no second factor is on and a password alone signs in
+- **WHEN** `IDP_SETTING_SECOND_FACTOR_REQUIRED=false` is set
+- **THEN** no second factor is required by the server, and a user holding none signs in to wiki with a password alone
+
+#### Scenario: Mail fallback by variable
+- **WHEN** `IDP_SETTING_MAIL_FALLBACK=true` is set
+- **THEN** a user holding no factor that counts for the target may pass a second-factor requirement with a mailed code
+
+#### Scenario: User verification by variable
+- **WHEN** `IDP_SETTING_SECOND_FACTOR_USER_VERIFICATION=true` is set
+- **THEN** a passkey counts as second factor only when it answered with PIN or biometric
+
+#### Scenario: Break-glass for the admin app
+- **WHEN** `IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR=false` is set and `second_factor_required` is off
+- **THEN** the admin app accepts a password alone, and the admin API refuses any write of `admin_require_second_factor`
+
+#### Scenario: Unmeetable floor refused
+- **WHEN** `IDP_SETTING_SECOND_FACTOR_METHODS=none` is set while `second_factor_required` is on and neither `passkey_first_factor` nor `mail_fallback` is on
+- **THEN** the binary refuses to start, naming `IDP_SETTING_SECOND_FACTOR_METHODS`
+
+#### Scenario: Unmeetable admin app refused
+- **WHEN** the settings file sets `default.admin_second_factor_methods: [passkey]` and `IDP_SETTING_SECOND_FACTOR_METHODS=totp` is set
+- **THEN** the binary refuses to start, naming both
 
 #### Scenario: Passkey sign-in by variable
-- **WHEN** `IDP_SETTING_PASSKEY_SIGN_IN=true` is set
+- **WHEN** `IDP_SETTING_PASSKEY_FIRST_FACTOR=true` is set
 - **THEN** passkeys can sign in on their own
 
+#### Scenario: Admin app by variable
+- **WHEN** `IDP_SETTING_ADMIN_SECOND_FACTOR_METHODS=passkey` is set
+- **THEN** only a passkey counts as second factor for the admin app
+
 #### Scenario: Unknown method
-- **WHEN** `IDP_SETTING_SECOND_FACTORS=sms` is set
-- **THEN** the binary refuses to start and the message names `IDP_SETTING_SECOND_FACTORS`
+- **WHEN** `IDP_SETTING_SECOND_FACTOR_METHODS=sms` or `IDP_SETTING_SECOND_FACTOR_METHODS=mail` is set
+- **THEN** the binary refuses to start and the message names `IDP_SETTING_SECOND_FACTOR_METHODS`
+
+#### Scenario: Former field by variable after the upgrade
+- **WHEN** `IDP_SETTING_SECOND_FACTORS=totp,passkey` is set
+- **THEN** the binary refuses to start, and the message says to set `IDP_SETTING_SECOND_FACTOR_REQUIRED=true` and `IDP_SETTING_SECOND_FACTOR_METHODS=totp,passkey` instead
+
+#### Scenario: No second factor by the former variable
+- **WHEN** `IDP_SETTING_SECOND_FACTORS=none` is set
+- **THEN** the binary refuses to start, and the message says to set `IDP_SETTING_SECOND_FACTOR_REQUIRED=false` instead
+
+#### Scenario: Former field in the file after the upgrade
+- **WHEN** the settings file sets `default.passkey_sign_in: true`
+- **THEN** the binary refuses to start, and the message says to set `default.passkey_first_factor: true` instead
 
 #### Scenario: Removed setting by variable
 - **WHEN** `IDP_SETTING_SIGN_IN=passkey` is set
@@ -358,7 +406,7 @@ folders.
 - **THEN** clients may override exactly the heading and the message of the theme
 
 #### Scenario: Sign-in field in the theme list
-- **WHEN** the settings file sets `default.theme_overridable: [heading, second_factors]`
+- **WHEN** the settings file sets `default.theme_overridable: [heading, second_factor_methods]`
 - **THEN** the binary refuses to start and the message names `default.theme_overridable`
 
 #### Scenario: Settings file missing
@@ -462,7 +510,7 @@ that apply. Configured values SHALL NOT be recorded in the audit trail.
 - **THEN** `/theme/{crm}.css` answers 404
 
 #### Scenario: Sign-in decision
-- **WHEN** the stored `second_factors` is empty and `IDP_SETTING_SECOND_FACTORS=totp` is set
+- **WHEN** the stored `second_factor_required` is false and `IDP_SETTING_SECOND_FACTOR_REQUIRED=true` is set
 - **THEN** an authorization from a session of `password` needs a second factor
 
 #### Scenario: Stored value returns
@@ -571,7 +619,8 @@ apps, in the browser's time zone.
 `IDP_AUDIT_CLIENT_ADDRESS` SHALL be `full`, `truncated` or `none`, default `full`, and SHALL govern the
 form in which the client address is written to the access log and to audit events: `full` the address,
 `truncated` its IPv4 /24 or IPv6 /48 prefix, `none` nothing. Any other value SHALL be refused at start.
-The setting SHALL NOT change the address used by the throttle or recorded on a session.
+The setting SHALL NOT change the address used by the throttle or recorded on a session or a remembered
+sign-in.
 
 #### Scenario: Truncated IPv4
 - **WHEN** `IDP_AUDIT_CLIENT_ADDRESS` is `truncated` and a request arrives from `203.0.113.7`
@@ -588,6 +637,10 @@ The setting SHALL NOT change the address used by the throttle or recorded on a s
 #### Scenario: Invalid value
 - **WHEN** the binary starts with `IDP_AUDIT_CLIENT_ADDRESS=hashed`
 - **THEN** it exits non-zero and the message names `IDP_AUDIT_CLIENT_ADDRESS`
+
+#### Scenario: Remembered sign-in keeps the address
+- **WHEN** `IDP_AUDIT_CLIENT_ADDRESS` is `none` and alice signs in from `203.0.113.7` with "Remember me"
+- **THEN** her remembered sign-in in My profile shows `203.0.113.7`, and its `remember.create` event contains no `203.0.113`
 
 ### Requirement: Database connections
 Each running process SHALL hold at most 16 connections to the database at a time.

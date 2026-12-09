@@ -133,6 +133,12 @@ func run(ctx context.Context, environ []string, out io.Writer) int {
 		log.Error("cannot configure the settings", "error", err)
 		return 1
 	}
+	// A configured sign-in setting nobody could meet refuses the start rather than locking
+	// everybody out (sign-in-requirement design.md Decision 1).
+	if err := dir.CheckMeetable(ctx); err != nil {
+		log.Error("cannot start", "error", err)
+		return 1
+	}
 	// Passkeys may not sign in on their own (the built-in, or configured so): no session or grant
 	// made without a password survives the start (one-sign-in-setting design.md Decision 5).
 	if err := dir.EndPasswordlessIfOff(ctx); err != nil {

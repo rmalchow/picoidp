@@ -14,8 +14,8 @@ Signing in takes two pages:
 
 1. **Username or email**: either works. Anything with an `@` is treated as an email address. Upper or
    lower case does not matter. Press **Continue**.
-2. **Enter your password**: the page shows the name you typed, with **Not you?** to go back and type
-   another. Your password manager fills the password for that name. **Forgot your password?** is here.
+2. **Enter your password**: the name you typed sits at the top of the card, with its first letter in a
+   circle and a ‹ in front; press it to go back and type another (screen readers call it "Not alice?"). Your password manager fills the password for that name. **Forgot your password?** is here.
    (An account with no password yet gets **Check your email** here instead; see
    [Codes by email](#codes-by-email).)
 
@@ -24,10 +24,12 @@ shows when the password is refused. The first page can be sent 30 times a minute
 address; after that it says "Too many attempts" until the minute is over. The name is remembered for
 15 minutes; after that the second page sends you back to the first.
 
-If you have set up two-step sign-in, the next page ("Confirm it's you") asks for your second factor.
-If the application needs something you do not have yet, the sign-in then asks you to **add it**
-(see [Adding a factor while signing in](#adding-a-factor-while-signing-in)). After that you are sent
-back to the application that asked.
+If you have set up two-step sign-in, the next page ("Confirm it's you") asks for your second factor,
+**at every sign-in**, also where neither the idp nor the application requires one: once you hold a
+factor, your password alone never gets you in. You pick one of the factors you hold. If the
+application needs something you do not have yet, the sign-in then asks you to **add it** (see
+[Adding a factor while signing in](#adding-a-factor-while-signing-in)). After that you are sent back
+to the application that asked.
 
 When an application sent you, the top of the sign-in card shows **that application's logo and name**
 (for example Jellyfin's logo and "Jellyfin"), and keeps showing it on the second step, the code
@@ -55,12 +57,12 @@ field for it:
   used a **recovery code**, or you chose **Email me a code instead** (see [Adding a factor while signing in](#adding-a-factor-while-signing-in)).
 
 The code is valid for **10 minutes**, works once, and only in the browser that asked for it: a code
-from a sign-in started elsewhere is not accepted. The page's first line says why (to reset your
-password, no password yet, to make sure it's you, or your second step); it never shows the address.
+from a sign-in started elsewhere is not accepted. The page says only "Check your email", with the name
+you typed at the top: you just did what sent the code. It never shows the address, and only a refused
+code mentions the 10 minutes.
 **Send a new code** sends another (at most one per minute and a few a day; only the newest works).
 The page says the same whether or not a mail went out: "If we can reach your address, a new code is
-on its way (at most one a minute, a few a day). Use the newest code you got, and check your spam
-folder." After five wrong entries the code stops working; ask for a new one. The mail has no link, only
+on its way. Use the newest one." No mail? Check your spam folder. After five wrong entries the code stops working; ask for a new one. The mail has no link, only
 the code ("Someone asked to sign in as you … Your code is …").
 
 ### Confirming your email address
@@ -106,18 +108,18 @@ confirms the address as well.
 A new account created by an administrator has no password yet. You get a mail "Welcome to …: your account is ready"
 telling you where to sign in; it contains no link to click with a secret in it. Sign in with your
 username or address: instead of the password page you get **Check your email**, enter the code, then
-**Choose a password** (it also tells you your username) ("At least 8 characters. Not your name or email.") and you are signed in. This
+**Choose a password** (your username sits at the top of the card; the rule, "At least 8 characters. Not your name or email.", under the field) and you are signed in. This
 also confirms your address. Codes go to an unconfirmed address only for **7 days** after your
 administrator set it; after that, ask them to use **Send sign-in**, which sends the mail again and
 opens another 7 days.
 
 ## Adding a factor while signing in
 
-What the idp requires (a second factor, or a passkey; see [Sign-in policy](/docs/users/sign-in-policy/))
-is added **during the sign-in**, after you have proved everything you already hold: your password (or
-a mailed code), then your authenticator or passkey if you have one. Only then does **Set up two-step
-sign-in** (or **Add a passkey**) offer what is missing, only the methods your administrators have
-switched on:
+What the idp or the application you sign in to requires (a second factor, a passkey, or a passkey
+with PIN or biometric; see [Sign-in policy](/docs/users/sign-in-policy/)) is added **during the
+sign-in**, after you have proved everything you already hold: your password (or a mailed code), then
+your authenticator or passkey if you have one. Only then does **Set up two-step sign-in** (or **Add a
+passkey**) offer what is missing, only the methods that count for that application:
 
 1. **Add an authenticator app**: scan the QR code (or "Can't scan? Show the key", shown in groups of
    four letters; type them with or without the spaces), enter the code the
@@ -128,9 +130,16 @@ switched on:
 3. If it is your **first** second factor, **Save your recovery codes** shows ten codes once. **Copy**
    them (or select them) somewhere safe, tick **Yes, I stored these safely**, then **I saved them**.
 
-Where your administrators allow codes by mail and you hold neither an authenticator app nor a
-passkey, **Email me a code instead** under those choices mails you a six-digit code; typing it
-finishes this sign-in without adding anything, and your next sign-in offers the same choice again.
+Where your administrators allow codes by mail, the application does not refuse them, and you hold
+**nothing that counts** for that application (no factor at all, or only one it does not accept, for
+example an authenticator app where only passkeys count), **Email me a code instead** beside those
+choices mails you a six-digit code; typing it finishes this sign-in without adding anything, and your
+next sign-in offers the same choice again. It is never offered when you hold a factor that counts:
+that factor is asked instead.
+If this sign-in already mailed you a code that you typed less than 5 minutes ago (the code for an
+account without a password, or the one confirming your address), that code counts instead: the
+sign-in simply finishes, without a second mail. It does not count once you have picked an
+authenticator app or a passkey.
 
 Before anything is added, **Check your email** may ask for a code: when your address is not confirmed,
 when you signed in with your password alone and are adding your first second factor, or after you
@@ -141,6 +150,14 @@ does not ask again.
 Every factor added signs out your other sessions, ends applications' long-lived access, and mails
 you "Your sign-in settings changed". A thief who has only your password stops at your second factor
 or at the mailed code; he cannot add a passkey of his own.
+
+### When you can't sign in to an application
+
+If the application needs a second factor, you do not have one that counts there, and the sign-in has
+nothing it could offer you to add (no method the application and the idp both accept, no code by mail
+for you), the sign-in stops on a short page: **Can't sign in to GitLab** (the application's name),
+with **Back to sign-in**. You are not signed in. Nothing you do in the sign-in changes this: ask an
+administrator. Other applications may still let you in.
 
 **Lost your phone or key?** Use a recovery code at "Confirm it's you". After the mailed code the
 sign-in offers to set up your new phone or key; **Skip, sign me in** skips it when the idp does not require one (**Stop signing in** ends the sign-in instead). A new
@@ -179,6 +196,10 @@ add one, and after a recovery code the sign-in offers a replacement right away.
 
 When a sign-in asks you to add a passkey, it asks a name you will recognise ("MacBook", "YubiKey
 blue") and your browser's prompts. You can have up to 20 and rename or remove them in My profile.
+
+When a passkey is asked as your second step, your browser is asked for its PIN, fingerprint or face
+where the passkey has one ("preferred"); a security key without a PIN is simply touched. Where an
+application accepts only a passkey with PIN or biometric, adding a passkey for it insists on that.
 
 Each passkey's line says what it counts as: **two factors** when it has answered with its PIN,
 fingerprint or face (it can sign in on its own, where your administrators allow that), **second
@@ -221,46 +242,193 @@ how many unused codes you have left.
 
 ## When an application demands more
 
-The idp may require two-step sign-in, or a passkey when that is the only second factor it accepts,
-the same for every application, and an application may ask for two-step sign-in itself; see
-[Sign-in policy](/docs/users/sign-in-policy/). What you see:
+The idp may require two-step sign-in everywhere, and each application may ask for more on top: a
+second factor where the idp asks none, only a passkey, or a passkey with PIN or biometric; see
+[Sign-in policy](/docs/users/sign-in-policy/). The admin app always requires a second factor. What
+you see:
 
 | Situation | What happens |
 |---|---|
 | You have the required factor but did not use it in this session | "Confirm it's you" asks only for the second factor (the **step-up**), not for your password again, then takes you on. "Sign in again" there starts over instead. |
-| A passkey is required and you have one | The second step offers **only** your passkey (and your recovery codes, if any remain) and says "This server accepts only a passkey here." If you lost your passkey, use a recovery code there, then add a new passkey in the same sign-in. |
-| The idp no longer accepts the factor you hold (its method was switched off) | The second step still asks for it (a factor you hold is never skipped), then asks you to add one the idp accepts. |
-| You hold neither an authenticator app nor a passkey, and codes by mail are allowed | After your password, **Email me a code instead** appears under "Add an authenticator app" and "Add a passkey". The code (at most one a minute, ten a day) counts as your second factor for this sign-in. |
+| A passkey is required and you have one | The second step offers **only** your passkey (and your recovery codes, if any remain) and says "Only a passkey is accepted here." If you lost your passkey, use a recovery code there, then add a new passkey in the same sign-in. |
+| The application does not accept the factor you hold (its method was switched off, or the application counts only another one) | The second step still asks for it (a factor you hold is never skipped), then asks you to add one that counts there. |
+| A passkey with PIN or biometric is required, and yours is a security key you only touch | The touch is accepted as the factor you hold; the sign-in then asks you to add a passkey that answers with PIN, fingerprint or face (or an authenticator app, where that counts). |
+| You hold nothing that counts there, and codes by mail are allowed for it | After your password, **Email me a code instead** appears beside "Add an authenticator app" and "Add a passkey". The code (at most one a minute, ten a day) counts as your second factor for this sign-in. A code you typed in this sign-in less than 5 minutes ago counts the same way, so no second mail is sent. |
 | You do not have the required factor at all | When you sign in, the sign-in asks you to add it before taking you on. Already signed in, a page says a second factor (or a passkey) is needed, with a link that runs the sign-in for your account and adds it. |
+| Nothing you could add would count there | **Can't sign in to …**, see [above](#when-you-cant-sign-in-to-an-application). |
 
-My profile itself never demands a second factor, so you can always get in; it adds none either: the
-next sign-in to an application that needs one asks you to add it.
+**My profile** follows the idp's own setting, not any application's. Where the idp requires a second
+factor, signing in to My profile asks you to add one if you have none; where it does not, a password
+gets you in. If the setting was raised after you signed in, My profile sends you to sign in again
+(your applications keep working until they ask themselves). My profile adds no factor itself: the
+sign-in does.
 
 ## Sessions
 
-Signing in creates a **session** in that browser. While it lasts, other applications that use the idp
-let you in without asking again (unless they demand a stronger sign-in).
+A sign-in is for **one application**: My profile, the admin app, or one of the applications that use
+the idp. Signing in creates a **session** for that application in that browser. Another application
+asks you to sign in again, even while My profile is open in the next tab. A morning in one browser:
+
+| You | What you see |
+|---|---|
+| open My profile | the sign-in page; then My profile |
+| open the wiki from My apps | the sign-in page, with the wiki's name on it; then the wiki |
+| the wiki refreshes its access in the background | nothing |
+| open Grafana from the wiki | the sign-in page for Grafana |
+| sign out in the wiki | "Sign out of Wiki?"; My profile and Grafana stay signed in |
+
+This is on purpose: signing in to change your picture does not sign you in to everything else, unless
+you tick **Remember me** (next section).
 
 A session ends:
 
-- after a period without use (by default 8 hours);
+- after a period without use of *that* application (by default 8 hours): each application's session
+  idles on its own, however busy you are in another;
 - at the latest some time after you signed in (by default 7 days), however active you are;
-- when you sign out (**Sign out** asks for confirmation);
-- when you end it from My profile › Security › Sessions;
-- when a new password is set, or a factor is added or removed (the browser it was done in stays
-  signed in), or when your account is disabled or expires.
+- when you sign out of that application (**Sign out** asks "Sign out of …?"); the browser's other
+  sessions stay;
+- when you end it from My profile › Security › Sign-ins;
+- when someone else signs in in the same browser: every session of yours in that browser ends;
+- when a new password is set, or a factor is added or removed (the session it was done in stays
+  signed in; that browser's other applications sign out too), or when your account is disabled or
+  expires.
 
 Your operator may have chosen other times than the defaults.
 
-My profile › Security › **Sessions** lists your sessions with when they signed in, when they were last
-used, the network address, and the browser and system in words ("Firefox 161 on Linux"). The one you
-are using is marked **This session**. Ending another session signs that browser out; ending your own
-signs you out here.
+> **Shared computer:** signing out ends one application. To leave nothing behind, sign out of each,
+> or close the browser.
+
+### Remember me
+
+Below the password field there is a **Remember me** box (also on the first page, and on the page where
+you choose a new password). Tick it, and this browser remembers your sign-in for **7 days after you
+last used it**: the wiki, Grafana or My profile then open without asking, for as long as you keep
+coming back within a week. The same week with the box ticked:
+
+| You | What you see |
+|---|---|
+| open My profile, sign in with Remember me ticked | the sign-in page; then My profile |
+| close the browser, open it again, open the wiki | a short "Sign in" page with your name, then the wiki |
+| open the admin app | the sign-in page with your name on a card: press it to continue |
+| nothing for 8 days | the sign-in page; the browser forgot you |
+
+What it remembers is **one browser**, and it cannot be copied: when you tick the box, the browser makes
+a key that never leaves it (WebCrypto, kept in the browser's site storage). The page appears only where
+the browser can keep such a key; without JavaScript, or in a browser that refuses site storage, there
+is no box. Whatever you sign in with counts again when the browser remembers you: a sign-in with your
+password and authenticator app opens applications that need both. A code by email is not remembered.
+
+The sign-in page of a remembered browser shows your name on a **card** above the name field:
+
+- **press the card** to continue as you;
+- **×** beside it forgets you on this browser: the browser stops remembering you, and every
+  application you are signed in to in this browser signs out;
+- type another name in the field below to sign in as someone else (with Remember me ticked, the browser
+  then remembers that person instead of you).
+
+The page continues by itself, without the card, when an application sent you and nothing speaks
+against it. It shows the card instead:
+
+- for the admin app, always;
+- for an application that asks which account to use: the account choice (next section);
+- after you signed out (of an application or of My profile), so that signing out does not sign you
+  straight back in;
+- when someone else is signed in in this browser, or you are already signed in to that application;
+- when the application asks for a fresh sign-in (it says "sign in again" in its own way), or for a
+  sign-in more recent than yours; pressing the card then asks for your password;
+- for My profile, when the server requires more than you signed in with: pressing the card then asks
+  for your password;
+- when this network address tried too often in the last minute.
+
+Your browser forgets you, and the next sign-in asks for your password again, when: you press × or
+**Forget this browser**; 7 days pass without use; your password is changed or a factor is added or
+removed in another browser (the browser where you made the change keeps remembering you); your account
+is disabled or expires; you clear the browser's site data (cookies or storage) for the idp.
+
+While the email address of your account is not confirmed, the browser stays remembered but does not
+let you in by itself: the sign-in page shows your card, and pressing it asks for your password and a
+code by email, which confirms the address.
+
+> **Shared computer:** do not tick Remember me. If you did, press × on the sign-in page, or
+> **Forget this browser** in My profile, before you leave.
+
+My profile › Security › **Sign-ins** lists your sessions, one per application and browser, each named
+by its application ("My profile", "Administration", an application's name), with the browser and
+system in words ("Firefox 161 on Linux"), the network address, and when it signed in and was last
+used. Those of the browser you are using are marked **This browser**. **End** signs that application
+out in that browser; ending My profile's session of this browser signs you out here.
+
+Above them, one **Remembered** entry for each browser that remembers you, with the browser and
+system and the date it forgets you if unused. **Forget this browser** on this browser's entry works
+like × on the sign-in page; **Forget** on another browser's makes that browser ask for your password
+next time.
 
 > **Caveat:** Applications that asked for long-lived access (`offline_access`, typical for mobile
-> apps and sync clients) keep working after your session ends or you sign out. They stop when a new
-> password is set, when a factor is added or removed, when an administrator disables the account, or
-> when the application itself signs out.
+> apps and sync clients) keep working after their session runs out. Signing out of the application,
+> or ending its entry in Sign-ins, ends the long-lived access made in that session too. It also stops
+> when a new password is set, when a factor is added or removed, or when an administrator disables
+> the account.
+
+### Applications that ask which account
+
+Some applications are set to **ask every time** (an administrator's choice, or the application asks
+for it itself). There the idp does not sign you in by itself, even when your browser remembers you or
+you are already signed in to that application: it shows the **account choice**, the application's name
+and one card per account this browser can continue as, then a dashed card **+ Another account**.
+
+| Your browser holds | The account choice shows |
+|---|---|
+| alice remembered | alice's card with its ×, + Another account |
+| alice remembered, deploy-bot signed in to this application | alice's card with its ×, deploy-bot's card, + Another account |
+| nobody remembered, bob signed in to this application | bob's card, + Another account |
+| nothing for this application (nobody remembered, or signed in elsewhere only) | no choice: the sign-in page |
+
+- **Press a card** to continue as that account. alice's card resumes her remembered sign-in (or uses
+  her session for this application); the card of the account signed in to this application uses that
+  session. If the application needs more (a second factor, a fresh sign-in), that follows as usual.
+- **+ Another account** opens the sign-in page for this application without any card, with **Back** at
+  the top to return to the choice. Sign in as anyone:
+  - without **Remember me**, the new sign-in is for this application only; the remembered account
+    (alice) stays remembered and is offered again next time;
+  - with **Remember me** ticked, the new account becomes the browser's remembered one and alice's
+    ends.
+- **×** forgets the remembered account, as on the sign-in page.
+
+You choose once per visit: after your choice, the second factor, an enrolment or "Confirm it's you"
+follow without asking again. The next time the application sends you to the idp, it asks again.
+
+One person per browser still holds: choosing another account ends the first account's sessions in
+this browser **when the new sign-in completes** (not when you open + Another account). Back in the
+wiki, alice then sees her card instead of the wiki; pressing it signs her back in, and ends the other
+account's sessions in turn.
+
+> The account choice guards against **mistakes** (continuing as yourself where you meant the service
+> account), not against another person at the same browser: anybody at your unlocked browser can press
+> your card. Against that, **Sign out** and **×** are the tools, as before.
+
+### Allowing an application
+
+The first time you sign in to an application that asks for consent, the idp shows, after the sign-in
+and before handing you over: the application's name at the top, an arrow, your own card, and one row
+per thing the application will get:
+
+| Row | The application gets |
+|---|---|
+| Name | your display name, username, given and family name, and your picture |
+| Email | your email address and whether it is confirmed |
+| Groups | the groups of yours it lists |
+| Stay signed in | a token that keeps you signed in to it while you are away |
+
+Every application also gets your permanent id, which the card stands for. **Allow** sends you on and
+remembers your answer for this application, on every device; **Deny** sends you back to the
+application, which is told you refused, and remembers nothing.
+
+- You are asked again only when the application wants more than you allowed before, or asks to be
+  allowed again.
+- If the card shows somebody else (a shared browser), use **Sign out** in the menu at the top.
+- Applications your administrators set to *implicit consent* (usually the ones they run for you)
+  never ask.
+- Take an answer back under [Allowed apps](#allowed-apps).
 
 ## My profile
 
@@ -306,7 +474,16 @@ narrow screen). Nothing changes until you click **Edit**, and nothing is sent un
 There is nothing to add here: second factors are added when a sign-in asks for one. **Change
 password** is a link into the sign-in; My profile itself only removes, renames passkeys and issues new
 recovery codes (see [Removing, and "Confirm it's you"](#removing-and-confirm-its-you)). Below that,
-your **Sessions**, as described above.
+your **Sign-ins**, as described above.
+
+#### Allowed apps
+
+The applications you allowed on the [consent page](#allowing-an-application), each with its logo, its
+name, an icon for each thing it gets (hover or a screen reader names them) and the date of your
+latest Allow that added something. **Revoke**, after a confirmation, takes the answer back: the
+application's sign-ins (and its refresh tokens) end at once, on every device, and the next time it
+sends you to the idp it asks again. Your sign-in at the idp itself stays (see **Sign-ins** to end
+that). Applications that never ask are not listed.
 
 ### Administration link
 
@@ -315,7 +492,7 @@ offers **Administration** as its first item, which opens the admin app.
 
 ## New accounts by sign-up
 
-If your organisation lets people register themselves, the sign-in page shows "No account? Create one".
+If your organisation lets people register themselves, the sign-in page shows "Create account".
 The form asks only your username, email address and display name, and mails you a link valid for 24
 hours. The link creates the account and continues as a sign-in: **Choose a password**, then what the
 idp requires (see [Adding a factor while signing in](#adding-a-factor-while-signing-in)). See

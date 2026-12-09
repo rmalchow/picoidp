@@ -1,0 +1,20 @@
+digraph G {
+graph [rankdir=TB, fontname="Helvetica", fontsize=11, nodesep=0.28, ranksep=0.32, bgcolor="transparent", pad=0.1];
+node [shape=box, style="rounded", fontname="Helvetica", fontsize=11, color="#8a93a3", margin="0.18,0.06"];
+edge [fontname="Helvetica", fontsize=10, color="#8a93a3", arrowsize=0.7];
+pw [label="/login/password", style="rounded,bold"];
+f [label="Forgot your password?"];
+mail [label="sign-in code\n(verified addresses only;\nevery name answered alike)", shape=note, style="", color="#b7791f", fontcolor="#b7791f"];
+code [label="enter the code", style="rounded,bold"];
+held [label="holds a\nsecond factor?", shape=diamond, style="", margin="0.02,0.02", fontsize=10];
+mfa [label="/login/mfa", style="rounded,bold"];
+newpw [label="Choose a password", style="rounded,bold"];
+ends [label="other sessions (remembered too)\nand offline sign-ins end;\nmail: sign-in settings changed"];
+cont [label="continue sign-in at\n\"requirement met?\" (flow 2)", style="rounded,dashed", color="#2f5fd0", fontcolor="#2f5fd0"];
+
+pw -> f -> mail -> code -> held
+held -> mfa [label="yes"]
+held -> newpw [label="no"]
+mfa -> newpw
+newpw -> ends -> cont
+}

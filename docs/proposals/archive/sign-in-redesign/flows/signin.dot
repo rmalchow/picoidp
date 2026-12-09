@@ -1,0 +1,61 @@
+digraph G {
+graph [rankdir=TB, fontname="Helvetica", fontsize=11, nodesep=0.28, ranksep=0.32, bgcolor="transparent", pad=0.1];
+node [shape=box, style="rounded", fontname="Helvetica", fontsize=11, color="#8a93a3", margin="0.18,0.06"];
+edge [fontname="Helvetica", fontsize=10, color="#8a93a3", arrowsize=0.7];
+login [label="/login\n[remembered: Continue as alice ×]\nname (+ passkey button\nif passkey_first_factor)", style="rounded,bold"];
+pk [label="Passkey as first factor\n(with PIN / biometric)"];
+res [label="resume alice (flow 14)", style="rounded,dashed", color="#2f5fd0", fontcolor="#2f5fd0"];
+fgt [label="×: remembered sign-in ends,\npage shows the name field only"];
+which [label="account has a\nfirst factor?", shape=diamond, style="", margin="0.02,0.02", fontsize=10];
+mailS [label="sign-in code", shape=note, style="", color="#b7791f", fontcolor="#b7791f"];
+code [label="/login/code\nenter the code", style="rounded,bold"];
+pw [label="/login/password\npassword", style="rounded,bold"];
+forgot [label="Forgot password (flow 3)", style="rounded,dashed", color="#2f5fd0", fontcolor="#2f5fd0"];
+pwok [label="password\ncorrect?", shape=diamond, style="", margin="0.02,0.02", fontsize=10];
+wrong [label="same page, same message\n(401; unknown names alike)", color="#c0392b", penwidth=1.4, fontcolor="#c0392b"];
+held [label="holds a\nsecond factor?", shape=diamond, style="", margin="0.02,0.02", fontsize=10];
+mfa [label="/login/mfa\nONE of: TOTP · a passkey · recovery code\n(user's pick)", style="rounded,bold"];
+rec [label="recovery code used\n(confirm code follows)"];
+newpw [label="Choose a password", style="rounded,bold"];
+verified [label="address\nverified?", shape=diamond, style="", margin="0.02,0.02", fontsize=10];
+mailC [label="confirm code\n(skipped if a mail code\nwas accepted ≤ 5 min ago)", shape=note, style="", color="#b7791f", fontcolor="#b7791f"];
+need [label="flow's factors meet\nthe target's requirement?", shape=diamond, style="", margin="0.02,0.02", fontsize=10];
+enrol [label="Enrolment (flow 7)", style="rounded,dashed", color="#2f5fd0", fontcolor="#2f5fd0"];
+remember [label="Remember me ticked\n(and the browser can\nhold a key)?", shape=diamond, style="", margin="0.02,0.02", fontsize=10];
+remS [label="the browser's remembered sign-in\n(replaces any earlier one)\nbrowser key registered, sliding 7 d\n+ a sign-in for this app", color="#2f8f4e", penwidth=1.6, fontcolor="#2f8f4e"];
+tmpS [label="sign-in for this app only\nbrowser-session cookie, 8 h idle", color="#2f8f4e", penwidth=1.6, fontcolor="#2f8f4e"];
+ret [label="Return target\n(application request, My profile, …)", shape=box, style="rounded,filled", fillcolor="#2f8f4e22"];
+
+login -> which [label="name"]
+login -> pk [label="passkey"]
+login -> res [label="Continue as alice"]
+login -> fgt [label="×"]
+fgt -> login
+which -> mailS [label="no password, no first-factor passkey,\naddress may get codes"]
+which -> pw [label="otherwise\n(and every unknown name)"]
+mailS -> code
+code -> held
+pw -> pwok
+pw -> forgot [style=dashed]
+pwok -> wrong [label="no"]
+pwok -> held [label="yes"]
+pk -> verified [label="counts as two factors"]
+held -> mfa [label="yes: one is asked\neven if not required"]
+held -> newpw [label="no, after a code"]
+held -> verified [label="no, after a password"]
+mfa -> rec [label="recovery"]
+mfa -> newpw [label="after a code"]
+mfa -> verified [label="TOTP / passkey"]
+rec -> mailC
+newpw -> verified
+verified -> mailC [label="no"]
+verified -> need [label="yes"]
+mailC -> need
+need -> enrol [label="no"]
+need -> remember [label="yes"]
+enrol -> remember
+remember -> remS [label="yes"]
+remember -> tmpS [label="no"]
+remS -> ret
+tmpS -> ret
+}

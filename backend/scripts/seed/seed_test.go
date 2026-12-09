@@ -91,6 +91,9 @@ func TestSeed(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		if wiki.ImplicitConsent {
+			t.Error("the seed's wiki does not ask for consent")
+		}
 		if ps, err := dir.Find(ctx, directory.ObjectQuery{PrincipalOf: &wiki.ID, Allowed: directory.Unrestricted(), Limit: 10}); err != nil || ps.Total != 2 {
 			t.Errorf("wiki's principals: %v %v", ps, err)
 		}
@@ -108,8 +111,9 @@ func TestSeed(t *testing.T) {
 		if st, err := dir.Settings(ctx, wiki.ID); err != nil || st.Theme.BackgroundType != "image/jpeg" || st.Theme.Accent != "" {
 			t.Errorf("wiki's theme: %+v %v", st.Theme, err)
 		}
-		// The sign-in setting: the built-in second factors.
-		if p, err := dir.Policy(ctx); err != nil || !slices.Equal(p.SecondFactors, directory.BuiltinSecondFactors) || p.PasskeySignIn {
+		// The sign-in setting: the built-ins.
+		if p, err := dir.Policy(ctx); err != nil || !slices.Equal(p.SecondFactorMethods, []string{directory.MethodTOTP, directory.MethodPasskey}) ||
+			!p.SecondFactorRequired || p.MailFallback || p.PasskeyFirstFactor || !p.AdminRequireSecondFactor {
 			t.Errorf("sign-in setting: %+v %v", p, err)
 		}
 		// The sign-up example: sign-up open into signups with approval; uma approves.

@@ -102,6 +102,10 @@ export interface ClientObj extends Common {
   launch_url: string;
   send_groups: boolean;
   groups_format: 'name' | 'path';
+  /** Every authorization request asks which account to use (the account choice). */
+  ask_every_time: boolean;
+  /** Never asks for consent: the user is taken to have allowed every scope it requests. */
+  implicit_consent: boolean;
   access_token_ttl: number | null;
   online_ttl: number | null;
   offline_idle_ttl: number | null;
@@ -110,6 +114,24 @@ export interface ClientObj extends Common {
   logo: string;
   /** Host-relative URL of the logo, `null` without one. */
   logo_url: string | null;
+  /** The client's sign-in requirement: what it adds to the server's setting. */
+  require_second_factor: boolean;
+  /** The methods that count here, among the server's; [] for the server's. */
+  second_factor_methods: SecondFactor[];
+  require_user_verification: boolean;
+  refuse_passkey_alone: boolean;
+  refuse_mail_fallback: boolean;
+  /** The server's setting at the time of the answer, whatever the caller may read of it. */
+  server_requirement: ServerRequirement;
+}
+
+/** The server's sign-in setting as a client answer gives it. */
+export interface ServerRequirement {
+  second_factor_required: boolean;
+  second_factor_methods: SecondFactor[];
+  second_factor_user_verification: boolean;
+  passkey_first_factor: boolean;
+  mail_fallback: boolean;
 }
 
 /** An object of the directory as the admin API renders it, with the caller's permissions on it. */
@@ -283,19 +305,42 @@ export type ThemeImageField = 'logo' | 'background';
 export type ThemeField = ThemeText | ThemeImageField;
 
 /** A second-factor method of the sign-in setting. */
-export type SecondFactor = 'totp' | 'passkey' | 'mail';
+export type SecondFactor = 'totp' | 'passkey';
 /** Every second-factor method, in canonical order: lists of them are always built in this order. */
-export const SECOND_FACTORS: readonly SecondFactor[] = ['totp', 'passkey', 'mail'];
+export const SECOND_FACTOR_METHODS: readonly SecondFactor[] = ['totp', 'passkey'];
 
-/** A field of the server-wide sign-in setting. */
-export type PolicyField = 'second_factors' | 'passkey_sign_in' | 'allow_signup' | 'require_approval' | 'signup_folder_id';
-export const POLICY_FIELDS: readonly PolicyField[] = ['second_factors', 'passkey_sign_in', 'allow_signup', 'require_approval', 'signup_folder_id'];
+/** A stored field of the server-wide sign-in setting. */
+export type PolicyField =
+  | 'passkey_first_factor' | 'second_factor_required' | 'second_factor_methods' | 'second_factor_user_verification' | 'mail_fallback'
+  | 'admin_second_factor_methods' | 'admin_require_user_verification' | 'admin_refuse_passkey_alone' | 'admin_refuse_mail_fallback'
+  | 'allow_signup' | 'require_approval' | 'signup_folder_id';
+export const POLICY_FIELDS: readonly PolicyField[] = [
+  'passkey_first_factor', 'second_factor_required', 'second_factor_methods', 'second_factor_user_verification', 'mail_fallback',
+  'admin_second_factor_methods', 'admin_require_user_verification', 'admin_refuse_passkey_alone', 'admin_refuse_mail_fallback',
+  'allow_signup', 'require_approval', 'signup_folder_id',
+];
+/** A field configuration may set: the stored ones, and the break-glass `admin_require_second_factor`. */
+export type ConfiguredField = PolicyField | 'admin_require_second_factor';
 
 /** What applies, the built-ins included. */
 export interface EffectivePolicy {
-  /** The second-factor methods that count; while any, every sign-in needs one; empty: the password alone suffices. */
-  second_factors: SecondFactor[];
-  passkey_sign_in: boolean;
+  /** A passkey with user verification signs in on its own. */
+  passkey_first_factor: boolean;
+  /** Every sign-in where an application adds nothing needs a second factor. */
+  second_factor_required: boolean;
+  /** The second-factor methods that count and may be added; empty: none. */
+  second_factor_methods: SecondFactor[];
+  /** A passkey counts only with a PIN or biometric. */
+  second_factor_user_verification: boolean;
+  /** A mailed code stands in for users holding no factor that counts. */
+  mail_fallback: boolean;
+  /** The admin app requires a second factor: only configuration turns it off. */
+  admin_require_second_factor: boolean;
+  /** The admin app's methods, among the server's; empty: the server's. */
+  admin_second_factor_methods: SecondFactor[];
+  admin_require_user_verification: boolean;
+  admin_refuse_passkey_alone: boolean;
+  admin_refuse_mail_fallback: boolean;
   allow_signup: boolean;
   require_approval: boolean;
   signup_folder_id: string | null;
@@ -310,13 +355,13 @@ export interface Enrolment {
 }
 
 /** The setting's own values: `null` where unset (the built-in). */
-export type PolicyValues = { [F in keyof EffectivePolicy]: EffectivePolicy[F] | null };
+export type PolicyValues = { [F in PolicyField]: EffectivePolicy[F] | null };
 
 /** The server-wide sign-in setting (GET /api/policy). */
 export interface Policy extends PolicyValues {
   effective: EffectivePolicy;
   /** The fields fixed by configuration, with their source: `IDP_SETTINGS_FILE` or the variable's name. */
-  configured: Partial<Record<PolicyField, string>>;
+  configured: Partial<Record<ConfiguredField, string>>;
   /** The clients admitting users of the effective sign-up folder (empty without an existing one). */
   signup_clients: Ref[];
   /** The existing folders the answer names, by id; a folder id not here names a deleted folder. */

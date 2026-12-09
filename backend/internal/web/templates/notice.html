@@ -1,9 +1,12 @@
 {{define "title"}}{{.Theme.Wordmark}}{{end}}
-{{/* The notice page is its message, with the way on; no "messages" of its own. */}}
+{{/* The notice page is its message, with the way on; no "messages" of its own. A refusal (Denied) shows a
+     no-entry sign and the account refused (sign-in-pages-situation design.md Decision 6). */}}
 {{define "content"}}
 <div class="notice">
-<span class="notice-mark" aria-hidden="true"></span>
-<p class="notice-text" role="status">{{.Notice}}</p>
+{{if .Denied}}<span class="mark deny" aria-hidden="true">{{template "icon-ban"}}</span>
+{{with .SignedIn}}<p class="who"><span class="avatar">{{with $.Avatar}}<img src="{{.}}" alt="">{{else}}<span aria-hidden="true">{{$.Initials}}</span>{{end}}</span><span><strong>{{.User.DisplayName}}</strong> <span class="who-sub">{{.User.Username}}</span></span></p>
+{{end}}{{else}}<span class="notice-mark" aria-hidden="true"></span>
+{{end}}<p class="notice-text" role="status">{{.Notice}}</p>
 {{if .Link}}<a class="button" href="{{.Link}}">{{.LinkText}}</a>{{else}}<a class="button" href="/">Continue</a>{{end}}
 </div>
 {{end}}

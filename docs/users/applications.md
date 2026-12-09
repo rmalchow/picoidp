@@ -45,7 +45,8 @@ id and moving the configuration over.
 
 ## Settings on the Attributes tab
 
-The settings are grouped under **Identity**, **URLs**, **Protocol** and **Lifetimes**.
+The settings are grouped under **Identity**, **URLs**, **Protocol**, **Sign-in requirement** and
+**Lifetimes**.
 
 ### URLs
 
@@ -93,6 +94,37 @@ folder adds no groups to the claim.
 > **Caveat:** To send a group to an application, you must list it as a principal, which also admits
 > its members. You cannot send a group "for information only" without letting its members sign in.
 
+**Account choice**: **Ask every time** (off by default) makes every sign-in to this application ask
+which account to use, as if the application sent `prompt=select_account` with every request. Turn it
+on for applications where people sometimes need another identity than the one their browser
+remembers: a registry where alice usually works as herself but now and then pushes as `deploy-bot`.
+What users see is described in [Applications that ask which account](/docs/users/signing-in/#applications-that-ask-which-account).
+Leave it off where nobody switches accounts: there it only adds a click.
+
+**Consent**: **Implicit consent** says whether the users of this application are asked what it gets.
+
+- **Off** (the default for a new client): the first time a user signs in to the application, the idp
+  shows the [consent page](/docs/users/signing-in/#allowing-an-application) with one row per thing the
+  application gets (Name, Email, Groups, Stay signed in) and asks **Allow** or **Deny**. The answer is
+  remembered per user and application; the user is asked again only when the application wants more
+  than they allowed (say it adds `offline_access`), or when it sends `prompt=consent`. Deny answers
+  the application `error=access_denied`.
+- **On**: nobody is asked, as for every client before this setting existed. Use it for applications
+  you run for your own people (GitLab, a team wiki), where the question would only add a click.
+- **Clients that existed before the upgrade** that brought this setting are **on**, so nothing changed
+  for their users. Switch one off on purpose.
+- **Switching an existing client off** asks each of its users at their next sign-in, and **refuses
+  their existing refresh tokens** (`invalid_grant`) until they have allowed it: a sign-in made without
+  consent does not quietly go on. Once a user allows the application, the same refresh token works
+  again. Userinfo and introspection of its access tokens answer as for an expired token meanwhile.
+- **Switching a client on** stops asking and checking; what users allowed stays stored and counts
+  again if you switch it off later.
+- The groups row counts only while **Send groups claim** is on: switching that on later asks users
+  again, and refuses existing refresh tokens that ask for `groups` until they allow it.
+
+Users see what they allowed, and take it back, in [My profile › Security › Allowed apps](/docs/users/signing-in/#allowed-apps).
+The built-in admin client never asks.
+
 ### What the application learns about a user
 
 The claims are fixed per scope; there is no per-client mapping.
@@ -107,21 +139,64 @@ The claims are fixed per scope; there is no per-client mapping.
 
 Unknown scopes are ignored. Tokens also say **how** the user signed in: `amr` (for example
 `["pwd","otp","mfa"]`, `["pwd","mail"]` or `["hwk","mfa"]`) and `acr`: `mfa` when the sign-in used a
-second factor that the [sign-in setting](/docs/users/sign-in-policy/) counts now, or a passkey alone,
-otherwise `pwd`.
+second factor that counts **for this client** now (under the server's
+[sign-in setting](/docs/users/sign-in-policy/) and the client's own sign-in requirement), or a passkey
+alone this client accepts, otherwise `pwd`. `acr` is worked out again at every refresh, so the same
+sign-in can give the wiki `mfa` and a client that counts only passkeys `pwd`.
 
-How users must sign in is one setting for the whole server; a client has no sign-in setting of its
-own. An application that needs a second factor even while the server has every second factor switched
-off sends `acr_values=mfa` (anywhere in the space-separated list); the idp then asks the user for a
-second factor they hold (or sends them to set one up). No other value is honoured. If every second
-factor and "Passkey alone" are off, such a request is answered `error=access_denied` ("no second
-factor is enabled on this server") without the user seeing anything.
+An application can also ask for a second factor in a single request by sending `acr_values=mfa`
+(anywhere in the space-separated list); the idp then asks the user for a second factor they hold (or
+sends them to set one up), on top of what the client requires anyway. No other value is honoured. If
+nothing can satisfy it (no method, no passkey alone, no mail fallback), such a request is answered
+`error=access_denied` without the user seeing anything.
 
 > **Caveat:** The request travels through the user's browser, so a user can remove `acr_values`
-> from it. An application that needs a second factor **must check `acr` in the ID token** itself
-> and refuse anything but `mfa`. Note also that `mfa` may rest on a mailbox while "Code by mail" is
-> on: the code is mailed, and whoever controls the mailbox can also set a new password with "Forgot
-> your password?". An application that needs a factor on a device checks `amr` for `otp` or `hwk`.
+> from it. To insist on a second factor, switch on **Require** under
+> [Sign-in requirement](#sign-in-requirement): the idp then enforces it at every sign-in and refresh.
+> An application relying on `acr_values=mfa` instead **must check `acr` in the ID token** itself and
+> refuse anything but `mfa`. Note also that `mfa` may rest on a mailbox where the mail fallback
+> applies: the code is mailed, and whoever controls the mailbox can also set a new password with
+> "Forgot your password?". An application that needs a factor on a device refuses the code by mail,
+> or checks `amr` for `otp` or `hwk`.
+
+### Sign-in requirement
+
+How strongly users must sign in starts from the server's setting, the **floor** (see
+[Sign-in policy](/docs/users/sign-in-policy/)). Each client can add to it, never take away:
+
+| Setting | Off (default) | On |
+|---|---|---|
+| **Second factor: Require** | the server decides | every sign-in to this client needs a second factor, even when the server does not require one |
+| **Methods** (Authenticator app, Passkey) | none on: the server's methods count | only these of the server's methods count here |
+| **Passkeys: Only with PIN or biometric** | a touched passkey counts | a passkey counts here only when it answered with its PIN, fingerprint or face |
+| **Passkey alone: Refuse** | a passkey alone gets in, where the server allows it | a passkey-alone sign-in signs in again with the password before entering |
+| **Code by mail: Refuse** | the mail code stands in for users holding nothing that counts, where the server offers it | users without a factor must set one up for this client |
+
+A toggle the server already enforces is shown on and disabled, with the reason ("Required by the
+server"); a method or refusal the server does not offer is shown off and disabled ("Not offered by the
+server", "Passkeys do not sign in alone on this server"). Point at it, or listen to its name, to read
+the reason.
+
+A worked example, the server requiring no second factor and offering both methods:
+
+- the photo viewer adds nothing: a password gets in (but a user who set up a second factor is still
+  asked for it);
+- GitLab switches on **Require**: users without a factor add one when they next sign in to GitLab;
+- Harbor switches on **Require** and only **Passkey**: alice, who holds an authenticator app and a
+  passkey, is asked only her passkey there; bob, who holds only an authenticator app, is asked his
+  code and then asked to add a passkey.
+
+Saving a method the server does not offer is refused. If the server later stops offering a method a
+client names, the client keeps it, the editor marks it **No longer counts**, and a client left with
+none of the server's methods cannot be signed in to at all: its authorization requests are answered
+`error=access_denied` ("no second factor is enabled for this application"). Edit its methods.
+
+Tightening a client takes effect at once: sign-ins that no longer meet it are refused at the
+application's next code exchange or refresh (`invalid_grant`), and the user signs in again with what
+the client now asks. The API answer of a client carries the server's part read-only, as
+`server_requirement`; the client's own fields are `require_second_factor`, `second_factor_methods`
+(`[]` for the server's), `require_user_verification`, `refuse_passkey_alone` and
+`refuse_mail_fallback`.
 
 ### Lifetimes
 
@@ -155,7 +230,7 @@ client, and the list says "Nobody may sign in to … yet".
 | root folder | admitted | admitted | admitted |
 
 Someone who is not admitted sees a page saying they may not use the application, with an offer to
-sign out (to try another account).
+sign out of it (to try another account); their other applications stay signed in.
 
 Admission is checked again **every time** the application refreshes a token, calls userinfo, or
 introspects a token, not only at sign-in. Removing alice from `wiki-editors`, moving her out of a
@@ -221,9 +296,10 @@ logo, the operator's, stays in the page header and can be set per client.
 ## Theming tab
 
 Each client can have its own look on the sign-in pages ([Theming](/docs/users/theming/)); changing it
-needs `write` on the client, viewing it `read`. How strongly users sign in and whether people may
-register themselves are server-wide, the same for every client
-([Sign-in policy](/docs/users/sign-in-policy/), [Self sign-up](/docs/users/self-sign-up/)).
+needs `write` on the client, viewing it `read`. Whether people may register themselves is
+server-wide, the same for every client ([Self sign-up](/docs/users/self-sign-up/)); how strongly they
+sign in starts from the server's setting, which a client can only tighten on its Attributes tab
+([Sign-in requirement](#sign-in-requirement)).
 
 ## My apps
 
@@ -238,28 +314,99 @@ filter field, matching the typed text anywhere in the name or the launch URL, ig
 
 ## Signing out of an application
 
-An application can send the user to the idp's logout endpoint when it signs them out. If it names a
-post-logout redirect URI, that URI must be registered on the client. The idp always asks, so that
-leaving one application does not end the sign-in to all of them ("I'm done in the wiki, now I'll go on
-in the CRM"):
+A sign-in is for one application: each application has its own session in the browser, and signing
+in to one does not sign the user in to another, unless the user ticked **Remember me** (see below).
 
-- **Sign out** ends the user's idp session and every sign-in made in it.
-- **Stay signed in** (offered when the request names the application) ends only that application's
-  sign-ins made in the session; the idp session and every other application stay, and the browser
-  goes on to My profile, where My apps opens the next one.
+An application can send the user to the idp's logout endpoint (`/oauth2/logout`) when it signs them
+out. If it names a post-logout redirect URI, that URI must be registered on the client. The request
+names the session to end: by the `id_token_hint` (its `sid` and audience must match the browser's
+session for that application), otherwise by `client_id`. The idp asks **"Sign out of {application}?"**:
 
-Signing out sends the browser back to the post-logout redirect URI. Applications that hold an
-`offline_access` refresh token keep working, because offline sign-ins outlive the session by design.
+- **Sign out** ends that application's session in the browser and every sign-in made in it, its
+  `offline_access` refresh tokens included. My profile and the other applications stay signed in.
+- **Cancel** ends nothing and goes back to the post-logout redirect URI (with `state`), or to My
+  profile without one.
+
+A request naming no session the browser holds (signed out already, or a bare `/oauth2/logout` without
+hint or `client_id`) ends nothing and goes straight to the post-logout redirect URI, or to the
+sign-in page without one.
+Refresh tokens with `offline_access` that the application holds from other sessions keep working,
+because offline sign-ins outlive their session by design.
+
+### Remembered browsers
+
+A user who ticked **Remember me** is let into an application without a sign-in page, as long as the
+browser proves it holds its key (see [Remember me](/docs/users/signing-in/#remember-me)). What that
+means for an application:
+
+- **`prompt=none`** answers `login_required` whenever the browser holds no session for the client,
+  remembered or not: the resume is a page with a script. An application that checks silently at load
+  then makes its normal redirect, which resumes without a click.
+- **`prompt=login`** is never satisfied by a remembered browser: it always asks for the password (or
+  passkey). **`max_age`** is satisfied when the remembered sign-in is younger than it (its `auth_time`
+  is within `max_age`); an older one asks for the password.
+- **A short `max_age` can ask twice**: a user without a session who takes longer than `max_age` to sign
+  in (waiting for a code by mail, say) comes back to a request their brand-new session is already too
+  old for, and is asked to sign in once more. Keep `max_age` above the time a sign-in takes, or use
+  `prompt=login`.
+- **`auth_time`** in the ID token is when the user really signed in, not when the browser was let in,
+  so it can be days old. An application that cares about the age uses `max_age` or reads `auth_time`.
+- **Signing out and redirecting back**: an application that sends the user to `/oauth2/authorize`
+  right after its own sign-out finds a remembered user let straight back in. The idp's own sign-out
+  pages never do this (they land on the sign-in page with the card); users press × to be forgotten.
+
+### Asking which account
+
+An application asks which account to use when **Ask every time** is on, or when its authorization
+request carries `prompt=select_account` (OpenID Connect's standard value, listed in the discovery
+document's `prompt_values_supported`). The idp then shows the account choice before it uses any
+sign-in for the application; the user's answer holds for that request only, and the next request asks
+again.
+
+- **`prompt=none`** cannot show the choice: it answers `account_selection_required` when the browser
+  holds a session for the application, and `login_required` when it holds none (remembered or not) or
+  the sign-in would be forced. An application that renews silently should use refresh tokens
+  (`refresh_token` grant) instead of `prompt=none`.
+- **`prompt=none select_account`** together is `invalid_request`, as `none` with any other value.
+- **`prompt=login`** and **`max_age`** still force a sign-in; the name typed there is the choice, so
+  the user is not asked twice.
+- **Very long requests** are refused at once with `invalid_request` and "request too long": after
+  the choice the request, with its `max_age`, must still fit the sign-in's limit on where to return
+  to, about 950 characters (each `&` counts as 6).
+- The idp adds a parameter `idp_chosen` to the request while the user's browser goes through the
+  sign-in pages. It is never sent to the application, and an application cannot make one.
+
+### Consent and `prompt`
+
+For a client with **Implicit consent** off:
+
+| Request | User allowed this before | User has not |
+|---|---|---|
+| no `prompt` | code | consent page |
+| `prompt=consent` | consent page | consent page |
+| `prompt=none` | code | `error=consent_required` |
+
+- The page comes last: after the account choice, the sign-in, a step-up and the check of **Who may
+  sign in**. A user the application does not admit sees the refusal, never the consent page.
+- `prompt=consent` on a client with **Implicit consent** on is not asked: its answer would change
+  nothing, since such a client never checks consent.
+- A single-page application that renews with `prompt=none` in a hidden frame gets `consent_required`
+  until the user has allowed it once in a full-page sign-in.
+- Consent is checked again at every use, not only at the sign-in: the code exchange and every refresh
+  answer `invalid_grant`, userinfo `401` and introspection `{"active": false}` while the user's
+  consent does not cover the token's scopes (they revoked it, or the client was switched to ask). An
+  access token the application checks on its own stays valid until it expires (5 minutes by default).
 
 ## The built-in admin client
 
 When the operator runs the admin app on its own address, the idp has a built-in client `idp-admin` that
 the admin app uses to sign you in. It admits every active user (the admin app then shows each person
-only what their access entries allow), follows the sign-in setting like every client, and is not part of the
+only what their access entries allow), requires a second factor even when the server does not (its own section on **Settings › Sign-in**,
+see [Sign-in policy](/docs/users/sign-in-policy/#the-admin-app)), and is not part of the
 directory: you will not find it under Clients and cannot change it. Its sign-in page shows no
 application at the top of the card, as when the admin app shares the idp's address.
 
 ## Deleting a client
 
 Deleting a client (needs `delete`) revokes every sign-in to it at once, and deletes its theme and its
-sign-in policy. The client id becomes free again.
+sign-in requirement. The client id becomes free again.

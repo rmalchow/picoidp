@@ -2,27 +2,64 @@
 {{/* An enrolment link says what it is for, not the sign-in page's greeting (enrol-in-sign-in-only). */}}
 {{define "wish"}}{{if eq . "password"}}Change your password{{else if eq . "totp"}}Add an authenticator app{{else if eq . "passkey"}}Add a passkey{{else if eq . "second-factor"}}Set up two-step sign-in{{else}}Confirm it's you{{end}}{{end}}
 {{define "content"}}
+{{- if .Locked}}
+<a class="chip" href="{{template "cancel-href" .Return}}" aria-label="Cancel, {{.Login}}">{{template "chip-face" .Login}}</a>{{end}}
+{{- if .Another}}
+{{- /* "Another account" from the account choice: the way back to it is the nameless chip (account-choice design.md Decision 6). */}}
+<a class="chip" href="{{.ChoiceLink}}">{{template "chip-face" ""}}</a>{{end}}
 {{- if .EnrolWish}}
 <h1>{{template "wish" .EnrolWish}}</h1>
-{{- if ne .EnrolWish "proof"}}
-<p class="lede">First confirm it's you.</p>{{end}}
 {{- else}}
 <h1>{{.Theme.Heading}}</h1>
-{{- with .Theme.Message}}
-<p class="lede message">{{.}}</p>{{end}}
+{{- if not .Choice}}{{with .Theme.Message}}
+<p class="lede message">{{.}}</p>{{end}}{{end}}
 {{- end}}
+{{- with .Card}}
+{{/* The remembered account (remember-me design.md Decision 8): the card continues as it, the × forgets it; no
+     sentence. The name field below is another account. */}}
+<div class="remembered">
+  <form method="post" action="/login/continue">
+    <input type="hidden" name="return" value="{{$.Return}}">
+    <input type="hidden" name="csrf" value="{{.Continue}}">
+    <button type="submit" class="who" aria-label="Continue as {{.Username}}">{{template "card-face" .}}{{template "icon-chevron-right"}}</button>
+  </form>
+  <form method="post" action="/login/forget">
+    <input type="hidden" name="return" value="{{$.Return}}">
+    <input type="hidden" name="csrf" value="{{.Forget}}">
+    <button type="submit" class="forget" aria-label="Forget {{.Username}} on this browser">{{template "icon-x"}}</button>
+  </form>
+</div>
+{{- end}}
+{{- if .Choice}}
+{{- /* The account choice (account-choice design.md Decisions 3, 5, 10): the cards are the page. The session card continues
+     as the user of the browser's session for this application; "Another account" is the name page. No sentence. */}}
+{{- with .Session}}
+<form method="post" action="/login/choose" class="remembered session">
+  <input type="hidden" name="return" value="{{$.Return}}">
+  <input type="hidden" name="csrf" value="{{$.CSRF}}">
+  <button type="submit" class="who" aria-label="Continue as {{.Username}}">{{template "card-face" .}}{{template "icon-chevron-right"}}</button>
+</form>
+{{- end}}
+<a class="another" href="{{.AnotherLink}}"><span class="avatar" aria-hidden="true">{{template "icon-plus"}}</span><span>Another account</span></a>
+{{- else}}
 {{template "messages" .}}<form method="post" action="/login">
   <input type="hidden" name="return" value="{{.Return}}">
+{{- if .Forced}}
+  <input type="hidden" name="prompt" value="login">{{end}}
+{{- if .Another}}
+  <input type="hidden" name="another" value="1">{{end}}
 {{- with .EnrolWish}}
   <input type="hidden" name="enrol" value="{{.}}">{{end}}
 {{- if .Locked}}
-  <p class="lede">{{.Login}} · <a href="{{with .Return}}{{.}}{{else}}/profile/{{end}}">Cancel</a></p>
   <input type="hidden" name="login" value="{{.Login}}">
 {{- else}}
   <label><span>Username or email</span> <input name="login" value="{{.Login}}" autocomplete="username" maxlength="254"{{template "invalid" (eq .Field "login")}} required autofocus></label>
 {{- end}}
+{{- template "remember-box" .}}
   <button type="submit">Continue</button>
 </form>
 {{template "passkey" .}}{{if not .EnrolWish}}{{with .Signup}}
-<p class="aside">No account? <a href="{{.Link}}">Create one</a></p>{{end}}{{end}}
+<p class="aside"><a href="{{.Link}}">Create account</a></p>{{end}}{{end}}
+{{- template "remember-script" .}}
+{{- end}}
 {{end}}

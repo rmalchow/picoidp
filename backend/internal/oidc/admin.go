@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"gitlab.rand0m.me/share/idp/backend/internal/auth"
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
 )
 
@@ -23,8 +24,8 @@ const (
 	AdminMax  = 8 * time.Hour
 )
 
-// AdminSession is a valid admin session: its user, the idp session it was made from, and that
-// sign-in's factor kinds.
+// AdminSession is a valid admin session: its user, the admin app's session it was made from, and
+// that sign-in's factor kinds.
 type AdminSession struct {
 	User      directory.User
 	SessionID uuid.UUID
@@ -120,7 +121,9 @@ func (s *Service) AdminSession(ctx context.Context, cookie string) (sess *AdminS
 	if err != nil || !ok {
 		return nil, false, err
 	}
-	if ok, err := s.auth.UseSession(ctx, g.SessionID); err != nil || !ok {
+	// Only the admin app's session carries an admin session; one made from another application's
+	// session (migrated sessions, per-app-sign-ins design.md Decision 14) needs a fresh entry.
+	if ok, err := s.auth.UseSession(ctx, g.SessionID, directory.AdminClientID.String()); err != nil || !ok {
 		return nil, false, err
 	}
 	if exp := now.Add(AdminIdle); exp.After(g.ExpiresAt.Add(time.Minute)) {
@@ -136,7 +139,7 @@ func (s *Service) AdminSession(ctx context.Context, cookie string) (sess *AdminS
 	if err != nil {
 		return nil, false, err
 	}
-	return &AdminSession{User: u, SessionID: g.SessionID, Factors: g.Factors}, pol.Meets(g.Factors, directory.NeedSetting), nil
+	return &AdminSession{User: u, SessionID: g.SessionID, Factors: g.Factors}, pol.Admin().Meets(g.Factors), nil
 }
 
 // AdminReplaced ends the admin session the cookie names, if any, without touching the idp
@@ -150,9 +153,9 @@ func (s *Service) AdminReplaced(ctx context.Context, cookie string) error {
 	return s.deleteGrant(ctx, g.ID)
 }
 
-// AdminSignOut is the admin app's sign-out: a complete one. It ends the admin session a cookie
-// value names, valid or not, and the idp session it was made from, and with it My profile and every
-// other admin session made from that session.
+// AdminSignOut is the admin app's sign-out (per-app-sign-ins design.md Decision 8). It ends the
+// admin session a cookie value names, valid or not, and the admin app's session it was made from,
+// with every sign-in made in it; the browser's sessions for other applications stay.
 func (s *Service) AdminSignOut(ctx context.Context, cookie string) error {
 	g, err := s.adminGrant(ctx, cookie)
 	if err != nil || g == nil {
@@ -161,5 +164,12 @@ func (s *Service) AdminSignOut(ctx context.Context, cookie string) error {
 	if err := s.deleteGrant(ctx, g.ID); err != nil {
 		return err
 	}
-	return s.auth.Logout(ctx, g.SessionID)
+	// The session it was made from ends only when it is the admin app's: another application's
+	// (a session migrated with its admin grant) is not the administration's to end.
+	var n int64
+	if err := s.db.WithContext(ctx).Model(&auth.Session{}).
+		Where("id = ? AND app = ?", g.SessionID, directory.AdminClientID.String()).Count(&n).Error; err != nil || n == 0 {
+		return err
+	}
+	return s.EndSession(ctx, g.UserID, g.SessionID)
 }

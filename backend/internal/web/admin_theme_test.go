@@ -60,7 +60,7 @@ func TestThemeAdmin(t *testing.T) {
 		h := baseHost
 		admin, carol, erin, alice := f.login("admin"), f.login("carol"), f.login("erin"), f.login("alice")
 		mk := func(slug string) directory.Client {
-			c, _, err := f.dir.CreateClient(ctx, f.root, directory.RootID, directory.ClientInput{
+			c, _, err := f.dir.CreateClient(ctx, f.root, directory.RootID, directory.ClientInput{ImplicitConsent: implicitConsent,
 				Slug: slug, Name: slug, GrantTypes: []string{"authorization_code"}, RedirectURIs: []string{"https://" + slug + ".example.org/cb"}})
 			if err != nil {
 				t.Fatal(err)
@@ -246,9 +246,9 @@ func TestThemeFilesOnAdminHost(t *testing.T) {
 				t.Errorf("%s on the admin host: %d", target, resp.StatusCode)
 			}
 		}
-		// The admin host's own sign-out page wears the default theme.
-		if b := body(f.req("POST", adminHost, "/admin/logout", nil)); !strings.Contains(b, `src="/theme/default/logo?v=`+logo.Digest[:16]+`"`) {
-			t.Errorf("admin host /admin/logout:\n%s", b)
+		// The admin host's own pages (here the entry's failure page) wear the default theme.
+		if b := body(f.req("GET", adminHost, "/admin/login/callback?error=access_denied", nil)); !strings.Contains(b, `src="/theme/default/logo?v=`+logo.Digest[:16]+`"`) {
+			t.Errorf("admin host /admin/login/callback:\n%s", b)
 		}
 	})
 }
@@ -272,7 +272,7 @@ func TestThemeAdminLocks(t *testing.T) {
 		ctx := context.Background()
 		h := baseHost
 		admin, carol := f.login("admin"), f.login("carol")
-		crm, _, err := f.dir.CreateClient(ctx, f.root, directory.RootID, directory.ClientInput{
+		crm, _, err := f.dir.CreateClient(ctx, f.root, directory.RootID, directory.ClientInput{ImplicitConsent: implicitConsent,
 			Slug: "crm", Name: "crm", GrantTypes: []string{"authorization_code"}, RedirectURIs: []string{"https://crm.example.org/cb"}})
 		if err != nil {
 			t.Fatal(err)

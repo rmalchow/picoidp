@@ -25,14 +25,46 @@ export interface Profile {
 
 export type ProfileField = 'username' | 'email' | 'display_name' | 'given_name' | 'family_name';
 
-/** GET /api/me/sessions, one entry. */
+/** GET /api/me/sessions, one entry: the user's session for one application in one browser. */
 export interface SessionInfo {
   id: string;
+  /** The application: 'profile' (My profile), 'admin' (the admin app) or the client's client_id. */
+  app: string;
+  /** The application's name: "My profile", "Administration" or the client's name. */
+  app_name: string;
   auth_time: string;
   last_seen_at: string;
   ip: string;
   user_agent: string;
+  /** The session this request is made with (My profile's in this browser). */
   current: boolean;
+  /** The session belongs to this browser, whichever application it is for. */
+  this_browser: boolean;
+}
+
+/** GET /api/me/remembered, one entry: a browser that remembers the user's sign-in ("Remember me"). */
+export interface RememberedInfo {
+  id: string;
+  created_at: string;
+  last_used_at: string;
+  /** Seven days after the last use: the browser asks again after this. */
+  expires_at: string;
+  ip: string;
+  user_agent: string;
+  /** The browser this request comes from. */
+  this_browser: boolean;
+}
+
+/** GET /api/me/consents, one entry: the user's stored consent to a client that asks for it. */
+export interface ConsentInfo {
+  /** The client's object id, the key of DELETE /api/me/consents/{id}. */
+  id: string;
+  client_id: string;
+  name: string;
+  logo_url?: string;
+  scopes: string[];
+  /** When the consented scopes last grew. */
+  granted_at: string;
 }
 
 /** GET /api/me/mfa: what the caller holds, and the sign-in setting removals are judged against. */
@@ -41,9 +73,14 @@ export interface MfaOverview {
   totp: { created_at: string } | null;
   passkeys: PasskeyInfo[];
   recovery_codes: number;
-  /** The second-factor methods that count, in canonical order (totp, passkey, mail); empty: the password alone suffices. */
-  second_factors: string[];
-  passkey_sign_in: boolean;
+  /** Whether the server's setting requires a second factor (My profile and the applications that add nothing). */
+  second_factor_required: boolean;
+  /** The server's second-factor methods, in canonical order (totp, passkey); empty: none to add. */
+  second_factor_methods: string[];
+  /** Whether a mailed code stands in for a user holding no factor that counts. */
+  mail_fallback: boolean;
+  /** Whether a passkey with user verification may sign in on its own. */
+  passkey_first_factor: boolean;
   /** Until when the session's last proof of a held factor lets it remove; absent without one. */
   proved_until?: string;
 }
@@ -95,6 +132,24 @@ export class MeApi {
 
   async endSession(id: string): Promise<void> {
     await firstValueFrom(this.http.delete('/api/me/sessions/' + encodeURIComponent(id)));
+  }
+
+  remembered(): Promise<RememberedInfo[]> {
+    return firstValueFrom(this.http.get<RememberedInfo[]>('/api/me/remembered'));
+  }
+
+  /** Forgets a remembered sign-in; this browser's also ends its sessions in this browser. */
+  async forgetRemembered(id: string): Promise<void> {
+    await firstValueFrom(this.http.delete('/api/me/remembered/' + encodeURIComponent(id)));
+  }
+
+  consents(): Promise<ConsentInfo[]> {
+    return firstValueFrom(this.http.get<ConsentInfo[]>('/api/me/consents'));
+  }
+
+  /** Withdraws the consent to a client and revokes the user's grants to it; sessions stay. */
+  async revokeConsent(id: string): Promise<void> {
+    await firstValueFrom(this.http.delete('/api/me/consents/' + encodeURIComponent(id)));
   }
 
   mfa(): Promise<MfaOverview> {

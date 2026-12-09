@@ -324,7 +324,7 @@ func TestSignUpComplete(t *testing.T) {
 		if f.valid(t, prev) {
 			t.Error("previous session kept")
 		}
-		cur, _ := f.s.Session(ctx, out.Cookie)
+		cur, _ := f.s.Session(ctx, out.Cookie, AppProfile)
 		if cur == nil || cur.User.ID != nina.ID || cur.Session.AMR != "pwd" || cur.Session.Factors != "password" {
 			t.Errorf("session: %+v", cur)
 		}
@@ -484,14 +484,14 @@ func TestSignUpApproval(t *testing.T) {
 		// A session inserted by hand is deleted on use, and purged.
 		cookie, th := newToken()
 		now := f.s.ts()
-		if err := f.gdb.Create(&Session{ID: uuid.Must(uuid.NewV7()), TokenHash: th, UserID: nina.ID, AuthTime: now, AMR: "pwd", Factors: "password",
+		if err := f.gdb.Create(&Session{ID: uuid.Must(uuid.NewV7()), TokenHash: th, App: AppProfile, UserID: nina.ID, AuthTime: now, AMR: "pwd", Factors: "password",
 			LastSeenAt: now, ExpiresAt: now.Add(time.Hour)}).Error; err != nil {
 			t.Fatal(err)
 		}
 		if f.valid(t, cookie) || f.count(t, &Session{}) != 0 {
 			t.Error("awaiting user's session kept")
 		}
-		f.gdb.Create(&Session{ID: uuid.Must(uuid.NewV7()), TokenHash: th, UserID: nina.ID, AuthTime: now, AMR: "pwd", Factors: "password", LastSeenAt: now, ExpiresAt: now.Add(time.Hour)})
+		f.gdb.Create(&Session{ID: uuid.Must(uuid.NewV7()), TokenHash: th, App: AppProfile, UserID: nina.ID, AuthTime: now, AMR: "pwd", Factors: "password", LastSeenAt: now, ExpiresAt: now.Add(time.Hour)})
 		if _, err := f.s.PurgeExpired(ctx, f.s.now()); err != nil || f.count(t, &Session{}) != 0 {
 			t.Errorf("purge kept the awaiting user's session: %v", err)
 		}

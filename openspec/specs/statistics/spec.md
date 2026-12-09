@@ -4,7 +4,9 @@
 TBD - created by archiving change sign-in-statistics. Update Purpose after archive.
 ## Requirements
 ### Requirement: Sign-in events counted per hour
-The binary SHALL count, per UTC hour, step and outcome, every completed sign-in, every success and
+The binary SHALL count, per UTC hour, step and outcome, every completed sign-in, every resume of a
+remembered sign-in, as the step `resume` with the outcome `success` or, after a signature that did not
+verify, `failure`, every success and
 failure of a password, passkey, second-factor and email verification check of an attempt the throttle
 admitted, every self-service password-reset request the throttle admitted, and every refusal by the
 throttle, whatever the audit trail records of it. The
@@ -32,6 +34,10 @@ operation that caused it. Counts SHALL hold no user, name or address.
 #### Scenario: Database unavailable
 - **WHEN** the counts cannot be stored
 - **THEN** sign-ins proceed as without statistics, and the counts are stored once the database answers
+
+#### Scenario: Resume counted
+- **WHEN** alice's remembered sign-in is resumed for wiki at 08:01 UTC, and a copied cookie's resume fails its signature at 08:30 UTC
+- **THEN** the hour 08:00 UTC counts one of step `resume`, outcome `success`, and one of outcome `failure`, and the count of completed sign-ins does not rise
 
 ### Requirement: Statistics kept 13 months
 The binary SHALL delete counts of hours that began more than 13 months ago, in its periodic purge.

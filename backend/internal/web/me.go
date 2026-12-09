@@ -21,8 +21,14 @@ import (
 // maxJSON caps the JSON request bodies of the self-service API.
 const maxJSON = 64 << 10
 
-// me is a request of the self-service API: the caller's valid session.
-type me struct{ cur *auth.Current }
+// me is a request of the self-service API: the caller's valid session for My profile and the
+// browser token that names it.
+type me struct {
+	cur    *auth.Current
+	cookie string
+	// remembered is the remembered sign-in the browser's remembered cookie names, nil for none.
+	remembered *uuid.UUID
+}
 
 func (m me) actor() directory.Actor {
 	return directory.Actor{ID: m.cur.User.ID, Name: m.cur.User.Username}
@@ -43,6 +49,9 @@ func (h *handler) mountAPI(mux *http.ServeMux) {
 		"GET /api/me/sessions":         h.sessions,
 		"DELETE /api/me/sessions/{id}": h.endSession,
 
+		"GET /api/me/remembered":         h.rememberedList,
+		"DELETE /api/me/remembered/{id}": h.forgetRemembered,
+
 		"GET /api/me/mfa":                  h.getMFA,
 		"DELETE /api/me/mfa/totp":          h.deleteTOTP,
 		"PATCH /api/me/mfa/passkeys/{id}":  h.renamePasskey,
@@ -53,17 +62,19 @@ func (h *handler) mountAPI(mux *http.ServeMux) {
 	}
 	if h.oidc != nil {
 		mux.Handle("GET /api/me/applications", cop.Handler(h.api(h.applications)))
+		mux.Handle("GET /api/me/consents", cop.Handler(h.api(h.consents)))
+		mux.Handle("DELETE /api/me/consents/{id}", cop.Handler(h.api(h.revokeConsent)))
 	}
 }
 
-// api sets the API headers and requires a valid session, answering 401 without one. My profile
-// accepts any session (profile-show-remove design.md): every session has a first factor, and the API
-// enrols nothing, so the sign-in setting does not govern it.
+// api sets the API headers and requires a valid session that meets My profile's requirement, the
+// server's setting (sign-in-requirement design.md Decision 6), answering 401 otherwise: a session
+// short of it is kept, and the app sends the browser to sign in again.
 func (h *handler) api(fn func(http.ResponseWriter, *http.Request, me)) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		st, err := h.lookup(w, r)
+		st, err := h.lookup(r, auth.AppProfile)
 		if err != nil {
 			h.apiFail(w, r, err)
 			return
@@ -72,7 +83,19 @@ func (h *handler) api(fn func(http.ResponseWriter, *http.Request, me)) http.Hand
 			apiError(w, http.StatusUnauthorized, "unauthenticated", "sign in first", "")
 			return
 		}
-		fn(w, r, me{cur: st.cur})
+		pol, err := h.dir.Policy(r.Context())
+		if err != nil {
+			h.apiFail(w, r, err)
+			return
+		}
+		if !pol.Floor().Meets(st.cur.Session.Factors) {
+			apiError(w, http.StatusUnauthorized, "unauthenticated", "sign in again", "")
+			return
+		}
+		// A credential change made here keeps this browser's remembered sign-in (remember-me
+		// design.md Decision 11).
+		st.cur.Remembered = st.remembered
+		fn(w, r, me{cur: st.cur, cookie: st.cookie, remembered: st.remembered})
 	})
 }
 
@@ -336,41 +359,166 @@ func (h *handler) changeAvatar(ctx context.Context, m me, fn func(directory.Acto
 }
 
 type sessionOut struct {
-	ID         uuid.UUID `json:"id"`
-	AuthTime   time.Time `json:"auth_time"`
-	LastSeenAt time.Time `json:"last_seen_at"`
-	IP         string    `json:"ip"`
-	UserAgent  string    `json:"user_agent"`
-	Current    bool      `json:"current"`
+	ID          uuid.UUID `json:"id"`
+	App         string    `json:"app"`      // "profile", "admin", or the client's client id
+	AppName     string    `json:"app_name"` // "My profile", "Administration", or the client's display name
+	AuthTime    time.Time `json:"auth_time"`
+	LastSeenAt  time.Time `json:"last_seen_at"`
+	IP          string    `json:"ip"`
+	UserAgent   string    `json:"user_agent"`
+	Current     bool      `json:"current"`      // My profile's session of this browser, the request's
+	ThisBrowser bool      `json:"this_browser"` // held by the requesting browser (the same browser token)
 }
 
+// sessions lists the caller's sessions, one per application and browser (per-app-sign-ins
+// design.md Decision 12). Which are this browser's is told from the token hash, which never
+// leaves the server.
 func (h *handler) sessions(w http.ResponseWriter, r *http.Request, m me) {
 	list, err := h.auth.Sessions(r.Context(), m.cur.User.ID)
 	if err != nil {
 		h.apiFail(w, r, err)
 		return
 	}
+	type named struct{ app, name string }
+	names := map[string]named{}
 	out := make([]sessionOut, 0, len(list))
 	for _, s := range list {
+		n, ok := names[s.App]
+		if !ok {
+			if n.app, err = h.auth.AppLabel(r.Context(), s.App); err == nil {
+				n.name, err = h.appName(r.Context(), s.App)
+			}
+			if err != nil {
+				h.apiFail(w, r, err)
+				return
+			}
+			names[s.App] = n
+		}
 		out = append(out, sessionOut{
-			ID: s.ID, AuthTime: s.AuthTime, LastSeenAt: s.LastSeenAt, IP: s.IP, UserAgent: s.UserAgent,
-			Current: s.ID == m.cur.Session.ID,
+			ID: s.ID, App: n.app, AppName: n.name, AuthTime: s.AuthTime, LastSeenAt: s.LastSeenAt, IP: s.IP, UserAgent: s.UserAgent,
+			Current: s.ID == m.cur.Session.ID, ThisBrowser: s.TokenHash == m.cur.Session.TokenHash,
 		})
 	}
 	writeJSON(w, http.StatusOK, out)
 }
 
-// endSession ends one of the caller's sessions; an unparsable or foreign id ends nothing and
-// answers the same.
+// endSession ends one of the caller's sessions and every sign-in made in it, an admin session
+// included; an unparsable or foreign id ends nothing and answers the same. Ending the current
+// session clears the cookie when the browser then holds no valid session.
 func (h *handler) endSession(w http.ResponseWriter, r *http.Request, m me) {
 	if id, err := uuid.Parse(r.PathValue("id")); err == nil {
-		if err := h.auth.EndSession(r.Context(), m.cur.User.ID, id); err != nil {
+		holds, err := h.signOut(r, m.cur.User.ID, id, m.cookie)
+		if err != nil {
 			h.apiFail(w, r, err)
 			return
 		}
-		if id == m.cur.Session.ID {
+		if id == m.cur.Session.ID && !holds {
 			clearCookie(w)
 		}
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+type rememberedOut struct {
+	ID          uuid.UUID `json:"id"`
+	CreatedAt   time.Time `json:"created_at"`
+	LastUsedAt  time.Time `json:"last_used_at"`
+	ExpiresAt   time.Time `json:"expires_at"`
+	IP          string    `json:"ip"`
+	UserAgent   string    `json:"user_agent"`
+	ThisBrowser bool      `json:"this_browser"` // the one the requesting browser's remembered cookie names
+}
+
+// rememberedList is GET /api/me/remembered: the caller's remembered sign-ins, one per browser that
+// remembers them (remember-me design.md Decision 13).
+func (h *handler) rememberedList(w http.ResponseWriter, r *http.Request, m me) {
+	list, err := h.auth.RememberedList(r.Context(), m.cur.User.ID)
+	if err != nil {
+		h.apiFail(w, r, err)
+		return
+	}
+	out := make([]rememberedOut, 0, len(list))
+	for _, x := range list {
+		out = append(out, rememberedOut{ID: x.ID, CreatedAt: x.CreatedAt, LastUsedAt: x.LastUsedAt, ExpiresAt: x.ExpiresAt,
+			IP: x.IP, UserAgent: x.UserAgent, ThisBrowser: m.remembered != nil && *m.remembered == x.ID})
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// forgetRemembered is DELETE /api/me/remembered/{id}. This browser's is "Forget this browser", as
+// the sign-in page's ×: the caller's sessions in this browser end too and the cookies are
+// cleared, so the app then goes to the sign-in page. Another browser's ends only that row; an
+// unparsable or foreign id ends nothing and answers the same.
+func (h *handler) forgetRemembered(w http.ResponseWriter, r *http.Request, m me) {
+	id, err := uuid.Parse(r.PathValue("id"))
+	switch {
+	case err != nil:
+	case m.remembered != nil && *m.remembered == id:
+		req := auth.Requester{Addr: h.ip.of(r), UserAgent: r.UserAgent(), Remembered: m.remembered}
+		if rv, err := h.auth.Remembered(r.Context(), m.remembered); err != nil {
+			h.apiFail(w, r, err)
+			return
+		} else if rv != nil && rv.User.ID == m.cur.User.ID {
+			if err := h.forgetBrowser(w, r, req, m.cookie, "profile"); err != nil {
+				h.apiFail(w, r, err)
+				return
+			}
+		}
+	default:
+		if _, err := h.auth.ForgetByID(r.Context(), m.cur.User, id); err != nil {
+			h.apiFail(w, r, err)
+			return
+		}
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// consentOut is one application the caller allowed, as "Allowed apps" lists it (client-consent
+// design.md Decision 11).
+type consentOut struct {
+	ID        uuid.UUID `json:"id"` // the client's object id
+	ClientID  string    `json:"client_id"`
+	Name      string    `json:"name"`
+	LogoURL   *string   `json:"logo_url,omitempty"`
+	Scopes    []string  `json:"scopes"`
+	GrantedAt time.Time `json:"granted_at"`
+}
+
+// consents is GET /api/me/consents: the caller's stored consents to clients that ask, by name. A
+// consent to a client now implicit is not listed: its Revoke would change nothing the user could see.
+func (h *handler) consents(w http.ResponseWriter, r *http.Request, m me) {
+	list, err := h.dir.ListConsents(r.Context(), m.cur.User.ID)
+	if err != nil {
+		h.apiFail(w, r, err)
+		return
+	}
+	out := []consentOut{}
+	for _, a := range list {
+		if a.Client.ImplicitConsent {
+			continue
+		}
+		out = append(out, consentOut{ID: a.Client.ID, ClientID: a.Client.Slug, Name: a.Client.Name,
+			LogoURL: clientLogoURL(a.Client.ID, a.Client.Logo), Scopes: a.Scope, GrantedAt: a.GrantedAt})
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// revokeConsent is DELETE /api/me/consents/{id}: the caller's consent to the client goes, with every
+// sign-in of the caller to it; the sessions stay (client-consent design.md Decision 10). 404 when
+// the caller holds no listed consent to it.
+func (h *handler) revokeConsent(w http.ResponseWriter, r *http.Request, m me) {
+	id, err := uuid.Parse(r.PathValue("id"))
+	if err == nil {
+		err = h.oidc.RevokeConsent(r.Context(), m.actor(), m.cur.User.ID, id)
+	} else {
+		err = directory.ErrNotFound
+	}
+	switch {
+	case errors.Is(err, directory.ErrNotFound):
+		apiError(w, http.StatusNotFound, "not_found", "no such allowed app", "")
+	case err != nil:
+		h.apiFail(w, r, err)
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
 }

@@ -52,6 +52,7 @@ const (
 	NextHeld        = "/login/mfa"
 	NextNewPassword = "/login/password-new"
 	NextEnrol       = "/login/enrol"
+	NextUnavailable = "/login/unavailable" // the account cannot sign in to the return target; the flow ends
 )
 
 // What an enrolment link (/login?enrol=…) asks to add after every held factor.
@@ -93,6 +94,11 @@ type flowState struct {
 	C bool      `json:"c"` // the flow used a mail code (sign-in or confirm)
 	Y bool      `json:"y"` // the held-factor step passed with a recovery code
 	H int64     `json:"h"` // when a held factor was last proved or enrolled, Unix microseconds; 0 for never
+	M int64     `json:"m"` // when a sign-in or confirm code was accepted in this flow, Unix microseconds; 0 for none
+	B bool      `json:"b"` // "Remember me" ticked (remember-me design.md Decision 4)
+	Q []byte    `json:"q"` // the browser key (SPKI, P-256) the choice will remember, checked when posted
+	O bool      `json:"o"` // the first page was opened with prompt=login: its links back keep it
+	J bool      `json:"j"` // ... and with another=1, from the account choice: its links back keep that too
 }
 
 func padName(login string) []byte {
@@ -112,6 +118,19 @@ func (st flowState) name() string {
 		return ""
 	}
 	return string(st.N[2 : 2+n])
+}
+
+// shown is the name a page of the flow shows on its chip: the name as entered, whatever account it
+// names or none, so that it tells nothing the first page did not; the user's username when the flow
+// has none (a passkey alone), "" when neither.
+func (st flowState) shown(u directory.User) string {
+	if n := st.name(); n != "" {
+		return n
+	}
+	if st.U != uuid.Nil {
+		return u.Username
+	}
+	return ""
 }
 
 func (st flowState) methods() methods {
@@ -167,13 +186,14 @@ func (s *Service) openFlow(ctx context.Context, token string, want ...int) (flow
 }
 
 // carried is what a flow passes on to the flow a first factor starts: an enrolment link's wish
-// and signed-in user. A missing or invalid token carries nothing.
+// and signed-in user, the "Remember me" choice with its key and the forced sign-in (with another=1). A missing or
+// invalid token carries nothing.
 func (s *Service) carried(token string) flowState {
 	var st flowState
 	if token == "" || s.cfg.Keys.Open(flowPurpose, token, &st) != nil {
 		return flowState{}
 	}
-	return flowState{E: st.E, X: st.X}
+	return flowState{E: st.E, X: st.X, B: st.B, Q: st.Q, O: st.O, J: st.J}
 }
 
 // stampOf is the user's credential stamp: SHA-256 over the password hash, the email, the TOTP
@@ -247,6 +267,8 @@ func (s *Service) stampMatches(tx *gorm.DB, userID uuid.UUID, want string) error
 // user ("Cancel" rather than "Not you?").
 type FlowPage struct {
 	Return  string
+	Forced  bool // the first page was opened with prompt=login: the links back keep it
+	Another bool // ... with another=1 (the account choice's "Another account"): the links back keep it
 	Purpose string
 	Reset   bool
 	Name    string

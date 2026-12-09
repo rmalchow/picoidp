@@ -93,20 +93,28 @@ type (
 		Description *string `json:"description"`
 	}
 	clientIn struct {
-		ClientID       *string       `json:"client_id"`
-		DisplayName    *string       `json:"display_name"`
-		Confidential   *bool         `json:"confidential"`
-		RedirectURIs   *[]string     `json:"redirect_uris"`
-		PostLogoutURIs *[]string     `json:"post_logout_redirect_uris"`
-		GrantTypes     *[]string     `json:"grant_types"`
-		LaunchURL      *string       `json:"launch_url"`
-		SendGroups     *bool         `json:"send_groups"`
-		GroupsFormat   *string       `json:"groups_format"`
-		Logo           *string       `json:"logo"`
-		AccessTokenTTL optional[int] `json:"access_token_ttl"`
-		OnlineTTL      optional[int] `json:"online_ttl"`
-		OfflineIdleTTL optional[int] `json:"offline_idle_ttl"`
-		OfflineMaxTTL  optional[int] `json:"offline_max_ttl"`
+		ClientID        *string       `json:"client_id"`
+		DisplayName     *string       `json:"display_name"`
+		Confidential    *bool         `json:"confidential"`
+		RedirectURIs    *[]string     `json:"redirect_uris"`
+		PostLogoutURIs  *[]string     `json:"post_logout_redirect_uris"`
+		GrantTypes      *[]string     `json:"grant_types"`
+		LaunchURL       *string       `json:"launch_url"`
+		SendGroups      *bool         `json:"send_groups"`
+		GroupsFormat    *string       `json:"groups_format"`
+		AskEveryTime    *bool         `json:"ask_every_time"`
+		ImplicitConsent *bool         `json:"implicit_consent"`
+		Logo            *string       `json:"logo"`
+		AccessTokenTTL  optional[int] `json:"access_token_ttl"`
+		OnlineTTL       optional[int] `json:"online_ttl"`
+		OfflineIdleTTL  optional[int] `json:"offline_idle_ttl"`
+		OfflineMaxTTL   optional[int] `json:"offline_max_ttl"`
+		// The client's sign-in requirement (sign-in-requirement design.md Decision 4).
+		RequireSecondFactor     *bool     `json:"require_second_factor"`
+		SecondFactorMethods     *[]string `json:"second_factor_methods"`
+		RequireUserVerification *bool     `json:"require_user_verification"`
+		RefusePasskeyAlone      *bool     `json:"refuse_passkey_alone"`
+		RefuseMailFallback      *bool     `json:"refuse_mail_fallback"`
 	}
 )
 
@@ -186,8 +194,12 @@ func (h *handler) patchObject(w http.ResponseWriter, r *http.Request, a adm) {
 			Slug: in.ClientID, Confidential: in.Confidential, Name: in.DisplayName,
 			RedirectURIs: in.RedirectURIs, PostLogoutURIs: in.PostLogoutURIs, GrantTypes: in.GrantTypes,
 			LaunchURL: in.LaunchURL, SendGroups: in.SendGroups, GroupsFormat: in.GroupsFormat, Logo: in.Logo,
+			AskEveryTime: in.AskEveryTime, ImplicitConsent: in.ImplicitConsent,
 			AccessTokenTTL: in.AccessTokenTTL.patch(), OnlineTTL: in.OnlineTTL.patch(),
 			OfflineIdleTTL: in.OfflineIdleTTL.patch(), OfflineMaxTTL: in.OfflineMaxTTL.patch(),
+			RequireSecondFactor: in.RequireSecondFactor, SecondFactorMethods: in.SecondFactorMethods,
+			RequireUserVerification: in.RequireUserVerification, RefusePasskeyAlone: in.RefusePasskeyAlone,
+			RefuseMailFallback: in.RefuseMailFallback,
 		})
 		if err != nil {
 			h.adminFail(w, r, err)
@@ -280,8 +292,11 @@ func (h *handler) createObject(kind string) func(http.ResponseWriter, *http.Requ
 				Slug: val(in.ClientID), Name: val(in.DisplayName), Confidential: val(in.Confidential),
 				RedirectURIs: val(in.RedirectURIs), PostLogoutURIs: val(in.PostLogoutURIs),
 				GrantTypes: val(in.GrantTypes), LaunchURL: val(in.LaunchURL), SendGroups: in.SendGroups,
-				GroupsFormat: val(in.GroupsFormat), Logo: val(in.Logo), AccessTokenTTL: in.AccessTokenTTL.value, OnlineTTL: in.OnlineTTL.value,
+				GroupsFormat: val(in.GroupsFormat), AskEveryTime: in.AskEveryTime, ImplicitConsent: in.ImplicitConsent, Logo: val(in.Logo), AccessTokenTTL: in.AccessTokenTTL.value, OnlineTTL: in.OnlineTTL.value,
 				OfflineIdleTTL: in.OfflineIdleTTL.value, OfflineMaxTTL: in.OfflineMaxTTL.value,
+				RequireSecondFactor: val(in.RequireSecondFactor), SecondFactorMethods: val(in.SecondFactorMethods),
+				RequireUserVerification: val(in.RequireUserVerification), RefusePasskeyAlone: val(in.RefusePasskeyAlone),
+				RefuseMailFallback: val(in.RefuseMailFallback),
 			})
 			id = c.ID
 			if secret != "" {

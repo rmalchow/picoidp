@@ -58,8 +58,8 @@ demands more (for example a second factor you have not used yet in this session)
 The idp is small on purpose. Some things you may expect from larger identity products are not there;
 each of these is a design choice, not a missing setting:
 
-- No consent screen: applications are registered by administrators, and signing in to one never asks
-  "allow this app to see your email?".
+- No choice per item on the consent page: an application that asks gets everything it showed, or,
+  with Deny, nothing. Applications whose consent is implicit never ask.
 - No nested groups: a group's members are users only.
 - No deny entries: access is only ever granted, never explicitly refused.
 - No per-application claim mapping: what an application learns about a user is fixed by the scopes it

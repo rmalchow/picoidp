@@ -25,7 +25,18 @@ const (
 	RecoveryCode = "idp/recovery-code"
 	MailCode     = "idp/mail-code"
 	SigningKey   = "idp/signing-key"
-	sealed       = "idp/sealed"
+	// The remembered cookie (the remembered sign-in's id, encrypted once) and the card's form
+	// tokens on the sign-in page, one per form (remember-me design.md Decision 2).
+	RememberCookie   = "idp/remember-cookie"
+	RememberContinue = "idp/remember-continue"
+	RememberForget   = "idp/remember-forget"
+	// The choice mark of an authorization request that asks for the account (account-choice
+	// design.md Decision 4).
+	AccountChosen = "idp/account-chosen"
+	// The consent page's form: the authorization request, its session and the scopes shown, sealed
+	// (client-consent design.md Decision 8).
+	ConsentForm = "idp/consent-form"
+	sealed      = "idp/sealed"
 )
 
 // ErrInvalid is a value that does not decrypt or open: altered, for another record or purpose,
@@ -131,6 +142,23 @@ func (k *Keyring) Open(purpose, token string, v any) error {
 	}
 	var env envelope
 	if err := json.Unmarshal(b, &env); err != nil || k.now().Unix() >= env.Exp {
+		return ErrInvalid
+	}
+	if err := json.Unmarshal(env.V, v); err != nil {
+		return ErrInvalid
+	}
+	return nil
+}
+
+// OpenStale is Open without the expiry check: for reading what an expired sealed value said where
+// nothing is granted by it (the sign-in flow's flags for its links back to the first page).
+func (k *Keyring) OpenStale(purpose, token string, v any) error {
+	b, err := k.Decrypt(sealed, token, []byte(purpose))
+	if err != nil {
+		return err
+	}
+	var env envelope
+	if err := json.Unmarshal(b, &env); err != nil {
 		return ErrInvalid
 	}
 	if err := json.Unmarshal(env.V, v); err != nil {

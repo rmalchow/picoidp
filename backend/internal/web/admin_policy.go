@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 
 	"github.com/google/uuid"
 
@@ -12,31 +13,70 @@ import (
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
 )
 
-// The admin API of the sign-in setting (one-sign-in-setting design.md Decision 1): /api/policy,
+// The admin API of the sign-in setting (one-sign-in-setting design.md Decision 1, sign-in-requirement
+// design.md Decisions 1, 5 and 9): /api/policy,
 // checked on the root folder. The sign-up fields (self-signup design.md Decision 14) name folders,
 // which the answer carries as refs, and the clients admitting users of the effective sign-up
 // folder. The answer gives the stored values and the effective ones, built-ins included, and the
 // enabled users by the second factors they hold (sign-in-methods design.md Decision 6).
 
 type effectivePolicyOut struct {
-	SecondFactors   []string   `json:"second_factors"`
-	PasskeySignIn   bool       `json:"passkey_sign_in"`
-	AllowSignup     bool       `json:"allow_signup"`
-	RequireApproval bool       `json:"require_approval"`
-	SignupFolderID  *uuid.UUID `json:"signup_folder_id"`
+	PasskeyFirstFactor           bool       `json:"passkey_first_factor"`
+	SecondFactorRequired         bool       `json:"second_factor_required"`
+	SecondFactorMethods          []string   `json:"second_factor_methods"`
+	SecondFactorUserVerification bool       `json:"second_factor_user_verification"`
+	MailFallback                 bool       `json:"mail_fallback"`
+	AdminRequireSecondFactor     bool       `json:"admin_require_second_factor"`
+	AdminSecondFactorMethods     []string   `json:"admin_second_factor_methods"`
+	AdminRequireUserVerification bool       `json:"admin_require_user_verification"`
+	AdminRefusePasskeyAlone      bool       `json:"admin_refuse_passkey_alone"`
+	AdminRefuseMailFallback      bool       `json:"admin_refuse_mail_fallback"`
+	AllowSignup                  bool       `json:"allow_signup"`
+	RequireApproval              bool       `json:"require_approval"`
+	SignupFolderID               *uuid.UUID `json:"signup_folder_id"`
 }
 
+// policyOut is the sign-in setting's answer: the stored values (null: unset; never
+// admin_require_second_factor, which only configuration sets), the effective ones, the configured
+// sources.
 type policyOut struct {
-	SecondFactors   []string                     `json:"second_factors"` // null: unset
-	PasskeySignIn   *bool                        `json:"passkey_sign_in"`
-	AllowSignup     *bool                        `json:"allow_signup"`
-	RequireApproval *bool                        `json:"require_approval"`
-	SignupFolderID  *uuid.UUID                   `json:"signup_folder_id"`
-	Effective       effectivePolicyOut           `json:"effective"`
-	Configured      map[string]string            `json:"configured"`
-	SignupClients   []map[string]any             `json:"signup_clients"`
-	Refs            map[uuid.UUID]map[string]any `json:"refs"`
-	Enrolment       auth.Enrolment               `json:"enrolment"`
+	PasskeyFirstFactor           *bool                        `json:"passkey_first_factor"`
+	SecondFactorRequired         *bool                        `json:"second_factor_required"`
+	SecondFactorMethods          []string                     `json:"second_factor_methods"` // null: unset
+	SecondFactorUserVerification *bool                        `json:"second_factor_user_verification"`
+	MailFallback                 *bool                        `json:"mail_fallback"`
+	AdminSecondFactorMethods     []string                     `json:"admin_second_factor_methods"` // null: unset
+	AdminRequireUserVerification *bool                        `json:"admin_require_user_verification"`
+	AdminRefusePasskeyAlone      *bool                        `json:"admin_refuse_passkey_alone"`
+	AdminRefuseMailFallback      *bool                        `json:"admin_refuse_mail_fallback"`
+	AllowSignup                  *bool                        `json:"allow_signup"`
+	RequireApproval              *bool                        `json:"require_approval"`
+	SignupFolderID               *uuid.UUID                   `json:"signup_folder_id"`
+	Effective                    effectivePolicyOut           `json:"effective"`
+	Configured                   map[string]string            `json:"configured"`
+	SignupClients                []map[string]any             `json:"signup_clients"`
+	Refs                         map[uuid.UUID]map[string]any `json:"refs"`
+	Enrolment                    auth.Enrolment               `json:"enrolment"`
+}
+
+// storedMethods is a stored list of methods as the answer gives it: null while unset.
+func storedMethods(v *string) []string {
+	if v == nil {
+		return nil
+	}
+	ms, ok := directory.SplitMethods(*v)
+	if !ok {
+		return []string{}
+	}
+	return ms
+}
+
+// orNone is a list as the answer gives an effective one: [] for none.
+func orNone(ms []string) []string {
+	if ms == nil {
+		return []string{}
+	}
+	return ms
 }
 
 // existing is a sign-up folder id as the answers give it: the nil UUID, a configured folder
@@ -77,10 +117,6 @@ func (h *handler) policyOf(ctx context.Context, a adm, def directory.Settings) (
 	if err != nil {
 		return policyOut{}, err
 	}
-	var own []string // null while unset
-	if v := p.SecondFactors; v != nil {
-		own = directory.EffectivePolicy(directory.Settings{Policy: directory.Policy{SecondFactors: v}}).SecondFactors
-	}
 	folders := map[uuid.UUID]map[string]any{}
 	for _, f := range ids {
 		if o, ok := rs[f]; ok {
@@ -94,10 +130,19 @@ func (h *handler) policyOf(ctx context.Context, a adm, def directory.Settings) (
 		}
 	}
 	return policyOut{
-		SecondFactors: own, PasskeySignIn: p.PasskeySignIn, AllowSignup: p.AllowSignup,
+		PasskeyFirstFactor: p.PasskeyFirstFactor, SecondFactorRequired: p.SecondFactorRequired,
+		SecondFactorMethods: storedMethods(p.SecondFactorMethods), SecondFactorUserVerification: p.SecondFactorUserVerification,
+		MailFallback: p.MailFallback, AdminSecondFactorMethods: storedMethods(p.AdminSecondFactorMethods),
+		AdminRequireUserVerification: p.AdminRequireUserVerification, AdminRefusePasskeyAlone: p.AdminRefusePasskeyAlone,
+		AdminRefuseMailFallback: p.AdminRefuseMailFallback, AllowSignup: p.AllowSignup,
 		RequireApproval: p.RequireApproval, SignupFolderID: p.SignupFolderID,
 		Effective: effectivePolicyOut{
-			SecondFactors: e.SecondFactors, PasskeySignIn: e.PasskeySignIn, AllowSignup: e.AllowSignup,
+			PasskeyFirstFactor: e.PasskeyFirstFactor, SecondFactorRequired: e.SecondFactorRequired,
+			SecondFactorMethods: orNone(e.SecondFactorMethods), SecondFactorUserVerification: e.SecondFactorUserVerification,
+			MailFallback: e.MailFallback, AdminRequireSecondFactor: e.AdminRequireSecondFactor,
+			AdminSecondFactorMethods:     orNone(e.AdminRequirement.Methods),
+			AdminRequireUserVerification: e.AdminRequirement.RequireUV, AdminRefusePasskeyAlone: e.AdminRequirement.RefusePasskeyAlone,
+			AdminRefuseMailFallback: e.AdminRequirement.RefuseMailFallback, AllowSignup: e.AllowSignup,
 			RequireApproval: e.RequireApproval, SignupFolderID: e.SignupFolderID,
 		},
 		Configured: h.configured(directory.DefaultSettingsID, policyFields), SignupClients: clientRefs, Refs: folders,
@@ -127,25 +172,70 @@ func (h *handler) getPolicy(w http.ResponseWriter, r *http.Request, a adm) {
 	h.writePolicy(w, r, a)
 }
 
-// settingError refuses a sign-in setting the caller's own sign-in would not meet.
-type settingError struct{ field string }
-
-func (e *settingError) Error() string {
-	return e.field + ": sign in with what that setting accepts first"
+// settingError refuses a sign-in setting the caller's own sign-in would not meet, or, with
+// unmeetable, one that nobody could meet.
+type settingError struct {
+	field      string
+	unmeetable bool
 }
 
-// allowFor is the check of a write by a (sign-in-methods design.md Decision 8): a's own sign-in
-// must meet the setting after it, and passkey sign-in may not be switched off from a sign-in made
-// without a password, which it would end.
-func allowFor(a adm) func(directory.SignInPolicy) error {
-	return func(after directory.SignInPolicy) error {
-		switch {
-		case !after.PasskeySignIn && !a.factors.Has(directory.FactorPassword):
-			return &settingError{"passkey_sign_in"}
-		case !after.Meets(a.factors, directory.NeedSetting):
-			return &settingError{"second_factors"}
+func (e *settingError) Error() string {
+	return e.field + ": " + e.message()
+}
+
+func (e *settingError) message() string {
+	if e.unmeetable {
+		return "nobody could sign in to the admin app with that setting"
+	}
+	return "sign in with what that setting accepts first"
+}
+
+// firstChanged is the field a refusal names: the first changed one of lockoutFields, else the
+// first changed one.
+func firstChanged(changed []string) string {
+	for _, f := range lockoutFields {
+		if slices.Contains(changed, f) {
+			return f
 		}
-		return nil
+	}
+	if len(changed) > 0 {
+		return changed[0]
+	}
+	return "second_factor_methods"
+}
+
+// lockoutFields are the fields a refusal of the self-lockout check names, in API order: the
+// first one the write changes (sign-in-requirement design.md Decision 9).
+var lockoutFields = []string{"second_factor_methods", "second_factor_user_verification", "mail_fallback",
+	"admin_second_factor_methods", "admin_require_user_verification", "admin_refuse_mail_fallback"}
+
+// allowFor is the check of a write by a naming the fields changed (sign-in-requirement design.md
+// Decision 9): a's own admin session must meet the admin app's requirement after it. The refusal
+// names passkey_first_factor or admin_refuse_passkey_alone where a signed in with a passkey alone
+// that would no longer count, else the first changed field of lockoutFields.
+func allowFor(a adm, changed []string) func(directory.SignInPolicy) error {
+	return func(after directory.SignInPolicy) error {
+		// The API never leaves the admin app's requirement unmeetable, judged as if the break-glass
+		// were gone: otherwise the next start without the variable is refused (Decision 9). The
+		// floor is covered too: an unmeetable floor leaves the admin app unmeetable.
+		if len(changed) > 0 {
+			forced := after
+			forced.AdminRequireSecondFactor = true
+			if forced.Admin().Unmeetable() {
+				return &settingError{field: firstChanged(changed), unmeetable: true}
+			}
+		}
+		req := after.Admin()
+		if req.Meets(a.factors) {
+			return nil
+		}
+		if a.factors.Has(directory.FactorPasskeyAlone) && !req.PasskeyAlone {
+			if !after.PasskeyFirstFactor {
+				return &settingError{field: "passkey_first_factor"}
+			}
+			return &settingError{field: "admin_refuse_passkey_alone"}
+		}
+		return &settingError{field: firstChanged(changed)}
 	}
 }
 
@@ -154,14 +244,42 @@ func (h *handler) patchPolicy(w http.ResponseWriter, r *http.Request, a adm) {
 		return
 	}
 	var in struct {
-		SecondFactors   optional[[]string]  `json:"second_factors"`
-		PasskeySignIn   optional[bool]      `json:"passkey_sign_in"`
-		AllowSignup     optional[bool]      `json:"allow_signup"`
-		RequireApproval optional[bool]      `json:"require_approval"`
-		SignupFolderID  optional[uuid.UUID] `json:"signup_folder_id"`
+		PasskeyFirstFactor           optional[bool]      `json:"passkey_first_factor"`
+		SecondFactorRequired         optional[bool]      `json:"second_factor_required"`
+		SecondFactorMethods          optional[[]string]  `json:"second_factor_methods"`
+		SecondFactorUserVerification optional[bool]      `json:"second_factor_user_verification"`
+		MailFallback                 optional[bool]      `json:"mail_fallback"`
+		AdminRequireSecondFactor     optional[bool]      `json:"admin_require_second_factor"`
+		AdminSecondFactorMethods     optional[[]string]  `json:"admin_second_factor_methods"`
+		AdminRequireUserVerification optional[bool]      `json:"admin_require_user_verification"`
+		AdminRefusePasskeyAlone      optional[bool]      `json:"admin_refuse_passkey_alone"`
+		AdminRefuseMailFallback      optional[bool]      `json:"admin_refuse_mail_fallback"`
+		AllowSignup                  optional[bool]      `json:"allow_signup"`
+		RequireApproval              optional[bool]      `json:"require_approval"`
+		SignupFolderID               optional[uuid.UUID] `json:"signup_folder_id"`
 	}
 	if !decode(w, r, &in) {
 		return
+	}
+	if in.AdminRequireSecondFactor.set {
+		// The break-glass field (design.md Decision 5): configuration alone sets it.
+		apiError(w, http.StatusConflict, "configured", "set only by configuration", "admin_require_second_factor")
+		return
+	}
+	var changed []string
+	for _, f := range []struct {
+		name string
+		set  bool
+	}{
+		{"passkey_first_factor", in.PasskeyFirstFactor.set}, {"second_factor_required", in.SecondFactorRequired.set},
+		{"second_factor_methods", in.SecondFactorMethods.set}, {"second_factor_user_verification", in.SecondFactorUserVerification.set},
+		{"mail_fallback", in.MailFallback.set}, {"admin_second_factor_methods", in.AdminSecondFactorMethods.set},
+		{"admin_require_user_verification", in.AdminRequireUserVerification.set},
+		{"admin_refuse_passkey_alone", in.AdminRefusePasskeyAlone.set}, {"admin_refuse_mail_fallback", in.AdminRefuseMailFallback.set},
+	} {
+		if f.set {
+			changed = append(changed, f.name)
+		}
 	}
 	// A sign-up folder must be one the caller could create users in (Decision 14): a missing
 	// object, another kind and a folder without create are refused alike.
@@ -184,15 +302,19 @@ func (h *handler) patchPolicy(w http.ResponseWriter, r *http.Request, a adm) {
 		}
 	}
 	p := directory.PolicyPatch{
-		SecondFactors: in.SecondFactors.patch(), PasskeySignIn: in.PasskeySignIn.patch(),
+		PasskeyFirstFactor: in.PasskeyFirstFactor.patch(), SecondFactorRequired: in.SecondFactorRequired.patch(),
+		SecondFactorMethods: in.SecondFactorMethods.patch(), SecondFactorUserVerification: in.SecondFactorUserVerification.patch(),
+		MailFallback: in.MailFallback.patch(), AdminSecondFactorMethods: in.AdminSecondFactorMethods.patch(),
+		AdminRequireUserVerification: in.AdminRequireUserVerification.patch(),
+		AdminRefusePasskeyAlone:      in.AdminRefusePasskeyAlone.patch(), AdminRefuseMailFallback: in.AdminRefuseMailFallback.patch(),
 		AllowSignup: in.AllowSignup.patch(), RequireApproval: in.RequireApproval.patch(),
 		SignupFolderID: in.SignupFolderID.patch(),
 	}
-	_, err := h.dir.UpdatePolicy(r.Context(), a.actor(), p, allowFor(a))
+	_, err := h.dir.UpdatePolicy(r.Context(), a.actor(), p, allowFor(a, changed))
 	var le *settingError
 	switch {
 	case errors.As(err, &le):
-		apiError(w, http.StatusForbidden, "forbidden", "sign in with what that setting accepts first", le.field)
+		apiError(w, http.StatusForbidden, "forbidden", le.message(), le.field)
 	case err != nil:
 		h.adminFail(w, r, err)
 	default:

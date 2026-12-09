@@ -1,6 +1,7 @@
 // Package web is every browser-facing endpoint of the idp: the server-rendered pages (sign-in,
-// second factor, email verification, sign-out, password reset; html/template escapes every value; the one script,
-// for passkeys, only on the sign-in and second-factor pages), the public attributions page at
+// second factor, email verification, sign-out, password reset, the resume of a remembered sign-in;
+// html/template escapes every value; scripts only for passkeys, the recovery codes' copy button and
+// the browser key of "Remember me"), the public attributions page at
 // /attributions with its licence files, the profile app under /profile/,
 // its self-service JSON API under /api/me/, the public avatar URL, and the admin app under
 // /admin/ with the admin API under the rest of /api/, on the base host or on a separate admin
@@ -23,6 +24,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/google/uuid"
+
 	"gitlab.rand0m.me/share/idp/backend/internal/access"
 	"gitlab.rand0m.me/share/idp/backend/internal/auth"
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
@@ -36,12 +39,14 @@ const cookieName = "__Host-idp_session"
 
 const csp = "default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; frame-ancestors 'none'"
 
-// cspScripts is the policy of the pages that carry the passkey script or the recovery codes'
-// copy script: csp plus the idp's own scripts, no inline script.
+// cspScripts is the policy of the pages that carry the passkey script, the recovery codes' copy
+// script or the browser key's script: csp plus the idp's own scripts, no inline script.
 const cspScripts = csp + "; script-src 'self'"
 
-// scripted are the templates rendered with cspScripts, whichever route and status renders them.
-var scripted = map[string]bool{"login": true, "login-password": true, "mfa": true, "enrol-passkey": true, "recovery": true}
+// scripted are the templates rendered with cspScripts, whichever route and status renders them:
+// the pages offering a passkey or "Remember me", the resume page and the recovery codes page.
+var scripted = map[string]bool{"login": true, "login-password": true, "mfa": true, "enrol-passkey": true, "recovery": true,
+	"password-new": true, "resume": true}
 
 //go:embed templates/*.html
 var templateFS embed.FS
@@ -55,6 +60,9 @@ var passkeyScript []byte
 //go:embed static/recovery.js
 var recoveryScript []byte
 
+//go:embed static/remember.js
+var rememberScript []byte
+
 // The punch mark (docs/brand/favicon.svg), as the pages' and the apps' icon; also at /favicon.ico, which browsers ask for
 // on pages without an icon link (SVG: every current browser takes it there).
 //
@@ -62,7 +70,7 @@ var recoveryScript []byte
 var favicon []byte
 
 // Lucide's licence (the ISC part of its LICENSE, 1.70.0), shown on /attributions: the sign-in
-// pages draw its plug, copy and account-menu icons inline, also in a binary built without the web apps.
+// pages draw its icons inline (plug, copy, the account menu's, the chip's and the pages' marks), also in a binary built without the web apps.
 //
 //go:embed static/lucide-ISC.txt
 var iconLicence string
@@ -71,15 +79,45 @@ var iconLicence string
 var pages = func() map[string]*template.Template {
 	m := map[string]*template.Template{}
 	for _, name := range []string{"login", "login-password", "mfa", "logout", "code", "password-new", "notice", "signup", "signup-confirm", "attributions",
-		"enrol", "enrol-totp", "enrol-passkey", "recovery"} {
+		"enrol", "enrol-totp", "enrol-passkey", "recovery", "unavailable", "resume", "consent"} {
 		files := []string{"templates/layout.html", "templates/" + name + ".html"}
 		if name == "login" || name == "login-password" {
 			files = append(files, "templates/passkey-signin.html") // the sign-in pages' passkey form
 		}
-		m[name] = template.Must(template.ParseFS(templateFS, files...))
+		m[name] = template.Must(template.New("layout.html").Funcs(pageFuncs).ParseFS(templateFS, files...))
 	}
 	return m
 }()
+
+// pageFuncs are the templates' functions: initial is what a chip shows in its disc, the first letter
+// of a name, upper-cased (sign-in-pages-situation design.md Decision 2).
+// back is the flow's way back to the sign-in page: it never resumes the remembered sign-in behind
+// the user's back, keeps a forced sign-in forced, and keeps the return target (remember-me
+// design.md Decision 7).
+var pageFuncs = template.FuncMap{"initial": func(name string) string {
+	r, _ := utf8.DecodeRuneInString(name)
+	if r == utf8.RuneError {
+		return ""
+	}
+	return strings.ToUpper(string(r))
+}, "back": backToLogin}
+
+// backToLogin is the sign-in page for ret ("" for none) with noresume=1, and prompt=login when
+// forced, with another=1 when the forced page was the account choice's "Another account"
+// (account-choice design.md Decision 6).
+func backToLogin(ret string, forced bool, another ...bool) string {
+	v := "/login?noresume=1"
+	if forced {
+		v += "&prompt=login"
+		if len(another) > 0 && another[0] {
+			v += "&another=1"
+		}
+	}
+	if ret != "" {
+		v += "&return=" + url.QueryEscape(ret)
+	}
+	return v
+}
 
 // Deps is what the pages and the self-service API need.
 type Deps struct {
@@ -113,10 +151,20 @@ type handler struct {
 	profileBuilt, adminBuilt bool // the apps' builds are in the binary (or Deps)
 }
 
-// state is what the middleware found out about a request.
+// state is what the middleware found out about a request (per-app-sign-ins design.md Decisions 2,
+// 5): the browser token and the browser's session for the application the page acts for.
 type state struct {
-	cookie string        // the raw session cookie, "" when none or no longer valid
-	cur    *auth.Current // the valid session, nil when signed out
+	cookie string        // the raw browser token (the session cookie), "" when none
+	app    string        // the application the page acts for: auth.AppProfile or a client's object id; "" for none yet
+	cur    *auth.Current // the browser's valid session for app, nil when there is none
+	// ret is a return target naming app (an authorization request of its client), "" for My
+	// profile: where the top bar's "Sign out" acts when the page has no return target of its own.
+	ret string
+	// remembered is the remembered sign-in the remembered cookie names (remember-me design.md
+	// Decision 2), nil for none or a value the idp did not seal; rememberRaw the cookie's value,
+	// "" for none, resent as it is when a resume renews it.
+	remembered  *uuid.UUID
+	rememberRaw string
 }
 
 // Mounts are the routes of each host: Base for the base host, Admin for the admin host (nil in
@@ -143,7 +191,12 @@ func Mount(d Deps) Mounts {
 	}
 	h.profileBuilt, h.adminBuilt = profile != nil, admin != nil
 	if d.Auth != nil {
-		d.Auth.Need = h.needFor
+		d.Auth.Requirement = h.requirementOf
+		d.Auth.App = h.appOf
+		if d.OIDC != nil {
+			d.Auth.Asks = d.OIDC.Asks
+			d.Auth.Chosen = d.OIDC.Chosen
+		}
 	}
 	site := d.Docs
 	if site == nil {
@@ -157,6 +210,7 @@ func Mount(d Deps) Mounts {
 			"POST /login":               h.login,
 			"GET /login/password":       h.passwordForm,
 			"POST /login/password":      h.password,
+			"POST /login/choose":        h.choose,
 			"GET /logout":               h.logoutForm,
 			"POST /logout":              h.logout,
 			"POST /login/forgot":        h.forgot,
@@ -166,6 +220,7 @@ func Mount(d Deps) Mounts {
 			"POST /login/password-new":  h.newPassword,
 			"GET /account":              h.account,
 			"GET /login/mfa":            h.mfaForm,
+			"GET /login/unavailable":    h.unavailable,
 			"POST /login/mfa":           h.mfa,
 			"POST /login/passkey":       h.passkeyLogin,
 			"GET /login/enrol":          h.enrolForm,
@@ -178,11 +233,16 @@ func Mount(d Deps) Mounts {
 			"POST /signup":              h.signup,
 			"GET /signup/verify":        h.signupVerifyForm,
 			"POST /signup/verify":       h.signupVerify,
+			"GET /login/resume":         h.resumeForm,
+			"POST /login/resume":        h.resume,
+			"POST /login/continue":      h.continueAs,
+			"POST /login/forget":        h.forget,
 		}
 		if h.oidc != nil {
 			routes["GET /oauth2/authorize"] = h.authorize
 			routes["GET /oauth2/logout"] = h.rpLogout
 			routes["POST /oauth2/logout"] = h.rpLogout
+			routes["POST /oauth2/consent"] = h.consent
 		}
 		for pattern, fn := range routes {
 			mux.Handle(pattern, cop.Handler(h.page(fn)))
@@ -252,6 +312,7 @@ func (h *handler) mountShared(mux *http.ServeMux, adminHost bool) {
 	mux.HandleFunc("GET /static/idp.css", static("text/css; charset=utf-8", "no-cache", stylesheet))
 	mux.HandleFunc("GET /static/passkey.js", static("text/javascript; charset=utf-8", "no-cache", passkeyScript))
 	mux.HandleFunc("GET /static/recovery.js", static("text/javascript; charset=utf-8", "no-cache", recoveryScript))
+	mux.HandleFunc("GET /static/remember.js", static("text/javascript; charset=utf-8", "no-cache", rememberScript))
 	mux.HandleFunc("GET /static/favicon.svg", static("image/svg+xml", week, favicon))
 	mux.HandleFunc("GET /favicon.ico", static("image/svg+xml", week, favicon))
 	mux.HandleFunc("GET /static/fonts/{file}", fontFile)
@@ -266,10 +327,20 @@ func (h *handler) page(fn func(http.ResponseWriter, *http.Request, *state)) http
 		hd.Set("X-Content-Type-Options", "nosniff")
 		hd.Set("Content-Security-Policy", csp)
 		readForm(w, r)
-		st, err := h.lookup(w, r)
+		app, ret, err := h.pageApp(r)
+		if err != nil {
+			// The page is served as for a browser without a session for it: it opens and ends
+			// nothing. Only the error is logged, never the return target (it carries state).
+			h.log.WarnContext(r.Context(), "page application not read", "error", err)
+			app, ret = "", ""
+		}
+		st, err := h.lookup(r, app)
 		if err != nil {
 			h.fail(w, r, err)
 			return
+		}
+		if app != auth.AppProfile {
+			st.ret = ret
 		}
 		// Carried for render: every page drawn for a signed-in user shows the account menu.
 		fn(w, r.WithContext(context.WithValue(r.Context(), stateKey{}, st)), st)
@@ -292,28 +363,75 @@ func readForm(w http.ResponseWriter, r *http.Request) {
 // stateKey carries a page request's state in its context (page), for render.
 type stateKey struct{}
 
-// lookup finds the request's session, clearing a cookie that names no valid session.
-func (h *handler) lookup(w http.ResponseWriter, r *http.Request) (*state, error) {
-	st := &state{}
+// pageApp is the application a page acts for, and the return target that names it (per-app-sign-ins
+// design.md Decision 5): My profile for /; for the sign-in pages their return target, read from
+// where the handler reads it (the posted form on a POST, the query otherwise), or else the open
+// sign-in flow's, whose session the top bar shows; for /logout the return target only, My
+// profile's without one: an open flow of another application never decides what a sign-out ends.
+// "" for the authorization endpoint, the consent form and RP-initiated logout, which look up the
+// session of the client they name themselves.
+func (h *handler) pageApp(r *http.Request) (app, ret string, err error) {
+	switch r.URL.Path {
+	case "/":
+		return auth.AppProfile, "", nil
+	case "/oauth2/authorize", "/oauth2/logout", "/oauth2/consent":
+		return "", "", nil
+	}
+	if r.Method == http.MethodPost {
+		ret = r.PostForm.Get("return")
+	} else {
+		ret = r.URL.Query().Get("return")
+	}
+	if ret == "" && r.URL.Path != "/logout" {
+		ret = h.auth.FlowReturn(flowOf(r))
+	}
+	ret = safeReturn(ret)
+	app, err = h.appOf(r.Context(), ret)
+	return app, ret, err
+}
+
+// lookup finds the browser's session for app ("": none looked up). A cookie that names no valid
+// session is ignored, never cleared: it opens nothing, and the next sign-in replaces it.
+func (h *handler) lookup(r *http.Request, app string) (*state, error) {
+	st := &state{app: app}
+	if c, err := r.Cookie(rememberCookieName); err == nil && c.Value != "" {
+		st.rememberRaw, st.remembered = c.Value, h.auth.OpenRemembered(c.Value)
+	}
 	if c, err := r.Cookie(cookieName); err == nil && c.Value != "" {
-		cur, err := h.auth.Session(r.Context(), c.Value)
-		if err != nil {
-			return nil, err
-		}
-		if cur == nil {
-			clearCookie(w)
-		} else {
-			st.cookie, st.cur = c.Value, cur
+		st.cookie = c.Value
+		if app != "" {
+			cur, err := h.auth.Session(r.Context(), c.Value, app)
+			if err != nil {
+				return nil, err
+			}
+			st.cur = cur
 		}
 	}
 	return st, nil
 }
 
-// gate lets a signed-in request through to the profile app's entry page and sends any other to
-// the sign-in page, returning to the requested path. Every session has a first factor, and any
-// reaches My profile (one-sign-in-setting design.md Decision 7).
+// signOut is every explicit end of one of the user's sessions: the session and every grant made
+// in it (per-app-sign-ins design.md Decision 9). It reports whether the browser of cookie still
+// holds a valid session, so that the caller clears the cookie only when it holds none.
+func (h *handler) signOut(r *http.Request, userID, sessionID uuid.UUID, cookie string) (bool, error) {
+	var err error
+	if h.oidc != nil {
+		err = h.oidc.EndSession(r.Context(), userID, sessionID)
+	} else {
+		err = h.auth.EndSession(r.Context(), userID, sessionID)
+	}
+	if err != nil {
+		return false, err
+	}
+	return h.auth.BrowserHasSession(r.Context(), cookie)
+}
+
+// gate lets a request of a browser holding a session for My profile through to the profile app's
+// entry page and sends any other to the sign-in page, returning to the requested path. Every
+// session has a first factor (one-sign-in-setting design.md Decision 7); a session for another
+// application counts for nothing here.
 func (h *handler) gate(w http.ResponseWriter, r *http.Request) bool {
-	st, err := h.lookup(w, r)
+	st, err := h.lookup(r, auth.AppProfile)
 	if err != nil {
 		h.fail(w, r, err)
 		return false
@@ -333,6 +451,19 @@ func cookie(w http.ResponseWriter, name, value string, maxAge int, same http.Sam
 
 func setCookie(w http.ResponseWriter, value string) {
 	cookie(w, cookieName, value, 0, http.SameSiteLaxMode)
+}
+
+// The remembered cookie names the browser's remembered sign-in, sealed; on its own it signs in
+// nobody (remember-me design.md Decision 2). Persistent, 7 days, renewed with the same value.
+const rememberCookieName = "__Host-idp_remember"
+
+// setRemember sets or renews the remembered cookie with value.
+func setRemember(w http.ResponseWriter, value string) {
+	cookie(w, rememberCookieName, value, int(auth.RememberTTL.Seconds()), http.SameSiteLaxMode)
+}
+
+func clearRemember(w http.ResponseWriter) {
+	cookie(w, rememberCookieName, "", -1, http.SameSiteLaxMode)
 }
 
 // The pending sign-in flow, from the first page's name to the session (sign-in-by-code design.md
@@ -361,7 +492,8 @@ type view struct {
 	Passkey      *auth.PasskeyOptions // the passkey form's request options and state, nil for none
 	PasskeyHint  string               // sign-in page: why the passkey sign-in requires user verification
 	MFA          *auth.Pending        // the second-factor page's factors
-	Leaving      string               // the RP-initiated logout's client, by name: offers to stay signed in
+	Leaving      string               // sign-out confirmation: the application signed out of, by name
+	Cancel       string               // sign-out confirmation of /logout: where "Cancel" leads; "" for RP-initiated logout's submit
 	UseRecovery  bool                 // the second-factor page shows the recovery-code form instead of the others
 	Flow         *auth.FlowPage       // the code, new-password and enrolment pages: the flow's return target
 	Enrol        *enrolView           // the enrolment pages
@@ -376,12 +508,22 @@ type view struct {
 	Link         string // notice page: a follow-up link
 	LinkText     string
 	Refresh      string            // notice page: a same-origin address the page loads at once
+	Denied       bool              // notice page: a refusal, with a no-entry sign and the signed-in account
 	Action       string            // sign-out form: the action, "" for /logout
 	Hidden       map[string]string // sign-out form: hidden fields (RP-initiated logout)
-	Requires     string            // second-factor page: who requires the passkey ("This application"), or the factor of a step-up
+	Requires     string            // second-factor page: who requires the passkey ("This application"), or the factor of a step-up; the "can't sign in" page: the application
 	StepUp       bool              // second-factor page: the step-up of a session, for Return
 	Signup       *signupView       // sign-in page: the link to sign up; sign-up pages: the form
+	Card         *cardView         // sign-in page: the remembered account; resume page: the same, without forms
+	Resume       *resumeView       // the resume page's form
+	Box          bool              // the page offers "Remember me" (remember-me design.md Decision 4)
+	Remember     bool              // "Remember me" is ticked: the flow holds the choice, or the post had it
+	Forced       bool              // the sign-in is forced (prompt=login): no card, and the flow's links back keep it
+	Another      bool              // ... from the account choice's "Another account" (another=1): the chip "Back" to it, kept by the flow's links back
+	Choice       bool              // sign-in page: the account choice, the cards in place of the name form (account-choice design.md Decision 3)
+	Session      *cardView         // the account choice: the user of the browser's session for the application, when not the remembered one
 	Attributions *attributionsView // the attributions page
+	Consent      *consentView      // the consent page
 	Theme        pageTheme         // filled by render
 	Client       *clientBand       // the band naming the client at the top of the card, nil for none (filled by render)
 	Avatar       string            // the signed-in user's avatar URL, "" for the initials (filled by render)
@@ -425,7 +567,34 @@ func (v *view) Initials() string {
 	return b.String()
 }
 
-// CSRF is the form token of the request's session.
+// SignOutURL is where the top bar's "Sign out" leads: /logout for the return target of the
+// application whose session the menu shows (the page's, the flow's, or the one the page was
+// looked up for); plain /logout (My profile) for any target but an authorization request, which
+// alone names another application.
+func (v *view) SignOutURL() string {
+	ret := v.Return
+	if ret == "" && v.Flow != nil {
+		ret = v.Flow.Return
+	}
+	if ret == "" && v.st != nil {
+		ret = v.st.ret
+	}
+	if _, ok := authorizeQuery(ret); !ok {
+		return "/logout"
+	}
+	return "/logout?return=" + url.QueryEscape(ret)
+}
+
+// AnotherLink is the account choice's "Another account": the name page for the same request,
+// forced, with the way back (account-choice design.md Decision 6).
+func (v *view) AnotherLink() string {
+	return "/login?prompt=login&another=1&return=" + url.QueryEscape(v.Return)
+}
+
+// ChoiceLink is the way back from "Another account" to the account choice.
+func (v *view) ChoiceLink() string { return noResume(v.Return) }
+
+// CSRF is the form token bound to the browser token, the same for every application's form.
 func (v *view) CSRF() string {
 	if v.st == nil || v.st.cookie == "" {
 		return ""
@@ -439,6 +608,16 @@ func (h *handler) render(w http.ResponseWriter, r *http.Request, status int, nam
 	}
 	if v.st == nil {
 		v.st, _ = r.Context().Value(stateKey{}).(*state)
+	}
+	switch name {
+	case "login-password", "code", "password-new", "mfa":
+		// The flow's links back keep a forced sign-in forced (remember-me design.md Decision 12).
+		if f := h.auth.Flags(flowOf(r)); f.Forced {
+			v.Forced, v.Another = true, f.Another
+			if v.Flow != nil {
+				v.Flow.Forced, v.Flow.Another = true, f.Another
+			}
+		}
 	}
 	v.Theme = h.pageTheme(r, v)
 	v.Client = h.clientBand(r, v)
@@ -494,6 +673,17 @@ func seconds(n int) string {
 	return strconv.Itoa(n) + " seconds"
 }
 
+// requester is what the request tells about the browser: its address and user agent, the
+// remembered sign-in its remembered cookie names, and on a post the "Remember me" choice of a
+// first-factor page (remember-me design.md Decision 4).
 func (h *handler) requester(r *http.Request) auth.Requester {
-	return auth.Requester{Addr: h.ip.of(r), UserAgent: r.UserAgent()}
+	req := auth.Requester{Addr: h.ip.of(r), UserAgent: r.UserAgent()}
+	if st, ok := r.Context().Value(stateKey{}).(*state); ok && st != nil {
+		req.Remembered = st.remembered
+	}
+	if r.Method == http.MethodPost {
+		req.Choice = auth.Choice{Remember: r.PostForm.Get("remember") != "", Key: r.PostForm.Get("remember_key"),
+			Forced: r.PostForm.Get("prompt") == "login", Another: r.PostForm.Get("another") == "1"}
+	}
+	return req
 }

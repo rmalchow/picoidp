@@ -18,6 +18,7 @@ lists `email_verified true → false` among its changes when the old address was
 | Memberships | added, changed (renewed), removed, expired |
 | Access | granted, revoked (with principal, permission, target, recursion) |
 | Clients | who may sign in changed, secret rotated |
+| Consent | granted (`consent.grant`: the user's Allow added something; detail: the `scope` allowed after and the scopes `added`), revoked (`consent.revoke`: **Revoke** in My profile; detail: the `scope` withdrawn). Both name the user as actor and target and the application as related object, so they show on the user's and on the client's **Audit** tab. An Allow that adds nothing records nothing, and a consent that ends because its user or client is deleted records nothing of its own |
 | Users | approved; email verified (with how: sign-up or a mailed code; the address was proven to receive mail, nothing more); picture set or removed; password set (with how: a mailed code, change, sign-up, …); sign-in mail sent by an administrator ("Send sign-in"); password removed by an administrator; password reset requested; authenticator app added or removed; passkey added, renamed or removed; recovery codes issued |
 | Settings | sign-in policy changed, theme changed |
 | Directory | set up (the first start) |
@@ -36,11 +37,14 @@ Besides changes, the log records how people get in:
 
 | Action | When | Target | Actor | Detail |
 |---|---|---|---|---|
-| Sign-in succeeded | a session was created, by any method | the user | the user | how, in words: the factors (e.g. "Password + Authenticator code", "Passkey with PIN", "Password + Code by mail"), the methods (older events have only these, read the same way) and, for a passkey, "Passkey with PIN" or "Passkey, touch only" |
+| Sign-in succeeded | a session was created or signed in again, by any method, also "Confirm it's you" | the user | the user | how, in words: the factors (e.g. "Password + Authenticator code", "Passkey with PIN", "Password + Code by mail"), the methods (older events have only these, read the same way) and, for a passkey, "Passkey with PIN" or "Passkey, touch only"; `app`, the application signed in to: `profile` (My profile), `admin` (the admin app) or the application's client id. One sign-in per application, so a user who opens three applications records three |
 | Sign-in failed | a wrong password, passkey, second factor or mailed code | the user the attempt names, or none | anonymous | the step; for a password the reason (unknown name, wrong password, account disabled or expired, awaiting approval); for a second factor the factor |
 | Sign-in refused (too many attempts) | the first refusal after a run of failures; later refusals in the same delay are only counted | the user the attempt names, or none | anonymous | the step, `by` (whether the account name or the client address is cooling down) and `retry_after` in seconds |
 | Sign-in code sent | a code was mailed (never the code itself) | the user | anonymous for a sign-in code; the user for a confirm code (after their password) | `purpose`: `sign-in` (asked by typing the name, or by "Forgot your password?") or `confirm` (email verification) |
 | Password reset requested | "Forgot your password?" was submitted | the user the name resolves to, or none | anonymous | `via: forgot` |
+| Remembered sign-in created | a sign-in with **Remember me** ticked | the user | the user | `app`, the application signed in to; `replaced: true` when the browser remembered someone (else) before |
+| Remembered sign-in resumed | a remembered browser was let into an application without a password | the user | the user | `app`. A resume is **not** a "Sign-in succeeded": the sign-in it continues was recorded when it was made |
+| Remembered sign-in forgotten | × on the sign-in page (`via: page`), Forget in My profile (`via: profile`), or a browser that could not prove it holds the key (`via: signature`: the remembered cookie was copied, or the browser lost its key) | the user | the user; anonymous for `via: signature` | `via` |
 
 - **Anonymous** is the actor of an attempt by someone not signed in. A failed attempt "on alice" is not
   alice acting, so she is the target, not the actor. Anonymous is shown without a chip and is never

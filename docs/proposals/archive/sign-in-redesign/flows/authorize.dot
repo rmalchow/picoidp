@@ -1,0 +1,66 @@
+digraph G {
+graph [rankdir=TB, fontname="Helvetica", fontsize=11, nodesep=0.28, ranksep=0.32, bgcolor="transparent", pad=0.1];
+node [shape=box, style="rounded", fontname="Helvetica", fontsize=11, color="#8a93a3", margin="0.18,0.06"];
+edge [fontname="Helvetica", fontsize=10, color="#8a93a3", arrowsize=0.7];
+start [label="Application sends the browser to\n/oauth2/authorize", shape=box, style="rounded,filled", fillcolor="#2f5fd022"];
+v [label="client and\nredirect_uri\nknown?", shape=diamond, style="", margin="0.02,0.02", fontsize=10];
+errpage [label="Error page\n(never a redirect)", color="#c0392b", penwidth=1.4, fontcolor="#c0392b"];
+valid [label="request\nvalid?", shape=diamond, style="", margin="0.02,0.02", fontsize=10];
+errredir [label="redirect to client\nerror=invalid_request", color="#c0392b", penwidth=1.4, fontcolor="#c0392b"];
+sess [label="a sign-in for THIS app,\nor the remembered one\n+ its browser key?", shape=diamond, style="", margin="0.02,0.02", fontsize=10];
+plog [label="prompt=login or\nmax_age exceeded?", shape=diamond, style="", margin="0.02,0.02", fontsize=10];
+ask [label="client asks every time\nor prompt=select_account?", shape=diamond, style="", margin="0.02,0.02", fontsize=10];
+pick [label="Use this app's sign-in,\nelse resume the remembered one\nfor this app (flow 14)"];
+chooser [label="Account choice (flow 5)", style="rounded,dashed", color="#2f5fd0", fontcolor="#2f5fd0"];
+signin [label="Sign-in (flow 2)", style="rounded,dashed", color="#2f5fd0", fontcolor="#2f5fd0"];
+need [label="Effective requirement\n= server floor tightened by the client (flow 4)"];
+meets [label="sign-in's factor\nkinds meet it?", shape=diamond, style="", margin="0.02,0.02", fontsize=10];
+holds [label="user holds a\nfactor that would?", shape=diamond, style="", margin="0.02,0.02", fontsize=10];
+stepup [label="Step-up (flow 6)", style="rounded,dashed", color="#2f5fd0", fontcolor="#2f5fd0"];
+enrol [label="Enrolment (flow 7)", style="rounded,dashed", color="#2f5fd0", fontcolor="#2f5fd0"];
+gate [label="client admits\nthe user?", shape=diamond, style="", margin="0.02,0.02", fontsize=10];
+deny [label="403 page\n(prompt=none: access_denied)", color="#c0392b", penwidth=1.4, fontcolor="#c0392b"];
+admin [label="idp-admin and no proof\nin the last 5 minutes?", shape=diamond, style="", margin="0.02,0.02", fontsize=10];
+proof [label="Confirm it's you (flow 6)", style="rounded,dashed", color="#2f5fd0", fontcolor="#2f5fd0"];
+consent [label="consent implicit, or stored\nconsent covers the scopes\n(and no prompt=consent)?", shape=diamond, style="", margin="0.02,0.02", fontsize=10];
+cpage [label="Consent (flow 8)", style="rounded,dashed", color="#2f5fd0", fontcolor="#2f5fd0"];
+code [label="redirect to client\ncode, state, iss", color="#2f8f4e", penwidth=1.6, fontcolor="#2f8f4e"];
+e1 [label="login_required", color="#c0392b", penwidth=1.4, fontcolor="#c0392b"];
+e2 [label="account_selection_required", color="#c0392b", penwidth=1.4, fontcolor="#c0392b"];
+e3 [label="consent_required", color="#c0392b", penwidth=1.4, fontcolor="#c0392b"];
+
+start -> v
+v -> errpage [label="no"]
+v -> valid [label="yes"]
+valid -> errredir [label="no"]
+valid -> sess [label="yes"]
+sess -> signin [label="no"]
+sess -> plog [label="yes"]
+plog -> signin [label="yes"]
+plog -> ask [label="no"]
+signin -> need [label="signed in;\nnot asked again"]
+ask -> chooser [label="yes"]
+ask -> pick [label="no"]
+chooser -> need
+pick -> need
+need -> meets
+meets -> gate [label="yes"]
+meets -> holds [label="no"]
+holds -> stepup [label="yes"]
+holds -> enrol [label="no"]
+stepup -> gate
+enrol -> gate
+gate -> deny [label="no"]
+gate -> admin [label="yes"]
+admin -> proof [label="yes"]
+admin -> consent [label="no"]
+proof -> consent
+consent -> code [label="yes"]
+consent -> cpage [label="no"]
+cpage -> code [label="Allow"]
+sess -> e1 [style=dashed, label="none"]
+holds -> e1 [style=dashed]
+ask -> e2 [style=dashed]
+consent -> e3 [style=dashed]
+{rank=same; e1; e2; e3}
+}

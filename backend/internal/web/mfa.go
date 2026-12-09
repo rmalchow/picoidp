@@ -3,6 +3,7 @@ package web
 import (
 	"errors"
 	"net/http"
+	"net/url"
 
 	"gitlab.rand0m.me/share/idp/backend/internal/auth"
 	"gitlab.rand0m.me/share/idp/backend/internal/oidc"
@@ -38,16 +39,22 @@ func requirer(ret string) string {
 // otherwise it has answered (a redirect to ret, which the session's stored factor kinds meet or
 // which nothing governs; or the failure).
 func (h *handler) stepUpTarget(w http.ResponseWriter, r *http.Request, st *state, ret string) (target string, ok bool) {
-	if st.cur == nil || ret == "" {
+	if ret == "" {
 		redirect(w, "/login")
 		return "", false
 	}
 	target = safeReturn(ret)
-	pol, err := h.dir.Policy(r.Context())
+	if st.cur == nil {
+		// No session for the target's application: sign in for it (per-app-sign-ins design.md
+		// Decision 10); another application's session is neither stepped up nor consulted.
+		redirect(w, "/login?return="+url.QueryEscape(target))
+		return "", false
+	}
+	req, err := h.requirementOf(r.Context(), target)
 	switch {
 	case err != nil:
 		h.fail(w, r, err)
-	case pol.Meets(st.cur.Session.Factors, needOf(target)):
+	case req.Meets(st.cur.Session.Factors):
 		redirect(w, target)
 	default:
 		return target, true
@@ -62,7 +69,7 @@ func (h *handler) renderStepUp(w http.ResponseWriter, r *http.Request, st *state
 	if !ok {
 		return
 	}
-	p, err := h.auth.StepUpFactors(r.Context(), st.cur)
+	p, err := h.auth.StepUpFactors(r.Context(), st.cur, target)
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -121,7 +128,7 @@ func (h *handler) mfa(w http.ResponseWriter, r *http.Request, st *state) {
 			h.fail(w, r, err)
 			return
 		default:
-			h.continueFlow(w, out, ret)
+			h.continueFlow(w, r, out, ret)
 			return
 		}
 	}
@@ -136,7 +143,7 @@ func (h *handler) stepUp(w http.ResponseWriter, r *http.Request, st *state, f au
 	if !ok {
 		return
 	}
-	cookie, err := h.auth.StepUp(r.Context(), st.cur, st.cookie, f, h.requester(r))
+	cookie, err := h.auth.StepUp(r.Context(), st.cur, st.cookie, target, f, h.requester(r))
 	var th *auth.ThrottledError
 	switch {
 	case errors.As(err, &th):
@@ -160,10 +167,13 @@ func (h *handler) passkeyLogin(w http.ResponseWriter, r *http.Request, st *state
 	case errors.As(err, &th):
 		h.throttled(w, r, st, th.RetryAfter)
 	case errors.Is(err, auth.ErrWrongCode):
-		h.renderLogin(w, r, http.StatusUnauthorized, &view{st: st, Error: msgPasskeyFailed, Return: ret})
+		// The page as it was: a forced sign-in stays forced (no card), "Another account" keeps Back.
+		v := &view{st: st, Error: msgPasskeyFailed, Return: ret, Forced: r.PostForm.Get("prompt") == "login"}
+		v.Another = v.Forced && r.PostForm.Get("another") == "1"
+		h.renderLogin(w, r, http.StatusUnauthorized, v)
 	case err != nil:
 		h.fail(w, r, err)
 	default:
-		h.continueFlow(w, out, ret)
+		h.continueFlow(w, r, out, ret)
 	}
 }

@@ -1,0 +1,25 @@
+digraph G {
+graph [rankdir=TB, fontname="Helvetica", fontsize=11, nodesep=0.28, ranksep=0.32, bgcolor="transparent", pad=0.1];
+node [shape=box, style="rounded", fontname="Helvetica", fontsize=11, color="#8a93a3", margin="0.18,0.06"];
+edge [fontname="Helvetica", fontsize=10, color="#8a93a3", arrowsize=0.7];
+imp [label="client implicit\nor idp-admin?", shape=diamond, style="", margin="0.02,0.02", fontsize=10];
+cov [label="stored consent covers the\neffective scopes, and\nno prompt=consent?", shape=diamond, style="", margin="0.02,0.02", fontsize=10];
+page [label="Allow \"Notes\" to …\nname, username, email · stay signed in\nSigned in as alice · Not you?", style="rounded,bold"];
+recheck [label="authorization still\nanswered by a code?\n(session, gate, requirement)", shape=diamond, style="", margin="0.02,0.02", fontsize=10];
+other [label="answer as authorization would\n(sign-in, step-up, 403)\nnothing stored"];
+allow [label="store union of scopes\n(consent.grant if changed)"];
+code [label="code issued", color="#2f8f4e", penwidth=1.6, fontcolor="#2f8f4e"];
+deny [label="access_denied\nnothing stored", color="#c0392b", penwidth=1.4, fontcolor="#c0392b"];
+notyou [label="Sign-in (flow 2)", style="rounded,dashed", color="#2f5fd0", fontcolor="#2f5fd0"];
+
+imp -> code [label="yes"]
+imp -> cov [label="no"]
+cov -> code [label="yes"]
+cov -> page [label="no"]
+page -> recheck [label="Allow / Deny"]
+page -> notyou [label="Not you?"]
+recheck -> other [label="no"]
+recheck -> allow [label="yes, Allow"]
+recheck -> deny [label="yes, Deny"]
+allow -> code
+}

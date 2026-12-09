@@ -1,0 +1,22 @@
+digraph G {
+graph [rankdir=TB, fontname="Helvetica", fontsize=11, nodesep=0.28, ranksep=0.32, bgcolor="transparent", pad=0.1];
+node [shape=box, style="rounded", fontname="Helvetica", fontsize=11, color="#8a93a3", margin="0.18,0.06"];
+edge [fontname="Helvetica", fontsize=10, color="#8a93a3", arrowsize=0.7];
+mk [label="sign-in created\n(for one app, and maybe remembered)"];
+use [label="each use"];
+slide [label="remembered (one per browser): 7 d sliding,\nslides only on a resume signed by its browser key\nper-app sign-in: idle 8 h, cookie dies with the browser"];
+ended [label="ended", color="#c0392b", penwidth=1.4, fontcolor="#c0392b"];
+r1 [label="idle / max passed"];
+r2 [label="user disabled or deleted"];
+r3 [label="password set, factor added or removed,\nadmin removes credentials\n(all but the current one)"];
+r4 [label="sign-out, Forget, ended in My profile,\nRP logout"];
+r5 [label="passkey_first_factor switched off\n(sign-ins made by a passkey alone)"];
+
+mk -> use -> slide -> use
+r1 -> ended
+r2 -> ended
+r3 -> ended
+r4 -> ended
+r5 -> ended
+slide -> r1 [style=dashed]
+}

@@ -93,7 +93,9 @@ func TestCodePages(t *testing.T) {
 			t.Fatalf("code: %d %q", resp.StatusCode, resp.Header.Get("Location"))
 		}
 		resp = f.send(t, "GET", "/login/password-new", nil, []*http.Cookie{next})
-		if b := body(resp); resp.StatusCode != 200 || !strings.Contains(b, "At least 8 characters. Not your name or email.") ||
+		if b := body(resp); resp.StatusCode != 200 || !strings.Contains(b, `aria-describedby="new-hint" required autofocus></label>
+  <p class="field-hint" id="new-hint">At least 8 characters. Not your name or email.</p>`) ||
+			!strings.Contains(b, `aria-label="Not carl?"`) || strings.Contains(b, "Your username is") ||
 			!strings.Contains(b, `value="carl" autocomplete="username"`) || !strings.Contains(b, `autocomplete="new-password"`) {
 			t.Errorf("new password page: %d\n%s", resp.StatusCode, b)
 		}
@@ -134,8 +136,8 @@ func TestCodePages(t *testing.T) {
 		}
 		pu := body(f.send(t, "GET", "/login/code", nil, []*http.Cookie{unknown}))
 		pk := body(f.send(t, "GET", "/login/code", nil, []*http.Cookie{known}))
-		if pu != pk {
-			t.Error("the code pages differ")
+		if pu != asNobody(pk) {
+			t.Error("the code pages differ beyond the name")
 		}
 		f.setVerified(t, "bob", false)
 		if _, sent := forgot("bob"); sent != 0 {

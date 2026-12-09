@@ -42,16 +42,26 @@ type Config struct {
 	BootstrapEmail string
 }
 
-// Requester is what a request tells about the browser.
+// Requester is what a request tells about the browser: its address and user agent, the remembered
+// sign-in its remembered cookie names (nil for none; remember-me design.md Decision 10), and what a
+// first-factor post chose about "Remember me" (Choice).
 type Requester struct {
-	Addr      netip.Addr
-	UserAgent string
+	Addr       netip.Addr
+	UserAgent  string
+	Remembered *uuid.UUID
+	Choice     Choice
+	// Retry is the resume page after a stale challenge (GET /login/resume?retry=1): a target the
+	// user already answered the account choice of for the remembered user does not ask again.
+	Retry bool
 }
 
-// Current is a valid session together with its user.
+// Current is a valid session together with its user, and the remembered sign-in the requesting
+// browser's remembered cookie names (filled by the web layer, nil for none): a credential change
+// made in that browser keeps it.
 type Current struct {
-	Session Session
-	User    directory.User
+	Session    Session
+	User       directory.User
+	Remembered *uuid.UUID
 }
 
 // Service is sign-in, sessions and password resets.
@@ -66,9 +76,6 @@ type Service struct {
 	now      func() time.Time
 	wa       *webauthn.WebAuthn
 
-	// SessionRotated, when set (by oidc.New), is called inside completeLogin's transaction when a
-	// browser signs in again as the same user: its previous session oldID is replaced by newID.
-	SessionRotated func(tx *gorm.DB, oldID, newID, userID uuid.UUID) error
 	// CredentialChanged, when set (by oidc.New), is called inside the transaction of every password
 	// write and factor change; keep, when not nil, is the session that makes the change and stays.
 	CredentialChanged func(tx *gorm.DB, userID uuid.UUID, keep *uuid.UUID) error
@@ -78,11 +85,24 @@ type Service struct {
 	// Approvers, set by main to access.Holders(write), lists the active users who may approve
 	// the new user userID (self-signup design.md Decision 10). Unset, nobody is mailed.
 	Approvers func(ctx context.Context, userID uuid.UUID) ([]uuid.UUID, error)
-	// Need, set by the web layer, is what a sign-in for the return target ret needs: the sign-in
-	// setting, with mfa demanded by acr_values, for what the setting governs, else NeedNone. The
-	// enrolment step adds what it needs and the user lacks (enrolment-in-sign-in design.md).
-	// Unset, nothing is needed.
-	Need func(ctx context.Context, ret string) (directory.Need, error)
+	// Requirement, set by the web layer, is the effective requirement of the return target ret
+	// (sign-in-requirement design.md Decision 4): an authorization request's client's, with mfa
+	// from acr_values, else the server's setting. The second-factor step offers its methods and
+	// the enrolment step adds what it requires and the user lacks. Unset (tests), the server's
+	// methods count and nothing is required.
+	Requirement func(ctx context.Context, ret string) (directory.Requirement, error)
+	// App, set by the web layer, is the application of the return target ret (per-app-sign-ins
+	// design.md Decision 5): AppProfile, or the object id of the client an authorization request
+	// names. Every session write takes its application from it. Unset (auth's own tests),
+	// everything is My profile.
+	App func(ctx context.Context, ret string) (string, error)
+	// Asks, set by the web layer, reports whether the return target ret is an authorization
+	// request that asks for the account (account-choice design.md Decision 8): the sign-in page
+	// never resumes the remembered sign-in by itself for it. Unset, no target asks.
+	Asks func(ctx context.Context, ret string) (bool, error)
+	// Chosen, set by the web layer, reports whether the return target ret carries a valid choice
+	// mark for userID (account-choice design.md Decision 4). Unset, none does.
+	Chosen func(ret string, userID uuid.UUID) bool
 	// Stats, set by main, counts sign-in events per hour (sign-in-statistics design.md
 	// Decision 5). Unset (nil), nothing is counted.
 	Stats *stats.Counter
@@ -92,9 +112,9 @@ type Service struct {
 }
 
 // New returns the service and subscribes to dir's UserInactive (disabling a user ends their
-// sessions and mail codes) and PasswordlessOff (a session's factors start with the password
-// exactly when it was made with it), and sets its EmailChanged hook, so that an email change ends
-// the user's mail codes.
+// sessions and mail codes), PasswordlessOff (a session's factors start with the password
+// exactly when it was made with it) and ClientRemoved (a deleted client's sessions end), and sets
+// its EmailChanged hook, so that an email change ends the user's mail codes.
 func New(gdb *gorm.DB, dir *directory.Service, hasher *Hasher, mailer Mailer, cfg Config, log *slog.Logger) *Service {
 	wa, err := newWebAuthn(cfg.BaseURL)
 	if err != nil {
@@ -105,13 +125,23 @@ func New(gdb *gorm.DB, dir *directory.Service, hasher *Hasher, mailer Mailer, cf
 		if err := endCodes(tx, userID); err != nil {
 			return err
 		}
+		if err := endRemembered(tx, userID, nil); err != nil {
+			return err
+		}
 		return tx.Where("user_id = ?", userID).Delete(&Session{}).Error
 	})
 	dir.PasswordlessOff = append(dir.PasswordlessOff, func(tx *gorm.DB) error {
 		// Factors list the password first, when it was used.
+		if err := tx.Where("factors NOT LIKE ?", directory.FactorPassword+"%").Delete(&Remembered{}).Error; err != nil {
+			return err
+		}
 		return tx.Where("factors NOT LIKE ?", directory.FactorPassword+"%").Delete(&Session{}).Error
 	})
 	dir.EmailChanged = endCodes
+	// A deleted client's sessions go with it, as its grants do by their foreign key.
+	dir.ClientRemoved = append(dir.ClientRemoved, func(tx *gorm.DB, clientID uuid.UUID) error {
+		return tx.Where("app = ?", clientID.String()).Delete(&Session{}).Error
+	})
 	return s
 }
 
@@ -146,12 +176,14 @@ func storedHash(tx *gorm.DB, userID uuid.UUID) (string, error) {
 	return *c.PasswordHash, nil
 }
 
-// Outcome is a successful sign-in step: a new session's cookie; or the sealed flow and the page
-// that continues it (Next*).
+// Outcome is a successful sign-in step: a new session's cookie, and the remembered cookie when the
+// sign-in made the browser's remembered sign-in; or the sealed flow and the page that continues it
+// (Next*).
 type Outcome struct {
-	Cookie string
-	Flow   string
-	Next   string
+	Cookie   string
+	Remember string
+	Flow     string
+	Next     string
 }
 
 // Login checks a username or email and password. For a user without a second factor the flow
@@ -251,8 +283,9 @@ func (s *Service) Login(ctx context.Context, flow, login, password, ret string, 
 	}
 	st := flowState{
 		F: uuid.Must(uuid.NewV7()), N: padName(login), U: u.ID, S: stamp, V: viaPassword, R: ret,
-		A: "pwd", L: directory.FactorPassword, T: s.ts().UnixMicro(), E: carry.E, X: carry.X,
+		A: "pwd", L: directory.FactorPassword, T: s.ts().UnixMicro(), E: carry.E, X: carry.X, B: carry.B, Q: carry.Q, O: carry.O,
 	}
+	applyChoice(&st, requester.Choice)
 	has, err := HasSecondFactor(gdb, u.ID)
 	if err != nil {
 		return Outcome{}, err
@@ -305,14 +338,75 @@ type methods struct {
 // kinds: no code path may create one (sign-in-methods design.md Decision 2).
 var errNoFirstFactor = errors.New("auth: a sign-in without a first factor")
 
-// completeLogin creates the session of a user who authenticated with m at authTime, provided
-// their credential stamp is still stamp ("" is no check: a step-up, a sign-up), the user's row
-// locked first; before, when not nil, runs first in the same transaction (a password write). It
-// deletes the session of prevCookie. A changed stamp is ErrBadCredentials.
-func (s *Service) completeLogin(ctx context.Context, u directory.User, stamp string, m methods, authTime time.Time, requester Requester, prevCookie string, before func(tx *gorm.DB) error) (string, error) {
-	if !m.Factors.FirstFactor() {
-		return "", errNoFirstFactor
+// appOf is the application of the return target ret: the App hook's answer, My profile without
+// one.
+func (s *Service) appOf(ctx context.Context, ret string) (string, error) {
+	if s.App == nil {
+		return AppProfile, nil
 	}
+	return s.App(ctx, ret)
+}
+
+// appLabel is how the audit trail and My profile name an application: "profile", "admin", or
+// the client's client id; "" for a client that no longer exists.
+func appLabel(tx *gorm.DB, app string) (string, error) {
+	switch app {
+	case AppProfile:
+		return AppProfile, nil
+	case directory.AdminClientID.String():
+		return "admin", nil
+	}
+	id, err := uuid.Parse(app)
+	if err != nil {
+		return "", nil
+	}
+	o, err := directory.Locate(tx, id)
+	if errors.Is(err, directory.ErrNotFound) {
+		return "", nil
+	}
+	return o.Name, err
+}
+
+// AppLabel is appLabel for the self-service API.
+func (s *Service) AppLabel(ctx context.Context, app string) (string, error) {
+	return appLabel(s.db.WithContext(ctx), app)
+}
+
+// alive reports whether sess is within its idle and absolute limits at now.
+func (s *Service) alive(sess Session, now time.Time) bool {
+	return now.Before(sess.ExpiresAt) && now.Before(sess.LastSeenAt.Add(s.cfg.IdleTimeout))
+}
+
+// cookieHash is the hash a cookie value is looked up by, "" for a value that cannot be a browser
+// token.
+func cookieHash(cookie string) string {
+	if cookie == "" || !utf8.ValidString(cookie) || len(cookie) > 100 {
+		return ""
+	}
+	return tokenHash(cookie)
+}
+
+// completeLogin makes the session for the application of the return target ret of a user who
+// authenticated with m at authTime, provided their credential stamp is still stamp ("" is no
+// check: a step-up, a sign-up), the user's row locked first (per-app-sign-ins design.md Decisions
+// 3, 4). A valid session of the same user for that application in the browser of prevCookie is
+// updated in place and keeps its id (a step-up keeps its authentication time and maximum age);
+// any other session for it there ends and a new one is made. The browser gets a new token, under
+// which its other sessions of the same user stay; its sessions of other users end. before, when
+// not nil, runs first in the same transaction (a credential write), told the session that stays
+// (nil: none yet). A changed stamp is ErrBadCredentials. o says what the sign-in does with the
+// browser's remembered sign-in in the same transaction (remember-me design.md Decisions 4, 9, 10):
+// make it, write gained factor kinds into it, or, for a resume of it, slide it and record
+// remember.resume in place of signin.success.
+func (s *Service) completeLogin(ctx context.Context, u directory.User, stamp string, m methods, authTime time.Time, ret string, requester Requester, prevCookie string, before func(tx *gorm.DB, keep *uuid.UUID) error, o rememberOpts) (signedIn, error) {
+	if !m.Factors.FirstFactor() {
+		return signedIn{}, errNoFirstFactor
+	}
+	app, err := s.appOf(ctx, ret)
+	if err != nil {
+		return signedIn{}, err
+	}
+	var remember string
 	amr := m.AMR
 	token, th := newToken()
 	now := s.ts()
@@ -325,14 +419,15 @@ func (s *Service) completeLogin(ctx context.Context, u directory.User, stamp str
 		ip = requester.Addr.Unmap().WithZone("").String()
 	}
 	sess := Session{
-		ID: uuid.Must(uuid.NewV7()), TokenHash: th, UserID: u.ID, AuthTime: db.UTC(authTime), AMR: amr, Factors: m.Factors,
+		ID: uuid.Must(uuid.NewV7()), TokenHash: th, App: app, UserID: u.ID, AuthTime: db.UTC(authTime), AMR: amr, Factors: m.Factors,
 		LastSeenAt: now, ExpiresAt: now.Add(s.cfg.MaxAge), IP: ip, UserAgent: string(ua),
 	}
 	if !m.ProvedAt.IsZero() {
 		p := db.UTC(m.ProvedAt)
 		sess.ProvedAt = &p
 	}
-	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	old := cookieHash(prevCookie)
+	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if stamp != "" {
 			if err := lockUser(tx, u.ID); err != nil {
 				return err
@@ -343,27 +438,88 @@ func (s *Service) completeLogin(ctx context.Context, u directory.User, stamp str
 				return err
 			}
 		}
+		// The browser's session for this application: kept when it is the same user's and valid,
+		// never revived when it ended (review L3).
+		var existing []Session
+		if old != "" {
+			if err := tx.Where("token_hash = ? AND app = ?", old, app).Limit(1).Find(&existing).Error; err != nil {
+				return err
+			}
+		}
+		var keep *uuid.UUID
+		if len(existing) == 1 && existing[0].UserID == u.ID && s.alive(existing[0], now) {
+			keep = &existing[0].ID
+		}
+		if keep != nil && o.resume != nil {
+			// A resume never overwrites the remembered user's valid session (design.md Decision 5).
+			return errResumeStepUp
+		}
 		if before != nil {
-			if err := before(tx); err != nil {
+			if err := before(tx, keep); err != nil {
 				return err
 			}
 		}
-		var prev []Session
-		if prevCookie != "" {
-			if err := tx.Where("token_hash = ?", tokenHash(prevCookie)).Limit(1).Find(&prev).Error; err != nil {
+		if old != "" {
+			// Another user's sessions in this browser end (review H1); this user's move to the new
+			// token, so that the old value names nothing.
+			if err := tx.Where("token_hash = ? AND user_id <> ?", old, u.ID).Delete(&Session{}).Error; err != nil {
+				return err
+			}
+			if len(existing) == 1 && keep == nil {
+				if err := tx.Where("id = ?", existing[0].ID).Delete(&Session{}).Error; err != nil {
+					return err
+				}
+			}
+			if err := tx.Model(&Session{}).Where("token_hash = ? AND user_id = ?", old, u.ID).Update("token_hash", th).Error; err != nil {
 				return err
 			}
 		}
-		if len(prev) == 1 {
-			if err := tx.Where("id = ?", prev[0].ID).Delete(&Session{}).Error; err != nil {
-				return err
+		made := false
+		if keep != nil {
+			// Updated only while it is still under this browser's old or new token: a sign-in in
+			// another tab that moved it to its own token meanwhile keeps it, and this sign-in makes
+			// a new session under its token instead of updating one its cookie would not name.
+			upd := map[string]any{"token_hash": th, "amr": amr, "factors": m.Factors, "proved_at": sess.ProvedAt,
+				"last_seen_at": now, "ip": sess.IP, "user_agent": sess.UserAgent}
+			if !m.StepUp {
+				upd["auth_time"], upd["expires_at"] = sess.AuthTime, sess.ExpiresAt
+			}
+			res := tx.Model(&Session{}).Where("id = ? AND token_hash IN ?", *keep, []string{old, th}).Updates(upd)
+			if res.Error != nil {
+				return res.Error
+			}
+			made, sess.ID = res.RowsAffected == 1, *keep
+			if !made {
+				// MySQL counts changed rows, not matched ones: a row already holding every value
+				// (the same second) is still this browser's when it is under the new token now.
+				var n int64
+				if err := tx.Model(&Session{}).Where("id = ? AND token_hash = ?", *keep, th).Count(&n).Error; err != nil {
+					return err
+				}
+				made = n == 1
 			}
 		}
-		if err := tx.Create(&sess).Error; err != nil {
-			return err
+		if !made {
+			if keep != nil {
+				sess.ID = uuid.Must(uuid.NewV7()) // ended or moved meanwhile by another request
+			}
+			if err := tx.Create(&sess).Error; err != nil {
+				return err
+			}
 		}
 		// A session never exists without its event (sign-in-statistics design.md Decision 2).
-		detail := map[string]any{"amr": amr, "factors": string(m.Factors)}
+		label, err := appLabel(tx, app)
+		if err != nil {
+			return err
+		}
+		if o.resume != nil {
+			// A resume is not a sign-in (remember-me design.md Decision 9).
+			if err := s.slideRemembered(tx, *o.resume, sess); err != nil {
+				return err
+			}
+			return s.dir.Record(tx, actorOf(u), "remember.resume", u.ID, directory.KindUser, nil, map[string]any{"app": label})
+		}
+		detail := map[string]any{"amr": amr, "factors": string(m.Factors), "app": label}
 		if m.Passkeys != "" {
 			detail["passkeys"] = m.Passkeys
 		}
@@ -373,27 +529,43 @@ func (s *Service) completeLogin(ctx context.Context, u directory.User, stamp str
 		if err := s.dir.Record(tx, actorOf(u), "signin.success", u.ID, directory.KindUser, nil, detail); err != nil {
 			return err
 		}
-		if len(prev) == 1 && prev[0].UserID == u.ID && s.SessionRotated != nil {
-			return s.SessionRotated(tx, prev[0].ID, sess.ID, u.ID)
+		switch {
+		case o.key != nil:
+			remember, err = s.makeRemembered(tx, u, sess, o.key, requester, label)
+			return err
+		case o.upgrade != nil:
+			return s.upgradeRemembered(tx, u, requester, *o.upgrade)
 		}
 		return nil
 	})
 	if err != nil {
-		return "", err
+		return signedIn{}, err
 	}
-	s.count("signin", "success")
-	return token, nil
+	if o.resume != nil {
+		s.count(stepResume, "success")
+	} else {
+		s.count("signin", "success")
+	}
+	return signedIn{Cookie: token, Remember: remember}, nil
 }
 
-// Session returns the valid session of cookie with its user, nil when there is none. A
-// session found ended (idle, too old, user inactive) is deleted.
-func (s *Service) Session(ctx context.Context, cookie string) (*Current, error) {
-	if cookie == "" || !utf8.ValidString(cookie) || len(cookie) > 100 {
+// signedIn is a completed sign-in: the new browser token and, when the sign-in made the browser's
+// remembered sign-in, its cookie value.
+type signedIn struct {
+	Cookie, Remember string
+}
+
+// Session returns the browser's valid session for the application app with its user, nil when
+// there is none (per-app-sign-ins design.md Decision 2). A session found ended (idle, too old,
+// user inactive) is deleted. The browser's sessions for other applications are not looked at.
+func (s *Service) Session(ctx context.Context, cookie, app string) (*Current, error) {
+	th := cookieHash(cookie)
+	if th == "" {
 		return nil, nil
 	}
 	gdb := s.db.WithContext(ctx)
 	var sess Session
-	err := gdb.Where("token_hash = ?", tokenHash(cookie)).Take(&sess).Error
+	err := gdb.Where("token_hash = ? AND app = ?", th, app).Take(&sess).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
 	} else if err != nil {
@@ -404,7 +576,7 @@ func (s *Service) Session(ctx context.Context, cookie string) (*Current, error) 
 	if err != nil && !errors.Is(err, directory.ErrNotFound) {
 		return nil, err
 	}
-	if err != nil || !now.Before(sess.ExpiresAt) || !now.Before(sess.LastSeenAt.Add(s.cfg.IdleTimeout)) || !u.Active(now) {
+	if err != nil || !s.alive(sess, now) || !u.Active(now) {
 		return nil, gdb.Where("id = ?", sess.ID).Delete(&Session{}).Error
 	}
 	if now.Sub(sess.LastSeenAt) >= time.Minute {
@@ -416,17 +588,44 @@ func (s *Service) Session(ctx context.Context, cookie string) (*Current, error) 
 	return &Current{Session: sess, User: u}, nil
 }
 
+// BrowserHasSession reports whether the browser of cookie holds any valid session, for any
+// application, without touching one: an explicit end clears the cookie only when it holds none.
+func (s *Service) BrowserHasSession(ctx context.Context, cookie string) (bool, error) {
+	th := cookieHash(cookie)
+	if th == "" {
+		return false, nil
+	}
+	var rows []Session
+	if err := s.db.WithContext(ctx).Select("id").Where("token_hash = ?", th).Find(&rows).Error; err != nil {
+		return false, err
+	}
+	for _, r := range rows {
+		if ok, err := s.SessionValid(ctx, r.ID); err != nil || ok {
+			return ok, err
+		}
+	}
+	return false, nil
+}
+
 // SessionValid reports whether the session id exists and is valid by the rules of Session
 // (idle and absolute limits, user active), without touching it: a background check is not the
 // user being active.
 func (s *Service) SessionValid(ctx context.Context, id uuid.UUID) (bool, error) {
+	return s.sessionValid(ctx, id, "")
+}
+
+// sessionValid is SessionValid for a session of the application app ("": any).
+func (s *Service) sessionValid(ctx context.Context, id uuid.UUID, app string) (bool, error) {
 	var sess []Session
 	gdb := s.db.WithContext(ctx)
 	if err := gdb.Where("id = ?", id).Limit(1).Find(&sess).Error; err != nil || len(sess) == 0 {
 		return false, err
 	}
+	if app != "" && sess[0].App != app {
+		return false, nil
+	}
 	now := s.ts()
-	if !now.Before(sess[0].ExpiresAt) || !now.Before(sess[0].LastSeenAt.Add(s.cfg.IdleTimeout)) {
+	if !s.alive(sess[0], now) {
 		return false, nil
 	}
 	u, err := s.dir.User(ctx, sess[0].UserID)
@@ -437,9 +636,10 @@ func (s *Service) SessionValid(ctx context.Context, id uuid.UUID) (bool, error) 
 }
 
 // UseSession is SessionValid for a use of the session by its user elsewhere (the admin host): it
-// checks the same rules and refreshes last_seen_at at most once a minute, as Session does.
-func (s *Service) UseSession(ctx context.Context, id uuid.UUID) (bool, error) {
-	ok, err := s.SessionValid(ctx, id)
+// checks the same rules, and that the session is for the application app, and refreshes
+// last_seen_at at most once a minute, as Session does.
+func (s *Service) UseSession(ctx context.Context, id uuid.UUID, app string) (bool, error) {
+	ok, err := s.sessionValid(ctx, id, app)
 	if err != nil || !ok {
 		return false, err
 	}
@@ -448,21 +648,25 @@ func (s *Service) UseSession(ctx context.Context, id uuid.UUID) (bool, error) {
 		Where("id = ? AND last_seen_at <= ?", id, now.Add(-time.Minute)).Update("last_seen_at", now).Error
 }
 
-// Logout ends a session.
-func (s *Service) Logout(ctx context.Context, sessionID uuid.UUID) error {
-	return s.db.WithContext(ctx).Where("id = ?", sessionID).Delete(&Session{}).Error
-}
-
-// Sessions lists the user's sessions, newest first.
+// Sessions lists the user's sessions, for every application, newest first.
 func (s *Service) Sessions(ctx context.Context, userID uuid.UUID) ([]Session, error) {
 	var out []Session
 	err := s.db.WithContext(ctx).Where("user_id = ?", userID).Order("auth_time DESC").Find(&out).Error
 	return out, err
 }
 
-// EndSession ends one of the user's sessions; another user's session id ends nothing.
+// EndSession ends one of the user's sessions; another user's session id ends nothing. The grants
+// made in it are oidc's (oidc.Service.EndSession ends both).
 func (s *Service) EndSession(ctx context.Context, userID, sessionID uuid.UUID) error {
-	return s.db.WithContext(ctx).Where("id = ? AND user_id = ?", sessionID, userID).Delete(&Session{}).Error
+	_, err := DeleteSession(s.db.WithContext(ctx), userID, sessionID)
+	return err
+}
+
+// DeleteSession deletes the user's session sessionID inside tx and reports whether it was the
+// user's; another user's session id deletes nothing.
+func DeleteSession(tx *gorm.DB, userID, sessionID uuid.UUID) (bool, error) {
+	res := tx.Where("id = ? AND user_id = ?", sessionID, userID).Delete(&Session{})
+	return res.RowsAffected == 1, res.Error
 }
 
 // credentialChanged calls the CredentialChanged hook when it is set; unset (auth without oidc, as

@@ -22,6 +22,26 @@ describe('App', () => {
   const adminItem = (el: HTMLElement) =>
     [...el.querySelectorAll<HTMLAnchorElement>('a[role=menuitem]')].find((a) => a.textContent?.includes('Administration'));
 
+  async function failWith(status: number): Promise<HTMLElement> {
+    TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
+    const fixture = TestBed.createComponent(App);
+    TestBed.inject(HttpTestingController).expectOne('/api/me').flush({ error: 'x', message: 'x' }, { status, statusText: 'x' });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  it('shows no shell while signed out: a 401 leaves the page empty for the trip to /login', async () => {
+    const el = await failWith(401);
+    expect(el.querySelector('idp-top-bar')).toBeNull();
+    expect(el.querySelector('main')).toBeNull();
+  });
+
+  it('shows the shell when loading the profile fails otherwise', async () => {
+    const el = await failWith(500);
+    expect(el.querySelector('idp-top-bar')).not.toBeNull();
+  });
+
   it('offers the admin app in the user menu when the profile carries admin_url', async () => {
     const el = await render('https://admin.idp.acmealias.org/admin/');
     expect(adminItem(el)?.getAttribute('href')).toBe('https://admin.idp.acmealias.org/admin/');

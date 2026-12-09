@@ -9,9 +9,10 @@ import (
 )
 
 const (
-	msgCodeWrong  = "That code was not accepted."
+	// A code's life is said where it matters, when one was refused (sign-in-pages-situation).
+	msgCodeWrong  = "That code was not accepted. A code is valid for 10 minutes."
 	msgCodeEmpty  = "Enter the code from the mail."
-	msgCodeResent = "If we can reach your address, a new code is on its way (at most one a minute, a few a day). Use the newest code you got, and check your spam folder."
+	msgCodeResent = "If we can reach your address, a new code is on its way. Use the newest one."
 )
 
 // renderCode renders /login/code, "Check your email", for the browser's flow; without a valid one
@@ -20,7 +21,7 @@ func (h *handler) renderCode(w http.ResponseWriter, r *http.Request, st *state, 
 	p, err := h.auth.CodePage(r.Context(), flowOf(r))
 	switch {
 	case errors.Is(err, auth.ErrPendingInvalid):
-		h.flowEnded(w, "")
+		h.flowEnded(w, r, "")
 	case err != nil:
 		h.fail(w, r, err)
 	default:
@@ -40,7 +41,7 @@ func (h *handler) code(w http.ResponseWriter, r *http.Request, st *state) {
 		err := h.auth.ResendCode(r.Context(), flow, h.requester(r))
 		switch {
 		case errors.Is(err, auth.ErrPendingInvalid):
-			h.flowEnded(w, "")
+			h.flowEnded(w, r, "")
 		case err != nil:
 			h.fail(w, r, err)
 		default:
@@ -50,7 +51,7 @@ func (h *handler) code(w http.ResponseWriter, r *http.Request, st *state) {
 	}
 	page, err := h.auth.CodePage(r.Context(), flow)
 	if errors.Is(err, auth.ErrPendingInvalid) {
-		h.flowEnded(w, "")
+		h.flowEnded(w, r, "")
 		return
 	} else if err != nil {
 		h.fail(w, r, err)
@@ -63,7 +64,7 @@ func (h *handler) code(w http.ResponseWriter, r *http.Request, st *state) {
 	case errors.As(err, &th):
 		h.throttled(w, r, st, th.RetryAfter)
 	case errors.Is(err, auth.ErrPendingInvalid):
-		h.flowEnded(w, page.Return)
+		h.flowEnded(w, r, page.Return)
 	case errors.Is(err, auth.ErrWrongCode):
 		msg := msgCodeWrong
 		if strings.TrimSpace(code) == "" {
@@ -73,7 +74,7 @@ func (h *handler) code(w http.ResponseWriter, r *http.Request, st *state) {
 	case err != nil:
 		h.fail(w, r, err)
 	default:
-		h.continueFlow(w, out, ret)
+		h.continueFlow(w, r, out, ret)
 	}
 }
 
@@ -83,11 +84,20 @@ func (h *handler) renderNewPassword(w http.ResponseWriter, r *http.Request, st *
 	p, err := h.auth.NewPasswordPage(r.Context(), flowOf(r))
 	switch {
 	case errors.Is(err, auth.ErrPendingInvalid):
-		h.flowEnded(w, "")
+		h.flowEnded(w, r, "")
 	case err != nil:
 		h.fail(w, r, err)
 	default:
 		v.st, v.Flow, v.Login = st, &p, p.Name
+		// "Remember me" here too: carl's first sign-in after a code, nina's after her sign-up link
+		// (remember-me design.md Decision 4); never in an enrolment link's flow.
+		f := h.auth.Flags(flowOf(r))
+		v.Box = !f.Link
+		if r.Method == http.MethodPost {
+			v.Remember = r.PostForm.Get("remember") != ""
+		} else {
+			v.Remember = f.Remember
+		}
 		h.render(w, r, status, "password-new", v)
 	}
 }
@@ -110,11 +120,11 @@ func (h *handler) newPassword(w http.ResponseWriter, r *http.Request, st *state)
 	case errors.As(err, &pe):
 		h.renderNewPassword(w, r, st, http.StatusBadRequest, &view{Error: pe.Reason, Field: "new"})
 	case errors.Is(err, auth.ErrPendingInvalid):
-		h.flowEnded(w, ret)
+		h.flowEnded(w, r, ret)
 	case err != nil:
 		h.fail(w, r, err)
 	default:
-		h.continueFlow(w, out, ret)
+		h.continueFlow(w, r, out, ret)
 	}
 }
 

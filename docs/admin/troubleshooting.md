@@ -13,6 +13,18 @@ The exit status tells you the stage:
 | 2 | configuration | one block on stderr: `idp: invalid configuration:` followed by one line per problem |
 | 1 | everything after configuration | a log line at level `ERROR` (`cannot open the database`, `cannot migrate the database`, `cannot prepare the signing keys`, `cannot start`, `cannot fill the search keys`, `cannot configure the settings`, `cannot listen`) |
 
+### The sign-in setting nobody could meet (exit 1)
+
+`cannot start` with `the sign-in setting leaves the server's requirement unmeetable …` (or `the admin
+app's`), followed by `configured: IDP_SETTING_…`: the configured sign-in values, laid over the stored
+ones, would let nobody in. Either a second factor is required (by `second_factor_required`, or always
+by the admin app) while there is no method, no passkey alone and no mail fallback, or the admin app's
+methods are none of the server's. Fix one of the variables it names: give
+`IDP_SETTING_SECOND_FACTOR_METHODS` a method, set `IDP_SETTING_SECOND_FACTOR_REQUIRED=false` (the
+admin app still requires one, unless `IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR=false`), switch on
+`IDP_SETTING_MAIL_FALLBACK`, or make `IDP_SETTING_ADMIN_SECOND_FACTOR_METHODS` a subset of the
+server's methods.
+
 ### Configuration errors (exit 2)
 
 | Message | Cause and fix |
@@ -35,8 +47,10 @@ The exit status tells you the stage:
 | `IDP_SMTP_URL: scheme must be smtps or smtp` | `smtp://` or `smtps://` only. |
 | `IDP_MAIL_FROM: must be an email address such as idp <noreply@example.org>` | Fix the address; quote it in YAML if it contains `<`. |
 | `IDP_BOOTSTRAP_ADMIN_EMAIL: required when IDP_BOOTSTRAP_ADMIN_USERNAME is set` | Set both or neither. |
-| `IDP_SETTING_SECOND_FACTORS: must name totp, passkey or mail, each once` | A comma list of these, each at most once, or `none` for none. In the settings file: `default.second_factors: must be a list of methods, like [totp, passkey]; [] for none`. |
-| `IDP_SETTING_…: unknown setting` | A misspelt `IDP_SETTING_*` variable, or one that was removed: `IDP_SETTING_REQUIRE_MFA`, `IDP_SETTING_REQUIRE_PASSKEY`, `IDP_SETTING_PASSKEY_KEY_UV`, `IDP_SETTING_PASSKEY_KEY`, `IDP_SETTING_PASSKEY_SYNCED_UV`, `IDP_SETTING_PASSKEY_SYNCED`, `IDP_SETTING_OVERRIDABLE`, `IDP_SETTING_SIGN_IN` (also `sign_in` in the settings file). Fix or remove it; the second factors are now `IDP_SETTING_SECOND_FACTORS` ([how strongly users sign in](/docs/admin/configuration/#how-strongly-users-sign-in)). |
+| `IDP_SETTING_SECOND_FACTOR_METHODS: must name totp or passkey, each once` | A comma list of these, each at most once, or `none` for none. `mail` is no longer a method: set `IDP_SETTING_MAIL_FALLBACK=true`. In the settings file the same for `default.second_factor_methods`. |
+| `IDP_SETTING_ADMIN_SECOND_FACTOR_METHODS: must name totp or passkey, each once` | A comma list of these, each at most once. `none` is not accepted here: the admin app's list left empty (unset, or `[]` in the settings file) means the server's methods. |
+| `IDP_SETTING_SECOND_FACTORS: replaced: set … instead` / `IDP_SETTING_PASSKEY_SIGN_IN: replaced: set … instead` | The former sign-in variables (and `default.second_factors`, `default.passkey_sign_in` in the file). Set what the message says instead, e.g. for `IDP_SETTING_SECOND_FACTORS=totp,mail`: `IDP_SETTING_SECOND_FACTOR_REQUIRED=true`, `IDP_SETTING_SECOND_FACTOR_METHODS=totp` and `IDP_SETTING_MAIL_FALLBACK=true`; for `none`: `IDP_SETTING_SECOND_FACTOR_REQUIRED=false`. Table: [Upgrading](/docs/admin/configuration/#how-strongly-users-sign-in). |
+| `IDP_SETTING_…: unknown setting` | A misspelt `IDP_SETTING_*` variable, or one that was removed: `IDP_SETTING_REQUIRE_MFA`, `IDP_SETTING_REQUIRE_PASSKEY`, `IDP_SETTING_PASSKEY_KEY_UV`, `IDP_SETTING_PASSKEY_KEY`, `IDP_SETTING_PASSKEY_SYNCED_UV`, `IDP_SETTING_PASSKEY_SYNCED`, `IDP_SETTING_OVERRIDABLE`, `IDP_SETTING_SIGN_IN` (also `sign_in` in the settings file). Fix or remove it; the sign-in setting is now `IDP_SETTING_SECOND_FACTOR_REQUIRED`, `IDP_SETTING_SECOND_FACTOR_METHODS`, `IDP_SETTING_MAIL_FALLBACK` and their siblings ([how strongly users sign in](/docs/admin/configuration/#how-strongly-users-sign-in)). |
 | `IDP_SETTING_…: must be true or false` | `yes`, `1`, `True` are refused. |
 | `IDP_SETTINGS_FILE: line N: <key>: …` | See [Preconfigured settings](/docs/admin/preconfigured-settings/#strict-yaml). The most common one: an unquoted `#` colour, reported as `no value`. |
 
@@ -108,7 +122,7 @@ passkeys; users whose only second factor was a passkey need an administrator to 
 factors on the user's page.
 
 **"Sign in with a passkey" is gone from the sign-in page.** "Passkey alone"
-(`passkey_sign_in`) is off, the built-in. Passkeys still work after the password. Switch it on in
+(`passkey_first_factor`) is off, the built-in. Passkeys still work after the password. Switch it on in
 Settings › Sign-in if passkeys should sign in alone.
 
 **Everyone had to sign in again after the upgrade.** Expected: the upgrade to the sign-in switches
@@ -118,19 +132,37 @@ same for sign-ins made with a passkey alone.
 **A user cannot sign in and their account "awaits approval".** A signed-up account under
 `require_approval`. Approve it on the user's page in the admin app.
 
-**"… requires two-step sign-in" / "… requires a passkey".** The sign-in setting (a second factor is
-switched on, or the app sent `acr_values=mfa`) needs a factor and the user holds none of the
-switched-on methods. The page's link ("Set up two-step sign-in" or "Add a passkey") runs the sign-in
-for their account and adds one; a user who holds a factor of a switched-off method proves it first
-(a factor one holds is never skipped).
+**"… requires two-step sign-in" / "… requires a passkey".** The target's effective requirement (the
+server's setting, the client's own sign-in requirement, the admin app's, or the app sent
+`acr_values=mfa`) needs a factor and the user holds none of the methods that count there. The page's
+link ("Set up two-step sign-in" or "Add a passkey") runs the sign-in for their account and adds one;
+a user who holds a factor of another method proves it first (a factor one holds is never skipped).
 
-**`error=access_denied` with "no second factor is enabled on this server".** The application sent
-`acr_values=mfa` while every second factor and "Passkey alone" are off. Switch a second factor on, or
-stop the application asking.
+**"Can't sign in to …" after the password.** The sign-in did not meet the application's requirement
+and had nothing to offer: no method the user may add there and no mail fallback for them (the server
+offers none, or the client refuses the code by mail). No session is created. Offer a method on the
+server, or relax the client's **Code by mail: Refuse** or its methods, or have the user add a factor
+that counts through another application first.
+
+**`error=access_denied` with "no second factor is enabled for this application".** The client's
+effective requirement cannot be met by anyone: its own methods share none with the server's (it
+counts only passkeys, the server offers only the authenticator app), or a second factor is required
+(by the client, the server or `acr_values=mfa`) while there is no method, no passkey alone and no mail
+fallback. Edit the client's methods under **Sign-in requirement** (the editor marks a method the
+server no longer offers "No longer counts"), or offer the method on the server.
+
+**Users without a second factor are asked to add one when opening My profile.** My profile follows
+the server's setting: with **Required** on (the built-in) a user needs a second factor there too. A
+session made before the setting was raised is sent to sign in again by My profile. Switch
+**Required** off if a password should be enough for My profile and the applications that add
+nothing.
+
+**Users with a second factor are asked for it although nothing requires one.** Intended: a factor a
+user holds is asked at every sign-in, so their password alone never gets them in.
 
 **"Signing in to the administration failed."** A sign-in
 page left open too long is not the cause: that is restarted once by itself. The remaining causes: the
-base host refused the sign-in (the user is disabled, or does not meet the sign-in setting); the response came from another issuer (several instances behind one proxy configured with
+base host refused the sign-in (the user is disabled, or does not meet the admin app's requirement); the response came from another issuer (several instances behind one proxy configured with
 different `IDP_BASE_URL`; the issuer is always taken from that setting, never from the `Host`
 header); or the browser keeps no cookies for the admin app's host (a privacy setting or extension),
 which the idp cannot work around.
@@ -138,8 +170,9 @@ which the idp cannot work around.
 **Users are sent to `/login` again and again after signing in with a passkey.** A session made with a
 passkey alone that falls short of what is asked cannot be topped up: there is no password in it.
 This should not happen with passkeys signing in on their own, because a passkey with PIN, fingerprint
-or face alone counts as both factors, whatever the second factors are; a touch-only key never signs
-in alone. They type the password (the key then counts as second factor, while Passkey is on). A password session that lacks a second factor is
+or face alone counts as both factors, unless the client refuses a passkey alone (**Passkey alone:
+Refuse**) or the admin app does (**Refuse passkey alone**): those send the user to `/login` once for
+a password sign-in. A touch-only key never signs in alone. They type the password (the key then counts as second factor, while Passkey is on). A password session that lacks a second factor is
 instead sent to the step-up page ("Confirm it's you") to add one.
 
 ## Application (client) problems
@@ -152,7 +185,7 @@ instead sent to the step-up page ("Confirm it's you") to add one.
 | Redirect back with `error=unauthorized_client` or `unsupported_response_type` | The client is not allowed `authorization_code`, or the app asked for a response type other than `code` (implicit and hybrid flows are not supported). |
 | 403 page "no access" after sign-in | The user is not admitted: the client's "Who may sign in" lists neither the user, nor a group they are in, nor a folder above them. A new client admits nobody. |
 | `invalid_client` at the token endpoint | Wrong secret (rotated?), both Basic auth and form credentials sent, or a public client sending a secret. |
-| `invalid_grant` at the token endpoint | Code older than 60 seconds or used twice, `redirect_uri` differs from the authorization request, wrong `code_verifier`, the user was disabled or is no longer admitted, or the factors the sign-in proved no longer meet the sign-in setting (a method was switched off; the grant is kept and works again if it is switched back on) |
+| `invalid_grant` at the token endpoint | Code older than 60 seconds or used twice, `redirect_uri` differs from the authorization request, wrong `code_verifier`, the user was disabled or is no longer admitted, or the factors the sign-in proved no longer meet the client's effective requirement (a method was switched off, or the client's sign-in requirement tightened; the grant is kept and works again if the change is undone) |
 | Refresh fails after the user signs out of the idp | Expected without `offline_access`: such refresh tokens live only as long as the idp session. Request `offline_access` (and allow `refresh_token` on the client) for long-lived sessions. |
 | Token signature verification fails at the app | The app caches the JWKS and has not fetched the new key, or signing keys were deleted. Most libraries re-fetch on an unknown `kid`; otherwise restart the app. Check that the app uses `<issuer>/.well-known/openid-configuration`. |
 | `iss` mismatch at the app | The app's configured issuer differs from `IDP_BASE_URL` (trailing slash, `http` vs `https`, old host name). |
@@ -216,21 +249,34 @@ DELETE FROM passkeys       WHERE user_id = '<user id>';
 DELETE FROM recovery_codes WHERE user_id = '<user id>';
 ```
 
-**Locked out after changing the second factors.** The admin app refuses second factors your own
-sign-in does not meet, but other administrators, or a value pinned by configuration, can still leave
-administrators without an accepted factor. The admin API answers 401 but the session is kept: open the admin app again and follow
-"Set up two-step sign-in" (or "Add a passkey"), which runs the sign-in for your account and adds the
-factor. If that is impossible (no
-device that can hold a passkey, say), set the second factors by configuration to methods the
-administrators hold, or to none, and restart:
+**Locked out after changing the sign-in setting.** The admin app refuses a change your own admin
+session would not meet, but other administrators, a value pinned by configuration, or the upgrade
+(the admin app now requires a second factor even where the server does not) can still leave
+administrators without a factor that counts for the admin app. The admin API answers 401 but the
+session is kept: open the admin app again and follow "Set up two-step sign-in" (or "Add a passkey"),
+which runs the sign-in for your account and adds the factor. If that is impossible (no device that
+can hold a passkey, say), use the break-glass:
 
 ```sh
-IDP_SETTING_SECOND_FACTORS=totp     # or none: a password alone gets in
+IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR=false
+# where the methods are the problem, also methods the administrators hold:
+IDP_SETTING_SECOND_FACTOR_METHODS=totp
+IDP_SETTING_ADMIN_SECOND_FACTOR_METHODS=totp
 ```
 
-While it is set, the second factors show locked in Settings › Sign-in. Sign in, add the missing
-factor (or let another administrator change the stored setting), then remove the variable and
-restart: the stored setting applies again.
+1. Set the variable(s) and restart. The admin app now accepts what the server's floor accepts (a
+   password alone, if `second_factor_required` is off; otherwise a factor of the server's methods).
+   Settings › Sign-in › Admin app shows Required off with a lock pill.
+2. Sign in, and repair: add the missing factor, or change the stored setting. The admin API refuses
+   (403, "nobody could sign in to the admin app with that setting") a change that would leave the
+   admin app unmeetable once the variable is gone, for example `second_factor_required` off with no
+   method left: the setting you save must work without the break-glass.
+3. Remove the variables and restart: the admin app requires a second factor again, and the stored
+   setting applies.
+
+`admin_require_second_factor` can only be set by configuration; the admin API refuses writing it
+(409). A factor an administrator holds is still asked at sign-in, also under the break-glass: one who
+lost theirs has it removed first (above).
 
 **No administrator left** (the root `admin` entry revoked, `admins` emptied or deleted, the last
 administrator disabled). Grant a known, enabled user `admin` recursively on the root folder. Generate

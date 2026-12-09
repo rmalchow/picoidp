@@ -3,41 +3,79 @@ package directory
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"slices"
 	"strings"
+	"sync/atomic"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
 // Policy is the sign-in setting, the second group of columns of the default's settings row
-// (one-sign-in-setting design.md Decision 1). A nil field is unset: its built-in value applies.
-// A client's row never carries one.
+// (one-sign-in-setting design.md Decision 1, sign-in-requirement design.md Decisions 1 and 5). A
+// nil field is unset: its built-in value applies. A client's row never carries one.
 type Policy struct {
-	SecondFactors   *string    `gorm:"column:second_factors"` // methods, comma-separated; "" for none
-	PasskeySignIn   *bool      `gorm:"column:passkey_sign_in"`
-	AllowSignup     *bool      `gorm:"column:allow_signup"`
-	RequireApproval *bool      `gorm:"column:require_approval"`
-	SignupFolderID  *uuid.UUID `gorm:"column:signup_folder_id"` // no foreign key: a deleted folder closes sign-up
+	PasskeyFirstFactor           *bool   `gorm:"column:passkey_first_factor"`
+	SecondFactorRequired         *bool   `gorm:"column:second_factor_required"`
+	SecondFactorMethods          *string `gorm:"column:second_factor_methods"` // comma-separated; "" for none
+	SecondFactorUserVerification *bool   `gorm:"column:second_factor_user_verification"`
+	MailFallback                 *bool   `gorm:"column:mail_fallback"`
+	AdminSecondFactorMethods     *string `gorm:"column:admin_second_factor_methods"` // "" for the server's
+	AdminRequireUserVerification *bool   `gorm:"column:admin_require_user_verification"`
+	AdminRefusePasskeyAlone      *bool   `gorm:"column:admin_refuse_passkey_alone"`
+	AdminRefuseMailFallback      *bool   `gorm:"column:admin_refuse_mail_fallback"`
+	// AdminRequireSecondFactor is set only by configuration (the break-glass field), never stored.
+	AdminRequireSecondFactor *bool      `gorm:"-"`
+	AllowSignup              *bool      `gorm:"column:allow_signup"`
+	RequireApproval          *bool      `gorm:"column:require_approval"`
+	SignupFolderID           *uuid.UUID `gorm:"column:signup_folder_id"` // no foreign key: a deleted folder closes sign-up
 }
 
-// IsZero reports a policy that sets nothing.
+// IsZero reports a policy that stores nothing.
 func (p Policy) IsZero() bool {
-	return p.SecondFactors == nil && p.PasskeySignIn == nil && p.AllowSignup == nil && p.RequireApproval == nil && p.SignupFolderID == nil
+	for _, name := range policyBools {
+		if *p.Field(name) != nil {
+			return false
+		}
+	}
+	return p.SecondFactorMethods == nil && p.AdminSecondFactorMethods == nil && p.SignupFolderID == nil
 }
 
-// PolicyFields are the policy's field names, in canonical order: the API's field names.
-var PolicyFields = []string{"second_factors", "passkey_sign_in", "allow_signup", "require_approval", "signup_folder_id"}
+// PolicyFields are the stored policy's field names, in canonical order: the API's field names.
+var PolicyFields = []string{"passkey_first_factor", "second_factor_required", "second_factor_methods",
+	"second_factor_user_verification", "mail_fallback", "admin_second_factor_methods",
+	"admin_require_user_verification", "admin_refuse_passkey_alone", "admin_refuse_mail_fallback",
+	"allow_signup", "require_approval", "signup_folder_id"}
 
-// policyBools are the boolean policy fields, in canonical order.
-var policyBools = []string{"passkey_sign_in", "allow_signup", "require_approval"}
+// policyBools are the stored boolean policy fields, in canonical order.
+var policyBools = []string{"passkey_first_factor", "second_factor_required", "second_factor_user_verification",
+	"mail_fallback", "admin_require_user_verification", "admin_refuse_passkey_alone", "admin_refuse_mail_fallback",
+	"allow_signup", "require_approval"}
 
-// Field returns the storage of the boolean policy field name; nil for an unknown name and for
-// the fields that are not booleans.
+// policyLists are the policy fields holding a list of methods, in canonical order.
+var policyLists = []string{"second_factor_methods", "admin_second_factor_methods"}
+
+// Field returns the storage of the boolean policy field name, admin_require_second_factor
+// included; nil for an unknown name and for the fields that are not booleans.
 func (p *Policy) Field(name string) **bool {
 	switch name {
-	case "passkey_sign_in":
-		return &p.PasskeySignIn
+	case "passkey_first_factor":
+		return &p.PasskeyFirstFactor
+	case "second_factor_required":
+		return &p.SecondFactorRequired
+	case "second_factor_user_verification":
+		return &p.SecondFactorUserVerification
+	case "mail_fallback":
+		return &p.MailFallback
+	case "admin_require_user_verification":
+		return &p.AdminRequireUserVerification
+	case "admin_refuse_passkey_alone":
+		return &p.AdminRefusePasskeyAlone
+	case "admin_refuse_mail_fallback":
+		return &p.AdminRefuseMailFallback
+	case "admin_require_second_factor":
+		return &p.AdminRequireSecondFactor
 	case "allow_signup":
 		return &p.AllowSignup
 	case "require_approval":
@@ -46,23 +84,30 @@ func (p *Policy) Field(name string) **bool {
 	return nil
 }
 
-// Second-factor methods: the switches of the sign-in setting's second_factors (sign-in-methods
-// design.md Decision 1), in canonical order.
+// List returns the storage of the list field name; nil for another name.
+func (p *Policy) List(name string) **string {
+	switch name {
+	case "second_factor_methods":
+		return &p.SecondFactorMethods
+	case "admin_second_factor_methods":
+		return &p.AdminSecondFactorMethods
+	}
+	return nil
+}
+
+// Second-factor methods (sign-in-requirement design.md Decision 1), in canonical order. The mail
+// code is no method: it is the fallback of mail_fallback.
 const (
 	MethodTOTP    = "totp"    // an authenticator app; recovery codes count with it
 	MethodPasskey = "passkey" // any passkey after the password
-	MethodMail    = "mail"    // a mail code after the password, for users holding no other factor
 )
 
 // Methods are the second-factor methods in canonical order.
-var Methods = []string{MethodTOTP, MethodPasskey, MethodMail}
+var Methods = []string{MethodTOTP, MethodPasskey}
 
-// BuiltinSecondFactors are the methods of an unset second_factors.
-var BuiltinSecondFactors = []string{MethodTOTP, MethodPasskey}
-
-// ParseSecondFactors reads a list of methods into canonical order; false for an unknown method or
-// one named twice. An empty list is a value: no second factor.
-func ParseSecondFactors(items []string) ([]string, bool) {
+// ParseMethods reads a list of methods into canonical order; false for an unknown method or one
+// named twice. An empty list is a value.
+func ParseMethods(items []string) ([]string, bool) {
 	out := []string{}
 	for _, m := range Methods {
 		n := 0
@@ -81,15 +126,15 @@ func ParseSecondFactors(items []string) ([]string, bool) {
 	return out, len(out) == len(items)
 }
 
-// FormatSecondFactors is how the column stores a list of methods: comma-separated, "" for none.
-func FormatSecondFactors(ms []string) string { return strings.Join(ms, ",") }
+// FormatMethods is how a column stores a list of methods: comma-separated, "" for none.
+func FormatMethods(ms []string) string { return strings.Join(ms, ",") }
 
-// splitSecondFactors reads the column's text; false when it is not a stored list.
-func splitSecondFactors(s string) ([]string, bool) {
+// SplitMethods reads a column's text; false when it is not a stored list.
+func SplitMethods(s string) ([]string, bool) {
 	if s == "" {
 		return []string{}, true
 	}
-	return ParseSecondFactors(strings.Split(s, ","))
+	return ParseMethods(strings.Split(s, ","))
 }
 
 // Factor kinds: what a sign-in proved, stored on its session and grants (sign-in-methods
@@ -99,11 +144,12 @@ const (
 	FactorTOTP         = "totp"
 	FactorRecovery     = "recovery"
 	FactorPasskey      = "passkey"       // a passkey after the password
+	FactorPasskeyUV    = "passkey_uv"    // besides passkey: that answer carried user verification
 	FactorPasskeyAlone = "passkey_alone" // a passkey with user verification, alone
 	FactorMail         = "mail"          // a mail code of the purpose second-factor
 )
 
-var factorOrder = []string{FactorPassword, FactorTOTP, FactorRecovery, FactorPasskey, FactorPasskeyAlone, FactorMail}
+var factorOrder = []string{FactorPassword, FactorTOTP, FactorRecovery, FactorPasskey, FactorPasskeyUV, FactorPasskeyAlone, FactorMail}
 
 // Factors is a sign-in's factor kinds, space-separated in canonical order (password first).
 type Factors string
@@ -125,15 +171,6 @@ func (f Factors) With(more ...string) Factors {
 
 // FirstFactor reports a sign-in: a password, or a passkey alone.
 func (f Factors) FirstFactor() bool { return f.Has(FactorPassword) || f.Has(FactorPasskeyAlone) }
-
-// Need is what a return target asks of a sign-in (sign-in-methods design.md Decision 3).
-type Need int
-
-const (
-	NeedNone    Need = iota // not governed: any session
-	NeedSetting             // the sign-in setting
-	NeedMFA                 // the setting, and a second factor (mfa in acr_values)
-)
 
 // PasskeyKind is a kind of passkey answer: a security key (backup-eligible flag off) or a synced
 // passkey (on), with or without user verification. It is recorded in the sign-in event's detail
@@ -167,75 +204,206 @@ func KindOf(synced, uv bool) PasskeyKind {
 
 // SignInPolicy is the sign-in setting that applies: nothing unset left.
 type SignInPolicy struct {
-	SecondFactors                []string // the methods switched on, canonical order
-	PasskeySignIn                bool
+	PasskeyFirstFactor           bool     // a passkey with user verification signs in alone
+	SecondFactorRequired         bool     // every sign-in needs a second factor
+	SecondFactorMethods          []string // the methods users may enrol and that count, canonical order
+	SecondFactorUserVerification bool     // a passkey counts only with user verification
+	MailFallback                 bool     // a mail code for users holding no factor that counts
+	AdminRequireSecondFactor     bool     // the admin app requires a second factor (configuration only)
+	AdminRequirement             ClientRequirement
 	AllowSignup, RequireApproval bool
 	SignupFolderID               *uuid.UUID // nil: no folder
 }
 
-// On reports the second-factor method m switched on.
-func (p SignInPolicy) On(m string) bool { return slices.Contains(p.SecondFactors, m) }
+// Allows reports the method m among the server's second-factor methods: users may enrol it.
+func (p SignInPolicy) Allows(m string) bool { return slices.Contains(p.SecondFactorMethods, m) }
 
-// Required reports that every sign-in needs a second factor: any method is on.
-func (p SignInPolicy) Required() bool { return len(p.SecondFactors) > 0 }
-
-// Counts reports a factor in f that counts as a second factor now: a TOTP or recovery code while
-// the authenticator app is on, a passkey while Passkey is, a mail code while Code by mail is.
-func (p SignInPolicy) Counts(f Factors) bool {
-	return (p.On(MethodTOTP) && (f.Has(FactorTOTP) || f.Has(FactorRecovery))) ||
-		(p.On(MethodPasskey) && f.Has(FactorPasskey)) || (p.On(MethodMail) && f.Has(FactorMail))
+// ClientRequirement is how an application tightens the server's setting (sign-in-requirement
+// design.md Decision 3): a client's columns, or the admin app's fields of the setting.
+type ClientRequirement struct {
+	RequireSecondFactor bool
+	Methods             []string // canonical order; empty: the server's
+	RequireUV           bool
+	RefusePasskeyAlone  bool
+	RefuseMailFallback  bool
 }
 
-// alone reports a passkey alone that counts: while passkeys may sign in alone.
-func (p SignInPolicy) alone(f Factors) bool { return p.PasskeySignIn && f.Has(FactorPasskeyAlone) }
+// Requirement is what a sign-in must hold for one target: the server's setting tightened by the
+// application and, for one request, by acr_values=mfa (sign-in-requirement design.md Decision 4).
+type Requirement struct {
+	SecondFactor bool     // a second factor is required
+	Methods      []string // methods whose factors count: the server's, narrowed by the application's
+	UV           bool     // a passkey counts only together with passkey_uv
+	Disjoint     bool     // the application named methods, none of which the server offers
+	PasskeyAlone bool     // passkey_alone counts as both factors
+	MailFallback bool     // mail counts
+}
 
-// Meets reports whether a sign-in with the factors f meets need: anything for NeedNone; else a
-// passkey alone while that is on, or the password with a counting second factor, or, while no
-// second factor is on and mfa is not demanded, the password alone.
-func (p SignInPolicy) Meets(f Factors, need Need) bool {
+// Floor is the server's setting itself: My profile's requirement and that of every target that
+// is not an authorization request.
+func (p SignInPolicy) Floor() Requirement {
+	return Requirement{
+		SecondFactor: p.SecondFactorRequired, Methods: slices.Clone(p.SecondFactorMethods),
+		UV: p.SecondFactorUserVerification, PasskeyAlone: p.PasskeyFirstFactor, MailFallback: p.MailFallback,
+	}
+}
+
+// For is the requirement of an application tightening the floor by c: never looser.
+func (p SignInPolicy) For(c ClientRequirement) Requirement {
+	r := p.Floor()
+	r.SecondFactor = r.SecondFactor || c.RequireSecondFactor
+	if len(c.Methods) > 0 {
+		var ms []string
+		for _, m := range r.Methods {
+			if slices.Contains(c.Methods, m) {
+				ms = append(ms, m)
+			}
+		}
+		r.Methods, r.Disjoint = ms, len(ms) == 0
+	}
+	r.UV = r.UV || c.RequireUV
+	r.PasskeyAlone = r.PasskeyAlone && !c.RefusePasskeyAlone
+	r.MailFallback = r.MailFallback && !c.RefuseMailFallback
+	return r
+}
+
+// Admin is the requirement of the built-in admin client, and with it the admin app: the admin
+// fields of the setting tightening the floor, and a second factor unless configuration set
+// admin_require_second_factor false.
+func (p SignInPolicy) Admin() Requirement {
+	r := p.For(p.AdminRequirement)
+	r.SecondFactor = r.SecondFactor || p.AdminRequireSecondFactor
+	return r
+}
+
+// WithMFA is r for a request with mfa in acr_values: a second factor required.
+func (r Requirement) WithMFA() Requirement {
+	r.SecondFactor = true
+	return r
+}
+
+// Has reports the method m among r's methods.
+func (r Requirement) Has(m string) bool { return slices.Contains(r.Methods, m) }
+
+// Counts reports a kind in f that counts as a second factor for r: a TOTP or recovery code while
+// totp is among its methods, a passkey while passkey is (with passkey_uv where r asks user
+// verification), a mail code while r accepts the mail fallback.
+func (r Requirement) Counts(f Factors) bool {
+	return (r.Has(MethodTOTP) && (f.Has(FactorTOTP) || f.Has(FactorRecovery))) ||
+		(r.Has(MethodPasskey) && f.Has(FactorPasskey) && (!r.UV || f.Has(FactorPasskeyUV))) ||
+		(r.MailFallback && f.Has(FactorMail))
+}
+
+// Meets reports whether a sign-in with the factors f meets r: a passkey alone exactly when r
+// accepts one; otherwise the password, with a kind that counts or while r requires no second
+// factor. Nothing meets an unmeetable requirement.
+func (r Requirement) Meets(f Factors) bool {
 	switch {
-	case need == NeedNone:
-		return true
-	case p.alone(f):
-		return true
+	case r.Disjoint:
+		return false
+	case f.Has(FactorPasskeyAlone):
+		return r.PasskeyAlone
 	case !f.Has(FactorPassword):
 		return false
-	case p.Counts(f):
-		return true
 	}
-	return need == NeedSetting && !p.Required()
+	return !r.SecondFactor || r.Counts(f)
 }
 
-// Unmeetable reports a need no sign-in can meet: mfa while every second factor and passkey
-// sign-in are off.
-func (p SignInPolicy) Unmeetable(need Need) bool {
-	return need == NeedMFA && !p.Required() && !p.PasskeySignIn
+// Unmeetable reports a requirement no sign-in can meet: the application's own methods share none
+// with the server's, or a second factor is required while there is no method, no passkey alone and
+// no mail fallback.
+func (r Requirement) Unmeetable() bool {
+	return r.Disjoint || (r.SecondFactor && len(r.Methods) == 0 && !r.PasskeyAlone && !r.MailFallback)
 }
 
-// ACR is the acr claim of a sign-in with the factors f: "mfa" exactly when a counting second
-// factor or a passkey alone was used, else "pwd".
-func (p SignInPolicy) ACR(f Factors) string {
-	if p.alone(f) || (f.Has(FactorPassword) && p.Counts(f)) {
+// ACR is the acr claim of a sign-in with the factors f under r: "mfa" exactly when a kind that
+// counts or a passkey alone r accepts was used, else "pwd".
+func (r Requirement) ACR(f Factors) string {
+	if (r.PasskeyAlone && f.Has(FactorPasskeyAlone)) || (f.Has(FactorPassword) && r.Counts(f)) {
 		return "mfa"
 	}
 	return "pwd"
 }
 
-// EffectivePolicy is def's policy with the built-in values where it sets none: the authenticator
-// app and passkeys as second factors, passkey sign-in off, sign-up closed, no folder. A stored
-// list that is not one counts as the built-in one (the writes refuse it).
-func EffectivePolicy(def Settings) SignInPolicy {
-	p := def.Policy
-	out := SignInPolicy{SecondFactors: slices.Clone(BuiltinSecondFactors), SignupFolderID: p.SignupFolderID}
-	if p.SecondFactors != nil {
-		if ms, ok := splitSecondFactors(*p.SecondFactors); ok {
-			out.SecondFactors = ms
+// boolOr is *b, or def when b is nil.
+func boolOr(b *bool, def bool) bool {
+	if b == nil {
+		return def
+	}
+	return *b
+}
+
+// methodsOr is the stored list v, or def when v is unset or not a stored list (the writes refuse
+// such a list).
+// UnreadableMethod stands for a stored list of methods that could not be read: no method is named
+// so, so the list shares none with the server's and the requirement it tightens is unmeetable.
+const UnreadableMethod = "unreadable"
+
+// Unreadable is the list of methods a stored text that cannot be read gives.
+func Unreadable() []string { return []string{UnreadableMethod} }
+
+// unreadableLog is where an unreadable stored list is reported (the directory's logger once New
+// ran).
+var unreadableLog atomic.Pointer[slog.Logger]
+
+// unreadable logs a stored list of methods that could not be read: where, never its text.
+func unreadable(column string, args ...any) {
+	l := unreadableLog.Load()
+	if l == nil {
+		l = slog.Default()
+	}
+	l.Warn("stored second-factor methods unreadable; they count nothing", append([]any{"column", column}, args...)...)
+}
+
+// strictMethods reads a stored list of methods that tightens another (the admin app's): nil while
+// unset or empty (the server's), Unreadable for a text it cannot read.
+func strictMethods(v *string, column string) []string {
+	if v == nil {
+		return nil
+	}
+	ms, ok := SplitMethods(*v)
+	if !ok {
+		unreadable(column)
+		return Unreadable()
+	}
+	if len(ms) == 0 {
+		return nil
+	}
+	return ms
+}
+
+func methodsOr(v *string, def []string) []string {
+	if v != nil {
+		if ms, ok := SplitMethods(*v); ok {
+			return ms
 		}
 	}
-	out.PasskeySignIn = p.PasskeySignIn != nil && *p.PasskeySignIn
-	out.AllowSignup = p.AllowSignup != nil && *p.AllowSignup
-	out.RequireApproval = p.RequireApproval != nil && *p.RequireApproval
-	return out
+	return slices.Clone(def)
+}
+
+// EffectivePolicy is def's policy with the built-in values where it sets none: a second factor
+// required, the authenticator app and passkeys as methods with or without user verification, no
+// mail fallback, passkey sign-in off; the admin app requiring a second factor and adding nothing
+// else; sign-up closed, no folder.
+func EffectivePolicy(def Settings) SignInPolicy {
+	p := def.Policy
+	return SignInPolicy{
+		PasskeyFirstFactor:           boolOr(p.PasskeyFirstFactor, false),
+		SecondFactorRequired:         boolOr(p.SecondFactorRequired, true),
+		SecondFactorMethods:          methodsOr(p.SecondFactorMethods, Methods),
+		SecondFactorUserVerification: boolOr(p.SecondFactorUserVerification, false),
+		MailFallback:                 boolOr(p.MailFallback, false),
+		AdminRequireSecondFactor:     boolOr(p.AdminRequireSecondFactor, true),
+		AdminRequirement: ClientRequirement{
+			Methods:            strictMethods(p.AdminSecondFactorMethods, "settings.admin_second_factor_methods"),
+			RequireUV:          boolOr(p.AdminRequireUserVerification, false),
+			RefusePasskeyAlone: boolOr(p.AdminRefusePasskeyAlone, false),
+			RefuseMailFallback: boolOr(p.AdminRefuseMailFallback, false),
+		},
+		AllowSignup:     boolOr(p.AllowSignup, false),
+		RequireApproval: boolOr(p.RequireApproval, false),
+		SignupFolderID:  p.SignupFolderID,
+	}
 }
 
 // Policy returns the sign-in setting in force: the default's, configured values laid over. One
@@ -248,23 +416,63 @@ func (s *Service) Policy(ctx context.Context) (SignInPolicy, error) {
 	return EffectivePolicy(def), nil
 }
 
-// PolicyPatch changes the fields set: set to null, a field is unset.
+// policyIn is Policy inside the transaction tx, configured values laid over: what a write
+// checks against.
+func (s *Service) policyIn(tx *gorm.DB) (SignInPolicy, error) {
+	def := Settings{ID: DefaultSettingsID}
+	err := tx.Select(settingsCols).Where("id = ?", DefaultSettingsID).Take(&def).Error
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		return SignInPolicy{}, err
+	}
+	if conf, ok := s.configuredScope(DefaultSettingsID); ok {
+		conf.apply(&def)
+	}
+	return EffectivePolicy(def), nil
+}
+
+// PolicyPatch changes the fields set: set to null, a field is unset. admin_require_second_factor
+// is no field of it: configuration alone sets it.
 type PolicyPatch struct {
-	SecondFactors                               Change[[]string]
-	PasskeySignIn, AllowSignup, RequireApproval Change[bool]
-	SignupFolderID                              Change[uuid.UUID]
+	SecondFactorMethods, AdminSecondFactorMethods Change[[]string]
+	PasskeyFirstFactor, SecondFactorRequired, SecondFactorUserVerification, MailFallback,
+	AdminRequireUserVerification, AdminRefusePasskeyAlone, AdminRefuseMailFallback,
+	AllowSignup, RequireApproval Change[bool]
+	SignupFolderID Change[uuid.UUID]
 }
 
 // field is Policy.Field for a patch: the change of the boolean field name; nil for an unknown
 // name and for the fields that are not booleans.
 func (p *PolicyPatch) field(name string) *Change[bool] {
 	switch name {
-	case "passkey_sign_in":
-		return &p.PasskeySignIn
+	case "passkey_first_factor":
+		return &p.PasskeyFirstFactor
+	case "second_factor_required":
+		return &p.SecondFactorRequired
+	case "second_factor_user_verification":
+		return &p.SecondFactorUserVerification
+	case "mail_fallback":
+		return &p.MailFallback
+	case "admin_require_user_verification":
+		return &p.AdminRequireUserVerification
+	case "admin_refuse_passkey_alone":
+		return &p.AdminRefusePasskeyAlone
+	case "admin_refuse_mail_fallback":
+		return &p.AdminRefuseMailFallback
 	case "allow_signup":
 		return &p.AllowSignup
 	case "require_approval":
 		return &p.RequireApproval
+	}
+	return nil
+}
+
+// list is Policy.List for a patch.
+func (p *PolicyPatch) list(name string) *Change[[]string] {
+	switch name {
+	case "second_factor_methods":
+		return &p.SecondFactorMethods
+	case "admin_second_factor_methods":
+		return &p.AdminSecondFactorMethods
 	}
 	return nil
 }
@@ -277,21 +485,21 @@ func boolVal(b *bool) any {
 	return *b
 }
 
-// storedFactors is a list of methods as the column stores it; nil for null.
-func storedFactors(ms *[]string) *string {
+// storedMethods is a list of methods as the column stores it; nil for null.
+func storedMethods(ms *[]string) *string {
 	if ms == nil {
 		return nil
 	}
-	v := FormatSecondFactors(*ms)
+	v := FormatMethods(*ms)
 	return &v
 }
 
-// factorsVal is how the audit trail shows a stored list of methods: null or the list.
-func factorsVal(v *string) any {
+// methodsVal is how the audit trail shows a stored list of methods: null or the list.
+func methodsVal(v *string) any {
 	if v == nil {
 		return nil
 	}
-	ms, _ := splitSecondFactors(*v)
+	ms, _ := SplitMethods(*v)
 	return ms
 }
 
@@ -311,15 +519,17 @@ func uuidVal(id *uuid.UUID) any {
 // policy.update lists each changed field with its old and new value; a patch that changes nothing
 // writes nothing. A sign-up
 // folder set must name a folder (else an *InvalidError on signup_folder_id); whether the caller
-// may name it is the caller's check. A list of second factors must name methods, each once (else
-// an *InvalidError on second_factors); it is stored in canonical order.
+// may name it is the caller's check. A list of methods must name methods, each once (else an
+// *InvalidError on its field); it is stored in canonical order.
 func (s *Service) UpdatePolicy(ctx context.Context, actor Actor, p PolicyPatch, allow func(after SignInPolicy) error) (Settings, error) {
-	if v := p.SecondFactors; v.Set && v.Value != nil {
-		ms, ok := ParseSecondFactors(*v.Value)
-		if !ok {
-			return Settings{}, invalid("second_factors", "must name totp, passkey or mail, each once")
+	for _, name := range policyLists {
+		if v := p.list(name); v.Set && v.Value != nil {
+			ms, ok := ParseMethods(*v.Value)
+			if !ok {
+				return Settings{}, invalid(name, "must name totp or passkey, each once")
+			}
+			v.Value = &ms
 		}
-		p.SecondFactors.Value = &ms
 	}
 	conf, configured := s.configuredScope(DefaultSettingsID)
 	if configured {
@@ -346,11 +556,15 @@ func (s *Service) UpdatePolicy(ctx context.Context, actor Actor, p PolicyPatch, 
 		}
 		before := effective(own)
 		changes, cols := map[string]any{}, map[string]any{}
-		if v := p.SecondFactors; v.Set && !eqStr(storedFactors(v.Value), own.Policy.SecondFactors) {
-			val := storedFactors(v.Value)
-			changes["second_factors"] = [2]any{factorsVal(own.Policy.SecondFactors), factorsVal(val)}
-			cols["second_factors"] = val
-			own.Policy.SecondFactors = val
+		for _, name := range policyLists {
+			v, dst := p.list(name), own.Policy.List(name)
+			if !v.Set || eqStr(storedMethods(v.Value), *dst) {
+				continue
+			}
+			val := storedMethods(v.Value)
+			changes[name] = [2]any{methodsVal(*dst), methodsVal(val)}
+			cols[name] = val
+			*dst = val
 		}
 		for _, name := range policyBools {
 			v, dst := p.field(name), own.Policy.Field(name)
@@ -385,7 +599,7 @@ func (s *Service) UpdatePolicy(ctx context.Context, actor Actor, p PolicyPatch, 
 		if err := s.saveSettings(tx, &own, found, cols); err != nil {
 			return err
 		}
-		if before.PasskeySignIn && !after.PasskeySignIn {
+		if before.PasskeyFirstFactor && !after.PasskeyFirstFactor {
 			if err := s.endPasswordless(tx); err != nil {
 				return err
 			}
@@ -415,10 +629,50 @@ func (s *Service) endPasswordless(tx *gorm.DB) error {
 // without a write.
 func (s *Service) EndPasswordlessIfOff(ctx context.Context) error {
 	p, err := s.Policy(ctx)
-	if err != nil || p.PasskeySignIn {
+	if err != nil || p.PasskeyFirstFactor {
 		return err
 	}
 	return s.db.WithContext(ctx).Transaction(s.endPasswordless)
+}
+
+// CheckMeetable refuses a sign-in setting that leaves the server's or the admin app's requirement
+// unmeetable, naming the configured sign-in fields: run at start, after Configure, since only
+// configuration can reach that state (sign-in-requirement design.md Decision 1).
+func (s *Service) CheckMeetable(ctx context.Context) error {
+	p, err := s.Policy(ctx)
+	if err != nil {
+		return err
+	}
+	var which []string
+	if p.Floor().Unmeetable() {
+		which = append(which, "the server's")
+	}
+	if p.Admin().Unmeetable() {
+		which = append(which, "the admin app's")
+	}
+	if which == nil {
+		return nil
+	}
+	var named []string
+	if sc, ok := s.configuredScope(DefaultSettingsID); ok {
+		for _, f := range ConfiguredFields {
+			src := sc.Source[f]
+			if src == "" || !(slices.Contains(PolicyFields, f) || f == "admin_require_second_factor") ||
+				f == "allow_signup" || f == "require_approval" || f == "signup_folder_id" {
+				continue
+			}
+			if src == "IDP_SETTINGS_FILE" {
+				src += " default." + f
+			}
+			named = append(named, src)
+		}
+	}
+	msg := "the sign-in setting leaves " + strings.Join(which, " and ") + " requirement unmeetable " +
+		"(a second factor required, but no method, no passkey alone and no mail fallback, the admin app's methods none of the server's, or a stored list of methods that cannot be read)"
+	if len(named) > 0 {
+		msg += "; configured: " + strings.Join(named, ", ")
+	}
+	return errors.New(msg)
 }
 
 func eqBool(a, b *bool) bool { return (a == nil && b == nil) || (a != nil && b != nil && *a == *b) }

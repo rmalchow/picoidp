@@ -295,6 +295,10 @@ func pageClient(r *http.Request, v *view) string {
 		return authorizeClient(v.Flow.Return)
 	case r.URL.Path == "/oauth2/authorize":
 		return r.URL.Query().Get("client_id")
+	case r.URL.Path == "/oauth2/consent": // the request its sealed value carries, when it authenticated
+		if v.st != nil {
+			return authorizeClient(v.st.ret)
+		}
 	case r.URL.Path == "/oauth2/logout": // the confirmation form's hidden client_id
 		return r.FormValue("client_id")
 	case r.URL.Path == "/login", r.URL.Path == "/login/password", r.URL.Path == "/login/passkey", r.URL.Path == "/signup":
@@ -338,6 +342,10 @@ func pageRequest(r *http.Request, v *view) string {
 		return v.Flow.Return
 	case r.URL.Path == "/oauth2/authorize":
 		return "/oauth2/authorize?" + r.URL.RawQuery
+	case r.URL.Path == "/oauth2/consent":
+		if v.st != nil {
+			return v.st.ret
+		}
 	case r.URL.Path == "/login", r.URL.Path == "/login/password", r.URL.Path == "/login/passkey", r.URL.Path == "/signup":
 		return safeReturn(r.FormValue("return"))
 	case r.URL.Path == "/signup/verify": // the pending sign-up's stored return target

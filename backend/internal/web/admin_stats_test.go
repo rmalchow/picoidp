@@ -81,7 +81,8 @@ func TestStatisticsAPI(t *testing.T) {
 		if v := counts["password/failure"]; len(v) != 25 || sum(v) != 2 {
 			t.Errorf("password/failure = %v", v)
 		}
-		if v := counts["signin/success"]; len(v) != 25 || sum(v) != 3 {
+		// Three users, each signed in for My profile and for the administration (per-app-sign-ins).
+		if v := counts["signin/success"]; len(v) != 25 || sum(v) != 6 {
 			t.Errorf("signin/success = %v", v)
 		}
 

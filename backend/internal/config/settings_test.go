@@ -136,21 +136,31 @@ func TestSettingsStrictness(t *testing.T) {
 		{"default:\n  <<: {wordmark: A}\n", []string{"line 2: default: merge keys are not supported"}},
 		{"default:\n  wordmark: !!str ACME\n", []string{"line 2: default.wordmark: tags are not supported"}},
 		{"default:\n  wordmark: !secret ACME\n", []string{"default.wordmark: tags are not supported"}},
-		{"default:\n  second_factors:\n", []string{"line 2: default.second_factors: no value", `quote a value starting with "#"`}},
+		{"default:\n  second_factor_methods:\n", []string{"line 2: default.second_factor_methods: no value", `quote a value starting with "#"`}},
+		{"default:\n  second_factors:\n", []string{"line 2: default.second_factors: replaced by second_factor_required, second_factor_methods and mail_fallback"}},
+		{"default:\n  second_factors: []\n", []string{"line 2: default.second_factors: replaced: set default.second_factor_required: false instead"}},
+		{"default:\n  second_factors: [mail, totp]\n", []string{"default.second_factors: replaced: set default.second_factor_required: true, default.second_factor_methods: [totp] and default.mail_fallback: true instead"}},
+		{"default:\n  second_factors: [mail]\n", []string{"default.second_factors: replaced: set default.second_factor_required: true, default.second_factor_methods: [] and default.mail_fallback: true instead"}},
+		{"default:\n  second_factors: [totp, passkey]\n", []string{"default.second_factors: replaced: set default.second_factor_required: true and default.second_factor_methods: [totp, passkey] instead"}},
+		{"default:\n  passkey_sign_in: true\n", []string{"line 2: default.passkey_sign_in: replaced: set default.passkey_first_factor: true instead"}},
 		{"default:\n  heading: ~\n", []string{"default.heading: no value"}},
 		{"default:\n  accent: #0b5cad\n", []string{"line 2: default.accent: no value", `"#"`}},
 		{"default:\n  allow_signup: yes\n", []string{"line 2: default.allow_signup: must be true or false"}},
-		{"default:\n  passkey_sign_in: \"true\"\n", []string{"default.passkey_sign_in: must be true or false"}},
-		{"default:\n  passkey_sign_in: True\n", []string{"default.passkey_sign_in: must be true or false"}},
-		{"default:\n  second_factors: [totp, sms]\n", []string{"line 2: default.second_factors: must name totp, passkey or mail, each once"}},
-		{"default:\n  second_factors: [totp, totp]\n", []string{"default.second_factors: must name totp, passkey or mail, each once"}},
-		{"default:\n  second_factors: totp\n", []string{"default.second_factors: must be a list of methods"}},
-		{"default:\n  second_factors: none\n", []string{"default.second_factors: must be a list of methods"}},
+		{"default:\n  passkey_first_factor: \"true\"\n", []string{"default.passkey_first_factor: must be true or false"}},
+		{"default:\n  mail_fallback: True\n", []string{"default.mail_fallback: must be true or false"}},
+		{"default:\n  second_factor_methods: [totp, sms]\n", []string{"line 2: default.second_factor_methods: must name totp or passkey, each once"}},
+		{"default:\n  second_factor_methods: [totp, mail]\n", []string{"line 2: default.second_factor_methods: must name totp or passkey, each once"}},
+		{"default:\n  second_factor_methods: [totp, totp]\n", []string{"default.second_factor_methods: must name totp or passkey, each once"}},
+		{"default:\n  second_factor_methods: totp\n", []string{"default.second_factor_methods: must be a list of methods"}},
+		{"default:\n  second_factor_methods: none\n", []string{"default.second_factor_methods: must be a list of methods"}},
+		{"default:\n  admin_second_factor_methods: passkey\n", []string{"default.admin_second_factor_methods: must be a list of methods, like [passkey]; [] for the server's"}},
 		{"default:\n  sign_in: passkey\n", []string{"line 2: default.sign_in: unknown setting"}},
 		{"default:\n  wordmark: 2026\n", []string{"line 2: default.wordmark: must be a text"}},
 		{"default:\n  heading: true\n", []string{"default.heading: must be a text"}},
-		{"clients:\n  crm:\n    second_factors: []\n", []string{"line 3: clients.crm.second_factors: server-wide: set it under default"}},
-		{"clients:\n  crm:\n    passkey_sign_in: true\n", []string{"line 3: clients.crm.passkey_sign_in: server-wide: set it under default"}},
+		{"clients:\n  crm:\n    second_factor_methods: []\n", []string{"line 3: clients.crm.second_factor_methods: server-wide: set it under default"}},
+		{"clients:\n  crm:\n    passkey_first_factor: true\n", []string{"line 3: clients.crm.passkey_first_factor: server-wide: set it under default"}},
+		{"clients:\n  crm:\n    admin_require_second_factor: false\n", []string{"line 3: clients.crm.admin_require_second_factor: server-wide: set it under default"}},
+		{"clients:\n  crm:\n    admin_refuse_mail_fallback: true\n", []string{"line 3: clients.crm.admin_refuse_mail_fallback: server-wide: set it under default"}},
 		{"clients:\n  crm:\n    allow_signup: true\n", []string{"line 3: clients.crm.allow_signup: server-wide: set it under default"}},
 		{"clients:\n  crm:\n    signup_folder: /\n", []string{"line 3: clients.crm.signup_folder: server-wide: set it under default"}},
 		{"default:\n  require_mfa: true\n", []string{"line 2: default.require_mfa: unknown setting"}},
@@ -187,8 +197,16 @@ func TestSettingsValues(t *testing.T) {
     Use your
     company account.
   accent: "#0B5CAD"
-  second_factors: [mail, totp]
-  passkey_sign_in: true
+  second_factor_methods: [passkey, totp]
+  second_factor_required: false
+  second_factor_user_verification: true
+  mail_fallback: true
+  passkey_first_factor: true
+  admin_require_second_factor: false
+  admin_second_factor_methods: [passkey]
+  admin_require_user_verification: true
+  admin_refuse_passkey_alone: true
+  admin_refuse_mail_fallback: true
   allow_signup: false
   signup_folder: /people/signups
 clients:
@@ -205,13 +223,20 @@ clients:
 	s := c.Settings
 	d := s.Default
 	if d.Settings.Theme.Wordmark != "ACME" || d.Settings.Theme.Heading != "" || d.Settings.Theme.Message != "Use your\ncompany account." ||
-		d.Settings.Theme.Accent != "#0b5cad" || *d.Settings.Policy.SecondFactors != "totp,mail" || !*d.Settings.Policy.PasskeySignIn ||
+		d.Settings.Theme.Accent != "#0b5cad" || *d.Settings.Policy.SecondFactorMethods != "totp,passkey" || !*d.Settings.Policy.PasskeyFirstFactor ||
+		*d.Settings.Policy.SecondFactorRequired || !*d.Settings.Policy.SecondFactorUserVerification || !*d.Settings.Policy.MailFallback ||
+		*d.Settings.Policy.AdminRequireSecondFactor || *d.Settings.Policy.AdminSecondFactorMethods != "passkey" ||
+		!*d.Settings.Policy.AdminRequireUserVerification || !*d.Settings.Policy.AdminRefusePasskeyAlone || !*d.Settings.Policy.AdminRefuseMailFallback ||
 		*d.Settings.Policy.AllowSignup != false || d.SignupFolder != "/people/signups" {
 		t.Errorf("default: %+v", d)
 	}
 	want := map[string]string{"wordmark": "IDP_SETTINGS_FILE", "heading": "IDP_SETTINGS_FILE", "message": "IDP_SETTINGS_FILE",
-		"accent": "IDP_SETTINGS_FILE", "second_factors": "IDP_SETTINGS_FILE", "passkey_sign_in": "IDP_SETTINGS_FILE",
-		"allow_signup": "IDP_SETTINGS_FILE", "signup_folder_id": "IDP_SETTINGS_FILE"}
+		"accent": "IDP_SETTINGS_FILE", "second_factor_methods": "IDP_SETTINGS_FILE", "passkey_first_factor": "IDP_SETTINGS_FILE",
+		"second_factor_required": "IDP_SETTINGS_FILE", "second_factor_user_verification": "IDP_SETTINGS_FILE", "mail_fallback": "IDP_SETTINGS_FILE",
+		"admin_require_second_factor": "IDP_SETTINGS_FILE", "admin_second_factor_methods": "IDP_SETTINGS_FILE",
+		"admin_require_user_verification": "IDP_SETTINGS_FILE", "admin_refuse_passkey_alone": "IDP_SETTINGS_FILE",
+		"admin_refuse_mail_fallback": "IDP_SETTINGS_FILE",
+		"allow_signup":               "IDP_SETTINGS_FILE", "signup_folder_id": "IDP_SETTINGS_FILE"}
 	if len(d.Source) != len(want) {
 		t.Errorf("sources %v", d.Source)
 	}
@@ -244,17 +269,26 @@ func TestSettingsWithOtherErrors(t *testing.T) {
 }
 
 func TestSettingVariables(t *testing.T) {
-	c, err := loadFile(t, "default:\n  second_factors: []\n  accent: \"#0b5cad\"\n",
-		"IDP_SETTING_SECOND_FACTORS=passkey, totp", "IDP_SETTING_ACCENT=", "IDP_SETTING_WORDMARK=ACME",
-		"IDP_SETTING_HEADING=Welcome", "IDP_SETTING_MESSAGE=Line one\nLine two", "IDP_SETTING_FONT=noto-sans", "IDP_SETTING_PASSKEY_SIGN_IN=false",
+	c, err := loadFile(t, "default:\n  second_factor_methods: []\n  accent: \"#0b5cad\"\n",
+		"IDP_SETTING_SECOND_FACTOR_METHODS=passkey, totp", "IDP_SETTING_ACCENT=", "IDP_SETTING_WORDMARK=ACME",
+		"IDP_SETTING_HEADING=Welcome", "IDP_SETTING_MESSAGE=Line one\nLine two", "IDP_SETTING_FONT=noto-sans", "IDP_SETTING_PASSKEY_FIRST_FACTOR=false",
+		"IDP_SETTING_SECOND_FACTOR_REQUIRED=false", "IDP_SETTING_SECOND_FACTOR_USER_VERIFICATION=true", "IDP_SETTING_MAIL_FALLBACK=true",
+		"IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR=false", "IDP_SETTING_ADMIN_SECOND_FACTOR_METHODS=passkey",
+		"IDP_SETTING_ADMIN_REQUIRE_USER_VERIFICATION=true", "IDP_SETTING_ADMIN_REFUSE_PASSKEY_ALONE=true", "IDP_SETTING_ADMIN_REFUSE_MAIL_FALLBACK=true",
 		"IDP_SETTING_ALLOW_SIGNUP=true", "IDP_SETTING_REQUIRE_APPROVAL=true", "IDP_SETTING_SIGNUP_FOLDER=/signups",
 		"IDP_SETTING_FOO=")
 	if err != nil {
 		t.Fatal(err)
 	}
 	d := c.Settings.Default
-	if *d.Settings.Policy.SecondFactors != "totp,passkey" || d.Source["second_factors"] != "IDP_SETTING_SECOND_FACTORS" {
+	if *d.Settings.Policy.SecondFactorMethods != "totp,passkey" || d.Source["second_factor_methods"] != "IDP_SETTING_SECOND_FACTOR_METHODS" {
 		t.Errorf("variable over the file: %+v", d)
+	}
+	if pp := d.Settings.Policy; *pp.SecondFactorRequired || !*pp.SecondFactorUserVerification || !*pp.MailFallback ||
+		*pp.AdminRequireSecondFactor || *pp.AdminSecondFactorMethods != "passkey" || !*pp.AdminRequireUserVerification ||
+		!*pp.AdminRefusePasskeyAlone || !*pp.AdminRefuseMailFallback ||
+		d.Source["admin_require_second_factor"] != "IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR" || d.Source["mail_fallback"] != "IDP_SETTING_MAIL_FALLBACK" {
+		t.Errorf("new variables: %+v", d)
 	}
 	if d.Settings.Theme.Font != "noto-sans" || d.Source["font"] != "IDP_SETTING_FONT" {
 		t.Errorf("font: %+v", d)
@@ -262,12 +296,12 @@ func TestSettingVariables(t *testing.T) {
 	if d.Settings.Theme.Accent != "#0b5cad" || d.Source["accent"] != "IDP_SETTINGS_FILE" {
 		t.Errorf("empty variable: %+v", d)
 	}
-	if c, err := loadFile(t, "default:\n  second_factors: [totp]\n", "IDP_SETTING_SECOND_FACTORS=none"); err != nil ||
-		*c.Settings.Default.Settings.Policy.SecondFactors != "" {
+	if c, err := loadFile(t, "default:\n  second_factor_methods: [totp]\n", "IDP_SETTING_SECOND_FACTOR_METHODS=none"); err != nil ||
+		*c.Settings.Default.Settings.Policy.SecondFactorMethods != "" {
 		t.Errorf("none: %v", err)
 	}
 	if d.Settings.Theme.Message != "Line one\nLine two" || d.Settings.Theme.Wordmark != "ACME" || d.Settings.Theme.Heading != "Welcome" ||
-		*d.Settings.Policy.PasskeySignIn || !*d.Settings.Policy.AllowSignup || !*d.Settings.Policy.RequireApproval ||
+		*d.Settings.Policy.PasskeyFirstFactor || !*d.Settings.Policy.AllowSignup || !*d.Settings.Policy.RequireApproval ||
 		d.SignupFolder != "/signups" || d.Source["signup_folder_id"] != "IDP_SETTING_SIGNUP_FOLDER" {
 		t.Errorf("variables: %+v", d)
 	}
@@ -276,10 +310,19 @@ func TestSettingVariables(t *testing.T) {
 		env  string
 		want string
 	}{
-		{"IDP_SETTING_PASSKEY_SIGN_IN=TRUE", "IDP_SETTING_PASSKEY_SIGN_IN: must be true or false"},
-		{"IDP_SETTING_PASSKEY_SIGN_IN=1", "IDP_SETTING_PASSKEY_SIGN_IN: must be true or false"},
-		{"IDP_SETTING_SECOND_FACTORS=totp,sms", "IDP_SETTING_SECOND_FACTORS: must name totp, passkey or mail, each once"},
-		{"IDP_SETTING_SECOND_FACTORS=totp,", "IDP_SETTING_SECOND_FACTORS: must name totp, passkey or mail, each once"},
+		{"IDP_SETTING_PASSKEY_FIRST_FACTOR=TRUE", "IDP_SETTING_PASSKEY_FIRST_FACTOR: must be true or false"},
+		{"IDP_SETTING_MAIL_FALLBACK=1", "IDP_SETTING_MAIL_FALLBACK: must be true or false"},
+		{"IDP_SETTING_SECOND_FACTOR_METHODS=totp,sms", "IDP_SETTING_SECOND_FACTOR_METHODS: must name totp or passkey, each once"},
+		{"IDP_SETTING_SECOND_FACTOR_METHODS=mail", "IDP_SETTING_SECOND_FACTOR_METHODS: must name totp or passkey, each once"},
+		{"IDP_SETTING_SECOND_FACTOR_METHODS=totp,", "IDP_SETTING_SECOND_FACTOR_METHODS: must name totp or passkey, each once"},
+		{"IDP_SETTING_ADMIN_SECOND_FACTOR_METHODS=none", "IDP_SETTING_ADMIN_SECOND_FACTOR_METHODS: must name totp or passkey, each once"},
+		{"IDP_SETTING_SECOND_FACTORS=none", "IDP_SETTING_SECOND_FACTORS: replaced: set IDP_SETTING_SECOND_FACTOR_REQUIRED=false instead"},
+		{"IDP_SETTING_SECOND_FACTORS=totp,passkey", "IDP_SETTING_SECOND_FACTORS: replaced: set IDP_SETTING_SECOND_FACTOR_REQUIRED=true and IDP_SETTING_SECOND_FACTOR_METHODS=totp,passkey instead"},
+		{"IDP_SETTING_SECOND_FACTORS=totp,mail", "IDP_SETTING_SECOND_FACTORS: replaced: set IDP_SETTING_SECOND_FACTOR_REQUIRED=true, IDP_SETTING_SECOND_FACTOR_METHODS=totp and IDP_SETTING_MAIL_FALLBACK=true instead"},
+		{"IDP_SETTING_SECOND_FACTORS=mail", "IDP_SETTING_SECOND_FACTORS: replaced: set IDP_SETTING_SECOND_FACTOR_REQUIRED=true, IDP_SETTING_SECOND_FACTOR_METHODS=none and IDP_SETTING_MAIL_FALLBACK=true instead"},
+		{"IDP_SETTING_SECOND_FACTORS=sms", "IDP_SETTING_SECOND_FACTORS: replaced by second_factor_required, second_factor_methods and mail_fallback"},
+		{"IDP_SETTING_PASSKEY_SIGN_IN=true", "IDP_SETTING_PASSKEY_SIGN_IN: replaced: set IDP_SETTING_PASSKEY_FIRST_FACTOR=true instead"},
+		{"IDP_SETTING_PASSKEY_SIGN_IN=1", "IDP_SETTING_PASSKEY_SIGN_IN: replaced by passkey_first_factor"},
 		{"IDP_SETTING_SIGN_IN=passkey", "IDP_SETTING_SIGN_IN: unknown setting"},
 		{"IDP_SETTING_REQUIRE_MFA=true", "IDP_SETTING_REQUIRE_MFA: unknown setting"},
 		{"IDP_SETTING_OVERRIDABLE=allow_signup", "IDP_SETTING_OVERRIDABLE: unknown setting"},

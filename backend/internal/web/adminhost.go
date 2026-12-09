@@ -28,7 +28,6 @@ const (
 	adminDefault     = "/admin/"
 	adminEntry       = "/admin/login"
 	msgAdminFailed   = "Signing in to the administration failed."
-	msgAdminLeft     = "You are signed out."
 	restartMark      = ".r"
 )
 
@@ -168,9 +167,11 @@ func (h *handler) adminCallback(w http.ResponseWriter, r *http.Request) {
 	redirect(w, f.Return)
 }
 
-// adminLogout is POST /admin/logout, a complete sign-out: it ends the admin session and the idp
-// session it was made from (My profile included). On one host it clears both cookies; on its own
-// admin host it cannot reach the base host's cookie, whose session is gone all the same.
+// adminLogout is POST /admin/logout, the admin app's sign-out (per-app-sign-ins design.md Decision
+// 8): it ends the admin session and the admin app's session it was made from, and goes to the
+// admin entry, whose authorization request finds no session for the admin app and shows the
+// sign-in page for the administration. The browser's other sessions, My profile's included, stay,
+// and so does the idp session cookie.
 func (h *handler) adminLogout(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie(adminCookie); err == nil && c.Value != "" && h.oidc != nil {
 		if err := h.oidc.AdminSignOut(r.Context(), c.Value); err != nil {
@@ -179,10 +180,7 @@ func (h *handler) adminLogout(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	clearAdminCookie(w)
-	if h.adminOrigin() == h.baseURL {
-		clearCookie(w)
-	}
-	h.render(w, r, http.StatusOK, "notice", &view{Notice: msgAdminLeft, Link: adminDefault, LinkText: "Sign in again"})
+	redirect(w, adminEntry)
 }
 
 // adminOrigin is the origin that serves the admin app: IDP_ADMIN_URL, else the base URL.

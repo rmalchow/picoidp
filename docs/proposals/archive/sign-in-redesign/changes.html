@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign-in redesign: OpenSpec changes</title>
+<link rel="stylesheet" href="../proposal.css">
+</head>
+<body>
+<main>
+<p class="back"><a href="index.html">← Sign-in redesign</a></p>
+<h1>OpenSpec changes</h1>
+<p class="status">Split of <a href="index.html">Sign-in redesign</a> · 2026-12-09</p>
+<div class="banner">
+  Shaping proposal. It has no authority. Where this page and the <a href="index.html">index</a> disagree,
+  the index wins.
+</div>
+
+<h2>What this page is</h2>
+<ul>
+  <li>The split of the sign-in redesign into six OpenSpec changes, with dependencies and coverage.</li>
+  <li>External prerequisite: <code>mail-code-carries-over</code> (implemented) is archived first, because
+    S1 and S3 modify the requirements it rewrote.</li>
+  <li>Withdrawn, not archived: <code>client-consent</code> and <code>client-ask-every-time</code>. Their
+    folders were deleted on 2026-12-09, so their deltas cannot overwrite S1's. Git history keeps them; their surviving decisions
+    are carried by S5 and S6.</li>
+</ul>
+
+<h2>Recommended order</h2>
+<svg viewBox="0 0 640 200" width="640" role="img" aria-label="Dependencies: S1 then S2, S2 then S3, S3 then S5 and S6; S4 depends on S1" font-family="system-ui, sans-serif" font-size="13">
+  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+  <g fill="none" stroke="currentColor" stroke-opacity=".6">
+    <rect x="10" y="80" width="110" height="36" rx="6"/><rect x="160" y="80" width="110" height="36" rx="6"/>
+    <rect x="310" y="80" width="110" height="36" rx="6"/><rect x="470" y="30" width="150" height="36" rx="6"/>
+    <rect x="470" y="130" width="150" height="36" rx="6"/><rect x="160" y="150" width="110" height="36" rx="6"/>
+    <path d="M120 98 H158" marker-end="url(#a)"/><path d="M270 98 H308" marker-end="url(#a)"/>
+    <path d="M420 92 L468 52" marker-end="url(#a)"/><path d="M420 104 L468 144" marker-end="url(#a)"/>
+    <path d="M90 116 L160 160" marker-end="url(#a)"/>
+  </g>
+  <g fill="currentColor" text-anchor="middle">
+    <text x="65" y="103">S1 requirement</text><text x="215" y="103">S2 per-app</text>
+    <text x="365" y="103">S3 remember</text><text x="545" y="53">S5 account choice</text>
+    <text x="545" y="153">S6 consent</text><text x="215" y="173">S4 pages</text>
+  </g>
+</svg>
+<table>
+  <tr><th>Wave</th><th>Changes</th><th>Notes</th></tr>
+  <tr><td>0</td><td>archive <code>mail-code-carries-over</code></td><td>implemented already</td></tr>
+  <tr><td>1</td><td>S1</td><td>the model everything else judges by</td></tr>
+  <tr><td>2</td><td>S2, S4</td><td>S4 rewrites wording only; it waits for S1 because S1 adds the mail-fallback link to the enrolment page</td></tr>
+  <tr><td>3</td><td>S3</td><td>needs per-app sign-ins to resume into</td></tr>
+  <tr><td>4</td><td>S5, S6</td><td>independent of each other</td></tr>
+</table>
+<ul>
+  <li>Propose in wave order: a change is proposed once the specs it MODIFIES are archived.</li>
+</ul>
+
+<div class="chg">
+<h3>S1 · <code>sign-in-requirement</code></h3>
+<dl>
+  <dt>Why</dt><dd>Today one server-wide <code>second_factors</code> list decides everything, and no
+    application can ask for more. The owner wants a floor that applications can only tighten.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li>Setting: <code>passkey_first_factor</code>; <code>second_factor_required</code>,
+      <code>second_factor_methods</code> (totp, passkey), <code>mail_fallback</code>. Migrated from
+      <code>second_factors</code> / <code>passkey_sign_in</code>.</li>
+    <li>Client columns: <code>require_second_factor</code>, <code>second_factor_methods</code>,
+      <code>require_user_verification</code>, <code>refuse_passkey_alone</code>,
+      <code>refuse_mail_fallback</code>; saving refuses a method the server does not allow.</li>
+    <li>The effective requirement (server ∧ client) judged at authorize, code exchange and refresh. The
+      admin app requires a second factor; My profile takes the floor.</li>
+    <li>A held second factor is always asked: one, the user's pick.</li>
+    <li>Mail code as second factor only as fallback for users holding no TOTP and no passkey.</li>
+    <li>Admin API and admin app: the setting page and the client editor's "Sign-in requirement".</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>MODIFIED <code>authentication</code>, <code>directory</code>, <code>oidc</code>,
+    <code>admin-api</code>, <code>admin-ui</code></dd>
+  <dt>Depends on</dt><dd><code>mail-code-carries-over</code> archived</dd>
+  <dt>Carries</dt><dd>Goal bullets 1–3; §1, §2, §3; §6 rows for the setting and clients; entities:
+    server setting, per-client requirement; integration task</dd>
+  <dt>Settles</dt><dd>none open</dd>
+</dl>
+</div>
+
+<div class="chg">
+<h3>S2 · <code>per-app-sign-ins</code></h3>
+<dl>
+  <dt>Why</dt><dd>Without "Remember me", a sign-in must serve only the application it was made for.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li><code>sessions.app</code>: a client id, <code>profile</code> or <code>admin</code>. The session
+      cookie maps applications to their sign-ins.</li>
+    <li>Authorize, My profile and the admin app use only their own sign-in; otherwise the sign-in page.</li>
+    <li>"Sign out" in an app ends that app's sign-in and lands on the sign-in page; RP logout by ID token
+      hint ends the hinted sign-in.</li>
+    <li>Existing sessions migrate to the app that last used them (My profile when none).</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>MODIFIED <code>authentication</code>, <code>oidc</code>, <code>profile</code></dd>
+  <dt>Depends on</dt><dd>S1</dd>
+  <dt>Carries</dt><dd>Goal bullet 4 (first half); §4 "every sign-in is for one application", sign-out;
+    §6 sessions row; flows 1, 10, 11</dd>
+  <dt>Settles</dt><dd>none open</dd>
+</dl>
+</div>
+
+<div class="chg">
+<h3>S3 · <code>remember-me</code></h3>
+<dl>
+  <dt>Why</dt><dd>Users want to stay signed in across browser restarts without the cookie becoming a
+    bearer token.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li>"Remember me" on the sign-in pages; one remembered sign-in per browser (new table), 7 days
+      sliding, bound to a non-extractable WebCrypto ECDSA P-256 key in IndexedDB.</li>
+    <li><code>GET/POST /login/resume</code>: single-use challenge, signature over
+      <code>challenge:entry-id</code>, gives a sign-in for the requesting app. No JavaScript: password
+      page.</li>
+    <li>The sign-in page shows the remembered account as a card with an always-present × to forget it.
+      My profile: "Forget this browser".</li>
+    <li>Upgrades (step-up, enrolment) are written to the remembered sign-in; a mail-fallback pass is
+      not.</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>MODIFIED <code>authentication</code>, <code>profile</code>, <code>platform</code> (CSP for the script)</dd>
+  <dt>Depends on</dt><dd>S2</dd>
+  <dt>Carries</dt><dd>Goal bullet 4 (second half); §4 remember me, browser key, resume, upgrades,
+    rejected DBSC and bearer cookie; entities: remembered sign-in, pages; flows 2, 6, 7, 14</dd>
+  <dt>Settles</dt><dd>no-JavaScript resume (answered: password page)</dd>
+</dl>
+</div>
+
+<div class="chg">
+<h3>S4 · <code>sign-in-pages-situation</code></h3>
+<dl>
+  <dt>Why</dt><dd>The sign-in pages explain too much; the layout should say what is asked.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li>Short headings stay ("Check your mail"); piled-on sentences go, into error states or accessible
+      names. The signed-in user as a chip that goes back; icons with accessible names.</li>
+    <li>The code step's "why" lines, "Valid for 10 minutes" and similar mandated sentences revised.</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>MODIFIED <code>authentication</code>, <code>theming</code></dd>
+  <dt>Depends on</dt><dd>S1</dd>
+  <dt>Carries</dt><dd>§5a; <a href="pages.html">pages.html</a></dd>
+  <dt>Settles</dt><dd>none open</dd>
+</dl>
+</div>
+
+<div class="chg">
+<h3>S5 · <code>account-choice</code></h3>
+<dl>
+  <dt>Why</dt><dd>Some applications should ask which account to use, without disturbing the remembered
+    one.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li>Client switch <code>ask_every_time</code> and <code>prompt=select_account</code>: "Continue as
+      alice" (with ×) or "+ Another account". Another account without "Remember me" is for this app only.</li>
+    <li>Not asked again within the same request after a step-up.</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>MODIFIED <code>authentication</code>, <code>oidc</code>, <code>directory</code>,
+    <code>admin-api</code>, <code>admin-ui</code></dd>
+  <dt>Depends on</dt><dd>S3. Replaces the withdrawn <code>client-ask-every-time</code>.</dd>
+  <dt>Carries</dt><dd>§5 account choice; flow 5</dd>
+  <dt>Settles</dt><dd>none open</dd>
+</dl>
+</div>
+
+<div class="chg">
+<h3>S6 · <code>client-consent</code> (new)</h3>
+<dl>
+  <dt>Why</dt><dd>Users should see and approve what an application gets, unless the client is marked
+    "implicit consent".</dd>
+  <dt>What changes</dt><dd><ul>
+    <li>Consent per client and user, after the upgrade and before the code; effective scopes, checked at
+      use, a session-bound form. Revoke in My profile.</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>MODIFIED <code>oidc</code>, <code>directory</code>, <code>profile</code>,
+    <code>admin-api</code>, <code>admin-ui</code></dd>
+  <dt>Depends on</dt><dd>S3 (consent is shown to the per-app sign-in). Replaces the withdrawn
+    change of the same name, reusing its reviewed decisions.</dd>
+  <dt>Carries</dt><dd>§5 consent; flow 8</dd>
+  <dt>Settles</dt><dd>none open</dd>
+</dl>
+</div>
+
+<h2>Coverage check</h2>
+<table>
+  <tr><th>Proposal part</th><th>Carried by</th></tr>
+  <tr><td>Goal: floor, stricter only, held factor asked</td><td>S1</td></tr>
+  <tr><td>Goal: remember me, per-app sign-ins, upgrades</td><td>S2, S3</td></tr>
+  <tr><td>Goal: replaces client-consent / client-ask-every-time</td><td>S5, S6</td></tr>
+  <tr><td>Affected services: directory, oidc, admin app</td><td>S1</td></tr>
+  <tr><td>Affected services: auth, web, My profile</td><td>S2, S3</td></tr>
+  <tr><td>New entities: server setting, per-client requirement</td><td>S1</td></tr>
+  <tr><td>New entities: per-app sign-ins</td><td>S2</td></tr>
+  <tr><td>New entities: remembered sign-in, <code>/login/resume</code>, script</td><td>S3</td></tr>
+  <tr><td>Integration task (require_second_factor on clients)</td><td>S1</td></tr>
+  <tr><td>§1 factors, §2 stricter, §3 one held factor</td><td>S1</td></tr>
+  <tr><td>§4 per-app sign-ins, sign-out</td><td>S2</td></tr>
+  <tr><td>§4 remember me, browser key, resume, ×, upgrades</td><td>S3</td></tr>
+  <tr><td>§5 account choice</td><td>S5</td></tr>
+  <tr><td>§5 consent</td><td>S6</td></tr>
+  <tr><td>§5a pages, pages.html</td><td>S4</td></tr>
+  <tr><td>§6 migration</td><td>S1 (setting, clients), S2 (sessions)</td></tr>
+  <tr><td>§7 open changes</td><td>wave 0 (mail-code-carries-over), S5, S6 (withdrawals)</td></tr>
+  <tr><td>Rejected alternatives</td><td>S3 design (DBSC, bearer cookie, browser-wide sign-in)</td></tr>
+  <tr><td>flows.html</td><td>archived with the proposal; each change's design cites its flows</td></tr>
+</table>
+
+<div class="open">
+<h2>Open, and who settles it</h2>
+<table>
+  <tr><th>Open question</th><th>Settled by</th></tr>
+  <tr><td>none</td><td>–</td></tr>
+</table>
+</div>
+</main>
+</body>
+</html>

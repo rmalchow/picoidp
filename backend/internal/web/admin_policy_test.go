@@ -16,21 +16,31 @@ import (
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
 )
 
-// signedInAs rewrites the session of cookie (name=value) as if signed in with amr and the factor
-// kinds fs.
+// signedInAs rewrites the browser's sessions of cookie (name=value), My profile's and the admin
+// app's, as if signed in with amr and the factor kinds fs.
 func (f *adminFixture) signedInAs(cookie, amr string, fs directory.Factors) {
 	f.t.Helper()
 	idp, _, _ := strings.Cut(cookie, "; ")
-	cur, err := f.a.Session(context.Background(), strings.TrimPrefix(idp, cookieName+"="))
-	if err != nil || cur == nil {
-		f.t.Fatal("no session", err)
+	found := false
+	for _, app := range []string{auth.AppProfile, directory.AdminClientID.String()} {
+		cur, err := f.a.Session(context.Background(), strings.TrimPrefix(idp, cookieName+"="), app)
+		if err != nil {
+			f.t.Fatal(err)
+		}
+		if cur == nil {
+			continue
+		}
+		found = true
+		if err := f.gdb.Model(&auth.Session{}).Where("id = ?", cur.Session.ID).Updates(map[string]any{"amr": amr, "factors": fs}).Error; err != nil {
+			f.t.Fatal(err)
+		}
+		// and the admin sessions made from it, which keep the factor kinds of their sign-in
+		if err := f.gdb.Table("grants").Where("session_id = ?", cur.Session.ID).Updates(map[string]any{"amr": amr, "factors": fs}).Error; err != nil {
+			f.t.Fatal(err)
+		}
 	}
-	if err := f.gdb.Model(&auth.Session{}).Where("id = ?", cur.Session.ID).Updates(map[string]any{"amr": amr, "factors": fs}).Error; err != nil {
-		f.t.Fatal(err)
-	}
-	// and the admin sessions made from it, which keep the factor kinds of their sign-in
-	if err := f.gdb.Table("grants").Where("session_id = ?", cur.Session.ID).Updates(map[string]any{"amr": amr, "factors": fs}).Error; err != nil {
-		f.t.Fatal(err)
+	if !found {
+		f.t.Fatal("no session")
 	}
 }
 
@@ -45,6 +55,13 @@ func TestPolicyAdmin(t *testing.T) {
 			b, _ := json.Marshal(m)
 			if string(b) != js {
 				t.Errorf("%s: %s, want %s", name, b, js)
+			}
+		}
+		unmeetable := func(name string, body any, field string) {
+			t.Helper()
+			resp := f.req("PATCH", h, "/api/policy", body, admin)
+			if code, fd, msg := errOf(t, resp); resp.StatusCode != 403 || code != "forbidden" || fd != field || msg != "nobody could sign in to the admin app with that setting" {
+				t.Errorf("%s: %d %s %s %s", name, resp.StatusCode, code, fd, msg)
 			}
 		}
 		forbidden := func(name string, body any, field string) {
@@ -62,12 +79,16 @@ func TestPolicyAdmin(t *testing.T) {
 			return evs
 		}
 
-		// The fixture's setting: no second factor; nothing else set. The enrolment counts.
+		// The fixture's setting: no second factor, no method, the admin app's requirement relaxed
+		// by the break-glass variable; nothing else set. The enrolment counts.
 		start := jsonOf(t, f.req("GET", h, "/api/policy", nil, admin))
 		e, _ := start["enrolment"].(map[string]any)
 		delete(start, "enrolment")
 		want("start", start,
-			`{"allow_signup":null,"configured":{},"effective":{"allow_signup":false,"passkey_sign_in":false,"require_approval":false,"second_factors":[],"signup_folder_id":null},"passkey_sign_in":null,"refs":{},"require_approval":null,"second_factors":[],"signup_clients":[],"signup_folder_id":null}`)
+			`{"admin_refuse_mail_fallback":null,"admin_refuse_passkey_alone":null,"admin_require_user_verification":null,"admin_second_factor_methods":null,"allow_signup":null,`+
+				`"configured":{"admin_require_second_factor":"IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR"},`+
+				`"effective":{"admin_refuse_mail_fallback":false,"admin_refuse_passkey_alone":false,"admin_require_second_factor":false,"admin_require_user_verification":false,"admin_second_factor_methods":[],"allow_signup":false,"mail_fallback":false,"passkey_first_factor":false,"require_approval":false,"second_factor_methods":[],"second_factor_required":false,"second_factor_user_verification":false,"signup_folder_id":null},`+
+				`"mail_fallback":false,"passkey_first_factor":null,"refs":{},"require_approval":null,"second_factor_methods":[],"second_factor_required":false,"second_factor_user_verification":null,"signup_clients":[],"signup_folder_id":null}`)
 		if e == nil || e["none"].(float64) < 2 || e["totp_only"] != 0.0 || e["passkey_only"] != 0.0 || e["both"] != 0.0 {
 			t.Errorf("enrolment: %v", e)
 		}
@@ -80,69 +101,97 @@ func TestPolicyAdmin(t *testing.T) {
 			t.Errorf("carol patches: %d", resp.StatusCode)
 		}
 
-		// A setting the caller's own sign-in would not meet: refused, nothing changed.
+		// The break-glass field: configuration alone sets it.
+		resp := f.req("PATCH", h, "/api/policy", map[string]any{"admin_require_second_factor": true}, admin)
+		if code, fd, msg := errOf(t, resp); resp.StatusCode != 409 || code != "configured" || fd != "admin_require_second_factor" || msg != "set only by configuration" {
+			t.Errorf("break-glass written: %d %s %s %s", resp.StatusCode, code, fd, msg)
+		}
+
+		// A setting the caller's own admin session would not meet: refused, nothing changed.
 		before := len(events())
-		forbidden("above the password", map[string]any{"second_factors": []string{"totp", "passkey"}}, "second_factors")
+		forbidden("above the password", map[string]any{"second_factor_required": true, "second_factor_methods": []string{"totp", "passkey"}}, "second_factor_methods")
+		unmeetable("required, no method", map[string]any{"second_factor_required": true}, "second_factor_required")
 		if n := len(events()); n != before {
 			t.Errorf("refused write recorded %d events", n-before)
 		}
 		// Signed in with an authenticator code: a setting with the authenticator app passes, one
 		// without it does not.
 		f.signedInAs(admin, "pwd otp mfa", "password totp")
-		resp := f.req("PATCH", h, "/api/policy", map[string]any{"second_factors": []string{"passkey", "totp"}}, admin)
-		if m := jsonOf(t, resp); resp.StatusCode != 200 || !sameList(m["second_factors"], "totp", "passkey") ||
-			!sameList(m["effective"].(map[string]any)["second_factors"], "totp", "passkey") {
+		resp = f.req("PATCH", h, "/api/policy", map[string]any{"second_factor_required": true, "second_factor_methods": []string{"passkey", "totp"}}, admin)
+		if m := jsonOf(t, resp); resp.StatusCode != 200 || !sameList(m["second_factor_methods"], "totp", "passkey") ||
+			!sameList(m["effective"].(map[string]any)["second_factor_methods"], "totp", "passkey") {
 			t.Errorf("second factor: %d %v", resp.StatusCode, m)
 		}
 		evs := events()
-		if e := evs[len(evs)-1]; e.ActorName != "admin" || e.Detail != `{"changes":{"second_factors":[[],["totp","passkey"]]},"policy":"default"}` {
+		if e := evs[len(evs)-1]; e.ActorName != "admin" ||
+			e.Detail != `{"changes":{"second_factor_methods":[[],["totp","passkey"]],"second_factor_required":[false,true]},"policy":"default"}` {
 			t.Errorf("audit: %s %s", e.ActorName, e.Detail)
 		}
-		forbidden("without the caller's method", map[string]any{"second_factors": []string{"passkey"}}, "second_factors")
+		forbidden("without the caller's method", map[string]any{"second_factor_methods": []string{"passkey"}}, "second_factor_methods")
+		// With the break-glass set, the admin app would accept the password alone, but the API never
+		// leaves a requirement the next start without the variable would refuse.
+		unmeetable("nothing left once the break-glass goes", map[string]any{"second_factor_required": false, "second_factor_methods": []string{}}, "second_factor_methods")
+		unmeetable("admin app disjoint", map[string]any{"second_factor_methods": []string{"totp"}, "admin_second_factor_methods": []string{"passkey"}}, "second_factor_methods")
+		forbidden("admin app without the caller's method", map[string]any{"admin_second_factor_methods": []string{"passkey"}}, "admin_second_factor_methods")
 
-		// carol, with the password alone, is no caller any more; the profile still takes her
-		// session.
+		// carol, with the password alone, is no caller any more, and My profile, which follows
+		// the server's setting, asks her to sign in again.
 		if resp := f.req("GET", h, "/api/policy", nil, carol); resp.StatusCode != 401 {
 			t.Errorf("carol short of the setting: %d", resp.StatusCode)
 		}
-		if resp := f.req("GET", h, "/api/me", nil, carol); resp.StatusCode != 200 {
+		if resp := f.req("GET", h, "/api/me", nil, carol); resp.StatusCode != 401 {
 			t.Errorf("carol's profile: %d", resp.StatusCode)
 		}
 
-		// Passkey sign-in on; from a passkey alone it may not be switched off, though that sign-in
-		// meets any switches.
-		if resp := f.req("PATCH", h, "/api/policy", map[string]any{"passkey_sign_in": true}, admin); resp.StatusCode != 200 {
+		// Passkey sign-in on; from a passkey alone it may not be switched off, nor a passkey alone
+		// refused by the admin app, though that sign-in meets any methods.
+		if resp := f.req("PATCH", h, "/api/policy", map[string]any{"passkey_first_factor": true}, admin); resp.StatusCode != 200 {
 			t.Errorf("passkey sign-in on: %d", resp.StatusCode)
 		}
 		f.signedInAs(admin, "hwk mfa", "passkey_alone")
-		forbidden("off from a passkey alone", map[string]any{"passkey_sign_in": false}, "passkey_sign_in")
-		resp = f.req("PATCH", h, "/api/policy", map[string]any{"second_factors": []string{"passkey"}}, admin)
-		if m := jsonOf(t, resp); resp.StatusCode != 200 || !sameList(m["second_factors"], "passkey") || m["passkey_sign_in"] != true {
+		forbidden("off from a passkey alone", map[string]any{"passkey_first_factor": false}, "passkey_first_factor")
+		forbidden("refused by the admin app", map[string]any{"admin_refuse_passkey_alone": true}, "admin_refuse_passkey_alone")
+		resp = f.req("PATCH", h, "/api/policy", map[string]any{"second_factor_methods": []string{"passkey"}}, admin)
+		if m := jsonOf(t, resp); resp.StatusCode != 200 || !sameList(m["second_factor_methods"], "passkey") || m["passkey_first_factor"] != true {
 			t.Errorf("only passkey from a passkey alone: %d %v", resp.StatusCode, m)
 		}
-		// With the password and a passkey: switched off, the built-ins back.
-		f.signedInAs(admin, "pwd hwk mfa", "password passkey")
-		resp = f.req("PATCH", h, "/api/policy", map[string]any{"passkey_sign_in": false, "second_factors": nil}, admin)
-		if m := jsonOf(t, resp); resp.StatusCode != 200 || m["passkey_sign_in"] != false || m["second_factors"] != nil ||
-			!sameList(m["effective"].(map[string]any)["second_factors"], "totp", "passkey") {
+		// With the password and a passkey with user verification: switched off, the built-ins
+		// back; the admin app tightened to it.
+		f.signedInAs(admin, "pwd hwk mfa", "password passkey passkey_uv")
+		resp = f.req("PATCH", h, "/api/policy", map[string]any{"passkey_first_factor": false, "second_factor_methods": nil}, admin)
+		if m := jsonOf(t, resp); resp.StatusCode != 200 || m["passkey_first_factor"] != false || m["second_factor_methods"] != nil ||
+			!sameList(m["effective"].(map[string]any)["second_factor_methods"], "totp", "passkey") {
 			t.Errorf("off with the password: %d %v", resp.StatusCode, m)
 		}
+		resp = f.req("PATCH", h, "/api/policy", map[string]any{"admin_second_factor_methods": []string{"passkey"}, "admin_require_user_verification": true}, admin)
+		if m := jsonOf(t, resp); resp.StatusCode != 200 || !sameList(m["admin_second_factor_methods"], "passkey") || m["admin_require_user_verification"] != true {
+			t.Errorf("admin app tightened: %d %v", resp.StatusCode, m)
+		}
 
-		// Malformed: an unknown method, one named twice, other types, the removed fields.
-		for _, body := range []any{map[string]any{"second_factors": []string{"sms"}}, map[string]any{"second_factors": []string{"mail", "mail"}}} {
-			resp = f.req("PATCH", h, "/api/policy", body, admin)
-			if code, field, _ := errOf(t, resp); resp.StatusCode != 422 || code != "invalid" || field != "second_factors" {
-				t.Errorf("%v: %d %s %s", body, resp.StatusCode, code, field)
+		// Malformed: an unknown method, mail, one named twice, other types, the removed fields.
+		for _, c := range []struct {
+			body  map[string]any
+			field string
+		}{
+			{map[string]any{"second_factor_methods": []string{"sms"}}, "second_factor_methods"},
+			{map[string]any{"second_factor_methods": []string{"mail"}}, "second_factor_methods"},
+			{map[string]any{"second_factor_methods": []string{"totp", "totp"}}, "second_factor_methods"},
+			{map[string]any{"admin_second_factor_methods": []string{"mail"}}, "admin_second_factor_methods"},
+		} {
+			resp = f.req("PATCH", h, "/api/policy", c.body, admin)
+			if code, field, _ := errOf(t, resp); resp.StatusCode != 422 || code != "invalid" || field != c.field {
+				t.Errorf("%v: %d %s %s", c.body, resp.StatusCode, code, field)
 			}
 		}
-		for _, body := range []string{`{"second_factors": "totp"}`, `{"passkey_sign_in": "yes"}`, `{"require_mfa": true}`, `{"overridable": []}`, `{"sign_in": "password"}`} {
+		for _, body := range []string{`{"second_factor_methods": "totp"}`, `{"passkey_first_factor": "yes"}`, `{"second_factors": ["totp"]}`,
+			`{"passkey_sign_in": true}`, `{"require_mfa": true}`, `{"overridable": []}`, `{"sign_in": "password"}`} {
 			if resp := f.req("PATCH", h, "/api/policy", body, admin); resp.StatusCode != 400 {
 				t.Errorf("%s: %d", body, resp.StatusCode)
 			}
 		}
 
 		// No client has a sign-in setting of its own.
-		crm, _, err := f.dir.CreateClient(context.Background(), f.root, directory.RootID, directory.ClientInput{
+		crm, _, err := f.dir.CreateClient(context.Background(), f.root, directory.RootID, directory.ClientInput{ImplicitConsent: implicitConsent,
 			Slug: "crm", Name: "crm", GrantTypes: []string{"authorization_code"}, RedirectURIs: []string{"https://crm.example.org/cb"}})
 		if err != nil {
 			t.Fatal(err)
@@ -163,7 +212,7 @@ func TestPolicySignupAdmin(t *testing.T) {
 		h := baseHost
 		admin := f.login("admin")
 		mk := func(slug string, principals ...uuid.UUID) directory.Client {
-			c, _, err := f.dir.CreateClient(ctx, f.root, directory.RootID, directory.ClientInput{
+			c, _, err := f.dir.CreateClient(ctx, f.root, directory.RootID, directory.ClientInput{ImplicitConsent: implicitConsent,
 				Slug: slug, Name: slug, GrantTypes: []string{"authorization_code"}, RedirectURIs: []string{"https://" + slug + ".example.org/cb"}})
 			if err != nil {
 				t.Fatal(err)

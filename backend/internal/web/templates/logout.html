@@ -1,14 +1,11 @@
 {{define "title"}}Sign out · {{.Theme.Wordmark}}{{end}}
 {{define "content"}}
-{{if .Leaving}}<h1>Also sign out of {{.Theme.Wordmark}}?</h1>
-<p class="lede">{{.Leaving}} is signing you out. Stay signed in to open other applications without signing in again.</p>
-{{else}}<h1>Sign out?</h1>
-<p class="lede">This ends your session in this browser.</p>
-{{end}}{{template "messages" .}}<form method="post" action="{{if .Action}}{{.Action}}{{else}}/logout{{end}}">
+<h1>Sign out of {{.Leaving}}?</h1>
+{{template "messages" .}}<form method="post" action="{{if .Action}}{{.Action}}{{else}}/logout{{end}}">
   <input type="hidden" name="csrf" value="{{.CSRF}}">
   {{range $name, $value := .Hidden}}<input type="hidden" name="{{$name}}" value="{{$value}}">
   {{end}}<button type="submit">Sign out</button>
-  {{if .Leaving}}<button type="submit" name="stay" value="1" class="secondary">Stay signed in</button>
+  {{if not .Cancel}}<button type="submit" name="cancel" value="1" class="secondary">Cancel</button>
   {{end}}</form>
-{{if not .Leaving}}<p class="aside"><a href="/">Cancel</a></p>
+{{with .Cancel}}<p class="aside"><a href="{{.}}">Cancel</a></p>
 {{end}}{{end}}

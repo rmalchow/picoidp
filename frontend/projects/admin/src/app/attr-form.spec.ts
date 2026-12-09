@@ -90,12 +90,12 @@ describe('AttrForm', () => {
     expect([...cell().querySelectorAll('button')].map((b) => b.getAttribute('title'))).toEqual(['Remove', 'Remove', 'Add']);
   });
 
-  it('groups a client as Identity, URLs, Protocol, Lifetimes; Groups format is disabled while groups are not sent', () => {
+  it('groups a client as Identity, URLs, Protocol, Sign-in requirement, Lifetimes; Groups format is disabled while groups are not sent', () => {
     const { el, edit, fixture } = render(CLIENT_FIELDS, { id: 'c', client_id: 'wiki', confidential: false, redirect_uris: [], post_logout_redirect_uris: [], grant_types: [], send_groups: false, groups_format: 'name' });
-    expect([...el.querySelectorAll('.adm-group')].map((h) => h.textContent)).toEqual(['Identity', 'URLs', 'Protocol', 'Lifetimes']);
+    expect([...el.querySelectorAll('.adm-group')].map((h) => h.textContent)).toEqual(['Identity', 'URLs', 'Protocol', 'Sign-in requirement', 'Lifetimes']);
     // Each group's first label; Protocol opens with Grant types, labelled like Groups claim below it.
     const heads = [...el.querySelectorAll('.adm-fields')].flatMap((g) => g.querySelector('.adm-label')?.textContent?.trim() ?? []);
-    expect(heads).toEqual(['Client id', 'Launch URL', 'Grant types', 'Access token (s)']);
+    expect(heads).toEqual(['Client id', 'Launch URL', 'Grant types', 'Second factor', 'Access token (s)']);
     // Groups claim: one cell holding the switch and the format, no cell of its own for the format
     const labels = [...el.querySelectorAll('.adm-label')].map((l) => l.textContent!.trim());
     expect(labels).toContain('Groups claim');
@@ -109,5 +109,176 @@ describe('AttrForm', () => {
     el.querySelector<HTMLInputElement>('input[role=switch][aria-label="Send groups claim"]')!.click();
     fixture.detectChanges();
     expect(select.disabled).toBe(false);
+  });
+
+  it('holds the account choice as the third Protocol row, "Ask every time" in the same place viewed and edited, sent only when changed (Ask every time edited)', async () => {
+    const harbor = { id: 'c', client_id: 'harbor', confidential: true, redirect_uris: [], post_logout_redirect_uris: [], grant_types: [], send_groups: true, groups_format: 'name', ask_every_time: false, implicit_consent: true };
+    const patch = vi.fn(async (_id: string, body: object) => ({ ...harbor, ...body }));
+    TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: AdminApi, useValue: { session: signal(null), patch } }] });
+    const fixture = TestBed.createComponent(AttrForm);
+    fixture.componentRef.setInput('title', 'Client');
+    fixture.componentRef.setInput('fields', CLIENT_FIELDS);
+    fixture.componentRef.setInput('obj', harbor);
+    fixture.componentRef.setInput('editable', true);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const protocol = () => {
+      const group = [...el.querySelectorAll('.adm-group')].find((h) => h.textContent === 'Protocol')!;
+      return [...group.nextElementSibling!.querySelectorAll(':scope > div')].map((d) => d.querySelector('.adm-label')!.textContent!.trim());
+    };
+    const ask = () => el.querySelector<HTMLInputElement>('input[role=switch][aria-label="Ask every time"]')!;
+    const cellOf = () => ask().closest('.adm-fields > div')!;
+    expect(protocol()).toEqual(['Grant types', 'Groups claim', 'Account choice', 'Consent']);
+    expect(cellOf().textContent).toContain('Ask every time');
+    expect(cellOf().classList.contains('split')).toBe(true); // label beside the switch, as the rows above
+    expect(ask().checked).toBe(false);
+    const before = [...el.querySelectorAll('.adm-fields > div')].indexOf(cellOf());
+    [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent!.includes('Edit'))!.click();
+    fixture.detectChanges();
+    expect(protocol()).toEqual(['Grant types', 'Groups claim', 'Account choice', 'Consent']);
+    expect([...el.querySelectorAll('.adm-fields > div')].indexOf(cellOf())).toBe(before);
+    expect(ask().disabled).toBe(false);
+    ask().click();
+    fixture.detectChanges();
+    el.querySelector('form')!.dispatchEvent(new Event('submit'));
+    await fixture.whenStable();
+    expect(patch).toHaveBeenCalledWith('c', { ask_every_time: true });
+  });
+
+  it('holds the consent as the fourth Protocol row, "Implicit consent" in the same place viewed and edited, sent only when changed (Implicit consent edited)', async () => {
+    const gitlab = { id: 'g', client_id: 'gitlab', confidential: true, redirect_uris: [], post_logout_redirect_uris: [], grant_types: [], send_groups: true, groups_format: 'name', ask_every_time: false, implicit_consent: true };
+    const patch = vi.fn(async (_id: string, body: object) => ({ ...gitlab, ...body }));
+    TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: AdminApi, useValue: { session: signal(null), patch } }] });
+    const fixture = TestBed.createComponent(AttrForm);
+    fixture.componentRef.setInput('title', 'Client');
+    fixture.componentRef.setInput('fields', CLIENT_FIELDS);
+    fixture.componentRef.setInput('obj', gitlab);
+    fixture.componentRef.setInput('editable', true);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const protocol = () => {
+      const group = [...el.querySelectorAll('.adm-group')].find((h) => h.textContent === 'Protocol')!;
+      return [...group.nextElementSibling!.querySelectorAll(':scope > div')].map((d) => d.querySelector('.adm-label')!.textContent!.trim());
+    };
+    const implicit = () => el.querySelector<HTMLInputElement>('input[role=switch][aria-label="Implicit consent"]')!;
+    const cellOf = () => implicit().closest('.adm-fields > div')!;
+    expect(protocol()).toEqual(['Grant types', 'Groups claim', 'Account choice', 'Consent']);
+    expect(cellOf().textContent).toContain('Implicit consent');
+    expect(cellOf().classList.contains('split')).toBe(true);
+    expect(implicit().checked).toBe(true);
+    const before = [...el.querySelectorAll('.adm-fields > div')].indexOf(cellOf());
+    [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent!.includes('Edit'))!.click();
+    fixture.detectChanges();
+    expect(protocol()).toEqual(['Grant types', 'Groups claim', 'Account choice', 'Consent']);
+    expect([...el.querySelectorAll('.adm-fields > div')].indexOf(cellOf())).toBe(before);
+    implicit().click();
+    fixture.detectChanges();
+    el.querySelector('form')!.dispatchEvent(new Event('submit'));
+    await fixture.whenStable();
+    expect(patch).toHaveBeenCalledWith('g', { implicit_consent: false });
+    fixture.componentRef.setInput('obj', { ...gitlab, implicit_consent: false }); // the saved answer, as the editor passes it on
+    fixture.detectChanges();
+    expect(implicit().checked).toBe(false);
+    expect([...el.querySelectorAll('.adm-fields > div')].indexOf(cellOf())).toBe(before);
+  });
+
+  describe('client sign-in requirement', () => {
+    const SERVER = { second_factor_required: false, second_factor_methods: ['totp', 'passkey'], second_factor_user_verification: false, passkey_first_factor: true, mail_fallback: true };
+    const gitlab = (over: object = {}, server: object = {}) => ({
+      id: 'c', client_id: 'gitlab', confidential: true, redirect_uris: [], post_logout_redirect_uris: [], grant_types: [], send_groups: true, groups_format: 'name',
+      require_second_factor: false, second_factor_methods: [], require_user_verification: false, refuse_passkey_alone: false, refuse_mail_fallback: false,
+      server_requirement: { ...SERVER, ...server }, ...over,
+    });
+    const sw = (el: HTMLElement, name: string) => el.querySelector<HTMLInputElement>(`input[role=switch][aria-label="${name}"]`)!;
+
+    it('sends the switches changed', async () => {
+      const patch = vi.fn(async (_id: string, body: object) => ({ ...gitlab(), ...body }));
+      TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: AdminApi, useValue: { session: signal(null), patch } }] });
+      const fixture = TestBed.createComponent(AttrForm);
+      fixture.componentRef.setInput('title', 'Client');
+      fixture.componentRef.setInput('fields', CLIENT_FIELDS);
+      fixture.componentRef.setInput('obj', gitlab());
+      fixture.componentRef.setInput('editable', true);
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+      [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent!.includes('Edit'))!.click();
+      fixture.detectChanges();
+      sw(el, 'Require a second factor').click();
+      fixture.detectChanges();
+      const methods = [...el.querySelectorAll('.adm-checks[aria-label="Methods"] input[role=switch]')] as HTMLInputElement[];
+      methods[1].click(); // Passkey
+      fixture.detectChanges();
+      el.querySelector('form')!.dispatchEvent(new Event('submit'));
+      await fixture.whenStable();
+      expect(patch).toHaveBeenCalledWith('c', { require_second_factor: true, second_factor_methods: ['passkey'] });
+    });
+
+    it('shows what the server enforces on and disabled, and what it does not offer off and disabled, with the reason', () => {
+      const { el, edit } = render(CLIENT_FIELDS, gitlab({}, { second_factor_required: true, second_factor_methods: ['totp'], mail_fallback: false }));
+      edit();
+      const req = sw(el, 'Require a second factor: Required by the server');
+      expect(req.checked).toBe(true);
+      expect(req.disabled).toBe(true);
+      expect(req.closest('[title]')!.getAttribute('title')).toBe('Required by the server');
+      const pk = sw(el, 'Passkey: Not offered by the server');
+      expect(pk.checked).toBe(false);
+      expect(pk.disabled).toBe(true);
+      expect(sw(el, 'Refuse the code by mail: Not offered by the server').disabled).toBe(true);
+      expect(sw(el, 'Refuse a passkey alone').disabled).toBe(false);
+    });
+
+    it('lets a stored method the server no longer offers be switched off, never on again', async () => {
+      const obj = gitlab({ second_factor_methods: ['passkey'] }, { second_factor_methods: ['totp'] });
+      const patch = vi.fn(async (_id: string, body: object) => ({ ...obj, ...body }));
+      TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: AdminApi, useValue: { session: signal(null), patch } }] });
+      const fixture = TestBed.createComponent(AttrForm);
+      fixture.componentRef.setInput('title', 'Client');
+      fixture.componentRef.setInput('fields', CLIENT_FIELDS);
+      fixture.componentRef.setInput('obj', obj);
+      fixture.componentRef.setInput('editable', true);
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+      [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent!.includes('Edit'))!.click();
+      fixture.detectChanges();
+      const passkey = () => [...el.querySelectorAll<HTMLInputElement>('.adm-checks[aria-label="Methods"] input[role=switch]')][1];
+      expect(passkey().checked).toBe(true);
+      expect(passkey().disabled).toBe(false);
+      passkey().click();
+      fixture.detectChanges();
+      expect(passkey().disabled).toBe(true); // off now: the server does not offer it
+      el.querySelector('form')!.dispatchEvent(new Event('submit'));
+      await fixture.whenStable();
+      expect(patch).toHaveBeenCalledWith('c', { second_factor_methods: [] });
+    });
+
+    it('lets the stored method be swapped for one the server offers', async () => {
+      const obj = gitlab({ second_factor_methods: ['passkey'] }, { second_factor_methods: ['totp'] });
+      const patch = vi.fn(async (_id: string, body: object) => ({ ...obj, ...body }));
+      TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: AdminApi, useValue: { session: signal(null), patch } }] });
+      const fixture = TestBed.createComponent(AttrForm);
+      fixture.componentRef.setInput('title', 'Client');
+      fixture.componentRef.setInput('fields', CLIENT_FIELDS);
+      fixture.componentRef.setInput('obj', obj);
+      fixture.componentRef.setInput('editable', true);
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+      [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent!.includes('Edit'))!.click();
+      fixture.detectChanges();
+      const sws = () => [...el.querySelectorAll<HTMLInputElement>('.adm-checks[aria-label="Methods"] input[role=switch]')];
+      sws()[1].click(); // Passkey off
+      fixture.detectChanges();
+      sws()[0].click(); // Authenticator app on
+      fixture.detectChanges();
+      el.querySelector('form')!.dispatchEvent(new Event('submit'));
+      await fixture.whenStable();
+      expect(patch).toHaveBeenCalledWith('c', { second_factor_methods: ['totp'] });
+    });
+
+    it('warns of a stored method the server no longer offers', () => {
+      const { el } = render(CLIENT_FIELDS, gitlab({ second_factor_methods: ['passkey'] }, { second_factor_methods: ['totp'] }));
+      const mark = el.querySelector<HTMLElement>('.adm-label .pill.warn')!;
+      expect(mark.textContent!.trim()).toBe('No longer counts');
+      expect(mark.title).toBe('The server no longer offers passkey');
+    });
   });
 });

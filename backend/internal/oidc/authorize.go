@@ -2,6 +2,7 @@ package oidc
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/url"
 	"slices"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 
 	"gitlab.rand0m.me/share/idp/backend/internal/auth"
 	"gitlab.rand0m.me/share/idp/backend/internal/db"
@@ -40,7 +42,8 @@ const (
 	// the user does not have; the way on is an enrolment link back to Result.URL, the canonical
 	// request (enrolment-in-sign-in design.md).
 	SecondFactorNeeded
-	// Denied: the gate refuses the user; a 403 page offering to sign out.
+	// Denied: the gate refuses the user; a 403 page offering to sign out of the client, with
+	// Result.URL (the canonical request) as the sign-out's return target.
 	Denied
 	// Proof: the built-in admin client's request from a session without a held-factor proof
 	// within auth.ProofWindow; the way on is the "Confirm it's you" link back to Result.URL
@@ -48,6 +51,12 @@ const (
 	Proof
 	// Redirect: to Result.URL, the client's redirect URI with a code or an error.
 	Redirect
+	// Consent: the consent page for the client and the session's user, showing Result.Scopes, its
+	// form carrying Result.Form, the request sealed (client-consent design.md Decisions 7, 8).
+	Consent
+	// Retry: a stale consent form whose seal still authenticates; 303 to Result.URL, the sealed
+	// request without its choice mark, which asks again (client-consent design.md Decision 8).
+	Retry
 )
 
 // Result is the decision about an authorization request.
@@ -56,21 +65,33 @@ type Result struct {
 	URL        string
 	ClientName string
 	Passkey    bool // SecondFactorNeeded: the factor missing is a passkey
+	// Forced, for SignIn: the sign-in is forced (prompt=login, max_age exceeded, a passkey alone
+	// the requirement refuses), so the sign-in page neither offers nor resumes the remembered
+	// sign-in (remember-me design.md Decision 12); URL then carries neither prompt=login nor max_age.
+	Forced bool
+	// Scopes and Form, for Consent: the effective scopes the page shows and its sealed form value.
+	Scopes []string
+	Form   string
+	// Request, for an answer to the consent form: the request it carries, with its choice mark,
+	// whose client the page answering it belongs to; "" when the seal did not authenticate.
+	Request string
 }
 
 // authRequest is a validated authorization request.
 type authRequest struct {
-	client      directory.Client
-	redirectURI string
-	state       string
-	nonce       string
-	scope       string
-	challenge   string
-	promptNone  bool
-	promptLogin bool
-	maxAge      int // -1: none
-	mfa         bool
-	canonical   string
+	client        directory.Client
+	redirectURI   string
+	state         string
+	nonce         string
+	scope         string
+	challenge     string
+	promptNone    bool
+	promptLogin   bool
+	promptConsent bool
+	maxAge        int // -1: none
+	mfa           bool
+	asks          bool // asks for the account (account-choice design.md Decision 1)
+	canonical     string
 }
 
 // withParams appends the query parameters kv (pairs) to u, which may already have a query.
@@ -135,15 +156,33 @@ func (s *Service) Identify(ctx context.Context, q url.Values) (directory.Client,
 	return c, true, nil
 }
 
-// Authorize decides an authorization request (design.md Decision 6) for the browser's session
-// sess (nil when signed out), issuing a code when everything holds.
-func (s *Service) Authorize(ctx context.Context, q url.Values, sess *auth.Session) (Result, error) {
+// Authorize decides an authorization request (design.md Decision 6), issuing a code when
+// everything holds. sessionFor returns the browser's valid session for an application (nil for
+// none); the request judges only the one for its client, asked once the client is known
+// (per-app-sign-ins design.md Decision 5).
+func (s *Service) Authorize(ctx context.Context, q url.Values, sessionFor func(app string) (*auth.Session, error)) (Result, error) {
+	return s.authorize(ctx, q, sessionFor, nil)
+}
+
+// authorize is Authorize, with the consent question taken as answered with Allow when ans is not
+// nil: the consent form's post judges the sealed request through it, every check run again
+// (client-consent design.md Decision 8).
+func (s *Service) authorize(ctx context.Context, q url.Values, sessionFor func(app string) (*auth.Session, error), ans *answered) (Result, error) {
 	// 1. Client and redirect URI: until both are known good, never redirect.
 	c, known, err := s.Identify(ctx, q)
 	if err != nil {
 		return Result{}, err
 	} else if !known {
 		return Result{Outcome: Invalid}, nil
+	}
+	sess, err := sessionFor(c.ID.String())
+	if err != nil {
+		return Result{}, err
+	}
+	// An answer counts only for the session and user its page was sealed for; without a session the
+	// request goes on to the sign-in as any other.
+	if ans != nil && sess != nil && (sess.ID != ans.session || sess.UserID != ans.user) {
+		return Result{}, ErrConsentForm
 	}
 	r := &authRequest{client: c, redirectURI: q.Get("redirect_uri"), state: q.Get("state"), nonce: q.Get("nonce"), maxAge: -1}
 
@@ -158,6 +197,7 @@ func (s *Service) Authorize(ctx context.Context, q url.Values, sess *auth.Sessio
 	r.scope = strings.Join(scopes, " ")
 	prompts := strings.Fields(q.Get("prompt"))
 	r.promptNone, r.promptLogin = slices.Contains(prompts, "none"), slices.Contains(prompts, "login")
+	r.promptConsent = slices.Contains(prompts, "consent")
 	r.mfa = slices.Contains(strings.Fields(q.Get("acr_values")), "mfa")
 	switch {
 	case repeated(q):
@@ -188,17 +228,25 @@ func (s *Service) Authorize(ctx context.Context, q url.Values, sess *auth.Sessio
 		}
 		r.maxAge = n
 	}
+	// The client's effective requirement, with mfa from acr_values; one that nothing could meet
+	// is refused without asking the user (sign-in-requirement design.md Decision 4), before any
+	// other check, the lengths below included.
+	pol, err := s.dir.Policy(ctx)
+	if err != nil {
+		return Result{}, err
+	}
+	req := requirementFor(pol, c)
+	if r.mfa {
+		req = req.WithMFA()
+	}
+	if req.Unmeetable() {
+		return r.fail(s.issuer, "access_denied", "no second factor is enabled for this application"), nil
+	}
+
 	r.challenge = q.Get("code_challenge")
-	canon := url.Values{}
-	for _, k := range []string{"client_id", "redirect_uri", "response_type", "scope", "state", "nonce", "code_challenge", "code_challenge_method", "acr_values"} {
-		if q.Has(k) {
-			canon.Set(k, q.Get(k))
-		}
-	}
-	if p := slices.DeleteFunc(prompts, func(v string) bool { return v == "login" }); len(p) > 0 {
-		canon.Set("prompt", strings.Join(p, " "))
-	}
-	r.canonical = "/oauth2/authorize?" + canon.Encode()
+	r.asks = asks(c, prompts)
+	var canon url.Values
+	r.canonical, canon = canonicalOf(q)
 	if len(r.canonical) > maxCanonical {
 		return r.fail(s.issuer, "invalid_request", "request too long"), nil
 	}
@@ -209,40 +257,61 @@ func (s *Service) Authorize(ctx context.Context, q url.Values, sess *auth.Sessio
 		canon.Set("max_age", strconv.Itoa(r.maxAge))
 		stepUpURL = "/oauth2/authorize?" + canon.Encode()
 	}
-
-	// mfa that nothing could meet is refused without asking the user (sign-in-methods design.md
-	// Decision 7).
-	need := directory.NeedSetting
-	if r.mfa {
-		need = directory.NeedMFA
-		pol, err := s.dir.Policy(ctx)
-		if err != nil {
-			return Result{}, err
-		}
-		if pol.Unmeetable(need) {
-			return r.fail(s.issuer, "access_denied", "no second factor is enabled on this server"), nil
-		}
+	// A request that asks comes back with a mark: its longest return target, with max_age and
+	// the mark, must fit the return target's bound, or the request would be lost after the
+	// answer (account-choice design.md, Risks).
+	if r.asks && (len(stepUpURL)+markRoom > maxCanonical || !fitsFlow(stepUpURL)) {
+		return r.fail(s.issuer, "invalid_request", "request too long"), nil
 	}
 
-	// 3. Sign-in needed?
+	// 3. Sign-in needed? Forced, the sign-in page shows no remembered account; without a session,
+	// it decides whether the browser's remembered sign-in is resumed (remember-me design.md
+	// Decision 12), judging it against the request's max_age, which its return target keeps.
 	now := s.now()
-	signIn := sess == nil || r.promptLogin
-	if !signIn && r.maxAge >= 0 {
-		signIn = r.maxAge == 0 || int64(now.Sub(sess.AuthTime)/time.Second) > int64(r.maxAge)
+	forced := r.promptLogin || r.maxAge == 0 // max_age=0 always forces, with or without a session
+	if sess != nil && r.maxAge > 0 {
+		forced = forced || int64(now.Sub(sess.AuthTime)/time.Second) > int64(r.maxAge)
 	}
-	// The setting is read only when it can matter: a session, and no sign-in forced anyway
-	// (sign-in-policy design.md Decision 5). The session's stored factor kinds are judged against
-	// the switches in force and mfa from acr_values (sign-in-methods design.md Decision 3). A
-	// session that falls short steps up when its user holds a factor that counts.
-	stepUp, needFactor, wantPasskey := false, false, false
-	if !signIn {
-		pol, err := s.dir.Policy(ctx)
-		if err != nil {
-			return Result{}, err
+	// A session made with a passkey alone that the requirement does not accept signs in again,
+	// with the password (sign-in-requirement design.md Decision 11).
+	if sess != nil && sess.Factors.Has(directory.FactorPasskeyAlone) && !req.PasskeyAlone {
+		forced = true
+	}
+	// The account choice comes before the session is used (account-choice design.md Decision 2):
+	// a request that asks is answered from the session only with a mark made for its user.
+	mark := ""
+	if r.asks {
+		if v := q.Get(ChoiceParam); sess != nil && v != "" && s.validMark(v, sess.UserID, r.canonical) {
+			mark = v
+		} else {
+			switch {
+			case r.promptNone && (sess == nil || forced):
+				return r.fail(s.issuer, "login_required", ""), nil
+			case r.promptNone:
+				return r.fail(s.issuer, "account_selection_required", ""), nil
+			case forced:
+				return Result{Outcome: SignIn, URL: r.canonical, ClientName: c.Name, Forced: true}, nil
+			}
+			return Result{Outcome: SignIn, URL: stepUpURL, ClientName: c.Name}, nil
 		}
-		wantPasskey = slices.Equal(pol.SecondFactors, []string{directory.MethodPasskey})
-		if !pol.Meets(sess.Factors, need) {
-			ok, err := s.auth.HasFactor(ctx, sess.UserID, pol)
+	}
+	// A request answered on a mark keeps it in every return target it leads to, never in the
+	// client's redirect.
+	keep := func(u string) string {
+		if mark == "" {
+			return u
+		}
+		return withParams(u, ChoiceParam, mark)
+	}
+	signIn := sess == nil || forced
+	// The session's stored factor kinds are judged against the requirement (sign-in-methods
+	// design.md Decision 3). A session that falls short steps up when its user holds a factor of
+	// the requirement's methods.
+	stepUp, needFactor := false, false
+	wantPasskey := slices.Equal(req.Methods, []string{directory.MethodPasskey})
+	if !signIn {
+		if !req.Meets(sess.Factors) {
+			ok, err := s.auth.HasFactor(ctx, sess.UserID, req)
 			if err != nil {
 				return Result{}, err
 			}
@@ -252,16 +321,18 @@ func (s *Service) Authorize(ctx context.Context, q url.Values, sess *auth.Sessio
 	switch {
 	case (signIn || stepUp || needFactor) && r.promptNone:
 		return r.fail(s.issuer, "login_required", ""), nil
+	case forced:
+		return Result{Outcome: SignIn, URL: keep(r.canonical), ClientName: c.Name, Forced: true}, nil
 	case signIn:
-		return Result{Outcome: SignIn, URL: r.canonical, ClientName: c.Name}, nil
+		return Result{Outcome: SignIn, URL: keep(stepUpURL), ClientName: c.Name}, nil
 	case stepUp:
-		return Result{Outcome: StepUp, URL: stepUpURL, ClientName: c.Name}, nil
+		return Result{Outcome: StepUp, URL: keep(stepUpURL), ClientName: c.Name}, nil
 	case needFactor:
-		return Result{Outcome: SecondFactorNeeded, URL: r.canonical, ClientName: c.Name, Passkey: wantPasskey}, nil
+		return Result{Outcome: SecondFactorNeeded, URL: keep(r.canonical), ClientName: c.Name, Passkey: wantPasskey}, nil
 	}
 
 	// 4. The gate.
-	ok, _, _, err := Admitted(s.db.WithContext(ctx), c, sess.UserID, now)
+	ok, u, _, err := Admitted(s.db.WithContext(ctx), c, sess.UserID, now)
 	if err != nil {
 		return Result{}, err
 	}
@@ -269,7 +340,7 @@ func (s *Service) Authorize(ctx context.Context, q url.Values, sess *auth.Sessio
 		if r.promptNone {
 			return r.fail(s.issuer, "access_denied", ""), nil
 		}
-		return Result{Outcome: Denied, ClientName: c.Name}, nil
+		return Result{Outcome: Denied, URL: keep(r.canonical), ClientName: c.Name}, nil
 	}
 
 	// 5. The admin session needs a fresh proof, whatever the request says.
@@ -282,14 +353,52 @@ func (s *Service) Authorize(ctx context.Context, q url.Values, sess *auth.Sessio
 			if r.promptNone {
 				return r.fail(s.issuer, "login_required", ""), nil
 			}
-			return Result{Outcome: Proof, URL: r.canonical, ClientName: c.Name}, nil
+			return Result{Outcome: Proof, URL: keep(r.canonical), ClientName: c.Name}, nil
 		}
 	}
 
-	// 6. The code.
-	code, err := s.issueCode(ctx, r, sess)
+	// 6. Consent, for a client that asks (client-consent design.md Decisions 3, 6): the page unless
+	// the stored consent covers the effective scopes and prompt has no consent; answered with Allow,
+	// the union of stored and shown is stored with the code when it covers them, else the page again.
+	var store, eff []string
+	if asksConsent(c) {
+		eff = EffectiveScopes(c, r.scope)
+		stored, err := directory.ConsentOf(s.db.WithContext(ctx), sess.UserID, c.ID)
+		if err != nil {
+			return Result{}, err
+		}
+		var have []string
+		if stored != nil {
+			have = stored.Scope
+		}
+		switch {
+		case ans != nil && covers(append(slices.Clone(have), ans.shown...), eff):
+			store = ans.shown
+		case ans == nil && covers(have, eff) && !r.promptConsent:
+		case r.promptNone:
+			return r.fail(s.issuer, "consent_required", ""), nil
+		default:
+			form, err := s.sealConsent(keep(stepUpURL), sess, eff)
+			if err != nil {
+				return Result{}, err
+			}
+			return Result{Outcome: Consent, ClientName: c.Name, Scopes: eff, Form: form}, nil
+		}
+	}
+
+	// 7. The code, with the consent it was allowed under in the same transaction. A consent revoked
+	// between the read above and the store leaves a union that may no longer cover: then nothing is
+	// kept and the page asks again.
+	code, covered, err := s.codeWithConsent(ctx, r, sess, directory.Actor{ID: u.ID, Name: u.Username}, store, eff)
 	if err != nil {
 		return Result{}, err
+	}
+	if !covered {
+		form, err := s.sealConsent(keep(stepUpURL), sess, eff)
+		if err != nil {
+			return Result{}, err
+		}
+		return Result{Outcome: Consent, ClientName: c.Name, Scopes: eff, Form: form}, nil
 	}
 	kv := []string{"code", code, "iss", s.issuer}
 	if r.state != "" {
@@ -298,8 +407,36 @@ func (s *Service) Authorize(ctx context.Context, q url.Values, sess *auth.Sessio
 	return Result{Outcome: Redirect, URL: withParams(r.redirectURI, kv...), ClientName: c.Name}, nil
 }
 
+// errNotCovered rolls back a code whose stored consent no longer covers its effective scopes.
+var errNotCovered = errors.New("oidc: consent does not cover the request")
+
+// codeWithConsent issues the code in one transaction with storing the scopes store (none: nothing
+// stored) for the session's user and the request's client. The union stored is judged against eff
+// inside the transaction, under the user's row lock: when it does not cover it, the transaction rolls
+// back and covered is false.
+func (s *Service) codeWithConsent(ctx context.Context, r *authRequest, sess *auth.Session, actor directory.Actor, store, eff []string) (code string, covered bool, err error) {
+	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if store != nil {
+			union, _, err := s.dir.StoreConsent(tx, actor, sess.UserID, r.client.ID, store)
+			if err != nil {
+				return err
+			}
+			if !covers(union, eff) {
+				return errNotCovered
+			}
+		}
+		var err error
+		code, err = s.issueCode(tx, r, sess)
+		return err
+	})
+	if errors.Is(err, errNotCovered) {
+		return "", false, nil
+	}
+	return code, err == nil, err
+}
+
 // issueCode stores a new grant holding the code, valid for 60 seconds.
-func (s *Service) issueCode(ctx context.Context, r *authRequest, sess *auth.Session) (string, error) {
+func (s *Service) issueCode(tx *gorm.DB, r *authRequest, sess *auth.Session) (string, error) {
 	code := kek.Token()
 	now := s.ts()
 	g := grant{
@@ -308,5 +445,14 @@ func (s *Service) issueCode(ctx context.Context, r *authRequest, sess *auth.Sess
 		CodeHash: hash(code), AuthTime: db.UTC(sess.AuthTime), AMR: sess.AMR, Factors: sess.Factors,
 		ExpiresAt: now.Add(codeTTL), MaxExpiresAt: now.Add(codeTTL), CreatedAt: now, UpdatedAt: now,
 	}
-	return code, s.db.WithContext(ctx).Create(&g).Error
+	return code, tx.Create(&g).Error
+}
+
+// fitsFlow reports whether the return target ret, with a mark added, fits a sign-in flow's bound
+// on its return target as the flow's JSON holds it (auth.MaxFlowReturn): the sign-in after the
+// account choice ("Another account") carries the marked target in its flow.
+func fitsFlow(ret string) bool {
+	param := "&" + ChoiceParam + "="
+	j, err := json.Marshal(ret + param + strings.Repeat("0", markRoom-len(param)))
+	return err == nil && len(j) <= auth.MaxFlowReturn
 }

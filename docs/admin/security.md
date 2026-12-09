@@ -69,28 +69,78 @@ the pepper, every client secret, and sign everyone out.
 
 | Cookie | Host | Purpose | Lifetime |
 |---|---|---|---|
-| `__Host-idp_session` | base host | the idp session | idle `IDP_SESSION_IDLE_TIMEOUT` (8h), at most `IDP_SESSION_MAX_AGE` (168h) |
+| `__Host-idp_session` | base host | the browser token: names the browser and so every session it holds, one per application | each session: idle `IDP_SESSION_IDLE_TIMEOUT` (8h), at most `IDP_SESSION_MAX_AGE` (168h) |
+| `__Host-idp_remember` | base host | "Remember me": names the browser's remembered sign-in, encrypted; opens nothing without the browser's key | 7 days, renewed at every use |
 | `__Host-idp_signin` | base host | the pending sign-in flow (name, steps passed, credential stamp), encrypted; its mail code is the only server state | 15 minutes from its last step |
-| `__Host-idp_admin` | admin host, or the base host without `IDP_ADMIN_URL` | the admin session | 1 hour without a request, at most 8 hours; ends with the idp session, on any password or factor change (a removal in My profile keeps the one of the browser making it), at sign-out and when the browser enters again |
+| `__Host-idp_admin` | admin host, or the base host without `IDP_ADMIN_URL` | the admin session | 1 hour without a request, at most 8 hours; ends with the admin app's session, on any password or factor change (one made in the admin app's own sign-in keeps it), at sign-out and when the browser enters again |
 | `__Host-idp_admin_flow_…` | same as `__Host-idp_admin` | state of one admin entry flow, encrypted | 10 minutes |
 
 All are host-only, `Path=/`, `Secure`, `HttpOnly`; `__Host-idp_admin` is `SameSite=Strict`, the others
 `SameSite=Lax`. Cookie values are 256 random bits; the database stores only their SHA-256.
 
+**Sessions per application.** A sign-in is for one application: My profile, the admin app (the
+built-in client `idp-admin`) or one client. Each is a session of its own, stored with its application
+and the hash of the browser token, and idles and ends on its own; the authorization endpoint, My
+profile and the admin entry each use only the session for their application, so signing in to one
+does not open another. Every sign-in, every step-up (a second factor added to a signed-in session)
+and "Confirm it's you" issues a new browser token: the same
+user's other sessions in that browser move to it, another user's sessions in that browser are deleted.
+A sign-out ends one application's session; the cookie is cleared once the browser holds none.
+
+**What a copied cookie opens:** every application the browser is signed in to, until each session
+ends; nothing the browser has not signed in to. A cookie from before the browser's latest sign-in
+opens nothing (the token was replaced). The forms' CSRF tokens are bound to the browser token, so a
+form loaded before a sign-in in another tab is refused as expired.
+
 An admin entry that outlives its flow cookie (a sign-in page left open longer than 10 minutes) is
 restarted once automatically and returns to `/admin/`; nothing is redeemed without the cookie.
 
-Sessions end on idle timeout, maximum age, sign-out, or when the user is disabled, expires or is
-deleted, and they do not come back when the user is re-enabled. Refresh tokens without
-`offline_access` die with the session; with `offline_access` they survive it (30 days after last use,
-at most 90 days) but not a disabled user, nor a credential change: every password set (a mailed code
+Sessions end on idle timeout, maximum age, sign-out of their application, another user's sign-in in
+the same browser, deletion of their client, or when the user is disabled, expires or is deleted, and
+they do not come back when the user is re-enabled. Refresh tokens without `offline_access` die with
+their session; with `offline_access` they survive its running out (30 days after last use, at most 90
+days) but not an explicit end of that session (sign-out, RP-initiated logout, ending it in My
+profile), a disabled user, nor a credential change: every password set (a mailed code
 or a change in My profile) and setting up the first second factor also revoke every `offline_access` refresh token of
 the user, those of the browser the change was made in included. Online refresh tokens keep depending
 on their session only. Shorten `IDP_SESSION_MAX_AGE` (e.g. `24h`) if shared or
 unmanaged devices are common among your users.
 
-**Sign everyone out** (after a compromise): `DELETE FROM sessions;` ends every browser and admin
-session and every online refresh token; `DELETE FROM grants;` additionally revokes every refresh
+**Remembered sign-ins ("Remember me").** A user who ticks the box makes their browser remembered for
+7 days after its last use: a sign-in to another application, or after the browser was closed, then
+needs no password. The browser holds a P-256 key made with WebCrypto, **not extractable**, in its site
+storage; the idp stores its public key, and the `__Host-idp_remember` cookie names the row. To be let
+in, the browser signs a challenge (32 random bytes, valid 2 minutes, usable once, bound to the row and
+the target) on the page `/login/resume`. The session made carries the factors and the `auth_time` of
+the original sign-in, without a mailed code; one per browser, at most 20 per user (the least recently
+used goes).
+
+| Threat | Outcome |
+|---|---|
+| remembered cookie copied to another machine | worthless: without the key the resume page posts no valid signature, which **ends** the remembered sign-in (audited `remember.forget`, `via: signature`); without scripts it gets the password page |
+| remembered cookie forged | refused: it is sealed under the key encryption key |
+| database stolen | public keys and hashed challenges only |
+| a script injected into the idp's origin (XSS) | can resume while it runs: non-extractable stops copying the key, not using it. The defence is the CSP (scripts only from `'self'`), as for the session cookie |
+| local malware | out of scope; "Forget" or a password change from another device |
+| a stolen or replayed challenge | useless: signed by the key, single use, 2 minutes |
+| a site posting to the resume or forget forms | refused: cross-site posts are refused, the card forms carry tokens bound to the row |
+
+**No maximum age.** A browser used at least once a week stays remembered indefinitely, with the
+original `auth_time` in its tokens. Applications that need a recent sign-in send `prompt=login`, which a
+remembered browser never satisfies, or `max_age`, which it satisfies only while the remembered
+`auth_time` is within it. Never let in automatically: the
+admin app (the user presses the card, and its own requirement applies), a browser where another user
+is signed in, a sign-out landing.
+
+Remembered sign-ins end at the user's ×, at "Forget" in My profile, after 7 days unused, at a
+credential change (password set, factor added or removed: all but the browser making the change), when
+the user is disabled, expires or is deleted (not revived), and, for those made with a passkey alone,
+when passkeys may no longer sign in on their own. **Administrators** end a user's remembered sign-ins
+by disabling the account or removing their second factors; `DELETE FROM remembered_sign_ins;` ends
+every one.
+
+**Sign everyone out** (after a compromise): `DELETE FROM sessions; DELETE FROM remembered_sign_ins;` ends every
+session and remembered sign-in of every browser and every admin session and every online refresh token; `DELETE FROM grants;` additionally revokes every refresh
 token, offline ones included. Access tokens already issued stay valid until they expire (5 minutes by
 default), but userinfo and introspection re-check the user and the client at every call.
 
@@ -111,7 +161,7 @@ password from another browser, or use **Forgot your password?**, which ends ever
   factors, changing their email) needs no fresh proof, unlike My profile: the admin session itself
   was entered with one, at most 8 hours ago.
 - Introspection of an access token (a JWT) checks the user and the client, not the sign-in it came
-  from: after a sign-in setting is raised, access tokens already issued stay active until they
+  from: after a sign-in setting or a client's requirement is raised, access tokens already issued stay active until they
   expire (5 minutes by default); refresh tokens are refused at once.
 
 ## Throttling and the client address
@@ -183,12 +233,15 @@ reads only that cookie, never the idp session.
 - Entering needs a factor the user holds, proved within the last 5 minutes (a password for users
   without a second factor), checked by the server at the authorization and again at the code
   exchange. Right after a sign-in that is the sign-in itself; later it is "Confirm it's you".
-- The admin session ends after 1 hour without a request, 8 hours after entry, with its idp session,
-  when the user becomes inactive, and on any password or factor change of the user.
-- Every admin request checks its factor kinds against the sign-in setting in force.
+- The admin session is made from the admin app's own session (a sign-in for `idp-admin`); My
+  profile's session does not enter the administration.
+- The admin session ends after 1 hour without a request, 8 hours after entry, with the admin app's
+  session, when the user becomes inactive, and on any password or factor change of the user.
+- Every admin request checks its factor kinds against the admin app's requirement in force.
 - The cookie is `SameSite=Strict`: no other site can make the browser send it, not even with a link.
-- The admin app's **Sign out** is a complete sign-out: it ends the admin session and the idp session
-  it was made from, so My profile is signed out too. Signing out in My profile ends both as well.
+- The admin app's **Sign out** ends the admin session and the admin app's session, and shows the
+  sign-in page; My profile and the browser's other applications stay signed in. Signing out in My
+  profile does not end the administration.
 
 **One host** (`IDP_BASE_URL` only): simple, but a script running on the base host's origin (an XSS)
 still reaches both cookies' requests, and the admin app is reachable wherever the sign-in pages are.
@@ -207,30 +260,33 @@ port, and the idp refuses an admin URL on the base URL's host.
 
 ### MFA for administrators
 
-The admin app is governed by the one server-wide sign-in setting, the same as every application, in
-both layouts. There is no separate setting for administrators. A session that does not meet it is not
-an admin caller (the admin API answers 401) but is not ended, so the user can still reach My profile to set
-up a factor.
+The admin app **always requires a second factor**, in both layouts, even when the server's floor
+(`second_factor_required`) is off. Its own fields on Settings › Sign-in › Admin app can only tighten
+that: `admin_second_factor_methods`, `admin_require_user_verification`, `admin_refuse_passkey_alone`,
+`admin_refuse_mail_fallback`. A session that does not meet it is not an admin caller (the admin API
+answers 401) but is not ended, so the user can still be led through a sign-in that adds a factor.
 
-- Keep at least one second factor on (the built-in: authenticator app and passkey), in the admin
-  app (Settings › Sign-in) or pinned by `IDP_SETTING_SECOND_FACTORS`. Switching them all off lets
-  administrators in with a password alone too.
-- Only Passkey on, with "Passkey alone" off, means password plus passkey: phishing-resistant for the
-  second step, and still two factors.
-- Code by mail is the weakest second factor: whoever reads the mailbox can also reset the password.
-  Leave it off unless users cannot hold anything better.
-- Set up a second factor for the bootstrap administrator before changing the second factors. The
-  admin app refuses second factors your own sign-in does not meet; a configured (pinned) value is not
-  checked that way. The way back is `IDP_SETTING_SECOND_FACTORS` set to methods the administrators
-  hold (or `none`) and a restart; see
+- The requirement can be switched off only by configuration, with the break-glass
+  `IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR=false`; the admin API refuses writing
+  `admin_require_second_factor` (409), so no admin session can loosen the administration. Remove the
+  variable once you are back in.
+- Counting only Passkey for the admin app (`admin_second_factor_methods: [passkey]`), with passkeys
+  not signing in alone or refused alone, means password plus passkey: phishing-resistant for the
+  second step, and still two factors. `admin_require_user_verification` additionally refuses a
+  security key that is only touched.
+- The mail code is the weakest second factor: whoever reads the mailbox can also reset the password.
+  Leave `mail_fallback` off unless users cannot hold anything better, and refuse it for the admin app
+  (`admin_refuse_mail_fallback`) where it is on.
+- Set up a second factor for the bootstrap administrator right after the first sign-in. The admin app
+  refuses a sign-in change your own admin session would not meet; a configured (pinned) value is not
+  checked that way, but a configuration nobody could meet stops the start. The way back is
+  `IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR=false` (plus `IDP_SETTING_SECOND_FACTOR_METHODS` /
+  `IDP_SETTING_ADMIN_SECOND_FACTOR_METHODS` where the methods are the problem) and a restart; see
   [Troubleshooting](/docs/admin/troubleshooting/#locked-out-of-the-admin-app).
 - "Passkey alone" lets a passkey with PIN, fingerprint or face sign in alone, counting as both
-  factors, the admin app included. A passkey only touched never signs in alone. Whether a
-  passkey is a security key or synced to a cloud account is not considered (the idp does not verify
-  the device; there is no attestation).
-- An application needing a second factor while every second factor is off asks with
-  `acr_values=mfa` and must check `acr` in the ID token itself (and `amr` for `otp` or `hwk` if a
-  mailed code is not enough); see [Applications](#applications-clients).
+  factors, the admin app included unless `admin_refuse_passkey_alone` is on. A passkey only touched
+  never signs in alone. Whether a passkey is a security key or synced to a cloud account is not
+  considered (the idp does not verify the device; there is no attestation).
 
 ### Delegation pitfalls
 
@@ -269,7 +325,7 @@ Permissions can be delegated per folder. Some grants are stronger than they look
 
 Nothing in the idp prevents revoking the last `admin` entry, emptying `admins`, or disabling the
 last administrator, and the bootstrap runs only on an empty directory. Keep at least two
-administrators with second factors. Recovery is by SQL, see
+administrators with second factors that count for the admin app. Recovery is by SQL, see
 [Troubleshooting](/docs/admin/troubleshooting/#locked-out-of-the-admin-app).
 
 ## Self sign-up
@@ -306,14 +362,20 @@ means anyone on the internet can create an account. Before you do:
   password grant.
 - A new client admits nobody until principals are listed. Listing the root folder `/` admits every
   active user.
-- There is no consent screen: admitted users are signed in to the client directly. Register only
-  applications you trust.
+- A new client asks each user for consent before it gets anything; clients that existed before the
+  consent upgrade, and any client with **Implicit consent** on, sign admitted users in directly.
+  Consent is no access control: who may sign in is the client's list. Register only applications
+  you trust, and keep **Implicit consent** for those you run yourself.
 - Client secrets are shown once. Rotate them in the admin app when someone who saw them leaves.
-- The sign-in setting is server-wide; an application cannot be made stricter in the idp. One that
-  needs a second factor sends `acr_values=mfa` and **must** check that the ID token's `acr` is `mfa`:
-  the request travels through the browser, and a user can strip the parameter. While Code by mail is
-  on, `mfa` may rest on a mailbox (`amr` `["pwd","mail"]`); an application that needs a factor on a
-  device checks `amr` for `otp` or `hwk`.
+- The server's sign-in setting is a floor; each client can only tighten it in its **Sign-in
+  requirement** (require a second factor, count only some methods, require user verification, refuse
+  a passkey alone, refuse the mail code). The idp enforces that at the authorization and at every code
+  exchange, refresh and introspection, so a client that needs a second factor should switch on
+  **Require** rather than rely on `acr_values=mfa`: that parameter travels through the browser and a
+  user can strip it, so an application relying on it **must** check that the ID token's `acr` is
+  `mfa`. `acr` is computed per client under its requirement. Where the mail fallback applies, `mfa`
+  may rest on a mailbox (`amr` `["pwd","mail"]`); an application that needs a factor on a device
+  refuses the code by mail or checks `amr` for `otp` or `hwk`.
 
 ## Audit trail
 
@@ -385,11 +447,14 @@ key encryption key **apart from them** (see [Keys and secrets](/docs/admin/keys-
 - [ ] The proxy keeps the `Host` header and appends `X-Forwarded-For`; `IDP_TRUSTED_PROXIES` lists
       exactly the proxy.
 - [ ] `IDP_ADMIN_URL` set to a separate host; that host restricted at the proxy where possible.
-- [ ] At least one second factor is on (the built-in: authenticator app and passkey), every
-      administrator has a second factor, and at least two administrators exist.
-- [ ] "Passkey alone" left off unless you want passwordless sign-in; Code by mail left off unless
-      users cannot hold an app or passkey; `IDP_PASSKEY_LEVEL`, `IDP_SETTING_SIGN_IN` and the old
-      `IDP_SETTING_REQUIRE_*` / `IDP_SETTING_PASSKEY_KEY*` variables removed after upgrading.
+- [ ] A second factor required by the server (the built-in) or by every client that needs one
+      (**Require**); every administrator has a second factor that counts for the admin app, and at
+      least two administrators exist; `IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR` not set.
+- [ ] "Passkey alone" left off unless you want passwordless sign-in; the mail fallback left off unless
+      users cannot hold an app or passkey, and refused for the admin app where it is on;
+      `IDP_PASSKEY_LEVEL`, `IDP_SETTING_SIGN_IN`, the old `IDP_SETTING_REQUIRE_*` /
+      `IDP_SETTING_PASSKEY_KEY*` variables, `IDP_SETTING_SECOND_FACTORS` and
+      `IDP_SETTING_PASSKEY_SIGN_IN` removed after upgrading.
 - [ ] Pepper and key encryption key generated with `openssl rand -base64 32`, stored outside the
       compose file, backed up apart from the database.
 - [ ] Database backups encrypted and tested by a restore.

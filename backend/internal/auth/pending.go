@@ -4,6 +4,7 @@ import (
 	"context"
 	"unicode/utf8"
 
+	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/google/uuid"
 
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
@@ -27,9 +28,11 @@ type Factor struct {
 
 // Pending is an open pending sign-in, or a step-up: its return target and the factors it
 // accepts (offered). PasskeyOnly: it offers the user's passkeys but not the TOTP secret they hold,
-// whose method is off.
+// which does not count there.
 type Pending struct {
 	Return      string
+	Name        string // the name the page's chip shows (flowState.shown)
+	Locked      bool   // an enrolment link of a signed-in user: the chip is "Cancel", to the return target
 	TOTP        bool
 	Recovery    bool
 	Passkey     *PasskeyOptions // nil without a passkey to offer
@@ -49,23 +52,24 @@ func (s *Service) PendingSignIn(ctx context.Context, flow string) (Pending, erro
 	if err != nil {
 		return Pending{}, err
 	}
-	pol, err := s.dir.Policy(ctx)
+	req, _, err := s.requirement(ctx, st.R)
 	if err != nil {
 		return Pending{}, err
 	}
-	o, err := s.held(ctx, u.ID, pol, false)
+	o, err := s.held(ctx, u.ID, req, false)
 	if err != nil {
 		return Pending{}, err
 	}
 	out, err := s.factors(ctx, u, o, "passkey-mfa", assertState{User: u.ID})
-	out.Return = st.R
+	out.Return, out.Name, out.Locked = st.R, st.shown(u), st.X != uuid.Nil
 	return out, err
 }
 
 // offer is what a held-factor step or a step-up accepts.
 type offer struct {
 	TOTP, Recovery, Passkey bool
-	passkeyOnly             bool // passkeys only, though the user holds a TOTP secret
+	passkeyOnly             bool                                 // passkeys only, though the user holds a TOTP secret
+	uv                      protocol.UserVerificationRequirement // asked of the passkeys
 }
 
 func (o offer) accepts(method string) bool {
@@ -80,11 +84,13 @@ func (o offer) accepts(method string) bool {
 	return false
 }
 
-// held is what the user's held-factor step accepts under pol (rework-sign-in §9 req. 5): the
-// factors the user holds of a method switched on, or, when they hold none of those, every
-// factor they hold; recovery codes while any remain. A step-up (enabledOnly) accepts only factors
-// that count: those of a method switched on, recovery codes while the authenticator app is.
-func (s *Service) held(ctx context.Context, userID uuid.UUID, pol directory.SignInPolicy, enabledOnly bool) (offer, error) {
+// held is what the user's held-factor step accepts under the return target's requirement req
+// (sign-in-requirement design.md Decision 7): the factors the user holds of req's methods, or,
+// when they hold none of those, every factor they hold; recovery codes while any remain; passkeys
+// asked with user verification preferred. A step-up (enabledOnly) accepts only factors that count:
+// those of req's methods, recovery codes while totp is among them, passkeys asked with user
+// verification required where req asks it.
+func (s *Service) held(ctx context.Context, userID uuid.UUID, req directory.Requirement, enabledOnly bool) (offer, error) {
 	gdb := s.db.WithContext(ctx)
 	var n int64
 	if err := gdb.Model(&totpSecret{}).Where("user_id = ?", userID).Count(&n).Error; err != nil {
@@ -98,10 +104,16 @@ func (s *Service) held(ctx context.Context, userID uuid.UUID, pol directory.Sign
 	if err != nil {
 		return offer{}, err
 	}
-	totp, passkey := n > 0 && pol.On(directory.MethodTOTP), keys && pol.On(directory.MethodPasskey)
-	o := offer{TOTP: totp, Passkey: passkey, Recovery: left > 0 && (pol.On(directory.MethodTOTP) || !enabledOnly)}
+	totp, passkey := n > 0 && req.Has(directory.MethodTOTP), keys && req.Has(directory.MethodPasskey)
+	o := offer{TOTP: totp, Passkey: passkey, Recovery: left > 0 && (req.Has(directory.MethodTOTP) || !enabledOnly), uv: uvSecondFactor}
 	if !enabledOnly && !totp && !passkey {
 		o.TOTP, o.Passkey = n > 0, keys
+	}
+	if enabledOnly {
+		o.uv = uvStepUp
+		if req.UV {
+			o.uv = protocol.VerificationRequired
+		}
 	}
 	o.passkeyOnly = o.Passkey && !o.TOTP && n > 0
 	return o, nil
@@ -114,7 +126,7 @@ func (s *Service) factors(ctx context.Context, u directory.User, o offer, purpos
 	if !o.Passkey {
 		return out, nil
 	}
-	po, err := s.secondFactorOptions(ctx, u, purpose, bind)
+	po, err := s.secondFactorOptions(ctx, u, purpose, bind, o.uv)
 	out.Passkey = po
 	return out, err
 }
@@ -153,11 +165,11 @@ func (s *Service) SecondFactor(ctx context.Context, flow string, f Factor, reque
 		// Counted; no secret read, no recovery code looked up, not even what u holds.
 		return wrong()
 	}
-	pol, err := s.dir.Policy(ctx)
+	req, _, err := s.requirement(ctx, st.R)
 	if err != nil {
 		return Outcome{}, "", err
 	}
-	o, err := s.held(ctx, u.ID, pol, false)
+	o, err := s.held(ctx, u.ID, req, false)
 	if err != nil {
 		return Outcome{}, "", err
 	}
@@ -167,7 +179,7 @@ func (s *Service) SecondFactor(ctx context.Context, flow string, f Factor, reque
 		return wrong()
 	}
 	var ok bool
-	method, kind := "otp", directory.FactorTOTP
+	method, kind, uvKind := "otp", directory.FactorTOTP, ""
 	gdb := s.db.WithContext(ctx)
 	switch f.Method {
 	case MethodTOTP:
@@ -179,6 +191,9 @@ func (s *Service) SecondFactor(ctx context.Context, flow string, f Factor, reque
 		var pk directory.PasskeyKind
 		pk, ok, err = s.checkPasskey(ctx, u, "passkey-mfa", assertState{User: u.ID}, f.State, f.Credential)
 		method, kind, st.W = "hwk", directory.FactorPasskey, pk.String()
+		if verified(pk) {
+			uvKind = directory.FactorPasskeyUV
+		}
 	default:
 		return wrong()
 	}
@@ -190,7 +205,7 @@ func (s *Service) SecondFactor(ctx context.Context, flow string, f Factor, reque
 	}
 	s.throttle.Succeeded(acct, addr)
 	s.count(stepSecondFactor, "success")
-	st.A, st.L, st.T = unionMethods("pwd", method, "mfa"), string(directory.Factors(st.L).With(kind)), s.ts().UnixMicro()
+	st.A, st.L, st.T = unionMethods("pwd", method, "mfa"), string(directory.Factors(st.L).With(kind, uvKind)), s.ts().UnixMicro()
 	st.Y = f.Method == MethodRecovery
 	if !st.Y || st.C {
 		// A recovery code proves the user only together with a mail code in the same flow: the
@@ -198,6 +213,9 @@ func (s *Service) SecondFactor(ctx context.Context, flow string, f Factor, reque
 		st.H = st.T
 	}
 	if st.V == viaCode {
+		if out, done, err := s.unavailableBeforePassword(ctx, u, st); done || err != nil {
+			return out, st.R, err
+		}
 		st.K = flowNewPassword
 		tok, err := s.sealFlow(st)
 		return Outcome{Flow: tok, Next: NextNewPassword}, st.R, err

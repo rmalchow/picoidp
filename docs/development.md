@@ -91,21 +91,25 @@ recovery codes; changing it makes both stop working). Second factors are added i
 when it asks for one, never in the profile app (which links only `/login?enrol=password` and `…=proof`). Passkeys work only on `https://www.$BASE_DOMAIN`, the host of `IDP_BASE_URL`: WebAuthn binds
 them to that host name, so the `www.idp.localhost` alias cannot create or use them.
 
-How users sign in is one server-wide setting (admin app, Settings › Sign-in): the second factors
-that count, `second_factors`, any of `totp`, `passkey`, `mail` (built-in `totp` and `passkey`;
-while any is on, every sign-in needs one), and "Passkey alone" (`passkey_sign_in`, built-in off).
-Off, every passkey counts only after the password and the sign-in pages show no passkey button; on,
-a passkey with user verification signs in alone and counts as both factors. Code by mail is offered
-only to users holding no TOTP secret or passkey of a method switched on; its mails land in mailpit. Each sign-in stores
-the kinds of factor it proved on the session and its grants, judged against the switches as they are
-now. A session that does not meet them (or has no second factor when the client sent
-`acr_values=mfa`) is sent to `/login/mfa?return=…` (the step-up) to prove a factor it holds, or, holding
-none that counts, offered `/login?enrol=second-factor&return=…` to add one; My profile is never
-blocked. The tests use the
+How users sign in is one server-wide setting (admin app, Settings › Sign-in), the floor every
+application starts from: `second_factor_required` (built-in on), `second_factor_methods`, any of
+`totp`, `passkey` (built-in both), `second_factor_user_verification` (a passkey counts only with a
+PIN or biometric, built-in off), `mail_fallback` (a mailed code for users holding nothing that
+counts, built-in off) and "Passkey alone" (`passkey_first_factor`, built-in off). Off, every passkey
+counts only after the password and the sign-in pages show no passkey button; on, a passkey with user
+verification signs in alone and counts as both factors. A client may tighten the floor (admin app,
+the client's "Sign-in requirement"), and the admin app has its own section, Settings › Admin app,
+requiring a second factor whatever the floor says. Mail codes land in mailpit. Each sign-in stores
+the kinds of factor it proved on the session and its grants, judged against the target's requirement
+as it is now. A session that does not meet it (or has no second factor when the client sent
+`acr_values=mfa`) is sent to `/login/mfa?return=…` (the step-up) to prove a factor it holds, or,
+holding none that counts, offered `/login?enrol=second-factor&return=…` to add one; My profile
+follows the floor. The tests use the
 software authenticator in `backend/internal/auth/authtest`. `IDP_PASSKEY_LEVEL` and the old
 `IDP_SETTING_REQUIRE_*` / `IDP_SETTING_PASSKEY_KEY*` variables and `IDP_SETTING_SIGN_IN` are gone:
-remove them from an old `development/.env` (a removed `IDP_SETTING_*` with a value stops the start;
-`IDP_SETTING_SECOND_FACTORS` replaces the last). Details: `deployment/README.md`.
+remove them from an old `development/.env` (a removed `IDP_SETTING_*` with a value stops the start,
+and so do `IDP_SETTING_SECOND_FACTORS` and `IDP_SETTING_PASSKEY_SIGN_IN`, naming their
+replacements). Details: `deployment/README.md`.
 
 The idp trusts `X-Forwarded-For` from the private ranges (`IDP_TRUSTED_PROXIES`), so the sign-in
 throttle and the session list in the profile app see the browser's address behind Traefik. Once signed
@@ -119,9 +123,12 @@ admin app (`/admin/`) and the admin API (`/api/…` except `/api/me/…`) live; 
 `admin.` signs in like any application: opening https://admin.$BASE_DOMAIN/admin/ goes through
 `/admin/login` on `admin.`, the authorization endpoint on `www.` (with the built-in client `idp-admin`,
 which is not a directory object) and back to `/admin/login/callback`, which sets `__Host-idp_admin`.
-Signed in on `www.` within the last 5 minutes, this is a few redirects without a form; later the
-authorization asks to confirm it's you first. "Sign out" in the admin app (`POST /admin/logout`) ends
-the admin session only; signing out on `www.` ends both.
+The admin app is an application of its own (sessions per application): without a session for
+`idp-admin` in the browser the authorization shows the sign-in page, even when My profile is signed in;
+with one proved within the last 5 minutes it is a few redirects without a form, later it asks to
+confirm it's you first. "Sign out" in the admin app (`POST /admin/logout`) ends the admin session and
+the admin app's session and redirects to `/admin/login`; My profile stays signed in, and signing out
+of My profile leaves the administration alone.
 
 In the dev stack `admin.$BASE_DOMAIN/admin…` is served by `admin-ui` (`ng serve admin`, live reload),
 except `/admin/login…` and `/admin/logout`; those and the rest of `admin.` (`/api`, `/avatars`) are
@@ -163,7 +170,7 @@ migrates nor bootstraps, and stops with "start the idp first (no group admins)" 
   sign-up" and "Require approval" on and `signups` as the sign-up folder (left as they are if
   anything is stored already), and uma `write` on `signups` (recursive), so uma
   approves (as do `admin` and `e2e-admin` through `admins`). Try it: open
-  `/login?return=/oauth2/authorize?client_id=wiki`, follow "No account? Create one", fill the form,
+  `/login?return=/oauth2/authorize?client_id=wiki`, follow "Create account", fill the form,
   open the verification mail in mailpit (https://mail.$BASE_DOMAIN), follow its link and choose a
   password, then
   find the approval mail to uma and approve on the user's page in the admin app (Users → "Awaiting
@@ -230,12 +237,12 @@ to mailpit, as above.
 
 Theme, sign-in and sign-up settings can be fixed by configuration (deployment/README.md,
 "Preconfigured settings"). The idp service passes two variables from `development/.env`, both empty
-by default (nothing configured): `IDP_SETTINGS_FILE` and `IDP_SETTING_SECOND_FACTORS`. To try them, uncomment the
-lines in `.env`:
+by default (nothing configured): `IDP_SETTINGS_FILE`, `IDP_SETTING_SECOND_FACTOR_METHODS` and
+`IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR`. To try them, set them in `.env`:
 
 ```sh
 IDP_SETTINGS_FILE=/app/deployment/settings.example.yaml   # the repository is mounted at /app
-IDP_SETTING_SECOND_FACTORS=passkey
+IDP_SETTING_SECOND_FACTOR_METHODS=passkey
 ```
 
 and run `development/dev up`, which recreates the idp service. The start log shows a line
@@ -245,9 +252,10 @@ admin API answers 409 `configured` to a change. Uncomment the example's `clients
 seed's `crm`) to see a client's configured fields; copy the file elsewhere under the repository to
 experiment without touching the example. Other `IDP_SETTING_*` variables (`IDP_SETTING_ACCENT`, …)
 are tried by adding them to the idp service's `environment` in `development/docker-compose.yml` by
-hand. Mind that configured second factors apply to the admin app at once;
-`IDP_SETTING_SECOND_FACTORS` set to what you hold (or `none`) is also the way back if a setting
-locks you out.
+hand. Mind that configured methods apply to the admin app at once, and that the idp refuses to
+start when the configuration leaves the server's or the admin app's requirement unmeetable. The way
+back if a setting locks you out of the admin app is `IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR=false`
+(with `IDP_SETTING_SECOND_FACTOR_METHODS` set to what you hold where the methods are the problem).
 
 **The seed does not see the configuration.** It runs as its own program on the store, without the
 idp's configuration, so it is never refused: what it writes to a configured field is stored and stays

@@ -15,9 +15,23 @@ import (
 	"gitlab.rand0m.me/share/idp/backend/internal/mail"
 )
 
-// needing makes every sign-in need n, as the web layer's hook does for what the setting governs.
-func (f *fixture) needing(n directory.Need) {
-	f.s.Need = func(context.Context, string) (directory.Need, error) { return n, nil }
+// needing makes every sign-in require the server's setting, with a second factor demanded when
+// mfa (acr_values=mfa), as the web layer's hook does.
+func (f *fixture) needing(mfa bool) {
+	f.requiring(func(p directory.SignInPolicy) directory.Requirement {
+		if mfa {
+			return p.Floor().WithMFA()
+		}
+		return p.Floor()
+	})
+}
+
+// requiring makes every sign-in require what req computes from the setting in force.
+func (f *fixture) requiring(req func(directory.SignInPolicy) directory.Requirement) {
+	f.s.Requirement = func(ctx context.Context, _ string) (directory.Requirement, error) {
+		p, err := f.dir.Policy(ctx)
+		return req(p), err
+	}
 }
 
 // enrolTOTPInFlow adds an authenticator in a flow waiting at its enrolment step.
@@ -56,7 +70,7 @@ func (f *fixture) enrolTOTPInFlow(t *testing.T, flow string) Enrolled {
 func TestEnrolSecondFactor(t *testing.T) {
 	each(t, func(t *testing.T, f *fixture) {
 		other := f.login(t, pw)
-		f.needing(directory.NeedSetting)
+		f.needing(false)
 		o, err := f.s.Login(ctx, "", "alice", pw, "/oauth2/authorize?client_id=crm", requester, "")
 		if err != nil || o.Next != NextCode {
 			t.Fatalf("password: %+v %v", o, err)
@@ -101,7 +115,7 @@ func TestEnrolSecondFactor(t *testing.T) {
 // TestEnrolTOTPRetry: a set-up state serves only its own flow, and none once the secret is stored.
 func TestEnrolTOTPRetry(t *testing.T) {
 	each(t, func(t *testing.T, f *fixture) {
-		f.needing(directory.NeedSetting)
+		f.needing(false)
 		atEnrol := func() string {
 			o, err := f.s.Login(ctx, "", "alice", pw, "/oauth2/authorize?client_id=crm", requester, "")
 			if err != nil || o.Next != NextCode {
@@ -137,7 +151,7 @@ func TestEnrolTOTPRetry(t *testing.T) {
 func TestEnrolAfterCode(t *testing.T) {
 	each(t, func(t *testing.T, f *fixture) {
 		f.carl(t)
-		f.needing(directory.NeedSetting)
+		f.needing(false)
 		o, err := f.s.StartSignIn(ctx, "carl", "/", requester)
 		if err != nil || o.Next != NextCode {
 			t.Fatal(o, err)
@@ -234,7 +248,7 @@ func TestEnrolPasskeyHint(t *testing.T) {
 		each(t, func(t *testing.T, f *fixture) {
 			f.passkeySignIn(t, alone)
 			f.secondFactors(t, "passkey")
-			f.needing(directory.NeedSetting)
+			f.needing(false)
 			o, err := f.s.Login(ctx, "", "alice", pw, "/", requester, "")
 			if err != nil || o.Next != NextCode {
 				t.Fatal(o, err)
@@ -282,7 +296,7 @@ func TestEnrolPasskeyHint(t *testing.T) {
 func TestMailSecondFactor(t *testing.T) {
 	each(t, func(t *testing.T, f *fixture) {
 		f.secondFactors(t, "totp", "mail")
-		f.needing(directory.NeedSetting)
+		f.needing(false)
 		o, err := f.s.Login(ctx, "", "alice", pw, "/oauth2/authorize?client_id=crm", requester, "")
 		if err != nil || o.Next != NextEnrol {
 			t.Fatalf("password: %+v %v", o, err)
@@ -318,8 +332,8 @@ func TestMailSecondFactor(t *testing.T) {
 			t.Fatalf("mail code: %+v %v", out, err)
 		}
 		s := f.cur(t, out.Cookie).Session
-		pol := directory.SignInPolicy{SecondFactors: []string{"totp", "mail"}}
-		if s.AMR != "pwd mail" || s.Factors != "password mail" || pol.ACR(s.Factors) != "mfa" {
+		pol := directory.SignInPolicy{SecondFactorRequired: true, SecondFactorMethods: []string{"totp"}, MailFallback: true}
+		if s.AMR != "pwd mail" || s.Factors != "password mail" || pol.Floor().ACR(s.Factors) != "mfa" {
 			t.Errorf("session %q %q", s.AMR, s.Factors)
 		}
 
@@ -344,7 +358,7 @@ func TestMailSecondFactor(t *testing.T) {
 		// what is on (review M1: otherwise stuck).
 		seed, _ := f.enrolTOTP(t, f.current(t))
 		f.secondFactors(t, "passkey", "mail")
-		f.needing(directory.NeedSetting)
+		f.needing(false)
 		*f.clock = f.clock.Add(time.Minute)
 		o, err := f.s.Login(ctx, "", "alice", pw, "/", requester, "")
 		if err != nil || o.Next != NextHeld {
@@ -429,7 +443,7 @@ func TestStepUpRecoveryNoProof(t *testing.T) {
 		if err := f.gdb.Model(&Session{}).Where("user_id = ?", f.alice.ID).Update("proved_at", nil).Error; err != nil {
 			t.Fatal(err)
 		}
-		next, err := f.s.StepUp(ctx, f.cur(t, cookie), cookie, Factor{Method: MethodRecovery, Code: codes[0]}, requester)
+		next, err := f.s.StepUp(ctx, f.cur(t, cookie), cookie, "", Factor{Method: MethodRecovery, Code: codes[0]}, requester)
 		if err != nil || next == "" {
 			t.Fatal(next, err)
 		}
@@ -449,7 +463,7 @@ func TestMailSecondFactorLink(t *testing.T) {
 	toChooser := func(t *testing.T, f *fixture) string {
 		t.Helper()
 		cur := f.current(t) // signed in before the setting needs more
-		f.needing(directory.NeedMFA)
+		f.needing(true)
 		o, err := f.s.StartEnrolment(ctx, cur, "", EnrolSecondFactor, ret, requester)
 		for err == nil && o.Next != NextEnrol {
 			switch o.Next {
@@ -488,6 +502,152 @@ func TestMailSecondFactorLink(t *testing.T) {
 		f.secondFactors(t, "totp", "passkey")
 		if p, err := f.s.Enrolment(ctx, toChooser(t, f)); err != nil || p.Mail {
 			t.Errorf("chooser with Code by mail off: %+v %v", p, err)
+		}
+	})
+}
+
+// codeMails counts the code mails sent since n.
+func (f *fixture) codeMails(n int) int {
+	c := 0
+	for _, m := range f.mail.sent[n:] {
+		if m.Template == mail.Code {
+			c++
+		}
+	}
+	return c
+}
+
+// TestRecentCodeCounts (mail-code-carries-over): a sign-in or confirm code accepted in the flow
+// within 5 minutes stands in for "Email me a code instead"; only one code mail in the sign-in.
+func TestRecentCodeCounts(t *testing.T) {
+	// carl, no password: sign-in code, then a password 2 minutes later.
+	each(t, func(t *testing.T, f *fixture) {
+		f.carl(t)
+		f.secondFactors(t, "totp", "mail")
+		f.needing(false)
+		n := len(f.mail.sent)
+		o, err := f.s.StartSignIn(ctx, "carl", "/", requester)
+		if err != nil || o.Next != NextCode {
+			t.Fatal(o, err)
+		}
+		o, _, err = f.s.EnterCode(ctx, o.Flow, f.lastCode(t), requester, "")
+		if err != nil || o.Next != NextNewPassword {
+			t.Fatal(o, err)
+		}
+		*f.clock = f.clock.Add(2 * time.Minute)
+		out, _, err := f.s.SetNewPassword(ctx, o.Flow, "carl's horse battery", requester, "")
+		if err != nil || out.Cookie == "" {
+			t.Fatalf("new password: %+v %v", out, err)
+		}
+		if s := f.cur(t, out.Cookie).Session; s.AMR != "pwd mail" || s.Factors != "password mail" {
+			t.Errorf("session %q %q", s.AMR, s.Factors)
+		}
+		if c := f.codeMails(n); c != 1 {
+			t.Errorf("%d code mails", c)
+		}
+	})
+	// Too late: 6 minutes after the code, the choice as without it.
+	each(t, func(t *testing.T, f *fixture) {
+		f.carl(t)
+		f.secondFactors(t, "totp", "mail")
+		f.needing(false)
+		o, _ := f.s.StartSignIn(ctx, "carl", "/", requester)
+		o, _, err := f.s.EnterCode(ctx, o.Flow, f.lastCode(t), requester, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		*f.clock = f.clock.Add(6 * time.Minute)
+		o, _, err = f.s.SetNewPassword(ctx, o.Flow, "carl's horse battery", requester, "")
+		if err != nil || o.Next != NextEnrol {
+			t.Fatalf("new password: %+v %v", o, err)
+		}
+		if p, err := f.s.Enrolment(ctx, o.Flow); err != nil || !p.TOTP || !p.Mail {
+			t.Errorf("chooser: %+v %v", p, err)
+		}
+	})
+	// Mail code off: the authenticator app, no further code.
+	each(t, func(t *testing.T, f *fixture) {
+		f.carl(t)
+		f.secondFactors(t, "totp")
+		f.needing(false)
+		n := len(f.mail.sent)
+		o, _ := f.s.StartSignIn(ctx, "carl", "/", requester)
+		o, _, err := f.s.EnterCode(ctx, o.Flow, f.lastCode(t), requester, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		o, _, err = f.s.SetNewPassword(ctx, o.Flow, "carl's horse battery", requester, "")
+		if err != nil || o.Next != NextEnrol || f.codeMails(n) != 1 {
+			t.Fatalf("new password: %+v %v, %d mails", o, err, f.codeMails(n))
+		}
+	})
+	// Nothing needed: no kind mail.
+	each(t, func(t *testing.T, f *fixture) {
+		f.carl(t)
+		f.secondFactors(t)
+		o, _ := f.s.StartSignIn(ctx, "carl", "/", requester)
+		o, _, _ = f.s.EnterCode(ctx, o.Flow, f.lastCode(t), requester, "")
+		out, _, err := f.s.SetNewPassword(ctx, o.Flow, "carl's horse battery", requester, "")
+		if err != nil || out.Cookie == "" {
+			t.Fatal(out, err)
+		}
+		if s := f.cur(t, out.Cookie).Session; s.Factors != "password" {
+			t.Errorf("session %q", s.Factors)
+		}
+	})
+	// Unverified alice: password, confirm code, then a session of password mail.
+	each(t, func(t *testing.T, f *fixture) {
+		f.unverify(t)
+		f.secondFactors(t, "totp", "mail")
+		f.needing(false)
+		n := len(f.mail.sent)
+		o, err := f.s.Login(ctx, "", "alice", pw, "/", requester, "")
+		if err != nil || o.Next != NextCode {
+			t.Fatal(o, err)
+		}
+		out, _, err := f.s.EnterCode(ctx, o.Flow, f.lastCode(t), requester, "")
+		if err != nil || out.Cookie == "" {
+			t.Fatalf("confirm: %+v %v", out, err)
+		}
+		if s := f.cur(t, out.Cookie).Session; s.Factors != "password mail" {
+			t.Errorf("session %q", s.Factors)
+		}
+		if c := f.codeMails(n); c != 1 {
+			t.Errorf("%d code mails", c)
+		}
+	})
+	// A factor chosen before the (deferred) confirm code: still that factor.
+	each(t, func(t *testing.T, f *fixture) {
+		f.secondFactors(t, "totp", "mail")
+		f.needing(false)
+		o, _ := f.s.Login(ctx, "", "alice", pw, "/", requester, "")
+		c, _, err := f.s.ChooseEnrolment(ctx, o.Flow, KindTOTP, requester)
+		if err != nil || c.Next != NextCode {
+			t.Fatal(c, err)
+		}
+		c, _, err = f.s.EnterCode(ctx, c.Flow, f.lastCode(t), requester, "")
+		if err != nil || c.Next != NextEnrol+"/totp" || c.Cookie != "" {
+			t.Fatalf("confirm: %+v %v", c, err)
+		}
+	})
+	// An enrolment link naming a second factor keeps the choice.
+	each(t, func(t *testing.T, f *fixture) {
+		f.carl(t)
+		f.secondFactors(t, "totp", "mail")
+		o, err := f.s.StartEnrolment(ctx, nil, "carl", EnrolSecondFactor, "/", requester)
+		if err != nil || o.Next != NextCode {
+			t.Fatal(o, err)
+		}
+		o, _, err = f.s.EnterCode(ctx, o.Flow, f.lastCode(t), requester, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		o, _, err = f.s.SetNewPassword(ctx, o.Flow, "carl's horse battery", requester, "")
+		if err != nil || o.Next != NextEnrol || o.Cookie != "" {
+			t.Fatalf("new password: %+v %v", o, err)
+		}
+		if p, err := f.s.Enrolment(ctx, o.Flow); err != nil || !p.TOTP || !p.Mail {
+			t.Errorf("chooser: %+v %v", p, err)
 		}
 	})
 }

@@ -86,7 +86,8 @@ services:
       # Preconfigured settings, from development/.env; empty configures nothing. Other
       # IDP_SETTING_* variables are tried by adding them here (docs/development.md).
       IDP_SETTINGS_FILE: ${IDP_SETTINGS_FILE:-}
-      IDP_SETTING_SECOND_FACTORS: ${IDP_SETTING_SECOND_FACTORS:-}
+      IDP_SETTING_SECOND_FACTOR_METHODS: ${IDP_SETTING_SECOND_FACTOR_METHODS:-}
+      IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR: ${IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR:-}
     ports:
       - "127.0.0.1:${DEV_IDP_PORT:-8380}:8080"
     # Everything on www except /profile (the profile-ui service), and everything on admin except

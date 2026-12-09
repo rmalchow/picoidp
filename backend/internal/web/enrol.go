@@ -1,7 +1,6 @@
 package web
 
 import (
-	"context"
 	"errors"
 	"html/template"
 	"net/http"
@@ -40,19 +39,12 @@ type totpView struct {
 	State  string
 }
 
-// needFor is what a sign-in for ret needs, for the enrolment step: what need says for the targets
-// the setting governs, nothing for the rest. My profile accepts any session (profile-show-remove
-// design.md); what it lacks is added at the next sign-in that needs it.
-func (h *handler) needFor(_ context.Context, ret string) (directory.Need, error) {
-	return needOf(ret), nil
-}
-
 // enrolForm is GET /login/enrol, the chooser.
 func (h *handler) enrolForm(w http.ResponseWriter, r *http.Request, st *state) {
 	p, err := h.auth.Enrolment(r.Context(), flowOf(r))
 	switch {
 	case errors.Is(err, auth.ErrPendingInvalid):
-		h.flowEnded(w, "")
+		h.flowEnded(w, r, "")
 	case err != nil:
 		h.fail(w, r, err)
 	default:
@@ -67,22 +59,22 @@ func (h *handler) enrolSkip(w http.ResponseWriter, r *http.Request, _ *state) {
 		out, ret, err := h.auth.ChooseEnrolment(r.Context(), flowOf(r), choice, h.requester(r))
 		switch {
 		case errors.Is(err, auth.ErrPendingInvalid):
-			h.flowEnded(w, ret)
+			h.flowEnded(w, r, ret)
 		case err != nil:
 			h.fail(w, r, err)
 		default:
-			h.continueFlow(w, out, ret)
+			h.continueFlow(w, r, out, ret)
 		}
 		return
 	}
-	cookie, ret, err := h.auth.SkipEnrolment(r.Context(), flowOf(r), h.requester(r), sessionOf(r))
+	out, ret, err := h.auth.SkipEnrolment(r.Context(), flowOf(r), h.requester(r), sessionOf(r))
 	switch {
 	case errors.Is(err, auth.ErrPendingInvalid):
-		h.flowEnded(w, ret)
+		h.flowEnded(w, r, ret)
 	case err != nil:
 		h.fail(w, r, err)
 	default:
-		h.continueFlow(w, auth.Outcome{Cookie: cookie}, ret)
+		h.continueFlow(w, r, out, ret)
 	}
 }
 
@@ -106,7 +98,7 @@ func (h *handler) retryTOTP(w http.ResponseWriter, r *http.Request, st *state, s
 func (h *handler) showTOTP(w http.ResponseWriter, r *http.Request, st *state, status int, msg string, setup auth.TOTPSetup, p auth.FlowPage, err error) {
 	switch {
 	case errors.Is(err, auth.ErrPendingInvalid):
-		h.flowEnded(w, "")
+		h.flowEnded(w, r, "")
 	case err != nil:
 		h.fail(w, r, err)
 	default:
@@ -148,7 +140,7 @@ func (h *handler) enrolTOTP(w http.ResponseWriter, r *http.Request, st *state) {
 	case errors.Is(err, auth.ErrInvalidState):
 		h.renderTOTP(w, r, st, http.StatusBadRequest, msgEnrolNewQR)
 	case errors.Is(err, auth.ErrPendingInvalid):
-		h.flowEnded(w, ret)
+		h.flowEnded(w, r, ret)
 	case err != nil:
 		h.fail(w, r, err)
 	default:
@@ -161,7 +153,7 @@ func (h *handler) renderPasskeyEnrol(w http.ResponseWriter, r *http.Request, st 
 	c, p, err := h.auth.BeginEnrolPasskey(r.Context(), flowOf(r))
 	switch {
 	case errors.Is(err, auth.ErrPendingInvalid):
-		h.flowEnded(w, "")
+		h.flowEnded(w, r, "")
 	case errors.Is(err, auth.ErrTooManyPasskeys):
 		h.notice(w, r, st, http.StatusConflict, "You have the most passkeys allowed. Remove one in your profile first.")
 	case err != nil:
@@ -190,7 +182,7 @@ func (h *handler) enrolPasskey(w http.ResponseWriter, r *http.Request, st *state
 	case errors.Is(err, auth.ErrTooManyPasskeys):
 		h.notice(w, r, st, http.StatusConflict, "You have the most passkeys allowed. Remove one in your profile first.")
 	case errors.Is(err, auth.ErrPendingInvalid):
-		h.flowEnded(w, ret)
+		h.flowEnded(w, r, ret)
 	case err != nil:
 		h.fail(w, r, err)
 	default:
@@ -202,17 +194,26 @@ func (h *handler) enrolPasskey(w http.ResponseWriter, r *http.Request, st *state
 // factor and the PIN hint, when there is either, else the return target.
 func (h *handler) enrolled(w http.ResponseWriter, r *http.Request, out auth.Enrolled, ret string) {
 	if len(out.Codes) == 0 && !out.PINHint {
-		h.continueFlow(w, auth.Outcome{Cookie: out.Cookie}, ret)
+		h.continueFlow(w, r, auth.Outcome{Cookie: out.Cookie, Remember: out.Remember}, ret)
 		return
 	}
 	// The page is drawn for the session this answer starts, not the request's: its account menu.
 	// The menu is not worth the codes, shown only here: a failed lookup draws the page without it.
-	cur, err := h.auth.Session(r.Context(), out.Cookie)
+	app, err := h.appOf(r.Context(), safeReturn(ret))
+	var cur *auth.Current
+	if err == nil {
+		cur, err = h.auth.Session(r.Context(), out.Cookie, app)
+	}
 	if err != nil {
 		h.log.WarnContext(r.Context(), "new session not looked up for the account menu", "error", err)
 	}
 	clearSignIn(w)
 	setCookie(w, out.Cookie)
-	h.render(w, r, http.StatusOK, "recovery", &view{st: &state{cookie: out.Cookie, cur: cur}, Return: safeReturn(ret),
+	if out.Remember != "" {
+		setRemember(w, out.Remember)
+	}
+	// The codes page's way on is the completed sign-in's: with the account choice's mark.
+	ret = safeReturn(h.chosen(r, out.Cookie, safeReturn(ret)))
+	h.render(w, r, http.StatusOK, "recovery", &view{st: &state{cookie: out.Cookie, app: app, cur: cur}, Return: ret,
 		Flow: &auth.FlowPage{Return: ret}, Enrol: &enrolView{Codes: out.Codes, PINHint: out.PINHint}})
 }

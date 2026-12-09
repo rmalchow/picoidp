@@ -90,7 +90,7 @@ func TestCheckYourEmail(t *testing.T) {
 			t.Fatalf("start: %+v %v", out, err)
 		}
 		p, err := f.s.CodePage(ctx, out.Flow)
-		if err != nil || p.Purpose != PurposeSignIn || p.Return != "/oauth2/authorize?client_id=crm" {
+		if err != nil || p.Purpose != PurposeSignIn || p.Return != "/oauth2/authorize?client_id=crm" || p.Name != "Carl" { // the name as entered, for the chip
 			t.Fatalf("page: %+v %v", p, err)
 		}
 		code := f.lastCode(t)
@@ -466,7 +466,7 @@ func TestPasskeyAloneConfirm(t *testing.T) {
 			t.Fatal(err)
 		}
 		f.unverify(t)
-		po, err := f.s.LoginPasskeyOptions(ctx)
+		po, err := f.s.LoginPasskeyOptions(ctx, "")
 		if err != nil {
 			t.Fatal(err)
 		}
