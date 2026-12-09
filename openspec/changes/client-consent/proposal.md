@@ -46,6 +46,11 @@ Consent is about scopes, because the scopes say what the application learns.
   each entry. Removing access deletes the stored consent and revokes that user's sign-ins to that
   application: its refresh token stops working.
   - New self-service endpoints: `GET /api/me/consents` and `DELETE /api/me/consents/{client}`.
+- **Checked at use, like the client gate.** For a client that asks, code exchange, refresh, userinfo and
+  introspection succeed only while a consent covers the grant. A client switched from implicit to asking
+  therefore asks its existing users at their next sign-in, instead of letting old sign-ins refresh
+  unconsented.
+- **`groups` counts only while the client sends groups**, so a later switch to sending groups asks again.
 - **Audit events** `consent.grant` and `consent.revoke`.
 - **Admin app:** the client editor's Protocol group gets a third row with an "Implicit consent" toggle.
 
@@ -53,8 +58,15 @@ Consent is about scopes, because the scopes say what the application learns.
 
 ### Modified Capabilities
 
-- `oidc`: Discovery (`prompt` values), Client settings (the new setting), Authorization request (the "no
-  consent step" sentence goes), and a new Consent requirement.
+- `oidc`:
+  - Discovery (`prompt` values)
+  - Client settings (the new setting)
+  - Authorization request (the "no consent step" sentence goes)
+  - Sign-in for authorization (`consent` is not an ignored `prompt` value; a code only once consent is
+    satisfied)
+  - Protocol responses (the consent endpoint answers like the pages)
+  - a new Consent requirement
+- `authentication`: Cross-site request forgery (the consent form carries the session-bound token).
 - `admin-api`: Client administration (`implicit_consent`).
 - `admin-ui`: Client editor (the toggle).
 - `profile`: a new Own consents requirement.
@@ -62,7 +74,7 @@ Consent is about scopes, because the scopes say what the application learns.
 ## Impact
 
 - Migrations, one per dialect (`backend/migrations/{sqlite,postgres,mysql}/00003_consent.sql`):
-  - a column `clients.implicit_consent`, with existing rows set to 1
+  - a column `clients.implicit_consent`, with existing rows set to true (up only)
   - a new table `consents`
 - `backend/internal/oidc`: the client model, the authorize path and a consent store. The client JSON in
   the admin API.
