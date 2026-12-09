@@ -75,6 +75,7 @@ type authRequest struct {
 	promptLogin bool
 	maxAge      int // -1: none
 	mfa         bool
+	asks        bool // asks for the account (account-choice design.md Decision 1)
 	canonical   string
 }
 
@@ -200,16 +201,9 @@ func (s *Service) Authorize(ctx context.Context, q url.Values, sessionFor func(a
 		r.maxAge = n
 	}
 	r.challenge = q.Get("code_challenge")
-	canon := url.Values{}
-	for _, k := range []string{"client_id", "redirect_uri", "response_type", "scope", "state", "nonce", "code_challenge", "code_challenge_method", "acr_values"} {
-		if q.Has(k) {
-			canon.Set(k, q.Get(k))
-		}
-	}
-	if p := slices.DeleteFunc(prompts, func(v string) bool { return v == "login" }); len(p) > 0 {
-		canon.Set("prompt", strings.Join(p, " "))
-	}
-	r.canonical = "/oauth2/authorize?" + canon.Encode()
+	r.asks = asks(c, prompts)
+	var canon url.Values
+	r.canonical, canon = canonicalOf(q)
 	if len(r.canonical) > maxCanonical {
 		return r.fail(s.issuer, "invalid_request", "request too long"), nil
 	}
@@ -219,6 +213,12 @@ func (s *Service) Authorize(ctx context.Context, q url.Values, sessionFor func(a
 	if r.maxAge >= 0 {
 		canon.Set("max_age", strconv.Itoa(r.maxAge))
 		stepUpURL = "/oauth2/authorize?" + canon.Encode()
+	}
+	// A request that asks comes back with a mark: its longest return target, with max_age and
+	// the mark, must fit the return target's bound, or the request would be lost after the
+	// answer (account-choice design.md, Risks).
+	if r.asks && len(stepUpURL)+markRoom > maxCanonical {
+		return r.fail(s.issuer, "invalid_request", "request too long"), nil
 	}
 
 	// The client's effective requirement, with mfa from acr_values; one that nothing could meet
@@ -248,6 +248,32 @@ func (s *Service) Authorize(ctx context.Context, q url.Values, sessionFor func(a
 	if sess != nil && sess.Factors.Has(directory.FactorPasskeyAlone) && !req.PasskeyAlone {
 		forced = true
 	}
+	// The account choice comes before the session is used (account-choice design.md Decision 2):
+	// a request that asks is answered from the session only with a mark made for its user.
+	mark := ""
+	if r.asks {
+		if v := q.Get(ChoiceParam); sess != nil && v != "" && s.validMark(v, sess.UserID, r.canonical) {
+			mark = v
+		} else {
+			switch {
+			case r.promptNone && (sess == nil || forced):
+				return r.fail(s.issuer, "login_required", ""), nil
+			case r.promptNone:
+				return r.fail(s.issuer, "account_selection_required", ""), nil
+			case forced:
+				return Result{Outcome: SignIn, URL: r.canonical, ClientName: c.Name, Forced: true}, nil
+			}
+			return Result{Outcome: SignIn, URL: stepUpURL, ClientName: c.Name}, nil
+		}
+	}
+	// A request answered on a mark keeps it in every return target it leads to, never in the
+	// client's redirect.
+	keep := func(u string) string {
+		if mark == "" {
+			return u
+		}
+		return withParams(u, ChoiceParam, mark)
+	}
 	signIn := sess == nil || forced
 	// The session's stored factor kinds are judged against the requirement (sign-in-methods
 	// design.md Decision 3). A session that falls short steps up when its user holds a factor of
@@ -267,13 +293,13 @@ func (s *Service) Authorize(ctx context.Context, q url.Values, sessionFor func(a
 	case (signIn || stepUp || needFactor) && r.promptNone:
 		return r.fail(s.issuer, "login_required", ""), nil
 	case forced:
-		return Result{Outcome: SignIn, URL: r.canonical, ClientName: c.Name, Forced: true}, nil
+		return Result{Outcome: SignIn, URL: keep(r.canonical), ClientName: c.Name, Forced: true}, nil
 	case signIn:
-		return Result{Outcome: SignIn, URL: stepUpURL, ClientName: c.Name}, nil
+		return Result{Outcome: SignIn, URL: keep(stepUpURL), ClientName: c.Name}, nil
 	case stepUp:
-		return Result{Outcome: StepUp, URL: stepUpURL, ClientName: c.Name}, nil
+		return Result{Outcome: StepUp, URL: keep(stepUpURL), ClientName: c.Name}, nil
 	case needFactor:
-		return Result{Outcome: SecondFactorNeeded, URL: r.canonical, ClientName: c.Name, Passkey: wantPasskey}, nil
+		return Result{Outcome: SecondFactorNeeded, URL: keep(r.canonical), ClientName: c.Name, Passkey: wantPasskey}, nil
 	}
 
 	// 4. The gate.
@@ -285,7 +311,7 @@ func (s *Service) Authorize(ctx context.Context, q url.Values, sessionFor func(a
 		if r.promptNone {
 			return r.fail(s.issuer, "access_denied", ""), nil
 		}
-		return Result{Outcome: Denied, URL: r.canonical, ClientName: c.Name}, nil
+		return Result{Outcome: Denied, URL: keep(r.canonical), ClientName: c.Name}, nil
 	}
 
 	// 5. The admin session needs a fresh proof, whatever the request says.
@@ -298,7 +324,7 @@ func (s *Service) Authorize(ctx context.Context, q url.Values, sessionFor func(a
 			if r.promptNone {
 				return r.fail(s.issuer, "login_required", ""), nil
 			}
-			return Result{Outcome: Proof, URL: r.canonical, ClientName: c.Name}, nil
+			return Result{Outcome: Proof, URL: keep(r.canonical), ClientName: c.Name}, nil
 		}
 	}
 

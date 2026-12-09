@@ -30,7 +30,10 @@ const (
 	RememberCookie   = "idp/remember-cookie"
 	RememberContinue = "idp/remember-continue"
 	RememberForget   = "idp/remember-forget"
-	sealed           = "idp/sealed"
+	// The choice mark of an authorization request that asks for the account (account-choice
+	// design.md Decision 4).
+	AccountChosen = "idp/account-chosen"
+	sealed        = "idp/sealed"
 )
 
 // ErrInvalid is a value that does not decrypt or open: altered, for another record or purpose,
