@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { GO_TO } from '@idp/kit';
-import type { MfaOverview, RememberedInfo, SessionInfo } from './me-api';
+import type { ConsentInfo, MfaOverview, RememberedInfo, SessionInfo } from './me-api';
 import { Security } from './security';
 
 const firefox = 'Mozilla/5.0 (X11; Linux x86_64; rv:161.0) Gecko/20100101 Firefox/161.0';
@@ -40,6 +40,7 @@ describe('Security sign-ins', () => {
     const http = TestBed.inject(HttpTestingController);
     http.expectOne('/api/me/remembered').flush(remembered);
     http.expectOne('/api/me/sessions').flush(sessions);
+    http.expectOne('/api/me/consents').flush([]);
     http.expectOne('/api/me/mfa').flush(mfa);
     await fixture.whenStable();
     fixture.detectChanges();
@@ -105,6 +106,84 @@ describe('Security sign-ins', () => {
     http.expectOne({ method: 'DELETE', url: '/api/me/remembered/here' }).flush(null);
     await fixture.whenStable();
     expect(go).toHaveBeenCalledWith('/login?noresume=1');
+    http.verify();
+  });
+});
+
+describe('Security allowed apps', () => {
+  const notes: ConsentInfo = {
+    id: 'n1', client_id: 'notes', name: 'Notes', logo_url: '/client-logos/notes.png',
+    scopes: ['email', 'offline_access', 'openid', 'profile'], granted_at: '2026-12-09T09:14:00Z',
+  };
+  const wiki: ConsentInfo = { id: 'w1', client_id: 'wiki', name: 'Team wiki', scopes: ['groups', 'openid'], granted_at: '2026-12-02T23:30:00Z' };
+
+  async function shown(consents: ConsentInfo[]) {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), { provide: GO_TO, useValue: vi.fn() }] });
+    const fixture = TestBed.createComponent(Security);
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne('/api/me/remembered').flush([]);
+    http.expectOne('/api/me/sessions').flush([]);
+    http.expectOne('/api/me/consents').flush(consents);
+    http.expectOne('/api/me/mfa').flush(mfa);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const section = () => [...el.querySelectorAll('section')].find((s) => s.querySelector('h2')?.textContent === 'Allowed apps')!;
+    const items = () => [...section().querySelectorAll('li')];
+    const button = (li: Element, text: string) => [...li.querySelectorAll('button')].find((b) => b.textContent!.trim() === text)!;
+    return { fixture, http, el, section, items, button };
+  }
+
+  it('follows Sign-ins and shows each app with its logo, one named icon per scope but openid, the date and Revoke (Listed)', async () => {
+    const { el, items, button } = await shown([notes, wiki]);
+    const headings = [...el.querySelectorAll('h2')].map((h) => h.textContent);
+    expect(headings.indexOf('Allowed apps')).toBe(headings.indexOf('Sign-ins') + 1);
+    const [n, w] = items();
+    expect(n.querySelector('strong')!.textContent).toBe('Notes');
+    expect(n.querySelector('idp-app-logo img')!.getAttribute('src')).toBe('/client-logos/notes.png');
+    expect(w.querySelector('idp-app-logo img')).toBeNull(); // the generic application icon
+    expect(w.querySelector('idp-app-logo idp-icon')).not.toBeNull();
+    const named = (li: Element) => [...li.querySelectorAll('.scopes idp-icon[role=img]')].map((i) => i.getAttribute('aria-label'));
+    expect(named(n)).toEqual(['Name, username and picture', 'Email', 'Stay signed in while you are away']);
+    expect(named(w)).toEqual(['Groups']);
+    const day = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    expect(n.textContent).toContain('since ' + day(notes.granted_at)); // the browser's time zone
+    expect(w.textContent).toContain('since ' + day(wiki.granted_at));
+    expect(button(n, 'Revoke')).toBeTruthy();
+  });
+
+  it('says there is none (None)', async () => {
+    const { section } = await shown([]);
+    expect(section().querySelector('li')).toBeNull();
+    expect(section().querySelector('p')!.textContent).toBe('None');
+  });
+
+  it('asks before revoking, and Cancel changes nothing', async () => {
+    const { fixture, http, items, button } = await shown([notes, wiki]);
+    button(items()[0], 'Revoke').click();
+    fixture.detectChanges();
+    const confirm = items()[0].querySelector('[role=group]')!;
+    expect(confirm.getAttribute('aria-label')).toBe('Revoke Notes?');
+    expect(confirm.textContent).toContain('Revoke Notes?');
+    expect(items()[1].querySelector('[role=group]')).toBeNull();
+    button(items()[0], 'Cancel').click();
+    fixture.detectChanges();
+    expect(items()[0].querySelector('[role=group]')).toBeNull();
+    expect(items().length).toBe(2);
+    http.verify(); // no DELETE
+  });
+
+  it('revokes on confirmation and reloads the list without the app (Revoked)', async () => {
+    const { fixture, http, items, button } = await shown([notes, wiki]);
+    button(items()[0], 'Revoke').click();
+    fixture.detectChanges();
+    button(items()[0].querySelector('[role=group]')!, 'Revoke').click();
+    http.expectOne({ method: 'DELETE', url: '/api/me/consents/n1' }).flush(null, { status: 204, statusText: 'No Content' });
+    await fixture.whenStable();
+    http.expectOne('/api/me/consents').flush([wiki]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(items().map((li) => li.querySelector('strong')!.textContent)).toEqual(['Team wiki']);
     http.verify();
   });
 });

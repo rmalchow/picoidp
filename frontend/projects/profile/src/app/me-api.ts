@@ -55,6 +55,18 @@ export interface RememberedInfo {
   this_browser: boolean;
 }
 
+/** GET /api/me/consents, one entry: the user's stored consent to a client that asks for it. */
+export interface ConsentInfo {
+  /** The client's object id, the key of DELETE /api/me/consents/{id}. */
+  id: string;
+  client_id: string;
+  name: string;
+  logo_url?: string;
+  scopes: string[];
+  /** When the consented scopes last grew. */
+  granted_at: string;
+}
+
 /** GET /api/me/mfa: what the caller holds, and the sign-in setting removals are judged against. */
 export interface MfaOverview {
   password: boolean;
@@ -129,6 +141,15 @@ export class MeApi {
   /** Forgets a remembered sign-in; this browser's also ends its sessions in this browser. */
   async forgetRemembered(id: string): Promise<void> {
     await firstValueFrom(this.http.delete('/api/me/remembered/' + encodeURIComponent(id)));
+  }
+
+  consents(): Promise<ConsentInfo[]> {
+    return firstValueFrom(this.http.get<ConsentInfo[]>('/api/me/consents'));
+  }
+
+  /** Withdraws the consent to a client and revokes the user's grants to it; sessions stay. */
+  async revokeConsent(id: string): Promise<void> {
+    await firstValueFrom(this.http.delete('/api/me/consents/' + encodeURIComponent(id)));
   }
 
   mfa(): Promise<MfaOverview> {

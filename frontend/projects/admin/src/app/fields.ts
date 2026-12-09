@@ -122,6 +122,7 @@ export const CLIENT_PROTOCOL: readonly Field[] = [
     ],
   },
   { key: 'ask_every_time', label: 'Account choice', type: 'toggle', toggleText: 'Ask every time', toggleLabel: 'Ask every time', beside: true },
+  { key: 'implicit_consent', label: 'Consent', type: 'toggle', toggleText: 'Implicit consent', toggleLabel: 'Implicit consent', beside: true },
   ...CLIENT_REQUIREMENT,
   { key: 'access_token_ttl', label: 'Access token (s)', type: 'seconds', placeholder: 'default', group: 'Lifetimes' },
   { key: 'online_ttl', label: 'Online session (s)', type: 'seconds', placeholder: 'default' },

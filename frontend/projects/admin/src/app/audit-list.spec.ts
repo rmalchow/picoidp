@@ -220,6 +220,8 @@ describe('detailLines', () => {
   it('names actions in words with a tone, and sums up the subject', () => {
     expect(actionLabel('membership.add')).toEqual({ text: 'Membership added', tone: '+' });
     expect(actionLabel('acl.revoke')).toEqual({ text: 'Access revoked', tone: '-' });
+    expect(actionLabel('consent.grant')).toEqual({ text: 'Consent granted', tone: '+' });
+    expect(actionLabel('consent.revoke')).toEqual({ text: 'Consent revoked', tone: '-' });
     expect(actionLabel('user.password.reset.request').text).toBe('Password reset requested');
     // An address proven, not a person vetted.
     expect(actionLabel('user.email.verified')).toEqual({ text: 'Email verified', tone: '+' });

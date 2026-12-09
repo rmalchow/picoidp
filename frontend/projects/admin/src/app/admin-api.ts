@@ -104,6 +104,8 @@ export interface ClientObj extends Common {
   groups_format: 'name' | 'path';
   /** Every authorization request asks which account to use (the account choice). */
   ask_every_time: boolean;
+  /** Never asks for consent: the user is taken to have allowed every scope it requests. */
+  implicit_consent: boolean;
   access_token_ttl: number | null;
   online_ttl: number | null;
   offline_idle_ttl: number | null;
