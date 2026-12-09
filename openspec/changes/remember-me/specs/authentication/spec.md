@@ -193,8 +193,9 @@ to `/login/password`. A signature of `nokey`, or one that does not verify, SHALL
 sign-in, clear its cookie, and start that flow in the same way. A signature that verifies SHALL, where the
 browser holds a valid session of the remembered user for the target's application, leave it unchanged
 and redirect to `/login/mfa` with the target; and SHALL otherwise make the browser's session for the
-target's application as a completed sign-in does, with the remembered user, methods, factor kinds,
-authentication time and proof time, move the remembered sign-in's end to 7 days later, record this use,
+target's application as a completed sign-in does, with the remembered user, methods, factor kinds and
+authentication time and without a proof time (a recent proof stays with the application it was given
+for), move the remembered sign-in's end to 7 days later, record this use,
 renew its cookie, and redirect to the target. A remembered sign-in no longer valid at that moment SHALL
 make nothing and redirect to `/login` with the target and `noresume=1`.
 
@@ -322,6 +323,10 @@ a remembered sign-in.
 #### Scenario: Recent proof stays with its application
 - **WHEN** alice proves her authenticator's code at "Confirm it's you" for the admin app, and a minute later is resumed for My profile and removes a passkey
 - **THEN** the removal is refused with `proof_required`
+
+#### Scenario: A resumed session holds no proof
+- **WHEN** alice signs in to My profile with her password and authenticator code and "Remember me", and a minute later, the browser restarted, is resumed for My profile and removes her authenticator app
+- **THEN** the removal is refused with `proof_required`, and her Continue for the admin app leads to "Confirm it's you"
 
 #### Scenario: Mail fallback not written back
 - **WHEN** carl is remembered with the factors `password`, resumes for GitLab, which requires a second factor and allows the mail fallback, and passes with "Email me a code instead"

@@ -92,8 +92,13 @@ token (it outlives the browser-session cookie) and a public key. Folding it in w
 into each of those. A table of its own keeps `sessions` exactly what S2 made it.
 
 Why `amr` and `proved_at` besides `factors` and `auth_time`: a resume must make a complete session, and a
-session needs its methods (for the `amr` claim of ID tokens) and a proof time. `proved_at` is the time
-the sign-in that made the row proved its factor; nothing moves it afterwards (Decision 10).
+session needs its methods (for the `amr` claim of ID tokens). `proved_at` is the time the sign-in that
+made the row proved its factor; nothing moves it afterwards (Decision 10). It is kept for the record
+(My profile, the audit's reading of a row) but never copied into a session: a resumed session holds no
+recent proof, so "Confirm it's you" and the removals in My profile always ask after a resume (review
+L2). A sign-in that used a recovery code is remembered with the kind `recovery` it proved
+(`password recovery`), which keeps counting as the second factor it was at that sign-in; the code
+itself stays spent, and nothing else of the recovery codes is kept in the row (review I3).
 
 **At most 20 per user.** Each browser holds at most one, but a user may be remembered in many. Making
 the 21st ends the least recently used (`last_used_at`), in the same transaction. It bounds a table that
@@ -202,6 +207,14 @@ challenge):
 - **Key lost** (site data cleared, a browser profile reset): the next tick of the box creates a new
   key; the old remembered sign-in, if its cookie survived, posts `nokey` at its next resume and ends
   (Decision 5). There is no key rotation otherwise.
+- **Bounded waits** (review M2). Opening IndexedDB races a 2-second timer: a store that never answers
+  (blocked by another tab's upgrade, a broken profile) counts as no store, so no box and, on the
+  resume page, the visible "Continue". A form submit is held only while the box is ticked and its key
+  is still being got or made; `passkey.js` waits for `idpRemember.ready` 2 seconds at most. Nothing
+  the script does can keep a sign-in from posting.
+- **Two tabs making the key at once** (review L3). The pair is stored with `add`, not `put`: the tab
+  that loses gets a `ConstraintError` and uses the pair the other tab stored, so one browser never
+  posts two keys.
 
 ### Decision 4: where the box is, and how the choice travels
 
@@ -466,7 +479,8 @@ sign-in (`completeLogin`'s session write, factored out so that a resume can call
 browser token, the browser's other sessions of the same user moved to it, those of other users ended
 (reachable only by an explicit Continue, Decision 6). A valid session of the remembered user for that
 application is never overwritten (Decision 5); a session of another user for it ends, as a sign-in ends
-it. The new row carries the remembered `amr`, `factors`, `auth_time` and `proved_at`.
+it. The new session carries the remembered `amr`, `factors` and `auth_time`, and no `proved_at`
+(Decision 10: recent proofs stay per application).
 
 A resume is **not a sign-in** for audit and statistics (review M9): it records `remember.resume`, counts
 as step `resume`, and records no `signin.success`. The admin app's "successful sign-ins" keep meaning
@@ -489,6 +503,13 @@ own, and the cookie set last wins. The two other sessions are orphaned (they idl
 next request finds no session and resumes once more, now moving the existing session along: two extra
 silent redirects in the worst case. That is S2's documented two-tab race (its Decision 3), more likely
 here; a lock across requests is not worth it.
+
+**A late resume and the remembered cookie** (review L6). A resume posted after its remembered sign-in
+ended (another tab's ×, a credential change in another browser, the row's 7 days run out between the
+page and the post) makes nothing and clears the remembered cookie: the cookie names a row that is gone.
+It never clears a newer one: if another tab meanwhile made a new remembered sign-in, the browser sends
+the new cookie with the late post, the challenge (bound to the old row) no longer matches, and the
+post is only stale. So a late post can at worst clear a cookie that already named nothing.
 
 ### Decision 10: upgrades reach the remembered sign-in, proofs do not
 
@@ -570,7 +591,12 @@ A remembered sign-in that ended never becomes valid again (re-enabling alice doe
   The same forced redirect serves `max_age` exceeded by an existing session and a passkey-alone session
   the client refuses.
 - **`max_age` without a session for the client**: the request goes to `/login?return=<request>` with its
-  `max_age` (only forced sign-ins strip it). `/login` compares it with the remembered `auth_time`
+  `max_age` (only forced sign-ins strip it).
+  **Its cost** (review L4): a fresh sign-in slower than `max_age` (a `max_age=60` and a user who takes two
+  minutes with the code mail) returns to a request its own new session no longer meets, which then
+  forces a second sign-in, with `prompt=login`, stripped of `max_age`. Applications with a short
+  `max_age` see this; `max_age=0` is forced from the start and never pays it. Rejected: stripping
+  `max_age` from every return target, which would let a resume through for any `max_age`. `/login` compares it with the remembered `auth_time`
   (condition 6): too old, no resume; the card's Continue then leads to `/login?prompt=login` (Decision
   5). A resumed session's `auth_time` is the remembered one, so a resume that passes is within
   `max_age`.

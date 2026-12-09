@@ -311,8 +311,13 @@ means for an application:
 - **`prompt=none`** answers `login_required` whenever the browser holds no session for the client,
   remembered or not: the resume is a page with a script. An application that checks silently at load
   then makes its normal redirect, which resumes without a click.
-- **`prompt=login`** and **`max_age`** are never satisfied by a remembered browser: `prompt=login`, and
-  a `max_age` older than the remembered sign-in, always ask for the password (or passkey).
+- **`prompt=login`** is never satisfied by a remembered browser: it always asks for the password (or
+  passkey). **`max_age`** is satisfied when the remembered sign-in is younger than it (its `auth_time`
+  is within `max_age`); an older one asks for the password.
+- **A short `max_age` can ask twice**: a user without a session who takes longer than `max_age` to sign
+  in (waiting for a code by mail, say) comes back to a request their brand-new session is already too
+  old for, and is asked to sign in once more. Keep `max_age` above the time a sign-in takes, or use
+  `prompt=login`.
 - **`auth_time`** in the ID token is when the user really signed in, not when the browser was let in,
   so it can be days old. An application that cares about the age uses `max_age` or reads `auth_time`.
 - **Signing out and redirecting back**: an application that sends the user to `/oauth2/authorize`

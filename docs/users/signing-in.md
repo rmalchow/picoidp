@@ -342,8 +342,11 @@ against it. It shows the card instead:
 Your browser forgets you, and the next sign-in asks for your password again, when: you press × or
 **Forget this browser**; 7 days pass without use; your password is changed or a factor is added or
 removed in another browser (the browser where you made the change keeps remembering you); your account
-is disabled or expires; the email address of your account is not confirmed; you clear the browser's
-site data (cookies or storage) for the idp.
+is disabled or expires; you clear the browser's site data (cookies or storage) for the idp.
+
+While the email address of your account is not confirmed, the browser stays remembered but does not
+let you in by itself: the sign-in page shows your card, and pressing it asks for your password and a
+code by email, which confirms the address.
 
 > **Shared computer:** do not tick Remember me. If you did, press × on the sign-in page, or
 > **Forget this browser** in My profile, before you leave.

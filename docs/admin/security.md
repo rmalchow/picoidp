@@ -126,8 +126,9 @@ used goes).
 | a site posting to the resume or forget forms | refused: cross-site posts are refused, the card forms carry tokens bound to the row |
 
 **No maximum age.** A browser used at least once a week stays remembered indefinitely, with the
-original `auth_time` in its tokens. Applications that need a recent sign-in send `max_age` (or
-`prompt=login`): neither is ever satisfied by a remembered browser. Never let in automatically: the
+original `auth_time` in its tokens. Applications that need a recent sign-in send `prompt=login`, which a
+remembered browser never satisfies, or `max_age`, which it satisfies only while the remembered
+`auth_time` is within it. Never let in automatically: the
 admin app (the user presses the card, and its own requirement applies), a browser where another user
 is signed in, a sign-out landing.
 
@@ -135,8 +136,8 @@ Remembered sign-ins end at the user's ×, at "Forget" in My profile, after 7 day
 credential change (password set, factor added or removed: all but the browser making the change), when
 the user is disabled, expires or is deleted (not revived), and, for those made with a passkey alone,
 when passkeys may no longer sign in on their own. **Administrators** end a user's remembered sign-ins
-by disabling the account or removing their credentials (second factors, a new password through
-"Forgot your password?"); `DELETE FROM remembered_sign_ins;` ends every one.
+by disabling the account or removing their second factors; `DELETE FROM remembered_sign_ins;` ends
+every one.
 
 **Sign everyone out** (after a compromise): `DELETE FROM sessions; DELETE FROM remembered_sign_ins;` ends every
 session and remembered sign-in of every browser and every admin session and every online refresh token; `DELETE FROM grants;` additionally revokes every refresh

@@ -16,8 +16,8 @@ with a passkey alone and the requirement accepts none. When the session's stored
 not meet the requirement and the user holds a factor
 of one of its methods, it SHALL send the browser to the step-up, `/login/mfa` with the request as
 return target, `max_age` included, since the step-up keeps the session's authentication time. The
-return target of `/login` SHALL carry neither `prompt=login` nor `max_age`, which the sign-in
-satisfies. When the session does not meet the requirement and the user holds no such factor, the
+return target of a forced sign-in SHALL carry neither `prompt=login` nor `max_age`, which the sign-in
+satisfies; the return target of `/login` without a session for the client SHALL keep `max_age`. When the session does not meet the requirement and the user holds no such factor, the
 response SHALL be a page saying that the application needs a second factor, or a passkey where the
 passkey is the requirement's only method, linking to the enrolment link adding it with the request
 as return target, without redirecting; where the requirement allows the mail fallback, the link SHALL
@@ -47,6 +47,10 @@ redirect with `code`, `state` and `iss`.
 #### Scenario: Forced sign-in by max_age=0
 - **WHEN** a signed-in browser requests an authorization with `max_age=0`
 - **THEN** the response redirects to `/login` with `prompt=login` and a return target without `max_age`, and after the sign-in a code is issued
+
+#### Scenario: max_age kept without a session
+- **WHEN** a browser without a session for wiki requests an authorization with `max_age=3600`
+- **THEN** the response redirects to `/login` without `prompt=login`, and the return target keeps `max_age=3600`
 
 #### Scenario: Second factor asked by the request
 - **WHEN** `second_factor_methods` is `[totp]`, alice holds a session of `password totp`, and the request carries `acr_values=mfa`
