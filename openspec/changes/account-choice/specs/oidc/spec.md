@@ -16,7 +16,8 @@ SHALL make one. A mark that does not verify, has expired or names another user t
 SHALL be treated as absent. A request answered on a valid mark SHALL be answered as a request that
 does not ask, and every return target it leads to (the step-up, an enrolment link, "Confirm it's
 you", the sign-out of the refusal page) SHALL keep the mark. A request that asks SHALL be refused with
-`invalid_request` when its return target with `max_age` and a mark would exceed 2048 bytes. The mark
+`invalid_request` ("request too long") when its return target with `max_age` and a mark, as the
+pending sign-in flow stores it (JSON), would exceed the flow's return limit of 1024 bytes. The mark
 SHALL NOT be sent to the client.
 
 #### Scenario: Asked although signed in
@@ -72,7 +73,7 @@ SHALL NOT be sent to the client.
 - **THEN** the response redirects to `/login` with `prompt=login` and a return target without `max_age`, and after the sign-in, which adds a mark for the user signed in, a code is issued without the account choice
 
 #### Scenario: No room for the mark
-- **WHEN** Harbor asks every time and requests an authorization whose return target with its `max_age` and a mark would be 2050 bytes long, with `state=xyz`
+- **WHEN** Harbor asks every time and requests an authorization whose return target with its `max_age` and a mark would be 1025 bytes long as the sign-in flow stores it, with `state=xyz`
 - **THEN** the response redirects to the redirect URI with `error=invalid_request` and `state=xyz`
 
 #### Scenario: Mark not sent to the client

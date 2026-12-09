@@ -472,14 +472,27 @@ client setting.
 
 ## Risks / Trade-offs
 
-- **Return target length.** The mark adds about 70 bytes (`&idp_chosen=` and the value). Every return
-  target is bounded by 2048 bytes (`maxReturn`, `web/returnto.go`), and a target over it would be
-  replaced by `/profile/` after the user answered, losing the request. So `Authorize` refuses a request
-  that asks with `invalid_request` ("request too long") when its longest return target, the request
-  with `max_age` and room for a mark, would exceed 2048 bytes: the client hears about it at once,
-  before anybody chooses. The pending flow's own limit (1024 bytes "as the flow holds it", 400 with
-  "this sign-in link is too long") still applies to sign-ins and now meets the mark too; clients with
-  very long `state` values are the only ones near either.
+- **Return target length.** The mark adds 66 bytes (`&idp_chosen=`, ten digits of expiry, a dot and
+  43 characters of HMAC). Two limits apply to a return target:
+  - every return target is bounded by 2048 bytes (`maxReturn`, `web/returnto.go`); a longer one is
+    replaced by `/profile/`;
+  - a pending sign-in flow stores its return target in its sealed cookie as JSON, and refuses one
+    over 1024 bytes there (`auth.MaxFlowReturn`, 400 "this sign-in link is too long"). JSON escapes
+    `&`, `<` and `>` as six bytes each (`\u0026`), so `/oauth2/authorize?client_id=harbor&state=xyz`
+    (44 characters, one `&`) takes 46 + 5 = 51 bytes there.
+
+  The second is always the tighter: a target that fits 1024 bytes of JSON is far below 2048
+  characters. A request that asks must survive "Another account", a sign-in whose flow carries the
+  marked target, so `Authorize` refuses it with `invalid_request` ("request too long") when its
+  longest return target, the request with `max_age` and the mark, would exceed 1024 bytes as the flow
+  stores it: about 950 characters of URL, fewer with many parameters. The client hears about it at
+  once, before anybody chooses, instead of the user meeting "this sign-in link is too long" after
+  the choice.
+
+  Rejected: bounding by 2048 bytes (the first version of this change). It can never bind, since the
+  flow's limit is reached first, so a request between the two passed `Authorize`, showed the choice,
+  and then failed at the sign-in. Clients with very long `state` values are the only ones near the
+  bound.
 - **Ping-pong between two users** (Decision 6): every switch between alice and deploy-bot in one
   browser ends the other's sessions, and switching back costs one Continue (alice, remembered) or a
   password (deploy-bot, not remembered). That is S2's model; ticking "Remember me" for the account

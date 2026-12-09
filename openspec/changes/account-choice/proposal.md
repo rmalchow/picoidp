@@ -121,8 +121,11 @@ ago without "Remember me"), both cards are shown: alice's with its ×, then depl
 - **Forced sign-ins** (`prompt=login`, `max_age` exceeded, `max_age=0`, a passkey alone the client
   refuses) go to `/login?prompt=login` as today; the user types a name there, which is the choice, and
   the completed sign-in adds the mark for that user.
-- A request that asks and whose return target, with `max_age` and a mark, would exceed the 2048 bytes
-  every return target is bounded by is refused at once with `invalid_request` ("request too long").
+- A request that asks and whose return target, with `max_age` and a mark, would not fit the pending
+  sign-in's limit on its return target (1024 bytes as the sign-in flow stores it, JSON with each `&`
+  taking six bytes: about 950 characters of URL) is refused at once with `invalid_request` ("request
+  too long"): otherwise the user would choose "Another account" and then meet "this sign-in link is
+  too long".
 - **`prompt=none`** (the silent check, no page allowed): a request that asks answers
   `account_selection_required` when the browser holds a session for the client, `login_required` when
   it holds none (remembered or not). `prompt=none select_account` together stays `invalid_request`, as
