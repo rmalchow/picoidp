@@ -128,7 +128,8 @@ Every server-rendered page SHALL show the theme of the client it belongs to, mer
 the default theme: a field the client's theme sets SHALL win where the default lets clients override it,
 any other field SHALL be taken from the default theme, and one empty in both SHALL show the built-in
 look. A page SHALL belong to the client named by
-`client_id` on `/oauth2/authorize`; on `/oauth2/logout`, to the audience of a verified `id_token_hint`,
+`client_id` on `/oauth2/authorize`; on `/oauth2/consent`, to the `client_id` of the request its sealed
+value carries, when that value authenticates, expired or not; on `/oauth2/logout`, to the audience of a verified `id_token_hint`,
 else to its `client_id`, except a page refusing the hint; on `/login`, `/login/password` and `/login/passkey`, to the
 `client_id` of an accepted return target whose path is `/oauth2/authorize`; on `/signup`, likewise by its
 return target; on the second-factor, code and new-password pages, to that of the pending sign-in flow's return
@@ -184,6 +185,10 @@ an internal error, and a page whose themes cannot be read, SHALL be served in th
 #### Scenario: Password page themed
 - **WHEN** alice posts her name on `/login?return=/oauth2/authorize?client_id=crm` and is sent to `/login/password`
 - **THEN** `/login/password` shows crm's theme, and the band naming crm when the request is one crm registered
+
+#### Scenario: Consent post
+- **WHEN** alice chooses Allow on crm's consent page and the post is answered with the consent page again, or with the 403 page because the gate now refuses
+- **THEN** that page shows crm's theme
 
 ### Requirement: Themed pages
 The wordmark SHALL name every page in its title and SHALL be the text alternative of the top bar's logo.

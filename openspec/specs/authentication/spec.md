@@ -443,10 +443,10 @@ process.
 ### Requirement: Cross-site request forgery
 Every request with a method other than GET, HEAD or OPTIONS to the pages SHALL be refused with 403 when
 the browser marks it as cross-origin (`Sec-Fetch-Site`, or `Origin` not matching the host). The forms that
-act on a session (sign-out, and the session card of the account choice) SHALL also carry a token bound
+act on a session (sign-out, the session card of the account choice, and the consent form) SHALL also carry a token bound
 to the browser token, the same for the forms of every application in that browser, and SHALL be refused with 403 without a matching one; a form
 loaded before a sign-in in another tab issued a new browser token SHALL be refused that way, as an
-expired form. The forms of the sign-in page's remembered account (Continue and forget) SHALL also
+expired form, except a consent form, which SHALL be answered as the consent page requirement says. The forms of the sign-in page's remembered account (Continue and forget) SHALL also
 carry a token bound to that remembered sign-in's id under a key of the idp, which stays valid while the
 remembered sign-in does, and SHALL be refused with 403 without a matching one. The sign-in,
 second-factor, passkey sign-in, code, "Forgot your
@@ -496,6 +496,10 @@ session.
 #### Scenario: Session card without its token
 - **WHEN** `POST /login/choose` arrives from the same origin with Harbor's request, from a browser holding bob's session for Harbor, and no matching token
 - **THEN** it is refused with 403 and no mark is made
+
+#### Scenario: Consent without its token
+- **WHEN** `POST /oauth2/consent` arrives from the same origin with alice's valid sealed request for `notes`, Allow, and no matching token
+- **THEN** it is refused with 403 and no consent is stored
 
 ### Requirement: Email delivery
 Email SHALL be sent over SMTP to the server named by the required `IDP_SMTP_URL`: `smtps://` for implicit
@@ -991,8 +995,8 @@ audited as a completed sign-in, its event marked as a step-up.
 
 ### Requirement: Client band
 A page of the sign-in flow SHALL begin its card, above everything else in it, with a band naming the
-client when the page continues an authorization request, being that request on `/oauth2/authorize` or
-carrying it as its return target, and the request names a client and one of that client's registered
+client when the page continues an authorization request, being that request on `/oauth2/authorize`, the
+request a consent form carries, or carrying it as its return target, and the request names a client and one of that client's registered
 redirect URIs, as the authorization endpoint identifies them at the time the page is served. Any other
 page, the sign-out pages, the page reporting an internal error, and a page whose request names the
 built-in admin client SHALL show no band; a band whose client cannot be read SHALL be left out and the
@@ -1044,6 +1048,10 @@ Content-Security-Policy.
 #### Scenario: Name escaped and cut
 - **WHEN** a client is named `<b>Wiki</b>` followed by 110 more characters and its sign-in page is served
 - **THEN** the band shows the characters `<b>Wiki</b>` literally on one line ending in an ellipsis, and the full name is in the page's text
+
+#### Scenario: Consent pages
+- **WHEN** the consent page for jellyfin's validated request is served, and its post is answered with the 403 page because the gate now refuses
+- **THEN** both pages show the band for `Jellyfin`, read as "Signing in to Jellyfin"
 
 ### Requirement: Email change notice
 When a user's email is changed, the idp SHALL mail the old address that the account's email was changed,
@@ -1437,7 +1445,8 @@ Every server-rendered page SHALL begin with a top bar across the window's full w
 written values as the profile and admin apps' top bar: height, padding, bottom border, opaque background,
 no shadow. Its left SHALL hold the brand the theming capability defines, linking to `/`. When a page of the
 sign-in flow is rendered for a browser holding a valid session for the page's application, that of its
-return target, or for the session the response makes, its right SHALL hold
+return target, that of the client of the request a consent form carries, or for the session the
+response makes, its right SHALL hold
 the user's avatar, or else their initials, and display name as one control that opens, without script, a
 menu offering "My profile" (`/profile/`) and "Sign out" (`/logout`, carrying the page's return target
 when it has one); otherwise, and on the attributions page,
@@ -1464,6 +1473,10 @@ directly below the bar.
 #### Scenario: Phone
 - **WHEN** `/login` is shown 390 pixels wide
 - **THEN** the card starts directly below the top bar, not centred in the window
+
+#### Scenario: Page answering the consent form
+- **WHEN** alice, holding a session for `notes`, chooses Allow on the consent page and the post is answered with the consent page again
+- **THEN** that page's top bar holds her account menu, its "Sign out" carrying `notes`'s request as return target
 
 ### Requirement: Form errors
 A page's error SHALL be shown below its heading, above its form. When the error is about
@@ -1575,7 +1588,8 @@ hidden from assistive technology beside visible words, or carry an accessible na
 detail SHALL be given only in the page's error or notice, or in an accessible name where assistive
 technology needs words the eye does not. The primary action SHALL be the full-width button under the
 input, except on the account choice, which has no input and no such button: its cards are its controls,
-and it SHALL NOT show the theme's message.
+and it SHALL NOT show the theme's message; and except on the consent page, which has no input,
+whose Deny and Allow share one row, and whose heading is read only by assistive technology.
 
 #### Scenario: Name as a chip
 - **WHEN** the password page is served for `alice` with the return target `/profile/`
@@ -1612,6 +1626,10 @@ and it SHALL NOT show the theme's message.
 #### Scenario: Account choice in few words
 - **WHEN** the account choice is served for Harbor's request with alice's card, under a theme that sets a message
 - **THEN** the page shows its heading, the card with its ×, the card "Another account", and no input, no full-width button, no message and no other sentence
+
+#### Scenario: Consent in few words
+- **WHEN** the consent page is served for Notes's request for `openid email`
+- **THEN** it shows no visible heading, no sentence, the row Email, and Deny and Allow side by side, Allow filled
 
 ### Requirement: Remember me
 `/login`, `/login/password` and `/login/password-new` SHALL offer a checkbox "Remember me", unticked
@@ -2053,4 +2071,50 @@ user signed in.
 #### Scenario: Forced sign-in shows no choice
 - **WHEN** alice is remembered and `/login?prompt=login` is served with Harbor's request, without `another=1`
 - **THEN** the page shows the name field, no card and no chip
+
+### Requirement: Consent page
+The consent page SHALL be served with status 200 and SHALL show, in its card, the client band, a
+downward arrow hidden from assistive technology, the user's card (avatar or else initial, display
+name and username, no control), one row for each effective scope of the request except `openid`, in
+the order `profile`, `email`, `groups`, `offline_access`, each an icon hidden from assistive technology
+beside its words (Name, Email, Groups, Stay signed in), and one form with the buttons Deny and Allow
+side by side, Allow the primary. Its heading, read only by assistive technology, and its title SHALL
+ask whether to allow the client by its name. It SHALL show no theme message and no other text. The
+form SHALL post to `POST /oauth2/consent` the form token bound to the browser token, the answer, and,
+sealed by the idp for one hour, the authorization request with its `max_age` and choice mark, the
+session the page was shown to, that session's user and the effective scopes shown. A post SHALL be
+refused with 403, storing nothing, when it is cross-origin, when its sealed value does not
+authenticate as one the idp sealed for this form, and when the browser holds a valid session for the
+request's client other than the sealed one. A post whose sealed value has expired, or whose form token
+does not match while the browser's valid session for the client is the sealed one, SHALL store
+nothing and redirect with 303 to the sealed request with its `max_age` and without its choice mark;
+any other post whose form token does not match SHALL be refused with 403 as an expired form.
+
+#### Scenario: Page in few words
+- **WHEN** the consent page is served for `notes`, named `Notes`, and alice, display name `Alice Smith`, for `openid profile email offline_access`, under a theme that sets a message
+- **THEN** the card shows the band for `Notes`, an arrow, alice's card with `Alice Smith` and `alice`, the rows Name, Email and Stay signed in in that order, Deny and Allow, a heading read only by assistive technology as "Allow Notes?", the title "Allow Notes?", and no message and no other sentence
+
+#### Scenario: openid alone
+- **WHEN** the consent page is served for a request of `notes` for `openid`
+- **THEN** it shows the band, the arrow, the user's card and the buttons, and no row
+
+#### Scenario: Scopes in the form cannot be changed
+- **WHEN** alice's consent page for `notes` for `openid email` is open and the sealed value is posted with one byte altered and Allow
+- **THEN** the post is refused with 403 and no consent is stored
+
+#### Scenario: Another session
+- **WHEN** alice's consent page for `notes` is open in one tab, she signs in as bob in another, and then chooses Allow in the first
+- **THEN** the post is refused with 403, and no consent is stored for alice or bob
+
+#### Scenario: Token stale, session unchanged
+- **WHEN** alice's consent page for `notes` is open in one tab, she signs in as alice for wiki in another, and then chooses Allow in the first
+- **THEN** no consent is stored and the response redirects with 303 to `notes`'s request, which shows the consent page again
+
+#### Scenario: Expired form
+- **WHEN** alice chooses Allow on a consent page served 61 minutes earlier for Harbor's request with `max_age=86400` and her choice mark
+- **THEN** no consent is stored and the response redirects with 303 to Harbor's request with `max_age=86400` and without `idp_chosen`
+
+#### Scenario: Forged seal
+- **WHEN** a same-origin post to `/oauth2/consent` with a matching form token carries a value sealed under another key
+- **THEN** it is refused with 403 and no consent is stored
 

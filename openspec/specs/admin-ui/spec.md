@@ -320,10 +320,11 @@ principals as their own operation, offering users, groups and folders. The princ
 "Who may sign in" as entity chips in a paged list, newest first, filterable by kind and by text, the list
 ending with a row adding a principal that offers no principal already listed; a principal the caller
 cannot read SHALL be shown by its kind alone, as not readable, and SHALL be removable like any other. A client without principals SHALL be shown as
-admitting nobody. Protocol SHALL hold three rows, the grant types,
-the groups claim and the account choice, each with its label beside its controls and the labels in one
-column. The account choice SHALL be one toggle, "Ask every time", in the same place whether viewed or
-edited. The grant types
+admitting nobody. Protocol SHALL hold four rows, the grant types,
+the groups claim, the account choice and the consent, each with its label beside its controls and the
+labels in one column. The account choice SHALL be one toggle, "Ask every time", and the consent one
+toggle, "Implicit consent", each in the same place whether viewed or edited; the create page SHALL hold
+no Protocol rows, so a client just created SHALL show both toggles off. The grant types
 SHALL be shown as one row of toggles, one per grant type, in the same places whether viewed or edited; a grant type the client
 cannot be given SHALL be shown, in both modes, as a disabled toggle whose reason is both shown on pointing
 and part of its accessible name.
@@ -346,7 +347,7 @@ of a PNG, JPEG or WebP image.
 
 #### Scenario: Settings grouped
 - **WHEN** the client `wiki` is opened
-- **THEN** Identity holds the client id, display name and confidentiality; URLs the launch URL, redirect URIs and post-logout redirect URIs; Protocol the grant types, in one field the groups claim toggle and format, and the "Ask every time" toggle, each row labelled beside its controls; Sign-in requirement its five settings; Lifetimes the four lifetimes
+- **THEN** Identity holds the client id, display name and confidentiality; URLs the launch URL, redirect URIs and post-logout redirect URIs; Protocol the grant types, in one field the groups claim toggle and format, the "Ask every time" toggle and the "Implicit consent" toggle, each row labelled beside its controls; Sign-in requirement its five settings; Lifetimes the four lifetimes
 
 #### Scenario: Grant types in one row
 - **WHEN** an administrator holding `write` on the confidential client `wiki` chooses to edit it
@@ -419,6 +420,10 @@ of a PNG, JPEG or WebP image.
 #### Scenario: Ask every time edited
 - **WHEN** an administrator holding `write` on Harbor edits it, switches on "Ask every time" and saves
 - **THEN** the update sends `{"ask_every_time": true}`, and the toggle is shown on in the same place when Harbor is viewed
+
+#### Scenario: Implicit consent edited
+- **WHEN** an administrator holding `write` on `gitlab` edits it, switches off "Implicit consent" and saves
+- **THEN** the update sends `{"implicit_consent": false}`, and the toggle is shown off in the same place when `gitlab` is viewed
 
 ### Requirement: Search and object picking
 The app SHALL offer a search over the admin API's search from every view, showing matches while the

@@ -493,6 +493,8 @@ in that response only; rotating the secret of a public client SHALL be refused w
 A client SHALL carry `send_groups`, whether it sends the groups claim, true unless created with `false`.
 A client SHALL carry `ask_every_time`, whether every authorization request for it asks for the
 account, false unless created with `true`, settable on creation and by update.
+A client SHALL carry `implicit_consent`, whether its users are never asked for consent, false unless
+created with `true`, settable on creation and by update.
 A client SHALL carry its sign-in requirement as `require_second_factor`, `second_factor_methods` (a
 list, `[]` for the server's), `require_user_verification`, `refuse_passkey_alone` and
 `refuse_mail_fallback`, settable on creation and by update; a refused value SHALL be answered with 422
@@ -567,6 +569,14 @@ with 404 when it is not listed. Both SHALL answer with the client.
 #### Scenario: Ask every time set
 - **WHEN** an administrator holding `write` on Harbor patches it with `{"ask_every_time": true}`
 - **THEN** the response gives `"ask_every_time": true`, and a `client.update` event records the change
+
+#### Scenario: Consent asked unless set
+- **WHEN** an administrator creates the client `notes` without naming `implicit_consent`
+- **THEN** `GET` of `notes` answers `"implicit_consent": false`
+
+#### Scenario: Implicit consent set
+- **WHEN** an administrator holding `write` on `notes` patches it with `{"implicit_consent": true}`
+- **THEN** the response gives `"implicit_consent": true`, and a `client.update` event records the change
 
 ### Requirement: Search
 `GET /api/search` SHALL list the folders, users, groups and clients on which the caller holds
