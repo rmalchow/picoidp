@@ -44,20 +44,32 @@ func (h *handler) root(w http.ResponseWriter, _ *http.Request, st *state) {
 // loginForm is GET /login. With enrol=password|totp|passkey|second-factor it is an enrolment
 // link's first page (enrolment-in-sign-in design.md): the same page, posting the wish; with a
 // session the name is the session's and cannot be changed. With prompt=login it is a forced
-// sign-in: no remembered account. Otherwise, with a return target and without noresume=1, it
-// starts the resume of the browser's remembered sign-in when nothing speaks against it
-// (remember-me design.md Decision 7), and shows its card when something does. The GET changes
-// nothing but the remembered cookie of no valid remembered sign-in, which it clears.
+// sign-in: no remembered account; with another=1 as well, for a target that asks for the account,
+// it is the account choice's "Another account", beginning with the chip "Back" to the choice. A
+// target that asks shows the account choice otherwise (account-choice design.md Decision 3).
+// Otherwise, with a return target and without noresume=1, it starts the resume of the browser's
+// remembered sign-in when nothing speaks against it (remember-me design.md Decision 7), and shows
+// its card when something does. The GET changes nothing but the remembered cookie of no valid
+// remembered sign-in, which it clears.
 func (h *handler) loginForm(w http.ResponseWriter, r *http.Request, st *state) {
 	q := r.URL.Query()
 	v := &view{st: st, Return: safeReturn(q.Get("return")), Forced: q.Get("prompt") == "login"}
+	v.Another = v.Forced && q.Get("another") == "1"
 	if wish := q.Get("enrol"); auth.EnrolWish(wish) {
 		v.EnrolWish = wish
 		if st.cur != nil {
 			v.Locked, v.Login = true, st.cur.User.Username
 		}
 	}
-	if q.Get("return") != "" && q.Get("noresume") != "1" && !v.Forced && q.Get("enrol") == "" && st.remembered != nil {
+	if q.Get("return") != "" && !v.Forced && q.Get("enrol") == "" {
+		// A lookup that fails shows the sign-in page, as the client band does without its client.
+		asks, err := h.asks(r, v.Return)
+		if err != nil {
+			h.log.ErrorContext(r.Context(), "account choice not looked up", "error", err)
+		}
+		v.Choice = asks
+	}
+	if q.Get("return") != "" && q.Get("noresume") != "1" && !v.Forced && q.Get("enrol") == "" && st.remembered != nil && !v.Choice {
 		d, err := h.auth.DecideResume(r.Context(), h.requester(r), st.cookie, v.Return, false)
 		if err != nil {
 			h.fail(w, r, err)
@@ -74,21 +86,109 @@ func (h *handler) loginForm(w http.ResponseWriter, r *http.Request, st *state) {
 	h.renderLogin(w, r, http.StatusOK, v)
 }
 
+// asks reports whether the return target ret asks for the account (account-choice design.md
+// Decision 1); never without the provider.
+func (h *handler) asks(r *http.Request, ret string) (bool, error) {
+	if h.oidc == nil {
+		return false, nil
+	}
+	return h.oidc.Asks(r.Context(), ret)
+}
+
+// chosen is ret with a choice mark for the user of the browser's session cookie for ret's
+// application, when ret asks for the account: the answer a completed sign-in or enrolment gives
+// (account-choice design.md Decision 4). Otherwise, or when that cannot be found out, ret as it
+// is: the request then asks again, which is harmless.
+func (h *handler) chosen(r *http.Request, cookie, ret string) string {
+	asks, err := h.asks(r, ret)
+	if err != nil || !asks {
+		if err != nil {
+			h.log.WarnContext(r.Context(), "account choice not looked up", "error", err)
+		}
+		return ret
+	}
+	app, err := h.appOf(r.Context(), ret)
+	var cur *auth.Current
+	if err == nil {
+		cur, err = h.auth.Session(r.Context(), cookie, app)
+	}
+	if err != nil || cur == nil {
+		if err != nil {
+			h.log.WarnContext(r.Context(), "session not looked up for the account choice", "error", err)
+		}
+		return ret
+	}
+	return h.oidc.WithChoice(ret, cur.User.ID)
+}
+
 // renderLogin renders the first sign-in page (the name) with fresh passkey options: also after a
 // failure, so that the passkey button keeps working. While passkeys may not sign in on their own,
 // the page has no button. Outside an enrolment link and a forced sign-in it shows the remembered
-// account and offers "Remember me".
+// account and offers "Remember me". The account choice (v.Choice) shows the cards alone: the
+// remembered account, the user of the browser's session for the target's application when that is
+// another, and "Another account"; with neither account it is the sign-in page.
 func (h *handler) renderLogin(w http.ResponseWriter, r *http.Request, status int, v *view) {
-	h.withPasskey(r, v)
-	v.Signup = h.signupLink(r, v.Return)
-	v.Box = v.EnrolWish == ""
 	if v.EnrolWish == "" && !v.Forced {
 		if err := h.withCard(w, r, v); err != nil {
 			h.fail(w, r, err)
 			return
 		}
 	}
+	if v.Choice {
+		if err := h.withSessionCard(r, v); err != nil {
+			h.fail(w, r, err)
+			return
+		}
+		if v.Card != nil || v.Session != nil {
+			h.render(w, r, status, "login", v)
+			return
+		}
+		v.Choice = false
+	}
+	if v.Another {
+		asks, err := h.asks(r, v.Return)
+		if err != nil {
+			h.log.ErrorContext(r.Context(), "account choice not looked up", "error", err)
+		}
+		v.Another = asks && v.Forced
+	}
+	h.withPasskey(r, v)
+	v.Signup = h.signupLink(r, v.Return)
+	v.Box = v.EnrolWish == ""
 	h.render(w, r, status, "login", v)
+}
+
+// withSessionCard adds to the account choice the card of the browser's valid session for the
+// target's application, when its user is not the remembered one (account-choice design.md
+// Decision 5).
+func (h *handler) withSessionCard(r *http.Request, v *view) error {
+	st := v.st
+	if st == nil || st.cookie == "" {
+		return nil
+	}
+	app, err := h.appOf(r.Context(), v.Return)
+	if err != nil {
+		return err
+	}
+	cur := st.cur
+	if st.app != app {
+		if cur, err = h.auth.Session(r.Context(), st.cookie, app); err != nil {
+			return err
+		}
+	}
+	if cur == nil || (v.Card != nil && v.Card.Username == cur.User.Username) {
+		return nil
+	}
+	avatar, err := h.avatarURL(r.Context(), cur.User.ID)
+	if err != nil {
+		h.log.WarnContext(r.Context(), "avatar not looked up", "error", err)
+	}
+	name := cur.User.DisplayName
+	if name == "" {
+		name = cur.User.Username
+	}
+	v.Session = &cardView{Username: cur.User.Username, DisplayName: name, Avatar: avatar}
+	return nil
 }
 
 // renderPassword renders the password page for the name of the first page, the same page for
@@ -167,21 +267,23 @@ func (h *handler) login(w http.ResponseWriter, r *http.Request, st *state) {
 	case err != nil:
 		h.fail(w, r, err)
 	default:
-		h.continueFlow(w, out, ret)
+		h.continueFlow(w, r, out, ret)
 	}
 }
 
 // continueFlow answers a step of the sign-in flow: the session and the return target, or the flow
 // cookie and its next page (the password page carrying the return target; the other pages read it
 // from the flow).
-func (h *handler) continueFlow(w http.ResponseWriter, out auth.Outcome, ret string) {
+func (h *handler) continueFlow(w http.ResponseWriter, r *http.Request, out auth.Outcome, ret string) {
 	if out.Cookie != "" {
 		clearSignIn(w)
 		setCookie(w, out.Cookie)
 		if out.Remember != "" {
 			setRemember(w, out.Remember) // the sign-in made the browser's remembered sign-in
 		}
-		redirect(w, safeReturn(ret))
+		// A completed sign-in answers the account choice for its user (account-choice design.md
+		// Decision 4).
+		redirect(w, safeReturn(h.chosen(r, out.Cookie, safeReturn(ret))))
 		return
 	}
 	if out.Next == auth.NextUnavailable {
@@ -202,7 +304,8 @@ func (h *handler) continueFlow(w http.ResponseWriter, out auth.Outcome, ret stri
 // there and stays forced for a forced flow (remember-me design.md Decision 7).
 func (h *handler) flowEnded(w http.ResponseWriter, r *http.Request, ret string) {
 	clearSignIn(w)
-	redirect(w, backToLogin(safeReturn(ret), h.auth.Flags(flowOf(r)).Forced))
+	f := h.auth.Flags(flowOf(r))
+	redirect(w, backToLogin(safeReturn(ret), f.Forced, f.Another))
 }
 
 // signInName is the name the first page sealed; without one (none, expired) the request is
@@ -210,7 +313,8 @@ func (h *handler) flowEnded(w http.ResponseWriter, r *http.Request, ret string) 
 func (h *handler) signInName(w http.ResponseWriter, r *http.Request) (string, bool) {
 	name, ok := h.auth.SignInName(flowOf(r))
 	if !ok {
-		redirect(w, backToLogin(safeReturn(r.FormValue("return")), h.auth.Flags(flowOf(r)).Forced))
+		f := h.auth.Flags(flowOf(r))
+		redirect(w, backToLogin(safeReturn(r.FormValue("return")), f.Forced, f.Another))
 	}
 	return name, ok
 }
@@ -252,6 +356,7 @@ func (h *handler) checkPassword(w http.ResponseWriter, r *http.Request, st *stat
 	case errors.Is(err, auth.ErrBadCredentials):
 		v := &view{st: st, Error: msgBadCredentials, Field: "password", Login: within(login, directory.MaxLogin), Return: ret,
 			Remember: r.PostForm.Get("remember") != "", Forced: r.PostForm.Get("prompt") == "login"}
+		v.Another = v.Forced && r.PostForm.Get("another") == "1"
 		if page == "login" {
 			v.Field = "login"
 			h.renderLogin(w, r, http.StatusUnauthorized, v)
@@ -262,7 +367,7 @@ func (h *handler) checkPassword(w http.ResponseWriter, r *http.Request, st *stat
 	case err != nil:
 		h.fail(w, r, err)
 	default:
-		h.continueFlow(w, out, ret)
+		h.continueFlow(w, r, out, ret)
 	}
 }
 
@@ -345,7 +450,7 @@ func (h *handler) forgot(w http.ResponseWriter, r *http.Request, st *state) {
 	case err != nil:
 		h.fail(w, r, err)
 	default:
-		h.continueFlow(w, out, ret)
+		h.continueFlow(w, r, out, ret)
 	}
 }
 

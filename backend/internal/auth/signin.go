@@ -226,7 +226,7 @@ func (s *Service) goSignInCode(ctx context.Context, st flowState, requester Requ
 // (sign-in-pages-situation design.md Decision 2).
 func (s *Service) CodePage(ctx context.Context, flow string) (FlowPage, error) {
 	st, u, err := s.openFlow(ctx, flow, flowCode)
-	return FlowPage{Return: st.R, Forced: st.O, Purpose: st.P, Reset: st.G, Name: st.shown(u), Locked: st.X != uuid.Nil}, err
+	return FlowPage{Return: st.R, Forced: st.O, Another: st.O && st.J, Purpose: st.P, Reset: st.G, Name: st.shown(u), Locked: st.X != uuid.Nil}, err
 }
 
 // ResendCode sends the flow a new code under the same rules and caps as the first; the answer is
@@ -328,7 +328,7 @@ func (s *Service) unavailableBeforePassword(ctx context.Context, u directory.Use
 // NewPasswordPage describes the new-password page of a flow waiting for one.
 func (s *Service) NewPasswordPage(ctx context.Context, flow string) (FlowPage, error) {
 	st, u, err := s.openFlow(ctx, flow, flowNewPassword)
-	return FlowPage{Return: st.R, Forced: st.O, Name: u.Username}, err
+	return FlowPage{Return: st.R, Forced: st.O, Another: st.O && st.J, Name: u.Username}, err
 }
 
 // SetNewPassword sets the password of a flow that passed its first factor (a sign-in code, or the

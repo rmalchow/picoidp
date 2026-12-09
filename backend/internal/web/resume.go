@@ -114,6 +114,17 @@ func (h *handler) continueAs(w http.ResponseWriter, r *http.Request, st *state) 
 		h.notice(w, r, st, http.StatusForbidden, msgFormExpired)
 		return
 	}
+	// Pressing the card answers the account choice: the mark for the remembered user goes into the
+	// target before anything is decided, so that every way on carries it (account-choice design.md
+	// Decision 4).
+	asks, err := h.asks(r, ret)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	if asks {
+		ret = safeReturn(h.oidc.WithChoice(ret, rv.User.ID))
+	}
 	d, err := h.auth.StartResume(r.Context(), h.requester(r), st.cookie, ret, true)
 	var th *auth.ThrottledError
 	switch {
@@ -126,12 +137,37 @@ func (h *handler) continueAs(w http.ResponseWriter, r *http.Request, st *state) 
 	case d.Next == auth.ResumeStepUp:
 		redirect(w, "/login/mfa?return="+url.QueryEscape(ret))
 	case d.Next == auth.ResumePassword:
-		h.continueFlow(w, d.Flow, ret)
+		h.continueFlow(w, r, d.Flow, ret)
 	case d.Next == auth.ResumeForced:
 		redirect(w, "/login?prompt=login&return="+url.QueryEscape(ret))
 	default:
 		redirect(w, noResume(ret))
 	}
+}
+
+// choose is POST /login/choose, the session card of the account choice (account-choice design.md
+// Decision 5): with the form token bound to the browser token, it answers the choice for the user
+// of the browser's valid session for the target's application, redirecting to the target with a
+// mark for that user. Without such a session it adds nothing and goes back to the sign-in page.
+func (h *handler) choose(w http.ResponseWriter, r *http.Request, st *state) {
+	ret := safeReturn(r.PostFormValue("return"))
+	if st.cur == nil {
+		redirect(w, noResume(ret))
+		return
+	}
+	if !csrfOK(r, st.cookie) {
+		h.notice(w, r, st, http.StatusForbidden, msgFormExpired)
+		return
+	}
+	asks, err := h.asks(r, ret)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	if asks {
+		ret = safeReturn(h.oidc.WithChoice(ret, st.cur.User.ID))
+	}
+	redirect(w, ret)
 }
 
 // resume is POST /login/resume, the signed challenge (Decision 5). The return target is taken
@@ -159,7 +195,7 @@ func (h *handler) resume(w http.ResponseWriter, r *http.Request, st *state) {
 	case auth.ResumeStepUp:
 		redirect(w, "/login/mfa?return="+url.QueryEscape(ret))
 	case auth.ResumePassword:
-		h.continueFlow(w, res.Flow, ret)
+		h.continueFlow(w, r, res.Flow, ret)
 	case auth.ResumeStale:
 		redirect(w, "/login/resume?return="+url.QueryEscape(ret)+"&retry=1")
 	default:

@@ -63,7 +63,7 @@ func (h *handler) enrolSkip(w http.ResponseWriter, r *http.Request, _ *state) {
 		case err != nil:
 			h.fail(w, r, err)
 		default:
-			h.continueFlow(w, out, ret)
+			h.continueFlow(w, r, out, ret)
 		}
 		return
 	}
@@ -74,7 +74,7 @@ func (h *handler) enrolSkip(w http.ResponseWriter, r *http.Request, _ *state) {
 	case err != nil:
 		h.fail(w, r, err)
 	default:
-		h.continueFlow(w, out, ret)
+		h.continueFlow(w, r, out, ret)
 	}
 }
 
@@ -194,7 +194,7 @@ func (h *handler) enrolPasskey(w http.ResponseWriter, r *http.Request, st *state
 // factor and the PIN hint, when there is either, else the return target.
 func (h *handler) enrolled(w http.ResponseWriter, r *http.Request, out auth.Enrolled, ret string) {
 	if len(out.Codes) == 0 && !out.PINHint {
-		h.continueFlow(w, auth.Outcome{Cookie: out.Cookie, Remember: out.Remember}, ret)
+		h.continueFlow(w, r, auth.Outcome{Cookie: out.Cookie, Remember: out.Remember}, ret)
 		return
 	}
 	// The page is drawn for the session this answer starts, not the request's: its account menu.
@@ -212,6 +212,8 @@ func (h *handler) enrolled(w http.ResponseWriter, r *http.Request, out auth.Enro
 	if out.Remember != "" {
 		setRemember(w, out.Remember)
 	}
-	h.render(w, r, http.StatusOK, "recovery", &view{st: &state{cookie: out.Cookie, app: app, cur: cur}, Return: safeReturn(ret),
+	// The codes page's way on is the completed sign-in's: with the account choice's mark.
+	ret = safeReturn(h.chosen(r, out.Cookie, safeReturn(ret)))
+	h.render(w, r, http.StatusOK, "recovery", &view{st: &state{cookie: out.Cookie, app: app, cur: cur}, Return: ret,
 		Flow: &auth.FlowPage{Return: ret}, Enrol: &enrolView{Codes: out.Codes, PINHint: out.PINHint}})
 }

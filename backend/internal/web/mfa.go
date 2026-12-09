@@ -128,7 +128,7 @@ func (h *handler) mfa(w http.ResponseWriter, r *http.Request, st *state) {
 			h.fail(w, r, err)
 			return
 		default:
-			h.continueFlow(w, out, ret)
+			h.continueFlow(w, r, out, ret)
 			return
 		}
 	}
@@ -171,6 +171,6 @@ func (h *handler) passkeyLogin(w http.ResponseWriter, r *http.Request, st *state
 	case err != nil:
 		h.fail(w, r, err)
 	default:
-		h.continueFlow(w, out, ret)
+		h.continueFlow(w, r, out, ret)
 	}
 }

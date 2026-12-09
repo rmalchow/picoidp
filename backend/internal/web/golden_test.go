@@ -26,6 +26,9 @@ func goldenViews() map[string]struct {
 		User:    directory.User{Username: "alice", DisplayName: "Alice Example"},
 	}}
 	card := &cardView{Username: "alice", DisplayName: "Alice Example", Continue: "fixed-continue", Forget: "fixed-forget"}
+	bot := &cardView{Username: "deploy-bot", DisplayName: "Deploy Bot"}
+	harborReq := "/oauth2/authorize?client_id=harbor&state=x"
+	harborBand := &clientBand{Lead: "Signing in to", Name: "Harbor", Logo: "/static/app-logos/harbor.svg"}
 	return map[string]struct {
 		page string
 		v    *view
@@ -68,6 +71,10 @@ func goldenViews() map[string]struct {
 		"password-new-box":      {"password-new", &view{Flow: &auth.FlowPage{Return: "/profile/", Name: "carl"}, Login: "carl", Box: true}},
 		"resume":                {"resume", &view{Return: "/oauth2/authorize?client_id=crm&state=x", Card: card, Resume: &resumeView{ID: "0193a5c4-0000-7000-8000-0000000000aa", Challenge: "fixed-challenge"}}},
 		"resume-manual":         {"resume", &view{Return: "/profile/", Card: card, Resume: &resumeView{ID: "0193a5c4-0000-7000-8000-0000000000aa", Challenge: "fixed-challenge", Manual: true}}},
+		"login-choice":          {"login", &view{Return: harborReq, Choice: true, Card: card, Client: harborBand}},
+		"login-choice-two":      {"login", &view{st: signedIn, Return: harborReq, Choice: true, Card: card, Session: bot, Client: harborBand}},
+		"login-choice-session":  {"login", &view{st: signedIn, Return: harborReq, Choice: true, Session: bot, Client: harborBand}},
+		"login-another":         {"login", &view{Return: harborReq, Forced: true, Another: true, Box: true, Client: harborBand}},
 		"unavailable":           {"unavailable", &view{Return: "/oauth2/authorize?client_id=wiki&state=x", Requires: "Team wiki"}},
 	}
 }

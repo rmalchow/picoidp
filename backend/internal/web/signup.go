@@ -167,7 +167,7 @@ func (h *handler) signupOutcome(w http.ResponseWriter, r *http.Request, st *stat
 		v.Notice = msgCreatedAwaiting
 		h.render(w, r, http.StatusOK, "notice", v)
 	case auth.SignUpCreated:
-		h.continueFlow(w, auth.Outcome{Flow: res.Flow, Next: auth.NextNewPassword}, ret)
+		h.continueFlow(w, r, auth.Outcome{Flow: res.Flow, Next: auth.NextNewPassword}, ret)
 	default:
 		h.fail(w, r, errors.New("unknown sign-up outcome"))
 	}

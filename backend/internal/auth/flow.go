@@ -98,6 +98,7 @@ type flowState struct {
 	B bool      `json:"b"` // "Remember me" ticked (remember-me design.md Decision 4)
 	Q []byte    `json:"q"` // the browser key (SPKI, P-256) the choice will remember, checked when posted
 	O bool      `json:"o"` // the first page was opened with prompt=login: its links back keep it
+	J bool      `json:"j"` // ... and with another=1, from the account choice: its links back keep that too
 }
 
 func padName(login string) []byte {
@@ -185,14 +186,14 @@ func (s *Service) openFlow(ctx context.Context, token string, want ...int) (flow
 }
 
 // carried is what a flow passes on to the flow a first factor starts: an enrolment link's wish
-// and signed-in user, the "Remember me" choice with its key and the forced sign-in. A missing or
+// and signed-in user, the "Remember me" choice with its key and the forced sign-in (with another=1). A missing or
 // invalid token carries nothing.
 func (s *Service) carried(token string) flowState {
 	var st flowState
 	if token == "" || s.cfg.Keys.Open(flowPurpose, token, &st) != nil {
 		return flowState{}
 	}
-	return flowState{E: st.E, X: st.X, B: st.B, Q: st.Q, O: st.O}
+	return flowState{E: st.E, X: st.X, B: st.B, Q: st.Q, O: st.O, J: st.J}
 }
 
 // stampOf is the user's credential stamp: SHA-256 over the password hash, the email, the TOTP
@@ -267,6 +268,7 @@ func (s *Service) stampMatches(tx *gorm.DB, userID uuid.UUID, want string) error
 type FlowPage struct {
 	Return  string
 	Forced  bool // the first page was opened with prompt=login: the links back keep it
+	Another bool // ... with another=1 (the account choice's "Another account"): the links back keep it
 	Purpose string
 	Reset   bool
 	Name    string

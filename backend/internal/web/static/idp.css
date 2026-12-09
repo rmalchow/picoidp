@@ -436,6 +436,18 @@ label > span .icon { color: var(--color-text-muted); }
 }
 .remembered button.forget:hover { color: var(--tone-bad); background: var(--color-surface-hover); }
 .remembered > form:last-child { display: flex; }
+/* The account choice (account-choice design.md Decisions 3, 5): the remembered card, the session
+   card (the same card without ×, a form of its own) and the dashed "Another account", stacked. */
+.remembered:has(~ .another), .remembered.session { margin-bottom: var(--space-3); }
+.another {
+  display: flex; align-items: center; gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px dashed var(--color-border-strong); border-radius: var(--radius-l);
+  color: var(--color-text); font-weight: 500; text-decoration: none;
+}
+.another:hover { background: var(--color-surface-hover); text-decoration: none; }
+.another .avatar { width: 2.5rem; height: 2.5rem; }
+.another .avatar .icon { width: 1.25rem; height: 1.25rem; }
 /* "Remember me": a checkbox and its label on one line, shown by remember.js. */
 label.remember { display: flex; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-2); font-weight: 500; cursor: pointer; }
 label.remember > span { display: inline; margin: 0; font-size: inherit; font-weight: 500; }

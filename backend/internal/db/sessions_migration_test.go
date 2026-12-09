@@ -54,6 +54,17 @@ func seedSessions(t *testing.T, gdb *gorm.DB) sessionsBefore {
 		Username: "alice", Email: "alice@example.org", Enabled: true}); err != nil {
 		t.Fatal(err)
 	}
+	// The directory writes the current schema's client row; at 00004 it has no ask_every_time
+	// (00007), so the seed leaves that column out.
+	omit := "test:omit-ask-every-time"
+	if err := gdb.Callback().Create().Before("gorm:create").Register(omit, func(tx *gorm.DB) {
+		if tx.Statement.Table == "clients" {
+			tx.Statement.Omits = append(tx.Statement.Omits, "ask_every_time")
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = gdb.Callback().Create().Remove(omit) }()
 	if b.wiki, _, err = dir.CreateClient(ctx, directory.System, directory.RootID, directory.ClientInput{
 		Slug: "wiki", Name: "Wiki", GrantTypes: []string{"authorization_code"}, RedirectURIs: []string{"https://wiki.example.org/cb"}}); err != nil {
 		t.Fatal(err)

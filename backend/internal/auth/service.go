@@ -93,6 +93,10 @@ type Service struct {
 	// names. Every session write takes its application from it. Unset (auth's own tests),
 	// everything is My profile.
 	App func(ctx context.Context, ret string) (string, error)
+	// Asks, set by the web layer, reports whether the return target ret is an authorization
+	// request that asks for the account (account-choice design.md Decision 8): the sign-in page
+	// never resumes the remembered sign-in by itself for it. Unset, no target asks.
+	Asks func(ctx context.Context, ret string) (bool, error)
 	// Stats, set by main, counts sign-in events per hour (sign-in-statistics design.md
 	// Decision 5). Unset (nil), nothing is counted.
 	Stats *stats.Counter

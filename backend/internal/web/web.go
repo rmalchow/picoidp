@@ -103,11 +103,15 @@ var pageFuncs = template.FuncMap{"initial": func(name string) string {
 }, "back": backToLogin}
 
 // backToLogin is the sign-in page for ret ("" for none) with noresume=1, and prompt=login when
-// forced.
-func backToLogin(ret string, forced bool) string {
+// forced, with another=1 when the forced page was the account choice's "Another account"
+// (account-choice design.md Decision 6).
+func backToLogin(ret string, forced bool, another ...bool) string {
 	v := "/login?noresume=1"
 	if forced {
 		v += "&prompt=login"
+		if len(another) > 0 && another[0] {
+			v += "&another=1"
+		}
 	}
 	if ret != "" {
 		v += "&return=" + url.QueryEscape(ret)
@@ -189,6 +193,9 @@ func Mount(d Deps) Mounts {
 	if d.Auth != nil {
 		d.Auth.Requirement = h.requirementOf
 		d.Auth.App = h.appOf
+		if d.OIDC != nil {
+			d.Auth.Asks = d.OIDC.Asks
+		}
 	}
 	site := d.Docs
 	if site == nil {
@@ -202,6 +209,7 @@ func Mount(d Deps) Mounts {
 			"POST /login":               h.login,
 			"GET /login/password":       h.passwordForm,
 			"POST /login/password":      h.password,
+			"POST /login/choose":        h.choose,
 			"GET /logout":               h.logoutForm,
 			"POST /logout":              h.logout,
 			"POST /login/forgot":        h.forgot,
@@ -509,6 +517,9 @@ type view struct {
 	Box          bool              // the page offers "Remember me" (remember-me design.md Decision 4)
 	Remember     bool              // "Remember me" is ticked: the flow holds the choice, or the post had it
 	Forced       bool              // the sign-in is forced (prompt=login): no card, and the flow's links back keep it
+	Another      bool              // ... from the account choice's "Another account" (another=1): the chip "Back" to it, kept by the flow's links back
+	Choice       bool              // sign-in page: the account choice, the cards in place of the name form (account-choice design.md Decision 3)
+	Session      *cardView         // the account choice: the user of the browser's session for the application, when not the remembered one
 	Attributions *attributionsView // the attributions page
 	Theme        pageTheme         // filled by render
 	Client       *clientBand       // the band naming the client at the top of the card, nil for none (filled by render)
@@ -571,6 +582,15 @@ func (v *view) SignOutURL() string {
 	return "/logout?return=" + url.QueryEscape(ret)
 }
 
+// AnotherLink is the account choice's "Another account": the name page for the same request,
+// forced, with the way back (account-choice design.md Decision 6).
+func (v *view) AnotherLink() string {
+	return "/login?prompt=login&another=1&return=" + url.QueryEscape(v.Return)
+}
+
+// ChoiceLink is the way back from "Another account" to the account choice.
+func (v *view) ChoiceLink() string { return noResume(v.Return) }
+
 // CSRF is the form token bound to the browser token, the same for every application's form.
 func (v *view) CSRF() string {
 	if v.st == nil || v.st.cookie == "" {
@@ -590,9 +610,9 @@ func (h *handler) render(w http.ResponseWriter, r *http.Request, status int, nam
 	case "login-password", "code", "password-new", "mfa":
 		// The flow's links back keep a forced sign-in forced (remember-me design.md Decision 12).
 		if f := h.auth.Flags(flowOf(r)); f.Forced {
-			v.Forced = true
+			v.Forced, v.Another = true, f.Another
 			if v.Flow != nil {
-				v.Flow.Forced = true
+				v.Flow.Forced, v.Flow.Another = true, f.Another
 			}
 		}
 	}
@@ -660,7 +680,7 @@ func (h *handler) requester(r *http.Request) auth.Requester {
 	}
 	if r.Method == http.MethodPost {
 		req.Choice = auth.Choice{Remember: r.PostForm.Get("remember") != "", Key: r.PostForm.Get("remember_key"),
-			Forced: r.PostForm.Get("prompt") == "login"}
+			Forced: r.PostForm.Get("prompt") == "login", Another: r.PostForm.Get("another") == "1"}
 	}
 	return req
 }

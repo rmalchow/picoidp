@@ -74,7 +74,7 @@ func (h *handler) code(w http.ResponseWriter, r *http.Request, st *state) {
 	case err != nil:
 		h.fail(w, r, err)
 	default:
-		h.continueFlow(w, out, ret)
+		h.continueFlow(w, r, out, ret)
 	}
 }
 
@@ -124,7 +124,7 @@ func (h *handler) newPassword(w http.ResponseWriter, r *http.Request, st *state)
 	case err != nil:
 		h.fail(w, r, err)
 	default:
-		h.continueFlow(w, out, ret)
+		h.continueFlow(w, r, out, ret)
 	}
 }
 

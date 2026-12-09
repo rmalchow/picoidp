@@ -5,6 +5,8 @@
   <input type="hidden" name="credential" value="">
 {{- if $.Forced}}
   <input type="hidden" name="prompt" value="login">{{end}}
+{{- if $.Another}}
+  <input type="hidden" name="another" value="1">{{end}}
 {{- template "remember-fields" $}}
   <p class="or"><span>or</span></p>
   <button type="button" class="secondary">{{template "icon-key-round"}} Sign in with a passkey</button>

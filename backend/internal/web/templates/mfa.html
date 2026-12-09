@@ -3,7 +3,7 @@
   <input type="hidden" name="return" value="{{.Return}}">{{end}}{{end}}
 {{define "content"}}
 {{- if not .StepUp}}{{with .MFA}}{{with .Name}}
-{{if $.MFA.Locked}}<a class="chip" href="{{template "cancel-href" $.MFA.Return}}" aria-label="Cancel, {{.}}">{{else}}<a class="chip" href="{{back "" $.Forced}}" aria-label="Not {{.}}?">{{end}}{{template "chip-face" .}}</a>{{end}}{{end}}{{end}}
+{{if $.MFA.Locked}}<a class="chip" href="{{template "cancel-href" $.MFA.Return}}" aria-label="Cancel, {{.}}">{{else}}<a class="chip" href="{{back "" $.Forced $.Another}}" aria-label="Not {{.}}?">{{end}}{{template "chip-face" .}}</a>{{end}}{{end}}{{end}}
 <h1>Confirm it's you</h1>
 {{if .StepUp}}<p>{{.Requires}} requires {{if .MFA.PasskeyOnly}}a passkey{{else}}two-step sign-in{{end}}.</p>
 {{end}}{{template "messages" .}}{{with .MFA}}
@@ -37,6 +37,6 @@
 {{end}}{{end}}
 {{end}}
 {{if .StepUp}}<p class="aside"><a href="{{template "login-href" .Return}}">Sign in again</a></p>
-{{else if not .MFA.Name}}<p class="aside"><a href="{{back "" $.Forced}}">Cancel</a></p>
+{{else if not .MFA.Name}}<p class="aside"><a href="{{back "" $.Forced $.Another}}">Cancel</a></p>
 {{end}}<script src="/static/passkey.js" defer></script>
 {{end}}

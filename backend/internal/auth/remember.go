@@ -77,12 +77,13 @@ func (rememberChallenge) TableName() string { return "remember_challenges" }
 
 // Choice is what a first-factor page posts beside its factor (design.md Decision 4): "Remember me"
 // ticked, the browser's public key as posted (base64url SPKI, "" for none), and whether the sign-in
-// page was opened with prompt=login. The web layer fills it into the Requester of every post; only
+// page was opened with prompt=login, and with another=1 (account-choice design.md Decision 6). The web layer fills it into the Requester of every post; only
 // the steps that start or complete a first factor read it.
 type Choice struct {
 	Remember bool
 	Key      string
 	Forced   bool
+	Another  bool
 }
 
 // ParseBrowserKey reads an SPKI encoding of a P-256 public key of at most 91 bytes; anything
@@ -145,6 +146,7 @@ func applyChoice(st *flowState, c Choice) {
 	}
 	if c.Forced {
 		st.O = true
+		st.J = st.J || c.Another
 	}
 	if !c.Remember {
 		st.B, st.Q = false, nil
@@ -158,11 +160,12 @@ func applyChoice(st *flowState, c Choice) {
 
 // FlowFlags is what the pages of a flow show of it besides its step: the "Remember me" choice it
 // holds, whether an enrolment link started it (no box), and whether its first page was opened with
-// prompt=login (its links back keep it).
+// prompt=login (its links back keep it), and with another=1 (they keep that too).
 type FlowFlags struct {
 	Remember bool
 	Link     bool
 	Forced   bool
+	Another  bool
 }
 
 // Flags reads the flags of a flow, also an expired one (they grant nothing; they keep the way
@@ -172,7 +175,7 @@ func (s *Service) Flags(token string) FlowFlags {
 	if token == "" || s.cfg.Keys.OpenStale(flowPurpose, token, &st) != nil {
 		return FlowFlags{}
 	}
-	return FlowFlags{Remember: st.B, Link: st.E != "" || st.X != uuid.Nil, Forced: st.O}
+	return FlowFlags{Remember: st.B, Link: st.E != "" || st.X != uuid.Nil, Forced: st.O, Another: st.O && st.J}
 }
 
 // The remembered cookie (design.md Decision 2): the id, encrypted once when the row is made; every
@@ -494,7 +497,7 @@ func (s *Service) wouldForce(ctx context.Context, row Remembered, ret string) (b
 // DecideResume decides a resume of the browser's remembered sign-in for the target ret, without a
 // challenge (design.md Decision 7). An automatic one (explicit false: /login, GET /login/resume)
 // needs every condition; the card's Continue (explicit) skips those on another user's session, the
-// admin app and the resume count. cookie is the browser token, "" for none.
+// admin app, the account choice and the resume count. cookie is the browser token, "" for none.
 func (s *Service) DecideResume(ctx context.Context, requester Requester, cookie, ret string, explicit bool) (ResumeStart, error) {
 	v, err := s.Remembered(ctx, requester.Remembered)
 	if err != nil || v == nil {
@@ -509,6 +512,16 @@ func (s *Service) DecideResume(ctx context.Context, requester Requester, cookie,
 	if !explicit {
 		if app == directory.AdminClientID.String() || s.ResumeExhausted(requester) {
 			return login()
+		}
+		// A target that asks for the account gets the account choice, also before the browser's
+		// own session for it would lead to the step-up (account-choice design.md Decision 8).
+		if s.Asks != nil {
+			asks, err := s.Asks(ctx, ret)
+			if err != nil {
+				return out, err
+			} else if asks {
+				return login()
+			}
 		}
 		users, err := s.BrowserUsers(ctx, cookie)
 		if err != nil {
