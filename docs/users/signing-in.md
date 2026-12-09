@@ -265,29 +265,50 @@ sign-in does.
 
 ## Sessions
 
-Signing in creates a **session** in that browser. While it lasts, other applications that use the idp
-let you in without asking again (unless they demand a stronger sign-in).
+A sign-in is for **one application**: My profile, the admin app, or one of the applications that use
+the idp. Signing in creates a **session** for that application in that browser. Another application
+asks you to sign in again, even while My profile is open in the next tab. A morning in one browser:
+
+| You | What you see |
+|---|---|
+| open My profile | the sign-in page; then My profile |
+| open the wiki from My apps | the sign-in page, with the wiki's name on it; then the wiki |
+| the wiki refreshes its access in the background | nothing |
+| open Grafana from the wiki | the sign-in page for Grafana |
+| sign out in the wiki | "Sign out of Wiki?"; My profile and Grafana stay signed in |
+
+This is on purpose: signing in to change your picture does not sign you in to everything else. A later
+"Remember me" choice will let one sign-in open several applications.
 
 A session ends:
 
-- after a period without use (by default 8 hours);
+- after a period without use of *that* application (by default 8 hours): each application's session
+  idles on its own, however busy you are in another;
 - at the latest some time after you signed in (by default 7 days), however active you are;
-- when you sign out (**Sign out** asks for confirmation);
-- when you end it from My profile › Security › Sessions;
-- when a new password is set, or a factor is added or removed (the browser it was done in stays
-  signed in), or when your account is disabled or expires.
+- when you sign out of that application (**Sign out** asks "Sign out of …?"); the browser's other
+  sessions stay;
+- when you end it from My profile › Security › Sign-ins;
+- when someone else signs in in the same browser: every session of yours in that browser ends;
+- when a new password is set, or a factor is added or removed (the session it was done in stays
+  signed in; that browser's other applications sign out too), or when your account is disabled or
+  expires.
 
 Your operator may have chosen other times than the defaults.
 
-My profile › Security › **Sessions** lists your sessions with when they signed in, when they were last
-used, the network address, and the browser and system in words ("Firefox 161 on Linux"). The one you
-are using is marked **This session**. Ending another session signs that browser out; ending your own
-signs you out here.
+> **Shared computer:** signing out ends one application. To leave nothing behind, sign out of each,
+> or close the browser.
+
+My profile › Security › **Sign-ins** lists your sessions, one per application and browser, each named
+by its application ("My profile", "Administration", an application's name), with the browser and
+system in words ("Firefox 161 on Linux"), the network address, and when it signed in and was last
+used. Those of the browser you are using are marked **This browser**. **End** signs that application
+out in that browser; ending My profile's session of this browser signs you out here.
 
 > **Caveat:** Applications that asked for long-lived access (`offline_access`, typical for mobile
-> apps and sync clients) keep working after your session ends or you sign out. They stop when a new
-> password is set, when a factor is added or removed, when an administrator disables the account, or
-> when the application itself signs out.
+> apps and sync clients) keep working after their session runs out. Signing out of the application,
+> or ending its entry in Sign-ins, ends the long-lived access made in that session too. It also stops
+> when a new password is set, when a factor is added or removed, or when an administrator disables
+> the account.
 
 ## My profile
 
@@ -333,7 +354,7 @@ narrow screen). Nothing changes until you click **Edit**, and nothing is sent un
 There is nothing to add here: second factors are added when a sign-in asks for one. **Change
 password** is a link into the sign-in; My profile itself only removes, renames passkeys and issues new
 recovery codes (see [Removing, and "Confirm it's you"](#removing-and-confirm-its-you)). Below that,
-your **Sessions**, as described above.
+your **Sign-ins**, as described above.
 
 ### Administration link
 

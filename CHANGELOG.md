@@ -26,6 +26,12 @@ All notable changes to PicoIDP are recorded here. The format follows
   requirement is enforced by the idp.
 - A configured sign-in setting that nobody could meet (a second factor required, but no method, no
   passkey alone and no mail fallback) now refuses the start, naming the configured variables.
+- **Sessions per application** (migration `00005_per_app_sessions`): existing sessions are kept,
+  each for the application that last used it (My profile when it signed in to none); users are asked
+  to sign in once more for the others. For up to 8 hours after the upgrade an application's online
+  refresh tokens may stay anchored to another application's migrated session: its RP-initiated
+  logout can then end nothing, and signing out of that other application ends them. On MariaDB the
+  migration is safe to re-run after a failure half way.
 
 ### Added
 
@@ -74,6 +80,29 @@ All notable changes to PicoIDP are recorded here. The format follows
   registration and step-up ask `required` where verification is required.
 - The second-factor and step-up pages say "Only a passkey is accepted here." (was "This server
   accepts only a passkey here."), since the narrowing may come from the application.
+
+- **A sign-in is for one application.** My profile, the admin app and each client ask their own
+  sign-in in a browser; signing in to one no longer opens another (until a "Remember me" exists).
+  Each application's session idles on its own (8 h by default): its online refresh tokens and silent
+  (`prompt=none`) sign-ins end after 8 idle hours of *that* application's session, whatever My
+  profile does. Users who open several applications type their password once per application.
+- **Sign-out ends one application.** "Sign out" in My profile ends only My profile (on a shared
+  machine, close the browser). The admin app's "Sign out" ends only the administration, lands on the
+  sign-in page and keeps My profile. Signing in as another user in a browser ends the previous user's
+  sessions there.
+- **RP-initiated logout** ends the session named by the hint's `sid` (or by `client_id`) after "Sign
+  out of {application}?"; "Cancel" replaces "Stay signed in" and goes back to the post-logout URI
+  (with `state`) or My profile; a bare `/oauth2/logout` without hint or `client_id` ends nothing. An
+  explicit sign-out also revokes that application's `offline_access` refresh tokens made in that
+  session. The "no access" page signs out of that application only.
+- **Credential changes reach further in the browser**: adding or removing a factor, or setting a
+  password, during any application's sign-in or in My profile now also ends the same browser's other
+  applications' sessions (My profile, the admin session); the session it was done in stays.
+- **`signin.success` carries `app`** (`profile`, `admin` or the client's client id), and its count
+  rises: one per application signed in to, also in the statistics. My profile's Security lists
+  **Sign-ins** per application ("This browser" replaces "This session"); `/api/me/sessions` entries
+  gain `app`, `app_name` and `this_browser`.
+- Deleting a client ends its sessions.
 
 - Every email was rewritten in a warmer, more helpful tone: each greets the person, says what
   happened and what to do next, and offers a calm way out if it wasn't them. Several subjects

@@ -199,7 +199,7 @@ client, and the list says "Nobody may sign in to … yet".
 | root folder | admitted | admitted | admitted |
 
 Someone who is not admitted sees a page saying they may not use the application, with an offer to
-sign out (to try another account).
+sign out of it (to try another account); their other applications stay signed in.
 
 Admission is checked again **every time** the application refreshes a token, calls userinfo, or
 introspects a token, not only at sign-in. Removing alice from `wiki-editors`, moving her out of a
@@ -283,18 +283,24 @@ filter field, matching the typed text anywhere in the name or the launch URL, ig
 
 ## Signing out of an application
 
-An application can send the user to the idp's logout endpoint when it signs them out. If it names a
-post-logout redirect URI, that URI must be registered on the client. The idp always asks, so that
-leaving one application does not end the sign-in to all of them ("I'm done in the wiki, now I'll go on
-in the CRM"):
+A sign-in is for one application: each application has its own session in the browser, and signing
+in to one does not sign the user in to another (there is no single sign-on between applications until
+a "Remember me" choice exists).
 
-- **Sign out** ends the user's idp session and every sign-in made in it.
-- **Stay signed in** (offered when the request names the application) ends only that application's
-  sign-ins made in the session; the idp session and every other application stay, and the browser
-  goes on to My profile, where My apps opens the next one.
+An application can send the user to the idp's logout endpoint (`/oauth2/logout`) when it signs them
+out. If it names a post-logout redirect URI, that URI must be registered on the client. The request
+names the session to end: by the `id_token_hint` (its `sid` and audience must match the browser's
+session for that application), otherwise by `client_id`. The idp asks **"Sign out of {application}?"**:
 
-Signing out sends the browser back to the post-logout redirect URI. Applications that hold an
-`offline_access` refresh token keep working, because offline sign-ins outlive the session by design.
+- **Sign out** ends that application's session in the browser and every sign-in made in it, its
+  `offline_access` refresh tokens included. My profile and the other applications stay signed in.
+- **Cancel** ends nothing and goes back to the post-logout redirect URI (with `state`), or to My
+  profile without one.
+
+A request naming no session the browser holds (signed out already, or a bare `/oauth2/logout` without
+hint or `client_id`) ends nothing and goes straight to the post-logout redirect URI, or to My profile.
+Refresh tokens with `offline_access` that the application holds from other sessions keep working,
+because offline sign-ins outlive their session by design.
 
 ## The built-in admin client
 

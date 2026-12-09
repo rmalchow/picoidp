@@ -48,6 +48,8 @@ order: 12
 
 - **Disabling is immediate and final for current sessions**: re-enabling does not restore them, the
   user signs in again. The same holds when an account expires.
+- **A sign-in is for one application.** My profile, the admin app and every client ask their own
+  sign-in in a browser; signing in to one does not open another (there is no "Remember me" yet).
 - **Administrators cannot end a single session of another user.** Disabling the user ends all of
   them; disable and re-enable to "sign someone out everywhere".
 - **Administrators cannot set a password.** They can only send a sign-in mail (**Send sign-in**),
@@ -205,6 +207,12 @@ That application asks for a second factor that your account cannot give and cann
 example the application refuses the code by mail and the server lets nobody set up an authenticator
 app or a passkey). Nothing you can do in the sign-in changes that; ask an administrator. **Back to
 sign-in** starts over, for example for another application.
+
+**Why am I asked to sign in again for each application?**
+A sign-in is for one application: signing in to My profile does not sign you in to the wiki, and the
+admin app asks its own sign-in too. That way signing in to change your picture never opens everything
+else. Each application remembers you in that browser until you sign out of it, close the browser or
+leave it unused for some hours. See [Sessions](/docs/users/signing-in/#sessions).
 
 **Why don't I see an application in My apps?**
 It is listed only if it has a start address configured and you are allowed to sign in to it.

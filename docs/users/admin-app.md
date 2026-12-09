@@ -11,11 +11,13 @@ Open `/admin/` on your idp (for example `https://www.idp.acmealias.org/admin/`),
 at least one access entry. If your operator runs the admin app on its own address (for example
 `https://admin.idp.acmealias.org/admin/`), the link takes you there.
 
-The admin app has a session of its own, separate from your idp sign-in. Entering it needs a factor
-you hold, proved within the last 5 minutes: right after signing in you go straight in; later you are
-asked for your authenticator code or passkey once more ("Confirm it's you"), or your password if you
-have no second factor. The admin session ends after an hour without activity, 8 hours after you
-entered, when you sign out of the idp, and whenever a password or second factor of yours changes.
+The admin app is an application of its own: entering it asks you to **sign in for the
+administration**, even while My profile is open in that browser (the sign-in page names it). That
+sign-in is your recent proof, so you go straight in. Later, entering again needs a factor proved
+within the last 5 minutes: you are asked for your authenticator code or passkey once more ("Confirm
+it's you"), or your password if you have no second factor. The admin session ends after an hour
+without activity, 8 hours after you entered, when you sign out of it, and whenever a password or
+second factor of yours changes.
 If it ends while you are editing, the page keeps what you typed and offers to enter again in a new
 tab; come back and save again.
 
@@ -244,6 +246,6 @@ The grant form only offers permissions you hold on the target, and only targets 
 ## Your own account in the admin app
 
 The top bar shows your picture and name. Its menu offers **My profile**, a light/dark switch (which
-carries over to My profile), and **Sign out**. Sign out leaves the administration only: your idp
-sign-in and My profile stay, and entering the admin app again asks you to confirm it's you. To end
-everything, sign out in My profile.
+carries over to My profile), and **Sign out**. Sign out ends the administration only and shows the
+sign-in page; My profile and your other applications stay signed in. Entering the admin app again is
+a new sign-in.

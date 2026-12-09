@@ -123,9 +123,12 @@ admin app (`/admin/`) and the admin API (`/api/…` except `/api/me/…`) live; 
 `admin.` signs in like any application: opening https://admin.$BASE_DOMAIN/admin/ goes through
 `/admin/login` on `admin.`, the authorization endpoint on `www.` (with the built-in client `idp-admin`,
 which is not a directory object) and back to `/admin/login/callback`, which sets `__Host-idp_admin`.
-Signed in on `www.` within the last 5 minutes, this is a few redirects without a form; later the
-authorization asks to confirm it's you first. "Sign out" in the admin app (`POST /admin/logout`) ends
-the admin session only; signing out on `www.` ends both.
+The admin app is an application of its own (sessions per application): without a session for
+`idp-admin` in the browser the authorization shows the sign-in page, even when My profile is signed in;
+with one proved within the last 5 minutes it is a few redirects without a form, later it asks to
+confirm it's you first. "Sign out" in the admin app (`POST /admin/logout`) ends the admin session and
+the admin app's session and redirects to `/admin/login`; My profile stays signed in, and signing out
+of My profile leaves the administration alone.
 
 In the dev stack `admin.$BASE_DOMAIN/admin…` is served by `admin-ui` (`ng serve admin`, live reload),
 except `/admin/login…` and `/admin/logout`; those and the rest of `admin.` (`/api`, `/avatars`) are

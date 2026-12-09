@@ -69,28 +69,43 @@ the pepper, every client secret, and sign everyone out.
 
 | Cookie | Host | Purpose | Lifetime |
 |---|---|---|---|
-| `__Host-idp_session` | base host | the idp session | idle `IDP_SESSION_IDLE_TIMEOUT` (8h), at most `IDP_SESSION_MAX_AGE` (168h) |
+| `__Host-idp_session` | base host | the browser token: names the browser and so every session it holds, one per application | each session: idle `IDP_SESSION_IDLE_TIMEOUT` (8h), at most `IDP_SESSION_MAX_AGE` (168h) |
 | `__Host-idp_signin` | base host | the pending sign-in flow (name, steps passed, credential stamp), encrypted; its mail code is the only server state | 15 minutes from its last step |
-| `__Host-idp_admin` | admin host, or the base host without `IDP_ADMIN_URL` | the admin session | 1 hour without a request, at most 8 hours; ends with the idp session, on any password or factor change (a removal in My profile keeps the one of the browser making it), at sign-out and when the browser enters again |
+| `__Host-idp_admin` | admin host, or the base host without `IDP_ADMIN_URL` | the admin session | 1 hour without a request, at most 8 hours; ends with the admin app's session, on any password or factor change (one made in the admin app's own sign-in keeps it), at sign-out and when the browser enters again |
 | `__Host-idp_admin_flow_…` | same as `__Host-idp_admin` | state of one admin entry flow, encrypted | 10 minutes |
 
 All are host-only, `Path=/`, `Secure`, `HttpOnly`; `__Host-idp_admin` is `SameSite=Strict`, the others
 `SameSite=Lax`. Cookie values are 256 random bits; the database stores only their SHA-256.
 
+**Sessions per application.** A sign-in is for one application: My profile, the admin app (the
+built-in client `idp-admin`) or one client. Each is a session of its own, stored with its application
+and the hash of the browser token, and idles and ends on its own; the authorization endpoint, My
+profile and the admin entry each use only the session for their application, so signing in to one
+does not open another. Every sign-in and "Confirm it's you" issues a new browser token: the same
+user's other sessions in that browser move to it, another user's sessions in that browser are deleted.
+A sign-out ends one application's session; the cookie is cleared once the browser holds none.
+
+**What a copied cookie opens:** every application the browser is signed in to, until each session
+ends; nothing the browser has not signed in to. A cookie from before the browser's latest sign-in
+opens nothing (the token was replaced). The forms' CSRF tokens are bound to the browser token, so a
+form loaded before a sign-in in another tab is refused as expired.
+
 An admin entry that outlives its flow cookie (a sign-in page left open longer than 10 minutes) is
 restarted once automatically and returns to `/admin/`; nothing is redeemed without the cookie.
 
-Sessions end on idle timeout, maximum age, sign-out, or when the user is disabled, expires or is
-deleted, and they do not come back when the user is re-enabled. Refresh tokens without
-`offline_access` die with the session; with `offline_access` they survive it (30 days after last use,
-at most 90 days) but not a disabled user, nor a credential change: every password set (a mailed code
+Sessions end on idle timeout, maximum age, sign-out of their application, another user's sign-in in
+the same browser, deletion of their client, or when the user is disabled, expires or is deleted, and
+they do not come back when the user is re-enabled. Refresh tokens without `offline_access` die with
+their session; with `offline_access` they survive its running out (30 days after last use, at most 90
+days) but not an explicit end of that session (sign-out, RP-initiated logout, ending it in My
+profile), a disabled user, nor a credential change: every password set (a mailed code
 or a change in My profile) and setting up the first second factor also revoke every `offline_access` refresh token of
 the user, those of the browser the change was made in included. Online refresh tokens keep depending
 on their session only. Shorten `IDP_SESSION_MAX_AGE` (e.g. `24h`) if shared or
 unmanaged devices are common among your users.
 
-**Sign everyone out** (after a compromise): `DELETE FROM sessions;` ends every browser and admin
-session and every online refresh token; `DELETE FROM grants;` additionally revokes every refresh
+**Sign everyone out** (after a compromise): `DELETE FROM sessions;` ends every session of every
+browser and every admin session and every online refresh token; `DELETE FROM grants;` additionally revokes every refresh
 token, offline ones included. Access tokens already issued stay valid until they expire (5 minutes by
 default), but userinfo and introspection re-check the user and the client at every call.
 
@@ -183,12 +198,15 @@ reads only that cookie, never the idp session.
 - Entering needs a factor the user holds, proved within the last 5 minutes (a password for users
   without a second factor), checked by the server at the authorization and again at the code
   exchange. Right after a sign-in that is the sign-in itself; later it is "Confirm it's you".
-- The admin session ends after 1 hour without a request, 8 hours after entry, with its idp session,
-  when the user becomes inactive, and on any password or factor change of the user.
+- The admin session is made from the admin app's own session (a sign-in for `idp-admin`); My
+  profile's session does not enter the administration.
+- The admin session ends after 1 hour without a request, 8 hours after entry, with the admin app's
+  session, when the user becomes inactive, and on any password or factor change of the user.
 - Every admin request checks its factor kinds against the admin app's requirement in force.
 - The cookie is `SameSite=Strict`: no other site can make the browser send it, not even with a link.
-- The admin app's **Sign out** is a complete sign-out: it ends the admin session and the idp session
-  it was made from, so My profile is signed out too. Signing out in My profile ends both as well.
+- The admin app's **Sign out** ends the admin session and the admin app's session, and shows the
+  sign-in page; My profile and the browser's other applications stay signed in. Signing out in My
+  profile does not end the administration.
 
 **One host** (`IDP_BASE_URL` only): simple, but a script running on the base host's origin (an XSS)
 still reaches both cookies' requests, and the admin app is reachable wherever the sign-in pages are.
