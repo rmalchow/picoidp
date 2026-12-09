@@ -1,7 +1,6 @@
 package web
 
 import (
-	"context"
 	"errors"
 	"html/template"
 	"net/http"
@@ -38,13 +37,6 @@ type totpView struct {
 	QR     template.URL // generated here: a data: URL of a PNG
 	Secret string
 	State  string
-}
-
-// needFor is what a sign-in for ret needs, for the enrolment step: what need says for the targets
-// the setting governs, nothing for the rest. My profile accepts any session (profile-show-remove
-// design.md); what it lacks is added at the next sign-in that needs it.
-func (h *handler) needFor(_ context.Context, ret string) (directory.Need, error) {
-	return needOf(ret), nil
 }
 
 // enrolForm is GET /login/enrol, the chooser.

@@ -279,7 +279,7 @@ func TestSignInEventsPasskey(t *testing.T) {
 	each(t, func(t *testing.T, f *fixture) {
 		f.counting()
 		f.passkeySignIn(t, true)
-		opts, err := f.s.LoginPasskeyOptions(ctx)
+		opts, err := f.s.LoginPasskeyOptions(ctx, "")
 		if err != nil {
 			t.Fatal(err)
 		}

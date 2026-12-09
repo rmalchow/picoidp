@@ -123,18 +123,18 @@ func HasPasskey(tx *gorm.DB, userID uuid.UUID) (bool, error) {
 	return n > 0, err
 }
 
-// HasFactor reports whether the user holds a factor of a method pol has on, which would make a
-// password sign-in meet it: a TOTP secret while the authenticator app is on, a passkey while
-// Passkey is. Recovery codes exist only beside one of these and do not count by themselves.
-func (s *Service) HasFactor(ctx context.Context, userID uuid.UUID, pol directory.SignInPolicy) (bool, error) {
+// HasFactor reports whether the user holds a factor of one of req's methods, which a step-up could
+// add: a TOTP secret while totp is among them, a passkey while passkey is. Recovery codes exist
+// only beside one of these and do not count by themselves.
+func (s *Service) HasFactor(ctx context.Context, userID uuid.UUID, req directory.Requirement) (bool, error) {
 	gdb := s.db.WithContext(ctx)
-	if pol.On(directory.MethodTOTP) {
+	if req.Has(directory.MethodTOTP) {
 		var n int64
 		if err := gdb.Model(&totpSecret{}).Where("user_id = ?", userID).Limit(1).Count(&n).Error; err != nil || n > 0 {
 			return n > 0, err
 		}
 	}
-	if !pol.On(directory.MethodPasskey) {
+	if !req.Has(directory.MethodPasskey) {
 		return false, nil
 	}
 	return HasPasskey(gdb, userID)

@@ -117,7 +117,8 @@ func TestStepUpNoFactor(t *testing.T) {
 	})
 }
 
-// TestProfileShortOfSetting: any session reaches My profile, whatever the setting; it is kept.
+// TestProfileShortOfSetting: My profile's API follows the server's setting (sign-in-requirement
+// design.md Decision 6): a session short of it is answered 401 and kept.
 func TestProfileShortOfSetting(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
 		f := newOIDCFixture(t, gdb)
@@ -126,8 +127,11 @@ func TestProfileShortOfSetting(t *testing.T) {
 		if resp := f.do(t, "GET", "/profile/security", cookie, nil); resp.StatusCode != http.StatusOK {
 			t.Errorf("profile: %d", resp.StatusCode)
 		}
-		if resp := f.do(t, "GET", "/api/me", cookie, nil); resp.StatusCode != http.StatusOK {
+		if resp := f.do(t, "GET", "/api/me", cookie, nil); resp.StatusCode != http.StatusUnauthorized {
 			t.Errorf("api: %d", resp.StatusCode)
+		}
+		if f.session(t, cookie) == nil {
+			t.Error("session ended")
 		}
 		// The applications still need the setting.
 		if resp := f.do(t, "GET", authorizeURL(), cookie, nil); resp.StatusCode != http.StatusForbidden ||

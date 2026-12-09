@@ -54,9 +54,10 @@ func (s *Service) lookup(ctx context.Context, login string) (*signInUser, error)
 	return &signInUser{User: u, HasPassword: hasPassword, HasPasskey: hasPasskey}, nil
 }
 
-// noFirstFactor: no password, and no passkey while passkeys may sign in on their own.
-func noFirstFactor(u *signInUser, pol directory.SignInPolicy) bool {
-	return !u.HasPassword && !(u.HasPasskey && pol.PasskeySignIn)
+// noFirstFactor: no password, and no passkey that may sign in on its own (alone: the return
+// target's requirement accepts a passkey alone).
+func noFirstFactor(u *signInUser, alone bool) bool {
+	return !u.HasPassword && !(u.HasPasskey && alone)
 }
 
 // mayGetSignInCode reports whether u's address may receive a sign-in code (Decision 3): an active
@@ -119,12 +120,12 @@ func (s *Service) startFlow(ctx context.Context, login, ret string, requester Re
 	if err != nil {
 		return Outcome{}, err
 	}
-	pol, err := s.dir.Policy(ctx)
+	alone, err := s.PasskeyAlone(ctx, ret)
 	if err != nil {
 		return Outcome{}, err
 	}
 	st := flowState{F: uuid.Must(uuid.NewV7()), N: padName(login), E: wish, X: lock}
-	if u != nil && noFirstFactor(u, pol) && s.mayGetSignInCode(u, false) {
+	if u != nil && noFirstFactor(u, alone) && s.mayGetSignInCode(u, false) {
 		st.K, st.P, st.V, st.R = flowCode, PurposeSignIn, viaCode, ret
 		s.goSendCode(ctx, u.User, st.F, PurposeSignIn, requester)
 		tok, err := s.sealFlow(st)
@@ -200,8 +201,8 @@ func (s *Service) goSignInCode(ctx context.Context, st flowState, requester Requ
 			return
 		}
 		if !st.G {
-			pol, err := s.dir.Policy(ctx)
-			if err != nil || !noFirstFactor(u, pol) {
+			alone, err := s.PasskeyAlone(ctx, st.R)
+			if err != nil || !noFirstFactor(u, alone) {
 				return
 			}
 		}
@@ -235,8 +236,8 @@ func (s *Service) ResendCode(ctx context.Context, flow string, requester Request
 }
 
 // EnterCode checks the code of a flow waiting for one. A confirm code completes the sign-in the
-// flow holds. A second-factor code adds the factor mail and completes it too, while Code by mail is
-// on. A sign-in code proves the user: the flow continues at the held-factor step when the user
+// flow holds. A second-factor code adds the factor mail and completes it too, while the return
+// target's requirement accepts the mail fallback. A sign-in code proves the user: the flow continues at the held-factor step when the user
 // holds a TOTP secret or a passkey, else at the new password. A wrong code is ErrWrongCode; a flow
 // or code no longer valid is ErrPendingInvalid.
 func (s *Service) EnterCode(ctx context.Context, flow, code string, requester Requester, prevCookie string) (Outcome, string, error) {
@@ -245,15 +246,15 @@ func (s *Service) EnterCode(ctx context.Context, flow, code string, requester Re
 		return Outcome{}, "", err
 	}
 	if st.P != PurposeSignIn {
-		pol, err := s.dir.Policy(ctx)
+		req, pol, err := s.requirement(ctx, st.R)
 		if err != nil {
 			return Outcome{}, "", err
 		}
 		switch {
-		case !directory.Factors(st.L).Has(directory.FactorPassword) && !pol.PasskeySignIn:
+		case !directory.Factors(st.L).Has(directory.FactorPassword) && !pol.PasskeyFirstFactor:
 			// A passkey alone: void once passkeys may no longer sign in on their own.
 			return Outcome{}, "", ErrPendingInvalid
-		case st.P == PurposeSecondFactor && !pol.On(directory.MethodMail):
+		case st.P == PurposeSecondFactor && !req.MailFallback:
 			return Outcome{}, "", ErrPendingInvalid
 		}
 	}
@@ -400,6 +401,9 @@ func (s *Service) finish(ctx context.Context, u directory.User, st flowState, re
 		pl = enrolPlan{}
 	}
 	switch {
+	case pl.Unavailable():
+		// Nothing meets the target's requirement and nothing can be offered: no session.
+		return Outcome{Next: NextUnavailable}, nil
 	case pl.confirm(u, st):
 		st.K, st.P, st.G = flowCode, PurposeConfirm, false
 		s.goSendCode(ctx, u, st.F, PurposeConfirm, requester)

@@ -84,9 +84,10 @@ func setup(t *testing.T, gdb *gorm.DB) *fx {
 	if err := dir.AddClientPrincipal(ctx, directory.System, f.wiki.ID, directory.RootID); err != nil {
 		t.Fatal(err)
 	}
-	// No second factor on: the tests sign alice in with her password alone; the levels'
-	// tests (policy_test.go) set their own.
+	// No second factor on, the admin app's included (the break-glass variable): the tests sign
+	// alice in with her password alone; the levels' tests (policy_test.go) set their own.
 	f.setSecondFactors()
+	f.adminRequires(false)
 	// The service's clock starts after the client exists: a token issued before the client's
 	// creation second is refused (tokenClient), and the setup may cross a second.
 	*f.clock = time.Now()

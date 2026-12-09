@@ -174,6 +174,19 @@ func hasScope(scope, v string) bool {
 	return false
 }
 
-// acr is the acr claim of a grant under the sign-in setting pol: from its factor kinds, never its
-// methods.
-func (g grant) acr(pol directory.SignInPolicy) string { return pol.ACR(g.Factors) }
+// requirementFor is the effective requirement of the client c under the sign-in setting pol
+// (sign-in-requirement design.md Decision 4): the admin app's for the built-in admin client, the
+// setting tightened by the client's columns for any other. Every judgement goes through it, so
+// that none can forget the admin case.
+func requirementFor(pol directory.SignInPolicy, c directory.Client) directory.Requirement {
+	if c.ID == directory.AdminClientID {
+		return pol.Admin()
+	}
+	return pol.For(c.Req)
+}
+
+// acr is the acr claim of a grant of the client c under the sign-in setting pol: from its factor
+// kinds, never its methods, under c's requirement now.
+func (g grant) acr(pol directory.SignInPolicy, c directory.Client) string {
+	return requirementFor(pol, c).ACR(g.Factors)
+}

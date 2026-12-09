@@ -56,9 +56,9 @@ func (h *handler) mountAPI(mux *http.ServeMux) {
 	}
 }
 
-// api sets the API headers and requires a valid session, answering 401 without one. My profile
-// accepts any session (profile-show-remove design.md): every session has a first factor, and the API
-// enrols nothing, so the sign-in setting does not govern it.
+// api sets the API headers and requires a valid session that meets My profile's requirement, the
+// server's setting (sign-in-requirement design.md Decision 6), answering 401 otherwise: a session
+// short of it is kept, and the app sends the browser to sign in again.
 func (h *handler) api(fn func(http.ResponseWriter, *http.Request, me)) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
@@ -70,6 +70,15 @@ func (h *handler) api(fn func(http.ResponseWriter, *http.Request, me)) http.Hand
 		}
 		if st.cur == nil {
 			apiError(w, http.StatusUnauthorized, "unauthenticated", "sign in first", "")
+			return
+		}
+		pol, err := h.dir.Policy(r.Context())
+		if err != nil {
+			h.apiFail(w, r, err)
+			return
+		}
+		if !pol.Floor().Meets(st.cur.Session.Factors) {
+			apiError(w, http.StatusUnauthorized, "unauthenticated", "sign in again", "")
 			return
 		}
 		fn(w, r, me{cur: st.cur})

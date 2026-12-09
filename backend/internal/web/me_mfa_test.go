@@ -26,15 +26,17 @@ func TestMeMFA(t *testing.T) {
 			TOTP          *struct{ CreatedAt time.Time } `json:"totp"`
 			Passkeys      []passkeyOut                   `json:"passkeys"`
 			RecoveryCodes int                            `json:"recovery_codes"`
-			SecondFactors []string                       `json:"second_factors"`
-			PasskeySignIn bool                           `json:"passkey_sign_in"`
+			Required      bool                           `json:"second_factor_required"`
+			SecondFactors []string                       `json:"second_factor_methods"`
+			MailFallback  bool                           `json:"mail_fallback"`
+			PasskeySignIn bool                           `json:"passkey_first_factor"`
 			ProvedUntil   *time.Time                     `json:"proved_until"`
 		}
 		// bob holds no second factor: his password sign-in is his proof (admin-session design.md
 		// Decision 2).
 		resp := f.call(t, "GET", "/api/me/mfa", bob, "", nil)
 		if o := decodeBody[overview](t, resp); resp.StatusCode != 200 || !o.Password || o.TOTP != nil || o.Passkeys == nil ||
-			len(o.Passkeys) != 0 || o.RecoveryCodes != 0 || !slices.Equal(o.SecondFactors, []string{"totp", "passkey"}) || o.PasskeySignIn || o.ProvedUntil == nil {
+			len(o.Passkeys) != 0 || o.RecoveryCodes != 0 || !slices.Equal(o.SecondFactors, []string{"totp", "passkey"}) || o.Required || o.MailFallback || o.PasskeySignIn || o.ProvedUntil == nil {
 			t.Errorf("nothing set up: %d %+v", resp.StatusCode, o)
 		}
 

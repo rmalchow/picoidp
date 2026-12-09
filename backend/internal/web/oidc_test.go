@@ -370,7 +370,7 @@ func TestPolicyPasskeyTrace(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		cookie := f.login(t, "alice")
+		cookie, bob := f.login(t, "alice"), f.login(t, "bob")
 		f.enrolTOTP(t, cookie)
 		k := f.addPasskey(t, cookie)
 		amr(cookie, "pwd otp mfa")
@@ -401,7 +401,7 @@ func TestPolicyPasskeyTrace(t *testing.T) {
 		if resp.StatusCode != 303 || resp.Header.Get("Location") != ret || next == "" || next == cookie {
 			t.Fatalf("step 3: %d %q", resp.StatusCode, resp.Header.Get("Location"))
 		}
-		if s := f.session(t, next).Session; s.AMR != "pwd otp hwk mfa" || s.Factors != "password totp passkey" || !s.AuthTime.Equal(before.AuthTime) {
+		if s := f.session(t, next).Session; s.AMR != "pwd otp hwk mfa" || s.Factors != "password totp passkey passkey_uv" || !s.AuthTime.Equal(before.AuthTime) {
 			t.Errorf("stepped up: %+v", s)
 		}
 		// 4. The code.
@@ -414,7 +414,6 @@ func TestPolicyPasskeyTrace(t *testing.T) {
 		}
 
 		// bob: TOTP only.
-		bob := f.login(t, "bob")
 		f.enrolTOTP(t, bob)
 		amr(bob, "pwd otp mfa")
 		resp = f.do(t, "GET", authorizeURL(), bob, nil)
@@ -436,7 +435,20 @@ func passkeyForm(t *testing.T, page string) (state, options string) {
 	return html.UnescapeString(st[1]), html.UnescapeString(op[1])
 }
 
-// TestSecondFactorWays: the no-factor notice names what is switched on (review M1).
+// waysOf is the requirement of a list of methods in the former form, "mail" for the fallback.
+func waysOf(on []string) directory.Requirement {
+	r := directory.Requirement{SecondFactor: true, Methods: []string{}}
+	for _, m := range on {
+		if m == "mail" {
+			r.MailFallback = true
+		} else {
+			r.Methods = append(r.Methods, m)
+		}
+	}
+	return r
+}
+
+// TestSecondFactorWays: the no-factor notice names what the requirement counts (review M1).
 func TestSecondFactorWays(t *testing.T) {
 	for _, c := range []struct {
 		on   []string
@@ -447,7 +459,7 @@ func TestSecondFactorWays(t *testing.T) {
 		{[]string{"passkey", "mail"}, "Add a passkey, or use a code by mail."},
 		{[]string{"mail"}, "Use a code by mail."},
 	} {
-		if got := secondFactorWays(directory.SignInPolicy{SecondFactors: c.on}); got != c.want {
+		if got := secondFactorWays(waysOf(c.on)); got != c.want {
 			t.Errorf("%v: %q", c.on, got)
 		}
 	}

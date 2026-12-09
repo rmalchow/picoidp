@@ -3,7 +3,7 @@
 {{define "content"}}{{with .Enrol}}
 <h1>{{template "heading" .}}</h1>
 {{if .Optional}}<p class="lede">You used a recovery code. Set up your new phone or key now, or skip it.</p>
-{{else if .Required}}<p class="lede">This server requires {{if .OnlyPasskey}}a passkey{{else}}a second step after your password: a code from your phone or a passkey{{end}}.</p>
+{{else if .Required}}<p class="lede">{{if .OnlyPasskey}}A passkey is required.{{else}}A second step after your password is required.{{end}}</p>
 {{end}}{{template "messages" $}}<form method="post" action="/login/enrol" class="choices">
 {{if .TOTP}}  <button type="submit" name="choice" value="totp">Add an authenticator app</button>
 {{end}}{{if .Passkey}}  <button type="submit" name="choice" value="passkey"{{if .TOTP}} class="secondary"{{end}}>Add a passkey</button>

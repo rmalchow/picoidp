@@ -41,9 +41,14 @@ export interface MfaOverview {
   totp: { created_at: string } | null;
   passkeys: PasskeyInfo[];
   recovery_codes: number;
-  /** The second-factor methods that count, in canonical order (totp, passkey, mail); empty: the password alone suffices. */
-  second_factors: string[];
-  passkey_sign_in: boolean;
+  /** Whether the server's setting requires a second factor (My profile and the applications that add nothing). */
+  second_factor_required: boolean;
+  /** The server's second-factor methods, in canonical order (totp, passkey); empty: none to add. */
+  second_factor_methods: string[];
+  /** Whether a mailed code stands in for a user holding no factor that counts. */
+  mail_fallback: boolean;
+  /** Whether a passkey with user verification may sign in on its own. */
+  passkey_first_factor: boolean;
   /** Until when the session's last proof of a held factor lets it remove; absent without one. */
   proved_until?: string;
 }

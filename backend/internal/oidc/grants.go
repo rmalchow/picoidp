@@ -43,8 +43,8 @@ func (s *Service) deleteGrant(ctx context.Context, id uuid.UUID) error {
 
 // grantAlive checks what every use of a grant checks: the user is active and admitted, and an
 // online grant's session is still valid (alive; when not, the grant is revoked); and the
-// grant's stored factor kinds meet the sign-in setting in force (meets; when not, the use is
-// refused but the grant kept, sign-in-methods design.md Decision 3). It returns the user and their groups.
+// grant's stored factor kinds meet the client's effective requirement now (meets; when not, the
+// use is refused but the grant kept, sign-in-requirement design.md Decision 4). It returns the user and their groups.
 func (s *Service) grantAlive(ctx context.Context, c directory.Client, g grant) (alive, meets bool, u directory.User, groups []directory.Group, err error) {
 	ok, u, groups, err := Admitted(s.db.WithContext(ctx), c, g.UserID, s.now())
 	if err != nil || !ok {
@@ -59,7 +59,7 @@ func (s *Service) grantAlive(ctx context.Context, c directory.Client, g grant) (
 	if err != nil {
 		return false, false, u, nil, err
 	}
-	return true, pol.Meets(g.Factors, directory.NeedSetting), u, groups, nil
+	return true, requirementFor(pol, c).Meets(g.Factors), u, groups, nil
 }
 
 // refreshExpiry is the end of a refresh token issued now for g.

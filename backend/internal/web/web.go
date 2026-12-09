@@ -71,7 +71,7 @@ var iconLicence string
 var pages = func() map[string]*template.Template {
 	m := map[string]*template.Template{}
 	for _, name := range []string{"login", "login-password", "mfa", "logout", "code", "password-new", "notice", "signup", "signup-confirm", "attributions",
-		"enrol", "enrol-totp", "enrol-passkey", "recovery"} {
+		"enrol", "enrol-totp", "enrol-passkey", "recovery", "unavailable"} {
 		files := []string{"templates/layout.html", "templates/" + name + ".html"}
 		if name == "login" || name == "login-password" {
 			files = append(files, "templates/passkey-signin.html") // the sign-in pages' passkey form
@@ -143,7 +143,7 @@ func Mount(d Deps) Mounts {
 	}
 	h.profileBuilt, h.adminBuilt = profile != nil, admin != nil
 	if d.Auth != nil {
-		d.Auth.Need = h.needFor
+		d.Auth.Requirement = h.requirementOf
 	}
 	site := d.Docs
 	if site == nil {
@@ -166,6 +166,7 @@ func Mount(d Deps) Mounts {
 			"POST /login/password-new":  h.newPassword,
 			"GET /account":              h.account,
 			"GET /login/mfa":            h.mfaForm,
+			"GET /login/unavailable":    h.unavailable,
 			"POST /login/mfa":           h.mfa,
 			"POST /login/passkey":       h.passkeyLogin,
 			"GET /login/enrol":          h.enrolForm,
@@ -378,7 +379,7 @@ type view struct {
 	Refresh      string            // notice page: a same-origin address the page loads at once
 	Action       string            // sign-out form: the action, "" for /logout
 	Hidden       map[string]string // sign-out form: hidden fields (RP-initiated logout)
-	Requires     string            // second-factor page: who requires the passkey ("This application"), or the factor of a step-up
+	Requires     string            // second-factor page: who requires the passkey ("This application"), or the factor of a step-up; the "can't sign in" page: the application
 	StepUp       bool              // second-factor page: the step-up of a session, for Return
 	Signup       *signupView       // sign-in page: the link to sign up; sign-up pages: the form
 	Attributions *attributionsView // the attributions page

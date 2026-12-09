@@ -73,7 +73,7 @@ func (h *handler) renderPassword(w http.ResponseWriter, r *http.Request, status 
 // withPasskey adds the passkey sign-in and its hint to a sign-in page's view, while passkeys may
 // sign in on their own; a refused passkey answer's error says the hint too.
 func (h *handler) withPasskey(r *http.Request, v *view) {
-	po, err := h.auth.LoginPasskeyOptions(r.Context())
+	po, err := h.auth.LoginPasskeyOptions(r.Context(), v.Return)
 	if err == nil {
 		v.Passkey, v.PasskeyHint = &po, msgPasskeyHint
 		if v.Error == msgPasskeyFailed {
@@ -83,6 +83,26 @@ func (h *handler) withPasskey(r *http.Request, v *view) {
 	if err != nil && !errors.Is(err, auth.ErrPasskeyOff) { // ErrPasskeyOff: not offered here
 		h.log.ErrorContext(r.Context(), "passkey options", "error", err)
 	}
+}
+
+// unavailable is GET /login/unavailable: a sign-in whose flow does not meet its return target's
+// requirement and has nothing to offer ends here, with no session (sign-in-requirement design.md
+// Decision 7). The page names the application of the return target and leads back to sign-in.
+func (h *handler) unavailable(w http.ResponseWriter, r *http.Request, st *state) {
+	ret := safeReturn(r.URL.Query().Get("return"))
+	v := &view{st: st, Return: ret, Requires: "this application"}
+	if q, ok := authorizeQuery(ret); ok && h.oidc != nil {
+		c, ok, err := h.oidc.Identify(r.Context(), q)
+		switch {
+		case err != nil:
+			h.log.ErrorContext(r.Context(), "client not read", "error", err)
+		case ok && c.ID == directory.AdminClientID:
+			v.Requires = "the administration"
+		case ok:
+			v.Requires = c.Name
+		}
+	}
+	h.render(w, r, http.StatusForbidden, "unavailable", v)
 }
 
 // login is POST /login. The first page posts the name alone: it starts the sign-in flow, whose
@@ -126,6 +146,11 @@ func (h *handler) continueFlow(w http.ResponseWriter, out auth.Outcome, ret stri
 		clearSignIn(w)
 		setCookie(w, out.Cookie)
 		redirect(w, safeReturn(ret))
+		return
+	}
+	if out.Next == auth.NextUnavailable {
+		clearSignIn(w)
+		redirect(w, auth.NextUnavailable+"?return="+url.QueryEscape(safeReturn(ret)))
 		return
 	}
 	setSignIn(w, out.Flow)

@@ -15,29 +15,29 @@ import (
 
 const stepUpPurpose = "passkey-stepup"
 
-// StepUpFactors describes the step-up of cur for the second-factor page: the factors of cur's
-// user that count under the sign-in setting in force (those of a method switched on), with fresh
-// passkey options bound to cur's session.
-func (s *Service) StepUpFactors(ctx context.Context, cur *Current) (Pending, error) {
-	pol, err := s.dir.Policy(ctx)
+// StepUpFactors describes the step-up of cur for the return target ret on the second-factor page:
+// the factors of cur's user that count for ret's requirement, with fresh passkey options bound to
+// cur's session.
+func (s *Service) StepUpFactors(ctx context.Context, cur *Current, ret string) (Pending, error) {
+	req, _, err := s.requirement(ctx, ret)
 	if err != nil {
 		return Pending{}, err
 	}
-	o, err := s.held(ctx, cur.User.ID, pol, true)
+	o, err := s.held(ctx, cur.User.ID, req, true)
 	if err != nil {
 		return Pending{}, err
 	}
 	return s.factors(ctx, cur.User, o, stepUpPurpose, assertState{Session: cur.Session.ID})
 }
 
-// StepUp tops up cur, whose cookie is cookie, with the factor f, one that counts under the
-// sign-in setting in force. A correct factor replaces the session by a new one of the same user
+// StepUp tops up cur, whose cookie is cookie, with the factor f, one that counts for the
+// requirement of the return target ret. A correct factor replaces the session by a new one of the same user
 // with the old authentication time, the methods and factor kinds of both, and returns its
 // cookie; the old session's sign-ins move to it as on any sign-in in the same browser. A wrong
 // factor, or one that does not count, is ErrWrongCode and changes nothing; a throttled attempt is
 // a *ThrottledError. Throttled, counted and audited as the second-factor step. Only a session
 // holding the password steps up.
-func (s *Service) StepUp(ctx context.Context, cur *Current, cookie string, f Factor, requester Requester) (string, error) {
+func (s *Service) StepUp(ctx context.Context, cur *Current, cookie, ret string, f Factor, requester Requester) (string, error) {
 	u := cur.User
 	acct, addr := "", AddrKey(requester.Addr)
 	if f.Method != MethodPasskey {
@@ -50,11 +50,11 @@ func (s *Service) StepUp(ctx context.Context, cur *Current, cookie string, f Fac
 		s.failed(ctx, stepSecondFactor, &u, map[string]any{"factor": factorName(f.Method)})
 		return "", ErrWrongCode
 	}
-	pol, err := s.dir.Policy(ctx)
+	req, _, err := s.requirement(ctx, ret)
 	if err != nil {
 		return "", err
 	}
-	o, err := s.held(ctx, u.ID, pol, true)
+	o, err := s.held(ctx, u.ID, req, true)
 	if err != nil {
 		return "", err
 	}
@@ -69,6 +69,7 @@ func (s *Service) StepUp(ctx context.Context, cur *Current, cookie string, f Fac
 		method string
 		kinds  string
 		kind   = directory.FactorTOTP
+		uvKind string
 	)
 	gdb := s.db.WithContext(ctx)
 	switch f.Method {
@@ -82,6 +83,9 @@ func (s *Service) StepUp(ctx context.Context, cur *Current, cookie string, f Fac
 		var pk directory.PasskeyKind
 		pk, ok, err = s.checkPasskey(ctx, u, stepUpPurpose, assertState{Session: cur.Session.ID}, f.State, f.Credential)
 		method, kinds, kind = "hwk", pk.String(), directory.FactorPasskey
+		if ok && verified(pk) {
+			uvKind = directory.FactorPasskeyUV
+		}
 	}
 	if err != nil {
 		return "", err
@@ -91,7 +95,7 @@ func (s *Service) StepUp(ctx context.Context, cur *Current, cookie string, f Fac
 	}
 	s.throttle.Succeeded(acct, addr)
 	s.count(stepSecondFactor, "success")
-	m := methods{AMR: unionMethods(cur.Session.AMR, method, "mfa"), Passkeys: kinds, Factors: cur.Session.Factors.With(kind), StepUp: true, ProvedAt: s.ts()}
+	m := methods{AMR: unionMethods(cur.Session.AMR, method, "mfa"), Passkeys: kinds, Factors: cur.Session.Factors.With(kind, uvKind), StepUp: true, ProvedAt: s.ts()}
 	if f.Method == MethodRecovery {
 		// A recovery code alone proves nothing (it needs a confirm code, which the step-up does
 		// not ask): the session keeps the proof it had.

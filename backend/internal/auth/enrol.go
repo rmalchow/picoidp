@@ -7,6 +7,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
@@ -24,7 +25,7 @@ import (
 const (
 	KindTOTP    = "totp"
 	KindPasskey = "passkey"
-	KindMail    = "mail" // "Email me a code instead": Code by mail as the second factor
+	KindMail    = "mail" // "Email me a code instead": the mail fallback as the second factor
 )
 
 var errNotOffered = errors.New("auth: this enrolment is not offered")
@@ -33,12 +34,17 @@ var errNotOffered = errors.New("auth: this enrolment is not offered")
 type enrolPlan struct {
 	Password    bool     // a password first
 	Kinds       []string // the factors offered, one of which is added (or, for mail, used)
-	Optional    bool     // "Not now": a replacement after a recovery code where the setting is met
-	Required    bool     // the flow's factors do not meet what its return target needs
-	OnlyPasskey bool     // Passkey is the only second-factor method on
+	Optional    bool     // "Not now": a replacement after a recovery code where the requirement is met
+	Required    bool     // the flow's factors do not meet its return target's requirement
+	OnlyPasskey bool     // a passkey is the requirement's only method
+	UV          bool     // the requirement asks user verification of a passkey
 	first       bool     // the user holds no TOTP secret and no passkey
-	noneCounts  bool     // the user holds no TOTP secret or passkey of a method switched on
+	noneCounts  bool     // the user holds no TOTP secret or passkey of the requirement's methods
 }
+
+// Unavailable reports a flow that does not meet its requirement and has nothing to offer: it ends
+// without a session (sign-in-requirement design.md Decision 7).
+func (p enrolPlan) Unavailable() bool { return p.Required && !p.Password && !p.Any() }
 
 // Any reports a factor to add.
 func (p enrolPlan) Any() bool { return len(p.Kinds) > 0 }
@@ -73,7 +79,7 @@ const RecentCodeWindow = 5 * time.Minute
 
 // recentCodeCounts reports a sign-in or confirm code accepted in this flow, within RecentCodeWindow,
 // standing in for "Email me a code instead" (mail-code-carries-over): only where the enrolment step
-// would offer it because the need is unmet, before the user chose a factor, outside enrolment links
+// would offer it because the requirement is unmet, before the user chose a factor, outside enrolment links
 // but proof, and not after a recovery code.
 func (s *Service) recentCodeCounts(st flowState, p enrolPlan) bool {
 	return st.M != 0 && p.Required && !p.Password && slices.Contains(p.Kinds, KindMail) &&
@@ -81,23 +87,31 @@ func (s *Service) recentCodeCounts(st flowState, p enrolPlan) bool {
 		s.ts().Sub(time.UnixMicro(st.M)) < RecentCodeWindow
 }
 
-// required is what the return target ret needs: the Need hook's answer (set by the web layer:
-// the setting, with mfa from acr_values, for what the setting governs), NeedNone without the hook.
-func (s *Service) required(ctx context.Context, ret string) (directory.Need, error) {
-	if s.Need == nil {
-		return directory.NeedNone, nil
+// requirement is the effective requirement of the return target ret, with the setting in force:
+// the Requirement hook's answer (set by the web layer), and without the hook (tests) the server's
+// methods with nothing required.
+func (s *Service) requirement(ctx context.Context, ret string) (directory.Requirement, directory.SignInPolicy, error) {
+	pol, err := s.dir.Policy(ctx)
+	if err != nil {
+		return directory.Requirement{}, pol, err
 	}
-	return s.Need(ctx, ret)
+	if s.Requirement == nil {
+		r := pol.Floor()
+		r.SecondFactor = false
+		return r, pol, nil
+	}
+	r, err := s.Requirement(ctx, ret)
+	return r, pol, err
 }
 
-// plan decides what the flow st of u adds (sign-in-methods design.md Decision 4): a password when
-// an enrolment link asks for one, or when the user has none and passkeys may not sign in on their
-// own (or the user has no passkey); what an enrolment link asks for, of the methods switched on (a mail code too
-// for "second-factor", on the terms below);
-// when the flow's factors do not meet what the return target needs, a factor of a method
-// switched on, or a mail code where Code by mail is on and the user holds no TOTP secret and no
-// passkey of a method switched on (one holding only factors switched off would be stuck
-// otherwise); and after a recovery code, a replacement, optional when the setting is met.
+// plan decides what the flow st of u adds (sign-in-requirement design.md Decisions 7, 8): a
+// password when an enrolment link asks for one, or when the user has none and has no passkey or
+// the return target's requirement accepts no passkey alone; what an enrolment link asks for, while
+// its method is among the server's (for "second-factor" the requirement's methods, and the mail
+// code on the terms below); when the flow's factors do not meet the requirement, a factor of its
+// methods, or the mail code where it accepts the mail fallback and the user holds no factor that
+// counts for it (one holding only factors that do not count would be stuck otherwise); and after a
+// recovery code, a replacement, optional when the requirement is met.
 func (s *Service) plan(ctx context.Context, u directory.User, st flowState) (enrolPlan, error) {
 	var p enrolPlan
 	gdb := s.db.WithContext(ctx)
@@ -113,21 +127,21 @@ func (s *Service) plan(ctx context.Context, u directory.User, st flowState) (enr
 	if err != nil {
 		return p, err
 	}
-	pol, err := s.dir.Policy(ctx)
-	if err != nil {
-		return p, err
-	}
-	need, err := s.required(ctx, st.R)
+	req, pol, err := s.requirement(ctx, st.R)
 	if err != nil {
 		return p, err
 	}
 	p.first = totp == 0 && !keys
-	p.noneCounts = !(totp > 0 && pol.On(directory.MethodTOTP)) && !(keys && pol.On(directory.MethodPasskey))
-	p.Password = st.E == EnrolPassword || (hash == "" && (!pol.PasskeySignIn || !keys))
-	p.OnlyPasskey = slices.Equal(pol.SecondFactors, []string{directory.MethodPasskey})
+	p.noneCounts = !(totp > 0 && req.Has(directory.MethodTOTP)) && !(keys && req.Has(directory.MethodPasskey))
+	p.Password = st.E == EnrolPassword || (hash == "" && (!req.PasskeyAlone || !keys))
+	p.OnlyPasskey = slices.Equal(req.Methods, []string{directory.MethodPasskey})
+	p.UV = req.UV
+	// The mail code stands in only for a user holding nothing that counts, never where the
+	// application's own methods share none with the server's.
+	mail := req.MailFallback && p.noneCounts && !req.Disjoint
 	var enabled, wish []string
 	for _, k := range []string{KindTOTP, KindPasskey} {
-		if pol.On(k) {
+		if req.Has(k) {
 			enabled = append(enabled, k)
 		}
 	}
@@ -137,15 +151,15 @@ func (s *Service) plan(ctx context.Context, u directory.User, st flowState) (enr
 	}
 	switch st.E {
 	case EnrolTOTP, EnrolPasskey:
-		if pol.On(st.E) {
+		if pol.Allows(st.E) {
 			wish = []string{st.E}
 		}
 	case EnrolSecondFactor:
 		// Met once the flow has a second factor that counts: "Email me a code instead" completes
 		// the sign-in with the mailed code rather than coming back here.
-		if !pol.Counts(factors) {
+		if !req.Counts(factors) {
 			wish = slices.Clone(enabled)
-			if pol.On(directory.MethodMail) && p.noneCounts {
+			if mail {
 				wish = append(wish, KindMail)
 			}
 		}
@@ -153,9 +167,9 @@ func (s *Service) plan(ctx context.Context, u directory.User, st flowState) (enr
 	switch {
 	case len(wish) > 0:
 		p.Kinds = wish
-	case !pol.Meets(factors, need):
+	case !req.Meets(factors):
 		p.Kinds, p.Required = slices.Clone(enabled), true
-		if pol.On(directory.MethodMail) && p.noneCounts {
+		if mail {
 			p.Kinds = append(p.Kinds, KindMail)
 		}
 	case st.Y:
@@ -381,14 +395,18 @@ type PasskeyCreation struct {
 // BeginEnrolPasskey returns registration options for a flow whose enrolment offers a passkey,
 // bound to the flow.
 func (s *Service) BeginEnrolPasskey(ctx context.Context, flow string) (PasskeyCreation, FlowPage, error) {
-	st, u, _, err := s.enrolStep(ctx, flow, KindPasskey)
+	st, u, pl, err := s.enrolStep(ctx, flow, KindPasskey)
 	if errors.Is(err, errNotOffered) {
 		err = ErrPendingInvalid
 	}
 	if err != nil {
 		return PasskeyCreation{}, FlowPage{}, err
 	}
-	opts, state, err := s.beginRegistration(ctx, u, registerState{Flow: st.F})
+	uv := uvRegister
+	if pl.UV {
+		uv = protocol.VerificationRequired
+	}
+	opts, state, err := s.beginRegistration(ctx, u, registerState{Flow: st.F}, uv)
 	if err != nil {
 		return PasskeyCreation{}, FlowPage{}, err
 	}
@@ -399,7 +417,7 @@ func (s *Service) BeginEnrolPasskey(ctx context.Context, flow string) (PasskeyCr
 // EnrolPasskey verifies the browser's answer to state, stores the passkey named name and
 // completes the sign-in, as EnrolTOTP does. Lost passkeys are never removed here.
 func (s *Service) EnrolPasskey(ctx context.Context, flow, name, state string, credential []byte, requester Requester, prevCookie string) (Enrolled, string, error) {
-	st, u, _, err := s.enrolStep(ctx, flow, KindPasskey)
+	st, u, pl, err := s.enrolStep(ctx, flow, KindPasskey)
 	if errors.Is(err, errNotOffered) {
 		err = ErrPendingInvalid
 	}
@@ -410,11 +428,18 @@ func (s *Service) EnrolPasskey(ctx context.Context, flow, name, state string, cr
 	if err != nil {
 		return Enrolled{}, st.R, err
 	}
+	if pl.UV && !uv {
+		// Where the requirement asks user verification, an answer without it adds nothing.
+		return Enrolled{}, st.R, ErrPasskeyFailed
+	}
 	pol, err := s.dir.Policy(ctx)
 	if err != nil {
 		return Enrolled{}, st.R, err
 	}
 	m := enrolled(st, "hwk", directory.FactorPasskey, s.ts())
+	if uv {
+		m.Factors = m.Factors.With(directory.FactorPasskeyUV)
+	}
 	m.Passkeys = kindOf(p, uv).String()
 	var codes []string
 	cookie, err := s.completeLogin(ctx, u, st.S, m, s.ts(), requester, prevCookie, func(tx *gorm.DB) error {
@@ -432,7 +457,7 @@ func (s *Service) EnrolPasskey(ctx context.Context, flow, name, state string, cr
 		return Enrolled{}, st.R, err
 	}
 	s.SettingsChanged(u)
-	return Enrolled{Cookie: cookie, Codes: codes, PINHint: pol.PasskeySignIn && !uv}, st.R, nil
+	return Enrolled{Cookie: cookie, Codes: codes, PINHint: pol.PasskeyFirstFactor && !uv}, st.R, nil
 }
 
 // enrolled are the methods of a flow st after enrolling a factor of method (otp or hwk) of the

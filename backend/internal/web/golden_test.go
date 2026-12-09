@@ -49,6 +49,7 @@ func goldenViews() map[string]struct {
 		"password-new":        {"password-new", &view{Flow: &auth.FlowPage{Return: "/profile/", Name: "alice"}, Login: "alice", Error: msgMismatch, Field: "repeat"}},
 		"notice":              {"notice", &view{Notice: msgFormExpired}},
 		"notice-with-link":    {"notice", &view{st: signedIn, Notice: msgInvalidLink, Link: "/signup", LinkText: "Sign up again"}},
+		"unavailable":         {"unavailable", &view{Return: "/oauth2/authorize?client_id=wiki&state=x", Requires: "Team wiki"}},
 	}
 }
 

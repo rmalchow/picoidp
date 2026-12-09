@@ -466,7 +466,7 @@ func TestPasskeyAloneConfirm(t *testing.T) {
 			t.Fatal(err)
 		}
 		f.unverify(t)
-		po, err := f.s.LoginPasskeyOptions(ctx)
+		po, err := f.s.LoginPasskeyOptions(ctx, "")
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -48,7 +48,7 @@ func (s *Service) AddTOTPForTest(ctx context.Context, u directory.User) (string,
 // AddPasskeyForTest registers a passkey named name for u with the answer register gives to the
 // registration options, and returns it with the recovery codes issued with a first second factor.
 func (s *Service) AddPasskeyForTest(ctx context.Context, u directory.User, name string, register func(*protocol.CredentialCreation) []byte) (Passkey, []string, error) {
-	opts, state, err := s.beginRegistration(ctx, u, registerState{})
+	opts, state, err := s.beginRegistration(ctx, u, registerState{}, uvRegister)
 	if err != nil {
 		return Passkey{}, nil, err
 	}

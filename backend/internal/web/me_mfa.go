@@ -75,10 +75,13 @@ func (h *handler) getMFA(w http.ResponseWriter, r *http.Request, m me) {
 		TOTP          *totpOut     `json:"totp"`
 		Passkeys      []passkeyOut `json:"passkeys"`
 		RecoveryCodes int          `json:"recovery_codes"`
-		SecondFactors []string     `json:"second_factors"`
-		PasskeySignIn bool         `json:"passkey_sign_in"`
+		Required      bool         `json:"second_factor_required"`
+		Methods       []string     `json:"second_factor_methods"`
+		MailFallback  bool         `json:"mail_fallback"`
+		PasskeyAlone  bool         `json:"passkey_first_factor"`
 		ProvedUntil   *time.Time   `json:"proved_until,omitempty"`
-	}{Password: pw[uid], Passkeys: []passkeyOut{}, RecoveryCodes: left, SecondFactors: pol.SecondFactors, PasskeySignIn: pol.PasskeySignIn}
+	}{Password: pw[uid], Passkeys: []passkeyOut{}, RecoveryCodes: left, Required: pol.SecondFactorRequired,
+		Methods: orNone(pol.SecondFactorMethods), MailFallback: pol.MailFallback, PasskeyAlone: pol.PasskeyFirstFactor}
 	if created != nil {
 		out.TOTP = &totpOut{CreatedAt: *created}
 	}

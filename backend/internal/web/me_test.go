@@ -65,6 +65,7 @@ func TestMe(t *testing.T) {
 		admin, _ := dir.UserByLogin(ctx, "admin")
 		s := &site{mux: http.NewServeMux()}
 		Mount(Deps{Auth: a, Dir: dir, Access: acl, Log: log, Profile: testApp}).Base(s.mux)
+		setRequired(t, dir, false) // My profile follows the server's setting; these sign in with the password alone
 
 		pw := "correct horse battery"
 		hash, _ := hasher.Hash(ctx, pw)

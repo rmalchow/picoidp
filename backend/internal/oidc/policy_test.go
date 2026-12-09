@@ -16,14 +16,41 @@ import (
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
 )
 
-// setSecondFactors sets the server-wide second-factor methods (none for no argument).
+// setSecondFactors sets the server's setting as the former list of methods ms did, "mail" for
+// the mail fallback (design.md Decision 2): a second factor required unless ms is empty.
 func (f *fx) setSecondFactors(ms ...string) {
 	f.t.Helper()
-	if ms == nil {
-		ms = []string{}
+	methods, mail := []string{}, false
+	for _, m := range ms {
+		if m == "mail" {
+			mail = true
+		} else {
+			methods = append(methods, m)
+		}
 	}
-	if _, err := f.dir.UpdatePolicy(ctx, directory.System, directory.PolicyPatch{
-		SecondFactors: directory.Change[[]string]{Set: true, Value: &ms}}, nil); err != nil {
+	required := len(ms) > 0
+	f.setPolicy(directory.PolicyPatch{
+		SecondFactorMethods:  directory.Change[[]string]{Set: true, Value: &methods},
+		SecondFactorRequired: directory.Change[bool]{Set: true, Value: &required},
+		MailFallback:         directory.Change[bool]{Set: true, Value: &mail}})
+}
+
+// adminRequires configures admin_require_second_factor as on, as IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR
+// does (design.md Decision 5).
+func (f *fx) adminRequires(on bool) {
+	f.t.Helper()
+	if err := f.dir.Configure(ctx, &directory.Configured{Default: directory.ConfiguredScope{
+		Settings: directory.Settings{Policy: directory.Policy{AdminRequireSecondFactor: &on}},
+		Source:   map[string]string{"admin_require_second_factor": "IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR"},
+	}}); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+// setPolicy applies p to the server's setting.
+func (f *fx) setPolicy(p directory.PolicyPatch) {
+	f.t.Helper()
+	if _, err := f.dir.UpdatePolicy(ctx, directory.System, p, nil); err != nil {
 		f.t.Fatal(err)
 	}
 }
@@ -32,7 +59,7 @@ func (f *fx) setSecondFactors(ms ...string) {
 func (f *fx) passkeySignIn(on bool) {
 	f.t.Helper()
 	if _, err := f.dir.UpdatePolicy(ctx, directory.System, directory.PolicyPatch{
-		PasskeySignIn: directory.Change[bool]{Set: true, Value: &on}}, nil); err != nil {
+		PasskeyFirstFactor: directory.Change[bool]{Set: true, Value: &on}}, nil); err != nil {
 		f.t.Fatal(err)
 	}
 }
@@ -121,9 +148,8 @@ func TestAuthorizeFactors(t *testing.T) {
 		f.passkeySignIn(false)
 
 		// The built-in second factors: authenticator app and passkey.
-		if _, err := f.dir.UpdatePolicy(ctx, directory.System, directory.PolicyPatch{SecondFactors: directory.Change[[]string]{Set: true}}, nil); err != nil {
-			t.Fatal(err)
-		}
+		f.setPolicy(directory.PolicyPatch{SecondFactorMethods: directory.Change[[]string]{Set: true},
+			SecondFactorRequired: directory.Change[bool]{Set: true}, MailFallback: directory.Change[bool]{Set: true}})
 		outcome("built-in, no factor", f.authorize(f.wiki, pwd), SecondFactorNeeded, false)
 		f.addTOTP()
 		outcome("built-in, totp user", f.authorize(f.wiki, pwd), StepUp, false)
@@ -144,7 +170,8 @@ func TestAuthorizeFactors(t *testing.T) {
 		}
 		outcome("idp-admin", f.authorize(admin, otp()), StepUp, false)
 
-		// max_age=0 forces the sign-in before the setting is read.
+		// max_age=0 forces the sign-in: the setting is read once, for the requirement's
+		// unmeetable case only (sign-in-requirement design.md Decision 4).
 		var reads atomic.Int64
 		name := "test:count_policy"
 		if err := gdb.Callback().Query().After("gorm:query").Register(name, func(db *gorm.DB) {
@@ -155,7 +182,7 @@ func TestAuthorizeFactors(t *testing.T) {
 			t.Fatal(err)
 		}
 		outcome("max_age=0", f.authorize(f.wiki, otp(), "max_age", "0"), SignIn, false)
-		if reads.Load() != 0 {
+		if reads.Load() > 1 {
 			t.Errorf("max_age=0 read the setting %d times", reads.Load())
 		}
 		_ = gdb.Callback().Query().Remove(name)

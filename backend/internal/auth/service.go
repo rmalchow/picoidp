@@ -78,11 +78,12 @@ type Service struct {
 	// Approvers, set by main to access.Holders(write), lists the active users who may approve
 	// the new user userID (self-signup design.md Decision 10). Unset, nobody is mailed.
 	Approvers func(ctx context.Context, userID uuid.UUID) ([]uuid.UUID, error)
-	// Need, set by the web layer, is what a sign-in for the return target ret needs: the sign-in
-	// setting, with mfa demanded by acr_values, for what the setting governs, else NeedNone. The
-	// enrolment step adds what it needs and the user lacks (enrolment-in-sign-in design.md).
-	// Unset, nothing is needed.
-	Need func(ctx context.Context, ret string) (directory.Need, error)
+	// Requirement, set by the web layer, is the effective requirement of the return target ret
+	// (sign-in-requirement design.md Decision 4): an authorization request's client's, with mfa
+	// from acr_values, else the server's setting. The second-factor step offers its methods and
+	// the enrolment step adds what it requires and the user lacks. Unset (tests), the server's
+	// methods count and nothing is required.
+	Requirement func(ctx context.Context, ret string) (directory.Requirement, error)
 	// Stats, set by main, counts sign-in events per hour (sign-in-statistics design.md
 	// Decision 5). Unset (nil), nothing is counted.
 	Stats *stats.Counter

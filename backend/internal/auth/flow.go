@@ -52,6 +52,7 @@ const (
 	NextHeld        = "/login/mfa"
 	NextNewPassword = "/login/password-new"
 	NextEnrol       = "/login/enrol"
+	NextUnavailable = "/login/unavailable" // the account cannot sign in to the return target; the flow ends
 )
 
 // What an enrolment link (/login?enrol=…) asks to add after every held factor.

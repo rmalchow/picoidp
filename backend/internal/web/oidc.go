@@ -40,13 +40,13 @@ func (h *handler) authorize(w http.ResponseWriter, r *http.Request, st *state) {
 		redirect(w, "/login/mfa?return="+url.QueryEscape(res.URL))
 	case oidc.SecondFactorNeeded:
 		// The way on is an enrolment link back to the request (enrolment-in-sign-in design.md).
-		pol, err := h.dir.Policy(r.Context())
+		req, err := h.requirementOf(r.Context(), res.URL)
 		if err != nil {
 			h.fail(w, r, err)
 			return
 		}
 		v := &view{st: st,
-			Notice: res.ClientName + " requires two-step sign-in. " + secondFactorWays(pol),
+			Notice: res.ClientName + " requires two-step sign-in. " + secondFactorWays(req),
 			Link:   enrolLink(auth.EnrolSecondFactor, res.URL), LinkText: "Set up two-step sign-in"}
 		if res.Passkey {
 			v.Notice, v.Link, v.LinkText = res.ClientName+" requires a passkey. Add one.", enrolLink(auth.EnrolPasskey, res.URL), "Add a passkey"
@@ -65,20 +65,21 @@ func (h *handler) authorize(w http.ResponseWriter, r *http.Request, st *state) {
 	}
 }
 
-// secondFactorWays says what the second-factor methods switched on offer, as a sentence.
-func secondFactorWays(pol directory.SignInPolicy) string {
+// secondFactorWays says what the requirement's methods offer a user holding none of them, as a
+// sentence: what to add, and the mail code where its fallback applies.
+func secondFactorWays(req directory.Requirement) string {
 	var add []string
-	if pol.On(directory.MethodTOTP) {
+	if req.Has(directory.MethodTOTP) {
 		add = append(add, "an authenticator app")
 	}
-	if pol.On(directory.MethodPasskey) {
+	if req.Has(directory.MethodPasskey) {
 		add = append(add, "a passkey")
 	}
 	out := ""
 	if len(add) > 0 {
 		out = "Add " + strings.Join(add, " or ")
 	}
-	if pol.On(directory.MethodMail) {
+	if req.MailFallback {
 		if out == "" {
 			return "Use a code by mail."
 		}

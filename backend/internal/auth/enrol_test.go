@@ -15,9 +15,23 @@ import (
 	"gitlab.rand0m.me/share/idp/backend/internal/mail"
 )
 
-// needing makes every sign-in need n, as the web layer's hook does for what the setting governs.
-func (f *fixture) needing(n directory.Need) {
-	f.s.Need = func(context.Context, string) (directory.Need, error) { return n, nil }
+// needing makes every sign-in require the server's setting, with a second factor demanded when
+// mfa (acr_values=mfa), as the web layer's hook does.
+func (f *fixture) needing(mfa bool) {
+	f.requiring(func(p directory.SignInPolicy) directory.Requirement {
+		if mfa {
+			return p.Floor().WithMFA()
+		}
+		return p.Floor()
+	})
+}
+
+// requiring makes every sign-in require what req computes from the setting in force.
+func (f *fixture) requiring(req func(directory.SignInPolicy) directory.Requirement) {
+	f.s.Requirement = func(ctx context.Context, _ string) (directory.Requirement, error) {
+		p, err := f.dir.Policy(ctx)
+		return req(p), err
+	}
 }
 
 // enrolTOTPInFlow adds an authenticator in a flow waiting at its enrolment step.
@@ -56,7 +70,7 @@ func (f *fixture) enrolTOTPInFlow(t *testing.T, flow string) Enrolled {
 func TestEnrolSecondFactor(t *testing.T) {
 	each(t, func(t *testing.T, f *fixture) {
 		other := f.login(t, pw)
-		f.needing(directory.NeedSetting)
+		f.needing(false)
 		o, err := f.s.Login(ctx, "", "alice", pw, "/oauth2/authorize?client_id=crm", requester, "")
 		if err != nil || o.Next != NextCode {
 			t.Fatalf("password: %+v %v", o, err)
@@ -101,7 +115,7 @@ func TestEnrolSecondFactor(t *testing.T) {
 // TestEnrolTOTPRetry: a set-up state serves only its own flow, and none once the secret is stored.
 func TestEnrolTOTPRetry(t *testing.T) {
 	each(t, func(t *testing.T, f *fixture) {
-		f.needing(directory.NeedSetting)
+		f.needing(false)
 		atEnrol := func() string {
 			o, err := f.s.Login(ctx, "", "alice", pw, "/oauth2/authorize?client_id=crm", requester, "")
 			if err != nil || o.Next != NextCode {
@@ -137,7 +151,7 @@ func TestEnrolTOTPRetry(t *testing.T) {
 func TestEnrolAfterCode(t *testing.T) {
 	each(t, func(t *testing.T, f *fixture) {
 		f.carl(t)
-		f.needing(directory.NeedSetting)
+		f.needing(false)
 		o, err := f.s.StartSignIn(ctx, "carl", "/", requester)
 		if err != nil || o.Next != NextCode {
 			t.Fatal(o, err)
@@ -234,7 +248,7 @@ func TestEnrolPasskeyHint(t *testing.T) {
 		each(t, func(t *testing.T, f *fixture) {
 			f.passkeySignIn(t, alone)
 			f.secondFactors(t, "passkey")
-			f.needing(directory.NeedSetting)
+			f.needing(false)
 			o, err := f.s.Login(ctx, "", "alice", pw, "/", requester, "")
 			if err != nil || o.Next != NextCode {
 				t.Fatal(o, err)
@@ -282,7 +296,7 @@ func TestEnrolPasskeyHint(t *testing.T) {
 func TestMailSecondFactor(t *testing.T) {
 	each(t, func(t *testing.T, f *fixture) {
 		f.secondFactors(t, "totp", "mail")
-		f.needing(directory.NeedSetting)
+		f.needing(false)
 		o, err := f.s.Login(ctx, "", "alice", pw, "/oauth2/authorize?client_id=crm", requester, "")
 		if err != nil || o.Next != NextEnrol {
 			t.Fatalf("password: %+v %v", o, err)
@@ -318,8 +332,8 @@ func TestMailSecondFactor(t *testing.T) {
 			t.Fatalf("mail code: %+v %v", out, err)
 		}
 		s := f.cur(t, out.Cookie).Session
-		pol := directory.SignInPolicy{SecondFactors: []string{"totp", "mail"}}
-		if s.AMR != "pwd mail" || s.Factors != "password mail" || pol.ACR(s.Factors) != "mfa" {
+		pol := directory.SignInPolicy{SecondFactorRequired: true, SecondFactorMethods: []string{"totp"}, MailFallback: true}
+		if s.AMR != "pwd mail" || s.Factors != "password mail" || pol.Floor().ACR(s.Factors) != "mfa" {
 			t.Errorf("session %q %q", s.AMR, s.Factors)
 		}
 
@@ -344,7 +358,7 @@ func TestMailSecondFactor(t *testing.T) {
 		// what is on (review M1: otherwise stuck).
 		seed, _ := f.enrolTOTP(t, f.current(t))
 		f.secondFactors(t, "passkey", "mail")
-		f.needing(directory.NeedSetting)
+		f.needing(false)
 		*f.clock = f.clock.Add(time.Minute)
 		o, err := f.s.Login(ctx, "", "alice", pw, "/", requester, "")
 		if err != nil || o.Next != NextHeld {
@@ -429,7 +443,7 @@ func TestStepUpRecoveryNoProof(t *testing.T) {
 		if err := f.gdb.Model(&Session{}).Where("user_id = ?", f.alice.ID).Update("proved_at", nil).Error; err != nil {
 			t.Fatal(err)
 		}
-		next, err := f.s.StepUp(ctx, f.cur(t, cookie), cookie, Factor{Method: MethodRecovery, Code: codes[0]}, requester)
+		next, err := f.s.StepUp(ctx, f.cur(t, cookie), cookie, "", Factor{Method: MethodRecovery, Code: codes[0]}, requester)
 		if err != nil || next == "" {
 			t.Fatal(next, err)
 		}
@@ -449,7 +463,7 @@ func TestMailSecondFactorLink(t *testing.T) {
 	toChooser := func(t *testing.T, f *fixture) string {
 		t.Helper()
 		cur := f.current(t) // signed in before the setting needs more
-		f.needing(directory.NeedMFA)
+		f.needing(true)
 		o, err := f.s.StartEnrolment(ctx, cur, "", EnrolSecondFactor, ret, requester)
 		for err == nil && o.Next != NextEnrol {
 			switch o.Next {
@@ -510,7 +524,7 @@ func TestRecentCodeCounts(t *testing.T) {
 	each(t, func(t *testing.T, f *fixture) {
 		f.carl(t)
 		f.secondFactors(t, "totp", "mail")
-		f.needing(directory.NeedSetting)
+		f.needing(false)
 		n := len(f.mail.sent)
 		o, err := f.s.StartSignIn(ctx, "carl", "/", requester)
 		if err != nil || o.Next != NextCode {
@@ -536,7 +550,7 @@ func TestRecentCodeCounts(t *testing.T) {
 	each(t, func(t *testing.T, f *fixture) {
 		f.carl(t)
 		f.secondFactors(t, "totp", "mail")
-		f.needing(directory.NeedSetting)
+		f.needing(false)
 		o, _ := f.s.StartSignIn(ctx, "carl", "/", requester)
 		o, _, err := f.s.EnterCode(ctx, o.Flow, f.lastCode(t), requester, "")
 		if err != nil {
@@ -555,7 +569,7 @@ func TestRecentCodeCounts(t *testing.T) {
 	each(t, func(t *testing.T, f *fixture) {
 		f.carl(t)
 		f.secondFactors(t, "totp")
-		f.needing(directory.NeedSetting)
+		f.needing(false)
 		n := len(f.mail.sent)
 		o, _ := f.s.StartSignIn(ctx, "carl", "/", requester)
 		o, _, err := f.s.EnterCode(ctx, o.Flow, f.lastCode(t), requester, "")
@@ -585,7 +599,7 @@ func TestRecentCodeCounts(t *testing.T) {
 	each(t, func(t *testing.T, f *fixture) {
 		f.unverify(t)
 		f.secondFactors(t, "totp", "mail")
-		f.needing(directory.NeedSetting)
+		f.needing(false)
 		n := len(f.mail.sent)
 		o, err := f.s.Login(ctx, "", "alice", pw, "/", requester, "")
 		if err != nil || o.Next != NextCode {
@@ -605,7 +619,7 @@ func TestRecentCodeCounts(t *testing.T) {
 	// A factor chosen before the (deferred) confirm code: still that factor.
 	each(t, func(t *testing.T, f *fixture) {
 		f.secondFactors(t, "totp", "mail")
-		f.needing(directory.NeedSetting)
+		f.needing(false)
 		o, _ := f.s.Login(ctx, "", "alice", pw, "/", requester, "")
 		c, _, err := f.s.ChooseEnrolment(ctx, o.Flow, KindTOTP, requester)
 		if err != nil || c.Next != NextCode {

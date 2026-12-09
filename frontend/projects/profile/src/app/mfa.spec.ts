@@ -5,7 +5,7 @@ import type { MfaOverview } from './me-api';
 import { Mfa, enrolLink, provedAt, recoveryCodesText, requiredBySetting } from './mfa';
 
 function overview(over: Partial<MfaOverview> = {}): MfaOverview {
-  return { password: true, totp: null, passkeys: [], recovery_codes: 0, second_factors: ['totp', 'passkey'], passkey_sign_in: false, ...over };
+  return { password: true, totp: null, passkeys: [], recovery_codes: 0, second_factor_required: true, second_factor_methods: ['totp', 'passkey'], mail_fallback: false, passkey_first_factor: false, ...over };
 }
 
 const key = (id: string) => ({ id, name: id, created_at: '2026-12-01T10:00:00Z', last_used_at: null, two_factors: false });
@@ -35,15 +35,15 @@ describe('requiredBySetting', () => {
   });
 
   it('counts only factors of enabled methods', () => {
-    const m = overview({ second_factors: ['passkey'], totp, passkeys: [key('a')] });
+    const m = overview({ second_factor_methods: ['passkey'], totp, passkeys: [key('a')] });
     expect(requiredBySetting(m, 'a')).toBe(true); // the authenticator app left does not count
     expect(requiredBySetting(m, 'totp')).toBe(false); // its method is off: removing it changes nothing
-    expect(requiredBySetting(overview({ second_factors: ['totp', 'mail'], totp, passkeys: [key('a')] }), 'totp')).toBe(true);
+    expect(requiredBySetting(overview({ second_factor_methods: ['totp'], mail_fallback: true, totp, passkeys: [key('a')] }), 'totp')).toBe(true);
   });
 
   it('never warns while no second factor is required', () => {
-    expect(requiredBySetting(overview({ second_factors: [], totp, passkeys: [key('a')] }), 'a')).toBe(false);
-    expect(requiredBySetting(overview({ second_factors: [], totp }), 'totp')).toBe(false);
+    expect(requiredBySetting(overview({ second_factor_required: false, totp, passkeys: [key('a')] }), 'a')).toBe(false);
+    expect(requiredBySetting(overview({ second_factor_required: false, totp }), 'totp')).toBe(false);
   });
 });
 

@@ -32,11 +32,20 @@ func kindOf(p Passkey, uv bool) directory.PasskeyKind { return directory.KindOf(
 // passkey sign-in without a password needs it, since it counts as both factors; at the second
 // step after the password any passkey counts, so it is not asked for; a registration prefers it,
 // so that a key with a PIN can later sign in alone.
+// Where the target's requirement asks user verification of a passkey (sign-in-requirement
+// design.md Decision 7), the second-factor step still prefers it (a PIN-less key answers by touch
+// and the enrolment step then offers what counts), while the step-up and registration require it.
 const (
 	uvPasswordless = protocol.VerificationRequired
-	uvSecondFactor = protocol.VerificationDiscouraged
+	uvSecondFactor = protocol.VerificationPreferred
+	uvStepUp       = protocol.VerificationDiscouraged
 	uvRegister     = protocol.VerificationPreferred
 )
+
+// verified reports a passkey answer of kind k that carried user verification.
+func verified(k directory.PasskeyKind) bool {
+	return k == directory.KindKeyUV || k == directory.KindSyncedUV
+}
 
 // newWebAuthn configures go-webauthn for the base host (mfa design.md Decision 8): the host name
 // without port as RP ID, the URL as is as the one origin, discoverable credentials, no
@@ -153,7 +162,7 @@ type registerState struct {
 }
 
 // beginRegistration is the registration options for u and their state, sealed with bind.
-func (s *Service) beginRegistration(ctx context.Context, u directory.User, bind registerState) (*protocol.CredentialCreation, string, error) {
+func (s *Service) beginRegistration(ctx context.Context, u directory.User, bind registerState, uv protocol.UserVerificationRequirement) (*protocol.CredentialCreation, string, error) {
 	w, err := s.waUserOf(s.db.WithContext(ctx), u)
 	if err != nil {
 		return nil, "", err
@@ -164,7 +173,7 @@ func (s *Service) beginRegistration(ctx context.Context, u directory.User, bind 
 	// WithAuthenticatorSelection replaces the whole struct: copy the configured one (resident key
 	// required) and change only the user verification.
 	sel := s.wa.Config.AuthenticatorSelection
-	sel.UserVerification = uvRegister
+	sel.UserVerification = uv
 	opts, data, err := s.wa.BeginRegistration(w, webauthn.WithAuthenticatorSelection(sel),
 		webauthn.WithExclusions(webauthn.Credentials(w.creds).CredentialDescriptors()))
 	if err != nil {
@@ -350,14 +359,15 @@ func (s *Service) sealAssertion(purpose string, bind assertState, opts *protocol
 	return PasskeyOptions{JSON: string(b), State: state}, err
 }
 
-// LoginPasskeyOptions starts a discoverable passkey sign-in (no user known yet), user
-// verification required. It is ErrPasskeyOff while passkeys may not sign in on their own.
-func (s *Service) LoginPasskeyOptions(ctx context.Context) (PasskeyOptions, error) {
-	pol, err := s.dir.Policy(ctx)
+// LoginPasskeyOptions starts a discoverable passkey sign-in (no user known yet) for the return
+// target ret, user verification required. It is ErrPasskeyOff while ret's requirement accepts no
+// passkey alone: passkeys may not sign in on their own, or its application refuses one.
+func (s *Service) LoginPasskeyOptions(ctx context.Context, ret string) (PasskeyOptions, error) {
+	ok, err := s.PasskeyAlone(ctx, ret)
 	if err != nil {
 		return PasskeyOptions{}, err
 	}
-	if !pol.PasskeySignIn {
+	if !ok {
 		return PasskeyOptions{}, ErrPasskeyOff
 	}
 	opts, data, err := s.wa.BeginDiscoverableLogin(webauthn.WithUserVerification(uvPasswordless))
@@ -367,9 +377,16 @@ func (s *Service) LoginPasskeyOptions(ctx context.Context) (PasskeyOptions, erro
 	return s.sealAssertion("passkey-login", assertState{}, opts, data)
 }
 
-// secondFactorOptions are request options for u's passkeys, user verification discouraged,
+// PasskeyAlone reports whether the requirement of the return target ret accepts a passkey alone:
+// passkey_first_factor is on and its application does not refuse it.
+func (s *Service) PasskeyAlone(ctx context.Context, ret string) (bool, error) {
+	req, _, err := s.requirement(ctx, ret)
+	return req.PasskeyAlone, err
+}
+
+// secondFactorOptions are request options for u's passkeys, with the user verification uv,
 // sealed under purpose with bind; nil when u has none.
-func (s *Service) secondFactorOptions(ctx context.Context, u directory.User, purpose string, bind assertState) (*PasskeyOptions, error) {
+func (s *Service) secondFactorOptions(ctx context.Context, u directory.User, purpose string, bind assertState, uv protocol.UserVerificationRequirement) (*PasskeyOptions, error) {
 	w, err := s.waUserOf(s.db.WithContext(ctx), u)
 	if err != nil {
 		return nil, err
@@ -377,7 +394,7 @@ func (s *Service) secondFactorOptions(ctx context.Context, u directory.User, pur
 	if len(w.creds) == 0 {
 		return nil, nil
 	}
-	opts, data, err := s.wa.BeginLogin(w, webauthn.WithUserVerification(uvSecondFactor))
+	opts, data, err := s.wa.BeginLogin(w, webauthn.WithUserVerification(uv))
 	if err != nil {
 		return nil, err
 	}
@@ -455,13 +472,13 @@ func (s *Service) PasskeyLogin(ctx context.Context, flow, state string, credenti
 	if key == nil || (carry.X != uuid.Nil && found.ID != carry.X) {
 		return wrong()
 	}
-	// The setting in force now and the UV flag of this answer, never the sealed request:
-	// checked before anything is recorded.
-	pol, err := s.dir.Policy(ctx)
+	// The setting in force now, for the return target, and the UV flag of this answer, never the
+	// sealed request: checked before anything is recorded.
+	alone, err := s.PasskeyAlone(ctx, ret)
 	if err != nil {
 		return Outcome{}, err
 	}
-	if !pol.PasskeySignIn || !parsed.Response.AuthenticatorData.Flags.HasUserVerified() {
+	if !alone || !parsed.Response.AuthenticatorData.Flags.HasUserVerified() {
 		return wrong()
 	}
 	m := methods{AMR: "hwk mfa", Passkeys: kindOf(*key, true).String(), Factors: directory.FactorPasskeyAlone}

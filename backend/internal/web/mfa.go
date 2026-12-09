@@ -43,11 +43,11 @@ func (h *handler) stepUpTarget(w http.ResponseWriter, r *http.Request, st *state
 		return "", false
 	}
 	target = safeReturn(ret)
-	pol, err := h.dir.Policy(r.Context())
+	req, err := h.requirementOf(r.Context(), target)
 	switch {
 	case err != nil:
 		h.fail(w, r, err)
-	case pol.Meets(st.cur.Session.Factors, needOf(target)):
+	case req.Meets(st.cur.Session.Factors):
 		redirect(w, target)
 	default:
 		return target, true
@@ -62,7 +62,7 @@ func (h *handler) renderStepUp(w http.ResponseWriter, r *http.Request, st *state
 	if !ok {
 		return
 	}
-	p, err := h.auth.StepUpFactors(r.Context(), st.cur)
+	p, err := h.auth.StepUpFactors(r.Context(), st.cur, target)
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -136,7 +136,7 @@ func (h *handler) stepUp(w http.ResponseWriter, r *http.Request, st *state, f au
 	if !ok {
 		return
 	}
-	cookie, err := h.auth.StepUp(r.Context(), st.cur, st.cookie, f, h.requester(r))
+	cookie, err := h.auth.StepUp(r.Context(), st.cur, st.cookie, target, f, h.requester(r))
 	var th *auth.ThrottledError
 	switch {
 	case errors.As(err, &th):

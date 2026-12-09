@@ -16,19 +16,38 @@ import (
 func (f *fixture) passkeySignIn(t *testing.T, on bool) {
 	t.Helper()
 	if _, err := f.dir.UpdatePolicy(ctx, directory.System, directory.PolicyPatch{
-		PasskeySignIn: directory.Change[bool]{Set: true, Value: &on}}, nil); err != nil {
+		PasskeyFirstFactor: directory.Change[bool]{Set: true, Value: &on}}, nil); err != nil {
 		t.Fatal(err)
 	}
 }
 
-// secondFactors switches the server-wide second-factor methods to ms (none for an empty list).
+// secondFactors sets the server's setting as the former list of methods ms did, "mail" for the
+// mail fallback (design.md Decision 2): a second factor required unless ms is empty, the
+// methods of ms but mail (none for an empty list), the mail fallback exactly when ms names it.
 func (f *fixture) secondFactors(t *testing.T, ms ...string) {
 	t.Helper()
-	if ms == nil {
-		ms = []string{}
+	methods := []string{}
+	mail := false
+	for _, m := range ms {
+		if m == "mail" {
+			mail = true
+		} else {
+			methods = append(methods, m)
+		}
 	}
+	required := len(ms) > 0
 	if _, err := f.dir.UpdatePolicy(ctx, directory.System, directory.PolicyPatch{
-		SecondFactors: directory.Change[[]string]{Set: true, Value: &ms}}, nil); err != nil {
+		SecondFactorMethods:  directory.Change[[]string]{Set: true, Value: &methods},
+		SecondFactorRequired: directory.Change[bool]{Set: true, Value: &required},
+		MailFallback:         directory.Change[bool]{Set: true, Value: &mail}}, nil); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// setPolicy applies p to the server's setting.
+func (f *fixture) setPolicy(t *testing.T, p directory.PolicyPatch) {
+	t.Helper()
+	if _, err := f.dir.UpdatePolicy(ctx, directory.System, p, nil); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -115,7 +134,7 @@ func TestSignInFactors(t *testing.T) {
 		if err != nil || p.Passkey == nil || p.PasskeyOnly {
 			t.Fatalf("pending: %+v %v", p, err)
 		}
-		if got := requestedUV(t, p.Passkey.JSON); got != string(protocol.VerificationDiscouraged) {
+		if got := requestedUV(t, p.Passkey.JSON); got != string(protocol.VerificationPreferred) {
 			t.Errorf("second factor requests %q", got)
 		}
 		out, _, err = f.s.SecondFactor(ctx, o.Flow, Factor{Method: MethodPasskey, State: p.Passkey.State, Credential: k.Assert(p.Passkey.JSON, false)}, requester, "")
@@ -125,11 +144,11 @@ func TestSignInFactors(t *testing.T) {
 		level("password + touch-only key", out.Cookie, "pwd hwk mfa", "password passkey")
 
 		// Passkey sign-in off: no options; options sealed while on are refused after it went off.
-		if _, err := f.s.LoginPasskeyOptions(ctx); !errors.Is(err, ErrPasskeyOff) {
+		if _, err := f.s.LoginPasskeyOptions(ctx, ""); !errors.Is(err, ErrPasskeyOff) {
 			t.Errorf("options while off: %v", err)
 		}
 		f.passkeySignIn(t, true)
-		po, err := f.s.LoginPasskeyOptions(ctx)
+		po, err := f.s.LoginPasskeyOptions(ctx, "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -144,7 +163,7 @@ func TestSignInFactors(t *testing.T) {
 
 		// On: a touch-only answer is refused; with user verification, a passkey alone.
 		f.passkeySignIn(t, true)
-		po, err = f.s.LoginPasskeyOptions(ctx)
+		po, err = f.s.LoginPasskeyOptions(ctx, "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -154,7 +173,7 @@ func TestSignInFactors(t *testing.T) {
 		if f.count(t, &Session{}) != sessions {
 			t.Error("a refused passkey created a session")
 		}
-		po, err = f.s.LoginPasskeyOptions(ctx)
+		po, err = f.s.LoginPasskeyOptions(ctx, "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -190,10 +209,10 @@ func TestNoFirstFactorRefused(t *testing.T) {
 func TestHasFactor(t *testing.T) {
 	each(t, func(t *testing.T, f *fixture) {
 		cur := f.current(t)
-		both := directory.SignInPolicy{SecondFactors: []string{"totp", "passkey"}}
-		onlyPasskey := directory.SignInPolicy{SecondFactors: []string{"passkey"}}
-		onlyMail := directory.SignInPolicy{SecondFactors: []string{"mail"}}
-		has := func(p directory.SignInPolicy) bool {
+		both := directory.Requirement{Methods: []string{"totp", "passkey"}}
+		onlyPasskey := directory.Requirement{Methods: []string{"passkey"}}
+		onlyMail := directory.Requirement{SecondFactor: true, Methods: []string{}, MailFallback: true}
+		has := func(p directory.Requirement) bool {
 			t.Helper()
 			ok, err := f.s.HasFactor(ctx, f.alice.ID, p)
 			if err != nil {
@@ -267,7 +286,7 @@ func TestHeldFactorStep(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if s := f.cur(t, c.Cookie).Session; s.AMR != "pwd hwk mfa" || s.Factors != "password passkey" {
+		if s := f.cur(t, c.Cookie).Session; s.AMR != "pwd hwk mfa" || s.Factors != "password passkey passkey_uv" {
 			t.Errorf("passkey: %+v", s)
 		}
 

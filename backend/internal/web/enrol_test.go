@@ -20,6 +20,7 @@ func TestEnrolPages(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
 		f := newMFAFixture(t, gdb)
 		alice := f.login(t, "alice")
+		setRequired(t, f.dir, true)
 
 		resp := f.do(t, "GET", "/login?enrol=totp&return=/profile/security", alice, nil)
 		page := body(resp)
@@ -39,7 +40,7 @@ func TestEnrolPages(t *testing.T) {
 		}
 		p = cookieOf(resp, signInCookie)
 		page = body(f.send(t, "GET", "/login/enrol", nil, []*http.Cookie{p}))
-		if !strings.Contains(page, "This server requires a second step after your password") || !strings.Contains(page, `name="choice" value="totp"`) ||
+		if !strings.Contains(page, "A second step after your password is required") || !strings.Contains(page, `name="choice" value="totp"`) ||
 			!strings.Contains(page, `name="choice" value="passkey"`) || strings.Contains(page, "Skip, sign me in") || strings.Contains(page, "Email me a code") {
 			t.Errorf("chooser: %s", page)
 		}
@@ -155,6 +156,7 @@ func TestEnrolMailChoice(t *testing.T) {
 func TestLongReturn(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
 		f := newMFAFixture(t, gdb)
+		setRequired(t, f.dir, true)
 		long := "/oauth2/authorize?client_id=crm" + strings.Repeat("&", 600) // 3.6 KB in the flow's JSON
 		resp := f.do(t, "POST", "/login", "", url.Values{"login": {"bob"}, "password": {testPassword}, "return": {long}})
 		if resp.StatusCode != 400 || cookieOf(resp, signInCookie) != nil || !strings.Contains(body(resp), "too long") {

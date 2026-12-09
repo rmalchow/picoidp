@@ -67,10 +67,11 @@ func TestConfiguredAdmin(t *testing.T) {
 		configureDir(t, f.dir, &directory.Configured{
 			Default: directory.ConfiguredScope{
 				Settings: directory.Settings{Theme: directory.Theme{Accent: "#0b5cad", Wordmark: "ACME"},
-					Policy: directory.Policy{SecondFactors: s("totp,passkey"), PasskeySignIn: bv(true)}},
+					Policy: directory.Policy{SecondFactorMethods: s("totp,passkey"), PasskeyFirstFactor: bv(true), AdminRequireSecondFactor: bv(false)}},
 				Logo: &logo, SignupFolder: "/nowhere",
 				Source: map[string]string{"accent": "IDP_SETTING_ACCENT", "wordmark": file, "logo": file,
-					"second_factors": "IDP_SETTING_SECOND_FACTORS", "passkey_sign_in": file, "signup_folder_id": file},
+					"second_factor_methods": "IDP_SETTING_SECOND_FACTOR_METHODS", "passkey_first_factor": file, "signup_folder_id": file,
+					"admin_require_second_factor": "IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR"},
 			},
 			Clients: map[string]directory.ConfiguredScope{
 				"crm": {Settings: directory.Settings{Theme: directory.Theme{Heading: "Sign in to Sales CRM"}},
@@ -110,11 +111,13 @@ func TestConfiguredAdmin(t *testing.T) {
 		}
 		configured("crm theme", m, map[string]string{"heading": file})
 		configured("notes theme", jsonOf(t, f.req("GET", h, "/api/clients/"+notes.ID.String()+"/theme", nil, admin)), map[string]string{})
-		polOf := map[string]string{"second_factors": "IDP_SETTING_SECOND_FACTORS", "passkey_sign_in": file, "signup_folder_id": file}
+		polOf := map[string]string{"second_factor_methods": "IDP_SETTING_SECOND_FACTOR_METHODS", "passkey_first_factor": file, "signup_folder_id": file,
+			"admin_require_second_factor": "IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR"}
 		m = jsonOf(t, f.req("GET", h, "/api/policy", nil, admin))
 		eff, _ := m["effective"].(map[string]any)
-		if !sameList(m["second_factors"], "totp", "passkey") || m["passkey_sign_in"] != true || m["signup_folder_id"] != nil ||
-			!sameList(eff["second_factors"], "totp", "passkey") || eff["passkey_sign_in"] != true || len(m["refs"].(map[string]any)) != 0 {
+		if !sameList(m["second_factor_methods"], "totp", "passkey") || m["passkey_first_factor"] != true || m["signup_folder_id"] != nil ||
+			!sameList(eff["second_factor_methods"], "totp", "passkey") || eff["passkey_first_factor"] != true || len(m["refs"].(map[string]any)) != 0 ||
+			eff["admin_require_second_factor"] != false || m["admin_require_second_factor"] != nil {
 			t.Errorf("default policy: %v", m)
 		}
 		configured("default policy", m, polOf)
@@ -167,16 +170,16 @@ func TestConfiguredAdmin(t *testing.T) {
 
 		// Policy writes.
 		before = events()
-		conflict("second_factors other", f.req("PATCH", h, "/api/policy", map[string]any{"second_factors": []string{"totp"}}, admin), "second_factors")
-		conflict("second_factors null", f.req("PATCH", h, "/api/policy", map[string]any{"second_factors": nil}, admin), "second_factors")
-		conflict("passkey off", f.req("PATCH", h, "/api/policy", map[string]any{"passkey_sign_in": false}, admin), "passkey_sign_in")
+		conflict("second_factor_methods other", f.req("PATCH", h, "/api/policy", map[string]any{"second_factor_methods": []string{"totp"}}, admin), "second_factor_methods")
+		conflict("second_factor_methods null", f.req("PATCH", h, "/api/policy", map[string]any{"second_factor_methods": nil}, admin), "second_factor_methods")
+		conflict("passkey off", f.req("PATCH", h, "/api/policy", map[string]any{"passkey_first_factor": false}, admin), "passkey_first_factor")
 		conflict("folder", f.req("PATCH", h, "/api/policy", map[string]any{"signup_folder_id": f.staff.ID}, admin), "signup_folder_id")
 		if n := events(); n != before {
 			t.Errorf("refused policy writes recorded %d events", n-before)
 		}
-		resp = f.req("PATCH", h, "/api/policy", map[string]any{"second_factors": []string{"passkey", "totp"}, "signup_folder_id": nil, "require_approval": true}, admin)
+		resp = f.req("PATCH", h, "/api/policy", map[string]any{"second_factor_methods": []string{"passkey", "totp"}, "signup_folder_id": nil, "require_approval": true}, admin)
 		m = jsonOf(t, resp)
-		if resp.StatusCode != 200 || m["require_approval"] != true || !sameList(m["second_factors"], "totp", "passkey") || m["signup_folder_id"] != nil ||
+		if resp.StatusCode != 200 || m["require_approval"] != true || !sameList(m["second_factor_methods"], "totp", "passkey") || m["signup_folder_id"] != nil ||
 			len(m["refs"].(map[string]any)) != 0 {
 			t.Errorf("missing folder sent back: %d %v", resp.StatusCode, m)
 		}
@@ -212,11 +215,13 @@ func TestConfiguredPages(t *testing.T) {
 		}
 
 		logo := logoPNG(t, 300, 80, color.RGBA{194, 65, 12, 255})
-		secondFactor := "totp,passkey"
+		secondFactor, required, off := "totp,passkey", true, false
 		configureDir(t, f.dir, &directory.Configured{
 			Default: directory.ConfiguredScope{
-				Settings: directory.Settings{Theme: directory.Theme{Accent: "#0b5cad", Wordmark: "ACME"}, Policy: directory.Policy{SecondFactors: &secondFactor}},
-				Source:   map[string]string{"accent": file, "wordmark": file, "second_factors": "IDP_SETTING_SECOND_FACTORS"},
+				Settings: directory.Settings{Theme: directory.Theme{Accent: "#0b5cad", Wordmark: "ACME"},
+					Policy: directory.Policy{SecondFactorMethods: &secondFactor, SecondFactorRequired: &required, AdminRequireSecondFactor: &off}},
+				Source: map[string]string{"accent": file, "wordmark": file, "second_factor_methods": "IDP_SETTING_SECOND_FACTOR_METHODS",
+					"second_factor_required": "IDP_SETTING_SECOND_FACTOR_REQUIRED", "admin_require_second_factor": "IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR"},
 			},
 			Clients: map[string]directory.ConfiguredScope{
 				"crm": {Settings: directory.Settings{Theme: directory.Theme{Heading: "Sign in to Sales CRM"}}, Logo: &logo,
@@ -250,7 +255,7 @@ func TestConfiguredPages(t *testing.T) {
 
 		// The configured second factors: the same password session is sent to the step-up.
 		if u := location(t, f.do(t, "GET", crmAuth, alice, nil)); u.Path != "/login/mfa" || u.Query().Get("code") != "" {
-			t.Errorf("configured second_factors: %s", u)
+			t.Errorf("configured second_factor_methods: %s", u)
 		}
 
 		// crm deleted: its theme files are gone.
@@ -280,9 +285,11 @@ func TestConfiguredThemeOverridable(t *testing.T) {
 			t.Fatal(err)
 		}
 		crmTheme := "/api/clients/" + crm.ID.String() + "/theme"
+		off := false
 		configureDir(t, f.dir, &directory.Configured{File: "/etc/idp/settings.yaml", Default: directory.ConfiguredScope{
-			Settings: directory.Settings{Theme: directory.Theme{Locked: "wordmark message accent font logo background"}},
-			Source:   map[string]string{"theme_overridable": file},
+			Settings: directory.Settings{Theme: directory.Theme{Locked: "wordmark message accent font logo background"},
+				Policy: directory.Policy{AdminRequireSecondFactor: &off}}, // the fixture's break-glass
+			Source: map[string]string{"theme_overridable": file, "admin_require_second_factor": "IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR"},
 		}})
 
 		// Configured overrides reported: the list, and its source under overridable.

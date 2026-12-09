@@ -252,7 +252,7 @@ func (s *Service) userTokens(ctx context.Context, c directory.Client, g grant, s
 	ttl := accessTTL(c)
 	base := claims{
 		Iss: s.issuer, Sub: u.ID.String(), Aud: c.Slug, Iat: now.Unix(), Exp: now.Add(ttl).Unix(),
-		AuthTime: g.AuthTime.Unix(), AMR: strings.Fields(g.AMR), ACR: g.acr(pol), SID: g.SessionID.String(),
+		AuthTime: g.AuthTime.Unix(), AMR: strings.Fields(g.AMR), ACR: g.acr(pol, c), SID: g.SessionID.String(),
 	}
 	access := base
 	access.ClientID, access.Scope, access.JTI = c.Slug, &scope, kek.Token()

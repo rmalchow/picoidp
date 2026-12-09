@@ -210,18 +210,18 @@ func (s *Service) Authorize(ctx context.Context, q url.Values, sess *auth.Sessio
 		stepUpURL = "/oauth2/authorize?" + canon.Encode()
 	}
 
-	// mfa that nothing could meet is refused without asking the user (sign-in-methods design.md
-	// Decision 7).
-	need := directory.NeedSetting
+	// The client's effective requirement, with mfa from acr_values; one that nothing could meet
+	// is refused without asking the user (sign-in-requirement design.md Decision 4).
+	pol, err := s.dir.Policy(ctx)
+	if err != nil {
+		return Result{}, err
+	}
+	req := requirementFor(pol, c)
 	if r.mfa {
-		need = directory.NeedMFA
-		pol, err := s.dir.Policy(ctx)
-		if err != nil {
-			return Result{}, err
-		}
-		if pol.Unmeetable(need) {
-			return r.fail(s.issuer, "access_denied", "no second factor is enabled on this server"), nil
-		}
+		req = req.WithMFA()
+	}
+	if req.Unmeetable() {
+		return r.fail(s.issuer, "access_denied", "no second factor is enabled for this application"), nil
 	}
 
 	// 3. Sign-in needed?
@@ -230,19 +230,19 @@ func (s *Service) Authorize(ctx context.Context, q url.Values, sess *auth.Sessio
 	if !signIn && r.maxAge >= 0 {
 		signIn = r.maxAge == 0 || int64(now.Sub(sess.AuthTime)/time.Second) > int64(r.maxAge)
 	}
-	// The setting is read only when it can matter: a session, and no sign-in forced anyway
-	// (sign-in-policy design.md Decision 5). The session's stored factor kinds are judged against
-	// the switches in force and mfa from acr_values (sign-in-methods design.md Decision 3). A
-	// session that falls short steps up when its user holds a factor that counts.
-	stepUp, needFactor, wantPasskey := false, false, false
+	// A session made with a passkey alone that the requirement does not accept signs in again,
+	// with the password (sign-in-requirement design.md Decision 11).
+	if !signIn && sess.Factors.Has(directory.FactorPasskeyAlone) && !req.PasskeyAlone {
+		signIn = true
+	}
+	// The session's stored factor kinds are judged against the requirement (sign-in-methods
+	// design.md Decision 3). A session that falls short steps up when its user holds a factor of
+	// the requirement's methods.
+	stepUp, needFactor := false, false
+	wantPasskey := slices.Equal(req.Methods, []string{directory.MethodPasskey})
 	if !signIn {
-		pol, err := s.dir.Policy(ctx)
-		if err != nil {
-			return Result{}, err
-		}
-		wantPasskey = slices.Equal(pol.SecondFactors, []string{directory.MethodPasskey})
-		if !pol.Meets(sess.Factors, need) {
-			ok, err := s.auth.HasFactor(ctx, sess.UserID, pol)
+		if !req.Meets(sess.Factors) {
+			ok, err := s.auth.HasFactor(ctx, sess.UserID, req)
 			if err != nil {
 				return Result{}, err
 			}

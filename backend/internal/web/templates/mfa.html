@@ -20,7 +20,7 @@
   <button type="submit">Verify</button>
 </form>
 {{end}}{{if and (not $.StepUp) .PasskeyOnly}}
-<p>This server accepts only a passkey here.</p>{{end}}
+<p>Only a passkey is accepted here.</p>{{end}}
 {{with .Passkey}}
 <form method="post" action="/login/mfa" class="passkey" data-passkey="{{.JSON}}" hidden>
   <input type="hidden" name="method" value="passkey">{{template "stepup" $}}
