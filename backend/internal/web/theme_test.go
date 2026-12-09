@@ -236,7 +236,7 @@ func TestThemedPages(t *testing.T) {
 		if resp.StatusCode != 403 {
 			t.Errorf("denied: %d", resp.StatusCode)
 		}
-		wants("denied", body(resp), crm, "no access to Sales CRM")
+		wants("denied", body(resp), crm, "No access to Sales CRM")
 
 		// RP-initiated logout: a verified hint names bob's session for wiki; a refused one names
 		// nothing.

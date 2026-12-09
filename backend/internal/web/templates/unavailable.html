@@ -1,6 +1,9 @@
 {{define "title"}}Can't sign in · {{.Theme.Wordmark}}{{end}}
 {{/* Nothing the sign-in could offer meets the application's requirement (sign-in-requirement design.md Decision 7). */}}
 {{define "content"}}
+<div class="notice">
+<span class="mark deny" aria-hidden="true">{{template "icon-ban"}}</span>
 <h1>Can't sign in to {{.Requires}}</h1>
 <a class="button" href="{{template "login-href" .Return}}">Back to sign-in</a>
+</div>
 {{end}}

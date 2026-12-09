@@ -456,7 +456,7 @@ func TestPolicyPasskeyTrace(t *testing.T) {
 		bobSecret, _ := f.enrolTOTP(t, bob)
 		amr(bob, "pwd otp mfa")
 		resp = f.do(t, "GET", authorizeURL(), bob, nil)
-		if b := body(resp); resp.StatusCode != 403 || !strings.Contains(b, "Team wiki requires a passkey. Add one.") ||
+		if b := body(resp); resp.StatusCode != 403 || !strings.Contains(b, "Team wiki requires a passkey.</p>") ||
 			!strings.Contains(b, `href="/login?enrol=passkey&amp;return=%2Foauth2%2Fauthorize%3F`) || !strings.Contains(b, `>Add a passkey</a>`) {
 			t.Errorf("bob: %d %s", resp.StatusCode, b)
 		}
@@ -465,7 +465,7 @@ func TestPolicyPasskeyTrace(t *testing.T) {
 		setSecondFactors(t, f.dir, "passkey", "mail")
 		b := body(f.do(t, "GET", authorizeURL(), bob, nil))
 		m := regexp.MustCompile(`href="/login\?enrol=second-factor&amp;return=([^"]*)"`).FindStringSubmatch(b)
-		if m == nil || !strings.Contains(b, "Team wiki requires a passkey. Add one.") {
+		if m == nil || !strings.Contains(b, "Team wiki requires a passkey.</p>") {
 			t.Fatalf("bob with the fallback: %s", b)
 		}
 		back, _ := url.QueryUnescape(html.UnescapeString(m[1]))
@@ -498,34 +498,4 @@ func passkeyForm(t *testing.T, page string) (state, options string) {
 		t.Fatalf("no passkey form: %s", page)
 	}
 	return html.UnescapeString(st[1]), html.UnescapeString(op[1])
-}
-
-// waysOf is the requirement of a list of methods in the former form, "mail" for the fallback.
-func waysOf(on []string) directory.Requirement {
-	r := directory.Requirement{SecondFactor: true, Methods: []string{}}
-	for _, m := range on {
-		if m == "mail" {
-			r.MailFallback = true
-		} else {
-			r.Methods = append(r.Methods, m)
-		}
-	}
-	return r
-}
-
-// TestSecondFactorWays: the no-factor notice names what the requirement counts (review M1).
-func TestSecondFactorWays(t *testing.T) {
-	for _, c := range []struct {
-		on   []string
-		want string
-	}{
-		{[]string{"totp", "passkey"}, "Add an authenticator app or a passkey."},
-		{[]string{"totp"}, "Add an authenticator app."},
-		{[]string{"passkey", "mail"}, "Add a passkey, or use a code by mail."},
-		{[]string{"mail"}, "Use a code by mail."},
-	} {
-		if got := secondFactorWays(waysOf(c.on)); got != c.want {
-			t.Errorf("%v: %q", c.on, got)
-		}
-	}
 }

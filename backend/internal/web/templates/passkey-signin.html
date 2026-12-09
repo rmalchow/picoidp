@@ -4,7 +4,7 @@
   <input type="hidden" name="state" value="{{.State}}">
   <input type="hidden" name="credential" value="">
   <p class="or"><span>or</span></p>
-  <button type="button" class="secondary">Sign in with a passkey</button>
+  <button type="button" class="secondary">{{template "icon-key-round"}} Sign in with a passkey</button>
   <p class="msg msg-error" data-passkey-error hidden></p>
 </form>
 <script src="/static/passkey.js" defer></script>

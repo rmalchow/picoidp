@@ -25,7 +25,7 @@ func TestEnrolPages(t *testing.T) {
 		resp := f.do(t, "GET", "/login?enrol=totp&return=/profile/security", alice, nil)
 		page := body(resp)
 		if resp.StatusCode != 200 || cookieOf(resp, signInCookie) != nil || !strings.Contains(page, `name="enrol" value="totp"`) ||
-			!strings.Contains(page, `alice · <a href="/profile/security">Cancel</a>`) || strings.Contains(page, `name="login" value="alice" autocomplete`) {
+			!strings.Contains(page, `<a class="chip" href="/profile/security" aria-label="Cancel, alice">`) || strings.Contains(page, "First confirm") || strings.Contains(page, `name="login" value="alice" autocomplete`) {
 			t.Errorf("enrolment link: %d %s", resp.StatusCode, page)
 		}
 
@@ -40,7 +40,7 @@ func TestEnrolPages(t *testing.T) {
 		}
 		p = cookieOf(resp, signInCookie)
 		page = body(f.send(t, "GET", "/login/enrol", nil, []*http.Cookie{p}))
-		if !strings.Contains(page, "A second step after your password is required") || !strings.Contains(page, `name="choice" value="totp"`) ||
+		if !strings.Contains(page, "<h1>Set up two-step sign-in</h1>") || strings.Contains(page, `class="lede"`) || !strings.Contains(page, `name="choice" value="totp"`) ||
 			!strings.Contains(page, `name="choice" value="passkey"`) || strings.Contains(page, "Skip, sign me in") || strings.Contains(page, "Email me a code") {
 			t.Errorf("chooser: %s", page)
 		}
@@ -76,7 +76,7 @@ func TestEnrolPages(t *testing.T) {
 		}
 		// The error under the heading, the code field marked; signed out: no account menu (one-top-bar).
 		if h, e := strings.Index(page, "<h1>"), strings.Index(page, `class="msg msg-error"`); h < 0 || e < h ||
-			!strings.Contains(page, `name="code" autocomplete="one-time-code" inputmode="numeric" maxlength="7" placeholder="6 digits" aria-invalid="true" aria-describedby="error"`) ||
+			!strings.Contains(page, `<input class="code" name="code" autocomplete="one-time-code" inputmode="numeric" maxlength="7" aria-invalid="true" aria-describedby="error"`) ||
 			strings.Contains(page, `class="account"`) {
 			t.Errorf("wrong code marks: %s", page)
 		}

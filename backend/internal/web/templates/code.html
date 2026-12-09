@@ -1,14 +1,17 @@
 {{define "title"}}Check your email · {{.Theme.Wordmark}}{{end}}
 {{define "content"}}
+{{- with .Flow}}{{with .Name}}
+<a class="chip" href="/login{{with $.Flow.Return}}?return={{.}}{{end}}" aria-label="Not {{.}}?">{{template "chip-face" .}}</a>{{end}}{{end}}
+<span class="mark" aria-hidden="true">{{template "icon-mail"}}</span>
 <h1>Check your email</h1>
-<p class="lede">{{with .Flow}}{{if .Reset}}To reset your password, enter{{else if eq .Purpose "confirm"}}To make sure it's you, enter{{else if eq .Purpose "second-factor"}}For your second step, enter{{else}}You have no password yet. Enter{{end}}{{end}} the code we sent. Valid for 10 minutes.</p>
 {{template "messages" .}}<form method="post" action="/login/code">
-  <label><span>Code</span> <input name="code" autocomplete="one-time-code" inputmode="numeric" maxlength="7" placeholder="6 digits"{{template "invalid" (eq .Field "code")}} required autofocus></label>
+  <label><span>Code<span class="visually-hidden">, 6 digits</span></span> <input class="code" name="code" autocomplete="one-time-code" inputmode="numeric" maxlength="7"{{template "invalid" (eq .Field "code")}} required autofocus></label>
   <button type="submit">Continue</button>
 </form>
-<form method="post" action="/login/code">
+<form method="post" action="/login/code" class="aside">
   <input type="hidden" name="resend" value="1">
-  <button type="submit" class="secondary">Send a new code</button>
+  <button type="submit" class="link">{{template "icon-rotate-cw"}} Send a new code</button>
 </form>
-<p class="aside"><a href="/login{{with .Flow}}{{with .Return}}?return={{.}}{{end}}{{end}}">Cancel</a></p>
+{{- with .Flow}}{{if not .Name}}
+<p class="aside"><a href="/login{{with .Return}}?return={{.}}{{end}}">Cancel</a></p>{{end}}{{end}}
 {{end}}

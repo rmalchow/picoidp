@@ -23,7 +23,7 @@ func goldenViews() map[string]struct {
 	pk := &auth.PasskeyOptions{JSON: `{"challenge":"Y2hhbGxlbmdl","rpId":"www.idp.acmealias.org"}`, State: "fixed-state"}
 	signedIn := &state{cookie: "fixed-cookie", cur: &auth.Current{
 		Session: auth.Session{ID: uuid.MustParse("0193a5c4-0000-7000-8000-000000000001")},
-		User:    directory.User{DisplayName: "Alice Example"},
+		User:    directory.User{Username: "alice", DisplayName: "Alice Example"},
 	}}
 	return map[string]struct {
 		page string
@@ -36,20 +36,29 @@ func goldenViews() map[string]struct {
 		"login-enrol":         {"login", &view{st: signedIn, Return: "/profile/security", EnrolWish: auth.EnrolPassword, Locked: true, Login: "alice", Signup: &signupView{Link: "/signup"}}},
 		"login-passkey":       {"login", &view{Return: "/profile/", Passkey: pk, PasskeyHint: msgPasskeyHint, Error: msgBadCredentials, Login: "alice"}},
 		"login-password":      {"login-password", &view{Return: "/profile/", Passkey: pk, PasskeyHint: msgPasskeyHint, Error: msgBadCredentials, Field: "password", Login: "alice"}},
-		"mfa":                 {"mfa", &view{MFA: &auth.Pending{Return: "/profile/", TOTP: true, Recovery: true, Passkey: pk}, Passkey: pk}},
+		"mfa":                 {"mfa", &view{MFA: &auth.Pending{Return: "/profile/", Name: "alice", TOTP: true, Recovery: true, Passkey: pk}, Passkey: pk}},
+		"mfa-passkey-only":    {"mfa", &view{MFA: &auth.Pending{Return: "/profile/", Name: "alice", Recovery: true, Passkey: pk, PasskeyOnly: true}, Passkey: pk}},
 		"mfa-none":            {"mfa", &view{MFA: &auth.Pending{Return: "/profile/"}}},
 		"mfa-stepup":          {"mfa", &view{st: signedIn, MFA: &auth.Pending{TOTP: true, Recovery: true, Passkey: pk}, Passkey: pk, StepUp: true, Return: "/oauth2/authorize?client_id=crm&state=x", Requires: "This application"}},
 		"mfa-stepup-passkey":  {"mfa", &view{st: signedIn, MFA: &auth.Pending{Passkey: pk, PasskeyOnly: true}, Passkey: pk, StepUp: true, Return: "/admin/", Requires: "The administration"}},
 		"logout":              {"logout", &view{st: signedIn, Action: "/oauth2/logout", Hidden: map[string]string{"client_id": "crm", "state": "s"}, Leaving: "CRM"}},
 		"logout-profile":      {"logout", &view{st: signedIn, Leaving: "My profile", Cancel: "/"}},
-		"code":                {"code", &view{Flow: &auth.FlowPage{Return: "/profile/", Purpose: auth.PurposeSignIn}, Error: msgCodeWrong, Field: "code"}},
-		"code-reset":          {"code", &view{Flow: &auth.FlowPage{Return: "/profile/", Purpose: auth.PurposeSignIn, Reset: true}, Notice: msgCodeResent}},
-		"code-confirm":        {"code", &view{Flow: &auth.FlowPage{Return: "/profile/", Purpose: auth.PurposeConfirm}}},
-		"code-second-factor":  {"code", &view{Flow: &auth.FlowPage{Return: "/profile/", Purpose: auth.PurposeSecondFactor}}},
+		"code":                {"code", &view{Flow: &auth.FlowPage{Return: "/profile/", Purpose: auth.PurposeSignIn, Name: "carl"}, Error: msgCodeWrong, Field: "code"}},
+		"code-reset":          {"code", &view{Flow: &auth.FlowPage{Return: "/profile/", Purpose: auth.PurposeSignIn, Reset: true, Name: "alice"}, Notice: msgCodeResent}},
+		"code-confirm":        {"code", &view{Flow: &auth.FlowPage{Return: "/profile/", Purpose: auth.PurposeConfirm, Name: "bob@example.org"}}},
+		"code-second-factor":  {"code", &view{Flow: &auth.FlowPage{Return: "/profile/", Purpose: auth.PurposeSecondFactor, Name: "carl"}}},
+		"code-noname":         {"code", &view{Flow: &auth.FlowPage{Return: "/profile/", Purpose: auth.PurposeConfirm}}},
 		"recovery":            {"recovery", &view{st: signedIn, Return: "/profile/", Flow: &auth.FlowPage{Return: "/profile/"}, Enrol: &enrolView{Codes: []string{"k3m7p-x2r6q", "abcde-fghij"}}}},
 		"password-new":        {"password-new", &view{Flow: &auth.FlowPage{Return: "/profile/", Name: "alice"}, Login: "alice", Error: msgMismatch, Field: "repeat"}},
 		"notice":              {"notice", &view{Notice: msgFormExpired}},
 		"notice-with-link":    {"notice", &view{st: signedIn, Notice: msgInvalidLink, Link: "/signup", LinkText: "Sign up again"}},
+		"notice-denied":       {"notice", &view{st: signedIn, Denied: true, Notice: "No access to Team wiki", Return: "/oauth2/authorize?client_id=wiki&state=x", Link: "/logout?return=%2Foauth2%2Fauthorize%3Fclient_id%3Dwiki%26state%3Dx", LinkText: "Sign out"}},
+		"enrol":               {"enrol", &view{Enrol: &enrolView{EnrolPage: &auth.EnrolPage{FlowPage: auth.FlowPage{Return: "/profile/"}, TOTP: true, Passkey: true, Mail: true, Required: true}}}},
+		"enrol-optional":      {"enrol", &view{Enrol: &enrolView{EnrolPage: &auth.EnrolPage{FlowPage: auth.FlowPage{Return: "/profile/"}, TOTP: true, Passkey: true, Optional: true}}}},
+		"enrol-totp":          {"enrol-totp", &view{Enrol: &enrolView{Setup: &totpView{QR: "data:image/png;base64,iVBORw0KGgo=", Secret: "JBSWY3DPEHPK3PXP", State: "fixed-state"}}}},
+		"password-new-hint":   {"password-new", &view{Flow: &auth.FlowPage{Return: "/profile/", Name: "bea.tanaka133"}, Login: "bea.tanaka133", Error: "The password must have at least 8 characters.", Field: "new"}},
+		"signup":              {"signup", &view{Return: "/profile/", Signup: &signupView{Errors: map[string]string{}}}},
+		"signup-confirm":      {"signup-confirm", &view{Signup: &signupView{Username: "nina", Email: "nina@example.org", Token: "fixed-token"}}},
 		"unavailable":         {"unavailable", &view{Return: "/oauth2/authorize?client_id=wiki&state=x", Requires: "Team wiki"}},
 	}
 }

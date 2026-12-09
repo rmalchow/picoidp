@@ -5,7 +5,7 @@
   <input type="hidden" name="state" value="{{.State}}">
   <input type="hidden" name="credential" value="">
   <label><span>Name</span> <input name="name" maxlength="64" placeholder="YubiKey 5" required autofocus></label>
-  <button type="button">Add a passkey</button>
+  <button type="button">{{template "icon-key-round"}} Add a passkey</button>
   <p class="msg msg-error" data-passkey-error hidden></p>
 </form>
 <noscript><p class="msg msg-error">Adding a passkey needs JavaScript.</p></noscript>

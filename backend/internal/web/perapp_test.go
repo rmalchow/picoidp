@@ -87,7 +87,7 @@ func TestEnrolLinkOtherApp(t *testing.T) {
 		// With My profile's session it is locked to alice.
 		c = f.loginFor(t, "alice", "/profile/", c)
 		page = body(f.do(t, "GET", "/login?enrol=password&return=/profile/security", c, nil))
-		if !strings.Contains(page, `<p class="lede">alice · <a href="/profile/security">Cancel</a></p>`) {
+		if !strings.Contains(page, `<a class="chip" href="/profile/security" aria-label="Cancel, alice">`) {
 			t.Errorf("enrolment page not locked by My profile's session:\n%s", page)
 		}
 	})

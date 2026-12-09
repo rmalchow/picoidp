@@ -197,7 +197,7 @@ func TestSignupLimits(t *testing.T) {
 			t.Fatalf("worst-case sign-up form is %d bytes", n)
 		}
 		resp = s.post(t, "/signup", form)
-		if b := body(resp); resp.StatusCode != 200 || !strings.Contains(b, "Check your email.") {
+		if b := body(resp); resp.StatusCode != 200 || !strings.Contains(b, "Check your email: ") {
 			t.Errorf("worst-case sign-up: %d %.300s", resp.StatusCode, b)
 		}
 	})

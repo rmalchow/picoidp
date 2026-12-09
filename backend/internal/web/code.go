@@ -9,9 +9,10 @@ import (
 )
 
 const (
-	msgCodeWrong  = "That code was not accepted."
+	// A code's life is said where it matters, when one was refused (sign-in-pages-situation).
+	msgCodeWrong  = "That code was not accepted. A code is valid for 10 minutes."
 	msgCodeEmpty  = "Enter the code from the mail."
-	msgCodeResent = "If we can reach your address, a new code is on its way (at most one a minute, a few a day). Use the newest code you got, and check your spam folder."
+	msgCodeResent = "If we can reach your address, a new code is on its way. Use the newest one."
 )
 
 // renderCode renders /login/code, "Check your email", for the browser's flow; without a valid one

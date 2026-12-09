@@ -64,7 +64,7 @@ var recoveryScript []byte
 var favicon []byte
 
 // Lucide's licence (the ISC part of its LICENSE, 1.70.0), shown on /attributions: the sign-in
-// pages draw its plug, copy and account-menu icons inline, also in a binary built without the web apps.
+// pages draw its icons inline (plug, copy, the account menu's, the chip's and the pages' marks), also in a binary built without the web apps.
 //
 //go:embed static/lucide-ISC.txt
 var iconLicence string
@@ -78,10 +78,20 @@ var pages = func() map[string]*template.Template {
 		if name == "login" || name == "login-password" {
 			files = append(files, "templates/passkey-signin.html") // the sign-in pages' passkey form
 		}
-		m[name] = template.Must(template.ParseFS(templateFS, files...))
+		m[name] = template.Must(template.New("layout.html").Funcs(pageFuncs).ParseFS(templateFS, files...))
 	}
 	return m
 }()
+
+// pageFuncs are the templates' functions: initial is what a chip shows in its disc, the first letter
+// of a name, upper-cased (sign-in-pages-situation design.md Decision 2).
+var pageFuncs = template.FuncMap{"initial": func(name string) string {
+	r, _ := utf8.DecodeRuneInString(name)
+	if r == utf8.RuneError {
+		return ""
+	}
+	return strings.ToUpper(string(r))
+}}
 
 // Deps is what the pages and the self-service API need.
 type Deps struct {
@@ -440,6 +450,7 @@ type view struct {
 	Link         string // notice page: a follow-up link
 	LinkText     string
 	Refresh      string            // notice page: a same-origin address the page loads at once
+	Denied       bool              // notice page: a refusal, with a no-entry sign and the signed-in account
 	Action       string            // sign-out form: the action, "" for /logout
 	Hidden       map[string]string // sign-out form: hidden fields (RP-initiated logout)
 	Requires     string            // second-factor page: who requires the passkey ("This application"), or the factor of a step-up; the "can't sign in" page: the application

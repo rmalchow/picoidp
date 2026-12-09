@@ -1,7 +1,6 @@
 {{define "title"}}Add an authenticator app · {{.Theme.Wordmark}}{{end}}
 {{define "content"}}{{with .Enrol.Setup}}
 <h1>Add an authenticator app</h1>
-<p class="lede">Scan this with an authenticator app on your phone (such as Google or Microsoft Authenticator), then enter the code it shows.</p>
 {{template "messages" $}}<img class="qr" src="{{.QR}}" alt="QR code of the authenticator key" width="164" height="164">
 <details class="key">
   <summary>Can't scan? Show the key</summary>
@@ -9,7 +8,7 @@
 </details>
 <form method="post" action="/login/enrol/totp">
   <input type="hidden" name="state" value="{{.State}}">
-  <label><span>Code</span> <input name="code" autocomplete="one-time-code" inputmode="numeric" maxlength="7" placeholder="6 digits"{{template "invalid" (eq $.Field "code")}} required autofocus></label>
+  <label><span>{{template "icon-smartphone"}} Code from your app<span class="visually-hidden">, 6 digits</span></span> <input class="code" name="code" autocomplete="one-time-code" inputmode="numeric" maxlength="7"{{template "invalid" (eq $.Field "code")}} required autofocus></label>
   <button type="submit">Continue</button>
 </form>
 {{end}}<p class="aside"><a href="/login/enrol">Back</a></p>

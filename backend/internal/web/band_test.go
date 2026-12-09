@@ -166,7 +166,7 @@ func TestBandSignupPages(t *testing.T) {
 			t.Fatal(err)
 		}
 		resp = f.do(t, "GET", link.RequestURI(), "", nil)
-		if page := body(resp); resp.StatusCode != 200 || !strings.Contains(page, "Create the account <strong>nina</strong>") {
+		if page := body(resp); resp.StatusCode != 200 || !strings.Contains(page, "<strong>nina</strong>") {
 			t.Fatalf("confirmation: %d\n%s", resp.StatusCode, page)
 		} else {
 			wantBand(t, "/signup/verify", page, "Creating an account for", "Jellyfin")
@@ -335,8 +335,13 @@ func TestBandDeniedPage(t *testing.T) {
 		crmAuth := authorizeURL("client_id", "crm", "redirect_uri", "https://crm.example.org/cb")
 		resp := f.do(t, "GET", crmAuth, f.loginFor(t, "alice", crmAuth, ""), nil)
 		page := body(resp)
-		if resp.StatusCode != 403 || !strings.Contains(page, "You have no access to Sales CRM") {
+		if resp.StatusCode != 403 || !strings.Contains(page, "No access to Sales CRM") {
 			t.Fatalf("denied: %d\n%s", resp.StatusCode, page)
+		}
+		// The refused account as a card, a no-entry sign and no sentence about signing out (sign-in-pages-situation).
+		if !strings.Contains(page, `<span class="mark deny" aria-hidden="true"><svg`) || !strings.Contains(page, `<span class="who-sub">alice</span>`) ||
+			strings.Contains(page, "wrong account") {
+			t.Errorf("denied page: %s", page)
 		}
 		wantBand(t, "denied", page, "Signing in to", "Sales CRM")
 	})

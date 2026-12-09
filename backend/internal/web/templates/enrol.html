@@ -1,12 +1,11 @@
 {{define "title"}}{{template "heading" .Enrol}} · {{.Theme.Wordmark}}{{end}}
 {{define "heading"}}{{if and .Passkey (not .TOTP) (not .Mail)}}Add a passkey{{else}}Set up two-step sign-in{{end}}{{end}}
 {{define "content"}}{{with .Enrol}}
+<span class="mark" aria-hidden="true">{{template "icon-shield-check"}}</span>
 <h1>{{template "heading" .}}</h1>
-{{if .Optional}}<p class="lede">You used a recovery code. Set up your new phone or key now, or skip it.</p>
-{{else if .Required}}<p class="lede">{{if .OnlyPasskey}}A passkey is required.{{else}}A second step after your password is required.{{end}}</p>
-{{end}}{{template "messages" $}}<form method="post" action="/login/enrol" class="choices">
-{{if .TOTP}}  <button type="submit" name="choice" value="totp">Add an authenticator app</button>
-{{end}}{{if .Passkey}}  <button type="submit" name="choice" value="passkey"{{if .TOTP}} class="secondary"{{end}}>Add a passkey</button>
+{{template "messages" $}}<form method="post" action="/login/enrol" class="choices">
+{{if .TOTP}}  <button type="submit" name="choice" value="totp">{{template "icon-smartphone"}} Add an authenticator app</button>
+{{end}}{{if .Passkey}}  <button type="submit" name="choice" value="passkey"{{if .TOTP}} class="secondary"{{end}}>{{template "icon-key-round"}} Add a passkey</button>
 {{end}}{{if .Mail}}  <button type="submit" name="choice" value="mail" class="link">Email me a code instead</button>
 {{end}}</form>
 {{if .Optional}}<form method="post" action="/login/enrol" class="aside">

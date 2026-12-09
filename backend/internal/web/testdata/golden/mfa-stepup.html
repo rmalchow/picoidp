@@ -31,7 +31,7 @@
 <form method="post" action="/login/mfa">
   <input type="hidden" name="method" value="totp">
   <input type="hidden" name="return" value="/oauth2/authorize?client_id=crm&amp;state=x">
-  <label><span>Code from your authenticator app</span> <input name="code" autocomplete="one-time-code" inputmode="numeric" maxlength="7" placeholder="6 digits" required autofocus></label>
+  <label><span><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg> Code from your app<span class="visually-hidden">, 6 digits</span></span> <input class="code" name="code" autocomplete="one-time-code" inputmode="numeric" maxlength="7" required autofocus></label>
   <button type="submit">Verify</button>
 </form>
 
@@ -42,7 +42,7 @@
   <input type="hidden" name="state" value="fixed-state">
   <input type="hidden" name="credential" value="">
   <p class="or"><span>or</span></p>
-  <button type="button" class="secondary">Use a passkey</button>
+  <button type="button" class="secondary"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/></svg> Use a passkey</button>
   <p class="msg msg-error" data-passkey-error hidden></p>
 </form>
 

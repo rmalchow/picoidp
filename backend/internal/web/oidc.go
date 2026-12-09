@@ -54,11 +54,12 @@ func (h *handler) authorize(w http.ResponseWriter, r *http.Request, st *state) {
 			h.fail(w, r, err)
 			return
 		}
+		// What to add is the next page's choice, not a sentence here (sign-in-pages-situation).
 		v := &view{st: st, Return: res.URL,
-			Notice: res.ClientName + " requires two-step sign-in. " + secondFactorWays(req),
+			Notice: res.ClientName + " requires two-step sign-in.",
 			Link:   enrolLink(auth.EnrolSecondFactor, res.URL), LinkText: "Set up two-step sign-in"}
 		if res.Passkey {
-			v.Notice, v.Link, v.LinkText = res.ClientName+" requires a passkey. Add one.", enrolLink(auth.EnrolPasskey, res.URL), "Add a passkey"
+			v.Notice, v.Link, v.LinkText = res.ClientName+" requires a passkey.", enrolLink(auth.EnrolPasskey, res.URL), "Add a passkey"
 			if req.MailFallback {
 				// The chooser: a passkey, and "Email me a code instead" for a user holding nothing
 				// that counts, as a fresh sign-in would offer.
@@ -71,39 +72,14 @@ func (h *handler) authorize(w http.ResponseWriter, r *http.Request, st *state) {
 		redirect(w, enrolLink(auth.EnrolProof, res.URL))
 	case oidc.Denied:
 		// Signing out of this client only, back to its sign-in page, where another account can be used.
-		h.render(w, r, http.StatusForbidden, "notice", &view{st: st, Return: res.URL,
-			Notice: "You have no access to " + res.ClientName + ". If you are signed in with the wrong account, sign out and try again.",
+		// The page shows the account refused instead of telling (sign-in-pages-situation design.md Decision 6).
+		h.render(w, r, http.StatusForbidden, "notice", &view{st: st, Return: res.URL, Denied: true,
+			Notice: "No access to " + res.ClientName,
 			Link:   "/logout?return=" + url.QueryEscape(res.URL), LinkText: "Sign out"})
 	default:
 		w.Header().Set("Location", res.URL)
 		w.WriteHeader(http.StatusSeeOther)
 	}
-}
-
-// secondFactorWays says what the requirement's methods offer a user holding none of them, as a
-// sentence: what to add, and the mail code where its fallback applies.
-func secondFactorWays(req directory.Requirement) string {
-	var add []string
-	if req.Has(directory.MethodTOTP) {
-		add = append(add, "an authenticator app")
-	}
-	if req.Has(directory.MethodPasskey) {
-		add = append(add, "a passkey")
-	}
-	out := ""
-	if len(add) > 0 {
-		out = "Add " + strings.Join(add, " or ")
-	}
-	if req.MailFallback {
-		if out == "" {
-			return "Use a code by mail."
-		}
-		out += ", or use a code by mail"
-	}
-	if out == "" {
-		return ""
-	}
-	return out + "."
 }
 
 // enrolLink is the enrolment link adding wish and returning to ret.

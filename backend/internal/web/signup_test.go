@@ -129,7 +129,7 @@ func TestSignupPages(t *testing.T) {
 
 		// The link on /login, with the return target; hidden when closed.
 		b := body(s.do(t, "GET", "/login?return="+url.QueryEscape(crmReturn), "", nil))
-		if !strings.Contains(b, `href="/signup?return=%2Foauth2%2Fauthorize%3Fclient_id%3Dcrm%26state%3Dx">Create one</a>`) {
+		if !strings.Contains(b, `href="/signup?return=%2Foauth2%2Fauthorize%3Fclient_id%3Dcrm%26state%3Dx">Create account</a>`) {
 			t.Errorf("no sign-up link:\n%s", b)
 		}
 		// The form: crm's theme, no script.
@@ -166,7 +166,7 @@ func TestSignupPages(t *testing.T) {
 		resp = s.post(t, "/signup", ninaValues(crmReturn))
 		fresh := body(resp)
 		if resp.StatusCode != 200 || strings.ReplaceAll(known, "uma@example.org", "nina@example.org") != fresh ||
-			!strings.Contains(fresh, "Check your email. We sent a link to nina@example.org; it works for 24 hours.") || len(s.mail.sent) != 2 {
+			!strings.Contains(fresh, "Check your email: nina@example.org") || len(s.mail.sent) != 2 {
 			t.Errorf("known address answered differently:\n%s\n%s", known, fresh)
 		}
 		link := s.lastLink(t)
@@ -174,7 +174,7 @@ func TestSignupPages(t *testing.T) {
 		// GET creates nothing, shows the account, in crm's theme.
 		resp = s.do(t, "GET", link, "", nil)
 		b = body(resp)
-		if resp.StatusCode != 200 || !strings.Contains(b, "Create the account <strong>nina</strong> (nina@example.org)?") ||
+		if resp.StatusCode != 200 || !strings.Contains(b, `<strong>nina</strong> <span class="who-sub">nina@example.org</span>`) ||
 			!strings.Contains(b, "· Sales CRM</title>") || strings.Contains(b, "<script") {
 			t.Errorf("confirmation: %d\n%s", resp.StatusCode, b)
 		}
