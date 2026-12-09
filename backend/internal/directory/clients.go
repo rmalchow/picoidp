@@ -58,14 +58,17 @@ type Client struct {
 	SendGroups     bool   // groups scope gives the listed groups
 	GroupsFormat   string // "name" or "path"
 	AskEveryTime   bool   // every authorization request asks for the account (account-choice)
-	AccessTokenTTL *int
-	OnlineTTL      *int
-	OfflineIdleTTL *int
-	OfflineMaxTTL  *int
-	Logo           string            // "", a built-in logo's name, or LogoUpload + digest
-	Req            ClientRequirement // its sign-in requirement; Methods nil for the server's
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
+	// ImplicitConsent: its users are never asked for consent (client-consent design.md Decision 4).
+	// The built-in admin client carries none: it never asks.
+	ImplicitConsent bool
+	AccessTokenTTL  *int
+	OnlineTTL       *int
+	OfflineIdleTTL  *int
+	OfflineMaxTTL   *int
+	Logo            string            // "", a built-in logo's name, or LogoUpload + digest
+	Req             ClientRequirement // its sign-in requirement; Methods nil for the server's
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
 }
 
 func (Client) TableName() string { return "use directory loaders: Client" }
@@ -119,24 +122,26 @@ type ClientPrincipal struct {
 
 func (ClientPrincipal) TableName() string { return "client_principals" }
 
-// ClientInput are the settings of a new client. Nil SendGroups means true, nil AskEveryTime false,
+// ClientInput are the settings of a new client. Nil SendGroups means true, nil AskEveryTime and
+// ImplicitConsent false,
 // empty GroupsFormat means "name"; nil lifetimes mean the defaults.
 type ClientInput struct {
-	Slug           string
-	Name           string
-	Confidential   bool
-	RedirectURIs   []string
-	PostLogoutURIs []string
-	GrantTypes     []string
-	LaunchURL      string
-	SendGroups     *bool
-	GroupsFormat   string
-	AskEveryTime   *bool
-	Logo           string // "" or a built-in name; an upload is set after creation
-	AccessTokenTTL *int
-	OnlineTTL      *int
-	OfflineIdleTTL *int
-	OfflineMaxTTL  *int
+	Slug            string
+	Name            string
+	Confidential    bool
+	RedirectURIs    []string
+	PostLogoutURIs  []string
+	GrantTypes      []string
+	LaunchURL       string
+	SendGroups      *bool
+	GroupsFormat    string
+	AskEveryTime    *bool
+	ImplicitConsent *bool
+	Logo            string // "" or a built-in name; an upload is set after creation
+	AccessTokenTTL  *int
+	OnlineTTL       *int
+	OfflineIdleTTL  *int
+	OfflineMaxTTL   *int
 	// The sign-in requirement; SecondFactorMethods empty for the server's.
 	RequireSecondFactor, RequireUserVerification, RefusePasskeyAlone, RefuseMailFallback bool
 	SecondFactorMethods                                                                  []string
@@ -146,21 +151,22 @@ type ClientInput struct {
 // sets them to another value is refused naming the field. A lifetime set to null means "the
 // default".
 type ClientPatch struct {
-	Slug           *string
-	Confidential   *bool
-	Name           *string
-	RedirectURIs   *[]string
-	PostLogoutURIs *[]string
-	GrantTypes     *[]string
-	LaunchURL      *string
-	SendGroups     *bool
-	GroupsFormat   *string
-	AskEveryTime   *bool
-	Logo           *string // "", a built-in name, or LogoUploadMarker (keeps an upload)
-	AccessTokenTTL Change[int]
-	OnlineTTL      Change[int]
-	OfflineIdleTTL Change[int]
-	OfflineMaxTTL  Change[int]
+	Slug            *string
+	Confidential    *bool
+	Name            *string
+	RedirectURIs    *[]string
+	PostLogoutURIs  *[]string
+	GrantTypes      *[]string
+	LaunchURL       *string
+	SendGroups      *bool
+	GroupsFormat    *string
+	AskEveryTime    *bool
+	ImplicitConsent *bool
+	Logo            *string // "", a built-in name, or LogoUploadMarker (keeps an upload)
+	AccessTokenTTL  Change[int]
+	OnlineTTL       Change[int]
+	OfflineIdleTTL  Change[int]
+	OfflineMaxTTL   Change[int]
 	// The sign-in requirement.
 	RequireSecondFactor, RequireUserVerification, RefusePasskeyAlone, RefuseMailFallback *bool
 	SecondFactorMethods                                                                  *[]string
@@ -305,7 +311,7 @@ func validateClient(c *Client) error {
 // clientSettingsCols are the client-row columns UpdateClient writes; the slug never changes.
 var clientSettingsCols = []string{
 	"redirect_uris", "post_logout_uris", "grant_types", "send_groups",
-	"groups_format", "ask_every_time", "access_token_ttl", "online_ttl", "offline_idle_ttl", "offline_max_ttl",
+	"groups_format", "ask_every_time", "implicit_consent", "access_token_ttl", "online_ttl", "offline_idle_ttl", "offline_max_ttl",
 	"require_second_factor", "second_factor_methods", "require_user_verification", "refuse_passkey_alone",
 	"refuse_mail_fallback",
 }
@@ -338,7 +344,7 @@ func clientAttrs(c *Client) map[string]any {
 		"client_id": c.Slug, "name": c.Name, "confidential": c.Confidential,
 		"redirect_uris": c.RedirectURIs, "post_logout_uris": c.PostLogoutURIs, "grant_types": c.GrantTypes,
 		"launch_url": c.LaunchURL, "send_groups": c.SendGroups, "groups_format": c.GroupsFormat,
-		"ask_every_time":   c.AskEveryTime,
+		"ask_every_time": c.AskEveryTime, "implicit_consent": c.ImplicitConsent,
 		"access_token_ttl": c.AccessTokenTTL, "online_ttl": c.OnlineTTL,
 		"offline_idle_ttl": c.OfflineIdleTTL, "offline_max_ttl": c.OfflineMaxTTL, "folder_id": c.FolderID,
 		"logo":                  c.LogoName(),
@@ -371,8 +377,9 @@ func newClient(id, folderID uuid.UUID, in ClientInput) (Client, string, error) {
 		RedirectURIs: orEmpty(in.RedirectURIs), PostLogoutURIs: orEmpty(in.PostLogoutURIs),
 		GrantTypes: canonicalGrantTypes(in.GrantTypes), LaunchURL: in.LaunchURL,
 		SendGroups: in.SendGroups == nil || *in.SendGroups, GroupsFormat: or(in.GroupsFormat, "name"),
-		AskEveryTime:   in.AskEveryTime != nil && *in.AskEveryTime,
-		AccessTokenTTL: in.AccessTokenTTL, OnlineTTL: in.OnlineTTL,
+		AskEveryTime:    in.AskEveryTime != nil && *in.AskEveryTime,
+		ImplicitConsent: in.ImplicitConsent != nil && *in.ImplicitConsent,
+		AccessTokenTTL:  in.AccessTokenTTL, OnlineTTL: in.OnlineTTL,
 		OfflineIdleTTL: in.OfflineIdleTTL, OfflineMaxTTL: in.OfflineMaxTTL, Logo: in.Logo,
 		Req: ClientRequirement{
 			RequireSecondFactor: in.RequireSecondFactor, RequireUV: in.RequireUserVerification,
@@ -485,6 +492,10 @@ func (s *Service) UpdateClient(ctx context.Context, actor Actor, id uuid.UUID, p
 			changes["ask_every_time"] = [2]any{c.AskEveryTime, *p.AskEveryTime}
 			c.AskEveryTime = *p.AskEveryTime
 		}
+		if p.ImplicitConsent != nil && *p.ImplicitConsent != c.ImplicitConsent {
+			changes["implicit_consent"] = [2]any{c.ImplicitConsent, *p.ImplicitConsent}
+			c.ImplicitConsent = *p.ImplicitConsent
+		}
 		setTTL("access_token_ttl", &c.AccessTokenTTL, p.AccessTokenTTL)
 		setTTL("online_ttl", &c.OnlineTTL, p.OnlineTTL)
 		setTTL("offline_idle_ttl", &c.OfflineIdleTTL, p.OfflineIdleTTL)
@@ -529,7 +540,7 @@ func (s *Service) UpdateClient(ctx context.Context, actor Actor, id uuid.UUID, p
 		}
 		if err := tx.Model(&clientRow{}).Where("id = ?", c.ID).Select(clientSettingsCols).Updates(&clientRow{
 			RedirectURIs: c.RedirectURIs, PostLogoutURIs: c.PostLogoutURIs, GrantTypes: c.GrantTypes, SendGroups: c.SendGroups,
-			GroupsFormat: c.GroupsFormat, AskEveryTime: c.AskEveryTime, AccessTokenTTL: c.AccessTokenTTL, OnlineTTL: c.OnlineTTL,
+			GroupsFormat: c.GroupsFormat, AskEveryTime: c.AskEveryTime, ImplicitConsent: c.ImplicitConsent, AccessTokenTTL: c.AccessTokenTTL, OnlineTTL: c.OnlineTTL,
 			OfflineIdleTTL: c.OfflineIdleTTL, OfflineMaxTTL: c.OfflineMaxTTL,
 			RequireSecondFactor: c.Req.RequireSecondFactor, SecondFactorMethods: FormatMethods(c.Req.Methods),
 			RequireUserVerification: c.Req.RequireUV, RefusePasskeyAlone: c.Req.RefusePasskeyAlone,
