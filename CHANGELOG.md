@@ -6,6 +6,8 @@ All notable changes to PicoIDP are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-09
+
 ### Upgrade notes
 
 - **The sign-in variables are renamed.** `IDP_SETTING_SECOND_FACTORS` and
