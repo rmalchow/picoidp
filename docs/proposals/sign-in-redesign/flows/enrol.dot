@@ -6,8 +6,9 @@ start [label="requirement not met,\nnothing held that would meet it"];
 conf [label="confirm code needed?\n(address unverified · only a password proved\nbefore a first factor · recovery code used)", shape=diamond, style="", margin="0.02,0.02", fontsize=10];
 recent [label="mail code accepted\nin this flow ≤ 5 min ago?", shape=diamond, style="", margin="0.02,0.02", fontsize=10];
 mail [label="confirm code", shape=note, style="", color="#b7791f", fontcolor="#b7791f"];
-choice [label="Set up two-step sign-in\nonly the effective methods\n(passkey with PIN if uv required)", style="rounded,bold"];
+choice [label="Set up two-step sign-in\nthe effective methods\n(passkey with PIN if uv required)\n+ \"Email me a code instead\" if allowed", style="rounded,bold"];
 stop [label="Stop signing in", color="#c0392b", penwidth=1.4, fontcolor="#c0392b"];
+mailf [label="second-factor code\n(fallback; skipped if a mail code\nwas accepted ≤ 5 min ago)", shape=note, style="", color="#b7791f", fontcolor="#b7791f"];
 totp [label="Authenticator app\nscan, enter code"];
 pk [label="Passkey\nname, browser prompt"];
 first [label="first second\nfactor?", shape=diamond, style="", margin="0.02,0.02", fontsize=10];
@@ -24,6 +25,8 @@ mail -> choice
 choice -> totp
 choice -> pk
 choice -> stop
+choice -> mailf [label="Email me a code"]
+mailf -> done [label="nothing enrolled;\nasked again next time"]
 totp -> first
 pk -> first
 first -> codes [label="yes"]

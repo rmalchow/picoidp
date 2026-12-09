@@ -7,10 +7,10 @@ v [label="client and\nredirect_uri\nknown?", shape=diamond, style="", margin="0.
 errpage [label="Error page\n(never a redirect)", color="#c0392b", penwidth=1.4, fontcolor="#c0392b"];
 valid [label="request\nvalid?", shape=diamond, style="", margin="0.02,0.02", fontsize=10];
 errredir [label="redirect to client\nerror=invalid_request", color="#c0392b", penwidth=1.4, fontcolor="#c0392b"];
-sess [label="browser holds a\nsign-in (temporary, or\nremembered + its key)?", shape=diamond, style="", margin="0.02,0.02", fontsize=10];
+sess [label="a sign-in for THIS app,\nor the remembered one\n+ its browser key?", shape=diamond, style="", margin="0.02,0.02", fontsize=10];
 plog [label="prompt=login or\nmax_age exceeded?", shape=diamond, style="", margin="0.02,0.02", fontsize=10];
 ask [label="client asks every time\nor prompt=select_account?", shape=diamond, style="", margin="0.02,0.02", fontsize=10];
-pick [label="Use the temporary sign-in,\nelse resume the last-used remembered one\n(browser key, flow 14)"];
+pick [label="Use this app's sign-in,\nelse resume the remembered one\nfor this app (flow 14)"];
 chooser [label="Account choice (flow 5)", style="rounded,dashed", color="#2f5fd0", fontcolor="#2f5fd0"];
 signin [label="Sign-in (flow 2)", style="rounded,dashed", color="#2f5fd0", fontcolor="#2f5fd0"];
 need [label="Effective requirement\n= server floor tightened by the client (flow 4)"];

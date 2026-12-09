@@ -56,10 +56,10 @@ v :q client and\nredirect_uri\nknown?
 errpage :no Error page\n(never a redirect)
 valid :q request\nvalid?
 errredir :no redirect to client\nerror=invalid_request
-sess :q browser holds a\nsign-in (temporary, or\nremembered + its key)?
+sess :q a sign-in for THIS app,\nor the remembered one\n+ its browser key?
 plog :q prompt=login or\nmax_age exceeded?
 ask :q client asks every time\nor prompt=select_account?
-pick [label="Use the temporary sign-in,\nelse resume the last-used remembered one\n(browser key, flow 14)"];
+pick [label="Use this app's sign-in,\nelse resume the remembered one\nfor this app (flow 14)"];
 chooser :ref Account choice (flow 5)
 signin :ref Sign-in (flow 2)
 need [label="Effective requirement\n= server floor tightened by the client (flow 4)"];
@@ -115,10 +115,11 @@ consent -> e3 [style=dashed]
 """,
 """<table>
 <tr><th>Case</th><th>Path</th></tr>
-<tr><td>alice, remembered sign-in with TOTP, opens the wiki (no requirement, implicit)</td><td>sign-in held → pick → meets → gate → code. No page.</td></tr>
-<tr><td>bob, temporary sign-in with password only, opens GitLab, which requires a second factor; bob has none</td><td>meets: no → holds: no → enrolment → gate → code</td></tr>
+<tr><td>alice, remembered with TOTP, opens the wiki (no requirement, implicit)</td><td>resume for the wiki (silent signature) → meets → gate → code. No page to click.</td></tr>
+<tr><td>bob signed in to My profile without remember me, then opens the wiki</td><td>no sign-in for the wiki (bob's is for My profile only) → sign-in</td></tr>
+<tr><td>bob, password only, signs in to GitLab, which requires a second factor; bob has none</td><td>sign-in → meets: no → holds: no → enrolment → gate → code</td></tr>
 <tr><td>alice opens the admin app 20 minutes after signing in</td><td>meets → gate → admin: yes → Confirm it's you → code</td></tr>
-<tr><td>Harbor asks every time; alice and deploy-bot are remembered in this browser</td><td>account choice → (pick one) → requirement → … → code</td></tr>
+<tr><td>Harbor asks every time; alice is remembered in this browser</td><td>account choice: Continue as alice, or use another account for Harbor only</td></tr>
 <tr><td>a single-page app renews silently (<code>prompt=none</code>) and consent is missing</td><td>consent_required, no page</td></tr>
 </table>""")
 
@@ -127,7 +128,8 @@ flow("signin", "2. Sign-in (name first)",
 """<p>The sign-in asks for the name first and answers every name alike (same page, same timing), so it
 never reveals whether an account exists. After the first factor comes <strong>one second factor the
 user holds</strong> (their pick, if they hold several), then whatever the target still needs. At the end the user's "Remember me" choice
-decides the kind of sign-in.</p>""",
+decides the kind of sign-in. Without it, the sign-in is valid <strong>only for the application it was
+made for</strong> (My profile and the admin app are applications too).</p>""",
 r"""
 login :page /login\nname (+ passkey button\nif passkey_first_factor)
 pk [label="Passkey as first factor\n(with PIN / biometric)"];
@@ -147,8 +149,8 @@ mailC :mail confirm code\n(skipped if a mail code\nwas accepted ≤ 5 min ago)
 need :q flow's factors meet\nthe target's requirement?
 enrol :ref Enrolment (flow 7)
 remember :q Remember me ticked\n(and the browser can\nhold a key)?
-remS :ok remembered sign-in\nbrowser key registered (WebCrypto),\nsliding 30 d, max 90 d\n+ a temporary sign-in for now
-tmpS :ok temporary sign-in\nbrowser-session cookie, 8 h idle
+remS :ok the browser's remembered sign-in\n(replaces any earlier one)\nbrowser key registered, sliding 7 d\n+ a sign-in for this app
+tmpS :ok sign-in for this app only\nbrowser-session cookie, 8 h idle
 ret [label="Return target\n(application request, My profile, …)", shape=box, style="rounded,filled", fillcolor="#2f8f4e22"];
 
 login -> which [label="name"]
@@ -224,12 +226,12 @@ the server does not allow is refused.</p>""",
 r"""
 t :q what is the\ntarget?
 prof [label="My profile / own pages:\nserver floor only"];
-cl [label="Client's own fields:\nrequire_second_factor,\nmethods ⊆ server methods,\nrequire_user_verification"];
+cl [label="Client's own fields:\nrequire_second_factor,\nmethods ⊆ server methods,\nrequire_user_verification,\nrefuse_passkey_alone, refuse_mail_fallback"];
 adm [label="idp-admin: built in\nrequire_second_factor = on\n+ proof within 5 min"];
 floor [label="Server floor:\npassword always · passkey_first_factor\nsecond_factor.required · methods"];
 eff [label="Effective requirement\nrequired = server OR client\nmethods = server ∩ client\nuv = client"];
 judge :q do the sign-in's\nfactor kinds meet it?
-k1 [label="counts: totp, passkey (methods),\npasskey without PIN only if no uv,\nrecovery with totp,\npasskey as first factor"];
+k1 [label="counts: totp, passkey (methods),\npasskey without PIN only if no uv,\nrecovery with totp,\npasskey alone unless refused,\nmail code: only for a user holding\nno totp/passkey, unless refused"];
 yes :ok met
 no :no not met → step-up or enrolment\n(at refresh: invalid_grant)
 
@@ -253,49 +255,46 @@ judge -> no [label="no"]
 <tr><td>required; totp, passkey</td><td>passkey + require_user_verification</td><td>passkey with PIN/biometric required</td></tr>
 <tr><td>required; totp</td><td>methods: passkey</td><td>refused when saving</td></tr>
 <tr><td>none required</td><td>idp-admin (built in)</td><td>second factor required + proof ≤ 5 min</td></tr>
+<tr><td>passkey as first factor on</td><td>refuse_passkey_alone</td><td>a passkey-alone sign-in must add the password there</td></tr>
+<tr><td>required; totp, passkey</td><td>(nothing); bob holds neither</td><td>bob may use a mail code (fallback) until he enrols one</td></tr>
+<tr><td>required; totp, passkey</td><td>refuse_mail_fallback</td><td>bob must enrol TOTP or a passkey</td></tr>
 </table>""")
 
 # ---------------------------------------------------------------------------------------------
 flow("choice", "5. Account choice (\"ask every time\")",
-"""<p>The browser keeps up to N remembered sign-ins and at most one temporary one. The chooser lists them;
-nothing is swapped or restored, because choosing another account never replaces a remembered one.
-A sign-in made from here returns to the same request and is not asked again.</p>""",
+"""<p>The browser keeps <strong>one</strong> remembered sign-in. The chooser offers it, or another account.
+Another account signed in without "Remember me" is valid only for this application, so the remembered one
+is untouched and offered again next time. Ticked, it becomes the browser's remembered sign-in instead.</p>""",
 r"""
-list :page Choose an account\nContinue as alice · Continue as deploy-bot\n· Use another account
-cont [label="Continue as X"];
-sig :ref resume X (flow 14)
-forget [label="Forget X"];
+list :page Choose an account\nContinue as alice · Use another account
+cont [label="Continue as alice"];
+sig :ref resume alice for this app (flow 14)
+forget [label="Forget alice"];
 other [label="Use another account"];
-end1 [label="X's sign-in ends"];
-empty :q any sign-in\nleft?
+end1 [label="alice's remembered sign-in ends"];
 signin :ref Sign-in (flow 2)\nreturn = this request
 rem :q Remember me\nticked?
-add [label="added to the remembered list\n(oldest dropped beyond N)"];
-tmp [label="becomes the temporary sign-in\n(replaces only the previous temporary one)"];
-mark [label="request marked as chosen\nfor this user (not asked again,\neven after a step-up)"];
+repl [label="becomes the browser's remembered sign-in\n(alice's ends)"];
+one [label="sign-in for this app only\n(alice stays remembered)"];
+mark [label="request marked as chosen\n(not asked again, even after a step-up)"];
 next :ref effective requirement (flow 1)
 
-list -> cont
-list -> forget
-list -> other
-forget -> end1 -> empty
-empty -> list [label="yes"]
-empty -> signin [label="no"]
-other -> signin
+list -> cont -> sig -> mark
+list -> forget -> end1 -> signin
+list -> other -> signin
 signin -> rem
-rem -> add [label="yes"]
-rem -> tmp [label="no"]
-cont -> sig -> mark
-add -> mark
-tmp -> mark
+rem -> repl [label="yes"]
+rem -> one [label="no"]
+repl -> mark
+one -> mark
 mark -> next
 """,
 """<table>
 <tr><th>Case</th><th>Result</th></tr>
-<tr><td>alice remembered; Harbor asks; she needs deploy-bot once</td><td>Use another account → deploy-bot, no remember me → temporary; alice still remembered and offered next time</td></tr>
-<tr><td>same, remember me ticked</td><td>deploy-bot joins the list; next time both are offered</td></tr>
-<tr><td>shared machine: alice clicks "Forget alice"</td><td>her sign-in ends; the list shows the rest or the sign-in page</td></tr>
-<tr><td>the chosen account is not admitted by Harbor</td><td>403 for that account; the others stay as they were</td></tr>
+<tr><td>alice remembered; Harbor asks; she needs deploy-bot once</td><td>Use another account → deploy-bot, no remember me → a sign-in for Harbor only; alice offered next time</td></tr>
+<tr><td>same, remember me ticked</td><td>deploy-bot becomes the remembered account; next time "Continue as deploy-bot"</td></tr>
+<tr><td>shared machine: "Forget alice"</td><td>her remembered sign-in ends; the sign-in page follows</td></tr>
+<tr><td>no remembered sign-in, Harbor asks every time</td><td>no choice to make: the sign-in page</td></tr>
 </table>""")
 
 # ---------------------------------------------------------------------------------------------
@@ -311,7 +310,7 @@ f :q factor\ncorrect?
 wrong :no 401, nothing changes
 rec :q recovery\ncode?
 mail :mail confirm code
-up :ok sign-in upgraded\nkinds + factor, same auth time,\nremembered stays remembered
+up :ok sign-in upgraded\nkinds + factor, same auth time;\nwritten to the remembered one too
 back [label="back to the request\n(not asked to choose again)"];
 signin :ref Sign-in (flow 2)
 
@@ -329,14 +328,16 @@ up -> back
 flow("enrol", "7. Enrolment (upgrade by adding a factor)",
 """<p>When the user holds nothing that would meet the requirement. A confirm code comes first where a
 thief with only the password could otherwise add their own factor, <strong>unless the flow already
-accepted a mail code in the last 5 minutes</strong> (the owner's rule: one mail per flow).</p>""",
+accepted a mail code in the last 5 minutes</strong> (the owner's rule: one mail per flow). The mail code is only a <strong>fallback</strong>: offered when
+the user holds no authenticator app and no passkey, and the application does not refuse it.</p>""",
 r"""
 start [label="requirement not met,\nnothing held that would meet it"];
 conf :q confirm code needed?\n(address unverified · only a password proved\nbefore a first factor · recovery code used)
 recent :q mail code accepted\nin this flow ≤ 5 min ago?
 mail :mail confirm code
-choice :page Set up two-step sign-in\nonly the effective methods\n(passkey with PIN if uv required)
+choice :page Set up two-step sign-in\nthe effective methods\n(passkey with PIN if uv required)\n+ "Email me a code instead" if allowed
 stop :no Stop signing in
+mailf :mail second-factor code\n(fallback; skipped if a mail code\nwas accepted ≤ 5 min ago)
 totp [label="Authenticator app\nscan, enter code"];
 pk [label="Passkey\nname, browser prompt"];
 first :q first second\nfactor?
@@ -353,6 +354,8 @@ mail -> choice
 choice -> totp
 choice -> pk
 choice -> stop
+choice -> mailf [label="Email me a code"]
+mailf -> done [label="nothing enrolled;\nasked again next time"]
 totp -> first
 pk -> first
 first -> codes [label="yes"]
@@ -422,9 +425,9 @@ flow("lifecycle", "10. Lifetime of a sign-in",
 """<p>A remembered sign-in slides forward with every use up to its absolute maximum. A temporary one dies
 with the browser or its idle timeout. Credential changes end every other sign-in of the user.</p>""",
 r"""
-mk [label="sign-in created\n(temporary or remembered)"];
+mk [label="sign-in created\n(for one app, and maybe remembered)"];
 use [label="each use"];
-slide [label="remembered: expiry = min(now + 30 d, auth + 90 d),\nslides only on a resume signed by its browser key\ntemporary: idle 8 h, cookie dies with the browser"];
+slide [label="remembered (one per browser): 7 d sliding,\nslides only on a resume signed by its browser key\nper-app sign-in: idle 8 h, cookie dies with the browser"];
 ended :no ended
 r1 [label="idle / max passed"];
 r2 [label="user disabled or deleted"];
@@ -447,11 +450,11 @@ flow("signout", "11. Sign-out, Forget, and RP-initiated logout",
 ID token hint acts on the sign-in that token came from when this browser holds it, so leaving Harbor as
 deploy-bot never signs alice out.</p>""",
 r"""
-a [label="/logout (account menu)"];
-b [label="Forget X (chooser, My profile)"];
+a [label="/logout (account menu of an app)"];
+b [label="Forget (chooser, My profile)"];
 c [label="Application sends\n/oauth2/logout?id_token_hint=…"];
-q1 :page Sign out?\n(+ Forget every sign-in on this browser)
-e1 :ok that sign-in ends,\nits sign-ins in applications too
+q1 :page Sign out of this app?\n(+ Forget me on this browser)
+e1 :ok that sign-in ends,\nits grants in applications too
 hint :q hint's sid is a sign-in\nthis browser holds?
 q2 :page Also sign out of Harbor?\nfor the hint's sign-in
 q3 :page Sign out? (the sign-in in use)
@@ -496,7 +499,7 @@ rem -> done
 # ---------------------------------------------------------------------------------------------
 flow("links", "13. My profile: enrolment links",
 """<p>Changing the password or adding a factor from My profile runs a sign-in locked to the signed-in user:
-one held second factor first, then what the link names. The new sign-in keeps the old one's remembered state.</p>""",
+one held second factor first, then what the link names. The remembered sign-in, if any, is updated with the change.</p>""",
 r"""
 p [label="My profile › Security"];
 l [label="/login?enrol=password · totp · passkey ·\nsecond-factor · proof"];
@@ -506,7 +509,7 @@ what :q link names?
 pw :page Choose a password
 en :ref Enrolment (flow 7)
 pr [label="proof: nothing added,\nfactor recorded as proved now"];
-done :ok sign-in replaced,\nremembered state kept,\nback to My profile
+done :ok My profile's sign-in replaced,\nremembered one updated if any,\nback to My profile
 
 p -> l -> lock -> held -> what
 what -> pw [label="password"]
@@ -520,10 +523,10 @@ pr -> done
 # ---------------------------------------------------------------------------------------------
 flow("resume", "14. Resuming a remembered sign-in (browser key)",
 """<p>The remembered cookie alone is <strong>not</strong> a sign-in. Otherwise it would be a bearer token
-valid for 90 days. Ticking "Remember me" makes the page create (once per browser) a <em>non-extractable</em>
+valid for days. Ticking "Remember me" makes the page create (once per browser) a <em>non-extractable</em>
 ECDSA P-256 key with WebCrypto, kept in IndexedDB. The public key is stored with the remembered sign-in.
 Scripts on the page can use the private key, but nobody can read it out, so copying the cookie to another
-machine gets nothing. The idp turns a remembered sign-in into a short temporary one only after the browser
+machine gets nothing. The idp turns the remembered sign-in into a sign-in for the requesting application only after the browser
 signs a single-use challenge. The same design is in the owner's reference SSO
 (<code>RememberKey</code>, <code>remember.js</code>).</p>""",
 r"""
@@ -532,7 +535,7 @@ page :page /login/resume\n(signs automatically;\nscripts off: password page)
 ch [label="server issues a single-use challenge\nbound to this browser's remembered list"];
 sign [label="browser signs\nchallenge : sign-in id\nwith its IndexedDB key"];
 ok :q signature valid for\nthat sign-in's stored key,\nsign-in still valid?
-tmp :ok new temporary sign-in\nsame user, factor kinds, auth time;\nremembered expiry slides
+tmp :ok new sign-in for this app\nsame user, factor kinds, auth time;\nremembered expiry slides 7 d
 pw :page password page for that user\n(name prefilled; factors as usual)
 nokey :q browser has\nno key at all?
 drop [label="remembered entry dropped\nfrom this browser's list"];
@@ -548,7 +551,9 @@ tmp -> ret
 """,
 """<table>
 <tr><th>Case</th><th>Result</th></tr>
-<tr><td>alice reopens her laptop's browser after the weekend</td><td>the first request resumes silently (one redirect through <code>/login/resume</code>), new temporary sign-in</td></tr>
+<tr><td>alice reopens her laptop's browser after the weekend</td><td>the first request resumes silently (one redirect through <code>/login/resume</code>): a sign-in for that app</td></tr>
+<tr><td>alice then opens a second app</td><td>resumes again for that app, silently</td></tr>
+<tr><td>alice returns after 8 days</td><td>the remembered sign-in has expired: an ordinary sign-in</td></tr>
 <tr><td>the remembered cookie is copied to another machine</td><td>no key there: the entry is dropped, the password page for alice</td></tr>
 <tr><td>alice cleared her site data</td><td>cookie and key both gone: an ordinary sign-in</td></tr>
 <tr><td>browser without IndexedDB / WebCrypto (rare, some private modes)</td><td>"Remember me" is disabled with "This browser cannot remember you"; the sign-in is temporary</td></tr>

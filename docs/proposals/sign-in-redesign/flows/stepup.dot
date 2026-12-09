@@ -8,7 +8,7 @@ f [label="factor\ncorrect?", shape=diamond, style="", margin="0.02,0.02", fontsi
 wrong [label="401, nothing changes", color="#c0392b", penwidth=1.4, fontcolor="#c0392b"];
 rec [label="recovery\ncode?", shape=diamond, style="", margin="0.02,0.02", fontsize=10];
 mail [label="confirm code", shape=note, style="", color="#b7791f", fontcolor="#b7791f"];
-up [label="sign-in upgraded\nkinds + factor, same auth time,\nremembered stays remembered", color="#2f8f4e", penwidth=1.6, fontcolor="#2f8f4e"];
+up [label="sign-in upgraded\nkinds + factor, same auth time;\nwritten to the remembered one too", color="#2f8f4e", penwidth=1.6, fontcolor="#2f8f4e"];
 back [label="back to the request\n(not asked to choose again)"];
 signin [label="Sign-in (flow 2)", style="rounded,dashed", color="#2f5fd0", fontcolor="#2f5fd0"];
 

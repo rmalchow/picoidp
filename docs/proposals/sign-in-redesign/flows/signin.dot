@@ -20,8 +20,8 @@ mailC [label="confirm code\n(skipped if a mail code\nwas accepted ≤ 5 min ago)
 need [label="flow's factors meet\nthe target's requirement?", shape=diamond, style="", margin="0.02,0.02", fontsize=10];
 enrol [label="Enrolment (flow 7)", style="rounded,dashed", color="#2f5fd0", fontcolor="#2f5fd0"];
 remember [label="Remember me ticked\n(and the browser can\nhold a key)?", shape=diamond, style="", margin="0.02,0.02", fontsize=10];
-remS [label="remembered sign-in\nbrowser key registered (WebCrypto),\nsliding 30 d, max 90 d\n+ a temporary sign-in for now", color="#2f8f4e", penwidth=1.6, fontcolor="#2f8f4e"];
-tmpS [label="temporary sign-in\nbrowser-session cookie, 8 h idle", color="#2f8f4e", penwidth=1.6, fontcolor="#2f8f4e"];
+remS [label="the browser's remembered sign-in\n(replaces any earlier one)\nbrowser key registered, sliding 7 d\n+ a sign-in for this app", color="#2f8f4e", penwidth=1.6, fontcolor="#2f8f4e"];
+tmpS [label="sign-in for this app only\nbrowser-session cookie, 8 h idle", color="#2f8f4e", penwidth=1.6, fontcolor="#2f8f4e"];
 ret [label="Return target\n(application request, My profile, …)", shape=box, style="rounded,filled", fillcolor="#2f8f4e22"];
 
 login -> which [label="name"]

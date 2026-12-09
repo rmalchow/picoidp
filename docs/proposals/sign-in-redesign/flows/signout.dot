@@ -2,11 +2,11 @@ digraph G {
 graph [rankdir=TB, fontname="Helvetica", fontsize=11, nodesep=0.28, ranksep=0.32, bgcolor="transparent", pad=0.1];
 node [shape=box, style="rounded", fontname="Helvetica", fontsize=11, color="#8a93a3", margin="0.18,0.06"];
 edge [fontname="Helvetica", fontsize=10, color="#8a93a3", arrowsize=0.7];
-a [label="/logout (account menu)"];
-b [label="Forget X (chooser, My profile)"];
+a [label="/logout (account menu of an app)"];
+b [label="Forget (chooser, My profile)"];
 c [label="Application sends\n/oauth2/logout?id_token_hint=…"];
-q1 [label="Sign out?\n(+ Forget every sign-in on this browser)", style="rounded,bold"];
-e1 [label="that sign-in ends,\nits sign-ins in applications too", color="#2f8f4e", penwidth=1.6, fontcolor="#2f8f4e"];
+q1 [label="Sign out of this app?\n(+ Forget me on this browser)", style="rounded,bold"];
+e1 [label="that sign-in ends,\nits grants in applications too", color="#2f8f4e", penwidth=1.6, fontcolor="#2f8f4e"];
 hint [label="hint's sid is a sign-in\nthis browser holds?", shape=diamond, style="", margin="0.02,0.02", fontsize=10];
 q2 [label="Also sign out of Harbor?\nfor the hint's sign-in", style="rounded,bold"];
 q3 [label="Sign out? (the sign-in in use)", style="rounded,bold"];

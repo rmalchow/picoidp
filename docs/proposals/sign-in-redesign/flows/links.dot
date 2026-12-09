@@ -10,7 +10,7 @@ what [label="link names?", shape=diamond, style="", margin="0.02,0.02", fontsize
 pw [label="Choose a password", style="rounded,bold"];
 en [label="Enrolment (flow 7)", style="rounded,dashed", color="#2f5fd0", fontcolor="#2f5fd0"];
 pr [label="proof: nothing added,\nfactor recorded as proved now"];
-done [label="sign-in replaced,\nremembered state kept,\nback to My profile", color="#2f8f4e", penwidth=1.6, fontcolor="#2f8f4e"];
+done [label="My profile's sign-in replaced,\nremembered one updated if any,\nback to My profile", color="#2f8f4e", penwidth=1.6, fontcolor="#2f8f4e"];
 
 p -> l -> lock -> held -> what
 what -> pw [label="password"]

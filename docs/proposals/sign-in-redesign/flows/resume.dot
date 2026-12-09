@@ -7,7 +7,7 @@ page [label="/login/resume\n(signs automatically;\nscripts off: password page)",
 ch [label="server issues a single-use challenge\nbound to this browser's remembered list"];
 sign [label="browser signs\nchallenge : sign-in id\nwith its IndexedDB key"];
 ok [label="signature valid for\nthat sign-in's stored key,\nsign-in still valid?", shape=diamond, style="", margin="0.02,0.02", fontsize=10];
-tmp [label="new temporary sign-in\nsame user, factor kinds, auth time;\nremembered expiry slides", color="#2f8f4e", penwidth=1.6, fontcolor="#2f8f4e"];
+tmp [label="new sign-in for this app\nsame user, factor kinds, auth time;\nremembered expiry slides 7 d", color="#2f8f4e", penwidth=1.6, fontcolor="#2f8f4e"];
 pw [label="password page for that user\n(name prefilled; factors as usual)", style="rounded,bold"];
 nokey [label="browser has\nno key at all?", shape=diamond, style="", margin="0.02,0.02", fontsize=10];
 drop [label="remembered entry dropped\nfrom this browser's list"];
