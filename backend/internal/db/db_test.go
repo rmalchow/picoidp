@@ -9,7 +9,7 @@ import (
 )
 
 func TestParse(t *testing.T) {
-	const pragmas = "?_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_txlock=immediate"
+	const pragmas = "?_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=temp_store(memory)&_txlock=immediate"
 	tests := []struct {
 		url              string
 		dialect, host    string

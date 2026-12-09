@@ -520,6 +520,7 @@ type view struct {
 	Remember     bool              // "Remember me" is ticked: the flow holds the choice, or the post had it
 	Forced       bool              // the sign-in is forced (prompt=login): no card, and the flow's links back keep it
 	Another      bool              // ... from the account choice's "Another account" (another=1): the chip "Back" to it, kept by the flow's links back
+	Other        bool              // "Use a different account" (other=1), or a failed attempt on the name page: the name page without the card
 	Choice       bool              // sign-in page: the account choice, the cards in place of the name form (account-choice design.md Decision 3)
 	Session      *cardView         // the account choice: the user of the browser's session for the application, when not the remembered one
 	Attributions *attributionsView // the attributions page
@@ -589,6 +590,16 @@ func (v *view) SignOutURL() string {
 // forced, with the way back (account-choice design.md Decision 6).
 func (v *view) AnotherLink() string {
 	return "/login?prompt=login&another=1&return=" + url.QueryEscape(v.Return)
+}
+
+// OtherLink is "Use a different account" beside the remembered card: the name page for the same
+// request without the card.
+func (v *view) OtherLink() string {
+	l := "/login?noresume=1&other=1"
+	if v.Return != "" {
+		l += "&return=" + url.QueryEscape(v.Return)
+	}
+	return l
 }
 
 // ChoiceLink is the way back from "Another account" to the account choice.

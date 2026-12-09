@@ -49,12 +49,13 @@ func (h *handler) root(w http.ResponseWriter, _ *http.Request, st *state) {
 // target that asks shows the account choice otherwise (account-choice design.md Decision 3).
 // Otherwise, with a return target and without noresume=1, it starts the resume of the browser's
 // remembered sign-in when nothing speaks against it (remember-me design.md Decision 7), and shows
-// its card when something does. The GET changes nothing but the remembered cookie of no valid
+// its card when something does. other=1 is "Use a different account": no card and no resume. The GET changes nothing but the remembered cookie of no valid
 // remembered sign-in, which it clears.
 func (h *handler) loginForm(w http.ResponseWriter, r *http.Request, st *state) {
 	q := r.URL.Query()
 	v := &view{st: st, Return: safeReturn(q.Get("return")), Forced: q.Get("prompt") == "login"}
 	v.Another = v.Forced && q.Get("another") == "1"
+	v.Other = q.Get("other") == "1"
 	if wish := q.Get("enrol"); auth.EnrolWish(wish) {
 		v.EnrolWish = wish
 		if st.cur != nil {
@@ -69,7 +70,7 @@ func (h *handler) loginForm(w http.ResponseWriter, r *http.Request, st *state) {
 		}
 		v.Choice = asks
 	}
-	if q.Get("return") != "" && q.Get("noresume") != "1" && !v.Forced && q.Get("enrol") == "" && st.remembered != nil && !v.Choice {
+	if q.Get("return") != "" && q.Get("noresume") != "1" && !v.Forced && !v.Other && q.Get("enrol") == "" && st.remembered != nil && !v.Choice {
 		d, err := h.auth.DecideResume(r.Context(), h.requester(r), st.cookie, v.Return, false)
 		if err != nil {
 			h.fail(w, r, err)
@@ -124,11 +125,12 @@ func (h *handler) chosen(r *http.Request, cookie, ret string) string {
 // renderLogin renders the first sign-in page (the name) with fresh passkey options: also after a
 // failure, so that the passkey button keeps working. While passkeys may not sign in on their own,
 // the page has no button. Outside an enrolment link and a forced sign-in it shows the remembered
-// account and offers "Remember me". The account choice (v.Choice) shows the cards alone: the
+// account and offers "Remember me"; with the remembered account the page is its card and "Use a
+// different account" alone, which leads to the name page without the card (other=1). The account choice (v.Choice) shows the cards alone: the
 // remembered account, the user of the browser's session for the target's application when that is
 // another, and "Another account"; with neither account it is the sign-in page.
 func (h *handler) renderLogin(w http.ResponseWriter, r *http.Request, status int, v *view) {
-	if v.EnrolWish == "" && !v.Forced {
+	if v.EnrolWish == "" && !v.Forced && !v.Other {
 		if err := h.withCard(w, r, v); err != nil {
 			h.fail(w, r, err)
 			return
@@ -144,6 +146,11 @@ func (h *handler) renderLogin(w http.ResponseWriter, r *http.Request, status int
 			return
 		}
 		v.Choice = false
+	}
+	if v.Card != nil {
+		// The remembered card alone, with "Use a different account" (v.OtherLink).
+		h.render(w, r, status, "login", v)
+		return
 	}
 	if v.Another {
 		asks, err := h.asks(r, v.Return)
@@ -358,7 +365,7 @@ func (h *handler) checkPassword(w http.ResponseWriter, r *http.Request, st *stat
 			Remember: r.PostForm.Get("remember") != "", Forced: r.PostForm.Get("prompt") == "login"}
 		v.Another = v.Forced && r.PostForm.Get("another") == "1"
 		if page == "login" {
-			v.Field = "login"
+			v.Field, v.Other = "login", true
 			h.renderLogin(w, r, http.StatusUnauthorized, v)
 		} else {
 			v.Locked = h.auth.SignInLocked(flowOf(r))

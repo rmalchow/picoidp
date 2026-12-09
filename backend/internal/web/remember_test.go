@@ -282,6 +282,20 @@ func TestRememberCard(t *testing.T) {
 		if !strings.Contains(page, `aria-label="Continue as alice"`) {
 			t.Errorf("noresume page: %s", page)
 		}
+		// The card is the page: no name field, no passkey button; "Use a different account" is the
+		// name page without the card, and a failed name there keeps the form.
+		other := "/login?noresume=1&amp;other=1&amp;return=%2Fprofile%2F"
+		if strings.Contains(page, `name="login"`) || strings.Contains(page, `action="/login/passkey"`) ||
+			!strings.Contains(page, `href="`+other+`">Use a different account</a>`) {
+			t.Errorf("card page: %s", page)
+		}
+		page = body(b.send("GET", "/login?noresume=1&other=1&return=%2Fprofile%2F", nil))
+		if strings.Contains(page, `aria-label="Continue as alice"`) || !strings.Contains(page, `name="login"`) {
+			t.Errorf("other account page: %s", page)
+		}
+		if strings.Contains(body(b.send("GET", "/login?other=1&return=%2Fprofile%2F", nil)), "data-resume") {
+			t.Error("other=1 resumed")
+		}
 		// The admin app: the card, never the resume.
 		admin := "/oauth2/authorize?client_id=" + oidc.AdminClientSlug + "&response_type=code"
 		if resp := b.send("GET", "/login?return="+url.QueryEscape(admin), nil); resp.StatusCode != 200 {

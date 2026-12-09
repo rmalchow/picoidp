@@ -318,13 +318,13 @@ the browser can keep such a key; without JavaScript, or in a browser that refuse
 is no box. Whatever you sign in with counts again when the browser remembers you: a sign-in with your
 password and authenticator app opens applications that need both. A code by email is not remembered.
 
-The sign-in page of a remembered browser shows your name on a **card** above the name field:
+The sign-in page of a remembered browser shows only your name on a **card**:
 
 - **press the card** to continue as you;
 - **×** beside it forgets you on this browser: the browser stops remembering you, and every
   application you are signed in to in this browser signs out;
-- type another name in the field below to sign in as someone else (with Remember me ticked, the browser
-  then remembers that person instead of you).
+- **Use a different account** under it opens the usual sign-in form, without the card, to sign in as
+  someone else (with Remember me ticked, the browser then remembers that person instead of you).
 
 The page continues by itself, without the card, when an application sent you and nothing speaks
 against it. It shows the card instead:

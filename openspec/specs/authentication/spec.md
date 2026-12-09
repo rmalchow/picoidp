@@ -55,8 +55,8 @@ failure, and be logged as an error naming the user, not the hash.
 - **THEN** the binary refuses to start, naming the variable and not its value
 
 ### Requirement: Sign-in
-Signing in SHALL ask for the name first. `GET /login` SHALL show, except where it shows the account choice, the remembered
-account under the rules on the remembered account on the sign-in page, a form taking only a username or email, and, while
+Signing in SHALL ask for the name first. `GET /login` SHALL show, except where it shows the account choice or the remembered account alone
+under the rules on the remembered account on the sign-in page, a form taking only a username or email, and, while
 passkeys can sign in on their own, the passkey sign-in, with "Remember me" under its rules. `POST /login` with a name and no password SHALL be counted on the first page's own limit of the sign-in
 throttle, SHALL look the name up alike for every name, and SHALL start a pending sign-in flow holding
 the name. For an active account without a first factor, one with no password and no passkey that may
@@ -1914,13 +1914,17 @@ make nothing and redirect to `/login` with the target and `noresume=1`.
 - **THEN** the response redirects to `/login` with the request and `noresume=1`, not to `/login/mfa`
 
 ### Requirement: Remembered account on the sign-in page
-`GET /login`, except with `prompt=login` and in an enrolment link's flow, SHALL show, while the
-remembered cookie names a valid remembered sign-in, the remembered account above the name field, or first in the
-account choice, as a card: the user's avatar or else initial, display name and username, as a button posting to
+`GET /login`, except with `prompt=login`, with `other=1` and in an enrolment link's flow, SHALL show, while the
+remembered cookie names a valid remembered sign-in, the remembered account, first in the account choice and
+otherwise alone, as a card: the user's avatar or else initial, display name and username, as a button posting to
 `/login/continue` with the page's return target, named to assistive technology "Continue as" and the
 username; and beside it, whenever the card is shown, an icon button without visible words, named
 "Forget", the username and "on this browser", posting to `/login/forget` with the return target. The
-page SHALL add no sentence for them. `POST /login/forget` SHALL end the remembered sign-in its cookie
+page SHALL add no sentence for them. Outside the account choice the page SHALL show, besides its heading
+and messages, only the card and a link "Use a different account" to `/login` with `other=1`, `noresume=1`
+and the return target: no name field, no passkey sign-in, no "Remember me", no theme message and no
+"Create account". `GET /login` with `other=1` SHALL show the sign-in form without the card and SHALL NOT
+resume. A failed attempt on the sign-in form SHALL render the form again without the card. `POST /login/forget` SHALL end the remembered sign-in its cookie
 names and every session of that remembered sign-in's user the browser holds, revoking every grant made
 in them, SHALL clear the remembered cookie and, when the browser then holds no valid session, the
 session cookie, and SHALL redirect to `/login` with the return target and `noresume=1`; without a valid
@@ -1928,7 +1932,15 @@ remembered sign-in it SHALL end nothing and redirect the same way.
 
 #### Scenario: Card
 - **WHEN** alice, display name `Alice Smith`, is remembered and `/login?noresume=1` is served with wiki's request as return target
-- **THEN** above the name field a card shows her initial or avatar, `Alice Smith` and `alice`, is a button posting to `/login/continue` with wiki's request, and is read as "Continue as alice", and beside it an × is read as "Forget alice on this browser"
+- **THEN** the page shows a card that shows her initial or avatar, `Alice Smith` and `alice`, is a button posting to `/login/continue` with wiki's request, and is read as "Continue as alice", and beside it an × is read as "Forget alice on this browser"
+
+#### Scenario: The card alone
+- **WHEN** that page is served
+- **THEN** it shows the heading, the card with its ×, and a link "Use a different account" to `/login` with `noresume=1`, `other=1` and wiki's request, and no name field, no passkey button and no "Remember me"
+
+#### Scenario: Use a different account
+- **WHEN** alice follows "Use a different account"
+- **THEN** the page shows the name field and no card, and a wrong password typed there for `bob` renders the name field again without the card
 
 #### Scenario: Forget
 - **WHEN** alice presses × on that page

@@ -30,15 +30,7 @@
     <button type="submit" class="forget" aria-label="Forget alice on this browser"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
   </form>
 </div>
-<form method="post" action="/login">
-  <input type="hidden" name="return" value="/oauth2/authorize?client_id=crm&amp;state=x">
-  <label><span>Username or email</span> <input name="login" value="" autocomplete="username" maxlength="254" required autofocus></label>
-  <label class="remember" hidden><input type="checkbox" name="remember" value="1"> <span>Remember me</span></label>
-  <input type="hidden" name="remember_key" value="">
-  <button type="submit">Continue</button>
-</form>
-
-<script src="/static/remember.js" defer></script>
+<p class="aside"><a href="/login?noresume=1&amp;other=1&amp;return=%2Foauth2%2Fauthorize%3Fclient_id%3Dcrm%26state%3Dx">Use a different account</a></p>
 
 </main>
 </body>

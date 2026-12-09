@@ -28,8 +28,10 @@ import (
 
 // sqlitePragmas are forced on every SQLite connection; design.md Decision 4 explains each.
 // busy_timeout comes first so that the connection already waits for locks while it switches
-// to WAL.
-const sqlitePragmas = "?_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_txlock=immediate"
+// to WAL. temp_store(memory) keeps SQLite's temporary tables and indices (a table rebuilt by
+// ALTER TABLE … DROP COLUMN, a large sort) in memory: a read-only container has no writable
+// temporary directory (SQLITE_IOERR_GETTEMPPATH).
+const sqlitePragmas = "?_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=temp_store(memory)&_txlock=immediate"
 
 // poolSize caps the database connections of one process (platform "Database connections"):
 // open and idle alike, so a burst reuses warm connections instead of opening and closing them.

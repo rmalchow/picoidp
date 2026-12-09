@@ -167,8 +167,8 @@ func (h *handler) passkeyLogin(w http.ResponseWriter, r *http.Request, st *state
 	case errors.As(err, &th):
 		h.throttled(w, r, st, th.RetryAfter)
 	case errors.Is(err, auth.ErrWrongCode):
-		// The page as it was: a forced sign-in stays forced (no card), "Another account" keeps Back.
-		v := &view{st: st, Error: msgPasskeyFailed, Return: ret, Forced: r.PostForm.Get("prompt") == "login"}
+		// The page as it was: the name page (no card), a forced sign-in stays forced, "Another account" keeps Back.
+		v := &view{st: st, Error: msgPasskeyFailed, Return: ret, Forced: r.PostForm.Get("prompt") == "login", Other: true}
 		v.Another = v.Forced && r.PostForm.Get("another") == "1"
 		h.renderLogin(w, r, http.StatusUnauthorized, v)
 	case err != nil:
