@@ -10,7 +10,7 @@
 - [x] 2.1 `backend/internal/directory/clients.go`: `Client.AskEveryTime bool` (column `ask_every_time`), `ClientInput.AskEveryTime *bool` (nil = false), the update input likewise; `ask_every_time` in the columns written and in the `client.update` audit map; the built-in admin client carries none
 - [x] 2.2 `backend/internal/directory/objects.go`: the client row struct (`AskEveryTime bool` with `gorm:"column:ask_every_time"`, beside `SendGroups` ~l.100), its mapping to and from `Client` (~l.182 and ~l.361), and `k.ask_every_time` in the selected column list (~l.249)
 - [x] 2.3 `backend/internal/web/admin_objects.go`: `ask_every_time` in the client answer, accepted on create and patch; `backend/internal/web/admin.go` (~l.392, the object row's client fields): `o["ask_every_time"]` beside `send_groups`
-- [x] 2.4 Tests: new client `false`; patch to `true` answers `true` and records `client.update` from false to true; an unchanged value records nothing new; the object listing and search rows carry the field
+- [x] 2.4 Tests: new client `false`; patch to `true` answers `true` and records `client.update` from false to true; an unchanged value records nothing new; `GET /api/objects/{id}` and the client answers carry the field (the object listing and search rows carry no client settings, by design: not this field either)
 
 ## 3. Choice mark and authorization endpoint
 
