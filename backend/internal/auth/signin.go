@@ -224,7 +224,7 @@ func (s *Service) goSignInCode(ctx context.Context, st flowState, requester Requ
 // (sign-in-pages-situation design.md Decision 2).
 func (s *Service) CodePage(ctx context.Context, flow string) (FlowPage, error) {
 	st, u, err := s.openFlow(ctx, flow, flowCode)
-	return FlowPage{Return: st.R, Purpose: st.P, Reset: st.G, Name: st.shown(u)}, err
+	return FlowPage{Return: st.R, Purpose: st.P, Reset: st.G, Name: st.shown(u), Locked: st.X != uuid.Nil}, err
 }
 
 // ResendCode sends the flow a new code under the same rules and caps as the first; the answer is

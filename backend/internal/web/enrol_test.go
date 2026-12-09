@@ -1,6 +1,7 @@
 package web
 
 import (
+	"fmt"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -166,6 +167,32 @@ func TestLongReturn(t *testing.T) {
 		ok := "/oauth2/authorize?client_id=crm" + strings.Repeat("&", 100)
 		if resp := f.do(t, "POST", "/login", "", url.Values{"login": {"bob"}, "password": {testPassword}, "return": {ok}}); resp.StatusCode != 303 || cookieOf(resp, signInCookie) == nil {
 			t.Errorf("shorter return: %d", resp.StatusCode)
+		}
+	})
+}
+
+// TestLockedChip: in an enrolment link of a signed-in user, the second-factor and code pages' chip
+// is "Cancel" to the return target, as on the password page (sign-in-pages-situation).
+func TestLockedChip(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := newMFAFixture(t, gdb)
+		const want = `<a class="chip" href="/profile/security" aria-label="Cancel, %s">`
+		// step follows an enrolment link of the signed-in name up to the page after the password.
+		step := func(name, cookie, wish string) (string, *http.Response) {
+			sess := &http.Cookie{Name: cookieName, Value: cookie}
+			resp := f.send(t, "POST", "/login", url.Values{"login": {name}, "enrol": {wish}, "return": {"/profile/security"}}, []*http.Cookie{sess})
+			flow := cookieOf(resp, signInCookie)
+			resp = f.send(t, "POST", "/login/password", url.Values{"password": {testPassword}, "return": {"/profile/security"}}, []*http.Cookie{sess, flow})
+			next := resp.Header.Get("Location")
+			return next, f.send(t, "GET", next, nil, []*http.Cookie{sess, cookieOf(resp, signInCookie)})
+		}
+		alice := f.login(t, "alice")
+		f.enrolTOTP(t, alice)
+		if next, resp := step("alice", alice, "password"); next != "/login/mfa" || !strings.Contains(body(resp), fmt.Sprintf(want, "alice")) {
+			t.Errorf("mfa: %q", next)
+		}
+		if next, resp := step("bob", f.login(t, "bob"), "totp"); next != "/login/code" || !strings.Contains(body(resp), fmt.Sprintf(want, "bob")) {
+			t.Errorf("code: %q", next)
 		}
 	})
 }

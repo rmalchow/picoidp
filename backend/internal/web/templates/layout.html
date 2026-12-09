@@ -48,7 +48,7 @@
 {{define "icon-ban"}}<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"/><path d="M4.929 4.929 19.07 19.071"/></svg>{{end}}
 {{/* A chip's face: the way back, the name's initial and the name. The link around it carries the accessible name
      ("Not alice?", "Cancel, alice") and the href of the way back it replaces (design.md Decision 2). */}}
-{{define "chip-face"}}{{template "icon-chevron-left"}}<span class="avatar" aria-hidden="true">{{initial .}}</span><span class="chip-name">{{.}}</span>{{end}}
+{{define "chip-face"}}{{template "icon-chevron-left"}}{{with .}}<span class="avatar" aria-hidden="true">{{initial .}}</span><span class="chip-name">{{.}}</span>{{else}}<span class="chip-name">Back</span>{{end}}{{end}}
 {{/* A page's error and notice, which every page places after its heading (one-top-bar):
      the error names its subject after it, and the field the error is about (.Field) points here. */}}
 {{define "messages"}}

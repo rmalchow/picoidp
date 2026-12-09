@@ -93,7 +93,8 @@ func TestCodePages(t *testing.T) {
 			t.Fatalf("code: %d %q", resp.StatusCode, resp.Header.Get("Location"))
 		}
 		resp = f.send(t, "GET", "/login/password-new", nil, []*http.Cookie{next})
-		if b := body(resp); resp.StatusCode != 200 || !strings.Contains(b, `aria-describedby="new-hint" required autofocus><span class="field-hint" id="new-hint">At least 8 characters. Not your name or email.</span>`) ||
+		if b := body(resp); resp.StatusCode != 200 || !strings.Contains(b, `aria-describedby="new-hint" required autofocus></label>
+  <p class="field-hint" id="new-hint">At least 8 characters. Not your name or email.</p>`) ||
 			!strings.Contains(b, `aria-label="Not carl?"`) || strings.Contains(b, "Your username is") ||
 			!strings.Contains(b, `value="carl" autocomplete="username"`) || !strings.Contains(b, `autocomplete="new-password"`) {
 			t.Errorf("new password page: %d\n%s", resp.StatusCode, b)

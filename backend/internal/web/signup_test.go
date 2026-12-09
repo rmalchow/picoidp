@@ -245,7 +245,7 @@ func TestSignupPages(t *testing.T) {
 		if resp := s.do(t, "GET", "/signup?return=/profile/", "", nil); resp.StatusCode != 303 || resp.Header.Get("Location") != "/login?return=%2Fprofile%2F" {
 			t.Errorf("closed form: %d %q", resp.StatusCode, resp.Header.Get("Location"))
 		}
-		if b := body(s.do(t, "GET", "/login", "", nil)); strings.Contains(b, "Create one") {
+		if b := body(s.do(t, "GET", "/login", "", nil)); strings.Contains(b, `href="/signup`) || strings.Contains(b, ">Create account</a>") {
 			t.Error("link shown while closed")
 		}
 		v = ninaValues("/profile/")
