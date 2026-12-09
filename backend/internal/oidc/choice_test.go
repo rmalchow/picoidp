@@ -304,13 +304,13 @@ func TestChoiceLengthBound(t *testing.T) {
 	})
 }
 
-// TestDiscoveryPromptValues: discovery lists select_account (oidc › Discovery).
+// TestDiscoveryPromptValues: discovery lists select_account and consent (oidc › Discovery).
 func TestDiscoveryPromptValues(t *testing.T) {
 	var d map[string]any
 	if err := json.Unmarshal(discoveryDocument(issuer), &d); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := json.Marshal(d["prompt_values_supported"]); string(got) != `["none","login","select_account"]` {
+	if got, _ := json.Marshal(d["prompt_values_supported"]); string(got) != `["none","login","select_account","consent"]` {
 		t.Errorf("prompt_values_supported %s", got)
 	}
 }

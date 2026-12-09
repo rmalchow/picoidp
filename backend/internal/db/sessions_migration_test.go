@@ -55,11 +55,11 @@ func seedSessions(t *testing.T, gdb *gorm.DB) sessionsBefore {
 		t.Fatal(err)
 	}
 	// The directory writes the current schema's client row; at 00004 it has no ask_every_time
-	// (00007), so the seed leaves that column out.
+	// (00007) and no implicit_consent (00008), so the seed leaves those columns out.
 	omit := "test:omit-ask-every-time"
 	if err := gdb.Callback().Create().Before("gorm:create").Register(omit, func(tx *gorm.DB) {
 		if tx.Statement.Table == "clients" {
-			tx.Statement.Omits = append(tx.Statement.Omits, "ask_every_time")
+			tx.Statement.Omits = append(tx.Statement.Omits, "ask_every_time", "implicit_consent")
 		}
 	}); err != nil {
 		t.Fatal(err)

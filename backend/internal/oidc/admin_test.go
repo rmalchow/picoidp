@@ -71,7 +71,7 @@ func TestAdminSession(t *testing.T) {
 		if _, err := f.s.authenticate(ctx, r, url.Values{"client_id": {AdminClientSlug}}); errCode(err) != "invalid_client" {
 			t.Errorf("token endpoint: %v", err)
 		}
-		_, _, err = f.dir.CreateClient(ctx, directory.System, directory.RootID, directory.ClientInput{
+		_, _, err = f.dir.CreateClient(ctx, directory.System, directory.RootID, directory.ClientInput{ImplicitConsent: implicitConsent,
 			Slug: AdminClientSlug, Name: "Mine", GrantTypes: []string{"authorization_code"}, RedirectURIs: []string{callback}})
 		var ce *directory.ConflictError
 		if !errors.As(err, &ce) || ce.Field != "client_id" {

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 
 	"gitlab.rand0m.me/share/idp/backend/internal/auth"
 	"gitlab.rand0m.me/share/idp/backend/internal/db"
@@ -50,6 +51,12 @@ const (
 	Proof
 	// Redirect: to Result.URL, the client's redirect URI with a code or an error.
 	Redirect
+	// Consent: the consent page for the client and the session's user, showing Result.Scopes, its
+	// form carrying Result.Form, the request sealed (client-consent design.md Decisions 7, 8).
+	Consent
+	// Retry: a stale consent form whose seal still authenticates; 303 to Result.URL, the sealed
+	// request without its choice mark, which asks again (client-consent design.md Decision 8).
+	Retry
 )
 
 // Result is the decision about an authorization request.
@@ -62,22 +69,29 @@ type Result struct {
 	// the requirement refuses), so the sign-in page neither offers nor resumes the remembered
 	// sign-in (remember-me design.md Decision 12); URL then carries neither prompt=login nor max_age.
 	Forced bool
+	// Scopes and Form, for Consent: the effective scopes the page shows and its sealed form value.
+	Scopes []string
+	Form   string
+	// Request, for an answer to the consent form: the request it carries, with its choice mark,
+	// whose client the page answering it belongs to; "" when the seal did not authenticate.
+	Request string
 }
 
 // authRequest is a validated authorization request.
 type authRequest struct {
-	client      directory.Client
-	redirectURI string
-	state       string
-	nonce       string
-	scope       string
-	challenge   string
-	promptNone  bool
-	promptLogin bool
-	maxAge      int // -1: none
-	mfa         bool
-	asks        bool // asks for the account (account-choice design.md Decision 1)
-	canonical   string
+	client        directory.Client
+	redirectURI   string
+	state         string
+	nonce         string
+	scope         string
+	challenge     string
+	promptNone    bool
+	promptLogin   bool
+	promptConsent bool
+	maxAge        int // -1: none
+	mfa           bool
+	asks          bool // asks for the account (account-choice design.md Decision 1)
+	canonical     string
 }
 
 // withParams appends the query parameters kv (pairs) to u, which may already have a query.
@@ -147,6 +161,13 @@ func (s *Service) Identify(ctx context.Context, q url.Values) (directory.Client,
 // none); the request judges only the one for its client, asked once the client is known
 // (per-app-sign-ins design.md Decision 5).
 func (s *Service) Authorize(ctx context.Context, q url.Values, sessionFor func(app string) (*auth.Session, error)) (Result, error) {
+	return s.authorize(ctx, q, sessionFor, nil)
+}
+
+// authorize is Authorize, with the consent question taken as answered with Allow when ans is not
+// nil: the consent form's post judges the sealed request through it, every check run again
+// (client-consent design.md Decision 8).
+func (s *Service) authorize(ctx context.Context, q url.Values, sessionFor func(app string) (*auth.Session, error), ans *answered) (Result, error) {
 	// 1. Client and redirect URI: until both are known good, never redirect.
 	c, known, err := s.Identify(ctx, q)
 	if err != nil {
@@ -171,6 +192,7 @@ func (s *Service) Authorize(ctx context.Context, q url.Values, sessionFor func(a
 	r.scope = strings.Join(scopes, " ")
 	prompts := strings.Fields(q.Get("prompt"))
 	r.promptNone, r.promptLogin = slices.Contains(prompts, "none"), slices.Contains(prompts, "login")
+	r.promptConsent = slices.Contains(prompts, "consent")
 	r.mfa = slices.Contains(strings.Fields(q.Get("acr_values")), "mfa")
 	switch {
 	case repeated(q):
@@ -305,7 +327,7 @@ func (s *Service) Authorize(ctx context.Context, q url.Values, sessionFor func(a
 	}
 
 	// 4. The gate.
-	ok, _, _, err := Admitted(s.db.WithContext(ctx), c, sess.UserID, now)
+	ok, u, _, err := Admitted(s.db.WithContext(ctx), c, sess.UserID, now)
 	if err != nil {
 		return Result{}, err
 	}
@@ -330,8 +352,47 @@ func (s *Service) Authorize(ctx context.Context, q url.Values, sessionFor func(a
 		}
 	}
 
-	// 6. The code.
-	code, err := s.issueCode(ctx, r, sess)
+	// 6. Consent, for a client that asks (client-consent design.md Decisions 3, 6): the page unless
+	// the stored consent covers the effective scopes and prompt has no consent; answered with Allow,
+	// the union of stored and shown is stored with the code when it covers them, else the page again.
+	var store []string
+	if asksConsent(c) {
+		eff := EffectiveScopes(c, r.scope)
+		stored, err := directory.ConsentOf(s.db.WithContext(ctx), sess.UserID, c.ID)
+		if err != nil {
+			return Result{}, err
+		}
+		var have []string
+		if stored != nil {
+			have = stored.Scope
+		}
+		switch {
+		case ans != nil && covers(append(slices.Clone(have), ans.shown...), eff):
+			store = ans.shown
+		case ans == nil && covers(have, eff) && !r.promptConsent:
+		case r.promptNone:
+			return r.fail(s.issuer, "consent_required", ""), nil
+		default:
+			form, err := s.sealConsent(keep(stepUpURL), sess, eff)
+			if err != nil {
+				return Result{}, err
+			}
+			return Result{Outcome: Consent, ClientName: c.Name, Scopes: eff, Form: form}, nil
+		}
+	}
+
+	// 7. The code, with the consent it was allowed under in the same transaction.
+	var code string
+	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if store != nil {
+			if _, err := s.dir.StoreConsent(tx, directory.Actor{ID: u.ID, Name: u.Username}, sess.UserID, c.ID, store); err != nil {
+				return err
+			}
+		}
+		var err error
+		code, err = s.issueCode(tx, r, sess)
+		return err
+	})
 	if err != nil {
 		return Result{}, err
 	}
@@ -343,7 +404,7 @@ func (s *Service) Authorize(ctx context.Context, q url.Values, sessionFor func(a
 }
 
 // issueCode stores a new grant holding the code, valid for 60 seconds.
-func (s *Service) issueCode(ctx context.Context, r *authRequest, sess *auth.Session) (string, error) {
+func (s *Service) issueCode(tx *gorm.DB, r *authRequest, sess *auth.Session) (string, error) {
 	code := kek.Token()
 	now := s.ts()
 	g := grant{
@@ -352,7 +413,7 @@ func (s *Service) issueCode(ctx context.Context, r *authRequest, sess *auth.Sess
 		CodeHash: hash(code), AuthTime: db.UTC(sess.AuthTime), AMR: sess.AMR, Factors: sess.Factors,
 		ExpiresAt: now.Add(codeTTL), MaxExpiresAt: now.Add(codeTTL), CreatedAt: now, UpdatedAt: now,
 	}
-	return code, s.db.WithContext(ctx).Create(&g).Error
+	return code, tx.Create(&g).Error
 }
 
 // fitsFlow reports whether the return target ret, with a mark added, fits a sign-in flow's bound

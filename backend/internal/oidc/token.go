@@ -25,6 +25,10 @@ type protoError struct {
 
 func (e *protoError) Error() string { return e.code + ": " + e.desc }
 
+// noConsent is the refusal of a code or refresh token whose grant the user's stored consent no
+// longer covers, logged as its reason under the refused token requests.
+const noConsent = "no consent covers the sign-in"
+
 func invalidGrant(desc string) error {
 	return &protoError{status: http.StatusBadRequest, code: "invalid_grant", desc: desc}
 }
@@ -132,6 +136,13 @@ func (s *Service) exchangeCode(ctx context.Context, c directory.Client, form url
 	if !meets {
 		return tokenResponse{}, invalidGrant("the sign-in does not meet the sign-in setting")
 	}
+	// Consent at use (client-consent design.md Decision 9): a refused exchange ends its grant, as
+	// every failed exchange does.
+	if ok, err := s.consented(gdb, c, g.UserID, g.Scope); err != nil {
+		return tokenResponse{}, err
+	} else if !ok {
+		return tokenResponse{}, s.revoke(ctx, c, g, invalidGrant(noConsent))
+	}
 	var refresh string
 	var refreshHash *string
 	exp, maxExp := now.Add(accessTTL(c)), now.Add(accessTTL(c))
@@ -214,6 +225,13 @@ func (s *Service) refresh(ctx context.Context, c directory.Client, form url.Valu
 	}
 	if !meets {
 		return tokenResponse{}, invalidGrant("the sign-in does not meet the sign-in setting")
+	}
+	// A refresh refused for want of consent keeps its grant: it works again once the stored
+	// consent covers it (client-consent design.md Decision 9).
+	if ok, err := s.consented(gdb, c, g.UserID, g.Scope); err != nil {
+		return tokenResponse{}, err
+	} else if !ok {
+		return tokenResponse{}, invalidGrant(noConsent)
 	}
 	next := newRefreshToken(g.ID)
 	exp, _ := refreshExpiry(c, g, now)
@@ -313,6 +331,12 @@ func (s *Service) UserInfo(ctx context.Context, t string) (map[string]any, error
 	} else if !ok {
 		return nil, errToken
 	}
+	// Consent of the token's audience for the token's scope (client-consent design.md Decision 9).
+	if ok, err := s.consented(tx, c, userID, *cl.Scope); err != nil {
+		return nil, err
+	} else if !ok {
+		return nil, errToken
+	}
 	m, err := s.scopeClaims(ctx, tx, c, u, groups, *cl.Scope)
 	if err != nil {
 		return nil, err
@@ -363,6 +387,11 @@ func (s *Service) Introspect(ctx context.Context, caller directory.Client, t str
 		if ok, _, _, err := Admitted(s.db.WithContext(ctx), c, userID, s.now()); err != nil || !ok {
 			return nil, err
 		}
+		// The consent judged is the token's audience's, whichever client introspects
+		// (client-consent design.md Decision 9).
+		if ok, err := s.consented(s.db.WithContext(ctx), c, userID, scope); err != nil || !ok {
+			return nil, err
+		}
 		return active, nil
 	}
 	id, ok := parseRefreshToken(t)
@@ -378,6 +407,9 @@ func (s *Service) Introspect(ctx context.Context, caller directory.Client, t str
 	}
 	g := gs[0]
 	if ok, meets, _, _, err := s.grantAlive(ctx, caller, g); err != nil || !ok || !meets {
+		return nil, err
+	}
+	if ok, err := s.consented(s.db.WithContext(ctx), caller, g.UserID, g.Scope); err != nil || !ok {
 		return nil, err
 	}
 	return map[string]any{

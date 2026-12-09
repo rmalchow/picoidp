@@ -33,7 +33,10 @@ const (
 	// The choice mark of an authorization request that asks for the account (account-choice
 	// design.md Decision 4).
 	AccountChosen = "idp/account-chosen"
-	sealed        = "idp/sealed"
+	// The consent page's form: the authorization request, its session and the scopes shown, sealed
+	// (client-consent design.md Decision 8).
+	ConsentForm = "idp/consent-form"
+	sealed      = "idp/sealed"
 )
 
 // ErrInvalid is a value that does not decrypt or open: altered, for another record or purpose,

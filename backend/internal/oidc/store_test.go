@@ -94,8 +94,13 @@ func setup(t *testing.T, gdb *gorm.DB) *fx {
 	return f
 }
 
+// client creates a client; implicit unless in says otherwise, so that the tests written before
+// client-consent keep their meaning (client-consent tasks 3.7).
 func (f *fx) client(in directory.ClientInput) (directory.Client, string) {
 	f.t.Helper()
+	if in.ImplicitConsent == nil {
+		in.ImplicitConsent = implicitConsent
+	}
 	c, secret, err := f.dir.CreateClient(ctx, directory.System, directory.RootID, in)
 	if err != nil {
 		f.t.Fatal(err)
@@ -123,6 +128,8 @@ func (f *fx) login(prev string) (string, *auth.Session) {
 func anyApp(sess *auth.Session) func(string) (*auth.Session, error) {
 	return func(string) (*auth.Session, error) { return sess, nil }
 }
+
+var implicitConsent = func() *bool { b := true; return &b }()
 
 const verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
 
