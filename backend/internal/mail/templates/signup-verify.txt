@@ -1,13 +1,17 @@
-{{define "subject"}}Confirm your address for {{.Issuer}}{{end}}
+{{define "subject"}}Please confirm your email address for {{.Issuer}}{{end}}
 {{define "body"}}Hello,
 
-someone, hopefully you, asked to create an account on
-{{.Issuer}} with this address.
-
-To confirm your address and create the account, open this link within
-24 hours. You then choose your password:
+Thanks for signing up on {{.Issuer}}! To finish creating your account,
+please confirm that this address is yours by opening this link within
+24 hours:
 
 {{.Link}}
 
-If you did not ask for this, ignore this email: no account is created.
+After that you choose your password, and you're ready to go.
+
+Didn't sign up? Then someone probably typed your address by mistake.
+Just ignore this email: no account is created.
+
+All the best,
+{{.Issuer}}
 {{end}}

@@ -132,7 +132,7 @@ What happens:
    `admins` in the root folder, makes the user a member, and grants `admins` the permission `admin`
    recursively on the root folder. The event `directory.bootstrap` is recorded with the actor
    `system`.
-4. The new administrator is mailed a welcome ("Your account on `<issuer>`") saying where to sign
+4. The new administrator is mailed a welcome ("Welcome to `<issuer>`: your account is ready") saying where to sign
    in. It carries no link with a secret and nothing expires.
 
 Then open `https://idp.example.com/admin/` (or the admin host) and sign in with the username or

@@ -1,10 +1,15 @@
-{{define "subject"}}Your account on {{.Issuer}}{{end}}
-{{define "body"}}Hello {{.Name}},
+{{define "subject"}}Welcome to {{.Issuer}}: your account is ready{{end}}
+{{define "body"}}Hi {{.Name}},
 
-your account "{{.Username}}" on {{.Issuer}} is ready: sign in at
+Welcome! Your account "{{.Username}}" on {{.Issuer}} has been set up
+for you, and you can start using it right away:
 
 {{.Link}}
 
-with your username or this email address. The sign-in sends a code to this
-address; then you choose your password.
+Sign in with your username or this email address. Since you don't have
+a password yet, we'll send a short code to this address first, and then
+you choose a password of your own. It only takes a minute.
+
+Glad to have you on board,
+{{.Issuer}}
 {{end}}

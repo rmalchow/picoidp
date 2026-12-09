@@ -37,12 +37,12 @@ without rebuilding). Every message names the issuer (`IDP_BASE_URL`).
 | Template | Subject | Sent when | To |
 |---|---|---|---|
 | `code` | Your sign-in code for `<issuer>` | A sign-in asks for a code: an account without a password, "Forgot your password?" (verified addresses only), or a user whose address is not verified after their password; or **Send a new code** on that page. Carries a six-digit code, no link (audited as `signin.code.send`) | the user |
-| `welcome` | Your account on `<issuer>` | The bootstrap creates the first administrator, an administrator creates a user (when the caller holds `credentials`), or an administrator uses **Send sign-in**; says where to sign in, carries no secret | the user |
-| `signin-changed` | Your sign-in settings on `<issuer>` changed | A password was set: through a mailed code, or changed in My profile | the user |
-| `email-changed` | Your email address on `<issuer>` was changed | An administrator changed the user's email | the old address |
-| `signup-verify` | Confirm your address for `<issuer>` | Someone submits the sign-up form | the address entered |
-| `signup-approval` | A new account awaits your approval | A signed-up account awaits approval | every active user holding `write` on the new user |
-| `signup-approved` | Your account on `<issuer>` has been approved | An administrator approves an account | the approved user, if active |
+| `welcome` | Welcome to `<issuer>`: your account is ready | The bootstrap creates the first administrator, an administrator creates a user (when the caller holds `credentials`), or an administrator uses **Send sign-in**; says where to sign in, carries no secret | the user |
+| `signin-changed` | Your sign-in settings on `<issuer>` were changed | A password was set: through a mailed code, or changed in My profile | the user |
+| `email-changed` | The email address for your account on `<issuer>` was changed | An administrator changed the user's email | the old address |
+| `signup-verify` | Please confirm your email address for `<issuer>` | Someone submits the sign-up form | the address entered |
+| `signup-approval` | A new account on `<issuer>` is waiting for your approval | A signed-up account awaits approval | every active user holding `write` on the new user |
+| `signup-approved` | Good news: your account on `<issuer>` has been approved | An administrator approves an account | the approved user, if active |
 
 Sign-in codes are valid for 10 minutes, usable once and only in the browser whose sign-in asked for
 them; sign-up links for 24 hours. No mail but the sign-up one carries a link with a secret. Links and

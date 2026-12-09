@@ -103,7 +103,7 @@ confirms the address as well.
 
 ### New accounts created by an administrator
 
-A new account created by an administrator has no password yet. You get a mail "Your account on …"
+A new account created by an administrator has no password yet. You get a mail "Welcome to …: your account is ready"
 telling you where to sign in; it contains no link to click with a secret in it. Sign in with your
 username or address: instead of the password page you get **Check your email**, enter the code, then
 **Choose a password** (it also tells you your username) ("At least 8 characters. Not your name or email.") and you are signed in. This

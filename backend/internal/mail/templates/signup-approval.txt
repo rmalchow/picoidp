@@ -1,16 +1,21 @@
-{{define "subject"}}A new account awaits your approval{{end}}
-{{define "body"}}Hello {{.Name}},
+{{define "subject"}}A new account on {{.Issuer}} is waiting for your approval{{end}}
+{{define "body"}}Hi {{.Name}},
 
-{{.NewName}} (username {{.Username}}, {{.Email}}) has created an account on
-{{.Issuer}}, in the folder {{.Folder}}. It cannot be used
-until someone approves it.
+Someone new would like to join! {{.NewName}} (username {{.Username}},
+{{.Email}}) has created an account on {{.Issuer}}, in the folder
+{{.Folder}}. They can sign in as soon as someone approves it.
 
-To approve or reject it, open:
+You can approve or reject the account here:
 
 {{.Link}}
 
-There may be more: see the users awaiting approval at
+There may be more people waiting. You'll find all accounts awaiting
+approval here:
+
 {{.ListLink}}
 
-You get this email because you may change users in that folder.
+You're getting this email because you may change users in that folder.
+
+Thanks for taking care of it,
+{{.Issuer}}
 {{end}}

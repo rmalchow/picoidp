@@ -125,7 +125,7 @@ while you type: `dave.miller@acmealias.org` fills `dave.miller`, `dave.miller`, 
 A field you type into yourself stops following the email.
 
 A new user has **no password**. Leave the mail switched on and the user receives the sign-in mail
-("Your account on …"): where to sign in, no link with a secret. At their first sign-in the idp mails
+("Welcome to …: your account is ready"): where to sign in, no link with a secret. At their first sign-in the idp mails
 them a code, then they choose a password; their address may receive such codes for 7 days. Sending
 it needs `credentials` on the new user; if you lack it, the app says so and someone else has to send
 it (**Send sign-in**).
