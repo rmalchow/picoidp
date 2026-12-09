@@ -1,0 +1,27 @@
+digraph G {
+graph [rankdir=TB, fontname="Helvetica", fontsize=11, nodesep=0.28, ranksep=0.32, bgcolor="transparent", pad=0.1];
+node [shape=box, style="rounded", fontname="Helvetica", fontsize=11, color="#8a93a3", margin="0.18,0.06"];
+edge [fontname="Helvetica", fontsize=10, color="#8a93a3", arrowsize=0.7];
+t [label="what is the\ntarget?", shape=diamond, style="", margin="0.02,0.02", fontsize=10];
+prof [label="My profile / own pages:\nserver floor only"];
+cl [label="Client's own fields:\nrequire_second_factor,\nmethods ⊆ server methods,\nrequire_user_verification"];
+adm [label="idp-admin: built in\nrequire_second_factor = on\n+ proof within 5 min"];
+floor [label="Server floor:\npassword always · passkey_first_factor\nsecond_factor.required · methods"];
+eff [label="Effective requirement\nrequired = server OR client\nmethods = server ∩ client\nuv = client"];
+judge [label="do the sign-in's\nfactor kinds meet it?", shape=diamond, style="", margin="0.02,0.02", fontsize=10];
+k1 [label="counts: totp, passkey (methods),\npasskey without PIN only if no uv,\nrecovery with totp,\npasskey as first factor"];
+yes [label="met", color="#2f8f4e", penwidth=1.6, fontcolor="#2f8f4e"];
+no [label="not met → step-up or enrolment\n(at refresh: invalid_grant)", color="#c0392b", penwidth=1.4, fontcolor="#c0392b"];
+
+t -> prof [label="profile"]
+t -> cl [label="application"]
+t -> adm [label="admin app"]
+floor -> eff
+prof -> eff
+cl -> eff
+adm -> eff
+eff -> judge
+k1 -> judge [style=dotted, arrowhead=none]
+judge -> yes [label="yes"]
+judge -> no [label="no"]
+}

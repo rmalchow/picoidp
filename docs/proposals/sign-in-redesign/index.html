@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign-in redesign</title>
+<link rel="stylesheet" href="../proposal.css">
+</head>
+<body>
+<main>
+<p class="back"><a href="../index.html">← Proposals in shaping</a></p>
+<h1>Sign-in redesign: factors, per-application strictness, remember me</h1>
+<p class="status">Shaping · started 2026-12-09 · <a href="flows.html">every flow, as graphs</a> · OpenSpec changes: not split yet</p>
+<div class="banner">
+  Shaping proposal. It has no authority. Keep it brief: only <em>Proposed solution</em> may grow.
+  Once the shape is clear, split it into OpenSpec changes, then move it to
+  <code>docs/proposals/archive/</code>.
+</div>
+
+<h2>Goal</h2>
+<ul>
+  <li><strong>One server-wide floor.</strong> The server says which factors exist and what the minimum is.</li>
+  <li><strong>Applications can be stricter, never looser.</strong> The admin app, for example, refuses
+    sign-ins without a second factor even when the server allows "none".</li>
+  <li><strong>A held second factor is always asked.</strong> A user who enrolled a second factor is asked
+    for one (their pick, if they hold several) at every sign-in, even where none is required.</li>
+  <li><strong>"Remember me" on every sign-in.</strong> It is a valid sign-in with a sliding window. When an
+    application needs more than it holds, the user is upgraded (step-up or enrolment) instead of signed in
+    again.</li>
+  <li><strong>The owner's starting point</strong> (2026-12-09): "settings: first factor: allow passkey (with
+    pin) on/off, password always on; second factor: what is allowed: NO second factor, TOTP, passkey (with
+    or without pin). ANY application can be MORE strict, but not LESS strict. … a PROFILE can accept 'no
+    second factor', but if a second factor is enrolled, we ask for it, even if it is not required. On ANY
+    login, the user may choose 'remember me' – this is a valid authentication with a sliding window, it
+    does 'upgrade' the user where required …"</li>
+  <li><strong>It replaces</strong> the open changes <code>client-consent</code> and
+    <code>client-ask-every-time</code>. Their swap-and-restore of sessions collected too many cookies and
+    edge cases. Consent and the account choice are reshaped here on top of remembered sign-ins.</li>
+</ul>
+
+<h2>Affected services</h2>
+<ul>
+  <li><strong>Components:</strong>
+    <ul>
+      <li><code>backend/internal/directory</code>: the sign-in policy and the per-client requirement</li>
+      <li><code>backend/internal/auth</code>: flow, sessions, remember me, step-up and enrolment</li>
+      <li><code>backend/internal/oidc</code>: authorize and refresh judge the per-client requirement</li>
+      <li><code>backend/internal/web</code>: the sign-in pages</li>
+      <li>the admin app: the sign-in settings page and the client editor</li>
+      <li>My profile: sessions and remembered sign-ins</li>
+    </ul>
+  </li>
+  <li><strong>Outside this repo:</strong> none. Existing deployments (id.rand0m.me) migrate their
+    setting automatically (Proposed solution §6).</li>
+</ul>
+
+<h2>New entities and API surfaces</h2>
+<ul>
+  <li><strong>Server setting</strong> (replaces <code>second_factors</code> and
+    <code>passkey_sign_in</code>):
+    <ul>
+      <li><code>passkey_first_factor</code>: on or off</li>
+      <li><code>second_factor</code>: <code>{required: bool, methods: [totp, passkey]}</code></li>
+    </ul>
+  </li>
+  <li><strong>Per-client requirement</strong>, columns on <code>clients</code>, only ever stricter than the
+    server: <code>require_second_factor</code>, <code>second_factor_methods</code> (a subset, or empty for
+    "the server's") and <code>require_user_verification</code> (a passkey only with a PIN or biometric).</li>
+  <li><strong>Sessions:</strong> a <code>remembered</code> flag and a sliding expiry. With remember me the
+    cookie persists. Without it, it is a browser-session cookie.</li>
+  <li>Admin API: the setting and the client fields. Admin app: the settings page and the client editor's
+    "Sign-in requirement" group.</li>
+</ul>
+
+<h2>Additional deployments</h2>
+<ul><li>None.</li></ul>
+
+<h2>Integration tasks</h2>
+<ul>
+  <li>id.rand0m.me: after the upgrade, set <code>require_second_factor</code> on the clients that should
+    have it. The admin app has it built in.</li>
+</ul>
+
+<h2>Proposed solution</h2>
+
+<h3>1. Factors and the server floor</h3>
+<table>
+  <tr><th>Factor</th><th>As first factor</th><th>As second factor</th></tr>
+  <tr><td>Password</td><td>always on</td><td>–</td></tr>
+  <tr><td>Passkey with user verification (PIN, biometric)</td><td>on/off: <code>passkey_first_factor</code></td><td>allowed if <code>passkey</code> is in <code>methods</code></td></tr>
+  <tr><td>Passkey without user verification (security key, touch only)</td><td>never</td><td>allowed if <code>passkey</code> is in <code>methods</code></td></tr>
+  <tr><td>Authenticator app (TOTP)</td><td>never</td><td>allowed if <code>totp</code> is in <code>methods</code></td></tr>
+  <tr><td>Recovery code</td><td>never</td><td>stands in for a held second factor (and is followed by a mail code, as today)</td></tr>
+</table>
+<ul>
+  <li><strong>"No second factor"</strong> is <code>required: false</code>. <code>methods</code> still says
+    what users <em>may</em> enrol. With <code>methods</code> empty, nobody can enrol one.</li>
+  <li><strong>A passkey used as first factor</strong> (with user verification) counts as two factors, as
+    <code>passkey_alone</code> does today. It meets any second-factor requirement unless an application
+    excludes it.</li>
+  <li><strong>Mail codes stay</strong> for proving the mailbox: a first sign-in without a password,
+    "Forgot your password?", confirming an address, and confirming before enrolling a factor. In this
+    design they are <em>not</em> a second-factor method (see Open).</li>
+</ul>
+
+<h3>2. Applications: stricter, never looser</h3>
+<p>Every authorization is judged against the <strong>effective requirement</strong>: the server floor,
+tightened by the client. Each field can only tighten:</p>
+<table>
+  <tr><th>Field</th><th>Server</th><th>Client</th><th>Effective</th></tr>
+  <tr><td>second factor required</td><td>no</td><td>yes</td><td>yes</td></tr>
+  <tr><td>second factor required</td><td>yes</td><td>no (cannot loosen)</td><td>yes</td></tr>
+  <tr><td>methods</td><td>totp, passkey</td><td>passkey</td><td>passkey</td></tr>
+  <tr><td>methods</td><td>totp</td><td>passkey</td><td>refused when saving: the client may not name a method the server does not allow</td></tr>
+  <tr><td>user verification</td><td>–</td><td>required</td><td>passkey only with PIN or biometric, TOTP only if listed</td></tr>
+</table>
+<ul>
+  <li><strong>The admin app</strong> (<code>idp-admin</code>) is built in with <code>require_second_factor</code>
+    on. An administrator can make it stricter, but not looser. It keeps its "Confirm it's you within 5
+    minutes" rule.</li>
+  <li><strong>My profile</strong> has no requirement of its own, so it accepts the server floor. With
+    "none", that means no second factor.</li>
+  <li><strong>Refresh</strong> and code exchange judge the grant's stored factor kinds against the
+    effective requirement <em>at that time</em>, as today with the server setting. Tightening a client
+    ends its weaker sign-ins at their next refresh.</li>
+</ul>
+
+<h3>3. A held second factor is always asked</h3>
+<ul>
+  <li>Every sign-in asks the password (or the passkey as first factor), then <strong>one second factor
+    the user holds</strong>, even where nothing requires it. A user holding both TOTP and a passkey picks
+    either. This is today's behaviour, made a rule (owner, 2026-12-09: "ask for ONE second factor").</li>
+  <li>Where the target needs a particular method (an application allowing only passkeys), the one asked
+    must be of that method. Otherwise it is a step-up or an enrolment.</li>
+  <li>A held factor of a method the server switched off is still accepted as that one factor when it is
+    the only one held, as today, so that a user is never let in on less than they enrolled.</li>
+  <li>So "My profile accepts no second factor" helps only users who have none. alice, who enrolled TOTP,
+    is asked for her code at My profile too.</li>
+</ul>
+
+<h3>4. Remember me</h3>
+<ul>
+  <li><strong>Every sign-in page</strong> carries "Remember me" (off by default). It is the same checkbox
+    whatever started the sign-in: My profile, an application, or the account choice.</li>
+  <li><strong>Off:</strong> the session cookie has no <code>Max-Age</code>, so it ends with the browser.
+    Idle timeout is as today (8h).</li>
+  <li><strong>On:</strong> the cookie persists, and the session has a <strong>sliding window</strong>:
+    every use extends it, for example by 30 days, up to an absolute maximum of, for example, 90 days.
+    It is a full, valid sign-in.</li>
+  <li><strong>Upgrade, not a new sign-in.</strong> When an application needs more than the session holds:
+    <ul>
+      <li>the user holds a factor that meets it: the step-up asks for that factor, and the session keeps
+        it (as today)</li>
+      <li>the user holds none: enrolment adds one, then the session holds it</li>
+      <li>the enrolment is confirmed by a mail code where today's rules ask for one (password alone,
+        unverified address, after a recovery code), <strong>unless the flow already used a mail code
+        within 5 minutes</strong> (carl: no password → mail code → new password → enrol TOTP, one mail in
+        total)</li>
+    </ul>
+  </li>
+  <li><strong>An upgraded remembered session stays upgraded</strong>, keeping its factor kinds. The next
+    application with the same requirement asks nothing.</li>
+</ul>
+
+<h3>5. Account choice and consent, on top of remembered sign-ins</h3>
+<p>The swap-and-restore design existed because the browser could hold only one session. Remember me gives
+a cleaner model, which is also the reference SSO's:</p>
+<ul>
+  <li><strong>The browser holds up to N remembered sign-ins</strong> (for example 5), each a remembered
+    session. A sealed cookie lists their ids. A sign-in <em>without</em> remember me is the browser's
+    temporary sign-in, and replaces only the previous temporary one.</li>
+  <li><strong>"Ask every time"</strong> (per client, or <code>prompt=select_account</code>) shows the
+    remembered sign-ins as "Continue as …", plus "Use another account". The other account signs in
+    normally: with remember me ticked it is added to the list, without it it is temporary for this
+    browser session. Nothing is swapped or restored, because the remembered ones were never replaced.</li>
+  <li><strong>Without "ask every time"</strong>, an authorization uses the temporary sign-in if there is
+    one, otherwise the most recently used remembered one.</li>
+  <li><strong>"Forget"</strong> next to each remembered sign-in, on the chooser and in My profile, ends
+    it.</li>
+  <li><strong>Consent</strong> per client and user, with the client switch "implicit consent", comes after
+    the upgrade and before the code. It is reshaped from <code>client-consent</code>, keeping its review
+    fixes: effective scopes, checked at use, the session-bound form.</li>
+</ul>
+
+<h3>6. Migration of today's setting</h3>
+<table>
+  <tr><th>Today</th><th>Becomes</th></tr>
+  <tr><td><code>second_factors: []</code></td><td><code>required: false, methods: [totp, passkey]</code></td></tr>
+  <tr><td><code>second_factors: [totp, passkey]</code></td><td><code>required: true, methods: [totp, passkey]</code></td></tr>
+  <tr><td><code>… mail</code> in <code>second_factors</code></td><td>dropped. Sessions and grants of kind <code>mail</code> end at their next judgement, and those users enrol TOTP or a passkey at the next sign-in that needs one</td></tr>
+  <tr><td><code>passkey_sign_in</code></td><td><code>passkey_first_factor</code></td></tr>
+  <tr><td>existing sessions</td><td>not remembered; they end as today</td></tr>
+  <tr><td>clients</td><td>no requirement of their own, except <code>idp-admin</code>, which requires a second factor</td></tr>
+</table>
+
+<h3>7. What happens to the open changes</h3>
+<ul>
+  <li><code>client-consent</code> and <code>client-ask-every-time</code>: withdrawn. Their decisions that
+    survive (consent scopes, the chooser page, RP logout by <code>sid</code>) are carried into the new
+    split. The half-done implementation of <code>client-consent</code> is in
+    <code>git stash</code>.</li>
+  <li><code>mail-code-carries-over</code>: implemented. Its rule ("a mail code in the flow counts as the
+    mail second factor") loses its object once mail is no longer a second factor. Its "one mail code per
+    flow" idea moves to enrolment confirmation (§4).</li>
+</ul>
+
+<div class="open">
+<h2>Open</h2>
+<ul>
+  <li><strong>Mail code as a second factor:</strong> drop it, as written above, or keep it as a third
+    method? The owner's list names only TOTP and passkeys.</li>
+  <li><strong>Remember me windows:</strong> sliding by 30 days, at most 90? Should the server setting make
+    them configurable?</li>
+  <li><strong>Several remembered accounts per browser (§5):</strong> wanted, or one remembered sign-in
+    only? One would simplify the chooser to "Continue as alice / Use another account".</li>
+  <li><strong>Per-client knobs:</strong> are <code>require_second_factor</code>, <code>methods</code> and
+    <code>require_user_verification</code> enough? Should an application also be able to refuse the
+    passkey as first factor, or demand a sign-in fresher than N minutes (as <code>idp-admin</code>
+    does)?</li>
+  <li><strong>Held factor of a switched-off method:</strong> still asked (as today), or ignored?</li>
+  <li><strong>Without remember me:</strong> a browser-session cookie with an 8h idle timeout, as written,
+    or no idp session at all (a one-off sign-in for that application only)?</li>
+</ul>
+</div>
+</main>
+</body>
+</html>

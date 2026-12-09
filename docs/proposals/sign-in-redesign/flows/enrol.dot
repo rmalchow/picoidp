@@ -1,0 +1,33 @@
+digraph G {
+graph [rankdir=TB, fontname="Helvetica", fontsize=11, nodesep=0.28, ranksep=0.32, bgcolor="transparent", pad=0.1];
+node [shape=box, style="rounded", fontname="Helvetica", fontsize=11, color="#8a93a3", margin="0.18,0.06"];
+edge [fontname="Helvetica", fontsize=10, color="#8a93a3", arrowsize=0.7];
+start [label="requirement not met,\nnothing held that would meet it"];
+conf [label="confirm code needed?\n(address unverified · only a password proved\nbefore a first factor · recovery code used)", shape=diamond, style="", margin="0.02,0.02", fontsize=10];
+recent [label="mail code accepted\nin this flow ≤ 5 min ago?", shape=diamond, style="", margin="0.02,0.02", fontsize=10];
+mail [label="confirm code", shape=note, style="", color="#b7791f", fontcolor="#b7791f"];
+choice [label="Set up two-step sign-in\nonly the effective methods\n(passkey with PIN if uv required)", style="rounded,bold"];
+stop [label="Stop signing in", color="#c0392b", penwidth=1.4, fontcolor="#c0392b"];
+totp [label="Authenticator app\nscan, enter code"];
+pk [label="Passkey\nname, browser prompt"];
+first [label="first second\nfactor?", shape=diamond, style="", margin="0.02,0.02", fontsize=10];
+codes [label="Save your recovery codes\n(shown once)", style="rounded,bold"];
+ends [label="other sessions end\n(remembered too);\nmail: settings changed"];
+done [label="sign-in completes / upgraded\nwith the new factor kind", color="#2f8f4e", penwidth=1.6, fontcolor="#2f8f4e"];
+
+start -> conf
+conf -> recent [label="yes"]
+conf -> choice [label="no"]
+recent -> choice [label="yes"]
+recent -> mail [label="no"]
+mail -> choice
+choice -> totp
+choice -> pk
+choice -> stop
+totp -> first
+pk -> first
+first -> codes [label="yes"]
+first -> ends [label="no"]
+codes -> ends
+ends -> done
+}

@@ -1,0 +1,23 @@
+digraph G {
+graph [rankdir=TB, fontname="Helvetica", fontsize=11, nodesep=0.28, ranksep=0.32, bgcolor="transparent", pad=0.1];
+node [shape=box, style="rounded", fontname="Helvetica", fontsize=11, color="#8a93a3", margin="0.18,0.06"];
+edge [fontname="Helvetica", fontsize=10, color="#8a93a3", arrowsize=0.7];
+s [label="/signup\nemail (+ fields of the setting)", style="rounded,bold"];
+mail [label="sign-up link", shape=note, style="", color="#b7791f", fontcolor="#b7791f"];
+v [label="link opened\nconfirm", style="rounded,bold"];
+pw [label="Choose a password", style="rounded,bold"];
+appr [label="approval\nrequired?", shape=diamond, style="", margin="0.02,0.02", fontsize=10];
+wait [label="account awaits approval\n(no sign-in)", color="#c0392b", penwidth=1.4, fontcolor="#c0392b"];
+need [label="target requirement met?", shape=diamond, style="", margin="0.02,0.02", fontsize=10];
+enrol [label="Enrolment (flow 7)\nno confirm code: the link was mail", style="rounded,dashed", color="#2f5fd0", fontcolor="#2f5fd0"];
+rem [label="Remember me?", shape=diamond, style="", margin="0.02,0.02", fontsize=10];
+done [label="signed in (remembered / temporary)", color="#2f8f4e", penwidth=1.6, fontcolor="#2f8f4e"];
+
+s -> mail -> v -> pw -> appr
+appr -> wait [label="yes"]
+appr -> need [label="no"]
+need -> enrol [label="no"]
+need -> rem [label="yes"]
+enrol -> rem
+rem -> done
+}
