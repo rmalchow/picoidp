@@ -1,0 +1,131 @@
+## MODIFIED Requirements
+
+### Requirement: Sign-in for authorization
+An authorization request SHALL need the effective requirement of its client, `mfa` in `acr_values`
+included; no other `acr_values` value SHALL be honoured. A request whose requirement is unmeetable
+SHALL be answered by a redirect with `error=access_denied`, saying that no second factor is enabled
+for this application, before any other check. The session it judges SHALL be the browser's session for
+its client, the admin app's for `idp-admin`; the browser's sessions for other applications SHALL NOT
+count. It SHALL force a sign-in, sending the browser to `/login` with `prompt=login` beside the request
+as return target, so that the sign-in page does not offer the remembered sign-in: when `prompt=login` is
+given; when `max_age` is given and more whole seconds have passed since the session authenticated than
+it allows, `max_age=0` always; and when the session was made with a passkey alone and the requirement
+accepts none. When the browser holds no valid session for the client, it SHALL send the browser to
+`/login/resume` with the request as return target where the `authentication` rules on resuming a
+remembered sign-in send it there and the remembered sign-in, judged as that session would be, would not
+force a sign-in; it SHALL force a sign-in where the remembered sign-in would; and it SHALL otherwise send
+the browser to `/login` with the request as return target. When the session's stored factor kinds do
+not meet the requirement and the user holds a factor
+of one of its methods, it SHALL send the browser to the step-up, `/login/mfa` with the request as
+return target, `max_age` included, since the step-up keeps the session's authentication time. The
+return target of `/login` SHALL carry neither `prompt=login` nor `max_age`, which the sign-in
+satisfies. When the session does not meet the requirement and the user holds no such factor, the
+response SHALL be a page saying that the application needs a second factor, or a passkey where the
+passkey is the requirement's only method, linking to the enrolment link adding it with the request
+as return target, without redirecting; where the requirement allows the mail fallback, the link SHALL
+lead to the enrolment choice, which offers "Email me a code instead" beside the passkey to a user
+holding no factor that counts, as a fresh sign-in would. With `prompt=none`, every case that would need the browser,
+a resume of a remembered sign-in included, SHALL instead redirect with `error=login_required`;
+`prompt=none` combined with another value SHALL be
+refused as `invalid_request`; other `prompt` values SHALL be ignored. An admitted request SHALL
+redirect with `code`, `state` and `iss`.
+
+#### Scenario: Not signed in
+- **WHEN** a browser without a session and without a remembered sign-in requests an authorization for the client `wiki`
+- **THEN** the response redirects to `/login?return=/oauth2/authorize?…` carrying the request
+
+#### Scenario: Signed in to another application only
+- **WHEN** bob's browser holds a valid session for My profile and none for wiki, and no remembered sign-in, and wiki requests an authorization
+- **THEN** the response redirects to `/login` with wiki's request as return target, and with `prompt=none` it redirects with `error=login_required`
+
+#### Scenario: Silent check while signed out
+- **WHEN** a browser without a session requests an authorization with `prompt=none` and `state=xyz`
+- **THEN** the response redirects to the redirect URI with `error=login_required` and `state=xyz`
+
+#### Scenario: Session too old
+- **WHEN** alice's session authenticated two hours ago and the request carries `max_age=3600`
+- **THEN** the response redirects to `/login` with `prompt=login`
+
+#### Scenario: Forced sign-in by max_age=0
+- **WHEN** a signed-in browser requests an authorization with `max_age=0`
+- **THEN** the response redirects to `/login` with `prompt=login` and a return target without `max_age`, and after the sign-in a code is issued
+
+#### Scenario: Second factor asked by the request
+- **WHEN** `second_factor_methods` is `[totp]`, alice holds a session of `password totp`, and the request carries `acr_values=mfa`
+- **THEN** a code is issued with `acr` `mfa` without a form
+
+#### Scenario: Second factor asked while none is possible
+- **WHEN** `second_factor_required` is off, `second_factor_methods` is empty, `passkey_first_factor` and `mail_fallback` are off, and a request for wiki carries `acr_values=mfa`
+- **THEN** the response redirects to the redirect URI with `error=access_denied`, and no page is shown
+
+#### Scenario: Passkey alone meets mfa while no method is on
+- **WHEN** `second_factor_methods` is empty, `passkey_first_factor` is on, alice's session comes from her passkey alone, and the request carries `acr_values=mfa`
+- **THEN** a code is issued with `acr` `mfa`
+
+#### Scenario: Other acr_values ignored
+- **WHEN** `second_factor_required` is off, alice holds a session of `password`, and the request for wiki carries `acr_values=urn:example:loa:3`
+- **THEN** a code is issued with `acr` `pwd`
+
+#### Scenario: Second factor asked from a user without one
+- **WHEN** bob has no second factor, his session's factors are `password`, `second_factor_methods` is `[totp, passkey]`, and the request carries `acr_values=mfa`
+- **THEN** the response is a page linking to `/login?enrol=second-factor` with the request as return target, and no code is issued
+
+#### Scenario: Second factor needed by the setting
+- **WHEN** `second_factor_required` is on, alice has a TOTP secret and her session's factors are `password`, and the request carries no `acr_values`
+- **THEN** the response redirects to the step-up, and after her code the code is issued with `acr` `mfa`
+
+#### Scenario: Second factor needed by the client
+- **WHEN** `second_factor_required` is off, GitLab has `require_second_factor` on, and alice, who has a TOTP secret, holds a session of `password`
+- **THEN** her authorization for GitLab redirects to the step-up
+
+#### Scenario: Step-up within max_age
+- **WHEN** a second factor is required, alice's session's factors are `password` and it authenticated 50 minutes ago, the request carries `max_age=3600`, and she completes the step-up 15 minutes later
+- **THEN** the step-up returns to the request with `max_age=3600`, and the response then redirects to `/login`
+
+#### Scenario: Method switched off
+- **WHEN** `second_factor_methods` is `[passkey]`, a second factor is required, and alice, who has a passkey and a TOTP secret, holds a session of `password totp`
+- **THEN** the response redirects to the step-up, which offers only her passkey
+
+#### Scenario: Passkey needed from a user without one
+- **WHEN** Harbor requires a second factor with `second_factor_methods` `[passkey]`, and bob, who has only a TOTP secret, holds a session of `password totp`
+- **THEN** the response is a page saying that Harbor needs a passkey, linking to `/login?enrol=passkey` with the request as return target, and no code is issued
+
+#### Scenario: Passkey needed, mail fallback on
+- **WHEN** Harbor requires a second factor with `second_factor_methods` `[passkey]`, `mail_fallback` is on, and bob, who has only a TOTP secret, holds a session of `password totp`
+- **THEN** the page saying that Harbor needs a passkey links to `/login?enrol=second-factor` with the request as return target, and after his sign-in the enrolment offers adding a passkey and "Email me a code instead"
+
+#### Scenario: Passkey alone refused by the client
+- **WHEN** `passkey_first_factor` is on, Harbor has `refuse_passkey_alone` on, and erin holds a session made with her passkey alone
+- **THEN** her authorization for Harbor redirects to `/login` with `prompt=login` and the request as return target, and with `prompt=none` it redirects with `error=login_required`
+
+#### Scenario: Unmeetable for the client
+- **WHEN** Harbor's effective requirement is unmeetable and alice requests an authorization for Harbor
+- **THEN** the response redirects to Harbor's redirect URI with `error=access_denied`, and no page is shown
+
+#### Scenario: Silent check against the setting
+- **WHEN** a second factor is required, alice's session's factors are `password`, and the request carries `prompt=none`
+- **THEN** the response redirects to the redirect URI with `error=login_required`
+
+#### Scenario: Remembered sign-in resumed
+- **WHEN** alice's browser holds no session for wiki and its remembered cookie names her valid remembered sign-in, and wiki requests an authorization
+- **THEN** the response redirects to `/login/resume` with the request as return target
+
+#### Scenario: Silent check with a remembered sign-in
+- **WHEN** alice's browser holds no session for wiki, its remembered cookie names her valid remembered sign-in, and wiki requests an authorization with `prompt=none`
+- **THEN** the response redirects to the redirect URI with `error=login_required`, and no challenge is issued
+
+#### Scenario: Forced sign-in with a remembered sign-in
+- **WHEN** alice is remembered and wiki requests an authorization with `prompt=login`
+- **THEN** the response redirects to `/login` with `prompt=login` and the request without `prompt=login` as return target, and nothing is resumed
+
+#### Scenario: Remembered sign-in older than max_age
+- **WHEN** alice's browser holds no session for wiki, her remembered sign-in authenticated three days ago, and wiki requests an authorization with `max_age=86400`
+- **THEN** the response redirects to `/login` with `prompt=login`, and nothing is resumed
+
+#### Scenario: Remembered authentication time in tokens
+- **WHEN** alice's remembered sign-in authenticated on Saturday at 10:02 and wiki's authorization is answered after a resume on Monday
+- **THEN** the ID token of the code's exchange carries Saturday 10:02 as `auth_time`
+
+#### Scenario: Remembered passkey alone refused by the client
+- **WHEN** erin is remembered after signing in with her passkey alone, her browser holds no session for Harbor, and Harbor has `refuse_passkey_alone` on
+- **THEN** Harbor's authorization redirects to `/login` with `prompt=login`, and nothing is resumed
