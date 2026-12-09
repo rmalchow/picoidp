@@ -47,7 +47,8 @@ server's methods.
 | `IDP_SMTP_URL: scheme must be smtps or smtp` | `smtp://` or `smtps://` only. |
 | `IDP_MAIL_FROM: must be an email address such as idp <noreply@example.org>` | Fix the address; quote it in YAML if it contains `<`. |
 | `IDP_BOOTSTRAP_ADMIN_EMAIL: required when IDP_BOOTSTRAP_ADMIN_USERNAME is set` | Set both or neither. |
-| `IDP_SETTING_SECOND_FACTOR_METHODS: must name totp or passkey, each once` | A comma list of these, each at most once, or `none` for none. `mail` is no longer a method: set `IDP_SETTING_MAIL_FALLBACK=true`. The same for `IDP_SETTING_ADMIN_SECOND_FACTOR_METHODS`, and in the settings file for `default.second_factor_methods` / `default.admin_second_factor_methods`. |
+| `IDP_SETTING_SECOND_FACTOR_METHODS: must name totp or passkey, each once` | A comma list of these, each at most once, or `none` for none. `mail` is no longer a method: set `IDP_SETTING_MAIL_FALLBACK=true`. In the settings file the same for `default.second_factor_methods`. |
+| `IDP_SETTING_ADMIN_SECOND_FACTOR_METHODS: must name totp or passkey, each once` | A comma list of these, each at most once. `none` is not accepted here: the admin app's list left empty (unset, or `[]` in the settings file) means the server's methods. |
 | `IDP_SETTING_SECOND_FACTORS: replaced: set … instead` / `IDP_SETTING_PASSKEY_SIGN_IN: replaced: set … instead` | The former sign-in variables (and `default.second_factors`, `default.passkey_sign_in` in the file). Set what the message says instead, e.g. for `IDP_SETTING_SECOND_FACTORS=totp,mail`: `IDP_SETTING_SECOND_FACTOR_REQUIRED=true`, `IDP_SETTING_SECOND_FACTOR_METHODS=totp` and `IDP_SETTING_MAIL_FALLBACK=true`; for `none`: `IDP_SETTING_SECOND_FACTOR_REQUIRED=false`. Table: [Upgrading](/docs/admin/configuration/#how-strongly-users-sign-in). |
 | `IDP_SETTING_…: unknown setting` | A misspelt `IDP_SETTING_*` variable, or one that was removed: `IDP_SETTING_REQUIRE_MFA`, `IDP_SETTING_REQUIRE_PASSKEY`, `IDP_SETTING_PASSKEY_KEY_UV`, `IDP_SETTING_PASSKEY_KEY`, `IDP_SETTING_PASSKEY_SYNCED_UV`, `IDP_SETTING_PASSKEY_SYNCED`, `IDP_SETTING_OVERRIDABLE`, `IDP_SETTING_SIGN_IN` (also `sign_in` in the settings file). Fix or remove it; the sign-in setting is now `IDP_SETTING_SECOND_FACTOR_REQUIRED`, `IDP_SETTING_SECOND_FACTOR_METHODS`, `IDP_SETTING_MAIL_FALLBACK` and their siblings ([how strongly users sign in](/docs/admin/configuration/#how-strongly-users-sign-in)). |
 | `IDP_SETTING_…: must be true or false` | `yes`, `1`, `True` are refused. |
@@ -266,7 +267,10 @@ IDP_SETTING_ADMIN_SECOND_FACTOR_METHODS=totp
 1. Set the variable(s) and restart. The admin app now accepts what the server's floor accepts (a
    password alone, if `second_factor_required` is off; otherwise a factor of the server's methods).
    Settings › Sign-in › Admin app shows Required off with a lock pill.
-2. Sign in, and repair: add the missing factor, or change the stored setting.
+2. Sign in, and repair: add the missing factor, or change the stored setting. The admin API refuses
+   (403, "nobody could sign in to the admin app with that setting") a change that would leave the
+   admin app unmeetable once the variable is gone, for example `second_factor_required` off with no
+   method left: the setting you save must work without the break-glass.
 3. Remove the variables and restart: the admin app requires a second factor again, and the stored
    setting applies.
 

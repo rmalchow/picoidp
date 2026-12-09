@@ -217,7 +217,7 @@ otherwise redirect to `/login`.
 
 #### Scenario: Touched where verification is required
 - **WHEN** GitLab requires a second factor and user verification, and dave, whose only second factor is a security key without a PIN, answers `/login/mfa` for GitLab by touching it
-- **THEN** the answer is accepted without `passkey_uv`, and the sign-in continues with adding a passkey that answers with user verification, or an authenticator app where `totp` counts
+- **THEN** the answer is accepted without `passkey_uv`, and the sign-in continues with adding a passkey that answers with user verification, or an authenticator app where `totp` counts, and "Email me a code instead" while `mail_fallback` is on: the key does not count for GitLab
 
 #### Scenario: Security key touched only
 - **WHEN** `second_factor_methods` is `[totp, passkey]`, and dave, whose only second factor is a security key without a PIN, answers `/login/mfa` by touching it

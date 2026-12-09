@@ -81,7 +81,9 @@ return target of `/login` SHALL carry neither `prompt=login` nor `max_age`, whic
 satisfies. When the session does not meet the requirement and the user holds no such factor, the
 response SHALL be a page saying that the application needs a second factor, or a passkey where the
 passkey is the requirement's only method, linking to the enrolment link adding it with the request
-as return target, without redirecting. With `prompt=none`, every case that would need the browser
+as return target, without redirecting; where the requirement allows the mail fallback, the link SHALL
+lead to the enrolment choice, which offers "Email me a code instead" beside the passkey to a user
+holding no factor that counts, as a fresh sign-in would. With `prompt=none`, every case that would need the browser
 SHALL instead redirect with `error=login_required`; `prompt=none` combined with another value SHALL be
 refused as `invalid_request`; other `prompt` values SHALL be ignored. An admitted request SHALL
 redirect with `code`, `state` and `iss`.
@@ -141,6 +143,10 @@ redirect with `code`, `state` and `iss`.
 #### Scenario: Passkey needed from a user without one
 - **WHEN** Harbor requires a second factor with `second_factor_methods` `[passkey]`, and bob, who has only a TOTP secret, holds a session of `password totp`
 - **THEN** the response is a page saying that Harbor needs a passkey, linking to `/login?enrol=passkey` with the request as return target, and no code is issued
+
+#### Scenario: Passkey needed, mail fallback on
+- **WHEN** Harbor requires a second factor with `second_factor_methods` `[passkey]`, `mail_fallback` is on, and bob, who has only a TOTP secret, holds a session of `password totp`
+- **THEN** the page saying that Harbor needs a passkey links to `/login?enrol=second-factor` with the request as return target, and after his sign-in the enrolment offers adding a passkey and "Email me a code instead"
 
 #### Scenario: Passkey alone refused by the client
 - **WHEN** `passkey_first_factor` is on, Harbor has `refuse_passkey_alone` on, and erin holds a session made with her passkey alone

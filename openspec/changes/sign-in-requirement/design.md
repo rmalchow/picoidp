@@ -145,6 +145,14 @@ So five columns on `clients`: `require_second_factor`, `require_user_verificatio
 server's effective `second_factor_methods` is refused, which needs the policy read inside the write's
 transaction), and appear in `clientAttrs` so `client.update` records them.
 
+A stored list that cannot be read (say `sms,totp` written by hand into the database) is read
+**strictly**: it names a method no server offers, so Harbor's requirement becomes disjoint and
+unmeetable, and the read logs a warning naming the column and the client (never the text). The same
+for the admin app's `admin_second_factor_methods` on the settings row; a start with it unreadable is
+refused like any other unmeetable admin requirement. Rejected: reading it as `''`, "the server's",
+which would quietly turn a client that tightened to passkeys into one accepting the authenticator app.
+A write of a readable list repairs it; the admin app drops the unknown value on the first change.
+
 A server write that later removes a method a client names is **not** refused and does not rewrite the
 client: the client's list is intersected with the server's at judgement time (Decision 4). Refusing the
 server change would make an administrator edit every client before changing one switch. The client
@@ -218,9 +226,10 @@ can forget the admin case:
 - `oidc.grantAlive` (code exchange, refresh, introspection, and `AdminSignIn`'s code redemption):
   `requirementFor(pol, c)`. The request's `mfa` is still not stored on the grant: it was checked when
   the code was issued, and `acr` tells the relying party (sign-in-methods Decision 3, unchanged).
-- `acr` in `userTokens` (every token issue, refreshes included) and in `Introspect`:
+- `acr` in `userTokens` (every token issue, refreshes included):
   `requirementFor(pol, c).ACR(g.Factors)`, so a refreshed token carries the `acr` of the client's
-  requirement at that time (oidc › Refresh tokens and Token format say the same).
+  requirement at that time (oidc › Refresh tokens and Token format say the same). Introspection does
+  not compute an `acr`; it answers whether the token is alive, through `grantAlive` above.
 - `oidc.AdminSession` and the one-host admin gate: `pol.Admin()`.
 - A unit test pins `requirementFor` on the admin client id, a directory client and an unknown id.
 - `auth.Service.Need` (the hook the web layer sets, used by the enrolment plan) becomes
@@ -350,6 +359,18 @@ passkeys, `mail_fallback` on:
 | carl | nothing | yes, beside "Add a passkey" |
 | bob | TOTP only (does not count for crm) | yes, beside "Add a passkey"; session `password totp mail` |
 | alice | TOTP and a passkey | no: her passkey is asked and counts |
+
+A factor counts only if it meets the requirement, **user verification included**. Where the target
+requires user verification, a passkey that has never answered with it (dave's security key without a
+PIN) does not count: dave, touching it, is accepted without `passkey_uv`, and the enrolment offers
+adding a passkey that verifies and, with `mail_fallback` on, "Email me a code instead". Rejected:
+counting any passkey where `passkey` is a method, which would leave dave without the fallback a user
+holding nothing gets, though his key can no more meet GitLab's requirement than nothing can.
+
+The same holds on the page an application shows when a passkey is its only method ("Harbor requires a
+passkey. Add one."): with the fallback on, its link goes to the enrolment choice
+(`enrol=second-factor`) rather than straight to adding a passkey, so bob (TOTP only) is offered the
+mail code there just as a fresh sign-in would offer it.
 
 This keeps today's rule ("no factor of a method switched on", scenario "Code by mail offered to a holder
 of a factor switched off") and generalises "switched on" to "counts for this target". Rejected: "no
