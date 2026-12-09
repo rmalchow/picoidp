@@ -10,7 +10,9 @@ const client = (launch_url = '') =>
     folder_id: null, permissions: ['read', 'write'], created_at: '', updated_at: '', redirect_uris: [],
     post_logout_redirect_uris: [], grant_types: ['authorization_code'], launch_url, send_groups: true,
     groups_format: 'name', access_token_ttl: null, online_ttl: null, offline_idle_ttl: null, offline_max_ttl: null,
-    logo: '', logo_url: null,
+    logo: '', logo_url: null, require_second_factor: false, second_factor_methods: [], require_user_verification: false,
+    refuse_passkey_alone: false, refuse_mail_fallback: false,
+    server_requirement: { second_factor_required: true, second_factor_methods: ['totp', 'passkey'], second_factor_user_verification: false, passkey_first_factor: false, mail_fallback: false },
   }) as ClientObj;
 
 const eng = { id: 'eng', kind: 'folder', name: 'engineering', permissions: ['read'], path: [{ id: 'root', name: '/' }, { id: 'staff', name: 'staff' }] } as unknown as ListObj;

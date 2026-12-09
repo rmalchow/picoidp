@@ -107,6 +107,12 @@ type (
 		OnlineTTL      optional[int] `json:"online_ttl"`
 		OfflineIdleTTL optional[int] `json:"offline_idle_ttl"`
 		OfflineMaxTTL  optional[int] `json:"offline_max_ttl"`
+		// The client's sign-in requirement (sign-in-requirement design.md Decision 4).
+		RequireSecondFactor     *bool     `json:"require_second_factor"`
+		SecondFactorMethods     *[]string `json:"second_factor_methods"`
+		RequireUserVerification *bool     `json:"require_user_verification"`
+		RefusePasskeyAlone      *bool     `json:"refuse_passkey_alone"`
+		RefuseMailFallback      *bool     `json:"refuse_mail_fallback"`
 	}
 )
 
@@ -188,6 +194,9 @@ func (h *handler) patchObject(w http.ResponseWriter, r *http.Request, a adm) {
 			LaunchURL: in.LaunchURL, SendGroups: in.SendGroups, GroupsFormat: in.GroupsFormat, Logo: in.Logo,
 			AccessTokenTTL: in.AccessTokenTTL.patch(), OnlineTTL: in.OnlineTTL.patch(),
 			OfflineIdleTTL: in.OfflineIdleTTL.patch(), OfflineMaxTTL: in.OfflineMaxTTL.patch(),
+			RequireSecondFactor: in.RequireSecondFactor, SecondFactorMethods: in.SecondFactorMethods,
+			RequireUserVerification: in.RequireUserVerification, RefusePasskeyAlone: in.RefusePasskeyAlone,
+			RefuseMailFallback: in.RefuseMailFallback,
 		})
 		if err != nil {
 			h.adminFail(w, r, err)
@@ -282,6 +291,9 @@ func (h *handler) createObject(kind string) func(http.ResponseWriter, *http.Requ
 				GrantTypes: val(in.GrantTypes), LaunchURL: val(in.LaunchURL), SendGroups: in.SendGroups,
 				GroupsFormat: val(in.GroupsFormat), Logo: val(in.Logo), AccessTokenTTL: in.AccessTokenTTL.value, OnlineTTL: in.OnlineTTL.value,
 				OfflineIdleTTL: in.OfflineIdleTTL.value, OfflineMaxTTL: in.OfflineMaxTTL.value,
+				RequireSecondFactor: val(in.RequireSecondFactor), SecondFactorMethods: val(in.SecondFactorMethods),
+				RequireUserVerification: val(in.RequireUserVerification), RefusePasskeyAlone: val(in.RefusePasskeyAlone),
+				RefuseMailFallback: val(in.RefuseMailFallback),
 			})
 			id = c.ID
 			if secret != "" {

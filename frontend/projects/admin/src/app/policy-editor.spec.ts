@@ -8,9 +8,15 @@ import { FolderField } from './folder-field';
 import { PolicyEditor, getsIn, wouldNeed } from './policy-editor';
 
 /** What applies with nothing set: the built-ins. */
-const EFF: EffectivePolicy = { second_factors: ['totp', 'passkey'], passkey_sign_in: false, allow_signup: false, require_approval: false, signup_folder_id: null };
+const EFF: EffectivePolicy = {
+  passkey_first_factor: false, second_factor_required: true, second_factor_methods: ['totp', 'passkey'], second_factor_user_verification: false,
+  mail_fallback: false, admin_require_second_factor: true, admin_second_factor_methods: [], admin_require_user_verification: false,
+  admin_refuse_passkey_alone: false, admin_refuse_mail_fallback: false, allow_signup: false, require_approval: false, signup_folder_id: null,
+};
 const POLICY: Policy = {
-  second_factors: null, passkey_sign_in: null, allow_signup: null, require_approval: null, signup_folder_id: null,
+  passkey_first_factor: null, second_factor_required: null, second_factor_methods: null, second_factor_user_verification: null, mail_fallback: null,
+  admin_second_factor_methods: null, admin_require_user_verification: null, admin_refuse_passkey_alone: null, admin_refuse_mail_fallback: null,
+  allow_signup: null, require_approval: null, signup_folder_id: null,
   effective: EFF, configured: {}, signup_clients: [], refs: {}, enrolment: { totp_only: 3, passkey_only: 2, both: 1, none: 4 },
 };
 
@@ -45,7 +51,8 @@ function text(n: Element | null | undefined): string {
   walk(n);
   return out.join(' ').replace(/\s+/g, ' ').trim();
 }
-const section = (el: HTMLElement, s: 'sign-in' | 'sign-up') => el.querySelector<HTMLElement>(`section[data-section="${s}"]`)!;
+type Sec = 'sign-in' | 'admin' | 'sign-up';
+const section = (el: HTMLElement, s: Sec) => el.querySelector<HTMLElement>(`section[data-section="${s}"]`)!;
 const button = (el: HTMLElement, label: string) => [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent!.trim() === label);
 const row = (el: HTMLElement, field: string) => el.querySelector<HTMLElement>(`[data-field="${field}"]`)!;
 const toggle = (el: HTMLElement, name: string) => el.querySelector<HTMLInputElement>(`input[role=switch][aria-label="${name}"]`)!;
@@ -56,11 +63,11 @@ function click(fixture: ComponentFixture<unknown>, input: HTMLElement) {
   input.click();
   fixture.detectChanges();
 }
-function edit(fixture: ComponentFixture<unknown>, el: HTMLElement, s: 'sign-in' | 'sign-up' = 'sign-in') {
+function edit(fixture: ComponentFixture<unknown>, el: HTMLElement, s: Sec = 'sign-in') {
   button(section(el, s), 'Edit')!.click();
   fixture.detectChanges();
 }
-async function save(fixture: ComponentFixture<unknown>, el: HTMLElement, s: 'sign-in' | 'sign-up' = 'sign-in') {
+async function save(fixture: ComponentFixture<unknown>, el: HTMLElement, s: Sec = 'sign-in') {
   section(el, s).querySelector('form')!.dispatchEvent(new Event('submit'));
   await settle(fixture);
 }
@@ -68,44 +75,45 @@ async function save(fixture: ComponentFixture<unknown>, el: HTMLElement, s: 'sig
 describe('getsIn', () => {
   const states = (eff: Parameters<typeof getsIn>[0]) => getsIn(eff).map((r) => [r.label, r.state]);
 
-  it('sends a password on to a second factor while any is on, and lists each method', () => {
+  it('sends a password on to a second factor while one is required, and lists each method', () => {
     expect(getsIn(EFF)).toEqual([
       { label: 'Password', state: 'no', text: '✗ then adds a second factor' },
       { label: 'Password + authenticator code (or recovery code)', state: 'ok', text: '✓' },
       { label: 'Password + passkey', state: 'ok', text: '✓' },
-      { label: 'Password + code by mail', state: 'off', text: '— off' },
+      { label: 'Password + code by mail, holding nothing that counts', state: 'off', text: '— off' },
       { label: 'Passkey with PIN, alone', state: 'off', text: '— off' },
     ]);
   });
 
-  it('lets the password alone in with every second factor off', () => {
-    expect(states({ second_factors: [], passkey_sign_in: true })).toEqual([
+  it('lets the password alone in while nothing is required, and names user verification', () => {
+    expect(states({ ...EFF, second_factor_required: false, second_factor_methods: [], passkey_first_factor: true })).toEqual([
       ['Password', 'ok'],
       ['Password + authenticator code (or recovery code)', 'off'],
       ['Password + passkey', 'off'],
-      ['Password + code by mail', 'off'],
+      ['Password + code by mail, holding nothing that counts', 'off'],
       ['Passkey with PIN, alone', 'ok'],
     ]);
-    expect(states({ second_factors: ['mail'], passkey_sign_in: false }).map((r) => r[1])).toEqual(['no', 'off', 'off', 'ok', 'off']);
+    expect(states({ ...EFF, second_factor_methods: [], mail_fallback: true }).map((r) => r[1])).toEqual(['no', 'off', 'off', 'ok', 'off']);
+    expect(getsIn({ ...EFF, second_factor_user_verification: true })[2].text).toBe('✓ with PIN or biometric');
   });
 });
 
 describe('wouldNeed', () => {
   const E = { totp_only: 3, passkey_only: 2, both: 1, none: 4 };
+  const req = (methods: ('totp' | 'passkey')[], mail = false, required = true) => ({ second_factor_required: required, second_factor_methods: methods, mail_fallback: mail });
 
-  it('counts the users meeting the setting before and not after', () => {
-    expect(wouldNeed(['totp', 'passkey'], ['passkey'], E)).toBe(3);
-    expect(wouldNeed(['totp', 'passkey'], ['totp'], E)).toBe(2);
-    expect(wouldNeed(['totp', 'passkey'], ['mail'], E)).toBe(0); // holding nothing switched on, all use the mail code
-    expect(wouldNeed(['totp', 'passkey'], ['passkey', 'mail'], E)).toBe(0);
-    expect(wouldNeed([], ['totp'], E)).toBe(2 + 4); // passkey only and none met the password alone
-    expect(wouldNeed(['totp', 'passkey', 'mail'], ['totp', 'passkey'], E)).toBe(4); // those holding none used the mail code
+  it('counts the users getting in before and not after', () => {
+    expect(wouldNeed(req(['totp', 'passkey']), req(['passkey']), E)).toBe(3);
+    expect(wouldNeed(req(['totp', 'passkey']), req(['totp']), E)).toBe(2);
+    expect(wouldNeed(req(['totp', 'passkey']), req([], true), E)).toBe(0); // holding nothing that counts, all use the mail code
+    expect(wouldNeed(req(['totp', 'passkey']), req(['passkey'], true), E)).toBe(0);
+    expect(wouldNeed(req(['totp'], false, false), req(['totp']), E)).toBe(2 + 4); // passkey only and none got in with the password alone
+    expect(wouldNeed(req(['totp', 'passkey'], true), req(['totp', 'passkey']), E)).toBe(4); // those holding none used the mail code
   });
 
   it('counts nobody when nothing gets harder', () => {
-    expect(wouldNeed(['totp', 'passkey'], [], E)).toBe(0);
-    expect(wouldNeed(['totp'], ['totp', 'passkey'], E)).toBe(0);
-    expect(wouldNeed(['totp', 'passkey'], ['totp', 'passkey'], E)).toBe(0);
+    expect(wouldNeed(req(['totp', 'passkey']), req(['totp', 'passkey'], false, false), E)).toBe(0);
+    expect(wouldNeed(req(['totp']), req(['totp', 'passkey']), E)).toBe(0);
   });
 });
 
@@ -113,67 +121,67 @@ describe('PolicyEditor', () => {
   it('shows the built-ins, disabled while reading, one section edited at a time', async () => {
     const { fixture, el } = await setup();
     expect(text(section(el, 'sign-in').querySelector('h2'))).toBe('Sign-in');
+    expect(text(section(el, 'admin').querySelector('h2'))).toBe('Admin app');
     expect(text(section(el, 'sign-up').querySelector('h2'))).toBe('Sign-up');
     expect(toggle(el, 'Password').checked).toBe(true);
     expect(toggle(el, 'Password').disabled).toBe(true);
     expect(toggle(el, 'Passkey alone').checked).toBe(false);
+    expect(toggle(el, 'Required').checked).toBe(true);
     expect(toggle(el, 'Authenticator app').checked).toBe(true);
     expect(toggle(el, 'Passkey').checked).toBe(true);
-    expect(toggle(el, 'Code by mail').checked).toBe(false);
+    expect(toggle(el, 'Passkeys only with PIN or biometric').checked).toBe(false);
+    expect(toggle(el, 'Email a code to users without one').checked).toBe(false);
     expect(toggle(el, 'Passkey').disabled).toBe(true);
-    expect(text(row(el, 'second_factors'))).not.toContain('Required for everyone');
-    expect(text(row(el, 'second_factors'))).not.toContain('whoever reads the mailbox');
     expect(table(el)).toEqual(getsIn(EFF).map((r) => [r.label, r.text]));
     expect(el.querySelector('.way-back')).toBeNull();
     edit(fixture, el);
     expect(toggle(el, 'Passkey').disabled).toBe(false);
     expect(toggle(el, 'Password').disabled).toBe(true); // always on
     expect(el.querySelector('.way-back')!.textContent!.replace(/\s+/g, ' ').trim()).toBe(
-      'Only a setting your own sign-in meets. Way back: IDP_SETTING_SECOND_FACTORS.',
+      'Only a setting your own sign-in meets. Way back: IDP_SETTING_SECOND_FACTOR_METHODS, IDP_SETTING_ADMIN_SECOND_FACTOR_METHODS.',
     );
-    expect(el.querySelector('.way-back code')!.textContent).toBe('IDP_SETTING_SECOND_FACTORS');
-    expect(toggle(el, 'Sign-up open').disabled).toBe(true); // the other section
+    expect(toggle(el, 'Sign-up open').disabled).toBe(true); // another section
     expect(button(section(el, 'sign-up'), 'Edit')).toBeUndefined();
+    expect(button(section(el, 'admin'), 'Edit')).toBeUndefined();
     button(section(el, 'sign-in'), 'Cancel')!.click();
     fixture.detectChanges();
     expect(button(section(el, 'sign-up'), 'Edit')).toBeTruthy();
   });
 
-  it('saves the second factors as a list, the table and the count following the switches', async () => {
+  it('saves the methods as a list, the table and the count following the switches', async () => {
     const { fixture, el, api } = await setup();
     edit(fixture, el);
     expect(el.querySelector('.would-need')).toBeNull();
     click(fixture, toggle(el, 'Authenticator app'));
     expect(table(el)[1]).toEqual(['Password + authenticator code (or recovery code)', '— off']);
     expect(warning(el)).toBe('3 users would need to add another factor.');
+    click(fixture, toggle(el, 'Email a code to users without one'));
+    expect(el.querySelector('.would-need')).toBeNull(); // those holding no passkey use the mail code
     await save(fixture, el);
-    expect(api.patchPolicy).toHaveBeenCalledWith({ second_factors: ['passkey'] });
+    expect(api.patchPolicy).toHaveBeenCalledWith({ second_factor_methods: ['passkey'], mail_fallback: true });
     expect(button(section(el, 'sign-in'), 'Edit')).toBeTruthy();
-    expect(el.querySelector('.would-need')).toBeNull();
   });
 
-  it('counts one user in the singular, and lets the password alone in with everything off', async () => {
+  it('counts one user in the singular, and lets the password alone in while not required', async () => {
     const { fixture, el, api } = await setup({ ...POLICY, enrolment: { totp_only: 0, passkey_only: 1, both: 5, none: 0 } });
     edit(fixture, el);
     click(fixture, toggle(el, 'Passkey'));
     expect(warning(el)).toBe('1 user would need to add another factor.');
-    click(fixture, toggle(el, 'Authenticator app'));
-    expect(el.querySelector('.would-need')).toBeNull(); // nothing required: everyone gets in
+    click(fixture, toggle(el, 'Required'));
+    expect(el.querySelector('.would-need')).toBeNull();
     expect(table(el)[0]).toEqual(['Password', '✓']);
-    click(fixture, toggle(el, 'Code by mail'));
-    click(fixture, toggle(el, 'Passkey'));
-    expect(toggle(el, 'Passkey').checked).toBe(true);
+    click(fixture, toggle(el, 'Passkeys only with PIN or biometric'));
     await save(fixture, el);
-    expect(api.patchPolicy).toHaveBeenCalledWith({ second_factors: ['passkey', 'mail'] }); // canonical order
+    expect(api.patchPolicy).toHaveBeenCalledWith({ second_factor_required: false, second_factor_methods: ['totp'], second_factor_user_verification: true });
   });
 
-  it('saves the switch as passkey_sign_in; the built-in chosen again sends nothing', async () => {
+  it('saves the switch as passkey_first_factor; the built-in chosen again sends nothing', async () => {
     const { fixture, el, api } = await setup();
     edit(fixture, el);
     click(fixture, toggle(el, 'Passkey alone'));
     expect(table(el)[4]).toEqual(['Passkey with PIN, alone', '✓']);
     await save(fixture, el);
-    expect(api.patchPolicy).toHaveBeenCalledWith({ passkey_sign_in: true });
+    expect(api.patchPolicy).toHaveBeenCalledWith({ passkey_first_factor: true });
     TestBed.resetTestingModule();
     const again = await setup();
     edit(again.fixture, again.el);
@@ -187,13 +195,13 @@ describe('PolicyEditor', () => {
     const { fixture, el, api } = await setup();
     api.patchPolicy.mockRejectedValueOnce(
       new HttpErrorResponse({
-        status: 403, error: { error: 'forbidden', message: 'sign in with a factor that setting accepts first', field: 'second_factors' },
+        status: 403, error: { error: 'forbidden', message: 'sign in with what that setting accepts first', field: 'second_factor_methods' },
       }),
     );
     edit(fixture, el);
     click(fixture, toggle(el, 'Authenticator app'));
     await save(fixture, el);
-    expect(text(row(el, 'second_factors').querySelector('.kit-field-error'))).toBe('sign in with a factor that setting accepts first');
+    expect(text(row(el, 'second_factor_methods').querySelector('.kit-field-error'))).toBe('sign in with what that setting accepts first');
     expect(button(section(el, 'sign-in'), 'Save')).toBeTruthy();
     expect(toggle(el, 'Authenticator app').checked).toBe(false);
   });
@@ -214,29 +222,73 @@ describe('PolicyEditor', () => {
     expect([...el.querySelectorAll<HTMLInputElement>('form input[type=checkbox]')].every((i) => i.disabled)).toBe(true);
   });
 
+  describe('admin app', () => {
+    it('shows Required on and never editable, and saves only its own changed fields', async () => {
+      const { fixture, el, api } = await setup();
+      expect(toggle(el, 'Admin app: Required').checked).toBe(true);
+      expect(toggle(el, 'Admin app: Authenticator app').checked).toBe(false); // none on: the server's
+      expect(toggle(el, 'Admin app: Refuse passkey alone: passkeys do not sign in alone on this server').disabled).toBe(true);
+      expect(toggle(el, 'Admin app: Refuse code by mail: not offered by the server').checked).toBe(false);
+      edit(fixture, el, 'admin');
+      expect(toggle(el, 'Admin app: Required').disabled).toBe(true);
+      expect(el.querySelector('.way-back')).toBeTruthy();
+      click(fixture, toggle(el, 'Admin app: Passkey'));
+      click(fixture, toggle(el, 'Admin app: Passkeys only with PIN or biometric'));
+      await save(fixture, el, 'admin');
+      expect(api.patchPolicy).toHaveBeenCalledWith({ admin_second_factor_methods: ['passkey'], admin_require_user_verification: true });
+    });
+
+    it('disables what the server does not offer or already enforces, with the reason', async () => {
+      const { el } = await setup({
+        ...POLICY, effective: { ...EFF, second_factor_methods: ['totp'], second_factor_user_verification: true, mail_fallback: true, passkey_first_factor: true },
+      });
+      const pk = toggle(el, 'Admin app: Passkey: not offered by the server');
+      expect(pk.checked).toBe(false);
+      expect(pk.disabled).toBe(true);
+      expect(pk.closest('[title]')!.getAttribute('title')).toBe('not offered by the server');
+      const uv = toggle(el, 'Admin app: Passkeys only with PIN or biometric: required by the server');
+      expect(uv.checked).toBe(true);
+      expect(toggle(el, 'Admin app: Refuse code by mail').disabled).toBe(true); // reading
+      expect(toggle(el, 'Admin app: Refuse passkey alone')).toBeTruthy();
+    });
+
+    it('shows the break-glass off with its lock pill', async () => {
+      const { el } = await setup({
+        ...POLICY, effective: { ...EFF, admin_require_second_factor: false }, configured: { admin_require_second_factor: 'IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR' },
+      });
+      expect(toggle(el, 'Admin app: Required').checked).toBe(false);
+      expect(text(row(el, 'admin_require_second_factor'))).toContain('Set by configuration (IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR)');
+    });
+  });
+
   describe('configured fields', () => {
     it('pins a configured field with its source and never sends it', async () => {
       const policy: Policy = {
-        ...POLICY, second_factors: ['totp'], effective: { ...EFF, second_factors: ['passkey'] }, configured: { second_factors: 'IDP_SETTING_SECOND_FACTORS' },
+        ...POLICY, second_factor_methods: ['totp'], effective: { ...EFF, second_factor_methods: ['passkey'] },
+        configured: { second_factor_methods: 'IDP_SETTING_SECOND_FACTOR_METHODS' },
       };
       const { fixture, el, api } = await setup(policy);
-      expect(text(row(el, 'second_factors'))).toContain('Set by configuration (IDP_SETTING_SECOND_FACTORS)');
-      expect(row(el, 'second_factors').querySelectorAll('.pill').length).toBe(1);
+      expect(text(row(el, 'second_factor_methods'))).toContain('Set by configuration (IDP_SETTING_SECOND_FACTOR_METHODS)');
+      expect(row(el, 'second_factor_methods').querySelectorAll('.pill').length).toBe(1);
       expect(toggle(el, 'Passkey').checked).toBe(true); // what applies, not the stored value
       expect(toggle(el, 'Authenticator app').checked).toBe(false);
       edit(fixture, el);
-      for (const m of ['Authenticator app', 'Passkey', 'Code by mail']) expect(toggle(el, m).disabled).toBe(true);
+      for (const m of ['Authenticator app', 'Passkey']) expect(toggle(el, m).disabled).toBe(true);
       click(fixture, toggle(el, 'Passkey alone'));
       await save(fixture, el);
-      expect(api.patchPolicy).toHaveBeenCalledWith({ passkey_sign_in: true });
+      expect(api.patchPolicy).toHaveBeenCalledWith({ passkey_first_factor: true });
     });
 
     it('offers no Edit on a section configured throughout', async () => {
-      const policy: Policy = { ...POLICY, configured: { second_factors: 'IDP_SETTINGS_FILE', passkey_sign_in: 'IDP_SETTINGS_FILE' } };
+      const f = 'IDP_SETTINGS_FILE';
+      const policy: Policy = {
+        ...POLICY,
+        configured: { passkey_first_factor: f, second_factor_required: f, second_factor_methods: f, second_factor_user_verification: f, mail_fallback: f },
+      };
       const { el } = await setup(policy);
       expect(button(section(el, 'sign-in'), 'Edit')).toBeUndefined();
       expect(button(section(el, 'sign-up'), 'Edit')).toBeTruthy();
-      expect(text(row(el, 'passkey_sign_in'))).toContain('Set by the settings file');
+      expect(text(row(el, 'passkey_first_factor'))).toContain('Set by the settings file');
     });
   });
 

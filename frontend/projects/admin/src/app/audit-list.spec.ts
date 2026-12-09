@@ -230,9 +230,9 @@ describe('detailLines', () => {
   });
 
   it('shows a sign-in setting change: nulls as a dash, the second factors as a list', () => {
-    expect(detailLines({ changes: { second_factors: [null, ['totp', 'mail']], passkey_sign_in: [true, null], allow_signup: [false, true] } })).toEqual([
-      { key: 'second_factors', from: '—', to: 'totp, mail' },
-      { key: 'passkey_sign_in', from: 'true', to: '—' },
+    expect(detailLines({ changes: { second_factor_methods: [null, ['totp', 'passkey']], passkey_first_factor: [true, null], allow_signup: [false, true] } })).toEqual([
+      { key: 'second_factor_methods', from: '—', to: 'totp, passkey' },
+      { key: 'passkey_first_factor', from: 'true', to: '—' },
       { key: 'allow_signup', from: 'false', to: 'true' },
     ]);
     expect(actionLabel('policy.update').text).toBe('Sign-in policy changed');

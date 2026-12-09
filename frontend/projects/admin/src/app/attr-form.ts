@@ -11,8 +11,16 @@ export interface Field {
   key: string;
   label: string;
   type?: 'text' | 'email' | 'url' | 'toggle' | 'state' | 'datetime' | 'date' | 'lines' | 'seconds' | 'select' | 'multi';
-  /** A multi's options; `off` gives the reason an option cannot be chosen (shown disabled), or null. */
-  options?: readonly { value: string; label: string; off?: (form: Record<string, FormValue>) => string | null }[];
+  /**
+   * A multi's options; `off` gives the reason an option cannot be chosen (shown off and disabled), or
+   * null, from the object's values with the form's over them.
+   */
+  options?: readonly { value: string; label: string; off?: (form: Record<string, unknown>) => string | null }[];
+  /**
+   * A toggle whose value something else decides (the server's sign-in setting): shown as `on`,
+   * disabled, with the reason both as tooltip and in its accessible name; null: the field's own.
+   */
+  forced?: (values: Record<string, unknown>) => { on: boolean; why: string } | null;
   /** Shown, never sent. */
   readonly?: boolean;
   hint?: string;
@@ -130,7 +138,11 @@ function toApi(f: Field, v: FormValue): unknown {
                     @switch (f.type) {
                       @case ('toggle') {
                         <div class="adm-pair">
-                          <div class="adm-box"><idp-toggle [checked]="!!form()[f.key]" [label]="f.toggleLabel ?? f.label" (changed)="setFlag(f.key, $event)">{{ f.toggleText }}</idp-toggle></div>
+                          @if (f.forced?.(ctx()); as w) {
+                            <div class="adm-box" [attr.title]="w.why"><idp-toggle [checked]="w.on" [disabled]="true" [label]="(f.toggleLabel ?? f.label) + ': ' + w.why">{{ f.toggleText }}</idp-toggle></div>
+                          } @else {
+                            <div class="adm-box"><idp-toggle [checked]="!!form()[f.key]" [label]="f.toggleLabel ?? f.label" (changed)="setFlag(f.key, $event)">{{ f.toggleText }}</idp-toggle></div>
+                          }
                           @if (pairOf(f); as c) {
                             <select [id]="formId + c.key" [attr.aria-label]="c.label" [value]="form()[c.key]" [disabled]="!!c.disabled?.(form())" (change)="setText(c.key, $event)">
                               @for (o of c.options; track o.value) { <option [value]="o.value" [selected]="form()[c.key] === o.value">{{ o.label }}</option> }
@@ -159,7 +171,7 @@ function toApi(f: Field, v: FormValue): unknown {
                       @case ('multi') {
                         <div class="adm-checks" role="group" [attr.aria-label]="f.label">
                           @for (o of f.options; track o.value) {
-                            @if (o.off?.(form()); as why) {
+                            @if (o.off?.(ctx()); as why) {
                               <div class="adm-box" [attr.title]="why"><idp-toggle [checked]="has(f.key, o.value)" [disabled]="true" [label]="o.label + ': ' + why">{{ o.label }}</idp-toggle></div>
                             } @else {
                               <div class="adm-box"><idp-toggle [checked]="has(f.key, o.value)" (changed)="toggle(f.key, o.value, $event)">{{ o.label }}</idp-toggle></div>
@@ -183,7 +195,11 @@ function toApi(f: Field, v: FormValue): unknown {
                     @switch (f.type) {
                       @case ('toggle') {
                         <div class="adm-pair">
-                          <div class="adm-box"><idp-toggle [checked]="!!value(f)" [readonly]="true" [label]="f.toggleLabel ?? f.label">{{ f.toggleText }}</idp-toggle></div>
+                          @if (f.forced?.(ctx()); as w) {
+                            <div class="adm-box" [attr.title]="w.why"><idp-toggle [checked]="w.on" [disabled]="true" [label]="(f.toggleLabel ?? f.label) + ': ' + w.why">{{ f.toggleText }}</idp-toggle></div>
+                          } @else {
+                            <div class="adm-box"><idp-toggle [checked]="!!value(f)" [readonly]="true" [label]="f.toggleLabel ?? f.label">{{ f.toggleText }}</idp-toggle></div>
+                          }
                           @if (pairOf(f); as c) {
                             <div class="adm-box out" [class.dim]="!!c.disabled?.(form())" [attr.aria-label]="c.label"><span class="adm-text">{{ optionLabel(c) }}</span></div>
                           }
@@ -203,7 +219,7 @@ function toApi(f: Field, v: FormValue): unknown {
                       @case ('multi') {
                         <div class="adm-checks" role="group" [attr.aria-label]="f.label">
                           @for (o of f.options; track o.value) {
-                            @if (o.off?.(form()); as why) {
+                            @if (o.off?.(ctx()); as why) {
                               <div class="adm-box" [attr.title]="why"><idp-toggle [checked]="asList(value(f)).includes(o.value)" [disabled]="true" [label]="o.label + ': ' + why">{{ o.label }}</idp-toggle></div>
                             } @else {
                               <div class="adm-box"><idp-toggle [checked]="asList(value(f)).includes(o.value)" [readonly]="true">{{ o.label }}</idp-toggle></div>
@@ -292,6 +308,8 @@ export class AttrForm {
   protected readonly error = signal<ApiError | null>(null);
   private readonly draft = signal<Record<string, FormValue> | null>(null);
   protected readonly form = computed(() => this.draft() ?? this.initial());
+  /** The object's values with the form's over them, for the reasons of disabled controls. */
+  protected readonly ctx = computed<Record<string, unknown>>(() => ({ ...this.values(), ...this.form() }));
   /** The fields in their groups, in order; fields before the first `group` form an unnamed one. */
   protected readonly groups = computed(() => {
     const out: { name: string; fields: Field[] }[] = [];

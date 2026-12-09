@@ -90,12 +90,12 @@ describe('AttrForm', () => {
     expect([...cell().querySelectorAll('button')].map((b) => b.getAttribute('title'))).toEqual(['Remove', 'Remove', 'Add']);
   });
 
-  it('groups a client as Identity, URLs, Protocol, Lifetimes; Groups format is disabled while groups are not sent', () => {
+  it('groups a client as Identity, URLs, Protocol, Sign-in requirement, Lifetimes; Groups format is disabled while groups are not sent', () => {
     const { el, edit, fixture } = render(CLIENT_FIELDS, { id: 'c', client_id: 'wiki', confidential: false, redirect_uris: [], post_logout_redirect_uris: [], grant_types: [], send_groups: false, groups_format: 'name' });
-    expect([...el.querySelectorAll('.adm-group')].map((h) => h.textContent)).toEqual(['Identity', 'URLs', 'Protocol', 'Lifetimes']);
+    expect([...el.querySelectorAll('.adm-group')].map((h) => h.textContent)).toEqual(['Identity', 'URLs', 'Protocol', 'Sign-in requirement', 'Lifetimes']);
     // Each group's first label; Protocol opens with Grant types, labelled like Groups claim below it.
     const heads = [...el.querySelectorAll('.adm-fields')].flatMap((g) => g.querySelector('.adm-label')?.textContent?.trim() ?? []);
-    expect(heads).toEqual(['Client id', 'Launch URL', 'Grant types', 'Access token (s)']);
+    expect(heads).toEqual(['Client id', 'Launch URL', 'Grant types', 'Second factor', 'Access token (s)']);
     // Groups claim: one cell holding the switch and the format, no cell of its own for the format
     const labels = [...el.querySelectorAll('.adm-label')].map((l) => l.textContent!.trim());
     expect(labels).toContain('Groups claim');
@@ -109,5 +109,58 @@ describe('AttrForm', () => {
     el.querySelector<HTMLInputElement>('input[role=switch][aria-label="Send groups claim"]')!.click();
     fixture.detectChanges();
     expect(select.disabled).toBe(false);
+  });
+
+  describe('client sign-in requirement', () => {
+    const SERVER = { second_factor_required: false, second_factor_methods: ['totp', 'passkey'], second_factor_user_verification: false, passkey_first_factor: true, mail_fallback: true };
+    const gitlab = (over: object = {}, server: object = {}) => ({
+      id: 'c', client_id: 'gitlab', confidential: true, redirect_uris: [], post_logout_redirect_uris: [], grant_types: [], send_groups: true, groups_format: 'name',
+      require_second_factor: false, second_factor_methods: [], require_user_verification: false, refuse_passkey_alone: false, refuse_mail_fallback: false,
+      server_requirement: { ...SERVER, ...server }, ...over,
+    });
+    const sw = (el: HTMLElement, name: string) => el.querySelector<HTMLInputElement>(`input[role=switch][aria-label="${name}"]`)!;
+
+    it('sends the switches changed', async () => {
+      const patch = vi.fn(async (_id: string, body: object) => ({ ...gitlab(), ...body }));
+      TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: AdminApi, useValue: { session: signal(null), patch } }] });
+      const fixture = TestBed.createComponent(AttrForm);
+      fixture.componentRef.setInput('title', 'Client');
+      fixture.componentRef.setInput('fields', CLIENT_FIELDS);
+      fixture.componentRef.setInput('obj', gitlab());
+      fixture.componentRef.setInput('editable', true);
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+      [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent!.includes('Edit'))!.click();
+      fixture.detectChanges();
+      sw(el, 'Require a second factor').click();
+      fixture.detectChanges();
+      const methods = [...el.querySelectorAll('.adm-checks[aria-label="Methods"] input[role=switch]')] as HTMLInputElement[];
+      methods[1].click(); // Passkey
+      fixture.detectChanges();
+      el.querySelector('form')!.dispatchEvent(new Event('submit'));
+      await fixture.whenStable();
+      expect(patch).toHaveBeenCalledWith('c', { require_second_factor: true, second_factor_methods: ['passkey'] });
+    });
+
+    it('shows what the server enforces on and disabled, and what it does not offer off and disabled, with the reason', () => {
+      const { el, edit } = render(CLIENT_FIELDS, gitlab({}, { second_factor_required: true, second_factor_methods: ['totp'], mail_fallback: false }));
+      edit();
+      const req = sw(el, 'Require a second factor: Required by the server');
+      expect(req.checked).toBe(true);
+      expect(req.disabled).toBe(true);
+      expect(req.closest('[title]')!.getAttribute('title')).toBe('Required by the server');
+      const pk = sw(el, 'Passkey: Not offered by the server');
+      expect(pk.checked).toBe(false);
+      expect(pk.disabled).toBe(true);
+      expect(sw(el, 'Refuse the code by mail: Not offered by the server').disabled).toBe(true);
+      expect(sw(el, 'Refuse a passkey alone').disabled).toBe(false);
+    });
+
+    it('warns of a stored method the server no longer offers', () => {
+      const { el } = render(CLIENT_FIELDS, gitlab({ second_factor_methods: ['passkey'] }, { second_factor_methods: ['totp'] }));
+      const mark = el.querySelector<HTMLElement>('.adm-label .pill.warn')!;
+      expect(mark.textContent!.trim()).toBe('No longer counts');
+      expect(mark.title).toBe('The server no longer offers passkey');
+    });
   });
 });

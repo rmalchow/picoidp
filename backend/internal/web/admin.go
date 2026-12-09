@@ -379,6 +379,7 @@ func (h *handler) objectsOf(ctx context.Context, a adm, items []directory.Item) 
 	if err != nil {
 		return nil, err
 	}
+	var server map[string]any // the server's requirement, read once for the clients among items
 	for i, it := range items {
 		o := out[i]
 		if u := it.User; u != nil {
@@ -391,6 +392,23 @@ func (h *handler) objectsOf(ctx context.Context, a adm, items []directory.Item) 
 			o["grant_types"], o["send_groups"], o["groups_format"] = strings.Fields(row.GrantTypes), row.SendGroups, row.GroupsFormat
 			o["access_token_ttl"], o["online_ttl"] = row.AccessTokenTTL, row.OnlineTTL
 			o["offline_idle_ttl"], o["offline_max_ttl"] = row.OfflineIdleTTL, row.OfflineMaxTTL
+			req := row.Req
+			o["require_second_factor"], o["second_factor_methods"] = req.RequireSecondFactor, orNone(req.Methods)
+			o["require_user_verification"], o["refuse_passkey_alone"] = req.RequireUV, req.RefusePasskeyAlone
+			o["refuse_mail_fallback"] = req.RefuseMailFallback
+			if server == nil {
+				// Whatever the caller may read of the sign-in setting (admin-api delta).
+				pol, err := h.dir.Policy(ctx)
+				if err != nil {
+					return nil, err
+				}
+				server = map[string]any{
+					"second_factor_required": pol.SecondFactorRequired, "second_factor_methods": orNone(pol.SecondFactorMethods),
+					"second_factor_user_verification": pol.SecondFactorUserVerification,
+					"passkey_first_factor":            pol.PasskeyFirstFactor, "mail_fallback": pol.MailFallback,
+				}
+			}
+			o["server_requirement"] = server
 		}
 	}
 	return out, nil

@@ -108,8 +108,10 @@ func newAdminFixture(t *testing.T, gdb *gorm.DB, adminURL string) *adminFixture 
 	}
 	f.alice, f.carol, f.erin = mk(f.eng.ID, "alice"), mk(f.eng.ID, "carol"), mk(f.apps.ID, "erin")
 	must(ready(gdb, hash, "kind = 1 AND name IN ?", []string{"admin", "alice", "carol", "erin"}))
-	// No second factor on: the tests sign in with the password alone unless they set their own.
+	// No second factor on, the admin app's included (the break-glass variable): the tests sign
+	// in with the password alone unless they set their own.
 	setSecondFactors(t, f.dir)
+	adminRequires(t, f.dir, false)
 
 	pages := Mount(Deps{Auth: f.a, Dir: f.dir, Access: f.acl, OIDC: provider, Log: log, Profile: testApp, Admin: testApp, Docs: testDocs,
 		BaseURL: testIssuer, AdminURL: adminURL, Keys: testKeys, Version: "v0.2.1"})
@@ -1339,13 +1341,14 @@ func TestAdminPolicyOneHost(t *testing.T) {
 			t.Errorf("meeting the setting: %d", resp.StatusCode)
 		}
 
-		// The built-in second factors: no caller, the idp session kept for the profile.
+		// The built-in second factors: no caller; My profile follows the server's setting too
+		// (sign-in-requirement design.md Decision 6), the idp session kept.
 		setSecondFactors(t, f.dir, "totp", "passkey")
 		if resp := f.req("GET", baseHost, "/api/session", nil, alice); resp.StatusCode != 401 {
 			t.Errorf("pwd admin session as caller: %d", resp.StatusCode)
 		}
-		if resp := f.req("GET", baseHost, "/api/me", nil, alice); resp.StatusCode != 200 {
-			t.Errorf("profile after the 401: %d", resp.StatusCode)
+		if resp := f.req("GET", baseHost, "/api/me", nil, alice); resp.StatusCode != 401 {
+			t.Errorf("profile short of the setting: %d", resp.StatusCode)
 		}
 		// Entering again: alice has a factor, the step-up (passkey-matrix design.md Decision 8);
 		// carol has none, the page linking to the enrolment.
@@ -1382,6 +1385,15 @@ func TestAdminPolicyOneHost(t *testing.T) {
 		}
 		if resp := f.req("GET", baseHost, "/api/session", nil, admin); resp.StatusCode != 200 {
 			t.Errorf("mfa admin session as caller: %d", resp.StatusCode)
+		}
+		// The admin app narrowed to passkeys: no caller, the idp session kept for the profile.
+		passkey := []string{"passkey"}
+		setPolicy(t, f.dir, directory.PolicyPatch{AdminSecondFactorMethods: directory.Change[[]string]{Set: true, Value: &passkey}})
+		if resp := f.req("GET", baseHost, "/api/session", nil, admin); resp.StatusCode != 401 {
+			t.Errorf("after narrowing the admin app: %d", resp.StatusCode)
+		}
+		if resp := f.req("GET", baseHost, "/api/me", nil, idp); resp.StatusCode != 200 {
+			t.Errorf("profile after the admin app's 401: %d", resp.StatusCode)
 		}
 		setSecondFactors(t, f.dir, "passkey")
 		if resp := f.req("GET", baseHost, "/api/session", nil, admin); resp.StatusCode != 401 {

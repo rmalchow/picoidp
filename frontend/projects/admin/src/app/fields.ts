@@ -1,3 +1,4 @@
+import type { ServerRequirement } from './admin-api';
 import type { Field } from './attr-form';
 import { UNVERIFIED, day, unverified } from './rules';
 
@@ -47,9 +48,49 @@ export const CLIENT_IDENTITY: readonly Field[] = [
 const GRANTS: Field['options'] = [
   { value: 'authorization_code', label: 'authorization_code' },
   { value: 'refresh_token', label: 'refresh_token' },
-  { value: 'client_credentials', label: 'client_credentials', off: (f) => (f['confidential'] === false ? 'Confidential clients only' : null) },
+  { value: 'client_credentials', label: 'client_credentials', off: (f: Record<string, unknown>) => (f['confidential'] === false ? 'Confidential clients only' : null) },
   // The device authorization grant (RFC 8628) is not supported: shown, never choosable.
   { value: 'urn:ietf:params:oauth:grant-type:device_code', label: 'Device flow', off: () => 'Not supported by this idp' },
+];
+
+/** The server's sign-in setting in a client's answer (server_requirement). */
+function server(v: Record<string, unknown>): ServerRequirement {
+  return v['server_requirement'] as ServerRequirement;
+}
+
+const METHODS: Field['options'] = (['totp', 'passkey'] as const).map((m) => ({
+  value: m,
+  label: m === 'totp' ? 'Authenticator app' : 'Passkey',
+  off: (v: Record<string, unknown>) => (server(v)?.second_factor_methods.includes(m) === false ? 'Not offered by the server' : null),
+}));
+
+/** A client's sign-in requirement: what it adds to the server's setting (sign-in-requirement Decision 4). */
+const CLIENT_REQUIREMENT: readonly Field[] = [
+  {
+    key: 'require_second_factor', label: 'Second factor', type: 'toggle', toggleText: 'Require', toggleLabel: 'Require a second factor',
+    group: 'Sign-in requirement', forced: (v) => (server(v)?.second_factor_required ? { on: true, why: 'Required by the server' } : null),
+  },
+  {
+    key: 'second_factor_methods', label: 'Methods', type: 'multi', options: METHODS, hint: 'None on: the server\'s.',
+    mark: (v) => {
+      const srv = server(v);
+      if (!srv) return null;
+      const gone = ((v['second_factor_methods'] as string[] | undefined) ?? []).filter((m) => !srv.second_factor_methods.includes(m as never));
+      return gone.length ? { text: 'No longer counts', tone: 'warn', why: `The server no longer offers ${gone.join(', ')}` } : null;
+    },
+  },
+  {
+    key: 'require_user_verification', label: 'Passkeys', type: 'toggle', toggleText: 'Only with PIN or biometric', toggleLabel: 'Passkeys only with PIN or biometric',
+    forced: (v) => (server(v)?.second_factor_user_verification ? { on: true, why: 'Required by the server' } : null),
+  },
+  {
+    key: 'refuse_passkey_alone', label: 'Passkey alone', type: 'toggle', toggleText: 'Refuse', toggleLabel: 'Refuse a passkey alone',
+    forced: (v) => (server(v)?.passkey_first_factor === false ? { on: false, why: 'Passkeys do not sign in alone on this server' } : null),
+  },
+  {
+    key: 'refuse_mail_fallback', label: 'Code by mail', type: 'toggle', toggleText: 'Refuse', toggleLabel: 'Refuse the code by mail',
+    forced: (v) => (server(v)?.mail_fallback === false ? { on: false, why: 'Not offered by the server' } : null),
+  },
 ];
 
 export const CLIENT_PROTOCOL: readonly Field[] = [
@@ -76,6 +117,7 @@ export const CLIENT_PROTOCOL: readonly Field[] = [
       { value: 'path', label: 'Path' },
     ],
   },
+  ...CLIENT_REQUIREMENT,
   { key: 'access_token_ttl', label: 'Access token (s)', type: 'seconds', placeholder: 'default', group: 'Lifetimes' },
   { key: 'online_ttl', label: 'Online session (s)', type: 'seconds', placeholder: 'default' },
   { key: 'offline_idle_ttl', label: 'Offline idle (s)', type: 'seconds', placeholder: 'default' },
