@@ -278,7 +278,7 @@ test('passkey.js waits for idpRemember.ready at most 2 seconds', async () => {
     // The hand-over panel (a <dialog>): only what passkey.js calls on it.
     const node = () => ({ textContent: '', addEventListener() {} });
     const dialog = {
-      className: '', innerHTML: '', setAttribute() {}, addEventListener() {}, showModal() {}, close() {}, remove() {},
+      className: '', innerHTML: '', setAttribute() {}, addEventListener() {}, showModal() {}, focus() {}, close() {}, remove() {},
       querySelector: () => node(),
     };
     const document = {

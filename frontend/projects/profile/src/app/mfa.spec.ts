@@ -119,6 +119,34 @@ describe('Mfa', () => {
     expect(Array.from(el.querySelectorAll('form.inline button')).map((b) => b.textContent?.trim())).toEqual(['Cancel', 'Delete']);
   });
 
+  it('says so when the only proof is a passkey this browser cannot use', async () => {
+    const { fixture, el } = await shown(overview({ passkeys: [key('a')] }));
+    (el.querySelector('button[aria-label="Remove a"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(el.textContent).toContain('This browser cannot use your passkeys');
+    const confirm = Array.from(el.querySelectorAll('form.inline button')).find((b) => b.textContent?.includes('Confirm')) as HTMLButtonElement;
+    expect(confirm.disabled).toBe(true);
+  });
+
+  it('fetches a new QR code when the set-up expired', async () => {
+    const { fixture, http, el } = await shown(overview({ proved_until: '2999-01-01T00:00:00Z' }));
+    (el.querySelector('button[aria-label="Add an authenticator app"]') as HTMLButtonElement).click();
+    const setup = (state: string) => ({ secret: 'JBSWY3DPEHPK3PXP', uri: 'otpauth://x', qr: 'data:image/png;base64,AA', state });
+    http.expectOne('/api/me/mfa/totp/setup').flush(setup('s1'));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const input = el.querySelector('#enrol-code') as HTMLInputElement;
+    input.value = '123456';
+    input.dispatchEvent(new Event('input'));
+    (el.querySelector('form.inline') as HTMLFormElement).dispatchEvent(new Event('submit'));
+    http.expectOne('/api/me/mfa/totp').flush({ error: 'expired', message: 'expired' }, { status: 409, statusText: 'Conflict' });
+    await new Promise((r) => setTimeout(r));
+    http.expectOne('/api/me/mfa/totp/setup').flush(setup('s2'));
+    await new Promise((r) => setTimeout(r));
+    fixture.detectChanges();
+    expect(el.textContent).toContain('That QR code expired');
+  });
+
   it('closes a new set of recovery codes only once they are stored', async () => {
     const { fixture, http, el } = await shown(overview({ totp: { created_at: '2026-12-01T10:00:00Z' }, recovery_codes: 7, proved_until: '2999-01-01T00:00:00Z' }));
     (el.querySelector('button[aria-label="New set of recovery codes"]') as HTMLButtonElement).click();

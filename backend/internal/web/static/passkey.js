@@ -12,7 +12,8 @@
   var KEY = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/></svg>';
   // The hand-over to the browser: a modal panel shown from the click until the browser answers, so
   // that the click visibly does something while the browser's own prompt takes over. Cancel (or
-  // Escape) aborts the browser's prompt.
+  // Escape) aborts the browser's prompt. The panel itself takes the focus, not Cancel, so that a held
+  // Enter on the button does not cancel at once; done() disables Cancel once the browser answered.
   function handover(title) {
     var ctl = new AbortController();
     var d = document.createElement('dialog');
@@ -21,11 +22,18 @@
     d.innerHTML = '<span class="handover-icon">' + KEY + '</span><p class="handover-title" id="handover-title"></p>' +
       '<p class="handover-sub">Your browser asks for it now.</p><button type="button" class="secondary">Cancel</button>';
     d.querySelector('.handover-title').textContent = title;
-    d.querySelector('button').addEventListener('click', function () { ctl.abort(); });
+    var cancel = d.querySelector('button');
+    cancel.addEventListener('click', function () { ctl.abort(); });
     d.addEventListener('cancel', function (e) { e.preventDefault(); ctl.abort(); });
+    d.tabIndex = -1;
     document.body.appendChild(d);
     d.showModal();
-    return { signal: ctl.signal, close: function () { d.close(); d.remove(); } };
+    d.focus();
+    return {
+      signal: ctl.signal,
+      done: function () { cancel.disabled = true; },
+      close: function () { d.close(); d.remove(); },
+    };
   }
   document.querySelectorAll('form[data-passkey-create]').forEach(function (form) {
     var button = form.querySelector('button');
@@ -37,14 +45,16 @@
         return;
       }
       button.disabled = true;
-      var h = handover('Create your passkey');
+      var h = null;
       try {
+        h = handover('Create your passkey');
         var options = PKC.parseCreationOptionsFromJSON(JSON.parse(form.dataset.passkeyCreate));
         var credential = await navigator.credentials.create({ publicKey: options, signal: h.signal });
+        h.done();
         form.elements.credential.value = JSON.stringify(credential.toJSON());
         form.submit();
       } catch (e) {
-        h.close();
+        if (h) h.close();
         error.textContent = 'No passkey was added. Try again, or go back and choose another factor.';
         error.hidden = false;
         button.disabled = false;
@@ -58,10 +68,12 @@
     button.addEventListener('click', async function () {
       error.hidden = true;
       button.disabled = true;
-      var h = handover('Use your passkey');
+      var h = null;
       try {
+        h = handover('Use your passkey');
         var options = PKC.parseRequestOptionsFromJSON(JSON.parse(form.dataset.passkey));
         var credential = await navigator.credentials.get({ publicKey: options, signal: h.signal });
+        h.done(); // the remember key's wait below cannot be cancelled any more
         form.elements.credential.value = JSON.stringify(credential.toJSON());
         // "Remember me": the browser key reaches this form too, once it is ready (remember.js);
         // a key store that does not answer holds the sign-in up for 2 seconds at most.
@@ -70,7 +82,7 @@
         }
         form.submit();
       } catch (e) {
-        h.close();
+        if (h) h.close();
         error.textContent = 'No passkey was used. ' + (form.dataset.passkeyHint ||
           'Try again, or reload the page if this keeps happening.');
         error.hidden = false;

@@ -217,7 +217,7 @@ export function provedAt(m: MfaOverview, now: number): boolean {
                       </div>
                     </div>
                   } @else {
-                    <div class="line"><span class="grow muted">Preparing…</span><ng-container [ngTemplateOutlet]="buttons" [ngTemplateOutletContext]="{ $implicit: a }" /></div>
+                    <div class="line"><span class="grow muted">{{ formError() ? '' : 'Preparing…' }}</span><ng-container [ngTemplateOutlet]="buttons" [ngTemplateOutletContext]="{ $implicit: a }" /></div>
                   }
                 } @else {
                   <label for="enrol-name">Name of the passkey</label>
@@ -237,7 +237,7 @@ export function provedAt(m: MfaOverview, now: number): boolean {
     <ng-template #buttons let-a>
       <button type="button" (click)="close()">Cancel</button>
       @if (step() === 'prove') {
-        <button type="submit" class="primary" [disabled]="busy()"><idp-icon name="check" /> Confirm</button>
+        <button type="submit" class="primary" [disabled]="busy() || (method() === 'passkey' && !webauthn)"><idp-icon name="check" /> Confirm</button>
       } @else if (a.kind === 'remove') {
         <button type="submit" class="danger" [disabled]="busy()"><idp-icon name="delete" /> Delete</button>
       } @else if (a.kind === 'codes') {
@@ -248,7 +248,7 @@ export function provedAt(m: MfaOverview, now: number): boolean {
     </ng-template>
 
     <!-- The hand-over to the browser's passkey prompt: shown from the click until the browser answers. -->
-    <dialog #handover class="handover" aria-labelledby="handover-title" (cancel)="abortHandover($event)">
+    <dialog #handover class="handover" tabindex="-1" aria-labelledby="handover-title" (cancel)="abortHandover($event)">
       <idp-icon name="passkey" />
       <p class="handover-title" id="handover-title">{{ handoverTitle() }}</p>
       <p class="muted">Your browser asks for it now.</p>
@@ -428,6 +428,9 @@ export class Mfa {
     this.step.set('prove');
     this.method.set(defaultProof(m, a, this.webauthn));
     if (this.method() === 'mail') void this.mail();
+    if (this.method() === 'passkey' && !this.webauthn) {
+      this.formError.set('This browser cannot use your passkeys. Open My profile in one that can.');
+    }
   }
 
   protected close(): void {
@@ -474,13 +477,22 @@ export class Mfa {
       }
       await this.perform(a);
     } catch (err) {
+      if (err instanceof DOMException) {
+        // The browser's passkey prompt was cancelled or refused.
+        this.formError.set('No passkey was used. Try again.');
+        return;
+      }
       const x = apiError(err);
       if (x.error === 'proof_required') {
-        // The proof ran out meanwhile: confirm again.
-        this.step.set('prove');
-        this.method.set(defaultProof(this.mfa()!, a, this.webauthn));
+        this.reprove(a);
+      } else if (x.error === 'expired' && a.kind === 'add' && a.what === 'totp') {
+        // The set-up outlived its 5 minutes: a new key, to scan again.
+        this.code = '';
+        await this.act();
+        if (!this.formError()) this.formError.set('That QR code expired. Scan this new one and enter the code.');
+        return;
       }
-      this.formError.set(x.status ? x.message : 'No passkey was used. Try again.');
+      this.formError.set(x.status ? x.message : 'The server did not answer. Try again.');
     } finally {
       this.busy.set(false);
     }
@@ -495,6 +507,7 @@ export class Mfa {
     this.handoverAbort = new AbortController();
     const d = this.handoverEl()?.nativeElement;
     d?.showModal();
+    d?.focus(); // the panel, not Cancel: a held Enter must not cancel at once
     try {
       return await fn(this.handoverAbort.signal);
     } finally {
@@ -520,6 +533,14 @@ export class Mfa {
     this.code = '';
   }
 
+  /** The proof ran out meanwhile: confirm again. */
+  private reprove(a: Action): void {
+    this.step.set('prove');
+    this.setup.set(null);
+    this.method.set(defaultProof(this.mfa()!, a, this.webauthn));
+    if (this.method() === 'mail') void this.mail();
+  }
+
   /** The action's step, after the proof: an authenticator app's set-up is fetched for it. */
   private async act(): Promise<void> {
     const a = this.open();
@@ -530,7 +551,9 @@ export class Mfa {
       try {
         this.setup.set(await this.me.totpSetup());
       } catch (err) {
-        this.formError.set(apiError(err).message);
+        const x = apiError(err);
+        if (x.error === 'proof_required') this.reprove(a);
+        this.formError.set(x.status ? x.message : 'The server did not answer. Try again.');
       }
     }
   }
