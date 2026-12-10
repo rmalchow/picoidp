@@ -81,14 +81,14 @@ func newMailCode() string {
 }
 
 // sendCaps are the send limits of a purpose (Decision 4): sign-in 1 a minute and 5 a day per user
-// and client address, 20 a day per user, 10 an hour per client address; confirm 1 a minute and 10
-// a day per user; second-factor 1 a minute and 10 a day per user. No two purposes share a key.
+// and client address, 20 a day per user, 10 an hour per client address; confirm and second-factor
+// each 1 per 30 seconds and 30 a day per user. No two purposes share a key.
 func sendCaps(purpose string, userID uuid.UUID, addr string) []RateKey {
 	u := userID.String()
 	if purpose == PurposeConfirm || purpose == PurposeSecondFactor {
 		return []RateKey{
-			{"send:" + purpose + ":min:" + u, 1, time.Minute},
-			{"send:" + purpose + ":day:" + u, 10, day},
+			{"send:" + purpose + ":min:" + u, 1, 30 * time.Second},
+			{"send:" + purpose + ":day:" + u, 30, day},
 		}
 	}
 	return []RateKey{

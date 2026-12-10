@@ -6,6 +6,28 @@ All notable changes to PicoIDP are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-10
+
+### Added
+
+- **My profile adds second factors**: an authenticator app or a passkey, with **+** in its band.
+  Adding, removing and new recovery codes ask "Confirm it's you" right in the form when the last
+  proof is older than 5 minutes: with your other factor (the one you are not changing), or with a
+  mailed code when you have none. New self-service endpoints `/api/me/proof…`,
+  `/api/me/mfa/totp/setup`, `/api/me/mfa/passkeys/setup`.
+- When the browser takes over for a passkey (sign-in pages and My profile), a panel "Use your
+  passkey" covers the page until it answers; its **Cancel** aborts the browser's prompt.
+
+### Changed
+
+- My profile's "How you sign in" is laid out as bands with icon actions; passkeys are no longer
+  renamed in the app; new recovery codes show in their band, closed with **Done** once "I have saved
+  the codes" is ticked.
+- Code fields are only as wide as six digits, larger and easier to read.
+- The remembered account's × on the sign-in page has no border, only a hover background.
+- Confirm and second-factor mail codes are capped at 1 per 30 seconds and 30 a day per user (was 1 a
+  minute and 10 a day).
+
 ## [0.4.1] - 2026-12-09
 
 ### Changed

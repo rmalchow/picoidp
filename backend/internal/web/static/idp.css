@@ -353,9 +353,10 @@ button:active, .button:active { transform: translateY(1px); }
 a:focus-visible { border-radius: var(--radius-s); }
 
 /* A code field (mail code, authenticator code): one input drawn as a code, large, monospaced, spaced and
-   centred; the extra left padding balances the spacing after the last digit (sign-in-pages-situation
+   centred, only as wide as six digits; the extra left padding balances the spacing after the last digit (sign-in-pages-situation
    design.md Decision 4). */
 input.code {
+  max-width: 12rem;
   height: 3.25rem;
   padding-left: calc(var(--space-3) + 0.4em);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -441,7 +442,7 @@ label > span .icon { color: var(--color-text-muted); }
 .remembered button.who > .icon { margin-left: auto; color: var(--color-text-muted); }
 .remembered button.forget {
   width: 2.75rem; height: 100%; margin: 0; padding: 0;
-  color: var(--color-text-muted); background: none; border: 1px solid var(--color-border); border-radius: var(--radius-l);
+  color: var(--color-text-muted); background: none; border: none; border-radius: var(--radius-l);
 }
 .remembered button.forget:hover { color: var(--tone-bad); background: var(--color-surface-hover); }
 .remembered > form:last-child { display: flex; }
@@ -615,3 +616,17 @@ body.doc > .card { max-width: 64rem; }
 @media (max-width: 40rem) {
   .credits td.logo { white-space: normal; }
 }
+
+/* The hand-over to the browser's passkey prompt (passkey.js): a small modal panel over a dimmed page,
+   from the click until the browser answers. */
+dialog.handover {
+  width: min(20rem, calc(100vw - 2rem)); padding: var(--space-5, 1.5rem); text-align: center;
+  color: var(--color-text); background: var(--color-surface-raised);
+  border: 1px solid var(--color-border); border-radius: var(--radius-l);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25);
+}
+dialog.handover::backdrop { background: rgba(15, 20, 28, 0.45); }
+.handover-icon .icon { width: 2.5rem; height: 2.5rem; color: var(--color-link); }
+.handover-title { margin: var(--space-3) 0 var(--space-1); font-weight: 600; font-size: 1.125rem; }
+.handover-sub { margin: 0 0 var(--space-4); color: var(--color-text-muted); }
+.handover button { width: 100%; }

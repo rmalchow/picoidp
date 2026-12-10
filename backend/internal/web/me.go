@@ -57,6 +57,14 @@ func (h *handler) mountAPI(mux *http.ServeMux) {
 		"PATCH /api/me/mfa/passkeys/{id}":  h.renamePasskey,
 		"DELETE /api/me/mfa/passkeys/{id}": h.deletePasskey,
 		"POST /api/me/mfa/recovery-codes":  h.issueRecoveryCodes,
+
+		"POST /api/me/proof":              h.prove,
+		"POST /api/me/proof/passkey":      h.proofPasskey,
+		"POST /api/me/proof/mail":         h.proofMail,
+		"POST /api/me/mfa/totp/setup":     h.totpSetup,
+		"POST /api/me/mfa/totp":           h.addTOTP,
+		"POST /api/me/mfa/passkeys/setup": h.passkeySetup,
+		"POST /api/me/mfa/passkeys":       h.addPasskey,
 	} {
 		mux.Handle(pattern, cop.Handler(h.api(fn)))
 	}
@@ -134,6 +142,20 @@ func (h *handler) apiFail(w http.ResponseWriter, r *http.Request, err error) {
 		apiError(w, http.StatusForbidden, "proof_required", "confirm it's you first: your passkey or authenticator code", "")
 	case errors.Is(err, auth.ErrNoSecondFactor):
 		apiError(w, http.StatusConflict, "no_second_factor", err.Error(), "")
+	case errors.Is(err, auth.ErrWrongCode):
+		apiError(w, http.StatusBadRequest, "wrong_code", "that code or passkey was not accepted", "")
+	case errors.Is(err, auth.ErrPasskeyFailed):
+		apiError(w, http.StatusBadRequest, "passkey_failed", err.Error(), "")
+	case errors.Is(err, auth.ErrInvalidState):
+		apiError(w, http.StatusConflict, "expired", err.Error(), "")
+	case errors.Is(err, auth.ErrTooManyPasskeys):
+		apiError(w, http.StatusConflict, "too_many_passkeys", err.Error(), "")
+	case errors.Is(err, auth.ErrTOTPExists):
+		apiError(w, http.StatusConflict, "totp_exists", err.Error(), "")
+	case errors.Is(err, auth.ErrMethodOff):
+		apiError(w, http.StatusConflict, "method_off", err.Error(), "")
+	case errors.Is(err, auth.ErrHasSecondFactor):
+		apiError(w, http.StatusConflict, "has_second_factor", err.Error(), "")
 	case errors.Is(err, auth.ErrNotFound):
 		apiError(w, http.StatusNotFound, "not_found", "no such passkey", "")
 	case r.Context().Err() != nil && errors.Is(err, context.Canceled):

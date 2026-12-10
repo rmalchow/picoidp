@@ -1117,7 +1117,7 @@ the flow's code. A change of
 the user's address, a password write and the ending of the user's sessions SHALL end the user's codes.
 Sends SHALL be capped: `sign-in` codes at one a minute and five a day per user and client address,
 twenty a day per user and ten an hour per client address; `confirm` and `second-factor` codes each at
-one a minute and ten a day per user. A capped send SHALL send nothing and leave the response
+one per 30 seconds and thirty a day per user. A capped send SHALL send nothing and leave the response
 unchanged. The mail SHALL carry the code in its body only, not in its subject, and no link; the code
 SHALL NOT be logged. Each send SHALL record a `signin.code.send` event naming its purpose.
 
@@ -2129,4 +2129,19 @@ any other post whose form token does not match SHALL be refused with 403 as an e
 #### Scenario: Forged seal
 - **WHEN** a same-origin post to `/oauth2/consent` with a matching form token carries a value sealed under another key
 - **THEN** it is refused with 403 and no consent is stored
+
+### Requirement: Passkey hand-over
+A page that asks the browser for a passkey SHALL show, from the user's action until the browser answers,
+a modal panel over the page naming what the browser asks for ("Use your passkey", "Create your
+passkey") with a Cancel that aborts the browser's request, as Escape does; this holds for signing in
+with a passkey, the passkey second factor, adding a passkey, and the proof and adding in My profile.
+When the browser returns no passkey, the page SHALL say that no passkey was used and keep its form.
+
+#### Scenario: Sign in with a passkey
+- **WHEN** alice presses "Sign in with a passkey" on `/login`
+- **THEN** a panel "Use your passkey" covers the page until her browser answers
+
+#### Scenario: Cancelled
+- **WHEN** alice presses Cancel on that panel
+- **THEN** the browser's request is aborted, the panel closes and the page says that no passkey was used
 

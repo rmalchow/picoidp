@@ -168,16 +168,24 @@ profile.
 `…?enrol=passkey` or `…?enrol=second-factor` (the page an application shows when it needs more than
 your sign-in has) runs the same sign-in for your own account: the page says what it is for ("Change your password", "Confirm it's
 you"), shows your name with **Cancel**, asks your password and second factor, then sets the new password or adds the factor, and
-takes you back. `…?enrol=proof` (My profile's **Confirm it's you**) adds nothing: it only proves your
-second factor again. Opening the link changes nothing until you continue. My profile itself offers
-no way to add a second factor: you add one when a sign-in asks for it.
+takes you back. `…?enrol=proof` adds nothing: it only proves your second factor again. Opening the
+link changes nothing until you continue. My profile adds second factors too ([Two-step
+sign-in](#two-step-sign-in)).
 
 ## Two-step sign-in
 
 Two-step sign-in means that after your password you also prove you hold something: your phone or a
-security key. My profile › Security lists what you have, one line each; second factors are added
-only when a sign-in asks for one ([Adding a factor while signing in](#adding-a-factor-while-signing-in)). You can use any
+security key. My profile › Security lists what you have, one band each (Password, Authenticator
+app, Passkeys, Recovery codes): **+** adds, the trash can removes, the recycle icon issues new
+recovery codes. Each opens a small form right under it. A sign-in also asks you to add one when it
+needs it ([Adding a factor while signing in](#adding-a-factor-while-signing-in)). You can use any
 combination of:
+
+**Confirm it's you.** Adding, removing and new recovery codes need a proof from the last 5 minutes;
+signing in counts. Otherwise the form asks for it first: with both an authenticator app and a
+passkey, the one you are *not* changing (removing the app asks for your passkey), with a link to use
+the other; with neither, a code mailed to you. When your browser takes over for a passkey, a panel
+"Use your passkey" covers the page until it answers; **Cancel** there cancels the browser's prompt.
 
 | Factor | What it is | Good for |
 |---|---|---|
@@ -187,15 +195,16 @@ combination of:
 
 ### Authenticator app
 
-The sign-in shows the QR code when it asks you to add a second factor; enter the code the app shows.
-You can have one authenticator app at a time. For a new phone, **Remove** the old one in My profile
-(or use a recovery code at the second step): the next sign-in that needs a second factor offers to
-add one, and after a recovery code the sign-in offers a replacement right away.
+Press **+** under Authenticator app in My profile (or follow the sign-in when it asks): scan the QR
+code with your app and enter the code it shows. You can have one authenticator app at a time. For a
+new phone, remove the old one in My profile and add the new one (or use a recovery code at the
+second step: the sign-in then offers a replacement right away).
 
 ### Passkeys
 
-When a sign-in asks you to add a passkey, it asks a name you will recognise ("MacBook", "YubiKey
-blue") and your browser's prompts. You can have up to 20 and rename or remove them in My profile.
+Press **+** under Passkeys in My profile (or follow the sign-in when it asks): give it a name you
+will recognise ("MacBook", "YubiKey blue") and answer your browser's prompts. You can have up to 20
+and remove them in My profile.
 
 When a passkey is asked as your second step, your browser is asked for its PIN, fingerprint or face
 where the passkey has one ("preferred"); a security key without a PIN is simply touched. Where an
@@ -253,7 +262,7 @@ you see:
 | A passkey is required and you have one | The second step offers **only** your passkey (and your recovery codes, if any remain) and says "Only a passkey is accepted here." If you lost your passkey, use a recovery code there, then add a new passkey in the same sign-in. |
 | The application does not accept the factor you hold (its method was switched off, or the application counts only another one) | The second step still asks for it (a factor you hold is never skipped), then asks you to add one that counts there. |
 | A passkey with PIN or biometric is required, and yours is a security key you only touch | The touch is accepted as the factor you hold; the sign-in then asks you to add a passkey that answers with PIN, fingerprint or face (or an authenticator app, where that counts). |
-| You hold nothing that counts there, and codes by mail are allowed for it | After your password, **Email me a code instead** appears beside "Add an authenticator app" and "Add a passkey". The code (at most one a minute, ten a day) counts as your second factor for this sign-in. A code you typed in this sign-in less than 5 minutes ago counts the same way, so no second mail is sent. |
+| You hold nothing that counts there, and codes by mail are allowed for it | After your password, **Email me a code instead** appears beside "Add an authenticator app" and "Add a passkey". The code (at most one per 30 seconds, 30 a day) counts as your second factor for this sign-in. A code you typed in this sign-in less than 5 minutes ago counts the same way, so no second mail is sent. |
 | You do not have the required factor at all | When you sign in, the sign-in asks you to add it before taking you on. Already signed in, a page says a second factor (or a passkey) is needed, with a link that runs the sign-in for your account and adds it. |
 | Nothing you could add would count there | **Can't sign in to …**, see [above](#when-you-cant-sign-in-to-an-application). |
 

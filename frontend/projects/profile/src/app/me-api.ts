@@ -81,9 +81,29 @@ export interface MfaOverview {
   mail_fallback: boolean;
   /** Whether a passkey with user verification may sign in on its own. */
   passkey_first_factor: boolean;
-  /** Until when the session's last proof of a held factor lets it remove; absent without one. */
+  /** Until when the session's last proof lets it add and remove; absent without one. */
   proved_until?: string;
 }
+
+/** Request or creation options for navigator.credentials, as JSON, and their sealed state. */
+export interface PasskeyChallenge {
+  options: unknown;
+  state: string;
+}
+
+/** POST /api/me/mfa/totp/setup: a new authenticator key, not stored until a code proves it. */
+export interface TotpSetup {
+  secret: string;
+  uri: string;
+  /** data:image/png;base64,… */
+  qr: string;
+  state: string;
+}
+
+/** The proof POST /api/me/proof takes: a TOTP code, a passkey answer, or a mailed code. */
+export type Proof =
+  | { method: 'totp' | 'mail'; code: string }
+  | { method: 'passkey'; state: string; credential: unknown };
 
 export interface PasskeyInfo {
   id: string;
@@ -171,5 +191,37 @@ export class MeApi {
   async newRecoveryCodes(): Promise<string[]> {
     const r = await firstValueFrom(this.http.post<{ recovery_codes: string[] }>('/api/me/mfa/recovery-codes', null));
     return r.recovery_codes;
+  }
+
+  /** Proves a held factor (or a mailed code) for this session; returns until when it counts. */
+  async prove(p: Proof): Promise<string> {
+    return (await firstValueFrom(this.http.post<{ proved_until: string }>('/api/me/proof', p))).proved_until;
+  }
+
+  async proofPasskey(): Promise<PasskeyChallenge> {
+    return firstValueFrom(this.http.post<PasskeyChallenge>('/api/me/proof/passkey', null));
+  }
+
+  async proofMail(): Promise<void> {
+    await firstValueFrom(this.http.post('/api/me/proof/mail', null));
+  }
+
+  async totpSetup(): Promise<TotpSetup> {
+    return firstValueFrom(this.http.post<TotpSetup>('/api/me/mfa/totp/setup', null));
+  }
+
+  async addTotp(state: string, code: string): Promise<string[]> {
+    const r = await firstValueFrom(this.http.post<{ recovery_codes: string[] }>('/api/me/mfa/totp', { state, code }));
+    return r.recovery_codes;
+  }
+
+  async passkeySetup(): Promise<PasskeyChallenge> {
+    return firstValueFrom(this.http.post<PasskeyChallenge>('/api/me/mfa/passkeys/setup', null));
+  }
+
+  async addPasskey(name: string, state: string, credential: unknown): Promise<{ recovery_codes: string[]; pin_hint: boolean }> {
+    return firstValueFrom(
+      this.http.post<{ recovery_codes: string[]; pin_hint: boolean }>('/api/me/mfa/passkeys', { name, state, credential }),
+    );
   }
 }

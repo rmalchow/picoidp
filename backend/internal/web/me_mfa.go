@@ -1,6 +1,7 @@
 package web
 
 import (
+	"encoding/json"
 	"net/http"
 	"time"
 
@@ -9,9 +10,11 @@ import (
 	"gitlab.rand0m.me/share/idp/backend/internal/auth"
 )
 
-// My profile shows and removes (profile-show-remove design.md): it lists what the user holds and
-// removes a factor or issues new recovery codes after a recent proof (auth.Proved); it enrols
-// nothing. Adding a factor or changing the password is a link into the sign-in flow.
+// My profile shows, adds and removes (profile-show-remove, profile-factors design.md): it lists
+// what the user holds, proves a held factor in place ("Confirm it's you"; a mailed confirm code for
+// a user holding none), and after such a recent proof (auth.Proved) adds an authenticator app or a
+// passkey, removes one, or issues new recovery codes. Changing the password is a link into the
+// sign-in flow.
 
 type passkeyOut struct {
 	ID         uuid.UUID  `json:"id"`
@@ -144,4 +147,103 @@ func (h *handler) issueRecoveryCodes(w http.ResponseWriter, r *http.Request, m m
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"recovery_codes": codesOf(codes)})
+}
+
+// prove is POST /api/me/proof: {method: totp|passkey|mail, code, state, credential}; it answers
+// until when the proof counts.
+func (h *handler) prove(w http.ResponseWriter, r *http.Request, m me) {
+	var in struct {
+		Method     string          `json:"method"`
+		Code       string          `json:"code"`
+		State      string          `json:"state"`
+		Credential json.RawMessage `json:"credential"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	until, err := h.auth.Prove(r.Context(), m.cur, auth.Factor{Method: in.Method, Code: in.Code, State: in.State, Credential: in.Credential}, h.requester(r))
+	if err != nil {
+		h.apiFail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"proved_until": until})
+}
+
+// proofPasskey is POST /api/me/proof/passkey: request options for the caller's passkeys, bound
+// to the session; 409 no_second_factor without a passkey.
+func (h *handler) proofPasskey(w http.ResponseWriter, r *http.Request, m me) {
+	o, err := h.auth.ProofPasskeyOptions(r.Context(), m.cur)
+	if err == nil && o == nil {
+		err = auth.ErrNoSecondFactor
+	}
+	if err != nil {
+		h.apiFail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"options": json.RawMessage(o.JSON), "state": o.State})
+}
+
+// proofMail is POST /api/me/proof/mail: a confirm code to the caller's address, for a caller
+// holding no second factor.
+func (h *handler) proofMail(w http.ResponseWriter, r *http.Request, m me) {
+	if err := h.auth.SendProofCode(r.Context(), m.cur, h.requester(r)); err != nil {
+		h.apiFail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusAccepted)
+}
+
+// totpSetup is POST /api/me/mfa/totp/setup: a new seed (key, otpauth URI, QR code) and its state.
+func (h *handler) totpSetup(w http.ResponseWriter, r *http.Request, m me) {
+	setup, err := h.auth.BeginProfileTOTP(r.Context(), m.cur)
+	if err != nil {
+		h.apiFail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, setup)
+}
+
+// addTOTP is POST /api/me/mfa/totp: {state, code}.
+func (h *handler) addTOTP(w http.ResponseWriter, r *http.Request, m me) {
+	var in struct {
+		State string `json:"state"`
+		Code  string `json:"code"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	a, err := h.auth.AddProfileTOTP(r.Context(), m.cur, in.State, in.Code)
+	if err != nil {
+		h.apiFail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"recovery_codes": codesOf(a.Codes)})
+}
+
+// passkeySetup is POST /api/me/mfa/passkeys/setup: registration options and their state.
+func (h *handler) passkeySetup(w http.ResponseWriter, r *http.Request, m me) {
+	c, err := h.auth.BeginProfilePasskey(r.Context(), m.cur)
+	if err != nil {
+		h.apiFail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"options": json.RawMessage(c.JSON), "state": c.State})
+}
+
+// addPasskey is POST /api/me/mfa/passkeys: {name, state, credential}.
+func (h *handler) addPasskey(w http.ResponseWriter, r *http.Request, m me) {
+	var in struct {
+		Name       string          `json:"name"`
+		State      string          `json:"state"`
+		Credential json.RawMessage `json:"credential"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	a, err := h.auth.AddProfilePasskey(r.Context(), m.cur, in.Name, in.State, in.Credential)
+	if err != nil {
+		h.apiFail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"passkey": passkeyOf(a.Passkey), "recovery_codes": codesOf(a.Codes), "pin_hint": a.PINHint})
 }

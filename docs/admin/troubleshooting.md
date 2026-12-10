@@ -96,7 +96,7 @@ client addresses only an instance administrator.
   [Mail does not arrive](#mail-does-not-arrive));
 - the send limits: `mail code not sent: send limit` means a cap was reached (sign-in codes 1 a
   minute and 5 a day per user and client address, 20 a day per user, 10 an hour per client address;
-  confirm codes 1 a minute and 10 a day per user); the page answers the same, by design;
+  confirm codes 1 per 30 seconds and 30 a day per user); the page answers the same, by design;
 - "Forgot your password?" mails only an active user with a **verified** address;
 - an unverified address receives sign-in codes only for 7 days after an administrator set it
   (creating the user, changing the email, **Send sign-in**), and only while the user has no password:

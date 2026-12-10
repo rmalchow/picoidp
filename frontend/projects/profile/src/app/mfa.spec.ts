@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import type { MfaOverview } from './me-api';
-import { Mfa, enrolLink, provedAt, recoveryCodesText, requiredBySetting } from './mfa';
+import { Mfa, defaultProof, passwordLink, provedAt, recoveryCodesText, requiredBySetting } from './mfa';
 
 function overview(over: Partial<MfaOverview> = {}): MfaOverview {
   return { password: true, totp: null, passkeys: [], recovery_codes: 0, second_factor_required: true, second_factor_methods: ['totp', 'passkey'], mail_fallback: false, passkey_first_factor: false, ...over };
@@ -17,10 +17,27 @@ describe('recoveryCodesText', () => {
   });
 });
 
-describe('enrolLink', () => {
+describe('passwordLink', () => {
   it('links into the sign-in flow and back to Security', () => {
-    expect(enrolLink('password')).toBe('/login?enrol=password&return=%2Fprofile%2Fsecurity');
-    expect(enrolLink('proof')).toBe('/login?enrol=proof&return=%2Fprofile%2Fsecurity');
+    expect(passwordLink()).toBe('/login?enrol=password&return=%2Fprofile%2Fsecurity');
+  });
+});
+
+describe('defaultProof', () => {
+  const totp = { created_at: '2026-12-01T10:00:00Z' };
+
+  it('confirms with the other factor when both kinds are held', () => {
+    const m = overview({ totp, passkeys: [key('a')] });
+    expect(defaultProof(m, { kind: 'remove', what: 'totp' }, true)).toBe('passkey');
+    expect(defaultProof(m, { kind: 'remove', what: 'a' }, true)).toBe('totp');
+    expect(defaultProof(m, { kind: 'add', what: 'passkey' }, true)).toBe('totp');
+    expect(defaultProof(m, { kind: 'remove', what: 'totp' }, false)).toBe('totp'); // no passkeys in this browser
+  });
+
+  it('confirms with the factor held, or a mailed code without one', () => {
+    expect(defaultProof(overview({ totp }), { kind: 'remove', what: 'totp' }, true)).toBe('totp');
+    expect(defaultProof(overview({ passkeys: [key('a')] }), { kind: 'add', what: 'totp' }, true)).toBe('passkey');
+    expect(defaultProof(overview(), { kind: 'add', what: 'totp' }, true)).toBe('mail');
   });
 });
 
@@ -67,29 +84,81 @@ describe('Mfa', () => {
     return { fixture, http, el: fixture.nativeElement as HTMLElement };
   }
 
-  it('offers no second factor to add or replace: the sign-in adds them', async () => {
-    for (const m of [overview(), overview({ totp: { created_at: '2026-12-01T10:00:00Z' }, passkeys: [key('a')] })]) {
-      TestBed.resetTestingModule();
-      const { el } = await shown(m);
-      const text = el.textContent ?? '';
-      expect(text).not.toContain('Add an authenticator app');
-      expect(text).not.toContain('Add a passkey');
-      expect(text).not.toContain('Replace');
-      const links = Array.from(el.querySelectorAll('a')).map((a) => a.getAttribute('href'));
-      expect(links).toEqual([enrolLink('password')]);
-    }
+  it('offers adding what is not set up and removing what is', async () => {
+    const { el } = await shown(overview({ totp: { created_at: '2026-12-01T10:00:00Z' } }));
+    const labels = Array.from(el.querySelectorAll('button')).map((b) => b.getAttribute('aria-label'));
+    expect(labels).toContain('Remove the authenticator app');
+    expect(labels).toContain('Add a passkey');
+    const links = Array.from(el.querySelectorAll('a')).map((a) => a.getAttribute('href'));
+    expect(links).toEqual([passwordLink()]);
+  });
+
+  it('confirms inline, with the other factor, before removing', async () => {
+    const totp = { created_at: '2026-12-01T10:00:00Z' };
+    const { fixture, http, el } = await shown(overview({ totp, passkeys: [key('a')] }));
+    const button = (label: string) => Array.from(el.querySelectorAll('button')).filter((b) => b.textContent?.includes(label));
+    (el.querySelector('button[aria-label="Remove a"]') as HTMLButtonElement).click(); // the passkey's
+    fixture.detectChanges();
+    expect(el.textContent).toContain("Confirm it's you");
+    expect(el.querySelector('#proof-code')).not.toBeNull(); // the authenticator app, not the passkey
+    // (jsdom has no WebAuthn, so "Use a passkey instead" is not offered here.)
+    const input = el.querySelector('#proof-code') as HTMLInputElement;
+    input.value = '123456';
+    input.dispatchEvent(new Event('input'));
+    (el.querySelector('form.inline') as HTMLFormElement).dispatchEvent(new Event('submit'));
+    const req = http.expectOne('/api/me/proof');
+    expect(req.request.body).toEqual({ method: 'totp', code: '123456' });
+    req.flush({ proved_until: '2999-01-01T00:00:00Z' });
+    await fixture.whenStable();
+    http.expectOne('/api/me/mfa').flush(overview({ totp, passkeys: [key('a')], proved_until: '2999-01-01T00:00:00Z' }));
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r));
+    fixture.detectChanges();
+    expect(el.textContent).toContain('Remove this passkey?');
+    expect(button('Delete').length).toBe(1);
+    expect(Array.from(el.querySelectorAll('form.inline button')).map((b) => b.textContent?.trim())).toEqual(['Cancel', 'Delete']);
+  });
+
+  it('says so when the only proof is a passkey this browser cannot use', async () => {
+    const { fixture, el } = await shown(overview({ passkeys: [key('a')] }));
+    (el.querySelector('button[aria-label="Remove a"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(el.textContent).toContain('This browser cannot use your passkeys');
+    const confirm = Array.from(el.querySelectorAll('form.inline button')).find((b) => b.textContent?.includes('Confirm')) as HTMLButtonElement;
+    expect(confirm.disabled).toBe(true);
+  });
+
+  it('fetches a new QR code when the set-up expired', async () => {
+    const { fixture, http, el } = await shown(overview({ proved_until: '2999-01-01T00:00:00Z' }));
+    (el.querySelector('button[aria-label="Add an authenticator app"]') as HTMLButtonElement).click();
+    const setup = (state: string) => ({ secret: 'JBSWY3DPEHPK3PXP', uri: 'otpauth://x', qr: 'data:image/png;base64,AA', state });
+    http.expectOne('/api/me/mfa/totp/setup').flush(setup('s1'));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const input = el.querySelector('#enrol-code') as HTMLInputElement;
+    input.value = '123456';
+    input.dispatchEvent(new Event('input'));
+    (el.querySelector('form.inline') as HTMLFormElement).dispatchEvent(new Event('submit'));
+    http.expectOne('/api/me/mfa/totp').flush({ error: 'expired', message: 'expired' }, { status: 409, statusText: 'Conflict' });
+    await new Promise((r) => setTimeout(r));
+    http.expectOne('/api/me/mfa/totp/setup').flush(setup('s2'));
+    await new Promise((r) => setTimeout(r));
+    fixture.detectChanges();
+    expect(el.textContent).toContain('That QR code expired');
   });
 
   it('closes a new set of recovery codes only once they are stored', async () => {
-    const { fixture, http, el } = await shown(overview({ totp: { created_at: '2026-12-01T10:00:00Z' }, recovery_codes: 7 }));
-    (Array.from(el.querySelectorAll('button')).find((b) => b.textContent?.includes('New set')) as HTMLButtonElement).click();
+    const { fixture, http, el } = await shown(overview({ totp: { created_at: '2026-12-01T10:00:00Z' }, recovery_codes: 7, proved_until: '2999-01-01T00:00:00Z' }));
+    (el.querySelector('button[aria-label="New set of recovery codes"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    (el.querySelector('form.inline') as HTMLFormElement).dispatchEvent(new Event('submit'));
     http.expectOne('/api/me/mfa/recovery-codes').flush({ recovery_codes: ['k3m7p-x2r6q', 'abcde-fghij'] });
     await fixture.whenStable();
     http.expectOne('/api/me/mfa').flush(overview({ totp: { created_at: '2026-12-01T10:00:00Z' }, recovery_codes: 2 }));
     await fixture.whenStable();
     fixture.detectChanges();
-    const close = () => Array.from(el.querySelectorAll('button')).find((b) => b.textContent?.includes('I have saved them')) as HTMLButtonElement;
-    expect(el.textContent).toContain('Yes, I stored these safely');
+    const close = () => Array.from(el.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Done') as HTMLButtonElement;
+    expect(el.textContent).toContain('I have saved the codes');
     expect(close().disabled).toBe(true);
     const box = el.querySelector('.stored input') as HTMLInputElement;
     box.checked = true;
@@ -98,6 +167,6 @@ describe('Mfa', () => {
     expect(close().disabled).toBe(false);
     close().click();
     fixture.detectChanges();
-    expect(el.textContent).not.toContain('Yes, I stored these safely');
+    expect(el.textContent).not.toContain('I have saved the codes');
   });
 });

@@ -1,20 +1,39 @@
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, type ElementRef, computed, inject, output, signal, viewChild } from '@angular/core';
 import { Icon, apiError } from '@idp/kit';
-import { MeApi, type MfaOverview, type PasskeyInfo } from './me-api';
+import { MeApi, type MfaOverview, type TotpSetup } from './me-api';
+import { createPasskey, getPasskey, passkeysSupported } from './webauthn';
 
-/** Where an action was taken, so that its message shows next to it. */
-type Part = 'totp' | 'passkeys' | 'codes';
+/** The sign-in flow's link that changes (or sets) the password and returns to the Security section. */
+export function passwordLink(): string {
+  return '/login?enrol=password&return=' + encodeURIComponent('/profile/security');
+}
+
+/** What an inline form does: remove a factor ('totp' or a passkey id), add one, or issue new recovery codes. */
+export type Action = { kind: 'remove'; what: string } | { kind: 'add'; what: 'totp' | 'passkey' } | { kind: 'codes' };
+
+/** How the inline "Confirm it's you" proves: a held factor, or a mailed code for a user holding none. */
+export type ProofMethod = 'totp' | 'passkey' | 'mail';
 
 /**
- * What an enrolment link of My profile asks the sign-in flow for: a new password, or proof (nothing
- * added, a held factor proved again). Second factors are added only where a sign-in asks for one.
+ * The proof the inline form starts with: the factor the action does not concern when the user holds
+ * both kinds (removing the authenticator app is confirmed with a passkey and the other way round),
+ * else the one held; a mailed code without either. Passkeys only where the browser can use them.
  */
-export type EnrolWish = 'password' | 'proof';
+export function defaultProof(m: MfaOverview, a: Action, passkeys: boolean): ProofMethod {
+  const totp = !!m.totp;
+  const keys = passkeys && m.passkeys.length > 0;
+  if (!totp && !keys) return m.passkeys.length > 0 ? 'passkey' : 'mail';
+  const about = a.kind === 'codes' ? null : a.what === 'totp' ? 'totp' : 'passkey';
+  if (about === 'totp' && keys) return 'passkey';
+  if (about === 'passkey' && totp) return 'totp';
+  return totp ? 'totp' : 'passkey';
+}
 
-/** The sign-in flow's link that sets a password (or proves a held factor) and returns to the Security section. */
-export function enrolLink(what: EnrolWish): string {
-  return '/login?enrol=' + what + '&return=' + encodeURIComponent('/profile/security');
+/** The row an action's form opens under. */
+export function rowOf(a: Action): string {
+  if (a.kind === 'codes') return 'codes';
+  return a.kind === 'add' ? 'add-' + a.what : a.what;
 }
 
 /** The text of the downloaded recovery codes file: one code per line. */
@@ -36,14 +55,15 @@ export function requiredBySetting(m: MfaOverview, what: string): boolean {
   return !(totp && on('totp')) && !(passkeys && on('passkey'));
 }
 
-/** Whether the overview's proof still lets this session remove, at now. */
+/** Whether the overview's proof still lets this session add and remove, at now. */
 export function provedAt(m: MfaOverview, now: number): boolean {
   return !!m.proved_until && Date.parse(m.proved_until) > now;
 }
 
 /**
- * Two-step sign-in in My profile: what the caller holds, one chip each, with removal and new
- * recovery codes after a recent proof. Second factors are added only in the sign-in flow.
+ * Two-step sign-in in My profile: what the caller holds, one chip each. The authenticator app and
+ * passkey rows add or remove, recovery codes get a new set, each in a form that opens under its row:
+ * "Confirm it's you" first unless the session proved a factor within 5 minutes, then the action.
  */
 @Component({
   selector: 'idp-mfa',
@@ -54,154 +74,246 @@ export function provedAt(m: MfaOverview, now: number): boolean {
       <div class="kit-section-head"><h2>How you sign in</h2></div>
       @if (loadError(); as e) { <p class="kit-msg bad" role="alert">{{ e }}</p> }
 
-      @if (codes(); as c) {
-        <div class="codes" role="status">
-          <p><strong>Your recovery codes.</strong> Each works once, in place of your phone or key if you lose it. Save them now: they will not be shown again.</p>
-          <ul>@for (code of c; track code) { <li><code>{{ code }}</code></li> }</ul>
-          <div class="kit-form-actions">
-            <button type="button" (click)="copy(c)"><idp-icon name="copy" /> {{ copied() ? 'Copied' : 'Copy' }}</button>
-            <button type="button" (click)="download(c)"><idp-icon name="download" /> Download</button>
-          </div>
-          <label class="stored"><input type="checkbox" [checked]="stored()" (change)="stored.set(checked($event))" /> Yes, I stored these safely</label>
-          <div class="kit-form-actions">
-            <button type="button" class="primary" [disabled]="!stored()" (click)="codes.set(null)"><idp-icon name="check" /> I have saved them</button>
-          </div>
-        </div>
-      }
-
       @if (mfa(); as m) {
-        <ul class="rows">
-          <li>
-            <div>
-              <strong>Password</strong>
-              <span class="tag">{{ m.password ? 'set' : 'not set' }}</span>
+        <div class="bands">
+          <div class="band">
+            <div class="band-head">
+              <div><strong>Password</strong> <span class="muted small">· {{ m.password ? 'set' : 'not set' }}</span></div>
+              <a class="ib" [href]="pwLink" [attr.aria-label]="m.password ? 'Change password' : 'Choose a password'" [title]="m.password ? 'Change password' : 'Choose a password'"><idp-icon name="edit" /></a>
             </div>
-            <div class="kit-form-actions">
-              <a class="button" [href]="link('password')"><idp-icon name="key" /> {{ m.password ? 'Change password' : 'Choose a password' }}</a>
-            </div>
-          </li>
+          </div>
 
-          @if (m.totp; as t) {
-            <li>
-              <div>
+          @if (m.totp || offers('totp')) {
+            <div class="band">
+              <div class="band-head">
                 <strong>Authenticator app</strong>
-                <span class="tag">second factor</span>
-                <div class="muted small">set up {{ t.created_at | date: 'mediumDate' }}</div>
+                <button type="button" class="ib" aria-label="Add an authenticator app" title="Add an authenticator app" [class.hold]="!!m.totp || rowOpen() === 'add-totp'" (click)="start({ kind: 'add', what: 'totp' })" [disabled]="busy()"><idp-icon name="plus" /></button>
               </div>
-              @if (confirming() !== 'totp') {
-                <div class="kit-form-actions">
-                  <button type="button" class="danger" (click)="ask('totp')" [disabled]="busy()"><idp-icon name="delete" /> Remove</button>
+              @if (rowOpen() === 'add-totp') { <ng-container [ngTemplateOutlet]="form" /> }
+              @if (done()?.row === 'add-totp') { <ng-container [ngTemplateOutlet]="doneBox" /> }
+              @if (m.totp; as t) {
+                <div class="item">
+                  <div>Authenticator <span class="muted small">· second factor · added {{ t.created_at | date: 'mediumDate' }}</span></div>
+                  <button type="button" class="ib del" aria-label="Remove the authenticator app" title="Remove" [class.hold]="rowOpen() === 'totp'" (click)="start({ kind: 'remove', what: 'totp' })" [disabled]="busy()"><idp-icon name="delete" /></button>
                 </div>
+                @if (rowOpen() === 'totp') { <ng-container [ngTemplateOutlet]="form" /> }
+              } @else if (rowOpen() !== 'add-totp') {
+                <p class="item muted small">Not set up</p>
               }
-              @if (fault()?.part === 'totp') { <ng-container [ngTemplateOutlet]="faultBox" /> }
-              @if (confirming() === 'totp') { <ng-container [ngTemplateOutlet]="confirmBox" [ngTemplateOutletContext]="{ $implicit: 'totp' }" /> }
-            </li>
+            </div>
           }
 
-          @for (p of m.passkeys; track p.id) {
-            <li>
-              @if (renaming() === p.id) {
-                <form class="rename" (submit)="rename($event, p)">
-                  <label class="visually-hidden" [for]="'rename-' + p.id">Name</label>
-                  <input [id]="'rename-' + p.id" maxlength="64" required [value]="p.name" (input)="name = value($event)" />
-                  <button type="submit" class="primary" [disabled]="busy()"><idp-icon name="check" /> Save</button>
-                  <button type="button" (click)="renaming.set(null)">Cancel</button>
-                </form>
-              } @else {
-                <div>
-                  <strong>{{ p.name }}</strong>
-                  <span class="tag">{{ p.two_factors ? 'two factors' : 'second factor' }}</span>
-                  <div class="muted small">
-                    passkey, added {{ p.created_at | date: 'mediumDate' }}
-                    @if (p.last_used_at) { · used {{ p.last_used_at | date: 'mediumDate' }} }
-                  </div>
-                  @if (!p.two_factors && m.passkey_first_factor) { <div class="muted small">To sign in with this key alone, give it a PIN.</div> }
-                </div>
-                @if (confirming() !== p.id) {
-                  <div class="kit-form-actions">
-                    <button type="button" (click)="openRename(p)" [disabled]="busy()"><idp-icon name="edit" /> Rename</button>
-                    <button type="button" class="danger" (click)="ask(p.id)" [disabled]="busy()"><idp-icon name="delete" /> Remove</button>
-                  </div>
+          @if (m.passkeys.length || offers('passkey')) {
+            <div class="band">
+              <div class="band-head">
+                <strong>Passkeys</strong>
+                @if (offers('passkey')) {
+                  <button type="button" class="ib" aria-label="Add a passkey" title="Add a passkey" [class.hold]="rowOpen() === 'add-passkey'" (click)="start({ kind: 'add', what: 'passkey' })" [disabled]="busy() || !webauthn"><idp-icon name="plus" /></button>
                 }
+              </div>
+              @if (rowOpen() === 'add-passkey') { <ng-container [ngTemplateOutlet]="form" /> }
+              @if (done()?.row === 'add-passkey') { <ng-container [ngTemplateOutlet]="doneBox" /> }
+              @for (p of m.passkeys; track p.id) {
+                <div class="item">
+                  <div>
+                    {{ p.name }}
+                    <span class="muted small">· {{ p.two_factors ? 'two factors' : 'second factor' }} · @if (p.last_used_at) { used {{ p.last_used_at | date: 'mediumDate' }} } @else { added {{ p.created_at | date: 'mediumDate' }} }</span>
+                    @if (!p.two_factors && m.passkey_first_factor) { <div class="muted small">To sign in with this key alone, give it a PIN.</div> }
+                  </div>
+                  <button type="button" class="ib del" [attr.aria-label]="'Remove ' + p.name" title="Remove" [class.hold]="rowOpen() === p.id" (click)="start({ kind: 'remove', what: p.id })" [disabled]="busy()"><idp-icon name="delete" /></button>
+                </div>
+                @if (rowOpen() === p.id) { <ng-container [ngTemplateOutlet]="form" /> }
+              } @empty {
+                @if (rowOpen() !== 'add-passkey') { <p class="item muted small">None</p> }
               }
-              @if (fault()?.part === 'passkeys' && faultFor() === p.id) { <ng-container [ngTemplateOutlet]="faultBox" /> }
-              @if (confirming() === p.id) { <ng-container [ngTemplateOutlet]="confirmBox" [ngTemplateOutletContext]="{ $implicit: p.id }" /> }
-            </li>
+            </div>
           }
 
           @if (hasFactor()) {
-            <li>
-              <div>
-                <strong>Recovery codes</strong>
-                <span class="tag">{{ m.recovery_codes }} left</span>
-                <div class="muted small">Each works once if you lose your phone or key. A new set replaces the old one.</div>
+            <div class="band">
+              <div class="band-head">
+                <div><strong>Recovery codes</strong> <span class="muted small">· {{ m.recovery_codes }} left</span></div>
+                <button type="button" class="ib" aria-label="New set of recovery codes" title="New set of recovery codes" [class.hold]="rowOpen() === 'codes'" (click)="start({ kind: 'codes' })" [disabled]="busy()"><idp-icon name="recycle" /></button>
               </div>
-              <div class="kit-form-actions">
-                <button type="button" (click)="newCodes()" [disabled]="busy()"><idp-icon name="key" /> New set</button>
-              </div>
-              @if (fault()?.part === 'codes') { <ng-container [ngTemplateOutlet]="faultBox" /> }
-            </li>
+              @if (rowOpen() === 'codes') { <ng-container [ngTemplateOutlet]="form" /> }
+              @if (codes(); as c) {
+                <div class="codes" role="status">
+                  <p><strong>Your recovery codes.</strong> Each works once, in place of your phone or key if you lose it. Save them now: they will not be shown again.</p>
+                  <ul>@for (code of c; track code) { <li><code>{{ code }}</code></li> }</ul>
+                  <div class="code-tools">
+                    <button type="button" class="ib text" (click)="copy(c)"><idp-icon name="copy" /> {{ copied() ? 'Copied' : 'Copy' }}</button>
+                    <button type="button" class="ib text" (click)="download(c)"><idp-icon name="download" /> Download</button>
+                  </div>
+                  <div class="line">
+                    <label class="stored grow"><input type="checkbox" [checked]="stored()" (change)="stored.set(checked($event))" /> I have saved the codes</label>
+                    <button type="button" class="primary" [disabled]="!stored()" (click)="codes.set(null)"><idp-icon name="check" /> Done</button>
+                  </div>
+                </div>
+              }
+            </div>
           }
-        </ul>
-        <p class="muted small foot">We'll ask you to sign in again first, then bring you back here.</p>
+        </div>
       }
     </section>
 
-    <ng-template #faultBox>
-      @if (fault(); as f) {
-        <div class="kit-msg bad" role="alert">
-          @if (f.proof) {
-            Confirm it's you first: your passkey or authenticator code.
-            <a [href]="link('proof')">Confirm it's you</a>
+    <ng-template #doneBox>
+      @if (done(); as d) { <p class="kit-msg ok done" role="status"><idp-icon name="check" /> {{ d.text }}</p> }
+    </ng-template>
+
+    <!-- The inline form under a row: "Confirm it's you", then the action: a label, then the
+         field and the buttons on one line, links under it. -->
+    <ng-template #form>
+      @if (open(); as a) {
+        <form class="inline" (submit)="submit($event)" [attr.aria-label]="formLabel(a)">
+          @if (step() === 'prove') {
+            <p class="form-title">Confirm it's you</p>
+            @switch (method()) {
+              @case ('passkey') {
+                <div class="line"><span class="grow">With your passkey</span><ng-container [ngTemplateOutlet]="buttons" [ngTemplateOutletContext]="{ $implicit: a }" /></div>
+              }
+              @default {
+                <label for="proof-code">{{ method() === 'mail' ? 'Code from your email' : 'Code from your app' }}</label>
+                <div class="line">
+                  <input id="proof-code" class="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required [value]="code" (input)="code = value($event)" />
+                  <span class="grow"></span><ng-container [ngTemplateOutlet]="buttons" [ngTemplateOutletContext]="{ $implicit: a }" />
+                </div>
+              }
+            }
+            @if (formError(); as e) { <p class="kit-msg bad" role="alert">{{ e }}</p> }
+            @if (other(); as o) {
+              <p class="small links"><a href="" (click)="switchTo($event, o)">{{ o === 'passkey' ? 'Use a passkey instead' : 'Use your authenticator app instead' }}</a></p>
+            } @else if (method() === 'mail') {
+              <p class="small links"><a href="" (click)="sendMail($event)">Send a new code</a></p>
+            }
           } @else {
-            {{ f.message }}
+            @switch (a.kind) {
+              @case ('remove') {
+                <div class="line">
+                  <span class="grow">
+                    Remove this {{ a.what === 'totp' ? 'authenticator app' : 'passkey' }}?
+                    @if (lastFactor()) { <span class="muted">Your recovery codes go too.</span> }
+                    @if (required(a.what)) { <strong>Your next sign-in asks you to add one.</strong> }
+                  </span>
+                  <ng-container [ngTemplateOutlet]="buttons" [ngTemplateOutletContext]="{ $implicit: a }" />
+                </div>
+              }
+              @case ('codes') {
+                <div class="line"><span class="grow">Replace your recovery codes? The current ones stop working.</span><ng-container [ngTemplateOutlet]="buttons" [ngTemplateOutletContext]="{ $implicit: a }" /></div>
+              }
+              @case ('add') {
+                @if (a.what === 'totp') {
+                  @if (setup(); as t) {
+                    <div class="totp">
+                      <div class="qr-col">
+                        <img class="qr" [src]="t.qr" alt="QR code for your authenticator app" width="164" height="164" />
+                        <code class="key" title="The key, to type it in">{{ grouped(t.secret) }}</code>
+                      </div>
+                      <div class="totp-side">
+                        <label for="enrol-code">Scan with your app and enter the code</label>
+                        <input id="enrol-code" class="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required [value]="code" (input)="code = value($event)" />
+                        <span class="grow"></span>
+                        @if (formError(); as e) { <p class="kit-msg bad" role="alert">{{ e }}</p> }
+                        <div class="line end"><ng-container [ngTemplateOutlet]="buttons" [ngTemplateOutletContext]="{ $implicit: a }" /></div>
+                      </div>
+                    </div>
+                  } @else {
+                    <div class="line"><span class="grow muted">{{ formError() ? '' : 'Preparing…' }}</span><ng-container [ngTemplateOutlet]="buttons" [ngTemplateOutletContext]="{ $implicit: a }" /></div>
+                  }
+                } @else {
+                  <label for="enrol-name">Name of the passkey</label>
+                  <div class="line">
+                    <input id="enrol-name" class="name" name="name" maxlength="64" required [value]="name" (input)="name = value($event)" />
+                    <span class="grow"></span><ng-container [ngTemplateOutlet]="buttons" [ngTemplateOutletContext]="{ $implicit: a }" />
+                  </div>
+                }
+              }
+            }
+            @if (formError() && !(a.kind === 'add' && a.what === 'totp' && setup())) { <p class="kit-msg bad" role="alert">{{ formError() }}</p> }
           }
-        </div>
+        </form>
       }
     </ng-template>
 
-    <ng-template #confirmBox let-what>
-      <div class="confirm" role="group" aria-label="Confirm removal">
-        <span>
-          Remove this {{ what === 'totp' ? 'authenticator app' : 'passkey' }}?
-          @if (lastFactor()) { It is your last second factor: your recovery codes go too. }
-          @if (required(what)) { <strong>Your next sign-in to an application asks you to add one.</strong> }
-          @if (!proved()) { <br />Confirm it's you first: your passkey or authenticator code. }
-        </span>
-        <div class="kit-form-actions">
-          @if (proved()) {
-            <button type="button" class="danger" (click)="remove(what)" [disabled]="busy()"><idp-icon name="delete" /> Remove</button>
-          } @else {
-            <a class="button danger" [href]="link('proof')">Confirm it's you</a>
-          }
-          <button type="button" (click)="confirming.set(null)">Cancel</button>
-        </div>
-      </div>
+    <ng-template #buttons let-a>
+      <button type="button" (click)="close()">Cancel</button>
+      @if (step() === 'prove') {
+        <button type="submit" class="primary" [disabled]="busy() || (method() === 'passkey' && !webauthn)"><idp-icon name="check" /> Confirm</button>
+      } @else if (a.kind === 'remove') {
+        <button type="submit" class="danger" [disabled]="busy()"><idp-icon name="delete" /> Delete</button>
+      } @else if (a.kind === 'codes') {
+        <button type="submit" class="primary" [disabled]="busy()"><idp-icon name="recycle" /> New set</button>
+      } @else {
+        <button type="submit" class="primary" [disabled]="busy() || (a.what === 'totp' && !setup())"><idp-icon name="plus" /> Enrol</button>
+      }
     </ng-template>
+
+    <!-- The hand-over to the browser's passkey prompt: shown from the click until the browser answers. -->
+    <dialog #handover class="handover" tabindex="-1" aria-labelledby="handover-title" (cancel)="abortHandover($event)">
+      <idp-icon name="passkey" />
+      <p class="handover-title" id="handover-title">{{ handoverTitle() }}</p>
+      <p class="muted">Your browser asks for it now.</p>
+      <button type="button" (click)="abortHandover()">Cancel</button>
+    </dialog>
   `,
   styles: `
-    .rows { list-style: none; margin: 0; padding: 0; }
-    .rows li {
-      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3);
-      padding: var(--space-3) 0; border-bottom: 1px solid var(--color-border);
+    .band { padding: var(--space-4) 0 var(--space-2); border-bottom: 1px solid var(--color-border); }
+    .band-head { margin-bottom: var(--space-1); }
+    .band:last-child { border-bottom: 0; }
+    .band-head, .item { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+    .item { padding: var(--space-1) 0; margin: 0; }
+    /* Icon-only actions: no border, a tint on hover; the trash can turns red only on hover. */
+    .ib {
+      flex: none; display: inline-flex; align-items: center; justify-content: center;
+      width: 2.25rem; height: 2.25rem; padding: 0; border: 0; border-radius: var(--radius-m);
+      background: transparent; color: var(--color-link); cursor: pointer;
     }
-    .rows li:last-child { border-bottom: 0; }
-    .rename { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+    .ib:hover:not(:disabled) { background: var(--color-surface-hover); }
+    .ib:disabled { opacity: 0.5; cursor: default; }
+    .ib.del { color: var(--color-text-muted); }
+    .ib.del:hover:not(:disabled) { color: var(--tone-bad); background: var(--tone-bad-bg); }
     .small { font-size: var(--font-size-s); }
     .tag {
       margin-left: var(--space-2); padding: 0 var(--space-2); font-size: var(--font-size-xs);
       color: var(--color-primary-text); background: var(--color-primary-subtle); border-radius: var(--radius-s);
     }
-    .foot { margin-top: var(--space-3); }
-    .confirm {
-      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3);
-      width: 100%; margin-top: var(--space-2);
+    /* A row's own buttons keep their place while its form is open, so that the row does not move. */
+    .hold { visibility: hidden; }
+    .done { width: 100%; margin: var(--space-2) 0 0; }
+    .tag.off { color: var(--color-text-muted); background: var(--color-surface-hover); }
+    .inline { padding: var(--space-2) 0 var(--space-3); }
+    .inline p { margin: 0 0 var(--space-2); }
+    .inline label { margin-bottom: var(--space-1); }
+    .form-title { font-weight: 600; }
+    .line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+    .line .grow, .totp-side .grow { flex: 1; }
+    .line.end { justify-content: flex-end; }
+    .inline input.name { max-width: 18rem; }
+    .links { margin: var(--space-2) 0 0 !important; }
+    .inline .kit-msg { margin: var(--space-2) 0 0; }
+    dialog.handover {
+      width: min(20rem, calc(100vw - 2rem)); padding: var(--space-5); text-align: center; color: var(--color-text);
+      background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-l);
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25);
     }
-    .codes {
-      margin-bottom: var(--space-3); padding: var(--space-3);
-      border: 1px solid var(--color-border-strong); border-radius: var(--radius-m);
+    dialog.handover::backdrop { background: rgba(15, 20, 28, 0.45); }
+    dialog.handover idp-icon { color: var(--color-link); font-size: 2.5rem; }
+    .handover-title { margin: var(--space-3) 0 var(--space-1); font-weight: 600; font-size: var(--font-size-l); }
+    dialog.handover button { width: 100%; justify-content: center; margin-top: var(--space-3); }
+    .totp { display: flex; flex-wrap: wrap; align-items: stretch; gap: var(--space-4); }
+    .totp-side { flex: 1; min-width: 14rem; display: flex; flex-direction: column; }
+    .qr-col { display: flex; flex-direction: column; gap: var(--space-1); width: 164px; }
+    .qr { width: 164px; height: 164px; max-width: none; image-rendering: pixelated; background: #fff; border-radius: var(--radius-s); }
+    .key { font-size: var(--font-size-xs); color: var(--color-text-muted); overflow-wrap: anywhere; }
+    /* A code field: large, monospaced, spaced, centred, only as wide as six digits (as on the sign-in pages). */
+    .inline input.code {
+      max-width: 12rem; height: 3.25rem; padding-left: calc(var(--space-3) + 0.4em);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 1.5rem; letter-spacing: 0.4em; text-align: center;
     }
+    .codes { padding: var(--space-2) 0; }
     .codes p { margin: 0 0 var(--space-2); }
+    .code-tools { display: flex; gap: var(--space-1); margin: 0 0 var(--space-2) calc(-1 * var(--space-2)); }
+    .ib.text { width: auto; padding: 0 var(--space-2); gap: var(--space-1); }
+    .stored { display: flex; align-items: center; gap: var(--space-2); margin: 0; font-weight: normal; }
     .stored { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-3) 0 0; }
     .codes ul {
       list-style: none; margin: 0 0 var(--space-3); padding: 0;
@@ -211,22 +323,32 @@ export function provedAt(m: MfaOverview, now: number): boolean {
 })
 export class Mfa {
   private readonly me = inject(MeApi);
-  /** A removal or a new set of recovery codes, which ends the other sessions. */
+  /** A factor added or removed, or a new set of recovery codes: each ends the other sessions. */
   readonly changed = output<void>();
   protected readonly mfa = signal<MfaOverview | null>(null);
   protected readonly loadError = signal<string | null>(null);
   protected readonly busy = signal(false);
-  protected readonly renaming = signal<string | null>(null);
-  /** 'totp' or a passkey id whose removal awaits confirmation. */
-  protected readonly confirming = signal<string | null>(null);
+  /** The action whose form is open under its row, and its step. */
+  protected readonly open = signal<Action | null>(null);
+  protected readonly step = signal<'prove' | 'act'>('prove');
+  protected readonly method = signal<ProofMethod>('totp');
+  protected readonly setup = signal<TotpSetup | null>(null);
+  protected readonly formError = signal<string | null>(null);
+  private readonly handoverEl = viewChild<ElementRef<HTMLDialogElement>>('handover');
+  protected readonly handoverTitle = signal('Use your passkey');
+  private handoverAbort: AbortController | null = null;
+  /** A brief success line under the row of a factor just added. */
+  protected readonly done = signal<{ row: string; text: string } | null>(null);
+  private doneTimer?: ReturnType<typeof setTimeout>;
+  protected readonly rowOpen = computed(() => {
+    const a = this.open();
+    return a ? rowOf(a) : null;
+  });
   /** Recovery codes just issued: shown once, then dropped. */
   protected readonly codes = signal<string[] | null>(null);
   protected readonly copied = signal(false);
   /** "Yes, I stored these safely" is ticked for the codes shown. */
   protected readonly stored = signal(false);
-  protected readonly fault = signal<{ part: Part; message: string; proof: boolean } | null>(null);
-  /** The passkey a passkeys fault belongs to. */
-  protected readonly faultFor = signal<string | null>(null);
   protected readonly hasFactor = computed(() => {
     const m = this.mfa();
     return !!m && (!!m.totp || m.passkeys.length > 0);
@@ -235,8 +357,10 @@ export class Mfa {
     const m = this.mfa();
     return !!m && (m.totp ? 1 : 0) + m.passkeys.length === 1;
   });
-  protected readonly link = enrolLink;
+  protected readonly pwLink = passwordLink();
+  protected readonly webauthn = passkeysSupported();
   protected name = '';
+  protected code = '';
 
   constructor() {
     void this.load();
@@ -260,41 +384,209 @@ export class Mfa {
     return !!m && requiredBySetting(m, what);
   }
 
-  protected ask(what: string): void {
-    this.fault.set(null);
-    this.confirming.set(what);
+  /** Whether the server's setting offers adding a factor of method. */
+  protected offers(method: 'totp' | 'passkey'): boolean {
+    return !!this.mfa()?.second_factor_methods.includes(method);
   }
 
-  protected openRename(p: PasskeyInfo): void {
-    this.fault.set(null);
-    this.name = p.name;
-    this.renaming.set(p.id);
+  protected formLabel(a: Action): string {
+    return this.step() === 'prove' ? "Confirm it's you" : this.title(a);
   }
 
-  protected rename(e: Event, p: PasskeyInfo): Promise<void> {
+  protected title(a: Action): string {
+    if (a.kind === 'codes') return 'New recovery codes';
+    if (a.kind === 'remove') return a.what === 'totp' ? 'Remove the authenticator app' : 'Remove the passkey';
+    return a.what === 'totp' ? 'Add an authenticator app' : 'Add a passkey';
+  }
+
+  /** An authenticator key in groups of four, as it is easier to type. */
+  protected grouped(secret: string): string {
+    return secret.replace(/(.{4})(?=.)/g, '$1 ');
+  }
+
+  /** The other held factor the proof can switch to, if any. */
+  protected other(): ProofMethod | null {
+    const m = this.mfa();
+    if (!m) return null;
+    if (this.method() === 'totp' && this.webauthn && m.passkeys.length) return 'passkey';
+    if (this.method() === 'passkey' && m.totp) return 'totp';
+    return null;
+  }
+
+  /** Opens the form of a under its row: the proof first unless the session proved a factor lately. */
+  protected start(a: Action): void {
+    const m = this.mfa();
+    if (!m) return;
+    this.formError.set(null);
+    this.code = '';
+    this.setup.set(null);
+    this.open.set(a);
+    if (this.proved()) {
+      void this.act();
+      return;
+    }
+    this.step.set('prove');
+    this.method.set(defaultProof(m, a, this.webauthn));
+    if (this.method() === 'mail') void this.mail();
+    if (this.method() === 'passkey' && !this.webauthn) {
+      this.formError.set('This browser cannot use your passkeys. Open My profile in one that can.');
+    }
+  }
+
+  protected close(): void {
+    this.open.set(null);
+    this.setup.set(null);
+    this.formError.set(null);
+    this.code = '';
+  }
+
+  protected switchTo(e: Event, m: ProofMethod): void {
     e.preventDefault();
-    return this.run('passkeys', p.id, async () => {
-      await this.me.renamePasskey(p.id, this.name);
-      this.renaming.set(null);
-    });
+    this.formError.set(null);
+    this.code = '';
+    this.method.set(m);
   }
 
-  protected remove(what: string): Promise<void> {
-    return this.run(what === 'totp' ? 'totp' : 'passkeys', what, async () => {
-      await (what === 'totp' ? this.me.removeTotp() : this.me.removePasskey(what));
-      this.confirming.set(null);
-      this.changed.emit();
-    });
+  protected sendMail(e: Event): void {
+    e.preventDefault();
+    void this.mail();
   }
 
-  protected newCodes(): Promise<void> {
-    return this.run('codes', null, async () => {
-      const codes = await this.me.newRecoveryCodes();
+  private async mail(): Promise<void> {
+    try {
+      await this.me.proofMail();
+    } catch (err) {
+      this.formError.set(apiError(err).message);
+    }
+  }
+
+  /** Confirm (proof), then Delete, New set or Enrol: what the form's primary button does. */
+  protected async submit(e: Event): Promise<void> {
+    e.preventDefault();
+    const a = this.open();
+    if (!a || this.busy()) return;
+    this.busy.set(true);
+    this.formError.set(null);
+    try {
+      if (this.step() === 'prove') {
+        await this.prove();
+        await this.load();
+        this.busy.set(false);
+        await this.act();
+        return;
+      }
+      await this.perform(a);
+    } catch (err) {
+      if (err instanceof DOMException) {
+        // The browser's passkey prompt was cancelled or refused.
+        this.formError.set('No passkey was used. Try again.');
+        return;
+      }
+      const x = apiError(err);
+      if (x.error === 'proof_required') {
+        this.reprove(a);
+      } else if (x.error === 'expired' && a.kind === 'add' && a.what === 'totp') {
+        // The set-up outlived its 5 minutes: a new key, to scan again.
+        this.code = '';
+        await this.act();
+        if (!this.formError()) this.formError.set('That QR code expired. Scan this new one and enter the code.');
+        return;
+      }
+      this.formError.set(x.status ? x.message : 'The server did not answer. Try again.');
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  /**
+   * Runs fn, the browser's passkey prompt, behind the hand-over panel: shown from the click until
+   * the browser answers; its Cancel (or Escape) aborts the prompt.
+   */
+  private async withHandover<T>(title: string, fn: (signal: AbortSignal) => Promise<T>): Promise<T> {
+    this.handoverTitle.set(title);
+    this.handoverAbort = new AbortController();
+    const d = this.handoverEl()?.nativeElement;
+    d?.showModal();
+    d?.focus(); // the panel, not Cancel: a held Enter must not cancel at once
+    try {
+      return await fn(this.handoverAbort.signal);
+    } finally {
+      d?.close();
+      this.handoverAbort = null;
+    }
+  }
+
+  protected abortHandover(e?: Event): void {
+    e?.preventDefault();
+    this.handoverAbort?.abort();
+  }
+
+  private async prove(): Promise<void> {
+    const m = this.method();
+    if (m === 'passkey') {
+      const c = await this.me.proofPasskey();
+      const credential = await this.withHandover('Use your passkey', (signal) => getPasskey(c.options, signal));
+      await this.me.prove({ method: 'passkey', state: c.state, credential });
+    } else {
+      await this.me.prove({ method: m, code: this.code.trim() });
+    }
+    this.code = '';
+  }
+
+  /** The proof ran out meanwhile: confirm again. */
+  private reprove(a: Action): void {
+    this.step.set('prove');
+    this.setup.set(null);
+    this.method.set(defaultProof(this.mfa()!, a, this.webauthn));
+    if (this.method() === 'mail') void this.mail();
+  }
+
+  /** The action's step, after the proof: an authenticator app's set-up is fetched for it. */
+  private async act(): Promise<void> {
+    const a = this.open();
+    if (!a) return;
+    this.step.set('act');
+    if (a.kind === 'add' && a.what === 'passkey') this.name = this.name || 'Passkey';
+    if (a.kind === 'add' && a.what === 'totp') {
+      try {
+        this.setup.set(await this.me.totpSetup());
+      } catch (err) {
+        const x = apiError(err);
+        if (x.error === 'proof_required') this.reprove(a);
+        this.formError.set(x.status ? x.message : 'The server did not answer. Try again.');
+      }
+    }
+  }
+
+  private async perform(a: Action): Promise<void> {
+    let codes: string[] = [];
+    if (a.kind === 'remove') {
+      await (a.what === 'totp' ? this.me.removeTotp() : this.me.removePasskey(a.what));
+    } else if (a.kind === 'codes') {
+      codes = await this.me.newRecoveryCodes();
+    } else if (a.what === 'totp') {
+      codes = await this.me.addTotp(this.setup()!.state, this.code.trim());
+    } else {
+      const c = await this.me.passkeySetup();
+      const credential = await this.withHandover('Create your passkey', (signal) => createPasskey(c.options, signal));
+      codes = (await this.me.addPasskey(this.name.trim(), c.state, credential)).recovery_codes;
+    }
+    this.close();
+    if (a.kind === 'add') this.flash(rowOf(a), a.what === 'totp' ? 'Authenticator app added' : 'Passkey added');
+    if (codes.length) {
       this.copied.set(false);
       this.stored.set(false);
       this.codes.set(codes);
-      this.changed.emit();
-    });
+    }
+    this.changed.emit();
+    await this.load();
+  }
+
+  /** Shows text under row for a few seconds. */
+  private flash(row: string, text: string): void {
+    clearTimeout(this.doneTimer);
+    this.done.set({ row, text });
+    this.doneTimer = setTimeout(() => this.done.set(null), 4000);
   }
 
   protected async copy(codes: string[]): Promise<void> {
@@ -309,23 +601,6 @@ export class Mfa {
     a.download = 'idp-recovery-codes.txt';
     a.click();
     URL.revokeObjectURL(url);
-  }
-
-  /** Runs an action of part (for the passkey id when given), shows its failure there, and reloads the overview afterwards. */
-  private async run(part: Part, id: string | null, fn: () => Promise<void>): Promise<void> {
-    this.busy.set(true);
-    this.fault.set(null);
-    this.faultFor.set(id);
-    try {
-      await fn();
-    } catch (err) {
-      const a = apiError(err);
-      this.confirming.set(null);
-      this.fault.set({ part, message: a.message, proof: a.error === 'proof_required' });
-    } finally {
-      await this.load();
-      this.busy.set(false);
-    }
   }
 
   private async load(): Promise<void> {

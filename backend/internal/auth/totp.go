@@ -73,8 +73,9 @@ type TOTPSetup struct {
 }
 
 type totpState struct {
-	Seed []byte    `json:"seed"`
-	Flow uuid.UUID `json:"flow"` // the sign-in flow's enrolment: the flow
+	Seed    []byte    `json:"seed"`
+	Flow    uuid.UUID `json:"flow"`             // the sign-in flow's enrolment: the flow
+	Session uuid.UUID `json:"session,omitzero"` // My profile's: the session (profile-factors)
 }
 
 func (s *Service) host() string {

@@ -97,7 +97,7 @@ Every endpoint under `/api/me/` SHALL act only on the user of the browser's sess
 identified by the session cookie alone, and SHALL answer 401 without a valid one; the browser's sessions
 for other applications SHALL NOT be used. It SHALL accept a valid session
 whose stored factor kinds meet My profile's effective requirement, the server's sign-in setting, and
-SHALL answer 401 to any other, without ending it. It SHALL enrol no factor and SHALL change no password. Responses SHALL be JSON with
+SHALL answer 401 to any other, without ending it. It SHALL change no password. Responses SHALL be JSON with
 `Cache-Control: no-store`; errors of the defined endpoints SHALL carry a machine-readable code and, for a refused value, the field
 name. A request with a method other than GET, HEAD or OPTIONS SHALL be refused with 403 when the browser
 marks it as cross-origin. A request body SHALL be accepted only with the content type the endpoint
@@ -128,10 +128,6 @@ be bounded by its own rules.
 #### Scenario: No password change
 - **WHEN** alice posts her current and a new password to `POST /api/me/password`
 - **THEN** the request is not answered with success and her password is unchanged
-
-#### Scenario: No enrolment
-- **WHEN** alice posts to `POST /api/me/mfa/totp` or `POST /api/me/mfa/passkeys/options`
-- **THEN** the request is not answered with success and nothing is stored
 
 #### Scenario: Nothing required
 - **WHEN** no second factor is required and bob, who has only a password, signs in at `/login?return=/profile/security`
@@ -275,9 +271,10 @@ SHALL list what the caller holds, one line each with a chip naming what it count
 answered with user verification, `second factor` otherwise, with the advice to give it a PIN to sign in
 with it alone while `passkey_first_factor` is on) and the recovery codes (how many are left). "Change password"
 SHALL be a link to the sign-in flow's enrolment link `password` returning to `/profile/security`. The
-section SHALL NOT offer adding or replacing a second factor: second factors are added where a sign-in
-asks for one. The section SHALL offer removing
-the TOTP secret and each passkey, renaming passkeys and issuing new recovery codes. Removing the caller's last
+section SHALL offer adding an authenticator app while the caller has none and a passkey, each while its
+method is among the server's `second_factor_methods`, removing the TOTP secret and each passkey, and
+issuing new recovery codes, each in a form opened in place under what it concerns. A new set of recovery
+codes SHALL be shown where the recovery codes are listed. Removing the caller's last
 factor of the server's `second_factor_methods`, while the server requires a second factor, SHALL show,
 at the confirmation, the line "Your next sign-in to an application asks you to add one."
 
@@ -297,9 +294,13 @@ at the confirmation, the line "Your next sign-in to an application asks you to a
 - **WHEN** a second factor is required with `second_factor_methods` `[totp, passkey]`, and alice, whose only second factor is her authenticator app, asks to remove it
 - **THEN** the confirmation says "Your next sign-in to an application asks you to add one."
 
-#### Scenario: Nothing to add
-- **WHEN** `second_factor_methods` is `[totp, passkey]` and bob, who has only a password, or alice, who has an authenticator app, opens Security
-- **THEN** no "Add an authenticator app", "Add a passkey" or "Replace" is offered
+#### Scenario: What can be added
+- **WHEN** `second_factor_methods` is `[totp, passkey]` and alice, who has an authenticator app, opens Security
+- **THEN** adding a passkey is offered and adding an authenticator app is not
+
+#### Scenario: Method switched off
+- **WHEN** `second_factor_methods` is `[passkey]` and bob, who has only a password, opens Security
+- **THEN** adding a passkey is offered and adding an authenticator app is not
 
 ### Requirement: Passkey management
 `PATCH /api/me/mfa/passkeys/{id}` SHALL rename and `DELETE /api/me/mfa/passkeys/{id}` SHALL remove a
@@ -321,7 +322,7 @@ SHALL need a recent proof and SHALL end the caller's other sessions as a removal
 section SHALL list the sessions anew after a removal or a new set.
 Recovery codes SHALL appear only in the response that issued them; `GET /api/me/mfa` SHALL return only their
 number. The app SHALL show issued codes once, with a way to copy them, one per line, and to download
-them, and SHALL let them be closed only once the box "Yes, I stored these safely" is ticked.
+them, and SHALL let them be closed only once the box "I have saved the codes" is ticked.
 
 #### Scenario: New set
 - **WHEN** alice, who has used three of her codes, issues a new set with a recent proof
@@ -329,7 +330,7 @@ them, and SHALL let them be closed only once the box "Yes, I stored these safely
 
 #### Scenario: Closing the new set
 - **WHEN** alice's new set is shown in Security
-- **THEN** "I have saved them" is disabled until she ticks "Yes, I stored these safely"
+- **THEN** "Done" is disabled until she ticks "I have saved the codes"
 
 ### Requirement: My applications
 `GET /api/me/applications` SHALL list the clients that have a launch URL and that the client gate admits
@@ -448,8 +449,8 @@ content.
 Removing a TOTP secret or a passkey and issuing recovery codes over the self-service API SHALL be refused
 with 403 and the code `proof_required` unless the caller's session proved a factor the user holds (a TOTP
 code, a passkey, or a recovery code followed by a `confirm` code), or enrolled one, within the last 5
-minutes. The app SHALL then offer "Confirm it's you", a link to `/login?enrol=proof` returning to
-`/profile/security`. A removal SHALL end every other session of the caller, those of this browser for
+minutes, or proved one in My profile within them. The app SHALL ask for that proof in place, as the
+requirement on the proof in My profile says, before the action. A removal SHALL end every other session of the caller, those of this browser for
 other applications and the admin sessions made from them included, the caller's remembered sign-ins
 except the one this browser holds, every application sign-in of the
 caller made with `offline_access`, and the caller's mail codes, SHALL keep the current session and this
@@ -478,8 +479,8 @@ removing the last second factor SHALL also delete the recovery codes.
 - **THEN** `wiki`'s next refresh is refused with `invalid_grant`
 
 #### Scenario: Confirm it's you
-- **WHEN** alice's removal is refused with `proof_required`
-- **THEN** Security offers "Confirm it's you" linking to `/login?enrol=proof&return=%2Fprofile%2Fsecurity`
+- **WHEN** alice, whose session proved no factor within 5 minutes, asks to remove a passkey in Security
+- **THEN** the form under the passkey asks for her proof before the removal, and no sign-in page opens
 
 #### Scenario: Removal forgets the other browsers
 - **WHEN** alice, remembered on her laptop and her phone, removes a passkey in My profile on her laptop with a recent proof
@@ -543,4 +544,61 @@ confirmation; it SHALL say when there is none.
 #### Scenario: None
 - **WHEN** bob, who has allowed no application, opens Security
 - **THEN** "Allowed apps" says that there is none
+
+### Requirement: Proof in My profile
+`POST /api/me/proof` SHALL record a proof of the caller's session, setting the time the session last
+proved a factor to now and changing nothing else, when it carries one of: a correct TOTP code of the
+caller's; a passkey answer of one of the caller's passkeys to request options from
+`POST /api/me/proof/passkey`, which SHALL be bound to the session and refused with 409
+`no_second_factor` for a caller without a passkey; or, only for a caller holding no second factor, the
+`confirm` code `POST /api/me/proof/mail` mailed to the caller's address for this session, under the
+mail code's rules. A recovery code SHALL NOT be a proof here. A caller holding a second factor SHALL be
+refused the mailed code with 409 `has_second_factor`. A wrong proof SHALL be answered with 400
+`wrong_code`, throttled, counted and audited as the second-factor step (a mailed code as the code step).
+A proof SHALL answer until when it counts. The app SHALL start the proof with the factor the action
+does not concern when the caller holds both kinds, otherwise with the factor held, and with a mailed code
+for a caller holding none; it SHALL offer switching to the other held factor.
+
+#### Scenario: The other factor first
+- **WHEN** alice, holding an authenticator app and a passkey, asks to remove her authenticator app without a recent proof
+- **THEN** the form asks for her passkey and offers "Use your authenticator app instead"
+
+#### Scenario: Mailed code for a user holding nothing
+- **WHEN** bob, holding no second factor and no recent proof, asks to add an authenticator app
+- **THEN** a `confirm` code is mailed to him, and once he enters it his session counts as recently proved
+
+#### Scenario: No mailed code with a factor
+- **WHEN** alice, holding an authenticator app, posts to `POST /api/me/proof/mail`
+- **THEN** the response is 409 `has_second_factor` and no mail is sent
+
+#### Scenario: Recovery code refused
+- **WHEN** alice posts one of her recovery codes to `POST /api/me/proof`
+- **THEN** the response is 400 `wrong_code` and the code is not used up
+
+### Requirement: Adding a second factor in My profile
+`POST /api/me/mfa/totp/setup` SHALL return a new authenticator key (the key, its `otpauth` URI and a QR
+code) with a state sealed for the caller's session, storing nothing; `POST /api/me/mfa/totp` SHALL
+store it once a code is correct for it. `POST /api/me/mfa/passkeys/setup` SHALL return registration
+options with a state sealed for the session, asking user verification where My profile's requirement
+does; `POST /api/me/mfa/passkeys` SHALL verify the answer and store the passkey under the name given.
+A set-up SHALL be refused with 403 `proof_required` without a recent proof, the sign-in's included,
+and with 409 `method_off` while its method is not among the server's `second_factor_methods`; an
+authenticator app SHALL be refused with 409 `totp_exists` while the caller has one. A state SHALL be
+accepted only for the session it was sealed for and within its lifetime, refused with 409 `expired`
+otherwise; a wrong code SHALL be answered with 400 `wrong_code`. Adding SHALL end the caller's other
+sessions, remembered sign-ins and mail codes as adding a factor in the sign-in does, SHALL mail the
+caller that the sign-in settings changed, SHALL count as a proof of the session, and for the caller's
+first second factor SHALL issue and return a set of recovery codes.
+
+#### Scenario: First factor
+- **WHEN** bob, who just signed in with his password and holds no second factor, sets up an authenticator app and posts a correct code
+- **THEN** the secret is stored, the response carries ten recovery codes, his other sessions have ended and he is mailed
+
+#### Scenario: State of another session
+- **WHEN** a set-up state made for alice's session is posted with a correct code from another session
+- **THEN** the response is 409 `expired` and nothing is stored
+
+#### Scenario: Second authenticator
+- **WHEN** alice, who has an authenticator app, posts to `POST /api/me/mfa/totp/setup`
+- **THEN** the response is 409 `totp_exists`
 

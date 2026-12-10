@@ -108,7 +108,7 @@ With **Email a code to users without one** on, a user who holds **no factor that
 application they sign in to sees **Email me a code instead** beside "Add an authenticator app" and
 "Add a passkey" after the password. A six-digit code goes to their address; typing it finishes the
 sign-in without adding anything, and the next sign-in offers the same choice again. At most one code
-a minute and ten a day per user.
+per 30 seconds and 30 a day per user.
 
 "Holds no factor that counts" is judged for the application at hand. With the mail fallback on and
 crm counting only passkeys:
