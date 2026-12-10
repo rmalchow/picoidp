@@ -1117,7 +1117,7 @@ the flow's code. A change of
 the user's address, a password write and the ending of the user's sessions SHALL end the user's codes.
 Sends SHALL be capped: `sign-in` codes at one a minute and five a day per user and client address,
 twenty a day per user and ten an hour per client address; `confirm` and `second-factor` codes each at
-one a minute and ten a day per user. A capped send SHALL send nothing and leave the response
+one per 30 seconds and thirty a day per user. A capped send SHALL send nothing and leave the response
 unchanged. The mail SHALL carry the code in its body only, not in its subject, and no link; the code
 SHALL NOT be logged. Each send SHALL record a `signin.code.send` event naming its purpose.
 

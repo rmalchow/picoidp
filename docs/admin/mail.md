@@ -77,8 +77,8 @@ The idp is a low-volume transactional sender; most delivery problems are about t
   carries a link with a secret.
 - Code mails are capped, and over a cap nothing is sent (logged as `mail code not sent: send limit`):
   sign-in codes 1 a minute and 5 a day per user and client address, 20 a day per user, 10 an hour
-  per client address; confirm codes (email verification after the password) 1 a minute and 10 a day
-  per user. Only the newest code of a sign-in is valid.
+  per client address; confirm codes (email verification after the password, the proof in My profile) and
+  second-factor codes each 1 per 30 seconds and 30 a day per user. Only the newest code of a sign-in is valid.
 
 ## Sign-up and mail abuse
 

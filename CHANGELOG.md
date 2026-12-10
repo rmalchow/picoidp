@@ -25,6 +25,8 @@ All notable changes to PicoIDP are recorded here. The format follows
   the codes" is ticked.
 - Code fields are only as wide as six digits, larger and easier to read.
 - The remembered account's × on the sign-in page has no border, only a hover background.
+- Confirm and second-factor mail codes are capped at 1 per 30 seconds and 30 a day per user (was 1 a
+  minute and 10 a day).
 
 ## [0.4.1] - 2026-12-09
 
