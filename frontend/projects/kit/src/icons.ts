@@ -1,6 +1,6 @@
 import {
   ArrowRight, Ban, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Copy, CornerDownRight, Download, Ellipsis, ExternalLink, Fingerprint, Folder, FolderInput,
-  FolderOpen, Info, KeyRound, LayoutDashboard, ListFilter, Lock, LogOut, Mail, Menu, Moon, Pencil, Plug, Plus, RefreshCw, RotateCcw, RotateCw, ScrollText,
+  FolderOpen, Info, KeyRound, LayoutDashboard, ListFilter, Lock, LogOut, Mail, Menu, Moon, Pencil, Plug, Plus, Recycle, RefreshCw, RotateCcw, RotateCw, ScrollText,
   Search, Settings, Shield, Sun, Trash, Upload, User, Users, X,
   type IconNode,
 } from 'lucide';
@@ -48,6 +48,7 @@ export const ICONS = {
   reset: RotateCcw,
   mail: Mail,
   'rotate-cw': RotateCw,
+  recycle: Recycle,
 } as const satisfies Record<string, IconNode>;
 
 export type IconName = keyof typeof ICONS;

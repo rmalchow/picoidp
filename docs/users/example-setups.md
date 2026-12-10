@@ -237,9 +237,9 @@ server anyway). A sign-in to finance-tool is then a password and a passkey; an a
 does not count there. Optionally shorten finance-tool's **access token** and **online session**
 lifetimes, and do not give it `refresh_token`, so that every access goes back to the idp.
 
-**Before narrowing the methods**: make sure the finance team has registered a passkey: send them the
-link `/login?enrol=passkey` on the idp (My profile has no "Add a passkey"), which asks for their
-password and authenticator code and then adds one. Open the group `finance`: each member shows "TOTP"
+**Before narrowing the methods**: make sure the finance team has registered a passkey: they add one in My
+profile › Security (**+** under Passkeys, confirmed with their authenticator code), or you send them
+the link `/login?enrol=passkey` on the idp. Open the group `finance`: each member shows "TOTP"
 and "Passkey" (or "Passkey ×2"), so one without a "Passkey" mark is the one to talk to. A member
 without one is otherwise asked their authenticator code and then asked to add a passkey at their next
 sign-in to finance-tool.

@@ -1,9 +1,13 @@
 package web
 
 import (
+	"encoding/json"
 	"slices"
 	"testing"
 	"time"
+
+	"net/http"
+	"strings"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -13,8 +17,8 @@ import (
 	"gitlab.rand0m.me/share/idp/backend/internal/mail"
 )
 
-// TestMeMFA: My profile lists what the user holds and removes after a recent proof; it enrols
-// nothing (profile-show-remove).
+// TestMeMFA: My profile lists what the user holds and removes after a recent proof
+// (profile-show-remove).
 func TestMeMFA(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
 		f := newMFAFixture(t, gdb)
@@ -38,13 +42,6 @@ func TestMeMFA(t *testing.T) {
 		if o := decodeBody[overview](t, resp); resp.StatusCode != 200 || !o.Password || o.TOTP != nil || o.Passkeys == nil ||
 			len(o.Passkeys) != 0 || o.RecoveryCodes != 0 || !slices.Equal(o.SecondFactors, []string{"totp", "passkey"}) || o.Required || o.MailFallback || o.PasskeySignIn || o.ProvedUntil == nil {
 			t.Errorf("nothing set up: %d %+v", resp.StatusCode, o)
-		}
-
-		// Enrolment over the API is gone.
-		for _, path := range []string{"/api/me/mfa/totp", "/api/me/mfa/totp/confirm", "/api/me/mfa/passkeys/options", "/api/me/mfa/passkeys"} {
-			if resp := f.call(t, "POST", path, bob, js, []byte(`{}`)); resp.StatusCode < 400 {
-				t.Errorf("POST %s: %d", path, resp.StatusCode)
-			}
 		}
 
 		f.enrolTOTP(t, alice)
@@ -110,6 +107,99 @@ func TestMeMFA(t *testing.T) {
 
 		if resp := f.call(t, "POST", "/api/me/mfa/recovery-codes", bob, "", nil); resp.StatusCode != 409 || decodeBody[apiErr](t, resp).Error != "no_second_factor" {
 			t.Errorf("codes without a second factor: %d", resp.StatusCode)
+		}
+	})
+}
+
+// TestMeProveAndAdd: My profile proves a factor in place and adds one after a recent proof
+// (profile-factors).
+func TestMeProveAndAdd(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := newMFAFixture(t, gdb)
+		const js = "application/json"
+		alice := f.login(t, "alice")
+		sid := f.session(t, alice).Session.ID
+		forget := func() {
+			t.Helper()
+			if err := gdb.Model(&auth.Session{}).Where("id = ?", sid).Update("proved_at", nil).Error; err != nil {
+				t.Fatal(err)
+			}
+		}
+		status := func(resp *http.Response, want int, code string) {
+			t.Helper()
+			if resp.StatusCode != want {
+				t.Fatalf("%s %s: %d, want %d", resp.Request.Method, resp.Request.URL.Path, resp.StatusCode, want)
+			}
+			if code != "" {
+				if e := decodeBody[apiErr](t, resp); e.Error != code {
+					t.Fatalf("%s: %q, want %q", resp.Request.URL.Path, e.Error, code)
+				}
+			}
+		}
+
+		// Holding nothing, without a recent proof: no set-up; a mailed code proves.
+		forget()
+		status(f.call(t, "POST", "/api/me/mfa/totp/setup", alice, "", nil), 403, "proof_required")
+		status(f.call(t, "POST", "/api/me/proof/passkey", alice, "", nil), 409, "no_second_factor")
+		status(f.call(t, "POST", "/api/me/proof", alice, js, []byte(`{"method":"mail","code":"000000"}`)), 400, "wrong_code")
+		n := len(f.mail.sent)
+		status(f.call(t, "POST", "/api/me/proof/mail", alice, "", nil), 202, "")
+		if len(f.mail.sent) != n+1 || f.mail.sent[n].Template != mail.Code {
+			t.Fatalf("%d mails after the proof mail", len(f.mail.sent)-n)
+		}
+		body, _ := json.Marshal(map[string]string{"method": "mail", "code": f.mail.sent[n].Data["Code"]})
+		resp := f.call(t, "POST", "/api/me/proof", alice, js, body)
+		status(resp, 200, "")
+		if o := decodeBody[struct {
+			ProvedUntil *time.Time `json:"proved_until"`
+		}](t, resp); o.ProvedUntil == nil || o.ProvedUntil.Before(time.Now()) {
+			t.Fatalf("proved_until: %+v", o)
+		}
+
+		// The authenticator app: set up, a wrong code, the right one; the first factor brings codes.
+		resp = f.call(t, "POST", "/api/me/mfa/totp/setup", alice, "", nil)
+		status(resp, 200, "")
+		setup := decodeBody[auth.TOTPSetup](t, resp)
+		if setup.Secret == "" || setup.State == "" || !strings.HasPrefix(setup.QR, "data:image/png;base64,") {
+			t.Fatalf("setup: %+v", setup)
+		}
+		add := func(code string) *http.Response {
+			b, _ := json.Marshal(map[string]string{"state": setup.State, "code": code})
+			return f.call(t, "POST", "/api/me/mfa/totp", alice, js, b)
+		}
+		status(add("000000"), 400, "wrong_code")
+		n = len(f.mail.sent)
+		resp = add(totpCode(t, setup.Secret, 0))
+		status(resp, 200, "")
+		if c := decodeBody[struct {
+			Codes []string `json:"recovery_codes"`
+		}](t, resp); len(c.Codes) != 10 {
+			t.Errorf("recovery codes: %d", len(c.Codes))
+		}
+		if len(f.mail.sent) != n+1 || f.mail.sent[n].Template != mail.SignInChanged {
+			t.Errorf("%d mails after adding", len(f.mail.sent)-n)
+		}
+		status(f.call(t, "POST", "/api/me/mfa/totp/setup", alice, "", nil), 409, "totp_exists")
+		// A set-up state is for its session only: not even for an equally proved one.
+		other := f.login(t, "bob")
+		b, _ := json.Marshal(map[string]string{"state": setup.State, "code": totpCode(t, setup.Secret, 1)})
+		status(f.call(t, "POST", "/api/me/mfa/totp", other, js, b), 409, "")
+
+		// Holding a factor: no mailed code; the authenticator proves, and the passkey set-up opens.
+		forget()
+		status(f.call(t, "POST", "/api/me/proof/mail", alice, "", nil), 409, "has_second_factor")
+		status(f.call(t, "POST", "/api/me/mfa/passkeys/setup", alice, "", nil), 403, "proof_required")
+		status(f.call(t, "POST", "/api/me/proof", alice, js, []byte(`{"method":"totp","code":"000000"}`)), 400, "wrong_code")
+		status(f.call(t, "POST", "/api/me/proof", alice, js, []byte(`{"method":"recovery","code":"abcde-fghij"}`)), 400, "wrong_code")
+		b, _ = json.Marshal(map[string]string{"method": "totp", "code": totpCode(t, setup.Secret, 1)})
+		status(f.call(t, "POST", "/api/me/proof", alice, js, b), 200, "")
+		resp = f.call(t, "POST", "/api/me/mfa/passkeys/setup", alice, "", nil)
+		status(resp, 200, "")
+		if c := decodeBody[struct {
+			Options json.RawMessage `json:"options"`
+			State   string          `json:"state"`
+		}](t, resp); len(c.Options) == 0 || c.State == "" {
+			t.Errorf("passkey setup: %+v", c)
 		}
 	})
 }

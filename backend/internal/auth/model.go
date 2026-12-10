@@ -237,6 +237,12 @@ var (
 	ErrProofRequired = errors.New("confirm it's you first")
 	// ErrNotFound is a passkey id that is not the caller's.
 	ErrNotFound = errors.New("not found")
+	// ErrMethodOff refuses adding a second factor of a method the server's setting does not offer.
+	ErrMethodOff = errors.New("this kind of second factor is not offered")
+	// ErrTOTPExists refuses a second authenticator app in My profile: remove the first.
+	ErrTOTPExists = errors.New("an authenticator app is already set up; remove it first")
+	// ErrHasSecondFactor refuses a mail code as the proof of a user holding a second factor.
+	ErrHasSecondFactor = errors.New("confirm it with your authenticator app or passkey")
 )
 
 // ThrottledError is an attempt refused by the throttle without checking the password.

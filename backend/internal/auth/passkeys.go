@@ -157,8 +157,9 @@ func CheckPasskeyName(name string) error {
 }
 
 type registerState struct {
-	Flow uuid.UUID            `json:"flow,omitzero"` // the sign-in flow's enrolment: the flow
-	Data webauthn.SessionData `json:"data"`
+	Flow    uuid.UUID            `json:"flow,omitzero"`    // the sign-in flow's enrolment: the flow
+	Session uuid.UUID            `json:"session,omitzero"` // My profile's: the session (profile-factors)
+	Data    webauthn.SessionData `json:"data"`
 }
 
 // beginRegistration is the registration options for u and their state, sealed with bind.
@@ -190,7 +191,7 @@ func (s *Service) verifyRegistration(ctx context.Context, u directory.User, bind
 		return Passkey{}, false, err
 	}
 	var st registerState
-	if err := s.cfg.Keys.Open("passkey-register", state, &st); err != nil || st.Flow != bind.Flow {
+	if err := s.cfg.Keys.Open("passkey-register", state, &st); err != nil || st.Flow != bind.Flow || st.Session != bind.Session {
 		return Passkey{}, false, ErrInvalidState
 	}
 	if len(credential) > maxCredential {

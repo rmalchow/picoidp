@@ -275,9 +275,19 @@ test('passkey.js waits for idpRemember.ready at most 2 seconds', async () => {
     form.dataset = { passkey: '{}' };
     form.button = { addEventListener: (ev, fn) => { click = fn; } };
     form.querySelector = (sel) => (sel === 'button' ? form.button : { hidden: true });
-    const document = { querySelectorAll: (sel) => (sel === 'form[data-passkey]' ? [form] : []) };
+    // The hand-over panel (a <dialog>): only what passkey.js calls on it.
+    const node = () => ({ textContent: '', addEventListener() {} });
+    const dialog = {
+      className: '', innerHTML: '', setAttribute() {}, addEventListener() {}, showModal() {}, close() {}, remove() {},
+      querySelector: () => node(),
+    };
+    const document = {
+      querySelectorAll: (sel) => (sel === 'form[data-passkey]' ? [form] : []),
+      createElement: () => dialog,
+      body: { appendChild() {} },
+    };
     const ctx = {
-      document, setTimeout, Promise, JSON,
+      document, setTimeout, Promise, JSON, AbortController,
       PublicKeyCredential: { parseRequestOptionsFromJSON: (o) => o },
       navigator: { credentials: { get: async () => ({ toJSON: () => ({ id: 'x' }) }) } },
       idpRemember: { ready },
