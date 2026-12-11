@@ -25,7 +25,7 @@ harbor.rand0m.me/public/picoidp:<tag>
 ```
 
 - Tags: the short commit SHA of the build (CI tags every pushed build), `latest` for the newest
-  build of main, and the version for releases (`v0.5.0`), which names the same image
+  build of main, and the version for releases (`v0.6.0`), which names the same image
   as that commit's SHA tag. Pin a SHA tag
   in production so an upgrade is a deliberate change of one line.
 - Contents: the static `idp` binary (built with `CGO_ENABLED=0`) on distroless
@@ -136,7 +136,7 @@ What happens:
    in. It carries no link with a secret and nothing expires.
 
 Then open `https://idp.example.com/admin/` (or the admin host) and sign in with the username or
-address: as the account has no password, the idp shows "Check your email" and mails a six-digit code
+address: as the account has no password, the idp shows "Check your email" and mails a code such as `kp7m-x2ae`
 (valid 10 minutes, only in this browser). Enter it, choose a password, and you are signed in; the
 code also verifies the address. Until a password is set, the bootstrap address receives sign-in
 codes every time, so a missed or expired code is fixed by simply signing in again. Continue in the
