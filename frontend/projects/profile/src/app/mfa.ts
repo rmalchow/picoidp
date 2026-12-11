@@ -180,12 +180,12 @@ const mailClean = (v: string): string => v.toLowerCase().replace(/[^23456789abcd
                   @if (method() === 'mail') {
                     <!-- xxxx-xxxx, a letter first, as on the sign-in page (mail-code-format design.md). -->
                     <div class="code-pair">
-                      <input #ca id="proof-code" class="code" name="code" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" maxlength="9" required [value]="codeA" (input)="mailInput(ca, cb)" (paste)="mailPaste($event, ca, cb, true)" />
+                      <input #ca id="proof-code" class="code" name="code" placeholder="ab2c" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" maxlength="9" required [value]="codeA" (input)="mailInput(ca, cb)" (paste)="mailPaste($event, ca, cb, true)" />
                       <span class="dash" aria-hidden="true">-</span>
-                      <input #cb class="code" name="code2" aria-label="Last 4 characters" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="4" [value]="codeB" (input)="mailInput(ca, cb)" (paste)="mailPaste($event, ca, cb, false)" (keydown)="mailBack($event, ca, cb)" />
+                      <input #cb class="code" name="code2" aria-label="Last 4 characters" placeholder="d3ef" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="4" [value]="codeB" (input)="mailInput(ca, cb)" (paste)="mailPaste($event, ca, cb, false)" (keydown)="mailBack($event, ca, cb)" />
                     </div>
                   } @else {
-                    <input id="proof-code" class="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required [value]="code" (input)="code = value($event)" />
+                    <input id="proof-code" class="code" name="code" placeholder="123456" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required [value]="code" (input)="code = value($event)" />
                   }
                   <span class="grow"></span><ng-container [ngTemplateOutlet]="buttons" [ngTemplateOutletContext]="{ $implicit: a }" />
                 </div>
@@ -222,7 +222,7 @@ const mailClean = (v: string): string => v.toLowerCase().replace(/[^23456789abcd
                       </div>
                       <div class="totp-side">
                         <label for="enrol-code">Scan with your app and enter the code</label>
-                        <input id="enrol-code" class="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required [value]="code" (input)="code = value($event)" />
+                        <input id="enrol-code" class="code" name="code" placeholder="123456" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required [value]="code" (input)="code = value($event)" />
                         <span class="grow"></span>
                         @if (formError(); as e) { <p class="kit-msg bad" role="alert">{{ e }}</p> }
                         <div class="line end"><ng-container [ngTemplateOutlet]="buttons" [ngTemplateOutletContext]="{ $implicit: a }" /></div>
@@ -322,6 +322,7 @@ const mailClean = (v: string): string => v.toLowerCase().replace(/[^23456789abcd
       max-width: 12rem; height: 3.25rem; padding-left: calc(var(--space-3) + 0.4em);
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 1.5rem; letter-spacing: 0.4em; text-align: center;
     }
+    .inline input.code::placeholder { color: var(--color-text-muted); opacity: 0.45; }
     .code-pair { display: flex; align-items: center; gap: var(--space-2); }
     .code-pair input.code { width: 8.5rem; text-transform: lowercase; }
     .code-pair .dash { font-size: 1.5rem; color: var(--color-text-muted); }

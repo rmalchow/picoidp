@@ -363,6 +363,8 @@ input.code {
   letter-spacing: 0.4em;
   text-align: center;
 }
+/* A faint example of the format: six digits, or the mail code's letter-first groups. */
+input.code::placeholder { color: var(--color-text-muted); opacity: 0.45; }
 .field { margin-bottom: var(--space-4); }
 .field > .label { display: block; margin-bottom: var(--space-1); font-size: var(--font-size-s); font-weight: 600; }
 .code-pair { display: flex; align-items: center; gap: var(--space-2); }

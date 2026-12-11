@@ -32,7 +32,7 @@ func TestCodeReasons(t *testing.T) {
 			!strings.Contains(pk, `<a class="chip" href="/login?noresume=1&amp;return=%2Fprofile%2F" aria-label="Not alice?">`) || pu != asNobody(pk) {
 			t.Errorf("Forgot pages:\n%s\n%s", pu, pk)
 		}
-		if !strings.Contains(pu, `<span class="label" id="code-label">Code<span class="visually-hidden">, 8 characters</span></span>`) || strings.Contains(pu, "placeholder") ||
+		if !strings.Contains(pu, `<span class="label" id="code-label">Code<span class="visually-hidden">, 8 characters</span></span>`) || !strings.Contains(pu, `placeholder="ab2c"`) || !strings.Contains(pu, `placeholder="d3ef"`) ||
 			!strings.Contains(pu, `<span class="mark" aria-hidden="true"><svg`) {
 			t.Errorf("code field or mark: %s", pu)
 		}
