@@ -428,7 +428,7 @@ func TestPasskeyOnlyStep(t *testing.T) {
 			resp := f.send(t, "GET", "/login/mfa", nil, []*http.Cookie{p})
 			b := body(resp)
 			if resp.StatusCode != 200 || !strings.Contains(b, "Only a passkey is accepted here.") || !strings.Contains(b, `value="passkey"`) ||
-				strings.Contains(b, `name="code" autocomplete="one-time-code"`) || !strings.Contains(b, "Use a recovery code") ||
+				strings.Contains(b, `name="code" placeholder="123456" autocomplete="one-time-code"`) || !strings.Contains(b, "Use a recovery code") ||
 				strings.Contains(b, "/login/mfa/cancel") {
 				t.Errorf("%s: passkey-only page: %d %s", ret, resp.StatusCode, b)
 			}

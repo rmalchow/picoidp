@@ -77,7 +77,7 @@ func TestEnrolPages(t *testing.T) {
 		}
 		// The error under the heading, the code field marked; signed out: no account menu (one-top-bar).
 		if h, e := strings.Index(page, "<h1>"), strings.Index(page, `class="msg msg-error"`); h < 0 || e < h ||
-			!strings.Contains(page, `<input class="code" name="code" autocomplete="one-time-code" inputmode="numeric" maxlength="7" aria-invalid="true" aria-describedby="error"`) ||
+			!strings.Contains(page, `<input class="code" name="code" placeholder="123456" autocomplete="one-time-code" inputmode="numeric" maxlength="7" aria-invalid="true" aria-describedby="error"`) ||
 			strings.Contains(page, `class="account"`) {
 			t.Errorf("wrong code marks: %s", page)
 		}

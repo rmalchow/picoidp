@@ -1608,7 +1608,8 @@ enrolment link of a signed-in user); a chip without a name SHALL read "Back". Ev
 hidden from assistive technology beside visible words, or carry an accessible name of its own. Further
 detail SHALL be given only in the page's error or notice, or in an accessible name where assistive
 technology needs words the eye does not. The primary action SHALL be the full-width button under the
-input, and a code field SHALL be as wide as that button, except on the account choice, which has no input and no such button: its cards are its controls,
+input, and a code field SHALL be as wide as that button and show a faint example of its format as
+its placeholder, except on the account choice, which has no input and no such button: its cards are its controls,
 and it SHALL NOT show the theme's message; and except on the consent page, which has no input,
 whose Deny and Allow share one row, and whose heading is read only by assistive technology.
 
@@ -1639,6 +1640,10 @@ whose Deny and Allow share one row, and whose heading is read only by assistive 
 #### Scenario: Decorative icons
 - **WHEN** the code page is served
 - **THEN** its envelope icon is hidden from assistive technology, and the code fields are named "Code, 8 characters" as a group, and "First 4 characters" and "Last 4 characters" each
+
+#### Scenario: Code placeholders
+- **WHEN** the code page and the authenticator app's code page are served
+- **THEN** the mail code's fields show `ab2c` and `d3ef`, and the authenticator code's field `123456`, as faint placeholders
 
 #### Scenario: Refused by an application
 - **WHEN** bob, signed in for wiki, is refused by wiki's client gate
