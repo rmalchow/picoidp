@@ -106,7 +106,7 @@ count as "not verified".
 
 With **Email a code to users without one** on, a user who holds **no factor that counts** for the
 application they sign in to sees **Email me a code instead** beside "Add an authenticator app" and
-"Add a passkey" after the password. A six-digit code goes to their address; typing it finishes the
+"Add a passkey" after the password. A code (`kp7m-x2ae`) goes to their address; typing it finishes the
 sign-in without adding anything, and the next sign-in offers the same choice again. At most one code
 per 30 seconds and 30 a day per user.
 

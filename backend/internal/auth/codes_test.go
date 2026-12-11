@@ -40,18 +40,18 @@ func (f *fixture) lastCode(t *testing.T) string {
 		t.Fatal("no mail sent")
 	}
 	m := f.mail.sent[len(f.mail.sent)-1]
-	if m.Template != mail.Code || len(m.Data["Code"]) != 6 {
+	if m.Template != mail.Code || len(m.Data["Code"]) != 9 {
 		t.Fatalf("last mail %s %v", m.Template, len(m.Data["Code"]))
 	}
 	return m.Data["Code"]
 }
 
-// wrongCode is a six-digit code other than code.
+// wrongCode is a well-formed mail code other than code, so it is counted and compared.
 func wrongCode(code string) string {
-	if code == "999999" {
-		return "999998"
+	if code == "zzzz-zzzz" {
+		return "zzzz-zzzy"
 	}
-	return "999999"
+	return "zzzz-zzzz"
 }
 
 // carl is a user an administrator just created: no password, no factor, an unverified address in

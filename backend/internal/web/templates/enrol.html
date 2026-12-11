@@ -1,8 +1,7 @@
 {{define "title"}}{{template "heading" .Enrol}} · {{.Theme.Wordmark}}{{end}}
 {{define "heading"}}{{if and .Passkey (not .TOTP) (not .Mail)}}Add a passkey{{else}}Set up two-step sign-in{{end}}{{end}}
 {{define "content"}}{{with .Enrol}}
-<span class="mark" aria-hidden="true">{{template "icon-shield-check"}}</span>
-<h1>{{template "heading" .}}</h1>
+<div class="headline"><span class="mark" aria-hidden="true">{{template "icon-shield-check"}}</span><h1>{{template "heading" .}}</h1></div>
 {{template "messages" $}}<form method="post" action="/login/enrol" class="choices">
 {{if .TOTP}}  <button type="submit" name="choice" value="totp">{{template "icon-smartphone"}} Add an authenticator app</button>
 {{end}}{{if .Passkey}}  <button type="submit" name="choice" value="passkey"{{if .TOTP}} class="secondary"{{end}}>{{template "icon-key-round"}} Add a passkey</button>

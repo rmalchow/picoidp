@@ -6,6 +6,18 @@ All notable changes to PicoIDP are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-11
+
+### Changed
+
+- **Mail codes look different from authenticator codes**: eight lower-case letters and digits such as
+  `kp7m-x2ae`, always starting with a letter and without characters read as each other (`0 o 1 i l`),
+  entered in any case, with or without the dash. "Check your email" (and My profile's "Confirm it's
+  you") takes it in two boxes of four, and a pasted or autofilled code fills both. A six-digit
+  authenticator code entered there by mistake is not counted as a wrong attempt; the page says what
+  it looks like. Codes mailed before the upgrade no longer work: ask for a new one.
+- Code fields are as wide as the button under them; the page's icon sits beside its heading.
+
 ## [0.5.0] - 2026-12-10
 
 ### Added

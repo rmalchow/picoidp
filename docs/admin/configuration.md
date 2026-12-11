@@ -83,7 +83,7 @@ second factor and has fields of its own. Users' view of the same:
 | Required | `second_factor_required` | `true` | Every sign-in needs a second factor. |
 | Authenticator app, Passkey | `second_factor_methods` | `totp,passkey` | The methods users may enrol and that count as second factor; recovery codes count with `totp`. `none` (file: `[]`): nobody can enrol one. |
 | Passkeys only with PIN or biometric | `second_factor_user_verification` | `false` | A passkey counts as second factor only when it answered with user verification. |
-| Email a code to users without one | `mail_fallback` | `false` | A user holding **no factor that counts** for the target may pass a second-factor requirement with a six-digit code mailed after the password; at most 1 per 30 seconds and 30 a day per user. |
+| Email a code to users without one | `mail_fallback` | `false` | A user holding **no factor that counts** for the target may pass a second-factor requirement with a code mailed after the password; at most 1 per 30 seconds and 30 a day per user. |
 
 The admin app's fields (Settings › Sign-in › Admin app) only tighten, for the admin app alone:
 
@@ -232,7 +232,7 @@ These are fixed in the binary; they are listed so you don't look for a variable:
 | Refresh token without `offline_access` | while the idp session lives, at most 8 hours |
 | Refresh token with `offline_access` | 30 days after last use, at most 90 days |
 | Admin session | 1 hour without a request, at most 8 hours; ends with the idp session and on any password or factor change; entry needs a factor proved within 5 minutes |
-| Mail code (sign-in, forgotten password, email verification) | 6 digits, 10 minutes, single use |
+| Mail code (sign-in, forgotten password, email verification) | 8 letters and digits as `xxxx-xxxx`, a letter first, without `0 1 i l o`; 10 minutes, single use |
 | Unverified address set by an administrator may receive sign-in codes | 7 days from setting it (or **Send sign-in**) |
 | Sign-up link | 24 hours |
 | Pending sign-in (name, second factor, code, new password) | 15 minutes from its last step |

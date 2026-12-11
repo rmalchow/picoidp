@@ -60,6 +60,9 @@ export function provedAt(m: MfaOverview, now: number): boolean {
   return !!m.proved_until && Date.parse(m.proved_until) > now;
 }
 
+/** The mail code's alphabet: lower case, no 0 o 1 i l (mail-code-format design.md). */
+const mailClean = (v: string): string => v.toLowerCase().replace(/[^23456789abcdefghjkmnpqrstuvwxyz]/g, '');
+
 /**
  * Two-step sign-in in My profile: what the caller holds, one chip each. The authenticator app and
  * passkey rows add or remove, recovery codes get a new set, each in a form that opens under its row:
@@ -174,7 +177,16 @@ export function provedAt(m: MfaOverview, now: number): boolean {
               @default {
                 <label for="proof-code">{{ method() === 'mail' ? 'Code from your email' : 'Code from your app' }}</label>
                 <div class="line">
-                  <input id="proof-code" class="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required [value]="code" (input)="code = value($event)" />
+                  @if (method() === 'mail') {
+                    <!-- xxxx-xxxx, a letter first, as on the sign-in page (mail-code-format design.md). -->
+                    <div class="code-pair">
+                      <input #ca id="proof-code" class="code" name="code" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" maxlength="9" required [value]="codeA" (input)="mailInput(ca, cb)" (paste)="mailPaste($event, ca, cb, true)" />
+                      <span class="dash" aria-hidden="true">-</span>
+                      <input #cb class="code" name="code2" aria-label="Last 4 characters" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="4" [value]="codeB" (input)="mailInput(ca, cb)" (paste)="mailPaste($event, ca, cb, false)" (keydown)="mailBack($event, ca, cb)" />
+                    </div>
+                  } @else {
+                    <input id="proof-code" class="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required [value]="code" (input)="code = value($event)" />
+                  }
                   <span class="grow"></span><ng-container [ngTemplateOutlet]="buttons" [ngTemplateOutletContext]="{ $implicit: a }" />
                 </div>
               }
@@ -304,11 +316,15 @@ export function provedAt(m: MfaOverview, now: number): boolean {
     .qr-col { display: flex; flex-direction: column; gap: var(--space-1); width: 164px; }
     .qr { width: 164px; height: 164px; max-width: none; image-rendering: pixelated; background: #fff; border-radius: var(--radius-s); }
     .key { font-size: var(--font-size-xs); color: var(--color-text-muted); overflow-wrap: anywhere; }
-    /* A code field: large, monospaced, spaced, centred, only as wide as six digits (as on the sign-in pages). */
+    /* A code field: large, monospaced, spaced, centred, only as wide as six digits (as on the sign-in pages); the
+       mail code is two fields of four joined by a dash. */
     .inline input.code {
       max-width: 12rem; height: 3.25rem; padding-left: calc(var(--space-3) + 0.4em);
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 1.5rem; letter-spacing: 0.4em; text-align: center;
     }
+    .code-pair { display: flex; align-items: center; gap: var(--space-2); }
+    .code-pair input.code { width: 8.5rem; text-transform: lowercase; }
+    .code-pair .dash { font-size: 1.5rem; color: var(--color-text-muted); }
     .codes { padding: var(--space-2) 0; }
     .codes p { margin: 0 0 var(--space-2); }
     .code-tools { display: flex; gap: var(--space-1); margin: 0 0 var(--space-2) calc(-1 * var(--space-2)); }
@@ -361,9 +377,53 @@ export class Mfa {
   protected readonly webauthn = passkeysSupported();
   protected name = '';
   protected code = '';
+  /** The mail code's two halves. */
+  protected codeA = '';
+  protected codeB = '';
 
   constructor() {
     void this.load();
+  }
+
+  /** The mail code's two boxes, as code.js on the sign-in page: only the code's alphabet, no leading
+   * digit (an authenticator code typed by mistake), on to the second box after four, a whole code
+   * spread over both. */
+  protected mailInput(a: HTMLInputElement, b: HTMLInputElement): void {
+    const first = mailClean(a.value).replace(/^[0-9]+/, '');
+    if (first.length > 4) {
+      this.mailSpread(first + b.value, a, b);
+      return;
+    }
+    this.codeA = a.value = first;
+    this.codeB = b.value = mailClean(b.value);
+    if (first.length === 4 && a.selectionStart === 4 && document.activeElement === a) b.focus();
+  }
+
+  protected mailPaste(e: ClipboardEvent, a: HTMLInputElement, b: HTMLInputElement, intoFirst: boolean): void {
+    const text = e.clipboardData?.getData('text') ?? '';
+    if (intoFirst || mailClean(text).length > 4) {
+      e.preventDefault();
+      this.mailSpread(intoFirst ? text : a.value + text, a, b);
+    }
+  }
+
+  protected mailBack(e: KeyboardEvent, a: HTMLInputElement, b: HTMLInputElement): void {
+    if (e.key === 'Backspace' && b.selectionStart === 0 && b.selectionEnd === 0) {
+      e.preventDefault();
+      this.codeA = a.value = a.value.slice(0, -1);
+      a.focus();
+    }
+  }
+
+  private mailSpread(text: string, a: HTMLInputElement, b: HTMLInputElement): void {
+    const c = mailClean(text).replace(/^[0-9]+/, '').slice(0, 8);
+    this.codeA = a.value = c.slice(0, 4);
+    this.codeB = b.value = c.slice(4);
+    (c.length >= 4 ? b : a).focus();
+  }
+
+  private clearCode(): void {
+    this.code = this.codeA = this.codeB = '';
   }
 
   protected value(e: Event): string {
@@ -418,7 +478,7 @@ export class Mfa {
     const m = this.mfa();
     if (!m) return;
     this.formError.set(null);
-    this.code = '';
+    this.clearCode();
     this.setup.set(null);
     this.open.set(a);
     if (this.proved()) {
@@ -437,13 +497,13 @@ export class Mfa {
     this.open.set(null);
     this.setup.set(null);
     this.formError.set(null);
-    this.code = '';
+    this.clearCode();
   }
 
   protected switchTo(e: Event, m: ProofMethod): void {
     e.preventDefault();
     this.formError.set(null);
-    this.code = '';
+    this.clearCode();
     this.method.set(m);
   }
 
@@ -487,7 +547,7 @@ export class Mfa {
         this.reprove(a);
       } else if (x.error === 'expired' && a.kind === 'add' && a.what === 'totp') {
         // The set-up outlived its 5 minutes: a new key, to scan again.
-        this.code = '';
+        this.clearCode();
         await this.act();
         if (!this.formError()) this.formError.set('That QR code expired. Scan this new one and enter the code.');
         return;
@@ -528,9 +588,9 @@ export class Mfa {
       const credential = await this.withHandover('Use your passkey', (signal) => getPasskey(c.options, signal));
       await this.me.prove({ method: 'passkey', state: c.state, credential });
     } else {
-      await this.me.prove({ method: m, code: this.code.trim() });
+      await this.me.prove({ method: m, code: m === 'mail' ? `${this.codeA}-${this.codeB}` : this.code.trim() });
     }
-    this.code = '';
+    this.clearCode();
   }
 
   /** The proof ran out meanwhile: confirm again. */

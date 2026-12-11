@@ -28,11 +28,11 @@ func TestCodeReasons(t *testing.T) {
 			return toCodeStep(t, f.send(t, "POST", "/login/forgot", url.Values{"return": {"/profile/"}}, []*http.Cookie{first}))
 		}
 		pu, pk := page(forgot("nobody")), page(forgot("alice"))
-		if !strings.Contains(pu, "<h1>Check your email</h1>\n<form") || strings.Contains(pu, "Valid for") || strings.Contains(pu, `class="lede"`) ||
+		if !strings.Contains(pu, "<h1>Check your email</h1></div>\n<form") || strings.Contains(pu, "Valid for") || strings.Contains(pu, `class="lede"`) ||
 			!strings.Contains(pk, `<a class="chip" href="/login?noresume=1&amp;return=%2Fprofile%2F" aria-label="Not alice?">`) || pu != asNobody(pk) {
 			t.Errorf("Forgot pages:\n%s\n%s", pu, pk)
 		}
-		if !strings.Contains(pu, `<span>Code<span class="visually-hidden">, 6 digits</span></span>`) || strings.Contains(pu, "placeholder") ||
+		if !strings.Contains(pu, `<span class="label" id="code-label">Code<span class="visually-hidden">, 8 characters</span></span>`) || strings.Contains(pu, "placeholder") ||
 			!strings.Contains(pu, `<span class="mark" aria-hidden="true"><svg`) {
 			t.Errorf("code field or mark: %s", pu)
 		}
@@ -45,9 +45,13 @@ func TestCodeReasons(t *testing.T) {
 		if p := page(carl); strings.ReplaceAll(strings.ReplaceAll(p, "carl", "nobody"), `aria-hidden="true">C<`, `aria-hidden="true">N<`) != pu {
 			t.Errorf("no password: %s", p)
 		}
-		resp := f.send(t, "POST", "/login/code", url.Values{"code": {"000000"}}, []*http.Cookie{carl})
+		resp := f.send(t, "POST", "/login/code", url.Values{"code": {"zzzz", "zzzz"}}, []*http.Cookie{carl})
 		if b := body(resp); resp.StatusCode != 401 || !strings.Contains(b, "That code was not accepted. A code is valid for 10 minutes.") {
 			t.Errorf("wrong code: %d %s", resp.StatusCode, b)
+		}
+		resp = f.send(t, "POST", "/login/code", url.Values{"code": {"123456", ""}}, []*http.Cookie{carl})
+		if b := body(resp); resp.StatusCode != 401 || !strings.Contains(b, msgCodeDigit) {
+			t.Errorf("authenticator code: %d %s", resp.StatusCode, b)
 		}
 
 		f.setVerified(t, "bob", false)

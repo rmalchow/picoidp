@@ -119,6 +119,22 @@ describe('Mfa', () => {
     expect(Array.from(el.querySelectorAll('form.inline button')).map((b) => b.textContent?.trim())).toEqual(['Cancel', 'Delete']);
   });
 
+  it('takes a mailed code in two boxes of four, a letter first', async () => {
+    const { fixture, http, el } = await shown(overview());
+    (el.querySelector('button[aria-label="Add an authenticator app"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    const [a, b] = Array.from(el.querySelectorAll('.code-pair input.code')) as HTMLInputElement[];
+    expect(b).toBeDefined();
+    a.value = '7';
+    a.dispatchEvent(new Event('input'));
+    expect(a.value).toBe(''); // an authenticator code typed by mistake
+    a.value = 'ABCD-EF0GH';
+    a.dispatchEvent(new Event('input')); // autofilled whole
+    expect([a.value, b.value]).toEqual(['abcd', 'efgh']);
+    (el.querySelector('form.inline') as HTMLFormElement).dispatchEvent(new Event('submit'));
+    expect(http.expectOne('/api/me/proof').request.body).toEqual({ method: 'mail', code: 'abcd-efgh' });
+  });
+
   it('says so when the only proof is a passkey this browser cannot use', async () => {
     const { fixture, el } = await shown(overview({ passkeys: [key('a')] }));
     (el.querySelector('button[aria-label="Remove a"]') as HTMLButtonElement).click();

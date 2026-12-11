@@ -5,10 +5,10 @@ import (
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/hex"
-	"fmt"
 	"math/big"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
@@ -22,8 +22,8 @@ import (
 	"gitlab.rand0m.me/share/idp/backend/internal/mail"
 )
 
-// The mail code (sign-in-by-code design.md Decisions 2–5): six digits for one flow and one
-// purpose, valid CodeTTL, used once.
+// The mail code (sign-in-by-code design.md Decisions 2–5): eight characters as xxxx-xxxx for one
+// flow and one purpose, valid CodeTTL, used once (mail-code-format design.md).
 
 // Purposes of a mail code, never accepted in place of each other.
 const (
@@ -67,17 +67,48 @@ func (s *Service) mailCodeHash(flow, user uuid.UUID, purpose, email, code string
 	b = append(b, 0)
 	b = append(b, email...)
 	b = append(b, 0)
-	b = append(b, code...)
+	b = append(b, normMailCode(code)...)
 	return hex.EncodeToString(s.cfg.Keys.HMAC(kek.MailCode, b))
 }
 
-// newMailCode is six random decimal digits.
+// mailCodeAlphabet is the mail code's alphabet: lower-case letters and digits without the ones
+// read as each other (0 o, 1 i l); 31 symbols. The first symbol is always one of its 23 letters,
+// so that an authenticator code typed by mistake is told apart (mailCodeLetters); 23·31⁷ codes,
+// about 39.2 bits.
+const (
+	mailCodeAlphabet = "23456789abcdefghjkmnpqrstuvwxyz"
+	mailCodeLetters  = "abcdefghjkmnpqrstuvwxyz"
+)
+
+// newMailCode is eight random symbols, a letter first, written as two groups of four: abcd-efgh.
 func newMailCode() string {
-	n, err := rand.Int(rand.Reader, big.NewInt(1_000_000))
-	if err != nil {
-		panic(err) // crypto/rand does not fail
+	b := make([]byte, 0, 9)
+	for i := 0; i < 8; i++ {
+		if i == 4 {
+			b = append(b, '-')
+		}
+		set := mailCodeAlphabet
+		if i == 0 {
+			set = mailCodeLetters
+		}
+		n, err := rand.Int(rand.Reader, big.NewInt(int64(len(set))))
+		if err != nil {
+			panic(err) // crypto/rand does not fail
+		}
+		b = append(b, set[n.Int64()])
 	}
-	return fmt.Sprintf("%06d", n.Int64())
+	return string(b)
+}
+
+// normMailCode is the compared form of an entered mail code: lower case, without white space and
+// dashes, so that "ABCD EFGH", "abcd-efgh" and "abcdefgh" are one code.
+func normMailCode(code string) string {
+	return strings.Map(func(r rune) rune {
+		if r == '-' || unicode.IsSpace(r) {
+			return -1
+		}
+		return unicode.ToLower(r)
+	}, code)
 }
 
 // sendCaps are the send limits of a purpose (Decision 4): sign-in 1 a minute and 5 a day per user
@@ -152,15 +183,16 @@ func (s *Service) sendCode(ctx context.Context, u directory.User, flow uuid.UUID
 	s.log.InfoContext(ctx, "mail sent", "template", mail.Code, "purpose", purpose, "user_id", u.ID)
 }
 
-// checkCode checks code for the flow st and purpose (Decision 5). An empty code is ErrWrongCode
-// before the throttle. Wrong entries count on the key of the flow's name and the client address,
+// checkCode checks code for the flow st and purpose (Decision 5). An empty code, and one starting
+// with a digit (no mail code does: an authenticator code typed by mistake), is ErrWrongCode before
+// the throttle, never counted or compared. Wrong entries count on the key of the flow's name and the client address,
 // never on a user's second-factor count; codeWrongMax wrong entries end the flow's code. The code
 // is valid only for the flow, the purpose, an active user still at the address it was sent to and
 // with the credential stamp it was sent with; it is used up by a conditional delete. A correct code
 // verifies the address. It returns the user.
 func (s *Service) checkCode(ctx context.Context, st flowState, purpose, code string, requester Requester) (directory.User, error) {
 	code = strings.TrimSpace(code)
-	if code == "" {
+	if n := normMailCode(code); n == "" || unicode.IsDigit([]rune(n)[0]) {
 		return directory.User{}, ErrWrongCode
 	}
 	addr := AddrKey(requester.Addr)

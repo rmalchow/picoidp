@@ -552,7 +552,7 @@ caller's; a passkey answer of one of the caller's passkeys to request options fr
 `POST /api/me/proof/passkey`, which SHALL be bound to the session and refused with 409
 `no_second_factor` for a caller without a passkey; or, only for a caller holding no second factor, the
 `confirm` code `POST /api/me/proof/mail` mailed to the caller's address for this session, under the
-mail code's rules. A recovery code SHALL NOT be a proof here. A caller holding a second factor SHALL be
+mail code's rules, entered as on the code step in two fields of four. A recovery code SHALL NOT be a proof here. A caller holding a second factor SHALL be
 refused the mailed code with 409 `has_second_factor`. A wrong proof SHALL be answered with 400
 `wrong_code`, throttled, counted and audited as the second-factor step (a mailed code as the code step).
 A proof SHALL answer until when it counts. The app SHALL start the proof with the factor the action
