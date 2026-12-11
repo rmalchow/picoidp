@@ -40,13 +40,14 @@ const cookieName = "__Host-idp_session"
 const csp = "default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; frame-ancestors 'none'"
 
 // cspScripts is the policy of the pages that carry the passkey script, the recovery codes' copy
-// script or the browser key's script: csp plus the idp's own scripts, no inline script.
+// script, the browser key's script or the mail code's script: csp plus the idp's own scripts, no inline script.
 const cspScripts = csp + "; script-src 'self'"
 
 // scripted are the templates rendered with cspScripts, whichever route and status renders them:
-// the pages offering a passkey or "Remember me", the resume page and the recovery codes page.
+// the pages offering a passkey or "Remember me", the resume page, the recovery codes page and the
+// mail code page.
 var scripted = map[string]bool{"login": true, "login-password": true, "mfa": true, "enrol-passkey": true, "recovery": true,
-	"password-new": true, "resume": true}
+	"password-new": true, "resume": true, "code": true}
 
 //go:embed templates/*.html
 var templateFS embed.FS
@@ -59,6 +60,9 @@ var passkeyScript []byte
 
 //go:embed static/recovery.js
 var recoveryScript []byte
+
+//go:embed static/code.js
+var codeScript []byte
 
 //go:embed static/remember.js
 var rememberScript []byte
@@ -311,6 +315,7 @@ func (h *handler) mountShared(mux *http.ServeMux, adminHost bool) {
 	const week = "public, max-age=604800"
 	mux.HandleFunc("GET /static/idp.css", static("text/css; charset=utf-8", "no-cache", stylesheet))
 	mux.HandleFunc("GET /static/passkey.js", static("text/javascript; charset=utf-8", "no-cache", passkeyScript))
+	mux.HandleFunc("GET /static/code.js", static("text/javascript; charset=utf-8", "no-cache", codeScript))
 	mux.HandleFunc("GET /static/recovery.js", static("text/javascript; charset=utf-8", "no-cache", recoveryScript))
 	mux.HandleFunc("GET /static/remember.js", static("text/javascript; charset=utf-8", "no-cache", rememberScript))
 	mux.HandleFunc("GET /static/favicon.svg", static("image/svg+xml", week, favicon))

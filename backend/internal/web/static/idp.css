@@ -272,7 +272,7 @@ h2 {
 }
 p { margin: 0 0 var(--space-4); }
 .lede { margin-bottom: var(--space-5); color: var(--color-text-muted); }
-h1 + .lede { margin-top: calc(var(--space-2) - var(--space-5)); }
+h1 + .lede, .headline + .lede { margin-top: calc(var(--space-2) - var(--space-5)); }
 .message { white-space: pre-line; } /* a theme's message keeps its line breaks */
 a { color: var(--color-link); text-underline-offset: 0.15em; }
 a:hover { text-decoration-thickness: 2px; }
@@ -352,11 +352,10 @@ button:active, .button:active { transform: translateY(1px); }
 :focus-visible { outline: none; box-shadow: 0 0 0 2px var(--color-surface), 0 0 0 5px var(--color-link); }
 a:focus-visible { border-radius: var(--radius-s); }
 
-/* A code field (mail code, authenticator code): one input drawn as a code, large, monospaced, spaced and
-   centred, only as wide as six digits; the extra left padding balances the spacing after the last digit (sign-in-pages-situation
-   design.md Decision 4). */
+/* A code field (mail code, authenticator code): drawn as a code, large, monospaced, spaced and centred, as wide
+   as the button below it; the extra left padding balances the spacing after the last character. The mail code
+   is two such fields of four, joined by a dash (mail-code-format design.md). */
 input.code {
-  max-width: 12rem;
   height: 3.25rem;
   padding-left: calc(var(--space-3) + 0.4em);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -364,6 +363,11 @@ input.code {
   letter-spacing: 0.4em;
   text-align: center;
 }
+.field { margin-bottom: var(--space-4); }
+.field > .label { display: block; margin-bottom: var(--space-1); font-size: var(--font-size-s); font-weight: 600; }
+.code-pair { display: flex; align-items: center; gap: var(--space-2); }
+.code-pair input.code { flex: 1 1 0; min-width: 0; text-transform: lowercase; }
+.code-pair .dash { flex: none; font-size: 1.5rem; color: var(--color-text-muted); }
 
 /* Icons beside words (Lucide, inline, aria-hidden): the size of the text they sit in. */
 .icon { flex: none; width: 1.15em; height: 1.15em; vertical-align: -0.2em; }
@@ -389,9 +393,11 @@ label > span .icon { color: var(--color-text-muted); }
 .chip .icon { color: var(--color-text-muted); }
 .chip-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* A page's mark: a decorative icon in a tinted disc above the heading; red for a refusal. */
+/* A page's mark: a decorative icon in a tinted disc; on a form page it leads the heading's line (.headline),
+   on a notice it stands above the text; red for a refusal. */
 .mark {
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: center;
   width: 3rem;
@@ -401,6 +407,10 @@ label > span .icon { color: var(--color-text-muted); }
   color: var(--color-on-subtle);
   background: var(--color-primary-subtle);
 }
+.headline { display: flex; align-items: center; gap: var(--space-3); margin: 0 0 var(--space-5); }
+.headline .mark { width: 2.5rem; height: 2.5rem; margin: 0; }
+.headline .mark .icon { width: 1.25rem; height: 1.25rem; }
+.headline h1 { margin: 0; }
 .mark .icon { width: 1.5rem; height: 1.5rem; }
 .mark.deny { color: var(--tone-bad); background: var(--tone-bad-bg); }
 .notice .mark { margin-inline: auto; }

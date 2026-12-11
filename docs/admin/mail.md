@@ -36,7 +36,7 @@ without rebuilding). Every message names the issuer (`IDP_BASE_URL`).
 
 | Template | Subject | Sent when | To |
 |---|---|---|---|
-| `code` | Your sign-in code for `<issuer>` | A sign-in asks for a code: an account without a password, "Forgot your password?" (verified addresses only), or a user whose address is not verified after their password; or **Send a new code** on that page. Carries a six-digit code, no link (audited as `signin.code.send`) | the user |
+| `code` | Your sign-in code for `<issuer>` | A sign-in asks for a code: an account without a password, "Forgot your password?" (verified addresses only), or a user whose address is not verified after their password; or **Send a new code** on that page. Carries a code such as `kp7m-x2ae`, no link (audited as `signin.code.send`) | the user |
 | `welcome` | Welcome to `<issuer>`: your account is ready | The bootstrap creates the first administrator, an administrator creates a user (when the caller holds `credentials`), or an administrator uses **Send sign-in**; says where to sign in, carries no secret | the user |
 | `signin-changed` | Your sign-in settings on `<issuer>` were changed | A password was set: through a mailed code, or changed in My profile | the user |
 | `email-changed` | The email address for your account on `<issuer>` was changed | An administrator changed the user's email | the old address |

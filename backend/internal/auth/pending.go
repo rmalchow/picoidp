@@ -132,7 +132,7 @@ func (s *Service) factors(ctx context.Context, u directory.User, o offer, purpos
 }
 
 // Input maxima of the second-factor and verification steps (request-limits design Decision 4):
-// a TOTP or email code is 6 digits and a recovery code 10 characters, typed with any spacing;
+// a TOTP code is 6 digits, a mail code 9 characters (xxxx-xxxx), and a recovery code 10 characters, typed with any spacing;
 // the worst passkey answer is about 5 KB of JSON. Longer input is a wrong answer, counted, and
 // never compared, hashed or parsed.
 const (

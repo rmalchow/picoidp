@@ -180,7 +180,7 @@ func TestCodeLimit(t *testing.T) {
 			t.Fatal(out, err)
 		}
 		n := statements(t, f.gdb)
-		if _, _, err := f.s.EnterCode(ctx, out.Flow, strings.Repeat("1", 1000), requester, ""); !errors.Is(err, ErrWrongCode) {
+		if _, _, err := f.s.EnterCode(ctx, out.Flow, strings.Repeat("z", 1000), requester, ""); !errors.Is(err, ErrWrongCode) {
 			t.Errorf("over-long code: %v", err)
 		}
 		if got := n("mail_codes"); got != 0 {
@@ -219,5 +219,36 @@ func TestSignUpLimits(t *testing.T) {
 			}
 		}
 
+	})
+}
+
+// TestCodeDigitFirst: an entry starting with a digit, an authenticator code typed by mistake, is
+// refused before the throttle: not counted, no mail code read (mail-code-format design.md).
+func TestCodeDigitFirst(t *testing.T) {
+	each(t, func(t *testing.T, f *fixture) {
+		f.unverify(t)
+		out, err := f.s.Login(ctx, "", "alice", pw, "", requester, "")
+		if err != nil || out.Next != NextCode {
+			t.Fatal(out, err)
+		}
+		code := f.lastCode(t)
+		if code[0] < 'a' || code[0] > 'z' || code[4] != '-' {
+			t.Errorf("code %q", code)
+		}
+		n := statements(t, f.gdb)
+		for i := 0; i < codeWrongMax+1; i++ {
+			if _, _, err := f.s.EnterCode(ctx, out.Flow, "123456", requester, ""); !errors.Is(err, ErrWrongCode) {
+				t.Fatalf("digit-first code: %v", err)
+			}
+		}
+		if got := n("mail_codes"); got != 0 {
+			t.Errorf("%d mail code statements", got)
+		}
+		if got := f.accountKeys()["code:alice:"+AddrKey(requester.Addr)]; got != 0 {
+			t.Errorf("code count %d", got)
+		}
+		if _, _, err := f.s.EnterCode(ctx, out.Flow, " "+strings.ToUpper(strings.Replace(code, "-", " ", 1)), requester, ""); err != nil {
+			t.Errorf("correct code in upper case with a space: %v", err)
+		}
 	})
 }

@@ -10,8 +10,11 @@ import (
 
 const (
 	// A code's life is said where it matters, when one was refused (sign-in-pages-situation).
-	msgCodeWrong  = "That code was not accepted. A code is valid for 10 minutes."
-	msgCodeEmpty  = "Enter the code from the mail."
+	msgCodeWrong = "That code was not accepted. A code is valid for 10 minutes."
+	msgCodeEmpty = "Enter the code from the mail."
+	// An entry starting with a digit is an authenticator code typed by mistake: a mail code starts
+	// with a letter (mail-code-format design.md).
+	msgCodeDigit  = "That looks like a code from an authenticator app. The code from the mail starts with a letter."
 	msgCodeResent = "If we can reach your address, a new code is on its way. Use the newest one."
 )
 
@@ -57,7 +60,9 @@ func (h *handler) code(w http.ResponseWriter, r *http.Request, st *state) {
 		h.fail(w, r, err)
 		return
 	}
-	code := r.PostFormValue("code")
+	// The page's two boxes are both named code; joined, a whole code in the first box works too.
+	_ = r.ParseForm()
+	code := strings.Join(r.PostForm["code"], "")
 	out, ret, err := h.auth.EnterCode(r.Context(), flow, code, h.requester(r), sessionOf(r))
 	var th *auth.ThrottledError
 	switch {
@@ -67,8 +72,10 @@ func (h *handler) code(w http.ResponseWriter, r *http.Request, st *state) {
 		h.flowEnded(w, r, page.Return)
 	case errors.Is(err, auth.ErrWrongCode):
 		msg := msgCodeWrong
-		if strings.TrimSpace(code) == "" {
+		if c := strings.TrimLeft(code, " \t-"); c == "" {
 			msg = msgCodeEmpty
+		} else if c[0] >= '0' && c[0] <= '9' {
+			msg = msgCodeDigit
 		}
 		h.renderCode(w, r, st, http.StatusUnauthorized, &view{Error: msg, Field: "code"})
 	case err != nil:

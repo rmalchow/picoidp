@@ -521,15 +521,15 @@ SHALL be logged without codes, tokens, links carrying them, or SMTP credentials.
 Every server-rendered page SHALL be sent with `Cache-Control: no-store`, `Referrer-Policy: no-referrer`,
 `X-Content-Type-Options: nosniff` and a Content-Security-Policy allowing only the idp's own stylesheets,
 images and fonts, no inline style and no framing. It SHALL allow no scripts, except that the pages
-offering a passkey, the pages offering "Remember me", the resume page and the recovery codes page SHALL
-allow scripts from the idp itself, and no inline script. Without scripts, every
+offering a passkey, the pages offering "Remember me", the resume page, the recovery codes page and the code page
+SHALL allow scripts from the idp itself, and no inline script. Without scripts, every
 sign-in method except passkeys SHALL work, "Remember me" SHALL NOT be shown, a resume SHALL lead to the
 password page, and the recovery codes page SHALL work except its copy
 button, which SHALL then not be shown.
 
 #### Scenario: Code page
 - **WHEN** `/login/code` is served
-- **THEN** the response carries `Referrer-Policy: no-referrer` and `Cache-Control: no-store`, and its Content-Security-Policy allows no script
+- **THEN** the response carries `Referrer-Policy: no-referrer` and `Cache-Control: no-store`, and its Content-Security-Policy contains `script-src 'self'` and no `'unsafe-inline'`
 
 #### Scenario: Sign-in page
 - **WHEN** `/login` is served
@@ -1105,13 +1105,15 @@ it, and `another=1` when its first page had that.
 - **THEN** the chip leads to `/login` with `prompt=login`, `another=1` and `noresume=1`, and that page shows no card and the chip "Back" to the account choice
 
 ### Requirement: Mail code
-A mail code SHALL be six random digits, mailed to the user's address and stored only as an HMAC under a
+A mail code SHALL be eight random characters, lower-case letters and digits without `0`, `1`, `i`, `l`
+and `o`, the first a letter, written as two groups of four joined by a dash (`kp7m-x2ae`); mailed to the user's address and stored only as an HMAC under a
 key derived from the key encryption key, bound to the flow that asked for it, its purpose, the user and
 the address. It SHALL be valid for 10 minutes, only for that flow and its purpose (`sign-in`, `confirm`
 or `second-factor`, never one in place of another), only while the user is active, the address is the
 one it was sent to and the user's credential stamp is unchanged. A flow SHALL hold at most one code: a
 new one replaces it. A correct code SHALL be used up by a conditional update, so that it is accepted
-once, and SHALL mark the address verified. Every entry SHALL be counted before the code is compared,
+once, and SHALL mark the address verified. An entry SHALL be compared without case, white space and dashes. An entry starting with a digit SHALL
+be refused as wrong without being counted or compared. Every other entry SHALL be counted before the code is compared,
 so that at most five entries are ever compared, parallel ones included; the fifth wrong entry SHALL end
 the flow's code. A change of
 the user's address, a password write and the ending of the user's sessions SHALL end the user's codes.
@@ -1145,13 +1147,24 @@ SHALL NOT be logged. Each send SHALL record a `signin.code.send` event naming it
 - **WHEN** fifteen wrong codes for carl's flow are posted at once from fifteen addresses
 - **THEN** at most five are compared and carl's code is ended
 
+#### Scenario: Typed any way
+- **WHEN** carl's code is `kp7m-x2ae` and he posts `KP7M X2AE`
+- **THEN** the code is accepted
+
+#### Scenario: Authenticator code by mistake
+- **WHEN** carl posts `123456` for his mail code five times, then his correct code
+- **THEN** the five entries are refused without being counted, and the correct code is accepted
+
 ### Requirement: Code step
 `/login/code` SHALL say "Check your email", without naming the address and without saying why the code
 is asked or how long it is valid, so that the page is the same whatever asked for the code and whether
-or not an account has the name. It SHALL take the code, offer sending a new code and offer a way back
+or not an account has the name. It SHALL take the code in two fields of four characters joined by a dash, both posted as `code` and joined
+by the server, the first also taking a whole code; its script SHALL spread a pasted or autofilled code
+over both fields and drop a digit typed first. It SHALL offer sending a new code and offer a way back
 to `/login`: the flow's name as the chip of the sign-in page wording where the flow holds a name, and
 "Cancel" otherwise. It SHALL work without scripts. An empty code SHALL be answered with 401 and not
-counted. A wrong code SHALL be answered with 401, no session and an error saying that a code is valid
+counted; a code starting with a digit SHALL be answered with 401, not counted, and an error saying that the
+code from the mail starts with a letter. A wrong code SHALL be answered with 401, no session and an error saying that a code is valid
 for 10 minutes. A correct `sign-in` code SHALL continue with the second-factor step for
 a user with a second factor and otherwise with the new-password step; a correct `confirm` code SHALL
 continue with the enrolment step where it applies, else complete the sign-in with the methods and factor
@@ -1182,6 +1195,14 @@ from one client address it SHALL start nothing.
 #### Scenario: Wrong code
 - **WHEN** carl posts a wrong code to `/login/code`
 - **THEN** the response is 401 and the page says "That code was not accepted. A code is valid for 10 minutes.", the code field marked invalid
+
+#### Scenario: Authenticator code on the code page
+- **WHEN** carl posts `123456` to `/login/code`
+- **THEN** the response is 401 and the page says "That looks like a code from an authenticator app. The code from the mail starts with a letter."
+
+#### Scenario: Whole code in the first field
+- **WHEN** carl, without scripts, types his whole code `kp7m-x2ae` into the first field and leaves the second empty
+- **THEN** the code is accepted
 
 #### Scenario: New code notice
 - **WHEN** carl asks for a new code, whether or not a mail goes out
@@ -1587,7 +1608,7 @@ enrolment link of a signed-in user); a chip without a name SHALL read "Back". Ev
 hidden from assistive technology beside visible words, or carry an accessible name of its own. Further
 detail SHALL be given only in the page's error or notice, or in an accessible name where assistive
 technology needs words the eye does not. The primary action SHALL be the full-width button under the
-input, except on the account choice, which has no input and no such button: its cards are its controls,
+input, and a code field SHALL be as wide as that button, except on the account choice, which has no input and no such button: its cards are its controls,
 and it SHALL NOT show the theme's message; and except on the consent page, which has no input,
 whose Deny and Allow share one row, and whose heading is read only by assistive technology.
 
@@ -1617,7 +1638,7 @@ whose Deny and Allow share one row, and whose heading is read only by assistive 
 
 #### Scenario: Decorative icons
 - **WHEN** the code page is served
-- **THEN** its envelope icon is hidden from assistive technology, and the code field's accessible name is "Code, 6 digits"
+- **THEN** its envelope icon is hidden from assistive technology, and the code fields are named "Code, 8 characters" as a group, and "First 4 characters" and "Last 4 characters" each
 
 #### Scenario: Refused by an application
 - **WHEN** bob, signed in for wiki, is refused by wiki's client gate

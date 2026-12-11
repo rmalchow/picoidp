@@ -39,7 +39,7 @@ func (s *site) lastCode(t *testing.T) string {
 		t.Fatal("no mail sent")
 	}
 	m := s.mail.sent[len(s.mail.sent)-1]
-	if m.Template != mail.Code || len(m.Data["Code"]) != 6 {
+	if m.Template != mail.Code || len(m.Data["Code"]) != 9 {
 		t.Fatalf("last mail: %s", m.Template)
 	}
 	return m.Data["Code"]
@@ -73,7 +73,7 @@ func TestCodePages(t *testing.T) {
 		code := f.lastCode(t)
 		resp := f.send(t, "GET", "/login/code", nil, []*http.Cookie{flow})
 		if b := body(resp); resp.StatusCode != 200 || !strings.Contains(b, "<h1>Check your email</h1>") || strings.Contains(b, "carl@example.org") ||
-			resp.Header.Get("Content-Security-Policy") != csp || strings.Contains(b, "<script") {
+			resp.Header.Get("Content-Security-Policy") != cspScripts || !strings.Contains(b, `<script src="/static/code.js" defer></script>`) {
 			t.Errorf("code page: %d\n%s", resp.StatusCode, b)
 		}
 		if resp := f.send(t, "GET", "/login/code", nil, nil); resp.StatusCode != 303 || !strings.HasPrefix(resp.Header.Get("Location"), "/login") {

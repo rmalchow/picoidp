@@ -47,8 +47,9 @@ thing; it does not reveal which part was wrong.
 
 ### Codes by email
 
-Some sign-ins send a **six-digit code** to your email address and show **Check your email** with a
-field for it:
+Some sign-ins send a **code** to your email address, eight letters and digits such as `kp7m-x2ae`
+(it always starts with a letter, so it is never mistaken for an authenticator app's six digits), and
+show **Check your email** with two boxes for it; pasting the whole code works:
 
 - your account has **no password yet** (see [New accounts](#new-accounts-created-by-an-administrator));
 - you pressed **Forgot your password?** (see [Passwords](#passwords));
@@ -133,7 +134,7 @@ passkey**) offer what is missing, only the methods that count for that applicati
 Where your administrators allow codes by mail, the application does not refuse them, and you hold
 **nothing that counts** for that application (no factor at all, or only one it does not accept, for
 example an authenticator app where only passkeys count), **Email me a code instead** beside those
-choices mails you a six-digit code; typing it finishes this sign-in without adding anything, and your
+choices mails you a code; typing it finishes this sign-in without adding anything, and your
 next sign-in offers the same choice again. It is never offered when you hold a factor that counts:
 that factor is asked instead.
 If this sign-in already mailed you a code that you typed less than 5 minutes ago (the code for an
