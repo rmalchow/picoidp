@@ -6,7 +6,7 @@ All notable changes to PicoIDP are recorded here. The format follows
 
 ## [Unreleased]
 
-## [0.6.0] - 2026-12-11
+## [0.5.1] - 2026-12-11
 
 ### Changed
 
