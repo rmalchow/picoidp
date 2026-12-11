@@ -6,6 +6,13 @@ All notable changes to PicoIDP are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-11
+
+### Changed
+
+- Code fields show a faint example of what goes in them: `123456` for an authenticator code, `ab2c` - `d3ef`
+  for the code from the mail.
+
 ## [0.5.1] - 2026-12-11
 
 ### Changed
