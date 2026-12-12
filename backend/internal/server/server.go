@@ -39,8 +39,22 @@ func New(sqlDB *sql.DB, log *slog.Logger, adminHost string, base, admin []func(*
 	if adminHost != "" {
 		handler = byHost(adminHost, build(admin), handler)
 	}
+	return newServer(requestID(clientAddr(accessLog(handler, log), client, mode)), log)
+}
+
+// Metrics returns the server of the metrics listener (IDP_METRICS_ADDR): GET /metrics answered by
+// h, nothing else. No request id, client address or access log: scrapes are neither logged nor
+// counted (metrics design.md Decision 14).
+func Metrics(h http.Handler, log *slog.Logger) *http.Server {
+	mux := http.NewServeMux()
+	mux.Handle("GET /metrics", h)
+	return newServer(mux, log)
+}
+
+// newServer is a server for h with the listeners' timeouts.
+func newServer(h http.Handler, log *slog.Logger) *http.Server {
 	return &http.Server{
-		Handler:           requestID(clientAddr(accessLog(handler, log), client, mode)),
+		Handler:           h,
 		ReadHeaderTimeout: 10 * time.Second,
 		// The whole request, body included: a body trickled byte by byte would otherwise hold a
 		// connection forever (the body caps bound its size, not its time). The largest body, a
@@ -50,24 +64,6 @@ func New(sqlDB *sql.DB, log *slog.Logger, adminHost string, base, admin []func(*
 		// No WriteTimeout: it would cut slow but legitimate responses; handlers that do work
 		// use their request context.
 		ErrorLog: slog.NewLogLogger(log.Handler(), slog.LevelWarn),
-	}
-}
-
-// Metrics returns the server of the metrics listener (IDP_METRICS_ADDR): GET /metrics answered by
-// h, nothing else. No request id, client address or access log: scrapes are neither logged nor
-// counted (metrics design.md Decision 14).
-func Metrics(h http.Handler, log *slog.Logger) *http.Server {
-	mux := http.NewServeMux()
-	mux.Handle("GET /metrics", h)
-	return &http.Server{
-		Handler:           mux,
-		ReadHeaderTimeout: 10 * time.Second,
-		// The whole request, body included: a body trickled byte by byte would otherwise hold a
-		// connection forever (the body caps bound its size, not its time). The largest body, a
-		// theme image of a few MiB, takes far less on any working connection.
-		ReadTimeout: 60 * time.Second,
-		IdleTimeout: 120 * time.Second,
-		ErrorLog:    slog.NewLogLogger(log.Handler(), slog.LevelWarn),
 	}
 }
 
