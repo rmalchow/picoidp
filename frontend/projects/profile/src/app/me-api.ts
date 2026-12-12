@@ -236,9 +236,6 @@ export class MeApi {
     await firstValueFrom(this.http.delete('/api/me/mfa/totp'));
   }
 
-  renamePasskey(id: string, name: string): Promise<PasskeyInfo> {
-    return firstValueFrom(this.http.patch<PasskeyInfo>('/api/me/mfa/passkeys/' + encodeURIComponent(id), { name }));
-  }
 
   async removePasskey(id: string): Promise<void> {
     await firstValueFrom(this.http.delete('/api/me/mfa/passkeys/' + encodeURIComponent(id)));

@@ -1,9 +1,8 @@
 import {
   ChangeDetectionStrategy, Component, type ElementRef, afterNextRender, computed, inject, input, linkedSignal, output, signal, viewChild,
 } from '@angular/core';
-import { Dismiss, Icon, apiError } from '@idp/kit';
+import { Dismiss, Icon, apiError, debounced } from '@idp/kit';
 import { AdminApi, type Kind, type ListObj, type Permission, type SearchQuery } from './admin-api';
-import { debounced } from './debounce';
 import { Chip } from './chip';
 import { Tree } from './tree';
 import { TreeStore } from './tree-store';

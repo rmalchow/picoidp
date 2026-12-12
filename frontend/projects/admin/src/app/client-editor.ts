@@ -1,7 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
-import { Icon, Pager, Paging } from '@idp/kit';
+import { Icon, Pager, Paging, debounced } from '@idp/kit';
 import { AdminApi, type ClientObj, type ClientPrincipal, type DirObject, type ListObj, type Resolved, resolved } from './admin-api';
-import { debounced } from './debounce';
 import { AttrForm } from './attr-form';
 import { Chip } from './chip';
 import { ClientLogo } from './client-logo';

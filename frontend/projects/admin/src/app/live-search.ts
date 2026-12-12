@@ -2,10 +2,9 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { toSignal } from '@angular/core/rxjs-interop';
 import { fromEvent, map, of, startWith } from 'rxjs';
 import { Router } from '@angular/router';
-import { Dismiss, Icon, SearchKey, apiError } from '@idp/kit';
+import { Dismiss, Icon, SearchKey, apiError, debounced } from '@idp/kit';
 import { Chip } from './chip';
 import { AdminApi, type ListObj } from './admin-api';
-import { debounced } from './debounce';
 
 function narrowQuery() {
   if (typeof matchMedia !== 'function') return of(false);

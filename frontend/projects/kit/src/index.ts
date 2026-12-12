@@ -17,3 +17,4 @@ export { UserMenu } from './user-menu';
 export { SearchKey } from './search-key';
 export { Paging, PAGE_SIZE, PAGE_SIZES, type Fetch, type Page } from './paging';
 export { Pager } from './pager';
+export { debounced } from './debounce';

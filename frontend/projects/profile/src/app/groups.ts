@@ -1,14 +1,11 @@
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, effect, inject, input, linkedSignal, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, effect, inject, input, linkedSignal, signal, untracked } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
-import { Icon, Pager, Paging, apiError } from '@idp/kit';
+import { Icon, Pager, Paging, apiError, debounced } from '@idp/kit';
 import { type AvailableGroup, type GroupRequest, MeApi, type MyGroup } from './me-api';
 
 /** My profile's lists start at 10 a page (the pager offers the admin's sizes). */
 export const GROUPS_PAGE = 10;
-
-/** The search reloads this long after the last keystroke, in ms. */
-const TYPE_DELAY = 250;
 
 /** Groups: the page headline, then the list card with its two sub-tabs, Your groups and Available groups, each a routed GroupList. */
 @Component({
@@ -156,10 +153,9 @@ export class GroupList {
   protected readonly reason = signal('');
   protected readonly rowError = signal<{ id: string; message: string } | null>(null);
   private readonly kind = computed<GroupRequest['kind']>(() => (this.which() === 'mine' ? 'extend' : 'join'));
-  private timer: ReturnType<typeof setTimeout> | undefined;
+  private readonly search = debounced((q: string | null) => this.setQ(q));
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => clearTimeout(this.timer));
     effect(() => {
       const which = this.which();
       const q = (this.q() ?? '').trim();
@@ -183,8 +179,7 @@ export class GroupList {
   protected type(e: Event): void {
     const v = (e.target as HTMLInputElement).value;
     this.text.set(v);
-    clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.setQ(v.trim() || null), TYPE_DELAY);
+    this.search.call(v.trim() || null);
   }
 
   protected clear(): void {

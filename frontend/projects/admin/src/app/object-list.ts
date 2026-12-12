@@ -1,9 +1,8 @@
 import { PageHead } from './page-head';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, linkedSignal, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { Icon, Pager, Paging } from '@idp/kit';
+import { Icon, Pager, Paging, debounced } from '@idp/kit';
 import { AdminApi, type Kind, type ListObj } from './admin-api';
-import { debounced } from './debounce';
 import { Chip, marksOf } from './chip';
 import { KIND_ICON, PLURAL, TITLE, UNVERIFIED, day, displayName, factorPills, lastSignIn, localTime, unverified } from './rules';
 
