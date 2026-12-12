@@ -118,17 +118,19 @@ func run(ctx context.Context, environ []string, out io.Writer) int {
 		return 1
 	}
 	if cfg.BootstrapUsername != "" {
-		// The bootstrap exemption belongs to this user only (review L8).
-		if u, err := dir.UserByLogin(ctx, cfg.BootstrapUsername); err == nil {
+		// The bootstrap exemption belongs to this user only (review L8); a user just created
+		// (groupID set) is welcomed.
+		u, err := dir.UserByLogin(ctx, cfg.BootstrapUsername)
+		if err == nil {
 			authn.BootstrapUser = u.ID
 		}
-	}
-	if groupID != uuid.Nil {
-		if u, err := dir.UserByLogin(ctx, cfg.BootstrapUsername); err != nil {
-			log.Error("welcome email not sent", "error", err)
-		} else {
-			authn.SendWelcome(u)
-			log.Info("welcome email queued", "username", u.Username)
+		if groupID != uuid.Nil {
+			if err != nil {
+				log.Error("welcome email not sent", "error", err)
+			} else {
+				authn.SendWelcome(u)
+				log.Info("welcome email queued", "username", u.Username)
+			}
 		}
 	}
 	// The configured settings, before anything else reads the settings: the purges and the
