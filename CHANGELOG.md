@@ -6,7 +6,14 @@ All notable changes to PicoIDP are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-12
+
 ### Added
+
+- **A local run of the OpenID Foundation conformance suite**, `compliance/run.sh`: it builds PicoIDP from a commit,
+  provisions a test user and clients, runs the Basic OP, Config OP and RP-Initiated Logout OP plans unattended and
+  saves the results. In this release no test fails; four warnings remain (see `compliance/README.md`). PicoIDP is
+  not certified.
 
 - **Five more languages: Spanish, French, Japanese, Korean and Simplified Chinese.** The sign-in pages, My
   profile, the admin app and every email, each formal (*usted*, *vous*, です・ます, 합니다체, 您). The language
