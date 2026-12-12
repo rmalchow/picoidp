@@ -6,6 +6,12 @@ All notable changes to PicoIDP are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **"Confirm it's you" shows what it asks for**: a phone beside the heading for the authenticator app's code, a
+  fingerprint for a passkey, and in My profile an envelope for a mailed code. The field now says "Code from your
+  authenticator app".
+
 ## [0.6.0] - 2026-12-12
 
 ### Added

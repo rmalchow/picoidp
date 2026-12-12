@@ -169,13 +169,16 @@ const mailClean = (v: string): string => v.toLowerCase().replace(/[^23456789abcd
       @if (open(); as a) {
         <form class="inline" (submit)="submit($event)" [attr.aria-label]="formLabel(a)">
           @if (step() === 'prove') {
-            <p class="form-title">Confirm it's you</p>
+            <div class="form-head">
+              <span class="mark" aria-hidden="true"><idp-icon [name]="method() === 'totp' ? 'smartphone' : method() === 'mail' ? 'mail' : 'passkey'" /></span>
+              <p class="form-title">Confirm it's you</p>
+            </div>
             @switch (method()) {
               @case ('passkey') {
                 <div class="line"><span class="grow">With your passkey</span><ng-container [ngTemplateOutlet]="buttons" [ngTemplateOutletContext]="{ $implicit: a }" /></div>
               }
               @default {
-                <label for="proof-code">{{ method() === 'mail' ? 'Code from your email' : 'Code from your app' }}</label>
+                <label for="proof-code">{{ method() === 'mail' ? 'Code from your email' : 'Code from your authenticator app' }}</label>
                 <div class="line">
                   @if (method() === 'mail') {
                     <!-- xxxx-xxxx, a letter first, as on the sign-in page (mail-code-format design.md). -->
@@ -185,7 +188,7 @@ const mailClean = (v: string): string => v.toLowerCase().replace(/[^23456789abcd
                       <input #cb class="code" name="code2" aria-label="Last 4 characters" placeholder="d3ef" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="4" [value]="codeB" (input)="mailInput(ca, cb)" (paste)="mailPaste($event, ca, cb, false)" (keydown)="mailBack($event, ca, cb)" />
                     </div>
                   } @else {
-                    <idp-digits inputId="proof-code" label="Code from your app" [required]="true" [(value)]="code" />
+                    <idp-digits inputId="proof-code" label="Code from your authenticator app" [required]="true" [(value)]="code" />
                   }
                   <span class="grow"></span><ng-container [ngTemplateOutlet]="buttons" [ngTemplateOutletContext]="{ $implicit: a }" />
                 </div>
@@ -222,7 +225,7 @@ const mailClean = (v: string): string => v.toLowerCase().replace(/[^23456789abcd
                       </div>
                       <div class="totp-side">
                         <label for="enrol-code">Scan with your app and enter the code</label>
-                        <idp-digits inputId="enrol-code" label="Code from your app" [required]="true" [(value)]="code" />
+                        <idp-digits inputId="enrol-code" label="Code from your authenticator app" [required]="true" [(value)]="code" />
                         <span class="grow"></span>
                         @if (formError(); as e) { <p class="kit-msg bad" role="alert">{{ e }}</p> }
                         <div class="line end"><ng-container [ngTemplateOutlet]="buttons" [ngTemplateOutletContext]="{ $implicit: a }" /></div>
@@ -296,6 +299,13 @@ const mailClean = (v: string): string => v.toLowerCase().replace(/[^23456789abcd
     .inline p { margin: 0 0 var(--space-2); }
     .inline label { margin-bottom: var(--space-1); }
     .form-title { font-weight: 600; }
+    /* The proof's icon in a tinted disc beside the title, as the sign-in pages show it beside their heading. */
+    .form-head { display: flex; align-items: center; gap: var(--space-3); margin-bottom: var(--space-2); }
+    .form-head .form-title { margin: 0; font-size: var(--font-size-l); }
+    .mark {
+      flex: none; display: flex; align-items: center; justify-content: center; width: 2.5rem; height: 2.5rem;
+      border-radius: 50%; color: var(--color-primary-text); background: var(--color-primary-subtle); font-size: 1.125rem;
+    }
     .line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
     .line .grow, .totp-side .grow { flex: 1; }
     .line.end { justify-content: flex-end; }

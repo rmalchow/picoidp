@@ -462,6 +462,8 @@ browser's remembered sign-in, and
 SHALL mail the caller that the sign-in settings changed;
 removing the last second factor SHALL also delete the recovery codes.
 
+The inline "Confirm it's you" SHALL show, beside its title, a decorative mark naming the proof it asks for: a phone for the authenticator app's code, an envelope for a mailed code, a fingerprint for a passkey.
+
 #### Scenario: No proof
 - **WHEN** alice, signed in with her password alone, deletes her TOTP secret
 - **THEN** the request is refused with 403 `proof_required` and the secret remains
@@ -489,6 +491,10 @@ removing the last second factor SHALL also delete the recovery codes.
 #### Scenario: Removal forgets the other browsers
 - **WHEN** alice, remembered on her laptop and her phone, removes a passkey in My profile on her laptop with a recent proof
 - **THEN** her phone's remembered sign-in has ended and her laptop's is still valid
+
+#### Scenario: Proof mark in the inline form
+- **WHEN** alice, holding an authenticator app, and carol, holding no second factor, start a removal or an addition without a recent proof
+- **THEN** alice's "Confirm it's you" has a phone beside it and carol's an envelope
 
 ### Requirement: Remembered sign-ins in My profile
 `GET /api/me/remembered` SHALL list the caller's remembered sign-ins, each with id, when it was made,

@@ -4,7 +4,8 @@
 {{define "content"}}
 {{- if not .StepUp}}{{with .MFA}}{{with .Name}}
 {{if $.MFA.Locked}}<a class="chip" href="{{template "cancel-href" $.MFA.Return}}" aria-label="Cancel, {{.}}">{{else}}<a class="chip" href="{{back "" $.Forced $.Another}}" aria-label="Not {{.}}?">{{end}}{{template "chip-face" .}}</a>{{end}}{{end}}{{end}}
-<h1>Confirm it's you</h1>
+{{/* The mark names the proof the page asks for: the app's code, else a passkey (a recovery code or none: the shield). */ -}}
+<div class="headline"><span class="mark" aria-hidden="true">{{if or $.UseRecovery .MFA.None}}{{template "icon-shield-check"}}{{else if .MFA.TOTP}}{{template "icon-smartphone"}}{{else}}{{template "icon-fingerprint"}}{{end}}</span><h1>Confirm it's you</h1></div>
 {{if .StepUp}}<p>{{.Requires}} requires {{if .MFA.PasskeyOnly}}a passkey{{else}}two-step sign-in{{end}}.</p>
 {{end}}{{template "messages" .}}{{with .MFA}}
 {{if .None}}<p class="msg msg-error">None of your second factors is accepted here. Ask an administrator.</p>
@@ -18,7 +19,7 @@
 {{end}}{{else}}{{if .TOTP}}
 <form method="post" action="/login/mfa">
   <input type="hidden" name="method" value="totp">{{template "stepup" $}}
-  <label><span>{{template "icon-smartphone"}} Code from your app<span class="visually-hidden">, 6 digits</span></span> <input class="code" name="code" placeholder="123456" autocomplete="one-time-code" inputmode="numeric" maxlength="7"{{template "invalid" (eq $.Field "code")}} required autofocus data-digits></label>
+  <label><span>Code from your authenticator app<span class="visually-hidden">, 6 digits</span></span> <input class="code" name="code" placeholder="123456" autocomplete="one-time-code" inputmode="numeric" maxlength="7"{{template "invalid" (eq $.Field "code")}} required autofocus data-digits></label>
   <button type="submit">Verify</button>
 </form>
 {{end}}{{if and (not $.StepUp) .PasskeyOnly}}

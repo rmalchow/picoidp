@@ -17,12 +17,12 @@
 <main class="card">
 
 <a class="chip" href="/login?noresume=1" aria-label="Not alice?"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m15 18-6-6 6-6"/></svg><span class="avatar" aria-hidden="true">A</span><span class="chip-name">alice</span></a>
-<h1>Confirm it's you</h1>
+<div class="headline"><span class="mark" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg></span><h1>Confirm it's you</h1></div>
 
 
 <form method="post" action="/login/mfa">
   <input type="hidden" name="method" value="totp">
-  <label><span><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg> Code from your app<span class="visually-hidden">, 6 digits</span></span> <input class="code" name="code" placeholder="123456" autocomplete="one-time-code" inputmode="numeric" maxlength="7" required autofocus data-digits></label>
+  <label><span>Code from your authenticator app<span class="visually-hidden">, 6 digits</span></span> <input class="code" name="code" placeholder="123456" autocomplete="one-time-code" inputmode="numeric" maxlength="7" required autofocus data-digits></label>
   <button type="submit">Verify</button>
 </form>
 
