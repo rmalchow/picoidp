@@ -1,0 +1,57 @@
+# PicoIDP on SQLite: the image alone, its database in a named volume, behind whatever reverse proxy
+# terminates TLS for IDP_BASE_URL. The smallest real deployment: one instance, nothing else to run.
+#
+#   cp .env.example .env      # fill it in (never commit it), chmod 600
+#   docker compose up -d
+#
+# The image creates /data owned by its user (uid 65532), so a fresh named volume is writable.
+# Migrations run at every start, before the port opens. Back up the volume (stop the container, or
+# `sqlite3 idp.db .backup`) and the two keys before upgrading: there are no down migrations.
+#
+# The image is distroless (no shell, no HTTP client), so compose cannot health-check it from
+# inside; probe GET /readyz from the proxy or your monitoring.
+
+name: idp
+
+services:
+  idp:
+    image: harbor.rand0m.me/public/picoidp:${TAG:-latest}
+    restart: unless-stopped
+    read_only: true
+    # A writable /tmp, though nothing needs one since 0.4.1 (SQLite keeps temporary data in memory).
+    tmpfs: [/tmp]
+    environment:
+      IDP_BASE_URL: ${IDP_BASE_URL:?set in .env}
+      # Optional: the admin app and the admin API on their own host (route it to this container
+      # too, keeping the Host header); unset, they live at <IDP_BASE_URL>/admin/.
+      IDP_ADMIN_URL: ${IDP_ADMIN_URL:-}
+      IDP_DATABASE_URL: sqlite:/data/idp.db
+      IDP_PASSWORD_PEPPER: ${IDP_PASSWORD_PEPPER:?set in .env}
+      IDP_KEY_ENCRYPTION_KEY: ${IDP_KEY_ENCRYPTION_KEY:?set in .env}
+      IDP_SMTP_URL: ${IDP_SMTP_URL:?set in .env}
+      # The first administrator, created only while the directory is empty (both or neither).
+      IDP_BOOTSTRAP_ADMIN_USERNAME: ${IDP_BOOTSTRAP_ADMIN_USERNAME:-}
+      IDP_BOOTSTRAP_ADMIN_EMAIL: ${IDP_BOOTSTRAP_ADMIN_EMAIL:-}
+      # Required behind a proxy: with the port bound to loopback, the proxy's connections arrive
+      # from docker's bridge gateway in this range. Without it the sign-in throttle sees every
+      # client as the proxy.
+      IDP_TRUSTED_PROXIES: 172.16.0.0/12
+      # Optional: IDP_MAIL_FROM (default noreply@<base host>), IDP_DEFAULT_LANGUAGE (en),
+      # IDP_SESSION_IDLE_TIMEOUT (8h), IDP_SESSION_MAX_AGE (168h), IDP_PASSWORD_PEPPER_PREVIOUS
+      # (during a pepper rotation), IDP_AUDIT_CLIENT_ADDRESS (full; truncated or none), IDP_LOG_LEVEL.
+      # Optional: Prometheus metrics on a second port, for a Prometheus on this compose network
+      # (target idp:9090). It needs no credentials: never add it to `ports:` below.
+      # IDP_METRICS_ADDR: ":9090"
+      # Optional: preconfigured sign-in, sign-up and theme settings (copy ../../settings.example.yaml
+      # to settings.yaml and uncomment the volume line below); IDP_SETTING_<FIELD> fixes one field.
+      # Quote values starting with "#", e.g. IDP_SETTING_ACCENT: "#0b5cad". See deployment/README.md.
+      # IDP_SETTINGS_FILE: /config/settings.yaml
+    volumes:
+      - idp:/data
+      # - ./settings.yaml:/config/settings.yaml:ro
+    # Only the reverse proxy should reach it; bind to loopback or an internal network.
+    ports:
+      - "127.0.0.1:8080:8080"
+
+volumes:
+  idp:

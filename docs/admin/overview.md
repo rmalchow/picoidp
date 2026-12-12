@@ -82,7 +82,7 @@ at every start. Choosing between them is discussed in
 
 ## Where to go next
 
-1. [Installation](/docs/admin/installation/): image, compose file, first start, reverse proxy.
+1. [Installation](/docs/admin/installation/): image, Docker Compose or the Helm chart, first start, reverse proxy.
 2. [Configuration reference](/docs/admin/configuration/): every `IDP_*` variable.
 3. [Keys and secrets](/docs/admin/keys-and-secrets/): what to generate and what to back up.
 4. [Security considerations](/docs/admin/security/): the hardening checklist.

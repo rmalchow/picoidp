@@ -1,6 +1,6 @@
 ---
 title: Installation
-description: Run the container image, bootstrap the first administrator, put a TLS reverse proxy in front and choose a database.
+description: Run the container image with Docker Compose or the Helm chart, bootstrap the first administrator, put a TLS reverse proxy in front and choose a database.
 order: 2
 ---
 
@@ -62,8 +62,17 @@ openssl rand -base64 32   # IDP_KEY_ENCRYPTION_KEY (exactly 32 bytes)
 
 ## Docker Compose walk-through
 
-The repository ships `deployment/docker-compose.example.yml`, the smallest real deployment (SQLite
-in a named volume). Annotated:
+The repository ships three ready-made Compose deployments, each a `compose.yml` with a
+`.env.example` beside it:
+
+- `deployment/compose/sqlite`: the smallest real deployment, SQLite in a named volume;
+- `deployment/compose/postgres`: the idp and PostgreSQL 17, started once the database reports healthy;
+- `deployment/compose/mariadb`: the idp and MariaDB 11, the database created with the collation the
+  schema needs.
+
+Copy one directory, `cp .env.example .env` and fill it in: the shipped files take the URL, the
+secrets and the bootstrap administrator from `.env`, so `compose.yml` stays as shipped. They also
+run the idp with a read-only root file system. The SQLite variant, written out by hand and annotated:
 
 ```yaml
 name: idp
@@ -106,8 +115,8 @@ IDP_SMTP_URL=smtps://idp:mail-password@mail.example.com
 Start it and follow the log:
 
 ```sh
-docker compose -f docker-compose.example.yml up -d
-docker compose -f docker-compose.example.yml logs -f idp
+docker compose up -d
+docker compose logs -f idp
 ```
 
 ## First start and the first administrator
@@ -269,6 +278,57 @@ collation variable (`character_set_client=…` and the like), which is refused a
   start (the migrations are written to survive that); MySQL proper is not a tested target.
 
 Switching databases later means moving data yourself: there is no export/import tool.
+
+## Kubernetes with Helm
+
+The Helm chart (Helm 3 or 4) is published with every release:
+
+```sh
+helm show values oci://harbor.rand0m.me/public/charts/picoidp --version <X.Y.Z>
+```
+
+Its version is the release without the `v` (`0.7.0` for `v0.7.0`), and it runs that release's
+image unless `image.tag` says otherwise. The repository's `deployment/helm/picoidp/examples/` holds
+a values file per database mode.
+
+1. Put the secrets in a Secret whose keys are the variables, and name it in
+   `secret.existingSecret`:
+
+   ```sh
+   kubectl create secret generic picoidp-secrets \
+     --from-literal=IDP_PASSWORD_PEPPER="$(openssl rand -base64 32)" \
+     --from-literal=IDP_KEY_ENCRYPTION_KEY="$(openssl rand -base64 32)" \
+     --from-literal=IDP_SMTP_URL='smtps://user:password@mail.example.com'
+   ```
+
+   (Back the two keys up outside the cluster too.) Alternatively the chart creates the Secret from
+   `secret.values`; there are no defaults.
+2. Choose the database (`database.type`):
+   - `sqlite` (default): `/data` on a PersistentVolumeClaim, one replica. The claim is kept when the
+     release is uninstalled.
+   - `postgres` with **CloudNativePG** (recommended for PostgreSQL): install the
+     [CloudNativePG operator](https://cloudnative-pg.io/documentation/current/installation_upgrade/)
+     first, then set `database.postgres.cnpg.enabled: true`. The chart creates a `Cluster` with the
+     database and owner `idp`, and the idp reads its URL from the Secret the operator generates. The
+     chart refuses to render when the operator's API is missing.
+   - `postgres` on an existing server: put the URL
+     (`postgres://idp:…@db.example.com:5432/idp?sslmode=require`) in a Secret and name it in
+     `database.postgres.existingSecret` (key `uri`, or `secretKey`).
+3. Set `baseURL` (and `adminURL`), the bootstrap administrator under `env`
+   (`IDP_BOOTSTRAP_ADMIN_USERNAME`, `IDP_BOOTSTRAP_ADMIN_EMAIL`), and `IDP_TRUSTED_PROXIES` under
+   `env` to the ingress controller's pod range. `ingress.enabled` adds an Ingress for both hosts;
+   the controller must keep the `Host` header (ingress-nginx and Traefik do).
+4. `helm install idp oci://harbor.rand0m.me/public/charts/picoidp --version <X.Y.Z> -f values.yaml`.
+
+The pod runs as uid 65532 with a read-only root file system, no capabilities and the
+`RuntimeDefault` seccomp profile; startup and liveness probes use `/livez`, readiness `/readyz`.
+The settings file goes under `settings` (as YAML), metrics under `metrics.enabled` (on the Service
+only, with an optional `ServiceMonitor`).
+
+**Replicas.** The Deployment's strategy is always `Recreate`: an old replica must not run while a
+new one migrates the schema, so an upgrade is a short full stop. On SQLite the chart refuses more
+than one replica. On PostgreSQL several are fine (see [Several replicas](/docs/admin/security/#several-replicas)),
+with the sign-in throttles counting per replica.
 
 ## Next steps
 

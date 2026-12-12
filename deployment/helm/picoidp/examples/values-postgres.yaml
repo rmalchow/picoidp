@@ -1,0 +1,24 @@
+# An existing PostgreSQL: its connection URL in a Secret of your own.
+#   kubectl create secret generic picoidp-db \
+#     --from-literal=uri='postgres://idp:password@postgres.example.com:5432/idp?sslmode=require'
+# plus the secret picoidp-secrets as in values-sqlite.yaml.
+baseURL: https://idp.example.com
+adminURL: https://admin.idp.example.com
+replicaCount: 2
+env:
+  IDP_TRUSTED_PROXIES: 10.42.0.0/16
+  IDP_BOOTSTRAP_ADMIN_USERNAME: admin
+  IDP_BOOTSTRAP_ADMIN_EMAIL: admin@example.com
+secret:
+  existingSecret: picoidp-secrets
+database:
+  type: postgres
+  postgres:
+    existingSecret: picoidp-db
+    secretKey: uri
+ingress:
+  enabled: true
+  className: nginx
+  tls:
+    - secretName: idp-tls
+      hosts: [idp.example.com, admin.idp.example.com]

@@ -1,0 +1,84 @@
+# PicoIDP. Every value is documented here; deployment/README.md explains the choices.
+
+image:
+  repository: harbor.rand0m.me/public/picoidp
+  tag: ""                 # default: the chart's appVersion (the release it was packaged with)
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+# More than one replica only with database.type postgres (refused on SQLite). Throttles and mail
+# caps are per replica; see deployment/README.md.
+replicaCount: 1
+
+# IDP_BASE_URL, required: the issuer, scheme and host only (https://idp.example.com).
+baseURL: ""
+# IDP_ADMIN_URL, optional: a separate host for the admin app and the admin API.
+adminURL: ""
+
+# Further non-secret IDP_* variables, e.g.
+#   IDP_TRUSTED_PROXIES: 10.42.0.0/16      # the ingress controller's pod range: required behind it
+#   IDP_BOOTSTRAP_ADMIN_USERNAME: admin    # first start only
+#   IDP_BOOTSTRAP_ADMIN_EMAIL: admin@example.com
+env: {}
+
+# The secret variables IDP_PASSWORD_PEPPER, IDP_KEY_ENCRYPTION_KEY and IDP_SMTP_URL (and, during a
+# pepper rotation, IDP_PASSWORD_PEPPER_PREVIOUS): every key of the Secret becomes a variable.
+secret:
+  # The name of a Secret you created, holding those keys. Preferred.
+  existingSecret: ""
+  # Without existingSecret: the chart creates the Secret from these. No defaults; never commit them.
+  values: {}
+
+database:
+  type: sqlite            # sqlite | postgres
+  sqlite:
+    # The database file lives on this volume (/data); one replica, strategy Recreate.
+    persistence:
+      size: 1Gi
+      storageClass: ""    # "": the cluster's default
+  postgres:
+    # An existing PostgreSQL: the connection URL (postgres://user:password@host:5432/idp?sslmode=require)
+    # under secretKey in the Secret existingSecret.
+    existingSecret: ""
+    secretKey: uri
+    # Or a database run by the CloudNativePG operator (https://cloudnative-pg.io, installed
+    # separately): the chart creates a postgresql.cnpg.io/v1 Cluster and reads the URL from the
+    # Secret the operator generates (<release>-picoidp-db-app, key uri).
+    cnpg:
+      enabled: false
+      instances: 1
+      imageName: ""       # "": the operator's default PostgreSQL image
+      storage:
+        size: 1Gi
+        storageClass: ""
+
+# The settings file (IDP_SETTINGS_FILE), as YAML: see deployment/settings.example.yaml. Empty: none.
+settings: {}
+
+service:
+  type: ClusterIP
+  port: 8080
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  # Hosts are the ones of baseURL and adminURL. TLS: e.g. [{secretName: idp-tls, hosts: [idp.example.com]}]
+  tls: []
+
+# Prometheus metrics on a second port (IDP_METRICS_ADDR), without authentication: the Service
+# carries it for in-cluster scraping, the Ingress never does.
+metrics:
+  enabled: false
+  port: 9090
+  serviceMonitor:
+    enabled: false        # needs the Prometheus operator's CRD
+    interval: 30s
+
+resources: {}
+  # requests: {cpu: 50m, memory: 64Mi}
+  # limits: {memory: 256Mi}
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

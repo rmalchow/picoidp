@@ -1,0 +1,145 @@
+{{- include "picoidp.validate" . }}
+{{- $db := .Values.database }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "picoidp.fullname" . }}
+  labels:
+    {{- include "picoidp.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  # Recreate, never rolling: an upgrade may migrate the schema, and a replica of the old version
+  # still running breaks once a migration changes a table it reads. SQLite allows one writer anyway.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "picoidp.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "picoidp.selectorLabels" . | nindent 8 }}
+      annotations:
+        # Configuration is read once at start: a changed setting or secret restarts the pods.
+        checksum/config: {{ list .Values.settings .Values.env .Values.secret.values | toJson | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: idp
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          envFrom:
+            - secretRef:
+                name: {{ include "picoidp.secretName" . }}
+          env:
+            - name: IDP_BASE_URL
+              value: {{ .Values.baseURL | quote }}
+            {{- with .Values.adminURL }}
+            - name: IDP_ADMIN_URL
+              value: {{ . | quote }}
+            {{- end }}
+            {{- if eq $db.type "sqlite" }}
+            - name: IDP_DATABASE_URL
+              value: sqlite:/data/idp.db
+            {{- else }}
+            - name: IDP_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  {{- if $db.postgres.cnpg.enabled }}
+                  name: {{ include "picoidp.cnpgName" . }}-app
+                  key: uri
+                  {{- else }}
+                  name: {{ $db.postgres.existingSecret }}
+                  key: {{ $db.postgres.secretKey }}
+                  {{- end }}
+            {{- end }}
+            {{- if .Values.metrics.enabled }}
+            - name: IDP_METRICS_ADDR
+              value: ":{{ .Values.metrics.port }}"
+            {{- end }}
+            {{- if .Values.settings }}
+            - name: IDP_SETTINGS_FILE
+              value: /config/settings.yaml
+            {{- end }}
+            {{- range $k, $v := .Values.env }}
+            - name: {{ $k }}
+              value: {{ $v | quote }}
+            {{- end }}
+          ports:
+            - name: http
+              containerPort: 8080
+            {{- if .Values.metrics.enabled }}
+            - name: metrics
+              containerPort: {{ .Values.metrics.port }}
+            {{- end }}
+          # The port opens only after migrations, the signing-key check and the settings.
+          startupProbe:
+            httpGet: {path: /livez, port: http}
+            periodSeconds: 5
+            failureThreshold: 60
+          livenessProbe:
+            httpGet: {path: /livez, port: http}
+            periodSeconds: 20
+          readinessProbe:
+            httpGet: {path: /readyz, port: http}
+            periodSeconds: 10
+          {{- with .Values.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            {{- if eq $db.type "sqlite" }}
+            - name: data
+              mountPath: /data
+            {{- end }}
+            {{- if .Values.settings }}
+            - name: config
+              mountPath: /config
+              readOnly: true
+            {{- end }}
+      volumes:
+        # A writable /tmp for the read-only root file system (SQLite itself keeps temporary data in
+        # memory since 0.4.1).
+        - name: tmp
+          emptyDir:
+            sizeLimit: 16Mi
+        {{- if eq $db.type "sqlite" }}
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ include "picoidp.fullname" . }}
+        {{- end }}
+        {{- if .Values.settings }}
+        - name: config
+          configMap:
+            name: {{ include "picoidp.fullname" . }}
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

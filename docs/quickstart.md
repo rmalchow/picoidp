@@ -49,5 +49,8 @@ Then:
    application `https://idp.example.com` as its issuer; it finds everything else in
    `/.well-known/openid-configuration`.
 
-More: a separate admin host, PostgreSQL/MariaDB, preconfigured themes and sign-in policy, backups,
+The same setup, ready to copy with a `.env.example`, is
+[`deployment/compose/sqlite`](../deployment/compose/sqlite/compose.yml); `deployment/compose/postgres`
+and `deployment/compose/mariadb` add a database beside it, and `deployment/helm/picoidp` is the Helm
+chart for Kubernetes. More: a separate admin host, preconfigured themes and sign-in policy, backups,
 upgrades: [`deployment/README.md`](../deployment/README.md) and `/docs/admin/` on your instance.

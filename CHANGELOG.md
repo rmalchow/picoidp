@@ -38,10 +38,19 @@ All notable changes to PicoIDP are recorded here. The format follows
   throttled per client address (forgotten a day after the last), authorizations limited to 30 a minute per
   address. New audit event `device.approve`; `picoidp_tokens_issued_total` gains the grant's URN. Migration
   00013 adds the table `device_authorizations` and widens MariaDB's `clients.grant_types` to 128 characters.
+- **Helm chart** `oci://harbor.rand0m.me/public/charts/picoidp`, pushed with every release (version = the release
+  without `v`, running that release's image): SQLite on a volume, or PostgreSQL through the CloudNativePG operator
+  or an existing server; secrets from an existing Secret or created from values (no defaults); hardened pod,
+  probes on `/livez`/`/readyz`, optional Ingress, metrics and ServiceMonitor. Strategy `Recreate`; more than one
+  replica is refused on SQLite. See `deployment/README.md`.
 
 ### Changed
 
 - **`refresh_token` needs `authorization_code` or the device grant** (before: `authorization_code`).
+- **Compose deployments for each database.** `deployment/docker-compose.example.yml` is now
+  `deployment/compose/sqlite/compose.yml`, beside `compose/postgres` and `compose/mariadb` (the idp with its
+  database, started once it reports healthy). Each takes its URL and secrets from a `.env` (`.env.example`
+  committed) and runs the idp with a read-only root file system. Same project and volume names as before.
 - **UserInfo and introspection accept a user's token of a client allowed the device grant**, as of one
   allowed `authorization_code`.
 

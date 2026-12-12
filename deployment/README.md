@@ -2,8 +2,86 @@
 
 One image, `harbor.rand0m.me/public/picoidp`: the static `idp` binary on distroless (`static-debian12:nonroot`), with the web apps (the
 profile app at `/profile/`, the admin app at `/admin/` on the host its layout assigns) and the
-documentation (`/docs/` on the base host, public) embedded. `build.sh` builds it,
-`docker-compose.example.yml` shows the smallest deployment (SQLite in a volume).
+documentation (`/docs/` on the base host, public) embedded. `build.sh` builds it; the directories
+below run it.
+
+```
+deployment/
+  Dockerfile, Dockerfile.dockerignore, build.sh   the image (see Build)
+  compose/sqlite/      compose.yml + .env.example: the image alone, SQLite in a named volume
+  compose/postgres/    compose.yml + .env.example: the image and PostgreSQL 17
+  compose/mariadb/     compose.yml + .env.example: the image and MariaDB 11
+  settings.example.yaml   a settings file (IDP_SETTINGS_FILE), shared by all of them
+  helm/picoidp/        the Helm chart; examples/ holds a values file per database mode
+```
+
+## Which variant
+
+- **Docker Compose, SQLite** (`compose/sqlite`): one host, one instance, a few thousand users;
+  nothing else to run, backups are a file. The default choice.
+- **Docker Compose, PostgreSQL or MariaDB** (`compose/postgres`, `compose/mariadb`): you already
+  operate that database, want its dump tooling, or will move to several replicas later. The
+  database runs beside the idp, unpublished; the idp starts once it reports healthy.
+- **Kubernetes, Helm chart** (`helm/picoidp`, published as `oci://harbor.rand0m.me/public/charts/picoidp`):
+  SQLite on a volume (one replica), or PostgreSQL, preferably run by the
+  [CloudNativePG](https://cloudnative-pg.io) operator. MariaDB is not offered in the chart.
+
+Every Compose variant: `cp .env.example .env`, fill it in (never commit it, `chmod 600`), then
+`docker compose up -d` in that directory. `.env` holds the secrets (pepper, key encryption key,
+SMTP URL, the database password) and the per-deployment values (`IDP_BASE_URL`, `TAG`, the
+bootstrap administrator); `compose.yml` stays as shipped. The idp runs with a read-only root file
+system, its port bound to loopback for the reverse proxy, the metrics listener commented out. Compose
+cannot health-check the idp itself (distroless: no shell, no HTTP client); probe `/readyz` from
+outside. All three use the project name `idp`, so they share volume names with a former
+`docker-compose.example.yml` deployment (now `compose/sqlite`).
+
+### Helm chart
+
+```sh
+kubectl create secret generic picoidp-secrets \
+  --from-literal=IDP_PASSWORD_PEPPER="$(openssl rand -base64 32)" \
+  --from-literal=IDP_KEY_ENCRYPTION_KEY="$(openssl rand -base64 32)" \
+  --from-literal=IDP_SMTP_URL='smtps://user:password@mail.example.com'
+helm install idp oci://harbor.rand0m.me/public/charts/picoidp --version <X.Y.Z> -f my-values.yaml
+```
+
+Start `my-values.yaml` from one of `helm/picoidp/examples/` (every value is explained in
+`helm/picoidp/values.yaml`). The chart version is the release without `v`; it runs the image of
+that release unless `image.tag` says otherwise.
+
+- **Secrets**: `secret.existingSecret` names a Secret whose keys are the variables
+  (`IDP_PASSWORD_PEPPER`, `IDP_KEY_ENCRYPTION_KEY`, `IDP_SMTP_URL`, during a rotation
+  `IDP_PASSWORD_PEPPER_PREVIOUS`); every key becomes a variable. Without it the chart creates the
+  Secret from `secret.values`, which has no defaults and refuses to render without the three.
+- **Database** (`database.type`): `sqlite` (default) puts `/data` on a PersistentVolumeClaim, kept
+  on `helm uninstall`. `postgres` with `database.postgres.cnpg.enabled` creates a CloudNativePG
+  `Cluster` (database and owner `idp`) and reads the URL from the Secret the operator generates
+  (`<release>-picoidp-db-app`, key `uri`); the operator must be installed first
+  ([installation](https://cloudnative-pg.io/documentation/current/installation_upgrade/)), else the
+  chart refuses to render. Without it, `database.postgres.existingSecret` and `secretKey` name your
+  own Secret holding the URL of an existing PostgreSQL.
+- **Replicas and upgrades**: the strategy is always `Recreate`, since a replica of the old version
+  must not run while the new one migrates. `replicaCount` above 1 is refused on SQLite. On
+  PostgreSQL it is supported: sessions, grants, signing keys and the purge jobs live in the
+  database (two replicas creating the same signing key or purging the same rows is harmless), but
+  the sign-in throttles, the sign-up mail cap and the approver-mail limit are per process, so N
+  replicas let an attacker try N times as often, and the metrics are per replica. A pod waiting for
+  a new CloudNativePG cluster restarts a few times until the database accepts connections.
+- **Pod**: uid 65532, read-only root file system, no capabilities, seccomp `RuntimeDefault`, no
+  service account token, an `emptyDir` on `/tmp`. Probes: startup and liveness on `/livez`,
+  readiness on `/readyz`. A changed `settings`, `env` or `secret.values` restarts the pods
+  (configuration is read once at start).
+- **Settings**: `settings` holds the settings file as YAML (`settings.example.yaml`), mounted at
+  `/config/settings.yaml`. Theme images from files are not supported by the chart: upload them in the
+  admin app.
+- **Ingress** (`ingress.enabled`): one rule per host of `baseURL` and `adminURL`. Set
+  `IDP_TRUSTED_PROXIES` (under `env`) to the ingress controller's pod range, and keep the `Host`
+  header (ingress-nginx and Traefik do).
+- **Metrics** (`metrics.enabled`): `IDP_METRICS_ADDR` on port 9090, on the Service only, never the
+  Ingress; `metrics.serviceMonitor.enabled` adds a Prometheus-operator `ServiceMonitor`.
+
+CI lints and renders the chart with each example file (job `helm:check`) and, on a release tag,
+pushes it (job `chart`).
 
 ## Build
 

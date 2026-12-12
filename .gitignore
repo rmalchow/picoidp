@@ -21,4 +21,5 @@ backend/internal/docs/dist/*
 # production build output and secrets (committed as *.example)
 deployment/out/
 deployment/.env
+deployment/compose/*/.env
 deployment/*.secret.env
