@@ -1,5 +1,5 @@
 {{define "passkey"}}{{with .Passkey}}
-<form method="post" action="/login/passkey" class="passkey" data-passkey="{{.JSON}}"{{with $.PasskeyHint}} data-passkey-hint="{{.}}"{{end}} hidden>
+<form method="post" action="/login/passkey" class="passkey" data-passkey="{{.JSON}}"{{with $.PasskeyHint}} data-passkey-hint="{{t .}}"{{end}}{{template "passkey-texts" "use"}} hidden>
   <input type="hidden" name="return" value="{{$.Return}}">
   <input type="hidden" name="state" value="{{.State}}">
   <input type="hidden" name="credential" value="">
@@ -8,8 +8,8 @@
 {{- if $.Another}}
   <input type="hidden" name="another" value="1">{{end}}
 {{- template "remember-fields" $}}
-  <p class="or"><span>or</span></p>
-  <button type="button" class="secondary">{{template "icon-key-round"}} Sign in with a passkey</button>
+  <p class="or"><span>{{t "common.or"}}</span></p>
+  <button type="button" class="secondary">{{template "icon-key-round"}} {{t "passkey.sign_in"}}</button>
   <p class="msg msg-error" data-passkey-error hidden></p>
 </form>
 <script src="/static/passkey.js" defer></script>

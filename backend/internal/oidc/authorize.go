@@ -126,6 +126,17 @@ func validChallenge(v string) bool {
 	return err == nil
 }
 
+// pkceOK reports whether the request's PKCE parameters are acceptable for client c: a valid S256
+// challenge, or none at all from a client that does not require PKCE (oidc-conformance design.md
+// Decision 1). A challenge or a method given is always held to S256, so switching PKCE off never
+// lets a client weaken the PKCE it does send.
+func pkceOK(c directory.Client, q url.Values) bool {
+	if !q.Has("code_challenge") && !q.Has("code_challenge_method") {
+		return !c.RequirePKCE
+	}
+	return validChallenge(q.Get("code_challenge")) && q.Get("code_challenge_method") == "S256"
+}
+
 // repeated reports a parameter given more than once (RFC 6749 section 3.1).
 func repeated(q url.Values) bool {
 	for _, v := range q {
@@ -187,13 +198,7 @@ func (s *Service) authorize(ctx context.Context, q url.Values, sessionFor func(a
 	r := &authRequest{client: c, redirectURI: q.Get("redirect_uri"), state: q.Get("state"), nonce: q.Get("nonce"), maxAge: -1}
 
 	// 2. Everything else, answered on the redirect URI.
-	var scopes []string
-	for sc := range strings.FieldsSeq(q.Get("scope")) {
-		if slices.Contains(knownScopes, sc) && !slices.Contains(scopes, sc) &&
-			(sc != "offline_access" || c.Allows(directory.GrantRefreshToken)) {
-			scopes = append(scopes, sc)
-		}
-	}
+	scopes := filterScopes(c, q.Get("scope"))
 	r.scope = strings.Join(scopes, " ")
 	prompts := strings.Fields(q.Get("prompt"))
 	r.promptNone, r.promptLogin = slices.Contains(prompts, "none"), slices.Contains(prompts, "login")
@@ -210,7 +215,7 @@ func (s *Service) authorize(ctx context.Context, q url.Values, sessionFor func(a
 		return r.fail(s.issuer, "unauthorized_client", ""), nil
 	case !slices.Contains(scopes, "openid"):
 		return r.fail(s.issuer, "invalid_scope", "scope must include openid"), nil
-	case !validChallenge(q.Get("code_challenge")) || q.Get("code_challenge_method") != "S256":
+	case !pkceOK(c, q):
 		return r.fail(s.issuer, "invalid_request", "code_challenge required (PKCE, S256)"), nil
 	case q.Has("request"):
 		return r.fail(s.issuer, "request_not_supported", ""), nil
@@ -228,16 +233,17 @@ func (s *Service) authorize(ctx context.Context, q url.Values, sessionFor func(a
 		}
 		r.maxAge = n
 	}
-	// The client's effective requirement, with mfa from acr_values; one that nothing could meet
-	// is refused without asking the user (sign-in-requirement design.md Decision 4), before any
-	// other check, the lengths below included.
+	// The client's effective requirement, with the second factor mfa in acr_values prefers
+	// (oidc-conformance design.md Decision 4); one that nothing could meet is refused without asking
+	// the user (sign-in-requirement design.md Decision 4), before any other check, the lengths below
+	// included.
 	pol, err := s.dir.Policy(ctx)
 	if err != nil {
 		return Result{}, err
 	}
 	req := requirementFor(pol, c)
 	if r.mfa {
-		req = req.WithMFA()
+		req = req.PreferMFA()
 	}
 	if req.Unmeetable() {
 		return r.fail(s.issuer, "access_denied", "no second factor is enabled for this application"), nil
@@ -303,44 +309,19 @@ func (s *Service) authorize(ctx context.Context, q url.Values, sessionFor func(a
 		}
 		return withParams(u, ChoiceParam, mark)
 	}
-	signIn := sess == nil || forced
-	// The session's stored factor kinds are judged against the requirement (sign-in-methods
-	// design.md Decision 3). A session that falls short steps up when its user holds a factor of
-	// the requirement's methods.
-	stepUp, needFactor := false, false
-	wantPasskey := slices.Equal(req.Methods, []string{directory.MethodPasskey})
-	if !signIn {
-		if !req.Meets(sess.Factors) {
-			ok, err := s.auth.HasFactor(ctx, sess.UserID, req)
-			if err != nil {
-				return Result{}, err
-			}
-			stepUp, needFactor = ok, !ok
-		}
-	}
-	switch {
-	case (signIn || stepUp || needFactor) && r.promptNone:
-		return r.fail(s.issuer, "login_required", ""), nil
-	case forced:
-		return Result{Outcome: SignIn, URL: keep(r.canonical), ClientName: c.Name, Forced: true}, nil
-	case signIn:
-		return Result{Outcome: SignIn, URL: keep(stepUpURL), ClientName: c.Name}, nil
-	case stepUp:
-		return Result{Outcome: StepUp, URL: keep(stepUpURL), ClientName: c.Name}, nil
-	case needFactor:
-		return Result{Outcome: SecondFactorNeeded, URL: keep(r.canonical), ClientName: c.Name, Passkey: wantPasskey}, nil
-	}
-
-	// 4. The gate.
-	ok, u, _, err := Admitted(s.db.WithContext(ctx), c, sess.UserID, now)
+	// 3 and 4: sign-in, step-up, enrolment and the gate, judged as for a device (signInStep).
+	stop, u, err := s.signInStep(ctx, c, sess, req, forced, keep(r.canonical), keep(stepUpURL), now)
 	if err != nil {
 		return Result{}, err
 	}
-	if !ok {
-		if r.promptNone {
+	if stop != nil {
+		switch {
+		case r.promptNone && stop.Outcome == Denied:
 			return r.fail(s.issuer, "access_denied", ""), nil
+		case r.promptNone:
+			return r.fail(s.issuer, "login_required", ""), nil
 		}
-		return Result{Outcome: Denied, URL: keep(r.canonical), ClientName: c.Name}, nil
+		return *stop, nil
 	}
 
 	// 5. The admin session needs a fresh proof, whatever the request says.
@@ -407,6 +388,63 @@ func (s *Service) authorize(ctx context.Context, q url.Values, sessionFor func(a
 	return Result{Outcome: Redirect, URL: withParams(r.redirectURI, kv...), ClientName: c.Name}, nil
 }
 
+// signInStep judges the session sess (nil: none) for client c under its effective requirement req
+// (device-code design.md Decision 6, shared by the authorization endpoint and the device
+// confirmation): a sign-in when there is no session or forced is set (Forced, to target); a session
+// that falls short of req steps up when its user holds a factor of req's methods (StepUp, to
+// stepUpTarget), else needs one (SecondFactorNeeded, to target); a user the client's gate refuses is
+// Denied (to target). A sign-in without a forced one goes to stepUpTarget. stop is nil when the
+// session goes on, with its user as admitted.
+func (s *Service) signInStep(ctx context.Context, c directory.Client, sess *auth.Session, req directory.Requirement,
+	forced bool, target, stepUpTarget string, now time.Time) (stop *Result, u directory.User, err error) {
+	signIn := sess == nil || forced
+	// The session's stored factor kinds are judged against the requirement (sign-in-methods
+	// design.md Decision 3). A session that falls short steps up when its user holds a factor of
+	// the requirement's methods.
+	stepUp, needFactor := false, false
+	wantPasskey := slices.Equal(req.Methods, []string{directory.MethodPasskey})
+	if !signIn && !req.Meets(sess.Factors) {
+		ok, err := s.auth.HasFactor(ctx, sess.UserID, req)
+		if err != nil {
+			return nil, u, err
+		}
+		// A second factor only preferred (acr_values=mfa) is not asked of a user who holds none:
+		// the session goes on as it is (oidc-conformance design.md Decision 4).
+		stepUp, needFactor = ok, !ok && !(req.Preferred && req.WithoutPreference().Meets(sess.Factors))
+	}
+	switch {
+	case forced:
+		return &Result{Outcome: SignIn, URL: target, ClientName: c.Name, Forced: true}, u, nil
+	case signIn:
+		return &Result{Outcome: SignIn, URL: stepUpTarget, ClientName: c.Name}, u, nil
+	case stepUp:
+		return &Result{Outcome: StepUp, URL: stepUpTarget, ClientName: c.Name}, u, nil
+	case needFactor:
+		return &Result{Outcome: SecondFactorNeeded, URL: target, ClientName: c.Name, Passkey: wantPasskey}, u, nil
+	}
+	ok, u, _, err := Admitted(s.db.WithContext(ctx), c, sess.UserID, now)
+	if err != nil {
+		return nil, u, err
+	}
+	if !ok {
+		return &Result{Outcome: Denied, URL: target, ClientName: c.Name}, u, nil
+	}
+	return nil, u, nil
+}
+
+// filterScopes is the scope of a request as granted to client c: the known scopes asked for, each
+// once, in the order asked, offline_access only for a client allowed refresh_token.
+func filterScopes(c directory.Client, scope string) []string {
+	var scopes []string
+	for sc := range strings.FieldsSeq(scope) {
+		if slices.Contains(knownScopes, sc) && !slices.Contains(scopes, sc) &&
+			(sc != "offline_access" || c.Allows(directory.GrantRefreshToken)) {
+			scopes = append(scopes, sc)
+		}
+	}
+	return scopes
+}
+
 // errNotCovered rolls back a code whose stored consent no longer covers its effective scopes.
 var errNotCovered = errors.New("oidc: consent does not cover the request")
 
@@ -442,7 +480,7 @@ func (s *Service) issueCode(tx *gorm.DB, r *authRequest, sess *auth.Session) (st
 	g := grant{
 		ID: uuid.Must(uuid.NewV7()), ClientID: r.client.ID, UserID: sess.UserID, SessionID: sess.ID,
 		Scope: r.scope, Nonce: r.nonce, RedirectURI: r.redirectURI, CodeChallenge: r.challenge,
-		CodeHash: hash(code), AuthTime: db.UTC(sess.AuthTime), AMR: sess.AMR, Factors: sess.Factors,
+		CodeHash: kek.Hash(code), AuthTime: db.UTC(sess.AuthTime), AMR: sess.AMR, Factors: sess.Factors,
 		ExpiresAt: now.Add(codeTTL), MaxExpiresAt: now.Add(codeTTL), CreatedAt: now, UpdatedAt: now,
 	}
 	return code, tx.Create(&g).Error

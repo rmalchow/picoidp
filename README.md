@@ -21,8 +21,8 @@ folder-based access control. The sign-in pages, a self-service profile app, an a
 documentation are all built into one binary. The rule is "when in doubt, leave it out": no LDAP or
 SAML, no federation, no sidecars.
 
-- **OpenID Connect**: authorization code with PKCE, refresh tokens, client credentials, revocation,
-  introspection, RP-initiated logout.
+- **OpenID Connect**: authorization code with PKCE, refresh tokens, client credentials, the device
+  flow for command-line tools and TVs, revocation, introspection, RP-initiated logout.
 - **Sign-in**: passwords, authenticator apps (TOTP), passkeys, recovery codes; MFA or passkeys can
   be required globally or per client. Optional self sign-up, with or without approval.
 - **Directory and access**: users, groups and clients live in folders. Permissions (`read`, `write`,
@@ -30,10 +30,13 @@ SAML, no federation, no sidecars.
   administration can be delegated per department.
 - **Who may sign in**: each client lists the users and groups admitted to it.
 - **Theming**: logo, texts, accent colour and background, for everyone or per client.
+- **Languages**: the sign-in pages, both apps and every email in English, German, Spanish, French,
+  Japanese, Korean and Simplified Chinese (all but English and German machine-translated, native
+  review pending: `i18n/README.md`).
 - **Audit log** of every change, with actor and target.
 - **Configuration as code**: environment variables, plus an optional settings file that pins
   sign-in policy and theming.
-- Image: `harbor.rand0m.me/public/picoidp:<version>` (distroless, about 11 MB to download).
+- Image: `harbor.rand0m.me/public/picoidp:<version>` (distroless, about 12 MB to download).
 - Documentation: served by every instance at `/docs/`; sources in `docs/admin` and `docs/users`.
 
 ## Screenshots
@@ -50,9 +53,11 @@ SAML, no federation, no sidecars.
 ## Getting started
 
 [**Quickstart**](docs/quickstart.md): run it with Docker Compose behind your reverse proxy, in
-four steps. More (a separate admin host, PostgreSQL/MariaDB, preconfigured themes and sign-in
-policy, backups, upgrades): [`deployment/README.md`](deployment/README.md) and `/docs/admin/` on
-your instance.
+four steps. Ready-made deployments in [`deployment/`](deployment/README.md): Docker Compose on SQLite,
+PostgreSQL or MariaDB (`deployment/compose/`), and a Helm chart for Kubernetes
+(`oci://harbor.rand0m.me/public/charts/picoidp`, SQLite or PostgreSQL). More (a separate admin
+host, preconfigured themes and sign-in policy, backups, upgrades): `deployment/README.md` and
+`/docs/admin/` on your instance.
 
 ## Development
 

@@ -1,0 +1,21 @@
+{{define "subject"}}Una cuenta nueva en {{.Issuer}} está pendiente de su aprobación{{end}}
+{{define "body"}}Hola {{.Name}}:
+
+¡Una persona nueva quiere unirse! {{.NewName}} (nombre de usuario {{.Username}},
+{{.Email}}) ha creado una cuenta en {{.Issuer}}, en la carpeta
+{{.Folder}}. Podrá iniciar sesión en cuanto alguien la apruebe.
+
+Puede aprobar o rechazar la cuenta aquí:
+
+{{.Link}}
+
+Puede que haya más personas esperando. Encontrará todo lo que está
+pendiente de su aprobación aquí:
+
+{{.ListLink}}
+
+Recibe este correo porque puede cambiar cuentas en esa carpeta.
+
+Gracias por ocuparse de ello,
+{{.Issuer}}
+{{end}}

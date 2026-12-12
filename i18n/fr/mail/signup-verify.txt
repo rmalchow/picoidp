@@ -1,0 +1,18 @@
+{{define "subject"}}Veuillez confirmer votre adresse e-mail pour {{.Issuer}}{{end}}
+{{define "body"}}Bonjour,
+
+Merci de votre inscription sur {{.Issuer}} ! Pour terminer la création
+de votre compte, veuillez confirmer que cette adresse vous appartient
+en ouvrant ce lien dans les 24 heures :
+
+{{.Link}}
+
+Vous choisirez ensuite votre mot de passe, et tout sera prêt.
+
+Cette inscription ne vient pas de vous ? Quelqu'un a sans doute saisi votre
+adresse par erreur. Ignorez simplement cet e-mail : aucun compte
+n'est créé.
+
+Cordialement,
+{{.Issuer}}
+{{end}}

@@ -1,6 +1,6 @@
 import {
   ArrowRight, Ban, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Copy, CornerDownRight, Download, Ellipsis, ExternalLink, Fingerprint, Folder, FolderInput,
-  FolderOpen, Inbox, Info, KeyRound, LayoutDashboard, ListFilter, Lock, LogOut, Mail, Menu, Moon, Pencil, Plug, Plus, Recycle, RefreshCw, RotateCcw, RotateCw, ScrollText,
+  FolderOpen, Inbox, Info, KeyRound, Languages, LayoutDashboard, ListFilter, Lock, LogOut, Mail, Menu, Moon, Pencil, Plug, Plus, Recycle, RefreshCw, RotateCcw, RotateCw, ScrollText,
   Search, Settings, Shield, Smartphone, Sun, Trash, Upload, User, Users, X,
   type IconNode,
 } from 'lucide';
@@ -14,6 +14,7 @@ export const ICONS = {
   upload: Upload,
   delete: Trash,
   check: Check,
+  languages: Languages,
   x: X,
   sun: Sun,
   moon: Moon,

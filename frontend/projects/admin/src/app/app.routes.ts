@@ -1,6 +1,7 @@
 import { inject } from '@angular/core';
 import { type CanActivateFn, Router, type Routes } from '@angular/router';
 import { AdminApi, type Session } from './admin-api';
+import { t } from './i18n';
 import { holdsWholeDirectory, writesRootFolder } from './rules';
 
 /** A guard admitting a caller whose session roots satisfy rule; others go to the Overview. */
@@ -22,22 +23,22 @@ const writesRoot = rootGuard(writesRootFolder);
 const list = () => import('./object-list').then((m) => m.ObjectList);
 const create = () => import('./create-page').then((m) => m.CreatePage);
 export const routes: Routes = [
-  { path: '', pathMatch: 'full', title: 'Overview · Administration', loadComponent: () => import('./overview').then((m) => m.Overview) },
-  { path: 'approvals', title: 'Pending approvals · Administration', loadComponent: () => import('./approvals').then((m) => m.Approvals) },
-  { path: 'users', title: 'Users · Administration', loadComponent: list, data: { kind: 'user' } },
-  { path: 'users/new', title: 'New user · Administration', loadComponent: create, data: { kind: 'user' } },
-  { path: 'groups', title: 'Groups · Administration', loadComponent: list, data: { kind: 'group' } },
-  { path: 'groups/new', title: 'New group · Administration', loadComponent: create, data: { kind: 'group' } },
-  { path: 'clients', title: 'Clients · Administration', loadComponent: list, data: { kind: 'client' } },
-  { path: 'clients/new', title: 'New client · Administration', loadComponent: create, data: { kind: 'client' } },
-  { path: 'folders', title: 'Folders · Administration', loadComponent: list, data: { kind: 'folder' } },
-  { path: 'folders/new', title: 'New folder · Administration', loadComponent: create, data: { kind: 'folder' } },
+  { path: '', pathMatch: 'full', title: () => t('shell.title_overview'), loadComponent: () => import('./overview').then((m) => m.Overview) },
+  { path: 'approvals', title: () => t('shell.title_approvals'), loadComponent: () => import('./approvals').then((m) => m.Approvals) },
+  { path: 'users', title: () => t('shell.title_users'), loadComponent: list, data: { kind: 'user' } },
+  { path: 'users/new', title: () => t('shell.title_new_user'), loadComponent: create, data: { kind: 'user' } },
+  { path: 'groups', title: () => t('shell.title_groups'), loadComponent: list, data: { kind: 'group' } },
+  { path: 'groups/new', title: () => t('shell.title_new_group'), loadComponent: create, data: { kind: 'group' } },
+  { path: 'clients', title: () => t('shell.title_clients'), loadComponent: list, data: { kind: 'client' } },
+  { path: 'clients/new', title: () => t('shell.title_new_client'), loadComponent: create, data: { kind: 'client' } },
+  { path: 'folders', title: () => t('shell.title_folders'), loadComponent: list, data: { kind: 'folder' } },
+  { path: 'folders/new', title: () => t('shell.title_new_folder'), loadComponent: create, data: { kind: 'folder' } },
   { path: 'objects/:id', pathMatch: 'full', redirectTo: 'objects/:id/attributes' },
-  { path: 'objects/:id/:tab', title: 'Administration', loadComponent: () => import('./object-pane').then((m) => m.ObjectPane) },
-  { path: 'search', title: 'Search · Administration', loadComponent: () => import('./search').then((m) => m.Search) },
-  { path: 'audit', title: 'Audit log · Administration', canActivate: [wholeLog], loadComponent: () => import('./audit-page').then((m) => m.AuditPage) },
-  { path: 'statistics', title: 'Sign-in statistics · Administration', canActivate: [wholeLog], loadComponent: () => import('./stats-page').then((m) => m.StatsPage) },
+  { path: 'objects/:id/:tab', title: () => t('shell.administration'), loadComponent: () => import('./object-pane').then((m) => m.ObjectPane) },
+  { path: 'search', title: () => t('shell.title_search'), loadComponent: () => import('./search').then((m) => m.Search) },
+  { path: 'audit', title: () => t('shell.title_audit'), canActivate: [wholeLog], loadComponent: () => import('./audit-page').then((m) => m.AuditPage) },
+  { path: 'statistics', title: () => t('shell.title_statistics'), canActivate: [wholeLog], loadComponent: () => import('./stats-page').then((m) => m.StatsPage) },
   { path: 'settings', pathMatch: 'full', redirectTo: 'settings/sign-in' },
-  { path: 'settings/:tab', title: 'Settings · Administration', canActivate: [writesRoot], loadComponent: () => import('./settings-page').then((m) => m.SettingsPage) },
+  { path: 'settings/:tab', title: () => t('shell.title_settings'), canActivate: [writesRoot], loadComponent: () => import('./settings-page').then((m) => m.SettingsPage) },
   { path: '**', redirectTo: '' },
 ];

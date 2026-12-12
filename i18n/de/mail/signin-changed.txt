@@ -1,0 +1,17 @@
+{{define "subject"}}Ihre Anmeldeeinstellungen auf {{.Issuer}} wurden geändert{{end}}
+{{define "body"}}Hallo {{.Name}},
+
+nur ein kurzer Hinweis: Die Anmeldeeinstellungen Ihres Kontos
+„{{.Username}}“ auf {{.Issuer}} wurden geändert, zum Beispiel ein neues
+Passwort oder ein zweiter Faktor. Zu Ihrer Sicherheit wurden alle
+anderen Sitzungen Ihres Kontos abgemeldet.
+
+Waren Sie das? Dann ist nichts weiter zu tun.
+
+Falls nicht, wenden Sie sich bitte so bald wie möglich an eine Person
+mit administrativen Berechtigungen, damit sie Ihnen hilft, Ihr Konto zu
+sichern.
+
+Viele Grüße
+{{.Issuer}}
+{{end}}

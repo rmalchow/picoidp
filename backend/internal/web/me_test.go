@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 
 	"gitlab.rand0m.me/share/idp/backend/internal/access"
@@ -190,6 +191,47 @@ func TestMe(t *testing.T) {
 			t.Errorf("other session ended: %d", resp.StatusCode)
 		}
 
+		// Her language: My profile starts in her browser's language; one she chooses is stored as hers
+		// and kept as the browser's pick only while it differs from the browser's default; the update
+		// time stays (language-pick).
+		prior := mustUser(t, dir, users["alice"].ID)
+		if b := pageOf(s.call(t, "GET", "/profile/security", alice, "", nil, "Accept-Language", "de-AT")); b != `<html lang="de" dir="ltr"><app-root></app-root></html>` {
+			t.Errorf("start language: %s", b)
+		}
+		for _, c := range pickCases {
+			hdr := []string{"Accept-Language", c.accept}
+			if c.held != "" {
+				hdr = append(hdr, "Cookie", cookieName+"="+alice+"; "+langCookie+"="+c.held)
+			}
+			resp := s.call(t, "PATCH", "/api/me", alice, js, []byte(`{"locale":"`+c.chosen+`"}`), hdr...)
+			got := pickOutcome(resp)
+			if p := decodeBody[profileOut](t, resp); resp.StatusCode != 200 || got != c.want || p.Language != c.chosen {
+				t.Errorf("%s: %d, cookie %q, language %q", c.what, resp.StatusCode, got, p.Language)
+			}
+			if u := mustUser(t, dir, users["alice"].ID); u.Locale != c.chosen || !u.UpdatedAt.Equal(prior.UpdatedAt) {
+				t.Errorf("%s: stored %q, updated %v -> %v", c.what, u.Locale, prior.UpdatedAt, u.UpdatedAt)
+			}
+		}
+		// Her stored language decides no app: without the pick the browser's language does, and
+		// GET /api/me says so; with the pick, the pick.
+		s.call(t, "PATCH", "/api/me", alice, js, []byte(`{"locale":"de"}`), "Accept-Language", "en")
+		if b := pageOf(s.call(t, "GET", "/profile/", alice, "", nil, "Accept-Language", "en")); b != `<html lang="en" dir="ltr"><app-root></app-root></html>` {
+			t.Errorf("stored language decided the app: %s", b)
+		}
+		if p := decodeBody[profileOut](t, s.call(t, "GET", "/api/me", alice, "", nil, "Accept-Language", "en")); p.Language != "en" {
+			t.Errorf("GET /api/me language without a pick: %q", p.Language)
+		}
+		picked := []string{"Accept-Language", "en", "Cookie", cookieName + "=" + alice + "; " + langCookie + "=de"}
+		if b := pageOf(s.call(t, "GET", "/profile/", alice, "", nil, picked...)); b != `<html lang="de" dir="ltr"><app-root></app-root></html>` {
+			t.Errorf("picked language: %s", b)
+		}
+		if p := decodeBody[profileOut](t, s.call(t, "GET", "/api/me", alice, "", nil, picked...)); p.Language != "de" {
+			t.Errorf("GET /api/me language with a pick: %q", p.Language)
+		}
+		if resp := s.call(t, "PATCH", "/api/me", alice, js, []byte(`{"locale":"pt"}`)); resp.StatusCode != 422 || decodeBody[apiErr](t, resp).Field != "locale" {
+			t.Errorf("unoffered: %d", resp.StatusCode)
+		}
+
 		// Sessions: bob's id ends nothing; her own current one clears the cookie (below).
 		bobSessions := decodeBody[[]sessionOut](t, s.call(t, "GET", "/api/me/sessions", bob, "", nil))
 		if resp := s.call(t, "DELETE", "/api/me/sessions/"+bobSessions[0].ID.String(), alice, "", nil); resp.StatusCode != 204 {
@@ -250,3 +292,15 @@ func TestMe(t *testing.T) {
 		}
 	})
 }
+
+func mustUser(t *testing.T, dir *directory.Service, id uuid.UUID) directory.User {
+	t.Helper()
+	u, err := dir.User(context.Background(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return u
+}
+
+// pageOf is a response's body as a string.
+func pageOf(resp *http.Response) string { return body(resp) }

@@ -1,13 +1,17 @@
 import type { LoginTheme, ThemeField, ThemeImage, ThemeText } from './admin-api';
+import { t } from './i18n';
 
 /**
  * The built-in look (admin-theming-ui design Decision 10): backend/internal/web/theme.go's
  * builtinWordmark and builtinHeading, and static/idp.css's light --color-primary. What a field shows
- * when no theme sets it; the built-in look has no message.
+ * when no theme sets it; the built-in look has no message. The heading, like the sign-in page's, is in
+ * the current language (a getter: the language changes at run time).
  */
 export const BUILT_IN: Readonly<Record<ThemeText, string>> = {
   wordmark: 'PicoIDP',
-  heading: 'Sign in',
+  get heading() {
+    return t('theme.builtin_heading');
+  },
   message: '',
   accent: '#0b5cad',
   font: 'roboto-condensed',
@@ -27,7 +31,7 @@ export const FONTS: readonly { value: string; family: string }[] = [
  */
 export function fontStack(font: string): string {
   const head = FONTS.find((f) => f.value === font)?.family ?? 'Roboto Condensed';
-  return `'${head}', 'Noto Sans Hebrew', 'Noto Sans SC', 'Noto Sans TC', system-ui, sans-serif`;
+  return `'${head}', 'Noto Sans Hebrew', system-ui, sans-serif`;
 }
 
 /** The theme's values as a form edits them, and as the preview draws them. */

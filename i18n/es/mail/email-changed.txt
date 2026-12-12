@@ -1,0 +1,16 @@
+{{define "subject"}}Se ha cambiado la dirección de correo electrónico de su cuenta en {{.Issuer}}{{end}}
+{{define "body"}}Hola {{.Name}}:
+
+Queremos informarle de que se ha cambiado la dirección de correo
+electrónico de su cuenta «{{.Username}}» en {{.Issuer}}. A partir de
+ahora, los correos sobre su cuenta se enviarán a la nueva dirección en
+lugar de a esta.
+
+Si lo esperaba, no tiene que hacer nada más.
+
+Si no es así, póngase en contacto con la administración para que
+compruebe lo que ha ocurrido y lo solucione.
+
+Saludos cordiales,
+{{.Issuer}}
+{{end}}

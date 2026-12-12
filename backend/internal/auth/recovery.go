@@ -90,7 +90,7 @@ func (s *Service) IssueRecoveryCodes(ctx context.Context, cur *Current) ([]strin
 	if err != nil {
 		return nil, err
 	}
-	s.SettingsChanged(cur.User)
+	s.SettingsChanged(cur.User, "")
 	return codes, nil
 }
 

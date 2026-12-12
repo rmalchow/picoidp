@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, inject, input, output, signal } fro
 import { Dismiss, Icon } from '@idp/kit';
 import type { ListObj, Permission, Ref } from './admin-api';
 import { Chip } from './chip';
+import { T, t } from './i18n';
 import { Picker } from './picker';
 
 /**
@@ -13,27 +14,27 @@ import { Picker } from './picker';
  */
 @Component({
   selector: 'idp-folder-field',
-  imports: [Chip, Icon, Picker],
+  imports: [Chip, Icon, Picker, T],
   changeDetection: ChangeDetectionStrategy.OnPush,
   hostDirectives: [Dismiss],
   template: `
     @if (readonly()) {
-      <div class="box ro" role="group" [attr.aria-label]="label() + ': ' + (value()?.name ?? placeholder())">
+      <div class="box ro" role="group" [attr.aria-label]="'ffield.value' | t: { label: shownLabel(), value: value()?.name ?? shownPlaceholder() }">
         @if (value(); as v) { <idp-chip [obj]="v" size="inline" kindHint="folder" [link]="false" /> }
-        @else { <span class="empty">{{ placeholder() }}</span> }
+        @else { <span class="empty">{{ shownPlaceholder() }}</span> }
       </div>
     } @else if (value(); as v) {
       @if (!searching()) {
-        <div class="box" role="button" tabindex="0" [attr.aria-label]="label() + ': ' + v.name + '. Change'" (click)="searching.set(true)" (keydown.enter)="searching.set(true)">
+        <div class="box" role="button" tabindex="0" [attr.aria-label]="'ffield.change' | t: { label: shownLabel(), value: v.name ?? '' }" (click)="searching.set(true)" (keydown.enter)="searching.set(true)">
           <idp-chip [obj]="v" size="inline" kindHint="folder" [link]="false" />
           <span class="grow"></span>
-          <button type="button" class="icon-btn" [attr.aria-label]="'Clear ' + label()" title="Clear" (click)="$event.stopPropagation(); cleared.emit()"><idp-icon name="x" /></button>
+          <button type="button" class="icon-btn" [attr.aria-label]="'ffield.clear' | t: { label: shownLabel() }" [title]="'ffield.clear_title' | t" (click)="$event.stopPropagation(); cleared.emit()"><idp-icon name="x" /></button>
         </div>
       } @else {
-        <idp-picker [label]="label()" placeholder="Search folders…" [kinds]="['folder']" [need]="need()" [refusal]="refusal()" [browsable]="false" [autofocus]="true" (picked)="pick($event)" />
+        <idp-picker [label]="shownLabel()" [placeholder]="'ffield.search' | t" [kinds]="['folder']" [need]="need()" [refusal]="refusal()" [browsable]="false" [autofocus]="true" (picked)="pick($event)" />
       }
     } @else {
-      <idp-picker [label]="label()" [placeholder]="placeholder()" [kinds]="['folder']" [need]="need()" [refusal]="refusal()" [browsable]="false" (picked)="pick($event)" />
+      <idp-picker [label]="shownLabel()" [placeholder]="shownPlaceholder()" [kinds]="['folder']" [need]="need()" [refusal]="refusal()" [browsable]="false" (picked)="pick($event)" />
     }
   `,
   styles: `
@@ -52,11 +53,14 @@ import { Picker } from './picker';
 })
 export class FolderField {
   readonly value = input<Ref | null>(null);
-  readonly label = input('Folder');
+  /** The field's name; "Folder" when unset. */
+  readonly label = input('');
   readonly need = input<Permission>('read');
-  readonly refusal = input('You may not pick this folder');
+  /** Tooltip of a folder lacking `need`; the picker's own when unset. */
+  readonly refusal = input('');
   readonly readonly = input(false);
-  readonly placeholder = input('No folder selected');
+  /** Shown without a folder; "No folder selected" when unset. */
+  readonly placeholder = input('');
   readonly picked = output<ListObj>();
   readonly cleared = output<void>();
   /** Searching for another folder while one is set; ends with a pick or when focus leaves. */
@@ -64,6 +68,14 @@ export class FolderField {
 
   constructor() {
     inject(Dismiss).dismissed.subscribe(() => this.searching.set(false));
+  }
+
+  protected shownLabel(): string {
+    return this.label() || t('kind.folder');
+  }
+
+  protected shownPlaceholder(): string {
+    return this.placeholder() || t('ffield.none');
   }
 
   protected pick(o: ListObj): void {

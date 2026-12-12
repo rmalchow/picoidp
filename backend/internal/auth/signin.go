@@ -219,7 +219,7 @@ func (s *Service) goSignInCode(ctx context.Context, st flowState, requester Requ
 				return
 			}
 		}
-		s.sendCode(ctx, u.User, st.F, PurposeSignIn, addr)
+		s.sendCode(ctx, u.User, st.F, PurposeSignIn, addr, requester.Lang)
 	})
 }
 
@@ -386,7 +386,7 @@ func (s *Service) SetNewPassword(ctx context.Context, flow, password string, req
 	if err != nil {
 		return Outcome{}, st.R, err
 	}
-	s.SettingsChanged(u)
+	s.SettingsChanged(u, requester.Lang)
 	st.A, st.L = unionMethods(st.A, "pwd"), string(directory.Factors(st.L).With(directory.FactorPassword))
 	if st.E == EnrolPassword {
 		st.E = ""

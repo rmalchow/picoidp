@@ -1,0 +1,15 @@
+{{define "subject"}}Buenas noticias: su cuenta en {{.Issuer}} ha sido aprobada{{end}}
+{{define "body"}}Hola {{.Name}}:
+
+Buenas noticias: su cuenta «{{.Username}}» en {{.Issuer}} ha sido
+aprobada y ya puede iniciar sesión:
+
+{{.Link}}
+
+Use su nombre de usuario o esta dirección de correo electrónico. Si
+todavía no tiene contraseña, primero le enviaremos un código breve a
+esta dirección y después elegirá una.
+
+Le damos la bienvenida,
+{{.Issuer}}
+{{end}}

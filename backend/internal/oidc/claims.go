@@ -25,6 +25,10 @@ func (s *Service) scopeClaims(ctx context.Context, tx *gorm.DB, c directory.Clie
 		if u.FamilyName != "" {
 			m["family_name"] = u.FamilyName
 		}
+		if u.Locale != "" {
+			m["locale"] = u.Locale
+		}
+		m["updated_at"] = u.UpdatedAt.Unix()
 		d, err := s.dir.AvatarDigest(ctx, u.ID)
 		if err != nil {
 			return nil, err

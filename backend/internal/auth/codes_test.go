@@ -40,10 +40,10 @@ func (f *fixture) lastCode(t *testing.T) string {
 		t.Fatal("no mail sent")
 	}
 	m := f.mail.sent[len(f.mail.sent)-1]
-	if m.Template != mail.Code || len(m.Data["Code"]) != 9 {
-		t.Fatalf("last mail %s %v", m.Template, len(m.Data["Code"]))
+	if m.Template != mail.Code || len(field(m, "Code")) != 9 {
+		t.Fatalf("last mail %s %v", m.Template, len(field(m, "Code")))
 	}
-	return m.Data["Code"]
+	return field(m, "Code")
 }
 
 // wrongCode is a well-formed mail code other than code, so it is counted and compared.
@@ -179,7 +179,7 @@ func TestCodeWindow(t *testing.T) {
 			t.Fatal(err)
 		}
 		m := f.mail.sent[0]
-		if m.Template != mail.Welcome || m.Data["Link"] != "https://www.idp.acmealias.org/login" || m.Data["Code"] != "" {
+		if m.Template != mail.Welcome || field(m, "Link") != "https://www.idp.acmealias.org/login" || field(m, "Code") != "" {
 			t.Errorf("mail %+v", m)
 		}
 		var evs []directory.AuditEvent

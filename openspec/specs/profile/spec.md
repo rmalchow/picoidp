@@ -20,7 +20,9 @@ hidden on a narrow window; in the dark colour scheme a theme's logo on a light p
 user's avatar and display name as one button that opens a menu offering, in this order, "Administration"
 linking to the profile's `admin_url` and carrying the picked theme, only when the profile carries one, a
 switch to the other colour theme labelled by the theme it switches to, and, set apart and last, "Sign
-out", which ends the session for My profile and lands on the sign-in page; the top bar SHALL hold no other link to the admin app. When the
+out", which ends the session for My profile and lands on the sign-in page; the top bar SHALL hold no other link to the admin app. Before
+that button the top bar SHALL show the language menu (platform, App languages), storing a choice through
+`PATCH /api/me`. When the
 self-service API answers 401, the app SHALL send the browser to `/login` with the current path as the
 return target.
 `GET /account` SHALL redirect to `/profile/`.
@@ -89,17 +91,30 @@ return target.
 - **WHEN** alice opens each of the four sections in turn
 - **THEN** each starts with its name as the page headline, in the same size, weight and position
 
+#### Scenario: Language chosen in My profile
+- **WHEN** alice, reading My profile in English, chooses "Deutsch" in the top bar's language menu
+- **THEN** the sections, menus and buttons turn German without a reload, and `PATCH /api/me` carries `{"locale":"de"}`
+
 ### Requirement: Profile app responses
 Every response of the profile app SHALL carry `X-Content-Type-Options: nosniff`, `Referrer-Policy:
 no-referrer` and a Content-Security-Policy that allows scripts, fonts and connections only from the idp
 itself, images from the idp itself and from `data:` and `blob:` URLs, and no plugins; the app SHALL NOT be
 framed (`frame-ancestors 'none'`).
 The entry page SHALL be sent with `Cache-Control: no-store`; files whose name carries a content hash SHALL
-be cacheable for a year as immutable.
+be cacheable for a year as immutable. Scripts and stylesheets SHALL be sent compressed when the request
+accepts gzip.
 
 #### Scenario: Entry page
 - **WHEN** a signed-in user loads `/profile/apps`
 - **THEN** the response carries `Cache-Control: no-store` and a Content-Security-Policy containing `frame-ancestors 'none'`
+
+#### Scenario: Compressed script
+- **WHEN** a hashed script of the profile app is requested with `Accept-Encoding: gzip, br`
+- **THEN** the response carries `Content-Encoding: gzip`, `Vary: Accept-Encoding` and `Cache-Control: public, max-age=31536000, immutable`
+
+#### Scenario: Compression refused
+- **WHEN** the same script is requested with `Accept-Encoding: gzip;q=0`
+- **THEN** the response is the script uncompressed
 
 ### Requirement: Self-service API
 Every endpoint under `/api/me/` SHALL act only on the user of the browser's session for My profile,
@@ -148,16 +163,20 @@ be bounded by its own rules.
 
 ### Requirement: Own profile
 `GET /api/me` SHALL return the caller's id, username, email, whether the email is verified, display name, given name, family name, the
-URL of their avatar or none, the list of fields the caller may change, the server's version, and `brand`: the default
-theme's wordmark (empty when unset) and the URL of its logo (none without one); that list SHALL NOT contain
-the email. It SHALL also return
+URL of their avatar or none, the list of fields the caller may change, the server's version, `brand`: the default
+theme's wordmark (empty when unset) and the URL of its logo (none without one), and `language`, the app's
+language for the requesting browser (platform, App languages); that list SHALL NOT contain the email. It SHALL also return
 `admin_url`, the absolute URL of the admin app, when the caller holds at least one ACL entry through any of
 their principals, and SHALL omit it otherwise. `PATCH /api/me` SHALL apply the
 fields it carries under the self-service rule of access-control: an update containing any field the caller
 may not change SHALL be refused with 403 as a whole. An update that would change the caller's email
 SHALL be refused that way whatever the caller holds, naming the field. Values SHALL be validated by the directory's rules, a
 refused value named by field, a uniqueness conflict answered with 409. A successful update SHALL be
-recorded with the caller as actor and SHALL return the updated profile.
+recorded with the caller as actor and SHALL return the updated profile. `PATCH /api/me` SHALL also accept `locale`,
+the caller's language, which needs no permission: an offered language SHALL be stored as the user's
+language (authentication, Language of a user) and kept as the browser's pick as a pick on a page is
+(authentication, Language picker), and the response's `language` SHALL be it; any other value SHALL be
+refused with 422 naming `locale`.
 
 #### Scenario: Own names
 - **WHEN** `alice`, holding no entry, patches her display name to `Alice Smith`
@@ -194,6 +213,22 @@ recorded with the caller as actor and SHALL return the updated profile.
 #### Scenario: Brand
 - **WHEN** the default theme has the wordmark `ACME` and a logo, and alice requests `GET /api/me`
 - **THEN** the response carries `brand` with `wordmark` `ACME` and a `logo_url` under `/theme/default/logo` with a version parameter
+
+#### Scenario: Own language
+- **WHEN** alice, holding no entry, patches `{"locale":"de"}` from a browser sending `Accept-Language: en`
+- **THEN** the response is her profile with `language` `de`, her language is `de`, her update time is unchanged, no event is recorded, and the response sets `__Host-idp_lang=de`
+
+#### Scenario: Browser's own language chosen
+- **WHEN** alice patches `{"locale":"en"}` from a browser sending `Accept-Language: en` and holding `__Host-idp_lang=de`
+- **THEN** her language is `en` and the response deletes `__Host-idp_lang`
+
+#### Scenario: Language of the browser, not the account
+- **WHEN** alice, whose language is `de`, requests `GET /api/me` from a browser without a pick sending `Accept-Language: en`
+- **THEN** the response carries `language` `en`
+
+#### Scenario: Unoffered language
+- **WHEN** alice patches `{"locale":"fr"}`
+- **THEN** the request is refused with 422 naming `locale`, and her language is unchanged
 
 ### Requirement: Own avatar
 `PUT /api/me/avatar` SHALL take an image as the request body, declared by its content type, and store it as

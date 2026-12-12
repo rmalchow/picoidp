@@ -1,10 +1,10 @@
 ---
 title: Example deployments
-description: Four complete deployment sketches, from a single SQLite host to a public sign-up setup, each with its upsides and downsides.
+description: Five complete deployment sketches, from a single SQLite host to a public sign-up setup and Kubernetes, each with its upsides and downsides.
 order: 9
 ---
 
-All examples use `idp.example.com` and keep secrets in an untracked `.env` next to the compose file:
+All examples use `idp.example.com`. The Compose examples (1 to 4) keep secrets in an untracked `.env` next to the compose file; the Kubernetes example (5) keeps them in a Secret:
 
 ```sh
 IDP_PASSWORD_PEPPER=…        # openssl rand -base64 32
@@ -293,3 +293,66 @@ can refuse it (**Code by mail: Refuse**).
 - The directory fills with inactive accounts; there is no automatic clean-up of unused users.
 - Mail deliverability becomes critical: sign-up, sign-in codes and forgotten passwords depend on it
   entirely.
+
+## 5. Kubernetes with Helm and CloudNativePG
+
+For a team that runs everything on Kubernetes and wants PostgreSQL managed by an operator.
+
+Prerequisites: the [CloudNativePG operator](https://cloudnative-pg.io/documentation/current/installation_upgrade/)
+and an ingress controller that keeps the `Host` header (ingress-nginx, Traefik).
+
+```sh
+kubectl create secret generic picoidp-secrets \
+  --from-literal=IDP_PASSWORD_PEPPER="$(openssl rand -base64 32)" \
+  --from-literal=IDP_KEY_ENCRYPTION_KEY="$(openssl rand -base64 32)" \
+  --from-literal=IDP_SMTP_URL='smtps://idp:…@mail.example.com'
+```
+
+```yaml
+# values.yaml (as deployment/helm/picoidp/examples/values-postgres-cnpg.yaml)
+baseURL: https://idp.example.com
+replicaCount: 2
+env:
+  IDP_TRUSTED_PROXIES: 10.42.0.0/16      # the ingress controller's pod range
+  IDP_BOOTSTRAP_ADMIN_USERNAME: admin
+  IDP_BOOTSTRAP_ADMIN_EMAIL: admin@example.com
+secret:
+  existingSecret: picoidp-secrets
+database:
+  type: postgres
+  postgres:
+    cnpg:
+      enabled: true
+      instances: 2
+      storage:
+        size: 5Gi
+metrics:
+  enabled: true
+ingress:
+  enabled: true
+  className: nginx
+  tls:
+    - secretName: idp-tls
+      hosts: [idp.example.com]
+```
+
+```sh
+helm install idp oci://harbor.rand0m.me/public/charts/picoidp --version <X.Y.Z> -f values.yaml
+```
+
+Upsides:
+
+- No database to run by hand: the operator creates the database, its owner and the Secret the idp
+  reads, and takes care of PostgreSQL failover.
+- Two idp replicas keep sign-in up while a node drains.
+- The same values file, kept in Git, recreates the deployment.
+
+Downsides:
+
+- More moving parts: the operator and its backups need looking after
+  ([Operations](/docs/admin/operations/#on-kubernetes-helm-chart)).
+- Upgrades are still a short full stop (strategy `Recreate`), replicas or not.
+- Sign-in throttles count per replica: two replicas allow about twice the guesses
+  ([Several replicas](/docs/admin/security/#several-replicas)).
+- Without CloudNativePG, use `database.postgres.existingSecret` with your own PostgreSQL, or SQLite
+  (one replica).

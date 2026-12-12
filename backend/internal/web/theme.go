@@ -3,8 +3,6 @@ package web
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"math"
@@ -17,29 +15,30 @@ import (
 	"github.com/google/uuid"
 
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
+	"gitlab.rand0m.me/share/idp/backend/internal/i18n"
+	"gitlab.rand0m.me/share/idp/backend/internal/kek"
+	"gitlab.rand0m.me/share/idp/backend/internal/oidc"
 )
 
-// The built-in look's texts, shown where no theme sets them.
-const (
-	builtinWordmark = "PicoIDP"
-	builtinHeading  = "Sign in"
-)
+// The built-in look's wordmark, shown where no theme sets one, in every language; the built-in
+// heading is the catalog's (i18n-sign-in design.md Decision 9).
+const builtinWordmark = "PicoIDP"
 
 // pageTheme is what the templates show of the merged theme (login-theming design.md Decision 6).
 type pageTheme struct {
-	Wordmark     string // never empty: the theme's, else "PicoIDP"; the title and the logo's text alternative
-	WordmarkText string // the theme's own wordmark, shown as text beside the logo; "" when the theme sets none
-	Heading      string // never empty: the theme's, else "Sign in"
-	Message      string // "" for none
-	Logo         string // "/theme/{key}/logo?v=…", "" for none
-	CSS          string // "/theme/{key}.css?v=…", "" when the merged theme has no accent, background or font of its own
-	FontPreload  string // the head font's latin slice under /static/fonts/, preloaded (theme-fonts)
-	Accent       bool   // body class "accent"
-	Backdrop     bool   // body class "backdrop"
+	Wordmark     string    // never empty: the theme's, else "PicoIDP"; the title and the logo's text alternative
+	WordmarkText string    // the theme's own wordmark, shown as text beside the logo; "" when the theme sets none
+	Heading      i18n.Text // never empty: the theme's as written, else the catalog's "Sign in"
+	Message      string    // "" for none
+	Logo         string    // "/theme/{key}/logo?v=…", "" for none
+	CSS          string    // "/theme/{key}.css?v=…", "" when the merged theme has no accent, background or font of its own
+	FontPreload  string    // the head font's latin slice under /static/fonts/, preloaded (theme-fonts)
+	Accent       bool      // body class "accent"
+	Backdrop     bool      // body class "backdrop"
 }
 
 func builtinTheme() pageTheme {
-	return pageTheme{Wordmark: builtinWordmark, Heading: builtinHeading, FontPreload: fontPreload[""]}
+	return pageTheme{Wordmark: builtinWordmark, Heading: i18n.Of(i18n.LoginHeading), FontPreload: fontPreload[""]}
 }
 
 // themeKey spells a settings id in a theme URL: "default" for the default's.
@@ -258,11 +257,6 @@ func contrast(a, b colour) float64 {
 	return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
 }
 
-func digestOf(s string) string {
-	sum := sha256.Sum256([]byte(s))
-	return hex.EncodeToString(sum[:])
-}
-
 // page is what the templates show of m.
 func (m mergedTheme) page() pageTheme {
 	p := builtinTheme()
@@ -270,29 +264,30 @@ func (m mergedTheme) page() pageTheme {
 		p.Wordmark, p.WordmarkText = m.wordmark, m.wordmark
 	}
 	if m.heading != "" {
-		p.Heading = m.heading
+		p.Heading = i18n.Plain(m.heading)
 	}
 	p.Message, p.Logo = m.message, m.logoURL()
 	p.Accent, p.Backdrop = m.accent != "", m.backgroundDigest != ""
 	p.FontPreload = fontPreload[m.font]
 	if p.Accent || p.Backdrop || m.font != "" {
-		p.CSS = "/theme/" + m.cssKey + ".css?v=" + version(digestOf(m.css()))
+		p.CSS = "/theme/" + m.cssKey + ".css?v=" + version(kek.Hash(m.css()))
 	}
 	return p
 }
 
 // pageClient is the client_id of the client a page belongs to, "" for the default
 // (Decision 4). It picks a look and nothing else.
-func pageClient(r *http.Request, v *view) string {
+func (h *handler) pageClient(r *http.Request, v *view) string {
+	ctx := r.Context()
 	switch {
 	case v.builtin:
 		return ""
 	case v.client != nil: // rpLogout's own pages
 		return *v.client
 	case v.MFA != nil: // /login/mfa: the opened pending sign-in
-		return authorizeClient(v.MFA.Return)
+		return h.returnSlug(ctx, v.MFA.Return)
 	case v.Flow != nil: // /login/code, /login/password-new: the opened flow
-		return authorizeClient(v.Flow.Return)
+		return h.returnSlug(ctx, v.Flow.Return)
 	case r.URL.Path == "/oauth2/authorize":
 		return r.URL.Query().Get("client_id")
 	case r.URL.Path == "/oauth2/consent": // the request its sealed value carries, when it authenticated
@@ -301,10 +296,21 @@ func pageClient(r *http.Request, v *view) string {
 		}
 	case r.URL.Path == "/oauth2/logout": // the confirmation form's hidden client_id
 		return r.FormValue("client_id")
+	case r.URL.Path == "/device/confirm": // the confirmation's own device authorization
+		return h.returnSlug(ctx, deviceConfirmTarget(r))
 	case r.URL.Path == "/login", r.URL.Path == "/login/password", r.URL.Path == "/login/passkey", r.URL.Path == "/signup":
-		return authorizeClient(safeReturn(r.FormValue("return")))
+		return h.returnSlug(ctx, safeReturn(r.FormValue("return")))
 	}
 	return ""
+}
+
+// deviceConfirmTarget is the confirmation r is for, as a return target; "" for a malformed id.
+func deviceConfirmTarget(r *http.Request) string {
+	id, err := uuid.Parse(r.FormValue("id"))
+	if err != nil {
+		return ""
+	}
+	return oidc.DeviceTarget(id)
 }
 
 // authorizeClient is the client_id of a return target that is an authorization request, "" for
@@ -327,9 +333,10 @@ func authorizeQuery(ret string) (url.Values, bool) {
 	return u.Query(), true
 }
 
-// pageRequest is the authorization request a page continues, "" for none (signin-client-chip
-// design.md Decision 1): the same cases as pageClient, keep the two in step, but the whole request
-// rather than its client_id, and no sign-out page. Its client is not checked here: clientBand does.
+// pageRequest is the authorization request or device confirmation a page continues, "" for none
+// (signin-client-chip design.md Decision 1): the same cases as pageClient, keep the two in step, but
+// the whole target rather than its client_id, and no sign-out page. Its client is not checked here:
+// clientBand does.
 func pageRequest(r *http.Request, v *view) string {
 	switch {
 	case v.builtin:
@@ -346,6 +353,8 @@ func pageRequest(r *http.Request, v *view) string {
 		if v.st != nil {
 			return v.st.ret
 		}
+	case r.URL.Path == "/device/confirm":
+		return deviceConfirmTarget(r)
 	case r.URL.Path == "/login", r.URL.Path == "/login/password", r.URL.Path == "/login/passkey", r.URL.Path == "/signup":
 		return safeReturn(r.FormValue("return"))
 	case r.URL.Path == "/signup/verify": // the pending sign-up's stored return target
@@ -362,11 +371,15 @@ func (h *handler) clientBand(r *http.Request, v *view) *clientBand {
 	if h.oidc == nil {
 		return nil
 	}
-	q, ok := authorizeQuery(pageRequest(r, v))
-	if !ok {
-		return nil
+	ret := pageRequest(r, v)
+	var c directory.Client
+	var ok bool
+	var err error
+	if q, isReq := authorizeQuery(ret); isReq {
+		c, ok, err = h.oidc.Identify(r.Context(), q)
+	} else if _, isDevice := deviceTargetID(ret); isDevice {
+		c, _, ok, err = h.returnClient(r.Context(), ret) // a device confirmation's client (device-code design.md Decision 6)
 	}
-	c, ok, err := h.oidc.Identify(r.Context(), q)
 	if err != nil {
 		// The error only: the request carries state, nonce and code_challenge.
 		h.log.ErrorContext(r.Context(), "client band not read", "error", err)
@@ -375,9 +388,9 @@ func (h *handler) clientBand(r *http.Request, v *view) *clientBand {
 	if !ok || c.ID == directory.AdminClientID {
 		return nil
 	}
-	b := &clientBand{Lead: "Signing in to", Name: c.Name}
+	b := &clientBand{Lead: i18n.BandSigningIn, Name: c.Name}
 	if strings.HasPrefix(r.URL.Path, "/signup") {
-		b.Lead = "Creating an account for"
+		b.Lead = i18n.BandCreatingAccount
 	}
 	if u := clientLogoURL(c.ID, c.Logo); u != nil {
 		b.Logo = *u
@@ -391,7 +404,7 @@ func (h *handler) pageTheme(r *http.Request, v *view) pageTheme {
 	if v.builtin {
 		return builtinTheme()
 	}
-	def, own, err := h.dir.PageSettings(r.Context(), pageClient(r, v))
+	def, own, err := h.dir.PageSettings(r.Context(), h.pageClient(r, v))
 	if err != nil {
 		h.log.ErrorContext(r.Context(), "theme not read", "error", err)
 		return builtinTheme()
@@ -456,7 +469,7 @@ func (h *handler) themeStylesheet(w http.ResponseWriter, r *http.Request) {
 	}
 	css := h.merge(r.Context(), def, own).css()
 	w.Header().Set("Content-Type", "text/css; charset=utf-8")
-	cacheFor(w, r, digestOf(css))
+	cacheFor(w, r, kek.Hash(css))
 	http.ServeContent(w, r, "", time.Time{}, strings.NewReader(css))
 }
 

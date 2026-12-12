@@ -91,8 +91,12 @@ type User struct {
 	// while unverified (sign-in-by-code design.md); nil for none. Opened by an administrator's
 	// creation, email change and "Send sign-in" (CodeWindow from then).
 	CodeWindowUntil *time.Time
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
+	// Locale is the user's language (i18n-sign-in design.md Decision 6): an offered tag, "" for
+	// none. Set by a sign-in after a pick and by sign-up; it decides the user's mails and, once
+	// signed in, pages.
+	Locale    string
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 // CodeWindow is how long an address an administrator set may receive sign-in codes while

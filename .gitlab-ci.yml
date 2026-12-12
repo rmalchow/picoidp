@@ -5,7 +5,7 @@
 #
 #   check    every pipeline: the same scripts `development/dev check` / `dev test` / `dev ui-check`
 #            run locally (backend/scripts/*.sh, frontend/scripts/check.sh), plus
-#            `openspec validate --strict --all`.
+#            `openspec validate --strict --all` and `helm lint` / `helm template` of the chart.
 #   publish  after every check passed, deployment/build.sh builds the images for linux/amd64 and
 #            linux/arm64 (deployment/Dockerfile cross-compiles; on the ci-tools image): picoidp and the demo relying party picoidp-rp (TARGET=rp); it
 #            pushes only on main (MRs build without pushing). All build logic lives in that script; this job only supplies tag and
@@ -19,7 +19,8 @@
 #   release  release tags only, and the only job of their pipeline: adds the tag (:v0.1.1) to the
 #            images main already built and pushed for that commit (:<short sha>). Nothing is rebuilt,
 #            so a release is exactly the tested build; tag a commit only after its main pipeline
-#            pushed the image.
+#            pushed the image. Then "chart" pushes the Helm chart of the tagged commit, version
+#            X.Y.Z, appVersion vX.Y.Z, to oci://harbor.rand0m.me/public/charts/picoidp.
 #
 # Runner: the instance's runners only take jobs tagged "shared" and bind-mount the host's
 # /var/run/docker.sock (no dind service, no DOCKER_HOST).
@@ -135,13 +136,28 @@ openspec:validate:
   script:
     - npx -y @fission-ai/openspec@1.5.0 validate --all --strict
 
+# The Helm chart: lint and render it with every example values file. Rendering the CloudNativePG
+# example needs the operator's API, which a render without a cluster lacks: --api-versions
+# supplies it (harmless for the others).
+helm:check:
+  extends: .not-release
+  stage: check
+  image: { name: alpine/helm:4.2.3, entrypoint: [""] }
+  script:
+    - |
+      for f in deployment/helm/picoidp/examples/values-*.yaml; do
+        echo "== $f"
+        helm lint --strict deployment/helm/picoidp -f "$f"
+        helm template picoidp deployment/helm/picoidp -f "$f" --api-versions postgresql.cnpg.io/v1 >/dev/null
+      done
+
 # The images, through the one build definition: deployment/build.sh builds deployment/Dockerfile,
 # which compiles in its own build stage. So this job needs only docker, buildx and git, which
 # the shared ci-tools image ships. build.sh refuses to push from a dirty tree.
 images:
   stage: publish
   image: harbor.rand0m.me/public/ci-tools
-  needs: [backend:check, backend:test, frontend:check, openspec:validate]
+  needs: [backend:check, backend:test, frontend:check, openspec:validate, helm:check]
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
       variables: { LATEST: "1" }
@@ -189,3 +205,20 @@ release:
       for image in "$REGISTRY/picoidp" "$REGISTRY/picoidp-rp"; do
         docker buildx imagetools create -t "$image:$CI_COMMIT_TAG" "$image:$CI_COMMIT_SHORT_SHA"
       done
+
+# The Helm chart, release tags only, after "release" named the images. It is packaged from the
+# tagged commit with version = the tag without "v" and appVersion = the tag, so by default it runs
+# exactly the images just released. This is packaging, not rebuilding: nothing that runs is built
+# here, so the release rule (a release only names what main built and tested) holds. Its own
+# repository, charts/picoidp, beside the images (picoidp is the image repository).
+chart:
+  stage: release
+  image: { name: alpine/helm:4.2.3, entrypoint: [""] }
+  needs: [release]
+  interruptible: false
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
+  script:
+    - helm package deployment/helm/picoidp --version "${CI_COMMIT_TAG#v}" --app-version "$CI_COMMIT_TAG" -d deployment/out
+    # CONFIG_JSON is a docker config.json, which helm reads as its registry configuration.
+    - helm push "deployment/out/picoidp-${CI_COMMIT_TAG#v}.tgz" oci://harbor.rand0m.me/public/charts --registry-config "$CONFIG_JSON"

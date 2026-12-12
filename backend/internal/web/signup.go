@@ -4,30 +4,20 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
-	"unicode"
-	"unicode/utf8"
 
 	"gitlab.rand0m.me/share/idp/backend/internal/auth"
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
+	"gitlab.rand0m.me/share/idp/backend/internal/i18n"
 )
 
 // Self sign-up (openspec/specs/signup; self-signup design.md Decisions 5, 8, 12).
-const (
-	msgSignupClosed    = "Creating an account is not offered here."
-	msgSignupNoLonger  = "Creating an account is no longer offered here. Nothing was created."
-	msgSignupExists    = "Your account has been created already."
-	msgUsernameTaken   = "This username is taken."
-	msgEmailTaken      = "This address already has an account."
-	msgAwaiting        = "Your account awaits approval. We will email you."
-	msgCreatedAwaiting = "Your account was created and awaits approval. We will email you."
-)
 
 // signupView is the sign-up part of a view: on /login the link to the form; on the form the
 // values kept and the refusals by field; on the confirmation the token and the account.
 type signupView struct {
 	Link                         string
 	Username, Email, DisplayName string
-	Errors                       map[string]string
+	Errors                       map[string]i18n.Key
 	EmailTaken                   bool
 	Token                        string
 }
@@ -68,10 +58,25 @@ func (h *handler) signupForm(w http.ResponseWriter, r *http.Request, st *state) 
 	h.render(w, r, http.StatusOK, "signup", &view{st: st, Return: ret, Signup: &signupView{}})
 }
 
-// fieldMessage is a directory refusal as a sentence.
-func fieldMessage(reason string) string {
-	r, n := utf8.DecodeRuneInString(reason)
-	return string(unicode.ToUpper(r)) + reason[n:] + "."
+// fieldReasons are directory's refusals of a sign-up field, by the catalog entry the page says them
+// with (i18n-sign-in design.md Decision 3).
+var fieldReasons = map[string]i18n.Key{
+	"required": i18n.FieldRequired,
+	"too long": i18n.FieldTooLong,
+	"must be a bare address such as alice@example.org": i18n.FieldEmailBare,
+	"contains white space":                             i18n.FieldWhiteSpace,
+	"contains control or invisible characters":         i18n.FieldControl,
+	"has leading or trailing white space":              i18n.FieldTrim,
+	`contains "@"`:                                     i18n.FieldAt,
+}
+
+// fieldMessage is a directory refusal as the page says it: any reason without an entry in the
+// generic words, so that a page never shows an English fragment.
+func fieldMessage(reason string) i18n.Key {
+	if k, ok := fieldReasons[reason]; ok {
+		return k
+	}
+	return i18n.FieldInvalid
 }
 
 func (h *handler) signup(w http.ResponseWriter, r *http.Request, st *state) {
@@ -83,7 +88,7 @@ func (h *handler) signup(w http.ResponseWriter, r *http.Request, st *state) {
 	err := h.auth.RequestSignUp(r.Context(), f, h.requester(r))
 	// A value over its maximum is not kept, whichever field was refused (request-limits Decision 7).
 	form := &signupView{Username: within(f.Username, directory.MaxUsername), Email: within(f.Email, directory.MaxEmail),
-		DisplayName: within(f.DisplayName, directory.MaxName), Errors: map[string]string{}}
+		DisplayName: within(f.DisplayName, directory.MaxName), Errors: map[string]i18n.Key{}}
 	var (
 		th *auth.ThrottledError
 		ie *directory.InvalidError
@@ -94,17 +99,17 @@ func (h *handler) signup(w http.ResponseWriter, r *http.Request, st *state) {
 		h.throttled(w, r, st, th.RetryAfter)
 		return
 	case errors.Is(err, auth.ErrSignupClosed):
-		h.notice(w, r, st, http.StatusForbidden, msgSignupClosed)
+		h.notice(w, r, st, http.StatusForbidden, i18n.MsgSignupClosed)
 		return
 	case errors.As(err, &ie):
 		form.Errors[ie.Field] = fieldMessage(ie.Reason)
 	case errors.As(err, &ce) && ce.Field == "username":
-		form.Errors["username"] = msgUsernameTaken
+		form.Errors["username"] = i18n.MsgUsernameTaken
 	case err != nil:
 		h.fail(w, r, err)
 		return
 	default:
-		h.notice(w, r, st, http.StatusOK, "Check your email: "+f.Email)
+		h.notice(w, r, st, http.StatusOK, i18n.M(i18n.MsgCheckEmail, "address", f.Email))
 		return
 	}
 	h.render(w, r, http.StatusBadRequest, "signup", &view{st: st, Return: ret, Signup: form})
@@ -124,7 +129,13 @@ func (h *handler) signupVerifyForm(w http.ResponseWriter, r *http.Request, st *s
 // flow continues at "Choose a password" (email-only-sign-up design.md).
 func (h *handler) signupVerify(w http.ResponseWriter, r *http.Request, st *state) {
 	token := r.PostFormValue("token")
-	res, err := h.auth.CompleteSignUp(r.Context(), token)
+	// The account takes the language the confirm page was shown in (i18n-sign-in, signup "Sign-up
+	// language"), which the page carries; a post without it takes the page's language now.
+	lang := r.PostFormValue("lang")
+	if !i18n.IsOffered(lang) {
+		lang = h.pageLang(r, st, "")
+	}
+	res, err := h.auth.CompleteSignUp(r.Context(), token, lang)
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -139,24 +150,24 @@ func (h *handler) signupOutcome(w http.ResponseWriter, r *http.Request, st *stat
 	if res.Return != "" {
 		ret = safeReturn(res.Return)
 	}
-	client := authorizeClient(ret)
+	client := h.returnSlug(r.Context(), ret)
 	v := &view{st: st, Return: ret, client: &client}
 	switch res.Status {
 	case auth.SignUpInvalid:
-		v.Notice, v.Link, v.LinkText = msgInvalidLink, "/signup", "Sign up again"
+		v.Notice, v.Link, v.LinkText = i18n.MsgInvalidLink, "/signup", i18n.LinkSignUpAgain
 		h.render(w, r, http.StatusOK, "notice", v)
 	case auth.SignUpExists:
-		v.Notice, v.Link, v.LinkText = msgSignupExists, withReturn("/login", ret), "Sign in"
+		v.Notice, v.Link, v.LinkText = i18n.MsgSignupExists, withReturn("/login", ret), i18n.LinkSignIn
 		h.render(w, r, http.StatusOK, "notice", v)
 	case auth.SignUpClosed:
-		v.Notice = msgSignupNoLonger
+		v.Notice = i18n.MsgSignupNoLonger
 		h.render(w, r, http.StatusOK, "notice", v)
 	case auth.SignUpTaken:
-		form := &signupView{Username: res.Username, Email: res.Email, DisplayName: res.DisplayName, Errors: map[string]string{}}
+		form := &signupView{Username: res.Username, Email: res.Email, DisplayName: res.DisplayName, Errors: map[string]i18n.Key{}}
 		if res.Field == "email" {
-			form.Errors["email"], form.EmailTaken = msgEmailTaken, true
+			form.Errors["email"], form.EmailTaken = i18n.MsgEmailTaken, true
 		} else {
-			form.Errors["username"] = msgUsernameTaken
+			form.Errors["username"] = i18n.MsgUsernameTaken
 		}
 		v.Return, v.Signup = safeReturn(ret), form
 		h.render(w, r, refused, "signup", v)
@@ -164,7 +175,7 @@ func (h *handler) signupOutcome(w http.ResponseWriter, r *http.Request, st *stat
 		v.Signup = &signupView{Username: res.Username, Email: res.Email, Token: token}
 		h.render(w, r, http.StatusOK, "signup-confirm", v)
 	case auth.SignUpAwaiting:
-		v.Notice = msgCreatedAwaiting
+		v.Notice = i18n.MsgCreatedAwaiting
 		h.render(w, r, http.StatusOK, "notice", v)
 	case auth.SignUpCreated:
 		h.continueFlow(w, r, auth.Outcome{Flow: res.Flow, Next: auth.NextNewPassword}, ret)

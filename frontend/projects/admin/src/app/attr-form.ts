@@ -1,21 +1,26 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
 import { type ApiError, Icon, Toggle, apiError } from '@idp/kit';
 import { AdminApi, type DirObject } from './admin-api';
+import { type Key, T, t } from './i18n';
 import { Notices } from './notices';
 import { day, fromDateInput, fromLocalInput, numberOrNull, patchOf, toLocalInput } from './rules';
 
 type FormValue = string | boolean | string[];
 
-/** One attribute of an object's JSON as a form control. */
+/**
+ * One attribute of an object's JSON as a form control. Its words (label, hint, placeholder, group,
+ * toggle texts, option labels, state texts) are catalog keys, translated where shown; the reasons its
+ * functions give are already in the current language.
+ */
 export interface Field {
   key: string;
-  label: string;
+  label: Key;
   type?: 'text' | 'email' | 'url' | 'toggle' | 'state' | 'datetime' | 'date' | 'lines' | 'seconds' | 'select' | 'multi';
   /**
    * A multi's options; `off` gives the reason an option cannot be chosen (shown off and disabled), or
    * null, from the object's values with the form's over them.
    */
-  options?: readonly { value: string; label: string; off?: (form: Record<string, unknown>) => string | null }[];
+  options?: readonly { value: string; label: Key; off?: (form: Record<string, unknown>) => string | null }[];
   /**
    * A toggle whose value something else decides (the server's sign-in setting): shown as `on`,
    * disabled, with the reason both as tooltip and in its accessible name; null: the field's own.
@@ -23,8 +28,8 @@ export interface Field {
   forced?: (values: Record<string, unknown>) => { on: boolean; why: string } | null;
   /** Shown, never sent. */
   readonly?: boolean;
-  hint?: string;
-  placeholder?: string;
+  hint?: Key;
+  placeholder?: Key;
   /** Marked with * and required in forms. */
   required?: boolean;
   /** A URL shown as a link opening in a new tab. */
@@ -34,15 +39,15 @@ export interface Field {
   /** Its label beside its control, in the label column, as the rows of lists and pairs. */
   beside?: boolean;
   /** The heading of the group the field opens (fields after it belong to it until the next one). */
-  group?: string;
+  group?: Key;
   /**
    * A state (type 'state'): a boolean this form never edits, shown as a status pill in both modes. Its
    * text and tone when true and when false; `why` the reason, as a tooltip, when there is one.
    */
-  states?: { on: StateLook; off: StateLook; why?: (values: Record<string, unknown>) => string | null };
+  states?: { on: StateKey; off: StateKey; why?: (values: Record<string, unknown>) => string | null };
   /** A toggle's own text beside its switch, and its accessible name when it differs from the label. */
-  toggleText?: string;
-  toggleLabel?: string;
+  toggleText?: Key;
+  toggleLabel?: Key;
   /** A select shown beside this toggle in its cell, as one setting: the key of that field. */
   pair?: string;
   /** Shown in the cell of the toggle that names it as `pair`, not in a cell of its own. */
@@ -61,6 +66,9 @@ export interface StateLook {
   text: string;
   tone: 'ok' | 'bad' | 'warn' | 'info' | '';
 }
+
+/** A state pill as a Field declares it: its text a catalog key. */
+export type StateKey = Omit<StateLook, 'text'> & { text: Key };
 
 function toForm(f: Field, v: unknown): FormValue {
   switch (f.type) {
@@ -102,7 +110,7 @@ function toApi(f: Field, v: FormValue): unknown {
  */
 @Component({
   selector: 'idp-attr-form',
-  imports: [Icon, Toggle],
+  imports: [Icon, T, Toggle],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="kit-section-head">
@@ -110,12 +118,12 @@ function toApi(f: Field, v: FormValue): unknown {
       @if (editable()) {
         <div class="kit-form-actions">
           @if (editing()) {
-            <button type="submit" [attr.form]="formId" class="primary" [disabled]="busy()"><idp-icon name="check" /> Save</button>
-            <button type="button" class="ghost" (click)="cancel()" [disabled]="busy()">Cancel</button>
+            <button type="submit" [attr.form]="formId" class="primary" [disabled]="busy()"><idp-icon name="check" /> {{ 'common.save' | t }}</button>
+            <button type="button" class="ghost" (click)="cancel()" [disabled]="busy()">{{ 'common.cancel' | t }}</button>
           } @else {
             <!-- The owner's extra header actions (a user's Approve…), left of Edit and hidden while editing. -->
             <ng-content />
-            <button type="button" (click)="edit()"><idp-icon name="edit" /> Edit</button>
+            <button type="button" (click)="edit()"><idp-icon name="edit" /> {{ 'common.edit' | t }}</button>
           }
         </div>
       }
@@ -128,26 +136,26 @@ function toApi(f: Field, v: FormValue): unknown {
       <div class="lead"><ng-content select="[lead]" /></div>
       <form [id]="formId" novalidate (submit)="save($event)">
         @for (g of groups(); track $index) {
-          @if (g.name) { <h3 class="adm-group">{{ g.name }}</h3> }
+          @if (g.name; as n) { <h3 class="adm-group">{{ n | t }}</h3> }
           <div class="adm-fields">
             @for (f of shownFields(g.fields); track f.key) {
               @let edit = editing() && !f.readonly;
               @let split = f.type === 'lines' || f.type === 'multi' || !!f.link || !!f.pair || !!f.beside;
               <div [class.split]="split" [class.wide]="!!f.wide">
-                <label class="adm-label" [attr.for]="edit && f.type !== 'multi' && f.type !== 'lines' ? formId + f.key : null">{{ f.label }}@if (f.required && editing()) {<span class="req" aria-hidden="true">*</span>}@if (f.mark?.(values()); as m) { <span [class]="'pill mark ' + m.tone" [attr.title]="m.why">{{ m.text }}</span>}</label>
+                <label class="adm-label" [attr.for]="edit && f.type !== 'multi' && f.type !== 'lines' ? formId + f.key : null">{{ f.label | t }}@if (f.required && editing()) {<span class="req" aria-hidden="true">*</span>}@if (f.mark?.(values()); as m) { <span [class]="'pill mark ' + m.tone" [attr.title]="m.why">{{ m.text }}</span>}</label>
                 <div class="adm-ctl">
                   @if (edit) {
                     @switch (f.type) {
                       @case ('toggle') {
                         <div class="adm-pair">
                           @if (f.forced?.(ctx()); as w) {
-                            <div class="adm-box" [attr.title]="w.why"><idp-toggle [checked]="w.on" [disabled]="true" [label]="(f.toggleLabel ?? f.label) + ': ' + w.why">{{ f.toggleText }}</idp-toggle></div>
+                            <div class="adm-box" [attr.title]="w.why"><idp-toggle [checked]="w.on" [disabled]="true" [label]="((f.toggleLabel ?? f.label) | t) + ': ' + w.why">{{ f.toggleText ? (f.toggleText | t) : '' }}</idp-toggle></div>
                           } @else {
-                            <div class="adm-box"><idp-toggle [checked]="!!form()[f.key]" [label]="f.toggleLabel ?? f.label" (changed)="setFlag(f.key, $event)">{{ f.toggleText }}</idp-toggle></div>
+                            <div class="adm-box"><idp-toggle [checked]="!!form()[f.key]" [label]="(f.toggleLabel ?? f.label) | t" (changed)="setFlag(f.key, $event)">{{ f.toggleText ? (f.toggleText | t) : '' }}</idp-toggle></div>
                           }
                           @if (pairOf(f); as c) {
-                            <select [id]="formId + c.key" [attr.aria-label]="c.label" [value]="form()[c.key]" [disabled]="!!c.disabled?.(form())" (change)="setText(c.key, $event)">
-                              @for (o of c.options; track o.value) { <option [value]="o.value" [selected]="form()[c.key] === o.value">{{ o.label }}</option> }
+                            <select [id]="formId + c.key" [attr.aria-label]="c.label | t" [value]="form()[c.key]" [disabled]="!!c.disabled?.(form())" (change)="setText(c.key, $event)">
+                              @for (o of c.options; track o.value) { <option [value]="o.value" [selected]="form()[c.key] === o.value">{{ o.label | t }}</option> }
                             </select>
                           }
                         </div>
@@ -155,28 +163,28 @@ function toApi(f: Field, v: FormValue): unknown {
                       @case ('lines') {
                         @for (l of asList(form()[f.key]); track $index; let i = $index) {
                           <div class="adm-line">
-                            <input type="text" [value]="l" [attr.aria-label]="f.label + ' ' + (i + 1)" (input)="setLine(f.key, i, $event)" />
-                            <button type="button" class="icon-btn" [attr.aria-label]="'Remove ' + l" title="Remove" (click)="removeLine(f.key, i)"><idp-icon name="x" /></button>
+                            <input type="text" [value]="l" [attr.aria-label]="(f.label | t) + ' ' + (i + 1)" (input)="setLine(f.key, i, $event)" />
+                            <button type="button" class="icon-btn" [attr.aria-label]="'attr.remove_line' | t: { line: l }" [title]="'common.remove' | t" (click)="removeLine(f.key, i)"><idp-icon name="x" /></button>
                           </div>
                         }
                         <div class="adm-line">
-                          <input type="text" [id]="formId + f.key" placeholder="Add…" [attr.aria-label]="'Add to ' + f.label" [value]="pending()[f.key] ?? ''"
+                          <input type="text" [id]="formId + f.key" [placeholder]="'attr.add_placeholder' | t" [attr.aria-label]="'attr.add_to' | t: { label: (f.label | t) }" [value]="pending()[f.key] ?? ''"
                             [attr.aria-invalid]="fieldError(f.key) ? true : null" (input)="setPending(f.key, $event)" (keydown.enter)="$event.preventDefault(); addLine(f.key)" />
-                          <button type="button" class="icon-btn" [attr.aria-label]="'Add to ' + f.label" title="Add" (click)="addLine(f.key)"><idp-icon name="plus" /></button>
+                          <button type="button" class="icon-btn" [attr.aria-label]="'attr.add_to' | t: { label: (f.label | t) }" [title]="'common.add' | t" (click)="addLine(f.key)"><idp-icon name="plus" /></button>
                         </div>
                       }
                       @case ('select') {
                         <select [id]="formId + f.key" [value]="form()[f.key]" [disabled]="!!f.disabled?.(form())" (change)="setText(f.key, $event)">
-                          @for (o of f.options; track o.value) { <option [value]="o.value" [selected]="form()[f.key] === o.value">{{ o.label }}</option> }
+                          @for (o of f.options; track o.value) { <option [value]="o.value" [selected]="form()[f.key] === o.value">{{ o.label | t }}</option> }
                         </select>
                       }
                       @case ('multi') {
-                        <div class="adm-checks" role="group" [attr.aria-label]="f.label">
+                        <div class="adm-checks" role="group" [attr.aria-label]="f.label | t">
                           @for (o of f.options; track o.value) {
                             @if (o.off?.(ctx()); as why) {
-                              <div class="adm-box" [attr.title]="why"><idp-toggle [checked]="has(f.key, o.value)" [disabled]="true" [label]="o.label + ': ' + why">{{ o.label }}</idp-toggle></div>
+                              <div class="adm-box" [attr.title]="why"><idp-toggle [checked]="has(f.key, o.value)" [disabled]="true" [label]="(o.label | t) + ': ' + why">{{ o.label | t }}</idp-toggle></div>
                             } @else {
-                              <div class="adm-box"><idp-toggle [checked]="has(f.key, o.value)" (changed)="toggle(f.key, o.value, $event)">{{ o.label }}</idp-toggle></div>
+                              <div class="adm-box"><idp-toggle [checked]="has(f.key, o.value)" (changed)="toggle(f.key, o.value, $event)">{{ o.label | t }}</idp-toggle></div>
                             }
                           }
                         </div>
@@ -187,7 +195,7 @@ function toApi(f: Field, v: FormValue): unknown {
                           [required]="!!f.required"
                           [type]="f.type === 'datetime' ? 'datetime-local' : f.type === 'date' ? 'date' : f.type === 'seconds' ? 'number' : f.type === 'email' ? 'email' : 'text'"
                           [value]="form()[f.key]"
-                          [attr.placeholder]="f.placeholder || null"
+                          [attr.placeholder]="f.placeholder ? (f.placeholder | t) : null"
                           [attr.aria-invalid]="fieldError(f.key) ? true : null"
                           (input)="setText(f.key, $event)"
                         />
@@ -198,12 +206,12 @@ function toApi(f: Field, v: FormValue): unknown {
                       @case ('toggle') {
                         <div class="adm-pair">
                           @if (f.forced?.(ctx()); as w) {
-                            <div class="adm-box" [attr.title]="w.why"><idp-toggle [checked]="w.on" [disabled]="true" [label]="(f.toggleLabel ?? f.label) + ': ' + w.why">{{ f.toggleText }}</idp-toggle></div>
+                            <div class="adm-box" [attr.title]="w.why"><idp-toggle [checked]="w.on" [disabled]="true" [label]="((f.toggleLabel ?? f.label) | t) + ': ' + w.why">{{ f.toggleText ? (f.toggleText | t) : '' }}</idp-toggle></div>
                           } @else {
-                            <div class="adm-box"><idp-toggle [checked]="!!value(f)" [readonly]="true" [label]="f.toggleLabel ?? f.label">{{ f.toggleText }}</idp-toggle></div>
+                            <div class="adm-box"><idp-toggle [checked]="!!value(f)" [readonly]="true" [label]="(f.toggleLabel ?? f.label) | t">{{ f.toggleText ? (f.toggleText | t) : '' }}</idp-toggle></div>
                           }
                           @if (pairOf(f); as c) {
-                            <div class="adm-box out" [class.dim]="!!c.disabled?.(form())" [attr.aria-label]="c.label"><span class="adm-text">{{ optionLabel(c) }}</span></div>
+                            <div class="adm-box out" [class.dim]="!!c.disabled?.(form())" [attr.aria-label]="c.label | t"><span class="adm-text">{{ optionLabel(c) }}</span></div>
                           }
                         </div>
                       }
@@ -219,12 +227,12 @@ function toApi(f: Field, v: FormValue): unknown {
                         }
                       }
                       @case ('multi') {
-                        <div class="adm-checks" role="group" [attr.aria-label]="f.label">
+                        <div class="adm-checks" role="group" [attr.aria-label]="f.label | t">
                           @for (o of f.options; track o.value) {
                             @if (o.off?.(ctx()); as why) {
-                              <div class="adm-box" [attr.title]="why"><idp-toggle [checked]="asList(value(f)).includes(o.value)" [disabled]="true" [label]="o.label + ': ' + why">{{ o.label }}</idp-toggle></div>
+                              <div class="adm-box" [attr.title]="why"><idp-toggle [checked]="asList(value(f)).includes(o.value)" [disabled]="true" [label]="(o.label | t) + ': ' + why">{{ o.label | t }}</idp-toggle></div>
                             } @else {
-                              <div class="adm-box"><idp-toggle [checked]="asList(value(f)).includes(o.value)" [readonly]="true">{{ o.label }}</idp-toggle></div>
+                              <div class="adm-box"><idp-toggle [checked]="asList(value(f)).includes(o.value)" [readonly]="true">{{ o.label | t }}</idp-toggle></div>
                             }
                           }
                         </div>
@@ -242,7 +250,7 @@ function toApi(f: Field, v: FormValue): unknown {
                   }
                   @if (fieldError(f.key); as m) { <div class="kit-field-error">{{ m }}</div> }
                   @if (pairOf(f); as c) { @if (fieldError(c.key); as m) { <div class="kit-field-error">{{ m }}</div> } }
-                  @if (f.hint) { <div class="muted hint">{{ f.hint }}</div> }
+                  @if (f.hint) { <div class="muted hint">{{ f.hint | t }}</div> }
                 </div>
               </div>
             }
@@ -314,9 +322,9 @@ export class AttrForm {
   protected readonly ctx = computed<Record<string, unknown>>(() => ({ ...this.values(), ...this.form() }));
   /** The fields in their groups, in order; fields before the first `group` form an unnamed one. */
   protected readonly groups = computed(() => {
-    const out: { name: string; fields: Field[] }[] = [];
+    const out: { name: Key | null; fields: Field[] }[] = [];
     for (const f of this.fields()) {
-      if (f.group || !out.length) out.push({ name: f.group ?? '', fields: [] });
+      if (f.group || !out.length) out.push({ name: f.group ?? null, fields: [] });
       out.at(-1)!.fields.push(f);
     }
     return out;
@@ -344,7 +352,7 @@ export class AttrForm {
   /** A state field's pill: text, tone and the reason as tooltip (null: none). */
   protected state(f: Field): StateLook & { why: string | null } {
     const look = this.value(f) ? f.states!.on : f.states!.off;
-    return { ...look, why: f.states!.why?.(this.values()) ?? null };
+    return { text: t(look.text), tone: look.tone, why: f.states!.why?.(this.values()) ?? null };
   }
 
   protected value(f: Field): unknown {
@@ -360,7 +368,7 @@ export class AttrForm {
       case 'date':
         return day(v as string) || '—';
       case 'seconds':
-        return v == null ? (f.placeholder ?? 'default') : `${v} s`;
+        return v == null ? t(f.placeholder ?? 'field.default') : `${v} s`;
       case 'select':
         return this.optionLabel(f);
       default:
@@ -378,7 +386,8 @@ export class AttrForm {
 
   protected optionLabel(f: Field): string {
     const v = this.value(f);
-    return f.options?.find((o) => o.value === v)?.label ?? String(v ?? '—');
+    const o = f.options?.find((x) => x.value === v);
+    return o ? t(o.label) : String(v ?? '—');
   }
 
   protected fieldError(key: string): string | null {
@@ -461,7 +470,7 @@ export class AttrForm {
     for (const key of Object.keys(this.pending())) this.addLine(key);
     const missing = this.fields().find((f) => f.required && !f.readonly && !String(this.form()[f.key] ?? '').trim());
     if (missing) {
-      this.error.set({ status: 0, error: 'required', message: `${missing.label} is required.`, field: missing.key });
+      this.error.set({ status: 0, error: 'required', message: t('attr.required', { label: t(missing.label) }), field: missing.key });
       document.getElementById(this.formId + missing.key)?.focus();
       return;
     }
@@ -475,7 +484,7 @@ export class AttrForm {
       const o = await this.api.patch(this.values()['id'] as string, patch);
       this.draft.set(null);
       this.editing.set(false);
-      this.notices.say(`Saved ${this.title().toLowerCase()}.`);
+      this.notices.say(t('attr.saved', { what: this.title().toLowerCase(), title: this.title() }));
       this.changed.emit(o);
     } catch (err) {
       this.error.set(apiError(err));

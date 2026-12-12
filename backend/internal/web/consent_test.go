@@ -122,7 +122,7 @@ func TestConsentPage(t *testing.T) {
 		for _, want := range []string{
 			"<title>Allow Notes?</title>",
 			`<h1 class="visually-hidden">Allow Notes?</h1>`,
-			`<span class="visually-hidden">Signing in to</span> Notes`,
+			`<span class="visually-hidden">Signing in to Notes</span><span aria-hidden="true">Notes</span>`,
 			`<span class="consent-arrow" aria-hidden="true">`,
 			`<strong>Alice Smith</strong> <span class="who-sub">alice</span>`,
 			`<span aria-hidden="true">Name</span><span class="visually-hidden">Name, username and picture</span>`,
@@ -130,7 +130,7 @@ func TestConsentPage(t *testing.T) {
 			`<span aria-hidden="true">Stay signed in</span><span class="visually-hidden">Stay signed in while you are away</span>`,
 			`<button type="submit" name="answer" value="deny" class="secondary">Deny</button>`,
 			`<button type="submit" name="answer" value="allow">Allow</button>`,
-			`<details class="account">`,
+			`<details class="account" name="top-menu">`,
 		} {
 			if !strings.Contains(page, want) {
 				t.Errorf("no %q in\n%s", want, page)
@@ -237,7 +237,7 @@ func TestConsentThemedAnswers(t *testing.T) {
 		b.send("POST", "/login", url.Values{"login": {"alice"}, "password": {testPassword}, "return": {req}})
 		page, csrf, sealed := b.consentPage(req)
 		if keyOf(page) != key || strings.Contains(page, "Use your company account.") || strings.Contains(page, ">Groups<") ||
-			!strings.Contains(page, `<span class="visually-hidden">Signing in to</span> Sales CRM`) {
+			!strings.Contains(page, `<span class="visually-hidden">Signing in to Sales CRM</span><span aria-hidden="true">Sales CRM</span>`) {
 			t.Errorf("consent page: theme %q\n%s", keyOf(page), page)
 		}
 		// Groups switched on while the page is open: the page again, crm's, with Groups and the menu.
@@ -248,7 +248,7 @@ func TestConsentThemedAnswers(t *testing.T) {
 		resp := b.post(csrf, sealed, "allow")
 		page = body(resp)
 		signOut := `href="` + html.EscapeString("/logout?return="+url.QueryEscape(req)) + `"`
-		if resp.StatusCode != 200 || keyOf(page) != key || !strings.Contains(page, ">Groups<") || !strings.Contains(page, `<details class="account">`) ||
+		if resp.StatusCode != 200 || keyOf(page) != key || !strings.Contains(page, ">Groups<") || !strings.Contains(page, `<details class="account" name="top-menu">`) ||
 			!strings.Contains(page, signOut) {
 			t.Errorf("page again: %d theme %q, no %s in\n%s", resp.StatusCode, keyOf(page), signOut, page)
 		}
@@ -263,7 +263,7 @@ func TestConsentThemedAnswers(t *testing.T) {
 		resp = b.post(csrf, sealed, "allow")
 		page = body(resp)
 		if resp.StatusCode != 403 || keyOf(page) != key || !strings.Contains(page, "No access to Sales CRM") ||
-			!strings.Contains(page, `<span class="visually-hidden">Signing in to</span> Sales CRM`) {
+			!strings.Contains(page, `<span class="visually-hidden">Signing in to Sales CRM</span><span aria-hidden="true">Sales CRM</span>`) {
 			t.Errorf("refused: %d theme %q\n%s", resp.StatusCode, keyOf(page), page)
 		}
 		// A forged form names no client: the default theme.

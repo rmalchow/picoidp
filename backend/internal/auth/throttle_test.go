@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"errors"
 	"net/netip"
 	"testing"
 	"time"
@@ -148,5 +149,53 @@ func TestRate(t *testing.T) {
 	// Attempt's counters are untouched.
 	if len(th.accounts) != 0 || len(th.addresses) != 0 {
 		t.Errorf("Rate counted on Attempt's keys")
+	}
+}
+
+// TestDeviceCodeThrottle: user-code entries count per address apart from sign-in, are kept an hour
+// later and forgotten a day after the last; a right code takes back only its own entry, so an own
+// right code after five wrong ones does not reset the count (device-code design.md Decision 3).
+func TestDeviceCodeThrottle(t *testing.T) {
+	now := time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC)
+	s := &Service{throttle: NewThrottle(), now: func() time.Time { return now }}
+	addr := netip.MustParseAddr("198.51.100.9")
+	for i := range 5 {
+		if err := s.DeviceCodeAttempt(addr); err != nil {
+			t.Fatalf("entry %d refused: %v", i+1, err)
+		}
+	}
+	s.DeviceCodeRight(addr) // the fifth was right: four wrong ones stay
+	if err := s.DeviceCodeAttempt(addr); err != nil {
+		t.Fatalf("fifth counted entry refused: %v", err)
+	}
+	var th *ThrottledError
+	if err := s.DeviceCodeAttempt(addr); !errors.As(err, &th) || th.RetryAfter <= 0 {
+		t.Errorf("sixth counted entry at once: %v", err)
+	}
+	// Apart from sign-in: the same address signs in unslowed.
+	if w, _, _ := s.throttle.Attempt("login:alice", AddrKey(addr), now); w != 0 {
+		t.Errorf("sign-in slowed by device codes: %v", w)
+	}
+	now = now.Add(time.Hour)
+	s.throttle.Attempt("other", "", now) // sweeps
+	if c := s.throttle.accounts["device:198.51.100.9"]; c == nil || c.n != 5 {
+		t.Errorf("count an hour later: %+v", c)
+	}
+	now = now.Add(24 * time.Hour)
+	s.throttle.Attempt("other2", "", now)
+	if _, ok := s.throttle.accounts["device:198.51.100.9"]; ok {
+		t.Error("count kept a day after the last entry")
+	}
+	// Creating authorizations: 30 a minute per address.
+	for i := range DeviceAuthorizationRate {
+		if w, _ := s.DeviceAuthorizationAdmitted(addr); w != 0 {
+			t.Fatalf("authorization %d refused", i+1)
+		}
+	}
+	if w, first := s.DeviceAuthorizationAdmitted(addr); w <= 0 || !first {
+		t.Errorf("31st: %v %v", w, first)
+	}
+	if _, first := s.DeviceAuthorizationAdmitted(addr); first {
+		t.Error("second refusal reported as first")
 	}
 }

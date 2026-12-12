@@ -1,18 +1,19 @@
 import { ChangeDetectionStrategy, Component, input, output, signal } from '@angular/core';
 import { Icon } from '@idp/kit';
+import { T } from './i18n';
 
 /** A client secret, shown once (design Decision 8). The value lives only in the input of this view. */
 @Component({
   selector: 'idp-secret-box',
-  imports: [Icon],
+  imports: [Icon, T],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="kit-msg info" role="status">
-      <p><strong>Copy this secret now. It cannot be shown again.</strong></p>
+      <p><strong>{{ 'secret.copy_now' | t }}</strong></p>
       <div class="row">
         <code>{{ secret() }}</code>
-        <button type="button" (click)="copy()"><idp-icon [name]="copied() ? 'check' : 'copy'" /> {{ copied() ? 'Copied' : 'Copy' }}</button>
-        <button type="button" class="primary" (click)="done.emit()">{{ doneLabel() }}</button>
+        <button type="button" (click)="copy()"><idp-icon [name]="copied() ? 'check' : 'copy'" /> {{ (copied() ? 'secret.copied' : 'secret.copy') | t }}</button>
+        <button type="button" class="primary" (click)="done.emit()">{{ doneLabel() ?? ('secret.done' | t) }}</button>
       </div>
     </div>
   `,
@@ -23,7 +24,8 @@ import { Icon } from '@idp/kit';
 })
 export class SecretBox {
   readonly secret = input.required<string>();
-  readonly doneLabel = input('Done');
+  /** The closing button's text, in the current language; null: Done. */
+  readonly doneLabel = input<string | null>(null);
   readonly done = output<void>();
   protected readonly copied = signal(false);
 

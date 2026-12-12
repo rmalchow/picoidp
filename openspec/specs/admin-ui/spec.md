@@ -68,7 +68,9 @@ admin session and the admin app's session at once by posting to `/admin/logout` 
 origin, in both layouts, and land on the sign-in page. Until the
 user picks a theme the app SHALL follow the system's; a link to the profile app SHALL carry the picked
 theme, and a theme carried by a link from the profile app SHALL be adopted and kept. The menu SHALL be
-operable by keyboard and SHALL close on Escape and on a click outside it.
+operable by keyboard and SHALL close on Escape and on a click outside it. Before that button the top bar SHALL show the
+language menu (platform, App languages), storing a choice through `PATCH /api/session` on the app's own
+origin.
 
 #### Scenario: Session ended elsewhere
 - **WHEN** alice ends her session for the admin app in My profile while the admin app is open on `/admin/objects/{id}/access`, and then reloads that view
@@ -101,6 +103,10 @@ operable by keyboard and SHALL close on Escape and on a click outside it.
 #### Scenario: Entry without a session
 - **WHEN** the admin app is sent to `/admin/login`, comes back, and its next read is again answered with 401 within 15 seconds
 - **THEN** the browser stays on the page, which says that the administration could not be entered
+
+#### Scenario: Language chosen in the admin app
+- **WHEN** alice chooses "Deutsch" in the admin app's language menu on the admin host
+- **THEN** the app turns German without a reload and `PATCH /api/session` on the admin host carries `{"locale":"de"}`
 
 ### Requirement: Directory browser
 The app SHALL offer a sidebar with Overview, Approvals (the Pending approvals page) only when offered, Users, Groups, Clients and Folders and, under the heading
@@ -324,11 +330,13 @@ principals as their own operation, offering users, groups and folders. The princ
 "Who may sign in" as entity chips in a paged list, newest first, filterable by kind and by text, the list
 ending with a row adding a principal that offers no principal already listed; a principal the caller
 cannot read SHALL be shown by its kind alone, as not readable, and SHALL be removable like any other. A client without principals SHALL be shown as
-admitting nobody. Protocol SHALL hold four rows, the grant types,
-the groups claim, the account choice and the consent, each with its label beside its controls and the
-labels in one column. The account choice SHALL be one toggle, "Ask every time", and the consent one
-toggle, "Implicit consent", each in the same place whether viewed or edited; the create page SHALL hold
-no Protocol rows, so a client just created SHALL show both toggles off. The grant types
+admitting nobody. Protocol SHALL hold five rows, the grant types,
+the groups claim, the account choice, the consent and PKCE, each with its label beside its controls and the
+labels in one column. The account choice SHALL be one toggle, "Ask every time", the consent one
+toggle, "Implicit consent", and PKCE one toggle, "Require PKCE", with a hint saying what switching it off
+loses, each in the same place whether viewed or edited; for a public client "Require PKCE" SHALL be shown
+on and disabled, its reason both shown on pointing and part of its accessible name. The create page SHALL hold
+no Protocol rows, so a client just created SHALL show the first two toggles off and "Require PKCE" on. The grant types
 SHALL be shown as one row of toggles, one per grant type, in the same places whether viewed or edited; a grant type the client
 cannot be given SHALL be shown, in both modes, as a disabled toggle whose reason is both shown on pointing
 and part of its accessible name.
@@ -339,7 +347,8 @@ toggle whose effect the server already enforces, by the client's `server_require
 on and disabled with that reason, and a method or refusal the server does not offer SHALL be shown off
 and disabled with that reason, each reason both shown on pointing and part of its accessible name. A
 stored method the server no longer allows SHALL be shown with a warning that it no longer counts.
-The device authorization grant SHALL be shown among them as not supported. Whether the client sends the groups claim SHALL be a
+The grant types SHALL be `authorization_code`, `refresh_token`, `client_credentials` and the device grant,
+named "Device flow". Whether the client sends the groups claim SHALL be a
 toggle sharing one field with the groups format, the format disabled while the toggle is off. A client secret returned on creation or rotation SHALL be
 shown once with a warning that it cannot be shown again, and SHALL be kept only in the view that shows it:
 never in the URL, in browser storage, in navigation history state or in logs. A secret returned on creation
@@ -351,15 +360,15 @@ of a PNG, JPEG or WebP image.
 
 #### Scenario: Settings grouped
 - **WHEN** the client `wiki` is opened
-- **THEN** Identity holds the client id, display name and confidentiality; URLs the launch URL, redirect URIs and post-logout redirect URIs; Protocol the grant types, in one field the groups claim toggle and format, the "Ask every time" toggle and the "Implicit consent" toggle, each row labelled beside its controls; Sign-in requirement its five settings; Lifetimes the four lifetimes
+- **THEN** Identity holds the client id, display name and confidentiality; URLs the launch URL, redirect URIs and post-logout redirect URIs; Protocol the grant types, in one field the groups claim toggle and format, the "Ask every time" toggle, the "Implicit consent" toggle and the "Require PKCE" toggle, each row labelled beside its controls; Sign-in requirement its five settings; Lifetimes the four lifetimes
 
 #### Scenario: Grant types in one row
 - **WHEN** an administrator holding `write` on the confidential client `wiki` chooses to edit it
-- **THEN** `authorization_code`, `refresh_token`, `client_credentials` and Device flow stand side by side in one row beside the label "Grant types", each in the place it had while viewed, the first three now operable
+- **THEN** `authorization_code`, `refresh_token`, `client_credentials` and Device flow stand side by side in one row beside the label "Grant types", each in the place it had while viewed, all four now operable
 
-#### Scenario: Device flow not supported
-- **WHEN** an administrator edits the client `wiki`
-- **THEN** Device flow is a disabled toggle named as not supported, and it cannot be switched on
+#### Scenario: Device flow switched on
+- **WHEN** an administrator edits the public client `kubectl`, allowed `authorization_code` and `refresh_token`, switches `authorization_code` off and Device flow on, and saves
+- **THEN** the update sends `grant_types` holding exactly `refresh_token` and `urn:ietf:params:oauth:grant-type:device_code`, and `kubectl` is saved
 
 #### Scenario: Grant type the client cannot have
 - **WHEN** an administrator edits the public client `spa`
@@ -428,6 +437,14 @@ of a PNG, JPEG or WebP image.
 #### Scenario: Implicit consent edited
 - **WHEN** an administrator holding `write` on `gitlab` edits it, switches off "Implicit consent" and saves
 - **THEN** the update sends `{"implicit_consent": false}`, and the toggle is shown off in the same place when `gitlab` is viewed
+
+#### Scenario: PKCE switched off
+- **WHEN** an administrator holding `write` on the confidential client `legacy` edits it, switches off "Require PKCE" and saves
+- **THEN** the update sends `{"require_pkce": false}`, and the toggle is shown off in the same place when `legacy` is viewed
+
+#### Scenario: PKCE for a public client
+- **WHEN** an administrator edits the public client `spa`
+- **THEN** "Require PKCE" is shown on and disabled, named as always required for a public client
 
 ### Requirement: Search and object picking
 The app SHALL offer a search over the admin API's search from every view, showing matches while the

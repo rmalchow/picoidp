@@ -6,6 +6,7 @@ import { Chip } from './chip';
 import { GrantRow } from './grant-row';
 import { Action, Notices } from './notices';
 import { Picker } from './picker';
+import { type Key, T, t } from './i18n';
 import { type AccessView, PERMISSIONS, displayName, grantable, revocable } from './rules';
 
 /** Incoming entries: those on the object first, then the inherited ones, nearest folder first. */
@@ -42,11 +43,16 @@ export function groupEntries(entries: readonly AclEntry[]): AclGroup[] {
   return [...rows.values()];
 }
 
+/** "this folder", "this user", …: the object's own side in a row, by kind. */
+export function thisKind(kind: string): Key {
+  return `access.this_${kind}` as Key;
+}
+
 /** The revoke question, naming everything; a derived entry says whom else it affects. */
 export function revokeQuestion(e: AclEntry): string {
-  const q = `Revoke ${e.permission}${e.recursive ? ' (and below)' : ''} on ${displayName(e.target)} from ${displayName(e.principal)}?`;
+  const q = t(e.recursive ? 'access.revoke_q_below' : 'access.revoke_q', { permission: e.permission, target: displayName(e.target), principal: displayName(e.principal) });
   if (!e.via) return q;
-  return e.via.kind === 'group' ? `${q} This affects every member of ${displayName(e.via)}.` : `${q} This affects every user in ${displayName(e.via)} and below.`;
+  return `${q} ${t(e.via.kind === 'group' ? 'access.affects_members' : 'access.affects_folder', { name: displayName(e.via) })}`;
 }
 
 /**
@@ -56,28 +62,28 @@ export function revokeQuestion(e: AclEntry): string {
  */
 @Component({
   selector: 'idp-access',
-  imports: [Chip, GrantRow, Icon, Picker, RouterLink],
+  imports: [Chip, GrantRow, Icon, Picker, RouterLink, T],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'kit-stack' },
   template: `
     <section class="card flush">
       <div class="kit-section-head">
-        <h2>{{ current() === 'incoming' ? 'Who has access to this ' + obj().kind : 'Access held by this ' + obj().kind }}</h2>
+        <h2>{{ heading() | t }}</h2>
         <span class="heads">
           @if (views().length > 1) {
-            <nav class="seg" aria-label="Access view">
-              <a [routerLink]="[]" [queryParams]="{ view: null }" [class.on]="current() === 'incoming'" [attr.aria-current]="current() === 'incoming' ? 'page' : null">Incoming</a>
-              <a [routerLink]="[]" [queryParams]="{ view: 'outgoing' }" queryParamsHandling="merge" [class.on]="current() === 'outgoing'" [attr.aria-current]="current() === 'outgoing' ? 'page' : null">Outgoing</a>
+            <nav class="seg" [attr.aria-label]="'access.view' | t">
+              <a [routerLink]="[]" [queryParams]="{ view: null }" [class.on]="current() === 'incoming'" [attr.aria-current]="current() === 'incoming' ? 'page' : null">{{ 'access.incoming' | t }}</a>
+              <a [routerLink]="[]" [queryParams]="{ view: 'outgoing' }" queryParamsHandling="merge" [class.on]="current() === 'outgoing'" [attr.aria-current]="current() === 'outgoing' ? 'page' : null">{{ 'access.outgoing' | t }}</a>
             </nav>
           }
         </span>
       </div>
       @if (error(); as e) { <p class="kit-msg bad card-pad" role="alert">{{ e }}</p> }
-      <div class="acl-grid" role="table" [attr.aria-label]="current() === 'incoming' ? 'Incoming entries' : 'Outgoing entries'">
-        <div class="acl-head" role="row"><span role="columnheader">{{ current() === 'incoming' ? 'Who' : 'Through' }}</span><span role="columnheader">May</span><span></span><span role="columnheader">On</span><span></span></div>
+      <div class="acl-grid" role="table" [attr.aria-label]="(current() === 'incoming' ? 'access.incoming_entries' : 'access.outgoing_entries') | t">
+        <div class="acl-head" role="row"><span role="columnheader">{{ (current() === 'incoming' ? 'access.who' : 'access.through') | t }}</span><span role="columnheader">{{ 'access.may' | t }}</span><span></span><span role="columnheader">{{ 'access.on' | t }}</span><span></span></div>
         @for (g of groups(); track g.key; let i = $index) {
           @if (current() === 'incoming' && g.inherited && (i === 0 || !groups()[i - 1].inherited)) {
-            <div class="acl-sep" role="row">Inherited from folders above</div>
+            <div class="acl-sep" role="row">{{ 'access.inherited' | t }}</div>
           }
           <div class="acl-row" role="row">
             <div class="acl-who" role="cell">
@@ -86,7 +92,7 @@ export function revokeQuestion(e: AclEntry): string {
               } @else if (g.via; as via) {
                 <idp-chip [obj]="via" />
               } @else {
-                <idp-chip [obj]="obj()" [link]="false"><span class="pill">this {{ obj().kind }}</span></idp-chip>
+                <idp-chip [obj]="obj()" [link]="false"><span class="pill">{{ thisKind(obj().kind) | t }}</span></idp-chip>
               }
             </div>
             <div class="acl-may" role="cell">
@@ -94,20 +100,20 @@ export function revokeQuestion(e: AclEntry): string {
                 <span class="perm-pill">{{ e.permission }}
                   @if (current() === 'outgoing' || !e.inherited) {
                     @if (revocable(e)) {
-                      <button type="button" [disabled]="busy()" [attr.aria-label]="'Revoke ' + e.permission + ' from ' + name(e.principal)" title="Revoke" (click)="asking.set(e.id)"><idp-icon name="x" /></button>
+                      <button type="button" [disabled]="busy()" [attr.aria-label]="'access.revoke_from' | t: { permission: e.permission, name: name(e.principal) }" [title]="'access.revoke' | t" (click)="asking.set(e.id)"><idp-icon name="x" /></button>
                     }
                   }
                 </span>
               }
-              @if (g.recursive) { <span class="below-tag" title="Also everything below"><idp-icon name="corner-down-right" /> below</span> }
+              @if (g.recursive) { <span class="below-tag" [title]="'access.everything_below' | t"><idp-icon name="corner-down-right" /> {{ 'access.below' | t }}</span> }
             </div>
             <div class="acl-arrow" aria-hidden="true"><idp-icon name="arrow-right" /></div>
             <div class="acl-on" role="cell">
-              @if (g.target.id === obj().id) { <idp-chip [obj]="obj()" [link]="false"><span class="pill">this {{ obj().kind }}</span></idp-chip> } @else { <idp-chip [obj]="g.target" /> }
+              @if (g.target.id === obj().id) { <idp-chip [obj]="obj()" [link]="false"><span class="pill">{{ thisKind(obj().kind) | t }}</span></idp-chip> } @else { <idp-chip [obj]="g.target" /> }
             </div>
             <div class="acl-act" role="cell">
               @if (current() === 'incoming' && g.inherited) {
-                <a class="icon-btn" [routerLink]="['/objects', g.target.id, 'access']" [title]="'Change on ' + name(g.target)" [attr.aria-label]="'Open the access of ' + name(g.target)"><idp-icon name="arrow-right" /></a>
+                <a class="icon-btn" [routerLink]="['/objects', g.target.id, 'access']" [title]="'access.change_on' | t: { name: name(g.target) }" [attr.aria-label]="'access.open_access_of' | t: { name: name(g.target) }"><idp-icon name="arrow-right" /></a>
               }
             </div>
           </div>
@@ -116,8 +122,8 @@ export function revokeQuestion(e: AclEntry): string {
               <div class="acl-row confirm" role="row">
                 <span class="ask">
                   <span>{{ question(e) }}</span>
-                  <button type="button" class="danger" [disabled]="busy()" (click)="revoke(e)">Revoke</button>
-                  <button type="button" class="ghost" (click)="asking.set(null)">Cancel</button>
+                  <button type="button" class="danger" [disabled]="busy()" (click)="revoke(e)">{{ 'access.revoke' | t }}</button>
+                  <button type="button" class="ghost" (click)="asking.set(null)">{{ 'common.cancel' | t }}</button>
                 </span>
               </div>
             }
@@ -126,7 +132,7 @@ export function revokeQuestion(e: AclEntry): string {
         } @empty {
           @if (!loading()) {
             <div class="acl-sep none" role="row">
-              {{ current() === 'incoming' ? 'No entries.' : 'No entries on objects whose access you administer.' }}
+              {{ (current() === 'incoming' ? 'access.no_entries' : 'access.no_outgoing') | t }}
             </div>
           }
         }
@@ -136,18 +142,18 @@ export function revokeQuestion(e: AclEntry): string {
       </div>
     </section>
     @if (current() === 'outgoing') {
-      <p class="muted below">Lists the entries on objects whose access you administer.</p>
+      <p class="muted below">{{ 'access.outgoing_note' | t }}</p>
     } @else {
       <details class="card check-user">
-        <summary><h2>Check a user</h2><span class="muted">What may a user do here, and why?</span></summary>
-        <div class="pick"><idp-picker label="Search users…" [kinds]="['user']" (picked)="check($event)" /></div>
+        <summary><h2>{{ 'access.check_user' | t }}</h2><span class="muted">{{ 'access.check_user_sub' | t }}</span></summary>
+        <div class="pick"><idp-picker [label]="'access.search_users' | t" [kinds]="['user']" (picked)="check($event)" /></div>
         @if (checkError(); as e) { <p class="kit-msg bad" role="alert">{{ e }}</p> }
         @if (checked_(); as c) {
           <p class="answer">
             <strong>{{ name(c.user) }}</strong>
-            @if (c.result.permissions.length) { holds <strong>{{ c.result.permissions.join(', ') }}</strong> } @else { holds nothing here }
-            @if (c.result.read_from_below) { <span> — read from access to objects inside {{ name(obj()) }}</span> }
-            @if (c.result.read_as_member) { <span> — read as a member of {{ name(obj()) }}</span> }
+            @if (c.result.permissions.length) { {{ 'access.holds' | t }} <strong>{{ c.result.permissions.join(', ') }}</strong> } @else { {{ 'access.holds_nothing' | t }} }
+            @if (c.result.read_from_below) { <span>{{ 'access.read_from_below' | t: { name: name(obj()) } }}</span> }
+            @if (c.result.read_as_member) { <span>{{ 'access.read_as_member' | t: { name: name(obj()) } }}</span> }
           </p>
           @if (c.result.entries.length) {
             <div class="acl-grid flat">
@@ -156,10 +162,10 @@ export function revokeQuestion(e: AclEntry): string {
                   <div class="acl-who"><idp-chip [obj]="g.principal" /></div>
                   <div class="acl-may">
                     @for (e of g.entries; track e.id) { <span class="perm-pill">{{ e.permission }}</span> }
-                    @if (g.recursive) { <span class="below-tag"><idp-icon name="corner-down-right" /> below</span> }
+                    @if (g.recursive) { <span class="below-tag"><idp-icon name="corner-down-right" /> {{ 'access.below' | t }}</span> }
                   </div>
                   <div class="acl-arrow" aria-hidden="true"><idp-icon name="arrow-right" /></div>
-                  <div class="acl-on">@if (g.target.id === obj().id) { <idp-chip [obj]="obj()" [link]="false"><span class="pill">this {{ obj().kind }}</span></idp-chip> } @else { <idp-chip [obj]="g.target" /> }</div>
+                  <div class="acl-on">@if (g.target.id === obj().id) { <idp-chip [obj]="obj()" [link]="false"><span class="pill">{{ thisKind(obj().kind) | t }}</span></idp-chip> } @else { <idp-chip [obj]="g.target" /> }</div>
                   <div class="acl-act"></div>
                 </div>
               }
@@ -202,6 +208,8 @@ export class Access {
   );
   protected readonly revocable = revocable;
   protected readonly question = revokeQuestion;
+  protected readonly thisKind = thisKind;
+  protected readonly heading = computed(() => `access.${this.current() === 'incoming' ? 'who' : 'held'}_${this.obj().kind}` as Key);
   protected readonly entries = signal<AclEntry[]>([]);
   protected readonly groups = computed(() => groupEntries(this.entries()));
   protected readonly checkGroups = computed(() => groupEntries(this.checked_()?.result.entries ?? []));
@@ -254,7 +262,7 @@ export class Access {
     await this.action.run(async () => {
       await this.api.revoke(e.target.id, e.id);
       this.asking.set(null);
-      this.notices.say(`Revoked ${e.permission}${e.recursive ? ' (and below)' : ''} on ${displayName(e.target)} from ${displayName(e.principal)}.`);
+      this.notices.say(t(e.recursive ? 'access.revoked_below' : 'access.revoked', { permission: e.permission, target: displayName(e.target), principal: displayName(e.principal) }));
       await this.load();
     }, (message) => this.rowError.set({ id: e.id, message }));
     this.asking.set(null);

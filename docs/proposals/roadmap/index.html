@@ -1,0 +1,407 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Roadmap: Metrics, Logout, Device Code, Languages, Upstream Sign-in, Delegation</title>
+<link rel="stylesheet" href="../proposal.css">
+</head>
+<body>
+<main>
+<p class="back"><a href="../index.html">← Proposals in shaping</a></p>
+<h1>Roadmap: metrics, back-channel logout, device code, languages, upstream sign-in, delegation</h1>
+<p class="status">Shaping · started 2026-12-12 · draft split in <a href="changes.html"><code>changes.html</code></a></p>
+<div class="banner">
+  Shaping proposal. It has no authority. Keep it brief: only <em>Proposed solution</em> may grow.
+  Once the shape is clear, split it into OpenSpec changes, then move it to
+  <code>docs/proposals/archive/</code>.
+</div>
+
+<h2>Goal</h2>
+<ul>
+  <li>Close the six gaps that cost PicoIDP the most in the competitor comparison
+    (<code>findings/comparison/index.html</code>), each in the smallest shape that still answers the
+    use case:
+    <ul>
+      <li><strong>A · Metrics</strong>: a Prometheus <code>/metrics</code> endpoint, on a separate internal listener.</li>
+      <li><strong>B · Back-channel logout</strong>: when a user's session at an application ends here, PicoIDP
+        tells that application's server (OIDC Back-Channel Logout 1.0).</li>
+      <li><strong>C · Device code</strong>: CLIs, TVs and other devices without a browser sign in through a code
+        entered on another device (RFC 8628).</li>
+      <li><strong>D · Languages</strong>: sign-in pages, mails, My profile and the admin app in eight languages:
+        English, German, French, Spanish, Chinese, Korean, Japanese and Arabic (the last right to left).</li>
+      <li><strong>E · Upstream sign-in</strong>: "Continue with Google / Microsoft / your company's OIDC provider"
+        as a way to sign in to a <em>local</em> account.</li>
+      <li><strong>F · Delegation</strong>: an application calls another application <em>on behalf of</em> a user and
+        gets a token that names both (RFC 8693 token exchange, delegation only).</li>
+    </ul></li>
+  <li>Keep the rule "when in doubt, leave it out". Each item below says what it deliberately does not do.</li>
+  <li>Not goals: SAML, an LDAP server, RADIUS, forward-auth, a flow engine, multi-tenancy, front-channel
+    logout, impersonation, dynamic client registration, syncing users or groups from upstream.</li>
+  <li><strong>E changes a product rule.</strong> The README says "no federation". Taking E on means
+    rewording that rule to "no federation <em>of the directory</em>": upstream providers can prove who
+    someone is, but they never decide groups or access.</li>
+</ul>
+
+<h2>Affected components</h2>
+<ul>
+  <li><strong>Components:</strong>
+    <ul>
+      <li>backend <code>internal/server</code> (<code>server.go</code>: middleware chain, listeners; <code>statusWriter</code>
+        for HTTP metrics) and a new <code>internal/metrics</code> (A).</li>
+      <li>backend <code>internal/stats</code> (<code>stats.go</code>; its counters are reused as metrics) (A).</li>
+      <li>backend <code>internal/oidc</code>:
+        <ul>
+          <li><code>endpoints.go</code> (discovery, mounts) for B, C and F;</li>
+          <li><code>token.go</code> (<code>grantTypes</code>, the switch in <code>token()</code>) for C and F;</li>
+          <li><code>grants.go</code> (<code>EndSession</code>, <code>grantAlive</code>), <code>oidc.go</code> (<code>CredentialChanged</code>),
+            <code>consent.go</code>, <code>admin.go</code> and <code>gate.go</code> for B, C and F;</li>
+          <li><code>jwt.go</code> (logout tokens; verifying upstream ID tokens) for B and E.</li>
+        </ul></li>
+      <li>backend <code>internal/auth</code>:
+        <ul>
+          <li>the places a session ends (<code>purge.go</code>, <code>service.go</code>, <code>signin.go</code>), for B;</li>
+          <li><code>completeLogin()</code> and <code>lookup()</code>, <code>noFirstFactor()</code> and <code>policy</code> factors, for E;</li>
+          <li><code>signup.go</code> (reused for E's "create on first sign-in");</li>
+          <li><code>model.go</code> <code>Err*</code> texts, for D.</li>
+        </ul></li>
+      <li>backend <code>internal/directory</code>: <code>clients.go</code> (<code>Client</code>: grant types, a back-channel URI, the
+        delegators list), <code>model.go</code> (<code>User.Locale</code>), <code>theme.go</code> (texts per language, D),
+        <code>policy.go</code> (factor <code>upstream</code>, E).</li>
+      <li>backend <code>internal/web</code>: 18 templates in <code>templates/</code> plus the <code>msg*</code> constants (D); new pages
+        <code>/device</code> (C) and <code>/login/upstream/…</code> (E).</li>
+      <li>backend <code>internal/mail</code>: 10 templates in <code>templates/</code>, which become one set per language (D).</li>
+      <li>backend <code>internal/config/config.go</code>: <code>IDP_METRICS_ADDR</code> (A), <code>IDP_DEFAULT_LANGUAGE</code> (D).</li>
+      <li>frontend <code>kit</code> (a translation pipe and catalogs), <code>profile</code> (6 components) and <code>admin</code> (35):
+        translated texts (D); admin pages for upstream providers (E), and client fields for B, C and F.</li>
+      <li>migrations in all three dialects, from <code>00012</code>.</li>
+      <li>specs: <code>oidc</code>, <code>authentication</code>, <code>platform</code>, <code>profile</code>, <code>admin-ui</code>, <code>admin-api</code>,
+        <code>theming</code>, <code>directory</code>, <code>statistics</code>.</li>
+    </ul></li>
+  <li><strong>Outside this repo:</strong> deployment docs and the compose example (the metrics port), the marketing site
+    and the comparison (rows flip to ✓), and possibly an OpenID Foundation certification run once B and C land (see Open).</li>
+</ul>
+
+<h2>New entities and API surfaces</h2>
+<ul>
+  <li><strong>A</strong>: <code>GET /metrics</code> on <code>IDP_METRICS_ADDR</code> (off when unset). No table.</li>
+  <li><strong>B</strong>:
+    <ul>
+      <li>column <code>clients.backchannel_logout_uri</code>;</li>
+      <li>table <code>logout_deliveries</code>, an outbox of logout tokens still to be sent;</li>
+      <li>discovery advertises <code>backchannel_logout_supported</code> and <code>backchannel_logout_session_supported</code>.</li>
+    </ul></li>
+  <li><strong>C</strong>:
+    <ul>
+      <li>table <code>device_authorizations</code>;</li>
+      <li><code>POST /oauth2/device_authorization</code>;</li>
+      <li>grant type <code>urn:ietf:params:oauth:grant-type:device_code</code> at <code>/oauth2/token</code>;</li>
+      <li>the page <code>/device</code>;</li>
+      <li>discovery advertises <code>device_authorization_endpoint</code>.</li>
+    </ul></li>
+  <li><strong>D</strong>:
+    <ul>
+      <li>column <code>users.locale</code>;</li>
+      <li>message catalogs embedded in the binary (backend and kit);</li>
+      <li><code>ui_locales</code> honoured at <code>/oauth2/authorize</code>;</li>
+      <li>discovery advertises <code>ui_locales_supported</code>;</li>
+      <li><code>PATCH /api/me</code> gains <code>locale</code>;</li>
+      <li>theme texts per language (shape open).</li>
+    </ul></li>
+  <li><strong>E</strong>:
+    <ul>
+      <li>tables <code>upstream_providers</code> and <code>external_identities</code>;</li>
+      <li><code>GET /login/upstream/{slug}</code> and <code>/login/upstream/{slug}/callback</code>;</li>
+      <li>admin API <code>/api/upstreams</code> (CRUD);</li>
+      <li>self-service <code>GET/DELETE /api/me/identities</code> and <code>POST /api/me/identities/{slug}/link</code>;</li>
+      <li>a new factor <code>upstream</code>.</li>
+    </ul></li>
+  <li><strong>F</strong>:
+    <ul>
+      <li>table <code>client_delegators</code> (which clients may act for users at this client);</li>
+      <li>grant type <code>urn:ietf:params:oauth:grant-type:token-exchange</code>;</li>
+      <li>an <code>act</code> claim in access tokens;</li>
+      <li>the audit event <code>token.exchange</code>.</li>
+    </ul></li>
+</ul>
+
+<h2>Additional deployments</h2>
+<ul>
+  <li>None. Still one binary. A has a second listening port, internal only.</li>
+</ul>
+
+<h2>Integration tasks</h2>
+<ul>
+  <li>D3: native-speaker review of six catalogs (an external task: see Open).</li>
+  <li>A: expose the metrics port in <code>deployment/compose.yaml</code> on the internal network only; add a scrape example
+    and a short dashboard note to <code>deployment/README.md</code>.</li>
+  <li>D: a CI check (in <code>backend/scripts/check.sh</code> and <code>frontend/scripts/check.sh</code>) that every catalog has
+    every key and no unused ones.</li>
+  <li>E: deployer docs for registering PicoIDP at Google, Microsoft Entra and GitLab (redirect URI, scopes).</li>
+  <li>After B and C: decide whether to run the OpenID conformance suite (Basic OP, Config OP, RP-initiated, Back-Channel OP).</li>
+</ul>
+
+<h2>Proposed solution</h2>
+
+<h3>Order, and why</h3>
+<table>
+  <tr><th>Item</th><th>Size</th><th>Value in the comparison</th><th>Risk</th><th>When</th></tr>
+  <tr><td>A · Metrics</td><td>small</td><td>medium (every larger competitor has it)</td><td>low</td><td>wave 1</td></tr>
+  <tr><td>D1 · Languages: sign-in and mails</td><td>medium</td><td>high (the most visible gap: Pocket ID 27, Tinyauth 31)</td><td>low</td><td>wave 1</td></tr>
+  <tr><td>B · Back-channel logout</td><td>medium (includes one place where sessions end)</td><td>medium</td><td>medium</td><td>wave 1</td></tr>
+  <tr><td>C · Device code</td><td>medium</td><td>medium (CLI and kubectl sign-in)</td><td>medium (phishing)</td><td>wave 2</td></tr>
+  <tr><td>D2 · Languages: My profile and admin app</td><td>large (53 components)</td><td>medium</td><td>low</td><td>wave 2</td></tr>
+  <tr><td>D3 · Six more languages, right to left</td><td>medium (RTL pass, plus translation review)</td><td>high (puts PicoIDP among the multilingual ones)</td><td>low (wording mistakes in security texts)</td><td>wave 3</td></tr>
+  <tr><td>F · Delegation</td><td>small–medium</td><td>low today, rising (agents, MCP)</td><td>medium</td><td>wave 3, after B</td></tr>
+  <tr><td>E · Upstream sign-in</td><td>large</td><td>highest (the most common reason to pick something else)</td><td>high (account takeover if linking is wrong)</td><td>wave 3, after D1, once the rule change is decided</td></tr>
+</table>
+
+<h3>A · Metrics</h3>
+<ul>
+  <li><strong>Where it listens:</strong> a separate listener, <code>IDP_METRICS_ADDR</code> (for example <code>:9090</code>), off when
+    unset. The public and admin hosts never serve <code>/metrics</code>.
+    <span class="rejected">Rejected:</span> <code>/metrics</code> on the public host behind a bearer token. That would be one more secret
+    to manage, and the metrics would still be reachable from the internet. Also rejected: putting it on the admin host, because
+    the admin host may well be the same host.</li>
+  <li><strong>No new dependency.</strong> The Prometheus text format is written by hand (counters, gauges and one histogram,
+    about 200 lines), with Go runtime figures read from <code>runtime/metrics</code>.
+    <span class="rejected">Rejected:</span> <code>prometheus/client_golang</code>. It is about 10 more modules for what amounts to a
+    map of counters.</li>
+  <li><strong>What is exported:</strong>
+    <ul>
+      <li><code>picoidp_build_info{version}</code></li>
+      <li><code>picoidp_http_requests_total{route,code}</code> and <code>picoidp_http_request_duration_seconds{route}</code>, taken from
+        <code>statusWriter</code>. <code>route</code> is the mux pattern (for example <code>/api/users/{id}</code>), never the raw path, so
+        there are no IDs in labels and the number of series stays bounded.</li>
+      <li><code>picoidp_signin_events_total{metric,outcome}</code>: the series the statistics already count, read from the same
+        hook (<code>auth.Service.count()</code>), so the two cannot drift apart.</li>
+      <li><code>picoidp_tokens_issued_total{grant}</code> and <code>picoidp_refresh_reuse_total</code>.</li>
+      <li><code>picoidp_db_connections{state}</code> and <code>picoidp_mail_sent_total{outcome}</code>.</li>
+      <li>Go runtime: <code>go_goroutines</code>, heap, GC.</li>
+    </ul>
+    No user, client or IP labels.</li>
+  <li><strong>Several replicas:</strong> counters are per replica, as Prometheus expects; it sums across them.</li>
+</ul>
+
+<h3>B · Back-channel logout</h3>
+<ul>
+  <li><strong>What it is.</strong> Suppose alice is signed in to the wiki and to Grafana through PicoIDP, and signs out in My profile.
+    Today the wiki and Grafana keep their own sessions until those expire. With back-channel logout, PicoIDP POSTs a signed
+    <em>logout token</em> to each application's <code>backchannel_logout_uri</code>, server to server with no browser involved,
+    and the application ends its session for that <code>sid</code>.</li>
+  <li><strong>The logout token</strong> is a JWT signed with the current key, <code>typ: logout+jwt</code>, carrying
+    <code>iss</code>, <code>aud</code> (the client), <code>iat</code>, <code>exp</code> (+2 minutes), <code>jti</code>, <code>sub</code> and
+    <code>sid</code> (the per-app session id the ID token already carries), and
+    <code>events: {"http://schemas.openid.net/event/backchannel-logout": {}}</code>. It never carries a <code>nonce</code>.</li>
+  <li><strong>Prerequisite: one place where sessions end.</strong> Today sessions and grants are deleted from about ten places:
+    <code>oidc.EndSession</code>, <code>auth/purge.go</code>, <code>auth/service.go</code> (UserInactive, PasswordlessOff, client delete), <code>auth/signin.go</code>,
+    <code>oidc.CredentialChanged</code>, <code>consent.go</code>, <code>oidc/admin.go</code> and <code>keys.go</code>. The first task funnels all of these
+    through one <code>sessionsEnded(tx, []ended)</code> that records which (user, client, sid) ended and why. That is worth doing on
+    its own: the audit log and the metrics get the same single point.</li>
+  <li><strong>Which endings notify:</strong>
+    <ul>
+      <li><strong>Notify:</strong> sign-out (<code>/logout</code>, RP-initiated logout, sign-out in My profile), an admin revoking
+        sessions, the user disabled or deleted, credentials changed (offline grants end), consent withdrawn, the client deleted
+        (not sent, since the client is gone).</li>
+      <li><strong>Don't notify:</strong> idle or maximum-age expiry. The application's own session should expire on a similar
+        clock, and the purge runs as a batch.</li>
+    </ul></li>
+  <li><strong>Delivery</strong> goes through an outbox table, <code>logout_deliveries</code>. Each row is written in the same
+    transaction as the session ending. A worker sends it with a 5-second timeout and no redirects followed, retrying with backoff
+    for up to 1 hour before giving up and recording an audit event. Several replicas claim rows with a lease column
+    (<code>claimed_until</code>).
+    <span class="rejected">Rejected:</span> fire-and-forget from memory. It is simpler, but a restart loses logouts, and a lost
+    logout is a security failure, not a cosmetic one.</li>
+  <li><strong>The URI</strong> is set by an admin in the client's Protocol section. It must be https, except for
+    <code>localhost</code>, and must be on a host listed in the client's redirect URIs.</li>
+  <li><span class="rejected">Rejected:</span> front-channel logout, which loads hidden iframes. Browsers' blocking of third-party
+    cookies breaks it, and Keycloak alone of the competitors still offers it.</li>
+</ul>
+
+<h3>C · Device code</h3>
+<ul>
+  <li><strong>What it is.</strong> A walkthrough:
+    <ol>
+      <li><code>kubectl oidc-login</code> calls <code>POST /oauth2/device_authorization</code>.</li>
+      <li>It receives a <code>device_code</code>, a <code>user_code</code> such as <code>KDRT-WQPL</code> and a URL, and prints "Open
+        https://id.example.org/device and enter KDRT-WQPL".</li>
+      <li>On a laptop or phone, the user opens <code>/device</code>, enters the code, signs in as usual (MFA and the client gate both
+        apply), and confirms.</li>
+      <li>Meanwhile the CLI polls <code>/oauth2/token</code> with the device code and receives tokens once the user confirms.</li>
+    </ol></li>
+  <li><strong>Codes.</strong> The user code is 8 letters from an alphabet without vowels or look-alike letters, shown as
+    <code>XXXX-XXXX</code>, the same form as mail codes. It lives 10 minutes and is stored hashed. The device code is 32 random
+    bytes, also stored hashed. The poll interval is 5 seconds, answered with <code>slow_down</code> when polled faster. Wrong user
+    codes are throttled per IP like sign-in attempts.</li>
+  <li><strong>Phishing is the real risk.</strong> An attacker can start the flow and send a victim "enter this code". So the
+    confirmation page is <em>always</em> shown, even for clients with <code>implicit_consent</code>. It names the application with
+    its logo and says "Only continue if you started this yourself, just now, on a device in front of you". A wrong code says
+    nothing about which client it belonged to.</li>
+  <li><strong>Clients:</strong> opt-in per client, as another grant type. Public clients are allowed, since CLIs cannot keep a
+    secret. A granted authorization becomes a normal <code>grants</code> row, so refresh, <code>offline_access</code>, revocation
+    and B all work unchanged.</li>
+</ul>
+
+<h3>D · Languages</h3>
+<ul>
+  <li><strong>Choosing the language</strong>, in order:
+    <ol>
+      <li>the <code>ui_locales</code> parameter of the authorization request;</li>
+      <li>a language picked on the page (stored in a cookie);</li>
+      <li>the signed-in user's <code>users.locale</code>;</li>
+      <li><code>Accept-Language</code>;</li>
+      <li><code>IDP_DEFAULT_LANGUAGE</code> (default <code>en</code>).</li>
+    </ol>
+    Matching uses <code>golang.org/x/text/language.Matcher</code>, which is already a dependency. Mails go out in the recipient's
+    <code>users.locale</code>, or otherwise in the language of the page that triggered them.</li>
+  <li><strong>Server pages:</strong> templates call <code>{{t "signin.heading"}}</code>. Catalogs are embedded JSON files, one per
+    language, which also cover the <code>msg*</code> constants and the user-facing <code>auth.Err*</code> texts (about 300 strings).
+    <span class="rejected">Rejected:</span> <code>x/text/message</code> with <code>gotext</code> extraction. It adds a code-generation
+    step for what is a map lookup.</li>
+  <li><strong>Mails:</strong> one template file per language (<code>mail/templates/de/password-reset.txt</code>). A mail reads better
+    translated as a whole than assembled from keys.</li>
+  <li><strong>Angular:</strong> a small <code>t</code> pipe with a signal in <code>kit</code>, reading the same JSON catalog format.
+    The language is switched at runtime without a reload, and My profile gains a language choice.
+    <span class="rejected">Rejected:</span> <code>@angular/localize</code>. It builds one bundle per language, which would double the
+    embedded apps per language added and needs URL prefixes. <span class="rejected">Rejected:</span> transloco or ngx-translate: a
+    dependency for about 40 lines of code.</li>
+  <li><strong>Split:</strong>
+    <ul>
+      <li><strong>D1</strong>: the mechanism for sign-in pages, mails and the language choice, shipped with <code>en</code> and
+        <code>de</code>, which the owner can check.</li>
+      <li><strong>D2</strong>: My profile, then the admin app, in the same two languages. The admin app is the largest part and
+        matters least, since admins cope with English.</li>
+      <li><strong>D3</strong>: the six further languages across all of it, together with what they need beyond a catalog:
+        right-to-left layout, plural rules and fonts (below).</li>
+    </ul></li>
+  <li><strong>Theme texts</strong> (heading, message and wordmark, which admins edit globally and per client) are the hard part.
+    See Open. Without an answer, a German sign-in page would show an English custom heading.</li>
+  <li><strong>The eight languages</strong> and the variant each catalog is written in:
+    <table>
+      <tr><th>Tag</th><th>Language</th><th>Variant, and why</th></tr>
+      <tr><td><code>en</code></td><td>English</td><td>The source catalog. Every key exists here first.</td></tr>
+      <tr><td><code>de</code></td><td>German</td><td>Standard German, formal <i>Sie</i>, as banks and public bodies address people.</td></tr>
+      <tr><td><code>fr</code></td><td>French</td><td>Standard French with <i>vous</i>. It is read without trouble in Canada, Belgium and Switzerland.</td></tr>
+      <tr><td><code>es</code></td><td>Spanish</td><td>Neutral Spanish: <i>usted</i>/<i>ustedes</i>, no <i>vosotros</i>, and words common to Spain and Latin America ("equipo" rather than "ordenador"/"computadora"). One catalog serves both.</td></tr>
+      <tr><td><code>zh-Hans</code></td><td>Chinese, Simplified</td><td>A script choice, not a dialect: Simplified for mainland China and Singapore. Taiwan and Hong Kong read Traditional (<code>zh-Hant</code>), which would be a ninth catalog (see Open).</td></tr>
+      <tr><td><code>ko</code></td><td>Korean</td><td>The polite formal register (<i>합니다</i>-style), the norm for software.</td></tr>
+      <tr><td><code>ja</code></td><td>Japanese</td><td>Polite <i>desu/masu</i> style, the norm for software.</td></tr>
+      <tr><td><code>ar</code></td><td>Arabic</td><td><b>Modern Standard Arabic</b>, not a regional dialect. MSA is the written standard across the Arab world, and what Google, Apple and Microsoft ship as "Arabic". Dialects (Egyptian, Gulf, Levantine, Maghrebi) are spoken and seldom written in software, and choosing one would read as foreign everywhere else. Regional differences that do matter (dates, numbers, digits) come from the browser's locale through <code>Intl</code>, not from the catalog. Codes, such as mail codes and the device user code, always use Latin letters and Western digits, because they must be typed exactly.</td></tr>
+    </table></li>
+  <li><strong>Matching:</strong> <code>de-AT</code> and <code>de-CH</code> map to <code>de</code>, <code>es-MX</code> to <code>es</code>, <code>ar-EG</code> to
+    <code>ar</code> and so on (the <code>language.Matcher</code> handles this). <code>zh-CN</code> and <code>zh-SG</code> map to <code>zh-Hans</code>. Whether <code>zh-TW</code> and <code>zh-HK</code>
+    fall back to Simplified or to English is open: a script the reader can mostly read, or one they read fluently in a foreign language.</li>
+  <li><strong>Right to left (Arabic).</strong> Pages and apps get <code>&lt;html lang dir&gt;</code>. CSS moves to logical properties
+    (<code>margin-inline-start</code> rather than <code>margin-left</code>) in the kit and the sign-in stylesheet. Directional icons (back
+    arrows, chevrons) are mirrored; logos and QR codes are not. Mixed text, such as an email address inside an Arabic sentence, is wrapped in
+    <code>&lt;bdi&gt;</code>. Most of this work is in D3; D1 and D2 should already use logical properties so the work is not done twice.</li>
+  <li><strong>Plural rules.</strong> English and German have two forms ("1 code", "2 codes"). Arabic has six (zero, one, two, few, many, other).
+    Chinese, Japanese and Korean have one. Catalog entries with a count carry CLDR plural categories. They are chosen in Go with
+    <code>golang.org/x/text/feature/plural</code> (already in the <code>x/text</code> module) and in the browser with <code>Intl.PluralRules</code>.
+    D1 builds this in, even though <code>en</code> and <code>de</code> alone would not need it.</li>
+  <li><strong>Fonts.</strong> No CJK or Arabic font is embedded (change <code>drop-cjk-fonts</code> removed Noto Sans SC and TC, 8.7 MB).
+    With <code>lang</code> set on every page, the browser picks the system's Chinese, Japanese, Korean or Arabic font in that language's
+    own glyph forms. The theme's font is kept for Latin text such as the wordmark.</li>
+  <li><strong>Text length:</strong> German and French run about 30% longer than English, while Chinese, Japanese and Korean are much shorter.
+    Buttons and the band above the sign-in form must wrap rather than clip. D1 checks the German pages for this, as the longest case.</li>
+  <li><strong>Who translates.</strong> The owner checks <code>en</code> and <code>de</code>. The other six are drafted by machine translation from the
+    English catalog, with a short glossary of fixed terms (passkey, authenticator app, recovery code, sign in), and are
+    <b>reviewed by a native speaker</b> before release. Security texts get the closest review: the device-code warning, the phishing hints and
+    the "Remember me" notice. Until a language is reviewed, it is hidden from the picker and from matching. The CI key check covers all eight.</li>
+</ul>
+
+<h3>E · Upstream sign-in</h3>
+<ul>
+  <li><strong>Shape: upstream proves identity, PicoIDP stays the directory.</strong> An upstream provider, for example Google, is
+    one more way to satisfy the <em>first factor</em> for a local user. Groups, folders, ACLs, the client gate and MFA policy
+    stay local. Nothing is synced from upstream, apart from name and email once, when an account is created.</li>
+  <li><strong>OpenID Connect only.</strong> This covers Google, Microsoft Entra, GitLab, Apple, and another PicoIDP, authentik or
+    Keycloak: discovery, auth code with PKCE, and the ID token checked against the upstream's JWKS (RS256 and ES256).
+    GitHub speaks plain OAuth2 with a <code>/user</code> API, not OIDC, so it would need its own adapter later, if ever.
+    Microsoft's multi-tenant issuer (<code>{tenantid}</code> in <code>iss</code>) needs a small special case.</li>
+  <li><strong>Linking</strong> is where account takeover happens, so it is a setting per provider, strictest by default:
+    <ol>
+      <li><strong>Link from My profile</strong> (the default): a signed-in user clicks "Link Google account" and proves both
+        sides. The upstream identity is stored as <code>external_identities(user_id, provider_id, subject)</code>, following the
+        pattern of <code>passkeys</code>.</li>
+      <li><strong>Link by verified email</strong>: an unknown upstream subject whose <code>email_verified=true</code> email matches a
+        local user with a verified email is linked on first use. This is only allowed for providers an admin marks as trusted
+        for email, typically a Google Workspace or Entra tenant the organisation owns, restricted to an email-domain allowlist.</li>
+      <li><strong>Create on first sign-in</strong>: an unknown subject gets a new user in a configured folder. This goes through
+        the sign-up machinery, including approval if sign-up requires it, so Pending approvals covers it.</li>
+    </ol></li>
+  <li><strong>MFA.</strong> An upstream sign-in records the factor <code>upstream</code>, and <code>amr</code> carries
+    a value for it (<code>fed</code> is common but not registered in RFC 8176; the name is open). If a client requires a second factor, PicoIDP still asks for its own, unless the provider is marked
+    "trust upstream MFA" and the upstream ID token's <code>amr</code> or <code>acr</code> shows MFA. That mark is off by
+    default.</li>
+  <li><strong>On the sign-in page,</strong> buttons ("Continue with Google", using the built-in app logos) sit below the
+    identifier field. A user whose account has no password and one linked provider goes straight there once identified.
+    The provider list is global: no per-client selection in the first cut.</li>
+  <li><strong>Disabled locally wins.</strong> A disabled, expired or unapproved local user cannot sign in through upstream.
+    Unlinking is self-service, but never removes the last way to sign in.</li>
+  <li><strong>Secrets:</strong> the upstream client secret is encrypted under the existing KEK, like signing keys, and never
+    logged.</li>
+  <li><span class="rejected">Rejected:</span>
+    <ul>
+      <li>syncing groups or attributes from upstream, because the directory must stay authoritative;</li>
+      <li>LDAP/AD as a source, which is a different protocol and a different product;</li>
+      <li>passing logout through to the upstream;</li>
+      <li>SAML upstreams;</li>
+      <li><code>coreos/go-oidc</code> plus <code>x/oauth2</code>: PicoIDP already speaks the protocol from the other side, and
+        verifying ES256 is the only new piece. This last one is open: a reviewer may prefer the well-tested library.</li>
+    </ul></li>
+</ul>
+
+<h3>F · Delegation (token exchange, RFC 8693)</h3>
+<ul>
+  <li><strong>What it is.</strong> The wiki's server (client <code>wiki</code>) needs to call the file service
+    (client <code>files</code>) <em>as alice</em>. It sends alice's access token to <code>/oauth2/token</code> with
+    <code>grant_type=…token-exchange</code>, <code>subject_token=&lt;alice's token&gt;</code> and <code>audience=files</code>, and
+    authenticates as <code>wiki</code>. It receives a short access token with <code>aud: files</code>, <code>sub: alice</code> and
+    <code>act: {"sub": "wiki"}</code>. The file service and the audit log both see who is acting, and for whom. The same pattern
+    serves AI agents acting for a user, which is why Dex, authentik and Keycloak added it this year.</li>
+  <li><strong>Delegation only.</strong> The new token always carries <code>act</code>.
+    <span class="rejected">Rejected:</span> impersonation, a token indistinguishable from alice's own, and admins "signing in as"
+    a user. That is a different, riskier feature and would be its own proposal.</li>
+  <li><strong>Who may act for whom:</strong>
+    <ul>
+      <li><code>files</code> lists the clients allowed to act for users at it, in a "Accepts delegation from" list
+        (<code>client_delegators</code>). It is edited like the client gate's lists, by whoever holds <code>write</code> on
+        <code>files</code>. An empty list accepts no one.</li>
+      <li>The acting client is the one authenticating at the token endpoint. It must be confidential and must be the
+        subject token's audience: <code>wiki</code> can only exchange tokens that were issued to <code>wiki</code>. A separate
+        <code>actor_token</code> is not accepted, because the client's own authentication already proves who the actor is.</li>
+      <li>alice must pass the client gate of <code>files</code> and have consented to it (or <code>files</code> skips consent).
+        The scopes can only be a subset of what she granted. Her grant behind the subject token must still be alive, which also
+        means her <code>sid</code> has not ended (B).</li>
+    </ul></li>
+  <li><strong>The issued token:</strong> an access token only, with no refresh token and no ID token. Its lifetime is at most what
+    is left of the subject token and at most the access-token lifetime of <code>files</code>. A subject token that already
+    carries <code>act</code> is refused: one hop only in the first cut.</li>
+  <li><strong>Visibility:</strong> the audit event <code>token.exchange</code> names subject, actor and audience. "Check a user"
+    shows "may be acted for by <code>wiki</code> at <code>files</code>", and <code>act</code> appears in introspection.</li>
+</ul>
+
+<div class="open">
+<h2>Open</h2>
+<ul>
+  <li><strong>E's rule change</strong>: is "no federation of the directory" the wording the owner wants, and does E belong on the
+    roadmap at all? This is the one product decision here.</li>
+  <li><strong>D, theme texts per language</strong>: either (a) per-language values of heading, message and wordmark (a
+    <code>theme_texts(scope, locale, field)</code> table, with a language tab in the theme panel), or (b) the custom texts stay
+    one language and are shown as written. (b) is simpler and honest for one-language organisations. (a) is what a
+    two-language one needs.</li>
+  <li><strong>D, reviewers</strong> for <code>fr</code>, <code>es</code>, <code>zh-Hans</code>, <code>ko</code>, <code>ja</code> and <code>ar</code>: who are they? Is a language held back until it is reviewed (proposed), or shipped marked as "beta"?</li>
+  <li><strong>D, Traditional Chinese</strong>: add <code>zh-Hant</code> as a ninth catalog (mostly a script conversion plus a vocabulary pass), or let <code>zh-TW</code>/<code>zh-HK</code> fall back?</li>
+  <li><strong>D, formal or informal German</strong>: <i>Sie</i> is proposed. Some community projects prefer <i>du</i>.</li>
+  <li><strong>E, own verifier or <code>coreos/go-oidc</code></strong>: compactness against a well-tested library.</li>
+  <li><strong>E, GitHub</strong>: worth a non-OIDC adapter? It is the most requested "social" login for developer tools.</li>
+  <li><strong>B, expiry</strong>: should idle or maximum-age expiry notify as well? The proposed answer is no.</li>
+  <li><strong>F, more than one hop</strong> (nested <code>act</code>): defer until a use case shows up.</li>
+  <li><strong>Certification</strong>: run the OpenID conformance suite after B and C? It costs a run and a fee, and turns a
+    ✗ in the comparison into a ✓.</li>
+</ul>
+</div>
+</main>
+</body>
+</html>

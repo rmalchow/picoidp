@@ -45,6 +45,39 @@ confirm with your fingerprint, face or PIN, and you are signed in.
 If something is wrong (unknown name, wrong password, disabled account) the page always says the same
 thing; it does not reveal which part was wrong.
 
+### Language
+
+The sign-in pages and the idp's emails are in **English**, **German** (Deutsch), **Spanish**
+(Español), **French** (Français), **Japanese** (日本語), **Korean** (한국어) or **Simplified Chinese**
+(简体中文). In the top bar,
+every page shows its language in that language's own name; it opens a list of all languages, each in
+its own name, the current one ticked. It works without script, by keyboard as well. Picking one
+shows the same page in that language; a link that carries `lang=de` or `lang=en` does the same.
+
+**This browser decides the pages, your account decides the emails.** Without a pick, a browser gets
+the language its own settings ask for (`Accept-Language`), else the idp's default. A pick that
+differs from that is kept in this browser for a year (a cookie, `__Host-idp_lang`); picking the
+language the browser would get anyway removes the cookie, so the browser follows its settings again.
+For example, with a browser set to English: picking Deutsch keeps a cookie, picking English again
+deletes it. With a browser set to Catalan, which the idp does not offer, the default (English) is
+what the browser gets: picking English keeps nothing, picking Deutsch keeps a cookie.
+A browser set to Traditional Chinese (Taiwan, Hong Kong) does not get Simplified Chinese: it gets
+the next language its settings name, else the default.
+
+Without a pick, a page follows what the application asked for (`ui_locales`), then your browser's
+settings, then the idp's default. When you finish signing in after a pick, the picked language becomes
+**your language**: your later emails are written in it. (Picking the language your browser gets anyway
+leaves no cookie, so it does not change your language at sign-in; choose it in My profile for that.) Your language does not decide pages: another
+browser shows them in its own pick or settings. Names you type, application names and your
+administrators' own texts (the heading and message of a theme) are shown as they were written. Codes
+look the same in every language.
+
+My profile and the admin app speak the same languages and start in the same one: this browser's pick,
+else its settings, else the default. Their top bars have the same language menu; choosing there
+switches the app at once, makes the choice your language (for your emails) and keeps it as this
+browser's pick in the same way, so the sign-in pages follow it. (With the admin app on its own host,
+the pick there is that host's; the sign-in pages keep the pick made on them.)
+
 ### Codes by email
 
 Some sign-ins send a **code** to your email address, eight letters and digits such as `kp7m-x2ae`
@@ -150,7 +183,7 @@ does not ask again.
 
 Every factor added signs out your other sessions, ends applications' long-lived access, and mails
 you "Your sign-in settings changed". A thief who has only your password stops at your second factor
-or at the mailed code; he cannot add a passkey of his own.
+or at the mailed code; they cannot add a passkey of their own.
 
 ### When you can't sign in to an application
 
@@ -410,8 +443,8 @@ and one card per account this browser can continue as, then a dashed card **+ An
 | nobody remembered, bob signed in to this application | bob's card, + Another account |
 | nothing for this application (nobody remembered, or signed in elsewhere only) | no choice: the sign-in page |
 
-- **Press a card** to continue as that account. alice's card resumes her remembered sign-in (or uses
-  her session for this application); the card of the account signed in to this application uses that
+- **Press a card** to continue as that account. alice's card resumes their remembered sign-in (or uses
+  their session for this application); the card of the account signed in to this application uses that
   session. If the application needs more (a second factor, a fresh sign-in), that follows as usual.
 - **+ Another account** opens the sign-in page for this application without any card, with **Back** at
   the top to return to the choice. Sign in as anyone:
@@ -426,7 +459,7 @@ follow without asking again. The next time the application sends you to the idp,
 
 One person per browser still holds: choosing another account ends the first account's sessions in
 this browser **when the new sign-in completes** (not when you open + Another account). Back in the
-wiki, alice then sees her card instead of the wiki; pressing it signs her back in, and ends the other
+wiki, alice then sees their card instead of the wiki; pressing it signs them back in, and ends the other
 account's sessions in turn.
 
 > The account choice guards against **mistakes** (continuing as yourself where you meant the service
@@ -456,6 +489,29 @@ application, which is told you refused, and remembers nothing.
 - Applications your administrators set to *implicit consent* (usually the ones they run for you)
   never ask.
 - Take an answer back under [Allowed apps](#allowed-apps).
+
+### Signing in on a device
+
+A device without a browser of its own (a command-line tool such as `kubectl`, a TV) signs you in
+through a browser on your phone or laptop:
+
+1. The device shows a code of eight letters, `KDRT-WQPL`, and the address
+   `https://www.idp.acmealias.org/device`. Some show a link or QR code that fills the code in for you.
+2. Open the address, type the code and press **Continue**. Upper or lower case and the dash do not
+   matter. A code is valid for 10 minutes; after a few wrong codes the page makes you wait.
+3. Sign in as usual, for that application, if you are not signed in to it yet.
+4. The confirmation names the application, your account and what it gets, and asks you to allow it:
+   *Only allow this if you started it yourself, just now, on a device in front of you.* **Allow** signs
+   the device in; **Deny** tells it you refused.
+
+Never allow a device sign-in somebody else asked you to finish ("IT here, please enter this code"):
+whoever started it gets your account on their device. The confirmation opens only in the browser
+that entered the code; a link to it sent by someone else leads to the empty code page.
+
+The device's sign-in belongs to the browser session you confirmed it in. It ends when you end that
+entry under Sign-ins in My profile, or sign out of the application in that browser; every device you
+confirmed from that browser session ends together. A device that asked to stay signed in keeps working
+after you close the browser; one that did not ends with the browser session.
 
 ## My profile
 

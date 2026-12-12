@@ -7,6 +7,7 @@ import {
 } from './admin-api';
 import { Chip } from './chip';
 import { FolderField } from './folder-field';
+import { T, type Key, t } from './i18n';
 import { Notices } from './notices';
 
 type Section = 'sign-in' | 'admin' | 'sign-up';
@@ -18,8 +19,8 @@ const FIELDS: Record<Section, readonly PolicyField[]> = {
 };
 /** The admin app's own switches. */
 type AdminBool = 'admin_require_user_verification' | 'admin_refuse_passkey_alone' | 'admin_refuse_mail_fallback';
-const HEADING: Record<Section, string> = { 'sign-in': 'Sign-in', admin: 'Admin app', 'sign-up': 'Sign-up' };
-const METHOD_LABEL: Record<SecondFactor, string> = { totp: 'Authenticator app', passkey: 'Passkey' };
+const HEADING: Record<Section, Key> = { 'sign-in': 'policy.h_sign_in', admin: 'policy.h_admin', 'sign-up': 'policy.h_sign_up' };
+const METHOD_LABEL: Record<SecondFactor, Key> = { totp: 'policy.m_totp', passkey: 'policy.m_passkey' };
 
 /** The server's sign-in fields a "what gets in" table and the count follow. */
 type SignIn = Pick<EffectivePolicy, 'passkey_first_factor' | 'second_factor_required' | 'second_factor_methods' | 'second_factor_user_verification' | 'mail_fallback'>;
@@ -31,18 +32,18 @@ export interface GetsIn {
   text: string;
 }
 
-/** What gets in where an application adds nothing, one row per way of signing in. */
+/** What gets in where an application adds nothing, one row per way of signing in, in the current language. */
 export function getsIn(eff: SignIn): GetsIn[] {
-  const row = (label: string, on: boolean, text = '✓'): GetsIn => (on ? { label, state: 'ok', text } : { label, state: 'off', text: '— off' });
+  const row = (label: Key, on: boolean, text = '✓'): GetsIn => (on ? { label: t(label), state: 'ok', text } : { label: t(label), state: 'off', text: t('policy.off') });
   const has = (m: SecondFactor) => eff.second_factor_methods.includes(m);
   return [
     eff.second_factor_required
-      ? { label: 'Password', state: 'no', text: '✗ then adds a second factor' }
-      : { label: 'Password', state: 'ok', text: '✓' },
-    row('Password + authenticator code (or recovery code)', has('totp')),
-    row('Password + passkey', has('passkey'), eff.second_factor_user_verification ? '✓ with PIN or biometric' : '✓'),
-    row('Password + code by mail, holding nothing that counts', eff.mail_fallback),
-    row('Passkey with PIN, alone', eff.passkey_first_factor),
+      ? { label: t('policy.password'), state: 'no', text: t('policy.then_adds') }
+      : { label: t('policy.password'), state: 'ok', text: '✓' },
+    row('policy.row_totp', has('totp')),
+    row('policy.row_passkey', has('passkey'), eff.second_factor_user_verification ? t('policy.with_uv') : '✓'),
+    row('policy.row_mail', eff.mail_fallback),
+    row('policy.row_alone', eff.passkey_first_factor),
   ];
 }
 
@@ -93,7 +94,7 @@ function valuesOf(p: Policy | null): PolicyValues {
  */
 @Component({
   selector: 'idp-policy-editor',
-  imports: [Chip, FolderField, Icon, NgTemplateOutlet, Toggle],
+  imports: [Chip, FolderField, Icon, NgTemplateOutlet, T, Toggle],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (loadError(); as e) {
@@ -103,14 +104,14 @@ function valuesOf(p: Policy | null): PolicyValues {
       @for (sec of sections; track sec) {
         <section class="kit-section" [attr.data-section]="sec">
           <div class="kit-section-head">
-            <h2>{{ heading[sec] }}</h2>
+            <h2>{{ heading[sec] | t }}</h2>
             @if (editable()) {
               <div class="kit-form-actions actions">
                 @if (editing() === sec) {
-                  <button type="submit" [attr.form]="uid + sec" class="primary" [disabled]="busy()"><idp-icon name="check" /> Save</button>
-                  <button type="button" class="ghost" (click)="cancel()" [disabled]="busy()">Cancel</button>
+                  <button type="submit" [attr.form]="uid + sec" class="primary" [disabled]="busy()"><idp-icon name="check" /> {{ 'common.save' | t }}</button>
+                  <button type="button" class="ghost" (click)="cancel()" [disabled]="busy()">{{ 'common.cancel' | t }}</button>
                 } @else if (editing() === null && !allConfigured(sec)) {
-                  <button type="button" (click)="edit(sec)" [disabled]="busy()"><idp-icon name="edit" /> Edit</button>
+                  <button type="button" (click)="edit(sec)" [disabled]="busy()"><idp-icon name="edit" /> {{ 'common.edit' | t }}</button>
                 }
               </div>
             }
@@ -119,43 +120,43 @@ function valuesOf(p: Policy | null): PolicyValues {
             @if (generalError() && errAt() === sec) { <p class="kit-msg bad" role="alert">{{ generalError() }}</p> }
             @if (sec === 'sign-in') {
               <div class="setting">
-                <span class="lbl">First factor</span>
+                <span class="lbl">{{ 'policy.first_factor' | t }}</span>
                 <div class="opts thirds">
-                  <idp-toggle [checked]="true" [readonly]="true" label="Password">Password <span class="muted small">(always)</span></idp-toggle>
+                  <idp-toggle [checked]="true" [readonly]="true" [label]="'policy.password' | t">{{ 'policy.password' | t }} <span class="muted small">{{ 'policy.always' | t }}</span></idp-toggle>
                   <span class="field" data-field="passkey_first_factor">
-                    <idp-toggle [checked]="shown().passkey_first_factor" label="Passkey alone" [readonly]="!editableField('passkey_first_factor')"
-                      (changed)="set({ passkey_first_factor: $event })">Passkey alone</idp-toggle>
+                    <idp-toggle [checked]="shown().passkey_first_factor" [label]="'policy.passkey_alone' | t" [readonly]="!editableField('passkey_first_factor')"
+                      (changed)="set({ passkey_first_factor: $event })">{{ 'policy.passkey_alone' | t }}</idp-toggle>
                     @if (configTag('passkey_first_factor'); as t) { <span class="pill"><idp-icon name="lock" class="lock" />{{ t }}</span> }
                     @if (fieldError('passkey_first_factor'); as m) { <div class="kit-field-error" role="alert">{{ m }}</div> }
                   </span>
                 </div>
               </div>
               <div class="setting" data-field="second_factor_methods">
-                <span class="lbl">Second factor</span>
+                <span class="lbl">{{ 'policy.second_factor' | t }}</span>
                 <div class="col">
                   <div class="opts thirds">
                     <span class="field" data-field="second_factor_required">
-                      <idp-toggle [checked]="shown().second_factor_required" label="Required" [readonly]="!editableField('second_factor_required')"
-                        (changed)="set({ second_factor_required: $event })">Required</idp-toggle>
+                      <idp-toggle [checked]="shown().second_factor_required" [label]="'policy.required' | t" [readonly]="!editableField('second_factor_required')"
+                        (changed)="set({ second_factor_required: $event })">{{ 'policy.required' | t }}</idp-toggle>
                     </span>
                     @for (m of methods; track m) {
-                      <idp-toggle [checked]="shown().second_factor_methods.includes(m)" [label]="methodLabel[m]" [readonly]="!editableField('second_factor_methods')"
-                        (changed)="setFactor(m, $event)">{{ methodLabel[m] }}</idp-toggle>
+                      <idp-toggle [checked]="shown().second_factor_methods.includes(m)" [label]="methodLabel[m] | t" [readonly]="!editableField('second_factor_methods')"
+                        (changed)="setFactor(m, $event)">{{ methodLabel[m] | t }}</idp-toggle>
                     }
                     <span class="field" data-field="second_factor_user_verification">
-                      <idp-toggle [checked]="shown().second_factor_user_verification" label="Passkeys only with PIN or biometric"
-                        [readonly]="!editableField('second_factor_user_verification')" (changed)="set({ second_factor_user_verification: $event })">Passkeys only with PIN or biometric</idp-toggle>
+                      <idp-toggle [checked]="shown().second_factor_user_verification" [label]="'policy.uv' | t"
+                        [readonly]="!editableField('second_factor_user_verification')" (changed)="set({ second_factor_user_verification: $event })">{{ 'policy.uv' | t }}</idp-toggle>
                     </span>
                     <span class="field" data-field="mail_fallback">
-                      <idp-toggle [checked]="shown().mail_fallback" label="Email a code to users without one" [readonly]="!editableField('mail_fallback')"
-                        (changed)="set({ mail_fallback: $event })">Email a code to users without one</idp-toggle>
+                      <idp-toggle [checked]="shown().mail_fallback" [label]="'policy.mail_fallback' | t" [readonly]="!editableField('mail_fallback')"
+                        (changed)="set({ mail_fallback: $event })">{{ 'policy.mail_fallback' | t }}</idp-toggle>
                     </span>
                     @for (f of signInTags; track f) {
                       @if (configTag(f); as t) { <span class="pill"><idp-icon name="lock" class="lock" />{{ t }}</span> }
                     }
                   </div>
                   @if (needing(); as n) {
-                    <p class="kit-msg warn would-need" role="status">{{ n === 1 ? '1 user would' : n + ' users would' }} need to add another factor.</p>
+                    <p class="kit-msg warn would-need" role="status">{{ 'policy.would_need' | t: { n } }}</p>
                   }
                   @for (f of signInTags; track f) {
                     @if (fieldError(f); as m) { <div class="kit-field-error" role="alert">{{ m }}</div> }
@@ -163,7 +164,7 @@ function valuesOf(p: Policy | null): PolicyValues {
                 </div>
               </div>
               <table class="who">
-                <thead><tr><th>Signing in with</th><th><span class="visually-hidden">Gets in</span></th></tr></thead>
+                <thead><tr><th>{{ 'policy.signing_in_with' | t }}</th><th><span class="visually-hidden">{{ 'policy.gets_in' | t }}</span></th></tr></thead>
                 <tbody>
                   @for (r of table(); track r.label) {
                     <tr [attr.data-state]="r.state"><td>{{ r.label }}</td><td [class]="r.state">{{ r.text }}</td></tr>
@@ -173,24 +174,24 @@ function valuesOf(p: Policy | null): PolicyValues {
               @if (editing() === 'sign-in') { <ng-container [ngTemplateOutlet]="wayBack" /> }
             } @else if (sec === 'admin') {
               <div class="setting" data-field="admin_require_second_factor">
-                <span class="lbl">Second factor</span>
+                <span class="lbl">{{ 'policy.second_factor' | t }}</span>
                 <div class="col">
                   <div class="opts thirds">
-                    <idp-toggle [checked]="shown().admin_require_second_factor" [readonly]="true" label="Admin app: Required">Required</idp-toggle>
+                    <idp-toggle [checked]="shown().admin_require_second_factor" [readonly]="true" [label]="'policy.admin_label' | t: { label: ('policy.required' | t) }">{{ 'policy.required' | t }}</idp-toggle>
                     @for (m of methods; track m) {
                       @if (adminMethodOff(m); as why) {
-                        <span [attr.title]="why"><idp-toggle [checked]="false" [disabled]="true" [label]="'Admin app: ' + methodLabel[m] + ': ' + why">{{ methodLabel[m] }}</idp-toggle></span>
+                        <span [attr.title]="why"><idp-toggle [checked]="false" [disabled]="true" [label]="'policy.admin_why' | t: { label: (methodLabel[m] | t), why }">{{ methodLabel[m] | t }}</idp-toggle></span>
                       } @else {
-                        <idp-toggle [checked]="shown().admin_second_factor_methods.includes(m)" [label]="'Admin app: ' + methodLabel[m]"
-                          [readonly]="!editableField('admin_second_factor_methods')" (changed)="setAdminFactor(m, $event)">{{ methodLabel[m] }}</idp-toggle>
+                        <idp-toggle [checked]="shown().admin_second_factor_methods.includes(m)" [label]="'policy.admin_label' | t: { label: (methodLabel[m] | t) }"
+                          [readonly]="!editableField('admin_second_factor_methods')" (changed)="setAdminFactor(m, $event)">{{ methodLabel[m] | t }}</idp-toggle>
                       }
                     }
                     @for (b of adminBools; track b.f) {
                       <span class="field" [attr.data-field]="b.f">
                         @if (adminForced(b.f); as w) {
-                          <span [attr.title]="w.why"><idp-toggle [checked]="w.on" [disabled]="true" [label]="'Admin app: ' + b.label + ': ' + w.why">{{ b.label }}</idp-toggle></span>
+                          <span [attr.title]="w.why"><idp-toggle [checked]="w.on" [disabled]="true" [label]="'policy.admin_why' | t: { label: (b.label | t), why: w.why }">{{ b.label | t }}</idp-toggle></span>
                         } @else {
-                          <idp-toggle [checked]="shown()[b.f]" [label]="'Admin app: ' + b.label" [readonly]="!editableField(b.f)" (changed)="setBool(b.f, $event)">{{ b.label }}</idp-toggle>
+                          <idp-toggle [checked]="shown()[b.f]" [label]="'policy.admin_label' | t: { label: (b.label | t) }" [readonly]="!editableField(b.f)" (changed)="setBool(b.f, $event)">{{ b.label | t }}</idp-toggle>
                         }
                       </span>
                     }
@@ -207,27 +208,27 @@ function valuesOf(p: Policy | null): PolicyValues {
             } @else {
               @if (signupClients().length) {
                 <div class="kit-msg info signup-clients" role="status">
-                  <span>Users who sign up can sign in to:</span>
+                  <span>{{ 'policy.signup_clients' | t }}</span>
                   @for (c of signupClients(); track c.id) { <idp-chip [obj]="c" size="inline" kindHint="client" /> }
                 </div>
               }
               @if (noFolderWarning()) {
-                <p class="kit-msg warn" role="alert">Sign-up is on, but there is no sign-up folder: nobody can sign up.</p>
+                <p class="kit-msg warn" role="alert">{{ 'policy.no_folder' | t }}</p>
               }
               @for (f of signupBools; track f.f) {
                 <div class="setting" [attr.data-field]="f.f">
-                  <span class="lbl">{{ f.label }}</span>
+                  <span class="lbl">{{ f.label | t }}</span>
                   <div class="opts">
-                    <idp-toggle [checked]="shown()[f.f]" [label]="f.label" [readonly]="!editableField(f.f)" (changed)="setBool(f.f, $event)" />
+                    <idp-toggle [checked]="shown()[f.f]" [label]="f.label | t" [readonly]="!editableField(f.f)" (changed)="setBool(f.f, $event)" />
                     @if (configTag(f.f); as t) { <span class="pill"><idp-icon name="lock" class="lock" />{{ t }}</span> }
                     @if (fieldError(f.f); as m) { <div class="kit-field-error" role="alert">{{ m }}</div> }
                   </div>
                 </div>
               }
               <div class="setting folder" data-field="signup_folder_id">
-                <span class="lbl">New users land in</span>
+                <span class="lbl">{{ 'policy.land_in' | t }}</span>
                 <div class="opts">
-                  <idp-folder-field label="Sign-up folder" need="create" refusal="You may not create users here"
+                  <idp-folder-field [label]="'policy.signup_folder' | t" need="create" [refusal]="'policy.no_create' | t"
                     [readonly]="!editableField('signup_folder_id')" [value]="folderRef(shown().signup_folder_id)"
                     [placeholder]="folderPlaceholder()" (picked)="setFolder($event)" (cleared)="set({ signup_folder_id: null })" />
                   @if (configTag('signup_folder_id'); as t) { <span class="pill"><idp-icon name="lock" class="lock" />{{ t }}</span> }
@@ -240,7 +241,7 @@ function valuesOf(p: Policy | null): PolicyValues {
       }
     }
     <ng-template #wayBack>
-      <p class="muted way-back">Only a setting your own sign-in meets. Way back: <code>IDP_SETTING_SECOND_FACTOR_METHODS</code>, <code>IDP_SETTING_ADMIN_SECOND_FACTOR_METHODS</code>.</p>
+      <p class="muted way-back">{{ 'policy.way_back' | t }} <code>IDP_SETTING_SECOND_FACTOR_METHODS</code>, <code>IDP_SETTING_ADMIN_SECOND_FACTOR_METHODS</code>.</p>
     </ng-template>
   `,
   styles: `
@@ -298,14 +299,14 @@ export class PolicyEditor {
     'admin_require_second_factor', 'admin_second_factor_methods', 'admin_require_user_verification', 'admin_refuse_passkey_alone', 'admin_refuse_mail_fallback',
   ];
   protected readonly adminBools = [
-    { f: 'admin_require_user_verification', label: 'Passkeys only with PIN or biometric' },
-    { f: 'admin_refuse_passkey_alone', label: 'Refuse passkey alone' },
-    { f: 'admin_refuse_mail_fallback', label: 'Refuse code by mail' },
-  ] as const;
+    { f: 'admin_require_user_verification', label: 'policy.uv' },
+    { f: 'admin_refuse_passkey_alone', label: 'policy.refuse_alone' },
+    { f: 'admin_refuse_mail_fallback', label: 'policy.refuse_mail' },
+  ] as const satisfies readonly { f: AdminBool; label: Key }[];
   protected readonly signupBools = [
-    { f: 'allow_signup', label: 'Sign-up open' },
-    { f: 'require_approval', label: 'Needs approval' },
-  ] as const;
+    { f: 'allow_signup', label: 'policy.signup_open' },
+    { f: 'require_approval', label: 'policy.needs_approval' },
+  ] as const satisfies readonly { f: PolicyField; label: Key }[];
 
   protected readonly loaded = signal<Policy | null>(null);
   protected readonly loadError = signal<string | null>(null);
@@ -373,7 +374,7 @@ export class PolicyEditor {
   protected configTag(f: ConfiguredField): string | null {
     const src = this.loaded()?.configured?.[f];
     if (!src) return null;
-    return src === 'IDP_SETTINGS_FILE' ? 'Set by the settings file' : `Set by configuration (${src})`;
+    return src === 'IDP_SETTINGS_FILE' ? t('settings.by_file') : t('settings.by_config', { src });
   }
 
   /** A field this edit may change: its section is edited, and it is not configured. */
@@ -414,7 +415,7 @@ export class PolicyEditor {
 
   /** Why the admin app cannot count method m: the server does not offer it (as the setting is shown); null when it can. */
   protected adminMethodOff(m: SecondFactor): string | null {
-    return this.shown().second_factor_methods.includes(m) ? null : 'not offered by the server';
+    return this.shown().second_factor_methods.includes(m) ? null : t('policy.why_not_offered');
   }
 
   /** An admin app switch the server's setting decides: its value and why; null when it is the admin app's own. */
@@ -422,17 +423,17 @@ export class PolicyEditor {
     const s = this.shown();
     switch (f) {
       case 'admin_require_user_verification':
-        return s.second_factor_user_verification ? { on: true, why: 'required by the server' } : null;
+        return s.second_factor_user_verification ? { on: true, why: t('policy.why_required') } : null;
       case 'admin_refuse_passkey_alone':
-        return s.passkey_first_factor ? null : { on: false, why: 'passkeys do not sign in alone on this server' };
+        return s.passkey_first_factor ? null : { on: false, why: t('policy.why_no_alone') };
       case 'admin_refuse_mail_fallback':
-        return s.mail_fallback ? null : { on: false, why: 'not offered by the server' };
+        return s.mail_fallback ? null : { on: false, why: t('policy.why_not_offered') };
     }
   }
 
   protected folderPlaceholder(): string {
-    if (this.shown().signup_folder_id !== null) return 'Folder deleted';
-    return this.editing() === 'sign-up' ? 'No folder selected' : 'None';
+    if (this.shown().signup_folder_id !== null) return t('policy.folder_deleted');
+    return t(this.editing() === 'sign-up' ? 'policy.no_folder_selected' : 'common.none');
   }
 
   /** A folder's reference; none for no folder or a deleted one. */
@@ -484,7 +485,7 @@ export class PolicyEditor {
     try {
       this.loaded.set(await this.api.patchPolicy(body));
       this.cancel();
-      this.notices.say('Saved the sign-in setting.');
+      this.notices.say(t('policy.saved'));
     } catch (err) {
       this.error.set(apiError(err));
     } finally {

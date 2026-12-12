@@ -64,7 +64,7 @@ func TestPageClient(t *testing.T) {
 		} else {
 			r = httptest.NewRequest(c.method, c.target, nil)
 		}
-		if got := pageClient(r, &c.v); got != c.want {
+		if got := (&handler{}).pageClient(r, &c.v); got != c.want {
 			t.Errorf("%s %s: %q, want %q", c.method, c.target, got, c.want)
 		}
 	}
@@ -267,7 +267,7 @@ func TestThemedPages(t *testing.T) {
 		if p == nil {
 			t.Fatal("no pending sign-in")
 		}
-		wants("mfa", body(f.send(t, "GET", "/login/mfa", nil, []*http.Cookie{p})), crm, "Confirm it's you · ACME")
+		wants("mfa", body(f.send(t, "GET", "/login/mfa", nil, []*http.Cookie{p})), crm, "Confirm it&#39;s you · ACME")
 		resp = f.send(t, "POST", "/login/mfa", url.Values{"method": {"totp"}, "code": {"abcdef"}}, []*http.Cookie{p})
 		if resp.StatusCode != 401 {
 			t.Errorf("wrong code: %d", resp.StatusCode)

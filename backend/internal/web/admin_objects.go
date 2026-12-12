@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 
@@ -62,7 +63,23 @@ func (h *handler) adminSession(w http.ResponseWriter, r *http.Request, a adm) {
 		"roots":       roots,
 		"profile_url": h.baseURL + "/profile/",
 		"version":     h.version,
+		"language":    h.appLang(r),
 	})
+}
+
+// patchAdminSession is PATCH /api/session: the caller's language chosen in the admin app, {"locale":
+// "de"}, stored as the user's and kept as this host's pick (i18n-admin design.md Decision 2,
+// language-pick design.md); 204.
+func (h *handler) patchAdminSession(w http.ResponseWriter, r *http.Request, a adm) {
+	var in struct {
+		Locale string `json:"locale"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if h.setLocale(w, r, a.id(), in.Locale) {
+		w.WriteHeader(http.StatusNoContent)
+	}
 }
 
 func (h *handler) getObject(w http.ResponseWriter, r *http.Request, a adm) {
@@ -103,6 +120,7 @@ type (
 		GroupsFormat    *string       `json:"groups_format"`
 		AskEveryTime    *bool         `json:"ask_every_time"`
 		ImplicitConsent *bool         `json:"implicit_consent"`
+		RequirePKCE     *bool         `json:"require_pkce"`
 		Logo            *string       `json:"logo"`
 		AccessTokenTTL  optional[int] `json:"access_token_ttl"`
 		OnlineTTL       optional[int] `json:"online_ttl"`
@@ -193,7 +211,7 @@ func (h *handler) patchObject(w http.ResponseWriter, r *http.Request, a adm) {
 			Slug: in.ClientID, Confidential: in.Confidential, Name: in.DisplayName,
 			RedirectURIs: in.RedirectURIs, PostLogoutURIs: in.PostLogoutURIs, GrantTypes: in.GrantTypes,
 			LaunchURL: in.LaunchURL, SendGroups: in.SendGroups, GroupsFormat: in.GroupsFormat, Logo: in.Logo,
-			AskEveryTime: in.AskEveryTime, ImplicitConsent: in.ImplicitConsent,
+			AskEveryTime: in.AskEveryTime, ImplicitConsent: in.ImplicitConsent, RequirePKCE: in.RequirePKCE,
 			AccessTokenTTL: in.AccessTokenTTL.patch(), OnlineTTL: in.OnlineTTL.patch(),
 			OfflineIdleTTL: in.OfflineIdleTTL.patch(), OfflineMaxTTL: in.OfflineMaxTTL.patch(),
 			RequireSecondFactor: in.RequireSecondFactor, SecondFactorMethods: in.SecondFactorMethods,
@@ -291,7 +309,7 @@ func (h *handler) createObject(kind string) func(http.ResponseWriter, *http.Requ
 				Slug: val(in.ClientID), Name: val(in.DisplayName), Confidential: val(in.Confidential),
 				RedirectURIs: val(in.RedirectURIs), PostLogoutURIs: val(in.PostLogoutURIs),
 				GrantTypes: val(in.GrantTypes), LaunchURL: val(in.LaunchURL), SendGroups: in.SendGroups,
-				GroupsFormat: val(in.GroupsFormat), AskEveryTime: in.AskEveryTime, ImplicitConsent: in.ImplicitConsent, Logo: val(in.Logo), AccessTokenTTL: in.AccessTokenTTL.value, OnlineTTL: in.OnlineTTL.value,
+				GroupsFormat: val(in.GroupsFormat), AskEveryTime: in.AskEveryTime, ImplicitConsent: in.ImplicitConsent, RequirePKCE: in.RequirePKCE, Logo: val(in.Logo), AccessTokenTTL: in.AccessTokenTTL.value, OnlineTTL: in.OnlineTTL.value,
 				OfflineIdleTTL: in.OfflineIdleTTL.value, OfflineMaxTTL: in.OfflineMaxTTL.value,
 				RequireSecondFactor: val(in.RequireSecondFactor), SecondFactorMethods: val(in.SecondFactorMethods),
 				RequireUserVerification: val(in.RequireUserVerification), RefusePasskeyAlone: val(in.RefusePasskeyAlone),
@@ -532,18 +550,20 @@ func (h *handler) visibleEvents(ctx context.Context, a adm, object *uuid.UUID, e
 	if object == nil {
 		return evs, nil
 	}
-	paths := map[uuid.UUID]string{}
-	var list []string
+	var ids []uuid.UUID
 	for _, e := range evs {
-		if _, done := paths[e.Target()]; done || e.TargetID == nil {
-			continue
+		if e.TargetID != nil && !slices.Contains(ids, *e.TargetID) {
+			ids = append(ids, *e.TargetID)
 		}
-		paths[e.Target()] = ""
-		if o, err := h.dir.Locate(ctx, e.Target()); err == nil {
-			paths[e.Target()] = o.Path
-			list = append(list, o.Path)
-		} else if !errors.Is(err, directory.ErrNotFound) {
-			return nil, err
+	}
+	paths, err := h.dir.Paths(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	list := make([]string, 0, len(paths))
+	for _, id := range ids {
+		if p, ok := paths[id]; ok {
+			list = append(list, p)
 		}
 	}
 	perms, err := h.access.Effective(ctx, a.id(), list)

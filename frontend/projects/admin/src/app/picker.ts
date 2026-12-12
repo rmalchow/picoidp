@@ -1,10 +1,10 @@
 import {
   ChangeDetectionStrategy, Component, type ElementRef, afterNextRender, computed, inject, input, linkedSignal, output, signal, viewChild,
 } from '@angular/core';
-import { Dismiss, Icon, apiError } from '@idp/kit';
+import { Dismiss, Icon, apiError, debounced } from '@idp/kit';
 import { AdminApi, type Kind, type ListObj, type Permission, type SearchQuery } from './admin-api';
-import { debounced } from './debounce';
 import { Chip } from './chip';
+import { T, t } from './i18n';
 import { Tree } from './tree';
 import { TreeStore } from './tree-store';
 
@@ -28,35 +28,35 @@ export function kindSorted<T extends { name: string; kind: Kind }>(items: readon
  */
 @Component({
   selector: 'idp-picker',
-  imports: [Chip, Icon, Tree],
+  imports: [Chip, Icon, T, Tree],
   hostDirectives: [Dismiss],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <label class="visually-hidden" [for]="fieldId">{{ label() }}</label>
+    <label class="visually-hidden" [for]="fieldId">{{ shownLabel() }}</label>
     <div class="bar">
       <div class="kit-search search-field">
         <idp-icon name="search" />
-        <input #field [id]="fieldId" type="search" maxlength="100" autocomplete="off" [value]="q()" (input)="type($event)" (focus)="focused()" [placeholder]="placeholder() || label()" />
+        <input #field [id]="fieldId" type="search" maxlength="100" autocomplete="off" [value]="q()" (input)="type($event)" (focus)="focused()" [placeholder]="placeholder() || shownLabel()" />
         @if (asked()) {
           <ul class="results">
             @for (o of results(); track o.id) {
               <li><button type="button" class="pick" (mousedown)="$event.preventDefault()" (click)="choose(o)"><idp-chip [obj]="o" [link]="false" /></button></li>
             } @empty {
-              @if (!searching()) { <li class="none">{{ (!q().trim() && emptyText()) || 'Nothing found.' }}</li> }
+              @if (!searching()) { <li class="none">{{ (!q().trim() && emptyText()) || ('search.nothing_found' | t) }}</li> }
             }
           </ul>
         }
       </div>
       @if (kinds().includes('folder') && browsable()) {
         <button type="button" class="ghost" [attr.aria-expanded]="browsing()" (click)="browsing.set(!browsing())">
-          <idp-icon [name]="browsing() ? 'folder-open' : 'folder'" /> Browse
+          <idp-icon [name]="browsing() ? 'folder-open' : 'folder'" /> {{ 'picker.browse' | t }}
         </button>
       }
     </div>
     @if (error(); as e) { <p class="kit-msg bad" role="alert">{{ e }}</p> }
     @if (browsing()) {
       <div class="tree" [class.float]="!browse()">
-        <idp-tree class="top" [nodes]="store.nodes()" [expanded]="expanded" [need]="need()" [refusal]="refusal()" (picked)="choose($event)" />
+        <idp-tree class="top" [nodes]="store.nodes()" [expanded]="expanded" [need]="need()" [refusal]="refusal() || ('picker.refusal' | t)" (picked)="choose($event)" />
       </div>
     }
   `,
@@ -83,13 +83,17 @@ export class Picker {
   private readonly api = inject(AdminApi);
   protected readonly store = inject(TreeStore);
   readonly kinds = input.required<Kind[]>();
-  readonly label = input('Search');
+  /** The field's label; "Search" when unset. */
+  readonly label = input('');
+  protected shownLabel(): string {
+    return this.label() || t('common.search');
+  }
   /** The field's placeholder; the label when unset ("Add…" in the add rows that end a list). */
   readonly placeholder = input('');
   /** The permission the picked object must carry (sent as `permission`; tree folders without it are disabled). */
   readonly need = input<Permission>('read');
-  /** Tooltip of a folder lacking `need`. */
-  readonly refusal = input('You may not pick this folder');
+  /** Tooltip of a folder lacking `need`; "You may not pick this folder" when unset. */
+  readonly refusal = input('');
   /** Ids not to offer. */
   readonly exclude = input<readonly string[]>([]);
   /**

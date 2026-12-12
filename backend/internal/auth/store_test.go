@@ -45,7 +45,7 @@ func (r *recorder) token(t *testing.T) string {
 	if len(r.sent) == 0 {
 		t.Fatal("no mail sent")
 	}
-	u, err := url.Parse(r.sent[len(r.sent)-1].Data["Link"])
+	u, err := url.Parse(field(r.sent[len(r.sent)-1], "Link"))
 	if err != nil {
 		t.Fatal(err)
 	}

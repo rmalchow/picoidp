@@ -1,32 +1,33 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Icon } from '@idp/kit';
 import { AdminApi, type Statistics } from './admin-api';
+import { T, type Key, t } from './i18n';
 import { type ChartLine, LineChart } from './line-chart';
 
 /** A figure of the card: the series it sums ("metric/action", or "*\/throttled" for every refusal). */
 interface Figure {
   key: string;
-  label: string;
+  label: Key;
   color: string;
   of: (metric: string, action: string) => boolean;
 }
 
 /** The card's four figures (sign-in-statistics design Decision 10). */
 export const FIGURES: readonly Figure[] = [
-  { key: 'ok', label: 'Successful', color: 'var(--tone-ok)', of: (m, a) => m === 'signin' && a === 'success' },
-  { key: 'failed', label: 'Failed', color: 'var(--tone-bad)', of: (m, a) => (m === 'password' || m === 'passkey') && a === 'failure' },
-  { key: 'mfa', label: 'Second factor failed', color: 'var(--tone-warn)', of: (m, a) => m === 'second_factor' && a === 'failure' },
-  { key: 'refused', label: 'Refused (429)', color: 'var(--tone-info)', of: (_m, a) => a === 'throttled' },
+  { key: 'ok', label: 'stats.f_ok', color: 'var(--tone-ok)', of: (m, a) => m === 'signin' && a === 'success' },
+  { key: 'failed', label: 'stats.f_failed', color: 'var(--tone-bad)', of: (m, a) => (m === 'password' || m === 'passkey') && a === 'failure' },
+  { key: 'mfa', label: 'stats.f_mfa', color: 'var(--tone-warn)', of: (m, a) => m === 'second_factor' && a === 'failure' },
+  { key: 'refused', label: 'stats.o_throttled', color: 'var(--tone-info)', of: (_m, a) => a === 'throttled' },
 ];
 
-/** Each figure's values per bucket: the sum of the series it covers. */
+/** Each figure's values per bucket: the sum of the series it covers; the labels in the current language. */
 export function figureLines(s: Statistics): ChartLine[] {
   const n = s.series[0]?.values.length ?? 0;
   return FIGURES.map((f) => {
     const values = new Array<number>(n).fill(0);
     for (const x of s.series) if (f.of(x.metric, x.action)) x.values.forEach((v, i) => (values[i] += v));
-    return { label: f.label, values, color: f.color };
+    return { label: t(f.label), values, color: f.color };
   });
 }
 
@@ -39,14 +40,14 @@ export const total = (values: readonly number[]): number => values.reduce((a, b)
  */
 @Component({
   selector: 'idp-stats-card',
-  imports: [Icon, LineChart, RouterLink],
+  imports: [Icon, LineChart, RouterLink, T],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (stats(); as s) {
       <section class="card stats">
         <div class="kit-section-head">
-          <h2>Sign-ins · last 24 hours</h2>
-          <a routerLink="/statistics" class="button ghost">Details <idp-icon name="arrow-right" /></a>
+          <h2>{{ 'stats.card_title' | t }}</h2>
+          <a routerLink="/statistics" class="button ghost">{{ 'stats.details' | t }} <idp-icon name="arrow-right" /></a>
         </div>
         <div class="figures">
           @for (l of lines(); track l.label) {
@@ -68,15 +69,16 @@ export const total = (values: readonly number[]): number => values.reduce((a, b)
 export class StatsCard {
   private readonly api = inject(AdminApi);
   protected readonly stats = signal<Statistics | null>(null);
-  protected readonly lines = signal<ChartLine[]>([]);
+  /** Computed, so that the labels follow a language switch. */
+  protected readonly lines = computed<ChartLine[]>(() => {
+    const s = this.stats();
+    return s ? figureLines(s) : [];
+  });
   protected readonly sum = total;
 
   constructor() {
     this.api.statistics().then(
-      (s) => {
-        this.lines.set(figureLines(s));
-        this.stats.set(s);
-      },
+      (s) => this.stats.set(s),
       () => undefined, // not for this caller, or not available: no card
     );
   }

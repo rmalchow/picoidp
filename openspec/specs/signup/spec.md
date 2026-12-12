@@ -4,11 +4,10 @@
 TBD - created by archiving change self-signup. Update Purpose after archive.
 ## Requirements
 ### Requirement: Sign-up settings
-The sign-in setting SHALL carry the sign-up fields `allow_signup` and `require_approval`, each true, false
-or unset, and `signup_folder_id`, a folder or unset, server-wide and with no per-client values; an unset
-`allow_signup` or `require_approval` SHALL mean false, and an unset `signup_folder_id` no folder. Sign-up
-SHALL be open exactly when the effective `allow_signup` is true and the effective sign-up folder exists,
-whatever the page's return target. A deleted sign-up folder SHALL leave sign-up closed.
+The sign-in setting SHALL carry the server-wide sign-up fields `allow_signup` and `require_approval`,
+each true, false or unset (unset meaning false), and `signup_folder_id`, a folder or unset (no folder),
+with no per-client values. Sign-up SHALL be open exactly when the effective `allow_signup` is true and
+the effective sign-up folder exists, whatever the page's return target.
 
 #### Scenario: Open for every return target
 - **WHEN** `allow_signup` is on and the folder `signups` exists
@@ -23,15 +22,17 @@ whatever the page's return target. A deleted sign-up folder SHALL leave sign-up 
 - **THEN** sign-up is closed
 
 ### Requirement: Sign-up form
-`/login` SHALL offer a link to `/signup` carrying its return target exactly when sign-up is open. `GET /signup` SHALL show, while sign-up is open, a form taking a
-username, an email address and an optional display name defaulting to the username, and no password;
-otherwise it SHALL redirect to `/login` with the same return target. `POST /signup` SHALL be refused with
-403 and send nothing while sign-up is closed. It SHALL apply the directory's rules for users
-and refuse a username another user has, and
-answer a refusal with the form, the values kept except any value over its maximum
-under the form request limits, and the refusal at its field.
-Otherwise it SHALL email a sign-up link to the address and answer with a page saying so, identically
-whether or not the address belongs to a user. It SHALL create no user.
+`/login` SHALL link to `/signup`, carrying its return target, exactly when sign-up is open. While sign-up
+is open, `GET /signup` SHALL show a form taking a username, an email address and an optional display
+name defaulting to the username, and no password; otherwise it SHALL redirect to `/login` with the same
+return target.
+
+While sign-up is closed, `POST /signup` SHALL be refused with 403 and send nothing. Otherwise it SHALL
+apply the directory's rules for users and refuse a username another user has. A refusal SHALL be
+answered with the form, the values kept except any over its maximum length, and the refusal at its
+field. A request not refused SHALL email a sign-up link to the address and be answered with a page
+saying so, identically whether or not the address belongs to a user. `POST /signup` SHALL create no
+user.
 
 #### Scenario: Link offered
 - **WHEN** sign-up is open and `/login?return=/oauth2/authorize?client_id=crm…` is served
@@ -66,9 +67,9 @@ whether or not the address belongs to a user. It SHALL create no user.
 - **THEN** the form is shown again with the username field empty and refused as too long, the address kept, and no email is sent
 
 ### Requirement: Sign-up email
-The sign-up email SHALL contain no value entered on the form. The idp
-SHALL send at most 30 sign-up emails per minute in total; a request beyond that SHALL be answered as one
-within it, SHALL send nothing and store nothing, and SHALL log a warning that names no address.
+The sign-up email SHALL contain no value entered on the form. The idp SHALL send at most 30 sign-up
+emails per minute in total. A request beyond that SHALL be answered as one within it, SHALL send and
+store nothing, and SHALL log a warning that names no address.
 
 #### Scenario: Nothing echoed
 - **WHEN** `nina` with the display name `Win a prize at evil.example` signs up with `nina@example.org`
@@ -103,21 +104,26 @@ Neither the token nor the link SHALL be logged or stored.
 
 ### Requirement: Account creation
 `GET /signup/verify` SHALL show, for a usable link, a form confirming the account to be created, and
-SHALL create nothing; `POST /signup/verify` SHALL create it. Both SHALL decide on the state at that time:
-a token that names no unexpired pending sign-up SHALL be answered with a page saying that the link is
-invalid or has expired; a pending sign-up whose user was
-created before, even if since deleted, or one whose username and email address together belong to a user,
-SHALL be answered with a page saying the account exists and offering to sign in; sign-up closed SHALL be answered with a page saying so; a username or email address another user
-has SHALL lead to the sign-up form with the values kept and the refusal at its field.
-Otherwise the user SHALL be created once, enabled, in the effective sign-up folder at that time,
-without a password and with its email verified, in one transaction with its audit events, which SHALL name the user as actor
-and record that it signed up and that its email was verified by the sign-up. Where the effective `require_approval` is false, the user SHALL be
-approved at creation and the response SHALL continue in the sign-in flow for the user at the choice of a
-new password, the email step counting as done and the pending sign-up's return target as the flow's,
-so that the session is created only once the password is set and what the return target's effective
-requirement asks is enrolled; the password set there SHALL be audited with the detail `{"via":"signup"}`. Where it is
-true, the user SHALL await approval and the response SHALL be
-a page saying so.
+SHALL create nothing; `POST /signup/verify` SHALL create it. Both SHALL decide on the state at that time
+and answer:
+
+- a token that names no unexpired pending sign-up: a page saying the link is invalid or has expired;
+- a pending sign-up whose user was created before, even if since deleted, or whose username and email
+  address both belong to the same user: a page saying the account exists and offering to sign in;
+- sign-up closed: a page saying so;
+- a username or email address another user has: the sign-up form with the values kept and the refusal
+  at its field.
+
+Otherwise `POST` SHALL create the user once, enabled, in the effective sign-up folder at that time,
+without a password and with its email verified, in one transaction with its audit events. Those events
+SHALL name the user as actor and record that it signed up and that the sign-up verified its email.
+
+Where the effective `require_approval` is true, the user SHALL await approval and the response SHALL be
+a page saying so. Where it is false, the user SHALL be approved at creation and the response SHALL
+continue the sign-in flow for the user at the choice of a new password, with the email step counted as
+done and the pending sign-up's return target as the flow's. The session SHALL be created only once the
+password is set and what the return target's effective requirement asks is enrolled. The password set
+there SHALL be audited with the detail `{"via":"signup"}`.
 
 #### Scenario: Link opened by a mail scanner
 - **WHEN** a mail gateway requests nina's link with `GET`
@@ -172,12 +178,12 @@ what its principals hold, the sign-up folder and the folders above it included, 
 - **THEN** nina's authorization for wiki is refused as for any user wiki does not admit
 
 ### Requirement: Approval
-When a user is created awaiting approval, every active user holding `write` on that user SHALL be emailed
-the user's name, email address and folder and a link to the user in the admin app, each at most once an
-hour together with the emails about membership requests, a later email to the same approver within the hour
-not being sent; when no such user exists, a
-warning SHALL be logged. When a user is approved and is then active, the user SHALL be emailed that they
-may sign in. These emails SHALL NOT delay the response that caused them. Rejecting a sign-up SHALL be
+When a user is created awaiting approval, every active user holding `write` on that user SHALL be
+emailed the user's name, email address and folder and a link to the user in the admin app. Each
+approver SHALL receive at most one such email an hour, counted together with the emails about
+membership requests; a later one within the hour SHALL NOT be sent. When there is no approver, a warning
+SHALL be logged. When a user is approved and is then active, the user SHALL be emailed that they may
+sign in. These emails SHALL NOT delay the response that caused them. Rejecting a sign-up SHALL be
 deleting the user.
 
 #### Scenario: Approvers mailed
@@ -199,4 +205,16 @@ deleting the user.
 #### Scenario: Disabled user approved
 - **WHEN** nina, awaiting approval, was disabled, and uma approves her
 - **THEN** nina receives no email
+
+### Requirement: Sign-up language
+The sign-up email SHALL be written in the language of the sign-up page that requested it. An account
+created through sign-up SHALL take as its language the language of the page that created it.
+
+#### Scenario: Sign-up email in German
+- **WHEN** nina signs up on a sign-up page rendered in German
+- **THEN** the sign-up email's subject and body are German
+
+#### Scenario: Account takes the confirming page's language
+- **WHEN** nina confirms her sign-up link on a page rendered in German, and later an approver approves her account
+- **THEN** nina's language is `de`, and the mail telling her of the approval is German
 

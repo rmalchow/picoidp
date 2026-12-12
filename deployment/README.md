@@ -2,8 +2,86 @@
 
 One image, `harbor.rand0m.me/public/picoidp`: the static `idp` binary on distroless (`static-debian12:nonroot`), with the web apps (the
 profile app at `/profile/`, the admin app at `/admin/` on the host its layout assigns) and the
-documentation (`/docs/` on the base host, public) embedded. `build.sh` builds it,
-`docker-compose.example.yml` shows the smallest deployment (SQLite in a volume).
+documentation (`/docs/` on the base host, public) embedded. `build.sh` builds it; the directories
+below run it.
+
+```
+deployment/
+  Dockerfile, Dockerfile.dockerignore, build.sh   the image (see Build)
+  compose/sqlite/      compose.yml + .env.example: the image alone, SQLite in a named volume
+  compose/postgres/    compose.yml + .env.example: the image and PostgreSQL 17
+  compose/mariadb/     compose.yml + .env.example: the image and MariaDB 11
+  settings.example.yaml   a settings file (IDP_SETTINGS_FILE), shared by all of them
+  helm/picoidp/        the Helm chart; examples/ holds a values file per database mode
+```
+
+## Which variant
+
+- **Docker Compose, SQLite** (`compose/sqlite`): one host, one instance, a few thousand users;
+  nothing else to run, backups are a file. The default choice.
+- **Docker Compose, PostgreSQL or MariaDB** (`compose/postgres`, `compose/mariadb`): you already
+  operate that database, want its dump tooling, or will move to several replicas later. The
+  database runs beside the idp, unpublished; the idp starts once it reports healthy.
+- **Kubernetes, Helm chart** (`helm/picoidp`, published as `oci://harbor.rand0m.me/public/charts/picoidp`):
+  SQLite on a volume (one replica), or PostgreSQL, preferably run by the
+  [CloudNativePG](https://cloudnative-pg.io) operator. MariaDB is not offered in the chart.
+
+Every Compose variant: `cp .env.example .env`, fill it in (never commit it, `chmod 600`), then
+`docker compose up -d` in that directory. `.env` holds the secrets (pepper, key encryption key,
+SMTP URL, the database password) and the per-deployment values (`IDP_BASE_URL`, `TAG`, the
+bootstrap administrator); `compose.yml` stays as shipped. The idp runs with a read-only root file
+system, its port bound to loopback for the reverse proxy, the metrics listener commented out. Compose
+cannot health-check the idp itself (distroless: no shell, no HTTP client); probe `/readyz` from
+outside. All three use the project name `idp`, so they share volume names with a former
+`docker-compose.example.yml` deployment (now `compose/sqlite`).
+
+### Helm chart
+
+```sh
+kubectl create secret generic picoidp-secrets \
+  --from-literal=IDP_PASSWORD_PEPPER="$(openssl rand -base64 32)" \
+  --from-literal=IDP_KEY_ENCRYPTION_KEY="$(openssl rand -base64 32)" \
+  --from-literal=IDP_SMTP_URL='smtps://user:password@mail.example.com'
+helm install idp oci://harbor.rand0m.me/public/charts/picoidp --version <X.Y.Z> -f my-values.yaml
+```
+
+Start `my-values.yaml` from one of `helm/picoidp/examples/` (every value is explained in
+`helm/picoidp/values.yaml`). The chart version is the release without `v`; it runs the image of
+that release unless `image.tag` says otherwise.
+
+- **Secrets**: `secret.existingSecret` names a Secret whose keys are the variables
+  (`IDP_PASSWORD_PEPPER`, `IDP_KEY_ENCRYPTION_KEY`, `IDP_SMTP_URL`, during a rotation
+  `IDP_PASSWORD_PEPPER_PREVIOUS`); every key becomes a variable. Without it the chart creates the
+  Secret from `secret.values`, which has no defaults and refuses to render without the three.
+- **Database** (`database.type`): `sqlite` (default) puts `/data` on a PersistentVolumeClaim, kept
+  on `helm uninstall`. `postgres` with `database.postgres.cnpg.enabled` creates a CloudNativePG
+  `Cluster` (database and owner `idp`) and reads the URL from the Secret the operator generates
+  (`<release>-picoidp-db-app`, key `uri`); the operator must be installed first
+  ([installation](https://cloudnative-pg.io/documentation/current/installation_upgrade/)), else the
+  chart refuses to render. Without it, `database.postgres.existingSecret` and `secretKey` name your
+  own Secret holding the URL of an existing PostgreSQL.
+- **Replicas and upgrades**: the strategy is always `Recreate`, since a replica of the old version
+  must not run while the new one migrates. `replicaCount` above 1 is refused on SQLite. On
+  PostgreSQL it is supported: sessions, grants, signing keys and the purge jobs live in the
+  database (two replicas creating the same signing key or purging the same rows is harmless), but
+  the sign-in throttles, the sign-up mail cap and the approver-mail limit are per process, so N
+  replicas let an attacker try N times as often, and the metrics are per replica. A pod waiting for
+  a new CloudNativePG cluster restarts a few times until the database accepts connections.
+- **Pod**: uid 65532, read-only root file system, no capabilities, seccomp `RuntimeDefault`, no
+  service account token, an `emptyDir` on `/tmp`. Probes: startup and liveness on `/livez`,
+  readiness on `/readyz`. A changed `settings`, `env` or `secret.values` restarts the pods
+  (configuration is read once at start).
+- **Settings**: `settings` holds the settings file as YAML (`settings.example.yaml`), mounted at
+  `/config/settings.yaml`. Theme images from files are not supported by the chart: upload them in the
+  admin app.
+- **Ingress** (`ingress.enabled`): one rule per host of `baseURL` and `adminURL`. Set
+  `IDP_TRUSTED_PROXIES` (under `env`) to the ingress controller's pod range, and keep the `Host`
+  header (ingress-nginx and Traefik do).
+- **Metrics** (`metrics.enabled`): `IDP_METRICS_ADDR` on port 9090, on the Service only, never the
+  Ingress; `metrics.serviceMonitor.enabled` adds a Prometheus-operator `ServiceMonitor`.
+
+CI lints and renders the chart with each example file (job `helm:check`) and, on a release tag,
+pushes it (job `chart`).
 
 ## Build
 
@@ -40,7 +118,8 @@ Configuration is environment variables only:
 | `IDP_BASE_URL` | required | The issuer, e.g. `https://idp.example.com`: scheme and host only, no path or trailing slash; `https` unless the host is `localhost`/loopback. Every absolute URL idp emits is built from it. Called `IDP_PUBLIC_URL` before the `admin-api` change: idp refuses to start with only the old name and says so. |
 | `IDP_ADMIN_URL` | none | A separate host for the admin app and the admin API, e.g. `https://admin.idp.example.com`; same rules as `IDP_BASE_URL`, and its host name must differ from the base URL's (another port is not enough: cookies are not isolated by port). Unset, both live on the base host. |
 | `IDP_DATABASE_URL` | required | `sqlite:/data/idp.db`, `postgres://user:password@host:5432/idp?sslmode=require`, or `mysql://user:password@host:3306/idp` (MariaDB 10.11+; create the database with `CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin`). `sqlite:` URLs take no query parameters: idp sets the SQLite options itself. |
-| `IDP_LISTEN_ADDR` | `:8080` (set in the image) | The one HTTP listener. The image has no `HEALTHCHECK` (distroless, no shell): probe `/livez` and `/readyz` from outside. |
+| `IDP_LISTEN_ADDR` | `:8080` (set in the image) | The main HTTP listener (everything but metrics). The image has no `HEALTHCHECK` (distroless, no shell): probe `/livez` and `/readyz` from outside. |
+| `IDP_METRICS_ADDR` | none | A second listener (e.g. `:9090`) serving only `GET /metrics` for Prometheus, without authentication: keep it on an internal network and never publish it. Unset, there is none. See "Metrics" below. |
 | `IDP_LOG_FORMAT` | `json` | `json` or `text`. |
 | `IDP_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error`. |
 | `IDP_SHUTDOWN_GRACE` | `10s` | How long requests in flight get after SIGTERM; requests still running then are cut off and idp exits 1. |
@@ -154,6 +233,13 @@ is `accent:` followed by a comment; write `accent: "#0b5cad"`.
   re-run on MariaDB.
 - **Health:** `GET /livez` (process up) and `GET /readyz` (database
   answers; 503 otherwise).
+- **Metrics:** with `IDP_METRICS_ADDR=:9090`, Prometheus on the same internal network scrapes
+  `idp:9090/metrics` (`scrape_configs: [{job_name: picoidp, static_configs: [{targets: ["idp:9090"]}]}]`).
+  Requests by route pattern and status with a duration histogram, sign-in events (the statistics
+  page's series), tokens by grant, refresh-token reuse, pool connections, mails sent or failed, Go
+  runtime. Per replica, reset at restart. Useful panels: 5xx rate by `route`, p95 of
+  `route="POST /oauth2/token"`, `picoidp_signin_events_total{outcome="throttled"}`. Details:
+  `docs/admin/operations.md`.
 - **SQLite** serialises writers: fine for one instance and a few thousand users. Run more than one
   replica only on PostgreSQL or MariaDB.
 - **Reverse proxy:** idp speaks plain HTTP; terminate TLS in front of it, and list the proxy in

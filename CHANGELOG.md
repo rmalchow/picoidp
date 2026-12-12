@@ -6,6 +6,119 @@ All notable changes to PicoIDP are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-12
+
+### Added
+
+- **A local run of the OpenID Foundation conformance suite**, `compliance/run.sh`: it builds PicoIDP from a commit,
+  provisions a test user and clients, runs the Basic OP, Config OP and RP-Initiated Logout OP plans unattended and
+  saves the results. In this release no test fails; four warnings remain (see `compliance/README.md`). PicoIDP is
+  not certified.
+
+- **Five more languages: Spanish, French, Japanese, Korean and Simplified Chinese.** The sign-in pages, My
+  profile, the admin app and every email, each formal (*usted*, *vous*, です・ます, 합니다체, 您). The language
+  menus list English, Deutsch, Español, Français, 日本語, 한국어, 简体中文; `Accept-Language`, `ui_locales`,
+  `IDP_DEFAULT_LANGUAGE` and `ui_locales_supported` offer all seven. The new translations are machine-made
+  and await native review (status in `i18n/README.md`). Traditional Chinese (`zh-TW`, `zh-HK`, `zh-Hant`)
+  is not matched to Simplified Chinese: such a browser gets its next preference or the default.
+- **Prometheus metrics.** Set `IDP_METRICS_ADDR` (e.g. `:9090`) and a second listener serves `GET /metrics`
+  in the Prometheus text format; unset (the default), nothing changes. Exported: `picoidp_build_info`,
+  `picoidp_http_requests_total{route,code}` and `picoidp_http_request_duration_seconds{route}` (route is the
+  routing pattern, never the path), `picoidp_signin_events_total{step,outcome}` (the statistics page's
+  series), `picoidp_tokens_issued_total{grant}`, `picoidp_refresh_reuse_total`, `picoidp_db_connections{state}`,
+  `picoidp_mails_total{outcome}`, Go runtime figures and `process_start_time_seconds`. No user, client or address
+  labels; no new dependency. The port needs no credentials: keep it on an internal network. An address that
+  cannot be bound refuses the start.
+- **Sign-in pages and mails in German.** The sign-in pages and every email are now in English or German
+  (formal *Sie*). A language menu in the top bar (the current language's own name, opening the list of all) switches the language without script and keeps the choice in
+  this browser (a cookie, only while it differs from the language the browser gets anyway); a sign-in
+  after a pick makes it the user's language, which their later emails use. Without a pick the language
+  follows the application's `ui_locales`, then `Accept-Language`, then the new setting
+  `IDP_DEFAULT_LANGUAGE` (`en` or `de`, default `en`); the user's language decides emails, not pages. Discovery lists `ui_locales_supported`. Theme texts are shown as written in every language;
+  leave the heading empty for a translated one. Migration 00012 adds the nullable column `users.locale`.
+- **My profile and the admin app in German.** My profile starts in the browser's language (its
+  pick, then `Accept-Language`, then `IDP_DEFAULT_LANGUAGE`; `GET /api/me` names it as `language`) and has the same
+  language menu in its top bar; a choice switches at once and is stored as the user's language and the
+  browser's pick (`PATCH /api/me` accepts `locale`). Dates follow the language; API errors are shown in
+  it by their code. The admin app does the same, storing a choice with the new `PATCH /api/session`
+  (`{"locale": "de"}`; `GET /api/session` names the language), which works on a separate admin host too; protocol terms (client, scope, claim, redirect URI) and
+  permission names stay English.
+- **Device flow** (OAuth 2.0 Device Authorization Grant, RFC 8628) for command-line tools such as `kubectl`
+  with `kubelogin`, and TVs. A client with the grant type `urn:ietf:params:oauth:grant-type:device_code`
+  (the admin app's **Device flow** switch, now operable, public clients included) asks at
+  `POST /oauth2/device_authorization` and polls `/oauth2/token`; discovery names the endpoint and the grant
+  type. The user enters the 8-letter code at `/device`, signs in for the application and allows on a
+  confirmation page that is always shown, warns against codes sent by someone else, and works only in the
+  browser that entered the code. The device's sign-in belongs to that browser session. Wrong codes are
+  throttled per client address (forgotten a day after the last), authorizations limited to 30 a minute per
+  address. New audit event `device.approve`; `picoidp_tokens_issued_total` gains the grant's URN. Migration
+  00013 adds the table `device_authorizations` and widens MariaDB's `clients.grant_types` to 128 characters.
+- **Helm chart** `oci://harbor.rand0m.me/public/charts/picoidp`, pushed with every release (version = the release
+  without `v`, running that release's image): SQLite on a volume, or PostgreSQL through the CloudNativePG operator
+  or an existing server; secrets from an existing Secret or created from values (no defaults); hardened pod,
+  probes on `/livez`/`/readyz`, optional Ingress, metrics and ServiceMonitor. Strategy `Recreate`; more than one
+  replica is refused on SQLite. See `deployment/README.md`.
+- **PKCE per client: "Require PKCE".** A new client setting (`require_pkce` in the admin API, a toggle under
+  Protocol in the client editor), on for every new client and, by migration 00014, for every existing one, so
+  nothing changes on upgrade. It can be switched off only for a confidential client whose software cannot send
+  PKCE: its authorization requests are then accepted without `code_challenge` and its codes exchanged without
+  `code_verifier`. A challenge it does send is still held to `S256`; a `code_verifier` for a code issued without
+  a challenge is refused. Public clients and the admin app always require PKCE. Audited as `client.update`.
+- **The access token in the userinfo request body** (RFC 6750 §2.2): `POST /oauth2/userinfo` with a form body
+  accepts the token as `access_token`, besides the `Authorization: Bearer` header. Both at once is
+  `400 invalid_request`; the query string is never read.
+- **`locale` and `updated_at` for the `profile` scope**, in the ID token and from userinfo, and in Discovery's
+  `claims_supported`: `locale` the user's language when they have one, `updated_at` when their details last changed.
+- **`POST /oauth2/authorize`** (OpenID Connect Core 3.1.2.1): a form-encoded POST is answered with a 303 to the
+  same request as a GET, which then carries the browser's session cookie (not sent with the cross-site POST).
+
+### Changed
+
+- **`acr_values=mfa` is a preference**, as OpenID Connect defines it: a user who holds a second factor is still
+  asked for it, but a user who holds none is signed in without one (`acr` `pwd`) instead of being sent to set one
+  up, and a request for a client where no second factor is possible gets a code instead of
+  `error=access_denied`. A client that must have a second factor switches on its own **Require**.
+- **RP-initiated logout naming no application** (`/oauth2/logout` without `id_token_hint` and `client_id`) now
+  asks "Sign out of PicoIDP?" and signs the browser out of every application; before, it ended nothing. Every
+  RP-initiated logout without a post-logout redirect URI lands on the sign-in page saying "You have been signed
+  out." (`/login?noresume=1&signedout=1`).
+- **`refresh_token` needs `authorization_code` or the device grant** (before: `authorization_code`).
+- **Compose deployments for each database.** `deployment/docker-compose.example.yml` is now
+  `deployment/compose/sqlite/compose.yml`, beside `compose/postgres` and `compose/mariadb` (the idp with its
+  database, started once it reports healthy). Each takes its URL and secrets from a `.env` (`.env.example`
+  committed) and runs the idp with a read-only root file system. Same project and volume names as before.
+- **UserInfo and introspection accept a user's token of a client allowed the device grant**, as of one
+  allowed `authorization_code`.
+- **All translations in `i18n/`.** Every text of the sign-in pages, the emails, My profile and the admin app is now
+  written once per language in `i18n/<language>/` (`signin.json`, `kit.json`, `profile.json`, `admin.json`,
+  `mail/*.txt`), with the offered languages in `i18n/languages.json`; `npm run i18n` in `frontend/` generates the
+  files the code reads, and CI fails when they are stale. A new language is one directory and one line
+  (`i18n/README.md`). German wording: the admin Overview says "Sie können keine Objekte erstellen …", approvals
+  "beantragt den Beitritt zu", and My profile labels a remembered browser "Gemerkter Browser" under the heading
+  "Wie Sie sich anmelden".
+
+- **German: natural, gender-neutral wording for administrators.** Pages and emails now say "eine Person mit
+  administrativen Berechtigungen" (or "Personen mit …", "die Personen, die die Gruppe verwalten") instead of
+  "die Administration", which remains only the name of the admin app and its area; sign-up settings speak of
+  "registrierte Personen", the second-factor setting of "{n} Personen". German is reviewed by a native speaker.
+
+- **A smaller image, about 12 MB instead of 21 MB.** The Chinese fonts (Noto Sans SC and TC) are no longer embedded:
+  Chinese, like Japanese and Korean before, is drawn in the system's fonts, which every desktop and phone ships, in
+  each language's own glyph forms. Latin, Cyrillic, Greek, Vietnamese and Hebrew are unchanged. `/attributions` no
+  longer lists the two fonts.
+
+### Fixed
+
+- **An ended application sign-in ends its access tokens at once** at userinfo and introspection: after a code is
+  presented twice (RFC 6749 §4.1.2), a refresh token is revoked or reused, the browser signs out, consent is
+  withdrawn or the sign-in is otherwise deleted. Before, the access token kept working there until it expired.
+  Access tokens now carry a `grant_ref` claim (a keyed hash naming the sign-in); those issued before the upgrade
+  have none and are judged as before until they expire (at most the client's access token lifetime, 5 minutes by
+  default). Client credentials tokens are unchanged.
+
+- **The arm64 image runs on arm64.** v0.6.1's `linux/arm64` images of `picoidp` and `picoidp-rp` carried an amd64
+  binary and failed to start with "exec format error". The Dockerfile now takes the target architecture from BuildKit.
+
 ## [0.6.1] - 2026-12-12
 
 ### Added

@@ -1,6 +1,8 @@
 # Local development
 
 Everything runs through one script, `development/dev`. It works from any directory.
+How the backend fits together: [`docs/architecture/index.html`](architecture/index.html) (open it in a browser; a still image: [light](architecture/architecture-light.webp), [dark](architecture/architecture-dark.webp)).
+How PicoIDP compares with nine other self-hosted identity providers, with sources for every cell: [`docs/comparison/index.html`](comparison/index.html).
 
 ```sh
 development/dev up        # start the stack; first start builds the dev image and compiles
@@ -102,7 +104,7 @@ the client's "Sign-in requirement"), and the admin app has its own section, Sett
 requiring a second factor whatever the floor says. Mail codes land in mailpit. Each sign-in stores
 the kinds of factor it proved on the session and its grants, judged against the target's requirement
 as it is now. A session that does not meet it (or has no second factor when the client sent
-`acr_values=mfa`) is sent to `/login/mfa?return=…` (the step-up) to prove a factor it holds, or,
+`acr_values=mfa` and the user holds one) is sent to `/login/mfa?return=…` (the step-up) to prove a factor it holds, or,
 holding none that counts, offered `/login?enrol=second-factor&return=…` to add one; My profile
 follows the floor. The tests use the
 software authenticator in `backend/internal/auth/authtest`. `IDP_PASSKEY_LEVEL` and the old
@@ -383,7 +385,12 @@ include path; it is source, not a library.
   `@fontsource-variable/*` packages by `npm run fonts` (in `frontend/`, `scripts/fonts.mjs`) and
   committed, so a binary built without Node still has its fonts; run it after bumping a font package.
   `ui-check` fails when the directory differs from a fresh generation.
-- **Checks.** `development/dev ui-check` runs `frontend/scripts/check.sh` (`npm ci` when needed, the fonts' freshness,
+- **Translations.** Every text of the sign-in pages, the emails and both apps lives in `i18n/<language>/`
+  at the repository root (`i18n/README.md`). `npm run i18n` (in `frontend/`, `scripts/i18n.mjs`, no
+  dependency) checks it and writes the files the code reads: the backend's catalogs, mail templates
+  and `languages.go`, and each app's `messages.generated.ts`. They are committed, so the Go build needs
+  no Node; `ui-check` fails when one differs from a fresh generation.
+- **Checks.** `development/dev ui-check` runs `frontend/scripts/check.sh` (`npm ci` when needed, the translations' and the fonts' freshness,
   `ng build` and `ng test --watch=false` (vitest) of both apps) in the profile-ui image; CI's
   `frontend:check` job runs the same script.
 

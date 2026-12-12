@@ -1,5 +1,5 @@
-// Package server is the one HTTP listener: the mux, the request-id and access-log
-// middlewares, the health endpoints, and graceful shutdown.
+// Package server holds the HTTP listeners: the mux, the request-id and access-log middlewares,
+// the health endpoints, the metrics listener, and graceful shutdown.
 package server
 
 import (
@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"gitlab.rand0m.me/share/idp/backend/internal/clientaddr"
+	"gitlab.rand0m.me/share/idp/backend/internal/metrics"
 )
 
 // New returns the server for the given database. Each mount of base adds its routes to the base
@@ -38,10 +39,28 @@ func New(sqlDB *sql.DB, log *slog.Logger, adminHost string, base, admin []func(*
 	if adminHost != "" {
 		handler = byHost(adminHost, build(admin), handler)
 	}
+	return newServer(requestID(clientAddr(accessLog(handler, log), client, mode)), log)
+}
+
+// Metrics returns the server of the metrics listener (IDP_METRICS_ADDR): GET /metrics answered by
+// h, nothing else. No request id, client address or access log: scrapes are neither logged nor
+// counted (metrics design.md Decision 14).
+func Metrics(h http.Handler, log *slog.Logger) *http.Server {
+	mux := http.NewServeMux()
+	mux.Handle("GET /metrics", h)
+	return newServer(mux, log)
+}
+
+// newServer is a server for h with the listeners' timeouts.
+func newServer(h http.Handler, log *slog.Logger) *http.Server {
 	return &http.Server{
-		Handler:           requestID(clientAddr(accessLog(handler, log), client, mode)),
+		Handler:           h,
 		ReadHeaderTimeout: 10 * time.Second,
-		IdleTimeout:       120 * time.Second,
+		// The whole request, body included: a body trickled byte by byte would otherwise hold a
+		// connection forever (the body caps bound its size, not its time). The largest body, a
+		// theme image of a few MiB, takes far less on any working connection.
+		ReadTimeout: 60 * time.Second,
+		IdleTimeout: 120 * time.Second,
 		// No WriteTimeout: it would cut slow but legitimate responses; handlers that do work
 		// use their request context.
 		ErrorLog: slog.NewLogLogger(log.Handler(), slog.LevelWarn),
@@ -147,6 +166,10 @@ func clientAddr(next http.Handler, client func(*http.Request) netip.Addr, mode c
 // accessLog writes one line per request, with the client address in its recorded form when
 // there is one; request_id is added by Handler, which wraps the process's log handler. The
 // query string is never logged: OAuth codes and state, and reset tokens, travel in it.
+// The same status and duration are counted in the metrics, under the routing pattern that
+// matched: the mux writes r.Pattern into the very request it is given, and nothing between here
+// and the mux (only byHost) copies the request, so r.Pattern is readable once next returns
+// (metrics design.md Decision 4).
 func accessLog(next http.Handler, log *slog.Logger) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
@@ -156,11 +179,13 @@ func accessLog(next http.Handler, log *slog.Logger) http.Handler {
 			if !sw.wroteHeader && r.Context().Err() != nil {
 				status = 499 // the connection closed before any answer; nothing is sent
 			}
+			d := time.Since(start)
+			metrics.ObserveRequest(r.Pattern, status, d)
 			attrs := []any{
 				"method", r.Method,
 				"path", r.URL.Path,
 				"status", status,
-				"duration", time.Since(start),
+				"duration", d,
 			}
 			if c := clientaddr.From(r.Context()); c != "" {
 				attrs = append(attrs, "client", c)

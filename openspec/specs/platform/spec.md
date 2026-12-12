@@ -99,9 +99,10 @@ authentication or reveal configuration.
 - **THEN** `/readyz` answers 503 and `/livez` still answers 200
 
 ### Requirement: Graceful shutdown
-On SIGINT or SIGTERM the binary SHALL stop accepting connections, let requests in flight finish within
-`IDP_SHUTDOWN_GRACE`, then close the database and exit zero. Requests still running when the grace period
-ends SHALL be cut off, and the binary SHALL then exit non-zero.
+On SIGINT or SIGTERM the binary SHALL stop accepting connections on every listener, let requests in flight
+finish within `IDP_SHUTDOWN_GRACE`, then close the database and exit zero. Requests still running when the
+grace period ends SHALL be cut off, and the binary SHALL then exit non-zero. When one listener stops with an
+error without a signal, the binary SHALL shut down the other and exit non-zero.
 
 #### Scenario: Request in flight
 - **WHEN** SIGTERM arrives while a request is being served
@@ -111,13 +112,18 @@ ends SHALL be cut off, and the binary SHALL then exit non-zero.
 - **WHEN** a request is still running when `IDP_SHUTDOWN_GRACE` ends
 - **THEN** its connection is closed and the process exits non-zero
 
+#### Scenario: Both listeners stop
+- **WHEN** SIGTERM arrives while `IDP_METRICS_ADDR` is set
+- **THEN** neither listener accepts new connections and the process exits zero once requests in flight have finished
+
 ### Requirement: Request logging
-The binary SHALL log one line per request with method, path, status, duration, a request id and the
-client address in its recorded form, and SHALL NOT log query strings. It SHALL return the request id in
-`X-Request-Id`, adopting an incoming `X-Request-Id` only when it consists of 1 to 64 characters from
-`A-Z a-z 0-9 . _ -`, and generating one otherwise. Every line logged while serving a request SHALL carry
-that request's id, and the page shown for an internal error SHALL show it. A request whose connection
-closed before any response was written SHALL be logged with status 499.
+The binary SHALL log one line per request on `IDP_LISTEN_ADDR` with method, path, status, duration, a
+request id and the client address in its recorded form, and SHALL NOT log query strings. It SHALL return
+the request id in `X-Request-Id`, adopting an incoming `X-Request-Id` only when it consists of 1 to 64
+characters from `A-Z a-z 0-9 . _ -`, and generating one otherwise. Every line logged while serving a
+request SHALL carry that request's id, and the page shown for an internal error SHALL show it. A request
+whose connection closed before any response was written SHALL be logged with status 499. Requests to the
+metrics listener SHALL NOT be logged.
 
 #### Scenario: Query string with a code
 - **WHEN** `GET /callback?code=abc123` is served
@@ -142,6 +148,10 @@ closed before any response was written SHALL be logged with status 499.
 #### Scenario: Answer before the client leaves
 - **WHEN** `GET /.well-known/openid-configuration` is answered with a body and the client closes the connection afterwards
 - **THEN** the access log line for it has status 200
+
+#### Scenario: Scrape not logged
+- **WHEN** Prometheus scrapes `GET /metrics` on the metrics listener
+- **THEN** no access log line is written for it
 
 ### Requirement: Absolute URLs from configuration
 Every absolute URL the binary emits SHALL be built from `IDP_BASE_URL`, or from `IDP_ADMIN_URL` for a URL
@@ -302,37 +312,45 @@ host in both layouts.
 ### Requirement: Settings configuration
 `IDP_SETTINGS_FILE` SHALL be optional and, when set, SHALL name a YAML file holding at most the keys
 `default`, mapping fields of the default's settings to values, and `clients`, mapping client ids to the
-fields of that client's settings. A field of the default SHALL be any theme field or field of the sign-in
-setting, under its API name, except that the sign-up folder SHALL be `signup_folder`, given as an
-absolute folder path from the root folder, `second_factor_methods` and `admin_second_factor_methods`
-lists of methods, `[]` for none or, for the admin app, for the server's, and
-`theme_overridable`, naming the theme fields clients may override; a field of a client SHALL be a theme field. Every scalar field of the default SHALL also be
-configurable by the variable `IDP_SETTING_` followed by the field's name in upper case,
-`theme_overridable`, `second_factor_methods` and `admin_second_factor_methods` as a comma-separated
-list, `second_factor_methods` also as `none` for the empty list; a variable SHALL take precedence over the file, and an
-empty variable SHALL configure nothing. A logo or background SHALL be given as an absolute path to an
-image file. The file and the variables SHALL be read once, at start; an empty mapping SHALL configure
-nothing. The binary SHALL refuse to start, naming `IDP_SETTINGS_FILE`, when the file it names does not
-exist, cannot be read, is not a regular file or is larger than 64 KiB. It SHALL refuse to start, naming
-the key, on a file that is not one valid YAML document, an anchor, alias, merge key or explicit tag, a key
-it does not know, a duplicate key, `null` for a value, a boolean other than `true` or `false`, a text
-given as another type, a value or image the theme and sign-in setting rules refuse, a malformed client id
-or folder path, the built-in admin client's id, a field of the sign-in setting or `theme_overridable`
-under a client, saying that it is server-wide, a field in `theme_overridable` that is not a theme field,
-and a client field the default's configured `theme_overridable` does not let clients override; it SHALL
-refuse to start, naming the variable, on a variable `IDP_SETTING_…` naming no field or a value those rules
-refuse. The field `admin_require_second_factor` SHALL be configurable only, never stored or written
-through the binary. The former fields `second_factors` and `passkey_sign_in`, in the file and as
-variables, SHALL refuse the start like any unknown field, the message spelling out the replacement of
-the value given: `none` or `[]` as `second_factor_required` false; a list as `second_factor_required`
-true and `second_factor_methods` the list without `mail`, with `mail_fallback` true where it named
-`mail`; `passkey_sign_in` as `passkey_first_factor`. The binary SHALL refuse to start, naming the
-configured sign-in fields, when the setting that applies, configured values laid over the stored ones,
-makes the server's or the admin app's requirement unmeetable. Messages about the file SHALL NOT quote its content other than key paths, line numbers and the
-value of a known setting being refused. A client id that names no client SHALL be logged as a warning and
-its fields skipped; a folder path that names no folder SHALL be logged as a warning and configure a
-folder that does not exist. Configuration SHALL NOT create, change or delete clients, users, groups or
-folders.
+fields of that client's settings. A field of a client SHALL be a theme field. A field of the default SHALL
+be any theme field or field of the sign-in setting, under its API name, or `theme_overridable`, naming the
+theme fields clients may override. The sign-up folder SHALL be `signup_folder`, given as an absolute
+folder path from the root folder; `second_factor_methods` and `admin_second_factor_methods` SHALL be lists
+of methods, `[]` meaning none or, for the admin app, the server's. A logo or background SHALL be given as
+an absolute path to an image file.
+
+Every scalar field of the default SHALL also be configurable by the variable `IDP_SETTING_` followed by the
+field's name in upper case; `theme_overridable`, `second_factor_methods` and `admin_second_factor_methods`
+as a comma-separated list, `second_factor_methods` also as `none` for the empty list. A variable SHALL take
+precedence over the file, and an empty variable SHALL configure nothing. The file and the variables SHALL
+be read once, at start; an empty mapping SHALL configure nothing. The field `admin_require_second_factor`
+SHALL be configurable only, never stored or written through the binary.
+
+The binary SHALL refuse to start, naming `IDP_SETTINGS_FILE`, when the file it names does not exist,
+cannot be read, is not a regular file or is larger than 64 KiB. It SHALL refuse to start, naming the key,
+on:
+- a file that is not one valid YAML document, and an anchor, alias, merge key or explicit tag;
+- a key it does not know, a duplicate key, `null` for a value, a boolean other than `true` or `false`, and
+  a text given as another type;
+- a value or image the theme and sign-in setting rules refuse, a malformed client id or folder path, and
+  the built-in admin client's id;
+- a field of the sign-in setting or `theme_overridable` under a client, saying that it is server-wide;
+- a field in `theme_overridable` that is not a theme field, and a client field the default's configured
+  `theme_overridable` does not let clients override.
+
+It SHALL refuse to start, naming the variable, on a variable `IDP_SETTING_…` naming no field or a value
+those rules refuse. The former fields `second_factors` and `passkey_sign_in`, in the file and as
+variables, SHALL refuse the start like any unknown field, the message spelling out the replacement of the
+value given: `none` or `[]` as `second_factor_required` false; a list as `second_factor_required` true and
+`second_factor_methods` the list without `mail`, with `mail_fallback` true where it named `mail`;
+`passkey_sign_in` as `passkey_first_factor`. The binary SHALL refuse to start, naming the configured
+sign-in fields, when the setting that applies, configured values laid over the stored ones, makes the
+server's or the admin app's requirement unmeetable. Messages about the file SHALL NOT quote its content
+other than key paths, line numbers and the value of a known setting being refused.
+
+A client id that names no client SHALL be logged as a warning and its fields skipped; a folder path that
+names no folder SHALL be logged as a warning and configure a folder that does not exist. Configuration
+SHALL NOT create, change or delete clients, users, groups or folders.
 
 #### Scenario: Default from the file
 - **WHEN** the settings file sets `default.second_factor_methods: [passkey]` and `default.wordmark: ACME`
@@ -587,14 +605,14 @@ script and no inline style.
 - **THEN** the frontend checks (`frontend/scripts/check.sh`) fail
 
 ### Requirement: Times in UTC
-The binary SHALL store, compare, compute and serialise times only as instants in UTC, with the same
-results whatever the host's time zone and on all three databases, and SHALL keep them to the
-microsecond, the finest precision all three databases store. The admin and profile APIs SHALL
-answer every time field as RFC 3339 in UTC with `Z`, and SHALL accept a time only as RFC 3339 with an
+The binary SHALL store, compare, compute and serialise times only as instants in UTC, to the microsecond,
+with the same results whatever the host's time zone and on all three databases. The admin and profile APIs
+SHALL answer every time field as RFC 3339 in UTC with `Z`, and SHALL accept a time only as RFC 3339 with an
 explicit offset, as the instant it denotes; any other value SHALL be refused with 400 naming the field.
-Log timestamps SHALL be in UTC. Pages and emails rendered by the binary SHALL NOT show dates or times;
-a validity SHALL be stated as a duration. Dates and local times SHALL be formed only in the browser
-apps, in the browser's time zone.
+Log timestamps SHALL be in UTC. Pages rendered by the binary SHALL NOT show dates or times. In pages and
+emails a validity SHALL be stated as a duration. An email SHALL state an instant only as a date and a time
+of day in UTC, written in the email's language with the month by name and marked `UTC`. Dates and local
+times SHALL otherwise be formed only in the browser apps, in the browser's time zone.
 
 #### Scenario: Offset given, UTC answered
 - **WHEN** an administrator patches alice with `{"expires_at": "2027-01-31T23:59:59+02:00"}`
@@ -619,6 +637,10 @@ apps, in the browser's time zone.
 #### Scenario: Microseconds on every database
 - **WHEN** a membership is given the expiry `2027-01-31T21:59:59.123456789Z`
 - **THEN** every later read of it gives `2027-01-31T21:59:59.123456Z`, on every database
+
+#### Scenario: Date in a mail
+- **WHEN** alice's membership request is approved with the new expiry `2027-01-31T21:59:59Z`, in an English mail and in a German one
+- **THEN** the English mail states `31 January 2027, 21:59 UTC` and the German one `31. Januar 2027, 21:59 UTC`, whatever the host's time zone
 
 ### Requirement: Recorded client address
 `IDP_AUDIT_CLIENT_ADDRESS` SHALL be `full`, `truncated` or `none`, default `full`, and SHALL govern the
@@ -656,18 +678,22 @@ Each running process SHALL hold at most 16 connections to the database at a time
 
 ### Requirement: Attributions page
 The idp SHALL serve at `GET /attributions`, without authentication, one server-rendered page crediting
-every third-party work the binary carries: each built-in application logo with its title, licence and
-source, and, where its licence requires, its credit, a note of the change made and its licence text, saying for a logo under its owner's
-own terms that it is used under them with a link to them, and for a logo drawn unaltered that it is; the fonts and the UI icons, each with its licence text, or a link to it for one dedicated to the public domain;
-the web apps' bundled packages, by linking each app's own package licence list on that
-host for every app the binary carries and the host serves; and the Go standard library and every Go
-module compiled into the binary, each with its version, licence and a link to its source. The licence
-texts of the Go code SHALL be served at `GET /attributions/go-modules.txt` as plain text, and the full
-texts of the licences that require a logo to be accompanied by them under `/attributions/licenses/` as
-plain text. The page SHALL
-state the idp's own licence and that its favicon and built-in logo are its own, SHALL say that the marks
-are their owners' trademarks, SHALL be the same for every visitor, signed in or not, and SHALL carry the
-headers of the sign-in flow's pages and no script.
+every third-party work the binary carries:
+- each built-in application logo with its title, licence and source and, where its licence requires, its
+  credit, a note of the change made and its licence text; a logo under its owner's own terms as used under
+  them, with a link to them, and a logo drawn unaltered as such;
+- the fonts and the UI icons, each with its licence text, or a link to it for one dedicated to the public
+  domain;
+- the web apps' bundled packages, by linking each app's own package licence list on that host, for every
+  app the binary carries and the host serves;
+- the Go standard library and every Go module compiled into the binary, each with its version, licence and
+  a link to its source.
+
+The licence texts of the Go code SHALL be served as plain text at `GET /attributions/go-modules.txt`, and
+the full texts of the licences that require a logo to be accompanied by them as plain text under
+`/attributions/licenses/`. The page SHALL state the idp's own licence and that its favicon and built-in
+logo are its own, and SHALL say that the marks are their owners' trademarks. It SHALL be the same for every
+visitor, signed in or not, and SHALL carry the headers of the sign-in flow's pages and no script.
 
 #### Scenario: Logo credit
 - **WHEN** `GET /attributions` arrives without a session
@@ -723,4 +749,229 @@ The frontend checks SHALL fail when an app's production build carries no package
 #### Scenario: Licence list missing from an app build
 - **WHEN** the admin app is built without `3rdpartylicenses.txt`
 - **THEN** `frontend/scripts/check.sh` fails naming the admin app
+
+### Requirement: Metrics endpoint
+`IDP_METRICS_ADDR`, when set, SHALL be `host:port` or `:port`; any other value SHALL be refused at start.
+When it is set the binary SHALL serve, on a second listener at that address, `GET /metrics` in the
+Prometheus text exposition format version 0.0.4, with `Content-Type: text/plain; version=0.0.4; charset=utf-8`
+and `Cache-Control: no-store`; every other path on that listener SHALL answer 404. When it is unset the binary SHALL
+open no listener but `IDP_LISTEN_ADDR`. `/metrics` SHALL NOT be served on `IDP_LISTEN_ADDR`, on any host. The
+metrics listener SHALL require no authentication. When the metrics address cannot be bound the binary SHALL
+log `cannot listen` with the address and exit non-zero before either listener serves.
+
+#### Scenario: Off by default
+- **WHEN** the binary runs without `IDP_METRICS_ADDR`
+- **THEN** it listens on `IDP_LISTEN_ADDR` only
+
+#### Scenario: Scrape
+- **WHEN** `IDP_METRICS_ADDR` is `:9090` and `GET /metrics` arrives on port 9090
+- **THEN** the response is 200 in the Prometheus text format
+
+#### Scenario: Not on the public or admin host
+- **WHEN** `IDP_METRICS_ADDR` is `:9090` and `GET /metrics` arrives on `IDP_LISTEN_ADDR`, on the base host or the admin host
+- **THEN** the response is 404
+
+#### Scenario: Other path on the metrics listener
+- **WHEN** `GET /readyz` arrives on the metrics listener
+- **THEN** the response is 404
+
+#### Scenario: Invalid address
+- **WHEN** the binary starts with `IDP_METRICS_ADDR=9090`
+- **THEN** it exits non-zero and the message names `IDP_METRICS_ADDR`
+
+#### Scenario: Address in use
+- **WHEN** the binary starts with `IDP_METRICS_ADDR` naming a port another process holds
+- **THEN** it logs `cannot listen` with that address and exits non-zero without serving on `IDP_LISTEN_ADDR`
+
+### Requirement: Exported metrics
+The metrics endpoint SHALL expose:
+- `picoidp_build_info{version}` and `go_info{version}`, each 1;
+- `picoidp_http_requests_total{route,code}` and the histogram `picoidp_http_request_duration_seconds{route}`
+  with the bounds 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5 and 10 seconds, for every request on
+  `IDP_LISTEN_ADDR`, with the status and duration its access log line records;
+- `picoidp_signin_events_total{step,outcome}`, one series per series of the sign-in statistics;
+- `picoidp_tokens_issued_total{grant}`, one per successful token response, by grant type;
+- `picoidp_refresh_reuse_total`, one per refresh token refused because it was already used;
+- `picoidp_db_connections{state}`, the process's database connections `in_use` and `idle`;
+- `picoidp_mails_total{outcome}`, one per mail the binary tried to send, `sent` or `failed`;
+- `go_goroutines`, `go_memstats_heap_alloc_bytes`, `go_memstats_sys_bytes` and `go_gc_cycles_total`;
+- `process_start_time_seconds`, the process's start as Unix time.
+
+`route` SHALL be the routing pattern that matched the request, or `unmatched` when none did. No label value
+SHALL be taken from the request, and none SHALL identify a user, a client or an address. Series whose label
+values are fixed in the binary SHALL be exposed from start, at zero. Counters SHALL count from the
+process's start, per process. Requests to the metrics listener SHALL NOT be counted.
+
+#### Scenario: Route pattern, not path
+- **WHEN** an administrator reads `GET /api/objects/5f0c3a1e-8d1b-4c3e-9a7f-2b6e1d0c4a91`
+- **THEN** `picoidp_http_requests_total{route="GET /api/objects/{id}",code="200"}` rises by one and no label contains `5f0c3a1e`
+
+#### Scenario: Unknown paths and methods
+- **WHEN** 1,000 requests arrive for distinct paths no routing pattern matches (such as `/wp-login.php`), some with invented methods such as `FOO1`
+- **THEN** they are counted under `route="unmatched"` alone and none of their paths or methods appears in the output
+
+#### Scenario: Unknown deep link under a wildcard
+- **WHEN** `GET /admin/no-such-page` arrives
+- **THEN** it is counted under `route="GET /admin/{path...}"`
+
+#### Scenario: Failed sign-in
+- **WHEN** a wrong password is posted to `/login`
+- **THEN** `picoidp_http_requests_total{route="POST /login",code="401"}` and `picoidp_signin_events_total{step="password",outcome="failure"}` each rise by one
+
+#### Scenario: Zero before the first event
+- **WHEN** a process has just started
+- **THEN** the scrape contains `picoidp_signin_events_total{step="code",outcome="throttled"} 0` and `picoidp_tokens_issued_total{grant="client_credentials"} 0`
+
+#### Scenario: Refresh token reused
+- **WHEN** a client presents a refresh token it has already exchanged
+- **THEN** `picoidp_refresh_reuse_total` rises by one and `picoidp_tokens_issued_total{grant="refresh_token"}` does not
+
+#### Scenario: Mail server down
+- **WHEN** a sign-in code mail cannot be delivered to the mail server
+- **THEN** `picoidp_mails_total{outcome="failed"}` rises by one
+
+#### Scenario: Restart
+- **WHEN** a process that counted 40 token responses restarts
+- **THEN** its `picoidp_tokens_issued_total` series start again from zero
+
+### Requirement: Languages
+The server-rendered pages and the emails SHALL be offered in English (`en`), German (`de`), Spanish (`es`),
+French (`fr`), Japanese (`ja`), Korean (`ko`) and Simplified Chinese (`zh-Hans`), every language but English
+addressing the reader formally. Every language SHALL be written left to right. Every text they show, other than values from the directory, a theme or a
+client, SHALL come from the language's catalog or the language's email templates, embedded in the binary.
+A catalog entry SHALL be plain text without markup; values SHALL enter it only through named placeholders,
+and the result SHALL be escaped like any other value of the page. An entry that states a count SHALL hold
+one form per CLDR plural category its language uses, and the form SHALL be chosen by that language's CLDR
+plural rules for whole numbers; a category a language uses only beyond whole numbers up to 1,000 SHALL fall back to
+its `other` form. Codes and numbers SHALL be written with Latin letters and Western digits in every language.
+Protocol terms an administrator copies (client ID, redirect URI, scope, claim, PKCE) SHALL keep their Latin
+spelling in every language.
+Logs, audit events and the `message` of API error responses SHALL stay in English. A page or email text
+quoted in a requirement is the English catalog's; in another language the same place SHALL show that
+language's entry for the same text.
+
+#### Scenario: German page
+- **WHEN** `/login/code` is rendered in German
+- **THEN** its heading, field names, buttons and links are German, and the code fields' placeholders are `ab2c` and `d3ef`
+
+#### Scenario: Plural forms
+- **WHEN** the throttle refuses a sign-in for 1 second, and another for 30 seconds
+- **THEN** the English notices read "Try again in 1 second." and "Try again in 30 seconds.", the German ones "in 1 Sekunde" and "in 30 Sekunden"
+
+#### Scenario: Count without plural forms
+- **WHEN** the throttle refuses a sign-in for 1 second, and another for 30 seconds, on a Japanese page
+- **THEN** both notices use the one Japanese form, with `1` and `30` in Western digits
+
+#### Scenario: French zero
+- **WHEN** the throttle refuses a sign-in for 0 seconds on a French page and on a Spanish one
+- **THEN** the French notice uses the singular form and the Spanish one the plural form
+
+#### Scenario: Code in Western digits
+- **WHEN** a sign-in code mail is written in Japanese, Korean or Simplified Chinese
+- **THEN** its subject and body are in that language and the code reads as in English, such as `ab2c-d3ef`
+
+#### Scenario: Placeholder value escaped
+- **WHEN** the client named `<b>Wiki</b>` refuses bob and the "No access" page is rendered in German
+- **THEN** the page shows the characters `<b>Wiki</b>` inside the German sentence
+
+#### Scenario: API message stays English
+- **WHEN** alice, whose language is `de`, adds a second authenticator app through `/api/me`
+- **THEN** the error response's `message` is English
+
+### Requirement: Default language
+`IDP_DEFAULT_LANGUAGE` SHALL name the language used where nothing else decides one, `en` when unset. A
+value that is not exactly an offered language SHALL be refused at start, naming the variable.
+
+#### Scenario: German by default
+- **WHEN** the binary runs with `IDP_DEFAULT_LANGUAGE=de` and a browser sending no `Accept-Language` opens `/login`
+- **THEN** the page is German
+
+#### Scenario: Unknown default
+- **WHEN** the binary starts with `IDP_DEFAULT_LANGUAGE=pt` or `IDP_DEFAULT_LANGUAGE=de-AT`
+- **THEN** it exits non-zero and the message names `IDP_DEFAULT_LANGUAGE`
+
+### Requirement: Catalog check
+Every language's catalogs, email templates and the list of offered languages SHALL be generated from one translation
+source, English its reference, and committed. The structural checks SHALL fail when a generated file differs from
+what the source generates; when a language's source lacks a key of the English source or holds a key it lacks; when an
+entry's placeholders differ from the English entry's; when a counted entry lacks a plural category its language uses
+or holds one it does not use; when an email exists in one language and not in another, lacks its subject or body, or
+uses other values than the English email; when an entry of the server-rendered pages' catalog holds markup; when a key
+of that catalog is used by no template or code; and when a template or code uses a key it lacks.
+
+#### Scenario: Missing German key
+- **WHEN** a key is added to the English source only
+- **THEN** `development/dev ui-check` fails naming the key and the German source file
+
+#### Scenario: Placeholder dropped
+- **WHEN** the German entry for "No access to {app}" omits `{app}`
+- **THEN** the check fails naming the key
+
+#### Scenario: Unused key
+- **WHEN** the last template using a key stops using it and the key stays in the catalogs
+- **THEN** the check fails naming the key
+
+#### Scenario: Markup in a catalog
+- **WHEN** an entry's text contains `<b>`
+- **THEN** the check fails naming the key
+
+#### Scenario: Generated file edited
+- **WHEN** a generated German catalog is edited by hand and the source is not
+- **THEN** `development/dev ui-check` fails naming the file
+
+### Requirement: App languages
+My profile and the admin app SHALL be offered in the languages of the server-rendered pages, every language but English
+addressing the reader formally. Every text either shows, other than values from the directory, a theme or a client, SHALL come from
+catalogs compiled into that app, one per language; an entry that states a count SHALL be chosen by the
+language's CLDR plural rules. Each app SHALL run in the language decided for the browser on the host that serves it, by
+the first of these sources that names an offered language: the browser's pick, being the request's `lang`
+parameter (which is kept as on a page), else the language cookie; the `Accept-Language` header;
+`IDP_DEFAULT_LANGUAGE`. The signed-in user's language SHALL NOT decide it. The entry page's root element SHALL
+carry that language and its writing direction, and the API's description of the caller SHALL name it as
+`language`; an app whose entry page named another SHALL switch to it when it first loads the caller. When more than one language is offered, the app's top bar
+SHALL show a language menu: a button naming the current language in that language, with an accessible name
+stating that it chooses the language, opening a menu of every offered language, each named in its own
+language and marked with it, the current one marked as chosen, operable by keyboard. Choosing a language
+SHALL switch the app's texts without reloading the page and SHALL store the choice as stated by the app.
+Dates and numbers SHALL be written in the app's language, except dates an app writes in the ISO form
+(2027-03-31). An API error SHALL be shown in the app's language
+when the catalog has an entry for its code or, for a code that carries several messages, for its message,
+and as the server sent it otherwise. The frontend build SHALL fail when a translation lacks a key of the
+English catalog or holds a key it lacks, or when a template names a key its catalog lacks.
+
+#### Scenario: Start in the picked language
+- **WHEN** a browser that picked Deutsch on `/login` and sends `Accept-Language: en` opens `/profile/`
+- **THEN** the entry page's root element carries `lang="de"` and `dir="ltr"`, and the app is German
+
+#### Scenario: Menu of every language
+- **WHEN** alice opens the language menu of My profile
+- **THEN** it lists English, Deutsch, Español, Français, 日本語, 한국어 and 简体中文, in this order
+
+#### Scenario: User's language decides no app
+- **WHEN** alice, whose language is `de`, opens `/profile/` in a browser without a pick sending `Accept-Language: en`
+- **THEN** the entry page's root element carries `lang="en"` and the app is English
+
+#### Scenario: Entry page served without the language
+- **WHEN** the entry page of My profile is served with `lang="en"` by a development server, and `GET /api/me` names `language` `de`
+- **THEN** the app switches to German when it has loaded the profile
+
+#### Scenario: German dates
+- **WHEN** alice reads her allowed apps in German and wiki was allowed on 1 December 2026
+- **THEN** the date reads `01.12.2026`
+
+#### Scenario: Error by code
+- **WHEN** My profile is German and the API refuses a group request with `requested`
+- **THEN** the row says "Für diese Gruppe ist bereits eine Anfrage offen."
+
+#### Scenario: Missing German key
+- **WHEN** a key is added to My profile's English catalog only
+- **THEN** `development/dev ui-check` fails naming the key
+
+#### Scenario: Admin app on its own host
+- **WHEN** `IDP_ADMIN_URL` is set, alice, whose language is `de`, enters the administration in a browser that holds no pick on the admin host and sends `Accept-Language: en`
+- **THEN** the admin app's entry page carries `lang="en"` and the app is English
+
+#### Scenario: Audit step in German
+- **WHEN** the admin app is German and the audit log lists a failed sign-in at the step `password`
+- **THEN** the step reads "Passwort", and the event's action reads in German
 

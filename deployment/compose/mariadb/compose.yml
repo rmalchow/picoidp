@@ -1,0 +1,66 @@
+# PicoIDP on MariaDB: the image and a MariaDB 11 beside it, each with a named volume, behind
+# whatever reverse proxy terminates TLS for IDP_BASE_URL. Pick this over the SQLite variant when you
+# already operate MariaDB, or plan to run more than one idp replica.
+#
+#   cp .env.example .env      # fill it in (never commit it), chmod 600
+#   docker compose up -d
+#
+# The idp starts once MariaDB reports healthy; migrations run at every start, before the port
+# opens. Back up (mariadb-dump --single-transaction) and keep the two keys before upgrading: there
+# are no down migrations. The idp image is distroless, so compose cannot health-check it from
+# inside; probe GET /readyz from the proxy or your monitoring.
+
+name: idp
+
+services:
+  idp:
+    image: harbor.rand0m.me/public/picoidp:${TAG:-latest}
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    environment:
+      IDP_BASE_URL: ${IDP_BASE_URL:?set in .env}
+      IDP_ADMIN_URL: ${IDP_ADMIN_URL:-}
+      # The password goes into a URL: generate it URL-safe (openssl rand -hex 24).
+      IDP_DATABASE_URL: mysql://idp:${MARIADB_PASSWORD:?set in .env}@mariadb:3306/idp
+      IDP_PASSWORD_PEPPER: ${IDP_PASSWORD_PEPPER:?set in .env}
+      IDP_KEY_ENCRYPTION_KEY: ${IDP_KEY_ENCRYPTION_KEY:?set in .env}
+      IDP_SMTP_URL: ${IDP_SMTP_URL:?set in .env}
+      IDP_BOOTSTRAP_ADMIN_USERNAME: ${IDP_BOOTSTRAP_ADMIN_USERNAME:-}
+      IDP_BOOTSTRAP_ADMIN_EMAIL: ${IDP_BOOTSTRAP_ADMIN_EMAIL:-}
+      # Required behind a proxy: the range the proxy's connections arrive from (docker's bridge
+      # gateway with the port bound to loopback).
+      IDP_TRUSTED_PROXIES: 172.16.0.0/12
+      # Optional variables, metrics (never publish that port) and the settings file: as in
+      # ../sqlite/compose.yml and deployment/README.md.
+      # IDP_METRICS_ADDR: ":9090"
+      # IDP_SETTINGS_FILE: /config/settings.yaml
+    # volumes:
+    #   - ./settings.yaml:/config/settings.yaml:ro
+    ports:
+      - "127.0.0.1:8080:8080"
+
+  mariadb:
+    image: mariadb:11
+    restart: unless-stopped
+    # The schema needs the binary collation: the database MARIADB_DATABASE creates inherits it.
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_nopad_bin"]
+    environment:
+      MARIADB_DATABASE: idp
+      MARIADB_USER: idp
+      MARIADB_PASSWORD: ${MARIADB_PASSWORD:?set in .env}
+      MARIADB_RANDOM_ROOT_PASSWORD: "1"
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - mariadb:/var/lib/mysql
+    # No ports: only the idp reaches it, on this compose network.
+
+volumes:
+  mariadb:

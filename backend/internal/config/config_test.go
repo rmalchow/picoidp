@@ -90,7 +90,10 @@ func TestInvalid(t *testing.T) {
 		{"scheme", with("IDP_BASE_URL=ftp://idp.example.com"), []string{"IDP_BASE_URL: scheme must be https"}},
 		{"userinfo", with("IDP_BASE_URL=https://a@idp.example.com"), []string{"IDP_BASE_URL: must not contain user information"}},
 		{"listen", with("IDP_LISTEN_ADDR=8080"), []string{"IDP_LISTEN_ADDR:"}},
+		{"metrics", with("IDP_METRICS_ADDR=9090"), []string{"IDP_METRICS_ADDR:"}},
 		{"format", with("IDP_LOG_FORMAT=yaml"), []string{"IDP_LOG_FORMAT:"}},
+		{"language", with("IDP_DEFAULT_LANGUAGE=pt"), []string{"IDP_DEFAULT_LANGUAGE: must be one of en, de"}},
+		{"language tag", with("IDP_DEFAULT_LANGUAGE=de-AT"), []string{"IDP_DEFAULT_LANGUAGE:"}},
 		{"level", with("IDP_LOG_LEVEL=info+2"), []string{"IDP_LOG_LEVEL:"}},
 		{"grace", with("IDP_SHUTDOWN_GRACE=10"), []string{"IDP_SHUTDOWN_GRACE:"}},
 		{"bootstrap username only", with("IDP_BOOTSTRAP_ADMIN_USERNAME=admin"), []string{"IDP_BOOTSTRAP_ADMIN_EMAIL: required"}},
@@ -135,6 +138,29 @@ func TestBaseURLAccepted(t *testing.T) {
 	} {
 		if _, _, err := Load(with("IDP_BASE_URL=" + u)); err != nil {
 			t.Errorf("%s: %v", u, err)
+		}
+	}
+}
+
+func TestMetricsAddr(t *testing.T) {
+	for _, v := range []string{"", ":9090", "127.0.0.1:9090"} {
+		c, _, err := Load(with("IDP_METRICS_ADDR=" + v))
+		if err != nil || c.MetricsAddr != v {
+			t.Errorf("%q: %v %q", v, err, c.MetricsAddr)
+		}
+	}
+}
+
+// TestDefaultLanguage: en unless set, any offered language when set.
+func TestDefaultLanguage(t *testing.T) {
+	for v, want := range map[string]string{"": "en", "en": "en", "de": "de"} {
+		env := with()
+		if v != "" {
+			env = with("IDP_DEFAULT_LANGUAGE=" + v)
+		}
+		c, _, err := Load(env)
+		if err != nil || c.DefaultLanguage != want {
+			t.Errorf("%q: %v %q", v, err, c.DefaultLanguage)
 		}
 	}
 }

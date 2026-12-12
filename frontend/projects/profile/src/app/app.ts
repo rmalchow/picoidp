@@ -2,23 +2,24 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { Footer, Icon, Theme, TopBar } from '@idp/kit';
+import { T } from './i18n';
 import { MeApi } from './me-api';
 
 /** The shell: top bar (the user menu, with Administration when the profile carries admin_url), the four section tabs and the routed section. */
 @Component({
   selector: 'idp-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, Footer, Icon, TopBar],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, Footer, Icon, T, TopBar],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (ready()) {
-    <idp-top-bar href="/profile/" [brand]="me.profile()?.brand ?? null" [user]="me.profile()" [adminHref]="me.profile()?.admin_url ?? ''" />
+    <idp-top-bar href="/profile/" [brand]="me.profile()?.brand ?? null" [user]="me.profile()" [adminHref]="me.profile()?.admin_url ?? ''" languageSave="/api/me" />
     <main>
       <div class="view">
-        <nav class="kit-tabs" aria-label="Sections">
-          <a routerLink="apps" routerLinkActive="active" ariaCurrentWhenActive="page"><idp-icon name="app" /> My apps</a>
-          <a routerLink="groups" routerLinkActive="active" ariaCurrentWhenActive="page"><idp-icon name="users" /> Groups</a>
-          <a routerLink="profile" routerLinkActive="active" ariaCurrentWhenActive="page"><idp-icon name="user" /> Profile</a>
-          <a routerLink="security" routerLinkActive="active" ariaCurrentWhenActive="page"><idp-icon name="shield" /> Security</a>
+        <nav class="kit-tabs" [attr.aria-label]="'nav.sections' | t">
+          <a routerLink="apps" routerLinkActive="active" ariaCurrentWhenActive="page"><idp-icon name="app" /> {{ 'nav.apps' | t }}</a>
+          <a routerLink="groups" routerLinkActive="active" ariaCurrentWhenActive="page"><idp-icon name="users" /> {{ 'nav.groups' | t }}</a>
+          <a routerLink="profile" routerLinkActive="active" ariaCurrentWhenActive="page"><idp-icon name="user" /> {{ 'nav.profile' | t }}</a>
+          <a routerLink="security" routerLinkActive="active" ariaCurrentWhenActive="page"><idp-icon name="shield" /> {{ 'nav.security' | t }}</a>
         </nav>
         <router-outlet />
       </div>

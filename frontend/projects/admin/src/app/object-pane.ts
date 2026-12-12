@@ -9,13 +9,14 @@ import { marksOf } from './chip';
 import { ClientEditor } from './client-editor';
 import { FolderAttrs } from './folder-attrs';
 import { GroupAttrs } from './group-attrs';
+import { type Key, T } from './i18n';
 import { ObjectActions } from './object-actions';
 import { KIND_ICON, type Tab, UNVERIFIED, accessViews, can, displayName, factorPills, tabsOf, unverified } from './rules';
 import { ThemeEditor } from './theme-editor';
 import { TreeStore } from './tree-store';
 import { UserAttrs } from './user-attrs';
 
-const LABEL: Record<Tab, string> = { attributes: 'Attributes', access: 'Access', theming: 'Theming', audit: 'Audit' };
+const LABEL: Record<Tab, Key> = { attributes: 'pane.attributes', access: 'pane.access', theming: 'pane.theming', audit: 'pane.audit' };
 
 /**
  * objects/:id/:tab (design Decision 8): breadcrumb, header (kind circle, avatar or app logo, name, status marks,
@@ -23,13 +24,13 @@ const LABEL: Record<Tab, string> = { attributes: 'Attributes', access: 'Access',
  */
 @Component({
   selector: 'idp-object-pane',
-  imports: [Access, AppLogo, AuditList, Avatar, ClientEditor, FolderAttrs, GroupAttrs, Icon, ObjectActions, PageHead, RouterLink, ThemeEditor, UserAttrs],
+  imports: [Access, AppLogo, AuditList, Avatar, ClientEditor, FolderAttrs, GroupAttrs, Icon, ObjectActions, PageHead, RouterLink, T, ThemeEditor, UserAttrs],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="content">
       <idp-page-head>
         @if (shown(); as o) {
-          <nav class="adm-crumbs" aria-label="Location">
+          <nav class="adm-crumbs" [attr.aria-label]="'list.location' | t">
             @for (p of o.path ?? []; track p.id) {
               <a [routerLink]="['/objects', p.id, 'attributes']">{{ name(p) }}</a>
               <idp-icon class="sep" name="chevron-right" />
@@ -57,29 +58,29 @@ const LABEL: Record<Tab, string> = { attributes: 'Attributes', access: 'Access',
             }
             @if (o.kind === 'user') {
               @if (o.second_factor) {
-                <span class="pill ok" title="A second factor is enrolled"><idp-icon name="shield" /> 2FA</span>
+                <span class="pill ok" [title]="'pane.2fa_why' | t"><idp-icon name="shield" /> 2FA</span>
                 @for (p of factorPills(o); track p) { <span class="pill ok">{{ p }}</span> }
               }
-              @else { <span class="pill" title="No second factor enrolled">No 2FA</span> }
+              @else { <span class="pill" [title]="'pane.no_2fa_why' | t">{{ 'pane.no_2fa' | t }}</span> }
               @if (unverified(o)) { <span class="pill warn" [title]="unverifiedPill.why">{{ unverifiedPill.text }}</span> }
             }
             @if (o.kind === 'user' && !o.enabled && canWrite()) {
-              <button type="button" class="link-btn" (click)="actions()?.open('enable')">Enable…</button>
+              <button type="button" class="link-btn" (click)="actions()?.open('enable')">{{ 'pane.enable' | t }}</button>
             }
             <span class="grow"></span>
             <idp-object-actions [obj]="o" (changed)="updated($event)" (deleted)="deleted()" />
           </div>
         }
         @if (shown(); as o) {
-          <nav class="kit-tabs" aria-label="Sections">
+          <nav class="kit-tabs" [attr.aria-label]="'shell.sections' | t">
             @for (t of tabs(); track t) {
-              <a [routerLink]="['/objects', o.id, t]" [class.active]="t === current()" [attr.aria-current]="t === current() ? 'page' : null">{{ label[t] }}</a>
+              <a [routerLink]="['/objects', o.id, t]" [class.active]="t === current()" [attr.aria-current]="t === current() ? 'page' : null">{{ label[t] | t }}</a>
             }
           </nav>
         }
       </idp-page-head>
       @if (missing()) {
-        <div class="card empty"><p>This object does not exist, or you cannot see it.</p></div>
+        <div class="card empty"><p>{{ 'pane.missing' | t }}</p></div>
       } @else if (loadError(); as e) {
         <p class="kit-msg bad" role="alert">{{ e }}</p>
       } @else if (obj(); as o) {

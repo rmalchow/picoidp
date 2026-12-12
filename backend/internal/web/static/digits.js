@@ -4,13 +4,15 @@
 // box, Backspace clears and moves back, the arrow keys move; a paste, or an autofill into a box, spreads the
 // digits from there (a whole code from the first box); anything but digits is dropped; a digit typed into a
 // filled box replaces it. The field's placeholder gives each box its faint digit; its label names the group, and
-// each box is named by its place.
+// each box is named by its place, in the words of the field's data-digit-label ("Digit {n} of {total}", in the
+// page's language).
 'use strict';
 (function () {
   var LENGTH = 6;
   document.querySelectorAll('input[data-digits]').forEach(function (field) {
     var label = field.closest('label');
-    var name = label ? label.textContent.replace(/\s+/g, ' ').trim() : 'Code';
+    var name = label ? label.textContent.replace(/\s+/g, ' ').trim() : '';
+    var place = field.dataset.digitLabel || '{n}/{total}';
     var hint = field.getAttribute('placeholder') || '';
     var group = document.createElement('span');
     group.className = 'digits';
@@ -22,7 +24,7 @@
       b.className = 'code';
       b.setAttribute('inputmode', 'numeric');
       b.setAttribute('autocomplete', k === 0 ? 'one-time-code' : 'off');
-      b.setAttribute('aria-label', 'Digit ' + (k + 1) + ' of ' + LENGTH);
+      b.setAttribute('aria-label', place.replace('{n}', String(k + 1)).replace('{total}', String(LENGTH)));
       b.setAttribute('placeholder', hint.charAt(k));
       b.required = field.required;
       ['aria-invalid', 'aria-describedby'].forEach(function (a) {

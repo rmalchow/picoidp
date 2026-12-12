@@ -8,7 +8,7 @@ const client = (launch_url = '') =>
   ({
     id: 'wiki', kind: 'client', name: 'wiki', client_id: 'wiki', display_name: 'Wiki', confidential: false,
     folder_id: null, permissions: ['read', 'write'], created_at: '', updated_at: '', redirect_uris: [],
-    post_logout_redirect_uris: [], grant_types: ['authorization_code'], launch_url, send_groups: true, ask_every_time: false, implicit_consent: false,
+    post_logout_redirect_uris: [], grant_types: ['authorization_code'], launch_url, send_groups: true, ask_every_time: false, implicit_consent: false, require_pkce: true,
     groups_format: 'name', access_token_ttl: null, online_ttl: null, offline_idle_ttl: null, offline_max_ttl: null,
     logo: '', logo_url: null, require_second_factor: false, second_factor_methods: [], require_user_verification: false,
     refuse_passkey_alone: false, refuse_mail_fallback: false,
@@ -64,11 +64,11 @@ describe('ClientEditor', () => {
     expect([...el.querySelector('.card.flush .toolbar')!.children].map((c) => c.tagName.toLowerCase())).toEqual(['div', 'select', 'idp-pager']);
   });
 
-  it('holds four Protocol rows, the consent last as "Implicit consent" beside its label (Settings grouped)', async () => {
+  it('holds five Protocol rows, the consent fourth as "Implicit consent" beside its label and PKCE last (Settings grouped)', async () => {
     const { el } = await render([]);
     const group = [...el.querySelectorAll('.adm-group')].find((h) => h.textContent === 'Protocol')!;
     const rows = [...group.nextElementSibling!.querySelectorAll(':scope > div')];
-    expect(rows.map((d) => d.querySelector('.adm-label')!.textContent!.trim())).toEqual(['Grant types', 'Groups claim', 'Account choice', 'Consent']);
+    expect(rows.map((d) => d.querySelector('.adm-label')!.textContent!.trim())).toEqual(['Grant types', 'Groups claim', 'Account choice', 'Consent', 'PKCE']);
     const consent = rows[3].querySelector<HTMLInputElement>('input[role=switch]')!;
     expect(consent.getAttribute('aria-label')).toBe('Implicit consent');
     expect(consent.checked).toBe(false);

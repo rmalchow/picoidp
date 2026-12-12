@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, Directive, ElementRef, booleanAttribute, inject, input, model } from '@angular/core';
 import { Icon } from './icon';
+import { KitT } from './messages';
 
 /** What may take a typed "/": a field, or an open dialog or pop-up menu, which owns the keyboard. */
 const TYPING = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
@@ -47,20 +48,20 @@ let next = 0;
  */
 @Component({
   selector: 'idp-app-filter',
-  imports: [Icon, SearchKey],
+  imports: [Icon, KitT, SearchKey],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'kit-search' },
   template: `
-    <label class="visually-hidden" [for]="id">Filter applications</label>
+    <label class="visually-hidden" [for]="id">{{ 'apps.filter' | t }}</label>
     <idp-icon name="search" />
-    <input [idpSearchKey]="shortcut()" [class.keyed]="shortcut()" [id]="id" type="search" placeholder="Filter applications" autocomplete="off" [value]="query()"
+    <input [idpSearchKey]="shortcut()" [class.keyed]="shortcut()" [id]="id" type="search" [placeholder]="'apps.filter' | t" autocomplete="off" [value]="query()"
       (input)="query.set($any($event.target).value)" (keydown.escape)="clear($event)" />
     @if (shortcut()) { <kbd class="kit-key" aria-hidden="true">/</kbd> }
   `,
   styles: `
     :host { display: block; flex: 0 1 16rem; min-width: 10rem; }
     input { height: 2.25rem; }
-    @media (hover: hover) { input.keyed:placeholder-shown:not(:focus) { padding-right: 2.5rem; } }
+    @media (hover: hover) { input.keyed:placeholder-shown:not(:focus) { padding-inline-end: 2.5rem; } }
   `,
 })
 export class AppFilter {

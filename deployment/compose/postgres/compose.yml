@@ -1,0 +1,63 @@
+# PicoIDP on PostgreSQL: the image and a PostgreSQL 17 beside it, each with a named volume, behind
+# whatever reverse proxy terminates TLS for IDP_BASE_URL. Pick this over the SQLite variant when you
+# already operate PostgreSQL, want pg_dump backups, or plan to run more than one idp replica.
+#
+#   cp .env.example .env      # fill it in (never commit it), chmod 600
+#   docker compose up -d
+#
+# The idp starts once PostgreSQL reports healthy; migrations run at every start, before the port
+# opens. Back up (pg_dump) and keep the two keys before upgrading: there are no down migrations.
+# The idp image is distroless, so compose cannot health-check it from inside; probe GET /readyz
+# from the proxy or your monitoring.
+
+name: idp
+
+services:
+  idp:
+    image: harbor.rand0m.me/public/picoidp:${TAG:-latest}
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      IDP_BASE_URL: ${IDP_BASE_URL:?set in .env}
+      IDP_ADMIN_URL: ${IDP_ADMIN_URL:-}
+      # The password goes into a URL: generate it URL-safe (openssl rand -hex 24).
+      IDP_DATABASE_URL: postgres://idp:${POSTGRES_PASSWORD:?set in .env}@postgres:5432/idp?sslmode=disable
+      IDP_PASSWORD_PEPPER: ${IDP_PASSWORD_PEPPER:?set in .env}
+      IDP_KEY_ENCRYPTION_KEY: ${IDP_KEY_ENCRYPTION_KEY:?set in .env}
+      IDP_SMTP_URL: ${IDP_SMTP_URL:?set in .env}
+      IDP_BOOTSTRAP_ADMIN_USERNAME: ${IDP_BOOTSTRAP_ADMIN_USERNAME:-}
+      IDP_BOOTSTRAP_ADMIN_EMAIL: ${IDP_BOOTSTRAP_ADMIN_EMAIL:-}
+      # Required behind a proxy: the range the proxy's connections arrive from (docker's bridge
+      # gateway with the port bound to loopback).
+      IDP_TRUSTED_PROXIES: 172.16.0.0/12
+      # Optional variables, metrics (never publish that port) and the settings file: as in
+      # ../sqlite/compose.yml and deployment/README.md.
+      # IDP_METRICS_ADDR: ":9090"
+      # IDP_SETTINGS_FILE: /config/settings.yaml
+    # volumes:
+    #   - ./settings.yaml:/config/settings.yaml:ro
+    ports:
+      - "127.0.0.1:8080:8080"
+
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: idp
+      POSTGRES_DB: idp
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "idp", "-d", "idp"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    # No ports: only the idp reaches it, on this compose network.
+
+volumes:
+  postgres:

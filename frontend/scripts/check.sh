@@ -3,6 +3,10 @@
 # (docs/site). Locally: development/dev ui-check.
 set -eu
 cd "$(dirname "$0")/.."
+# The translations (i18n-source): i18n/ at the repository root is checked (the same keys, plural forms
+# and placeholders as English in every language) and every file generated from it must be committed
+# as generated: a hand edit, or an edit of i18n/ without npm run i18n, fails here. Needs no package.
+node scripts/i18n.mjs --check
 [ node_modules/.package-lock.json -nt package-lock.json ] || npm ci --no-audit --no-fund
 # The fonts the binary serves (backend/internal/web/static/fonts) are generated from the font
 # packages and committed (theme-fonts design Decision 4): a package bump without npm run fonts, or a
@@ -14,6 +18,8 @@ diff -r "$fonts/out" ../backend/internal/web/static/fonts >/dev/null || { echo "
 # The browser key script of "Remember me" (backend/internal/web/static/remember.js): Node's own
 # test runner, WebCrypto and a vm context, no dependency (remember-me design.md Decision 17).
 node --test scripts/remember.test.mjs
+# The code boxes' script (backend/internal/web/static/code.js), with the mail and the device alphabet.
+node --test scripts/code.test.mjs
 # Each production build carries Angular's package licence list, which /attributions links
 # (third-party-notices design.md Decision 7): a build without it fails, naming the app.
 for app in profile admin; do

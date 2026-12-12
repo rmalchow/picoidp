@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenSpec Changes: Roadmap</title>
+<link rel="stylesheet" href="../proposal.css">
+</head>
+<body>
+<main>
+<p class="back"><a href="index.html">← Roadmap</a></p>
+<h1>OpenSpec changes</h1>
+<p class="status">Split of <a href="index.html">Roadmap</a> · 2026-12-12 · draft</p>
+<div class="banner">
+  Shaping proposal. It has no authority. Where this page and the <a href="index.html">index</a> disagree,
+  the index wins.
+</div>
+
+<h2>What this page is</h2>
+<ul>
+  <li>The proposed split of the roadmap into OpenSpec changes, each named as <code>/opsx:propose</code> would name it.</li>
+  <li>The proposal transitions completely: every item is carried below. Items the owner drops (E is the likely
+    candidate) are struck from the index first, not left uncarried.</li>
+  <li>All of these take the full lane: propose, review, implement, verify, archive. None is a UI-only tweak.</li>
+</ul>
+
+<h2>Recommended order</h2>
+<pre>
+metrics ───────────────────────────────────────────── (independent)
+session-end ──▶ backchannel-logout ──▶ token-exchange-delegation
+device-code ────────────────────────────────────────── (independent; after backchannel-logout only for the cert run)
+i18n-sign-in ──▶ i18n-apps ──▶ i18n-languages
+             └─▶ upstream-sign-in   (and the rule change in the index's Open list)
+</pre>
+<table>
+  <tr><th>Wave</th><th>Changes</th><th>Notes</th></tr>
+  <tr><td>1</td><td>A1 metrics · B1 session-end · D1 i18n-sign-in</td><td>No dependency on each other. A1 is the warm-up.</td></tr>
+  <tr><td>2</td><td>B2 backchannel-logout · C1 device-code · D2 i18n-apps</td><td>C1 could go in wave 1. It sits here so the
+    <code>oidc</code> spec isn't changed by three changes at once.</td></tr>
+  <tr><td>3</td><td>F1 token-exchange-delegation · E1 upstream-sign-in · D3 i18n-languages</td><td>E1 waits for the owner's decision on the rule
+    change, and for D1, so its buttons and errors are translated from the start.</td></tr>
+</table>
+
+<h2>A · Metrics</h2>
+<div class="chg">
+<h3>A1 · <code>metrics</code></h3>
+<dl>
+  <dt>Why</dt><dd>Operators cannot watch PicoIDP with the tools they already run. Every larger competitor exposes Prometheus metrics.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li><code>IDP_METRICS_ADDR</code> starts a second listener serving <code>GET /metrics</code> in the Prometheus text format; it is off when unset.</li>
+    <li>HTTP requests by route pattern and status, with a duration histogram; sign-in events from the stats hook; tokens by grant; refresh reuse; DB connections; mail; Go runtime.</li>
+    <li>No user, client or IP labels. No new dependency.</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>MODIFIED <code>platform</code> (configuration, a metrics requirement) · MODIFIED <code>statistics</code> (one source for both)</dd>
+  <dt>Depends on</dt><dd>none</dd>
+  <dt>Carries</dt><dd>Goal A; Proposed solution § A; integration task A (compose and README).</dd>
+  <dt>Settles</dt><dd>none</dd>
+</dl>
+</div>
+
+<h2>B · Back-channel logout</h2>
+<div class="chg">
+<h3>B1 · <code>session-end</code></h3>
+<dl>
+  <dt>Why</dt><dd>Sessions and grants are ended from about ten places, with no common point. Back-channel logout,
+    the audit log and the metrics all need one.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li>One <code>sessionsEnded</code> path, in the same transaction, recording which user, client and <code>sid</code> ended and why (sign-out, admin, disabled, credentials, consent, client deleted, expiry).</li>
+    <li>Audit events for endings that have none today, if the review finds gaps.</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>MODIFIED <code>authentication</code> (sessions: the list of reasons a session ends, stated once)</dd>
+  <dt>Depends on</dt><dd>none</dd>
+  <dt>Carries</dt><dd>§ B "Prerequisite: one place where sessions end"</dd>
+  <dt>Settles</dt><dd>none</dd>
+</dl>
+</div>
+<div class="chg">
+<h3>B2 · <code>backchannel-logout</code></h3>
+<dl>
+  <dt>Why</dt><dd>Applications keep a user signed in after they sign out at PicoIDP.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li>Column <code>clients.backchannel_logout_uri</code>, set in the admin app's Protocol section.</li>
+    <li>A logout token (JWT, <code>typ: logout+jwt</code>, <code>sub</code> and <code>sid</code>) is written to the <code>logout_deliveries</code> outbox when a session ends for one of the notifying reasons.</li>
+    <li>A worker delivers with retries for up to 1 hour; replicas claim rows by lease. Discovery advertises support.</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>MODIFIED <code>oidc</code> · MODIFIED <code>admin-api</code>, <code>admin-ui</code> (client field)</dd>
+  <dt>Depends on</dt><dd>B1</dd>
+  <dt>Carries</dt><dd>Goal B; § B; entities B; front-channel rejection</dd>
+  <dt>Settles</dt><dd>Open "B, expiry"</dd>
+</dl>
+</div>
+
+<h2>C · Device code</h2>
+<div class="chg">
+<h3>C1 · <code>device-code</code></h3>
+<dl>
+  <dt>Why</dt><dd>CLIs and devices without a browser cannot sign in through PicoIDP.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li><code>POST /oauth2/device_authorization</code>, the device-code grant at <code>/oauth2/token</code> (pending, <code>slow_down</code>, denied, expired), and the page <code>/device</code> with a confirmation that is always shown.</li>
+    <li>Table <code>device_authorizations</code>, with codes stored hashed and user-code guesses throttled per IP. The grant type is opt-in per client, and public clients are allowed.</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>MODIFIED <code>oidc</code> (device authorization, confirmation, token request; discovery, client settings, userinfo, introspection, refused requests, effective requirement) · MODIFIED <code>authentication</code> (device pages; throttle, CSRF, page responses, session per application, client band) · MODIFIED <code>theming</code> (theme of a page) · MODIFIED <code>admin-ui</code> (client editor)</dd>
+  <dt>Depends on</dt><dd>none (ordered after B2 only to keep <code>oidc</code> deltas apart)</dd>
+  <dt>Written</dt><dd><code>openspec/changes/device-code</code></dd>
+  <dt>Carries</dt><dd>Goal C; § C; entities C</dd>
+  <dt>Settles</dt><dd>none</dd>
+</dl>
+</div>
+
+<h2>D · Languages</h2>
+<div class="chg">
+<h3>D1 · <code>i18n-sign-in</code></h3>
+<dl>
+  <dt>Why</dt><dd>Everyone who signs in sees English only.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li>Language choice in order: <code>ui_locales</code>, cookie, <code>users.locale</code>, <code>Accept-Language</code>, <code>IDP_DEFAULT_LANGUAGE</code>.</li>
+    <li>Embedded JSON catalogs for the templates, the <code>msg*</code> constants and the user-facing errors; mail templates per language. CLDR plural categories, and logical CSS properties in the sign-in stylesheet. Ships <code>en</code> and <code>de</code>.</li>
+    <li>A language switch on the sign-in pages, <code>users.locale</code>, <code>ui_locales_supported</code> in discovery, and a CI check on catalog keys.</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>MODIFIED <code>platform</code>, <code>authentication</code>, <code>signup</code>, <code>oidc</code> (ui_locales) · MODIFIED <code>theming</code> (theme texts)</dd>
+  <dt>Depends on</dt><dd>none</dd>
+  <dt>Carries</dt><dd>Goal D (sign-in and mail half); § D except Angular; integration task D (backend)</dd>
+  <dt>Settles</dt><dd>Open "D, theme texts per language"; Open "D, formal or informal German"</dd>
+</dl>
+</div>
+<div class="chg">
+<h3>D2 · <code>i18n-apps</code></h3>
+<dl>
+  <dt>Why</dt><dd>My profile and the admin app stay English after D1.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li>A <code>t</code> pipe and catalog loader in <code>kit</code>, with the language switched at runtime. My profile (6 components) first, then the admin app (35).</li>
+    <li>A language choice in My profile, stored as <code>users.locale</code> through <code>PATCH /api/me</code>. The frontend CI check covers keys.</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>MODIFIED <code>profile</code>, <code>admin-ui</code>, <code>admin-api</code> (<code>PATCH /api/session</code>), <code>authentication</code> (language of a user) · ADDED <code>platform</code> (App languages)</dd>
+  <dt>Depends on</dt><dd>D1 (catalog format, <code>users.locale</code>)</dd>
+  <dt>Written</dt><dd>Done, as three changes: <code>language-menu</code> (the sign-in pages' row of language links became one <code>&lt;details&gt;</code> menu in the top bar, naming the current language in itself, so that eight languages fit and the apps can show the same control), <code>i18n-profile</code> (the kit's runtime catalog, the starting language written into <code>index.html</code> by the server, <code>PATCH /api/me</code> <code>locale</code>), <code>i18n-admin</code> (the admin app; a choice stored with <code>PATCH /api/session</code>, which the separate admin host serves); all in <code>openspec/changes/archive/2026-12-12-*</code></dd>
+  <dt>Carries</dt><dd>Goal D (apps half); § D Angular; integration task D (frontend)</dd>
+  <dt>Settles</dt><dd>none</dd>
+</dl>
+</div>
+
+<div class="chg">
+<h3>D3 · <code>i18n-languages</code></h3>
+<dl>
+  <dt>Why</dt><dd>English and German leave out most of the world. The owner wants French, Spanish, Chinese, Korean, Japanese and Arabic.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li>Catalogs and mail templates for <code>fr</code>, <code>es</code> (neutral), <code>zh-Hans</code>, <code>ko</code>, <code>ja</code> and <code>ar</code> (Modern Standard Arabic). Each is enabled only once reviewed by a native speaker.</li>
+    <li>Right-to-left: <code>dir</code> on every page and app, mirrored directional icons, <code>&lt;bdi&gt;</code> around addresses and names, and a pass over the kit's remaining physical CSS properties.</li>
+    <li>Font stacks with system fallbacks for CJK and Arabic, with no embedded fonts.</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>MODIFIED <code>platform</code> (the supported languages; right-to-left)</dd>
+  <dt>Depends on</dt><dd>D1, D2</dd>
+  <dt>Written</dt><dd>Partly done: <code>i18n-languages</code> (<code>openspec/changes/archive/2026-12-12-i18n-languages</code>) added <code>es</code>, <code>fr</code>, <code>ja</code>, <code>ko</code> and <code>zh-Hans</code>, machine-made, native reviewers pending (status table in <code>i18n/README.md</code>); Traditional Chinese is not matched to <code>zh-Hans</code> and stays unoffered. <strong>Arabic is pending</strong>, for a later change: right to left (<code>dir</code>, a logical-CSS pass over the apps, mirrored icons, <code>&lt;bdi&gt;</code>), Western digits for codes, six plural categories; its design.md lists what it needs.</dd>
+  <dt>Carries</dt><dd>§ D: the eight languages table, right to left, fonts, who translates; integration task D3</dd>
+  <dt>Settles</dt><dd>Open "D, Traditional Chinese"; "D, reviewers" (the owner)</dd>
+</dl>
+</div>
+
+<h2>E · Upstream sign-in</h2>
+<div class="chg">
+<h3>E1 · <code>upstream-sign-in</code></h3>
+<dl>
+  <dt>Why</dt><dd>Organisations that already have Google Workspace or Entra accounts want "Continue with …". This is the most common reason to choose another IdP.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li>Tables <code>upstream_providers</code> (secret under the KEK) and <code>external_identities</code>; admin pages and <code>/api/upstreams</code>.</li>
+    <li><code>/login/upstream/{slug}</code> and its callback (auth code with PKCE, nonce, ID token verified with RS256 or ES256); the factor <code>upstream</code>.</li>
+    <li>Three linking modes (profile link, which is the default; verified email from a trusted provider with a domain allowlist; create through sign-up). My profile lists linked identities and can unlink them.</li>
+    <li>README and AGENTS.md: "no federation" becomes "no federation of the directory".</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>MODIFIED <code>authentication</code>, <code>signup</code>, <code>profile</code>, <code>admin-api</code>, <code>admin-ui</code>, <code>platform</code></dd>
+  <dt>Depends on</dt><dd>D1; the owner's decision on the rule change</dd>
+  <dt>Carries</dt><dd>Goal E and the rule-change bullet; § E; entities E; integration task E (deployer docs)</dd>
+  <dt>Settles</dt><dd>Open "E's rule change"; "E, own verifier or <code>coreos/go-oidc</code>"; "E, GitHub" (most likely deferred)</dd>
+</dl>
+</div>
+
+<h2>F · Delegation</h2>
+<div class="chg">
+<h3>F1 · <code>token-exchange-delegation</code></h3>
+<dl>
+  <dt>Why</dt><dd>An application or agent cannot call another application as the user without receiving the user's own token.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li>The token-exchange grant for confidential clients: the subject token must have been issued to the caller; the result carries an <code>act</code> claim; no refresh token is issued; one hop only.</li>
+    <li>Table <code>client_delegators</code> ("Accepts delegation from" on the target client); the target's gate, consent and scopes are re-checked; the subject's grant must be alive.</li>
+    <li>The audit event <code>token.exchange</code>; "Check a user" shows delegation; introspection shows <code>act</code>.</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>MODIFIED <code>oidc</code>, <code>access-control</code> (Check a user), <code>admin-api</code>, <code>admin-ui</code></dd>
+  <dt>Depends on</dt><dd>B2 (a logout must end delegated access too)</dd>
+  <dt>Carries</dt><dd>Goal F; § F; entities F; the impersonation rejection</dd>
+  <dt>Settles</dt><dd>Open "F, more than one hop" (deferred)</dd>
+</dl>
+</div>
+
+<h2>Coverage check</h2>
+<table>
+  <tr><th>Proposal part</th><th>Carried by</th></tr>
+  <tr><td>Goal A–F</td><td>A1, B2, C1, D1+D2+D3, E1, F1</td></tr>
+  <tr><td>Goal: the rule change</td><td>E1</td></tr>
+  <tr><td>Goal: not-goals</td><td>none; archived with the proposal (each change's design restates its own)</td></tr>
+  <tr><td>Affected components</td><td>split by item as listed in the index</td></tr>
+  <tr><td>New entities A / B / C / D / E / F</td><td>A1 / B2 / C1 / D1, D2, D3 / E1 / F1</td></tr>
+  <tr><td>Additional deployments</td><td>none</td></tr>
+  <tr><td>Integration: metrics port and docs</td><td>A1</td></tr>
+  <tr><td>Integration: catalog CI check</td><td>D1 (backend), D2 (frontend)</td></tr>
+  <tr><td>Integration: upstream deployer docs</td><td>E1</td></tr>
+  <tr><td>Integration: native-speaker review</td><td>D3</td></tr>
+  <tr><td>Integration: certification run</td><td>none yet: a decision after B2 and C1 (Open)</td></tr>
+  <tr><td>§ Order table</td><td>this page</td></tr>
+  <tr><td>§ B prerequisite</td><td>B1</td></tr>
+  <tr><td>Rejected alternatives (client_golang, front-channel, fire-and-forget delivery, gotext, @angular/localize, transloco, group sync, impersonation)</td><td>the design.md of A1, B2, D1, D2, E1 and F1 respectively</td></tr>
+</table>
+
+<div class="open">
+<h2>Open, and who settles it</h2>
+<table>
+  <tr><th>Open question (index Open list)</th><th>Settled by</th></tr>
+  <tr><td>E's rule change</td><td>the owner, before E1 is proposed</td></tr>
+  <tr><td>D, theme texts per language</td><td>D1</td></tr>
+  <tr><td>D, formal or informal German</td><td>D1</td></tr>
+  <tr><td>D, reviewers</td><td>the owner; D3's five languages were archived machine-made, reviewers pending (<code>i18n/README.md</code>)</td></tr>
+  <tr><td>D, Traditional Chinese</td><td>D3: not offered; <code>zh-TW</code>, <code>zh-HK</code>, <code>zh-Hant</code> are not matched to <code>zh-Hans</code></td></tr>
+  <tr><td>E, own verifier or coreos/go-oidc</td><td>E1</td></tr>
+  <tr><td>E, GitHub</td><td>E1 (defer, or a follow-up change)</td></tr>
+  <tr><td>B, expiry</td><td>B2</td></tr>
+  <tr><td>F, more than one hop</td><td>F1 (defer)</td></tr>
+  <tr><td>Certification</td><td>the owner, after B2 and C1</td></tr>
+</table>
+</div>
+</main>
+</body>
+</html>

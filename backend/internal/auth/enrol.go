@@ -134,6 +134,11 @@ func (s *Service) plan(ctx context.Context, u directory.User, st flowState) (enr
 	if err != nil {
 		return p, err
 	}
+	// A second factor only preferred (acr_values=mfa) is asked of a user who holds a factor of its
+	// methods, and of nobody else: no enrolment, no mail code (oidc-conformance design.md Decision 4).
+	if req.Preferred && !(totp > 0 && req.Has(directory.MethodTOTP)) && !(keys && req.Has(directory.MethodPasskey)) {
+		req = req.WithoutPreference()
+	}
 	// A passkey counts only as the requirement counts it: where it asks user verification, only a
 	// key that has answered with it (sign-in-requirement design.md Decision 8).
 	countingKeys := keys
@@ -395,7 +400,7 @@ func (s *Service) EnrolTOTP(ctx context.Context, flow, state, code string, reque
 	if err != nil {
 		return Enrolled{}, st.R, err
 	}
-	s.SettingsChanged(u)
+	s.SettingsChanged(u, requester.Lang)
 	return Enrolled{Cookie: in.Cookie, Remember: in.Remember, Codes: codes}, st.R, nil
 }
 
@@ -470,7 +475,7 @@ func (s *Service) EnrolPasskey(ctx context.Context, flow, name, state string, cr
 	if err != nil {
 		return Enrolled{}, st.R, err
 	}
-	s.SettingsChanged(u)
+	s.SettingsChanged(u, requester.Lang)
 	return Enrolled{Cookie: in.Cookie, Remember: in.Remember, Codes: codes, PINHint: pol.PasskeyFirstFactor && !uv}, st.R, nil
 }
 

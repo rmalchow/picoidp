@@ -86,8 +86,9 @@ order: 12
   counts as a second factor for users holding nothing that counts, and whoever reads that mailbox can
   also reset the password. An application that needs a factor on a device refuses the code by mail,
   or checks `amr` for `otp` or `hwk`.
-- **`acr_values=mfa` can be stripped.** An application relying on it rather than on its own
-  **Require** must check `acr` in the ID token itself.
+- **`acr_values=mfa` is a preference.** It asks a second factor only of users who hold one, and a
+  user can strip it anyway. An application relying on it rather than on its own **Require** must
+  check `acr` in the ID token itself.
 - **Switching a method off counts at once**, and so does tightening an application. Sessions and
   application sign-ins that rested on a factor that no longer counts are refused at their next
   refresh until the user signs in again with one that counts, the admin app included. Every
@@ -138,11 +139,11 @@ way, on purpose.
 
 **Why can bob see the folder `staff` but nothing in it except `engineering`?**
 Read reaches upwards: holding something inside `staff/engineering` gives `read` on the folders above,
-so he can navigate, but nothing else. Use **Check a user** in the Access section to see this
+so bob can navigate, but nothing else. Use **Check a user** in the Access section to see this
 explained.
 
-**Why can alice open the group `eng-admins` although no entry gives her anything?**
-She is a member of it: members read their groups and the folders above them, nothing else (see
+**Why can alice open the group `eng-admins` although no entry gives them anything?**
+alice is a member of it: members read their groups and the folders above them, nothing else (see
 [Members read their groups](/docs/users/permissions/#members-read-their-groups)).
 
 **Why does the grant form not offer `admin`?**
@@ -159,8 +160,7 @@ Delegated administrators holding `admin` see their objects' own Audit tabs inste
 **Someone is in the group, so why can't they sign in to the application?**
 Check, in order: is the group listed under the client's Who may sign in; has the membership expired
 (the members list shows expiries); is the user active (not disabled, expired or awaiting approval);
-does the server's setting or the client's sign-in requirement (or the application's `acr_values=mfa`)
-require a factor the user lacks (they see a page saying so, or **Can't sign in to …** when nothing
+does the server's setting or the client's sign-in requirement require a factor the user lacks (they see a page saying so, or **Can't sign in to …** when nothing
 they could add would count there).
 
 **A user was moved and lost access to an application. Why?**

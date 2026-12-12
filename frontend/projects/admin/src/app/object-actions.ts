@@ -1,18 +1,22 @@
 import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, inject, input, output, signal } from '@angular/core';
 import { Icon, apiError } from '@idp/kit';
 import { AdminApi, type DirObject, type ListObj } from './admin-api';
+import { type Key, T, t } from './i18n';
 import { Action, Notices } from './notices';
 import { Picker } from './picker';
 import { can, displayName } from './rules';
 
 type Mode = 'move' | 'disable' | 'enable' | 'approve';
 
-const CONSEQUENCE: Record<DirObject['kind'], string> = {
-  folder: 'It must be empty.',
-  user: 'Their sessions and sign-ins end.',
-  group: 'Its members and access entries go with it.',
-  client: 'Applications using it can no longer sign in.',
+const CONSEQUENCE: Record<DirObject['kind'], Key> = {
+  folder: 'action.consequence_folder',
+  user: 'action.consequence_user',
+  group: 'action.consequence_group',
+  client: 'action.consequence_client',
 };
+
+/** The dialogs' accessible names ("Move alice"). */
+const LABEL: Record<Mode, Key> = { move: 'action.label_move', disable: 'action.label_disable', enable: 'action.label_enable', approve: 'action.label_approve' };
 
 /**
  * The object header's ⋯ menu (design Decision 8): Disable or Enable a user (with `write`), Move (with
@@ -23,32 +27,32 @@ const CONSEQUENCE: Record<DirObject['kind'], string> = {
  */
 @Component({
   selector: 'idp-object-actions',
-  imports: [Icon, Picker],
+  imports: [Icon, Picker, T],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '(document:pointerdown)': 'outside($event)', '(keydown.escape)': 'dismiss()' },
   template: `
     @if (canMove() || canDelete() || canDisable()) {
       <span class="pop">
-        <button type="button" class="icon-btn" aria-haspopup="menu" [attr.aria-expanded]="menu()" aria-label="More actions" title="More actions" (click)="menu.set(!menu()); mode.set(null); confirmDelete.set(false)">
+        <button type="button" class="icon-btn" aria-haspopup="menu" [attr.aria-expanded]="menu()" [attr.aria-label]="'action.more' | t" [title]="'action.more' | t" (click)="menu.set(!menu()); mode.set(null); confirmDelete.set(false)">
           <idp-icon name="more" />
         </button>
         @if (menu()) {
           <div class="pop-menu" role="menu">
             @if (canDisable()) {
-              @if (enabled()) { <button type="button" role="menuitem" (click)="open('disable')"><idp-icon name="ban" /> Disable…</button> }
-              @else { <button type="button" role="menuitem" (click)="open('enable')"><idp-icon name="check" /> Enable…</button> }
+              @if (enabled()) { <button type="button" role="menuitem" (click)="open('disable')"><idp-icon name="ban" /> {{ 'action.disable_menu' | t }}</button> }
+              @else { <button type="button" role="menuitem" (click)="open('enable')"><idp-icon name="check" /> {{ 'action.enable_menu' | t }}</button> }
             }
-            @if (canMove()) { <button type="button" role="menuitem" (click)="open('move')"><idp-icon name="move" /> Move…</button> }
+            @if (canMove()) { <button type="button" role="menuitem" (click)="open('move')"><idp-icon name="move" /> {{ 'action.move_menu' | t }}</button> }
             @if (canDelete()) {
               @if (!confirmDelete()) {
-                <button type="button" role="menuitem" class="danger" (click)="askDelete()"><idp-icon name="delete" /> Delete</button>
+                <button type="button" role="menuitem" class="danger" (click)="askDelete()"><idp-icon name="delete" /> {{ 'common.delete' | t }}</button>
               } @else {
-                <div class="inline-confirm" role="group" [attr.aria-label]="'Delete ' + name()">
-                  <p class="hint">{{ consequence() }}</p>
+                <div class="inline-confirm" role="group" [attr.aria-label]="'action.delete_name' | t: { name: name() }">
+                  <p class="hint">{{ consequence() | t }}</p>
                   @if (error(); as e) { <p class="kit-msg bad" role="alert">{{ e }}</p> }
                   <div class="row">
-                    <button type="button" class="danger confirm" [disabled]="busy()" (click)="remove()"><idp-icon name="delete" /> Confirm delete</button>
-                    <button type="button" class="ghost" (click)="cancelDelete()">Cancel</button>
+                    <button type="button" class="danger confirm" [disabled]="busy()" (click)="remove()"><idp-icon name="delete" /> {{ 'action.confirm_delete' | t }}</button>
+                    <button type="button" class="ghost" (click)="cancelDelete()">{{ 'common.cancel' | t }}</button>
                   </div>
                 </div>
               }
@@ -60,32 +64,32 @@ const CONSEQUENCE: Record<DirObject['kind'], string> = {
             @if (error(); as e) { <p class="kit-msg bad" role="alert">{{ e }}</p> }
             @if (m === 'disable' || m === 'enable') {
               <p>
-                @if (m === 'disable') { <strong>Disable the user {{ name() }}?</strong> They can no longer sign in, and their sessions end. }
-                @else { <strong>Enable the user {{ name() }}?</strong> They can sign in again@if (expired()) {, once their expiry is moved}. }
+                @if (m === 'disable') { <strong>{{ 'action.disable_q' | t: { name: name() } }}</strong> {{ 'action.disable_body' | t }} }
+                @else { <strong>{{ 'action.enable_q' | t: { name: name() } }}</strong> {{ (expired() ? 'action.enable_body_expired' : 'action.enable_body') | t }} }
               </p>
               <div class="kit-form-actions">
                 <button type="button" [class]="m === 'disable' ? 'danger confirm' : 'primary'" [disabled]="busy()" (click)="setEnabled(m === 'enable')">
-                  <idp-icon [name]="m === 'disable' ? 'ban' : 'check'" /> {{ m === 'disable' ? 'Disable' : 'Enable' }}
+                  <idp-icon [name]="m === 'disable' ? 'ban' : 'check'" /> {{ (m === 'disable' ? 'action.disable' : 'action.enable') | t }}
                 </button>
-                <button type="button" class="ghost" (click)="dismiss()">Cancel</button>
+                <button type="button" class="ghost" (click)="dismiss()">{{ 'common.cancel' | t }}</button>
               </div>
             } @else if (m === 'approve') {
-              <p><strong>Approve {{ name() }}@if (email(); as e) { ({{ e }})}?</strong> They can then sign in to every application that admits their folder.</p>
+              <p><strong>{{ email() ? ('action.approve_q_email' | t: { name: name(), email: email() }) : ('action.approve_q' | t: { name: name() }) }}</strong> {{ 'action.approve_body' | t }}</p>
               <div class="kit-form-actions">
-                <button type="button" class="primary" [disabled]="busy()" (click)="approve()"><idp-icon name="check" /> Approve</button>
-                <button type="button" class="ghost" (click)="dismiss()">Cancel</button>
+                <button type="button" class="primary" [disabled]="busy()" (click)="approve()"><idp-icon name="check" /> {{ 'action.approve' | t }}</button>
+                <button type="button" class="ghost" (click)="dismiss()">{{ 'common.cancel' | t }}</button>
               </div>
             } @else if (dest(); as d) {
-              <p>Move <strong>{{ name() }}</strong> to <strong>{{ folderName(d) }}</strong>?</p>
+              <p>@for (p of moveParts(d); track $index) {@if (p.strong) {<strong>{{ p.text }}</strong>} @else {<span>{{ p.text }}</span>}}</p>
               <div class="kit-form-actions">
-                <button type="button" class="primary" [disabled]="busy()" (click)="move(d)"><idp-icon name="move" /> Move</button>
-                <button type="button" class="ghost" (click)="dest.set(null)">Choose another folder</button>
-                <button type="button" class="ghost" (click)="dismiss()">Cancel</button>
+                <button type="button" class="primary" [disabled]="busy()" (click)="move(d)"><idp-icon name="move" /> {{ 'common.move' | t }}</button>
+                <button type="button" class="ghost" (click)="dest.set(null)">{{ 'action.choose_other' | t }}</button>
+                <button type="button" class="ghost" (click)="dismiss()">{{ 'common.cancel' | t }}</button>
               </div>
             } @else {
-              <p class="title">Move {{ name() }} to…</p>
-              <idp-picker label="Search folders…" [kinds]="['folder']" need="create" refusal="You may not move objects here" [browse]="true" [autofocus]="true" (picked)="pick($event)" />
-              <div class="kit-form-actions end"><button type="button" class="ghost" (click)="dismiss()">Cancel</button></div>
+              <p class="title">{{ 'action.move_to' | t: { name: name() } }}</p>
+              <idp-picker [label]="'action.search_folders' | t" [kinds]="['folder']" need="create" [refusal]="'action.move_refusal' | t" [browse]="true" [autofocus]="true" (picked)="pick($event)" />
+              <div class="kit-form-actions end"><button type="button" class="ghost" (click)="dismiss()">{{ 'common.cancel' | t }}</button></div>
             }
           </div>
         }
@@ -133,12 +137,17 @@ export class ObjectActions {
   protected readonly name = computed(() => displayName(this.obj()));
   protected readonly consequence = computed(() => CONSEQUENCE[this.obj().kind]);
 
-  protected folderName(f: ListObj): string {
-    return displayName(f);
+  /** "Move {name} to {folder}?" in the current language, the two names marked strong. */
+  protected moveParts(d: ListObj): { text: string; strong: boolean }[] {
+    const names: Record<string, string> = { '{name}': this.name(), '{folder}': displayName(d) };
+    return t('action.move_q')
+      .split(/(\{name\}|\{folder\})/)
+      .filter(Boolean)
+      .map((s) => (s in names ? { text: names[s], strong: true } : { text: s, strong: false }));
   }
 
   protected label(m: Mode): string {
-    return `${m[0].toUpperCase()}${m.slice(1)} ${this.name()}`;
+    return t(LABEL[m], { name: this.name() });
   }
 
   /** Opens a dialog; also from the header's state pill (Enable next to "Disabled") and a user's Approve… (user-attrs.ts). */
@@ -212,14 +221,14 @@ export class ObjectActions {
   protected async move(d: ListObj): Promise<void> {
     await this.run(async () => {
       this.changed.emit(await this.api.move(this.obj().id, d.id));
-      this.notices.say(`Moved ${this.name()} to ${displayName(d)}.`);
+      this.notices.say(t('action.moved', { name: this.name(), folder: displayName(d) }));
     });
   }
 
   protected async setEnabled(on: boolean): Promise<void> {
     await this.run(async () => {
       this.changed.emit(await this.api.patch(this.obj().id, { enabled: on }));
-      this.notices.say(`${on ? 'Enabled' : 'Disabled'} ${this.name()}.`);
+      this.notices.say(t(on ? 'action.enabled' : 'action.disabled', { name: this.name() }));
     });
   }
 
@@ -231,7 +240,7 @@ export class ObjectActions {
       try {
         const u = await this.api.approve(id);
         this.changed.emit(u);
-        this.notices.say(u.active ? `Approved ${name}. They have been sent an email.` : `Approved ${name}.`);
+        this.notices.say(t(u.active ? 'action.approved_mail' : 'action.approved', { name }));
       } catch (err) {
         if (apiError(err).status !== 409) throw err;
         try {
@@ -239,7 +248,7 @@ export class ObjectActions {
         } catch {
           // the notice below still holds; the page shows what it had
         }
-        this.notices.say(`${name} is no longer awaiting approval.`);
+        this.notices.say(t('action.not_awaiting', { name }));
       }
     });
   }
@@ -248,7 +257,7 @@ export class ObjectActions {
     const name = this.name();
     await this.run(async () => {
       await this.api.remove(this.obj().id);
-      this.notices.carry(`Deleted ${name}.`);
+      this.notices.carry(t('action.deleted', { name }));
       this.deleted.emit();
     });
   }

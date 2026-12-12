@@ -1,0 +1,23 @@
+{{- if and (eq .Values.database.type "postgres") .Values.database.postgres.cnpg.enabled }}
+{{- $c := .Values.database.postgres.cnpg }}
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: {{ include "picoidp.cnpgName" . }}
+  labels:
+    {{- include "picoidp.labels" . | nindent 4 }}
+spec:
+  instances: {{ $c.instances }}
+  {{- with $c.imageName }}
+  imageName: {{ . }}
+  {{- end }}
+  storage:
+    size: {{ $c.storage.size }}
+    {{- with $c.storage.storageClass }}
+    storageClass: {{ . }}
+    {{- end }}
+  bootstrap:
+    initdb:
+      database: idp
+      owner: idp
+{{- end }}

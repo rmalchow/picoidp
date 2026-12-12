@@ -1,44 +1,44 @@
-{{define "title"}}Confirm it's you · {{.Theme.Wordmark}}{{end}}
+{{define "title"}}{{t "common.confirm_heading"}} · {{.Theme.Wordmark}}{{end}}
 {{define "stepup"}}{{if .StepUp}}
   <input type="hidden" name="return" value="{{.Return}}">{{end}}{{end}}
 {{define "content"}}
 {{- if not .StepUp}}{{with .MFA}}{{with .Name}}
-{{if $.MFA.Locked}}<a class="chip" href="{{template "cancel-href" $.MFA.Return}}" aria-label="Cancel, {{.}}">{{else}}<a class="chip" href="{{back "" $.Forced $.Another}}" aria-label="Not {{.}}?">{{end}}{{template "chip-face" .}}</a>{{end}}{{end}}{{end}}
+{{if $.MFA.Locked}}<a class="chip" href="{{template "cancel-href" $.MFA.Return}}" aria-label="{{t "chip.cancel" "name" .}}">{{else}}<a class="chip" href="{{back "" $.Forced $.Another}}" aria-label="{{t "chip.not" "name" .}}">{{end}}{{template "chip-face" .}}</a>{{end}}{{end}}{{end}}
 {{/* The mark names the proof the page asks for: the app's code, else a passkey (a recovery code or none: the shield). */ -}}
-<div class="headline"><span class="mark" aria-hidden="true">{{if or $.UseRecovery .MFA.None}}{{template "icon-shield-check"}}{{else if .MFA.TOTP}}{{template "icon-smartphone"}}{{else}}{{template "icon-fingerprint"}}{{end}}</span><h1>Confirm it's you</h1></div>
-{{if .StepUp}}<p>{{.Requires}} requires {{if .MFA.PasskeyOnly}}a passkey{{else}}two-step sign-in{{end}}.</p>
+<div class="headline"><span class="mark" aria-hidden="true">{{if or $.UseRecovery .MFA.None}}{{template "icon-shield-check"}}{{else if .MFA.TOTP}}{{template "icon-smartphone"}}{{else}}{{template "icon-fingerprint"}}{{end}}</span><h1>{{t "common.confirm_heading"}}</h1></div>
+{{if .StepUp}}<p>{{if .MFA.PasskeyOnly}}{{t "msg.requires_passkey" "app" (text .Requires)}}{{else}}{{t "msg.requires_two_step" "app" (text .Requires)}}{{end}}</p>
 {{end}}{{template "messages" .}}{{with .MFA}}
-{{if .None}}<p class="msg msg-error">None of your second factors is accepted here. Ask an administrator.</p>
+{{if .None}}<p class="msg msg-error">{{t "mfa.none"}}</p>
 {{end}}{{if $.UseRecovery}}
 <form method="post" action="/login/mfa">
   <input type="hidden" name="method" value="recovery">{{template "stepup" $}}
-  <label><span>Recovery code</span> <input name="code" autocomplete="off" autocapitalize="off" spellcheck="false"{{template "invalid" (eq $.Field "code")}} required autofocus></label>
-  <button type="submit">Verify</button>
+  <label><span>{{t "mfa.recovery_label"}}</span> <input name="code" autocomplete="off" autocapitalize="off" spellcheck="false"{{template "invalid" (eq $.Field "code")}} required autofocus></label>
+  <button type="submit">{{t "common.verify"}}</button>
 </form>
-{{if or .TOTP .Passkey}}<p class="aside"><a href="/login/mfa{{if $.StepUp}}?return={{$.Return}}{{end}}">{{if .TOTP}}{{template "icon-smartphone"}} Use your authenticator app{{else}}{{template "icon-key-round"}} Use a passkey{{end}}</a></p>
+{{if or .TOTP .Passkey}}<p class="aside"><a href="/login/mfa{{if $.StepUp}}?return={{$.Return}}{{end}}">{{if .TOTP}}{{template "icon-smartphone"}} {{t "mfa.use_totp"}}{{else}}{{template "icon-key-round"}} {{t "mfa.use_passkey"}}{{end}}</a></p>
 {{end}}{{else}}{{if .TOTP}}
 <form method="post" action="/login/mfa">
   <input type="hidden" name="method" value="totp">{{template "stepup" $}}
-  <label><span>Code from your authenticator app<span class="visually-hidden">, 6 digits</span></span> <input class="code" name="code" placeholder="123456" autocomplete="one-time-code" inputmode="numeric" maxlength="7"{{template "invalid" (eq $.Field "code")}} required autofocus data-digits></label>
-  <button type="submit">Verify</button>
+  <label><span>{{t "common.totp_label"}}<span class="visually-hidden">{{t "common.totp_hint"}}</span></span> <input class="code" name="code" placeholder="123456" autocomplete="one-time-code" inputmode="numeric" maxlength="7"{{template "invalid" (eq $.Field "code")}} required autofocus data-digits data-digit-label="{{t "digits.label"}}"></label>
+  <button type="submit">{{t "common.verify"}}</button>
 </form>
 {{end}}{{if and (not $.StepUp) .PasskeyOnly}}
-<p>Only a passkey is accepted here.</p>{{end}}
+<p>{{t "mfa.passkey_only"}}</p>{{end}}
 {{with .Passkey}}
-<form method="post" action="/login/mfa" class="passkey" data-passkey="{{.JSON}}" hidden>
+<form method="post" action="/login/mfa" class="passkey" data-passkey="{{.JSON}}"{{template "passkey-texts" "use"}} hidden>
   <input type="hidden" name="method" value="passkey">{{template "stepup" $}}
   <input type="hidden" name="state" value="{{.State}}">
   <input type="hidden" name="credential" value="">
-  {{if $.MFA.TOTP}}<p class="or"><span>or</span></p>{{end}}
-  <button type="button"{{if $.MFA.TOTP}} class="secondary"{{end}}>{{template "icon-key-round"}} Use a passkey</button>
+  {{if $.MFA.TOTP}}<p class="or"><span>{{t "common.or"}}</span></p>{{end}}
+  <button type="button"{{if $.MFA.TOTP}} class="secondary"{{end}}>{{template "icon-key-round"}} {{t "mfa.use_passkey"}}</button>
   <p class="msg msg-error" data-passkey-error hidden></p>
 </form>
 {{end}}
-{{if .Recovery}}<p class="aside"><a href="/login/mfa?use=recovery{{if $.StepUp}}&amp;return={{$.Return}}{{end}}">Use a recovery code</a></p>
+{{if .Recovery}}<p class="aside"><a href="/login/mfa?use=recovery{{if $.StepUp}}&amp;return={{$.Return}}{{end}}">{{t "mfa.use_recovery"}}</a></p>
 {{end}}{{end}}
 {{end}}
-{{if .StepUp}}<p class="aside"><a href="{{template "login-href" .Return}}">Sign in again</a></p>
-{{else if not .MFA.Name}}<p class="aside"><a href="{{back "" $.Forced $.Another}}">Cancel</a></p>
+{{if .StepUp}}<p class="aside"><a href="{{template "login-href" .Return}}">{{t "mfa.sign_in_again"}}</a></p>
+{{else if not .MFA.Name}}<p class="aside"><a href="{{back "" $.Forced $.Another}}">{{t "common.cancel"}}</a></p>
 {{end}}<script src="/static/passkey.js" defer></script>
 <script src="/static/digits.js" defer></script>
 {{end}}

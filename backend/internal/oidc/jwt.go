@@ -42,6 +42,7 @@ type claims struct {
 	ClientID string   `json:"client_id,omitempty"`
 	Scope    *string  `json:"scope,omitempty"`
 	JTI      string   `json:"jti,omitempty"`
+	GrantRef string   `json:"grant_ref,omitempty"` // a user's access token only (grantRef)
 }
 
 var b64 = base64.RawURLEncoding

@@ -1,0 +1,9 @@
+# apiVersion v2: Helm 3 and Helm 4 alike. CI sets version (the release tag without "v") and
+# appVersion (the release tag, the image tag the chart runs by default) when it packages a release.
+apiVersion: v2
+name: picoidp
+description: PicoIDP, a compact OpenID Connect provider with its own directory
+type: application
+version: 0.0.0
+appVersion: latest
+home: https://gitlab.rand0m.me/share/idp

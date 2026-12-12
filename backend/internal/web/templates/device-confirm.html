@@ -1,0 +1,21 @@
+{{define "title"}}{{t "device_confirm.heading" "app" .Device.Client}}{{end}}
+{{/* The device confirmation page (device-code design.md Decision 8), built on the consent page: the band, the
+     heading, the user's card, one row per thing the application gets, the one warning, Deny and Allow. Shown on
+     every device sign-in; for a client that asks for consent it is its consent page. */}}
+{{define "content"}}
+<h1 class="device-heading">{{t "device_confirm.heading" "app" .Device.Client}}</h1>
+{{with .SignedIn}}<p class="who"><span class="avatar">{{with $.Avatar}}<img src="{{.}}" alt="">{{else}}<span aria-hidden="true">{{$.Initials}}</span>{{end}}</span><span><strong>{{.User.DisplayName}}</strong> <span class="who-sub">{{.User.Username}}</span></span></p>
+{{end}}{{with .Device.Rows}}<ul class="consent-rows">
+{{range .}}  <li>{{template "scope-icon" .Scope}}<span aria-hidden="true">{{t .Word}}</span><span class="visually-hidden">{{t .Label}}</span></li>
+{{end}}</ul>
+{{end}}<p class="msg msg-notice device-warning">{{t "device_confirm.warning"}}</p>
+<form method="post" action="/device/confirm" class="consent-answer">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <input type="hidden" name="id" value="{{.Device.ID}}">
+  <input type="hidden" name="session" value="{{.Device.Session}}">
+  <input type="hidden" name="scope" value="{{.Device.Scope}}">
+  <button type="submit" name="answer" value="deny" class="secondary">{{t "consent.deny"}}</button>
+  <button type="submit" name="answer" value="allow">{{t "consent.allow"}}</button>
+</form>
+{{end}}
+{{define "scope-icon"}}{{if eq . "profile"}}{{template "icon-user"}}{{else if eq . "email"}}{{template "icon-mail"}}{{else if eq . "groups"}}{{template "icon-users"}}{{else}}{{template "icon-rotate-cw"}}{{end}}{{end}}

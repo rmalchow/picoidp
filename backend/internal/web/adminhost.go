@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"gitlab.rand0m.me/share/idp/backend/internal/i18n"
 	"gitlab.rand0m.me/share/idp/backend/internal/kek"
 	"gitlab.rand0m.me/share/idp/backend/internal/oidc"
 )
@@ -27,7 +28,6 @@ const (
 	adminFlowPurpose = "idp/admin-flow"
 	adminDefault     = "/admin/"
 	adminEntry       = "/admin/login"
-	msgAdminFailed   = "Signing in to the administration failed."
 	restartMark      = ".r"
 )
 
@@ -62,34 +62,37 @@ func (h *handler) plain(fn http.HandlerFunc) http.Handler {
 		hd.Set("X-Content-Type-Options", "nosniff")
 		hd.Set("Content-Security-Policy", csp)
 		readForm(w, r)
+		h.setPick(w, r, "")
 		fn(w, r)
 	})
 }
 
-// adminGate lets a request with an admin session through to the admin app and starts the entry
-// for any other. The admin cookie is SameSite=Strict, so a navigation that arrives from another
+// adminGate lets a request with an admin session through to the admin app, in the language appLang
+// decides for the browser, and starts the entry for any other. The admin cookie is SameSite=Strict, so a navigation that arrives from another
 // site (a link in a mail, the base host of the separate layout after the callback) does not carry
 // it: such a request is answered by a page that loads the same address again from this origin,
 // which does (admin-session design.md Decision 3).
-func (h *handler) adminGate(w http.ResponseWriter, r *http.Request) bool {
+func (h *handler) adminGate(w http.ResponseWriter, r *http.Request) (string, string, bool) {
 	u, err := h.caller(w, r)
 	if err != nil {
 		h.fail(w, r, err)
-		return false
+		return "", "", false
 	}
 	if u != nil {
-		return true
+		h.setPick(w, r, "")
+		lang := h.appLang(r)
+		return lang, i18n.Dir(lang), true
 	}
 	if _, err := r.Cookie(adminCookie); err != nil && r.Header.Get("Sec-Fetch-Site") == "cross-site" {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Content-Security-Policy", csp)
 		self := r.URL.RequestURI()
-		h.render(w, r, http.StatusOK, "notice", &view{Notice: "Opening the administration…", Link: self, LinkText: "Continue", Refresh: self})
-		return false
+		h.render(w, r, http.StatusOK, "notice", &view{Notice: i18n.MsgAdminOpening, Link: self, LinkText: i18n.LinkContinue, Refresh: self})
+		return "", "", false
 	}
 	// The whole path with its query, so that a deep link keeps its filters (review L8).
 	redirect(w, adminEntry+"?return="+strings.ReplaceAll(url.QueryEscape(r.URL.RequestURI()), "%2F", "/"))
-	return false
+	return "", "", false
 }
 
 // toAdminHost answers /admin… on the base host of the separate layout: 308 to the admin host.
@@ -126,7 +129,7 @@ func (h *handler) adminLogin(w http.ResponseWriter, r *http.Request) {
 func (h *handler) adminCallback(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	failed := func() {
-		h.render(w, r, http.StatusBadRequest, "notice", &view{Notice: msgAdminFailed, Link: adminEntry + "?return=" + adminDefault, LinkText: "Try again"})
+		h.render(w, r, http.StatusBadRequest, "notice", &view{Notice: i18n.MsgAdminFailed, Link: adminEntry + "?return=" + adminDefault, LinkText: i18n.LinkTryAgain})
 	}
 	if q.Has("error") || q.Get("iss") != h.baseURL {
 		failed()

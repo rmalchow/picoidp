@@ -26,17 +26,17 @@ func TestFonts(t *testing.T) {
 		css := body(resp)
 		if resp.StatusCode != 200 || resp.Header.Get("Content-Type") != "text/css; charset=utf-8" || resp.Header.Get("Cache-Control") != "no-cache" ||
 			resp.Header.Get("ETag") == "" || resp.Header.Get("Content-Encoding") != "" ||
-			!strings.Contains(css, "--font-sans:var(--font,'Roboto Condensed'),'Noto Sans Hebrew','Noto Sans SC','Noto Sans TC',system-ui,sans-serif") {
+			!strings.Contains(css, "--font-sans:var(--font,'Roboto Condensed'),'Noto Sans Hebrew',system-ui,sans-serif") {
 			t.Fatalf("fonts.css: %d %v", resp.StatusCode, resp.Header)
 		}
-		for _, family := range []string{"Roboto Condensed", "Noto Sans", "Noto Sans Hebrew", "Noto Sans SC", "Noto Sans TC"} {
+		for _, family := range []string{"Roboto Condensed", "Noto Sans", "Noto Sans Hebrew"} {
 			if !strings.Contains(css, "font-family:'"+family+"';") {
 				t.Errorf("fonts.css lacks %s", family)
 			}
 		}
-		// Korean is left to the system: no Hangul syllable in any range.
-		if strings.Contains(css, "U+ac00") || strings.Contains(css, "U+d7a3") {
-			t.Error("fonts.css covers Hangul")
+		// Chinese, Japanese and Korean are left to the system's fonts: no CJK family is embedded.
+		if strings.Contains(css, "Noto Sans SC") || strings.Contains(css, "Noto Sans TC") || strings.Contains(css, "U+4e00") {
+			t.Error("fonts.css covers CJK")
 		}
 		if resp := f.do(t, "GET", "/static/fonts/fonts.css", "", nil, "If-None-Match", resp.Header.Get("ETag")); resp.StatusCode != 304 {
 			t.Errorf("fonts.css revalidated: %d", resp.StatusCode)
@@ -60,7 +60,8 @@ func TestFonts(t *testing.T) {
 
 		// Every file it names is served for a year; others are 404.
 		names := regexp.MustCompile(`url\(\./([^)]+)\)`).FindAllStringSubmatch(css, -1)
-		if len(names) < 200 {
+		// Seven slices each of Roboto Condensed and Noto Sans, and Noto Sans Hebrew's one.
+		if len(names) != 15 {
 			t.Fatalf("%d font files", len(names))
 		}
 		resp = f.do(t, "GET", "/static/fonts/"+names[0][1], "", nil)
@@ -94,10 +95,38 @@ func TestFonts(t *testing.T) {
 	})
 }
 
-func TestAcceptsGzip(t *testing.T) {
-	for h, want := range map[string]bool{"": false, "gzip": true, "br, GZIP;q=0.5": true, "gzip;q=0": false, "deflate": false, "x-gzip": false} {
-		if acceptsGzip(h) != want {
-			t.Errorf("%q: %v", h, !want)
+// TestStaticFiles: the pages' stylesheet and scripts are revalidated against an ETag and
+// gzip-compressed when accepted; the icon stays cached for a week.
+func TestStaticFiles(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := newOIDCFixture(t, gdb)
+		for _, name := range []string{"idp.css", "passkey.js", "code.js", "digits.js", "recovery.js", "remember.js"} {
+			resp := f.do(t, "GET", "/static/"+name, "", nil)
+			plain := body(resp)
+			if resp.StatusCode != 200 || resp.Header.Get("Cache-Control") != "no-cache" || resp.Header.Get("ETag") == "" ||
+				resp.Header.Get("X-Content-Type-Options") != "nosniff" || resp.Header.Get("Content-Encoding") != "" || plain == "" {
+				t.Fatalf("%s: %d %v", name, resp.StatusCode, resp.Header)
+			}
+			if r := f.do(t, "GET", "/static/"+name, "", nil, "If-None-Match", resp.Header.Get("ETag")); r.StatusCode != 304 {
+				t.Errorf("%s revalidated: %d", name, r.StatusCode)
+			}
+			resp = f.do(t, "GET", "/static/"+name, "", nil, "Accept-Encoding", "gzip, br")
+			if resp.Header.Get("Content-Encoding") != "gzip" || resp.Header.Get("Vary") != "Accept-Encoding" {
+				t.Fatalf("%s gzip: %v", name, resp.Header)
+			}
+			zr, err := gzip.NewReader(bytes.NewReader([]byte(body(resp))))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if b, _ := io.ReadAll(zr); string(b) != plain {
+				t.Errorf("%s gzip: another file", name)
+			}
+			if r := f.do(t, "GET", "/static/"+name, "", nil, "Accept-Encoding", "gzip", "If-None-Match", resp.Header.Get("ETag")); r.StatusCode != 304 {
+				t.Errorf("%s gzip revalidated: %d", name, r.StatusCode)
+			}
 		}
-	}
+		if resp := f.do(t, "GET", "/favicon.ico", "", nil); resp.StatusCode != 200 || resp.Header.Get("Cache-Control") != "public, max-age=604800" {
+			t.Errorf("favicon: %d %v", resp.StatusCode, resp.Header)
+		}
+	})
 }

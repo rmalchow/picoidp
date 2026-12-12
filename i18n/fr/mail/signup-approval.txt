@@ -1,0 +1,23 @@
+{{define "subject"}}Un nouveau compte sur {{.Issuer}} attend votre approbation{{end}}
+{{define "body"}}Bonjour {{.Name}},
+
+Une nouvelle personne souhaite nous rejoindre ! {{.NewName}} (nom
+d'utilisateur {{.Username}}, {{.Email}}) a créé un compte sur
+{{.Issuer}}, dans le dossier {{.Folder}}. Cette personne pourra se
+connecter dès que quelqu'un aura approuvé le compte.
+
+Vous pouvez approuver ou refuser le compte ici :
+
+{{.Link}}
+
+D'autres personnes attendent peut-être aussi. Vous trouverez tout ce
+qui attend votre approbation ici :
+
+{{.ListLink}}
+
+Vous recevez cet e-mail parce que vous pouvez modifier les
+comptes de ce dossier.
+
+Merci de vous en occuper,
+{{.Issuer}}
+{{end}}

@@ -35,8 +35,20 @@ const (
 // ErrUnknownPepper: the stored hash names a pepper that is neither the current nor the previous.
 var ErrUnknownPepper = errors.New("password hash names an unknown pepper")
 
-// PasswordError is a new password refused by the rules; its message is shown to the user.
-type PasswordError struct{ Reason string }
+// PasswordError is a new password refused by the rules: Reason in English (the API's message),
+// Rule the rule broken, by which the pages say it in their language (i18n-sign-in design.md
+// Decision 3).
+type PasswordError struct {
+	Reason string
+	Rule   string
+}
+
+// The rules a new password can break.
+const (
+	RuleMin  = "min"
+	RuleMax  = "max"
+	RuleName = "name"
+)
 
 func (e *PasswordError) Error() string { return e.Reason }
 
@@ -174,15 +186,15 @@ func parsePHC(s string) (params, error) {
 func CheckNew(pw, username, email string) error {
 	switch n := utf8.RuneCountInString(pw); {
 	case n < MinPasswordLen:
-		return &PasswordError{fmt.Sprintf("The password must be at least %d characters long.", MinPasswordLen)}
+		return &PasswordError{fmt.Sprintf("The password must be at least %d characters long.", MinPasswordLen), RuleMin}
 	case n > MaxPasswordLen:
-		return &PasswordError{fmt.Sprintf("The password must be at most %d characters long.", MaxPasswordLen)}
+		return &PasswordError{fmt.Sprintf("The password must be at most %d characters long.", MaxPasswordLen), RuleMax}
 	}
 	local, _, _ := strings.Cut(email, "@")
 	k := db.Key(pw)
 	for _, v := range []string{username, email, local} {
 		if v != "" && k == db.Key(v) {
-			return &PasswordError{"The password must not be your name or email."}
+			return &PasswordError{"The password must not be your name or email.", RuleName}
 		}
 	}
 	return nil

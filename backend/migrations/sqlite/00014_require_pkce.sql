@@ -1,0 +1,6 @@
+-- oidc-conformance: whether a client's authorization requests must carry a PKCE code challenge
+-- (design.md Decision 1). On for every existing and new client, so nothing changes on upgrade; only a
+-- confidential client may be switched off (the Go side checks, and writes the column on every create).
+
+-- +goose Up
+ALTER TABLE clients ADD COLUMN require_pkce INTEGER NOT NULL DEFAULT 1;

@@ -1,0 +1,16 @@
+{{define "subject"}}Vos paramètres de connexion sur {{.Issuer}} ont été modifiés{{end}}
+{{define "body"}}Bonjour {{.Name}},
+
+Un petit mot pour vous informer que les paramètres de connexion de
+votre compte « {{.Username}} » sur {{.Issuer}} ont été modifiés, par
+exemple un nouveau mot de passe ou un second facteur. Par sécurité,
+toutes les autres sessions de votre compte ont été déconnectées.
+
+C'était vous ? Alors il n'y a rien d'autre à faire.
+
+Si ce n'était pas vous, veuillez contacter l'administration dès que
+possible : elle vous aidera à sécuriser votre compte.
+
+Cordialement,
+{{.Issuer}}
+{{end}}

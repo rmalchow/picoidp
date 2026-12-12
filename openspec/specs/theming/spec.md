@@ -5,16 +5,19 @@ TBD - created by archiving change login-theming. Update Purpose after archive.
 ## Requirements
 ### Requirement: Themes
 The idp SHALL keep at most one default theme and at most one theme per client. A theme SHALL have a
-wordmark, a heading, a message, an accent colour, a font, a logo and a background image, each of which MAY be
-empty; an empty field SHALL mean that the field is inherited. A text SHALL be plain text, with line breaks
-normalised to `\n` and surrounding white space removed: the wordmark at most 40 and the heading at most 80
-characters, both on one line, the message at most 500 characters; no text SHALL contain a control
-character other than a line break in the message, nor a Unicode format character, bidirectional
-overrides and isolates included. The accent SHALL be `#` followed by six hexadecimal
-digits, stored in lower case. The font SHALL be `roboto-condensed` or `noto-sans`. A value outside these rules SHALL be refused naming the field. The default
-theme SHALL also hold the set of its fields that clients may override, every field unless set otherwise;
-a field outside that set is locked. A client's value of a locked field SHALL be kept and SHALL NOT be
-applied. A theme left with every field empty and, for the default, every field overridable SHALL be
+wordmark, a heading, a message, an accent colour, a font, a logo and a background image, each of which MAY
+be empty; an empty field SHALL be inherited.
+
+A text SHALL be plain text, with line breaks normalised to `\n` and surrounding white space removed: the
+wordmark at most 40 and the heading at most 80 characters, both on one line, the message at most 500
+characters. No text SHALL contain a control character other than a line break in the message, nor a
+Unicode format character, bidirectional overrides and isolates included. The accent SHALL be `#` followed
+by six hexadecimal digits, stored in lower case. The font SHALL be `roboto-condensed` or `noto-sans`. A
+value outside these rules SHALL be refused naming the field.
+
+The default theme SHALL also hold the set of its fields that clients may override, every field unless set
+otherwise; a field outside that set is locked. A client's value of a locked field SHALL be kept and SHALL
+NOT be applied. A theme left with every field empty and, for the default, every field overridable SHALL be
 removed.
 
 #### Scenario: Wordmark too long
@@ -71,10 +74,10 @@ removed.
 
 ### Requirement: Accent contrast
 Every accent of the form `#rrggbb` SHALL be accepted. Text on an accent fill SHALL be white where white has
-a contrast of at least 4.5:1 on it as WCAG 2 defines it, and black otherwise. Shades of the accent that
-text or graphics are drawn in SHALL be derived by the idp so that text has at least 4.5:1 and graphics at
-least 3:1 against what they are drawn on, in both colour schemes, darkening or lightening the accent only
-as far as needed.
+a contrast of at least 4.5:1 on it as WCAG 2 defines it, and black otherwise. The shades of the accent that
+text or graphics are drawn in SHALL be derived by the idp, not stored, so that text has at least 4.5:1 and
+graphics at least 3:1 against what they are drawn on, in both colour schemes, darkening or lightening the
+accent only as far as needed.
 
 #### Scenario: Readable accent
 - **WHEN** crm's accent is set to `#c2410c`
@@ -93,15 +96,17 @@ as far as needed.
 - **THEN** that text has a contrast of at least 4.5:1 against the tint
 
 ### Requirement: Theme images
-A logo or background SHALL be a PNG, JPEG or WebP image of at most 2 MiB, recognised by decoding, not by a
-declared content type, of at most 8192 pixels on each side and at most 12 582 912 pixels in all, checked
-before the image is decoded in full, and decoded only after the caller's permission to set it has been
-established. The idp SHALL normalise at most one theme image at a time. The idp SHALL scale it down, keeping its aspect ratio and never
-scaling up, to fit 512×128 pixels for a logo and 2560×1600 for a background, and SHALL store only what its
-own encoder produces from the pixels: a logo as JPEG when uploaded as JPEG and as PNG otherwise, a
-background always as JPEG. A stored image SHALL be at most 4 MiB. An image outside these rules SHALL be
-refused naming the field, leaving the previous image in place. Setting an image SHALL replace the
-previous one.
+A logo or background SHALL be a PNG, JPEG or WebP image, recognised by decoding and not by a declared
+content type, of at most 2 MiB, at most 8192 pixels on each side and at most 12 582 912 pixels in all.
+These limits SHALL be checked before the image is decoded in full, and the image SHALL be decoded only
+after the caller's permission to set it has been established. The idp SHALL normalise at most one theme
+image at a time.
+
+The idp SHALL scale the image down to fit 512×128 pixels for a logo and 2560×1600 for a background, keeping
+its aspect ratio and never scaling up, and SHALL store only what its own encoder produces from the pixels:
+a logo as JPEG when uploaded as JPEG and as PNG otherwise, a background always as JPEG. A stored image
+SHALL be at most 4 MiB. An image outside these rules SHALL be refused naming the field, leaving the
+previous image in place. Setting an image SHALL replace the previous one.
 
 #### Scenario: Large logo fitted
 - **WHEN** a 2000×400 PNG is set as the default logo
@@ -124,19 +129,29 @@ previous one.
 - **THEN** the stored logo carries no EXIF data
 
 ### Requirement: Theme of a page
-Every server-rendered page SHALL show the theme of the client it belongs to, merged field by field over
-the default theme: a field the client's theme sets SHALL win where the default lets clients override it,
-any other field SHALL be taken from the default theme, and one empty in both SHALL show the built-in
-look. A page SHALL belong to the client named by
-`client_id` on `/oauth2/authorize`; on `/oauth2/consent`, to the `client_id` of the request its sealed
-value carries, when that value authenticates, expired or not; on `/oauth2/logout`, to the audience of a verified `id_token_hint`,
-else to its `client_id`, except a page refusing the hint; on `/login`, `/login/password` and `/login/passkey`, to the
-`client_id` of an accepted return target whose path is `/oauth2/authorize`; on `/signup`, likewise by its
-return target; on the second-factor, code and new-password pages, to that of the pending sign-in flow's return
-target; and on the pages
-of a sign-up link, to that of the return target its pending sign-up holds. Any other page, and a page naming no directory
-client, SHALL show the default theme. The client SHALL serve only to pick the theme. A page reporting
-an internal error, and a page whose themes cannot be read, SHALL be served in the built-in look.
+Every server-rendered page SHALL show the theme of the client it belongs to, merged field by field over the
+default theme: a field the client's theme sets SHALL win where the default lets clients override it, any
+other field SHALL be taken from the default theme, and a field empty in both SHALL show the built-in look.
+
+A page SHALL belong to:
+- on `/oauth2/authorize`, the client named by `client_id`;
+- on `/oauth2/consent`, the `client_id` of the request its sealed value carries, when that value
+  authenticates, expired or not;
+- on `/oauth2/logout`, the audience of a verified `id_token_hint`, else its `client_id`; a page refusing
+  the hint belongs to no client;
+- on `/device/confirm` and the pages answering its form, the client of its device authorization while that
+  is stored and unexpired;
+- on `/login`, `/login/password`, `/login/passkey` and `/signup`, the `client_id` of an accepted return
+  target whose path is `/oauth2/authorize`, or the client of the device authorization of an accepted
+  return target that is such a device confirmation;
+- on the second-factor, code and new-password pages, the client of the pending sign-in flow's return
+  target, by the same rule;
+- on the pages of a sign-up link, the client of the return target its pending sign-up holds, by the same
+  rule.
+
+Any other page, and a page naming no directory client, SHALL show the default theme. The client SHALL
+serve only to pick the theme. A page reporting an internal error, and a page whose themes cannot be read,
+SHALL be served in the built-in look.
 
 #### Scenario: Client's own heading, default's message
 - **WHEN** the default theme has the wordmark `ACME` and the message `Use your company account.`, crm's theme has the heading `Sign in to Sales CRM`, and `/login?return=/oauth2/authorize?client_id=crm` is served
@@ -190,26 +205,30 @@ an internal error, and a page whose themes cannot be read, SHALL be served in th
 - **WHEN** alice chooses Allow on crm's consent page and the post is answered with the consent page again, or with the 403 page because the gate now refuses
 - **THEN** that page shows crm's theme
 
+#### Scenario: Device sign-in
+- **WHEN** kubectl has a theme, and alice enters a right user code of `kubectl` at `/device` and is sent to `/login?return=/device/confirm?id=…`, then to the confirmation page
+- **THEN** `/device` shows the default theme, and the sign-in page and the confirmation page show kubectl's theme
+
 ### Requirement: Themed pages
 The wordmark SHALL name every page in its title and SHALL be the text alternative of the top bar's logo.
-The top bar SHALL always show a logo: the theme's; or else, where a theme sets a wordmark, the built-in
-logo; or else the built-in lockup, the built-in logo and the name `PicoIDP` drawn as one graphic; the
-built-in logo and lockup drawn in a shade of the accent. Beside a theme's logo or the built-in logo it
-SHALL show the wordmark as text only when a theme sets one, and no text otherwise; on a narrow window the
-text SHALL be hidden, the lockup not. The name in the lockup, the wordmark and any text set beside the logo
+
+The top bar SHALL always show a logo: the theme's; else, where a theme sets a wordmark, the built-in logo;
+else the built-in lockup, the built-in logo and the name `PicoIDP` drawn as one graphic. The built-in logo
+and lockup SHALL be drawn in a shade of the accent. Beside a theme's logo or the built-in logo the top bar
+SHALL show the wordmark as text when a theme sets one, and no text otherwise; on a narrow window that text
+SHALL be hidden, the lockup not. The name in the lockup, the wordmark and any text set beside the logo
 SHALL share one baseline, in every font; a theme's logo beside a wordmark SHALL be centred on the
-wordmark's capitals. In the dark colour scheme a theme's logo SHALL be drawn on a
-light plate. The heading
-SHALL replace the sign-in page's heading, and the message SHALL be shown under it on the sign-in page, except in
-its account choice, line breaks kept. The accent SHALL colour buttons, links and the focus ring, with the text colour the
-accent contrast rule gives on accent fills in light and dark mode; other shades SHALL be derived from it,
-not stored, and text drawn in a shade of the accent SHALL have a contrast of at least 4.5:1, and a graphic
-drawn in a shade of the accent at least 3:1, against what it is drawn on. A background SHALL fill
-the page behind the card, darkened by a scrim in dark mode; the top bar SHALL stay opaque over it. The
-font SHALL be the first font of every page's text as the Fonts requirement states. Theme
-values SHALL reach the page only through
-escaped template output and stylesheets and images the idp serves itself. With no theme stored, every page
-SHALL be identical to the page without theming.
+wordmark's capitals. In the dark colour scheme a theme's logo SHALL be drawn on a light plate.
+
+The heading SHALL replace the sign-in page's heading, and the message SHALL be shown under it, line breaks
+kept, on the sign-in page except in its account choice. The accent SHALL colour buttons, links and the
+focus ring; the text on accent fills and every shade of the accent SHALL be as the Accent contrast
+requirement states. A background SHALL fill the page behind the card, darkened by a scrim in the dark
+colour scheme; the top bar SHALL stay opaque over it. The font SHALL be the first font of every page's
+text as the Fonts requirement states.
+
+Theme values SHALL reach the page only through escaped template output and stylesheets and images the idp
+serves itself. With no theme stored, every page SHALL be identical to the page without theming.
 
 #### Scenario: Logo and wordmark
 - **WHEN** the default theme has the wordmark `ACME` and a logo, and `/login/code` is served
@@ -349,12 +368,11 @@ The idp SHALL serve, without authentication, a font stylesheet at `GET /static/f
 the font files it names under `/static/fonts/`, all embedded in the binary. Every server-rendered page,
 the profile and admin apps and the documentation site SHALL link that stylesheet and SHALL load fonts
 from nowhere else. The stylesheet SHALL declare Roboto Condensed and Noto Sans, each covering Latin,
-Cyrillic, Greek and Vietnamese, Noto Sans Hebrew covering Hebrew, and Noto Sans SC and Noto Sans TC
-covering Chinese, upright with variable weight, each split into files limited to a range of characters
+Cyrillic, Greek and Vietnamese, and Noto Sans Hebrew covering Hebrew, upright with variable weight, each split into files limited to a range of characters
 so that a browser fetches only the files whose characters a page shows. Text SHALL be drawn in the
 first font of the theme, Roboto Condensed unless a theme sets Noto Sans; a character it lacks in Noto
-Sans Hebrew, then Noto Sans SC, then Noto Sans TC, and else in the system's fonts. Korean syllables
-SHALL be left to the system's fonts. The apps SHALL follow the default theme's font. A font file's
+Sans Hebrew, and else in the system's fonts; Chinese, Japanese and Korean SHALL be left to the
+system's fonts. The apps SHALL follow the default theme's font. A font file's
 name SHALL change with its content, and the file SHALL be cacheable for a year as immutable; the
 stylesheet SHALL carry an ETag, be revalidated at each use, and be sent compressed when the request
 accepts gzip. A name naming no font file SHALL be answered with 404.
@@ -369,7 +387,7 @@ accepts gzip. A name naming no font file SHALL be answered with 404.
 
 #### Scenario: Chinese heading
 - **WHEN** crm's heading is `登录到销售系统` and crm's sign-in page is shown
-- **THEN** the heading is drawn in Noto Sans SC, and only the Noto Sans SC files holding its characters are fetched
+- **THEN** the heading is drawn in a font of the system, and no font file is fetched for it
 
 #### Scenario: Hebrew under Noto Sans
 - **WHEN** the default theme has the font `noto-sans` and the heading `כניסה לחשבון`
@@ -390,4 +408,21 @@ accepts gzip. A name naming no font file SHALL be answered with 404.
 #### Scenario: Unknown font file
 - **WHEN** `/static/fonts/nope.woff2` is requested
 - **THEN** the response is 404
+
+### Requirement: Theme texts in every language
+A theme's wordmark, heading and message SHALL be shown as written, in every page language. Where no theme
+sets a heading, the sign-in page's heading SHALL be the catalog's, in the page's language. The built-in
+name `PicoIDP` SHALL be the same in every language.
+
+#### Scenario: Custom heading in a German page
+- **WHEN** the default theme has the heading `Sign in to ACME` and `/login` is rendered in German
+- **THEN** the heading is `Sign in to ACME` and the rest of the page is German
+
+#### Scenario: Built-in heading translated
+- **WHEN** no theme sets a heading and `/login` is rendered in German
+- **THEN** the heading is the German catalog's sign-in heading, not `Sign in`
+
+#### Scenario: Built-in name
+- **WHEN** no theme is stored and `/login` is rendered in German
+- **THEN** the top bar's built-in lockup and the page title name `PicoIDP`
 

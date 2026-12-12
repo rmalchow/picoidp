@@ -46,7 +46,7 @@ describe('login theme', () => {
     expect(applied({ ...def, font: 'noto-sans' }, crm).font).toBe('noto-sans');
     expect(applied({ ...def, font: 'noto-sans' }, { ...crm, font: 'roboto-condensed' }).font).toBe('roboto-condensed');
     expect(applied({ ...def, font: 'noto-sans' }, { ...crm, font: 'roboto-condensed' }, ['font']).font).toBe('noto-sans');
-    expect(fontStack('noto-sans')).toBe("'Noto Sans', 'Noto Sans Hebrew', 'Noto Sans SC', 'Noto Sans TC', system-ui, sans-serif");
+    expect(fontStack('noto-sans')).toBe("'Noto Sans', 'Noto Sans Hebrew', system-ui, sans-serif");
     expect(fontStack('')).toMatch(/^'Roboto Condensed', /);
   });
 

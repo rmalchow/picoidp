@@ -23,7 +23,10 @@ The binary serves, on one plain-HTTP listener (`IDP_LISTEN_ADDR`, default `:8080
 | Health | `/livez`, `/readyz` | Your orchestrator |
 | Documentation | `/docs/` | Operators and users |
 
-What is **not** there: no metrics endpoint, no command-line subcommands (the binary only serves), no
+With `IDP_METRICS_ADDR` set, a second listener serves `GET /metrics` (Prometheus) and nothing else;
+it is meant for an internal network only.
+
+What is **not** there: no command-line subcommands (the binary only serves), no
 LDAP/SAML, no federation with other identity providers, no per-client claim mapping. "When in doubt, leave it out" is a design rule of the project.
 
 ## Architecture
@@ -79,7 +82,7 @@ at every start. Choosing between them is discussed in
 
 ## Where to go next
 
-1. [Installation](/docs/admin/installation/): image, compose file, first start, reverse proxy.
+1. [Installation](/docs/admin/installation/): image, Docker Compose or the Helm chart, first start, reverse proxy.
 2. [Configuration reference](/docs/admin/configuration/): every `IDP_*` variable.
 3. [Keys and secrets](/docs/admin/keys-and-secrets/): what to generate and what to back up.
 4. [Security considerations](/docs/admin/security/): the hardening checklist.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/subtle"
 	"time"
 
 	"github.com/google/uuid"
@@ -11,6 +12,7 @@ import (
 
 	"gitlab.rand0m.me/share/idp/backend/internal/auth"
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
+	"gitlab.rand0m.me/share/idp/backend/internal/kek"
 )
 
 // newRefreshToken is base64url(grant id ‖ 32 random bytes): opaque to the client, and the
@@ -35,6 +37,37 @@ func parseRefreshToken(t string) (uuid.UUID, bool) {
 func s256(verifier string) string {
 	h := sha256.Sum256([]byte(verifier))
 	return b64.EncodeToString(h[:])
+}
+
+// grantRef is the reference a user's access token carries to its grant: a keyed hash of the grant
+// id, so that the id itself stays in no token (userinfo-hardening design.md Decision 2).
+func (s *Service) grantRef(id uuid.UUID) string {
+	return b64.EncodeToString(s.keys.HMAC(kek.GrantRef, id[:])[:16])
+}
+
+// grantExists reports whether the grant of verified user access token cl, of client c, still
+// exists: a revoked grant (code reuse, revocation, sign-out, consent withdrawn) ends its access
+// tokens at once. The candidates are the grants of the token's session and client (one indexed
+// lookup), matched by reference. A token without a reference was issued before references
+// existed and is judged as before (userinfo-hardening design.md Decision 3).
+func (s *Service) grantExists(ctx context.Context, cl claims, c directory.Client) (bool, error) {
+	if cl.GrantRef == "" {
+		return true, nil
+	}
+	sid, err := uuid.Parse(cl.SID)
+	if err != nil {
+		return false, nil
+	}
+	var ids []uuid.UUID
+	if err := s.db.WithContext(ctx).Model(&grant{}).Where("session_id = ? AND client_id = ?", sid, c.ID).Pluck("id", &ids).Error; err != nil {
+		return false, err
+	}
+	for _, id := range ids {
+		if subtle.ConstantTimeCompare([]byte(s.grantRef(id)), []byte(cl.GrantRef)) == 1 {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // deleteGrant revokes a sign-in: the whole token family.

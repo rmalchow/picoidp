@@ -6,15 +6,15 @@ How users prove their identity to the idp: password storage and verification, se
 ### Requirement: Password storage
 A user SHALL have at most one password, stored only as an Argon2id hash (m=19456 KiB, t=2, p=1) of
 HMAC-SHA256 of the password keyed with the pepper, in PHC string format naming the pepper by an id
-derived from it. A user without a stored hash SHALL NOT be able to sign in with a password. A new
-password SHALL be at least 8 and at most 1024 characters long, and SHALL NOT equal the user's username,
-email or the email's local part, compared after Unicode NFC normalisation and case folding; there SHALL
-be no composition rules and no list of common passwords. These rules SHALL be enforced by the server on
-every path that sets a password, and every form that takes a new password SHALL state them, as one line,
-before the password is typed. A stored password SHALL NOT be checked against them: a shorter password set
-earlier keeps working. When a
-sign-in succeeds against a hash made with other parameters or another pepper than the current ones, the
-hash SHALL be replaced by one made with the current ones, unless the stored hash changed in the meantime.
+derived from it. A user without a stored hash SHALL NOT be able to sign in with a password.
+A new password SHALL be 8 to 1024 characters long and SHALL NOT equal the user's username, email or the
+email's local part, compared after Unicode NFC normalisation and case folding; there SHALL be no
+composition rules and no list of common passwords. The server SHALL enforce these rules on every path
+that sets a password, and every form that takes a new password SHALL state them, as one line, before the
+password is typed. A stored password SHALL NOT be checked against them.
+When a sign-in succeeds against a hash made with other parameters or another pepper than the current
+ones, the hash SHALL be replaced by one made with the current ones, unless the stored hash changed in the
+meantime.
 
 #### Scenario: Short password
 - **WHEN** a user sets the password `horse12` (7 characters)
@@ -55,36 +55,37 @@ failure, and be logged as an error naming the user, not the hash.
 - **THEN** the binary refuses to start, naming the variable and not its value
 
 ### Requirement: Sign-in
-Signing in SHALL ask for the name first. `GET /login` SHALL show, except where it shows the account choice or the remembered account alone
-under the rules on the remembered account on the sign-in page, a form taking only a username or email, and, while
-passkeys can sign in on their own, the passkey sign-in, with "Remember me" under its rules. `POST /login` with a name and no password SHALL be counted on the first page's own limit of the sign-in
+Signing in SHALL ask for the name first. `GET /login` SHALL show, except where it shows the account
+choice or the remembered account alone under the rules on the remembered account on the sign-in page, a
+form taking only a username or email, the passkey sign-in while passkeys can sign in on their own, and
+"Remember me" under its rules.
+`POST /login` with a name and no password SHALL be counted on the first page's own limit of the sign-in
 throttle, SHALL look the name up alike for every name, and SHALL start a pending sign-in flow holding
-the name. For an active account without a first factor, one with no password and no passkey that may
-sign in on its own for the return target, whose address may receive sign-in codes, it SHALL continue with the code step for a
-`sign-in` code. Every other name SHALL be answered alike, in content, flow cookie size and timing: a
-redirect to `/login/password` carrying the return target.
-`GET /login/password` SHALL show the same page for every name but for the name itself: the name as
-the chip of the sign-in page wording, leading back to the first page, a hidden field holding the name with
-`autocomplete="username"`, a password field, the passkey sign-in on the same condition, "Remember me"
-under its rules, and "Forgot your password?". Without a
-valid pending sign-in flow at that step, `/login/password` SHALL redirect to `/login` with the return target. `POST
-/login/password` SHALL check the password for the cookie's name, and `POST /login` with a name and a
+the name. For an active account without a first factor (no password and no passkey that may sign in on
+its own for the return target) whose address may receive sign-in codes, it SHALL continue with the code
+step for a `sign-in` code. Every other name SHALL be answered alike, in content, flow cookie size and
+timing: a redirect to `/login/password` carrying the return target.
+`GET /login/password` SHALL show the same page for every name but for the name itself: the name as the
+chip of the sign-in page wording, leading back to the first page; a hidden field holding the name with
+`autocomplete="username"`; a password field; the passkey sign-in on the same condition; "Remember me"
+under its rules; and "Forgot your password?". Without a valid pending sign-in flow at that step it SHALL
+redirect to `/login` with the return target.
+`POST /login/password` SHALL check the password for the flow's name, and `POST /login` with a name and a
 password together SHALL check that password for that name. A password check SHALL succeed only for an
 active user whose password matches. Every failure (unknown name, wrong password, inactive user, no
 password set) SHALL produce the same response, the page the password was posted from with the same
-message, and SHALL take comparable time, except that a user awaiting approval who is enabled and not
-expired and whose password matches SHALL be answered with 403 and a page saying that the account
-awaits approval, and SHALL get no session. A name posted with a password to an account without one
-SHALL be such a failure and SHALL send nothing. A name or password over its maximum under the form
-request limits SHALL be such a failure, decided without looking the name up; a name over its maximum
-posted alone SHALL be held as an empty name. A successful password check of a user without a second
-factor SHALL complete the sign-in. A successful password check of a user with a second factor SHALL
-create no session and SHALL continue with the second-factor step. Every completed sign-in SHALL clear
-the flow cookie. Completing a sign-in SHALL, for a user whose email is verified, make the browser's
-session for the return target's application under the session rules, keep the browser's sessions of
-the same user for other applications, end those of other users, make or leave the browser's remembered
-sign-in under the rules of "Remember me", and redirect to the return target; for a user whose email is not
-verified it SHALL create no session and SHALL continue with the code step for a `confirm` code.
+message, in comparable time. The exception: a user awaiting approval who is enabled and not expired and
+whose password matches SHALL be answered with 403 and a page saying that the account awaits approval,
+and SHALL get no session. A name posted with a password to an account without one SHALL be such a
+failure and SHALL send nothing. A name or password over its maximum under the form request limits SHALL
+be such a failure, decided without looking the name up; a name over its maximum posted alone SHALL be
+held as an empty name.
+A successful password check SHALL complete the sign-in for a user without a second factor; for a user
+with one it SHALL create no session and continue with the second-factor step. Completing a sign-in of a
+user whose email is verified SHALL make the browser's session for the return target's application under
+the session rules, make or leave the browser's remembered sign-in under the rules of "Remember me", and
+redirect to the return target; a user whose email is not verified SHALL continue as "Email verification
+by code" requires.
 
 #### Scenario: Sign-in by email
 - **WHEN** no second factor is required and alice, who has no second factor and a verified email, posts `Alice@Example.org` and her password to `/login`
@@ -172,27 +173,28 @@ verified it SHALL create no session and SHALL continue with the code step for a 
 
 ### Requirement: Sessions
 A browser SHALL be identified by a cookie `__Host-idp_session` (host-only, `Path=/`, Secure, HttpOnly,
-SameSite=Lax, without an expiry, so that it ends with the browser) holding 256 random bits, the browser
-token; the database SHALL store only its SHA-256 hash, with each of the browser's sessions. A browser
-SHALL hold at most one session per application. Every completed sign-in, resume of a remembered sign-in
-and step-up SHALL issue a new browser token, under which the browser's other valid sessions of the same
-user SHALL stay valid; the browser's sessions of any other user SHALL end, and the previous token SHALL
-name no session afterwards. A sign-in, resume or step-up of the user a valid session belongs to, for its
-application in its browser, SHALL keep the session's id; any other sign-in or resume for that application
-SHALL end the browser's session for it, if any, and make a new one. A session SHALL record its application, the user, the authentication time, the authentication methods, the factor kinds of the sign-in
-under the `oidc` sign-in policy, when the sign-in or its last step-up last proved or enrolled a factor
-the user holds (for a user holding no second factor, the time of the sign-in's last factor; a recovery
-code only together with the mail code its flow used, and never in a step-up) and, for
-the user's own overview, the client address and user agent; a session made by a resume SHALL record
-those of the remembered sign-in. A session SHALL end when it has been idle
-longer than `IDP_SESSION_IDLE_TIMEOUT` (default 8h), when `IDP_SESSION_MAX_AGE` (default 168h) has
-passed since its authentication or, for a session made by a resume, since that resume, when its user is
-no longer active, when its user is deleted, when its
-client is deleted, or when it was made without a password and passkeys may no longer sign in on their
-own; a session ended this way SHALL NOT become valid again when the user is re-enabled. Each session's
-idle time SHALL be counted from its own last use. A session found ended on use SHALL be deleted; the
-others SHALL be deleted by a periodic purge. A cookie that names no valid session SHALL be ignored, not
-cleared; the next sign-in replaces it.
+SameSite=Lax, without an expiry) holding 256 random bits, the browser token; the database SHALL store
+only its SHA-256 hash, with each of the browser's sessions. A browser SHALL hold at most one session per
+application.
+Every completed sign-in, resume of a remembered sign-in and step-up SHALL issue a new browser token: the
+browser's other valid sessions of the same user SHALL stay valid under it, its sessions of any other user
+SHALL end, and the previous token SHALL name no session afterwards. A sign-in, resume or step-up of the
+user a valid session belongs to, for its application in its browser, SHALL keep the session's id; any
+other sign-in or resume for that application SHALL end the browser's session for it, if any, and make a
+new one.
+A session SHALL record its application; the user; the authentication time; the authentication methods;
+the factor kinds of the sign-in under the `oidc` sign-in policy; when the sign-in or its last step-up
+last proved or enrolled a factor the user holds (for a user holding no second factor, the time of the
+sign-in's last factor; a recovery code only together with the mail code its flow used, and never in a
+step-up); and, for the user's own overview, the client address and user agent; a session made by a
+resume SHALL record those of the remembered sign-in.
+A session SHALL end when it has been idle longer than `IDP_SESSION_IDLE_TIMEOUT` (default 8h), its idle
+time counted from its own last use; when `IDP_SESSION_MAX_AGE` (default 168h) has passed since its
+authentication or, for a session made by a resume, since that resume; when its user is no longer active
+or is deleted; when its client is deleted; or when it was made without a password and passkeys may no
+longer sign in on their own. A session ended this way SHALL NOT become valid again when the user is
+re-enabled. A session found ended on use SHALL be deleted; the others SHALL be deleted by a periodic
+purge. A cookie that names no valid session SHALL be ignored, not cleared; the next sign-in replaces it.
 
 #### Scenario: Idle timeout
 - **WHEN** a session was last used 9 hours ago with the default settings
@@ -287,16 +289,15 @@ to `/login` SHALL carry `return` only when the page has a target.
 
 ### Requirement: Sign-out
 `/logout` SHALL act on the browser's session for the application of its `return` target, taken under
-the return target rules, My profile's without one. `GET /logout` SHALL show a confirmation form headed
-by the question naming that application ("Sign out of My profile?", "Sign out of Wiki?"), with no
-further sentence, a "Sign out" button and "Cancel"; `POST
-/logout` SHALL end that session and revoke every grant made in it, an admin session included, SHALL
-clear the admin session cookie of the base host when the admin app's session ended, and SHALL redirect
-to `/login` carrying the return target and `noresume=1`, so that the remembered sign-in is offered but
-not resumed. The browser's sessions for other applications and its remembered sign-in SHALL stay; the
+the return target rules, or My profile's without one. `GET /logout` SHALL show a confirmation form
+headed by a question naming that application ("Sign out of My profile?", "Sign out of Wiki?"), with no
+further sentence, a "Sign out" button and "Cancel". `POST /logout` SHALL end that session and revoke
+every grant made in it, an admin session included; SHALL clear the admin session cookie of the base
+host when the admin app's session ended; and SHALL redirect to `/login` carrying the return target and
+`noresume=1`. The browser's sessions for other applications and its remembered sign-in SHALL stay; the
 session cookie SHALL be cleared only when the browser then holds no valid session. Without a session for
-that application, `GET` and `POST /logout` SHALL redirect to `/login` with the return target and
-`noresume=1` and end nothing.
+that application, `GET` and `POST /logout` SHALL end nothing and redirect to `/login` with the return
+target and `noresume=1`.
 
 #### Scenario: Sign-out
 - **WHEN** alice, whose browser holds sessions for My profile and for wiki, posts the sign-out form of `/logout`
@@ -319,10 +320,10 @@ that application, `GET` and `POST /logout` SHALL redirect to `/login` with the r
 - **THEN** her remembered sign-in is still valid, and the sign-in page served next shows her card and does not resume
 
 ### Requirement: Password writes audited
-Every write of a password hash (change, a password chosen after a sign-in code or by an enrolment link, rehash, sign-up) SHALL record an audit event in the same
-transaction, naming the user and how the password was set, and SHALL NOT include the hash or the
-password. An administrator's deletion of a password SHALL be recorded as `user.password.remove`, naming
-the administrator as actor. A password write SHALL NOT change the user's `updated_at`.
+Every write of a password hash SHALL record an audit event in the same transaction, naming the user and
+how the password was set, and SHALL NOT include the hash or the password. An administrator's deletion
+of a password SHALL be recorded as `user.password.remove`, naming the administrator as actor. A password
+write SHALL NOT change the user's `updated_at`.
 
 #### Scenario: Code recorded
 - **WHEN** alice chooses a new password after "Forgot your password?" and its code
@@ -352,27 +353,31 @@ be logged and SHALL NOT stop the binary.
 - **THEN** posting `carl` to `/login` mails nothing
 
 ### Requirement: Sign-in throttle
-Sign-in attempts SHALL be counted in memory per account name as entered and per client address, TOTP and
-recovery-code attempts per user and per client address, mail code entries per name as entered together
-with the client address, passkey answers per client address, and sign-up requests per
-email address as entered and per client address, the client-address count of sign-up being
-kept apart from those of sign-in; "Forgot your password?" requests SHALL be counted per client address. Posts of a name alone to the first sign-in
-page SHALL be counted per client address on a count of their own, apart from every other count: at most
-30 SHALL be admitted in a minute, counted from the first, and a further one SHALL be refused with 429 until
-that minute has passed; this count SHALL never be taken back by a success and SHALL NOT delay a password,
-code or passkey check. An empty
-account name or sign-up email address, or one over its maximum under the form request limits, SHALL be
-counted per client address only. An attempt SHALL be counted when it is admitted, so that concurrent attempts cannot pass
-together. After five counted failures of a key, the next attempt on it SHALL be refused without checking
-the password, code or passkey, and without sending any email, with status 429, until a delay has passed
-since the last counted attempt: one second after the fifth, doubling with each further one, up to one
-minute for an account name, a mail code's name or a sign-up's email address, and
-fifteen minutes for a user's second-factor count and an address. A success SHALL clear the count of
-the key it succeeded on and SHALL NOT add to the address's; a correct password of a user awaiting approval SHALL count as a
-success; a correct password SHALL NOT clear the user's second-factor count; every admitted sign-up
-request SHALL count as a failure. A user's second-factor count SHALL be forgotten only on a success on it or
-24 hours after its last counted attempt; any other count
+Attempts SHALL be counted in memory on these keys: sign-in attempts per account name as entered and per
+client address; TOTP and recovery-code attempts per user (the user's second-factor count) and per client
+address; mail code entries per name as entered together with the client address; passkey answers per
+client address; sign-up requests per email address as entered and per client address, the latter apart
+from sign-in's client-address count; "Forgot your password?" requests per client address; and user code
+entries on the device code page per client address, on a count of their own apart from every other
+count. An empty account name or sign-up email address, or one over its maximum under the form request
+limits, SHALL be counted per client address only. An attempt SHALL be counted when it is admitted, so
+that concurrent attempts cannot pass together.
+After five counted failures of a key, the next attempt on it SHALL be refused with 429, without checking
+the password, code or passkey and without sending any email, until a delay has passed since the last
+counted attempt: one second after the fifth, doubling with each further one, up to one minute for an
+account name, a mail code's name or a sign-up's email address, and fifteen minutes for a user's
+second-factor count and a client address, the device code page's included.
+A success SHALL clear the count of the key it succeeded on and SHALL NOT add to the address's, except
+that a right user code SHALL only take back its own entry from the device code page's count. A correct
+password of a user awaiting approval SHALL count as a success; a correct password SHALL NOT clear the
+user's second-factor count; every admitted sign-up request SHALL count as a failure. A user's
+second-factor count SHALL be forgotten only on a success on it or 24 hours after its last counted
+attempt, and the device code page's count only 24 hours after its last counted entry; any other count
 SHALL be forgotten fifteen minutes after its delay has run out. Accounts SHALL NOT be locked.
+Posts of a name alone to the first sign-in page SHALL be counted per client address on a count of their
+own, apart from every other count: at most 30 SHALL be admitted in a minute, counted from the first, and
+a further one SHALL be refused with 429 until that minute has passed. This count SHALL never be taken
+back by a success and SHALL NOT delay a password, code or passkey check.
 
 #### Scenario: Sixth attempt too soon
 - **WHEN** a sixth sign-in for `alice` arrives within one second of the fifth failure
@@ -414,6 +419,26 @@ SHALL be forgotten fifteen minutes after its delay has run out. Accounts SHALL N
 - **WHEN** a 31st name is posted alone to `/login` from one client address within a minute of the first
 - **THEN** it is refused with 429 and a `Retry-After` header, and alice's correct password posted from that address to `/login/password` still signs her in
 
+#### Scenario: Device code guesses
+- **WHEN** a sixth wrong user code arrives at `/device` from one client address within one second of the fifth
+- **THEN** it is refused with 429 without any device authorization being looked up
+
+#### Scenario: Device codes do not slow sign-ins
+- **WHEN** ten wrong user codes arrive at `/device` from one client address, and then alice signs in from that address with her correct password
+- **THEN** her sign-in is not refused with 429
+
+#### Scenario: Device code count kept
+- **WHEN** an hour after ten wrong user codes from one client address another wrong one arrives from it, and then another at once
+- **THEN** the second is refused with 429
+
+#### Scenario: Own right code does not reset
+- **WHEN** after five wrong user codes from one client address a right code of the same address's own pending authorization is entered, and then a wrong one within one second
+- **THEN** the wrong one is refused with 429
+
+#### Scenario: Malformed user code not counted
+- **WHEN** `KDRT-WQPA`, which holds a vowel, is posted to `/device` twenty times from one client address
+- **THEN** none is refused with 429 and none is counted
+
 ### Requirement: Client address
 The client address SHALL be the connection's peer address, unless the peer is in `IDP_TRUSTED_PROXIES`
 (a comma-separated list of addresses and CIDR prefixes, default empty): then it SHALL be the rightmost
@@ -443,14 +468,16 @@ process.
 ### Requirement: Cross-site request forgery
 Every request with a method other than GET, HEAD or OPTIONS to the pages SHALL be refused with 403 when
 the browser marks it as cross-origin (`Sec-Fetch-Site`, or `Origin` not matching the host). The forms that
-act on a session (sign-out, the session card of the account choice, and the consent form) SHALL also carry a token bound
+act on a session (sign-out, the session card of the account choice, the consent form and the device
+confirmation form) SHALL also carry a token bound
 to the browser token, the same for the forms of every application in that browser, and SHALL be refused with 403 without a matching one; a form
 loaded before a sign-in in another tab issued a new browser token SHALL be refused that way, as an
-expired form, except a consent form, which SHALL be answered as the consent page requirement says. The forms of the sign-in page's remembered account (Continue and forget) SHALL also
+expired form, except a consent form and a device confirmation form, which SHALL be answered as the consent
+page and device confirmation page requirements say. The forms of the sign-in page's remembered account (Continue and forget) SHALL also
 carry a token bound to that remembered sign-in's id under a key of the idp, which stays valid while the
 remembered sign-in does, and SHALL be refused with 403 without a matching one. The sign-in,
 second-factor, passkey sign-in, code, "Forgot your
-password?", new-password, resume and sign-up forms, the confirmation of a sign-up link included, SHALL be protected by the cross-origin check only, whether or not the request carries a
+password?", new-password, resume, sign-up and device code forms, the confirmation of a sign-up link included, SHALL be protected by the cross-origin check only, whether or not the request carries a
 session.
 
 #### Scenario: Cross-site post
@@ -501,6 +528,14 @@ session.
 - **WHEN** `POST /oauth2/consent` arrives from the same origin with alice's valid sealed request for `notes`, Allow, and no matching token
 - **THEN** it is refused with 403 and no consent is stored
 
+#### Scenario: Cross-site device code
+- **WHEN** `POST /device` arrives with a right user code and `Sec-Fetch-Site: cross-site`
+- **THEN** it is refused with 403 and no device authorization is looked up
+
+#### Scenario: Device confirmation without its token
+- **WHEN** `POST /device/confirm` arrives from the same origin with Allow for a pending authorization of `kubectl`, from a browser holding a session for `kubectl` other than the one the form names, and no matching token
+- **THEN** it is refused with 403 and the authorization stays pending
+
 ### Requirement: Email delivery
 Email SHALL be sent over SMTP to the server named by the required `IDP_SMTP_URL`: `smtps://` for implicit
 TLS, `smtp://` for STARTTLS, which SHALL be required unless the URL carries `?tls=none`; `tls=none`
@@ -521,8 +556,8 @@ SHALL be logged without codes, tokens, links carrying them, or SMTP credentials.
 Every server-rendered page SHALL be sent with `Cache-Control: no-store`, `Referrer-Policy: no-referrer`,
 `X-Content-Type-Options: nosniff` and a Content-Security-Policy allowing only the idp's own stylesheets,
 images and fonts, no inline style and no framing. It SHALL allow no scripts, except that the pages
-offering a passkey, the pages offering "Remember me", the resume page, the recovery codes page and the code page
-SHALL allow scripts from the idp itself, and no inline script. Without scripts, every
+offering a passkey, the pages offering "Remember me", the resume page, the recovery codes page, the code page and the device
+code page SHALL allow scripts from the idp itself, and no inline script. Without scripts, every
 sign-in method except passkeys SHALL work, "Remember me" SHALL NOT be shown, a resume SHALL lead to the
 password page, and the recovery codes page SHALL work except its copy
 button, which SHALL then not be shown.
@@ -547,26 +582,30 @@ button, which SHALL then not be shown.
 - **WHEN** `/login/resume` or `/login/password-new` is served
 - **THEN** its Content-Security-Policy contains `script-src 'self'` and no `'unsafe-inline'`, and the page loads its script from `/static/remember.js`
 
+#### Scenario: Device code page
+- **WHEN** `/device` is served
+- **THEN** its Content-Security-Policy contains `script-src 'self'` and no `'unsafe-inline'`, and the page loads its script from `/static/code.js`
+
 ### Requirement: Second-factor step
-A user SHALL have a second factor when they have a TOTP secret or at least one passkey. After a successful
-password check or `sign-in` code of such a user, the pending sign-in flow SHALL continue at `/login/mfa`,
-holding the return target, whether or not the return target's effective requirement asks a second
-factor. `/login/mfa` SHALL ask one factor, the user's pick among those it offers: the user's factors of
-the methods of the return target's effective requirement, a TOTP code and every passkey; where the user
+A user SHALL have a second factor when they have a TOTP secret or at least one passkey. After a
+successful password check or `sign-in` code of such a user, the pending sign-in flow SHALL continue at
+`/login/mfa`, holding the return target, whether or not the return target's effective requirement asks
+a second factor.
+`/login/mfa` SHALL ask one factor, the user's pick among those it offers: the user's factors of the
+methods of the return target's effective requirement, a TOTP code and every passkey; where the user
 holds none of those, every factor they hold; and a recovery code while any remains. Where it offers
-passkeys but not the TOTP secret the user holds, it SHALL say that only a passkey is accepted there. It
-SHALL request user verification of a passkey as `preferred`; an answer without it SHALL be accepted as
-the held factor without the kind `passkey_uv`, and where the requirement asks user verification the
-sign-in SHALL continue with the enrolment step. The recovery-code form SHALL be shown in
-place of the other forms, not beside them: when asked for (`?use=recovery`), after a wrong recovery
-code, and when it is the only factor offered; the page SHALL link from one view to the other. A factor it does not offer SHALL be refused
-as wrong. A correct factor SHALL, after a sign-in code, continue with the new-password step, and
-otherwise continue with the confirm code, the enrolment step or the session as those require, adding
-the kind `totp`, `recovery` or `passkey`, and `passkey_uv` besides for a passkey answer carrying user
-verification. A wrong factor SHALL be answered with 401 and no session. A
-pending sign-in flow not valid under the pending sign-in flow rules SHALL create no session;
-`GET /login/mfa` without a valid pending sign-in SHALL serve the step-up where it applies, and SHALL
-otherwise redirect to `/login`.
+passkeys but not the TOTP secret the user holds, it SHALL say that only a passkey is accepted there. A
+factor it does not offer SHALL be refused as wrong. A passkey answer without user verification SHALL be
+accepted as the held factor without the kind `passkey_uv`; where the requirement asks user verification,
+the sign-in SHALL then continue with the enrolment step. The recovery-code form SHALL be shown in place
+of the other forms, not beside them: when asked for (`?use=recovery`), after a wrong recovery code, and
+when it is the only factor offered; the page SHALL link from one view to the other.
+A correct factor SHALL, after a sign-in code, continue with the new-password step, and otherwise
+continue with the confirm code, the enrolment step or the session as those require, adding the kind
+`totp`, `recovery` or `passkey`, and `passkey_uv` besides for a passkey answer carrying user
+verification. A wrong factor SHALL be answered with 401 and no session. A pending sign-in flow not valid
+under the pending sign-in flow rules SHALL create no session; `GET /login/mfa` without a valid pending
+sign-in SHALL serve the step-up where it applies, and SHALL otherwise redirect to `/login`.
 
 #### Scenario: TOTP accepted
 - **WHEN** alice, whose email is verified, after her password posts the current code of her authenticator app to `/login/mfa`
@@ -635,14 +674,13 @@ and only then. The idp SHALL accept the passkey's answer only for a challenge it
 five minutes, for its own relying party ID and origin, from a passkey registered to an active user, when
 the answer carries user verification, and when, at the time the answer arrives, `passkey_first_factor`
 is on and the return target's requirement accepts a passkey alone, decided before any use of the
-passkey is recorded. Acceptance SHALL complete the sign-in
-as sign-in does, with the factor kind `passkey_alone`, without the password and without the
-second-factor step, with the return target the sign-in page was opened with. Every failure SHALL
-produce the same response and create no session. That response, and the page's message when the
-browser reports that no passkey answered, SHALL say that a passkey signs in on its own only with its
-PIN or biometric, and that a security key without a PIN needs one set in the browser's or system's
-security key settings or the password instead, naming no vendor's tool; the page SHALL say the same
-under the passkey sign-in.
+passkey is recorded. Acceptance SHALL complete the sign-in as sign-in does, with the factor kind
+`passkey_alone`, without the password and without the second-factor step, with the return target the
+sign-in page was opened with. Every failure SHALL produce the same response and create no session. That
+response, the page's message when the browser reports that no passkey answered, and the text under the
+passkey sign-in SHALL say that a passkey signs in on its own only with its PIN or biometric, and that a
+security key without a PIN needs one set in the browser's or system's security key settings or the
+password instead, naming no vendor's tool.
 
 #### Scenario: Passwordless
 - **WHEN** `passkey_first_factor` is on, alice chooses "Sign in with a passkey" on `/login` and her device signs the challenge with user verification
@@ -727,10 +765,10 @@ take effect only once a correct code for it has been entered. A secret being set
 only in a set-up state sealed for 5 minutes and bound to its sign-in flow. A wrong code SHALL show the
 same secret again without extending those 5 minutes; a posted state no longer valid SHALL be answered
 with a new secret, saying that the QR code is new. The page SHALL name what an authenticator app is
-and show the key as text in groups of four characters. A code SHALL be accepted for the current
-step and the one before and after, and only for a step later than the last one accepted for the user, so that no code is accepted twice, also not by concurrent requests. The secret's last use SHALL be the start
-of the last accepted step once that step is later than the one after the step in which the secret was
-added, and none before.
+and show the key as text in groups of four characters. A code SHALL be accepted for the current step and
+the one before and after, and only for a step later than the last one accepted for the user, concurrent
+requests included. The secret's last use SHALL be the start of the last accepted step once that step is
+later than the one after the step in which the secret was added, and none before.
 
 #### Scenario: Replay
 - **WHEN** a code that was accepted at `/login/mfa` is entered again in the same 30 seconds
@@ -938,23 +976,23 @@ same.
 
 ### Requirement: Step-up
 `GET /login/mfa` with a `return` target and no valid pending sign-in SHALL serve the step-up for that
-target, taken under the return target rules, of the browser's session for the target's application;
-the browser's sessions for other applications SHALL NOT be stepped up or consulted, and without a
-session for that application the response SHALL redirect to `/login` with the target. What the target needs SHALL be its
-effective requirement under the `oidc` capability: for an authorization request its client's, with
-`mfa` from its `acr_values`, and for any other target the server's sign-in setting. Where the session's
-stored factor kinds meet it, the response SHALL redirect to the target. Otherwise the page SHALL offer
-exactly the user's factors that would count: a TOTP code and a recovery code while any remains, while
-`totp` is among the requirement's methods, and the passkeys, while `passkey` is, asked with user
-verification `required` where the requirement asks it; where the user has none, the response SHALL
-redirect to the target. It SHALL say what the application requires, a passkey where it
-offers only passkeys, naming the administration for the built-in admin client's authorization request, and SHALL
-offer signing in again through `/login`. `POST /login/mfa` SHALL decide what is needed again in the
-same way. A correct factor SHALL complete the step-up on the same session, keeping its id and its
-authentication time, its methods becoming those it held together with the factor's and its factor
-kinds those it held with the factor's kind added, under a new browser token as a sign-in issues, and
-SHALL redirect to the target. The step-up SHALL require the session to hold `password`. A passkey answer SHALL be accepted only for a challenge the step-up issued to that
-session. A wrong factor SHALL be answered with 401 and change nothing. The step-up SHALL be
+target, taken under the return target rules, of the browser's session for the target's application.
+The browser's sessions for other applications SHALL NOT be stepped up or consulted; without a session
+for the target's application the response SHALL redirect to `/login` with the target.
+What the target needs SHALL be its effective requirement under the `oidc` capability: for an
+authorization request its client's, with `mfa` from its `acr_values`, and for any other target the
+server's sign-in setting. Where the session's stored factor kinds meet it, the response SHALL redirect to
+the target. Otherwise the page SHALL offer exactly the user's factors that would count: a TOTP code and
+a recovery code while any remains, while `totp` is among the requirement's methods, and the passkeys
+while `passkey` is; where the user has none, the response SHALL redirect to the target. The page SHALL
+say what the application requires, a passkey where it offers only passkeys, naming the administration
+for the built-in admin client's authorization request, and SHALL offer signing in again through
+`/login`. `POST /login/mfa` SHALL decide what is needed again in the same way.
+The step-up SHALL require the session to hold `password`. A passkey answer SHALL be accepted only for a
+challenge the step-up issued to that session. A correct factor SHALL complete the step-up on the same
+session, keeping its id and its authentication time, adding the factor's methods to its methods and the
+factor's kind to its factor kinds, under a new browser token as a sign-in issues, and SHALL redirect to
+the target. A wrong factor SHALL be answered with 401 and change nothing. The step-up SHALL be
 throttled, counted and audited as the second-factor step; a completed step-up SHALL be counted and
 audited as a completed sign-in, its event marked as a step-up.
 
@@ -1004,19 +1042,22 @@ audited as a completed sign-in, its event marked as a step-up.
 
 ### Requirement: Client band
 A page of the sign-in flow SHALL begin its card, above everything else in it, with a band naming the
-client when the page continues an authorization request, being that request on `/oauth2/authorize`, the
-request a consent form carries, or carrying it as its return target, and the request names a client and one of that client's registered
-redirect URIs, as the authorization endpoint identifies them at the time the page is served. Any other
-page, the sign-out pages, the page reporting an internal error, and a page whose request names the
-built-in admin client SHALL show no band; a band whose client cannot be read SHALL be left out and the
-page served otherwise unchanged. The band SHALL show the client's logo, or a generic application icon
-when it has none, then the client's display name on one line, cut with an ellipsis when it does not
-fit, and no other visible text; it SHALL be no link. Assistive technology SHALL read it as "Creating an
-account for" followed by the name on the sign-up pages and as "Signing in to" followed by the name on
-every other page, the logo being decorative. The band SHALL take no colour from the page's theme, and
-the theme's logo SHALL stay in the page header. The name SHALL reach the page only as escaped text, and
-the logo only as an image at the client's host-relative logo URL, under the pages' unchanged
-Content-Security-Policy.
+client when the page continues:
+an authorization request (that request on `/oauth2/authorize`, the request a consent form carries, or a
+page carrying it as its return target) that names a client and one of that client's registered redirect
+URIs, as the authorization endpoint identifies them when the page is served; or a device confirmation
+(the device confirmation page, a page answering its form, or a page carrying the confirmation as its
+return target) of a device authorization stored and unexpired when the page is served.
+Any other page, the sign-out pages, the page reporting an internal error, and a page whose request names
+the built-in admin client SHALL show no band. A band whose client cannot be read SHALL be left out, the
+page served otherwise unchanged.
+The band SHALL show the client's logo, or a generic application icon when it has none, then the
+client's display name on one line, cut with an ellipsis when it does not fit, and no other visible
+text; it SHALL be no link. Assistive technology SHALL read it as "Creating an account for" and the name
+on the sign-up pages and as "Signing in to" and the name on every other page, the logo being
+decorative. The band SHALL take no colour from the page's theme; the theme's logo SHALL stay in the
+page header. The name SHALL reach the page only as escaped text, and the logo only as an image at the
+client's host-relative logo URL, under the pages' unchanged Content-Security-Policy.
 
 #### Scenario: Client with a logo
 - **WHEN** `/login?return=/oauth2/authorize?client_id=jellyfin&redirect_uri=https://jellyfin.example/sso/cb…` is served, `jellyfin` has the built-in logo `jellyfin` and `https://jellyfin.example/sso/cb` is one of its redirect URIs
@@ -1061,6 +1102,14 @@ Content-Security-Policy.
 #### Scenario: Consent pages
 - **WHEN** the consent page for jellyfin's validated request is served, and its post is answered with the 403 page because the gate now refuses
 - **THEN** both pages show the band for `Jellyfin`, read as "Signing in to Jellyfin"
+
+#### Scenario: Device sign-in
+- **WHEN** alice enters a right user code of `kubectl`, named `kubectl`, and is sent to `/login?return=/device/confirm?id=…`, then to `/login/mfa`, then to the confirmation page
+- **THEN** each of these pages shows the band for `kubectl`, read as "Signing in to kubectl"
+
+#### Scenario: Device code page
+- **WHEN** `/device` is served, with or without `user_code`
+- **THEN** the page shows no band
 
 ### Requirement: Email change notice
 When a user's email is changed, the idp SHALL mail the old address that the account's email was changed,
@@ -1115,17 +1164,18 @@ it, and `another=1` when its first page had that.
 
 ### Requirement: Mail code
 A mail code SHALL be eight random characters, lower-case letters and digits without `0`, `1`, `i`, `l`
-and `o`, the first a letter, written as two groups of four joined by a dash (`kp7m-x2ae`); mailed to the user's address and stored only as an HMAC under a
-key derived from the key encryption key, bound to the flow that asked for it, its purpose, the user and
-the address. It SHALL be valid for 10 minutes, only for that flow and its purpose (`sign-in`, `confirm`
-or `second-factor`, never one in place of another), only while the user is active, the address is the
-one it was sent to and the user's credential stamp is unchanged. A flow SHALL hold at most one code: a
-new one replaces it. A correct code SHALL be used up by a conditional update, so that it is accepted
-once, and SHALL mark the address verified. An entry SHALL be compared without case, white space and dashes. An entry starting with a digit SHALL
-be refused as wrong without being counted or compared. Every other entry SHALL be counted before the code is compared,
-so that at most five entries are ever compared, parallel ones included; the fifth wrong entry SHALL end
-the flow's code. A change of
-the user's address, a password write and the ending of the user's sessions SHALL end the user's codes.
+and `o`, the first a letter, written as two groups of four joined by a dash (`kp7m-x2ae`). It SHALL be
+mailed to the user's address and stored only as an HMAC under a key derived from the key encryption
+key, bound to the flow that asked for it, its purpose, the user and the address. It SHALL be valid for
+10 minutes, only for that flow and its purpose (`sign-in`, `confirm` or `second-factor`, never one in
+place of another), only while the user is active, the address is the one it was sent to and the user's
+credential stamp is unchanged. A flow SHALL hold at most one code: a new one replaces it. A correct code
+SHALL be accepted once, parallel posts included, and SHALL mark the address verified.
+An entry SHALL be compared without case, white space and dashes. An entry starting with a digit SHALL
+be refused as wrong without being counted or compared. Every other entry SHALL be counted before the
+code is compared; at most five entries SHALL ever be compared, parallel ones included, and the fifth
+wrong entry SHALL end the flow's code. A change of the user's address, a password write and the ending
+of the user's sessions SHALL end the user's codes.
 Sends SHALL be capped: `sign-in` codes at one a minute and five a day per user and client address,
 twenty a day per user and ten an hour per client address; `confirm` and `second-factor` codes each at
 one per 30 seconds and thirty a day per user. A capped send SHALL send nothing and leave the response
@@ -1165,25 +1215,24 @@ SHALL NOT be logged. Each send SHALL record a `signin.code.send` event naming it
 - **THEN** the five entries are refused without being counted, and the correct code is accepted
 
 ### Requirement: Code step
-`/login/code` SHALL say "Check your email", without naming the address and without saying why the code
-is asked or how long it is valid, so that the page is the same whatever asked for the code and whether
-or not an account has the name. It SHALL take the code in two fields of four characters joined by a dash, both posted as `code` and joined
-by the server, the first also taking a whole code; its script SHALL spread a pasted or autofilled code
-over both fields and drop a digit typed first. It SHALL offer sending a new code and offer a way back
-to `/login`: the flow's name as the chip of the sign-in page wording where the flow holds a name, and
-"Cancel" otherwise. It SHALL work without scripts. An empty code SHALL be answered with 401 and not
-counted; a code starting with a digit SHALL be answered with 401, not counted, and an error saying that the
-code from the mail starts with a letter. A wrong code SHALL be answered with 401, no session and an error saying that a code is valid
-for 10 minutes. A correct `sign-in` code SHALL continue with the second-factor step for
-a user with a second factor and otherwise with the new-password step; a correct `confirm` code SHALL
-continue with the enrolment step where it applies, else complete the sign-in with the methods and factor
-kinds of the flow's earlier steps; a correct
-`second-factor` code SHALL add the kind `mail` and the method `mail` and complete the sign-in. A
-`second-factor` code SHALL be refused, and the flow ended, while the effective requirement of the flow's
-return target does not accept the mail fallback, and a flow of a passkey
-alone SHALL end at its `confirm` code while passkeys cannot sign in on their own. Sending a new code
-SHALL answer with the same page and notice whether or not a mail went out; beyond 30 requests a minute
-from one client address it SHALL start nothing.
+`/login/code` SHALL be the same page, but for the name on its chip, whatever asked for the code and
+whether or not an account has the name: it SHALL say "Check your email", without naming the address and
+without saying why the code is asked or how long it is valid. It SHALL take the code in two fields of
+four characters joined by a dash, both posted as `code` and joined by the server, the first also taking
+a whole code; its script SHALL spread a pasted or autofilled code over both fields and drop a digit typed
+first. It SHALL offer sending a new code and a way back to `/login`: the flow's name as the chip of the
+sign-in page wording where the flow holds a name, and "Cancel" otherwise. It SHALL work without scripts.
+An empty code SHALL be answered with 401 and not counted. A code starting with a digit SHALL be answered
+with 401, not counted, and an error saying that the code from the mail starts with a letter. A wrong
+code SHALL be answered with 401, no session and an error saying that a code is valid for 10 minutes.
+A correct `sign-in` code SHALL continue with the second-factor step for a user with a second factor and
+otherwise with the new-password step. A correct `confirm` code SHALL continue with the enrolment step
+where it applies, else complete the sign-in with the methods and factor kinds of the flow's earlier
+steps. A correct `second-factor` code SHALL add the kind `mail` and the method `mail` and complete the
+sign-in; it SHALL be refused, and the flow ended, while the effective requirement of the flow's return
+target does not accept the mail fallback.
+Sending a new code SHALL answer with the same page and notice whether or not a mail went out; beyond 30
+requests a minute from one client address it SHALL start nothing.
 
 #### Scenario: Code then new password
 - **WHEN** carl, who has no password and no second factor, posts the correct `sign-in` code
@@ -1258,8 +1307,9 @@ with 400 and write nothing.
 ### Requirement: Email verification by code
 A user's address SHALL become verified only through a sign-up link or a correct mail code. A sign-in
 completed for a user whose address is not verified SHALL create no session, mail a `confirm` code and
-continue with the code step. For a flow begun by a passkey alone, the code SHALL be accepted only while
-passkeys may sign in on their own, decided before the code is used.
+continue with the code step. For a flow begun by a passkey alone, the `confirm` code SHALL be accepted
+only while passkeys may sign in on their own, decided before the code is used; otherwise the flow SHALL
+end.
 
 #### Scenario: Verified by the code
 - **WHEN** no second factor is required and bob, whose email is not verified and who holds no second factor, posts his password and then the `confirm` code
@@ -1272,85 +1322,39 @@ passkeys may sign in on their own, decided before the code is used.
 ### Requirement: Code window
 A user's unverified address SHALL be able to receive `sign-in` codes, while the account has no password,
 for 7 days after an administrator created the user, changed the user's email or sent the user a sign-in.
-"Forgot your password?" SHALL mail only verified addresses.
 
 #### Scenario: Window opened by Send sign-in
 - **WHEN** carl was created ten days ago, his address unverified, and an administrator sends him a sign-in
 - **THEN** posting `carl` alone to `/login` mails him a `sign-in` code
 
-### Requirement: Password set ends other sign-ins
-A password chosen in the sign-in flow, a factor added or replaced in the sign-in flow, a factor removed or a set of recovery codes issued in My profile, and an administrator's deletion of a password or removal of second factors SHALL end the user's other sessions, those of the
-same browser for other applications included, the user's remembered sign-ins except the one the browser
-making the change holds, every grant of the user made with `offline_access`, and
-the user's mail codes, SHALL forget the user's known networks except the network the change is made from,
-and SHALL mail the user that the sign-in settings changed, naming no secret. The
-session making the change, or the session the sign-in makes, SHALL stay, and so SHALL that browser's
-remembered sign-in; an administrator's change keeps no session, no remembered sign-in and no known network of the user. A removal that
-removes nothing SHALL end nothing and mail nothing.
-
-#### Scenario: Forgot ends other sessions
-- **WHEN** alice, signed in on her laptop and with `offline_access` in `wiki`, chooses a new password after "Forgot your password?" on her phone
-- **THEN** the laptop's session ends, `wiki`'s next refresh is refused with `invalid_grant`, the phone holds a session, and alice is mailed that her sign-in settings changed
-
-#### Scenario: Administrator deletes the password
-- **WHEN** carol deletes the password of alice, who is signed in on her laptop
-- **THEN** the laptop's session ends and alice is mailed that her sign-in settings changed
-
-#### Scenario: Factor added ends other sessions
-- **WHEN** alice, signed in on her laptop, adds a passkey in a sign-in on her phone
-- **THEN** the laptop's session ends, the phone holds a session, and alice is mailed that her sign-in settings changed
-
-#### Scenario: Removal in My profile
-- **WHEN** alice, signed in on her laptop, removes her authenticator app in My profile on her phone with a recent proof
-- **THEN** the laptop's session ends, the phone's session stays, and alice is mailed that her sign-in settings changed
-
-#### Scenario: Same browser, other application
-- **WHEN** alice, whose browser holds sessions for My profile and for the admin app, removes a passkey in My profile with a recent proof
-- **THEN** her session for My profile stays, and her session for the admin app and the admin session made from it have ended
-
-#### Scenario: New recovery codes
-- **WHEN** alice, signed in on her laptop, issues a new set of recovery codes in My profile on her phone with a recent proof
-- **THEN** the laptop's session ends, the phone's session stays, and alice is mailed that her sign-in settings changed
-
-#### Scenario: Other browsers forget
-- **WHEN** alice is remembered on her laptop and on her phone, and chooses a new password after "Forgot your password?" on her phone
-- **THEN** her laptop's remembered sign-in has ended and her phone's is still valid
-
-#### Scenario: Administrator's change forgets everywhere
-- **WHEN** carol removes the second factors of alice, who is remembered on her laptop
-- **THEN** alice's remembered sign-in on her laptop has ended
-
-#### Scenario: Known networks forgotten
-- **WHEN** alice knows her home and office networks and removes her authenticator app in My profile from home
-- **THEN** her home network is still known and her office network is not
-
-#### Scenario: Administrator's change forgets every network
-- **WHEN** carol deletes the password of alice, who knows two networks
-- **THEN** alice knows no network
-
 ### Requirement: Enrolment step
-A sign-in SHALL add, after the first factor, the held factor the second-factor step asked and a
-password the flow asks for, and before its session, a second factor where the flow's factor kinds do not meet the
-effective requirement of its return target: a choice among the requirement's methods of an
-authenticator app and a passkey, the passkey with user verification where the requirement asks it,
-and, while the requirement accepts the mail fallback and the user holds no factor that counts for it,
-"Email me a code instead", which mails a `second-factor` code and completes the sign-in with it, unless
-a recent mail code counts in its place. It SHALL also add what an enrolment link names while that
-method is among the server's `second_factor_methods`, `second-factor` offering the same choices as a
-requirement that asks a second factor, and after a recovery code SHALL offer a replacement among the
-requirement's methods, which the user MAY decline when the requirement is met. A password SHALL be
-added first where an enrolment link names it, or where the user has none and the user has no passkey
-or the return target's requirement accepts no passkey alone. Nothing SHALL be enrolled before every
-earlier step passed. The choices SHALL be posted, never followed by a link. A new authenticator SHALL
-replace the user's TOTP secret; a passkey SHALL never be removed by the flow. The step SHALL name what
-it adds in its page title and heading alike, in plain words ("Set up two-step sign-in", "Add a
-passkey"); declining an optional replacement ("Skip, sign me in") and ending the sign-in ("Stop
-signing in") SHALL be labelled apart. Adding a factor SHALL create the session with the factor's kind
-added, recording the factor as proved; the user's first second factor SHALL issue a set of recovery
-codes, shown once after it. A passkey added without user verification SHALL be followed by the advice
-to give the key a PIN to sign in with it alone, only while `passkey_first_factor` is on. A sign-in whose
-flow does not meet the requirement and has nothing to offer SHALL create no session and SHALL show a
-short page saying that this account cannot sign in to the application, with a way back to `/login`.
+A sign-in SHALL add a second factor, after the first factor, the held factor the second-factor step
+asked and a password the flow asks for, and before its session, where the flow's factor kinds do not
+meet the effective requirement of its return target and no recent mail code counts in its place. The
+step SHALL offer a choice among the requirement's methods of an authenticator app and a passkey, the
+passkey with user verification where the requirement asks it. While the requirement accepts the mail
+fallback and the user holds no factor that counts for it, the step SHALL also offer "Email me a code
+instead", which mails a `second-factor` code and completes the sign-in with it.
+
+A sign-in SHALL also add what an enrolment link names while that method is among the server's
+`second_factor_methods`, `second-factor` offering the same choices as a requirement that asks a second
+factor. After a recovery code it SHALL offer a replacement among the requirement's methods, which the
+user MAY decline when the requirement is met. A password SHALL be added first where an enrolment link
+names it, or where the user has none and the user has no passkey or the return target's requirement
+accepts no passkey alone.
+
+Nothing SHALL be enrolled before every earlier step passed. The choices SHALL be posted, never followed
+by a link. A new authenticator SHALL replace the user's TOTP secret; the flow SHALL never remove a
+passkey. The step's page title and heading SHALL both name what it adds in plain words ("Set up
+two-step sign-in", "Add a passkey"). Declining an optional replacement ("Skip, sign me in") and ending
+the sign-in ("Stop signing in") SHALL be labelled apart.
+
+Adding a factor SHALL create the session with the factor's kind added, recording the factor as proved.
+The user's first second factor SHALL issue a set of recovery codes, shown once after it. While
+`passkey_first_factor` is on, a passkey added without user verification SHALL be followed by the
+advice to give the key a PIN to sign in with it alone. A sign-in whose flow does not meet the
+requirement and has nothing to offer SHALL create no session and SHALL show a short page saying that
+this account cannot sign in to the application, with a way back to `/login`.
 
 #### Scenario: Second factor required
 - **WHEN** a second factor is required with `second_factor_methods` `[totp, passkey]`, and alice, who has only a password and a verified address, signs in for crm and passes the confirm code
@@ -1409,12 +1413,16 @@ short page saying that this account cannot sign in to the application, with a wa
 - **THEN** no PIN advice is shown
 
 ### Requirement: Confirm code before enrolment
-A sign-in SHALL require a correct `confirm` code before its enrolment step when the address is not
-verified and when a user who proved only a password is about to add a first second factor, and, after a
-recovery code, before its session, its password write or its enrolment step, whatever the sign-in
-adds; unless the flow accepted a mail code within the last 5 minutes. Where "Email me a code instead" is among the
-choices, the `confirm` code a first second factor after a password alone requires SHALL be sent only
-once the user chooses an authenticator app or a passkey.
+Unless the flow accepted a mail code within the last 5 minutes, a sign-in SHALL require a correct
+`confirm` code:
+- before its enrolment step, when the address is not verified;
+- before its enrolment step, when a user who proved only a password is about to add a first second
+  factor;
+- after a recovery code, before its session, its password write or its enrolment step, whatever the
+  sign-in adds.
+
+Where "Email me a code instead" is among the choices, the `confirm` code for a first second factor
+after a password alone SHALL be sent only once the user chooses an authenticator app or a passkey.
 
 #### Scenario: Password alone, first factor
 - **WHEN** a second factor is required with `second_factor_methods` `[totp, passkey]`, and alice, who has only a password, posts her password
@@ -1438,18 +1446,21 @@ once the user chooses an authenticator app or a passkey.
 
 ### Requirement: Enrolment links
 `GET /login?enrol=` with `password`, `totp`, `passkey`, `second-factor` or `proof` SHALL serve the first
-sign-in page and change nothing; while the browser holds a session for the return target's application
-it SHALL show that session's user's name as the chip of the sign-in page wording, leading where
-"Cancel" leads, in place of the name field. In place of the sign-in page's heading, message and
-sign-up link its heading SHALL say what the link is for ("Change your password", "Confirm it's you",
-…), with no sentence under it. Its form SHALL start a sign-in that asks the first factor and one held factor as
-always, then adds what the link names where its method is among the server's `second_factor_methods`,
-then makes the session for the return target's application as a sign-in does. `proof` ("Confirm it's
-you") SHALL add nothing beyond what the sign-in itself requires: the session records the held factor
-proved; after a recovery code, the time of the `confirm` code that
-followed it. With a session for the return target's application, the flow SHALL be completed only by
-that session's user: another user's correct password or passkey SHALL be refused as a wrong one. A
-session for another application SHALL neither lock the flow nor be changed by it.
+sign-in page and change nothing. While the browser holds a session for the return target's
+application, the page SHALL show that session's user's name as the chip of the sign-in page wording,
+leading where "Cancel" leads, in place of the name field. In place of the sign-in page's heading,
+message and sign-up link, its heading SHALL say what the link is for ("Change your password", "Confirm
+it's you", …), with no sentence under it.
+
+Its form SHALL start a sign-in that asks the first factor and one held factor as always, then adds what
+the link names where its method is among the server's `second_factor_methods`, then makes the session
+for the return target's application as a sign-in does. `proof` ("Confirm it's you") SHALL add nothing
+beyond what the sign-in itself requires: the session records the held factor proved or, after a
+recovery code, the time of the `confirm` code that followed it.
+
+With a session for the return target's application, only that session's user SHALL complete the flow:
+another user's correct password or passkey SHALL be refused as a wrong one. A session for another
+application SHALL neither lock the flow nor be changed by it.
 
 #### Scenario: Change password
 - **WHEN** alice, signed in, opens `/login?enrol=password&return=/profile/security` and posts her password and new password
@@ -1481,17 +1492,18 @@ session for another application SHALL neither lock the flow nor be changed by it
 
 ### Requirement: Page top bar
 Every server-rendered page SHALL begin with a top bar across the window's full width, drawn to the same
-written values as the profile and admin apps' top bar: height, padding, bottom border, opaque background,
-no shadow. Its left SHALL hold the brand the theming capability defines, linking to `/`. When a page of the
-sign-in flow is rendered for a browser holding a valid session for the page's application, that of its
-return target, that of the client of the request a consent form carries, or for the session the
-response makes, its right SHALL hold
-the user's avatar, or else their initials, and display name as one control that opens, without script, a
+written values as the profile and admin apps' top bar: height, padding, bottom border, opaque
+background, no shadow. Its left SHALL hold the brand the theming capability defines, linking to `/`.
+
+Its right SHALL hold an account menu when a page of the sign-in flow is rendered for a browser holding
+a valid session for the page's application (that of its return target, or that of the client of the
+request a consent form carries), or for the session the response makes. The account menu SHALL be the
+user's avatar, or else their initials, and display name as one control that opens, without script, a
 menu offering "My profile" (`/profile/`) and "Sign out" (`/logout`, carrying the page's return target
-when it has one); otherwise, and on the attributions page,
-which is the same for every visitor, the right SHALL be empty. The
-card SHALL stay below the bar, the client band inside the card; on a narrow window the card SHALL start
-directly below the bar.
+when it has one). Otherwise, and on the attributions page, the top bar SHALL hold no account menu.
+
+The card SHALL stay below the bar, the client band inside the card; on a narrow window the card SHALL
+start directly below the bar.
 
 #### Scenario: Signed out
 - **WHEN** `/login` is served to a request without a session
@@ -1535,13 +1547,12 @@ with the error colour.
 - **THEN** the error stands below the heading and no field is marked invalid
 
 ### Requirement: Recent mail code counts
-A correct `sign-in` or `confirm` code accepted in the flow SHALL count as the second factor `mail` where
-the enrolment step would offer "Email me a code instead" because the flow's factor kinds do not meet the
-effective requirement of its return target, until 5 minutes after the code was accepted, and only while
-the user has chosen no factor to add, the flow follows no enrolment link but "Confirm it's you", and no
-recovery code was used in it: the
-sign-in SHALL then add the kind `mail` and the method `mail` and complete without the enrolment step and
-without mailing a `second-factor` code. A flow that has not accepted a code in it SHALL NOT count one.
+A correct `sign-in` or `confirm` code accepted in the flow SHALL count as the second factor `mail`, for
+5 minutes after it was accepted, where the enrolment step would offer "Email me a code instead"
+because the flow's factor kinds do not meet the effective requirement of its return target. It SHALL
+count only while the user has chosen no factor to add, the flow follows no enrolment link other than
+"Confirm it's you", and no recovery code was used in it. The sign-in SHALL then add the kind `mail` and
+the method `mail` and complete without the enrolment step and without mailing a `second-factor` code.
 After 5 minutes the flow SHALL continue as it would without the code.
 
 #### Scenario: Password chosen after a sign-in code
@@ -1592,10 +1603,11 @@ After 5 minutes the flow SHALL continue as it would without the code.
 Every session SHALL be for exactly one application: a client, the admin app (the built-in client
 `idp-admin`), or My profile. The application of a return target SHALL be the client named by
 `client_id` when the target is an authorization request (`/oauth2/authorize?…`) of a known client, the
-admin app for `idp-admin`, and My profile for every other target. A sign-in, a step-up, an enrolment
+admin app for `idp-admin`, the client of the device authorization when the target is a device
+confirmation (`/device/confirm?id=…`) of a stored, unexpired one, and My profile for every other target. A sign-in, a step-up, an enrolment
 link and `/logout` SHALL act on the browser's session for the application of their return target;
 `/`, `/profile/` and `/api/me/` on the session for My profile; the authorization endpoint on the session
-for its client. A session SHALL NOT be used for another application: a browser without a session for
+for its client; the device confirmation on the session for its authorization's client. A session SHALL NOT be used for another application: a browser without a session for
 an application SHALL be treated as signed out there, whatever other sessions it holds.
 
 #### Scenario: My profile does not open the wiki
@@ -1614,25 +1626,38 @@ an application SHALL be treated as signed out there, whatever other sessions it 
 - **WHEN** alice signs in at `/login?return=/oauth2/authorize?client_id=nosuch…`
 - **THEN** the session made is for My profile
 
+#### Scenario: Device confirmation
+- **WHEN** bob, holding a session for My profile only, enters a right user code of `kubectl` at `/device` and signs in at the page he is sent to
+- **THEN** his browser holds a session for My profile and one for `kubectl`
+
+#### Scenario: Unknown device authorization in the return target
+- **WHEN** alice signs in at `/login?return=/device/confirm?id=` followed by an id no device authorization has
+- **THEN** the session made is for My profile
+
 ### Requirement: Sign-in page wording
 The server-rendered sign-in, sign-up and notice pages SHALL say what is asked or shown by what they
-show: one heading, the controls of one question, and no explanatory sentence under the heading, except
-one short sentence for what the page cannot show (that only a passkey is accepted where a held factor
-is left out, what an application requires of a signed-in user). A page that continues a flow for a
-known name SHALL show that name at the top of the card as a chip, a link holding the name's initial and
-the name, leading where the page's way back leads, which it replaces, and named to assistive technology
-by "Not" and the name, or "Cancel" and the name where the way back leaves for the return target (an
-enrolment link of a signed-in user); a chip without a name SHALL read "Back". Every icon SHALL be
-hidden from assistive technology beside visible words, or carry an accessible name of its own. Further
+show: one heading, the controls of one question, and no explanatory sentence under the heading. The
+only exception SHALL be one short sentence for what the page cannot show (that only a passkey is
+accepted where a held factor is left out, what an application requires of a signed-in user). Further
 detail SHALL be given only in the page's error or notice, or in an accessible name where assistive
-technology needs words the eye does not. The primary action SHALL be the full-width button under the
-input, and a code field SHALL be as wide as that button and show a faint example of its format as
-its placeholder, an authenticator code SHALL be taken in six boxes of one digit, falling back to one
-field without script, except on the account choice, which has no input and no such button: its cards are its controls,
-and it SHALL NOT show the theme's message; and except on the consent page, which has no input,
-whose Deny and Allow share one row, and whose heading is read only by assistive technology.
+technology needs words the eye does not. Every icon SHALL be hidden from assistive technology beside
+visible words, or carry an accessible name of its own.
 
-The second-factor page SHALL show, beside its heading "Confirm it's you", a decorative mark naming the proof it asks for: a phone for the authenticator app's code, a fingerprint where it asks only for a passkey, a shield for a recovery code or when no factor is accepted.
+A page that continues a flow for a known name SHALL show that name at the top of the card as a chip: a
+link holding the name's initial and the name, leading where the page's way back leads, which it
+replaces. The chip SHALL be named to assistive technology by "Not" and the name, or by "Cancel" and the
+name where the way back leaves for the return target (an enrolment link of a signed-in user). A chip
+without a name SHALL read "Back".
+
+The primary action SHALL be the full-width button under the input. A code field SHALL be as wide as
+that button and show a faint example of its format as its placeholder. An authenticator code SHALL be
+taken in six boxes of one digit, falling back to one field without script. The account choice and the
+consent page, which have no input, SHALL instead follow "Account choice on the sign-in page" and
+"Consent page".
+
+The second-factor page SHALL show, beside its heading "Confirm it's you", a decorative mark naming the
+proof it asks for: a phone for the authenticator app's code, a fingerprint where it asks only for a
+passkey, a shield for a recovery code or when no factor is accepted.
 
 #### Scenario: Name as a chip
 - **WHEN** the password page is served for `alice` with the return target `/profile/`
@@ -1694,19 +1719,24 @@ The second-factor page SHALL show, beside its heading "Confirm it's you", a deco
 `/login`, `/login/password` and `/login/password-new` SHALL offer a checkbox "Remember me", unticked
 unless the pending sign-in flow holds the choice; the pages of an enrolment link's flow SHALL NOT offer
 it. The box SHALL be rendered hidden and shown only by the page's script where it can hold a browser
-key; without that, the page SHALL say nothing about it. Every form of these pages that starts or
-completes a sign-in, the passkey sign-in included, SHALL carry the choice and, once the browser key is
-ready, the browser's public key and the device value. The idp SHALL accept a posted public key only when it decodes to at most
-91 bytes forming an SPKI encoding of a point on P-256, decided before it enters the flow, and SHALL
-otherwise treat the post as carrying no key; it SHALL accept a posted device value only when it is 43
-base64url characters decoding to 32 bytes. The choice last posted SHALL be kept in the pending sign-in
-flow until the sign-in completes, with the last accepted key and the device value posted beside that key; a post with the choice and no key SHALL keep the key and device value the flow holds. A
-sign-in completed with the choice, a key and a device value SHALL, in the transaction that makes its session, end the
-browser's remembered sign-in, whoever's, and make the browser's remembered sign-in from that session,
-without the factor kind `mail` and the method `mail`, holding that key and the device value's keyed hash; when the user then holds more
-than 20 remembered sign-ins, the least recently used SHALL end. A sign-in completed without the choice,
-without a key or without a device value SHALL make its session alone and SHALL leave the browser's remembered sign-in,
-whoever's, as it is. A sign-in that makes no session SHALL make no remembered sign-in.
+key; otherwise the page SHALL say nothing about it. Every form of these pages that starts or completes
+a sign-in, the passkey sign-in included, SHALL carry the choice and, once the browser key is ready, the
+browser's public key and the device value.
+
+The idp SHALL accept a posted public key only when it decodes to at most 91 bytes forming an SPKI
+encoding of a point on P-256, decided before it enters the flow, and SHALL otherwise treat the post as
+carrying no key. It SHALL accept a posted device value only when it is 43 base64url characters
+decoding to 32 bytes. The pending sign-in flow SHALL keep, until the sign-in completes, the choice last
+posted, the last accepted key and the device value posted beside that key; a post with the choice and
+no key SHALL keep the key and device value the flow holds.
+
+A sign-in completed with the choice, a key and a device value SHALL, in the transaction that makes its
+session, end the browser's remembered sign-in, whoever's, and make the browser's remembered sign-in
+from that session, without the factor kind `mail` and the method `mail`, holding that key and the
+device value's keyed hash. When the user then holds more than 20 remembered sign-ins, the least
+recently used SHALL end. Any other completed sign-in SHALL make its session alone and SHALL leave the
+browser's remembered sign-in, whoever's, as it is. A sign-in that makes no session SHALL make no
+remembered sign-in.
 
 #### Scenario: Off by default
 - **WHEN** `/login` is served to a browser that holds no pending sign-in flow
@@ -1806,24 +1836,29 @@ verifying. No private key SHALL leave the browser or be stored by the idp.
 ### Requirement: Remembered sign-in
 A browser SHALL hold at most one remembered sign-in, named by a cookie `__Host-idp_remember` (host-only,
 `Path=/`, Secure, HttpOnly, SameSite=Lax) that holds the remembered sign-in's id sealed under the key
-encryption key and lasts 30 days; whenever the remembered sign-in is resumed, the same value SHALL be sent
-again with a new lifetime of 30 days. The cookie SHALL NOT sign anyone in by itself: a remembered sign-in
-SHALL be used only through a resume signed by the key it was made with. A remembered sign-in SHALL record
-its user, the methods, factor kinds, authentication time and proof time of the sign-in that made it, the
-factor kinds upgrades add, the browser's public key, the device value's keyed hash (HMAC-SHA-256 under
-the key encryption key's purpose `idp/remember-device` of the remembered sign-in's id and the device
-value, never the value), when it was made and last resumed, and the client
-address and user agent of its last use. It SHALL be valid while its user is active and not expired, and
-it SHALL end 30 days after it was made or last resumed, with no maximum age; when its user is no longer
-active or is deleted; when it was made by a passkey alone and passkeys may no longer sign in on their
-own, at the moment that is switched off; when it is forgotten; when a resume's signature fails; when a
-resume's device or network check fails; when a
-sign-in with "Remember me" in its browser replaces it or the user's cap of 20 drops it; and under the
-rules on credential changes. An ended remembered sign-in SHALL NOT become valid again. A remembered
-sign-in SHALL be resumable only while it is valid and its user's email is verified. A cookie that names
-no valid remembered sign-in SHALL be cleared by a page that reads it and SHALL otherwise be ignored.
-Ended remembered sign-ins, those of expired users, and expired challenges SHALL be deleted by the
-periodic purge.
+encryption key and lasts 30 days. Whenever the remembered sign-in is resumed, the same value SHALL be
+sent again with a new lifetime of 30 days. The cookie SHALL NOT sign anyone in by itself: a remembered
+sign-in SHALL be used only through a resume signed by the key it was made with.
+
+A remembered sign-in SHALL record its user; the methods, factor kinds, authentication time and proof
+time of the sign-in that made it; the factor kinds upgrades add; the browser's public key; the device
+value's keyed hash (HMAC-SHA-256 under the key encryption key's purpose `idp/remember-device` of the
+remembered sign-in's id and the device value, never the value); when it was made and last resumed;
+and the client address and user agent of its last use.
+
+It SHALL be valid while its user is active and not expired. It SHALL end:
+- 30 days after it was made or last resumed, with no maximum age;
+- when its user is no longer active or is deleted;
+- when it was made by a passkey alone, at the moment passkeys may no longer sign in on their own;
+- when it is forgotten;
+- when a resume's signature, device check or network check fails;
+- when a sign-in with "Remember me" in its browser replaces it, or the user's cap of 20 drops it;
+- under the rules on credential changes.
+
+An ended remembered sign-in SHALL NOT become valid again. A remembered sign-in SHALL be resumable only
+while it is valid and its user's email is verified. A cookie that names no valid remembered sign-in
+SHALL be cleared by a page that reads it and SHALL otherwise be ignored. The periodic purge SHALL
+delete ended remembered sign-ins, those of expired users, and expired challenges.
 
 #### Scenario: Cookie alone
 - **WHEN** alice's `__Host-idp_remember` cookie is copied into a browser that does not hold her browser key, and that browser requests an authorization for wiki
@@ -1867,58 +1902,67 @@ periodic purge.
 
 ### Requirement: Resuming a remembered sign-in
 `GET /login` with a return target SHALL redirect to `/login/resume` with that target, in place of the
-sign-in page, only when all of these hold: the request carries neither `prompt=login`, nor `enrol`, nor
-`noresume=1`; the remembered cookie names a resumable remembered sign-in; the target's application is
-not the admin app; the target does not ask for the account under the `oidc` account choice for
-authorization; the browser holds no valid session of another user and no valid session, whoever's,
-for the target's application; judged as a session for the target, the remembered sign-in would not
-force a sign-in under the `oidc` capability (the target's `max_age`, a passkey alone its requirement
-refuses) and, where the target is My profile, its factor kinds meet the server's sign-in setting; and the
-client address's resume count is not exhausted. `GET /login/resume` SHALL apply the same conditions,
-redirecting to `/login` with the target and `noresume=1` where one fails, the condition on the account
-choice included, except that, for a target that does not ask for the account, a valid session of the
-remembered user for the target's application SHALL redirect to `/login/mfa` with the target.
-The card's Continue (`POST /login/continue`) SHALL start a resume by the user's choice: it SHALL apply
-none of the conditions on another user's session, the admin app, the account choice and the resume
-count, and SHALL apply
-the others. Where a resume is started for a remembered sign-in that is valid but not resumable, or whose
-factor kinds do not meet the server's sign-in setting for My profile, the idp SHALL start a pending
-sign-in flow for its user's username and the target and redirect to `/login/password`; where the
-remembered sign-in would force a sign-in, to `/login` with `prompt=login` and the target. A resume
-started SHALL issue a challenge of 256 random bits, stored only as its hash, bound to the remembered
-sign-in and to the target, valid for 2 minutes and usable once, at most five being open for one
-remembered sign-in, a further one replacing the oldest, and SHALL serve a page showing the remembered
-account and a visible "Continue" button that posts the challenge without a signature. The page's script
-SHALL hide the button when it starts, sign the challenge with the browser key and post it with the
-device value without any
-action of the user, except on a page served again after a stale challenge, where it SHALL sign and post
-only when the button is pressed.
-`POST /login/resume` SHALL take its return target under the return target rules before anything else,
-and SHALL be counted per client address on a count of its own, apart from every other count: at most
-60 SHALL be admitted in a minute, counted from the first, and a further one SHALL be refused with 429
-until that minute has passed. For a challenge that is unknown, expired, used, or bound to another
-remembered sign-in or another target it SHALL change nothing and redirect to `GET /login/resume` with
-the target, marked as served again after a stale challenge. Otherwise it SHALL use the challenge up
-before looking at the signature. Without a signature it SHALL keep the remembered sign-in, record nothing
-of it, and start a pending sign-in flow for the remembered user's username and the target, redirecting
-to `/login/password`. A signature of `nokey`, or one that does not verify, SHALL end the remembered
-sign-in, clear its cookie, and start that flow in the same way, without looking at the device value.
-After a signature that verifies, the posted device value SHALL match the remembered sign-in's keyed hash,
-compared in constant time, and the client address's network SHALL be one of the user's known networks;
-where the device value is missing, malformed or different, or the network is not known (a mismatch), the
-idp SHALL end the remembered sign-in, clear its cookie, mail the user once that the browser no longer
-remembers them, and start that flow in the same way. The mail SHALL name the browser and system of the
-remembered sign-in's last use, when it was made and when the mismatch happened, and SHALL advise
-changing the password or asking an administrator to end the sign-ins; it SHALL NOT contain a device
-value, a hash or the client address. The device value SHALL NOT be logged, recorded in an audit event
-or mailed. A signature that verifies and passes both checks SHALL, where the
-browser holds a valid session of the remembered user for the target's application, leave it unchanged
-and redirect to `/login/mfa` with the target; and SHALL otherwise make the browser's session for the
-target's application as a completed sign-in does, with the remembered user, methods, factor kinds and
-authentication time and without a proof time (a recent proof stays with the application it was given
-for), move the remembered sign-in's end to 30 days later, record this use,
-renew its cookie, and redirect to the target. A remembered sign-in no longer valid at that moment SHALL
-make nothing and redirect to `/login` with the target and `noresume=1`.
+sign-in page, only when all of these hold:
+- the request carries neither `prompt=login`, nor `enrol`, nor `noresume=1`;
+- the remembered cookie names a resumable remembered sign-in;
+- the target's application is not the admin app;
+- the target does not ask for the account under the `oidc` account choice for authorization;
+- the browser holds no valid session of another user and no valid session, whoever's, for the target's
+  application;
+- judged as a session for the target, the remembered sign-in would not force a sign-in under the
+  `oidc` capability (the target's `max_age`, a passkey alone its requirement refuses) and, where the
+  target is My profile, its factor kinds meet the server's sign-in setting;
+- the client address's resume count is not exhausted.
+
+`GET /login/resume` SHALL apply the same conditions, redirecting to `/login` with the target and
+`noresume=1` where one fails, except that, for a target that does not ask for the account, a valid
+session of the remembered user for the target's application SHALL redirect to `/login/mfa` with the
+target. The card's Continue (`POST /login/continue`) SHALL start a resume by the user's choice: it
+SHALL apply none of the conditions on another user's session, the admin app, the account choice and
+the resume count, and SHALL apply the others. Where a resume is started for a remembered sign-in that
+is valid but not resumable, or whose factor kinds do not meet the server's sign-in setting for My
+profile, the idp SHALL start a pending sign-in flow for its user's username and the target and
+redirect to `/login/password`; where the remembered sign-in would force a sign-in, to `/login` with
+`prompt=login` and the target.
+
+A resume started SHALL issue a challenge of 256 random bits, stored only as its hash, bound to the
+remembered sign-in and to the target, valid for 2 minutes and usable once; at most five SHALL be open
+for one remembered sign-in, a further one replacing the oldest. It SHALL serve a page showing the
+remembered account and a visible "Continue" button that posts the challenge without a signature. The
+page's script SHALL hide the button when it starts, sign the challenge with the browser key and post
+it with the device value without any action of the user; on a page served again after a stale
+challenge it SHALL sign and post only when the button is pressed.
+
+`POST /login/resume` SHALL take its return target under the return target rules before anything else.
+It SHALL be counted per client address on a count of its own, apart from every other count: at most 60
+SHALL be admitted in a minute, counted from the first, and a further one SHALL be refused with 429
+until that minute has passed. Then:
+- a challenge that is unknown, expired, used, or bound to another remembered sign-in or another target
+  SHALL change nothing and redirect to `GET /login/resume` with the target, marked as served again
+  after a stale challenge; any other challenge SHALL be used up before the signature is looked at;
+- without a signature, the remembered sign-in SHALL be kept with nothing recorded of it, and a pending
+  sign-in flow SHALL be started for the remembered user's username and the target, redirecting to
+  `/login/password`;
+- a signature of `nokey`, or one that does not verify, SHALL end the remembered sign-in, clear its
+  cookie, and start that flow in the same way, without looking at the device value;
+- after a signature that verifies, the posted device value SHALL match the remembered sign-in's keyed
+  hash, compared in constant time, and the client address's network SHALL be one of the user's known
+  networks. On a mismatch (the device value missing, malformed or different, or the network not
+  known) the idp SHALL end the remembered sign-in, clear its cookie, mail the user once that the
+  browser no longer remembers them, and start that flow in the same way.
+
+The mismatch mail SHALL name the browser and system of the remembered sign-in's last use, when it was
+made and when the mismatch happened, and SHALL advise changing the password or asking an administrator
+to end the sign-ins; it SHALL NOT contain a device value, a hash or the client address. The device
+value SHALL NOT be logged, recorded in an audit event or mailed.
+
+A signature that verifies and passes both checks SHALL, where the browser holds a valid session of the
+remembered user for the target's application, leave it unchanged and redirect to `/login/mfa` with the
+target. Otherwise it SHALL make the browser's session for the target's application as a completed
+sign-in does, with the remembered user, methods, factor kinds and authentication time and without a
+proof time; move the remembered sign-in's end to 30 days later; record this use; renew its cookie; and
+redirect to the target. A remembered sign-in no longer valid at that moment SHALL make nothing and
+redirect to `/login` with the target and `noresume=1`.
 
 #### Scenario: Silent resume
 - **WHEN** alice was remembered on Saturday with her password and authenticator code, starts her browser on Monday and opens wiki, whose requirement her factors meet
@@ -2013,21 +2057,25 @@ make nothing and redirect to `/login` with the target and `noresume=1`.
 - **THEN** the response redirects to `/login` with the request and `noresume=1`, not to `/login/mfa`
 
 ### Requirement: Remembered account on the sign-in page
-`GET /login`, except with `prompt=login`, with `other=1` and in an enrolment link's flow, SHALL show, while the
-remembered cookie names a valid remembered sign-in, the remembered account, first in the account choice and
-otherwise alone, as a card: the user's avatar or else initial, display name and username, as a button posting to
-`/login/continue` with the page's return target, named to assistive technology "Continue as" and the
-username; and beside it, whenever the card is shown, an icon button without visible words, named
-"Forget", the username and "on this browser", posting to `/login/forget` with the return target. The
-page SHALL add no sentence for them. Outside the account choice the page SHALL show, besides its heading
-and messages, only the card and a link "Use a different account" to `/login` with `other=1`, `noresume=1`
-and the return target: no name field, no passkey sign-in, no "Remember me", no theme message and no
-"Create account". `GET /login` with `other=1` SHALL show the sign-in form without the card and SHALL NOT
-resume. A failed attempt on the sign-in form SHALL render the form again without the card. `POST /login/forget` SHALL end the remembered sign-in its cookie
-names and every session of that remembered sign-in's user the browser holds, revoking every grant made
-in them, SHALL clear the remembered cookie and, when the browser then holds no valid session, the
-session cookie, and SHALL redirect to `/login` with the return target and `noresume=1`; without a valid
-remembered sign-in it SHALL end nothing and redirect the same way.
+`GET /login` SHALL show, while the remembered cookie names a valid remembered sign-in, except with
+`prompt=login`, with `other=1` and in an enrolment link's flow, the remembered account as a card, first in
+the account choice and otherwise alone. The card SHALL show the user's avatar or else initial, display
+name and username, and SHALL be a button posting to `/login/continue` with the page's return target,
+named to assistive technology "Continue as" and the username. Beside it SHALL stand an icon button
+without visible words, named "Forget", the username and "on this browser", posting to `/login/forget`
+with the return target. The page SHALL add no sentence for them.
+
+Outside the account choice the page SHALL show, besides its heading and messages, only the card and a
+link "Use a different account" to `/login` with `other=1`, `noresume=1` and the return target: no name
+field, no passkey sign-in, no "Remember me", no theme message and no "Create account". `GET /login`
+with `other=1` SHALL show the sign-in form without the card and SHALL NOT resume. A failed attempt on
+the sign-in form SHALL render the form again without the card.
+
+`POST /login/forget` SHALL end the remembered sign-in its cookie names and every session of that
+remembered sign-in's user the browser holds, revoking every grant made in them. It SHALL clear the
+remembered cookie and, when the browser then holds no valid session, the session cookie, and SHALL
+redirect to `/login` with the return target and `noresume=1`. Without a valid remembered sign-in it
+SHALL end nothing and redirect the same way.
 
 #### Scenario: Card
 - **WHEN** alice, display name `Alice Smith`, is remembered and `/login?noresume=1` is served with wiki's request as return target
@@ -2058,12 +2106,11 @@ remembered sign-in it SHALL end nothing and redirect the same way.
 - **THEN** the page shows no card and no ×
 
 ### Requirement: Upgrades reach the remembered sign-in
-A remembered sign-in SHALL gain the factor kinds its user proves or adds in its browser: a completed
-step-up, a sign-in that adds a factor, and "Confirm it's you", completed in a browser whose remembered
-sign-in is of the same user, SHALL in the same transaction add to that remembered sign-in the factor
-kinds and methods the session gained there, except the kind `mail` and the method `mail`; its proof
-time, authentication time and end SHALL NOT change. No other sign-in without "Remember me" SHALL change
-a remembered sign-in.
+Each of these SHALL, in a browser whose remembered sign-in is of the same user, add to that remembered
+sign-in in the same transaction: a completed step-up, a sign-in that adds a factor, and a completed
+"Confirm it's you". It SHALL add the factor kinds and methods the session gained there, except the
+kind `mail` and the method `mail`. The remembered sign-in's proof time, authentication time and end SHALL NOT change. No other sign-in
+without "Remember me" SHALL change a remembered sign-in.
 
 #### Scenario: Step-up written back
 - **WHEN** alice is remembered with the factors `password`, resumes for GitLab, which requires a second factor, and completes the step-up with her authenticator's code
@@ -2121,24 +2168,30 @@ replacement, and a resume posted without a signature, SHALL record no `remember.
 ### Requirement: Account choice on the sign-in page
 `GET /login` SHALL show the account choice for a return target that asks for the account under the
 `oidc` account choice for authorization, without `prompt=login` and outside an enrolment link's flow,
-whenever it has an account to offer, in place of the name form, the passkey sign-in, "Remember me",
-the sign-up link and the theme's message: first the card of the browser's valid remembered sign-in
-with its ×, under the rules on the remembered account on the sign-in page; then, when the browser
-holds a valid session for the target's application whose user is not the remembered one, that user's
-card, the avatar or else initial, display name and username, as a button posting to `/login/choose`
-with the return target, named to assistive technology "Continue as" and the username, without ×; and
-last a card "Another account", a link to `/login` with `prompt=login`, `another=1` and the return
-target. The page SHALL keep its heading and SHALL add no sentence. Without an account to offer it
-SHALL be the sign-in page as for any other target. The sign-in page opened with `prompt=login` and
-`another=1` for a target that asks SHALL begin with a chip without a name, read "Back", leading to
-`/login` with the return target and `noresume=1`.
+whenever it has an account to offer, in place of the name form, the passkey sign-in, "Remember me", the
+sign-up link and the theme's message. The account choice SHALL offer:
+- first, the card of the browser's valid remembered sign-in with its ×, under the rules on the
+  remembered account on the sign-in page;
+- then, when the browser holds a valid session for the target's application whose user is not the
+  remembered one, that user's card (the avatar or else initial, display name and username) as a button
+  posting to `/login/choose` with the return target, named to assistive technology "Continue as" and
+  the username, without ×;
+- last, a card "Another account", a link to `/login` with `prompt=login`, `another=1` and the return
+  target.
+
+The page SHALL keep its heading and SHALL add no sentence. Without an account to offer it SHALL be the
+sign-in page as for any other target. The sign-in page opened with `prompt=login` and `another=1` for a
+target that asks SHALL begin with a chip without a name, read "Back", leading to `/login` with the
+return target and `noresume=1`.
+
 The idp SHALL add a fresh choice mark to a return target that asks, replacing any it carries, only on
-the user's answer: `POST /login/continue`, for the remembered user, before it decides where the
-browser goes, so that every target it leads to, the resume's included, carries the mark;
-`POST /login/choose`, for the user of the browser's valid session for the target's application,
-redirecting to the target, or without such a session to `/login` with the target and `noresume=1`,
-adding nothing; and every completed sign-in and enrolment link, whichever step completes it, for the
-user signed in.
+the user's answer:
+- `POST /login/continue`, for the remembered user, before it decides where the browser goes: every
+  target it leads to, the resume's included, SHALL carry the mark;
+- `POST /login/choose`, for the user of the browser's valid session for the target's application,
+  redirecting to the target; without such a session it SHALL redirect to `/login` with the target and
+  `noresume=1`, adding nothing;
+- every completed sign-in and enrolment link, whichever step completes it, for the user signed in.
 
 #### Scenario: Account choice
 - **WHEN** Harbor asks every time, the theme has a message, alice, display name `Alice Smith`, is remembered, and `/login` is served with Harbor's request as return target
@@ -2235,11 +2288,11 @@ any other post whose form token does not match SHALL be refused with 403 as an e
 - **THEN** it is refused with 403 and no consent is stored
 
 ### Requirement: Passkey hand-over
-A page that asks the browser for a passkey SHALL show, from the user's action until the browser answers,
-a modal panel over the page naming what the browser asks for ("Use your passkey", "Create your
-passkey") with a Cancel that aborts the browser's request, as Escape does; this holds for signing in
-with a passkey, the passkey second factor, adding a passkey, and the proof and adding in My profile.
-When the browser returns no passkey, the page SHALL say that no passkey was used and keep its form.
+A page that asks the browser for a passkey, in the sign-in flow or in My profile, SHALL show, from the
+user's action until the browser answers, a modal panel over the page naming what the browser asks for
+("Use your passkey", "Create your passkey"), with a Cancel that aborts the browser's request, as Escape
+does. When the browser returns no passkey, the page SHALL say that no passkey was used and keep its
+form.
 
 #### Scenario: Sign in with a passkey
 - **WHEN** alice presses "Sign in with a passkey" on `/login`
@@ -2301,4 +2354,313 @@ days SHALL be deleted by the periodic purge.
 #### Scenario: Nothing reversible stored
 - **WHEN** the `known_networks` table is read
 - **THEN** no column holds an address or a prefix, and alice's and bob's rows for the same network hold different hashes
+
+### Requirement: Page language
+Every server-rendered page except `/attributions` SHALL be rendered in one offered language, decided per
+request by the first of these sources that names one: the language picked on the page, being the
+request's `lang` parameter, else the language cookie; the `ui_locales` of the authorization request the
+page continues; the `Accept-Language` header, in its order of preference; `IDP_DEFAULT_LANGUAGE`. A source names an offered language when one of
+its languages matches it; a regional or other variant SHALL match its language, but a tag written in another
+script SHALL NOT match a language offered in one script (Traditional Chinese SHALL NOT match `zh-Hans`). A source that names no
+offered language, or is malformed, SHALL be passed over. A user's language SHALL NOT decide a page; it decides
+the user's emails only (Mail language). `/attributions` SHALL be in English. The root
+element of every page SHALL carry the page's language and writing direction. The sign-in stylesheet SHALL
+lay out the inline direction only with logical properties, and the structural checks SHALL fail on a
+physical left or right property in it.
+
+#### Scenario: Regional variant
+- **WHEN** a browser sending `Accept-Language: de-AT,de;q=0.9,en;q=0.5` opens `/login`
+- **THEN** the page is German, and its root element carries `lang="de"` and `dir="ltr"`
+
+#### Scenario: Unoffered language passed over
+- **WHEN** a browser sending `Accept-Language: pt, de;q=0.5` opens `/login`
+- **THEN** the page is German
+
+#### Scenario: Simplified Chinese by region
+- **WHEN** a browser sending `Accept-Language: zh-CN`, or `zh-SG`, or `zh`, opens `/login`
+- **THEN** the page is Simplified Chinese, and its root element carries `lang="zh-Hans"` and `dir="ltr"`
+
+#### Scenario: Traditional Chinese not matched
+- **WHEN** a browser sending `Accept-Language: zh-TW, ja;q=0.5` opens `/login`, and another sending only `zh-HK` under `IDP_DEFAULT_LANGUAGE=en`
+- **THEN** the first page is Japanese and the second English
+
+#### Scenario: Regional French and Spanish
+- **WHEN** browsers sending `Accept-Language: fr-CA` and `es-MX` open `/login`
+- **THEN** the pages are French and Spanish
+
+#### Scenario: Application's hint
+- **WHEN** `/login` continues a request of wiki carrying `ui_locales=de` for a browser sending `Accept-Language: en`
+- **THEN** the page is German
+
+#### Scenario: Pick beats the hint
+- **WHEN** the browser of the case above picks English on that page and then reaches the password page of the same request
+- **THEN** both pages after the pick are English
+
+#### Scenario: Name typed reveals nothing
+- **WHEN** a browser sending `Accept-Language: en` and holding no session types `alice`, whose language is `de`, on `/login`
+- **THEN** the password page is English, as for a name that names nobody
+
+#### Scenario: Signed-in user's language decides no page
+- **WHEN** alice, whose language is `de`, is signed in for wiki and wiki's request asks for her consent in a browser without a pick sending `Accept-Language: en`
+- **THEN** the consent page is English
+
+#### Scenario: Refusal in the browser's language
+- **WHEN** bob, whose language is `de`, is signed in for wiki and refused by wiki's client gate in a browser without a pick sending `Accept-Language: en`
+- **THEN** the "No access" page is English
+
+#### Scenario: Error page without a session
+- **WHEN** the admin host's entry fails for a browser sending `Accept-Language: de` and holding no session
+- **THEN** the page saying so is German
+
+#### Scenario: Attributions in English
+- **WHEN** a browser that picked German opens `/attributions`
+- **THEN** the page is English and shows no language picker
+
+### Requirement: Language picker
+Every page except `/attributions` SHALL show in its top bar, when more than one language is offered, a
+language menu: a control that names the page's language in that language and opens, without script, the
+list of every offered language, each named in its own language and marked with it. The control SHALL be
+operable by keyboard and SHALL carry an accessible name stating that it chooses the language. In the list
+the page's language SHALL be marked current and SHALL NOT be a link, and every other SHALL be a link that
+works without script. The link SHALL lead to the page's own address
+with `lang` set to that language: for a page answering a GET it accepted, the request's address unless it
+carries a token; for any other page, the same path for GET with the page's return target where that alone, with the sign-in flow, rebuilds
+the page, and otherwise the sign-in page with the page's return target. A link SHALL NOT carry a token the
+page received. A language chosen in a browser, by a page request whose `lang`
+parameter names an offered language or as stated by My profile and the admin API, SHALL be kept as the
+browser's pick, the cookie `__Host-idp_lang` (`Path=/`, `Secure`, `HttpOnly`, `SameSite=Lax`, one year),
+only when it differs from the browser's default: the language its `Accept-Language` header names, else
+`IDP_DEFAULT_LANGUAGE`; on a page continuing an authorization request whose `ui_locales` names an offered
+language, also when it differs from that language. Choosing the browser's default otherwise SHALL delete a
+pick cookie the request carries and set none. A `lang` parameter or a cookie that names no offered language SHALL be ignored.
+
+#### Scenario: Picker on the sign-in page
+- **WHEN** `/login?return=/oauth2/authorize?client_id=wiki…` is served in English
+- **THEN** the top bar shows "English", named "Language: English", and opening it lists "English" as current and not a link, and "Deutsch", marked as German, linking to the same address with `lang=de`
+
+#### Scenario: One language
+- **WHEN** only English is offered
+- **THEN** no page shows a language menu
+
+#### Scenario: Picking without script
+- **WHEN** a browser without script sending `Accept-Language: en` opens the menu of that page and follows its "Deutsch" link
+- **THEN** the same page is served in German and the response sets `__Host-idp_lang=de` with `Secure`, `HttpOnly`, `SameSite=Lax` and a lifetime of one year
+
+#### Scenario: Browser's own language picked
+- **WHEN** a browser sending `Accept-Language: en-GB,en;q=0.9` and holding `__Host-idp_lang=de` opens `/login?lang=en`
+- **THEN** the page is English and the response deletes `__Host-idp_lang`
+
+#### Scenario: Browser's own language picked without a cookie
+- **WHEN** a browser sending `Accept-Language: en` and holding no pick opens `/login?lang=en`
+- **THEN** the page is English and the response sets no cookie
+
+#### Scenario: Pick over the application's hint kept
+- **WHEN** `/login` continues a request of wiki carrying `ui_locales=de` and a browser sending `Accept-Language: en` picks English on it
+- **THEN** the response sets `__Host-idp_lang=en`, and the next page of the request is English
+
+#### Scenario: Unoffered browser language
+- **WHEN** a browser sending only `Accept-Language: ca` under `IDP_DEFAULT_LANGUAGE=en` opens `/login?lang=en`, and then `/login?lang=de`
+- **THEN** the first response sets no cookie, and the second sets `__Host-idp_lang=de`
+
+#### Scenario: Pick after a refused post
+- **WHEN** a wrong password re-renders the password page for the return target `/profile/`
+- **THEN** its "Deutsch" link leads to `/login/password` with that return target and `lang=de`
+
+#### Scenario: Pick after a sign-up confirmation
+- **WHEN** `POST /signup/verify` re-renders the sign-up form for a taken username, for the return target `/profile/`
+- **THEN** its "Deutsch" link leads to `/login` with that return target and `lang=de`, and carries no sign-up token
+
+#### Scenario: Unknown language ignored
+- **WHEN** a page is requested with `lang=xx`, or with the cookie `__Host-idp_lang=xx`
+- **THEN** the page's language is decided as without them, and no cookie is set
+
+### Requirement: Language of a user
+A user SHALL have an optional language, none unless set as stated here. A completed sign-in, the resume
+of a remembered sign-in included and a step-up not, in a browser whose language cookie names an offered
+language other than the user's SHALL record that language as the user's, in the transaction that makes
+the session, leaving the user's update time unchanged and recording no audit event. Neither
+`ui_locales` nor `Accept-Language` SHALL set a user's language. A language the user chooses in My profile or in the
+admin app SHALL be recorded as the user's the same way, update time unchanged and no audit event.
+
+#### Scenario: Pick remembered at sign-in
+- **WHEN** alice, with no language, picks Deutsch on `/login` and completes her sign-in
+- **THEN** her language is `de` and her update time is unchanged
+
+#### Scenario: Browser language not stored
+- **WHEN** bob, with no language, signs in from a browser sending `Accept-Language: de` without picking
+- **THEN** bob has no language
+
+#### Scenario: Step-up stores nothing
+- **WHEN** alice, signed in with language `de`, picks English and then confirms a step-up
+- **THEN** her language stays `de`
+
+#### Scenario: Chosen in My profile
+- **WHEN** bob, with no language, chooses Deutsch in My profile's language menu
+- **THEN** his language is `de`, his update time is unchanged, and his next email is German
+
+### Requirement: Mail language
+Every email SHALL be written in one offered language: the recipient's language; else, for an email caused
+by the recipient's own request on a sign-in or sign-up page, that page's language; else
+`IDP_DEFAULT_LANGUAGE`. Each email SHALL be rendered from its own template for that language, with subject
+and body. Codes SHALL be the same in every language. The language of whoever caused an email SHALL NOT
+decide an email to anybody else.
+
+#### Scenario: Code in the page's language
+- **WHEN** bob, with no language, asks for a mail code on a German sign-in page
+- **THEN** the code mail's subject and body are German and its code has the same form as in English
+
+#### Scenario: Stored language first
+- **WHEN** alice, whose language is `en`, asks for a mail code on a German sign-in page
+- **THEN** the code mail is English
+
+#### Scenario: Default for a mail nobody's page caused
+- **WHEN** an administrator working in a German browser creates dave, with no language, under `IDP_DEFAULT_LANGUAGE=en`
+- **THEN** dave's welcome mail is English
+
+#### Scenario: Each approver in their own language
+- **WHEN** a membership request mails carol, whose language is `de`, and dora, who has none, under `IDP_DEFAULT_LANGUAGE=en`
+- **THEN** carol's mail is German and dora's English
+
+#### Scenario: Account language, not the page's
+- **WHEN** alice, whose language is `de`, asks for a mail code on a sign-in page that is English because her browser sends `Accept-Language: en` and holds no pick
+- **THEN** the page is English and the code mail is German
+
+### Requirement: Device code page
+`GET /device` SHALL serve, under the heading "Sign in on a device", a form taking a user code in two fields of
+four characters joined by a dash, both posted as `code` and joined by the server, the first also taking a
+whole code; its script SHALL spread a pasted code over both fields. With a `user_code` parameter the fields
+SHALL be prefilled with it and nothing else SHALL happen. The page SHALL work without scripts. A post SHALL
+be compared without case, white space and dashes; an entry that is not then eight letters of the user code
+alphabet SHALL be answered with 400 and an error giving the form of a code, without being counted or looked
+up. Every other entry SHALL be counted under the sign-in throttle before it is looked up. An entry that is
+not the user code of a pending, unexpired device authorization SHALL be answered with 401 and the error "That
+code was not accepted. Check the code on your device; a code is valid for 10 minutes.", the same whatever the
+reason and whichever client a code belongs to. A right code SHALL bind the authorization to
+the browser that entered it, through the cookie `__Host-idp_device` (`Path=/`, `Secure`, `HttpOnly`,
+`SameSite=Lax`, 10 minutes, 256 random bits, kept when the browser already holds a valid one), whose value the
+authorization holds only as a hash, replacing an earlier binding; and SHALL redirect with 303 to
+`/device/confirm?id=` followed by that authorization's id. The language picker of a page answering a post of
+`/device` SHALL lead to `/device` with `lang` and nothing else.
+
+#### Scenario: Code typed
+- **WHEN** alice posts `kdrt wqpl` to `/device` while `KDRT-WQPL` is the user code of a pending authorization of `kubectl`
+- **THEN** the response redirects with 303 to `/device/confirm?id=` followed by that authorization's id
+
+#### Scenario: Prefilled from the device's link
+- **WHEN** alice opens `/device?user_code=KDRT-WQPL`
+- **THEN** the two fields hold `KDRT` and `WQPL`, nothing is counted or looked up, and the authorization stays pending
+
+#### Scenario: Wrong code says nothing
+- **WHEN** `/device` is posted an expired code of `kubectl`, a denied code of `tv`, and a code no authorization has
+- **THEN** the three responses are 401 with the same page and error, naming no application
+
+#### Scenario: Malformed code
+- **WHEN** `/device` is posted `KDRT-WQP`
+- **THEN** the response is 400 with an error saying that a device code is 8 letters, such as `BCDF-GHJK`, and nothing is counted
+
+#### Scenario: Bound to the browser
+- **WHEN** alice posts a right code to `/device`
+- **THEN** the response sets `__Host-idp_device` with `Secure`, `HttpOnly` and `SameSite=Lax`, and no column holds its value in plain text
+
+#### Scenario: Picker after a wrong code
+- **WHEN** a wrong code re-renders `/device` in English
+- **THEN** its "Deutsch" link leads to `/device?lang=de` and carries no code
+
+#### Scenario: Without scripts
+- **WHEN** alice, without scripts, types `KDRT-WQPL` into the first field and leaves the second empty
+- **THEN** the code is accepted
+
+### Requirement: Device confirmation page
+The device confirmation page SHALL be served with status 200 and SHALL show, in its card, the client band, the
+heading "Sign in to" followed by the client's name and "on a device?", which is also its title, the user's
+card as on the consent page, the consent page's rows for every effective scope except `openid`, the sentence
+"Only allow this if you started it yourself, just now, on a device in front of you.", and one form with the
+buttons Deny and Allow side by side, Allow the primary. The form SHALL post to `POST /device/confirm` the
+authorization's id, the session the page was shown to, the effective scopes shown, the answer and the form
+token bound to the browser token. A post SHALL be refused with 403, deciding nothing, when it is
+cross-origin or when the browser holds a valid session for the authorization's client other than the one
+shown; a post whose form token does not match while that session is the one shown SHALL decide nothing and
+redirect with 303 to the confirmation; any other post whose form token does not match SHALL be refused with
+403 as an expired form. Allow SHALL be answered, once approved, with a page saying "Your device is signed in.
+You can close this page."; Deny, once it denied the authorization, with a page saying "Cancelled. Your device was
+not signed in."; an answer for an authorization unknown, expired or no longer pending with a page saying "This
+code has expired or was already used. Start again on your device." The language picker of a page answering a
+post of `/device/confirm` SHALL lead to `/device` with `lang` once the post approved or denied the
+authorization or found it no longer pending, and otherwise to `/device/confirm?id=…` with `lang`; neither SHALL
+carry the form token.
+
+#### Scenario: Page for kubectl
+- **WHEN** the confirmation page is served for `kubectl`'s authorization for `openid offline_access` and alice, display name `Alice Smith`
+- **THEN** the card shows the band for `kubectl`, the heading "Sign in to kubectl on a device?", alice's card with `Alice Smith` and `alice`, the row Stay signed in, the sentence beginning "Only allow this if you started it yourself", Deny and Allow
+
+#### Scenario: Another session
+- **WHEN** alice's confirmation page for `kubectl` is open in one tab, she signs out of `kubectl` and signs in as bob in another, and then chooses Allow in the first
+- **THEN** the post is refused with 403 and the authorization stays pending
+
+#### Scenario: Token stale, session unchanged
+- **WHEN** alice's confirmation page for `kubectl` is open in one tab, she signs in for wiki in another, and then chooses Allow in the first
+- **THEN** nothing is decided and the response redirects with 303 to the confirmation, which shows the page again
+
+#### Scenario: In German
+- **WHEN** the device code page and the confirmation page for `kubectl` are rendered in German
+- **THEN** their headings, the warning, the buttons and every notice are German, and the placeholders are `BCDF` and `GHJK`
+
+#### Scenario: After Allow
+- **WHEN** alice chooses Allow and the authorization is approved
+- **THEN** the page says "Your device is signed in. You can close this page."
+
+### Requirement: Credential changes end other sign-ins
+A credential change SHALL be any of: a password chosen, or a factor added or replaced, in the sign-in
+flow; a factor removed or a set of recovery codes issued in My profile; an administrator's deletion of
+a password or removal of second factors. A credential change SHALL:
+- end the user's sessions, those of the same browser for other applications included;
+- end the user's remembered sign-ins, except the one the browser making the change holds;
+- revoke every grant of the user made with `offline_access`;
+- end the user's mail codes;
+- forget the user's known networks, except the network the change is made from;
+- mail the user that the sign-in settings changed, naming no secret.
+
+The session making the change, or the session the sign-in makes, SHALL stay, and so SHALL that
+browser's remembered sign-in. An administrator's change SHALL keep no session, no remembered sign-in
+and no known network of the user. A removal that removes nothing SHALL end nothing and mail nothing.
+
+#### Scenario: Forgot ends other sessions
+- **WHEN** alice, signed in on her laptop and with `offline_access` in `wiki`, chooses a new password after "Forgot your password?" on her phone
+- **THEN** the laptop's session ends, `wiki`'s next refresh is refused with `invalid_grant`, the phone holds a session, and alice is mailed that her sign-in settings changed
+
+#### Scenario: Administrator deletes the password
+- **WHEN** carol deletes the password of alice, who is signed in on her laptop
+- **THEN** the laptop's session ends and alice is mailed that her sign-in settings changed
+
+#### Scenario: Factor added ends other sessions
+- **WHEN** alice, signed in on her laptop, adds a passkey in a sign-in on her phone
+- **THEN** the laptop's session ends, the phone holds a session, and alice is mailed that her sign-in settings changed
+
+#### Scenario: Removal in My profile
+- **WHEN** alice, signed in on her laptop, removes her authenticator app in My profile on her phone with a recent proof
+- **THEN** the laptop's session ends, the phone's session stays, and alice is mailed that her sign-in settings changed
+
+#### Scenario: Same browser, other application
+- **WHEN** alice, whose browser holds sessions for My profile and for the admin app, removes a passkey in My profile with a recent proof
+- **THEN** her session for My profile stays, and her session for the admin app and the admin session made from it have ended
+
+#### Scenario: New recovery codes
+- **WHEN** alice, signed in on her laptop, issues a new set of recovery codes in My profile on her phone with a recent proof
+- **THEN** the laptop's session ends, the phone's session stays, and alice is mailed that her sign-in settings changed
+
+#### Scenario: Other browsers forget
+- **WHEN** alice is remembered on her laptop and on her phone, and chooses a new password after "Forgot your password?" on her phone
+- **THEN** her laptop's remembered sign-in has ended and her phone's is still valid
+
+#### Scenario: Administrator's change forgets everywhere
+- **WHEN** carol removes the second factors of alice, who is remembered on her laptop
+- **THEN** alice's remembered sign-in on her laptop has ended
+
+#### Scenario: Known networks forgotten
+- **WHEN** alice knows her home and office networks and removes her authenticator app in My profile from home
+- **THEN** her home network is still known and her office network is not
+
+#### Scenario: Administrator's change forgets every network
+- **WHEN** carol deletes the password of alice, who knows two networks
+- **THEN** alice knows no network
 

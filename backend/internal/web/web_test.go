@@ -41,7 +41,7 @@ var testKeys = kek.New(bytes.Repeat([]byte("k"), 32))
 
 // testApp stands in for the profile app's build.
 var testApp = fstest.MapFS{
-	"index.html":       {Data: []byte("<app-root></app-root>")},
+	"index.html":       {Data: []byte(`<html lang="en"><app-root></app-root></html>`)},
 	"main-7Q2ZK4LD.js": {Data: []byte("console.log(1)")},
 }
 
@@ -123,7 +123,7 @@ func TestPages(t *testing.T) {
 			s.mux.ServeHTTP(w, r)
 			return w.Result()
 		}
-		resp = withFlow("POST", "/login/code", url.Values{"code": {rec.sent[0].Data["Code"]}}, flow)
+		resp = withFlow("POST", "/login/code", url.Values{"code": {field(rec.sent[0], "Code")}}, flow)
 		if flow = cookieOf(resp, signInCookie); resp.Header.Get("Location") != "/login/password-new" || flow == nil {
 			t.Fatalf("code: %d %q", resp.StatusCode, resp.Header.Get("Location"))
 		}

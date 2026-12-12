@@ -67,7 +67,7 @@ means a typo: the variable you meant to set is at its default.
 | `cannot prepare the signing keys` with `… encrypted under key <kid>, which is not configured` | This instance has a different `IDP_KEY_ENCRYPTION_KEY` than the one the keys were made with. Fix the variable. Only if the original key is really lost: [Keys and secrets](/docs/admin/keys-and-secrets/#if-the-key-is-lost-or-replaced). |
 | `cannot start` mentioning `admins` | The bootstrap found a group `admins` outside the root folder in a directory without users. Rename or remove that group (in SQL, since nobody can sign in) or start from an empty database. |
 | `cannot configure the settings` | The database could not be read while applying the preconfigured settings; see the error. |
-| `cannot listen` | The port is taken, or `IDP_LISTEN_ADDR` names an address the container does not have. |
+| `cannot listen` | The port of the logged `addr` is taken, or `IDP_LISTEN_ADDR` (or `IDP_METRICS_ADDR`) names an address the container does not have. |
 
 ### Starts, but nobody can administer it
 
@@ -133,8 +133,7 @@ same for sign-ins made with a passkey alone.
 `require_approval`. Approve it on the user's page in the admin app.
 
 **"… requires two-step sign-in" / "… requires a passkey".** The target's effective requirement (the
-server's setting, the client's own sign-in requirement, the admin app's, or the app sent
-`acr_values=mfa`) needs a factor and the user holds none of the methods that count there. The page's
+server's setting, the client's own sign-in requirement, or the admin app's) needs a factor and the user holds none of the methods that count there. The page's
 link ("Set up two-step sign-in" or "Add a passkey") runs the sign-in for their account and adds one;
 a user who holds a factor of another method proves it first (a factor one holds is never skipped).
 
@@ -147,7 +146,7 @@ that counts through another application first.
 **`error=access_denied` with "no second factor is enabled for this application".** The client's
 effective requirement cannot be met by anyone: its own methods share none with the server's (it
 counts only passkeys, the server offers only the authenticator app), or a second factor is required
-(by the client, the server or `acr_values=mfa`) while there is no method, no passkey alone and no mail
+(by the client or the server) while there is no method, no passkey alone and no mail
 fallback. Edit the client's methods under **Sign-in requirement** (the editor marks a method the
 server no longer offers "No longer counts"), or offer the method on the server.
 

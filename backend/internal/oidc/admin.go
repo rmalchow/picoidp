@@ -10,6 +10,7 @@ import (
 
 	"gitlab.rand0m.me/share/idp/backend/internal/auth"
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
+	"gitlab.rand0m.me/share/idp/backend/internal/kek"
 )
 
 // ErrAdminSignIn is a code the admin sign-in refuses: unknown, used, late, for another client or
@@ -43,7 +44,7 @@ func (s *Service) AdminSignIn(ctx context.Context, code, verifier string) (strin
 	c := *s.admin
 	gdb := s.db.WithContext(ctx)
 	var gs []grant
-	if err := gdb.Where("code_hash = ?", hash(code)).Limit(1).Find(&gs).Error; err != nil {
+	if err := gdb.Where("code_hash = ?", kek.Hash(code)).Limit(1).Find(&gs).Error; err != nil {
 		return "", err
 	}
 	if len(gs) == 0 {
@@ -73,7 +74,7 @@ func (s *Service) AdminSignIn(ctx context.Context, code, verifier string) (strin
 
 	done, err := consume(gdb.Model(&grant{}).
 		Where("code_hash = ? AND code_used_at IS NULL AND expires_at > ?", g.CodeHash, now).
-		Updates(map[string]any{"code_used_at": now, "refresh_hash": hash(cookie), "expires_at": now.Add(AdminIdle),
+		Updates(map[string]any{"code_used_at": now, "refresh_hash": kek.Hash(cookie), "expires_at": now.Add(AdminIdle),
 			"max_expires_at": now.Add(AdminMax), "updated_at": now}))
 	if err != nil {
 		return "", err
@@ -95,7 +96,7 @@ func (s *Service) adminGrant(ctx context.Context, cookie string) (*grant, error)
 		return nil, err
 	}
 	g := gs[0]
-	if g.RefreshHash == nil || subtle.ConstantTimeCompare([]byte(hash(cookie)), []byte(*g.RefreshHash)) != 1 ||
+	if g.RefreshHash == nil || subtle.ConstantTimeCompare([]byte(kek.Hash(cookie)), []byte(*g.RefreshHash)) != 1 ||
 		g.ClientID != directory.AdminClientID {
 		return nil, nil
 	}

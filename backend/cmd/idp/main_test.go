@@ -5,6 +5,7 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -52,6 +53,7 @@ func TestStartServeStop(t *testing.T) {
 			"IDP_BASE_URL=http://localhost:8380",
 			"IDP_DATABASE_URL=sqlite:" + path,
 			"IDP_LISTEN_ADDR=127.0.0.1:0",
+			"IDP_METRICS_ADDR=127.0.0.1:0",
 			"IDP_LOG_FORMAT=text",
 			"IDP_LISTEN_ADRR=:9000",
 			"IDP_PASSWORD_PEPPER=" + testPepper,
@@ -93,6 +95,35 @@ func TestStartServeStop(t *testing.T) {
 		t.Errorf("failed sign-in: %d", resp.StatusCode)
 	}
 
+	// The metrics listener: the failed sign-in counted, /metrics not on the main listener, the
+	// scrape not logged.
+	metricsAddr := regexp.MustCompile(`msg="metrics listening" addr=(\S+)`).FindStringSubmatch(out.String())
+	if metricsAddr == nil {
+		t.Fatalf("metrics not listening:\n%s", out)
+	}
+	resp, err = http.Get("http://" + metricsAddr[1] + "/metrics")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ = io.ReadAll(resp.Body)
+	resp.Body.Close()
+	for _, want := range []string{
+		`picoidp_http_requests_total{route="POST /login",code="401"} 1`,
+		`picoidp_signin_events_total{step="password",outcome="failure"} 1`,
+	} {
+		if resp.StatusCode != 200 || !strings.Contains(string(body), "\n"+want+"\n") {
+			t.Errorf("scrape %d lacks %q", resp.StatusCode, want)
+		}
+	}
+	resp, err = http.Get("http://" + m[1] + "/metrics")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != 404 {
+		t.Errorf("/metrics on the main listener: %d", resp.StatusCode)
+	}
+
 	stop()
 	if s := <-status; s != 0 {
 		t.Errorf("exit status %d after a clean shutdown\n%s", s, out)
@@ -113,6 +144,9 @@ func TestStartServeStop(t *testing.T) {
 		if !strings.Contains(log, want) {
 			t.Errorf("log lacks %q:\n%s", want, log)
 		}
+	}
+	if strings.Contains(log, "path=/metrics status=200") {
+		t.Errorf("the scrape was logged:\n%s", log)
 	}
 	if strings.Contains(log, ":9000") {
 		t.Errorf("log contains the value of the unknown setting:\n%s", log)
@@ -160,6 +194,7 @@ func TestRefusesToStart(t *testing.T) {
 		{"renamed public url", []string{"IDP_PUBLIC_URL=https://idp.example.com", "IDP_DATABASE_URL=sqlite:x.db"}, "IDP_PUBLIC_URL was renamed to IDP_BASE_URL"},
 		{"removed sign-in setting", []string{"IDP_BASE_URL=https://idp.example.com", "IDP_DATABASE_URL=sqlite:x.db", "IDP_SETTING_REQUIRE_MFA=true"}, "IDP_SETTING_REQUIRE_MFA: unknown setting"},
 		{"unknown method", []string{"IDP_BASE_URL=https://idp.example.com", "IDP_DATABASE_URL=sqlite:x.db", "IDP_SETTING_SECOND_FACTOR_METHODS=sms"}, "IDP_SETTING_SECOND_FACTOR_METHODS: must name totp or passkey, each once"},
+		{"metrics address", []string{"IDP_BASE_URL=https://idp.example.com", "IDP_DATABASE_URL=sqlite:x.db", "IDP_METRICS_ADDR=9090"}, "IDP_METRICS_ADDR: must be host:port"},
 		{"admin url on the base host", []string{"IDP_BASE_URL=http://localhost:8380", "IDP_ADMIN_URL=http://localhost:8381", "IDP_DATABASE_URL=sqlite:x.db"}, "IDP_ADMIN_URL: must be on another host"},
 		{
 			// Unreachable: the start-up line names the database, without the password.
@@ -182,6 +217,27 @@ func TestRefusesToStart(t *testing.T) {
 				t.Errorf("output contains the password:\n%s", out.String())
 			}
 		})
+	}
+}
+
+// A metrics address that cannot be bound stops the start before anything serves.
+func TestMetricsAddressInUse(t *testing.T) {
+	taken, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer taken.Close()
+	var out bytes.Buffer
+	s := run(context.Background(), []string{
+		"IDP_BASE_URL=http://localhost:8380", "IDP_DATABASE_URL=sqlite:" + filepath.Join(t.TempDir(), "idp.db"),
+		"IDP_LISTEN_ADDR=127.0.0.1:0", "IDP_METRICS_ADDR=" + taken.Addr().String(), "IDP_LOG_FORMAT=text",
+		"IDP_PASSWORD_PEPPER=" + testPepper, "IDP_KEY_ENCRYPTION_KEY=" + testPepper, "IDP_SMTP_URL=smtp://127.0.0.1:1?tls=none",
+	}, &out)
+	if s == 0 {
+		t.Fatal("started")
+	}
+	if !strings.Contains(out.String(), `msg="cannot listen" addr=`+taken.Addr().String()) || strings.Contains(out.String(), "msg=listening") {
+		t.Errorf("output:\n%s", out.String())
 	}
 }
 

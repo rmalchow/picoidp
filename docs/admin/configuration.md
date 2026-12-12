@@ -35,7 +35,8 @@ order: 3
 | `IDP_BASE_URL` | none | **yes** | The issuer and the base of every absolute URL, e.g. `https://idp.example.com`. Scheme and host (optional port) only: no path, query, fragment, user info or trailing slash. `https`, except `http` for `localhost` or a loopback address. Formerly `IDP_PUBLIC_URL`: with only the old name set, the start stops and says it was renamed. |
 | `IDP_ADMIN_URL` | none | no | A separate host for the admin app and admin API, e.g. `https://admin.idp.example.com`. Same rules as `IDP_BASE_URL`; its host name must differ from the base URL's (a different port is not enough, since cookies are not isolated by port). Unset: the admin app lives at `<base>/admin/`. |
 | `IDP_DATABASE_URL` | none | **yes** | `sqlite:/path/to/idp.db`, `postgres://user:pass@host:5432/db?sslmode=require` (or `postgresql://`), or `mysql://user:pass@host:3306/db` (MariaDB 10.11+). `sqlite:` takes no query parameters and no in-memory database; a PostgreSQL URL takes no time zone parameter (`TimeZone`), as idp works in UTC; a `mysql://` URL sets no character set or collation variable (`character_set_*`, `collation_*`), as idp uses `utf8mb4`. **Secret** when it carries a password. |
-| `IDP_LISTEN_ADDR` | `:8080` | no | The one HTTP listener, `host:port` or `:port`. The image's healthcheck probes `127.0.0.1:8080`. |
+| `IDP_LISTEN_ADDR` | `:8080` | no | The main HTTP listener (everything but metrics), `host:port` or `:port`. The image's healthcheck probes `127.0.0.1:8080`. |
+| `IDP_DEFAULT_LANGUAGE` | `en` | no | The language of the sign-in pages and mails where nothing else decides one: `en` (English) or `de` (German). A visitor's own pick, the application's `ui_locales`, a signed-in user's language and the browser's `Accept-Language` all come first, so this matters only for a browser asking for a language the idp does not offer, and for mails to users who never picked one. Any other value refuses the start. The apps (My profile, admin) stay English. |
 | `IDP_SHUTDOWN_GRACE` | `10s` | no | After SIGTERM/SIGINT, how long requests in flight may finish. Positive duration. If requests are still running when it ends, they are cut off and the process exits 1 instead of 0. |
 
 ## Logging
@@ -132,8 +133,8 @@ sign-in that cannot meet its target and has nothing to offer ends on "Can't sign
 unmeetable: its authorizations are answered `error=access_denied` ("no second factor is enabled for
 this application").
 
-An application may also ask for a second factor in one request with `acr_values=mfa`; if nothing could
-satisfy it, the request is answered `error=access_denied`. The ID token's `acr` is computed per client,
+An application may also prefer a second factor in one request with `acr_values=mfa`: asked of users who
+hold one, ignored for users who hold none and where nothing could satisfy it. The ID token's `acr` is computed per client,
 under that client's requirement when the token is issued (refreshes included): `mfa` when the sign-in
 used a second factor that counts there, or a passkey alone accepted there, else `pwd`. The mail code
 gives `mfa` only where the mail fallback applies, so an application that needs a device factor refuses
@@ -189,6 +190,7 @@ port). Changing that host makes every registered passkey unusable.
 | Variable | Default | Meaning |
 |---|---|---|
 | `IDP_TRUSTED_PROXIES` | empty | Comma-separated IP addresses and CIDR prefixes of the reverse proxies whose `X-Forwarded-For` the idp believes, e.g. `172.16.0.0/12` or `127.0.0.1, 10.0.4.0/24`. **Required behind a proxy.** The client address is then the rightmost `X-Forwarded-For` entry that is not itself a trusted proxy. It is used for throttling, the session overview, the access log and the audit trail (in the form `IDP_AUDIT_CLIENT_ADDRESS` chooses for the last two), never to build URLs. |
+| `IDP_METRICS_ADDR` | none | A second listener, `host:port` or `:port` (e.g. `:9090`), serving only `GET /metrics` in the Prometheus text format, without authentication. Unset, there is none. Keep it on an internal network: never publish it. An invalid value, or an address that cannot be bound, refuses the start. See [Operations](/docs/admin/operations/#metrics). |
 | `IDP_AUDIT_CLIENT_ADDRESS` | `full` | How the client address is **recorded** in the access log (`client`) and on audit events: `full` (`203.0.113.7`), `truncated` (the IPv4 /24 or IPv6 /48 prefix: `203.0.113.0/24`, `2001:db8:1::/48`) or `none` (not at all). Any other value refuses the start. It does not change the address the throttle counts or the one a user sees in their own session overview. Events recorded before a change keep the form they were recorded in. See [Security](/docs/admin/security/#client-addresses). |
 
 ## Mail

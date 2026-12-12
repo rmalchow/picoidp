@@ -2,8 +2,6 @@ package auth
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -40,6 +38,9 @@ type Config struct {
 	// that address and without a password, may receive sign-in codes while it is unverified
 	// (sign-in-by-code design.md Decision 3).
 	BootstrapEmail string
+	// DefaultLanguage is IDP_DEFAULT_LANGUAGE: the language of a mail whose recipient has none and
+	// that no page of theirs caused (i18n-sign-in design.md Decision 7); "" means "en".
+	DefaultLanguage string
 }
 
 // Requester is what a request tells about the browser: its address and user agent, the remembered
@@ -53,6 +54,13 @@ type Requester struct {
 	// Device is the device value a post carries (remember.js's field device, known-browser
 	// design.md): read when "Remember me" makes a remembered sign-in and at a resume; never logged.
 	Device string
+	// Lang is the language of the page the request came from (i18n-sign-in design.md Decision 7):
+	// a mail it causes to a user without a language of their own goes out in it; "" for a request
+	// from no page (the APIs), whose mails take the default language.
+	Lang string
+	// Picked is the language the browser picked on a page (the lang parameter or cookie), "" for
+	// none: a completed sign-in stores it as the user's language (Decision 6).
+	Picked string
 	// Retry is the resume page after a stale challenge (GET /login/resume?retry=1): a target the
 	// user already answered the account choice of for the remembered user does not ask again.
 	Retry bool
@@ -164,12 +172,7 @@ func (s *Service) url(pathAndQuery string) string { return s.cfg.BaseURL + pathA
 // newToken returns 256 random bits in base64url and the hex SHA-256 under which it is stored.
 func newToken() (token, hash string) {
 	token = kek.Token()
-	return token, tokenHash(token)
-}
-
-func tokenHash(token string) string {
-	h := sha256.Sum256([]byte(token))
-	return hex.EncodeToString(h[:])
+	return token, kek.Hash(token)
 }
 
 func actorOf(u directory.User) directory.Actor { return directory.Actor{ID: u.ID, Name: u.Username} }
@@ -393,7 +396,7 @@ func cookieHash(cookie string) string {
 	if cookie == "" || !utf8.ValidString(cookie) || len(cookie) > 100 {
 		return ""
 	}
-	return tokenHash(cookie)
+	return kek.Hash(cookie)
 }
 
 // completeLogin makes the session for the application of the return target ret of a user who
@@ -522,7 +525,13 @@ func (s *Service) completeLogin(ctx context.Context, u directory.User, stamp str
 		// network it came from known, or refreshes it: a resume reaches here only after passing
 		// the network check (known-browser design.md).
 		if !m.StepUp {
-			if err := tx.Model(&credential{}).Where("id = ?", u.ID).Update("last_sign_in_at", now).Error; err != nil {
+			cols := map[string]any{"last_sign_in_at": now}
+			// A language picked on the page becomes the user's (i18n-sign-in design.md Decision 6):
+			// not audited, updated_at left alone, like the last sign-in.
+			if requester.Picked != "" && requester.Picked != u.Locale {
+				cols["locale"] = requester.Picked
+			}
+			if err := tx.Model(&credential{}).Where("id = ?", u.ID).Updates(cols).Error; err != nil {
 				return err
 			}
 			if err := s.learnNetwork(tx, u.ID, requester.Addr, now); err != nil {
@@ -627,6 +636,29 @@ func (s *Service) BrowserHasSession(ctx context.Context, cookie string) (bool, e
 		}
 	}
 	return false, nil
+}
+
+// BrowserSessions lists the browser's valid sessions, for every application, without touching
+// one: RP-initiated logout naming no client ends them all (oidc-conformance design.md Decision 5).
+func (s *Service) BrowserSessions(ctx context.Context, cookie string) ([]Session, error) {
+	th := cookieHash(cookie)
+	if th == "" {
+		return nil, nil
+	}
+	var rows, out []Session
+	if err := s.db.WithContext(ctx).Where("token_hash = ?", th).Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	for _, r := range rows {
+		ok, err := s.SessionValid(ctx, r.ID)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			out = append(out, r)
+		}
+	}
+	return out, nil
 }
 
 // SessionValid reports whether the session id exists and is valid by the rules of Session

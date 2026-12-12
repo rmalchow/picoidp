@@ -39,7 +39,10 @@ const (
 	// The consent page's form: the authorization request, its session and the scopes shown, sealed
 	// (client-consent design.md Decision 8).
 	ConsentForm = "idp/consent-form"
-	sealed      = "idp/sealed"
+	// The grant reference in a user's access token: a keyed hash of the grant id, never the id
+	// (userinfo-hardening design.md Decision 2).
+	GrantRef = "idp/grant-ref"
+	sealed   = "idp/sealed"
 )
 
 // ErrInvalid is a value that does not decrypt or open: altered, for another record or purpose,
@@ -176,4 +179,11 @@ func Token() string {
 	b := make([]byte, 32)
 	_, _ = rand.Read(b)
 	return base64.RawURLEncoding.EncodeToString(b)
+}
+
+// Hash is the hex SHA-256 of s: how a token, code or secret is stored and compared, and a
+// content digest.
+func Hash(s string) string {
+	h := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(h[:])
 }

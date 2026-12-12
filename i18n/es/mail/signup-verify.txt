@@ -1,0 +1,17 @@
+{{define "subject"}}Confirme su dirección de correo electrónico para {{.Issuer}}{{end}}
+{{define "body"}}Hola:
+
+¡Gracias por registrarse en {{.Issuer}}! Para terminar de crear su
+cuenta, confirme que esta dirección es suya abriendo este enlace en
+las próximas 24 horas:
+
+{{.Link}}
+
+Después elegirá su contraseña y ya estará todo listo.
+
+¿No se ha registrado? Entonces probablemente alguien escribió su
+dirección por error. Ignore este correo: no se creará ninguna cuenta.
+
+Saludos cordiales,
+{{.Issuer}}
+{{end}}

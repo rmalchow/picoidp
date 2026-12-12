@@ -14,6 +14,14 @@ CGO_ENABLED=0 go build -tags release -o /dev/null ./cmd/idp
 # Migration parity: the three dialect directories must hold the same file names. Needs no
 # database, so a migration forgotten in one dialect fails before any test server is involved.
 go test -count=1 ./migrations/
+# The catalog check: every language holds the English keys, placeholders and plural forms, no markup,
+# no unused or unknown key, the same mail templates (i18n-sign-in design.md Decision 13).
+go test -count=1 ./internal/i18n/
+# The sign-in pages' stylesheet uses logical properties only, so a right-to-left page mirrors
+# (i18n-sign-in design.md Decision 14).
+if grep -nE '(^|[^-])(left|right)[[:space:]]*:|(margin|padding|border)-(left|right)|text-align:[[:space:]]*(left|right)|float:[[:space:]]*(left|right)' internal/web/static/idp.css; then
+	echo "idp.css: use logical properties (inline-start/end) instead of left/right"; exit 1
+fi
 go mod tidy -diff
 # The Go licence texts the binary carries (internal/notices/go-modules.txt) must match the modules
 # it compiles: a dependency change without `go generate ./internal/notices` fails here, as does a

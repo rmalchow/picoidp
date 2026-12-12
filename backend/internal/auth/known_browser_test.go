@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"cmp"
 	"net/netip"
 	"strings"
 	"testing"
@@ -109,11 +110,11 @@ func TestResumeMismatch(t *testing.T) {
 				t.Fatalf("%s: %d mails", tc.check, len(f.mail.sent)-sent)
 			}
 			m := f.mail.sent[sent]
-			if m.Template != mail.RememberEnded || m.To != f.alice.Email || m.Data["Browser"] != "a browser on Linux" ||
-				!strings.HasSuffix(m.Data["Made"], " UTC") || !strings.HasSuffix(m.Data["At"], " UTC") {
+			if m.Template != mail.RememberEnded || m.To != f.alice.Email || field(m, "Browser") != "" || field(m, "System") != "Linux" ||
+				!strings.HasSuffix(field(m, "Made"), " UTC") || !strings.HasSuffix(field(m, "At"), " UTC") {
 				t.Errorf("%s: mail %+v", tc.check, m)
 			}
-			for _, v := range m.Data {
+			for _, v := range texts(m) {
 				if strings.Contains(v, "203.0.113") || (tc.device != "" && strings.Contains(v, tc.device)) {
 					t.Errorf("%s: mail names %q", tc.check, v)
 				}
@@ -262,7 +263,12 @@ func TestDescribeUserAgent(t *testing.T) {
 		"Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36":                            "Chrome on Android",
 		"curl/8.0": "a browser",
 	} {
-		if got := describeUserAgent(ua); got != want {
+		b, s := describeUserAgent(ua)
+		got := cmp.Or(b, "a browser")
+		if s != "" {
+			got += " on " + s
+		}
+		if got != want {
 			t.Errorf("%q: %q", ua, got)
 		}
 	}

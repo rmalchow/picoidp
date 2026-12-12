@@ -110,7 +110,7 @@ func (s *signupSite) lastLink(t *testing.T) string {
 	if len(s.mail.sent) == 0 {
 		t.Fatal("no mail")
 	}
-	u, err := url.Parse(s.mail.sent[len(s.mail.sent)-1].Data["Link"])
+	u, err := url.Parse(field(s.mail.sent[len(s.mail.sent)-1], "Link"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -274,8 +274,8 @@ func TestSignupWithApproval(t *testing.T) {
 		for _, m := range s.mail.sent {
 			if m.Template == mail.SignupApproval {
 				to = append(to, m.To)
-				if m.Data["Link"] != "https://admin.idp.acmealias.org/admin/objects/"+nina.ID.String()+"/attributes" {
-					t.Errorf("approval link: %s", m.Data["Link"])
+				if field(m, "Link") != "https://admin.idp.acmealias.org/admin/objects/"+nina.ID.String()+"/attributes" {
+					t.Errorf("approval link: %s", field(m, "Link"))
 				}
 			}
 		}

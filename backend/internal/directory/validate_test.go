@@ -30,8 +30,8 @@ func TestUserActive(t *testing.T) {
 func TestValidate(t *testing.T) {
 	username := func(v string) error { return ValidateUsername(v) }
 	email := func(v string) error { return ValidateEmail(v) }
-	folder := func(v string) error { return validateName("name", v, true) }
-	group := func(v string) error { return validateName("name", v, false) }
+	folder := func(v string) error { return validateName(v, true) }
+	group := func(v string) error { return validateName(v, false) }
 	display := func(v string) error { return validateText("display_name", v, 1) }
 	note := func(v string) error { return validateLong("note", v) }
 	for _, tt := range []struct {

@@ -37,7 +37,7 @@ func TestNothingToOfferPage(t *testing.T) {
 			t.Error("flow cookie not cleared")
 		}
 		resp = f.do(t, "GET", loc, "", nil)
-		if b := body(resp); resp.StatusCode != http.StatusForbidden || !strings.Contains(b, "Can't sign in to Team wiki") ||
+		if b := body(resp); resp.StatusCode != http.StatusForbidden || !strings.Contains(b, "Can&#39;t sign in to Team wiki") ||
 			!strings.Contains(b, `href="/login?return=%2foauth2%2fauthorize`) {
 			t.Errorf("page: %d %s", resp.StatusCode, b)
 		}

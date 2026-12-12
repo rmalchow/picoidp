@@ -1,0 +1,19 @@
+{{- if eq .Values.database.type "sqlite" }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "picoidp.fullname" . }}
+  labels:
+    {{- include "picoidp.labels" . | nindent 4 }}
+  annotations:
+    # Uninstalling keeps the database: delete the claim yourself.
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- with .Values.database.sqlite.persistence.storageClass }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.database.sqlite.persistence.size }}
+{{- end }}

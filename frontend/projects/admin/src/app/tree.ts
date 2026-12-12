@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, type WritableSignal, inject, input, output, signal } from '@angular/core';
 import { Icon, apiError } from '@idp/kit';
 import type { ListObj, Permission } from './admin-api';
+import { T } from './i18n';
 import { can, displayName } from './rules';
 import { TreeStore } from './tree-store';
 
@@ -11,17 +12,17 @@ import { TreeStore } from './tree-store';
  */
 @Component({
   selector: 'idp-tree',
-  imports: [Icon],
+  imports: [Icon, T],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ul role="group">
       @for (n of nodes(); track n.id) {
         <li>
           <div class="trow">
-            <button type="button" class="twist" [attr.aria-expanded]="open(n.id)" [attr.aria-label]="(open(n.id) ? 'Collapse ' : 'Expand ') + name(n)" (click)="toggle(n.id)">
+            <button type="button" class="twist" [attr.aria-expanded]="open(n.id)" [attr.aria-label]="(open(n.id) ? 'tree.collapse' : 'tree.expand') | t: { name: name(n) }" (click)="toggle(n.id)">
               <idp-icon [name]="open(n.id) ? 'chevron-down' : 'chevron-right'" />
             </button>
-            <button type="button" class="node k-folder" [disabled]="!pickable(n)" [attr.title]="pickable(n) ? null : refusal()" (click)="picked.emit(n)">
+            <button type="button" class="node k-folder" [disabled]="!pickable(n)" [attr.title]="pickable(n) ? null : (refusal() || ('picker.refusal' | t))" (click)="picked.emit(n)">
               <idp-icon [name]="open(n.id) ? 'folder-open' : 'folder'" /> {{ name(n) }}
             </button>
           </div>
@@ -57,7 +58,8 @@ export class Tree {
   readonly expanded = input.required<WritableSignal<ReadonlySet<string>>>();
   /** The permission a pickable folder must carry. */
   readonly need = input<Permission>('read');
-  readonly refusal = input('You may not pick this folder');
+  /** Tooltip of a folder lacking `need`; "You may not pick this folder" when unset. */
+  readonly refusal = input('');
   readonly picked = output<ListObj>();
   protected readonly error = signal<string | null>(null);
 

@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, si
 import { RouterLink } from '@angular/router';
 import { Icon } from '@idp/kit';
 import { AdminApi, type Statistics } from './admin-api';
+import { T, type Key, t } from './i18n';
 import { type ChartLine, LineChart } from './line-chart';
 import { PageHead } from './page-head';
 import { STEPS } from './rules';
@@ -9,11 +10,11 @@ import { figureLines, total } from './stats-card';
 
 /** The periods of the view (sign-in-statistics design Decision 11): hourly up to a week, daily (UTC days) beyond. */
 export const PERIODS = [
-  { key: '24h', label: '24 hours', bucket: 'hour' },
-  { key: '7d', label: '7 days', bucket: 'hour' },
-  { key: '30d', label: '30 days', bucket: 'day' },
-  { key: '13m', label: '13 months', bucket: 'day' },
-] as const;
+  { key: '24h', label: 'stats.p_24h', bucket: 'hour' },
+  { key: '7d', label: 'stats.p_7d', bucket: 'hour' },
+  { key: '30d', label: 'stats.p_30d', bucket: 'day' },
+  { key: '13m', label: 'stats.p_13m', bucket: 'day' },
+] as const satisfies readonly { key: string; label: Key; bucket: 'hour' | 'day' }[];
 
 /** The request of a period ending now: `from` reaches back 24 hours, 7 days, 29 days (30 UTC days with today's) or 13 months. */
 export function periodQuery(key: string, now: Date): { bucket: 'hour' | 'day'; from: string; to: string } {
@@ -27,12 +28,12 @@ export function periodQuery(key: string, now: Date): { bucket: 'hour' | 'day'; f
 }
 
 export const OUTCOMES = [
-  { key: 'success', label: 'Success' },
-  { key: 'failure', label: 'Failure' },
-  { key: 'throttled', label: 'Refused (429)' },
-  { key: 'requested', label: 'Requested' },
-  { key: 'mismatch', label: 'Mismatch' },
-] as const;
+  { key: 'success', label: 'stats.o_success' },
+  { key: 'failure', label: 'stats.o_failure' },
+  { key: 'throttled', label: 'stats.o_throttled' },
+  { key: 'requested', label: 'stats.o_requested' },
+  { key: 'mismatch', label: 'stats.o_mismatch' },
+] as const satisfies readonly { key: string; label: Key }[];
 
 /** One row per step in the response's order, the period's total per outcome; null where the step has no such outcome. */
 export function totals(s: Statistics): { step: string; label: string; cells: (number | null)[] }[] {
@@ -47,16 +48,16 @@ export function totals(s: Statistics): { step: string; label: string; cells: (nu
 /** /admin/statistics: the sign-in statistics over a chosen period, for instance administrators (the route's guard). */
 @Component({
   selector: 'idp-stats-page',
-  imports: [Icon, LineChart, PageHead, RouterLink],
+  imports: [Icon, LineChart, PageHead, RouterLink, T],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <idp-page-head>
-      <nav class="adm-crumbs" aria-label="Location"><a routerLink="/">Overview</a><idp-icon class="sep" name="chevron-right" /><span aria-current="page">Sign-in statistics</span></nav>
-      <div class="page-title"><span class="big-ico plain" aria-hidden="true"><idp-icon name="shield" /></span><h1>Sign-in statistics</h1></div>
-      <p class="page-sub">Sign-ins, failures and refusals counted per hour by every instance.</p>
-      <nav class="kit-tabs" aria-label="Period">
+      <nav class="adm-crumbs" [attr.aria-label]="'stats.location' | t"><a routerLink="/">{{ 'stats.overview' | t }}</a><idp-icon class="sep" name="chevron-right" /><span aria-current="page">{{ 'stats.title' | t }}</span></nav>
+      <div class="page-title"><span class="big-ico plain" aria-hidden="true"><idp-icon name="shield" /></span><h1>{{ 'stats.title' | t }}</h1></div>
+      <p class="page-sub">{{ 'stats.sub' | t }}</p>
+      <nav class="kit-tabs" [attr.aria-label]="'stats.period' | t">
         @for (p of periods; track p.key) {
-          <a [routerLink]="[]" [queryParams]="{ period: p.key }" [class.active]="p.key === current()" [attr.aria-current]="p.key === current() ? 'page' : null">{{ p.label }}</a>
+          <a [routerLink]="[]" [queryParams]="{ period: p.key }" [class.active]="p.key === current()" [attr.aria-current]="p.key === current() ? 'page' : null">{{ p.label | t }}</a>
         }
       </nav>
     </idp-page-head>
@@ -70,12 +71,12 @@ export function totals(s: Statistics): { step: string; label: string; cells: (nu
             }
           </div>
           <idp-line-chart [lines]="lines()" [from]="s.from" [bucket]="s.bucket" [height]="220" />
-          @if (s.bucket === 'day') { <p class="note">Days are UTC days.</p> }
+          @if (s.bucket === 'day') { <p class="note">{{ 'stats.utc_days' | t }}</p> }
         </section>
         <section class="card flush">
-          <div class="kit-section-head"><h2>Totals for the period</h2></div>
+          <div class="kit-section-head"><h2>{{ 'stats.totals' | t }}</h2></div>
           <table class="totals">
-            <thead><tr><th scope="col">Step</th>@for (o of outcomes; track o.key) { <th scope="col">{{ o.label }}</th> }</tr></thead>
+            <thead><tr><th scope="col">{{ 'stats.step' | t }}</th>@for (o of outcomes; track o.key) { <th scope="col">{{ o.label | t }}</th> }</tr></thead>
             <tbody>
               @for (r of rows(); track r.step) {
                 <tr><th scope="row">{{ r.label }}</th>@for (c of r.cells; track $index) { <td>{{ c ?? '–' }}</td> }</tr>
@@ -130,7 +131,7 @@ export class StatsPage {
             this.stats.set(s);
           },
           () => {
-            if (n === this.seq) this.error.set('The statistics could not be loaded.');
+            if (n === this.seq) this.error.set(t('stats.load_failed'));
           },
         );
       });

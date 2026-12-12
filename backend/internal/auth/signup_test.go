@@ -17,6 +17,7 @@ import (
 	"gitlab.rand0m.me/share/idp/backend/internal/access"
 	"gitlab.rand0m.me/share/idp/backend/internal/db"
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
+	"gitlab.rand0m.me/share/idp/backend/internal/kek"
 	"gitlab.rand0m.me/share/idp/backend/internal/mail"
 )
 
@@ -80,7 +81,7 @@ func (f *signupFixture) signUp(t *testing.T, form SignUpForm) string {
 
 func (f *signupFixture) complete(t *testing.T, token string) SignUpResult {
 	t.Helper()
-	res, err := f.s.CompleteSignUp(ctx, token)
+	res, err := f.s.CompleteSignUp(ctx, token, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,10 +123,10 @@ func TestSignUpRequest(t *testing.T) {
 		}
 		// The verification mail echoes nothing typed.
 		m := f.mail.sent[0]
-		if m.Template != mail.SignupVerify || len(m.Data) != 2 || m.Data["Issuer"] == "" || !strings.HasPrefix(m.Data["Link"], "https://www.idp.acmealias.org/signup/verify?token=") {
+		if m.Template != mail.SignupVerify || len(m.Data) != 2 || field(m, "Issuer") == "" || !strings.HasPrefix(field(m, "Link"), "https://www.idp.acmealias.org/signup/verify?token=") {
 			t.Errorf("mail: %+v", m)
 		}
-		for _, v := range m.Data {
+		for _, v := range texts(m) {
 			for _, typed := range []string{"nina", "Nina Ruiz", "alice@example.org"} {
 				if strings.Contains(v, typed) {
 					t.Errorf("mail data %q contains %q", v, typed)
@@ -222,8 +223,8 @@ func (f *signupFixture) pendingCount(t *testing.T) int64 {
 func TestSignUpToken(t *testing.T) {
 	signupEach(t, false, func(t *testing.T, f *signupFixture) {
 		token := f.signUp(t, ninaForm())
-		if len(token) != signupTokenLen || !strings.Contains(f.mail.sent[len(f.mail.sent)-1].Data["Link"], "/signup/verify?token="+token) {
-			t.Errorf("link: %q", f.mail.sent[len(f.mail.sent)-1].Data["Link"])
+		if len(token) != signupTokenLen || !strings.Contains(field(f.mail.sent[len(f.mail.sent)-1], "Link"), "/signup/verify?token="+token) {
+			t.Errorf("link: %q", field(f.mail.sent[len(f.mail.sent)-1], "Link"))
 		}
 		var rows []pendingSignup
 		f.gdb.Find(&rows)
@@ -236,7 +237,7 @@ func TestSignUpToken(t *testing.T) {
 			t.Errorf("token stored: %s", raw)
 		}
 		if st.ID.Version() != 7 || st.Username != "nina" || st.DisplayName != "Nina Ruiz" || st.ReturnTarget != "/profile/" ||
-			st.TokenHash != tokenHash(token) || !st.ExpiresAt.Equal(st.CreatedAt.Add(SignupTTL)) {
+			st.TokenHash != kek.Hash(token) || !st.ExpiresAt.Equal(st.CreatedAt.Add(SignupTTL)) {
 			t.Errorf("row: %+v", st)
 		}
 		// Expired: the same token 24 hours on.
@@ -295,12 +296,13 @@ func TestSignUpComplete(t *testing.T) {
 
 		// Created, without a password; the flow continues at "Choose a password".
 		prev := f.login(t, "correct horse battery")
-		res, err := f.s.CompleteSignUp(ctx, token)
+		res, err := f.s.CompleteSignUp(ctx, token, "de")
 		if err != nil || res.Status != SignUpCreated || res.Flow == "" || res.Return != "/profile/" {
 			t.Fatalf("complete: %+v %v", res, err)
 		}
 		nina, err := f.dir.UserByLogin(ctx, "nina")
-		if err != nil || nina.FolderID != f.signups.ID || !nina.EmailVerified || !nina.Active(f.s.now()) {
+		// The account takes the confirming page's language (signup › Sign-up language).
+		if err != nil || nina.FolderID != f.signups.ID || !nina.EmailVerified || !nina.Active(f.s.now()) || nina.Locale != "de" {
 			t.Fatalf("nina: %+v %v", nina, err)
 		}
 		if h, _ := storedHash(f.gdb, nina.ID); h != "" {
@@ -526,7 +528,7 @@ func TestSignUpApproval(t *testing.T) {
 		omar, _ = f.dir.ApproveUser(ctx, f.admin, omar.ID)
 		f.s.SendApproved(omar)
 		if len(f.mail.sent) != n+1 || f.mail.sent[n].Template != mail.SignupApproved || f.mail.sent[n].To != "omar@example.org" ||
-			f.mail.sent[n].Data["Link"] != "https://www.idp.acmealias.org/login" {
+			field(f.mail.sent[n], "Link") != "https://www.idp.acmealias.org/login" {
 			t.Errorf("approved mail: %+v", f.mail.sent[n:])
 		}
 		// Approved: his first sign-in is a sign-in code, then a password.

@@ -3,6 +3,7 @@ package server
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -10,12 +11,15 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
 
 	"gitlab.rand0m.me/share/idp/backend/internal/clientaddr"
 	"gitlab.rand0m.me/share/idp/backend/internal/db"
+	"gitlab.rand0m.me/share/idp/backend/internal/metrics"
+	"gitlab.rand0m.me/share/idp/backend/internal/metrics/metricstest"
 )
 
 // testServer returns a server on a fresh SQLite database and the buffer its log goes to.
@@ -314,10 +318,142 @@ func TestAccessLogAbandoned(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			cancel()
 			r := httptest.NewRequest("GET", "/.well-known/openid-configuration", nil).WithContext(ctx)
+			series := `picoidp_http_requests_total{route="unmatched",code="` + strings.TrimPrefix(c.want, "status=") + `"}`
+			before := metricstest.Value(metricstest.Scrape(), series)
 			accessLog(c.h, slog.New(slog.NewTextHandler(&buf, nil))).ServeHTTP(httptest.NewRecorder(), r)
 			if !strings.Contains(buf.String(), c.want) {
 				t.Errorf("want %s: %s", c.want, buf.String())
 			}
+			if d := metricstest.Value(metricstest.Scrape(), series) - before; d != 1 {
+				t.Errorf("%s moved by %v", series, d)
+			}
 		})
+	}
+}
+
+// TestRouteCardinality: route labels are routing patterns or "unmatched", whatever the path,
+// method or host; nothing from the request reaches the metrics. With one host and with a
+// separate admin host (byHost sits between accessLog and the muxes).
+func TestRouteCardinality(t *testing.T) {
+	for _, adminHost := range []string{"", "admin.idp.acmealias.org"} {
+		t.Run("admin host "+adminHost, func(t *testing.T) {
+			objects := []func(*http.ServeMux){func(mux *http.ServeMux) {
+				mux.HandleFunc("GET /api/objects/{id}", func(w http.ResponseWriter, _ *http.Request) { text(w, 200, "ok") })
+			}}
+			srv := New(nil, slog.New(slog.DiscardHandler), adminHost, objects, objects, nil, clientaddr.Full)
+			hosts := []string{"www.idp.acmealias.org"}
+			if adminHost != "" {
+				hosts = append(hosts, adminHost)
+			}
+			before := metricstest.Scrape()
+			for _, host := range hosts {
+				for i := range 200 {
+					r := httptest.NewRequest("GET", fmt.Sprintf("/api/objects/obj%04d", i), nil)
+					r.Host = host
+					serve(srv, r)
+					r = httptest.NewRequest("GET", fmt.Sprintf("/scan%04d.php", i), nil)
+					r.Host = host
+					serve(srv, r)
+				}
+				for i := range 50 {
+					r := httptest.NewRequest(fmt.Sprintf("FOO%d", i), "/api/objects/x", nil)
+					r.Host = host
+					serve(srv, r)
+				}
+			}
+			after := metricstest.Scrape()
+			n := float64(200 * len(hosts))
+			if d := metricstest.Value(after, `picoidp_http_requests_total{route="GET /api/objects/{id}",code="200"}`) -
+				metricstest.Value(before, `picoidp_http_requests_total{route="GET /api/objects/{id}",code="200"}`); d != n {
+				t.Errorf("known route counted %v, want %v", d, n)
+			}
+			if d := metricstest.Value(after, `picoidp_http_requests_total{route="unmatched",code="404"}`) -
+				metricstest.Value(before, `picoidp_http_requests_total{route="unmatched",code="404"}`); d != n {
+				t.Errorf("unknown paths counted %v, want %v", d, n)
+			}
+			for _, leak := range []string{"obj0", "scan0", "FOO", ".php", "acmealias"} {
+				if strings.Contains(after, leak) {
+					t.Errorf("request input %q in the metrics", leak)
+				}
+			}
+			// Routes counted by this test: the one pattern and unmatched, nothing else.
+			old := routes(before)
+			for route := range routes(after) {
+				if !old[route] && route != "unmatched" && route != "GET /api/objects/{id}" {
+					t.Errorf("unexpected route %q", route)
+				}
+			}
+		})
+	}
+}
+
+// TestMetricsMatchAccessLog: the counted status and duration are the logged ones.
+func TestMetricsMatchAccessLog(t *testing.T) {
+	var buf bytes.Buffer
+	mount := []func(*http.ServeMux){func(mux *http.ServeMux) {
+		mux.HandleFunc("GET /timed", func(w http.ResponseWriter, _ *http.Request) {
+			time.Sleep(3 * time.Millisecond)
+			text(w, 418, "teapot")
+		})
+	}}
+	srv := New(nil, slog.New(slog.NewTextHandler(&buf, nil)), "", mount, nil, nil, clientaddr.Full)
+	serve(srv, httptest.NewRequest("GET", "/timed", nil))
+	m := regexp.MustCompile(`status=418 duration=(\S+)`).FindStringSubmatch(buf.String())
+	if m == nil {
+		t.Fatalf("no access line: %s", buf.String())
+	}
+	d, err := time.ParseDuration(m[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := metricstest.Scrape()
+	if v := metricstest.Value(out, `picoidp_http_requests_total{route="GET /timed",code="418"}`); v != 1 {
+		t.Errorf("count %v", v)
+	}
+	if v := metricstest.Value(out, `picoidp_http_request_duration_seconds_sum{route="GET /timed"}`); v != d.Seconds() {
+		t.Errorf("duration %v, logged %v", v, d.Seconds())
+	}
+}
+
+// TestMetricsServer: only GET /metrics, nothing logged.
+func TestMetricsServer(t *testing.T) {
+	var buf bytes.Buffer
+	srv := Metrics(metrics.Handler(metrics.Sources{}), slog.New(slog.NewTextHandler(&buf, nil)))
+	if w := serve(srv, httptest.NewRequest("GET", "/metrics", nil)); w.Code != 200 || w.Header().Get("Content-Type") != metrics.ContentType {
+		t.Errorf("GET /metrics: %d %v", w.Code, w.Header())
+	}
+	if w := serve(srv, httptest.NewRequest("GET", "/readyz", nil)); w.Code != 404 {
+		t.Errorf("GET /readyz: %d", w.Code)
+	}
+	if w := serve(srv, httptest.NewRequest("POST", "/metrics", nil)); w.Code != 405 {
+		t.Errorf("POST /metrics: %d", w.Code)
+	}
+	if buf.Len() != 0 {
+		t.Errorf("metrics listener logged: %s", buf.String())
+	}
+	main, _, _ := testServer(t)
+	if w := serve(main, httptest.NewRequest("GET", "/metrics", nil)); w.Code != 404 {
+		t.Errorf("/metrics on the main listener: %d", w.Code)
+	}
+}
+
+// routes returns the route label values of a scrape.
+func routes(out string) map[string]bool {
+	r := map[string]bool{}
+	for _, line := range strings.Split(out, "\n") {
+		if _, rest, ok := strings.Cut(line, `route="`); ok {
+			route, _, _ := strings.Cut(rest, `"`)
+			r[route] = true
+		}
+	}
+	return r
+}
+
+// A request, body included, must arrive within a minute; the headers within ten seconds.
+func TestReadTimeouts(t *testing.T) {
+	srv, _, closeDB := testServer(t)
+	defer func() { _ = closeDB() }()
+	if srv.ReadHeaderTimeout != 10*time.Second || srv.ReadTimeout != time.Minute || srv.WriteTimeout != 0 {
+		t.Errorf("timeouts: header %v, read %v, write %v", srv.ReadHeaderTimeout, srv.ReadTimeout, srv.WriteTimeout)
 	}
 }

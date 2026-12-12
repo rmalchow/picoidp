@@ -81,7 +81,9 @@ func wantBand(t *testing.T, what, page, lead, name string) string {
 		t.Errorf("%s: no band", what)
 		return ""
 	}
-	if !strings.Contains(b, `<span class="visually-hidden">`+lead+`</span> `+name+`</span>`) {
+	// One sentence for assistive technology, the name alone for the eye (i18n-sign-in design.md
+	// Decision 2): the word order is the language's.
+	if !strings.Contains(b, `<span class="visually-hidden">`+lead+` `+name+`</span><span aria-hidden="true">`+name+`</span></span>`) {
 		t.Errorf("%s: band does not read %q %q: %s", what, lead, name, b)
 	}
 	return b
@@ -161,7 +163,7 @@ func TestBandSignupPages(t *testing.T) {
 		if resp.StatusCode != 200 || len(f.mail.sent) != 1 {
 			t.Fatalf("sign-up: %d, %d mails", resp.StatusCode, len(f.mail.sent))
 		}
-		link, err := url.Parse(f.mail.sent[0].Data["Link"])
+		link, err := url.Parse(field(f.mail.sent[0], "Link"))
 		if err != nil {
 			t.Fatal(err)
 		}

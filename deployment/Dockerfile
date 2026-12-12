@@ -38,7 +38,10 @@ RUN node_modules/.bin/astro build
 # The binary, cross-compiled on the build platform for the target's. No cgo: SQLite is pure Go,
 # so the binary is static and serves all three databases.
 FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS gobuild
-ARG VERSION=dev TARGETOS=linux TARGETARCH=amd64
+# TARGETOS and TARGETARCH come from BuildKit, per platform. They must not carry a default: a default
+# here replaces BuildKit's value, and every platform got an amd64 binary (v0.6.1's arm64 image).
+ARG VERSION=dev
+ARG TARGETOS TARGETARCH
 ENV CGO_ENABLED=0 GOFLAGS=-buildvcs=false GOTOOLCHAIN=local
 WORKDIR /src
 COPY backend/go.mod backend/go.sum ./
@@ -56,7 +59,7 @@ RUN mkdir -p /out/data /out/config
 # entrypoint and backend/scripts/seed as /seed, for demo stacks that share the idp's SQLite volume.
 # Never part of the release image; needs neither the web apps nor the documentation.
 FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS rpbuild
-ARG TARGETOS=linux TARGETARCH=amd64
+ARG TARGETOS TARGETARCH
 ENV CGO_ENABLED=0 GOFLAGS=-buildvcs=false GOTOOLCHAIN=local
 WORKDIR /src
 COPY backend/go.mod backend/go.sum ./

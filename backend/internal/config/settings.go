@@ -258,32 +258,26 @@ type pair struct {
 	val  *yaml.Node
 }
 
-// mapping returns the pairs of a mapping node, null read as an empty mapping; false when n is
-// not one, or a key is refused (recorded).
-func (r *settingsReader) mapping(n *yaml.Node, key string) ([]pair, bool) {
-	if !r.plain(n, key) {
-		return nil, false
-	}
-	if isNull(n) {
-		return nil, true
+// mapping returns the pairs of a mapping node, null read as an empty mapping; a node that is not
+// one, and every refused key, is recorded and left out.
+func (r *settingsReader) mapping(n *yaml.Node, key string) []pair {
+	if !r.plain(n, key) || isNull(n) {
+		return nil
 	}
 	if n.Kind != yaml.MappingNode {
 		r.bad(settingsFileVar, n.Line, key, "must be a mapping")
-		return nil, false
+		return nil
 	}
 	var out []pair
 	seen := map[string]bool{}
-	ok := true
 	for i := 0; i+1 < len(n.Content); i += 2 {
 		k, v := n.Content[i], n.Content[i+1]
 		if k.Kind == yaml.ScalarNode && k.ShortTag() == "!!merge" {
 			r.bad(settingsFileVar, k.Line, key, "merge keys are not supported")
-			ok = false
 			continue
 		}
 		if k.Kind != yaml.ScalarNode {
 			r.bad(settingsFileVar, k.Line, key, "keys must be plain names")
-			ok = false
 			continue
 		}
 		path := k.Value
@@ -291,28 +285,26 @@ func (r *settingsReader) mapping(n *yaml.Node, key string) ([]pair, bool) {
 			path = key + "." + k.Value
 		}
 		if !r.plain(k, path) {
-			ok = false
 			continue
 		}
 		if seen[k.Value] {
 			r.bad(settingsFileVar, k.Line, path, "duplicate key")
-			ok = false
 			continue
 		}
 		seen[k.Value] = true
 		out = append(out, pair{k.Value, k.Line, v})
 	}
-	return out, ok
+	return out
 }
 
 func (r *settingsReader) walkFile(root *yaml.Node, c *directory.Configured) {
-	top, _ := r.mapping(root, "")
+	top := r.mapping(root, "")
 	for _, p := range top {
 		switch p.key {
 		case "default":
 			c.Default = r.scope(p.val, "default", true)
 		case "clients":
-			clients, _ := r.mapping(p.val, "clients")
+			clients := r.mapping(p.val, "clients")
 			for _, cp := range clients {
 				key := "clients." + cp.key
 				if err := directory.ValidateSlug(cp.key); err != nil {
@@ -334,7 +326,7 @@ func (r *settingsReader) walkFile(root *yaml.Node, c *directory.Configured) {
 // scope reads one scope's mapping of fields.
 func (r *settingsReader) scope(n *yaml.Node, key string, isDefault bool) directory.ConfiguredScope {
 	sc := directory.ConfiguredScope{Source: map[string]string{}}
-	pairs, _ := r.mapping(n, key)
+	pairs := r.mapping(n, key)
 	for _, p := range pairs {
 		path := key + "." + p.key
 		i := slices.IndexFunc(settingFields, func(f settingField) bool {

@@ -19,6 +19,7 @@ operator:
 | Cross-origin checks on every state-changing request | Not exposing the admin app more widely than needed |
 | An audit event for every directory write, in the same transaction | Shipping and keeping logs; the audit trail lives only in the database |
 | No secrets in logs | Access to the host, the Docker socket and the environment |
+| No user, client, address or request input in the metrics | Keeping the metrics port (`IDP_METRICS_ADDR`), which needs no credentials and shows the release and traffic volumes, on an internal network |
 
 ## What a database thief gets
 
@@ -163,7 +164,18 @@ every one.
 **Sign everyone out** (after a compromise): `DELETE FROM sessions; DELETE FROM remembered_sign_ins;` ends every
 session and remembered sign-in of every browser and every admin session and every online refresh token; `DELETE FROM grants;` additionally revokes every refresh
 token, offline ones included. Access tokens already issued stay valid until they expire (5 minutes by
-default), but userinfo and introspection re-check the user and the client at every call.
+default) for an application that checks them on its own, but userinfo and introspection re-check the
+user and the client at every call, and refuse an access token at once when its application sign-in
+has ended.
+
+**Ending an application sign-in ends its access tokens.** Each access token issued for a user names
+its application sign-in (a keyed hash of it, claim `grant_ref`). Userinfo and introspection refuse the
+token as soon as that sign-in is gone: when its code was presented a second time (a stolen code),
+its refresh token was revoked or reused, the browser signed out, the user withdrew consent or changed
+a credential (offline sign-ins), or the sign-in was deleted (`DELETE FROM grants;`). An application
+that verifies the JWT itself only learns of it at the token's expiry. Access tokens issued before
+this release carry no reference and are judged as before until they expire (at most the client's
+access token lifetime: 5 minutes by default, 1 hour at most).
 
 For a **single user**, changing their password is their own remedy after a compromise: it ends their
 other sessions and every long-lived application sign-in. A change keeps the browser it is made in, so
@@ -181,8 +193,8 @@ password from another browser, or use **Forgot your password?**, which ends ever
 - An administrator acting on **their own** account through the admin API (removing their second
   factors, changing their email) needs no fresh proof, unlike My profile: the admin session itself
   was entered with one, at most 8 hours ago.
-- Introspection of an access token (a JWT) checks the user and the client, not the sign-in it came
-  from: after a sign-in setting or a client's requirement is raised, access tokens already issued stay active until they
+- Introspection of an access token (a JWT) checks the user, the client and that the sign-in it came
+  from still exists, not how that sign-in was made: after a sign-in setting or a client's requirement is raised, access tokens already issued stay active until they
   expire (5 minutes by default); refresh tokens are refused at once.
 
 ## Throttling and the client address
@@ -196,6 +208,7 @@ until a delay has passed, starting at one second and doubling:
 | account name as typed (sign-in), account name as typed with the client address (mail codes), sign-up email address | 1 minute |
 | user's second-factor attempts (TOTP, recovery codes) | 15 minutes; forgotten only after a success or 24 hours |
 | client address (sign-in, second factor, passkey, mail codes, sign-up) | 15 minutes |
+| client address, device codes entered at `/device` (a count of its own) | 15 minutes; forgotten only 24 hours after the last entry, and a right code takes back only its own entry |
 
 IPv6 addresses are counted per /64. Counts live in memory, per process.
 
@@ -328,7 +341,7 @@ Permissions can be delegated per folder. Some grants are stronger than they look
   still believe any address).
 - **What remains.** A mail code works only in the browser whose sign-in asked for it, so the
   confirm code alice's next sign-in mails to an address the delegate set is of no use to the
-  delegate; alice cannot finish her sign-in until the address is fixed. An account **without a
+  delegate; alice cannot finish signing in until the address is fixed. An account **without a
   password** is different: an address an administrator set may receive sign-in codes for 7 days, so
   whoever set it can type the user's name, enter the code and choose the password. The address
   change (`user.update`), the code (`signin.code.send`) and the password (`user.password.set`,
@@ -378,9 +391,21 @@ means anyone on the internet can create an account. Before you do:
 
 ## Applications (clients)
 
-- Authorization code with PKCE `S256` is the only flow, also for confidential clients; redirect URIs
-  are matched exactly and must be `https` (or `http` on loopback). There is no implicit flow and no
-  password grant.
+- Authorization code with PKCE `S256` is the browser flow, also for confidential clients; redirect
+  URIs are matched exactly and must be `https` (or `http` on loopback). There is no implicit flow and no
+  password grant. Devices without a browser use the device flow, below.
+- **Require PKCE** can be switched off for a confidential client that cannot send PKCE (never for a
+  public one). What that gives up: PKCE ties a code to the browser session that asked for it, which
+  stops *authorization code injection*: an attacker who got hold of someone else's code (a leaked
+  redirect URL, a proxy or browser log) pastes it into their own sign-in at the application, which
+  redeems it with its own valid secret and logs the attacker in as the victim. The client secret does
+  not help, because the application itself does the redeeming. Without PKCE, that defence rests on the
+  application checking the ID token's `nonce` against the one it sent, which OpenID Connect requires of
+  it but which the idp cannot see. Switch it off only for that application, check that it sends and
+  verifies `nonce`, and keep its redirect URIs on `https`. The switch is recorded in the audit trail
+  (`client.update`, `require_pkce`). A request that sends a challenge anyway is still held to `S256`,
+  and a code exchanged with a `code_verifier` it was not issued with is refused, so an attacker cannot
+  strip PKCE from a request of a client that does send it.
 - A new client admits nobody until principals are listed. Listing the root folder `/` admits every
   active user.
 - A new client asks each user for consent before it gets anything; clients that existed before the
@@ -392,11 +417,39 @@ means anyone on the internet can create an account. Before you do:
   requirement** (require a second factor, count only some methods, require user verification, refuse
   a passkey alone, refuse the mail code). The idp enforces that at the authorization and at every code
   exchange, refresh and introspection, so a client that needs a second factor should switch on
-  **Require** rather than rely on `acr_values=mfa`: that parameter travels through the browser and a
+  **Require** rather than rely on `acr_values=mfa`: that parameter is only a preference (asked of users
+  holding a second factor, OpenID Connect's voluntary `acr` request), travels through the browser and a
   user can strip it, so an application relying on it **must** check that the ID token's `acr` is
   `mfa`. `acr` is computed per client under its requirement. Where the mail fallback applies, `mfa`
   may rest on a mailbox (`amr` `["pwd","mail"]`); an application that needs a factor on a device
   refuses the code by mail or checks `amr` for `otp` or `hwk`.
+
+### The device flow
+
+A client with **Device flow** lets a device sign a user in through another browser (RFC 8628): the
+device shows a code of 8 letters, the user enters it at `/device`, signs in and allows.
+
+- **Remote phishing.** Anyone can start a device flow for a public client and send the code to a
+  victim ("please enter KDRT-WQPL to finish your VPN setup"); everything the victim sees is the
+  genuine idp. The defence is the confirmation, always shown, whatever the client's consent setting:
+  *Only allow this if you started it yourself, just now, on a device in front of you.* The confirmation
+  opens only in the browser that entered the code (a cookie, `__Host-idp_device`, whose hash the
+  authorization stores), so a forwarded confirmation link skips nothing: it leads to the empty code page.
+- **Guessing codes.** There are 20⁸ ≈ 2.6·10¹⁰ codes. Entries are counted per client address apart
+  from sign-in, forgotten only a day after the last one, so one address gets 14 guesses, then one per
+  15 minutes: about 100 a day. A botnet of 1 000 addresses makes about 10⁵ a day; one IPv6 /48
+  (65 536 /64s) about 6.6·10⁶, a hit every 75 days with 50 codes pending at once. Several replicas
+  multiply this (below). There is deliberately no server-wide cap: anyone could use it up and lock
+  every user out of the device flow.
+- **What a guessed code is worth.** The guesser reaches the confirmation of someone else's device in
+  their own browser and can allow it only signed in as themselves: the victim's device then holds
+  tokens for the *guesser's* account, and whatever it writes (a backup tool uploading, a notes tool
+  syncing) lands there. That takes an account the client admits, which an outsider has when self
+  sign-up is open and the client admits the folder new users land in, or the root folder. Give the
+  device grant only to clients that need it, and admit known groups or folders to them.
+- **Creating authorizations** is limited to 30 a minute per client address (429 `slow_down`), so a
+  loop cannot fill the table; an authorization expires after 10 minutes and is deleted an hour later.
+- The built-in admin client can never use the device flow.
 
 ## Audit trail
 
@@ -438,6 +491,8 @@ Limits to know:
   values.
 - Logs do contain user ids, usernames (e.g. `welcome email queued`), client ids and the paths
   users visit: personal data, handle them like the database.
+- Scrapes of the metrics listener are not logged. The metrics hold no personal data: routes are the
+  routing patterns (`GET /api/objects/{id}`), never paths, and no label names a user, client or address.
 - An unknown `IDP_*` variable is logged by **name only**, in case a secret was pasted into the wrong
   variable.
 
@@ -449,8 +504,9 @@ But:
 
 - every replica needs the same `IDP_BASE_URL`, `IDP_ADMIN_URL`, pepper, key encryption key and
   settings;
-- throttles, the sign-up mail cap and the approver-mail limit are **per process**, so an attacker
-  spreading attempts across replicas gets proportionally more tries;
+- throttles (device codes and device authorizations included), the sign-up mail cap and the
+  approver-mail limit are **per process**, so an attacker spreading attempts across replicas gets
+  proportionally more tries;
 - clocks must be synchronised (TOTP accepts only the neighbouring 30-second steps; signing keys are
   chosen by the clock);
 - upgrades need all replicas stopped (see [Operations](/docs/admin/operations/#upgrades)).

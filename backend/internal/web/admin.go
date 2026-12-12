@@ -86,6 +86,7 @@ func (h *handler) adminAPI(fn func(http.ResponseWriter, *http.Request, adm)) htt
 func (h *handler) mountAdminAPI(mux *http.ServeMux) {
 	for pattern, fn := range map[string]func(http.ResponseWriter, *http.Request, adm){
 		"GET /api/session":                                h.adminSession,
+		"PATCH /api/session":                              h.patchAdminSession,
 		"GET /api/objects/{id}":                           h.getObject,
 		"PATCH /api/objects/{id}":                         h.patchObject,
 		"DELETE /api/objects/{id}":                        h.deleteObject,
@@ -404,6 +405,7 @@ func (h *handler) objectsOf(ctx context.Context, a adm, items []directory.Item) 
 			o["redirect_uris"], o["post_logout_redirect_uris"] = row.RedirectURIs, row.PostLogoutURIs
 			o["grant_types"], o["send_groups"], o["groups_format"] = strings.Fields(row.GrantTypes), row.SendGroups, row.GroupsFormat
 			o["ask_every_time"], o["implicit_consent"] = row.AskEveryTime, row.ImplicitConsent
+			o["require_pkce"] = row.RequirePKCE
 			o["access_token_ttl"], o["online_ttl"] = row.AccessTokenTTL, row.OnlineTTL
 			o["offline_idle_ttl"], o["offline_max_ttl"] = row.OfflineIdleTTL, row.OfflineMaxTTL
 			req := row.Req

@@ -35,7 +35,7 @@ func TestEnrolPages(t *testing.T) {
 		if code.Template != mail.Code {
 			t.Fatalf("last mail %s", code.Template)
 		}
-		resp = f.send(t, "POST", "/login/code", url.Values{"code": {code.Data["Code"]}}, []*http.Cookie{p})
+		resp = f.send(t, "POST", "/login/code", url.Values{"code": {field(code, "Code")}}, []*http.Cookie{p})
 		if resp.StatusCode != 303 || resp.Header.Get("Location") != "/login/enrol" {
 			t.Fatalf("confirm: %d %q", resp.StatusCode, resp.Header.Get("Location"))
 		}
@@ -95,7 +95,7 @@ func TestEnrolPages(t *testing.T) {
 		}
 		// Drawn for the session the answer starts: the account menu (one-top-bar), its "Sign out"
 		// for the page's return target.
-		if !strings.Contains(page, `<details class="account">`) || !strings.Contains(page, `<a href="/logout?return=%2Foauth2%2Fauthorize%3Fclient_id%3Dcrm">`) {
+		if !strings.Contains(page, `<details class="account" name="top-menu">`) || !strings.Contains(page, `<a href="/logout?return=%2Foauth2%2Fauthorize%3Fclient_id%3Dcrm">`) {
 			t.Errorf("recovery page without the account menu: %s", page)
 		}
 		if s := f.session(t, c).Session; s.Factors != "password totp" || s.ProvedAt == nil {
@@ -147,7 +147,7 @@ func TestEnrolMailChoice(t *testing.T) {
 		if code.Template != mail.Code {
 			t.Fatalf("last mail %s", code.Template)
 		}
-		resp = f.send(t, "POST", "/login/code", url.Values{"code": {code.Data["Code"]}}, []*http.Cookie{p})
+		resp = f.send(t, "POST", "/login/code", url.Values{"code": {field(code, "Code")}}, []*http.Cookie{p})
 		c := sessionCookie(resp)
 		if resp.StatusCode != 303 || c == "" {
 			t.Fatalf("code: %d", resp.StatusCode)

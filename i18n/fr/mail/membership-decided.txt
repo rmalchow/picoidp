@@ -1,0 +1,14 @@
+{{define "subject"}}Votre demande de groupe sur {{.Issuer}} a été {{if eq .Outcome "approved"}}approuvée{{else}}refusée{{end}}{{end}}
+{{define "body"}}Bonjour {{.Name}},
+
+{{if eq .Outcome "approved"}}Bonne nouvelle : votre demande pour le groupe « {{.Group}} » sur
+{{.Issuer}} a été approuvée. {{if .Expires}}Votre appartenance est désormais valable jusqu'au {{date .Expires}}.{{else}}Votre appartenance n'a pas de date de fin.{{end}}{{else}}Votre demande pour le groupe « {{.Group}} » sur {{.Issuer}} a été
+refusée. Si vous pensez qu'il s'agit d'une erreur, adressez-vous à
+l'administration du groupe.{{end}}
+
+Vous retrouverez vos groupes dans votre profil :
+
+{{.Link}}
+
+{{.Issuer}}
+{{end}}

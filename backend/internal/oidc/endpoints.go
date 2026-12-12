@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
+	"gitlab.rand0m.me/share/idp/backend/internal/i18n"
 )
 
 const maxForm = 64 << 10
@@ -31,16 +32,18 @@ func discoveryDocument(issuer string) []byte {
 		"end_session_endpoint":                          issuer + "/oauth2/logout",
 		"response_types_supported":                      []string{"code"},
 		"response_modes_supported":                      []string{"query"},
-		"grant_types_supported":                         []string{"authorization_code", "refresh_token", "client_credentials"},
+		"grant_types_supported":                         grantTypes,
+		"device_authorization_endpoint":                 issuer + "/oauth2/device_authorization",
 		"subject_types_supported":                       []string{"public"},
 		"id_token_signing_alg_values_supported":         []string{"RS256"},
 		"token_endpoint_auth_methods_supported":         auth,
 		"revocation_endpoint_auth_methods_supported":    auth,
 		"introspection_endpoint_auth_methods_supported": auth[:2],
 		"code_challenge_methods_supported":              []string{"S256"},
+		"ui_locales_supported":                          i18n.Offered,
 		"scopes_supported":                              knownScopes,
 		"claims_supported": []string{"sub", "iss", "aud", "exp", "iat", "auth_time", "nonce", "amr", "acr", "sid",
-			"name", "preferred_username", "given_name", "family_name", "picture", "email", "email_verified", "groups"},
+			"name", "preferred_username", "given_name", "family_name", "picture", "locale", "updated_at", "email", "email_verified", "groups"},
 		"acr_values_supported":                           []string{"pwd", "mfa"},
 		"prompt_values_supported":                        []string{"none", "login", "select_account", "consent"},
 		"authorization_response_iss_parameter_supported": true,
@@ -61,6 +64,7 @@ func (s *Service) Mount(mux *http.ServeMux) {
 		"/oauth2/userinfo":                  {"GET": s.handleUserInfo, "POST": s.handleUserInfo},
 		"/oauth2/revoke":                    {"POST": s.handleRevoke},
 		"/oauth2/introspect":                {"POST": s.handleIntrospect},
+		"/oauth2/device_authorization":      {"POST": s.handleDeviceAuthorization},
 	} {
 		for method, fn := range routes {
 			mux.Handle(method+" "+path, cors(fn))
@@ -84,9 +88,10 @@ func cors(fn http.HandlerFunc) http.Handler {
 	})
 }
 
-func writeJSON(w http.ResponseWriter, status int, v any, cache string) {
+// writeJSON writes a JSON answer, never cached: every one carries tokens or per-caller state.
+func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", cache)
+	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(v)
 }
@@ -102,13 +107,13 @@ func (s *Service) answer(w http.ResponseWriter, r *http.Request, err error) {
 		if pe.desc != "" {
 			body["error_description"] = pe.desc
 		}
-		writeJSON(w, pe.status, body, "no-store")
+		writeJSON(w, pe.status, body)
 		return
 	}
 	if !errors.Is(err, context.Canceled) {
 		s.log.ErrorContext(r.Context(), "request failed", "path", r.URL.Path, "method", r.Method, "error", err)
 	}
-	writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "server_error"}, "no-store")
+	writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "server_error"})
 }
 
 // form parses a form-encoded body of at most 64 KiB; a parameter given twice is refused.
@@ -157,24 +162,27 @@ func (s *Service) handleToken(w http.ResponseWriter, r *http.Request) {
 		resp, err = s.token(r.Context(), c, f)
 	}
 	if err != nil {
-		s.refused(r.Context(), c, f, err)
+		s.refused(r.Context(), "token request refused", c, f, err)
 		s.answer(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, resp, "no-store")
+	writeJSON(w, http.StatusOK, resp)
 }
 
-// refused logs a protocol refusal of the token endpoint. Nothing from the request is logged except
-// a client id that resolved to a client and a grant type that is one of the three supported:
-// the rest is caller-controlled text, where secrets get pasted.
-func (s *Service) refused(ctx context.Context, c directory.Client, f url.Values, err error) {
+// refused logs a protocol refusal of the token or the device authorization endpoint as msg.
+// Nothing from the request is logged except a client id that resolved to a client and a grant type
+// that is one of those supported: the rest is caller-controlled text, where secrets get pasted.
+func (s *Service) refused(ctx context.Context, msg string, c directory.Client, f url.Values, err error) {
 	var pe *protoError
 	if !errors.As(err, &pe) {
 		return // a 500: answer logs it as request failed
 	}
 	level := slog.LevelInfo
-	if pe.code == "invalid_client" {
+	switch {
+	case pe.code == "invalid_client":
 		level = slog.LevelWarn // a misconfigured relying party, or someone guessing secrets
+	case deviceWaiting(f, pe):
+		level = slog.LevelDebug // a device waiting for its user, every few seconds (device-code design.md Decision 11)
 	}
 	attrs := []any{"error", pe.code, "reason", pe.desc}
 	if gt := f.Get("grant_type"); slices.Contains(grantTypes, gt) {
@@ -183,24 +191,46 @@ func (s *Service) refused(ctx context.Context, c directory.Client, f url.Values,
 	if c.ID != uuid.Nil {
 		attrs = append(attrs, "client_id", c.Slug)
 	}
-	s.log.Log(ctx, level, "token request refused", attrs...)
+	s.log.Log(ctx, level, msg, attrs...)
 }
 
+// handleUserInfo answers OIDC UserInfo. The access token comes in the Authorization header or, on a
+// POST with a form body, as its access_token parameter (RFC 6750 sections 2.1, 2.2); never in the
+// query string, and never both ways at once (section 2: 400 invalid_request).
 func (s *Service) handleUserInfo(w http.ResponseWriter, r *http.Request) {
-	scheme, t, _ := strings.Cut(r.Header.Get("Authorization"), " ")
+	header := r.Header.Get("Authorization")
+	scheme, t, _ := strings.Cut(header, " ")
+	if !strings.EqualFold(scheme, "Bearer") {
+		t = ""
+	}
+	t = strings.TrimSpace(t)
+	if mt, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); r.Method == http.MethodPost && mt == "application/x-www-form-urlencoded" {
+		f, err := form(w, r)
+		if err != nil {
+			s.answer(w, r, err)
+			return
+		}
+		if f.Has("access_token") {
+			if header != "" {
+				s.answer(w, r, badRequest("invalid_request", "the access token is given more than one way"))
+				return
+			}
+			t = f.Get("access_token")
+		}
+	}
 	var m map[string]any
 	err := errToken
-	if strings.EqualFold(scheme, "Bearer") && t != "" {
-		m, err = s.UserInfo(r.Context(), strings.TrimSpace(t))
+	if t != "" {
+		m, err = s.UserInfo(r.Context(), t)
 	}
 	switch {
 	case errors.Is(err, errToken):
 		w.Header().Set("WWW-Authenticate", `Bearer error="invalid_token"`)
-		writeJSON(w, http.StatusUnauthorized, map[string]string{}, "no-store")
+		writeJSON(w, http.StatusUnauthorized, map[string]string{})
 	case err != nil:
 		s.answer(w, r, err)
 	default:
-		writeJSON(w, http.StatusOK, m, "no-store")
+		writeJSON(w, http.StatusOK, m)
 	}
 }
 
@@ -244,5 +274,5 @@ func (s *Service) handleIntrospect(w http.ResponseWriter, r *http.Request) {
 	if m == nil {
 		m = map[string]any{"active": false}
 	}
-	writeJSON(w, http.StatusOK, m, "no-store")
+	writeJSON(w, http.StatusOK, m)
 }

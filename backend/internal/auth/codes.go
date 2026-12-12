@@ -135,14 +135,14 @@ func sendCaps(purpose string, userID uuid.UUID, addr string) []RateKey {
 func (s *Service) goSendCode(ctx context.Context, u directory.User, flow uuid.UUID, purpose string, requester Requester) {
 	addr, ca := AddrKey(requester.Addr), clientaddr.From(ctx)
 	s.mailer.Go(func(ctx context.Context) {
-		s.sendCode(clientaddr.With(ctx, ca), u, flow, purpose, addr)
+		s.sendCode(clientaddr.With(ctx, ca), u, flow, purpose, addr, requester.Lang)
 	})
 }
 
 // sendCode replaces the flow's code with a new one for u's address and mails it, within the send
 // caps; over a cap, nothing is sent. The send is audited as signin.code.send with its purpose.
 // Neither the code nor the mail is logged.
-func (s *Service) sendCode(ctx context.Context, u directory.User, flow uuid.UUID, purpose, addr string) {
+func (s *Service) sendCode(ctx context.Context, u directory.User, flow uuid.UUID, purpose, addr, page string) {
 	if !s.throttle.RateAll(sendCaps(purpose, u.ID, addr), s.now()) {
 		s.log.InfoContext(ctx, "mail code not sent: send limit", "purpose", purpose, "user_id", u.ID)
 		return
@@ -173,7 +173,7 @@ func (s *Service) sendCode(ctx context.Context, u directory.User, flow uuid.UUID
 		s.log.ErrorContext(ctx, "mail not sent", "template", mail.Code, "user_id", u.ID, "error", err)
 		return
 	}
-	err = s.mailer.Send(ctx, mail.Message{To: u.Email, Template: mail.Code, Data: map[string]string{
+	err = s.mailer.Send(ctx, mail.Message{To: u.Email, Template: mail.Code, Lang: s.mailLang(u, page), Data: map[string]any{
 		"Name": u.DisplayName, "Issuer": s.cfg.BaseURL, "Code": code,
 	}})
 	if err != nil {

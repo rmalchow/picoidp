@@ -296,7 +296,7 @@ func (s *Service) RemovePasskey(ctx context.Context, cur *Current, id uuid.UUID)
 		return s.factorRemoved(tx, cur)
 	})
 	if err == nil && removed {
-		s.SettingsChanged(u)
+		s.SettingsChanged(u, "")
 	}
 	return err
 }

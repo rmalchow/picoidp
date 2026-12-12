@@ -1,0 +1,17 @@
+{{define "subject"}}Su código de inicio de sesión para {{.Issuer}}{{end}}
+{{define "body"}}Hola{{if .Name}} {{.Name}}{{end}}:
+
+Este es el código que solicitó en {{.Issuer}}:
+
+    {{.Code}}
+
+Solo tiene que introducirlo en la página que se lo pidió. Sirve una
+vez, durante los próximos 10 minutos, y solo en el navegador en el que
+lo solicitó. Si caduca, esa página puede enviarle uno nuevo.
+
+¿No ha solicitado ningún código? Entonces puede ignorar este correo
+sin problema: no cambia nada en su cuenta.
+
+Saludos cordiales,
+{{.Issuer}}
+{{end}}

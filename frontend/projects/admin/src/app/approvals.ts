@@ -4,6 +4,7 @@ import { AdminApi, type ListObj, type MembershipRequest } from './admin-api';
 import { Chip } from './chip';
 import { Confirm } from './confirm';
 import { Action, Notices } from './notices';
+import { T, t } from './i18n';
 import { PageHead } from './page-head';
 import { can, day, displayName, fromDateInput, localTime } from './rules';
 
@@ -23,43 +24,43 @@ interface Form {
  */
 @Component({
   selector: 'idp-approvals',
-  imports: [Chip, Confirm, Icon, PageHead, Pager],
+  imports: [Chip, Confirm, Icon, PageHead, Pager, T],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <idp-page-head>
-      <div class="page-title"><span class="big-ico plain" aria-hidden="true"><idp-icon name="inbox" /></span><h1>Pending approvals</h1></div>
-      <p class="page-sub">Sign-ups and group requests waiting for your decision.</p>
+      <div class="page-title"><span class="big-ico plain" aria-hidden="true"><idp-icon name="inbox" /></span><h1>{{ 'approvals.title' | t }}</h1></div>
+      <p class="page-sub">{{ 'approvals.sub' | t }}</p>
     </idp-page-head>
     <div class="kit-stack">
       @if (approvesSignups() || signups.items().length) {
         <section class="card flush signups">
-          <div class="kit-section-head"><h2>Sign-ups</h2>@if (signups.items().length) { <idp-pager [paging]="signups" /> }</div>
+          <div class="kit-section-head"><h2>{{ 'approvals.signups' | t }}</h2>@if (signups.items().length) { <idp-pager [paging]="signups" /> }</div>
           @if (signups.error() ?? signupAction.error(); as e) { <p class="kit-msg bad card-pad" role="alert">{{ e }}</p> }
           <ul class="rows">
             @for (u of signups.items(); track u.id) {
               <li class="row">
                 <idp-chip [obj]="u" />
-                <span class="row-meta when">signed up {{ day(u.created_at) }}</span>
+                <span class="row-meta when">{{ 'approvals.signed_up' | t: { date: day(u.created_at) } }}</span>
                 <span class="row-actions">
-                  <button type="button" class="icon-btn go" aria-label="Approve" title="Approve" [disabled]="busy()" (click)="approveUser(u)"><idp-icon name="check" /></button>
+                  <button type="button" class="icon-btn go" [attr.aria-label]="'approvals.approve' | t" [title]="'approvals.approve' | t" [disabled]="busy()" (click)="approveUser(u)"><idp-icon name="check" /></button>
                   @if (can(u, 'delete')) {
-                    <idp-confirm label="Reject" confirmLabel="Reject" icon="x" [iconOnly]="true" [busy]="busy()" [question]="'Reject ' + name(u) + '? Their account is deleted.'" (confirmed)="reject(u)" />
+                    <idp-confirm [label]="'approvals.reject' | t" [confirmLabel]="'approvals.reject' | t" icon="x" [iconOnly]="true" [busy]="busy()" [question]="'approvals.reject_q' | t: { name: name(u) }" (confirmed)="reject(u)" />
                   }
                 </span>
               </li>
             }
           </ul>
-          @if (!signups.items().length && signups.loading()) { <p class="loading">Loading…</p> }
+          @if (!signups.items().length && signups.loading()) { <p class="loading">{{ 'common.loading' | t }}</p> }
           @if (!signups.items().length && !signups.loading() && !signups.error()) {
-            <div class="empty small"><p>No sign-ups await your approval.</p></div>
+            <div class="empty small"><p>{{ 'approvals.no_signups' | t }}</p></div>
           }
           @if (signups.items().length) {
-            <div class="list-foot"><span>{{ signups.from() }}–{{ signups.to() }} of {{ signups.total() }}</span></div>
+            <div class="list-foot"><span>{{ 'common.range' | t: { from: signups.from(), to: signups.to(), total: signups.total() ?? '' } }}</span></div>
           }
         </section>
       }
       <section class="card flush requests">
-        <div class="kit-section-head"><h2>Group requests</h2>@if (requests.items().length) { <idp-pager [paging]="requests" /> }</div>
+        <div class="kit-section-head"><h2>{{ 'approvals.requests' | t }}</h2>@if (requests.items().length) { <idp-pager [paging]="requests" /> }</div>
         @if (requests.error() ?? requestNote(); as e) { <p class="kit-msg bad card-pad" role="alert">{{ e }}</p> }
         <ul class="rows">
           @for (r of requests.items(); track r.id) {
@@ -67,43 +68,43 @@ interface Form {
               <div class="request">
                 <div class="who">
                   <idp-chip [obj]="r.user" [showPath]="false" [showMarks]="false" />
-                  <span class="verb">{{ r.kind === 'join' ? 'asks to join' : 'asks to extend' }}</span>
+                  <span class="verb">{{ (r.kind === 'join' ? 'approvals.asks_join' : 'approvals.asks_extend') | t }}</span>
                   <idp-chip [obj]="r.group" [showPath]="false" [showMarks]="false" />
-                  @if (r.kind === 'extend' && r.expires_at) { <span class="verb">(ends {{ day(r.expires_at) }})</span> }
+                  @if (r.kind === 'extend' && r.expires_at) { <span class="verb">{{ 'approvals.ends' | t: { date: day(r.expires_at) } }}</span> }
                 </div>
                 <span class="when" [title]="r.created_at">{{ time(r.created_at) }}</span>
                 @if (r.reason) { <p class="reason">“{{ r.reason }}”</p> }
               </div>
               <span class="row-actions">
-                <button type="button" class="icon-btn go" aria-label="Approve…" title="Approve…" [disabled]="busy()" [attr.data-approve]="r.id" [attr.aria-expanded]="form()?.id === r.id" (click)="open(r)"><idp-icon name="check" /></button>
-                <idp-confirm label="Decline" confirmLabel="Decline" icon="x" [iconOnly]="true" [busy]="busy()" [question]="'Decline ' + label(r) + '?'" (confirmed)="decline(r)" />
+                <button type="button" class="icon-btn go" [attr.aria-label]="'approvals.approve_more' | t" [title]="'approvals.approve_more' | t" [disabled]="busy()" [attr.data-approve]="r.id" [attr.aria-expanded]="form()?.id === r.id" (click)="open(r)"><idp-icon name="check" /></button>
+                <idp-confirm [label]="'approvals.decline' | t" [confirmLabel]="'approvals.decline' | t" icon="x" [iconOnly]="true" [busy]="busy()" [question]="'approvals.decline_q' | t: { label: label(r) }" (confirmed)="decline(r)" />
               </span>
             </li>
             @if (form()?.id === r.id) {
               <li class="renew-edit" (keydown.escape)="cancel()">
-                <div class="inline-form" role="group" [attr.aria-label]="'Approve ' + label(r)">
+                <div class="inline-form" role="group" [attr.aria-label]="'approvals.approve_of' | t: { label: label(r) }">
                   <div class="form-row">
-                    <div class="grow"><label [for]="id + '-exp'">Expires (optional)</label><input [id]="id + '-exp'" type="date" [value]="form()!.expires" (input)="patch({ expires: value($event) })" /></div>
+                    <div class="grow"><label [for]="id + '-exp'">{{ 'rel.expires_optional' | t }}</label><input [id]="id + '-exp'" type="date" [value]="form()!.expires" (input)="patch({ expires: value($event) })" /></div>
                     @if (r.kind === 'join') {
-                      <div class="grow2"><label [for]="id + '-note'">Note (optional)</label><input [id]="id + '-note'" [value]="form()!.note" (input)="patch({ note: value($event) })" /></div>
+                      <div class="grow2"><label [for]="id + '-note'">{{ 'rel.note_optional' | t }}</label><input [id]="id + '-note'" [value]="form()!.note" (input)="patch({ note: value($event) })" /></div>
                     }
                   </div>
                   <div class="form-foot">
                     @if (rowError()?.id === r.id) { <p class="kit-field-error">{{ rowError()!.message }}</p> }
-                    <button type="button" class="ghost" (click)="cancel()">Cancel</button>
-                    <button type="button" class="primary" [disabled]="busy()" (click)="approve(r)"><idp-icon name="check" /> Approve</button>
+                    <button type="button" class="ghost" (click)="cancel()">{{ 'common.cancel' | t }}</button>
+                    <button type="button" class="primary" [disabled]="busy()" (click)="approve(r)"><idp-icon name="check" /> {{ 'approvals.approve' | t }}</button>
                   </div>
                 </div>
               </li>
             } @else if (rowError()?.id === r.id) { <li class="row-error kit-field-error">{{ rowError()!.message }}</li> }
           }
         </ul>
-        @if (!requests.items().length && requests.loading()) { <p class="loading">Loading…</p> }
+        @if (!requests.items().length && requests.loading()) { <p class="loading">{{ 'common.loading' | t }}</p> }
         @if (!requests.items().length && !requests.loading() && !requests.error()) {
-          <div class="empty small"><p>No group requests await your decision.</p></div>
+          <div class="empty small"><p>{{ 'approvals.no_requests' | t }}</p></div>
         }
         @if (requests.items().length) {
-          <div class="list-foot"><span>{{ requests.from() }}–{{ requests.to() }} of {{ requests.total() }}</span></div>
+          <div class="list-foot"><span>{{ 'common.range' | t: { from: requests.from(), to: requests.to(), total: requests.total() ?? '' } }}</span></div>
         }
       </section>
     </div>
@@ -172,7 +173,7 @@ export class Approvals {
 
   /** "alice's request for oncall". */
   protected label(r: MembershipRequest): string {
-    return `${displayName(r.user)}'s request for ${displayName(r.group)}`;
+    return t('approvals.request_of', { user: displayName(r.user), group: displayName(r.group) });
   }
 
   protected value(e: Event): string {
@@ -207,14 +208,14 @@ export class Approvals {
     if (f?.id !== r.id) return;
     await this.decide(r, () => this.api.approveRequest(r.id, fromDateInput(f.expires), r.kind === 'join' ? f.note : undefined), () => {
       this.form.set(null);
-      return `Approved ${displayName(r.user)} in ${displayName(r.group)}.`;
+      return t('approvals.approved_in', { user: displayName(r.user), group: displayName(r.group) });
     });
   }
 
   protected async decline(r: MembershipRequest): Promise<void> {
     await this.decide(r, () => this.api.declineRequest(r.id), () => {
       if (this.form()?.id === r.id) this.form.set(null);
-      return `Declined ${this.label(r)}.`;
+      return t('approvals.declined', { label: this.label(r) });
     });
   }
 
@@ -230,7 +231,7 @@ export class Approvals {
         } catch (err) {
           if (apiError(err).status !== 404) throw err;
           if (this.form()?.id === r.id) this.form.set(null);
-          this.requestNote.set(`Already decided: ${this.label(r)}.`);
+          this.requestNote.set(t('approvals.already', { label: this.label(r) }));
           this.reloadAll(this.requests);
           return;
         }
@@ -249,10 +250,10 @@ export class Approvals {
     await this.signupAction.run(async () => {
       try {
         const approved = await this.api.approve(u.id);
-        this.notices.say(approved.active ? `Approved ${name}. They have been sent an email.` : `Approved ${name}.`);
+        this.notices.say(t(approved.active ? 'approvals.approved_mailed' : 'approvals.approved', { name }));
       } catch (err) {
         if (apiError(err).status !== 409) throw err;
-        this.notices.say(`${name} is no longer awaiting approval.`);
+        this.notices.say(t('approvals.no_longer', { name }));
       }
       this.reloadAll(this.signups);
     });
@@ -265,7 +266,7 @@ export class Approvals {
     this.busy.set(true);
     await this.signupAction.run(async () => {
       await this.api.remove(u.id);
-      this.notices.say(`Rejected ${name}.`);
+      this.notices.say(t('approvals.rejected', { name }));
       this.reloadAll(this.signups);
     });
     this.busy.set(false);

@@ -1,11 +1,11 @@
-{{define "title"}}Sign out · {{.Theme.Wordmark}}{{end}}
+{{define "title"}}{{t "common.sign_out"}} · {{.Theme.Wordmark}}{{end}}
 {{define "content"}}
-<h1>Sign out of {{.Leaving}}?</h1>
+<h1>{{t "logout.heading" "app" (or (text .Leaving) .Theme.Wordmark)}}</h1>
 {{template "messages" .}}<form method="post" action="{{if .Action}}{{.Action}}{{else}}/logout{{end}}">
   <input type="hidden" name="csrf" value="{{.CSRF}}">
   {{range $name, $value := .Hidden}}<input type="hidden" name="{{$name}}" value="{{$value}}">
-  {{end}}<button type="submit">Sign out</button>
-  {{if not .Cancel}}<button type="submit" name="cancel" value="1" class="secondary">Cancel</button>
+  {{end}}<button type="submit">{{t "common.sign_out"}}</button>
+  {{if not .Cancel}}<button type="submit" name="cancel" value="1" class="secondary">{{t "common.cancel"}}</button>
   {{end}}</form>
-{{with .Cancel}}<p class="aside"><a href="{{.}}">Cancel</a></p>
+{{with .Cancel}}<p class="aside"><a href="{{.}}">{{t "common.cancel"}}</a></p>
 {{end}}{{end}}

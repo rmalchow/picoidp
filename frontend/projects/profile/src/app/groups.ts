@@ -1,34 +1,32 @@
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, effect, inject, input, linkedSignal, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, effect, inject, input, linkedSignal, signal, untracked } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
-import { Icon, Pager, Paging, apiError } from '@idp/kit';
+import { Icon, Pager, Paging, apiError, debounced } from '@idp/kit';
+import { T, t } from './i18n';
 import { type AvailableGroup, type GroupRequest, MeApi, type MyGroup } from './me-api';
 
 /** My profile's lists start at 10 a page (the pager offers the admin's sizes). */
 export const GROUPS_PAGE = 10;
 
-/** The search reloads this long after the last keystroke, in ms. */
-const TYPE_DELAY = 250;
-
 /** Groups: the page headline, then the list card with its two sub-tabs, Your groups and Available groups, each a routed GroupList. */
 @Component({
   selector: 'idp-groups',
-  imports: [RouterLink, RouterLinkActive, RouterOutlet],
+  imports: [RouterLink, RouterLinkActive, RouterOutlet, T],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'kit-stack' },
   template: `
-    <h1 class="kit-page-title">Groups</h1>
+    <h1 class="kit-page-title">{{ 'nav.groups' | t }}</h1>
     <section class="card flush">
-      <nav class="kit-tabs sub" aria-label="Groups">
-        <a routerLink="mine" routerLinkActive="active" ariaCurrentWhenActive="page">Your groups</a>
-        <a routerLink="available" routerLinkActive="active" ariaCurrentWhenActive="page">Available groups</a>
+      <nav class="kit-tabs sub" [attr.aria-label]="'nav.groups' | t">
+        <a routerLink="mine" routerLinkActive="active" ariaCurrentWhenActive="page">{{ 'groups.mine' | t }}</a>
+        <a routerLink="available" routerLinkActive="active" ariaCurrentWhenActive="page">{{ 'groups.available' | t }}</a>
       </nav>
       <router-outlet />
     </section>
   `,
   styles: `
-    .sub { margin: 0; padding: var(--space-2) var(--space-5) 0; > a { padding: var(--space-2) var(--space-1); margin-right: var(--space-4); } }
-    @media (max-width: 48rem) { .sub { padding-left: var(--space-4); padding-right: var(--space-4); } }
+    .sub { margin: 0; padding: var(--space-2) var(--space-5) 0; > a { padding: var(--space-2) var(--space-1); margin-inline-end: var(--space-4); } }
+    @media (max-width: 48rem) { .sub { padding-inline: var(--space-4); } }
   `,
 })
 export class Groups {}
@@ -44,13 +42,13 @@ type Entry = MyGroup | AvailableGroup;
  */
 @Component({
   selector: 'idp-group-list',
-  imports: [DatePipe, Icon, Pager],
+  imports: [DatePipe, Icon, Pager, T],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="toolbar">
       <div class="kit-search search-field">
         <idp-icon name="search" />
-        <input type="search" maxlength="100" autocomplete="off" aria-label="Search groups" placeholder="Search by name or description…" [value]="text()" (input)="type($event)" />
+        <input type="search" maxlength="100" autocomplete="off" [attr.aria-label]="'groups.search' | t" [placeholder]="'groups.search_placeholder' | t" [value]="text()" (input)="type($event)" />
       </div>
       <idp-pager [paging]="paging" />
     </div>
@@ -63,8 +61,8 @@ type Entry = MyGroup | AvailableGroup;
             <span class="chip-body">
               <span class="chip-l1">
                 <span class="chip-name">{{ g.name }}</span>
-                @if (expires(g); as t) { <span class="pill warn"><idp-icon name="clock" /> Expires {{ t | date: 'yyyy-MM-dd' }}</span> }
-                @if (g.request; as r) { <span class="pill info">{{ r.kind === 'extend' ? 'Extension requested' : 'Requested' }}</span> }
+                @if (expires(g); as x) { <span class="pill warn"><idp-icon name="clock" /> {{ 'groups.expires' | t: { date: (x | date: 'yyyy-MM-dd') ?? '' } }}</span> }
+                @if (g.request; as r) { <span class="pill info">{{ (r.kind === 'extend' ? 'groups.extension_requested' : 'groups.requested') | t }}</span> }
               </span>
               @if (g.path.length) {
                 <span class="chip-path">
@@ -73,31 +71,31 @@ type Entry = MyGroup | AvailableGroup;
                   }
                 </span>
               }
-              @if (g.description) { <span class="chip-l3">{{ g.description }}</span> } @else { <span class="chip-l3 none">no description</span> }
+              @if (g.description) { <span class="chip-l3">{{ g.description }}</span> } @else { <span class="chip-l3 none">{{ 'groups.no_description' | t }}</span> }
             </span>
           </span>
           <span class="row-actions acts">
             @if (g.request) {
-              <button type="button" class="icon-btn danger" [attr.aria-label]="g.request.kind === 'extend' ? 'Withdraw extension request' : 'Withdraw request'" [title]="g.request.kind === 'extend' ? 'Withdraw extension request' : 'Withdraw request'" [disabled]="busy()" (click)="withdraw(g)"><idp-icon name="x" /></button>
+              <button type="button" class="icon-btn danger" [attr.aria-label]="(g.request.kind === 'extend' ? 'groups.withdraw_extension' : 'groups.withdraw') | t" [title]="(g.request.kind === 'extend' ? 'groups.withdraw_extension' : 'groups.withdraw') | t" [disabled]="busy()" (click)="withdraw(g)"><idp-icon name="x" /></button>
             } @else if (which() === 'available' || expires(g)) {
               @if (which() === 'available') {
-                <button type="button" class="icon-btn go" aria-label="Apply" title="Apply" [attr.data-ask]="g.id" [attr.aria-expanded]="asking() === g.id" [disabled]="busy()" (click)="open(g)"><idp-icon name="plus" /></button>
+                <button type="button" class="icon-btn go" [attr.aria-label]="'groups.apply' | t" [title]="'groups.apply' | t" [attr.data-ask]="g.id" [attr.aria-expanded]="asking() === g.id" [disabled]="busy()" (click)="open(g)"><idp-icon name="plus" /></button>
               } @else {
-                <button type="button" class="icon-btn go" aria-label="Request extension" title="Request extension" [attr.data-ask]="g.id" [attr.aria-expanded]="asking() === g.id" [disabled]="busy()" (click)="open(g)"><idp-icon name="refresh" /></button>
+                <button type="button" class="icon-btn go" [attr.aria-label]="'groups.request_extension' | t" [title]="'groups.request_extension' | t" [attr.data-ask]="g.id" [attr.aria-expanded]="asking() === g.id" [disabled]="busy()" (click)="open(g)"><idp-icon name="refresh" /></button>
               }
             }
           </span>
         </li>
         @if (asking() === g.id) {
           <li class="ask">
-            <form (submit)="send($event)" (keydown.escape)="cancel()" [attr.aria-label]="(which() === 'available' ? 'Apply to ' : 'Request extension of ') + g.name">
+            <form (submit)="send($event)" (keydown.escape)="cancel()" [attr.aria-label]="(which() === 'available' ? 'groups.apply_to' : 'groups.extend_of') | t: { name: g.name }">
               <div class="reason">
-                <label [for]="'reason-' + g.id">Reason (optional)</label>
+                <label [for]="'reason-' + g.id">{{ 'groups.reason' | t }}</label>
                 <input class="reason-input" [id]="'reason-' + g.id" maxlength="200" autocomplete="off" [value]="reason()" (input)="reason.set($any($event.target).value)" />
               </div>
               <div class="kit-form-actions">
-                <button type="submit" class="primary" [disabled]="busy()"><idp-icon name="check" /> Send</button>
-                <button type="button" class="ghost" (click)="cancel()">Cancel</button>
+                <button type="submit" class="primary" [disabled]="busy()"><idp-icon name="check" /> {{ 'common.send' | t }}</button>
+                <button type="button" class="ghost" (click)="cancel()">{{ 'common.cancel' | t }}</button>
               </div>
               @if (rowError()?.id === g.id) { <p class="kit-field-error" role="alert">{{ rowError()!.message }}</p> }
             </form>
@@ -107,20 +105,20 @@ type Entry = MyGroup | AvailableGroup;
         }
       }
     </ul>
-    @if (!paging.items().length && paging.loading()) { <p class="loading">Loading…</p> }
+    @if (!paging.items().length && paging.loading()) { <p class="loading">{{ 'common.loading' | t }}</p> }
     @if (!paging.items().length && !paging.loading() && !paging.error()) {
       <div class="empty">
         <span class="big-ico k-group"><idp-icon name="users" /></span>
         @if (q()) {
-          <p>No group matches “{{ q() }}”.</p>
-          <button type="button" (click)="clear()">Clear search</button>
+          <p>{{ 'groups.no_match' | t: { q: q() ?? '' } }}</p>
+          <button type="button" (click)="clear()">{{ 'groups.clear' | t }}</button>
         } @else {
-          <p>{{ which() === 'mine' ? 'You are not a member of any group.' : 'No groups are available to you.' }}</p>
+          <p>{{ (which() === 'mine' ? 'groups.none_mine' : 'groups.none_available') | t }}</p>
         }
       </div>
     }
     @if (paging.items().length) {
-      <div class="list-foot"><span>{{ paging.from() }}–{{ paging.to() }} of {{ paging.total() }}</span></div>
+      <div class="list-foot"><span>{{ 'list.range' | t: { from: paging.from(), to: paging.to(), total: paging.total() ?? '' } }}</span></div>
     }
   `,
   styles: `
@@ -129,7 +127,7 @@ type Entry = MyGroup | AvailableGroup;
     .toolbar .search-field { flex-basis: 20rem; }
     .msg { margin: var(--space-4) var(--space-5) 0; }
     .row > .chip { flex: 1 1 0; }
-    .acts { margin-left: auto; }
+    .acts { margin-inline-start: auto; }
     .row:has(+ .ask) .acts { visibility: hidden; }
     .ask { padding: 0 var(--space-5) var(--space-4) calc(var(--space-5) + 2rem + var(--space-3)); }
     .ask form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); }
@@ -156,10 +154,9 @@ export class GroupList {
   protected readonly reason = signal('');
   protected readonly rowError = signal<{ id: string; message: string } | null>(null);
   private readonly kind = computed<GroupRequest['kind']>(() => (this.which() === 'mine' ? 'extend' : 'join'));
-  private timer: ReturnType<typeof setTimeout> | undefined;
+  private readonly search = debounced((q: string | null) => this.setQ(q));
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => clearTimeout(this.timer));
     effect(() => {
       const which = this.which();
       const q = (this.q() ?? '').trim();
@@ -177,14 +174,13 @@ export class GroupList {
 
   /** The root folder's name is "/": the lists call it Directory, as the admin app does. */
   protected folderName(name: string): string {
-    return name === '/' ? 'Directory' : name;
+    return name === '/' ? t('groups.directory') : name;
   }
 
   protected type(e: Event): void {
     const v = (e.target as HTMLInputElement).value;
     this.text.set(v);
-    clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.setQ(v.trim() || null), TYPE_DELAY);
+    this.search.call(v.trim() || null);
   }
 
   protected clear(): void {

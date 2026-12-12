@@ -22,7 +22,7 @@ describe('Tree', () => {
     await new Promise((r) => setTimeout(r));
     fixture.detectChanges();
     expect(load).toHaveBeenCalledWith('staff');
-    expect(el.querySelector('[role=alert]')!.textContent).toContain('The folder could not be loaded.');
+    expect(el.querySelector('[role=alert]')!.textContent).toContain('Something went wrong. Please try again.');
     expect(expanded().has('staff')).toBe(false);
     expect(el.querySelector('.twist')!.getAttribute('aria-expanded')).toBe('false');
   });

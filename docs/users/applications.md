@@ -37,8 +37,10 @@ and **admits nobody**, so it cannot be used until you complete it.
 | Can use `client_credentials` | yes | no |
 | Can introspect tokens | yes | no |
 
-Both kinds must use **PKCE** (the `S256` method) on every sign-in; the idp refuses an authorization
-request without it. That makes public clients safe without a secret.
+Both kinds use **PKCE** (the `S256` method) on every sign-in by default; the idp refuses an
+authorization request without it. That makes public clients safe without a secret. A confidential
+client whose software cannot send PKCE can be let off it with **Require PKCE** (see
+[Protocol](#protocol)); a public client always requires it.
 
 Because the choice cannot be changed, getting it wrong means creating a new client with a new client
 id and moving the configuration over.
@@ -71,13 +73,25 @@ wildcards: `https://wiki.acmealias.org/*` is not a pattern. At most 20 URIs per 
 | Grant type | Use | Requires |
 |---|---|---|
 | `authorization_code` | Users sign in in the browser; the usual case. | — |
-| `refresh_token` | The application can renew tokens without sending the user back to the idp. | `authorization_code` |
+| `refresh_token` | The application can renew tokens without sending the user back to the idp. | `authorization_code` or Device flow |
 | `client_credentials` | A machine signs in as itself, no user involved (a backup job calling an API). The token's subject is the client. | a confidential client |
+| Device flow | A device without a browser (a command-line tool, a TV) signs a user in: it shows a code, the user enters it at `/device` on a phone or laptop, signs in there and allows. Sent and stored as `urn:ietf:params:oauth:grant-type:device_code`. | — (public clients allowed) |
 
-A client must have at least one grant type.
+A client must have at least one grant type. On a public client, `client_credentials` is shown disabled.
 
-The row also shows **Device flow** (the OAuth device authorization grant), always disabled: the idp does
-not support it. On a public client, `client_credentials` is shown disabled.
+**A command-line client** such as `kubectl` with `kubelogin`: a public client with **Device flow** and
+`refresh_token`, no redirect URIs. The tool asks with the scope `openid offline_access` to stay signed
+in for days; without `offline_access` its sign-in ends with the browser session it was confirmed in.
+
+```
+kubectl oidc-login setup --oidc-issuer-url=https://www.idp.acmealias.org --oidc-client-id=kubectl \
+  --grant-type=device-code --oidc-extra-scope=offline_access
+```
+
+The tool prints a code such as `KDRT-WQPL` and the address `https://www.idp.acmealias.org/device`; the
+user confirms there (see [Signing in on a device](/docs/users/signing-in/#signing-in-on-a-device)). Give the
+device grant only to clients that need it, and list known groups or folders under **Who may sign in**
+(see the [security notes](/docs/admin/security/#the-device-flow)).
 
 **Groups claim**: when the client asks for the `groups` scope, the idp can include a `groups` claim
 listing the user's groups. Two settings, in one field:
@@ -97,7 +111,7 @@ folder adds no groups to the claim.
 **Account choice**: **Ask every time** (off by default) makes every sign-in to this application ask
 which account to use, as if the application sent `prompt=select_account` with every request. Turn it
 on for applications where people sometimes need another identity than the one their browser
-remembers: a registry where alice usually works as herself but now and then pushes as `deploy-bot`.
+remembers: a registry where alice usually works under their own account but now and then pushes as `deploy-bot`.
 What users see is described in [Applications that ask which account](/docs/users/signing-in/#applications-that-ask-which-account).
 Leave it off where nobody switches accounts: there it only adds a click.
 
@@ -125,6 +139,24 @@ Leave it off where nobody switches accounts: there it only adds a click.
 Users see what they allowed, and take it back, in [My profile › Security › Allowed apps](/docs/users/signing-in/#allowed-apps).
 The built-in admin client never asks.
 
+**PKCE**: **Require PKCE** (on by default, and for every client that existed before this setting)
+makes every authorization request of the application carry a PKCE code challenge (`code_challenge`
+with `code_challenge_method=S256`); one without is answered `error=invalid_request`, "code_challenge
+required (PKCE, S256)". Most libraries send PKCE, some only when told to (Grafana: `use_pkce = true`;
+oauth2-proxy: `--code-challenge-method=S256`).
+
+- **Off** is possible only for a **confidential** client, for software that cannot send PKCE at all
+  (plain OpenID Connect relying parties, the OpenID certification suite). Its requests are then
+  accepted without a challenge, and its codes exchanged without `code_verifier`. A challenge it does
+  send is still checked: `S256` only, and the verifier must match.
+- For a **public** client the toggle is on and disabled: without PKCE, anyone who sees its code could
+  redeem it.
+- What switching it off loses is described under
+  [Security › Applications](/docs/admin/security/#applications-clients). Leave it on unless the
+  application cannot do PKCE.
+- Switching it back on takes effect at once, also for a code issued a moment before without a
+  challenge: its exchange is refused.
+
 ### What the application learns about a user
 
 The claims are fixed per scope; there is no per-client mapping.
@@ -132,12 +164,17 @@ The claims are fixed per scope; there is no per-client mapping.
 | Scope | Claims |
 |---|---|
 | `openid` (required) | `sub`, the user's permanent id (a UUID; it does not change when the username does) |
-| `profile` | `name`, `preferred_username` (the username), `given_name` and `family_name` when set, `picture` (URL of the avatar) when the user has one |
+| `profile` | `name`, `preferred_username` (the username), `given_name` and `family_name` when set, `picture` (URL of the avatar) when the user has one, `locale` (the user's language as a BCP 47 tag, e.g. `de`) when they have one, `updated_at` (when the user's details or avatar last changed, in seconds since 1970) |
 | `email` | `email`, `email_verified` (`true` only once the current address was confirmed: by sign-up, or by a code mailed at sign-in; `false` again after it changes) |
 | `groups` | `groups`, as above |
 | `offline_access` | no claim; asks for a long-lived refresh token (only when the client is allowed `refresh_token`) |
 
-Unknown scopes are ignored. Tokens also say **how** the user signed in: `amr` (for example
+Unknown scopes are ignored. The claims come in the ID token and from userinfo
+(`GET` or `POST /oauth2/userinfo`). Userinfo takes the access token in the `Authorization: Bearer`
+header or, on a `POST` with a form body (`application/x-www-form-urlencoded`), as the parameter
+`access_token`; never in the query string, and not both ways at once (`400 invalid_request`).
+
+Tokens also say **how** the user signed in: `amr` (for example
 `["pwd","otp","mfa"]`, `["pwd","mail"]` or `["hwk","mfa"]`) and `acr`: `mfa` when the sign-in used a
 second factor that counts **for this client** now (under the server's
 [sign-in setting](/docs/users/sign-in-policy/) and the client's own sign-in requirement), or a passkey
@@ -145,13 +182,17 @@ alone this client accepts, otherwise `pwd`. `acr` is worked out again at every r
 sign-in can give the wiki `mfa` and a client that counts only passkeys `pwd`.
 
 An application can also ask for a second factor in a single request by sending `acr_values=mfa`
-(anywhere in the space-separated list); the idp then asks the user for a second factor they hold (or
-sends them to set one up), on top of what the client requires anyway. No other value is honoured. If
-nothing can satisfy it (no method, no passkey alone, no mail fallback), such a request is answered
-`error=access_denied` without the user seeing anything.
+(anywhere in the space-separated list). As OpenID Connect defines it, that is a **preference**, not
+a requirement: the idp asks a user who holds a second factor of the methods that count for it (at the
+sign-in, or by a step-up of an existing session), and signs a user who holds none in without one,
+neither sending them to set one up nor refusing. If nothing could satisfy it at all (no method, no
+passkey alone, no mail fallback), the preference is dropped. The ID token's `acr` then says what
+happened, `mfa` or `pwd`. No other value is honoured, and the `claims` request parameter (which could
+mark `acr` as essential) is not supported.
 
-> **Caveat:** The request travels through the user's browser, so a user can remove `acr_values`
-> from it. To insist on a second factor, switch on **Require** under
+> **Caveat:** `acr_values=mfa` never makes a second factor mandatory, and the request travels
+> through the user's browser, so a user can remove it anyway. To insist on a second factor, switch on
+> **Require** under
 > [Sign-in requirement](#sign-in-requirement): the idp then enforces it at every sign-in and refresh.
 > An application relying on `acr_values=mfa` instead **must check `acr` in the ID token** itself and
 > refuse anything but `mfa`. Note also that `mfa` may rest on a mailbox where the mail fallback
@@ -183,7 +224,7 @@ A worked example, the server requiring no second factor and offering both method
   asked for it);
 - GitLab switches on **Require**: users without a factor add one when they next sign in to GitLab;
 - Harbor switches on **Require** and only **Passkey**: alice, who holds an authenticator app and a
-  passkey, is asked only her passkey there; bob, who holds only an authenticator app, is asked his
+  passkey, is asked only for the passkey there; bob, who holds only an authenticator app, is asked for the
   code and then asked to add a passkey.
 
 Saving a method the server does not offer is refused. If the server later stops offering a method a
@@ -233,8 +274,8 @@ Someone who is not admitted sees a page saying they may not use the application,
 sign out of it (to try another account); their other applications stay signed in.
 
 Admission is checked again **every time** the application refreshes a token, calls userinfo, or
-introspects a token, not only at sign-in. Removing alice from `wiki-editors`, moving her out of a
-listed folder, disabling her, or letting her membership expire cuts her off at the application's next
+introspects a token, not only at sign-in. Removing alice from `wiki-editors`, moving alice out of a
+listed folder, disabling the account, or letting the membership expire cuts alice off at the application's next
 refresh (within minutes, given the 5-minute default access token).
 
 The list shows the newest principal first, one page at a time, and can be filtered by kind (users,
@@ -327,9 +368,17 @@ session for that application), otherwise by `client_id`. The idp asks **"Sign ou
 - **Cancel** ends nothing and goes back to the post-logout redirect URI (with `state`), or to My
   profile without one.
 
-A request naming no session the browser holds (signed out already, or a bare `/oauth2/logout` without
-hint or `client_id`) ends nothing and goes straight to the post-logout redirect URI, or to the
-sign-in page without one.
+A request naming no session the browser holds (signed out already) ends nothing and goes straight
+to the post-logout redirect URI, or to the signed-out page without one: the sign-in page saying
+"You have been signed out.".
+
+A request naming **no application** (a bare `/oauth2/logout`, perhaps with `state`, but without
+`id_token_hint` or `client_id`) asks **"Sign out of PicoIDP?"** (the theme's wordmark where one is
+set), saying that this signs out of every application in this browser. **Sign out** ends every
+session of the browser, each with the sign-ins made in it, and lands on the signed-out page; a
+browser without a session lands there at once. Such a request cannot name a post-logout redirect URI:
+without an application, the idp cannot check that it is registered, and shows "This sign-out link is
+invalid." instead.
 Refresh tokens with `offline_access` that the application holds from other sessions keep working,
 because offline sign-ins outlive their session by design.
 
@@ -396,6 +445,17 @@ For a client with **Implicit consent** off:
   answer `invalid_grant`, userinfo `401` and introspection `{"active": false}` while the user's
   consent does not cover the token's scopes (they revoked it, or the client was switched to ask). An
   access token the application checks on its own stays valid until it expires (5 minutes by default).
+
+### Language: `ui_locales`
+
+An application may ask for the language of the sign-in pages with `ui_locales` (OpenID Connect), a
+space-separated list of language tags in order of preference, on the authorization request and on
+`/oauth2/logout`. The idp takes the first tag it offers (`ui_locales=de-AT fr` gives German,
+`gsw en` too); a tag it does not offer, or a malformed one, is skipped, and a list it offers nothing
+of is ignored, never an error. The offered languages are listed in the discovery document as
+`ui_locales_supported` (`["en", "de"]`). A language the user picked on the sign-in pages comes first;
+the application's hint comes before the browser's language settings. The user's stored language decides
+only the language of the idp's emails.
 
 ## The built-in admin client
 

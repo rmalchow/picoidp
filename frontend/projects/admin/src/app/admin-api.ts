@@ -1,6 +1,6 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
-import type { Application, Page, ThemeBrand } from '@idp/kit';
+import { type Application, type Page, type ThemeBrand, followLanguage } from '@idp/kit';
 import { firstValueFrom } from 'rxjs';
 import { KINDS, PLURAL } from './rules';
 
@@ -114,6 +114,8 @@ export interface ClientObj extends Common {
   ask_every_time: boolean;
   /** Never asks for consent: the user is taken to have allowed every scope it requests. */
   implicit_consent: boolean;
+  /** Authorization requests must carry a PKCE code challenge; always true for a public client. */
+  require_pkce: boolean;
   access_token_ttl: number | null;
   online_ttl: number | null;
   offline_idle_ttl: number | null;
@@ -165,6 +167,8 @@ export interface Session {
   version: string;
   /** The default theme's brand, for the top bar. */
   brand?: ThemeBrand;
+  /** The app's language for this browser: its pick, else its default. */
+  language?: string;
 }
 
 /** A page of a cursor listing: `next` is the cursor of the following page, null at the end. */
@@ -439,6 +443,7 @@ export class AdminApi {
   /** Loads the session; what was asked once per session (holdsAclAnywhere, createsAnywhere) is asked anew. */
   async loadSession(): Promise<Session> {
     const s = await this.get<Session>('/api/session');
+    if (!this.session()) followLanguage(s.language); // at the start only: a later load never undoes a choice
     this.aclAnywhere = this.createAnywhere = undefined;
     this.session.set(s);
     return s;

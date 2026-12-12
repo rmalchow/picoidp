@@ -129,19 +129,20 @@ func TestAuthorizeFactors(t *testing.T) {
 			}
 		}
 
-		// No second factor on: a password session gets a code; acr_values=mfa nothing could
-		// meet is refused at once, without a prompt.
+		// No second factor on: a password session gets a code; acr_values=mfa, a preference nothing
+		// could meet, is dropped: a code too (oidc-conformance design.md Decision 4).
 		outcome("password", f.authorize(f.wiki, pwd), Redirect, false)
-		res := f.authorize(f.wiki, pwd, "acr_values", "mfa")
-		if res.Outcome != Redirect || !strings.Contains(res.URL, "error=access_denied") {
+		res := f.authorize(f.wiki, pwd, "acr_values", "pwd mfa")
+		if res.Outcome != Redirect || !strings.Contains(res.URL, "code=") {
 			t.Errorf("mfa with nothing on: %+v", res)
 		}
-		if res := f.authorize(f.wiki, nil, "acr_values", "mfa"); !strings.Contains(res.URL, "error=access_denied") {
+		if res := f.authorize(f.wiki, nil, "acr_values", "mfa"); res.Outcome != SignIn {
 			t.Errorf("mfa with nothing on, no session: %+v", res)
 		}
-		// Passkey alone on: only a passkey alone meets mfa.
+		// Passkey alone on: only a passkey alone meets mfa; a user holding no factor of the
+		// methods goes on with the password.
 		f.passkeySignIn(true)
-		outcome("mfa, passkey alone on", f.authorize(f.wiki, pwd, "acr_values", "mfa"), SecondFactorNeeded, false)
+		outcome("mfa, passkey alone on", f.authorize(f.wiki, pwd, "acr_values", "mfa"), Redirect, false)
 		outcome("mfa, passkey alone", f.authorize(f.wiki, f.withFactors(sess, "hwk mfa", "passkey_alone"), "acr_values", "mfa"), Redirect, false)
 		// Back to the password before switching off, which would end a passwordless session.
 		pwd = f.withFactors(sess, "pwd", "password")

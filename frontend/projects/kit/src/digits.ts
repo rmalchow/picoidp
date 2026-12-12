@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, type ElementRef, effect, input, model, viewChildren } from '@angular/core';
+import { KitT } from './messages';
 
 const LENGTH = 6;
 
@@ -12,12 +13,13 @@ const LENGTH = 6;
  */
 @Component({
   selector: 'idp-digits',
+  imports: [KitT],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <span class="digits" role="group" [attr.aria-label]="label()">
+    <span class="digits" role="group" [attr.aria-label]="label() || ('digits.label' | t)">
       @for (i of places; track i) {
         <input #box class="code" inputmode="numeric" [attr.id]="i === 0 ? inputId() || null : null"
-          [attr.autocomplete]="i === 0 ? 'one-time-code' : 'off'" [attr.aria-label]="'Digit ' + (i + 1) + ' of ' + places.length"
+          [attr.autocomplete]="i === 0 ? 'one-time-code' : 'off'" [attr.aria-label]="'digits.digit' | t: { i: i + 1, total: places.length }"
           [placeholder]="hint().charAt(i)" [required]="required()"
           (focus)="box.select()" (input)="typed(i, box)" (keydown)="key($event, i)" (paste)="pasted($event, i)" />
       }
@@ -36,7 +38,8 @@ const LENGTH = 6;
 export class Digits {
   readonly value = model('');
   readonly inputId = input('');
-  readonly label = input('Code');
+  /** The group's name; empty: "Code". */
+  readonly label = input('');
   readonly hint = input('123456');
   readonly required = input(false);
   protected readonly places = Array.from({ length: LENGTH }, (_, i) => i);

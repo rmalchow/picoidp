@@ -21,6 +21,7 @@ type UserInput struct {
 	FamilyName  string
 	Enabled     bool
 	ExpiresAt   *time.Time // nil: never
+	Locale      string     // the user's language, "" for none; only sign-up sets one
 }
 
 // UserPatch changes the non-nil fields and ExpiresAt when set; set to null it means "never".
@@ -32,6 +33,12 @@ type UserPatch struct {
 	FamilyName  *string
 	Enabled     *bool
 	ExpiresAt   Change[time.Time]
+}
+
+// SetLocale stores the user's language, chosen in an app (i18n-profile design.md Decision 3): like a
+// sign-in's pick, no audit event and the update time left alone. The caller checks the tag.
+func (s *Service) SetLocale(ctx context.Context, id uuid.UUID, locale string) error {
+	return s.db.WithContext(ctx).Model(&userRow{}).Where("id = ?", id).Update("locale", locale).Error
 }
 
 // User returns one user.
@@ -102,7 +109,7 @@ func newUser(id, folderID uuid.UUID, in UserInput) (User, error) {
 		ID: id, FolderID: folderID,
 		Username: in.Username, UsernameKey: db.Key(in.Username), Email: in.Email, EmailKey: db.Key(in.Email),
 		DisplayName: in.DisplayName, DisplayNameKey: db.Key(in.DisplayName), GivenName: in.GivenName, FamilyName: in.FamilyName,
-		Enabled: in.Enabled, ExpiresAt: utcPtr(in.ExpiresAt),
+		Enabled: in.Enabled, ExpiresAt: utcPtr(in.ExpiresAt), Locale: in.Locale,
 	}, nil
 }
 
@@ -239,24 +246,15 @@ func (s *Service) UpdateUser(ctx context.Context, actor Actor, id uuid.UUID, p U
 		}
 		wasActive := u.Active(s.now())
 		changes := map[string][2]any{}
-		setStr := func(name string, dst *string, v *string) {
-			if v != nil && *v != *dst {
-				changes[name] = [2]any{*dst, *v}
-				*dst = *v
-			}
-		}
-		setStr("username", &u.Username, p.Username)
-		setStr("email", &u.Email, p.Email)
+		setChange(changes, "username", &u.Username, p.Username)
+		setChange(changes, "email", &u.Email, p.Email)
 		if _, ok := changes["email"]; ok && u.EmailVerified {
 			changes["email_verified"] = [2]any{true, false}
 		}
-		setStr("display_name", &u.DisplayName, p.DisplayName)
-		setStr("given_name", &u.GivenName, p.GivenName)
-		setStr("family_name", &u.FamilyName, p.FamilyName)
-		if p.Enabled != nil && *p.Enabled != u.Enabled {
-			changes["enabled"] = [2]any{u.Enabled, *p.Enabled}
-			u.Enabled = *p.Enabled
-		}
+		setChange(changes, "display_name", &u.DisplayName, p.DisplayName)
+		setChange(changes, "given_name", &u.GivenName, p.GivenName)
+		setChange(changes, "family_name", &u.FamilyName, p.FamilyName)
+		setChange(changes, "enabled", &u.Enabled, p.Enabled)
 		if p.ExpiresAt.Set {
 			v := utcPtr(p.ExpiresAt.Value)
 			if (v == nil) != (u.ExpiresAt == nil) || (v != nil && !v.Equal(*u.ExpiresAt)) {

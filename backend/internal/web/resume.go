@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"gitlab.rand0m.me/share/idp/backend/internal/auth"
+	"gitlab.rand0m.me/share/idp/backend/internal/i18n"
 )
 
 // The remembered sign-in on the pages (remember-me design.md Decisions 5, 7, 8): the card on the
@@ -117,7 +118,7 @@ func (h *handler) continueAs(w http.ResponseWriter, r *http.Request, st *state) 
 		return
 	}
 	if !h.auth.CardTokenOK(rv.Row.ID, auth.CardContinue, r.PostFormValue("csrf")) {
-		h.notice(w, r, st, http.StatusForbidden, msgFormExpired)
+		h.notice(w, r, st, http.StatusForbidden, i18n.MsgFormExpired)
 		return
 	}
 	// Pressing the card answers the account choice: the mark for the remembered user goes into the
@@ -162,7 +163,7 @@ func (h *handler) choose(w http.ResponseWriter, r *http.Request, st *state) {
 		return
 	}
 	if !csrfOK(r, st.cookie) {
-		h.notice(w, r, st, http.StatusForbidden, msgFormExpired)
+		h.notice(w, r, st, http.StatusForbidden, i18n.MsgFormExpired)
 		return
 	}
 	asks, err := h.asks(r, ret)
@@ -226,7 +227,7 @@ func (h *handler) forget(w http.ResponseWriter, r *http.Request, st *state) {
 		return
 	}
 	if !h.auth.CardTokenOK(rv.Row.ID, auth.CardForget, r.PostFormValue("csrf")) {
-		h.notice(w, r, st, http.StatusForbidden, msgFormExpired)
+		h.notice(w, r, st, http.StatusForbidden, i18n.MsgFormExpired)
 		return
 	}
 	if err := h.forgetBrowser(w, r, h.requester(r), st.cookie, "page"); err != nil {

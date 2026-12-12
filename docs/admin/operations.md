@@ -1,6 +1,6 @@
 ---
 title: Operations
-description: Upgrades and migrations, backups and restores per database, health checks, logs, background jobs and routine maintenance.
+description: Upgrades and migrations, backups and restores per database, health checks, metrics, logs, background jobs and routine maintenance.
 order: 8
 ---
 
@@ -27,6 +27,17 @@ Procedure:
 
 To roll back: stop, restore the backup taken in step 3, start the previous image. Anything written
 after the upgrade is lost.
+
+**With the Helm chart**, steps 2, 4 and 6 are one command: back up first, then
+
+```sh
+helm upgrade idp oci://harbor.rand0m.me/public/charts/picoidp --version <X.Y.Z> -f values.yaml
+```
+
+The chart's Deployment uses the `Recreate` strategy, so every old pod stops before the new one
+migrates; an upgrade is a short full stop. `helm rollback` only brings back the previous image and
+values, **not the schema**: after a migration, roll back by restoring the backup as above, then
+`helm rollback`.
 
 On MariaDB, DDL statements commit immediately, so a migration interrupted halfway (a crash, a
 killed container) leaves part of it applied without recording its version. The migrations are written
@@ -79,7 +90,7 @@ What to back up:
 2. **`IDP_PASSWORD_PEPPER` and `IDP_KEY_ENCRYPTION_KEY`**, once, separately (they change only when
    you rotate them). Without them a restored database is of little use: see
    [Keys and secrets](/docs/admin/keys-and-secrets/).
-3. Your deployment files: compose file, settings file and its images, proxy configuration.
+3. Your deployment files: compose file or Helm values, settings file and its images, proxy configuration.
 
 There is no built-in backup job and no export command; use the database's own tools. The database
 holds everything else: directory, clients, sessions, signing keys, theme images, audit trail.
@@ -122,6 +133,20 @@ pg_dump --format=custom --no-owner --dbname="postgres://idp:…@db:5432/idp" > i
 createdb -O idp idp
 pg_restore --no-owner --role=idp --dbname=idp idp-2026-12-04.dump
 ```
+
+### On Kubernetes (Helm chart)
+
+- **SQLite:** the database lives on the chart's PersistentVolumeClaim (kept when the release is
+  uninstalled). The image has no shell, so take a consistent copy from a stopped instance: scale to
+  zero (`kubectl scale deployment/<release>-picoidp --replicas=0`), back up the volume (a
+  `VolumeSnapshot`, or a helper pod that mounts the claim and copies `idp.db*`), scale back to one.
+- **PostgreSQL with CloudNativePG:** use the operator's own backups (object-store backups and
+  scheduled backups, see the [CloudNativePG documentation](https://cloudnative-pg.io/documentation/current/backup/));
+  configure them on the `Cluster` the chart creates. `pg_dump` against the cluster's `-rw` service
+  works as above for an ad-hoc copy.
+- **PostgreSQL elsewhere:** as above.
+- The Secret with the pepper and the key encryption key is **not** a backup: keep copies outside the
+  cluster (see [Keys and secrets](/docs/admin/keys-and-secrets/#backing-up-secrets)).
 
 ### MariaDB
 
@@ -166,8 +191,46 @@ The image is distroless and has no shell or HTTP client, so it carries no `HEALT
 proxy's health check (Traefik `loadbalancer.healthcheck.path=/readyz`), a Kubernetes `httpGet` probe,
 or your monitoring.
 
-There is **no metrics endpoint**. Derive what you need from the logs (request statuses and durations,
-the warnings below) and from the database.
+## Metrics
+
+Set `IDP_METRICS_ADDR` (e.g. `:9090`) and the idp opens a second plain-HTTP listener that answers
+`GET /metrics` in the Prometheus text format, and nothing else. It needs no credentials, so keep it on
+an internal network: in compose, Prometheus on the same network scrapes `idp:9090` and the port gets no
+`ports:` entry. The public and admin hosts never serve `/metrics`. Scrapes are not logged.
+
+| Metric | Labels | What |
+|---|---|---|
+| `picoidp_build_info`, `go_info` | `version` | The release and the Go version; always 1 |
+| `picoidp_http_requests_total` | `route`, `code` | Requests on `IDP_LISTEN_ADDR` |
+| `picoidp_http_request_duration_seconds` | `route` | Histogram, buckets 5 ms … 10 s |
+| `picoidp_signin_events_total` | `step`, `outcome` | The series of the statistics page, as they happen |
+| `picoidp_tokens_issued_total` | `grant` | Successful token responses |
+| `picoidp_refresh_reuse_total` | | Refresh tokens presented twice (the sign-in is revoked) |
+| `picoidp_db_connections` | `state` (`in_use`, `idle`) | This process's pool; at most 16 |
+| `picoidp_mails_total` | `outcome` (`sent`, `failed`) | Mails the idp tried to send |
+| `go_goroutines`, `go_memstats_heap_alloc_bytes`, `go_memstats_sys_bytes`, `go_gc_cycles_total`, `process_start_time_seconds` | | Go runtime and start time |
+
+`route` is the routing pattern that matched, such as `GET /api/objects/{id}` or `GET /admin/{path...}`,
+never the path; requests no pattern matches share `route="unmatched"`. No label names a user, a client
+or an address. Counters are per process and start from zero at every start: with several replicas,
+scrape each and sum. The statistics page keeps the long-term, all-replica numbers; the metrics are for
+live dashboards and alerts.
+
+```yaml
+scrape_configs:
+  - job_name: picoidp
+    static_configs:
+      - targets: ["idp:9090"]
+```
+
+Some queries:
+
+- Error rate by route: `sum by (route) (rate(picoidp_http_requests_total{code=~"5.."}[5m]))`
+- Token endpoint p95: `histogram_quantile(0.95, sum by (le) (rate(picoidp_http_request_duration_seconds_bucket{route="POST /oauth2/token"}[5m])))`
+- Throttled sign-ins: `sum(increase(picoidp_signin_events_total{outcome="throttled"}[15m]))`
+- Restarts: `changes(process_start_time_seconds[1h])`
+
+Whether the database answers stays the job of `/readyz`.
 
 ## Database connections
 

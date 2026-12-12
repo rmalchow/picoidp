@@ -147,7 +147,7 @@ func TestMeProveAndAdd(t *testing.T) {
 		if len(f.mail.sent) != n+1 || f.mail.sent[n].Template != mail.Code {
 			t.Fatalf("%d mails after the proof mail", len(f.mail.sent)-n)
 		}
-		body, _ := json.Marshal(map[string]string{"method": "mail", "code": f.mail.sent[n].Data["Code"]})
+		body, _ := json.Marshal(map[string]string{"method": "mail", "code": field(f.mail.sent[n], "Code")})
 		resp := f.call(t, "POST", "/api/me/proof", alice, js, body)
 		status(resp, 200, "")
 		if o := decodeBody[struct {

@@ -2,6 +2,7 @@ import { DOCUMENT } from '@angular/common';
 import { HttpErrorResponse, type HttpInterceptorFn } from '@angular/common/http';
 import { InjectionToken, inject } from '@angular/core';
 import { catchError, throwError } from 'rxjs';
+import { apiText, kt } from './messages';
 
 /** Sends the browser to a URL; a token so that tests can replace the navigation. */
 export const GO_TO = new InjectionToken<(url: string) => void>('GO_TO', {
@@ -26,11 +27,12 @@ export const unauthorized: HttpInterceptorFn = (req, next) => {
   );
 };
 
-/** The error shape of the idp's APIs, plus Retry-After for 429. */
+/** The error shape of the idp's APIs, plus Retry-After for 429; message in the current language (apiText), sent as the server wrote it. */
 export interface ApiError {
   status: number;
   error: string;
   message: string;
+  sent?: string;
   field?: string;
   retryAfter?: number;
 }
@@ -42,10 +44,11 @@ export function apiError(e: unknown): ApiError {
     return {
       status: e.status,
       error: body.error ?? 'error',
-      message: body.message ?? 'Something went wrong. Please try again.',
+      message: apiText(body.error ?? 'error', body.message),
+      sent: body.message,
       field: body.field,
       retryAfter: Number.isFinite(retry) && retry > 0 ? retry : undefined,
     };
   }
-  return { status: 0, error: 'error', message: 'Something went wrong. Please try again.' };
+  return { status: 0, error: 'error', message: kt('api.error') };
 }

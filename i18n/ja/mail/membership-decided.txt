@@ -1,0 +1,13 @@
+{{define "subject"}}{{.Issuer}} のグループ申請が{{if eq .Outcome "approved"}}承認{{else}}却下{{end}}されました{{end}}
+{{define "body"}}{{.Name}} 様
+
+{{if eq .Outcome "approved"}}{{.Issuer}} のグループ「{{.Group}}」への申請が承認されました。
+{{if .Expires}}メンバーシップの有効期限は {{date .Expires}} です。{{else}}メンバーシップに有効期限はありません。{{end}}{{else}}{{.Issuer}} のグループ「{{.Group}}」への申請は却下されました。
+誤りと思われる場合は、グループの管理者にお問い合わせください。{{end}}
+
+所属グループはプロフィールで確認できます。
+
+{{.Link}}
+
+{{.Issuer}}
+{{end}}

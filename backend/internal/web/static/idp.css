@@ -95,6 +95,9 @@
 /* Page: the top bar across the window, the card centred below it */
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
+/* Korean breaks lines between words (at spaces), never inside one; Chinese and Japanese break anywhere. */
+:lang(ko) { word-break: keep-all; }
+
 body {
   --page-pad: var(--space-4); /* the card's least distance from the window's sides */
   margin: 0;
@@ -164,8 +167,24 @@ body.auth > .card { margin-block: auto; }
 /* line-height 1.3, not the bar's 1: the hidden overflow would cut the descenders. */
 .wordmark { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.3; }
 
-/* The account menu: a <details>, so that it opens without script. */
-.account { position: relative; flex: none; }
+/* The account menu and the language menu (language-menu design.md): <details>, so that they open without script. */
+.account, .lang { position: relative; flex: none; }
+.lang { margin-inline-start: auto; } /* the brand at the start, the menus together at the end */
+.lang > summary {
+  display: inline-flex; align-items: center; gap: var(--space-2);
+  min-height: 2.25rem; padding: 0 var(--space-2);
+  border-radius: var(--radius-pill); color: var(--color-text-muted); font-weight: 500;
+  list-style: none; cursor: pointer;
+}
+.lang > summary::-webkit-details-marker { display: none; }
+.lang > summary:hover, .lang[open] > summary { background: var(--color-surface-hover); color: var(--color-text); }
+.lang .globe { flex: none; width: 1.1em; height: 1.1em; }
+.lang .menu { min-width: 11rem; }
+.lang .menu [aria-current] {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-3);
+  min-height: 2.25rem; padding: 0 var(--space-3); font-weight: 500; color: var(--color-text);
+}
+.lang .menu [aria-current] svg { color: var(--color-link); }
 .account > summary {
   display: inline-flex;
   align-items: center;
@@ -188,7 +207,7 @@ body.auth > .card { margin-block: auto; }
 .avatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .caret { width: 0.9em; height: 0.9em; color: var(--color-text-muted); }
 .menu {
-  position: absolute; top: calc(100% + var(--space-2)); right: 0; z-index: 40;
+  position: absolute; top: calc(100% + var(--space-2)); inset-inline-end: 0; z-index: 40;
   min-width: 13rem; max-width: calc(100vw - 2 * var(--space-3)); padding: var(--space-1);
   background: var(--color-surface-raised); border: 1px solid var(--color-border);
   border-radius: var(--radius-l); box-shadow: var(--shadow-pop);
@@ -369,7 +388,7 @@ a:focus-visible { border-radius: var(--radius-s); }
    is two such fields of four, joined by a dash (mail-code-format design.md). */
 input.code {
   height: 3.25rem;
-  padding-left: calc(var(--space-3) + 0.4em);
+  padding-inline-start: calc(var(--space-3) + 0.4em);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 1.5rem;
   letter-spacing: 0.4em;
@@ -382,6 +401,8 @@ input.code::placeholder { color: var(--color-text-muted); opacity: 0.45; }
 .code-pair { display: flex; align-items: center; gap: var(--space-2); }
 .code-pair input.code { flex: 1 1 0; min-width: 0; text-transform: lowercase; }
 .code-pair .dash { flex: none; font-size: 1.5rem; color: var(--color-text-muted); }
+/* The device's user code is upper-case letters (device-code design.md Decision 2). */
+.code-pair.device-code input.code { text-transform: uppercase; }
 /* The authenticator code as six boxes of one digit (static/digits.js, totp-boxes design.md), together as wide as
    the button; a box holds one centred digit, so it drops the field's spacing. The group is a span in the label,
    so it undoes label > span (the boxes would inherit its weight). */
@@ -443,7 +464,7 @@ label > span .icon { color: var(--color-text-muted); }
   padding: var(--space-3);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-l);
-  text-align: left;
+  text-align: start;
 }
 .who .avatar { width: 2.5rem; height: 2.5rem; font-size: var(--font-size-m); }
 .who > span:last-child { min-width: 0; overflow-wrap: anywhere; }
@@ -458,6 +479,9 @@ label > span .icon { color: var(--color-text-muted); }
 .consent-rows li { display: flex; align-items: center; gap: var(--space-3); }
 .consent-rows .icon { color: var(--color-link); }
 .consent-answer { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
+/* The device confirmation (device-code design.md Decision 8): the consent page with a visible heading and one
+   warning above the answer, in the notice style. */
+.device-warning { margin: 0 0 var(--space-4); }
 
 /* The remembered account on the sign-in page (remember-me design.md Decision 8): the card is the
    Continue button, the × beside it forgets the account on this browser. */
@@ -468,7 +492,7 @@ label > span .icon { color: var(--color-text-muted); }
   font-weight: 400; letter-spacing: normal; color: var(--color-text); background: none;
 }
 .remembered button.who:hover { background: var(--color-surface-hover); }
-.remembered button.who > .icon { margin-left: auto; color: var(--color-text-muted); }
+.remembered button.who > .icon { margin-inline-start: auto; color: var(--color-text-muted); }
 .remembered button.forget {
   width: 2.75rem; height: 100%; margin: 0; padding: 0;
   color: var(--color-text-muted); background: none; border: none; border-radius: var(--radius-l);
@@ -622,10 +646,10 @@ body.backdrop {
 body.doc > .card { max-width: 64rem; }
 .doc code { font-size: var(--font-size-s); }
 .credits { width: 100%; border-collapse: collapse; margin-bottom: var(--space-4); font-size: var(--font-size-s); }
-.credits th, .credits td { padding: var(--space-2); border-bottom: 1px solid var(--color-border); text-align: left; vertical-align: top; }
+.credits th, .credits td { padding: var(--space-2); border-bottom: 1px solid var(--color-border); text-align: start; vertical-align: top; }
 .credits th { color: var(--color-text-muted); font-weight: 600; }
 .credits td.logo { white-space: nowrap; }
-.credits td.logo img { width: 1.5rem; height: 1.5rem; vertical-align: middle; margin-right: var(--space-1); }
+.credits td.logo img { width: 1.5rem; height: 1.5rem; vertical-align: middle; margin-inline-end: var(--space-1); }
 /* Names break only between words; URLs and long credits anywhere. */
 .credits td:not(.logo) { overflow-wrap: anywhere; }
 .doc details { margin: var(--space-2) 0 var(--space-4); }

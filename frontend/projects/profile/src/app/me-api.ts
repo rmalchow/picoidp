@@ -1,6 +1,6 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
-import type { Application, Page, ThemeBrand } from '@idp/kit';
+import { type Application, type Page, type ThemeBrand, followLanguage } from '@idp/kit';
 import { firstValueFrom } from 'rxjs';
 
 /** GET /api/me. */
@@ -21,6 +21,8 @@ export interface Profile {
   version: string;
   /** The default theme's brand, for the top bar. */
   brand?: ThemeBrand;
+  /** The app's language for this browser: its pick, else its default. */
+  language?: string;
 }
 
 export type ProfileField = 'username' | 'email' | 'display_name' | 'given_name' | 'family_name';
@@ -152,6 +154,7 @@ export class MeApi {
 
   async load(): Promise<Profile> {
     const p = await firstValueFrom(this.http.get<Profile>('/api/me'));
+    if (!this.profile()) followLanguage(p.language); // at the start only: a later load never undoes a choice
     this.profile.set(p);
     return p;
   }
@@ -236,9 +239,6 @@ export class MeApi {
     await firstValueFrom(this.http.delete('/api/me/mfa/totp'));
   }
 
-  renamePasskey(id: string, name: string): Promise<PasskeyInfo> {
-    return firstValueFrom(this.http.patch<PasskeyInfo>('/api/me/mfa/passkeys/' + encodeURIComponent(id), { name }));
-  }
 
   async removePasskey(id: string): Promise<void> {
     await firstValueFrom(this.http.delete('/api/me/mfa/passkeys/' + encodeURIComponent(id)));

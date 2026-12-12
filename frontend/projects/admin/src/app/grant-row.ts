@@ -3,6 +3,7 @@ import { Icon, Toggle, apiError } from '@idp/kit';
 import { AdminApi, type DirObject, type ListObj, type Permission, type Ref } from './admin-api';
 import { Chip } from './chip';
 import { Notices } from './notices';
+import { type Key, T, t } from './i18n';
 import { Picker } from './picker';
 import { type AccessView, PERMISSIONS, displayName, grantable, includedBy, toGrant, words } from './rules';
 
@@ -15,57 +16,57 @@ import { type AccessView, PERMISSIONS, displayName, grantable, includedBy, toGra
  */
 @Component({
   selector: 'idp-grant-row',
-  imports: [Chip, Icon, Picker, Toggle],
+  imports: [Chip, Icon, Picker, T, Toggle],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'acl-row acl-grant', '(document:pointerdown)': 'outside($event)', '(keydown.escape)': 'choosing.set(false)' },
   template: `
     <div class="acl-who">
       @if (view() === 'outgoing') {
-        <idp-chip [obj]="obj()" [link]="false"><span class="pill">this {{ obj().kind }}</span></idp-chip>
+        <idp-chip [obj]="obj()" [link]="false"><span class="pill">{{ thisKind(obj().kind) | t }}</span></idp-chip>
       } @else if (other(); as o) {
         <idp-chip [obj]="o" [link]="false" />
-        <button type="button" class="icon-btn" title="Pick another" [attr.aria-label]="'Pick another instead of ' + name(o)" (click)="unpick()"><idp-icon name="x" /></button>
+        <button type="button" class="icon-btn" [title]="'grant.pick_another' | t" [attr.aria-label]="'grant.pick_another_of' | t: { name: name(o) }" (click)="unpick()"><idp-icon name="x" /></button>
       } @else {
-        <idp-picker label="Grant to a user, group or folder" placeholder="Grant to…" [kinds]="['user', 'group', 'folder']" [browsable]="false" (picked)="pick($event)" />
+        <idp-picker [label]="'grant.to_label' | t" [placeholder]="'grant.to_placeholder' | t" [kinds]="['user', 'group', 'folder']" [browsable]="false" (picked)="pick($event)" />
       }
     </div>
     <div class="acl-may perms-cell">
       <span class="pop">
         <button type="button" class="perm-btn" aria-haspopup="true" [attr.aria-expanded]="choosing()" [disabled]="!target()" (click)="choosing.set(!choosing())">
-          <span>{{ ticked().length ? ticked().join(', ') : 'Permissions' }}</span>
+          <span>{{ ticked().length ? ticked().join(', ') : ('grant.permissions' | t) }}</span>
           <idp-icon name="chevron-down" />
         </button>
         @if (choosing()) {
-          <div class="pop-menu perms" role="group" aria-label="Permissions">
+          <div class="pop-menu perms" role="group" [attr.aria-label]="'grant.permissions' | t">
             @for (x of choices(); track x.p) {
               <label class="perm-opt" [class.implied]="!!includedBy(x.p, ticked())">
                 <input type="checkbox" [checked]="ticked().includes(x.p)" [disabled]="!!includedBy(x.p, ticked())" (change)="tick(x.p, $event)" />
                 <span>
                   <strong>{{ x.p }}</strong><span class="muted">{{ x.meaning }}</span>
-                  @if (includedBy(x.p, ticked()); as by) { <em class="muted"> · included in {{ by }}</em> }
+                  @if (includedBy(x.p, ticked()); as by) { <em class="muted">{{ 'grant.included_in' | t: { by } }}</em> }
                   @else if (x.includes) { <span class="muted"> · {{ x.includes }}</span> }
                 </span>
               </label>
             } @empty {
-              <p class="muted">You may not grant anything here.</p>
+              <p class="muted">{{ 'grant.nothing' | t }}</p>
             }
           </div>
         }
       </span>
       @if (target()?.kind === 'folder') {
-        <idp-toggle [checked]="recursive()" (changed)="recursive.set($event)">Also everything below</idp-toggle>
+        <idp-toggle [checked]="recursive()" (changed)="recursive.set($event)">{{ 'access.everything_below' | t }}</idp-toggle>
       }
     </div>
     <div class="acl-arrow"><idp-icon name="arrow-right" /></div>
     <div class="acl-on">
       @if (view() === 'incoming') {
-        <idp-chip [obj]="obj()" [link]="false"><span class="pill">this {{ obj().kind }}</span></idp-chip>
+        <idp-chip [obj]="obj()" [link]="false"><span class="pill">{{ thisKind(obj().kind) | t }}</span></idp-chip>
       } @else if (other(); as o) {
         <idp-chip [obj]="o" [link]="false" />
-        <button type="button" class="icon-btn" title="Pick another" [attr.aria-label]="'Pick another instead of ' + name(o)" (click)="unpick()"><idp-icon name="x" /></button>
+        <button type="button" class="icon-btn" [title]="'grant.pick_another' | t" [attr.aria-label]="'grant.pick_another_of' | t: { name: name(o) }" (click)="unpick()"><idp-icon name="x" /></button>
       } @else {
-        <idp-picker label="Grant on a folder, user, group or client" placeholder="Grant on…" [kinds]="['folder', 'user', 'group', 'client']" need="acl" [browsable]="false"
-          refusal="You do not administer access here" emptyText="Nothing whose access you administer." (picked)="pick($event)" />
+        <idp-picker [label]="'grant.on_label' | t" [placeholder]="'grant.on_placeholder' | t" [kinds]="['folder', 'user', 'group', 'client']" need="acl" [browsable]="false"
+          [refusal]="'grant.refusal' | t" [emptyText]="'grant.on_empty' | t" (picked)="pick($event)" />
       }
     </div>
     <div class="acl-act"></div>
@@ -73,9 +74,9 @@ import { type AccessView, PERMISSIONS, displayName, grantable, includedBy, toGra
       <div class="form-foot grant-foot">
         @for (e of errors(); track e) { <p class="kit-field-error">{{ e }}</p> }
         @if (problem(); as p) { <p class="muted hint">{{ p }}</p> }
-        <button type="button" class="ghost" (click)="reset()">Cancel</button>
+        <button type="button" class="ghost" (click)="reset()">{{ 'common.cancel' | t }}</button>
         <button type="button" class="primary" [disabled]="busy() || !!problem()" (click)="grant()">
-          <idp-icon name="plus" /> Grant
+          <idp-icon name="plus" /> {{ 'grant.grant' | t }}
         </button>
       </div>
     }
@@ -112,19 +113,23 @@ export class GrantRow {
   protected readonly busy = signal(false);
   protected readonly errors = signal<string[]>([]);
   protected readonly includedBy = includedBy;
+  /** "this folder", "this user", …: the object's own side, by kind. */
+  protected thisKind(kind: string): Key {
+    return `access.this_${kind}` as Key;
+  }
   protected readonly principal = computed<Ref | null>(() => (this.view() === 'incoming' ? this.other() : this.obj()));
   protected readonly target = computed<ListObj | null>(() => (this.view() === 'incoming' ? this.obj() : this.other()));
   /** Why the entry cannot be granted yet; null when it is a valid ACL entry. */
   protected readonly problem = computed<string | null>(() => {
     const p = this.principal();
-    const t = this.target();
-    if (!p || !t) return this.view() === 'incoming' ? 'Pick whom to grant to.' : 'Pick what to grant on.';
-    if (p.kind === 'client') return 'Only a user, group or folder can be granted access.';
-    const ok = grantable(t);
-    if (!ok.length) return `You may not grant anything on ${displayName(t)}.`;
-    if (!this.ticked().length) return 'Pick at least one permission.';
-    if (this.ticked().some((x) => !ok.includes(x))) return `You may not grant ${words(this.ticked().filter((x) => !ok.includes(x)))} on ${displayName(t)}.`;
-    if (this.recursive() && t.kind !== 'folder') return 'Only a folder grants to everything below.';
+    const o = this.target();
+    if (!p || !o) return t(this.view() === 'incoming' ? 'grant.pick_whom' : 'grant.pick_what');
+    if (p.kind === 'client') return t('grant.no_client');
+    const ok = grantable(o);
+    if (!ok.length) return t('grant.nothing_on', { name: displayName(o) });
+    if (!this.ticked().length) return t('grant.pick_one');
+    if (this.ticked().some((x) => !ok.includes(x))) return t('grant.may_not', { permissions: words(this.ticked().filter((x) => !ok.includes(x))), name: displayName(o) });
+    if (this.recursive() && o.kind !== 'folder') return t('grant.folder_only');
     return null;
   });
   protected readonly choices = computed(() => {
@@ -207,7 +212,7 @@ export class GrantRow {
     this.busy.set(false);
     if (done.length) {
       this.notices.say(
-        `Granted ${words(done)}${recursive ? ' (and below)' : ''} on ${displayName(target)} to ${displayName(principal)}.`,
+        t(recursive ? 'grant.granted_below' : 'grant.granted', { permissions: words(done), target: displayName(target), principal: displayName(principal) }),
       );
       this.granted.emit();
     }

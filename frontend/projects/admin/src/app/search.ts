@@ -3,34 +3,35 @@ import { ChangeDetectionStrategy, Component, effect, inject, input, signal } fro
 import { Icon, apiError } from '@idp/kit';
 import { AdminApi, type ListObj } from './admin-api';
 import { Chip } from './chip';
+import { T } from './i18n';
 
 const LIMIT = 50;
 
 /** /admin/search?q=: the admin API's search over every kind, in its order, as chips (design Decision 5). */
 @Component({
   selector: 'idp-search',
-  imports: [Chip, Icon, PageHead],
+  imports: [Chip, Icon, PageHead, T],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <idp-page-head>
-      <div class="page-title"><span class="big-ico plain" aria-hidden="true"><idp-icon name="search" /></span><h1>Search</h1></div>
+      <div class="page-title"><span class="big-ico plain" aria-hidden="true"><idp-icon name="search" /></span><h1>{{ 'common.search' | t }}</h1></div>
       @if (items(); as list) {
-        <p class="page-sub">{{ list.length >= limit ? 'The first 50 matches' : list.length + (list.length === 1 ? ' match' : ' matches') }} for “{{ q() }}”</p>
+        <p class="page-sub">{{ list.length >= limit ? ('search.first' | t: { q: q() ?? '' }) : ('search.matches' | t: { n: list.length, q: q() ?? '' }) }}</p>
       }
     </idp-page-head>
     @if ((q() ?? '').trim().length < 2) {
-      <div class="card empty"><span class="big-ico k-user"><idp-icon name="search" /></span><p>Type at least 2 characters. Search finds usernames, emails, display names, client ids and names of groups and folders.</p></div>
+      <div class="card empty"><span class="big-ico k-user"><idp-icon name="search" /></span><p>{{ 'search.too_short' | t }}</p></div>
     } @else {
       @if (error(); as e) { <p class="kit-msg bad" role="alert">{{ e }}</p> }
       @if (items(); as list) {
-        @if (list.length >= limit) { <p class="kit-msg info">Showing the first 50. Refine the search, or use the lists in the sidebar.</p> }
+        @if (list.length >= limit) { <p class="kit-msg info">{{ 'search.capped' | t }}</p> }
         <section class="card flush">
           <ul class="rows">
             @for (o of list; track o.id) {
               <li class="row"><idp-chip [obj]="o" size="list" /></li>
             }
           </ul>
-          @if (!list.length) { <div class="empty"><p>Nothing found for “{{ q() }}”.</p></div> }
+          @if (!list.length) { <div class="empty"><p>{{ 'search.nothing' | t: { q: q() ?? '' } }}</p></div> }
         </section>
       }
     }

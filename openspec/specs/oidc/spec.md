@@ -5,16 +5,22 @@ The OpenID Connect provider: discovery and signing keys, client settings and aut
 ## Requirements
 ### Requirement: Discovery
 `GET /.well-known/openid-configuration` SHALL describe the provider: the issuer, which SHALL be
-`IDP_BASE_URL`, the endpoints under `/oauth2/`, and exactly the features the provider supports: response
-type `code`, response mode `query`, the grant types `authorization_code`, `refresh_token` and
-`client_credentials`, the PKCE method `S256`, the signing algorithm `RS256`, the client authentication
+`IDP_BASE_URL`, the endpoints under `/oauth2/`, the device authorization endpoint included, and exactly the
+features the provider supports: response type `code`, response mode `query`, the grant types
+`authorization_code`, `refresh_token`, `client_credentials` and `urn:ietf:params:oauth:grant-type:device_code`,
+the PKCE method `S256`, the signing algorithm `RS256`, the client authentication
 methods `client_secret_basic`, `client_secret_post` and `none`, the supported scopes, claims, `acr` values
-(`pwd`, `mfa`) and `prompt` values (`none`, `login`, `select_account`, `consent`), the `iss` parameter in authorization responses, and
+(`pwd`, `mfa`) and `prompt` values (`none`, `login`, `select_account`, `consent`), the offered languages as
+`ui_locales_supported`, the `iss` parameter in authorization responses, and
 that neither request objects nor the claims parameter are supported.
 
 #### Scenario: Grant types
 - **WHEN** the discovery document is requested
-- **THEN** `grant_types_supported` is exactly `authorization_code`, `refresh_token` and `client_credentials`
+- **THEN** `grant_types_supported` is exactly `authorization_code`, `refresh_token`, `client_credentials` and `urn:ietf:params:oauth:grant-type:device_code`
+
+#### Scenario: Device authorization endpoint
+- **WHEN** `IDP_BASE_URL` is `https://www.idp.acmealias.org` and the discovery document is requested
+- **THEN** `device_authorization_endpoint` is `https://www.idp.acmealias.org/oauth2/device_authorization`
 
 #### Scenario: Issuer and endpoints
 - **WHEN** `IDP_BASE_URL` is `https://www.idp.acmealias.org`
@@ -24,17 +30,23 @@ that neither request objects nor the claims parameter are supported.
 - **WHEN** the discovery document is requested
 - **THEN** `prompt_values_supported` is exactly `none`, `login`, `select_account` and `consent`
 
+#### Scenario: Supported languages
+- **WHEN** the discovery document is requested
+- **THEN** `ui_locales_supported` is exactly the offered languages: `en`, `de`, `es`, `fr`, `ja`, `ko` and `zh-Hans`
+
 ### Requirement: Client settings
 A client SHALL be confidential or public, and SHALL carry redirect URIs, post-logout redirect URIs, its
 allowed grant types, an optional launch URL, an optional logo, a groups-claim mode, whether it asks for the
-account at every authorization, whether its users' consent is implicit, and optional token lifetimes. Every
+account at every authorization, whether its users' consent is implicit, whether it requires PKCE, and
+optional token lifetimes. Every
 redirect, post-logout and launch URL SHALL be an absolute URL without fragment, with scheme `https`, or
 `http` when the host is `localhost` or a loopback address. The allowed grant types SHALL be a non-empty
-subset of `authorization_code`, `refresh_token` and `client_credentials`; `refresh_token` SHALL require
-`authorization_code`, and `client_credentials` SHALL require a confidential client. A client SHALL be
-accepted without redirect URIs whatever its grant types; it cannot complete an authorization, since no
-`redirect_uri` matches. A lifetime outside its bounds SHALL be refused. Invalid settings SHALL be refused
-naming the field.
+subset of `authorization_code`, `refresh_token`, `client_credentials` and the device grant
+`urn:ietf:params:oauth:grant-type:device_code`; `refresh_token` SHALL require `authorization_code` or the
+device grant, and `client_credentials` SHALL require a confidential client. A public client SHALL require
+PKCE. A client SHALL be accepted
+without redirect URIs whatever its grant types. A lifetime outside its bounds SHALL be refused. Invalid
+settings SHALL be refused naming the field.
 
 #### Scenario: Plain http redirect
 - **WHEN** a client is saved with the redirect URI `http://wiki.example.org/callback`
@@ -44,9 +56,21 @@ naming the field.
 - **WHEN** a public client is saved with the grant type `client_credentials`
 - **THEN** it is refused naming the grant types
 
+#### Scenario: Public client without PKCE
+- **WHEN** the public client `spa` is saved with `require_pkce` off
+- **THEN** it is refused naming `require_pkce`
+
 #### Scenario: Client without redirect URIs
 - **WHEN** the client `notes`, allowed `authorization_code`, is saved without redirect URIs and then requested at `/oauth2/authorize` with `redirect_uri=https://notes.example.org/cb`
 - **THEN** it is saved, and the authorization request is answered with an error page and no redirect
+
+#### Scenario: Device client
+- **WHEN** the public client `kubectl` is saved with the grant types `urn:ietf:params:oauth:grant-type:device_code` and `refresh_token` and no redirect URIs
+- **THEN** it is saved
+
+#### Scenario: Refresh alone
+- **WHEN** a client is saved with the grant type `refresh_token` alone
+- **THEN** it is refused naming the grant types
 
 ### Requirement: Client authentication
 At the token, revocation and introspection endpoints a confidential client SHALL authenticate with its
@@ -67,19 +91,32 @@ answered with 401 and `invalid_client`. A secret SHALL be compared by its hash i
 exact strings with the client's registered redirect URIs. An unknown client, or a missing or unregistered
 redirect URI, SHALL be answered with an error page and never with a redirect. Every other problem SHALL be
 answered by redirecting to the redirect URI with `error`, the request's `state` and `iss`: a response type
-other than `code`, a scope without `openid`, a missing code challenge or a method other than `S256`, a
-client not allowed `authorization_code`, a request object, a parameter given more than once, a
-`response_mode` other than `query`, and a request too long to survive the sign-in.
+other than `code`, a scope without `openid`, a missing code challenge when the client requires PKCE, a code
+challenge that is not 43 base64url characters, a code challenge method other than `S256` or one given
+without a code challenge, a client not allowed `authorization_code`, a request object, a parameter given
+more than once, a `response_mode` other than `query`, and a request too long to survive the sign-in.
 Unknown scopes SHALL be ignored; `offline_access` SHALL be dropped unless the client is allowed
-`refresh_token`. Consent SHALL be asked as the consent requirement says.
+`refresh_token`.
+
+A form-encoded `POST /oauth2/authorize` SHALL be accepted from any origin and SHALL be answered with a
+redirect (303) to `GET /oauth2/authorize` carrying the parameters of its body, which is then decided as
+any GET; the POST's query SHALL be ignored.
 
 #### Scenario: Unregistered redirect URI
 - **WHEN** the client `wiki` is requested with `redirect_uri=https://evil.example/cb`
 - **THEN** the response is an error page and no response redirects to `evil.example`
 
 #### Scenario: Missing PKCE
-- **WHEN** the client `wiki` is requested without `code_challenge` and with `state=xyz`
+- **WHEN** the client `wiki`, which requires PKCE, is requested without `code_challenge` and with `state=xyz`
 - **THEN** the response redirects to the redirect URI with `error=invalid_request` and `state=xyz`
+
+#### Scenario: PKCE not required
+- **WHEN** the confidential client `legacy`, which does not require PKCE, is requested by a signed-in user without `code_challenge`
+- **THEN** a code is issued
+
+#### Scenario: Challenge sent though not required
+- **WHEN** the client `legacy`, which does not require PKCE, is requested with `code_challenge_method=plain`
+- **THEN** the response redirects to the redirect URI with `error=invalid_request`
 
 #### Scenario: Unknown scope
 - **WHEN** the client `wiki` requests `openid email calendar`
@@ -93,37 +130,43 @@ Unknown scopes SHALL be ignored; `offline_access` SHALL be dropped unless the cl
 - **WHEN** the client `wiki` is requested with `response_mode=form_post`
 - **THEN** the response redirects to the redirect URI with `error=invalid_request`
 
+#### Scenario: Request posted from the application's page
+- **WHEN** a page of `wiki.example.org` posts the form `client_id=wiki&redirect_uri=…&state=xyz&…` to `/oauth2/authorize` with `Sec-Fetch-Site: cross-site`
+- **THEN** the response is 303 to `/oauth2/authorize?` with the same parameters, and alice's browser, holding a session for `wiki`, then receives a code without signing in again
+
 ### Requirement: Sign-in for authorization
-An authorization request SHALL need the effective requirement of its client, `mfa` in `acr_values`
-included; no other `acr_values` value SHALL be honoured. A request whose requirement is unmeetable
-SHALL be answered by a redirect with `error=access_denied`, saying that no second factor is enabled
-for this application, before any other check. The session it judges SHALL be the browser's session for
-its client, the admin app's for `idp-admin`; the browser's sessions for other applications SHALL NOT
-count. A request that asks for the account SHALL be decided under the account choice for authorization
-before that session is used. It SHALL send the browser to `/login`, with the request as return target, when the browser holds
-no valid session for the client, where the `authentication` rules decide whether the browser's
-remembered sign-in is resumed. It SHALL force a sign-in, sending the browser to `/login` with
-`prompt=login` beside the request as return target, so that the sign-in page neither offers nor resumes
-the remembered sign-in: when `prompt=login` is given; when `max_age` is given and more whole seconds have
-passed since the session authenticated than it allows, `max_age=0` always; and when the session was made
-with a passkey alone and the requirement accepts none. When the session's stored factor kinds do
-not meet the requirement and the user holds a factor
-of one of its methods, it SHALL send the browser to the step-up, `/login/mfa` with the request as
-return target, `max_age` included, since the step-up keeps the session's authentication time. The
-return target of a forced sign-in SHALL carry neither `prompt=login` nor `max_age`, which the sign-in
-satisfies; the return target of `/login` without a session for the client SHALL keep `max_age`. When the session does not meet the requirement and the user holds no such factor, the
-response SHALL be a page saying that the application needs a second factor, or a passkey where the
-passkey is the requirement's only method, linking to the enrolment link adding it with the request
-as return target, without redirecting; where the requirement allows the mail fallback, the link SHALL
-lead to the enrolment choice, which offers "Email me a code instead" beside the passkey to a user
-holding no factor that counts, as a fresh sign-in would. With `prompt=none`, every case that would need the browser,
-a resume of a remembered sign-in included, SHALL instead redirect with `error=login_required`, except
-the consent page, answered under the consent requirement;
-`prompt=none` combined with another value SHALL be
-refused as `invalid_request`; `select_account` SHALL be honoured under the account choice for
-authorization and `consent` under the consent requirement; other `prompt` values SHALL be ignored.
-An admitted request SHALL, once its consent is settled under the consent requirement, redirect with
-`code`, `state` and `iss`.
+An authorization request SHALL need the effective requirement of its client, the second factor preferred
+by `mfa` in `acr_values` included; no other `acr_values` value SHALL be honoured. A request whose
+requirement is unmeetable SHALL be answered, before any other check, by a redirect with
+`error=access_denied` saying that no second factor is enabled for this application.
+
+The session judged SHALL be the browser's session for the request's client, the admin app's for
+`idp-admin`; the browser's sessions for other applications SHALL NOT count. A request that asks for the
+account SHALL be decided under the account choice for authorization before that session is used.
+
+A sign-in SHALL be forced when `prompt=login` is given, when `max_age` is `0`, when more whole seconds than
+`max_age` allows have passed since the session authenticated, and when the session was made with a passkey
+alone and the requirement accepts none. A forced sign-in SHALL send the browser to `/login` with
+`prompt=login` and, as return target, the request without `prompt=login` and `max_age`; the sign-in page
+then neither offers nor resumes the remembered sign-in. Otherwise, a browser holding no valid session for
+the client SHALL be sent to `/login` with the request, `max_age` kept, as return target, where the
+`authentication` rules decide whether the remembered sign-in is resumed.
+
+When the session's stored factor kinds do not meet the requirement and the user holds a factor of one of
+its methods, the browser SHALL be sent to the step-up, `/login/mfa`, with the request, `max_age` kept, as
+return target. When the user holds no such factor and the second factor is only preferred, the request
+SHALL go on with the session as it is. Otherwise the response SHALL be a page, without redirect, saying
+that the application needs a second factor, or a passkey where the passkey is the requirement's only
+method, and linking to the enrolment adding it with the request as return target; where the requirement
+allows the mail fallback, the link SHALL lead to the enrolment choice, which offers "Email me a code
+instead" beside the passkey to a user holding no factor that counts, as a fresh sign-in would.
+
+With `prompt=none`, every case that would need the browser, a resume of a remembered sign-in included,
+SHALL instead redirect with `error=login_required`, except the consent page, answered under the consent
+requirement. `prompt=none` combined with another value SHALL be refused as `invalid_request`;
+`select_account` SHALL be honoured under the account choice for authorization and `consent` under the
+consent requirement; other `prompt` values SHALL be ignored. An admitted request SHALL, once its consent
+is settled under the consent requirement, redirect with `code`, `state` and `iss`.
 
 #### Scenario: Not signed in
 - **WHEN** a browser without a session requests an authorization for the client `wiki`
@@ -153,9 +196,9 @@ An admitted request SHALL, once its consent is settled under the consent require
 - **WHEN** `second_factor_methods` is `[totp]`, alice holds a session of `password totp`, and the request carries `acr_values=mfa`
 - **THEN** a code is issued with `acr` `mfa` without a form
 
-#### Scenario: Second factor asked while none is possible
-- **WHEN** `second_factor_required` is off, `second_factor_methods` is empty, `passkey_first_factor` and `mail_fallback` are off, and a request for wiki carries `acr_values=mfa`
-- **THEN** the response redirects to the redirect URI with `error=access_denied`, and no page is shown
+#### Scenario: Second factor preferred while none is possible
+- **WHEN** `second_factor_required` is off, `second_factor_methods` is empty, `passkey_first_factor` and `mail_fallback` are off, and alice, holding a session of `password`, is requested for wiki with `acr_values=pwd mfa`
+- **THEN** a code is issued with `acr` `pwd`, and no page is shown
 
 #### Scenario: Passkey alone meets mfa while no method is on
 - **WHEN** `second_factor_methods` is empty, `passkey_first_factor` is on, alice's session comes from her passkey alone, and the request carries `acr_values=mfa`
@@ -165,8 +208,16 @@ An admitted request SHALL, once its consent is settled under the consent require
 - **WHEN** `second_factor_required` is off, alice holds a session of `password`, and the request for wiki carries `acr_values=urn:example:loa:3`
 - **THEN** a code is issued with `acr` `pwd`
 
-#### Scenario: Second factor asked from a user without one
+#### Scenario: Second factor preferred from a user without one
 - **WHEN** bob has no second factor, his session's factors are `password`, `second_factor_methods` is `[totp, passkey]`, and the request carries `acr_values=mfa`
+- **THEN** a code is issued with `acr` `pwd`, and no page is shown
+
+#### Scenario: Second factor preferred from a user with one
+- **WHEN** `second_factor_required` is off, alice has a TOTP secret, her session's factors are `password`, and the request carries `acr_values=mfa`
+- **THEN** the response redirects to the step-up, and after her code the code is issued with `acr` `mfa`
+
+#### Scenario: Second factor needed by the client from a user without one
+- **WHEN** GitLab has `require_second_factor` on, `second_factor_methods` is `[totp, passkey]`, and bob, who has no second factor, holds a session of `password`
 - **THEN** the response is a page linking to `/login?enrol=second-factor` with the request as return target, and no code is issued
 
 #### Scenario: Second factor needed by the setting
@@ -281,12 +332,13 @@ again at every code exchange, every refresh, every userinfo request and every in
 
 ### Requirement: Authorization code
 An authorization code SHALL be 256 random bits, stored only as a hash, valid for 60 seconds, usable once,
-and bound to the client, the redirect URI and the code challenge. Its exchange SHALL require the same
-client, the same `redirect_uri` and a `code_verifier` whose S256 hash equals the challenge, and SHALL
-answer with an access token, an ID token, the token type `Bearer`, the lifetime and the granted scope, and
-a refresh token when the client is allowed `refresh_token`. A failed exchange of an issued code, and every
-exchange after the first, SHALL be refused with `invalid_grant` and SHALL revoke the sign-in's refresh
-token.
+and bound to the client, the redirect URI and the code challenge of its request, if any. Its exchange
+SHALL require the same client and the same `redirect_uri`; for a code with a challenge, a
+`code_verifier` whose S256 hash equals it; for a code without, no `code_verifier` and a client that does
+not require PKCE. It SHALL answer with an access token, an ID token, the token type `Bearer`, the
+lifetime and the granted scope, and a refresh token when the client is allowed `refresh_token`. A failed
+exchange of an issued code, and every exchange after the first, SHALL be refused with `invalid_grant` and
+SHALL revoke the sign-in: its refresh token and its access tokens.
 
 #### Scenario: Exchange
 - **WHEN** the client `wiki` posts its code with the right `redirect_uri` and `code_verifier`
@@ -296,9 +348,21 @@ token.
 - **WHEN** a code is posted with a `code_verifier` that does not hash to its challenge
 - **THEN** the response is 400 with `invalid_grant`
 
+#### Scenario: Exchange without PKCE
+- **WHEN** the client `legacy`, which does not require PKCE, posts a code issued without a challenge, without `code_verifier`
+- **THEN** the response carries an `access_token` and an `id_token`
+
+#### Scenario: Verifier for a code without a challenge
+- **WHEN** the client `legacy` posts a code issued without a challenge together with a `code_verifier`
+- **THEN** the response is 400 with `invalid_grant`
+
+#### Scenario: PKCE required again before the exchange
+- **WHEN** `legacy` receives a code issued without a challenge, and its `require_pkce` is switched on before it posts the code
+- **THEN** the response is 400 with `invalid_grant`
+
 #### Scenario: Code used twice
 - **WHEN** a code that has been exchanged is posted again
-- **THEN** it is refused with `invalid_grant`, and the refresh token of the first exchange no longer works
+- **THEN** it is refused with `invalid_grant`, the refresh token of the first exchange no longer works, and userinfo answers its access token with 401
 
 ### Requirement: Refresh tokens
 A refresh token SHALL be opaque, carry 256 random bits and be stored only as a hash. Every use SHALL return
@@ -373,7 +437,8 @@ user SHALL carry `iss`, `sub` (the user's id), `aud` (the client id), `iat`, `ex
 client's effective requirement at issue time, the sign-in used a second factor that counts or a passkey
 alone the requirement accepts, and `pwd` otherwise. An ID token SHALL carry the authorization request's
 `nonce`, when it had one, and the claims of the granted scopes. An access token SHALL carry
-`client_id`, `scope` and a unique `jti`, with the header type `at+jwt`. No token SHALL carry the kind
+`client_id`, `scope` and a unique `jti`, with the header type `at+jwt`; a user's access token SHALL also
+carry `grant_ref`, a keyed hash naming its sign-in, from which the sign-in's id SHALL NOT be derivable. No token SHALL carry the kind
 of a passkey answer or the factor kinds by their names.
 
 #### Scenario: Sign-in with a passkey
@@ -404,10 +469,15 @@ of a passkey answer or the factor kinds by their names.
 - **WHEN** the authorization request carried `nonce=n-0S6_WzA2Mj`
 - **THEN** the ID token from the code exchange carries `nonce` `n-0S6_WzA2Mj`
 
+#### Scenario: Grant reference
+- **WHEN** a code is exchanged for alice and the access token is refreshed
+- **THEN** both access tokens carry the same `grant_ref`, and the ID tokens carry none
+
 ### Requirement: Claims by scope
 The claims SHALL be fixed by scope, with no per-client mapping. `openid` SHALL give `sub`. `profile` SHALL
-give `name`, `preferred_username`, `given_name` and `family_name` when set, and `picture`, the absolute URL
-of the user's avatar, when the user has one. `email` SHALL give `email` and `email_verified`, the
+give `name`, `preferred_username`, `given_name` and `family_name` when set, `picture`, the absolute URL
+of the user's avatar, when the user has one, `locale`, the user's language tag, when the user has one, and
+`updated_at`, the time of the user's last update in seconds since the epoch. `email` SHALL give `email` and `email_verified`, the
 latter true exactly when the user's email is verified. `groups`
 SHALL give `groups` when the client sends groups, and no `groups` claim otherwise: the groups the user is a
 member of, without expired memberships, limited to the groups the client lists as principals, each named by
@@ -441,6 +511,14 @@ its name or, if the client chooses, by its path of folder names.
 - **WHEN** alice is in `wiki-editors`, `wiki` lists it and does not send groups, and the scope includes `groups`
 - **THEN** the ID token has no `groups` claim
 
+#### Scenario: Locale and update time
+- **WHEN** alice's language is `de` and the scope includes `profile`
+- **THEN** the ID token and userinfo carry `locale` `de` and `updated_at` the seconds of her last update
+
+#### Scenario: No locale
+- **WHEN** alice has no language and the scope includes `profile`
+- **THEN** userinfo carries `updated_at` and no `locale`
+
 ### Requirement: Signing keys
 Signing keys SHALL be RSA keys of 2048 bits whose private part is stored only encrypted under the key
 encryption key, bound to its key id. Each key SHALL sign during one 30-day window of a fixed schedule
@@ -463,20 +541,43 @@ SHALL publish the public part of every published key, and nothing else.
 - **THEN** one key exists for the current window
 
 ### Requirement: UserInfo
-`GET` and `POST /oauth2/userinfo` with an access token in the `Authorization: Bearer` header SHALL return
-`sub` and the claims of the token's scopes, read from the directory at the time of the request. A missing,
-invalid or expired token, a token issued by client credentials, a token whose client no longer exists, was
-created after the token was issued or no longer allows `authorization_code`, an inactive user and a user
-the client no longer admits SHALL be answered with 401 and `WWW-Authenticate: Bearer error="invalid_token"`.
+`GET` and `POST /oauth2/userinfo` SHALL take an access token in the `Authorization: Bearer` header or, on a
+`POST` with a form-encoded body, in its `access_token` parameter, and SHALL return `sub` and the claims of
+the token's scopes, read from the directory at the time of the request. A token given both ways SHALL be
+answered with 400 and `invalid_request`; the query string SHALL NOT be read. A missing, invalid or
+expired token, a token issued by client credentials, a token whose sign-in no longer exists, a token whose client
+no longer exists, was created after the token was issued or allows neither `authorization_code` nor the
+device grant, an inactive user and a user the client no longer admits SHALL be answered with 401 and
+`WWW-Authenticate: Bearer error="invalid_token"`.
 
 #### Scenario: Disabled user
 - **WHEN** alice's account is disabled and `wiki` calls userinfo with her unexpired access token
 - **THEN** the response is 401 with `error="invalid_token"`
 
+#### Scenario: Device-only client
+- **WHEN** `kubectl`, allowed only the device grant and `refresh_token`, calls userinfo with alice's unexpired access token
+- **THEN** the response is 200 with her claims
+
+#### Scenario: Token in the body
+- **WHEN** `wiki` posts `access_token=<alice's access token>` as `application/x-www-form-urlencoded` to userinfo
+- **THEN** the response is 200 with her claims
+
+#### Scenario: Token given twice
+- **WHEN** `wiki` posts `access_token` in the body and also sends the `Authorization: Bearer` header
+- **THEN** the response is 400 with `invalid_request`
+
+#### Scenario: Token in the query string
+- **WHEN** `wiki` calls `GET /oauth2/userinfo?access_token=<alice's access token>` without a header
+- **THEN** the response is 401 with `error="invalid_token"`
+
+#### Scenario: Signed out
+- **WHEN** alice signs out of the browser in which she signed in to `wiki`, and `wiki` calls userinfo with her unexpired access token
+- **THEN** the response is 401 with `error="invalid_token"`
+
 ### Requirement: Revocation
 `POST /oauth2/revoke` SHALL revoke the sign-in of a refresh token presented by the client it was issued to,
 when it is the sign-in's current refresh token. It SHALL answer 200, changing nothing, also for an unknown
-or replaced token, another client's token and an access token, which expires on its own. A public client SHALL identify itself by `client_id`.
+or replaced token, another client's token and an access token.
 
 #### Scenario: Revoked refresh token
 - **WHEN** `wiki` revokes its refresh token
@@ -486,8 +587,10 @@ or replaced token, another client's token and an access token, which expires on 
 `POST /oauth2/introspect` SHALL be available to confidential clients only. It SHALL answer `active: true`
 with `sub`, `client_id`, `scope`, `exp`, `iat` and `token_type` for an unexpired access token of the idp and
 for a refresh token of the calling client, after checking the user's activity and admission as at a
-refresh and that the token's client still exists, was created before the token and still allows the grant
-type the token came from; for every other token it SHALL answer `{"active": false}` and nothing else.
+refresh, for a user's access token that its sign-in still exists, and that the token's client still exists, was created before the token and still allows the grant
+type the token came from: `client_credentials` for a machine's access token, `authorization_code` or the
+device grant for a user's access token, `refresh_token` for a refresh token; for every other token it SHALL
+answer `{"active": false}` and nothing else.
 
 #### Scenario: Valid access token
 - **WHEN** the confidential client `wiki-api` introspects a valid access token issued to `wiki`
@@ -497,26 +600,38 @@ type the token came from; for every other token it SHALL answer `{"active": fals
 - **WHEN** a confidential client introspects the string `abc`
 - **THEN** the response is exactly `{"active": false}`
 
+#### Scenario: Access token of a device client
+- **WHEN** `wiki-api` introspects alice's valid access token issued to `kubectl`, allowed only the device grant and `refresh_token`
+- **THEN** the response has `active` `true` and `client_id` `kubectl`
+
+#### Scenario: Sign-in revoked
+- **WHEN** `wiki` revokes alice's refresh token and `wiki-api` introspects an access token of the same sign-in
+- **THEN** the response is exactly `{"active": false}`
+
 ### Requirement: RP-initiated logout
 `GET /oauth2/logout` SHALL take an optional `id_token_hint`, `client_id`, `post_logout_redirect_uri` and
 `state`. A `client_id` over 64 characters, or a `post_logout_redirect_uri` or `state` over 512, SHALL be
-answered with an error page in the default theme, before
-the hint is checked or a client is looked up, and nothing SHALL end; an `id_token_hint` SHALL be bounded
-by the request's own limits alone. A post-logout redirect URI SHALL be honoured only when it is registered for the client named by
-the hint or by `client_id`, which SHALL agree when both are given; otherwise the response SHALL be an error
-page and nothing SHALL end. An ID token hint SHALL be accepted only when signed by a published key of the
-idp, expired or not; a hint that is not accepted SHALL be answered with an error page, and nothing SHALL
-end. The request SHALL name a session: with a hint, the browser's session for the hint's audience
-whose id is the hint's `sid`; without one, the browser's session for `client_id`. A request that names
-no session the browser holds SHALL end nothing and SHALL redirect to the post-logout redirect URI with
-`state`, or to `/login` with `noresume=1` without one. When the browser holds the named session, the user SHALL always be
-asked, with a form protected like every sign-out form and headed by the question naming the client
-("Sign out of Harbor?"), to sign out or to cancel.
-Signing out SHALL delete that session and revoke every sign-in made in it, and SHALL then redirect to
-the post-logout redirect URI with `state`, or to `/login` with `noresume=1` without one; cancelling SHALL end nothing and
-redirect to the post-logout redirect URI with `state`, or to My profile (`/profile/`) without one. Neither SHALL touch the browser's
-sessions for other applications or its remembered sign-in; the session cookie SHALL be cleared only when the browser then holds
-no valid session.
+answered with an error page in the default theme before the hint is checked or a client is looked up; an
+`id_token_hint` SHALL be bounded by the request's own limits alone. An ID token hint SHALL be accepted only
+when signed by a published key of the idp, expired or not. A post-logout redirect URI SHALL be honoured
+only when it is registered for the client named by the hint or by `client_id`, which SHALL agree when both
+are given. A request failing any of these checks SHALL be answered with an error page, and nothing SHALL
+end.
+
+The sign-out target SHALL be the post-logout redirect URI with `state`, or without one the signed-out
+page: `/login` with `noresume=1` and `signedout=1`, the sign-in page saying that the user has been signed
+out. A request naming a client SHALL name a session: with a hint, the browser's session for the hint's
+audience whose id is the hint's `sid`; without one, the browser's session for `client_id`. A request
+naming neither a hint nor `client_id` SHALL name every valid session the browser holds. A request that
+names no session the browser holds SHALL end nothing and redirect to the sign-out target. Otherwise the
+user SHALL always be asked, with a form protected like every sign-out form, to sign out or to cancel:
+headed by the question naming the client ("Sign out of Harbor?"), or, naming every session, by the
+question naming the idp by its theme's wordmark ("Sign out of PicoIDP?") and saying that every
+application in this browser is signed out. Signing out SHALL delete the sessions named, revoke every
+sign-in made in them and redirect to the sign-out target. Cancelling SHALL end nothing and redirect to the
+post-logout redirect URI with `state`, or to My profile (`/profile/`) without one. Neither SHALL touch the
+browser's sessions not named or its remembered sign-in; the session cookie SHALL be cleared only when the
+browser then holds no valid session.
 
 #### Scenario: Logout with a hint
 - **WHEN** `wiki` sends alice to `/oauth2/logout` with an ID token of her session for `wiki`, its registered post-logout URI and `state=abc`, and she chooses "Sign out"
@@ -542,6 +657,10 @@ no valid session.
 - **WHEN** a logout request names `post_logout_redirect_uri=https://evil.example/`
 - **THEN** the response is an error page and the session remains
 
+#### Scenario: Post-logout URI without a client
+- **WHEN** a signed-in browser opens `/oauth2/logout` with a `post_logout_redirect_uri` and `state` but neither `id_token_hint` nor `client_id`
+- **THEN** the response is an error page and the session remains
+
 #### Scenario: Forged hint
 - **WHEN** a logout request carries an `id_token_hint` not signed by a published key of the idp
 - **THEN** the response is an error page and the session remains
@@ -551,8 +670,12 @@ no valid session.
 - **THEN** the response is a page asking to confirm the sign-out of `wiki`, and the session remains until confirmed
 
 #### Scenario: Nothing named
-- **WHEN** a signed-in browser opens `/oauth2/logout` without `id_token_hint` and without `client_id`
-- **THEN** nothing ends and the response redirects to `/login` with `noresume=1`
+- **WHEN** alice, whose browser holds sessions for My profile and `wiki`, opens `/oauth2/logout?state=abc` and chooses "Sign out" on the page asking "Sign out of PicoIDP?"
+- **THEN** both sessions end, `wiki`'s refresh token from its session is refused, the cookie is cleared, and the response redirects to `/login?noresume=1&signedout=1`, which says she has been signed out
+
+#### Scenario: Nothing named while signed out
+- **WHEN** a browser without a session opens `/oauth2/logout?state=abc`
+- **THEN** the response redirects to `/login?noresume=1&signedout=1` without a form
 
 #### Scenario: Over-long client_id
 - **WHEN** a signed-in user opens `/oauth2/logout?client_id=` followed by 10 000 characters
@@ -560,7 +683,7 @@ no valid session.
 
 #### Scenario: Sign-out without a post-logout URI while remembered
 - **WHEN** alice, remembered, is sent by `wiki` to `/oauth2/logout` with an ID token of her session for `wiki` and no post-logout URI, and chooses "Sign out"
-- **THEN** her session for `wiki` ends, her remembered sign-in is still valid, and the response redirects to `/login` with `noresume=1`, which shows her card and does not resume
+- **THEN** her session for `wiki` ends, her remembered sign-in is still valid, and the response redirects to `/login` with `noresume=1` and `signedout=1`, which shows her card and does not resume
 
 ### Requirement: Protocol responses
 The token, userinfo, revocation and introspection endpoints SHALL answer JSON with
@@ -584,37 +707,48 @@ consent and logout endpoints SHALL answer with the headers of the server-rendere
 - **THEN** it is refused with 400 and `invalid_request`, and no client is looked up
 
 ### Requirement: Sign-in policy
-The idp SHALL keep one server-wide sign-in setting: `passkey_first_factor`, whether a passkey whose
-answer carries user verification signs in on its own, built-in false; `second_factor_required`, whether
-every sign-in needs a second factor, built-in true; `second_factor_methods`, the second-factor methods
-users may enrol and that count, a set of `totp` (authenticator app) and `passkey`, built-in both;
-`second_factor_user_verification`, whether a passkey counts as second factor only with user
-verification, built-in false; `mail_fallback`, whether a mailed code stands in as second factor for a
-user holding no factor that counts for the target, built-in false; the admin app's fields of the
-effective sign-in requirement, built-in a second factor required, the server's methods and nothing
-else, `admin_require_second_factor` set only by configuration; and the sign-up fields of the `signup` capability. The
-password SHALL always be on as a first factor. A sign-in SHALL store with its session and every grant
-made from it the kinds of factor it checked: `password`; `totp`; `recovery` for a recovery code;
-`passkey` for a passkey after the password, with `passkey_uv` besides when that answer carried user
-verification; `passkey_alone` for a passkey alone whose answer carried user verification while
-`passkey_first_factor` is on; and `mail` for a mailed second-factor code. A passkey alone without user
-verification SHALL create no session, and no session or grant SHALL be stored without `password` or
-`passkey_alone`. Every judgement of a sign-in SHALL compare its stored kinds with the effective
-requirement of its target at that time and SHALL NOT read its methods. A kind SHALL count as a second
-factor for a requirement: `totp` and `recovery` while `totp` is among its methods; `passkey` while
-`passkey` is, and only together with `passkey_uv` where the requirement asks user verification; and
-`mail` while it accepts the mail fallback. `passkey_alone` SHALL meet a requirement exactly when that
-accepts a passkey alone; otherwise a sign-in without `password` SHALL meet nothing; one with a kind
-that counts SHALL meet the requirement; one with none SHALL meet it only while it requires no second
-factor. A code exchange or a refresh of a sign-in that does not meet its client's effective
-requirement at that time SHALL be refused with `invalid_grant` without revoking the sign-in, and
-introspecting the refresh token of such a sign-in SHALL answer `{"active": false}`. Switching
-`passkey_first_factor` off SHALL end, in the same transaction, every session and grant made without a
-password; while it is off, the binary SHALL end them at start as well. A setting stored before these
-fields SHALL carry over: an empty `second_factors` as no second factor required, both methods and no
-mail fallback; any other as a second factor required, its methods without `mail`, and the mail
-fallback exactly when it named `mail`; `passkey_sign_in` as `passkey_first_factor`; an unset field as
-unset.
+The idp SHALL keep one server-wide sign-in setting, with these fields and built-in values:
+
+- `passkey_first_factor`, whether a passkey whose answer carries user verification signs in on its own;
+  built-in false;
+- `second_factor_required`, whether every sign-in needs a second factor; built-in true;
+- `second_factor_methods`, the second-factor methods users may enrol and that count, a set of `totp`
+  (authenticator app) and `passkey`; built-in both;
+- `second_factor_user_verification`, whether a passkey counts as second factor only with user
+  verification; built-in false;
+- `mail_fallback`, whether a mailed code stands in as second factor for a user holding no factor that
+  counts for the target; built-in false;
+- the admin app's fields of the effective sign-in requirement; built-in a second factor required, the
+  server's methods and nothing else; `admin_require_second_factor` is set only by configuration;
+- the sign-up fields of the `signup` capability.
+
+The password SHALL always be on as a first factor.
+
+A sign-in SHALL store with its session and every grant made from it the kinds of factor it checked:
+`password`; `totp`; `recovery` for a recovery code; `passkey` for a passkey after the password, with
+`passkey_uv` besides when that answer carried user verification; `passkey_alone` for a passkey alone whose
+answer carried user verification while `passkey_first_factor` is on; and `mail` for a mailed second-factor
+code. A passkey alone without user verification SHALL create no session, and no session or grant SHALL be
+stored without `password` or `passkey_alone`.
+
+Every judgement of a sign-in SHALL compare its stored kinds with the effective requirement of its target
+at that time and SHALL NOT read its methods. A kind SHALL count as a second factor for a requirement:
+`totp` and `recovery` while `totp` is among its methods; `passkey` while `passkey` is, and only together
+with `passkey_uv` where the requirement asks user verification; and `mail` while it accepts the mail
+fallback. `passkey_alone` SHALL meet a requirement exactly when that accepts a passkey alone; otherwise a
+sign-in without `password` SHALL meet nothing; one with a kind that counts SHALL meet the requirement; one
+with none SHALL meet it only while it requires no second factor.
+
+A code exchange or a refresh of a sign-in that does not meet its client's effective requirement at that
+time SHALL be refused with `invalid_grant` without revoking the sign-in, and introspecting the refresh
+token of such a sign-in SHALL answer `{"active": false}`. Switching `passkey_first_factor` off SHALL end,
+in the same transaction, every session and grant made without a password; while it is off, the binary
+SHALL end them at start as well.
+
+A setting stored before these fields SHALL carry over: an empty `second_factors` as no second factor
+required, both methods and no mail fallback; any other as a second factor required, its methods without
+`mail`, and the mail fallback exactly when it named `mail`; `passkey_sign_in` as `passkey_first_factor`;
+an unset field as unset.
 
 #### Scenario: Nothing set
 - **WHEN** no sign-in setting is stored or configured
@@ -681,8 +815,10 @@ unset.
 - **THEN** afterwards `second_factor_required` is off, `second_factor_methods` is `[totp, passkey]` and `mail_fallback` is off
 
 ### Requirement: Refused token requests
-A refused token request SHALL be logged with its error code, its reason, its grant type when that is
-one of the three supported, and its client when the request identified an existing client. A sign-in
+A refused token request or device authorization request SHALL be logged with its error code, its reason,
+its grant type when that is one the token endpoint supports, and its client when the request identified an
+existing client; `invalid_client` at warning level. A device authorization request refused by its limit per
+client address SHALL be logged once per address and limit window, without a client. A sign-in
 revoked by a refused token request or a refused admin sign-in SHALL be logged with the reason, the client
 that presented the code or token, and the user. These lines SHALL carry nothing else taken from the
 request.
@@ -702,6 +838,18 @@ request.
 #### Scenario: Replayed refresh token
 - **WHEN** a replaced refresh token of alice's sign-in at `wiki` is presented
 - **THEN** the revoked sign-in is logged with the reason that the refresh token was already used
+
+#### Scenario: Device authorization with a wrong secret
+- **WHEN** `deploy-cli` posts a device authorization request with a wrong secret
+- **THEN** the refusal is logged at warning level with `invalid_client` and `deploy-cli`, and the log does not contain the secret
+
+#### Scenario: Device authorizations over the limit
+- **WHEN** 100 device authorization requests arrive from one client address within a minute
+- **THEN** one refusal by the limit is logged
+
+#### Scenario: Device poll
+- **WHEN** `kubectl` polls with the device code of a pending authorization
+- **THEN** the refusal is logged with `authorization_pending`, the device grant and `kubectl`, and the log does not contain the device code
 
 ### Requirement: Client logo
 A client SHALL have no logo, one built-in application logo named by its name, or one uploaded image;
@@ -838,24 +986,35 @@ Other clients SHALL NOT ask for it.
 - **THEN** a code is issued
 
 ### Requirement: Effective sign-in requirement
-Every target of a sign-in SHALL have an effective requirement: the server's sign-in setting tightened
-by the application, never loosened. For a directory client it SHALL be: a second factor required
-while `second_factor_required` or the client's `require_second_factor` is on; as methods, the server's
-`second_factor_methods`, narrowed to the client's `second_factor_methods` when that is not empty;
-user verification asked of a passkey while `second_factor_user_verification` or the client's
-`require_user_verification` is on; a passkey alone accepted while `passkey_first_factor` is on and the
-client's `refuse_passkey_alone` is off; and the mail fallback accepted while `mail_fallback` is on and
-the client's `refuse_mail_fallback` is off. The built-in admin client `idp-admin`, and with it the
-admin app, SHALL require a second factor unless `admin_require_second_factor`, which only configuration
-sets, is false, and SHALL be tightened in the same way by the setting's fields
+Every target of a sign-in SHALL have an effective requirement: the server's sign-in setting tightened by
+the application, never loosened. For a directory client it SHALL be:
+
+- a second factor required while `second_factor_required` or the client's `require_second_factor` is on;
+- as methods, the server's `second_factor_methods`, narrowed to the client's `second_factor_methods` when
+  that is not empty;
+- user verification asked of a passkey while `second_factor_user_verification` or the client's
+  `require_user_verification` is on;
+- a passkey alone accepted while `passkey_first_factor` is on and the client's `refuse_passkey_alone` is
+  off;
+- the mail fallback accepted while `mail_fallback` is on and the client's `refuse_mail_fallback` is off.
+
+The built-in admin client `idp-admin`, and with it the admin app, SHALL require a second factor unless
+`admin_require_second_factor` is false, and SHALL be tightened in the same way by the setting's fields
 `admin_second_factor_methods`, `admin_require_user_verification`, `admin_refuse_passkey_alone` and
-`admin_refuse_mail_fallback`. My profile, its API and every return target of the sign-in flow that is
-not an authorization request SHALL have the server's setting itself as requirement. An authorization
-request with `mfa` in `acr_values` SHALL additionally require a second factor. A requirement SHALL be
-unmeetable when it requires a second factor while it has no method, accepts no passkey alone and
-accepts no mail fallback, and, whatever else it accepts, when the application's own non-empty method
-list shares no method with the server's. A client that narrows the methods without requiring a second
-factor SHALL have only its methods offered and counted.
+`admin_refuse_mail_fallback`. A device confirmation (`/device/confirm?id=…`) of a stored, unexpired device
+authorization SHALL have the effective requirement of that authorization's client. My profile, its API and
+every other return target of the sign-in flow that is not an authorization request SHALL have the server's
+setting itself as requirement.
+
+An authorization request with `mfa` in `acr_values` SHALL prefer a second factor when its requirement
+does not already require one and requiring one would not make it unmeetable. A preferred second factor
+SHALL be required of a user who holds a factor of one of the requirement's methods, and SHALL NOT be
+required of a user who holds none, neither by the sign-in nor by the authorization.
+
+A requirement SHALL be unmeetable when it requires a second factor while it has no method, accepts no
+passkey alone and accepts no mail fallback, and, whatever else it accepts, when the application's own
+non-empty method list shares no method with the server's. A client that narrows the methods without
+requiring a second factor SHALL have only its methods offered and counted.
 
 #### Scenario: Application stricter than the server
 - **WHEN** `second_factor_required` is off, GitLab has `require_second_factor` on, and bob holds a session of `password`
@@ -889,6 +1048,14 @@ factor SHALL have only its methods offered and counted.
 - **WHEN** `second_factor_required` is on and bob, who holds no second factor, signs in at `/login?return=/profile/security`
 - **THEN** the sign-in adds a second factor before it creates his session
 
+#### Scenario: Preferred second factor in the sign-in
+- **WHEN** `second_factor_required` is off, `second_factor_methods` is `[totp]`, and a browser without a session is requested for wiki with `acr_values=mfa`
+- **THEN** alice, who has a TOTP secret, is asked her code after her password, and bob, who has none, gets his session after his password without adding a second factor
+
+#### Scenario: Device confirmation takes the client's
+- **WHEN** `second_factor_required` is off, `kubectl` has `require_second_factor` on, and bob, who holds no second factor, signs in at `/login?return=/device/confirm?id=…` for a pending authorization of `kubectl`
+- **THEN** the sign-in adds a second factor before it creates his session for `kubectl`
+
 #### Scenario: Unmeetable after the server narrowed
 - **WHEN** Harbor's `second_factor_methods` is `[passkey]`, `mail_fallback` is on, and the server's `second_factor_methods` is set to `[totp]`
 - **THEN** Harbor's effective requirement is unmeetable
@@ -903,24 +1070,25 @@ factor SHALL have only its methods offered and counted.
 
 ### Requirement: Account choice for authorization
 An authorization request SHALL ask for the account when its client has `ask_every_time` on or its
-`prompt` includes `select_account`. A request that asks SHALL be answered from the browser's session
-for its client only when it carries a valid choice mark for that session's user. Otherwise, once its
-requirement is found meetable, it SHALL send the browser to `/login` with the request as return
-target, keeping `max_age` as a sign-in without a session does, or, where the sign-in is forced, to
-`/login` with `prompt=login` and the request without `max_age` as return target; with `prompt=none`
-it SHALL instead redirect with `error=login_required` when the browser holds no valid session for the
-client or the sign-in would be forced, and with `error=account_selection_required` otherwise. A
-choice mark SHALL be the parameter `idp_chosen`, a value only the idp can make, bound to one user and
-to the request without `idp_chosen`, `prompt=login` and `max_age`, valid for one hour, and made only
-on the user's answer under the `authentication` capability; no response of the authorization endpoint
-SHALL make one. A mark that does not verify, has expired or names another user than the session's
-SHALL be treated as absent. A request answered on a valid mark SHALL be answered as a request that
-does not ask, and every return target it leads to (the step-up, an enrolment link, "Confirm it's
-you", the sign-out of the refusal page) and the request the consent page's form carries SHALL keep
-the mark. A request that asks SHALL be refused with
-`invalid_request` ("request too long") when its return target with `max_age` and a mark, as the
-pending sign-in flow stores it (JSON), would exceed the flow's return limit of 1024 bytes. The mark
+`prompt` includes `select_account`. A request that asks SHALL be answered from the browser's session for
+its client only when it carries a valid choice mark for that session's user. Otherwise, once its
+requirement is found meetable, it SHALL send the browser to `/login` with the request as return target,
+keeping `max_age` as a sign-in without a session does, or, where the sign-in is forced, to `/login` with
+`prompt=login` and the request without `max_age` as return target. With `prompt=none` it SHALL instead
+redirect with `error=login_required` when the browser holds no valid session for the client or the
+sign-in would be forced, and with `error=account_selection_required` otherwise.
+
+A choice mark SHALL be the parameter `idp_chosen`, a value only the idp can make, bound to one user and to
+the request without `idp_chosen`, `prompt=login` and `max_age`, valid for one hour, and made only on the
+user's answer under the `authentication` capability; no response of the authorization endpoint SHALL make
+one. A mark that does not verify, has expired or names another user than the session's SHALL be treated
+as absent. A request answered on a valid mark SHALL be answered as a request that does not ask; every
+return target it leads to, and the request the consent page's form carries, SHALL keep the mark. The mark
 SHALL NOT be sent to the client.
+
+A request that asks SHALL be refused with `invalid_request` ("request too long") when its return target
+with `max_age` and a mark, as the pending sign-in flow stores it (JSON), would exceed the flow's return
+limit of 1024 bytes.
 
 #### Scenario: Asked although signed in
 - **WHEN** Harbor has `ask_every_time` on and alice's browser holds her valid session for Harbor, and Harbor requests an authorization
@@ -1125,4 +1293,225 @@ again once the stored consent covers it.
 #### Scenario: Implicit client not checked
 - **WHEN** `gitlab` has `implicit_consent` on and bob, who holds no consent to it, refreshes his token of `gitlab`
 - **THEN** the refresh succeeds
+
+### Requirement: Requested language
+`/oauth2/authorize` and `/oauth2/logout` SHALL take an optional `ui_locales`, a space-separated list of
+language tags in order of preference, as the application's hint for the language of the pages they lead
+to. Its tags SHALL be taken one by one in the order given; malformed tags SHALL be skipped, and the first tag
+that matches an offered language SHALL decide that language as the page language rules
+state; a `ui_locales` that matches none, or is malformed, SHALL be ignored and SHALL NOT make the request
+fail. The return target with which an authorization request reaches the sign-in SHALL carry, as
+`ui_locales`, only the offered language matched, and no `ui_locales` when none matched. The sign-out
+confirmation of `/oauth2/logout` SHALL keep the matched language through its form.
+
+#### Scenario: Hint kept through the sign-in
+- **WHEN** wiki's request carries `ui_locales=de-AT pt` and the browser holds no session for wiki
+- **THEN** the browser is sent to `/login` with a return target carrying `ui_locales=de` and no other `ui_locales`, and the sign-in pages of that request are German unless a language is picked
+
+#### Scenario: Order of the hint kept
+- **WHEN** wiki's request carries `ui_locales=gsw en`
+- **THEN** its pages are German, Swiss German matching German before English is considered
+
+#### Scenario: Unmatched hint
+- **WHEN** wiki's request carries `ui_locales=pt`, or `ui_locales=zh-TW`, or `ui_locales` of 2,000 characters naming no offered language
+- **THEN** the request proceeds as without it, and its return target carries no `ui_locales`
+
+#### Scenario: Sign-out in the hint's language
+- **WHEN** Harbor sends a signed-in browser to `/oauth2/logout` with `client_id=harbor` and `ui_locales=de`, and the browser sends `Accept-Language: en`
+- **THEN** the question "Sign out of Harbor?" is asked in German
+
+### Requirement: Device authorization request
+`POST /oauth2/device_authorization` SHALL start a device sign-in (RFC 8628) for a client allowed the grant
+type `urn:ietf:params:oauth:grant-type:device_code` (the device grant). It SHALL authenticate the client as
+the token endpoint does and SHALL answer as the token endpoint does under the protocol responses. A client
+not allowed the device grant, and the built-in admin client `idp-admin` whatever its grant types, SHALL be
+refused with `unauthorized_client`. Its scopes SHALL be filtered as an
+authorization request's: unknown scopes ignored, `offline_access` dropped unless the client is allowed
+`refresh_token`; a scope without `openid` SHALL be refused with `invalid_scope`. Every other parameter SHALL be
+ignored. An accepted request SHALL store a pending device authorization and answer with its device code, its
+user code, `verification_uri` (`/device` on the issuer), `verification_uri_complete` (the same with
+`user_code`), `expires_in` 600 and `interval` 5. The device code SHALL be 256 random bits; the user code eight
+random letters from `BCDFGHJKLMNPQRSTVWXZ`, written as two groups of four joined by a dash. Each SHALL be
+stored only as a hash, unique among stored authorizations, and SHALL be valid for 10 minutes. At most 30
+requests a minute SHALL be admitted per client address, on a count of their own; a further one SHALL be
+answered with 429, `slow_down` and `Retry-After`, and SHALL store nothing.
+
+#### Scenario: Started
+- **WHEN** the public client `kubectl`, allowed the device grant and `refresh_token`, posts `client_id=kubectl&scope=openid offline_access calendar`
+- **THEN** the response is 200 with a `device_code`, a `user_code` such as `KDRT-WQPL`, `verification_uri` `https://www.idp.acmealias.org/device`, `verification_uri_complete` `https://www.idp.acmealias.org/device?user_code=KDRT-WQPL`, `expires_in` 600 and `interval` 5, and the authorization's scope is `openid offline_access`
+
+#### Scenario: Client without the grant
+- **WHEN** the client `wiki`, allowed `authorization_code` only, posts a device authorization request
+- **THEN** it is refused with 400 and `unauthorized_client`, and nothing is stored
+
+#### Scenario: Admin client
+- **WHEN** a device authorization request names `client_id=idp-admin`
+- **THEN** it is refused with 400 and `unauthorized_client`, and nothing is stored
+
+#### Scenario: No openid
+- **WHEN** `kubectl` posts a device authorization request with `scope=profile`
+- **THEN** it is refused with 400 and `invalid_scope`
+
+#### Scenario: offline_access without refresh_token
+- **WHEN** the client `tv`, allowed the device grant but not `refresh_token`, requests `openid offline_access`
+- **THEN** the authorization's scope is `openid`
+
+#### Scenario: Wrong secret
+- **WHEN** the confidential client `deploy-cli`, allowed the device grant, posts a device authorization request with a wrong secret
+- **THEN** it is refused with 401 and `invalid_client`
+
+#### Scenario: Codes stored hashed
+- **WHEN** the table holding device authorizations is read
+- **THEN** no column holds a device code or a user code in plain text
+
+#### Scenario: Too many from one address
+- **WHEN** a 31st device authorization request arrives from one client address within a minute of the first
+- **THEN** it is refused with 429, `slow_down` and a `Retry-After` header, and nothing is stored
+
+### Requirement: Device confirmation
+`GET /device/confirm?id=…`, the target of a right user code, SHALL be answered only for the browser that
+last entered that authorization's user code, as the device code page binds it; any other browser SHALL be
+redirected to `/device` without anything else being looked at.
+
+For that browser the confirmation SHALL be judged as an authorization request without `prompt`, `max_age`
+or account choice, on the browser's session for the device authorization's client and under that client's
+effective requirement and gate:
+
+- an authorization that is unknown, expired or no longer pending, or whose client no longer allows the
+  device grant, SHALL be answered with the expired page, saying that the code has expired or was already
+  used;
+- an unmeetable requirement SHALL be answered with a page saying that no second factor is enabled for the
+  application;
+- the outcomes that send the browser to `/login`, to the step-up or to an enrolment page, and the client
+  gate's 403 page, SHALL be those of an authorization request, with the confirmation as return target;
+- otherwise the response SHALL be the device confirmation page, whatever the client's consent setting and
+  the user's stored consent.
+
+None of these SHALL change the authorization. The page and the approval SHALL use the authorization's
+scope filtered again against the client as it stands, as at the device authorization request.
+
+Allow SHALL judge the confirmation again and answer with any outcome other than the page; otherwise it
+SHALL, in one transaction: mark the authorization approved while it is pending and unexpired, else change
+nothing and answer with the expired page; for a client that asks for consent, store the union of the
+stored scopes and the scopes the page showed when that union covers the effective scopes, else change
+nothing and show the page again; create a sign-in of the session for the client with the authorization's
+scope, the session's authentication time, methods and factor kinds, valid until the authorization
+expires; and record a `device.approve` event with the user as actor and target, the client as related
+object and the scope as detail. Deny SHALL mark a pending, unexpired authorization denied and change
+nothing else; for an authorization no longer pending or expired it SHALL change nothing and answer with
+the expired page.
+
+#### Scenario: Not signed in
+- **WHEN** alice's browser holds no session for `kubectl` and opens the confirmation of a pending authorization of `kubectl`
+- **THEN** the response redirects to `/login` with `/device/confirm?id=…` as return target, and the authorization stays pending
+
+#### Scenario: Client requirement
+- **WHEN** `kubectl` has `require_second_factor` on and alice, who has a TOTP secret, holds a session for `kubectl` of `password`
+- **THEN** the confirmation redirects to the step-up with the confirmation as return target
+
+#### Scenario: Not admitted
+- **WHEN** `kubectl` lists the group `ops` and bob, who is not a member, opens the confirmation holding a session for `kubectl`
+- **THEN** the response is the 403 page offering to sign out, and the authorization stays pending
+
+#### Scenario: Implicit client still asks
+- **WHEN** `kubectl` has `implicit_consent` on and alice opens the confirmation holding a valid session for `kubectl`
+- **THEN** the response is the device confirmation page, and no code or token is issued until she chooses Allow
+
+#### Scenario: Allowed
+- **WHEN** alice chooses Allow on the confirmation page for `kubectl`'s authorization for `openid offline_access`
+- **THEN** the authorization is approved, a sign-in of her session for `kubectl` exists with scope `openid offline_access`, and a `device.approve` event names her as actor and target and `kubectl` as related object
+
+#### Scenario: Consent stored
+- **WHEN** `notes-cli` asks for consent, alice has never allowed it, and she chooses Allow on its confirmation page showing Email
+- **THEN** her stored consent for `notes-cli` is `email openid`
+
+#### Scenario: Denied
+- **WHEN** alice chooses Deny on the confirmation page
+- **THEN** the authorization is denied, and no sign-in, consent or audit event is stored
+
+#### Scenario: Forwarded confirmation link
+- **WHEN** mallory enters her own pending authorization's user code at `/device` and sends the `/device/confirm?id=…` she is redirected to to alice, who opens it in her browser
+- **THEN** alice's browser is redirected to `/device`, and the authorization stays pending and bound to mallory's browser
+
+#### Scenario: refresh_token taken away meanwhile
+- **WHEN** `kubectl`'s authorization for `openid offline_access` is pending, `refresh_token` is removed from `kubectl`, and alice chooses Allow
+- **THEN** the page showed no Stay signed in row, and the sign-in made has scope `openid`
+
+#### Scenario: Deny after another browser allowed
+- **WHEN** alice's confirmation page is open in two tabs, she chooses Allow in one and then Deny in the other
+- **THEN** the authorization stays approved and the second answer is the expired page
+
+#### Scenario: Allowed twice
+- **WHEN** two browsers choose Allow on the confirmation of one authorization at the same time
+- **THEN** one approves it, the other is answered with the expired page, and one sign-in exists
+
+#### Scenario: Expired while the page was open
+- **WHEN** alice chooses Allow eleven minutes after the authorization was started
+- **THEN** the response is the expired page and nothing is stored
+
+### Requirement: Device access token request
+The token endpoint SHALL accept the device grant with a `device_code`, answering in this order:
+
+- a device code naming no stored authorization of the calling client: `invalid_grant`;
+- an expired authorization: `expired_token`;
+- a poll less than 5 seconds after the authorization's last admitted poll: `slow_down`, concurrent polls
+  admitting at most one;
+- a pending authorization: `authorization_pending`;
+- a denied one: `access_denied`;
+- an approved one: the exchange of the sign-in made at its approval, under the rules of an authorization
+  code exchange without redirect URI and code verifier.
+
+The first exchange SHALL answer as a code exchange does, the ID token without `nonce`; every later one
+SHALL be refused with `invalid_grant` and SHALL revoke the sign-in; a sign-in that has ended SHALL be
+refused with `invalid_grant`. The sign-in SHALL then be one of the confirming browser's session for the
+client under every rule for sign-ins, its first exchange standing for the code exchange. Device
+authorizations SHALL be deleted by a periodic purge once their expiry is more than one hour past.
+
+#### Scenario: Waiting
+- **WHEN** `kubectl` polls with the device code of a pending authorization, 5 seconds after its previous poll
+- **THEN** the response is 400 with `authorization_pending`
+
+#### Scenario: Polling too fast
+- **WHEN** `kubectl` polls 2 seconds after its previous poll
+- **THEN** the response is 400 with `slow_down`
+
+#### Scenario: Two pollers
+- **WHEN** two polls with one device code arrive at once at two replicas
+- **THEN** at most one is answered other than `slow_down`
+
+#### Scenario: Tokens after Allow
+- **WHEN** alice allowed `kubectl`'s authorization from her session for `kubectl` made with her password and authenticator code, and `kubectl` polls
+- **THEN** the response carries an access token, an ID token whose `sid` is that session's id, `amr` `["pwd","otp","mfa"]` and no `nonce`, and a refresh token
+
+#### Scenario: Polled again after the tokens
+- **WHEN** `kubectl` polls again with the device code that gave it tokens
+- **THEN** it is refused with `invalid_grant`, and the refresh token it was given no longer works
+
+#### Scenario: Denied
+- **WHEN** alice chose Deny and `kubectl` polls
+- **THEN** the response is 400 with `access_denied`
+
+#### Scenario: Expired
+- **WHEN** `kubectl` polls 30 seconds after its authorization expired
+- **THEN** the response is 400 with `expired_token`
+
+#### Scenario: Another client's device code
+- **WHEN** the client `tv` polls with a device code issued to `kubectl`
+- **THEN** it is refused with `invalid_grant`
+
+#### Scenario: Session ended before the poll
+- **WHEN** alice allowed `kubectl` for `openid`, and ends her session for `kubectl` in My profile before `kubectl` polls
+- **THEN** the poll is refused with `invalid_grant`
+
+#### Scenario: Ended from My profile
+- **WHEN** `kubectl` holds a refresh token of alice's device sign-in for `openid offline_access`, and she ends her session for `kubectl` in My profile
+- **THEN** `kubectl`'s next refresh is refused with `invalid_grant`
+
+#### Scenario: Replayed after expiry
+- **WHEN** `kubectl` polls again with the device code that gave it tokens, 30 seconds after the authorization expired
+- **THEN** the response is 400 with `expired_token`
+
+#### Scenario: Purged
+- **WHEN** the purge runs two hours after an authorization expired
+- **THEN** that authorization is deleted
 

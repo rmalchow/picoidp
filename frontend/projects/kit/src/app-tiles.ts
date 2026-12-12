@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
 import { AppLogo } from './app-logo';
+import { KitT } from './messages';
 import { APP_FILTER_ABOVE, AppFilter, filterApps } from './search-key';
 
 /** One of the caller's applications, a client they may open (GET /api/applications, GET /api/me/applications). */
@@ -20,7 +21,7 @@ export interface Application {
  */
 @Component({
   selector: 'idp-app-tiles',
-  imports: [AppFilter, AppLogo],
+  imports: [AppFilter, AppLogo, KitT],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (heading() || (apps()?.length ?? 0) > filterAbove) {
@@ -33,7 +34,7 @@ export interface Application {
     @if (apps(); as list) {
       <div class="apps">
         @if (list.length === 0) {
-          <p class="no-apps">{{ empty() }}</p>
+          <p class="no-apps">{{ empty() || ('apps.empty' | t) }}</p>
         } @else {
           @for (a of shown(); track a.client_id) {
             <a class="app" [href]="a.launch_url" target="_blank" rel="noopener noreferrer">
@@ -42,7 +43,7 @@ export interface Application {
               <span class="url">{{ host(a.launch_url) }}</span>
             </a>
           } @empty {
-            <p class="no-match" role="status">No applications match</p>
+            <p class="no-match" role="status">{{ 'apps.none_match' | t }}</p>
           }
         }
       </div>
@@ -58,7 +59,7 @@ export interface Application {
       display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-2) var(--space-3);
       min-height: var(--control-height); padding: var(--space-4) var(--space-5) 0; margin-bottom: var(--space-3);
       > h2 { margin: 0; font-size: var(--font-size-l); }
-      > idp-app-filter:only-child { margin-left: auto; }
+      > idp-app-filter:only-child { margin-inline-start: auto; }
     }
     /* No head (no heading, no filter): the tiles keep the card's padding on top. */
     .apps:first-child { padding-top: var(--space-5); }
@@ -85,7 +86,8 @@ export class AppTiles {
   readonly apps = input<readonly Application[] | null>(null);
   /** "/" focuses the filter (where nothing else on the page takes it). */
   readonly shortcut = input(false);
-  readonly empty = input('No applications available.');
+  /** The line for no applications; empty: the kit's "No applications available." */
+  readonly empty = input('');
   protected readonly filterAbove = APP_FILTER_ABOVE;
   protected readonly query = signal('');
   protected readonly shown = computed(() => filterApps(this.apps() ?? [], this.query()));

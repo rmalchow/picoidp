@@ -7,9 +7,9 @@ package oidc
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"log/slog"
+	"net/http"
+	"net/netip"
 	"strings"
 	"sync"
 	"time"
@@ -47,6 +47,10 @@ type Service struct {
 	cache *keyCache
 
 	discovery []byte
+
+	// ClientAddr resolves a request's client address as the pages do (IDP_TRUSTED_PROXIES), for the
+	// device authorization endpoint's limit per address; nil: the peer.
+	ClientAddr func(*http.Request) netip.Addr
 }
 
 // AdminClientSlug is the client id of the built-in admin client.
@@ -74,7 +78,7 @@ func New(gdb *gorm.DB, dir *directory.Service, authn *auth.Service, keys *kek.Ke
 	s.admin = &directory.Client{
 		ID: directory.AdminClientID, FolderID: directory.RootID, Slug: AdminClientSlug, Name: AdminClientName,
 		RedirectURIs: []string{AdminCallback(origin)}, PostLogoutURIs: []string{},
-		GrantTypes: directory.GrantAuthorizationCode, SendGroups: true, GroupsFormat: "name",
+		GrantTypes: directory.GrantAuthorizationCode, SendGroups: true, GroupsFormat: "name", RequirePKCE: true,
 	}
 	s.discovery = discoveryDocument(issuer)
 	dir.UserInactive = append(dir.UserInactive, func(tx *gorm.DB, userID uuid.UUID) error {
@@ -122,11 +126,6 @@ func (s *Service) Client(ctx context.Context, clientID string) (directory.Client
 }
 
 func (s *Service) ts() time.Time { return db.UTC(s.now()) }
-
-func hash(v string) string {
-	h := sha256.Sum256([]byte(v))
-	return hex.EncodeToString(h[:])
-}
 
 func ttl(v *int, def int) time.Duration {
 	if v != nil {

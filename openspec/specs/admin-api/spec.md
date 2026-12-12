@@ -5,15 +5,15 @@ The admin JSON API under /api (outside /api/me) on the admin host: directory, cl
 ## Requirements
 ### Requirement: Admin API conventions
 The admin API SHALL be every endpoint under `/api/` other than `/api/me/…`. Its responses SHALL be JSON
-with `Cache-Control: no-store`; errors SHALL carry a machine-readable code and, for a refused value, the
+with `Cache-Control: no-store`. An error SHALL carry a machine-readable code and, for a refused value, the
 field name. A request without a caller SHALL be answered with 401. A request with a method other than GET,
-HEAD or OPTIONS SHALL be refused with 403 when the browser marks it as cross-origin, same-site included. A
-request body SHALL be accepted only as `application/json`, except an image upload, accepted only as
-`image/png`, `image/jpeg` or `image/webp`; any other SHALL be refused with 415, and a JSON body with an
-unknown field SHALL be refused. A JSON body SHALL be at most 64 KiB, read no further, and a larger one
-SHALL be refused with 413; an image body SHALL be bounded by its own rules. A query parameter or body field whose value is malformed or out of range
-SHALL be refused with 400. Every write SHALL be recorded in the audit trail with the caller as actor,
-in the same transaction.
+HEAD or OPTIONS SHALL be refused with 403 when the browser marks it as cross-origin, same-site included.
+A request body SHALL be `application/json`, or for an image upload `image/png`, `image/jpeg` or
+`image/webp`; any other SHALL be refused with 415. A JSON body with an unknown field SHALL be refused. A
+JSON body SHALL be read no further than 64 KiB, and a larger one SHALL be refused with 413; an image body
+SHALL be bounded by its own rules. A query parameter or body field whose value is malformed or out of
+range SHALL be refused with 400. Every write SHALL be recorded in the audit trail with the caller as
+actor, in the same transaction.
 
 #### Scenario: No caller
 - **WHEN** `GET /api/search?parent={root}` arrives without a session
@@ -36,11 +36,11 @@ in the same transaction.
 - **THEN** it is refused with 413 and the object is unchanged
 
 ### Requirement: Caller
-In both layouts, the caller SHALL be the user of the request's admin session, provided its stored
-factor kinds meet the admin app's effective requirement at the time of the request; the idp session
-cookie, whichever sessions it names, the admin app's included, SHALL NOT make anyone the caller, and on the admin host it SHALL be neither read nor set. An
-admin session that does not meet that requirement SHALL be answered as no caller and SHALL NOT be ended by that. A cookie that names
-no valid admin session SHALL be cleared.
+In both layouts, the caller SHALL be the user of the request's admin session, provided its stored factor
+kinds meet the admin app's effective requirement at the time of the request. An admin session that does
+not meet it SHALL be answered as no caller and SHALL NOT be ended by that. The idp session cookie,
+whichever sessions it names, the admin app's included, SHALL NOT make anyone the caller; on the admin
+host it SHALL be neither read nor set. A cookie that names no valid admin session SHALL be cleared.
 
 #### Scenario: One host
 - **WHEN** `IDP_ADMIN_URL` is unset and alice's browser sends her admin session cookie to `GET /api/session`
@@ -85,18 +85,23 @@ to directory clients.
 
 ### Requirement: Admin session
 An admin session SHALL be identified by a cookie `__Host-idp_admin` (host-only, `Path=/`, Secure,
-HttpOnly, SameSite=Strict) holding 256 random bits, stored only as a hash, and SHALL be made only by
-redeeming a code of the built-in admin client issued to the browser's session for the admin app, when
-that session proved a factor its user holds within the last 5 minutes. It SHALL record the factor kinds
-of the sign-in it was made from. It SHALL end after 1 hour without a request, 8 hours after it was made,
-with the admin app's session it was made from, whichever way that session ends, when its user is no
-longer active, when the browser holding it enters the administration again, and when a password of its
-user is set or deleted or a factor added, replaced or removed, or recovery codes issued, whoever does it
-and from whichever session; it SHALL NOT become valid again. The browser's sessions for other
-applications, My profile's included, SHALL neither keep it valid nor end it by ending. Each use of an
-admin session SHALL count as a use of the admin app's session it was made from. Its code
-SHALL be usable once. An admin session whose factor kinds do not meet the admin app's effective
-requirement SHALL NOT make its user the caller, and SHALL NOT be ended or revoked by that.
+HttpOnly, SameSite=Strict) holding 256 random bits, stored only as a hash. It SHALL be made only by
+redeeming a code of the built-in admin client issued to the browser's session for the admin app, and
+only when that session proved a factor its user holds within the last 5 minutes; the code SHALL be
+usable once. It SHALL record the factor kinds of the sign-in it was made from. Each use of an admin
+session SHALL count as a use of the admin app's session it was made from.
+
+An admin session SHALL end, and SHALL NOT become valid again:
+
+- after 1 hour without a request, and 8 hours after it was made;
+- with the admin app's session it was made from, whichever way that session ends;
+- when its user is no longer active;
+- when the browser holding it enters the administration again;
+- when a password of its user is set or deleted, a factor added, replaced or removed, or recovery codes
+  issued, whoever does it and from whichever session.
+
+The browser's sessions for other applications, My profile's included, SHALL neither keep it valid nor
+end it by ending.
 
 #### Scenario: Admin app's session ended
 - **WHEN** alice ends her session for the admin app in My profile while she has an admin session
@@ -141,9 +146,12 @@ requirement SHALL NOT make its user the caller, and SHALL NOT be ended or revoke
 ### Requirement: Caller identity
 `GET /api/session` SHALL return the caller's id, username, display name and avatar URL, the absolute URL of
 the profile app, the server's version, `brand` as `GET /api/me` carries it (the default theme's wordmark and
-logo URL), and the caller's roots: every object targeted by an ACL entry of one of the caller's
+logo URL), `language`, the app's language for the requesting browser on this host (platform, App languages),
+and the caller's roots: every object targeted by an ACL entry of one of the caller's
 principals that does not lie below the target of such an entry that is recursive, each with the folders
-above it, from the root down.
+above it, from the root down. `PATCH /api/session` with `{"locale": …}` SHALL store the caller's language as
+`PATCH /api/me` does, keeping the browser's pick on the host that serves the request, and SHALL answer 204;
+any value other than an offered language SHALL be refused with 422 naming `locale`. It needs no permission.
 
 #### Scenario: Delegated administrator
 - **WHEN** carol holds a recursive `credentials` on `staff/engineering`, a recursive `read` on `staff`, and a non-recursive `members` on the group `wiki-editors` in the root folder
@@ -165,21 +173,36 @@ above it, from the root down.
 - **WHEN** the default theme has the wordmark `ACME` and no logo, and an administrator requests `GET /api/session`
 - **THEN** the response carries `brand` with `wordmark` `ACME` and no `logo_url`
 
+#### Scenario: Own language from the admin app
+- **WHEN** `IDP_ADMIN_URL` is set and carol, holding only `read` on `staff`, sends `PATCH /api/session` `{"locale":"de"}` to the admin host
+- **THEN** the response is 204 and sets `__Host-idp_lang=de` for the admin host, carol's language is `de`, her update time is unchanged, and no event is recorded
+
+#### Scenario: Admin host's default chosen
+- **WHEN** `IDP_ADMIN_URL` is set and carol sends `PATCH /api/session` `{"locale":"en"}` to the admin host from a browser sending `Accept-Language: ca` and holding `__Host-idp_lang=de` there
+- **THEN** the response is 204 and deletes `__Host-idp_lang`, and carol's language is `en`
+
+#### Scenario: Language of the browser
+- **WHEN** carol, whose language is `de`, requests `GET /api/session` from a browser holding no pick on that host and sending `Accept-Language: en`
+- **THEN** the response carries `language` `en`
+
 ### Requirement: Visibility
 An object named in the request path that the caller does not hold `read` on SHALL be answered with 404,
-exactly as an object that does not exist. An object the caller holds `read` on, but not the permission
-the operation needs, SHALL be answered with 403. An object named in the request body or in a query parameter
-that does not exist, that the caller cannot read, or on which the caller lacks the permission the
-operation needs, SHALL be answered with 403 in all three cases. Listings and search results SHALL contain
-only objects the caller can read, except the principals and targets of the ACL entries that `acl` on an
-object shows. A relation listing (a group's members, a user's memberships, a client's principals) SHALL
-list every row of the relation that matches its filters, readable related object or not, and SHALL name each related object by id and kind only, never by its name
-or attributes, whether the caller can read it or not; a relation row is not an object and SHALL carry no
-permissions. Every object in a response SHALL carry the caller's effective permissions on it, which MAY be
-empty for an object the caller has just created or cannot read. A related object rendered as an object —
-an ACL entry's principal or target, an audit event's target or actor — SHALL carry its kind and those
-permissions, and, only when the caller can read it, the readable folders above it and its listed
-attributes, as the Search requirement names them; one the caller cannot read SHALL be named by id, kind and name only. An audit event's detail is
+as an object that does not exist is. An object the caller holds `read` on, but not the permission the
+operation needs, SHALL be answered with 403. An object named in the request body or in a query parameter
+SHALL be answered with 403 when it does not exist, when the caller cannot read it, and when the caller
+lacks the permission the operation needs.
+
+Listings and search results SHALL contain only objects the caller can read, except the principals and
+targets of the ACL entries that `acl` on an object shows. A relation listing (a group's members, a
+user's memberships, a client's principals) SHALL list every row of the relation that matches its
+filters, whether the caller can read the related object or not, and SHALL name each related object by id
+and kind only. A relation row is not an object and SHALL carry no permissions.
+
+Every object in a response SHALL carry the caller's effective permissions on it, which MAY be empty for
+an object the caller has just created or cannot read. A related object rendered as an object (an ACL
+entry's principal or target, an audit event's target or actor) SHALL carry its kind and those
+permissions; when the caller can read it, also the readable folders above it and its listed attributes
+as the Search requirement names them; otherwise only its id, kind and name. An audit event's detail is
 recorded data, not a related object.
 
 #### Scenario: Outside the delegation
@@ -368,14 +391,14 @@ object.
 
 ### Requirement: Memberships over the API
 `GET /api/groups/{id}/members` SHALL list the group's memberships that have not expired, and
-`GET /api/principals/{id}/memberships` those of a user, for any other kind answering 404. Each SHALL list membership rows, each with the
-membership's id, its group's id, its member's id, its expiry, when it was added and, only when the caller can
-read the row's other side, its note, newest first,
-paged by the listing cursor with `after` naming a membership, as `{items, next, total}`; `expiring=1` SHALL
-keep rows with an expiry, and `q` SHALL keep rows whose other side the caller can read and that matches it as
-search matches it. `POST /api/groups/{id}/members` SHALL add a user as a member, or renew its membership,
-under the directory's rules; a readable object that is not a user SHALL be refused with 422 naming
-`member_id`. `DELETE /api/groups/{id}/members/{member}` SHALL remove one.
+`GET /api/principals/{id}/memberships` those of a user, answering 404 for an object of another kind.
+Each row SHALL carry the membership's id, its group's id, its member's id, its expiry, when it was added
+and, only when the caller can read the row's other side, its note. Rows SHALL be listed newest first,
+paged by the listing cursor with `after` naming a membership, as `{items, next, total}`. `expiring=1`
+SHALL keep rows with an expiry; `q` SHALL keep rows whose other side the caller can read and matches `q`
+as search matches it. `POST /api/groups/{id}/members` SHALL add a user as a member, or renew its
+membership, under the directory's rules; a readable object that is not a user SHALL be refused with 422
+naming `member_id`. `DELETE /api/groups/{id}/members/{member}` SHALL remove one.
 
 #### Scenario: Memberships of a user
 - **WHEN** alice's memberships are requested while she was added to `engineering`, then to `eng-admins` until 2027-01-31, then to `wiki-editors`
@@ -458,18 +481,20 @@ membership giving it.
 ### Requirement: User credentials over the API
 `POST /api/users/{id}/sign-in-mail` ("Send sign-in") SHALL mail the user where to sign in, carrying no
 code, link token or other secret, and SHALL open the user's code window, whether or not the user's email
-is verified; for an inactive user it SHALL be refused with 409. It SHALL require `credentials` on the user; `write` alone SHALL NOT suffice. `DELETE /api/users/{id}/password` SHALL delete the user's password, SHALL be refused with 409 for the
-caller's own user and for a user without a password, SHALL open the user's code window, and SHALL be
-recorded as `user.password.remove` with the caller as actor. `DELETE /api/users/{id}/mfa` SHALL remove the user's TOTP secret, passkeys and recovery codes in one
-transaction, each removal audited as when the user removes it. Deleting a password and removing second
-factors SHALL each require `credentials` on the user, SHALL end, in the same transaction, every session of
-the user, every remembered sign-in of the user, every application sign-in of the user made with
-`offline_access` and the user's mail codes, and
-SHALL mail the user that the sign-in settings changed. A user object SHALL tell whether the user has a
-password and until when the code window is open. `DELETE /api/users/{id}/avatar` SHALL
-remove the user's avatar. The administrator SHALL never receive a code or token. A sign-in sent
-through the API SHALL be recorded as `user.signin.mail` with the caller as actor before the email is
-queued.
+is verified; for an inactive user it SHALL be refused with 409. It SHALL be recorded as
+`user.signin.mail` with the caller as actor before the email is queued.
+
+`DELETE /api/users/{id}/password` SHALL delete the user's password, open the user's code window, and be
+recorded as `user.password.remove` with the caller as actor; it SHALL be refused with 409 for the
+caller's own user and for a user without a password. `DELETE /api/users/{id}/mfa` SHALL remove the
+user's TOTP secret, passkeys and recovery codes in one transaction, each removal audited as when the user
+removes it. Each of these two SHALL end, in the same transaction, every session of the user, every
+remembered sign-in of the user, every application sign-in of the user made with `offline_access` and the
+user's mail codes, and SHALL mail the user that the sign-in settings changed.
+
+`DELETE /api/users/{id}/avatar` SHALL remove the user's avatar. A user object SHALL tell whether the user
+has a password and until when the code window is open. The administrator SHALL never receive a code or
+token.
 
 #### Scenario: Sign-in sent
 - **WHEN** carol, holding `credentials` on alice, sends alice a sign-in
@@ -514,25 +539,31 @@ queued.
 ### Requirement: Client administration
 Creating a confidential client and `POST /api/clients/{id}/secret` SHALL return the client's new secret
 in that response only; rotating the secret of a public client SHALL be refused with 409.
-A client SHALL carry `send_groups`, whether it sends the groups claim, true unless created with `false`.
-A client SHALL carry `ask_every_time`, whether every authorization request for it asks for the
-account, false unless created with `true`, settable on creation and by update.
-A client SHALL carry `implicit_consent`, whether its users are never asked for consent, false unless
-created with `true`, settable on creation and by update.
-A client SHALL carry its sign-in requirement as `require_second_factor`, `second_factor_methods` (a
-list, `[]` for the server's), `require_user_verification`, `refuse_passkey_alone` and
-`refuse_mail_fallback`, settable on creation and by update; a refused value SHALL be answered with 422
-naming the field. Every client answer SHALL also carry `server_requirement`, the effective values of
+
+A client SHALL carry, each settable on creation and by update:
+
+- `send_groups`, whether it sends the groups claim, true unless created with `false`;
+- `ask_every_time`, whether every authorization request for it asks for the account, false unless
+  created with `true`;
+- `implicit_consent`, whether its users are never asked for consent, false unless created with `true`;
+- `require_pkce`, whether its authorization requests must carry a PKCE code challenge, true unless
+  created with `false`; `false` SHALL be refused for a public client with 422 naming `require_pkce`;
+- its sign-in requirement: `require_second_factor`, `second_factor_methods` (a list, `[]` for the
+  server's), `require_user_verification`, `refuse_passkey_alone` and `refuse_mail_fallback`.
+
+Every client answer SHALL also carry `server_requirement`: the effective values of
 `second_factor_required`, `second_factor_methods`, `second_factor_user_verification`,
-`passkey_first_factor` and `mail_fallback` at the time of the answer, whatever the caller may read of the sign-in setting.
+`passkey_first_factor` and `mail_fallback` at the time of the answer, whatever the caller may read of the
+sign-in setting.
+
 `GET /api/clients/{id}/principals` SHALL list the client's principals as rows, each with the principal's
 id and kind and when it was added, newest first, paged by the listing cursor with `after` naming a
 principal, as `{items, next, total}`; `kind`, repeatable, SHALL keep principals of those kinds, and `q`
 SHALL keep principals the caller can read that match it as search matches them.
 `POST /api/clients/{id}/principals` SHALL add the user, group or folder the body names to the client's
-principals, changing nothing when it is already listed; a client named as principal SHALL be answered with
-422. `DELETE /api/clients/{id}/principals/{principal}` SHALL remove one principal, and SHALL be answered
-with 404 when it is not listed. Both SHALL answer with the client.
+principals, changing nothing when it is already listed; a client named as principal SHALL be answered
+with 422. `DELETE /api/clients/{id}/principals/{principal}` SHALL remove one principal, and SHALL be
+answered with 404 when it is not listed. Both SHALL answer with the client.
 
 #### Scenario: Rotation
 - **WHEN** an administrator holding `credentials` on `wiki` rotates its secret
@@ -602,16 +633,27 @@ with 404 when it is not listed. Both SHALL answer with the client.
 - **WHEN** an administrator holding `write` on `notes` patches it with `{"implicit_consent": true}`
 - **THEN** the response gives `"implicit_consent": true`, and a `client.update` event records the change
 
+#### Scenario: PKCE required unless set
+- **WHEN** an administrator creates the client `crm` without naming `require_pkce`
+- **THEN** `GET` of `crm` answers `"require_pkce": true`
+
+#### Scenario: PKCE switched off
+- **WHEN** an administrator holding `write` on the confidential client `legacy` patches it with `{"require_pkce": false}`
+- **THEN** the response gives `"require_pkce": false`, and a `client.update` event records the change
+
+#### Scenario: PKCE for a public client
+- **WHEN** an administrator creates the public client `spa` with `{"require_pkce": false}`, or patches it so
+- **THEN** the response is 422 naming `require_pkce`, and nothing is created or changed
+
 ### Requirement: Search
 `GET /api/search` SHALL list the folders, users, groups and clients on which the caller holds
-`permission`, `read` when it is not given, each with the readable folders above it and its listed
-attributes (name; a user's display name, email, email verification, state, avatar, last sign-in and second factors with
-their last uses; a
-group's description; a client's display name, launch URL and logo), as a listing paged by
-the listing cursor, `{items, next, total}`, `limit` being 0 to 200, 0 returning only the total. Objects
-outside that SHALL be neither listed nor counted; a caller who holds no ACL entry SHALL find nothing; the
-built-in admin client SHALL be neither listed nor counted. Every given parameter SHALL narrow the listing,
-and all of them SHALL be combinable:
+`permission` (`read` when it is not given), each with the readable folders above it and its listed
+attributes, as a listing paged by the listing cursor, `{items, next, total}`, `limit` being 0 to 200, 0
+returning only the total. The listed attributes SHALL be the name; a user's display name, email, email
+verification, state, avatar, last sign-in, and second factors with their last uses; a group's
+description; a client's display name, launch URL and logo. Objects outside that SHALL be neither listed
+nor counted, and a caller who holds no ACL entry SHALL find nothing. Every given parameter SHALL narrow
+the listing, and all of them SHALL be combinable:
 
 - `kind`, repeatable: objects of the named kinds;
 - `id`, repeatable, at most 100 times: the objects with those ids;
@@ -632,11 +674,10 @@ Without `q`, the listing SHALL be ordered folders first, then users, groups and 
 folded name it is found by (a user's username, a client's client id), then by id. With `q`, it SHALL be
 ordered by an exact match of the name first, then names starting with `q`, then emails starting with
 `q`, then display names starting with `q`, then other matches, then by that name, the kind in the same
-order, and id. One cursor SHALL continue across kinds. An object named by `under`, `parent`, `member_of`,
-`member` or `principal_of` that does not exist, that the caller cannot read, or that is not of the kind
-the parameter names (a folder, a folder, a group, a user, a client) SHALL be refused with 403 in all
-three cases. A parameter other than `kind` and `id` given more than once, and a value out of range, SHALL
-be refused with 400.
+order, and id. One cursor SHALL continue across kinds. The object named by `under`, `parent`,
+`member_of`, `member` or `principal_of` SHALL be refused with 403 when it does not exist, when the
+caller cannot read it, and when it is not of the kind the parameter names (a folder, a folder, a group, a
+user, a client). A parameter other than `kind` and `id` given more than once SHALL be refused with 400.
 
 #### Scenario: By email
 - **WHEN** an administrator searches for `Alice@Example`
@@ -829,26 +870,34 @@ would list SHALL be refused with 400 naming `after`, exactly as an id that names
 
 ### Requirement: Theme administration
 `GET /api/theme` SHALL return the default theme and `GET /api/clients/{id}/theme` the client's theme: its
-own values, empty or `null` where it inherits, with a URL and content type for each stored image, its
-last change, and its configured fields, each with its source: `IDP_SETTINGS_FILE` or the variable's
-name. The default's answer SHALL also give the fields clients may override; a client's answer SHALL also
-give the fields the client may not override and the default theme's values as the default's answer gives
-them. `PATCH` of either SHALL change the texts, the accent and the font the body names, an empty string
-making a field inherit again; a field set to `null` SHALL be refused with 400 naming it. The default's
-`PATCH` SHALL also replace the fields clients may override, given as `overridable`, a list of field names;
-a list naming a field that is not a theme field SHALL be refused with 422 naming `overridable`, and a
-client's `PATCH` naming `overridable` SHALL be refused with 400. `PUT` of `…/logo` or `…/background` under
-either SHALL take the image as the request body, declared by its content type, and set it under the theme
-image rules, reading the body only after the caller's permission has been checked; `DELETE` SHALL remove
-it. A body over 2 MiB SHALL be refused with 413 and a value or image the
-rules refuse with 422, each naming the field. A write giving a configured field another value than the
-configured one, `overridable` included, and a `PUT` or `DELETE` of a configured image, SHALL be refused
-with 409 naming the field and saying it is set by configuration, without reading an image body, and
-nothing SHALL change. Otherwise, setting a client's field that the client may not override to a value
-other than its current one, and a `PUT` of such an image, SHALL be refused with 409 naming the field,
-without reading an image body, and nothing SHALL change; emptying such a field and a `DELETE` of such an
-image SHALL be accepted. Every write SHALL answer with the resulting theme as `GET` would, configured
-values and fields included. A path id that names no client SHALL be answered with 404.
+own values, empty or `null` where it inherits, a URL and content type for each stored image, its last
+change, and its configured fields, each with its source (`IDP_SETTINGS_FILE` or the variable's name).
+The default's answer SHALL also give the fields clients may override. A client's answer SHALL also give
+the fields the client may not override, and the default theme's values as the default's answer gives
+them. A path id that names no client SHALL be answered with 404.
+
+`PATCH` of either SHALL change the texts, the accent and the font the body names; an empty string SHALL
+make a field inherit again, and a field set to `null` SHALL be refused with 400 naming it. The default's
+`PATCH` SHALL also replace the fields clients may override, given as `overridable`, a list of field
+names; a list naming a field that is not a theme field SHALL be refused with 422 naming `overridable`,
+and a client's `PATCH` naming `overridable` SHALL be refused with 400.
+
+`PUT` of `…/logo` or `…/background` under either SHALL take the image as the request body, declared by
+its content type, and set it under the theme image rules, reading the body only after the caller's
+permission has been checked; `DELETE` SHALL remove it. A body over 2 MiB SHALL be refused with 413, and a
+value or image the rules refuse with 422, each naming the field.
+
+The following SHALL be refused with 409 naming the field, without reading an image body, and nothing
+SHALL change:
+
+- a write giving a configured field, `overridable` included, another value than the configured one, and
+  a `PUT` or `DELETE` of a configured image, saying it is set by configuration;
+- otherwise, setting a client's field that the client may not override to a value other than its current
+  one, and a `PUT` of such an image.
+
+Emptying a field the client may not override, and a `DELETE` of such an image, SHALL be accepted when it
+is not configured. Every write SHALL answer with the resulting theme as `GET` would, configured values
+and fields included.
 
 #### Scenario: Client theme read
 - **WHEN** an administrator holding `read` on crm requests `GET /api/clients/{crm}/theme` while crm's theme sets only the heading `Sign in to Sales CRM`
@@ -951,35 +1000,43 @@ values and fields included. A path id that names no client SHALL be answered wit
 - **THEN** the response is 409 naming `logo` and the body is not read
 
 ### Requirement: Sign-in policy administration
-`GET /api/policy` SHALL return the sign-in setting: each field's stored value, `null` where unset, each
-field's effective value, built-ins and configured values included, `second_factor_methods` and
-`admin_second_factor_methods` as lists; the
-number of enabled users by the second factors they hold, as `enrolment` with `totp_only`,
-`passkey_only`, `both` and `none`; the clients other than the built-in admin client whose principals
-list the effective sign-up folder or a folder above it, none where there is no existing effective
-folder; and every existing folder it refers to as a related object. A sign-up folder that does not
-exist SHALL be given by its id alone, and a configured one that was not found as `null` wherever it is
-given, naming no related object. It SHALL name the configured fields, each with its source:
-`IDP_SETTINGS_FILE` or the variable's name. `PATCH /api/policy` SHALL change the fields the body names,
-`null` unsetting a field. A `second_factor_methods` or `admin_second_factor_methods` that is not a list
-naming `totp` and `passkey` each at most once, or `null`, SHALL be refused with 422 naming the field;
-the empty `second_factor_methods` SHALL leave users no method to enrol, and the empty
-`admin_second_factor_methods` SHALL mean the server's methods. `admin_require_second_factor` SHALL be
-given with its effective value and its configured source, never a stored one, and any write naming it
-SHALL be refused with 409 saying it is set only by configuration. A sign-up folder SHALL be given as a folder id; one that is not a
-folder on which the caller holds `create` SHALL be refused with 422 naming `signup_folder_id`. Giving a
+`GET /api/policy` SHALL return the sign-in setting:
+
+- each field's stored value, `null` where unset, and its effective value, built-ins and configured values
+  included, `second_factor_methods` and `admin_second_factor_methods` as lists;
+- `enrolment`: the number of enabled users by the second factors they hold, as `totp_only`,
+  `passkey_only`, `both` and `none`;
+- the clients other than the built-in admin client whose principals list the effective sign-up folder or
+  a folder above it, none where there is no existing effective folder;
+- every existing folder it refers to, as a related object;
+- the configured fields, each with its source (`IDP_SETTINGS_FILE` or the variable's name).
+
+A sign-up folder that does not exist SHALL be given by its id alone, and a configured one that was not
+found as `null` wherever it is given, naming no related object.
+
+`PATCH /api/policy` SHALL change the fields the body names, `null` unsetting a field. A
+`second_factor_methods` or `admin_second_factor_methods` that is neither `null` nor a list naming `totp`
+and `passkey` each at most once SHALL be refused with 422 naming the field. The empty
+`second_factor_methods` SHALL leave users no method to enrol; the empty `admin_second_factor_methods`
+SHALL mean the server's methods. `admin_require_second_factor` SHALL be given with its effective value
+and its configured source, never a stored one, and any write naming it SHALL be refused with 409 saying
+it is set only by configuration. A sign-up folder SHALL be given as a folder id; one that is not a folder
+on which the caller holds `create` SHALL be refused with 422 naming `signup_folder_id`. Giving a
 configured field another value than the configured one, `null` included unless the configured sign-up
-folder was not found, SHALL be refused with 409 naming the field and saying it is set by
-configuration. A change after which the caller's admin session would not meet the admin app's effective
-requirement SHALL be refused with 403, saying to sign in with what that setting accepts first: naming
+folder was not found, SHALL be refused with 409 naming the field and saying it is set by configuration.
+
+A change after which the caller's admin session would not meet the admin app's effective requirement
+SHALL be refused with 403, saying to sign in with what that setting accepts first. The refusal SHALL name
 `passkey_first_factor` or `admin_refuse_passkey_alone` where the session was made with a passkey alone
 and a passkey alone would no longer be accepted, and otherwise the first changed field among
 `second_factor_methods`, `second_factor_user_verification`, `mail_fallback`,
-`admin_second_factor_methods`, `admin_require_user_verification` and `admin_refuse_mail_fallback`. A refused change SHALL
-change nothing. Every write SHALL answer with the resulting setting as `GET` would. Every change SHALL
-record one `policy.update` event in the same transaction, targeting the root folder and naming each
-changed field with its old and new value; a change that changes nothing SHALL record nothing. There
-SHALL be no sign-in setting of a client; a client's own requirement is part of the client.
+`admin_second_factor_methods`, `admin_require_user_verification` and `admin_refuse_mail_fallback`.
+
+A refused change SHALL change nothing. Every write SHALL answer with the resulting setting as `GET`
+would. Every change SHALL record one `policy.update` event in the same transaction, targeting the root
+folder and naming each changed field with its old and new value; a change that changes nothing SHALL
+record nothing. There SHALL be no sign-in setting of a client; a client's own requirement is part of the
+client.
 
 #### Scenario: Nothing stored
 - **WHEN** nothing is stored or configured and an administrator holding `read` on the root folder requests `GET /api/policy`
@@ -1149,22 +1206,24 @@ answer with the client. A body over 2 MiB SHALL be refused with 413 and an image
 
 ### Requirement: Admin entry
 `GET /admin/login` SHALL start, on the origin that serves the admin app (`IDP_ADMIN_URL`, else
-`IDP_BASE_URL`), an authorization-code flow with PKCE (`S256`) and a random `state` for the built-in admin
-client against the base host's `/oauth2/authorize`, keeping the state, the code verifier and the return
-target only in a host-only cookie valid for at most 10 minutes, one cookie per flow so that concurrent
-flows do not disturb each other. The return target SHALL obey the rule for sign-in return targets, with
-`/admin/` as the default. `GET /admin/login/callback` SHALL accept a response only when the cookie of
-its flow is present and valid, its `state` equals the response's and `iss` equals the issuer; it SHALL
-then redeem the code within the binary, set the admin session cookie, clear that flow's cookie and
-redirect to the return target. A callback whose response carries no `error` and whose `iss` equals the
-issuer, but which has no valid flow cookie with its `state`, SHALL redeem nothing, set no cookie and
-start a new entry with the default return target, unless its flow was itself started this way; a flow
-started this way SHALL be recognisable from its response alone, without cookies. Every other failed
-callback, including one of a restarted flow, SHALL set no session and SHALL answer with a page offering
-to start again. A request for the admin app without a valid admin session SHALL be sent to
-`/admin/login` with its path as the return target, except that a navigation the browser marks as
-cross-site and that carries no admin cookie SHALL be answered with a page that loads the same address
-again from the admin origin.
+`IDP_BASE_URL`), an authorization-code flow with PKCE (`S256`) and a random `state` for the built-in
+admin client against the base host's `/oauth2/authorize`. It SHALL keep the state, the code verifier and
+the return target only in a host-only cookie valid for at most 10 minutes, one cookie per flow;
+concurrent flows SHALL NOT disturb each other. The return target SHALL obey the rule for sign-in return
+targets, with `/admin/` as the default.
+
+`GET /admin/login/callback` SHALL accept a response only when the cookie of its flow is present and
+valid, its `state` equals the response's and `iss` equals the issuer; it SHALL then redeem the code
+within the binary, set the admin session cookie, clear that flow's cookie and redirect to the return
+target. A callback whose response carries no `error` and whose `iss` equals the issuer, but which has no
+valid flow cookie with its `state`, SHALL redeem nothing, set no cookie and start a new entry with the
+default return target, unless its flow was itself started this way; a flow started this way SHALL be
+recognisable from its response alone, without cookies. Every other failed callback, including one of a
+restarted flow, SHALL set no session and SHALL answer with a page offering to start again.
+
+A request for the admin app without a valid admin session SHALL be sent to `/admin/login` with its path
+as the return target, except that a navigation the browser marks as cross-site and that carries no admin
+cookie SHALL be answered with a page that loads the same address again from the admin origin.
 
 #### Scenario: Signed in for the administration on the base host
 - **WHEN** alice, whose browser signed in for the admin app on the base host a minute ago and holds no admin session, opens `/admin/` on the admin host
@@ -1213,10 +1272,9 @@ again from the admin origin.
 ### Requirement: Admin sign-out
 `POST /admin/logout`, refused when cross-origin as admin API writes are, SHALL sign out of the admin
 app: it SHALL end the request's admin session and the admin app's session it was made from, revoking
-every sign-in made in that session, clear the admin session cookie, and redirect to the admin entry
-(`/admin/login`), which leads to the sign-in page for the administration. The browser's sessions for
-other applications, My profile's included, SHALL stay, and the idp session cookie SHALL NOT be cleared.
-Ending the admin app's session SHALL end every admin session made from it.
+every sign-in made in that session, clear the admin session cookie, and redirect to `/admin/login`. The
+browser's sessions for other applications, My profile's included, SHALL stay, and the idp session cookie
+SHALL NOT be cleared.
 
 #### Scenario: Sign-out
 - **WHEN** alice, whose browser holds sessions for My profile and for the admin app, chooses "Sign out" in the admin app

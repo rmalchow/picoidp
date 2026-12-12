@@ -212,7 +212,7 @@ describe('PolicyEditor', () => {
     edit(fixture, el, 'sign-up');
     click(fixture, toggle(el, 'Sign-up open'));
     await save(fixture, el, 'sign-up');
-    expect(text(section(el, 'sign-up').querySelector('.kit-msg.bad'))).toBe('something broke');
+    expect(text(section(el, 'sign-up').querySelector('.kit-msg.bad'))).toBe('Something went wrong. Please try again.') // by its code (kit apiText);
     expect(section(el, 'sign-in').querySelector('.kit-msg.bad')).toBeNull();
   });
 

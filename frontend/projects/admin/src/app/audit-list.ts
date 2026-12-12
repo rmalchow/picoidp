@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, si
 import { Icon, Pager, Paging } from '@idp/kit';
 import { AdminApi, type AuditEvent, type Kind, type Ref } from './admin-api';
 import { Chip } from './chip';
+import { type Key, T, t } from './i18n';
 import { INSTANT, STEPS, day, displayName, localTime } from './rules';
 
 /** One line of an event's detail (design Decision 13). */
@@ -41,27 +42,37 @@ export function shown(v: unknown): { text: string; title?: string } {
 
 /** One side of a change: a list of plain values (an overridable list) as its names, an empty one as "none". */
 function changeText(v: unknown): string {
-  if (Array.isArray(v) && v.every((x) => x === null || typeof x !== 'object')) return v.length ? v.map((x) => shown(x).text).join(', ') : 'none';
+  if (Array.isArray(v) && v.every((x) => x === null || typeof x !== 'object')) return v.length ? v.map((x) => shown(x).text).join(', ') : t('audit.none');
   return shown(v).text;
+}
+
+/** A table whose property `code` reads t(keys[code]) when read: words by code in the current language; an unknown code is absent. */
+function wordsOf(keys: Record<string, Key>): Record<string, string> {
+  const o: Record<string, string> = {};
+  for (const [code, key] of Object.entries(keys)) Object.defineProperty(o, code, { enumerable: true, get: () => t(key) });
+  return o;
 }
 
 /** The coded values of sign-in events' details, in words (sign-in-statistics design Decision 12); others pass through. */
 const WORDS: Record<string, Record<string, string>> = {
   step: STEPS,
-  reason: { unknown: 'Unknown name', password: 'Wrong password', inactive: 'Account disabled or expired', awaiting_approval: 'Awaiting approval' },
-  factor: { totp: 'Authenticator code', recovery: 'Recovery code', passkey: 'Passkey', other: 'Other' },
-  by: { account: 'Account name', address: 'Client address' },
+  reason: wordsOf({
+    unknown: 'audit.reason.unknown', password: 'audit.reason.password', inactive: 'audit.reason.inactive',
+    awaiting_approval: 'audit.reason.awaiting_approval',
+  }),
+  factor: wordsOf({ totp: 'audit.factor.totp', recovery: 'audit.factor.recovery', passkey: 'audit.factor.passkey', other: 'audit.factor.other' }),
+  by: wordsOf({ account: 'audit.by.account', address: 'audit.by.address' }),
 };
 
 /** A sign-in's factor kinds (the detail's `factors`), each in words (audit-factor-words). */
-export const FACTOR_WORDS: Record<string, string> = {
-  password: 'Password', totp: 'Authenticator code', recovery: 'Recovery code', passkey: 'Passkey',
-  passkey_alone: 'Passkey with PIN', mail: 'Code by mail',
-};
+export const FACTOR_WORDS: Record<string, string> = wordsOf({
+  password: 'audit.factor.password', totp: 'audit.factor.totp', recovery: 'audit.factor.recovery', passkey: 'audit.factor.passkey',
+  passkey_alone: 'audit.passkey_pin', mail: 'audit.factor.mail',
+});
 
 /** A passkey answer's kind (the detail's `passkeys`): with user verification or touch only. */
 function passkeyWords(kinds: string): string {
-  return kinds.split(/[ ,]+/).filter(Boolean).every((k) => k.endsWith('-uv')) ? 'Passkey with PIN' : 'Passkey, touch only';
+  return kinds.split(/[ ,]+/).filter(Boolean).every((k) => k.endsWith('-uv')) ? t('audit.passkey_pin') : t('audit.passkey_touch');
 }
 
 /**
@@ -115,22 +126,27 @@ export function detailLines(detail: Record<string, unknown> | null, clientAddr?:
       out.push({ key, ...shown(v) });
     }
   }
-  if (clientAddr) out.push({ key: 'Client address', text: clientAddr });
+  if (clientAddr) out.push({ key: t('audit.client_address'), text: clientAddr });
   return out;
 }
 
-const NOUN: Record<string, string> = {
-  acl: 'Access', membership: 'Membership', 'membership.request': 'Membership request', user: 'User', group: 'Group', folder: 'Folder', client: 'Client',
-  'client.principals': 'Who may sign in', 'client.groups': 'Client groups', 'client.secret': 'Secret',
-  'user.avatar': 'Picture', 'user.email': 'Email', 'user.password': 'Password', 'user.password.reset': 'Password reset', 'user.mfa': 'Second factors',
-  directory: 'Directory', policy: 'Sign-in policy', theme: 'Theme', consent: 'Consent', signin: 'Sign-in', 'signin.code': 'Sign-in code', 'user.signin': 'Sign-in mail',
-};
-const VERB: Record<string, string> = {
-  create: 'created', delete: 'deleted', update: 'changed', move: 'moved', add: 'added', remove: 'removed', expire: 'expired',
-  grant: 'granted', revoke: 'revoked', set: 'set', rotate: 'rotated', request: 'requested', bootstrap: 'set up',
-  principals: 'changed', groups: 'changed', approve: 'approved', verified: 'verified', withdraw: 'withdrawn', decline: 'declined',
-  success: 'succeeded', failure: 'failed', throttled: 'refused (too many attempts)', send: 'sent', mail: 'sent',
-};
+/** The catalog key of each known code (audit.noun.<code>, audit.verb.<code>): an action's words, read where shown. */
+function keysOf(prefix: string, codes: readonly string[]): Record<string, Key> {
+  return Object.fromEntries(codes.map((c) => [c, `${prefix}.${c}` as Key]));
+}
+const NOUN = keysOf('audit.noun', [
+  'acl', 'membership', 'membership.request', 'user', 'group', 'folder', 'client',
+  'client.principals', 'client.groups', 'client.secret',
+  'user.avatar', 'user.email', 'user.password', 'user.password.reset', 'user.mfa',
+  'directory', 'policy', 'theme', 'consent', 'signin', 'signin.code', 'user.signin',
+  'device',
+]);
+const VERB = keysOf('audit.verb', [
+  'create', 'delete', 'update', 'move', 'add', 'remove', 'expire',
+  'grant', 'revoke', 'set', 'rotate', 'request', 'bootstrap',
+  'principals', 'groups', 'approve', 'verified', 'withdraw', 'decline',
+  'success', 'failure', 'throttled', 'send', 'mail',
+]);
 const PLUS = new Set(['create', 'add', 'grant', 'set', 'bootstrap', 'approve', 'verified']);
 const MINUS = new Set(['delete', 'remove', 'revoke', 'expire', 'decline', 'withdraw']);
 /** Actions that are an event of their own and the noun of longer ones: "membership.request" is "Membership requested". */
@@ -141,8 +157,9 @@ export function actionLabel(action: string): { text: string; tone: '+' | '-' | '
   const parts = action.split('.');
   const verb = parts.at(-1) ?? action;
   const noun = NOUN[action] && !OWN_VERB.has(action) ? action : parts.slice(0, -1).join('.');
-  const name = NOUN[noun] ?? NOUN[parts[0]] ?? parts[0];
-  const text = `${name} ${VERB[verb] ?? verb.replace(/_/g, ' ')}`;
+  const nounKey = NOUN[noun] ?? NOUN[parts[0]];
+  const name = nounKey ? t(nounKey) : parts[0];
+  const text = t('audit.label', { noun: name, verb: VERB[verb] ? t(VERB[verb]) : verb.replace(/_/g, ' ') });
   return { text, tone: PLUS.has(verb) ? '+' : MINUS.has(verb) ? '-' : '' };
 }
 
@@ -156,7 +173,7 @@ export function subject(e: Pick<AuditEvent, 'action' | 'detail'>): string {
   const { tone } = actionLabel(e.action);
   const sign = tone === '-' ? '−' : '+';
   if (e.action.startsWith('membership.')) return d['member'] ? `${tone === '-' ? '−' : '+'} ${refName(d['member'])}` : '';
-  if (e.action.startsWith('acl.')) return d['permission'] ? `${sign} ${d['permission']} for ${refName(d['principal'])}` : '';
+  if (e.action.startsWith('acl.')) return d['permission'] ? t('audit.subject_acl', { sign, permission: String(d['permission']), name: refName(d['principal']) }) : '';
   if (e.action === 'client.principals' || e.action === 'client.groups') {
     const names = (k: string) => (Array.isArray(d[k]) ? (d[k] as unknown[]).map(refName).filter(Boolean) : []);
     return [...names('added').map((n) => '+ ' + n), ...names('removed').map((n) => '− ' + n)].join(', ');
@@ -164,12 +181,13 @@ export function subject(e: Pick<AuditEvent, 'action' | 'detail'>): string {
   return '';
 }
 
+/** The time presets; `label` a catalog key. */
 const PRESETS = [
-  { key: 'any', label: 'Any time', hours: 0 },
-  { key: '24h', label: 'Last 24h', hours: 24 },
-  { key: '7d', label: 'Last week', hours: 24 * 7 },
-  { key: '30d', label: 'Last month', hours: 24 * 30 },
-  { key: 'custom', label: 'Custom', hours: 0 },
+  { key: 'any', label: 'audit.preset.any', hours: 0 },
+  { key: '24h', label: 'audit.preset.24h', hours: 24 },
+  { key: '7d', label: 'audit.preset.7d', hours: 24 * 7 },
+  { key: '30d', label: 'audit.preset.30d', hours: 24 * 30 },
+  { key: 'custom', label: 'audit.preset.custom', hours: 0 },
 ] as const;
 
 /**
@@ -193,20 +211,20 @@ export function range(preset: string, from: string, to: string, now: Date): { si
  */
 @Component({
   selector: 'idp-audit-list',
-  imports: [Chip, DatePipe, Icon, Pager],
+  imports: [Chip, DatePipe, Icon, Pager, T],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (paged()) {
       <div class="toolbar">
-        <div class="range" role="group" aria-label="Time">
-          <label class="visually-hidden" [for]="id + '-from'">From</label>
-          <input [id]="id + '-from'" type="date" title="From (this day on)" [disabled]="preset() !== 'custom'" [value]="from()" (change)="setDay('from', $event)" />
+        <div class="range" role="group" [attr.aria-label]="'audit.time' | t">
+          <label class="visually-hidden" [for]="id + '-from'">{{ 'audit.from' | t }}</label>
+          <input [id]="id + '-from'" type="date" [title]="'audit.from_title' | t" [disabled]="preset() !== 'custom'" [value]="from()" (change)="setDay('from', $event)" />
           <span class="muted" aria-hidden="true">–</span>
-          <label class="visually-hidden" [for]="id + '-to'">To</label>
-          <input [id]="id + '-to'" type="date" title="To (up to and including this day)" [disabled]="preset() !== 'custom'" [value]="to()" (change)="setDay('to', $event)" />
-          <label class="visually-hidden" [for]="id + '-when'">Time range</label>
+          <label class="visually-hidden" [for]="id + '-to'">{{ 'audit.to' | t }}</label>
+          <input [id]="id + '-to'" type="date" [title]="'audit.to_title' | t" [disabled]="preset() !== 'custom'" [value]="to()" (change)="setDay('to', $event)" />
+          <label class="visually-hidden" [for]="id + '-when'">{{ 'audit.time_range' | t }}</label>
           <select [id]="id + '-when'" (change)="choose($event)">
-            @for (p of presets; track p.key) { <option [value]="p.key" [selected]="preset() === p.key">{{ p.label }}</option> }
+            @for (p of presets; track p.key) { <option [value]="p.key" [selected]="preset() === p.key">{{ p.label | t }}</option> }
           </select>
         </div>
         <idp-pager [paging]="paging" />
@@ -215,19 +233,19 @@ export function range(preset: string, from: string, to: string, now: Date): { si
     @if (paging.error(); as e) { <p class="kit-msg bad" role="alert">{{ e }}</p> }
     <div class="ev-list" [class.no-target]="!!object()" role="list">
       <div class="ev ev-head" aria-hidden="true">
-        <span></span><span>Time</span><span>Actor</span><span>Action</span>@if (!object()) { <span>Target</span> }
+        <span></span><span>{{ 'audit.time' | t }}</span><span>{{ 'audit.actor' | t }}</span><span>{{ 'audit.action' | t }}</span>@if (!object()) { <span>{{ 'audit.target' | t }}</span> }
       </div>
       @for (e of paging.items(); track e.id) {
         <div class="ev" role="listitem" [class.open]="open().has(e.id)">
           <span class="tog">
-            <button type="button" class="icon-btn" [attr.aria-expanded]="open().has(e.id)" [attr.aria-label]="'Details of ' + label(e).text" title="Details" (click)="toggle(e.id)">
+            <button type="button" class="icon-btn" [attr.aria-expanded]="open().has(e.id)" [attr.aria-label]="'audit.details_of' | t: { action: label(e).text }" [title]="'audit.details' | t" (click)="toggle(e.id)">
               <idp-icon name="chevron-right" />
             </button>
           </span>
           <span class="time" [title]="e.occurred_at | date: 'yyyy-MM-dd HH:mm:ss'">{{ e.occurred_at | date: 'yyyy-MM-dd HH:mm' }}</span>
           <span class="actor">
             @if (e.actor.id === null && e.actor.name === 'anonymous') {
-              <span class="anon">anonymous</span>
+              <span class="anon">{{ 'audit.anonymous' | t }}</span>
             } @else if (e.actor.id === null && !e.actor.deleted) {
               <span class="chip chip-compact sys"><span class="chip-ico"><idp-icon name="cog" /></span><span class="chip-name">{{ e.actor.name }}</span></span>
             } @else {
@@ -238,7 +256,7 @@ export function range(preset: string, from: string, to: string, now: Date): { si
             @if (label(e); as a) { <span class="tag" [class]="'tag t' + (a.tone === '+' ? 'p' : a.tone === '-' ? 'm' : 'n')"><span class="dot" aria-hidden="true"></span>{{ a.text }}</span> }
           </span>
           @if (!object()) {
-            <span class="target"><span class="arrow" aria-hidden="true">→</span>@if (e.target) { <idp-chip [obj]="e.target" [showPath]="false" /> } @else { <span class="none" title="No target">—</span> }@if (subj(e); as x) { <span class="subj">{{ x }}</span> }</span>
+            <span class="target"><span class="arrow" aria-hidden="true">→</span>@if (e.target) { <idp-chip [obj]="e.target" [showPath]="false" /> } @else { <span class="none" [title]="'audit.no_target' | t">—</span> }@if (subj(e); as x) { <span class="subj">{{ x }}</span> }</span>
           } @else if (subj(e); as x) {
             <span class="target"><span class="subj">{{ x }}</span></span>
           }
@@ -256,13 +274,13 @@ export function range(preset: string, from: string, to: string, now: Date): { si
                   }
                 </dd>
               } @empty {
-                <dd class="muted">No details.</dd>
+                <dd class="muted">{{ 'audit.no_details' | t }}</dd>
               }
             </dl>
           }
         </div>
       } @empty {
-        @if (!paging.loading()) { <div class="empty small"><p>{{ paging.hasPrev() || paging.hasNext() ? 'No events you may see on this page.' : ranged() ? 'No events in this time.' : 'No events yet.' }}</p></div> }
+        @if (!paging.loading()) { <div class="empty small"><p>{{ (paging.hasPrev() || paging.hasNext() ? 'audit.none_on_page' : ranged() ? 'audit.none_in_time' : 'audit.none_yet') | t }}</p></div> }
       }
     </div>
   `,

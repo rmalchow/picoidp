@@ -235,8 +235,8 @@ You need `admin` on the object (held recursively for a folder) and `create` on t
 folder takes its whole subtree along, and access entries follow.
 
 > **Caveat:** Moving a user changes what they may do and where they may sign in, within seconds.
-> Moving `alice` from `staff/sales` to `staff/engineering` removes her from the CRM if the CRM admits
-> the folder `staff/sales`, and her next token refresh there fails.
+> Moving `alice` from `staff/sales` to `staff/engineering` removes alice from the CRM if the CRM admits
+> the folder `staff/sales`, and the next token refresh there fails.
 
 ## The Access section
 
@@ -262,3 +262,10 @@ The top bar shows your picture and name. Its menu offers **My profile**, a light
 carries over to My profile), and **Sign out**. Sign out ends the administration only and shows the
 sign-in page; My profile and your other applications stay signed in. Entering the admin app again is
 a new sign-in.
+
+Beside it, the language menu shows the app's language in its own name (**English**, **Deutsch**).
+The admin app starts in this browser's language: its pick, else its settings, else the default.
+Choosing another switches it at once, keeps it as this browser's pick (unless it is the language the
+browser gets anyway) and makes it your language, which your emails then use. Protocol terms
+(client, scope, claim, redirect URI) and the permission names (`read`, `write`, …) stay English in
+German; the audit log's details show field names and values as recorded.

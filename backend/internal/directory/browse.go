@@ -3,6 +3,7 @@ package directory
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -12,6 +13,25 @@ import (
 // Locate finds any object by id; ErrNotFound if it is none (the reserved admin client included).
 func (s *Service) Locate(ctx context.Context, id uuid.UUID) (Object, error) {
 	return Locate(s.db.WithContext(ctx), id)
+}
+
+// Paths returns the paths of the objects ids names, by id, in one read per 500 ids; an id naming no
+// object, and the admin client (as Locate), is left out.
+func (s *Service) Paths(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]string, error) {
+	out := map[uuid.UUID]string{}
+	tx := s.db.WithContext(ctx)
+	for chunk := range slices.Chunk(ids, idChunk) {
+		var rows []objectRow
+		if err := tx.Select("id", "path").Where("id IN ?", chunk).Find(&rows).Error; err != nil {
+			return nil, err
+		}
+		for _, r := range rows {
+			if r.ID != AdminClientID {
+				out[r.ID] = r.Path
+			}
+		}
+	}
+	return out, nil
 }
 
 // Item returns one object: its list record and, for a user or client, its assembled object, the

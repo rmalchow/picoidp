@@ -20,7 +20,6 @@ describe('FolderAttrs', () => {
     await new Promise((r) => setTimeout(r));
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelectorAll('.group-label').length).toBe(0);
     const rows = [...el.querySelectorAll('li.row')].map((r) => r.textContent!.replace(/\s+/g, ' '));
     expect(rows.length).toBe(3);
     expect(rows[1]).toContain('user');

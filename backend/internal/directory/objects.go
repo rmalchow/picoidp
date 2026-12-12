@@ -80,9 +80,20 @@ type userRow struct {
 	GivenName       string     `gorm:"column:given_name"`
 	FamilyName      string     `gorm:"column:family_name"`
 	CodeWindowUntil *time.Time `gorm:"column:code_window_until"`
+	Locale          *string    `gorm:"column:locale"`
 }
 
 func (userRow) TableName() string { return "users" }
+
+// BeforeCreate leaves locale out of the INSERT when there is none, so the column stays NULL by
+// default and a user can still be created on a schema before i18n-sign-in's 00012 (the migration
+// tests do).
+func (r *userRow) BeforeCreate(tx *gorm.DB) error {
+	if r.Locale == nil {
+		tx.Statement.Omit("locale")
+	}
+	return nil
+}
 
 type groupRow struct {
 	ID uuid.UUID `gorm:"column:id;primaryKey"`
@@ -101,6 +112,7 @@ type clientRow struct {
 	GroupsFormat    string    `gorm:"column:groups_format"`
 	AskEveryTime    bool      `gorm:"column:ask_every_time"`
 	ImplicitConsent bool      `gorm:"column:implicit_consent"`
+	RequirePKCE     bool      `gorm:"column:require_pkce"`
 	AccessTokenTTL  *int      `gorm:"column:access_token_ttl"`
 	OnlineTTL       *int      `gorm:"column:online_ttl"`
 	OfflineIdleTTL  *int      `gorm:"column:offline_idle_ttl"`
@@ -120,6 +132,23 @@ func str(p *string) string {
 		return ""
 	}
 	return *p
+}
+
+// setChange sets *dst to *v when v is given and differs, listing it in changes under name as
+// [old, new] for the audit event of an update.
+func setChange[T comparable](changes map[string][2]any, name string, dst, v *T) {
+	if v != nil && *v != *dst {
+		changes[name] = [2]any{*dst, *v}
+		*dst = *v
+	}
+}
+
+// optional is v as a nullable column: nil for "".
+func optional(v string) *string {
+	if v == "" {
+		return nil
+	}
+	return &v
 }
 
 func boolOf(p *bool) bool { return p != nil && *p }
@@ -152,7 +181,7 @@ func (r objectRow) user(k userRow) User {
 		Email: str(r.Address), EmailKey: str(r.AddressKey), DisplayName: str(r.DisplayName), DisplayNameKey: str(r.DisplayKey),
 		GivenName: k.GivenName, FamilyName: k.FamilyName, Enabled: boolOf(r.Enabled),
 		ExpiresAt: utcPtr(r.ExpiresAt), ApprovedAt: utcPtr(r.ApprovedAt), EmailVerified: boolOf(r.EmailVerified),
-		CodeWindowUntil: utcPtr(k.CodeWindowUntil), CreatedAt: db.UTC(r.CreatedAt), UpdatedAt: db.UTC(r.UpdatedAt),
+		CodeWindowUntil: utcPtr(k.CodeWindowUntil), Locale: str(k.Locale), CreatedAt: db.UTC(r.CreatedAt), UpdatedAt: db.UTC(r.UpdatedAt),
 	}
 }
 
@@ -181,7 +210,7 @@ func (r objectRow) client(k clientRow) Client {
 		ID: r.ID, FolderID: uuidOf(r.ParentID), Path: r.Path, Slug: r.Name, Name: str(r.DisplayName), NameKey: str(r.DisplayKey),
 		Confidential: k.Confidential, SecretHash: k.SecretHash, RedirectURIs: orEmpty(k.RedirectURIs),
 		PostLogoutURIs: orEmpty(k.PostLogoutURIs), GrantTypes: k.GrantTypes, LaunchURL: str(r.Address),
-		SendGroups: k.SendGroups, GroupsFormat: k.GroupsFormat, AskEveryTime: k.AskEveryTime, ImplicitConsent: k.ImplicitConsent, AccessTokenTTL: k.AccessTokenTTL,
+		SendGroups: k.SendGroups, GroupsFormat: k.GroupsFormat, AskEveryTime: k.AskEveryTime, ImplicitConsent: k.ImplicitConsent, RequirePKCE: k.RequirePKCE, AccessTokenTTL: k.AccessTokenTTL,
 		OnlineTTL: k.OnlineTTL, OfflineIdleTTL: k.OfflineIdleTTL, OfflineMaxTTL: k.OfflineMaxTTL,
 		Logo: str(r.Logo), CreatedAt: db.UTC(r.CreatedAt), UpdatedAt: db.UTC(r.UpdatedAt),
 		Req: ClientRequirement{
@@ -221,7 +250,7 @@ func loadFolders(q *gorm.DB) ([]Folder, error) {
 
 func loadUsers(q *gorm.DB) ([]User, error) {
 	var rows []userJoin
-	if err := q.Select("o.*, k.given_name, k.family_name, k.code_window_until").
+	if err := q.Select("o.*, k.given_name, k.family_name, k.code_window_until, k.locale").
 		Joins("JOIN users k ON k.id = o.id").Where("o.kind = ?", KindUserN).Find(&rows).Error; err != nil {
 		return nil, err
 	}
@@ -248,7 +277,7 @@ func loadGroups(q *gorm.DB) ([]Group, error) {
 func loadClients(q *gorm.DB) ([]Client, error) {
 	var rows []clientJoin
 	if err := q.Select("o.*, k.confidential, k.secret_hash, k.redirect_uris, k.post_logout_uris, k.grant_types, "+
-		"k.send_groups, k.groups_format, k.ask_every_time, k.implicit_consent, k.access_token_ttl, k.online_ttl, k.offline_idle_ttl, k.offline_max_ttl, "+
+		"k.send_groups, k.groups_format, k.ask_every_time, k.implicit_consent, k.require_pkce, k.access_token_ttl, k.online_ttl, k.offline_idle_ttl, k.offline_max_ttl, "+
 		"k.require_second_factor, k.second_factor_methods, k.require_user_verification, k.refuse_passkey_alone, k.refuse_mail_fallback").
 		Joins("JOIN clients k ON k.id = o.id").Where("o.kind = ? AND o.id <> ?", KindClientN, AdminClientID).
 		Find(&rows).Error; err != nil {
@@ -304,7 +333,7 @@ type signInJoin struct {
 // tables, holds. found is false when none matches.
 func SignInUser(tx *gorm.DB, passkey, cond string, args ...any) (u User, hasPassword, hasPasskey, found bool, err error) {
 	var rows []signInJoin
-	err = objects(tx).Select("o.*, k.given_name, k.family_name, k.code_window_until, "+
+	err = objects(tx).Select("o.*, k.given_name, k.family_name, k.code_window_until, k.locale, "+
 		"(k.password_hash IS NOT NULL) AS has_password, ("+passkey+") AS has_passkey").
 		Joins("JOIN users k ON k.id = o.id").Where("o.kind = ?", KindUserN).Where(cond, args...).
 		Limit(1).Find(&rows).Error
@@ -361,7 +390,7 @@ func clientKind(c *Client) clientRow {
 	return clientRow{
 		ID: c.ID, Confidential: c.Confidential, SecretHash: c.SecretHash, RedirectURIs: orEmpty(c.RedirectURIs),
 		PostLogoutURIs: orEmpty(c.PostLogoutURIs), GrantTypes: c.GrantTypes, SendGroups: c.SendGroups,
-		GroupsFormat: c.GroupsFormat, AskEveryTime: c.AskEveryTime, ImplicitConsent: c.ImplicitConsent, AccessTokenTTL: c.AccessTokenTTL, OnlineTTL: c.OnlineTTL,
+		GroupsFormat: c.GroupsFormat, AskEveryTime: c.AskEveryTime, ImplicitConsent: c.ImplicitConsent, RequirePKCE: c.RequirePKCE, AccessTokenTTL: c.AccessTokenTTL, OnlineTTL: c.OnlineTTL,
 		OfflineIdleTTL: c.OfflineIdleTTL, OfflineMaxTTL: c.OfflineMaxTTL,
 		RequireSecondFactor: c.Req.RequireSecondFactor, SecondFactorMethods: FormatMethods(c.Req.Methods),
 		RequireUserVerification: c.Req.RequireUV, RefusePasskeyAlone: c.Req.RefusePasskeyAlone,
@@ -397,7 +426,7 @@ func lockObject(tx *gorm.DB, id uuid.UUID) (objectRow, error) {
 }
 
 func insertUser(tx *gorm.DB, u *User) error {
-	return insert(tx, userObject(u), &userRow{ID: u.ID, GivenName: u.GivenName, FamilyName: u.FamilyName, CodeWindowUntil: u.CodeWindowUntil})
+	return insert(tx, userObject(u), &userRow{ID: u.ID, GivenName: u.GivenName, FamilyName: u.FamilyName, CodeWindowUntil: u.CodeWindowUntil, Locale: optional(u.Locale)})
 }
 
 // lockAs is lockObject for an object of one kind: ErrNotFound for another kind.

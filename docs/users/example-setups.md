@@ -114,9 +114,9 @@ There are two independent clocks, and both are useful:
 | **User expiry** | the user's Attributes, "Expires" | the account stops working everywhere: sessions and application sign-ins end, sign-in is refused |
 | **Membership expiry** | the membership, when adding to a group | the user drops out of that group only, and with it out of what the group gives |
 
-`zoe` is in `wiki-editors` until 2027-02-28 for the wiki migration, and her account ends 2027-06-30.
-From 2027-03-01 she can no longer sign in to the wiki (unless something else admits her), but her
-account still works for whatever else she is admitted to.
+`zoe` is in `wiki-editors` until 2027-02-28 for the wiki migration, and the account ends 2027-06-30.
+From 2027-03-01 zoe can no longer sign in to the wiki (unless something else admits them), but the
+account still works for whatever else it is admitted to.
 
 **Access entries**: none for the contractors themselves. Optionally
 `contractors-admins · admin · contractors` and below for whoever manages the contractor relationships.

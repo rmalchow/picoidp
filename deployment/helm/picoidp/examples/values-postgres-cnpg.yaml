@@ -1,0 +1,28 @@
+# PostgreSQL run by the CloudNativePG operator, which must be installed first
+# (https://cloudnative-pg.io/documentation/current/installation_upgrade/). The chart creates the
+# Cluster; the operator creates the database idp, its owner and the Secret the idp reads.
+# Plus the secret picoidp-secrets as in values-sqlite.yaml.
+baseURL: https://idp.example.com
+replicaCount: 2
+env:
+  IDP_TRUSTED_PROXIES: 10.42.0.0/16
+  IDP_BOOTSTRAP_ADMIN_USERNAME: admin
+  IDP_BOOTSTRAP_ADMIN_EMAIL: admin@example.com
+secret:
+  existingSecret: picoidp-secrets
+database:
+  type: postgres
+  postgres:
+    cnpg:
+      enabled: true
+      instances: 2
+      storage:
+        size: 5Gi
+metrics:
+  enabled: true
+ingress:
+  enabled: true
+  className: nginx
+  tls:
+    - secretName: idp-tls
+      hosts: [idp.example.com]
