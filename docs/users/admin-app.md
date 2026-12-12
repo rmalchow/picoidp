@@ -235,8 +235,8 @@ You need `admin` on the object (held recursively for a folder) and `create` on t
 folder takes its whole subtree along, and access entries follow.
 
 > **Caveat:** Moving a user changes what they may do and where they may sign in, within seconds.
-> Moving `alice` from `staff/sales` to `staff/engineering` removes her from the CRM if the CRM admits
-> the folder `staff/sales`, and her next token refresh there fails.
+> Moving `alice` from `staff/sales` to `staff/engineering` removes alice from the CRM if the CRM admits
+> the folder `staff/sales`, and the next token refresh there fails.
 
 ## The Access section
 

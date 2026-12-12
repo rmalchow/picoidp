@@ -111,7 +111,7 @@ folder adds no groups to the claim.
 **Account choice**: **Ask every time** (off by default) makes every sign-in to this application ask
 which account to use, as if the application sent `prompt=select_account` with every request. Turn it
 on for applications where people sometimes need another identity than the one their browser
-remembers: a registry where alice usually works as herself but now and then pushes as `deploy-bot`.
+remembers: a registry where alice usually works under their own account but now and then pushes as `deploy-bot`.
 What users see is described in [Applications that ask which account](/docs/users/signing-in/#applications-that-ask-which-account).
 Leave it off where nobody switches accounts: there it only adds a click.
 
@@ -219,7 +219,7 @@ A worked example, the server requiring no second factor and offering both method
   asked for it);
 - GitLab switches on **Require**: users without a factor add one when they next sign in to GitLab;
 - Harbor switches on **Require** and only **Passkey**: alice, who holds an authenticator app and a
-  passkey, is asked only her passkey there; bob, who holds only an authenticator app, is asked his
+  passkey, is asked only for the passkey there; bob, who holds only an authenticator app, is asked for the
   code and then asked to add a passkey.
 
 Saving a method the server does not offer is refused. If the server later stops offering a method a
@@ -269,8 +269,8 @@ Someone who is not admitted sees a page saying they may not use the application,
 sign out of it (to try another account); their other applications stay signed in.
 
 Admission is checked again **every time** the application refreshes a token, calls userinfo, or
-introspects a token, not only at sign-in. Removing alice from `wiki-editors`, moving her out of a
-listed folder, disabling her, or letting her membership expire cuts her off at the application's next
+introspects a token, not only at sign-in. Removing alice from `wiki-editors`, moving alice out of a
+listed folder, disabling the account, or letting the membership expire cuts alice off at the application's next
 refresh (within minutes, given the 5-minute default access token).
 
 The list shows the newest principal first, one page at a time, and can be filtered by kind (users,

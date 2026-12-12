@@ -49,12 +49,12 @@ Besides changes, the log records how people get in:
 | Remembered sign-in mismatch | a remembered browser proved it holds the key, but the computer looked different (`check: device`), it came from none of the user's known networks (`network`), or both (`both`); the remembered sign-in ended and the user was mailed | the user | anonymous | `check`. Never the computer's properties, their hashes or the address |
 
 - **Anonymous** is the actor of an attempt by someone not signed in. A failed attempt "on alice" is not
-  alice acting, so she is the target, not the actor. Anonymous is shown without a chip and is never
+  alice acting, so alice is the target, not the actor. Anonymous is shown without a chip and is never
   confused with a user named `anonymous`.
 - **No target:** when the entered name matches nobody, the event has no target (shown as "—") and
   the entered text is not stored: people type passwords into the name field.
 - **A failure's target is a claim, not proof.** Anyone can type `alice` into the name field. A burst
-  of failures targeting alice means "attempts naming alice failed", not that alice herself, or her
+  of failures targeting alice means "attempts naming alice failed", not that alice, or alice's
   credentials, were involved.
 - **Client address:** events recorded while serving a request carry the client's address, in the form
   the operator chose (in full, shortened to a /24 or /48 network, or not at all). Only administrators

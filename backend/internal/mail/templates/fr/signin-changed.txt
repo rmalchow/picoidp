@@ -9,8 +9,8 @@ toutes les autres sessions de votre compte ont été déconnectées.
 
 C'était vous ? Alors il n'y a rien d'autre à faire.
 
-Si ce n'était pas vous, veuillez contacter votre administrateur dès
-que possible, afin qu'il vous aide à sécuriser votre compte.
+Si ce n'était pas vous, veuillez contacter l'administration dès que
+possible : elle vous aidera à sécuriser votre compte.
 
 Cordialement,
 {{.Issuer}}

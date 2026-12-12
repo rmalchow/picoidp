@@ -74,10 +74,10 @@ does nothing for the folder itself, but held recursively it covers every group i
 An entry on a folder is either **for that folder alone** or **for that folder and everything below**
 ("Also everything below" in the grant form; rows carry a "below" tag).
 
-- `dave` holds `create` on `apps`, **not recursive**: he may create objects directly in `apps`, but not
-  in `apps/tools`. He cannot even see the users he creates there, because `create` on the folder gives
+- `dave` holds `create` on `apps`, **not recursive**: they may create objects directly in `apps`, but not
+  in `apps/tools`. They cannot even see the users they create there, because `create` on the folder gives
   `read` on the folder only, not on its contents.
-- `carol` holds `credentials` on `staff/engineering`, **recursive**: she may send sign-in mails to
+- `carol` holds `credentials` on `staff/engineering`, **recursive**: they may send sign-in mails to
   `alice`, `bob` and every other user in `staff/engineering` and in any folder below it, including
   users added or moved there later.
 
@@ -86,9 +86,9 @@ Almost every delegation you want is recursive. A non-recursive entry on a folder
 can see its direct contents.
 
 When something is moved, the entries on it and below it move with it. If `carol` holds a recursive
-`credentials` on `staff/engineering` and `engineering` is moved into `apps`, she keeps `credentials` on
+`credentials` on `staff/engineering` and `engineering` is moved into `apps`, carol keeps `credentials` on
 `alice`, now in `apps/engineering`. Conversely, if `alice` alone is moved out of `staff/engineering`,
-carol loses her rights on alice.
+carol loses their rights on alice.
 
 ## Principals
 
@@ -101,11 +101,11 @@ When the idp decides what a user may do, the user counts as **several principals
 
 So an entry whose principal is the folder `staff` applies to every user who sits anywhere below
 `staff`. Example: the folder `staff` holds a recursive `read` on `apps`. `alice` sits in
-`staff/engineering`, so she reads `apps` and everything below it.
+`staff/engineering`, so they read `apps` and everything below it.
 
-The fourth point is easy to overlook. `zoe` sits in `contractors`, but she is a member of
-`wiki-editors`, which sits in `staff`. Because her group's path goes through `staff`, she counts as
-the folder `staff`, and so she also reads `apps`.
+The fourth point is easy to overlook. `zoe` sits in `contractors`, but is a member of
+`wiki-editors`, which sits in `staff`. Because that group's path goes through `staff`, zoe counts as
+the folder `staff`, and so also reads `apps`.
 
 > **Caveat:** A folder used as principal covers more than "the users in it": it also covers every
 > member of every group that sits in it or below it, wherever those members sit. Put groups that
@@ -131,9 +131,9 @@ Example: `bob`'s principals hold a recursive `write` on `staff/engineering` (thr
 | root folder | `read` | read reaches upwards |
 | `staff/sales`, the group `oncall` in `staff` | nothing | read on a folder above gives nothing on its other contents |
 
-When bob lists `staff`, he sees `engineering` and nothing else. The admin app's "Check a user" explains this as "read from access to objects inside staff", with
+When bob lists `staff`, they see `engineering` and nothing else. The admin app's "Check a user" explains this as "read from access to objects inside staff", with
 no entry to point at. When the last entry that
-gave bob something below `staff` is revoked, his `read` on `staff` disappears with it.
+gave bob something below `staff` is revoked, their `read` on `staff` disappears with it.
 
 ## Members read their groups
 
@@ -145,7 +145,7 @@ Example: `alice` is a member of `eng-admins` in `staff/engineering` and holds no
 
 | Object | What alice holds | Why |
 |---|---|---|
-| the group `eng-admins` | `read` | she is a member |
+| the group `eng-admins` | `read` | alice is a member |
 | `staff/engineering`, `staff`, root folder | `read` | read reaches upwards |
 | the group `oncall` in `staff/engineering`, `bob`, the other members of `eng-admins` | nothing | membership gives nothing beside the group |
 
@@ -180,7 +180,7 @@ To **grant** an entry you need, on the target, `acl` **and** the permission you 
 `read` on the principal. To **revoke** one, you need `acl` and the entry's permission on its target.
 In other words: you can only hand out what you hold.
 
-- `erin` holds `acl` but not `admin` on `apps`. She cannot grant `admin` on `apps`, and she cannot
+- `erin` holds `acl` but not `admin` on `apps`. They cannot grant `admin` on `apps`, and they cannot
   revoke someone else's `admin` there either. The grant form does not offer it.
 - To grant, revoke or change an entry **recursively**, you must hold `acl` and the permission
   recursively yourself (through a recursive entry on the target or a folder above). Someone with
@@ -234,5 +234,5 @@ The sidebar's **Audit log** appears only for whoever holds `admin` on the root f
 | Users to see their own department in the admin app | `read` on `staff/<dept>`, recursive, to the department group |
 
 > **Caveat:** For adding members, `members` on the group is not enough: you also need `read` on each
-> user you add. `ivan` holds `members` on `engineering`; he can add `frank` because the group
-> `engineering` (which ivan is in) reads `staff/engineering`. He could not add `carol` from sales.
+> user you add. `ivan` holds `members` on `engineering`; they can add `frank` because the group
+> `engineering` (which ivan is in) reads `staff/engineering`. They could not add `carol` from sales.

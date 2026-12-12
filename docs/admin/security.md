@@ -330,7 +330,7 @@ Permissions can be delegated per folder. Some grants are stronger than they look
   still believe any address).
 - **What remains.** A mail code works only in the browser whose sign-in asked for it, so the
   confirm code alice's next sign-in mails to an address the delegate set is of no use to the
-  delegate; alice cannot finish her sign-in until the address is fixed. An account **without a
+  delegate; alice cannot finish signing in until the address is fixed. An account **without a
   password** is different: an address an administrator set may receive sign-in codes for 7 days, so
   whoever set it can type the user's name, enter the code and choose the password. The address
   change (`user.update`), the code (`signin.code.send`) and the password (`user.password.set`,

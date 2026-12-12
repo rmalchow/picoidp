@@ -16,7 +16,7 @@ finden Sie hier:
 
 {{.ListLink}}
 
-Sie erhalten diese E-Mail, weil Sie Benutzer in diesem Ordner ändern
+Sie erhalten diese E-Mail, weil Sie Konten in diesem Ordner ändern
 dürfen.
 
 Vielen Dank, dass Sie sich darum kümmern,

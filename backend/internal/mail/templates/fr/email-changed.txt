@@ -9,8 +9,8 @@ au lieu de celle-ci.
 
 Si vous vous y attendiez, tout est en ordre.
 
-Sinon, veuillez contacter votre administrateur, afin qu'il puisse
-vérifier ce qui s'est passé et rétablir la situation.
+Sinon, veuillez contacter l'administration, qui pourra vérifier ce
+qui s'est passé et rétablir la situation.
 
 Cordialement,
 {{.Issuer}}

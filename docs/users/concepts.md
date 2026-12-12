@@ -79,11 +79,11 @@ A group is a flat list of users. It has a name (unique in the whole directory) a
 
 - **Members are users only.** A group cannot be a member of another group, and neither can a folder.
 - **A membership can expire.** When you add `zoe` to `wiki-editors` until 2027-02-28 with the note
-  "wiki migration contract", she stops being a member at the end of 2027-02-28 (in the time zone of the browser that set it). Everything
+  "wiki migration contract", zoe stops being a member at the end of 2027-02-28 (in the time zone of the browser that set it). Everything
   that checks membership ignores an expired membership from that moment; a daily job then deletes it
   and records that in the audit log.
 - **Adding someone who is already a member renews the membership**: the new expiry and note replace
-  the old ones. Adding `alice` again without an expiry makes her membership permanent.
+  the old ones. Adding `alice` again without an expiry makes the membership permanent.
 - A group **sits in a folder**, which matters for two things: who can administer the group (access
   entries on that folder), and, subtly, which folder-wide grants its members receive (see
   [Permissions](/docs/users/permissions/#principals)).

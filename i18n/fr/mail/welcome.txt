@@ -11,6 +11,6 @@ Comme vous n'avez pas encore de mot de passe, nous enverrons d'abord
 un code court à cette adresse, puis vous choisirez votre propre mot de
 passe. Cela ne prend qu'une minute.
 
-Ravis de vous compter parmi nous,
+Au plaisir de vous compter parmi nous,
 {{.Issuer}}
 {{end}}

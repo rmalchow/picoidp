@@ -87,6 +87,8 @@ and the emails say the same thing:
 | email                | E-Mail                         |
 | confirm, verify      | bestätigen                     |
 | request (to join)    | Beitritt anfragen / beantragen |
+| user (the directory object) | Konto (the field stays Benutzername) |
+| an administrator     | die Administration             |
 
 ## Other languages
 
@@ -132,19 +134,43 @@ refresh token, grant type.
 | passkey                     | llave de acceso                | clé d'accès                   | パスキー               | 패스키            | 通行密钥         |
 | authenticator app           | aplicación de autenticación    | application d'authentification| 認証アプリ             | 인증 앱           | 身份验证器应用   |
 | recovery code               | código de recuperación         | code de récupération          | リカバリーコード       | 복구 코드         | 恢复码           |
-| Remember me (the box)       | Mantener la sesión iniciada    | Rester connecté               | サインインしたままにする | 로그인 상태 유지 | 保持登录状态     |
+| Remember me (the box)       | Mantener la sesión iniciada    | Garder la session ouverte     | サインインしたままにする | 로그인 상태 유지 | 保持登录状态     |
 | a remembered browser        | navegador recordado            | navigateur mémorisé           | 記憶されたブラウザー   | 기억된 브라우저   | 已记住的浏览器   |
 | confirm / verify            | confirmar / verificar          | confirmer / vérifier          | 確認                   | 확인 / 인증       | 确认 / 验证      |
-| folder, group, user         | carpeta, grupo, usuario        | dossier, groupe, utilisateur  | フォルダー、グループ、ユーザー | 폴더, 그룹, 사용자 | 文件夹、群组、用户 |
+| folder, group, user         | carpeta, grupo, cuenta         | dossier, groupe, compte       | フォルダー、グループ、ユーザー | 폴더, 그룹, 사용자 | 文件夹、群组、用户 |
 | application / client        | aplicación / cliente           | application / client          | アプリケーション / クライアント | 애플리케이션 / 클라이언트 | 应用 / 客户端 |
 | request (to join)           | solicitar unirse, la solicitud | demander à rejoindre, la demande | 参加を申請, 申請    | 가입 요청         | 申请加入, 申请   |
 | approval, approve           | aprobación, aprobar            | approbation, approuver        | 承認                   | 승인              | 审批, 批准       |
 | consent: allow / deny       | permitir / denegar             | autoriser / refuser           | 許可 / 拒否            | 허용 / 거부       | 允许 / 拒绝      |
 | audit log                   | registro de auditoría          | journal d'audit               | 監査ログ               | 감사 로그         | 审计日志         |
 | the administration (app)    | administración                 | administration                | 管理画面 (menu: 管理)  | 관리              | 管理后台         |
-| administrator               | administrador                  | administrateur                | 管理者                 | 관리자            | 管理员           |
+| administrator               | la administración              | l'administration              | 管理者                 | 관리자            | 管理员           |
 | My profile                  | Mi perfil                      | Mon profil                    | マイプロフィール       | 내 프로필         | 我的资料         |
 | appearance (theming)        | apariencia                     | apparence                     | 外観 (a theme: テーマ) | 테마              | 外观             |
+
+## Gender-neutral language
+
+Every language addresses people without assuming a gender, wherever a natural wording exists.
+Rephrasing comes first; typographic forms (gender star or colon, point médian, `-x`/`-e`) are not
+used, because they read badly, are spoken badly by screen readers, and a rephrasing has always been
+found so far. Should one ever be unavoidable, a doublet is the fallback ("connecté ou connectée"),
+never a typographic form.
+
+- **English:** singular *they*; never *he or she*. The docs' example people (`alice`, `bob`, …) are
+  *they* as well.
+- **German:** a user as a directory object is *das Konto* ("Neues Konto", "{n} Konten"), a person
+  is *die Person*, *wer …* or *alle, die …*; an administrator is *die Administration*. Compounds that
+  name a field or a thing, not a person, stay: *Benutzername*.
+- **French:** *le compte* for the object, *la personne*, *quiconque* for people; *l'administration*
+  for an administrator. Participles and adjectives agreeing with the reader or a person are
+  rephrased away ("Déconnexion effectuée.", "Garder la session ouverte"); agreement with a thing is
+  fine. *nom d'utilisateur* stays as the field name.
+- **Spanish:** *la cuenta* for the object, *la persona*, *quien/quienes* for people; *la
+  administración* for an administrator ("quien administra …" for a specific one). Participles
+  agreeing with a person are rephrased ("Le damos la bienvenida"). *nombre de usuario* stays as the
+  field name.
+- **Japanese, Korean, Chinese:** ungendered by grammar; no gendered pronouns (彼/彼女, 그/그녀, 他/她)
+  are used for a person.
 
 ## Adding a language
 

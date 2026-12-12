@@ -96,7 +96,7 @@ fingerprint or face) or by a mere touch (a security key without a PIN). With thi
 the first kind counts as second factor. The sign-in asks every passkey for verification where it
 can (`preferred`), so a passkey with a PIN or fingerprint usually gives it without anyone noticing.
 `dave`, whose only factor is a security key without a PIN, is still asked to touch it (a factor you
-hold is always asked), and the sign-in then asks him to add a passkey that verifies, or an
+hold is always asked), and the sign-in then asks them to add a passkey that verifies, or an
 authenticator app.
 
 Sessions made before the upgrade to this version do not record whether the passkey verified, and
@@ -116,8 +116,8 @@ crm counting only passkeys:
 | User | Holds | Mail code offered for crm? |
 |---|---|---|
 | `carl` | nothing | yes, beside "Add a passkey" |
-| `bob` | an authenticator app only (does not count for crm) | yes: he is asked his authenticator code first, then offered "Add a passkey" and the mail code |
-| `alice` | an authenticator app and a passkey | no: her passkey is asked, and it counts |
+| `bob` | an authenticator app only (does not count for crm) | yes: bob is asked for the authenticator code first, then offered "Add a passkey" and the mail code |
+| `alice` | an authenticator app and a passkey | no: the passkey is asked, and it counts |
 
 The mail code is never offered **instead of** a factor that counts. An application can refuse it for
 itself (**Code by mail: Refuse**); its users without a factor must then set one up.
@@ -130,16 +130,16 @@ itself (**Code by mail: Refuse**); its users without a factor must then set one 
 
 After the password, a user who holds a second factor is asked for **one**, their pick, at every
 sign-in, **also where nothing requires a second factor**. `alice` set up an authenticator app; even
-with **Required** off and an application that adds nothing, her password alone never gets her in.
+with **Required** off and an application that adds nothing, the password alone never gets alice in.
 
-Where the application counts only some methods, only her factors of those are offered. A user who
+Where the application counts only some methods, only the user's factors of those are offered. A user who
 holds none of those is asked one of what they hold anyway (never let in on less than they set up),
 and then asked to add one that counts. Harbor counts only passkeys:
 
 | User | The second step offers | Then |
 |---|---|---|
-| `alice`: authenticator app + passkey | her passkey (and recovery codes); "Only a passkey is accepted here." | in |
-| `bob`: authenticator app only | his authenticator code | "Add a passkey", then in |
+| `alice`: authenticator app + passkey | the passkey (and recovery codes); "Only a passkey is accepted here." | in |
+| `bob`: authenticator app only | the authenticator code | "Add a passkey", then in |
 | `carl`: nothing | (skipped) | "Add a passkey" (and "Email me a code instead" while the mail fallback applies) |
 
 ### When nothing can be offered
@@ -184,8 +184,8 @@ lock pill, and the admin app takes what the floor takes. See
 ## My profile follows the floor
 
 My profile has no requirement of its own: it takes the server's setting. With **Required** on (the
-built-in), `bob`, who holds no second factor, is asked to add one when he signs in to My profile; with
-it off, he gets in on his password.
+built-in), `bob`, who holds no second factor, is asked to add one when signing in to My profile; with
+it off, bob gets in on the password alone.
 
 A session made before the floor was raised (for example while **Required** was off) no longer opens
 My profile: My profile sends you to the sign-in, which asks your second factor or asks you to add
@@ -219,32 +219,32 @@ tightening an application, makes factors stop counting at once; undoing it makes
 
 The setting is the built-in: Required, Authenticator app and Passkey on, no mail fallback.
 
-1. `alice` signs in to the wiki with her password and her authenticator code. Her session and the
-   wiki's sign-in store `password` and `totp`. She also has a passkey.
+1. `alice` signs in to the wiki with a password and an authenticator code. The session and the
+   wiki's sign-in store `password` and `totp`. alice also has a passkey.
 2. An administrator sets the wiki's methods to **Passkey** only.
 3. Half an hour later the wiki refreshes its tokens. `totp` no longer counts for the wiki, so the
-   refresh is refused (`invalid_grant`) and the wiki sends her to sign in. Her sign-in is not
+   refresh is refused (`invalid_grant`) and the wiki sends alice to sign in. The sign-in is not
    deleted: had the administrator undone the change first, the refresh would have worked again. Other
    applications are unaffected: for them `totp` still counts.
-4. The idp still knows her password from the session; it asks only for her passkey ("Confirm it's
-   you", the **step-up**), says "Only a passkey is accepted here.", and takes her back.
+4. The idp still knows alice's password from the session; it asks only for the passkey ("Confirm it's
+   you", the **step-up**), says "Only a passkey is accepted here.", and takes alice back.
 
-Had `alice` no passkey, step 4 would ask for her authenticator code anyway (a factor you hold is
-never skipped) and then ask her to **add a passkey** before taking her on.
+Had `alice` no passkey, step 4 would ask for the authenticator code anyway (a factor you hold is
+never skipped) and then ask alice to **add a passkey** before taking them on.
 
 ### What users see
 
 Suppose the setting is the built-in.
 
-- `bob` has only a password. After it, the sign-in asks him to add an authenticator app or a passkey
-  (with a code mailed to him first), then takes him on.
+- `bob` has only a password. After it, the sign-in asks them to add an authenticator app or a passkey
+  (with a code mailed to them first), then takes them on.
 - `carol` signed in with a password while **Required** was off, and the setting has changed since.
-  When she opens an application, she is asked only for her second factor (the step-up), not for her
-  password again. Her session keeps its original sign-in time, so an application asking for a recent
+  When they open an application, they are asked only for their second factor (the step-up), not for their
+  password again. Their session keeps its original sign-in time, so an application asking for a recent
   sign-in (`max_age`) still gets a fresh password.
 - `dave` signed in with a passkey and its PIN alone, with **Passkey alone** on. That meets every
-  requirement that accepts a passkey alone; an application refusing it sends him to sign in again
-  with his password. When an administrator switches Passkey alone off, his session ends.
+  requirement that accepts a passkey alone; an application refusing it sends them to sign in again
+  with their password. When an administrator switches Passkey alone off, their session ends.
 
 A user who does not meet the requirement and signs in **adds a factor during that sign-in**, after
 proving everything they already hold (see

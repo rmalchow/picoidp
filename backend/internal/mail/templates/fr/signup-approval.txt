@@ -17,7 +17,7 @@ qui attend votre approbation ici :
 {{.ListLink}}
 
 Vous recevez cet e-mail parce que vous pouvez modifier les
-utilisateurs de ce dossier.
+comptes de ce dossier.
 
 Merci de vous en occuper,
 {{.Issuer}}

@@ -11,8 +11,8 @@ Si vous avez changé d'ordinateur ou si vous êtes en déplacement,
 reconnectez-vous simplement.
 
 Sinon, quelqu'un possède peut-être une copie de votre navigateur :
-changez votre mot de passe, ou demandez à votre administrateur de
-mettre fin à vos connexions.
+changez votre mot de passe, ou demandez à l'administration de mettre
+fin à vos connexions.
 
 Cordialement,
 {{.Issuer}}

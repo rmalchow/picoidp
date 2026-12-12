@@ -183,7 +183,7 @@ does not ask again.
 
 Every factor added signs out your other sessions, ends applications' long-lived access, and mails
 you "Your sign-in settings changed". A thief who has only your password stops at your second factor
-or at the mailed code; he cannot add a passkey of his own.
+or at the mailed code; they cannot add a passkey of their own.
 
 ### When you can't sign in to an application
 
@@ -443,8 +443,8 @@ and one card per account this browser can continue as, then a dashed card **+ An
 | nobody remembered, bob signed in to this application | bob's card, + Another account |
 | nothing for this application (nobody remembered, or signed in elsewhere only) | no choice: the sign-in page |
 
-- **Press a card** to continue as that account. alice's card resumes her remembered sign-in (or uses
-  her session for this application); the card of the account signed in to this application uses that
+- **Press a card** to continue as that account. alice's card resumes their remembered sign-in (or uses
+  their session for this application); the card of the account signed in to this application uses that
   session. If the application needs more (a second factor, a fresh sign-in), that follows as usual.
 - **+ Another account** opens the sign-in page for this application without any card, with **Back** at
   the top to return to the choice. Sign in as anyone:
@@ -459,7 +459,7 @@ follow without asking again. The next time the application sends you to the idp,
 
 One person per browser still holds: choosing another account ends the first account's sessions in
 this browser **when the new sign-in completes** (not when you open + Another account). Back in the
-wiki, alice then sees her card instead of the wiki; pressing it signs her back in, and ends the other
+wiki, alice then sees their card instead of the wiki; pressing it signs them back in, and ends the other
 account's sessions in turn.
 
 > The account choice guards against **mistakes** (continuing as yourself where you meant the service
