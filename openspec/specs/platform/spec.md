@@ -312,37 +312,45 @@ host in both layouts.
 ### Requirement: Settings configuration
 `IDP_SETTINGS_FILE` SHALL be optional and, when set, SHALL name a YAML file holding at most the keys
 `default`, mapping fields of the default's settings to values, and `clients`, mapping client ids to the
-fields of that client's settings. A field of the default SHALL be any theme field or field of the sign-in
-setting, under its API name, except that the sign-up folder SHALL be `signup_folder`, given as an
-absolute folder path from the root folder, `second_factor_methods` and `admin_second_factor_methods`
-lists of methods, `[]` for none or, for the admin app, for the server's, and
-`theme_overridable`, naming the theme fields clients may override; a field of a client SHALL be a theme field. Every scalar field of the default SHALL also be
-configurable by the variable `IDP_SETTING_` followed by the field's name in upper case,
-`theme_overridable`, `second_factor_methods` and `admin_second_factor_methods` as a comma-separated
-list, `second_factor_methods` also as `none` for the empty list; a variable SHALL take precedence over the file, and an
-empty variable SHALL configure nothing. A logo or background SHALL be given as an absolute path to an
-image file. The file and the variables SHALL be read once, at start; an empty mapping SHALL configure
-nothing. The binary SHALL refuse to start, naming `IDP_SETTINGS_FILE`, when the file it names does not
-exist, cannot be read, is not a regular file or is larger than 64 KiB. It SHALL refuse to start, naming
-the key, on a file that is not one valid YAML document, an anchor, alias, merge key or explicit tag, a key
-it does not know, a duplicate key, `null` for a value, a boolean other than `true` or `false`, a text
-given as another type, a value or image the theme and sign-in setting rules refuse, a malformed client id
-or folder path, the built-in admin client's id, a field of the sign-in setting or `theme_overridable`
-under a client, saying that it is server-wide, a field in `theme_overridable` that is not a theme field,
-and a client field the default's configured `theme_overridable` does not let clients override; it SHALL
-refuse to start, naming the variable, on a variable `IDP_SETTING_…` naming no field or a value those rules
-refuse. The field `admin_require_second_factor` SHALL be configurable only, never stored or written
-through the binary. The former fields `second_factors` and `passkey_sign_in`, in the file and as
-variables, SHALL refuse the start like any unknown field, the message spelling out the replacement of
-the value given: `none` or `[]` as `second_factor_required` false; a list as `second_factor_required`
-true and `second_factor_methods` the list without `mail`, with `mail_fallback` true where it named
-`mail`; `passkey_sign_in` as `passkey_first_factor`. The binary SHALL refuse to start, naming the
-configured sign-in fields, when the setting that applies, configured values laid over the stored ones,
-makes the server's or the admin app's requirement unmeetable. Messages about the file SHALL NOT quote its content other than key paths, line numbers and the
-value of a known setting being refused. A client id that names no client SHALL be logged as a warning and
-its fields skipped; a folder path that names no folder SHALL be logged as a warning and configure a
-folder that does not exist. Configuration SHALL NOT create, change or delete clients, users, groups or
-folders.
+fields of that client's settings. A field of a client SHALL be a theme field. A field of the default SHALL
+be any theme field or field of the sign-in setting, under its API name, or `theme_overridable`, naming the
+theme fields clients may override. The sign-up folder SHALL be `signup_folder`, given as an absolute
+folder path from the root folder; `second_factor_methods` and `admin_second_factor_methods` SHALL be lists
+of methods, `[]` meaning none or, for the admin app, the server's. A logo or background SHALL be given as
+an absolute path to an image file.
+
+Every scalar field of the default SHALL also be configurable by the variable `IDP_SETTING_` followed by the
+field's name in upper case; `theme_overridable`, `second_factor_methods` and `admin_second_factor_methods`
+as a comma-separated list, `second_factor_methods` also as `none` for the empty list. A variable SHALL take
+precedence over the file, and an empty variable SHALL configure nothing. The file and the variables SHALL
+be read once, at start; an empty mapping SHALL configure nothing. The field `admin_require_second_factor`
+SHALL be configurable only, never stored or written through the binary.
+
+The binary SHALL refuse to start, naming `IDP_SETTINGS_FILE`, when the file it names does not exist,
+cannot be read, is not a regular file or is larger than 64 KiB. It SHALL refuse to start, naming the key,
+on:
+- a file that is not one valid YAML document, and an anchor, alias, merge key or explicit tag;
+- a key it does not know, a duplicate key, `null` for a value, a boolean other than `true` or `false`, and
+  a text given as another type;
+- a value or image the theme and sign-in setting rules refuse, a malformed client id or folder path, and
+  the built-in admin client's id;
+- a field of the sign-in setting or `theme_overridable` under a client, saying that it is server-wide;
+- a field in `theme_overridable` that is not a theme field, and a client field the default's configured
+  `theme_overridable` does not let clients override.
+
+It SHALL refuse to start, naming the variable, on a variable `IDP_SETTING_…` naming no field or a value
+those rules refuse. The former fields `second_factors` and `passkey_sign_in`, in the file and as
+variables, SHALL refuse the start like any unknown field, the message spelling out the replacement of the
+value given: `none` or `[]` as `second_factor_required` false; a list as `second_factor_required` true and
+`second_factor_methods` the list without `mail`, with `mail_fallback` true where it named `mail`;
+`passkey_sign_in` as `passkey_first_factor`. The binary SHALL refuse to start, naming the configured
+sign-in fields, when the setting that applies, configured values laid over the stored ones, makes the
+server's or the admin app's requirement unmeetable. Messages about the file SHALL NOT quote its content
+other than key paths, line numbers and the value of a known setting being refused.
+
+A client id that names no client SHALL be logged as a warning and its fields skipped; a folder path that
+names no folder SHALL be logged as a warning and configure a folder that does not exist. Configuration
+SHALL NOT create, change or delete clients, users, groups or folders.
 
 #### Scenario: Default from the file
 - **WHEN** the settings file sets `default.second_factor_methods: [passkey]` and `default.wordmark: ACME`
@@ -597,15 +605,14 @@ script and no inline style.
 - **THEN** the frontend checks (`frontend/scripts/check.sh`) fail
 
 ### Requirement: Times in UTC
-The binary SHALL store, compare, compute and serialise times only as instants in UTC, with the same
-results whatever the host's time zone and on all three databases, and SHALL keep them to the
-microsecond, the finest precision all three databases store. The admin and profile APIs SHALL
-answer every time field as RFC 3339 in UTC with `Z`, and SHALL accept a time only as RFC 3339 with an
+The binary SHALL store, compare, compute and serialise times only as instants in UTC, to the microsecond,
+with the same results whatever the host's time zone and on all three databases. The admin and profile APIs
+SHALL answer every time field as RFC 3339 in UTC with `Z`, and SHALL accept a time only as RFC 3339 with an
 explicit offset, as the instant it denotes; any other value SHALL be refused with 400 naming the field.
 Log timestamps SHALL be in UTC. Pages rendered by the binary SHALL NOT show dates or times. In pages and
 emails a validity SHALL be stated as a duration. An email SHALL state an instant only as a date and a time
-of day in UTC, written in the email's language with the month by name and marked `UTC`. Dates and local times SHALL
-otherwise be formed only in the browser apps, in the browser's time zone.
+of day in UTC, written in the email's language with the month by name and marked `UTC`. Dates and local
+times SHALL otherwise be formed only in the browser apps, in the browser's time zone.
 
 #### Scenario: Offset given, UTC answered
 - **WHEN** an administrator patches alice with `{"expires_at": "2027-01-31T23:59:59+02:00"}`
@@ -671,18 +678,22 @@ Each running process SHALL hold at most 16 connections to the database at a time
 
 ### Requirement: Attributions page
 The idp SHALL serve at `GET /attributions`, without authentication, one server-rendered page crediting
-every third-party work the binary carries: each built-in application logo with its title, licence and
-source, and, where its licence requires, its credit, a note of the change made and its licence text, saying for a logo under its owner's
-own terms that it is used under them with a link to them, and for a logo drawn unaltered that it is; the fonts and the UI icons, each with its licence text, or a link to it for one dedicated to the public domain;
-the web apps' bundled packages, by linking each app's own package licence list on that
-host for every app the binary carries and the host serves; and the Go standard library and every Go
-module compiled into the binary, each with its version, licence and a link to its source. The licence
-texts of the Go code SHALL be served at `GET /attributions/go-modules.txt` as plain text, and the full
-texts of the licences that require a logo to be accompanied by them under `/attributions/licenses/` as
-plain text. The page SHALL
-state the idp's own licence and that its favicon and built-in logo are its own, SHALL say that the marks
-are their owners' trademarks, SHALL be the same for every visitor, signed in or not, and SHALL carry the
-headers of the sign-in flow's pages and no script.
+every third-party work the binary carries:
+- each built-in application logo with its title, licence and source and, where its licence requires, its
+  credit, a note of the change made and its licence text; a logo under its owner's own terms as used under
+  them, with a link to them, and a logo drawn unaltered as such;
+- the fonts and the UI icons, each with its licence text, or a link to it for one dedicated to the public
+  domain;
+- the web apps' bundled packages, by linking each app's own package licence list on that host, for every
+  app the binary carries and the host serves;
+- the Go standard library and every Go module compiled into the binary, each with its version, licence and
+  a link to its source.
+
+The licence texts of the Go code SHALL be served as plain text at `GET /attributions/go-modules.txt`, and
+the full texts of the licences that require a logo to be accompanied by them as plain text under
+`/attributions/licenses/`. The page SHALL state the idp's own licence and that its favicon and built-in
+logo are its own, and SHALL say that the marks are their owners' trademarks. It SHALL be the same for every
+visitor, signed in or not, and SHALL carry the headers of the sign-in flow's pages and no script.
 
 #### Scenario: Logo credit
 - **WHEN** `GET /attributions` arrives without a session

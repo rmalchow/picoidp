@@ -1,0 +1,169 @@
+## MODIFIED Requirements
+
+### Requirement: Sign-up settings
+The sign-in setting SHALL carry the server-wide sign-up fields `allow_signup` and `require_approval`,
+each true, false or unset (unset meaning false), and `signup_folder_id`, a folder or unset (no folder),
+with no per-client values. Sign-up SHALL be open exactly when the effective `allow_signup` is true and
+the effective sign-up folder exists, whatever the page's return target.
+
+#### Scenario: Open for every return target
+- **WHEN** `allow_signup` is on and the folder `signups` exists
+- **THEN** sign-up is open for `/login?return=/oauth2/authorize?client_id=crm…` and for `/login?return=/profile/`, both into `signups`
+
+#### Scenario: No folder
+- **WHEN** `allow_signup` is on and no sign-up folder is set
+- **THEN** sign-up is closed
+
+#### Scenario: Folder deleted
+- **WHEN** `allow_signup` is on with the folder `signups`, and `signups` is deleted
+- **THEN** sign-up is closed
+
+### Requirement: Sign-up form
+`/login` SHALL link to `/signup`, carrying its return target, exactly when sign-up is open. While sign-up
+is open, `GET /signup` SHALL show a form taking a username, an email address and an optional display
+name defaulting to the username, and no password; otherwise it SHALL redirect to `/login` with the same
+return target.
+
+While sign-up is closed, `POST /signup` SHALL be refused with 403 and send nothing. Otherwise it SHALL
+apply the directory's rules for users and refuse a username another user has. A refusal SHALL be
+answered with the form, the values kept except any over its maximum length, and the refusal at its
+field. A request not refused SHALL email a sign-up link to the address and be answered with a page
+saying so, identically whether or not the address belongs to a user. `POST /signup` SHALL create no
+user.
+
+#### Scenario: Link offered
+- **WHEN** sign-up is open and `/login?return=/oauth2/authorize?client_id=crm…` is served
+- **THEN** the page links to `/signup?return=` followed by the same return target
+
+#### Scenario: Link not offered
+- **WHEN** sign-up is closed and `/login` is served
+- **THEN** the page offers no sign-up
+
+#### Scenario: No password asked
+- **WHEN** `GET /signup` is served while sign-up is open
+- **THEN** the form has no password field
+
+#### Scenario: Taken username
+- **WHEN** `alice` exists and `alice` is posted to `/signup` with a valid address
+- **THEN** the form is shown again with the address kept and the username refused as taken, and no email is sent
+
+#### Scenario: Known address not revealed
+- **WHEN** `alice@example.org` belongs to alice and `nina` with `alice@example.org` is posted to `/signup`
+- **THEN** the answer is the same as for an unknown address, and the link is emailed to `alice@example.org`
+
+#### Scenario: Nothing reserved
+- **WHEN** `nina` is posted to `/signup` and the link is never used
+- **THEN** no user `nina` exists, and `nina` may still be chosen by anyone
+
+#### Scenario: Closed meanwhile
+- **WHEN** the form is posted after sign-up was closed
+- **THEN** the response is 403 and no email is sent
+
+#### Scenario: Over-long username not kept
+- **WHEN** a username of 5000 characters is posted to `/signup` with a valid address
+- **THEN** the form is shown again with the username field empty and refused as too long, the address kept, and no email is sent
+
+### Requirement: Sign-up email
+The sign-up email SHALL contain no value entered on the form. The idp SHALL send at most 30 sign-up
+emails per minute in total. A request beyond that SHALL be answered as one within it, SHALL send and
+store nothing, and SHALL log a warning that names no address.
+
+#### Scenario: Nothing echoed
+- **WHEN** `nina` with the display name `Win a prize at evil.example` signs up with `nina@example.org`
+- **THEN** the email's subject and body contain neither `nina`, `Win a prize at evil.example` nor `nina@example.org`
+
+#### Scenario: Cap reached
+- **WHEN** 30 sign-up emails were sent within the current minute and a 31st valid sign-up is posted from another client address
+- **THEN** the answer is the same as for the others, no email is sent, no pending sign-up is stored, and the log names no address
+
+### Requirement: Account creation
+`GET /signup/verify` SHALL show, for a usable link, a form confirming the account to be created, and
+SHALL create nothing; `POST /signup/verify` SHALL create it. Both SHALL decide on the state at that time
+and answer:
+
+- a token that names no unexpired pending sign-up: a page saying the link is invalid or has expired;
+- a pending sign-up whose user was created before, even if since deleted, or whose username and email
+  address both belong to the same user: a page saying the account exists and offering to sign in;
+- sign-up closed: a page saying so;
+- a username or email address another user has: the sign-up form with the values kept and the refusal
+  at its field.
+
+Otherwise `POST` SHALL create the user once, enabled, in the effective sign-up folder at that time,
+without a password and with its email verified, in one transaction with its audit events. Those events
+SHALL name the user as actor and record that it signed up and that the sign-up verified its email.
+
+Where the effective `require_approval` is true, the user SHALL await approval and the response SHALL be
+a page saying so. Where it is false, the user SHALL be approved at creation and the response SHALL
+continue the sign-in flow for the user at the choice of a new password, with the email step counted as
+done and the pending sign-up's return target as the flow's. The session SHALL be created only once the
+password is set and what the return target's effective requirement asks is enrolled. The password set
+there SHALL be audited with the detail `{"via":"signup"}`.
+
+#### Scenario: Link opened by a mail scanner
+- **WHEN** a mail gateway requests nina's link with `GET`
+- **THEN** no user is created and no session is created
+
+#### Scenario: Created without approval
+- **WHEN** the effective `require_approval` is false and nina confirms her link
+- **THEN** nina exists in the sign-up folder, approved, with her email verified and no password, no session is created yet, and the browser is sent to choose a new password in the sign-in flow without being asked for a mail code
+
+#### Scenario: Sign-in after the password
+- **WHEN** nina, sent on from her link with GitLab's authorization request as return target while GitLab requires a second factor, chooses a password
+- **THEN** she is asked to enrol a second factor, and once enrolled the browser holds a session of nina and is sent to the return target
+
+#### Scenario: Created awaiting approval
+- **WHEN** the effective `require_approval` is true and nina confirms her link
+- **THEN** nina exists awaiting approval with her email verified and no password, no session is created, and the page says that the account awaits approval
+
+#### Scenario: Unknown token
+- **WHEN** `/signup/verify` is opened with a token that names no pending sign-up, or with nina's token altered by one character
+- **THEN** the page says the link is invalid or has expired, and the response is not a server error
+
+#### Scenario: Link used twice
+- **WHEN** nina confirms her link a second time
+- **THEN** nothing is created and the page says the account exists, offering to sign in
+
+#### Scenario: Rejected user replays the link
+- **WHEN** nina's account was deleted after she confirmed her link, and she confirms it again within 24 hours
+- **THEN** no user is created
+
+#### Scenario: Username taken meanwhile
+- **WHEN** another user took `nina` between nina's sign-up and her confirmation
+- **THEN** the sign-up form is shown with her address and display name kept and the username refused as taken, and no user is created
+
+#### Scenario: Sign-up closed meanwhile
+- **WHEN** `allow_signup` was switched off, or its sign-up folder deleted, after nina signed up
+- **THEN** her confirmation creates nothing and the page says that sign-up is not offered
+
+#### Scenario: Audited
+- **WHEN** nina's account is created from her link and she then chooses her password
+- **THEN** a `user.create` event, a `user.email.verified` event with detail `{"via":"signup"}` and a `user.password.set` event with detail `{"via":"signup"}` name nina as actor, and none names a client
+
+### Requirement: Approval
+When a user is created awaiting approval, every active user holding `write` on that user SHALL be
+emailed the user's name, email address and folder and a link to the user in the admin app. Each
+approver SHALL receive at most one such email an hour, counted together with the emails about
+membership requests; a later one within the hour SHALL NOT be sent. When there is no approver, a warning
+SHALL be logged. When a user is approved and is then active, the user SHALL be emailed that they may
+sign in. These emails SHALL NOT delay the response that caused them. Rejecting a sign-up SHALL be
+deleting the user.
+
+#### Scenario: Approvers mailed
+- **WHEN** uma holds `write` recursively on `signups`, the group `admins` holds `admin` recursively on the root, and nina is created in `signups` awaiting approval
+- **THEN** uma and every active member of `admins` receive an email naming nina with a link to her in the admin app, and nina receives none
+
+#### Scenario: Non-recursive entry on the folder
+- **WHEN** pat's only entry is a non-recursive `write` on the folder `signups`, and nina is created there awaiting approval
+- **THEN** pat receives no email
+
+#### Scenario: Approvers mailed once an hour
+- **WHEN** uma was mailed about nina, and ten minutes later omar is created awaiting approval in `signups`
+- **THEN** uma receives no email about omar
+
+#### Scenario: Approved user mailed
+- **WHEN** uma approves nina
+- **THEN** nina receives an email saying that she may sign in
+
+#### Scenario: Disabled user approved
+- **WHEN** nina, awaiting approval, was disabled, and uma approves her
+- **THEN** nina receives no email
