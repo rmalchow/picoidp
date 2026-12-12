@@ -23,3 +23,6 @@ deployment/out/
 deployment/.env
 deployment/compose/*/.env
 deployment/*.secret.env
+
+# the conformance suite runs: secrets, exported source and results (compliance/run.sh)
+compliance/out/
