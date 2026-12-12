@@ -57,6 +57,11 @@ All notable changes to PicoIDP are recorded here. The format follows
   PKCE: its authorization requests are then accepted without `code_challenge` and its codes exchanged without
   `code_verifier`. A challenge it does send is still held to `S256`; a `code_verifier` for a code issued without
   a challenge is refused. Public clients and the admin app always require PKCE. Audited as `client.update`.
+- **The access token in the userinfo request body** (RFC 6750 §2.2): `POST /oauth2/userinfo` with a form body
+  accepts the token as `access_token`, besides the `Authorization: Bearer` header. Both at once is
+  `400 invalid_request`; the query string is never read.
+- **`locale` and `updated_at` for the `profile` scope**, in the ID token and from userinfo, and in Discovery's
+  `claims_supported`: `locale` the user's language when they have one, `updated_at` when their details last changed.
 - **`POST /oauth2/authorize`** (OpenID Connect Core 3.1.2.1): a form-encoded POST is answered with a 303 to the
   same request as a GET, which then carries the browser's session cookie (not sent with the cross-site POST).
 
@@ -91,6 +96,13 @@ All notable changes to PicoIDP are recorded here. The format follows
   longer lists the two fonts.
 
 ### Fixed
+
+- **An ended application sign-in ends its access tokens at once** at userinfo and introspection: after a code is
+  presented twice (RFC 6749 §4.1.2), a refresh token is revoked or reused, the browser signs out, consent is
+  withdrawn or the sign-in is otherwise deleted. Before, the access token kept working there until it expired.
+  Access tokens now carry a `grant_ref` claim (a keyed hash naming the sign-in); those issued before the upgrade
+  have none and are judged as before until they expire (at most the client's access token lifetime, 5 minutes by
+  default). Client credentials tokens are unchanged.
 
 - **The arm64 image runs on arm64.** v0.6.1's `linux/arm64` images of `picoidp` and `picoidp-rp` carried an amd64
   binary and failed to start with "exec format error". The Dockerfile now takes the target architecture from BuildKit.

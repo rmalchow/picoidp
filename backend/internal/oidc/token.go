@@ -311,7 +311,7 @@ func (s *Service) userTokens(ctx context.Context, c directory.Client, g grant, s
 		AuthTime: g.AuthTime.Unix(), AMR: strings.Fields(g.AMR), ACR: g.acr(pol, c), SID: g.SessionID.String(),
 	}
 	access := base
-	access.ClientID, access.Scope, access.JTI = c.Slug, &scope, kek.Token()
+	access.ClientID, access.Scope, access.JTI, access.GrantRef = c.Slug, &scope, kek.Token(), s.grantRef(g.ID)
 	at, err := s.signToken(ctx, typAccess, access, nil)
 	if err != nil {
 		return tokenResponse{}, err
@@ -363,6 +363,11 @@ func (s *Service) UserInfo(ctx context.Context, t string) (map[string]any, error
 	}
 	c, ok, err := s.tokenClient(ctx, cl, userGrants...)
 	if err != nil {
+		return nil, err
+	} else if !ok {
+		return nil, errToken
+	}
+	if ok, err := s.grantExists(ctx, cl, c); err != nil {
 		return nil, err
 	} else if !ok {
 		return nil, errToken
@@ -421,6 +426,9 @@ func (s *Service) Introspect(ctx context.Context, caller directory.Client, t str
 		}
 		c, ok, err := s.tokenClient(ctx, cl, userGrants...)
 		if err != nil || !ok {
+			return nil, err
+		}
+		if ok, err := s.grantExists(ctx, cl, c); err != nil || !ok {
 			return nil, err
 		}
 		userID, err := uuid.Parse(cl.Sub)

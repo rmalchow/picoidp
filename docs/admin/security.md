@@ -164,7 +164,18 @@ every one.
 **Sign everyone out** (after a compromise): `DELETE FROM sessions; DELETE FROM remembered_sign_ins;` ends every
 session and remembered sign-in of every browser and every admin session and every online refresh token; `DELETE FROM grants;` additionally revokes every refresh
 token, offline ones included. Access tokens already issued stay valid until they expire (5 minutes by
-default), but userinfo and introspection re-check the user and the client at every call.
+default) for an application that checks them on its own, but userinfo and introspection re-check the
+user and the client at every call, and refuse an access token at once when its application sign-in
+has ended.
+
+**Ending an application sign-in ends its access tokens.** Each access token issued for a user names
+its application sign-in (a keyed hash of it, claim `grant_ref`). Userinfo and introspection refuse the
+token as soon as that sign-in is gone: when its code was presented a second time (a stolen code),
+its refresh token was revoked or reused, the browser signed out, the user withdrew consent or changed
+a credential (offline sign-ins), or the sign-in was deleted (`DELETE FROM grants;`). An application
+that verifies the JWT itself only learns of it at the token's expiry. Access tokens issued before
+this release carry no reference and are judged as before until they expire (at most the client's
+access token lifetime: 5 minutes by default, 1 hour at most).
 
 For a **single user**, changing their password is their own remedy after a compromise: it ends their
 other sessions and every long-lived application sign-in. A change keeps the browser it is made in, so
@@ -182,8 +193,8 @@ password from another browser, or use **Forgot your password?**, which ends ever
 - An administrator acting on **their own** account through the admin API (removing their second
   factors, changing their email) needs no fresh proof, unlike My profile: the admin session itself
   was entered with one, at most 8 hours ago.
-- Introspection of an access token (a JWT) checks the user and the client, not the sign-in it came
-  from: after a sign-in setting or a client's requirement is raised, access tokens already issued stay active until they
+- Introspection of an access token (a JWT) checks the user, the client and that the sign-in it came
+  from still exists, not how that sign-in was made: after a sign-in setting or a client's requirement is raised, access tokens already issued stay active until they
   expire (5 minutes by default); refresh tokens are refused at once.
 
 ## Throttling and the client address

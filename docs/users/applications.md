@@ -164,12 +164,17 @@ The claims are fixed per scope; there is no per-client mapping.
 | Scope | Claims |
 |---|---|
 | `openid` (required) | `sub`, the user's permanent id (a UUID; it does not change when the username does) |
-| `profile` | `name`, `preferred_username` (the username), `given_name` and `family_name` when set, `picture` (URL of the avatar) when the user has one |
+| `profile` | `name`, `preferred_username` (the username), `given_name` and `family_name` when set, `picture` (URL of the avatar) when the user has one, `locale` (the user's language as a BCP 47 tag, e.g. `de`) when they have one, `updated_at` (when the user's details or avatar last changed, in seconds since 1970) |
 | `email` | `email`, `email_verified` (`true` only once the current address was confirmed: by sign-up, or by a code mailed at sign-in; `false` again after it changes) |
 | `groups` | `groups`, as above |
 | `offline_access` | no claim; asks for a long-lived refresh token (only when the client is allowed `refresh_token`) |
 
-Unknown scopes are ignored. Tokens also say **how** the user signed in: `amr` (for example
+Unknown scopes are ignored. The claims come in the ID token and from userinfo
+(`GET` or `POST /oauth2/userinfo`). Userinfo takes the access token in the `Authorization: Bearer`
+header or, on a `POST` with a form body (`application/x-www-form-urlencoded`), as the parameter
+`access_token`; never in the query string, and not both ways at once (`400 invalid_request`).
+
+Tokens also say **how** the user signed in: `amr` (for example
 `["pwd","otp","mfa"]`, `["pwd","mail"]` or `["hwk","mfa"]`) and `acr`: `mfa` when the sign-in used a
 second factor that counts **for this client** now (under the server's
 [sign-in setting](/docs/users/sign-in-policy/) and the client's own sign-in requirement), or a passkey

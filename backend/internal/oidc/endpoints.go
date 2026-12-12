@@ -43,7 +43,7 @@ func discoveryDocument(issuer string) []byte {
 		"ui_locales_supported":                          i18n.Offered,
 		"scopes_supported":                              knownScopes,
 		"claims_supported": []string{"sub", "iss", "aud", "exp", "iat", "auth_time", "nonce", "amr", "acr", "sid",
-			"name", "preferred_username", "given_name", "family_name", "picture", "email", "email_verified", "groups"},
+			"name", "preferred_username", "given_name", "family_name", "picture", "locale", "updated_at", "email", "email_verified", "groups"},
 		"acr_values_supported":                           []string{"pwd", "mfa"},
 		"prompt_values_supported":                        []string{"none", "login", "select_account", "consent"},
 		"authorization_response_iss_parameter_supported": true,
@@ -194,12 +194,34 @@ func (s *Service) refused(ctx context.Context, msg string, c directory.Client, f
 	s.log.Log(ctx, level, msg, attrs...)
 }
 
+// handleUserInfo answers OIDC UserInfo. The access token comes in the Authorization header or, on a
+// POST with a form body, as its access_token parameter (RFC 6750 sections 2.1, 2.2); never in the
+// query string, and never both ways at once (section 2: 400 invalid_request).
 func (s *Service) handleUserInfo(w http.ResponseWriter, r *http.Request) {
-	scheme, t, _ := strings.Cut(r.Header.Get("Authorization"), " ")
+	header := r.Header.Get("Authorization")
+	scheme, t, _ := strings.Cut(header, " ")
+	if !strings.EqualFold(scheme, "Bearer") {
+		t = ""
+	}
+	t = strings.TrimSpace(t)
+	if mt, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); r.Method == http.MethodPost && mt == "application/x-www-form-urlencoded" {
+		f, err := form(w, r)
+		if err != nil {
+			s.answer(w, r, err)
+			return
+		}
+		if f.Has("access_token") {
+			if header != "" {
+				s.answer(w, r, badRequest("invalid_request", "the access token is given more than one way"))
+				return
+			}
+			t = f.Get("access_token")
+		}
+	}
 	var m map[string]any
 	err := errToken
-	if strings.EqualFold(scheme, "Bearer") && t != "" {
-		m, err = s.UserInfo(r.Context(), strings.TrimSpace(t))
+	if t != "" {
+		m, err = s.UserInfo(r.Context(), t)
 	}
 	switch {
 	case errors.Is(err, errToken):

@@ -229,8 +229,18 @@ func TestOIDCEndpoints(t *testing.T) {
 		if b := body(f.do(t, "POST", "/oauth2/introspect", "", url.Values{"token": {"abc"}}, "Authorization", basic)); strings.TrimSpace(b) != `{"active":false}` {
 			t.Errorf("introspect: %s", b)
 		}
+		// The access token in a form body, from another site (userinfo-hardening): outside
+		// CrossOriginProtection, as the header form.
+		inBody := url.Values{"access_token": {tr["access_token"].(string)}}
+		if resp := f.do(t, "POST", "/oauth2/userinfo", "", inBody, "Sec-Fetch-Site", "cross-site", "Origin", "https://wiki.example.org"); resp.StatusCode != 200 {
+			t.Errorf("userinfo, token in the body: %d", resp.StatusCode)
+		}
 		if resp := f.do(t, "POST", "/oauth2/revoke", "", url.Values{"token": {tr["refresh_token"].(string)}}, "Authorization", basic); resp.StatusCode != 200 {
 			t.Errorf("revoke: %d", resp.StatusCode)
+		}
+		// The revoked sign-in's access token is refused at once (userinfo-hardening).
+		if resp := f.do(t, "POST", "/oauth2/userinfo", "", inBody); resp.StatusCode != 401 {
+			t.Errorf("userinfo after revocation: %d", resp.StatusCode)
 		}
 		if _, m := f.token(t, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {tr["refresh_token"].(string)}}, f.secret); m["error"] != "invalid_grant" {
 			t.Errorf("refresh after revoke: %v", m)
