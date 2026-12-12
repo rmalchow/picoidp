@@ -14,12 +14,16 @@ by hand is for trying an image locally.
 deployment/build.sh                 # tagged :<TAG> and :latest
 DRY_RUN=1 deployment/build.sh       # print the tag and the image refs, build nothing
 PUSH=1 deployment/build.sh          # push to $REGISTRY: refused on a dirty working tree
+PLATFORMS=linux/amd64,linux/arm64 PUSH=1 deployment/build.sh   # one multi-arch image, as CI builds it
 ```
 
 Knobs: `REGISTRY` (default `harbor.rand0m.me/public`), `TAG` (default `CI_COMMIT_SHORT_SHA` in CI,
 else the git short sha, with `-dirty-<UTC time>` appended when the working tree has uncommitted or
 untracked changes), `PUSH` (default 0), `LATEST` (default 1), `EXTRA_TAGS` (further tags,
-space-separated), `DRY_RUN`, `ALLOW_DIRTY_PUSH` (push from a dirty tree anyway, with a warning).
+space-separated), `DRY_RUN`, `ALLOW_DIRTY_PUSH` (push from a dirty tree anyway, with a warning), `PLATFORMS` (comma-separated;
+default this machine's, loaded into the local docker; with several, CI's `linux/amd64,linux/arm64`, one
+manifest list is built in a temporary BuildKit builder and pushed with `PUSH=1`, or only built otherwise).
+Go cross-compiles on the build machine, so no emulation is needed.
 
 The image is built from the repository root, narrowed by `Dockerfile.dockerignore` to `backend/` and
 `frontend/` (without `node_modules`, `.angular` or a local app build). A Node stage runs `npm ci` and

@@ -26,6 +26,8 @@ All notable changes to PicoIDP are recorded here. The format follows
 
 ### Changed
 
+- **Images for arm64 too.** `picoidp` and `picoidp-rp` are now multi-platform images for `linux/amd64` and
+  `linux/arm64` under every tag; docker pulls the one matching the host.
 - **Members read their groups.** Being a member of a group now gives `read` on that group, and so on the
   folders above it, without an access entry: a member can open the group in the admin app and see where it
   lives, and lists and search show it to them. Nothing else follows: no other permission, nothing on the

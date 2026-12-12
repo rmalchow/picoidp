@@ -21,9 +21,15 @@
 #   DRY_RUN     1 = print what would be built and pushed, then exit
 #   TARGET      idp = the production image picoidp (default); rp = the demo relying party
 #               image picoidp-rp (backend/cmd/rp, with the seed as /seed). CI builds both.
+#   PLATFORMS   the platforms to build, comma-separated (default: this machine's, loaded into
+#               the local docker). CI: linux/amd64,linux/arm64, one multi-arch image per tag.
+#               More than one platform builds in a temporary BuildKit builder (docker-container
+#               driver) and is pushed as one manifest list with PUSH=1, or only built otherwise
+#               (a multi-platform image cannot be loaded into the local docker).
 #
-# The compiling happens in deployment/Dockerfile's build stage, so the only tools needed
-# here are git (for the clean-tree check) and docker with BuildKit.
+# The compiling happens in deployment/Dockerfile's build stage, on the build machine for every
+# target platform (Go cross-compiles; the final stages run nothing), so the only tools needed
+# here are git (for the clean-tree check) and docker with BuildKit and buildx; no emulation.
 set -eu
 
 repo_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
@@ -40,6 +46,7 @@ PUSH=${PUSH:-0}
 LATEST=${LATEST:-1}
 EXTRA_TAGS=${EXTRA_TAGS:-}
 DRY_RUN=${DRY_RUN:-0}
+PLATFORMS=${PLATFORMS:-}
 
 # dirty: "" when the tree matches HEAD, otherwise the porcelain status (or a note
 # when git cannot tell, e.g. no git or not a checkout).
@@ -77,18 +84,35 @@ for t in $EXTRA_TAGS; do all_tags="$all_tags $t"; done
 
 img="$REGISTRY/$name"
 if [ "$DRY_RUN" = 1 ]; then
-	echo "dry run: TAG=$TAG push=$PUSH dirty=$([ -n "$dirty" ] && echo yes || echo no)"
+	echo "dry run: TAG=$TAG push=$PUSH platforms=${PLATFORMS:-native} dirty=$([ -n "$dirty" ] && echo yes || echo no)"
 	for tag in $all_tags; do echo "  $img:$tag"; done
 	exit 0
 fi
 
 tags=""
 for tag in $all_tags; do tags="$tags -t $img:$tag"; done
-echo "==> $img:$TAG"
-# shellcheck disable=SC2086 # tags is an intentional word list
-DOCKER_BUILDKIT=1 docker build --pull -f deployment/Dockerfile --target "$TARGET" --build-arg VERSION="$TAG" $tags .
-if [ "$PUSH" = 1 ]; then
-	for tag in $all_tags; do docker push "$img:$tag"; done
-fi
+case $PLATFORMS in
+*,*)
+	# Several platforms: one manifest list, built in a builder of its own (removed on exit) and
+	# pushed in one go, so every tag names all platforms at once.
+	echo "==> $img:$TAG ($PLATFORMS)"
+	builder="idp-build-${CI_JOB_ID:-$$}"
+	docker buildx create --name "$builder" --driver docker-container >/dev/null
+	trap 'docker buildx rm "$builder" >/dev/null 2>&1 || true' EXIT
+	if [ "$PUSH" = 1 ]; then output=--push; else output=; fi
+	# shellcheck disable=SC2086 # tags and output are intentional word lists
+	docker buildx build --builder "$builder" --pull --platform "$PLATFORMS" -f deployment/Dockerfile \
+		--target "$TARGET" --build-arg VERSION="$TAG" $tags $output .
+	;;
+*)
+	echo "==> $img:$TAG${PLATFORMS:+ ($PLATFORMS)}"
+	# shellcheck disable=SC2086 # tags is an intentional word list
+	DOCKER_BUILDKIT=1 docker build --pull ${PLATFORMS:+--platform "$PLATFORMS"} -f deployment/Dockerfile \
+		--target "$TARGET" --build-arg VERSION="$TAG" $tags .
+	if [ "$PUSH" = 1 ]; then
+		for tag in $all_tags; do docker push "$img:$tag"; done
+	fi
+	;;
+esac
 
-echo "done: $img @ $all_tags (push=$PUSH)"
+echo "done: $img @ $all_tags (push=$PUSH, platforms=${PLATFORMS:-native})"
