@@ -41,7 +41,7 @@ describe('Sidebar', () => {
   const top = (el: HTMLElement) => [...el.querySelectorAll('nav > *')].slice(0, 3).map((n) => n.textContent!.replace(/\s+/g, ' ').trim());
 
   it('lists Pending approvals directly below Overview for an approver, without a number while nothing waits', () => {
-    expect(top(render(false, false, { approver: true, signups: 0, requests: 0 }))).toEqual(['Overview', 'Pending approvals', 'Directory']);
+    expect(top(render(false, false, { approver: true, signups: 0, requests: 0 }))).toEqual(['Overview', 'Approvals', 'Directory']);
     expect(sectionOf('/approvals', null)).toBe('approvals');
   });
 

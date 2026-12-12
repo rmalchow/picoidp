@@ -57,7 +57,7 @@ export function sectionOf(url: string, viewing: Kind | null): Section | null {
       </a>
       @if (api.pending()?.approver) {
         <a routerLink="/approvals" [class.on]="active() === 'approvals'" [attr.aria-current]="active() === 'approvals' ? 'page' : null">
-          <idp-icon name="inbox" /> Pending approvals
+          <idp-icon name="inbox" /> Approvals
           @if (waiting(); as n) { <span class="count" [attr.aria-label]="n + ' waiting'">{{ n }}</span> }
         </a>
       }

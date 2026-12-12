@@ -43,8 +43,8 @@ nothing this account may administer" and a link back to My profile.
   [sign-in statistics](#sign-in-statistics) card and the latest audit events; then, for everyone,
   **My applications**: your own applications as My apps lists them (left out when there are none),
   with a filter field once there are more than six.
-- **Pending approvals** (below Overview, for everyone who may approve anything, with the number
-  waiting): sign-ups awaiting approval on users you hold `write` on (**Approve**; **Reject**, which deletes
+- **Approvals** (below Overview, for everyone who may approve anything, with the number waiting) opens
+  **Pending approvals**: sign-ups awaiting approval on users you hold `write` on (**Approve**; **Reject**, which deletes
   the account, where you hold `delete`), and group requests from My profile ("asks to join", "asks to
   extend") for groups you hold `members` on, from users you can read. **Approve…** opens an expiry
   right below the request: empty for a join (no end date unless you pick one; a join also takes a

@@ -103,7 +103,7 @@ operable by keyboard and SHALL close on Escape and on a click outside it.
 - **THEN** the browser stays on the page, which says that the administration could not be entered
 
 ### Requirement: Directory browser
-The app SHALL offer a sidebar with Overview, Pending approvals only when offered, Users, Groups, Clients and Folders and, under the heading
+The app SHALL offer a sidebar with Overview, Approvals (the Pending approvals page) only when offered, Users, Groups, Clients and Folders and, under the heading
 "Administration", Audit log and Settings, each only when offered, the heading only when one of them is,
 marking the section of the current view. The
 content area SHALL start at the same position on every page: every page SHALL open with a head of fixed
@@ -1362,8 +1362,8 @@ content.
 - **THEN** the footer follows the end of the content and is seen only after scrolling down
 
 ### Requirement: Pending approvals
-The app SHALL offer a page Pending approvals, and its sidebar entry with the number waiting when it is not
-zero, exactly when the admin API reports the caller as an approver. The page SHALL list, each in pages, the
+The app SHALL offer a page Pending approvals, and its sidebar entry Approvals with the number waiting when it
+is not zero, exactly when the admin API reports the caller as an approver. The page SHALL list, each in pages, the
 users awaiting approval the caller holds `write` on, offering Approve, as the user's Approve… does, and,
 where the caller holds `delete` on the user, Reject, deleting the user after an inline confirmation; and the
 membership requests the caller may decide, each with its user, kind, group, reason as text and time and, for
@@ -1375,11 +1375,11 @@ already decided and the list reloaded.
 
 #### Scenario: Entry for an approver
 - **WHEN** bob, holding `members` on `oncall` and nothing on any user, opens the admin app while nothing waits
-- **THEN** the sidebar lists Pending approvals directly below Overview, without a number
+- **THEN** the sidebar lists Approvals directly below Overview, on one line, without a number
 
 #### Scenario: No entry
 - **WHEN** walter, holding only `read` on the root folder, opens the admin app
-- **THEN** the sidebar does not list Pending approvals
+- **THEN** the sidebar does not list Approvals
 
 #### Scenario: Extension prefilled
 - **WHEN** bob chooses Approve… on carol's request to extend `oncall`, until 2027-01-31, whose suggested expiry is 2027-03-02
