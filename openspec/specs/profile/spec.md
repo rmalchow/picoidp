@@ -163,9 +163,9 @@ be bounded by its own rules.
 
 ### Requirement: Own profile
 `GET /api/me` SHALL return the caller's id, username, email, whether the email is verified, display name, given name, family name, the
-URL of their avatar or none, the list of fields the caller may change, the server's version, and `brand`: the default
-theme's wordmark (empty when unset) and the URL of its logo (none without one); that list SHALL NOT contain
-the email. It SHALL also return
+URL of their avatar or none, the list of fields the caller may change, the server's version, `brand`: the default
+theme's wordmark (empty when unset) and the URL of its logo (none without one), and `language`, the app's
+language for the requesting browser (platform, App languages); that list SHALL NOT contain the email. It SHALL also return
 `admin_url`, the absolute URL of the admin app, when the caller holds at least one ACL entry through any of
 their principals, and SHALL omit it otherwise. `PATCH /api/me` SHALL apply the
 fields it carries under the self-service rule of access-control: an update containing any field the caller
@@ -174,8 +174,9 @@ SHALL be refused that way whatever the caller holds, naming the field. Values SH
 refused value named by field, a uniqueness conflict answered with 409. A successful update SHALL be
 recorded with the caller as actor and SHALL return the updated profile. `PATCH /api/me` SHALL also accept `locale`,
 the caller's language, which needs no permission: an offered language SHALL be stored as the user's
-language (authentication, Language of a user) and set as the browser's pick, the cookie `__Host-idp_lang`
-as a pick on a page sets it; any other value SHALL be refused with 422 naming `locale`.
+language (authentication, Language of a user) and kept as the browser's pick as a pick on a page is
+(authentication, Language picker), and the response's `language` SHALL be it; any other value SHALL be
+refused with 422 naming `locale`.
 
 #### Scenario: Own names
 - **WHEN** `alice`, holding no entry, patches her display name to `Alice Smith`
@@ -214,8 +215,16 @@ as a pick on a page sets it; any other value SHALL be refused with 422 naming `l
 - **THEN** the response carries `brand` with `wordmark` `ACME` and a `logo_url` under `/theme/default/logo` with a version parameter
 
 #### Scenario: Own language
-- **WHEN** alice, holding no entry, patches `{"locale":"de"}`
-- **THEN** the response is her profile, her language is `de`, her update time is unchanged, no event is recorded, and the response sets `__Host-idp_lang=de`
+- **WHEN** alice, holding no entry, patches `{"locale":"de"}` from a browser sending `Accept-Language: en`
+- **THEN** the response is her profile with `language` `de`, her language is `de`, her update time is unchanged, no event is recorded, and the response sets `__Host-idp_lang=de`
+
+#### Scenario: Browser's own language chosen
+- **WHEN** alice patches `{"locale":"en"}` from a browser sending `Accept-Language: en` and holding `__Host-idp_lang=de`
+- **THEN** her language is `en` and the response deletes `__Host-idp_lang`
+
+#### Scenario: Language of the browser, not the account
+- **WHEN** alice, whose language is `de`, requests `GET /api/me` from a browser without a pick sending `Accept-Language: en`
+- **THEN** the response carries `language` `en`
 
 #### Scenario: Unoffered language
 - **WHEN** alice patches `{"locale":"fr"}`

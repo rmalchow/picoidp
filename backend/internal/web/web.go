@@ -362,7 +362,6 @@ func (h *handler) page(fn func(http.ResponseWriter, *http.Request, *state)) http
 		hd.Set("X-Content-Type-Options", "nosniff")
 		hd.Set("Content-Security-Policy", csp)
 		readForm(w, r)
-		setPick(w, r)
 		app, ret, err := h.pageApp(r)
 		if err != nil {
 			// The page is served as for a browser without a session for it: it opens and ends
@@ -370,6 +369,7 @@ func (h *handler) page(fn func(http.ResponseWriter, *http.Request, *state)) http
 			h.log.WarnContext(r.Context(), "page application not read", "error", err)
 			app, ret = "", ""
 		}
+		h.setPick(w, r, ret)
 		st, err := h.lookup(r, app)
 		if err != nil {
 			h.fail(w, r, err)
@@ -476,7 +476,8 @@ func (h *handler) gate(w http.ResponseWriter, r *http.Request) (string, string, 
 		redirect(w, "/login?return="+strings.ReplaceAll(url.QueryEscape(r.URL.Path), "%2F", "/"))
 		return "", "", false
 	}
-	lang := h.appLang(w, r, st.cur.User.Locale)
+	h.setPick(w, r, "")
+	lang := h.appLang(r)
 	return lang, i18n.Dir(lang), true
 }
 

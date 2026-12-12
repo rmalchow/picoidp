@@ -18,17 +18,17 @@ All notable changes to PicoIDP are recorded here. The format follows
   cannot be bound refuses the start.
 - **Sign-in pages and mails in German.** The sign-in pages and every email are now in English or German
   (formal *Sie*). A language menu in the top bar (the current language's own name, opening the list of all) switches the language without script and keeps the choice in
-  this browser; a sign-in after a pick makes it the user's language, which their later emails use.
-  Without a pick the language follows the application's `ui_locales`, then the signed-in user's
-  language, then `Accept-Language`, then the new setting `IDP_DEFAULT_LANGUAGE` (`en` or `de`, default
-  `en`). Discovery lists `ui_locales_supported`. Theme texts are shown as written in every language;
+  this browser (a cookie, only while it differs from the language the browser gets anyway); a sign-in
+  after a pick makes it the user's language, which their later emails use. Without a pick the language
+  follows the application's `ui_locales`, then `Accept-Language`, then the new setting
+  `IDP_DEFAULT_LANGUAGE` (`en` or `de`, default `en`); the user's language decides emails, not pages. Discovery lists `ui_locales_supported`. Theme texts are shown as written in every language;
   leave the heading empty for a translated one. Migration 00012 adds the nullable column `users.locale`.
-- **My profile and the admin app in German.** My profile starts in the language the sign-in pages would use (the browser's
-  pick, then the user's language, then `Accept-Language`, then `IDP_DEFAULT_LANGUAGE`) and has the same
+- **My profile and the admin app in German.** My profile starts in the browser's language (its
+  pick, then `Accept-Language`, then `IDP_DEFAULT_LANGUAGE`; `GET /api/me` names it as `language`) and has the same
   language menu in its top bar; a choice switches at once and is stored as the user's language and the
   browser's pick (`PATCH /api/me` accepts `locale`). Dates follow the language; API errors are shown in
   it by their code. The admin app does the same, storing a choice with the new `PATCH /api/session`
-  (`{"locale": "de"}`), which works on a separate admin host too; protocol terms (client, scope, claim, redirect URI) and
+  (`{"locale": "de"}`; `GET /api/session` names the language), which works on a separate admin host too; protocol terms (client, scope, claim, redirect URI) and
   permission names stay English.
 - **Device flow** (OAuth 2.0 Device Authorization Grant, RFC 8628) for command-line tools such as `kubectl`
   with `kubelogin`, and TVs. A client with the grant type `urn:ietf:params:oauth:grant-type:device_code`

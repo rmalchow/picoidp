@@ -264,7 +264,8 @@ sign-in page; My profile and your other applications stay signed in. Entering th
 a new sign-in.
 
 Beside it, the language menu shows the app's language in its own name (**English**, **Deutsch**).
-The admin app starts in the language the sign-in pages would use for you; choosing another switches it
-at once and makes it your language, which My profile and your emails then use too. Protocol terms
+The admin app starts in this browser's language: its pick, else its settings, else the default.
+Choosing another switches it at once, keeps it as this browser's pick (unless it is the language the
+browser gets anyway) and makes it your language, which your emails then use. Protocol terms
 (client, scope, claim, redirect URI) and the permission names (`read`, `write`, …) stay English in
 German; the audit log's details show field names and values as recorded.

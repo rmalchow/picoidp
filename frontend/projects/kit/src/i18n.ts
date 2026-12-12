@@ -27,7 +27,7 @@ function isLang(l: string): l is Lang {
   return LANGUAGES.some((x) => x.tag === l);
 }
 
-/** The language the server wrote on the root element when it served the app (cookie, user's language, browser, default). */
+/** The language the server wrote on the root element when it served the app (the browser's pick, else its default). */
 function startLang(): Lang {
   const l = typeof document === 'undefined' ? '' : document.documentElement.lang;
   return isLang(l) ? l : 'en';
@@ -41,6 +41,15 @@ export function useLanguage(l: Lang): void {
   language.set(l);
   document.documentElement.lang = l;
   document.documentElement.dir = 'ltr'; // every offered language so far
+}
+
+/**
+ * Follows the language the server says the app runs in for this browser (`language` of GET /api/me and
+ * GET /api/session, language-pick design.md), for an entry page served without it (ng serve in the dev
+ * stack): switches when it is offered and not the current one.
+ */
+export function followLanguage(l: string | undefined): void {
+  if (l && isLang(l) && l !== language()) useLanguage(l);
 }
 
 const rules = new Map<Lang, Intl.PluralRules>();

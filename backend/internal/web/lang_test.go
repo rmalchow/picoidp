@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"html"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
@@ -14,6 +15,7 @@ import (
 
 	"gorm.io/gorm"
 
+	"gitlab.rand0m.me/share/idp/backend/internal/access"
 	"gitlab.rand0m.me/share/idp/backend/internal/db/dbtest"
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
 )
@@ -158,8 +160,8 @@ func TestLanguageChoice(t *testing.T) {
 			t.Errorf("stored: %q, updated %v -> %v", alice.Locale, f.users["alice"].UpdatedAt, alice.UpdatedAt)
 		}
 
-		// Signed in, her pages follow her language where nothing else decides.
-		if got := lang(f.send(t, "GET", "/login?return=%2Fprofile%2F", nil, []*http.Cookie{{Name: cookieName, Value: sessionCookie(resp)}})); got != "de" {
+		// Signed in, her language decides no page: the browser's does (language-pick).
+		if got := lang(f.send(t, "GET", "/login?return=%2Fprofile%2F", nil, []*http.Cookie{{Name: cookieName, Value: sessionCookie(resp)}}, "Accept-Language", "en")); got != "en" {
 			t.Errorf("signed-in page: %q", got)
 		}
 		// A name typed on the sign-in page decides nothing: the browser's language stays.
@@ -169,6 +171,72 @@ func TestLanguageChoice(t *testing.T) {
 		}
 		if got := lang(resp); got != "en" {
 			t.Errorf("name typed: %q", got)
+		}
+	})
+}
+
+// pickOutcome is what a response did to the pick cookie: its value when set, "deleted", or "" when
+// untouched.
+func pickOutcome(resp *http.Response) string {
+	switch c := cookieOf(resp, langCookie); {
+	case c == nil:
+		return ""
+	case c.MaxAge < 0:
+		return "deleted"
+	default:
+		return c.Value
+	}
+}
+
+// pickCase is one of the owner's cases (language-pick design.md): the browser's Accept-Language, the
+// pick cookie it holds ("" for none), the language chosen, and what becomes of the cookie. German
+// stands in for French and Spanish, English and German being the offered languages.
+type pickCase struct{ what, accept, held, chosen, want string }
+
+var pickCases = []pickCase{
+	{"English browser, English chosen", "en-GB,en;q=0.9", "", "en", ""},
+	{"English browser, English chosen over an earlier pick", "en-GB,en;q=0.9", "de", "en", "deleted"},
+	{"English browser, German chosen", "en-GB,en;q=0.9", "", "de", "de"},
+	{"Catalan browser, English (the default) chosen", "ca", "de", "en", "deleted"},
+	{"Catalan browser, German chosen", "ca", "", "de", "de"},
+	{"German browser, English chosen", "de", "", "en", "en"},
+}
+
+// TestPickKeptOnlyOffDefault: a language chosen on a page is kept in the cookie only while it differs
+// from the one the server would give the browser (language-pick).
+func TestPickKeptOnlyOffDefault(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := newMFAFixture(t, gdb)
+		for _, c := range pickCases {
+			var cookies []*http.Cookie
+			if c.held != "" {
+				cookies = append(cookies, &http.Cookie{Name: langCookie, Value: c.held})
+			}
+			resp := f.send(t, "GET", "/login?lang="+c.chosen, nil, cookies, "Accept-Language", c.accept)
+			b := body(resp)
+			if got := pickOutcome(resp); got != c.want || !strings.Contains(b, `<html lang="`+c.chosen+`"`) {
+				t.Errorf("%s: cookie %q, want %q", c.what, got, c.want)
+			}
+		}
+		// A pick over an application's ui_locales is kept even when it is the browser's language, so
+		// that the flow's next page keeps it (language-pick design.md Decision 3).
+		ret := "/oauth2/authorize?" + url.Values{"client_id": {"wiki"}, "ui_locales": {"de"}}.Encode()
+		resp := f.send(t, "GET", "/login?lang=en&return="+url.QueryEscape(ret), nil, nil, "Accept-Language", "en")
+		if got := pickOutcome(resp); got != "en" {
+			t.Errorf("pick over the hint: cookie %q", got)
+		}
+		if b := body(f.send(t, "GET", "/login?return="+url.QueryEscape(ret), nil, []*http.Cookie{cookieOf(resp, langCookie)}, "Accept-Language", "en")); !strings.Contains(b, `<html lang="en"`) {
+			t.Error("the next page of the flow lost the pick")
+		}
+		// IDP_DEFAULT_LANGUAGE is the default of a browser no offered language matches.
+		mux := http.NewServeMux()
+		Mount(Deps{Auth: f.a, Dir: f.dir, Access: access.New(gdb, f.dir), Log: slog.New(slog.DiscardHandler), Profile: testApp, DefaultLanguage: "de"}).Base(mux)
+		f = &mfaFixture{site: &site{mux: mux, mail: f.mail}}
+		if got := pickOutcome(f.send(t, "GET", "/login?lang=de", nil, []*http.Cookie{{Name: langCookie, Value: "en"}}, "Accept-Language", "ca")); got != "deleted" {
+			t.Errorf("default language chosen: %q", got)
+		}
+		if got := pickOutcome(f.send(t, "GET", "/login?lang=en", nil, nil, "Accept-Language", "ca")); got != "en" {
+			t.Errorf("English chosen over the default German: %q", got)
 		}
 	})
 }

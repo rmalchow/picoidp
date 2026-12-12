@@ -50,21 +50,29 @@ thing; it does not reveal which part was wrong.
 The sign-in pages and the idp's emails are in **English** or **German** (Deutsch). In the top bar,
 every page shows its language in that language's own name; it opens a list of all languages, each in
 its own name, the current one ticked. It works without script, by keyboard as well. Picking one
-shows the same page in that language and keeps the choice in this browser for a year (a cookie,
-`__Host-idp_lang`); a link that carries `lang=de` or `lang=en` does the same. When you then finish
-signing in, the choice becomes **your language**: your later emails are written in it, and the pages
-use it whenever you are signed in, also in another browser.
+shows the same page in that language; a link that carries `lang=de` or `lang=en` does the same.
 
-Without a pick, the page follows what the application asked for (`ui_locales`), then your language
-if you are signed in, then your browser's language settings, then the idp's default. Names you type,
-application names and your administrators' own texts (the heading and message of a theme) are shown
-as they were written. Codes look the same in every language.
+**This browser decides the pages, your account decides the emails.** Without a pick, a browser gets
+the language its own settings ask for (`Accept-Language`), else the idp's default. A pick that
+differs from that is kept in this browser for a year (a cookie, `__Host-idp_lang`); picking the
+language the browser would get anyway removes the cookie, so the browser follows its settings again.
+For example, with a browser set to English: picking Deutsch keeps a cookie, picking English again
+deletes it. With a browser set to Catalan, which the idp does not offer, the default (English) is
+what the browser gets: picking English keeps nothing, picking Deutsch keeps a cookie.
 
-My profile and the admin app speak the same languages and start in the same one: your pick in this
-browser, else your language, else your browser's settings, else the default. Their top bars have the
-same language menu; choosing there switches the app at once and makes the choice your language and
-this browser's pick, so the sign-in pages and your emails follow it. (With the admin app on its own
-host, the pick there is that host's; the sign-in pages keep the pick made on them.)
+Without a pick, a page follows what the application asked for (`ui_locales`), then your browser's
+settings, then the idp's default. When you finish signing in after a pick, the picked language becomes
+**your language**: your later emails are written in it. (Picking the language your browser gets anyway
+leaves no cookie, so it does not change your language at sign-in; choose it in My profile for that.) Your language does not decide pages: another
+browser shows them in its own pick or settings. Names you type, application names and your
+administrators' own texts (the heading and message of a theme) are shown as they were written. Codes
+look the same in every language.
+
+My profile and the admin app speak the same languages and start in the same one: this browser's pick,
+else its settings, else the default. Their top bars have the same language menu; choosing there
+switches the app at once, makes the choice your language (for your emails) and keeps it as this
+browser's pick in the same way, so the sign-in pages follow it. (With the admin app on its own host,
+the pick there is that host's; the sign-in pages keep the pick made on them.)
 
 ### Codes by email
 

@@ -222,6 +222,7 @@ type profileOut struct {
 	AdminURL      string    `json:"admin_url,omitempty"` // only for a user holding some ACL entry
 	Version       string    `json:"version"`             // the build's, for the footer
 	Brand         brandOut  `json:"brand"`               // the default theme's, for the top bar
+	Language      string    `json:"language"`            // the app's language for this browser (appLang)
 }
 
 // avatarURL is the address of the user's avatar, versioned by its content; "" without one.
@@ -276,11 +277,17 @@ func (h *handler) adminAppURL() string {
 }
 
 func (h *handler) writeProfile(w http.ResponseWriter, r *http.Request, u directory.User) {
+	h.writeProfileIn(w, r, u, h.appLang(r))
+}
+
+// writeProfileIn writes u's profile with lang as the app's language.
+func (h *handler) writeProfileIn(w http.ResponseWriter, r *http.Request, u directory.User, lang string) {
 	p, err := h.profileOf(r.Context(), u)
 	if err != nil {
 		h.apiFail(w, r, err)
 		return
 	}
+	p.Language = lang
 	writeJSON(w, http.StatusOK, p)
 }
 
@@ -302,12 +309,13 @@ func (h *handler) patchMe(w http.ResponseWriter, r *http.Request, m me) {
 	}
 	u := m.cur.User
 	// The user's language: their own to choose, no permission; kept in the browser's pick as well, so
-	// that the sign-in pages agree (i18n-profile design.md Decision 3).
+	// that the sign-in pages agree (i18n-profile design.md Decision 3, language-pick design.md).
+	lang := h.appLang(r)
 	if in.Locale != nil {
 		if !h.setLocale(w, r, u.ID, *in.Locale) {
 			return
 		}
-		u.Locale = *in.Locale
+		u.Locale, lang = *in.Locale, *in.Locale
 	}
 	// Fields equal to the current value are no change, and need no permission.
 	same := func(v *string, cur string) *string {
@@ -322,7 +330,7 @@ func (h *handler) patchMe(w http.ResponseWriter, r *http.Request, m me) {
 		FamilyName: same(in.FamilyName, u.FamilyName),
 	}
 	if p == (directory.UserPatch{}) {
-		h.writeProfile(w, r, u)
+		h.writeProfileIn(w, r, u, lang)
 		return
 	}
 	// The email is changed only through the admin API, whatever the caller holds on herself.
@@ -344,10 +352,11 @@ func (h *handler) patchMe(w http.ResponseWriter, r *http.Request, m me) {
 		h.apiFail(w, r, err)
 		return
 	}
-	h.writeProfile(w, r, u)
+	h.writeProfileIn(w, r, u, lang)
 }
 
-// setLocale stores an offered language as the user's and the browser's pick, answering 422 for any
+// setLocale stores an offered language as the user's and keeps it as the browser's pick (keepPick:
+// deleted when it is the browser's default), answering 422 for any
 // other value and the store's error otherwise; false when it answered.
 func (h *handler) setLocale(w http.ResponseWriter, r *http.Request, id uuid.UUID, locale string) bool {
 	if !i18n.IsOffered(locale) {
@@ -358,7 +367,7 @@ func (h *handler) setLocale(w http.ResponseWriter, r *http.Request, id uuid.UUID
 		h.apiFail(w, r, err)
 		return false
 	}
-	cookie(w, langCookie, locale, langCookieAge, http.SameSiteLaxMode)
+	h.keepPick(w, r, locale, h.browserLang(r))
 	return true
 }
 

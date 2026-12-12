@@ -7,8 +7,9 @@ import (
 	"gitlab.rand0m.me/share/idp/backend/internal/i18n"
 )
 
-// langCookie keeps the language picked on a page (i18n-sign-in design.md Decision 5): the tag, a
-// year, host-bound; no script reads it.
+// langCookie keeps the language picked in this browser (i18n-sign-in design.md Decision 5,
+// language-pick design.md): the tag, a year, host-bound; no script reads it. It is held only while the
+// pick differs from the browser's default (browserLang).
 const langCookie = "__Host-idp_lang"
 
 // langCookieAge is the picked language's lifetime, one year.
@@ -26,68 +27,84 @@ func picked(r *http.Request) string {
 	return ""
 }
 
-// setPick keeps a lang parameter naming an offered language in the cookie.
-func setPick(w http.ResponseWriter, r *http.Request) {
-	if l := r.URL.Query().Get("lang"); i18n.IsOffered(l) {
+// browserLang is the language the server gives a browser that picked none: Accept-Language matched
+// against the offered languages, else the default.
+func (h *handler) browserLang(r *http.Request) string {
+	if l, ok := i18n.MatchAcceptLanguage(r.Header.Get("Accept-Language")); ok {
+		return l
+	}
+	if h.defaultLang == "" {
+		return "en"
+	}
+	return h.defaultLang
+}
+
+// keepPick keeps the offered language l chosen in this browser (language-pick design.md Decision 1):
+// in the cookie when it differs from browserLang, or from page, the language the page it is chosen on
+// would have without a pick (Decision 3: a pick over an application's ui_locales must outlast the
+// page); otherwise a cookie the browser holds is deleted.
+func (h *handler) keepPick(w http.ResponseWriter, r *http.Request, l, page string) {
+	if def := h.browserLang(r); l != def || l != page {
 		cookie(w, langCookie, l, langCookieAge, http.SameSiteLaxMode)
+	} else if _, err := r.Cookie(langCookie); err == nil {
+		cookie(w, langCookie, "", -1, http.SameSiteLaxMode)
 	}
 }
 
-// pageLang decides the language of a page, or of the mails a request causes, from the state as
-// it is when asked (i18n-sign-in design.md Decision 4): the pick; the ui_locales of the
-// authorization request the page continues (ret, else the state's return target; the request
-// itself on /oauth2/authorize and /oauth2/logout), tag by tag; the language of the user signed in
-// for the page's application, never of a user only named in a flow; Accept-Language; the default.
-// st may be nil.
-func (h *handler) pageLang(r *http.Request, st *state, ret string) string {
-	if l := picked(r); l != "" {
-		return l
+// setPick keeps a lang parameter naming an offered language as the browser's pick, on a page
+// continuing the return target ret ("" for none).
+func (h *handler) setPick(w http.ResponseWriter, r *http.Request, ret string) {
+	if l := r.URL.Query().Get("lang"); i18n.IsOffered(l) {
+		page := h.browserLang(r)
+		if hint, ok := hintLang(r, ret); ok {
+			page = hint
+		}
+		h.keepPick(w, r, l, page)
 	}
+}
+
+// hintLang is the first offered language, tag by tag, of the ui_locales of the authorization request
+// a page continues: on /oauth2/authorize and /oauth2/logout the request itself, elsewhere the return
+// target ret.
+func hintLang(r *http.Request, ret string) (string, bool) {
 	var hint string
 	switch r.URL.Path {
 	case "/oauth2/authorize", "/oauth2/logout":
 		hint = r.FormValue("ui_locales")
 	default:
-		if ret == "" && st != nil {
-			ret = st.ret
-		}
 		if q, ok := authorizeQuery(ret); ok {
 			hint = q.Get("ui_locales")
 		}
 	}
-	if l, ok := i18n.MatchEach(hint); ok {
-		return l
-	}
-	if st != nil && st.cur != nil && i18n.IsOffered(st.cur.User.Locale) {
-		return st.cur.User.Locale
-	}
-	if l, ok := i18n.MatchAcceptLanguage(r.Header.Get("Accept-Language")); ok {
-		return l
-	}
-	if h.defaultLang == "" {
-		return "en"
-	}
-	return h.defaultLang
+	return i18n.MatchEach(hint)
 }
 
-// appLang is the language an app (My profile, the admin app) starts in, for the user signed in to it
-// with the stored language locale (i18n-profile design.md Decision 2): the pick, as on the pages,
-// a lang parameter keeping it in the cookie; the user's language; Accept-Language; the default.
-func (h *handler) appLang(w http.ResponseWriter, r *http.Request, locale string) string {
-	setPick(w, r)
+// pageLang decides the language of a page, or of the mails a request causes, from the state as
+// it is when asked (i18n-sign-in design.md Decision 4, language-pick design.md Decision 2): the pick;
+// the ui_locales of the authorization request the page continues (ret, else the state's return
+// target), hintLang; browserLang. The user's language decides no page: it is the language of their
+// mails. st may be nil.
+func (h *handler) pageLang(r *http.Request, st *state, ret string) string {
 	if l := picked(r); l != "" {
 		return l
 	}
-	if i18n.IsOffered(locale) {
-		return locale
+	if ret == "" && st != nil {
+		ret = st.ret
 	}
-	if l, ok := i18n.MatchAcceptLanguage(r.Header.Get("Accept-Language")); ok {
+	if l, ok := hintLang(r, ret); ok {
 		return l
 	}
-	if h.defaultLang == "" {
-		return "en"
+	return h.browserLang(r)
+}
+
+// appLang is the language an app (My profile, the admin app) runs in for this browser (i18n-profile
+// design.md Decision 2, language-pick design.md Decision 2): the pick, as on the pages; browserLang.
+// The entry page carries it on its root element, GET /api/me and GET /api/session as language.
+func (h *handler) appLang(r *http.Request) string {
+	if l := picked(r); l != "" {
+		return l
 	}
-	return h.defaultLang
+	return h.browserLang(r)
 }
 
 // langLink is one language of the picker: its tag, its name in itself, and the page's address in

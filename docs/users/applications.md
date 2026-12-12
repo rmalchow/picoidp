@@ -417,7 +417,8 @@ space-separated list of language tags in order of preference, on the authorizati
 `gsw en` too); a tag it does not offer, or a malformed one, is skipped, and a list it offers nothing
 of is ignored, never an error. The offered languages are listed in the discovery document as
 `ui_locales_supported` (`["en", "de"]`). A language the user picked on the sign-in pages comes first;
-the application's hint comes before the user's own language and the browser's.
+the application's hint comes before the browser's language settings. The user's stored language decides
+only the language of the idp's emails.
 
 ## The built-in admin client
 

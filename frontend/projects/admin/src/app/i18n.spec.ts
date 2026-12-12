@@ -1,8 +1,8 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { TopBar, useLanguage } from '@idp/kit';
-import type { DirObject } from './admin-api';
+import { TopBar, language, useLanguage } from '@idp/kit';
+import { AdminApi, type DirObject } from './admin-api';
 import { t } from './i18n';
 import { PERMISSIONS, STEPS, TITLE, factorWords, scopeSentence } from './rules';
 
@@ -46,6 +46,16 @@ describe('The admin app in German', () => {
     el.querySelector<HTMLButtonElement>('[role=menuitemradio][lang=de]')!.click();
     const req = TestBed.inject(HttpTestingController).expectOne({ method: 'PATCH', url: '/api/session' });
     expect(req.request.body).toEqual({ locale: 'de' });
+    expect(document.documentElement.lang).toBe('de');
+  });
+
+  it('starts in the language GET /api/session gives when the entry page said another', async () => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    const api = TestBed.inject(AdminApi);
+    const session = api.loadSession();
+    TestBed.inject(HttpTestingController).expectOne('/api/session').flush({ user: { id: 'b' }, roots: [], profile_url: '', version: 'dev', language: 'de' });
+    await session;
+    expect(language()).toBe('de');
     expect(document.documentElement.lang).toBe('de');
   });
 });

@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { apiError, formatDate, language, useLanguage } from '@idp/kit';
+import { MeApi } from './me-api';
 import { App } from './app';
 import { t } from './i18n';
 
@@ -57,5 +58,23 @@ describe('My profile in German', () => {
     expect(language()).toBe('de');
     expect(el.querySelector('nav.kit-tabs')!.textContent).toContain('Sicherheit');
     expect(el.querySelector('idp-lang-menu button')!.getAttribute('aria-label')).toBe('Sprache: Deutsch');
+  });
+
+  it('starts in the language GET /api/me gives when the entry page said another, and keeps a later choice', async () => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    const api = TestBed.inject(MeApi);
+    const http = TestBed.inject(HttpTestingController);
+    const me = { id: '1', username: 'carol', email: '', display_name: 'Carol', given_name: '', family_name: '', avatar_url: null, editable: [], version: 'v1' };
+    expect(language()).toBe('en'); // the root element said English (ng serve)
+    let load = api.load();
+    http.expectOne('/api/me').flush({ ...me, language: 'de' });
+    await load;
+    expect(language()).toBe('de');
+    expect(document.documentElement.lang).toBe('de');
+    useLanguage('en'); // chosen in the menu
+    load = api.load();
+    http.expectOne('/api/me').flush({ ...me, language: 'de' });
+    await load;
+    expect(language()).toBe('en');
   });
 });

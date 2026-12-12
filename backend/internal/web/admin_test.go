@@ -635,21 +635,41 @@ func TestAdminHost(t *testing.T) {
 		}
 
 		// Her language on the admin host: the browser's, then the one she chooses there, stored as hers
-		// and as this host's pick; the update time stays, an unoffered tag is refused (i18n-admin).
+		// and kept as this host's pick only while it differs from the browser's default; the update
+		// time stays, an unoffered tag is refused (i18n-admin, language-pick).
 		lang := func(resp *http.Response) string { return body(resp) }
 		if b := lang(f.req("GET", adminHost, "/admin/folders", nil, admins[0])); b != `<html lang="en" dir="ltr"><app-root></app-root></html>` {
 			t.Errorf("start language: %s", b)
 		}
 		prior, _ := f.dir.User(context.Background(), f.alice.ID)
-		resp = f.req("PATCH", adminHost, "/api/session", map[string]string{"locale": "de"}, admins[0])
-		if c := cookieOf(resp, langCookie); resp.StatusCode != 204 || c == nil || c.Value != "de" {
-			t.Errorf("locale: %d %+v", resp.StatusCode, c)
+		for _, c := range pickCases {
+			r := httptest.NewRequest("PATCH", "https://"+adminHost+"/api/session", strings.NewReader(`{"locale":"`+c.chosen+`"}`))
+			r.Header.Set("Content-Type", "application/json")
+			r.Header.Set("Accept-Language", c.accept)
+			addCookies(r, admins[0])
+			if c.held != "" {
+				r.AddCookie(&http.Cookie{Name: langCookie, Value: c.held})
+			}
+			w := httptest.NewRecorder()
+			f.handler.ServeHTTP(w, r)
+			resp := w.Result()
+			if got := pickOutcome(resp); resp.StatusCode != 204 || got != c.want {
+				t.Errorf("%s: %d, cookie %q", c.what, resp.StatusCode, got)
+			}
+			if u, _ := f.dir.User(context.Background(), f.alice.ID); u.Locale != c.chosen || !u.UpdatedAt.Equal(prior.UpdatedAt) {
+				t.Errorf("%s: stored %q", c.what, u.Locale)
+			}
 		}
-		if u, _ := f.dir.User(context.Background(), f.alice.ID); u.Locale != "de" || !u.UpdatedAt.Equal(prior.UpdatedAt) {
-			t.Errorf("stored: %q", u.Locale)
+		// Her stored language (de) decides no app; the pick does, and GET /api/session says which.
+		f.req("PATCH", adminHost, "/api/session", map[string]string{"locale": "de"}, admins[0])
+		if b := lang(f.req("GET", adminHost, "/admin/", nil, admins[0])); b != `<html lang="en" dir="ltr"><app-root></app-root></html>` {
+			t.Errorf("stored language decided the app: %s", b)
 		}
-		if b := lang(f.req("GET", adminHost, "/admin/", nil, admins[0])); b != `<html lang="de" dir="ltr"><app-root></app-root></html>` {
-			t.Errorf("stored language: %s", b)
+		if b := lang(f.req("GET", adminHost, "/admin/", nil, admins[0], langCookie+"=de")); b != `<html lang="de" dir="ltr"><app-root></app-root></html>` {
+			t.Errorf("picked language: %s", b)
+		}
+		if s := jsonOf(t, f.req("GET", adminHost, "/api/session", nil, admins[0], langCookie+"=de")); s["language"] != "de" {
+			t.Errorf("GET /api/session language: %v", s["language"])
 		}
 		if resp := f.req("PATCH", adminHost, "/api/session", map[string]string{"locale": "de-AT"}, admins[0]); resp.StatusCode != 422 {
 			t.Errorf("unoffered: %d", resp.StatusCode)
