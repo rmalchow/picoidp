@@ -14,7 +14,7 @@ stays small on purpose: when in doubt, leave it out.
 backend/            Go module: cmd/idp (the one binary), internal/, migrations/<dialect>/, scripts/ (what CI runs)
 frontend/           Angular workspace, two apps (profile, admin) and a shared kit; built into backend/internal/spa/dist, embedded
 development/        local stack: `development/dev` is the entry point
-deployment/         production Dockerfile, compose example
+deployment/         production Dockerfile, compose/{sqlite,postgres,mariadb}, helm/picoidp (chart)
 docs/               development.md (local stack), proposals/ (shaping)
 openspec/           specs and changes
 ```
