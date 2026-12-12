@@ -1,0 +1,23 @@
+{{define "subject"}}Ein neues Konto auf {{.Issuer}} wartet auf Ihre Freigabe{{end}}
+{{define "body"}}Hallo {{.Name}},
+
+jemand Neues möchte dazukommen! {{.NewName}} (Benutzername {{.Username}},
+{{.Email}}) hat ein Konto auf {{.Issuer}} angelegt, im Ordner
+{{.Folder}}. Eine Anmeldung ist möglich, sobald jemand das Konto
+freigibt.
+
+Hier können Sie das Konto freigeben oder ablehnen:
+
+{{.Link}}
+
+Vielleicht warten noch weitere. Alles, was auf Ihre Freigabe wartet,
+finden Sie hier:
+
+{{.ListLink}}
+
+Sie erhalten diese E-Mail, weil Sie Benutzer in diesem Ordner ändern
+dürfen.
+
+Vielen Dank, dass Sie sich darum kümmern,
+{{.Issuer}}
+{{end}}

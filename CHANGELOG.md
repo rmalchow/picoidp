@@ -55,6 +55,13 @@ All notable changes to PicoIDP are recorded here. The format follows
   committed) and runs the idp with a read-only root file system. Same project and volume names as before.
 - **UserInfo and introspection accept a user's token of a client allowed the device grant**, as of one
   allowed `authorization_code`.
+- **All translations in `i18n/`.** Every text of the sign-in pages, the emails, My profile and the admin app is now
+  written once per language in `i18n/<language>/` (`signin.json`, `kit.json`, `profile.json`, `admin.json`,
+  `mail/*.txt`), with the offered languages in `i18n/languages.json`; `npm run i18n` in `frontend/` generates the
+  files the code reads, and CI fails when they are stale. A new language is one directory and one line
+  (`i18n/README.md`). German wording: the admin Overview says "Sie können keine Objekte erstellen …", approvals
+  "beantragt den Beitritt zu", and My profile labels a remembered browser "Gemerkter Browser" under the heading
+  "Wie Sie sich anmelden".
 
 - **A smaller image, about 12 MB instead of 21 MB.** The Chinese fonts (Noto Sans SC and TC) are no longer embedded:
   Chinese, like Japanese and Korean before, is drawn in the system's fonts, which every desktop and phone ships, in

@@ -1,0 +1,17 @@
+{{define "subject"}}Please confirm your email address for {{.Issuer}}{{end}}
+{{define "body"}}Hello,
+
+Thanks for signing up on {{.Issuer}}! To finish creating your account,
+please confirm that this address is yours by opening this link within
+24 hours:
+
+{{.Link}}
+
+After that you choose your password, and you're ready to go.
+
+Didn't sign up? Then someone probably typed your address by mistake.
+Just ignore this email: no account is created.
+
+All the best,
+{{.Issuer}}
+{{end}}

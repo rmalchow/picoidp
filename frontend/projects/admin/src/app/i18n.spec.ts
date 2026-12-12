@@ -24,7 +24,7 @@ describe('The admin app in German', () => {
   it('composes the scope sentence in German word order', () => {
     useLanguage('de');
     expect(scopeSentence(folder(['read', 'write']))).toBe(
-      'Sie können alles in diesem Ordner sehen und ändern. Sie können nicht Objekte erstellen, löschen oder verschieben, Gruppenmitglieder verwalten, Anmeldedaten zurücksetzen oder Zugriff gewähren.',
+      'Sie können alles in diesem Ordner sehen und ändern. Sie können keine Objekte erstellen, löschen oder verschieben, keine Gruppenmitglieder verwalten, keine Anmeldedaten zurücksetzen oder keinen Zugriff gewähren.',
     );
     expect(scopeSentence(folder(['admin'], null))).toBe('Sie können im ganzen Verzeichnis alles tun.');
   });

@@ -875,16 +875,17 @@ value that is not exactly an offered language SHALL be refused at start, naming 
 - **THEN** it exits non-zero and the message names `IDP_DEFAULT_LANGUAGE`
 
 ### Requirement: Catalog check
-The structural checks SHALL fail when a catalog lacks a key of the English catalog or holds a key the
-English catalog lacks; when a key of the English catalog is used by no template or code; when a template or
-code uses a key the English catalog lacks; when an entry's placeholders differ from the English entry's;
-when an entry holds markup; when a counted entry lacks a plural category its language uses or holds one it
-does not use; and when an email template exists in one language and not in another, or lacks its subject or
-body.
+Every language's catalogs, email templates and the list of offered languages SHALL be generated from one translation
+source, English its reference, and committed. The structural checks SHALL fail when a generated file differs from
+what the source generates; when a language's source lacks a key of the English source or holds a key it lacks; when an
+entry's placeholders differ from the English entry's; when a counted entry lacks a plural category its language uses
+or holds one it does not use; when an email exists in one language and not in another, lacks its subject or body, or
+uses other values than the English email; when an entry of the server-rendered pages' catalog holds markup; when a key
+of that catalog is used by no template or code; and when a template or code uses a key it lacks.
 
 #### Scenario: Missing German key
-- **WHEN** a key is added to the English catalog only
-- **THEN** `development/dev check` fails naming the key and the German catalog
+- **WHEN** a key is added to the English source only
+- **THEN** `development/dev ui-check` fails naming the key and the German source file
 
 #### Scenario: Placeholder dropped
 - **WHEN** the German entry for "No access to {app}" omits `{app}`
@@ -897,6 +898,10 @@ body.
 #### Scenario: Markup in a catalog
 - **WHEN** an entry's text contains `<b>`
 - **THEN** the check fails naming the key
+
+#### Scenario: Generated file edited
+- **WHEN** a generated German catalog is edited by hand and the source is not
+- **THEN** `development/dev ui-check` fails naming the file
 
 ### Requirement: App languages
 My profile and the admin app SHALL be offered in the languages of the server-rendered pages, German addressing the reader

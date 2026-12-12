@@ -1,15 +1,13 @@
 import { Pipe, type PipeTransform, signal } from '@angular/core';
+import { LANGUAGES } from './languages.generated';
+
+export { LANGUAGES };
 
 /**
  * The apps' languages (i18n-profile design.md): a runtime catalog per app, English its source, read
- * through a `t` function and pipe; the language is a signal, switched without a reload.
+ * through a `t` function and pipe; the language is a signal, switched without a reload. The catalogs
+ * and LANGUAGES are generated from i18n/ at the repository root (frontend/scripts/i18n.mjs): edit there.
  */
-
-/** The languages the apps offer, in the sign-in pages' order (backend/internal/i18n Offered), each named in itself. */
-export const LANGUAGES = [
-  { tag: 'en', name: 'English' },
-  { tag: 'de', name: 'Deutsch' },
-] as const;
 
 export type Lang = (typeof LANGUAGES)[number]['tag'];
 

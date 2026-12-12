@@ -51,10 +51,12 @@ func usedKeys(t *testing.T) map[string]string {
 	return used
 }
 
-// forms are the plural categories lang uses, found by asking for 0 to 1000.
+// forms are the plural categories lang uses, found by asking for 0 to 1000, and "other", the
+// fallback every counted entry carries (Polish uses it for fractions only). The generator
+// (frontend/scripts/i18n.mjs) asks the same.
 func forms(lang string) []string {
 	tag := language.MustParse(lang)
-	set := map[string]bool{}
+	set := map[string]bool{"other": true}
 	for n := 0; n <= 1000; n++ {
 		set[formNames[plural.Cardinal.MatchPlural(tag, n, 0, 0, 0, 0)]] = true
 	}

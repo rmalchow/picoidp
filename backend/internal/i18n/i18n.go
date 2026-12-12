@@ -1,7 +1,8 @@
 // Package i18n is the language of the server-rendered pages and the mails (i18n-sign-in design.md):
 // the offered languages, the embedded catalogs (catalogs/*.json: flat keys, {name} placeholders,
 // counted entries with one text per CLDR plural category), matching a request's languages to an
-// offered one, and dates as mails write them.
+// offered one, and dates as mails write them. The catalogs and languages.go are generated from
+// i18n/ at the repository root (frontend/scripts/i18n.mjs, i18n-source design.md): edit there.
 package i18n
 
 import (
@@ -20,10 +21,6 @@ import (
 // Key names a catalog entry. Every key Go code uses is a constant in keys.go (the catalog check
 // reads that file); templates name theirs as literals.
 type Key string
-
-// Offered are the offered languages in catalog order, English first: the source catalog, and the
-// tag a matcher falls back to.
-var Offered = []string{"en", "de"}
 
 var offeredTags = func() []language.Tag {
 	t := make([]language.Tag, len(Offered))
@@ -118,6 +115,7 @@ var catalogs = func() map[string]map[string]entry {
 		if err := json.Unmarshal(b, &c); err != nil {
 			panic("i18n: catalogs/" + l + ".json: " + err.Error())
 		}
+		delete(c, "//") // the generator's note
 		m[l] = c
 	}
 	return m
@@ -296,6 +294,3 @@ func (x Text) In(lang string) string {
 
 // IsZero reports a Text that names nothing.
 func (x Text) IsZero() bool { return x.Key == "" && x.Plain == "" }
-
-// Endonyms are the offered languages' names in themselves, as the language picker shows them.
-var Endonyms = map[string]string{"en": "English", "de": "Deutsch"}
