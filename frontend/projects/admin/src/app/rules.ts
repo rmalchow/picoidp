@@ -98,12 +98,12 @@ export function accessViews(obj: DirObject, aclAnywhere: boolean | null): Access
   return views;
 }
 
-/** The sections obj offers (design Decision 8): Access when a view is offered, Theming for a client. */
+/** The sections obj offers (design Decision 8): Access when a view is offered, Theming for a client, Audit with admin. */
 export function tabsOf(obj: DirObject, aclAnywhere: boolean | null = false): Tab[] {
   const tabs: Tab[] = ['attributes'];
   if (accessViews(obj, aclAnywhere).length) tabs.push('access');
   if (obj.kind === 'client') tabs.push('theming');
-  tabs.push('audit');
+  if (can(obj, 'admin')) tabs.push('audit');
   return tabs;
 }
 

@@ -154,7 +154,7 @@ target or a folder above it, marked recursive.
 
 **Why is the Audit log or Settings missing from my sidebar?**
 Audit log needs `admin` on the root folder (recursive); Settings needs `write` on the root folder.
-Delegated administrators see their objects' own Audit tabs instead.
+Delegated administrators holding `admin` see their objects' own Audit tabs instead.
 
 **Someone is in the group, so why can't they sign in to the application?**
 Check, in order: is the group listed under the client's Who may sign in; has the membership expired

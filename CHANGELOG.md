@@ -28,9 +28,15 @@ All notable changes to PicoIDP are recorded here. The format follows
   folders above it, without an access entry: a member can open the group in the admin app and see where it
   lives, and lists and search show it to them. Nothing else follows: no other permission, nothing on the
   group's other members or on the folders' other contents; expired memberships give nothing; membership
-  changes apply within about 5 seconds. A member also sees the group's audit events. "Check a user" explains
+  changes apply within about 5 seconds. "Check a user" explains
   it as "read as a member of …" (admin API: `read_as_member` in `GET /api/objects/{id}/effective`). Roots,
   and so the admin-app link in My profile, still come from entries only.
+- **Audit events are for administrators only.** An object's audit events (its **Audit** tab, `GET /api/audit?object=…`)
+  now need `admin` on the object, and each event is shown only with `admin` on its target, access events
+  included. Whoever holds `read`, `write`, `members`, `create`, `delete`, `credentials` or `acl` without
+  `admin` no longer sees an object's history, and the tab is no longer offered to them; members do not see
+  their group's. The whole-directory audit log, the client addresses and the sign-in statistics are unchanged
+  (`admin` on the root folder, recursive).
 - **"Confirm it's you" shows what it asks for**: a phone beside the heading for the authenticator app's code, a
   fingerprint for a passkey, and in My profile an envelope for a mailed code. The field now says "Code from your
   authenticator app".

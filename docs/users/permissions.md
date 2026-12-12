@@ -39,14 +39,14 @@ Some ground rules:
 
 | Permission | Lets you | Also gives you |
 |---|---|---|
-| `read` | See the object; on a folder, see what is in it. Read its audit events. On a user: which second factors it has (TOTP, number of passkeys). | — |
+| `read` | See the object; on a folder, see what is in it. On a user: which second factors it has (TOTP, number of passkeys). | — |
 | `write` | Change the object's attributes. On a user: disable/enable, set expiry, approve a sign-up, remove the picture. On a client: its settings, who may sign in, its theme. On the root folder: the Settings page (the sign-in and sign-up settings and the default theme). | `read` |
 | `members` | Add, renew and remove members of a group. | `read` |
 | `create` | Create folders, users, groups and clients inside a folder; be the destination of a move; choose a folder as a sign-up folder. | `read` |
 | `delete` | Delete the object. | `write`, `read` |
 | `credentials` | On a user: send sign-in mails, delete the user's password, remove the user's second factors, and, together with `write`, change the user's email. On a client: rotate its secret. | `read` |
 | `acl` | See the object's access entries; grant and revoke entries on it, but only for permissions you hold there yourself. | `read` |
-| `admin` | Everything above, plus **moving** objects. On the root folder and below: the whole-directory audit log. | all others |
+| `admin` | Everything above, plus **moving** objects and reading the object's **audit events**. On the root folder and below: the whole-directory audit log. | all others |
 
 Read the "Also gives you" column carefully. `delete` gives `write`, but changing another user's
 email needs `credentials` as well: the address is where sign-in codes go, so whoever may redirect it
@@ -152,7 +152,8 @@ Example: `alice` is a member of `eng-admins` in `staff/engineering` and holds no
 An expired membership gives nothing, and like every membership change, adding or removing someone takes
 effect within about 5 seconds. Membership is not an entry: it gives no starting point in the admin app's
 tree and is not listed in the Access section; "Check a user" explains it as "read as a member of
-eng-admins". Seeing a group includes its audit events, which name who was added and removed.
+eng-admins". Seeing a group does not include its history: its audit events, which name who was added
+and removed, are only for whoever holds `admin` on the group.
 
 ## Inheritance and what an object's Access section shows
 
@@ -227,7 +228,7 @@ The sidebar's **Audit log** appears only for whoever holds `admin` on the root f
 | A department head to manage everything in their department | `admin` on `staff/<dept>`, recursive, to them or to a group like `<dept>-admins` |
 | The helpdesk to send sign-in mails and remove second factors for all staff | `credentials` on `staff`, recursive, to the group `support` |
 | A team lead to manage one group's members | `members` on that group (not recursive), and `read` on the folder holding the users they will add |
-| An auditor to look at everything | `read` on the root folder, recursive |
+| An auditor to look at everything | `read` on the root folder, recursive (the audit log needs `admin`) |
 | Someone to approve self-registered users | `write` on the sign-up folder, recursive |
 | An application owner to manage their app | `write` on the client; add `credentials` if they also rotate its secret |
 | Users to see their own department in the admin app | `read` on `staff/<dept>`, recursive, to the department group |

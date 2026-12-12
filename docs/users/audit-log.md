@@ -69,11 +69,14 @@ Besides changes, the log records how people get in:
 | Where | Shows | Needs |
 |---|---|---|
 | **Administration › Audit log** (`/admin/audit`) | every event in the directory | `admin` on the root folder, recursively |
-| An object's **Audit** tab | events targeting the object or related to it | `read` on the object |
+| An object's **Audit** tab | events targeting the object or related to it | `admin` on the object |
 
-On an object's tab, each event is shown only if you hold `read` on the event's target, or `acl` for an
-access event. A membership event appears on both the group and the user. If you can read `alice` but
-not the folder `finance`, the event "alice granted `read` on `finance`" does not appear for you.
+The history of an object is for its administrators: only `admin` shows it. `read`, `write`,
+`members`, `create`, `delete`, `credentials` and `acl` do not, and neither does being a member of a
+group (members read their group, not its history). On an object's tab, each event is shown only if
+you also hold `admin` on the event's target, access events included. A membership event appears on
+both the group and the user. If you administer `alice` but not the folder `finance`, the event "alice
+granted `read` on `finance`" does not appear for you.
 
 ## Reading the log
 

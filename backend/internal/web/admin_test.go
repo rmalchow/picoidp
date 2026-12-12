@@ -450,12 +450,10 @@ func TestAdminAPI(t *testing.T) {
 			t.Error("secret in a GET")
 		}
 
-		// Audit: alice's grant on finance stays hidden from carol; the whole trail is the root's.
-		f.grant(f.finance.ID, f.alice.ID, access.Read, false)
-		for _, e := range jsonOf(t, f.req("GET", h, "/api/audit?object="+f.alice.ID.String(), nil, carol))["items"].([]any) {
-			if e.(map[string]any)["action"] == "acl.grant" {
-				t.Errorf("carol sees %v", e)
-			}
+		// Audit: carol, holding credentials but no admin on alice, reads none of her events; the
+		// whole trail is the root's (more in TestAuditAdminOnly).
+		if resp := f.req("GET", h, "/api/audit?object="+f.alice.ID.String(), nil, carol); resp.StatusCode != 403 {
+			t.Errorf("alice's trail for carol: %d", resp.StatusCode)
 		}
 		if resp := f.req("GET", h, "/api/audit", nil, carol); resp.StatusCode != 403 {
 			t.Errorf("whole trail for carol: %d", resp.StatusCode)
@@ -1151,21 +1149,9 @@ func TestReadUpwardsAPI(t *testing.T) {
 			t.Errorf("tool's principals: %v", p)
 		}
 
-		// Audit of a folder above: its own events, not a sibling's.
-		var own, sibling bool
-		for _, e := range jsonOf(t, f.req("GET", h, "/api/audit?object="+f.staff.ID.String(), nil, carol))["items"].([]any) {
-			e := e.(map[string]any)
-			target, _ := e["target"].(map[string]any)
-			switch {
-			case target == nil:
-			case target["id"] == f.staff.ID.String():
-				own = true
-			case target["id"] == sales.ID.String():
-				sibling = true
-			}
-		}
-		if !own || sibling {
-			t.Errorf("staff's audit for carol: own %v, sibling %v", own, sibling)
+		// Audit of a folder above: read upwards is no admin, so none of its events.
+		if resp := f.req("GET", h, "/api/audit?object="+f.staff.ID.String(), nil, carol); resp.StatusCode != 403 {
+			t.Errorf("staff's audit for carol: %d", resp.StatusCode)
 		}
 	})
 }
@@ -1413,6 +1399,7 @@ func TestAdminUX(t *testing.T) {
 		if del["name"] != "dave" || del["deleted"] != true || del["kind"] != "user" || actor["name"] != "admin" || actor["path"] == nil {
 			t.Errorf("deleted target: %v, actor %v", del, actor)
 		}
+		f.grant(f.alice.ID, f.carol.ID, access.Admin, false)
 		ev := ok("/api/audit?object="+f.alice.ID.String()+"&limit=200", carol)["items"].([]any)
 		for _, e := range ev {
 			e := e.(map[string]any)
@@ -2151,4 +2138,58 @@ func ready(gdb *gorm.DB, hash, cond string, args ...any) error {
 		return err
 	}
 	return gdb.Table("directory_objects").Where(cond, args...).Update("email_verified", true).Error
+}
+
+// TestAuditAdminOnly: an event is shown only to whoever holds admin on its target, ACL events
+// alike; write, members or membership read show no history (audit-admin-only).
+func TestAuditAdminOnly(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := newAdminFixture(t, gdb, "")
+		ctx := context.Background()
+		if err := f.dir.AddMember(ctx, f.root, f.wiki.ID, f.alice.ID, nil, "n"); err != nil {
+			t.Fatal(err)
+		}
+		f.grant(f.finance.ID, f.alice.ID, access.Read, false)
+		f.grant(f.staff.ID, f.erin.ID, access.Admin, true)
+		f.grant(f.wiki.ID, f.carol.ID, access.Write, false)
+		admin, alice, carol, erin := f.login("admin"), f.login("alice"), f.login("carol"), f.login("erin")
+		h := baseHost
+		actions := func(object uuid.UUID, cookie string) map[string]bool {
+			t.Helper()
+			resp := f.req("GET", h, "/api/audit?limit=200&object="+object.String(), nil, cookie)
+			if resp.StatusCode != 200 {
+				t.Fatalf("audit of %s: %d", object, resp.StatusCode)
+			}
+			out := map[string]bool{}
+			for _, e := range jsonOf(t, resp)["items"].([]any) {
+				out[e.(map[string]any)["action"].(string)] = true
+			}
+			return out
+		}
+		// erin, admin below staff: alice's own events, not those on wiki or finance.
+		if a := actions(f.alice.ID, erin); !a["user.create"] || a["membership.add"] || a["acl.grant"] {
+			t.Errorf("alice's events for erin: %v", a)
+		}
+		// An ACL event on staff, admin implying acl.
+		if a := actions(f.staff.ID, erin); !a["acl.grant"] || !a["folder.create"] {
+			t.Errorf("staff's events for erin: %v", a)
+		}
+		// The root administrator sees wiki's membership.
+		if a := actions(f.wiki.ID, admin); !a["membership.add"] {
+			t.Errorf("wiki's events for admin: %v", a)
+		}
+		// write (carol) or membership (alice) reads wiki but none of its history; no whole trail.
+		for _, c := range []struct{ who, cookie, target string }{
+			{"carol", carol, "/api/audit?object=" + f.wiki.ID.String()},
+			{"alice", alice, "/api/audit?object=" + f.wiki.ID.String()},
+			{"erin", erin, "/api/audit"},
+		} {
+			if resp := f.req("GET", h, c.target, nil, c.cookie); resp.StatusCode != 403 {
+				t.Errorf("%s %s: %d", c.who, c.target, resp.StatusCode)
+			}
+		}
+		if resp := f.req("GET", h, "/api/objects/"+f.wiki.ID.String(), nil, alice); resp.StatusCode != 200 {
+			t.Errorf("alice reads wiki: %d", resp.StatusCode)
+		}
+	})
 }

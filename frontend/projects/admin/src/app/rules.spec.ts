@@ -56,8 +56,13 @@ describe('permissions', () => {
 
 describe('tabs and Access views', () => {
   it('Attributes, Access, Audit for every kind; no Members or Memberships tabs', () => {
-    expect(tabsOf(folder(['read', 'acl'], 'group'))).toEqual(['attributes', 'access', 'audit']);
-    expect(tabsOf(folder(['read'], 'user'), false)).toEqual(['attributes', 'audit']);
+    expect(tabsOf(folder(['read', 'acl', 'admin'], 'group'))).toEqual(['attributes', 'access', 'audit']);
+    expect(tabsOf(folder(['read', 'admin'], 'user'), false)).toEqual(['attributes', 'audit']);
+  });
+
+  it('Audit only with admin on the object', () => {
+    expect(tabsOf(folder(['read', 'write', 'members', 'acl'], 'group'))).toEqual(['attributes', 'access']);
+    expect(tabsOf(folder(['read'], 'user'), false)).toEqual(['attributes']);
   });
 
   it('Outgoing only without acl on the object but acl elsewhere', () => {
@@ -69,12 +74,12 @@ describe('tabs and Access views', () => {
 
   it('a client has Incoming only, and only with acl', () => {
     expect(accessViews(folder(['read', 'acl'], 'client'), true)).toEqual(['incoming']);
-    expect(tabsOf(folder(['read'], 'client'), true)).toEqual(['attributes', 'theming', 'audit']);
+    expect(tabsOf(folder(['read'], 'client'), true)).toEqual(['attributes', 'theming']);
   });
 
   it('Theming for a client only, before Audit', () => {
-    expect(tabsOf(folder(['read', 'acl'], 'client'))).toEqual(['attributes', 'access', 'theming', 'audit']);
-    expect(tabsOf(folder(['read'], 'client'))).toEqual(['attributes', 'theming', 'audit']);
+    expect(tabsOf(folder(['read', 'acl', 'admin'], 'client'))).toEqual(['attributes', 'access', 'theming', 'audit']);
+    expect(tabsOf(folder(['read'], 'client'))).toEqual(['attributes', 'theming']);
     expect(tabsOf(folder(['read', 'acl'], 'user'))).not.toContain('theming');
   });
 });

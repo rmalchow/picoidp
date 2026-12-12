@@ -212,7 +212,8 @@ request:
 
 | Operation | Required |
 |---|---|
-| Read an object, list a group's members, a user's memberships, a client's principals, an object's audit events | `read` on the object |
+| Read an object, list a group's members, a user's memberships, a client's principals | `read` on the object |
+| List an object's audit events | `admin` on the object |
 | Search narrowed to a folder, a folder's children, a group's members, a user's groups or a client's principals | `read` on that folder, group, user or client |
 | List a principal's ACL entries | `read` on the principal; only entries on targets the caller holds `acl` on are listed |
 | Change an object's attributes | `write` on it; for a user, the self-service rule of access-control |
@@ -277,6 +278,10 @@ request:
 #### Scenario: Sign-in setting by a delegate
 - **WHEN** carol, holding entries only below `staff`, reads the sign-in setting and then patches it
 - **THEN** the read succeeds and the patch is refused with 403
+
+#### Scenario: Audit events without admin
+- **WHEN** carol, holding `write` on the group `wiki-editors` but not `admin`, requests `GET /api/audit?object={wiki-editors}`
+- **THEN** the response is 403
 
 #### Scenario: Statistics by a delegate
 - **WHEN** walter, holding only `read` recursively on the root folder, requests `GET /api/statistics`
@@ -755,17 +760,25 @@ marked deleted, with the name the event's detail records for it when it records 
 target SHALL have none. An actor that is an existing user the caller can read SHALL be named as a related
 object is; an anonymous actor SHALL be told apart from the system. An event's client address SHALL be
 returned only to a caller holding `admin` recursively on the root folder. With an object named, it SHALL
-return the events targeting or related to that object, each only when the caller holds on the event's
-target `acl` for an ACL event and `read` for any other, so that a page MAY hold fewer events than its size;
-without one, the events of the whole directory.
+return the events targeting or related to that object, each only when the caller holds `admin` on the
+event's target, so that a page MAY hold fewer events than its size; without one, the events of the whole
+directory, those without a target included.
 
 #### Scenario: Membership found from both sides
 - **WHEN** `alice` was added to `wiki-editors`, and the events of `alice` are requested
 - **THEN** the `membership.add` event is among them, as it is among the events of `wiki-editors`
 
 #### Scenario: Grant on an unreadable object
-- **WHEN** alice was granted `read` on the folder `finance`, and carol, who holds `read` on alice but nothing on `finance`, requests the events of `alice`
+- **WHEN** alice was granted `read` on the folder `finance`, and carol, who holds `admin` on alice but nothing on `finance`, requests the events of `alice`
 - **THEN** the `acl.grant` event is not among them
+
+#### Scenario: Membership event on a group the caller does not administer
+- **WHEN** alice was added to `wiki-editors`, and bob, holding `admin` recursively on `staff` but nothing on `wiki-editors`, requests the events of `alice` in `staff/engineering`
+- **THEN** her `user.create` event is among them and the `membership.add` event is not
+
+#### Scenario: Member without the group's history
+- **WHEN** alice, a member of `wiki-editors` holding no entry, requests the events of `wiki-editors`
+- **THEN** the response is 403
 
 #### Scenario: Whole trail needs a root administrator
 - **WHEN** carol, holding entries only below `staff`, requests `GET /api/audit` without an object
@@ -792,7 +805,7 @@ without one, the events of the whole directory.
 - **THEN** its `signin.failure` event has no target and an anonymous actor
 
 #### Scenario: Address for root administrators only
-- **WHEN** a wrong password for alice was posted from `203.0.113.7`, and carol, holding `read` on alice but no `admin` on the root folder, requests the events of alice
+- **WHEN** a wrong password for alice was posted from `203.0.113.7`, and carol, holding `admin` on alice but no `admin` on the root folder, requests the events of alice
 - **THEN** the `signin.failure` event is returned without its client address
 
 ### Requirement: Listing cursor

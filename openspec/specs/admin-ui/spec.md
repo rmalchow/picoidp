@@ -111,7 +111,7 @@ height holding a breadcrumb row, a headline carrying the icon of its kind or vie
 generic application icon when it has none), a line below it and a
 tab bar, each row kept, empty, when the page has nothing for it, also while its data loads. Each object SHALL be
 shown under `/admin/objects/{id}/{section}` with these sections: Attributes for every kind; Access, as the
-Access section requires; Theming for a client; and Audit, in that order. The Attributes section of a group SHALL list its members, that of a user
+Access section requires; Theming for a client; and Audit, only when the object's permissions include `admin`, in that order. The Attributes section of a group SHALL list its members, that of a user
 its memberships, and that of a folder its readable children of every kind in one paged list, ending, when
 the caller holds `create` on the folder, with a "New" menu listing the kinds, each opening the create page
 of its kind with that folder preselected. A folder page
@@ -147,8 +147,12 @@ link to the profile app.
 - **THEN** the sidebar shows neither the heading "Administration" nor Audit log nor Settings
 
 #### Scenario: Client sections
-- **WHEN** an administrator holding `read` but not `acl` on the client `crm` opens it
-- **THEN** its sections are Attributes, Theming and Audit, in that order
+- **WHEN** an administrator holding `admin` on the client `crm` opens it
+- **THEN** its sections are Attributes, Access, Theming and Audit, in that order
+
+#### Scenario: No Audit without admin
+- **WHEN** carol, holding `write` and `acl` but not `admin` on the group `wiki-editors`, opens `/admin/objects/{wiki-editors}/audit`
+- **THEN** its Attributes section is shown, and its sections are Attributes and Access
 
 #### Scenario: No Theming for a user
 - **WHEN** an administrator opens `/admin/objects/{alice}/theming`
@@ -502,7 +506,8 @@ SHALL take at most 100 characters, the API's limit for `q`.
 - **THEN** the field keeps the first 100 characters
 
 ### Requirement: Audit log in the app
-The app SHALL show an object's audit events in its Audit section and the whole directory's under
+The app SHALL show an object's audit events in its Audit section, offered as the Directory browser
+requirement says, and the whole directory's under
 `/admin/audit`, newest first, in pages by the admin API's cursor, each as one row of a detail control,
 time, actor, action and target, in that order, the target omitted in an object's section. These views SHALL
 offer a time range as a From and a To day, always shown, and a choice of any time, the last 24 hours, week

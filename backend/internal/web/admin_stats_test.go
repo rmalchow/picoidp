@@ -131,6 +131,7 @@ func TestStatisticsAPI(t *testing.T) {
 		if b, _ := json.Marshal(unknown); strings.Contains(string(b), "hunter2") {
 			t.Errorf("unknown name recorded: %v", unknown)
 		}
+		f.grant(f.alice.ID, f.carol.ID, access.Admin, false) // admin on alice, not on the root
 		for who, c := range map[string]string{"admin": admin, "carol": carol} {
 			var found map[string]any
 			for _, e := range jsonOf(t, f.req("GET", h, "/api/audit?object="+f.alice.ID.String(), nil, c))["items"].([]any) {

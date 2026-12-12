@@ -111,7 +111,7 @@ Every object has a page at `/admin/objects/{id}/…` with these tabs, as far as 
 | Attributes | name; its contents | identity, account, sign-in (email, password, second factors), memberships | name, description, members | settings, logo, who may sign in, secret | `read` |
 | Access | ✓ | ✓ | ✓ | ✓ | `acl` on the object (Incoming), or on anything (Outgoing) |
 | Theming | | | | ✓ | `read` (`write` to change) |
-| Audit | ✓ | ✓ | ✓ | ✓ | `read` |
+| Audit | ✓ | ✓ | ✓ | ✓ | `admin` |
 
 The **actions menu** in the page head holds Move, Delete and Disable/Enable (users). A user awaiting
 approval has an **Approve…** button in the header of their User section, left of Edit. Delete is
