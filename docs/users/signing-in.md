@@ -47,8 +47,9 @@ thing; it does not reveal which part was wrong.
 
 ### Language
 
-The sign-in pages and the idp's emails are in **English** or **German** (Deutsch). Below the card,
-every page lists both languages, each in its own name; the current one is not a link. Picking one
+The sign-in pages and the idp's emails are in **English** or **German** (Deutsch). In the top bar,
+every page shows its language in that language's own name; it opens a list of all languages, each in
+its own name, the current one ticked. It works without script, by keyboard as well. Picking one
 shows the same page in that language and keeps the choice in this browser for a year (a cookie,
 `__Host-idp_lang`); a link that carries `lang=de` or `lang=en` does the same. When you then finish
 signing in, the choice becomes **your language**: your later emails are written in it, and the pages

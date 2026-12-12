@@ -113,9 +113,6 @@ body {
 }
 /* The sign-in card in the middle of the space below the bar; a wide page (attributions) at its top. */
 body.auth > .card { margin-block: auto; }
-/* With the language picker below it, the card and the picker are centred together. */
-body.auth > .card:has(+ .languages) { margin-block-end: 0; }
-body.auth > .languages { margin-block-end: auto; }
 
 /* The top bar: the apps' (frontend/projects/kit/src/top-bar.ts, brand-mark.ts, user-menu.ts), drawn
    again from the same tokens (one-top-bar): opaque, full width, the brand left, the account menu right. */
@@ -167,8 +164,24 @@ body.auth > .languages { margin-block-end: auto; }
 /* line-height 1.3, not the bar's 1: the hidden overflow would cut the descenders. */
 .wordmark { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.3; }
 
-/* The account menu: a <details>, so that it opens without script. */
-.account { position: relative; flex: none; }
+/* The account menu and the language menu (language-menu design.md): <details>, so that they open without script. */
+.account, .lang { position: relative; flex: none; }
+.lang { margin-inline-start: auto; } /* the brand at the start, the menus together at the end */
+.lang > summary {
+  display: inline-flex; align-items: center; gap: var(--space-2);
+  min-height: 2.25rem; padding: 0 var(--space-2);
+  border-radius: var(--radius-pill); color: var(--color-text-muted); font-weight: 500;
+  list-style: none; cursor: pointer;
+}
+.lang > summary::-webkit-details-marker { display: none; }
+.lang > summary:hover, .lang[open] > summary { background: var(--color-surface-hover); color: var(--color-text); }
+.lang .globe { flex: none; width: 1.1em; height: 1.1em; }
+.lang .menu { min-width: 11rem; }
+.lang .menu [aria-current] {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-3);
+  min-height: 2.25rem; padding: 0 var(--space-3); font-weight: 500; color: var(--color-text);
+}
+.lang .menu [aria-current] svg { color: var(--color-link); }
 .account > summary {
   display: inline-flex;
   align-items: center;
@@ -297,16 +310,6 @@ a:hover { text-decoration-thickness: 2px; }
   font-size: var(--font-size-s);
 }
 .aside a { text-decoration: none; font-weight: 500; }
-/* The language picker: one wrapping line under the card, muted; the page's own language unlinked
-   (i18n-sign-in design.md Decision 5). */
-.languages {
-  display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-1) var(--space-3);
-  width: calc(100% - 2 * var(--page-pad)); max-width: 25rem; margin: var(--space-4) auto 0;
-  font-size: var(--font-size-s); color: var(--color-text-muted);
-}
-.languages a { color: inherit; text-decoration: none; }
-.languages a:hover, .languages a:focus-visible { color: var(--color-link); text-decoration: underline; }
-.languages [aria-current] { font-weight: 500; color: var(--color-text); }
 .aside a:hover { text-decoration: underline; }
 /* A post that reads as a link ("Forgot your password?" starts a mail code: not a GET). */
 .aside button.link, .choices button.link {

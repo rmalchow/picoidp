@@ -61,6 +61,7 @@
   "field.trim": "Darf nicht mit einem Leerzeichen beginnen oder enden.",
   "field.white_space": "Darf keine Leerzeichen enthalten.",
   "lang.label": "Sprache",
+  "lang.menu": "Sprache: {name}",
   "layout.account_menu": "{name}, Kontomenü",
   "layout.home": "{name}, Startseite",
   "login.another": "Anderes Konto",

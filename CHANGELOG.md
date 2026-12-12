@@ -17,7 +17,7 @@ All notable changes to PicoIDP are recorded here. The format follows
   labels; no new dependency. The port needs no credentials: keep it on an internal network. An address that
   cannot be bound refuses the start.
 - **Sign-in pages and mails in German.** The sign-in pages and every email are now in English or German
-  (formal *Sie*). A picker below the card switches the language without script and keeps the choice in
+  (formal *Sie*). A language menu in the top bar (the current language's own name, opening the list of all) switches the language without script and keeps the choice in
   this browser; a sign-in after a pick makes it the user's language, which their later emails use.
   Without a pick the language follows the application's `ui_locales`, then the signed-in user's
   language, then `Accept-Language`, then the new setting `IDP_DEFAULT_LANGUAGE` (`en` or `de`, default

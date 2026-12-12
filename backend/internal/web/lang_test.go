@@ -118,14 +118,14 @@ func TestLanguageChoice(t *testing.T) {
 		if cookieOf(f.send(t, "GET", "/login?lang=fr", nil, nil), langCookie) != nil {
 			t.Error("cookie set for an unknown language")
 		}
-		if b := body(f.send(t, "GET", "/attributions", nil, nil)); strings.Contains(b, `class="languages"`) {
+		if b := body(f.send(t, "GET", "/attributions", nil, nil)); strings.Contains(b, `class="lang"`) {
 			t.Error("a picker on /attributions")
 		}
 
 		// The picker: a GET page links to its own address; a refused password to the password page
 		// with the return target; a sign-up confirmation never carries its token.
 		b := body(f.send(t, "GET", "/login?return=%2Fprofile%2F", nil, nil))
-		if !strings.Contains(b, `<span lang="en" aria-current="true">English</span>`) ||
+		if !strings.Contains(b, `<summary aria-label="Language: English">`) || !strings.Contains(b, `<span lang="en" aria-current="true">English<svg`) ||
 			!strings.Contains(b, `<a lang="de" hreflang="de" href="/login?lang=de&amp;return=%2Fprofile%2F">Deutsch</a>`) {
 			t.Errorf("GET picker:\n%s", b)
 		}
@@ -184,11 +184,11 @@ func userNamed(t *testing.T, f *mfaFixture, name string) directory.User {
 
 // picker is the language picker's markup in page, "" for none.
 func picker(page string) string {
-	i := strings.Index(page, `<nav class="languages"`)
+	i := strings.Index(page, `<details class="lang"`)
 	if i < 0 {
 		return ""
 	}
-	j := strings.Index(page[i:], "</nav>")
+	j := strings.Index(page[i:], "</details>")
 	return page[i : i+j]
 }
 

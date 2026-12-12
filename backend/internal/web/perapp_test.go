@@ -190,12 +190,12 @@ func TestWikiOnlyBrowser(t *testing.T) {
 		if resp := f.do(t, "GET", "/profile/security", c, nil); resp.StatusCode != 303 || !strings.HasPrefix(resp.Header.Get("Location"), "/login?return=") || !strings.Contains(resp.Header.Get("Location"), "profile") {
 			t.Errorf("/profile/security: %d %s", resp.StatusCode, resp.Header.Get("Location"))
 		}
-		if page := body(f.do(t, "GET", "/login?return=/profile/", c, nil)); strings.Contains(page, `<details class="account">`) {
+		if page := body(f.do(t, "GET", "/login?return=/profile/", c, nil)); strings.Contains(page, `<details class="account" name="top-menu">`) {
 			t.Error("account menu from wiki's session on My profile's sign-in page")
 		}
 		// wiki's own sign-in page shows it, its Sign out acting on wiki.
 		page := body(f.do(t, "GET", "/login?return="+url.QueryEscape(authorizeURL()), c, nil))
-		if !strings.Contains(page, `<details class="account">`) || !strings.Contains(page, `href="/logout?return=%2Foauth2%2Fauthorize`) {
+		if !strings.Contains(page, `<details class="account" name="top-menu">`) || !strings.Contains(page, `href="/logout?return=%2Foauth2%2Fauthorize`) {
 			t.Errorf("wiki's sign-in page:\n%s", page)
 		}
 	})

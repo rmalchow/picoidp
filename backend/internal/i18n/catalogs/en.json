@@ -61,6 +61,7 @@
   "field.trim": "Has leading or trailing white space.",
   "field.white_space": "Contains white space.",
   "lang.label": "Language",
+  "lang.menu": "Language: {name}",
   "layout.account_menu": "{name}, account menu",
   "layout.home": "{name} home",
   "login.another": "Another account",

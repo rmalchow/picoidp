@@ -95,7 +95,7 @@ func TestEnrolPages(t *testing.T) {
 		}
 		// Drawn for the session the answer starts: the account menu (one-top-bar), its "Sign out"
 		// for the page's return target.
-		if !strings.Contains(page, `<details class="account">`) || !strings.Contains(page, `<a href="/logout?return=%2Foauth2%2Fauthorize%3Fclient_id%3Dcrm">`) {
+		if !strings.Contains(page, `<details class="account" name="top-menu">`) || !strings.Contains(page, `<a href="/logout?return=%2Foauth2%2Fauthorize%3Fclient_id%3Dcrm">`) {
 			t.Errorf("recovery page without the account menu: %s", page)
 		}
 		if s := f.session(t, c).Session; s.Factors != "password totp" || s.ProvedAt == nil {

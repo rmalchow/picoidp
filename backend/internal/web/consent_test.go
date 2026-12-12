@@ -130,7 +130,7 @@ func TestConsentPage(t *testing.T) {
 			`<span aria-hidden="true">Stay signed in</span><span class="visually-hidden">Stay signed in while you are away</span>`,
 			`<button type="submit" name="answer" value="deny" class="secondary">Deny</button>`,
 			`<button type="submit" name="answer" value="allow">Allow</button>`,
-			`<details class="account">`,
+			`<details class="account" name="top-menu">`,
 		} {
 			if !strings.Contains(page, want) {
 				t.Errorf("no %q in\n%s", want, page)
@@ -248,7 +248,7 @@ func TestConsentThemedAnswers(t *testing.T) {
 		resp := b.post(csrf, sealed, "allow")
 		page = body(resp)
 		signOut := `href="` + html.EscapeString("/logout?return="+url.QueryEscape(req)) + `"`
-		if resp.StatusCode != 200 || keyOf(page) != key || !strings.Contains(page, ">Groups<") || !strings.Contains(page, `<details class="account">`) ||
+		if resp.StatusCode != 200 || keyOf(page) != key || !strings.Contains(page, ">Groups<") || !strings.Contains(page, `<details class="account" name="top-menu">`) ||
 			!strings.Contains(page, signOut) {
 			t.Errorf("page again: %d theme %q, no %s in\n%s", resp.StatusCode, keyOf(page), signOut, page)
 		}
