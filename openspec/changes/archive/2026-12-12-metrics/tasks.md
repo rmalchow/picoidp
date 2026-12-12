@@ -38,5 +38,5 @@
 
 ## 6. Finish
 
-- [ ] 6.1 `development/dev test`, `development/dev check`, `development/dev ui-check` (the docs site build), once, at the end
-- [ ] 6.2 Archive the change (`/opsx:archive`); update `docs/proposals/roadmap/changes.html` to mark A1 as carried
+- [x] 6.1 `development/dev test`, `development/dev check`, `development/dev ui-check` (the docs site build), once, at the end
+- [x] 6.2 Archive the change (`/opsx:archive`); update `docs/proposals/roadmap/changes.html` to mark A1 as carried

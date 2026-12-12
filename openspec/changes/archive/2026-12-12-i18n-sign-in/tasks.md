@@ -37,14 +37,14 @@
 ## 6. German and the check
 
 - [x] 6.1 `backend/internal/i18n/catalogs/de.json` and `backend/internal/mail/templates/de/*.txt` (10): Standard German, formal *Sie*, the glossary in design.md Decision 15; the owner reads them
-- [ ] 6.2 Check every German page at 390 pixels and on a desktop (golden pages rendered in German, by eye): nothing clipped, buttons wrap
+- [ ] 6.2 (open at archive: not yet checked by eye) Check every German page at 390 pixels and on a desktop (golden pages rendered in German, by eye): nothing clipped, buttons wrap
 - [x] 6.3 `backend/internal/i18n/catalog_check_test.go`: the seven rules of design.md Decision 13 (Go keys read from `keys.go`, template keys from `t`/`tn` literals); `backend/scripts/check.sh` runs `go test -count=1 ./internal/i18n/` and greps `internal/web/static/idp.css` for physical left/right properties
 
 ## 7. Tests
 
 - [x] 7.1 i18n: matching table (regional variants, `gsw`, unoffered, malformed), `t`/`tn` with 0, 1, 2, 30 in `en` and `de`, fallback (missing key to English, missing plural category to the language's `other`), `de-AT` giving `de` not `de-u-rg-atzzzz`, `MatchEach` on `gsw en`, `Date` in both languages; the plural-category probe against fixture catalogs for `ar` and `ja`
-- [ ] 7.2 web: every page in every language (no key rendered, no English catalog value in a German page, `lang`/`dir`); source order including the pick beating `ui_locales`, the consent, "No access" and RP sign-out pages in the signed-in user's language, admin-host entry and error pages without state, and the name-typed case staying in the browser's language; picker links for GET, each allow-listed POST path, `/signup/verify` (to `/login`, no token); cookie attributes; unknown `lang` and cookie ignored; `/attributions` English without picker; the band's hidden sentence (`band_test.go`); golden pages regenerated
-- [ ] 7.3 auth: locale stored at sign-in and resume with a pick, not without, not at a step-up, not from `ui_locales`; update time unchanged; sign-up creation; each mail's language choice (stored, page, default; approvers each in their own)
+- [ ] 7.2 (partly done at archive; untested: consent, "No access" and admin-host pages in the user's language) web: every page in every language (no key rendered, no English catalog value in a German page, `lang`/`dir`); source order including the pick beating `ui_locales`, the consent, "No access" and RP sign-out pages in the signed-in user's language, admin-host entry and error pages without state, and the name-typed case staying in the browser's language; picker links for GET, each allow-listed POST path, `/signup/verify` (to `/login`, no token); cookie attributes; unknown `lang` and cookie ignored; `/attributions` English without picker; the band's hidden sentence (`band_test.go`); golden pages regenerated
+- [ ] 7.3 (partly done at archive; untested: resume with a pick, approvers' languages) auth: locale stored at sign-in and resume with a pick, not without, not at a step-up, not from `ui_locales`; update time unchanged; sign-up creation; each mail's language choice (stored, page, default; approvers each in their own)
 - [x] 7.4 mail: every template in every language renders with full sample data; dates; a nil `Expires` printing "no end date"; browser and system wording
 - [x] 7.5 oidc: canonical `ui_locales` reduced, dropped, `gsw en` → `de`, a long unmatched value not failing; the account-choice mark verifying with `ui_locales`; discovery; logout confirmation in the hinted language
 - [x] 7.6 config: `IDP_DEFAULT_LANGUAGE` default, `de`, refused `fr` / `de-AT`; migration 00012 on all three databases
@@ -57,5 +57,5 @@
 
 ## 9. Finish
 
-- [ ] 9.1 `development/dev test` and `development/dev check`, once, at the end
-- [ ] 9.2 Archive the change; update `docs/proposals/roadmap/changes.html` (D1 done)
+- [x] 9.1 `development/dev test` and `development/dev check`, once, at the end
+- [x] 9.2 Archive the change; update `docs/proposals/roadmap/changes.html` (D1 done)

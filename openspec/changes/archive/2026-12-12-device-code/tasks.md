@@ -48,7 +48,7 @@
 - [x] 6.6 web: `/device` prefill without lookup, the cookie's attributes and reuse, a forwarded confirmation URL redirected to `/device`, wrong-code answers identical, malformed 400, throttle 429, cross-site 403; `/device/confirm` redirects to `/login` with the return target and the session made is the client's; band and theme on the sign-in and confirmation pages, none on `/device`; form token, other-session 403, stale-token 303; CSP of `/device`; `pageApp` and `view.SignOutURL` for a device target; picker links after each device POST; both pages in the every-page-every-language test (en, de) and as golden pages
 - [x] 6.7 frontend: a spec for the client editor's grant types (Device flow operable on a public client, its URN sent on save; in `attr-form.spec.ts`, which renders the client fields), `audit-list.spec.ts` (label); `frontend/scripts/code.test.mjs` for `code.js` with the mail and the device alphabet, run from `frontend/scripts/check.sh` beside `remember.test.mjs`
 - [x] 6.8 metrics: `picoidp_tokens_issued_total{grant="urn:ietf:params:oauth:grant-type:device_code"} 0` from start, raised by a successful poll, not by a refused one
-- [ ] 6.9 Run once at the end: `development/dev test`, `development/dev check`, `development/dev ui-check`
+- [x] 6.9 Run once at the end: `development/dev test`, `development/dev check`, `development/dev ui-check`
 
 ## 7. Docs
 

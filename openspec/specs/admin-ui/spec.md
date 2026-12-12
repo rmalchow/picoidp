@@ -339,7 +339,8 @@ toggle whose effect the server already enforces, by the client's `server_require
 on and disabled with that reason, and a method or refusal the server does not offer SHALL be shown off
 and disabled with that reason, each reason both shown on pointing and part of its accessible name. A
 stored method the server no longer allows SHALL be shown with a warning that it no longer counts.
-The device authorization grant SHALL be shown among them as not supported. Whether the client sends the groups claim SHALL be a
+The grant types SHALL be `authorization_code`, `refresh_token`, `client_credentials` and the device grant,
+named "Device flow". Whether the client sends the groups claim SHALL be a
 toggle sharing one field with the groups format, the format disabled while the toggle is off. A client secret returned on creation or rotation SHALL be
 shown once with a warning that it cannot be shown again, and SHALL be kept only in the view that shows it:
 never in the URL, in browser storage, in navigation history state or in logs. A secret returned on creation
@@ -355,11 +356,11 @@ of a PNG, JPEG or WebP image.
 
 #### Scenario: Grant types in one row
 - **WHEN** an administrator holding `write` on the confidential client `wiki` chooses to edit it
-- **THEN** `authorization_code`, `refresh_token`, `client_credentials` and Device flow stand side by side in one row beside the label "Grant types", each in the place it had while viewed, the first three now operable
+- **THEN** `authorization_code`, `refresh_token`, `client_credentials` and Device flow stand side by side in one row beside the label "Grant types", each in the place it had while viewed, all four now operable
 
-#### Scenario: Device flow not supported
-- **WHEN** an administrator edits the client `wiki`
-- **THEN** Device flow is a disabled toggle named as not supported, and it cannot be switched on
+#### Scenario: Device flow switched on
+- **WHEN** an administrator edits the public client `kubectl`, allowed `authorization_code` and `refresh_token`, switches `authorization_code` off and Device flow on, and saves
+- **THEN** the update sends `grant_types` holding exactly `refresh_token` and `urn:ietf:params:oauth:grant-type:device_code`, and `kubectl` is saved
 
 #### Scenario: Grant type the client cannot have
 - **WHEN** an administrator edits the public client `spa`

@@ -356,7 +356,8 @@ Sign-in attempts SHALL be counted in memory per account name as entered and per 
 recovery-code attempts per user and per client address, mail code entries per name as entered together
 with the client address, passkey answers per client address, and sign-up requests per
 email address as entered and per client address, the client-address count of sign-up being
-kept apart from those of sign-in; "Forgot your password?" requests SHALL be counted per client address. Posts of a name alone to the first sign-in
+kept apart from those of sign-in; "Forgot your password?" requests SHALL be counted per client address; user code entries on the device code
+page SHALL be counted per client address on a count of their own, apart from every other count. Posts of a name alone to the first sign-in
 page SHALL be counted per client address on a count of their own, apart from every other count: at most
 30 SHALL be admitted in a minute, counted from the first, and a further one SHALL be refused with 429 until
 that minute has passed; this count SHALL never be taken back by a success and SHALL NOT delay a password,
@@ -367,11 +368,13 @@ together. After five counted failures of a key, the next attempt on it SHALL be 
 the password, code or passkey, and without sending any email, with status 429, until a delay has passed
 since the last counted attempt: one second after the fifth, doubling with each further one, up to one
 minute for an account name, a mail code's name or a sign-up's email address, and
-fifteen minutes for a user's second-factor count and an address. A success SHALL clear the count of
-the key it succeeded on and SHALL NOT add to the address's; a correct password of a user awaiting approval SHALL count as a
+fifteen minutes for a user's second-factor count and an address, the device code page's included. A success SHALL clear the count of
+the key it succeeded on and SHALL NOT add to the address's, except that a right user code SHALL only take back its
+own entry from the device code page's count; a correct password of a user awaiting approval SHALL count as a
 success; a correct password SHALL NOT clear the user's second-factor count; every admitted sign-up
 request SHALL count as a failure. A user's second-factor count SHALL be forgotten only on a success on it or
-24 hours after its last counted attempt; any other count
+24 hours after its last counted attempt, and the device code page's count only 24 hours after its last counted
+entry; any other count
 SHALL be forgotten fifteen minutes after its delay has run out. Accounts SHALL NOT be locked.
 
 #### Scenario: Sixth attempt too soon
@@ -414,6 +417,26 @@ SHALL be forgotten fifteen minutes after its delay has run out. Accounts SHALL N
 - **WHEN** a 31st name is posted alone to `/login` from one client address within a minute of the first
 - **THEN** it is refused with 429 and a `Retry-After` header, and alice's correct password posted from that address to `/login/password` still signs her in
 
+#### Scenario: Device code guesses
+- **WHEN** a sixth wrong user code arrives at `/device` from one client address within one second of the fifth
+- **THEN** it is refused with 429 without any device authorization being looked up
+
+#### Scenario: Device codes do not slow sign-ins
+- **WHEN** ten wrong user codes arrive at `/device` from one client address, and then alice signs in from that address with her correct password
+- **THEN** her sign-in is not refused with 429
+
+#### Scenario: Device code count kept
+- **WHEN** an hour after ten wrong user codes from one client address another wrong one arrives from it, and then another at once
+- **THEN** the second is refused with 429
+
+#### Scenario: Own right code does not reset
+- **WHEN** after five wrong user codes from one client address a right code of the same address's own pending authorization is entered, and then a wrong one within one second
+- **THEN** the wrong one is refused with 429
+
+#### Scenario: Malformed user code not counted
+- **WHEN** `KDRT-WQPA`, which holds a vowel, is posted to `/device` twenty times from one client address
+- **THEN** none is refused with 429 and none is counted
+
 ### Requirement: Client address
 The client address SHALL be the connection's peer address, unless the peer is in `IDP_TRUSTED_PROXIES`
 (a comma-separated list of addresses and CIDR prefixes, default empty): then it SHALL be the rightmost
@@ -443,14 +466,16 @@ process.
 ### Requirement: Cross-site request forgery
 Every request with a method other than GET, HEAD or OPTIONS to the pages SHALL be refused with 403 when
 the browser marks it as cross-origin (`Sec-Fetch-Site`, or `Origin` not matching the host). The forms that
-act on a session (sign-out, the session card of the account choice, and the consent form) SHALL also carry a token bound
+act on a session (sign-out, the session card of the account choice, the consent form and the device
+confirmation form) SHALL also carry a token bound
 to the browser token, the same for the forms of every application in that browser, and SHALL be refused with 403 without a matching one; a form
 loaded before a sign-in in another tab issued a new browser token SHALL be refused that way, as an
-expired form, except a consent form, which SHALL be answered as the consent page requirement says. The forms of the sign-in page's remembered account (Continue and forget) SHALL also
+expired form, except a consent form and a device confirmation form, which SHALL be answered as the consent
+page and device confirmation page requirements say. The forms of the sign-in page's remembered account (Continue and forget) SHALL also
 carry a token bound to that remembered sign-in's id under a key of the idp, which stays valid while the
 remembered sign-in does, and SHALL be refused with 403 without a matching one. The sign-in,
 second-factor, passkey sign-in, code, "Forgot your
-password?", new-password, resume and sign-up forms, the confirmation of a sign-up link included, SHALL be protected by the cross-origin check only, whether or not the request carries a
+password?", new-password, resume, sign-up and device code forms, the confirmation of a sign-up link included, SHALL be protected by the cross-origin check only, whether or not the request carries a
 session.
 
 #### Scenario: Cross-site post
@@ -501,6 +526,14 @@ session.
 - **WHEN** `POST /oauth2/consent` arrives from the same origin with alice's valid sealed request for `notes`, Allow, and no matching token
 - **THEN** it is refused with 403 and no consent is stored
 
+#### Scenario: Cross-site device code
+- **WHEN** `POST /device` arrives with a right user code and `Sec-Fetch-Site: cross-site`
+- **THEN** it is refused with 403 and no device authorization is looked up
+
+#### Scenario: Device confirmation without its token
+- **WHEN** `POST /device/confirm` arrives from the same origin with Allow for a pending authorization of `kubectl`, from a browser holding a session for `kubectl` other than the one the form names, and no matching token
+- **THEN** it is refused with 403 and the authorization stays pending
+
 ### Requirement: Email delivery
 Email SHALL be sent over SMTP to the server named by the required `IDP_SMTP_URL`: `smtps://` for implicit
 TLS, `smtp://` for STARTTLS, which SHALL be required unless the URL carries `?tls=none`; `tls=none`
@@ -521,8 +554,8 @@ SHALL be logged without codes, tokens, links carrying them, or SMTP credentials.
 Every server-rendered page SHALL be sent with `Cache-Control: no-store`, `Referrer-Policy: no-referrer`,
 `X-Content-Type-Options: nosniff` and a Content-Security-Policy allowing only the idp's own stylesheets,
 images and fonts, no inline style and no framing. It SHALL allow no scripts, except that the pages
-offering a passkey, the pages offering "Remember me", the resume page, the recovery codes page and the code page
-SHALL allow scripts from the idp itself, and no inline script. Without scripts, every
+offering a passkey, the pages offering "Remember me", the resume page, the recovery codes page, the code page and the device
+code page SHALL allow scripts from the idp itself, and no inline script. Without scripts, every
 sign-in method except passkeys SHALL work, "Remember me" SHALL NOT be shown, a resume SHALL lead to the
 password page, and the recovery codes page SHALL work except its copy
 button, which SHALL then not be shown.
@@ -546,6 +579,10 @@ button, which SHALL then not be shown.
 #### Scenario: Resume and new password pages
 - **WHEN** `/login/resume` or `/login/password-new` is served
 - **THEN** its Content-Security-Policy contains `script-src 'self'` and no `'unsafe-inline'`, and the page loads its script from `/static/remember.js`
+
+#### Scenario: Device code page
+- **WHEN** `/device` is served
+- **THEN** its Content-Security-Policy contains `script-src 'self'` and no `'unsafe-inline'`, and the page loads its script from `/static/code.js`
 
 ### Requirement: Second-factor step
 A user SHALL have a second factor when they have a TOTP secret or at least one passkey. After a successful
@@ -1006,7 +1043,9 @@ audited as a completed sign-in, its event marked as a step-up.
 A page of the sign-in flow SHALL begin its card, above everything else in it, with a band naming the
 client when the page continues an authorization request, being that request on `/oauth2/authorize`, the
 request a consent form carries, or carrying it as its return target, and the request names a client and one of that client's registered
-redirect URIs, as the authorization endpoint identifies them at the time the page is served. Any other
+redirect URIs, as the authorization endpoint identifies them at the time the page is served; and when the
+page continues a device confirmation, being the device confirmation page or a page answering its form, or
+carrying the confirmation as its return target, of a device authorization stored and unexpired at that time. Any other
 page, the sign-out pages, the page reporting an internal error, and a page whose request names the
 built-in admin client SHALL show no band; a band whose client cannot be read SHALL be left out and the
 page served otherwise unchanged. The band SHALL show the client's logo, or a generic application icon
@@ -1061,6 +1100,14 @@ Content-Security-Policy.
 #### Scenario: Consent pages
 - **WHEN** the consent page for jellyfin's validated request is served, and its post is answered with the 403 page because the gate now refuses
 - **THEN** both pages show the band for `Jellyfin`, read as "Signing in to Jellyfin"
+
+#### Scenario: Device sign-in
+- **WHEN** alice enters a right user code of `kubectl`, named `kubectl`, and is sent to `/login?return=/device/confirm?id=…`, then to `/login/mfa`, then to the confirmation page
+- **THEN** each of these pages shows the band for `kubectl`, read as "Signing in to kubectl"
+
+#### Scenario: Device code page
+- **WHEN** `/device` is served, with or without `user_code`
+- **THEN** the page shows no band
 
 ### Requirement: Email change notice
 When a user's email is changed, the idp SHALL mail the old address that the account's email was changed,
@@ -1592,10 +1639,11 @@ After 5 minutes the flow SHALL continue as it would without the code.
 Every session SHALL be for exactly one application: a client, the admin app (the built-in client
 `idp-admin`), or My profile. The application of a return target SHALL be the client named by
 `client_id` when the target is an authorization request (`/oauth2/authorize?…`) of a known client, the
-admin app for `idp-admin`, and My profile for every other target. A sign-in, a step-up, an enrolment
+admin app for `idp-admin`, the client of the device authorization when the target is a device
+confirmation (`/device/confirm?id=…`) of a stored, unexpired one, and My profile for every other target. A sign-in, a step-up, an enrolment
 link and `/logout` SHALL act on the browser's session for the application of their return target;
 `/`, `/profile/` and `/api/me/` on the session for My profile; the authorization endpoint on the session
-for its client. A session SHALL NOT be used for another application: a browser without a session for
+for its client; the device confirmation on the session for its authorization's client. A session SHALL NOT be used for another application: a browser without a session for
 an application SHALL be treated as signed out there, whatever other sessions it holds.
 
 #### Scenario: My profile does not open the wiki
@@ -1612,6 +1660,14 @@ an application SHALL be treated as signed out there, whatever other sessions it 
 
 #### Scenario: Unknown client in the return target
 - **WHEN** alice signs in at `/login?return=/oauth2/authorize?client_id=nosuch…`
+- **THEN** the session made is for My profile
+
+#### Scenario: Device confirmation
+- **WHEN** bob, holding a session for My profile only, enters a right user code of `kubectl` at `/device` and signs in at the page he is sent to
+- **THEN** his browser holds a session for My profile and one for `kubectl`
+
+#### Scenario: Unknown device authorization in the return target
+- **WHEN** alice signs in at `/login?return=/device/confirm?id=` followed by an id no device authorization has
 - **THEN** the session made is for My profile
 
 ### Requirement: Sign-in page wording
@@ -2301,4 +2357,211 @@ days SHALL be deleted by the periodic purge.
 #### Scenario: Nothing reversible stored
 - **WHEN** the `known_networks` table is read
 - **THEN** no column holds an address or a prefix, and alice's and bob's rows for the same network hold different hashes
+
+### Requirement: Page language
+Every server-rendered page except `/attributions` SHALL be rendered in one offered language, decided per
+request by the first of these sources that names one: the language picked on the page, being the
+request's `lang` parameter, else the language cookie; the `ui_locales` of the authorization request the
+page continues; the language of the user signed in for the page's application; the `Accept-Language`
+header, in its order of preference; `IDP_DEFAULT_LANGUAGE`. A source names an offered language when one of
+its languages matches it; a regional or other variant SHALL match its language. A source that names no
+offered language, or is malformed, SHALL be passed over. A user's language SHALL NOT decide a page before
+that user holds a session for the page's application. `/attributions` SHALL be in English. The root
+element of every page SHALL carry the page's language and writing direction. The sign-in stylesheet SHALL
+lay out the inline direction only with logical properties, and the structural checks SHALL fail on a
+physical left or right property in it.
+
+#### Scenario: Regional variant
+- **WHEN** a browser sending `Accept-Language: de-AT,de;q=0.9,en;q=0.5` opens `/login`
+- **THEN** the page is German, and its root element carries `lang="de"` and `dir="ltr"`
+
+#### Scenario: Unoffered language passed over
+- **WHEN** a browser sending `Accept-Language: fr, de;q=0.5` opens `/login`
+- **THEN** the page is German
+
+#### Scenario: Application's hint
+- **WHEN** `/login` continues a request of wiki carrying `ui_locales=de` for a browser sending `Accept-Language: en`
+- **THEN** the page is German
+
+#### Scenario: Pick beats the hint
+- **WHEN** the browser of the case above picks English on that page and then reaches the password page of the same request
+- **THEN** both pages after the pick are English
+
+#### Scenario: Name typed reveals nothing
+- **WHEN** a browser sending `Accept-Language: en` and holding no session types `alice`, whose language is `de`, on `/login`
+- **THEN** the password page is English, as for a name that names nobody
+
+#### Scenario: Signed-in user's language
+- **WHEN** alice, whose language is `de`, is signed in for wiki and wiki's request asks for her consent in a browser sending `Accept-Language: en`
+- **THEN** the consent page is German
+
+#### Scenario: Refusal in the user's language
+- **WHEN** bob, whose language is `de`, is signed in for wiki and refused by wiki's client gate in a browser sending `Accept-Language: en`
+- **THEN** the "No access" page is German
+
+#### Scenario: Error page without a session
+- **WHEN** the admin host's entry fails for a browser sending `Accept-Language: de` and holding no session
+- **THEN** the page saying so is German
+
+#### Scenario: Attributions in English
+- **WHEN** a browser that picked German opens `/attributions`
+- **THEN** the page is English and shows no language picker
+
+### Requirement: Language picker
+Every page except `/attributions` SHALL show, below its card, every offered language, each named in its
+own language and marked with it; the page's language SHALL be marked current and SHALL NOT be a link,
+and every other SHALL be a link that works without script. The link SHALL lead to the page's own address
+with `lang` set to that language: for a page answering a GET it accepted, the request's address unless it
+carries a token; for any other page, the same path for GET with the page's return target where that alone, with the sign-in flow, rebuilds
+the page, and otherwise the sign-in page with the page's return target. A link SHALL NOT carry a token the
+page received. A page request whose `lang` parameter names an offered language
+SHALL set the cookie `__Host-idp_lang` to it, `Path=/`, `Secure`, `HttpOnly`, `SameSite=Lax`, for one
+year. A `lang` parameter or a cookie that names no offered language SHALL be ignored.
+
+#### Scenario: Picker on the sign-in page
+- **WHEN** `/login?return=/oauth2/authorize?client_id=wiki…` is served in English
+- **THEN** below the card "English" is shown as current and not a link, and "Deutsch", marked as German, links to the same address with `lang=de`
+
+#### Scenario: Picking without script
+- **WHEN** a browser without script follows the "Deutsch" link of that page
+- **THEN** the same page is served in German and the response sets `__Host-idp_lang=de` with `Secure`, `HttpOnly`, `SameSite=Lax` and a lifetime of one year
+
+#### Scenario: Pick after a refused post
+- **WHEN** a wrong password re-renders the password page for the return target `/profile/`
+- **THEN** its "Deutsch" link leads to `/login/password` with that return target and `lang=de`
+
+#### Scenario: Pick after a sign-up confirmation
+- **WHEN** `POST /signup/verify` re-renders the sign-up form for a taken username, for the return target `/profile/`
+- **THEN** its "Deutsch" link leads to `/login` with that return target and `lang=de`, and carries no sign-up token
+
+#### Scenario: Unknown language ignored
+- **WHEN** a page is requested with `lang=xx`, or with the cookie `__Host-idp_lang=xx`
+- **THEN** the page's language is decided as without them, and no cookie is set
+
+### Requirement: Language of a user
+A user SHALL have an optional language, none unless set as stated here. A completed sign-in, the resume of
+a remembered sign-in included and a step-up not, in a browser whose language cookie names an offered
+language other than the user's SHALL record that language as the user's, in the transaction that makes
+the session, leaving the user's update time unchanged and recording no audit event. Neither `ui_locales`
+nor `Accept-Language` SHALL set a user's language. An installation upgraded to this version SHALL start
+with no language for any user.
+
+#### Scenario: Pick remembered at sign-in
+- **WHEN** alice, with no language, picks Deutsch on `/login` and completes her sign-in
+- **THEN** her language is `de` and her update time is unchanged
+
+#### Scenario: Browser language not stored
+- **WHEN** bob, with no language, signs in from a browser sending `Accept-Language: de` without picking
+- **THEN** bob has no language
+
+#### Scenario: Step-up stores nothing
+- **WHEN** alice, signed in with language `de`, picks English and then confirms a step-up
+- **THEN** her language stays `de`
+
+### Requirement: Mail language
+Every email SHALL be written in one offered language: the recipient's language; else, for an email caused
+by the recipient's own request on a sign-in or sign-up page, that page's language; else
+`IDP_DEFAULT_LANGUAGE`. Each email SHALL be rendered from its own template for that language, with subject
+and body. Codes SHALL be the same in every language. The language of whoever caused an email SHALL NOT
+decide an email to anybody else.
+
+#### Scenario: Code in the page's language
+- **WHEN** bob, with no language, asks for a mail code on a German sign-in page
+- **THEN** the code mail's subject and body are German and its code has the same form as in English
+
+#### Scenario: Stored language first
+- **WHEN** alice, whose language is `en`, asks for a mail code on a German sign-in page
+- **THEN** the code mail is English
+
+#### Scenario: Default for a mail nobody's page caused
+- **WHEN** an administrator working in a German browser creates dave, with no language, under `IDP_DEFAULT_LANGUAGE=en`
+- **THEN** dave's welcome mail is English
+
+#### Scenario: Each approver in their own language
+- **WHEN** a membership request mails carol, whose language is `de`, and dora, who has none, under `IDP_DEFAULT_LANGUAGE=en`
+- **THEN** carol's mail is German and dora's English
+
+### Requirement: Device code page
+`GET /device` SHALL serve, under the heading "Sign in on a device", a form taking a user code in two fields of
+four characters joined by a dash, both posted as `code` and joined by the server, the first also taking a
+whole code; its script SHALL spread a pasted code over both fields. With a `user_code` parameter the fields
+SHALL be prefilled with it and nothing else SHALL happen. The page SHALL work without scripts. A post SHALL
+be compared without case, white space and dashes; an entry that is not then eight letters of the user code
+alphabet SHALL be answered with 400 and an error giving the form of a code, without being counted or looked
+up. Every other entry SHALL be counted under the sign-in throttle before it is looked up. An entry that is
+not the user code of a pending, unexpired device authorization SHALL be answered with 401 and the error "That
+code was not accepted. Check the code on your device; a code is valid for 10 minutes.", the same whatever the
+reason and whichever client a code belongs to. A right code SHALL bind the authorization to
+the browser that entered it, through the cookie `__Host-idp_device` (`Path=/`, `Secure`, `HttpOnly`,
+`SameSite=Lax`, 10 minutes, 256 random bits, kept when the browser already holds a valid one), whose value the
+authorization holds only as a hash, replacing an earlier binding; and SHALL redirect with 303 to
+`/device/confirm?id=` followed by that authorization's id. The language picker of a page answering a post of
+`/device` SHALL lead to `/device` with `lang` and nothing else.
+
+#### Scenario: Code typed
+- **WHEN** alice posts `kdrt wqpl` to `/device` while `KDRT-WQPL` is the user code of a pending authorization of `kubectl`
+- **THEN** the response redirects with 303 to `/device/confirm?id=` followed by that authorization's id
+
+#### Scenario: Prefilled from the device's link
+- **WHEN** alice opens `/device?user_code=KDRT-WQPL`
+- **THEN** the two fields hold `KDRT` and `WQPL`, nothing is counted or looked up, and the authorization stays pending
+
+#### Scenario: Wrong code says nothing
+- **WHEN** `/device` is posted an expired code of `kubectl`, a denied code of `tv`, and a code no authorization has
+- **THEN** the three responses are 401 with the same page and error, naming no application
+
+#### Scenario: Malformed code
+- **WHEN** `/device` is posted `KDRT-WQP`
+- **THEN** the response is 400 with an error saying that a device code is 8 letters, such as `BCDF-GHJK`, and nothing is counted
+
+#### Scenario: Bound to the browser
+- **WHEN** alice posts a right code to `/device`
+- **THEN** the response sets `__Host-idp_device` with `Secure`, `HttpOnly` and `SameSite=Lax`, and no column holds its value in plain text
+
+#### Scenario: Picker after a wrong code
+- **WHEN** a wrong code re-renders `/device` in English
+- **THEN** its "Deutsch" link leads to `/device?lang=de` and carries no code
+
+#### Scenario: Without scripts
+- **WHEN** alice, without scripts, types `KDRT-WQPL` into the first field and leaves the second empty
+- **THEN** the code is accepted
+
+### Requirement: Device confirmation page
+The device confirmation page SHALL be served with status 200 and SHALL show, in its card, the client band, the
+heading "Sign in to" followed by the client's name and "on a device?", which is also its title, the user's
+card as on the consent page, the consent page's rows for every effective scope except `openid`, the sentence
+"Only allow this if you started it yourself, just now, on a device in front of you.", and one form with the
+buttons Deny and Allow side by side, Allow the primary. The form SHALL post to `POST /device/confirm` the
+authorization's id, the session the page was shown to, the effective scopes shown, the answer and the form
+token bound to the browser token. A post SHALL be refused with 403, deciding nothing, when it is
+cross-origin or when the browser holds a valid session for the authorization's client other than the one
+shown; a post whose form token does not match while that session is the one shown SHALL decide nothing and
+redirect with 303 to the confirmation; any other post whose form token does not match SHALL be refused with
+403 as an expired form. Allow SHALL be answered, once approved, with a page saying "Your device is signed in.
+You can close this page."; Deny, once it denied the authorization, with a page saying "Cancelled. Your device was
+not signed in."; an answer for an authorization unknown, expired or no longer pending with a page saying "This
+code has expired or was already used. Start again on your device." The language picker of a page answering a
+post of `/device/confirm` SHALL lead to `/device` with `lang` once the post approved or denied the
+authorization or found it no longer pending, and otherwise to `/device/confirm?id=…` with `lang`; neither SHALL
+carry the form token.
+
+#### Scenario: Page for kubectl
+- **WHEN** the confirmation page is served for `kubectl`'s authorization for `openid offline_access` and alice, display name `Alice Smith`
+- **THEN** the card shows the band for `kubectl`, the heading "Sign in to kubectl on a device?", alice's card with `Alice Smith` and `alice`, the row Stay signed in, the sentence beginning "Only allow this if you started it yourself", Deny and Allow
+
+#### Scenario: Another session
+- **WHEN** alice's confirmation page for `kubectl` is open in one tab, she signs out of `kubectl` and signs in as bob in another, and then chooses Allow in the first
+- **THEN** the post is refused with 403 and the authorization stays pending
+
+#### Scenario: Token stale, session unchanged
+- **WHEN** alice's confirmation page for `kubectl` is open in one tab, she signs in for wiki in another, and then chooses Allow in the first
+- **THEN** nothing is decided and the response redirects with 303 to the confirmation, which shows the page again
+
+#### Scenario: In German
+- **WHEN** the device code page and the confirmation page for `kubectl` are rendered in German
+- **THEN** their headings, the warning, the buttons and every notice are German, and the placeholders are `BCDF` and `GHJK`
+
+#### Scenario: After Allow
+- **WHEN** alice chooses Allow and the authorization is approved
+- **THEN** the page says "Your device is signed in. You can close this page."
 

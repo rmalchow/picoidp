@@ -130,8 +130,10 @@ any other field SHALL be taken from the default theme, and one empty in both SHA
 look. A page SHALL belong to the client named by
 `client_id` on `/oauth2/authorize`; on `/oauth2/consent`, to the `client_id` of the request its sealed
 value carries, when that value authenticates, expired or not; on `/oauth2/logout`, to the audience of a verified `id_token_hint`,
-else to its `client_id`, except a page refusing the hint; on `/login`, `/login/password` and `/login/passkey`, to the
-`client_id` of an accepted return target whose path is `/oauth2/authorize`; on `/signup`, likewise by its
+else to its `client_id`, except a page refusing the hint; on `/device/confirm`, and on the pages answering its form, to the client of its device authorization
+while that is stored and unexpired; on `/login`, `/login/password` and `/login/passkey`, to the
+`client_id` of an accepted return target whose path is `/oauth2/authorize`, or to the client of the device
+authorization of an accepted return target that is such a device confirmation; on `/signup`, likewise by its
 return target; on the second-factor, code and new-password pages, to that of the pending sign-in flow's return
 target; and on the pages
 of a sign-up link, to that of the return target its pending sign-up holds. Any other page, and a page naming no directory
@@ -189,6 +191,10 @@ an internal error, and a page whose themes cannot be read, SHALL be served in th
 #### Scenario: Consent post
 - **WHEN** alice chooses Allow on crm's consent page and the post is answered with the consent page again, or with the 403 page because the gate now refuses
 - **THEN** that page shows crm's theme
+
+#### Scenario: Device sign-in
+- **WHEN** kubectl has a theme, and alice enters a right user code of `kubectl` at `/device` and is sent to `/login?return=/device/confirm?id=…`, then to the confirmation page
+- **THEN** `/device` shows the default theme, and the sign-in page and the confirmation page show kubectl's theme
 
 ### Requirement: Themed pages
 The wordmark SHALL name every page in its title and SHALL be the text alternative of the top bar's logo.
@@ -349,12 +355,11 @@ The idp SHALL serve, without authentication, a font stylesheet at `GET /static/f
 the font files it names under `/static/fonts/`, all embedded in the binary. Every server-rendered page,
 the profile and admin apps and the documentation site SHALL link that stylesheet and SHALL load fonts
 from nowhere else. The stylesheet SHALL declare Roboto Condensed and Noto Sans, each covering Latin,
-Cyrillic, Greek and Vietnamese, Noto Sans Hebrew covering Hebrew, and Noto Sans SC and Noto Sans TC
-covering Chinese, upright with variable weight, each split into files limited to a range of characters
+Cyrillic, Greek and Vietnamese, and Noto Sans Hebrew covering Hebrew, upright with variable weight, each split into files limited to a range of characters
 so that a browser fetches only the files whose characters a page shows. Text SHALL be drawn in the
 first font of the theme, Roboto Condensed unless a theme sets Noto Sans; a character it lacks in Noto
-Sans Hebrew, then Noto Sans SC, then Noto Sans TC, and else in the system's fonts. Korean syllables
-SHALL be left to the system's fonts. The apps SHALL follow the default theme's font. A font file's
+Sans Hebrew, and else in the system's fonts; Chinese, Japanese and Korean SHALL be left to the
+system's fonts. The apps SHALL follow the default theme's font. A font file's
 name SHALL change with its content, and the file SHALL be cacheable for a year as immutable; the
 stylesheet SHALL carry an ETag, be revalidated at each use, and be sent compressed when the request
 accepts gzip. A name naming no font file SHALL be answered with 404.
@@ -369,7 +374,7 @@ accepts gzip. A name naming no font file SHALL be answered with 404.
 
 #### Scenario: Chinese heading
 - **WHEN** crm's heading is `登录到销售系统` and crm's sign-in page is shown
-- **THEN** the heading is drawn in Noto Sans SC, and only the Noto Sans SC files holding its characters are fetched
+- **THEN** the heading is drawn in a font of the system, and no font file is fetched for it
 
 #### Scenario: Hebrew under Noto Sans
 - **WHEN** the default theme has the font `noto-sans` and the heading `כניסה לחשבון`
@@ -390,4 +395,21 @@ accepts gzip. A name naming no font file SHALL be answered with 404.
 #### Scenario: Unknown font file
 - **WHEN** `/static/fonts/nope.woff2` is requested
 - **THEN** the response is 404
+
+### Requirement: Theme texts in every language
+A theme's wordmark, heading and message SHALL be shown as written, in every page language. Where no theme
+sets a heading, the sign-in page's heading SHALL be the catalog's, in the page's language. The built-in
+name `PicoIDP` SHALL be the same in every language.
+
+#### Scenario: Custom heading in a German page
+- **WHEN** the default theme has the heading `Sign in to ACME` and `/login` is rendered in German
+- **THEN** the heading is `Sign in to ACME` and the rest of the page is German
+
+#### Scenario: Built-in heading translated
+- **WHEN** no theme sets a heading and `/login` is rendered in German
+- **THEN** the heading is the German catalog's sign-in heading, not `Sign in`
+
+#### Scenario: Built-in name
+- **WHEN** no theme is stored and `/login` is rendered in German
+- **THEN** the top bar's built-in lockup and the page title name `PicoIDP`
 

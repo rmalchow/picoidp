@@ -10,4 +10,4 @@
 
 - [x] 2.1 `docs/users/theming.md` (Languages)
 - [x] 2.2 `README.md` image size, measured (12.3 MB compressed, amd64); `CHANGELOG.md` Unreleased
-- [ ] 2.3 `development/dev test`, `check`, `ui-check`
+- [x] 2.3 `development/dev test`, `check`, `ui-check`
