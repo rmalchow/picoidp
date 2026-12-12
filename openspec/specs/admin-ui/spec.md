@@ -1363,7 +1363,7 @@ content.
 
 ### Requirement: Pending approvals
 The app SHALL offer a page Pending approvals, and its sidebar entry Approvals with the number waiting when it
-is not zero, exactly when the admin API reports the caller as an approver. The page SHALL list, each in pages, the
+is not zero, exactly when the admin API reports the caller as an approver. The page SHALL list, each in pages with the range shown and the total, the
 users awaiting approval the caller holds `write` on, offering Approve, as the user's Approve… does, and,
 where the caller holds `delete` on the user, Reject, deleting the user after an inline confirmation; and the
 membership requests the caller may decide, each with its user, kind, group, reason as text and time and, for

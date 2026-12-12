@@ -54,7 +54,8 @@ async function shown(signups = [user('nina', ['read', 'write', 'delete']), user(
 
 describe('Approvals', () => {
   it('lists the sign-ups and the group requests', async () => {
-    const { rows, api } = await shown();
+    const { rows, api, el } = await shown();
+    expect([...el.querySelectorAll('.list-foot')].map((f) => f.textContent!.trim())).toEqual(['1–2 of 2', '1–2 of 2']);
     expect(api.search).toHaveBeenCalledWith('', expect.objectContaining({ kinds: ['user'], awaiting: true, permission: 'write' }));
     expect(rows('signups').map((r) => r.querySelector('.chip-name')!.textContent)).toEqual(['nina', 'otto']);
     const [extend, join] = rows('requests');

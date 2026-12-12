@@ -53,6 +53,9 @@ interface Form {
           @if (!signups.items().length && !signups.loading() && !signups.error()) {
             <div class="empty small"><p>No sign-ups await your approval.</p></div>
           }
+          @if (signups.items().length) {
+            <div class="list-foot"><span>{{ signups.from() }}–{{ signups.to() }} of {{ signups.total() }}</span></div>
+          }
         </section>
       }
       <section class="card flush requests">
@@ -98,6 +101,9 @@ interface Form {
         @if (!requests.items().length && requests.loading()) { <p class="loading">Loading…</p> }
         @if (!requests.items().length && !requests.loading() && !requests.error()) {
           <div class="empty small"><p>No group requests await your decision.</p></div>
+        }
+        @if (requests.items().length) {
+          <div class="list-foot"><span>{{ requests.from() }}–{{ requests.to() }} of {{ requests.total() }}</span></div>
         }
       </section>
     </div>
