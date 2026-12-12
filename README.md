@@ -33,7 +33,7 @@ SAML, no federation, no sidecars.
 - **Audit log** of every change, with actor and target.
 - **Configuration as code**: environment variables, plus an optional settings file that pins
   sign-in policy and theming.
-- Image: `harbor.rand0m.me/public/picoidp:<version>` (distroless, about 11 MB to download).
+- Image: `harbor.rand0m.me/public/picoidp:<version>` (distroless, about 12 MB to download).
 - Documentation: served by every instance at `/docs/`; sources in `docs/admin` and `docs/users`.
 
 ## Screenshots

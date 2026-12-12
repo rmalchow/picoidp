@@ -27,7 +27,7 @@ export const FONTS: readonly { value: string; family: string }[] = [
  */
 export function fontStack(font: string): string {
   const head = FONTS.find((f) => f.value === font)?.family ?? 'Roboto Condensed';
-  return `'${head}', 'Noto Sans Hebrew', 'Noto Sans SC', 'Noto Sans TC', system-ui, sans-serif`;
+  return `'${head}', 'Noto Sans Hebrew', system-ui, sans-serif`;
 }
 
 /** The theme's values as a form edits them, and as the preview draws them. */

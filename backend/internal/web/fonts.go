@@ -29,8 +29,8 @@ type fontCredit struct {
 	Text      string `json:"-"` // the licence text
 }
 
-// fontsCSS is fonts.css, its digest and its gzip form, made once at start (Decision 5: 195 KB, of it
-// almost all the Chinese slices' unicode-range lists, about 66 KB compressed).
+// fontsCSS is fonts.css, its digest and its gzip form, made once at start (about 4 KB, under 1 KB
+// compressed, since drop-cjk-fonts).
 var fontsCSS, fontsCSSGzip, fontsCSSDigest = func() ([]byte, []byte, string) {
 	css := mustRead("static/fonts/fonts.css")
 	var b bytes.Buffer

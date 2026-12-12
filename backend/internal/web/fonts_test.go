@@ -26,17 +26,17 @@ func TestFonts(t *testing.T) {
 		css := body(resp)
 		if resp.StatusCode != 200 || resp.Header.Get("Content-Type") != "text/css; charset=utf-8" || resp.Header.Get("Cache-Control") != "no-cache" ||
 			resp.Header.Get("ETag") == "" || resp.Header.Get("Content-Encoding") != "" ||
-			!strings.Contains(css, "--font-sans:var(--font,'Roboto Condensed'),'Noto Sans Hebrew','Noto Sans SC','Noto Sans TC',system-ui,sans-serif") {
+			!strings.Contains(css, "--font-sans:var(--font,'Roboto Condensed'),'Noto Sans Hebrew',system-ui,sans-serif") {
 			t.Fatalf("fonts.css: %d %v", resp.StatusCode, resp.Header)
 		}
-		for _, family := range []string{"Roboto Condensed", "Noto Sans", "Noto Sans Hebrew", "Noto Sans SC", "Noto Sans TC"} {
+		for _, family := range []string{"Roboto Condensed", "Noto Sans", "Noto Sans Hebrew"} {
 			if !strings.Contains(css, "font-family:'"+family+"';") {
 				t.Errorf("fonts.css lacks %s", family)
 			}
 		}
-		// Korean is left to the system: no Hangul syllable in any range.
-		if strings.Contains(css, "U+ac00") || strings.Contains(css, "U+d7a3") {
-			t.Error("fonts.css covers Hangul")
+		// Chinese, Japanese and Korean are left to the system's fonts: no CJK family is embedded.
+		if strings.Contains(css, "Noto Sans SC") || strings.Contains(css, "Noto Sans TC") || strings.Contains(css, "U+4e00") {
+			t.Error("fonts.css covers CJK")
 		}
 		if resp := f.do(t, "GET", "/static/fonts/fonts.css", "", nil, "If-None-Match", resp.Header.Get("ETag")); resp.StatusCode != 304 {
 			t.Errorf("fonts.css revalidated: %d", resp.StatusCode)

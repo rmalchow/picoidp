@@ -6,6 +6,18 @@ All notable changes to PicoIDP are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **A smaller image, about 12 MB instead of 21 MB.** The Chinese fonts (Noto Sans SC and TC) are no longer embedded:
+  Chinese, like Japanese and Korean before, is drawn in the system's fonts, which every desktop and phone ships, in
+  each language's own glyph forms. Latin, Cyrillic, Greek, Vietnamese and Hebrew are unchanged. `/attributions` no
+  longer lists the two fonts.
+
+### Fixed
+
+- **The arm64 image runs on arm64.** v0.6.1's `linux/arm64` images of `picoidp` and `picoidp-rp` carried an amd64
+  binary and failed to start with "exec format error". The Dockerfile now takes the target architecture from BuildKit.
+
 ## [0.6.1] - 2026-12-12
 
 ### Added

@@ -22,11 +22,9 @@ share one top bar: the logo on the left (on a phone the logo alone), and once si
 | Background | Fills the page behind the sign-in card (darkened in dark mode) | PNG, JPEG or WebP, upload ≤ 2 MiB; scaled down to fit 2560 × 1600, stored as JPEG |
 
 **Languages.** Both fonts cover Latin (with Central European and Vietnamese letters), Cyrillic and
-Greek. Hebrew is drawn in Noto Sans Hebrew and Chinese in Noto Sans SC (Simplified) and TC
-(Traditional) whichever font is chosen; a browser downloads only the parts of the fonts a page shows,
-so an English page loads no Hebrew or Chinese font. Shared Chinese characters are drawn in their
-Simplified forms. Japanese text uses Noto Sans SC too (Chinese glyph forms); Korean and other scripts
-use the system's fonts.
+Greek. Hebrew is drawn in Noto Sans Hebrew whichever font is chosen; a browser downloads only the
+parts of the fonts a page shows, so an English page loads no Hebrew font. Chinese, Japanese, Korean
+and other scripts use the system's fonts, which every desktop and phone ships.
 
 Texts are always shown as text: `<b>ACME</b>` appears literally, with the angle brackets. Invisible
 formatting characters (such as right-to-left overrides) are refused.

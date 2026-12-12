@@ -21,19 +21,16 @@ const out = resolve(process.argv[2] ?? join(frontend, '../backend/internal/web/s
 // The scripts both Latin heads cover; devanagari (Noto Sans only) is left out, so both choices
 // cover the same scripts.
 const western = ['latin', 'latin-ext', 'cyrillic', 'cyrillic-ext', 'greek', 'greek-ext', 'vietnamese'];
-const numbered = (s) => /^\d+$/.test(s);
 // In stack order (fonts.css's --font-sans).
 const fonts = [
   { pkg: 'roboto-condensed', family: 'Roboto Condensed', keep: (s) => western.includes(s) },
   { pkg: 'noto-sans', family: 'Noto Sans', keep: (s) => western.includes(s) },
   { pkg: 'noto-sans-hebrew', family: 'Noto Sans Hebrew', keep: (s) => s === 'hebrew' },
-  { pkg: 'noto-sans-sc', family: 'Noto Sans SC', keep: numbered, noHangul: true },
-  { pkg: 'noto-sans-tc', family: 'Noto Sans TC', keep: numbered, noHangul: true },
 ];
 
-// Hangul: SC and TC carry a few dozen syllables, which would draw part of a Korean word in Noto and
-// the rest in a system font; Korean is left to the system wholly (design Decision 3).
-const hangul = [[0x1100, 0x11ff], [0x3130, 0x318f], [0xa960, 0xa97f], [0xac00, 0xd7ff]];
+// Chinese, Japanese and Korean are left to the system's fonts (change drop-cjk-fonts): every
+// desktop and phone ships good ones, drawn in each language's own glyph forms, and embedding Noto
+// Sans SC and TC cost 8.7 MB of a 21 MB image.
 
 const parseRange = (list) =>
   list.split(',').map((r) => {
@@ -42,19 +39,6 @@ const parseRange = (list) =>
   });
 const hex = (n) => n.toString(16);
 const formatRange = (ranges) => ranges.map(([a, b]) => (a === b ? `U+${hex(a)}` : `U+${hex(a)}-${hex(b)}`)).join(',');
-function subtract(ranges, cut) {
-  let res = ranges;
-  for (const [ca, cb] of cut) {
-    res = res.flatMap(([a, b]) => {
-      if (b < ca || a > cb) return [[a, b]];
-      const keep = [];
-      if (a < ca) keep.push([a, ca - 1]);
-      if (b > cb) keep.push([cb + 1, b]);
-      return keep;
-    });
-  }
-  return res;
-}
 
 const faceRe = /\/\* (?<name>[^*]+?) \*\/\s*@font-face \{[^}]*?src: url\(\.\/files\/(?<file>[^)]+)\)[^}]*?unicode-range: (?<range>[^;]+);\s*\}/g;
 
@@ -76,9 +60,7 @@ for (const f of fonts) {
     const { file } = m.groups;
     const slice = file.replace(`${f.pkg}-`, '').replace(/-wght-normal\.woff2$/, '');
     if (!f.keep(slice)) continue;
-    let ranges = parseRange(m.groups.range);
-    if (f.noHangul) ranges = subtract(ranges, hangul);
-    if (ranges.length === 0) continue;
+    const ranges = parseRange(m.groups.range);
     const bytes = readFileSync(join(dir, 'files', file));
     const name = `${f.pkg}-${slice}.${createHash('sha256').update(bytes).digest('hex').slice(0, 8)}.woff2`;
     writeFileSync(join(out, name), bytes);
@@ -91,9 +73,9 @@ for (const f of fonts) {
   if (kept === 0) throw new Error(`${f.pkg}: no slice kept (has wght.css changed?)`);
 }
 // The stack (design Decision 1): the theme stylesheet sets --font for Noto Sans; Roboto Condensed
-// otherwise. Hebrew and Chinese are drawn in Noto whichever font heads it.
+// otherwise. Hebrew is drawn in Noto Sans Hebrew whichever font heads it; other scripts in the system's.
 css.push(
-  ":root{--font-sans:var(--font,'Roboto Condensed'),'Noto Sans Hebrew','Noto Sans SC','Noto Sans TC',system-ui,sans-serif}",
+  ":root{--font-sans:var(--font,'Roboto Condensed'),'Noto Sans Hebrew',system-ui,sans-serif}",
 );
 writeFileSync(join(out, 'fonts.css'), css.join('\n') + '\n');
 writeFileSync(join(out, 'fonts.json'), JSON.stringify(manifest, null, 2) + '\n');
