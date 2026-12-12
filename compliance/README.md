@@ -56,26 +56,29 @@ front- and back-channel logout (not supported).
   suite's redirect URIs (`https://www.certification.openid.net/test/a/<alias>/callback`, and
   `…/post_logout_redirect`). The same `plans/picoidp.json` browser script works there.
 
-## Results (run of 2026-12-12, after `oidc-conformance`)
+## Results (run of 2026-12-12, after `userinfo-hardening`)
 
 The plain run (no shim), with the conformance clients set to not require PKCE, has **no FAILED
-module**: Basic OP 21 PASSED, 6 WARNING, 4 REVIEW, 4 SKIPPED (the `address`, `phone` and "all" scope
+module**: Basic OP 23 PASSED, 4 WARNING, 4 REVIEW, 4 SKIPPED (the `address`, `phone` and "all" scope
 modules, scopes PicoIDP does not offer, and the unsigned request object module, request objects not
 being supported); Config OP PASSED; RP-Initiated
 Logout OP 3 PASSED, 8 REVIEW. The four earlier failures were fixed by the `oidc-conformance` change:
 PKCE per client ("Require PKCE", off only for confidential clients), `POST /oauth2/authorize`,
-`acr_values` as a preference, and a confirmed sign-out for a logout request naming no client.
+`acr_values` as a preference, and a confirmed sign-out for a logout request naming no client. Two
+warnings were fixed by `userinfo-hardening`: the access token in the userinfo POST body
+(`oidcc-userinfo-post-body`) and the access token refused at userinfo once its code is reused
+(`oidcc-codereuse-30seconds`).
 
 - **REVIEW** (a screenshot a human judges, by design): the error pages for a missing response type,
   an unregistered redirect URI (twice), an unregistered or altered post-logout URI, an invalid or
   missing ID token hint; the second sign-in page for `prompt=login` and `max_age=1`; the signed-out
   page ("You have been signed out.") for logout without parameters, without post-logout URI and with
   only `state`.
-- **Warnings** (acceptable for certification, worth a look): access token not revoked when a code is
-  reused (`oidcc-codereuse-30seconds`), `email` in the ID token for `scope=email` (twice), `name`
-  missing from userinfo when requested through `claims` (the parameter is not supported), the access
-  token in the userinfo POST body not accepted, userinfo without every claim of the scopes asked
-  (`oidcc-scope-profile`).
+- **Warnings** (acceptable for certification, kept by decision): `email` in the ID token for
+  `scope=email` (`oidcc-scope-email`, `oidcc-alternate-happy-flow`), `name` missing from userinfo when
+  requested through `claims` (`oidcc-claims-essential`; the parameter is not supported), userinfo
+  without every claim of the `profile` scope (`oidcc-scope-profile`: PicoIDP sends the ones it has
+  data for, `locale` and `updated_at` included, not `gender`, `birthdate`, `website` and the like).
 - Throttle: 30 sign-in starts per minute per client address can also slow a run on the hosted suite.
 - Setup limits: results come from a commit (`REF`), not uncommitted work; consent pages are skipped
   through implicit consent; the instance runs without any second factor.

@@ -338,7 +338,7 @@ SHALL require the same client and the same `redirect_uri`; for a code with a cha
 not require PKCE. It SHALL answer with an access token, an ID token, the token type `Bearer`, the
 lifetime and the granted scope, and a refresh token when the client is allowed `refresh_token`. A failed
 exchange of an issued code, and every exchange after the first, SHALL be refused with `invalid_grant` and
-SHALL revoke the sign-in's refresh token.
+SHALL revoke the sign-in: its refresh token and its access tokens.
 
 #### Scenario: Exchange
 - **WHEN** the client `wiki` posts its code with the right `redirect_uri` and `code_verifier`
@@ -362,7 +362,7 @@ SHALL revoke the sign-in's refresh token.
 
 #### Scenario: Code used twice
 - **WHEN** a code that has been exchanged is posted again
-- **THEN** it is refused with `invalid_grant`, and the refresh token of the first exchange no longer works
+- **THEN** it is refused with `invalid_grant`, the refresh token of the first exchange no longer works, and userinfo answers its access token with 401
 
 ### Requirement: Refresh tokens
 A refresh token SHALL be opaque, carry 256 random bits and be stored only as a hash. Every use SHALL return
@@ -437,7 +437,8 @@ user SHALL carry `iss`, `sub` (the user's id), `aud` (the client id), `iat`, `ex
 client's effective requirement at issue time, the sign-in used a second factor that counts or a passkey
 alone the requirement accepts, and `pwd` otherwise. An ID token SHALL carry the authorization request's
 `nonce`, when it had one, and the claims of the granted scopes. An access token SHALL carry
-`client_id`, `scope` and a unique `jti`, with the header type `at+jwt`. No token SHALL carry the kind
+`client_id`, `scope` and a unique `jti`, with the header type `at+jwt`; a user's access token SHALL also
+carry `grant_ref`, a keyed hash naming its sign-in, from which the sign-in's id SHALL NOT be derivable. No token SHALL carry the kind
 of a passkey answer or the factor kinds by their names.
 
 #### Scenario: Sign-in with a passkey
@@ -468,10 +469,15 @@ of a passkey answer or the factor kinds by their names.
 - **WHEN** the authorization request carried `nonce=n-0S6_WzA2Mj`
 - **THEN** the ID token from the code exchange carries `nonce` `n-0S6_WzA2Mj`
 
+#### Scenario: Grant reference
+- **WHEN** a code is exchanged for alice and the access token is refreshed
+- **THEN** both access tokens carry the same `grant_ref`, and the ID tokens carry none
+
 ### Requirement: Claims by scope
 The claims SHALL be fixed by scope, with no per-client mapping. `openid` SHALL give `sub`. `profile` SHALL
-give `name`, `preferred_username`, `given_name` and `family_name` when set, and `picture`, the absolute URL
-of the user's avatar, when the user has one. `email` SHALL give `email` and `email_verified`, the
+give `name`, `preferred_username`, `given_name` and `family_name` when set, `picture`, the absolute URL
+of the user's avatar, when the user has one, `locale`, the user's language tag, when the user has one, and
+`updated_at`, the time of the user's last update in seconds since the epoch. `email` SHALL give `email` and `email_verified`, the
 latter true exactly when the user's email is verified. `groups`
 SHALL give `groups` when the client sends groups, and no `groups` claim otherwise: the groups the user is a
 member of, without expired memberships, limited to the groups the client lists as principals, each named by
@@ -505,6 +511,14 @@ its name or, if the client chooses, by its path of folder names.
 - **WHEN** alice is in `wiki-editors`, `wiki` lists it and does not send groups, and the scope includes `groups`
 - **THEN** the ID token has no `groups` claim
 
+#### Scenario: Locale and update time
+- **WHEN** alice's language is `de` and the scope includes `profile`
+- **THEN** the ID token and userinfo carry `locale` `de` and `updated_at` the seconds of her last update
+
+#### Scenario: No locale
+- **WHEN** alice has no language and the scope includes `profile`
+- **THEN** userinfo carries `updated_at` and no `locale`
+
 ### Requirement: Signing keys
 Signing keys SHALL be RSA keys of 2048 bits whose private part is stored only encrypted under the key
 encryption key, bound to its key id. Each key SHALL sign during one 30-day window of a fixed schedule
@@ -527,11 +541,14 @@ SHALL publish the public part of every published key, and nothing else.
 - **THEN** one key exists for the current window
 
 ### Requirement: UserInfo
-`GET` and `POST /oauth2/userinfo` with an access token in the `Authorization: Bearer` header SHALL return
-`sub` and the claims of the token's scopes, read from the directory at the time of the request. A missing,
-invalid or expired token, a token issued by client credentials, a token whose client no longer exists, was
-created after the token was issued or allows neither `authorization_code` nor the device grant, an inactive user and a user
-the client no longer admits SHALL be answered with 401 and `WWW-Authenticate: Bearer error="invalid_token"`.
+`GET` and `POST /oauth2/userinfo` SHALL take an access token in the `Authorization: Bearer` header or, on a
+`POST` with a form-encoded body, in its `access_token` parameter, and SHALL return `sub` and the claims of
+the token's scopes, read from the directory at the time of the request. A token given both ways SHALL be
+answered with 400 and `invalid_request`; the query string SHALL NOT be read. A missing, invalid or
+expired token, a token issued by client credentials, a token whose sign-in no longer exists, a token whose client
+no longer exists, was created after the token was issued or allows neither `authorization_code` nor the
+device grant, an inactive user and a user the client no longer admits SHALL be answered with 401 and
+`WWW-Authenticate: Bearer error="invalid_token"`.
 
 #### Scenario: Disabled user
 - **WHEN** alice's account is disabled and `wiki` calls userinfo with her unexpired access token
@@ -540,6 +557,22 @@ the client no longer admits SHALL be answered with 401 and `WWW-Authenticate: Be
 #### Scenario: Device-only client
 - **WHEN** `kubectl`, allowed only the device grant and `refresh_token`, calls userinfo with alice's unexpired access token
 - **THEN** the response is 200 with her claims
+
+#### Scenario: Token in the body
+- **WHEN** `wiki` posts `access_token=<alice's access token>` as `application/x-www-form-urlencoded` to userinfo
+- **THEN** the response is 200 with her claims
+
+#### Scenario: Token given twice
+- **WHEN** `wiki` posts `access_token` in the body and also sends the `Authorization: Bearer` header
+- **THEN** the response is 400 with `invalid_request`
+
+#### Scenario: Token in the query string
+- **WHEN** `wiki` calls `GET /oauth2/userinfo?access_token=<alice's access token>` without a header
+- **THEN** the response is 401 with `error="invalid_token"`
+
+#### Scenario: Signed out
+- **WHEN** alice signs out of the browser in which she signed in to `wiki`, and `wiki` calls userinfo with her unexpired access token
+- **THEN** the response is 401 with `error="invalid_token"`
 
 ### Requirement: Revocation
 `POST /oauth2/revoke` SHALL revoke the sign-in of a refresh token presented by the client it was issued to,
@@ -554,7 +587,7 @@ or replaced token, another client's token and an access token.
 `POST /oauth2/introspect` SHALL be available to confidential clients only. It SHALL answer `active: true`
 with `sub`, `client_id`, `scope`, `exp`, `iat` and `token_type` for an unexpired access token of the idp and
 for a refresh token of the calling client, after checking the user's activity and admission as at a
-refresh and that the token's client still exists, was created before the token and still allows the grant
+refresh, for a user's access token that its sign-in still exists, and that the token's client still exists, was created before the token and still allows the grant
 type the token came from: `client_credentials` for a machine's access token, `authorization_code` or the
 device grant for a user's access token, `refresh_token` for a refresh token; for every other token it SHALL
 answer `{"active": false}` and nothing else.
@@ -570,6 +603,10 @@ answer `{"active": false}` and nothing else.
 #### Scenario: Access token of a device client
 - **WHEN** `wiki-api` introspects alice's valid access token issued to `kubectl`, allowed only the device grant and `refresh_token`
 - **THEN** the response has `active` `true` and `client_id` `kubectl`
+
+#### Scenario: Sign-in revoked
+- **WHEN** `wiki` revokes alice's refresh token and `wiki-api` introspects an access token of the same sign-in
+- **THEN** the response is exactly `{"active": false}`
 
 ### Requirement: RP-initiated logout
 `GET /oauth2/logout` SHALL take an optional `id_token_hint`, `client_id`, `post_logout_redirect_uri` and
