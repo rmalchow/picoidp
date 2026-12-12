@@ -51,7 +51,8 @@
   <li>One audit action, <code>remember.mismatch</code>, carrying no property values or hashes.</li>
   <li>One mail template, <code>remember-ended</code>: the user's remembered sign-in on a device ended because the device
     looked different.</li>
-  <li>One key encryption key purpose, <code>idp/remember-device</code>, for the keyed hash.</li>
+  <li>One table, <code>known_networks</code> (user, network hash, last used).</li>
+  <li>One key encryption key purpose, <code>idp/remember-device</code>, for both keyed hashes.</li>
 </ul>
 
 <h2>Additional deployments</h2>
@@ -150,21 +151,37 @@ the copy gets the sign-in page and has to know her password and her second facto
 <p>Natural changes break it too: a trip to New York (time zone), a new laptop, a dual-GPU laptop on the other card.
 Each costs one full sign-in and one mail, which is accepted.</p>
 
-<h3>The network, as a second mismatch signal (owner, 2026-12-12)</h3>
+<h3>Known networks: a second mismatch signal (owner, 2026-12-12)</h3>
 <ul>
-  <li>The server, not the browser, sees the client address (after <code>IDP_TRUSTED_PROXIES</code>), so the network
-    cannot be part of the browser's hash. A second column, <code>remembered_sign_ins.network_hash</code> (not null):
-    <code>HMAC-SHA-256(key for idp/remember-device, row id ‖ "net" ‖ prefix)</code>, where the prefix is the IPv4
-    /24 or the IPv6 /48 of the address the remembered sign-in was made from (<code>203.0.113.0/24</code>,
-    <code>2001:db8:4::/48</code>). Never the address itself.</li>
-  <li>At a resume, after the signature and in the same step as the device check: a resume from another prefix is a
-    mismatch, with the same consequences (ends, audit, mail, sign-in page). The audit event says which check failed
-    (<code>device</code>, <code>network</code> or both) and nothing else.</li>
-  <li>The owner chose this knowing the cost: a laptop moving between home, office and a phone's hotspot, a mobile
-    carrier changing addresses, and a dual-stack network answering once over IPv4 and once over IPv6 each end the
-    remembered sign-in, with a sign-in and a mail. On a desktop at one place it costs nothing; on a roaming laptop it
-    can be daily. Revisit if that is too often.</li>
-  <li>It also stops the careful attacker who fakes the device values, unless they work from the victim's network.</li>
+  <li><strong>Per user, not per remembered sign-in.</strong> Each user has a list of known networks. A resume passes
+    the network check when it comes from <em>any</em> of them, and fails when it comes from none. So a laptop that
+    moves between home, the office and a phone's hotspot is fine once each of those is known.</li>
+  <li><strong>A network</strong> is the IPv4 /24 or the IPv6 /48 of the client address the server sees (after
+    <code>IDP_TRUSTED_PROXIES</code>): <code>203.0.113.0/24</code>, <code>2001:db8:4::/48</code>. Stored only as
+    <code>HMAC-SHA-256(key for idp/remember-device, user id ‖ "net" ‖ prefix)</code>: never the address, never the
+    prefix, and equal networks of two users do not give equal hashes.</li>
+  <li><strong>What makes a network known:</strong> every completed sign-in that is not a resume (password, mail code,
+    passkey, with whatever second factor the requirement asks) adds the network it came from, or refreshes it.
+    A resume that passes refreshes the network it came from. A step-up refreshes nothing.</li>
+  <li><strong>What makes it unknown again:</strong> 30 days without use (the same span as a remembered sign-in, one
+    number instead of two; the owner floated 14); every credential change that ends the remembered sign-ins (a
+    thief who signed in with a stolen password from their network loses it with the password); a cap of 20 per
+    user, the least recently used dropped first.</li>
+  <li><strong>At a resume</strong>, after the signature and together with the device check: the device must match
+    the remembered sign-in, and the network must be known. Either failing is a mismatch: the remembered sign-in
+    ends, <code>remember.mismatch</code> is audited naming which check failed (<code>device</code>,
+    <code>network</code> or both) and nothing else, the user is mailed, the browser gets the sign-in page. Signing in
+    there makes the network known, and ticking "Remember me" again remembers the browser.</li>
+  <li><strong>Data:</strong> a table <code>known_networks</code> (user, network hash, last used), unique per user and
+    hash, deleted with the user and by the periodic purge once 30 days unused.</li>
+  <li>Worked example: alice signs in at home on Monday (home known) and ticks "Remember me". On Tuesday her laptop
+    resumes in the office: unknown network, so the remembered sign-in ends, she gets a mail, signs in once (office
+    known) and ticks "Remember me". From then on home and office both resume silently; a café she visits once costs
+    one sign-in and a mail. An infostealer's copy resuming from abroad fails on the network even if it fakes the
+    device values.</li>
+  <li>Cost, accepted by the owner: the first visit to each network within 30 days costs a sign-in and a mail; a
+    mobile carrier that changes the /24 often (carrier-grade NAT) can cost more. A dual-stack network counts as two
+    networks (its /24 and its /48), each learned on first use.</li>
 </ul>
 
 <h3>A new browser key at every "Remember me"</h3>
@@ -249,7 +266,8 @@ Each costs one full sign-in and one mail, which is accepted.</p>
   <li><strong>The time zone is in.</strong> It breaks on every trip, but it is also the property an attacker's machine
     most often gets wrong.</li>
   <li><strong>The user is mailed on a mismatch</strong> (above), not only audited.</li>
-  <li><strong>The network is a mismatch signal too</strong> (above), with its cost accepted.</li>
+  <li><strong>Known networks are a mismatch signal too</strong>, kept per user (any known network passes), 30 days
+    without use (above), with their cost accepted.</li>
   <li><strong>Fewer mail codes on a known browser</strong> is not part of this: a separate proposal, once this one is
     in.</li>
 </ul>

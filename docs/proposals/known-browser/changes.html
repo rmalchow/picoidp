@@ -43,9 +43,10 @@
     <li><code>remembered_sign_ins.device_hash</code> (not null): <code>HMAC-SHA-256</code> of row id ‖ <code>device</code>
       under the key encryption key's new purpose <code>idp/remember-device</code>. The migration deletes every
       remembered sign-in first, in all three dialects.</li>
-    <li><code>remembered_sign_ins.network_hash</code> (not null): the keyed hash of the IPv4 /24 or IPv6 /48 the
-      remembered sign-in was made from; a resume from another prefix is a mismatch like a device mismatch, the audit
-      event naming which check failed.</li>
+    <li><code>known_networks</code> (user, keyed hash of the IPv4 /24 or IPv6 /48, last used): every completed sign-in
+      but a resume or step-up adds or refreshes its network; a passing resume refreshes it; 30 days unused, a
+      credential change ending remembered sign-ins, or the cap of 20 forget it. A resume from no known network is a
+      mismatch like a device mismatch, the audit event naming which check failed.</li>
     <li>Making without a well-formed <code>device</code>: nothing is remembered. Resume, in order: signature, then
       device; a missing, malformed or different <code>device</code> ends the remembered sign-in,
       <code>remember.mismatch</code> is audited (no values, no hashes), the user is mailed (<code>remember-ended</code>),
