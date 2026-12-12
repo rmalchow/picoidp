@@ -6,6 +6,8 @@ All notable changes to PicoIDP are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-12
+
 ### Added
 
 - **Group requests in My profile.** A new section **Groups** lists **Your groups**, with their end dates and
@@ -15,7 +17,7 @@ All notable changes to PicoIDP are recorded here. The format follows
   `membership-request`, never carrying the reason) and the requester learns the outcome (`membership-decided`).
   The audit log records `membership.request`, `.withdraw`, `.approve` and `.decline`. The database gains one
   table (migration 00011).
-- **Pending approvals in the admin app.** One page, under Overview in the sidebar with the number waiting, for
+- **Pending approvals in the admin app.** One page, under Overview in the sidebar ("Approvals") with the number waiting, for
   everyone who may approve anything: sign-ups awaiting approval (Approve, Reject) and group requests (Approve…
   with an end date, prefilled for an extension with the current one plus the membership's last term; Decline).
   The Overview shows the number waiting. New admin API: `GET /api/approvals`, `GET /api/requests`,
@@ -46,9 +48,12 @@ All notable changes to PicoIDP are recorded here. The format follows
   wordmark's capitals, and a wordmark's descenders are no longer cut.
 - **My profile's Groups is two lists**: **Your groups** and **Available groups** are tabs, each with the admin
   app's search, page buttons and page size (10 a page at first), every group shown with its folders and description; **Apply**,
-  **Request extension** and **Withdraw** are quiet row actions. `GET /api/me/groups` is paged and searched like
+  **Request extension** and **Withdraw** are icons. `GET /api/me/groups` is paged and searched like
   `/available` (`q`, `after`, `limit`, answering `{items, next, total}`), and both lists' items carry `path`, the
   folders above the group. My apps, Groups, Profile and Security now each start with one headline in one style.
+- **Row actions are faint until the row is hovered** in the admin app and My profile; approve and apply show
+  as a green tick or plus, reject, decline and remove as a red cross, on a coloured bubble once the row is hovered.
+  An inline confirmation takes the keyboard focus on Cancel and closes on Escape.
 - **Approval mails share one hourly limit**: an approver gets at most one mail an hour about sign-ups and group
   requests together, and the sign-up approval mail now links to Pending approvals instead of the Users list.
 
