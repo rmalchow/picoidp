@@ -108,17 +108,24 @@ func TestSecondFactorKinds(t *testing.T) {
 		if err := f.gdb.Create(&totpSecret{UserID: f.alice.ID, Secret: "x", CreatedAt: f.s.ts()}).Error; err != nil {
 			t.Fatal(err)
 		}
+		// alice's passkeys: one never used, one used; the latest use is the one reported.
 		f.insertPasskey(t, f.alice.ID, "key 1")
-		f.insertPasskey(t, f.alice.ID, "key 2")
+		k2 := f.insertPasskey(t, f.alice.ID, "key 2")
 		f.insertPasskey(t, keysOnly, "key")
+		used := f.s.ts().Add(-time.Hour)
+		if err := f.gdb.Model(&Passkey{}).Where("id = ?", k2.ID).Update("last_used_at", used).Error; err != nil {
+			t.Fatal(err)
+		}
 		got, err := f.s.SecondFactors(ctx, []uuid.UUID{f.alice.ID, keysOnly, none})
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := map[uuid.UUID]Factors{f.alice.ID: {TOTP: true, Passkeys: 2}, keysOnly: {Passkeys: 1}}
+		want := map[uuid.UUID]Factors{f.alice.ID: {TOTP: true, Passkeys: 2, PasskeysUsedAt: &used}, keysOnly: {Passkeys: 1}}
 		for id, w := range want {
-			if got[id] != w {
-				t.Errorf("%v: %+v, want %+v", id, got[id], w)
+			g := got[id]
+			if g.TOTP != w.TOTP || g.Passkeys != w.Passkeys || (g.PasskeysUsedAt == nil) != (w.PasskeysUsedAt == nil) ||
+				g.PasskeysUsedAt != nil && !g.PasskeysUsedAt.Equal(*w.PasskeysUsedAt) || g.TOTPUsedAt != nil {
+				t.Errorf("%v: %+v, want %+v", id, g, w)
 			}
 		}
 		if len(got) != 2 || got[none].Any() {

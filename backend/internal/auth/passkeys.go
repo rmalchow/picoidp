@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -18,6 +19,7 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
+	"gitlab.rand0m.me/share/idp/backend/internal/db"
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
 )
 
@@ -299,40 +301,46 @@ func (s *Service) RemovePasskey(ctx context.Context, cur *Current, id uuid.UUID)
 	return err
 }
 
-// Factors are the kinds of second factor a user has: never a secret, id or name.
+// Factors are the kinds of second factor a user has and when they were last used: never a secret,
+// id or name. TOTPUsedAt is TOTPUsedAt's reading of the secret; PasskeysUsedAt the latest use among
+// the passkeys. Either is nil while unused.
 type Factors struct {
-	TOTP     bool `json:"totp"`
-	Passkeys int  `json:"passkeys"`
+	TOTP           bool       `json:"totp"`
+	Passkeys       int        `json:"passkeys"`
+	TOTPUsedAt     *time.Time `json:"totp_used_at"`
+	PasskeysUsedAt *time.Time `json:"passkeys_used_at"`
 }
 
 // Any reports whether there is a second factor at all.
 func (f Factors) Any() bool { return f.TOTP || f.Passkeys > 0 }
 
 // SecondFactors reports, for each of the users, whether they have a TOTP secret and how many
-// passkeys; a user without either is absent (the zero Factors).
+// passkeys, with their last uses; a user without either is absent (the zero Factors).
 func (s *Service) SecondFactors(ctx context.Context, userIDs []uuid.UUID) (map[uuid.UUID]Factors, error) {
 	out := map[uuid.UUID]Factors{}
 	if len(userIDs) == 0 {
 		return out, nil
 	}
 	gdb := s.db.WithContext(ctx)
-	var totp []uuid.UUID
-	if err := gdb.Model(&totpSecret{}).Where("user_id IN ?", userIDs).Pluck("user_id", &totp).Error; err != nil {
+	var totp []totpSecret
+	if err := gdb.Select("user_id, last_step, created_at").Where("user_id IN ?", userIDs).Find(&totp).Error; err != nil {
 		return nil, err
 	}
-	for _, id := range totp {
-		out[id] = Factors{TOTP: true}
+	for _, t := range totp {
+		out[t.UserID] = Factors{TOTP: true, TOTPUsedAt: TOTPUsedAt(t.LastStep, t.CreatedAt)}
 	}
-	var keys []struct {
-		UserID uuid.UUID
-		N      int
-	}
-	if err := gdb.Model(&Passkey{}).Select("user_id, COUNT(*) AS n").Where("user_id IN ?", userIDs).Group("user_id").Scan(&keys).Error; err != nil {
+	// Rows, not COUNT and MAX: SQLite gives MAX of a time as text (at most 20 passkeys a user).
+	var keys []Passkey
+	if err := gdb.Select("user_id, last_used_at").Where("user_id IN ?", userIDs).Find(&keys).Error; err != nil {
 		return nil, err
 	}
 	for _, k := range keys {
 		f := out[k.UserID]
-		f.Passkeys = k.N
+		f.Passkeys++
+		if k.LastUsedAt != nil && (f.PasskeysUsedAt == nil || k.LastUsedAt.After(*f.PasskeysUsedAt)) {
+			u := db.UTC(*k.LastUsedAt)
+			f.PasskeysUsedAt = &u
+		}
 		out[k.UserID] = f
 	}
 	return out, nil

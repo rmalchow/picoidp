@@ -291,8 +291,8 @@ request:
 ### Requirement: Browsing
 `GET /api/objects/{id}` SHALL return the object's attributes and the folders above it, from the root down.
 A user SHALL be returned with whether the user is active, when it was approved or that it awaits approval,
-whether its email is verified, whether it has a second factor, whether it has a TOTP secret and how many
-passkeys it has, and never a
+whether its email is verified, its last sign-in, whether it has a second factor, whether it has a TOTP secret
+and its last use, how many passkeys it has and the latest use among them, and never a
 factor's secret, identifier, name or key; and a client with its
 settings, and never its principals, its secret or its secret hash. A folder's contents SHALL be listed
 through the search, a client's principals through their listing.
@@ -312,6 +312,14 @@ through the search, a client's principals through their listing.
 #### Scenario: Factors of a user
 - **WHEN** carol, holding `read` on walter, who has a TOTP secret and two passkeys, requests walter
 - **THEN** the response gives him with a second factor, a TOTP secret and two passkeys, and no passkey's name, id or key
+
+#### Scenario: Last uses of a user
+- **WHEN** an administrator requests walter, who last signed in on 2026-12-11, last used his TOTP on 2026-12-10 and his passkeys on 2026-12-09 and 2026-12-11
+- **THEN** the response gives his last sign-in as 2026-12-11, his TOTP's last use as 2026-12-10 and his passkeys' latest use as 2026-12-11
+
+#### Scenario: Never signed in
+- **WHEN** an administrator requests nina, who has never signed in
+- **THEN** the response gives no last sign-in
 
 #### Scenario: Unverified email
 - **WHEN** an administrator requests dave, whom an administrator created and who has not yet verified his email
@@ -581,7 +589,8 @@ with 404 when it is not listed. Both SHALL answer with the client.
 ### Requirement: Search
 `GET /api/search` SHALL list the folders, users, groups and clients on which the caller holds
 `permission`, `read` when it is not given, each with the readable folders above it and its listed
-attributes (name; a user's display name, email, email verification, state, avatar and second factors; a
+attributes (name; a user's display name, email, email verification, state, avatar, last sign-in and second factors with
+their last uses; a
 group's description; a client's display name, launch URL and logo), as a listing paged by
 the listing cursor, `{items, next, total}`, `limit` being 0 to 200, 0 returning only the total. Objects
 outside that SHALL be neither listed nor counted; a caller who holds no ACL entry SHALL find nothing; the

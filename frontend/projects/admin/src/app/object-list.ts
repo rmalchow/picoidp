@@ -7,7 +7,7 @@ import { debounced } from './debounce';
 import { Chip, marksOf } from './chip';
 import { Pager } from './pager';
 import { Paging } from './paging';
-import { KIND_ICON, PLURAL, TITLE, UNVERIFIED, displayName, factorPills, unverified } from './rules';
+import { KIND_ICON, PLURAL, TITLE, UNVERIFIED, day, displayName, factorPills, lastSignIn, localTime, unverified } from './rules';
 
 const PLACEHOLDER: Record<Kind, string> = {
   user: 'Search by username, email or name…',
@@ -55,11 +55,13 @@ const PLACEHOLDER: Record<Kind, string> = {
       </div>
       @if (paging.error(); as e) { <p class="kit-msg bad card-pad" role="alert">{{ e }}</p> }
       @if (paging.items().length) {
-        <div class="list-head" aria-hidden="true"><span>{{ kind() === 'user' ? 'Name and email' : 'Name' }}</span><span>Folder</span><span>Status</span><span></span></div>
+        <div class="list-head" [class.users]="kind() === 'user'" aria-hidden="true">
+          <span>{{ kind() === 'user' ? 'Name and email' : 'Name' }}</span><span>Folder</span><span>Status</span>@if (kind() === 'user') { <span>Last sign-in</span> }<span></span>
+        </div>
       }
       <ul class="rows">
         @for (o of paging.items(); track o.id) {
-          <li class="row lrow">
+          <li class="row lrow" [class.users]="kind() === 'user'">
             <idp-chip class="c-name" [obj]="o" size="list" [showPath]="false" [showMarks]="false" />
             <span class="c-path">
               @for (f of o.path ?? []; track f.id; let last = $last) {
@@ -71,6 +73,9 @@ const PLACEHOLDER: Record<Kind, string> = {
               @for (p of factorPills(o); track p) { <span class="pill">{{ p }}</span> }
               @if (unverified(o)) { <span class="pill warn" [title]="unverifiedPill.why">{{ unverifiedPill.text }}</span> }
             </span>
+            @if (kind() === 'user') {
+              <span class="c-seen"><span class="c-label">Last sign-in </span>@if (lastSignIn(o); as t) { <time [attr.datetime]="t" [title]="localTime(t)">{{ day(t) }}</time> } @else { <em>never</em> }</span>
+            }
             <span class="c-act row-actions">
               <a class="icon-btn" [routerLink]="['/objects', o.id, 'attributes']" [attr.aria-label]="'Open ' + name(o)" title="Open"><idp-icon name="chevron-right" /></a>
             </span>
@@ -117,6 +122,9 @@ export class ObjectList {
   protected readonly mayCreate = signal(false);
   protected readonly marks = marksOf;
   protected readonly factorPills = factorPills;
+  protected readonly day = day;
+  protected readonly lastSignIn = lastSignIn;
+  protected readonly localTime = localTime;
   protected readonly unverified = unverified;
   protected readonly unverifiedPill = UNVERIFIED;
   protected readonly title = computed(() => TITLE[this.kind()]);

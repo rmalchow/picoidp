@@ -589,7 +589,7 @@ The Users, Groups, Clients and Folders sections SHALL list the readable objects 
 chips, in pages by the admin API's cursor, with the number of matching objects and a search field querying
 while the administrator types; the Users section SHALL hide inactive users unless asked to include them, and SHALL offer a filter
 listing only the users awaiting approval. Each listed user SHALL show whether it has TOTP and how many passkeys, and an "Unverified" mark when its email is
-not verified.
+not verified; the Users section SHALL show each user's last sign-in day in a column of its own, "never" for none.
 The search text and filters SHALL be part of the URL. Each section SHALL offer, in its headline, the create
 page of its kind, and only when the caller holds `create` on some folder.
 
@@ -624,6 +624,10 @@ page of its kind, and only when the caller holds `create` on some folder.
 #### Scenario: Unverified in the list
 - **WHEN** an administrator opens Users while dave's email is not verified and alice's is
 - **THEN** dave's row shows Unverified and alice's row does not
+
+#### Scenario: Last sign-in in the list
+- **WHEN** an administrator opens Users while alice last signed in on 2026-12-11 and nina never did
+- **THEN** alice's row reads 2026-12-11 under "Last sign-in" and nina's reads never
 
 ### Requirement: Overview
 The Overview, the app's landing page, SHALL show each of the caller's roots as an entity chip with the
@@ -871,8 +875,9 @@ read-only. A list of values SHALL be shown one value per row beside its label; e
 removing each row and SHALL end the list with a row adding a value. A user's attributes SHALL be grouped
 under Identity and Account. Whether a user has a second factor SHALL be shown as a mark beside the user's
 name and in the user's Sign-in section, each also showing whether the user has TOTP and how many
-passkeys. The Sign-in section SHALL show one row each for the email (whether it is verified and, while
-the code window is open, until when), the password (set or none), the second factors, and, for a user
+passkeys. The Sign-in section SHALL show one row each for the last sign-in (date and time, or never), the email (whether it is verified and, while
+the code window is open, until when), the password (set or none), the second factors with the last use of the TOTP and the latest use of the
+passkeys where there is one, and, for a user
 without a password, sending a sign-in, each row carrying its action. A user whose email is not verified SHALL carry an "Unverified" mark beside
 its name and beside its email; the app SHALL offer no way to mark an email verified.
 
@@ -899,6 +904,10 @@ its name and beside its email; the app SHALL offer no way to mark an email verif
 #### Scenario: Factors told apart
 - **WHEN** an administrator opens walter, who has an authenticator app and two passkeys
 - **THEN** his name carries the marks 2FA, TOTP and Passkey ×2, and his Sign-in section names an authenticator app and 2 passkeys
+
+#### Scenario: Last uses shown
+- **WHEN** an administrator opens walter, who last signed in at 2026-12-11 08:15:00, last used his authenticator app on 2026-12-10 and has two passkeys never used
+- **THEN** his Sign-in section shows the last sign-in 2026-12-11 08:15:00, and the second factors as an authenticator app used 2026-12-10 and 2 passkeys, without a use for the passkeys
 
 #### Scenario: Unverified email
 - **WHEN** an administrator holding `write` on dave, whose email is not verified, opens and edits dave

@@ -141,4 +141,13 @@ describe('factorPills and factorWords', () => {
     expect(factorWords(f(true, 2))).toBe('Authenticator app (TOTP) and 2 passkeys.');
     expect(factorWords(f(false, 0))).toBe('');
   });
+
+  it('add the last uses where there are any', () => {
+    const used = (totp_used_at: string | null, passkeys: number, passkeys_used_at: string | null) =>
+      ({ factors: { totp: true, passkeys, totp_used_at, passkeys_used_at } });
+    expect(factorWords(used('2026-12-10T12:00:00Z', 0, null))).toBe('Authenticator app (TOTP), used 2026-12-10.');
+    expect(factorWords(used('2026-12-10T12:00:00Z', 2, '2026-12-11T12:00:00Z'))).toBe('Authenticator app (TOTP), used 2026-12-10, and 2 passkeys, last used 2026-12-11.');
+    expect(factorWords(used(null, 1, '2026-12-11T12:00:00Z'))).toBe('Authenticator app (TOTP) and 1 passkey, used 2026-12-11.');
+    expect(factorWords(used('2026-12-10T12:00:00Z', 2, null))).toBe('Authenticator app (TOTP), used 2026-12-10, and 2 passkeys.');
+  });
 });

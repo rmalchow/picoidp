@@ -162,13 +162,24 @@ export function unverified(o: object): boolean {
   return (o as { email_verified?: boolean }).email_verified === false;
 }
 
-/** The kinds in words, for the Second factor section: "Authenticator app (TOTP) and 2 passkeys."; "" without factors. */
+/**
+ * The kinds in words with their last uses, for the Second factor section: "Authenticator app (TOTP), used
+ * 2026-12-10, and 2 passkeys, last used 2026-12-11."; an unused factor without a use; "" without factors.
+ */
 export function factorWords(o: object): string {
   const f = (o as { factors?: Factors }).factors;
   if (!f) return '';
-  const parts = f.totp ? ['Authenticator app (TOTP)'] : [];
-  if (f.passkeys) parts.push(f.passkeys === 1 ? '1 passkey' : `${f.passkeys} passkeys`);
-  return parts.length ? words(parts) + '.' : '';
+  const parts = f.totp ? ['Authenticator app (TOTP)' + (f.totp_used_at ? `, used ${day(f.totp_used_at)},` : '')] : [];
+  if (f.passkeys) {
+    const used = f.passkeys_used_at ? `, ${f.passkeys === 1 ? '' : 'last '}used ${day(f.passkeys_used_at)}` : '';
+    parts.push((f.passkeys === 1 ? '1 passkey' : `${f.passkeys} passkeys`) + used);
+  }
+  return parts.length ? words(parts).replace(/,$/, '') + '.' : '';
+}
+
+/** A listed or opened user's last sign-in, `null` for none or for another kind. */
+export function lastSignIn(o: object): string | null {
+  return (o as { last_sign_in_at?: string | null }).last_sign_in_at ?? null;
 }
 
 /** A list as words: "a", "a and b", "a, b and c" (or "or"). */

@@ -96,7 +96,7 @@ const mailClean = (v: string): string => v.toLowerCase().replace(/[^23456789abcd
               @if (done()?.row === 'add-totp') { <ng-container [ngTemplateOutlet]="doneBox" /> }
               @if (m.totp; as t) {
                 <div class="item">
-                  <div>Authenticator <span class="muted small">· second factor · added {{ t.created_at | date: 'mediumDate' }}</span></div>
+                  <div>Authenticator <span class="muted small">· second factor · @if (t.last_used_at) { used {{ t.last_used_at | date: 'mediumDate' }} } @else { added {{ t.created_at | date: 'mediumDate' }} }</span></div>
                   <button type="button" class="ib del" aria-label="Remove the authenticator app" title="Remove" [class.hold]="rowOpen() === 'totp'" (click)="start({ kind: 'remove', what: 'totp' })" [disabled]="busy()"><idp-icon name="delete" /></button>
                 </div>
                 @if (rowOpen() === 'totp') { <ng-container [ngTemplateOutlet]="form" /> }

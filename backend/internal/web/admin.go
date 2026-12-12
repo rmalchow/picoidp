@@ -242,7 +242,8 @@ func avatarURL(id uuid.UUID, digest string) *string {
 // rowsOf renders objects by their list records (object-query design.md Decisions 1, 16): id,
 // kind, name and the caller's permissions always (empty when it holds none); the readable folders
 // above and the listed attributes only when the caller can read the object. Batched: one
-// Effective, one folder-name read, and per page the users' avatar digests and second factors.
+// Effective, one folder-name read, and per page the users' avatar digests, second factors and last
+// sign-ins.
 func (h *handler) rowsOf(ctx context.Context, a adm, items []directory.Item) ([]map[string]any, error) {
 	var paths []string
 	seen := map[string]bool{}
@@ -280,6 +281,10 @@ func (h *handler) rowsOf(ctx context.Context, a adm, items []directory.Item) ([]
 	if err != nil {
 		return nil, err
 	}
+	signIns, err := h.auth.LastSignIns(ctx, userIDs)
+	if err != nil {
+		return nil, err
+	}
 	now := time.Now()
 	out := make([]map[string]any, 0, len(items))
 	for _, it := range items {
@@ -302,6 +307,10 @@ func (h *handler) rowsOf(ctx context.Context, a adm, items []directory.Item) ([]
 			o["username"], o["email"], o["email_verified"], o["display_name"] = it.Name, it.Address, it.EmailVerified, it.DisplayName
 			o["avatar_url"], o["factors"], o["second_factor"] = avatarURL(it.ID, digests[it.ID]), f, f.Any()
 			o["enabled"], o["expires_at"], o["active"], o["approved_at"] = it.Enabled, it.ExpiresAt, it.Active(now), it.ApprovedAt
+			o["last_sign_in_at"] = nil
+			if t, ok := signIns[it.ID]; ok {
+				o["last_sign_in_at"] = t
+			}
 		case directory.KindGroup:
 			o["description"] = it.Description
 		case directory.KindClient:

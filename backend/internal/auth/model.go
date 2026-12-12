@@ -20,6 +20,8 @@ import (
 type credential struct {
 	ID           uuid.UUID `gorm:"column:id;primaryKey"`
 	PasswordHash *string   `gorm:"column:password_hash"`
+	// LastSignInAt: the user's last completed sign-in but a step-up (completeLogin); nil for none.
+	LastSignInAt *time.Time `gorm:"column:last_sign_in_at"`
 }
 
 func (credential) TableName() string { return "users" }

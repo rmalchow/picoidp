@@ -3,10 +3,12 @@ package auth
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
+	"gitlab.rand0m.me/share/idp/backend/internal/db"
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
 )
 
@@ -127,6 +129,26 @@ func (s *Service) WithPassword(ctx context.Context, userIDs []uuid.UUID) (map[uu
 	}
 	for _, id := range ids {
 		out[id] = true
+	}
+	return out, nil
+}
+
+// LastSignIns reads, for each of the users, when they last completed a sign-in; a user who never
+// did (since the column exists) is absent (last-use-timestamps design.md Decision 1).
+func (s *Service) LastSignIns(ctx context.Context, userIDs []uuid.UUID) (map[uuid.UUID]time.Time, error) {
+	out := map[uuid.UUID]time.Time{}
+	if len(userIDs) == 0 {
+		return out, nil
+	}
+	var rows []credential
+	if err := s.db.WithContext(ctx).Select("id, last_sign_in_at").
+		Where("id IN ? AND last_sign_in_at IS NOT NULL", userIDs).Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	for _, r := range rows {
+		if r.LastSignInAt != nil {
+			out[r.ID] = db.UTC(*r.LastSignInAt)
+		}
 	}
 	return out, nil
 }

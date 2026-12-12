@@ -38,14 +38,20 @@ export interface Ref {
   factors?: Factors;
   /** A user the caller can read: whether its email is verified. */
   email_verified?: boolean;
+  /** A user the caller can read: its last completed sign-in, `null` for none. */
+  last_sign_in_at?: string | null;
   /** A client the caller can read: its logo URL, `null` without one. */
   logo_url?: string | null;
 }
 
-/** A user's second-factor kinds: whether it has TOTP, and how many passkeys. */
+/** A user's second-factor kinds: whether it has TOTP, and how many passkeys, with their last uses. */
 export interface Factors {
   totp: boolean;
   passkeys: number;
+  /** The TOTP's last use; `null` while unused since it was added. */
+  totp_used_at?: string | null;
+  /** The latest use among the passkeys; `null` while none was used. */
+  passkeys_used_at?: string | null;
 }
 
 interface Common {
@@ -80,6 +86,8 @@ export interface UserObj extends Common {
   factors: Factors;
   /** Whether the current email was confirmed (a link or code mailed to it was used); read-only. */
   email_verified: boolean;
+  /** The user's last completed sign-in (a step-up is none); `null` for none. */
+  last_sign_in_at: string | null;
   /** Whether the user has a password (a listed object only). */
   has_password?: boolean;
   /** Until when an unverified address may receive sign-in codes; `null` for none (a listed object only). */

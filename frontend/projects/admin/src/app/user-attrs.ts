@@ -7,7 +7,7 @@ import { Confirm } from './confirm';
 import { USER_FIELDS } from './fields';
 import { Action, Notices } from './notices';
 import { Relations } from './relations';
-import { UNVERIFIED, can, factorPills, factorWords } from './rules';
+import { UNVERIFIED, can, factorPills, factorWords, localTime } from './rules';
 
 /** A user's Attributes (design Decision 8): identity and account fields (Approve… in their header while awaiting approval), the Sign-in section (email state, password, second factors, Send sign-in; admin-credential-actions), memberships. */
 @Component({
@@ -33,6 +33,10 @@ import { UNVERIFIED, can, factorPills, factorWords } from './rules';
       <div class="kit-section-head"><h2>Sign-in</h2></div>
       @if (error(); as e) { <p class="kit-msg bad" role="alert">{{ e }}</p> }
       <ul class="signin">
+        <li>
+          <span class="what">Last sign-in</span>
+          <span class="state">@if (obj().last_sign_in_at; as t) { <time [attr.datetime]="t">{{ localTime(t) }}</time> } @else { <em class="muted">never</em> }</span>
+        </li>
         <li>
           <span class="what">Email</span>
           <span class="state">
@@ -110,6 +114,7 @@ export class UserAttrs {
   protected readonly can = can;
   protected readonly factorPills = factorPills;
   protected readonly factorWords = factorWords;
+  protected readonly localTime = localTime;
   protected readonly unverifiedPill = UNVERIFIED;
   private readonly action = new Action();
   protected readonly busy = this.action.busy;

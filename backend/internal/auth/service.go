@@ -507,6 +507,13 @@ func (s *Service) completeLogin(ctx context.Context, u directory.User, stamp str
 				return err
 			}
 		}
+		// Every sign-in but a step-up is the user's last sign-in (last-use-timestamps design.md
+		// Decision 1); updated_at is left alone, as by a credential write.
+		if !m.StepUp {
+			if err := tx.Model(&credential{}).Where("id = ?", u.ID).Update("last_sign_in_at", now).Error; err != nil {
+				return err
+			}
+		}
 		// A session never exists without its event (sign-in-statistics design.md Decision 2).
 		label, err := appLabel(tx, app)
 		if err != nil {

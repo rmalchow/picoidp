@@ -70,7 +70,8 @@ export interface ConsentInfo {
 /** GET /api/me/mfa: what the caller holds, and the sign-in setting removals are judged against. */
 export interface MfaOverview {
   password: boolean;
-  totp: { created_at: string } | null;
+  /** last_used_at: `null` while unused since it was added. */
+  totp: { created_at: string; last_used_at: string | null } | null;
   passkeys: PasskeyInfo[];
   recovery_codes: number;
   /** Whether the server's setting requires a second factor (My profile and the applications that add nothing). */

@@ -56,6 +56,13 @@ describe('ObjectList', () => {
     expect(walter).toEqual(['TOTP', 'Passkey ×2']);
   });
 
+  it("shows a user's last sign-in day, or never", async () => {
+    const { el } = await setup('/users', [{ ...WALTER, last_sign_in_at: '2026-12-11T12:00:00Z' }, { ...WALTER, id: 'x', name: 'xena', last_sign_in_at: null }]);
+    expect([...el.querySelectorAll('.list-head span')].map((s) => s.textContent!.trim())).toContain('Last sign-in');
+    const seen = [...el.querySelectorAll('.lrow .c-seen')].map((s) => s.textContent!.replace('Last sign-in', '').trim());
+    expect(seen).toEqual(['2026-12-11', 'never']);
+  });
+
   it('marks a user whose email is not verified after the factor kinds', async () => {
     const { el } = await setup('/users', [{ ...WALTER, email_verified: false }, { ...WALTER, id: 'x', name: 'xena', factors: { totp: true, passkeys: 0 } }]);
     const [walter, xena] = [...el.querySelectorAll('.lrow .c-state')].map((s) => [...s.querySelectorAll('.pill')].map((p) => p.textContent!.trim()));

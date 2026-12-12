@@ -323,7 +323,7 @@ func TestAdminAPI(t *testing.T) {
 			t.Errorf("delete with credentials: %d", resp.StatusCode)
 		}
 		if o := jsonOf(t, f.req("GET", h, obj(f.alice.ID), nil, carol)); !equalNames(o["path"], "/", "staff", "eng") || o["second_factor"] != false ||
-			fmt.Sprint(o["factors"]) != "map[passkeys:0 totp:false]" {
+			fmt.Sprint(o["factors"]) != "map[passkeys:0 passkeys_used_at:<nil> totp:false totp_used_at:<nil>]" {
 			t.Errorf("alice for carol: %v", o)
 		}
 
@@ -1572,7 +1572,7 @@ func TestUserFactors(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		want := "map[passkeys:2 totp:true]"
+		want := "map[passkeys:2 passkeys_used_at:<nil> totp:true totp_used_at:<nil>]"
 		check := func(what, body string) {
 			t.Helper()
 			for _, secret := range append(keyIDs, "MacBook", "Phone", "cred-") {
