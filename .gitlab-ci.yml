@@ -6,8 +6,8 @@
 #   check    every pipeline: the same scripts `development/dev check` / `dev test` / `dev ui-check`
 #            run locally (backend/scripts/*.sh, frontend/scripts/check.sh), plus
 #            `openspec validate --strict --all`.
-#   publish  after every check passed, deployment/build.sh builds the images (deployment/Dockerfile,
-#            on the ci-tools image): picoidp and the demo relying party picoidp-rp (TARGET=rp); it
+#   publish  after every check passed, deployment/build.sh builds the images for linux/amd64 and
+#            linux/arm64 (deployment/Dockerfile cross-compiles; on the ci-tools image): picoidp and the demo relying party picoidp-rp (TARGET=rp); it
 #            pushes only on main (MRs build without pushing). All build logic lives in that script; this job only supplies tag and
 #            push flags.
 #
@@ -152,6 +152,8 @@ images:
     REGISTRY: harbor.rand0m.me/public
     PUSH: "1"
     LATEST: "0"
+    # One multi-arch image per tag; the release job's imagetools copy keeps both platforms.
+    PLATFORMS: linux/amd64,linux/arm64
     # TAG stays unset: build.sh takes CI_COMMIT_SHORT_SHA.
   before_script:
     - git config --global --add safe.directory "$CI_PROJECT_DIR"

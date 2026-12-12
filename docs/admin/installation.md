@@ -30,7 +30,8 @@ harbor.rand0m.me/public/picoidp:<tag>
   in production so an upgrade is a deliberate change of one line.
 - Contents: the static `idp` binary (built with `CGO_ENABLED=0`) on distroless
   (`gcr.io/distroless/static-debian12:nonroot`: CA certificates and time zones, no shell, no package
-  manager). The build cross-compiles, so `docker buildx build --platform linux/arm64` works too.
+  manager). Every tag is one image for both `linux/amd64` and `linux/arm64`; docker pulls the one
+  matching the host (Raspberry Pi 4/5, Ampere or Graviton servers, Apple-silicon machines included).
   The profile and admin apps are embedded in the binary.
 - Runs as the distroless `nonroot` user (uid/gid 65532). `/data` is a volume owned by that user, so a
   fresh named volume is writable for SQLite; `IDP_DATABASE_URL` defaults to `sqlite:/data/idp.db`.
