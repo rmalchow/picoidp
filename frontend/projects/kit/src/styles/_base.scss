@@ -25,6 +25,8 @@ img, svg { max-width: 100%; }
 
 .muted { color: var(--color-text-muted); }
 .kit-stack { display: flex; flex-direction: column; gap: var(--section-gap); min-width: 0; }
+// A page's one headline, first in its kit-stack, above the page's cards (My profile's sections).
+.kit-page-title { margin: 0; font-size: var(--font-size-2xl); letter-spacing: -0.01em; }
 
 // A card-like section of a page.
 .kit-section {

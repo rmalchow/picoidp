@@ -24,6 +24,7 @@ const SCOPE_ICONS: readonly { scope: string; icon: IconName; label: string }[] =
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'kit-stack' },
   template: `
+    <h1 class="kit-page-title">Security</h1>
     <idp-mfa (changed)="loadSessions()" />
 
     <section class="kit-section">

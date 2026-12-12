@@ -1,12 +1,10 @@
 import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, inject, signal } from '@angular/core';
-import { Icon, apiError } from '@idp/kit';
+import { Icon, Pager, Paging, apiError } from '@idp/kit';
 import { AdminApi, type ListObj, type MembershipRequest } from './admin-api';
 import { Chip } from './chip';
 import { Confirm } from './confirm';
 import { Action, Notices } from './notices';
 import { PageHead } from './page-head';
-import { Pager } from './pager';
-import { Paging } from './paging';
 import { can, day, displayName, fromDateInput, localTime } from './rules';
 
 /** The Approve… row of a group request: the expiry as a date input's value, and a join's note. */

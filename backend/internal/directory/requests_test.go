@@ -68,9 +68,13 @@ func TestMembershipRequests(t *testing.T) {
 		if len(mine) != 2 || mine[oncall.ID].ID != join.ID || mine[editors.ID].Kind != RequestExtend {
 			t.Errorf("RequestsOf: %+v", mine)
 		}
-		own := must[[]OwnMembership](t)(s.OwnMemberships(ctx, alice.ID))
-		if len(own) != 2 || own[0].Group.ID != eng.ID || own[1].Membership.ExpiresAt == nil {
-			t.Errorf("OwnMemberships: %+v", own)
+		own, expires, err := s.OwnGroups(ctx, alice.ID, "", nil, 1)
+		if err != nil || own.Total != 2 || len(own.Items) != 1 || own.Items[0].ID != eng.ID || own.Next == nil || expires[eng.ID] != nil {
+			t.Errorf("OwnGroups: %+v %v %v", own, expires, err)
+		}
+		own, expires, err = s.OwnGroups(ctx, alice.ID, "", own.Next, 1)
+		if err != nil || len(own.Items) != 1 || own.Items[0].ID != editors.ID || own.Next != nil || expires[editors.ID] == nil {
+			t.Errorf("OwnGroups page 2: %+v %v %v", own, expires, err)
 		}
 
 		// The approver's listing, newest first, the extension with its suggestion.

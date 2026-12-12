@@ -1,6 +1,6 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
-import type { Application, ThemeBrand } from '@idp/kit';
+import type { Application, Page, ThemeBrand } from '@idp/kit';
 import { firstValueFrom } from 'rxjs';
 
 /** GET /api/me. */
@@ -122,11 +122,19 @@ export interface GroupRequest {
   created_at: string;
 }
 
+/** A folder above a group, as the lists name it: id and name. */
+export interface PathRef {
+  id: string;
+  name: string;
+}
+
 /** GET /api/me/groups, one entry: a group the caller is a current member of. */
 export interface MyGroup {
   id: string;
   name: string;
   description: string;
+  /** The folders above the group, root first. */
+  path: PathRef[];
   /** The membership's expiry; `null` for none. */
   expires_at: string | null;
   request: GroupRequest | null;
@@ -135,12 +143,6 @@ export interface MyGroup {
 /** GET /api/me/groups/available, one entry: a group the caller reads and is not a member of. */
 export type AvailableGroup = Omit<MyGroup, 'expires_at'>;
 
-/** A page of a cursor listing: `next` is the cursor of the following page, null at the end. */
-export interface Page<T> {
-  items: T[];
-  next: string | null;
-  total: number;
-}
 
 /** The self-service API under /api/me, and the caller's profile as the app knows it. */
 @Injectable({ providedIn: 'root' })
@@ -174,16 +176,21 @@ export class MeApi {
     return firstValueFrom(this.http.get<Application[]>('/api/me/applications'));
   }
 
-  groups(): Promise<MyGroup[]> {
-    return firstValueFrom(this.http.get<MyGroup[]>('/api/me/groups'));
+  /** A page of the caller's groups, by name; `q` narrows them as the admin search does. */
+  groups(q: string, after: string | undefined, limit: number): Promise<Page<MyGroup>> {
+    return this.groupPage<MyGroup>('/api/me/groups', q, after, limit);
   }
 
-  /** A page of the groups the caller may apply to, by name; `q` narrows them as the admin search does. */
-  availableGroups(q: string, after: string | null, limit: number): Promise<Page<AvailableGroup>> {
+  /** A page of the groups the caller may apply to, by name; `q` as in groups. */
+  availableGroups(q: string, after: string | undefined, limit: number): Promise<Page<AvailableGroup>> {
+    return this.groupPage<AvailableGroup>('/api/me/groups/available', q, after, limit);
+  }
+
+  private groupPage<T>(url: string, q: string, after: string | undefined, limit: number): Promise<Page<T>> {
     let params = new HttpParams().set('limit', limit);
     if (q) params = params.set('q', q);
     if (after) params = params.set('after', after);
-    return firstValueFrom(this.http.get<Page<AvailableGroup>>('/api/me/groups/available', { params }));
+    return firstValueFrom(this.http.get<Page<T>>(url, { params }));
   }
 
   /** Asks to join a group or to extend the membership; the reason is optional, one line. */

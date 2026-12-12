@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"time"
@@ -32,6 +33,7 @@ type ownGroupOut struct {
 	ID          uuid.UUID   `json:"id"`
 	Name        string      `json:"name"`
 	Description string      `json:"description"`
+	Path        []ref       `json:"path"`
 	ExpiresAt   *time.Time  `json:"expires_at"`
 	Request     *requestOut `json:"request"`
 }
@@ -40,7 +42,47 @@ type availableGroupOut struct {
 	ID          uuid.UUID   `json:"id"`
 	Name        string      `json:"name"`
 	Description string      `json:"description"`
+	Path        []ref       `json:"path"`
 	Request     *requestOut `json:"request"`
+}
+
+// groupsQuery reads a Groups listing's q, after and limit; false after answering.
+func groupsQuery(w http.ResponseWriter, r *http.Request) (q string, after *uuid.UUID, limit int, ok bool) {
+	v := r.URL.Query()
+	if !single(w, v) {
+		return "", nil, 0, false
+	}
+	if q, ok = textParam(w, v); !ok {
+		return "", nil, 0, false
+	}
+	after, limit, ok = pageParams(w, v, 1)
+	return q, after, limit, ok
+}
+
+// groupPaths names the folders above each listed group, root first: every folder, as seeing a group
+// (a member of it, or reading it) is seeing where it lives.
+func (h *handler) groupPaths(ctx context.Context, items []directory.Item) (map[uuid.UUID][]ref, error) {
+	paths := make([]string, len(items))
+	for i, it := range items {
+		paths[i] = it.Path
+	}
+	names, err := h.dir.PathNames(ctx, paths)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[uuid.UUID][]ref, len(items))
+	for _, it := range items {
+		ids, err := directory.FolderIDs(it.Path)
+		if err != nil {
+			return nil, err
+		}
+		refs := []ref{}
+		for _, id := range ids {
+			refs = append(refs, ref{ID: id, Name: names[id]})
+		}
+		out[it.ID] = refs
+	}
+	return out, nil
 }
 
 // requestFail answers the directory's refusals of a request, falling back to the admin API's table.
@@ -61,56 +103,64 @@ func (h *handler) requestFail(w http.ResponseWriter, r *http.Request, err error)
 	}
 }
 
-// myGroups is GET /api/me/groups: the caller's current memberships by group name, unpaged.
+// myGroups is GET /api/me/groups: the groups the caller currently is in, by name, paged by the
+// listing cursor, q as the admin search.
 func (h *handler) myGroups(w http.ResponseWriter, r *http.Request, m me) {
-	own, err := h.dir.OwnMemberships(r.Context(), m.cur.User.ID)
+	q, after, limit, ok := groupsQuery(w, r)
+	if !ok {
+		return
+	}
+	ctx, id := r.Context(), m.cur.User.ID
+	page, expires, err := h.dir.OwnGroups(ctx, id, q, after, limit)
+	if err != nil {
+		h.adminFail(w, r, err)
+		return
+	}
+	paths, err := h.groupPaths(ctx, page.Items)
 	if err != nil {
 		h.apiFail(w, r, err)
 		return
 	}
-	reqs, err := h.dir.RequestsOf(r.Context(), m.cur.User.ID)
+	reqs, err := h.dir.RequestsOf(ctx, id)
 	if err != nil {
 		h.apiFail(w, r, err)
 		return
 	}
-	out := make([]ownGroupOut, 0, len(own))
-	for _, o := range own {
-		rq, ok := reqs[o.Group.ID]
-		out = append(out, ownGroupOut{ID: o.Group.ID, Name: o.Group.Name, Description: o.Group.Description,
-			ExpiresAt: o.Membership.ExpiresAt, Request: requestOf(rq, ok)})
+	items := make([]ownGroupOut, 0, len(page.Items))
+	for _, it := range page.Items {
+		rq, ok := reqs[it.ID]
+		items = append(items, ownGroupOut{ID: it.ID, Name: it.Name, Description: it.Description, Path: paths[it.ID],
+			ExpiresAt: expires[it.ID], Request: requestOf(rq, ok)})
 	}
-	writeJSON(w, http.StatusOK, out)
+	writePage(w, items, page.Next, page.Total)
 }
 
 // availableGroups is GET /api/me/groups/available: the groups the caller reads and is not a
 // current member of, by name, paged by the listing cursor, q as the admin search.
 func (h *handler) availableGroups(w http.ResponseWriter, r *http.Request, m me) {
-	v := r.URL.Query()
-	if !single(w, v) {
-		return
-	}
-	q, ok := textParam(w, v)
+	q, after, limit, ok := groupsQuery(w, r)
 	if !ok {
 		return
 	}
-	after, limit, ok := pageParams(w, v, 1)
-	if !ok {
-		return
-	}
-	id := m.cur.User.ID
-	cond, err := h.access.Allowed(r.Context(), id, access.Read, false)
+	ctx, id := r.Context(), m.cur.User.ID
+	cond, err := h.access.Allowed(ctx, id, access.Read, false)
 	if err != nil {
 		h.apiFail(w, r, err)
 		return
 	}
-	page, err := h.dir.Find(r.Context(), directory.ObjectQuery{
+	page, err := h.dir.Find(ctx, directory.ObjectQuery{
 		Kinds: []string{directory.KindGroup}, Q: q, NotMember: &id, Allowed: cond, After: after, Limit: limit,
 	})
 	if err != nil {
 		h.adminFail(w, r, err)
 		return
 	}
-	reqs, err := h.dir.RequestsOf(r.Context(), id)
+	paths, err := h.groupPaths(ctx, page.Items)
+	if err != nil {
+		h.apiFail(w, r, err)
+		return
+	}
+	reqs, err := h.dir.RequestsOf(ctx, id)
 	if err != nil {
 		h.apiFail(w, r, err)
 		return
@@ -118,7 +168,7 @@ func (h *handler) availableGroups(w http.ResponseWriter, r *http.Request, m me) 
 	items := make([]availableGroupOut, 0, len(page.Items))
 	for _, it := range page.Items {
 		rq, ok := reqs[it.ID]
-		items = append(items, availableGroupOut{ID: it.ID, Name: it.Name, Description: it.Description, Request: requestOf(rq, ok)})
+		items = append(items, availableGroupOut{ID: it.ID, Name: it.Name, Description: it.Description, Path: paths[it.ID], Request: requestOf(rq, ok)})
 	}
 	writePage(w, items, page.Next, page.Total)
 }

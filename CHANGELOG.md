@@ -31,6 +31,11 @@ All notable changes to PicoIDP are recorded here. The format follows
   and the name in one, instead of the card alone; a wordmark still stands beside the card. The name, a wordmark
   and "Administration" in the apps now share one baseline in either font, an uploaded logo is centred on the
   wordmark's capitals, and a wordmark's descenders are no longer cut.
+- **My profile's Groups is two lists**: **Your groups** and **Available groups** are tabs, each with the admin
+  app's search, page buttons and page size (10 a page at first), every group shown with its folders and description; **Apply**,
+  **Request extension** and **Withdraw** are quiet row actions. `GET /api/me/groups` is paged and searched like
+  `/available` (`q`, `after`, `limit`, answering `{items, next, total}`), and both lists' items carry `path`, the
+  folders above the group. My apps, Groups, Profile and Security now each start with one headline in one style.
 - **Approval mails share one hourly limit**: an approver gets at most one mail an hour about sign-ups and group
   requests together, and the sign-up approval mail now links to Pending approvals instead of the Users list.
 

@@ -473,15 +473,18 @@ the filter hides them all.
 
 ### Groups
 
-Two lists:
+Two tabs under the heading, each a list with a search field (by name or description), page buttons and a
+page size (10 at first), like the admin app's lists. Each group shows its icon, its name, the folders it lives in and its
+description.
 
-- **Your groups**: the groups you are a member of, each with its end date when it has one ("until
-  2027-01-31"). Where a membership ends, **Request extension** asks for more time, with an optional reason
-  (up to 200 characters). Whoever may change that group's members decides and picks the new end date; you
-  get an email either way. While it waits the group shows **Extension requested** and **Withdraw**.
-- **Available groups**: the groups you may see but are not in. Which ones you see is decided by your
-  administrators' access rules (you need `read` on the group). Search by name, **Show more** loads the next
-  25. **Apply** asks to join, with an optional reason; the group then shows **Requested** and **Withdraw**.
+- **Your groups** (`/profile/groups/mine`, the default): the groups you are a member of, each with
+  "Expires 2027-01-31" when the membership ends. Where it ends, **Request extension** asks for more time,
+  with an optional reason (up to 200 characters). Whoever may change that group's members decides and picks
+  the new end date; you get an email either way. While it waits the group shows **Extension requested** and
+  **Withdraw**.
+- **Available groups** (`/profile/groups/available`): the groups you may see but are not in. Which ones you
+  see is decided by your administrators' access rules (you need `read` on the group). **Apply** asks to join,
+  with an optional reason; the group then shows **Requested** and **Withdraw**.
 
 One open request per group. A request disappears when it is decided, when you withdraw it, or when an
 administrator adds or renews you in the group directly. Your reason is shown to the people who decide,
@@ -489,7 +492,7 @@ in the admin app; it is never put into an email.
 
 ### Profile
 
-One section: your picture on the left, your names on the right (the picture above the names on a
+One card: your picture on the left, your names on the right (the picture above the names on a
 narrow screen). Nothing changes until you click **Edit**, and nothing is sent until **Save**;
 **Cancel** discards both the picture and the names you changed.
 

@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-import { Icon } from '@idp/kit';
+import { Icon } from './icon';
 import { PAGE_SIZES, type Paging } from './paging';
 
 /**

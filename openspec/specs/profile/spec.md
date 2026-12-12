@@ -11,7 +11,8 @@ including the entry page's own file name and directories of the build, SHALL be 
 entry page when the browser holds a valid session for My profile, and SHALL redirect to `/login` with that path as the
 return target otherwise; directory listings SHALL NOT be served. The app SHALL offer exactly four sections, each under its own path, in this order: My
 apps (`/profile/apps`, the default, listing the user's applications), Groups (`/profile/groups`), Profile
-(`/profile/profile`) and Security (`/profile/security`). It SHALL contain no administration functions. Its primary colour SHALL
+(`/profile/profile`) and Security (`/profile/security`), each starting with one page headline naming it, in
+the same style in every section, above the section's cards. It SHALL contain no administration functions. Its primary colour SHALL
 follow the default theme's accent as the admin app's does. The top bar SHALL show the default theme's brand
 as the sign-in pages' top bar shows a theme's: always a logo, the theme's, its text alternative the wordmark
 or else `PicoIDP`, or else the built-in logo; beside it the wordmark as text only when the theme sets one,
@@ -83,6 +84,10 @@ return target.
 #### Scenario: Four sections
 - **WHEN** alice opens the profile app
 - **THEN** its tabs are My apps, Groups, Profile and Security, in that order
+
+#### Scenario: One headline per section
+- **WHEN** alice opens each of the four sections in turn
+- **THEN** each starts with its name as the page headline, in the same size, weight and position
 
 ### Requirement: Profile app responses
 Every response of the profile app SHALL carry `X-Content-Type-Options: nosniff`, `Referrer-Policy:
@@ -406,10 +411,10 @@ administrator changes it, and SHALL show whether it is verified, read-only.
 - **THEN** her email carries a "Verified" mark
 
 ### Requirement: Profile section
-The profile app's Profile section SHALL be one section headed "Profile" that shows the user's picture,
+The profile app's Profile section SHALL be one card below the page headline "Profile" that shows the user's picture,
 or their initials when there is none, beside the names and the read-only fields, and above them where
 the section is too narrow for both. It SHALL have one edit mode, offered to every user, entered by an
-Edit action in the section header and left by Save or Cancel in its place. The picture SHALL be
+Edit action in the card's header and left by Save or Cancel in its place. The picture SHALL be
 changeable only in edit mode, through a drop zone that takes a dropped or chosen image and an action
 that removes the picture shown. A chosen or removed picture SHALL be shown at once but sent only on
 Save, after the changed names; Cancel SHALL send nothing and discard both. When a request of a Save is
@@ -623,23 +628,52 @@ first second factor SHALL issue and return a set of recovery codes.
 - **THEN** the response is 409 `totp_exists`
 
 ### Requirement: Own groups
-`GET /api/me/groups` SHALL list the groups the caller is a current member of, by name, each with its
-name, description, the membership's expiry and the caller's open request for it, if any.
+`GET /api/me/groups` SHALL list, by name and paged by the listing cursor, the groups the caller is a current
+member of, each with its name, description, the folders above it from the root folder (id and name), the
+membership's expiry and the caller's open request for it, if any, and `q` SHALL keep those it matches as the
+admin search matches. Membership alone SHALL list a group with its folders.
 `GET /api/me/groups/available` SHALL list, by name and paged by the listing cursor, the groups the caller
-holds `read` on and is not a current member of, each with its name, description and the caller's open
-request for it, if any, and `q` SHALL keep those it matches as the admin search matches. `POST
+holds `read` on and is not a current member of, each with its name, description, the folders above it from
+the root folder and the caller's open request for it, if any, and `q` SHALL keep those it matches as the
+admin search matches. Neither SHALL carry anything else about a group. `POST
 /api/me/groups/{id}/request` SHALL make the caller's `join` or `extend` request for the group under the
 directory's rules, answering 404 for a group that does not exist or that the caller neither reads nor is a
 current member of, 409 when the directory refuses it, and 422 naming `reason` for a refused reason. `DELETE
 /api/me/groups/{id}/request` SHALL withdraw the caller's open request for the group, answering 404 when there
-is none. The Groups section SHALL show the first list as "Your groups", each with its expiry, offering
-"Request extension" for a membership with an expiry, and the second as "Available groups", searchable,
-loading further pages on demand, each offering "Apply"; both SHALL take an optional reason before sending,
-and a group with an open request SHALL show that it was requested and offer to withdraw it instead.
+is none. The Groups section SHALL show the two lists as sub-tabs directly below its headline, "Your groups"
+(the default) and "Available groups", each under its own path, each a list as the admin app's object lists:
+a search field whose text is kept in the URL, numbered pages with a page size, 10 at first, the range shown
+and the total, and an empty state that offers to clear a search. Each group SHALL be shown as the admin app's list
+chip of a group: its icon, its name, the folders above it as plain text, and its description or a "no
+description" placeholder. "Your groups" SHALL mark a membership's expiry and offer "Request extension" for a
+membership with an expiry; "Available groups" SHALL offer "Apply" on each. These actions and "Withdraw" SHALL
+be quiet row actions, not bordered buttons. Both SHALL take an optional reason in a row below the group
+before sending, and a group with an open request SHALL show that it was requested and offer to withdraw it
+instead.
 
 #### Scenario: Your groups
 - **WHEN** alice is a member of `engineering`, and of `wiki-editors` until 2027-01-31, and her membership in `oncall` expired yesterday
-- **THEN** "Your groups" lists `engineering` and `wiki-editors` with "until 2027-01-31", and offers "Request extension" on `wiki-editors` only
+- **THEN** "Your groups" lists `engineering` and `wiki-editors`, marks `wiki-editors` "Expires 2027-01-31", and offers "Request extension" on `wiki-editors` only
+
+#### Scenario: Group shown as a chip
+- **WHEN** alice is a member of `oncall` in the folder `teams` below the root folder, described "Pager rotation"
+- **THEN** its row shows the group icon, `oncall`, "Directory › teams" and "Pager rotation"
+
+#### Scenario: Folders of an unreadable group
+- **WHEN** alice holds nothing on the group `board` in the root folder and is its member
+- **THEN** `GET /api/me/groups` lists `board` with the root folder as its path
+
+#### Scenario: Your groups paged and searched
+- **WHEN** alice is a member of 30 groups and opens `/profile/groups/mine?q=eng`
+- **THEN** `GET /api/me/groups?q=eng&limit=10` is sent, and the list shows the first 10 of the groups it answers and their total
+
+#### Scenario: Sub-tabs
+- **WHEN** alice opens `/profile/groups`
+- **THEN** she lands on "Your groups" at `/profile/groups/mine`, and "Available groups" is the other sub-tab, at `/profile/groups/available`
+
+#### Scenario: Nothing matches
+- **WHEN** alice searches "Available groups" for `zz` and no group matches
+- **THEN** the list says "No group matches “zz”." and offers "Clear search"
 
 #### Scenario: Available through a folder
 - **WHEN** the folder `staff` holds a recursive `read` on `teams`, which holds the groups `oncall` and `finance`, and alice in `staff/engineering` is a member of `oncall`

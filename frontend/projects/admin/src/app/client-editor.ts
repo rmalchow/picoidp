@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
-import { Icon } from '@idp/kit';
+import { Icon, Pager, Paging } from '@idp/kit';
 import { AdminApi, type ClientObj, type ClientPrincipal, type DirObject, type ListObj, type Resolved, resolved } from './admin-api';
 import { debounced } from './debounce';
 import { AttrForm } from './attr-form';
@@ -8,8 +8,6 @@ import { ClientLogo } from './client-logo';
 import { Confirm } from './confirm';
 import { CLIENT_FIELDS } from './fields';
 import { Action, Notices } from './notices';
-import { Pager } from './pager';
-import { Paging } from './paging';
 import { Picker } from './picker';
 import { can, displayName } from './rules';
 

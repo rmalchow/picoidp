@@ -1,10 +1,8 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
-import { Icon } from '@idp/kit';
+import { Icon, Pager, Paging } from '@idp/kit';
 import { AdminApi, type AuditEvent, type Kind, type Ref } from './admin-api';
 import { Chip } from './chip';
-import { Pager } from './pager';
-import { Paging } from './paging';
 import { INSTANT, STEPS, day, displayName, localTime } from './rules';
 
 /** One line of an event's detail (design Decision 13). */

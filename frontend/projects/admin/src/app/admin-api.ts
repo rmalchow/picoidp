@@ -1,6 +1,6 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
-import type { Application, ThemeBrand } from '@idp/kit';
+import type { Application, Page, ThemeBrand } from '@idp/kit';
 import { firstValueFrom } from 'rxjs';
 import { KINDS, PLURAL } from './rules';
 
@@ -168,11 +168,7 @@ export interface Session {
 }
 
 /** A page of a cursor listing: `next` is the cursor of the following page, null at the end. */
-export interface Page<T> {
-  items: T[];
-  next: string | null;
-  total?: number;
-}
+export type { Page } from '@idp/kit';
 
 /** A membership, a row of a group's members or of a user's memberships, newest first; it names its user and group by id only. */
 export interface Membership {

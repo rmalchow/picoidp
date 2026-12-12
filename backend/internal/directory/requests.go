@@ -264,37 +264,30 @@ func (s *Service) RequestsOf(ctx context.Context, userID uuid.UUID) (map[uuid.UU
 	return out, nil
 }
 
-// OwnMembership is one of a user's current memberships with its group.
-type OwnMembership struct {
-	Group      Group
-	Membership Membership
-}
-
-// OwnMemberships returns userID's current memberships, by group name.
-func (s *Service) OwnMemberships(ctx context.Context, userID uuid.UUID) ([]OwnMembership, error) {
+// OwnGroups returns a page of the groups userID currently is in, as Find orders and searches them
+// (q, after, limit as ObjectQuery's), with each membership's expiry (nil for none). Membership
+// alone lists the group: no access condition applies.
+func (s *Service) OwnGroups(ctx context.Context, userID uuid.UUID, q string, after *uuid.UUID, limit int) (Page, map[uuid.UUID]*time.Time, error) {
 	tx := s.db.WithContext(ctx)
 	now := s.now()
-	groups, err := GroupsOfTx(tx, userID, now)
-	if err != nil {
-		return nil, err
+	page, err := find(tx, ObjectQuery{Kinds: []string{KindGroup}, Q: q, Member: &userID, Allowed: unrestricted, After: after, Limit: limit}, now)
+	if err != nil || len(page.Items) == 0 {
+		return page, nil, err
+	}
+	ids := make([]uuid.UUID, len(page.Items))
+	for i, it := range page.Items {
+		ids[i] = it.ID
 	}
 	cur, args := CurrentMembership("memberships", now)
 	var ms []Membership
-	if err := tx.Where("member_user_id = ?", userID).Where(cur, args...).Find(&ms).Error; err != nil {
-		return nil, err
+	if err := tx.Where("member_user_id = ? AND group_id IN ?", userID, ids).Where(cur, args...).Find(&ms).Error; err != nil {
+		return page, nil, err
 	}
-	byGroup := make(map[uuid.UUID]Membership, len(ms))
+	expires := make(map[uuid.UUID]*time.Time, len(ms))
 	for _, m := range ms {
-		m.ExpiresAt, m.CreatedAt, m.UpdatedAt = utcPtr(m.ExpiresAt), db.UTC(m.CreatedAt), db.UTC(m.UpdatedAt)
-		byGroup[m.GroupID] = m
+		expires[m.GroupID] = utcPtr(m.ExpiresAt)
 	}
-	out := make([]OwnMembership, 0, len(groups))
-	for _, g := range groups {
-		if m, ok := byGroup[g.ID]; ok {
-			out = append(out, OwnMembership{Group: g, Membership: m})
-		}
-	}
-	return out, nil
+	return page, expires, nil
 }
 
 // RequestRow is a request as an approver's listing shows it: for an extend, its membership's

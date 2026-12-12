@@ -55,8 +55,11 @@ func TestMembershipRequestsAPI(t *testing.T) {
 		alice := f.signIn("alice")
 		path := func(id string) string { return "/api/me/groups/" + id + "/request" }
 
-		if m := jsonOf(t, f.req("GET", h, "/api/me/groups/available", nil, alice)); !equalNames(m["items"], "finance-team", "oncall") {
+		m := jsonOf(t, f.req("GET", h, "/api/me/groups/available", nil, alice))
+		if !equalNames(m["items"], "finance-team", "oncall") {
 			t.Errorf("available: %v", m)
+		} else if p := m["items"].([]any)[0].(map[string]any)["path"]; !equalNames(p, "/", "teams") {
+			t.Errorf("available path: %v", p)
 		}
 		if resp := f.req("POST", h, path(board.ID.String()), map[string]string{"kind": "join"}, alice); resp.StatusCode != 404 {
 			t.Errorf("unreadable group: %d", resp.StatusCode)
@@ -127,10 +130,19 @@ func TestMembershipRequestsAPI(t *testing.T) {
 		}
 
 		// The extension: offered by expiry, suggested, declined.
-		var mine []map[string]any
-		mine = decodeBody[[]map[string]any](t, f.req("GET", h, "/api/me/groups", nil, alice))
-		if len(mine) != 1 || mine[0]["name"] != "oncall" || mine[0]["expires_at"] == nil || mine[0]["request"] != nil {
-			t.Fatalf("my groups: %v", mine)
+		// Membership alone lists a group with its folders: alice is in board, which she cannot read.
+		must(f.dir.AddMember(ctx, f.root, board.ID, f.alice.ID, nil, ""))
+		page = jsonOf(t, f.req("GET", h, "/api/me/groups?limit=1", nil, alice))
+		mine, _ := page["items"].([]any)
+		if len(mine) != 1 || page["total"] != 2.0 || page["next"] == nil || mine[0].(map[string]any)["name"] != "board" ||
+			!equalNames(mine[0].(map[string]any)["path"], "/") || mine[0].(map[string]any)["expires_at"] != nil {
+			t.Fatalf("my groups: %v", page)
+		}
+		page = jsonOf(t, f.req("GET", h, "/api/me/groups?q=onc", nil, alice))
+		mine, _ = page["items"].([]any)
+		if len(mine) != 1 || mine[0].(map[string]any)["expires_at"] == nil || mine[0].(map[string]any)["request"] != nil ||
+			!equalNames(mine[0].(map[string]any)["path"], "/", "teams") {
+			t.Fatalf("my groups, q: %v", page)
 		}
 		if resp := f.req("POST", h, path(oncall.ID.String()), map[string]string{"kind": "extend"}, alice); resp.StatusCode != 201 {
 			t.Fatalf("extend: %d", resp.StatusCode)

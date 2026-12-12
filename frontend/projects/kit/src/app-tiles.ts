@@ -23,10 +23,12 @@ export interface Application {
   imports: [AppFilter, AppLogo],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="head">
-      <h2>{{ heading() }}</h2>
-      @if ((apps()?.length ?? 0) > filterAbove) { <idp-app-filter [(query)]="query" [shortcut]="shortcut()" /> }
-    </div>
+    @if (heading() || (apps()?.length ?? 0) > filterAbove) {
+      <div class="head">
+        @if (heading()) { <h2>{{ heading() }}</h2> }
+        @if ((apps()?.length ?? 0) > filterAbove) { <idp-app-filter [(query)]="query" [shortcut]="shortcut()" /> }
+      </div>
+    }
     <ng-content />
     @if (apps(); as list) {
       <div class="apps">
@@ -56,7 +58,10 @@ export interface Application {
       display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-2) var(--space-3);
       min-height: var(--control-height); padding: var(--space-4) var(--space-5) 0; margin-bottom: var(--space-3);
       > h2 { margin: 0; font-size: var(--font-size-l); }
+      > idp-app-filter:only-child { margin-left: auto; }
     }
+    /* No head (no heading, no filter): the tiles keep the card's padding on top. */
+    .apps:first-child { padding-top: var(--space-5); }
     .apps { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: var(--space-4); padding: var(--space-4) var(--space-5) var(--space-5); }
     .app {
       display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: var(--space-3); align-items: center;
@@ -75,7 +80,8 @@ export interface Application {
   `,
 })
 export class AppTiles {
-  readonly heading = input.required<string>();
+  /** The card's heading; empty: none (the page names the card, as My apps does). */
+  readonly heading = input('');
   readonly apps = input<readonly Application[] | null>(null);
   /** "/" focuses the filter (where nothing else on the page takes it). */
   readonly shortcut = input(false);

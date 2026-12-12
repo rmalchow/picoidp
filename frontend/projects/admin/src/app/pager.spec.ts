@@ -1,6 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { Pager } from './pager';
-import { Paging } from './paging';
+import { Pager, Paging } from '@idp/kit';
 
 async function setup(next: (c: string | undefined) => string | null) {
   const paging = new Paging<string>();

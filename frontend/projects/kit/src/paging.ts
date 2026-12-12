@@ -1,8 +1,14 @@
 import { computed, signal } from '@angular/core';
-import { apiError } from '@idp/kit';
-import type { Page } from './admin-api';
+import { apiError } from './http';
 
-/** The page sizes the pager offers; the first page of every list uses PAGE_SIZE. */
+/** A page of a cursor listing: `next` is the cursor of the following page, null at the end; `total` counts every match. */
+export interface Page<T> {
+  items: T[];
+  next: string | null;
+  total?: number;
+}
+
+/** The page sizes the pager offers; a list starts at PAGE_SIZE unless its caller passes another size. */
 export const PAGE_SIZES = [10, 25, 50, 100] as const;
 export const PAGE_SIZE = 25;
 
@@ -33,6 +39,11 @@ export class Paging<T> {
   /** The cursor of each page up to the current one: [0] is page 1's (none). */
   private cursors: (string | undefined)[] = [undefined];
   private seq = 0;
+
+  /** size: the list's first page size (My profile's lists start at 10). */
+  constructor(size: number = PAGE_SIZE) {
+    this.size.set(size);
+  }
 
   /** Starts over at page 1 with fetch (or the last one). */
   load(fetch: Fetch<T> | null = this.fetch): Promise<void> {

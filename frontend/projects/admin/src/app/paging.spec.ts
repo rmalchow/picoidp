@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import type { Page } from './admin-api';
-import { PAGE_SIZE, Paging } from './paging';
+import { PAGE_SIZE, Paging } from '@idp/kit';
 
 const pages: Record<string, Page<string>> = {
   '': { items: ['a', 'b'], next: 'b', total: 5 },

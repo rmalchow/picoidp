@@ -1,12 +1,10 @@
 import { ChangeDetectionStrategy, Component, ElementRef, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Icon } from '@idp/kit';
+import { Icon, Pager, Paging } from '@idp/kit';
 import { AdminApi, type DirObject, type FolderObj, type Kind, type ListObj } from './admin-api';
 import { AttrForm } from './attr-form';
 import { Chip } from './chip';
 import { FOLDER_FIELDS } from './fields';
-import { Pager } from './pager';
-import { Paging } from './paging';
 import { KINDS, KIND_ICON, PLURAL, can } from './rules';
 
 /**

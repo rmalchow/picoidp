@@ -1,0 +1,193 @@
+// Lists of directory objects, shared by both apps: kind accents, the card a list sits in, its
+// toolbar (search field, idp-pager), rows and row actions, the list-page columns, the footer, empty
+// states, pills and the entity chip's look (the admin app's Chip component renders it).
+
+@mixin kinds-light {
+  --kind-folder: #b26a00; --kind-folder-bg: #fdf3e1;
+  --kind-user: #0b5cad; --kind-user-bg: #eaf2fb;
+  --kind-group: #6b3fb5; --kind-group-bg: #f1ebfb;
+  --kind-client: #0f7c74; --kind-client-bg: #e3f5f2;
+}
+@mixin kinds-dark {
+  --kind-folder: #f0b45a; --kind-folder-bg: #3d2e12;
+  --kind-user: #7ab4ff; --kind-user-bg: #1d3557;
+  --kind-group: #b79cf0; --kind-group-bg: #33255a;
+  --kind-client: #5cc8bc; --kind-client-bg: #173d39;
+}
+:root { @include kinds-light; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) { @include kinds-dark; } }
+:root[data-theme='dark'] { @include kinds-dark; }
+
+.k-folder { --k: var(--kind-folder); --k-bg: var(--kind-folder-bg); }
+.k-user { --k: var(--kind-user); --k-bg: var(--kind-user-bg); }
+.k-group { --k: var(--kind-group); --k-bg: var(--kind-group-bg); }
+.k-client { --k: var(--kind-client); --k-bg: var(--kind-client-bg); }
+
+// ---- cards ----------------------------------------------------------------------------------
+.card {
+  --section-pad: var(--space-5);
+  padding: var(--section-pad);
+  background: var(--color-surface-raised);
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-l);
+  box-shadow: var(--shadow-card);
+  min-width: 0;
+}
+.card.flush { --section-pad: 0px; padding: 0; }
+.card.flush > :last-child, .card.flush > :last-child .row:last-child, .card.flush > :last-child .acl-row:last-child { border-bottom-left-radius: var(--radius-l); border-bottom-right-radius: var(--radius-l); }
+.card.flush > .kit-section-head, .card.flush > .card-pad { padding: var(--space-4) var(--space-5) 0; }
+.card.flush > .kit-section-head { margin-bottom: var(--space-3); }
+
+.big-ico {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 2.5rem; height: 2.5rem; border-radius: 50%; color: var(--k); background: var(--k-bg);
+  idp-icon { width: 1.25rem; height: 1.25rem; }
+  idp-avatar { width: 100%; height: 100%; font-size: var(--font-size-m); color: var(--k); background: var(--k-bg); }
+}
+// A page that is no kind of object (Audit log, Search): the same circle, neutral.
+.big-ico.plain { --k: var(--color-text-muted); --k-bg: var(--color-surface-hover); }
+
+// ---- quiet buttons ---------------------------------------------------------------------------
+.icon-btn {
+  width: var(--control-height); min-height: var(--control-height); padding: 0; flex: none;
+  color: var(--color-text-muted); background: transparent; border-color: transparent; border-radius: var(--radius-m);
+  &:hover { color: var(--color-text); background: var(--color-surface-hover); }
+  &.danger:hover { color: var(--color-danger); background: var(--color-danger-subtle); }
+}
+a.icon-btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+.link-btn {
+  min-height: auto; padding: 0; border: 0; background: transparent; color: var(--color-link); font-weight: 500;
+  &:hover { background: transparent; text-decoration: underline; }
+}
+
+// ---- pills -----------------------------------------------------------------------------------
+.pill {
+  display: inline-flex; align-items: center; gap: 0.25rem; flex: none;
+  padding: 0.05rem 0.5rem; border-radius: var(--radius-pill);
+  font-size: var(--font-size-xs); font-weight: 500; line-height: 1.5; white-space: nowrap;
+  color: var(--color-text-muted); background: var(--color-surface-hover);
+  &.bad { color: var(--tone-bad); background: var(--tone-bad-bg); }
+  &.warn { color: var(--tone-warn); background: var(--tone-warn-bg); }
+  &.ok { color: var(--tone-ok); background: var(--tone-ok-bg); }
+  &.info { color: var(--tone-info); background: var(--tone-info-bg); }
+  idp-icon { width: 0.9em; height: 0.9em; }
+}
+// ---- the entity chip (chip.ts) ---------------------------------------------------------------
+.chip { display: inline-flex; align-items: flex-start; gap: var(--space-3); min-width: 0; max-width: 100%; vertical-align: middle; }
+// A list chip with one line (a folder) centres it on its icon, like the two-line rows beside it.
+.chip.chip-list { align-items: center; }
+.chip-ico {
+  display: inline-flex; align-items: center; justify-content: center; flex: none; overflow: hidden;
+  width: 2rem; height: 2rem; border-radius: 50%; color: var(--k); background: var(--k-bg);
+  idp-icon { width: 1.125rem; height: 1.125rem; }
+  idp-avatar { width: 100%; height: 100%; color: var(--k); background: var(--k-bg); }
+  idp-app-logo { --app-logo-size: 100%; }
+}
+.chip-body { display: flex; flex-direction: column; min-width: 0; line-height: 1.35; }
+.chip-l1 { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 var(--space-2); min-width: 0; min-height: 1.35em; }
+.chip-name { font-weight: 500; color: var(--color-text); text-decoration: none; overflow-wrap: anywhere; }
+a.chip-name:hover { color: var(--color-link); text-decoration: underline; }
+.chip-email { color: var(--color-text-muted); font-size: var(--font-size-s); overflow-wrap: anywhere; }
+.chip-l1 .pill { align-self: center; }
+.chip-path {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.3rem; font-size: var(--font-size-s); color: var(--color-text-muted);
+  a { color: inherit; text-decoration: none; &:hover { color: var(--color-link); text-decoration: underline; } }
+  .sep { opacity: 0.55; }
+}
+.chip-l3 { font-size: var(--font-size-s); color: var(--color-text-muted); overflow-wrap: anywhere; &.none { font-style: italic; opacity: 0.8; } }
+.chip.off .chip-name { color: var(--color-text-muted); }
+.chip.off .chip-ico { opacity: 0.6; }
+// Compact: the icon centred against the text; name, kind and email share one baseline.
+.chip-compact { align-items: center; gap: var(--space-2); .chip-ico { width: 1.75rem; height: 1.75rem; idp-icon { width: 1rem; height: 1rem; } idp-avatar { font-size: 0.7rem; } } }
+.chip-inline { align-items: center; gap: var(--space-1);
+  .chip-ico { width: 1.25rem; height: 1.25rem; idp-icon { width: 0.8rem; height: 0.8rem; } }
+}
+
+// ---- lists of rows ---------------------------------------------------------------------------
+.rows { list-style: none; margin: 0; padding: 0; }
+.row {
+  position: relative; display: flex; align-items: center; gap: var(--space-3);
+  min-height: 3rem; padding: var(--space-2) var(--space-5);
+  &:hover { background: var(--color-surface-hover); }
+  > idp-chip { flex: 1; }
+}
+// Separators span the row inside its padding, whatever the size of the chip's icon.
+// `~`, not `+`: a row after an inserted item (an error line, an edit row) keeps its separator.
+.row ~ .row::before {
+  content: ''; position: absolute; top: 0; right: var(--space-5); left: var(--space-5);
+  border-top: 1px solid var(--color-border);
+}
+.row-meta { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-1) var(--space-2);
+  color: var(--color-text-muted); font-size: var(--font-size-s); text-align: right; }
+.row-actions { display: inline-flex; align-items: center; gap: var(--space-1); flex: none; opacity: 0; transition: opacity var(--transition-fast); }
+.row:hover .row-actions, .row:focus-within .row-actions, .row-actions:has(.asking) { opacity: 1; }
+// While a row asks, its other actions step aside.
+.row-actions:has(.asking) > :not(.asking) { display: none; }
+@media (hover: none) { .row-actions { opacity: 1; } }
+.group-label {
+  margin: 0; padding: var(--space-4) var(--space-5) var(--space-1);
+  font-size: var(--font-size-xs); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--color-text-muted);
+}
+.list-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-3);
+  padding: var(--space-3) var(--space-5); border-top: 1px solid var(--color-border);
+  color: var(--color-text-muted); font-size: var(--font-size-s);
+}
+.row-error { padding: 0 var(--space-5) var(--space-3); }
+
+// ---- list pages: full-width grid rows at 64rem and up (object-list.ts) -----------------------
+.lrow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); }
+.lrow > .c-name { flex: 1 1 100%; min-width: 0; }
+.lrow > .c-path, .lrow > .c-state { padding-left: 2.75rem; font-size: var(--font-size-s); color: var(--color-text-muted); }
+.lrow > .c-path:empty, .lrow > .c-state:empty { display: none; }
+.lrow > .c-act { display: none; }
+.c-path { display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.3rem; min-width: 0;
+  a { color: var(--color-text-muted); text-decoration: none; &:hover { color: var(--color-link); text-decoration: underline; } } .sep { opacity: 0.55; } }
+.c-state { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+@media (min-width: 64rem) {
+  .lrow { display: grid; grid-template-columns: minmax(16rem, 1.4fr) minmax(12rem, 1fr) minmax(10rem, 0.8fr) auto; column-gap: var(--space-4); min-block-size: 3rem; }
+  .lrow > .c-name { flex: none; }
+  .lrow > .c-path, .lrow > .c-state { padding-left: 0; }
+  .lrow > .c-path:empty, .lrow > .c-state:empty { display: block; }
+  .lrow > .c-act { display: flex; }
+  .list-head { display: grid; grid-template-columns: minmax(16rem, 1.4fr) minmax(12rem, 1fr) minmax(10rem, 0.8fr) 2.5rem; column-gap: var(--space-4);
+    padding: var(--space-3) var(--space-5) var(--space-2); font-size: var(--font-size-xs); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--color-text-muted); }
+}
+.list-head { display: none; }
+@media (min-width: 64rem) { .list-head { display: grid; } }
+
+// ---- toolbar: search field and pager ----------------------------------------------------------
+.toolbar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4);
+  padding: var(--space-4) var(--space-5); border-bottom: 1px solid var(--color-border);
+}
+// One height for every control in a toolbar: inputs (dates included), selects, buttons, the pager's.
+.toolbar :is(input, select, button) { box-sizing: border-box; height: var(--control-height); min-height: var(--control-height); }
+.search-field { flex: 1 1 16rem; min-width: 0; max-width: 28rem; }
+
+// ---- empty states ------------------------------------------------------------------------------
+.empty {
+  display: flex; flex-direction: column; align-items: center; gap: var(--space-3); text-align: center;
+  padding: var(--space-7) var(--space-5); color: var(--color-text-muted);
+  p { margin: 0; max-width: 32rem; }
+  .big-ico { width: 3rem; height: 3rem; idp-icon { width: 1.5rem; height: 1.5rem; } }
+}
+.empty.small { padding: var(--space-5); gap: var(--space-2); }
+
+// ---- narrow: the page padding --------------------------------------------------------------
+@media (max-width: 48rem) {
+  .card { --section-pad: var(--space-4); }
+  .row, .toolbar, .list-foot, .group-label { padding-left: var(--space-4); padding-right: var(--space-4); }
+  .row ~ .row::before { left: var(--space-4); right: var(--space-4); }
+  .card.flush > .kit-section-head, .card.flush > .card-pad { padding: var(--space-4) var(--space-4) 0; }
+  .row { flex-wrap: wrap; }
+  .row > idp-chip { flex: 1 1 0; }
+  .row-meta { order: 3; flex-basis: 100%; justify-content: flex-start; text-align: left; padding-left: 2.5rem; }
+}
+
+// ---- row actions with a label (My profile's Groups): the icon button's quiet look, its words beside it.
+.icon-btn.labeled {
+  display: inline-flex; align-items: center; gap: var(--space-1); width: auto; padding: 0 var(--space-2);
+  font-size: var(--font-size-s); font-weight: 500; white-space: nowrap;
+  idp-icon { width: 1rem; height: 1rem; }
+}
