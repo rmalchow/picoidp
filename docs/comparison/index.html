@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>PicoIDP compared: Pocket ID, Tinyauth, Dex, authentik, Keycloak, Rauthy, Kanidm, Authelia, Zitadel</title>
+<style>
+:root{--bg:#fbfbfa;--fg:#1c1d1f;--mut:#5d6370;--line:#d9dbe0;--card:#fff;--code:#f1f2f4;--link:#0b57d0;
+--y:#18794e;--yb:#e7f5ee;--p:#8a5a00;--pb:#fbf3df;--n:#a8323e;--nb:#fbeaec;--hl:#eef3fd}
+@media (prefers-color-scheme:dark){:root{--bg:#141517;--fg:#e6e7ea;--mut:#9aa1ad;--line:#33363d;--card:#1b1d20;--code:#23262b;--link:#8ab4f8;
+--y:#5fd39a;--yb:#16271f;--p:#f0c060;--pb:#2a2417;--n:#ff8a95;--nb:#2c191c;--hl:#1c2433}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1500px;margin:0 auto;padding:28px 20px 80px}
+h1{font-size:1.6rem;margin:0 0 4px}h2{font-size:1.25rem;margin:46px 0 12px;border-bottom:1px solid var(--line);padding-bottom:6px}
+h3{font-size:1.05rem;margin:22px 0 6px}
+p{margin:6px 0}a{color:var(--link)}.mut{color:var(--mut)}
+code{background:var(--code);padding:1px 4px;border-radius:4px;font-size:.9em}
+.tw{overflow-x:auto;margin:10px 0}
+table{border-collapse:collapse;width:100%;font-size:.86rem}
+th,td{border:1px solid var(--line);padding:5px 7px;vertical-align:top;text-align:left}
+thead th{background:var(--card);position:sticky;top:0;z-index:1}
+th.grp{background:var(--code);text-transform:uppercase;letter-spacing:.05em;font-size:.74rem;color:var(--mut)}
+td.y{background:var(--yb)}td.p{background:var(--pb)}td.n{background:var(--nb)}
+td.y b{color:var(--y)}td.p b{color:var(--p)}td.n b{color:var(--n)}
+td:nth-child(2),th:nth-child(2){outline:2px solid var(--link);outline-offset:-2px}
+td small{color:var(--mut);display:block;line-height:1.3}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 16px}
+.card h3{margin-top:0}
+.card ul{margin:4px 0;padding-left:20px}
+.box{background:var(--hl);border-left:4px solid var(--link);padding:10px 16px;border-radius:0 6px 6px 0;margin:14px 0}
+.uc td:first-child{font-weight:600;width:34%}
+small.as{color:var(--p);font-weight:600}
+blockquote{margin:8px 0;padding:8px 14px;border-left:3px solid var(--line);background:var(--card)}
+</style>
+</head>
+<body>
+<main>
+<h1>PicoIDP compared with Pocket ID, Tinyauth, Dex, authentik, Keycloak, Rauthy, Kanidm, Authelia and Zitadel</h1>
+<p class="mut">As of 2026-12-12 (second revision, same day). It compares PicoIDP on branch <code>roadmap-wave1</code> (after v0.6.1, unreleased) with these releases:
+Pocket ID v3.0.0 (2026-12-10), Tinyauth v5.2.0 (2026-09-07), Dex v2.46.1 (2026-10-21), authentik 2026.11.0 (2026-12-03), Keycloak 26.8.2 (2026-11-05), Rauthy 0.38.3 (2026-12-11), Kanidm 1.12.3 (2026-12-08), Authelia 4.39.28 (2026-09-17, with LLDAP 0.6.4) and Zitadel 4.22.0 (2026-12-09).
+It is source material for the marketing site: what each project does better, PicoIDP's weak points included. This revision adds <b>settings and defaults</b> as a dimension (section 3) and re-checks every competitor. Section 8 lists what was corrected.</p>
+<p class="mut">The two earlier assumptions are now confirmed in the code: the local OpenID conformance run (Basic OP, Config OP, RP-Initiated Logout OP) has no FAILED module (commits f531bbf, 39343c4; some WARNING, 12 REVIEW), and the five new languages are committed (4fbf843; machine-translated, native review pending). PicoIDP is <b>not</b> OpenID Certified and has not applied.</p>
+
+<div class="box">
+<p><b>Short version.</b> PicoIDP is the only one of the ten with a <b>folder hierarchy that administration is delegated along</b>. Users,
+groups and applications live in folders, and permissions on a folder pass down to everything below it, so the
+sales team's admin manages sales and nothing else. Rauthy and Kanidm can name managers per group or entry, but have no hierarchy;
+authentik, Keycloak and Zitadel have the full machinery at several times the weight. It also has the full set of second factors (password, authenticator app, passkeys,
+email codes, recovery codes) and self-service: sign-up with approval, and group requests with end dates. None of the others has group requests.</p>
+<p><b>Settings and defaults.</b> PicoIDP needs 4 required values (base URL, two generated keys, SMTP) and has 21 settings in all. It is secure before anyone changes anything: a second factor is required, so is PKCE, keys rotate and failures are throttled.
+Pocket ID and Tinyauth start with fewer values and no mail server, and are simpler to stand up. Keycloak, Zitadel and authentik ask the most.</p>
+<p><b>New on this branch:</b> Prometheus metrics on a separate listener, the device flow, a Helm chart and Compose files for each database, a 12 MB image for amd64 and arm64, a per-client PKCE setting and POST to the authorization endpoint, and logout with confirmation. Languages: English, German, French, Spanish, Chinese (Simplified), Korean and Japanese (the five new ones machine-translated, review pending).
+Still missing: SAML, LDAP, forward-auth, upstream sign-in, back-channel logout, token exchange, a Terraform provider and an actual OpenID certification.</p>
+<p><b>Closest peer: Rauthy.</b> It is also a small single binary with its own users, an admin UI and per-client theming, and has most of the rest of PicoIDP's roadmap: token exchange, back-channel logout and upstream sign-in.
+Its gaps are TOTP, hierarchy, approval workflows and a large config reference (about 355 options). Like PicoIDP, it is essentially a one-maintainer project.</p>
+</div>
+
+<p class="mut"><b>Which projects these are.</b> "pocketidp" is read as <a href="https://github.com/pocket-id/pocket-id">Pocket ID</a>.
+"tiny-auth" is read as <a href="https://github.com/tinyauthapp/tinyauth">Tinyauth</a> (formerly steveiliop56/tinyauth).
+The only project literally named "tiny-auth" is the Docker image <code>bytepeddlerllc/tiny-auth</code>. It is an in-memory OAuth server
+meant for development and testing, with no published source, and it is left out here. Authelia is listed with LLDAP, the small LDAP server it is usually paired with for users and groups.</p>
+
+<h2>1. Who each one is for</h2>
+<div class="tw"><table>
+<thead><tr><th></th><th>PicoIDP</th><th>Pocket ID</th><th>Tinyauth</th><th>Dex</th><th>authentik</th><th>Keycloak</th><th>Rauthy</th><th>Kanidm</th><th>Authelia</th><th>Zitadel</th></tr></thead>
+<tbody>
+<tr><th>One line</th>
+<td>OIDC provider with its own folder directory and delegated admin, in one small binary</td>
+<td>Passkey-only OIDC provider for homelabs and small teams</td>
+<td>Login wall in front of apps behind a reverse proxy; basic OIDC on the side</td>
+<td>OIDC front for identities that live elsewhere (LDAP, GitHub, Google…); the Kubernetes login</td>
+<td>Many protocols in one place (OIDC, SAML, LDAP, RADIUS, proxy) with a flow engine</td>
+<td>Enterprise-grade, standards-complete identity and access management</td><td>Tiny Rust OIDC provider with a wide feature set and no external DB</td><td>Rust identity platform for web, LDAP, RADIUS and Unix logins</td><td>Forward-auth portal + certified OIDC; users in a file or LDAP (often LLDAP)</td><td>Multi-tenant identity for SaaS builders (B2B customer identity)</td></tr>
+<tr><th>Language</th><td>Go + Angular</td><td>Go + Svelte</td><td>Go + TS</td><td>Go</td><td>Python/Django + Go + TS</td><td>Java (Quarkus)</td><td>Rust</td><td>Rust</td><td>Go</td><td>Go + Next.js login app</td></tr>
+<tr><th>Licence</th><td>Apache-2.0</td><td>BSD-2-Clause</td><td>AGPL-3.0</td><td>Apache-2.0</td><td>MIT core + paid Enterprise (from $5/user/month)</td><td>Apache-2.0 (Red Hat sells support)</td><td>Apache-2.0</td><td>MPL-2.0</td><td>Apache-2.0 (LLDAP: GPL-3.0)</td><td>AGPL-3.0 since v3 (2025); commercial licence + cloud</td></tr>
+<tr><th>Maturity</th><td>0.x, new, one maintainer, no public community yet; latest release v0.6.1</td><td>about 10.9k stars; v3 (breaking) out 2026-12-10</td><td>about 8.6k stars; mostly one maintainer, looking for more (#755); no release since 2026-09</td><td>about 11.3k stars; CNCF; long track record</td><td>about 26.7k stars; company-backed</td><td>about 38.3k stars; CNCF; Red Hat-backed</td><td>0.38, about 1.5k stars; essentially one maintainer; third-party security audit</td><td>1.12, about 5.7k stars</td><td>4.39, about 29.9k stars; long track record</td><td>4.22, about 15.8k stars; company-backed</td></tr>
+</tbody></table></div>
+
+<h2>2. Feature matrix</h2>
+<p class="mut"><b>✓</b> yes, <b>◐</b> partial or with a catch, <b>✗</b> no. "(unverified)" marks cells the research could not confirm from a primary source.
+The PicoIDP column is outlined in blue.</p>
+<div class="tw"><table>
+<thead><tr><th style="min-width:150px">Feature</th><th>PicoIDP</th><th>Pocket ID</th><th>Tinyauth</th><th>Dex</th><th>authentik</th><th>Keycloak</th><th>Rauthy</th><th>Kanidm</th><th>Authelia</th><th>Zitadel</th></tr></thead>
+<tbody>
+
+<tr><th class="grp" colspan="11">Footprint and operations</th></tr>
+<tr><th>Image (amd64, compressed)</th><td class="y"><b>about 12 MB</b><small>12.5 MB gzip of the image built from this branch; unreleased (v0.6.1: 21 MB)</small></td><td class="y"><b>about 39 MB</b></td><td class="y"><b>about 18 MB</b></td><td class="y"><b>about 51 MB</b></td><td class="n"><b>about 413 MB</b></td><td class="n"><b>about 265 MB</b><small>JVM</small></td><td class="y"><b>about 36 MB</b></td><td class="y"><b>about 61 MB</b></td><td class="y"><b>about 28 MB</b><small>+ LLDAP about 28 MB</small></td><td class="p"><b>about 54 MB</b><small>+ 79 MB login container</small></td></tr>
+<tr><th>Memory</th><td class="y"><b>tens of MB</b><small>(not benchmarked)</small></td><td class="y"><b>small</b><small>(not documented)</small></td><td class="y"><b>small</b><small>(not documented)</small></td><td class="y"><b>tens of MB</b></td><td class="n"><b>about 1–2 GB</b><small>server + worker</small></td><td class="n"><b>about 1.25 GB per pod</b><small>docs baseline</small></td><td class="y"><b>about 35–65 MB</b><small>docs</small></td><td class="y"><b>small</b><small>(unverified)</small></td><td class="y"><b>small</b><small>(unverified)</small></td><td class="p"><b>≥ 2 GB for the compose stack</b><small>docs; Zitadel alone not documented (earlier 512 MB unconfirmed)</small></td></tr>
+<tr><th>Databases</th><td class="y"><b>✓</b> SQLite, PostgreSQL, MariaDB</td><td class="y"><b>✓</b> SQLite, PostgreSQL</td><td class="y"><b>✓</b> SQLite, PostgreSQL, memory</td><td class="y"><b>✓</b> SQLite, Postgres, MySQL, etcd, K8s CRDs</td><td class="p"><b>◐</b> PostgreSQL only</td><td class="y"><b>✓</b> Postgres, MariaDB, MySQL, Oracle, MSSQL</td><td class="y"><b>✓</b> embedded SQLite with Raft (Hiqlite), or Postgres</td><td class="p"><b>◐</b> own embedded store only</td><td class="y"><b>✓</b> SQLite, Postgres, MySQL/MariaDB</td><td class="p"><b>◐</b> Postgres only</td></tr>
+<tr><th>Extra services needed</th><td class="p"><b>◐</b> SMTP required</td><td class="y"><b>✓</b> none (SMTP optional)</td><td class="y"><b>✓</b> none</td><td class="y"><b>✓</b> none</td><td class="y"><b>✓</b> Postgres only (Redis removed in 2025.10)</td><td class="y"><b>✓</b> none (embedded Infinispan)</td><td class="y"><b>✓</b> none</td><td class="y"><b>✓</b> none</td><td class="p"><b>◐</b> reverse proxy + LDAP (or a users file); Redis for HA</td><td class="p"><b>◐</b> Postgres + login container</td></tr>
+<tr><th>arm64</th><td class="y"><b>✓</b> amd64 + arm64 <small>arm64 binary fixed on this branch (BuildKit TARGETARCH); v0.6.1's arm64 image is broken</small></td><td class="y"><b>✓</b> + armv7</td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b> + armv7</td><td class="y"><b>✓</b></td></tr>
+<tr><th>High availability</th><td class="p"><b>◐</b> replicas on Postgres or MariaDB; throttle counters and metrics per replica; upgrades stop every replica <small>Helm chart refuses &gt;1 replica on SQLite</small></td><td class="y"><b>✓</b> v3 <code>HA_ENABLED</code>, Helm chart</td><td class="n"><b>✗</b> (not documented)</td><td class="y"><b>✓</b> stateless</td><td class="y"><b>✓</b></td><td class="y"><b>✓</b> clustering, multi-site, zero-downtime patch upgrades</td><td class="y"><b>✓</b> Raft, no external DB</td><td class="y"><b>✓</b> multi-master replication</td><td class="y"><b>✓</b> with Redis + SQL</td><td class="y"><b>✓</b> stateless</td></tr>
+<tr><th>Prometheus / OTel metrics</th><td class="y"><b>✓</b> Prometheus, separate listener <small><code>IDP_METRICS_ADDR</code>, off by default; no per-user labels</small></td><td class="y"><b>✓</b> OTel, Prometheus exporter <small>off by default</small></td><td class="n"><b>✗</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b> separate port</td><td class="p"><b>◐</b> OTel traces only</td><td class="y"><b>✓</b></td><td class="y"><b>✓</b> OTel metrics</td></tr>
+
+<tr><th class="grp" colspan="11">Settings and defaults (new; details in section 3)</th></tr>
+<tr><th>Required to start (container quickstart)</th><td class="p"><b>4 values</b><small>base URL, 2 generated keys, SMTP URL; + trusted proxies and first admin = 7</small></td><td class="y"><b>2 values</b><small><code>APP_URL</code>, <code>ENCRYPTION_KEY</code>; + <code>TRUST_PROXY</code></small></td><td class="y"><b>2 values</b><small>app URL, a users entry (bcrypt); no secrets</small></td><td class="p"><b>YAML, 5 blocks</b><small>issuer, storage, web, a connector or password DB, static clients</small></td><td class="p"><b>2 secrets + base URL</b><small>3 containers (server, worker, Postgres)</small></td><td class="n"><b>dev mode: 2; production: DB, hostname, TLS, admin</b><small>then realm, user and client by hand</small></td><td class="p"><b>about 17 keys in a TOML file</b><small>3–4 secrets, SMTP, WebAuthn origin, cluster secrets</small></td><td class="p"><b>4 keys + 2 PEM files</b><small>TLS required even behind a proxy; then two recover-account commands</small></td><td class="n"><b>about 10 keys, 4 secrets, 1 RSA key file</b><small>+ users file or LDAP; LLDAP adds 4 more</small></td><td class="n"><b>7 env values</b><small>4 containers; admin password defaults to <code>Password1!</code></small></td></tr>
+<tr><th>Settings in the reference</th><td class="y"><b>21 env vars</b><small>+ 21 optional policy/theme fields, also set in the admin app</small></td><td class="p"><b>about 122 env vars</b><small>docs: most setups set three</small></td><td class="p"><b>about 144 options</b></td><td class="p"><b>about 111 top-level fields</b><small>+ per connector</small></td><td class="p"><b>about 120 settings</b><small>half for Postgres/storage</small></td><td class="n"><b>about 250 server options</b></td><td class="n"><b>about 355 options</b></td><td class="y"><b>about 20 file keys</b><small>the rest through the CLI</small></td><td class="n"><b>about 594 keys</b></td><td class="n"><b>484 keys</b></td></tr>
+<tr><th>Concepts to learn first</th><td class="y"><b>folders, clients, permissions</b></td><td class="y"><b>clients, groups</b></td><td class="y"><b>users, proxy rules</b></td><td class="p"><b>connectors, static clients</b></td><td class="n"><b>flows, stages, policies, bindings, providers, outposts, mappings</b></td><td class="n"><b>realms, clients, scopes, mappers, flows, federation, client policies</b></td><td class="p"><b>clients, groups, roles, scopes</b></td><td class="p"><b>persons, groups, scope maps, account policy</b></td><td class="p"><b>access-control rules, domains, backends</b></td><td class="n"><b>instances, orgs, projects, roles, grants, actions</b></td></tr>
+<tr><th>Second factor by default</th><td class="y"><b>✓</b> required for every sign-in <small>built-in; admin app always</small></td><td class="y"><b>✓</b> passkeys only <small>user verification required</small></td><td class="n"><b>✗</b> optional per user</td><td class="n"><b>✗</b> opt-in</td><td class="p"><b>?</b> (unverified)</td><td class="n"><b>✗</b> <small>configure a flow</small></td><td class="p"><b>◐</b> forced for admins</td><td class="p"><b>◐</b> account policy <small>default level unverified</small></td><td class="p"><b>◐</b> per access rule</td><td class="n"><b>✗</b> <code>ForceMFA: false</code></td></tr>
+<tr><th>Cookie defaults</th><td class="y"><b>✓</b> <code>__Host-</code>, Secure, HttpOnly, SameSite</td><td class="y"><b>✓</b> Secure, HttpOnly, Lax</td><td class="n"><b>✗</b> Secure off by default</td><td class="p"><b>◐</b> Secure only with an https issuer</td><td class="p"><b>?</b> (unverified)</td><td class="p"><b>?</b> (unverified)</td><td class="y"><b>✓</b> <code>__Host-</code></td><td class="p"><b>?</b> (unverified)</td><td class="y"><b>✓</b> SameSite Lax</td><td class="p"><b>?</b> (unverified)</td></tr>
+<tr><th>Upgrades</th><td class="y"><b>auto migrations at start</b><small>no down migrations; stop every replica first</small></td><td class="p"><b>auto</b><small>v3 breaking, upgrade guide, no way back</small></td><td class="y"><b>auto</b></td><td class="y"><b>auto</b><small>still 2.x</small></td><td class="p"><b>auto</b><small>3 releases a year, each with breaking changes</small></td><td class="p"><b>auto</b><small>quarterly minors; themes break</small></td><td class="p"><b>auto</b><small>0.38: from 0.37 only, cold restart, no downgrade</small></td><td class="p"><b>auto</b><small>every minor in turn, pre-check command</small></td><td class="p"><b>auto</b><small>4.40 announced breaking</small></td><td class="p"><b>init/setup jobs</b><small>releases weekly at times</small></td></tr>
+<tr><th class="grp" colspan="11">OpenID Connect / OAuth 2</th></tr>
+<tr><th>OpenID certified</th><td class="p"><b>◐</b> tests pass, not applied <small>own runs of Basic OP, Config OP and RP-Initiated Logout OP: no test fails, a few warnings</small></td><td class="y"><b>✓</b> Basic, Config, Form Post OP <small>v2.10.0, Jul 2026</small></td><td class="y"><b>✓</b> Basic OP <small>v5.1.0, Jun 2026</small></td><td class="n"><b>✗</b> not listed <small>conformance scripts added in 2.46</small></td><td class="y"><b>✓</b> 5 OP + 3 logout profiles <small>2026.8.0, Jul 2026</small></td><td class="p"><b>◐</b> last listed 18.0.0 (2022) <small>6 OP + 4 logout profiles, FAPI 1 on 15.0.2; no 26.x listing</small></td><td class="n"><b>✗</b> not listed</td><td class="n"><b>✗</b> not listed</td><td class="y"><b>✓</b> 5 OP profiles <small>4.39, May 2025; no logout profiles</small></td><td class="p"><b>◐</b> only 1.53.1, Basic OP (2021) <small>nothing for v2–v4</small></td></tr>
+<tr><th>Auth code + PKCE</th><td class="y"><b>✓</b> S256; required by default <small>per-client "Require PKCE", may be switched off only for confidential clients ; POST to the authorization endpoint too</small></td><td class="y"><b>✓</b> required for public clients <small>optional per confidential client</small></td><td class="p"><b>◐</b> optional, <code>plain</code> accepted <small>checked only if the client sends a challenge</small></td><td class="p"><b>◐</b> optional by default <small><code>pkce.enforce: false</code></small></td><td class="p"><b>◐</b> optional, even for public clients <small>method defaults to <code>plain</code></small></td><td class="p"><b>◐</b> not required by default <small>per client, or by client policy</small></td><td class="y"><b>✓</b> S256 for new clients</td><td class="y"><b>✓</b> S256 required <small>opt-out only for a confidential client, by CLI</small></td><td class="y"><b>✓</b> required for public clients by default</td><td class="y"><b>✓</b> enforced for public clients</td></tr>
+<tr><th>Refresh tokens</th><td class="y"><b>✓</b> rotate; reuse revokes the chain</td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td></tr>
+<tr><th>Client credentials</th><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="n"><b>✗</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td></tr>
+<tr><th>Device code</th><td class="y"><b>✓</b> RFC 8628 <small>confirmation page always shown; code works only in the browser that entered it</small></td><td class="y"><b>✓</b></td><td class="n"><b>✗</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="n"><b>✗</b> <small>only behind a dev build flag</small></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td></tr>
+<tr><th>Token exchange</th><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b> with <code>act</code> delegation</td><td class="p"><b>◐</b> service accounts only</td><td class="n"><b>✗</b> planned</td><td class="y"><b>✓</b></td></tr>
+<tr><th>Introspection / revocation</th><td class="y"><b>✓ / ✓</b> <small>access tokens are 5-minute JWTs</small></td><td class="y"><b>✓ / ✓</b></td><td class="n"><b>✗ / ✗</b></td><td class="p"><b>✓ / ✗</b></td><td class="y"><b>✓ / ✓</b></td><td class="y"><b>✓ / ✓</b></td><td class="y"><b>✓ / ✓</b></td><td class="y"><b>✓ / ✓</b></td><td class="y"><b>✓ / ✓</b></td><td class="y"><b>✓ / ✓</b></td></tr>
+<tr><th>Signing-key rotation</th><td class="y"><b>✓</b> automatic, 30 days, keys encrypted at rest; RS256 only</td><td class="p"><b>◐</b> CLI command; algorithm per client</td><td class="n"><b>✗</b> one RS256 key file</td><td class="y"><b>✓</b> automatic</td><td class="p"><b>◐</b> by hand</td><td class="y"><b>✓</b> key providers</td><td class="y"><b>✓</b> automatic; EdDSA default, RS*, ML-DSA</td><td class="p"><b>◐</b> by hand per client; ES256</td><td class="n"><b>✗</b> keys configured by hand; many algorithms</td><td class="y"><b>✓</b> automatic</td></tr>
+<tr><th>RP-initiated logout</th><td class="y"><b>✓</b> with a confirmation page <small>also when the request names no client</small></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b> 2.46</td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="n"><b>✗</b> <small>no <code>end_session_endpoint</code> in the code</small></td><td class="n"><b>✗</b> <small>on the roadmap (“Beta 9”), unscheduled</small></td><td class="y"><b>✓</b></td></tr>
+<tr><th>Back-/front-channel logout</th><td class="n"><b>✗ / ✗</b></td><td class="p"><b>✓ / ✗</b></td><td class="n"><b>✗ / ✗</b></td><td class="p"><b>✓ / ✗</b></td><td class="y"><b>✓ / ✓</b> <small>both certified</small></td><td class="y"><b>✓ / ✓</b></td><td class="p"><b>✓ / ✗</b></td><td class="n"><b>✗ / ✗</b></td><td class="n"><b>✗ / ✗</b></td><td class="p"><b>✓ / ?</b></td></tr>
+<tr><th>Dynamic client registration</th><td class="n"><b>✗</b></td><td class="p"><b>◐</b> client metadata documents (flag)</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b> planned</td><td class="n"><b>✗</b> (unverified)</td></tr>
+<tr><th>PAR / DPoP / FAPI</th><td class="n"><b>✗</b></td><td class="p"><b>◐</b> PAR</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="y"><b>✓</b> all three</td><td class="p"><b>◐</b> DPoP; PAR (unverified)</td><td class="n"><b>✗</b></td><td class="p"><b>◐</b> PAR + JAR</td><td class="n"><b>✗</b> (unverified)</td></tr>
+<tr><th>Groups claim</th><td class="y"><b>✓</b> per client, limited to the groups it lists</td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="p"><b>◐</b> roles; groups need Actions</td></tr>
+<tr><th>Custom claims / mapping</th><td class="n"><b>✗</b> fixed claim set</td><td class="y"><b>✓</b></td><td class="p"><b>◐</b> per user in config</td><td class="n"><b>✗</b></td><td class="y"><b>✓</b> Python mappings</td><td class="y"><b>✓</b> mappers</td><td class="y"><b>✓</b></td><td class="y"><b>✓</b> claim maps</td><td class="y"><b>✓</b> CEL policies</td><td class="y"><b>✓</b> Actions</td></tr>
+<tr><th>Who may use an app</th><td class="y"><b>✓</b> users, groups, folders per client; checked again at every refresh</td><td class="y"><b>✓</b> allowed groups</td><td class="p"><b>◐</b> per proxied app, not per OIDC client</td><td class="p"><b>◐</b> per connector only</td><td class="y"><b>✓</b> policy bindings</td><td class="p"><b>◐</b> needs a flow condition or an extension</td><td class="y"><b>✓</b> by group prefix</td><td class="y"><b>✓</b> scope maps</td><td class="y"><b>✓</b> authorization policy</td><td class="y"><b>✓</b> project authorization</td></tr>
+<tr><th>Consent screen</th><td class="y"><b>✓</b> can be revoked in the profile app</td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="p"><b>?</b> (unverified)</td></tr>
+
+<tr><th class="grp" colspan="11">Other protocols</th></tr>
+<tr><th>SAML IdP</th><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b> planned</td><td class="y"><b>✓</b></td></tr>
+<tr><th>LDAP server</th><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="y"><b>✓</b> outpost</td><td class="n"><b>✗</b></td><td class="y"><b>✓</b> read-only</td><td class="y"><b>✓</b> read-only</td><td class="n"><b>✗</b> <small>LLDAP is one</small></td><td class="n"><b>✗</b></td></tr>
+<tr><th>Forward-auth / proxy</th><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="y"><b>✓</b> core feature</td><td class="n"><b>✗</b></td><td class="y"><b>✓</b> outpost</td><td class="n"><b>✗</b> <small>oauth2-proxy add-on</small></td><td class="y"><b>✓</b></td><td class="n"><b>✗</b></td><td class="y"><b>✓</b> core feature</td><td class="n"><b>✗</b></td></tr>
+<tr><th>SCIM</th><td class="n"><b>✗</b></td><td class="y"><b>✓</b> outbound</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="y"><b>✓</b> outbound</td><td class="y"><b>✓</b> server API (26.8)</td><td class="y"><b>✓</b> outbound</td><td class="p"><b>◐</b> inbound sync</td><td class="n"><b>✗</b></td><td class="y"><b>✓</b> server (preview)</td></tr>
+<tr><th>RADIUS / Kerberos</th><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="p"><b>◐</b> Kerberos connector</td><td class="y"><b>✓ / ✓</b></td><td class="p"><b>✗ / ✓</b></td><td class="p"><b>✗ / ✗</b> <small>PAM/NSS, SSH</small></td><td class="y"><b>✓ / ✗</b> <small>+ PAM/nss</small></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td></tr>
+
+<tr><th class="grp" colspan="11">Where users come from</th></tr>
+<tr><th>Own user store</th><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="p"><b>◐</b> users file / config</td><td class="p"><b>◐</b> static or local password DB</td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="p"><b>◐</b> users file, or LDAP</td><td class="y"><b>✓</b></td></tr>
+<tr><th>Social / upstream OIDC sign-in</th><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b> its core</td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="n"><b>✗</b> (unverified)</td><td class="n"><b>✗</b> planned</td><td class="y"><b>✓</b></td></tr>
+<tr><th>LDAP / AD as a source</th><td class="n"><b>✗</b></td><td class="y"><b>✓</b> sync</td><td class="y"><b>✓</b> live bind</td><td class="y"><b>✓</b></td><td class="y"><b>✓</b> sync</td><td class="y"><b>✓</b> federation</td><td class="n"><b>✗</b> (unverified)</td><td class="y"><b>✓</b> sync</td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td></tr>
+
+<tr><th class="grp" colspan="11">Directory and administration</th></tr>
+<tr><th>Groups / nested</th><td class="p"><b>✓ / ✗</b> flat groups by design</td><td class="p"><b>✓ / ✗</b></td><td class="n"><b>✗</b> only from upstream</td><td class="p"><b>◐ / ✗</b></td><td class="y"><b>✓ / ✓</b></td><td class="y"><b>✓ / ✓</b></td><td class="p"><b>✓ / ✗</b> (unverified)</td><td class="y"><b>✓ / ✓</b></td><td class="p"><b>◐</b> via LDAP</td><td class="p"><b>◐</b> roles</td></tr>
+<tr><th>Hierarchy (folders, OUs)</th><td class="y"><b>✓</b> folder tree, 16 levels</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="p"><b>◐</b> user paths</td><td class="p"><b>◐</b> nested groups, Organizations</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="p"><b>◐</b> instance › org › project</td></tr>
+<tr><th>Delegated administration</th><td class="y"><b>✓</b> 8 permissions on folders, inherited downwards; "why does X have access" view</td><td class="n"><b>✗</b> admin or not</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="y"><b>✓</b> RBAC + object permissions</td><td class="y"><b>✓</b> fine-grained admin permissions v2</td><td class="p"><b>◐</b> group admins, scoped API keys</td><td class="p"><b>◐</b> "entry managed by"</td><td class="n"><b>✗</b></td><td class="y"><b>✓</b> org managers, project grants</td></tr>
+<tr><th>Membership end dates</th><td class="y"><b>✓</b> + user expiry</td><td class="n"><b>✗</b> (unverified)</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="p"><b>?</b> (unverified)</td><td class="p"><b>?</b> (unverified)</td><td class="p"><b>◐</b> account expiry only</td><td class="p"><b>◐</b> account validity only</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b> (unverified)</td></tr>
+<tr><th>Custom user attributes</th><td class="n"><b>✗</b></td><td class="y"><b>✓</b> custom claims</td><td class="p"><b>◐</b></td><td class="n"><b>✗</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="p"><b>?</b> (unverified)</td><td class="y"><b>✓</b></td><td class="y"><b>✓</b> metadata</td></tr>
+<tr><th>Multi-tenancy</th><td class="n"><b>✗</b> <small>folders give per-department admin</small></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="p"><b>◐</b> brands <small>tenants removed in 2026.11</small></td><td class="y"><b>✓</b> realms</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="y"><b>✓</b> instances, orgs</td></tr>
+<tr><th>Admin UI / API</th><td class="y"><b>✓ / ✓</b> REST, same permissions; can run on a separate admin host</td><td class="y"><b>✓ / ✓</b> + API keys, MCP</td><td class="n"><b>✗ / ✗</b> config only</td><td class="p"><b>✗ / gRPC</b></td><td class="y"><b>✓ / ✓</b></td><td class="y"><b>✓ / ✓</b></td><td class="y"><b>✓ / ✓</b></td><td class="p"><b>◐ / ✓</b> CLI first</td><td class="n"><b>✗ / ✗</b> <small>LLDAP has a UI for users</small></td><td class="y"><b>✓ / ✓</b></td></tr>
+<tr><th>Audit log</th><td class="y"><b>✓</b> every change, actor and target</td><td class="y"><b>✓</b> + forward to a SIEM</td><td class="p"><b>◐</b> logs</td><td class="p"><b>◐</b> logs</td><td class="y"><b>✓</b> <small>CSV export is Enterprise</small></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b> + alerts (Matrix, Slack, mail)</td><td class="p"><b>◐</b> (unverified)</td><td class="n"><b>✗</b> logs</td><td class="y"><b>✓</b> event-sourced</td></tr>
+<tr><th>Configuration as code</th><td class="p"><b>◐</b> settings file for policy and theme; users, groups and clients only through the API</td><td class="p"><b>◐</b> env lock, import/export</td><td class="y"><b>✓</b> all of it</td><td class="y"><b>✓</b> YAML / CRDs</td><td class="y"><b>✓</b> blueprints</td><td class="y"><b>✓</b> realm import, config-cli</td><td class="y"><b>✓</b> bootstrap file, reconciled</td><td class="y"><b>✓</b> HJSON migrations</td><td class="y"><b>✓</b> YAML is the config</td><td class="p"><b>◐</b> via Terraform</td></tr>
+<tr><th>Terraform / K8s operator</th><td class="p"><b>✗ / ✗</b> <small>Helm chart (SQLite or PostgreSQL, CloudNativePG optional)</small></td><td class="y"><b>✓ / ✗</b> official Helm chart (v3)</td><td class="n"><b>✗ / ✗</b></td><td class="p"><b>community / ✗</b> Helm</td><td class="p"><b>✓ / ✗</b> Helm</td><td class="y"><b>✓ / ✓</b> <small>experimental Helm chart for the operator</small></td><td class="n"><b>✗ / ✗</b></td><td class="n"><b>✗ / ✗</b> (unverified)</td><td class="p"><b>✗ / ✗</b> Helm chart 0.11 <small>“beta” status unverified</small></td><td class="p"><b>✓ / ✗</b> Helm</td></tr>
+
+<tr><th class="grp" colspan="11">Sign-in</th></tr>
+<tr><th>Password</th><td class="y"><b>✓</b> + pepper with rotation</td><td class="n"><b>✗</b> by design</td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td></tr>
+<tr><th>Authenticator app (TOTP)</th><td class="y"><b>✓</b></td><td class="n"><b>✗</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b> new in 2.46</td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="n"><b>✗</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b> + Duo</td><td class="y"><b>✓</b></td></tr>
+<tr><th>Passkeys</th><td class="y"><b>✓</b> second factor, or first if enabled</td><td class="y"><b>✓</b> the only way in</td><td class="n"><b>✗</b></td><td class="p"><b>◐</b> new in 2.46</td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b> passkey-only accounts possible</td><td class="y"><b>✓</b> preferred, with attestation</td><td class="y"><b>✓</b> since 4.39</td><td class="y"><b>✓</b></td></tr>
+<tr><th>Email codes / links</th><td class="y"><b>✓</b> codes (first sign-in, reset, verification, optional second-factor fallback)</td><td class="y"><b>✓</b> codes + one-time links</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="y"><b>✓</b></td><td class="p"><b>◐</b> extensions (unverified)</td><td class="y"><b>✓</b> codes + links</td><td class="n"><b>✗</b></td><td class="p"><b>◐</b> verification only</td><td class="y"><b>✓</b> email/SMS codes</td></tr>
+<tr><th>Recovery codes</th><td class="y"><b>✓</b></td><td class="n"><b>✗</b> <small>admin CLI token</small></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="n"><b>✗</b> (unverified)</td><td class="p"><b>?</b> (unverified)</td><td class="n"><b>✗</b> (unverified)</td><td class="p"><b>?</b> (unverified)</td></tr>
+<tr><th>MFA policy</th><td class="y"><b>✓</b> global + per client, methods per client, step-up via <code>acr_values</code></td><td class="p"><b>◐</b> n/a (passkey)</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="y"><b>✓</b> flows, policies, GeoIP</td><td class="y"><b>✓</b> conditional flows</td><td class="y"><b>✓</b> per client</td><td class="p"><b>◐</b> per group</td><td class="y"><b>✓</b> per domain/rule</td><td class="p"><b>◐</b> per org</td></tr>
+<tr><th>Remembered browsers</th><td class="y"><b>✓</b> tied to device traits + known networks</td><td class="y"><b>✓</b> device-bound sessions</td><td class="p"><b>◐</b> cookie</td><td class="p"><b>◐</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="p"><b>◐</b></td><td class="n"><b>✗</b></td><td class="y"><b>✓</b></td><td class="p"><b>◐</b></td></tr>
+<tr><th>Brute-force protection</th><td class="y"><b>✓</b> throttle by account + IP, never locks</td><td class="p"><b>◐</b> n/a without passwords</td><td class="y"><b>✓</b> lockout, 3 tries then 5 min</td><td class="n"><b>✗</b> none built in <small>left to a proxy</small></td><td class="p"><b>◐</b> reputation policy <small>password lockout is Enterprise (2026.11)</small></td><td class="p"><b>◐</b> brute-force detection <small>off by default per realm</small></td><td class="y"><b>✓</b> delays, IP blocklist, geo-block</td><td class="y"><b>✓</b> soft lock</td><td class="y"><b>✓</b> regulation</td><td class="p"><b>◐</b> lockout <small>off by default (<code>MaxPasswordAttempts: 0</code>)</small></td></tr>
+
+<tr><th class="grp" colspan="11">Self-service and look</th></tr>
+<tr><th>Profile / account app</th><td class="y"><b>✓</b> factors, sessions, consents, My apps, groups</td><td class="y"><b>✓</b> My apps, devices</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="p"><b>◐</b> 2FA devices only</td><td class="y"><b>✓</b></td></tr>
+<tr><th>Sign-up with approval</th><td class="y"><b>✓</b> built in</td><td class="p"><b>◐</b> open or with a token</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="y"><b>✓</b> enrollment flows</td><td class="p"><b>◐</b> approval needs an extension or a workflow</td><td class="p"><b>◐</b> sign-up, no approval</td><td class="p"><b>◐</b> sign-up (1.12); approval (unverified)</td><td class="n"><b>✗</b></td><td class="p"><b>◐</b> sign-up; approval (unverified)</td></tr>
+<tr><th>Self-service password reset</th><td class="y"><b>✓</b> verified email only</td><td class="p"><b>◐</b> n/a</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td></tr>
+<tr><th>Group requests and approvals</th><td class="y"><b>✓</b> apply, extend, approve with an end date</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="p"><b>◐</b> buildable with flows</td><td class="n"><b>✗</b> (unverified)</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td></tr>
+<tr><th>Theming</th><td class="y"><b>✓</b> global and <i>per client</i>, from the admin app</td><td class="y"><b>✓</b> 4 layouts</td><td class="p"><b>◐</b> title, background</td><td class="p"><b>◐</b> templates</td><td class="y"><b>✓</b> brands + CSS</td><td class="y"><b>✓</b> FreeMarker / Keycloakify (code)</td><td class="y"><b>✓</b> per client</td><td class="p"><b>◐</b> CSS override</td><td class="p"><b>◐</b> global themes</td><td class="p"><b>◐</b> per org, not per client</td></tr>
+<tr><th>Languages</th><td class="y"><b>✓</b> 7: en, de, fr, es, zh-Hans, ko, ja <small>sign-in pages, mails, both apps; one language menu; Arabic planned. The five added in 4fbf843 are machine-translated, review pending</small></td><td class="y"><b>✓</b> 27 <small>Arabic added in v3; mails in the recipient's language</small></td><td class="y"><b>✓</b> 31</td><td class="n"><b>✗</b> English only <small>templates have no i18n</small></td><td class="y"><b>✓</b> 27 <small>4 added in 2026.11</small></td><td class="y"><b>✓</b> many</td><td class="y"><b>✓</b> 15</td><td class="n"><b>✗</b> English only <small>no locale files (inferred)</small></td><td class="y"><b>✓</b> 59</td><td class="y"><b>✓</b> 22 console, 15 login</td></tr>
+</tbody></table></div>
+
+<h2>3. Simple settings, reasonable defaults</h2>
+<p>This dimension is new in this revision. It reflects an explicit goal of PicoIDP: <b>simple settings with reasonable defaults</b>. The question is how much someone has to write, generate, run and understand before the identity provider works, and how safe it is before anyone changes a setting.
+Counts come from each project's own quickstart and configuration reference (the research for each one is listed under Sources). "About" means the number was counted from a reference page or a config struct, give or take a few.</p>
+
+<div class="tw"><table class="uc">
+<thead><tr><th>Product</th><th>Minimum to a working IdP (container quickstart)</th><th>What you have to understand for a typical setup</th><th>Secure before you change anything?</th></tr></thead>
+<tbody>
+<tr><td>PicoIDP</td><td>One container. <b>4 values</b>: <code>IDP_BASE_URL</code>, two keys from <code>openssl rand -base64 32</code> (<code>IDP_PASSWORD_PEPPER</code>, <code>IDP_KEY_ENCRYPTION_KEY</code>), <code>IDP_SMTP_URL</code>. The database defaults to SQLite in the image. Behind a proxy also <code>IDP_TRUSTED_PROXIES</code>, and on the first start the two <code>IDP_BOOTSTRAP_ADMIN_*</code> values (7 in the quickstart). <b>Needs an SMTP server and a TLS proxy.</b></td><td>21 environment variables, each in a table with its default and whether it is required (<code>docs/admin/configuration.md</code>). Policy and theme are clicked in the admin app, or pinned in an optional settings file (21 fields, strict YAML). Concepts: folders, clients, permissions.</td><td>Yes. A second factor is required for every sign-in (built-in <code>second_factor_required: true</code>; the admin app always requires one). PKCE is required by default and is never optional for public clients. Refresh tokens rotate and reuse is detected. Signing keys rotate every 30 days and are encrypted at rest. Every cookie is <code>__Host-</code>, Secure and HttpOnly. Failures are throttled per account and per address, with no lockout. Sign-up is off; when switched on, approval is on. An HTTPS issuer is enforced. Invalid values refuse the start. Upgrades migrate automatically; there are no down migrations.</td></tr>
+<tr><td>Pocket ID</td><td>One container. <b>2 values</b>: <code>APP_URL</code> and <code>ENCRYPTION_KEY</code> (the only required one), plus <code>TRUST_PROXY</code>. No SMTP needed. An HTTPS proxy is needed for passkeys.</td><td>About 122 env vars, documented with defaults; its docs say most setups set three. Concepts: clients, groups.</td><td>Yes. It is passkey-only with user verification required, so there are no passwords to guess. PKCE is required for public clients. Cookies are Secure, HttpOnly and Lax. Rate limiting is on. Plain-HTTP callbacks are refused. Migrations are automatic; v3 is a breaking major with a guide and no way back.</td></tr>
+<tr><td>Tinyauth</td><td>One container. <b>2 values</b>: the app URL and a users entry (a bcrypt hash from <code>user create</code>). No secrets to generate. A reverse proxy is required: it is forward-auth.</td><td>About 144 options. Concepts: users, proxy labels.</td><td><b>Partly.</b> PKCE is optional and <code>plain</code> is accepted. <b>The Secure cookie flag is off by default.</b> TOTP is optional per user. There is a lockout (3 tries, 5 minutes). Anonymous analytics are on by default.</td></tr>
+<tr><td>Dex</td><td>One container and a YAML file: <code>issuer</code>, <code>storage</code>, <code>web</code>, a connector or <code>enablePasswordDB</code>, and <code>staticClients</code>.</td><td>About 111 top-level fields, plus each connector's settings. No UI: clients live in the file or come through gRPC. 2.46 rejects unknown keys.</td><td><b>No.</b> <code>pkce.enforce</code> is false by default. MFA is opt-in. There is no built-in rate limiting. The Secure cookie flag is set only with an https issuer.</td></tr>
+<tr><td>authentik</td><td><b>3 containers</b> (server, worker, PostgreSQL). <b>2 secrets</b> (<code>PG_PASS</code>, <code>AUTHENTIK_SECRET_KEY</code>); since 2026.11 also <code>AUTHENTIK_WEB__BASE_URL</code>. 2 CPU and 2 GB RAM minimum.</td><td>About 120 settings, but the real load is conceptual: flows, stages, policies, bindings, providers, applications, outposts, brands and property mappings.</td><td><b>Partly.</b> PKCE is optional even for public clients, and the method defaults to <code>plain</code>. Password lockout is Enterprise-only (new in 2026.11). MFA and cookie defaults are unverified. Three releases a year, each with a list of breaking changes.</td></tr>
+<tr><td>Keycloak</td><td>The quickstart is dev mode: 2 values (bootstrap admin), then a realm, user and client by hand. Production adds the database and its credentials, <code>hostname</code>, and TLS or a TLS proxy.</td><td>About 250 server options, and a large admin model: realms, clients, client scopes, mappers, authentication flows, required actions, federation, client policies.</td><td><b>No.</b> "Brute force detection is disabled by default." PKCE is not required unless set per client or by client policy. Minor releases come roughly quarterly, and custom themes need review again (26.8).</td></tr>
+<tr><td>Rauthy</td><td>One container and a <code>config.toml</code> (mode 0600). The documented minimal production config has <b>about 17 keys</b>, 3–4 of them secrets: admin email, cluster node and secrets, SMTP, encryption keys, public URL, proxy mode, WebAuthn RP id and origin.</td><td>About 355 options, each documented inline with its default. Concepts: clients, groups, roles, scopes.</td><td>Yes. New clients get S256 PKCE and EdDSA. MFA is forced for admins. Cookies use the <code>__Host-</code> prefix. Brute-force protection and IP blacklisting are built in. 0.38 is breaking: you must come from 0.37, cannot downgrade, and need a cold restart.</td></tr>
+<tr><td>Kanidm</td><td>One container. <b>4 keys</b> (<code>domain</code>, <code>origin</code>, <code>tls_chain</code>, <code>tls_key</code>) <b>plus 2 PEM files</b>: TLS is required even behind a proxy. Then <code>recover-account</code> for two admin accounts.</td><td>About 20 file keys; the rest is done through the CLI. Concepts: persons, groups, scope maps, account policy.</td><td>Mostly. S256 PKCE is required, with an opt-out for confidential clients only. It ships a password badlist and an account policy; the default credential level is unverified. Upgrades must step through every minor version.</td></tr>
+<tr><td>Authelia + LLDAP</td><td>Authelia: <b>about 10 required keys, about 4 secrets and an RSA key file</b> (session, storage encryption, reset JWT, OIDC HMAC and JWKS), a users file or LDAP, a notifier, access-control rules and a reverse proxy. LLDAP adds 4 env values.</td><td>About 594 keys in the config template, with defaults inline and in the reference.</td><td>Mostly. PKCE is required for public clients by default. Regulation is on (3 tries in 2 minutes). Cookies are SameSite Lax. The access-control default policy is your choice. 4.40 is announced as breaking.</td></tr>
+<tr><td>Zitadel</td><td><b>4 containers</b> (proxy, API, login, PostgreSQL). <b>7 env values</b>, including a 32-character master key that can never change. The admin password defaults to <code>Password1!</code> unless set. 2 GB RAM and end-to-end HTTP/2.</td><td>484 keys in <code>defaults.yaml</code>. Concepts: instances, organisations, projects, applications, roles, grants, actions.</td><td><b>Partly.</b> PKCE is enforced for public clients. <code>ForceMFA: false</code>. Password lockout is off (<code>MaxPasswordAttempts: 0</code>). Releases come weekly at times.</td></tr>
+</tbody></table></div>
+
+<div class="box">
+<p><b>What this says, honestly.</b></p>
+<ul>
+<li><b>Fewest values to start: Pocket ID and Tinyauth</b> (2 each, no SMTP). PicoIDP needs 4 plus an SMTP server. Don't claim PicoIDP is the simplest to stand up.</li>
+<li><b>Safest before any change: PicoIDP, Pocket ID and Rauthy.</b> PicoIDP is the only one of the ten verified to require a second factor on top of the password for every sign-in out of the box (Kanidm's default level is unverified), with PKCE required and throttling on. Pocket ID gets there by having only passkeys.</li>
+<li><b>Fewest settings to understand: PicoIDP</b> (21 variables), against about 120–600 for the others. Kanidm's file is also small (about 20 keys), but it needs TLS files and a CLI.</li>
+<li><b>Heaviest: Keycloak, Zitadel and authentik.</b> They need several containers or a production profile, hundreds of options and a concept model to learn. Keycloak and Zitadel leave brute-force protection off by default.</li>
+<li><b>PicoIDP's costs:</b> SMTP from day one; two keys to back up with the database; applications are created in the admin app or through its API, never in a file. Tinyauth, Dex and Rauthy declare clients in configuration.</li>
+</ul>
+</div>
+
+<h2>4. Where each one is better, honestly</h2>
+<div class="cards">
+<div class="card"><h3>PicoIDP is better at…</h3><ul>
+<li><b>Delegated administration along a hierarchy, in a small package.</b> A department's admin manages their own folder and everything below it, and nothing else. In Pocket ID, Tinyauth, Dex and Authelia you are either an admin or you are not. Rauthy (group admins, new in 0.38) and Kanidm delegate per group or entry, but have no tree. authentik, Keycloak and Zitadel have the full machinery at 4–35× the image size.</li>
+<li><b>Explaining access.</b> The Access tab and "Check a user" show who may do what on an object, and through which folder they got it.</li>
+<li><b>Every common factor in one place.</b> Password, authenticator app, passkeys, email codes and recovery codes all work. MFA can be required per client, and step-up is supported. Pocket ID has no passwords or TOTP. Rauthy has no TOTP. Tinyauth has no passkeys. Kanidm and Authelia have no email codes.</li>
+<li><b>Membership lifecycle.</b> Self sign-up with approval, group requests and extensions, and end dates on memberships and accounts. A daily purge removes what has expired and records it in the audit log. You get all of this without building flows. None of the nine others has group requests; only authentik comes close, by building flows.</li>
+<li><b>Simple settings, secure defaults.</b> 21 variables, 4 of them required. A second factor is required by default, and so is PKCE. Refresh tokens rotate and reuse revokes the chain. The client gate is checked again at every refresh. Signing keys rotate automatically and are encrypted at rest. Accounts are throttled, never locked. See section 3.</li>
+<li><b>Per-application branding</b> set by clicking in the admin app, not by writing theme code.</li>
+<li><b>Smallest image</b> of the ten: 12.5 MB built from this branch. Next are Tinyauth at 17.7 MB and LLDAP/Authelia at about 28 MB. Three SQL databases, amd64 and arm64.</li>
+</ul></div>
+<div class="card"><h3>Pocket ID is better at…</h3><ul>
+<li><b>Passkey-first simplicity.</b> There are no passwords, so there is nothing to phish or reset. Two values start it, and no SMTP is needed.</li>
+<li><b>Maturity and standards.</b> It is OpenID certified (Basic, Config and Form Post, v2.10). It has PAR, back-channel logout, custom claims, LDAP and SCIM sync.</li>
+<li><b>Operations.</b> v3 brings official HA, a Helm chart, an official Terraform provider, an MCP server, OTel metrics, SIEM forwarding, and 27 languages with Arabic.</li>
+<li><b>Community:</b> about 10.9k stars and a large homelab user base.</li>
+<li><i>But</i> there is no delegated admin and the groups are flat. Users without a passkey-capable device can't sign in. v3 is a breaking upgrade with no way back.</li>
+</ul></div>
+<div class="card"><h3>Tinyauth is better at…</h3><ul>
+<li><b>Protecting apps that have no SSO.</b> Forward-auth for Traefik, nginx, Caddy and Envoy is its core feature.</li>
+<li><b>Signing in with GitHub, Google or any upstream OIDC provider, or with LDAP</b>, with very little configuration: two values to start.</li>
+<li><b>Everything in config files and labels.</b> Ideal for GitOps or Docker-label setups.</li>
+<li><i>But</i> it has no user management UI, no self-service and no passkeys. Its OIDC is thin: one RS256 key file and optional PKCE. The Secure cookie flag is off by default. It is AGPL, has had no release since 2026-09, and is looking for more maintainers.</li>
+</ul></div>
+<div class="card"><h3>Dex is better at…</h3><ul>
+<li><b>Fronting identities you already have</b> (LDAP, GitHub, Google, SAML, Microsoft and others) behind one OIDC issuer.</li>
+<li><b>Kubernetes.</b> It is the established choice for kubectl and API-server login. It can store its state in CRDs, and it is a CNCF project with a long track record.</li>
+<li><b>Grant coverage:</b> device code, token exchange, client credentials (2.46) and back-channel logout (2.46).</li>
+<li><i>But</i> it has no real directory, no admin or self-service UI and no revocation. It is English only and has no built-in rate limiting. MFA and RP-initiated logout arrived only in 2.46, and it is not OpenID certified.</li>
+</ul></div>
+<div class="card"><h3>authentik is better at…</h3><ul>
+<li><b>Protocol breadth:</b> SAML, an LDAP outpost, RADIUS, a forward-auth proxy, SCIM, Kerberos and remote desktop. It is the one tool for a mixed homelab or small business.</li>
+<li><b>Certified:</b> five OP profiles and three logout profiles (2026.8).</li>
+<li><b>Custom sign-in journeys.</b> Flows, stages and policies (GeoIP, reputation) can model almost anything.</li>
+<li><b>Federation:</b> social, OIDC, SAML and LDAP/AD sources.</li>
+<li><i>But</i> it needs about 413 MB of image, three containers and 1–2 GB of RAM. Flows are hard to learn and mappings are written in Python. PKCE is optional by default. Every release carries breaking changes, and password lockout and some other features are paid.</li>
+</ul></div>
+<div class="card"><h3>Keycloak is better at…</h3><ul>
+<li><b>Standards completeness:</b> FAPI, PAR, DPoP, DCR, SAML, a SCIM API (26.8), token exchange, and back- and front-channel logout.</li>
+<li><b>Scale and tenancy:</b> realms, Organizations, clustering, multi-site, an official operator and a Terraform provider.</li>
+<li><b>Ecosystem:</b> Red Hat support, the largest community, and an answer for most enterprise requirements.</li>
+<li><i>But</i> it is a JVM needing about 1.25 GB per pod, with about 250 options and a large admin model. Brute-force detection is off by default. Themes break across releases. Its last OpenID certification listing is for 18.0.0 (2022).</li>
+</ul></div>
+<div class="card"><h3>Rauthy is better at…</h3><ul>
+<li><b>Breadth in a small binary.</b> Device code, token exchange, back-channel logout, DCR, DPoP, resource indicators, upstream sign-in, a read-only LDAP server, forward-auth and PAM/NSS, in about 36 MB.</li>
+<li><b>High availability without a database server:</b> embedded SQLite replicated with Raft.</li>
+<li><b>Operations:</b> metrics, event alerts, a reconciled bootstrap file, 15 languages, modern signing, and secure defaults documented inline.</li>
+<li><i>But</i> it has no TOTP, no hierarchy, and no sign-up approval or group requests. Its config reference has about 355 options. It is pre-1.0 with breaking, non-downgradable upgrades, and essentially one maintainer.</li>
+</ul></div>
+<div class="card"><h3>Kanidm is better at…</h3><ul>
+<li><b>One identity beyond the web:</b> RADIUS for Wi-Fi, PAM/nss for Linux logins (offline too), SSH keys and a read-only LDAP server.</li>
+<li><b>Security posture:</b> passkey-first with attestation, multi-master replication, and a strict OAuth2 profile with PKCE required.</li>
+<li><i>But</i> its administration is mostly a CLI and it needs TLS files even behind a proxy. It has no device code (dev flag only), no RP-initiated logout, no Prometheus metrics, and is English only. Upgrades must go through every minor version.</li>
+</ul></div>
+<div class="card"><h3>Authelia is better at…</h3><ul>
+<li><b>Forward-auth with per-domain rules</b> in front of a reverse proxy: the most popular homelab choice (about 29.9k stars).</li>
+<li><b>Certified OIDC</b> across five profiles (4.39), with PAR, JAR and device code, and 59 languages.</li>
+<li><i>But</i> it has no admin UI or API and no user store of its own. Users live in a YAML file or in LDAP, usually LLDAP (GPL-3.0), which adds a second service. Its config has about 10 required keys and 4 secrets. There is no logout (on the roadmap), no token exchange and no upstream sign-in. No release since 2026-09; 4.40 is announced as breaking.</li>
+</ul></div>
+<div class="card"><h3>Zitadel is better at…</h3><ul>
+<li><b>Multi-tenant customer identity</b> for SaaS builders: instances, organisations, project grants, and managers per organisation.</li>
+<li><b>Breadth:</b> a SAML IdP, a SCIM server, LDAP and social sources, token exchange, back-channel logout, an event-sourced audit log, metrics, Terraform, and a commercial offering.</li>
+<li><i>But</i> it is AGPL since v3. The compose stack is four containers and 2 GB. MFA and lockout are off by default, and the admin password defaults to a known value. It has roles rather than native groups and brands per organisation, not per client. Its only certification listing is 1.53.1 (2021).</li>
+</ul></div>
+</div>
+
+<h2>5. Recommendations by use case</h2>
+<div class="tw"><table class="uc">
+<thead><tr><th>If you need…</th><th>Choose</th><th>Why, and the alternative</th></tr></thead>
+<tbody>
+<tr><td>An association, club, school or small company (10 to a few thousand people) with its own user base, passwords plus MFA, and admins per team or department</td><td><b>PicoIDP</b></td><td>Folder-based delegation, sign-up with approval, group requests and end dates, secure defaults with 4 required values, all in a 12 MB image. Alternatives: Rauthy if you need upstream sign-in today and can live without TOTP and a hierarchy; authentik if you can afford its weight and learning curve.</td></tr>
+<tr><td>Self-service membership: people apply, someone approves, access ends on a date</td><td><b>PicoIDP</b></td><td>Built in, with no flows to design. None of the other nine has group requests. authentik can be made to do it with enrollment flows; Keycloak needs extensions.</td></tr>
+<tr><td>Different branding per application (one IdP for several brands or products)</td><td><b>PicoIDP</b>, <b>Rauthy</b> or <b>Keycloak</b></td><td>PicoIDP and Rauthy: a theme per client, set in the admin UI. Keycloak: themes per realm or per client, written as code. authentik: brands per domain. Zitadel: per organisation.</td></tr>
+<tr><td>Running it with the least configuration</td><td><b>Pocket ID</b> or <b>Tinyauth</b>; <b>PicoIDP</b> if you have SMTP</td><td>Pocket ID and Tinyauth start with two values and no mail server. PicoIDP needs four and SMTP, but it is secure by default (MFA and PKCE required) with only 21 settings to know. Avoid Keycloak, Zitadel and authentik if configuration effort is the main concern.</td></tr>
+<tr><td>A small VPS or Raspberry Pi, OIDC for a few self-hosted apps, a family or small team</td><td><b>Pocket ID</b>, <b>Rauthy</b> or <b>PicoIDP</b></td><td>Pocket ID if everyone has passkeys and you want the larger community and Terraform. Rauthy for the widest feature set in a small binary, including HA without a database server. PicoIDP if users need an authenticator app, or someone other than you should manage part of the users. All three run on arm64.</td></tr>
+<tr><td>Passkey-only, passwordless by policy</td><td><b>Pocket ID</b> (or Kanidm, Rauthy)</td><td>That is Pocket ID's whole design. Kanidm prefers passkeys and supports attestation; Rauthy allows passkey-only accounts. PicoIDP can allow a passkey as the first factor, but always keeps passwords.</td></tr>
+<tr><td>Putting a login in front of apps that have no SSO (dashboards, *arr apps)</td><td><b>Authelia</b>, <b>Tinyauth</b> (light) or <b>authentik</b> (full)</td><td>Authelia is the established choice, with LLDAP for users. Rauthy also has forward-auth. PicoIDP has none: it can sit behind oauth2-proxy as the OIDC provider, but that is one more service.</td></tr>
+<tr><td>"Sign in with Google/GitHub/Microsoft", or users already in Active Directory or LDAP</td><td><b>Dex</b>, <b>Rauthy</b>, <b>authentik</b>, <b>Keycloak</b> or <b>Zitadel</b></td><td>Dex for a thin OIDC front; Rauthy for a small IdP with upstream sign-in; the others for a full one. PicoIDP does not federate today (it is on the roadmap). Pocket ID and Kanidm only sync from LDAP.</td></tr>
+<tr><td>Kubernetes cluster login and platform tooling (kubectl, Argo CD)</td><td><b>Dex</b></td><td>The established choice, with CRD storage. PicoIDP now has device code for <code>kubelogin</code> and a Helm chart, so it works when you also want a directory; Kanidm and Tinyauth lack device code.</td></tr>
+<tr><td>Linux logins, SSH, Wi-Fi via RADIUS, one identity for hosts and web</td><td><b>Kanidm</b></td><td>RADIUS, PAM/nss with offline login, SSH keys. Rauthy has PAM/NSS but no RADIUS; authentik has RADIUS and LDAP.</td></tr>
+<tr><td>SAML applications, LDAP-only apps</td><td><b>authentik</b></td><td>Keycloak or Zitadel for SAML; Rauthy, Kanidm or LLDAP for read-only LDAP. PicoIDP, Pocket ID, Tinyauth and Dex speak neither.</td></tr>
+<tr><td>A SaaS product with business customers, each managing their own users</td><td><b>Zitadel</b> (or Keycloak)</td><td>Organisations, project grants and managers per organisation are its core. PicoIDP's folders delegate administration, but they are not tenants.</td></tr>
+<tr><td>Regulated or financial-grade APIs (FAPI, DPoP, PAR), many tenants, hundreds of thousands of users, a vendor support contract</td><td><b>Keycloak</b></td><td>No contest.</td></tr>
+<tr><td>Users who don't read English</td><td><b>Authelia</b> (59), <b>Tinyauth</b> (31), <b>Pocket ID</b> (27), <b>authentik</b> (27), <b>Zitadel</b> (22/15), <b>Rauthy</b> (15), <b>Keycloak</b>; <b>PicoIDP</b> (7)</td><td>PicoIDP: English, German, French, Spanish, Chinese (Simplified), Korean and Japanese (the last five machine-translated, review pending); Arabic is planned. Dex and Kanidm are English only.</td></tr>
+<tr><td>Everything declared in Git (IaC)</td><td><b>Keycloak</b>, <b>authentik</b>, <b>Pocket ID</b>, <b>Zitadel</b> (Terraform); <b>Rauthy</b>, <b>Kanidm</b>, <b>Authelia</b>, <b>Tinyauth</b>, <b>Dex</b> (config files)</td><td>PicoIDP pins policy and theme in a file, but users, groups and clients are created through the API.</td></tr>
+</tbody></table></div>
+
+<h2>6. For the marketing site</h2>
+<p class="mut">The marketing site's Compare and Why PicoIDP pages are built from this comparison.</p>
+<h3>Claims that hold up</h3>
+<ul>
+<li>"Simple settings, reasonable defaults: one container, a base URL, two generated keys and a mail server." Show the compose file. List the defaults: second factor required, PKCE required, rotating refresh tokens, key rotation, <code>__Host-</code> cookies, throttling without lockout, sign-up off.</li>
+<li>"A directory you can hand out in parts: folders, inherited permissions, one admin per department." None of the other nine combines a hierarchy with delegation in a small binary.</li>
+<li>"Passwords, authenticator apps, passkeys, email codes and recovery codes, with MFA required globally or per application."</li>
+<li>"Sign-up with approval, group requests, memberships that end on a date. Built in, nothing to script."</li>
+<li>"Device flow for CLIs and TVs, Prometheus metrics, a Helm chart, Compose files for SQLite, PostgreSQL and MariaDB."</li>
+<li>"About 12 MB, amd64 and arm64." Give the number rather than "smallest": the margin over Tinyauth (17.7 MB) is small. Claim arm64 only once a release with the fix is out.</li>
+<li>"Every application can have its own look, set in the admin app." Rauthy has this too, so present it as a feature, not as unique.</li>
+</ul>
+<h3>Claims to avoid, or to state as limits</h3>
+<ul>
+<li><b>Never "OpenID Certified".</b> Certification has not been applied for. The honest wording: "In our own runs of the OpenID Foundation conformance suite (Basic OP, Config OP, RP-Initiated Logout OP), no test fails; a few warnings remain. PicoIDP is not certified."</li>
+<li>Don't say "standards-complete" or "enterprise-ready". It has no back-channel logout, DCR, PAR, DPoP, token exchange or SAML.</li>
+<li>Don't call it the simplest to set up. Pocket ID and Tinyauth start with fewer values and without SMTP. "Few settings, secure defaults" is accurate.</li>
+<li>Don't present high availability as a feature yet. The sign-in throttle and the metrics are per replica.</li>
+<li>Don't say "the only lightweight IdP with delegated admin". Rauthy and Kanidm have a form of it; the hierarchy is what is unique.</li>
+<li>Seven languages may be claimed (4fbf843), but not as reviewed: the five new ones are machine-translated.</li>
+</ul>
+<h3>Positioning line (updated)</h3>
+<blockquote>PicoIDP is a small OpenID Connect provider for organisations that keep their own users. It has a folder directory with delegated administration, all the usual second factors, and self-service sign-up and group requests. It runs as one container with a handful of settings, and its defaults are already the secure choice. If you need SAML, LDAP, a login proxy, tenants or "Sign in with Google" today, use authentik, Keycloak, Zitadel, Authelia, Rauthy or Dex instead. We'll tell you which.</blockquote>
+
+<h2>7. What the comparison suggests for PicoIDP itself</h2>
+<p>The roadmap (<code>docs/proposals/roadmap/</code>) picked six items. Three of them are now on this branch: metrics, device code and languages. Still open: back-channel logout, upstream sign-in, and token exchange as delegation. Rauthy has all six, so it remains the reference to check against.</p>
+<ul>
+<li><b>OpenID certification.</b> The local conformance run found four gaps: mandatory PKCE, no POST to the authorization endpoint, <code>acr_values</code> treated as essential, and logout naming no client. The change <code>oidc-conformance</code> fixed them (f531bbf), and <code>compliance/run.sh</code> now shows no FAILED module (39343c4; some WARNING, 12 REVIEW). A hosted run and an application (with a fee waiver for open source, if eligible) would let PicoIDP join Pocket ID, Tinyauth, authentik and Authelia, which hold current listings. Keycloak's and Zitadel's listings are years old.</li>
+<li><b>Throttle shared across replicas</b>, so that high availability can be advertised.</li>
+<li><b>Optional SMTP for the first start</b> would be the one change that closes most of the configuration gap to Pocket ID and Tinyauth. For example, the first admin's code could go to the log once. That needs a security review first: codes must never be logged under the current rules. <i>Suggestion only, not decided.</i></li>
+</ul>
+<p><b>Keep leaving out:</b> SAML, an LDAP server, RADIUS, forward-auth, a flow engine and multi-tenancy. authentik, Keycloak, Zitadel, Kanidm and Authelia serve these well.</p>
+
+<h2>8. Retracted or corrected since the first version (same day)</h2>
+<ul>
+<li><b>PicoIDP:</b> "lacks translations and metrics", "no device code", "arm64 broken" and "health endpoints only" are no longer true on this branch. The OpenID-certified cell is now "not applied for; own runs: no test fails, a few warnings".</li>
+<li><b>Certification:</b>
+  <ul>
+  <li>authentik was "unverified"; it <b>is</b> certified (2026.8.0).</li>
+  <li>Dex was "◐ unverified"; it is <b>not listed</b>.</li>
+  <li>Keycloak's ✓ is a 2022 listing (18.0.0).</li>
+  <li>Zitadel's "Basic OP" is a 2021 listing of 1.53.1 only. The old source was its own blog.</li>
+  <li>Pocket ID's listing is v2.10.0, not v3.</li>
+  </ul></li>
+<li><b>Tinyauth:</b>
+  <ul>
+  <li>"Brute-force ◐ IP lists" becomes ✓ lockout.</li>
+  <li>"One maintainer since 2026-10" is unverified. What is on record: a call for more maintainers (2026-04), and no release since 5.2.0 (2026-09-07).</li>
+  </ul></li>
+<li><b>Dex:</b> languages were "unverified"; it is English only. It has no built-in rate limiting.</li>
+<li><b>Kanidm:</b>
+  <ul>
+  <li>Device code exists only behind a dev build flag.</li>
+  <li>RP-initiated logout: there is no end-session endpoint in the code.</li>
+  </ul></li>
+<li><b>Authelia:</b>
+  <ul>
+  <li>Logout is on the roadmap ("Beta 9"), unscheduled.</li>
+  <li>The Helm chart's "beta" status is unverified.</li>
+  <li>LLDAP is GPL-3.0.</li>
+  </ul></li>
+<li><b>Zitadel:</b>
+  <ul>
+  <li>"About 512 MB RAM" is not confirmed: the compose stack needs 2 GB.</li>
+  <li>Metrics are now verified.</li>
+  <li>The 22 languages are the console's; the login has 15.</li>
+  </ul></li>
+<li><b>Keycloak and Zitadel brute force:</b> "✓" becomes "◐ off by default".</li>
+</ul>
+
+<h2>Sources and method</h2>
+<div class="mut">
+<b>PicoIDP</b> was checked against the code on branch <code>roadmap-wave1</code>, including uncommitted work:
+<ul class="mut">
+<li><code>backend/internal/config/config.go</code> (21 variables, 5 required, one of them preset in the image) and <code>settings.go</code> (21 fields).</li>
+<li><code>backend/internal/spa/spa.go</code> and <code>web/fonts.go</code>: gzip, immutable or revalidated caching.</li>
+<li><code>backend/internal/oidc/device.go</code>, <code>keys.go</code> (30-day key window), and <code>server.go</code> (metrics listener).</li>
+<li><code>backend/internal/directory/clients.go</code> (<code>RequirePKCE</code>, f531bbf) and migration <code>00014_require_pkce</code>.</li>
+<li><code>i18n/</code> and <code>i18n/languages.json</code>: en, de, es, fr, ja, ko, zh-Hans (4fbf843; the five new ones machine-translated).</li>
+<li><code>docs/admin/configuration.md</code> and <code>security.md</code>, <code>deployment/</code>, <code>compliance/README.md</code>.</li>
+<li>Image: <code>docker save | gzip</code> of the compliance build of HEAD gives 12,478,548 bytes (amd64).</li>
+</ul>
+<b>The others</b> were re-checked on 2026-12-12 from primary sources:
+<ul class="mut">
+<li>GitHub API (releases, stars, licences).</li>
+<li>Registry manifests (compressed amd64 sizes).</li>
+<li>Source at the release tags: Pocket ID v3.0.0, Tinyauth v5.2.0, Dex v2.46.1, authentik 2026.11.0, Zitadel v4.22.0.</li>
+<li>Official docs and the OpenID Foundation's certified-profile lists.</li>
+</ul>
+Setting counts are approximate, counted from reference pages or config structs. Cells marked "(unverified)" could not be confirmed from a primary source.
+</div>
+<ul class="mut">
+<li>OpenID Foundation: <a href="https://openid.net/certification/certified-openid-providers-profiles/">certified OP profiles</a> · <a href="https://openid.net/certification/certified-openid-providers-for-logout-profiles/">logout profiles</a></li>
+<li>Pocket ID: <a href="https://github.com/pocket-id/pocket-id/releases/tag/v3.0.0">v3.0.0 release</a> · <a href="https://pocket-id.org/docs/setup/installation">installation</a> · <a href="https://pocket-id.org/docs/configuration/environment-variables">environment variables</a> · <a href="https://pocket-id.org/docs/setup/upgrade-to-v3">upgrade to v3</a></li>
+<li>Tinyauth: <a href="https://github.com/tinyauthapp/tinyauth/releases/tag/v5.2.0">v5.2.0 release</a> · <a href="https://tinyauth.app/docs/getting-started">getting started</a> · <a href="https://github.com/tinyauthapp/tinyauth/issues/755">#755 more maintainers</a></li>
+<li>Dex: <a href="https://github.com/dexidp/dex/releases/tag/v2.46.0">v2.46.0 release</a> · <a href="https://github.com/dexidp/dex/blob/v2.46.1/config.yaml.dist">config.yaml.dist</a> · <a href="https://dexidp.io/docs/">docs</a></li>
+<li>authentik: <a href="https://docs.goauthentik.io/releases/2026.11/">2026.11 notes</a> · <a href="https://docs.goauthentik.io/install-config/install/docker-compose/">Docker Compose install</a> · <a href="https://docs.goauthentik.io/install-config/configuration/">configuration</a> · <a href="https://goauthentik.io/pricing/">pricing</a> · <a href="https://docs.goauthentik.io/releases/2025.10/">2025.10 (Redis removed)</a></li>
+<li>Keycloak: <a href="https://www.keycloak.org/docs/latest/release_notes/index.html">release notes</a> · <a href="https://www.keycloak.org/server/all-config">all config</a> · <a href="https://www.keycloak.org/docs/latest/server_admin/index.html">server admin (brute force, PKCE)</a> · <a href="https://www.keycloak.org/high-availability/single-cluster/concepts-memory-and-cpu-sizing">memory sizing</a></li>
+<li>Rauthy: <a href="https://github.com/sebadob/rauthy">repository</a> · <a href="https://github.com/sebadob/rauthy/releases/tag/v0.38.0">v0.38.0 release</a> · <a href="https://github.com/sebadob/rauthy/blob/main/book/src/config/config.md">config reference</a></li>
+<li>Kanidm: <a href="https://github.com/kanidm/kanidm/releases/tag/v1.12.0">v1.12.0 release</a> · <a href="https://kanidm.github.io/kanidm/stable/server_configuration.html">server configuration</a> · <a href="https://github.com/kanidm/kanidm/blob/master/book/src/integrations/oauth2.md">OAuth2</a> · <a href="https://github.com/kanidm/kanidm/blob/master/book/src/server_updates.md">updates</a></li>
+<li>Authelia: <a href="https://www.authelia.com/integration/prologue/get-started/">get started</a> · <a href="https://www.authelia.com/roadmap/active/openid-connect-1.0-provider/">OIDC roadmap</a> · <a href="https://www.authelia.com/configuration/storage/migrations/">migrations</a> · LLDAP <a href="https://github.com/lldap/lldap/releases/tag/v0.6.4">v0.6.4</a>, <a href="https://github.com/lldap/lldap/blob/main/docs/install.md">install</a></li>
+<li>Zitadel: <a href="https://github.com/zitadel/zitadel/releases/tag/v4.22.0">v4.22.0 release</a> · <a href="https://zitadel.com/docs/self-hosting/deploy/compose">compose deployment</a> · <a href="https://github.com/zitadel/zitadel/blob/v4.22.0/cmd/defaults.yaml">defaults.yaml</a> · <a href="https://zitadel.com/blog/zitadel-v3-announcement">v3 / AGPL</a></li>
+</ul>
+</main>
+</body>
+</html>

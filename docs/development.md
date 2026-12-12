@@ -2,6 +2,7 @@
 
 Everything runs through one script, `development/dev`. It works from any directory.
 How the backend fits together: [`docs/architecture/index.html`](architecture/index.html) (open it in a browser).
+How PicoIDP compares with nine other self-hosted identity providers, with sources for every cell: [`docs/comparison/index.html`](comparison/index.html).
 
 ```sh
 development/dev up        # start the stack; first start builds the dev image and compiles
