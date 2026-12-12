@@ -11,7 +11,8 @@ The pictures for everything below are in [`guidelines.html`](guidelines.html).
 | `picoidp-punch-bold.svg`, `-dark.svg` | The card alone | Where the name is already said next to it, or there is no room for it |
 | `picoidp-tag.svg`, `-dark.svg` | The card with the name on it, in white | Only where the lockup does not fit: stickers, avatars, square social images; not used by the app |
 | `picoidp-hello.svg` | The big card with a hand-drawn "hello!" in white; switches to the dark shade by itself | Welcome screens, empty states, slides; 48 px high and up only |
-| `builtin-logo.svg` | The card in `currentColor` | The built-in logo: the sign-in pages' and the apps' top bars when the theme sets no logo |
+| `builtin-logo.svg` | The card in `currentColor` | The built-in logo: the top bars, beside a theme's wordmark, when the theme sets no logo |
+| `builtin-lockup.svg` | The lockup in `currentColor` | The top bars when the theme sets neither a logo nor a wordmark |
 | `favicon.svg` | The **square** card, switching to the dark shade under `prefers-color-scheme: dark` | The browser tab icon only; copied to `backend/internal/web/static/` |
 
 Which to use:
@@ -72,10 +73,13 @@ Keep free space around the mark at least as high as the mark's slot (about one e
 
 ## Where the mark is copied
 
-`builtin-logo.svg`'s one shape line (the card, its slot cut with `evenodd`: no mask, no id) is copied verbatim
-into `backend/internal/web/templates/layout.html`, `frontend/projects/kit/src/brand-mark.ts` (the apps'
-`<idp-brand-mark>`) and `docs/site/src/layouts/Page.astro`, each with the same `viewBox` and drawn
-`aspect-ratio: 3 / 2` (`idp.css`, `brand-mark.ts`, `docs.css`). `backend/scripts/check.sh` fails when a copy
+`builtin-logo.svg`'s one shape line (the card, its slot cut with `evenodd`: no mask, no id) and
+`builtin-lockup.svg`'s three (the same card line, then the name) are copied verbatim into
+`backend/internal/web/templates/layout.html`, `frontend/projects/kit/src/brand-mark.ts` (the apps'
+`<idp-brand-mark>` and `<idp-brand-lockup>`) and `docs/site/src/layouts/Page.astro`. The card stands beside a
+theme's wordmark, the lockup where no wordmark is set. In the top bars both end at the name's baseline (y 17.22
+of 23.136): the sign-in pages cut the `viewBox` there, the apps the box, and the rest is drawn into a margin
+below, so that the name, a wordmark and text beside them ("Administration") share one baseline in any font. `backend/scripts/check.sh` fails when a copy
 differs from it, or when the served favicon differs from `favicon.svg`.
 
 As a picture file, replace the one word and rasterise, for example:

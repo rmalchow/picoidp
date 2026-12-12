@@ -64,13 +64,14 @@ add what the sign-in setting requires.
 **Who is asked.** When an account is created awaiting approval, every active user holding `write` on
 the new user is emailed its name, email, folder and a link to it in the admin app. In practice: the
 people with a **recursive** `write` (or `admin`) on the sign-up folder or a folder above it, such as
-members of `admins`. Each approver receives at most one such email per hour; further sign-ups within
-the hour do not trigger more mail, so check the list. If nobody holds `write`, the idp logs a warning
+members of `admins`. Each approver receives at most one such email per hour, counting the emails about
+group requests too; further sign-ups within the hour do not trigger more mail, so check Pending
+approvals. If nobody holds `write`, the idp logs a warning
 and nobody is told.
 
-**Approving.** In the admin app, open Users and choose the filter **Awaiting approval**
-(`/admin/users?awaiting=1`), open the user and choose **Approve…** in the header of the User section
-(needs `write`). The user is emailed that they may sign in. If you had disabled the user, approving
+**Approving.** In the admin app, open **Pending approvals** (`/admin/approvals`) and choose **Approve**,
+or open Users with the filter **Awaiting approval** (`/admin/users?awaiting=1`), open the user and choose
+**Approve…** in the header of the User section (needs `write`). The user is emailed that they may sign in. If you had disabled the user, approving
 does not send that email; enable them too when you are ready.
 
 **Rejecting** is deleting the user.

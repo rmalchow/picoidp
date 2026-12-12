@@ -1,13 +1,11 @@
 import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
-import { Icon, apiError } from '@idp/kit';
+import { Icon, Pager, Paging, apiError } from '@idp/kit';
 import { AdminApi, type GroupObj, type Membership, type Ref, type Resolved, type UserObj, resolved } from './admin-api';
 import { debounced } from './debounce';
 import { Chip } from './chip';
 import { Confirm } from './confirm';
 import { Action, Notices } from './notices';
-import { Pager } from './pager';
-import { Paging } from './paging';
 import { Picker } from './picker';
 import { UNVERIFIED, can, day, displayName, factorPills, fromDateInput, unverified, words } from './rules';
 

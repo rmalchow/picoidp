@@ -220,7 +220,7 @@ func TestSecondFactorPages(t *testing.T) {
 		if b := body(resp); resp.StatusCode != 200 || !strings.Contains(b, `name="method" value="totp"`) || !strings.Contains(b, "Use a recovery code") ||
 			strings.Contains(b, `value="passkey"`) || !strings.Contains(resp.Header.Get("Content-Security-Policy"), "script-src 'self'") ||
 			!strings.Contains(b, `<a class="chip" href="/login?noresume=1" aria-label="Not alice?">`) || strings.Contains(b, `>Cancel</a>`) ||
-			!strings.Contains(b, `Code from your app<span class="visually-hidden">, 6 digits</span>`) {
+			!strings.Contains(b, `Code from your authenticator app<span class="visually-hidden">, 6 digits</span>`) {
 			t.Errorf("mfa page: %d %s", resp.StatusCode, b)
 		}
 		// The recovery-code form replaces the authenticator's, asked for or after a wrong recovery code.

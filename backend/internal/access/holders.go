@@ -11,8 +11,8 @@ import (
 )
 
 // Holders returns the active users holding p on objectID: the reverse of Can, for every
-// permission but the upward read of a folder (which never applies to a user, the one object the
-// sign-up approvers are asked about, self-signup design.md Decision 10). The applicable entries
+// permission but read, whose upward and member forms come from no entry (its callers ask for
+// write and members only; self-signup design.md Decision 10, member-reads-group). The applicable entries
 // implying p are expanded to users: a user principal is itself; a group, its members whose
 // membership has not expired; a folder, the users below it and the unexpired members of the
 // groups below it. Distinct, in no particular order.
@@ -88,6 +88,27 @@ func (s *Service) Holders(ctx context.Context, p Permission, objectID uuid.UUID)
 				seen[id] = true
 				out = append(out, id)
 			}
+		}
+	}
+	return out, nil
+}
+
+// RequestDeciders returns the active users who may decide userID's membership request about
+// groupID: the holders of members on the group who hold read on the user (membership-requests
+// design.md Decision 4).
+func (s *Service) RequestDeciders(ctx context.Context, groupID, userID uuid.UUID) ([]uuid.UUID, error) {
+	ids, err := s.Holders(ctx, Members, groupID)
+	if err != nil {
+		return nil, err
+	}
+	out := ids[:0]
+	for _, id := range ids {
+		ok, err := s.Can(ctx, id, Read, userID)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			out = append(out, id)
 		}
 	}
 	return out, nil

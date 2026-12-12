@@ -131,7 +131,7 @@ body.auth > .card { margin-block: auto; }
 }
 .brand {
   display: inline-flex;
-  align-items: center;
+  align-items: baseline;
   gap: var(--space-2);
   min-width: 0;
   font-size: var(--font-size-l);
@@ -150,7 +150,19 @@ body.auth > .card { margin-block: auto; }
 /* The built-in logo (docs/brand/builtin-logo.svg), inline in currentColor: the link shade of the accent,
    which keeps 3:1 against the bar in both schemes (builtin-logo design.md Decision 3). */
 .brand-logo.builtin { color: var(--color-link); height: 1.5rem; aspect-ratio: 3 / 2; }
-.wordmark { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* One baseline for the name, "PicoIDP" in the lockup or the wordmark, as in the apps' top bar (builtin-lockup):
+   the card and the lockup end at the name's baseline (y 17.22 of 23.136; their viewBox stops there, the rest
+   drawn into the margin below); an uploaded logo sits in a box one cap height tall that ends on the baseline,
+   centred on it, so centred on the capitals. */
+.brand-logo.builtin {
+  height: calc(1.5rem * 17.22 / 23.136); margin-bottom: calc(1.5rem * 5.916 / 23.136);
+  aspect-ratio: 34.704 / 17.22; overflow: visible;
+}
+.brand-logo.builtin.lockup { aspect-ratio: 79.236 / 17.22; }
+.brand-img { display: block; flex: none; height: 0.72em; }
+.brand-img .brand-logo { position: relative; top: 50%; transform: translateY(-50%); }
+/* line-height 1.3, not the bar's 1: the hidden overflow would cut the descenders. */
+.wordmark { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.3; }
 
 /* The account menu: a <details>, so that it opens without script. */
 .account { position: relative; flex: none; }
@@ -387,7 +399,7 @@ label > span .icon { color: var(--color-text-muted); }
   align-items: center;
   gap: var(--space-2);
   max-width: 100%;
-  margin: 0 0 var(--space-4);
+  margin: 0 0 var(--space-5); /* as below the heading: the chip, the heading and the form evenly spaced */
   padding: 0.1875rem var(--space-3) 0.1875rem var(--space-1);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-pill);

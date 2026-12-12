@@ -104,11 +104,17 @@ const (
 	// last good use), Made, At (when it was made, when the mismatch happened); never a device value,
 	// hash or address (known-browser design.md).
 	RememberEnded = "remember-ended"
+	// MembershipRequest, to a decider: Name, Requester (display name), Username, Group, Kind (join or
+	// extend), Expires (extend: the current expiry), Issuer, Link (Pending approvals); never the reason.
+	MembershipRequest = "membership-request"
+	// MembershipDecided, to the requester: Name, Group, Outcome (approved or declined), Expires
+	// (approved: the new expiry, "" for none), Issuer, Link (My profile's Groups).
+	MembershipDecided = "membership-decided"
 )
 
 var templates = func() map[string]*template.Template {
 	m := map[string]*template.Template{}
-	for _, name := range []string{Code, Welcome, SignInChanged, SignupVerify, SignupApproval, SignupApproved, EmailChanged, RememberEnded} {
+	for _, name := range []string{Code, Welcome, SignInChanged, SignupVerify, SignupApproval, SignupApproved, EmailChanged, RememberEnded, MembershipRequest, MembershipDecided} {
 		m[name] = template.Must(template.ParseFS(templateFS, "templates/"+name+".txt"))
 	}
 	return m

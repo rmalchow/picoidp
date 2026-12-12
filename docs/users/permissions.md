@@ -8,7 +8,9 @@ order: 3
 
 An **access entry** (an "ACL entry") says: *principal P holds permission X on target T*, either on T
 alone or, when T is a folder, on T **and everything below it**. Nothing else gives anyone any right
-in the admin app.
+in the admin app, apart from two kinds of `read`: on the folders above what you can see
+([Read reaches upwards](#read-reaches-upwards)) and on the groups you are in
+([Members read their groups](#members-read-their-groups)).
 
 | Principal | Permission | Target | Recursive? |
 |---|---|---|---|
@@ -23,8 +25,8 @@ Each of these rows is one entry. You manage them in the **Access** section of th
 
 Some ground rules:
 
-- **Entries only allow.** There are no deny entries. Without an entry, nobody holds anything; not even
-  on their own user account (see [Self-service](#self-service-is-not-a-permission)).
+- **Entries only allow.** There are no deny entries. Without an entry, nobody holds anything but those
+  two kinds of `read`; not even on their own user account (see [Self-service](#self-service-is-not-a-permission)).
 - **A principal is a user, a group or a folder.** Never a client.
 - **A target is any object**: folder, user, group or client.
 - **Recursive entries exist only on folders.** "And below" on a user or group is refused.
@@ -37,14 +39,14 @@ Some ground rules:
 
 | Permission | Lets you | Also gives you |
 |---|---|---|
-| `read` | See the object; on a folder, see what is in it. Read its audit events. On a user: which second factors it has (TOTP, number of passkeys). | — |
+| `read` | See the object; on a folder, see what is in it. On a user: which second factors it has (TOTP, number of passkeys). | — |
 | `write` | Change the object's attributes. On a user: disable/enable, set expiry, approve a sign-up, remove the picture. On a client: its settings, who may sign in, its theme. On the root folder: the Settings page (the sign-in and sign-up settings and the default theme). | `read` |
 | `members` | Add, renew and remove members of a group. | `read` |
 | `create` | Create folders, users, groups and clients inside a folder; be the destination of a move; choose a folder as a sign-up folder. | `read` |
 | `delete` | Delete the object. | `write`, `read` |
 | `credentials` | On a user: send sign-in mails, delete the user's password, remove the user's second factors, and, together with `write`, change the user's email. On a client: rotate its secret. | `read` |
 | `acl` | See the object's access entries; grant and revoke entries on it, but only for permissions you hold there yourself. | `read` |
-| `admin` | Everything above, plus **moving** objects. On the root folder and below: the whole-directory audit log. | all others |
+| `admin` | Everything above, plus **moving** objects and reading the object's **audit events**. On the root folder and below: the whole-directory audit log. | all others |
 
 Read the "Also gives you" column carefully. `delete` gives `write`, but changing another user's
 email needs `credentials` as well: the address is where sign-in codes go, so whoever may redirect it
@@ -133,6 +135,26 @@ When bob lists `staff`, he sees `engineering` and nothing else. The admin app's 
 no entry to point at. When the last entry that
 gave bob something below `staff` is revoked, his `read` on `staff` disappears with it.
 
+## Members read their groups
+
+Being in a group is the other way to hold `read` without an entry: **every member of a group holds `read`
+on that group**, and so, since read reaches upwards, on the folders above it. Only `read`, and only on the
+group: not on its other members, not on other groups or users in the same folders.
+
+Example: `alice` is a member of `eng-admins` in `staff/engineering` and holds no entry.
+
+| Object | What alice holds | Why |
+|---|---|---|
+| the group `eng-admins` | `read` | she is a member |
+| `staff/engineering`, `staff`, root folder | `read` | read reaches upwards |
+| the group `oncall` in `staff/engineering`, `bob`, the other members of `eng-admins` | nothing | membership gives nothing beside the group |
+
+An expired membership gives nothing, and like every membership change, adding or removing someone takes
+effect within about 5 seconds. Membership is not an entry: it gives no starting point in the admin app's
+tree and is not listed in the Access section; "Check a user" explains it as "read as a member of
+eng-admins". Seeing a group does not include its history: its audit events, which name who was added
+and removed, are only for whoever holds `admin` on the group.
+
 ## Inheritance and what an object's Access section shows
 
 The **Incoming** view of an object lists the entries that apply to it:
@@ -206,7 +228,7 @@ The sidebar's **Audit log** appears only for whoever holds `admin` on the root f
 | A department head to manage everything in their department | `admin` on `staff/<dept>`, recursive, to them or to a group like `<dept>-admins` |
 | The helpdesk to send sign-in mails and remove second factors for all staff | `credentials` on `staff`, recursive, to the group `support` |
 | A team lead to manage one group's members | `members` on that group (not recursive), and `read` on the folder holding the users they will add |
-| An auditor to look at everything | `read` on the root folder, recursive |
+| An auditor to look at everything | `read` on the root folder, recursive (the audit log needs `admin`) |
 | Someone to approve self-registered users | `write` on the sign-up folder, recursive |
 | An application owner to manage their app | `write` on the client; add `credentials` if they also rotate its secret |
 | Users to see their own department in the admin app | `read` on `staff/<dept>`, recursive, to the department group |

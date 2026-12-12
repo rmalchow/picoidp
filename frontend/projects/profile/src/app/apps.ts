@@ -12,7 +12,8 @@ import { MeApi } from './me-api';
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'kit-stack' },
   template: `
-    <idp-app-tiles heading="My apps" [apps]="apps()" [shortcut]="true">
+    <h1 class="kit-page-title">My apps</h1>
+    <idp-app-tiles [apps]="apps()" [shortcut]="true">
       @if (error(); as e) { <p class="kit-msg bad" role="alert">{{ e }}</p> }
     </idp-app-tiles>
   `,

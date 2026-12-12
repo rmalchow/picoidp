@@ -226,6 +226,10 @@ describe('detailLines', () => {
     // An address proven, not a person vetted.
     expect(actionLabel('user.email.verified')).toEqual({ text: 'Email verified', tone: '+' });
     expect(actionLabel('client.principals').text).toBe('Who may sign in changed');
+    expect(actionLabel('membership.request')).toEqual({ text: 'Membership requested', tone: '' });
+    expect(actionLabel('membership.request.withdraw')).toEqual({ text: 'Membership request withdrawn', tone: '-' });
+    expect(actionLabel('membership.request.decline')).toEqual({ text: 'Membership request declined', tone: '-' });
+    expect(actionLabel('membership.request.approve')).toEqual({ text: 'Membership request approved', tone: '+' });
     expect(subject({ action: 'membership.add', detail: { member: { id: 'n', kind: 'user', name: 'nina' } } })).toBe('+ nina');
     expect(subject({ action: 'acl.grant', detail: { permission: 'create', principal: { id: 'h', kind: 'group', name: 'hr' } } })).toBe('+ create for hr');
     expect(subject({ action: 'client.principals', detail: { added: [{ id: 'f', kind: 'group', name: 'finance' }], removed: [] } })).toBe('+ finance');

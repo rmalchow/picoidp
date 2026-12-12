@@ -305,7 +305,7 @@ func TestGORMModels(t *testing.T) {
 		}
 	}
 	slices.Sort(models)
-	want := []string{"AuditEvent", "Avatar", "Client", "ClientLogo", "ClientPrincipal", "Folder", "Group", "Membership",
+	want := []string{"AuditEvent", "Avatar", "Client", "ClientLogo", "ClientPrincipal", "Folder", "Group", "Membership", "MembershipRequest",
 		"Settings", "User", "bulkUserRow", "clientRow", "consentRow", "folderRow", "groupRow", "objectRow", "userRow"}
 	if !slices.Equal(models, want) {
 		t.Errorf("GORM models: %v, want %v", models, want)

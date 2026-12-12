@@ -212,7 +212,8 @@ request:
 
 | Operation | Required |
 |---|---|
-| Read an object, list a group's members, a user's memberships, a client's principals, an object's audit events | `read` on the object |
+| Read an object, list a group's members, a user's memberships, a client's principals | `read` on the object |
+| List an object's audit events | `admin` on the object |
 | Search narrowed to a folder, a folder's children, a group's members, a user's groups or a client's principals | `read` on that folder, group, user or client |
 | List a principal's ACL entries | `read` on the principal; only entries on targets the caller holds `acl` on are listed |
 | Change an object's attributes | `write` on it; for a user, the self-service rule of access-control |
@@ -228,6 +229,8 @@ request:
 | Grant or revoke an ACL entry | the granting rule of access-control |
 | Send a sign-in, remove a user's second factors, delete another user's password | `credentials` on the user |
 | Approve a user | `write` on the user |
+| Decide a membership request (approve, decline) | `members` on the group and `read` on the user |
+| List membership requests, count pending approvals | nothing; only requests the caller may decide are listed or counted |
 | Remove a user's avatar | `write` on the user, or being that user |
 | Rotate a client's secret | `credentials` on the client |
 | List the audit trail of the whole directory | `admin` held recursively on the root folder |
@@ -276,6 +279,10 @@ request:
 - **WHEN** carol, holding entries only below `staff`, reads the sign-in setting and then patches it
 - **THEN** the read succeeds and the patch is refused with 403
 
+#### Scenario: Audit events without admin
+- **WHEN** carol, holding `write` on the group `wiki-editors` but not `admin`, requests `GET /api/audit?object={wiki-editors}`
+- **THEN** the response is 403
+
 #### Scenario: Statistics by a delegate
 - **WHEN** walter, holding only `read` recursively on the root folder, requests `GET /api/statistics`
 - **THEN** the response is 403
@@ -287,6 +294,10 @@ request:
 #### Scenario: Members of an unreadable group
 - **WHEN** carol, who cannot read the group `finance-team`, requests `GET /api/search?member_of={finance-team}`
 - **THEN** the response is 403, as for an id that names nothing
+
+#### Scenario: Request from an unreadable user
+- **WHEN** dora holds `members` on `eng-admins` and nothing on uma, who asks to join `eng-admins`
+- **THEN** uma's request is not in dora's `GET /api/requests`, and dora's `POST /api/requests/{id}/approve` for it is answered with 404
 
 ### Requirement: Browsing
 `GET /api/objects/{id}` SHALL return the object's attributes and the folders above it, from the root down.
@@ -404,8 +415,9 @@ than itself, for a group or folder the folders above it — each naming
 that principal as the one it is held through. `POST /api/objects/{id}/acl` SHALL grant and
 `DELETE /api/objects/{id}/acl/{entry}` SHALL revoke an entry targeting that object, under the granting
 rule. `GET /api/objects/{id}/effective` SHALL return the permissions a user, by default the caller, holds
-on the object, the applying entries of that user's principals, and whether the user holds `read` there
-without any of those entries giving it.
+on the object, the applying entries of that user's principals, whether the user holds `read` there as a
+current member of that group, and whether the user holds `read` there without any of those entries or a
+membership giving it.
 
 #### Scenario: Inherited entry listed
 - **WHEN** the ACL of `alice` is listed while the group `admins` holds a recursive `admin` on the root folder
@@ -418,6 +430,10 @@ without any of those entries giving it.
 #### Scenario: Why bob may read staff
 - **WHEN** an administrator asks for bob's permissions on `staff` while bob's principals hold entries only on `staff/engineering`
 - **THEN** the answer is `read`, with no entry, and says that `read` is held without an entry giving it
+
+#### Scenario: Why alice may read her group
+- **WHEN** an administrator asks for alice's permissions on `eng-admins` while alice, holding no entry, is its member
+- **THEN** the answer is `read`, with no entry, and says that `read` is held as a member and not from below
 
 #### Scenario: Revoking through the wrong object
 - **WHEN** an entry targeting `staff` is deleted through `/api/objects/{alice}/acl/{entry}`
@@ -744,17 +760,25 @@ marked deleted, with the name the event's detail records for it when it records 
 target SHALL have none. An actor that is an existing user the caller can read SHALL be named as a related
 object is; an anonymous actor SHALL be told apart from the system. An event's client address SHALL be
 returned only to a caller holding `admin` recursively on the root folder. With an object named, it SHALL
-return the events targeting or related to that object, each only when the caller holds on the event's
-target `acl` for an ACL event and `read` for any other, so that a page MAY hold fewer events than its size;
-without one, the events of the whole directory.
+return the events targeting or related to that object, each only when the caller holds `admin` on the
+event's target, so that a page MAY hold fewer events than its size; without one, the events of the whole
+directory, those without a target included.
 
 #### Scenario: Membership found from both sides
 - **WHEN** `alice` was added to `wiki-editors`, and the events of `alice` are requested
 - **THEN** the `membership.add` event is among them, as it is among the events of `wiki-editors`
 
 #### Scenario: Grant on an unreadable object
-- **WHEN** alice was granted `read` on the folder `finance`, and carol, who holds `read` on alice but nothing on `finance`, requests the events of `alice`
+- **WHEN** alice was granted `read` on the folder `finance`, and carol, who holds `admin` on alice but nothing on `finance`, requests the events of `alice`
 - **THEN** the `acl.grant` event is not among them
+
+#### Scenario: Membership event on a group the caller does not administer
+- **WHEN** alice was added to `wiki-editors`, and bob, holding `admin` recursively on `staff` but nothing on `wiki-editors`, requests the events of `alice` in `staff/engineering`
+- **THEN** her `user.create` event is among them and the `membership.add` event is not
+
+#### Scenario: Member without the group's history
+- **WHEN** alice, a member of `wiki-editors` holding no entry, requests the events of `wiki-editors`
+- **THEN** the response is 403
 
 #### Scenario: Whole trail needs a root administrator
 - **WHEN** carol, holding entries only below `staff`, requests `GET /api/audit` without an object
@@ -781,7 +805,7 @@ without one, the events of the whole directory.
 - **THEN** its `signin.failure` event has no target and an anonymous actor
 
 #### Scenario: Address for root administrators only
-- **WHEN** a wrong password for alice was posted from `203.0.113.7`, and carol, holding `read` on alice but no `admin` on the root folder, requests the events of alice
+- **WHEN** a wrong password for alice was posted from `203.0.113.7`, and carol, holding `admin` on alice but no `admin` on the root folder, requests the events of alice
 - **THEN** the `signin.failure` event is returned without its client address
 
 ### Requirement: Listing cursor
@@ -1205,4 +1229,54 @@ Ending the admin app's session SHALL end every admin session made from it.
 #### Scenario: Signed out of the admin app on the base host
 - **WHEN** alice signs out at `/logout` with the admin app's authorization request as return target while she has an admin session
 - **THEN** her next admin API request is answered with 401
+
+### Requirement: Membership requests over the API
+`GET /api/requests` SHALL list, newest first and paged by the listing cursor, the membership requests the
+caller may decide, each with its id, kind, reason and time, its group and its user rendered as objects, and,
+for `extend`, the membership's expiry and the request's suggested expiry. `POST /api/requests/{id}/approve`
+SHALL approve a request under the directory's rules, with the body's `expires_at` as the expiry, absent or
+null for none, and its `note`, absent for the directory's default; `POST /api/requests/{id}/decline` SHALL
+decline it. A request that does not exist, or whose group or user the caller cannot read, SHALL be answered
+with 404. The requester SHALL be emailed after the decision commits when active, naming the group and the
+outcome. `GET /api/approvals` SHALL report whether the caller holds `write` on some user or `members` on some
+group, the number of users awaiting approval the caller holds `write` on, and the number of requests the
+caller may decide. When a request is made, every active user who may decide it, other than the requester,
+SHALL be emailed, as approvers of a sign-up are; when there is none, a warning SHALL be logged. No email
+SHALL contain the reason, and these emails SHALL NOT delay the response that caused them.
+
+#### Scenario: Requests listed
+- **WHEN** bob holds `members` on `oncall` and `read` on alice and carol, alice asked to join `oncall` and then carol to extend her membership in it until 2027-01-31
+- **THEN** `GET /api/requests` lists carol's request first, with her membership's expiry and a suggested expiry, then alice's
+
+#### Scenario: Approved with an expiry
+- **WHEN** bob approves alice's `join` request for `oncall` with `{"expires_at": "2027-06-30T21:59:59Z"}`
+- **THEN** the response is 204, alice is a member of `oncall` until then, and alice receives an email that her request was approved
+
+#### Scenario: Declined
+- **WHEN** bob declines alice's request for `oncall`
+- **THEN** the response is 204, alice is not a member, a `membership.request.decline` event names bob, and alice receives an email that her request was declined
+
+#### Scenario: Decided meanwhile
+- **WHEN** bob approves alice's request after carol declined it
+- **THEN** the response is 404 and nothing changes
+
+#### Scenario: Without members
+- **WHEN** walter, holding `read` on `oncall` and on alice but not `members` on `oncall`, approves alice's request for it
+- **THEN** the response is 403 and the request remains
+
+#### Scenario: Approvers mailed
+- **WHEN** alice asks to join `oncall`, bob and the active members of `admins` may decide it, and alice herself holds `members` on `oncall`
+- **THEN** bob and every active member of `admins` but alice receive an email naming alice and `oncall`, whose subject and body do not contain her reason
+
+#### Scenario: Shared hourly limit
+- **WHEN** uma was emailed about nina's sign-up, and ten minutes later alice asks to join a group uma may decide
+- **THEN** uma receives no email about alice's request
+
+#### Scenario: Summary
+- **WHEN** uma holds `write` recursively on `signups`, where nina awaits approval, and `members` on `oncall`, for which alice and carol hold requests
+- **THEN** `GET /api/approvals` reports uma as an approver with 1 sign-up and 2 requests
+
+#### Scenario: Nothing to approve
+- **WHEN** walter holds only `read` on the root folder
+- **THEN** `GET /api/approvals` reports him as no approver with 0 sign-ups and 0 requests
 

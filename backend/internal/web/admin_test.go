@@ -450,12 +450,10 @@ func TestAdminAPI(t *testing.T) {
 			t.Error("secret in a GET")
 		}
 
-		// Audit: alice's grant on finance stays hidden from carol; the whole trail is the root's.
-		f.grant(f.finance.ID, f.alice.ID, access.Read, false)
-		for _, e := range jsonOf(t, f.req("GET", h, "/api/audit?object="+f.alice.ID.String(), nil, carol))["items"].([]any) {
-			if e.(map[string]any)["action"] == "acl.grant" {
-				t.Errorf("carol sees %v", e)
-			}
+		// Audit: carol, holding credentials but no admin on alice, reads none of her events; the
+		// whole trail is the root's (more in TestAuditAdminOnly).
+		if resp := f.req("GET", h, "/api/audit?object="+f.alice.ID.String(), nil, carol); resp.StatusCode != 403 {
+			t.Errorf("alice's trail for carol: %d", resp.StatusCode)
 		}
 		if resp := f.req("GET", h, "/api/audit", nil, carol); resp.StatusCode != 403 {
 			t.Errorf("whole trail for carol: %d", resp.StatusCode)
@@ -1017,6 +1015,59 @@ func equalNames(v any, want ...string) bool {
 	return strings.Join(names(v), ",") == strings.Join(want, ",")
 }
 
+// TestMemberReadsGroupAPI: a member opens its group and the folders above it, and nothing beside
+// them; Check a user explains the read as membership (member-reads-group).
+func TestMemberReadsGroupAPI(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := newAdminFixture(t, gdb, "")
+		ctx := context.Background()
+		oncall, err := f.dir.CreateGroup(ctx, f.root, f.staff.ID, "oncall", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.dir.CreateGroup(ctx, f.root, f.staff.ID, "finance-team", ""); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.dir.AddMember(ctx, f.root, oncall.ID, f.erin.ID, nil, ""); err != nil {
+			t.Fatal(err)
+		}
+		admin, erin := f.login("admin"), f.login("erin")
+		h := baseHost
+		obj := func(id uuid.UUID) string { return "/api/objects/" + id.String() }
+		for _, c := range []struct {
+			what string
+			id   uuid.UUID
+			want int
+		}{{"oncall", oncall.ID, 200}, {"staff", f.staff.ID, 200}, {"root", directory.RootID, 200},
+			{"eng", f.eng.ID, 404}, {"alice", f.alice.ID, 404}, {"apps", f.apps.ID, 404}} {
+			if resp := f.req("GET", h, obj(c.id), nil, erin); resp.StatusCode != c.want {
+				t.Errorf("erin GET %s: %d, want %d", c.what, resp.StatusCode, c.want)
+			}
+		}
+		if o := jsonOf(t, f.req("GET", h, obj(oncall.ID), nil, erin)); !equalStrings(o["permissions"], "read") {
+			t.Errorf("oncall for erin: %v", o["permissions"])
+		}
+		p := jsonOf(t, f.req("GET", h, "/api/search?parent="+f.staff.ID.String(), nil, erin))
+		if !equalNames(p["items"], "oncall") || p["total"] != float64(1) {
+			t.Errorf("staff for erin: %v", p)
+		}
+		if roots := jsonOf(t, f.req("GET", h, "/api/session", nil, erin))["roots"]; roots != nil && len(roots.([]any)) != 0 {
+			t.Errorf("erin's roots: %v", roots)
+		}
+
+		why := func(id uuid.UUID) map[string]any {
+			return jsonOf(t, f.req("GET", h, obj(id)+"/effective?user="+f.erin.ID.String(), nil, admin))
+		}
+		if e := why(oncall.ID); !equalStrings(e["permissions"], "read") || len(e["entries"].([]any)) != 0 ||
+			e["read_as_member"] != true || e["read_from_below"] != false {
+			t.Errorf("erin on oncall: %v", e)
+		}
+		if e := why(f.staff.ID); e["read_as_member"] != false || e["read_from_below"] != true {
+			t.Errorf("erin on staff: %v", e)
+		}
+	})
+}
+
 // TestReadUpwardsAPI: a delegate reads the folders above its objects and nothing beside them
 // (read-upwards design.md Decisions 1, 4 to 6).
 func TestReadUpwardsAPI(t *testing.T) {
@@ -1098,21 +1149,9 @@ func TestReadUpwardsAPI(t *testing.T) {
 			t.Errorf("tool's principals: %v", p)
 		}
 
-		// Audit of a folder above: its own events, not a sibling's.
-		var own, sibling bool
-		for _, e := range jsonOf(t, f.req("GET", h, "/api/audit?object="+f.staff.ID.String(), nil, carol))["items"].([]any) {
-			e := e.(map[string]any)
-			target, _ := e["target"].(map[string]any)
-			switch {
-			case target == nil:
-			case target["id"] == f.staff.ID.String():
-				own = true
-			case target["id"] == sales.ID.String():
-				sibling = true
-			}
-		}
-		if !own || sibling {
-			t.Errorf("staff's audit for carol: own %v, sibling %v", own, sibling)
+		// Audit of a folder above: read upwards is no admin, so none of its events.
+		if resp := f.req("GET", h, "/api/audit?object="+f.staff.ID.String(), nil, carol); resp.StatusCode != 403 {
+			t.Errorf("staff's audit for carol: %d", resp.StatusCode)
 		}
 	})
 }
@@ -1360,6 +1399,7 @@ func TestAdminUX(t *testing.T) {
 		if del["name"] != "dave" || del["deleted"] != true || del["kind"] != "user" || actor["name"] != "admin" || actor["path"] == nil {
 			t.Errorf("deleted target: %v, actor %v", del, actor)
 		}
+		f.grant(f.alice.ID, f.carol.ID, access.Admin, false)
 		ev := ok("/api/audit?object="+f.alice.ID.String()+"&limit=200", carol)["items"].([]any)
 		for _, e := range ev {
 			e := e.(map[string]any)
@@ -2098,4 +2138,58 @@ func ready(gdb *gorm.DB, hash, cond string, args ...any) error {
 		return err
 	}
 	return gdb.Table("directory_objects").Where(cond, args...).Update("email_verified", true).Error
+}
+
+// TestAuditAdminOnly: an event is shown only to whoever holds admin on its target, ACL events
+// alike; write, members or membership read show no history (audit-admin-only).
+func TestAuditAdminOnly(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := newAdminFixture(t, gdb, "")
+		ctx := context.Background()
+		if err := f.dir.AddMember(ctx, f.root, f.wiki.ID, f.alice.ID, nil, "n"); err != nil {
+			t.Fatal(err)
+		}
+		f.grant(f.finance.ID, f.alice.ID, access.Read, false)
+		f.grant(f.staff.ID, f.erin.ID, access.Admin, true)
+		f.grant(f.wiki.ID, f.carol.ID, access.Write, false)
+		admin, alice, carol, erin := f.login("admin"), f.login("alice"), f.login("carol"), f.login("erin")
+		h := baseHost
+		actions := func(object uuid.UUID, cookie string) map[string]bool {
+			t.Helper()
+			resp := f.req("GET", h, "/api/audit?limit=200&object="+object.String(), nil, cookie)
+			if resp.StatusCode != 200 {
+				t.Fatalf("audit of %s: %d", object, resp.StatusCode)
+			}
+			out := map[string]bool{}
+			for _, e := range jsonOf(t, resp)["items"].([]any) {
+				out[e.(map[string]any)["action"].(string)] = true
+			}
+			return out
+		}
+		// erin, admin below staff: alice's own events, not those on wiki or finance.
+		if a := actions(f.alice.ID, erin); !a["user.create"] || a["membership.add"] || a["acl.grant"] {
+			t.Errorf("alice's events for erin: %v", a)
+		}
+		// An ACL event on staff, admin implying acl.
+		if a := actions(f.staff.ID, erin); !a["acl.grant"] || !a["folder.create"] {
+			t.Errorf("staff's events for erin: %v", a)
+		}
+		// The root administrator sees wiki's membership.
+		if a := actions(f.wiki.ID, admin); !a["membership.add"] {
+			t.Errorf("wiki's events for admin: %v", a)
+		}
+		// write (carol) or membership (alice) reads wiki but none of its history; no whole trail.
+		for _, c := range []struct{ who, cookie, target string }{
+			{"carol", carol, "/api/audit?object=" + f.wiki.ID.String()},
+			{"alice", alice, "/api/audit?object=" + f.wiki.ID.String()},
+			{"erin", erin, "/api/audit"},
+		} {
+			if resp := f.req("GET", h, c.target, nil, c.cookie); resp.StatusCode != 403 {
+				t.Errorf("%s %s: %d", c.who, c.target, resp.StatusCode)
+			}
+		}
+		if resp := f.req("GET", h, "/api/objects/"+f.wiki.ID.String(), nil, alice); resp.StatusCode != 200 {
+			t.Errorf("alice reads wiki: %d", resp.StatusCode)
+		}
+	})
 }

@@ -43,6 +43,15 @@ nothing this account may administer" and a link back to My profile.
   [sign-in statistics](#sign-in-statistics) card and the latest audit events; then, for everyone,
   **My applications**: your own applications as My apps lists them (left out when there are none),
   with a filter field once there are more than six.
+- **Approvals** (below Overview, for everyone who may approve anything, with the number waiting) opens
+  **Pending approvals**: sign-ups awaiting approval on users you hold `write` on (**Approve**; **Reject**, which deletes
+  the account, where you hold `delete`), and group requests from My profile ("asks to join", "asks to
+  extend") for groups you hold `members` on, from users you can read. **Approve…** opens an expiry
+  right below the request: empty for a join (no end date unless you pick one; a join also takes a
+  note), and for an extension prefilled with the current end date plus the membership's last term (a
+  membership added on 1 December until 1 January is suggested until 1 February). **Decline** asks for
+  confirmation. The requester is emailed the outcome. The Overview shows the number waiting with a
+  link here.
 - **Users, Groups, Clients, Folders**: paged lists of the objects of that kind you can read, with a
   search field and a "New …" button when you hold `create` on some folder. The Users list hides
   inactive users (disabled, expired, awaiting approval) unless you include them, and has an
@@ -102,7 +111,7 @@ Every object has a page at `/admin/objects/{id}/…` with these tabs, as far as 
 | Attributes | name; its contents | identity, account, sign-in (email, password, second factors), memberships | name, description, members | settings, logo, who may sign in, secret | `read` |
 | Access | ✓ | ✓ | ✓ | ✓ | `acl` on the object (Incoming), or on anything (Outgoing) |
 | Theming | | | | ✓ | `read` (`write` to change) |
-| Audit | ✓ | ✓ | ✓ | ✓ | `read` |
+| Audit | ✓ | ✓ | ✓ | ✓ | `admin` |
 
 The **actions menu** in the page head holds Move, Delete and Disable/Enable (users). A user awaiting
 approval has an **Approve…** button in the header of their User section, left of Edit. Delete is

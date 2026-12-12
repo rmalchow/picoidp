@@ -1,6 +1,6 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
-import type { Application, ThemeBrand } from '@idp/kit';
+import type { Application, Page, ThemeBrand } from '@idp/kit';
 import { firstValueFrom } from 'rxjs';
 import { KINDS, PLURAL } from './rules';
 
@@ -168,11 +168,7 @@ export interface Session {
 }
 
 /** A page of a cursor listing: `next` is the cursor of the following page, null at the end. */
-export interface Page<T> {
-  items: T[];
-  next: string | null;
-  total?: number;
-}
+export type { Page } from '@idp/kit';
 
 /** A membership, a row of a group's members or of a user's memberships, newest first; it names its user and group by id only. */
 export interface Membership {
@@ -224,6 +220,28 @@ export interface SearchQuery {
   limit?: number;
 }
 
+/** GET /api/approvals: whether the caller decides sign-ups or group requests at all, and how many wait for them. */
+export interface Approvals {
+  approver: boolean;
+  signups: number;
+  requests: number;
+}
+
+/** A membership request the caller may decide (GET /api/requests), newest first. */
+export interface MembershipRequest {
+  id: string;
+  kind: 'join' | 'extend';
+  /** Free text the requester typed: shown as text, never as markup. */
+  reason: string;
+  created_at: string;
+  group: Ref;
+  user: Ref;
+  /** An extension only: the membership's current expiry. */
+  expires_at?: string | null;
+  /** An extension only: the current expiry plus the last term, the Approve… row's default. */
+  suggested_expires_at?: string;
+}
+
 export interface AclEntry {
   id: string;
   permission: Permission;
@@ -240,6 +258,8 @@ export interface Effective {
   entries: AclEntry[];
   /** `read` held without an entry giving it: the user holds access to objects below (read extends upwards). */
   read_from_below: boolean;
+  /** `read` held as a current member of this group, without an entry giving it. */
+  read_as_member: boolean;
 }
 
 export interface AuditEvent {
@@ -407,6 +427,8 @@ export class AdminApi {
   readonly session = signal<Session | null>(null);
   /** The kind of the object the routed view shows, for the sidebar's active item. */
   readonly viewing = signal<Kind | null>(null);
+  /** What waits for the caller's approval (GET /api/approvals); null until loaded. */
+  readonly pending = signal<Approvals | null>(null);
   private aclAnywhere?: Promise<boolean>;
   private createAnywhere?: Promise<boolean>;
 
@@ -517,6 +539,33 @@ export class AdminApi {
   /** Approves a user awaiting approval; 409 `not_awaiting` when approved already. */
   approve(id: string): Promise<UserObj> {
     return firstValueFrom(this.http.post<UserObj>(`/api/users/${enc(id)}/approve`, null));
+  }
+
+  approvals(): Promise<Approvals> {
+    return this.get<Approvals>('/api/approvals');
+  }
+
+  /** Loads what waits for the caller into `pending`; a failure keeps what was known. */
+  async loadPending(): Promise<void> {
+    try {
+      this.pending.set(await this.approvals());
+    } catch {
+      // the sidebar and the Overview show what they had
+    }
+  }
+
+  /** A page of the membership requests the caller may decide, newest first. */
+  requests(q: { after?: string; limit?: number } = {}): Promise<Page<MembershipRequest>> {
+    return this.get<Page<MembershipRequest>>('/api/requests', params(q));
+  }
+
+  /** Approves a request: the membership until expiresAt (null: none); without note an extension keeps its note. 404: decided meanwhile. */
+  async approveRequest(id: string, expiresAt: string | null, note?: string): Promise<void> {
+    await firstValueFrom(this.http.post(`/api/requests/${enc(id)}/approve`, note === undefined ? { expires_at: expiresAt } : { expires_at: expiresAt, note }));
+  }
+
+  async declineRequest(id: string): Promise<void> {
+    await firstValueFrom(this.http.post(`/api/requests/${enc(id)}/decline`, null));
   }
 
   /** Deletes another user's password (never the caller's own: 409 `own_password`); their sessions end and they are mailed. */

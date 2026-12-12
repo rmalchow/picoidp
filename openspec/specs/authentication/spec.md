@@ -1632,6 +1632,8 @@ field without script, except on the account choice, which has no input and no su
 and it SHALL NOT show the theme's message; and except on the consent page, which has no input,
 whose Deny and Allow share one row, and whose heading is read only by assistive technology.
 
+The second-factor page SHALL show, beside its heading "Confirm it's you", a decorative mark naming the proof it asks for: a phone for the authenticator app's code, a fingerprint where it asks only for a passkey, a shield for a recovery code or when no factor is accepted.
+
 #### Scenario: Name as a chip
 - **WHEN** the password page is served for `alice` with the return target `/profile/`
 - **THEN** the card begins with a link to `/login?return=%2Fprofile%2F` showing `A` and `alice`, read as "Not alice?", and the page has no other link back to `/login`
@@ -1650,7 +1652,7 @@ whose Deny and Allow share one row, and whose heading is read only by assistive 
 
 #### Scenario: No explanation under the heading
 - **WHEN** the authenticator app's set-up page is served
-- **THEN** it shows the heading "Add an authenticator app", the QR code, the key behind "Can't scan? Show the key" and the field "Code from your app", and no sentence under the heading
+- **THEN** it shows the heading "Add an authenticator app", the QR code, the key behind "Can't scan? Show the key" and the field "Code from your authenticator app", and no sentence under the heading
 
 #### Scenario: Detail in the error
 - **WHEN** a wrong code is posted to `/login/code`
@@ -1666,7 +1668,7 @@ whose Deny and Allow share one row, and whose heading is read only by assistive 
 
 #### Scenario: Authenticator code in six boxes
 - **WHEN** `/login/mfa` asks alice for her authenticator code in a browser running the page's script
-- **THEN** the code is taken in six boxes of one digit, named "Code from your app, 6 digits" as a group and "Digit 1 of 6" to "Digit 6 of 6" each, showing `1` to `6` as faint placeholders, and `482913` pasted into any box fills all six and is posted as `code`
+- **THEN** the code is taken in six boxes of one digit, named "Code from your authenticator app, 6 digits" as a group and "Digit 1 of 6" to "Digit 6 of 6" each, showing `1` to `6` as faint placeholders, and `482913` pasted into any box fills all six and is posted as `code`
 
 #### Scenario: Authenticator code without script
 - **WHEN** `/login/enrol/totp` is served to a browser without script
@@ -1683,6 +1685,10 @@ whose Deny and Allow share one row, and whose heading is read only by assistive 
 #### Scenario: Consent in few words
 - **WHEN** the consent page is served for Notes's request for `openid email`
 - **THEN** it shows no visible heading, no sentence, the row Email, and Deny and Allow side by side, Allow filled
+
+#### Scenario: Proof mark on the second-factor page
+- **WHEN** `/login/mfa` is served to alice, holding an authenticator app, and to bob, holding only passkeys
+- **THEN** alice's heading has a phone beside it and bob's a fingerprint, each hidden from assistive technology
 
 ### Requirement: Remember me
 `/login`, `/login/password` and `/login/password-new` SHALL offer a checkbox "Remember me", unticked

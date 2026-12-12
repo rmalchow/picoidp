@@ -6,7 +6,7 @@ import { filter, map } from 'rxjs';
 import { AdminApi, type Kind } from './admin-api';
 import { KIND_ICON, PLURAL, TITLE } from './rules';
 
-type Section = 'overview' | 'users' | 'groups' | 'clients' | 'folders' | 'audit' | 'settings';
+type Section = 'overview' | 'approvals' | 'users' | 'groups' | 'clients' | 'folders' | 'audit' | 'settings';
 
 interface Item {
   id: Section;
@@ -26,6 +26,7 @@ export function sectionOf(url: string, viewing: Kind | null): Section | null {
   switch (first) {
     case '':
       return 'overview';
+    case 'approvals':
     case 'users':
     case 'groups':
     case 'clients':
@@ -40,7 +41,7 @@ export function sectionOf(url: string, viewing: Kind | null): Section | null {
   }
 }
 
-/** The sidebar (design Decision 1): Overview, the directory's sections, and the audit log and Settings when offered. */
+/** The sidebar (design Decision 1): Overview, Pending approvals for an approver, the directory's sections, and the audit log and Settings when offered. */
 @Component({
   selector: 'idp-sidebar',
   imports: [Brand, Icon, RouterLink],
@@ -54,6 +55,12 @@ export function sectionOf(url: string, viewing: Kind | null): Section | null {
       <a routerLink="/" [class.on]="active() === 'overview'" [attr.aria-current]="active() === 'overview' ? 'page' : null">
         <idp-icon name="layout" /> Overview
       </a>
+      @if (api.pending()?.approver) {
+        <a routerLink="/approvals" [class.on]="active() === 'approvals'" [attr.aria-current]="active() === 'approvals' ? 'page' : null">
+          <idp-icon name="inbox" /> Approvals
+          @if (waiting(); as n) { <span class="count" [attr.aria-label]="n + ' waiting'">{{ n }}</span> }
+        </a>
+      }
       <p class="label">Directory</p>
       @for (i of directory; track i.id) {
         <a [routerLink]="i.link" [class]="'k-' + i.kind" [class.on]="active() === i.id" [attr.aria-current]="active() === i.id ? 'page' : null">
@@ -93,6 +100,11 @@ export function sectionOf(url: string, viewing: Kind | null): Section | null {
     a:hover { background: var(--color-surface-hover); color: var(--color-text); }
     a.on { background: var(--color-primary-subtle); color: var(--color-primary-text); }
     a.on idp-icon { color: var(--k, var(--color-primary)); }
+    .count {
+      margin-left: auto; min-width: 1.5rem; padding: 0 0.4rem; border-radius: var(--radius-pill); text-align: center;
+      font-size: var(--font-size-xs); font-weight: 600; line-height: 1.5; color: var(--color-primary-text); background: var(--color-primary-subtle);
+    }
+    a.on .count { background: var(--color-surface-raised); }
   `,
 })
 export class Sidebar {
@@ -112,4 +124,9 @@ export class Sidebar {
     { initialValue: inject(Router).url },
   );
   protected readonly active = computed(() => sectionOf(this.url(), this.api.viewing()));
+  /** The number of sign-ups and group requests waiting for the caller. */
+  protected readonly waiting = computed(() => {
+    const p = this.api.pending();
+    return p ? p.signups + p.requests : 0;
+  });
 }

@@ -1,0 +1,253 @@
+import { DatePipe } from '@angular/common';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, effect, inject, input, linkedSignal, signal, untracked } from '@angular/core';
+import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { Icon, Pager, Paging, apiError } from '@idp/kit';
+import { type AvailableGroup, type GroupRequest, MeApi, type MyGroup } from './me-api';
+
+/** My profile's lists start at 10 a page (the pager offers the admin's sizes). */
+export const GROUPS_PAGE = 10;
+
+/** The search reloads this long after the last keystroke, in ms. */
+const TYPE_DELAY = 250;
+
+/** Groups: the page headline, then the list card with its two sub-tabs, Your groups and Available groups, each a routed GroupList. */
+@Component({
+  selector: 'idp-groups',
+  imports: [RouterLink, RouterLinkActive, RouterOutlet],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { class: 'kit-stack' },
+  template: `
+    <h1 class="kit-page-title">Groups</h1>
+    <section class="card flush">
+      <nav class="kit-tabs sub" aria-label="Groups">
+        <a routerLink="mine" routerLinkActive="active" ariaCurrentWhenActive="page">Your groups</a>
+        <a routerLink="available" routerLinkActive="active" ariaCurrentWhenActive="page">Available groups</a>
+      </nav>
+      <router-outlet />
+    </section>
+  `,
+  styles: `
+    .sub { margin: 0; padding: var(--space-2) var(--space-5) 0; > a { padding: var(--space-2) var(--space-1); margin-right: var(--space-4); } }
+    @media (max-width: 48rem) { .sub { padding-left: var(--space-4); padding-right: var(--space-4); } }
+  `,
+})
+export class Groups {}
+
+type Entry = MyGroup | AvailableGroup;
+
+/**
+ * One Groups list (from the route's data): the user's current memberships ("mine": each with its expiry,
+ * an extension offered where one expires) or the groups the user reads and may apply to ("available").
+ * Searched by the server with the text in the URL (`q`), numbered pages by the cursor. "Request extension"
+ * and "Apply" open a row below the group for an optional reason, one at a time; a group with an open
+ * request shows it and offers to withdraw it.
+ */
+@Component({
+  selector: 'idp-group-list',
+  imports: [DatePipe, Icon, Pager],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <div class="toolbar">
+      <div class="kit-search search-field">
+        <idp-icon name="search" />
+        <input type="search" maxlength="100" autocomplete="off" aria-label="Search groups" placeholder="Search by name or description…" [value]="text()" (input)="type($event)" />
+      </div>
+      <idp-pager [paging]="paging" />
+    </div>
+    @if (paging.error(); as e) { <p class="kit-msg bad msg" role="alert">{{ e }}</p> }
+    <ul class="rows" [class]="'rows ' + which()">
+      @for (g of paging.items(); track g.id) {
+        <li class="row">
+          <span class="chip chip-list k-group">
+            <span class="chip-ico" aria-hidden="true"><idp-icon name="users" /></span>
+            <span class="chip-body">
+              <span class="chip-l1">
+                <span class="chip-name">{{ g.name }}</span>
+                @if (expires(g); as t) { <span class="pill warn"><idp-icon name="clock" /> Expires {{ t | date: 'yyyy-MM-dd' }}</span> }
+                @if (g.request; as r) { <span class="pill info">{{ r.kind === 'extend' ? 'Extension requested' : 'Requested' }}</span> }
+              </span>
+              @if (g.path.length) {
+                <span class="chip-path">
+                  @for (f of g.path; track f.id; let last = $last) {
+                    <span>{{ folderName(f.name) }}</span>@if (!last) { <span class="sep" aria-hidden="true"> › </span> }
+                  }
+                </span>
+              }
+              @if (g.description) { <span class="chip-l3">{{ g.description }}</span> } @else { <span class="chip-l3 none">no description</span> }
+            </span>
+          </span>
+          <span class="row-actions acts">
+            @if (g.request) {
+              <button type="button" class="icon-btn danger" [attr.aria-label]="g.request.kind === 'extend' ? 'Withdraw extension request' : 'Withdraw request'" [title]="g.request.kind === 'extend' ? 'Withdraw extension request' : 'Withdraw request'" [disabled]="busy()" (click)="withdraw(g)"><idp-icon name="x" /></button>
+            } @else if (which() === 'available' || expires(g)) {
+              @if (which() === 'available') {
+                <button type="button" class="icon-btn go" aria-label="Apply" title="Apply" [attr.data-ask]="g.id" [attr.aria-expanded]="asking() === g.id" [disabled]="busy()" (click)="open(g)"><idp-icon name="plus" /></button>
+              } @else {
+                <button type="button" class="icon-btn go" aria-label="Request extension" title="Request extension" [attr.data-ask]="g.id" [attr.aria-expanded]="asking() === g.id" [disabled]="busy()" (click)="open(g)"><idp-icon name="refresh" /></button>
+              }
+            }
+          </span>
+        </li>
+        @if (asking() === g.id) {
+          <li class="ask">
+            <form (submit)="send($event)" (keydown.escape)="cancel()" [attr.aria-label]="(which() === 'available' ? 'Apply to ' : 'Request extension of ') + g.name">
+              <div class="reason">
+                <label [for]="'reason-' + g.id">Reason (optional)</label>
+                <input class="reason-input" [id]="'reason-' + g.id" maxlength="200" autocomplete="off" [value]="reason()" (input)="reason.set($any($event.target).value)" />
+              </div>
+              <div class="kit-form-actions">
+                <button type="submit" class="primary" [disabled]="busy()"><idp-icon name="check" /> Send</button>
+                <button type="button" class="ghost" (click)="cancel()">Cancel</button>
+              </div>
+              @if (rowError()?.id === g.id) { <p class="kit-field-error" role="alert">{{ rowError()!.message }}</p> }
+            </form>
+          </li>
+        } @else if (rowError()?.id === g.id) {
+          <li class="row-error"><p class="kit-field-error" role="alert">{{ rowError()!.message }}</p></li>
+        }
+      }
+    </ul>
+    @if (!paging.items().length && paging.loading()) { <p class="loading">Loading…</p> }
+    @if (!paging.items().length && !paging.loading() && !paging.error()) {
+      <div class="empty">
+        <span class="big-ico k-group"><idp-icon name="users" /></span>
+        @if (q()) {
+          <p>No group matches “{{ q() }}”.</p>
+          <button type="button" (click)="clear()">Clear search</button>
+        } @else {
+          <p>{{ which() === 'mine' ? 'You are not a member of any group.' : 'No groups are available to you.' }}</p>
+        }
+      </div>
+    }
+    @if (paging.items().length) {
+      <div class="list-foot"><span>{{ paging.from() }}–{{ paging.to() }} of {{ paging.total() }}</span></div>
+    }
+  `,
+  styles: `
+    .loading { margin: 0; padding: var(--space-3) var(--space-5) var(--space-5); color: var(--color-text-muted); }
+    :host { display: block; }
+    .toolbar .search-field { flex-basis: 20rem; }
+    .msg { margin: var(--space-4) var(--space-5) 0; }
+    .row > .chip { flex: 1 1 0; }
+    .acts { margin-left: auto; }
+    .row:has(+ .ask) .acts { visibility: hidden; }
+    .ask { padding: 0 var(--space-5) var(--space-4) calc(var(--space-5) + 2rem + var(--space-3)); }
+    .ask form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); }
+    .reason { flex: 1 1 16rem; min-width: 0; }
+    .ask .kit-field-error, .row-error .kit-field-error { flex: 1 1 100%; margin: 0; }
+    @media (max-width: 48rem) { .ask { padding-left: var(--space-4); padding-right: var(--space-4); } }
+  `,
+})
+export class GroupList {
+  private readonly me = inject(MeApi);
+  private readonly router = inject(Router);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly injector = inject(Injector);
+  /** From the route's data. */
+  readonly which = input.required<'mine' | 'available'>();
+  /** From the query parameters. */
+  readonly q = input<string>();
+
+  protected readonly paging = new Paging<Entry>(GROUPS_PAGE);
+  protected readonly text = linkedSignal(() => this.q() ?? '');
+  protected readonly busy = signal(false);
+  /** The group whose reason row is open. */
+  protected readonly asking = signal<string | null>(null);
+  protected readonly reason = signal('');
+  protected readonly rowError = signal<{ id: string; message: string } | null>(null);
+  private readonly kind = computed<GroupRequest['kind']>(() => (this.which() === 'mine' ? 'extend' : 'join'));
+  private timer: ReturnType<typeof setTimeout> | undefined;
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => clearTimeout(this.timer));
+    effect(() => {
+      const which = this.which();
+      const q = (this.q() ?? '').trim();
+      untracked(() => {
+        this.asking.set(null);
+        this.rowError.set(null);
+        void this.paging.load((after, limit) => (which === 'mine' ? this.me.groups(q, after, limit) : this.me.availableGroups(q, after, limit)));
+      });
+    });
+  }
+
+  protected expires(g: Entry): string | null {
+    return 'expires_at' in g ? g.expires_at : null;
+  }
+
+  /** The root folder's name is "/": the lists call it Directory, as the admin app does. */
+  protected folderName(name: string): string {
+    return name === '/' ? 'Directory' : name;
+  }
+
+  protected type(e: Event): void {
+    const v = (e.target as HTMLInputElement).value;
+    this.text.set(v);
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.setQ(v.trim() || null), TYPE_DELAY);
+  }
+
+  protected clear(): void {
+    this.text.set('');
+    this.setQ(null);
+  }
+
+  private setQ(q: string | null): void {
+    void this.router.navigate([], { queryParams: { q }, queryParamsHandling: 'merge', replaceUrl: true });
+  }
+
+  /** Opens the reason row below g, closing any other, and focuses its field. */
+  protected open(g: Entry): void {
+    if (this.asking() === g.id) {
+      this.cancel();
+      return;
+    }
+    this.asking.set(g.id);
+    this.reason.set('');
+    this.rowError.set(null);
+    afterNextRender(() => this.host.querySelector<HTMLElement>('.reason-input')?.focus(), { injector: this.injector });
+  }
+
+  /** Cancel or Escape: closes the row and gives the focus back to the button that opened it. */
+  protected cancel(): void {
+    const id = this.asking();
+    this.asking.set(null);
+    this.rowError.set(null);
+    if (id) afterNextRender(() => this.host.querySelector<HTMLElement>(`button[data-ask="${id}"]`)?.focus(), { injector: this.injector });
+  }
+
+  protected async send(e: Event): Promise<void> {
+    e.preventDefault();
+    const id = this.asking();
+    if (!id) return;
+    this.busy.set(true);
+    this.rowError.set(null);
+    try {
+      const request = await this.me.requestGroup(id, this.kind(), this.reason().trim());
+      this.asking.set(null);
+      this.setRequest(id, request);
+    } catch (err) {
+      this.rowError.set({ id, message: apiError(err).message });
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  protected async withdraw(g: Entry): Promise<void> {
+    this.busy.set(true);
+    this.rowError.set(null);
+    try {
+      await this.me.withdrawRequest(g.id);
+      this.setRequest(g.id, null);
+    } catch (err) {
+      this.rowError.set({ id: g.id, message: apiError(err).message });
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  /** Shows the group's request state in place. */
+  private setRequest(id: string, request: GroupRequest | null): void {
+    this.paging.items.update((l) => l.map((g) => (g.id === id ? { ...g, request } : g)));
+  }
+}

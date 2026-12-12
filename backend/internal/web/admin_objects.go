@@ -6,7 +6,6 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -526,9 +525,9 @@ func auditQuery(w http.ResponseWriter, r *http.Request) (directory.AuditQuery, b
 	return q, true
 }
 
-// visibleEvents keeps the events of an object's trail the caller may see, each by its target: acl
-// for acl.*, read for the rest; a gone target is unreadable. The whole trail (object nil) is
-// shown whole.
+// visibleEvents keeps the events of an object's trail the caller may see: those whose target it
+// holds admin on (admin implies acl, so ACL events alike); a gone target or none is not shown.
+// The whole trail (object nil) is shown whole: its reader holds admin recursively on the root.
 func (h *handler) visibleEvents(ctx context.Context, a adm, object *uuid.UUID, evs []directory.AuditEvent) ([]directory.AuditEvent, error) {
 	if object == nil {
 		return evs, nil
@@ -553,22 +552,16 @@ func (h *handler) visibleEvents(ctx context.Context, a adm, object *uuid.UUID, e
 	}
 	var shown []directory.AuditEvent
 	for _, e := range evs {
-		p := paths[e.Target()]
-		switch {
-		case p == "":
-		case strings.HasPrefix(e.Action, "acl."):
-			if perms[p].Has(access.ACL) {
-				shown = append(shown, e)
-			}
-		case perms[p].Has(access.Read):
+		if p := paths[e.Target()]; p != "" && perms[p].Has(access.Admin) {
 			shown = append(shown, e)
 		}
 	}
 	return shown, nil
 }
 
-// audit is GET /api/audit (design.md Decision 17): an object's events, each shown only when the
-// caller may see its target, or the whole trail for a recursive administrator of the root.
+// audit is GET /api/audit (design.md Decision 17, audit-admin-only): an object's events for an
+// admin of it, each shown only when the caller holds admin on its target, or the whole trail for a
+// recursive administrator of the root.
 func (h *handler) audit(w http.ResponseWriter, r *http.Request, a adm) {
 	q, ok := auditQuery(w, r)
 	if !ok {
@@ -576,11 +569,11 @@ func (h *handler) audit(w http.ResponseWriter, r *http.Request, a adm) {
 	}
 	ctx, object, limit := r.Context(), q.Object, q.Limit
 	// An instance administrator (admin recursively on the root folder) reads the whole trail and
-	// the client addresses; any other caller reads an object's events without them.
+	// the client addresses; any other caller reads, as an admin of the object, its events without them.
 	instance, err := h.access.CanRecursively(ctx, a.id(), access.Admin, directory.RootID)
 	ok = instance
 	if err == nil && object != nil {
-		ok, err = h.access.Can(ctx, a.id(), access.Read, *object)
+		ok, err = h.access.Can(ctx, a.id(), access.Admin, *object)
 	}
 	if err != nil {
 		h.adminFail(w, r, err)

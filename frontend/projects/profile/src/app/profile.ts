@@ -30,10 +30,10 @@ type Pending = null | { blob: Blob; url: string } | 'removed';
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'kit-stack' },
   template: `
+    <h1 class="kit-page-title">Profile</h1>
     @if (me.profile(); as p) {
       <section class="kit-section">
         <div class="kit-section-head">
-          <h2>Profile</h2>
           <div class="kit-form-actions actions">
             @if (editing()) {
               <button type="submit" form="names" class="primary" [disabled]="busy() || !dirty()"><idp-icon name="check" /> Save</button>
@@ -108,7 +108,7 @@ type Pending = null | { blob: Blob; url: string } | 'removed';
       &.warn { color: var(--tone-warn); background: var(--tone-warn-bg); }
     }
     /* The header's actions keep their size when Edit turns into Save / Cancel (as in the admin Sign-in panel). */
-    .actions { min-width: 12rem; min-height: var(--control-height); justify-content: flex-end; align-items: center; }
+    .actions { margin-left: auto; min-width: 12rem; min-height: var(--control-height); justify-content: flex-end; align-items: center; }
     .body { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-5); align-items: start; }
     /* Fixed width, so the names do not shift sideways when Edit is clicked. */
     .picture { width: 9rem; display: flex; flex-direction: column; align-items: center; gap: var(--space-3); }

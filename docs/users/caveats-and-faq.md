@@ -141,6 +141,10 @@ Read reaches upwards: holding something inside `staff/engineering` gives `read` 
 so he can navigate, but nothing else. Use **Check a user** in the Access section to see this
 explained.
 
+**Why can alice open the group `eng-admins` although no entry gives her anything?**
+She is a member of it: members read their groups and the folders above them, nothing else (see
+[Members read their groups](/docs/users/permissions/#members-read-their-groups)).
+
 **Why does the grant form not offer `admin`?**
 You can only grant permissions you hold on the target yourself, and you need `acl` there.
 
@@ -150,7 +154,7 @@ target or a folder above it, marked recursive.
 
 **Why is the Audit log or Settings missing from my sidebar?**
 Audit log needs `admin` on the root folder (recursive); Settings needs `write` on the root folder.
-Delegated administrators see their objects' own Audit tabs instead.
+Delegated administrators holding `admin` see their objects' own Audit tabs instead.
 
 **Someone is in the group, so why can't they sign in to the application?**
 Check, in order: is the group listed under the client's Who may sign in; has the membership expired

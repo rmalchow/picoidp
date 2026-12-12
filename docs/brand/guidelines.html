@@ -132,9 +132,11 @@
 </ul>
 
 <h2>Where the mark is copied</h2>
-<p><code>builtin-logo.svg</code>'s one shape line is copied verbatim, with its <code>viewBox</code>, into
+<p><code>builtin-logo.svg</code>'s one shape line and <code>builtin-lockup.svg</code>'s three are copied verbatim into
 <code>backend/internal/web/templates/layout.html</code>, <code>frontend/projects/kit/src/brand-mark.ts</code> and
-<code>docs/site/src/layouts/Page.astro</code>, each drawn <code>aspect-ratio: 3 / 2</code>.
+<code>docs/site/src/layouts/Page.astro</code>. The card is shown beside a theme's wordmark, the lockup where no
+wordmark is set. In the top bars both end at the name's baseline (y 17.22 of 23.136; the card hangs into the margin
+below), so the name, a wordmark and the app's name beside them share one baseline in any font.
 <code>backend/scripts/check.sh</code> fails when a copy differs, or when the served favicon differs from <code>favicon.svg</code>.</p>
 
 <h2>Fonts</h2>

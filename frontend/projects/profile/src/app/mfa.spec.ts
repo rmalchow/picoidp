@@ -97,7 +97,8 @@ describe('Mfa', () => {
     const line = async (last_used_at: string | null) => {
       TestBed.resetTestingModule();
       const { el } = await shown(overview({ totp: { created_at: '2026-12-01T10:00:00Z', last_used_at } }));
-      return [...el.querySelectorAll('div')].find((d) => d.textContent!.trim().startsWith('Authenticator ·'))!.textContent!.replace(/\s+/g, ' ');
+      const text = (d: Element) => d.textContent!.replace(/\s+/g, ' ').trim();
+      return text([...el.querySelectorAll('div')].find((d) => text(d).startsWith('Authenticator ·'))!);
     };
     expect(await line(null)).toContain('added Dec 1, 2026');
     const used = await line('2026-12-10T12:00:00Z');
@@ -113,6 +114,8 @@ describe('Mfa', () => {
     fixture.detectChanges();
     expect(el.textContent).toContain("Confirm it's you");
     expect(el.querySelector('#proof-code')).not.toBeNull(); // the authenticator app, not the passkey
+    // The proof's mark beside the title (confirm-icons): a phone for the app's code.
+    expect(el.querySelector('.form-head .mark svg')!.innerHTML).toContain('width="14"');
     // (jsdom has no WebAuthn, so "Use a passkey instead" is not offered here.)
     // Six boxes of one digit (totp-boxes): typed one by one, each moves on; the placeholder shows 123456.
     const boxes = Array.from(el.querySelectorAll('idp-digits input')) as HTMLInputElement[];
@@ -148,6 +151,7 @@ describe('Mfa', () => {
     fixture.detectChanges();
     const [a, b] = Array.from(el.querySelectorAll('.code-pair input.code')) as HTMLInputElement[];
     expect(b).toBeDefined();
+    expect(el.querySelector('.form-head .mark svg')!.innerHTML).toContain('m22 7'); // an envelope for a mailed code
     a.value = '7';
     a.dispatchEvent(new Event('input'));
     expect(a.value).toBe(''); // an authenticator code typed by mistake

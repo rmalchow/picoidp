@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-import { Icon } from '@idp/kit';
+import { Icon } from './icon';
 import { PAGE_SIZES, type Paging } from './paging';
 
 /**
@@ -19,10 +19,10 @@ import { PAGE_SIZES, type Paging } from './paging';
     <button type="button" class="icon-btn" aria-label="Previous page" title="Previous page" [disabled]="!p().hasPrev() || p().loading()" (click)="p().prev()">
       <idp-icon name="chevron-left" />
     </button>
-    <button type="button" class="num" [class.void]="!p().hasPrev()" [disabled]="!p().hasPrev() || p().loading()"
+    <button type="button" class="num" [class.void]="!p().hasPrev()" [attr.aria-hidden]="p().hasPrev() ? null : 'true'" [attr.tabindex]="p().hasPrev() ? null : -1" [disabled]="!p().hasPrev() || p().loading()"
       [attr.aria-label]="'Page ' + (page() - 1)" (click)="p().prev()">{{ p().hasPrev() ? page() - 1 : '' }}</button>
     <span class="num cur" aria-current="page" [attr.aria-label]="'Page ' + page()">{{ page() }}</span>
-    <button type="button" class="num" [class.void]="!p().hasNext()" [disabled]="!p().hasNext() || p().loading()"
+    <button type="button" class="num" [class.void]="!p().hasNext()" [attr.aria-hidden]="p().hasNext() ? null : 'true'" [attr.tabindex]="p().hasNext() ? null : -1" [disabled]="!p().hasNext() || p().loading()"
       [attr.aria-label]="'Page ' + (page() + 1)" (click)="p().forward()">{{ p().hasNext() ? page() + 1 : '' }}</button>
     <button type="button" class="icon-btn" aria-label="Next page" title="Next page" [disabled]="!p().hasNext() || p().loading()" (click)="p().forward()">
       <idp-icon name="chevron-right" />

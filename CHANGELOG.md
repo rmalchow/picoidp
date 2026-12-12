@@ -6,6 +6,57 @@ All notable changes to PicoIDP are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-12
+
+### Added
+
+- **Group requests in My profile.** A new section **Groups** lists **Your groups**, with their end dates and
+  **Request extension** where a membership ends, and **Available groups**, the groups you may see but are not in,
+  with **Apply**. A request takes an optional reason (up to 200 characters); one per group; it can be withdrawn.
+  Whoever holds `members` on the group and `read` on the user decides; they are emailed (new template
+  `membership-request`, never carrying the reason) and the requester learns the outcome (`membership-decided`).
+  The audit log records `membership.request`, `.withdraw`, `.approve` and `.decline`. The database gains one
+  table (migration 00011).
+- **Pending approvals in the admin app.** One page, under Overview in the sidebar ("Approvals") with the number waiting, for
+  everyone who may approve anything: sign-ups awaiting approval (Approve, Reject) and group requests (Approve…
+  with an end date, prefilled for an extension with the current one plus the membership's last term; Decline).
+  The Overview shows the number waiting. New admin API: `GET /api/approvals`, `GET /api/requests`,
+  `POST /api/requests/{id}/approve`, `POST /api/requests/{id}/decline`; self-service: `GET /api/me/groups`,
+  `GET /api/me/groups/available`, `POST`/`DELETE /api/me/groups/{id}/request`.
+
+### Changed
+
+- **Members read their groups.** Being a member of a group now gives `read` on that group, and so on the
+  folders above it, without an access entry: a member can open the group in the admin app and see where it
+  lives, and lists and search show it to them. Nothing else follows: no other permission, nothing on the
+  group's other members or on the folders' other contents; expired memberships give nothing; membership
+  changes apply within about 5 seconds. "Check a user" explains
+  it as "read as a member of …" (admin API: `read_as_member` in `GET /api/objects/{id}/effective`). Roots,
+  and so the admin-app link in My profile, still come from entries only.
+- **Audit events are for administrators only.** An object's audit events (its **Audit** tab, `GET /api/audit?object=…`)
+  now need `admin` on the object, and each event is shown only with `admin` on its target, access events
+  included. Whoever holds `read`, `write`, `members`, `create`, `delete`, `credentials` or `acl` without
+  `admin` no longer sees an object's history, and the tab is no longer offered to them; members do not see
+  their group's. The whole-directory audit log, the client addresses and the sign-in statistics are unchanged
+  (`admin` on the root folder, recursive).
+- **"Confirm it's you" shows what it asks for**: a phone beside the heading for the authenticator app's code, a
+  fingerprint for a passkey, and in My profile an envelope for a mailed code. The field now says "Code from your
+  authenticator app".
+- **The top bar names PicoIDP**: with neither a logo nor a wordmark in the theme, it shows the lockup, the card
+  and the name in one, instead of the card alone; a wordmark still stands beside the card. The name, a wordmark
+  and "Administration" in the apps now share one baseline in either font, an uploaded logo is centred on the
+  wordmark's capitals, and a wordmark's descenders are no longer cut.
+- **My profile's Groups is two lists**: **Your groups** and **Available groups** are tabs, each with the admin
+  app's search, page buttons and page size (10 a page at first), every group shown with its folders and description; **Apply**,
+  **Request extension** and **Withdraw** are icons. `GET /api/me/groups` is paged and searched like
+  `/available` (`q`, `after`, `limit`, answering `{items, next, total}`), and both lists' items carry `path`, the
+  folders above the group. My apps, Groups, Profile and Security now each start with one headline in one style.
+- **Row actions are faint until the row is hovered** in the admin app and My profile; approve and apply show
+  as a green tick or plus, reject, decline and remove as a red cross, on a coloured bubble once the row is hovered.
+  An inline confirmation takes the keyboard focus on Cancel and closes on Escape.
+- **Approval mails share one hourly limit**: an approver gets at most one mail an hour about sign-ups and group
+  requests together, and the sign-up approval mail now links to Pending approvals instead of the Users list.
+
 ## [0.6.0] - 2026-12-12
 
 ### Added

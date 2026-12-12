@@ -31,6 +31,8 @@ async function setup(url: string, roots: DirObject[]) {
     search: vi.fn(async () => ({ items: [], next: null, total: 0 })),
     audit: vi.fn(async () => ({ items: [], next: null })),
     applications: vi.fn(async () => []),
+    pending: signal(null),
+    loadPending: vi.fn(async () => undefined),
   };
   TestBed.configureTestingModule({ providers: [provideRouter(routes, withComponentInputBinding()), { provide: AdminApi, useValue: api }] });
   const harness = await RouterTestingHarness.create(url);

@@ -123,6 +123,7 @@ a:hover { color: var(--color-primary-hover); }
 .sub { font-weight: 500; font-size: var(--font-size-m); color: var(--color-text-muted); letter-spacing: 0; }
 /* The keyhole mark, as on the sign-in pages. */
 .brand-mark { display: block; height: 1.5rem; width: auto; aspect-ratio: 3 / 2; flex: none; }
+.brand-mark.lockup { aspect-ratio: 79.236 / 23.136; }
 
 /* ---- shell: sidebar and main (admin app.ts, sidebar.ts) --------------------------------- */
 .shell { min-height: calc(100vh - var(--topbar-height)); }

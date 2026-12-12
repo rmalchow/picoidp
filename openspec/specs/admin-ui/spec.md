@@ -103,7 +103,7 @@ operable by keyboard and SHALL close on Escape and on a click outside it.
 - **THEN** the browser stays on the page, which says that the administration could not be entered
 
 ### Requirement: Directory browser
-The app SHALL offer a sidebar with Overview, Users, Groups, Clients and Folders and, under the heading
+The app SHALL offer a sidebar with Overview, Approvals (the Pending approvals page) only when offered, Users, Groups, Clients and Folders and, under the heading
 "Administration", Audit log and Settings, each only when offered, the heading only when one of them is,
 marking the section of the current view. The
 content area SHALL start at the same position on every page: every page SHALL open with a head of fixed
@@ -111,7 +111,7 @@ height holding a breadcrumb row, a headline carrying the icon of its kind or vie
 generic application icon when it has none), a line below it and a
 tab bar, each row kept, empty, when the page has nothing for it, also while its data loads. Each object SHALL be
 shown under `/admin/objects/{id}/{section}` with these sections: Attributes for every kind; Access, as the
-Access section requires; Theming for a client; and Audit, in that order. The Attributes section of a group SHALL list its members, that of a user
+Access section requires; Theming for a client; and Audit, only when the object's permissions include `admin`, in that order. The Attributes section of a group SHALL list its members, that of a user
 its memberships, and that of a folder its readable children of every kind in one paged list, ending, when
 the caller holds `create` on the folder, with a "New" menu listing the kinds, each opening the create page
 of its kind with that folder preselected. A folder page
@@ -147,8 +147,12 @@ link to the profile app.
 - **THEN** the sidebar shows neither the heading "Administration" nor Audit log nor Settings
 
 #### Scenario: Client sections
-- **WHEN** an administrator holding `read` but not `acl` on the client `crm` opens it
-- **THEN** its sections are Attributes, Theming and Audit, in that order
+- **WHEN** an administrator holding `admin` on the client `crm` opens it
+- **THEN** its sections are Attributes, Access, Theming and Audit, in that order
+
+#### Scenario: No Audit without admin
+- **WHEN** carol, holding `write` and `acl` but not `admin` on the group `wiki-editors`, opens `/admin/objects/{wiki-editors}/audit`
+- **THEN** its Attributes section is shown, and its sections are Attributes and Access
 
 #### Scenario: No Theming for a user
 - **WHEN** an administrator opens `/admin/objects/{alice}/theming`
@@ -502,7 +506,8 @@ SHALL take at most 100 characters, the API's limit for `q`.
 - **THEN** the field keeps the first 100 characters
 
 ### Requirement: Audit log in the app
-The app SHALL show an object's audit events in its Audit section and the whole directory's under
+The app SHALL show an object's audit events in its Audit section, offered as the Directory browser
+requirement says, and the whole directory's under
 `/admin/audit`, newest first, in pages by the admin API's cursor, each as one row of a detail control,
 time, actor, action and target, in that order, the target omitted in an object's section. These views SHALL
 offer a time range as a From and a To day, always shown, and a choice of any time, the last 24 hours, week
@@ -634,7 +639,8 @@ The Overview, the app's landing page, SHALL show each of the caller's roots as a
 permissions the caller holds on it and what they allow and do not allow, the numbers of users, groups,
 clients and folders as their sections list them by default (active users only; no folder above the caller's
 roots), each linking to its section, and, for a caller offered the whole directory's audit log, its latest
-events and the sign-in statistics card. A caller who holds no more than `read` on any root SHALL be told
+events and the sign-in statistics card, and, while approvals wait for the caller, the number waiting with a
+link to Pending approvals. A caller who holds no more than `read` on any root SHALL be told
 that they may look but not change anything. For every caller, roots or none, the Overview SHALL show a
 section "My applications" listing the caller's applications as the admin API returns them, each as a tile
 with its logo or a generic application icon, its name and its launch URL's host, as a link to its launch URL
@@ -671,6 +677,10 @@ tiles' place when none does, and SHALL clear the field on Escape.
 #### Scenario: No application matches
 - **WHEN** carol, whom 8 clients with a launch URL admit, types `zzz` into the "My applications" filter
 - **THEN** the section shows "No applications match" and no application
+
+#### Scenario: Approvals waiting
+- **WHEN** uma, for whom one sign-up and two group requests wait, opens the Overview
+- **THEN** it says that 3 approvals are pending and links to Pending approvals
 
 ### Requirement: Members and memberships
 The Attributes section of a group SHALL list its members, and that of a user the groups the user is a
@@ -762,7 +772,7 @@ each refusal. Grant SHALL be enabled only for a valid entry, a principal that is
 at least one permission the caller holds on the target together with `acl`, and the row SHALL otherwise say
 what is missing. The Incoming view SHALL show, on request, the permissions a chosen user holds on the object
 with the entries granting them, in the same row layout, and, when `read` is held without an entry giving it,
-that it comes from objects below. Showing an entry or its revocation SHALL not move the other rows. The
+that it comes from being a member of the group or else from objects below. Showing an entry or its revocation SHALL not move the other rows. The
 section SHALL fit a 390 px wide viewport without horizontal scrolling.
 
 #### Scenario: Direct entry in the Outgoing view
@@ -780,6 +790,10 @@ section SHALL fit a 390 px wide viewport without horizontal scrolling.
 #### Scenario: Read from below explained
 - **WHEN** an administrator checks bob on `staff` while bob's principals hold entries only on `staff/engineering`
 - **THEN** bob is shown holding `read`, through no entry, because he holds access to objects inside `staff`
+
+#### Scenario: Read as a member explained
+- **WHEN** an administrator checks alice on the group `eng-admins` while alice, holding no entry, is its member
+- **THEN** alice is shown holding `read`, through no entry, because she is a member of `eng-admins`
 
 #### Scenario: Inherited entry
 - **WHEN** the Incoming view of alice lists the entry of `admins` targeting the root folder
@@ -1125,8 +1139,8 @@ SHALL be read-only for a caller without `write` on the theme's object.
 ### Requirement: Theme preview
 Each Theming section SHALL show a static preview of the theme as the sign-in page would apply it, drawn by
 the app from the values, not by embedding a page of the sign-in flow: the opaque top bar with the logo, or
-else the built-in logo drawn in the shade of the accent that the light-scheme sign-in page draws it in, and
-beside it the wordmark when a theme sets one; the heading; the message with its line
+else the built-in logo, or with no wordmark set the built-in lockup, drawn in the shade of the accent that
+the light-scheme sign-in page draws it in, and beside a logo the wordmark when a theme sets one; the heading; the message with its line
 breaks; a button filled with the accent, with the text colour the accent contrast rule gives;
 the background; the page's text in the theme's font; the page title the wordmark gives; and, in a client's preview only, the client band at the
 top of the card with the client's stored logo, or the generic application icon, and display name. A client's preview SHALL merge its theme over the
@@ -1149,7 +1163,7 @@ are, the preview as wide as the fields, its page keeping its proportions as it s
 
 #### Scenario: Nothing stored
 - **WHEN** no theme is stored and the Settings page is opened
-- **THEN** the preview's top bar shows the built-in logo in `#0b5cad` and not the word `PicoIDP`, and the preview shows the heading `Sign in`, no message, a button filled with `#0b5cad`, and the title `Sign in · PicoIDP`
+- **THEN** the preview's top bar shows the built-in lockup, card and name `PicoIDP`, in `#0b5cad`, and the preview shows the heading `Sign in`, no message, a button filled with `#0b5cad`, and the title `Sign in · PicoIDP`
 
 #### Scenario: Edited values previewed
 - **WHEN** an administrator editing crm's theme types the heading `CRM sign-in` without saving
@@ -1316,7 +1330,7 @@ window, SHALL show the default theme's brand as the profile app's top bar does.
 
 #### Scenario: Built-in logo without a brand
 - **WHEN** the default theme sets neither a wordmark nor a logo
-- **THEN** the admin app's top bar shows the built-in logo, named `PicoIDP`, and no wordmark
+- **THEN** the admin app's top bar shows the built-in lockup, named `PicoIDP`, and "Administration" beside it on the lockup name's baseline
 
 ### Requirement: Sign-in statistics
 For a caller offered the whole directory's audit log, the Overview SHALL show a card with the numbers
@@ -1355,4 +1369,40 @@ content.
 #### Scenario: Long view
 - **WHEN** an administrator opens a view longer than the window, such as the audit log
 - **THEN** the footer follows the end of the content and is seen only after scrolling down
+
+### Requirement: Pending approvals
+The app SHALL offer a page Pending approvals, and its sidebar entry Approvals with the number waiting when it
+is not zero, exactly when the admin API reports the caller as an approver. The page SHALL list, each in pages with the range shown and the total, the
+users awaiting approval the caller holds `write` on, offering Approve, as the user's Approve… does, and,
+where the caller holds `delete` on the user, Reject, deleting the user after an inline confirmation; and the
+membership requests the caller may decide, each with its user, kind, group, reason as text and time and, for
+an extension, the membership's expiry, offering Approve… and Decline, Decline confirmed inline. Approve… SHALL
+open the expiry, and for a `join` a note, in an edit row below the request as Renew does, the expiry empty
+for a `join` and prefilled with the suggested expiry for an `extend`. Each decision SHALL be confirmed by a
+notice and SHALL update the lists and the numbers waiting; a request decided meanwhile SHALL be reported as
+already decided and the list reloaded.
+
+#### Scenario: Entry for an approver
+- **WHEN** bob, holding `members` on `oncall` and nothing on any user, opens the admin app while nothing waits
+- **THEN** the sidebar lists Approvals directly below Overview, on one line, without a number
+
+#### Scenario: No entry
+- **WHEN** walter, holding only `read` on the root folder, opens the admin app
+- **THEN** the sidebar does not list Approvals
+
+#### Scenario: Extension prefilled
+- **WHEN** bob chooses Approve… on carol's request to extend `oncall`, until 2027-01-31, whose suggested expiry is 2027-03-02
+- **THEN** a row opens below the request with the expiry 2027-03-02 focused, and Approve sends that day
+
+#### Scenario: Sign-up approved here
+- **WHEN** uma approves nina on Pending approvals
+- **THEN** nina is approved, the notice says she was sent an email, and the sign-up is no longer listed
+
+#### Scenario: Reject offered with delete only
+- **WHEN** uma holds `write` but not `delete` on nina, who awaits approval
+- **THEN** nina's row offers Approve and no Reject
+
+#### Scenario: Reason shown as text
+- **WHEN** alice's request carries the reason `<b>urgent</b>`
+- **THEN** the page shows `<b>urgent</b>` literally
 

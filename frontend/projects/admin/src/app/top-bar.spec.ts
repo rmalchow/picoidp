@@ -33,10 +33,11 @@ describe('TopBar brand (the default theme)', () => {
     expect(a.getAttribute('aria-label')).toBe('PicoIDP');
   });
 
-  it('shows the built-in mark when the theme sets neither', () => {
+  it('shows the built-in lockup when the theme sets neither', () => {
     for (const brand of [{ wordmark: '', logo_url: null }, null]) {
       const a = bar(brand);
-      expect(a.querySelector('idp-brand-mark')).not.toBeNull();
+      expect(a.querySelector('idp-brand-lockup')).not.toBeNull();
+      expect(a.querySelector('idp-brand-mark')).toBeNull();
       expect(a.querySelector('img, .wordmark')).toBeNull();
       expect(a.getAttribute('aria-label')).toBe('PicoIDP');
     }

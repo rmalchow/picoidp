@@ -174,7 +174,8 @@ what its principals hold, the sign-up folder and the folders above it included, 
 ### Requirement: Approval
 When a user is created awaiting approval, every active user holding `write` on that user SHALL be emailed
 the user's name, email address and folder and a link to the user in the admin app, each at most once an
-hour, a later email to the same approver within the hour not being sent; when no such user exists, a
+hour together with the emails about membership requests, a later email to the same approver within the hour
+not being sent; when no such user exists, a
 warning SHALL be logged. When a user is approved and is then active, the user SHALL be emailed that they
 may sign in. These emails SHALL NOT delay the response that caused them. Rejecting a sign-up SHALL be
 deleting the user.

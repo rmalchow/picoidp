@@ -1,9 +1,10 @@
-import { ChangeDetectionStrategy, Component, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, inject, input, output, signal } from '@angular/core';
 import { Icon, type IconName } from '@idp/kit';
 
 /**
  * A destructive action asking inline (design Decision 2): the button turns into the question with
- * Confirm and Cancel. `iconOnly`: a row action, the label as tooltip.
+ * Confirm and Cancel. `iconOnly`: a row action, the label as tooltip. Opening moves the focus to Cancel;
+ * Escape or Cancel closes the question and gives the focus back to the button.
  */
 @Component({
   selector: 'idp-confirm',
@@ -12,17 +13,17 @@ import { Icon, type IconName } from '@idp/kit';
   host: { '[class.asking]': 'asking()' },
   template: `
     @if (asking()) {
-      <span class="ask" role="group" [attr.aria-label]="question()">
+      <span class="ask" role="group" [attr.aria-label]="question()" (keydown.escape)="cancel()">
         <span class="q">{{ question() }}</span>
         <button type="button" class="danger" [disabled]="busy()" (click)="asking.set(false); confirmed.emit()">{{ confirmLabel() }}</button>
-        <button type="button" class="ghost" [disabled]="busy()" (click)="asking.set(false)">Cancel</button>
+        <button type="button" class="ghost cancel" [disabled]="busy()" (click)="cancel()">Cancel</button>
       </span>
     } @else if (iconOnly()) {
-      <button type="button" class="icon-btn" [class.danger]="danger()" [disabled]="busy()" [attr.aria-label]="label()" [title]="label()" (click)="asking.set(true)">
+      <button type="button" class="icon-btn" [class.danger]="danger()" [disabled]="busy()" [attr.aria-label]="label()" [title]="label()" (click)="ask()">
         <idp-icon [name]="icon() ?? 'x'" />
       </button>
     } @else {
-      <button type="button" [class.danger]="danger()" [disabled]="busy()" [attr.aria-label]="name() || null" (click)="asking.set(true)">
+      <button type="button" [class.danger]="danger()" [disabled]="busy()" [attr.aria-label]="name() || null" (click)="ask()">
         @if (icon(); as i) { <idp-icon [name]="i" /> }
         {{ label() }}
       </button>
@@ -46,4 +47,16 @@ export class Confirm {
   readonly name = input('');
   readonly confirmed = output<void>();
   protected readonly asking = signal(false);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly injector = inject(Injector);
+
+  protected ask(): void {
+    this.asking.set(true);
+    afterNextRender(() => this.host.querySelector<HTMLElement>('button.cancel')?.focus(), { injector: this.injector });
+  }
+
+  protected cancel(): void {
+    this.asking.set(false);
+    afterNextRender(() => this.host.querySelector<HTMLElement>('button')?.focus(), { injector: this.injector });
+  }
 }

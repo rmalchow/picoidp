@@ -49,6 +49,11 @@ func (h *handler) mountAPI(mux *http.ServeMux) {
 		"GET /api/me/sessions":         h.sessions,
 		"DELETE /api/me/sessions/{id}": h.endSession,
 
+		"GET /api/me/groups":                 h.myGroups,
+		"GET /api/me/groups/available":       h.availableGroups,
+		"POST /api/me/groups/{id}/request":   h.requestGroup,
+		"DELETE /api/me/groups/{id}/request": h.withdrawRequest,
+
 		"GET /api/me/remembered":         h.rememberedList,
 		"DELETE /api/me/remembered/{id}": h.forgetRemembered,
 

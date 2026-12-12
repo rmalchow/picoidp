@@ -3,7 +3,7 @@ import { ChangeDetectionStrategy, Component, type ElementRef, effect, input, mod
 const LENGTH = 6;
 
 /**
- * <idp-digits [(value)]="code" inputId="enrol-code" label="Code from your app" />: an authenticator code as six
+ * <idp-digits [(value)]="code" inputId="enrol-code" label="Code from your authenticator app" />: an authenticator code as six
  * boxes of one digit, as on the sign-in pages (backend/internal/web/static/digits.js, totp-boxes design.md), so
  * that it reads apart from the mail code's two boxes of four. A digit moves on, Backspace clears and moves back,
  * the arrow keys move; a paste or an autofill spreads the digits (a whole code from the first box); anything but

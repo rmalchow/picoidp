@@ -44,7 +44,8 @@ func Unrestricted() *Condition { return unrestricted }
 // no join (Decision 9). Every set field narrows; all combine. Kinds empty: every kind. Q is folded
 // and contained in the name, display name or description key, or starts the email key. Under is a
 // folder's path: objects below it. Parent: the folder's direct children. MemberOf: users currently
-// in that group; Member: groups that user currently is in; PrincipalOf: the objects that client
+// in that group; Member: groups that user currently is in; NotMember: objects that are not a group
+// that user currently is in; PrincipalOf: the objects that client
 // lists. Users narrows user rows only. Allowed is required: the caller's access condition, or
 // Unrestricted(). After is the last id of the previous page; Limit 0 counts only. The built-in
 // admin client is never selected.
@@ -56,6 +57,7 @@ type ObjectQuery struct {
 	Parent      *uuid.UUID
 	MemberOf    *uuid.UUID
 	Member      *uuid.UUID
+	NotMember   *uuid.UUID
 	PrincipalOf *uuid.UUID
 	Users       UserState
 	Allowed     *Condition
@@ -199,6 +201,9 @@ func (q ObjectQuery) where(now time.Time, filter bool) (sqlParts, error) {
 	}
 	if q.Member != nil {
 		p.add("o.id IN (SELECT m.group_id FROM memberships m WHERE m.member_user_id = ? AND "+cur+")", append([]any{*q.Member}, curArgs...)...)
+	}
+	if q.NotMember != nil {
+		p.add("o.id NOT IN (SELECT m.group_id FROM memberships m WHERE m.member_user_id = ? AND "+cur+")", append([]any{*q.NotMember}, curArgs...)...)
 	}
 	if q.PrincipalOf != nil {
 		p.add("o.id IN (SELECT cp.principal_id FROM client_principals cp WHERE cp.client_id = ?)", *q.PrincipalOf)

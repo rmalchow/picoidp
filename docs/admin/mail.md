@@ -44,6 +44,8 @@ without rebuilding). Every message names the issuer (`IDP_BASE_URL`).
 | `signup-verify` | Please confirm your email address for `<issuer>` | Someone submits the sign-up form | the address entered |
 | `signup-approval` | A new account on `<issuer>` is waiting for your approval | A signed-up account awaits approval | every active user holding `write` on the new user |
 | `signup-approved` | Good news: your account on `<issuer>` has been approved | An administrator approves an account | the approved user, if active |
+| `membership-request` | A group request on `<issuer>` is waiting for your approval | A user asks in My profile to join a group or to extend a membership; names the user and the group, never the reason they typed | every active user holding `members` on the group and `read` on the user, except the requester |
+| `membership-decided` | Your group request on `<issuer>` was approved (or declined) | An approver approves or declines the request; names the group and, approved, the new end date | the requester, if active |
 
 Sign-in codes are valid for 10 minutes, usable once and only in the browser whose sign-in asked for
 them; sign-up links for 24 hours. No mail but the sign-up one carries a link with a secret. Links and
@@ -92,7 +94,7 @@ idp limits that:
 | Sign-up requests per email address | throttled after 5: a delay of 1 second, doubling, up to 1 minute |
 | Sign-up requests per client address | throttled after 5: doubling, up to 15 minutes |
 | Content echoed into the mail | **none**: the verification mail contains nothing typed into the form (no name, no username, no address); the link carries only a random token, so it cannot carry an attacker's text |
-| Approval mails | each approver at most once an hour; later sign-ups within the hour do not mail them again |
+| Approval mails | each approver at most once an hour, sign-ups and group requests together; later ones within the hour do not mail them again (the mail links to Pending approvals, which lists everything) |
 
 The throttles and caps are kept in memory, per process: with several replicas each has its own, and
 a restart resets them.
@@ -103,7 +105,9 @@ the form, or your sign-up traffic outgrew the cap.
 
 When a signed-up account awaits approval and nobody holds `write` on it, the idp logs
 `signup awaits approval, no approver` with the user id. Approval mails are not retried either: the
-admin app's Users list has an "Awaiting approval" filter as the fallback.
+admin app's **Pending approvals** page lists everything waiting as the fallback. A group request
+nobody may decide is logged as `membership request awaits a decision, no approver` with the group's
+and user's ids.
 
 ## Mail in development
 
