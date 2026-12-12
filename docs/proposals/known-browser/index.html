@@ -150,6 +150,23 @@ the copy gets the sign-in page and has to know her password and her second facto
 <p>Natural changes break it too: a trip to New York (time zone), a new laptop, a dual-GPU laptop on the other card.
 Each costs one full sign-in and one mail, which is accepted.</p>
 
+<h3>The network, as a second mismatch signal (owner, 2026-12-12)</h3>
+<ul>
+  <li>The server, not the browser, sees the client address (after <code>IDP_TRUSTED_PROXIES</code>), so the network
+    cannot be part of the browser's hash. A second column, <code>remembered_sign_ins.network_hash</code> (not null):
+    <code>HMAC-SHA-256(key for idp/remember-device, row id ‖ "net" ‖ prefix)</code>, where the prefix is the IPv4
+    /24 or the IPv6 /48 of the address the remembered sign-in was made from (<code>203.0.113.0/24</code>,
+    <code>2001:db8:4::/48</code>). Never the address itself.</li>
+  <li>At a resume, after the signature and in the same step as the device check: a resume from another prefix is a
+    mismatch, with the same consequences (ends, audit, mail, sign-in page). The audit event says which check failed
+    (<code>device</code>, <code>network</code> or both) and nothing else.</li>
+  <li>The owner chose this knowing the cost: a laptop moving between home, office and a phone's hotspot, a mobile
+    carrier changing addresses, and a dual-stack network answering once over IPv4 and once over IPv6 each end the
+    remembered sign-in, with a sign-in and a mail. On a desktop at one place it costs nothing; on a roaming laptop it
+    can be daily. Revisit if that is too often.</li>
+  <li>It also stops the careful attacker who fakes the device values, unless they work from the victim's network.</li>
+</ul>
+
 <h3>A new browser key at every "Remember me"</h3>
 <ul>
   <li>Today the browser makes its key pair once and reuses it for every later remembered sign-in. A thief who copied
@@ -219,8 +236,9 @@ Each costs one full sign-in and one mail, which is accepted.</p>
   <li class="rejected">Rejected: <strong>trusting the first device value</strong> of a remembered sign-in made before
     this change. A thief resuming first would pin their own machine, and the victim would get the mail. Deleting those
     rows costs one sign-in each.</li>
-  <li class="rejected">Rejected for now: <strong>known networks</strong> as a hint. Shared NAT, VPNs and café Wi-Fi
-    make "same network" say little about "same person"; the device check covers the stolen profile better.</li>
+  <li class="rejected">Rejected: <strong>known networks</strong> as a <em>positive</em> hint ("same network, so skip
+    something"). Shared NAT, VPNs and café Wi-Fi make "same network" say little about "same person". As a mismatch
+    signal it is in (below).</li>
 </ul>
 
 <h3>Decided (2026-12-12)</h3>
@@ -231,6 +249,7 @@ Each costs one full sign-in and one mail, which is accepted.</p>
   <li><strong>The time zone is in.</strong> It breaks on every trip, but it is also the property an attacker's machine
     most often gets wrong.</li>
   <li><strong>The user is mailed on a mismatch</strong> (above), not only audited.</li>
+  <li><strong>The network is a mismatch signal too</strong> (above), with its cost accepted.</li>
   <li><strong>Fewer mail codes on a known browser</strong> is not part of this: a separate proposal, once this one is
     in.</li>
 </ul>
