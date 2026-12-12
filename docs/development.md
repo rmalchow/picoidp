@@ -1,6 +1,7 @@
 # Local development
 
 Everything runs through one script, `development/dev`. It works from any directory.
+How the backend fits together: [`docs/architecture/index.html`](architecture/index.html) (open it in a browser).
 
 ```sh
 development/dev up        # start the stack; first start builds the dev image and compiles

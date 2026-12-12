@@ -1,0 +1,883 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PicoIDP backend architecture</title>
+<style>
+:root {
+  --bg: #ffffff; --panel: #f6f7f9; --fg: #1c2330; --muted: #5d6675; --line: #8a93a3;
+  --frame: #c9ced8; --dim: 0.13; --edge: #7b8494; --flow: #e11d74; --sel: #f59e0b;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #14171c; --panel: #1c2027; --fg: #e5e8ee; --muted: #9aa3b2; --line: #6b7483;
+          --frame: #394050; --edge: #8a93a3; --flow: #ff5ca8; --sel: #fbbf24; }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg);
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+#app { display: flex; height: 100vh; }
+#stage { flex: 1; position: relative; overflow: hidden; cursor: grab; }
+#stage.panning { cursor: grabbing; }
+#graph { width: 100%; height: 100%; display: block; user-select: none; }
+#side { width: 400px; border-left: 1px solid var(--frame); background: var(--panel); overflow: auto; padding: 14px 16px 40px; }
+h1 { font-size: 17px; margin: 0 0 4px; }
+h2 { font-size: 14px; margin: 18px 0 6px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+h3 { font-size: 15px; margin: 4px 0; }
+code, .mono { font: 12.5px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+p { margin: 6px 0; }
+ul { margin: 4px 0; padding-left: 18px; }
+li { margin: 2px 0; }
+select, button { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--frame); border-radius: 6px; padding: 4px 8px; }
+button { cursor: pointer; }
+#toolbar { position: absolute; left: 10px; top: 10px; display: flex; gap: 6px; z-index: 2; }
+.muted { color: var(--muted); }
+.legend-row { display: flex; align-items: center; gap: 8px; margin: 3px 0; }
+.legend-row svg { flex: none; }
+.chip { display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 9px; border: 1px solid var(--frame); margin-right: 4px; }
+ol.steps { padding-left: 22px; }
+ol.steps li { margin: 6px 0; cursor: pointer; }
+ol.steps li:hover { text-decoration: underline dotted; }
+ol.steps li.on { font-weight: 600; }
+.files { color: var(--muted); font-size: 12px; }
+.routes { max-height: 340px; overflow: auto; border: 1px solid var(--frame); border-radius: 6px; padding: 4px 8px; background: var(--bg); }
+.routes div { font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace; white-space: nowrap; }
+
+/* graph */
+.node rect.box { stroke-width: 1.5; rx: 8; }
+.node text { fill: var(--fg); pointer-events: none; }
+.node .label { font-weight: 650; font-size: 14px; }
+.node .sub { font-size: 11.5px; fill: var(--muted); }
+.node .tbl { font: 11.5px ui-monospace, Menlo, Consolas, monospace; }
+.node { cursor: pointer; }
+.node.sel rect.box { stroke: var(--sel); stroke-width: 3; }
+.frame { fill: none; stroke: var(--frame); stroke-dasharray: 5 4; stroke-width: 1.2; }
+.frame-label { font-size: 12px; fill: var(--muted); font-weight: 600; }
+.band { font-size: 12px; fill: var(--muted); font-style: italic; }
+.edge { fill: none; stroke: var(--edge); stroke-width: 1.3; opacity: .55; }
+.edge.k-route { stroke-width: 1.8; }
+.edge.k-hook { stroke-dasharray: 6 4; stroke: #b45309; }
+.edge.k-owns { stroke-width: 2; }
+.edge.k-touches { stroke-dasharray: 2 3; stroke: #dc2626; stroke-width: 1.6; }
+.edge.k-io { stroke: #0d9488; stroke-width: 1.6; }
+.edge.k-wire { stroke-dasharray: 1 4; }
+.edge.hidden { display: none; }
+.edgehit { fill: none; stroke: transparent; stroke-width: 9; }
+svg.focus .node, svg.focus .edge { opacity: var(--dim); }
+svg.focus .node.on { opacity: 1; }
+svg.focus .edge.on { opacity: 1; stroke-width: 2.4; }
+svg.focus .edge.flow { opacity: 1; stroke: var(--flow); stroke-width: 3; stroke-dasharray: none; }
+.overlay { fill: none; stroke: var(--flow); stroke-width: 3; stroke-dasharray: 8 5; opacity: .95; }
+.badge circle { fill: var(--flow); }
+.badge text { fill: #fff; font-size: 11px; font-weight: 700; text-anchor: middle; dominant-baseline: central; }
+
+@media (max-width: 900px) {
+  #app { flex-direction: column; height: auto; }
+  #stage { height: 70vh; }
+  #side { width: auto; border-left: 0; border-top: 1px solid var(--frame); }
+}
+@media print {
+  #app { display: block; height: auto; }
+  #stage { height: auto; overflow: visible; }
+  #graph { height: auto; aspect-ratio: 2200 / 1440; }
+  #toolbar { display: none; }
+  #side { width: auto; border: 0; background: none; }
+  .routes { max-height: none; }
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="stage">
+    <div id="toolbar">
+      <button id="fit" title="Fit the whole graph">Fit</button>
+      <button id="zin" title="Zoom in">+</button>
+      <button id="zout" title="Zoom out">&minus;</button>
+      <button id="clear" title="Clear the selection and the flow">Clear</button>
+    </div>
+    <svg id="graph" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Backend architecture graph"></svg>
+  </div>
+  <aside id="side">
+    <h1>PicoIDP backend architecture</h1>
+    <p class="muted">The one binary, <code>backend/cmd/idp</code>: what it serves (top), the
+      <code>internal/</code> packages (middle) and the tables (bottom). Derived from the imports, the mux
+      registrations and the migrations; paths are relative to <code>backend/</code>.</p>
+    <h2>Flow</h2>
+    <select id="flow" aria-label="Highlight a flow"><option value="">(none)</option></select>
+    <div id="flowbox"></div>
+    <h2>Details</h2>
+    <div id="details"></div>
+    <h2>Legend</h2>
+    <div id="legend"></div>
+    <p class="muted" style="margin-top:14px">Drag to pan, wheel to zoom, click a box for its details.
+      Edge tooltips say what the edge carries. Updating: edit <code>DATA</code> at the top of the script.</p>
+  </aside>
+</div>
+<script>
+// ============================================================================================
+// DATA: the whole graph. Coordinates are hand-placed on a 2200 x 1440 canvas.
+//   layer: surface | plumbing | service | support | store | tables | io
+//   hue:   the package colour (tables take their owner's)
+// Edge kinds:
+//   route   a route group handled by a package
+//   call    a package imports and calls another
+//   hook    A installs a callback into B; at run time B calls A without importing it
+//   owns    a package owns these tables (its GORM models name them)
+//   touches a package queries tables another package owns
+//   io      startup inputs and outgoing surfaces
+//   wire    cmd/idp constructs and wires the services (hidden by default)
+// Flow steps: at = where the numbered badge sits; via = one chain of hops [a, b, c] or a list of
+// chains [[a, b], [a, c]]. A hop with a drawn edge (either direction) highlights it, any other hop
+// is drawn as a dashed overlay.
+// ============================================================================================
+const DATA = {
+  canvas: { w: 2200, h: 1440 },
+  frames: [
+    { x: 228, y: 22, w: 1548, h: 128, label: "Main listener  IDP_LISTEN_ADDR  ·  base host (IDP_BASE_URL) and, when IDP_ADMIN_URL names another host, the admin host, picked by Host (server.byHost)" },
+    { x: 1780, y: 22, w: 178, h: 128, label: "Metrics listener" },
+  ],
+  bands: [
+    { y: 212, text: "HTTP plumbing and wiring" },
+    { y: 382, text: "Request handlers" },
+    { y: 552, text: "Domain services" },
+    { y: 722, text: "Directory, counters, mail" },
+    { y: 882, text: "Leaf helpers" },
+    { y: 1180, text: "Tables (backend/migrations/<dialect>, 13 goose migrations kept in step across sqlite, postgres, mysql)" },
+  ],
+  hues: {
+    oidc: "#2563eb", web: "#7c3aed", auth: "#ea580c", access: "#dc2626", directory: "#16a34a",
+    stats: "#0891b2", db: "#64748b", mail: "#ca8a04", metrics: "#db2777", server: "#475569",
+    neutral: "#6b7280", surface: "#0369a1", io: "#0d9488",
+  },
+  nodes: [
+    // ---------------------------------------------------------------- outside surface (row 0)
+    { id: "r_oidc", layer: "surface", hue: "oidc", x: 240, y: 50, w: 158, label: "OIDC / OAuth API", sub: "machine endpoints · CORS *",
+      host: "base", pkg: "internal/oidc", files: ["internal/oidc/endpoints.go", "internal/oidc/token.go", "internal/oidc/device.go"],
+      desc: "No session cookie, no CrossOriginProtection; CORS for any origin without credentials, OPTIONS preflight on every path. Mounted by oidc.Service.Mount on the base mux only.",
+      routes: ["GET /.well-known/openid-configuration", "GET /oauth2/jwks", "POST /oauth2/token", "GET, POST /oauth2/userinfo", "POST /oauth2/revoke", "POST /oauth2/introspect", "POST /oauth2/device_authorization", "OPTIONS (each of the 7 paths)"] },
+    { id: "r_browser_oauth", layer: "surface", hue: "oidc", x: 412, y: 50, w: 158, label: "Browser OAuth", sub: "authorize · consent · logout · /device",
+      host: "base", pkg: "internal/web", files: ["internal/web/web.go", "internal/web/oidc.go", "internal/web/device.go"],
+      desc: "The endpoints a browser visits during a protocol flow. Served by web (session cookie, CrossOriginProtection, rendered pages); web asks oidc for the decision and renders it. Only mounted when the OIDC provider exists.",
+      routes: ["GET /oauth2/authorize", "GET, POST /oauth2/logout (RP-initiated logout)", "POST /oauth2/consent", "GET, POST /device", "GET, POST /device/confirm"] },
+    { id: "r_signin", layer: "surface", hue: "web", x: 584, y: 50, w: 158, label: "Sign-in pages", sub: "html/template, no framework",
+      host: "base", pkg: "internal/web", files: ["internal/web/web.go", "internal/web/pages.go", "internal/web/code.go", "internal/web/mfa.go", "internal/web/enrol.go", "internal/web/resume.go", "internal/web/signup.go"],
+      desc: "The server-rendered sign-in flow. Every route goes through CrossOriginProtection and h.page (no-store, session lookup). JavaScript only for passkeys, the code boxes, recovery codes' copy button and Remember me's browser key.",
+      routes: ["GET /", "GET, POST /login", "GET, POST /login/password", "POST /login/choose", "POST /login/forgot", "GET, POST /login/code", "GET, POST /login/password-new", "GET, POST /login/mfa", "GET /login/unavailable", "POST /login/passkey", "GET, POST /login/enrol", "GET, POST /login/enrol/totp", "GET, POST /login/enrol/passkey", "GET, POST /login/resume", "POST /login/continue", "POST /login/forget", "GET, POST /signup", "GET, POST /signup/verify", "GET, POST /logout", "GET /account"] },
+    { id: "r_profile", layer: "surface", hue: "web", x: 756, y: 50, w: 158, label: "My profile", sub: "/profile/ app + /api/me/…",
+      host: "base", pkg: "internal/web + internal/spa", files: ["internal/web/me.go", "internal/web/me_groups.go", "internal/web/me_mfa.go", "internal/web/oidc.go", "internal/web/web.go"],
+      desc: "Always on the base host. The Angular app behind web.gate (an idp session for the profile app, else /login); the self-service API behind web.api (session meeting the server's sign-in requirement, CrossOriginProtection). Explicit patterns so the admin API's /api/ leaves them alone.",
+      routes: ["GET /profile/{path...}", "GET, PATCH /api/me", "PUT, DELETE /api/me/avatar", "GET /api/me/sessions", "DELETE /api/me/sessions/{id}", "GET /api/me/groups", "GET /api/me/groups/available", "POST, DELETE /api/me/groups/{id}/request", "GET /api/me/remembered", "DELETE /api/me/remembered/{id}", "GET /api/me/mfa", "DELETE /api/me/mfa/totp", "PATCH, DELETE /api/me/mfa/passkeys/{id}", "POST /api/me/mfa/recovery-codes", "POST /api/me/proof", "POST /api/me/proof/passkey", "POST /api/me/proof/mail", "POST /api/me/mfa/totp/setup", "POST /api/me/mfa/totp", "POST /api/me/mfa/passkeys/setup", "POST /api/me/mfa/passkeys", "GET /api/me/applications", "GET /api/me/consents", "DELETE /api/me/consents/{id}"] },
+    { id: "r_admin_app", layer: "surface", hue: "web", x: 928, y: 50, w: 158, label: "Admin app", sub: "/admin/ + entry /admin/login",
+      host: "admin", pkg: "internal/web + internal/spa", files: ["internal/web/adminhost.go", "internal/web/web.go"],
+      desc: "One host: on the base mux. Separate admin host: served there, and the base host's /admin and /admin/{path...} only redirect to it (web.toAdminHost). The entry is an authorization-code flow of the built-in admin client against the base host; its callback turns the code into the __Host-idp_admin cookie (oidc.AdminSignIn). The app sits behind web.adminGate.",
+      routes: ["GET /admin", "GET /admin/{path...}", "GET /admin/login", "GET /admin/login/callback", "POST /admin/logout", "GET / (admin host only: redirect to /admin/)"] },
+    { id: "r_admin_api", layer: "surface", hue: "web", x: 1100, y: 50, w: 158, label: "Admin API", sub: "/api/… (all but /api/me)",
+      host: "admin", pkg: "internal/web", files: ["internal/web/admin.go", "internal/web/admin_objects.go", "internal/web/admin_acl.go", "internal/web/admin_members.go", "internal/web/admin_creds.go", "internal/web/admin_requests.go", "internal/web/admin_policy.go", "internal/web/admin_theme.go", "internal/web/admin_stats.go"],
+      desc: "On the admin host when there is one, else on the base host. Every route through web.adminAPI: CrossOriginProtection, caller from the admin session cookie only (oidc.AdminSession), then per-object permissions from access.",
+      routes: ["GET /api/session", "GET, PATCH, DELETE /api/objects/{id}", "POST /api/folders/{id}/folders|users|groups|clients", "POST /api/objects/{id}/move", "GET /api/search", "GET /api/audit", "GET /api/statistics", "GET, POST /api/groups/{id}/members", "DELETE /api/groups/{id}/members/{member}", "GET /api/principals/{id}/memberships", "GET /api/principals/{id}/acl", "GET, POST /api/objects/{id}/acl", "DELETE /api/objects/{id}/acl/{entry}", "GET /api/objects/{id}/effective", "POST /api/users/{id}/sign-in-mail", "POST /api/users/{id}/approve", "GET /api/approvals", "GET /api/requests", "POST /api/requests/{id}/approve|decline", "DELETE /api/users/{id}/mfa|password|avatar", "POST /api/clients/{id}/secret", "PUT /api/clients/{id}/logo", "GET, POST /api/clients/{id}/principals", "DELETE /api/clients/{id}/principals/{principal}", "GET, PATCH /api/theme", "PUT, DELETE /api/theme/logo|background", "GET, PATCH /api/clients/{id}/theme", "PUT, DELETE /api/clients/{id}/theme/logo|background", "GET, PATCH /api/policy", "GET /api/applications"] },
+    { id: "r_shared", layer: "surface", hue: "web", x: 1272, y: 50, w: 158, label: "Shared assets", sub: "static · fonts · theme · logos",
+      host: "both", pkg: "internal/web", files: ["internal/web/web.go (mountShared)", "internal/web/fonts.go", "internal/web/theme.go", "internal/web/avatar.go", "internal/web/applogo.go", "internal/web/attributions.go"],
+      desc: "What both hosts serve (web.mountShared). The stylesheet and scripts revalidated and compressed, fonts and icon cached.",
+      routes: ["GET /static/idp.css", "GET /static/passkey.js | code.js | digits.js | recovery.js | remember.js", "GET /static/fonts/{file}", "GET /static/favicon.svg", "GET /favicon.ico", "GET /static/app-logos/{file}", "GET /avatars/{id}", "GET /client-logos/{id}", "GET /theme/{name}", "GET /theme/{key}/logo", "GET /theme/{key}/background", "GET /attributions", "GET /attributions/go-modules.txt", "GET /attributions/licenses/{file}"] },
+    { id: "r_docs", layer: "surface", hue: "neutral", x: 1444, y: 50, w: 158, label: "Documentation", sub: "/docs (public)",
+      host: "base", pkg: "internal/docs", files: ["internal/docs/docs.go"],
+      desc: "The embedded documentation site, public, base host only.",
+      routes: ["GET /docs", "GET /docs/{path...}"] },
+    { id: "r_health", layer: "surface", hue: "server", x: 1616, y: 50, w: 150, label: "Health", sub: "/livez · /readyz",
+      host: "both", pkg: "internal/server", files: ["internal/server/server.go (health)"],
+      desc: "Added to every mux the server builds, so both hosts answer. /readyz pings the database (2 s timeout).",
+      routes: ["GET /livez", "GET /readyz"] },
+    { id: "r_metrics", layer: "surface", hue: "metrics", x: 1792, y: 50, w: 154, label: "Metrics", sub: "IDP_METRICS_ADDR (optional)",
+      host: "metrics", pkg: "internal/server + internal/metrics", files: ["internal/server/server.go (Metrics)", "internal/metrics/handler.go", "cmd/idp/main.go"],
+      desc: "A second listener, bound only when IDP_METRICS_ADDR is set; bound before either serves. No request id, client address or access log: scrapes are neither logged nor counted.",
+      routes: ["GET /metrics (Prometheus text format)"] },
+
+    // ---------------------------------------------------------------- inputs and outputs (edges)
+    { id: "in_env", layer: "io", hue: "io", x: 20, y: 236, w: 190, label: "Environment", sub: "IDP_* variables",
+      desc: "The binary's only configuration. Unknown IDP_* names are warned about by name only (the value might be a secret).",
+      routes: ["IDP_BASE_URL, IDP_ADMIN_URL", "IDP_LISTEN_ADDR, IDP_METRICS_ADDR", "IDP_DATABASE_URL", "IDP_KEY_ENCRYPTION_KEY", "IDP_PASSWORD_PEPPER, IDP_PASSWORD_PEPPER_PREVIOUS", "IDP_SMTP_URL, IDP_MAIL_FROM", "IDP_BOOTSTRAP_ADMIN_USERNAME, IDP_BOOTSTRAP_ADMIN_EMAIL", "IDP_SESSION_IDLE_TIMEOUT, IDP_SESSION_MAX_AGE", "IDP_TRUSTED_PROXIES, IDP_AUDIT_CLIENT_ADDRESS", "IDP_DEFAULT_LANGUAGE", "IDP_LOG_LEVEL, IDP_LOG_FORMAT, IDP_SHUTDOWN_GRACE"],
+      files: ["internal/config/config.go"] },
+    { id: "in_settings", layer: "io", hue: "io", x: 20, y: 318, w: 190, label: "Configured settings", sub: "IDP_SETTINGS_FILE · IDP_SETTING_*",
+      desc: "A YAML settings file and IDP_SETTING_* variables: theme, sign-in policy, sign-up and the like, validated with directory's validators and laid over the stored settings at start (directory.Configure). Fields set this way are locked in the admin app.",
+      files: ["internal/config/settings.go", "internal/directory/configured.go"] },
+    { id: "in_embeds", layer: "io", hue: "io", x: 20, y: 420, w: 190, label: "Embedded builds", sub: "frontend · docs site · go:embed",
+      desc: "Build-time inputs compiled into the binary: the Angular apps (ng build into internal/spa/dist), the documentation site (astro build), the page templates, stylesheet, scripts and fonts (internal/web), app logos, i18n catalogs, licence texts.",
+      files: ["internal/spa/spa.go", "internal/docs/docs.go", "internal/web/web.go", "internal/applogos/applogos.go", "internal/i18n/i18n.go", "internal/notices/notices.go"] },
+    { id: "in_migrations", layer: "io", hue: "io", x: 20, y: 1060, w: 190, label: "Migrations", sub: "migrations/<dialect>/*.sql",
+      desc: "Goose SQL files, embedded, one directory per dialect (sqlite, postgres, mysql), kept in step. Applied at every start before any service exists; a failure refuses the start.",
+      files: ["migrations/migrations.go", "migrations/sqlite/00001_baseline.sql … 00013_device_code.sql", "internal/db/migrate.go"] },
+    { id: "out_logs", layer: "io", hue: "io", x: 1990, y: 236, w: 190, label: "Log (stderr)", sub: "slog JSON or text",
+      desc: "One access-log line per request (never the query string), plus lifecycle and purge messages; request_id added by server.Handler. Security-relevant values are never logged.",
+      files: ["internal/server/server.go (accessLog)", "internal/server/log.go", "cmd/idp/main.go"] },
+    { id: "out_smtp", layer: "io", hue: "io", x: 1990, y: 750, w: 190, label: "SMTP server", sub: "IDP_SMTP_URL",
+      desc: "The only outgoing connection: plain-text mails (sign-in and reset codes, sign-up verification, approvals, membership requests, welcome, email changed), sent asynchronously; in-flight jobs finish before shutdown.",
+      files: ["internal/mail/mail.go"] },
+
+    // ---------------------------------------------------------------- plumbing (row 1)
+    { id: "main", layer: "plumbing", hue: "neutral", x: 240, y: 236, w: 170, label: "cmd/idp", sub: "main · lifecycle · wiring",
+      pkg: "backend/cmd/idp", files: ["cmd/idp/main.go"],
+      desc: "run(): config.Load → slog → db.Open → db.Migrate → directory.New → access.New (installs the ACL hooks) → mail.New → kek.New → auth.New → stats.New → oidc.New → provider.Maintain (signing keys; failure refuses the start) → dir.Bootstrap → dir.Configure (settings) → CheckMeetable → EndPasswordlessIfOff → background purges (directory 24 h, auth 1 h, oidc keys 1 h, stats flush 1 min) → bind both listeners → web.Mount → server.New → serve until SIGINT/SIGTERM. Wires the callbacks no import carries: authn.Stats, authn.Approvers (access.Holders with write), authn.RequestDeciders, provider.ClientAddr." },
+    { id: "config", layer: "plumbing", hue: "neutral", x: 430, y: 236, w: 150, label: "config", sub: "IDP_* → Config",
+      pkg: "internal/config", files: ["internal/config/config.go", "internal/config/settings.go"],
+      desc: "Reads the environment and the settings file into one Config. Borrows validators from directory (names, emails, theme fields, policy methods), mail (SMTP URL, address), i18n (offered languages), db (database URL) and clientaddr (audit mode)." },
+    { id: "spa", layer: "plumbing", hue: "neutral", x: 770, y: 236, w: 190, label: "spa", sub: "embedded Angular builds",
+      pkg: "internal/spa", files: ["internal/spa/spa.go"],
+      desc: "Embeds the profile and admin production builds and serves them (gzip, index.html fallback, CSP) behind a gate function handed in by web (web.gate, web.adminGate). Imports nothing internal." },
+    { id: "docs", layer: "plumbing", hue: "neutral", x: 1444, y: 236, w: 158, label: "docs", sub: "embedded docs site",
+      pkg: "internal/docs", files: ["internal/docs/docs.go"], desc: "Embeds the documentation site and mounts /docs (called from web.Mount, base host only)." },
+    { id: "server", layer: "plumbing", hue: "server", x: 1640, y: 236, w: 300, label: "server", sub: "listeners · byHost · requestID → clientAddr → accessLog · health · shutdown",
+      pkg: "internal/server", files: ["internal/server/server.go", "internal/server/log.go"],
+      desc: "server.New builds the base mux from oidc.Mount + web's Base mounts, and with a separate admin host a second mux from web's Admin mounts, chosen per request by Host. Every request: requestID (adopts a valid X-Request-Id) → clientAddr (IDP_TRUSTED_PROXIES resolution from web, recorded form per IDP_AUDIT_CLIENT_ADDRESS) → accessLog (one line, metrics.ObserveRequest by matched pattern). Run: graceful shutdown within IDP_SHUTDOWN_GRACE. server.Metrics: the bare metrics server." },
+
+    // ---------------------------------------------------------------- handlers (row 2)
+    { id: "oidc", layer: "service", hue: "oidc", x: 240, y: 406, w: 340, label: "oidc", sub: "provider · tokens · grants · consent · device · signing keys · admin session",
+      pkg: "internal/oidc", files: ["internal/oidc/oidc.go", "internal/oidc/endpoints.go", "internal/oidc/authorize.go", "internal/oidc/consent.go", "internal/oidc/choice.go", "internal/oidc/token.go", "internal/oidc/grants.go", "internal/oidc/gate.go", "internal/oidc/claims.go", "internal/oidc/jwt.go", "internal/oidc/keys.go", "internal/oidc/device.go", "internal/oidc/admin.go"],
+      desc: "Serves the machine endpoints itself; for the browser endpoints it decides (Authorize, Answer, Device, DeviceAnswer return an Outcome) and web renders. Token endpoint: client authentication (secret hash via kek.Hash), grants authorization_code (PKCE S256), refresh_token (rotation, reuse revokes the grant), client_credentials, device_code. Client gate (Admitted: active user, folder path and groups listed as client principals). RS256 keys encrypted with kek, rotated by Maintain. Subscribes to directory's UserInactive and PasswordlessOff to end grants.",
+      tables: ["grants", "device_authorizations", "signing_keys"] },
+    { id: "web", layer: "service", hue: "web", x: 640, y: 406, w: 760, label: "web", sub: "every browser-facing endpoint: pages · /api/me · admin API · admin entry · assets · no DB handle",
+      pkg: "internal/web", files: ["internal/web/web.go (Mount, page, gate, mountShared)", "internal/web/pages.go", "internal/web/code.go", "internal/web/mfa.go", "internal/web/enrol.go", "internal/web/resume.go", "internal/web/signup.go", "internal/web/oidc.go", "internal/web/device.go", "internal/web/me.go", "internal/web/me_groups.go", "internal/web/me_mfa.go", "internal/web/admin.go", "internal/web/admin_objects.go", "internal/web/admin_acl.go", "internal/web/admin_members.go", "internal/web/admin_creds.go", "internal/web/admin_requests.go", "internal/web/admin_policy.go", "internal/web/admin_theme.go", "internal/web/admin_stats.go", "internal/web/adminhost.go", "internal/web/theme.go", "internal/web/avatar.go", "internal/web/applogo.go", "internal/web/fonts.go", "internal/web/attributions.go", "internal/web/clientip.go", "internal/web/csrf.go", "internal/web/lang.go", "internal/web/policy.go", "internal/web/returnto.go"],
+      desc: "web.Mount returns the Base and Admin mounts and the client-address resolver. It holds no *gorm.DB: every read and write goes through auth, oidc, access and directory. Cookies (__Host- prefixed), CrossOriginProtection on every state-changing route, CSP, language choice. It installs auth's callbacks Requirement and App (and hands oidc.Asks/Chosen to auth)." },
+
+    // ---------------------------------------------------------------- services (row 3)
+    { id: "auth", layer: "service", hue: "auth", x: 300, y: 576, w: 420, label: "auth", sub: "sign-in flows · factors · sessions · remember me · sign-up · throttle · purge",
+      pkg: "internal/auth", files: ["internal/auth/service.go", "internal/auth/signin.go", "internal/auth/flow.go", "internal/auth/password.go", "internal/auth/pending.go", "internal/auth/totp.go", "internal/auth/passkeys.go", "internal/auth/recovery.go", "internal/auth/codes.go", "internal/auth/enrol.go", "internal/auth/stepup.go", "internal/auth/profile_factors.go", "internal/auth/remember.go", "internal/auth/signup.go", "internal/auth/requests.go", "internal/auth/welcome.go", "internal/auth/throttle.go", "internal/auth/events.go", "internal/auth/admin.go", "internal/auth/device.go", "internal/auth/model.go", "internal/auth/purge.go"],
+      desc: "Flow state sealed with kek between pages; argon2id with pepper (and the previous pepper for rehash); TOTP, WebAuthn passkeys, recovery codes, mail codes (HMAC'd with kek), enrolment and step-up; sessions per app; remembered sign-ins bound to a browser key; in-memory throttle; sign-up with verification and approval mails; audit through directory.Record and event counts through stats. Subscribes to directory's UserInactive, ClientRemoved, PasswordlessOff and EmailChanged.",
+      tables: ["sessions", "totp_secrets", "recovery_codes", "passkeys", "pending_signups", "mail_codes", "remembered_sign_ins", "remember_challenges", "known_networks", "users (password_hash, last_sign_in_at)"] },
+    { id: "access", layer: "service", hue: "access", x: 900, y: 576, w: 280, label: "access", sub: "folder-based ACLs · checks · holders",
+      pkg: "internal/access", files: ["internal/access/access.go", "internal/access/check.go", "internal/access/condition.go", "internal/access/grant.go", "internal/access/holders.go", "internal/access/permission.go", "internal/access/principals.go", "internal/access/admin.go"],
+      desc: "Permissions granted to principals (users, groups) on objects, inherited down the folder path. Can, Effective, CanUpdateUser, CanMove, grant and revoke (audited through directory), Holders (who approves a sign-up), RequestDeciders. Installs directory.ACL.Deleting and Bootstrapped (admins group gets admin on the root).",
+      tables: ["acl_entries"] },
+    { id: "metrics", layer: "service", hue: "metrics", x: 1640, y: 576, w: 300, label: "metrics", sub: "process counters · Prometheus text",
+      pkg: "internal/metrics", files: ["internal/metrics/metrics.go", "internal/metrics/handler.go", "internal/metrics/text.go"],
+      desc: "Package-level counters fed by plain function calls: ObserveRequest (server), TokenIssued and RefreshReuse (oidc), Mail (mail). Handler writes them with build info, Go runtime metrics, the DB pool (sql.DB.Stats) and the sign-in events from stats.Counter at scrape time." },
+
+    // ---------------------------------------------------------------- row 4
+    { id: "directory", layer: "service", hue: "directory", x: 560, y: 746, w: 560, label: "directory", sub: "folders · users · groups · clients · memberships · settings · audit · hooks",
+      pkg: "internal/directory", files: ["internal/directory/service.go (record, Record, hook lists)", "internal/directory/model.go", "internal/directory/objects.go", "internal/directory/folders.go", "internal/directory/users.go", "internal/directory/groups.go", "internal/directory/clients.go", "internal/directory/memberships.go", "internal/directory/requests.go", "internal/directory/consents.go", "internal/directory/avatar.go", "internal/directory/image.go", "internal/directory/settings.go", "internal/directory/theme.go", "internal/directory/policy.go", "internal/directory/configured.go", "internal/directory/search.go", "internal/directory/browse.go", "internal/directory/bulk.go", "internal/directory/path.go", "internal/directory/validate.go", "internal/directory/bootstrap.go", "internal/directory/purge.go"],
+      desc: "The internal directory: every object a row of directory_objects with its materialised path, plus a per-kind table. Every write runs in one transaction with its audit event. Other packages take part in its writes through hook lists (UserInactive, ClientRemoved, PasswordlessOff, EmailChanged, ACL.Deleting, ACL.Bootstrapped) instead of directory importing them. Also the sign-in policy, theme and sign-up settings, with the configured overlay.",
+      tables: ["directory_objects", "folders", "users", "user_groups", "memberships", "membership_requests", "avatars", "clients", "client_principals", "client_logos", "consents", "settings", "audit_events"] },
+    { id: "stats", layer: "service", hue: "stats", x: 1250, y: 746, w: 170, label: "stats", sub: "sign-in events per hour",
+      pkg: "internal/stats", files: ["internal/stats/stats.go"],
+      desc: "Counts sign-in events per UTC hour, step and outcome in memory; Run flushes every minute and the last flush runs at shutdown. Read serves GET /api/statistics, Totals serves the metrics. Uses gorm directly, not internal/db.",
+      tables: ["event_counts"] },
+    { id: "mail", layer: "service", hue: "mail", x: 1500, y: 746, w: 170, label: "mail", sub: "SMTP · templates",
+      pkg: "internal/mail", files: ["internal/mail/mail.go"],
+      desc: "Plain-text mails from embedded templates per language; Go runs a job in the background, Wait drains them at shutdown. Counts sends and failures in metrics." },
+
+    // ---------------------------------------------------------------- leaf helpers (row 5)
+    { id: "kek", layer: "support", hue: "neutral", x: 300, y: 906, w: 170, label: "kek", sub: "key encryption key",
+      pkg: "internal/kek", files: ["internal/kek/kek.go"],
+      desc: "IDP_KEY_ENCRYPTION_KEY, one HKDF subkey per purpose: Encrypt/Decrypt (signing keys, TOTP seeds, remember cookie), HMAC (mail codes, recovery codes, remembered device, account chosen), Seal/Open (flow tokens, consent form, admin flow cookie), Hash (stored tokens, codes and client secrets)." },
+    { id: "clientaddr", layer: "support", hue: "neutral", x: 490, y: 906, w: 170, label: "clientaddr", sub: "recorded client address",
+      pkg: "internal/clientaddr", files: ["internal/clientaddr/clientaddr.go"],
+      desc: "A leaf: server writes the client address into the request context in the form IDP_AUDIT_CLIENT_ADDRESS chose (full, truncated, none); directory reads it when it records an audit event." },
+    { id: "applogos", layer: "support", hue: "neutral", x: 1180, y: 906, w: 170, label: "applogos", sub: "embedded app logo catalog",
+      pkg: "internal/applogos", files: ["internal/applogos/applogos.go", "internal/applogos/logos.json"],
+      desc: "SVG logos of well-known applications, pickable as a client's logo; served at /static/app-logos/{file} and credited on /attributions." },
+    { id: "notices", layer: "support", hue: "neutral", x: 1370, y: 906, w: 170, label: "notices", sub: "Go licence texts",
+      pkg: "internal/notices", files: ["internal/notices/notices.go", "internal/notices/gen/"],
+      desc: "The licence texts of the Go modules compiled into cmd/idp, generated by notices/gen, for /attributions." },
+    { id: "i18n", layer: "support", hue: "neutral", x: 1560, y: 906, w: 170, label: "i18n", sub: "pages and mails",
+      pkg: "internal/i18n", files: ["internal/i18n/i18n.go", "internal/i18n/keys.go"],
+      desc: "Embedded message catalogs, plural rules, Accept-Language and ui_locales matching, IDP_DEFAULT_LANGUAGE. Used by web, oidc (ui_locales_supported), auth and mail." },
+
+    // ---------------------------------------------------------------- persistence (row 6)
+    { id: "db", layer: "store", hue: "db", x: 240, y: 1056, w: 1700, band: true, label: "db  ·  GORM over sqlite (pure Go) · postgres (pgx) · mysql (MariaDB)  ·  goose migrations at start", sub: "one *gorm.DB opened by cmd/idp and handed to directory, access, auth, oidc and stats; each package queries its own tables through its own GORM models",
+      pkg: "internal/db", files: ["internal/db/db.go", "internal/db/migrate.go", "migrations/migrations.go"],
+      desc: "db.Open turns IDP_DATABASE_URL into a GORM connection; db.Migrate applies the embedded goose migrations of the dialect. Helpers used by the services: UTC, Key (case and Unicode normalisation for unique names). Primary keys are UUIDs.",
+      tables: ["goose_db_version"] },
+
+    // ---------------------------------------------------------------- tables (row 7)
+    { id: "t_auth", layer: "tables", hue: "auth", x: 240, y: 1206, w: 230, label: "Sign-in state", sub: "owner: auth",
+      tables: ["sessions", "totp_secrets", "recovery_codes", "passkeys", "mail_codes", "pending_signups", "remembered_sign_ins", "remember_challenges", "known_networks"],
+      files: ["internal/auth/model.go", "internal/auth/codes.go", "internal/auth/remember.go"],
+      desc: "One sessions row per application signed in to (per-app sessions). Purged hourly by auth.RunPurge." },
+    { id: "t_oidc", layer: "tables", hue: "oidc", x: 490, y: 1206, w: 210, label: "Protocol state", sub: "owner: oidc",
+      tables: ["grants", "device_authorizations", "signing_keys"],
+      files: ["internal/oidc/oidc.go", "internal/oidc/device.go", "internal/oidc/keys.go"],
+      desc: "A grant is one sign-in to a client: authorization code (hash), then the refresh token (hash), its session, factors and expiry. A device authorization becomes a grant whose code hash is the device code's. signing_keys hold RSA keys encrypted with kek." },
+    { id: "t_dir", layer: "tables", hue: "directory", x: 720, y: 1206, w: 250, label: "Directory", sub: "owner: directory",
+      tables: ["directory_objects", "folders", "users", "user_groups", "memberships", "membership_requests", "avatars"],
+      files: ["internal/directory/objects.go", "internal/directory/model.go", "internal/directory/requests.go", "internal/directory/avatar.go"],
+      desc: "directory_objects holds every folder, user, group and client (kind, name, materialised path); the per-kind tables carry the rest. users is shared: directory writes the profile columns, auth the credential columns (password_hash, last_sign_in_at) through its own model." },
+    { id: "t_clients", layer: "tables", hue: "directory", x: 990, y: 1206, w: 200, label: "Clients", sub: "owner: directory",
+      tables: ["clients", "client_principals", "client_logos", "consents"],
+      files: ["internal/directory/clients.go", "internal/directory/consents.go"],
+      desc: "OIDC clients (also directory objects), the principals admitted to each (read directly by oidc's gate), their logos, and the scopes each user consented to." },
+    { id: "t_acl", layer: "tables", hue: "access", x: 1210, y: 1206, w: 140, label: "ACL", sub: "owner: access",
+      tables: ["acl_entries"], files: ["internal/access/access.go"],
+      desc: "target, principal, permission, inherit. Cascades with the objects; access counts them first (ACL.Deleting) for the audit." },
+    { id: "t_settings", layer: "tables", hue: "directory", x: 1365, y: 1206, w: 140, label: "Settings", sub: "owner: directory",
+      tables: ["settings"], files: ["internal/directory/settings.go", "internal/directory/theme.go", "internal/directory/policy.go"],
+      desc: "The server's settings row and per-client theme rows: theme, sign-in policy, sign-up. Overlaid by configured settings at start." },
+    { id: "t_audit", layer: "tables", hue: "directory", x: 1520, y: 1206, w: 140, label: "Audit", sub: "owner: directory",
+      tables: ["audit_events"], files: ["internal/directory/service.go", "internal/directory/model.go"],
+      desc: "Written only by directory (record, and Record for auth, access and oidc), always in the transaction of the change it describes. Read by GET /api/audit." },
+    { id: "t_stats", layer: "tables", hue: "stats", x: 1675, y: 1206, w: 110, label: "Stats", sub: "owner: stats",
+      tables: ["event_counts"], files: ["internal/stats/stats.go"], desc: "Sign-in events per hour, step and outcome." },
+    { id: "t_goose", layer: "tables", hue: "db", x: 1800, y: 1206, w: 140, label: "Schema", sub: "owner: db",
+      tables: ["goose_db_version"], files: ["internal/db/migrate.go"], desc: "goose's own bookkeeping." },
+  ],
+  edges: [
+    // routes
+    ["r_oidc", "oidc", "route", "oidc.Service.Mount registers the machine endpoints on the base mux"],
+    ["r_browser_oauth", "web", "route", "web pages: session cookie, CrossOriginProtection, rendering"],
+    ["r_signin", "web", "route", "h.page routes in web.Mount"],
+    ["r_profile", "web", "route", "web.mountAPI (/api/me) and web.gate"],
+    ["r_profile", "spa", "route", "spa.Handler(\"profile\", …, web.gate)"],
+    ["r_admin_app", "web", "route", "web.mountAdminEntry, web.adminGate"],
+    ["r_admin_app", "spa", "route", "spa.Handler(\"admin\", …, web.adminGate)"],
+    ["r_admin_api", "web", "route", "web.mountAdminAPI behind web.adminAPI"],
+    ["r_shared", "web", "route", "web.mountShared on both hosts"],
+    ["r_docs", "docs", "route", "docs.Mount, called from web.Mount"],
+    ["r_health", "server", "route", "server.health on every mux"],
+    ["r_metrics", "server", "route", "server.Metrics: GET /metrics only"],
+    ["r_metrics", "metrics", "route", "metrics.Handler answers the scrape"],
+    // inputs / outputs
+    ["in_env", "config", "io", "config.Load(os.Environ())"],
+    ["in_settings", "config", "io", "IDP_SETTINGS_FILE (YAML) and IDP_SETTING_*"],
+    ["in_embeds", "spa", "io", "go:embed of the Angular builds"],
+    ["in_embeds", "docs", "io", "go:embed of the docs site"],
+    ["in_migrations", "db", "io", "db.Migrate applies the embedded goose files"],
+    ["server", "out_logs", "io", "access log, one line per request"],
+    ["mail", "out_smtp", "io", "net/smtp, STARTTLS or TLS per IDP_SMTP_URL"],
+    // wiring (cmd/idp)
+    ["main", "config", "wire", "config.Load"],
+    ["main", "db", "wire", "db.Open, db.Migrate"],
+    ["main", "server", "wire", "server.New, server.Run, server.Metrics"],
+    ["main", "web", "wire", "web.Mount(Deps)"],
+    ["main", "oidc", "wire", "oidc.New, Maintain, RunMaintain"],
+    ["main", "auth", "wire", "auth.New, RunPurge; sets Stats, Approvers, RequestDeciders"],
+    ["main", "access", "wire", "access.New"],
+    ["main", "directory", "wire", "directory.New, Bootstrap, Configure, CheckMeetable, EndPasswordlessIfOff, RunPurge"],
+    ["main", "mail", "wire", "mail.New, Wait at shutdown"],
+    ["main", "kek", "wire", "kek.New"],
+    ["main", "stats", "wire", "stats.New, Run, final Flush"],
+    ["main", "metrics", "wire", "metrics.Handler for the metrics listener"],
+    // calls (imports)
+    ["server", "metrics", "call", "metrics.ObserveRequest(pattern, status, duration)"],
+    ["server", "clientaddr", "call", "clientaddr.With: the recorded address into the context"],
+    ["web", "oidc", "call", "Authorize, Answer, Device*, AdminSignIn, AdminSession, Applications, RevokeConsent"],
+    ["web", "auth", "call", "StartSignIn, Login, EnterCode, SecondFactor, Session, enrolment, sign-up, remember me"],
+    ["web", "access", "call", "Effective, Can, CanUpdateUser, grant/revoke, Allowed"],
+    ["web", "directory", "call", "Locate, objects CRUD, search, members, theme, policy, audit"],
+    ["web", "spa", "call", "spa.App, spa.Handler"],
+    ["web", "docs", "call", "docs.Site, docs.Mount"],
+    ["web", "stats", "call", "statistics buckets for GET /api/statistics"],
+    ["web", "kek", "call", "admin flow cookie Seal/Open"],
+    ["web", "i18n", "call", "page language, templates"],
+    ["web", "applogos", "call", "logo catalog, /static/app-logos"],
+    ["web", "notices", "call", "licence texts for /attributions"],
+    ["oidc", "auth", "call", "auth.Session, SessionValid, EndSession"],
+    ["oidc", "directory", "call", "clients, LoadUser, GroupsOfTx, Policy, StoreConsent, Record"],
+    ["oidc", "kek", "call", "signing key encryption, consent form seal, token hashes"],
+    ["oidc", "i18n", "call", "ui_locales"],
+    ["oidc", "metrics", "call", "TokenIssued(grant), RefreshReuse()"],
+    ["oidc", "db", "call", "db.UTC and the shared *gorm.DB"],
+    ["auth", "directory", "call", "users, policy, sign-up settings, SignUpUser, Record (audit)"],
+    ["auth", "kek", "call", "flow seal, TOTP seed encryption, code HMACs"],
+    ["auth", "mail", "call", "Mailer.Go / Send (codes, sign-up, approvals)"],
+    ["auth", "stats", "call", "Stats.Add(step, outcome)"],
+    ["auth", "i18n", "call", "mail language"],
+    ["auth", "clientaddr", "call", "requester address"],
+    ["auth", "db", "call", "db.UTC, db.Key"],
+    ["access", "directory", "call", "objects, paths, Record for ACL changes"],
+    ["access", "db", "call", "shared *gorm.DB"],
+    ["directory", "db", "call", "db.Key, db.UTC"],
+    ["directory", "kek", "call", "hashes"],
+    ["directory", "applogos", "call", "validates a client's catalog logo"],
+    ["directory", "clientaddr", "call", "clientaddr.From for audit events"],
+    ["mail", "i18n", "call", "templates per language"],
+    ["mail", "metrics", "call", "metrics.Mail(err)"],
+    ["metrics", "stats", "call", "stats.Counter totals at scrape time"],
+    ["config", "directory", "call", "validators, configured settings types"],
+    ["config", "mail", "call", "mail.ParseURL, ParseAddress"],
+    ["config", "i18n", "call", "offered languages"],
+    ["config", "db", "call", "db.Parse (IDP_DATABASE_URL)"],
+    ["config", "clientaddr", "call", "clientaddr.ParseMode"],
+    // hooks: A installs a callback into B, B calls A at run time without importing it
+    ["auth", "directory", "hook", "auth subscribes to directory: UserInactive (end sessions, codes), ClientRemoved (end the client's sessions), PasswordlessOff, EmailChanged"],
+    ["oidc", "directory", "hook", "oidc subscribes to directory: UserInactive and PasswordlessOff end grants"],
+    ["access", "directory", "hook", "access installs directory.ACL.Deleting and ACL.Bootstrapped"],
+    ["web", "auth", "hook", "web sets auth.Requirement and auth.App, and auth.Asks/Chosen to oidc's: auth calls back into web and oidc"],
+    ["access", "auth", "hook", "cmd/idp sets auth.Approvers (access.Holders, write) and auth.RequestDeciders"],
+    ["web", "oidc", "hook", "cmd/idp sets provider.ClientAddr = web's resolver (device endpoint's per-address limit)"],
+    // ownership
+    ["auth", "t_auth", "owns", "auth's GORM models"],
+    ["oidc", "t_oidc", "owns", "oidc's GORM models"],
+    ["directory", "t_dir", "owns", "directory's GORM models"],
+    ["directory", "t_clients", "owns", "directory's GORM models"],
+    ["directory", "t_settings", "owns", "directory.Settings"],
+    ["directory", "t_audit", "owns", "directory.AuditEvent, written only by record"],
+    ["access", "t_acl", "owns", "access.Entry"],
+    ["stats", "t_stats", "owns", "stats.eventCount"],
+    ["db", "t_goose", "owns", "goose"],
+    // cross-owner queries
+    ["auth", "t_dir", "touches", "auth writes users.password_hash and last_sign_in_at (its credential model on the users table) and queries directory_objects in purges and flows"],
+    ["access", "t_dir", "touches", "access queries directory_objects and memberships directly (checks, holders, principals)"],
+    ["oidc", "t_clients", "touches", "oidc's gate queries client_principals directly (directory.ClientPrincipal model)"],
+    ["oidc", "t_auth", "touches", "oidc.AdminSignOut counts auth.Session rows directly"],
+  ],
+  flows: [
+    { id: "code", name: "Authorization-code sign-in", steps: [
+      { at: "r_browser_oauth", via: ["r_browser_oauth", "web", "oidc"], text: "The relying party sends the browser to GET /oauth2/authorize. web.authorize hands the query and a sessionFor callback to oidc.Authorize: client, redirect_uri, PKCE S256, scopes checked; no session for this client → outcome SignIn → redirect to /login?return=…", files: ["internal/web/oidc.go", "internal/oidc/authorize.go"] },
+      { at: "r_signin", via: ["r_signin", "web", "auth", "kek"], text: "/login: web.login → auth.StartSignIn. The flow state is sealed with kek and carried between pages; the throttle admits the attempt.", files: ["internal/web/pages.go", "internal/auth/signin.go", "internal/auth/flow.go", "internal/auth/throttle.go"] },
+      { at: "auth", via: ["web", "auth", "t_dir"], text: "POST /login/password → auth.Login: argon2id with the pepper against users.password_hash (auth's credential model), rehash on a new pepper.", files: ["internal/auth/service.go", "internal/auth/password.go", "internal/auth/model.go"] },
+      { at: "auth", via: [["web", "auth", "t_auth"], ["auth", "mail", "out_smtp"]], text: "Second factor when the requirement asks: /login/mfa (TOTP, recovery code, passkey) via auth.SecondFactor, or a mail code (/login/code, HMAC'd with kek, sent by mail over SMTP); /login/enrol when the user holds none that counts.", files: ["internal/web/mfa.go", "internal/web/code.go", "internal/auth/pending.go", "internal/auth/totp.go", "internal/auth/passkeys.go", "internal/auth/codes.go", "internal/auth/enrol.go"] },
+      { at: "t_auth", via: [["auth", "t_auth"], ["auth", "directory", "t_audit"], ["auth", "stats"]], text: "auth.completeLogin in one transaction: sessions row for this app, last_sign_in_at, known network, signin.success audit event through directory.Record; remembered sign-in if asked; stats counts the event.", files: ["internal/auth/service.go", "internal/auth/remember.go", "internal/directory/service.go", "internal/auth/events.go"] },
+      { at: "oidc", via: [["web", "oidc", "t_clients"], ["oidc", "directory", "t_settings"]], text: "Back at /oauth2/authorize: the client gate (Admitted: active user, folder path or groups listed in client_principals) and the client's sign-in requirement from the policy; step-up or enrolment if short.", files: ["internal/oidc/authorize.go", "internal/oidc/gate.go", "internal/directory/policy.go"] },
+      { at: "r_browser_oauth", via: ["r_browser_oauth", "web", "oidc", "directory", "t_clients"], text: "Consent if the client asks for it and stored consent does not cover the scopes: the page posts a kek-sealed form to POST /oauth2/consent → oidc.Answer → directory.StoreConsent (consents).", files: ["internal/web/oidc.go", "internal/oidc/consent.go", "internal/directory/consents.go"] },
+      { at: "t_oidc", via: ["oidc", "t_oidc"], text: "oidc.issueCode: a grants row with the code hash, PKCE challenge, session and factors; 303 to the redirect_uri with code, state and iss.", files: ["internal/oidc/authorize.go", "internal/oidc/oidc.go"] },
+      { at: "r_oidc", via: [["r_oidc", "oidc", "t_oidc"], ["oidc", "auth"], ["oidc", "kek"], ["oidc", "metrics"]], text: "POST /oauth2/token (authorization_code): client authenticated, code, redirect_uri and verifier checked (a replayed code revokes the grant); redeem: grantAlive (gate, auth.SessionValid, policy), consent, code consumed once, refresh token minted; ID and access tokens signed RS256 with the current signing key (decrypted with kek); metrics.TokenIssued.", files: ["internal/oidc/endpoints.go", "internal/oidc/token.go", "internal/oidc/grants.go", "internal/oidc/jwt.go", "internal/oidc/keys.go"] },
+      { at: "r_oidc", via: [["r_oidc", "oidc", "t_clients"], ["oidc", "directory", "t_dir"]], text: "GET /oauth2/userinfo: the access token verified, the user still admitted and consented; scopeClaims builds profile, email and groups claims.", files: ["internal/oidc/token.go", "internal/oidc/claims.go", "internal/oidc/gate.go"] },
+    ] },
+    { id: "refresh", name: "Refresh and revocation", steps: [
+      { at: "r_oidc", via: ["r_oidc", "oidc"], text: "POST /oauth2/token grant_type=refresh_token: client authenticated; the grant id is read from the token and the grants row loaded.", files: ["internal/oidc/token.go", "internal/oidc/grants.go"] },
+      { at: "t_oidc", via: [["oidc", "t_oidc"], ["oidc", "metrics"]], text: "The token's hash (kek.Hash) must match refresh_hash: a mismatch is reuse → metrics.RefreshReuse and the whole grant is revoked.", files: ["internal/oidc/token.go"] },
+      { at: "oidc", via: [["oidc", "auth"], ["oidc", "directory"], ["oidc", "t_clients"]], text: "grantAlive: still admitted by the gate, the session still valid unless offline_access, factors meet the client's requirement; consent still covers the scope.", files: ["internal/oidc/grants.go", "internal/oidc/gate.go", "internal/oidc/consent.go"] },
+      { at: "t_oidc", via: ["oidc", "t_oidc"], text: "Rotation: a conditional UPDATE of refresh_hash and expires_at (consume); losing the race counts as reuse. New tokens issued.", files: ["internal/oidc/token.go"] },
+      { at: "r_oidc", via: ["r_oidc", "oidc", "t_oidc"], text: "POST /oauth2/revoke: deletes the grant when the token is its current refresh token; anything else changes nothing. Access tokens are JWTs and run out.", files: ["internal/oidc/endpoints.go", "internal/oidc/token.go"] },
+      { at: "directory", via: ["directory", "oidc", "t_oidc"], text: "Grants also end from the directory side: a user made inactive or passkey sign-in switched off runs oidc's hook subscribers inside directory's transaction; DELETE /api/me/consents/{id} → oidc.RevokeConsent.", files: ["internal/oidc/oidc.go", "internal/directory/service.go", "internal/oidc/consent.go"] },
+    ] },
+    { id: "device", name: "Device flow (RFC 8628)", steps: [
+      { at: "r_oidc", via: ["r_oidc", "oidc", "t_oidc"], text: "POST /oauth2/device_authorization: client authenticated, per-address limit (web's resolver via provider.ClientAddr); a device_authorizations row with hashed device code and user code.", files: ["internal/oidc/device.go", "cmd/idp/main.go"] },
+      { at: "r_browser_oauth", via: ["r_browser_oauth", "web", "oidc"], text: "The user opens /device and enters the user code: oidc.DeviceByUserCode binds the request to this browser (hash of a browser cookie).", files: ["internal/web/device.go", "internal/oidc/device.go"] },
+      { at: "r_signin", via: ["r_signin", "web", "auth"], text: "Signs in if needed, the same pages as any sign-in, returning to /device/confirm?id=….", files: ["internal/web/device.go", "internal/web/pages.go"] },
+      { at: "oidc", via: ["web", "oidc", "t_clients"], text: "GET /device/confirm → oidc.Device → judgeDevice: gate, requirement and consent, as /oauth2/authorize judges.", files: ["internal/oidc/device.go", "internal/oidc/gate.go"] },
+      { at: "t_oidc", via: [["oidc", "directory", "t_clients"], ["oidc", "t_oidc"], ["directory", "t_audit"]], text: "POST /device/confirm → DeviceAnswer → approveDevice in one transaction: status approved, consent stored, a grant whose code hash is the device code's, audit device.approve.", files: ["internal/oidc/device.go", "internal/directory/consents.go"] },
+      { at: "r_oidc", via: ["r_oidc", "oidc", "t_oidc"], text: "The device polls POST /oauth2/token grant_type=device_code: authorization_pending / slow_down until approved, then redeem issues the tokens as for a code.", files: ["internal/oidc/device.go", "internal/oidc/token.go"] },
+    ] },
+    { id: "cc", name: "Client credentials", steps: [
+      { at: "r_oidc", via: ["r_oidc", "oidc"], text: "POST /oauth2/token grant_type=client_credentials; the client authenticates with client_secret_basic or _post, compared as kek.Hash against the stored secret hash.", files: ["internal/oidc/endpoints.go", "internal/oidc/token.go"] },
+      { at: "oidc", via: ["oidc", "directory", "t_clients"], text: "The client is loaded from the directory (ClientBySlug); it must allow the grant and be confidential.", files: ["internal/oidc/token.go", "internal/directory/clients.go"] },
+      { at: "oidc", via: [["oidc", "t_oidc"], ["oidc", "kek"], ["oidc", "metrics"]], text: "clientCredentials signs an access token with the current signing key: no grant row, no refresh token, no user. metrics.TokenIssued.", files: ["internal/oidc/token.go", "internal/oidc/jwt.go", "internal/oidc/keys.go"] },
+    ] },
+    { id: "signup", name: "Sign-up with approval", steps: [
+      { at: "r_signin", via: ["r_signin", "web", "auth"], text: "GET/POST /signup → auth.RequestSignUp: sign-up settings (directory), throttle and mail caps, username free.", files: ["internal/web/signup.go", "internal/auth/signup.go"] },
+      { at: "t_auth", via: [["auth", "t_auth"], ["auth", "mail", "out_smtp"]], text: "A pending_signups row; the verification mail goes out in the background through mail.", files: ["internal/auth/signup.go", "internal/mail/mail.go"] },
+      { at: "auth", via: [["web", "auth", "directory", "t_dir"], ["directory", "t_audit"]], text: "/signup/verify → auth.CompleteSignUp → directory.SignUpUser creates the user in the sign-up folder, awaiting approval, with its audit event.", files: ["internal/web/signup.go", "internal/auth/signup.go", "internal/directory/users.go"] },
+      { at: "access", via: [["auth", "access", "t_acl"], ["auth", "mail"]], text: "auth.mailApprovers: auth.Approvers (wired in cmd/idp to access.Holders with write on the new user) names the approvers; each gets a mail linking the admin app.", files: ["internal/auth/signup.go", "cmd/idp/main.go", "internal/access/holders.go"] },
+      { at: "r_admin_api", via: [["r_admin_api", "web", "access"], ["web", "directory", "t_audit"]], text: "POST /api/users/{id}/approve → web.approveUser: the caller's permission on the user (access), directory.ApproveUser with its audit event.", files: ["internal/web/admin_creds.go", "internal/web/admin.go"] },
+      { at: "auth", via: ["web", "auth", "mail", "out_smtp"], text: "auth.SendApproved mails the user, who can now sign in.", files: ["internal/web/admin_creds.go", "internal/auth/signup.go"] },
+    ] },
+    { id: "admin", name: "Admin API write", steps: [
+      { at: "r_admin_app", via: [["r_admin_app", "r_browser_oauth", "web", "oidc"]], text: "Admin sign-in: /admin/login starts an authorization-code flow of the built-in admin client against the base host; /admin/login/callback → oidc.AdminSignIn exchanges the code in-process; the __Host-idp_admin cookie names the admin grant.", files: ["internal/web/adminhost.go", "internal/oidc/admin.go"] },
+      { at: "r_admin_api", via: [["r_admin_api", "web", "oidc"]], text: "PATCH /api/objects/{id} on the admin host (byHost) → web.adminAPI: CrossOriginProtection, caller from the admin cookie only (oidc.AdminSession: grant, session, sign-in setting).", files: ["internal/server/server.go", "internal/web/admin.go", "internal/oidc/admin.go"] },
+      { at: "access", via: [["web", "access", "t_acl"], ["access", "t_dir"]], text: "web.target: directory.Locate, then access.Effective over the object's path (acl_entries, memberships, directory_objects); need(Write), or access.CanUpdateUser for users.", files: ["internal/web/admin.go", "internal/access/check.go", "internal/access/condition.go"] },
+      { at: "directory", via: [["web", "directory", "t_dir"], ["directory", "t_audit"]], text: "directory.UpdateFolder / UpdateUser / …: the change and its audit_events row in one transaction (record).", files: ["internal/web/admin_objects.go", "internal/directory/service.go", "internal/directory/users.go", "internal/directory/folders.go"] },
+      { at: "directory", via: [["directory", "auth", "t_auth"], ["directory", "oidc", "t_oidc"]], text: "Inside the same transaction the hook subscribers run: a user made inactive ends their sessions and mail codes (auth) and grants (oidc).", files: ["internal/directory/service.go", "internal/auth/service.go", "internal/oidc/oidc.go"] },
+      { at: "server", via: [["server", "metrics"], ["server", "out_logs"]], text: "server.accessLog writes the request line and metrics.ObserveRequest counts it under its route pattern.", files: ["internal/server/server.go"] },
+    ] },
+    { id: "profile", name: "Profile self-service", steps: [
+      { at: "r_profile", via: [["r_profile", "spa"], ["r_profile", "web", "auth"]], text: "GET /profile/… → spa.Handler behind web.gate: an idp session for the profile app, else /login?return=….", files: ["internal/web/web.go", "internal/spa/spa.go"] },
+      { at: "r_profile", via: [["r_profile", "web", "auth"], ["web", "directory"]], text: "PATCH /api/me → web.api: CrossOriginProtection, auth.Session for the profile app, the server's sign-in floor (directory.Policy) met, else 401.", files: ["internal/web/me.go"] },
+      { at: "access", via: ["web", "access"], text: "access.CanUpdateUser: the self-service fields are the user's own; others need write.", files: ["internal/access/check.go"] },
+      { at: "directory", via: [["web", "directory", "t_dir"], ["directory", "t_audit"], ["directory", "auth"]], text: "directory.UpdateUser with its audit event; an email change runs auth's EmailChanged hook (mail codes end).", files: ["internal/directory/users.go", "internal/directory/service.go", "internal/auth/service.go"] },
+      { at: "auth", via: [["web", "auth", "t_auth"], ["auth", "kek"]], text: "Factor management, e.g. POST /api/me/proof then /api/me/mfa/totp: a fresh proof, then the TOTP seed encrypted with kek into totp_secrets; sessions, remembered sign-ins and consents are listed and ended the same way.", files: ["internal/web/me_mfa.go", "internal/auth/profile_factors.go", "internal/auth/enrol.go"] },
+    ] },
+    { id: "metrics", name: "Metrics scrape", steps: [
+      { at: "r_metrics", via: ["r_metrics", "server"], text: "GET /metrics on IDP_METRICS_ADDR: the bare metrics server, no access log, no request id.", files: ["internal/server/server.go", "cmd/idp/main.go"] },
+      { at: "metrics", via: [["r_metrics", "metrics"], ["server", "metrics"], ["oidc", "metrics"], ["mail", "metrics"]], text: "metrics.Handler writes the counters fed during work: HTTP by route pattern (server.accessLog), tokens by grant and refresh reuse (oidc), mail sends (mail); plus build info and Go runtime metrics.", files: ["internal/metrics/handler.go", "internal/metrics/metrics.go", "internal/metrics/text.go"] },
+      { at: "stats", via: [["metrics", "stats", "t_stats"]], text: "At scrape time: the DB pool (sql.DB.Stats) and the sign-in events from stats.Counter; stats flushes to event_counts every minute independently.", files: ["internal/metrics/handler.go", "internal/stats/stats.go"] },
+    ] },
+    { id: "startup", name: "Startup", steps: [
+      { at: "main", via: [["in_env", "config"], ["in_settings", "config"], ["main", "config"]], text: "config.Load reads IDP_* and the settings file; bad values exit 2.", files: ["cmd/idp/main.go", "internal/config/config.go", "internal/config/settings.go"] },
+      { at: "db", via: [["main", "db", "t_goose"], ["in_migrations", "db"]], text: "db.Open and db.Migrate: the embedded goose migrations of the dialect.", files: ["internal/db/db.go", "internal/db/migrate.go"] },
+      { at: "main", via: [["main", "directory"], ["main", "access", "directory"], ["main", "auth", "directory"], ["main", "oidc", "directory"], ["main", "stats"], ["main", "mail"], ["main", "kek"]], text: "Services constructed in dependency order; access, auth and oidc subscribe to directory's hooks; cmd/idp wires Approvers, RequestDeciders, Stats.", files: ["cmd/idp/main.go", "internal/access/access.go", "internal/auth/service.go", "internal/oidc/oidc.go"] },
+      { at: "t_oidc", via: [["main", "oidc", "t_oidc"], ["oidc", "kek"]], text: "provider.Maintain: a signing key that cannot be made or decrypted refuses the start.", files: ["internal/oidc/keys.go"] },
+      { at: "directory", via: [["main", "directory", "t_dir"], ["directory", "access", "t_acl"], ["directory", "t_settings"]], text: "dir.Bootstrap (admin user and group, admin on the root via access's hook, welcome mail), dir.Configure (configured settings), CheckMeetable, EndPasswordlessIfOff.", files: ["internal/directory/bootstrap.go", "internal/directory/configured.go", "internal/directory/policy.go"] },
+      { at: "server", via: [["main", "web"], ["main", "server", "r_health"], ["server", "r_metrics"]], text: "Purges start; both listeners bound; web.Mount; server.New; serve until a signal, then graceful shutdown, purges stopped, last stats flush, mail drained.", files: ["cmd/idp/main.go", "internal/server/server.go"] },
+    ] },
+  ],
+};
+
+// ============================================================================================
+// Rendering
+// ============================================================================================
+const NS = "http://www.w3.org/2000/svg";
+const svg = document.getElementById("graph");
+const byId = Object.fromEntries(DATA.nodes.map(n => [n.id, n]));
+const KINDS = {
+  route: "route group → handler", call: "imports and calls", hook: "installs a callback (callee calls back)",
+  owns: "owns tables", touches: "queries another owner's tables", io: "input / outgoing", wire: "cmd/idp wiring",
+};
+const shown = { route: true, call: true, hook: true, owns: true, touches: true, io: true, wire: false };
+
+function el(name, attrs, parent) {
+  const e = document.createElementNS(NS, name);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function hue(n) { return DATA.hues[n.hue] || DATA.hues.neutral; }
+// Sub-titles wrap to the box width; the box grows by the extra lines.
+function measureLines(text, width, parent) {
+  const probe = el("text", { class: "sub", x: 0, y: -100 }, parent);
+  const words = String(text || "").split(" ");
+  const lines = [];
+  let cur = "";
+  for (const w of words) {
+    probe.textContent = cur ? cur + " " + w : w;
+    if (cur && probe.getComputedTextLength() > width) { lines.push(cur); cur = w; }
+    else cur = probe.textContent;
+  }
+  if (cur) lines.push(cur);
+  probe.remove();
+  return lines;
+}
+function layoutNodes() {
+  const probeRoot = el("g", { class: "node" }, svg);
+  for (const n of DATA.nodes) {
+    n.subLines = measureLines(n.sub, n.w - 24, probeRoot);
+    const extra = 14 * Math.max(0, n.subLines.length - 1);
+    if (n.band) n.h = n.h || 70;
+    else if (n.layer === "tables") n.h = 50 + extra + 15 * n.tables.length;
+    else if (n.layer === "surface") n.h = 66 + extra;
+    else n.h = 50 + extra;
+    n.cx = n.x + n.w / 2; n.cy = n.y + n.h / 2;
+  }
+  probeRoot.remove();
+}
+
+// Which side an edge leaves/enters: vertical when the boxes do not overlap vertically.
+function sides(a, b) {
+  if (b.y >= a.y + a.h - 4) return ["bottom", "top"];
+  if (b.y + b.h <= a.y + 4) return ["top", "bottom"];
+  return b.cx > a.cx ? ["right", "left"] : ["left", "right"];
+}
+const edges = DATA.edges.map(([from, to, kind, label], i) => ({ i, from, to, kind, label, a: byId[from], b: byId[to] }));
+edges.forEach(e => { if (!e.a || !e.b) throw new Error("edge with unknown node: " + e.from + " → " + e.to); });
+
+// Distribute the ports of every side of every node along that side, ordered by the other end.
+function assignPorts() {
+  const slots = {};
+  edges.forEach(e => {
+    const [sa, sb] = sides(e.a, e.b);
+    e.sa = sa; e.sb = sb;
+    (slots[e.from + ":" + sa] ||= []).push({ e, end: "a", other: e.b });
+    (slots[e.to + ":" + sb] ||= []).push({ e, end: "b", other: e.a });
+  });
+  for (const key in slots) {
+    const [id, side] = key.split(":");
+    const n = byId[id];
+    const list = slots[key];
+    const horiz = side === "top" || side === "bottom";
+    list.sort((p, q) => horiz ? p.other.cx - q.other.cx : p.other.cy - q.other.cy);
+    const len = horiz ? n.w : n.h, pad = Math.min(16, len / 6);
+    list.forEach((p, k) => {
+      const t = pad + (len - 2 * pad) * (k + 1) / (list.length + 1);
+      let x, y;
+      if (side === "top") { x = n.x + t; y = n.y; }
+      else if (side === "bottom") { x = n.x + t; y = n.y + n.h; }
+      else if (side === "left") { x = n.x; y = n.y + t; }
+      else { x = n.x + n.w; y = n.y + t; }
+      p.e[p.end === "a" ? "pa" : "pb"] = [x, y];
+    });
+  }
+}
+function curve(p, sa, q, sb) {
+  const [x1, y1] = p, [x2, y2] = q;
+  const d = (s) => ({ top: [0, -1], bottom: [0, 1], left: [-1, 0], right: [1, 0] })[s];
+  const k = Math.max(36, Math.min(160, (Math.abs(y2 - y1) + Math.abs(x2 - x1)) / 3));
+  const [dx1, dy1] = d(sa), [dx2, dy2] = d(sb);
+  return `M${x1},${y1} C${x1 + dx1 * k},${y1 + dy1 * k} ${x2 + dx2 * k},${y2 + dy2 * k} ${x2},${y2}`;
+}
+
+let gRoot, gEdges, gNodes, gOverlay, gBadges;
+const nodeEls = {}, edgeEls = [];
+
+function render() {
+  svg.innerHTML = "";
+  const defs = el("defs", {}, svg);
+  for (const [id, color] of [["arrow", "var(--edge)"], ["arrowflow", "var(--flow)"]]) {
+    const m = el("marker", { id, viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse" }, defs);
+    el("path", { d: "M0,0 L10,5 L0,10 z", style: `fill:${color}` }, m);
+  }
+  gRoot = el("g", { id: "root" }, svg);
+  for (const f of DATA.frames) {
+    el("rect", { class: "frame", x: f.x, y: f.y, width: f.w, height: f.h, rx: 10 }, gRoot);
+    const t = el("text", { class: "frame-label", x: f.x + 10, y: f.y + 17 }, gRoot);
+    t.textContent = f.label;
+  }
+  for (const b of DATA.bands) {
+    const t = el("text", { class: "band", x: 240, y: b.y }, gRoot);
+    t.textContent = b.text;
+  }
+  // The db band goes under the edges, so that ownership edges visibly pass through it.
+  const gUnder = el("g", {}, gRoot);
+  gEdges = el("g", {}, gRoot);
+  gNodes = el("g", {}, gRoot);
+  gOverlay = el("g", {}, gRoot);
+  gBadges = el("g", {}, gRoot);
+  layoutNodes();
+  assignPorts();
+  for (const e of edges) {
+    const g = el("g", {}, gEdges);
+    const d = curve(e.pa, e.sa, e.pb, e.sb);
+    const p = el("path", { class: `edge k-${e.kind}`, d, "marker-end": "url(#arrow)" }, g);
+    const hit = el("path", { class: "edgehit", d }, g);
+    const title = el("title", {}, hit);
+    title.textContent = `${e.a.label.split("  ")[0]} → ${e.b.label.split("  ")[0]} (${e.kind}): ${e.label}`;
+    e.el = p; e.g = g; edgeEls.push(e);
+  }
+  for (const n of DATA.nodes) {
+    const g = el("g", { class: "node", "data-id": n.id, tabindex: 0 }, n.band ? gUnder : gNodes);
+    const c = hue(n);
+    el("rect", { class: "box", x: n.x, y: n.y, width: n.w, height: n.h,
+      style: `fill: color-mix(in srgb, ${c} ${n.band ? 7 : 12}%, var(--bg)); stroke: ${c}` }, g);
+    if (n.layer === "tables" || n.layer === "service") el("rect", { x: n.x, y: n.y + 6, width: 4, height: n.h - 12, style: `fill:${c}` }, g);
+    const label = el("text", { class: "label", x: n.x + 12, y: n.y + 21 }, g);
+    label.textContent = n.label;
+    n.subLines.forEach((line, k) => {
+      el("text", { class: "sub", x: n.x + 12, y: n.y + 37 + 14 * k }, g).textContent = line;
+    });
+    const below = n.y + 37 + 14 * n.subLines.length;
+    if (n.layer === "surface") {
+      el("text", { class: "sub", x: n.x + 12, y: below + 4 }, g).textContent = `${n.routes.length} route lines · ${shortHost(n.host)}`;
+    }
+    if (n.layer === "tables") {
+      n.tables.forEach((t, k) => {
+        el("text", { class: "tbl", x: n.x + 14, y: below + 6 + 15 * k }, g).textContent = t;
+      });
+    }
+    const title = el("title", {}, g);
+    title.textContent = `${n.label}${n.pkg ? " (" + n.pkg + ")" : ""}: click for details`;
+    g.addEventListener("click", ev => { ev.stopPropagation(); select(n.id); });
+    g.addEventListener("keydown", ev => { if (ev.key === "Enter") select(n.id); });
+    g.addEventListener("mouseenter", () => hover(n.id));
+    g.addEventListener("mouseleave", () => hover(null));
+    nodeEls[n.id] = g;
+  }
+  applyKinds();
+}
+function shortHost(h) {
+  return ({ base: "base host", admin: "admin host", both: "both hosts", metrics: "own listener" })[h] || "";
+}
+function hostText(h) {
+  return ({ base: "base host", admin: "admin host (or base in one-host layout)", both: "both hosts", metrics: "metrics listener" })[h] || "";
+}
+function applyKinds() { edgeEls.forEach(e => e.g.classList.toggle("hidden", !shown[e.kind])); edgeEls.forEach(e => e.el.classList.toggle("hidden", !shown[e.kind])); }
+
+// ----------------------------------------------------------------------------- selection state
+let selected = null, flow = null, activeStep = null;
+
+// A step's via is one chain of hops, or a list of chains (branches from the same step).
+function chains(s) { return Array.isArray(s.via[0]) ? s.via : [s.via]; }
+function clearMarks() {
+  applyKinds();
+  svg.classList.remove("focus");
+  Object.values(nodeEls).forEach(g => g.classList.remove("on", "sel"));
+  edgeEls.forEach(e => { e.el.classList.remove("on", "flow"); e.el.setAttribute("marker-end", "url(#arrow)"); });
+  gOverlay.innerHTML = ""; gBadges.innerHTML = "";
+}
+function markNode(id, extra) {
+  svg.classList.add("focus");
+  nodeEls[id].classList.add("on");
+  if (extra) nodeEls[id].classList.add(extra);
+  edgeEls.forEach(e => {
+    if (!shown[e.kind]) return;
+    if (e.from === id || e.to === id) { e.el.classList.add("on"); nodeEls[e.from].classList.add("on"); nodeEls[e.to].classList.add("on"); }
+  });
+}
+function hover(id) {
+  if (flow) return;
+  clearMarks();
+  if (id) markNode(id); else if (selected) markNode(selected, "sel");
+}
+function select(id) {
+  selected = id;
+  if (flow) { showFlow(flow, activeStep, id); }
+  else { clearMarks(); if (id) markNode(id, "sel"); }
+  showDetails(id);
+}
+
+// ----------------------------------------------------------------------------- flows
+function anchor(a, b) {
+  const [sa, sb] = sides(a, b);
+  const pt = (n, s) => ({ top: [n.cx, n.y], bottom: [n.cx, n.y + n.h], left: [n.x, n.cy], right: [n.x + n.w, n.cy] })[s];
+  return curve(pt(a, sa), sa, pt(b, sb), sb);
+}
+function showFlow(f, stepIndex, sel) {
+  clearMarks();
+  svg.classList.add("focus");
+  const badgeCount = {};
+  f.steps.forEach((s, i) => {
+    if (stepIndex != null && i !== stepIndex) return;
+    for (const chain of chains(s)) for (let k = 0; k < chain.length; k++) {
+      nodeEls[chain[k]].classList.add("on");
+      if (k + 1 >= chain.length) continue;
+      const a = chain[k], b = chain[k + 1];
+      const hit = edgeEls.filter(e => (e.from === a && e.to === b) || (e.from === b && e.to === a));
+      // A flow shows its edges even when their kind is switched off in the legend.
+      if (hit.length) hit.forEach(e => { e.g.classList.remove("hidden"); e.el.classList.remove("hidden"); e.el.classList.add("flow"); e.el.setAttribute("marker-end", "url(#arrowflow)"); });
+      else {
+        const p = el("path", { class: "overlay", d: anchor(byId[a], byId[b]), "marker-end": "url(#arrowflow)" }, gOverlay);
+        el("title", {}, p).textContent = `step ${i + 1}: ${byId[a].label} → ${byId[b].label}`;
+      }
+    }
+  });
+  f.steps.forEach((s, i) => {
+    if (stepIndex != null && i !== stepIndex) return;
+    const n = byId[s.at];
+    const k = (badgeCount[s.at] = (badgeCount[s.at] || 0) + 1) - 1;
+    const g = el("g", { class: "badge" }, gBadges);
+    const x = n.x + n.w - 12 - k * 22, y = n.y - 2;
+    el("circle", { cx: x, cy: y, r: 10 }, g);
+    el("text", { x, y }, g).textContent = String(i + 1);
+    el("title", {}, g).textContent = s.text;
+    g.style.cursor = "pointer";
+    g.addEventListener("click", ev => { ev.stopPropagation(); pickStep(i); });
+  });
+  if (sel) nodeEls[sel].classList.add("sel");
+}
+function pickStep(i) {
+  activeStep = activeStep === i ? null : i;
+  renderFlowBox();
+  showFlow(flow, activeStep, selected);
+  if (activeStep != null) showDetails(flow.steps[i].at);
+}
+function renderFlowBox() {
+  const box = document.getElementById("flowbox");
+  if (!flow) { box.innerHTML = ""; return; }
+  const ol = document.createElement("ol");
+  ol.className = "steps";
+  flow.steps.forEach((s, i) => {
+    const li = document.createElement("li");
+    if (i === activeStep) li.className = "on";
+    li.innerHTML = `${esc(s.text)}<div class="files mono">${s.files.map(esc).join(" · ")}</div>`;
+    li.title = "Click to show this step alone; click again for the whole flow";
+    li.addEventListener("click", () => pickStep(i));
+    ol.appendChild(li);
+  });
+  box.innerHTML = "";
+  box.appendChild(ol);
+}
+
+// ----------------------------------------------------------------------------- details panel
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]); }
+function showDetails(id) {
+  const box = document.getElementById("details");
+  if (!id) {
+    const routes = DATA.nodes.filter(n => n.layer === "surface").reduce((a, n) => a + n.routes.length, 0);
+    const pkgs = DATA.nodes.filter(n => n.id !== "main" && ["plumbing", "service", "support", "store"].includes(n.layer)).length;
+    const tables = DATA.nodes.filter(n => n.layer === "tables").reduce((a, n) => a + n.tables.length, 0);
+    box.innerHTML = `<p>${DATA.nodes.filter(n => n.layer === "surface").length} route groups (${routes} route lines),
+      ${pkgs} internal packages and cmd/idp, ${tables} tables (goose_db_version included) in ${DATA.nodes.filter(n => n.layer === "tables").length} groups,
+      ${DATA.edges.length} edges, ${DATA.flows.length} flows.</p><p class="muted">Select a box or a flow.</p>`;
+    return;
+  }
+  const n = byId[id];
+  let h = `<h3>${esc(n.label)}</h3>`;
+  if (n.pkg) h += `<div class="mono">${esc(n.pkg)}</div>`;
+  if (n.host) h += `<div><span class="chip">${esc(hostText(n.host))}</span></div>`;
+  if (n.desc) h += `<p>${esc(n.desc)}</p>`;
+  if (n.routes) h += `<div class="muted">${n.layer === "io" ? "Values" : "Routes"}</div><div class="routes">${n.routes.map(r => `<div>${esc(r)}</div>`).join("")}</div>`;
+  if (n.tables) h += `<div class="muted" style="margin-top:6px">Tables</div><div class="mono">${n.tables.map(esc).join(", ")}</div>`;
+  if (n.files) h += `<div class="muted" style="margin-top:6px">Files</div><ul class="files mono">${n.files.map(f => `<li>${esc(f)}</li>`).join("")}</ul>`;
+  const out = edges.filter(e => e.from === id), inc = edges.filter(e => e.to === id);
+  const fmt = (list, other) => list.map(e => `<li><a href="#" data-go="${e[other]}">${esc(byId[e[other]].label.split("  ")[0])}</a> <span class="chip">${e.kind}</span> ${esc(e.label)}</li>`).join("");
+  if (out.length) h += `<div class="muted" style="margin-top:6px">Outgoing</div><ul>${fmt(out, "to")}</ul>`;
+  if (inc.length) h += `<div class="muted" style="margin-top:6px">Incoming</div><ul>${fmt(inc, "from")}</ul>`;
+  const inFlows = DATA.flows.filter(f => f.steps.some(s => chains(s).some(c => c.includes(id))));
+  if (inFlows.length) h += `<div class="muted" style="margin-top:6px">In flows</div><div>${inFlows.map(f => `<span class="chip">${esc(f.name)}</span>`).join(" ")}</div>`;
+  box.innerHTML = h;
+  box.querySelectorAll("a[data-go]").forEach(a => a.addEventListener("click", ev => { ev.preventDefault(); select(a.dataset.go); }));
+}
+
+// ----------------------------------------------------------------------------- legend
+function renderLegend() {
+  const box = document.getElementById("legend");
+  let h = "";
+  for (const k in KINDS) {
+    h += `<label class="legend-row"><input type="checkbox" data-kind="${k}" ${shown[k] ? "checked" : ""}>
+      <svg width="44" height="12"><path class="edge k-${k}" d="M2,6 L42,6" style="opacity:1"/></svg>${esc(KINDS[k])}</label>`;
+  }
+  const layers = [["surface", "surface", "route group (top row)"], ["io", "io", "input / outgoing (edges)"], ["oidc", "service", "package (stripe = owner colour)"], ["directory", "tables", "table group, coloured by owner"], ["db", "store", "persistence layer"]];
+  for (const [hk, , text] of layers) {
+    const c = DATA.hues[hk];
+    h += `<div class="legend-row"><svg width="44" height="16"><rect x="2" y="2" width="40" height="12" rx="3" style="fill:color-mix(in srgb, ${c} 14%, var(--bg));stroke:${c}"/></svg>${esc(text)}</div>`;
+  }
+  h += `<div class="legend-row"><svg width="44" height="22"><circle cx="22" cy="11" r="9" style="fill:var(--flow)"/><text x="22" y="11" style="fill:#fff;font-size:10px;font-weight:700;text-anchor:middle;dominant-baseline:central">1</text></svg>flow step (badge on the box where it happens; dashed pink: hop without a drawn edge)</div>`;
+  box.innerHTML = h;
+  box.querySelectorAll("input[data-kind]").forEach(cb => cb.addEventListener("change", () => {
+    shown[cb.dataset.kind] = cb.checked; applyKinds();
+    if (flow) showFlow(flow, activeStep, selected); else select(selected);
+  }));
+}
+
+// ----------------------------------------------------------------------------- pan and zoom
+const view = { x: 0, y: 0, w: DATA.canvas.w, h: DATA.canvas.h };
+function setView() { svg.setAttribute("viewBox", `${view.x} ${view.y} ${view.w} ${view.h}`); }
+function fit() { Object.assign(view, { x: 0, y: 0, w: DATA.canvas.w, h: DATA.canvas.h }); setView(); }
+function zoom(f, cx, cy) {
+  const r = svg.getBoundingClientRect();
+  const s = Math.max(view.w / r.width, view.h / r.height);
+  const ox = view.x + (view.w - r.width * s) / 2, oy = view.y + (view.h - r.height * s) / 2;
+  const px = cx == null ? view.x + view.w / 2 : ox + (cx - r.left) * s;
+  const py = cy == null ? view.y + view.h / 2 : oy + (cy - r.top) * s;
+  const nw = Math.min(DATA.canvas.w * 3, Math.max(300, view.w * f)), k = nw / view.w;
+  view.x = px - (px - view.x) * k; view.y = py - (py - view.y) * k; view.w = nw; view.h = view.h * k;
+  setView();
+}
+function setupPanZoom() {
+  const stage = document.getElementById("stage");
+  svg.addEventListener("wheel", ev => { ev.preventDefault(); zoom(ev.deltaY > 0 ? 1.15 : 1 / 1.15, ev.clientX, ev.clientY); }, { passive: false });
+  let drag = null, moved = false;
+  svg.addEventListener("pointerdown", ev => { drag = { x: ev.clientX, y: ev.clientY, vx: view.x, vy: view.y }; moved = false; });
+  window.addEventListener("pointermove", ev => {
+    if (!drag) return;
+    const r = svg.getBoundingClientRect();
+    const s = Math.max(view.w / r.width, view.h / r.height);
+    const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y;
+    if (Math.abs(dx) + Math.abs(dy) > 3) { moved = true; stage.classList.add("panning"); }
+    view.x = drag.vx - dx * s; view.y = drag.vy - dy * s; setView();
+  });
+  window.addEventListener("pointerup", () => { drag = null; stage.classList.remove("panning"); });
+  svg.addEventListener("click", () => { if (!moved && !flow) select(null); });
+  document.getElementById("fit").addEventListener("click", fit);
+  document.getElementById("zin").addEventListener("click", () => zoom(1 / 1.3));
+  document.getElementById("zout").addEventListener("click", () => zoom(1.3));
+  document.getElementById("clear").addEventListener("click", () => {
+    flow = null; activeStep = null; document.getElementById("flow").value = ""; renderFlowBox(); select(null);
+  });
+}
+
+// ----------------------------------------------------------------------------- start
+function setupFlows() {
+  const sel = document.getElementById("flow");
+  for (const f of DATA.flows) {
+    const o = document.createElement("option");
+    o.value = f.id; o.textContent = f.name; sel.appendChild(o);
+    f.steps.forEach((s, i) => [s.at, ...chains(s).flat()].forEach(id => {
+      if (!byId[id]) throw new Error(`flow ${f.id} step ${i + 1}: unknown node ${id}`);
+    }));
+  }
+  sel.addEventListener("change", () => {
+    flow = DATA.flows.find(f => f.id === sel.value) || null;
+    activeStep = null;
+    renderFlowBox();
+    if (flow) showFlow(flow, null, selected); else select(selected);
+  });
+}
+render();
+renderLegend();
+setupFlows();
+setupPanZoom();
+fit();
+showDetails(null);
+// Deep links: #flow=<id>, #flow=<id>&step=<n>, #node=<id>.
+(function () {
+  const q = new URLSearchParams(location.hash.slice(1));
+  if (q.get("node") && byId[q.get("node")]) select(q.get("node"));
+  const f = DATA.flows.find(x => x.id === q.get("flow"));
+  if (f) {
+    const sel = document.getElementById("flow");
+    sel.value = f.id; sel.dispatchEvent(new Event("change"));
+    const st = parseInt(q.get("step"), 10);
+    if (st >= 1 && st <= f.steps.length) pickStep(st - 1);
+  }
+})();
+</script>
+</body>
+</html>
