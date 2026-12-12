@@ -395,7 +395,7 @@ func (s *Service) EnrolTOTP(ctx context.Context, flow, state, code string, reque
 	if err != nil {
 		return Enrolled{}, st.R, err
 	}
-	s.SettingsChanged(u)
+	s.SettingsChanged(u, requester.Lang)
 	return Enrolled{Cookie: in.Cookie, Remember: in.Remember, Codes: codes}, st.R, nil
 }
 
@@ -470,7 +470,7 @@ func (s *Service) EnrolPasskey(ctx context.Context, flow, name, state string, cr
 	if err != nil {
 		return Enrolled{}, st.R, err
 	}
-	s.SettingsChanged(u)
+	s.SettingsChanged(u, requester.Lang)
 	return Enrolled{Cookie: in.Cookie, Remember: in.Remember, Codes: codes, PINHint: pol.PasskeyFirstFactor && !uv}, st.R, nil
 }
 

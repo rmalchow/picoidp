@@ -3,7 +3,7 @@
 
 {{if eq .Kind "extend"}}{{.Requester}} (username {{.Username}}) would like to stay a little
 longer: they ask to extend their membership in the group "{{.Group}}",
-which ends on {{.Expires}}.{{else}}{{.Requester}} (username {{.Username}}) would like to join the
+which ends on {{date .Expires}}.{{else}}{{.Requester}} (username {{.Username}}) would like to join the
 group "{{.Group}}".{{end}}
 
 You can approve or decline the request here, along with anything else

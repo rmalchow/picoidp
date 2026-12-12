@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
+	"gitlab.rand0m.me/share/idp/backend/internal/i18n"
 	"gitlab.rand0m.me/share/idp/backend/internal/mail"
 )
 
@@ -15,7 +16,7 @@ import (
 // mailDeciders sends template to each of ids, in the calling job, each approver at most once an
 // hour across every approval mail (sign-ups and membership requests share approvalMails). data
 // gives a message's data for its recipient. Logged by template and user id, never by address.
-func (s *Service) mailDeciders(ctx context.Context, ids []uuid.UUID, template string, data func(a directory.User) map[string]string) {
+func (s *Service) mailDeciders(ctx context.Context, ids []uuid.UUID, template string, data func(a directory.User) map[string]any) {
 	for _, id := range ids {
 		if !s.approvalMails.take(id, s.now()) {
 			continue
@@ -25,7 +26,7 @@ func (s *Service) mailDeciders(ctx context.Context, ids []uuid.UUID, template st
 			s.log.Error("mail not sent", "template", template, "user_id", id, "error", err)
 			continue
 		}
-		if err := s.mailer.Send(ctx, mail.Message{To: a.Email, Template: template, Data: data(a)}); err != nil {
+		if err := s.mailer.Send(ctx, mail.Message{To: a.Email, Template: template, Lang: s.mailLang(a, ""), Data: data(a)}); err != nil {
 			s.log.Error("mail not sent", "template", template, "user_id", id, "error", err)
 			continue
 		}
@@ -55,10 +56,10 @@ func (s *Service) MailRequestDeciders(r directory.MembershipRequest, g directory
 			s.log.Warn("membership request awaits a decision, no approver", "group_id", g.ID, "user_id", u.ID)
 			return
 		}
-		s.mailDeciders(ctx, ids, mail.MembershipRequest, func(a directory.User) map[string]string {
-			return map[string]string{
+		s.mailDeciders(ctx, ids, mail.MembershipRequest, func(a directory.User) map[string]any {
+			return map[string]any{
 				"Name": a.DisplayName, "Requester": u.DisplayName, "Username": u.Username, "Group": g.Name,
-				"Kind": r.Kind, "Expires": mailExpiry(expires), "Issuer": s.cfg.BaseURL, "Link": s.adminURL("/approvals"),
+				"Kind": r.Kind, "Expires": expires, "Issuer": s.cfg.BaseURL, "Link": s.adminURL("/approvals"),
 			}
 		})
 	})
@@ -75,8 +76,8 @@ func (s *Service) SendRequestDecided(u directory.User, g directory.Group, approv
 		outcome = "approved"
 	}
 	s.mailer.Go(func(ctx context.Context) {
-		err := s.mailer.Send(ctx, mail.Message{To: u.Email, Template: mail.MembershipDecided, Data: map[string]string{
-			"Name": u.DisplayName, "Group": g.Name, "Outcome": outcome, "Expires": mailExpiry(expires),
+		err := s.mailer.Send(ctx, mail.Message{To: u.Email, Template: mail.MembershipDecided, Lang: s.mailLang(u, ""), Data: map[string]any{
+			"Name": u.DisplayName, "Group": g.Name, "Outcome": outcome, "Expires": expires,
 			"Issuer": s.cfg.BaseURL, "Link": s.url("/profile/groups"),
 		}})
 		if err != nil {
@@ -87,10 +88,17 @@ func (s *Service) SendRequestDecided(u directory.User, g directory.Group, approv
 	})
 }
 
-// mailExpiry is an expiry as a mail states it, "" for none.
-func mailExpiry(t *time.Time) string {
-	if t == nil {
-		return ""
+// mailLang is the language of a mail to u (i18n-sign-in design.md Decision 7): u's own; else
+// page, the language of the page of u's own request that caused it ("" for none); else the
+// default language.
+func (s *Service) mailLang(u directory.User, page string) string {
+	switch {
+	case i18n.IsOffered(u.Locale):
+		return u.Locale
+	case i18n.IsOffered(page):
+		return page
+	case i18n.IsOffered(s.cfg.DefaultLanguage):
+		return s.cfg.DefaultLanguage
 	}
-	return mailTime(*t)
+	return "en"
 }

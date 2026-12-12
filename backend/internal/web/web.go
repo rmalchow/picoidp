@@ -30,6 +30,7 @@ import (
 	"gitlab.rand0m.me/share/idp/backend/internal/auth"
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
 	"gitlab.rand0m.me/share/idp/backend/internal/docs"
+	"gitlab.rand0m.me/share/idp/backend/internal/i18n"
 	"gitlab.rand0m.me/share/idp/backend/internal/kek"
 	"gitlab.rand0m.me/share/idp/backend/internal/oidc"
 	"gitlab.rand0m.me/share/idp/backend/internal/spa"
@@ -83,8 +84,17 @@ var favicon []byte
 //go:embed static/lucide-ISC.txt
 var iconLicence string
 
-// pages are parsed once, at start: a broken template stops the binary, not a request.
-var pages = func() map[string]*template.Template {
+// pages are parsed once per offered language, at start, with t and tn bound to the language
+// (i18n-sign-in design.md Decision 2): a broken template stops the binary, not a request.
+var pages = func() map[string]map[string]*template.Template {
+	all := map[string]map[string]*template.Template{}
+	for _, lang := range i18n.Offered {
+		all[lang] = parsePages(lang)
+	}
+	return all
+}()
+
+func parsePages(lang string) map[string]*template.Template {
 	m := map[string]*template.Template{}
 	for _, name := range []string{"login", "login-password", "mfa", "logout", "code", "password-new", "notice", "signup", "signup-confirm", "attributions",
 		"enrol", "enrol-totp", "enrol-passkey", "recovery", "unavailable", "resume", "consent"} {
@@ -92,10 +102,10 @@ var pages = func() map[string]*template.Template {
 		if name == "login" || name == "login-password" {
 			files = append(files, "templates/passkey-signin.html") // the sign-in pages' passkey form
 		}
-		m[name] = template.Must(template.New("layout.html").Funcs(pageFuncs).ParseFS(templateFS, files...))
+		m[name] = template.Must(template.New("layout.html").Funcs(pageFuncs).Funcs(i18n.Funcs(lang)).ParseFS(templateFS, files...))
 	}
 	return m
-}()
+}
 
 // pageFuncs are the templates' functions: initial is what a chip shows in its disc, the first letter
 // of a name, upper-cased (sign-in-pages-situation design.md Decision 2).
@@ -142,6 +152,9 @@ type Deps struct {
 	// embedded in the binary, if any.
 	Profile, Admin, Docs fs.FS
 	Version              string // the build's version, shown in the apps' footer
+	// DefaultLanguage is IDP_DEFAULT_LANGUAGE: the pages' language where nothing else decides one;
+	// "" means "en".
+	DefaultLanguage string
 }
 
 type handler struct {
@@ -155,6 +168,7 @@ type handler struct {
 
 	baseURL, adminURL string
 	version           string
+	defaultLang       string // IDP_DEFAULT_LANGUAGE
 
 	profileBuilt, adminBuilt bool // the apps' builds are in the binary (or Deps)
 }
@@ -189,7 +203,10 @@ func Mount(d Deps) Mounts {
 	// A sign-up's scope is its return target's client, as the page's theme (self-signup
 	// design.md Decision 3).
 	h := &handler{auth: d.Auth, dir: d.Dir, access: d.Access, oidc: d.OIDC, ip: &clientIP{trusted: d.TrustedProxies, log: d.Log}, log: d.Log,
-		keys: d.Keys, baseURL: d.BaseURL, adminURL: d.AdminURL, version: d.Version}
+		keys: d.Keys, baseURL: d.BaseURL, adminURL: d.AdminURL, version: d.Version, defaultLang: d.DefaultLanguage}
+	if !i18n.IsOffered(h.defaultLang) {
+		h.defaultLang = "en"
+	}
 	profile, admin := d.Profile, d.Admin
 	if profile == nil {
 		profile, _ = spa.App("profile")
@@ -337,6 +354,7 @@ func (h *handler) page(fn func(http.ResponseWriter, *http.Request, *state)) http
 		hd.Set("X-Content-Type-Options", "nosniff")
 		hd.Set("Content-Security-Policy", csp)
 		readForm(w, r)
+		setPick(w, r)
 		app, ret, err := h.pageApp(r)
 		if err != nil {
 			// The page is served as for a browser without a session for it: it opens and ends
@@ -500,28 +518,28 @@ func clearCookie(w http.ResponseWriter) { cookie(w, cookieName, "", -1, http.Sam
 type view struct {
 	st           *state
 	Passkey      *auth.PasskeyOptions // the passkey form's request options and state, nil for none
-	PasskeyHint  string               // sign-in page: why the passkey sign-in requires user verification
+	PasskeyHint  i18n.Key             // sign-in page: why the passkey sign-in requires user verification
 	MFA          *auth.Pending        // the second-factor page's factors
-	Leaving      string               // sign-out confirmation: the application signed out of, by name
+	Leaving      i18n.Text            // sign-out confirmation: the application signed out of, by name
 	Cancel       string               // sign-out confirmation of /logout: where "Cancel" leads; "" for RP-initiated logout's submit
 	UseRecovery  bool                 // the second-factor page shows the recovery-code form instead of the others
 	Flow         *auth.FlowPage       // the code, new-password and enrolment pages: the flow's return target
 	Enrol        *enrolView           // the enrolment pages
 	EnrolWish    string               // sign-in page of an enrolment link: what it adds (auth.Enrol*)
 	Locked       bool                 // sign-in pages of an enrolment link with a session: the name is the session's
-	Error        string
+	Error        i18n.Message
 	Field        string // the input the Error is about, marked invalid; "" for none
-	Notice       string
+	Notice       i18n.Message
 	Return       string
 	Login        string
 	Token        string
 	Link         string // notice page: a follow-up link
-	LinkText     string
+	LinkText     i18n.Key
 	Refresh      string            // notice page: a same-origin address the page loads at once
 	Denied       bool              // notice page: a refusal, with a no-entry sign and the signed-in account
 	Action       string            // sign-out form: the action, "" for /logout
 	Hidden       map[string]string // sign-out form: hidden fields (RP-initiated logout)
-	Requires     string            // second-factor page: who requires the passkey ("This application"), or the factor of a step-up; the "can't sign in" page: the application
+	Requires     i18n.Text         // second-factor page: who requires the passkey ("This application"), or the factor of a step-up; the "can't sign in" page: the application
 	StepUp       bool              // second-factor page: the step-up of a session, for Return
 	Signup       *signupView       // sign-in page: the link to sign up; sign-up pages: the form
 	Card         *cardView         // sign-in page: the remembered account; resume page: the same, without forms
@@ -538,6 +556,8 @@ type view struct {
 	Theme        pageTheme         // filled by render
 	Client       *clientBand       // the band naming the client at the top of the card, nil for none (filled by render)
 	Avatar       string            // the signed-in user's avatar URL, "" for the initials (filled by render)
+	Lang, Dir    string            // the page's language and writing direction (filled by render)
+	Languages    []langLink        // the language picker, nil for none (filled by render)
 
 	client  *string // when not nil, the client_id whose theme the page shows ("": the default)
 	builtin bool    // the error page: the built-in look, no lookup
@@ -546,9 +566,9 @@ type view struct {
 // clientBand is what the page shows of the client a sign-in is for (signin-client-chip design.md
 // Decision 4).
 type clientBand struct {
-	Lead string // the visually hidden words before the name: "Signing in to", "Creating an account for"
-	Name string // the client's display name
-	Logo string // host-relative logo URL, "" for the generic icon
+	Lead i18n.Key // the sentence assistive technology reads, with the name: "Signing in to {app}", "Creating an account for {app}"
+	Name string   // the client's display name
+	Logo string   // host-relative logo URL, "" for the generic icon
 }
 
 // SignedIn is the user shown in the top bar's account menu, nil when signed out.
@@ -640,6 +660,13 @@ func (h *handler) render(w http.ResponseWriter, r *http.Request, status int, nam
 			}
 		}
 	}
+	lang := h.pageLang(r, v.st, pageRequest(r, v))
+	if name == "attributions" {
+		lang = "en" // a legal page, exact in one language (i18n-sign-in design.md Decision 12)
+	} else {
+		v.Languages = languageLinks(r, v, status, lang)
+	}
+	v.Lang, v.Dir = lang, i18n.Dir(lang)
 	v.Theme = h.pageTheme(r, v)
 	v.Client = h.clientBand(r, v)
 	if cur := v.SignedIn(); cur != nil && !v.builtin {
@@ -653,12 +680,12 @@ func (h *handler) render(w http.ResponseWriter, r *http.Request, status int, nam
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
-	if err := pages[name].ExecuteTemplate(w, "layout", v); err != nil {
+	if err := pages[lang][name].ExecuteTemplate(w, "layout", v); err != nil {
 		h.log.ErrorContext(r.Context(), "page not rendered", "page", name, "error", err)
 	}
 }
 
-func (h *handler) notice(w http.ResponseWriter, r *http.Request, st *state, status int, msg string) {
+func (h *handler) notice(w http.ResponseWriter, r *http.Request, st *state, status int, msg i18n.Message) {
 	h.render(w, r, status, "notice", &view{st: st, Notice: msg})
 }
 
@@ -668,14 +695,14 @@ func (h *handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	}
 	if errors.Is(err, auth.ErrReturnTooLong) {
 		// A crafted link, never one the idp makes: refused, not an error of ours.
-		h.render(w, r, http.StatusBadRequest, "notice", &view{Notice: msgReturnTooLong, Link: "/login", LinkText: "Sign in"})
+		h.render(w, r, http.StatusBadRequest, "notice", &view{Notice: i18n.MsgReturnTooLong, Link: "/login", LinkText: i18n.LinkSignIn})
 		return
 	}
 	h.log.ErrorContext(r.Context(), "request failed", "path", r.URL.Path, "method", r.Method, "error", err)
 	// The request id, set by the server's middleware; no full stop after it, so a copied id is exact.
-	msg := "Something went wrong. Please try again later."
+	var msg i18n.Message = i18n.MsgError
 	if id := w.Header().Get("X-Request-Id"); id != "" {
-		msg += " Reference: " + id
+		msg = i18n.M(i18n.MsgErrorRef, "id", id)
 	}
 	h.render(w, r, http.StatusInternalServerError, "notice", &view{builtin: true, Notice: msg})
 }
@@ -683,15 +710,7 @@ func (h *handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 func (h *handler) throttled(w http.ResponseWriter, r *http.Request, st *state, wait time.Duration) {
 	secs := int(math.Ceil(wait.Seconds()))
 	w.Header().Set("Retry-After", strconv.Itoa(secs))
-	h.notice(w, r, st, http.StatusTooManyRequests, "Too many attempts. Try again in "+seconds(secs)+".")
-}
-
-// seconds spells n seconds for a message: "1 second", "30 seconds".
-func seconds(n int) string {
-	if n == 1 {
-		return "1 second"
-	}
-	return strconv.Itoa(n) + " seconds"
+	h.notice(w, r, st, http.StatusTooManyRequests, i18n.MN(i18n.MsgThrottled, secs))
 }
 
 // requester is what the request tells about the browser: its address and user agent, the
@@ -699,10 +718,13 @@ func seconds(n int) string {
 // first-factor page (remember-me design.md Decision 4) and the device value (known-browser
 // design.md; never logged).
 func (h *handler) requester(r *http.Request) auth.Requester {
-	req := auth.Requester{Addr: h.ip.of(r), UserAgent: r.UserAgent()}
-	if st, ok := r.Context().Value(stateKey{}).(*state); ok && st != nil {
+	req := auth.Requester{Addr: h.ip.of(r), UserAgent: r.UserAgent(), Picked: picked(r)}
+	st, _ := r.Context().Value(stateKey{}).(*state)
+	if st != nil {
 		req.Remembered = st.remembered
 	}
+	// The page's language, for the mails this request causes (i18n-sign-in design.md Decision 7).
+	req.Lang = h.pageLang(r, st, "")
 	if r.Method == http.MethodPost {
 		req.Choice = auth.Choice{Remember: r.PostForm.Get("remember") != "", Key: r.PostForm.Get("remember_key"),
 			Forced: r.PostForm.Get("prompt") == "login", Another: r.PostForm.Get("another") == "1"}

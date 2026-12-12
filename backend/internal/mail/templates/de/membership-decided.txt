@@ -1,0 +1,14 @@
+{{define "subject"}}Ihre Gruppenanfrage auf {{.Issuer}} wurde {{if eq .Outcome "approved"}}angenommen{{else}}abgelehnt{{end}}{{end}}
+{{define "body"}}Hallo {{.Name}},
+
+{{if eq .Outcome "approved"}}gute Nachricht: Ihre Anfrage für die Gruppe „{{.Group}}“ auf {{.Issuer}}
+wurde angenommen. {{if .Expires}}Ihre Mitgliedschaft gilt jetzt bis zum {{date .Expires}}.{{else}}Ihre Mitgliedschaft hat kein Enddatum.{{end}}{{else}}Ihre Anfrage für die Gruppe „{{.Group}}“ auf {{.Issuer}} wurde
+abgelehnt. Wenn Sie das für einen Irrtum halten, wenden Sie sich an
+die Administration der Gruppe.{{end}}
+
+Ihre Gruppen finden Sie in Ihrem Profil:
+
+{{.Link}}
+
+{{.Issuer}}
+{{end}}

@@ -53,8 +53,8 @@ physical left or right property in it.
 Every page except `/attributions` SHALL show, below its card, every offered language, each named in its
 own language and marked with it; the page's language SHALL be marked current and SHALL NOT be a link,
 and every other SHALL be a link that works without script. The link SHALL lead to the page's own address
-with `lang` set to that language: for a page answering a GET, the request's address; for a page answering a
-POST, the same path for GET with the page's return target where that alone, with the sign-in flow, rebuilds
+with `lang` set to that language: for a page answering a GET it accepted, the request's address unless it
+carries a token; for any other page, the same path for GET with the page's return target where that alone, with the sign-in flow, rebuilds
 the page, and otherwise the sign-in page with the page's return target. A link SHALL NOT carry a token the
 page received. A page request whose `lang` parameter names an offered language
 SHALL set the cookie `__Host-idp_lang` to it, `Path=/`, `Secure`, `HttpOnly`, `SameSite=Lax`, for one

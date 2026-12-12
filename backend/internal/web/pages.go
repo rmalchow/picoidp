@@ -8,19 +8,7 @@ import (
 
 	"gitlab.rand0m.me/share/idp/backend/internal/auth"
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
-)
-
-const (
-	msgBadCredentials = "Wrong username or password."
-	msgInvalidLink    = "This link is invalid or has expired."
-	msgFormExpired    = "This form has expired. Reload the page and try again."
-	msgMismatch       = "The passwords don't match."
-	msgWrongFactor    = "That code or passkey was not accepted."
-	msgPasskeyFailed  = "This passkey could not be used to sign in."
-	// The passkey sign-in's hint (passkey-signin-mfa design.md Decision 2): the one text of a
-	// refused answer and of a browser that produced none (passkey.js), e.g. a security key
-	// without a PIN; it names no vendor's tool.
-	msgPasskeyHint = "A passkey signs in on its own only with its PIN or biometric. If your security key has no PIN, set one in your browser's or system's security key settings, or sign in with your password."
+	"gitlab.rand0m.me/share/idp/backend/internal/i18n"
 )
 
 // within is v when it has at most max characters, otherwise empty: a page shows input back only
@@ -215,9 +203,9 @@ func (h *handler) renderPassword(w http.ResponseWriter, r *http.Request, status 
 func (h *handler) withPasskey(r *http.Request, v *view) {
 	po, err := h.auth.LoginPasskeyOptions(r.Context(), v.Return)
 	if err == nil {
-		v.Passkey, v.PasskeyHint = &po, msgPasskeyHint
-		if v.Error == msgPasskeyFailed {
-			v.Error += " " + msgPasskeyHint
+		v.Passkey, v.PasskeyHint = &po, i18n.MsgPasskeyHint
+		if v.Error == i18n.MsgPasskeyFailed {
+			v.Error = i18n.MsgPasskeyFailedHint
 		}
 	}
 	if err != nil && !errors.Is(err, auth.ErrPasskeyOff) { // ErrPasskeyOff: not offered here
@@ -230,16 +218,16 @@ func (h *handler) withPasskey(r *http.Request, v *view) {
 // Decision 7). The page names the application of the return target and leads back to sign-in.
 func (h *handler) unavailable(w http.ResponseWriter, r *http.Request, st *state) {
 	ret := safeReturn(r.URL.Query().Get("return"))
-	v := &view{st: st, Return: ret, Requires: "this application"}
+	v := &view{st: st, Return: ret, Requires: i18n.Of(i18n.AppThisInline)}
 	if q, ok := authorizeQuery(ret); ok && h.oidc != nil {
 		c, ok, err := h.oidc.Identify(r.Context(), q)
 		switch {
 		case err != nil:
 			h.log.ErrorContext(r.Context(), "client not read", "error", err)
 		case ok && c.ID == directory.AdminClientID:
-			v.Requires = "the administration"
+			v.Requires = i18n.Of(i18n.AppAdministrationInline)
 		case ok:
-			v.Requires = c.Name
+			v.Requires = i18n.Plain(c.Name)
 		}
 	}
 	h.render(w, r, http.StatusForbidden, "unavailable", v)
@@ -359,9 +347,9 @@ func (h *handler) checkPassword(w http.ResponseWriter, r *http.Request, st *stat
 	case errors.As(err, &th):
 		h.throttled(w, r, st, th.RetryAfter)
 	case errors.Is(err, auth.ErrAwaitingApproval):
-		h.notice(w, r, st, http.StatusForbidden, msgAwaiting)
+		h.notice(w, r, st, http.StatusForbidden, i18n.MsgAwaiting)
 	case errors.Is(err, auth.ErrBadCredentials):
-		v := &view{st: st, Error: msgBadCredentials, Field: "password", Login: within(login, directory.MaxLogin), Return: ret,
+		v := &view{st: st, Error: i18n.MsgBadCredentials, Field: "password", Login: within(login, directory.MaxLogin), Return: ret,
 			Remember: r.PostForm.Get("remember") != "", Forced: r.PostForm.Get("prompt") == "login"}
 		v.Another = v.Forced && r.PostForm.Get("another") == "1"
 		if page == "login" {
@@ -408,7 +396,11 @@ func (h *handler) logoutForm(w http.ResponseWriter, r *http.Request, st *state) 
 	if cancel == "" {
 		cancel = "/"
 	}
-	v := &view{st: st, Leaving: name, Return: ret, Cancel: cancel}
+	leaving := i18n.Plain(name)
+	if st.app == auth.AppProfile {
+		leaving = i18n.Of(i18n.AppMyProfile)
+	}
+	v := &view{st: st, Leaving: leaving, Return: ret, Cancel: cancel}
 	if ret != "" {
 		v.Hidden = map[string]string{"return": ret}
 	}
@@ -426,7 +418,7 @@ func (h *handler) logout(w http.ResponseWriter, r *http.Request, st *state) {
 		return
 	}
 	if !csrfOK(r, st.cookie) {
-		h.notice(w, r, st, http.StatusForbidden, msgFormExpired)
+		h.notice(w, r, st, http.StatusForbidden, i18n.MsgFormExpired)
 		return
 	}
 	holds, err := h.signOut(r, st.cur.User.ID, st.cur.Session.ID, st.cookie)

@@ -314,3 +314,33 @@ func TestDiscoveryPromptValues(t *testing.T) {
 		t.Errorf("prompt_values_supported %s", got)
 	}
 }
+
+// TestDiscoveryLocales: discovery lists the offered languages (oidc › Discovery).
+func TestDiscoveryLocales(t *testing.T) {
+	var d map[string]any
+	if err := json.Unmarshal(discoveryDocument(issuer), &d); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := json.Marshal(d["ui_locales_supported"]); string(got) != `["en","de"]` {
+		t.Errorf("ui_locales_supported %s", got)
+	}
+}
+
+// TestCanonicalLocales: the canonical request keeps ui_locales reduced to the offered language it
+// matched, tag by tag, and drops it when none matched; a long or malformed value is no error.
+func TestCanonicalLocales(t *testing.T) {
+	for in, want := range map[string]string{
+		"de-AT fr": "de", "fr de-CH": "de", "gsw en": "de", "en-GB": "en", "fr": "", "nl zh-TW": "",
+		"x!y de": "de", strings.Repeat("fr ", 400): "",
+	} {
+		_, canon := canonicalOf(url.Values{"client_id": {"wiki"}, "ui_locales": {in}})
+		if got := canon.Get("ui_locales"); got != want || canon.Has("ui_locales") != (want != "") {
+			t.Errorf("%.20q: %q, want %q", in, got, want)
+		}
+		// Idempotent: the rebuilt request rebuilds to itself, so a mark bound to it verifies.
+		c1, q := canonicalOf(url.Values{"client_id": {"wiki"}, "ui_locales": {in}})
+		if c2, _ := canonicalOf(q); c1 != c2 {
+			t.Errorf("%.20q: %s then %s", in, c1, c2)
+		}
+	}
+}

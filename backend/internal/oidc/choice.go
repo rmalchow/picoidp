@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
+	"gitlab.rand0m.me/share/idp/backend/internal/i18n"
 	"gitlab.rand0m.me/share/idp/backend/internal/kek"
 )
 
@@ -32,7 +33,8 @@ const ChoiceTTL = time.Hour
 // (ten digits until the year 2286), the dot and the 43 characters of the HMAC.
 const markRoom = len("&"+ChoiceParam+"=") + 10 + 1 + 43
 
-// canonicalOf is the request rebuilt from a fixed list of its parameters, prompt without login:
+// canonicalOf is the request rebuilt from a fixed list of its parameters, prompt without login and
+// ui_locales reduced to its matched language:
 // what a mark is bound to. idp_chosen, max_age and prompt=login are not part of it, so the mark
 // verifies on the forced and the unforced way back alike.
 func canonicalOf(q url.Values) (string, url.Values) {
@@ -41,6 +43,11 @@ func canonicalOf(q url.Values) (string, url.Values) {
 		if q.Has(k) {
 			canon.Set(k, q.Get(k))
 		}
+	}
+	// ui_locales is kept reduced to the offered language it matched, dropped when none did
+	// (i18n-sign-in design.md Decision 8): short and idempotent, so a mark still verifies.
+	if l, ok := i18n.MatchEach(q.Get("ui_locales")); ok {
+		canon.Set("ui_locales", l)
 	}
 	prompts := strings.Fields(q.Get("prompt"))
 	if p := slices.DeleteFunc(prompts, func(v string) bool { return v == "login" }); len(p) > 0 {

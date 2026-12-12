@@ -8,18 +8,12 @@ import (
 
 	"gitlab.rand0m.me/share/idp/backend/internal/auth"
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
+	"gitlab.rand0m.me/share/idp/backend/internal/i18n"
 )
 
 // The enrolment step of the sign-in flow (enrolment-in-sign-in design.md): /login/enrol chooses,
 // /login/enrol/totp and /login/enrol/passkey add, and the recovery codes follow a first second
 // factor. Every page reads the flow; without a valid one the browser starts again at /login.
-
-const (
-	msgEnrolCode     = "That code was not accepted. The QR code is the same: enter the code your app shows now."
-	msgEnrolExpired  = "The set-up has expired. Start again."
-	msgEnrolNewQR    = "This set-up has expired, so here is a new QR code. Delete the entry you added in your app, then scan this one."
-	msgPasskeyNotAdd = "This passkey could not be added."
-)
 
 // cspQR is the policy of the authenticator page: its QR code is a data: image, and its code field takes the
 // idp's own script of six boxes (totp-boxes design.md).
@@ -80,7 +74,7 @@ func (h *handler) enrolSkip(w http.ResponseWriter, r *http.Request, _ *state) {
 }
 
 // renderTOTP renders /login/enrol/totp with a new seed.
-func (h *handler) renderTOTP(w http.ResponseWriter, r *http.Request, st *state, status int, msg string) {
+func (h *handler) renderTOTP(w http.ResponseWriter, r *http.Request, st *state, status int, msg i18n.Message) {
 	setup, p, err := h.auth.BeginEnrolTOTP(r.Context(), flowOf(r))
 	h.showTOTP(w, r, st, status, msg, setup, p, err)
 }
@@ -90,13 +84,13 @@ func (h *handler) renderTOTP(w http.ResponseWriter, r *http.Request, st *state, 
 func (h *handler) retryTOTP(w http.ResponseWriter, r *http.Request, st *state, state string) {
 	setup, p, err := h.auth.RetryEnrolTOTP(r.Context(), flowOf(r), state)
 	if errors.Is(err, auth.ErrInvalidState) {
-		h.renderTOTP(w, r, st, http.StatusBadRequest, msgEnrolNewQR)
+		h.renderTOTP(w, r, st, http.StatusBadRequest, i18n.MsgEnrolNewQR)
 		return
 	}
-	h.showTOTP(w, r, st, http.StatusUnauthorized, msgEnrolCode, setup, p, err)
+	h.showTOTP(w, r, st, http.StatusUnauthorized, i18n.MsgEnrolCode, setup, p, err)
 }
 
-func (h *handler) showTOTP(w http.ResponseWriter, r *http.Request, st *state, status int, msg string, setup auth.TOTPSetup, p auth.FlowPage, err error) {
+func (h *handler) showTOTP(w http.ResponseWriter, r *http.Request, st *state, status int, msg i18n.Message, setup auth.TOTPSetup, p auth.FlowPage, err error) {
 	switch {
 	case errors.Is(err, auth.ErrPendingInvalid):
 		h.flowEnded(w, r, "")
@@ -106,7 +100,7 @@ func (h *handler) showTOTP(w http.ResponseWriter, r *http.Request, st *state, st
 		w.Header().Set("Content-Security-Policy", cspQR)
 		v := &view{st: st, Flow: &p, Error: msg,
 			Enrol: &enrolView{Setup: &totpView{QR: template.URL(setup.QR), Secret: inFours(setup.Secret), State: setup.State}}}
-		if msg == msgEnrolCode {
+		if msg == i18n.MsgEnrolCode {
 			v.Field = "code" // the other messages are about the set-up, not the code typed
 		}
 		h.render(w, r, status, "enrol-totp", v)
@@ -127,7 +121,7 @@ func inFours(key string) string {
 }
 
 func (h *handler) enrolTOTPForm(w http.ResponseWriter, r *http.Request, st *state) {
-	h.renderTOTP(w, r, st, http.StatusOK, "")
+	h.renderTOTP(w, r, st, http.StatusOK, nil)
 }
 
 // enrolTOTP is POST /login/enrol/totp: the first code of the new authenticator. A wrong code keeps
@@ -139,7 +133,7 @@ func (h *handler) enrolTOTP(w http.ResponseWriter, r *http.Request, st *state) {
 	case errors.Is(err, auth.ErrWrongCode):
 		h.retryTOTP(w, r, st, state)
 	case errors.Is(err, auth.ErrInvalidState):
-		h.renderTOTP(w, r, st, http.StatusBadRequest, msgEnrolNewQR)
+		h.renderTOTP(w, r, st, http.StatusBadRequest, i18n.MsgEnrolNewQR)
 	case errors.Is(err, auth.ErrPendingInvalid):
 		h.flowEnded(w, r, ret)
 	case err != nil:
@@ -150,13 +144,13 @@ func (h *handler) enrolTOTP(w http.ResponseWriter, r *http.Request, st *state) {
 }
 
 // renderPasskeyEnrol renders /login/enrol/passkey with fresh registration options.
-func (h *handler) renderPasskeyEnrol(w http.ResponseWriter, r *http.Request, st *state, status int, msg string) {
+func (h *handler) renderPasskeyEnrol(w http.ResponseWriter, r *http.Request, st *state, status int, msg i18n.Message) {
 	c, p, err := h.auth.BeginEnrolPasskey(r.Context(), flowOf(r))
 	switch {
 	case errors.Is(err, auth.ErrPendingInvalid):
 		h.flowEnded(w, r, "")
 	case errors.Is(err, auth.ErrTooManyPasskeys):
-		h.notice(w, r, st, http.StatusConflict, "You have the most passkeys allowed. Remove one in your profile first.")
+		h.notice(w, r, st, http.StatusConflict, i18n.MsgTooManyPasskeys)
 	case err != nil:
 		h.fail(w, r, err)
 	default:
@@ -165,7 +159,7 @@ func (h *handler) renderPasskeyEnrol(w http.ResponseWriter, r *http.Request, st 
 }
 
 func (h *handler) enrolPasskeyForm(w http.ResponseWriter, r *http.Request, st *state) {
-	h.renderPasskeyEnrol(w, r, st, http.StatusOK, "")
+	h.renderPasskeyEnrol(w, r, st, http.StatusOK, nil)
 }
 
 // enrolPasskey is POST /login/enrol/passkey: the browser's registration answer and the name.
@@ -175,13 +169,13 @@ func (h *handler) enrolPasskey(w http.ResponseWriter, r *http.Request, st *state
 	var inv *directory.InvalidError
 	switch {
 	case errors.As(err, &inv):
-		h.renderPasskeyEnrol(w, r, st, http.StatusBadRequest, "The name must be 1 to 64 characters.")
+		h.renderPasskeyEnrol(w, r, st, http.StatusBadRequest, i18n.MsgPasskeyName)
 	case errors.Is(err, auth.ErrInvalidState):
-		h.renderPasskeyEnrol(w, r, st, http.StatusBadRequest, msgEnrolExpired)
+		h.renderPasskeyEnrol(w, r, st, http.StatusBadRequest, i18n.MsgEnrolExpired)
 	case errors.Is(err, auth.ErrPasskeyFailed):
-		h.renderPasskeyEnrol(w, r, st, http.StatusBadRequest, msgPasskeyNotAdd)
+		h.renderPasskeyEnrol(w, r, st, http.StatusBadRequest, i18n.MsgPasskeyNotAdd)
 	case errors.Is(err, auth.ErrTooManyPasskeys):
-		h.notice(w, r, st, http.StatusConflict, "You have the most passkeys allowed. Remove one in your profile first.")
+		h.notice(w, r, st, http.StatusConflict, i18n.MsgTooManyPasskeys)
 	case errors.Is(err, auth.ErrPendingInvalid):
 		h.flowEnded(w, r, ret)
 	case err != nil:

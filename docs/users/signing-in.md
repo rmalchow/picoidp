@@ -45,6 +45,21 @@ confirm with your fingerprint, face or PIN, and you are signed in.
 If something is wrong (unknown name, wrong password, disabled account) the page always says the same
 thing; it does not reveal which part was wrong.
 
+### Language
+
+The sign-in pages and the idp's emails are in **English** or **German** (Deutsch). Below the card,
+every page lists both languages, each in its own name; the current one is not a link. Picking one
+shows the same page in that language and keeps the choice in this browser for a year (a cookie,
+`__Host-idp_lang`); a link that carries `lang=de` or `lang=en` does the same. When you then finish
+signing in, the choice becomes **your language**: your later emails are written in it, and the pages
+use it whenever you are signed in, also in another browser.
+
+Without a pick, the page follows what the application asked for (`ui_locales`), then your language
+if you are signed in, then your browser's language settings, then the idp's default. Names you type,
+application names and your administrators' own texts (the heading and message of a theme) are shown
+as they were written. Codes look the same in every language. The apps, My profile and the admin app,
+are in English.
+
 ### Codes by email
 
 Some sign-ins send a **code** to your email address, eight letters and digits such as `kp7m-x2ae`

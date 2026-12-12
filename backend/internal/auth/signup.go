@@ -186,7 +186,7 @@ func (s *Service) RequestSignUp(ctx context.Context, f SignUpForm, requester Req
 			s.log.Error("signup not stored")
 			return
 		}
-		err = s.mailer.Send(ctx, mail.Message{To: to, Template: mail.SignupVerify, Data: map[string]string{
+		err = s.mailer.Send(ctx, mail.Message{To: to, Template: mail.SignupVerify, Lang: s.mailLang(directory.User{}, requester.Lang), Data: map[string]any{
 			"Issuer": s.cfg.BaseURL, "Link": s.url("/signup/verify?token=" + token),
 		}})
 		if err != nil {
@@ -274,7 +274,7 @@ func (s *Service) OpenSignUp(ctx context.Context, token string) (SignUpResult, e
 // background and the user signs in once approved (a sign-in code, then a password). Without, the
 // link having proved the mailbox as a sign-in code would, the sign-in flow starts for the new
 // user at the new password, then continues as any sign-in: what the sign-in setting requires, then the session.
-func (s *Service) CompleteSignUp(ctx context.Context, token string) (SignUpResult, error) {
+func (s *Service) CompleteSignUp(ctx context.Context, token, lang string) (SignUpResult, error) {
 	st, ok, err := s.openSignUp(ctx, token)
 	if err != nil || !ok {
 		return SignUpResult{Status: SignUpInvalid}, err
@@ -285,7 +285,7 @@ func (s *Service) CompleteSignUp(ctx context.Context, token string) (SignUpResul
 			return res, err
 		}
 		u, err := s.dir.SignUpUser(ctx, st.ID, su.Folder.ID, directory.UserInput{
-			Username: st.Username, Email: st.Email, DisplayName: st.DisplayName,
+			Username: st.Username, Email: st.Email, DisplayName: st.DisplayName, Locale: lang,
 		}, su.Approval, nil)
 		if errors.Is(err, directory.ErrConflict) || errors.Is(err, directory.ErrNotFound) {
 			// A double submit, a name taken or the folder deleted since the checks: the
@@ -352,8 +352,8 @@ func (s *Service) mailApprovers(u directory.User, folder directory.Folder) {
 			s.log.Error("approvers not mailed", "user_id", u.ID, "error", err)
 			return
 		}
-		s.mailDeciders(ctx, ids, mail.SignupApproval, func(a directory.User) map[string]string {
-			return map[string]string{
+		s.mailDeciders(ctx, ids, mail.SignupApproval, func(a directory.User) map[string]any {
+			return map[string]any{
 				"Name": a.DisplayName, "NewName": u.DisplayName, "Username": u.Username, "Email": u.Email,
 				"Folder": path, "Issuer": s.cfg.BaseURL,
 				"Link":     s.adminURL("/objects/" + u.ID.String() + "/attributes"),
@@ -383,7 +383,7 @@ func (s *Service) SendApproved(u directory.User) {
 		return
 	}
 	s.mailer.Go(func(ctx context.Context) {
-		err := s.mailer.Send(ctx, mail.Message{To: u.Email, Template: mail.SignupApproved, Data: map[string]string{
+		err := s.mailer.Send(ctx, mail.Message{To: u.Email, Template: mail.SignupApproved, Lang: s.mailLang(u, ""), Data: map[string]any{
 			"Name": u.DisplayName, "Username": u.Username, "Issuer": s.cfg.BaseURL, "Link": s.url("/login"),
 		}})
 		if err != nil {
@@ -405,7 +405,7 @@ func (s *Service) SendEmailChanged(u directory.User) {
 		name = u.Username
 	}
 	s.mailer.Go(func(ctx context.Context) {
-		err := s.mailer.Send(ctx, mail.Message{To: u.Email, Template: mail.EmailChanged, Data: map[string]string{
+		err := s.mailer.Send(ctx, mail.Message{To: u.Email, Template: mail.EmailChanged, Lang: s.mailLang(u, ""), Data: map[string]any{
 			"Name": name, "Username": u.Username, "Issuer": s.cfg.BaseURL,
 		}})
 		if err != nil {

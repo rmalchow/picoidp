@@ -166,7 +166,7 @@ func (s *Service) RemoveTOTP(ctx context.Context, cur *Current) error {
 		return s.factorRemoved(tx, cur)
 	})
 	if err == nil && removed {
-		s.SettingsChanged(u)
+		s.SettingsChanged(u, "")
 	}
 	return err
 }

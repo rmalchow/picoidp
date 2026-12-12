@@ -1,10 +1,10 @@
-{{define "title"}}Sign in · {{.Theme.Wordmark}}{{end}}
+{{define "title"}}{{t "common.sign_in"}} · {{.Theme.Wordmark}}{{end}}
 {{/* The resume (remember-me design.md Decision 5): the remembered account, and a form that remember.js signs and posts
      with the device value (known-browser design.md)
      at once, hiding its button; without scripts the button posts it unsigned, which leads to the password page.
      Served again after a stale challenge (data-manual), the script waits for the button. */}}
 {{define "content"}}
-<h1>{{.Theme.Heading}}</h1>
+<h1>{{text .Theme.Heading}}</h1>
 {{- with .Card}}
 <p class="who">{{template "card-face" .}}</p>
 {{- end}}
@@ -13,7 +13,7 @@
   <input type="hidden" name="challenge" value="{{.Challenge}}">
   <input type="hidden" name="signature" value="">
   <input type="hidden" name="device" value="">
-  <button type="submit">Continue</button>
+  <button type="submit">{{t "common.continue"}}</button>
 </form>
 <script src="/static/remember.js" defer></script>{{end}}
 {{end}}

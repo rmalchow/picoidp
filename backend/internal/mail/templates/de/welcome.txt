@@ -1,0 +1,16 @@
+{{define "subject"}}Willkommen bei {{.Issuer}}: Ihr Konto ist bereit{{end}}
+{{define "body"}}Hallo {{.Name}},
+
+willkommen! Ihr Konto „{{.Username}}“ auf {{.Issuer}} wurde für Sie
+eingerichtet, und Sie können es sofort nutzen:
+
+{{.Link}}
+
+Melden Sie sich mit Ihrem Benutzernamen oder dieser E-Mail-Adresse an.
+Da Sie noch kein Passwort haben, schicken wir zuerst einen kurzen Code
+an diese Adresse, danach wählen Sie Ihr eigenes Passwort. Das dauert
+nur eine Minute.
+
+Schön, dass Sie dabei sind!
+{{.Issuer}}
+{{end}}

@@ -122,7 +122,7 @@ func TestConsentPage(t *testing.T) {
 		for _, want := range []string{
 			"<title>Allow Notes?</title>",
 			`<h1 class="visually-hidden">Allow Notes?</h1>`,
-			`<span class="visually-hidden">Signing in to</span> Notes`,
+			`<span class="visually-hidden">Signing in to Notes</span><span aria-hidden="true">Notes</span>`,
 			`<span class="consent-arrow" aria-hidden="true">`,
 			`<strong>Alice Smith</strong> <span class="who-sub">alice</span>`,
 			`<span aria-hidden="true">Name</span><span class="visually-hidden">Name, username and picture</span>`,
@@ -237,7 +237,7 @@ func TestConsentThemedAnswers(t *testing.T) {
 		b.send("POST", "/login", url.Values{"login": {"alice"}, "password": {testPassword}, "return": {req}})
 		page, csrf, sealed := b.consentPage(req)
 		if keyOf(page) != key || strings.Contains(page, "Use your company account.") || strings.Contains(page, ">Groups<") ||
-			!strings.Contains(page, `<span class="visually-hidden">Signing in to</span> Sales CRM`) {
+			!strings.Contains(page, `<span class="visually-hidden">Signing in to Sales CRM</span><span aria-hidden="true">Sales CRM</span>`) {
 			t.Errorf("consent page: theme %q\n%s", keyOf(page), page)
 		}
 		// Groups switched on while the page is open: the page again, crm's, with Groups and the menu.
@@ -263,7 +263,7 @@ func TestConsentThemedAnswers(t *testing.T) {
 		resp = b.post(csrf, sealed, "allow")
 		page = body(resp)
 		if resp.StatusCode != 403 || keyOf(page) != key || !strings.Contains(page, "No access to Sales CRM") ||
-			!strings.Contains(page, `<span class="visually-hidden">Signing in to</span> Sales CRM`) {
+			!strings.Contains(page, `<span class="visually-hidden">Signing in to Sales CRM</span><span aria-hidden="true">Sales CRM</span>`) {
 			t.Errorf("refused: %d theme %q\n%s", resp.StatusCode, keyOf(page), page)
 		}
 		// A forged form names no client: the default theme.

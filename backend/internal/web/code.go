@@ -6,16 +6,7 @@ import (
 	"strings"
 
 	"gitlab.rand0m.me/share/idp/backend/internal/auth"
-)
-
-const (
-	// A code's life is said where it matters, when one was refused (sign-in-pages-situation).
-	msgCodeWrong = "That code was not accepted. A code is valid for 10 minutes."
-	msgCodeEmpty = "Enter the code from the mail."
-	// An entry starting with a digit is an authenticator code typed by mistake: a mail code starts
-	// with a letter (mail-code-format design.md).
-	msgCodeDigit  = "That looks like a code from an authenticator app. The code from the mail starts with a letter."
-	msgCodeResent = "If we can reach your address, a new code is on its way. Use the newest one."
+	"gitlab.rand0m.me/share/idp/backend/internal/i18n"
 )
 
 // renderCode renders /login/code, "Check your email", for the browser's flow; without a valid one
@@ -48,7 +39,7 @@ func (h *handler) code(w http.ResponseWriter, r *http.Request, st *state) {
 		case err != nil:
 			h.fail(w, r, err)
 		default:
-			h.renderCode(w, r, st, http.StatusOK, &view{Notice: msgCodeResent})
+			h.renderCode(w, r, st, http.StatusOK, &view{Notice: i18n.MsgCodeResent})
 		}
 		return
 	}
@@ -71,11 +62,11 @@ func (h *handler) code(w http.ResponseWriter, r *http.Request, st *state) {
 	case errors.Is(err, auth.ErrPendingInvalid):
 		h.flowEnded(w, r, page.Return)
 	case errors.Is(err, auth.ErrWrongCode):
-		msg := msgCodeWrong
+		msg := i18n.MsgCodeWrong
 		if c := strings.TrimLeft(code, " \t-"); c == "" {
-			msg = msgCodeEmpty
+			msg = i18n.MsgCodeEmpty
 		} else if c[0] >= '0' && c[0] <= '9' {
-			msg = msgCodeDigit
+			msg = i18n.MsgCodeDigit
 		}
 		h.renderCode(w, r, st, http.StatusUnauthorized, &view{Error: msg, Field: "code"})
 	case err != nil:
@@ -118,14 +109,14 @@ func (h *handler) newPasswordForm(w http.ResponseWriter, r *http.Request, st *st
 func (h *handler) newPassword(w http.ResponseWriter, r *http.Request, st *state) {
 	pw := r.PostFormValue("new")
 	if pw != r.PostFormValue("repeat") {
-		h.renderNewPassword(w, r, st, http.StatusBadRequest, &view{Error: msgMismatch, Field: "repeat"})
+		h.renderNewPassword(w, r, st, http.StatusBadRequest, &view{Error: i18n.MsgMismatch, Field: "repeat"})
 		return
 	}
 	out, ret, err := h.auth.SetNewPassword(r.Context(), flowOf(r), pw, h.requester(r), sessionOf(r))
 	var pe *auth.PasswordError
 	switch {
 	case errors.As(err, &pe):
-		h.renderNewPassword(w, r, st, http.StatusBadRequest, &view{Error: pe.Reason, Field: "new"})
+		h.renderNewPassword(w, r, st, http.StatusBadRequest, &view{Error: passwordMessage(pe), Field: "new"})
 	case errors.Is(err, auth.ErrPendingInvalid):
 		h.flowEnded(w, r, ret)
 	case err != nil:
@@ -140,4 +131,18 @@ func sessionOf(r *http.Request) string {
 		return c.Value
 	}
 	return ""
+}
+
+// passwordMessage is a refused new password as the page says it, by the rule it broke; any other
+// refusal in the generic words of a field.
+func passwordMessage(pe *auth.PasswordError) i18n.Message {
+	switch pe.Rule {
+	case auth.RuleMin:
+		return i18n.MN(i18n.MsgPasswordMin, auth.MinPasswordLen)
+	case auth.RuleMax:
+		return i18n.MN(i18n.MsgPasswordMax, auth.MaxPasswordLen)
+	case auth.RuleName:
+		return i18n.MsgPasswordName
+	}
+	return i18n.FieldInvalid
 }

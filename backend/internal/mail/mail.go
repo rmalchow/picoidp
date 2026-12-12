@@ -20,6 +20,7 @@ import (
 	"text/template"
 	"time"
 
+	"gitlab.rand0m.me/share/idp/backend/internal/i18n"
 	"gitlab.rand0m.me/share/idp/backend/internal/metrics"
 )
 
@@ -83,7 +84,7 @@ func ParseURL(raw string) (Server, error) {
 	return s, nil
 }
 
-//go:embed templates/*.txt
+//go:embed templates/*/*.txt
 var templateFS embed.FS
 
 // Templates of the messages.
@@ -102,32 +103,63 @@ const (
 	SignupApproved = "signup-approved"
 	// EmailChanged: Name, Username, Issuer; sent to the old address, never naming the new one.
 	EmailChanged = "email-changed"
-	// RememberEnded: Name, Username, Issuer, Browser (browser and system of the remembered sign-in's
-	// last good use), Made, At (when it was made, when the mismatch happened); never a device value,
-	// hash or address (known-browser design.md).
+	// RememberEnded: Name, Username, Issuer, Browser and System (of the remembered sign-in's last
+	// good use, "" when unknown), Made, At (*time.Time: when it was made, when the mismatch
+	// happened); never a device value, hash or address (known-browser design.md).
 	RememberEnded = "remember-ended"
 	// MembershipRequest, to a decider: Name, Requester (display name), Username, Group, Kind (join or
-	// extend), Expires (extend: the current expiry), Issuer, Link (Pending approvals); never the reason.
+	// extend), Expires (*time.Time, extend: the current expiry), Issuer, Link (Pending approvals);
+	// never the reason.
 	MembershipRequest = "membership-request"
 	// MembershipDecided, to the requester: Name, Group, Outcome (approved or declined), Expires
-	// (approved: the new expiry, "" for none), Issuer, Link (My profile's Groups).
+	// (*time.Time, approved: the new expiry, nil for none), Issuer, Link (My profile's Groups).
 	MembershipDecided = "membership-decided"
 )
 
-var templates = func() map[string]*template.Template {
-	m := map[string]*template.Template{}
-	for _, name := range []string{Code, Welcome, SignInChanged, SignupVerify, SignupApproval, SignupApproved, EmailChanged, RememberEnded, MembershipRequest, MembershipDecided} {
-		m[name] = template.Must(template.ParseFS(templateFS, "templates/"+name+".txt"))
+// templates are parsed once per offered language, at start (i18n-sign-in design.md Decision 7):
+// templates/<lang>/<name>.txt, each defining subject and body. A field the data lacks is an
+// error, not "<no value>".
+var templates = func() map[string]map[string]*template.Template {
+	all := map[string]map[string]*template.Template{}
+	for _, lang := range i18n.Offered {
+		m := map[string]*template.Template{}
+		for _, name := range Names {
+			m[name] = template.Must(template.New(name+".txt").Option("missingkey=error").Funcs(funcs(lang)).
+				ParseFS(templateFS, "templates/"+lang+"/"+name+".txt"))
+		}
+		all[lang] = m
 	}
-	return m
+	return all
 }()
 
-// Message is one email: a template rendered with Data (Name, Issuer, Link, and the fields its
-// template names).
+// Names are every template's name.
+var Names = []string{Code, Welcome, SignInChanged, SignupVerify, SignupApproval, SignupApproved, EmailChanged, RememberEnded,
+	MembershipRequest, MembershipDecided}
+
+// funcs are the templates' functions for lang: date writes an instant (a time.Time or a
+// *time.Time; "" for nil) as a mail states it, in UTC.
+func funcs(lang string) template.FuncMap {
+	return template.FuncMap{"date": func(v any) string {
+		switch t := v.(type) {
+		case time.Time:
+			return i18n.Date(lang, t)
+		case *time.Time:
+			if t == nil {
+				return ""
+			}
+			return i18n.Date(lang, *t)
+		}
+		return fmt.Sprint(v)
+	}}
+}
+
+// Message is one email: a template rendered in Lang (an offered language; anything else is
+// English) with Data (Name, Issuer, Link, and the fields its template names).
 type Message struct {
 	To       string
 	Template string
-	Data     map[string]string
+	Lang     string
+	Data     map[string]any
 }
 
 // Mailer sends messages and tracks the background jobs that do.
@@ -218,7 +250,11 @@ func (m *Mailer) Send(ctx context.Context, msg Message) (err error) {
 
 // build renders msg into a complete RFC 5322 message.
 func (m *Mailer) build(msg Message, now time.Time) ([]byte, error) {
-	t, ok := templates[msg.Template]
+	set, ok := templates[msg.Lang]
+	if !ok {
+		set = templates["en"]
+	}
+	t, ok := set[msg.Template]
 	if !ok {
 		return nil, fmt.Errorf("unknown mail template %q", msg.Template)
 	}

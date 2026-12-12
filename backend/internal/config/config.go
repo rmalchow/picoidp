@@ -16,19 +16,23 @@ import (
 	"gitlab.rand0m.me/share/idp/backend/internal/clientaddr"
 	"gitlab.rand0m.me/share/idp/backend/internal/db"
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
+	"gitlab.rand0m.me/share/idp/backend/internal/i18n"
 	"gitlab.rand0m.me/share/idp/backend/internal/mail"
 )
 
 // Config is the validated configuration.
 type Config struct {
-	BaseURL       string    // IDP_BASE_URL: the issuer, scheme and host only; every absolute URL is built from it
-	AdminURL      string    // IDP_ADMIN_URL: the separate admin host, scheme and host only; "" when unset
-	Database      db.Target // IDP_DATABASE_URL
-	ListenAddr    string    // IDP_LISTEN_ADDR
-	MetricsAddr   string    // IDP_METRICS_ADDR: the metrics listener; "" when unset (no listener)
-	LogFormat     string    // IDP_LOG_FORMAT: "json" or "text"
-	LogLevel      slog.Level
-	ShutdownGrace time.Duration
+	BaseURL     string    // IDP_BASE_URL: the issuer, scheme and host only; every absolute URL is built from it
+	AdminURL    string    // IDP_ADMIN_URL: the separate admin host, scheme and host only; "" when unset
+	Database    db.Target // IDP_DATABASE_URL
+	ListenAddr  string    // IDP_LISTEN_ADDR
+	MetricsAddr string    // IDP_METRICS_ADDR: the metrics listener; "" when unset (no listener)
+	LogFormat   string    // IDP_LOG_FORMAT: "json" or "text"
+	// DefaultLanguage is IDP_DEFAULT_LANGUAGE: the language of a page or mail nothing else decides,
+	// one of the offered languages (i18n-sign-in design.md Decision 4).
+	DefaultLanguage string
+	LogLevel        slog.Level
+	ShutdownGrace   time.Duration
 
 	// IDP_BOOTSTRAP_ADMIN_USERNAME and IDP_BOOTSTRAP_ADMIN_EMAIL: the first administrator,
 	// created when the directory has no users. Both or neither.
@@ -72,14 +76,15 @@ func (c *Config) AdminHost() string {
 
 // known lists every setting with its default ("" = none: required or optional, checked below).
 var known = map[string]string{
-	"IDP_BASE_URL":       "",
-	"IDP_ADMIN_URL":      "",
-	"IDP_DATABASE_URL":   "",
-	"IDP_LISTEN_ADDR":    ":8080",
-	"IDP_METRICS_ADDR":   "",
-	"IDP_LOG_FORMAT":     "json",
-	"IDP_LOG_LEVEL":      "info",
-	"IDP_SHUTDOWN_GRACE": "10s",
+	"IDP_BASE_URL":         "",
+	"IDP_ADMIN_URL":        "",
+	"IDP_DATABASE_URL":     "",
+	"IDP_LISTEN_ADDR":      ":8080",
+	"IDP_METRICS_ADDR":     "",
+	"IDP_LOG_FORMAT":       "json",
+	"IDP_DEFAULT_LANGUAGE": "en",
+	"IDP_LOG_LEVEL":        "info",
+	"IDP_SHUTDOWN_GRACE":   "10s",
 
 	"IDP_BOOTSTRAP_ADMIN_USERNAME": "",
 	"IDP_BOOTSTRAP_ADMIN_EMAIL":    "",
@@ -181,6 +186,10 @@ func Load(environ []string) (*Config, []string, error) {
 		if _, _, err := net.SplitHostPort(c.MetricsAddr); err != nil {
 			bad("IDP_METRICS_ADDR", "must be host:port or :port (got %q)", c.MetricsAddr)
 		}
+	}
+
+	if c.DefaultLanguage = get("IDP_DEFAULT_LANGUAGE"); !i18n.IsOffered(c.DefaultLanguage) {
+		bad("IDP_DEFAULT_LANGUAGE", "must be one of %s (got %q)", strings.Join(i18n.Offered, ", "), c.DefaultLanguage)
 	}
 
 	switch c.LogFormat = get("IDP_LOG_FORMAT"); c.LogFormat {

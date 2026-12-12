@@ -845,9 +845,11 @@ func (s *Service) Resume(ctx context.Context, requester Requester, cookie, chall
 		}
 		if ended {
 			s.count(stepResume, "mismatch")
-			s.mailUser(v.User, mail.RememberEnded, map[string]string{
-				"Browser": describeUserAgent(v.Row.UserAgent), "Made": mailTime(v.Row.CreatedAt), "At": mailTime(s.now()),
-			})
+			browser, system := describeUserAgent(v.Row.UserAgent)
+			made, at := v.Row.CreatedAt, s.now()
+			s.mailUser(v.User, mail.RememberEnded, map[string]any{
+				"Browser": browser, "System": system, "Made": &made, "At": &at,
+			}, requester.Lang)
 		}
 		return toPassword(true)
 	}
@@ -996,10 +998,9 @@ var (
 	}
 )
 
-// describeUserAgent is the browser and system of a user agent in words, without versions: "Firefox
-// on Linux"; "a browser" for one not recognised.
-func describeUserAgent(ua string) string {
-	browser, system := "a browser", ""
+// describeUserAgent is the browser and the system of a user agent by name, without versions:
+// "Firefox", "Linux"; "" for one not recognised. The mail words them in its language.
+func describeUserAgent(ua string) (browser, system string) {
 	for _, b := range uaBrowsers {
 		if strings.Contains(ua, b.re) {
 			browser = b.name
@@ -1012,11 +1013,5 @@ func describeUserAgent(ua string) string {
 			break
 		}
 	}
-	if system == "" {
-		return browser
-	}
-	return browser + " on " + system
+	return browser, system
 }
-
-// mailTime is a time as a mail states it: "12 December 2026, 08:30 UTC".
-func mailTime(t time.Time) string { return t.UTC().Format("2 January 2006, 15:04 UTC") }

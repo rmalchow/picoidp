@@ -91,7 +91,7 @@ func run(ctx context.Context, environ []string, out io.Writer) int {
 	keys := kek.New(cfg.KeyEncryptionKey)
 	authn := auth.New(gdb, dir, auth.NewHasher(cfg.PasswordPepper, cfg.PasswordPepperPrevious), mailer, auth.Config{
 		BaseURL: cfg.BaseURL, AdminURL: cfg.AdminURL, IdleTimeout: cfg.SessionIdleTimeout, MaxAge: cfg.SessionMaxAge,
-		Keys: keys, BootstrapEmail: cfg.BootstrapEmail,
+		Keys: keys, BootstrapEmail: cfg.BootstrapEmail, DefaultLanguage: cfg.DefaultLanguage,
 	}, log)
 	// Sign-in statistics, gathered in memory and flushed every minute (sign-in-statistics
 	// design.md Decision 5).
@@ -189,7 +189,7 @@ func run(ctx context.Context, environ []string, out io.Writer) int {
 	}
 	pages := web.Mount(web.Deps{
 		Auth: authn, Dir: dir, Access: acl, OIDC: provider, TrustedProxies: cfg.TrustedProxies, Log: log,
-		BaseURL: cfg.BaseURL, AdminURL: cfg.AdminURL, Keys: keys, Version: version,
+		BaseURL: cfg.BaseURL, AdminURL: cfg.AdminURL, Keys: keys, Version: version, DefaultLanguage: cfg.DefaultLanguage,
 	})
 	srv := server.New(sqlDB, log, cfg.AdminHost(),
 		[]func(*http.ServeMux){provider.Mount, pages.Base}, []func(*http.ServeMux){pages.Admin},

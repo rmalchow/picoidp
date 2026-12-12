@@ -1,16 +1,16 @@
-{{define "title"}}{{with .EnrolWish}}{{template "wish" .}}{{else}}Sign in{{end}} · {{.Theme.Wordmark}}{{end}}
+{{define "title"}}{{with .EnrolWish}}{{template "wish" .}}{{else}}{{t "common.sign_in"}}{{end}} · {{.Theme.Wordmark}}{{end}}
 {{/* An enrolment link says what it is for, not the sign-in page's greeting (enrol-in-sign-in-only). */}}
-{{define "wish"}}{{if eq . "password"}}Change your password{{else if eq . "totp"}}Add an authenticator app{{else if eq . "passkey"}}Add a passkey{{else if eq . "second-factor"}}Set up two-step sign-in{{else}}Confirm it's you{{end}}{{end}}
+{{define "wish"}}{{if eq . "password"}}{{t "login.wish_password"}}{{else if eq . "totp"}}{{t "common.add_totp"}}{{else if eq . "passkey"}}{{t "common.add_passkey"}}{{else if eq . "second-factor"}}{{t "common.setup_two_step"}}{{else}}{{t "common.confirm_heading"}}{{end}}{{end}}
 {{define "content"}}
 {{- if .Locked}}
-<a class="chip" href="{{template "cancel-href" .Return}}" aria-label="Cancel, {{.Login}}">{{template "chip-face" .Login}}</a>{{end}}
+<a class="chip" href="{{template "cancel-href" .Return}}" aria-label="{{t "chip.cancel" "name" .Login}}">{{template "chip-face" .Login}}</a>{{end}}
 {{- if .Another}}
 {{- /* "Another account" from the account choice: the way back to it is the nameless chip (account-choice design.md Decision 6). */}}
 <a class="chip" href="{{.ChoiceLink}}">{{template "chip-face" ""}}</a>{{end}}
 {{- if .EnrolWish}}
 <h1>{{template "wish" .EnrolWish}}</h1>
 {{- else}}
-<h1>{{.Theme.Heading}}</h1>
+<h1>{{text .Theme.Heading}}</h1>
 {{- if not (or .Choice .Card)}}{{with .Theme.Message}}
 <p class="lede message">{{.}}</p>{{end}}{{end}}
 {{- end}}
@@ -21,12 +21,12 @@
   <form method="post" action="/login/continue">
     <input type="hidden" name="return" value="{{$.Return}}">
     <input type="hidden" name="csrf" value="{{.Continue}}">
-    <button type="submit" class="who" aria-label="Continue as {{.Username}}">{{template "card-face" .}}{{template "icon-chevron-right"}}</button>
+    <button type="submit" class="who" aria-label="{{t "login.continue_as" "name" .Username}}">{{template "card-face" .}}{{template "icon-chevron-right"}}</button>
   </form>
   <form method="post" action="/login/forget">
     <input type="hidden" name="return" value="{{$.Return}}">
     <input type="hidden" name="csrf" value="{{.Forget}}">
-    <button type="submit" class="forget" aria-label="Forget {{.Username}} on this browser">{{template "icon-x"}}</button>
+    <button type="submit" class="forget" aria-label="{{t "login.forget" "name" .Username}}">{{template "icon-x"}}</button>
   </form>
 </div>
 {{- end}}
@@ -37,12 +37,12 @@
 <form method="post" action="/login/choose" class="remembered session">
   <input type="hidden" name="return" value="{{$.Return}}">
   <input type="hidden" name="csrf" value="{{$.CSRF}}">
-  <button type="submit" class="who" aria-label="Continue as {{.Username}}">{{template "card-face" .}}{{template "icon-chevron-right"}}</button>
+  <button type="submit" class="who" aria-label="{{t "login.continue_as" "name" .Username}}">{{template "card-face" .}}{{template "icon-chevron-right"}}</button>
 </form>
 {{- end}}
-<a class="another" href="{{.AnotherLink}}"><span class="avatar" aria-hidden="true">{{template "icon-plus"}}</span><span>Another account</span></a>
+<a class="another" href="{{.AnotherLink}}"><span class="avatar" aria-hidden="true">{{template "icon-plus"}}</span><span>{{t "login.another"}}</span></a>
 {{- else if .Card}}
-{{template "messages" .}}<p class="aside"><a href="{{.OtherLink}}">Use a different account</a></p>
+{{template "messages" .}}<p class="aside"><a href="{{.OtherLink}}">{{t "login.other"}}</a></p>
 {{- else}}
 {{template "messages" .}}<form method="post" action="/login">
   <input type="hidden" name="return" value="{{.Return}}">
@@ -55,13 +55,13 @@
 {{- if .Locked}}
   <input type="hidden" name="login" value="{{.Login}}">
 {{- else}}
-  <label><span>Username or email</span> <input name="login" value="{{.Login}}" autocomplete="username" maxlength="254"{{template "invalid" (eq .Field "login")}} required autofocus></label>
+  <label><span>{{t "login.name_label"}}</span> <input name="login" value="{{.Login}}" autocomplete="username" maxlength="254"{{template "invalid" (eq .Field "login")}} required autofocus></label>
 {{- end}}
 {{- template "remember-box" .}}
-  <button type="submit">Continue</button>
+  <button type="submit">{{t "common.continue"}}</button>
 </form>
 {{template "passkey" .}}{{if not .EnrolWish}}{{with .Signup}}
-<p class="aside"><a href="{{.Link}}">Create account</a></p>{{end}}{{end}}
+<p class="aside"><a href="{{.Link}}">{{t "common.create_account"}}</a></p>{{end}}{{end}}
 {{- template "remember-script" .}}
 {{- end}}
 {{end}}

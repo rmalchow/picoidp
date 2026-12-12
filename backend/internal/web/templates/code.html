@@ -1,22 +1,22 @@
-{{define "title"}}Check your email · {{.Theme.Wordmark}}{{end}}
+{{define "title"}}{{t "code.heading"}} · {{.Theme.Wordmark}}{{end}}
 {{define "content"}}
 {{- with .Flow}}{{with .Name}}
-{{if $.Flow.Locked}}<a class="chip" href="{{template "cancel-href" $.Flow.Return}}" aria-label="Cancel, {{.}}">{{else}}<a class="chip" href="{{back $.Flow.Return $.Flow.Forced $.Flow.Another}}" aria-label="Not {{.}}?">{{end}}{{template "chip-face" .}}</a>{{end}}{{end}}
-<div class="headline"><span class="mark" aria-hidden="true">{{template "icon-mail"}}</span><h1>Check your email</h1></div>
+{{if $.Flow.Locked}}<a class="chip" href="{{template "cancel-href" $.Flow.Return}}" aria-label="{{t "chip.cancel" "name" .}}">{{else}}<a class="chip" href="{{back $.Flow.Return $.Flow.Forced $.Flow.Another}}" aria-label="{{t "chip.not" "name" .}}">{{end}}{{template "chip-face" .}}</a>{{end}}{{end}}
+<div class="headline"><span class="mark" aria-hidden="true">{{template "icon-mail"}}</span><h1>{{t "code.heading"}}</h1></div>
 {{template "messages" .}}<form method="post" action="/login/code">
   {{/* Two boxes of four, both named code; the server joins them, so a whole code typed or pasted
        into the first box works too. code.js spreads a pasted or autofilled code over both
        (mail-code-format design.md). */ -}}
-  <div class="field" role="group" aria-labelledby="code-label"><span class="label" id="code-label">Code<span class="visually-hidden">, 8 characters</span></span>
-    <div class="code-pair"><input class="code" name="code" aria-label="First 4 characters" placeholder="ab2c" autocomplete="one-time-code" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="9"{{template "invalid" (eq .Field "code")}} required autofocus><span class="dash" aria-hidden="true">-</span><input class="code" name="code" aria-label="Last 4 characters" placeholder="d3ef" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="9"{{template "invalid" (eq .Field "code")}}></div>
+  <div class="field" role="group" aria-labelledby="code-label"><span class="label" id="code-label">{{t "code.label"}}<span class="visually-hidden">{{t "code.label_hint"}}</span></span>
+    <div class="code-pair"><input class="code" name="code" aria-label="{{t "code.first"}}" placeholder="ab2c" autocomplete="one-time-code" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="9"{{template "invalid" (eq .Field "code")}} required autofocus><span class="dash" aria-hidden="true">-</span><input class="code" name="code" aria-label="{{t "code.last"}}" placeholder="d3ef" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="9"{{template "invalid" (eq .Field "code")}}></div>
   </div>
-  <button type="submit">Continue</button>
+  <button type="submit">{{t "common.continue"}}</button>
 </form>
 <form method="post" action="/login/code" class="aside">
   <input type="hidden" name="resend" value="1">
-  <button type="submit" class="link">{{template "icon-rotate-cw"}} Send a new code</button>
+  <button type="submit" class="link">{{template "icon-rotate-cw"}} {{t "code.resend"}}</button>
 </form>
 {{- with .Flow}}{{if not .Name}}
-<p class="aside"><a href="{{back .Return .Forced .Another}}">Cancel</a></p>{{end}}{{end}}
+<p class="aside"><a href="{{back .Return .Forced .Another}}">{{t "common.cancel"}}</a></p>{{end}}{{end}}
 <script src="/static/code.js" defer></script>
 {{end}}

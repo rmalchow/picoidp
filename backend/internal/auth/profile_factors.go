@@ -267,6 +267,6 @@ func (s *Service) profileAdded(ctx context.Context, cur *Current, store func(tx 
 		return err
 	}
 	cur.Session.ProvedAt = &now
-	s.SettingsChanged(u)
+	s.SettingsChanged(u, "")
 	return nil
 }

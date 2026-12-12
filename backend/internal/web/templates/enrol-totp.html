@@ -1,16 +1,16 @@
-{{define "title"}}Add an authenticator app · {{.Theme.Wordmark}}{{end}}
+{{define "title"}}{{t "common.add_totp"}} · {{.Theme.Wordmark}}{{end}}
 {{define "content"}}{{with .Enrol.Setup}}
-<h1>Add an authenticator app</h1>
-{{template "messages" $}}<img class="qr" src="{{.QR}}" alt="QR code of the authenticator key" width="164" height="164">
+<h1>{{t "common.add_totp"}}</h1>
+{{template "messages" $}}<img class="qr" src="{{.QR}}" alt="{{t "totp.qr_alt"}}" width="164" height="164">
 <details class="key">
-  <summary>Can't scan? Show the key</summary>
+  <summary>{{t "totp.show_key"}}</summary>
   <p><code>{{.Secret}}</code></p>
 </details>
 <form method="post" action="/login/enrol/totp">
   <input type="hidden" name="state" value="{{.State}}">
-  <label><span>{{template "icon-smartphone"}} Code from your authenticator app<span class="visually-hidden">, 6 digits</span></span> <input class="code" name="code" placeholder="123456" autocomplete="one-time-code" inputmode="numeric" maxlength="7"{{template "invalid" (eq $.Field "code")}} required autofocus data-digits></label>
-  <button type="submit">Continue</button>
+  <label><span>{{template "icon-smartphone"}} {{t "common.totp_label"}}<span class="visually-hidden">{{t "common.totp_hint"}}</span></span> <input class="code" name="code" placeholder="123456" autocomplete="one-time-code" inputmode="numeric" maxlength="7"{{template "invalid" (eq $.Field "code")}} required autofocus data-digits data-digit-label="{{t "digits.label"}}"></label>
+  <button type="submit">{{t "common.continue"}}</button>
 </form>
-{{end}}<p class="aside"><a href="/login/enrol">Back</a></p>
+{{end}}<p class="aside"><a href="/login/enrol">{{t "common.back"}}</a></p>
 <script src="/static/digits.js" defer></script>
 {{end}}

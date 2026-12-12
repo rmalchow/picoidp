@@ -80,6 +80,7 @@ type userRow struct {
 	GivenName       string     `gorm:"column:given_name"`
 	FamilyName      string     `gorm:"column:family_name"`
 	CodeWindowUntil *time.Time `gorm:"column:code_window_until"`
+	Locale          *string    `gorm:"column:locale"`
 }
 
 func (userRow) TableName() string { return "users" }
@@ -122,6 +123,14 @@ func str(p *string) string {
 	return *p
 }
 
+// optional is v as a nullable column: nil for "".
+func optional(v string) *string {
+	if v == "" {
+		return nil
+	}
+	return &v
+}
+
 func boolOf(p *bool) bool { return p != nil && *p }
 
 func ptr[T any](v T) *T { return &v }
@@ -152,7 +161,7 @@ func (r objectRow) user(k userRow) User {
 		Email: str(r.Address), EmailKey: str(r.AddressKey), DisplayName: str(r.DisplayName), DisplayNameKey: str(r.DisplayKey),
 		GivenName: k.GivenName, FamilyName: k.FamilyName, Enabled: boolOf(r.Enabled),
 		ExpiresAt: utcPtr(r.ExpiresAt), ApprovedAt: utcPtr(r.ApprovedAt), EmailVerified: boolOf(r.EmailVerified),
-		CodeWindowUntil: utcPtr(k.CodeWindowUntil), CreatedAt: db.UTC(r.CreatedAt), UpdatedAt: db.UTC(r.UpdatedAt),
+		CodeWindowUntil: utcPtr(k.CodeWindowUntil), Locale: str(k.Locale), CreatedAt: db.UTC(r.CreatedAt), UpdatedAt: db.UTC(r.UpdatedAt),
 	}
 }
 
@@ -221,7 +230,7 @@ func loadFolders(q *gorm.DB) ([]Folder, error) {
 
 func loadUsers(q *gorm.DB) ([]User, error) {
 	var rows []userJoin
-	if err := q.Select("o.*, k.given_name, k.family_name, k.code_window_until").
+	if err := q.Select("o.*, k.given_name, k.family_name, k.code_window_until, k.locale").
 		Joins("JOIN users k ON k.id = o.id").Where("o.kind = ?", KindUserN).Find(&rows).Error; err != nil {
 		return nil, err
 	}
@@ -304,7 +313,7 @@ type signInJoin struct {
 // tables, holds. found is false when none matches.
 func SignInUser(tx *gorm.DB, passkey, cond string, args ...any) (u User, hasPassword, hasPasskey, found bool, err error) {
 	var rows []signInJoin
-	err = objects(tx).Select("o.*, k.given_name, k.family_name, k.code_window_until, "+
+	err = objects(tx).Select("o.*, k.given_name, k.family_name, k.code_window_until, k.locale, "+
 		"(k.password_hash IS NOT NULL) AS has_password, ("+passkey+") AS has_passkey").
 		Joins("JOIN users k ON k.id = o.id").Where("o.kind = ?", KindUserN).Where(cond, args...).
 		Limit(1).Find(&rows).Error
@@ -397,7 +406,7 @@ func lockObject(tx *gorm.DB, id uuid.UUID) (objectRow, error) {
 }
 
 func insertUser(tx *gorm.DB, u *User) error {
-	return insert(tx, userObject(u), &userRow{ID: u.ID, GivenName: u.GivenName, FamilyName: u.FamilyName, CodeWindowUntil: u.CodeWindowUntil})
+	return insert(tx, userObject(u), &userRow{ID: u.ID, GivenName: u.GivenName, FamilyName: u.FamilyName, CodeWindowUntil: u.CodeWindowUntil, Locale: optional(u.Locale)})
 }
 
 // lockAs is lockObject for an object of one kind: ErrNotFound for another kind.

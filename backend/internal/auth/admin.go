@@ -60,7 +60,7 @@ func (s *Service) DeletePassword(ctx context.Context, actor directory.Actor, use
 	if err != nil {
 		return err
 	}
-	s.SettingsChanged(u)
+	s.SettingsChanged(u, "")
 	return nil
 }
 
@@ -113,7 +113,7 @@ func (s *Service) RemoveSecondFactors(ctx context.Context, actor directory.Actor
 		return err
 	}
 	if removed {
-		s.SettingsChanged(u)
+		s.SettingsChanged(u, "")
 	}
 	return nil
 }

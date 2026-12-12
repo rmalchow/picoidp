@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
+	"gitlab.rand0m.me/share/idp/backend/internal/i18n"
 )
 
 const maxForm = 64 << 10
@@ -38,6 +39,7 @@ func discoveryDocument(issuer string) []byte {
 		"revocation_endpoint_auth_methods_supported":    auth,
 		"introspection_endpoint_auth_methods_supported": auth[:2],
 		"code_challenge_methods_supported":              []string{"S256"},
+		"ui_locales_supported":                          i18n.Offered,
 		"scopes_supported":                              knownScopes,
 		"claims_supported": []string{"sub", "iss", "aud", "exp", "iat", "auth_time", "nonce", "amr", "acr", "sid",
 			"name", "preferred_username", "given_name", "family_name", "picture", "email", "email_verified", "groups"},

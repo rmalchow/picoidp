@@ -35,7 +35,7 @@ func TestEnrolPages(t *testing.T) {
 		if code.Template != mail.Code {
 			t.Fatalf("last mail %s", code.Template)
 		}
-		resp = f.send(t, "POST", "/login/code", url.Values{"code": {code.Data["Code"]}}, []*http.Cookie{p})
+		resp = f.send(t, "POST", "/login/code", url.Values{"code": {field(code, "Code")}}, []*http.Cookie{p})
 		if resp.StatusCode != 303 || resp.Header.Get("Location") != "/login/enrol" {
 			t.Fatalf("confirm: %d %q", resp.StatusCode, resp.Header.Get("Location"))
 		}
@@ -147,7 +147,7 @@ func TestEnrolMailChoice(t *testing.T) {
 		if code.Template != mail.Code {
 			t.Fatalf("last mail %s", code.Template)
 		}
-		resp = f.send(t, "POST", "/login/code", url.Values{"code": {code.Data["Code"]}}, []*http.Cookie{p})
+		resp = f.send(t, "POST", "/login/code", url.Values{"code": {field(code, "Code")}}, []*http.Cookie{p})
 		c := sessionCookie(resp)
 		if resp.StatusCode != 303 || c == "" {
 			t.Fatalf("code: %d", resp.StatusCode)

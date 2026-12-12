@@ -1,14 +1,14 @@
 {{define "title"}}{{template "heading" .Enrol}} · {{.Theme.Wordmark}}{{end}}
-{{define "heading"}}{{if and .Passkey (not .TOTP) (not .Mail)}}Add a passkey{{else}}Set up two-step sign-in{{end}}{{end}}
+{{define "heading"}}{{if and .Passkey (not .TOTP) (not .Mail)}}{{t "common.add_passkey"}}{{else}}{{t "common.setup_two_step"}}{{end}}{{end}}
 {{define "content"}}{{with .Enrol}}
 <div class="headline"><span class="mark" aria-hidden="true">{{template "icon-shield-check"}}</span><h1>{{template "heading" .}}</h1></div>
 {{template "messages" $}}<form method="post" action="/login/enrol" class="choices">
-{{if .TOTP}}  <button type="submit" name="choice" value="totp">{{template "icon-smartphone"}} Add an authenticator app</button>
-{{end}}{{if .Passkey}}  <button type="submit" name="choice" value="passkey"{{if .TOTP}} class="secondary"{{end}}>{{template "icon-key-round"}} Add a passkey</button>
-{{end}}{{if .Mail}}  <button type="submit" name="choice" value="mail" class="link">Email me a code instead</button>
+{{if .TOTP}}  <button type="submit" name="choice" value="totp">{{template "icon-smartphone"}} {{t "common.add_totp"}}</button>
+{{end}}{{if .Passkey}}  <button type="submit" name="choice" value="passkey"{{if .TOTP}} class="secondary"{{end}}>{{template "icon-key-round"}} {{t "common.add_passkey"}}</button>
+{{end}}{{if .Mail}}  <button type="submit" name="choice" value="mail" class="link">{{t "enrol.mail"}}</button>
 {{end}}</form>
 {{if .Optional}}<form method="post" action="/login/enrol" class="aside">
-  <button type="submit" class="link">Skip, sign me in</button>
+  <button type="submit" class="link">{{t "enrol.skip"}}</button>
 </form>
-{{end}}<p class="aside"><a href="{{if .Locked}}{{with .Return}}{{.}}{{else}}/profile/{{end}}{{else}}{{back .Return .Forced .Another}}{{end}}">{{if .Optional}}Stop signing in{{else}}Cancel{{end}}</a></p>
+{{end}}<p class="aside"><a href="{{if .Locked}}{{with .Return}}{{.}}{{else}}/profile/{{end}}{{else}}{{back .Return .Forced .Another}}{{end}}">{{if .Optional}}{{t "enrol.stop"}}{{else}}{{t "common.cancel"}}{{end}}</a></p>
 {{end}}{{end}}

@@ -228,7 +228,7 @@ and the words are the easy part, so the words move out. (Mails are the opposite:
 ### 4. Choosing the language: the pick first
 
 The language is decided **where it is used**, not up front: `render` (and `requester()`, for the mails a
-request causes) call one helper, `h.lang(r, st)`, which reads the state as it is at that moment. Deciding it
+request causes) call one helper, `h.pageLang(r, st, ret)`, which reads the state as it is at that moment. Deciding it
 in the page middleware would be too early: for `/oauth2/authorize`, `/oauth2/consent` and `/oauth2/logout`
 `pageApp` returns no application, so `st.cur` is nil in the middleware and the handlers fill it later
 (`web/oidc.go`, the authorize, consent and RP-logout handlers); the consent page, "No access" and the RP sign-out
@@ -297,7 +297,11 @@ Under the card of every page but `/attributions`, one line:
 - The current language is text marked `aria-current`, the others are links: **no script and no form**, so the
   picker works on every page, including the pages that carry no script at all.
 - **The link** is the page's own address with `lang` set. For a page answering a GET: the request's path and
-  query with `lang` replaced. For a page answering a POST (a refused password re-renders the password page),
+  query with `lang` replaced, except for a GET that was **refused** (status 400 and up) or carries a
+  **`token`**: those are treated as a POST below. A refused request may carry an over-long value that the
+  page must not echo (request-limits Decision 7: `GET /oauth2/logout?client_id=` with 600 characters is
+  answered 400 and must not show them, not even in a link); `GET /signup/verify?token=…` carries the sign-up
+  secret, which never goes into a link. Found in implementation, when `limits_test.go` caught the echo. For a page answering a POST (a refused password re-renders the password page),
   only where a GET of the same path rebuilds the same page from nothing but the return target and the sign-in
   flow cookie. That holds for an allow-list, checked handler by handler:
 
@@ -365,7 +369,10 @@ Who writes it in D1, before My profile has a picker of its own (D2 adds `PATCH /
   and the next mail they may get (`signup-approved`, after an approver's decision) has no page to take a
   language from. `auth.CompleteSignUp(ctx, token)` takes no `Requester` today; it gains the page's language
   as a parameter, and `directory.UserInput` / `SignUpUser` gain `Locale` so the user is created with it in
-  the same insert.
+  the same insert. The confirm page carries its own language as a hidden field `lang` beside the token, so
+  that the account takes exactly the language the page was shown in, also when it was decided by
+  `ui_locales` of a return target the POST no longer sees; a POST without it (or with an unoffered value)
+  takes the language decided for the POST.
 
 Not written by `ui_locales` (the application's word, not the person's), nor by `Accept-Language`. Writing the
 browser's language at every first sign-in was considered and rejected: the stored language outranks

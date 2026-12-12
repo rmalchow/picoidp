@@ -40,6 +40,9 @@ type Config struct {
 	// that address and without a password, may receive sign-in codes while it is unverified
 	// (sign-in-by-code design.md Decision 3).
 	BootstrapEmail string
+	// DefaultLanguage is IDP_DEFAULT_LANGUAGE: the language of a mail whose recipient has none and
+	// that no page of theirs caused (i18n-sign-in design.md Decision 7); "" means "en".
+	DefaultLanguage string
 }
 
 // Requester is what a request tells about the browser: its address and user agent, the remembered
@@ -53,6 +56,13 @@ type Requester struct {
 	// Device is the device value a post carries (remember.js's field device, known-browser
 	// design.md): read when "Remember me" makes a remembered sign-in and at a resume; never logged.
 	Device string
+	// Lang is the language of the page the request came from (i18n-sign-in design.md Decision 7):
+	// a mail it causes to a user without a language of their own goes out in it; "" for a request
+	// from no page (the APIs), whose mails take the default language.
+	Lang string
+	// Picked is the language the browser picked on a page (the lang parameter or cookie), "" for
+	// none: a completed sign-in stores it as the user's language (Decision 6).
+	Picked string
 	// Retry is the resume page after a stale challenge (GET /login/resume?retry=1): a target the
 	// user already answered the account choice of for the remembered user does not ask again.
 	Retry bool
@@ -522,7 +532,13 @@ func (s *Service) completeLogin(ctx context.Context, u directory.User, stamp str
 		// network it came from known, or refreshes it: a resume reaches here only after passing
 		// the network check (known-browser design.md).
 		if !m.StepUp {
-			if err := tx.Model(&credential{}).Where("id = ?", u.ID).Update("last_sign_in_at", now).Error; err != nil {
+			cols := map[string]any{"last_sign_in_at": now}
+			// A language picked on the page becomes the user's (i18n-sign-in design.md Decision 6):
+			// not audited, updated_at left alone, like the last sign-in.
+			if requester.Picked != "" && requester.Picked != u.Locale {
+				cols["locale"] = requester.Picked
+			}
+			if err := tx.Model(&credential{}).Where("id = ?", u.ID).Updates(cols).Error; err != nil {
 				return err
 			}
 			if err := s.learnNetwork(tx, u.ID, requester.Addr, now); err != nil {

@@ -123,7 +123,7 @@ func TestPages(t *testing.T) {
 			s.mux.ServeHTTP(w, r)
 			return w.Result()
 		}
-		resp = withFlow("POST", "/login/code", url.Values{"code": {rec.sent[0].Data["Code"]}}, flow)
+		resp = withFlow("POST", "/login/code", url.Values{"code": {field(rec.sent[0], "Code")}}, flow)
 		if flow = cookieOf(resp, signInCookie); resp.Header.Get("Location") != "/login/password-new" || flow == nil {
 			t.Fatalf("code: %d %q", resp.StatusCode, resp.Header.Get("Location"))
 		}

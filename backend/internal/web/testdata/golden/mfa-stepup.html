@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" dir="ltr">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Confirm it's you · PicoIDP</title>
+<title>Confirm it&#39;s you · PicoIDP</title>
 <link rel="preload" href="/static/fonts/roboto-condensed-latin.8d230115.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/fonts/fonts.css">
 <link rel="stylesheet" href="/static/idp.css">
@@ -24,19 +24,19 @@
 </header>
 <main class="card">
 
-<div class="headline"><span class="mark" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg></span><h1>Confirm it's you</h1></div>
+<div class="headline"><span class="mark" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg></span><h1>Confirm it&#39;s you</h1></div>
 <p>This application requires two-step sign-in.</p>
 
 
 <form method="post" action="/login/mfa">
   <input type="hidden" name="method" value="totp">
   <input type="hidden" name="return" value="/oauth2/authorize?client_id=crm&amp;state=x">
-  <label><span>Code from your authenticator app<span class="visually-hidden">, 6 digits</span></span> <input class="code" name="code" placeholder="123456" autocomplete="one-time-code" inputmode="numeric" maxlength="7" required autofocus data-digits></label>
+  <label><span>Code from your authenticator app<span class="visually-hidden">, 6 digits</span></span> <input class="code" name="code" placeholder="123456" autocomplete="one-time-code" inputmode="numeric" maxlength="7" required autofocus data-digits data-digit-label="Digit {n} of {total}"></label>
   <button type="submit">Verify</button>
 </form>
 
 
-<form method="post" action="/login/mfa" class="passkey" data-passkey="{&#34;challenge&#34;:&#34;Y2hhbGxlbmdl&#34;,&#34;rpId&#34;:&#34;www.idp.acmealias.org&#34;}" hidden>
+<form method="post" action="/login/mfa" class="passkey" data-passkey="{&#34;challenge&#34;:&#34;Y2hhbGxlbmdl&#34;,&#34;rpId&#34;:&#34;www.idp.acmealias.org&#34;}" data-text-title="Use your passkey" data-text-sub="Your browser asks for it now." data-text-cancel="Cancel" data-text-error="No passkey was used." data-text-retry="Try again, or reload the page if this keeps happening." hidden>
   <input type="hidden" name="method" value="passkey">
   <input type="hidden" name="return" value="/oauth2/authorize?client_id=crm&amp;state=x">
   <input type="hidden" name="state" value="fixed-state">

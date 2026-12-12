@@ -38,26 +38,27 @@ func (s *Service) SendSignIn(ctx context.Context, actor directory.Actor, userID 
 // SendWelcome mails u that the account is ready and where to sign in (the bootstrap
 // administrator, a user an administrator created, "Send sign-in").
 func (s *Service) SendWelcome(u directory.User) {
-	s.mailUser(u, mail.Welcome, map[string]string{"Link": s.url("/login")})
+	s.mailUser(u, mail.Welcome, map[string]any{"Link": s.url("/login")}, "")
 }
 
 // SettingsChanged mails u that their sign-in settings changed (a password set or deleted, a
-// factor added, replaced or removed).
-func (s *Service) SettingsChanged(u directory.User) {
-	s.mailUser(u, mail.SignInChanged, nil)
+// factor added, replaced or removed); page is the language of the sign-in page that changed them,
+// "" for none.
+func (s *Service) SettingsChanged(u directory.User, page string) {
+	s.mailUser(u, mail.SignInChanged, nil, page)
 }
 
 // mailUser sends template to u in the background with Name, Username, Issuer and extra.
-func (s *Service) mailUser(u directory.User, template string, extra map[string]string) {
-	data := map[string]string{"Name": u.DisplayName, "Username": u.Username, "Issuer": s.cfg.BaseURL}
-	if data["Name"] == "" {
+func (s *Service) mailUser(u directory.User, template string, extra map[string]any, page string) {
+	data := map[string]any{"Name": u.DisplayName, "Username": u.Username, "Issuer": s.cfg.BaseURL}
+	if u.DisplayName == "" {
 		data["Name"] = u.Username
 	}
 	for k, v := range extra {
 		data[k] = v
 	}
 	s.mailer.Go(func(ctx context.Context) {
-		if err := s.mailer.Send(ctx, mail.Message{To: u.Email, Template: template, Data: data}); err != nil {
+		if err := s.mailer.Send(ctx, mail.Message{To: u.Email, Template: template, Lang: s.mailLang(u, page), Data: data}); err != nil {
 			s.log.Error("mail not sent", "template", template, "user_id", u.ID, "error", err)
 			return
 		}

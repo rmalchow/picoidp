@@ -32,7 +32,15 @@ real emails; later, "Forgot your password?" for your own account (your address i
 ## What the idp sends
 
 All messages are plain text from templates embedded in the binary (they cannot be customised
-without rebuilding). Every message names the issuer (`IDP_BASE_URL`).
+without rebuilding), one set per language: English and German. Every message names the issuer
+(`IDP_BASE_URL`). The table shows the English subjects.
+
+**Which language a mail takes:** the recipient's own language when they have one (set when they sign
+in after picking a language on the sign-in pages, or when they sign up); otherwise the language of the
+page that caused the mail, when the recipient caused it themselves (a code they asked for, the
+sign-up mail, a password set while signing in); otherwise `IDP_DEFAULT_LANGUAGE`. An approver is mailed in their
+own language, never the requester's. Dates are written in the mail's language, always in UTC
+("31 January 2027, 12:00 UTC", "31. Januar 2027, 12:00 UTC").
 
 | Template | Subject | Sent when | To |
 |---|---|---|---|

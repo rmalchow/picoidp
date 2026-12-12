@@ -113,6 +113,9 @@ body {
 }
 /* The sign-in card in the middle of the space below the bar; a wide page (attributions) at its top. */
 body.auth > .card { margin-block: auto; }
+/* With the language picker below it, the card and the picker are centred together. */
+body.auth > .card:has(+ .languages) { margin-block-end: 0; }
+body.auth > .languages { margin-block-end: auto; }
 
 /* The top bar: the apps' (frontend/projects/kit/src/top-bar.ts, brand-mark.ts, user-menu.ts), drawn
    again from the same tokens (one-top-bar): opaque, full width, the brand left, the account menu right. */
@@ -188,7 +191,7 @@ body.auth > .card { margin-block: auto; }
 .avatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .caret { width: 0.9em; height: 0.9em; color: var(--color-text-muted); }
 .menu {
-  position: absolute; top: calc(100% + var(--space-2)); right: 0; z-index: 40;
+  position: absolute; top: calc(100% + var(--space-2)); inset-inline-end: 0; z-index: 40;
   min-width: 13rem; max-width: calc(100vw - 2 * var(--space-3)); padding: var(--space-1);
   background: var(--color-surface-raised); border: 1px solid var(--color-border);
   border-radius: var(--radius-l); box-shadow: var(--shadow-pop);
@@ -294,6 +297,16 @@ a:hover { text-decoration-thickness: 2px; }
   font-size: var(--font-size-s);
 }
 .aside a { text-decoration: none; font-weight: 500; }
+/* The language picker: one wrapping line under the card, muted; the page's own language unlinked
+   (i18n-sign-in design.md Decision 5). */
+.languages {
+  display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-1) var(--space-3);
+  width: calc(100% - 2 * var(--page-pad)); max-width: 25rem; margin: var(--space-4) auto 0;
+  font-size: var(--font-size-s); color: var(--color-text-muted);
+}
+.languages a { color: inherit; text-decoration: none; }
+.languages a:hover, .languages a:focus-visible { color: var(--color-link); text-decoration: underline; }
+.languages [aria-current] { font-weight: 500; color: var(--color-text); }
 .aside a:hover { text-decoration: underline; }
 /* A post that reads as a link ("Forgot your password?" starts a mail code: not a GET). */
 .aside button.link, .choices button.link {
@@ -369,7 +382,7 @@ a:focus-visible { border-radius: var(--radius-s); }
    is two such fields of four, joined by a dash (mail-code-format design.md). */
 input.code {
   height: 3.25rem;
-  padding-left: calc(var(--space-3) + 0.4em);
+  padding-inline-start: calc(var(--space-3) + 0.4em);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 1.5rem;
   letter-spacing: 0.4em;
@@ -443,7 +456,7 @@ label > span .icon { color: var(--color-text-muted); }
   padding: var(--space-3);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-l);
-  text-align: left;
+  text-align: start;
 }
 .who .avatar { width: 2.5rem; height: 2.5rem; font-size: var(--font-size-m); }
 .who > span:last-child { min-width: 0; overflow-wrap: anywhere; }
@@ -468,7 +481,7 @@ label > span .icon { color: var(--color-text-muted); }
   font-weight: 400; letter-spacing: normal; color: var(--color-text); background: none;
 }
 .remembered button.who:hover { background: var(--color-surface-hover); }
-.remembered button.who > .icon { margin-left: auto; color: var(--color-text-muted); }
+.remembered button.who > .icon { margin-inline-start: auto; color: var(--color-text-muted); }
 .remembered button.forget {
   width: 2.75rem; height: 100%; margin: 0; padding: 0;
   color: var(--color-text-muted); background: none; border: none; border-radius: var(--radius-l);
@@ -622,10 +635,10 @@ body.backdrop {
 body.doc > .card { max-width: 64rem; }
 .doc code { font-size: var(--font-size-s); }
 .credits { width: 100%; border-collapse: collapse; margin-bottom: var(--space-4); font-size: var(--font-size-s); }
-.credits th, .credits td { padding: var(--space-2); border-bottom: 1px solid var(--color-border); text-align: left; vertical-align: top; }
+.credits th, .credits td { padding: var(--space-2); border-bottom: 1px solid var(--color-border); text-align: start; vertical-align: top; }
 .credits th { color: var(--color-text-muted); font-weight: 600; }
 .credits td.logo { white-space: nowrap; }
-.credits td.logo img { width: 1.5rem; height: 1.5rem; vertical-align: middle; margin-right: var(--space-1); }
+.credits td.logo img { width: 1.5rem; height: 1.5rem; vertical-align: middle; margin-inline-end: var(--space-1); }
 /* Names break only between words; URLs and long credits anywhere. */
 .credits td:not(.logo) { overflow-wrap: anywhere; }
 .doc details { margin: var(--space-2) 0 var(--space-4); }

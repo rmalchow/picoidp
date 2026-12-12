@@ -6,6 +6,7 @@ import (
 	"net/url"
 
 	"gitlab.rand0m.me/share/idp/backend/internal/auth"
+	"gitlab.rand0m.me/share/idp/backend/internal/i18n"
 	"gitlab.rand0m.me/share/idp/backend/internal/oidc"
 )
 
@@ -13,7 +14,7 @@ import (
 // a valid pending sign-in, with its factors and fresh passkey options; without one, the step-up
 // of the session for the return target ret ("" when none was given); else it sends the browser
 // to /login.
-func (h *handler) renderMFA(w http.ResponseWriter, r *http.Request, st *state, status int, msg, ret string) {
+func (h *handler) renderMFA(w http.ResponseWriter, r *http.Request, st *state, status int, msg i18n.Message, ret string) {
 	p, err := h.auth.PendingSignIn(r.Context(), flowOf(r))
 	switch {
 	case errors.Is(err, auth.ErrPendingInvalid):
@@ -28,11 +29,11 @@ func (h *handler) renderMFA(w http.ResponseWriter, r *http.Request, st *state, s
 // requirer names who requires a factor of a return target, on the second-factor page and the
 // sign-in page: the administration for the built-in admin client's authorization request (the
 // admin entry, in both layouts), the application otherwise.
-func requirer(ret string) string {
+func requirer(ret string) i18n.Text {
 	if authorizeClient(ret) == oidc.AdminClientSlug {
-		return "The administration"
+		return i18n.Of(i18n.AppAdministration)
 	}
-	return "This application"
+	return i18n.Of(i18n.AppThis)
 }
 
 // stepUpTarget decides the step-up for the return target ret: ok when the page is to be served;
@@ -64,7 +65,7 @@ func (h *handler) stepUpTarget(w http.ResponseWriter, r *http.Request, st *state
 
 // renderStepUp renders the step-up page for ret: the factors of the user that would meet what it
 // demands. Where the user has none, the target itself says what is missing.
-func (h *handler) renderStepUp(w http.ResponseWriter, r *http.Request, st *state, status int, msg, ret string) {
+func (h *handler) renderStepUp(w http.ResponseWriter, r *http.Request, st *state, status int, msg i18n.Message, ret string) {
 	target, ok := h.stepUpTarget(w, r, st, ret)
 	if !ok {
 		return
@@ -85,8 +86,8 @@ func (h *handler) renderStepUp(w http.ResponseWriter, r *http.Request, st *state
 
 // codeField is the input an error of the second-factor page is about: the code field, after a
 // refused code (an authenticator or recovery code); none after a refused passkey.
-func codeField(r *http.Request, msg string) string {
-	if msg == "" || r.PostFormValue("method") == "passkey" {
+func codeField(r *http.Request, msg i18n.Message) string {
+	if msg == nil || r.PostFormValue("method") == "passkey" {
 		return ""
 	}
 	return "code"
@@ -102,7 +103,7 @@ func useRecovery(r *http.Request, p auth.Pending) bool {
 }
 
 func (h *handler) mfaForm(w http.ResponseWriter, r *http.Request, st *state) {
-	h.renderMFA(w, r, st, http.StatusOK, "", r.URL.Query().Get("return"))
+	h.renderMFA(w, r, st, http.StatusOK, nil, r.URL.Query().Get("return"))
 }
 
 // mfa is POST /login/mfa: the factor of a valid pending sign-in; without one, of the step-up for
@@ -122,7 +123,7 @@ func (h *handler) mfa(w http.ResponseWriter, r *http.Request, st *state) {
 			h.throttled(w, r, st, th.RetryAfter)
 			return
 		case errors.Is(err, auth.ErrWrongCode):
-			h.renderMFA(w, r, st, http.StatusUnauthorized, msgWrongFactor, "")
+			h.renderMFA(w, r, st, http.StatusUnauthorized, i18n.MsgWrongFactor, "")
 			return
 		case err != nil:
 			h.fail(w, r, err)
@@ -149,7 +150,7 @@ func (h *handler) stepUp(w http.ResponseWriter, r *http.Request, st *state, f au
 	case errors.As(err, &th):
 		h.throttled(w, r, st, th.RetryAfter)
 	case errors.Is(err, auth.ErrWrongCode):
-		h.renderStepUp(w, r, st, http.StatusUnauthorized, msgWrongFactor, ret)
+		h.renderStepUp(w, r, st, http.StatusUnauthorized, i18n.MsgWrongFactor, ret)
 	case err != nil:
 		h.fail(w, r, err)
 	default:
@@ -168,7 +169,7 @@ func (h *handler) passkeyLogin(w http.ResponseWriter, r *http.Request, st *state
 		h.throttled(w, r, st, th.RetryAfter)
 	case errors.Is(err, auth.ErrWrongCode):
 		// The page as it was: the name page (no card), a forced sign-in stays forced, "Another account" keeps Back.
-		v := &view{st: st, Error: msgPasskeyFailed, Return: ret, Forced: r.PostForm.Get("prompt") == "login", Other: true}
+		v := &view{st: st, Error: i18n.MsgPasskeyFailed, Return: ret, Forced: r.PostForm.Get("prompt") == "login", Other: true}
 		v.Another = v.Forced && r.PostForm.Get("another") == "1"
 		h.renderLogin(w, r, http.StatusUnauthorized, v)
 	case err != nil:

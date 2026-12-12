@@ -17,29 +17,28 @@ import (
 	"github.com/google/uuid"
 
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
+	"gitlab.rand0m.me/share/idp/backend/internal/i18n"
 )
 
-// The built-in look's texts, shown where no theme sets them.
-const (
-	builtinWordmark = "PicoIDP"
-	builtinHeading  = "Sign in"
-)
+// The built-in look's wordmark, shown where no theme sets one, in every language; the built-in
+// heading is the catalog's (i18n-sign-in design.md Decision 9).
+const builtinWordmark = "PicoIDP"
 
 // pageTheme is what the templates show of the merged theme (login-theming design.md Decision 6).
 type pageTheme struct {
-	Wordmark     string // never empty: the theme's, else "PicoIDP"; the title and the logo's text alternative
-	WordmarkText string // the theme's own wordmark, shown as text beside the logo; "" when the theme sets none
-	Heading      string // never empty: the theme's, else "Sign in"
-	Message      string // "" for none
-	Logo         string // "/theme/{key}/logo?v=…", "" for none
-	CSS          string // "/theme/{key}.css?v=…", "" when the merged theme has no accent, background or font of its own
-	FontPreload  string // the head font's latin slice under /static/fonts/, preloaded (theme-fonts)
-	Accent       bool   // body class "accent"
-	Backdrop     bool   // body class "backdrop"
+	Wordmark     string    // never empty: the theme's, else "PicoIDP"; the title and the logo's text alternative
+	WordmarkText string    // the theme's own wordmark, shown as text beside the logo; "" when the theme sets none
+	Heading      i18n.Text // never empty: the theme's as written, else the catalog's "Sign in"
+	Message      string    // "" for none
+	Logo         string    // "/theme/{key}/logo?v=…", "" for none
+	CSS          string    // "/theme/{key}.css?v=…", "" when the merged theme has no accent, background or font of its own
+	FontPreload  string    // the head font's latin slice under /static/fonts/, preloaded (theme-fonts)
+	Accent       bool      // body class "accent"
+	Backdrop     bool      // body class "backdrop"
 }
 
 func builtinTheme() pageTheme {
-	return pageTheme{Wordmark: builtinWordmark, Heading: builtinHeading, FontPreload: fontPreload[""]}
+	return pageTheme{Wordmark: builtinWordmark, Heading: i18n.Of(i18n.LoginHeading), FontPreload: fontPreload[""]}
 }
 
 // themeKey spells a settings id in a theme URL: "default" for the default's.
@@ -270,7 +269,7 @@ func (m mergedTheme) page() pageTheme {
 		p.Wordmark, p.WordmarkText = m.wordmark, m.wordmark
 	}
 	if m.heading != "" {
-		p.Heading = m.heading
+		p.Heading = i18n.Plain(m.heading)
 	}
 	p.Message, p.Logo = m.message, m.logoURL()
 	p.Accent, p.Backdrop = m.accent != "", m.backgroundDigest != ""
@@ -375,9 +374,9 @@ func (h *handler) clientBand(r *http.Request, v *view) *clientBand {
 	if !ok || c.ID == directory.AdminClientID {
 		return nil
 	}
-	b := &clientBand{Lead: "Signing in to", Name: c.Name}
+	b := &clientBand{Lead: i18n.BandSigningIn, Name: c.Name}
 	if strings.HasPrefix(r.URL.Path, "/signup") {
-		b.Lead = "Creating an account for"
+		b.Lead = i18n.BandCreatingAccount
 	}
 	if u := clientLogoURL(c.ID, c.Logo); u != nil {
 		b.Logo = *u

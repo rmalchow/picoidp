@@ -423,7 +423,7 @@ func TestAdminAPI(t *testing.T) {
 
 		// Credentials: "Send sign-in" is audited with carol as actor and mails no secret.
 		resp = f.req("POST", h, "/api/users/"+f.alice.ID.String()+"/sign-in-mail", nil, carol)
-		if b := body(resp); resp.StatusCode != 202 || len(f.mail.sent) != 1 || f.mail.sent[0].Data["Code"] != "" {
+		if b := body(resp); resp.StatusCode != 202 || len(f.mail.sent) != 1 || field(f.mail.sent[0], "Code") != "" {
 			t.Errorf("send sign-in: %d %s, %d mails", resp.StatusCode, b, len(f.mail.sent))
 		}
 		ev = directory.AuditEvent{}

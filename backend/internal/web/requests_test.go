@@ -82,7 +82,7 @@ func TestMembershipRequestsAPI(t *testing.T) {
 			t.Errorf("request mails: %+v", f.mail.sent)
 		}
 		for _, m := range f.mail.sent {
-			for _, v := range m.Data {
+			for _, v := range texts(m) {
 				if strings.Contains(v, "nights") {
 					t.Errorf("reason mailed: %+v", m)
 				}
@@ -159,7 +159,7 @@ func TestMembershipRequestsAPI(t *testing.T) {
 		}
 		var declined int
 		for _, m := range f.mail.sent {
-			if m.Template == "membership-decided" && m.Data["Outcome"] == "declined" {
+			if m.Template == "membership-decided" && field(m, "Outcome") == "declined" {
 				declined++
 			}
 		}

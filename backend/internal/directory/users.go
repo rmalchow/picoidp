@@ -21,6 +21,7 @@ type UserInput struct {
 	FamilyName  string
 	Enabled     bool
 	ExpiresAt   *time.Time // nil: never
+	Locale      string     // the user's language, "" for none; only sign-up sets one
 }
 
 // UserPatch changes the non-nil fields and ExpiresAt when set; set to null it means "never".
@@ -102,7 +103,7 @@ func newUser(id, folderID uuid.UUID, in UserInput) (User, error) {
 		ID: id, FolderID: folderID,
 		Username: in.Username, UsernameKey: db.Key(in.Username), Email: in.Email, EmailKey: db.Key(in.Email),
 		DisplayName: in.DisplayName, DisplayNameKey: db.Key(in.DisplayName), GivenName: in.GivenName, FamilyName: in.FamilyName,
-		Enabled: in.Enabled, ExpiresAt: utcPtr(in.ExpiresAt),
+		Enabled: in.Enabled, ExpiresAt: utcPtr(in.ExpiresAt), Locale: in.Locale,
 	}, nil
 }
 

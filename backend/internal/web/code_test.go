@@ -39,10 +39,10 @@ func (s *site) lastCode(t *testing.T) string {
 		t.Fatal("no mail sent")
 	}
 	m := s.mail.sent[len(s.mail.sent)-1]
-	if m.Template != mail.Code || len(m.Data["Code"]) != 9 {
+	if m.Template != mail.Code || len(field(m, "Code")) != 9 {
 		t.Fatalf("last mail: %s", m.Template)
 	}
-	return m.Data["Code"]
+	return field(m, "Code")
 }
 
 // toCodeStep checks that resp continues the flow at "Check your email" and returns the flow cookie.

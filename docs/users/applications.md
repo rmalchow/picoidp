@@ -397,6 +397,16 @@ For a client with **Implicit consent** off:
   consent does not cover the token's scopes (they revoked it, or the client was switched to ask). An
   access token the application checks on its own stays valid until it expires (5 minutes by default).
 
+### Language: `ui_locales`
+
+An application may ask for the language of the sign-in pages with `ui_locales` (OpenID Connect), a
+space-separated list of language tags in order of preference, on the authorization request and on
+`/oauth2/logout`. The idp takes the first tag it offers (`ui_locales=de-AT fr` gives German,
+`gsw en` too); a tag it does not offer, or a malformed one, is skipped, and a list it offers nothing
+of is ignored, never an error. The offered languages are listed in the discovery document as
+`ui_locales_supported` (`["en", "de"]`). A language the user picked on the sign-in pages comes first;
+the application's hint comes before the user's own language and the browser's.
+
 ## The built-in admin client
 
 When the operator runs the admin app on its own address, the idp has a built-in client `idp-admin` that

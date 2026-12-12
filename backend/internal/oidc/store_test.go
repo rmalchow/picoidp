@@ -39,7 +39,7 @@ var lastCode string
 
 func (nomail) Go(job func(context.Context)) { job(context.Background()) }
 func (nomail) Send(_ context.Context, m mail.Message) error {
-	if c := m.Data["Code"]; c != "" {
+	if c := field(m, "Code"); c != "" {
 		lastCode = c
 	}
 	return nil

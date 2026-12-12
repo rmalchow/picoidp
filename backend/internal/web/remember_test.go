@@ -552,7 +552,7 @@ func TestRememberMoreFlows(t *testing.T) {
 			t.Fatalf("carl: %s", loc)
 		}
 		sent := f.mail.sent
-		resp = b.send("POST", "/login/code", url.Values{"code": {sent[len(sent)-1].Data["Code"]}})
+		resp = b.send("POST", "/login/code", url.Values{"code": {field(sent[len(sent)-1], "Code")}})
 		if loc := resp.Header.Get("Location"); loc != "/login/password-new" {
 			t.Fatalf("code: %s", loc)
 		}

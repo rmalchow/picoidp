@@ -14,8 +14,8 @@ share one top bar: the logo on the left (on a phone the logo alone), and once si
 | Field | Where it shows | Rules |
 |---|---|---|
 | Wordmark | Every page title (`Sign in · ACME`), the top bar logo's text alternative, and text beside the logo in the top bar (not on a phone). The default theme's wordmark also shows in the apps' top bar | Plain text, one line, at most 40 characters |
-| Heading | Replaces "Sign in" on the sign-in page | Plain text, one line, at most 80 characters |
-| Message | Under the heading on the sign-in page, line breaks kept | Plain text, at most 500 characters |
+| Heading | Replaces "Sign in" on the sign-in page. Shown as written in every language: leave it empty to keep the built-in heading, which follows the page's language | Plain text, one line, at most 80 characters |
+| Message | Under the heading on the sign-in page, line breaks kept; shown as written in every language | Plain text, at most 500 characters |
 | Accent | Buttons, links and the focus ring; lighter and darker shades are derived from it. The default theme's accent also colours My profile and the administration (from their next load) | `#` and six hex digits; any colour |
 | Font | The text of every page: **Roboto Condensed** (the built-in font) or **Noto Sans**, wider and rounder. The default theme's font is also the apps' | One of the two |
 | Logo | The top bar, in place of the built-in logo, at most 2rem high and 10rem wide; in dark mode on a light plate. The default theme's logo also heads the apps' top bar. My apps and the admin Overview show the client's own [logo](/docs/users/applications/#logo) instead | PNG, JPEG or WebP, upload ≤ 2 MiB; scaled down to fit 512 × 128 |

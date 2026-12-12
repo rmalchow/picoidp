@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"gitlab.rand0m.me/share/idp/backend/internal/i18n"
 	"gitlab.rand0m.me/share/idp/backend/internal/kek"
 	"gitlab.rand0m.me/share/idp/backend/internal/oidc"
 )
@@ -27,7 +28,6 @@ const (
 	adminFlowPurpose = "idp/admin-flow"
 	adminDefault     = "/admin/"
 	adminEntry       = "/admin/login"
-	msgAdminFailed   = "Signing in to the administration failed."
 	restartMark      = ".r"
 )
 
@@ -62,6 +62,7 @@ func (h *handler) plain(fn http.HandlerFunc) http.Handler {
 		hd.Set("X-Content-Type-Options", "nosniff")
 		hd.Set("Content-Security-Policy", csp)
 		readForm(w, r)
+		setPick(w, r)
 		fn(w, r)
 	})
 }
@@ -84,7 +85,7 @@ func (h *handler) adminGate(w http.ResponseWriter, r *http.Request) bool {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Content-Security-Policy", csp)
 		self := r.URL.RequestURI()
-		h.render(w, r, http.StatusOK, "notice", &view{Notice: "Opening the administration…", Link: self, LinkText: "Continue", Refresh: self})
+		h.render(w, r, http.StatusOK, "notice", &view{Notice: i18n.MsgAdminOpening, Link: self, LinkText: i18n.LinkContinue, Refresh: self})
 		return false
 	}
 	// The whole path with its query, so that a deep link keeps its filters (review L8).
@@ -126,7 +127,7 @@ func (h *handler) adminLogin(w http.ResponseWriter, r *http.Request) {
 func (h *handler) adminCallback(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	failed := func() {
-		h.render(w, r, http.StatusBadRequest, "notice", &view{Notice: msgAdminFailed, Link: adminEntry + "?return=" + adminDefault, LinkText: "Try again"})
+		h.render(w, r, http.StatusBadRequest, "notice", &view{Notice: i18n.MsgAdminFailed, Link: adminEntry + "?return=" + adminDefault, LinkText: i18n.LinkTryAgain})
 	}
 	if q.Has("error") || q.Get("iss") != h.baseURL {
 		failed()

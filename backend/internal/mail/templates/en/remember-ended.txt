@@ -1,8 +1,8 @@
 {{define "subject"}}A browser on {{.Issuer}} no longer remembers you{{end}}
 {{define "body"}}Hi {{.Name}},
 
-A browser ({{.Browser}}) has remembered your account "{{.Username}}"
-on {{.Issuer}} since {{.Made}}. On {{.At}} it tried
+A browser ({{if .Browser}}{{.Browser}}{{else}}a browser{{end}}{{with .System}} on {{.}}{{end}}) has remembered your account "{{.Username}}"
+on {{.Issuer}} since {{date .Made}}. On {{date .At}} it tried
 to continue without a password, but the computer or the network it
 came from looked different from before. To keep things safe, that
 browser no longer remembers you and asks you to sign in again.

@@ -11,13 +11,8 @@ import (
 
 	"gitlab.rand0m.me/share/idp/backend/internal/auth"
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
+	"gitlab.rand0m.me/share/idp/backend/internal/i18n"
 	"gitlab.rand0m.me/share/idp/backend/internal/oidc"
-)
-
-const (
-	msgBadAuthorize  = "This sign-in link is invalid."
-	msgReturnTooLong = "This sign-in link is too long. Go back to the application and start again."
-	msgBadLogout     = "This sign-out link is invalid."
 )
 
 // authorize is GET /oauth2/authorize: every protocol decision is oidc's (design.md Decision 6). It
@@ -63,7 +58,7 @@ func (h *handler) consent(w http.ResponseWriter, r *http.Request, st *state) {
 	st.ret = res.Request
 	switch {
 	case errors.Is(err, oidc.ErrConsentForm):
-		h.notice(w, r, st, http.StatusForbidden, msgFormExpired)
+		h.notice(w, r, st, http.StatusForbidden, i18n.MsgFormExpired)
 	case err != nil:
 		h.fail(w, r, err)
 	default:
@@ -81,14 +76,17 @@ type consentView struct {
 
 // consentRow is one row of the consent page: its scope (for the icon), its words, and what assistive
 // technology reads.
-type consentRow struct{ Scope, Word, Label string }
+type consentRow struct {
+	Scope       string
+	Word, Label i18n.Key
+}
 
 // consentRows are the rows of the consent page, in the order of the scopes (oidc's), openid without one.
 var consentRows = map[string]consentRow{
-	"profile":        {"profile", "Name", "Name, username and picture"},
-	"email":          {"email", "Email", "Email"},
-	"groups":         {"groups", "Groups", "Groups"},
-	"offline_access": {"offline_access", "Stay signed in", "Stay signed in while you are away"},
+	"profile":        {"profile", i18n.ScopeProfile, i18n.ScopeProfileLabel},
+	"email":          {"email", i18n.ScopeEmail, i18n.ScopeEmail},
+	"groups":         {"groups", i18n.ScopeGroups, i18n.ScopeGroups},
+	"offline_access": {"offline_access", i18n.ScopeOffline, i18n.ScopeOfflineLabel},
 }
 
 // answerAuthorization renders the answer to an authorization request: of GET /oauth2/authorize, or
@@ -96,7 +94,7 @@ var consentRows = map[string]consentRow{
 func (h *handler) answerAuthorization(w http.ResponseWriter, r *http.Request, st *state, res oidc.Result) {
 	switch res.Outcome {
 	case oidc.Invalid:
-		h.notice(w, r, st, http.StatusBadRequest, msgBadAuthorize)
+		h.notice(w, r, st, http.StatusBadRequest, i18n.MsgBadAuthorize)
 	case oidc.SignIn:
 		if res.Forced {
 			// No card and no resume: the user proves a factor now (remember-me design.md Decision 12).
@@ -115,10 +113,10 @@ func (h *handler) answerAuthorization(w http.ResponseWriter, r *http.Request, st
 		}
 		// What to add is the next page's choice, not a sentence here (sign-in-pages-situation).
 		v := &view{st: st, Return: res.URL,
-			Notice: res.ClientName + " requires two-step sign-in.",
-			Link:   enrolLink(auth.EnrolSecondFactor, res.URL), LinkText: "Set up two-step sign-in"}
+			Notice: i18n.M(i18n.MsgRequiresTwoStep, "app", res.ClientName),
+			Link:   enrolLink(auth.EnrolSecondFactor, res.URL), LinkText: i18n.LinkSetUpTwoStep}
 		if res.Passkey {
-			v.Notice, v.Link, v.LinkText = res.ClientName+" requires a passkey.", enrolLink(auth.EnrolPasskey, res.URL), "Add a passkey"
+			v.Notice, v.Link, v.LinkText = i18n.M(i18n.MsgRequiresPasskey, "app", res.ClientName), enrolLink(auth.EnrolPasskey, res.URL), i18n.LinkAddPasskey
 			if req.MailFallback {
 				// The chooser: a passkey, and "Email me a code instead" for a user holding nothing
 				// that counts, as a fresh sign-in would offer.
@@ -133,8 +131,8 @@ func (h *handler) answerAuthorization(w http.ResponseWriter, r *http.Request, st
 		// Signing out of this client only, back to its sign-in page, where another account can be used.
 		// The page shows the account refused instead of telling (sign-in-pages-situation design.md Decision 6).
 		h.render(w, r, http.StatusForbidden, "notice", &view{st: st, Return: res.URL, Denied: true,
-			Notice: "No access to " + res.ClientName,
-			Link:   "/logout?return=" + url.QueryEscape(res.URL), LinkText: "Sign out"})
+			Notice: i18n.M(i18n.MsgNoAccess, "app", res.ClientName),
+			Link:   "/logout?return=" + url.QueryEscape(res.URL), LinkText: i18n.LinkSignOut})
 	case oidc.Consent:
 		cv := &consentView{Client: res.ClientName, Form: res.Form}
 		for _, sc := range res.Scopes {
@@ -168,7 +166,7 @@ func (h *handler) rpLogout(w http.ResponseWriter, r *http.Request, st *state) {
 	if len(clientID) > directory.MaxSlug || len(after) > directory.MaxURILen || len(state) > oidc.MaxState {
 		// Longer than any registered value can be: refused before anything is checked or looked
 		// up, and never written back into the confirmation form (request-limits Decision 7).
-		h.render(w, r, http.StatusBadRequest, "notice", &view{st: st, Notice: msgBadLogout, client: new(string)})
+		h.render(w, r, http.StatusBadRequest, "notice", &view{st: st, Notice: i18n.MsgBadLogout, client: new(string)})
 		return
 	}
 	// 1. Which client, and which session?
@@ -177,7 +175,7 @@ func (h *handler) rpLogout(w http.ResponseWriter, r *http.Request, st *state) {
 		aud, hsid, err := h.oidc.LogoutHint(r.Context(), hint)
 		if errors.Is(err, oidc.ErrInvalidToken) || (err == nil && clientID != "" && clientID != aud) {
 			// Nothing verified names the client: the default theme.
-			h.render(w, r, http.StatusBadRequest, "notice", &view{st: st, Notice: msgBadLogout, client: new(string)})
+			h.render(w, r, http.StatusBadRequest, "notice", &view{st: st, Notice: i18n.MsgBadLogout, client: new(string)})
 			return
 		} else if err != nil {
 			h.fail(w, r, err)
@@ -192,7 +190,7 @@ func (h *handler) rpLogout(w http.ResponseWriter, r *http.Request, st *state) {
 	if after != "" {
 		c, err := h.dir.ClientBySlug(r.Context(), clientID)
 		if errors.Is(err, directory.ErrNotFound) || (err == nil && !slices.Contains(c.PostLogoutURIs, after)) {
-			h.render(w, r, http.StatusBadRequest, "notice", &view{st: st, Notice: msgBadLogout, client: themed})
+			h.render(w, r, http.StatusBadRequest, "notice", &view{st: st, Notice: i18n.MsgBadLogout, client: themed})
 			return
 		} else if err != nil {
 			h.fail(w, r, err)
@@ -242,7 +240,12 @@ func (h *handler) rpLogout(w http.ResponseWriter, r *http.Request, st *state) {
 				hidden[k] = v
 			}
 		}
-		h.render(w, r, http.StatusOK, "logout", &view{st: st, Action: "/oauth2/logout", Hidden: hidden, client: themed, Leaving: c.Name})
+		// The confirmation keeps the language hint, reduced to the language it matched
+		// (i18n-sign-in design.md Decision 8).
+		if l, ok := i18n.MatchEach(get("ui_locales")); ok {
+			hidden["ui_locales"] = l
+		}
+		h.render(w, r, http.StatusOK, "logout", &view{st: st, Action: "/oauth2/logout", Hidden: hidden, client: themed, Leaving: i18n.Plain(c.Name)})
 		return
 	}
 	if r.PostFormValue("cancel") != "" {
@@ -251,7 +254,7 @@ func (h *handler) rpLogout(w http.ResponseWriter, r *http.Request, st *state) {
 		return
 	}
 	if !csrfOK(r, st.cookie) {
-		h.notice(w, r, st, http.StatusForbidden, msgFormExpired)
+		h.notice(w, r, st, http.StatusForbidden, i18n.MsgFormExpired)
 		return
 	}
 	// 5. End: the session and every sign-in made in it; the browser's other sessions stay.
