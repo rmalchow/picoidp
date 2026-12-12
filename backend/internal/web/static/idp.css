@@ -149,7 +149,7 @@ body.auth > .card { margin-block: auto; }
 .brand-logo:not(.builtin) { padding: var(--logo-plate-padding); border-radius: var(--radius-m); background: var(--logo-plate); }
 /* The built-in logo (docs/brand/builtin-logo.svg), inline in currentColor: the link shade of the accent,
    which keeps 3:1 against the bar in both schemes (builtin-logo design.md Decision 3). */
-.brand-logo.builtin { color: var(--color-link); height: 1.5rem; aspect-ratio: 1; }
+.brand-logo.builtin { color: var(--color-link); height: 1.5rem; aspect-ratio: 3 / 2; }
 .wordmark { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* The account menu: a <details>, so that it opens without script. */

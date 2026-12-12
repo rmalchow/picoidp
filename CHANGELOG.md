@@ -6,6 +6,20 @@ All notable changes to PicoIDP are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Last sign-in and last use.** The admin app's Users list has a "Last sign-in" column, and a user's Sign-in
+  section shows the last sign-in and when the authenticator app and the passkeys were last used. My profile shows
+  when the authenticator app was last used, as it already did for passkeys. A step-up, a request on a session or
+  an application refreshing its tokens is not a sign-in. Sign-ins before the upgrade are not known: everyone
+  starts as "never". The database gains one column (migration 00009).
+
+### Changed
+
+- **The logo is wider**: the lanyard card is now 3:2 with a slightly wider slot, in the sign-in pages' and the
+  apps' top bars and in the documentation. The browser tab icon stays square. `docs/brand/` gains usage guidelines
+  (`README.md`, `guidelines.html`) and a big "hello!" card for welcome screens and slides.
+
 ## [0.5.3] - 2026-12-12
 
 ### Changed
