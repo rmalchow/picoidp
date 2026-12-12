@@ -60,7 +60,8 @@ func TestFonts(t *testing.T) {
 
 		// Every file it names is served for a year; others are 404.
 		names := regexp.MustCompile(`url\(\./([^)]+)\)`).FindAllStringSubmatch(css, -1)
-		if len(names) < 200 {
+		// Seven slices each of Roboto Condensed and Noto Sans, and Noto Sans Hebrew's one.
+		if len(names) != 15 {
 			t.Fatalf("%d font files", len(names))
 		}
 		resp = f.do(t, "GET", "/static/fonts/"+names[0][1], "", nil)
