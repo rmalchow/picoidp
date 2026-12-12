@@ -37,12 +37,14 @@ that neither request objects nor the claims parameter are supported.
 ### Requirement: Client settings
 A client SHALL be confidential or public, and SHALL carry redirect URIs, post-logout redirect URIs, its
 allowed grant types, an optional launch URL, an optional logo, a groups-claim mode, whether it asks for the
-account at every authorization, whether its users' consent is implicit, and optional token lifetimes. Every
+account at every authorization, whether its users' consent is implicit, whether it requires PKCE, and
+optional token lifetimes. Every
 redirect, post-logout and launch URL SHALL be an absolute URL without fragment, with scheme `https`, or
 `http` when the host is `localhost` or a loopback address. The allowed grant types SHALL be a non-empty
 subset of `authorization_code`, `refresh_token`, `client_credentials` and the device grant
 `urn:ietf:params:oauth:grant-type:device_code`; `refresh_token` SHALL require `authorization_code` or the
-device grant, and `client_credentials` SHALL require a confidential client. A client SHALL be accepted
+device grant, and `client_credentials` SHALL require a confidential client. A public client SHALL require
+PKCE. A client SHALL be accepted
 without redirect URIs whatever its grant types. A lifetime outside its bounds SHALL be refused. Invalid
 settings SHALL be refused naming the field.
 
@@ -53,6 +55,10 @@ settings SHALL be refused naming the field.
 #### Scenario: Public client with client credentials
 - **WHEN** a public client is saved with the grant type `client_credentials`
 - **THEN** it is refused naming the grant types
+
+#### Scenario: Public client without PKCE
+- **WHEN** the public client `spa` is saved with `require_pkce` off
+- **THEN** it is refused naming `require_pkce`
 
 #### Scenario: Client without redirect URIs
 - **WHEN** the client `notes`, allowed `authorization_code`, is saved without redirect URIs and then requested at `/oauth2/authorize` with `redirect_uri=https://notes.example.org/cb`
@@ -85,18 +91,32 @@ answered with 401 and `invalid_client`. A secret SHALL be compared by its hash i
 exact strings with the client's registered redirect URIs. An unknown client, or a missing or unregistered
 redirect URI, SHALL be answered with an error page and never with a redirect. Every other problem SHALL be
 answered by redirecting to the redirect URI with `error`, the request's `state` and `iss`: a response type
-other than `code`, a scope without `openid`, a missing code challenge or a method other than `S256`, a
-client not allowed `authorization_code`, a request object, a parameter given more than once, a
-`response_mode` other than `query`, and a request too long to survive the sign-in. Unknown scopes SHALL be
-ignored; `offline_access` SHALL be dropped unless the client is allowed `refresh_token`.
+other than `code`, a scope without `openid`, a missing code challenge when the client requires PKCE, a code
+challenge that is not 43 base64url characters, a code challenge method other than `S256` or one given
+without a code challenge, a client not allowed `authorization_code`, a request object, a parameter given
+more than once, a `response_mode` other than `query`, and a request too long to survive the sign-in.
+Unknown scopes SHALL be ignored; `offline_access` SHALL be dropped unless the client is allowed
+`refresh_token`.
+
+A form-encoded `POST /oauth2/authorize` SHALL be accepted from any origin and SHALL be answered with a
+redirect (303) to `GET /oauth2/authorize` carrying the parameters of its body, which is then decided as
+any GET; the POST's query SHALL be ignored.
 
 #### Scenario: Unregistered redirect URI
 - **WHEN** the client `wiki` is requested with `redirect_uri=https://evil.example/cb`
 - **THEN** the response is an error page and no response redirects to `evil.example`
 
 #### Scenario: Missing PKCE
-- **WHEN** the client `wiki` is requested without `code_challenge` and with `state=xyz`
+- **WHEN** the client `wiki`, which requires PKCE, is requested without `code_challenge` and with `state=xyz`
 - **THEN** the response redirects to the redirect URI with `error=invalid_request` and `state=xyz`
+
+#### Scenario: PKCE not required
+- **WHEN** the confidential client `legacy`, which does not require PKCE, is requested by a signed-in user without `code_challenge`
+- **THEN** a code is issued
+
+#### Scenario: Challenge sent though not required
+- **WHEN** the client `legacy`, which does not require PKCE, is requested with `code_challenge_method=plain`
+- **THEN** the response redirects to the redirect URI with `error=invalid_request`
 
 #### Scenario: Unknown scope
 - **WHEN** the client `wiki` requests `openid email calendar`
@@ -110,11 +130,15 @@ ignored; `offline_access` SHALL be dropped unless the client is allowed `refresh
 - **WHEN** the client `wiki` is requested with `response_mode=form_post`
 - **THEN** the response redirects to the redirect URI with `error=invalid_request`
 
+#### Scenario: Request posted from the application's page
+- **WHEN** a page of `wiki.example.org` posts the form `client_id=wiki&redirect_uri=…&state=xyz&…` to `/oauth2/authorize` with `Sec-Fetch-Site: cross-site`
+- **THEN** the response is 303 to `/oauth2/authorize?` with the same parameters, and alice's browser, holding a session for `wiki`, then receives a code without signing in again
+
 ### Requirement: Sign-in for authorization
-An authorization request SHALL need the effective requirement of its client, `mfa` in `acr_values`
-included; no other `acr_values` value SHALL be honoured. A request whose requirement is unmeetable SHALL
-be answered, before any other check, by a redirect with `error=access_denied` saying that no second factor
-is enabled for this application.
+An authorization request SHALL need the effective requirement of its client, the second factor preferred
+by `mfa` in `acr_values` included; no other `acr_values` value SHALL be honoured. A request whose
+requirement is unmeetable SHALL be answered, before any other check, by a redirect with
+`error=access_denied` saying that no second factor is enabled for this application.
 
 The session judged SHALL be the browser's session for the request's client, the admin app's for
 `idp-admin`; the browser's sessions for other applications SHALL NOT count. A request that asks for the
@@ -130,7 +154,8 @@ the client SHALL be sent to `/login` with the request, `max_age` kept, as return
 
 When the session's stored factor kinds do not meet the requirement and the user holds a factor of one of
 its methods, the browser SHALL be sent to the step-up, `/login/mfa`, with the request, `max_age` kept, as
-return target. When the user holds no such factor, the response SHALL be a page, without redirect, saying
+return target. When the user holds no such factor and the second factor is only preferred, the request
+SHALL go on with the session as it is. Otherwise the response SHALL be a page, without redirect, saying
 that the application needs a second factor, or a passkey where the passkey is the requirement's only
 method, and linking to the enrolment adding it with the request as return target; where the requirement
 allows the mail fallback, the link SHALL lead to the enrolment choice, which offers "Email me a code
@@ -171,9 +196,9 @@ is settled under the consent requirement, redirect with `code`, `state` and `iss
 - **WHEN** `second_factor_methods` is `[totp]`, alice holds a session of `password totp`, and the request carries `acr_values=mfa`
 - **THEN** a code is issued with `acr` `mfa` without a form
 
-#### Scenario: Second factor asked while none is possible
-- **WHEN** `second_factor_required` is off, `second_factor_methods` is empty, `passkey_first_factor` and `mail_fallback` are off, and a request for wiki carries `acr_values=mfa`
-- **THEN** the response redirects to the redirect URI with `error=access_denied`, and no page is shown
+#### Scenario: Second factor preferred while none is possible
+- **WHEN** `second_factor_required` is off, `second_factor_methods` is empty, `passkey_first_factor` and `mail_fallback` are off, and alice, holding a session of `password`, is requested for wiki with `acr_values=pwd mfa`
+- **THEN** a code is issued with `acr` `pwd`, and no page is shown
 
 #### Scenario: Passkey alone meets mfa while no method is on
 - **WHEN** `second_factor_methods` is empty, `passkey_first_factor` is on, alice's session comes from her passkey alone, and the request carries `acr_values=mfa`
@@ -183,8 +208,16 @@ is settled under the consent requirement, redirect with `code`, `state` and `iss
 - **WHEN** `second_factor_required` is off, alice holds a session of `password`, and the request for wiki carries `acr_values=urn:example:loa:3`
 - **THEN** a code is issued with `acr` `pwd`
 
-#### Scenario: Second factor asked from a user without one
+#### Scenario: Second factor preferred from a user without one
 - **WHEN** bob has no second factor, his session's factors are `password`, `second_factor_methods` is `[totp, passkey]`, and the request carries `acr_values=mfa`
+- **THEN** a code is issued with `acr` `pwd`, and no page is shown
+
+#### Scenario: Second factor preferred from a user with one
+- **WHEN** `second_factor_required` is off, alice has a TOTP secret, her session's factors are `password`, and the request carries `acr_values=mfa`
+- **THEN** the response redirects to the step-up, and after her code the code is issued with `acr` `mfa`
+
+#### Scenario: Second factor needed by the client from a user without one
+- **WHEN** GitLab has `require_second_factor` on, `second_factor_methods` is `[totp, passkey]`, and bob, who has no second factor, holds a session of `password`
 - **THEN** the response is a page linking to `/login?enrol=second-factor` with the request as return target, and no code is issued
 
 #### Scenario: Second factor needed by the setting
@@ -299,12 +332,13 @@ again at every code exchange, every refresh, every userinfo request and every in
 
 ### Requirement: Authorization code
 An authorization code SHALL be 256 random bits, stored only as a hash, valid for 60 seconds, usable once,
-and bound to the client, the redirect URI and the code challenge. Its exchange SHALL require the same
-client, the same `redirect_uri` and a `code_verifier` whose S256 hash equals the challenge, and SHALL
-answer with an access token, an ID token, the token type `Bearer`, the lifetime and the granted scope, and
-a refresh token when the client is allowed `refresh_token`. A failed exchange of an issued code, and every
-exchange after the first, SHALL be refused with `invalid_grant` and SHALL revoke the sign-in's refresh
-token.
+and bound to the client, the redirect URI and the code challenge of its request, if any. Its exchange
+SHALL require the same client and the same `redirect_uri`; for a code with a challenge, a
+`code_verifier` whose S256 hash equals it; for a code without, no `code_verifier` and a client that does
+not require PKCE. It SHALL answer with an access token, an ID token, the token type `Bearer`, the
+lifetime and the granted scope, and a refresh token when the client is allowed `refresh_token`. A failed
+exchange of an issued code, and every exchange after the first, SHALL be refused with `invalid_grant` and
+SHALL revoke the sign-in's refresh token.
 
 #### Scenario: Exchange
 - **WHEN** the client `wiki` posts its code with the right `redirect_uri` and `code_verifier`
@@ -312,6 +346,18 @@ token.
 
 #### Scenario: Wrong verifier
 - **WHEN** a code is posted with a `code_verifier` that does not hash to its challenge
+- **THEN** the response is 400 with `invalid_grant`
+
+#### Scenario: Exchange without PKCE
+- **WHEN** the client `legacy`, which does not require PKCE, posts a code issued without a challenge, without `code_verifier`
+- **THEN** the response carries an `access_token` and an `id_token`
+
+#### Scenario: Verifier for a code without a challenge
+- **WHEN** the client `legacy` posts a code issued without a challenge together with a `code_verifier`
+- **THEN** the response is 400 with `invalid_grant`
+
+#### Scenario: PKCE required again before the exchange
+- **WHEN** `legacy` receives a code issued without a challenge, and its `require_pkce` is switched on before it posts the code
 - **THEN** the response is 400 with `invalid_grant`
 
 #### Scenario: Code used twice
@@ -535,16 +581,20 @@ only when it is registered for the client named by the hint or by `client_id`, w
 are given. A request failing any of these checks SHALL be answered with an error page, and nothing SHALL
 end.
 
-The request SHALL name a session: with a hint, the browser's session for the hint's audience whose id is
-the hint's `sid`; without one, the browser's session for `client_id`. The sign-out target SHALL be the
-post-logout redirect URI with `state`, or `/login` with `noresume=1` without one. A request that names no
-session the browser holds SHALL end nothing and redirect to the sign-out target. Otherwise the user SHALL always
-be asked, with a form protected like every sign-out form and headed by the question naming the client
-("Sign out of Harbor?"), to sign out or to cancel. Signing out SHALL delete that session, revoke every
-sign-in made in it and redirect to the sign-out target. Cancelling SHALL end nothing and redirect to the
+The sign-out target SHALL be the post-logout redirect URI with `state`, or without one the signed-out
+page: `/login` with `noresume=1` and `signedout=1`, the sign-in page saying that the user has been signed
+out. A request naming a client SHALL name a session: with a hint, the browser's session for the hint's
+audience whose id is the hint's `sid`; without one, the browser's session for `client_id`. A request
+naming neither a hint nor `client_id` SHALL name every valid session the browser holds. A request that
+names no session the browser holds SHALL end nothing and redirect to the sign-out target. Otherwise the
+user SHALL always be asked, with a form protected like every sign-out form, to sign out or to cancel:
+headed by the question naming the client ("Sign out of Harbor?"), or, naming every session, by the
+question naming the idp by its theme's wordmark ("Sign out of PicoIDP?") and saying that every
+application in this browser is signed out. Signing out SHALL delete the sessions named, revoke every
+sign-in made in them and redirect to the sign-out target. Cancelling SHALL end nothing and redirect to the
 post-logout redirect URI with `state`, or to My profile (`/profile/`) without one. Neither SHALL touch the
-browser's sessions for other applications or its remembered sign-in; the session cookie SHALL be cleared
-only when the browser then holds no valid session.
+browser's sessions not named or its remembered sign-in; the session cookie SHALL be cleared only when the
+browser then holds no valid session.
 
 #### Scenario: Logout with a hint
 - **WHEN** `wiki` sends alice to `/oauth2/logout` with an ID token of her session for `wiki`, its registered post-logout URI and `state=abc`, and she chooses "Sign out"
@@ -570,6 +620,10 @@ only when the browser then holds no valid session.
 - **WHEN** a logout request names `post_logout_redirect_uri=https://evil.example/`
 - **THEN** the response is an error page and the session remains
 
+#### Scenario: Post-logout URI without a client
+- **WHEN** a signed-in browser opens `/oauth2/logout` with a `post_logout_redirect_uri` and `state` but neither `id_token_hint` nor `client_id`
+- **THEN** the response is an error page and the session remains
+
 #### Scenario: Forged hint
 - **WHEN** a logout request carries an `id_token_hint` not signed by a published key of the idp
 - **THEN** the response is an error page and the session remains
@@ -579,8 +633,12 @@ only when the browser then holds no valid session.
 - **THEN** the response is a page asking to confirm the sign-out of `wiki`, and the session remains until confirmed
 
 #### Scenario: Nothing named
-- **WHEN** a signed-in browser opens `/oauth2/logout` without `id_token_hint` and without `client_id`
-- **THEN** nothing ends and the response redirects to `/login` with `noresume=1`
+- **WHEN** alice, whose browser holds sessions for My profile and `wiki`, opens `/oauth2/logout?state=abc` and chooses "Sign out" on the page asking "Sign out of PicoIDP?"
+- **THEN** both sessions end, `wiki`'s refresh token from its session is refused, the cookie is cleared, and the response redirects to `/login?noresume=1&signedout=1`, which says she has been signed out
+
+#### Scenario: Nothing named while signed out
+- **WHEN** a browser without a session opens `/oauth2/logout?state=abc`
+- **THEN** the response redirects to `/login?noresume=1&signedout=1` without a form
 
 #### Scenario: Over-long client_id
 - **WHEN** a signed-in user opens `/oauth2/logout?client_id=` followed by 10 000 characters
@@ -588,7 +646,7 @@ only when the browser then holds no valid session.
 
 #### Scenario: Sign-out without a post-logout URI while remembered
 - **WHEN** alice, remembered, is sent by `wiki` to `/oauth2/logout` with an ID token of her session for `wiki` and no post-logout URI, and chooses "Sign out"
-- **THEN** her session for `wiki` ends, her remembered sign-in is still valid, and the response redirects to `/login` with `noresume=1`, which shows her card and does not resume
+- **THEN** her session for `wiki` ends, her remembered sign-in is still valid, and the response redirects to `/login` with `noresume=1` and `signedout=1`, which shows her card and does not resume
 
 ### Requirement: Protocol responses
 The token, userinfo, revocation and introspection endpoints SHALL answer JSON with
@@ -909,8 +967,12 @@ The built-in admin client `idp-admin`, and with it the admin app, SHALL require 
 `admin_refuse_mail_fallback`. A device confirmation (`/device/confirm?id=…`) of a stored, unexpired device
 authorization SHALL have the effective requirement of that authorization's client. My profile, its API and
 every other return target of the sign-in flow that is not an authorization request SHALL have the server's
-setting itself as requirement. An authorization request with `mfa` in `acr_values` SHALL additionally
-require a second factor.
+setting itself as requirement.
+
+An authorization request with `mfa` in `acr_values` SHALL prefer a second factor when its requirement
+does not already require one and requiring one would not make it unmeetable. A preferred second factor
+SHALL be required of a user who holds a factor of one of the requirement's methods, and SHALL NOT be
+required of a user who holds none, neither by the sign-in nor by the authorization.
 
 A requirement SHALL be unmeetable when it requires a second factor while it has no method, accepts no
 passkey alone and accepts no mail fallback, and, whatever else it accepts, when the application's own
@@ -948,6 +1010,10 @@ requiring a second factor SHALL have only its methods offered and counted.
 #### Scenario: My profile takes the server's setting
 - **WHEN** `second_factor_required` is on and bob, who holds no second factor, signs in at `/login?return=/profile/security`
 - **THEN** the sign-in adds a second factor before it creates his session
+
+#### Scenario: Preferred second factor in the sign-in
+- **WHEN** `second_factor_required` is off, `second_factor_methods` is `[totp]`, and a browser without a session is requested for wiki with `acr_values=mfa`
+- **THEN** alice, who has a TOTP secret, is asked her code after her password, and bob, who has none, gets his session after his password without adding a second factor
 
 #### Scenario: Device confirmation takes the client's
 - **WHEN** `second_factor_required` is off, `kubectl` has `require_second_factor` on, and bob, who holds no second factor, signs in at `/login?return=/device/confirm?id=…` for a pending authorization of `kubectl`

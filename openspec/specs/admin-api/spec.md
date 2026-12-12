@@ -546,6 +546,8 @@ A client SHALL carry, each settable on creation and by update:
 - `ask_every_time`, whether every authorization request for it asks for the account, false unless
   created with `true`;
 - `implicit_consent`, whether its users are never asked for consent, false unless created with `true`;
+- `require_pkce`, whether its authorization requests must carry a PKCE code challenge, true unless
+  created with `false`; `false` SHALL be refused for a public client with 422 naming `require_pkce`;
 - its sign-in requirement: `require_second_factor`, `second_factor_methods` (a list, `[]` for the
   server's), `require_user_verification`, `refuse_passkey_alone` and `refuse_mail_fallback`.
 
@@ -630,6 +632,18 @@ answered with 404 when it is not listed. Both SHALL answer with the client.
 #### Scenario: Implicit consent set
 - **WHEN** an administrator holding `write` on `notes` patches it with `{"implicit_consent": true}`
 - **THEN** the response gives `"implicit_consent": true`, and a `client.update` event records the change
+
+#### Scenario: PKCE required unless set
+- **WHEN** an administrator creates the client `crm` without naming `require_pkce`
+- **THEN** `GET` of `crm` answers `"require_pkce": true`
+
+#### Scenario: PKCE switched off
+- **WHEN** an administrator holding `write` on the confidential client `legacy` patches it with `{"require_pkce": false}`
+- **THEN** the response gives `"require_pkce": false`, and a `client.update` event records the change
+
+#### Scenario: PKCE for a public client
+- **WHEN** an administrator creates the public client `spa` with `{"require_pkce": false}`, or patches it so
+- **THEN** the response is 422 naming `require_pkce`, and nothing is created or changed
 
 ### Requirement: Search
 `GET /api/search` SHALL list the folders, users, groups and clients on which the caller holds

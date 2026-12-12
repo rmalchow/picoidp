@@ -26,5 +26,5 @@
 
 - [x] 5.1 `docs/users/applications.md` (the toggle), `docs/admin/security.md` (what switching it off loses), `CHANGELOG.md` Unreleased
 - [x] 5.2 `compliance/provision.py`: conformance clients with `require_pkce: false`; `compliance/README.md` known gaps updated after the run
-- [ ] 5.3 Conformance run (Basic, Config, RP-initiated logout): no FAILED module caused by PicoIDP
+- [x] 5.3 Conformance run (Basic, Config, RP-initiated logout): no FAILED module caused by PicoIDP
 - [ ] 5.4 `development/dev test`, `check`, `ui-check`
