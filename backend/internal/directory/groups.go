@@ -16,7 +16,7 @@ type GroupPatch struct {
 }
 
 func validateGroup(g *Group) error {
-	if err := validateName("name", g.Name, false); err != nil {
+	if err := validateName(g.Name, false); err != nil {
 		return err
 	}
 	return validateLong("description", g.Description)

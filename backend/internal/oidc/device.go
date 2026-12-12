@@ -141,7 +141,7 @@ func (s *Service) handleDeviceAuthorization(w http.ResponseWriter, r *http.Reque
 		s.answer(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, resp, "no-store")
+	writeJSON(w, http.StatusOK, resp)
 }
 
 // deviceAuthorize starts a device authorization for the authenticated client c.

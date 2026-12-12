@@ -67,10 +67,11 @@ func checkNFKC(field, v string) error {
 
 // ValidateFolderName is the admin API's folder name rule, for the segments of a configured
 // folder path.
-func ValidateFolderName(v string) error { return validateName("name", v, true) }
+func ValidateFolderName(v string) error { return validateName(v, true) }
 
 // validateName checks a folder or group name.
-func validateName(field, v string, folder bool) error {
+func validateName(v string, folder bool) error {
+	const field = "name"
 	if err := checkLen(field, v, 1, MaxName); err != nil {
 		return err
 	}

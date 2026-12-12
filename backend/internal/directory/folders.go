@@ -98,7 +98,7 @@ func NamedPath(names map[uuid.UUID]string, path string) (string, error) {
 
 // newFolder builds a new folder named name in parent, validated, without times.
 func newFolder(parent Folder, name string) (Folder, error) {
-	if err := validateName("name", name, true); err != nil {
+	if err := validateName(name, true); err != nil {
 		return Folder{}, err
 	}
 	if parent.Depth() >= MaxDepth {
@@ -144,7 +144,7 @@ func (s *Service) UpdateFolder(ctx context.Context, actor Actor, id uuid.UUID, n
 	if id == RootID {
 		return f, ErrRoot
 	}
-	if err := validateName("name", name, true); err != nil {
+	if err := validateName(name, true); err != nil {
 		return f, err
 	}
 	err := s.write(ctx, actor, ErrNotFound, func(tx *gorm.DB) error {

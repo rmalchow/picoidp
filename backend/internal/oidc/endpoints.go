@@ -88,9 +88,10 @@ func cors(fn http.HandlerFunc) http.Handler {
 	})
 }
 
-func writeJSON(w http.ResponseWriter, status int, v any, cache string) {
+// writeJSON writes a JSON answer, never cached: every one carries tokens or per-caller state.
+func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", cache)
+	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(v)
 }
@@ -106,13 +107,13 @@ func (s *Service) answer(w http.ResponseWriter, r *http.Request, err error) {
 		if pe.desc != "" {
 			body["error_description"] = pe.desc
 		}
-		writeJSON(w, pe.status, body, "no-store")
+		writeJSON(w, pe.status, body)
 		return
 	}
 	if !errors.Is(err, context.Canceled) {
 		s.log.ErrorContext(r.Context(), "request failed", "path", r.URL.Path, "method", r.Method, "error", err)
 	}
-	writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "server_error"}, "no-store")
+	writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "server_error"})
 }
 
 // form parses a form-encoded body of at most 64 KiB; a parameter given twice is refused.
@@ -165,7 +166,7 @@ func (s *Service) handleToken(w http.ResponseWriter, r *http.Request) {
 		s.answer(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, resp, "no-store")
+	writeJSON(w, http.StatusOK, resp)
 }
 
 // refused logs a protocol refusal of the token or the device authorization endpoint as msg.
@@ -203,11 +204,11 @@ func (s *Service) handleUserInfo(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.Is(err, errToken):
 		w.Header().Set("WWW-Authenticate", `Bearer error="invalid_token"`)
-		writeJSON(w, http.StatusUnauthorized, map[string]string{}, "no-store")
+		writeJSON(w, http.StatusUnauthorized, map[string]string{})
 	case err != nil:
 		s.answer(w, r, err)
 	default:
-		writeJSON(w, http.StatusOK, m, "no-store")
+		writeJSON(w, http.StatusOK, m)
 	}
 }
 
@@ -251,5 +252,5 @@ func (s *Service) handleIntrospect(w http.ResponseWriter, r *http.Request) {
 	if m == nil {
 		m = map[string]any{"active": false}
 	}
-	writeJSON(w, http.StatusOK, m, "no-store")
+	writeJSON(w, http.StatusOK, m)
 }
