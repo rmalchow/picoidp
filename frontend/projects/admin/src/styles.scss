@@ -258,7 +258,14 @@ a.chip-name:hover { color: var(--color-link); text-decoration: underline; }
   .lrow > .c-act { display: flex; }
   .list-head { display: grid; grid-template-columns: minmax(16rem, 1.4fr) minmax(12rem, 1fr) minmax(10rem, 0.8fr) 2.5rem; column-gap: var(--space-4);
     padding: var(--space-3) var(--space-5) var(--space-2); font-size: var(--font-size-xs); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--color-text-muted); }
+  // Users: a Last sign-in column before the action.
+  .lrow.users { grid-template-columns: minmax(16rem, 1.4fr) minmax(12rem, 1fr) minmax(10rem, 0.8fr) 7rem auto; }
+  .list-head.users { grid-template-columns: minmax(16rem, 1.4fr) minmax(12rem, 1fr) minmax(10rem, 0.8fr) 7rem 2.5rem; }
+  .lrow > .c-seen { padding-left: 0; }
+  .c-seen .c-label { display: none; }
 }
+// Narrow: the last sign-in under the state, labelled, as the column head is not shown.
+.lrow > .c-seen { padding-left: 2.75rem; font-size: var(--font-size-s); color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
 .list-head { display: none; }
 @media (min-width: 64rem) { .list-head { display: grid; } }
 

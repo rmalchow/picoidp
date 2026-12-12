@@ -24,7 +24,7 @@ describe('passwordLink', () => {
 });
 
 describe('defaultProof', () => {
-  const totp = { created_at: '2026-12-01T10:00:00Z' };
+  const totp = { created_at: '2026-12-01T10:00:00Z', last_used_at: null };
 
   it('confirms with the other factor when both kinds are held', () => {
     const m = overview({ totp, passkeys: [key('a')] });
@@ -42,7 +42,7 @@ describe('defaultProof', () => {
 });
 
 describe('requiredBySetting', () => {
-  const totp = { created_at: '2026-12-01T10:00:00Z' };
+  const totp = { created_at: '2026-12-01T10:00:00Z', last_used_at: null };
 
   it('warns when the last factor of an enabled method goes', () => {
     expect(requiredBySetting(overview({ totp }), 'totp')).toBe(true);
@@ -85,7 +85,7 @@ describe('Mfa', () => {
   }
 
   it('offers adding what is not set up and removing what is', async () => {
-    const { el } = await shown(overview({ totp: { created_at: '2026-12-01T10:00:00Z' } }));
+    const { el } = await shown(overview({ totp: { created_at: '2026-12-01T10:00:00Z', last_used_at: null } }));
     const labels = Array.from(el.querySelectorAll('button')).map((b) => b.getAttribute('aria-label'));
     expect(labels).toContain('Remove the authenticator app');
     expect(labels).toContain('Add a passkey');
@@ -93,8 +93,20 @@ describe('Mfa', () => {
     expect(links).toEqual([passwordLink()]);
   });
 
+  it("says when the authenticator app was last used, else when it was added", async () => {
+    const line = async (last_used_at: string | null) => {
+      TestBed.resetTestingModule();
+      const { el } = await shown(overview({ totp: { created_at: '2026-12-01T10:00:00Z', last_used_at } }));
+      return [...el.querySelectorAll('div')].find((d) => d.textContent!.trim().startsWith('Authenticator ·'))!.textContent!.replace(/\s+/g, ' ');
+    };
+    expect(await line(null)).toContain('added Dec 1, 2026');
+    const used = await line('2026-12-10T12:00:00Z');
+    expect(used).toContain('used Dec 10, 2026');
+    expect(used).not.toContain('added');
+  });
+
   it('confirms inline, with the other factor, before removing', async () => {
-    const totp = { created_at: '2026-12-01T10:00:00Z' };
+    const totp = { created_at: '2026-12-01T10:00:00Z', last_used_at: null };
     const { fixture, http, el } = await shown(overview({ totp, passkeys: [key('a')] }));
     const button = (label: string) => Array.from(el.querySelectorAll('button')).filter((b) => b.textContent?.includes(label));
     (el.querySelector('button[aria-label="Remove a"]') as HTMLButtonElement).click(); // the passkey's
@@ -102,9 +114,20 @@ describe('Mfa', () => {
     expect(el.textContent).toContain("Confirm it's you");
     expect(el.querySelector('#proof-code')).not.toBeNull(); // the authenticator app, not the passkey
     // (jsdom has no WebAuthn, so "Use a passkey instead" is not offered here.)
-    const input = el.querySelector('#proof-code') as HTMLInputElement;
-    input.value = '123456';
-    input.dispatchEvent(new Event('input'));
+    // Six boxes of one digit (totp-boxes): typed one by one, each moves on; the placeholder shows 123456.
+    const boxes = Array.from(el.querySelectorAll('idp-digits input')) as HTMLInputElement[];
+    expect(boxes.length).toBe(6);
+    expect(boxes.map((b) => b.placeholder).join('')).toBe('123456');
+    expect(boxes[0].id).toBe('proof-code');
+    for (const [i, d] of ['6', '5', '4'].entries()) {
+      boxes[i].value = d;
+      boxes[i].dispatchEvent(new Event('input'));
+      expect(document.activeElement).toBe(boxes[i + 1]);
+    }
+    // A whole code autofilled into the first box is spread over all six.
+    boxes[0].value = '12a3456';
+    boxes[0].dispatchEvent(new Event('input'));
+    expect(boxes.map((b) => b.value).join('')).toBe('123456');
     (el.querySelector('form.inline') as HTMLFormElement).dispatchEvent(new Event('submit'));
     const req = http.expectOne('/api/me/proof');
     expect(req.request.body).toEqual({ method: 'totp', code: '123456' });
@@ -164,13 +187,13 @@ describe('Mfa', () => {
   });
 
   it('closes a new set of recovery codes only once they are stored', async () => {
-    const { fixture, http, el } = await shown(overview({ totp: { created_at: '2026-12-01T10:00:00Z' }, recovery_codes: 7, proved_until: '2999-01-01T00:00:00Z' }));
+    const { fixture, http, el } = await shown(overview({ totp: { created_at: '2026-12-01T10:00:00Z', last_used_at: null }, recovery_codes: 7, proved_until: '2999-01-01T00:00:00Z' }));
     (el.querySelector('button[aria-label="New set of recovery codes"]') as HTMLButtonElement).click();
     fixture.detectChanges();
     (el.querySelector('form.inline') as HTMLFormElement).dispatchEvent(new Event('submit'));
     http.expectOne('/api/me/mfa/recovery-codes').flush({ recovery_codes: ['k3m7p-x2r6q', 'abcde-fghij'] });
     await fixture.whenStable();
-    http.expectOne('/api/me/mfa').flush(overview({ totp: { created_at: '2026-12-01T10:00:00Z' }, recovery_codes: 2 }));
+    http.expectOne('/api/me/mfa').flush(overview({ totp: { created_at: '2026-12-01T10:00:00Z', last_used_at: null }, recovery_codes: 2 }));
     await fixture.whenStable();
     fixture.detectChanges();
     const close = () => Array.from(el.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Done') as HTMLButtonElement;

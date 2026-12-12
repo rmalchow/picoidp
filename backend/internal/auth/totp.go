@@ -46,6 +46,17 @@ func hotp(seed []byte, counter uint64) string {
 
 func totpStepAt(t time.Time) int64 { return t.Unix() / totpStep }
 
+// TOTPUsedAt is a TOTP secret's last use: the start of its last accepted step, nil while that step
+// is the enrolment's. Enrolment accepts at most the step after the one it ran in, and later codes
+// only later steps (last-use-timestamps design.md Decision 2).
+func TOTPUsedAt(lastStep int64, created time.Time) *time.Time {
+	if lastStep <= totpStepAt(created)+1 {
+		return nil
+	}
+	t := time.Unix(lastStep*totpStep, 0).UTC()
+	return &t
+}
+
 // matchStep returns the step among T-1, T, T+1 above after whose code is code, or -1.
 func matchStep(seed []byte, code string, now time.Time, after int64) int64 {
 	code = strings.ReplaceAll(code, " ", "")

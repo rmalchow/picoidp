@@ -40,6 +40,7 @@ without rebuilding). Every message names the issuer (`IDP_BASE_URL`).
 | `welcome` | Welcome to `<issuer>`: your account is ready | The bootstrap creates the first administrator, an administrator creates a user (when the caller holds `credentials`), or an administrator uses **Send sign-in**; says where to sign in, carries no secret | the user |
 | `signin-changed` | Your sign-in settings on `<issuer>` were changed | A password was set: through a mailed code, or changed in My profile | the user |
 | `email-changed` | The email address for your account on `<issuer>` was changed | An administrator changed the user's email | the old address |
+| `remember-ended` | A browser on `<issuer>` no longer remembers you | A remembered browser ("Remember me") proved it holds its key but looked like another computer or came from none of the user's known networks; names the browser and system of its last good use ("Firefox on Linux"), when it was remembered and when it tried, never the computer's properties or the address (audited as `remember.mismatch`) | the user |
 | `signup-verify` | Please confirm your email address for `<issuer>` | Someone submits the sign-up form | the address entered |
 | `signup-approval` | A new account on `<issuer>` is waiting for your approval | A signed-up account awaits approval | every active user holding `write` on the new user |
 | `signup-approved` | Good news: your account on `<issuer>` has been approved | An administrator approves an account | the approved user, if active |

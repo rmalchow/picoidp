@@ -85,7 +85,7 @@ func (s *Service) IssueRecoveryCodes(ctx context.Context, cur *Current) ([]strin
 		if codes, err = s.issueRecoveryCodes(tx, cur.User); err != nil {
 			return err
 		}
-		return s.endOthers(tx, cur.User.ID, &cur.Session.ID, cur.Remembered)
+		return s.endOthers(tx, cur.User.ID, &cur.Session.ID, cur.Remembered, cur.Addr)
 	})
 	if err != nil {
 		return nil, err
@@ -149,5 +149,5 @@ func (s *Service) factorRemoved(tx *gorm.DB, cur *Current) error {
 			return err
 		}
 	}
-	return s.endOthers(tx, cur.User.ID, &cur.Session.ID, cur.Remembered)
+	return s.endOthers(tx, cur.User.ID, &cur.Session.ID, cur.Remembered, cur.Addr)
 }

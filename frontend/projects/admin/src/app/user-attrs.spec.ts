@@ -68,3 +68,27 @@ describe('UserAttrs', () => {
     expect(shown({ has_password: false, email_verified: false })).toContain('Unverified');
   });
 });
+
+describe('UserAttrs last uses', () => {
+  const signin = (o: object) => {
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), { provide: AdminApi, useValue: { session: signal({ user: { id: 'alice' } }), memberships: () => Promise.resolve({ items: [], next: null }), members: () => Promise.resolve({ items: [], next: null }), search: () => Promise.resolve({ items: [], next: null, total: 0 }) } }],
+    });
+    const fixture = TestBed.createComponent(UserAttrs);
+    fixture.componentRef.setInput('obj', { ...bob, permissions: ['read'], ...o });
+    fixture.detectChanges();
+    return [...(fixture.nativeElement as HTMLElement).querySelectorAll('.signin li')].map((li) =>
+      [li.querySelector('.what'), li.querySelector('.state')].map((e) => e!.textContent!.replace(/\s+/g, ' ').trim()).join(' '));
+  };
+
+  it('shows the last sign-in first, never without one', () => {
+    expect(signin({ last_sign_in_at: null })[0]).toBe('Last sign-in never');
+    TestBed.resetTestingModule();
+    expect(signin({ last_sign_in_at: '2026-12-11T12:00:00Z' })[0]).toMatch(/^Last sign-in 2026-12-11 \d\d:\d\d:\d\d$/);
+  });
+
+  it('shows when the second factors were last used', () => {
+    const rows = signin({ second_factor: true, factors: { totp: true, passkeys: 2, totp_used_at: '2026-12-10T12:00:00Z', passkeys_used_at: null } });
+    expect(rows.find((r) => r.startsWith('Second factors'))).toContain('Authenticator app (TOTP), used 2026-12-10, and 2 passkeys.');
+  });
+});

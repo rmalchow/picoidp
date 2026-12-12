@@ -1,0 +1,17 @@
+{{define "subject"}}A browser on {{.Issuer}} no longer remembers you{{end}}
+{{define "body"}}Hi {{.Name}},
+
+A browser ({{.Browser}}) has remembered your account "{{.Username}}"
+on {{.Issuer}} since {{.Made}}. On {{.At}} it tried
+to continue without a password, but the computer or the network it
+came from looked different from before. To keep things safe, that
+browser no longer remembers you and asks you to sign in again.
+
+If you changed this computer or are travelling, just sign in again.
+
+If not, someone may have a copy of your browser: change your
+password, or ask your administrator to end your sign-ins.
+
+All the best,
+{{.Issuer}}
+{{end}}

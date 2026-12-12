@@ -32,6 +32,7 @@ var All = []Series{
 	{"password_reset", "requested"}, {"password_reset", "throttled"},
 	{"signup", "throttled"},
 	{"resume", "success"}, {"resume", "failure"}, {"resume", "throttled"}, // a remembered sign-in resumed, or its signature refused (remember-me)
+	{"resume", "mismatch"}, // a resume ended by the device or network check (known-browser)
 }
 
 // Bucket is the size of a returned value: an hour or a UTC day.

@@ -31,6 +31,7 @@ export const OUTCOMES = [
   { key: 'failure', label: 'Failure' },
   { key: 'throttled', label: 'Refused (429)' },
   { key: 'requested', label: 'Requested' },
+  { key: 'mismatch', label: 'Mismatch' },
 ] as const;
 
 /** One row per step in the response's order, the period's total per outcome; null where the step has no such outcome. */

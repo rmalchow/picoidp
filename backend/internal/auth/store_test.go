@@ -62,7 +62,7 @@ type fixture struct {
 	alice directory.User
 }
 
-var requester = Requester{Addr: netip.MustParseAddr("198.51.100.9"), UserAgent: "Mozilla/5.0 (X11; Linux)"}
+var requester = Requester{Addr: netip.MustParseAddr("198.51.100.9"), UserAgent: "Mozilla/5.0 (X11; Linux)", Device: testDevice}
 
 func each(t *testing.T, fn func(t *testing.T, f *fixture)) {
 	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {

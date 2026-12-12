@@ -30,6 +30,9 @@ const (
 	RememberCookie   = "idp/remember-cookie"
 	RememberContinue = "idp/remember-continue"
 	RememberForget   = "idp/remember-forget"
+	// The keyed hashes of a remembered sign-in's device value and of a user's known networks
+	// (known-browser design.md).
+	RememberDevice = "idp/remember-device"
 	// The choice mark of an authorization request that asks for the account (account-choice
 	// design.md Decision 4).
 	AccountChosen = "idp/account-chosen"

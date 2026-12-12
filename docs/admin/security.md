@@ -70,7 +70,7 @@ the pepper, every client secret, and sign everyone out.
 | Cookie | Host | Purpose | Lifetime |
 |---|---|---|---|
 | `__Host-idp_session` | base host | the browser token: names the browser and so every session it holds, one per application | each session: idle `IDP_SESSION_IDLE_TIMEOUT` (8h), at most `IDP_SESSION_MAX_AGE` (168h) |
-| `__Host-idp_remember` | base host | "Remember me": names the browser's remembered sign-in, encrypted; opens nothing without the browser's key | 7 days, renewed at every use |
+| `__Host-idp_remember` | base host | "Remember me": names the browser's remembered sign-in, encrypted; opens nothing without the browser's key | 30 days, renewed at every use |
 | `__Host-idp_signin` | base host | the pending sign-in flow (name, steps passed, credential stamp), encrypted; its mail code is the only server state | 15 minutes from its last step |
 | `__Host-idp_admin` | admin host, or the base host without `IDP_ADMIN_URL` | the admin session | 1 hour without a request, at most 8 hours; ends with the admin app's session, on any password or factor change (one made in the admin app's own sign-in keeps it), at sign-out and when the browser enters again |
 | `__Host-idp_admin_flow_…` | same as `__Host-idp_admin` | state of one admin entry flow, encrypted | 10 minutes |
@@ -107,7 +107,7 @@ on their session only. Shorten `IDP_SESSION_MAX_AGE` (e.g. `24h`) if shared or
 unmanaged devices are common among your users.
 
 **Remembered sign-ins ("Remember me").** A user who ticks the box makes their browser remembered for
-7 days after its last use: a sign-in to another application, or after the browser was closed, then
+30 days after its last use: a sign-in to another application, or after the browser was closed, then
 needs no password. The browser holds a P-256 key made with WebCrypto, **not extractable**, in its site
 storage; the idp stores its public key, and the `__Host-idp_remember` cookie names the row. To be let
 in, the browser signs a challenge (32 random bytes, valid 2 minutes, usable once, bound to the row and
@@ -115,24 +115,45 @@ the target) on the page `/login/resume`. The session made carries the factors an
 the original sign-in, without a mailed code; one per browser, at most 20 per user (the least recently
 used goes).
 
+**Known browser.** The key is not extractable by a page, but on disk it sits in the browser profile,
+which infostealer malware copies whole. Two checks, after the signature, end a remembered sign-in that
+resumes from somewhere else:
+
+- **Device.** When the box is ticked and at every resume, the page reads four properties of the
+  machine (logical cores, platform, the graphics card's vendor and model from WebGL, the time zone) and
+  posts only the SHA-256 of them; the row stores an HMAC of that under the key encryption key (purpose
+  `idp/remember-device`), bound to the row. The values never leave the browser.
+- **Network.** Every completed sign-in (not a step-up) makes the client's IPv4 /24 or IPv6 /48 known
+  for the user, as an HMAC bound to the user, never the address; a resume must come from one of the
+  user's known networks. A network is forgotten after 14 days unused, at a credential change (all but
+  the one the change was made from), and beyond 20 per user.
+
+A failing check ends the remembered sign-in, records `remember.mismatch` (`check`: `device`,
+`network` or `both`, nothing else), mails the user once, and shows the password page. A matching check
+grants nothing by itself: an attacker on the victim's machine reads the same values, so a careful one
+can still replay a copied profile, from a known network, for up to 30 days; the checks stop naive
+replays. Behind a proxy, `IDP_TRUSTED_PROXIES` must be right, or every user shares the proxy's network.
+
 | Threat | Outcome |
 |---|---|
 | remembered cookie copied to another machine | worthless: without the key the resume page posts no valid signature, which **ends** the remembered sign-in (audited `remember.forget`, `via: signature`); without scripts it gets the password page |
 | remembered cookie forged | refused: it is sealed under the key encryption key |
-| database stolen | public keys and hashed challenges only |
+| database stolen | public keys, hashed challenges, and keyed hashes of device values and networks, which cannot be tried without the key encryption key |
 | a script injected into the idp's origin (XSS) | can resume while it runs: non-extractable stops copying the key, not using it. The defence is the CSP (scripts only from `'self'`), as for the session cookie |
+| browser profile copied by malware to another machine | the signature verifies, but the device or the network differs: the remembered sign-in **ends**, audited `remember.mismatch`, the user is mailed. A copy that also fakes the four properties and comes from a known network is not stopped |
 | local malware | out of scope; "Forget" or a password change from another device |
 | a stolen or replayed challenge | useless: signed by the key, single use, 2 minutes |
 | a site posting to the resume or forget forms | refused: cross-site posts are refused, the card forms carry tokens bound to the row |
 
-**No maximum age.** A browser used at least once a week stays remembered indefinitely, with the
+**No maximum age.** A browser used at least once every 30 days stays remembered indefinitely, with the
 original `auth_time` in its tokens. Applications that need a recent sign-in send `prompt=login`, which a
 remembered browser never satisfies, or `max_age`, which it satisfies only while the remembered
 `auth_time` is within it. Never let in automatically: the
 admin app (the user presses the card, and its own requirement applies), a browser where another user
 is signed in, a sign-out landing.
 
-Remembered sign-ins end at the user's ×, at "Forget" in My profile, after 7 days unused, at a
+Remembered sign-ins end at the user's ×, at "Forget" in My profile, after 30 days unused, at a
+device or network mismatch, at a
 credential change (password set, factor added or removed: all but the browser making the change), when
 the user is disabled, expires or is deleted (not revived), and, for those made with a passkey alone,
 when passkeys may no longer sign in on their own. **Administrators** end a user's remembered sign-ins
@@ -467,5 +488,9 @@ key encryption key **apart from them** (see [Keys and secrets](/docs/admin/keys-
       that link accounts by email check `email_verified`.
 - [ ] Image pinned to a SHA tag; upgrades follow the [upgrade procedure](/docs/admin/operations/#upgrades).
 - [ ] Logs shipped and retained according to your privacy rules.
+- [ ] Privacy notice mentions "Remember me": when a user ticks it, the browser reads the number of
+      processor cores, the platform, the graphics card and the time zone, and the idp stores a keyed
+      hash of them and of the networks (IPv4 /24, IPv6 /48) the user signs in from, only to secure
+      that sign-in, deleted with it or after 14 days unused. Whether consent is needed is your call.
 - [ ] Host clock synchronised by NTP.
 - [ ] Access to the Docker socket and the host's environment limited to operators.

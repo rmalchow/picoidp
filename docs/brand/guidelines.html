@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PicoIDP brand guidelines</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<style>
+  :root { --accent: #0b5cad; --dark: #5b9be0; --text: #1d232b; --muted: #5d6773; --line: #e3e6ea; --ok: #1d6b31; --bad: #a3261d; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--text); background: #fff; }
+  main { max-width: 64rem; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  header img { height: 3rem; display: block; margin-bottom: 1.5rem; }
+  h1 { font-size: 2rem; margin: 0 0 .25rem; letter-spacing: -.01em; }
+  h2 { font-size: 1.3rem; margin: 3rem 0 .75rem; padding-bottom: .35rem; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 1rem; margin: 1.5rem 0 .5rem; }
+  p.lead { color: var(--muted); margin-top: 0; max-width: 46rem; }
+  code { font: .88em ui-monospace, SFMono-Regular, Menlo, monospace; background: #f3f4f6; padding: .05rem .3rem; border-radius: 4px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 1.25rem; }
+  .tile { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .tile .art { display: flex; align-items: center; justify-content: center; height: 10rem; padding: 1.5rem; background: #fff; }
+  .tile .art.dark { background: #111; }
+  .tile .art img { max-height: 100%; max-width: 100%; }
+  .tile .cap { padding: .7rem .9rem; border-top: 1px solid var(--line); font-size: .9rem; }
+  .tile .cap b { display: block; }
+  .tile .cap span { color: var(--muted); }
+  .swatches { display: flex; flex-wrap: wrap; gap: 1rem; }
+  .sw { width: 11rem; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; font-size: .9rem; }
+  .sw i { display: block; height: 4.5rem; }
+  .sw div { padding: .5rem .75rem; } .sw span { color: var(--muted); display: block; }
+  .sizes { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 2rem; }
+  .sizes figure { margin: 0; text-align: center; font-size: .85rem; color: var(--muted); }
+  .sizes figcaption { margin-top: .4rem; }
+  .px { image-rendering: pixelated; }
+  table { border-collapse: collapse; width: 100%; font-size: .95rem; }
+  th, td { text-align: left; vertical-align: top; padding: .45rem .9rem .45rem 0; border-bottom: 1px solid var(--line); }
+  th { font-weight: 600; }
+  .dont { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: 1rem; }
+  .dont figure { margin: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .dont .art { height: 7.5rem; display: flex; align-items: center; justify-content: center; padding: 1rem; position: relative; }
+  .dont .art::after { content: ""; position: absolute; inset: .6rem; border: 2px solid var(--bad); border-radius: 6px; opacity: .25; }
+  .dont figcaption { padding: .55rem .8rem; border-top: 1px solid var(--line); font-size: .88rem; }
+  .dont figcaption::before { content: "✕ "; color: var(--bad); font-weight: 700; }
+  .space { display: inline-block; padding: 2.9em; background: repeating-linear-gradient(45deg, #eef3fa 0 6px, #fff 6px 12px); border: 1px dashed #9fb7d6; font-size: 10px; }
+  .space img { display: block; height: 23.136em; }
+</style>
+</head>
+<body>
+<main>
+<header>
+  <img src="picoidp-punch-lockup.svg" alt="PicoIDP">
+  <h1>Brand guidelines</h1>
+  <p class="lead">The mark is a <strong>lanyard card</strong>: a rounded card, 3:2, with a punched slot near its top edge where the clip goes. This page shows how to use it; <a href="README.md">README.md</a> says the same in words.</p>
+</header>
+
+<h2>Files</h2>
+<div class="grid">
+  <div class="tile"><div class="art"><img src="picoidp-punch-lockup.svg" alt=""></div><div class="cap"><b>picoidp-punch-lockup.svg</b><span>The card and the name. The default wherever there is room: README, docs, slides.</span></div></div>
+  <div class="tile"><div class="art dark"><img src="picoidp-punch-lockup-dark.svg" alt=""></div><div class="cap"><b>picoidp-punch-lockup-dark.svg</b><span>The same, on dark backgrounds.</span></div></div>
+  <div class="tile"><div class="art"><img src="picoidp-punch-bold.svg" alt=""></div><div class="cap"><b>picoidp-punch-bold.svg (<code>-dark</code>)</b><span>The card alone, where the name is said next to it already.</span></div></div>
+  <div class="tile"><div class="art"><img src="picoidp-tag.svg" alt=""></div><div class="cap"><b>picoidp-tag.svg (<code>-dark</code>)</b><span>The name on the card, in white. Only where the lockup does not fit: stickers, avatars, square social images.</span></div></div>
+  <div class="tile"><div class="art"><img src="picoidp-hello.svg" alt=""></div><div class="cap"><b>picoidp-hello.svg</b><span>The big card. Welcome screens, empty states, slides, where the name is already on the page. 48 px high and up. Picks its shade by itself.</span></div></div>
+  <div class="tile"><div class="art dark"><img src="picoidp-hello.svg" alt=""></div><div class="cap"><b>picoidp-hello.svg, in a dark page</b><span>The card turns to the dark shade (in a browser set to dark); "hello!" stays white.</span></div></div>
+  <div class="tile"><div class="art" style="color: #c2410c"><svg viewBox="0 0 34.704 23.136" fill="currentColor" style="height:4rem" aria-hidden="true"><path fill-rule="evenodd" d="M3 0H31.704A3 3 0 0 1 34.704 3V20.136A3 3 0 0 1 31.704 23.136H3A3 3 0 0 1 0 20.136V3A3 3 0 0 1 3 0ZM13.014 3.856H21.69A1.446 1.446 0 0 1 21.69 6.748H13.014A1.446 1.446 0 0 1 13.014 3.856Z"/></svg></div><div class="cap"><b>builtin-logo.svg</b><span>The card in <code>currentColor</code>, here in a theme's orange: the top bars' built-in logo. Copied inline; see below.</span></div></div>
+  <div class="tile"><div class="art"><img src="favicon.svg" alt="" style="height: 4rem"></div><div class="cap"><b>favicon.svg</b><span>The <strong>square</strong> card, for the browser tab only.</span></div></div>
+</div>
+
+<h2>Which to use</h2>
+<ul>
+  <li><strong>Lockup first.</strong> Wherever there is room for the name beside the card, use the lockup. The tag (the name <em>on</em> the card) is for spaces about as wide as they are high, where the lockup would be tiny.</li>
+  <li><strong>The hello card greets; it does not name.</strong> It never stands in for the logo: use it where the name is already on the page (a top bar, a lockup in the header) or not needed at all.</li>
+</ul>
+
+<h2>Colours</h2>
+<div class="swatches">
+  <div class="sw"><i style="background:#0b5cad"></i><div><b>#0b5cad</b><span>Accent: the card on light backgrounds</span></div></div>
+  <div class="sw"><i style="background:#5b9be0"></i><div><b>#5b9be0</b><span>Dark shade: the card on dark backgrounds</span></div></div>
+  <div class="sw"><i style="background:#fff; border-bottom: 1px solid var(--line)"></i><div><b>#ffffff</b><span>Text on the card, in both schemes</span></div></div>
+</div>
+<p>Inline, the built-in logo takes the page's colour: the theme's link shade on the sign-in pages, the primary colour in the apps. Nothing else recolours the mark.</p>
+
+<h2>Geometry</h2>
+<p>In card units, the card 34.704 × 23.136 (3:2), origin at its top left.</p>
+<table>
+  <tr><th>Part</th><th>Small mark</th><th>Big card (<code>picoidp-hello.svg</code>)</th></tr>
+  <tr><td>Card</td><td colspan="2">34.704 × 23.136, corner radius 3 at every size (not scaled with the width)</td></tr>
+  <tr><td>Slot</td><td>11.568 × 2.892, pill, centred, top 3.856: a third of the width, on whole pixels at 16 and 24 px high</td><td>85 % of the mark's: 9.833 × 2.458, top 3.462</td></tr>
+  <tr><td>Why</td><td>Large on purpose, so that it still reads at top-bar size</td><td>At large sizes the mark's slot looks heavy; smaller and higher keeps the likeness</td></tr>
+</table>
+
+<h2>Sizes</h2>
+<h3>The card: 16 px high and up; the top bars draw it at 24 px</h3>
+<div class="sizes">
+  <figure><img src="picoidp-punch-bold.svg" alt="" style="height:64px"><figcaption>64 px</figcaption></figure>
+  <figure><img src="picoidp-punch-bold.svg" alt="" style="height:32px"><figcaption>32 px</figcaption></figure>
+  <figure><img src="picoidp-punch-bold.svg" alt="" style="height:24px"><figcaption>24 px (top bar)</figcaption></figure>
+  <figure><img src="picoidp-punch-bold.svg" alt="" style="height:16px"><figcaption>16 px (smallest)</figcaption></figure>
+</div>
+<h3>The hello card: 48 px high and up</h3>
+<div class="sizes">
+  <figure><img src="picoidp-hello.svg" alt="" style="height:160px"><figcaption>160 px</figcaption></figure>
+  <figure><img src="picoidp-hello.svg" alt="" style="height:96px"><figcaption>96 px</figcaption></figure>
+  <figure><img src="picoidp-hello.svg" alt="" style="height:48px"><figcaption>48 px (smallest)</figcaption></figure>
+</div>
+<h3>The favicon stays square</h3>
+<p>A 3:2 card letterboxed in a 16 px tab icon would be 11 px high, and its slot would be gone. Nobody compares a tab icon's shape with the top bar's.</p>
+<div class="sizes">
+  <figure><img src="favicon.svg" alt="" style="height:16px"><figcaption>16 px</figcaption></figure>
+  <figure><img src="favicon.svg" alt="" style="height:32px"><figcaption>32 px</figcaption></figure>
+</div>
+
+<h2>Clear space</h2>
+<p>Keep free space around the mark at least as high as its slot: about one eighth of the card's height (2.9 units; 3 px at 24 px high). The files are cropped to the artwork, so the space is yours to add.</p>
+<span class="space"><img src="picoidp-punch-bold.svg" alt=""></span>
+
+<h2>Don't</h2>
+<div class="dont">
+  <figure><div class="art"><img src="picoidp-punch-bold.svg" alt="" style="height:4rem; transform: scaleX(1.7)"></div><figcaption>Stretch or squash it: only 3:2, scaled as a whole</figcaption></figure>
+  <figure><div class="art"><img src="picoidp-punch-bold.svg" alt="" style="height:4.5rem; transform: rotate(-12deg)"></div><figcaption>Rotate it</figcaption></figure>
+  <figure><div class="art"><img src="picoidp-punch-bold.svg" alt="" style="height:4.5rem; filter: hue-rotate(140deg)"></div><figcaption>Recolour it</figcaption></figure>
+  <figure><div class="art"><img src="picoidp-punch-bold.svg" alt="" style="height:4.5rem; filter: drop-shadow(3px 4px 3px rgba(0,0,0,.45))"></div><figcaption>Add shadows, outlines or gradients</figcaption></figure>
+  <figure><div class="art"><img src="picoidp-hello.svg" alt="" style="height:24px"></div><figcaption>Use the hello card below 48 px</figcaption></figure>
+  <figure><div class="art" style="background:#111"><img src="picoidp-punch-lockup.svg" alt="" style="height:2.5rem"></div><figcaption>Put the light lockup on a dark page: use <code>-dark</code></figcaption></figure>
+</div>
+<ul>
+  <li>Don't move, resize or round off the slot, or give the small mark the big card's slot.</li>
+  <li>Don't cut "hello!" or the name out of the card: the letters are white, so that they stay white on a dark page.</li>
+  <li>Don't change the words on the hello card without redrawing them: the letters are outlines, not text.</li>
+  <li>Don't use the tag where the lockup fits.</li>
+  <li>Don't use the hello card as the logo, or build a lockup of it with the name.</li>
+  <li>Don't put the lockup or the tag in a browser tab: use <code>favicon.svg</code>.</li>
+</ul>
+
+<h2>Where the mark is copied</h2>
+<p><code>builtin-logo.svg</code>'s one shape line is copied verbatim, with its <code>viewBox</code>, into
+<code>backend/internal/web/templates/layout.html</code>, <code>frontend/projects/kit/src/brand-mark.ts</code> and
+<code>docs/site/src/layouts/Page.astro</code>, each drawn <code>aspect-ratio: 3 / 2</code>.
+<code>backend/scripts/check.sh</code> fails when a copy differs, or when the served favicon differs from <code>favicon.svg</code>.</p>
+
+<h2>Fonts</h2>
+<p>The name is outlined: no font is needed to show it. "hello!" is drawn from <a href="https://fonts.google.com/specimen/Delicious+Handrawn">Delicious Handrawn</a> (SIL Open Font License 1.1), thickened with a 0.32 rounded outline, tilted −6° and outlined.</p>
+</main>
+</body>
+</html>

@@ -31,7 +31,8 @@ func passkeyOf(p auth.Passkey) passkeyOut {
 }
 
 type totpOut struct {
-	CreatedAt time.Time `json:"created_at"`
+	CreatedAt  time.Time  `json:"created_at"`
+	LastUsedAt *time.Time `json:"last_used_at"` // auth.TOTPUsedAt: nil while unused since enrolment
 }
 
 // codesOf is a response carrying recovery codes, never null.
@@ -68,6 +69,11 @@ func (h *handler) getMFA(w http.ResponseWriter, r *http.Request, m me) {
 		h.apiFail(w, r, err)
 		return
 	}
+	factors, err := h.auth.SecondFactors(ctx, []uuid.UUID{uid})
+	if err != nil {
+		h.apiFail(w, r, err)
+		return
+	}
 	pol, err := h.dir.Policy(ctx)
 	if err != nil {
 		h.apiFail(w, r, err)
@@ -86,7 +92,7 @@ func (h *handler) getMFA(w http.ResponseWriter, r *http.Request, m me) {
 	}{Password: pw[uid], Passkeys: []passkeyOut{}, RecoveryCodes: left, Required: pol.SecondFactorRequired,
 		Methods: orNone(pol.SecondFactorMethods), MailFallback: pol.MailFallback, PasskeyAlone: pol.PasskeyFirstFactor}
 	if created != nil {
-		out.TOTP = &totpOut{CreatedAt: *created}
+		out.TOTP = &totpOut{CreatedAt: *created, LastUsedAt: factors[uid].TOTPUsedAt}
 	}
 	for _, p := range keys {
 		out.Passkeys = append(out.Passkeys, passkeyOf(p))

@@ -45,6 +45,7 @@ Besides changes, the log records how people get in:
 | Remembered sign-in created | a sign-in with **Remember me** ticked | the user | the user | `app`, the application signed in to; `replaced: true` when the browser remembered someone (else) before |
 | Remembered sign-in resumed | a remembered browser was let into an application without a password | the user | the user | `app`. A resume is **not** a "Sign-in succeeded": the sign-in it continues was recorded when it was made |
 | Remembered sign-in forgotten | × on the sign-in page (`via: page`), Forget in My profile (`via: profile`), or a browser that could not prove it holds the key (`via: signature`: the remembered cookie was copied, or the browser lost its key) | the user | the user; anonymous for `via: signature` | `via` |
+| Remembered sign-in mismatch | a remembered browser proved it holds the key, but the computer looked different (`check: device`), it came from none of the user's known networks (`network`), or both (`both`); the remembered sign-in ended and the user was mailed | the user | anonymous | `check`. Never the computer's properties, their hashes or the address |
 
 - **Anonymous** is the actor of an attempt by someone not signed in. A failed attempt "on alice" is not
   alice acting, so she is the target, not the actor. Anonymous is shown without a chip and is never

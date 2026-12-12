@@ -197,7 +197,8 @@ the other; with neither, a code mailed to you. When your browser takes over for 
 ### Authenticator app
 
 Press **+** under Authenticator app in My profile (or follow the sign-in when it asks): scan the QR
-code with your app and enter the code it shows. You can have one authenticator app at a time. For a
+code with your app and enter the code it shows, one digit per box (pasting the whole code works). You can
+have one authenticator app at a time. For a
 new phone, remove the old one in My profile and add the new one (or use a recovery code at the
 second step: the sign-in then offers a replacement right away).
 
@@ -311,21 +312,35 @@ Your operator may have chosen other times than the defaults.
 ### Remember me
 
 Below the password field there is a **Remember me** box (also on the first page, and on the page where
-you choose a new password). Tick it, and this browser remembers your sign-in for **7 days after you
+you choose a new password). Tick it, and this browser remembers your sign-in for **30 days after you
 last used it**: the wiki, Grafana or My profile then open without asking, for as long as you keep
-coming back within a week. The same week with the box ticked:
+coming back within a month. The same month with the box ticked:
 
 | You | What you see |
 |---|---|
 | open My profile, sign in with Remember me ticked | the sign-in page; then My profile |
 | close the browser, open it again, open the wiki | a short "Sign in" page with your name, then the wiki |
 | open the admin app | the sign-in page with your name on a card: press it to continue |
-| nothing for 8 days | the sign-in page; the browser forgot you |
+| nothing for 31 days | the sign-in page; the browser forgot you |
+| take the laptop to a café you have not signed in from before | the sign-in page and an email (below) |
 
-What it remembers is **one browser**, and it cannot be copied: when you tick the box, the browser makes
-a key that never leaves it (WebCrypto, kept in the browser's site storage). The page appears only where
+What it remembers is **one browser on one computer**: when you tick the box, the browser makes a new
+key that never leaves it (WebCrypto, kept in the browser's site storage). The page appears only where
 the browser can keep such a key; without JavaScript, or in a browser that refuses site storage, there
-is no box. Whatever you sign in with counts again when the browser remembers you: a sign-in with your
+is no box.
+
+Malware can copy a whole browser profile, key included, to another computer. So when you tick the box
+the page also takes a fingerprint of this computer: the number of processor cores, the operating
+system, the graphics card and the time zone. Only a hash of them is sent, and the idp stores only a
+keyed hash of that hash. Each time the browser continues without asking, the fingerprint must be the
+same, and you must come from a **network you signed in from** in the last 14 days (the network is the
+first three parts of your IPv4 address, or the first three groups of your IPv6 address; it is stored
+only as a keyed hash too). If either differs, the browser forgets you, you sign in once more (which
+makes that network known), and you get an email saying so. That happens naturally after a trip to
+another time zone, on a new computer, on a laptop switching to its other graphics card, or on the first
+visit to a network within 14 days. If you did not expect the email, someone may have a copy of your
+browser: change your password (or, if you sign in with a passkey only, ask your administrator to end
+your sign-ins). Whatever you sign in with counts again when the browser remembers you: a sign-in with your
 password and authenticator app opens applications that need both. A code by email is not remembered.
 
 The sign-in page of a remembered browser shows only your name on a **card**:
@@ -351,9 +366,11 @@ against it. It shows the card instead:
 - when this network address tried too often in the last minute.
 
 Your browser forgets you, and the next sign-in asks for your password again, when: you press × or
-**Forget this browser**; 7 days pass without use; your password is changed or a factor is added or
-removed in another browser (the browser where you made the change keeps remembering you); your account
-is disabled or expires; you clear the browser's site data (cookies or storage) for the idp.
+**Forget this browser**; 30 days pass without use; the computer or the network looks different (you
+get an email); your password is changed or a factor is added or removed in another browser (the
+browser where you made the change keeps remembering you, and only the network it was made from stays
+known); your account is disabled or expires; you clear the browser's site data (cookies or storage)
+for the idp.
 
 While the email address of your account is not confirmed, the browser stays remembered but does not
 let you in by itself: the sign-in page shows your card, and pressing it asks for your password and a

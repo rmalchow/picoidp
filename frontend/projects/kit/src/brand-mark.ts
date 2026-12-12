@@ -8,9 +8,9 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
   selector: 'idp-brand-mark',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { 'aria-hidden': 'true' },
-  template: `<svg viewBox="12 9.422 23.136 23.136" fill="currentColor" focusable="false"><path fill-rule="evenodd" d="M15 9.422H32.136A3 3 0 0 1 35.136 12.422V29.557A3 3 0 0 1 32.136 32.557H15A3 3 0 0 1 12 29.557V12.422A3 3 0 0 1 15 9.422ZM20.168 13.574H26.968A1.4 1.4 0 0 1 28.368 14.974V14.974A1.4 1.4 0 0 1 26.968 16.374H20.168A1.4 1.4 0 0 1 18.768 14.974V14.974A1.4 1.4 0 0 1 20.168 13.574Z"/></svg>`,
+  template: `<svg viewBox="0 0 34.704 23.136" fill="currentColor" focusable="false"><path fill-rule="evenodd" d="M3 0H31.704A3 3 0 0 1 34.704 3V20.136A3 3 0 0 1 31.704 23.136H3A3 3 0 0 1 0 20.136V3A3 3 0 0 1 3 0ZM13.014 3.856H21.69A1.446 1.446 0 0 1 21.69 6.748H13.014A1.446 1.446 0 0 1 13.014 3.856Z"/></svg>`,
   styles: `
-    :host { display: block; flex: none; height: 1.5rem; aspect-ratio: 1; color: var(--color-primary); }
+    :host { display: block; flex: none; height: 1.5rem; aspect-ratio: 3 / 2; color: var(--color-primary); }
     svg { display: block; width: 100%; height: 100%; }
   `,
 })

@@ -50,6 +50,9 @@ type Requester struct {
 	UserAgent  string
 	Remembered *uuid.UUID
 	Choice     Choice
+	// Device is the device value a post carries (remember.js's field device, known-browser
+	// design.md): read when "Remember me" makes a remembered sign-in and at a resume; never logged.
+	Device string
 	// Retry is the resume page after a stale challenge (GET /login/resume?retry=1): a target the
 	// user already answered the account choice of for the remembered user does not ask again.
 	Retry bool
@@ -62,6 +65,9 @@ type Current struct {
 	Session    Session
 	User       directory.User
 	Remembered *uuid.UUID
+	// Addr is the requesting client's address (filled by the web layer): a credential change made
+	// there keeps its network known (known-browser design.md).
+	Addr netip.Addr
 }
 
 // Service is sign-in, sessions and password resets.
@@ -283,9 +289,9 @@ func (s *Service) Login(ctx context.Context, flow, login, password, ret string, 
 	}
 	st := flowState{
 		F: uuid.Must(uuid.NewV7()), N: padName(login), U: u.ID, S: stamp, V: viaPassword, R: ret,
-		A: "pwd", L: directory.FactorPassword, T: s.ts().UnixMicro(), E: carry.E, X: carry.X, B: carry.B, Q: carry.Q, O: carry.O,
+		A: "pwd", L: directory.FactorPassword, T: s.ts().UnixMicro(), E: carry.E, X: carry.X, B: carry.B, Q: carry.Q, D: carry.D, O: carry.O,
 	}
-	applyChoice(&st, requester.Choice)
+	applyChoice(&st, requester.Choice, requester.Device)
 	has, err := HasSecondFactor(gdb, u.ID)
 	if err != nil {
 		return Outcome{}, err
@@ -507,6 +513,18 @@ func (s *Service) completeLogin(ctx context.Context, u directory.User, stamp str
 				return err
 			}
 		}
+		// Every sign-in but a step-up is the user's last sign-in (last-use-timestamps design.md
+		// Decision 1); updated_at is left alone, as by a credential write. It also makes the
+		// network it came from known, or refreshes it: a resume reaches here only after passing
+		// the network check (known-browser design.md).
+		if !m.StepUp {
+			if err := tx.Model(&credential{}).Where("id = ?", u.ID).Update("last_sign_in_at", now).Error; err != nil {
+				return err
+			}
+			if err := s.learnNetwork(tx, u.ID, requester.Addr, now); err != nil {
+				return err
+			}
+		}
 		// A session never exists without its event (sign-in-statistics design.md Decision 2).
 		label, err := appLabel(tx, app)
 		if err != nil {
@@ -531,7 +549,7 @@ func (s *Service) completeLogin(ctx context.Context, u directory.User, stamp str
 		}
 		switch {
 		case o.key != nil:
-			remember, err = s.makeRemembered(tx, u, sess, o.key, requester, label)
+			remember, err = s.makeRemembered(tx, u, sess, o.key, o.device, requester, label)
 			return err
 		case o.upgrade != nil:
 			return s.upgradeRemembered(tx, u, requester, *o.upgrade)

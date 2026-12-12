@@ -72,7 +72,9 @@ func TestEnrolPages(t *testing.T) {
 		resp = f.send(t, "POST", "/login/enrol/totp", url.Values{"state": {state[1]}, "code": {"000000"}}, []*http.Cookie{p})
 		page = body(resp)
 		if resp.StatusCode != 401 || sessionCookie(resp) != "" || !strings.Contains(page, msgEnrolCode) || !strings.Contains(page, "<code>"+secret[1]+"</code>") ||
-			!strings.Contains(page, `name="state" value="`+state[1]+`"`) || !strings.Contains(resp.Header.Get("Content-Security-Policy"), "img-src 'self' data:") {
+			!strings.Contains(page, `name="state" value="`+state[1]+`"`) || resp.Header.Get("Content-Security-Policy") != cspQR ||
+			!strings.Contains(cspQR, "img-src 'self' data:") || !strings.Contains(cspQR, "script-src 'self'") ||
+			!strings.Contains(page, `<script src="/static/digits.js" defer></script>`) {
 			t.Errorf("wrong code: %d %s", resp.StatusCode, page)
 		}
 		// The error under the heading, the code field marked; signed out: no account menu (one-top-bar).
@@ -105,6 +107,9 @@ func TestEnrolPages(t *testing.T) {
 		if !strings.Contains(page, "Yes, I stored these safely") || !strings.Contains(page, `<script src="/static/recovery.js" defer></script>`) ||
 			resp.Header.Get("Content-Security-Policy") != cspScripts {
 			t.Errorf("recovery page: %q %s", resp.Header.Get("Content-Security-Policy"), page)
+		}
+		if js := f.send(t, "GET", "/static/digits.js", nil, nil); js.StatusCode != 200 || !strings.HasPrefix(js.Header.Get("Content-Type"), "text/javascript") {
+			t.Errorf("digits.js: %d %q", js.StatusCode, js.Header.Get("Content-Type"))
 		}
 		if js := f.send(t, "GET", "/static/recovery.js", nil, nil); js.StatusCode != 200 || !strings.HasPrefix(js.Header.Get("Content-Type"), "text/javascript") {
 			t.Errorf("recovery.js: %d %q", js.StatusCode, js.Header.Get("Content-Type"))

@@ -34,19 +34,30 @@ type tab struct {
 	f   *oidcFixture
 	jar map[string]*http.Cookie
 	key *ecdsa.PrivateKey
+	// device is the device value remember.js computes on this machine; send adds it to every post
+	// that does not name one (known-browser).
+	device string
 }
+
+// tabDevice is the device value of a test browser: SHA-256, base64url, of 8|Linux|AMD Radeon 780M|Europe/Berlin.
+const tabDevice = "_u1T3qpLBTN4AuJ9OB8jEEZaGLo8rhQcOcxFqMGOlm8"
 
 func (f *oidcFixture) browser(t *testing.T) *tab {
 	k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &tab{t: t, f: f, jar: map[string]*http.Cookie{}, key: k}
+	return &tab{t: t, f: f, jar: map[string]*http.Cookie{}, key: k, device: tabDevice}
 }
 
 func (b *tab) send(method, target string, form url.Values, hdr ...string) *http.Response {
 	b.t.Helper()
 	var r *http.Request
+	if form != nil && method == "POST" {
+		if _, named := form["device"]; !named {
+			form.Set("device", b.device)
+		}
+	}
 	if form != nil {
 		r = httptest.NewRequest(method, target, strings.NewReader(form.Encode()))
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -115,7 +126,7 @@ func (b *tab) remember(name, ret string) {
 	resp := b.send("POST", "/login", url.Values{"login": {name}, "password": {testPassword}, "return": {ret},
 		"remember": {"1"}, "remember_key": {b.spki()}})
 	rc := cookieOf(resp, rememberCookieName)
-	if resp.StatusCode != 303 || b.value(cookieName) == "" || rc == nil || rc.MaxAge != 604800 || rc.SameSite != http.SameSiteLaxMode ||
+	if resp.StatusCode != 303 || b.value(cookieName) == "" || rc == nil || rc.MaxAge != 2592000 || rc.SameSite != http.SameSiteLaxMode ||
 		!rc.Secure || !rc.HttpOnly || rc.Path != "/" {
 		b.t.Fatalf("remember %s: %d %+v", name, resp.StatusCode, rc)
 	}
@@ -212,7 +223,7 @@ func TestRememberSilentResume(t *testing.T) {
 			t.Fatalf("resumed: %s", u)
 		}
 		rc := cookieOf(resp, rememberCookieName)
-		if rc == nil || rc.Value != remembered || rc.MaxAge != 604800 || b.value(cookieName) == "" {
+		if rc == nil || rc.Value != remembered || rc.MaxAge != 2592000 || b.value(cookieName) == "" {
 			t.Errorf("renewal: %+v", rc)
 		}
 		m := f.signIn(t, b.value(cookieName))
@@ -578,6 +589,41 @@ func TestRememberMoreFlows(t *testing.T) {
 		resp = a.send("POST", "/login/continue", url.Values{"return": {"/profile/"}, "csrf": {match(t, reContinue, page)}})
 		if loc := resp.Header.Get("Location"); !strings.HasPrefix(loc, "/login/password") || a.value(rememberCookieName) == "" {
 			t.Errorf("unverified Continue: %d %s", resp.StatusCode, loc)
+		}
+	})
+}
+
+// TestRememberMismatch: a resume signed by the browser key but posting another device value ends
+// the remembered sign-in, clears its cookie and leads to the password page with the name; the
+// device value posted by the box's page is what the row is made with (known-browser).
+func TestRememberMismatch(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := newOIDCFixture(t, gdb)
+		b := f.browser(t)
+		profile := "/profile/"
+		// Without a device value nothing is remembered.
+		resp := b.send("POST", "/login", url.Values{"login": {"alice"}, "password": {testPassword}, "return": {profile},
+			"remember": {"1"}, "remember_key": {b.spki()}, "device": {""}})
+		if resp.StatusCode != 303 || b.value(rememberCookieName) != "" || f.rememberedRows(t) != 0 {
+			t.Fatalf("remembered without a device value: %d", resp.StatusCode)
+		}
+		b.remember("alice", profile)
+		b.restart()
+		// The same device: resumed.
+		challenge, id := b.resumePage(profile)
+		if u := location(t, b.send("POST", "/login/resume", url.Values{"return": {profile}, "challenge": {challenge}, "signature": {b.sign(challenge, id)}})); u.String() != profile {
+			t.Fatalf("same device: %s", u)
+		}
+		b.restart()
+		// Another machine holding a copy of the profile: the key signs, the device differs.
+		b.device = "jGplYth3roOidVBwie32OXRF-X31BphgYXdsJ2SxYaE"
+		challenge, id = b.resumePage(profile)
+		resp = b.send("POST", "/login/resume", url.Values{"return": {profile}, "challenge": {challenge}, "signature": {b.sign(challenge, id)}})
+		if u := location(t, resp); u.Path != "/login/password" || f.rememberedRows(t) != 0 || b.value(rememberCookieName) != "" {
+			t.Errorf("mismatch: %s, %d rows", u, f.rememberedRows(t))
+		}
+		if evs := f.events(t, "remember.mismatch"); len(evs) != 1 || evs[0].Detail != `{"check":"device"}` {
+			t.Errorf("mismatch events: %+v", evs)
 		}
 	})
 }

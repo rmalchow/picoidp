@@ -1,8 +1,11 @@
-// "Remember me" (remember-me design.md Decision 3): one ECDSA P-256 key pair per browser, made with
-// WebCrypto, its private key not extractable, kept in IndexedDB ("idp-remember", store "keys", key
-// "browser"). On a page with the box it shows the box where the browser can hold the key and, while
-// it is ticked, puts the public key (SPKI, base64url) into every form; on the resume page it signs
-// "challenge:id" and posts it. Hidden fields and form posts only: no fetch.
+// "Remember me" (remember-me design.md Decision 3, known-browser design.md): an ECDSA P-256 key
+// pair made with WebCrypto, its private key not extractable, kept in IndexedDB ("idp-remember",
+// store "keys", key "browser"); a page with the box makes a fresh one when the box is ticked,
+// replacing the stored one. On a page with the box it shows the box where the browser can hold the
+// key and, while it is ticked, puts the public key (SPKI, base64url) and the device value into every
+// form; on the resume page it signs "challenge:id" and posts it with the device value. The device
+// value is the SHA-256 (base64url) of four properties of the machine, read only then; neither the
+// properties nor the value are stored. Hidden fields and form posts only: no fetch.
 'use strict';
 (function () {
   var DB = 'idp-remember';
@@ -62,23 +65,83 @@
   function load(db) {
     return request(db.transaction(STORE, 'readonly').objectStore(STORE).get(KEY));
   }
-  // add stores a new pair; where another tab stored one first (ConstraintError), that one is used.
-  function add(db, pair) {
+  // put stores a new pair in place of the browser's previous one (known-browser: a fresh key at every
+  // "Remember me").
+  function put(db, pair) {
     var tx = db.transaction(STORE, 'readwrite');
-    var r = tx.objectStore(STORE).add(pair, KEY);
+    tx.objectStore(STORE).put(pair, KEY);
     return new Promise(function (resolve, reject) {
-      r.onerror = function (e) {
-        if (r.error && r.error.name === 'ConstraintError') {
-          if (e && e.preventDefault) {
-            e.preventDefault();
-          }
-          resolve(load(db));
-        } else {
-          reject(r.error);
-        }
-      };
       tx.oncomplete = function () { resolve(pair); };
+      tx.onerror = function () { reject(tx.error); };
+      tx.onabort = function () { reject(tx.error); };
     });
+  }
+
+  // gpu is the graphics card's vendor and model from a WebGL renderer string, without versions,
+  // driver, kernel or backend; "-" for none or a software renderer (known-browser design.md).
+  //   ANGLE (AMD, AMD Radeon 780M Graphics (radeonsi phoenix ACO), OpenGL 4.6)        AMD Radeon 780M
+  //   ANGLE (AMD, Vulkan 1.4.354 (AMD Radeon 780M Graphics (RADV PHOENIX) (0x…)), radv) AMD Radeon 780M
+  //   ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Direct3D11 vs_5_0 ps_5_0, D3D11)          NVIDIA GeForce RTX 3060
+  //   ANGLE (Apple, ANGLE Metal Renderer: Apple M1, Unspecified Version)               Apple M1
+  //   Mesa Intel(R) UHD Graphics 620 (KBL GT2)                                         Intel UHD Graphics 620
+  //   Radeon R9 200 Series, or similar                                                 Radeon R9 200 Series
+  function gpu(s) {
+    s = String(s || '').trim();
+    if (!s || /swiftshader|llvmpipe|softpipe|software|basic render/i.test(s)) {
+      return '-';
+    }
+    var angle = /^ANGLE \((.*)\)$/.exec(s);
+    if (angle) {
+      // ANGLE (vendor, model, backend): the middle part; Vulkan wraps the model once more.
+      var inner = angle[1];
+      var first = inner.indexOf(', ');
+      var last = inner.lastIndexOf(', ');
+      s = first >= 0 && last > first ? inner.slice(first + 2, last) : inner;
+      var vk = /^Vulkan [\d.]+ \((.*)\)$/.exec(s);
+      if (vk) {
+        s = vk[1];
+      }
+      s = s.replace(/^ANGLE Metal Renderer: /, '');
+    }
+    s = s.replace(/\((R|TM)\)/gi, '').replace(/^Mesa /, '')
+      .split(' (')[0].split(' Direct3D')[0].split(', ')[0].split('/')[0]
+      .replace(/ Graphics$/, '').replace(/\s+/g, ' ').trim();
+    return s || '-';
+  }
+  // renderer is the WebGL renderer string: the unmasked one where the browser gives it, else
+  // gl.RENDERER; "" where WebGL fails.
+  function renderer() {
+    try {
+      var gl = document.createElement('canvas').getContext('webgl');
+      if (!gl) {
+        return '';
+      }
+      var ext = gl.getExtension('WEBGL_debug_renderer_info');
+      var r = gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
+      var lose = gl.getExtension('WEBGL_lose_context');
+      if (lose) {
+        lose.loseContext();
+      }
+      return r;
+    } catch (e) {
+      return '';
+    }
+  }
+  // device is the device value: SHA-256, base64url, of cores|platform|graphics card|time zone. Brave
+  // randomises the cores and the WebGL strings per session: there both are "-".
+  async function device() {
+    var brave = !!navigator.brave;
+    var zone = '-';
+    try {
+      zone = Intl.DateTimeFormat().resolvedOptions().timeZone || '-';
+    } catch (e) {}
+    var values = [
+      brave ? '-' : String(navigator.hardwareConcurrency || '-'),
+      (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '-',
+      brave ? '-' : gpu(renderer()),
+      zone
+    ];
+    return b64url(await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(values.join('|'))));
   }
 
   var box = document.querySelector('input[type=checkbox][name=remember]');
@@ -103,23 +166,24 @@
         }
       });
     }
-    // key gets the browser's key pair or makes it, once, and fills its public half in.
+    // key makes a fresh key pair, once per page, stores it in place of the browser's previous one,
+    // and fills its public half and the device value in.
     function key() {
       if (!spki) {
         spki = (async function () {
-          var pair = await load(db);
-          if (!pair) {
-            pair = await window.crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
-            pair = await add(db, pair);
-          }
-          return b64url(await window.crypto.subtle.exportKey('spki', pair.publicKey));
+          var pair = await window.crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+          var made = { device: await device() };
+          await put(db, pair);
+          made.key = b64url(await window.crypto.subtle.exportKey('spki', pair.publicKey));
+          return made;
         })();
         spki.catch(function () { spki = null; });
       }
       fetching++;
       return spki.then(function (v) {
         if (box.checked) {
-          fill('remember_key', v);
+          fill('remember_key', v.key);
+          fill('device', v.device);
         }
       }).finally(function () { fetching--; });
     }
@@ -129,6 +193,7 @@
         track(key());
       } else {
         fill('remember_key', '');
+        fill('device', '');
       }
     }
     forms.forEach(function (form) {
@@ -173,6 +238,7 @@
         form.submit();
         return;
       }
+      form.elements.device.value = await device();
       var msg = form.elements.challenge.value + ':' + form.getAttribute('data-id').toLowerCase();
       var sig = await window.crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, pair.privateKey, new TextEncoder().encode(msg));
       form.elements.signature.value = b64url(sig);

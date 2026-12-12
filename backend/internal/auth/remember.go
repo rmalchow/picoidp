@@ -8,8 +8,10 @@ import (
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"math/big"
+	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
@@ -17,22 +19,32 @@ import (
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"gitlab.rand0m.me/share/idp/backend/internal/db"
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
 	"gitlab.rand0m.me/share/idp/backend/internal/kek"
+	"gitlab.rand0m.me/share/idp/backend/internal/mail"
 )
 
 // "Remember me" (remember-me design.md): a sign-in with the box ticked also becomes the browser's
 // remembered sign-in, a row of its own holding who signed in and the public half of a browser key
 // that never leaves the browser. A resume turns it into a session for one application, once the
 // browser has signed a challenge with that key; the remembered cookie only names the row.
+//
+// known-browser: the row also holds a keyed hash of the browser's device value (a hash of a few
+// properties of the machine), and the user has a list of known networks. A resume whose device
+// differs, or which comes from no known network, ends the remembered sign-in (a mismatch); a match
+// grants nothing by itself.
 
 // Limits of remembered sign-ins and their challenges (design.md Decision 1). Constants, not
 // settings.
 const (
-	// RememberTTL is how long a remembered sign-in lasts after it was made or last resumed.
-	RememberTTL = 7 * 24 * time.Hour
+	// RememberTTL is how long a remembered sign-in lasts after it was made or last resumed
+	// (known-browser design.md: 30 days, guarded by the device and network checks).
+	RememberTTL = 30 * 24 * time.Hour
+	// NetworkTTL is how long a known network stays known after its last use.
+	NetworkTTL = 14 * 24 * time.Hour
 	// ChallengeTTL is how long a resume's challenge may be signed and posted.
 	ChallengeTTL = 2 * time.Minute
 	// ResumeRate is how many signature checks (POST /login/resume) a client address may make per
@@ -41,6 +53,8 @@ const (
 
 	maxOpenChallenges    = 5
 	maxRememberedPerUser = 20
+	maxNetworksPerUser   = 20
+	deviceChars          = 43 // SHA-256, base64url without padding
 	maxBrowserKey        = 91 // an uncompressed P-256 SPKI
 	signatureBytes       = 64 // r ‖ s, IEEE P1363
 )
@@ -60,9 +74,20 @@ type Remembered struct {
 	ExpiresAt  time.Time         `gorm:"column:expires_at"`
 	IP         string            `gorm:"column:ip"`
 	UserAgent  string            `gorm:"column:user_agent"`
+	DeviceHash string            `gorm:"column:device_hash"` // hex HMAC of id ‖ device (known-browser)
 }
 
 func (Remembered) TableName() string { return "remembered_sign_ins" }
+
+// knownNetwork is one network a user signed in from: the keyed hash of its prefix, never the
+// address or the prefix (known-browser design.md).
+type knownNetwork struct {
+	UserID      uuid.UUID `gorm:"column:user_id;primaryKey"`
+	NetworkHash string    `gorm:"column:network_hash;primaryKey"`
+	LastUsedAt  time.Time `gorm:"column:last_used_at"`
+}
+
+func (knownNetwork) TableName() string { return "known_networks" }
 
 // rememberChallenge is one open challenge of a resume, stored as hashes only.
 type rememberChallenge struct {
@@ -137,10 +162,11 @@ func verifyBrowserSignature(pub *ecdsa.PublicKey, challenge string, id uuid.UUID
 	return ecdsa.Verify(pub, sum[:], r, s)
 }
 
-// applyChoice applies a first-factor post's choice to the flow (design.md Decision 4): unticked
-// drops the key; ticked keeps a valid posted key, else the flow's. An enrolment link's flow never
-// takes one.
-func applyChoice(st *flowState, c Choice) {
+// applyChoice applies a first-factor post's choice and device value to the flow (design.md
+// Decision 4): unticked drops the key; ticked keeps a valid posted key with the device value posted
+// beside it ("" when not well-formed), else the flow's key and device value. An enrolment link's
+// flow never takes one.
+func applyChoice(st *flowState, c Choice, device string) {
 	if st.E != "" || st.X != uuid.Nil {
 		return
 	}
@@ -149,13 +175,107 @@ func applyChoice(st *flowState, c Choice) {
 		st.J = st.J || c.Another
 	}
 	if !c.Remember {
-		st.B, st.Q = false, nil
+		st.B, st.Q, st.D = false, nil, ""
 		return
 	}
 	st.B = true
 	if k := postedKey(c.Key); k != nil {
-		st.Q = k
+		st.Q, st.D = k, ""
+		if deviceOK(device) {
+			st.D = device
+		}
 	}
+}
+
+// deviceOK reports whether a posted device value is well-formed: 43 base64url characters, the
+// SHA-256 remember.js posts.
+func deviceOK(v string) bool {
+	if len(v) != deviceChars {
+		return false
+	}
+	b, err := base64.RawURLEncoding.DecodeString(v)
+	return err == nil && len(b) == sha256.Size
+}
+
+// deviceHash is what a remembered sign-in stores of its device value: hex HMAC-SHA-256 under the
+// key encryption key's idp/remember-device purpose of the row id ‖ the value, so that a dump cannot
+// be tried against all property combinations and equal machines of two rows give unequal hashes.
+func (s *Service) deviceHash(id uuid.UUID, device string) string {
+	return hex.EncodeToString(s.cfg.Keys.HMAC(kek.RememberDevice, append(id[:], device...)))
+}
+
+// deviceMatches compares a posted device value with the row's stored hash in constant time; a
+// value not well-formed never matches.
+func (s *Service) deviceMatches(row Remembered, device string) bool {
+	return deviceOK(device) && hmac.Equal([]byte(s.deviceHash(row.ID, device)), []byte(row.DeviceHash))
+}
+
+// networkOf is the network of a client address: its IPv4 /24 or IPv6 /48; false for none.
+func networkOf(a netip.Addr) (netip.Prefix, bool) {
+	if !a.IsValid() {
+		return netip.Prefix{}, false
+	}
+	a = a.Unmap().WithZone("")
+	bits := 48
+	if a.Is4() {
+		bits = 24
+	}
+	p, err := a.Prefix(bits)
+	return p, err == nil
+}
+
+// networkHash is what a known network stores: hex HMAC-SHA-256 under idp/remember-device of the
+// user id ‖ "net" ‖ the prefix's text, so that equal networks of two users give unequal hashes. No
+// device value can give the same input: a row id is never a user id.
+func (s *Service) networkHash(userID uuid.UUID, p netip.Prefix) string {
+	return hex.EncodeToString(s.cfg.Keys.HMAC(kek.RememberDevice, append(append(userID[:], "net"...), p.String()...)))
+}
+
+// learnNetwork makes the network of addr known for the user, or refreshes it, inside tx; beyond 20
+// the least recently used are forgotten. An address that is not valid adds nothing.
+func (s *Service) learnNetwork(tx *gorm.DB, userID uuid.UUID, addr netip.Addr, now time.Time) error {
+	p, ok := networkOf(addr)
+	if !ok {
+		return nil
+	}
+	if err := tx.Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "user_id"}, {Name: "network_hash"}},
+		DoUpdates: clause.AssignmentColumns([]string{"last_used_at"}),
+	}).Create(&knownNetwork{UserID: userID, NetworkHash: s.networkHash(userID, p), LastUsedAt: now}).Error; err != nil {
+		return err
+	}
+	var hashes []string
+	if err := tx.Model(&knownNetwork{}).Where("user_id = ?", userID).Order("last_used_at DESC, network_hash DESC").
+		Pluck("network_hash", &hashes).Error; err != nil {
+		return err
+	}
+	if len(hashes) > maxNetworksPerUser {
+		return tx.Where("user_id = ? AND network_hash IN ?", userID, hashes[maxNetworksPerUser:]).Delete(&knownNetwork{}).Error
+	}
+	return nil
+}
+
+// networkKnown reports whether the network of addr is one of the user's known networks, used
+// within NetworkTTL.
+func (s *Service) networkKnown(gdb *gorm.DB, userID uuid.UUID, addr netip.Addr) (bool, error) {
+	p, ok := networkOf(addr)
+	if !ok {
+		return false, nil
+	}
+	var n int64
+	err := gdb.Model(&knownNetwork{}).Where("user_id = ? AND network_hash = ? AND last_used_at > ?",
+		userID, s.networkHash(userID, p), s.ts().Add(-NetworkTTL)).Count(&n).Error
+	return n > 0, err
+}
+
+// forgetNetworks forgets the user's known networks but that of addr, the network a credential
+// change made in a browser comes from (an administrator's change passes none), inside tx.
+func (s *Service) forgetNetworks(tx *gorm.DB, userID uuid.UUID, addr netip.Addr) error {
+	q := tx.Where("user_id = ?", userID)
+	if p, ok := networkOf(addr); ok {
+		q = q.Where("network_hash <> ?", s.networkHash(userID, p))
+	}
+	return q.Delete(&knownNetwork{}).Error
 }
 
 // FlowFlags is what the pages of a flow show of it besides its step: the "Remember me" choice it
@@ -307,6 +427,7 @@ func withoutMail(amr string, f directory.Factors) (string, directory.Factors) {
 // browser's remembered sign-in of the same user, or, for a resume, slide it.
 type rememberOpts struct {
 	key     []byte      // a sign-in with "Remember me": the browser key; nil for none
+	device  string      // ... and the device value posted with it
 	upgrade *methods    // a step-up, an added factor, an enrolment link: what the session gained
 	resume  *Remembered // a resume of this remembered sign-in
 }
@@ -319,10 +440,11 @@ var errResumeStepUp = errors.New("auth: a session of the remembered user exists"
 var errResumeGone = errors.New("auth: the remembered sign-in ended")
 
 // makeRemembered, in the transaction of the session sess, ends the browser's remembered sign-in
-// (whoever's), makes the new one from sess holding key, ends the user's least recently used beyond
-// the cap and records remember.create. It returns the new cookie value.
-func (s *Service) makeRemembered(tx *gorm.DB, u directory.User, sess Session, key []byte, requester Requester, label string) (string, error) {
-	if _, err := ParseBrowserKey(key); err != nil {
+// (whoever's), makes the new one from sess holding key and the hash of device, ends the user's least
+// recently used beyond the cap and records remember.create. It returns the new cookie value. Without
+// a well-formed device value nothing is remembered (known-browser design.md).
+func (s *Service) makeRemembered(tx *gorm.DB, u directory.User, sess Session, key []byte, device string, requester Requester, label string) (string, error) {
+	if _, err := ParseBrowserKey(key); err != nil || !deviceOK(device) {
 		return "", nil // checked when posted; never stored otherwise
 	}
 	replaced := false
@@ -342,6 +464,7 @@ func (s *Service) makeRemembered(tx *gorm.DB, u directory.User, sess Session, ke
 		ID: uuid.Must(uuid.NewV7()), UserID: u.ID, AMR: amr, Factors: factors, AuthTime: sess.AuthTime, ProvedAt: sess.ProvedAt,
 		PublicKey: key, CreatedAt: now, LastUsedAt: now, ExpiresAt: now.Add(RememberTTL), IP: sess.IP, UserAgent: sess.UserAgent,
 	}
+	row.DeviceHash = s.deviceHash(row.ID, device)
 	if err := tx.Create(&row).Error; err != nil {
 		return "", err
 	}
@@ -630,9 +753,12 @@ const SignatureNone = "nokey"
 // Resume takes a posted resume of the browser's remembered sign-in for the accepted return target
 // ret (design.md Decision 5): the challenge is used up before the signature is looked at. No
 // signature leads to the password page and keeps the remembered sign-in; nokey or one that does not
-// verify ends it, and leads there too; a verifying one makes the session for ret's application
-// (Decision 9), unless the browser holds a valid one of the remembered user for it. A refusal by
-// the count is a *ThrottledError.
+// verify ends it, and leads there too. After a verifying one, the posted device value
+// (requester.Device) must match the row and the client address's network must be known; otherwise
+// (a mismatch, known-browser design.md) the remembered sign-in ends, remember.mismatch is recorded,
+// the user is mailed, and the password page follows. Then the session for ret's application is made
+// (Decision 9), unless the browser holds a valid one of the remembered user for it. A refusal by the
+// count is a *ThrottledError.
 func (s *Service) Resume(ctx context.Context, requester Requester, cookie, challenge, signature, ret string) (Resumed, error) {
 	if wait, _ := s.throttle.Rate("resume:"+AddrKey(requester.Addr), ResumeRate, time.Minute, s.now()); wait > 0 {
 		s.count(stepResume, "throttled")
@@ -698,6 +824,31 @@ func (s *Service) Resume(ctx context.Context, requester Requester, cookie, chall
 			return Resumed{}, err
 		}
 		s.count(stepResume, "failure")
+		return toPassword(true)
+	}
+	// Only a holder of the browser key gets here, so a stolen cookie alone cannot make the mail fire
+	// (known-browser design.md).
+	if check, err := s.mismatch(gdb, v.Row, requester); err != nil {
+		return Resumed{}, err
+	} else if check != "" {
+		ended := false
+		err := gdb.Transaction(func(tx *gorm.DB) error {
+			res := tx.Where("id = ?", id).Delete(&Remembered{})
+			if res.Error != nil || res.RowsAffected == 0 {
+				return res.Error
+			}
+			ended = true
+			return s.dir.Record(tx, directory.Anonymous, "remember.mismatch", v.User.ID, directory.KindUser, nil, map[string]any{"check": check})
+		})
+		if err != nil {
+			return Resumed{}, err
+		}
+		if ended {
+			s.count(stepResume, "mismatch")
+			s.mailUser(v.User, mail.RememberEnded, map[string]string{
+				"Browser": describeUserAgent(v.Row.UserAgent), "Made": mailTime(v.Row.CreatedAt), "At": mailTime(s.now()),
+			})
+		}
 		return toPassword(true)
 	}
 	// No proof time: a recent proof stays with the application it was given for (design.md
@@ -773,6 +924,26 @@ func (s *Service) ForgetByID(ctx context.Context, u directory.User, id uuid.UUID
 	return ended, err
 }
 
+// mismatch is which check a resume of row fails after its signature verified: "device" (the posted
+// device value is missing, malformed or another), "network" (the client address's network is not
+// one of the user's known networks), "both", or "" for none.
+func (s *Service) mismatch(gdb *gorm.DB, row Remembered, requester Requester) (string, error) {
+	device := !s.deviceMatches(row, requester.Device)
+	known, err := s.networkKnown(gdb, row.UserID, requester.Addr)
+	if err != nil {
+		return "", err
+	}
+	switch {
+	case device && !known:
+		return "both", nil
+	case device:
+		return "device", nil
+	case !known:
+		return "network", nil
+	}
+	return "", nil
+}
+
 // endRemembered deletes the user's remembered sign-ins but keep (nil: all), inside tx.
 func endRemembered(tx *gorm.DB, userID uuid.UUID, keep *uuid.UUID) error {
 	q := tx.Where("user_id = ?", userID)
@@ -782,12 +953,17 @@ func endRemembered(tx *gorm.DB, userID uuid.UUID, keep *uuid.UUID) error {
 	return q.Delete(&Remembered{}).Error
 }
 
-// purgeRemembered deletes remembered sign-ins past their end or of inactive or expired users, and
-// expired challenges.
+// purgeRemembered deletes remembered sign-ins past their end or of inactive or expired users,
+// expired challenges, and known networks unused for NetworkTTL.
 func (s *Service) purgeRemembered(gdb *gorm.DB, now time.Time) (int64, error) {
 	now = db.UTC(now)
 	var n int64
 	res := gdb.Where("expires_at < ?", now).Delete(&rememberChallenge{})
+	if res.Error != nil {
+		return n, res.Error
+	}
+	n += res.RowsAffected
+	res = gdb.Where("last_used_at <= ?", now.Add(-NetworkTTL)).Delete(&knownNetwork{})
 	if res.Error != nil {
 		return n, res.Error
 	}
@@ -805,3 +981,42 @@ func (s *Service) purgeRemembered(gdb *gorm.DB, now time.Time) (int64, error) {
 	}
 	return n + res.RowsAffected, nil
 }
+
+// Browsers and systems of a user agent, as My profile names them (user-agent.ts), in the order they
+// are tried: Edge's string also says Chrome, Chrome's also says Safari; Android's also says Linux,
+// iOS's also says Mac OS X.
+var (
+	uaBrowsers = []struct{ re, name string }{
+		{"Edg/", "Edge"}, {"EdgA/", "Edge"}, {"EdgiOS/", "Edge"}, {"OPR/", "Opera"}, {"Firefox/", "Firefox"},
+		{"Chrome/", "Chrome"}, {"Safari/", "Safari"},
+	}
+	uaSystems = []struct{ re, name string }{
+		{"Windows", "Windows"}, {"Android", "Android"}, {"iPhone", "iPhone"}, {"iPad", "iPad"},
+		{"Mac OS X", "macOS"}, {"CrOS", "ChromeOS"}, {"Linux", "Linux"},
+	}
+)
+
+// describeUserAgent is the browser and system of a user agent in words, without versions: "Firefox
+// on Linux"; "a browser" for one not recognised.
+func describeUserAgent(ua string) string {
+	browser, system := "a browser", ""
+	for _, b := range uaBrowsers {
+		if strings.Contains(ua, b.re) {
+			browser = b.name
+			break
+		}
+	}
+	for _, o := range uaSystems {
+		if strings.Contains(ua, o.re) {
+			system = o.name
+			break
+		}
+	}
+	if system == "" {
+		return browser
+	}
+	return browser + " on " + system
+}
+
+// mailTime is a time as a mail states it: "12 December 2026, 08:30 UTC".
+func mailTime(t time.Time) string { return t.UTC().Format("2 January 2006, 15:04 UTC") }
